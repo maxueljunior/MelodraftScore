@@ -6,9 +6,17 @@ Este arquivo é o ponto de partida de toda sessão. Para retomar o trabalho: `/c
 
 ## Próximo passo
 
-**Versão WebAssembly:** complete os menus. Confira o que os itens de painel em View fazem hoje, e adicione os itens que faltam em File, Edit e View, além de Plugins e Help. A lista está em `docs/EVIDENCE.md`, seção 8, "Saving, menus and shortcuts".
+**Fase atual, definida pelo dono do projeto em 2026-11-05: um protótipo para validar a ideia.** A ideia é usar o MuseScore de qualquer lugar, pelo navegador, e tem que ser o mesmo app, com as mesmas funções. Por isso o trabalho vai para a **versão WebAssembly**. A versão com Verovio fica parada, sem ser apagada; o próximo item dela seria os modos de inserção e por duração (`docs/note-input-plan.md`, "Not done yet").
 
-Na sessão seguinte, volte à **Fase 1 na versão com Verovio:** os modos de inserção (Ctrl+Shift+A-G, `note-input-timewise`) e por duração (`note-input-by-duration`). A lista está em "Not done yet" de `docs/note-input-plan.md`. Grave os cenários num arquivo próprio, como `tests/fixtures/note-input/tuplets.json`. Depois, continue alternando entre as duas.
+Ordem do protótipo, um item por sessão:
+
+1. **Medir o carregamento** como um usuário de fora veria: Chrome com rede 4G simulada e processador 4 a 6 vezes mais lento. Tempo até abrir uma partitura, memória usada e tempo de resposta de uma tecla na entrada de notas. Registrar em `docs/EVIDENCE.md`, seção 8.
+2. **Reduzir o download:** tirar os nomes de função do `.wasm`, servir com Brotli e compilar enquanto baixa (`instantiateStreaming`). Medir de novo.
+3. **Áudio e reprodução:** investigar por que `MuseAudio.js` não é gerado e o que falta para tocar a partitura. É o item mais pesado; se não couber no navegador, perguntar ao usuário.
+4. **Abrir e salvar arquivos do computador** do usuário, e conferir os menus File, Edit e View contra o app real (lista em `docs/EVIDENCE.md`, seção 8, "Saving, menus and shortcuts").
+5. **Antes de mostrar a outras pessoas:** a lista "Antes de publicar a versão WebAssembly", abaixo.
+
+Ainda a confirmar com o usuário: se "de qualquer lugar" inclui celular e tablet, quem vai testar e o que conta como validado.
 
 Rode uma tarefa pesada de cada vez. Para o build, use `memory-guard.ps1` junto, com caminhos absolutos, e confira `docker ps` depois de qualquer encerramento (`docker stop parity-build`). Se a memória estiver curta: `MEM_LIMIT=3g MEM_SWAP_LIMIT=5g JOBS=2 bash tools/engine-probe/rebuild.sh <nome>`.
 
