@@ -1,31 +1,31 @@
 # Ações do MuseScore Studio 4.7.6
 
-Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real.
+Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly.
 
-**40 de 518 feitas.**
+**57 de 518 feitas.**
 
 ## Notação (416)
 
 Fonte: `src/notationscene/internal/notationuiactions.cpp`
 
-- [ ] `notation/copy` &Copy
-- [ ] `notation/cut` Cu&t
-- [ ] `notation/paste` Past&e
+- [x] `notation/copy` &Copy — só WebAssembly
+- [x] `notation/cut` Cu&t — só WebAssembly
+- [x] `notation/paste` Past&e — só WebAssembly
 - [x] `notation/delete` De&lete
-- [ ] `notation/cancel`
+- [x] `notation/cancel` — só WebAssembly
 - [ ] `put-note` Put note
 - [ ] `remove-note` Remove note
 - [ ] `next-element` Next element
 - [ ] `prev-element` Previous element
-- [ ] `notation-move-right` Next chord / Shift text right
+- [x] `notation-move-right` Next chord / Shift text right — só WebAssembly
 - [x] `notation-move-left` Previous chord / Shift text left
-- [ ] `notation-move-right-quickly` Next measure / Shift text right quickly
+- [x] `notation-move-right-quickly` Next measure / Shift text right quickly — só WebAssembly
 - [ ] `notation-move-left-quickly` Previous measure / Shift text left quickly
 - [ ] `up-chord` Up note in chord
 - [ ] `down-chord` Down note in chord
 - [ ] `top-chord` Top note in chord
 - [ ] `bottom-chord` Bottom note in chord
-- [ ] `first-element` First element
+- [x] `first-element` First element — só WebAssembly
 - [ ] `last-element` Last element
 - [ ] `move-up` Move to staff above
 - [ ] `move-down` Move to staff below
@@ -36,7 +36,7 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [ ] `next-system` Next system
 - [ ] `prev-system` Previous system
 - [ ] `select-next-chord` Add next chord to selection
-- [ ] `select-prev-chord` Add previous chord to selection
+- [x] `select-prev-chord` Add previous chord to selection — só WebAssembly
 - [ ] `move-left` Move chord/rest left
 - [ ] `move-right` Move chord/rest right
 - [ ] `toggle-snap-to-previous` Snap to &previous
@@ -54,7 +54,7 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [ ] `notation-paste-special` Paste special
 - [ ] `notation-swap` &Swap with clipboard
 - [ ] `toggle-visible` Toggle visibility of elements
-- [ ] `notation-select-all` Select &all
+- [x] `notation-select-all` Select &all — só WebAssembly
 - [ ] `notation-select-section` Select sectio&n
 - [ ] `select-similar` Similar
 - [ ] `select-similar-staff` Similar on this staff
@@ -338,7 +338,7 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [ ] `string-above` String above (TAB)
 - [ ] `string-below` String below (TAB)
 - [ ] `toggle-insert-mode` Insert/overwrite
-- [ ] `note-input-by-note-name` Input by note name
+- [x] `note-input-by-note-name` Input by note name — só WebAssembly
 - [ ] `note-input-by-duration` Input by duration
 - [ ] `note-input-rhythm` Rhythm only (not pitch)
 - [ ] `note-input-repitch` Re-pitch existing notes
@@ -410,7 +410,7 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [ ] `scoop` Scoop
 - [ ] `hammer-on-pull-off` Hammer-on/pull-off
 - [x] `notation/undo` Undo
-- [ ] `notation/redo` Redo
+- [x] `notation/redo` Redo — só WebAssembly
 - [ ] `show-element-bounding-rects` Show element bounding rectangles
 - [ ] `color-element-shapes` Color element shapes
 - [ ] `show-segment-shapes` Show segment shapes
@@ -452,13 +452,13 @@ Fonte: `src/appshell/internal/applicationuiactions.cpp`
 - [ ] `toggle-scorecmp-tool` Score comparison tool
 - [ ] `toggle-statusbar` &Status bar
 - [ ] `preference-dialog` &Preferences…
-- [ ] `copy` &Copy
-- [ ] `cut` Cu&t
-- [ ] `paste` Past&e
+- [x] `copy` &Copy — só WebAssembly
+- [x] `cut` Cu&t — só WebAssembly
+- [x] `paste` Past&e — só WebAssembly
 - [x] `undo` Undo
-- [ ] `redo` Redo
+- [x] `redo` Redo — só WebAssembly
 - [x] `delete` De&lete
-- [ ] `cancel`
+- [x] `cancel` — só WebAssembly
 
 ## Projeto e arquivos (15)
 
@@ -467,7 +467,7 @@ Fonte: `src/project/internal/projectuiactions.cpp`
 - [ ] `file-open` &Open…
 - [ ] `file-new` &New…
 - [ ] `file-close` &Close
-- [ ] `file-save` &Save
+- [x] `file-save` &Save — só WebAssembly
 - [ ] `file-save-as` Save &as…
 - [ ] `file-save-a-copy` Save a &copy…
 - [ ] `file-save-selection` Save &selection…

@@ -28,7 +28,19 @@ using namespace mu::appjs;
 
 extern "C" {
 EMSCRIPTEN_KEEPALIVE
-void load(const void* source, unsigned int len) { WebApi::instance()->load(source, len); }
+void loadNamed(const void* source, unsigned int len, const char* fileName)
+{
+    WebApi::instance()->load(source, len, std::string(fileName));
+}
+
+EMSCRIPTEN_KEEPALIVE
+void markProjectUnsaved() { WebApi::instance()->markProjectUnsaved(); }
+
+EMSCRIPTEN_KEEPALIVE
+int hasUnsavedChanges() { return WebApi::instance()->hasUnsavedChanges() ? 1 : 0; }
+
+EMSCRIPTEN_KEEPALIVE
+int hasOpenProject() { return WebApi::instance()->hasOpenProject() ? 1 : 0; }
 
 EMSCRIPTEN_KEEPALIVE
 void addSoundFont(const char* uri)

@@ -36,7 +36,7 @@ const report = {};
   page.on('console', (m) => appendFileSync(logFile, `[${m.type()}] ${m.text()}\n`));
   const t = Date.now();
   await page.goto('http://localhost:8091/', { waitUntil: 'commit' });
-  await page.locator('#file:not([disabled])').waitFor({ timeout: 120_000 });
+  await page.locator('#open:not([disabled])').waitFor({ timeout: 120_000 });
   const readyMs = Date.now() - t;
   await page.waitForTimeout(2000);
   await page.locator('#file').setInputFiles(score);

@@ -91,19 +91,43 @@ void WebApi::deinit()
     }
 }
 
-void WebApi::load(const void* source, unsigned int len)
+void WebApi::load(const void* source, unsigned int len, const std::string& fileName)
 {
-    LOGI() << source << ", len: " << len;
+    LOGI() << source << ", len: " << len << ", name: " << fileName;
     ByteArray data = ByteArray::fromRawData(reinterpret_cast<const char*>(source), len);
-    io::path_t tempFilePath = "/mu/temp/current.mscz";
+
+    //! NOTE The real name gives the project its title, and the suffix picks the importer
+    io::path_t tempFilePath = io::path_t("/mu/temp").appendingComponent(io::filename(io::path_t(fileName)));
 
     //! NOTE Remove last previous
-    io::File::remove(tempFilePath);
+    if (!m_lastLoadedPath.empty()) {
+        io::File::remove(m_lastLoadedPath);
+    }
+    m_lastLoadedPath = tempFilePath;
 
     //! NOTE Write new project
     io::File::writeFile(tempFilePath, data);
 
     dispatcher()->dispatch("file-open", actions::ActionData::make_arg1(QUrl::fromLocalFile(tempFilePath.toQString())));
+}
+
+void WebApi::markProjectUnsaved()
+{
+    project::INotationProjectPtr current = globalContext()->currentProject();
+    if (current) {
+        current->markAsUnsaved();
+    }
+}
+
+bool WebApi::hasUnsavedChanges() const
+{
+    project::INotationProjectPtr current = globalContext()->currentProject();
+    return current && current->needSave().val;
+}
+
+bool WebApi::hasOpenProject() const
+{
+    return globalContext()->currentProject() != nullptr;
 }
 
 void WebApi::addSoundFont(const std::string& uri)
@@ -143,8 +167,24 @@ void WebApi::exportCurrent(const std::string& suffix, int page)
     callJsWithBytes("onExported", data.constData(), data.size());
 }
 
-void WebApi::onProjectSaved(const muse::io::path_t& path, mu::project::SaveMode)
+void WebApi::onProjectSaved(const muse::io::path_t& path, mu::project::SaveMode mode)
 {
+    const char* modeName = nullptr;
+    switch (mode) {
+    case project::SaveMode::Save: modeName = "save";
+        break;
+    case project::SaveMode::SaveAs: modeName = "save-as";
+        break;
+    case project::SaveMode::SaveCopy: modeName = "save-copy";
+        break;
+    case project::SaveMode::SaveSelection: modeName = "save-selection";
+        break;
+    case project::SaveMode::AutoSave:
+    case project::SaveMode::SavePage:
+        //! NOTE Written only to the in-memory file system, nothing for the user to keep
+        return;
+    }
+
     IF_ASSERT_FAILED(io::File::exists(path)) {
         LOGE() << "file does not exist, path: " << path;
         return;
@@ -157,5 +197,12 @@ void WebApi::onProjectSaved(const muse::io::path_t& path, mu::project::SaveMode)
         return;
     }
 
-    callJsWithBytes("onProjectSaved", data.constData(), data.size());
+#ifdef Q_OS_WASM
+    emscripten::val jsArray = emscripten::val::global("Uint8Array").new_(
+        emscripten::typed_memory_view(data.size(), data.constData())
+        );
+    emscripten::val::module_property("onProjectSaved")(jsArray, path.toStdString(), std::string(modeName));
+#else
+    UNUSED(modeName);
+#endif
 }

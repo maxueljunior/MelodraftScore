@@ -25,6 +25,7 @@
 #include <emscripten/bind.h>
 #endif
 
+#include "global/io/dir.h"
 #include "global/io/file.h"
 
 #include "log.h"
@@ -75,7 +76,7 @@ static void onFileSelected(emscripten::val fileName, emscripten::val fileData)
                                                      ));
     memoryView.call<void>("set", fileData);
 
-    LOGDA() << "length: " << length << ", [0]=" << data.at(0);
+    LOGDA() << "length: " << length;
 
     g_fileOpenData.callback(fn, data);
 }
@@ -173,6 +174,7 @@ async::Promise<io::path_t> WebInteractive::selectOpeningFile(const std::string& 
 
         g_fileOpenData.callback = [resolve, reject](const std::string& fileName, const ByteArray& data) {
             if (fileName.empty()) {
+                g_fileOpenData.callback = nullptr;
                 (void)reject((int)Ret::Code::Cancel, "Cancel");
                 return;
             }
@@ -232,12 +234,14 @@ io::path_t WebInteractive::selectSavingFileSync(const std::string& title, const 
                                                 bool confirmOverwrite)
 {
 #ifdef Q_OS_WASM
+    // A browser can only pick the destination asynchronously, so save into the in-memory file system
+    // under the suggested name. The page then asks where to put the bytes (see WebApi::onProjectSaved).
     UNUSED(title);
-    UNUSED(dir);
     UNUSED(filter);
     UNUSED(confirmOverwrite);
-    NOT_SUPPORTED;
-    return io::path_t();
+    const io::path_t saveDir = "/interactive/save";
+    io::Dir::mkpath(saveDir);
+    return saveDir.appendingComponent(io::filename(dir));
 #else
     return m_origin->selectSavingFileSync(title, dir, filter, confirmOverwrite);
 #endif

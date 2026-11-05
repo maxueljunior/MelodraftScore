@@ -25,9 +25,14 @@ const SOURCES = {
 const clone = process.argv[2];
 if (!clone) throw new Error('Pass the path of a MuseScore clone.');
 
-const done = new Set();
+// Ticked actions, with the note saying which version was checked (" — só WebAssembly").
+const NOTE = ' — ';
+const done = new Map();
 if (fs.existsSync(OUTPUT)) {
-  for (const match of fs.readFileSync(OUTPUT, 'utf8').matchAll(/^- \[x\] `([^`]+)`/gm)) done.add(match[1]);
+  for (const match of fs.readFileSync(OUTPUT, 'utf8').matchAll(/^- \[x\] `([^`]+)`(.*)$/gm)) {
+    const at = match[2].indexOf(NOTE);
+    done.set(match[1], at < 0 ? '' : match[2].slice(at).trimEnd());
+  }
 }
 
 function actionsIn(text) {
@@ -52,13 +57,13 @@ for (const [area, path] of Object.entries(SOURCES)) {
     const isDone = done.has(name);
     total++;
     if (isDone) ticked++;
-    lines.push(`- [${isDone ? 'x' : ' '}] \`${name}\`${title ? ` ${title}` : ''}`);
+    lines.push(`- [${isDone ? 'x' : ' '}] \`${name}\`${title ? ` ${title}` : ''}${done.get(name) ?? ''}`);
   }
   sections.push(`## ${area} (${lines.length})\n\nFonte: \`${path}\`\n\n${lines.join('\n')}\n`);
 }
 
 fs.writeFileSync(
   OUTPUT,
-  `# Ações do MuseScore Studio 4.7.6\n\nGerado por \`tools/generate-parity-actions.mjs\` a partir do código-fonte. Marque \`[x]\` só depois de verificar contra o app real.\n\n**${ticked} de ${total} feitas.**\n\n${sections.join('\n')}`,
+  `# Ações do MuseScore Studio 4.7.6\n\nGerado por \`tools/generate-parity-actions.mjs\` a partir do código-fonte. Marque \`[x]\` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; \`— só WebAssembly\` indica que foi verificada apenas na versão WebAssembly.\n\n**${ticked} de ${total} feitas.**\n\n${sections.join('\n')}`,
 );
 console.log(`${ticked} of ${total} done`);

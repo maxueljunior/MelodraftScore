@@ -6,9 +6,11 @@ Este arquivo é o ponto de partida de toda sessão. Para retomar o trabalho: `/c
 
 ## Próximo passo
 
-**Tornar a versão WebAssembly utilizável:** salvar o arquivo e corrigir os menus vazios e os atalhos ignorados (desfazer, refazer, copiar, colar, excluir, `Esc`). Compare cada um com o app real. Na sessão seguinte, siga a Fase 1 na versão com Verovio, e depois alterne entre as duas.
+**Fase 1 na versão com Verovio:** quiálteras, depois os modos de inserção e de duração. A lista está em "Not done yet" de `docs/note-input-plan.md`.
 
-Rode uma tarefa pesada de cada vez. Para o build, use `memory-guard.ps1` junto, e confira `docker ps` depois de qualquer encerramento (`docker stop parity-build`).
+Na sessão seguinte, volte à versão WebAssembly e complete os menus: confira o que os itens de painel em View fazem hoje, e adicione os itens que faltam em File, Edit e View, além de Plugins e Help. A lista está em `docs/EVIDENCE.md`, seção 8, "Saving, menus and shortcuts". Depois, continue alternando entre as duas.
+
+Rode uma tarefa pesada de cada vez. Para o build, use `memory-guard.ps1` junto, com caminhos absolutos, e confira `docker ps` depois de qualquer encerramento (`docker stop parity-build`). Se a memória estiver curta: `MEM_LIMIT=3g MEM_SWAP_LIMIT=5g JOBS=2 bash tools/engine-probe/rebuild.sh <nome>`.
 
 ## As duas versões
 
@@ -54,6 +56,7 @@ Regras:
 | Compilar o MuseScore para WebAssembly | `tools/engine-probe/`: imagem Docker `parity-wasm:1`, volume `parity-ms`, `rebuild.sh` |
 | Inspecionar o executável | MCP `rea`: abre o `.exe` e confere o SHA-256, mas strings, símbolos e descompilação falham, porque nenhum provedor aceita PE aqui. `inspect_wasm_artifact` precisa de WABT, que não está configurado |
 | Documentação de bibliotecas (Verovio, Vite, Playwright...) | MCP `context7` |
+| Comparar teclas e salvamento na versão WebAssembly | `tools/engine-probe/keys/`: `run-real.ps1` (app real), `run-web.mjs` (Chrome), `compare.mjs` (compara os `.mscz`) e `check-save.mjs` (caminhos de salvar e menus). Use o Chrome real: o navegador sem interface do Playwright não cola |
 | Testes | `npm test` e `npm run test:e2e`. Os cuidados com o shell estão na memória `rtk-shell-pipes` |
 
 ## Fases
@@ -72,7 +75,7 @@ O código do MuseScore tem um alvo web próprio, em `src/web/`, com Qt para WebA
 
 **Custos da versão WebAssembly:** o download grande, a interface desenhada em canvas (sem HTML) e a necessidade de manter o patch a cada versão do MuseScore. A largura de texto pode não chegar a ser idêntica à do app no Windows; a causa ainda não foi investigada. **Custo de manter as duas:** cada função da versão com Verovio continua sendo reescrita à mão, e o desenho das notas dela nunca será exatamente igual ao do app real.
 
-**O alvo web não dá paridade sozinho.** Ainda faltam, entre outros: painéis encaixáveis, acessibilidade, MIDI, espaços de trabalho, plugins e áudio (`MuseAudio.js` não é gerado). Os menus aparecem vazios, e os atalhos de desfazer, copiar, colar e `Esc` são ignorados.
+**O alvo web não dá paridade sozinho.** Ainda faltam, entre outros: painéis encaixáveis, acessibilidade, MIDI, espaços de trabalho, plugins e áudio (`MuseAudio.js` não é gerado), além de vários itens de menu.
 
 Se a recomendação final for trocar de motor, **perguntar ao usuário antes de descartar qualquer coisa**.
 
@@ -123,7 +126,8 @@ Estes itens podem não ser possíveis em um navegador, ou não dependem só de c
 Atualizado em 2026-11-05.
 
 - **Feito:** Find / Go to, abrir e salvar MusicXML, parte das paletas, instrumentos, modelos, entrada de notas básica.
-- **Fase 0:** concluída. As duas versões abrem a mesma partitura no navegador. A versão WebAssembly ainda não salva, e o código em `src/` não mudou.
-- **Testes:** 175 de unidade (1 pulado porque depende de arquivo ausente) e 31 de navegador passando em 2026-11-05.
+- **Fase 0:** concluída. As duas versões abrem a mesma partitura no navegador, e o código em `src/` não mudou.
+- **Versão WebAssembly:** salva, e os menus e os atalhos de desfazer, refazer, copiar, recortar, colar, excluir e `Esc` funcionam. Com as mesmas teclas, o `.mscx` salvo é igual ao do app real em 14 de 14 cenários. Só o Chrome foi testado. As diferenças e o que não foi testado estão em `docs/EVIDENCE.md`, seção 8.
+- **Testes:** 175 de unidade (1 pulado porque depende de arquivo ausente) e 31 de navegador passando em 2026-11-05. `check-save.mjs`: 33 de 33.
 - **Ações:** o total marcado está no topo de `docs/parity-actions.md`.
 - **Tamanho real:** isto é trabalho para muitas sessões. A gravura, a reprodução e os formatos de arquivo são projetos grandes por si só.

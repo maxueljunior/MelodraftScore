@@ -28,7 +28,7 @@ for (const file of readdirSync(scoresDir).filter((f) => f.endsWith('.mscz'))) {
   const bytes = [...readFileSync(join(scoresDir, file))];
   const openMs = await page.evaluate((data) => {
     const t = performance.now();
-    window.muapi.loadScoreData(new Uint8Array(data));
+    window.muapi.loadScoreData(new Uint8Array(data), 'score.mscz');
     return performance.now() - t;
   }, bytes);
   await page.waitForTimeout(1500);

@@ -298,12 +298,72 @@ Upstream's `tools/check_build_without_qt` was built with Emscripten and no Qt (`
 
 `tools/engine-probe/check-versions.mjs` opened `tests/fixtures/rich-fixture.mscz` in both versions, in headless Chromium, with no page errors **[run]**. In the WebAssembly version the score was opened through the page's own file picker, and `n`, `5`, `c`, `d` entered notes, confirmed in the log and the screenshot. The page was ready in about 3.5 s on localhost. This is a check that both run, not a comparison with the real app.
 
-The WebAssembly version has no way to save yet, because its menus are empty. Its file picker and drop area are on our page, not in the app. Drag and drop was not tested.
+Its file picker and drop area are on our page, not in the app. Drag and drop was not tested.
+
+### Saving, menus and shortcuts
+
+**Status on 2026-11-05: the same keys give the same score in both apps.** The scripts are in `tools/engine-probe/keys/`. All numbers are **[run]**.
+
+Causes of the three defects:
+
+| Defect | Cause | Fix in the overlay |
+|---|---|---|
+| Empty menu titles | `src/web/appshell/qml/AppMenuBar.qml` reads `model.itemRole`, but the model's role is called `item` | Read `model.item` |
+| Undo, redo, cut, copy, paste, delete and `Esc` ignored | `shortcuts.xml` binds them to `action://undo` and the others, which only the desktop shell registers | The same actions and handlers in the web shell |
+| No way to save | Nothing in the page received the saved bytes, the save dialog is synchronous, and the location-type dialog can't run | The page writes the bytes; the dialogs are replaced as described below |
+
+Testing also found three defects that were not on the list, all fixed:
+
+| Defect | Cause | Fix |
+|---|---|---|
+| The View menu did not open | `dock-restore-default-layout` isn't registered on the web, so its menu item was null (`TypeError: Cannot read property 'icon' of null`) | Item removed until the web shell has docks |
+| After 15 menus the whole app went blank, while still taking input | Each popup gets a WebGL context that Qt never releases. Chrome keeps 16 per page and drops the oldest, which is the main window. Measured: context #1 was lost on the 16th menu | The page releases the contexts of canvases that have left the document. After 60 menus, the main context is intact and the score's pixels are unchanged |
+| A second score changed the page's status and save target, while the app stayed on the first score | `openProject` calls `openNewWindow`, which here only creates a context | A new browser tab, where the user picks the file |
+
+**Comparison with the real app.** `run-real.ps1` typed 14 key sequences into the installed app, one fresh process and score copy each, and saved with `Ctrl+S`. `run-web.mjs` did the same in Chrome. `compare.mjs` then compared the archives file by file, ignoring the random `<eid>` values and the name of the `.mscx` inside.
+
+| File in the `.mscz` | Identical |
+|---|---|
+| The score (`.mscx`) | 14 of 14 |
+| `score_style.mss`, `viewsettings.json`, `automation.json`, `META-INF/container.xml` | 14 of 14 each |
+| `audiosettings.json` | 0 of 14 |
+| `Thumbnails/thumbnail.png` | 0 of 14 |
+
+The scenarios: saving unchanged, saving after notes, undo (twice, and back to the start), redo with `Ctrl+Y` and with `Ctrl+Shift+Z`, `Esc` leaving note input, `Esc` clearing the selection, deleting a note, deleting a range, copy and paste of a note and of a range, cut and paste of a range, and select all then delete. The scenarios really change the music: there are 10 different scores among the 14, with the same hash in both apps, and the pasted notes are there (`72 74 76 77` then `74 76 77` in bar 2).
+
+Other checks against the real app:
+
+| Check | Result |
+|---|---|
+| The real app's `-o` on 2 scores saved by the web, and on the same 2 saved by the real app | 0 MusicXML lines differ |
+| Undo after `Esc` turns note input back on, which looked like a defect | Same in the real app's screenshot |
+| Items shared by the `File`, `Edit` and `View` menus, by eye | Same titles and shortcuts, including `Ctrl+Y; Alt+Shift+Backspace; Ctrl+Shift+Z`. Which items are enabled was not compared, because the selection differed. `Add`, `Format` and `Tools` were photographed but not compared |
+| `.mpos`, `.spos`, `.musicxml` of `base` on the final build | Byte-identical to the real app's |
+
+**Save paths**, in `check-save.mjs`, 33 of 33 passing. The browser's pickers can't be scripted, so the test replaces them with functions that return real file handles from the browser's private file system. Everything after the picker runs for real. Covered: saving over the opened file with no prompt, imports and pre-4.0 scores asking for a location and leaving the original alone, cancelling, Save as, Save a copy and Save selection with their suggested names, File > Open, Edit > Undo by mouse, the warning when leaving with unsaved work, and a second score. These follow the source, not a recording: the real app's dialogs were not driven.
+
+What is different from the real app:
+
+- **`audiosettings.json`:** the real app fills in tracks and effects when it opens a score, and the web has no audio. A score with no settings stays empty. A score with settings keeps them when saved on the web, with the two tracks swapped and default values written out (10 differences, on `base` after the real app saved it). Playback of such a file in the real app was not tested.
+- **Thumbnail:** differs in every score. Not checked by eye; the text difference above is the likely reason.
+- **Order of the dialog:** the real app asks for a location, then writes. The web writes to memory, then asks. Cancelling restores the unsaved mark, but after a cancelled Save as the app's internal path has changed, so the next `Ctrl+S` asks again.
+- **Backup:** the real app can keep a `.mscbackup`. The web logs `failed to create backup directory: /mu/temp/.mscbackup` on each save and saves anyway. The cause was not investigated.
+- **Second score:** a new tab where the user picks the file again, not a new window with the file already chosen. Each tab loads the app again.
+- **Menus:** `Plugins` and `Help` are missing, and so are New, Open recent, Close, Save to cloud, Publish online, Convert file, Export, Project properties, Parts, Print and Quit in File, Preferences in Edit, and Full screen, Mixer, Playback setup, Workspaces and Restore the default layout in View. The panel check marks in View are not shown.
+
+Not tested:
+
+- Browsers other than Chrome. Firefox and Safari have no file handles, so saving falls back to a download, and that path was tested only by removing the picker in Chrome. Qt also uses a different clipboard path outside Chrome.
+- Playwright's headless shell can't paste: it has no `window.chrome`, so Qt takes the other clipboard path and `Ctrl+V` never reaches the app. This is why `run-web.mjs` uses real Chrome.
+- The browser's real file pickers, clicked by a person.
+- Pasting between the web and the real app, or between two tabs.
+- Selecting with the mouse. All scenarios use the keyboard.
+- Whether the panel items in View do anything, `Alt+F` and the other menu keys, and shortcuts Chrome may keep for itself, such as `Ctrl+N` and `Ctrl+W`.
+- Text editing with copy and paste, and Paste half, Paste double and Swap.
+- Autosave. It writes only to the in-memory file system, so it can't recover from a closed tab.
 
 ### Known defects
 
-- The six menu titles are drawn as empty boxes.
-- Shortcuts for `action://undo`, `redo`, `cut`, `copy`, `paste`, `delete` and `cancel` are ignored at startup. After `Escape` and `Ctrl+Z`, the log shows no action, and the screenshot taken after `Escape` still shows note input on.
 - No sound: `MuseAudio.js` returns 404, because it is a separate build that was not attempted. `PlaybackController::seek` asserts on every note.
 - `preferences` still includes the desktop `IAppShellConfiguration`, so the same vtable mismatch can crash the preferences dialog. Not run.
 - Turned off by upstream's web configuration: accessibility, docking panels, MIDI, workspaces, plugins (extensions), languages, cloud and printing. The import/export modules were also off upstream; the overlay turns them on.

@@ -1,0 +1,16 @@
+[
+  { "name": "save-unchanged", "keys": "" },
+  { "name": "save-after-notes", "keys": "ctrl+home n 5 c d e f esc" },
+  { "name": "undo", "keys": "ctrl+home n 5 c d e f esc ctrl+z ctrl+z" },
+  { "name": "undo-all", "keys": "ctrl+home n 5 c d esc ctrl+z ctrl+z ctrl+z ctrl+z ctrl+z ctrl+z" },
+  { "name": "redo-ctrl-y", "keys": "ctrl+home n 5 c d e f esc ctrl+z ctrl+z ctrl+y" },
+  { "name": "redo-ctrl-shift-z", "keys": "ctrl+home n 5 c d e f esc ctrl+z ctrl+z ctrl+shift+z" },
+  { "name": "esc-leaves-note-input", "keys": "ctrl+home n 5 c d esc e" },
+  { "name": "esc-clears-selection", "keys": "ctrl+home n 5 c d esc esc delete" },
+  { "name": "delete-note", "keys": "ctrl+home n 5 c d e f esc delete" },
+  { "name": "delete-range", "keys": "ctrl+home n 5 c d e f esc shift+left shift+left delete" },
+  { "name": "copy-paste-note", "keys": "ctrl+home n 5 c d esc ctrl+c right ctrl+v" },
+  { "name": "copy-paste-range", "keys": "ctrl+home n 5 c d e f esc shift+left shift+left ctrl+c ctrl+right ctrl+v" },
+  { "name": "cut-paste-range", "keys": "ctrl+home n 5 c d e f esc shift+left shift+left ctrl+x ctrl+right ctrl+v" },
+  { "name": "select-all-delete", "keys": "ctrl+home n 5 c d e f esc ctrl+a delete" }
+]

@@ -14,53 +14,252 @@
   </head>
   <body>
     <div id="bar">
-      <label>Open score <input id="file" type="file" accept=".mscz,.mscx,.musicxml,.xml,.mxl" disabled></label>
+      <button id="open" type="button" disabled>Open score</button>
+      <input id="file" type="file" accept=".mscz,.mscx,.musicxml,.xml,.mxl" hidden>
       <span id="status" role="status">Loading...</span>
       <a id="source" href="https://github.com/musescore/MuseScore" rel="noopener">Built from MuseScore Studio's GPL-3.0 source. Not affiliated with MuseScore.</a>
     </div>
     <div id="screen"></div>
 
+    <script>
+      // Every menu and popup gets its own canvas and WebGL context, and Qt never releases them.
+      // Chrome keeps 16 per page and drops the oldest, which is the main window: after 15 menus the
+      // whole app went blank. So release the contexts of canvases that have left the page.
+      (() => {
+        const contexts = new Set();
+        const getContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+          const context = getContext.call(this, type, ...rest);
+          if (context && type.startsWith('webgl') && !contexts.has(context)) {
+            for (const other of contexts) {
+              if (!other.canvas.isConnected) {
+                other.getExtension('WEBGL_lose_context')?.loseContext();
+                contexts.delete(other);
+              }
+            }
+            contexts.add(context);
+          }
+          return context;
+        };
+      })();
+    </script>
+
     <script type="module">
       import createMuApi from './distr/muapi.js';
 
+      const openButton = document.querySelector('#open');
       const file = document.querySelector('#file');
       const status = document.querySelector('#status');
       const screen = document.querySelector('#screen');
 
-      const open = async (chosen) => {
+      const SCORE_TYPES = [{
+        description: 'Scores',
+        accept: { 'application/octet-stream': ['.mscz', '.mscx', '.musicxml', '.xml', '.mxl'] },
+      }];
+      const SAVE_TYPES = [{ description: 'Score', accept: { 'application/octet-stream': ['.mscz'] } }];
+
+      // Where "Save" writes. A browser hands out a file handle only through its own pickers,
+      // so a file opened any other way asks for a place on its first save.
+      let handle = null;
+      // The path the app uses for the open score, in its in-memory file system. A save to any
+      // other path means the app wanted a new location, as it does for imports and pre-4.0 scores.
+      let currentPath = null;
+
+      const baseName = (path) => path.slice(path.lastIndexOf('/') + 1);
+      const isCancel = (e) => e?.name === 'AbortError';
+
+      const focusScore = () => screen.querySelector('canvas')?.focus();
+
+      let inputPicked = null;
+
+      function pickWithInput() {
+        return new Promise((resolve) => {
+          inputPicked = resolve;
+          file.value = '';
+          file.click();
+        });
+      }
+
+      function finishInputPick(result) {
+        const resolve = inputPicked;
+        inputPicked = null;
+        resolve?.(result);
+        return Boolean(resolve);
+      }
+
+      async function pickScore() {
+        if (!window.showOpenFilePicker) return pickWithInput();
+        try {
+          const [chosenHandle] = await window.showOpenFilePicker({ types: SCORE_TYPES });
+          return { chosen: await chosenHandle.getFile(), chosenHandle };
+        } catch (e) {
+          if (isCancel(e)) return null;
+          throw e;
+        }
+      }
+
+      // The real app opens a second score in a new window, because one window holds one score.
+      // Here that is a new tab, where the user picks the file: a tab can only open from a click.
+      function openInNewTabIfBusy() {
+        if (!window.muapi?.Module?._hasOpenProject?.()) return false;
+        const tab = window.open(window.location.href, '_blank');
+        status.textContent = tab
+          ? 'Opened a new tab for the other score.'
+          : 'This tab already has a score. Open the other one in a new tab.';
+        return true;
+      }
+
+      async function openScore(chosen, chosenHandle) {
         if (!chosen) return;
         status.textContent = `Opening ${chosen.name}...`;
         try {
-          window.muapi.loadScoreData(new Uint8Array(await chosen.arrayBuffer()));
+          const data = new Uint8Array(await chosen.arrayBuffer());
+          handle = chosenHandle;
+          currentPath = `/mu/temp/${chosen.name}`;
+          window.muapi.loadScoreData(data, chosen.name);
           status.textContent = chosen.name;
+          focusScore();
         } catch (e) {
           console.error(e);
           status.textContent = `Could not open ${chosen.name}`;
         }
-      };
+      }
+
+      async function writeTo(target, data) {
+        const writable = await target.createWritable();
+        await writable.write(data);
+        await writable.close();
+      }
+
+      function download(data, name) {
+        const url = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      }
+
+      // Returns the handle written to, null if the user cancelled, or 'download' without a picker.
+      async function askAndWrite(data, name) {
+        if (!window.showSaveFilePicker) {
+          download(data, name);
+          return 'download';
+        }
+        try {
+          const target = await window.showSaveFilePicker({ suggestedName: name, types: SAVE_TYPES });
+          await writeTo(target, data);
+          return target;
+        } catch (e) {
+          if (isCancel(e)) return null;
+          throw e;
+        }
+      }
+
+      async function onProjectSaved(data, path, mode) {
+        const name = baseName(path);
+        const keepsScore = mode === 'save' || mode === 'save-as';
+        try {
+          if (mode === 'save' && handle && path === currentPath) {
+            await writeTo(handle, data);
+            status.textContent = `Saved ${name}`;
+            return;
+          }
+
+          const target = await askAndWrite(data, name);
+          if (target === null) {
+            // The app already counts this as saved, so bring back the unsaved mark.
+            if (keepsScore) window.muapi.Module._markProjectUnsaved();
+            status.textContent = 'Not saved';
+            return;
+          }
+
+          if (keepsScore) {
+            handle = target === 'download' ? null : target;
+            currentPath = path;
+          }
+          status.textContent = target === 'download' ? `Downloaded ${name}` : `Saved ${name}`;
+        } catch (e) {
+          console.error(e);
+          if (keepsScore) window.muapi.Module._markProjectUnsaved();
+          status.textContent = `Could not save ${name}`;
+        } finally {
+          focusScore();
+        }
+      }
 
       try {
         window.muapi = await createMuApi({
           screen,
+          onProjectSaved,
           onLoaded: () => {
             status.textContent = 'Ready. Open a score, or drop one here.';
-            file.disabled = false;
+            openButton.disabled = false;
           },
           onExit: (exitData) => {
             status.textContent = `The app stopped${exitData.text ? `: ${exitData.text}` : ''}`;
           },
         });
+
+        // File > Open inside the app. The app expects an empty name when the user cancels.
+        window.muapi.Module.openFileDialog = async (callback) => {
+          if (openInNewTabIfBusy()) {
+            callback('', new Uint8Array(0));
+            return;
+          }
+          const picked = await pickScore().catch((e) => {
+            console.error(e);
+            return null;
+          });
+          if (!picked) {
+            callback('', new Uint8Array(0));
+            return;
+          }
+          handle = picked.chosenHandle;
+          currentPath = `/interactive/${picked.chosen.name}`;
+          status.textContent = picked.chosen.name;
+          callback(picked.chosen.name, new Uint8Array(await picked.chosen.arrayBuffer()));
+        };
+
         document.addEventListener('click', window.muapi.startAudioProcessing, { once: true });
       } catch (e) {
         console.error(e);
         status.textContent = 'The app could not start. See the browser console.';
       }
 
-      file.addEventListener('change', () => open(file.files[0]));
+      openButton.addEventListener('click', async () => {
+        if (openInNewTabIfBusy()) return;
+        const picked = await pickScore().catch((e) => {
+          console.error(e);
+          return null;
+        });
+        if (picked) await openScore(picked.chosen, picked.chosenHandle);
+      });
+      file.addEventListener('change', () => {
+        const chosen = file.files[0];
+        if (!finishInputPick(chosen ? { chosen, chosenHandle: null } : null) && !openInNewTabIfBusy()) openScore(chosen, null);
+      });
+      file.addEventListener('cancel', () => finishInputPick(null));
+
       document.addEventListener('dragover', (e) => e.preventDefault());
-      document.addEventListener('drop', (e) => {
+      document.addEventListener('drop', async (e) => {
         e.preventDefault();
-        if (!file.disabled) open(e.dataTransfer.files[0]);
+        if (openButton.disabled || openInNewTabIfBusy()) return;
+        const item = e.dataTransfer.items?.[0];
+        const handlePromise = item?.getAsFileSystemHandle?.();
+        const dropped = e.dataTransfer.files[0];
+        const droppedHandle = handlePromise ? await handlePromise.catch(() => null) : null;
+        await openScore(dropped, droppedHandle?.kind === 'file' ? droppedHandle : null);
+      });
+
+      // Ctrl+S and the others belong to the app, not to the browser. Ctrl+C, X and V stay
+      // untouched, because the app gets the clipboard through the browser's own events.
+      document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && !['c', 'x', 'v'].includes(e.key.toLowerCase())) e.preventDefault();
+      }, true);
+
+      window.addEventListener('beforeunload', (e) => {
+        if (window.muapi?.Module?._hasUnsavedChanges?.()) e.preventDefault();
       });
     </script>
     <script src="MuseScoreStudio.js"></script>

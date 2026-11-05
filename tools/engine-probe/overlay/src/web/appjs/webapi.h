@@ -45,7 +45,10 @@ public:
     void init(const muse::modularity::ContextPtr& ctx);
     void deinit();
 
-    void load(const void* source, unsigned int len);
+    void load(const void* source, unsigned int len, const std::string& fileName);
+    void markProjectUnsaved();
+    bool hasUnsavedChanges() const;
+    bool hasOpenProject() const;
     void addSoundFont(const std::string& uri);
     void startAudioProcessing();
     void exportCurrent(const std::string& suffix, int page);
@@ -58,5 +61,6 @@ private:
 
     muse::modularity::ContextPtr m_ctx;
     project::INotationProjectPtr m_currentProject;
+    muse::io::path_t m_lastLoadedPath;
 };
 }

@@ -42,7 +42,7 @@ await shot('1-started.png');
 const score = [...readFileSync(scorePath)];
 write('[probe] loading score');
 const t1 = Date.now();
-await page.evaluate((data) => window.muapi.loadScoreData(new Uint8Array(data)), score);
+await page.evaluate((data) => window.muapi.loadScoreData(new Uint8Array(data), 'score.mscz'), score);
 report.loadCallMs = Date.now() - t1;
 await page.waitForTimeout(8000);
 await shot('2-score.png');
