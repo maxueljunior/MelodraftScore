@@ -4,10 +4,13 @@
 // Expects the server running (npm run dev:wasm, or COMPRESS=gzip for a compressed host).
 //
 // Usage: node tools/engine-probe/measure-load.mjs --out <dir> [--score <file>] [--network fast4g|slow4g|none]
-//        [--cpu <rate>] [--url <url>] [--mobile] [--label <name>]
+//        [--cpu <rate>] [--url <url>] [--mobile] [--warm] [--label <name>]
+// --warm measures a second visit: the app is loaded once in the same browser profile, with the
+// browser cache on, and then measured again in a new tab. Without it the cache is off.
 import { chromium } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, arg, i, all) => {
@@ -21,7 +24,8 @@ const url = args.url ?? 'http://localhost:8091/';
 const score = args.score ?? 'tests/fixtures/rich-fixture.mscz';
 const cpu = Number(args.cpu ?? 1);
 const network = args.network ?? 'none';
-const label = args.label ?? `${network}-cpu${cpu}${args.mobile ? '-mobile' : ''}`;
+const warm = Boolean(args.warm);
+const label = args.label ?? `${network}-cpu${cpu}${args.mobile ? '-mobile' : ''}${warm ? '-warm' : ''}`;
 const outDir = join(args.out ?? '.cache/load', label);
 mkdirSync(outDir, { recursive: true });
 
@@ -36,13 +40,21 @@ writeFileSync(logFile, '');
 const t0 = Date.now();
 const log = (s) => appendFileSync(logFile, `${((Date.now() - t0) / 1000).toFixed(2)}s ${s}\n`);
 
-const browser = await chromium.launch({
+const launchOptions = {
   channel: 'chrome',
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
-});
-const context = await browser.newContext(args.mobile
+};
+const contextOptions = args.mobile
   ? { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true }
-  : { viewport: { width: 1600, height: 1000 } });
+  : { viewport: { width: 1600, height: 1000 } };
+// A context from newContext() is like an incognito window: its cache lives in memory and is too
+// small to keep the .wasm, which then downloads again on every visit. An ordinary profile keeps its
+// cache on disk, so the second visit uses a new profile folder on disk, removed at the end.
+const profileDir = warm ? mkdtempSync(join(tmpdir(), 'measure-load-')) : null;
+const context = warm
+  ? await chromium.launchPersistentContext(profileDir, { ...launchOptions, ...contextOptions })
+  : await (await chromium.launch(launchOptions)).newContext(contextOptions);
+const browser = context.browser();
 
 // Draw calls and key presses, timed in the page's own clock. The app draws in WebGL only, so a key
 // has reached the screen once the frames it caused have been drawn.
@@ -76,20 +88,36 @@ await context.addInitScript(() => {
   }
 });
 
-const page = await context.newPage();
-page.on('console', (m) => log(`[${m.type()}] ${m.text()}`));
-page.on('pageerror', (e) => log(`[pageerror] ${e.message}`));
-page.on('crash', () => log('[crash]'));
-
-const cdp = await context.newCDPSession(page);
-await cdp.send('Network.enable');
-await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
-if (NETWORKS[network]) {
-  await cdp.send('Network.emulateNetworkConditions', { offline: false, ...NETWORKS[network] });
+async function openPage() {
+  const tab = await context.newPage();
+  tab.on('console', (m) => log(`[${m.type()}] ${m.text()}`));
+  tab.on('pageerror', (e) => log(`[pageerror] ${e.message}`));
+  tab.on('crash', () => log('[crash]'));
+  const session = await context.newCDPSession(tab);
+  await session.send('Network.enable');
+  await session.send('Network.setCacheDisabled', { cacheDisabled: !warm });
+  if (NETWORKS[network]) {
+    await session.send('Network.emulateNetworkConditions', { offline: false, ...NETWORKS[network] });
+  }
+  if (cpu > 1) await session.send('Emulation.setCPUThrottlingRate', { rate: cpu });
+  return tab;
 }
-if (cpu > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
 
-const report = { label, url, score: basename(score), network, networkConditions: NETWORKS[network] ?? null, cpu, mobile: Boolean(args.mobile) };
+const report = { label, url, score: basename(score), network, networkConditions: NETWORKS[network] ?? null, cpu, mobile: Boolean(args.mobile), warm };
+
+// The first visit, which fills the cache. The browser profile is new on every run, so it starts empty.
+if (warm) {
+  const first = await openPage();
+  await first.goto(url, { waitUntil: 'commit', timeout: 0 });
+  await first.locator('#open:not([disabled])').waitFor({ timeout: 30 * 60_000 });
+  report.firstVisitReadyMs = await first.evaluate(() => performance.now());
+  log(`[measure] first visit ready at ${report.firstVisitReadyMs.toFixed(0)} ms`);
+  // Chrome stores the compiled WebAssembly code some time after compiling the hot functions.
+  await first.waitForTimeout(10_000);
+  await first.close();
+}
+
+const page = await openPage();
 
 // Waits until the app has drawn something after `since` and then stopped drawing for `quietMs`.
 async function settled(since, quietMs = 800, timeoutMs = 120_000) {
@@ -114,8 +142,8 @@ report.appReadyMs = await pageNow();
 log(`[measure] app ready at ${report.appReadyMs.toFixed(0)} ms`);
 
 report.resources = await page.evaluate(() => performance.getEntriesByType('resource')
-  .map((r) => ({ name: r.name.split('/').pop(), start: Math.round(r.startTime), end: Math.round(r.responseEnd), transferred: r.transferSize, encoded: r.encodedBodySize, decoded: r.decodedBodySize }))
-  .filter((r) => r.end - r.start > 50 || r.encoded > 100_000));
+  .map((r) => ({ name: r.name.split('/').pop(), start: Math.round(r.startTime), end: Math.round(r.responseEnd), transferred: r.transferSize, encoded: r.encodedBodySize, decoded: r.decodedBodySize, encoding: r.contentEncoding ?? null }))
+  .filter((r) => r.end - r.start > 50 || r.encoded > 100_000 || r.decoded > 100_000));
 const wasm = report.resources.find((r) => r.name === 'MuseScoreStudio.wasm');
 report.wasmDownloadedMs = wasm?.end ?? null;
 report.downloadedBytes = report.resources.reduce((sum, r) => sum + (r.transferred ?? 0), 0);
@@ -186,4 +214,6 @@ if (!args.mobile) {
 
 writeFileSync(join(outDir, 'report.json'), JSON.stringify(report, null, 2));
 console.log(JSON.stringify(report, null, 2));
-await browser.close();
+await context.close();
+await browser?.close();
+if (profileDir) rmSync(profileDir, { recursive: true, force: true });

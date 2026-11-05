@@ -24,23 +24,43 @@ if (!existsSync(join(root, 'MuseScoreStudio.wasm'))) {
   process.exit(1);
 }
 
-const isFile = (path) => {
+const statOf = (path) => {
   try {
-    return statSync(path).isFile();
+    const s = statSync(path);
+    return s.isFile() ? s : null;
   } catch {
-    return false;
+    return null;
   }
 };
 
-// COMPRESS=gzip sends text and .wasm files gzipped, as an ordinary web host would. Each file is
-// compressed once, on its first request, and kept in memory. Without it, files go out as they are.
-const compress = process.env.COMPRESS === 'gzip';
+// COMPRESS lists the encodings the server may use, as a web host would: "zstd,br,gzip" (the default),
+// "gzip", "br,gzip", or "none" to send files as they are. Of the ones allowed and accepted by the
+// browser, the smallest copy wins. Brotli and zstd copies come from precompress.mjs, because
+// compressing the .wasm at their best level takes minutes; gzip is made on the first request if
+// there is no copy on disk, and kept in memory.
+// Chrome accepts br and zstd only on HTTPS and on localhost. On a plain-http network address,
+// such as a phone on the same Wi-Fi, it accepts gzip only.
+const allowed = (process.env.COMPRESS ?? 'zstd,br,gzip').split(',').map((s) => s.trim()).filter((s) => s && s !== 'none');
 const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.wasm', '.json', '.svg']);
+const SUFFIX = { gzip: 'gz', br: 'br', zstd: 'zst' };
 const gzipped = new Map();
-const gzipOf = (file) => {
-  if (!gzipped.has(file)) gzipped.set(file, gzipSync(readFileSync(file), { level: 9 }));
-  return gzipped.get(file);
-};
+
+function encodings(file, stat, acceptEncoding) {
+  if (!COMPRESSIBLE.has(extname(file))) return [];
+  const accepted = new Set(acceptEncoding.split(',').map((s) => s.trim().split(';')[0]));
+  const out = [];
+  for (const name of allowed) {
+    if (!accepted.has(name)) continue;
+    const copy = statOf(`${file}.${SUFFIX[name]}`);
+    if (copy && copy.mtimeMs >= stat.mtimeMs) out.push({ name, path: `${file}.${SUFFIX[name]}`, size: copy.size });
+    else if (name === 'gzip') {
+      const key = `${file}@${stat.mtimeMs}`;
+      if (!gzipped.has(key)) gzipped.set(key, gzipSync(readFileSync(file), { level: 9 }));
+      out.push({ name, body: gzipped.get(key), size: gzipped.get(key).length });
+    }
+  }
+  return out.sort((a, b) => a.size - b.size);
+}
 
 // HOST=0.0.0.0 lets a phone or tablet on the same network open it, at this computer's address.
 // That address is plain http, so the browser treats the page as not secure (see docs/EVIDENCE.md, section 8).
@@ -49,22 +69,38 @@ const host = process.env.HOST ?? '127.0.0.1';
 createServer((req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '');
   const name = path === '.' || path === '' ? 'index.html' : path;
-  const file = [join(site, name), join(root, name)].find(isFile);
+  const file = [join(site, name), join(root, name)].find(statOf);
   if (!file) {
     res.writeHead(404).end();
     return;
   }
+  const stat = statOf(file);
+  const encoding = encodings(file, stat, req.headers['accept-encoding'] ?? '')[0];
+  // The browser keeps its copy and asks each time whether it changed ("no-cache" means revalidate,
+  // not "don't store"). An unchanged file costs one small request and a 304, not a new download.
+  // The file names never change between builds, so a long max-age would keep an old .wasm.
+  const etag = `"${stat.size.toString(36)}-${Math.floor(stat.mtimeMs).toString(36)}${encoding ? `-${encoding.name}` : ''}"`;
   const headers = {
     'Content-Type': types[extname(file)] ?? 'application/octet-stream',
     'Cross-Origin-Embedder-Policy': 'require-corp',
     'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cache-Control': 'no-cache',
+    ETag: etag,
+    'Last-Modified': stat.mtime.toUTCString(),
+    ...(COMPRESSIBLE.has(extname(file)) && allowed.length ? { Vary: 'Accept-Encoding' } : {}),
   };
-  if (compress && COMPRESSIBLE.has(extname(file)) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) {
-    const body = gzipOf(file);
-    res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip', 'Content-Length': body.length, Vary: 'Accept-Encoding' });
-    res.end(body);
+  if (req.headers['if-none-match']?.split(',').map((s) => s.trim().replace(/^W\//, '')).includes(etag)) {
+    res.writeHead(304, headers).end();
     return;
   }
-  res.writeHead(200, { ...headers, 'Content-Length': statSync(file).size });
-  createReadStream(file).pipe(res);
-}).listen(port, host, () => console.log(`WebAssembly version: http://${host === '127.0.0.1' ? 'localhost' : host}:${port}${compress ? ' (gzip)' : ''}`));
+  if (encoding) {
+    res.writeHead(200, { ...headers, 'Content-Encoding': encoding.name, 'Content-Length': encoding.size });
+    if (req.method === 'HEAD') res.end();
+    else if (encoding.body) res.end(encoding.body);
+    else createReadStream(encoding.path).pipe(res);
+    return;
+  }
+  res.writeHead(200, { ...headers, 'Content-Length': stat.size });
+  if (req.method === 'HEAD') res.end();
+  else createReadStream(file).pipe(res);
+}).listen(port, host, () => console.log(`WebAssembly version: http://${host === '127.0.0.1' ? 'localhost' : host}:${port} (compression: ${allowed.join(', ') || 'none'})`));

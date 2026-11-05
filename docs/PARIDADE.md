@@ -10,9 +10,9 @@ Este arquivo é o ponto de partida de toda sessão. Para retomar o trabalho: `/c
 
 Ordem do protótipo, um item por sessão:
 
-1. **Medir o carregamento.** *Simulação feita em 2026-11-05* (`docs/EVIDENCE.md`, seção 8, "Load time, memory and key response"): com 4G rápida e processador 4× mais lento, o app fica pronto em 120 s como é servido hoje e em 49 s com gzip; cada tecla aparece em cerca de 130 ms; a página usa uns 390 MB. **Falta abrir num celular e num tablet de verdade**, incluindo Safari no iPhone ou iPad se houver um. Não há aparelho ligado a este computador, então isso depende do usuário. Para testar na mesma rede Wi-Fi: `HOST=0.0.0.0 COMPRESS=gzip npm run dev:wasm` e abrir `http://<endereço deste computador>:8091` no aparelho. Por http, salvar vira download e a área de transferência muda; para tudo funcionar é preciso HTTPS (por exemplo, `tailscale serve`, se o aparelho tiver Tailscale).
-2. **Reduzir o download:** tirar os nomes de função do `.wasm`, servir com Brotli e mandar cabeçalhos de cache, para a segunda visita não baixar tudo de novo. A compilação durante o download já acontece (`instantiateStreaming`). Medir de novo com `tools/engine-probe/measure-load.mjs`, nas mesmas condições, e comparar com a tabela da seção 8.
-3. **Áudio e reprodução:** investigar por que `MuseAudio.js` não é gerado e o que falta para tocar a partitura. É o item mais pesado; se não couber no navegador, perguntar ao usuário.
+1. **Medir o carregamento.** *Simulação feita em 2026-11-05* (`docs/EVIDENCE.md`, seção 8, "Load time, memory and key response"): com 4G rápida e processador 4× mais lento, o app fica pronto em 120 s como é servido hoje e em 49 s com gzip; cada tecla aparece em cerca de 130 ms; a página usa uns 390 MB. **Falta abrir num celular e num tablet de verdade**, incluindo Safari no iPhone ou iPad se houver um. Não há aparelho ligado a este computador, então isso depende do usuário. Para testar na mesma rede Wi-Fi: `HOST=0.0.0.0 npm run dev:wasm` (o servidor manda gzip, que é o que o navegador aceita por http) e abrir `http://<endereço deste computador>:8091` no aparelho. Por http, salvar vira download e a área de transferência muda; para tudo funcionar é preciso HTTPS (por exemplo, `tailscale serve`, se o aparelho tiver Tailscale).
+2. **Reduzir o download.** *Feito em 2026-11-05* (`docs/EVIDENCE.md`, seção 8, "Smaller download and browser cache"): sem os nomes de função e com Brotli, o download caiu de 104 MB para 21,8 MB, e o app fica pronto em 38,5 s com 4G rápida e processador 4× mais lento (antes eram 120 s, ou 49 s com gzip). Na segunda visita só 2 KB são baixados e o app fica pronto em 13 s. Por http num endereço de rede o Chrome só aceita gzip (31,1 MB). Numa janela anônima o `.wasm` é baixado de novo a cada visita.
+3. **Áudio e reprodução (próximo):** investigar por que `MuseAudio.js` não é gerado e o que falta para tocar a partitura. É o item mais pesado; se não couber no navegador, perguntar ao usuário. Começar por `src/web/` e pelo `CMakeLists` do módulo de áudio na tag `v4.7.6`, e pelo `audioworker.js` e `audio_worklet_processor.js` que já estão em `distr/`.
 4. **Abrir e salvar arquivos do computador** do usuário, e conferir os menus File, Edit e View contra o app real (lista em `docs/EVIDENCE.md`, seção 8, "Saving, menus and shortcuts").
 5. **Antes de mostrar a outras pessoas:** a lista "Antes de publicar a versão WebAssembly", abaixo.
 
@@ -36,7 +36,7 @@ Se `.cache/phase0/out/web` não existir, gere o build com `bash tools/engine-pro
 - Publicar o código-fonte com o patch em `overlay/`, com um link visível na página. Hoje o link aponta só para o MuseScore original.
 - Tirar o nome e os ícones do MuseScore da interface.
 - Conferir as licenças do Qt e das outras bibliotecas.
-- Tirar os nomes de função do `.wasm`, para reduzir o download.
+- Servir por HTTPS, com os arquivos `.br` de `precompress.mjs` e os cabeçalhos de cache de `serve.mjs`. Sem HTTPS, o navegador só aceita gzip. Os nomes de função já saem do `.wasm` (`strip-names.sh`).
 
 ## Como trabalhar
 
@@ -65,7 +65,8 @@ Regras:
 | Inspecionar o executável | MCP `rea`: abre o `.exe` e confere o SHA-256, mas strings, símbolos e descompilação falham, porque nenhum provedor aceita PE aqui. `inspect_wasm_artifact` precisa de WABT, que não está configurado |
 | Documentação de bibliotecas (Verovio, Vite, Playwright...) | MCP `context7` |
 | Comparar teclas e salvamento na versão WebAssembly | `tools/engine-probe/keys/`: `run-real.ps1` (app real), `run-web.mjs` (Chrome), `compare.mjs` (compara os `.mscz`) e `check-save.mjs` (caminhos de salvar e menus). Use o Chrome real: o navegador sem interface do Playwright não cola |
-| Medir carregamento, memória e teclas na versão WebAssembly | `tools/engine-probe/measure-load.mjs` (rede e processador limitados), `summarize-load.mjs` (tabela) e `probe-touch.mjs` (tela de celular emulada). `COMPRESS=gzip` no servidor imita um site comum. O antivírus deste computador injeta um script nas páginas http; ver a seção 8 de `docs/EVIDENCE.md` |
+| Medir carregamento, memória e teclas na versão WebAssembly | `tools/engine-probe/measure-load.mjs` (rede e processador limitados; `--warm` mede a segunda visita com um perfil em disco), `summarize-load.mjs` (tabela) e `probe-touch.mjs` (tela de celular emulada). O antivírus deste computador injeta um script nas páginas http; ver a seção 8 de `docs/EVIDENCE.md` |
+| Reduzir o download da versão WebAssembly | `strip-names.sh` (tira os nomes de função e guarda a cópia com nomes em `.cache/phase0/out/MuseScoreStudio.names.wasm`) e `precompress.mjs` (gera `.gz`, `.br` e `.zst`; o Brotli leva uns 4 minutos). O `rebuild.sh` roda os dois. `serve.mjs` escolhe a menor versão que o navegador aceita; `COMPRESS=gzip` ou `COMPRESS=none` restringem |
 | Testes | `npm test` e `npm run test:e2e`. Os cuidados com o shell estão na memória `rtk-shell-pipes` |
 
 ## Fases
@@ -137,7 +138,7 @@ Atualizado em 2026-11-05.
 - **Feito:** Find / Go to, abrir e salvar MusicXML, parte das paletas, instrumentos, modelos, entrada de notas básica e quiálteras na entrada de notas (Ctrl+2 a Ctrl+9: 25 de 25 cenários iguais ao app real; detalhes em `docs/EVIDENCE.md`, seção 5).
 - **Fase 0:** concluída. As duas versões abrem a mesma partitura no navegador, e o código em `src/` não mudou.
 - **Versão WebAssembly:** salva, e os menus e os atalhos de desfazer, refazer, copiar, recortar, colar, excluir e `Esc` funcionam. Com as mesmas teclas, o `.mscx` salvo é igual ao do app real em 14 de 14 cenários. Só o Chrome foi testado. As diferenças e o que não foi testado estão em `docs/EVIDENCE.md`, seção 8.
-- **Carregamento da versão WebAssembly (simulado, 2026-11-05):** 120 s até o app ficar pronto com 4G rápida e processador 4× mais lento, 49 s com gzip, uns 10 minutos com 4G lenta sem compressão. Teclas em cerca de 130 ms (4×) e 240 ms (6×). Memória do WebAssembly de 157 MB, ou 325 MB com uma partitura de 119 páginas. Na tela de celular emulada, a interface de computador fica apertada, mas o toque funciona. Nenhum aparelho real foi testado.
-- **Testes:** 205 de unidade (1 pulado porque depende de arquivo ausente) e 32 de navegador passando em 2026-11-05. `check-save.mjs`: 33 de 33, rodado de novo porque o servidor mudou.
+- **Carregamento da versão WebAssembly (simulado, 2026-11-05):** download de 21,8 MB com Brotli. O app fica pronto em 38,5 s com 4G rápida e processador 4× mais lento, em 142 s com 4G lenta, e em 13 s na segunda visita (antes: 120 s sem compressão e 49 s com gzip). Teclas em cerca de 130 ms (4×) e 250 ms (6×). Memória do WebAssembly de 157 MB, ou 325 MB com uma partitura de 119 páginas. Na tela de celular emulada, a interface de computador fica apertada, mas o toque funciona. Nenhum aparelho real foi testado.
+- **Testes:** 205 de unidade (1 pulado porque depende de arquivo ausente) e 32 de navegador passando em 2026-11-05. Com o `.wasm` sem nomes e em Brotli: `check-save.mjs` 33 de 33, e os 14 cenários de teclas com o `.mscx` igual ao do app real.
 - **Ações:** o total marcado está no topo de `docs/parity-actions.md`.
 - **Tamanho real:** isto é trabalho para muitas sessões. A gravura, a reprodução e os formatos de arquivo são projetos grandes por si só.

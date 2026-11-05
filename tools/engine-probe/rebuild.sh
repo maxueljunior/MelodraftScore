@@ -19,5 +19,10 @@ echo "docker exit $?" >> "$LOG"
 MSYS_NO_PATHCONV=1 docker run --rm -v parity-ms:/work -v "$P/out:/out" parity-wasm:1 \
     bash -c 'rm -rf /out/web && mkdir -p /out/web && cp -r /work/ms/build.artifacts/. /out/web/' < /dev/null >> "$LOG" 2>&1
 
+# The served .wasm goes without function names; the copy with names stays in .cache/phase0/out.
+# Then the compressed copies that serve.mjs sends (PRECOMPRESS=0 skips this; Brotli takes minutes).
+bash tools/engine-probe/strip-names.sh >> "$LOG" 2>&1
+[ "${PRECOMPRESS:-1}" = 0 ] || node tools/engine-probe/precompress.mjs < /dev/null >> "$LOG" 2>&1
+
 node tools/engine-probe/diag-start.mjs ".cache/phase0/$RUN" http://localhost:8091/viewer.html "${WAIT_SECONDS:-30}" < /dev/null >> "$LOG" 2>&1
 echo "probe exit $?" >> "$LOG"

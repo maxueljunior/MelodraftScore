@@ -425,7 +425,7 @@ What the numbers say:
 - **Starting takes 14 s after the download with CPU ×4 and 25 to 26 s with ×6**, against 3 s with no limit. After the 1.5 to 3 s before MuseScore's first log line, a little under half is the modules' setup and a little over half is the QML main window: `GuiApp` logs "Detecting problems with graphics api" and waits for the first rendered frame before logging "No problems detected" (7 s at ×4, 12 to 13 s at ×6, 1.3 s with no limit). This is not a separate check that can be dropped: it is the time to the first frame **[source]**, `src/app/internal/guiapp.cpp`.
 - **Typing stays usable when slowed down:** a median of 124 to 137 ms per key with CPU ×4 and 232 to 249 ms with ×6, the slowest key 534 ms. With `goldberg` and ×4, the median is 178 ms and one key took 616 ms.
 - **Memory:** the WebAssembly heap is 157 MB with the small score and 325 MB with `goldberg`. The page process reaches about 390 to 560 MB, and the GPU process about 250 MB.
-- **No browser cache headers.** Our server sends no `Cache-Control`, `ETag` or `Last-Modified`, so a second visit may download everything again. Not measured.
+- **No browser cache headers** at the time of these runs. Fixed since; see "Smaller download and browser cache" below.
 
 **Phone screen in Chrome's emulation** (`probe-touch.mjs`, 412×915 at 2.625×, touch): the app loads and draws, but the desktop layout is cramped. The palette panel takes about two thirds of the width and the score shows as a strip on the right. A tap reaches the app: tapping "Add palettes" opened its popup, a tap outside closed it, and a tap on "Clefs" expanded that palette. A tap on the staff scrolled the score with no visible selection, so selecting with a tap is **not confirmed**. The on-screen keyboard can't be tested in emulation.
 
@@ -437,8 +437,73 @@ Not measured:
 
 - **A real phone or tablet**, including Safari on an iPhone or iPad. No device is connected to this computer, and `adb` isn't installed.
 - Real GPU rendering: all runs use software WebGL.
-- Repeat visits with a warm cache, Brotli, and a `.wasm` without function names (item 2).
+- Repeat visits with a warm cache, Brotli, and a `.wasm` without function names (item 2). Measured since; see below.
 - More than one run per setting, so there is no spread.
+
+### Smaller download and browser cache (2026-11-05)
+
+**Status: the first visit downloads 21.8 MB instead of 104 MB, and a second visit downloads 2 KB. Measured with the same simulation as above, not on a device.** All numbers are **[run]**, one run each unless stated. Reports are in `.cache/load2/`.
+
+What changed:
+
+| Change | How | Effect |
+|---|---|---|
+| No function names in the served `.wasm` | `tools/engine-probe/strip-names.sh` removes the `name` custom section with `llvm-objcopy`. The code and data sections are untouched. The copy with names is kept in `.cache/phase0/out/MuseScoreStudio.names.wasm`, for reading crash stacks. `rebuild.sh` now runs it after each build | 104.1 MB to 85.5 MB. The `name` section was 18.6 MB |
+| Compressed copies made ahead of time | `tools/engine-probe/precompress.mjs` writes `.gz` (level 9), `.br` (quality 11, window 24) and `.zst` (level 19, window 8 MB, the browsers' limit) next to each file. Brotli takes 229 s for the `.wasm`, so it can't be done on request. `rebuild.sh` runs it too | See the next table |
+| The server picks the smallest encoding the browser accepts | `serve.mjs`: `COMPRESS` lists the allowed encodings, by default `zstd,br,gzip`; `none` sends files as they are | Brotli when Chrome offers it |
+| Cache headers | `Cache-Control: no-cache`, `ETag` (size, date and encoding) and `Last-Modified`, with a `304` answer when the file hasn't changed. "no-cache" makes the browser keep its copy and ask each time; a long `max-age` would keep an old `.wasm`, because the file names never change between builds | A second visit costs one small request per file |
+
+Size of `MuseScoreStudio.wasm` without names:
+
+| Encoding | Bytes | MB |
+|---|---|---|
+| none | 85,511,862 | 85.5 |
+| gzip | 31,054,946 | 31.1 |
+| zstd | 23,538,877 | 23.5 |
+| Brotli | 21,741,123 | 21.7 |
+
+Before, with names: 104.1 MB raw and 32.6 to 32.9 MB with gzip. The names compress so well that removing them saves only about 1.8 MB once gzipped; most of the gain comes from Brotli. Each encoding sent by the server decodes to the same bytes as the `.wasm` (checked with Node's decoders).
+
+**Which encoding a browser gets** (Chrome 156, `Accept-Encoding` recorded by a test server): on `http://localhost`, `gzip, deflate, br, zstd`. On a plain-http network address (`http://phone.test`, mapped to this computer, as a phone on the same Wi-Fi would see it), only `gzip, deflate`. So a device opening this computer over plain http gets the 31.1 MB gzip copy; Brotli needs HTTPS. Safari and Firefox were not checked.
+
+Measured with `measure-load.mjs`, the same score, machine and presets as the table above:
+
+| Run | Downloaded (MB) | `.wasm` downloaded (s) | App ready (s) | Score drawn after opening (s) | Ready + score (s) | Key to screen, median / max (ms) | Wasm memory (MB) |
+|---|---|---|---|---|---|---|---|
+| No limits, Brotli | 21.8 | 1.2 | 3.9 | 0.7 | 4.6 | 36 / 76 | 157 |
+| Fast 4G, CPU ×4, Brotli | 21.8 | 24.2 | 38.5 | 1.6 | 40.1 | 131 / 247 | 157 |
+| Fast 4G, CPU ×6, Brotli | 21.8 | 24.3 | 48.4 | 2.8 | 51.3 | 253 / 518 | 157 |
+| Slow 4G, CPU ×4, Brotli | 21.8 | 127.9 | 141.6 | 1.6 | 143.2 | 123 / 307 | 157 |
+| Fast 4G, CPU ×4, gzip only (as over plain http) | 31.1 | 33.1 | 47.0 | 1.7 | 48.6 | 124 / 265 | 157 |
+| Fast 4G, CPU ×4, Brotli, **second visit** | 0.002 | 2.1 | 13.0 | 1.7 | 14.7 | 122 / 337 | 157 |
+| Slow 4G, CPU ×4, Brotli, **second visit**, two runs | 0.002 | 5.8 and 5.5 | 26.5 and 16.2 | 2.5 and 1.5 | 29.0 and 17.7 | 231 / 470 and 214 / 420 | 157 |
+
+Compared with the table above, with the same network and processor:
+
+| Setting | Before (raw, then gzip) | Now, first visit (Brotli) | Now, second visit |
+|---|---|---|---|
+| Fast 4G, CPU ×4 | 120.3 s, 49.3 s | 38.5 s | 13.0 s |
+| Fast 4G, CPU ×6 | 131.0 s, 61.7 s | 48.4 s | not measured |
+| Slow 4G, CPU ×4 | 604.3 s, 204.2 s | 141.6 s | 16.2 to 26.5 s |
+
+What the numbers say:
+
+- **First visit:** the download is now 24 s on fast 4G and 128 s on slow 4G. After it, starting still takes 14 s with CPU ×4 and 24 s with ×6, as before. The start is now the larger part on fast 4G.
+- **Second visit:** every file comes back as a `304` with 300 bytes, and the app is ready in 13 s on fast 4G, all of it starting time. The gap between the `.wasm` arriving and the app being ready is about 3 s shorter than on the first visit (10.9 s against 14.3 s). Chrome's cache of compiled WebAssembly code is a likely reason, not confirmed.
+- **The second visit with slow 4G varied** from 16.2 to 26.5 s, and in both runs the keys were slower (median 214 and 231 ms) than in every other run with CPU ×4 (122 to 131 ms). The cause was not found. It does not come from the network: no requests are made while typing.
+- **Typing and memory did not change:** the same 157 MB of WebAssembly memory and the same key times as before, within the spread of single runs.
+
+**The test browser's default profile does not keep the `.wasm`.** The first second-visit runs used Playwright's `newContext()`, which behaves like an incognito window. In those runs the small files came back as `304`, but the 21.7 MB `.wasm` downloaded again in full (37.7 s and 141.8 s). With a profile on disk, as an ordinary user has, it came from the cache. That the in-memory cache is too small for a file of this size is an **[inference]**; the two outcomes are **[run]**. `measure-load.mjs --warm` now uses a profile on disk. **A person using a private window, or a browser with a small cache, will download the `.wasm` on every visit.**
+
+**Behaviour unchanged** with the stripped `.wasm` served with Brotli: `run-web.mjs` and `compare.mjs` against the real app's saved files: `.mscx` identical in 14 of 14 (thumbnail and `audiosettings.json` differ as before); `check-save.mjs`: 33 of 33.
+
+Not done or not measured:
+
+- **A real phone or tablet.** Still not done, as above.
+- **A Service Worker, so the app works with no network on the second visit,** or so the `.wasm` is kept when the browser cache is small. Not tried.
+- **`wasm-opt` with size settings** (`-Oz`) on the final `.wasm`. Not tried: it could change the generated code, and would need the behaviour checks again.
+- **What the 36 MB data section holds** (probably fonts and Qt resources, which the start could load later). Not examined.
+- Safari and Firefox: which encodings they accept, and whether they keep the `.wasm`.
 
 ### Known defects
 
