@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**66 de 518 feitas.**
+**69 de 518 feitas.**
 
 ## Notação (416)
 
@@ -484,11 +484,11 @@ Fonte: `src/project/internal/projectuiactions.cpp`
 
 Fonte: `src/playback/internal/playbackuiactions.cpp`
 
-- [x] `play` Play — só WebAssembly (do início da partitura; som comparado com a exportação de áudio do app real)
+- [x] `play` Play — só WebAssembly (do início, de uma nota ou compasso selecionado, e continuando depois de uma pausa; som comparado com a exportação de áudio do app real, e cursor e tempo com a reprodução ao vivo dele; `play-from-selection`, Shift+Espaço, que não está nesta lista, também foi comparado)
 - [ ] `pause` Pause
-- [ ] `pause-and-select` Pause and select
+- [x] `pause-and-select` Pause and select — só WebAssembly
 - [ ] `stop` Stop
-- [ ] `rewind` Rewind
+- [x] `rewind` Rewind — só WebAssembly (pelo botão da barra de reprodução)
 - [ ] `loop` Loop playback
 - [ ] `metronome` Metronome
 - [ ] `playback-setup` Playback setup
@@ -497,7 +497,7 @@ Fonte: `src/playback/internal/playbackuiactions.cpp`
 - [ ] `midi-input-sounding-pitch` Sounding pitch
 - [ ] `repeat` Play repeats
 - [ ] `play-chord-symbols` Play chord symbols
-- [ ] `toggle-hear-playback-when-editing` Hear playback when editing
+- [x] `toggle-hear-playback-when-editing` Hear playback when editing — só WebAssembly (o som do app real não foi gravado; ver `docs/EVIDENCE.md`)
 - [ ] `pan` Pan score automatically
 - [ ] `countin` Enable count-in when playing
 - [ ] `loop-in` Set loop marker left

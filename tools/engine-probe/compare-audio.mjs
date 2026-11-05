@@ -14,7 +14,11 @@ function readWav(path) {
   for (let at = 12; at + 8 <= b.length;) {
     const id = b.toString('ascii', at, at + 4);
     const size = b.readUInt32LE(at + 4);
-    if (id === 'fmt ') fmt = { format: b.readUInt16LE(at + 8), channels: b.readUInt16LE(at + 10), rate: b.readUInt32LE(at + 12), bits: b.readUInt16LE(at + 22) };
+    if (id === 'fmt ') {
+      fmt = { format: b.readUInt16LE(at + 8), channels: b.readUInt16LE(at + 10), rate: b.readUInt32LE(at + 12), bits: b.readUInt16LE(at + 22) };
+      // WAVE_FORMAT_EXTENSIBLE (what a WASAPI loopback recording has): the real format is in the sub-format GUID.
+      if (fmt.format === 0xfffe) fmt.format = b.readUInt16LE(at + 8 + 24);
+    }
     if (id === 'data') data = b.subarray(at + 8, at + 8 + Math.min(size, b.length - at - 8));
     at += 8 + size + (size % 2);
   }

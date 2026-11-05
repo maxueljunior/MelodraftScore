@@ -546,15 +546,83 @@ Other things seen **[run]**: the playback cursor moves through the score and the
 What is different, or not checked:
 
 - **The download grows by 51 MB.** The page downloads `MS Basic.sf3` as soon as the app starts, before any click. It is already compressed (Ogg samples), so Brotli doesn't help. Not measured with a slow network. The engine also gets the whole file as one message, so it is in memory at least twice. Memory not measured.
-- **Only playing from the start, and pausing, were tried.** Not tried: playing from a selection, seeking by clicking a note while playing (the old note "`PlaybackController::seek` asserts on every note" was from before the engine existed and was not seen again, but clicking notes wasn't tried), loop, metronome, count-in, tempo changes, repeats, the mixer, playback setup, hearing notes while editing.
-- **The real app's live playback** was not recorded, only its export. The window, toolbar and cursor were not compared with it.
+- **Only playing from the start, and pausing, were tried here.** Playing from a selection, clicking notes while playing, hearing notes while editing, rewinding, repeats, tempo changes and percussion were tried since; see "Playback from a selection and while editing" below. Still not tried: loop, metronome, count-in, the mixer, playback setup.
+- **The real app's live playback** was not recorded here, only its export. Recorded since, for the cursor and the toolbar; see below.
 - **`audiosettings.json`** still differs from the real app's in the saved scores: those scenarios never click, so audio doesn't start.
 - **Upstream's `engine_export.cpp` clears only a quarter of the buffer** (`memset` with `samplesPerChannel * 2` bytes for that many floats). The level and pitch match anyway, so the engine seems to write the whole buffer. Left as upstream has it.
 - **Only Chrome.** Safari and Firefox not tried. Over plain http on a network address the worklet can't start (see "Load time, memory and key response").
 
+### Playback from a selection and while editing (2026-11-05)
+
+**Status: playing from a note or a selection, clicking notes while playing, rewinding, hearing notes while editing, repeats, tempo changes and drums behave as in the real app. One defect was found and fixed: after a click on a toolbar button, no key reached the app.** The cursor and the toolbar were compared with the real app's live playback, on screen. The real app's live sound was not recorded (see the end). One run of each. Reports are in `.cache/playback/`.
+
+New tools, all in `tools/engine-probe/`:
+
+| Tool | What it does |
+|---|---|
+| `probe-playback.mjs` | Runs a list of steps (keys, clicks, waits, screenshots) in the web version and records each step's time, the playback commands the app sends to the audio engine (`Seek` with its position in seconds, `Play`, `Pause`, `Resume`), every focus change, and everything played |
+| `summarize-playback.mjs` | Prints that as one timeline, with the loudest sound and the pitch class heard after each key or click |
+| `keys/play-real.ps1` | The same steps in the real app, with screenshots on the same clock as the keys (QPC) |
+| `track-cursor.mjs`, `compare-cursor.mjs` | Find the playback cursor in each screenshot, turn its position into bar number + fraction using the barlines (so windows of different sizes compare), and match each web screenshot to the moment the real app's cursor was at the same place |
+| `audio-taps.mjs` | The audio and RPC taps, now shared with `probe-audio.mjs` |
+| `tests/fixtures/playback/` | Three scores made by the real app from generated MusicXML, each bar with its own pitch: `repeats` (C, \|: D, E in ending 1 :\|, F in ending 2, G with D.C. al Fine, Fine after bar 1), `tempo` (2 bars at ♩ = 120, 2 at 60, 2 at 180) and `drums` (hi-hat, bass drum and snare, 4 bars). The MusicXML import makes "Fine" and "D.C. al Fine" plain text unless "infer text type" is on, so the generator writes them as a Marker and a Jump and the real app saves the result |
+
+**The new scores, against the real app's audio export** (`compare-audio.mjs`, as in "Audio and playback"), all **[run]**:
+
+| Score | Sounding part, real / web | Loudness, real / web | Loudness over time, correlation | Pitch classes per 100 ms, cosine median (windows at 0.95 or more) |
+|---|---|---|---|---|
+| `repeats` | 14.76 / 14.76 s | −34.87 / −34.94 dB | 0.979 | 1.000 (100% of 143) |
+| `tempo` | 15.42 / 15.44 s | −35.75 / −36.01 dB | 0.989 | 1.000 (99.3% of 144) |
+| `drums` | 8.12 / 8.10 s | −32.00 / −32.10 dB | 0.992 | 0.993 (100% of 52) |
+
+Without the repeats and the jump, `repeats` would last 10 s, not 14; the pitch classes match window by window, so the bars sound in the same order (C D E D F G C) in both. The tempo changes come out at the same times.
+
+**The same steps in both apps** (`keys/playback-web.txt` and `keys/playback-real.txt`, the same steps with each app's coordinates), on `tempo`. What the playback toolbar showed after each step, read from the screenshots, **[run]**:
+
+| Step | Real app | Web |
+|---|---|---|
+| `Ctrl+Home` | clef selected, 0:00:00:0, 1.1 | the same |
+| `Right` 5 times | D at bar 2 beat 1 selected, 0:00:02:0, 2.1 | the same |
+| `Space`, about 3.1 s, `Space` | 0:00:05:2, 3.2, ♩ = 60 | 0:00:05:1, 3.2, ♩ = 60 |
+| `Shift+Space` (play from selection), about 1.6 s, `Ctrl+Space` (pause and select) | 0:00:03:6, 2.4, D at bar 2 beat 4 selected | 0:00:03:5, 2.4, the same note |
+| Click on G, bar 5 beat 2 | 0:00:12:3, 5.2, ♩ = 180 | the same |
+| `Space`, click on D in bar 2 while playing, `Space`, the Rewind button | the cursor jumps to bar 2, G stays selected, then 0:00:00:0, 1.1 | the same |
+| `Space` right after the Rewind button, about 1.2 s | plays: 0:00:01:1, 1.3 | plays (after the fix below): 0:00:01:2, 1.3 |
+| Hear playback when editing off and on again in the playback settings menu, click on E at bar 3 beat 3, `N`, `D` | D entered there, 0:00:06:0, 3.3 | the same |
+
+The paused times differ by 0.1 s because the two scripts don't press keys at exactly the same moment after a wait. The menu has the same items in both apps.
+
+**The cursor while playing**, against the real app's live playback. For each web screenshot, the time at which the real app's cursor was at the same place, **[run]**:
+
+| What | Web screenshots matched | Web cursor earlier than the real app's by |
+|---|---|---|
+| `Space` from bar 2, 3 s, across the change to ♩ = 60 | 12 of 12 | 42 to 107 ms, mean 72 |
+| `Shift+Space` from bar 2, 1.5 s | 5 of 6 | 30 to 49 ms, mean 40 |
+| After clicking a note while playing, 1.5 s | 4 of 6 | 68 to 102 ms, mean 81 |
+| All of `repeats`, 16 s | 41 of 46 | −52 to 97 ms, mean 59 |
+
+The difference doesn't grow over a series, so the cursor moves at the same speed in both apps, tempo changes included. How much of the 30 to 100 ms is the method was not established: each real-app screenshot is a 1936×1048 GDI copy, and its time is taken before the copy, which makes the real app look later. The unmatched screenshots are at the edges of a jump, where the other app has no screenshot nearby. In `repeats` both cursors go through bars 1, 2, 3, 2, 4, 5 and 1, and after the Fine both carry on into bar 2 in silence, at least until the screenshots end at 16 s. The web version sends `Stop` 17.1 s after `Play`.
+
+**What the web version sends and plays** (from the RPC trace and the recording, web only), **[run]**:
+
+- A click on a note sends `Seek` to that note's time (2.5 s for D at bar 2 beat 2; 12.333 s for G at bar 5 beat 2, after the changes to 60 and 180) and plays it: the pitch class heard is the note's, with 97 to 100% of the energy. So do the arrow keys, one `Seek` per note.
+- `Space` sends `Play`, or `Resume` after a pause; `Shift+Space` sends `Seek` to the selection, then `Resume`; `Ctrl+Space` sends `Pause`; Rewind sends `Seek 0`.
+- A click on a note while playing sends `Seek`, and the sound and cursor go there; the selection stays. No assertion in the console: the old note "`PlaybackController::seek` asserts on every note" did not come back.
+- With "Hear playback when editing" off, a click on a note seeks but stays silent (loudest 50 ms: 0.0000); on again, the note sounds. A note typed in note input sounds (`D`: pitch class D).
+
+**Defect: after a click on a toolbar button, no key reached the app.** After the Rewind button, `Space`, `Esc`, `Ctrl+Home` and the arrows did nothing, and the console showed no action at all; a click on the score didn't bring the keys back. The same after the note input toolbar, an empty part of a toolbar, a palette and the tabs. The real app plays with `Space` right after the Rewind button **[run]**. Cause **[run]**, with the focus trace of `probe-playback.mjs`: Qt cancels the browser's default action only for presses it accepts (`QWasmWindow::processPointer`, Qt 6.10.2 **[source]**). A press on a toolbar button isn't accepted (`defaultPrevented: false`), so the browser moves the focus from Qt's element to the page (`focusout` with no new target). Qt puts the focus back only when its own focus object changes (`QWasmInputContext::updateInputElement` **[source]**), which a click on the score doesn't do. Why Qt doesn't accept the press was not established. **Fix**, in our page (`tools/engine-probe/site/index.html`), not in the app: a press on one of Qt's elements that Qt let through gets its default action cancelled, so the focus stays in the app. After it, every press kept the focus, and `Space` after Rewind plays, as in the real app **[run]**. Checked again after the fix: `run-web.mjs` and `compare.mjs`, `.mscx` identical to the real app's in 14 of 14; `check-save.mjs` 33 of 33; unit and browser tests passing.
+
+Not compared, or different:
+
+- **The real app's live sound.** `keys/loopback-record.ps1` records what the computer plays (WASAPI loopback, on the same clock as the keys), and it worked in a first test. When `play-real.ps1` started it as its own process, Kaspersky asked whether to let it use the microphone. Only the user can answer that, so the prompt was left alone and recording is off by default (`-record` turns it on). So hearing a note while editing in the real app, and the toggle's effect there, follow the source (`PlaybackController::playElements`), not a recording. The toggle is in the same menu in both.
+- `drums` was compared with the export only, not live.
+- The real app's toolbar row also has Undo and Redo, Parts and Mixer; the web shell's doesn't. That is the web shell's layout, not playback.
+- At the end of a score the web version sends `Stop` twice. Not compared: the real app's RPC can't be seen.
+- Only Chrome, with software WebGL. Clicks only with the mouse; touch was not tried.
+
 ### Known defects
 
-- Playback has only been tried from the start of one score. See "Audio and playback" for what wasn't tried.
+- Playback was tried from the start, from a selection and while editing; loop, metronome, count-in, the mixer and playback setup were not tried yet.
 - `preferences` still includes the desktop `IAppShellConfiguration`, so the same vtable mismatch can crash the preferences dialog. Not run.
 - Turned off by upstream's web configuration: accessibility, docking panels, MIDI, workspaces, plugins (extensions), languages, cloud and printing. The import/export modules were also off upstream; the overlay turns them on.
 

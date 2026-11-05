@@ -252,6 +252,17 @@
         await openScore(dropped, droppedHandle?.kind === 'file' ? droppedHandle : null);
       });
 
+      // A press the app doesn't take, as on a toolbar button, a palette, a tab or a menu title, is
+      // left to the browser, and the browser's default action moves the keyboard focus out of the
+      // app to the page. Then no key reaches the app, not even after a click on the score: Qt cancels
+      // the default only for presses it accepts (QWasmWindow::processPointer), and gives the focus
+      // back only when its own focus object changes. On the desktop the keys keep working. So cancel
+      // the default for presses on the app's own elements that Qt let through.
+      screen.addEventListener('pointerdown', (e) => {
+        const target = e.composedPath()[0];
+        if (typeof target?.className === 'string' && target.className.startsWith('qt-')) e.preventDefault();
+      });
+
       // Ctrl+S and the others belong to the app, not to the browser. Ctrl+C, X and V stay
       // untouched, because the app gets the clipboard through the browser's own events.
       document.addEventListener('keydown', (e) => {
