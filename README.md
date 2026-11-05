@@ -19,7 +19,7 @@ Scores never leave the browser. Recent files are kept in its IndexedDB.
 
 There is a second, separate version: MuseScore Studio's own code compiled to WebAssembly, with its patches in `tools/engine-probe/overlay/`. It lays out music at the same positions as the real app in most scores tested, but it can't save yet and much of the app is still missing. The rest of this README describes the first version.
 
-Building it needs Docker, about 15 minutes and a lot of memory. See [docs/EVIDENCE.md](docs/EVIDENCE.md), section 8, for what it does and doesn't do.
+Building it needs Docker, about 30 minutes and a lot of memory (it ran out with 15 GB of RAM and 8 parallel jobs, so the script uses 4). See [docs/EVIDENCE.md](docs/EVIDENCE.md), section 8, for what it does and doesn't do.
 
 ```bash
 docker build -t parity-wasm:1 tools/engine-probe
