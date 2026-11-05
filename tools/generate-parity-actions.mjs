@@ -64,6 +64,6 @@ for (const [area, path] of Object.entries(SOURCES)) {
 
 fs.writeFileSync(
   OUTPUT,
-  `# Ações do MuseScore Studio 4.7.6\n\nGerado por \`tools/generate-parity-actions.mjs\` a partir do código-fonte. Marque \`[x]\` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; \`— só WebAssembly\` indica que foi verificada apenas na versão WebAssembly.\n\n**${ticked} de ${total} feitas.**\n\n${sections.join('\n')}`,
+  `# Ações do MuseScore Studio 4.7.6\n\nGerado por \`tools/generate-parity-actions.mjs\` a partir do código-fonte. Marque \`[x]\` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; \`— só WebAssembly\` indica que foi verificada apenas na versão WebAssembly; \`— só na entrada de notas\` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.\n\n**${ticked} de ${total} feitas.**\n\n${sections.join('\n')}`,
 );
 console.log(`${ticked} of ${total} done`);

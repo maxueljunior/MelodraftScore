@@ -271,6 +271,15 @@ input[type='search'], .search-bar input {
 }
 .input-button:disabled { opacity: 0.5; }
 .input-button.is-active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.input-tuplet {
+  height: 32px;
+  padding: 0 4px;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.input-tuplet:disabled { opacity: 0.5; }
 
 .search-bar {
   display: flex;

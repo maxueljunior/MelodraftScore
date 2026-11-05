@@ -85,7 +85,7 @@ Clicking a staff in note input also enters a note. **Delete** clears the selecte
 
 It is not yet a full notation editor. Compared with MuseScore Studio, the largest gaps are:
 
-- **Note input:** no tuplets, insert or repitch modes, or MIDI. Percussion and tablature staves can't be entered yet, and neither can existing tuplets be overwritten; the app says so when you try.
+- **Note input:** no insert or repitch modes, or MIDI. Tuplets (Ctrl+2 to Ctrl+9) work, but not tuplets inside tuplets, the Other… dialog, or tuplets read from a file without start and stop marks. Percussion and tablature staves can't be entered yet; the app says so when you try.
 - **Playback**, including the mixer and sound libraries.
 - **Palettes:** 7 of the 29 default ones. Time signatures, hairpins and other lines, ornaments and the rest aren't there yet.
 - **Other search boxes:** symbols, advanced preferences, long menus, plugins, MuseSounds, Learn and online scores.

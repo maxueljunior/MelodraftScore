@@ -6,9 +6,9 @@ Este arquivo é o ponto de partida de toda sessão. Para retomar o trabalho: `/c
 
 ## Próximo passo
 
-**Fase 1 na versão com Verovio:** quiálteras, depois os modos de inserção e de duração. A lista está em "Not done yet" de `docs/note-input-plan.md`.
+**Versão WebAssembly:** complete os menus. Confira o que os itens de painel em View fazem hoje, e adicione os itens que faltam em File, Edit e View, além de Plugins e Help. A lista está em `docs/EVIDENCE.md`, seção 8, "Saving, menus and shortcuts".
 
-Na sessão seguinte, volte à versão WebAssembly e complete os menus: confira o que os itens de painel em View fazem hoje, e adicione os itens que faltam em File, Edit e View, além de Plugins e Help. A lista está em `docs/EVIDENCE.md`, seção 8, "Saving, menus and shortcuts". Depois, continue alternando entre as duas.
+Na sessão seguinte, volte à **Fase 1 na versão com Verovio:** os modos de inserção (Ctrl+Shift+A-G, `note-input-timewise`) e por duração (`note-input-by-duration`). A lista está em "Not done yet" de `docs/note-input-plan.md`. Grave os cenários num arquivo próprio, como `tests/fixtures/note-input/tuplets.json`. Depois, continue alternando entre as duas.
 
 Rode uma tarefa pesada de cada vez. Para o build, use `memory-guard.ps1` junto, com caminhos absolutos, e confira `docker ps` depois de qualquer encerramento (`docker stop parity-build`). Se a memória estiver curta: `MEM_LIMIT=3g MEM_SWAP_LIMIT=5g JOBS=2 bash tools/engine-probe/rebuild.sh <nome>`.
 
@@ -81,7 +81,7 @@ Se a recomendação final for trocar de motor, **perguntar ao usuário antes de 
 
 ### Fase 1: terminar a entrada de notas
 
-Lista em "Not done yet" de `docs/note-input-plan.md`: quiálteras, modos de inserção e de duração primeiro, troca de altura, tempo real, MIDI, percussão, tablatura.
+Lista em "Not done yet" de `docs/note-input-plan.md`: quiálteras (feitas, menos quiálteras aninhadas e o diálogo Other…), modos de inserção e de duração primeiro, troca de altura, tempo real, MIDI, percussão, tablatura.
 
 ### Fase 2: edição de notação
 
@@ -125,9 +125,9 @@ Estes itens podem não ser possíveis em um navegador, ou não dependem só de c
 
 Atualizado em 2026-11-05.
 
-- **Feito:** Find / Go to, abrir e salvar MusicXML, parte das paletas, instrumentos, modelos, entrada de notas básica.
+- **Feito:** Find / Go to, abrir e salvar MusicXML, parte das paletas, instrumentos, modelos, entrada de notas básica e quiálteras na entrada de notas (Ctrl+2 a Ctrl+9: 25 de 25 cenários iguais ao app real; detalhes em `docs/EVIDENCE.md`, seção 5).
 - **Fase 0:** concluída. As duas versões abrem a mesma partitura no navegador, e o código em `src/` não mudou.
 - **Versão WebAssembly:** salva, e os menus e os atalhos de desfazer, refazer, copiar, recortar, colar, excluir e `Esc` funcionam. Com as mesmas teclas, o `.mscx` salvo é igual ao do app real em 14 de 14 cenários. Só o Chrome foi testado. As diferenças e o que não foi testado estão em `docs/EVIDENCE.md`, seção 8.
-- **Testes:** 175 de unidade (1 pulado porque depende de arquivo ausente) e 31 de navegador passando em 2026-11-05. `check-save.mjs`: 33 de 33.
+- **Testes:** 205 de unidade (1 pulado porque depende de arquivo ausente) e 32 de navegador passando em 2026-11-05. `check-save.mjs`: 33 de 33 (não rodado de novo nesta sessão, porque a versão WebAssembly não mudou).
 - **Ações:** o total marcado está no topo de `docs/parity-actions.md`.
 - **Tamanho real:** isto é trabalho para muitas sessões. A gravura, a reprodução e os formatos de arquivo são projetos grandes por si só.

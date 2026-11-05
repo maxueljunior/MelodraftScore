@@ -25,7 +25,11 @@ N input. 1-7 = 64th, 32nd, 16th, 8th, quarter, half, whole. `.` dot. 0 rest. A-G
 to chord. Numpad/`+` sharp, `-` flat, `=` natural. T tie. Up/Down semitone. Ctrl+Up/Down octave. Left/Right move
 the cursor. Ctrl+Alt+1-4 voice. Ctrl+Z undo. Delete clears a selection. Esc leaves.
 
-Not recorded yet: tuplets (Ctrl+2, Ctrl+3...), insert (Ctrl+Shift+A-G), by-duration mode (M), mouse entry.
+Tuplets (Ctrl+2 to Ctrl+9) are recorded separately: `tuplets.json`, `tuplets.golden.json` and the real app's
+`tuplets.recorded.mscz` and `tuplets.recorded.export.musicxml`, replayed from a fresh `base.musicxml`.
+Record with `tools/record-note-input.ps1 <project> <dir> <project>\tests\fixtures\note-input\tuplets.json`.
+
+Not recorded yet: insert (Ctrl+Shift+A-G), by-duration mode (M), mouse entry.
 
 ## Rules seen in the recording
 
@@ -46,6 +50,24 @@ Not recorded yet: tuplets (Ctrl+2, Ctrl+3...), insert (Ctrl+Shift+A-G), by-durat
 - **T** adds the same pitch at the current duration, tied. On a chord it ties every note.
 - **Voice 2** starts empty: leading time is a hidden gap, not exported as a rest, and the remainder is visible rests.
 - **Delete** on a selected bar leaves a full-bar rest (`r bar`).
+- **Pitches past MIDI 0-127** are ignored: with C9 before it, `a` does nothing.
+- **Undo** puts back the whole input state the edit started with, duration included (UndoMacro).
+
+## Tuplets (recorded)
+
+- **Ctrl+N** turns the value at the cursor into the input duration (`changeCRlen`, a rest filling what's left), then
+  into N notes: ratio N:`computeTupletDenominator(N, length)`, so a quarter gives 3:2 eighths, 5:4 16ths, 7:4, 9:8
+  32nds, but also 2:2, 4:4 and 8:8, and a dotted quarter gives 3:3. Ratios like 3:3 write no `<time-modification>`.
+- A chord at the cursor stays as the tuplet's first note, with the same pitches and nothing else; the cursor then goes to
+  the second element. Otherwise it stays on the first rest. The input duration becomes the tuplet's unit.
+- **Inside a tuplet** lengths are written values: a quarter in a triplet of eighths takes two places. What doesn't fit
+  goes on past the tuplet, tied (`E 8 3:2 } tie> | E 8 >tie`), into the next bar if needed.
+- **Overwriting from the tuplet's first note** still writes inside it: a half gives `G q. 3:2/8 { } tie> | G 8 >tie`.
+  Met from outside, a tuplet is deleted whole, and what's left of it becomes rests.
+- `<normal-type>` is written when the elements differ or their number isn't the ratio's. `bracket="no"` only when
+  the notes are exactly one beam (or a stretch its sub-beams set apart); rests or unbeamed notes give `yes`.
+- Beams: next to a tuplet it isn't part of, a value of the same length beams like the next shorter one (`baseBeamMode`).
+- The real app's own MusicXML import drops ratios like 3:3 (no `<time-modification>`), so they don't survive a round trip.
 
 ## Source to port (tag v4.7.6)
 
@@ -90,7 +112,9 @@ and tablature staves stay view-only until later, also with a message. Also updat
 
 ## Not done yet
 
-- **Tuplets:** entering them (Ctrl+2, Ctrl+3...), and overwriting existing ones. Input refuses with a message.
+- **Tuplets:** done, except tuplets inside tuplets, the Other… dialog (`tuplet-dialog`), tuplets outside note input
+  (on a selection), and tuplets read from a file without start and stop marks, which input still refuses. Starting a
+  note inside an element of a tuplet (with the cursor not on its start) is refused too.
 - **Other modes:** insert (Ctrl+Shift+A-G), by-duration (M), repitch, real-time, MIDI.
 - **Percussion and tablature staves.** Input refuses with a message.
 - **Moving between staves by keyboard.** Clicking another staff moves there.

@@ -262,3 +262,91 @@ describe('note input against the real app', () => {
     }
   });
 });
+
+describe('tuplets against the real app', () => {
+  const TUPLETS: typeof SCENARIOS = JSON.parse(readFileSync(`${DIR}/tuplets.json`, 'utf8'));
+  const TUPLETS_GOLDEN: Record<string, string[][]> = JSON.parse(readFileSync(`${DIR}/tuplets.golden.json`, 'utf8'));
+  const TUPLETS_RECORDED = readFileSync(`${DIR}/tuplets.recorded.export.musicxml`, 'utf8');
+
+  const document = new ScoreDocument(BASE);
+  const input = new NoteInput(document);
+  for (const scenario of TUPLETS) play(document, input, scenario.keys, scenario.bar);
+  const doc = parse(document.xml);
+  const bars = barsOf(doc);
+  if (process.env.TUPLETS_OUT) writeFileSync(process.env.TUPLETS_OUT, document.xml);
+
+  it.each(TUPLETS.map((scenario) => [scenario.name, scenario] as const))('%s', (_name, scenario) => {
+    const actual = bars.slice(scenario.bar - 1, scenario.bar - 1 + scenario.bars).map(describeBar);
+    expect(actual).toEqual(TUPLETS_GOLDEN[scenario.name]);
+  });
+
+  it('writes the same beams as the real export', () => {
+    const recorded = barsOf(parse(TUPLETS_RECORDED));
+    const beams = (measure: Element): string[] =>
+      Array.from(measure.getElementsByTagName('note')).map((note) =>
+        Array.from(note.getElementsByTagName('beam')).map((beam) => `${beam.getAttribute('number')}:${beam.textContent}`).join(' '),
+      );
+    for (const scenario of TUPLETS) {
+      for (let index = scenario.bar - 1; index < scenario.bar - 1 + scenario.bars; index++) {
+        expect(beams(bars[index]), `${scenario.name}, bar ${index + 1}`).toEqual(beams(recorded[index]));
+      }
+    }
+  });
+
+  it('keeps every bar the right length in every voice', () => {
+    const divisions = Number(doc.getElementsByTagName('divisions')[0].textContent);
+    for (const scenario of TUPLETS) {
+      for (let index = scenario.bar - 1; index < scenario.bar - 1 + scenario.bars; index++) {
+        const measure = bars[index];
+        const ends = new Map<string, number>();
+        let cursor = 0;
+        for (const child of Array.from(measure.children)) {
+          const duration = Number(child.getElementsByTagName('duration')[0]?.textContent) || 0;
+          if (child.localName === 'backup') cursor -= duration;
+          else if (child.localName === 'forward') cursor += duration;
+          else if (child.localName === 'note' && child.getElementsByTagName('chord').length === 0) {
+            cursor += duration;
+            const voice = child.getElementsByTagName('voice')[0]?.textContent ?? '1';
+            ends.set(voice, Math.max(ends.get(voice) ?? 0, cursor));
+          }
+        }
+        const quarters = index + 1 >= 69 && index + 1 <= 84 ? 3 : index + 1 >= 85 && index + 1 <= 92 ? 2 : 4;
+        expect(ends.get('1'), `${scenario.name}, bar ${index + 1}`).toBe(quarters * divisions);
+        for (const [voice, end] of ends) expect(end, `${scenario.name}, bar ${index + 1}, voice ${voice}`).toBeLessThanOrEqual(quarters * divisions);
+      }
+    }
+  });
+
+  it('undo puts back the duration the edit started with', () => {
+    const doc2 = new ScoreDocument(score([fullRest(1920)]));
+    const input2 = new NoteInput(doc2);
+    input2.start(0, 0);
+    input2.key('5');
+    input2.key('ctrl+3');
+    expect(input2.state.duration).toBe('eighth');
+    doc2.undo();
+    input2.syncWithDocument();
+    expect(input2.state.duration).toBe('quarter');
+  });
+
+  it('refuses tuplets inside tuplets, and tuplets from a file it can\'t follow', () => {
+    const loose = Array.from({ length: 3 }, () => '<note><pitch><step>C</step><octave>5</octave></pitch><duration>160</duration><voice>1</voice><type>eighth</type><time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification></note>').join('');
+    const xml = score([`${loose}<note><rest/><duration>480</duration><voice>1</voice><type>quarter</type></note><note><rest/><duration>960</duration><voice>1</voice><type>half</type></note>`]);
+    const { results, document: edited } = typed(xml, 0, '5 d');
+    expect(results[1].kind).toBe('ignored');
+    expect(results[1].message).toMatch(/tuplet/);
+    expect(edited.xml).toBe(xml);
+
+    const nested = typed(score([fullRest(1920)]), 0, '5 ctrl+3 ctrl+3');
+    expect(nested.results[2].message).toMatch(/inside tuplets/);
+  });
+
+  it('reads a tuplet from a file and writes into it', () => {
+    const member = (step: string, mark: string): string =>
+      `<note><pitch><step>${step}</step><octave>5</octave></pitch><duration>160</duration><voice>1</voice><type>eighth</type><time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>${mark ? `<notations>${mark}</notations>` : ''}</note>`;
+    const triplet = member('C', '<tuplet type="start" bracket="no"/>') + member('D', '') + member('E', '<tuplet type="stop"/>');
+    const xml = score([`${triplet}<note><rest/><duration>480</duration><voice>1</voice><type>quarter</type></note><note><rest/><duration>960</duration><voice>1</voice><type>half</type></note>`]);
+    const { bars: edited } = typed(xml, 0, 'right 4 g');
+    expect(describeBar(edited[0])).toEqual(['C5 8 3:2 {', 'G4 8 3:2', 'E5 8 3:2 }', 'r q', 'r h']);
+  });
+});

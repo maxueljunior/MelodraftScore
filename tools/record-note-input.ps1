@@ -1,8 +1,8 @@
 # Types tests/fixtures/note-input/scenarios.json into the real MuseScore Studio, in its own
 # window, on a scratch copy of the score, and saves it. Every key checks first that the
 # window is in front, so nothing can be typed into another program.
-# Usage: record-note-input.ps1 <project dir> <empty scratch dir with base.mscz>
-param($project, $dir)
+# Usage: record-note-input.ps1 <project dir> <empty scratch dir with base.mscz> [scenario file]
+param($project, $dir, $scenarioFile = "$project\tests\fixtures\note-input\scenarios.json")
 $ErrorActionPreference = 'Stop'
 
 Add-Type -ReferencedAssemblies System.Drawing @"
@@ -36,7 +36,7 @@ $recentExisted = Test-Path $recent
 if ($recentExisted) { Copy-Item $recent "$dir\recent.backup.json" -Force }
 
 $userWindow = [W]::GetForegroundWindow()
-$scenarios = Get-Content "$project\tests\fixtures\note-input\scenarios.json" -Raw | ConvertFrom-Json
+$scenarios = Get-Content $scenarioFile -Raw | ConvertFrom-Json
 $process = Start-Process 'C:\Program Files\MuseScore 4\bin\MuseScore4.exe' -ArgumentList "`"$dir\base.mscz`"" -PassThru
 for ($i = 0; $i -lt 90; $i++) {
   Start-Sleep 1; $process.Refresh()

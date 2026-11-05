@@ -3,6 +3,7 @@
  * other elements (directions, attributes, harmony...) at their positions. Reading uses
  * backup and forward to find where things are; writing puts them back in order.
  */
+import { readTuplet, tupletMarks, type Tuplet } from './tuplets';
 
 const childrenOf = (element: Element, name?: string): Element[] => {
   const all = Array.from(element.children);
@@ -21,7 +22,8 @@ export interface BarEvent {
   graces: Element[];
   /** Grace notes written after it with nothing following in the bar. */
   trailing: Element[];
-  tuplet: boolean;
+  /** Shared by every event of the same tuplet. */
+  tuplet: Tuplet | null;
 }
 
 interface Positioned {
@@ -48,6 +50,12 @@ export class BarTimeline {
     let longest = 0;
     let current: BarEvent | null = null;
     const pendingGraces = new Map<string, Element[]>();
+    /** Each voice's open tuplets, innermost last. */
+    const open = new Map<string, Tuplet[]>();
+    const closeTuplets = (note: Element): void => {
+      const stack = open.get(voiceOf(note)) ?? [];
+      for (const mark of tupletMarks(note)) if (mark.getAttribute('type') === 'stop') stack.pop();
+    };
 
     for (const child of childrenOf(measure)) {
       if (child.localName === 'backup') {
@@ -60,7 +68,22 @@ export class BarTimeline {
           pendingGraces.set(voice, [...(pendingGraces.get(voice) ?? []), child]);
         } else if (childrenOf(child, 'chord').length > 0 && current) {
           current.notes.push(child);
+          closeTuplets(child);
         } else {
+          const stack = open.get(voice) ?? [];
+          open.set(voice, stack);
+          if (tupletMarks(child).some((mark) => mark.getAttribute('type') === 'start')) {
+            const tuplet = readTuplet(child);
+            if (stack.length > 0) {
+              tuplet.foreign = true;
+              stack.forEach((outer) => (outer.foreign = true));
+            }
+            stack.push(tuplet);
+          }
+          let tuplet = stack.at(-1) ?? null;
+          if (!tuplet && childrenOf(child, 'time-modification').length > 0) {
+            tuplet = { ...readTuplet(child), foreign: true };
+          }
           current = {
             start: cursor,
             duration: noteDuration(child),
@@ -68,17 +91,21 @@ export class BarTimeline {
             notes: [child],
             graces: pendingGraces.get(voice) ?? [],
             trailing: [],
-            tuplet: childrenOf(child, 'time-modification').length > 0,
+            tuplet,
           };
           pendingGraces.delete(voice);
           this.events.push(current);
           cursor += current.duration;
+          closeTuplets(child);
         }
       } else {
         this.others.push({ tick: cursor, element: child });
       }
       longest = Math.max(longest, cursor);
     }
+
+    // A tuplet still open at the end of the bar is one input doesn't understand.
+    for (const stack of open.values()) stack.forEach((tuplet) => (tuplet.foreign = true));
 
     for (const [voice, graces] of pendingGraces) {
       const last = this.eventsIn(voice).at(-1);

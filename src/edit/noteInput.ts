@@ -17,6 +17,7 @@ import {
   type DurationName,
 } from './rhythm';
 import type { ScoreDocument } from './scoreDocument';
+import { actualLength, asSingleDuration, nominalLength, tupletDenominator, writeTuplets, type Tuplet } from './tuplets';
 
 const childrenOf = (element: Element, name?: string): Element[] => {
   const all = Array.from(element.children);
@@ -54,6 +55,12 @@ function pitchOf(note: Element): Pitch | null {
 }
 
 const samePitch = (a: Pitch, b: Pitch): boolean => midiOf(a) === midiOf(b);
+
+/** A key that would go past MIDI's 0 to 127 does nothing. */
+function checkRange(pitch: Pitch): void {
+  const midi = midiOf(pitch);
+  if (midi < 0 || midi > 127) throw new InputBlocked('');
+}
 
 function setPitch(note: Element, pitch: Pitch): void {
   const node = childrenOf(note, 'pitch')[0];
@@ -214,6 +221,8 @@ export interface VoiceLayout {
   length: number;
 }
 
+type Position = Pick<InputState, 'bar' | 'tick' | 'voice' | 'selected' | 'duration' | 'dots' | 'accidental'>;
+
 export interface InputOutcome {
   kind: 'edit' | 'move' | 'state' | 'ignored';
   message?: string;
@@ -238,14 +247,20 @@ class Session {
   private homeStaves: Map<string, number> | null = null;
   private readonly settingsCache = new Map<number, BarSettings>();
 
-  constructor(doc: Document, staff: number) {
+  /** `factor` makes room in the divisions for a tuplet that 480 doesn't divide, like 7 or 9. */
+  constructor(doc: Document, staff: number, factor = 1) {
     const location = locateStaff(doc, staff);
     if (!location) throw new InputBlocked('That staff no longer exists.');
     this.part = location.part;
     this.staffNumber = location.number;
     this.multiStaff = location.multi;
     this.measures = measuresOf(location.part);
-    this.unit = rescaleDivisions(location.part) / TICKS_PER_QUARTER;
+    this.unit = rescaleDivisions(location.part, factor) / TICKS_PER_QUARTER;
+  }
+
+  /** Score divisions for a 480-based tick. Ticks inside 7- and 9-tuplets aren't whole numbers. */
+  at(tick: number): number {
+    return Math.round(tick * this.unit);
   }
 
   timeline(bar: number): BarTimeline {
@@ -345,7 +360,7 @@ class Session {
   accidentalState(bar: number, tick: number): AccidentalState {
     const state = new AccidentalState(this.fifths(bar));
     for (const event of this.staffEvents(bar)) {
-      if (event.start >= tick * this.unit) break;
+      if (event.start >= this.at(tick)) break;
       for (const note of [...event.graces, ...event.notes]) {
         const pitch = pitchOf(note);
         if (!pitch || (hasTie(note, 'stop') && childrenOf(note, 'accidental').length === 0)) continue;
@@ -394,6 +409,7 @@ class Session {
       for (const voiceId of voices) {
         const inFirstVoice = this.voiceId(this.staffNumber, 1) === voiceId;
         applyBeams(timeline.eventsIn(voiceId), this.barInfo(bar), this.unit, inFirstVoice);
+        writeTuplets(timeline.eventsIn(voiceId));
       }
       timeline.write();
     }
@@ -437,11 +453,11 @@ function gcd(a: number, b: number): number {
 }
 
 /** Gives a part one `divisions` that holds every value input can write, and scales durations to it. */
-function rescaleDivisions(part: Element): number {
+function rescaleDivisions(part: Element, factor = 1): number {
   const measures = measuresOf(part);
   const found = measures.flatMap((measure) => childrenOf(measure, 'attributes').flatMap((attributes) => childrenOf(attributes, 'divisions')));
   const values = found.map((element) => Number(element.textContent) || 1);
-  const target = values.reduce((all, value) => (all * value) / gcd(all, value), TICKS_PER_QUARTER);
+  const target = values.reduce((all, value) => (all * value) / gcd(all, value), TICKS_PER_QUARTER * factor);
   if (found.length > 0 && values.every((value) => value === target)) return target;
 
   let current = values[0] ?? 1;
@@ -557,8 +573,8 @@ function removeEvent(session: Session, bar: number, event: BarEvent): void {
 export class NoteInput {
   active = false;
   state: InputState = { bar: 0, tick: 0, staff: 0, voice: 1, duration: 'quarter', dots: 0, accidental: null, selected: null };
-  /** Where the cursor was at each version of the score, for undo and redo. */
-  private readonly positions = new Map<string, Pick<InputState, 'bar' | 'tick' | 'voice' | 'selected'>>();
+  /** The input state at each version of the score, for undo and redo, as UndoMacro keeps it. */
+  private readonly positions = new Map<string, Position>();
 
   constructor(private readonly document: ScoreDocument) {}
 
@@ -614,9 +630,10 @@ export class NoteInput {
       const voiceId = this.targetVoice(session);
       const line = middleLine(session.clef(bar) ?? { sign: 'G', line: 2, octave: 0 }) + 4 - stepsFromTopLine;
       const written = this.pitchOnLine(session, bar, tick, line);
-      const event = session.timeline(bar).eventsIn(voiceId).find((candidate) => candidate.start === tick * session.unit);
+      const event = session.timeline(bar).eventsIn(voiceId).find((candidate) => candidate.start === session.at(tick));
+      checkRange(written.pitch);
 
-      if (event && !event.tuplet && !isRestEvent(event) && event.duration === this.currentLength() * session.unit) {
+      if (event && !event.tuplet?.foreign && !isRestEvent(event) && nominalLength(event.duration / session.unit, event.tuplet) === this.currentLength()) {
         const existing = event.notes.find((note) => {
           const pitch = pitchOf(note);
           return pitch && samePitch(pitch, written.pitch);
@@ -638,7 +655,7 @@ export class NoteInput {
         return;
       }
 
-      const placed = this.setNoteRest(session, voiceId, bar, tick * session.unit, this.currentLength() * session.unit, [written]);
+      const placed = this.setNoteRest(session, voiceId, bar, session.at(tick), this.currentLength(), [written]);
       state.selected = { bar: placed.bar, start: placed.start / session.unit, voice: state.voice, pitches: [midiOf(written.pitch)] };
       state.accidental = null;
       this.advanceFrom(session, placed.bar, placed.start, voiceId);
@@ -659,14 +676,18 @@ export class NoteInput {
     };
   }
 
+  /** Shown after an edit that went through, like the original's message boxes during a command. */
+  private notice: string | undefined;
+
   /** Runs an edit as one undo step. A refusal leaves the score as it was. */
-  private edit(change: (session: Session) => void): InputOutcome {
+  private edit(change: (session: Session) => void, factor = 1): InputOutcome {
     const before = this.document.xml;
     const position = this.position();
     let message: string | undefined;
+    this.notice = undefined;
     const changed = this.document.edit((doc) => {
       try {
-        const session = new Session(doc, this.state.staff);
+        const session = new Session(doc, this.state.staff, factor);
         change(session);
         session.commit();
         return true;
@@ -682,12 +703,12 @@ export class NoteInput {
     }
     this.positions.set(before, position);
     this.positions.set(this.document.xml, this.position());
-    return { kind: 'edit' };
+    return { kind: 'edit', message: this.notice };
   }
 
-  private position(): Pick<InputState, 'bar' | 'tick' | 'voice' | 'selected'> {
-    const { bar, tick, voice, selected } = this.state;
-    return { bar, tick, voice, selected };
+  private position(): Position {
+    const { bar, tick, voice, selected, duration, dots, accidental } = this.state;
+    return { bar, tick, voice, selected, duration, dots, accidental };
   }
 
   /** Puts the cursor back after the document's undo or redo. */
@@ -719,6 +740,8 @@ export class NoteInput {
       return this.edit((session) => this.enterNote(session, index, !!note[1]));
     }
     if (token === 't') return this.edit((session) => this.addTieToSelection(session));
+    const tuplet = /^ctrl\+([2-9])$/.exec(token);
+    if (tuplet) return this.edit((session) => this.addTuplet(session, Number(tuplet[1])), Number(tuplet[1]));
     if (token === 'up' || token === 'down') return this.editSelectedPitches(token === 'up', 'chromatic');
     if (token === 'ctrl+up' || token === 'ctrl+down') return this.editSelectedPitches(token === 'ctrl+up', 'octave');
     if (token === 'left' || token === 'right') return this.move(token === 'right');
@@ -751,7 +774,7 @@ export class NoteInput {
     }
     const voiceId = this.targetVoice(session);
     const { bar, tick } = this.state;
-    const here = tick * session.unit;
+    const here = session.at(tick);
     let found: { bar: number; event: BarEvent } | null = null;
     if (forward) {
       for (let index = bar; index < session.measures.length && !found; index++) {
@@ -793,7 +816,7 @@ export class NoteInput {
   }
 
   private enterRest(session: Session): void {
-    const placed = this.setNoteRest(session, this.targetVoice(session), this.state.bar, this.state.tick * session.unit, this.currentLength() * session.unit, null);
+    const placed = this.setNoteRest(session, this.targetVoice(session), this.state.bar, session.at(this.state.tick), this.currentLength(), null);
     this.state.selected = { bar: placed.bar, start: placed.start / session.unit, voice: this.state.voice, pitches: null };
     this.advanceFrom(session, placed.bar, placed.start, this.targetVoice(session));
   }
@@ -805,7 +828,7 @@ export class NoteInput {
     if (add && state.selected?.pitches) {
       const { bar, start, voice } = state.selected;
       const chordVoice = session.voiceId(session.staffNumber, voice);
-      const event = session.timeline(bar).eventsIn(chordVoice).find((candidate) => candidate.start === start * session.unit);
+      const event = session.timeline(bar).eventsIn(chordVoice).find((candidate) => candidate.start === session.at(start));
       if (event && !isRestEvent(event)) {
         this.addToChord(session, event, bar, index);
         return;
@@ -815,9 +838,10 @@ export class NoteInput {
     session.ensurePitched(state.bar);
     const octave = this.closestOctave(session, voiceId, index);
     const line = (octave - 1) * 7 + index;
-    const tick = state.tick * session.unit;
+    const tick = session.at(state.tick);
     const written = this.pitchOnLine(session, state.bar, state.tick, line);
-    const placed = this.setNoteRest(session, voiceId, state.bar, tick, this.currentLength() * session.unit, [written]);
+    checkRange(written.pitch);
+    const placed = this.setNoteRest(session, voiceId, state.bar, tick, this.currentLength(), [written]);
     state.selected = { bar: placed.bar, start: placed.start / session.unit, voice: state.voice, pitches: [midiOf(written.pitch)] };
     state.accidental = null;
     this.advanceFrom(session, placed.bar, placed.start, voiceId);
@@ -840,6 +864,7 @@ export class NoteInput {
     const top = pitches.reduce((a, b) => (midiOf(b) > midiOf(a) ? b : a));
     const octave = top.octave + (index <= STEPS.indexOf(top.step) ? 1 : 0);
     const written = this.pitchOnLine(session, bar, event.start / session.unit, octave * 7 + index);
+    checkRange(written.pitch);
 
     const note = makeNote(session, event.voice, written, event.notes[0]);
     const ordered = [...event.notes, note].sort((a, b) => midiOf(pitchOf(a)!) - midiOf(pitchOf(b)!));
@@ -876,7 +901,7 @@ export class NoteInput {
       }
     }
 
-    const here = tick * session.unit;
+    const here = session.at(tick);
     for (let index = bar; index >= 0; index--) {
       const chords = session
         .timeline(index)
@@ -897,8 +922,8 @@ export class NoteInput {
 
   // Score::setNoteRest and Score::makeGap
 
-  private addEvent(timeline: BarTimeline, start: number, duration: number, voice: string, notes: Element[], graces: Element[] = []): BarEvent {
-    const event: BarEvent = { start, duration, voice, notes, graces, trailing: [], tuplet: false };
+  private addEvent(timeline: BarTimeline, start: number, duration: number, voice: string, notes: Element[], graces: Element[] = [], tuplet: Tuplet | null = null): BarEvent {
+    const event: BarEvent = { start, duration, voice, notes, graces, trailing: [], tuplet };
     timeline.events.push(event);
     return event;
   }
@@ -939,18 +964,18 @@ export class NoteInput {
     this.addRests(session, bar, voiceId, tick, next ? next.start : length);
   }
 
-  /** The original's addClone: a same-pitch note with no ties, or a rest. */
-  private cloneRemainder(session: Session, bar: number, event: BarEvent, tick: number, length: number): void {
+  /** The original's addClone: a same-pitch note with no ties, or a rest, for each value from `tick`. */
+  private addClones(session: Session, bar: number, event: BarEvent, tick: number, durations: Duration[], tuplet: Tuplet | null): void {
     const timeline = session.timeline(bar);
     const info = session.barInfo(bar);
     let start = tick;
-    for (const duration of toRhythmicDurationList(length / session.unit, true, tick / session.unit, info, 0)) {
-      const ticks = (duration.measure ? info.ticks : durationTicks(duration)) * session.unit;
+    for (const duration of durations) {
+      const ticks = duration.measure ? info.ticks * session.unit : session.at(actualLength(durationTicks(duration), tuplet));
       if (isRestEvent(event)) {
         const note = makeNote(session, event.voice, null, undefined, duration.measure);
         setDuration(note, duration, ticks);
         if (session.multiStaff) carryStaff(event.notes[0], note);
-        this.addEvent(timeline, start, ticks, event.voice, [note]);
+        this.addEvent(timeline, start, ticks, event.voice, [note], [], tuplet);
       } else {
         const notes = event.notes.map((note) => {
           const clone = note.cloneNode(true) as Element;
@@ -967,40 +992,85 @@ export class NoteInput {
           setDuration(clone, duration, ticks);
           return clone;
         });
-        this.addEvent(timeline, start, ticks, event.voice, notes);
+        this.addEvent(timeline, start, ticks, event.voice, notes, [], tuplet);
       }
       start += ticks;
     }
   }
 
-  /** Returns how much room was made. It never goes past the barline. */
-  private makeGap(session: Session, bar: number, voiceId: string, tick: number, wanted: number): number {
+  /** What's left of an overwritten value, split by the bar's beats. */
+  private cloneRemainder(session: Session, bar: number, event: BarEvent, tick: number, length: number): void {
+    const durations = toRhythmicDurationList(length / session.unit, true, tick / session.unit, session.barInfo(bar), 0);
+    this.addClones(session, bar, event, tick, durations, null);
+  }
+
+  /** The tuplet of the event that starts at a tick, if any. Input can't change tuplets it didn't make sense of. */
+  private tupletAt(session: Session, bar: number, voiceId: string, tick: number): Tuplet | null {
+    const tuplet = session.timeline(bar).eventsIn(voiceId).find((event) => event.start === tick)?.tuplet ?? null;
+    if (tuplet?.foreign) throw new InputBlocked('Note input can\'t change this tuplet yet.');
+    return tuplet;
+  }
+
+  /**
+   * Score::makeGap. Lengths are written values at the level of `tuplet` (480 ticks), so inside a
+   * tuplet they aren't what plays. The gap stops at the barline, or at the end of the tuplet.
+   * A tuplet met from outside goes as a whole. Returns how much room was made.
+   */
+  private makeGap(session: Session, bar: number, voiceId: string, tick: number, wanted: number, tuplet: Tuplet | null): number {
+    const local = (divisions: number): number => nominalLength(divisions / session.unit, tuplet);
     const events = session.timeline(bar).eventsIn(voiceId).filter((event) => event.start >= tick);
     let remaining = wanted;
     let accumulated = 0;
     let nextTick = tick;
 
     for (const event of events) {
+      if (event.start < nextTick) continue; // Went with its tuplet.
       if (event.start > nextTick) {
-        const gap = Math.min(event.start - nextTick, remaining);
+        const gap = Math.min(local(event.start - nextTick), remaining);
         accumulated += gap;
         remaining -= gap;
-        if (remaining === 0) return accumulated;
+        if (remaining <= 0) return accumulated;
       }
-      if (event.tuplet) throw new InputBlocked('Note input can\'t overwrite a tuplet yet.');
+      if (tuplet && event.tuplet !== tuplet) return accumulated;
+
+      if (event.tuplet && event.tuplet !== tuplet) {
+        if (event.tuplet.foreign) throw new InputBlocked('Note input can\'t overwrite this tuplet yet.');
+        const members = session.timeline(bar).eventsIn(voiceId).filter((other) => other.tuplet === event.tuplet);
+        const end = eventEnd(members.at(-1)!);
+        members.forEach((member) => removeEvent(session, bar, member));
+        const length = local(end - event.start);
+        nextTick = end;
+        if (remaining < length) {
+          // Rests, not clones, so the tuplet isn't made again.
+          this.addRests(session, bar, voiceId, event.start + session.at(remaining), end);
+          return wanted;
+        }
+        accumulated += length;
+        remaining -= length;
+        if (remaining <= 0) return accumulated;
+        continue;
+      }
+
+      const length = local(event.duration);
       nextTick = eventEnd(event);
       removeEvent(session, bar, event);
-      if (remaining < event.duration) {
-        this.cloneRemainder(session, bar, event, event.start + remaining, event.duration - remaining);
+      if (remaining < length) {
+        if (tuplet) {
+          const durations = toDurationList(length - remaining, false).reverse();
+          this.addClones(session, bar, event, event.start + session.at(actualLength(remaining, tuplet)), durations, tuplet);
+        } else {
+          this.cloneRemainder(session, bar, event, event.start + session.at(remaining), event.duration - session.at(remaining));
+        }
         return wanted;
       }
-      accumulated += event.duration;
-      remaining -= event.duration;
-      if (remaining === 0) return accumulated;
+      accumulated += length;
+      remaining -= length;
+      if (remaining <= 0) return accumulated;
     }
 
+    if (tuplet) return accumulated;
     const length = session.barInfo(bar).ticks * session.unit;
-    return accumulated + Math.min(Math.max(0, length - nextTick), remaining);
+    return accumulated + Math.min(Math.max(0, local(length - nextTick)), remaining);
   }
 
   /** Score::handleOverlappingChordRest: the cursor is inside a note of this voice. */
@@ -1045,7 +1115,11 @@ export class NoteInput {
     this.addRests(session, bar, voiceId, tick, end);
   }
 
-  /** Places a note, or a rest if there are no pitches, splitting at barlines and tying the parts. */
+  /**
+   * Score::setNoteRest: places a note, or a rest if there are no pitches. `length` is a written
+   * value at the level of the tuplet at the start, if there is one. What doesn't fit, in the
+   * tuplet or the bar, goes on after it, tied.
+   */
   private setNoteRest(session: Session, voiceId: string, startBar: number, startTick: number, length: number, pitches: { pitch: Pitch; forced: boolean }[] | null): { bar: number; start: number; first: BarEvent | null } {
     let bar = startBar;
     let tick = startTick;
@@ -1053,6 +1127,7 @@ export class NoteInput {
     let previous: Element[] | null = null;
     let first: BarEvent | null = null;
     let lastPlaced = { bar: startBar, start: startTick };
+    let tuplet = this.tupletAt(session, bar, voiceId, tick);
 
     for (;;) {
       session.markDirty(bar, voiceId);
@@ -1063,11 +1138,11 @@ export class NoteInput {
 
       const target = timeline.eventsIn(voiceId).find((event) => event.start === tick);
       const graces = pitches && target && !isRestEvent(target) ? target.graces : [];
-      const room = this.makeGap(session, bar, voiceId, tick, remaining);
-      if (room === 0) break;
+      const room = this.makeGap(session, bar, voiceId, tick, remaining, tuplet);
+      if (room <= 0) break;
 
-      for (const [index, duration] of toDurationList(room / session.unit, true).entries()) {
-        const ticks = durationTicks(duration) * session.unit;
+      for (const [index, duration] of toDurationList(room, true).entries()) {
+        const ticks = session.at(actualLength(durationTicks(duration), tuplet));
         let notes: Element[];
         if (pitches) {
           notes = pitches.map((written) => {
@@ -1086,19 +1161,94 @@ export class NoteInput {
           setDuration(note, duration, ticks);
           notes = [note];
         }
-        const event = this.addEvent(timeline, tick, ticks, voiceId, notes, index === 0 ? graces : []);
+        // The original leaves a second value of a split out of the tuplet; it stays in here so nothing overlaps.
+        const event = this.addEvent(timeline, tick, ticks, voiceId, notes, index === 0 ? graces : [], tuplet);
         first ??= event;
         lastPlaced = { bar, start: tick };
         tick += ticks;
       }
 
       remaining -= room;
-      if (remaining === 0) break;
-      if (bar + 1 >= session.measures.length) break; // The end of the score.
-      bar++;
-      tick = 0;
+      if (remaining <= 0) break;
+      if (tick >= session.barInfo(bar).ticks * session.unit) {
+        if (bar + 1 >= session.measures.length) break; // The end of the score.
+        bar++;
+        tick = 0;
+      }
+      tuplet = this.tupletAt(session, bar, voiceId, tick);
     }
     return { ...lastPlaced, first };
+  }
+
+  // NotationNoteInput::addTuplet
+
+  /**
+   * Ctrl+2 to Ctrl+9: the value at the cursor becomes the input duration (Score::changeCRlen),
+   * then a tuplet of `count` (Score::addTuplet). The cursor goes to its first rest, and the
+   * input duration becomes the tuplet's unit.
+   */
+  private addTuplet(session: Session, count: number): void {
+    const { state } = this;
+    const voiceId = this.targetVoice(session);
+    const bar = state.bar;
+    const tick = session.at(state.tick);
+    session.ensurePitched(bar);
+    this.expandVoice(session, bar, voiceId, tick);
+    let event = session.timeline(bar).eventsIn(voiceId).find((candidate) => candidate.start === tick);
+    if (!event) throw new InputBlocked('');
+    if (event.tuplet) throw new InputBlocked('Tuplets inside tuplets are not available yet.');
+    session.markDirty(bar, voiceId);
+
+    const wanted = this.currentLength();
+    const length = event.duration / session.unit;
+    const pitches = isRestEvent(event) ? null : event.notes.map(pitchOf).filter((pitch): pitch is Pitch => pitch !== null);
+    if (length > wanted) {
+      const end = eventEnd(event);
+      event.duration = session.at(wanted);
+      for (const note of event.notes) {
+        childrenOf(note, 'rest')[0]?.removeAttribute('measure');
+        setDuration(note, { type: state.duration, dots: state.dots }, event.duration);
+      }
+      this.addRests(session, bar, voiceId, eventEnd(event), end);
+    } else if (length < wanted) {
+      const placed = this.setNoteRest(session, voiceId, bar, tick, wanted, pitches && pitches.map((pitch) => ({ pitch, forced: false })));
+      event = placed.first ?? event;
+    }
+
+    // Score::addTuplet, with the denominator worked out from the length (autoBaseLen).
+    const total = event.duration / session.unit;
+    const normal = tupletDenominator(count, total);
+    const base = asSingleDuration(total / normal);
+    if (!base) {
+      this.notice = `Cannot create tuplet with ratio ${count}/${normal} for duration ${wholeFraction(total)}`;
+      return;
+    }
+    const tuplet: Tuplet = { actual: count, normal, base, showNumber: null, foreign: false };
+
+    // Score::cmdCreateTuplet: a fresh chord with the same pitches, then rests.
+    const timeline = session.timeline(bar);
+    detach(session, bar, event);
+    const replaced = event;
+    timeline.events = timeline.events.filter((other) => other !== replaced);
+    const step = actualLength(durationTicks(base), tuplet);
+    const members: BarEvent[] = [];
+    for (let index = 0; index < count; index++) {
+      const start = replaced.start + session.at(index * step);
+      const end = replaced.start + session.at((index + 1) * step);
+      const notes =
+        index === 0 && pitches?.length
+          ? pitches.map((pitch) => makeNote(session, voiceId, { pitch, forced: false }))
+          : [makeNote(session, voiceId, null)];
+      notes.forEach((note) => setDuration(note, base, end - start));
+      setChordFlags(notes);
+      members.push(this.addEvent(timeline, start, end - start, voiceId, notes, [], tuplet));
+    }
+
+    const selected = isRestEvent(members[0]) ? members[0] : members[1];
+    state.tick = selected.start / session.unit;
+    state.selected = this.selectedFor(selected, bar, state.voice, session.unit);
+    state.duration = base.type;
+    state.dots = base.dots;
   }
 
   // Score::cmdAddTie
@@ -1107,7 +1257,7 @@ export class NoteInput {
     const { selected } = this.state;
     if (!selected?.pitches) throw new InputBlocked('');
     const voiceId = session.voiceId(session.staffNumber, selected.voice);
-    const startTick = selected.start * session.unit;
+    const startTick = session.at(selected.start);
     const source = session.timeline(selected.bar).eventsIn(voiceId).find((event) => event.start === startTick);
     if (!source || isRestEvent(source)) throw new InputBlocked('');
 
@@ -1128,7 +1278,7 @@ export class NoteInput {
     if (this.state.bar === selected.bar && this.state.tick === selected.start) throw new InputBlocked(''); // End of the score.
 
     const written = source.notes.map(pitchOf).filter((pitch): pitch is Pitch => pitch !== null).map((pitch) => ({ pitch, forced: false }));
-    const placed = this.setNoteRest(session, voiceId, this.state.bar, this.state.tick * session.unit, this.currentLength() * session.unit, written);
+    const placed = this.setNoteRest(session, voiceId, this.state.bar, session.at(this.state.tick), this.currentLength(), written);
     if (placed.first) {
       source.notes.forEach((note) => addTie(note, 'start'));
       placed.first.notes.forEach((note) => addTie(note, 'stop'));
@@ -1144,7 +1294,7 @@ export class NoteInput {
     const { selected } = this.state;
     if (!selected?.pitches) return;
     const voiceId = session.voiceId(session.staffNumber, selected.voice);
-    const tick = selected.start * session.unit;
+    const tick = session.at(selected.start);
     const event = session.timeline(selected.bar).eventsIn(voiceId).find((candidate) => candidate.start === tick);
     if (!event) return;
 
@@ -1207,6 +1357,13 @@ export class NoteInput {
   }
 }
 
+/** A length in 480 ticks as a fraction of a whole note, the way the original prints a Fraction. */
+function wholeFraction(ticks: number): string {
+  const whole = 1920;
+  const divisor = gcd(Math.round(ticks), whole);
+  return `${Math.round(ticks) / divisor}/${whole / divisor}`;
+}
+
 function carryStaff(from: Element, to: Element): void {
   const staff = childText(from, 'staff');
   const own = childrenOf(to, 'staff')[0];
@@ -1242,7 +1399,7 @@ export function clearBars(doc: Document, range: { first: number; last: number; s
     }
     const rest = makeNote(session, firstVoice, null, undefined, true);
     childrenOf(rest, 'duration')[0].textContent = String(length);
-    timeline.events.push({ start: 0, duration: length, voice: firstVoice, notes: [rest], graces: [], trailing: [], tuplet: false });
+    timeline.events.push({ start: 0, duration: length, voice: firstVoice, notes: [rest], graces: [], trailing: [], tuplet: null });
     session.markDirty(bar, firstVoice);
   }
   session.commit();
@@ -1256,6 +1413,7 @@ export function inputToken(event: KeyboardEvent, isMac: boolean): string | null 
   if (modifier && event.altKey && /^[1-4]$/.test(event.code.replace(/^(Digit|Numpad)/, ''))) {
     return `ctrl+alt+${event.code.replace(/^(Digit|Numpad)/, '')}`;
   }
+  if (modifier && !event.altKey && !event.shiftKey && /^Digit[2-9]$/.test(event.code)) return `ctrl+${event.code.slice(5)}`;
   if (modifier && !event.altKey && key === 'ArrowUp') return 'ctrl+up';
   if (modifier && !event.altKey && key === 'ArrowDown') return 'ctrl+down';
   if (modifier || event.altKey) return null;

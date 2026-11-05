@@ -1,0 +1,262 @@
+{
+ "triplet of eighths": [
+  [
+   "C5 8 3:2 {",
+   "D5 8 3:2",
+   "E5 8 3:2 }",
+   "F5 8",
+   "r 8",
+   "r h"
+  ]
+ ],
+ "triplet with a rest": [
+  [
+   "C5 8 3:2 {b",
+   "r 8 3:2",
+   "E5 8 3:2 }",
+   "r q",
+   "r h"
+  ]
+ ],
+ "triplet of quarters": [
+  [
+   "C5 q 3:2 {b",
+   "D5 q 3:2",
+   "E5 q 3:2 }",
+   "r h"
+  ]
+ ],
+ "quintuplet": [
+  [
+   "C5 16 5:4 {",
+   "D5 16 5:4",
+   "E5 16 5:4",
+   "F5 16 5:4",
+   "G5 16 5:4 }",
+   "A5 16",
+   "r 16",
+   "r 8",
+   "r h"
+  ]
+ ],
+ "quarter inside a triplet": [
+  [
+   "C6 8 3:2/8 {b",
+   "D6 q 3:2/8 }",
+   "E6 q",
+   "r h"
+  ]
+ ],
+ "note longer than what is left of the triplet": [
+  [
+   "C6 8 3:2 {",
+   "D6 8 3:2",
+   "E6 8 3:2 } tie>",
+   "E6 8 >tie",
+   "F6 q",
+   "r 8",
+   "r q"
+  ]
+ ],
+ "triplet on an existing note": [
+  [
+   "C6 8 3:2 {b",
+   "G5 8 3:2",
+   "r 8 3:2 }",
+   "D6 q",
+   "E6 q",
+   "F6 q"
+  ]
+ ],
+ "overwrite a triplet": [
+  [
+   "G6 q. 3:2/8 { } tie>",
+   "G6 8 >tie",
+   "r 8",
+   "r h"
+  ]
+ ],
+ "septuplet": [
+  [
+   "C7 16 7:4 {",
+   "D7 16 7:4",
+   "E7 16 7:4",
+   "F7 16 7:4",
+   "G7 16 7:4",
+   "A7 16 7:4",
+   "B7 16 7:4 }",
+   "C8 16",
+   "r 16",
+   "r 8",
+   "r h"
+  ]
+ ],
+ "triplet in voice 2": [
+  [
+   "C8 q",
+   "D8 q",
+   "E8 q",
+   "F8 q",
+   "v2 G4 8 3:2 {",
+   "v2 A4 8 3:2",
+   "v2 B4 8 3:2 }",
+   "v2 r q",
+   "v2 r h"
+  ]
+ ],
+ "sextuplet": [
+  [
+   "C8 16 6:4 {",
+   "D8 16 6:4",
+   "E8 16 6:4",
+   "F8 16 6:4",
+   "G8 16 6:4",
+   "A8 16 6:4 }",
+   "r q",
+   "r h"
+  ]
+ ],
+ "nonuplet": [
+  [
+   "C9 32 9:8 {b",
+   "D9 32 9:8",
+   "E9 32 9:8",
+   "F9 32 9:8",
+   "G9 32 9:8",
+   "D9 32 9:8",
+   "r 32 9:8",
+   "r 32 9:8",
+   "r 32 9:8 }",
+   "r q",
+   "r h"
+  ]
+ ],
+ "triplet on a shorter rest": [
+  [
+   "C9 8",
+   "D9 8 3:2 {b",
+   "E9 8 3:2",
+   "F9 8 3:2 }",
+   "r 8",
+   "r h"
+  ]
+ ],
+ "undo a triplet": [
+  [
+   "C9 q",
+   "r q",
+   "r h"
+  ]
+ ],
+ "triplet on a dotted quarter": [
+  [
+   "C9 8 {",
+   "D9 8",
+   "E9 8 }",
+   "r 8",
+   "r h"
+  ]
+ ],
+ "duplet on a quarter": [
+  [
+   "C9 8 {",
+   "D9 8 }",
+   "E9 8",
+   "r 8",
+   "r h"
+  ]
+ ],
+ "triplet of halves": [
+  [
+   "C9 h 3:2 {b",
+   "D9 h 3:2",
+   "E9 h 3:2 }"
+  ]
+ ],
+ "quadruplet": [
+  [
+   "C9 16 {",
+   "D9 16",
+   "E9 16",
+   "F9 16 }",
+   "G9 16",
+   "r 16",
+   "r 8",
+   "r h"
+  ]
+ ],
+ "octuplet": [
+  [
+   "D9 32 {b",
+   "E9 32",
+   "F9 32",
+   "G9 32",
+   "D9 32",
+   "r 32",
+   "r 32",
+   "r 32 }",
+   "r q",
+   "r h"
+  ]
+ ],
+ "triplet then left and a new note": [
+  [
+   "C9 8 3:2 {",
+   "F9 8 3:2",
+   "E9 8 3:2 }",
+   "r q",
+   "r h"
+  ]
+ ],
+ "triplet at the end of a bar spills over": [
+  [
+   "C9 h",
+   "D9 q",
+   "E9 8 3:2 {",
+   "F9 8 3:2",
+   "G9 8 3:2 } tie>"
+  ],
+  [
+   "G9 8 >tie",
+   "r 8",
+   "r q",
+   "r h"
+  ]
+ ],
+ "accidentals inside a triplet": [
+  [
+   "F#9 8 3:2 { [sharp]",
+   "F#9 8 3:2",
+   "G9 8 3:2 }",
+   "r q",
+   "r h"
+  ]
+ ],
+ "triplet in 3/4": [
+  [
+   "D9 16 3:2 {",
+   "E9 16 3:2",
+   "F9 16 3:2 }",
+   "r 8",
+   "r q",
+   "r q"
+  ]
+ ],
+ "duplet in 6/8": [
+  [
+   "C9 8 2:3 {",
+   "D9 8 2:3 }",
+   "E9 8",
+   "r 8",
+   "r 8"
+  ]
+ ],
+ "triplet in 2/4": [
+  [
+   "C9 8 3:2 {",
+   "D9 8 3:2",
+   "E9 8 3:2 }",
+   "r q"
+  ]
+ ]
+}

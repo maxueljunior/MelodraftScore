@@ -87,6 +87,23 @@ test('the toolbar shows and sets the input state', async ({ page }) => {
   expect(await savedBar(page, 0)).toEqual(['C5 half', 'r half']);
 });
 
+test('Ctrl+3 makes a triplet, and the toolbar menu makes the others', async ({ page }) => {
+  await openScore(page);
+  await page.keyboard.press('n');
+  for (const key of ['5', `${MOD}+3`]) await page.keyboard.press(key);
+  await expect(status(page)).toContainText('Duration: eighth');
+  for (const key of ['c', 'd', 'e']) await page.keyboard.press(key);
+  await expect(firstBar(page).locator('.note')).toHaveCount(3);
+  await expect(firstBar(page).locator('.tuplet')).toHaveCount(1);
+
+  await page.keyboard.press('5');
+  await page.getByRole('toolbar', { name: 'Note input' }).getByRole('combobox', { name: 'Tuplet' }).selectOption({ label: `Quintuplet (${MOD === 'Meta' ? 'Cmd' : 'Ctrl'}+5)` });
+  await expect(status(page)).toContainText('Duration: 16th');
+  await page.keyboard.press('f');
+  await expect(firstBar(page).locator('.tuplet')).toHaveCount(2);
+  expect(await savedBar(page, 0)).toEqual(['C5 eighth', 'D5 eighth', 'E5 eighth', 'F5 16th', 'r 16th', 'r 16th', 'r 16th', 'r 16th', 'r half']);
+});
+
 test('letters in the search field stay text, and Find ends note input', async ({ page }) => {
   await openScore(page);
   await page.keyboard.press('n');

@@ -164,6 +164,7 @@ export class App {
   private readonly shortcutsDialog = element('dialog', { className: 'shortcuts-dialog' });
   private readonly inputToolbar = element('div', { className: 'input-toolbar', hidden: true });
   private readonly inputButtons = new Map<string, HTMLButtonElement>();
+  private tupletMenu: HTMLSelectElement | null = null;
   private readonly inputToggle = button('Note input', 'input-button', () => this.toggleInput());
 
   private readonly sidePanel = element('aside', { className: 'side-panel' });
@@ -262,8 +263,27 @@ export class App {
       group(inputButton('.', '.', 'Dot (.)'), inputButton('0', 'Rest', 'Rest (0)')),
       group(inputButton('num+', '♯', 'Sharp (+)'), inputButton('num-', '♭', 'Flat (-)'), inputButton('nat', '♮', 'Natural (=)')),
       group(inputButton('t', 'Tie', 'Tie (T)')),
+      element('div', { className: 'input-group' }, this.buildTupletMenu()),
       group(...[1, 2, 3, 4].map((voice) => inputButton(`ctrl+alt+${voice}`, `V${voice}`, `Voice ${voice} (${MOD}+Alt+${voice})`))),
     );
+  }
+
+  /** The toolbar's tuplet menu, with the original's names and shortcuts. */
+  private buildTupletMenu(): HTMLSelectElement {
+    const names = ['Duplet', 'Triplet', 'Quadruplet', 'Quintuplet', 'Sextuplet', 'Septuplet', 'Octuplet', 'Nonuplet'];
+    const menu = document.createElement('select');
+    menu.className = 'input-tuplet';
+    menu.title = 'Tuplet';
+    menu.setAttribute('aria-label', 'Tuplet');
+    menu.append(new Option('Tuplet', ''), ...names.map((name, index) => new Option(`${name} (${MOD}+${index + 2})`, `ctrl+${index + 2}`)));
+    menu.addEventListener('change', () => {
+      const token = menu.value;
+      menu.value = '';
+      if (token) this.pressInput(token);
+      this.view.element.focus();
+    });
+    this.tupletMenu = menu;
+    return menu;
   }
 
   private buildSidePanel(): void {
@@ -570,6 +590,7 @@ export class App {
           token === `ctrl+alt+${state.voice}`);
       node.classList.toggle('is-active', on);
     }
+    if (this.tupletMenu) this.tupletMenu.disabled = !active;
     if (!active || !input) {
       this.view.setInputCursor(null);
       return;

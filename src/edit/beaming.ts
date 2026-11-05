@@ -4,6 +4,7 @@
  */
 import { isRestEvent, type BarEvent } from './barTimeline';
 import { hooksOf, isDurationName, toDurationList, typeRank, type BarInfo, type DurationName } from './rhythm';
+import { nominalLength } from './tuplets';
 
 type BeamMode = 'auto' | 'begin' | 'begin16' | 'begin32' | 'mid' | 'none';
 
@@ -48,10 +49,12 @@ function modeAt(groups: [number, number][], tick: number, type: DurationName | n
 
 interface Item {
   event: BarEvent;
-  /** In 480-per-quarter ticks. */
+  /** In 480-per-quarter ticks. Inside a tuplet this can be fractional. */
   rtick: number;
+  /** The written value, ChordRest::ticks(): inside a tuplet, not what it plays. */
   ticks: number;
   type: DurationName;
+  dots: number;
 }
 
 function baseMode(item: Item, prev: Item | null, groups: [number, number][], offset: number, inFirstVoice: boolean, typeOverride?: DurationName | null): BeamMode {
@@ -70,8 +73,15 @@ function baseMode(item: Item, prev: Item | null, groups: [number, number][], off
   const byType = modeAt(groups, tick, own);
   let mode = byType === 'auto' ? modeAt(groups, tick, bigBeat) : byType;
 
-  if (mode === 'auto' && tick !== 0 && !inFirstVoice && prev && !prev.event.tuplet && prev.rtick + prev.ticks < item.rtick) {
-    mode = 'begin'; // A hole in the voice breaks the beam.
+  if (mode === 'auto' && tick !== 0) {
+    // Next to a tuplet it isn't part of, a value of the same length beams like the next shorter one.
+    if (prev && item.event.tuplet !== prev.event.tuplet && item.type === prev.type && item.dots === prev.dots) {
+      const rank = typeRank(item.type);
+      mode = modeAt(groups, tick, rank <= typeRank('eighth') ? '16th' : rank === typeRank('16th') ? '32nd' : '64th');
+    }
+    if (!inFirstVoice && prev && !prev.event.tuplet && prev.rtick + prev.ticks < item.rtick) {
+      mode = 'begin'; // A hole in the voice breaks the beam.
+    }
   }
   return mode;
 }
@@ -111,7 +121,7 @@ function setBeam(note: Element, level: number, value: string): void {
 
 /**
  * Rewrites the beams of one voice in one bar. Events are in time order, in `unit`
- * score divisions per 480-based tick. Tuplets keep what they have and end a beam.
+ * score divisions per 480-based tick. Tuplets input doesn't handle keep what they have and end a beam.
  */
 export function applyBeams(events: BarEvent[], bar: BarInfo, unit: number, inFirstVoice: boolean): void {
   const groups = groupsFor(bar.nominal.numerator, bar.nominal.denominator);
@@ -119,13 +129,20 @@ export function applyBeams(events: BarEvent[], bar: BarInfo, unit: number, inFir
   const sequence: (Item | null)[] = [];
 
   for (const event of events) {
-    if (event.tuplet) {
+    if (event.tuplet?.foreign) {
       sequence.push(null);
       continue;
     }
     event.notes.forEach((note) => Array.from(note.children).filter((child) => child.localName === 'beam').forEach((beam) => beam.remove()));
     const typeName = Array.from(event.notes[0].children).find((child) => child.localName === 'type')?.textContent?.trim() ?? '';
-    const item: Item = { event, rtick: event.start / unit, ticks: event.duration / unit, type: isDurationName(typeName) ? typeName : 'whole' };
+    const dots = Array.from(event.notes[0].children).filter((child) => child.localName === 'dot').length;
+    const item: Item = {
+      event,
+      rtick: event.start / unit,
+      ticks: nominalLength(event.duration / unit, event.tuplet),
+      type: isDurationName(typeName) ? typeName : 'whole',
+      dots,
+    };
     items.push(item);
     sequence.push(item);
   }

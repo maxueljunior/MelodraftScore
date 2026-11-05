@@ -187,6 +187,36 @@ Known limits of this evidence:
 - **Accidentals already implied by the bar:** pressing sharp on a note that would be sharp anyway shows the accidental in the
   real app. We save it as `cautionary="yes"`, so it survives later edits, and an importer may draw it in parentheses.
 
+### Tuplets in note input (2026-11-05)
+
+The same recorder typed 25 more key sequences (`tests/fixtures/note-input/tuplets.json`) into a fresh copy of the base
+score: Ctrl+2 to Ctrl+9 on quarters, halves, a whole, a dotted quarter, in 3/4, 6/8 and 2/4, in voice 2, on an
+existing note, on a rest shorter than the input duration, at the end of a bar, a quarter inside a triplet, a note longer
+than what's left of the tuplet, overwriting a triplet, Left inside one, accidentals, and undo. The app's own export is
+`tuplets.recorded.export.musicxml`, and `tuplets.golden.json` comes from it. The test replays the keys on
+`base.musicxml` from scratch.
+
+| Check | Result |
+|---|---|
+| Notes, rests, durations, ties, accidentals, `<time-modification>` (with `<normal-type>`), tuplet start and stop, `bracket` | 25 of 25 identical |
+| `<beam>` values, per note | Identical in all 26 bars |
+| Our saved score imported into the real app, then exported again | 21 of 25 identical to the golden. The other 4 are the 2:2, 3:3, 4:4 and 8:8 tuplets, which have no `<time-modification>`: the real app's import drops them. Its own export loses them the same way, so after that round trip ours and its own are 25 of 25 identical |
+| Browser: Ctrl+3, then C D E, then Quintuplet from the toolbar menu, saved | Drawn as two tuplets, saved as expected (`tests/e2e/noteInput.spec.ts`) |
+
+What the recording showed that the plan didn't say, now in `docs/note-input-plan.md`:
+
+- After Ctrl+N the input duration stays the tuplet's unit, so the next note after a triplet of eighths is an eighth.
+- Undo restores the duration the edit started with (UndoMacro keeps the whole input state).
+- A pitch past MIDI 127 is ignored, which the scenarios reached by climbing octaves. This applies to all note input,
+  not only tuplets, and was missing before.
+- Overwriting from a tuplet's first note writes inside the tuplet: a half became `q. 3:2` plus a tied eighth.
+
+Not compared with the real app, taken from the source only: overwriting a tuplet from a note before it (deleted whole,
+the rest of it becomes rests), the "Cannot create tuplet" message, the toolbar menu itself (the real one is a dropdown
+of the same actions), and a long value entered inside a tuplet that needs two values (the original puts the second one
+outside the tuplet, overlapping it; here it stays inside). Ctrl+2 to Ctrl+9 were sent by Playwright, not by a physical
+keyboard, so Chrome's own Ctrl+number tab shortcuts were not tested against them.
+
 ## 6. Every other search box in the app
 
 All of these filter a list as you type. **[source]**

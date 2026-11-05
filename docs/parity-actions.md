@@ -1,8 +1,8 @@
 # Ações do MuseScore Studio 4.7.6
 
-Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly.
+Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**57 de 518 feitas.**
+**65 de 518 feitas.**
 
 ## Notação (416)
 
@@ -224,14 +224,14 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [ ] `lyrics` L&yrics
 - [ ] `figured-bass` Figured &bass
 - [ ] `tempo` Tempo &marking
-- [ ] `duplet` &Duplet
-- [ ] `triplet` &Triplet
-- [ ] `quadruplet` &Quadruplet
-- [ ] `quintuplet` Q&uintuplet
-- [ ] `sextuplet` Se&xtuplet
-- [ ] `septuplet` Se&ptuplet
-- [ ] `octuplet` &Octuplet
-- [ ] `nonuplet` &Nonuplet
+- [x] `duplet` &Duplet — só na entrada de notas
+- [x] `triplet` &Triplet — só na entrada de notas
+- [x] `quadruplet` &Quadruplet — só na entrada de notas
+- [x] `quintuplet` Q&uintuplet — só na entrada de notas
+- [x] `sextuplet` Se&xtuplet — só na entrada de notas
+- [x] `septuplet` Se&ptuplet — só na entrada de notas
+- [x] `octuplet` &Octuplet — só na entrada de notas
+- [x] `nonuplet` &Nonuplet — só na entrada de notas
 - [ ] `tuplet-dialog` Othe&r…
 - [ ] `stretch-` &Decrease layout stretch
 - [ ] `stretch+` &Increase layout stretch
