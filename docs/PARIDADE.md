@@ -10,13 +10,13 @@ Este arquivo é o ponto de partida de toda sessão. Para retomar o trabalho: `/c
 
 Ordem do protótipo, um item por sessão:
 
-1. **Medir o carregamento** como um usuário de fora veria: Chrome com rede 4G simulada e processador 4 a 6 vezes mais lento. Tempo até abrir uma partitura, memória usada e tempo de resposta de uma tecla na entrada de notas. Registrar em `docs/EVIDENCE.md`, seção 8.
+1. **Medir o carregamento** como um usuário de fora veria: Chrome com rede 4G simulada e processador 4 a 6 vezes mais lento. Tempo até abrir uma partitura, memória usada e tempo de resposta de uma tecla na entrada de notas. Depois, **abrir num celular e num tablet de verdade** (o usuário quer qualquer aparelho com navegador, 2026-11-05), incluindo Safari no iPhone ou iPad se houver um: se carrega, se a memória aguenta, se o toque e o teclado da tela funcionam. Registrar em `docs/EVIDENCE.md`, seção 8.
 2. **Reduzir o download:** tirar os nomes de função do `.wasm`, servir com Brotli e compilar enquanto baixa (`instantiateStreaming`). Medir de novo.
 3. **Áudio e reprodução:** investigar por que `MuseAudio.js` não é gerado e o que falta para tocar a partitura. É o item mais pesado; se não couber no navegador, perguntar ao usuário.
 4. **Abrir e salvar arquivos do computador** do usuário, e conferir os menus File, Edit e View contra o app real (lista em `docs/EVIDENCE.md`, seção 8, "Saving, menus and shortcuts").
 5. **Antes de mostrar a outras pessoas:** a lista "Antes de publicar a versão WebAssembly", abaixo.
 
-Ainda a confirmar com o usuário: se "de qualquer lugar" inclui celular e tablet, quem vai testar e o que conta como validado.
+"De qualquer lugar" inclui celular, tablet e computador. **Decisão pendente do usuário, depois do teste em aparelhos reais:** no celular, manter a mesma interface do computador (o mesmo app, mas apertado numa tela pequena) ou adaptar a disposição para toque e tela pequena, com as mesmas funções por baixo. Ainda a confirmar: quem vai testar e o que conta como validado.
 
 Rode uma tarefa pesada de cada vez. Para o build, use `memory-guard.ps1` junto, com caminhos absolutos, e confira `docker ps` depois de qualquer encerramento (`docker stop parity-build`). Se a memória estiver curta: `MEM_LIMIT=3g MEM_SWAP_LIMIT=5g JOBS=2 bash tools/engine-probe/rebuild.sh <nome>`.
 
