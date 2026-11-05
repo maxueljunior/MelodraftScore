@@ -546,7 +546,7 @@ Other things seen **[run]**: the playback cursor moves through the score and the
 What is different, or not checked:
 
 - **The download grows by 51 MB.** The page downloads `MS Basic.sf3` as soon as the app starts, before any click. It is already compressed (Ogg samples), so Brotli doesn't help. Not measured with a slow network. The engine also gets the whole file as one message, so it is in memory at least twice. Memory not measured.
-- **Only playing from the start, and pausing, were tried here.** Playing from a selection, clicking notes while playing, hearing notes while editing, rewinding, repeats, tempo changes and percussion were tried since; see "Playback from a selection and while editing" below. Still not tried: loop, metronome, count-in, the mixer, playback setup.
+- **Only playing from the start, and pausing, were tried here.** Playing from a selection, clicking notes while playing, hearing notes while editing, rewinding, repeats, tempo changes and percussion were tried since; see "Playback from a selection and while editing" below. Loop, metronome, count-in, the repeats and chord symbols options and the speed were tried since; see "Playback toolbar" below. Still not tried: the mixer, playback setup.
 - **The real app's live playback** was not recorded here, only its export. Recorded since, for the cursor and the toolbar; see below.
 - **`audiosettings.json`** still differs from the real app's in the saved scores: those scenarios never click, so audio doesn't start.
 - **Upstream's `engine_export.cpp` clears only a quarter of the buffer** (`memset` with `samplesPerChannel * 2` bytes for that many floats). The level and pitch match anyway, so the engine seems to write the whole buffer. Left as upstream has it.
@@ -620,9 +620,67 @@ Not compared, or different:
 - At the end of a score the web version sends `Stop` twice. Not compared: the real app's RPC can't be seen.
 - Only Chrome, with software WebGL. Clicks only with the mouse; touch was not tried.
 
+### Playback toolbar: loop, metronome, count-in, repeats, chord symbols and speed (2026-11-05)
+
+**Status: the toolbar's loop button, the loop markers, the metronome, count-in, "Play repeats", "Play chord symbols" and the speed popup behave as in the real app. One defect was found and fixed: with count-in on, playback never started after the count-in, because the audio engine hung.** The sound was compared with the real app's audio export with the same settings. The cursor was compared with the real app's live playback, on screen. One run of each. Reports are in `.cache/playback/`. The real app's live sound was not recorded (see "Playback from a selection and while editing").
+
+New tools, all in `tools/engine-probe/`:
+
+| Tool | What it does |
+|---|---|
+| `real-export-wav.ps1` | Exports a score's audio with the real app, without a window, with playback settings changed for that run only (`playback\metronomeEnabled=true`, `playback\playRepeats=false`...). They go into `MuseScore4.ini`, which is backed up first and put back afterwards |
+| `wav-onsets.mjs` | Lists where sounds start in a WAV, with their level and strongest pitch class: for metronome clicks and count-in, where the envelope comparison says little |
+| `probe-settings-persist.mjs` | Turns an option on in the playback settings menu, reloads the page with a Chrome profile on disk, and screenshots the menu again |
+| `track-cursor.mjs` | Now takes a background screenshot (the loop markers without the cursor), so the markers, drawn in nearly the cursor's blue, don't count as the cursor |
+| `keys/play-real.ps1` | The guard now accepts the app's own popups (the speed popup is a window of its own) |
+| `tests/fixtures/playback/` | Two more scores made by the real app: `chords` (E5 in quarters, with a chord symbol per bar that has no E: D, B♭, A♭, F♯) and `metronome` (only rests: 2 bars of 4/4 and 2 of 3/4) |
+| `keys/1c-web-*.txt`, `keys/1c-real-*.txt` | The steps used, with each app's coordinates |
+
+The settings menu of the playback toolbar has the same items in both apps, in the same order, with the same ones checked at the start, "Enable MIDI input" included **[run]**.
+
+**Sound, against the real app's audio export with the same setting** (`compare-audio.mjs`; for the metronome also `wav-onsets.mjs`), all **[run]**:
+
+| What | Sounding part, real / web | Loudness, real / web | Loudness over time, correlation | Pitch classes per 100 ms |
+|---|---|---|---|---|
+| `chords`, chord symbols on | 8.54 / 8.72 s | −30.67 / −30.72 dB | 0.986 | median 1.000, p10 0.998 |
+| `chords`, chord symbols off | 8.82 / 8.82 s | −32.53 / −32.60 dB | 0.972 | median 1.000, p10 1.000 |
+| the same, crossed (real off against web on) | | 1.67 dB apart | 0.858 | p10 0.713 |
+| `repeats`, "Play repeats" off | 10.48 / 10.72 s | −34.83 / −34.90 dB | 0.985 | median 1.000, p10 1.000 |
+| the same, crossed (real on against web off) | 14.76 / 10.72 s | | 0.382 | p10 0.0003 |
+| `metronome`, metronome on | 6.76 / 6.70 s | −36.80 / −36.85 dB | 0.928 | median 0.974 |
+| `tempo`, metronome on | 15.14 / 15.12 s | −33.62 / −33.80 dB | 0.994 | median 1.000 |
+
+In `metronome`, both play 14 clicks 0.5 s apart, and the accented click (strongest pitch class F♯ instead of C♯) falls at 0, 2, 4 and 5.5 s in both: the first beat of each bar, through the change to 3/4. The crossed rows show the comparison tells the settings apart. With "Play repeats" off, both play C D E F G, once each.
+
+**The same steps in both apps, live** (`keys/1c-web-live.txt` and `keys/1c-real-live.txt`, then `1c-*-speed.txt`), on `tempo`. **[run]**:
+
+| Step | Real app | Web |
+|---|---|---|
+| Bar 2 beat 1 selected, `Shift+Right` 7 times, the loop button | range of bars 2 and 3; the button checked; loop markers at the start of bar 2 and the end of bar 3; 0:00:02:0, 2.1 | the same |
+| `Space`, 8 s | plays bar 2, then bar 3 at ♩ = 60, and jumps back to bar 2 between 6.01 and 6.26 s | the same, between 5.83 and 6.10 s |
+| The loop button again | markers gone, the button not checked | the same |
+| Click F at bar 4 beat 1, "Set loop marker left" in the menu, click G at bar 5 beat 2, "Set loop marker right" | markers at bar 4 beat 1 and after the G (bar 5 beat 3); loop on; 0:00:12:3, 5.2, ♩ = 180 | the same |
+| `Space`, 6.5 s | the cursor shows at the selected G, then jumps to bar 4, plays to bar 5 beat 3 and goes back to bar 4 | the same |
+| "Enable count-in when playing", `Ctrl+Home`, `Space` | the cursor stays at the start for 2 s (one bar at ♩ = 120), and starts moving between 1.89 and 2.15 s | between 1.86 and 2.13 s |
+| The speed popup, the down arrow 10 times | 50%, the toolbar reads ♩ = 60; `Esc` doesn't close the popup, and keys go to it | the same |
+| Click on the score, `Ctrl+Home`, `Space` | bar 1 takes about 4 s instead of 2: the cursor enters bar 2 between 3.97 and 4.24 s | between 3.71 and 3.97 s |
+
+The cursor while looping, against the real app's (`compare-cursor.mjs`): 28 of 31 web screenshots matched for the selection loop, the web cursor 32 to 114 ms earlier, mean 70; 19 of 24 for the marker loop, 36 to 110 ms earlier, mean 63. That is the same offset as in "Playback from a selection and while editing", so it doesn't come from the loop.
+
+**What the web version sends** (RPC trace) **[run]**: the loop button sends `SetLoop`, and turning it off sends `ResetLoop`; `Space` with count-in on sends `Play 2` (2 s of delay); each step of the speed popup sends `SetDuration`.
+
+**Defect: with count-in on, playback never started.** The 4 clicks of the count-in sounded, then nothing: the cursor stayed at the start, no note sounded for 4.5 s, and the engine stopped sending positions and answering requests (`Pause` got no answer) **[run]**. Cause **[source]**: when the count-in ends, the clock sends `countDownEnded` from inside `AudioEngine::process`, and `SequencePlayer` answers with `execOperation`, which waits until the processing has ended. On the desktop the driver and the engine run on different threads, so the notification is queued and runs later on the engine thread (the comment in `sequenceplayer.cpp` says so). In the browser both run on the AudioWorklet's thread, and the async library calls a receiver on the sender's thread at once (`ChannelImpl::sendAuto`), so `execOperation` waited for itself forever. **Fix**, in `overlay/src/framework/audio/engine/internal/sequenceplayer.cpp`, web only: the call is queued with `Async::call`, and the worklet runs it at the start of the next audio block, as the desktop's engine thread would. Only `MuseAudio.js` was rebuilt. After it, the 4 clicks sound, the notes start 2.0 s after `Space`, and the cursor moves from then on **[run]**. Checked again after the fix: `run-web.mjs` and `compare.mjs`, `.mscx` identical to the real app's in 14 of 14; `check-save.mjs` 33 of 33; unit and browser tests passing.
+
+Not compared, or different:
+
+- **The options are not kept after reloading the page.** The real app keeps them in `MuseScore4.ini`. In the web version, count-in turned on was off again after a reload, with a Chrome profile on disk **[run]** (`probe-settings-persist.mjs`). The app's settings file is in the page's memory. This affects all settings, not only playback; it is now item 1f in `docs/PARIDADE.md`.
+- **The real app's live sound**, so the count-in clicks and the metronome while playing live were heard only in the web version; in the real app they follow the export (metronome) and the source (count-in).
+- "Pan score automatically" and the speed slider (only the arrows) were not tried. The loop with repeats in the score was not tried.
+- At 50% the web version's cursor entered bar 2 about 0.25 s earlier than the real app's, from one pair of screenshots; the start of playback, not the speed, accounts for most of that, as in the other series.
+
 ### Known defects
 
-- Playback was tried from the start, from a selection and while editing; loop, metronome, count-in, the mixer and playback setup were not tried yet.
+- Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup were not tried yet. The playback options are not kept after a reload.
 - `preferences` still includes the desktop `IAppShellConfiguration`, so the same vtable mismatch can crash the preferences dialog. Not run.
 - Turned off by upstream's web configuration: accessibility, docking panels, MIDI, workspaces, plugins (extensions), languages, cloud and printing. The import/export modules were also off upstream; the overlay turns them on.
 

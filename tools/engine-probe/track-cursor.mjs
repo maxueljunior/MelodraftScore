@@ -8,15 +8,19 @@
 // (NotationConfiguration::playbackCursorColor): about (77, 147, 210) over the white page. A column
 // counts when at least <min> of its pixels in the staff band have that colour.
 //
+// Loop markers are drawn in nearly the same blue. With [background.png], a screenshot of the same
+// view without the cursor (the loop markers on, before playing), a pixel counts only where the
+// background doesn't have that colour, so the markers drop out.
+//
 // Usage: node tools/engine-probe/track-cursor.mjs <dir> <steps.json|report.json> <series prefix>
 //          <from step> <reference.png> <staff top y> <staff bottom y>
-//          <number of the bar that the first barline found starts> [min pixels]
+//          <number of the bar that the first barline found starts> [min pixels] [background.png]
 // Example: ... .cache/playback/web-interact report.json c-play key:Space b-right5.png 375 395 1
 import { chromium } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const [dir, stepsFile, prefix, fromStep, reference, top, bottom, firstBar, minArg] = process.argv.slice(2);
+const [dir, stepsFile, prefix, fromStep, reference, top, bottom, firstBar, minArg, background] = process.argv.slice(2);
 const min = Number(minArg ?? 20);
 const raw = JSON.parse(readFileSync(join(dir, stepsFile), 'utf8').replace(/^﻿/, ''));
 const steps = Array.isArray(raw) ? raw : raw.steps;
@@ -75,24 +79,30 @@ const measureAt = (x) => {
 };
 
 const rows = [];
+const backgroundData = background ? load(background) : null;
 for (const s of shots) {
-  const cursor = await page.evaluate(async ([data, top, bottom, min]) => {
-    const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
-    const c = new OffscreenCanvas(bmp.width, bmp.height);
-    const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(bmp, 0, 0);
-    const px = g.getImageData(0, 0, bmp.width, bmp.height).data;
+  const cursor = await page.evaluate(async ([data, top, bottom, min, backgroundData]) => {
+    const pixels = async (d) => {
+      const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${d}`)).blob());
+      const c = new OffscreenCanvas(bmp.width, bmp.height);
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(bmp, 0, 0);
+      return { width: bmp.width, px: g.getImageData(0, 0, bmp.width, bmp.height).data };
+    };
+    const { width, px } = await pixels(data);
+    const bg = backgroundData ? (await pixels(backgroundData)).px : null;
+    const blue = (p, i) => Math.abs(p[i] - 77) < 30 && Math.abs(p[i + 1] - 147) < 30 && Math.abs(p[i + 2] - 210) < 30;
     const cols = [];
-    for (let x = 0; x < bmp.width; x++) {
+    for (let x = 0; x < width; x++) {
       let n = 0;
       for (let y = top - 10; y <= bottom + 10; y++) {
-        const i = (y * bmp.width + x) * 4;
-        if (Math.abs(px[i] - 77) < 30 && Math.abs(px[i + 1] - 147) < 30 && Math.abs(px[i + 2] - 210) < 30) n++;
+        const i = (y * width + x) * 4;
+        if (blue(px, i) && !(bg && blue(bg, i))) n++;
       }
       if (n >= min) cols.push(x);
     }
     return cols.length ? { left: cols[0], right: cols.at(-1) } : null;
-  }, [load(s.file), Number(top), Number(bottom), min]);
+  }, [load(s.file), Number(top), Number(bottom), min, backgroundData]);
   rows.push({ seconds: +((s.t - start) / unit / 1000).toFixed(3), cursorLeft: cursor?.left ?? null, measure: cursor ? +measureAt(cursor.left)?.toFixed(3) : null });
 }
 await browser.close();

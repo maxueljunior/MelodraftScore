@@ -1,0 +1,1 @@
+click:800,900 wait:500 click:448,85 wait:800 key:Space wait:16500

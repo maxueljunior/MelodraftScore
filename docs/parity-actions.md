@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**69 de 518 feitas.**
+**76 de 518 feitas.**
 
 ## Notação (416)
 
@@ -489,19 +489,19 @@ Fonte: `src/playback/internal/playbackuiactions.cpp`
 - [x] `pause-and-select` Pause and select — só WebAssembly
 - [ ] `stop` Stop
 - [x] `rewind` Rewind — só WebAssembly (pelo botão da barra de reprodução)
-- [ ] `loop` Loop playback
-- [ ] `metronome` Metronome
+- [x] `loop` Loop playback — só WebAssembly (loop a partir de uma seleção, ligar e desligar; marcadores e cursor comparados com a reprodução ao vivo do app real)
+- [x] `metronome` Metronome — só WebAssembly (som comparado com a exportação de áudio do app real com o metrônomo ligado)
 - [ ] `playback-setup` Playback setup
 - [ ] `midi-on` Enable MIDI input
 - [ ] `midi-input-written-pitch` Written pitch
 - [ ] `midi-input-sounding-pitch` Sounding pitch
-- [ ] `repeat` Play repeats
-- [ ] `play-chord-symbols` Play chord symbols
+- [x] `repeat` Play repeats — só WebAssembly (desligado: som comparado com a exportação do app real com a opção desligada)
+- [x] `play-chord-symbols` Play chord symbols — só WebAssembly (ligado e desligado, comparados com a exportação do app real)
 - [x] `toggle-hear-playback-when-editing` Hear playback when editing — só WebAssembly (o som do app real não foi gravado; ver `docs/EVIDENCE.md`)
 - [ ] `pan` Pan score automatically
-- [ ] `countin` Enable count-in when playing
-- [ ] `loop-in` Set loop marker left
-- [ ] `loop-out` Set loop marker right
+- [x] `countin` Enable count-in when playing — só WebAssembly (cursor comparado com a reprodução ao vivo do app real; o som da contagem do app real não foi gravado)
+- [x] `loop-in` Set loop marker left — só WebAssembly (pelo menu da barra de reprodução, comparado ao vivo)
+- [x] `loop-out` Set loop marker right — só WebAssembly (pelo menu da barra de reprodução, comparado ao vivo)
 - [ ] `playback-reload-cache` Reload playback cache
 
 ## Áudio (3)

@@ -52,7 +52,14 @@ $EXTENDED = @(0x26, 0x28, 0x25, 0x27, 0x2E, 0x24, 0x23)
 $now = { [long]([Diagnostics.Stopwatch]::GetTimestamp() * 1e7 / [Diagnostics.Stopwatch]::Frequency) }
 $log = New-Object System.Collections.ArrayList
 
-function Guard { if ([P]::GetForegroundWindow() -ne $window) { throw 'ABORTED: another window took the foreground' } }
+# The app's own popups (the speed popup of the playback toolbar, for one) are windows of their own,
+# so the guard accepts any window of the app's process.
+function Guard {
+  $fg = [P]::GetForegroundWindow()
+  if ($fg -eq $window) { return }
+  $fgPid = 0; [void][P]::GetWindowThreadProcessId($fg, [ref]$fgPid)
+  if ($fgPid -ne $process.Id) { throw 'ABORTED: another window took the foreground' }
+}
 function Press([string]$token) {
   Guard
   $parts = $token -split '\+'

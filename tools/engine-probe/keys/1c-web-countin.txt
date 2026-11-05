@@ -1,0 +1,1 @@
+click:800,900 wait:500 click:482,85 wait:800 click:624,313 wait:800 click:482,85 wait:800 shot:a-menu key:Escape wait:500 mark:play key:Space frames:b-countin:4500:250 key:Space wait:500

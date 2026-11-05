@@ -1,8 +1,8 @@
 // Generates the scores used to compare playback with the real app: repeats and jumps, tempo
-// changes, and a drum kit. Each bar of the pitched scores has its own pitch, so the order in which
+// changes, a drum kit, chord symbols, and rests for the metronome. Each bar of the pitched scores has its own pitch, so the order in which
 // bars sound can be read from the audio. The real app makes the .mscz:
 //   node tests/fixtures/playback/generate.cjs
-//   MuseScore4.exe -o tempo.mscz tempo.musicxml        (the same for drums)
+//   MuseScore4.exe -o tempo.mscz tempo.musicxml        (the same for drums, chords and metronome)
 //   MuseScore4.exe -o repeats.mscx repeats.musicxml
 //   node tests/fixtures/playback/generate.cjs patch
 //   MuseScore4.exe -o repeats.mscz repeats.mscx
@@ -91,6 +91,25 @@ const drums = part('Drums', pitched('<clef><sign>percussion</sign></clef>'), [
   tempo(120) + drumBar, drumBar, drumBar, drumBar + `<barline location="right"><bar-style>light-heavy</bar-style></barline>`,
 ], drumInstruments);
 
-for (const [name, xml] of Object.entries({ repeats, tempo: tempi, drums })) {
+// Chord symbols: the melody repeats E5, and each bar has a chord without E (D, Bb, Ab, F#), so the
+// chord symbols' own track can be told apart in the audio. 4 bars at 120: 8 s.
+const harmony = (step, alter = 0) =>
+  `<harmony><root><root-step>${step}</root-step>${alter ? `<root-alter>${alter}</root-alter>` : ''}</root><kind>major</kind></harmony>`;
+const chordBar = (h) => h + quarter('E', 5).repeat(4);
+const chords = part('Chord symbols', pitched(), [
+  tempo(120) + chordBar(harmony('D')), chordBar(harmony('B', -1)), chordBar(harmony('A', -1)),
+  chordBar(harmony('F', 1)) + `<barline location="right"><bar-style>light-heavy</bar-style></barline>`,
+]);
+
+// Metronome: only rests, so the metronome is all that sounds. 2 bars of 4/4 and 2 of 3/4 at 120,
+// so the accented first beat shows where each bar starts: 4 + 3 = 7 s.
+const restBar = (beats) => `<note><rest measure="yes"/><duration>${DIV * beats}</duration><voice>1</voice></note>`;
+const metronome = part('Metronome', pitched(), [
+  tempo(120) + restBar(4), restBar(4),
+  `<attributes><time><beats>3</beats><beat-type>4</beat-type></time></attributes>` + restBar(3),
+  restBar(3) + `<barline location="right"><bar-style>light-heavy</bar-style></barline>`,
+]);
+
+for (const [name, xml] of Object.entries({ repeats, tempo: tempi, drums, chords, metronome })) {
   fs.writeFileSync(path.join(__dirname, `${name}.musicxml`), xml);
 }
