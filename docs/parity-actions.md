@@ -1,0 +1,593 @@
+# Ações do MuseScore Studio 4.7.6
+
+Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real.
+
+**40 de 518 feitas.**
+
+## Notação (416)
+
+Fonte: `src/notationscene/internal/notationuiactions.cpp`
+
+- [ ] `notation/copy` &Copy
+- [ ] `notation/cut` Cu&t
+- [ ] `notation/paste` Past&e
+- [x] `notation/delete` De&lete
+- [ ] `notation/cancel`
+- [ ] `put-note` Put note
+- [ ] `remove-note` Remove note
+- [ ] `next-element` Next element
+- [ ] `prev-element` Previous element
+- [ ] `notation-move-right` Next chord / Shift text right
+- [x] `notation-move-left` Previous chord / Shift text left
+- [ ] `notation-move-right-quickly` Next measure / Shift text right quickly
+- [ ] `notation-move-left-quickly` Previous measure / Shift text left quickly
+- [ ] `up-chord` Up note in chord
+- [ ] `down-chord` Down note in chord
+- [ ] `top-chord` Top note in chord
+- [ ] `bottom-chord` Bottom note in chord
+- [ ] `first-element` First element
+- [ ] `last-element` Last element
+- [ ] `move-up` Move to staff above
+- [ ] `move-down` Move to staff below
+- [ ] `next-track` Next staff or voice
+- [ ] `prev-track` Previous staff or voice
+- [ ] `next-frame` Next frame
+- [ ] `prev-frame` Previous frame
+- [ ] `next-system` Next system
+- [ ] `prev-system` Previous system
+- [ ] `select-next-chord` Add next chord to selection
+- [ ] `select-prev-chord` Add previous chord to selection
+- [ ] `move-left` Move chord/rest left
+- [ ] `move-right` Move chord/rest right
+- [ ] `toggle-snap-to-previous` Snap to &previous
+- [ ] `toggle-snap-to-next` Snap to &next
+- [x] `pitch-up` Up
+- [x] `pitch-down` Down
+- [x] `pitch-down-octave` Down octave
+- [x] `pitch-up-octave` Up octave
+- [ ] `double-duration` Double duration
+- [ ] `half-duration` Halve duration
+- [ ] `inc-duration-dotted` Double selected duration (dotted)
+- [ ] `dec-duration-dotted` Halve selected duration (dotted)
+- [ ] `notation-paste-half` Paste &half duration
+- [ ] `notation-paste-double` Paste &double duration
+- [ ] `notation-paste-special` Paste special
+- [ ] `notation-swap` &Swap with clipboard
+- [ ] `toggle-visible` Toggle visibility of elements
+- [ ] `notation-select-all` Select &all
+- [ ] `notation-select-section` Select sectio&n
+- [ ] `select-similar` Similar
+- [ ] `select-similar-staff` Similar on this staff
+- [ ] `select-similar-range` Similar in this range
+- [ ] `select-dialog` More…
+- [ ] `edit-style` &Style…
+- [ ] `page-settings` &Page settings…
+- [ ] `load-style` &Load style…
+- [ ] `save-style` S&ave style…
+- [ ] `transpose` &Transpose…
+- [ ] `explode` &Explode
+- [ ] `implode` &Implode
+- [ ] `add-fretboard-diagram` Add &fretboard diagram
+- [ ] `realize-chord-symbols` Realize &chord symbols
+- [ ] `extend-to-next-note` Extend to next note
+- [ ] `time-delete` Remove selected ran&ge
+- [ ] `slash-fill` Fill with &slashes
+- [ ] `slash-rhythm` Toggle rhythmic sl&ash notation
+- [ ] `pitch-spell` &Optimize enharmonic spelling
+- [ ] `pitch-spell-sharps` Respell pitches with &sharps
+- [ ] `pitch-spell-flats` Respell pitches with &flats
+- [ ] `reset-groupings` Regroup &rhythms
+- [ ] `resequence-rehearsal-marks` Resequence re&hearsal marks
+- [ ] `unroll-repeats` U&nroll repeats
+- [ ] `copy-lyrics-to-clipboard` Copy &lyrics to clipboard
+- [ ] `del-empty-measures` Remove empty trailing meas&ures
+- [ ] `parts` Parts
+- [ ] `view-mode-page` Page view
+- [ ] `view-mode-float` Floating
+- [ ] `view-mode-continuous` Continuous view (horizontal)
+- [ ] `view-mode-single` Continuous view (vertical)
+- [x] `find` &Find / Go to
+- [ ] `staff-properties` Staff/Part properties…
+- [ ] `staff-text-properties` Staff text properties…
+- [ ] `system-text-properties` System text properties…
+- [ ] `measure-properties` Measure properties…
+- [ ] `measures-per-system` Measures per s&ystem…
+- [ ] `voice-x12` Exchange voice &1-2
+- [ ] `voice-x13` Exchange voice 1-3
+- [ ] `voice-x14` Exchange voice 1-&4
+- [ ] `voice-x23` Exchange voice &2-3
+- [ ] `voice-x24` Exchange voice 2-4
+- [ ] `voice-x34` Exchange voice &3-4
+- [ ] `system-break` Add/remove system break
+- [ ] `page-break` Add/remove page break
+- [ ] `apply-system-lock` Add/remove system lock
+- [ ] `move-measure-to-prev-system` Move measure to previous system
+- [ ] `move-measure-to-next-system` Move measure to next system
+- [ ] `make-into-system` Create system from selection
+- [ ] `section-break` Add/remove section break
+- [ ] `split-measure` &Split measure before selected note/rest
+- [ ] `join-measures` &Join selected measures
+- [ ] `insert-measure` &Insert one measure before selection
+- [ ] `insert-measures` Insert &before selection…
+- [ ] `insert-measures-after-selection` Insert &after selection…
+- [ ] `insert-measures-at-start-of-score` Insert at &start of score…
+- [ ] `append-measure` Insert &one measure at end of score
+- [ ] `append-measures` Insert at &end of score…
+- [ ] `insert-hbox` Insert &horizontal frame
+- [ ] `insert-vbox` Insert &vertical frame
+- [ ] `insert-textframe` Insert &text frame
+- [ ] `insert-fretframe` Insert &fretboard diagram legend
+- [ ] `append-hbox` &Horizontal frame
+- [ ] `append-vbox` &Vertical frame
+- [ ] `append-textframe` &Text frame
+- [ ] `append-fretframe` &Fretboard diagram legend
+- [ ] `acciaccatura` Acciaccatura
+- [ ] `appoggiatura` Appoggiatura
+- [ ] `grace4` Grace: quarter
+- [ ] `grace16` Grace: 16th
+- [ ] `grace32` Grace: 32nd
+- [ ] `grace8after` Grace: 8th after
+- [ ] `grace16after` Grace: 16th after
+- [ ] `grace32after` Grace: 32nd after
+- [ ] `beam-auto` Auto beam
+- [ ] `beam-none` No beam
+- [ ] `beam-break-left` Break beam left
+- [ ] `beam-break-inner-8th` Break inner beams (8th)
+- [ ] `beam-break-inner-16th` Break inner beams (16th)
+- [ ] `beam-join` Join beams
+- [ ] `beam-feathered-decelerate` Feathered beam, decelerate
+- [ ] `beam-feathered-accelerate` Feathered beam, accelerate
+- [ ] `add-brackets` Add brackets to accidental
+- [ ] `add-braces` Add braces to element
+- [ ] `add-parentheses` Add parentheses to element
+- [ ] `interval1` &Unison
+- [ ] `interval2` Se&cond above
+- [ ] `interval3` Thir&d above
+- [ ] `interval4` Fou&rth above
+- [ ] `interval5` Fift&h above
+- [ ] `interval6` Si&xth above
+- [ ] `interval7` Seve&nth above
+- [ ] `interval8` Octave &above
+- [ ] `interval9` Ninth abov&e
+- [ ] `interval10` Tenth above
+- [ ] `interval-2` &Second below
+- [ ] `interval-3` &Third below
+- [ ] `interval-4` F&ourth below
+- [ ] `interval-5` &Fifth below
+- [ ] `interval-6` S&ixth below
+- [ ] `interval-7` Se&venth below
+- [ ] `interval-8` Octave &below
+- [ ] `interval-9` Ninth belo&w
+- [ ] `interval-10` Tenth below
+- [x] `note-c`
+- [x] `note-d`
+- [x] `note-e`
+- [x] `note-f`
+- [x] `note-g`
+- [x] `note-a`
+- [x] `note-b`
+- [x] `chord-c`
+- [x] `chord-d`
+- [x] `chord-e`
+- [x] `chord-f`
+- [x] `chord-g`
+- [x] `chord-a`
+- [x] `chord-b`
+- [ ] `insert-c`
+- [ ] `insert-d`
+- [ ] `insert-e`
+- [ ] `insert-f`
+- [ ] `insert-g`
+- [ ] `insert-a`
+- [ ] `insert-b`
+- [ ] `rest` Rest
+- [ ] `rest-TAB` Rest
+- [ ] `fret-0`
+- [ ] `fret-1`
+- [ ] `fret-2`
+- [ ] `fret-3`
+- [ ] `fret-4`
+- [ ] `fret-5`
+- [ ] `fret-6`
+- [ ] `fret-7`
+- [ ] `fret-8`
+- [ ] `fret-9`
+- [ ] `fret-10`
+- [ ] `fret-11`
+- [ ] `fret-12`
+- [ ] `fret-13`
+- [ ] `fret-14`
+- [ ] `add-8va` Ottava 8va &alta
+- [ ] `add-8vb` Ottava 8va &bassa
+- [ ] `add-dynamic` &Dynamic
+- [ ] `add-hairpin` &Crescendo
+- [ ] `add-hairpin-reverse` &Diminuendo
+- [ ] `add-noteline` &Note-anchored line
+- [ ] `chord-tie` Add tied note to chord
+- [ ] `add-image` Image
+- [ ] `title-text` &Title
+- [ ] `subtitle-text` &Subtitle
+- [ ] `composer-text` &Composer
+- [ ] `poet-text` &Lyricist
+- [ ] `part-text` &Part name
+- [ ] `frame-text` Text
+- [ ] `system-text` Syst&em text
+- [ ] `staff-text` St&aff text
+- [ ] `expression-text` E&xpression text
+- [ ] `rehearsalmark-text` &Rehearsal mark
+- [ ] `instrument-change-text` &Instrument change
+- [ ] `fingering-text` &Fingering
+- [ ] `sticking-text` Stic&king
+- [ ] `chord-text` C&hord symbol
+- [ ] `roman-numeral-text` R&oman numeral analysis
+- [ ] `nashville-number-text` &Nashville number
+- [ ] `lyrics` L&yrics
+- [ ] `figured-bass` Figured &bass
+- [ ] `tempo` Tempo &marking
+- [ ] `duplet` &Duplet
+- [ ] `triplet` &Triplet
+- [ ] `quadruplet` &Quadruplet
+- [ ] `quintuplet` Q&uintuplet
+- [ ] `sextuplet` Se&xtuplet
+- [ ] `septuplet` Se&ptuplet
+- [ ] `octuplet` &Octuplet
+- [ ] `nonuplet` &Nonuplet
+- [ ] `tuplet-dialog` Othe&r…
+- [ ] `stretch-` &Decrease layout stretch
+- [ ] `stretch+` &Increase layout stretch
+- [ ] `reset-stretch` &Reset layout stretch
+- [ ] `reset-text-style-overrides` Reset &text style overrides
+- [ ] `reset-beammode` Reset &beams
+- [ ] `reset` Reset s&hapes and positions
+- [ ] `reset-to-default-layout` Reset entire score to &default layout
+- [ ] `zoomin` Zoom in
+- [ ] `zoomout` Zoom out
+- [ ] `zoom100` Zoom to 100%
+- [ ] `zoom-page-width` Zoom to page width
+- [ ] `zoom-whole-page` Zoom to whole page
+- [ ] `zoom-two-pages` Zoom to two pages
+- [ ] `get-location` Accessibility: Get location
+- [ ] `edit-element` Edit element
+- [ ] `select-prev-measure` Select to beginning of measure
+- [ ] `select-next-measure` Select to end of measure
+- [ ] `select-begin-line` Select to beginning of line
+- [ ] `select-end-line` Select to end of line
+- [ ] `select-begin-score` Select to beginning of score
+- [ ] `select-end-score` Select to end of score
+- [ ] `select-staff-above` Add staff above to selection
+- [ ] `select-staff-below` Add staff below to selection
+- [ ] `scr-prev` Screen: Previous
+- [ ] `scr-next` Screen: Next
+- [ ] `page-prev` Page: Previous
+- [ ] `page-next` Page: Next
+- [ ] `page-top` Page: Top of first
+- [ ] `page-end` Page: Bottom of last
+- [ ] `help` Context sensitive help
+- [ ] `repeat-sel` Repeat selection
+- [ ] `toggle-score-lock` Lock/unlock all systems
+- [ ] `toggle-system-lock` Lock/unlock selected system(s)
+- [ ] `enh-both` Change enharmonic spelling (concert and transposed &pitch)
+- [ ] `enh-current` Change enharmonic spelling (&current pitch mode only)
+- [ ] `flip` Flip direction
+- [ ] `flip-horizontally` Flip horizontally
+- [ ] `next-word` Next word
+- [ ] `next-text-element` Next text element
+- [ ] `prev-text-element` Previous text element
+- [ ] `next-beat-TEXT` Advance cursor: next beat (chord symbols)
+- [ ] `prev-beat-TEXT` Advance cursor: previous beat (chord symbols)
+- [ ] `advance-longa` Advance cursor: longa (chord symbols/figured bass)
+- [ ] `advance-breve` Advance cursor: breve (chord symbols/figured bass)
+- [ ] `advance-1` Advance cursor: whole note (chord symbols/figured bass)
+- [ ] `advance-2` Advance cursor: half note (chord symbols/figured bass)
+- [ ] `advance-4` Advance cursor: quarter note (chord symbols/figured bass)
+- [ ] `advance-8` Advance cursor: eighth note (chord symbols/figured bass)
+- [ ] `advance-16` Advance cursor: 16th note (chord symbols/figured bass)
+- [ ] `advance-32` Advance cursor: 32nd note (chord symbols/figured bass)
+- [ ] `advance-64` Advance cursor: 64th note (chord symbols/figured bass)
+- [ ] `next-lyric-verse` Next lyric verse
+- [ ] `prev-lyric-verse` Previous lyric verse
+- [ ] `next-syllable` Next syllable
+- [ ] `add-melisma` Add extension line
+- [ ] `add-lyric-verse` Add lyrics verse
+- [ ] `text-b` Bold face
+- [ ] `text-i` Italic
+- [ ] `text-u` Underline
+- [ ] `text-s` Strikethrough
+- [ ] `text-sub` Subscript
+- [ ] `text-sup` Superscript
+- [ ] `pitch-up-diatonic` Diatonic pitch up
+- [ ] `pitch-down-diatonic` Diatonic pitch down
+- [ ] `top-staff` Go to top staff
+- [ ] `empty-trailing-measure` Go to first empty trailing measure
+- [ ] `mirror-note` Mirror notehead
+- [ ] `add-turn` Toggle turn
+- [ ] `add-turn-inverted` Toggle inverted turn
+- [ ] `add-turn-slash` Toggle turn with slash
+- [ ] `add-turn-up` Toggle vertical turn
+- [ ] `add-turn-inverted-up` Toggle vertical inverted turn
+- [ ] `add-trill` Toggle trill
+- [ ] `add-short-trill` Toggle short trill
+- [ ] `add-mordent` Toggle mordent
+- [ ] `add-haydn` Toggle Haydn ornament
+- [ ] `add-tremblement` Toggle tremblement
+- [ ] `add-prall-mordent` Toggle prall mordent
+- [ ] `add-shake` Toggle shake
+- [ ] `add-shake-muffat` Toggle shake (Muffat)
+- [ ] `add-tremblement-couperin` Toggle tremblement appuyé (Couperin)
+- [ ] `add-up-bow` Toggle up bow
+- [ ] `add-down-bow` Toggle down bow
+- [ ] `reset-style` Reset style
+- [ ] `clef-violin` Add treble clef
+- [ ] `clef-bass` Add bass clef
+- [ ] `sharp2-post` Add double-sharp
+- [ ] `sharp-post` Add sharp
+- [ ] `nat-post` Add natural
+- [ ] `flat-post` Add flat
+- [ ] `flat2-post` Add double-flat
+- [ ] `transpose-up` Transpose up
+- [ ] `transpose-down` Transpose down
+- [ ] `pitch-up-diatonic-alterations` Diatonic pitch up (keep degree alterations)
+- [ ] `pitch-down-diatonic-alterations` Diatonic pitch down (keep degree alterations)
+- [ ] `full-measure-rest` Full measure rest
+- [ ] `toggle-mmrest` Toggle multimeasure rests
+- [ ] `toggle-hide-empty` Toggle empty staves
+- [ ] `set-visible` Set visible
+- [ ] `unset-visible` Set invisible
+- [ ] `toggle-autoplace` Toggle automatic placement for selected elements
+- [ ] `autoplace-enabled` Toggle automatic placement for entire score
+- [ ] `string-above` String above (TAB)
+- [ ] `string-below` String below (TAB)
+- [ ] `toggle-insert-mode` Insert/overwrite
+- [ ] `note-input-by-note-name` Input by note name
+- [ ] `note-input-by-duration` Input by duration
+- [ ] `note-input-rhythm` Rhythm only (not pitch)
+- [ ] `note-input-repitch` Re-pitch existing notes
+- [ ] `note-input-realtime-auto` Real-time (metronome)
+- [ ] `note-input-realtime-manual` Real-time (foot pedal)
+- [ ] `note-input-timewise` Insert
+- [ ] `realtime-advance` Real-time advance
+- [ ] `note-longa` Longa
+- [ ] `note-breve` Double whole note
+- [x] `pad-note-1` Whole note
+- [x] `pad-note-2` Half note
+- [x] `pad-note-4` Quarter note
+- [x] `pad-note-8` Eighth note
+- [x] `pad-note-16` 16th note
+- [x] `pad-note-32` 32nd note
+- [x] `pad-note-64` 64th note
+- [ ] `pad-note-128` 128th note
+- [ ] `pad-note-256` 256th note
+- [ ] `pad-note-512` 512th note
+- [ ] `pad-note-1024` 1024th note
+- [ ] `pad-note-1-TAB` Whole note
+- [ ] `pad-note-2-TAB` Half note
+- [ ] `pad-note-4-TAB` Quarter note
+- [ ] `pad-note-8-TAB` Eighth note
+- [ ] `pad-note-16-TAB` 16th note
+- [ ] `pad-note-32-TAB` 32nd note
+- [ ] `pad-note-64-TAB` 64th note
+- [ ] `pad-note-128-TAB` 128th note
+- [ ] `pad-note-256-TAB` 256th note
+- [ ] `pad-note-512-TAB` 512th note
+- [ ] `pad-note-1024-TAB` 1024th note
+- [x] `pad-dot` Augmentation dot
+- [ ] `pad-dot2` Double augmentation dot
+- [ ] `pad-dot3` Triple augmentation dot
+- [ ] `pad-dot4` Quadruple augmentation dot
+- [x] `pad-rest` Rest
+- [ ] `next-segment-element` Accessibility: Next segment element
+- [ ] `prev-segment-element` Accessibility: Previous segment element
+- [x] `flat` Toggle flat
+- [ ] `flat2` Toggle double-flat
+- [x] `nat` Toggle natural
+- [x] `sharp` Toggle sharp
+- [ ] `sharp2` Toggle double-sharp
+- [x] `tie` Tie
+- [ ] `lv` Laissez vibrer
+- [ ] `add-slur` Slur
+- [ ] `add-marcato` Marcato
+- [ ] `add-sforzato` Accent
+- [ ] `add-tenuto` Tenuto
+- [ ] `add-staccato` Staccato
+- [ ] `cross-staff-beaming` Cross-staff beaming
+- [ ] `tuplet` Tuplet
+- [x] `voice-1` Voice 1
+- [x] `voice-2` Voice 2
+- [ ] `voice-3` Voice 3
+- [ ] `voice-4` Voice 4
+- [ ] `voice-assignment-all-in-instrument` All voices on instrument
+- [ ] `voice-assignment-all-in-staff` All voices on staff
+- [ ] `notation-context-menu`
+- [ ] `insert-staff-type-change` Staff type change
+- [ ] `notation-popup-menu`
+- [ ] `standard-bend` Standard bend
+- [ ] `pre-bend` Pre-bend
+- [ ] `grace-note-bend` Grace note bend
+- [ ] `slight-bend` Slight bend
+- [ ] `dive` Dive
+- [ ] `pre-dive` Pre-dive
+- [ ] `dip` Dip
+- [ ] `scoop` Scoop
+- [ ] `hammer-on-pull-off` Hammer-on/pull-off
+- [x] `notation/undo` Undo
+- [ ] `notation/redo` Redo
+- [ ] `show-element-bounding-rects` Show element bounding rectangles
+- [ ] `color-element-shapes` Color element shapes
+- [ ] `show-segment-shapes` Show segment shapes
+- [ ] `color-segment-shapes` Color segment shapes
+- [ ] `show-skylines` Show skylines
+- [ ] `show-system-bounding-rects` Show system bounding rectangles
+- [ ] `show-element-masks` Show element masks
+- [ ] `show-line-attach-points` Show line-attach points
+- [ ] `mark-empty-staff-visibility-overrides` Mark empty staff visibility overrides
+- [ ] `mark-corrupted-measures` Mark corrupted measures
+- [ ] `show-gap-rests` Show gap rests
+- [ ] `check-for-score-corruptions` Check for score corruptions
+- [ ] `edit-strings`
+
+## Aplicativo e janelas (30)
+
+Fonte: `src/appshell/internal/applicationuiactions.cpp`
+
+- [ ] `quit` Quit
+- [ ] `restart` Restart
+- [ ] `about-musescore` &About MuseScore Studio…
+- [ ] `about-qt` About &Qt…
+- [ ] `about-musicxml` About &MusicXML…
+- [ ] `online-handbook` Online &handbook
+- [ ] `ask-help` As&k for help
+- [ ] `accessibility-statement` Accessibility &statement
+- [ ] `revert-factory` Revert to &factory settings
+- [ ] `dock-restore-default-layout` Restore the &default layout
+- [ ] `toggle-transport` &Playback controls
+- [x] `toggle-noteinput` &Note input
+- [ ] `toggle-palettes` &Palettes
+- [ ] `toggle-instruments` &Layout
+- [ ] `inspector` Propert&ies
+- [ ] `toggle-selection-filter` S&election filter
+- [ ] `toggle-undo-history-panel` &History
+- [ ] `toggle-timeline` Tim&eline
+- [ ] `toggle-mixer` Mixer
+- [ ] `toggle-piano-keyboard` Piano &keyboard
+- [ ] `toggle-scorecmp-tool` Score comparison tool
+- [ ] `toggle-statusbar` &Status bar
+- [ ] `preference-dialog` &Preferences…
+- [ ] `copy` &Copy
+- [ ] `cut` Cu&t
+- [ ] `paste` Past&e
+- [x] `undo` Undo
+- [ ] `redo` Redo
+- [x] `delete` De&lete
+- [ ] `cancel`
+
+## Projeto e arquivos (15)
+
+Fonte: `src/project/internal/projectuiactions.cpp`
+
+- [ ] `file-open` &Open…
+- [ ] `file-new` &New…
+- [ ] `file-close` &Close
+- [ ] `file-save` &Save
+- [ ] `file-save-as` Save &as…
+- [ ] `file-save-a-copy` Save a &copy…
+- [ ] `file-save-selection` Save &selection…
+- [ ] `file-save-to-cloud` Save to clo&ud…
+- [ ] `file-publish` Publish to &MuseScore.com…
+- [ ] `file-share-audio` Share on &Audio.com…
+- [ ] `file-export` &Export…
+- [ ] `file-convert-to-score` Convert &file…
+- [ ] `project-properties` Project propert&ies…
+- [ ] `print` &Print…
+- [ ] `clear-recent` &Clear list of recent files
+
+## Reprodução (19)
+
+Fonte: `src/playback/internal/playbackuiactions.cpp`
+
+- [ ] `play` Play
+- [ ] `pause` Pause
+- [ ] `pause-and-select` Pause and select
+- [ ] `stop` Stop
+- [ ] `rewind` Rewind
+- [ ] `loop` Loop playback
+- [ ] `metronome` Metronome
+- [ ] `playback-setup` Playback setup
+- [ ] `midi-on` Enable MIDI input
+- [ ] `midi-input-written-pitch` Written pitch
+- [ ] `midi-input-sounding-pitch` Sounding pitch
+- [ ] `repeat` Play repeats
+- [ ] `play-chord-symbols` Play chord symbols
+- [ ] `toggle-hear-playback-when-editing` Hear playback when editing
+- [ ] `pan` Pan score automatically
+- [ ] `countin` Enable count-in when playing
+- [ ] `loop-in` Set loop marker left
+- [ ] `loop-out` Set loop marker right
+- [ ] `playback-reload-cache` Reload playback cache
+
+## Áudio (3)
+
+Fonte: `src/framework/audio/main/internal/audiouiactions.cpp`
+
+- [ ] `audio/dev/use-workermode`
+- [ ] `audio/dev/use-drivermode`
+- [ ] `audio/dev/use-workerrpcmode`
+
+## Instrumentos (2)
+
+Fonte: `src/instrumentsscene/internal/instrumentsuiactions.cpp`
+
+- [ ] `instruments` Add/remove instruments…
+- [ ] `change-instrument` Select instrument…
+
+## Paletas (5)
+
+Fonte: `src/palette/internal/paletteuiactions.cpp`
+
+- [ ] `palette-search` Palette search
+- [ ] `time-signature-properties` Time signature properties…
+- [ ] `customize-kit` Customize kit…
+- [ ] `apply-current-palette-element` Apply current palette element
+- [ ] `show-keys` Insert special characters…
+
+## Plugins e extensões (2)
+
+Fonte: `src/framework/extensions/internal/extensionsuiactions.cpp`
+
+- [ ] `manage-plugins` &Manage plugins…
+- [ ] `extensions-show-apidump` Show API dump
+
+## Espaços de trabalho (3)
+
+Fonte: `src/framework/workspace/internal/workspaceuiactions.cpp`
+
+- [ ] `select-workspace` Select workspace
+- [ ] `configure-workspaces` Edit workspaces…
+- [ ] `create-workspace` Create new workspace
+
+## Navegação por teclado (17)
+
+Fonte: `src/framework/ui/internal/navigationuiactions.cpp`
+
+- [ ] `nav-dev-show-controls`
+- [ ] `nav-next-section`
+- [ ] `nav-prev-section`
+- [ ] `nav-next-panel`
+- [ ] `nav-prev-panel`
+- [ ] `nav-next-tab`
+- [ ] `nav-prev-tab`
+- [ ] `nav-right`
+- [ ] `nav-left`
+- [ ] `nav-up`
+- [ ] `nav-down`
+- [ ] `nav-escape`
+- [ ] `nav-trigger-control`
+- [ ] `nav-first-control`
+- [ ] `nav-last-control`
+- [ ] `nav-nextrow-control`
+- [ ] `nav-prevrow-control`
+
+## Várias janelas (1)
+
+Fonte: `src/framework/multiwindows/internal/multiwindowsuiactions.cpp`
+
+- [ ] `multiwindows-dev-show-info` &Multiinstances
+
+## MuseSampler (2)
+
+Fonte: `src/framework/musesampler/internal/musesampleruiactions.cpp`
+
+- [ ] `musesampler-check` Check MuseSampler
+- [ ] `musesampler-reload` Reload MuseSampler
+
+## Atualizações (1)
+
+Fonte: `src/framework/update/internal/updateuiactions.cpp`
+
+- [ ] `check-update` Check for &update
+
+## VST (2)
+
+Fonte: `src/framework/vst/internal/vstuiactions.cpp`
+
+- [ ] `vst-use-oldview` Use old view
+- [ ] `vst-use-newview` Use new view

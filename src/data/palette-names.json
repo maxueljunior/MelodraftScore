@@ -1,0 +1,257 @@
+{
+ "dynamics": {
+  "other-dynamics": "Other dynamic",
+  "pppppp": "pppppp (Pianissississississimo)",
+  "ppppp": "ppppp (Pianississississimo)",
+  "pppp": "pppp (Pianissississimo)",
+  "ppp": "ppp (Pianississimo)",
+  "pp": "pp (Pianissimo)",
+  "p": "p (Piano)",
+  "mp": "mp (Mezzo-piano)",
+  "mf": "mf (Mezzo-forte)",
+  "f": "f (Forte)",
+  "ff": "ff (Fortissimo)",
+  "fff": "fff (Fortississimo)",
+  "ffff": "ffff (Fortissississimo)",
+  "fffff": "fffff (Fortississississimo)",
+  "ffffff": "ffffff (Fortissississississimo)",
+  "fp": "fp (Fortepiano)",
+  "pf": "pf (Pianoforte)",
+  "sf": "sf (Sforzando)",
+  "sfz": "sfz (Sforzato)",
+  "sff": "sff (Sforzando)",
+  "sffz": "sffz (Sforzato)",
+  "sfff": "sfff (Sforzando)",
+  "sfffz": "sfffz (Sforzato)",
+  "sfp": "sfp (Sforzando-piano)",
+  "sfpp": "sfpp (Sforzando-pianissimo)",
+  "rfz": "rfz (Rinforzando)",
+  "rf": "rf (Rinforzando)",
+  "fz": "fz (Forzando)",
+  "m": "m (Mezzo)",
+  "r": "r (Rinforzando)",
+  "s": "s (Sforzando)",
+  "z": "z (Forzando)",
+  "n": "n (Niente)"
+ },
+ "clefs": {
+  "G": "Treble clef",
+  "G15mb": "Treble clef 15ma bassa",
+  "G8vb": "Treble clef 8va bassa",
+  "G8va": "Treble clef 8va alta",
+  "G15ma": "Treble clef 15ma alta",
+  "G8vbo": "Double treble clef 8va bassa on 2nd line",
+  "G8vbp": "Treble clef optional 8va bassa",
+  "G1": "French violin clef",
+  "C1": "Soprano clef",
+  "C2": "Mezzo-soprano clef",
+  "C3": "Alto clef",
+  "C4": "Tenor clef",
+  "C5": "Baritone clef (C clef)",
+  "C_19C": "C clef, H shape (19th century)",
+  "C1_F18C": "Soprano clef (French, 18th century)",
+  "C3_F18C": "Alto clef (French, 18th century)",
+  "C4_F18C": "Tenor clef (French, 18th century)",
+  "C1_F20C": "Soprano clef (French, 20th century)",
+  "C3_F20C": "Alto clef (French, 20th century)",
+  "C4_F20C": "Tenor clef (French, 20th century)",
+  "F": "Bass clef",
+  "F15mb": "Bass clef 15ma bassa",
+  "F8vb": "Bass clef 8va bassa",
+  "F8va": "Bass clef 8va alta",
+  "F15ma": "Bass clef 15ma alta",
+  "F3": "Baritone clef (F clef)",
+  "F5": "Subbass clef",
+  "F_F18C": "F clef (French, 18th century)",
+  "F_19C": "F clef (19th century)",
+  "PERC": "Percussion",
+  "PERC2": "Percussion 2",
+  "TAB": "Tablature",
+  "TAB4": "Tablature 4 lines",
+  "TAB2": "Tablature Serif",
+  "TAB4_SERIF": "Tablature Serif 4 lines",
+  "C4_8VB": "Tenor clef 8va bassa",
+  "G8vbc": "G clef ottava bassa with C clef"
+ },
+ "articulations": {
+  "articAccentAbove": "Accent above",
+  "articStaccatoAbove": "Staccato above",
+  "articStaccatissimoAbove": "Staccatissimo above",
+  "articTenutoAbove": "Tenuto above",
+  "articTenutoStaccatoAbove": "Louré (tenuto-staccato) above",
+  "articMarcatoAbove": "Marcato above",
+  "articAccentStaccatoAbove": "Accent-staccato above",
+  "articMarcatoStaccatoAbove": "Marcato-staccato above",
+  "articMarcatoTenutoAbove": "Marcato-tenuto above",
+  "articStaccatissimoStrokeAbove": "Staccatissimo stroke above",
+  "articStaccatissimoWedgeAbove": "Staccatissimo wedge above",
+  "articStressAbove": "Stress above",
+  "articTenutoAccentAbove": "Tenuto-accent above",
+  "articUnstressAbove": "Unstress above",
+  "brassMuteOpen": "Open",
+  "brassMuteClosed": "Muted (closed)",
+  "stringsHarmonic": "Harmonic",
+  "stringsUpBow": "Up bow",
+  "stringsDownBow": "Down bow"
+ },
+ "barlines": [
+  {
+   "type": "NORMAL",
+   "name": "Single barline"
+  },
+  {
+   "type": "DOUBLE",
+   "name": "Double barline"
+  },
+  {
+   "type": "START_REPEAT",
+   "name": "Left (start) repeat sign"
+  },
+  {
+   "type": "END_REPEAT",
+   "name": "Right (end) repeat sign"
+  },
+  {
+   "type": "BROKEN",
+   "name": "Dashed barline"
+  },
+  {
+   "type": "END",
+   "name": "Final barline"
+  },
+  {
+   "type": "END_START_REPEAT",
+   "name": "Right and left repeat sign"
+  },
+  {
+   "type": "DOTTED",
+   "name": "Dotted barline"
+  },
+  {
+   "type": "REVERSE_END",
+   "name": "Reverse final barline"
+  },
+  {
+   "type": "HEAVY",
+   "name": "Heavy barline"
+  },
+  {
+   "type": "DOUBLE_HEAVY",
+   "name": "Heavy double barline"
+  }
+ ],
+ "tempos": [
+  {
+   "name": "Half note = 80 BPM",
+   "words": "𝅗𝅥 = 80",
+   "bpm": 160
+  },
+  {
+   "name": "Quarter note = 80 BPM",
+   "words": "♩ = 80",
+   "bpm": 80
+  },
+  {
+   "name": "Eighth note = 80 BPM",
+   "words": "♪ = 80",
+   "bpm": 40
+  },
+  {
+   "name": "Dotted half note = 80 BPM",
+   "words": "𝅗𝅥 . = 80",
+   "bpm": 240
+  },
+  {
+   "name": "Dotted quarter note = 80 BPM",
+   "words": "♩ . = 80",
+   "bpm": 120
+  },
+  {
+   "name": "Dotted eighth note = 80 BPM",
+   "words": "♪ . = 80",
+   "bpm": 60
+  },
+  {
+   "name": "Grave",
+   "words": "Grave",
+   "bpm": 35
+  },
+  {
+   "name": "Largo",
+   "words": "Largo",
+   "bpm": 50
+  },
+  {
+   "name": "Lento",
+   "words": "Lento",
+   "bpm": 53
+  },
+  {
+   "name": "Larghetto",
+   "words": "Larghetto",
+   "bpm": 63
+  },
+  {
+   "name": "Adagio",
+   "words": "Adagio",
+   "bpm": 71
+  },
+  {
+   "name": "Andante",
+   "words": "Andante",
+   "bpm": 92
+  },
+  {
+   "name": "Andantino",
+   "words": "Andantino",
+   "bpm": 94
+  },
+  {
+   "name": "Moderato",
+   "words": "Moderato",
+   "bpm": 114
+  },
+  {
+   "name": "Allegretto",
+   "words": "Allegretto",
+   "bpm": 116
+  },
+  {
+   "name": "Allegro",
+   "words": "Allegro",
+   "bpm": 144
+  },
+  {
+   "name": "Vivace",
+   "words": "Vivace",
+   "bpm": 172
+  },
+  {
+   "name": "Presto",
+   "words": "Presto",
+   "bpm": 187
+  },
+  {
+   "name": "Prestissimo",
+   "words": "Prestissimo",
+   "bpm": 200
+  }
+ ],
+ "keyNames": [
+  "C♭ major / A♭ minor",
+  "G♭ major / E♭ minor",
+  "D♭ major / B♭ minor",
+  "A♭ major / F minor",
+  "E♭ major / C minor",
+  "B♭ major / G minor",
+  "F major / D minor",
+  "C major / A minor",
+  "G major / E minor",
+  "D major / B minor",
+  "A major / F♯ minor",
+  "E major / C♯ minor",
+  "B major / G♯ minor",
+  "F♯ major / D♯ minor",
+  "C♯ major / A♯ minor"
+ ]
+}

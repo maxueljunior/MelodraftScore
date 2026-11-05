@@ -1,0 +1,6144 @@
+[
+ {
+  "id": "winds",
+  "name": "Winds",
+  "group": "Woodwinds",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "eb-piccolo",
+  "name": "Piccolo",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "E♭",
+  "chromatic": 15,
+  "diatonic": 9
+ },
+ {
+  "id": "db-piccolo",
+  "name": "Piccolo",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "D♭",
+  "chromatic": 13,
+  "diatonic": 8
+ },
+ {
+  "id": "piccolo",
+  "name": "Piccolo",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*(C)",
+  "chromatic": 12,
+  "diatonic": 7
+ },
+ {
+  "id": "treble-flute",
+  "name": "Treble Flute",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": 7,
+  "diatonic": 4
+ },
+ {
+  "id": "danso",
+  "name": "Danso",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ]
+ },
+ {
+  "id": "daegeum",
+  "name": "Daegeum",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "soprano-flute",
+  "name": "Soprano Flute",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": 3,
+  "diatonic": 2
+ },
+ {
+  "id": "irish-flute",
+  "name": "Irish Flute",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "traverso",
+  "name": "Traverso",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "flute",
+  "name": "Flute",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "alto-flute",
+  "name": "Alto Flute",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -5,
+  "diatonic": -3
+ },
+ {
+  "id": "bass-flute",
+  "name": "Bass Flute",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "contra-alto-flute",
+  "name": "Contra-alto Flute",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -17,
+  "diatonic": -10
+ },
+ {
+  "id": "contrabass-flute",
+  "name": "Contrabass Flute",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -24,
+  "diatonic": -14
+ },
+ {
+  "id": "subcontra-alto-flute",
+  "name": "Sub Contra-alto Flute",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -29,
+  "diatonic": -17
+ },
+ {
+  "id": "double-contrabass-flute",
+  "name": "Double Contrabass Flute",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -36,
+  "diatonic": -21
+ },
+ {
+  "id": "hyperbass-flute",
+  "name": "Hyperbass Flute",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -48,
+  "diatonic": -28
+ },
+ {
+  "id": "a-dizi",
+  "name": "Dizi",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ],
+  "trait": "A"
+ },
+ {
+  "id": "g-dizi",
+  "name": "Dizi",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ],
+  "trait": "*G"
+ },
+ {
+  "id": "f-dizi",
+  "name": "Dizi",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ],
+  "trait": "F"
+ },
+ {
+  "id": "e-dizi",
+  "name": "Dizi",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ],
+  "trait": "E"
+ },
+ {
+  "id": "d-dizi",
+  "name": "Dizi",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ],
+  "trait": "D"
+ },
+ {
+  "id": "c-dizi",
+  "name": "Dizi",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ],
+  "trait": "C"
+ },
+ {
+  "id": "shakuhachi",
+  "name": "Shakuhachi",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "hichiriki",
+  "name": "Hichiriki",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ]
+ },
+ {
+  "id": "fife",
+  "name": "Fife",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ],
+  "trait": "B♭",
+  "chromatic": 8,
+  "diatonic": 5
+ },
+ {
+  "id": "d-tin-whistle",
+  "name": "Tin Whistle",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ],
+  "trait": "D"
+ },
+ {
+  "id": "c-tin-whistle",
+  "name": "Tin Whistle",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ],
+  "trait": "C"
+ },
+ {
+  "id": "bflat-tin-whistle",
+  "name": "Tin Whistle",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ],
+  "trait": "B♭"
+ },
+ {
+  "id": "slide-whistle",
+  "name": "Slide Whistle",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ]
+ },
+ {
+  "id": "french-flageolet",
+  "name": "French Flageolet",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ]
+ },
+ {
+  "id": "english-flageolet",
+  "name": "English Flageolet",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ]
+ },
+ {
+  "id": "garklein-recorder",
+  "name": "Garklein Recorder",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G15ma"
+  ]
+ },
+ {
+  "id": "sopranino-recorder",
+  "name": "Sopranino Recorder",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ]
+ },
+ {
+  "id": "soprano-recorder",
+  "name": "Soprano Recorder",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ]
+ },
+ {
+  "id": "alto-recorder",
+  "name": "Alto Recorder",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "tenor-recorder",
+  "name": "Tenor Recorder",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "bass-recorder",
+  "name": "Bass Recorder",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "F8va"
+  ]
+ },
+ {
+  "id": "greatbass-recorder",
+  "name": "Greatbass Recorder",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "F8va"
+  ]
+ },
+ {
+  "id": "contrabass-recorder",
+  "name": "Contrabass Recorder",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "c-soprano-ocarina",
+  "name": "Soprano Ocarina",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G15ma"
+  ],
+  "trait": "*C"
+ },
+ {
+  "id": "bb-soprano-ocarina",
+  "name": "Soprano Ocarina",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G15ma"
+  ],
+  "trait": "B♭",
+  "chromatic": -2,
+  "diatonic": -1
+ },
+ {
+  "id": "g-soprano-ocarina",
+  "name": "Soprano Ocarina",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G15ma"
+  ],
+  "trait": "G",
+  "chromatic": -5,
+  "diatonic": -3
+ },
+ {
+  "id": "f-soprano-ocarina",
+  "name": "Soprano Ocarina",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G15ma"
+  ],
+  "trait": "F",
+  "chromatic": -7,
+  "diatonic": -4
+ },
+ {
+  "id": "c-alto-ocarina",
+  "name": "Alto Ocarina",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ],
+  "trait": "*C"
+ },
+ {
+  "id": "bb-alto-ocarina",
+  "name": "Alto Ocarina",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ],
+  "trait": "B♭",
+  "chromatic": -2,
+  "diatonic": -1
+ },
+ {
+  "id": "g-alto-ocarina",
+  "name": "Alto Ocarina",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ],
+  "trait": "G",
+  "chromatic": -5,
+  "diatonic": -3
+ },
+ {
+  "id": "f-alto-ocarina",
+  "name": "Alto Ocarina",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ],
+  "trait": "F",
+  "chromatic": -7,
+  "diatonic": -4
+ },
+ {
+  "id": "c-bass-ocarina",
+  "name": "Bass Ocarina",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*C"
+ },
+ {
+  "id": "soprano-gemshorn",
+  "name": "Soprano Gemshorn",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ]
+ },
+ {
+  "id": "alto-gemshorn",
+  "name": "Alto Gemshorn",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "tenor-gemshorn",
+  "name": "Tenor Gemshorn",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "bass-gemshorn",
+  "name": "Bass Gemshorn",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "F8va"
+  ]
+ },
+ {
+  "id": "pan-flute",
+  "name": "Pan Flute",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "c-quena",
+  "name": "Quena",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ],
+  "trait": "C"
+ },
+ {
+  "id": "g-quena",
+  "name": "Quena",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*G"
+ },
+ {
+  "id": "f-quena",
+  "name": "Quena",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "F"
+ },
+ {
+  "id": "d-quena",
+  "name": "Quena",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "D"
+ },
+ {
+  "id": "fs-castilian-dulzaina",
+  "name": "Castilian Dulzaina",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "F♯",
+  "chromatic": 6,
+  "diatonic": 3
+ },
+ {
+  "id": "piccolo-heckelphone",
+  "name": "Piccolo Heckelphone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "piccolo-oboe",
+  "name": "Piccolo Oboe",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": 3,
+  "diatonic": 2
+ },
+ {
+  "id": "baroque-oboe",
+  "name": "Baroque Oboe",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "oboe",
+  "name": "Oboe",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "oboe-d'amore",
+  "name": "Oboe d’amore",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -3,
+  "diatonic": -2
+ },
+ {
+  "id": "oboe-da-caccia",
+  "name": "Oboe da caccia",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -7,
+  "diatonic": -4
+ },
+ {
+  "id": "english-horn",
+  "name": "English Horn",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -7,
+  "diatonic": -4
+ },
+ {
+  "id": "bass-oboe",
+  "name": "Bass Oboe",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "heckelphone",
+  "name": "Heckelphone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "lupophone",
+  "name": "Lupophone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "sopranino-shawm",
+  "name": "Sopranino Shawm",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "soprano-shawm",
+  "name": "Soprano Shawm",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "alto-shawm",
+  "name": "Alto Shawm",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "tenor-shawm",
+  "name": "Tenor Shawm",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "bass-shawm",
+  "name": "Bass Shawm",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "great-bass-shawm",
+  "name": "Great Bass Shawm",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "cromorne",
+  "name": "Cromorne",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "soprano-crumhorn",
+  "name": "Soprano Crumhorn",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "alto-crumhorn",
+  "name": "Alto Crumhorn",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "tenor-crumhorn",
+  "name": "Tenor Crumhorn",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "bass-crumhorn",
+  "name": "Bass Crumhorn",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "greatbass-crumhorn",
+  "name": "Greatbass Crumhorn",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "soprano-cornamuse",
+  "name": "Soprano Cornamuse",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "alto-cornamuse",
+  "name": "Alto Cornamuse",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "tenor-cornamuse",
+  "name": "Tenor Cornamuse",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "bass-cornamuse",
+  "name": "Bass Cornamuse",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "soprano-kelhorn",
+  "name": "Soprano Kelhorn",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "alto-kelhorn",
+  "name": "Alto Kelhorn",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "tenor-kelhorn",
+  "name": "Tenor Kelhorn",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "bass-kelhorn",
+  "name": "Bass Kelhorn",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "greatbass-kelhorn",
+  "name": "Greatbass Kelhorn",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "sopranino-rauschpfeife",
+  "name": "Sopranino Rauschpfeife",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "soprano-rauschpfeife",
+  "name": "Soprano Rauschpfeife",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "f-duduk",
+  "name": "Duduk",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ],
+  "trait": "F"
+ },
+ {
+  "id": "e-duduk",
+  "name": "Duduk",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ],
+  "trait": "E"
+ },
+ {
+  "id": "d-duduk",
+  "name": "Duduk",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ],
+  "trait": "D"
+ },
+ {
+  "id": "c-duduk",
+  "name": "Duduk",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ],
+  "trait": "C"
+ },
+ {
+  "id": "b-duduk",
+  "name": "Duduk",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "B"
+ },
+ {
+  "id": "bb-duduk",
+  "name": "Duduk",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "B♭"
+ },
+ {
+  "id": "a-duduk",
+  "name": "Duduk",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*A"
+ },
+ {
+  "id": "g-duduk",
+  "name": "Duduk",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "G"
+ },
+ {
+  "id": "a-bass-duduk",
+  "name": "Bass Duduk",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*A"
+ },
+ {
+  "id": "shenai",
+  "name": "Shenai",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "piccolo-clarinet",
+  "name": "Piccolo Clarinet",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": 8,
+  "diatonic": 5
+ },
+ {
+  "id": "soprano-clarinet",
+  "name": "Soprano Clarinet",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": 7,
+  "diatonic": 4
+ },
+ {
+  "id": "eb-clarinet",
+  "name": "Clarinet",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "E♭",
+  "chromatic": 3,
+  "diatonic": 2
+ },
+ {
+  "id": "d-clarinet",
+  "name": "Clarinet",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "D",
+  "chromatic": 2,
+  "diatonic": 1
+ },
+ {
+  "id": "c-clarinet",
+  "name": "Clarinet",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "C"
+ },
+ {
+  "id": "bb-clarinet",
+  "name": "Clarinet",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*B♭",
+  "chromatic": -2,
+  "diatonic": -1
+ },
+ {
+  "id": "a-clarinet",
+  "name": "Clarinet",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "A",
+  "chromatic": -3,
+  "diatonic": -2
+ },
+ {
+  "id": "g-clarinet",
+  "name": "Clarinet",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "G",
+  "chromatic": -5,
+  "diatonic": -3
+ },
+ {
+  "id": "basset-clarinet",
+  "name": "Basset Clarinet",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -3,
+  "diatonic": -2
+ },
+ {
+  "id": "alto-clarinet",
+  "name": "Alto Clarinet",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -9,
+  "diatonic": -5
+ },
+ {
+  "id": "basset-horn",
+  "name": "Basset Horn",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -7,
+  "diatonic": -4
+ },
+ {
+  "id": "bb-bass-clarinet",
+  "name": "Bass Clarinet",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*(B♭)",
+  "chromatic": -14,
+  "diatonic": -8
+ },
+ {
+  "id": "bb-bass-clarinet-bass-clef",
+  "name": "Bass Clarinet (bass clef)",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "trait": "*(B♭)",
+  "chromatic": -2,
+  "diatonic": -1
+ },
+ {
+  "id": "a-bass-clarinet",
+  "name": "Bass Clarinet",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "A",
+  "chromatic": -15,
+  "diatonic": -9
+ },
+ {
+  "id": "a-bass-clarinet-bass-clef)",
+  "name": "Bass Clarinet (bass clef)",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "trait": "A",
+  "chromatic": -3,
+  "diatonic": -2
+ },
+ {
+  "id": "contra-alto-clarinet",
+  "name": "Contra-alto Clarinet",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -21,
+  "diatonic": -12
+ },
+ {
+  "id": "contrabass-clarinet",
+  "name": "Contrabass Clarinet",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -26,
+  "diatonic": -15
+ },
+ {
+  "id": "sopranino-chalumeau",
+  "name": "Sopranino Chalumeau",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "soprano-chalumeau",
+  "name": "Soprano Chalumeau",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "alto-chalumeau",
+  "name": "Alto Chalumeau",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "tenor-chalumeau",
+  "name": "Tenor Chalumeau",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "bass-chalumeau",
+  "name": "Bass Chalumeau",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "d-xaphoon",
+  "name": "Pocket Sax",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "D",
+  "chromatic": 2,
+  "diatonic": 1
+ },
+ {
+  "id": "xaphoon",
+  "name": "Pocket Sax",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*C"
+ },
+ {
+  "id": "bb-xaphoon",
+  "name": "Pocket Sax",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "B♭",
+  "chromatic": -2,
+  "diatonic": -1
+ },
+ {
+  "id": "g-xaphoon",
+  "name": "Pocket Sax",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "G",
+  "chromatic": -5,
+  "diatonic": -3
+ },
+ {
+  "id": "tarogato",
+  "name": "Tarogato",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "octavin",
+  "name": "Octavin",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "sopranissimo-saxophone",
+  "name": "Sopranissimo Saxophone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": 10,
+  "diatonic": 6
+ },
+ {
+  "id": "sopranino-saxophone",
+  "name": "Sopranino Saxophone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": 3,
+  "diatonic": 2
+ },
+ {
+  "id": "aulochrome",
+  "name": "Aulochrome",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -2,
+  "diatonic": -1
+ },
+ {
+  "id": "soprano-saxophone",
+  "name": "Soprano Saxophone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -2,
+  "diatonic": -1
+ },
+ {
+  "id": "mezzo-soprano-saxophone",
+  "name": "Mezzo-Soprano Saxophone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -7,
+  "diatonic": -4
+ },
+ {
+  "id": "heckelphone-clarinet",
+  "name": "Heckelphone-clarinet",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "alto-saxophone",
+  "name": "Alto Saxophone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -9,
+  "diatonic": -5
+ },
+ {
+  "id": "melody-saxophone",
+  "name": "Melody Saxophone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "tenor-saxophone",
+  "name": "Tenor Saxophone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -14,
+  "diatonic": -8
+ },
+ {
+  "id": "baritone-saxophone",
+  "name": "Baritone Saxophone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -21,
+  "diatonic": -12
+ },
+ {
+  "id": "bass-saxophone",
+  "name": "Bass Saxophone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -26,
+  "diatonic": -15
+ },
+ {
+  "id": "contrabass-saxophone",
+  "name": "Contrabass Saxophone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -33,
+  "diatonic": -19
+ },
+ {
+  "id": "subcontrabass-saxophone",
+  "name": "Subcontrabass Saxophone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -38,
+  "diatonic": -22
+ },
+ {
+  "id": "bassoon",
+  "name": "Bassoon",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "contrabassoon",
+  "name": "Contrabassoon",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "reed-contrabass",
+  "name": "Reed Contrabass",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "dulcian",
+  "name": "Dulcian",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "rackett",
+  "name": "Rackett",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "sopranino-sarrusophone",
+  "name": "Sopranino Sarrusophone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": 3,
+  "diatonic": 2
+ },
+ {
+  "id": "soprano-sarrusophone",
+  "name": "Soprano Sarrusophone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -2,
+  "diatonic": -1
+ },
+ {
+  "id": "alto-sarrusophone",
+  "name": "Alto Sarrusophone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -9,
+  "diatonic": -5
+ },
+ {
+  "id": "tenor-sarrusophone",
+  "name": "Tenor Sarrusophone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -14,
+  "diatonic": -8
+ },
+ {
+  "id": "baritone-sarrusophone",
+  "name": "Baritone Sarrusophone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -21,
+  "diatonic": -12
+ },
+ {
+  "id": "bass-sarrusophone",
+  "name": "Bass Sarrusophone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -26,
+  "diatonic": -15
+ },
+ {
+  "id": "contrabass-sarrusophone",
+  "name": "Contrabass Sarrusophone",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -33,
+  "diatonic": -19
+ },
+ {
+  "id": "bagpipe",
+  "name": "Bagpipe",
+  "group": "Woodwinds",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -2,
+  "diatonic": -1
+ },
+ {
+  "id": "accordion",
+  "name": "Accordion",
+  "group": "Free Reed",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "bandoneon",
+  "name": "Bandoneon",
+  "group": "Free Reed",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "concertina",
+  "name": "Concertina",
+  "group": "Free Reed",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "harmonica-d10high-g",
+  "name": "10-Hole Diatonic Harmonica",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "High G"
+ },
+ {
+  "id": "harmonica-d10f",
+  "name": "10-Hole Diatonic Harmonica",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "F"
+ },
+ {
+  "id": "harmonica-d10d",
+  "name": "10-Hole Diatonic Harmonica",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "D"
+ },
+ {
+  "id": "harmonica-d10c",
+  "name": "10-Hole Diatonic Harmonica",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*C"
+ },
+ {
+  "id": "harmonica-d10a",
+  "name": "10-Hole Diatonic Harmonica",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "A"
+ },
+ {
+  "id": "harmonica-d10g",
+  "name": "10-Hole Diatonic Harmonica",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "G"
+ },
+ {
+  "id": "harmonica-d10low-d",
+  "name": "10-Hole Diatonic Harmonica",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ],
+  "trait": "Low D"
+ },
+ {
+  "id": "harmonica-c12c",
+  "name": "12-Hole Chromatic Harmonica",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*C"
+ },
+ {
+  "id": "harmonica-c12g",
+  "name": "12-Hole Chromatic Harmonica",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "G"
+ },
+ {
+  "id": "harmonica-c12tenor-c",
+  "name": "12-Hole Chromatic Harmonica",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ],
+  "trait": "Tenor C"
+ },
+ {
+  "id": "harmonica-c14c",
+  "name": "14-Hole Chromatic Harmonica",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*C"
+ },
+ {
+  "id": "harmonica-c16c",
+  "name": "16-Hole Chromatic Harmonica",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*C"
+ },
+ {
+  "id": "harmonica-chordet",
+  "name": "20-Hole Chordet Harmonica",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "bass-harmonica-hohner",
+  "name": "Bass Hohner Harmonica",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "bass-harmonica-huang",
+  "name": "Bass Huang Harmonica",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "bass-harmonica",
+  "name": "Bass Harmonica",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "melodica",
+  "name": "Melodica",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "sho",
+  "name": "Shō",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ]
+ },
+ {
+  "id": "soprano-sheng",
+  "name": "Soprano Sheng",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "alto-sheng",
+  "name": "Alto Sheng",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "C3"
+  ]
+ },
+ {
+  "id": "tenor-sheng",
+  "name": "Tenor Sheng",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "C4"
+  ]
+ },
+ {
+  "id": "bass-sheng",
+  "name": "Bass Sheng",
+  "group": "Free Reed",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "brass",
+  "name": "Brass",
+  "group": "Brass",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "c-horn-alto",
+  "name": "Horn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "C alto"
+ },
+ {
+  "id": "bb-horn-alto",
+  "name": "Horn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "B♭ alto",
+  "chromatic": -2,
+  "diatonic": -1
+ },
+ {
+  "id": "a-horn",
+  "name": "Horn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "A",
+  "chromatic": -3,
+  "diatonic": -2
+ },
+ {
+  "id": "ab-horn",
+  "name": "Horn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "A♭",
+  "chromatic": -4,
+  "diatonic": -2
+ },
+ {
+  "id": "g-horn",
+  "name": "Horn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "G",
+  "chromatic": -5,
+  "diatonic": -3
+ },
+ {
+  "id": "e-horn",
+  "name": "Horn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "E",
+  "chromatic": -8,
+  "diatonic": -5
+ },
+ {
+  "id": "eb-horn",
+  "name": "Horn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "E♭",
+  "chromatic": -9,
+  "diatonic": -5
+ },
+ {
+  "id": "d-horn",
+  "name": "Horn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "D",
+  "chromatic": -10,
+  "diatonic": -6
+ },
+ {
+  "id": "horn",
+  "name": "Horn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*F",
+  "chromatic": -7,
+  "diatonic": -4
+ },
+ {
+  "id": "c-horn",
+  "name": "Horn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "C",
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "c-horn-bass",
+  "name": "Horn (bass clef)",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "trait": "C"
+ },
+ {
+  "id": "bb-horn-basso",
+  "name": "Horn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "B♭ basso",
+  "chromatic": -14,
+  "diatonic": -8
+ },
+ {
+  "id": "vienna-horn",
+  "name": "Vienna Horn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -7,
+  "diatonic": -4
+ },
+ {
+  "id": "bb-wagner-tuba",
+  "name": "Wagner Tuba",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "trait": "B♭",
+  "chromatic": -2,
+  "diatonic": -1
+ },
+ {
+  "id": "f-wagner-tuba",
+  "name": "Wagner Tuba",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "trait": "*F",
+  "chromatic": -7,
+  "diatonic": -4
+ },
+ {
+  "id": "eb-cornet",
+  "name": "Cornet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "E♭",
+  "chromatic": 3,
+  "diatonic": 2
+ },
+ {
+  "id": "c-cornet",
+  "name": "Cornet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "C"
+ },
+ {
+  "id": "bb-cornet",
+  "name": "Cornet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*B♭",
+  "chromatic": -2,
+  "diatonic": -1
+ },
+ {
+  "id": "a-cornet",
+  "name": "Cornet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "A",
+  "chromatic": -3,
+  "diatonic": -2
+ },
+ {
+  "id": "saxhorn",
+  "name": "Saxhorn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -9,
+  "diatonic": -5
+ },
+ {
+  "id": "f-alto-horn",
+  "name": "Alto Horn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "F",
+  "chromatic": -7,
+  "diatonic": -4
+ },
+ {
+  "id": "eb-alto-horn",
+  "name": "Alto Horn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*E♭",
+  "chromatic": -9,
+  "diatonic": -5
+ },
+ {
+  "id": "baritone-horn",
+  "name": "Baritone Horn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "baritone-horn-treble",
+  "name": "Baritone Horn (treble clef)",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -14,
+  "diatonic": -8
+ },
+ {
+  "id": "baritone-horn-central-europe-treble",
+  "name": "Baritone Horn (Central European, treble clef)",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -14,
+  "diatonic": -8
+ },
+ {
+  "id": "baritone-horn-central-europe",
+  "name": "Baritone Horn (Central European)",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "posthorn",
+  "name": "Posthorn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "bb-piccolo-trumpet",
+  "name": "Piccolo Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*B♭",
+  "chromatic": 10,
+  "diatonic": 6
+ },
+ {
+  "id": "a-piccolo-trumpet",
+  "name": "Piccolo Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "A",
+  "chromatic": 9,
+  "diatonic": 5
+ },
+ {
+  "id": "f-trumpet",
+  "name": "Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "F",
+  "chromatic": 5,
+  "diatonic": 3
+ },
+ {
+  "id": "e-trumpet",
+  "name": "Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "E",
+  "chromatic": 4,
+  "diatonic": 2
+ },
+ {
+  "id": "eb-trumpet",
+  "name": "Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "E♭",
+  "chromatic": 3,
+  "diatonic": 2
+ },
+ {
+  "id": "d-trumpet",
+  "name": "Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "D",
+  "chromatic": 2,
+  "diatonic": 1
+ },
+ {
+  "id": "c-trumpet",
+  "name": "Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "C"
+ },
+ {
+  "id": "bb-trumpet",
+  "name": "Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*B♭",
+  "chromatic": -2,
+  "diatonic": -1
+ },
+ {
+  "id": "a-trumpet",
+  "name": "Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "A",
+  "chromatic": -3,
+  "diatonic": -2
+ },
+ {
+  "id": "pocket-trumpet",
+  "name": "Pocket Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -2,
+  "diatonic": -1
+ },
+ {
+  "id": "slide-trumpet",
+  "name": "Slide Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": 2,
+  "diatonic": 1
+ },
+ {
+  "id": "tenor-trumpet",
+  "name": "Tenor Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -2,
+  "diatonic": -1
+ },
+ {
+  "id": "eb-bass-trumpet",
+  "name": "Bass Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "E♭",
+  "chromatic": -9,
+  "diatonic": -5
+ },
+ {
+  "id": "c-bass-trumpet",
+  "name": "Bass Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*C",
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "bb-bass-trumpet",
+  "name": "Bass Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "B♭",
+  "chromatic": -14,
+  "diatonic": -8
+ },
+ {
+  "id": "f-baroque-trumpet",
+  "name": "Baroque Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "F",
+  "chromatic": 5,
+  "diatonic": 3
+ },
+ {
+  "id": "eb-baroque-trumpet",
+  "name": "Baroque Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "E♭",
+  "chromatic": 3,
+  "diatonic": 2
+ },
+ {
+  "id": "d-baroque-trumpet",
+  "name": "Baroque Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*D",
+  "chromatic": 2,
+  "diatonic": 1
+ },
+ {
+  "id": "c-baroque-trumpet",
+  "name": "Baroque Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "C"
+ },
+ {
+  "id": "bb-baroque-trumpet",
+  "name": "Baroque Trumpet",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "B♭",
+  "chromatic": -2,
+  "diatonic": -1
+ },
+ {
+  "id": "bugle",
+  "name": "Bugle",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "soprano-bugle",
+  "name": "Soprano Bugle",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "alto-bugle",
+  "name": "Alto Bugle",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "mellophone",
+  "name": "Mellophone",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -7,
+  "diatonic": -4
+ },
+ {
+  "id": "baritone-bugle",
+  "name": "Baritone Bugle",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "euphonium-bugle",
+  "name": "Euphonium Bugle",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "mellophon-bugle",
+  "name": "Mellophone Bugle",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "contrabass-bugle",
+  "name": "Contrabass Bugle",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -24,
+  "diatonic": -14
+ },
+ {
+  "id": "fiscorn",
+  "name": "Fiscorn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -2,
+  "diatonic": -1
+ },
+ {
+  "id": "flugelhorn",
+  "name": "Flugelhorn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -2,
+  "diatonic": -1
+ },
+ {
+  "id": "kuhlohorn",
+  "name": "Kuhlohorn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -2,
+  "diatonic": -1
+ },
+ {
+  "id": "f-alto-ophicleide",
+  "name": "Alto Ophicleide",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "F"
+ },
+ {
+  "id": "eb-alto-ophicleide",
+  "name": "Alto Ophicleide",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "*E♭"
+ },
+ {
+  "id": "c-bass-ophicleide",
+  "name": "Bass Ophicleide",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "trait": "*C"
+ },
+ {
+  "id": "bb-bass-ophicleide",
+  "name": "Bass Ophicleide",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "trait": "B♭"
+ },
+ {
+  "id": "eb-contrabass-ophicleide",
+  "name": "Contrabass Ophicleide",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "trait": "*E♭"
+ },
+ {
+  "id": "cornettino",
+  "name": "Cornettino",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "soprano-cornett",
+  "name": "Soprano Cornett",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "alto-cornett",
+  "name": "Alto Cornett",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "tenor-cornett",
+  "name": "Tenor Cornett",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "serpent",
+  "name": "Serpent",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "soprano-trombone",
+  "name": "Soprano Trombone",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "alto-trombone",
+  "name": "Alto Trombone",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "C3"
+  ]
+ },
+ {
+  "id": "tenor-trombone",
+  "name": "Tenor Trombone",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "trombone",
+  "name": "Trombone",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "trombone-treble",
+  "name": "Trombone (treble clef)",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -14,
+  "diatonic": -8
+ },
+ {
+  "id": "bass-trombone",
+  "name": "Bass Trombone",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "contrabass-trombone",
+  "name": "Contrabass Trombone",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "cimbasso",
+  "name": "Cimbasso",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "alto-sackbut",
+  "name": "Alto Sackbut",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "tenor-sackbut",
+  "name": "Tenor Sackbut",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "bass-sackbut",
+  "name": "Bass Sackbut",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "euphonium",
+  "name": "Euphonium",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "euphonium-treble",
+  "name": "Euphonium (treble clef)",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -14,
+  "diatonic": -8
+ },
+ {
+  "id": "tuba",
+  "name": "Tuba (unspecified)",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "bass-eb-tuba",
+  "name": "Bass Tuba",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "trait": "E♭"
+ },
+ {
+  "id": "bass-f-tuba",
+  "name": "Bass Tuba",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "trait": "*F"
+ },
+ {
+  "id": "eb-tuba-treble",
+  "name": "Bass Tuba (treble clef)",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "E♭",
+  "chromatic": -21,
+  "diatonic": -12
+ },
+ {
+  "id": "c-tuba",
+  "name": "Contrabass Tuba",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "trait": "C"
+ },
+ {
+  "id": "bb-tuba",
+  "name": "Contrabass Tuba",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "trait": "*B♭"
+ },
+ {
+  "id": "bb-tuba-treble",
+  "name": "Contrabass Tuba (treble clef)",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "B♭",
+  "chromatic": -26,
+  "diatonic": -15
+ },
+ {
+  "id": "subcontrabass-tuba",
+  "name": "Sub-Contrabass Tuba",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "bb-sousaphone",
+  "name": "Sousaphone",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "trait": "(B♭)",
+  "chromatic": -14,
+  "diatonic": -8
+ },
+ {
+  "id": "bb-sousaphone-treble",
+  "name": "Sousaphone (treble clef)",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "(B♭)",
+  "chromatic": -26,
+  "diatonic": -15
+ },
+ {
+  "id": "sousaphone",
+  "name": "Sousaphone (concert pitch)",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "helicon",
+  "name": "Helicon",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "conch",
+  "name": "Conch",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "horagai",
+  "name": "Horagai",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "alphorn",
+  "name": "Alphorn",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "rag-dung",
+  "name": "Rag Dung",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "didgeridoo",
+  "name": "Didgeridoo",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "shofar",
+  "name": "Shofar",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "vuvuzela",
+  "name": "Vuvuzela",
+  "group": "Brass",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "timpani",
+  "name": "Timpani",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "roto-toms",
+  "name": "Roto-Toms",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "tubaphone",
+  "name": "Tubaphone",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G15ma"
+  ]
+ },
+ {
+  "id": "soprano-steel-drums",
+  "name": "Lead Steel Pan",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "alto-steel-drums",
+  "name": "Double Tenor Steel Pans",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "tenor-steel-drums",
+  "name": "Double Second Steel Pans",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "guitar-steel-drums",
+  "name": "Guitar Steel Pans",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "cello-steel-drums",
+  "name": "Triple Cello Steel Pans",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "cello-steel-drums-four",
+  "name": "Four Cello Steel Pans",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "tenor-bass-steel-drums",
+  "name": "Tenor Bass Steel Pans",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "steel-drums",
+  "name": "Steel Pans",
+  "group": "Percussion - Pitched",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "bass-steel-drums",
+  "name": "Bass Steel Pans",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "glockenspiel",
+  "name": "Glockenspiel",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": 24,
+  "diatonic": 14
+ },
+ {
+  "id": "xylophone",
+  "name": "Xylophone",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": 12,
+  "diatonic": 7
+ },
+ {
+  "id": "xylomarimba",
+  "name": "Xylomarimba",
+  "group": "Percussion - Pitched",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "vibraphone",
+  "name": "Vibraphone",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "dulcimer",
+  "name": "Dulcimer",
+  "group": "Percussion - Pitched",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "cimbalom",
+  "name": "Cimbalom",
+  "group": "Percussion - Pitched",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "marimba",
+  "name": "Marimba (grand staff)",
+  "group": "Percussion - Pitched",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "marimba-single",
+  "name": "Marimba (single staff)",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "bass-marimba",
+  "name": "Bass Marimba",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "contrabass-marimba",
+  "name": "Contrabass Marimba",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "F8vb"
+  ]
+ },
+ {
+  "id": "crotales",
+  "name": "Crotales",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": 24,
+  "diatonic": 14
+ },
+ {
+  "id": "almglocken",
+  "name": "Almglocken",
+  "group": "Percussion - Pitched",
+  "staves": 2,
+  "clefs": [
+   "G15ma",
+   "F15ma"
+  ]
+ },
+ {
+  "id": "tubular-bells",
+  "name": "Chimes",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "carillon",
+  "name": "Carillon",
+  "group": "Percussion - Pitched",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "tuned-gongs",
+  "name": "Tuned Gongs",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "hand-bells",
+  "name": "Handbells",
+  "group": "Percussion - Pitched",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ],
+  "chromatic": 12,
+  "diatonic": 7
+ },
+ {
+  "id": "hand-chimes",
+  "name": "Handchimes",
+  "group": "Percussion - Pitched",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ],
+  "chromatic": 12,
+  "diatonic": 7
+ },
+ {
+  "id": "orff-soprano-glockenspiel",
+  "name": "Orff Soprano Glockenspiel",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G15ma"
+  ]
+ },
+ {
+  "id": "orff-alto-glockenspiel",
+  "name": "Orff Alto Glockenspiel",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ]
+ },
+ {
+  "id": "orff-soprano-metallophone",
+  "name": "Orff Soprano Metallophone",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ]
+ },
+ {
+  "id": "orff-soprano-xylophone",
+  "name": "Orff Soprano Xylophone",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ]
+ },
+ {
+  "id": "orff-alto-metallophone",
+  "name": "Orff Alto Metallophone",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "orff-alto-xylophone",
+  "name": "Orff Alto Xylophone",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "orff-bass-metallophone",
+  "name": "Orff Bass Metallophone",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "orff-bass-xylophone",
+  "name": "Orff Bass Xylophone",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "flexatone",
+  "name": "Flexatone",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ]
+ },
+ {
+  "id": "musical-saw",
+  "name": "Musical Saw",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "musical-glasses",
+  "name": "Musical Glasses",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G8va"
+  ]
+ },
+ {
+  "id": "glass-harmonica",
+  "name": "Glass Harmonica",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "tuned-klaxon-horns",
+  "name": "Tuned Klaxon Horns",
+  "group": "Percussion - Pitched",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "alto-kalimba",
+  "name": "Alto Kalimba",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "kalimba",
+  "name": "Kalimba",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "treble-kalimba",
+  "name": "Treble Kalimba",
+  "group": "Percussion - Pitched",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "automobile-brake-drums",
+  "name": "Automobile Brake Drums",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "bongos",
+  "name": "Bongos",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "janggu",
+  "name": "Janggu",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "samul-janggu",
+  "name": "Samul Janggu",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "sanjo-janggu",
+  "name": "Sanjo Janggu",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "ko-tsuzumi",
+  "name": "Ko-Tsuzumi",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "o-tsuzumi",
+  "name": "O-Tsuzumi",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "chinese-tom-toms",
+  "name": "Chinese Tom-Toms",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "sogo",
+  "name": "Sogo",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "bass-drum",
+  "name": "Bass Drum",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "okedo-daiko",
+  "name": "Okedo-Daiko",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "snare-drum",
+  "name": "Snare Drum",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "tom-toms",
+  "name": "Concert Toms",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "congas",
+  "name": "Congas",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "shime-daiko",
+  "name": "Shime-Daiko",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "kakko",
+  "name": "Kakko",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "xiaogu",
+  "name": "Xiaogu",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "doumbek",
+  "name": "Doumbek",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "djembe",
+  "name": "Djembe",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "cajon",
+  "name": "Cajón",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "cuica",
+  "name": "Cuíca",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "drumset",
+  "name": "Drum Kit (large)",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "drum-kit-4",
+  "name": "Drum Kit (minimal)",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "drum-kit-5",
+  "name": "Drum Kit (common)",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "military-drum",
+  "name": "Field Drum",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "frame-drum",
+  "name": "Frame Drum",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "bangu",
+  "name": "Bangu",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "piccolo-snare-drum",
+  "name": "Piccolo Snare",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "slit-drum",
+  "name": "Slit Drum",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "tablas",
+  "name": "Tablas",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "timbales",
+  "name": "Timbales",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "buk",
+  "name": "Buk",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "samul-buk",
+  "name": "Samul Buk",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "sori-buk",
+  "name": "Sori Buk",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "taiko",
+  "name": "Taiko",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "tsuri-daiko",
+  "name": "Tsuri-Daiko",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "miya-daiko",
+  "name": "Miya-Daiko",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "dagu",
+  "name": "Dagu",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "anvil",
+  "name": "Anvil",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "shoko",
+  "name": "Shōko",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "kane",
+  "name": "Kane",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "bell-plate",
+  "name": "Bell Plate",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "bell-tree",
+  "name": "Bell Tree",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "bowl-gongs",
+  "name": "Bowl Gongs",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "chains",
+  "name": "Chains",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "china-cymbal",
+  "name": "China Cymbal",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "opera-gong",
+  "name": "Opera Gong",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "wind-gong",
+  "name": "Wind Gong",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "daluo",
+  "name": "Daluo",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "xiaoluo",
+  "name": "Xiaoluo",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "dabo",
+  "name": "Dabo",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "naobo",
+  "name": "Naobo",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "kkwaenggwari",
+  "name": "Kkwaenggwari",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "cowbell",
+  "name": "Cowbell",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "agogo-bells",
+  "name": "Agogô Bells",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "crash-cymbal",
+  "name": "Suspended Cymbal",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "cymbal",
+  "name": "Hand Cymbals",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "finger-cymbals",
+  "name": "Finger Cymbals",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "hi-hat",
+  "name": "Hi-hat",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "iron-pipes",
+  "name": "Iron Pipes",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "mark-tree",
+  "name": "Mark Tree",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "metal-castanets",
+  "name": "Metal Castanets",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "metal-wind-chimes",
+  "name": "Metal Wind Chimes",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "ride-cymbal",
+  "name": "Ride Cymbal",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "sleigh-bells",
+  "name": "Sleigh Bells",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "splash-cymbal",
+  "name": "Splash Cymbal",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "tam-tam",
+  "name": "Tam-tam",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "jing",
+  "name": "Jing",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "thundersheet",
+  "name": "Thundersheet",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "triangle",
+  "name": "Triangle",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "bamboo-wind-chimes",
+  "name": "Bamboo Wind Chimes",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "castanets",
+  "name": "Castanets",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "claves",
+  "name": "Claves",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "ban",
+  "name": "Ban",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "guiro",
+  "name": "Güiro",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "temple-blocks",
+  "name": "Temple Blocks",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "log-drum",
+  "name": "Log Drum",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "wood-blocks",
+  "name": "Wood Blocks",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "bangzi",
+  "name": "Bangzi",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "wooden-wind-chimes",
+  "name": "Wooden Wind Chimes",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "cabasa",
+  "name": "Cabasa",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "glass-wind-chimes",
+  "name": "Glass Wind Chimes",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "maracas",
+  "name": "Maracas",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "quijada",
+  "name": "Quijada",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "ratchet",
+  "name": "Ratchet",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "sandpaper-blocks",
+  "name": "Sandpaper Blocks",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "shaker",
+  "name": "Shaker",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "shekere",
+  "name": "Shekere",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "shell-wind-chimes",
+  "name": "Shell Wind Chimes",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "stones",
+  "name": "Stones",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "tambourine",
+  "name": "Tambourine",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "tubo",
+  "name": "Tubo",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "vibraslap",
+  "name": "Vibraslap",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "whip",
+  "name": "Whip",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "cannon",
+  "name": "Cannon",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "bird-call",
+  "name": "Bird Call",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "ocean-drum",
+  "name": "Ocean Drum",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "percussion-synthesizer",
+  "name": "General MIDI Percussion",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "percussion",
+  "name": "Mixed Percussion",
+  "group": "Percussion - Unpitched",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "marching-snare",
+  "name": "Marching Snare Drum",
+  "group": "Percussion - Marching",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "marching-tenor-drums",
+  "name": "Marching Tenor Drums",
+  "group": "Percussion - Marching",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "marching-show-tenors",
+  "name": "Show-Style Tenors",
+  "group": "Percussion - Marching",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "marching-bass-drums",
+  "name": "Marching Bass Drums",
+  "group": "Percussion - Marching",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "marching-cymbals",
+  "name": "Marching Cymbals",
+  "group": "Percussion - Marching",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "finger-snap",
+  "name": "Finger Snap",
+  "group": "Percussion - Body",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "hand-clap",
+  "name": "Hand Clap",
+  "group": "Percussion - Body",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "slap",
+  "name": "Slap",
+  "group": "Percussion - Body",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "stamp",
+  "name": "Stamp",
+  "group": "Percussion - Body",
+  "staves": 1,
+  "clefs": [
+   "PERC"
+  ],
+  "percussion": true
+ },
+ {
+  "id": "boy-soprano",
+  "name": "Boy Soprano",
+  "group": "Vocals",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "soprano",
+  "name": "Soprano",
+  "group": "Vocals",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "soprano-c-clef",
+  "name": "Soprano (C clef)",
+  "group": "Vocals",
+  "staves": 1,
+  "clefs": [
+   "C1"
+  ]
+ },
+ {
+  "id": "mezzo-soprano",
+  "name": "Mezzo-soprano",
+  "group": "Vocals",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "mezzo-soprano-c-clef",
+  "name": "Mezzo-soprano (C clef)",
+  "group": "Vocals",
+  "staves": 1,
+  "clefs": [
+   "C2"
+  ]
+ },
+ {
+  "id": "countertenor",
+  "name": "Countertenor",
+  "group": "Vocals",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "alto",
+  "name": "Alto",
+  "group": "Vocals",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "alto-c-clef",
+  "name": "Alto (C clef)",
+  "group": "Vocals",
+  "staves": 1,
+  "clefs": [
+   "C3"
+  ]
+ },
+ {
+  "id": "contralto",
+  "name": "Contralto",
+  "group": "Vocals",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "tenor",
+  "name": "Tenor",
+  "group": "Vocals",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "tenor-c-clef",
+  "name": "Tenor (C clef)",
+  "group": "Vocals",
+  "staves": 1,
+  "clefs": [
+   "C4"
+  ]
+ },
+ {
+  "id": "baritone",
+  "name": "Baritone",
+  "group": "Vocals",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "baritone-c-clef",
+  "name": "Baritone (C clef)",
+  "group": "Vocals",
+  "staves": 1,
+  "clefs": [
+   "C5"
+  ]
+ },
+ {
+  "id": "voice",
+  "name": "Voice",
+  "group": "Vocals",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "bass",
+  "name": "Bass",
+  "group": "Vocals",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "women",
+  "name": "Women",
+  "group": "Vocals",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "men",
+  "name": "Men",
+  "group": "Vocals",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "kazoo",
+  "name": "Kazoo",
+  "group": "Vocals",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "celesta",
+  "name": "Celesta",
+  "group": "Keyboards",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ],
+  "chromatic": 12,
+  "diatonic": 7
+ },
+ {
+  "id": "clavichord",
+  "name": "Clavichord",
+  "group": "Keyboards",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "clavinet",
+  "name": "Clavinet",
+  "group": "Keyboards",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "harpsichord",
+  "name": "Harpsichord",
+  "group": "Keyboards",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "virginal",
+  "name": "Virginal",
+  "group": "Keyboards",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "electric-piano",
+  "name": "Electric Piano",
+  "group": "Keyboards",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "grand-piano",
+  "name": "Grand Piano",
+  "group": "Keyboards",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "honky-tonk-piano",
+  "name": "Honky Tonk Piano",
+  "group": "Keyboards",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "piano",
+  "name": "Piano",
+  "group": "Keyboards",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "toy-piano",
+  "name": "Toy Piano",
+  "group": "Keyboards",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "upright-piano",
+  "name": "Upright Piano",
+  "group": "Keyboards",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "hammond-organ",
+  "name": "Hammond Organ",
+  "group": "Keyboards",
+  "staves": 3,
+  "clefs": [
+   "G",
+   "F",
+   "F"
+  ]
+ },
+ {
+  "id": "organ",
+  "name": "Organ",
+  "group": "Keyboards",
+  "staves": 3,
+  "clefs": [
+   "G",
+   "F",
+   "F"
+  ]
+ },
+ {
+  "id": "percussive-organ",
+  "name": "Percussive Organ",
+  "group": "Keyboards",
+  "staves": 3,
+  "clefs": [
+   "G",
+   "F",
+   "F"
+  ]
+ },
+ {
+  "id": "pipe-organ",
+  "name": "Pipe Organ",
+  "group": "Keyboards",
+  "staves": 3,
+  "clefs": [
+   "G",
+   "F",
+   "F8vb"
+  ]
+ },
+ {
+  "id": "rotary-organ",
+  "name": "Rotary Organ",
+  "group": "Keyboards",
+  "staves": 3,
+  "clefs": [
+   "G",
+   "F",
+   "F"
+  ]
+ },
+ {
+  "id": "harmonium",
+  "name": "Harmonium",
+  "group": "Keyboards",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "reed-organ",
+  "name": "Reed Organ",
+  "group": "Keyboards",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "mallet-synthesizer",
+  "name": "Mallet Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "ondes-martenot",
+  "name": "Ondes Martenot",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "atmosphere-synth",
+  "name": "Atmosphere Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "bass-synthesizer",
+  "name": "Bass Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "bowed-synth",
+  "name": "Bowed Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "brass-synthesizer",
+  "name": "Brass Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "brightness-synth",
+  "name": "Brightness Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "choir-synth",
+  "name": "Choir Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "crystal-synth",
+  "name": "Crystal Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "echoes-synth",
+  "name": "Echoes Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "effect-synth",
+  "name": "Effect Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "goblins-synth",
+  "name": "Goblins Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "halo-synth",
+  "name": "Halo Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "metallic-synth",
+  "name": "Metallic Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "new-age-synth",
+  "name": "New Age Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "pad-synth",
+  "name": "Pad Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "poly-synth",
+  "name": "Poly Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "rain-synth",
+  "name": "Rain Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "saw-synth",
+  "name": "Saw Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "sci-fi-synth",
+  "name": "Sci-fi Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "sine-synth",
+  "name": "Sine Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "soundtrack-synth",
+  "name": "Soundtrack Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "square-synth",
+  "name": "Square Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "string-synthesizer",
+  "name": "String Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "sweep-synth",
+  "name": "Sweep Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "theremin",
+  "name": "Theremin",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "warm-synth",
+  "name": "Warm Synthesizer",
+  "group": "Electronic",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "harp",
+  "name": "Harp",
+  "group": "Strings - Plucked",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "cavaquinho",
+  "name": "Cavaquinho",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "cavaquinho-tablature",
+  "name": "Cavaquinho (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "soprano-guitar",
+  "name": "Soprano Guitar",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "alto-guitar",
+  "name": "Alto Guitar",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "electric-guitar",
+  "name": "Electric Guitar",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "electric-guitar-treble-clef",
+  "name": "Electric Guitar (treble clef)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "guitar-steel",
+  "name": "Acoustic Guitar",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "guitar-steel-treble-clef",
+  "name": "Acoustic Guitar (treble clef)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "guitar-nylon",
+  "name": "Classical Guitar",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "guitar-nylon-treble-clef",
+  "name": "Guitar (treble clef)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "electric-guitar-tablature",
+  "name": "Electric Guitar (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "guitar-nylon-tablature",
+  "name": "Classical Guitar (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "guitar-steel-tablature",
+  "name": "Acoustic Guitar (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "pedal-steel-guitar",
+  "name": "Pedal Steel Guitar",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "baritone-guitar",
+  "name": "Baritone Guitar",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "contra-guitar",
+  "name": "Contra Guitar",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "7-string-guitar",
+  "name": "7-string Guitar",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "7-string-guitar-tablature",
+  "name": "7-string Guitar (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "11-string-alto-guitar",
+  "name": "11-string Alto Guitar",
+  "group": "Strings - Plucked",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "12-string-guitar",
+  "name": "12-string Guitar",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "5-string-electric-bass",
+  "name": "5-str. Electric Bass",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "5-string-electric-bass-high-c",
+  "name": "5-str. Electric Bass (high C/tenor)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "5-string-electric-bass-tab",
+  "name": "5-str. Electric Bass (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "5-string-electric-bass-tab-high-c",
+  "name": "5-str. Electric Bass (high C/tenor) (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "6-string-electric-bass",
+  "name": "6-str. Electric Bass",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "6-string-electric-bass-tab",
+  "name": "6-str. Electric Bass (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "bass-guitar",
+  "name": "Bass Guitar",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "electric-bass",
+  "name": "Electric Bass",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "fretless-electric-bass",
+  "name": "Fretless Electric Bass",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "acoustic-bass",
+  "name": "Acoustic Bass",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "bass-guitar-tablature",
+  "name": "Bass Guitar (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "electric-bass-4-str-tab",
+  "name": "Electric Bass (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "banjo",
+  "name": "Banjo",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "tenor-banjo",
+  "name": "Tenor Banjo",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "banjo-tablature",
+  "name": "Banjo (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "irish-tenor-banjo",
+  "name": "Irish Tenor Banjo",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "irish-tenor-banjo-tablature",
+  "name": "Irish Tenor Banjo (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "tenor-ukulele",
+  "name": "Tenor Ukulele",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "ukulele",
+  "name": "Ukulele",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "ukulele-low-g",
+  "name": "Ukulele (low G)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "ukulele-4-str-tab",
+  "name": "Ukulele (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "baritone-ukulele",
+  "name": "Baritone Ukulele",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "mandolin",
+  "name": "Mandolin",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "mandolin-tablature",
+  "name": "Mandolin (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "alto-mandola",
+  "name": "Alto Mandola",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "mandola",
+  "name": "Mandola",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "C3"
+  ]
+ },
+ {
+  "id": "tenor-mandola",
+  "name": "Tenor Mandola",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "octave-mandolin",
+  "name": "Octave Mandolin",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "mandocello",
+  "name": "Mandocello",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "mtn-dulcimer-std",
+  "name": "Mtn. Dulcimer",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "mtn-dulcimer-std-chrom-tab",
+  "name": "Mtn. Dulcimer (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "mtn-dulcimer-baritone",
+  "name": "Mtn. Dulcimer - Baritone",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "mtn-dulcimer-bartn-chrom-tab",
+  "name": "Mtn. Dulcimer - Baritone (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "mtn-dulcimer-bass",
+  "name": "Mtn. Dulcimer - Bass",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "mtn-dulcimer-bass-chrom-tab",
+  "name": "Mtn. Dulcimer - Bass (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "lute",
+  "name": "Lute",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "lute-tablature",
+  "name": "Lute (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "ren.-tenor-lute-5-course",
+  "name": "Tenor Lute",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "5-course"
+ },
+ {
+  "id": "ren.-tenor-lute-6-course",
+  "name": "Tenor Lute",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "6-course"
+ },
+ {
+  "id": "ren.-tenor-lute-7-course",
+  "name": "Tenor Lute",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "7-course"
+ },
+ {
+  "id": "ren.-tenor-lute-8-course",
+  "name": "Tenor Lute",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "8-course"
+ },
+ {
+  "id": "ren.-tenor-lute-9-course",
+  "name": "Tenor Lute",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "9-course"
+ },
+ {
+  "id": "ren.-tenor-lute-10-course",
+  "name": "Tenor Lute",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "10-course"
+ },
+ {
+  "id": "baroque-lute-13-course",
+  "name": "Tenor Lute",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "13-course"
+ },
+ {
+  "id": "theorbo-14-course",
+  "name": "Theorbo",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "archlute-14-course",
+  "name": "Archlute",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "balalaika-piccolo",
+  "name": "Piccolo Balalaika",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "balalaika-prima",
+  "name": "Prima Balalaika",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "balalaika-secunda",
+  "name": "Secunda Balalaika",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "balalaika-alto",
+  "name": "Alto Balalaika",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "balalaika-bass",
+  "name": "Bass Balalaika",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "balalaika-contrabass",
+  "name": "Contrabass Balalaika",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "F8vb"
+  ]
+ },
+ {
+  "id": "bouzouki-3-course",
+  "name": "Bouzouki",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "3-course"
+ },
+ {
+  "id": "bouzouki-4-course",
+  "name": "Bouzouki",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "trait": "4-course"
+ },
+ {
+  "id": "guzheng",
+  "name": "Guzheng",
+  "group": "Strings - Plucked",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "guqin",
+  "name": "Guqin",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "pipa",
+  "name": "Pipa",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "yangqin",
+  "name": "Yangqin",
+  "group": "Strings - Plucked",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "gayageum",
+  "name": "Gayageum",
+  "group": "Strings - Plucked",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "koto",
+  "name": "Koto",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "oud",
+  "name": "Oud",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "shamisen",
+  "name": "Shamisen",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "sitar",
+  "name": "Sitar",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "prim",
+  "name": "Prim",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": 12,
+  "diatonic": 7
+ },
+ {
+  "id": "brac",
+  "name": "Brač",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "bugarija",
+  "name": "Bugarija",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "berda",
+  "name": "Berda",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "celo",
+  "name": "Čelo",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ],
+  "chromatic": -24,
+  "diatonic": -14
+ },
+ {
+  "id": "bandurria",
+  "name": "Bandurria",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "bandurria-tablature",
+  "name": "Bandurria (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "laud",
+  "name": "Laúd",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "laud-tablature",
+  "name": "Laúd (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G8vb"
+  ]
+ },
+ {
+  "id": "timple-canario",
+  "name": "Canarian Timple",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "timple-canario-tablature",
+  "name": "Canarian Timple (tablature)",
+  "group": "Strings - Plucked",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "strings",
+  "name": "Strings",
+  "group": "Strings - Bowed",
+  "staves": 2,
+  "clefs": [
+   "G",
+   "F"
+  ]
+ },
+ {
+  "id": "violin",
+  "name": "Violin",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "violins",
+  "name": "Violins (section)",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "viola",
+  "name": "Viola",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "C3"
+  ]
+ },
+ {
+  "id": "violas",
+  "name": "Violas (section)",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "C3"
+  ]
+ },
+ {
+  "id": "violoncello",
+  "name": "Violoncello",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "violoncellos",
+  "name": "Violoncellos (section)",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "contrabass",
+  "name": "Contrabass",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "contrabasses",
+  "name": "Contrabasses (section)",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "chromatic": -12,
+  "diatonic": -7
+ },
+ {
+  "id": "treble-viol",
+  "name": "Treble Viol",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "alto-viol",
+  "name": "Alto Viol",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "C3"
+  ]
+ },
+ {
+  "id": "pardessus-de-viole",
+  "name": "Pardessus de viole",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "tenor-viol",
+  "name": "Tenor Viol",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "C3"
+  ]
+ },
+ {
+  "id": "baryton",
+  "name": "Baryton",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "viola-da-gamba",
+  "name": "Bass Viol",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "viola-da-gamba-tablature",
+  "name": "Bass Viol (tablature)",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ },
+ {
+  "id": "violone",
+  "name": "Violone",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "F8vb"
+  ],
+  "trait": "*G"
+ },
+ {
+  "id": "d-violone",
+  "name": "Violone",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "F8vb"
+  ],
+  "trait": "D"
+ },
+ {
+  "id": "octobass",
+  "name": "Octobass",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ],
+  "chromatic": -24,
+  "diatonic": -14
+ },
+ {
+  "id": "erhu",
+  "name": "Erhu",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "nyckelharpa",
+  "name": "Nyckelharpa",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "G"
+  ]
+ },
+ {
+  "id": "ajaeng",
+  "name": "Ajaeng",
+  "group": "Strings - Bowed",
+  "staves": 1,
+  "clefs": [
+   "F"
+  ]
+ }
+]

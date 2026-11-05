@@ -1,0 +1,207 @@
+[
+ {
+  "title": "Treble Clef",
+  "category": "General",
+  "file": "01-Treble_Clef.mscx"
+ },
+ {
+  "title": "Bass Clef",
+  "category": "General",
+  "file": "02-Bass_Clef.mscx"
+ },
+ {
+  "title": "Grand Staff",
+  "category": "General",
+  "file": "03-Grand_Staff.mscx"
+ },
+ {
+  "title": "SATB",
+  "category": "Choral",
+  "file": "01-SATB.mscx"
+ },
+ {
+  "title": "SATB + Organ",
+  "category": "Choral",
+  "file": "02-SATB_+_Organ.mscx"
+ },
+ {
+  "title": "SATB + Piano",
+  "category": "Choral",
+  "file": "03-SATB_+_Piano.mscx"
+ },
+ {
+  "title": "SATB Closed Score",
+  "category": "Choral",
+  "file": "04-SATB_Closed_Score.mscx"
+ },
+ {
+  "title": "SATB Closed Score + Organ",
+  "category": "Choral",
+  "file": "05-SATB_Closed_Score_+_Organ.mscx"
+ },
+ {
+  "title": "SATB Closed Score + Piano",
+  "category": "Choral",
+  "file": "06-SATB_Closed_Score_+_Piano.mscx"
+ },
+ {
+  "title": "Voice + Piano",
+  "category": "Choral",
+  "file": "07-Voice_+_Piano.mscx"
+ },
+ {
+  "title": "Barbershop Quartet (Men)",
+  "category": "Choral",
+  "file": "08-Barbershop_Quartet_(Men).mscx"
+ },
+ {
+  "title": "Barbershop Quartet (Women)",
+  "category": "Choral",
+  "file": "09-Barbershop_Quartet_(Women).mscx"
+ },
+ {
+  "title": "Liturgical Unmetrical",
+  "category": "Choral",
+  "file": "10-Liturgical_Unmetrical.mscx"
+ },
+ {
+  "title": "Liturgical Unmetrical + Organ",
+  "category": "Choral",
+  "file": "11-Liturgical_Unmetrical_+_Organ.mscx"
+ },
+ {
+  "title": "String Quartet",
+  "category": "Chamber Music",
+  "file": "01-String_Quartet.mscx"
+ },
+ {
+  "title": "Wind Quartet",
+  "category": "Chamber Music",
+  "file": "02-Wind_Quartet.mscx"
+ },
+ {
+  "title": "Wind Quintet",
+  "category": "Chamber Music",
+  "file": "03-Wind_Quintet.mscx"
+ },
+ {
+  "title": "Saxophone Quartet",
+  "category": "Chamber Music",
+  "file": "04-Saxophone_Quartet.mscx"
+ },
+ {
+  "title": "Brass Quartet",
+  "category": "Chamber Music",
+  "file": "05-Brass_Quartet.mscx"
+ },
+ {
+  "title": "Brass Quintet",
+  "category": "Chamber Music",
+  "file": "06-Brass_Quintet.mscx"
+ },
+ {
+  "title": "Guitar",
+  "category": "Solo",
+  "file": "01-Guitar.mscx"
+ },
+ {
+  "title": "Guitar + Tablature",
+  "category": "Solo",
+  "file": "02-Guitar_+_Tablature.mscx"
+ },
+ {
+  "title": "Guitar Tablature",
+  "category": "Solo",
+  "file": "03-Guitar_Tablature.mscx"
+ },
+ {
+  "title": "Piano",
+  "category": "Solo",
+  "file": "04-Piano.mscx"
+ },
+ {
+  "title": "Jazz Lead Sheet",
+  "category": "Jazz",
+  "file": "01-Jazz_Lead_Sheet.mscx"
+ },
+ {
+  "title": "Big Band",
+  "category": "Jazz",
+  "file": "02-Big_Band.mscx"
+ },
+ {
+  "title": "Jazz Combo",
+  "category": "Jazz",
+  "file": "03-Jazz_Combo.mscx"
+ },
+ {
+  "title": "Rock Band",
+  "category": "Popular",
+  "file": "01-Rock_Band.mscx"
+ },
+ {
+  "title": "Bluegrass Band",
+  "category": "Popular",
+  "file": "02-Bluegrass_Band.mscx"
+ },
+ {
+  "title": "Concert Band",
+  "category": "Band and Percussion",
+  "file": "01-Concert_Band.mscx"
+ },
+ {
+  "title": "Small Concert Band",
+  "category": "Band and Percussion",
+  "file": "02-Small_Concert_Band.mscx"
+ },
+ {
+  "title": "Brass Band",
+  "category": "Band and Percussion",
+  "file": "03-Brass_Band.mscx"
+ },
+ {
+  "title": "Marching Band",
+  "category": "Band and Percussion",
+  "file": "04-Marching_Band.mscx"
+ },
+ {
+  "title": "Small Marching Band",
+  "category": "Band and Percussion",
+  "file": "05-Small_Marching_Band.mscx"
+ },
+ {
+  "title": "Battery Percussion",
+  "category": "Band and Percussion",
+  "file": "06-Battery_Percussion.mscx"
+ },
+ {
+  "title": "Large Pit Percussion",
+  "category": "Band and Percussion",
+  "file": "07-Large_Pit_Percussion.mscx"
+ },
+ {
+  "title": "Small Pit Percussion",
+  "category": "Band and Percussion",
+  "file": "08-Small_Pit_Percussion.mscx"
+ },
+ {
+  "title": "European Concert Band",
+  "category": "Band and Percussion",
+  "file": "09-European_Concert_Band.mscx"
+ },
+ {
+  "title": "Classical Orchestra",
+  "category": "Orchestral",
+  "file": "01-Classical_Orchestra.mscx"
+ },
+ {
+  "title": "Symphony Orchestra",
+  "category": "Orchestral",
+  "file": "02-Symphony_Orchestra.mscx"
+ },
+ {
+  "title": "String Orchestra",
+  "category": "Orchestral",
+  "file": "03-String_Orchestra.mscx"
+ }
+]

@@ -1,0 +1,317 @@
+{
+ "basics": [
+  [
+   "C5 q",
+   "D5 q",
+   "E5 q",
+   "F5 q"
+  ]
+ ],
+ "mixed durations": [
+  [
+   "C5 8",
+   "C5 8",
+   "D5 q",
+   "E5 h"
+  ]
+ ],
+ "rests": [
+  [
+   "C5 q",
+   "r q",
+   "D5 q",
+   "r q"
+  ]
+ ],
+ "dotted": [
+  [
+   "C5 q.",
+   "D5 8",
+   "E5 q",
+   "F5 q"
+  ]
+ ],
+ "whole then quarter": [
+  [
+   "C5 w"
+  ],
+  [
+   "D5 q",
+   "r q",
+   "r h"
+  ]
+ ],
+ "overflow ties over the barline": [
+  [
+   "C5 q",
+   "C5 q",
+   "C5 q",
+   "D5 q tie>"
+  ],
+  [
+   "D5 q >tie",
+   "E5 h",
+   "r q"
+  ]
+ ],
+ "whole note from beat 3": [
+  [
+   "C5 h",
+   "D5 h tie>"
+  ],
+  [
+   "D5 h >tie",
+   "r h"
+  ]
+ ],
+ "sharp and flat": [
+  [
+   "C#5 q [sharp]",
+   "D5 q",
+   "Eb5 q [flat]",
+   "Eb5 q"
+  ]
+ ],
+ "chords": [
+  [
+   "C5 q",
+   "+E5 q",
+   "+G5 q",
+   "D5 q",
+   "+F5 q",
+   "r h"
+  ]
+ ],
+ "chord note below": [
+  [
+   "E5 q",
+   "+C6 q",
+   "r q",
+   "r h"
+  ]
+ ],
+ "octave up and down": [
+  [
+   "C6 q",
+   "D5 q",
+   "E5 q",
+   "r q"
+  ]
+ ],
+ "semitones": [
+  [
+   "C#5 q [sharp]",
+   "Db5 q [flat]",
+   "F#5 q [sharp]",
+   "r q"
+  ]
+ ],
+ "tie": [
+  [
+   "C5 q tie>",
+   "C5 q >tie",
+   "D5 q tie>",
+   "D5 q >tie"
+  ]
+ ],
+ "tie a chord": [
+  [
+   "C5 q tie>",
+   "+E5 q tie>",
+   "C5 q >tie",
+   "+E5 q >tie",
+   "r h"
+  ]
+ ],
+ "overwrite a half with a quarter": [
+  [
+   "G4 q",
+   "C5 q",
+   "E5 h"
+  ]
+ ],
+ "overwrite quarters with a half": [
+  [
+   "G5 h",
+   "E5 q",
+   "F5 q"
+  ]
+ ],
+ "move the cursor back": [
+  [
+   "C5 q",
+   "D5 q",
+   "G5 q",
+   "F5 q"
+  ]
+ ],
+ "closest octave": [
+  [
+   "C5 q",
+   "G4 q",
+   "C5 q",
+   "G4 q"
+  ],
+  [
+   "B4 q",
+   "F4 q",
+   "A4 q",
+   "D5 q"
+  ]
+ ],
+ "short values": [
+  [
+   "C5 16",
+   "C5 16",
+   "C5 32",
+   "C5 32",
+   "C5 64",
+   "C5 64",
+   "r 32",
+   "r q",
+   "r h"
+  ]
+ ],
+ "undo": [
+  [
+   "C5 q",
+   "E5 q",
+   "r h"
+  ]
+ ],
+ "second voice": [
+  [
+   "C5 q",
+   "D5 q",
+   "E5 q",
+   "F5 q",
+   "v2 G4 q",
+   "v2 A4 q",
+   "v2 r h"
+  ]
+ ],
+ "second voice from beat 3": [
+  [
+   "C5 q",
+   "D5 q",
+   "E5 q",
+   "F5 q",
+   "v2 G4 q",
+   "v2 r q"
+  ]
+ ],
+ "delete a selection": [
+  [
+   "r bar"
+  ],
+  [
+   "G5 q",
+   "r q",
+   "r h"
+  ]
+ ],
+ "rest durations": [
+  [
+   "r 8",
+   "C6 8",
+   "r q.",
+   "D6 q."
+  ]
+ ],
+ "off-beat notes": [
+  [
+   "C6 8",
+   "D6 q",
+   "E6 q",
+   "F6 q",
+   "r 8"
+  ]
+ ],
+ "accidental then repeat in the bar": [
+  [
+   "F#6 q [sharp]",
+   "F#6 q",
+   "F6 q [natural]",
+   "F6 q"
+  ]
+ ],
+ "key signature applies": [
+  [
+   "F#6 q",
+   "C6 q",
+   "F#6 q",
+   "F6 q [natural]"
+  ]
+ ],
+ "accidental ends with the bar": [
+  [
+   "C#6 w [sharp]"
+  ],
+  [
+   "C6 q",
+   "r q",
+   "r h"
+  ]
+ ],
+ "3/4 quarter": [
+  [
+   "C6 q",
+   "r q",
+   "r q"
+  ]
+ ],
+ "3/4 eighth": [
+  [
+   "C6 8",
+   "r 8",
+   "r q",
+   "r q"
+  ]
+ ],
+ "6/8 eighth": [
+  [
+   "C6 8",
+   "r 8",
+   "r 8",
+   "r q",
+   "r 8"
+  ]
+ ],
+ "6/8 quarter": [
+  [
+   "C6 q",
+   "r 8",
+   "r q",
+   "r 8"
+  ]
+ ],
+ "6/8 dotted quarter": [
+  [
+   "C6 q.",
+   "D6 8",
+   "r 8",
+   "r 8"
+  ]
+ ],
+ "2/4 quarter": [
+  [
+   "C6 q",
+   "r q"
+  ]
+ ],
+ "2/4 eighth": [
+  [
+   "C6 8",
+   "r 8",
+   "r q"
+  ]
+ ],
+ "bass clef": [
+  [
+   "C3 q",
+   "D3 q",
+   "G3 q",
+   "r q"
+  ]
+ ]
+}
