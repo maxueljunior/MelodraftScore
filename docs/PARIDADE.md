@@ -2,21 +2,27 @@
 
 **Objetivo, definido pelo dono do projeto em 2026-11-05:** o app tem que ter todas as funções do MuseScore Studio 4.7.6, exatamente iguais, na web. Não é um visualizador nem um subconjunto.
 
-Este arquivo é o ponto de partida de toda sessão. Para retomar o trabalho: `/clear`, depois `/continuar`.
+Este arquivo é o ponto de partida de toda sessão e de todo agente. Para o trabalho seguir sozinho, item após item: `/orquestrar` (ver "Modo automático"). Para fazer um item só, nesta conversa: `/continuar`.
 
 ## Próximo passo
 
 **Fase atual, definida pelo dono do projeto em 2026-11-05: um protótipo para validar a ideia.** A ideia é usar o MuseScore de qualquer lugar, pelo navegador, e tem que ser o mesmo app, com as mesmas funções. Por isso o trabalho vai para a **versão WebAssembly**. A versão com Verovio fica parada, sem ser apagada; o próximo item dela seria os modos de inserção e por duração (`docs/note-input-plan.md`, "Not done yet").
 
-Ordem do protótipo, um item por sessão:
+Já feito no protótipo:
 
-1. **Medir o carregamento.** *Simulação feita em 2026-11-05* (`docs/EVIDENCE.md`, seção 8, "Load time, memory and key response"): com 4G rápida e processador 4× mais lento, o app fica pronto em 120 s como é servido hoje e em 49 s com gzip; cada tecla aparece em cerca de 130 ms; a página usa uns 390 MB. **Falta abrir num celular e num tablet de verdade**, incluindo Safari no iPhone ou iPad se houver um. Não há aparelho ligado a este computador, então isso depende do usuário. Para testar na mesma rede Wi-Fi: `HOST=0.0.0.0 npm run dev:wasm` (o servidor manda gzip, que é o que o navegador aceita por http) e abrir `http://<endereço deste computador>:8091` no aparelho. Por http, salvar vira download e a área de transferência muda; para tudo funcionar é preciso HTTPS (por exemplo, `tailscale serve`, se o aparelho tiver Tailscale).
-2. **Reduzir o download.** *Feito em 2026-11-05* (`docs/EVIDENCE.md`, seção 8, "Smaller download and browser cache"): sem os nomes de função e com Brotli, o download caiu de 104 MB para 21,8 MB, e o app fica pronto em 38,5 s com 4G rápida e processador 4× mais lento (antes eram 120 s, ou 49 s com gzip). Na segunda visita só 2 KB são baixados e o app fica pronto em 13 s. Por http num endereço de rede o Chrome só aceita gzip (31,1 MB). Numa janela anônima o `.wasm` é baixado de novo a cada visita.
-3. **Áudio e reprodução (próximo):** investigar por que `MuseAudio.js` não é gerado e o que falta para tocar a partitura. É o item mais pesado; se não couber no navegador, perguntar ao usuário. Começar por `src/web/` e pelo `CMakeLists` do módulo de áudio na tag `v4.7.6`, e pelo `audioworker.js` e `audio_worklet_processor.js` que já estão em `distr/`.
-4. **Abrir e salvar arquivos do computador** do usuário, e conferir os menus File, Edit e View contra o app real (lista em `docs/EVIDENCE.md`, seção 8, "Saving, menus and shortcuts").
-5. **Antes de mostrar a outras pessoas:** a lista "Antes de publicar a versão WebAssembly", abaixo.
+- **Medir o carregamento,** em simulação, em 2026-11-05 (`docs/EVIDENCE.md`, seção 8, "Load time, memory and key response"). O teste em aparelhos de verdade ficou para o fim, no item 4.
+- **Reduzir o download,** em 2026-11-05 (`docs/EVIDENCE.md`, seção 8, "Smaller download and browser cache"). Sem os nomes de função e com Brotli, o download caiu de 104 MB para 21,8 MB, e o app fica pronto em 38,5 s com 4G rápida e processador 4× mais lento (antes eram 120 s, ou 49 s com gzip). Na segunda visita só 2 KB são baixados e o app fica pronto em 13 s. Por http num endereço de rede o Chrome só aceita gzip (31,1 MB). Numa janela anônima o `.wasm` é baixado de novo a cada visita.
 
-"De qualquer lugar" inclui celular, tablet e computador. **Decisão pendente do usuário, depois do teste em aparelhos reais:** no celular, manter a mesma interface do computador (o mesmo app, mas apertado numa tela pequena) ou adaptar a disposição para toque e tela pequena, com as mesmas funções por baixo. Ainda a confirmar: quem vai testar e o que conta como validado.
+Ordem do que falta, um item por agente ou sessão:
+
+1. **Áudio e reprodução (próximo):** investigar por que `MuseAudio.js` não é gerado e o que falta para tocar a partitura. É o item mais pesado; se não couber no navegador, perguntar ao usuário. Começar por `src/web/` e pelo `CMakeLists` do módulo de áudio na tag `v4.7.6`, e pelo `audioworker.js` e `audio_worklet_processor.js` que já estão em `distr/`. Pode ser dividido em vários itens; nesse caso, escreva aqui os subitens.
+2. **Abrir e salvar arquivos do computador** do usuário, e conferir os menus File, Edit e View contra o app real (lista em `docs/EVIDENCE.md`, seção 8, "Saving, menus and shortcuts").
+3. **Antes de mostrar a outras pessoas:** a lista "Antes de publicar a versão WebAssembly", abaixo. Os agentes fazem o que é código e conferência. Publicar o site, o código ou qualquer coisa fora deste computador depende do usuário.
+4. **Por último, com o usuário: abrir num celular e num tablet de verdade.** Decisão do usuário em 2026-11-05: deixar para o fim. Incluir Safari no iPhone ou iPad, se houver. Não há aparelho ligado a este computador. Para testar na mesma rede Wi-Fi: `HOST=0.0.0.0 npm run dev:wasm` (o servidor manda gzip, que é o que o navegador aceita por http) e abrir `http://<endereço deste computador>:8091` no aparelho. Por http, salvar vira download e a área de transferência muda; para tudo funcionar é preciso HTTPS (por exemplo, `tailscale serve`, se o aparelho tiver Tailscale). Junto com esse teste, o usuário decide:
+   - no celular, manter a mesma interface do computador (o mesmo app, apertado numa tela pequena) ou adaptar a disposição para toque e tela pequena, com as mesmas funções por baixo;
+   - quem vai testar e o que conta como validado.
+
+O modo automático para quando chegar ao item 4.
 
 Rode uma tarefa pesada de cada vez. Para o build, use `memory-guard.ps1` junto, com caminhos absolutos, e confira `docker ps` depois de qualquer encerramento (`docker stop parity-build`). Se a memória estiver curta: `MEM_LIMIT=3g MEM_SWAP_LIMIT=5g JOBS=2 bash tools/engine-probe/rebuild.sh <nome>`.
 
@@ -44,15 +50,56 @@ Se `.cache/phase0/out/web` não existir, gere o build com `bash tools/engine-pro
 2. Veja como o original se comporta: leia o código da tag `v4.7.6` e, sempre que possível, grave o comportamento no app instalado.
 3. Implemente, teste e compare com o app real. "Igual" significa comparado com o app real, não parecido.
 4. Marque `[x]` em `docs/parity-actions.md` só depois dessa comparação. Registre o resultado em `docs/EVIDENCE.md`.
-5. Antes de parar, atualize "Próximo passo" e "Estado", e diga ao usuário para rodar `/clear` e `/continuar`.
+5. Antes de parar, atualize "Próximo passo" e "Estado".
 
 Regras:
 
 - **Falar em português** com o usuário.
-- **Avisar antes** de gravar no app real por teclado, porque isso toma o foco do teclado por minutos.
+- **Gravar no app real por teclado pode ser feito sem avisar.** Isso toma o teclado e o mouse por minutos. Decisão do usuário em 2026-11-05, para o modo automático. Feche o app e limpe depois, como diz a memória `musescore-oracle-testing`.
 - **Commit a cada item concluído,** com os testes passando, no branch `paridade`. O usuário autorizou isso em 2026-11-05. Não fazer push nem mexer em `main` sem ele pedir.
 - **Perguntar só** quando a decisão for mesmo do usuário, como apagar trabalho já feito ou aceitar uma exceção da lista abaixo.
 - **Ser franco no relatório:** dizer o que foi comparado com o app real, o que só seguiu o código-fonte e o que ficou diferente.
+
+## Modo automático
+
+Pedido do usuário em 2026-11-05: o trabalho segue sozinho, sem ele precisar rodar `/clear` e `/continuar` a cada item. Funciona como o runbook do projeto AgeOf:
+
+```
+ORQUESTRADOR (/orquestrar, sessão principal, contexto enxuto)
+  |-- para cada item de "Próximo passo", na ordem:
+  |     agente NOVO, com o contexto zerado -> faz UM item -> commit -> relatório curto
+  |-- PRONTO: o orquestrador resume para o usuário e abre o próximo agente
+  |-- BLOQUEADO ou PRECISA_DO_USUARIO: o orquestrador para e pergunta
+```
+
+**O agente executor** só conhece este arquivo, o repositório e o pedido do orquestrador. Ele:
+
+1. Lê este arquivo inteiro, pega o primeiro item não feito de "Próximo passo" e segue "Como trabalhar" e as regras acima.
+2. Faz **um** item, ou um subitem, se o item for grande demais para uma vez só. Nesse caso, escreve os subitens em "Próximo passo".
+3. Não pergunta nada ao usuário diretamente. Se precisar de uma decisão dele, para sem fazer a parte que depende dela e devolve a pergunta pronta, com as opções e uma recomendação.
+4. Antes de terminar: testes passando, `docs/EVIDENCE.md`, `docs/parity-actions.md`, "Próximo passo" e "Estado" atualizados, e commit no branch `paridade`. Encerra os servidores, navegadores e contêineres que abriu.
+5. Devolve só isto, em português, com até 15 linhas:
+
+```
+STATUS: PRONTO | BLOQUEADO | PRECISA_DO_USUARIO
+ITEM: <nome do item>
+COMMIT: <hash curto, ou "nenhum">
+FEITO: <1 a 3 linhas>
+COMPARADO COM O APP REAL: <o que foi, e o que não pôde ser>
+DIFERENTE: <o que ficou diferente do app real>
+PRÓXIMO: <o próximo item>
+PERGUNTA: <só se não for PRONTO: a pergunta exata, as opções e a recomendação>
+```
+
+**Tentativas:** se o mesmo problema falhar 3 vezes depois de investigar a causa, pare com BLOQUEADO e explique o que foi tentado.
+
+**Cuidados nesta máquina** (valem para todo agente):
+
+- **Shell:** um hook (RTK) reescreve os comandos. Um `grep` no shell pode voltar vazio com o texto presente, e encadeamentos com `|` podem travar. Use as ferramentas Grep e Read para buscar; rode comandos longos com `< /dev/null > log 2>&1` e leia o log. Barras invertidas em scripts dentro do comando se perdem: escreva o script num arquivo e rode. Não há Python nem `gh` no Windows; o Python está na imagem `parity-wasm:1`.
+- **Memória:** 15 GB, com pouca sobra se outros programas estiverem abertos. Uma tarefa pesada de cada vez. Nunca rode dois builds, nem um build junto com medições ou testes de navegador. Se o sistema encerrar processos por falta de memória, pare com BLOQUEADO em vez de reiniciar.
+- **Processos:** encerre só pelo PID que você abriu ou pela porta do projeto (8091, 8092, 8093). Nunca encerre todos os `node.exe` ou `chrome.exe`. Os contêineres de outros projetos, como `treta-m8-e2e`, não são deste projeto: não mexa neles. Um `MuseScore4.exe` aberto pode ser do usuário.
+- **App real:** antes de abrir o MuseScore com janela, faça backup de `%APPDATA%\MuseScore\MuseScore4.ini` e `%LOCALAPPDATA%\MuseScore\MuseScore4\recent_files.json`, e restaure depois. Pelo PowerShell, use `Start-Process ... -PassThru -Wait`, porque com `&` o comando volta antes de o arquivo ser escrito. O melhor oráculo para edições é digitar as mesmas teclas nos dois apps, salvar com `Ctrl+S` e comparar o `.mscx` (`tools/engine-probe/keys/`).
+- **Navegador:** para a versão WebAssembly, use o Chrome real (`channel: 'chrome'`). O navegador sem interface do Playwright não cola.
 
 ## Ferramentas
 
