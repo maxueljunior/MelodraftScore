@@ -392,6 +392,54 @@ Not tested:
 - Text editing with copy and paste, and Paste half, Paste double and Swap.
 - Autosave. It writes only to the in-memory file system, so it can't recover from a closed tab.
 
+### Load time, memory and key response (2026-11-05)
+
+**Status: measured in Chrome with a simulated network and a slowed-down processor. Not yet on a real phone or tablet.** Scripts: `tools/engine-probe/measure-load.mjs`, `summarize-load.mjs` and `probe-touch.mjs`. Reports are in `.cache/load/`, which is not under version control. All numbers are **[run]**, one run each.
+
+Setup: real Chrome 156, headless, software WebGL (SwiftShader), cold cache, on a Ryzen 7 7735HS with 15 GB. The network and processor limits come from the DevTools protocol (`Network.emulateNetworkConditions`, `Emulation.setCPUThrottlingRate`), with DevTools' presets: **fast 4G** 1.01 MB/s and 165 ms, **slow 4G** 0.18 MB/s and 563 ms. "gzip" is `COMPRESS=gzip` on our server, as an ordinary web host would send it; "raw" is how `npm run dev:wasm` serves today. Score: `rich-fixture.mscz` (44 KB), except where `goldberg` (119 pages) is named.
+
+| Run | Downloaded (MB) | `.wasm` downloaded (s) | App ready (s) | Score drawn after opening (s) | Ready + score (s) | Key to screen, median / max (ms) | Event Timing, median / max (ms) | Wasm memory (MB) | Page process, private (MB) | GPU process, private (MB) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| No limits, raw | 104.3 | 0.8 | 4.1 | 0.6 | 4.7 | 33 / 88 | 64 / 88 | 157 | 416 | 251 |
+| Fast 4G, CPU ×4, raw | 104.4 | 106.2 | 120.3 | 1.6 | 121.9 | 137 / 346 | 160 / 224 | 157 | 389 | 250 |
+| Fast 4G, CPU ×6, raw | 104.4 | 106.4 | 131.0 | 2.4 | 133.5 | 249 / 440 | 264 / 328 | 157 | 390 | 250 |
+| Slow 4G, CPU ×4, raw | about 104 | not recorded | 604.3 | 1.6 | 605.8 | 128 / 257 | 160 / 184 | 157 | 396 | 241 |
+| Fast 4G, CPU ×4, gzip | 32.9 | 34.9 | 49.3 | 1.6 | 50.9 | 124 / 322 | 144 / 224 | 157 | 387 | 250 |
+| Fast 4G, CPU ×6, gzip | 32.9 | 35.3 | 61.7 | 2.5 | 64.1 | 232 / 534 | 248 / 352 | 157 | 387 | 242 |
+| Slow 4G, CPU ×4, gzip | 32.9 | 190.1 | 204.2 | 1.6 | 205.8 | 128 / 256 | 152 / 200 | 157 | 390 | 250 |
+| No network limit, CPU ×4, gzip, `goldberg` | 32.8 | 1.5 | 16.1 | 32.6 | 48.7 | 178 / 616 | 200 / 312 | 325 | 558 | 241 |
+| Fast 4G, CPU ×6, gzip, phone screen (412×915, touch) | 32.9 | 35.2 | 62.1 | 2.4 | 64.5 | not typed | not typed | 188 | 417 | 272 |
+
+What the columns mean:
+
+- **App ready:** from the start of navigation to the app's `onLoaded`, when our "Open score" button turns on.
+- **Score drawn after opening:** from choosing the file to the last frame the app drew for it. "Ready + score" adds the two: a user who opens a score as soon as the app is ready.
+- **Key to screen:** for each of `Ctrl+Home n 5 c d e f g a Esc`, from the browser's `keydown` to the last WebGL draw call it caused. The app draws only in WebGL, so this is when the result is on its way to the screen. **Event Timing** is the browser's own measure of the same keys, to the next paint (the basis of Chrome's INP). The screenshots confirm the notes were entered.
+- **Memory:** the WebAssembly heap, and what Windows reports as private bytes for the page's renderer process and for the GPU process. The page process includes the heap.
+- In the slow 4G raw run the `.wasm` entry is missing from the browser's resource list (see the injected script below); the app started 592 s after navigation.
+
+What the numbers say:
+
+- **The download is the largest cost.** Raw, the 104 MB `.wasm` takes 106 s on fast 4G and about 10 minutes on slow 4G. With gzip it is 32.9 MB: 35 s and 190 s.
+- **The `.wasm` already compiles while it downloads.** The Emscripten loader calls `WebAssembly.instantiateStreaming`, and Qt's loader doesn't replace it (`config.qt.module` is unset) **[source]**. In every run MuseScore's first log line came 1.5 to 3 s after the download ended **[run]**. Item 2's "compile while downloading" is already done.
+- **Starting takes 14 s after the download with CPU ×4 and 25 to 26 s with ×6**, against 3 s with no limit. After the 1.5 to 3 s before MuseScore's first log line, a little under half is the modules' setup and a little over half is the QML main window: `GuiApp` logs "Detecting problems with graphics api" and waits for the first rendered frame before logging "No problems detected" (7 s at ×4, 12 to 13 s at ×6, 1.3 s with no limit). This is not a separate check that can be dropped: it is the time to the first frame **[source]**, `src/app/internal/guiapp.cpp`.
+- **Typing stays usable when slowed down:** a median of 124 to 137 ms per key with CPU ×4 and 232 to 249 ms with ×6, the slowest key 534 ms. With `goldberg` and ×4, the median is 178 ms and one key took 616 ms.
+- **Memory:** the WebAssembly heap is 157 MB with the small score and 325 MB with `goldberg`. The page process reaches about 390 to 560 MB, and the GPU process about 250 MB.
+- **No browser cache headers.** Our server sends no `Cache-Control`, `ETag` or `Last-Modified`, so a second visit may download everything again. Not measured.
+
+**Phone screen in Chrome's emulation** (`probe-touch.mjs`, 412×915 at 2.625×, touch): the app loads and draws, but the desktop layout is cramped. The palette panel takes about two thirds of the width and the score shows as a strip on the right. A tap reaches the app: tapping "Add palettes" opened its popup, a tap outside closed it, and a tap on "Clefs" expanded that palette. A tap on the staff scrolled the score with no visible selection, so selecting with a tap is **not confirmed**. The on-screen keyboard can't be tested in emulation.
+
+**Opened at a network address over plain http,** as a phone on the same Wi-Fi would see it (`http://phone.test:8092/`, mapped to this computer): the page is not a secure context. The app still loads, opens a score and takes taps, but `showSaveFilePicker` and `navigator.clipboard` are missing, so saving falls back to a download and Qt's clipboard path changes. The audio worklet fails to start (`Cannot read properties of undefined (reading 'addModule')`), on top of the missing `MuseAudio.js`. A real phone test needs HTTPS for these to work.
+
+**Injected script on this computer.** Kaspersky (`avp.exe`) injects `main.js?attr=…` into http pages, even on localhost, and it polls `from?get&nocache=…` every 2 s. It was present in every run. The requests are small, and the raw `.wasm` came in at the throttled rate (104 MB in 106 s, against 103 s expected), so the timings above are barely affected. They filled the browser's default list of 250 resource timings during the slow raw download; `measure-load.mjs` now enlarges it. The earlier localhost timings in this section were also taken with this software running.
+
+Not measured:
+
+- **A real phone or tablet**, including Safari on an iPhone or iPad. No device is connected to this computer, and `adb` isn't installed.
+- Real GPU rendering: all runs use software WebGL.
+- Repeat visits with a warm cache, Brotli, and a `.wasm` without function names (item 2).
+- More than one run per setting, so there is no spread.
+
 ### Known defects
 
 - No sound: `MuseAudio.js` returns 404, because it is a separate build that was not attempted. `PlaybackController::seek` asserts on every note.
@@ -400,7 +448,7 @@ Not tested:
 
 ### Not done
 
-- **Real download time.**
+- **Real download time on a real device.** Simulated on this computer; see "Load time, memory and key response".
 - **Why text widths differ, and whether they can be made equal.**
 
 REA could not help with the installed executable: `open_binary` works and confirms the SHA-256, but `binary_overview` and `search_strings` fail with `provider_unavailable`, because no provider here accepts PE files.
