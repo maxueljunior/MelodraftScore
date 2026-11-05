@@ -215,6 +215,100 @@ Most list filters share one rule, `CompareType::Contains` in
 - **Parser inputs not typed into the real app**, such as `-0` or `1,000`, follow the documented `QString::toUInt` rules.
 - **Panning positions** were compared by rule and by eye, not pixel by pixel. The two engines lay out differently.
 
+## 8. Can MuseScore itself run in the browser? (Phase 0, in progress)
+
+**Status on 2026-11-05: it builds, runs and lays out music at the same positions as the real app in 6 of the 8 test scores.** All of these are file exports, and the comparison turns off a web-only migration of pre-4.0 scores. The other 2 scores differ because of text fonts. No page image matches exactly, and in the page checked by eye the difference is in the text. The scripts are in `tools/engine-probe/`.
+
+Toolchain: Emscripten 4.0.7 and Qt 6.10.2 `wasm_singlethread`, the versions in upstream's `buildscripts/ci/linux/setup.sh` and `build_wasm.yml`. The installed `Qt6Core.dll` is also 6.10.2.0 **[binary]**.
+
+### Upstream's web target does not build at v4.7.6
+
+`MUSESCORE_BUILD_CONFIGURATION=app-web` stops at configure: `src/web/appshell/CMakeLists.txt:21` calls `declare_module`, which no longer exists **[run]**. The public GitHub API listed 9 runs of `build_wasm.yml`. The last `master` success was 2025-09-30, and the last success on any branch was 2026-01-08 **[run]**. The workflow's `pull_request` trigger is commented out **[source]**.
+
+### What it took to build and start
+
+`tools/engine-probe/overlay/` holds 29 changed files, copied over the tag before each build. One of them, `projectmigrator.cpp`, only adds the comparison switch described below. With `exportCurrent` and the import/export modules on, the build finishes (`ninja exit 0`) and no module had to be turned back off **[run]**. The `.wasm` with function names is 104,060,180 bytes, 32,619,811 with `gzip -9` **[run]**. The log also shows `failed coped ... MS Basic.sf3` **[run]**. The build sets `MUE_DOWNLOAD_SOUNDFONT=OFF`, which is the likely reason, but that was not confirmed.
+
+| Problem | Where |
+|---|---|
+| Removed CMake macro | `src/web/appshell/CMakeLists.txt` |
+| Web classes behind their interfaces | `webinteractive`, `webaudiodriver`, `websoundfontcontroller` |
+| Global dependency injection replaced by contexts | `src/web/appshell`, `src/web/appjs` |
+| `QProcess` and `QSslSocket` do not exist on WebAssembly | `engraving/api/v1/util`, `app/main.cpp` |
+| Cloud "convert to score" service called with no implementation: crash on start | `project/projectmodule.cpp` |
+| `src/app` used the desktop shell's headers with the web shell's objects: wrong vtable, crash on start | `guiapp`, `appfactory` |
+| Window left at 1% opacity; `HEAPU8` no longer exported | `guiapp.cpp`, `SetupQt6.cmake` |
+
+Everything else compiled without changes, including `engraving`, `notation`, `notationscene`, `palette` and `inspector` **[run]**.
+
+### What was observed
+
+All in headless Chromium with software rendering, served from localhost. Fixture: `tests/fixtures/rich-fixture.mscz`.
+
+| What | Result | Tag |
+|---|---|---|
+| `.wasm` without import/export modules or function names | 81,121,685 bytes, 29,834,843 with `gzip -9` | **[run]** |
+| App ready, with function names (94 MB), no network delay | About 3 s | **[run]** |
+| The call that opens the 44 KB fixture | 376 ms, and the file's size is not representative | **[run]** |
+| WebAssembly memory after typing | 157 MB | **[run]** |
+| Toolbars, palette list, Layout and Properties tabs, score | Drawn | **[run]**, by eye |
+| `n`, `5`, `c`, `d`, `e`, `f` | Reach `note-input-by-note-name`, `pad-note-4`, `note-c`...; layout recalculates and the tab shows `*current` | **[run]** |
+
+### Comparison with the real app
+
+The installed MuseScore Studio 4.7.6 (`-o`) and the web build (`exportCurrent`) exported the same scores. All numbers here are **[run]**. In the table below the web build does not migrate pre-4.0 scores, to match `-o` (`NO_MIGRATION=1` for `web-export.mjs`). Reports are in `.cache/phase0/cmp/`, which is not under version control.
+
+| Score | Saved by | `.mpos` identical | `.spos` identical | `.musicxml` lines that differ |
+|---|---|---|---|---|
+| `base` | 4.7.6 | 100 of 100 | 100 of 100 | 0 of 937 |
+| `search-fixture` | 4.7.6 | 40 of 40 | 157 of 157 | 0 of 3,618 |
+| `All_Dudes` | 2.0.2 | 37 of 37 | 200 of 200 | 0 of 4,150 |
+| `Reunion` | 3.0.0 | 23 of 23 | 158 of 158 | 0 of 5,459 |
+| `Triumph` | 2.0.2 | 81 of 81 | 357 of 357 | 1 of 5,329 |
+| `goldberg` (119 pages) | 2.1.0 | 990 of 990 | 11,123 of 11,123 | 0 of 279,686 |
+| `rich-fixture` | 4.7.6 | 3 of 8, off by up to 12 | 3 of 25, off by up to 12 | 39 of 890 |
+| `Amazing_grace` | 2.0.2 | 0 of 17, off by up to 264 | 0 of 65, off by up to 780 | 348 of 3,517 |
+
+Playback events matched in all of these. The `Triumph` line that differs is the `default-y` of a coda (1.75 in the real app, 7.57 on the web).
+
+Each difference was traced with a test:
+
+| Cause | Test | Result |
+|---|---|---|
+| The web build migrates pre-4.0 scores without asking; `-o` does not. Upstream does this on purpose: `projectmigrator.cpp` skips the dialog when synchronous dialogs aren't available | A switch for this comparison (`__parityNoMigration`) | Before: 0 identical in `All_Dudes`, `Reunion`, `Triumph`. After: all identical. `goldberg` was only exported with the switch on; the empty `goldberg-119` files from the run without it were not investigated |
+| Width of the instrument name in `rich-fixture`, which moves the system's left margin | Name removed in both apps (`rich-noname`) | 8 of 8 and 25 of 25 identical, 0 MusicXML lines differ |
+| The `♭` in that name | Replaced with `b` in both apps (`rich-noflat`) | Still off by 12. **This suspicion was wrong** |
+| Times New Roman, a Windows font, in `Amazing_grace` | Replaced with Edwin in both apps (`amazing-edwin`) | Largest offset falls from 780 to 12. Still not identical, and the offset is the same size as the instrument name's. That link was not tested |
+
+Text is the difference that remains:
+
+- **Text width:** `QFontProvider` measures text with `QFontMetricsF` **[source]**. Why the widths differ was not established. The two builds use different platforms, so a different Qt font engine is the likely reason, but this is not confirmed.
+- **Pixels:** no page matches exactly at the real app's resolution. On the 11 pages of the 5 smaller scores whose positions match, between 851 and 270,851 of 134,640,000 pixels change. The image of `Reunion`, page 1, shows the difference only in text. Other pages weren't checked by eye. Pixels and SVG of `goldberg` weren't compared on this build.
+- **SVG:** most lines change position, so the drawing order differs too, and its effect wasn't measured. Compared as sets of lines, the differences in `All_Dudes`, `Reunion` and `Triumph` are in text classes and a few line elements with labels (hairpin, ottava, volta, glissando). The cause in those line elements wasn't checked. `base` and `search-fixture` differ only in text classes and rehearsal marks.
+
+Not compared at all: what the real app's dialog does to a pre-4.0 score, how the score looks on screen, and any interactive behavior beyond the keys listed under "What was observed".
+
+**Time to open on the web**, on localhost: 181 ms to 524 ms for the 7 smaller scores, and about 4 s to 5 s for `goldberg` (153 KB, 119 pages).
+
+### `src/engraving` without Qt
+
+Upstream's `tools/check_build_without_qt` was built with Emscripten and no Qt (`build-noqt.sh`) **[run]**. 445 of 447 steps ran, and `libengraving.a` (34.7 MB) was produced. One file failed: `exportmusicxml.cpp:6033` uses `ushort`, a Qt type, so the test program did not link and nothing was run. Its font provider is a stub, so a real layout would still need a real font provider, and text width is exactly where the two apps differ.
+
+### Known defects
+
+- The six menu titles are drawn as empty boxes.
+- Shortcuts for `action://undo`, `redo`, `cut`, `copy`, `paste`, `delete` and `cancel` are ignored at startup. After `Escape` and `Ctrl+Z`, the log shows no action, and the screenshot taken after `Escape` still shows note input on.
+- No sound: `MuseAudio.js` returns 404, because it is a separate build that was not attempted. `PlaybackController::seek` asserts on every note.
+- `preferences` still includes the desktop `IAppShellConfiguration`, so the same vtable mismatch can crash the preferences dialog. Not run.
+- Turned off by upstream's web configuration: accessibility, docking panels, MIDI, workspaces, plugins (extensions), languages, cloud and printing. The import/export modules were also off upstream; the overlay turns them on.
+
+### Not done
+
+- **Real download time.**
+- **Why text widths differ, and whether they can be made equal.**
+
+REA could not help with the installed executable: `open_binary` works and confirms the SHA-256, but `binary_overview` and `search_strings` fail with `provider_unavailable`, because no provider here accepts PE files.
+
 ## Reproducing this
 
 ```bash

@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Port of upstream src/web/appshell/CMakeLists.txt (v4.7.6) to muse_create_module.
+# Upstream still calls declare_module(), which no longer exists, so the app-web
+# configuration cannot even be configured at that tag.
+
+muse_create_module(appshell)
+
+muse_module_add_qrc(appshell appshell.qrc)
+
+target_sources(appshell PRIVATE
+    appshellmodule.cpp
+    appshellmodule.h
+    iappshellconfiguration.h
+    appshelltypes.h
+    internal/applicationuiactions.cpp
+    internal/applicationuiactions.h
+    internal/appshellconfiguration.cpp
+    internal/appshellconfiguration.h
+    internal/applicationactioncontroller.cpp
+    internal/applicationactioncontroller.h
+    internal/istartupscenario.h
+    internal/startupscenario.cpp
+    internal/startupscenario.h
+    view/appmenumodel.cpp
+    view/appmenumodel.h
+    view/notationpagemodel.cpp
+    view/notationpagemodel.h
+    view/notationstatusbarmodel.cpp
+    view/notationstatusbarmodel.h
+    view/navigableappmenumodel.cpp
+    view/navigableappmenumodel.h
+)
+
+target_link_libraries(appshell PRIVATE
+    muse::ui
+    muse::uicomponents
+    Qt::Quick
+)
+
+find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
+target_link_libraries(appshell PRIVATE Qt6::GuiPrivate)

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Runs on the host (Git Bash): rebuilds in Docker, copies the output, then tries starting it.
+# Usage: bash tools/engine-probe/rebuild.sh <run name>
+# Expects serve.mjs already running on port 8091, serving .cache/phase0/out/web.
+set -u
+RUN="$1"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd -W)"
+P="$ROOT/.cache/phase0"
+LOG=".cache/phase0/build-$RUN.log"
+cd "$ROOT" || exit 1
+
+# The memory cap makes a shortage kill one compiler inside the container, not processes on the host.
+MSYS_NO_PATHCONV=1 docker run --rm --name parity-build --memory="${MEM_LIMIT:-5g}" --memory-swap="${MEM_SWAP_LIMIT:-7g}" -e JOBS="${JOBS:-4}" \
+    -e EXTRA_LINK_FLAGS="${EXTRA_LINK_FLAGS---profiling-funcs}" \
+    -v parity-ms:/work -v "$ROOT/tools/engine-probe:/probe:ro" \
+    parity-wasm:1 bash /probe/build-app-web.sh < /dev/null > "$LOG" 2>&1
+echo "docker exit $?" >> "$LOG"
+
+MSYS_NO_PATHCONV=1 docker run --rm -v parity-ms:/work -v "$P/out:/out" parity-wasm:1 \
+    bash -c 'rm -rf /out/web && mkdir -p /out/web && cp -r /work/ms/build.artifacts/. /out/web/' < /dev/null >> "$LOG" 2>&1
+
+node tools/engine-probe/diag-start.mjs ".cache/phase0/$RUN" http://localhost:8091/viewer.html "${WAIT_SECONDS:-30}" < /dev/null >> "$LOG" 2>&1
+echo "probe exit $?" >> "$LOG"

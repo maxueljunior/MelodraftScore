@@ -6,7 +6,15 @@ Este arquivo é o ponto de partida de toda sessão. Para retomar o trabalho: `/c
 
 ## Próximo passo
 
-**Fase 0: decidir o motor de gravura.** Faça isto antes de qualquer outra frente, porque o resultado muda o que vale a pena escrever nas outras fases.
+**Aguardando a decisão do usuário sobre o motor da Fase 0.** A pergunta foi feita em 2026-11-05: usar o próprio MuseScore compilado para WebAssembly no lugar do Verovio? Não comece as Fases 1 a 8 nem apague código antes da resposta.
+
+Se a resposta for sim:
+
+1. Planeje a troca em etapas, sem apagar o código em TypeScript até o novo caminho o substituir.
+2. Comece pelo caminho do arquivo, nesta ordem: migração de partituras antigas com pergunta ao usuário, largura de texto igual à do app real e fontes do sistema.
+3. Depois corrija os defeitos conhecidos: menus vazios, atalhos ignorados e áudio (`docs/EVIDENCE.md`, seção 8).
+
+Rode uma tarefa pesada de cada vez. Para o build, use `memory-guard.ps1` junto, e confira `docker ps` depois de qualquer encerramento (`docker stop parity-build`).
 
 ## Como trabalhar
 
@@ -31,23 +39,30 @@ Regras:
 | Código do original | Clone em `.cache/ms` (fora do controle de versão). Ler com `git -C .cache/ms show HEAD:<caminho>`. Se não existir: `git clone --filter=blob:none --no-checkout --depth 1 --branch v4.7.6 https://github.com/musescore/MuseScore.git .cache/ms` |
 | Resultado real sem janela | `"C:\Program Files\MuseScore 4\bin\MuseScore4.exe" -o saida.musicxml entrada.mscz` |
 | Gravar o comportamento da interface | `tools/record-note-input.ps1` é o modelo. O que limpar depois está na memória `musescore-oracle-testing` |
-| Inspecionar o executável | MCP `rea`. Não há decompilador de Windows configurado |
+| Compilar o MuseScore para WebAssembly | `tools/engine-probe/`: imagem Docker `parity-wasm:1`, volume `parity-ms`, `rebuild.sh` |
+| Inspecionar o executável | MCP `rea`: abre o `.exe` e confere o SHA-256, mas strings, símbolos e descompilação falham, porque nenhum provedor aceita PE aqui. `inspect_wasm_artifact` precisa de WABT, que não está configurado |
 | Documentação de bibliotecas (Verovio, Vite, Playwright...) | MCP `context7` |
 | Testes | `npm test` e `npm run test:e2e`. Os cuidados com o shell estão na memória `rtk-shell-pipes` |
 
 ## Fases
 
-### Fase 0: motor de gravura (próxima)
+### Fase 0: motor de gravura (investigação concluída, decisão pendente)
 
 Hoje o Verovio desenha as notas, então o desenho nunca será exatamente igual ao do MuseScore. As 416 ações de notação também estariam sendo reescritas uma a uma em TypeScript.
 
-O código do MuseScore tem um alvo web próprio, em `src/web/`, com Qt para WebAssembly e Emscripten. Ninguém testou ainda até onde ele vai. Investigar e responder:
+O código do MuseScore tem um alvo web próprio, em `src/web/`, com Qt para WebAssembly e Emscripten. Respostas até agora (detalhes em `docs/EVIDENCE.md`, seção 8):
 
-- [ ] O que `src/web/` compila hoje, e o que ele já faz (só ver, ou também editar)?
-- [ ] Dá para compilar `src/engraving` para WebAssembly sem a interface Qt? Qual o tamanho do download e o tempo para abrir uma partitura?
-- [ ] O que fazer com o código atual em TypeScript, incluindo a entrada de notas?
+- [x] **O que `src/web/` compila hoje, e o que ele já faz?** Na tag `v4.7.6`, nada: a configuração falha. Com 29 arquivos alterados (`tools/engine-probe/overlay/`), o app inteiro compila e abre no Chromium, com partitura, entrada de notas e recálculo do layout. Não é só um visualizador.
+- [x] **Dá para compilar `src/engraving` para WebAssembly sem Qt?** Sim, a biblioteca compila (`libengraving.a`, 34,7 MB). O programa de teste não linkou, porque `exportmusicxml.cpp` usa um tipo do Qt, e nada foi executado. Ainda faltaria um provedor de fontes real.
+- [x] **Tamanho e tempo (versão com Qt e com os módulos de importação e exportação):** `.wasm` de 104 MB, 32,6 MB com gzip, ainda com os nomes de função. Em localhost, `goldberg` (119 páginas) abriu em 4 a 5 s, e as outras em até 524 ms. Falta medir com rede real.
+- [x] **É igual ao app real?** Nas posições, sim em 6 das 8 partituras, incluindo as 119 páginas de `goldberg`, desde que a migração automática esteja desligada. As outras 2 diferem por causa de fontes e largura de texto. Nenhuma página é idêntica em pixels. Na única conferida a olho, a diferença está no texto. Só exportações de arquivo foram comparadas, não a tela nem a interação.
+- [ ] **O que fazer com o código atual em TypeScript?** Depende da decisão do usuário. Nada foi apagado.
 
-Escrever a resposta e a recomendação aqui. Se a recomendação for trocar de motor, **perguntar ao usuário antes de descartar qualquer coisa**.
+**Recomendação:** trocar o Verovio pelo próprio MuseScore compilado para WebAssembly. A música sai nas mesmas posições do app real, o que o Verovio nunca daria, e a notação, as paletas e o inspetor passam a vir do código original, em vez de serem reescritos. Os custos são o download grande, a interface desenhada em canvas (sem HTML) e a necessidade de manter o patch a cada versão do MuseScore. A largura de texto pode não chegar a ser idêntica à do app no Windows; a causa ainda não foi investigada.
+
+**O alvo web não dá paridade sozinho.** Ainda faltam, entre outros: painéis encaixáveis, acessibilidade, MIDI, espaços de trabalho, plugins e áudio (`MuseAudio.js` não é gerado). Os menus aparecem vazios, e os atalhos de desfazer, copiar, colar e `Esc` são ignorados.
+
+Se a recomendação final for trocar de motor, **perguntar ao usuário antes de descartar qualquer coisa**.
 
 ### Fase 1: terminar a entrada de notas
 
@@ -96,6 +111,7 @@ Estes itens podem não ser possíveis em um navegador, ou não dependem só de c
 Atualizado em 2026-11-05.
 
 - **Feito:** Find / Go to, abrir e salvar MusicXML, parte das paletas, instrumentos, modelos, entrada de notas básica.
-- **Testes:** 175 de unidade (1 pulado porque depende de arquivo ausente) e 31 de navegador passando.
+- **Fase 0:** investigação concluída, aguardando a decisão do usuário. O código do app em `src/` não mudou.
+- **Testes:** 175 de unidade (1 pulado porque depende de arquivo ausente) e 31 de navegador passando em 2026-11-05.
 - **Ações:** o total marcado está no topo de `docs/parity-actions.md`.
 - **Tamanho real:** isto é trabalho para muitas sessões. A gravura, a reprodução e os formatos de arquivo são projetos grandes por si só.
