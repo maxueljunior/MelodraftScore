@@ -15,7 +15,12 @@ Já feito no protótipo:
 
 Ordem do que falta, um item por agente ou sessão:
 
-1. **Áudio e reprodução (próximo):** investigar por que `MuseAudio.js` não é gerado e o que falta para tocar a partitura. É o item mais pesado; se não couber no navegador, perguntar ao usuário. Começar por `src/web/` e pelo `CMakeLists` do módulo de áudio na tag `v4.7.6`, e pelo `audioworker.js` e `audio_worklet_processor.js` que já estão em `distr/`. Pode ser dividido em vários itens; nesse caso, escreva aqui os subitens.
+1. **Áudio e reprodução,** dividido em subitens:
+   - [x] **1a. Gerar o `MuseAudio.js` e tocar a partitura** (2026-11-05, `docs/EVIDENCE.md`, seção 8, "Audio and playback"). O motor de áudio é um projeto CMake separado (`src/web/audioengine`), que o `rebuild.sh` agora compila com `build-audio.sh`. Espaço toca do início e pausa; o som de `rich-fixture` bate com a exportação de áudio do app real (volume 0,08 dB de diferença, alturas com mediana 0,9998).
+   - [ ] **1b (próximo). Reprodução a partir de uma seleção e durante a edição:** tocar a partir da nota selecionada, clicar em notas durante a reprodução (a antiga nota sobre `PlaybackController::seek` não apareceu mais, mas não foi testada), ouvir a nota ao editar (`toggle-hear-playback-when-editing`), voltar ao início, e gravar a reprodução ao vivo do app real para comparar o cursor e o tempo, não só a exportação. Testar com mais partituras (repetições, mudanças de andamento, percussão).
+   - [ ] **1c. Barra de reprodução:** loop e marcadores de loop, metrônomo, contagem inicial, tocar repetições, tocar cifras, andamento.
+   - [ ] **1d. Mixer e configuração de reprodução** (`playback-setup`, sons por instrumento) e o `audiosettings.json` salvo igual ao do app real. Aqui entram as exceções MuseSounds e VST: investigar e perguntar ao usuário.
+   - [ ] **1e. Custo do som no carregamento:** a fonte de som `MS Basic.sf3` soma 51 MB ao download, baixados assim que o app abre, e fica pelo menos duas vezes na memória. Medir com `measure-load.mjs` e ver se dá para baixar só no primeiro clique ou guardar em cache. Se a solução mudar o som (outra fonte menor, por exemplo), perguntar ao usuário.
 2. **Abrir e salvar arquivos do computador** do usuário, e conferir os menus File, Edit e View contra o app real (lista em `docs/EVIDENCE.md`, seção 8, "Saving, menus and shortcuts").
 3. **Antes de mostrar a outras pessoas:** a lista "Antes de publicar a versão WebAssembly", abaixo. Os agentes fazem o que é código e conferência. Publicar o site, o código ou qualquer coisa fora deste computador depende do usuário.
 4. **Por último, com o usuário: abrir num celular e num tablet de verdade.** Decisão do usuário em 2026-11-05: deixar para o fim. Incluir Safari no iPhone ou iPad, se houver. Não há aparelho ligado a este computador. Para testar na mesma rede Wi-Fi: `HOST=0.0.0.0 npm run dev:wasm` (o servidor manda gzip, que é o que o navegador aceita por http) e abrir `http://<endereço deste computador>:8091` no aparelho. Por http, salvar vira download e a área de transferência muda; para tudo funcionar é preciso HTTPS (por exemplo, `tailscale serve`, se o aparelho tiver Tailscale). Junto com esse teste, o usuário decide:
@@ -108,7 +113,8 @@ PERGUNTA: <só se não for PRONTO: a pergunta exata, as opções e a recomendaç
 | Código do original | Clone em `.cache/ms` (fora do controle de versão). Ler com `git -C .cache/ms show HEAD:<caminho>`. Se não existir: `git clone --filter=blob:none --no-checkout --depth 1 --branch v4.7.6 https://github.com/musescore/MuseScore.git .cache/ms` |
 | Resultado real sem janela | `"C:\Program Files\MuseScore 4\bin\MuseScore4.exe" -o saida.musicxml entrada.mscz` |
 | Gravar o comportamento da interface | `tools/record-note-input.ps1` é o modelo. O que limpar depois está na memória `musescore-oracle-testing` |
-| Compilar o MuseScore para WebAssembly | `tools/engine-probe/`: imagem Docker `parity-wasm:1`, volume `parity-ms`, `rebuild.sh` |
+| Compilar o MuseScore para WebAssembly | `tools/engine-probe/`: imagem Docker `parity-wasm:1`, volume `parity-ms`, `rebuild.sh` (o app e depois o motor de áudio, `build-audio.sh`, que também pode rodar sozinho em cerca de um minuto; copie o `MuseAudio.js` de `build.artifacts` para `.cache/phase0/out/web`) |
+| Conferir o som da versão WebAssembly | `tools/engine-probe/probe-audio.mjs` (abre a partitura, clica, toca com Espaço, mede o nível, grava `record.wav` e o tráfego RPC entre o app e o motor) e `compare-audio.mjs` (compara com `MuseScore4.exe -o x.wav`: início, duração, volume ao longo do tempo e alturas) |
 | Inspecionar o executável | MCP `rea`: abre o `.exe` e confere o SHA-256, mas strings, símbolos e descompilação falham, porque nenhum provedor aceita PE aqui. `inspect_wasm_artifact` precisa de WABT, que não está configurado |
 | Documentação de bibliotecas (Verovio, Vite, Playwright...) | MCP `context7` |
 | Comparar teclas e salvamento na versão WebAssembly | `tools/engine-probe/keys/`: `run-real.ps1` (app real), `run-web.mjs` (Chrome), `compare.mjs` (compara os `.mscz`) e `check-save.mjs` (caminhos de salvar e menus). Use o Chrome real: o navegador sem interface do Playwright não cola |
@@ -132,7 +138,7 @@ O código do MuseScore tem um alvo web próprio, em `src/web/`, com Qt para WebA
 
 **Custos da versão WebAssembly:** o download grande, a interface desenhada em canvas (sem HTML) e a necessidade de manter o patch a cada versão do MuseScore. A largura de texto pode não chegar a ser idêntica à do app no Windows; a causa ainda não foi investigada. **Custo de manter as duas:** cada função da versão com Verovio continua sendo reescrita à mão, e o desenho das notas dela nunca será exatamente igual ao do app real.
 
-**O alvo web não dá paridade sozinho.** Ainda faltam, entre outros: painéis encaixáveis, acessibilidade, MIDI, espaços de trabalho, plugins e áudio (`MuseAudio.js` não é gerado), além de vários itens de menu.
+**O alvo web não dá paridade sozinho.** Ainda faltam, entre outros: painéis encaixáveis, acessibilidade, MIDI, espaços de trabalho, plugins e boa parte da reprodução (o som em si já funciona desde o item 1a), além de vários itens de menu.
 
 Se a recomendação final for trocar de motor, **perguntar ao usuário antes de descartar qualquer coisa**.
 
@@ -185,7 +191,8 @@ Atualizado em 2026-11-05.
 - **Feito:** Find / Go to, abrir e salvar MusicXML, parte das paletas, instrumentos, modelos, entrada de notas básica e quiálteras na entrada de notas (Ctrl+2 a Ctrl+9: 25 de 25 cenários iguais ao app real; detalhes em `docs/EVIDENCE.md`, seção 5).
 - **Fase 0:** concluída. As duas versões abrem a mesma partitura no navegador, e o código em `src/` não mudou.
 - **Versão WebAssembly:** salva, e os menus e os atalhos de desfazer, refazer, copiar, recortar, colar, excluir e `Esc` funcionam. Com as mesmas teclas, o `.mscx` salvo é igual ao do app real em 14 de 14 cenários. Só o Chrome foi testado. As diferenças e o que não foi testado estão em `docs/EVIDENCE.md`, seção 8.
+- **Som da versão WebAssembly (2026-11-05):** toca do início com Espaço e pausa, com o mesmo som da exportação de áudio do app real em `rich-fixture`. O resto da reprodução está nos subitens 1b a 1e.
 - **Carregamento da versão WebAssembly (simulado, 2026-11-05):** download de 21,8 MB com Brotli. O app fica pronto em 38,5 s com 4G rápida e processador 4× mais lento, em 142 s com 4G lenta, e em 13 s na segunda visita (antes: 120 s sem compressão e 49 s com gzip). Teclas em cerca de 130 ms (4×) e 250 ms (6×). Memória do WebAssembly de 157 MB, ou 325 MB com uma partitura de 119 páginas. Na tela de celular emulada, a interface de computador fica apertada, mas o toque funciona. Nenhum aparelho real foi testado.
-- **Testes:** 205 de unidade (1 pulado porque depende de arquivo ausente) e 32 de navegador passando em 2026-11-05. Com o `.wasm` sem nomes e em Brotli: `check-save.mjs` 33 de 33, e os 14 cenários de teclas com o `.mscx` igual ao do app real.
+- **Testes:** 205 de unidade (1 pulado porque depende de arquivo ausente) e 32 de navegador passando em 2026-11-05. Com o `.wasm` sem nomes e em Brotli, e depois com o motor de áudio: `check-save.mjs` 33 de 33, e os 14 cenários de teclas com o `.mscx` igual ao do app real.
 - **Ações:** o total marcado está no topo de `docs/parity-actions.md`.
 - **Tamanho real:** isto é trabalho para muitas sessões. A gravura, a reprodução e os formatos de arquivo são projetos grandes por si só.

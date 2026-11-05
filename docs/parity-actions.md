@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**65 de 518 feitas.**
+**66 de 518 feitas.**
 
 ## Notação (416)
 
@@ -484,7 +484,7 @@ Fonte: `src/project/internal/projectuiactions.cpp`
 
 Fonte: `src/playback/internal/playbackuiactions.cpp`
 
-- [ ] `play` Play
+- [x] `play` Play — só WebAssembly (do início da partitura; som comparado com a exportação de áudio do app real)
 - [ ] `pause` Pause
 - [ ] `pause-and-select` Pause and select
 - [ ] `stop` Stop

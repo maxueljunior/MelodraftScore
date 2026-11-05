@@ -16,6 +16,13 @@ MSYS_NO_PATHCONV=1 docker run --rm --name parity-build --memory="${MEM_LIMIT:-5g
     parity-wasm:1 bash /probe/build-app-web.sh < /dev/null > "$LOG" 2>&1
 echo "docker exit $?" >> "$LOG"
 
+# The audio engine (MuseAudio.js) is a separate CMake project, as in upstream's CI. It is small:
+# about a minute from scratch. It also copies the sound font into build.artifacts/sound.
+MSYS_NO_PATHCONV=1 docker run --rm --name parity-build --memory="${MEM_LIMIT:-5g}" --memory-swap="${MEM_SWAP_LIMIT:-7g}" -e JOBS="${JOBS:-4}" \
+    -v parity-ms:/work -v "$ROOT/tools/engine-probe:/probe:ro" \
+    parity-wasm:1 bash /probe/build-audio.sh < /dev/null >> "$LOG" 2>&1
+echo "audio docker exit $?" >> "$LOG"
+
 MSYS_NO_PATHCONV=1 docker run --rm -v parity-ms:/work -v "$P/out:/out" parity-wasm:1 \
     bash -c 'rm -rf /out/web && mkdir -p /out/web && cp -r /work/ms/build.artifacts/. /out/web/' < /dev/null >> "$LOG" 2>&1
 

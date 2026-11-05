@@ -505,9 +505,56 @@ Not done or not measured:
 - **What the 36 MB data section holds** (probably fonts and Qt resources, which the start could load later). Not examined.
 - Safari and Firefox: which encodings they accept, and whether they keep the `.wasm`.
 
+### Audio and playback (2026-11-05)
+
+**Status: the WebAssembly version plays the score with sound, and what it plays matches the real app's audio export of the same score.** Compared with the export, not with the real app's live playback. One score, `rich-fixture`, two runs. Reports are in `.cache/audio/`.
+
+**Why `MuseAudio.js` was missing.** The audio engine is not part of the app build. It is a separate CMake project, `src/web/audioengine`, which upstream's CI builds after the app (`buildscripts/ci/wasm/build.sh`, "BUILD MuseAudio") **[source]**. `build-app-web.sh` only ran the app's build, so the page asked for `MuseAudio.js` and got a 404. That project no longer builds at `v4.7.6` either **[run]**.
+
+How the pieces fit **[source]**: the app (`MuseScoreStudio.wasm`) only holds a facade of the audio module. The engine (FluidSynth, mixer, sequencer) is `MuseAudio.js`, compiled with the `.wasm` inside it and loaded into an `AudioWorklet` together with `distr/audio_worklet_processor.js`. Each audio block calls the engine's `process`. The two sides talk over a `MessageChannel` with the same RPC messages the desktop app uses between its threads. The sound font is downloaded by the app (`WebSoundFontController`) and sent to the engine as one 51 MB message (`AddSoundFontData`). The page starts audio on the first click, as browsers require.
+
+What it took, all in `tools/engine-probe/overlay/` and the new `tools/engine-probe/build-audio.sh` (which `rebuild.sh` now runs after the app; about a minute):
+
+| Problem | Where | Fix |
+|---|---|---|
+| CMake stops at configure: `target_link_libraries` before `add_executable` | `src/web/audioengine/CMakeLists.txt` | Moved after it |
+| The audio libraries compiled against Qt headers: `NO_QT_SUPPORT` was defined after `add_subdirectory` | same | Definitions moved before; `include(GetPlatformInfo)` added, so `OS_IS_WASM` picks the web sources; audio work mode set to 2 (driver callback), as in the app |
+| `QString` in code that the engine compiles without Qt | `audio/common/audiotypes.h`, `global/settings.h` | `String` in the no-Qt branch; `dataPath()` only with Qt |
+| Old constructor signature | `webaudioengine.cpp` (`EngineController` now takes an IoC context) | Global context |
+| `SoundFontRepository` is no longer an `Asyncable` | `soundfontrepository.cpp` (web branch) | `nullptr` |
+| The sound font was never copied into the build: `install.js` looked in `src/share/sound` | `src/web/appjs/install.js` | Path fixed; `build-audio.sh` runs it again. `MS Basic.sf3` from the tag is byte-identical to the installed app's (SHA-256 `5ea2375e…`) |
+| Sound font URL with `//sound/…`, which a server reads as another host | `distr/muapi.js` | One slash |
+| Silent: the worklet read the samples through `MuseAudio.HEAPU8`, which Emscripten 4 no longer exports | `audioengine/CMakeLists.txt` | Exported, as the app needed in `SetupQt6.cmake` |
+| `PrepareToPlay` never answered, so Play never started | Nothing runs the engine's async queue inside the worklet; on the desktop its thread loop does (`StartAudioController::init`) | `async::processMessages` at the start of each audio block (`webaudioengine.cpp`) |
+
+`MuseAudio.js` is 2,105,878 bytes, 513,762 with Brotli **[run]**. The app's `.wasm` was not rebuilt for this. The two shared headers changed (`audiotypes.h`, `settings.h`) only add a branch for builds without Qt, so the app compiles the same code, but the next app build will recompile every file that includes them.
+
+**Comparison with the real app.** `MuseScore4.exe -o rich-fixture.wav` (44.1 kHz) against what the web version played after Space, recorded from the worklet's output in Chrome (48 kHz) by `tools/engine-probe/probe-audio.mjs`, then compared by `tools/engine-probe/compare-audio.mjs`. The two can't match sample for sample: one is rendered offline, the other live, at another rate. So it compares what a listener hears. All **[run]**:
+
+| Measure | Real app | Web | |
+|---|---|---|---|
+| Length of the sounding part | 12.50 s | 12.52 s | |
+| Loudness over that part | −29.12 dB | −29.04 dB | 0.08 dB apart |
+| Loudest 20 ms window | −19.21 dB | −19.06 and −19.16 dB | |
+| Loudness over time, 20 ms windows | | | correlation 0.973 and 0.972 |
+| Pitch classes in each 100 ms window (99 windows) | | | cosine median 0.9998; 93.9% of windows at 0.95 or more; lowest 0.84 |
+
+Other things seen **[run]**: the playback cursor moves through the score and the time display reads 0:00:06 after 6 s at ♩ = 120; Space again pauses (`Pause` sent to the engine); no page error, no worklet error, and no assertion in the console. The RPC trace (`rpc.json`) shows every request answered, then the engine's position and level streams while playing.
+
+**Behaviour unchanged** after this, with the same app `.wasm`: `run-web.mjs` and `compare.mjs`, `.mscx` identical in 14 of 14 (thumbnail and `audiosettings.json` differ as before); `check-save.mjs` 33 of 33; unit and browser tests passing.
+
+What is different, or not checked:
+
+- **The download grows by 51 MB.** The page downloads `MS Basic.sf3` as soon as the app starts, before any click. It is already compressed (Ogg samples), so Brotli doesn't help. Not measured with a slow network. The engine also gets the whole file as one message, so it is in memory at least twice. Memory not measured.
+- **Only playing from the start, and pausing, were tried.** Not tried: playing from a selection, seeking by clicking a note while playing (the old note "`PlaybackController::seek` asserts on every note" was from before the engine existed and was not seen again, but clicking notes wasn't tried), loop, metronome, count-in, tempo changes, repeats, the mixer, playback setup, hearing notes while editing.
+- **The real app's live playback** was not recorded, only its export. The window, toolbar and cursor were not compared with it.
+- **`audiosettings.json`** still differs from the real app's in the saved scores: those scenarios never click, so audio doesn't start.
+- **Upstream's `engine_export.cpp` clears only a quarter of the buffer** (`memset` with `samplesPerChannel * 2` bytes for that many floats). The level and pitch match anyway, so the engine seems to write the whole buffer. Left as upstream has it.
+- **Only Chrome.** Safari and Firefox not tried. Over plain http on a network address the worklet can't start (see "Load time, memory and key response").
+
 ### Known defects
 
-- No sound: `MuseAudio.js` returns 404, because it is a separate build that was not attempted. `PlaybackController::seek` asserts on every note.
+- Playback has only been tried from the start of one score. See "Audio and playback" for what wasn't tried.
 - `preferences` still includes the desktop `IAppShellConfiguration`, so the same vtable mismatch can crash the preferences dialog. Not run.
 - Turned off by upstream's web configuration: accessibility, docking panels, MIDI, workspaces, plugins (extensions), languages, cloud and printing. The import/export modules were also off upstream; the overlay turns them on.
 

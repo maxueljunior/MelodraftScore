@@ -16,7 +16,8 @@ async function createMuApi(config) {
 
     if (!config.soundFont) {
         const directoryUrl = new URL('./', window.location.href).toString();
-        config.soundFont = directoryUrl + "/" + DEFAULT_SOUNDFONT
+        // parity overlay: directoryUrl already ends in "/", and "//sound/..." is read as another host
+        config.soundFont = directoryUrl + DEFAULT_SOUNDFONT
     }
 
     MuApi.Module = await MuImpl.loadModule(config)
