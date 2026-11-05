@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, height=device-height, user-scalable=0">
+    <title>Score Editor (WebAssembly)</title>
+    <style>
+      html, body { padding: 0; margin: 0; overflow: hidden; height: 100%; font: 14px system-ui, sans-serif; }
+      #bar { box-sizing: border-box; height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 12px; background: #f0f0f0; color: #222; }
+      #status { color: #555; }
+      #source { margin-left: auto; color: #555; }
+      #screen { width: 100%; height: calc(100% - 40px); }
+    </style>
+  </head>
+  <body>
+    <div id="bar">
+      <label>Open score <input id="file" type="file" accept=".mscz,.mscx,.musicxml,.xml,.mxl" disabled></label>
+      <span id="status" role="status">Loading...</span>
+      <a id="source" href="https://github.com/musescore/MuseScore" rel="noopener">Built from MuseScore Studio's GPL-3.0 source. Not affiliated with MuseScore.</a>
+    </div>
+    <div id="screen"></div>
+
+    <script type="module">
+      import createMuApi from './distr/muapi.js';
+
+      const file = document.querySelector('#file');
+      const status = document.querySelector('#status');
+      const screen = document.querySelector('#screen');
+
+      const open = async (chosen) => {
+        if (!chosen) return;
+        status.textContent = `Opening ${chosen.name}...`;
+        try {
+          window.muapi.loadScoreData(new Uint8Array(await chosen.arrayBuffer()));
+          status.textContent = chosen.name;
+        } catch (e) {
+          console.error(e);
+          status.textContent = `Could not open ${chosen.name}`;
+        }
+      };
+
+      try {
+        window.muapi = await createMuApi({
+          screen,
+          onLoaded: () => {
+            status.textContent = 'Ready. Open a score, or drop one here.';
+            file.disabled = false;
+          },
+          onExit: (exitData) => {
+            status.textContent = `The app stopped${exitData.text ? `: ${exitData.text}` : ''}`;
+          },
+        });
+        document.addEventListener('click', window.muapi.startAudioProcessing, { once: true });
+      } catch (e) {
+        console.error(e);
+        status.textContent = 'The app could not start. See the browser console.';
+      }
+
+      file.addEventListener('change', () => open(file.files[0]));
+      document.addEventListener('dragover', (e) => e.preventDefault());
+      document.addEventListener('drop', (e) => {
+        e.preventDefault();
+        if (!file.disabled) open(e.dataTransfer.files[0]);
+      });
+    </script>
+    <script src="MuseScoreStudio.js"></script>
+  </body>
+</html>

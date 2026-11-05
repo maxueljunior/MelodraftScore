@@ -15,6 +15,18 @@ npm run build      # production files in dist/, servable from any static host
 
 Scores never leave the browser. Recent files are kept in its IndexedDB.
 
+### The WebAssembly version
+
+There is a second, separate version: MuseScore Studio's own code compiled to WebAssembly, with its patches in `tools/engine-probe/overlay/`. It lays out music at the same positions as the real app in most scores tested, but it can't save yet and much of the app is still missing. The rest of this README describes the first version.
+
+Building it needs Docker, about 15 minutes and a lot of memory. See [docs/EVIDENCE.md](docs/EVIDENCE.md), section 8, for what it does and doesn't do.
+
+```bash
+docker build -t parity-wasm:1 tools/engine-probe
+bash tools/engine-probe/rebuild.sh first   # output goes to .cache/phase0/out/web
+npm run dev:wasm                           # http://localhost:8091
+```
+
 ## Using Find / Go to
 
 Press **Ctrl+F** (Cmd+F on a Mac) with a score open. Results update as you type.

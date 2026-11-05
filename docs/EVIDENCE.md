@@ -294,6 +294,12 @@ Not compared at all: what the real app's dialog does to a pre-4.0 score, how the
 
 Upstream's `tools/check_build_without_qt` was built with Emscripten and no Qt (`build-noqt.sh`) **[run]**. 445 of 447 steps ran, and `libengraving.a` (34.7 MB) was produced. One file failed: `exportmusicxml.cpp:6033` uses `ushort`, a Qt type, so the test program did not link and nothing was run. Its font provider is a stub, so a real layout would still need a real font provider, and text width is exactly where the two apps differ.
 
+### Both versions running
+
+`tools/engine-probe/check-versions.mjs` opened `tests/fixtures/rich-fixture.mscz` in both versions, in headless Chromium, with no page errors **[run]**. In the WebAssembly version the score was opened through the page's own file picker, and `n`, `5`, `c`, `d` entered notes, confirmed in the log and the screenshot. The page was ready in about 3.5 s on localhost. This is a check that both run, not a comparison with the real app.
+
+The WebAssembly version has no way to save yet, because its menus are empty. Its file picker and drop area are on our page, not in the app. Drag and drop was not tested.
+
 ### Known defects
 
 - The six menu titles are drawn as empty boxes.

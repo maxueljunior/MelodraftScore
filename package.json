@@ -6,6 +6,7 @@
   "license": "GPL-3.0-only",
   "scripts": {
     "dev": "vite",
+    "dev:wasm": "node tools/engine-probe/serve.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",

@@ -6,15 +6,27 @@ Este arquivo é o ponto de partida de toda sessão. Para retomar o trabalho: `/c
 
 ## Próximo passo
 
-**Aguardando a decisão do usuário sobre o motor da Fase 0.** A pergunta foi feita em 2026-11-05: usar o próprio MuseScore compilado para WebAssembly no lugar do Verovio? Não comece as Fases 1 a 8 nem apague código antes da resposta.
-
-Se a resposta for sim:
-
-1. Planeje a troca em etapas, sem apagar o código em TypeScript até o novo caminho o substituir.
-2. Comece pelo caminho do arquivo, nesta ordem: migração de partituras antigas com pergunta ao usuário, largura de texto igual à do app real e fontes do sistema.
-3. Depois corrija os defeitos conhecidos: menus vazios, atalhos ignorados e áudio (`docs/EVIDENCE.md`, seção 8).
+**Tornar a versão WebAssembly utilizável:** salvar o arquivo e corrigir os menus vazios e os atalhos ignorados (desfazer, refazer, copiar, colar, excluir, `Esc`). Compare cada um com o app real. Na sessão seguinte, siga a Fase 1 na versão com Verovio, e depois alterne entre as duas.
 
 Rode uma tarefa pesada de cada vez. Para o build, use `memory-guard.ps1` junto, e confira `docker ps` depois de qualquer encerramento (`docker stop parity-build`).
+
+## As duas versões
+
+**Decisão do usuário em 2026-11-05:** o projeto será aberto, e haverá duas versões, sem apagar nenhuma delas.
+
+| Versão | Comando | Endereço | Trabalho |
+|---|---|---|---|
+| Verovio, com o código em TypeScript de `src/` | `npm run dev` | `http://localhost:5173` | Fases 1 a 8, reescrevendo cada função |
+| MuseScore em WebAssembly, de `tools/engine-probe/` | `npm run dev:wasm` | `http://localhost:8091` | Corrigir o que falta no alvo web |
+
+Se `.cache/phase0/out/web` não existir, gere o build com `bash tools/engine-probe/rebuild.sh <nome>`. O `.wasm` não vai para o Git.
+
+**Antes de publicar a versão WebAssembly:**
+
+- Publicar o código-fonte com o patch em `overlay/`, com um link visível na página. Hoje o link aponta só para o MuseScore original.
+- Tirar o nome e os ícones do MuseScore da interface.
+- Conferir as licenças do Qt e das outras bibliotecas.
+- Tirar os nomes de função do `.wasm`, para reduzir o download.
 
 ## Como trabalhar
 
@@ -46,7 +58,7 @@ Regras:
 
 ## Fases
 
-### Fase 0: motor de gravura (investigação concluída, decisão pendente)
+### Fase 0: motor de gravura (concluída: manter as duas versões)
 
 Hoje o Verovio desenha as notas, então o desenho nunca será exatamente igual ao do MuseScore. As 416 ações de notação também estariam sendo reescritas uma a uma em TypeScript.
 
@@ -56,9 +68,9 @@ O código do MuseScore tem um alvo web próprio, em `src/web/`, com Qt para WebA
 - [x] **Dá para compilar `src/engraving` para WebAssembly sem Qt?** Sim, a biblioteca compila (`libengraving.a`, 34,7 MB). O programa de teste não linkou, porque `exportmusicxml.cpp` usa um tipo do Qt, e nada foi executado. Ainda faltaria um provedor de fontes real.
 - [x] **Tamanho e tempo (versão com Qt e com os módulos de importação e exportação):** `.wasm` de 104 MB, 32,6 MB com gzip, ainda com os nomes de função. Em localhost, `goldberg` (119 páginas) abriu em 4 a 5 s, e as outras em até 524 ms. Falta medir com rede real.
 - [x] **É igual ao app real?** Nas posições, sim em 6 das 8 partituras, incluindo as 119 páginas de `goldberg`, desde que a migração automática esteja desligada. As outras 2 diferem por causa de fontes e largura de texto. Nenhuma página é idêntica em pixels. Na única conferida a olho, a diferença está no texto. Só exportações de arquivo foram comparadas, não a tela nem a interação.
-- [ ] **O que fazer com o código atual em TypeScript?** Depende da decisão do usuário. Nada foi apagado.
+- [x] **O que fazer com o código atual em TypeScript?** Continua como uma versão própria. Nada foi apagado.
 
-**Recomendação:** trocar o Verovio pelo próprio MuseScore compilado para WebAssembly. A música sai nas mesmas posições do app real, o que o Verovio nunca daria, e a notação, as paletas e o inspetor passam a vir do código original, em vez de serem reescritos. Os custos são o download grande, a interface desenhada em canvas (sem HTML) e a necessidade de manter o patch a cada versão do MuseScore. A largura de texto pode não chegar a ser idêntica à do app no Windows; a causa ainda não foi investigada.
+**Custos da versão WebAssembly:** o download grande, a interface desenhada em canvas (sem HTML) e a necessidade de manter o patch a cada versão do MuseScore. A largura de texto pode não chegar a ser idêntica à do app no Windows; a causa ainda não foi investigada. **Custo de manter as duas:** cada função da versão com Verovio continua sendo reescrita à mão, e o desenho das notas dela nunca será exatamente igual ao do app real.
 
 **O alvo web não dá paridade sozinho.** Ainda faltam, entre outros: painéis encaixáveis, acessibilidade, MIDI, espaços de trabalho, plugins e áudio (`MuseAudio.js` não é gerado). Os menus aparecem vazios, e os atalhos de desfazer, copiar, colar e `Esc` são ignorados.
 
@@ -111,7 +123,7 @@ Estes itens podem não ser possíveis em um navegador, ou não dependem só de c
 Atualizado em 2026-11-05.
 
 - **Feito:** Find / Go to, abrir e salvar MusicXML, parte das paletas, instrumentos, modelos, entrada de notas básica.
-- **Fase 0:** investigação concluída, aguardando a decisão do usuário. O código do app em `src/` não mudou.
+- **Fase 0:** concluída. As duas versões abrem a mesma partitura no navegador. A versão WebAssembly ainda não salva, e o código em `src/` não mudou.
 - **Testes:** 175 de unidade (1 pulado porque depende de arquivo ausente) e 31 de navegador passando em 2026-11-05.
 - **Ações:** o total marcado está no topo de `docs/parity-actions.md`.
 - **Tamanho real:** isto é trabalho para muitas sessões. A gravura, a reprodução e os formatos de arquivo são projetos grandes por si só.
