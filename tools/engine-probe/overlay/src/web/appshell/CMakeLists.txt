@@ -29,6 +29,9 @@ target_sources(appshell PRIVATE
     view/notationstatusbarmodel.h
     view/navigableappmenumodel.cpp
     view/navigableappmenumodel.h
+    view/webpanelsmodel.cpp
+    view/webpanelsmodel.h
+    internal/webpanelsstate.h
 )
 
 target_link_libraries(appshell PRIVATE

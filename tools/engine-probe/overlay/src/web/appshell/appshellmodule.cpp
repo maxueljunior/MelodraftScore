@@ -38,6 +38,7 @@
 #include "view/notationpagemodel.h"
 #include "view/notationstatusbarmodel.h"
 #include "view/navigableappmenumodel.h"
+#include "view/webpanelsmodel.h"
 
 using namespace mu::appshell;
 using namespace muse;
@@ -82,6 +83,8 @@ void AppShellModule::registerUiTypes()
     qmlRegisterType<NavigableAppMenuModel>("MuseScore.AppShell", 1, 0, "AppMenuModel");
     qmlRegisterType<NotationPageModel>("MuseScore.AppShell", 1, 0, "NotationPageModel");
     qmlRegisterType<NotationStatusBarModel>("MuseScore.AppShell", 1, 0, "NotationStatusBarModel");
+    qmlRegisterType<WebPanelsModel>("MuseScore.AppShell", 1, 0, "WebPanelsModel");
+    qmlRegisterType<WebDockMenuModel>("MuseScore.AppShell", 1, 0, "WebDockMenuModel");
 }
 
 void AppShellModule::onPreInit(const IApplication::RunMode& mode)

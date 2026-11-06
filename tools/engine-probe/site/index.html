@@ -221,7 +221,19 @@
           callback(picked.chosen.name, new Uint8Array(await picked.chosen.arrayBuffer()));
         };
 
-        document.addEventListener('click', window.muapi.startAudioProcessing, { once: true });
+        // Browsers let audio start only after the user does something on the page. The real app's
+        // audio runs from the start, and opening a score already gives each instrument its channel in
+        // the mixer and in audiosettings.json; here that waits for audio. So it starts on the first
+        // press or key of any kind, not only a click (keys are how scripts drive the page).
+        let audioStarted = false;
+        const startAudio = () => {
+          if (audioStarted) return;
+          audioStarted = true;
+          for (const type of AUDIO_START_EVENTS) window.removeEventListener(type, startAudio, true);
+          window.muapi.startAudioProcessing();
+        };
+        const AUDIO_START_EVENTS = ['pointerdown', 'keydown', 'click'];
+        for (const type of AUDIO_START_EVENTS) window.addEventListener(type, startAudio, true);
       } catch (e) {
         console.error(e);
         status.textContent = 'The app could not start. See the browser console.';

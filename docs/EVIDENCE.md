@@ -379,7 +379,7 @@ What is different from the real app:
 - **Order of the dialog:** the real app asks for a location, then writes. The web writes to memory, then asks. Cancelling restores the unsaved mark, but after a cancelled Save as the app's internal path has changed, so the next `Ctrl+S` asks again.
 - **Backup:** the real app can keep a `.mscbackup`. The web logs `failed to create backup directory: /mu/temp/.mscbackup` on each save and saves anyway. The cause was not investigated.
 - **Second score:** a new tab where the user picks the file again, not a new window with the file already chosen. Each tab loads the app again.
-- **Menus:** `Plugins` and `Help` are missing, and so are New, Open recent, Close, Save to cloud, Publish online, Convert file, Export, Project properties, Parts, Print and Quit in File, Preferences in Edit, and Full screen, Mixer, Playback setup, Workspaces and Restore the default layout in View. The panel check marks in View are not shown.
+- **Menus:** `Plugins` and `Help` are missing, and so are New, Open recent, Close, Save to cloud, Publish online, Convert file, Export, Project properties, Parts, Print and Quit in File, Preferences in Edit, and Full screen, Workspaces and Restore the default layout in View. (Mixer and Playback setup were added in item 1d.) The panel check marks in View are not shown.
 
 Not tested:
 
@@ -546,9 +546,9 @@ Other things seen **[run]**: the playback cursor moves through the score and the
 What is different, or not checked:
 
 - **The download grows by 51 MB.** The page downloads `MS Basic.sf3` as soon as the app starts, before any click. It is already compressed (Ogg samples), so Brotli doesn't help. Not measured with a slow network. The engine also gets the whole file as one message, so it is in memory at least twice. Memory not measured.
-- **Only playing from the start, and pausing, were tried here.** Playing from a selection, clicking notes while playing, hearing notes while editing, rewinding, repeats, tempo changes and percussion were tried since; see "Playback from a selection and while editing" below. Loop, metronome, count-in, the repeats and chord symbols options and the speed were tried since; see "Playback toolbar" below. Still not tried: the mixer, playback setup.
+- **Only playing from the start, and pausing, were tried here.** Playing from a selection, clicking notes while playing, hearing notes while editing, rewinding, repeats, tempo changes and percussion were tried since; see "Playback from a selection and while editing" below. Loop, metronome, count-in, the repeats and chord symbols options and the speed were tried since; see "Playback toolbar" below. The mixer and playback setup were tried since; see "Mixer, playback setup and audiosettings.json" below.
 - **The real app's live playback** was not recorded here, only its export. Recorded since, for the cursor and the toolbar; see below.
-- **`audiosettings.json`** still differs from the real app's in the saved scores: those scenarios never click, so audio doesn't start.
+- **`audiosettings.json`** differed from the real app's in the saved scores: those scenarios never click, so audio didn't start. Since item 1d, audio starts on the first key too, and the file is the real app's byte for byte in 13 of the 14 scenarios; see "Mixer, playback setup and audiosettings.json".
 - **Upstream's `engine_export.cpp` clears only a quarter of the buffer** (`memset` with `samplesPerChannel * 2` bytes for that many floats). The level and pitch match anyway, so the engine seems to write the whole buffer. Left as upstream has it.
 - **Only Chrome.** Safari and Firefox not tried. Over plain http on a network address the worklet can't start (see "Load time, memory and key response").
 
@@ -678,9 +678,69 @@ Not compared, or different:
 - "Pan score automatically" and the speed slider (only the arrows) were not tried. The loop with repeats in the score was not tried.
 - At 50% the web version's cursor entered bar 2 about 0.25 s earlier than the real app's, from one pair of screenshots; the start of playback, not the speed, accounts for most of that, as in the other series.
 
+### Mixer, playback setup and audiosettings.json (2026-11-05)
+
+**Status: the web version has the mixer (View > Mixer, `F10`, and the Mixer button of the notation toolbar) and Playback setup, with the same channels, sections, menus and sound list as the real app. Mute, solo, pan, volume, master volume and the choice of an MS Basic sound play as in the real app, and the `.mscz` the web version saves after the same clicks has the same score and the same `audiosettings.json` data as the real app's.** Two defects were found and fixed on the way (below). One run of each. Files are in `.cache/mixer/`. All **[run]** unless marked.
+
+What was missing: the web shell had no mixer at all. The mixer itself (`MixerPanel.qml` and its models) was already in the build; the desktop shows it in a dock panel, and the web build has no docking (`MUSE_MODULE_DOCKWINDOW` off). Changes, all in `tools/engine-probe/overlay/src/web/appshell/`:
+
+| What | Where |
+|---|---|
+| Mixer and Playback setup in View, where the desktop has them | `view/appmenumodel.cpp` |
+| `toggle-mixer` and `dock-set-open` (the panel menu's Close) do something; the View check mark follows the panel | `internal/applicationactioncontroller.cpp`, `internal/applicationuiactions.cpp`, `internal/webpanelsstate.h` (which panels are open, in place of the dock window) |
+| The mixer at the bottom across the whole window, as the desktop's horizontal panels: a "Mixer" tab with its menu (the panel's items, then Close), then the panel at its content's height (100 to 520 px, as the desktop) | `qml/NotationFrame.qml`, `view/webpanelsmodel.cpp` |
+| The notation toolbar (Parts, Mixer) before the playback controls, as on the desktop | `qml/Main.qml` |
+
+**Against the real app, the same clicks in both** (`keys/play-real.ps1` and `probe-playback.mjs`, on `tests/fixtures/playback/mixer.mscz`, a new score: flute in G5 quarters and cello in C3 whole notes, 4 bars):
+
+| Step | Real app | Web |
+|---|---|---|
+| `F10` | Mixer at the bottom, full width: channels Flute, Violoncello, Metronome, Master; rows Sound (MS Basic), Audio FX (empty), Aux sends (Reverb, not on the metronome or master), Pan, fader with meters, M and S (no S on the metronome or master), Name; the metronome muted | the same |
+| The tab's `···` menu | Playback setup, View ▸, Close, Undock | the same without Undock (the web shell's panels can't float) |
+| Playback setup | dialog: profiles MuseScore Basic (active) and MuseSounds (greyed, inactive), "Set as default for new scores" checked, OK | the same |
+| View menu | Mixer (`F10`) and Playback setup in the same places | the same, Mixer checked while open |
+| Flute's M, cello's pan field to −100 | M lit, knob at −100, the score marked changed | the same |
+| The arrow of the cello's Sound button | Search, MS Basic (checked), SoundFonts ▸, Get more sounds | the same |
+| Search "pizz" | Strings, Violins, Violins2, Violas, Celli and Basses Pizzicato, Get more sounds | the same 6 |
+| Celli Pizzicato | the button reads "Celli Pizzicato" | the same |
+
+**The saved files.** `Ctrl+S` after those steps in both apps, compared entry by entry (`compare-mscz.mjs`, `audiosettings.mjs diff`): the score, the style, `automation.json` and `viewsettings.json` are identical; `audiosettings.json` has the same data, track by track (sounds, pan, mute, aux sends, reverb), after muting and panning and after choosing Celli Pizzicato. Before the fixes below it differed in two ways. After them, `audiosettings.json` is byte for byte the real app's in the 3 cases tried: `mixer` after choosing Celli Pizzicato, `base` saved unchanged (against `base` saved by the real app), and the real app's saved `mixer` opened and saved again (against the same file read and written by `MuseScore4.exe -o`).
+
+**Sound, against the real app's audio export of the same file** (`mixer-variants.mjs` writes copies of `mixer.mscz` with one mixer setting each; `MuseScore4.exe -o x.wav` for the real app, `probe-audio.mjs` for the web; `compare-variants.mjs`). "Control" is the same web recording against the real export of the unchanged score, to show the setting is heard:
+
+| Setting | Loudness, real / web | Left minus right, real / web | Pitch classes, median (p10) | Control: loudness of the unchanged score, left minus right, pitch classes p10 |
+|---|---|---|---|---|
+| none | −25.20 / −25.07 dB | 1.14 / 1.12 dB | 1.000 (0.995) | |
+| flute −12 dB | −27.52 / −27.47 | 1.52 / 1.54 | 1.000 (0.997) | −25.19 dB, 1.14 dB, 0.854 |
+| flute hard right, cello hard left | −24.39 / −24.23 | 2.42 / 2.28 | 0.999 (0.983) | −25.20, 1.14, 0.950 |
+| flute muted | −27.68 / −27.71 | 1.55 / 1.60 | 1.000 (0.997) | −25.20, 1.14, 0.836 |
+| cello soloed | −27.68 / −27.71 | 1.55 / 1.60 | 1.000 (0.990) | −25.19, 1.14, 0.820 |
+| master −10 dB | −35.20 / −35.07 | 1.14 / 1.12 | 1.000 (0.994) | −25.20 |
+| cello Celli Pizzicato (the file the web saved) | −28.62 / −28.46 | 0.53 / 0.51 | 1.000 (0.999) | −25.20, 1.14, 0.736 |
+| flute muted, cello pan −100 (the file the web saved) | −26.50 / −26.51 | 14.83 / 14.91 | 1.000 (0.993) | −25.20, 1.14, 0.703 |
+
+The real app's export of the file the web saved and of the file it saved itself, after choosing Celli Pizzicato, are the same audio (envelope correlation 1.000, 0.00 dB). `compare-audio.mjs` now also reports left against right, for pan.
+
+**Defect: the default sound was saved as `{ "": "MS Basic" }`.** Every track's `resourceMeta.attributes` in the web's `audiosettings.json` had an empty key where the real app has `soundFontName`. Cause **[source]**: the audio engine builds its default sound's attributes when the module loads (`audioengineconfiguration.cpp`), from `synth::SOUNDFONT_NAME_ATTRIBUTE`, an inline variable of another header, which in the web engine (`MuseAudio.js`) was still empty at that point. **Fix** (`overlay/.../audioengineconfiguration.cpp`): built on first use. After it, the data is the same as the real app's.
+
+**Defect: the tracks were in another order.** The real app keeps the tracks in an `std::unordered_map`; MSVC and the web build's libc++ list the same keys in different orders. The real app's order **[run]**, from 6 files it saved (`base`, `mixer`, `chords`, `rich-fixture`, `drums`, and `mixer` read and written again by `MuseScore4.exe -o`), fits a model of MSVC's container (`msvc-hash-order.mjs`: FNV-1a hash, 8 buckets, a key into an empty bucket goes to the end, any other before the first key of its bucket): tracks read from the file are inserted in the file's order, and for a new score the metronome comes first, then the tracks in score order. The model predicts all 6, including the case where the cello and the metronome share a bucket (`tests/unit/msvcOrder.test.ts`). Why the metronome comes first was not established. **Fix** (`overlay/src/project/internal/projectaudiosettings.cpp`, web only): the tracks are written in the order the model gives. Score order isn't known there, so part ids stand in for it (they are given in score order when a score is made).
+
+**Checked again after the changes:** `run-web.mjs` and `compare.mjs` against the real app's saved files: `.mscx` identical in 14 of 14, and now `audiosettings.json` identical in 13 of 14 (it was 0 of 14). The 14th is "save unchanged", whose only key is `Ctrl+S`: that key starts the audio, and the save comes before the tracks exist. `check-save.mjs` 33 of 33; unit tests (211, with the new `msvcOrder.test.ts`) and browser tests (32) passing.
+
+The app build for this hit the memory limit twice at the final link (the memory guard stopped it; nothing else was closed). It linked with `MEM_LIMIT=2g MEM_SWAP_LIMIT=10g JOBS=1` and the guard at 400 MB. A link that is stopped half way leaves a `.wasm` that doesn't match its `.js` (the page then fails with `Import #0 "env": module is not an object or function`), and `rebuild.sh` still copies it over the working build.
+
+Not compared, or different:
+
+- **The panel can't be resized or undocked** (no "Undock" item), and its height follows its content. The desktop lets the user drag it. Its look was compared by eye only: the real app runs at 125% here, so its rows are 1.25 times taller, and the web panel is the same height in those units.
+- **Audio FX:** the menu of an empty Audio FX slot was not opened in either app. Aux send levels, the fader by drag, the Labels and section items of View, and "Get more sounds" (opens Muse Hub) were not tried.
+- **Where a score's track list starts in the web version:** the audio engine starts on the first press or key in the page (it was only a click), because browsers allow audio only after the user does something. Until then the mixer is empty and a save writes no tracks, as before; in the real app the tracks exist from the start.
+- **Muse Sounds and VST:** not on this computer for the real app either (no `MuseSampler` library, no VST3 folder), so its Sound menu has only MS Basic, as on the web. In the browser, Muse Sounds would need Muse Group's native, closed sampler library and sound packs installed by Muse Hub, and VST plugins are native programs a browser can't load. Left as the question to the user in `docs/PARIDADE.md`.
+- **SoundFonts the user adds:** the real app lists the SoundFonts in its SoundFonts folder; the web version has no way to add one yet.
+- Track order for scores whose parts were reordered after they were made, for parts with several instruments, and for files that already list some tracks: follows the model, not checked against the real app.
+
 ### Known defects
 
-- Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup were not tried yet. The playback options are not kept after a reload.
+- Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). The playback options are not kept after a reload.
 - `preferences` still includes the desktop `IAppShellConfiguration`, so the same vtable mismatch can crash the preferences dialog. Not run.
 - Turned off by upstream's web configuration: accessibility, docking panels, MIDI, workspaces, plugins (extensions), languages, cloud and printing. The import/export modules were also off upstream; the overlay turns them on.
 

@@ -13,11 +13,13 @@
 //   move:<x>,<y>         move the mouse
 //   focus                which page element has the keyboard (Qt gives each window its own)
 //   mark:<label>         only a time stamp in the report
+//   save:<name>          Ctrl+S, and the saved score kept as <name>.mscz
+//   type:<text>          types the text;  dblclick:<x>,<y>  a double click
 // Recording starts after the audio engine has started (the first click) and runs to the end.
 // The report also has every focus change and whether Qt took each press (report.focus).
 // summarize-playback.mjs prints the report as a timeline; track-cursor.mjs follows the cursor.
 import { chromium } from '@playwright/test';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { installAudioTap, installRpcTrace, takeRecording } from './audio-taps.mjs';
 
@@ -31,7 +33,12 @@ const browser = await chromium.launch({
   channel: 'chrome',
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
 });
-const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
+const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, acceptDownloads: true });
+// With no save picker, Ctrl+S ends in a download, which the save: step keeps.
+await context.addInitScript(() => {
+  delete window.showSaveFilePicker;
+  window.showSaveFilePicker = undefined;
+});
 await installAudioTap(context);
 await installRpcTrace(context);
 // Where the keyboard goes: every focus change in the page, inside Qt's shadow DOM too.
@@ -127,6 +134,22 @@ for (const step of steps) {
     log.push({ step, t: Math.round(await now()), focused });
   } else if (kind === 'mark') {
     log.push({ step, t: Math.round(await now()) });
+  } else if (kind === 'save') {
+    const downloadPromise = page.waitForEvent('download', { timeout: 15_000 }).catch(() => null);
+    const t = await now();
+    await page.keyboard.press('Control+s');
+    const download = await downloadPromise;
+    if (download) copyFileSync(await download.path(), join(outDir, `${arg}.mscz`));
+    log.push({ step, t: Math.round(t), saved: Boolean(download) });
+  } else if (kind === 'type') {
+    const t = await now();
+    await page.keyboard.type(arg, { delay: 30 });
+    log.push({ step, t: Math.round(t) });
+  } else if (kind === 'dblclick') {
+    const [x, y] = arg.split(',').map(Number);
+    const t = await now();
+    await page.mouse.dblclick(x, y);
+    log.push({ step, t: Math.round(t) });
   } else {
     throw new Error(`unknown step ${step}`);
   }

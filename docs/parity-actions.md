@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**76 de 518 feitas.**
+**78 de 518 feitas.**
 
 ## Notação (416)
 
@@ -447,7 +447,7 @@ Fonte: `src/appshell/internal/applicationuiactions.cpp`
 - [ ] `toggle-selection-filter` S&election filter
 - [ ] `toggle-undo-history-panel` &History
 - [ ] `toggle-timeline` Tim&eline
-- [ ] `toggle-mixer` Mixer
+- [x] `toggle-mixer` Mixer — só WebAssembly (pelo menu View, `F10` e o botão da barra; canais, seções, menus e sons comparados com o app real; o painel não pode ser redimensionado nem desacoplado)
 - [ ] `toggle-piano-keyboard` Piano &keyboard
 - [ ] `toggle-scorecmp-tool` Score comparison tool
 - [ ] `toggle-statusbar` &Status bar
@@ -491,7 +491,7 @@ Fonte: `src/playback/internal/playbackuiactions.cpp`
 - [x] `rewind` Rewind — só WebAssembly (pelo botão da barra de reprodução)
 - [x] `loop` Loop playback — só WebAssembly (loop a partir de uma seleção, ligar e desligar; marcadores e cursor comparados com a reprodução ao vivo do app real)
 - [x] `metronome` Metronome — só WebAssembly (som comparado com a exportação de áudio do app real com o metrônomo ligado)
-- [ ] `playback-setup` Playback setup
+- [x] `playback-setup` Playback setup — só WebAssembly (pelo menu View e pelo menu do mixer; o diálogo é igual ao do app real sem Muse Sounds instalados)
 - [ ] `midi-on` Enable MIDI input
 - [ ] `midi-input-written-pitch` Written pitch
 - [ ] `midi-input-sounding-pitch` Sounding pitch

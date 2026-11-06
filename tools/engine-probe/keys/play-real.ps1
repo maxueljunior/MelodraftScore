@@ -5,7 +5,9 @@
 # The same steps as probe-playback.mjs, so the two apps can be compared.
 # One fresh run of the app on a copy of the score, maximized. Every key and click checks first that
 # the app's window is in front, so nothing reaches another program.
-#   key:<keys>        as in run-real.ps1: space, shift+space, ctrl+home, right, n, d...
+#   key:<keys>        as in run-real.ps1: space, shift+space, ctrl+home, right, n, d, f10, tab...
+#   type:<text>       types letters, digits, '-' and '.'
+# Settings, recent files and workspaces (where open panels are kept) are backed up and put back.
 #   click:<x>,<y>     a left click at window coordinates (physical pixels)
 #   wait:<ms>  shot:<name>  frames:<name>:<ms>:<every ms>  mark:<label>
 # Usage: play-real.ps1 <score.mscz> <empty scratch dir> "<steps separated by spaces>" [-record]
@@ -45,9 +47,14 @@ $recent = "$env:LOCALAPPDATA\MuseScore\MuseScore4\recent_files.json"
 Copy-Item $settings "$dir\settings.backup.ini" -Force
 $recentExisted = Test-Path $recent
 if ($recentExisted) { Copy-Item $recent "$dir\recent.backup.json" -Force }
+# Panels left open (the mixer, for one) are saved in the workspace when the app closes.
+$workspaces = "$env:LOCALAPPDATA\MuseScore\MuseScore4\workspaces"
+if (Test-Path $workspaces) { Copy-Item $workspaces "$dir\workspaces.backup" -Recurse -Force }
 
 $userWindow = [P]::GetForegroundWindow()
 $VK = @{ ctrl = 0x11; shift = 0x10; alt = 0x12; space = 0x20; up = 0x26; down = 0x28; left = 0x25; right = 0x27; esc = 0x1B; enter = 0x0D; delete = 0x2E; home = 0x24; end = 0x23 }
+for ($f = 1; $f -le 12; $f++) { $VK["f$f"] = 0x6F + $f }
+$VK['tab'] = 0x09; $VK['backspace'] = 0x08; $VK['minus'] = 0xBD; $VK['period'] = 0xBE
 $EXTENDED = @(0x26, 0x28, 0x25, 0x27, 0x2E, 0x24, 0x23)
 $now = { [long]([Diagnostics.Stopwatch]::GetTimestamp() * 1e7 / [Diagnostics.Stopwatch]::Frequency) }
 $log = New-Object System.Collections.ArrayList
@@ -105,6 +112,11 @@ try {
     $kind, $arg = $step -split ':', 2
     switch ($kind) {
       'key' { $t = & $now; Press $arg; [void]$log.Add(@{ step = $step; t = $t }); Start-Sleep -Milliseconds 50 }
+      'type' {
+        $t = & $now
+        foreach ($ch in $arg.ToCharArray()) { $k = switch ($ch) { '-' { 'minus' } '.' { 'period' } default { [string]$ch } }; Press $k; Start-Sleep -Milliseconds 30 }
+        [void]$log.Add(@{ step = $step; t = $t })
+      }
       'click' { Guard; $x, $y = $arg -split ','; $t = & $now; [P]::Click($window, [int]$x, [int]$y); [void]$log.Add(@{ step = $step; t = $t }) }
       'wait' { Start-Sleep -Milliseconds ([int]$arg) }
       'shot' { $t = & $now; [P]::Shot($window, "$dir\$arg.png"); [void]$log.Add(@{ step = $step; t = $t; file = "$arg.png" }) }
@@ -139,6 +151,7 @@ try {
   [void][P]::Focus($userWindow)
   Copy-Item "$dir\settings.backup.ini" $settings -Force
   if ($recentExisted) { Copy-Item "$dir\recent.backup.json" $recent -Force } else { Remove-Item $recent -ErrorAction SilentlyContinue }
+  if (Test-Path "$dir\workspaces.backup") { Remove-Item $workspaces -Recurse -Force; Copy-Item "$dir\workspaces.backup" $workspaces -Recurse -Force }
   $log | ConvertTo-Json -Depth 3 | Set-Content "$dir\steps.json" -Encoding utf8
   'settings restored'
 }

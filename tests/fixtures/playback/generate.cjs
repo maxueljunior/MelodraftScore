@@ -2,7 +2,7 @@
 // changes, a drum kit, chord symbols, and rests for the metronome. Each bar of the pitched scores has its own pitch, so the order in which
 // bars sound can be read from the audio. The real app makes the .mscz:
 //   node tests/fixtures/playback/generate.cjs
-//   MuseScore4.exe -o tempo.mscz tempo.musicxml        (the same for drums, chords and metronome)
+//   MuseScore4.exe -o tempo.mscz tempo.musicxml        (the same for drums, chords, metronome and mixer)
 //   MuseScore4.exe -o repeats.mscx repeats.musicxml
 //   node tests/fixtures/playback/generate.cjs patch
 //   MuseScore4.exe -o repeats.mscz repeats.mscx
@@ -110,6 +110,26 @@ const metronome = part('Metronome', pitched(), [
   restBar(3) + `<barline location="right"><bar-style>light-heavy</bar-style></barline>`,
 ]);
 
-for (const [name, xml] of Object.entries({ repeats, tempo: tempi, drums, chords, metronome })) {
+// Mixer: two instruments, each with its own pitch class, so muting, soloing, volume and pan of one
+// channel can be read from the audio. Flute plays G5 in quarters, cello C3 in whole notes; 4 bars
+// at 120: 8 s. The instrument-sound picks each instrument in the import.
+const whole = (step, octave) => `<note><pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>${DIV * 4}</duration><voice>1</voice><type>whole</type></note>`;
+const mixerParts = [
+  ['P1', 'Flute', 'wind.flutes.flute', pitched(), () => bar('G', 5)],
+  ['P2', 'Violoncello', 'strings.cello', pitched('<clef><sign>F</sign><line>4</line></clef>'), () => whole('C', 3)],
+];
+const mixer = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
+<score-partwise version="4.0">
+<work><work-title>Mixer</work-title></work>
+<part-list>${mixerParts.map(([id, name, sound]) =>
+  `<score-part id="${id}"><part-name>${name}</part-name><score-instrument id="${id}-I1"><instrument-name>${name}</instrument-name><instrument-sound>${sound}</instrument-sound></score-instrument></score-part>`).join('')}</part-list>
+${mixerParts.map(([id, , , attributes, music]) => `<part id="${id}">
+${[0, 1, 2, 3].map((i) => `<measure number="${i + 1}">${i === 0 ? attributes + (id === 'P1' ? tempo(120) : '') : ''}${music()}${i === 3 ? '<barline location="right"><bar-style>light-heavy</bar-style></barline>' : ''}</measure>`).join('\n')}
+</part>`).join('\n')}
+</score-partwise>
+`;
+
+for (const [name, xml] of Object.entries({ repeats, tempo: tempi, drums, chords, metronome, mixer })) {
   fs.writeFileSync(path.join(__dirname, `${name}.musicxml`), xml);
 }

@@ -2,9 +2,17 @@
 // and what the WebAssembly version played (probe-audio.mjs, record.wav). The two can't match sample
 // for sample: one is rendered offline, the other live, at different sample rates and start times.
 // So this compares what a listener would: when the sound starts and ends, the loudness over time
-// (20 ms windows), and which pitch classes sound in each 100 ms window (chroma).
+// (20 ms windows), which pitch classes sound in each 100 ms window (chroma), and how loud the left
+// channel is against the right (for pan).
 // Usage: node tools/engine-probe/compare-audio.mjs <real.wav> <web.wav> [report.json]
 import { readFileSync, writeFileSync } from 'node:fs';
+
+function sample(data, o, fmt) {
+  if (fmt.format === 3 && fmt.bits === 32) return data.readFloatLE(o);
+  if (fmt.bits === 16) return data.readInt16LE(o) / 32768;
+  if (fmt.bits === 24) return data.readIntLE(o, 3) / 8388608;
+  return data.readInt32LE(o) / 2147483648;
+}
 
 function readWav(path) {
   const b = readFileSync(path);
@@ -25,6 +33,8 @@ function readWav(path) {
   if (!fmt || !data) throw new Error(`${path}: no fmt or data chunk`);
   const frames = Math.floor(data.length / (fmt.channels * fmt.bits / 8));
   const mono = new Float32Array(frames);
+  let left = 0;
+  let right = 0;
   for (let i = 0; i < frames; i++) {
     let sum = 0;
     for (let c = 0; c < fmt.channels; c++) {
@@ -34,10 +44,12 @@ function readWav(path) {
       else if (fmt.bits === 24) sum += data.readIntLE(o, 3) / 8388608;
       else if (fmt.bits === 32) sum += data.readInt32LE(o) / 2147483648;
       else throw new Error(`${path}: unsupported format ${fmt.format}/${fmt.bits}`);
+      if (c === 0) left += sample(data, o, fmt) ** 2;
+      if (c === 1) right += sample(data, o, fmt) ** 2;
     }
     mono[i] = sum / fmt.channels;
   }
-  return { ...fmt, mono, seconds: frames / fmt.rate };
+  return { ...fmt, mono, seconds: frames / fmt.rate, leftMinusRightDb: fmt.channels > 1 ? 10 * Math.log10(Math.max(left, 1e-12) / Math.max(right, 1e-12)) : 0 };
 }
 
 const WINDOW = 0.02;
@@ -176,6 +188,7 @@ const report = {
   alignmentShiftMs: best.shift * WINDOW * 1000,
   levelDb: { real: +db(levelReal).toFixed(2), web: +db(levelWeb).toFixed(2), difference: +(db(levelWeb) - db(levelReal)).toFixed(2) },
   peakDb: { real: +db(rangeReal.peak).toFixed(2), web: +db(rangeWeb.peak).toFixed(2) },
+  leftMinusRightDb: { real: +real.leftMinusRightDb.toFixed(2), web: +web.leftMinusRightDb.toFixed(2) },
   chroma: {
     windows: similarities.length,
     median: +quantile(0.5).toFixed(4),

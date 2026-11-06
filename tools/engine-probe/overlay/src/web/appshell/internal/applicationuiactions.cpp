@@ -28,6 +28,8 @@
 #include "dockwindow/idockwindow.h"
 #include "async/notification.h"
 
+#include "webpanelsstate.h"
+
 #include "log.h"
 
 using namespace muse;
@@ -229,6 +231,14 @@ void ApplicationUiActions::init()
         m_actionCheckedChanged.send({ TOGGLE_BRAILLE_ACTION_CODE });
     });
 
+    WebPanelsState::instance().openChanged().onReceive(this, [this](const QString& name) {
+        ActionCodeList codes;
+        for (const ActionCode& code : toggleDockActions().keys(name)) {
+            codes.push_back(code);
+        }
+        m_actionCheckedChanged.send(codes);
+    });
+
     notationSceneConfiguration()->useNewPercussionPanelChanged().onNotify(this, [this]() {
         m_actionEnabledChanged.send({ TOGGLE_PERCUSSION_PANEL_ACTION_CODE });
     });
@@ -286,6 +296,10 @@ bool ApplicationUiActions::actionChecked(const UiAction& act) const
 
     if (dockName == NOTATION_BRAILLE_PANEL_NAME) {
         return brailleConfiguration()->braillePanelEnabled();
+    }
+
+    if (dockName == MIXER_PANEL_NAME) {
+        return WebPanelsState::instance().isOpen(dockName);
     }
 
     return false;
