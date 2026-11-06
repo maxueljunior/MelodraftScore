@@ -4,9 +4,14 @@
 // Expects the server running (npm run dev:wasm, or COMPRESS=gzip for a compressed host).
 //
 // Usage: node tools/engine-probe/measure-load.mjs --out <dir> [--score <file>] [--network fast4g|slow4g|none]
-//        [--cpu <rate>] [--url <url>] [--mobile] [--warm] [--label <name>]
+//        [--cpu <rate>] [--url <url>] [--mobile] [--warm] [--label <name>] [--block-sound] [--no-gesture]
 // --warm measures a second visit: the app is loaded once in the same browser profile, with the
 // browser cache on, and then measured again in a new tab. Without it the cache is off.
+// The sound font (MS Basic.sf3) is followed too: when it was asked for, whether it came over the
+// network or from the app's own copy in IndexedDB, when the app had it, and the memory before and
+// after, in the page and in the audio engine's worklet. --block-sound refuses the sound font, to see
+// what it costs. --no-gesture opens the score without a click or key and waits, so a sound font
+// that waits for the user's first gesture is never asked for.
 import { chromium } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -25,7 +30,9 @@ const score = args.score ?? 'tests/fixtures/rich-fixture.mscz';
 const cpu = Number(args.cpu ?? 1);
 const network = args.network ?? 'none';
 const warm = Boolean(args.warm);
-const label = args.label ?? `${network}-cpu${cpu}${args.mobile ? '-mobile' : ''}${warm ? '-warm' : ''}`;
+const blockSound = Boolean(args['block-sound']);
+const noGesture = Boolean(args['no-gesture']);
+const label = args.label ?? `${network}-cpu${cpu}${args.mobile ? '-mobile' : ''}${warm ? '-warm' : ''}${blockSound ? '-nosound' : ''}${noGesture ? '-nogesture' : ''}`;
 const outDir = join(args.out ?? '.cache/load', label);
 mkdirSync(outDir, { recursive: true });
 
@@ -77,6 +84,69 @@ await context.addInitScript(() => {
     }
   }
   document.addEventListener('keydown', (e) => keys.push({ key: e.key, at: performance.now() }), true);
+  // When the page asks for the sound font and has it. Before item 1e the app downloaded it and
+  // logged "success download sf", also when the font came from its own copy in IndexedDB, with no
+  // network request. Since then muimpl.js does, and logs "[js] sound font ready".
+  for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
+    const original = console[level];
+    console[level] = function (...rest) {
+      const text = String(rest[0] ?? '');
+      if ((text.includes('success download sf') || text.includes('[js] sound font ready')) && window.__measure.soundFontAt === undefined) window.__measure.soundFontAt = performance.now();
+      if ((text.includes('driver on inited add sound font') || text.includes('[js] add sound font')) && window.__measure.soundFontAskedAt === undefined) window.__measure.soundFontAskedAt = performance.now();
+      return original.apply(this, rest);
+    };
+  }
+  // The audio engine runs in an AudioWorklet, out of reach of page.evaluate. A few lines added to its
+  // module answer a message with the size of the engine's WebAssembly memory.
+  const worklets = [];
+  window.__measure.worklets = worklets;
+  if (window.AudioWorkletNode) {
+    const Original = window.AudioWorkletNode;
+    window.AudioWorkletNode = class extends Original {
+      constructor(...rest) {
+        super(...rest);
+        worklets.push(this);
+      }
+    };
+  }
+  if (window.AudioWorklet) {
+    const addModule = AudioWorklet.prototype.addModule;
+    const tap = `;(() => {
+      if (typeof MuseDriverProcessor === 'undefined') return;
+      const original = MuseDriverProcessor.prototype.onMessageFromMain;
+      MuseDriverProcessor.prototype.onMessageFromMain = function (event) {
+        if (event.data && event.data.type === '__measureHeap') {
+          this.port.postMessage({ type: '__measureHeap', bytes: typeof MuseAudio !== 'undefined' && MuseAudio.HEAPU8 ? MuseAudio.HEAPU8.length : null });
+          return;
+        }
+        return original.call(this, event);
+      };
+    })();`;
+    AudioWorklet.prototype.addModule = async function (moduleUrl, options) {
+      try {
+        const text = await (await fetch(moduleUrl)).text();
+        moduleUrl = URL.createObjectURL(new Blob([text, tap], { type: 'application/javascript' }));
+      } catch {
+        // Measure without the engine's memory rather than break the app.
+      }
+      return addModule.call(this, moduleUrl, options);
+    };
+  }
+  window.__measure.workletHeap = () => new Promise((resolve) => {
+    const node = worklets[0];
+    if (!node) {
+      resolve(null);
+      return;
+    }
+    const onMessage = (e) => {
+      if (e.data?.type !== '__measureHeap') return;
+      node.port.removeEventListener('message', onMessage);
+      resolve(e.data.bytes);
+    };
+    node.port.addEventListener('message', onMessage);
+    node.port.postMessage({ type: '__measureHeap' });
+    setTimeout(() => resolve(null), 3000);
+  });
   try {
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
@@ -100,10 +170,11 @@ async function openPage() {
     await session.send('Network.emulateNetworkConditions', { offline: false, ...NETWORKS[network] });
   }
   if (cpu > 1) await session.send('Emulation.setCPUThrottlingRate', { rate: cpu });
+  if (blockSound) await tab.route((u) => u.pathname.endsWith('.sf3'), (route) => route.abort());
   return tab;
 }
 
-const report = { label, url, score: basename(score), network, networkConditions: NETWORKS[network] ?? null, cpu, mobile: Boolean(args.mobile), warm };
+const report = { label, url, score: basename(score), network, networkConditions: NETWORKS[network] ?? null, cpu, mobile: Boolean(args.mobile), warm, blockSound, noGesture };
 
 // The first visit, which fills the cache. The browser profile is new on every run, so it starts empty.
 if (warm) {
@@ -112,6 +183,14 @@ if (warm) {
   await first.locator('#open:not([disabled])').waitFor({ timeout: 30 * 60_000 });
   report.firstVisitReadyMs = await first.evaluate(() => performance.now());
   log(`[measure] first visit ready at ${report.firstVisitReadyMs.toFixed(0)} ms`);
+  // A key is a user gesture, as on a real first visit, so the sound font is asked for. Then wait
+  // until the app has it and has had time to keep its copy.
+  await first.keyboard.press('Shift');
+  if (!blockSound) {
+    const waitStart = Date.now();
+    while (Date.now() - waitStart < 30 * 60_000 && !(await first.evaluate(() => window.__measure.soundFontAt !== undefined))) await first.waitForTimeout(500);
+    report.firstVisitSoundFontMs = await first.evaluate(() => window.__measure.soundFontAt ?? null);
+  }
   // Chrome stores the compiled WebAssembly code some time after compiling the hot functions.
   await first.waitForTimeout(10_000);
   await first.close();
@@ -190,15 +269,46 @@ async function memory() {
       return String(e.message ?? e);
     }
   })();
-  return { wasmMemoryMb: wasmBytes && Math.round(wasmBytes / 1e6), userAgentSpecificMb: userAgent && Math.round(userAgent / 1e6), processes };
+  const workletBytes = await page.evaluate(() => window.__measure.workletHeap()).catch(() => null);
+  // What the origin keeps on disk: the browser's HTTP cache is not counted, IndexedDB is.
+  const storage = await page.evaluate(async () => {
+    const estimate = await navigator.storage?.estimate?.();
+    return estimate ? { usage: estimate.usage, indexedDB: estimate.usageDetails?.indexedDB ?? null } : null;
+  }).catch(() => null);
+  return {
+    wasmMemoryMb: wasmBytes && Math.round(wasmBytes / 1e6),
+    workletWasmMemoryMb: workletBytes && Math.round(workletBytes / 1e6),
+    userAgentSpecificMb: userAgent && Math.round(userAgent / 1e6),
+    storageMb: storage && { usage: Math.round(storage.usage / 1e6), indexedDB: storage.indexedDB === null ? null : Math.round(storage.indexedDB / 1e6) },
+    processes,
+  };
+}
+
+// When the app asked for the sound font and had it, in page time, and the request if it went over
+// the network. With the font in the app's IndexedDB copy there is no request.
+async function soundFont() {
+  return page.evaluate(() => {
+    const entry = performance.getEntriesByType('resource').find((r) => r.name.endsWith('.sf3'));
+    return {
+      askedMs: window.__measure.soundFontAskedAt ?? null,
+      loadedMs: window.__measure.soundFontAt ?? null,
+      request: entry ? { start: Math.round(entry.startTime), end: Math.round(entry.responseEnd), transferred: entry.transferSize, decoded: entry.decodedBodySize, initiator: entry.initiatorType } : null,
+    };
+  });
 }
 
 report.memoryAfterOpen = await memory();
+report.soundFontAfterOpen = await soundFont();
 
 // The note-input keys, one at a time, each given time to finish before the next.
 const KEYS = ['Control+Home', 'n', '5', 'c', 'd', 'e', 'f', 'g', 'a', 'Escape'];
 report.keys = [];
-if (!args.mobile) {
+if (noGesture) {
+  // No click and no key: the page has had no user gesture. Wait long enough for the sound font to be
+  // asked for and to arrive if the app asks for it on its own.
+  await page.waitForTimeout(Number(args.wait ?? 20_000));
+  report.soundFontWithoutGesture = await soundFont();
+} else if (!args.mobile) {
   for (const key of KEYS) {
     const before = await pageNow();
     await page.keyboard.press(key);
@@ -211,6 +321,17 @@ if (!args.mobile) {
   await page.screenshot({ path: join(outDir, '3-typed.png') });
   report.memoryAfterTyping = await memory();
 }
+
+// Waits for the app to have the sound font, then for the engine to take it in, and measures again.
+if (!blockSound && !noGesture) {
+  const waitStart = Date.now();
+  while (Date.now() - waitStart < 30 * 60_000 && (await soundFont()).loadedMs === null) await page.waitForTimeout(500);
+  await page.waitForTimeout(5000);
+}
+report.soundFont = await soundFont();
+log(`[measure] sound font: ${JSON.stringify(report.soundFont)}`);
+report.memoryAfterSound = await memory();
+if (report.soundFont.request) report.downloadedWithSoundBytes = report.downloadedBytes + (report.resources.some((r) => r.name.endsWith('.sf3')) ? 0 : report.soundFont.request.transferred ?? 0);
 
 writeFileSync(join(outDir, 'report.json'), JSON.stringify(report, null, 2));
 console.log(JSON.stringify(report, null, 2));

@@ -106,6 +106,11 @@ export async function installRpcTrace(context) {
       return out;
     };
     const describe = (dir, data) => {
+      // The page's own messages to and from the worklet (ADD_SOUND_FONT, LOAD_SOUND_FONT...), by type.
+      if (data && typeof data === 'object' && typeof data.type === 'string' && !(data instanceof Uint8Array)) {
+        rpc.push({ t: Math.round(performance.now()), dir, message: data.type });
+        return;
+      }
       if (!(data instanceof Uint8Array)) return;
       try {
         let i = 0;

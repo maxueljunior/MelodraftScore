@@ -16,14 +16,15 @@ const rows = readdirSync(dir)
   .map((name) => JSON.parse(readFileSync(join(dir, name, 'report.json'), 'utf8')))
   .filter((report) => report.label);
 
-console.log('| Run | Downloaded (MB) | `.wasm` downloaded (s) | App ready (s) | Score drawn after open (s) | Ready + score (s) | Key to screen, median / max (ms) | Event Timing, median / max (ms) | Wasm memory (MB) | Largest renderer, private (MB) | GPU process, private (MB) |');
-console.log('|---|---|---|---|---|---|---|---|---|---|---|');
+console.log('| Run | Downloaded (MB) | `.wasm` downloaded (s) | App ready (s) | Score drawn after open (s) | Ready + score (s) | Key to screen, median / max (ms) | Event Timing, median / max (ms) | Wasm memory (MB) | Largest renderer, private (MB) | GPU process, private (MB) | Sound font asked / ready (s) | Sound font downloaded (MB) | Engine (worklet) wasm memory (MB) |');
+console.log('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
 for (const r of rows) {
   const keys = (r.keys ?? []).map((k) => k.lastDrawMs);
-  const memory = r.memoryAfterTyping ?? r.memoryAfterOpen;
+  const memory = r.memoryAfterSound ?? r.memoryAfterTyping ?? r.memoryAfterOpen;
+  const font = r.soundFont;
   const processes = Array.isArray(memory?.processes) ? memory.processes : [];
   const renderer = Math.max(...processes.filter((p) => p.type === 'renderer').map((p) => p.privateMb), 0);
   const gpu = processes.find((p) => p.type === 'GPU')?.privateMb ?? '-';
   const timing = r.keyEventTiming ?? [];
-  console.log(`| ${r.label} | ${mb(r.downloadedBytes)} | ${s(r.wasmDownloadedMs)} | ${s(r.appReadyMs)} | ${s(r.scoreShownMs)} | ${s(r.readyPlusScoreMs)} | ${keys.length ? `${median(keys)} / ${Math.max(...keys.filter((k) => k !== null))}` : '-'} | ${timing.length ? `${median(timing)} / ${Math.max(...timing)}` : '-'} | ${memory?.wasmMemoryMb ?? '-'} | ${renderer || '-'} | ${gpu} |`);
+  console.log(`| ${r.label} | ${mb(r.downloadedBytes)} | ${s(r.wasmDownloadedMs)} | ${s(r.appReadyMs)} | ${s(r.scoreShownMs)} | ${s(r.readyPlusScoreMs)} | ${keys.length ? `${median(keys)} / ${Math.max(...keys.filter((k) => k !== null))}` : '-'} | ${timing.length ? `${median(timing)} / ${Math.max(...timing)}` : '-'} | ${memory?.wasmMemoryMb ?? '-'} | ${renderer || '-'} | ${gpu} | ${font ? `${s(font.askedMs)} / ${s(font.loadedMs)}` : '-'} | ${font?.request ? mb(font.request.transferred ?? 0) : '-'} | ${memory?.workletWasmMemoryMb ?? '-'} |`);
 }

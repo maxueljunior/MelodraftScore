@@ -127,8 +127,10 @@ target_link_options(MuseAudio PRIVATE "SHELL:-s INITIAL_MEMORY=50MB")
 target_link_options(MuseAudio PRIVATE "SHELL:-s ALLOW_MEMORY_GROWTH=1")
 # parity overlay: audio_worklet_processor.js reads the samples through MuseAudio.HEAPU8, which
 # Emscripten 4 no longer exports by default (the app needed the same fix in SetupQt6.cmake)
-target_link_options(MuseAudio PRIVATE "SHELL:-s EXPORTED_RUNTIME_METHODS=ccall,cwrap,HEAPU8")
-target_link_options(MuseAudio PRIVATE "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_Init,_process]")
+# FS, _addSoundFont and _soundFontFileReady: the page hands the sound font to the engine and writes
+# it into the engine's file system (audio_worklet_processor.js, soundfontrepository.cpp)
+target_link_options(MuseAudio PRIVATE "SHELL:-s EXPORTED_RUNTIME_METHODS=ccall,cwrap,HEAPU8,FS")
+target_link_options(MuseAudio PRIVATE "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_Init,_process,_addSoundFont,_soundFontFileReady]")
 
 if (MUSE_MODULE_AUDIO_WORKER)
     target_link_options(MuseAudio PRIVATE "SHELL:-s ENVIRONMENT=worker")

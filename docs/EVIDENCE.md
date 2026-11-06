@@ -511,7 +511,7 @@ Not done or not measured:
 
 **Why `MuseAudio.js` was missing.** The audio engine is not part of the app build. It is a separate CMake project, `src/web/audioengine`, which upstream's CI builds after the app (`buildscripts/ci/wasm/build.sh`, "BUILD MuseAudio") **[source]**. `build-app-web.sh` only ran the app's build, so the page asked for `MuseAudio.js` and got a 404. That project no longer builds at `v4.7.6` either **[run]**.
 
-How the pieces fit **[source]**: the app (`MuseScoreStudio.wasm`) only holds a facade of the audio module. The engine (FluidSynth, mixer, sequencer) is `MuseAudio.js`, compiled with the `.wasm` inside it and loaded into an `AudioWorklet` together with `distr/audio_worklet_processor.js`. Each audio block calls the engine's `process`. The two sides talk over a `MessageChannel` with the same RPC messages the desktop app uses between its threads. The sound font is downloaded by the app (`WebSoundFontController`) and sent to the engine as one 51 MB message (`AddSoundFontData`). The page starts audio on the first click, as browsers require.
+How the pieces fit **[source]**: the app (`MuseScoreStudio.wasm`) only holds a facade of the audio module. The engine (FluidSynth, mixer, sequencer) is `MuseAudio.js`, compiled with the `.wasm` inside it and loaded into an `AudioWorklet` together with `distr/audio_worklet_processor.js`. Each audio block calls the engine's `process`. The two sides talk over a `MessageChannel` with the same RPC messages the desktop app uses between its threads. The sound font is downloaded by the app (`WebSoundFontController`) and sent to the engine as one 51 MB message (`AddSoundFontData`). The page starts audio on the first click, as browsers require. (Since item 1e the page downloads the font and hands it to the engine itself; see "The sound font: when it downloads, where it is kept, and its memory".)
 
 What it took, all in `tools/engine-probe/overlay/` and the new `tools/engine-probe/build-audio.sh` (which `rebuild.sh` now runs after the app; about a minute):
 
@@ -545,7 +545,7 @@ Other things seen **[run]**: the playback cursor moves through the score and the
 
 What is different, or not checked:
 
-- **The download grows by 51 MB.** The page downloads `MS Basic.sf3` as soon as the app starts, before any click. It is already compressed (Ogg samples), so Brotli doesn't help. Not measured with a slow network. The engine also gets the whole file as one message, so it is in memory at least twice. Memory not measured.
+- **The download grows by 51 MB.** The page downloads `MS Basic.sf3` as soon as the app starts, before any click. It is already compressed (Ogg samples), so Brotli doesn't help. Not measured with a slow network. The engine also gets the whole file as one message, so it is in memory at least twice. Memory not measured. Measured and changed since: the font now waits for the first press or key and goes straight to the engine; see "The sound font: when it downloads, where it is kept, and its memory".
 - **Only playing from the start, and pausing, were tried here.** Playing from a selection, clicking notes while playing, hearing notes while editing, rewinding, repeats, tempo changes and percussion were tried since; see "Playback from a selection and while editing" below. Loop, metronome, count-in, the repeats and chord symbols options and the speed were tried since; see "Playback toolbar" below. The mixer and playback setup were tried since; see "Mixer, playback setup and audiosettings.json" below.
 - **The real app's live playback** was not recorded here, only its export. Recorded since, for the cursor and the toolbar; see below.
 - **`audiosettings.json`** differed from the real app's in the saved scores: those scenarios never click, so audio didn't start. Since item 1d, audio starts on the first key too, and the file is the real app's byte for byte in 13 of the 14 scenarios; see "Mixer, playback setup and audiosettings.json".
@@ -737,6 +737,56 @@ Not compared, or different:
 - **Muse Sounds and VST:** not on this computer for the real app either (no `MuseSampler` library, no VST3 folder), so its Sound menu has only MS Basic, as on the web. In the browser, Muse Sounds would need Muse Group's native, closed sampler library and sound packs installed by Muse Hub, and VST plugins are native programs a browser can't load. Left as the question to the user in `docs/PARIDADE.md`.
 - **SoundFonts the user adds:** the real app lists the SoundFonts in its SoundFonts folder; the web version has no way to add one yet.
 - Track order for scores whose parts were reordered after they were made, for parts with several instruments, and for files that already list some tracks: follows the model, not checked against the real app.
+
+### The sound font: when it downloads, where it is kept, and its memory (2026-11-05)
+
+**Status: the sound font (`MS Basic.sf3`, 51.3 MB) is now downloaded on the user's first press or key, not when the app starts; it goes straight to the audio engine, so the app's WebAssembly memory no longer grows by 360 MB; and a score opened before the font arrives now plays once it is there (before, it stayed silent until the page was reloaded).** The sound itself is the same font, byte for byte, so nothing was asked of the user. Measured in Chrome with the simulation of "Load time, memory and key response", one run each. Reports are in `.cache/load3/` and `.cache/late-sound/`.
+
+**How it worked before [source, run].** As soon as the app started, `muimpl.js` called the app's `addSoundFont`. The app downloaded the font itself (`NetworkSFLoader`, an Emscripten fetch with `EMSCRIPTEN_FETCH_PERSIST_FILE`), copied it into its own memory, packed it into one RPC message (`AddSoundFontData`) and sent it to the engine, which copied it again, wrote it to its file system and read it from there. Emscripten's fetch kept a copy in IndexedDB (`emscripten_filesystem`) and took it from there on later visits without asking the server, so a font changed on the server would never have been seen again. Two problems came out of this:
+
+- **Memory:** WebAssembly memory never shrinks, and the copies left the app's memory at 517 to 530 MB instead of 157 MB, for good. The page's process went from about 467 MB without the font to about 1,010 to 1,057 MB.
+- **A late font meant no sound at all.** When audio starts, the app asks the engine which sounds exist and picks one for each instrument. Asked before the font arrived, the engine had none, so the instruments got no sound, and nothing picked again after the font came. With the font held back 15 s by `probe-late-sound.mjs`, playing before it and 3 s after it were both silent (peak 0); with no delay, both played (peak 0.24 and 0.17). On fast 4G the font took 52 s after the app was ready, so a user who opened a score and clicked within that time got a silent score until reloading. The desktop app never meets this: its engine reads its sound fonts from disk before it answers.
+
+**What changed** (all in `tools/engine-probe/overlay/`; the app's `.wasm` was not rebuilt, only the engine, `MuseAudio.js`, with `build-audio.sh`):
+
+| Change | Where |
+|---|---|
+| On the first press or key, the page sends the font's address to the engine (`ADD_SOUND_FONT`), and the engine adds it with its own `addSoundFont`, as the desktop engine does, so it counts the font as loading | `distr/muimpl.js`, `distr/audio_worklet_processor.js`, `audioengine/engine_export.cpp` (new export `addSoundFont`) |
+| An AudioWorklet can't download (no `fetch`, no `XMLHttpRequest`), so the engine asks the page for the bytes (`LOAD_SOUND_FONT`). The page hands them over as a transferred buffer, not a copy, and the engine's file system keeps that same buffer as the file (`FS.writeFile` with `canOwn`) | `engine/internal/synthesizers/soundfontrepository.cpp` (web branch, `soundFontFileReady`), `distr/audiodriver.js`, `audioengine/CMakeLists.txt` (exports `FS`, `_addSoundFont`, `_soundFontFileReady`) |
+| The app's audio starts only once the engine has read the font, so the app's first question about sounds already gets MS Basic. The browser's audio itself is resumed during the press, since some browsers allow that only then | `distr/muimpl.js` |
+| The page keeps the font in Cache Storage (`sound-fonts-v1`) and asks the server each time whether it changed (`If-None-Match`, answered with a 300-byte `304`). If the server can't be reached, the kept copy is used. The request uses `cache: "no-store"`, so there is one copy on disk, not a second one in the HTTP cache. Without Cache Storage (plain http on a network address), the browser's HTTP cache keeps it | `distr/muimpl.js` |
+| If the font can't be loaded, audio starts anyway, without it, as before | `distr/muimpl.js`, `soundfontrepository.cpp` (the font is no longer counted as loading) |
+
+Measured with `measure-load.mjs`, which now also follows the font (when it was asked for and when the page had it, the request, the engine's memory read from inside the worklet, and the origin's storage) and has `--block-sound` and `--no-gesture`; table from `summarize-load.mjs`:
+
+| Run | Font asked / ready (s) | Font downloaded (MB) | App's wasm memory (MB) | Engine's wasm memory (MB) | Page process, private (MB) | Key to screen, median (ms) | Event Timing, median (ms) |
+|---|---|---|---|---|---|---|---|
+| No limits, before | 4.3 / 5.0, before any press | 51.3 | 517 | 223 | 1,057 | 26 | 40 |
+| No limits, now | 29.4 / 29.9, on the first key | 51.3 | **157** | 226 | **701** | 52 | 48 |
+| No limits, font refused (`--block-sound`), before / now | | 0 | 157 / 157 | 52 / 52 | 467 / 471 | 25 / 24 | 40 / 40 |
+| No limits, no press or key (`--no-gesture`), before | 3.8 / 4.5 | 51.3 | 517 | 186 | 992 | | |
+| No limits, no press or key, now | not asked | **0** | 157 | 52 | 464 | | |
+| Fast 4G, CPU ×4, before | 36.5 / 88.4 (ready at 35.7) | 51.3 | 530 | 188 | 1,010 | 127 | 120 |
+| Fast 4G, CPU ×4, now | 53.4 / 105.2 (ready at 36.3, first key at 53.4) | 51.3 | **157** | 226 | **675** | 104 | 128 |
+| Fast 4G, CPU ×4, second visit, before | 11.5 / 11.7, from IndexedDB, no request | 0 | 517 | 223 | 1,030 | 156 | 120 |
+| Fast 4G, CPU ×4, second visit, now | 32.2 / 32.7, from Cache Storage after a `304` | 0.0003 | **157** | 226 | **704** | 142 | 136 |
+
+What the numbers say:
+
+- **Memory:** the app's WebAssembly memory stays at 157 MB with the font, as without it; the page's process uses about 330 to 360 MB less. The engine's memory is the same before and after (223 to 226 MB against 52 MB without the font): that is FluidSynth's decoded samples, which the desktop app also holds. The engine's file system keeps the 51 MB file outside the engine's WebAssembly memory.
+- **Download:** the same 51.3 MB on a first visit, now only after a press or a key. A visit with no press downloads none of it. A second visit costs one 300-byte request.
+- **When sound is ready:** on a first visit over fast 4G, 52 s after the first press (before: 52 s after the app was ready, which a user meets a few seconds earlier). Until then the playback toolbar stays greyed out, as it does before audio starts, and `Space` does nothing; with the font held back 15 s, `Space` before it gave nothing and after it played (peak 0.24, sound in 99% of the windows) **[run]**. On a second visit, 0.4 s after the first key.
+- **Keys:** the browser's own measure (Event Timing) is unchanged within the spread of single runs. The first one or two keys of a run now show a longer "key to screen" (571, 669 ms) because the app redraws its toolbar when audio becomes ready a few hundred milliseconds after the first key, and that redraw is counted with the key; their first frame came at 30 and 96 ms.
+
+**Behaviour unchanged after the change [run]:** the sound of `rich-fixture` against the real app's audio export (`probe-audio.mjs`, `compare-audio.mjs`): 0.06 dB apart, loudness over time correlated 0.974, pitch classes median 0.9998, as before. `run-web.mjs` and `compare.mjs`: `.mscx` identical to the real app's in 14 of 14 and `audiosettings.json` in 13 of 14, as before (the 14th is "save unchanged", as in item 1d). `check-save.mjs` 33 of 33. Unit tests (211, 1 skipped) and browser tests (32) passing.
+
+Not compared, or different:
+
+- **The real app was not run for this.** Its sound font is a file on disk, read at start, so it has no download, no cache and no wait; there is nothing on its side to compare except that it plays, which the audio comparison above covers.
+- **A smaller or different sound font** was not considered: it would change the sound.
+- **Waiting with no sign.** On a slow first visit the playback toolbar is greyed out for as long as the font downloads (52 s on fast 4G, about 285 s expected on slow 4G, not measured), and nothing says why. The desktop app has no such wait, so there is nothing to copy; a progress line in our page bar would be our own addition.
+- **Not tried:** the kept copy with the server unreachable, a font changed on the server (the `304` path was run, the `200` that replaces the copy was not), Cache Storage full, private windows, Safari and Firefox. The upstream path through the app (`WebSoundFontController`, `AddSoundFontData`) is still in the app, unused, and still used if the audio worker mode (`MUSE_MODULE_AUDIO_WORKER`, off) were turned on. A browser that visited before keeps the old 51 MB copy in the `emscripten_filesystem` IndexedDB database; nothing removes it.
+- **Saving before the font arrives** on a slow first visit gives an `audiosettings.json` without the tracks, as "save unchanged" already does, because the tracks exist only once audio starts.
 
 ### Known defects
 
