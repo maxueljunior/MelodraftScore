@@ -16,6 +16,7 @@
     <div id="bar">
       <button id="open" type="button" disabled>Open score</button>
       <button id="open-kept" type="button" hidden></button>
+      <button id="export-place" type="button" hidden></button>
       <input id="file" type="file" hidden>
       <button id="add-sound-font" type="button" disabled>Add SoundFont</button>
       <input id="sound-font-file" type="file" accept=".sf2,.sf3" hidden>
@@ -51,6 +52,7 @@
       import createMuApi from './distr/muapi.js';
       import { RECENT_FILES_JSON, baseName, createKeptScores, openIndexedDbStore, readKeptFile, recentPathsFromJson } from './distr/keptscores.js';
       import { STORAGE_PREFIX } from './distr/keptfiles.js';
+      import { createExporter, exportStatus } from './distr/exportfiles.js';
 
       const openButton = document.querySelector('#open');
       const file = document.querySelector('#file');
@@ -380,6 +382,44 @@
           }
           const tab = window.open(url.href, '_blank');
           status.textContent = tab ? 'Opened a new tab.' : 'The browser blocked the new tab. Allow pop-ups for this site.';
+        };
+
+        // File > Export (exportfiles.js). The app asks where, while its Export dialog is open, during the
+        // click on "Export…"; then it writes the files and gives them here. One file goes through the
+        // save picker, several into a folder, with the names the app gave them.
+        const exportPlaceButton = document.querySelector('#export-place');
+        const exporter = createExporter({
+          win: window,
+          download,
+          startIn: () => handle ?? 'documents',
+          askReplace: (name) => new Promise((resolve) => Module.askExportFileReplace(name, resolve)),
+          // Chrome shows a picker only right after a click or a key press
+          needsClick: (name, retry) => {
+            exportPlaceButton.textContent = `Choose where to export ${name}`;
+            exportPlaceButton.onclick = () => {
+              exportPlaceButton.hidden = true;
+              retry();
+            };
+            exportPlaceButton.hidden = false;
+            status.textContent = 'The browser asks for a click before it shows where to export.';
+          },
+        });
+        Module.pickExportLocation = (request) => {
+          exportPlaceButton.hidden = true;
+          exporter.pick(request).then((name) => {
+            Module.onExportLocationPicked(name);
+            focusScore();
+          });
+        };
+        Module.writeExportedFiles = (files) => {
+          console.log('[js] exported by the app:', files.map((f) => `${f.name} (${f.data.length} bytes)`).join(', '));
+          status.textContent = 'Exporting...';
+          exporter.write(files).then((result) => {
+            status.textContent = exportStatus(result);
+          }, (e) => {
+            console.error(e);
+            status.textContent = 'Could not export';
+          }).finally(focusScore);
         };
 
         // File > Open recent, for a file the app no longer has in memory.

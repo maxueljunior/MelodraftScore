@@ -136,7 +136,7 @@ MenuItem* AppMenuModel::makeMenuItem(const ActionCode& actionCode, MenuItemRole 
 
 //! NOTE The desktop's File menu (appshell/qml/MuseScore/AppShell/appmenumodel.cpp), in its order.
 //! Not here yet: Save to cloud, Publish online and Convert file (they need MuseScore.com and Audio.com),
-//! Export and Print. Each is a later step of docs/PARIDADE.md, and an item whose action isn't
+//! and Print. Each is a later step of docs/PARIDADE.md, and an item whose action isn't
 //! registered would be null and stop the whole menu from opening.
 muse::uicomponents::MenuItem* AppMenuModel::makeFileMenu()
 {
@@ -161,6 +161,8 @@ muse::uicomponents::MenuItem* AppMenuModel::makeFileMenu()
         makeMenuItem("file-save"),
         makeMenuItem("file-save-as"),
         makeMenu(TranslatableString("appshell/menu/file", "Save o&ther"), saveOtherItems),
+        makeSeparator(),
+        makeMenuItem("file-export"),
         makeSeparator(),
         makeMenuItem("project-properties"),
         makeMenuItem("parts", TranslatableString("action", "Parts…")),

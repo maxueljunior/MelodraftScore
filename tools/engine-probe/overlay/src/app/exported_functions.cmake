@@ -1,2 +1,23 @@
-
 set(EXPORTED_FUNCTIONS "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_loadNamed,_markProjectUnsaved,_hasUnsavedChanges,_hasOpenProject,_startAudioProcessing,_addSoundFont,_exportCurrent,_userSoundFontInstalled,_dispatchAction,_forgetRecentFile,_pageSaveWritten,_renameSavedFile]")
+
+# parity overlay: the braille tables that File > Export > Braille reads with the default settings, and the
+# tables they include (liblouis opens them with fopen, so they must be in Emscripten's file system). The
+# desktop installs all 421 tables (12 MB) next to the app; these are the 22 the default tables need (187 KB).
+# They go where NotationBraille::tablesDefaultDirPath() looks: appDataPath() + "tables", and on the web
+# appDataPath() is "/files/share", with no slash at the end.
+if (MUE_BUILD_BRAILLE_MODULE)
+    set(PARITY_BRAILLE_TABLES
+        ascii-to-unicode.dis ascii-us-patterns.cti braille-patterns.cti en-chardefs.cti en-ueb-chardefs.uti
+        en-ueb-g1.ctb en-ueb-math.ctb en-us-compbrl.uti en-us-emphasis.uti en-us-g1.ctb en-us-g2.ctb
+        en-us-symbols.mus latinLetterDef6Dots.uti latinUppercaseComp6.uti litdigits6Dots.uti
+        loweredDigits6Dots.uti smufl-symbols.mus spaces.uti text_nabcc.dis unicode-to-ascii.dis
+        unicode-without-blank.dis unicode.dis)
+    foreach(TABLE ${PARITY_BRAILLE_TABLES})
+        if (EXISTS ${CMAKE_SOURCE_DIR}/src/braille/tables/${TABLE})
+            set(TABLE_SOURCE ${CMAKE_SOURCE_DIR}/src/braille/tables/${TABLE})
+        else()
+            set(TABLE_SOURCE ${CMAKE_SOURCE_DIR}/src/braille/thirdparty/liblouis/tables/${TABLE})
+        endif()
+        string(APPEND EXPORTED_FUNCTIONS " --embed-file ${TABLE_SOURCE}@/files/sharetables/${TABLE}")
+    endforeach()
+endif()

@@ -1,0 +1,31 @@
+// parity overlay: types for exportfiles.js, for the unit tests (tests/unit/exportFiles.test.ts)
+export const EXPORT_PICKER_ID: string;
+export const REPLACE: 1;
+export const REPLACE_ALL: 2;
+export const SKIP: 3;
+export const SKIP_ALL: 4;
+export interface ExportRequest {
+  suggestedName: string;
+  typeName: string;
+  suffixes: string[];
+  oneFile: boolean;
+}
+export interface ExportResult {
+  written: string[];
+  skipped: string[];
+  downloaded: string[];
+  failed: string[];
+  folder: string | null;
+}
+export function exportPickerTypes(typeName: string, suffixes: string[]): { description: string; accept: Record<string, string[]> }[];
+export function createExporter(options?: {
+  win?: any;
+  download?: (data: Uint8Array, name: string) => void;
+  startIn?: () => unknown;
+  askReplace?: (name: string) => Promise<number>;
+  needsClick?: (name: string, retry: () => void, cancel: () => void) => void;
+}): {
+  pick(request: ExportRequest): Promise<string>;
+  write(files: { name: string; data: Uint8Array }[]): Promise<ExportResult>;
+};
+export function exportStatus(result: ExportResult): string;

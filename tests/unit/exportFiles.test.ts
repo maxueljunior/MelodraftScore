@@ -1,0 +1,185 @@
+import { describe, expect, it } from 'vitest';
+import {
+  EXPORT_PICKER_ID,
+  REPLACE,
+  REPLACE_ALL,
+  SKIP,
+  SKIP_ALL,
+  createExporter,
+  exportPickerTypes,
+  exportStatus,
+} from '../../tools/engine-probe/overlay/src/web/appjs/distr/exportfiles.js';
+
+// File > Export in the WebAssembly version (item 2c): the app asks the page where to put an export,
+// writes it, and hands the files over. Here stand-in pickers and a stand-in folder.
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+const text = (data: Uint8Array) => new TextDecoder().decode(data);
+
+function fileHandle(name: string, folder?: Map<string, Uint8Array>) {
+  const h = {
+    name,
+    data: null as Uint8Array | null,
+    async createWritable() {
+      return {
+        write: async (data: Uint8Array) => {
+          h.data = data;
+          folder?.set(name, data);
+        },
+        close: async () => {},
+      };
+    },
+  };
+  return h;
+}
+
+function folderHandle(name: string, existing: string[] = []) {
+  const files = new Map<string, Uint8Array>(existing.map((n) => [n, bytes('old')]));
+  return {
+    name,
+    files,
+    async getFileHandle(fileName: string, opts?: { create?: boolean }) {
+      if (!files.has(fileName) && !opts?.create) throw new DOMException('missing', 'NotFoundError');
+      return fileHandle(fileName, files);
+    },
+  };
+}
+
+const PDF = { suggestedName: 'song.pdf', typeName: 'PDF files', suffixes: ['pdf'], oneFile: true };
+const PNG_PAGES = { suggestedName: 'song.png', typeName: 'PNG images', suffixes: ['png'], oneFile: false };
+
+describe('export picker types', () => {
+  it('lists the format with its suffixes, as the desktop filter does', () => {
+    expect(exportPickerTypes('MIDI files', ['mid', 'midi', 'kar'])).toEqual([
+      { description: 'MIDI files', accept: { 'application/octet-stream': ['.mid', '.midi', '.kar'] } },
+    ]);
+  });
+});
+
+describe('one file', () => {
+  it('asks with the save picker and the suggested name, then writes the picked file', async () => {
+    const calls: any[] = [];
+    const target = fileHandle('renamed.pdf');
+    const exporter = createExporter({
+      win: { showSaveFilePicker: async (opts: any) => { calls.push(opts); return target; } },
+      startIn: () => 'documents',
+    });
+    expect(await exporter.pick(PDF)).toBe('renamed.pdf');
+    expect(calls[0]).toMatchObject({ suggestedName: 'song.pdf', excludeAcceptAllOption: true, id: EXPORT_PICKER_ID, startIn: 'documents' });
+    expect(calls[0].types[0].description).toBe('PDF files');
+    const result = await exporter.write([{ name: 'renamed.pdf', data: bytes('%PDF') }]);
+    expect(text(target.data!)).toBe('%PDF');
+    expect(exportStatus(result)).toBe('Exported renamed.pdf');
+  });
+
+  it('gives an empty name when the user cancels, and writes nothing', async () => {
+    const exporter = createExporter({
+      win: { showSaveFilePicker: async () => { throw new DOMException('cancel', 'AbortError'); } },
+    });
+    expect(await exporter.pick(PDF)).toBe('');
+    const result = await exporter.write([{ name: 'song.pdf', data: bytes('x') }]);
+    expect(result.written).toEqual([]);
+  });
+
+  it('starts the next export where the last one went, as the desktop does', async () => {
+    const starts: unknown[] = [];
+    const first = fileHandle('a.pdf');
+    const exporter = createExporter({
+      win: { showSaveFilePicker: async (opts: any) => { starts.push(opts.startIn); return first; } },
+      startIn: () => 'score-handle',
+    });
+    await exporter.pick(PDF);
+    await exporter.pick(PDF);
+    expect(starts).toEqual(['score-handle', first]);
+  });
+
+  it('asks for a click when the browser refuses the picker without one', async () => {
+    let tries = 0;
+    let retry: (() => void) | null = null;
+    const exporter = createExporter({
+      win: {
+        showSaveFilePicker: async () => {
+          tries += 1;
+          if (tries === 1) throw new DOMException('no gesture', 'SecurityError');
+          return fileHandle('song.pdf');
+        },
+      },
+      needsClick: (_name, again) => { retry = again; },
+    });
+    const picked = exporter.pick(PDF);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(retry).not.toBeNull();
+    retry!();
+    expect(await picked).toBe('song.pdf');
+    expect(tries).toBe(2);
+  });
+});
+
+describe('several files', () => {
+  it('asks for a folder and writes the files with the names the app gave them', async () => {
+    const folder = folderHandle('Exports');
+    const exporter = createExporter({ win: { showDirectoryPicker: async (opts: any) => { expect(opts.mode).toBe('readwrite'); return folder; } } });
+    expect(await exporter.pick(PNG_PAGES)).toBe('song.png');
+    const result = await exporter.write([
+      { name: 'song-1.png', data: bytes('p1') },
+      { name: 'song-2.png', data: bytes('p2') },
+    ]);
+    expect([...folder.files.keys()]).toEqual(['song-1.png', 'song-2.png']);
+    expect(exportStatus(result)).toBe('Exported 2 files to Exports');
+  });
+
+  it('asks the desktop question for each file already there, and follows Replace all and Skip all', async () => {
+    const folder = folderHandle('Exports', ['song-1.png', 'song-2.png', 'song-3.png', 'song-4.png']);
+    const asked: string[] = [];
+    const answers = [SKIP, REPLACE, REPLACE_ALL];
+    const exporter = createExporter({
+      win: { showDirectoryPicker: async () => folder },
+      askReplace: async (name) => { asked.push(name); return answers.shift()!; },
+    });
+    await exporter.pick(PNG_PAGES);
+    const files = [1, 2, 3, 4, 5].map((n) => ({ name: `song-${n}.png`, data: bytes(`new${n}`) }));
+    const result = await exporter.write(files);
+    expect(asked).toEqual(['song-1.png', 'song-2.png', 'song-3.png']);
+    expect(result.skipped).toEqual(['song-1.png']);
+    expect(result.written).toEqual(['song-2.png', 'song-3.png', 'song-4.png', 'song-5.png']);
+    expect(text(folder.files.get('song-1.png')!)).toBe('old');
+    expect(text(folder.files.get('song-4.png')!)).toBe('new4');
+  });
+
+  it('skips the rest after Skip all, but still writes new files', async () => {
+    const folder = folderHandle('Exports', ['a.png', 'b.png']);
+    const asked: string[] = [];
+    const exporter = createExporter({
+      win: { showDirectoryPicker: async () => folder },
+      askReplace: async (name) => { asked.push(name); return SKIP_ALL; },
+    });
+    await exporter.pick(PNG_PAGES);
+    const result = await exporter.write([
+      { name: 'a.png', data: bytes('1') },
+      { name: 'b.png', data: bytes('2') },
+      { name: 'c.png', data: bytes('3') },
+    ]);
+    expect(asked).toEqual(['a.png']);
+    expect(result.skipped).toEqual(['a.png', 'b.png']);
+    expect(result.written).toEqual(['c.png']);
+    expect(exportStatus(result)).toBe('Exported c.png to Exports, skipped 2');
+  });
+});
+
+describe('without pickers', () => {
+  it('downloads every file', async () => {
+    const downloads: string[] = [];
+    const exporter = createExporter({ win: {}, download: (_d, name) => downloads.push(name) });
+    expect(await exporter.pick(PNG_PAGES)).toBe('song.png');
+    const result = await exporter.write([
+      { name: 'song-1.png', data: bytes('1') },
+      { name: 'song-2.png', data: bytes('2') },
+    ]);
+    expect(downloads).toEqual(['song-1.png', 'song-2.png']);
+    expect(exportStatus(result)).toBe('Downloaded 2 files');
+  });
+
+  it('uses REPLACE as the desktop button order', () => {
+    expect([REPLACE, REPLACE_ALL, SKIP, SKIP_ALL]).toEqual([1, 2, 3, 4]);
+  });
+});

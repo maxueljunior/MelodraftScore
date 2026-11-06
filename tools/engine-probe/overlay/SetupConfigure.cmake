@@ -170,7 +170,9 @@ if(BUILD_CONFIGURATION STREQUAL "APP-WEB")
     set(MUE_BUILD_CONVERTER_MODULE OFF)
     set(MUE_BUILD_PRINT_MODULE OFF)
     set(MUE_BUILD_MUSESOUNDS_MODULE OFF)
-    set(MUE_BUILD_BRAILLE_MODULE OFF)
+    # parity overlay: on for File > Export > Braille (its writer, "brf"). Its QML (the braille panel)
+    # stays on, as it was with the module off: NotationView.qml imports MuseScore.Braille.
+    set(MUE_BUILD_BRAILLE_MODULE ON)
     # IMPORT EXPORT MODULES
     set(MUE_BUILD_IMPEXP_BB_MODULE ON)
     set(MUE_BUILD_IMPEXP_BWW_MODULE ON)
