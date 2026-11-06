@@ -673,7 +673,7 @@ The cursor while looping, against the real app's (`compare-cursor.mjs`): 28 of 3
 
 Not compared, or different:
 
-- **The options are not kept after reloading the page.** The real app keeps them in `MuseScore4.ini`. In the web version, count-in turned on was off again after a reload, with a Chrome profile on disk **[run]** (`probe-settings-persist.mjs`). The app's settings file is in the page's memory. This affects all settings, not only playback; it is now item 1f in `docs/PARIDADE.md`.
+- **The options are not kept after reloading the page.** The real app keeps them in `MuseScore4.ini`. In the web version, count-in turned on was off again after a reload, with a Chrome profile on disk **[run]** (`probe-settings-persist.mjs`). The app's settings file is in the page's memory. This affects all settings, not only playback; it is now item 1f in `docs/PARIDADE.md`. (Fixed in item 1f: see "Settings kept between visits".)
 - **The real app's live sound**, so the count-in clicks and the metronome while playing live were heard only in the web version; in the real app they follow the export (metronome) and the source (count-in).
 - "Pan score automatically" and the speed slider (only the arrows) were not tried. The loop with repeats in the score was not tried.
 - At 50% the web version's cursor entered bar 2 about 0.25 s earlier than the real app's, from one pair of screenshots; the start of playback, not the speed, accounts for most of that, as in the other series.
@@ -785,12 +785,42 @@ Not compared, or different:
 - **The real app was not run for this.** Its sound font is a file on disk, read at start, so it has no download, no cache and no wait; there is nothing on its side to compare except that it plays, which the audio comparison above covers.
 - **A smaller or different sound font** was not considered: it would change the sound.
 - **Waiting with no sign.** On a slow first visit the playback toolbar is greyed out for as long as the font downloads (52 s on fast 4G, about 285 s expected on slow 4G, not measured), and nothing says why. The desktop app has no such wait, so there is nothing to copy; a progress line in our page bar would be our own addition.
-- **Not tried:** the kept copy with the server unreachable, a font changed on the server (the `304` path was run, the `200` that replaces the copy was not), Cache Storage full, private windows, Safari and Firefox. The upstream path through the app (`WebSoundFontController`, `AddSoundFontData`) is still in the app, unused, and still used if the audio worker mode (`MUSE_MODULE_AUDIO_WORKER`, off) were turned on. A browser that visited before keeps the old 51 MB copy in the `emscripten_filesystem` IndexedDB database; nothing removes it.
+- **Not tried:** the kept copy with the server unreachable, a font changed on the server (the `304` path was run, the `200` that replaces the copy was not), Cache Storage full, private windows, Safari and Firefox. The upstream path through the app (`WebSoundFontController`, `AddSoundFontData`) is still in the app, unused, and still used if the audio worker mode (`MUSE_MODULE_AUDIO_WORKER`, off) were turned on. A browser that visited before keeps the old 51 MB copy in the `emscripten_filesystem` IndexedDB database; nothing removes it. (Since item 1f the page clears it at start; see "Settings kept between visits".)
 - **Saving before the font arrives** on a slow first visit gives an `audiosettings.json` without the tracks, as "save unchanged" already does, because the tracks exist only once audio starts.
+
+### Settings kept between visits (2026-11-05)
+
+**Status: the app's settings file, `MuseScore4.ini`, now survives a reload of the page, as it survives a restart of the real app. The playback options (metronome, count-in, repeats, chord symbols and the others in that menu) and every other setting the app keeps in that file come back as they were left.** No app build was needed: only the page's scripts changed.
+
+**Where the app writes it [run].** The web app uses the same code as the desktop app (`muse::Settings`, a `QSettings` in INI format, organization `MuseScore`, application `MuseScore4`), so it writes the same file at the place Qt gives on Unix: `/home/web_user/.config/MuseScore/MuseScore4.ini`, in Emscripten's in-memory file system. The file appears only when a setting is changed, and holds only the changed keys, as on the desktop. After turning on count-in and the metronome and turning off "Play repeats" in the web version, it read `[application]` / `playback\countInEnabled=true` / `playback\metronomeEnabled=true` / `playback\playRepeats=false`, the keys of `notationconfiguration.cpp` **[source]**. Nothing under the app's data directory (`~/.local/share`) is written on the web: recent files, workspaces and the other files the desktop keeps there are not written by this build at all. Qt's own browser formats for settings (`QSettings::WebLocalStorageFormat`, `WebIndexedDBFormat`) were not used, because the file would then no longer be an INI file, and the second needs JSPI.
+
+**What changed** (`overlay/src/web/appjs/distr/keptfiles.js`, new, used by `muimpl.js`; `install.js` copies it):
+
+| Change | How |
+|---|---|
+| Before the app's `main()` runs (an Emscripten `preRun`), the kept files are written back into the file system, so the app reads them at start as the desktop app reads its file | `restoreKeptFiles` |
+| Each time the app writes in `~/.config/MuseScore` (QSettings writes a temporary file, closes it and renames it over the file, with a `.lock` file meanwhile), the directory's files are copied to `localStorage` once that call is over, without the lock file. A file the app removes is forgotten. `pagehide` copies them once more | `keepFiles` wraps `FS.close`, `FS.rename` and `FS.unlink`; `saveKeptFiles` |
+| Another tab of the same site gets the other tab's copy into its own file system (the `storage` event), so its next write, which QSettings merges with what is on disk, keeps the other tab's change | `keepFiles` |
+| `localStorage` and not IndexedDB: it is synchronous, so a copy made as the page closes is not lost half way, and the file is a few KB. If the browser blocks it, the settings last for the visit only, as before | `setupKeptFiles` in `muimpl.js` |
+| The old 51 MB sound font copy in the IndexedDB database `emscripten_filesystem` (item 1e) is cleared at start. Only the app's old font download used that database. The database itself stays, empty, because the app's runtime opens it at every start; when it doesn't exist, it isn't created | `forgetOldFetchCopies` |
+
+**Checked [run]:**
+
+- `probe-settings-persist.mjs` (Chrome with a profile on disk, `metronome.mscz`): count-in on, "Play repeats" off and the metronome button on; after the reload the menu shows count-in checked and "Play repeats" unchecked, and the metronome button is lit (`.cache/settings-persist/c-after-reload.png`). The console says the file was restored before the app started. With a fake 1 MB file put first into `emscripten_filesystem` (`--seed-old-copy`), the database had 0 files after the visit.
+- **The real app reads the file the web wrote.** `real-export-wav.ps1` with the same three lines in the real app's `MuseScore4.ini`: `metronome.mscz` exported with metronome clicks every 0.5 s (`wav-onsets.mjs`; none without them), and `repeats.mscz` exported shorter (4,586,446 bytes against 5,997,646), so the real app takes the web's keys and values as its own. The real app's file was put back after each run.
+- Two tabs of the same profile: count-in turned on in the first, the metronome in the second; the kept file then held both keys, and so did the first tab's file system.
+- Unit tests for `keptfiles.js` (`tests/unit/keptFiles.test.ts`, 6, with a fake file system that writes as QSettings does). `check-save.mjs` 33 of 33. Unit tests (217, 1 skipped) and browser tests (32) passing.
+
+Not compared, or different:
+
+- **The real app's window was not used.** A `MuseScore4.exe` was already open on this computer, possibly the user's, and a second instance shares its settings, so the real app was not made to write its file by its menu here. That the desktop app keeps these options after a restart follows from the same `muse::Settings` and `QSettings` code; what was run is that it reads what the web wrote.
+- **Another tab does not see a change until it is reloaded.** The second tab's file system gets the change at once, and a write there keeps it, but its menus still show the old value. The desktop app with two windows (two processes) passes settings between them as they change (`MUSE_MODULE_MULTIWINDOWS`, off on the web).
+- **What the desktop keeps elsewhere is still not kept:** which panels are open (the desktop keeps that in its workspace; workspaces are off on the web and the web's panels are kept in memory, `webpanelsstate.h`), recent files, and custom shortcuts and palettes.
+- **Not tried:** a private window (the kept copy lasts for that window only), storage blocked by the browser, Safari and Firefox, and "Reset preferences" (the preferences dialog may crash on the web; see "Known defects"). The case where the app removes the file is covered by the unit test only.
 
 ### Known defects
 
-- Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). The playback options are not kept after a reload.
+- Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). Since item 1f the playback options are kept after a reload ("Settings kept between visits").
 - `preferences` still includes the desktop `IAppShellConfiguration`, so the same vtable mismatch can crash the preferences dialog. Not run.
 - Turned off by upstream's web configuration: accessibility, docking panels, MIDI, workspaces, plugins (extensions), languages, cloud and printing. The import/export modules were also off upstream; the overlay turns them on.
 

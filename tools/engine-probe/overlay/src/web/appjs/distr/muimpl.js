@@ -1,6 +1,36 @@
 import config from "./config.js";
 import qtLoad from "./qtloader.js";
 import AudioDriver from "./audiodriver.js";
+import { forgetOldFetchCopies, keepFiles, restoreKeptFiles } from "./keptfiles.js";
+
+// parity overlay: the settings file (MuseScore4.ini) is kept between visits (keptfiles.js).
+// It is put back before the app's main() runs, and kept again each time the app writes it.
+function setupKeptFiles(Module)
+{
+    let storage = null;
+    try {
+        storage = globalThis.localStorage ?? null;
+    } catch (error) {
+        storage = null; // blocked by the browser: the settings last for this visit only
+    }
+
+    forgetOldFetchCopies().then((result) => console.log("[js] old sound font copy in IndexedDB:", result));
+
+    Module.preRun = [function(instance) {
+        if (!storage) {
+            console.warn("[js] no localStorage: settings are not kept after this visit");
+            return;
+        }
+        try {
+            const restored = restoreKeptFiles(instance.FS, storage);
+            console.log("[js] kept files restored:", restored.length ? restored.join(", ") : "none");
+            const kept = keepFiles(instance.FS, storage);
+            window.addEventListener("pagehide", () => kept.flush());
+        } catch (error) {
+            console.error("[js] could not restore the kept files:", error);
+        }
+    }];
+}
 
 function setupInternalCallbacks(Module) {
 
@@ -220,6 +250,7 @@ const MuImpl = {
         console.info("STEP 0.1: End setupRpc")
         setupInternalCallbacks(this.Module);
         console.info("STEP 0.2: End setupInternalCallbacks")
+        setupKeptFiles(this.Module);
 
         this.Module = await qtLoad(this.Module);
         console.info("STEP 0.3: End load main module")

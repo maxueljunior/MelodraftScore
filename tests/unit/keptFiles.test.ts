@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest';
+import {
+  STORAGE_PREFIX,
+  keepFiles,
+  restoreKeptFiles,
+  saveKeptFiles,
+} from '../../tools/engine-probe/overlay/src/web/appjs/distr/keptfiles.js';
+
+// The settings file of the WebAssembly version, kept in localStorage between visits (item 1f).
+// The fake file system has the calls of Emscripten's FS that keptfiles.js uses; QSettings writes
+// through them as below (a temporary file, closed, then renamed over MuseScore4.ini).
+
+const DIR = '/home/web_user/.config/MuseScore';
+const INI = `${DIR}/MuseScore4.ini`;
+const DIR_MODE = 0o040000;
+const FILE_MODE = 0o100000;
+
+function fakeFS() {
+  const dirs = new Set(['/', '/home', '/home/web_user']);
+  const files = new Map<string, string>();
+  const parent = (p: string) => p.slice(0, p.lastIndexOf('/')) || '/';
+  const fs = {
+    dirs,
+    files,
+    mkdir(p: string) {
+      if (dirs.has(p) || !dirs.has(parent(p))) throw new Error('EEXIST or ENOENT');
+      dirs.add(p);
+    },
+    writeFile(p: string, text: string) {
+      if (!dirs.has(parent(p))) throw new Error('ENOENT');
+      files.set(p, text);
+      fs.close({ path: p });
+    },
+    readFile(p: string) {
+      if (!files.has(p)) throw new Error('ENOENT');
+      return files.get(p)!;
+    },
+    readdir(p: string) {
+      if (!dirs.has(p)) throw new Error('ENOENT');
+      const names = [...dirs, ...files.keys()].filter((x) => x !== p && parent(x) === p).map((x) => x.slice(p.length + 1));
+      return ['.', '..', ...names];
+    },
+    stat(p: string) {
+      if (dirs.has(p)) return { mode: DIR_MODE };
+      if (files.has(p)) return { mode: FILE_MODE };
+      throw new Error('ENOENT');
+    },
+    isDir: (mode: number) => (mode & 0o170000) === DIR_MODE,
+    isFile: (mode: number) => (mode & 0o170000) === FILE_MODE,
+    close(_stream: { path: string }) {},
+    rename(from: string, to: string) {
+      files.set(to, files.get(from)!);
+      files.delete(from);
+    },
+    unlink(p: string) {
+      files.delete(p);
+    },
+  };
+  return fs;
+}
+
+function fakeStorage(): Storage {
+  const map = new Map<string, string>();
+  return {
+    get length() { return map.size; },
+    key: (i: number) => [...map.keys()][i] ?? null,
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => { map.set(k, String(v)); },
+    removeItem: (k: string) => { map.delete(k); },
+    clear: () => map.clear(),
+  };
+}
+
+// What QSettings does on sync: lock, write a temporary file, rename it over the file, unlock.
+function qsettingsWrite(fs: ReturnType<typeof fakeFS>, text: string) {
+  for (const d of ['/home/web_user/.config', DIR]) if (!fs.dirs.has(d)) fs.mkdir(d);
+  fs.writeFile(`${INI}.lock`, '');
+  fs.writeFile(`${INI}.Ab12Cd`, text);
+  fs.rename(`${INI}.Ab12Cd`, INI);
+  fs.unlink(`${INI}.lock`);
+}
+
+describe('settings kept between visits', () => {
+  it('keeps the file the app writes, without the lock file, once the write is over', () => {
+    const fs = fakeFS();
+    const storage = fakeStorage();
+    const queued: (() => void)[] = [];
+    keepFiles(fs, storage, { schedule: (fn) => queued.push(fn), win: null });
+    qsettingsWrite(fs, '[application]\nplayback\\countInEnabled=true\n');
+    expect(queued).toHaveLength(1); // one copy for the whole write
+    expect(storage.length).toBe(0);
+    queued.shift()!();
+    expect(storage.length).toBe(1);
+    expect(storage.getItem(STORAGE_PREFIX + INI)).toBe('[application]\nplayback\\countInEnabled=true\n');
+  });
+
+  it('puts the file back before the app starts, on the next visit', () => {
+    const storage = fakeStorage();
+    storage.setItem(STORAGE_PREFIX + INI, '[application]\nplayback\\metronomeEnabled=true\n');
+    storage.setItem('unrelated', 'x');
+    const fs = fakeFS();
+    expect(restoreKeptFiles(fs, storage)).toEqual([INI]);
+    expect(fs.readFile(INI)).toBe('[application]\nplayback\\metronomeEnabled=true\n');
+    expect(fs.dirs.has(DIR)).toBe(true);
+  });
+
+  it('ignores files outside the kept directories', () => {
+    const fs = fakeFS();
+    const storage = fakeStorage();
+    const queued: (() => void)[] = [];
+    keepFiles(fs, storage, { schedule: (fn) => queued.push(fn), win: null });
+    fs.mkdir('/tmp');
+    fs.writeFile('/tmp/score.mscz', 'data');
+    expect(queued).toHaveLength(0);
+    storage.setItem(`${STORAGE_PREFIX}/tmp/x`, 'old');
+    expect(restoreKeptFiles(fs, storage)).toEqual([]);
+  });
+
+  it('forgets the file when the app removes it, as a reset of the preferences does', () => {
+    const fs = fakeFS();
+    const storage = fakeStorage();
+    qsettingsWrite(fs, '[application]\nx=1\n');
+    saveKeptFiles(fs, storage);
+    fs.unlink(INI);
+    expect(saveKeptFiles(fs, storage)).toEqual({ written: [], removed: [INI] });
+    expect(storage.length).toBe(0);
+  });
+
+  it('writes nothing when the file did not change', () => {
+    const fs = fakeFS();
+    const storage = fakeStorage();
+    qsettingsWrite(fs, '[application]\nx=1\n');
+    expect(saveKeptFiles(fs, storage).written).toEqual([INI]);
+    expect(saveKeptFiles(fs, storage).written).toEqual([]);
+  });
+
+  it("takes another tab's copy into the file system, without copying it back", () => {
+    const fs = fakeFS();
+    const storage = fakeStorage();
+    const queued: (() => void)[] = [];
+    let onStorage: ((e: { key: string | null; newValue: string | null }) => void) | null = null;
+    const win = { addEventListener: (type: string, fn: typeof onStorage) => { if (type === 'storage') onStorage = fn; } };
+    keepFiles(fs, storage, { schedule: (fn) => queued.push(fn), win });
+    onStorage!({ key: STORAGE_PREFIX + INI, newValue: '[application]\nfromOtherTab=true\n' });
+    expect(fs.readFile(INI)).toBe('[application]\nfromOtherTab=true\n');
+    expect(queued).toHaveLength(0);
+    onStorage!({ key: STORAGE_PREFIX + INI, newValue: null });
+    expect(fs.files.has(INI)).toBe(false);
+  });
+});
