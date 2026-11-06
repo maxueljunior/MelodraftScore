@@ -53,6 +53,7 @@
       import { RECENT_FILES_JSON, baseName, createKeptScores, openIndexedDbStore, readKeptFile, recentPathsFromJson } from './distr/keptscores.js';
       import { STORAGE_PREFIX } from './distr/keptfiles.js';
       import { createExporter, exportStatus } from './distr/exportfiles.js';
+      import { createPrinter, printFileName } from './distr/printscore.js';
 
       const openButton = document.querySelector('#open');
       const file = document.querySelector('#file');
@@ -427,6 +428,17 @@
           exporter.abandon().then((name) => {
             console.log('[js] export cancelled', name ? `, removed the empty ${name}` : '');
           });
+        };
+
+        // File > Print (printscore.js). The app paints the pages for a printer into a PDF, as the desktop
+        // paints them on the printer, and the browser's print dialog prints it.
+        const printer = createPrinter({ doc: document, win: window, download });
+        Module.printScorePdf = (data, docName, pageCount) => {
+          console.log(`[js] print: ${docName}, ${pageCount} pages, ${data.length} bytes`);
+          if (printer.print(data, docName) === 'download') {
+            status.textContent = `Downloaded ${printFileName(docName)}: this browser prints a PDF from its own viewer`;
+          }
+          focusScore();
         };
 
         // File > Open recent, for a file the app no longer has in memory.

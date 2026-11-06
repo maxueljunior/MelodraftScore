@@ -47,6 +47,12 @@
 #include <emscripten.h>
 #include <emscripten/val.h>
 
+#include <QPageLayout>
+#include <QPageSize>
+#include <QPdfWriter>
+
+#include "draw/painter.h"
+
 //! parity overlay: what the browser's page does in place of another window or a dialog of the system.
 
 //! The desktop opens a second score, or a new one, while one is open, in another window: a new process
@@ -2083,6 +2089,53 @@ void ProjectActionsController::exportScore()
     }
 }
 
+#ifdef Q_OS_WASM
+//! parity overlay: File > Print on the web. The desktop (print/internal/printprovider.cpp) sets up a
+//! QPrinter for the score's page, shows the system's print dialog (printer, pages, copies) and paints
+//! the pages on the printer with NotationPainting::paintPrint. A browser has no QPrinter (Qt for
+//! WebAssembly has no print support) and no way to reach a printer but its own print dialog. So the
+//! app paints the same pages, with the same paintPrint and the same page setup, into a PDF, which is
+//! what a QPrinter does on Linux, and the page shows it in the browser's print dialog
+//! (distr/printscore.js), where the user picks the printer, the pages and the copies.
+static QByteArray printPdf(INotationPtr notation)
+{
+    auto painting = notation->painting();
+
+    //! As printNotation: the score's page size, matched to a standard one. The desktop leaves a size that
+    //! matches none (QPageSize::Custom) to the printer's default paper, which a page can't know; here it
+    //! keeps the score's own size, as the PDF export does.
+    SizeF pageSizeInch = painting->pageSizeInch();
+    QPageSize::PageSizeId sizeId = QPageSize::id(pageSizeInch.toQSizeF(), QPageSize::Inch);
+    QPageSize pageSize = sizeId == QPageSize::Custom ? QPageSize(pageSizeInch.toQSizeF(), QPageSize::Inch) : QPageSize(sizeId);
+
+    QByteArray data;
+    QBuffer buf(&data);
+    buf.open(QIODevice::WriteOnly);
+
+    QPdfWriter printerDev(&buf);
+    printerDev.setResolution(1200); // QPrinter::HighResolution
+    // printNotation's setFullPage(true) and setPageMargins(QMarginsF()): the page is the whole paper
+    printerDev.setPageLayout(QPageLayout(pageSize, QPageLayout::Portrait, QMarginsF()));
+    printerDev.setTitle(notation->projectWorkTitleAndPartName()); // printNotation's setDocName
+
+    muse::draw::Painter painter(&printerDev, "print");
+
+    INotationPainting::Options opt;
+    // The browser's print dialog picks the pages and the copies, as the system's does on the desktop
+    opt.fromPage = 0;
+    opt.toPage = painting->pageCount() - 1;
+    opt.copyCount = 1;
+    opt.deviceDpi = printerDev.logicalDpiX();
+    opt.onNewPage = [&printerDev]() { printerDev.newPage(); };
+
+    painting->paintPrint(&painter, opt);
+
+    painter.endDraw();
+    buf.close();
+    return data;
+}
+#endif
+
 void ProjectActionsController::printScore()
 {
     INotationPtr notation = globalContext()->currentNotation();
@@ -2090,7 +2143,20 @@ void ProjectActionsController::printScore()
         return;
     }
 
+#ifdef Q_OS_WASM
+    emscripten::val print = emscripten::val::module_property("printScorePdf");
+    if (print.isUndefined() || print.isNull()) {
+        LOGE() << "the page can't print";
+        return;
+    }
+
+    QByteArray data = printPdf(notation);
+    emscripten::val view(emscripten::typed_memory_view(data.size(), reinterpret_cast<const uint8_t*>(data.constData())));
+    // A copy: the app's memory may move
+    print(view.call<emscripten::val>("slice"), notation->projectWorkTitleAndPartName().toStdString(), notation->painting()->pageCount());
+#else
     printProvider()->printNotation(notation);
+#endif
 }
 
 async::Promise<io::path_t> ProjectActionsController::selectScoreOpeningFile() const

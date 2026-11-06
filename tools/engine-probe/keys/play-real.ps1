@@ -7,14 +7,18 @@
 # the app's window is in front, so nothing reaches another program.
 #   key:<keys>        as in run-real.ps1: space, shift+space, ctrl+home, right, n, d, f10, tab...
 #   type:<text>       types letters, digits, '-' and '.'
+#   text:<text>       types any characters but spaces, as characters (a path into a save dialog)
 # Settings, recent files and workspaces (where open panels are kept) are backed up and put back.
 #   click:<x>,<y>     a left click at window coordinates (physical pixels)
 #   wait:<ms>  shot:<name>  frames:<name>:<ms>:<every ms>  mark:<label>
-# Usage: play-real.ps1 <score.mscz> <empty scratch dir> "<steps separated by spaces>" [-record]
-param($score, $dir, $steps, [switch]$record)
+#   screen:<name>     a picture of the whole screen, and the window in front (for dialogs of the system)
+# -allow: names of other processes whose windows may be in front, such as the system's print dialog
+# (Windows 11 shows it in explorer), and only with a title that matches -allowTitle.
+# Usage: play-real.ps1 <score.mscz> <empty scratch dir> "<steps separated by spaces>" [-record] [-allow a,b] [-allowTitle <regex>]
+param($score, $dir, $steps, [switch]$record, [string[]]$allow = @(), [string]$allowTitle = '.')
 $ErrorActionPreference = 'Stop'
 
-Add-Type -ReferencedAssemblies System.Drawing @"
+Add-Type -ReferencedAssemblies System.Drawing, System.Windows.Forms @"
 using System;using System.Runtime.InteropServices;using System.Drawing;using System.Drawing.Imaging;
 public static class P{
  [DllImport("user32.dll")]public static extern bool SetProcessDPIAware();
@@ -35,6 +39,10 @@ public static class P{
  [DllImport("user32.dll")]public static extern uint SendInput(uint n,INP[] i,int s);
  public static void Down(ushort v,bool ext){var a=new INP[1];a[0].type=1;a[0].ki.vk=v;a[0].ki.flags=ext?1u:0u;SendInput(1,a,Marshal.SizeOf(typeof(INP)));}
  public static void Up(ushort v,bool ext){var a=new INP[1];a[0].type=1;a[0].ki.vk=v;a[0].ki.flags=(ext?1u:0u)|2u;SendInput(1,a,Marshal.SizeOf(typeof(INP)));}
+ public static void Char(char c){var a=new INP[2];a[0].type=1;a[0].ki.scan=c;a[0].ki.flags=4u;a[1].type=1;a[1].ki.scan=c;a[1].ki.flags=6u;SendInput(2,a,Marshal.SizeOf(typeof(INP)));}
+ public static void Screen(string path){var s=System.Windows.Forms.SystemInformation.VirtualScreen;using(var b=new Bitmap(s.Width,s.Height)){using(var g=Graphics.FromImage(b))g.CopyFromScreen(s.Left,s.Top,0,0,new Size(s.Width,s.Height));b.Save(path,ImageFormat.Png);}}
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern int GetWindowText(IntPtr h,System.Text.StringBuilder s,int n);
+ public static string Title(IntPtr h){var s=new System.Text.StringBuilder(512);GetWindowText(h,s,512);return s.ToString();}
  public static bool Focus(IntPtr h){var fg=GetForegroundWindow();uint p;uint t=GetWindowThreadProcessId(fg,out p);uint me=GetCurrentThreadId();AttachThreadInput(me,t,true);BringWindowToTop(h);SetForegroundWindow(h);AttachThreadInput(me,t,false);return GetForegroundWindow()==h;}
  public static void Click(IntPtr h,int x,int y){RECT r;GetWindowRect(h,out r);SetCursorPos(r.L+x,r.T+y);System.Threading.Thread.Sleep(30);mouse_event(2,0,0,0,IntPtr.Zero);mouse_event(4,0,0,0,IntPtr.Zero);}
  public static void Shot(IntPtr h,string path){RECT r;GetWindowRect(h,out r);int w=r.R-r.L,ht=r.B-r.T;using(var b=new Bitmap(w,ht)){using(var g=Graphics.FromImage(b))g.CopyFromScreen(r.L,r.T,0,0,new Size(w,ht));b.Save(path,ImageFormat.Png);}}
@@ -65,7 +73,15 @@ function Guard {
   $fg = [P]::GetForegroundWindow()
   if ($fg -eq $window) { return }
   $fgPid = 0; [void][P]::GetWindowThreadProcessId($fg, [ref]$fgPid)
-  if ($fgPid -ne $process.Id) { throw 'ABORTED: another window took the foreground' }
+  if ($fgPid -eq $process.Id) { return }
+  $fgName = (Get-Process -Id $fgPid -ErrorAction SilentlyContinue).ProcessName
+  if (($allow -contains $fgName) -and ([P]::Title($fg) -match $allowTitle)) { return }
+  throw "ABORTED: another window took the foreground ($fgName)"
+}
+function Front {
+  $fg = [P]::GetForegroundWindow()
+  $fgPid = 0; [void][P]::GetWindowThreadProcessId($fg, [ref]$fgPid)
+  return "$((Get-Process -Id $fgPid -ErrorAction SilentlyContinue).ProcessName): $([P]::Title($fg))"
 }
 function Press([string]$token) {
   Guard
@@ -117,6 +133,12 @@ try {
         foreach ($ch in $arg.ToCharArray()) { $k = switch ($ch) { '-' { 'minus' } '.' { 'period' } default { [string]$ch } }; Press $k; Start-Sleep -Milliseconds 30 }
         [void]$log.Add(@{ step = $step; t = $t })
       }
+      'text' {
+        $t = & $now
+        foreach ($ch in $arg.ToCharArray()) { Guard; [P]::Char($ch); Start-Sleep -Milliseconds 20 }
+        [void]$log.Add(@{ step = $step; t = $t })
+      }
+      'screen' { $t = & $now; [P]::Screen("$dir\$arg.png"); [void]$log.Add(@{ step = $step; t = $t; file = "$arg.png"; front = (Front) }) }
       'click' { Guard; $x, $y = $arg -split ','; $t = & $now; [P]::Click($window, [int]$x, [int]$y); [void]$log.Add(@{ step = $step; t = $t }) }
       'wait' { Start-Sleep -Milliseconds ([int]$arg) }
       'shot' { $t = & $now; [P]::Shot($window, "$dir\$arg.png"); [void]$log.Add(@{ step = $step; t = $t; file = "$arg.png" }) }

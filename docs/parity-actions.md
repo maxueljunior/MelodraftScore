@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**79 de 518 feitas.**
+**80 de 518 feitas.**
 
 ## Notação (416)
 
@@ -477,7 +477,7 @@ Fonte: `src/project/internal/projectuiactions.cpp`
 - [ ] `file-export` &Export… — WebAssembly, item 2c: o diálogo e os formatos de partitura (PDF, PNG, SVG, MIDI, MusicXML, Braille, MEI, MNX, LRC), comparados com o app real (janela e `-o`); item 2c2: os de áudio (MP3, WAV, OGG, FLAC, AAC), comparados com o `-o`; falta o MP4 (2c3)
 - [ ] `file-convert-to-score` Convert &file…
 - [ ] `project-properties` Project propert&ies… — WebAssembly: feito no item 2b e conferido com o código-fonte; falta comparar com a janela do app real (tela bloqueada)
-- [ ] `print` &Print…
+- [x] `print` &Print… — só WebAssembly
 - [ ] `clear-recent` &Clear list of recent files — WebAssembly: feito no item 2b e conferido com o código-fonte; falta comparar com a janela do app real (tela bloqueada)
 
 ## Reprodução (19)

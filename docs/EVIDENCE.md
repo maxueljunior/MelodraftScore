@@ -1030,11 +1030,48 @@ Not compared, or different:
 
 The app was rebuilt five times (`MEM_LIMIT=3g MEM_SWAP_LIMIT=10g JOBS=1`, `memory-guard.ps1` at 400 MB; the first link, at 2 GB, had `wasm-opt` killed inside the container), the engine alone three more. On the last build: unit tests (249, 1 skipped; 2 new for the cancelled export in `tests/unit/exportFiles.test.ts`), browser tests (32), `export-audio.mjs` (25 of 26 on the four scores with the MP3 settings: the failing one, each part to a file, was a lost click on the File menu, before the script tried the menu again; then 5 of 5 for parts and Cancel), and item 2c's `export-formats.mjs` again, because the Export dialog now closes before the export starts: 53 of 54, the one failing being its old check that an audio format "is not available yet", now replaced ("an audio format asks for a place", 18 of 18 on `parts.mscz`).
 
+### File > Print (2026-11-06)
+
+**Status: File > Print… (Ctrl+P) prints on the web, through the browser's print dialog, and what Chrome prints is the real app's print: the same pages, the same page size and the drawing in the same place, in 4 of 4 scores (7 pages), compared with the real app printing to "Microsoft Print to PDF".** Before this, the web's File menu had no Print, and the action had no printer behind it (the print module is off on the web).
+
+**What the desktop does [source, and the real app's window].** `print` (File > Print…, Ctrl+P, between Parts… and Quit) calls `PrintProvider::printNotation` (`src/print/internal/printprovider.cpp`): a `QPrinter` at high resolution with the score's page size (matched to a standard size; a size that matches none is left to the printer's default paper) and orientation, the whole paper with no margins (`setFullPage(true)`), the score's title (and the part's name) as the document's name, then the system's print dialog with the page range; then `NotationPainting::paintPrint`, the same painting as the PDF export, on the printer. On this computer (Windows 11) the dialog is Windows' own, "Printing from Win32 application - Print", shown by explorer (`print-dialog.png`): Printer (Microsoft Print to PDF, the default, and the only printer besides OneNote), Orientation, Print to file, Pages, More settings, and "This app doesn't support print preview". Print to "Microsoft Print to PDF" then asks "Save Print Output As" with an empty file name (`save-dialog.png`); the PDF has the score's title as its title.
+
+**What changed:**
+
+| Change | Where |
+|---|---|
+| Print… in the web's File menu, at the desktop's place (after Parts…, between separators) | `overlay/src/web/appshell/view/appmenumodel.cpp` |
+| `printScore` on the web: the same page setup as `printNotation` (the score's page size matched to a standard one, no margins, the doc name as the PDF's title, 1200 dpi as `QPrinter::HighResolution`) on a `QPdfWriter`, which is what a `QPrinter` is on Linux, and the same `paintPrint` of every page; the PDF goes to the page (`printScorePdf`, with the doc name and the page count). The pages and copies are left to the browser's dialog, as the desktop leaves them to the system's | `overlay/src/project/internal/projectactionscontroller.cpp` |
+| The page puts the PDF in a hidden frame and prints the frame: Chrome shows its print dialog with the score's pages. While it is open the page takes the score's name as its title, which Chrome uses for the job and for "Save as PDF" (the desktop's doc name), and gets its own back at the next key, click or focus. A browser that can't show a PDF in a page (`navigator.pdfViewerEnabled` false: Chrome on Android, or set to download PDFs) can't print one from a frame either, so the PDF is downloaded, named after the score, for the system's viewer to print | `overlay/src/web/appjs/distr/printscore.js` (new), `site/index.html`, `overlay/src/web/appjs/install.js` |
+
+The app was rebuilt once (`MEM_LIMIT=2g MEM_SWAP_LIMIT=10g JOBS=1`, `memory-guard.ps1` at 400 MB), ending with `docker exit 0`; the `.wasm` without names is 86.4 MB.
+
+**Against the real app [run].** The four scores of item 2c (`base`, `parts`, `lyrics`, `search-fixture`, 7 pages in all). `keys/real-print.ps1` prints each in the real app's window (`play-real.ps1`, a copy of the score, the settings put back): Ctrl+P, Print in the Windows dialog with "Microsoft Print to PDF" (the script stops if that is not the default printer), the path typed into "Save Print Output As". `keys/print.mjs` prints each in Chrome with a window and `--kiosk-printing`, its destination set to "Save as PDF" in the profile, so Chrome writes what it prints to a file with no dialog; it also keeps the PDF the app gave the page. `keys/compare-print.mjs` renders both with pdf.js:
+
+| Score | Pages | Page size | Drawing (100 dpi) |
+|---|---|---|---|
+| `base` | 1 / 1 | 612 × 792 pt (Letter) in both | ink in the same box; 0.19% of the pixels differ |
+| `parts` | 1 / 1 | same | same box; 0.11% |
+| `lyrics` | 1 / 1 | same | same box; 0.01% |
+| `search-fixture` | 4 / 4 | same | same box within 1 px; 0.11 to 0.45% |
+
+The pixels that differ are the edges of thin lines (staff lines, stems, barlines: the real printer rounds them to its 600 dpi device pixels; at 300 dpi, 0.14 to 0.83% differ, all on line edges, `base-crop.png`), and a few text edges, the text-width difference known since Phase 0: nothing moved. The PDF the app gives the page and what Chrome printed from it render the same (the same numbers for both).
+
+**Checked in Chrome [run]** (`print.mjs`, 28 of 28 on the four scores): File > Print… and Ctrl+P each print once; the printed file is named after the score's title ("Note Input Base.pdf", "Search Fixture.pdf"; "Untitled score.pdf" for the two without a title, the desktop's `projectWorkTitleAndPartName` for them); the app's PDF has every page; the page's title comes back after a click; Ctrl+P right after a print prints again (the keys still reach the app); with no score, Print… is off in the menu (`no-score-menu-file.png`) and Ctrl+P prints nothing; with `pdfViewerEnabled` false, the PDF is downloaded as "Note Input Base.pdf" and the status says so. **Chrome's real print dialog** (`print-dialog.mjs`, without kiosk printing, keys through the system with `os-keys.ps1`, 3 of 3): Ctrl+P opens it with the score's page and "Note Input Base" in the window's title (`print-dialog.png`: Destination, Pages, Pages per sheet, "See more", Save/Cancel); Esc closes it, and then Ctrl+P from the keyboard reaches the app and opens it again; after that the page has its own title back. Unit tests for `printscore.js` (`tests/unit/printScore.test.ts`, 5).
+
+Not compared, or different:
+
+- **The dialog is the browser's, not the system's.** Chrome's has a preview, which the real app's doesn't; it has no Orientation choice for a PDF (the page's own is used, as `printNotation` sets it); copies and the other printer settings show only with a printer as the destination, which was not tried (there is no printer on this computer, and nothing was sent to one).
+- **The file name:** "Save as PDF" in Chrome suggests the score's name; "Microsoft Print to PDF" from the real app suggests none. Chrome's PDF has no title, the real app's has the score's.
+- **A page size that matches no standard size** keeps the score's own size on the web; the desktop leaves it to the printer's default paper. Not tried; all four scores are Letter. A landscape score was not tried either.
+- **Printing a part** (the doc name with the part's name) was not tried; it uses the same `projectWorkTitleAndPartName` as the desktop.
+- **Other browsers and phones:** only Chrome on Windows. On a browser without an inline PDF viewer the PDF is downloaded instead (checked only by faking `pdfViewerEnabled` in Chrome).
+
 ### Known defects
 
 - Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). Since item 1f the playback options are kept after a reload ("Settings kept between visits").
 - `preferences` still includes the desktop `IAppShellConfiguration`, so the same vtable mismatch can crash the preferences dialog. Not run.
-- Turned off by upstream's web configuration: accessibility, docking panels, MIDI, workspaces, plugins (extensions), languages, cloud and printing. The import/export modules were also off upstream; the overlay turns them on.
+- Turned off by upstream's web configuration: accessibility, docking panels, MIDI, workspaces, plugins (extensions), languages, cloud and printing. The import/export modules were also off upstream; the overlay turns them on. The print module stays off (Qt for WebAssembly has no print support), but File > Print works through the browser since item 2d ("File > Print").
 
 ### Not done
 

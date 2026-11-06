@@ -18,7 +18,7 @@ Um músico precisa conseguir:
 ## Ordem decidida para a versão WebAssembly
 
 1. 2c2. Exportar áudio (em andamento em 2026-11-06).
-2. 2d. Imprimir.
+2. 2d. Imprimir (feito em 2026-11-06).
 3. Conferir o básico do editor contra o app real e corrigir o que quebrar.
 4. Item 3 de `docs/PARIDADE.md`: preparar o site para publicar. A publicação depende do usuário: hospedagem, a licença GPLv3 do MuseScore (o código tem de ficar disponível) e um nome próprio, sem a marca MuseScore.
 

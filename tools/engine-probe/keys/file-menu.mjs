@@ -55,8 +55,8 @@ await context.addInitScript(() => {
 
 const MENU_Y = 55;
 const FILE_X = 18;
-// The File menu's items, from the top (menu-file.png); Export… (item 2c) is at 316
-const ITEM = { new: 90, open: 122, recent: 154, close: 186, save: 219, saveAs: 251, saveOther: 283, export: 316, properties: 348, parts: 380, quit: 413 };
+// The File menu's items, from the top (menu-file.png); Export… (item 2c) is at 316, Print… (item 2d) at 414
+const ITEM = { new: 90, open: 122, recent: 154, close: 186, save: 219, saveAs: 251, saveOther: 283, export: 316, properties: 348, parts: 380, print: 414, quit: 447 };
 const SUB_X = 360; // Open recent's submenu (menu-recent.png): files 32 px apart, then a separator and "Clear list"
 // "Do you want to save changes…?" (close-question.png)
 const QUESTION = { dontSave: [708, 597], cancel: [852, 597], save: [996, 597] };
