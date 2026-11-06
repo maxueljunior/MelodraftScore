@@ -27,5 +27,6 @@ export function createExporter(options?: {
 }): {
   pick(request: ExportRequest): Promise<string>;
   write(files: { name: string; data: Uint8Array }[]): Promise<ExportResult>;
+  abandon(): Promise<string | null>;
 };
 export function exportStatus(result: ExportResult): string;

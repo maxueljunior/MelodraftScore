@@ -70,6 +70,10 @@ set(MUSE_MODULE_AUDIO_WORKMODE 2)
 add_definitions(-DNO_QT_SUPPORT)
 add_definitions(-DQ_OS_WASM)
 set(GLOBAL_NO_INTERNAL ON)
+# parity overlay: File > Export of audio (MP3, WAV, OGG, FLAC, AAC). On the web the engine renders and
+# encodes the audio here, in the AudioWorklet, as the desktop's engine does in its own thread; the
+# encoders (lame, opus/opusenc, flac, fdk-aac) are built from the same sources as on the desktop.
+set(MUSE_MODULE_AUDIO_EXPORT ON)
 
 configure_file(${MU_ROOT}/src/framework/cmake/muse_framework_config.h.in muse_framework_config.h )
 
@@ -125,6 +129,11 @@ target_link_options(MuseAudio PRIVATE "SHELL:-s MODULARIZE=1")
 target_link_options(MuseAudio PRIVATE "SHELL:-s FETCH=1")
 target_link_options(MuseAudio PRIVATE "SHELL:-s INITIAL_MEMORY=50MB")
 target_link_options(MuseAudio PRIVATE "SHELL:-s ALLOW_MEMORY_GROWTH=1")
+# parity overlay: the audio export's encoders keep large arrays on the stack (opus uses variable length
+# arrays). Emscripten's default stack is 64 KB, and an OGG export overran it, corrupted the engine's
+# memory and stopped it ("memory access out of bounds"). 5 MB is Emscripten's old default; a desktop
+# thread has at least 1 MB.
+target_link_options(MuseAudio PRIVATE "SHELL:-s STACK_SIZE=5MB")
 # parity overlay: audio_worklet_processor.js reads the samples through MuseAudio.HEAPU8, which
 # Emscripten 4 no longer exports by default (the app needed the same fix in SetupQt6.cmake)
 # FS, _addSoundFont and _soundFontFileReady: the page hands the sound font to the engine and writes

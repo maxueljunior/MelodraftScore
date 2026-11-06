@@ -487,8 +487,9 @@ bool ExportDialogModel::exportScores()
     }
 
 #ifdef Q_OS_WASM
-    //! parity overlay: a format with no writer in this build (the audio formats: the audio export
-    //! module is not built for the web yet). The desktop always has one, so it never gets here.
+    //! parity overlay: a format with no writer in this build. Since item 2c2 every listed format has
+    //! one on the web too (the audio formats included); this stays for a module turned off later. The
+    //! desktop always has one, so it never gets here.
     if (!writers()->writer(m_selectedExportType.suffixes.front().toStdString())) {
         LOGE() << "no writer for " << m_selectedExportType.suffixes.front();
         interactive()->error(muse::trc("project/export", "Export"),
@@ -543,10 +544,20 @@ bool ExportDialogModel::exportScores()
                 self->m_exportPath = params.exportPath;
             }
 
-            interactive->close(muse::Uri("musescore://project/export"));
-
-            QTimer::singleShot(0, [scenario, params]() {
-                scenario->exportScores(params.notations, params.exportPath, params.selectedUnitType, params.openFolderOnExport);
+            // The export starts once the dialog is closed, as on the desktop, where the dialog hides
+            // before the export starts. Started while it was still closing, the audio export's
+            // progress dialog ("Exporting audio…") could open and then not show, Cancel and all.
+            auto startExport = [scenario, params]() {
+                QTimer::singleShot(0, [scenario, params]() {
+                    scenario->exportScores(params.notations, params.exportPath, params.selectedUnitType, params.openFolderOnExport);
+                });
+            };
+            interactive->close(muse::Uri("musescore://project/export"))
+            .onResolve(nullptr, [startExport](const Ret&) {
+                startExport();
+            })
+            .onReject(nullptr, [startExport](int, const std::string&) {
+                startExport();
             });
         });
 
@@ -789,7 +800,7 @@ void ExportDialogModel::setFFmpegDir(const QString& dir)
 QList<int> ExportDialogModel::availableSampleRates() const
 {
     if (!audioExportConfiguration()) {
-        return {}; // parity overlay: no audio export module on the web yet
+        return {}; // parity overlay: for a build without the audio export module
     }
 
     const std::vector<int>& rates = audioExportConfiguration()->availableSampleRates();
@@ -799,7 +810,7 @@ QList<int> ExportDialogModel::availableSampleRates() const
 int ExportDialogModel::sampleRate() const
 {
     if (!audioExportConfiguration()) {
-        return 0; // parity overlay: no audio export module on the web yet
+        return 0; // parity overlay: for a build without the audio export module
     }
 
     return audioExportConfiguration()->exportSampleRate();
@@ -808,7 +819,7 @@ int ExportDialogModel::sampleRate() const
 void ExportDialogModel::setSampleRate(int rate)
 {
     if (!audioExportConfiguration()) {
-        return; // parity overlay: no audio export module on the web yet
+        return; // parity overlay: for a build without the audio export module
     }
 
     if (rate == sampleRate()) {
@@ -822,7 +833,7 @@ void ExportDialogModel::setSampleRate(int rate)
 QList<int> ExportDialogModel::availableBitRates() const
 {
     if (!audioExportConfiguration()) {
-        return {}; // parity overlay: no audio export module on the web yet
+        return {}; // parity overlay: for a build without the audio export module
     }
 
     const std::vector<int>& rates = audioExportConfiguration()->availableMp3BitRates();
@@ -832,7 +843,7 @@ QList<int> ExportDialogModel::availableBitRates() const
 int ExportDialogModel::bitRate() const
 {
     if (!audioExportConfiguration()) {
-        return 0; // parity overlay: no audio export module on the web yet
+        return 0; // parity overlay: for a build without the audio export module
     }
 
     return audioExportConfiguration()->exportMp3Bitrate();
@@ -841,7 +852,7 @@ int ExportDialogModel::bitRate() const
 void ExportDialogModel::setBitRate(int rate)
 {
     if (!audioExportConfiguration()) {
-        return; // parity overlay: no audio export module on the web yet
+        return; // parity overlay: for a build without the audio export module
     }
 
     if (rate == bitRate()) {
@@ -1072,7 +1083,7 @@ void ExportDialogModel::updateExportInfo()
 QVariantList ExportDialogModel::availableSampleFormats() const
 {
     if (!audioExportConfiguration()) {
-        return {}; // parity overlay: no audio export module on the web yet
+        return {}; // parity overlay: for a build without the audio export module
     }
 
     std::vector<muse::audio::AudioSampleFormat> formats;
@@ -1097,7 +1108,7 @@ QVariantList ExportDialogModel::availableSampleFormats() const
 int ExportDialogModel::selectedSampleFormat() const
 {
     if (!audioExportConfiguration()) {
-        return static_cast<int>(muse::audio::AudioSampleFormat::Undefined); // parity overlay: no audio export module on the web yet
+        return static_cast<int>(muse::audio::AudioSampleFormat::Undefined); // parity overlay: for a build without the audio export module
     }
 
     if (isFormatSelected("wav")) {
@@ -1112,7 +1123,7 @@ int ExportDialogModel::selectedSampleFormat() const
 void ExportDialogModel::setSelectedSampleFormat(int format)
 {
     if (!audioExportConfiguration()) {
-        return; // parity overlay: no audio export module on the web yet
+        return; // parity overlay: for a build without the audio export module
     }
 
     const auto audioFormat = static_cast<muse::audio::AudioSampleFormat>(format);

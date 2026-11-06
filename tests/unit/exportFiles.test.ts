@@ -183,3 +183,35 @@ describe('without pickers', () => {
     expect([REPLACE, REPLACE_ALL, SKIP, SKIP_ALL]).toEqual([1, 2, 3, 4]);
   });
 });
+
+// Item 2c2: Cancel in the audio export's progress dialog, after the place was picked. The desktop removes
+// the file it had started; the browser's save picker has made an empty one.
+describe('a cancelled export', () => {
+  const removable = (name: string, size: number) => {
+    const h = { name, removed: false, getFile: async () => ({ size }), remove: async () => { h.removed = true; } };
+    return h;
+  };
+
+  it('removes the empty file the save picker made', async () => {
+    const target = removable('song.mp3', 0);
+    const exporter = createExporter({ win: { showSaveFilePicker: async () => target } });
+    await exporter.pick({ ...PDF, suggestedName: 'song.mp3' });
+    expect(await exporter.abandon()).toBe('song.mp3');
+    expect(target.removed).toBe(true);
+    // and a late write has nowhere to go
+    expect((await exporter.write([{ name: 'song.mp3', data: bytes('x') }])).written).toEqual([]);
+  });
+
+  it('keeps a file that has something in it, and a folder', async () => {
+    const full = removable('song.mp3', 12);
+    const one = createExporter({ win: { showSaveFilePicker: async () => full } });
+    await one.pick(PDF);
+    expect(await one.abandon()).toBeNull();
+    expect(full.removed).toBe(false);
+
+    const folder = folderHandle('out');
+    const several = createExporter({ win: { showDirectoryPicker: async () => folder } });
+    await several.pick(PNG_PAGES);
+    expect(await several.abandon()).toBeNull();
+  });
+});

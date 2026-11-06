@@ -31,6 +31,8 @@
 #include "log.h"
 
 #ifdef Q_OS_WASM
+#include <QTimer>
+
 #include <emscripten/bind.h>
 #include <emscripten/val.h>
 
@@ -53,6 +55,7 @@ static const std::string WEB_SAVE_DIR = "/interactive/save/";
 static std::function<void(const std::string&)> s_onExportLocationPicked;
 static std::vector<muse::io::path_t> s_writtenForPage;
 static std::shared_ptr<muse::IInteractive> s_interactiveForPage;
+static std::shared_ptr<void> s_audioRun; // the audio export under way (exportAudioOnWeb)
 
 static void onExportLocationPicked(std::string pickedName)
 {
@@ -286,6 +289,14 @@ bool ExportProjectScenario::exportScores(notation::INotationPtrList notations, c
     std::vector<ViewMode> viewModes = this->viewModes(notations);
     setViewModes(notations, ViewMode::PAGE);
 
+#ifdef Q_OS_WASM
+    if (isAudioFileSuffix(suffix) && writer->progress()) {
+        exportAudioOnWeb(writer, notations, viewModes, destinationPath, isCreatingOnlyOneFile, isExportingOnlyOneScore,
+                         openDestinationFolderOnExport);
+        return true;
+    }
+#endif
+
     Progress* writerProgress = writer->progress();
     size_t fileCount = exportFileCount(notations, unitType);
     size_t currentFileNum = 0;
@@ -403,6 +414,204 @@ bool ExportProjectScenario::exportScores(notation::INotationPtrList notations, c
 
     return true;
 }
+
+#ifdef Q_OS_WASM
+//! parity overlay: File > Export of audio on the web. On the desktop, exportScores writes each file in
+//! turn and waits for each (AbstractAudioWriter::doWriteAndWait runs the event loop until the engine is
+//! done). A page can't wait: the engine runs in the AudioWorklet, and its answers reach the app only
+//! between the page's tasks. So here the same steps run one after another as each file is done (the
+//! writer's progress()->finished()): the same progress dialog ("Exporting audio…", with Cancel), the
+//! same files and names (audio writers export each part to a file), the same retry question, and then
+//! the files go to the page, as for the other formats.
+void ExportProjectScenario::exportAudioOnWeb(INotationWriterPtr writer, const INotationPtrList& notations,
+                                             const std::vector<ViewMode>& viewModes, const muse::io::path_t& destinationPath,
+                                             bool isCreatingOnlyOneFile, bool isExportingOnlyOneScore,
+                                             bool openDestinationFolderOnExport) const
+{
+    struct Run {
+        std::vector<std::pair<INotationPtr, muse::io::path_t> > jobs;
+        size_t current = 0;
+        bool over = false;
+        std::function<void()> next;
+        std::function<void(bool)> finish;
+    };
+
+    auto run = std::make_shared<Run>();
+    s_audioRun = run; // what holds it until the end
+    for (const INotationPtr& notation : notations) {
+        muse::io::path_t path = isCreatingOnlyOneFile
+                                ? destinationPath
+                                : completeExportPath(destinationPath, notation, isMainNotation(notation), isExportingOnlyOneScore);
+        run->jobs.push_back({ notation, path });
+    }
+
+    const bool forPage = destinationPath.toStdString().rfind(WEB_SAVE_DIR, 0) == 0;
+    forgetExportForPage();
+    m_fileConflictPolicy = isCreatingOnlyOneFile ? FileConflictPolicy::ReplaceAll : FileConflictPolicy::Undefined;
+
+    Progress* writerProgress = writer->progress();
+    const size_t fileCount = run->jobs.size();
+    std::weak_ptr<Run> weakRun = run;
+
+    showExportProgress(true);
+    m_exportProgress.start();
+
+    writerProgress->progressChanged().onReceive(this, [this, weakRun, fileCount](int64_t current, int64_t total,
+                                                                                const std::string& status) {
+        if (auto run = weakRun.lock()) {
+            m_exportProgress.progress(run->current * total + current, fileCount * total, status);
+        }
+    }, async::Asyncable::Mode::SetReplace);
+
+    // The end, as the desktop's DEFER in exportScores, and then the files go to the page
+    run->finish = [this, weakRun, writer, notations, viewModes, forPage, destinationPath, openDestinationFolderOnExport](bool done) {
+        auto run = weakRun.lock();
+        if (!run || run->over) {
+            return;
+        }
+        run->over = true;
+
+        setViewModes(notations, viewModes);
+
+        writer->progress()->finished().disconnect(this);
+        writer->progress()->progressChanged().disconnect(this);
+        m_exportProgress.canceled().disconnect(this);
+        m_exportProgress.finish(done ? muse::make_ok() : make_ret(Ret::Code::Cancel));
+        m_exportProgress.finished().disconnect(this);
+
+        if (done && forPage) {
+            giveExportToPage(interactive());
+        } else if (forPage) {
+            // the desktop removes the file it had started; the page removes the empty one its save
+            // picker made (exportfiles.js)
+            emscripten::val abandon = emscripten::val::module_property("abandonExport");
+            if (!abandon.isUndefined() && !abandon.isNull()) {
+                abandon();
+            }
+        }
+        forgetExportForPage();
+
+        if (done && openDestinationFolderOnExport) {
+            openFolder(destinationPath);
+        }
+
+        // let it go once this call is over
+        QTimer::singleShot(0, [run]() {
+            run->next = nullptr;
+            run->finish = nullptr;
+            if (s_audioRun == run) {
+                s_audioRun.reset();
+            }
+        });
+    };
+
+    m_exportProgress.canceled().onNotify(this, [weakRun, writer]() {
+        writer->abort();
+        if (auto run = weakRun.lock()) {
+            auto finish = run->finish;
+            if (finish) {
+                finish(false);
+            }
+        }
+    }, muse::async::Asyncable::Mode::SetReplace);
+
+    // Each file in turn: doExportLoop starts it, and the writer's finished() says when it is done
+    run->next = [this, weakRun, writer]() {
+        auto run = weakRun.lock();
+        if (!run || run->over) {
+            return;
+        }
+
+        if (run->current >= run->jobs.size()) {
+            auto finish = run->finish;
+            finish(true);
+            return;
+        }
+
+        const INotationPtr notation = run->jobs[run->current].first;
+        const muse::io::path_t path = run->jobs[run->current].second;
+
+        INotationWriter::Options options {
+            { INotationWriter::OptionKey::UNIT_TYPE, Val(INotationWriter::UnitType::PER_PART) },
+            { INotationWriter::OptionKey::WAIT_FOR_COMPLETION, Val(false) },
+        };
+        auto exportFunction = [writer, notation, options](IODevice& destinationDevice) {
+            return writer->write(notation, destinationDevice, options);
+        };
+
+        Ret ret = doExportLoop(path, exportFunction);
+        if (ret.code() == static_cast<int>(Ret::Code::Cancel)) {
+            auto finish = run->finish;
+            finish(false);
+            return;
+        }
+        if (!ret) {
+            // skipped: a file already there, and the user said Skip
+            ++run->current;
+            auto next = run->next;
+            QTimer::singleShot(0, [next]() { next(); });
+            return;
+        }
+        // doExportLoop listed the file for the page; it is listed again if it's written again
+        const muse::io::path_t listed = path;
+
+        writer->progress()->finished().onReceive(this, [this, weakRun, writer, listed](const ProgressResult& result) {
+            std::shared_ptr<Run> run = weakRun.lock();
+            const muse::io::path_t file = listed;
+            writer->progress()->finished().disconnect(this);
+            if (!run || run->over) {
+                return;
+            }
+
+            if (result.ret) {
+                ++run->current;
+                auto next = run->next;
+                QTimer::singleShot(0, [next]() { next(); });
+                return;
+            }
+
+            if (result.ret.code() == static_cast<int>(Ret::Code::Cancel)) {
+                auto finish = run->finish;
+                finish(false);
+                return;
+            }
+
+            LOGE() << "the audio export failed: " << result.ret.toString();
+            auto it = std::find(s_writtenForPage.begin(), s_writtenForPage.end(), file);
+            if (it != s_writtenForPage.end()) {
+                s_writtenForPage.erase(it);
+            }
+
+            // The desktop's askForRetry, without waiting
+            const String filename = FileInfo(file).fileName();
+            interactive()->question(muse::trc("project/export", "Error"),
+                                    muse::qtrc("project/export", "An error occurred while writing the file %1. Do you want to retry?")
+                                    .arg(filename).toStdString(), { IInteractive::Button::Retry, IInteractive::Button::Abort })
+            .onResolve(this, [weakRun](const IInteractive::Result& answer) {
+                std::shared_ptr<Run> run = weakRun.lock();
+                if (!run) {
+                    return;
+                }
+                if (answer.standardButton() == IInteractive::Button::Retry) {
+                    auto next = run->next;
+                    if (next) {
+                        next();
+                    }
+                    return;
+                }
+                auto finish = run->finish;
+                if (finish) {
+                    finish(false);
+                }
+            });
+        }, async::Asyncable::Mode::SetReplace);
+    };
+
+    auto next = run->next;
+    next();
+}
+
+#endif
 
 const ExportInfo& ExportProjectScenario::exportInfo() const
 {

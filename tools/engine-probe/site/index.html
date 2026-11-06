@@ -421,6 +421,13 @@
             status.textContent = 'Could not export';
           }).finally(focusScore);
         };
+        // An export cancelled after the place was picked (Cancel in "Exporting audio…"): the empty file
+        // the save picker made goes, as the desktop removes the file it had started.
+        Module.abandonExport = () => {
+          exporter.abandon().then((name) => {
+            console.log('[js] export cancelled', name ? `, removed the empty ${name}` : '');
+          });
+        };
 
         // File > Open recent, for a file the app no longer has in memory.
         Module.openKeptFile = (path) => {

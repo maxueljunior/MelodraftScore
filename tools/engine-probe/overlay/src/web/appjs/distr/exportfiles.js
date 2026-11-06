@@ -155,7 +155,29 @@ export function createExporter({ win = globalThis, download, startIn = () => 'do
         return result;
     }
 
-    return { pick, write };
+    // The export was cancelled after the place was picked (Cancel in the audio export's progress
+    // dialog). The desktop removes the file it had started (ExportProjectScenario::doExportLoop); here
+    // the save picker has made an empty file, which goes, unless it has something in it. Resolves to
+    // the name of the file removed, or null.
+    async function abandon() {
+        const current = target;
+        target = null;
+        if (current?.kind !== 'file' || typeof current.handle.remove !== 'function') {
+            return null;
+        }
+        try {
+            if ((await current.handle.getFile()).size > 0) {
+                return null;
+            }
+            await current.handle.remove();
+            return current.handle.name;
+        } catch (error) {
+            console.warn('[js] could not remove the empty export file', error);
+            return null;
+        }
+    }
+
+    return { pick, write, abandon };
 }
 
 // The page's status line after an export

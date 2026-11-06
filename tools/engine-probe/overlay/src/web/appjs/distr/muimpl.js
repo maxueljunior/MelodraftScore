@@ -70,7 +70,16 @@ function setupRpc(Module)
     Module.main_worker_rpcListen = function(data) {} // will be overridden
 
     Module.main_worker_rpcChannel.port1.onmessage = function(event) {
-        Module.main_worker_rpcListen(event.data)
+        // parity overlay: File > Export of audio. The engine sends the file it wrote on this same port,
+        // just before its answer, so the app has the file when it hears the export is done
+        // (engineplayback.cpp, abstractaudiowriter.cpp). The RPC messages themselves are Uint8Arrays.
+        const data = event.data;
+        if (data && data.type === "PARITY_EXPORTED_AUDIO") {
+            console.log("[js] exported audio from the engine:", data.path, data.buffer ? data.buffer.byteLength : 0, "bytes")
+            Module.parityExportedAudioFile(data.path, !!data.ok, new Uint8Array(data.buffer || new ArrayBuffer(0)));
+            return;
+        }
+        Module.main_worker_rpcListen(data)
     };
 
     // Worker <=> Driver (processor)

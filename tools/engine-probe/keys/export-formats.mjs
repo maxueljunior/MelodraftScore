@@ -232,16 +232,14 @@ async function partsChecks(page) {
   await click(page, DIALOG.eachPart);
   await click(page, DIALOG.cancel, 1000);
 
-  // An audio format: not in this build yet; the app says so, and nothing is asked
+  // An audio format: since item 2c2 it has a writer and asks for a place (export-audio.mjs checks the rest)
   await openExportDialog(page);
   await chooseFormat(page, 'mp3');
   await shot(page, outDir, 'mp3-dialog');
   const pickersBefore = await page.evaluate(() => window.__pickers.length);
-  await click(page, DIALOG.exportButton, 2000);
-  await shot(page, outDir, 'mp3-message');
-  check('an audio format says it is not available yet, and asks for no place', (await page.evaluate(() => window.__pickers.length)) === pickersBefore && logged(page, 'no writer for'));
-  await page.keyboard.press('Escape');
-  await wait(page, 500);
+  await click(page, DIALOG.exportButton, 4000);
+  check('an audio format asks for a place, as the others', (await page.evaluate(() => window.__pickers.length)) === pickersBefore + 1 && !logged(page, 'no writer for'));
+  await wait(page, 3000);
 
   // All parts in one file as the first export of a visit: "<name>-Score_and_Parts.pdf"
   const fresh = await openPage('parts-combined', outDir);

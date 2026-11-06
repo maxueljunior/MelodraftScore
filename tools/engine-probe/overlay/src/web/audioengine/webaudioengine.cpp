@@ -65,7 +65,9 @@ void WebAudioEngine::init()
     logger->clearDests();
 
     //! Console
-    if (muse::runtime::isDebug()) {
+    // parity overlay: also in release, as the app does: the worklet's console is the only place where
+    // the engine's errors show (MuseAudio.print can send them on to the page)
+    if (true) {
         class ThreadNameProvider : public IThreadNameProvider
         {
         public:

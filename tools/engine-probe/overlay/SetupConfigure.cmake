@@ -182,7 +182,10 @@ if(BUILD_CONFIGURATION STREQUAL "APP-WEB")
     set(MUE_BUILD_IMPEXP_MUSEDATA_MODULE ON)
     set(MUE_BUILD_IMPEXP_MUSICXML_MODULE ON)
     set(MUE_BUILD_IMPEXP_OVE_MODULE ON)
-    set(MUE_BUILD_IMPEXP_AUDIOEXPORT_MODULE OFF)
+    # parity overlay: on for File > Export of audio. Its writers run here, in the app; the encoders
+    # run in the audio engine (MuseAudio.js, src/web/audioengine, with MUSE_MODULE_AUDIO_EXPORT on),
+    # so MUSE_MODULE_AUDIO_EXPORT stays off for the app.
+    set(MUE_BUILD_IMPEXP_AUDIOEXPORT_MODULE ON)
     set(MUE_BUILD_IMPEXP_IMAGESEXPORT_MODULE ON)
     set(MUE_BUILD_IMPEXP_GUITARPRO_MODULE ON)
     set(MUE_BUILD_IMPEXP_MEI_MODULE ON)
