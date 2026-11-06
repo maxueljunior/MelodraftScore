@@ -26,6 +26,10 @@
 #include <emscripten/val.h>
 #endif
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+
 #include "global/io/file.h"
 #include "global/io/buffer.h"
 #include "project/inotationwritersregister.h"
@@ -53,6 +57,21 @@ static void callJsWithBytes(const char*, const uint8_t*, size_t)
 }
 
 #endif
+
+//! NOTE On the web, muse::io::File reads and writes the app's own in-memory file system (MemFileSystem),
+//! but several importers open the file themselves, with QFile or fopen, which see only Emscripten's file
+//! system: MIDI, BB, Overture, Bagpipe Music Writer, Capella and MEI. Without a copy there, those formats
+//! failed with "Cannot read file" or "is corrupted". So an opened file goes to both.
+static void writeForDirectReaders(const io::path_t& path, const ByteArray& data)
+{
+    const QString filePath = path.toQString();
+    QDir().mkpath(QFileInfo(filePath).absolutePath());
+    QFile file(filePath);
+    if (!file.open(QIODevice::WriteOnly)
+        || file.write(reinterpret_cast<const char*>(data.constData()), qint64(data.size())) != qint64(data.size())) {
+        LOGE() << "failed to write a copy for direct readers: " << path;
+    }
+}
 
 WebApi* WebApi::instance()
 {
@@ -102,11 +121,13 @@ void WebApi::load(const void* source, unsigned int len, const std::string& fileN
     //! NOTE Remove last previous
     if (!m_lastLoadedPath.empty()) {
         io::File::remove(m_lastLoadedPath);
+        QFile::remove(m_lastLoadedPath.toQString());
     }
     m_lastLoadedPath = tempFilePath;
 
     //! NOTE Write new project
     io::File::writeFile(tempFilePath, data);
+    writeForDirectReaders(tempFilePath, data);
 
     dispatcher()->dispatch("file-open", actions::ActionData::make_arg1(QUrl::fromLocalFile(tempFilePath.toQString())));
 }

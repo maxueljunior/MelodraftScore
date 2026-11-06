@@ -385,7 +385,7 @@ Not tested:
 
 - Browsers other than Chrome. Firefox and Safari have no file handles, so saving falls back to a download, and that path was tested only by removing the picker in Chrome. Qt also uses a different clipboard path outside Chrome.
 - Playwright's headless shell can't paste: it has no `window.chrome`, so Qt takes the other clipboard path and `Ctrl+V` never reaches the app. This is why `run-web.mjs` uses real Chrome.
-- The browser's real file pickers, clicked by a person.
+- The browser's real file pickers, clicked by a person. (Their options and the user's gesture were checked in item 2a; see "Opening every format, and the browser's real file dialogs".)
 - Pasting between the web and the real app, or between two tabs.
 - Selecting with the mouse. All scenarios use the keyboard.
 - Whether the panel items in View do anything, `Alt+F` and the other menu keys, and shortcuts Chrome may keep for itself, such as `Ctrl+N` and `Ctrl+W`.
@@ -857,6 +857,43 @@ Not compared, or different:
 - **Memory:** each visit, every kept SoundFont is read into the engine's file system (browser memory, outside the app's WebAssembly memory), so ten 50 MB SoundFonts would take 500 MB. The desktop keeps them on disk and reads only what an instrument uses. A kept font with the same name as the default one (`MS Basic.sf3`) would overwrite it in the engine; not tried.
 - **Drag and drop** was run with a synthetic drop event (`DataTransfer` with the file) on Qt's canvas, not with a mouse drag from the file manager. Not tried: Safari, Firefox, a private window, IndexedDB blocked, a full disk, "No" in either question (the unit tests cover that nothing is kept).
 - Unit tests for `usersoundfonts.js` (`tests/unit/userSoundFonts.test.ts`, 8); unit tests (225, 1 skipped), browser tests (32) and `check-save.mjs` (33 of 33) passing.
+
+### Opening every format, and the browser's real file dialogs (2026-11-06)
+
+**Status: the web version opens every format the real app's Open dialog lists, except uncompressed `.mscx` folders, and what it saves after opening each one is the same score the real app makes of it.** The browser's dialogs offer the same file types as the real app's. The native dialogs themselves were not driven: the screen was locked during this run (see below).
+
+**What the real app offers [source].** File > Open (`ProjectActionsController::selectScoreOpeningFile`) has 17 file types, "All supported files" first, then MuseScore, MusicXML, MIDI (`.mid .midi .kar`), MNX (`.mnx .json`), MuseData (`.md`), Capella, BB (`.mgu .sgu`), Overture / Score Writer, Bagpipe Music Writer, Guitar Pro (`.gtp .gp3 .gp4 .gp5 .gpx .gp`), Power Tab, MEI, TablEdit, uncompressed folders (`.mscx`), developer files (`.mscs`) and backups (`.mscz~`), and no "All files". It starts in the folder last opened from (`defaultOpenProjectsPath`), and Save starts next to the score's own file (`defaultSavingFilePath`). The Save dialog offers "MuseScore file (*.mscz)" and "Uncompressed MuseScore folder (experimental)". The page offered five suffixes under one "Scores" entry.
+
+**Defect found and fixed: MIDI, BB, Overture, Bagpipe Music Writer, Capella and MEI files did not open [run].** MIDI, `.kar`, Capella `.cap` and `.mscx` gave "Cannot read file /mu/temp/…", MEI gave "is corrupted and cannot be opened", and BB, Overture and Bagpipe Music Writer did nothing visible. Cause [source]: on the web, `muse::io::File` reads and writes an in-memory file system of the app's own (`MemFileSystem`, registered for `Q_OS_WASM` in `globalmodule.cpp`), but those importers open the file themselves, with `QFile` (`importmidi.cpp`, `bb.cpp`, `importove.cpp`, `importbww.cpp`, `capella.cpp`) or pugixml's `load_file` (`meiimporter.cpp`), which see only Emscripten's file system, where the file wasn't. Capella `.capx`, Guitar Pro, Power Tab, MNX, TablEdit and MusicXML read through `muse::io` and already worked.
+
+| Change | Where |
+|---|---|
+| A file opened from the page's button, a drop, or File > Open is also written to Emscripten's file system, at the same path, and removed from both when the next one opens | `overlay/src/web/appjs/webapi.cpp` (`writeForDirectReaders`), `overlay/src/framework/global/internal/platform/web/webinteractive.cpp` |
+| The browser's open picker offers the real app's file types, with the same names and order, and no "All files"; the page's file input takes the same suffixes and `.mscz~` | `site/index.html` (`OPEN_TYPES`) |
+| The save picker offers "MuseScore file" only, and starts next to the opened file when the page has a handle for it, otherwise in the last folder saved to (`id`), or Documents the first time. The open picker starts in the last folder opened from, or Documents | `site/index.html` |
+| A new or imported score gets the `platform` tag of the system the browser runs on ("Microsoft Windows", "Apple Macintosh", "Linux"), as the desktop app writes for its own system; it was "Unknown" | `overlay/src/engraving/dom/masterscore.cpp` (new in the overlay) |
+
+Only the app was rebuilt (`MEM_LIMIT=3g MEM_SWAP_LIMIT=10g JOBS=1`, `docker exit 0`, `memory-guard.ps1` at 400 MB). About 4.5 minutes for the build itself.
+
+**Against the real app [run].** 20 files in `tests/fixtures/open-formats/`, taken from upstream's own test data (one or two per format; `.kar` and `.json` are copies of the MIDI and MNX files, `.mscz~` a copy of `base.mscz`, and `.mscx` the real app's own export of `base.mscz`). `real-open-formats.ps1` converts each with `MuseScore4.exe -o <name>.mscz`; `open-formats.mjs` opens each in Chrome with the page's file input and saves it with Ctrl+S (an import asks for a place; here a download); `compare.mjs --all` compares the archives file by file, now also ignoring the random `<linkedTo>` ids, as it ignores `<eid>`:
+
+| Formats | Opens on the web | Saved file equal to the real app's |
+|---|---|---|
+| Guitar Pro (`.gp3`, `.gp4`, `.gp5`, `.gpx`, `.gp`), Power Tab, MNX (`.mnx`, `.json`), TablEdit, Capella `.capx`, MusicXML `.mxl`, backup `.mscz~` | yes, before and after the fix | 11 of 11: the score, style, `audiosettings.json`, `viewsettings.json`, `automation.json` and `container.xml`; the only difference before the platform fix was `<metaTag name="platform">` |
+| MIDI (`.mid`, `.kar`), BB (`.SGU`), Overture, Bagpipe Music Writer, Capella `.cap`, MEI | only after the fix | 8 of 8, the same files |
+| Uncompressed folder (`.mscx`) | no: "Cannot read file" | — |
+
+So 19 of 19 opened formats give the same saved score as the real app, except the thumbnail (it differs in every score, as in "Saving, menus and shortcuts"). The MIDI file (142 notes in 10 bars), the Capella file (88 notes) and the Guitar Pro key signatures (128 notes in 32 bars) are real music, not empty scores. One Capella `.cap` and two `.capx` test files that the real app also refuses (`-o` exit 1320) were left out. No MuseData (`.md`), `.mgu`, `.scw`, `.bmw`, `.gtp`, `.midi` or `.mscs` file was tried: upstream has no test file for them, and `-o` can't write `.mscs`.
+
+**The browser's pickers [run]** (`picker-options.mjs`, real Chrome without a window, 11 of 11): the real pickers are called, and Chrome closes them at once without a window. Chrome accepts the open picker's 16 types (a suffix with `~` is refused with a `TypeError` before any dialog, which is why `.mscz~` is missing there). "Open score" calls the picker with the click's gesture. After Ctrl+S on an import, the app saves, then the page calls the save picker while the key press still counts as the user's gesture, so Chrome doesn't refuse it; the suggested name is `human_tempo.mscz` with "MuseScore file" only; and when the picker closes without a file, the page says "Not saved" and the score stays unsaved. Unit tests (225, 1 skipped), browser tests (32) and `check-save.mjs` (33 of 33) passing; `run-web.mjs` and `compare.mjs`: the `.mscx` equal to the real app's in 14 of 14, as before.
+
+Not compared, or different:
+
+- **The native dialogs were not driven.** `real-picker.mjs` and `picker-real.ps1` open Chrome with a window, wait for each Windows file dialog, take screenshots of it and of its file type list, type the path into it, and then check the file on disk: an import opened and saved through the real dialogs, and a `.mscz` opened through the real dialog, changed and saved with Ctrl+S over the same file. Run on 2026-11-06 at 02:00, the screen was locked (LogonUI running, no window in front), so no dialog could come to the front, and all 7 checks failed for that reason only. Still to run with the screen unlocked; it takes the keyboard while a dialog is open. Untested until then: how the Windows dialog shows the types, and whether Chrome asks before writing over a file the page only opened (Chrome may show a "Save changes?" prompt there, which the desktop app doesn't).
+- **`.mscz~` is not in the open picker,** for the reason above; such a file still opens when dropped on the page or chosen with "All files" in a browser without the picker.
+- **Uncompressed `.mscx` folders don't open, and Save as can't write one** (subitem 2g). The app's in-memory file system has no folders (`MemFileSystem::scanFiles` is not implemented), and the picker gives one file, not its folder.
+- **Where the dialogs start:** the real app starts the Save dialog next to the score's file. The browser can do that only for a file opened through its picker; for a file opened with the page's input or dropped, it starts in the last folder saved to, or Documents. The real app's Scores folder (`Documents/MuseScore4/Scores`) is not reachable from a page.
+- **Not tried:** Firefox and Safari (no pickers: the input and a download), files larger than these, and an import that asks a question on opening.
 
 ### Known defects
 

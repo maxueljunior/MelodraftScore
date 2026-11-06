@@ -15,7 +15,7 @@
   <body>
     <div id="bar">
       <button id="open" type="button" disabled>Open score</button>
-      <input id="file" type="file" accept=".mscz,.mscx,.musicxml,.xml,.mxl" hidden>
+      <input id="file" type="file" hidden>
       <button id="add-sound-font" type="button" disabled>Add SoundFont</button>
       <input id="sound-font-file" type="file" accept=".sf2,.sf3" hidden>
       <span id="status" role="status">Loading...</span>
@@ -66,11 +66,45 @@
         focusScore();
       }
 
-      const SCORE_TYPES = [{
-        description: 'Scores',
-        accept: { 'application/octet-stream': ['.mscz', '.mscx', '.musicxml', '.xml', '.mxl'] },
-      }];
-      const SAVE_TYPES = [{ description: 'Score', accept: { 'application/octet-stream': ['.mscz'] } }];
+      // The file types of the real app's Open dialog, in its order and with its names
+      // (ProjectActionsController::selectScoreOpeningFile). Like that dialog, there is no "All files".
+      // A browser accepts only letters, digits, "+" and "." in a suffix, so "MuseScore backup files
+      // (*.mscz~)" can't be offered here; such a file still opens when dropped on the page.
+      const OPEN_TYPES = [
+        ['All supported files', ['.mscz', '.mxl', '.musicxml', '.xml', '.mid', '.midi', '.kar', '.md', '.mgu', '.sgu', '.cap', '.capx',
+          '.ove', '.scw', '.bmw', '.bww', '.gtp', '.gp3', '.gp4', '.gp5', '.gpx', '.gp', '.ptb', '.mei', '.mnx', '.json', '.tef', '.mscx', '.mscs']],
+        ['MuseScore files', ['.mscz']],
+        ['MusicXML files', ['.mxl', '.musicxml', '.xml']],
+        ['MIDI files', ['.mid', '.midi', '.kar']],
+        ['MNX files (experimental)', ['.mnx', '.json']],
+        ['MuseData files', ['.md']],
+        ['Capella files', ['.cap', '.capx']],
+        ['BB files (experimental)', ['.mgu', '.sgu']],
+        ['Overture / Score Writer files (experimental)', ['.ove', '.scw']],
+        ['Bagpipe Music Writer files (experimental)', ['.bmw', '.bww']],
+        ['Guitar Pro files', ['.gtp', '.gp3', '.gp4', '.gp5', '.gpx', '.gp']],
+        ['Power Tab Editor files (experimental)', ['.ptb']],
+        ['MEI files', ['.mei']],
+        ['TablEdit files (experimental)', ['.tef']],
+        ['Uncompressed MuseScore folders (experimental)', ['.mscx']],
+        ['MuseScore developer files', ['.mscs']],
+      ];
+      const pickerTypes = (types) => types.map(([description, suffixes]) => ({
+        description,
+        accept: { 'application/octet-stream': suffixes },
+      }));
+      const SCORE_TYPES = pickerTypes(OPEN_TYPES);
+      // The real app's Save dialog also offers "Uncompressed MuseScore folder (experimental)", a folder
+      // of files, which a browser's save picker can't write.
+      const SAVE_TYPES = pickerTypes([['MuseScore file', ['.mscz']]]);
+      file.accept = [...OPEN_TYPES[0][1], '.mscz~'].join(',');
+
+      // Where the dialogs start. The real app opens in the folder it last opened from, and saves a
+      // score next to the file it came from. A browser remembers the last folder for each id, and can
+      // start next to a file it has a handle for. Without one, it starts in Documents, which is where
+      // the real app's own Scores folder is.
+      const OPEN_PICKER_ID = 'open-score';
+      const SAVE_PICKER_ID = 'save-score';
 
       // Where "Save" writes. A browser hands out a file handle only through its own pickers,
       // so a file opened any other way asks for a place on its first save.
@@ -104,7 +138,9 @@
       async function pickScore() {
         if (!window.showOpenFilePicker) return pickWithInput();
         try {
-          const [chosenHandle] = await window.showOpenFilePicker({ types: SCORE_TYPES });
+          const [chosenHandle] = await window.showOpenFilePicker({
+            types: SCORE_TYPES, excludeAcceptAllOption: true, id: OPEN_PICKER_ID, startIn: 'documents',
+          });
           return { chosen: await chosenHandle.getFile(), chosenHandle };
         } catch (e) {
           if (isCancel(e)) return null;
@@ -161,7 +197,9 @@
           return 'download';
         }
         try {
-          const target = await window.showSaveFilePicker({ suggestedName: name, types: SAVE_TYPES });
+          const target = await window.showSaveFilePicker({
+            suggestedName: name, types: SAVE_TYPES, excludeAcceptAllOption: true, id: SAVE_PICKER_ID, startIn: handle ?? 'documents',
+          });
           await writeTo(target, data);
           return target;
         } catch (e) {

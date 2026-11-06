@@ -1,12 +1,15 @@
 // Compares the scores saved by the real app and by the WebAssembly version, file by file.
-// Usage: node tools/engine-probe/keys/compare.mjs <real dir> <web dir> <report.json>
+// The scores compared are the scenarios of scenarios.json, or, with --all, every .mscz in the real dir.
+// Usage: node tools/engine-probe/keys/compare.mjs <real dir> <web dir> <report.json> [--all]
 import { strFromU8, strToU8, unzipSync } from 'fflate';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const [realDir, webDir, reportPath] = process.argv.slice(2);
-const scenarios = JSON.parse(readFileSync(fileURLToPath(new URL('./scenarios.json', import.meta.url)), 'utf8'));
+const [realDir, webDir, reportPath, all] = process.argv.slice(2);
+const scenarios = all === '--all'
+  ? readdirSync(realDir).filter((f) => f.endsWith('.mscz')).map((f) => ({ name: f.slice(0, -'.mscz'.length) }))
+  : JSON.parse(readFileSync(fileURLToPath(new URL('./scenarios.json', import.meta.url)), 'utf8'));
 
 function sameBytes(a, b) {
   return a.length === b.length && a.every((value, i) => value === b[i]);
@@ -35,8 +38,10 @@ for (const { name } of scenarios) {
     const out = {};
     for (const [file, data] of Object.entries(unzipSync(readFileSync(path)))) {
       if (file.endsWith('.mscx')) {
-        // Element ids are random in both apps, so they never match.
-        out['score.mscx'] = strToU8(strFromU8(data).replace(/<eid>[^<]*<\/eid>/g, '<eid/>'));
+        // Element ids are random in both apps, so they never match; <linkedTo> holds one of them.
+        out['score.mscx'] = strToU8(strFromU8(data)
+          .replace(/<eid>[^<]*<\/eid>/g, '<eid/>')
+          .replace(/<linkedTo>[^<]*<\/linkedTo>/g, '<linkedTo/>'));
       } else if (file === 'META-INF/container.xml') {
         out[file] = strToU8(strFromU8(data).replace(/full-path="[^"/]*\.mscx"/, 'full-path="score.mscx"'));
       } else {

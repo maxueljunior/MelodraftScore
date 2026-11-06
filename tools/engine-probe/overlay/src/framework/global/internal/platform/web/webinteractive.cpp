@@ -25,6 +25,10 @@
 #include <emscripten/bind.h>
 #endif
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+
 #include "global/io/dir.h"
 #include "global/io/file.h"
 
@@ -38,6 +42,20 @@ struct FileOpenData {
 };
 
 static FileOpenData g_fileOpenData;
+
+//! NOTE muse::io::File writes to the app's in-memory file system (MemFileSystem) on the web, but the
+//! MIDI, BB, Overture, Bagpipe Music Writer, Capella and MEI importers open the file with QFile or fopen,
+//! which see only Emscripten's file system. So an opened file goes to both (as in WebApi::load).
+static void writeForDirectReaders(const std::string& path, const ByteArray& data)
+{
+    const QString filePath = QString::fromStdString(path);
+    QDir().mkpath(QFileInfo(filePath).absolutePath());
+    QFile file(filePath);
+    if (!file.open(QIODevice::WriteOnly)
+        || file.write(reinterpret_cast<const char*>(data.constData()), qint64(data.size())) != qint64(data.size())) {
+        LOGE() << "failed to write a copy for direct readers: " << path;
+    }
+}
 
 #ifdef Q_OS_WASM
 static void openFileDialog(const emscripten::val& callback)
@@ -169,6 +187,7 @@ async::Promise<io::path_t> WebInteractive::selectOpeningFile(const std::string& 
 
         if (!g_fileOpenData.lastOpenedFileName.empty()) {
             io::File::remove(g_fileOpenData.lastOpenedFileName);
+            QFile::remove(QString::fromStdString(g_fileOpenData.lastOpenedFileName));
             g_fileOpenData.lastOpenedFileName.clear();
         }
 
@@ -185,6 +204,7 @@ async::Promise<io::path_t> WebInteractive::selectOpeningFile(const std::string& 
 
             //! NOTE Write to mem FS
             io::File::writeFile(fullFN, data);
+            writeForDirectReaders(fullFN, data);
             LOGDA() << "writeFile: " << fullFN << ", size: " << data.size();
 
             (void)resolve(fullFN);

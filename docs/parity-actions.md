@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**78 de 518 feitas.**
+**79 de 518 feitas.**
 
 ## Notação (416)
 
@@ -464,7 +464,7 @@ Fonte: `src/appshell/internal/applicationuiactions.cpp`
 
 Fonte: `src/project/internal/projectuiactions.cpp`
 
-- [ ] `file-open` &Open…
+- [x] `file-open` &Open… — só WebAssembly (todos os formatos do diálogo do app real, menos as pastas `.mscx`; o arquivo salvo depois comparado com a conversão do app real; o diálogo nativo do navegador ainda não foi usado)
 - [ ] `file-new` &New…
 - [ ] `file-close` &Close
 - [x] `file-save` &Save — só WebAssembly
