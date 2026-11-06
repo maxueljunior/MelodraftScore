@@ -16,6 +16,8 @@
     <div id="bar">
       <button id="open" type="button" disabled>Open score</button>
       <input id="file" type="file" accept=".mscz,.mscx,.musicxml,.xml,.mxl" hidden>
+      <button id="add-sound-font" type="button" disabled>Add SoundFont</button>
+      <input id="sound-font-file" type="file" accept=".sf2,.sf3" hidden>
       <span id="status" role="status">Loading...</span>
       <a id="source" href="https://github.com/musescore/MuseScore" rel="noopener">Built from MuseScore Studio's GPL-3.0 source. Not affiliated with MuseScore.</a>
     </div>
@@ -51,6 +53,18 @@
       const file = document.querySelector('#file');
       const status = document.querySelector('#status');
       const screen = document.querySelector('#screen');
+      const addSoundFontButton = document.querySelector('#add-sound-font');
+      const soundFontFile = document.querySelector('#sound-font-file');
+
+      // The real app installs a .sf2 or .sf3 dropped on its window into its SoundFonts folder, after
+      // asking. Here the app asks the same, and the page keeps the file in the browser. A browser has
+      // no folder to copy one into by hand, and a phone can't drop a file, so there is also a button.
+      const isSoundFont = (name) => /\.(sf2|sf3)$/i.test(name ?? '');
+      function addSoundFont(chosen) {
+        if (!chosen || !window.muapi) return;
+        window.muapi.addSoundFontFile(chosen);
+        focusScore();
+      }
 
       const SCORE_TYPES = [{
         description: 'Scores',
@@ -195,6 +209,7 @@
           onLoaded: () => {
             status.textContent = 'Ready. Open a score, or drop one here.';
             openButton.disabled = false;
+            addSoundFontButton.disabled = false;
           },
           onExit: (exitData) => {
             status.textContent = `The app stopped${exitData.text ? `: ${exitData.text}` : ''}`;
@@ -253,10 +268,21 @@
       });
       file.addEventListener('cancel', () => finishInputPick(null));
 
+      addSoundFontButton.addEventListener('click', () => {
+        soundFontFile.value = '';
+        soundFontFile.click();
+      });
+      soundFontFile.addEventListener('change', () => addSoundFont(soundFontFile.files[0]));
+
       document.addEventListener('dragover', (e) => e.preventDefault());
       document.addEventListener('drop', async (e) => {
         e.preventDefault();
-        if (openButton.disabled || openInNewTabIfBusy()) return;
+        if (openButton.disabled) return;
+        if (isSoundFont(e.dataTransfer.files[0]?.name)) {
+          addSoundFont(e.dataTransfer.files[0]);
+          return;
+        }
+        if (openInNewTabIfBusy()) return;
         const item = e.dataTransfer.items?.[0];
         const handlePromise = item?.getAsFileSystemHandle?.();
         const dropped = e.dataTransfer.files[0];

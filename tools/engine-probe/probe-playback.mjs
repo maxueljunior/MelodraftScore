@@ -15,6 +15,10 @@
 //   mark:<label>         only a time stamp in the report
 //   save:<name>          Ctrl+S, and the saved score kept as <name>.mscz
 //   type:<text>          types the text;  dblclick:<x>,<y>  a double click
+//   soundfont:<file>     picks the file with the page's "Add SoundFont" button
+//   drop:<x>,<y>:<file>  drops the file on the app at page coordinates
+// PROFILE=<dir> keeps the browser's storage in <dir>, so a second run sees what the first one kept
+// (the settings, the sound font, the user's SoundFonts). Without it every run starts empty.
 // Recording starts after the audio engine has started (the first click) and runs to the end.
 // The report also has every focus change and whether Qt took each press (report.focus).
 // summarize-playback.mjs prints the report as a timeline; track-cursor.mjs follows the cursor.
@@ -29,11 +33,15 @@ mkdirSync(outDir, { recursive: true });
 const logFile = join(outDir, 'console.log');
 writeFileSync(logFile, '');
 
-const browser = await chromium.launch({
+const launchOptions = {
   channel: 'chrome',
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
-});
-const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, acceptDownloads: true });
+};
+const contextOptions = { viewport: { width: 1600, height: 1000 }, acceptDownloads: true };
+const browser = process.env.PROFILE ? null : await chromium.launch(launchOptions);
+const context = browser
+  ? await browser.newContext(contextOptions)
+  : await chromium.launchPersistentContext(process.env.PROFILE, { ...launchOptions, ...contextOptions });
 // With no save picker, Ctrl+S ends in a download, which the save: step keeps.
 await context.addInitScript(() => {
   delete window.showSaveFilePicker;
@@ -145,6 +153,35 @@ for (const step of steps) {
     const t = await now();
     await page.keyboard.type(arg, { delay: 30 });
     log.push({ step, t: Math.round(t) });
+  } else if (kind === 'soundfont') {
+    const t = await now();
+    await page.locator('#sound-font-file').setInputFiles(arg);
+    log.push({ step, t: Math.round(t) });
+  } else if (kind === 'drop') {
+    // A file dropped on the app at page coordinates, as the browser sends it: dragover, then drop, on
+    // the innermost element there (inside Qt's shadow DOM), bubbling up to the page.
+    const at = arg.slice(0, arg.indexOf(':'));
+    const file = arg.slice(arg.indexOf(':') + 1);
+    const [x, y] = at.split(',').map(Number);
+    const t = await now();
+    const dropped = await page.evaluate(async ({ x, y, b64, name }) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const data = new DataTransfer();
+      data.items.add(new File([bytes], name));
+      let target = document.elementFromPoint(x, y);
+      while (target?.shadowRoot) {
+        const inner = target.shadowRoot.elementFromPoint(x, y);
+        if (!inner || inner === target) break;
+        target = inner;
+      }
+      const options = { dataTransfer: data, bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y };
+      target.dispatchEvent(new DragEvent('dragenter', options));
+      target.dispatchEvent(new DragEvent('dragover', options));
+      const drop = new DragEvent('drop', options);
+      target.dispatchEvent(drop);
+      return { target: `${target.tagName.toLowerCase()}.${target.className}`, defaultPrevented: drop.defaultPrevented };
+    }, { x, y, b64: readFileSync(file).toString('base64'), name: basename(file) });
+    log.push({ step: `drop:${at}:${basename(file)}`, t: Math.round(t), dropped });
   } else if (kind === 'dblclick') {
     const [x, y] = arg.split(',').map(Number);
     const t = await now();
@@ -219,4 +256,4 @@ writeFileSync(join(outDir, 'levels.json'), JSON.stringify(levels));
 writeFileSync(join(outDir, 'rpc.json'), JSON.stringify(rpc));
 writeFileSync(join(outDir, 'report.json'), JSON.stringify(report, null, 1));
 console.log(JSON.stringify({ steps: log.length, control: report.control.length, pageErrors: errors }, null, 1));
-await browser.close();
+await (browser ?? context).close();

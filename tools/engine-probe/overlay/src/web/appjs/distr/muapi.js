@@ -10,6 +10,9 @@ const MuApi = {
 
     // Start audio
     startAudioProcessing: MuImpl.startAudioProcessing.bind(MuImpl),
+
+    // parity overlay: a .sf2 or .sf3 file the user dropped or picked (usersoundfonts.js)
+    addSoundFontFile: MuImpl.addSoundFontFile.bind(MuImpl),
 }
 
 async function createMuApi(config) {

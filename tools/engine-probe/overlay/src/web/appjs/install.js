@@ -44,6 +44,7 @@ configure(HERE+"/distr/config.js.in", OUTPUT_DIR+"/distr/config.js")
 copyFile(HERE+"/distr/muapi.js", OUTPUT_DIR+"/distr/muapi.js");
 copyFile(HERE+"/distr/muimpl.js", OUTPUT_DIR+"/distr/muimpl.js");
 copyFile(HERE+"/distr/keptfiles.js", OUTPUT_DIR+"/distr/keptfiles.js"); // parity overlay
+copyFile(HERE+"/distr/usersoundfonts.js", OUTPUT_DIR+"/distr/usersoundfonts.js"); // parity overlay
 copyFile(HERE+"/distr/qtloader.js", OUTPUT_DIR+"/distr/qtloader.js");
 copyFile(HERE+"/distr/audioworker.js", OUTPUT_DIR+"/distr/audioworker.js");
 copyFile(HERE+"/distr/audiodriver.js", OUTPUT_DIR+"/distr/audiodriver.js"); 

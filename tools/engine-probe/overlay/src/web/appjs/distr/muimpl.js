@@ -2,6 +2,7 @@ import config from "./config.js";
 import qtLoad from "./qtloader.js";
 import AudioDriver from "./audiodriver.js";
 import { forgetOldFetchCopies, keepFiles, restoreKeptFiles } from "./keptfiles.js";
+import { createUserSoundFonts, openIndexedDbStore, userSoundFontName, userSoundFontUrl } from "./usersoundfonts.js";
 
 // parity overlay: the settings file (MuseScore4.ini) is kept between visits (keptfiles.js).
 // It is put back before the app's main() runs, and kept again each time the app writes it.
@@ -142,16 +143,56 @@ async function fetchSoundFont(url)
 // parity overlay: the engine asks for the sound font (soundfontrepository.cpp); the bytes go to it
 // directly, transferred and not copied. Upstream had the app download it and send it to the engine
 // as one RPC message, which left the app's WebAssembly memory 360 MB larger for good.
-async function loadSoundFontForEngine(request)
+// A SoundFont the user added is read from where the page keeps it (usersoundfonts.js), not downloaded.
+async function readSoundFont(Module, url)
+{
+    const userName = userSoundFontName(url);
+    if (userName === null) {
+        return fetchSoundFont(url);
+    }
+    const buffer = await Module.parityUserSoundFonts.load(userName);
+    if (!buffer) {
+        throw new Error("not kept: " + userName);
+    }
+    return { buffer: buffer, from: "kept user SoundFont" };
+}
+
+async function loadSoundFontForEngine(Module, request)
 {
     try {
-        const font = await fetchSoundFont(request.url);
+        const font = await readSoundFont(Module, request.url);
         console.log("[js] sound font ready:", request.url, font.buffer.byteLength, "bytes,", font.from);
-        AudioDriver.postToEngine({ type: "SOUND_FONT_DATA", requestId: request.requestId, path: request.path, buffer: font.buffer }, [font.buffer]);
+        AudioDriver.postToEngine({ type: "SOUND_FONT_DATA", requestId: request.requestId, url: request.url, path: request.path, buffer: font.buffer }, [font.buffer]);
     } catch (error) {
         console.error("[js] failed to load the sound font:", request.url, error);
-        AudioDriver.postToEngine({ type: "SOUND_FONT_DATA", requestId: request.requestId, path: request.path, buffer: null });
+        AudioDriver.postToEngine({ type: "SOUND_FONT_DATA", requestId: request.requestId, url: request.url, path: request.path, buffer: null });
     }
+}
+
+// parity overlay: the user's SoundFonts (usersoundfonts.js). One added while audio runs goes to the
+// engine at once; one added before that goes with the others when audio starts.
+function setupUserSoundFonts(Module)
+{
+    let store;
+    try {
+        store = openIndexedDbStore();
+    } catch (error) {
+        store = { list: async () => [], get: async () => null, put: async () => { throw error; } };
+    }
+    Module.parityUserSoundFonts = createUserSoundFonts({
+        store: store,
+        onInstalled: (name) => {
+            if (Module.soundFontAsked) {
+                addSoundFontToEngine(userSoundFontUrl(name));
+            }
+        },
+    });
+}
+
+function addSoundFontToEngine(url)
+{
+    console.log("[js] add sound font:", url)
+    AudioDriver.postToEngine({ type: "ADD_SOUND_FONT", url: url });
 }
 
 // parity overlay: the sound font is asked for on the user's first press or key, when audio starts,
@@ -161,27 +202,42 @@ async function loadSoundFontForEngine(request)
 // and the instruments stay silent even after the font arrives. The desktop app never sees this: its
 // engine reads the sound fonts from disk before it answers. The browser's audio is resumed now,
 // during the press, since some browsers allow that only then.
-function startAudioAndSoundFont(Module)
+// The user's kept SoundFonts go with the default one, and the app's audio starts once the engine has
+// read them all, so a score whose instruments use one of them gets it, as in the desktop app.
+async function startAudioAndSoundFont(Module)
 {
     if (Module.soundFontAsked) {
         return;
     }
     Module.soundFontAsked = true;
     AudioDriver.resume();
-    console.log("[js] add sound font:", Module.soundFont)
-    AudioDriver.postToEngine({ type: "ADD_SOUND_FONT", url: Module.soundFont });
+
+    const userNames = await Module.parityUserSoundFonts.ready;
+    const urls = [Module.soundFont, ...userNames.map(userSoundFontUrl)];
+    Module.soundFontsAtStart = new Set(urls);
+    for (const url of urls) {
+        addSoundFontToEngine(url);
+    }
+}
+
+function onSoundFontAdded(Module, result)
+{
+    console.log("[js] engine has the sound font:", result.url, result.ok ? "yes" : "no, playing without it")
+    const waiting = Module.soundFontsAtStart;
+    if (!waiting || !waiting.delete(result.url) || waiting.size > 0 || Module.audioProcessingStarted) {
+        return;
+    }
+    Module.audioProcessingStarted = true;
+    Module._startAudioProcessing()
 }
 
 async function setupDriver(Module)
 {
     Module.driver = AudioDriver;
 
-    AudioDriver.onLoadSoundFont = loadSoundFontForEngine;
+    AudioDriver.onLoadSoundFont = (request) => loadSoundFontForEngine(Module, request);
 
-    AudioDriver.onSoundFontAdded = function(result) {
-        console.log("[js] engine has the sound font:", result.ok ? "yes" : "no, playing without it")
-        Module._startAudioProcessing()
-    }
+    AudioDriver.onSoundFontAdded = (result) => onSoundFontAdded(Module, result);
 
     AudioDriver.onInited = function() {
         console.log("driver on inited")
@@ -251,6 +307,7 @@ const MuImpl = {
         setupInternalCallbacks(this.Module);
         console.info("STEP 0.2: End setupInternalCallbacks")
         setupKeptFiles(this.Module);
+        setupUserSoundFonts(this.Module);
 
         this.Module = await qtLoad(this.Module);
         console.info("STEP 0.3: End load main module")
@@ -283,6 +340,13 @@ const MuImpl = {
         this.Module.HEAPU8.set(data, ptr);
         this.Module.ccall('loadNamed', null, ['number', 'number', 'string'], [ptr, data.length, fileName]);
         this.Module._free(ptr);
+    },
+
+    // parity overlay: a .sf2 or .sf3 file the user dropped or picked. The app asks whether to add it,
+    // as the desktop app does for one dropped on its window (WebSoundFontController::addSoundFont).
+    addSoundFontFile: function(file) {
+        const uri = this.Module.parityUserSoundFonts.offer(file);
+        this.Module.ccall('addSoundFont', null, ['string'], [uri]);
     },
 
     startAudioProcessing: async function() {

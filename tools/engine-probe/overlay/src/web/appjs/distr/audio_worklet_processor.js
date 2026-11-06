@@ -125,7 +125,7 @@ class MuseDriverProcessor extends AudioWorkletProcessor {
         }
         // The engine reads the font and lists its sounds during this call
         MuseAudio._soundFontFileReady(data.requestId, ok);
-        this.port.postMessage({ type: "SOUND_FONT_ADDED", requestId: data.requestId, ok: ok });
+        this.port.postMessage({ type: "SOUND_FONT_ADDED", requestId: data.requestId, url: data.url, ok: ok });
     }
 
     debugLog(msg) {

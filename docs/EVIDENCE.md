@@ -735,7 +735,7 @@ Not compared, or different:
 - **Audio FX:** the menu of an empty Audio FX slot was not opened in either app. Aux send levels, the fader by drag, the Labels and section items of View, and "Get more sounds" (opens Muse Hub) were not tried.
 - **Where a score's track list starts in the web version:** the audio engine starts on the first press or key in the page (it was only a click), because browsers allow audio only after the user does something. Until then the mixer is empty and a save writes no tracks, as before; in the real app the tracks exist from the start.
 - **Muse Sounds and VST:** not on this computer for the real app either (no `MuseSampler` library, no VST3 folder), so its Sound menu has only MS Basic, as on the web. In the browser, Muse Sounds would need Muse Group's native, closed sampler library and sound packs installed by Muse Hub, and VST plugins are native programs a browser can't load. Left as the question to the user in `docs/PARIDADE.md`.
-- **SoundFonts the user adds:** the real app lists the SoundFonts in its SoundFonts folder; the web version has no way to add one yet.
+- **SoundFonts the user adds:** the real app lists the SoundFonts in its SoundFonts folder; the web version had no way to add one. (Since item 1g it has; see "User SoundFonts".)
 - Track order for scores whose parts were reordered after they were made, for parts with several instruments, and for files that already list some tracks: follows the model, not checked against the real app.
 
 ### The sound font: when it downloads, where it is kept, and its memory (2026-11-05)
@@ -817,6 +817,46 @@ Not compared, or different:
 - **Another tab does not see a change until it is reloaded.** The second tab's file system gets the change at once, and a write there keeps it, but its menus still show the old value. The desktop app with two windows (two processes) passes settings between them as they change (`MUSE_MODULE_MULTIWINDOWS`, off on the web).
 - **What the desktop keeps elsewhere is still not kept:** which panels are open (the desktop keeps that in its workspace; workspaces are off on the web and the web's panels are kept in memory, `webpanelsstate.h`), recent files, and custom shortcuts and palettes.
 - **Not tried:** a private window (the kept copy lasts for that window only), storage blocked by the browser, Safari and Firefox, and "Reset preferences" (the preferences dialog may crash on the web; see "Known defects"). The case where the app removes the file is covered by the unit test only.
+
+### User SoundFonts (2026-11-06)
+
+**What the real app does [source].** At start it scans its SoundFonts folders for `*.sf2` and `*.sf3` (`GeneralSoundFontController::doLoadSoundFonts`): the user's folder (Preferences > Folders, `Documents/MuseScore4/SoundFonts` by default) and the app's own, which holds MS Basic. The engine reads only each file's preset list at that point (`FluidSoundFontParser`). The mixer's Sound menu asks the engine for its sounds each time it opens and lists the SoundFonts under "SoundFonts ▸", sorted by name without case (`InputResourceItem::buildSoundFontsMenuItem`); each has "Choose automatically" and one submenu per bank. A `.sf2` or `.sf3` dropped on the window (`ApplicationActionController::onDropEvent`) is offered with "Do you want to add SoundFont <name>?" (No / Yes); Yes copies it into the first writable user folder, after "File already exists. Do you want to overwrite it?" with "File path: …" if one of that name is there, and ends with "SoundFont installed" / "You can assign soundfonts to instruments using the mixer panel.". File > Open does not take SoundFonts. Preferences is not in the web build (see "Known defects"), so there is no folder setting to mirror, and a browser has no folder to copy a file into by hand.
+
+**What changed:**
+
+| Change | Where |
+|---|---|
+| A SoundFont dropped on the page, or picked with a new "Add SoundFont" button in the page's bar (a phone can't drop a file), goes to the app's own `addSoundFont`, which asks the same questions with the same texts as the desktop and ends with the same message. The user folder is the same setting, `/home/web_user/Documents/MuseScore4/SoundFonts` on the web. The file's bytes never enter the app's memory: the app only gets its name | `overlay/.../main/platform/web/websoundfontcontroller.cpp` (new) and `.h`, `site/index.html`, `distr/muimpl.js`, `distr/muapi.js` (`addSoundFontFile`), `app/exported_functions.cmake` (`_userSoundFontInstalled`) |
+| "Install" keeps the file in the browser, in IndexedDB (database `user-sound-fonts`), as a Blob under its file name. Not `localStorage` (text, a few MB) and not Cache Storage (only on HTTPS and localhost; the item 4 test uses http on the local network). A failure to keep it (a full disk) shows nothing, as a failed copy on the desktop only logs. The page then asks the browser to keep its storage (`navigator.storage.persist`), which the browser may refuse | `distr/usersoundfonts.js` (new; `install.js` copies it) |
+| On each visit, when audio starts, the kept SoundFonts go to the engine with MS Basic, under the address `usersoundfont://<name>`; the engine asks the page for the bytes as it does for MS Basic (item 1e), and the page reads them from IndexedDB. The app's audio starts once the engine has read all of them, so a score whose tracks use one gets it. One added while audio runs goes to the engine at once | `distr/muimpl.js`, `distr/audio_worklet_processor.js` (reports which font was read) |
+
+Only the app was rebuilt (`MEM_LIMIT=3g MEM_SWAP_LIMIT=10g JOBS=1`, `docker exit 0`, with `memory-guard.ps1` at 400 MB). The engine is unchanged.
+
+**Checked in Chrome [run]** (`probe-playback.mjs` with the new `soundfont:` and `drop:` steps, and `PROFILE=<dir>` for a browser profile kept between runs), with `FluidR3Mono_GM.sf3` (23.7 MB, from upstream's `share/sound`) and `ParitySine.sf2` (41 KB, a sine wave in every preset of bank 0, written by `make-sine-sf2.mjs`):
+
+- "Add SoundFont" and a drop on the app's canvas (the page gets the drop after Qt) both show "Do you want to add SoundFont FluidR3Mono_GM.sf3?" with No and Yes; Yes gives "SoundFont installed" with the info icon and the same text; dropping the same file again gives "File already exists. Do you want to overwrite it?" with "File path: /home/web_user/Documents/MuseScore4/SoundFonts/ParitySine.sf2" and the question icon.
+- The cello's Sound menu then shows "SoundFonts ▸" with FluidR3Mono_GM above MS Basic (and MS Basic above ParitySine in the other profile), and FluidR3Mono_GM ▸ has Choose automatically, Bank 0, 1, 8, 16 and 128. Choosing it sets the button to "FluidR3Mon…" and marks the score changed.
+- **Kept between visits:** on the next visit of the same profile the console shows the kept font read from IndexedDB ("kept user SoundFont") and the engine reading it before audio starts, and the menu lists it again. A new profile lists only MS Basic.
+- **The saved file:** `audiosettings.json` gives the cello `id`/`soundFontName` "FluidR3Mono_GM", `type` `fluid_soundfont`, `playbackSetupData` "last.last.last", the same form as the MS Basic entries.
+
+**Against the real app [run].** The file the web saved (cello on ParitySine, flute on MS Basic) was exported with `MuseScore4.exe -o x.wav` with `ParitySine.sf2` put in the real app's `Documents/MuseScore4/SoundFonts` for that run only, and again without it; the web played the same file in the profile that keeps the font and in a new profile. `compare-audio.mjs`, and `compare-timbre.mjs` (new: the average spectrum in third-octave bands, level taken out; RMS of the dB differences):
+
+| Real app export | Web | Loudness real / web | Pitch classes, median (p10) | Timbre distance |
+|---|---|---|---|---|
+| with the font | font kept | −23.02 / −23.00 dB | 1.000 (0.995) | 2.97 dB |
+| without it | new profile | −25.20 / −25.07 | 1.000 (0.995) | 0.68 |
+| with the font | new profile (control) | −23.02 / −25.07 | 0.625 (0.469) | 16.34 |
+| without it | font kept (control) | −25.20 / −23.00 | 0.651 (0.458) | 14.40 |
+
+So the real app reads the web's file, finds the SoundFont by the name the web wrote, and both play it; without the file, both fall back to MS Basic the same way. With FluidR3Mono_GM, whose cello is close to MS Basic's, the loudness was −24.63 real / −24.51 web with the font, against −25.20 / −25.07 without it. The real app's folder was left empty afterwards, as it was.
+
+Not compared, or different:
+
+- **The real app's window was not used:** a `MuseScore4.exe` was open on this computer, possibly the user's. Its drop dialogs and its Sound menu with a user SoundFont were compared with its source only, not on screen; what was run against it is the audio of the same file.
+- **No way to remove a kept SoundFont,** except clearing the site's data in the browser. On the desktop the user deletes the file from the folder, outside the app. The SoundFonts folder of Preferences can't be changed on the web (no Preferences).
+- **Memory:** each visit, every kept SoundFont is read into the engine's file system (browser memory, outside the app's WebAssembly memory), so ten 50 MB SoundFonts would take 500 MB. The desktop keeps them on disk and reads only what an instrument uses. A kept font with the same name as the default one (`MS Basic.sf3`) would overwrite it in the engine; not tried.
+- **Drag and drop** was run with a synthetic drop event (`DataTransfer` with the file) on Qt's canvas, not with a mouse drag from the file manager. Not tried: Safari, Firefox, a private window, IndexedDB blocked, a full disk, "No" in either question (the unit tests cover that nothing is kept).
+- Unit tests for `usersoundfonts.js` (`tests/unit/userSoundFonts.test.ts`, 8); unit tests (225, 1 skipped), browser tests (32) and `check-save.mjs` (33 of 33) passing.
 
 ### Known defects
 
