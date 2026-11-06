@@ -1,0 +1,1 @@
+click:834,461 wait:300 key:n type:5gabcde key:esc wait:500 click:818,478 wait:300 key:shift+comma wait:500 key:esc wait:300 click:934,464 wait:300 key:shift+period wait:500 key:esc wait:500 shot:hairpins key:ctrl+s wait:3000

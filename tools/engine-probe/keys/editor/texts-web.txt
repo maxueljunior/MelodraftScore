@@ -1,0 +1,56 @@
+# Title, composer and other texts after the score was made (item 5c): on real-wizard.mscz, the title
+# double-clicked, Ctrl+A, "Nova Canção", Esc; the composer double-clicked, Ctrl+A, "Beltrano", Esc, Esc;
+# Add > Text > Subtitle "Para flauta e piano", Esc, Esc; Add > Text > Lyricist "Letra: Ciclano", Esc, Esc;
+# the Flute's rest in measure 2, Add > Text > Staff text "dolce", Esc, Esc. The same as texts-real.txt.
+open:tests/fixtures/editor/real-wizard.mscz
+dblclick:950,262
+wait:800
+key:Control+a
+type:Nova Canção
+key:Escape
+wait:300
+dblclick:1270,313
+wait:800
+key:Control+a
+type:Beltrano
+key:Escape
+wait:300
+key:Escape
+wait:300
+click:139,55
+wait:800
+move:160,251
+wait:1200
+click:413,283
+wait:1000
+type:Para flauta e piano
+key:Escape
+wait:300
+key:Escape
+wait:300
+click:139,55
+wait:800
+move:160,251
+wait:1200
+click:411,347
+wait:1000
+type:Letra: Ciclano
+key:Escape
+wait:300
+key:Escape
+wait:300
+click:780,376
+wait:300
+click:139,55
+wait:800
+move:160,251
+wait:1200
+click:418,444
+wait:1000
+type:dolce
+key:Escape
+wait:300
+key:Escape
+wait:500
+shot:texts
+save:texts

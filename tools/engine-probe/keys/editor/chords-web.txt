@@ -1,0 +1,36 @@
+# Chord symbols (item 5c): on real-wizard.mscz, the same six notes as keys-web.txt; note 1 clicked,
+# Ctrl+K, "G" Space "Am7" Space "D7", Left, "m" (Dm7), Space "C/E", ";" (next beat) "F#m7b5" Space "Bb",
+# Shift+; (previous beat) "9", Ctrl+5 (a quarter on) "E7", Esc. The same as chords-real.txt.
+open:tests/fixtures/editor/real-wizard.mscz
+click:721,375
+wait:300
+key:n
+type:5gabcde
+key:Escape
+wait:500
+click:710,387
+wait:300
+key:Control+k
+wait:500
+type:G
+key:Space
+type:Am7
+key:Space
+type:D7
+key:ArrowLeft
+type:m
+key:Space
+type:C/E
+key:;
+type:F#m7b5
+key:Space
+type:Bb
+wait:300
+key:Shift+Semicolon
+type:9
+key:Control+5
+type:E7
+key:Escape
+wait:500
+shot:chords
+save:chords

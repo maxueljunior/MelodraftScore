@@ -1,0 +1,34 @@
+# Instrument change and change-instrument (item 5c): on real-wizard.mscz, the Flute's rest in measure 3,
+# Add > Text > Instrument change, the Select instrument dialog: Clarinet in B-flat, OK; Esc; the
+# "To Clarinet" text right-clicked, Select instrument… (change-instrument): Oboe, OK; Esc.
+# The same as instrchange-real.txt.
+open:tests/fixtures/editor/real-wizard.mscz
+click:836,376
+wait:500
+click:139,55
+wait:800
+move:160,251
+wait:1200
+click:447,572
+wait:3000
+shot:ic-dialog
+click:830,474
+wait:500
+click:1045,786
+wait:2500
+key:Escape
+wait:500
+rclick:892,358
+wait:1200
+shot:ic-menu
+click:990,637
+wait:3000
+shot:ic-dialog2
+click:806,444
+wait:500
+click:1045,786
+wait:2500
+key:Escape
+wait:500
+shot:instrchange
+save:instrchange

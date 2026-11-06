@@ -2,6 +2,11 @@
 # browser's own dialogs, which a page's scripts and Playwright can't reach (print-dialog.mjs).
 # Does nothing, and exits 2, if the window in front has a title that doesn't match <titleRegex>.
 # Keys: esc, enter, tab, space, home, f1 to f12, ctrl+p and other letters with ctrl/shift/alt, separated by spaces.
+# Also, for typing text (item 5c): minus, comma, period, semicolon, backspace, left, right, up, down and the
+# keys by their Windows names oem1, oem4 and oem7 (on a Brazilian ABNT2 keyboard: ç, the acute and the tilde,
+# both dead keys); char:<c> types one character as itself, whatever the layout (SendInput with
+# KEYEVENTF_UNICODE); layout:<KLID> switches the keyboard layout of the window in front, such as
+# layout:00000416 (Portuguese, Brazil ABNT) and layout:00000409 (US) to go back.
 # Usage: os-keys.ps1 <titleRegex> <screenshot.png or "none"> "<keys>"
 param([Parameter(Mandatory)]$titleRegex, [Parameter(Mandatory)]$shot, [string]$keys = '')
 $ErrorActionPreference = 'Stop'
@@ -12,6 +17,13 @@ public static class K{
  [DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();
  [DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern int GetWindowText(IntPtr h,System.Text.StringBuilder s,int n);
  [DllImport("user32.dll")]public static extern void keybd_event(byte vk,byte scan,uint flags,IntPtr extra);
+ [StructLayout(LayoutKind.Sequential)]public struct KI{public ushort vk,scan;public uint flags,time;public IntPtr extra;}
+ [StructLayout(LayoutKind.Explicit,Size=40)]public struct INP{[FieldOffset(0)]public uint type;[FieldOffset(8)]public KI ki;}
+ [DllImport("user32.dll")]public static extern uint SendInput(uint n,INP[] i,int s);
+ public static void Char(char c){var a=new INP[2];a[0].type=1;a[0].ki.scan=c;a[0].ki.flags=4u;a[1].type=1;a[1].ki.scan=c;a[1].ki.flags=6u;SendInput(2,a,Marshal.SizeOf(typeof(INP)));}
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr LoadKeyboardLayout(string id,uint flags);
+ [DllImport("user32.dll")]public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
+ public static void Layout(string id){var hkl=LoadKeyboardLayout(id,1);PostMessage(GetForegroundWindow(),0x50,IntPtr.Zero,hkl);}
  public static string Title(){var s=new System.Text.StringBuilder(512);GetWindowText(GetForegroundWindow(),s,512);return s.ToString();}
  public static void Screen(string path){var s=System.Windows.Forms.SystemInformation.VirtualScreen;using(var b=new Bitmap(s.Width,s.Height)){using(var g=Graphics.FromImage(b))g.CopyFromScreen(s.Left,s.Top,0,0,new Size(s.Width,s.Height));b.Save(path,ImageFormat.Png);}}
 }
@@ -21,10 +33,14 @@ $title = [K]::Title()
 "front: $title"
 if ($title -notmatch $titleRegex) { 'not the expected window: nothing pressed'; exit 2 }
 if ($shot -ne 'none') { [K]::Screen($shot) }
-$VK = @{ ctrl = 0x11; shift = 0x10; alt = 0x12; esc = 0x1B; enter = 0x0D; tab = 0x09; space = 0x20; home = 0x24 }
+$VK = @{ ctrl = 0x11; shift = 0x10; alt = 0x12; esc = 0x1B; enter = 0x0D; tab = 0x09; space = 0x20; home = 0x24
+  minus = 0xBD; comma = 0xBC; period = 0xBE; semicolon = 0xBA; oem1 = 0xBA; oem4 = 0xDB; oem7 = 0xDE
+  backspace = 0x08; left = 0x25; up = 0x26; right = 0x27; down = 0x28 }
 for ($f = 1; $f -le 12; $f++) { $VK["f$f"] = 0x6F + $f }
 foreach ($token in ($keys -split ' ' | Where-Object { $_ })) {
   if ([K]::Title() -notmatch $titleRegex) { 'the window in front changed: stopped'; exit 2 }
+  if ($token -like 'char:*') { [K]::Char($token.Substring(5)[0]); Start-Sleep -Milliseconds 150; continue }
+  if ($token -like 'layout:*') { [K]::Layout($token.Substring(7)); Start-Sleep -Milliseconds 800; continue }
   $parts = $token -split '\+'
   $mods = @(); if ($parts.Count -gt 1) { $mods = $parts[0..($parts.Count - 2)] }
   $key = $parts[-1]

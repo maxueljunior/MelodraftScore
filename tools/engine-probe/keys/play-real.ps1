@@ -10,6 +10,7 @@
 #   text:<text>       types any characters but spaces, as characters (a path into a save dialog)
 # Settings, recent files and workspaces (where open panels are kept) are backed up and put back.
 #   click:<x>,<y>     a left click at window coordinates (physical pixels); sclick:<x>,<y> with Shift held
+#   dblclick:<x>,<y>  a double click; rclick:<x>,<y> a right click; move:<x>,<y> the pointer only (to open a submenu)
 #   wait:<ms>  shot:<name>  frames:<name>:<ms>:<every ms>  mark:<label>
 #   screen:<name>     a picture of the whole screen, and the window in front (for dialogs of the system)
 # -allow: names of other processes whose windows may be in front, such as the system's print dialog
@@ -40,6 +41,8 @@ public static class P{
  [StructLayout(LayoutKind.Sequential)]public struct KI{public ushort vk,scan;public uint flags,time;public IntPtr extra;}
  [StructLayout(LayoutKind.Explicit,Size=40)]public struct INP{[FieldOffset(0)]public uint type;[FieldOffset(8)]public KI ki;}
  [DllImport("user32.dll")]public static extern uint SendInput(uint n,INP[] i,int s);
+ [DllImport("user32.dll")]public static extern IntPtr GetKeyboardLayout(uint thread);
+ public static string Layout(IntPtr h){uint p;uint t=GetWindowThreadProcessId(h,out p);return ((long)GetKeyboardLayout(t)).ToString("X8");}
  public static void Down(ushort v,bool ext){var a=new INP[1];a[0].type=1;a[0].ki.vk=v;a[0].ki.flags=ext?1u:0u;SendInput(1,a,Marshal.SizeOf(typeof(INP)));}
  public static void Up(ushort v,bool ext){var a=new INP[1];a[0].type=1;a[0].ki.vk=v;a[0].ki.flags=(ext?1u:0u)|2u;SendInput(1,a,Marshal.SizeOf(typeof(INP)));}
  public static void Char(char c){var a=new INP[2];a[0].type=1;a[0].ki.scan=c;a[0].ki.flags=4u;a[1].type=1;a[1].ki.scan=c;a[1].ki.flags=6u;SendInput(2,a,Marshal.SizeOf(typeof(INP)));}
@@ -48,6 +51,8 @@ public static class P{
  public static string Title(IntPtr h){var s=new System.Text.StringBuilder(512);GetWindowText(h,s,512);return s.ToString();}
  public static bool Focus(IntPtr h){var fg=GetForegroundWindow();uint p;uint t=GetWindowThreadProcessId(fg,out p);uint me=GetCurrentThreadId();AttachThreadInput(me,t,true);BringWindowToTop(h);SetForegroundWindow(h);AttachThreadInput(me,t,false);return GetForegroundWindow()==h;}
  public static void Click(IntPtr h,int x,int y){RECT r;GetWindowRect(h,out r);SetCursorPos(r.L+x,r.T+y);System.Threading.Thread.Sleep(30);mouse_event(2,0,0,0,IntPtr.Zero);mouse_event(4,0,0,0,IntPtr.Zero);}
+ public static void RClick(IntPtr h,int x,int y){RECT r;GetWindowRect(h,out r);SetCursorPos(r.L+x,r.T+y);System.Threading.Thread.Sleep(30);mouse_event(8,0,0,0,IntPtr.Zero);mouse_event(16,0,0,0,IntPtr.Zero);}
+ public static void Move(IntPtr h,int x,int y){RECT r;GetWindowRect(h,out r);SetCursorPos(r.L+x,r.T+y);}
  public static void Shot(IntPtr h,string path){RECT r;GetWindowRect(h,out r);int w=r.R-r.L,ht=r.B-r.T;using(var b=new Bitmap(w,ht)){using(var g=Graphics.FromImage(b))g.CopyFromScreen(r.L,r.T,0,0,new Size(w,ht));b.Save(path,ImageFormat.Png);}}
 }
 "@
@@ -67,6 +72,8 @@ $userWindow = [P]::GetForegroundWindow()
 $VK = @{ ctrl = 0x11; shift = 0x10; alt = 0x12; space = 0x20; up = 0x26; down = 0x28; left = 0x25; right = 0x27; esc = 0x1B; enter = 0x0D; delete = 0x2E; home = 0x24; end = 0x23 }
 for ($f = 1; $f -le 12; $f++) { $VK["f$f"] = 0x6F + $f }
 $VK['tab'] = 0x09; $VK['backspace'] = 0x08; $VK['minus'] = 0xBD; $VK['period'] = 0xBE
+# Keys by position on a US keyboard; the layout of the app's window is written to steps.json ("layout").
+$VK['comma'] = 0xBC; $VK['semicolon'] = 0xBA; $VK['slash'] = 0xBF
 $EXTENDED = @(0x26, 0x28, 0x25, 0x27, 0x2E, 0x24, 0x23)
 $now = { [long]([Diagnostics.Stopwatch]::GetTimestamp() * 1e7 / [Diagnostics.Stopwatch]::Frequency) }
 $log = New-Object System.Collections.ArrayList
@@ -126,6 +133,7 @@ try {
   }
   if ([P]::GetForegroundWindow() -ne $window) { throw "Could not bring the window to the front (title: $($process.MainWindowTitle))" }
   [void][P]::ShowWindow($window, 3); Start-Sleep 3
+  [void]$log.Add(@{ step = 'layout'; layout = [P]::Layout($window) })
 
   if ($record) { $recorder = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\loopback-record.ps1`" `"$dir\record.wav`" 600" -PassThru -WindowStyle Hidden; Start-Sleep 2 }
   if (-not [P]::Focus($window)) { throw 'Could not bring the window back to the front' }
@@ -146,6 +154,9 @@ try {
       }
       'screen' { $t = & $now; [P]::Screen("$dir\$arg.png"); [void]$log.Add(@{ step = $step; t = $t; file = "$arg.png"; front = (Front) }) }
       'click' { Guard; $x, $y = $arg -split ','; $t = & $now; [P]::Click($window, [int]$x, [int]$y); [void]$log.Add(@{ step = $step; t = $t }) }
+      'dblclick' { Guard; $x, $y = $arg -split ','; $t = & $now; [P]::Click($window, [int]$x, [int]$y); Start-Sleep -Milliseconds 60; [P]::Click($window, [int]$x, [int]$y); [void]$log.Add(@{ step = $step; t = $t }) }
+      'rclick' { Guard; $x, $y = $arg -split ','; $t = & $now; [P]::RClick($window, [int]$x, [int]$y); [void]$log.Add(@{ step = $step; t = $t }) }
+      'move' { Guard; $x, $y = $arg -split ','; $t = & $now; [P]::Move($window, [int]$x, [int]$y); [void]$log.Add(@{ step = $step; t = $t }) }
       'sclick' {
         Guard; $x, $y = $arg -split ','; $t = & $now
         [P]::Down(0x10, $false); [P]::Click($window, [int]$x, [int]$y); Start-Sleep -Milliseconds 30; [P]::Up(0x10, $false)

@@ -1,0 +1,1 @@
+click:996,461 wait:500 click:171,28 wait:800 move:177,274 wait:1200 move:515,644 wait:300 click:515,644 wait:3000 shot:ic-dialog click:1002,466 wait:500 click:1096,853 wait:2500 key:esc wait:500 rclick:1075,435 wait:1200 shot:ic-menu click:1187,785 wait:3000 shot:ic-dialog2 click:976,429 wait:500 click:1096,853 wait:2500 key:esc wait:500 shot:instrchange key:ctrl+s wait:3000

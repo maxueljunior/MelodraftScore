@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**87 de 518 feitas.**
+**106 de 518 feitas.**
 
 ## Notação (416)
 
@@ -200,28 +200,28 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [ ] `add-8va` Ottava 8va &alta
 - [ ] `add-8vb` Ottava 8va &bassa
 - [x] `add-dynamic` &Dynamic — só WebAssembly (item 5b: o `.mscx` igual ao do app real)
-- [ ] `add-hairpin` &Crescendo
-- [ ] `add-hairpin-reverse` &Diminuendo
+- [x] `add-hairpin` &Crescendo — só WebAssembly (item 5c: o `.mscx` igual ao do app real; Shift+, , que antes não fazia nada na web)
+- [x] `add-hairpin-reverse` &Diminuendo — só WebAssembly (item 5c: o `.mscx` igual ao do app real; Shift+. , que antes não fazia nada na web)
 - [ ] `add-noteline` &Note-anchored line
 - [ ] `chord-tie` Add tied note to chord
 - [ ] `add-image` Image
 - [ ] `title-text` &Title
-- [ ] `subtitle-text` &Subtitle
+- [x] `subtitle-text` &Subtitle — só WebAssembly (item 5c: o `.mscx` igual ao do app real; Add > Text)
 - [ ] `composer-text` &Composer
-- [ ] `poet-text` &Lyricist
+- [x] `poet-text` &Lyricist — só WebAssembly (item 5c: o `.mscx` igual ao do app real; Add > Text)
 - [ ] `part-text` &Part name
 - [ ] `frame-text` Text
 - [ ] `system-text` Syst&em text
-- [ ] `staff-text` St&aff text
+- [x] `staff-text` St&aff text — só WebAssembly (item 5c: o `.mscx` igual ao do app real; Add > Text; o Ctrl+T fica com o Chrome)
 - [ ] `expression-text` E&xpression text
 - [ ] `rehearsalmark-text` &Rehearsal mark
-- [ ] `instrument-change-text` &Instrument change
+- [x] `instrument-change-text` &Instrument change — só WebAssembly (item 5c: o `.mscx` igual ao do app real; Add > Text, antes recusado na web)
 - [ ] `fingering-text` &Fingering
 - [ ] `sticking-text` Stic&king
-- [ ] `chord-text` C&hord symbol
+- [x] `chord-text` C&hord symbol — só WebAssembly (item 5c: o `.mscx` igual ao do app real)
 - [ ] `roman-numeral-text` R&oman numeral analysis
 - [ ] `nashville-number-text` &Nashville number
-- [ ] `lyrics` L&yrics
+- [x] `lyrics` L&yrics — só WebAssembly (item 5c: o `.mscx` igual ao do app real)
 - [ ] `figured-bass` Figured &bass
 - [ ] `tempo` Tempo &marking
 - [x] `duplet` &Duplet — só na entrada de notas
@@ -270,25 +270,25 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [ ] `enh-current` Change enharmonic spelling (&current pitch mode only)
 - [ ] `flip` Flip direction
 - [ ] `flip-horizontally` Flip horizontally
-- [ ] `next-word` Next word
-- [ ] `next-text-element` Next text element
+- [x] `next-word` Next word — só WebAssembly (item 5c: o `.mscx` igual ao do app real; Espaço na letra e nas cifras)
+- [x] `next-text-element` Next text element — só WebAssembly (item 5c: o `.mscx` igual ao do app real; Seta para a direita no fim de uma sílaba)
 - [ ] `prev-text-element` Previous text element
-- [ ] `next-beat-TEXT` Advance cursor: next beat (chord symbols)
-- [ ] `prev-beat-TEXT` Advance cursor: previous beat (chord symbols)
+- [x] `next-beat-TEXT` Advance cursor: next beat (chord symbols) — só WebAssembly (item 5c: o `.mscx` igual ao do app real; a tecla ;)
+- [x] `prev-beat-TEXT` Advance cursor: previous beat (chord symbols) — só WebAssembly (item 5c: o `.mscx` igual ao do app real; Shift+;, que antes não fazia nada na web)
 - [ ] `advance-longa` Advance cursor: longa (chord symbols/figured bass)
 - [ ] `advance-breve` Advance cursor: breve (chord symbols/figured bass)
 - [ ] `advance-1` Advance cursor: whole note (chord symbols/figured bass)
 - [ ] `advance-2` Advance cursor: half note (chord symbols/figured bass)
-- [ ] `advance-4` Advance cursor: quarter note (chord symbols/figured bass)
+- [x] `advance-4` Advance cursor: quarter note (chord symbols/figured bass) — só WebAssembly (item 5c: o `.mscx` igual ao do app real; Ctrl+5 pelo Playwright; pelo teclado do sistema não testado)
 - [ ] `advance-8` Advance cursor: eighth note (chord symbols/figured bass)
 - [ ] `advance-16` Advance cursor: 16th note (chord symbols/figured bass)
 - [ ] `advance-32` Advance cursor: 32nd note (chord symbols/figured bass)
 - [ ] `advance-64` Advance cursor: 64th note (chord symbols/figured bass)
-- [ ] `next-lyric-verse` Next lyric verse
-- [ ] `prev-lyric-verse` Previous lyric verse
-- [ ] `next-syllable` Next syllable
-- [ ] `add-melisma` Add extension line
-- [ ] `add-lyric-verse` Add lyrics verse
+- [x] `next-lyric-verse` Next lyric verse — só WebAssembly (item 5c: o `.mscx` igual ao do app real)
+- [x] `prev-lyric-verse` Previous lyric verse — só WebAssembly (item 5c: o `.mscx` igual ao do app real)
+- [x] `next-syllable` Next syllable — só WebAssembly (item 5c: o `.mscx` igual ao do app real; hífen)
+- [x] `add-melisma` Add extension line — só WebAssembly (item 5c: o `.mscx` igual ao do app real; Shift+-, que antes não fazia nada na web)
+- [x] `add-lyric-verse` Add lyrics verse — só WebAssembly (item 5c: o `.mscx` igual ao do app real; Enter)
 - [ ] `text-b` Bold face
 - [ ] `text-i` Italic
 - [ ] `text-u` Underline
@@ -517,7 +517,7 @@ Fonte: `src/framework/audio/main/internal/audiouiactions.cpp`
 Fonte: `src/instrumentsscene/internal/instrumentsuiactions.cpp`
 
 - [x] `instruments` Add/remove instruments… — só WebAssembly (item 5a: pelo Layout > Add > New instrument, adicionar e remover, e Replace instrument no painel, com os mesmos cliques na janela do app real; o `.mscx` salvo é igual ao dele; a tecla I não foi testada)
-- [ ] `change-instrument` Select instrument…
+- [x] `change-instrument` Select instrument… — só WebAssembly (item 5c: o `.mscx` igual ao do app real; o Select instrument… do menu de contexto)
 
 ## Paletas (5)
 

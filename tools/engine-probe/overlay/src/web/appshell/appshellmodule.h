@@ -31,6 +31,7 @@ namespace mu::appshell {
 class ApplicationActionController;
 class ApplicationUiActions;
 class AppShellConfiguration;
+class ShiftedKeyShortcuts;
 class AppShellModule : public muse::modularity::IModuleSetup
 {
 public:
@@ -68,6 +69,7 @@ public:
 private:
     std::shared_ptr<ApplicationActionController> m_applicationActionController;
     std::shared_ptr<ApplicationUiActions> m_applicationUiActions;
+    std::shared_ptr<ShiftedKeyShortcuts> m_shiftedKeyShortcuts;
 };
 }
 

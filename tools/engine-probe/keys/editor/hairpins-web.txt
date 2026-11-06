@@ -1,0 +1,24 @@
+# Shift+, and Shift+. (crescendo and diminuendo, add-hairpin and add-hairpin-reverse; item 5c): on
+# real-wizard.mscz, the same six notes as keys-web.txt; note 1 clicked, Shift+, Esc; note 4 clicked,
+# Shift+. Esc. The same as hairpins-real.txt.
+open:tests/fixtures/editor/real-wizard.mscz
+click:721,375
+wait:300
+key:n
+type:5gabcde
+key:Escape
+wait:500
+click:710,387
+wait:300
+key:Shift+Comma
+wait:500
+key:Escape
+wait:300
+click:793,376
+wait:300
+key:Shift+Period
+wait:500
+key:Escape
+wait:500
+shot:hairpins
+save:hairpins

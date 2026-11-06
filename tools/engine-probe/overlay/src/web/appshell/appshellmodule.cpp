@@ -23,6 +23,7 @@
 #include "appshellmodule.h"
 
 #include <qqml.h>
+#include <QCoreApplication>
 
 #include "modularity/ioc.h"
 
@@ -34,6 +35,7 @@
 #include "internal/appshellconfiguration.h"
 #include "internal/applicationactioncontroller.h"
 #include "internal/startupscenario.h"
+#include "internal/shiftedkeyshortcuts.h"
 
 #include "view/notationpagemodel.h"
 #include "view/notationstatusbarmodel.h"
@@ -142,4 +144,8 @@ void AppShellContext::onInit(const muse::IApplication::RunMode&)
 {
     m_applicationActionController->init();
     m_applicationUiActions->init();
+
+    // parity overlay (item 5c): Shift+- and the other shortcuts of Shift and a symbol key
+    m_shiftedKeyShortcuts = std::make_shared<ShiftedKeyShortcuts>(iocContext());
+    qApp->installEventFilter(m_shiftedKeyShortcuts.get());
 }

@@ -1,0 +1,18 @@
+# Instrument change, cancelled (item 5c): on real-wizard.mscz, the Flute's rest in measure 3,
+# Add > Text > Instrument change, Cancel in the Select instrument dialog; Esc. The same as
+# instrcancel-real.txt.
+open:tests/fixtures/editor/real-wizard.mscz
+click:836,376
+wait:500
+click:139,55
+wait:800
+move:160,251
+wait:1200
+click:447,572
+wait:3000
+click:901,786
+wait:2500
+key:Escape
+wait:500
+shot:instrcancel
+save:instrcancel

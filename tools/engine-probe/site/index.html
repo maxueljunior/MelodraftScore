@@ -54,6 +54,11 @@
       import { STORAGE_PREFIX } from './distr/keptfiles.js';
       import { createExporter, exportStatus } from './distr/exportfiles.js';
       import { createPrinter, printFileName } from './distr/printscore.js';
+      import { installKeyBase } from './distr/keybase.js';
+
+      // Shortcuts of Shift and a symbol key (Shift+-, Shift+,): the app asks which character the last
+      // key gives without Shift (keybase.js, item 5c). Before the app, so it sees every key.
+      installKeyBase(window, navigator.keyboard);
 
       const openButton = document.querySelector('#open');
       const file = document.querySelector('#file');

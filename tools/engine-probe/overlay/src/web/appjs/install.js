@@ -48,6 +48,7 @@ copyFile(HERE+"/distr/usersoundfonts.js", OUTPUT_DIR+"/distr/usersoundfonts.js")
 copyFile(HERE+"/distr/keptscores.js", OUTPUT_DIR+"/distr/keptscores.js"); // parity overlay: File > Open recent
 copyFile(HERE+"/distr/exportfiles.js", OUTPUT_DIR+"/distr/exportfiles.js"); // parity overlay: File > Export
 copyFile(HERE+"/distr/printscore.js", OUTPUT_DIR+"/distr/printscore.js"); // parity overlay: File > Print
+copyFile(HERE+"/distr/keybase.js", OUTPUT_DIR+"/distr/keybase.js"); // parity overlay: Shift+<symbol> shortcuts
 copyFile(HERE+"/distr/qtloader.js", OUTPUT_DIR+"/distr/qtloader.js");
 copyFile(HERE+"/distr/audioworker.js", OUTPUT_DIR+"/distr/audioworker.js");
 copyFile(HERE+"/distr/audiodriver.js", OUTPUT_DIR+"/distr/audiodriver.js"); 

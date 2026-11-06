@@ -1,0 +1,61 @@
+# Lyrics (item 5c): on real-wizard.mscz, the same six notes as keys-web.txt; note 1 clicked, Ctrl+L,
+# "Can" - "ção" Space "de" Space "a" - "mor" Space "meu" (an accented syllable, hyphens and spaces);
+# Left x2, "x", Right x3 (the arrows inside a syllable and past its end); Down "fim" Up (verses); Esc;
+# note 1 again, Ctrl+L, Down (verse 2), "Ou" - "tra", Shift+- x2 (melisma), "vez", Backspace x4;
+# Enter (a new verse), "é", Esc. The same as lyrics-real.txt.
+open:tests/fixtures/editor/real-wizard.mscz
+click:721,375
+wait:300
+key:n
+type:5gabcde
+key:Escape
+wait:500
+click:710,387
+wait:300
+key:Control+l
+wait:500
+type:Can
+key:-
+type:ção
+key:Space
+type:de
+key:Space
+type:a
+key:-
+type:mor
+key:Space
+type:meu
+wait:300
+key:ArrowLeft
+key:ArrowLeft
+type:x
+key:ArrowRight
+key:ArrowRight
+key:ArrowRight
+wait:300
+key:ArrowDown
+type:fim
+key:ArrowUp
+wait:300
+key:Escape
+wait:300
+click:710,387
+key:Control+l
+key:ArrowDown
+type:Ou
+key:-
+type:tra
+key:Shift+Minus
+key:Shift+Minus
+type:vez
+key:Backspace
+key:Backspace
+key:Backspace
+key:Backspace
+wait:300
+key:Enter
+type:é
+key:Escape
+wait:500
+shot:lyrics
+save:lyrics
