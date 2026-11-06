@@ -1,0 +1,47 @@
+# File > New: Flute and Piano, G major, 3/4, tempo 90 shown, title and composer, Done, Ctrl+S (item 5)
+# Page coordinates of the web version at 1600x1000 (web-session.mjs). The same as wizard-real.txt.
+click:18,55
+wait:800
+click:70,90
+wait:3000
+click:552,416
+wait:400
+click:840,538
+wait:600
+click:343,596
+wait:800
+click:553,416
+wait:400
+click:840,538
+wait:600
+click:1085,808
+wait:1500
+click:423,391
+wait:1200
+click:455,580
+wait:800
+click:674,391
+wait:1200
+click:673,521
+wait:600
+click:925,391
+wait:1200
+click:757,499
+wait:500
+dblclick:922,640
+key:Control+a
+type:90
+key:Enter
+wait:600
+click:800,268
+wait:800
+click:500,529
+type:Minha Valsa
+click:1050,529
+type:Fulano de Tal
+wait:500
+shot:wizard-filled
+click:1229,808
+wait:6000
+shot:wizard-score
+save:wizard

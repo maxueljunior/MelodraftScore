@@ -39,7 +39,8 @@ for (const { name } of scenarios) {
     for (const [file, data] of Object.entries(unzipSync(readFileSync(path)))) {
       if (file.endsWith('.mscx')) {
         // Element ids are random in both apps, so they never match; <linkedTo> holds one of them.
-        out['score.mscx'] = strToU8(strFromU8(data)
+        // Parts (Excerpts/<n>_<name>/<n>_<name>.mscx) keep their own path.
+        out[file.includes('/') ? file : 'score.mscx'] = strToU8(strFromU8(data)
           .replace(/<eid>[^<]*<\/eid>/g, '<eid/>')
           .replace(/<linkedTo>[^<]*<\/linkedTo>/g, '<linkedTo/>'));
       } else if (file === 'META-INF/container.xml') {

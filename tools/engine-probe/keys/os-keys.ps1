@@ -1,7 +1,7 @@
 # Takes a picture of the whole screen and then presses keys through the system, as a user does: for the
 # browser's own dialogs, which a page's scripts and Playwright can't reach (print-dialog.mjs).
 # Does nothing, and exits 2, if the window in front has a title that doesn't match <titleRegex>.
-# Keys: esc, enter, tab, ctrl+p and other letters with ctrl/shift/alt, separated by spaces.
+# Keys: esc, enter, tab, space, home, f1 to f12, ctrl+p and other letters with ctrl/shift/alt, separated by spaces.
 # Usage: os-keys.ps1 <titleRegex> <screenshot.png or "none"> "<keys>"
 param([Parameter(Mandatory)]$titleRegex, [Parameter(Mandatory)]$shot, [string]$keys = '')
 $ErrorActionPreference = 'Stop'
@@ -21,7 +21,8 @@ $title = [K]::Title()
 "front: $title"
 if ($title -notmatch $titleRegex) { 'not the expected window: nothing pressed'; exit 2 }
 if ($shot -ne 'none') { [K]::Screen($shot) }
-$VK = @{ ctrl = 0x11; shift = 0x10; alt = 0x12; esc = 0x1B; enter = 0x0D; tab = 0x09 }
+$VK = @{ ctrl = 0x11; shift = 0x10; alt = 0x12; esc = 0x1B; enter = 0x0D; tab = 0x09; space = 0x20; home = 0x24 }
+for ($f = 1; $f -le 12; $f++) { $VK["f$f"] = 0x6F + $f }
 foreach ($token in ($keys -split ' ' | Where-Object { $_ })) {
   if ([K]::Title() -notmatch $titleRegex) { 'the window in front changed: stopped'; exit 2 }
   $parts = $token -split '\+'

@@ -1,0 +1,35 @@
+# Layout > Add > New instrument: Violin and Viola, then Viola removed, OK; Flute's gear > Replace instrument > Oboe (item 5)
+# Starts on the score of wizard-web.txt. The same as instruments-real.txt.
+click:131,165
+wait:1200
+click:96,204
+wait:1200
+click:72,239
+wait:3000
+click:420,654
+wait:800
+click:615,384
+wait:400
+click:902,526
+wait:600
+click:613,444
+wait:400
+click:902,526
+wait:600
+click:969,474
+wait:400
+click:1191,346
+wait:600
+shot:instruments-dialog
+click:1195,786
+wait:3000
+click:272,288
+wait:1200
+click:272,628
+wait:3000
+click:806,444
+wait:400
+click:1045,786
+wait:3000
+shot:instruments
+save:instruments

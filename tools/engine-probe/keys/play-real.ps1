@@ -14,8 +14,11 @@
 #   screen:<name>     a picture of the whole screen, and the window in front (for dialogs of the system)
 # -allow: names of other processes whose windows may be in front, such as the system's print dialog
 # (Windows 11 shows it in explorer), and only with a title that matches -allowTitle.
-# Usage: play-real.ps1 <score.mscz> <empty scratch dir> "<steps separated by spaces>" [-record] [-allow a,b] [-allowTitle <regex>]
-param($score, $dir, $steps, [switch]$record, [string[]]$allow = @(), [string]$allowTitle = '.')
+# <score.mscz> "none" starts the app with no score, on its Home page (for File > New, item 5).
+# -ini: lines added to MuseScore4.ini for this run only, after the backup (such as
+# "[project]","shouldAskSaveLocationType=false"), so that a first save goes straight to the file dialog.
+# Usage: play-real.ps1 <score.mscz | none> <empty scratch dir> "<steps separated by spaces>" [-record] [-allow a,b] [-allowTitle <regex>] [-ini a,b]
+param($score, $dir, $steps, [switch]$record, [string[]]$allow = @(), [string]$allowTitle = '.', [string[]]$ini = @())
 $ErrorActionPreference = 'Stop'
 
 Add-Type -ReferencedAssemblies System.Drawing, System.Windows.Forms @"
@@ -58,6 +61,7 @@ if ($recentExisted) { Copy-Item $recent "$dir\recent.backup.json" -Force }
 # Panels left open (the mixer, for one) are saved in the workspace when the app closes.
 $workspaces = "$env:LOCALAPPDATA\MuseScore\MuseScore4\workspaces"
 if (Test-Path $workspaces) { Copy-Item $workspaces "$dir\workspaces.backup" -Recurse -Force }
+if ($ini.Count) { Add-Content $settings ("`r`n" + ($ini -join "`r`n")) }
 
 $userWindow = [P]::GetForegroundWindow()
 $VK = @{ ctrl = 0x11; shift = 0x10; alt = 0x12; space = 0x20; up = 0x26; down = 0x28; left = 0x25; right = 0x27; esc = 0x1B; enter = 0x0D; delete = 0x2E; home = 0x24; end = 0x23 }
@@ -95,13 +99,15 @@ function Press([string]$token) {
   foreach ($m in $mods) { [P]::Up($VK[$m], $false) }
 }
 
-$name = [IO.Path]::GetFileNameWithoutExtension($score)
+$noScore = $score -eq 'none'
+$name = if ($noScore) { 'MuseScore Studio' } else { [IO.Path]::GetFileNameWithoutExtension($score) }
 $copy = "$dir\$name.mscz"
-Copy-Item $score $copy -Force
+if (-not $noScore) { Copy-Item $score $copy -Force }
 $recorder = $null
 $process = $null
 try {
-  $process = Start-Process 'C:\Program Files\MuseScore 4\bin\MuseScore4.exe' -ArgumentList "`"$copy`"" -PassThru
+  $exe = 'C:\Program Files\MuseScore 4\bin\MuseScore4.exe'
+  $process = if ($noScore) { Start-Process $exe -PassThru } else { Start-Process $exe -ArgumentList "`"$copy`"" -PassThru }
   for ($i = 0; $i -lt 90; $i++) {
     Start-Sleep 1; $process.Refresh()
     if ($process.HasExited) { throw 'The app exited early' }

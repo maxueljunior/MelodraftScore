@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**80 de 518 feitas.**
+**82 de 518 feitas.**
 
 ## Notação (416)
 
@@ -465,7 +465,7 @@ Fonte: `src/appshell/internal/applicationuiactions.cpp`
 Fonte: `src/project/internal/projectuiactions.cpp`
 
 - [x] `file-open` &Open… — só WebAssembly (todos os formatos do diálogo do app real, menos as pastas `.mscx`; o arquivo salvo depois comparado com a conversão do app real; o diálogo nativo do navegador ainda não foi usado)
-- [ ] `file-new` &New… — WebAssembly: feito no item 2b e conferido com o código-fonte; falta comparar com a janela do app real (tela bloqueada)
+- [x] `file-new` &New… — só WebAssembly (item 5a: o diálogo com instrumentos, armadura, fórmula de compasso, andamento, título e compositor, feito com os mesmos cliques na janela do app real; o `.mscx` salvo é igual ao dele)
 - [ ] `file-close` &Close — WebAssembly: feito no item 2b e conferido com o código-fonte; falta comparar com a janela do app real (tela bloqueada)
 - [x] `file-save` &Save — só WebAssembly
 - [ ] `file-save-as` Save &as…
@@ -516,7 +516,7 @@ Fonte: `src/framework/audio/main/internal/audiouiactions.cpp`
 
 Fonte: `src/instrumentsscene/internal/instrumentsuiactions.cpp`
 
-- [ ] `instruments` Add/remove instruments…
+- [x] `instruments` Add/remove instruments… — só WebAssembly (item 5a: pelo Layout > Add > New instrument, adicionar e remover, e Replace instrument no painel, com os mesmos cliques na janela do app real; o `.mscx` salvo é igual ao dele; a tecla I não foi testada)
 - [ ] `change-instrument` Select instrument…
 
 ## Paletas (5)
