@@ -1,0 +1,44 @@
+# Articulations and dynamics from the palettes and the toolbar (item 5b): on real-wizard.mscz, the same
+# six notes as keys-web.txt; the Dynamics and Articulations palettes opened; notes 1 to 3 (click, Shift+click)
+# get staccato from the palette, notes 4 to 6 a crescendo hairpin, note 1 mf, note 2 an accent from the
+# palette, note 5 tenuto from the note input toolbar. The same as palettes-real.txt.
+open:tests/fixtures/editor/real-wizard.mscz
+click:721,375
+wait:300
+key:n
+type:5gabcde
+key:Escape
+wait:500
+click:69,426
+wait:800
+click:77,602
+wait:800
+click:710,387
+wait:300
+sclick:759,379
+wait:300
+click:124,631
+wait:800
+click:793,376
+wait:300
+sclick:842,369
+wait:300
+click:35,569
+wait:800
+click:710,387
+wait:300
+click:263,456
+wait:800
+click:735,383
+wait:300
+click:77,631
+wait:800
+click:818,372
+wait:300
+click:765,129
+wait:800
+key:Escape
+key:Escape
+wait:500
+shot:palettes
+save:palettes

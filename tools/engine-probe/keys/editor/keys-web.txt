@@ -1,0 +1,33 @@
+# Notes, articulations and a dynamic from the keyboard (item 5b): on real-wizard.mscz, the first rest of
+# the Flute clicked, N, 5 (quarter), G A B C D E, Esc; Left x5 to the first note; Shift+S (staccato),
+# Shift+V (accent, "sforzato"), Shift+N (tenuto), Shift+O (marcato) on notes 1 to 4; Ctrl+D on note 5,
+# f, Esc, Esc. The same as keys-real.txt.
+open:tests/fixtures/editor/real-wizard.mscz
+click:721,375
+wait:300
+key:n
+type:5gabcde
+key:Escape
+wait:500
+shot:notes
+key:ArrowLeft
+key:ArrowLeft
+key:ArrowLeft
+key:ArrowLeft
+key:ArrowLeft
+key:Shift+S
+key:ArrowRight
+key:Shift+V
+key:ArrowRight
+key:Shift+N
+key:ArrowRight
+key:Shift+O
+key:ArrowRight
+key:Control+d
+wait:800
+type:f
+key:Escape
+key:Escape
+wait:500
+shot:keys
+save:keys

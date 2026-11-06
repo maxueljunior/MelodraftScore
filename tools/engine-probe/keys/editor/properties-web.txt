@@ -1,0 +1,46 @@
+# Properties (item 5b): on real-wizard.mscz, the same six notes as keys-web.txt; the Properties panel
+# opened; an accent (Shift+V) on note 2, the accent clicked and its Placement set to Above; note 1's
+# notehead type set to the cross (x); note 2 "Small notehead"; Ctrl+D f on note 4, the dynamic clicked and
+# its Position set to Above. The same as properties-real.txt.
+open:tests/fixtures/editor/real-wizard.mscz
+click:721,375
+wait:300
+key:n
+type:5gabcde
+key:Escape
+wait:500
+click:228,165
+wait:800
+click:735,383
+wait:300
+key:Shift+V
+wait:500
+click:734,401
+wait:800
+click:150,437
+wait:800
+click:710,387
+wait:800
+click:80,564
+wait:800
+click:735,383
+wait:800
+click:22,726
+wait:800
+click:793,376
+wait:300
+key:Control+d
+wait:800
+type:f
+key:Escape
+key:Escape
+wait:500
+click:790,409
+wait:800
+click:150,609
+wait:800
+key:Escape
+key:Escape
+wait:500
+shot:properties
+save:properties

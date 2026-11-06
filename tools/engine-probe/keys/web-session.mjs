@@ -2,7 +2,7 @@
 // long flow can be explored a few steps at a time without loading the app again (item 5).
 // Steps go in <dir>/cmd.txt, one batch at a time; the session runs them, writes <dir>/done.txt with the
 // batch number, and writes screenshots to <dir>. The same steps as probe-playback.mjs:
-//   key:<key>  type:<text>  click:<x>,<y>  dblclick:<x>,<y>  rclick:<x>,<y>  move:<x>,<y>
+//   key:<key>  type:<text>  click:<x>,<y>  dblclick:<x>,<y>  rclick:<x>,<y>  sclick:<x>,<y> (Shift+click)  move:<x>,<y>
 //   drag:<x1>,<y1>:<x2>,<y2>  wait:<ms>  shot:<name>  open:<file>  save:<name>  eval:<js>  quit
 // With no save picker, Ctrl+S ends in a download, which save: keeps as <name>.mscz.
 // Expects `npm run dev:wasm` on port 8091.
@@ -62,6 +62,11 @@ for (;;) {
       else if (kind === 'click') await page.mouse.click(...arg.split(',').map(Number));
       else if (kind === 'dblclick') await page.mouse.dblclick(...arg.split(',').map(Number));
       else if (kind === 'rclick') await page.mouse.click(...arg.split(',').map(Number), { button: 'right' });
+      else if (kind === 'sclick') {
+        await page.keyboard.down('Shift');
+        await page.mouse.click(...arg.split(',').map(Number));
+        await page.keyboard.up('Shift');
+      }
       else if (kind === 'move') await page.mouse.move(...arg.split(',').map(Number), { steps: 5 });
       else if (kind === 'drag') {
         const [a, b] = arg.split(':').map((p) => p.split(',').map(Number));

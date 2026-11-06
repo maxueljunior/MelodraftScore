@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**82 de 518 feitas.**
+**87 de 518 feitas.**
 
 ## Notação (416)
 
@@ -199,7 +199,7 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [ ] `fret-14`
 - [ ] `add-8va` Ottava 8va &alta
 - [ ] `add-8vb` Ottava 8va &bassa
-- [ ] `add-dynamic` &Dynamic
+- [x] `add-dynamic` &Dynamic — só WebAssembly (item 5b: o `.mscx` igual ao do app real)
 - [ ] `add-hairpin` &Crescendo
 - [ ] `add-hairpin-reverse` &Diminuendo
 - [ ] `add-noteline` &Note-anchored line
@@ -385,10 +385,10 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [x] `tie` Tie
 - [ ] `lv` Laissez vibrer
 - [ ] `add-slur` Slur
-- [ ] `add-marcato` Marcato
-- [ ] `add-sforzato` Accent
-- [ ] `add-tenuto` Tenuto
-- [ ] `add-staccato` Staccato
+- [x] `add-marcato` Marcato — só WebAssembly (item 5b: o `.mscx` igual ao do app real)
+- [x] `add-sforzato` Accent — só WebAssembly (item 5b: o `.mscx` igual ao do app real)
+- [x] `add-tenuto` Tenuto — só WebAssembly (item 5b: o `.mscx` igual ao do app real)
+- [x] `add-staccato` Staccato — só WebAssembly (item 5b: o `.mscx` igual ao do app real)
 - [ ] `cross-staff-beaming` Cross-staff beaming
 - [ ] `tuplet` Tuplet
 - [x] `voice-1` Voice 1

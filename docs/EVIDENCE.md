@@ -1089,6 +1089,26 @@ What is different from the real app:
 - **`audiosettings.json` after changing instruments:** the real app wrote `metronome, violin(3), piano(2), oboe(1)`, the web `metronome, piano(2), oboe(1), violin(3)`. The web's model of MSVC's `unordered_map` order (item 1d) assumes the tracks read from the file come first and the new ones after, by part id; in the real app the removed Flute was still in the map when Violin went in, which fits Violin going into Flute's bucket, just before it, and Oboe, added after Flute was gone, at the end (not checked with the hash model). Invisible to the user, and the file opens the same; fixing it means following the real sequence of inserts and erases, and a build.
 - **Seen, not compared:** the web has no status bar (Workspace, Concert pitch, Page view, zoom buttons) and no Plugins or Help menu, and its top tabs are "Notation" and "Dev" where the real app has "Home", "Score" and "Publish". The fonts of the dialogs differ (the web's are not Windows' Segoe UI).
 
+### The basic editor, part 2: notes, dynamics and articulations (2026-11-06)
+
+**Status: item 5b. Notes, dynamics and articulations put in from the keyboard, from the palettes and the note input toolbar, and changed in the Properties panel give the same saved file as the real app with the same clicks and keys: the `.mscx`, `score_style.mss`, `audiosettings.json`, `viewsettings.json` and `automation.json` are identical in 3 of 3 flows.** No code of the app changed; nothing was rebuilt.
+
+**Against the real app [run].** Each flow starts from `tests/fixtures/editor/real-wizard.mscz` (the real app's file of item 5a: Flute and Piano, G major, 3/4) and enters the same six notes first: the Flute's first rest clicked, N, 5 (quarter), G A B C D E, Esc. The steps are in `keys/editor/` (`keys-*.txt`, `palettes-*.txt`, `properties-*.txt`; the web's open the score themselves). The real app ran them in a second `MuseScore4.exe`, maximized, through `play-real.ps1` (settings, recent files and workspaces put back), saving with Ctrl+S over its copy; the web through `web-session.mjs <dir> <steps file>`. Both `play-real.ps1` and `web-session.mjs` now take `sclick:<x>,<y>` (Shift+click, for a range). `compare.mjs --all` compared the files; the real app's are kept as `tests/fixtures/editor/real-keys.mscz`, `real-palettes.mscz` and `real-properties.mscz`.
+
+| Flow | What it does | `.mscx` and the other files |
+|---|---|---|
+| Keyboard | Left ×5 to the first note; Shift+S (staccato), Right, Shift+V (accent), Right, Shift+N (tenuto), Right, Shift+O (marcato), Right; Ctrl+D on the fifth note, the dynamics popup, `f`, Esc, Esc | identical |
+| Palettes and toolbar | Dynamics and Articulations palettes opened; notes 1 to 3 (click, Shift+click) staccato from the palette; notes 4 to 6 the crescendo hairpin; note 1 mf; note 2 accent from the palette; note 5 tenuto from the note input toolbar | identical |
+| Properties | Shift+V on note 2, the accent clicked, Placement Above; note 1 Notehead type cross; note 2 Small notehead; Ctrl+D `f` on note 4, the dynamic clicked, Position Above | identical |
+
+The saved files hold what was asked: `articStaccatoBelow`, `articAccentBelow`, `articTenutoAbove`, `articMarcatoAbove` and a `<Dynamic>` `f` (keyboard); `mf`, three staccatos (`Below`, `Below`, `Above` on the stem-down B), `articAccentBelow`, a `<HairPin>` of subtype 0 and `articTenutoAbove` (palettes); `<head>cross</head>`, `articAccentAbove`, `<small>1</small>` and the dynamic with `<direction>up</direction>` (Properties). Both apps behave the same on screen as well: Ctrl+D opens the dynamics popup under the note; the first Esc after typing keeps the dynamic in edit mode with the popup, the second leaves it; a single click on a dynamic opens the same popup; and the Properties panel shows the same sections for a note (General; Note with Head, Stem and Beam), an articulation (Placement) and a dynamic (Scale, Avoid barlines, Voice assignment, Position).
+
+What is different, or not compared:
+
+- **Only the thumbnail differs** in the saved files (`Thumbnails/thumbnail.png`), as in every flow since item 2a: text drawn with other fonts.
+- **Not tried:** the other dynamics and articulations of the palettes (one of each kind was), the palettes' More popups, dragging from a palette onto the score, double-clicking a palette cell with nothing selected, the `<` and `>` hairpin shortcuts (`add-hairpin`, `add-hairpin-reverse`), and the Playback and Appearance buttons of Properties.
+- **The palettes left open** are kept in the real app's workspace between visits; on the web they start closed on every visit (no workspaces module, item 2f).
+
 ### Known defects
 
 - Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). Since item 1f the playback options are kept after a reload ("Settings kept between visits").

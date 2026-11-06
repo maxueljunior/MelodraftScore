@@ -19,7 +19,7 @@ Um músico precisa conseguir:
 
 1. 2c2. Exportar áudio (em andamento em 2026-11-06).
 2. 2d. Imprimir (feito em 2026-11-06).
-3. Conferir o básico do editor contra o app real e corrigir o que quebrar (em andamento: dividido em 5a a 5f em `docs/PARIDADE.md`; o 5a, com o levantamento, o assistente e os instrumentos, foi feito em 2026-11-06 sem nada quebrado).
+3. Conferir o básico do editor contra o app real e corrigir o que quebrar (em andamento: dividido em 5a a 5f em `docs/PARIDADE.md`; o 5a, com o levantamento, o assistente e os instrumentos, e o 5b, com notas, dinâmicas e articulações, foram feitos em 2026-11-06 sem nada quebrado).
 4. Item 3 de `docs/PARIDADE.md`: preparar o site para publicar. A publicação depende do usuário: hospedagem, a licença GPLv3 do MuseScore (o código tem de ficar disponível) e um nome próprio, sem a marca MuseScore.
 
 Pedido do usuário em 2026-11-06: depois de conferir o básico do editor (passo 3), um agente avalia como fica a usabilidade da versão WebAssembly no celular e no tablet. A avaliação é feita no Chrome deste computador, simulando os aparelhos: tela, toque, processador mais lento e limite de memória. **Sem passar nenhuma tarefa ao usuário.** O resultado é uma opinião sobre a usabilidade (o que funciona com toque, o que fica pequeno demais, o que depende de teclado, mouse ou botão direito, se a memória cabe), não uma lista de afazeres para ele. O teste em aparelhos de verdade (item 4 de `docs/PARIDADE.md`) continua no fim.

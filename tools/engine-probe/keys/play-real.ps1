@@ -9,7 +9,7 @@
 #   type:<text>       types letters, digits, '-' and '.'
 #   text:<text>       types any characters but spaces, as characters (a path into a save dialog)
 # Settings, recent files and workspaces (where open panels are kept) are backed up and put back.
-#   click:<x>,<y>     a left click at window coordinates (physical pixels)
+#   click:<x>,<y>     a left click at window coordinates (physical pixels); sclick:<x>,<y> with Shift held
 #   wait:<ms>  shot:<name>  frames:<name>:<ms>:<every ms>  mark:<label>
 #   screen:<name>     a picture of the whole screen, and the window in front (for dialogs of the system)
 # -allow: names of other processes whose windows may be in front, such as the system's print dialog
@@ -146,6 +146,11 @@ try {
       }
       'screen' { $t = & $now; [P]::Screen("$dir\$arg.png"); [void]$log.Add(@{ step = $step; t = $t; file = "$arg.png"; front = (Front) }) }
       'click' { Guard; $x, $y = $arg -split ','; $t = & $now; [P]::Click($window, [int]$x, [int]$y); [void]$log.Add(@{ step = $step; t = $t }) }
+      'sclick' {
+        Guard; $x, $y = $arg -split ','; $t = & $now
+        [P]::Down(0x10, $false); [P]::Click($window, [int]$x, [int]$y); Start-Sleep -Milliseconds 30; [P]::Up(0x10, $false)
+        [void]$log.Add(@{ step = $step; t = $t })
+      }
       'wait' { Start-Sleep -Milliseconds ([int]$arg) }
       'shot' { $t = & $now; [P]::Shot($window, "$dir\$arg.png"); [void]$log.Add(@{ step = $step; t = $t; file = "$arg.png" }) }
       'frames' {
