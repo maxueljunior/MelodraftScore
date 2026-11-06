@@ -81,7 +81,7 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [ ] `unroll-repeats` U&nroll repeats
 - [ ] `copy-lyrics-to-clipboard` Copy &lyrics to clipboard
 - [ ] `del-empty-measures` Remove empty trailing meas&ures
-- [ ] `parts` Parts
+- [ ] `parts` Parts — WebAssembly: feito no item 2b e conferido com o código-fonte; falta comparar com a janela do app real (tela bloqueada)
 - [ ] `view-mode-page` Page view
 - [ ] `view-mode-float` Floating
 - [ ] `view-mode-continuous` Continuous view (horizontal)
@@ -429,7 +429,7 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 
 Fonte: `src/appshell/internal/applicationuiactions.cpp`
 
-- [ ] `quit` Quit
+- [ ] `quit` Quit — WebAssembly: feito no item 2b e conferido com o código-fonte; falta comparar com a janela do app real (tela bloqueada)
 - [ ] `restart` Restart
 - [ ] `about-musescore` &About MuseScore Studio…
 - [ ] `about-qt` About &Qt…
@@ -465,8 +465,8 @@ Fonte: `src/appshell/internal/applicationuiactions.cpp`
 Fonte: `src/project/internal/projectuiactions.cpp`
 
 - [x] `file-open` &Open… — só WebAssembly (todos os formatos do diálogo do app real, menos as pastas `.mscx`; o arquivo salvo depois comparado com a conversão do app real; o diálogo nativo do navegador ainda não foi usado)
-- [ ] `file-new` &New…
-- [ ] `file-close` &Close
+- [ ] `file-new` &New… — WebAssembly: feito no item 2b e conferido com o código-fonte; falta comparar com a janela do app real (tela bloqueada)
+- [ ] `file-close` &Close — WebAssembly: feito no item 2b e conferido com o código-fonte; falta comparar com a janela do app real (tela bloqueada)
 - [x] `file-save` &Save — só WebAssembly
 - [ ] `file-save-as` Save &as…
 - [ ] `file-save-a-copy` Save a &copy…
@@ -476,9 +476,9 @@ Fonte: `src/project/internal/projectuiactions.cpp`
 - [ ] `file-share-audio` Share on &Audio.com…
 - [ ] `file-export` &Export…
 - [ ] `file-convert-to-score` Convert &file…
-- [ ] `project-properties` Project propert&ies…
+- [ ] `project-properties` Project propert&ies… — WebAssembly: feito no item 2b e conferido com o código-fonte; falta comparar com a janela do app real (tela bloqueada)
 - [ ] `print` &Print…
-- [ ] `clear-recent` &Clear list of recent files
+- [ ] `clear-recent` &Clear list of recent files — WebAssembly: feito no item 2b e conferido com o código-fonte; falta comparar com a janela do app real (tela bloqueada)
 
 ## Reprodução (19)
 

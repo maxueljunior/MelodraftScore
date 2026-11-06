@@ -15,6 +15,7 @@
   <body>
     <div id="bar">
       <button id="open" type="button" disabled>Open score</button>
+      <button id="open-kept" type="button" hidden></button>
       <input id="file" type="file" hidden>
       <button id="add-sound-font" type="button" disabled>Add SoundFont</button>
       <input id="sound-font-file" type="file" accept=".sf2,.sf3" hidden>
@@ -48,12 +49,40 @@
 
     <script type="module">
       import createMuApi from './distr/muapi.js';
+      import { RECENT_FILES_JSON, baseName, createKeptScores, openIndexedDbStore, readKeptFile, recentPathsFromJson } from './distr/keptscores.js';
+      import { STORAGE_PREFIX } from './distr/keptfiles.js';
 
       const openButton = document.querySelector('#open');
       const file = document.querySelector('#file');
       const status = document.querySelector('#status');
       const screen = document.querySelector('#screen');
       const addSoundFontButton = document.querySelector('#add-sound-font');
+      const openKeptButton = document.querySelector('#open-kept');
+      const READY_TEXT = 'Ready. Open a score, or drop one here.';
+
+      // File > Open recent: the files opened or saved with a handle, kept in IndexedDB under the path
+      // the app lists them by (keptscores.js). Loaded before the app starts, because the app asks at once.
+      let keptRecentText = null;
+      try {
+        keptRecentText = localStorage.getItem(STORAGE_PREFIX + RECENT_FILES_JSON);
+      } catch (e) {
+        keptRecentText = null;
+      }
+      let keptScoresStore;
+      try {
+        keptScoresStore = openIndexedDbStore();
+      } catch (e) {
+        keptScoresStore = { list: async () => [], put: async () => { throw e; }, delete: async () => {} };
+      }
+      const keptScores = createKeptScores({ store: keptScoresStore, recentPaths: recentPathsFromJson(keptRecentText) });
+      await keptScores.ready;
+
+      // What the app was asked to do in a new tab: File > New, or a recent file, while this tab had a
+      // score. The desktop starts another process with the same arguments.
+      const startArgs = new URLSearchParams(window.location.search);
+      const startWithNew = startArgs.has('new');
+      const startWithFile = startArgs.get('open');
+      if (startWithNew || startWithFile) history.replaceState(null, '', window.location.pathname);
       const soundFontFile = document.querySelector('#sound-font-file');
 
       // The real app installs a .sf2 or .sf3 dropped on its window into its SoundFonts folder, after
@@ -113,8 +142,19 @@
       // other path means the app wanted a new location, as it does for imports and pre-4.0 scores.
       let currentPath = null;
 
-      const baseName = (path) => path.slice(path.lastIndexOf('/') + 1);
       const isCancel = (e) => e?.name === 'AbortError';
+
+      const forgetRecent = (path) => window.muapi?.Module?.ccall('forgetRecentFile', null, ['string'], [path]);
+
+      // The app's path for a file: its own one for a file with a handle, which Open recent can open
+      // again later; the old temporary one otherwise.
+      const pathFor = (chosen, chosenHandle) => (chosenHandle ? keptScores.pathFor(chosenHandle, chosen.name) : `/mu/temp/${chosen.name}`);
+
+      async function rememberForRecent(path, keptHandle) {
+        if (!keptHandle) return;
+        const others = await keptScores.remember(path, keptHandle);
+        others.forEach(forgetRecent);
+      }
 
       const focusScore = () => screen.querySelector('canvas')?.focus();
 
@@ -159,19 +199,52 @@
         return true;
       }
 
-      async function openScore(chosen, chosenHandle) {
+      async function openScore(chosen, chosenHandle, knownPath = null) {
         if (!chosen) return;
         status.textContent = `Opening ${chosen.name}...`;
         try {
           const data = new Uint8Array(await chosen.arrayBuffer());
+          const path = knownPath ?? (await pathFor(chosen, chosenHandle));
           handle = chosenHandle;
-          currentPath = `/mu/temp/${chosen.name}`;
-          window.muapi.loadScoreData(data, chosen.name);
+          currentPath = path;
+          window.muapi.loadScoreData(data, path);
           status.textContent = chosen.name;
           focusScore();
+          await rememberForRecent(path, chosenHandle);
         } catch (e) {
           console.error(e);
           status.textContent = `Could not open ${chosen.name}`;
+        }
+      }
+
+      // A recent file the app doesn't have in memory (File > Open recent, or a new tab for one). The
+      // browser lets the page read it again only once the user allows it, and asks only during a click
+      // or a key press: without one (a new tab), a button asks for the click.
+      async function openKept(path, { ask }) {
+        const name = baseName(path);
+        openKeptButton.hidden = true;
+        const kept = keptScores.get(path);
+        if (!kept) {
+          forgetRecent(path);
+          status.textContent = `Could not open ${name}`;
+          return;
+        }
+        const result = await readKeptFile(kept, { ask });
+        if (result.file) {
+          await openScore(result.file, kept, path);
+          return;
+        }
+        if (result.error === 'missing') {
+          keptScores.forget(path);
+          forgetRecent(path);
+          status.textContent = `${name} is no longer there`;
+        } else if (result.error === 'needs-click') {
+          openKeptButton.textContent = `Open ${name}`;
+          openKeptButton.onclick = () => openKept(path, { ask: true });
+          openKeptButton.hidden = false;
+          status.textContent = 'The browser asks before opening this file again.';
+        } else {
+          status.textContent = `The browser did not allow opening ${name}`;
         }
       }
 
@@ -211,9 +284,11 @@
       async function onProjectSaved(data, path, mode) {
         const name = baseName(path);
         const keepsScore = mode === 'save' || mode === 'save-as';
+        let written = false;
         try {
           if (mode === 'save' && handle && path === currentPath) {
             await writeTo(handle, data);
+            written = true;
             status.textContent = `Saved ${name}`;
             return;
           }
@@ -226,16 +301,30 @@
             return;
           }
 
+          written = true;
+          let savedName = name;
           if (keepsScore) {
             handle = target === 'download' ? null : target;
-            currentPath = path;
+            let savedPath = path;
+            // The user may pick another name than the one the app suggested: the score takes it, as
+            // on the desktop, in its title and in Open recent.
+            if (handle && handle.name && handle.name !== name) {
+              savedPath = path.slice(0, path.lastIndexOf('/') + 1) + handle.name;
+              window.muapi.Module.ccall('renameSavedFile', null, ['string', 'string'], [path, savedPath]);
+              savedName = handle.name;
+            }
+            currentPath = savedPath;
+            // The app lists the saved file in Open recent, as the desktop does
+            if (handle) await rememberForRecent(savedPath, handle);
           }
-          status.textContent = target === 'download' ? `Downloaded ${name}` : `Saved ${name}`;
+          status.textContent = target === 'download' ? `Downloaded ${name}` : `Saved ${savedName}`;
         } catch (e) {
           console.error(e);
           if (keepsScore) window.muapi.Module._markProjectUnsaved();
           status.textContent = `Could not save ${name}`;
         } finally {
+          // File > Close and Quit wait for this before closing a score the user chose to save
+          window.muapi?.Module?._pageSaveWritten?.(written ? 1 : 0);
           focusScore();
         }
       }
@@ -244,15 +333,65 @@
         window.muapi = await createMuApi({
           screen,
           onProjectSaved,
+          hasKeptScore: (path) => keptScores.has(path),
           onLoaded: () => {
-            status.textContent = 'Ready. Open a score, or drop one here.';
+            status.textContent = READY_TEXT;
             openButton.disabled = false;
             addSoundFontButton.disabled = false;
+            // After the app's own start, as for a file given to the desktop app on its command line
+            setTimeout(() => {
+              if (startWithNew) window.muapi.Module.ccall('dispatchAction', null, ['string'], ['file-new']);
+              else if (startWithFile) openKept(startWithFile, { ask: false });
+            }, 500);
           },
           onExit: (exitData) => {
             status.textContent = `The app stopped${exitData.text ? `: ${exitData.text}` : ''}`;
           },
         });
+
+        const Module = window.muapi.Module;
+
+        // The app changed its score: File > New made one, or File > Close closed it.
+        Module.onProjectChanged = (hasProject, path, name) => {
+          if (!hasProject) {
+            handle = null;
+            currentPath = null;
+            status.textContent = READY_TEXT;
+            return;
+          }
+          // A score the page opened keeps the file name it shows. One the app opened by itself (a recent
+          // file it still has in memory) saves to the file the page kept for it; a new one has none.
+          if (path !== currentPath) {
+            handle = keptScores.get(path);
+            currentPath = path;
+            status.textContent = handle ? baseName(path) : name;
+          }
+        };
+
+        // The desktop opens a new window, another process with these arguments (File > New, or a
+        // recent file, while a score is open). Here it is a new tab, which the click on the menu allows.
+        Module.openNewWindow = (args) => {
+          const url = new URL(window.location.pathname, window.location.href);
+          const session = args.indexOf('--session-type');
+          if (session >= 0 && args[session + 1] === 'start-with-new') {
+            url.searchParams.set('new', '1');
+          } else if (args[0] && !args[0].startsWith('--')) {
+            url.searchParams.set('open', args[0]);
+          }
+          const tab = window.open(url.href, '_blank');
+          status.textContent = tab ? 'Opened a new tab.' : 'The browser blocked the new tab. Allow pop-ups for this site.';
+        };
+
+        // File > Open recent, for a file the app no longer has in memory.
+        Module.openKeptFile = (path) => {
+          openKept(path, { ask: true });
+        };
+
+        // Quit, once the app has closed the score. A page can close only a tab it opened itself.
+        Module.onQuit = () => {
+          status.textContent = 'Closed. To quit, close this tab.';
+          window.close();
+        };
 
         // File > Open inside the app. The app expects an empty name when the user cancels.
         window.muapi.Module.openFileDialog = async (callback) => {
@@ -268,10 +407,13 @@
             callback('', new Uint8Array(0));
             return;
           }
+          const data = new Uint8Array(await picked.chosen.arrayBuffer());
+          const path = picked.chosenHandle ? await pathFor(picked.chosen, picked.chosenHandle) : `/interactive/${picked.chosen.name}`;
           handle = picked.chosenHandle;
-          currentPath = `/interactive/${picked.chosen.name}`;
+          currentPath = path;
           status.textContent = picked.chosen.name;
-          callback(picked.chosen.name, new Uint8Array(await picked.chosen.arrayBuffer()));
+          callback(path, data);
+          await rememberForRecent(path, picked.chosenHandle);
         };
 
         // Browsers let audio start only after the user does something on the page. The real app's

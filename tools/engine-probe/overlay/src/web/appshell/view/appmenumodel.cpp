@@ -42,6 +42,11 @@ using namespace muse::actions;
 static const ActionCode TOGGLE_UNDO_HISTORY_PANEL_CODE = "toggle-undo-history-panel";
 static const QString VIEW_TOGGLE_UNDO_HISTORY_PANEL_ITEM_ID = "view/toggle-undo-history-panel";
 
+static QString makeId(const ActionCode& actionCode, int itemIndex)
+{
+    return QString::fromStdString(actionCode) + QString::number(itemIndex);
+}
+
 AppMenuModel::AppMenuModel(QObject* parent)
     : AbstractMenuModel(parent)
 {
@@ -78,6 +83,24 @@ bool AppMenuModel::isGlobalMenuAvailable()
 
 void AppMenuModel::setupConnections()
 {
+    //! NOTE The same as the desktop's AppMenuModel::setupConnections
+    recentFilesController()->recentFilesListChanged().onReceive(this, [this](const RecentFilesChange&) {
+        MenuItem& recentScoreListItem = findMenu("menu-file-open");
+
+        MenuItemList recentScoresList = makeRecentScoresItems();
+        bool openRecentEnabled = !recentScoresList.empty();
+
+        if (!recentScoresList.empty()) {
+            recentScoresList = appendClearRecentSection(recentScoresList);
+        }
+
+        UiActionState state = recentScoreListItem.state();
+        state.enabled = openRecentEnabled;
+        recentScoreListItem.setState(state);
+
+        recentScoreListItem.setSubitems(recentScoresList);
+    });
+
     globalContext()->currentNotationChanged().onNotify(this, [this]() {
         auto stack = undoStack();
         if (stack) {
@@ -111,19 +134,38 @@ MenuItem* AppMenuModel::makeMenuItem(const ActionCode& actionCode, MenuItemRole 
     return item;
 }
 
+//! NOTE The desktop's File menu (appshell/qml/MuseScore/AppShell/appmenumodel.cpp), in its order.
+//! Not here yet: Save to cloud, Publish online and Convert file (they need MuseScore.com and Audio.com),
+//! Export and Print. Each is a later step of docs/PARIDADE.md, and an item whose action isn't
+//! registered would be null and stop the whole menu from opening.
 muse::uicomponents::MenuItem* AppMenuModel::makeFileMenu()
 {
+    MenuItemList recentScoresList = makeRecentScoresItems();
+    bool openRecentEnabled = !recentScoresList.isEmpty();
+
+    if (!recentScoresList.empty()) {
+        recentScoresList = appendClearRecentSection(recentScoresList);
+    }
+
     MenuItemList saveOtherItems {
         makeMenuItem("file-save-a-copy"),
         makeMenuItem("file-save-selection"),
     };
 
     MenuItemList fileItems {
+        makeMenuItem("file-new"),
         makeMenuItem("file-open"),
+        makeMenu(TranslatableString("appshell/menu/file", "Open &recent"), recentScoresList, "menu-file-open", openRecentEnabled),
+        makeMenuItem("file-close"),
         makeSeparator(),
         makeMenuItem("file-save"),
         makeMenuItem("file-save-as"),
         makeMenu(TranslatableString("appshell/menu/file", "Save o&ther"), saveOtherItems),
+        makeSeparator(),
+        makeMenuItem("project-properties"),
+        makeMenuItem("parts", TranslatableString("action", "Parts…")),
+        makeSeparator(),
+        makeMenuItem("quit", MenuItemRole::QuitRole)
     };
 
     return makeMenu(TranslatableString("appshell/menu/file", "&File"), fileItems, "menu-file");
@@ -300,6 +342,46 @@ MenuItem* AppMenuModel::makeDiagnosticsMenu()
     };
 
     return makeMenu(TranslatableString("appshell/menu/diagnostics", "&Diagnostics"), items, "menu-diagnostic");
+}
+
+//! NOTE The same as the desktop's AppMenuModel::makeRecentScoresItems, without the cloud icon (no cloud here)
+MenuItemList AppMenuModel::makeRecentScoresItems()
+{
+    MenuItemList items;
+    const RecentFilesList& recentFiles = recentFilesController()->recentFilesList();
+
+    int index = 0;
+    for (const RecentFile& file : recentFiles) {
+        MenuItem* item = new MenuItem(this);
+
+        UiAction action;
+        action.code = "file-open";
+        action.title = TranslatableString::untranslatable(file.displayName(/*includingExtension*/ true));
+
+        item->setAction(action);
+
+        item->setId(makeId(item->action().code, index++));
+
+        UiActionState state;
+        state.enabled = true;
+        item->setState(state);
+
+        item->setSelectable(true);
+        item->setArgs(ActionData::make_arg2<QUrl, QString>(file.path.toQUrl(), file.displayNameOverride));
+
+        items << item;
+    }
+
+    return items;
+}
+
+MenuItemList AppMenuModel::appendClearRecentSection(const muse::uicomponents::MenuItemList& recentScores)
+{
+    MenuItemList result = recentScores;
+    result << makeSeparator()
+           << makeMenuItem("clear-recent");
+
+    return result;
 }
 
 MenuItemList AppMenuModel::makeNotesItems()

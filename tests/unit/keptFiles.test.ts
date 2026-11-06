@@ -5,6 +5,7 @@ import {
   restoreKeptFiles,
   saveKeptFiles,
 } from '../../tools/engine-probe/overlay/src/web/appjs/distr/keptfiles.js';
+import { RECENT_FILES_JSON } from '../../tools/engine-probe/overlay/src/web/appjs/distr/keptscores.js';
 
 // The settings file of the WebAssembly version, kept in localStorage between visits (item 1f).
 // The fake file system has the calls of Emscripten's FS that keptfiles.js uses; QSettings writes
@@ -132,6 +133,23 @@ describe('settings kept between visits', () => {
     qsettingsWrite(fs, '[application]\nx=1\n');
     expect(saveKeptFiles(fs, storage).written).toEqual([INI]);
     expect(saveKeptFiles(fs, storage).written).toEqual([]);
+  });
+
+  it('keeps the list of recent files too, a single file outside the settings directory (item 2b)', () => {
+    const fs = fakeFS();
+    const storage = fakeStorage();
+    const json = RECENT_FILES_JSON;
+    let dir = '';
+    for (const part of json.split('/').slice(1, -1)) {
+      dir += `/${part}`;
+      if (!fs.dirs.has(dir)) fs.mkdir(dir);
+    }
+    fs.writeFile(json, '["/mu/files/a1/Song.mscz"]');
+    fs.writeFile(`${dir}/other.txt`, 'not kept');
+    expect(saveKeptFiles(fs, storage).written).toEqual([json]);
+    const next = fakeFS();
+    expect(restoreKeptFiles(next, storage)).toEqual([json]);
+    expect(next.readFile(json)).toBe('["/mu/files/a1/Song.mscz"]');
   });
 
   it("takes another tab's copy into the file system, without copying it back", () => {

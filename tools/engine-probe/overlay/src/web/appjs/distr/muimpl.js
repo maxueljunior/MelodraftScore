@@ -298,6 +298,10 @@ const MuImpl = {
 
             soundFont: opt.soundFont,
 
+            // parity overlay: whether the page can still read a file the app no longer has in memory, for
+            // File > Open recent (keptscores.js). Asked by the app from the start, so it is set here.
+            hasKeptScore: opt.hasKeptScore,
+
             // called from cpp
             onStartApp: this._onStartApp.bind(this)
         }

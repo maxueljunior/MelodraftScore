@@ -10,7 +10,11 @@
 // closes is not lost half way, and the file is small (a few KB). Qt offers the same storage for
 // settings (QSettings::WebLocalStorageFormat), but the file stays an INI file here, as on the desktop.
 
-export const KEPT_DIRS = ["/home/web_user/.config/MuseScore"];
+import { RECENT_FILES_JSON } from "./keptscores.js";
+
+// The settings directory, and the list of recent files (File > Open recent; see keptscores.js). A path
+// here is a directory, whose files are all kept, or one file.
+export const KEPT_DIRS = ["/home/web_user/.config/MuseScore", RECENT_FILES_JSON];
 export const STORAGE_PREFIX = "kept-file:";
 
 // QSettings locks the file while it writes it (MuseScore4.ini.lock); that one is not a setting.
@@ -74,6 +78,14 @@ export function restoreKeptFiles(FS, storage, dirs = KEPT_DIRS) {
 
 function listFiles(FS, dir) {
     const files = [];
+    try {
+        const own = FS.stat(dir);
+        if (FS.isFile(own.mode)) {
+            return isKeptName(dir) ? [dir] : files;
+        }
+    } catch (error) {
+        return files;
+    }
     let names;
     try {
         names = FS.readdir(dir);

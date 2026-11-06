@@ -200,21 +200,30 @@ const MENU_X = { File: 18, Edit: 55, View: 97, Add: 139, Format: 188, Tools: 240
     await page.waitForTimeout(1500);
   };
   const saveOther = async (y) => {
+    await page.waitForTimeout(1000);
+    // Off the menu first: a menu opened with the mouse still where the last item was closed again
+    // as soon as the mouse moved (seen after File > Save, since item 2b).
+    await page.mouse.move(800, 600);
+    await page.waitForTimeout(300);
     await page.mouse.click(MENU_X.File, MENU_Y);
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(800);
     // Hovering opens the submenu, and a click on the item would close it again.
-    await page.mouse.move(72, 187, { steps: 5 });
+    // In one jump: on the way, Open recent (since item 2b) would open its own submenu, and passing
+    // over it closed the menu.
+    await page.mouse.move(72, 283);
     await page.waitForTimeout(1000);
     await page.screenshot({ path: join(outDir, 'menu-save-other.png') });
-    await page.mouse.move(280, 187, { steps: 5 });
-    await page.mouse.move(280, y, { steps: 3 });
+    // The submenu starts at x 292: since item 2b the File menu is wider (Close shows two shortcuts)
+    await page.mouse.move(360, 283, { steps: 5 });
+    await page.mouse.move(360, y, { steps: 3 });
     await page.waitForTimeout(300);
-    await page.mouse.click(280, y);
+    await page.mouse.click(360, y);
     await page.waitForTimeout(1500);
   };
-  const FILE_OPEN = [60, 90];
-  const FILE_SAVE = [55, 122];
-  const FILE_SAVE_AS = [70, 155];
+  // Since item 2b the File menu starts with New, Open, Open recent and Close, as on the desktop
+  const FILE_OPEN = [60, 122];
+  const FILE_SAVE = [55, 219];
+  const FILE_SAVE_AS = [70, 251];
   const EDIT_UNDO = [92, 89];
 
   await page.evaluate(([n, bytes]) => window.__writeFile(n, bytes), ['from-menu.mscz', [...readFileSync(BASE)]]);
@@ -232,13 +241,13 @@ const MENU_X = { File: 18, Edit: 55, View: 97, Add: 139, Format: 188, Tools: 240
   check('Edit > Undo then File > Save writes the opened file', afterUndo === '72', afterUndo);
   check('File > Save asks for no location', (await pickers(page)).length === 0, JSON.stringify(await pickers(page)));
 
-  await saveOther(187);
+  await saveOther(283);
   const copyAsked = await pickers(page);
   check('Save a copy suggests a copy name', copyAsked.at(-1) === 'from-menu - copy.mscz', JSON.stringify(copyAsked));
   check('Save a copy leaves no unsaved mark', (await unsaved(page)) === 0);
 
   await typeKeys(page, 'Control+a');
-  await saveOther(219);
+  await saveOther(315);
   const selectionAsked = await pickers(page);
   check('Save selection suggests a selection name', selectionAsked.at(-1) === 'from-menu - selection.mscz', JSON.stringify(selectionAsked));
   await typeKeys(page, 'Escape');

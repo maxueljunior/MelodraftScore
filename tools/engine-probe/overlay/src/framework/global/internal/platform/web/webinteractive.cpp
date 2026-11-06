@@ -25,6 +25,7 @@
 #include <emscripten/bind.h>
 #endif
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -198,7 +199,8 @@ async::Promise<io::path_t> WebInteractive::selectOpeningFile(const std::string& 
                 return;
             }
 
-            std::string fullFN = "/interactive/" + fileName;
+            //! parity overlay: a full path is the page's own, for a file it keeps a handle for (Open recent)
+            std::string fullFN = fileName.rfind('/', 0) == 0 ? fileName : "/interactive/" + fileName;
 
             g_fileOpenData.lastOpenedFileName = fullFN;
 
@@ -259,7 +261,10 @@ io::path_t WebInteractive::selectSavingFileSync(const std::string& title, const 
     UNUSED(title);
     UNUSED(filter);
     UNUSED(confirmOverwrite);
-    const io::path_t saveDir = "/interactive/save";
+    //! parity overlay: each place gets its own folder, so that two files of the same name saved to
+    //! different places stay two entries in File > Open recent, as on the desktop.
+    const io::path_t saveDir = io::path_t("/interactive/save").appendingComponent(
+        QString::number(QDateTime::currentMSecsSinceEpoch(), 36));
     io::Dir::mkpath(saveDir);
     return saveDir.appendingComponent(io::filename(dir));
 #else

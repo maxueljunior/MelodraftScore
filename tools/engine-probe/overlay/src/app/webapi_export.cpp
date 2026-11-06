@@ -53,4 +53,16 @@ void startAudioProcessing() { WebApi::instance()->startAudioProcessing(); }
 
 EMSCRIPTEN_KEEPALIVE
 void exportCurrent(const char* suffix, int page) { WebApi::instance()->exportCurrent(std::string(suffix), page); }
+
+// parity overlay: an action the page starts (File > New in a new tab)
+EMSCRIPTEN_KEEPALIVE
+void dispatchAction(const char* code) { WebApi::instance()->dispatchAction(std::string(code)); }
+
+// parity overlay: a recent file the page can no longer reach
+EMSCRIPTEN_KEEPALIVE
+void forgetRecentFile(const char* path) { WebApi::instance()->forgetRecentFile(std::string(path)); }
+
+// parity overlay: the name the user picked in the browser's save picker
+EMSCRIPTEN_KEEPALIVE
+void renameSavedFile(const char* from, const char* to) { WebApi::instance()->renameSavedFile(std::string(from), std::string(to)); }
 }

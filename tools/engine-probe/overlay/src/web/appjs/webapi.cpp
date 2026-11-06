@@ -96,6 +96,8 @@ void WebApi::init(const muse::modularity::ContextPtr& ctx)
                 onProjectSaved(path, mode);
             });
         }
+
+        notifyPageOfProject();
     };
 
     globalContext()->currentProjectChanged().onNotify(this, onProjectChanged);
@@ -113,10 +115,18 @@ void WebApi::deinit()
 void WebApi::load(const void* source, unsigned int len, const std::string& fileName)
 {
     LOGI() << source << ", len: " << len << ", name: " << fileName;
-    ByteArray data = ByteArray::fromRawData(reinterpret_cast<const char*>(source), len);
+    //! parity overlay: a copy. fromRawData only points at the page's buffer, which the page frees as soon
+    //! as this returns, and the in-memory file keeps that pointer: opening the same file again (File >
+    //! Open recent after File > Close) read freed memory and failed with "empty document".
+    ByteArray data(reinterpret_cast<const uint8_t*>(source), len);
 
-    //! NOTE The real name gives the project its title, and the suffix picks the importer
-    io::path_t tempFilePath = io::path_t("/mu/temp").appendingComponent(io::filename(io::path_t(fileName)));
+    //! NOTE The real name gives the project its title, and the suffix picks the importer.
+    //! parity overlay: a full path is the page's own (a file it keeps a handle for, so that it can
+    //! be opened again from File > Open recent, as on the desktop: see site/index.html).
+    const io::path_t givenPath(fileName);
+    io::path_t tempFilePath = fileName.rfind('/', 0) == 0
+                              ? givenPath
+                              : io::path_t("/mu/temp").appendingComponent(io::filename(givenPath));
 
     //! NOTE Remove last previous
     if (!m_lastLoadedPath.empty()) {
@@ -186,6 +196,61 @@ void WebApi::exportCurrent(const std::string& suffix, int page)
     }
 
     callJsWithBytes("onExported", data.constData(), data.size());
+}
+
+//! parity overlay: the page's "Open score" button and a dropped file go to the app directly, so the
+//! page also needs a way to give the app an action, as a new tab for File > New does.
+void WebApi::dispatchAction(const std::string& code)
+{
+    dispatcher()->dispatch(actions::ActionCode(code));
+}
+
+//! parity overlay: the page couldn't reach a recent file any more (the browser lost it, or it is a
+//! second entry for the same file), so it leaves Open recent, as a file deleted on the desktop does.
+void WebApi::forgetRecentFile(const std::string& path)
+{
+    recentFilesController()->removeRecentFile(io::path_t(path));
+}
+
+//! parity overlay: the app saves under the name it suggests, and the browser's picker lets the user pick
+//! another. The desktop's score then has the picked name, in its title and in Open recent; so the page
+//! tells the app, which moves the file as ProjectActionsController::moveProject does.
+void WebApi::renameSavedFile(const std::string& from, const std::string& to)
+{
+    project::INotationProjectPtr current = globalContext()->currentProject();
+    const io::path_t oldPath(from);
+    const io::path_t newPath(to);
+    if (!current || current->path() != oldPath || oldPath == newPath) {
+        return;
+    }
+
+    ByteArray data;
+    if (io::File::readFile(oldPath, data)) {
+        io::File::writeFile(newPath, data);
+        io::File::remove(oldPath);
+    }
+    current->setPath(newPath);
+
+    project::RecentFile file;
+    file.path = newPath;
+    recentFilesController()->moveRecentFile(oldPath, file);
+}
+
+//! parity overlay: the page shows the open score's name and saves to the file it came from; it must
+//! know when the app closes the score (File > Close) or makes a new one (File > New).
+void WebApi::notifyPageOfProject()
+{
+#ifdef Q_OS_WASM
+    emscripten::val fn = emscripten::val::module_property("onProjectChanged");
+    if (fn.isUndefined() || fn.isNull()) {
+        return;
+    }
+    if (m_currentProject) {
+        fn(true, m_currentProject->path().toStdString(), m_currentProject->displayName().toStdString());
+    } else {
+        fn(false, std::string(), std::string());
+    }
+#endif
 }
 
 void WebApi::onProjectSaved(const muse::io::path_t& path, mu::project::SaveMode mode)

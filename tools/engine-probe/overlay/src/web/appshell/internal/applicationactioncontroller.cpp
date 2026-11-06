@@ -26,6 +26,10 @@
 
 #include "log.h"
 
+#ifdef Q_OS_WASM
+#include <emscripten/val.h>
+#endif
+
 using namespace mu::appshell;
 using namespace muse;
 using namespace muse::actions;
@@ -36,6 +40,22 @@ void ApplicationActionController::preInit()
 
 void ApplicationActionController::init()
 {
+    //! parity overlay: Quit closes the score first, asking to save it, as on the desktop
+    //! (ProjectActionsController's "file-close" in the overlay). Then the page does what a page can:
+    //! it can close only a tab it opened itself (site/index.html, onQuit).
+    dispatcher()->reg(this, "quit", [this]() {
+        if (globalContext()->currentProject()) {
+            dispatcher()->dispatch("file-close", ActionData::make_arg1<bool>(true));
+            return;
+        }
+#ifdef Q_OS_WASM
+        emscripten::val onQuit = emscripten::val::module_property("onQuit");
+        if (!onQuit.isUndefined() && !onQuit.isNull()) {
+            onQuit();
+        }
+#endif
+    });
+
     dispatcher()->reg(this, "action://copy", this, &ApplicationActionController::doGlobalCopy);
     dispatcher()->reg(this, "action://cut", this, &ApplicationActionController::doGlobalCut);
     dispatcher()->reg(this, "action://paste", this, &ApplicationActionController::doGlobalPaste);

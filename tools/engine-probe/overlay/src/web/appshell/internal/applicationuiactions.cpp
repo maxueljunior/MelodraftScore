@@ -43,6 +43,13 @@ static const ActionCode TOGGLE_BRAILLE_ACTION_CODE("toggle-braille-panel");
 static const ActionCode TOGGLE_PERCUSSION_PANEL_ACTION_CODE("toggle-percussion-panel");
 
 const UiActionList ApplicationUiActions::m_actions = {
+    //! parity overlay: the desktop's Quit (appshell/internal/applicationuiactions.cpp)
+    UiAction("quit",
+             mu::context::UiCtxAny,
+             mu::context::CTX_ANY,
+             TranslatableString("action", "Quit"),
+             TranslatableString("action", "Quit")
+             ),
     // Toolbars
     UiAction("toggle-transport",
              mu::context::UiCtxProjectOpened,
