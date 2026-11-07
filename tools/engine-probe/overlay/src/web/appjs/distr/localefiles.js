@@ -30,8 +30,10 @@ const SPECIAL_CASES = {
     zh: "zh_CN",
 };
 
-// The "language" key of the "[languages]" section of MuseScore4.ini (LanguagesConfiguration), or
-// "system" when it is not there.
+// The "language" key of MuseScore4.ini (LanguagesConfiguration's Settings::Key("languages", "language")),
+// or "system" when it is not there. The first part of a Settings::Key is the module's name, not a section:
+// Settings writes QSettings key "language", which has no "/", so QSettings puts it in "[General]"
+// (item 2e; item 5f looked for a "[languages]" section, which the app never writes).
 export function iniLanguage(iniText) {
     if (typeof iniText !== "string") {
         return SYSTEM_LANGUAGE_CODE;
@@ -43,7 +45,7 @@ export function iniLanguage(iniText) {
             section = line.slice(1, -1).trim();
             continue;
         }
-        if (section !== "languages") {
+        if (section !== "General") {
             continue;
         }
         const eq = line.indexOf("=");
@@ -108,12 +110,34 @@ async function fetchBytes(fetchFn, url) {
     return new Uint8Array(await response.arrayBuffer());
 }
 
+// The .qm files of one language, as LanguagesService::loadLanguage finds them: every file of the
+// folder whose name ends with "_<code>.qm" (musescore_, instruments_, and Qt's qt_ and qtbase_).
+// `folderFiles` is files.json, the list of the folder's .qm files that the build writes (item 2e);
+// without it, the two resources the app needs.
+export function languageFileNames(code, folderFiles) {
+    const suffix = "_" + code + ".qm";
+    if (Array.isArray(folderFiles)) {
+        return folderFiles.filter((name) => typeof name === "string" && name.endsWith(suffix));
+    }
+    return LANGUAGE_RESOURCE_NAMES.map((resource) => resource + suffix);
+}
+
+async function fetchFolderFiles(fetchFn, baseUrl) {
+    try {
+        const list = JSON.parse(new TextDecoder().decode(await fetchBytes(fetchFn, baseUrl + "files.json")));
+        return Array.isArray(list) ? list : null;
+    } catch (error) {
+        return null;
+    }
+}
+
 // Downloads languages.json and the .qm files of the language the app will pick. Never throws: on any
 // failure the app starts with what was downloaded, and shows its source texts without a language.
 // Returns { code, files: [{ path, data }], errors: [string] }.
 export async function fetchLocaleFiles({ fetch: fetchFn, storage, systemLanguages, baseUrl = "locale/" }) {
     const result = { code: "", files: [], errors: [] };
 
+    const folderFilesPromise = fetchFolderFiles(fetchFn, baseUrl);
     let languagesJson;
     try {
         languagesJson = await fetchBytes(fetchFn, baseUrl + "languages.json");
@@ -137,7 +161,7 @@ export async function fetchLocaleFiles({ fetch: fetchFn, storage, systemLanguage
         return result;
     }
 
-    const names = LANGUAGE_RESOURCE_NAMES.map((resource) => resource + "_" + result.code + ".qm");
+    const names = languageFileNames(result.code, await folderFilesPromise);
     const downloads = await Promise.allSettled(names.map((name) => fetchBytes(fetchFn, baseUrl + encodeURIComponent(name))));
     downloads.forEach((download, i) => {
         if (download.status === "fulfilled") {

@@ -3,7 +3,8 @@
 // Steps go in <dir>/cmd.txt, one batch at a time; the session runs them, writes <dir>/done.txt with the
 // batch number, and writes screenshots to <dir>. The same steps as probe-playback.mjs:
 //   key:<key>  type:<text>  click:<x>,<y>  dblclick:<x>,<y>  rclick:<x>,<y>  sclick:<x>,<y> (Shift+click)  move:<x>,<y>
-//   drag:<x1>,<y1>:<x2>,<y2>  wait:<ms>  shot:<name>  open:<file>  save:<name>  eval:<js>  quit
+//   drag:<x1>,<y1>:<x2>,<y2>  wait:<ms>  shot:<name>  open:<file>  save:<name>  eval:<js>  reload  quit
+// LANG_CODE=<code> (such as pt-BR) gives the browser that language (navigator.languages), as a system language would.
 // Phones and tablets (item 6), in Chrome's emulation: DEVICE=phone, phone-land, tablet or tablet-land
 // gives that screen with touch, and CPU=<rate> slows the processor. Touch steps, sent as touch events:
 //   tap:<x>,<y>  dtap:<x>,<y> (double tap)  hold:<x>,<y>[,<ms>] (press and hold, 800 ms by default)
@@ -41,9 +42,10 @@ const DEVICES = {
 };
 const device = DEVICES[process.env.DEVICE];
 if (process.env.DEVICE && !device) throw new Error(`unknown DEVICE ${process.env.DEVICE}`);
+const locale = process.env.LANG_CODE || undefined;
 const context = await browser.newContext(device
-  ? { ...device, isMobile: true, hasTouch: true, acceptDownloads: true }
-  : { viewport: { width: 1600, height: 1000 }, acceptDownloads: true });
+  ? { ...device, isMobile: true, hasTouch: true, acceptDownloads: true, locale }
+  : { viewport: { width: 1600, height: 1000 }, acceptDownloads: true, locale });
 await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://localhost:8091' });
 await context.addInitScript(() => {
   delete window.showSaveFilePicker;
@@ -51,7 +53,7 @@ await context.addInitScript(() => {
 });
 const page = await context.newPage();
 page.on('console', (m) => appendFileSync(logFile, `[${m.type()}] ${m.text()}\n`));
-page.on('pageerror', (e) => appendFileSync(logFile, `[pageerror] ${e.message}\n`));
+page.on('pageerror', (e) => appendFileSync(logFile, `[pageerror] ${process.env.STACK === '1' ? e.stack : e.message}\n`));
 page.on('crash', () => appendFileSync(logFile, '[crash]\n'));
 const cdp = await context.newCDPSession(page);
 if (Number(process.env.CPU) > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.CPU) });
@@ -163,6 +165,11 @@ for (;;) {
       } else if (kind === 'eval') {
         results.push({ step, value: await page.evaluate(arg) });
         continue;
+      } else if (kind === 'reload') {
+        // The same page loaded again, with what it kept in the browser (item 2e: a language set in Preferences).
+        await page.reload({ waitUntil: 'commit' });
+        await page.locator('#open:not([disabled])').waitFor({ timeout: 180_000 });
+        await page.waitForTimeout(1500);
       } else if (kind === 'quit') quit = true;
       else throw new Error(`unknown step ${step}`);
       if (!['wait', 'shot', 'eval', 'focus'].includes(kind)) await page.waitForTimeout(250);

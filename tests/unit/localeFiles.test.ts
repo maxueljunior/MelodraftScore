@@ -5,6 +5,7 @@ import {
   effectiveLanguageCode,
   fetchLocaleFiles,
   iniLanguage,
+  languageFileNames,
   writeLocaleFiles,
 } from '../../tools/engine-probe/overlay/src/web/appjs/distr/localefiles.js';
 import { STORAGE_PREFIX } from '../../tools/engine-probe/overlay/src/web/appjs/distr/keptfiles.js';
@@ -37,9 +38,11 @@ describe('the language the app picks', () => {
   it('reads the language from MuseScore4.ini', () => {
     expect(iniLanguage(null)).toBe('system');
     expect(iniLanguage('[application]\nfoo=1\n')).toBe('system');
-    expect(iniLanguage('[application]\nlanguage=de\n[languages]\nlanguage=pt_BR\n')).toBe('pt_BR');
-    expect(iniLanguage('[languages]\r\nlanguage="en_GB"\r\n')).toBe('en_GB');
-    expect(iniLanguage('[languages]\nlanguage=\n')).toBe('system');
+    // QSettings puts the key "language" (no "/") in [General], as the app writes it (item 2e)
+    expect(iniLanguage('[General]\nlanguage=pt_BR\n\n[application]\nlanguage=de\n')).toBe('pt_BR');
+    expect(iniLanguage('[languages]\nlanguage=de\n')).toBe('system');
+    expect(iniLanguage('[General]\r\nlanguage="en_GB"\r\n')).toBe('en_GB');
+    expect(iniLanguage('[General]\nlanguage=\n')).toBe('system');
   });
 });
 
@@ -74,7 +77,7 @@ describe('downloading the files', () => {
     const result = await fetchLocaleFiles({ fetch, storage: storageWith(null), systemLanguages: ['en-US', 'en'] });
     expect(result.code).toBe('en_US');
     expect(result.errors).toEqual([]);
-    expect(asked).toEqual(['locale/languages.json', 'locale/musescore_en_US.qm', 'locale/instruments_en_US.qm']);
+    expect(asked).toEqual(['locale/files.json', 'locale/languages.json', 'locale/musescore_en_US.qm', 'locale/instruments_en_US.qm']);
     expect(result.files.map((f) => f.path)).toEqual([
       `${LOCALE_DIR}/languages.json`, `${LOCALE_DIR}/musescore_en_US.qm`, `${LOCALE_DIR}/instruments_en_US.qm`,
     ]);
@@ -83,9 +86,9 @@ describe('downloading the files', () => {
 
   it('follows the language set in Preferences', async () => {
     const { fetch, asked } = fakeFetch({ 'locale/languages.json': JSON_TEXT });
-    const result = await fetchLocaleFiles({ fetch, storage: storageWith('[languages]\nlanguage=en_GB\n'), systemLanguages: ['en-US'] });
+    const result = await fetchLocaleFiles({ fetch, storage: storageWith('[General]\nlanguage=en_GB\n'), systemLanguages: ['en-US'] });
     expect(result.code).toBe('en_GB');
-    expect(asked.slice(1)).toEqual(['locale/musescore_en_GB.qm', 'locale/instruments_en_GB.qm']);
+    expect(asked.slice(2)).toEqual(['locale/musescore_en_GB.qm', 'locale/instruments_en_GB.qm']);
   });
 
   it('starts without a language when a file is missing, without throwing', async () => {
@@ -104,7 +107,30 @@ describe('downloading the files', () => {
     const { fetch, asked } = fakeFetch({ 'locale/languages.json': JSON_TEXT });
     const result = await fetchLocaleFiles({ fetch, storage: null, systemLanguages: ['ja-JP'] });
     expect(result.code).toBe('');
-    expect(asked).toEqual(['locale/languages.json']);
+    expect(asked).toEqual(['locale/files.json', 'locale/languages.json']);
+  });
+
+  it('downloads every file of the language listed in files.json, as the app scans the folder (item 2e)', async () => {
+    const list = ['instruments_pt.qm', 'instruments_pt_BR.qm', 'musescore_pt.qm', 'musescore_pt_BR.qm', 'qt_pt_BR.qm', 'qt_pt_PT.qm', 'qtbase_pt_BR.qm'];
+    const files: Record<string, string | Uint8Array> = {
+      'locale/files.json': JSON.stringify(list),
+      'locale/languages.json': JSON.stringify({ pt: 'Português', pt_BR: 'Português (Brasil)', en_US: 'English (US)' }),
+    };
+    for (const name of list) files['locale/' + name] = new Uint8Array([name.length]);
+    const { fetch, asked } = fakeFetch(files);
+    const result = await fetchLocaleFiles({ fetch, storage: storageWith('[General]\nlanguage=pt_BR\n'), systemLanguages: ['en-US'] });
+    expect(result.code).toBe('pt_BR');
+    expect(result.errors).toEqual([]);
+    expect(asked.slice(2)).toEqual(['locale/instruments_pt_BR.qm', 'locale/musescore_pt_BR.qm', 'locale/qt_pt_BR.qm', 'locale/qtbase_pt_BR.qm']);
+    expect(result.files.length).toBe(5);
+  });
+
+  it('picks the names that end with the language code', () => {
+    const list = ['musescore_pt.qm', 'musescore_pt_BR.qm', 'qt_pt_PT.qm', 'instruments_ca@valencia.qm', 'qtbase_ca.qm'];
+    expect(languageFileNames('pt', list)).toEqual(['musescore_pt.qm']);
+    expect(languageFileNames('ca', list)).toEqual(['qtbase_ca.qm']);
+    expect(languageFileNames('ca@valencia', list)).toEqual(['instruments_ca@valencia.qm']);
+    expect(languageFileNames('de', null)).toEqual(['musescore_de.qm', 'instruments_de.qm']);
   });
 
   it('writes the files into the file system, making the folders', () => {

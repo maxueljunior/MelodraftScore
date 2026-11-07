@@ -56,6 +56,9 @@ void ApplicationActionController::init()
 #endif
     });
 
+    //! parity overlay (item 2e): Edit > Preferences…, as the desktop's ApplicationActionController
+    dispatcher()->reg(this, "preference-dialog", this, &ApplicationActionController::openPreferencesDialog);
+
     dispatcher()->reg(this, "action://copy", this, &ApplicationActionController::doGlobalCopy);
     dispatcher()->reg(this, "action://cut", this, &ApplicationActionController::doGlobalCut);
     dispatcher()->reg(this, "action://paste", this, &ApplicationActionController::doGlobalPaste);
@@ -72,6 +75,36 @@ void ApplicationActionController::init()
             WebPanelsState::instance().setOpen(args.arg<QString>(0), args.arg<bool>(1));
         }
     });
+}
+
+//! The desktop's openPreferencesDialog (appshell/internal/applicationactioncontroller.cpp): playback stops first.
+void ApplicationActionController::openPreferencesDialog()
+{
+    const context::IPlaybackStatePtr state = globalContext()->playbackState();
+    if (state && state->playbackStatus() == muse::audio::PlaybackStatus::Running) {
+        dispatcher()->dispatch("stop");
+
+        async::Channel<muse::audio::PlaybackStatus> statusChanged = state->playbackStatusChanged();
+        statusChanged.onReceive(this, [statusChanged, this](muse::audio::PlaybackStatus) {
+            auto statusChangedMut = statusChanged;
+            statusChangedMut.disconnect(this);
+            doOpenPreferencesDialog();
+        });
+
+        return;
+    }
+
+    doOpenPreferencesDialog();
+}
+
+void ApplicationActionController::doOpenPreferencesDialog()
+{
+    if (multiwindowsProvider()->isPreferencesAlreadyOpened()) {
+        multiwindowsProvider()->activateWindowWithOpenedPreferences();
+        return;
+    }
+
+    interactive()->open("muse://preferences");
 }
 
 bool ApplicationActionController::hasProjectAndIsFocused() const

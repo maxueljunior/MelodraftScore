@@ -193,6 +193,8 @@ try {
     }
   }
   [void][P]::Focus($userWindow)
+  # What the app wrote to its settings in this run (item 2e: Preferences), before the backup goes back.
+  Copy-Item $settings "$dir\settings.after.ini" -Force -ErrorAction SilentlyContinue
   Copy-Item "$dir\settings.backup.ini" $settings -Force
   if ($recentExisted) { Copy-Item "$dir\recent.backup.json" $recent -Force } else { Remove-Item $recent -ErrorAction SilentlyContinue }
   if (Test-Path "$dir\workspaces.backup") { Remove-Item $workspaces -Recurse -Force; Copy-Item "$dir\workspaces.backup" $workspaces -Recurse -Force }

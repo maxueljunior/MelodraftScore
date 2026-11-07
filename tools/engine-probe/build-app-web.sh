@@ -41,20 +41,44 @@ date -u +"configured %FT%TZ"
 ninja -k 0 -j "$JOBS"
 echo "ninja exit $?"
 
-# The translations (item 5f). The web configuration doesn't run lrelease (QT_ADD_LINGUISTTOOLS is off),
-# so the .qm files are made here with the host Qt's lrelease, from the tag's share/locale, the same
-# files as the desktop app's locale folder (checked byte for byte for en_US and en_GB). The page
-# downloads only the user's language (distr/localefiles.js). LOCALES lists the languages put in the
-# package; the others come with Preferences > Language (item 2e).
-LOCALES="${LOCALES:-en_GB en_US}"
-mkdir -p /work/ms/build.artifacts/locale
-cp /work/ms/share/locale/languages.json /work/ms/build.artifacts/locale/
-for code in $LOCALES; do
-    for resource in musescore instruments; do
-        "${QT_HOST_PATH:-/opt/qt/6.10.2/gcc_64}/bin/lrelease" -silent "/work/ms/share/locale/${resource}_${code}.ts" \
-            -qm "/work/ms/build.artifacts/locale/${resource}_${code}.qm" 2>/dev/null || echo "lrelease failed: ${resource}_${code}"
+# The translations (items 5f and 2e). The web configuration doesn't run lrelease (QT_ADD_LINGUISTTOOLS is
+# off), so the .qm files are made here with the host Qt's lrelease, from every .ts of the tag's
+# share/locale, as share/locale/CMakeLists.txt does for the desktop; and Qt's own qt_*.qm and qtbase_*.qm
+# are copied by that file's install rule (no qt_help_*, no qt_en.qm). The result is the desktop app's
+# locale folder (C:\Program Files\MuseScore 4\locale, 210 files). The page downloads only the files of
+# the user's language (distr/localefiles.js), found in files.json, the list of the folder's .qm files.
+# LOCALES="en_GB en_US" builds only those (a quicker run).
+QT_HOST="${QT_HOST_PATH:-/opt/qt/6.10.2/gcc_64}"
+LOCALE_OUT=/work/ms/build.artifacts/locale
+rm -rf "$LOCALE_OUT"
+mkdir -p "$LOCALE_OUT"
+cp /work/ms/share/locale/languages.json "$LOCALE_OUT/"
+if [ -n "${LOCALES:-}" ]; then
+    TS_FILES=""
+    for code in $LOCALES; do
+        TS_FILES="$TS_FILES /work/ms/share/locale/musescore_${code}.ts /work/ms/share/locale/instruments_${code}.ts"
     done
+else
+    TS_FILES="$(ls /work/ms/share/locale/*.ts)"
+fi
+for ts in $TS_FILES; do
+    name="$(basename "$ts" .ts)"
+    "$QT_HOST/bin/lrelease" -silent "$ts" -qm "$LOCALE_OUT/$name.qm" 2>/dev/null || echo "lrelease failed: $name"
 done
-ls -la /work/ms/build.artifacts/locale
+for qm in "$QT_HOST"/translations/qt_*.qm "$QT_HOST"/translations/qtbase_*.qm; do
+    name="$(basename "$qm")"
+    case "$name" in
+        qt_help_*|qt_en.qm) continue ;;
+    esac
+    if [ -z "${LOCALES:-}" ]; then
+        cp "$qm" "$LOCALE_OUT/"
+    else
+        for code in $LOCALES; do
+            case "$name" in *"_${code}.qm") cp "$qm" "$LOCALE_OUT/" ;; esac
+        done
+    fi
+done
+(cd "$LOCALE_OUT" && ls *.qm | LC_ALL=C sort | awk 'BEGIN { printf "[" } { printf "%s\"%s\"", (NR > 1 ? "," : ""), $0 } END { print "]" }' > files.json)
+echo "locale: $(ls "$LOCALE_OUT" | wc -l) files, $(du -sh "$LOCALE_OUT" | cut -f1)"
 date -u +"end %FT%TZ"
 find . -maxdepth 4 \( -name '*.wasm' -o -name 'MuseScoreStudio.js' \) -exec ls -la {} \;

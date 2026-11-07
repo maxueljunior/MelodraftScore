@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**118 de 518 feitas.**
+**119 de 518 feitas.**
 
 ## Notação (416)
 
@@ -451,7 +451,7 @@ Fonte: `src/appshell/internal/applicationuiactions.cpp`
 - [ ] `toggle-piano-keyboard` Piano &keyboard
 - [ ] `toggle-scorecmp-tool` Score comparison tool
 - [x] `toggle-statusbar` &Status bar — só WebAssembly
-- [ ] `preference-dialog` &Preferences…
+- [x] `preference-dialog` &Preferences… — só WebAssembly
 - [x] `copy` &Copy — só WebAssembly
 - [x] `cut` Cu&t — só WebAssembly
 - [x] `paste` Past&e — só WebAssembly

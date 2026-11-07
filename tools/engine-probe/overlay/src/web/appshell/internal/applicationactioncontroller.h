@@ -31,14 +31,18 @@
 #include "actions/iactionsdispatcher.h"
 #include "context/iglobalcontext.h"
 #include "context/iuicontextresolver.h"
+#include "global/iinteractive.h"
+#include "multiwindows/imultiwindowsprovider.h"
 
 namespace mu::appshell {
 class ApplicationActionController : public QObject, public muse::Contextable, public muse::actions::Actionable,
     public muse::async::Asyncable
 {
+    muse::GlobalInject<muse::mi::IMultiWindowsProvider> multiwindowsProvider;
     muse::ContextInject<muse::actions::IActionsDispatcher> dispatcher = { this };
     muse::ContextInject<context::IGlobalContext> globalContext = { this };
     muse::ContextInject<context::IUiContextResolver> uiContextResolver = { this };
+    muse::ContextInject<muse::IInteractive> interactive = { this };
 
 public:
     ApplicationActionController(const muse::modularity::ContextPtr& iocCtx)
@@ -48,6 +52,9 @@ public:
     void init();
 
 private:
+    void openPreferencesDialog();
+    void doOpenPreferencesDialog();
+
     bool hasProjectAndIsFocused() const;
     void doGlobalCopy();
     void doGlobalCut();

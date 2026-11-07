@@ -194,6 +194,9 @@ MenuItem* AppMenuModel::makeEditMenu()
         makeMenuItem("notation-select-all"),
         makeMenuItem("notation-select-section"),
         makeMenuItem("find"),
+        // parity overlay (item 2e): Preferences, as on the desktop
+        makeSeparator(),
+        makeMenuItem("preference-dialog", MenuItemRole::PreferencesRole)
     };
 
     return makeMenu(TranslatableString("appshell/menu/edit", "&Edit"), editItems, "menu-edit");

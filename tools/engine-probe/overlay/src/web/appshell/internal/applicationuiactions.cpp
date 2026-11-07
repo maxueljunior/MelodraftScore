@@ -167,6 +167,14 @@ const UiActionList ApplicationUiActions::m_actions = {
              Checkable::Yes
              ),
 
+    //! parity overlay (item 2e): the desktop's Preferences action
+    UiAction("preference-dialog",
+             mu::context::UiCtxAny,
+             mu::context::CTX_ANY,
+             TranslatableString("action", "&Preferences…"),
+             TranslatableString("action", "Preferences")
+             ),
+
     // Global actions: the shortcuts file binds Ctrl+C and the others to these codes
     UiAction("action://copy",
              { "action://notation/copy" },

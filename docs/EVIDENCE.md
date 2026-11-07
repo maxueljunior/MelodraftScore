@@ -379,7 +379,7 @@ What is different from the real app:
 - **Order of the dialog:** the real app asks for a location, then writes. The web writes to memory, then asks. Cancelling restores the unsaved mark, but after a cancelled Save as the app's internal path has changed, so the next `Ctrl+S` asks again.
 - **Backup:** the real app can keep a `.mscbackup`. The web logs `failed to create backup directory: /mu/temp/.mscbackup` on each save and saves anyway. The cause was not investigated.
 - **Second score:** a new tab where the user picks the file again, not a new window with the file already chosen. Each tab loads the app again.
-- **Menus:** `Plugins` and `Help` are missing, and so are Save to cloud, Publish online, Convert file and Print in File, Preferences in Edit, and Full screen, Workspaces and Restore the default layout in View. (Mixer and Playback setup were added in item 1d; New, Open recent, Close, Project properties, Parts… and Quit in item 2b, see "File: New, Open recent, Close, Project properties, Parts… and Quit"; Export in item 2c, see "File > Export".) The panel check marks in View are not shown.
+- **Menus:** `Plugins` and `Help` are missing, and so are Save to cloud, Publish online, Convert file and Print in File, and Full screen, Workspaces and Restore the default layout in View. (Mixer and Playback setup were added in item 1d; New, Open recent, Close, Project properties, Parts… and Quit in item 2b, see "File: New, Open recent, Close, Project properties, Parts… and Quit"; Export in item 2c, see "File > Export"; Print in item 2d; Preferences in Edit in item 2e1, see "Edit > Preferences and the other languages".) The panel check marks in View are not shown.
 
 Not tested:
 
@@ -1279,7 +1279,7 @@ The app was rebuilt once (`MEM_LIMIT=3g MEM_SWAP_LIMIT=10g JOBS=1`, `memory-guar
 
 What is different, or not compared:
 
-- **Other languages.** With a browser in another language, the web downloads `languages.json` and asks for that language's files, which are not shipped yet (only `en_GB` and `en_US` are built): with `pt-BR`, both `.qm` give 404, the app says "Could not find resource", starts normally and shows the source texts ("measure(s)"), where the real app on a Brazilian Portuguese system shows Portuguese. The other languages, and Preferences > Language, are item 2e.
+- **Other languages.** With a browser in another language, the web downloads `languages.json` and asks for that language's files, which are not shipped yet (only `en_GB` and `en_US` are built): with `pt-BR`, both `.qm` give 404, the app says "Could not find resource", starts normally and shows the source texts ("measure(s)"), where the real app on a Brazilian Portuguese system shows Portuguese. The other languages, and Preferences > Language, are item 2e. **Done in item 2e1** ("Edit > Preferences and the other languages"); that item also found that the page looked for the language in a `[languages]` section of `MuseScore4.ini`, which the app never writes (it writes `[General]`).
 - **The button order on macOS and Linux** follows the code (the same table as the desktop's) and was not tried: only Chrome on Windows.
 - **The real app's window** was not opened for this item; the comparison of files is against the real app's files kept since items 5a to 5e.
 
@@ -1384,11 +1384,49 @@ The user's decisions of 2026-11-07: keep FDK AAC (as the desktop app does), host
 
 Not checked: a real Coolify (its generated labels may differ from the ones written in `coolify-local.sh`), a real certificate, a real registry, the server's architecture, and the time to download over the internet. The steps for the user are in `docs/COOLIFY.md`.
 
+### Edit > Preferences and the other languages (2026-11-07, item 2e1)
+
+**Status: item 2e1, the first part of item 2e. Edit > Preferences… is on the web, the dialog opens with all its pages, OK, Cancel and Reset preferences work, and every language of the real app is on the site: Português brasileiro picked in the dialog is written to `MuseScore4.ini` as the real app writes it, and after a reload the web shows the same Portuguese texts as the real app. What each option of each page does is items 2e2 to 2e5 (docs/PARIDADE.md).**
+
+**What changed [built].**
+
+- **The dialog could not work.** The preferences module, built for the web all along, includes the desktop `appshell/iappshellconfiguration.h` (OK, Cancel and Reset use its `startEditSettings`, `applySettings`, `rollbackSettings` and `revertToFactorySettings`; General uses the program start and welcome screen settings). Upstream's web shell declared its own, smaller `mu::appshell::IAppShellConfiguration`, with five functions: two classes with one name and different virtual tables. Now the web shell's `iappshellconfiguration.h` and `appshelltypes.h` forward to the desktop files, and its `AppShellConfiguration` is the desktop's (the same settings keys and defaults; only the lock of the session file between app instances is left out) (`overlay/src/web/appshell/`).
+- **Edit > Preferences…:** the desktop's `preference-dialog` action and menu item, after a separator at the end of Edit, and the desktop's `openPreferencesDialog` (playback stops first) (`applicationuiactions.cpp`, `applicationactioncontroller.cpp`, `view/appmenumodel.cpp`).
+- **Preferences > Folders stopped the app** ("RuntimeError: null function" in `FoldersPreferencesModel::load`, found with the function names put back into the `.wasm`): it asks `IExtensionsConfiguration` for the plugins folder, and with the extensions module off nothing registered one. The stub module now registers a configuration with the desktop's key (`application/paths/myPlugins`) and default (`<user data>/Plugins`) (`overlay/src/framework/stubs/extensions/`). Plugins themselves still don't load on the web.
+- **All the languages.** `build-app-web.sh` now makes the `.qm` of every `.ts` of the tag (71 languages, `musescore_` and `instruments_`) and copies Qt's `qt_*.qm` and `qtbase_*.qm` by the install rule of `share/locale/CMakeLists.txt`, plus `files.json`, the list of the folder's `.qm` files. The 209 `.qm` files are byte for byte the 209 of `C:\Program Files\MuseScore 4\locale`; `languages.json` is the same text (the installed copy has CRLF line ends). The page downloads only the files of the language the app will pick, as the app scans the folder: every name that ends with `_<code>.qm` (`distr/localefiles.js`, `languageFileNames`). For Português brasileiro that is four files, 262 KB with Brotli (`musescore_pt_BR.qm` 141 KB, `qtbase_pt_BR.qm` 65 KB, `instruments_pt_BR.qm` 56 KB, `qt_pt_BR.qm` 106 bytes). The folder is 48 MB on the server, 79 MB with the compressed copies.
+- **Defect of item 5f fixed:** the page looked for the language in a `[languages]` section of `MuseScore4.ini`. `Settings::Key("languages", "language")` names the module, not a section; the QSettings key is `language`, which QSettings writes in `[General]`. So a language set in Preferences was never downloaded. Unit tests in `tests/unit/localeFiles.test.ts`.
+
+**Against the real app [run].** The real app was opened three times with `keys/play-real.ps1` (a second instance next to the `MuseScore4.exe` open since 2026-11-05, which was not touched; nothing was changed in its dialog, every run ended with Cancel, and the settings were put back): the dialog and its 15 pages in English, and then the app and the dialog with `[General]` `language=pt_BR` added to `MuseScore4.ini` for that run. The web was checked with `keys/preferences.mjs` (8 of 8) and `keys/web-session.mjs`.
+
+| What | Real app | Web |
+|---|---|---|
+| Edit menu | …, Find / Go to, separator, Preferences… | the same |
+| Pages | General, Appearance, Canvas, Save & publish, Note input, Score, Audio & MIDI, MIDI mappings, Video, Percussion, Import, Shortcuts, Folders, Advanced, Braille | the same without MIDI mappings (the MIDI remote module is off on the web) |
+| Buttons | Reset preferences; OK, Cancel | the same |
+| Language set to Português brasileiro, OK | `[General]` `language=pt_BR` (the key the real app read in the third run) | `[General]` `language=pt_BR`, and "Restart required" under the box, as the desktop code shows it |
+| Started again in Portuguese | menus Arquivo, Editar, Visualizar, Adicionar, Formatar, Ferramentas; File: Novo…, Abrir…, Abrir recentes, Fechar, Salvar, Salvar como…, Salvar outros, Exportar…, Propriedades do projeto, Partes…, Imprimir…, Sair; Preferências: Geral, Aparência, Tela, … "Inciar vazio" | the same words (with the same misspelling), after a reload; the items the web lacks (Salvar na nuvem, Publicar online, Convert file, Plugins, Ajuda) are the known ones |
+| `qt_pt_BR.qm` | logs "Error loading translator …/qt_pt_BR.qm" (it is a catalog of other Qt catalogs that aren't installed) | the same error, the same cause |
+| Cancel after a change | — (not changed in the real app) | nothing written, and the dialog opened again shows the old value |
+| Program start: Continue last session, OK | by the code, `[application]` `startup\modeStart=1` | `[application]` `startup\modeStart=1` |
+| Reset preferences | the question "Are you sure you want to reset preferences?" with Reset and Cancel (by the code) | the same question (seen in Portuguese); after Reset and OK the file holds only `hasCompletedFirstLaunchSetup=true`, which the desktop code writes back after a reset; the language box went back to System default |
+
+What is different, or not compared:
+
+- **Pages that differ** (seen side by side, page by page; to be done in items 2e2 to 2e5): General has no "Check to see if a new version of MuseScore Studio is available" (no updater on the web: the update module is off, which is an exception still to confirm); Audio & MIDI has no "Audio driver" row (WASAPI on the desktop; the web has one driver), shows the device "default" instead of "System default" and buffer size 480 instead of 1024, and shows empty MIDI boxes instead of "No device"; Folders has no VST3 row nor "Rescan VST3 plugins" (VST is an accepted exception) and shows `/home/web_user/Documents/MuseScore4/…` where the desktop shows `C:/Users/<user>/Documents/MuseScore4/…`; Video shows "FFmpeg library version: 8" where the desktop shows "FFmpeg library not found" (item 2c3: the web carries FFmpeg).
+- **What the options do** was not compared: only that the dialog keeps and writes them. Program start, for one, is written but the web always starts with the page (its `StartupScenario` does not read it).
+- **Check for language updates** asks musescore.org on the desktop; on the web the network module is off, so the button does nothing visible. The site carries the 4.7.6 files, which are the ones the real app installs.
+- **Section titles** are bold on the desktop and regular on the web (the same font weight difference as elsewhere on the web).
+- **The web's own "Notation" and "Dev" tabs** stay in English (they aren't the desktop's Home, Score and Publish; item 2i).
+- **Changing the language needs a reload**, where the desktop needs a restart; the web says "Restart required", as the desktop does.
+- **Only Português brasileiro** was compared on screen. For the other 70, the files are the real app's, and the page picks them with the same rule as the app.
+
+Regression checks on the new build: `file-menu.mjs` 33 of 33, `check-save.mjs` 33 of 33, and the `keys`, `instruments` and `parts-edit` flows of items 5a to 5d give the real app's files (`compare.mjs --all`, 3 of 3, only the thumbnails differ). The app was rebuilt twice (`MEM_LIMIT=3g MEM_SWAP_LIMIT=10g JOBS=1`, `memory-guard.ps1` at 400 MB, `docker exit 0` both times; the second for the extensions stub). The Brotli `.wasm` is 24,608,739 bytes, as after item 2c3.
+
 ### Known defects
 
 - Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). Since item 1f the playback options are kept after a reload ("Settings kept between visits").
-- `preferences` still includes the desktop `IAppShellConfiguration`, so the same vtable mismatch can crash the preferences dialog. Not run.
-- Turned off by upstream's web configuration: accessibility, docking panels, MIDI, workspaces, plugins (extensions), languages, cloud and printing. The import/export modules were also off upstream; the overlay turns them on, and the languages module since item 5f (English only so far). The print module stays off (Qt for WebAssembly has no print support), but File > Print works through the browser since item 2d ("File > Print").
+- Fixed in item 2e1: `preferences` included the desktop `IAppShellConfiguration` while the web shell had its own class with that name, and Preferences > Folders called an `IExtensionsConfiguration` nobody registered on the web ("Edit > Preferences and the other languages").
+- Turned off by upstream's web configuration: accessibility, docking panels, MIDI, workspaces, plugins (extensions), languages, cloud and printing. The import/export modules were also off upstream; the overlay turns them on, and the languages module since item 5f (all 71 languages since item 2e1). The print module stays off (Qt for WebAssembly has no print support), but File > Print works through the browser since item 2d ("File > Print").
 
 ### Not done
 

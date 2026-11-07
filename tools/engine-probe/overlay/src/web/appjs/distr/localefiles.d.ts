@@ -6,6 +6,7 @@ export const PLACEHOLDER_LANGUAGE_CODE: string;
 export const SETTINGS_INI: string;
 export function iniLanguage(iniText: string | null | undefined): string;
 export function effectiveLanguageCode(languageCode: string, languages: Set<string>, systemLanguages: readonly string[]): string;
+export function languageFileNames(code: string, folderFiles: unknown): string[];
 export interface LocaleFile { path: string; data: Uint8Array }
 export function fetchLocaleFiles(options: {
   fetch: (url: string) => Promise<{ ok: boolean; status: number; arrayBuffer: () => Promise<ArrayBuffer> }>;
