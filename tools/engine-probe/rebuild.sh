@@ -42,6 +42,9 @@ echo "notices exit $?" >> "$LOG"
 MSYS_NO_PATHCONV=1 docker run --rm -e FULL="${SOURCE_FULL:-1}" -e OUT=/out/web/source -v parity-ms:/work:ro -v "$ROOT/tools/engine-probe:/probe:ro" -v "$P/out:/out" \
     parity-wasm:1 bash /probe/make-source.sh < /dev/null >> "$LOG" 2>&1
 echo "source exit $?" >> "$LOG"
+# The site's own copy of the Qt sources (item 3e): source/qt-6.10.2, about 100 MB, fetched once.
+bash tools/engine-probe/fetch-qt-source.sh "$P/out/web/source/qt-6.10.2" < /dev/null >> "$LOG" 2>&1
+echo "qt source exit $?" >> "$LOG"
 
 # The served .wasm goes without function names; the copy with names stays in .cache/phase0/out.
 # Then the compressed copies that serve.mjs sends (PRECOMPRESS=0 skips this; Brotli takes minutes).

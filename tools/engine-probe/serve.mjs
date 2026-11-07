@@ -5,7 +5,7 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createServer as createSecureServer } from 'node:https';
 import { gzipSync } from 'node:zlib';
-import { extname, join, normalize } from 'node:path';
+import { basename, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = process.argv[2] ?? '.cache/phase0/out/web';
@@ -78,8 +78,18 @@ const tls = process.env.TLS_CERT && process.env.TLS_KEY
   : null;
 const scheme = tls ? 'https' : 'http';
 
+// A file that fails to read (or a build replaced while it is sent) closes that one response, not the server.
+const send = (path, res) => createReadStream(path).on('error', () => res.destroy()).pipe(res);
+
 const handler = (req, res) => {
-  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '');
+  // A malformed address (such as a lone "%") must not stop the server: decodeURIComponent throws on it.
+  let path;
+  try {
+    path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '');
+  } catch {
+    res.writeHead(400).end();
+    return;
+  }
   const name = path === '.' || path === '' ? 'index.html' : path;
   const file = [join(site, name), join(root, name)].find(statOf);
   if (!file) {
@@ -93,7 +103,7 @@ const handler = (req, res) => {
   // The file names never change between builds, so a long max-age would keep an old .wasm.
   const etag = `"${stat.size.toString(36)}-${Math.floor(stat.mtimeMs).toString(36)}${encoding ? `-${encoding.name}` : ''}"`;
   const headers = {
-    'Content-Type': types[extname(file)] ?? 'application/octet-stream',
+    'Content-Type': types[extname(file)] ?? (basename(file) === 'SHA256SUMS' ? types['.txt'] : 'application/octet-stream'),
     'Cross-Origin-Embedder-Policy': 'require-corp',
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Cache-Control': 'no-cache',
@@ -109,13 +119,17 @@ const handler = (req, res) => {
     res.writeHead(200, { ...headers, 'Content-Encoding': encoding.name, 'Content-Length': encoding.size });
     if (req.method === 'HEAD') res.end();
     else if (encoding.body) res.end(encoding.body);
-    else createReadStream(encoding.path).pipe(res);
+    else send(encoding.path, res);
     return;
   }
   res.writeHead(200, { ...headers, 'Content-Length': stat.size });
   if (req.method === 'HEAD') res.end();
-  else createReadStream(file).pipe(res);
+  else send(file, res);
 };
+
+// In a container (deploy/Dockerfile) node is process 1, which has no default handler for SIGTERM: without
+// these, "docker stop" waits 10 s and then kills it.
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exit(0));
 
 (tls ? createSecureServer(tls, handler) : createServer(handler)).listen(port, host, () =>
   console.log(`WebAssembly version: ${scheme}://${host === '127.0.0.1' ? 'localhost' : host}:${port} (compression: ${allowed.join(', ') || 'none'})`));

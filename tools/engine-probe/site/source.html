@@ -42,9 +42,17 @@
 
     <h2>Libraries it is built with</h2>
     <ul>
-      <li><strong>Qt 6.10.2</strong> for WebAssembly (single-threaded), used under GPL-3.0. Its source:
-        <a href="https://download.qt.io/archive/qt/6.10/6.10.2/submodules/">qtbase, qtdeclarative, qtsvg,
-        qtshadertools and qt5compat 6.10.2</a> at download.qt.io.</li>
+      <li><strong>Qt 6.10.2</strong> for WebAssembly (single-threaded), used under GPL-3.0. The source of the five
+        modules it links, from this server (the release archives of
+        <a href="https://download.qt.io/archive/qt/6.10/6.10.2/submodules/">download.qt.io</a>, unchanged;
+        <a href="source/qt-6.10.2/SHA256SUMS">SHA256SUMS</a>):
+        <ul>
+          <li><a href="source/qt-6.10.2/qtbase-everywhere-src-6.10.2.tar.xz" data-size="48 MB">qtbase</a></li>
+          <li><a href="source/qt-6.10.2/qtdeclarative-everywhere-src-6.10.2.tar.xz" data-size="36 MB">qtdeclarative</a></li>
+          <li><a href="source/qt-6.10.2/qt5compat-everywhere-src-6.10.2.tar.xz" data-size="14 MB">qt5compat</a></li>
+          <li><a href="source/qt-6.10.2/qtsvg-everywhere-src-6.10.2.tar.xz" data-size="2.5 MB">qtsvg</a></li>
+          <li><a href="source/qt-6.10.2/qtshadertools-everywhere-src-6.10.2.tar.xz" data-size="1.1 MB">qtshadertools</a></li>
+        </ul></li>
       <li><strong>Emscripten 4.0.7</strong>, the compiler, whose C and C++ runtime is inside the program:
         <a href="https://github.com/emscripten-core/emscripten/tree/4.0.7">source</a>.</li>
       <li>FreeType, HarfBuzz, FluidSynth, LAME, FLAC, Opus, the Fraunhofer FDK AAC codec, liblouis, the music and
