@@ -4,6 +4,12 @@
 // batch number, and writes screenshots to <dir>. The same steps as probe-playback.mjs:
 //   key:<key>  type:<text>  click:<x>,<y>  dblclick:<x>,<y>  rclick:<x>,<y>  sclick:<x>,<y> (Shift+click)  move:<x>,<y>
 //   drag:<x1>,<y1>:<x2>,<y2>  wait:<ms>  shot:<name>  open:<file>  save:<name>  eval:<js>  quit
+// Phones and tablets (item 6), in Chrome's emulation: DEVICE=phone, phone-land, tablet or tablet-land
+// gives that screen with touch, and CPU=<rate> slows the processor. Touch steps, sent as touch events:
+//   tap:<x>,<y>  dtap:<x>,<y> (double tap)  hold:<x>,<y>[,<ms>] (press and hold, 800 ms by default)
+//   swipe:<x1>,<y1>:<x2>,<y2> (one finger)  pinch:<x>,<y>:<from>:<to> (two fingers, the distance between them)
+//   pan2:<x1>,<y1>:<x2>,<y2> (two fingers moved together)  focus (what has the keyboard focus, for the on-screen keyboard)
+//   ime:<text> (text as an on-screen keyboard sends it, without key presses)
 // With no save picker, Ctrl+S ends in a download, which save: keeps as <name>.mscz.
 // Expects `npm run dev:wasm` on port 8091.
 // With <steps file>, runs the steps in it once (one per line) and ends: a scripted run of the same steps.
@@ -26,7 +32,18 @@ const browser = await chromium.launch({
   headless: process.env.HEADED !== '1',
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
 });
-const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, acceptDownloads: true });
+// iPhone 15 (393×852 at 3×) and iPad (10th generation, 820×1180 at 2×), in CSS pixels.
+const DEVICES = {
+  phone: { viewport: { width: 393, height: 852 }, deviceScaleFactor: 3 },
+  'phone-land': { viewport: { width: 852, height: 393 }, deviceScaleFactor: 3 },
+  tablet: { viewport: { width: 820, height: 1180 }, deviceScaleFactor: 2 },
+  'tablet-land': { viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2 },
+};
+const device = DEVICES[process.env.DEVICE];
+if (process.env.DEVICE && !device) throw new Error(`unknown DEVICE ${process.env.DEVICE}`);
+const context = await browser.newContext(device
+  ? { ...device, isMobile: true, hasTouch: true, acceptDownloads: true }
+  : { viewport: { width: 1600, height: 1000 }, acceptDownloads: true });
 await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://localhost:8091' });
 await context.addInitScript(() => {
   delete window.showSaveFilePicker;
@@ -35,6 +52,23 @@ await context.addInitScript(() => {
 const page = await context.newPage();
 page.on('console', (m) => appendFileSync(logFile, `[${m.type()}] ${m.text()}\n`));
 page.on('pageerror', (e) => appendFileSync(logFile, `[pageerror] ${e.message}\n`));
+page.on('crash', () => appendFileSync(logFile, '[crash]\n'));
+const cdp = await context.newCDPSession(page);
+if (Number(process.env.CPU) > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.CPU) });
+
+// Touch events through DevTools, as a touch screen sends them. Each point is [x, y].
+const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', {
+  type, touchPoints: points.map(([x, y], id) => ({ x, y, id, radiusX: 4, radiusY: 4, force: 1 })),
+});
+async function touchMove(from, to, steps = 12, stepMs = 16) {
+  await touch('touchStart', from);
+  for (let i = 1; i <= steps; i++) {
+    await touch('touchMove', from.map(([x, y], k) => [x + ((to[k][0] - x) * i) / steps, y + ((to[k][1] - y) * i) / steps]));
+    await page.waitForTimeout(stepMs);
+  }
+  await touch('touchEnd', []);
+}
+const nums = (text) => text.split(',').map(Number);
 await page.goto('http://localhost:8091/', { waitUntil: 'commit' });
 await page.locator('#open:not([disabled])').waitFor({ timeout: 180_000 });
 await page.waitForTimeout(1500);
@@ -67,7 +101,46 @@ for (;;) {
         await page.mouse.click(...arg.split(',').map(Number));
         await page.keyboard.up('Shift');
       }
-      else if (kind === 'move') await page.mouse.move(...arg.split(',').map(Number), { steps: 5 });
+      else if (kind === 'tap') {
+        await touch('touchStart', [nums(arg)]);
+        await page.waitForTimeout(60);
+        await touch('touchEnd', []);
+      } else if (kind === 'dtap') {
+        for (let i = 0; i < 2; i++) {
+          await touch('touchStart', [nums(arg)]);
+          await page.waitForTimeout(50);
+          await touch('touchEnd', []);
+          await page.waitForTimeout(120);
+        }
+      } else if (kind === 'hold') {
+        const [x, y, ms = 800] = nums(arg);
+        await touch('touchStart', [[x, y]]);
+        await page.waitForTimeout(ms);
+        await touch('touchEnd', []);
+      } else if (kind === 'swipe') {
+        const [a, b] = arg.split(':').map(nums);
+        await touchMove([a], [b]);
+      } else if (kind === 'pan2') {
+        const [a, b] = arg.split(':').map(nums);
+        await touchMove([[a[0] - 30, a[1]], [a[0] + 30, a[1]]], [[b[0] - 30, b[1]], [b[0] + 30, b[1]]]);
+      } else if (kind === 'pinch') {
+        const [c, from, to] = arg.split(':');
+        const [x, y] = nums(c);
+        const half = (d) => Number(d) / 2;
+        await touchMove([[x - half(from), y], [x + half(from), y]], [[x - half(to), y], [x + half(to), y]], 16);
+      } else if (kind === 'ime') {
+        // Text as an on-screen keyboard sends it: input events on the focused element, no key presses.
+        await cdp.send('Input.insertText', { text: arg });
+      } else if (kind === 'focus') {
+        // Qt keeps its elements in a shadow root: follow the focus into it. A focused text field
+        // (inputmode "text") is what makes a phone show its on-screen keyboard.
+        results.push({ step, value: await page.evaluate(() => {
+          let e = document.activeElement;
+          while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement;
+          return e && { tag: e.tagName, type: e.type ?? null, inputMode: e.inputMode ?? null, className: String(e.className), id: e.id };
+        }) });
+        continue;
+      } else if (kind === 'move') await page.mouse.move(...arg.split(',').map(Number), { steps: 5 });
       else if (kind === 'drag') {
         const [a, b] = arg.split(':').map((p) => p.split(',').map(Number));
         await page.mouse.move(...a);
@@ -75,7 +148,7 @@ for (;;) {
         await page.mouse.move(...b, { steps: 12 });
         await page.mouse.up();
       } else if (kind === 'wait') await page.waitForTimeout(Number(arg));
-      else if (kind === 'shot') await page.screenshot({ path: join(dir, `${arg}.png`) });
+      else if (kind === 'shot') await page.screenshot({ path: join(dir, `${arg}.png`), scale: 'css' });
       else if (kind === 'open') {
         await page.locator('#file').setInputFiles(arg);
         await page.waitForFunction((n) => document.querySelector('#status').textContent === n, basename(arg), { timeout: 60_000 });
@@ -92,7 +165,7 @@ for (;;) {
         continue;
       } else if (kind === 'quit') quit = true;
       else throw new Error(`unknown step ${step}`);
-      if (!['wait', 'shot', 'eval'].includes(kind)) await page.waitForTimeout(250);
+      if (!['wait', 'shot', 'eval', 'focus'].includes(kind)) await page.waitForTimeout(250);
       results.push({ step });
     } catch (e) {
       results.push({ step, error: e.message });

@@ -320,6 +320,13 @@ if (noGesture) {
   report.keyEventTiming = await page.evaluate(() => window.__measure.events.map((e) => Math.round(e.duration)));
   await page.screenshot({ path: join(outDir, '3-typed.png') });
   report.memoryAfterTyping = await memory();
+} else {
+  // A phone has no keys to type: one tap on the score is the gesture that starts audio and asks for
+  // the sound font (item 6). Without it the wait below never ended.
+  const { width, height } = page.viewportSize();
+  await page.touchscreen.tap(width - 20, height / 2);
+  await page.waitForTimeout(2000);
+  await page.screenshot({ path: join(outDir, '3-tapped.png') });
 }
 
 // Waits for the app to have the sound font, then for the engine to take it in, and measures again.

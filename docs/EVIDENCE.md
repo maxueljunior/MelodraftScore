@@ -1240,6 +1240,66 @@ What is different, or not compared:
 - **The button order on macOS and Linux** follows the code (the same table as the desktop's) and was not tried: only Chrome on Windows.
 - **The real app's window** was not opened for this item; the comparison of files is against the real app's files kept since items 5a to 5e.
 
+### Phones and tablets, by simulation (2026-11-07, item 6)
+
+**Status: an assessment, not a change to the app.** Real Chrome 156 on this computer, with Chrome's device emulation (screen size, pixel ratio, `isMobile`, touch), touch events sent through DevTools (`Input.dispatchTouchEvent`), the processor slowed down (`Emulation.setCPUThrottlingRate`) and software WebGL. No real phone or tablet, no Safari: that is item 4. The real app was not used: it is a desktop app, and this item asks how the same interface works with a finger, not whether something matches it. All results are **[run]**, one run each, unless marked **[source]** or **[inference]**. Screenshots are in `.cache/mobile/` (not under version control).
+
+Tools: `keys/web-session.mjs` now takes `DEVICE=phone|phone-land|tablet|tablet-land` (iPhone 15, 393×852 at 3×, and iPad 10th generation, 820×1180 at 2×, in CSS pixels) and `CPU=<rate>`, and the touch steps `tap:`, `dtap:` (double tap), `hold:` (press and hold), `swipe:` (one finger), `pinch:`, `pan2:` (two fingers moved together), `ime:` (text as an on-screen keyboard sends it, as input events with no key presses) and `focus` (the focused element inside Qt's shadow root). `measure-load.mjs --mobile` now taps the score once, so the sound font is asked for: before, it waited for it forever, because a phone run types no keys.
+
+**The screen.** The app draws its desktop layout at the browser's CSS pixel size, whatever the screen. The palette panel keeps its width of 300 px; dragging its edge with a finger did not make it narrower, and it can't be closed on the web (View > Palettes does nothing there, item 2f).
+
+| Screen (CSS px) | Processor | Score area (about) | What happens |
+|---|---|---|---|
+| Phone, portrait, 393×852 | ×4 | 93×650 | Unusable for editing: the panel takes three quarters of the width, the toolbars and the status bar are cut off at the right, the page's own bar wraps to three lines. The Parts dialog is wider than the screen: its third button is cut off |
+| Phone, landscape, 852×393 | ×4 | 550×190 | One strip of one system. The bars above take 177 px of the 393 |
+| Tablet, portrait, 820×1180 | ×2 | 520×975 | Usable. The note input toolbar and the playback controls are cut off at the right. The mixer opens over the lower half |
+| Tablet, landscape, 1180×820 | ×2 | 880×615 | Like the desktop: everything visible |
+
+**Touch.** Tried on the landscape tablet, and the first three also on the phone:
+
+| Gesture | Result |
+|---|---|
+| Tap on a note | Selects it; the status bar says "Note; Pitch: E5 (sounding as D5); Duration: Triplet Eighth…". On 2026-11-05 this was "not confirmed" |
+| Tap on a palette, then on one of its cells, with a note selected | The palette opens, and the staccato is added ("Articulation: Staccato above") |
+| Tap on the menu bar, then on a menu item | The menu opens; Edit > Undo undid the last change |
+| Tap on toolbar buttons (note input, a duration), then on the staff | A note is added where the finger touched. The pitch is the line or space under the finger: at 100% a staff step is about 3.4 px, against a fingertip of about 40 px, and there is no shadow note before touching (it follows the mouse pointer on the desktop, and a finger doesn't hover). One note landed two octaves too high |
+| Pinch with two fingers | Zooms around the fingers, 100% to 191% for 100 to 220 px apart (the app's own `PinchArea`, `StyledViewScrollAndZoomArea.qml` **[source]**) |
+| One finger dragged on empty space | Scrolls the score with the finger |
+| One finger dragged starting on a note | **Drags the note**: F4 became F6 ("Undo 'Drag element'"). On the desktop a mouse drag on a note does the same; with a finger, trying to scroll changes the music |
+| Two fingers moved together | Nothing (the pinch area takes both fingers and sees no change of distance) |
+| Press and hold for 1 s on a note | No context menu. The selection became a range of two measures; why was not looked into |
+| Double tap on the title | Text editing starts, and Qt focuses a hidden `<input inputmode="text">`, which on a phone brings up the on-screen keyboard; text sent as an on-screen keyboard sends it reached the title ("Rich Sonata & Fixture"). Outside text editing the focus is on a helper with `inputmode="none"`, so the on-screen keyboard does not appear in note input |
+| Tap on the zoom menu of the status bar, the Properties tab, the Mixer button | All work |
+
+**Sizes.** Toolbar buttons are 30×30 px (`MINIMUM_BUTTON_SIZE = 30` in `themeapi.cpp` **[source]**, and the screenshots), menu items 32 px tall, palette cells 47×25, the mixer's M and S buttons about 18×18. Apple asks for at least 44×44 points and Android for 48×48 dp: the app's targets are about 55% to 70% of that, and the palette cells half.
+
+**What needs a keyboard or a mouse:** entering notes by letter (A to G) and durations by number, moving the pitch and the selection with the arrows, Shift+click and Ctrl+click for selections, the right-click menus (pressing and holding doesn't open them), anything shown on hover (tooltips, the note input shadow note), Esc and every shortcut. Undo, delete, copy and paste are also in the Edit menu. Whether every key command has a menu or toolbar path was not checked.
+
+**Memory** (`measure-load.mjs --mobile --cpu 4`, phone screen, after one tap and the sound font):
+
+| Score | App's WebAssembly memory | Audio engine's WebAssembly memory | Page process, private | GPU process, private |
+|---|---|---|---|---|
+| `rich-fixture` (44 KB), score open | 188 MB | 52 MB | 524 MB | 274 MB |
+| `rich-fixture`, with the sound font | 188 MB | 226 MB | 759 MB | 284 MB |
+| `goldberg` (119 pages), score open | 325 MB | 52 MB | 632 MB | 265 MB |
+| `goldberg`, with the sound font | 390 MB | 390 MB | 1,100 MB | 283 MB |
+
+These are Chrome's processes on Windows; Safari divides the work differently, and the GPU process is not in the page's limit. A WebAssembly memory grows and never shrinks. Starting took 13 s with CPU ×4 (no network limit); `goldberg` took 32 s to draw.
+
+**The limits on iPhone and iPad,** from WebKit's bug tracker, not from Apple's documentation, which does not give them: a WebKit engineer wrote that "on iPhones, for most devices, the limit is 1.5GB" for the page's process, higher on iPad depending on the device ("for an 8GB device, the limit will be in the 4GB+ range"), and that typed arrays and WebAssembly memories share a 2 GB area on iOS (the Gigacage) ([WebKit bug 268816](https://bugs.webkit.org/show_bug.cgi?id=268816), 2024). It is a soft limit, applied when the system needs memory. Another report has a WebAssembly app killed with reason `per_process_limit` above 1.4 GB on an iPad mini 6 and an iPhone 13 Pro ([WebKit bug 256703](https://bugs.webkit.org/show_bug.cgi?id=256703)), and `memory.grow()` doesn't fail on Safari: the tab is reloaded ([WebKit bug 221530](https://bugs.webkit.org/show_bug.cgi?id=221530)). So a small score (about 760 MB) fits on an iPhone with room to spare, a 119-page score (about 1.1 GB, and more while editing and playing) is close to the limit on an iPhone, and an iPad has room **[inference]**. The two WebAssembly memories together (780 MB for `goldberg`) are within the 2 GB area.
+
+**A risk found by reading the page:** the page starts audio on the first `pointerdown`, `keydown` or `click`, and stops listening after the first one (`AUDIO_START_EVENTS` in `site/index.html`). With a finger, `pointerdown` comes first, and a browser counts a touch as a user gesture only when the finger lifts (`pointerup`, `touchend`, `click`). Chrome lets audio start later in the visit anyway, once the page has had any gesture; Safari may not, which would leave an iPhone silent **[inference]**, not tried. To check in item 4.
+
+**What emulation can't show:** Safari and its own bars (they take part of the screen), whether iOS shows the on-screen keyboard when Qt focuses its field (iOS shows it only for a focus during the touch itself), how fast a real phone's processor and GPU are, the real memory limit, and how it feels to hold.
+
+**Assessment.** On a tablet in landscape, the interface works with a finger as it is: selecting, palettes, menus, toolbars, the Properties panel, the mixer, pinch to zoom, scrolling and text with the on-screen keyboard. What gets in the way: targets of 30 px or less, a drag that starts on a note moves it, no right-click menus, no note entry by letter without a keyboard, and the pitch of a tapped note is imprecise unless zoomed in. In portrait, the tablet is still usable, with the toolbars cut off. On a phone in landscape the score is a strip; in portrait it is 93 px wide and the app can't be used for editing, because the panel can't be closed.
+
+**Recommendation:** a light adaptation, not the full phone layout, and memory not first:
+
+- Light adaptation (1 to 2 weeks), with item 2f, which makes the panels close on the web: the panels as drawers, closed at the start on a phone; toolbars that scroll instead of being cut off; on touch screens only, larger targets (a scale of about 1.4 on the whole interface takes the 30 px buttons to 42); press and hold opens the right-click menu; one finger on a note that isn't selected scrolls instead of dragging, and two fingers scroll; a small touch bar with what has no button (pitch up and down, the arrows, Esc, the note letters); and audio started when the finger lifts. The functions underneath stay the same; the layout on a touch screen would differ from the desktop's, which goes beyond "exactly the same" and is the user's decision in item 4.
+- With that, a tablet becomes good and a phone in landscape usable for opening, playing and small edits. Writing music on a phone in portrait stays poor with this interface; the full phone layout (1 to 2 months) only pays if item 4 shows people want to write on a phone.
+- Memory doesn't need to come first: everyday scores take about half the iPhone limit. It should come before the site is public and before claiming large scores on an iPhone; the audio engine's memory (226 MB with a small score, 390 MB with `goldberg`) is the first place to look. Measure on a real iPhone in item 4.
+
 ### Known defects
 
 - Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). Since item 1f the playback options are kept after a reload ("Settings kept between visits").
