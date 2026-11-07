@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Source code and licenses</title>
+    <style>
+      :root { color-scheme: light dark; --fg: #222; --muted: #555; --bg: #fff; --line: #ddd; }
+      @media (prefers-color-scheme: dark) { :root { --fg: #e6e6e6; --muted: #aaa; --bg: #1e1e1e; --line: #444; } }
+      body { margin: 0 auto; max-width: 46rem; padding: 24px 16px 48px; font: 16px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+      h1 { font-size: 1.5rem; margin: 0 0 8px; }
+      h2 { font-size: 1.1rem; margin: 28px 0 6px; border-top: 1px solid var(--line); padding-top: 16px; }
+      p, li { color: var(--fg); }
+      .muted { color: var(--muted); }
+      code { font-size: 0.95em; }
+      [data-size]::after { content: " (" attr(data-size) ")"; color: var(--muted); }
+    </style>
+  </head>
+  <body>
+    <h1>Source code and licenses</h1>
+    <p>This web app is <strong>MuseScore Studio 4.7.6</strong>, free and open source music notation software, built
+      to run in the browser (WebAssembly) with a patch by this project. It is not made, endorsed or supported by
+      MuseScore Limited or Muse Group.</p>
+    <p>The program is free software, distributed under the
+      <a href="https://www.gnu.org/licenses/gpl-3.0.html">GNU General Public License version 3</a> (GPL-3.0-only).
+      You may use, study, share and change it under that license. It comes with no warranty.</p>
+
+    <h2>The complete source code</h2>
+    <p>Everything needed to build the program that this page runs, from this server:</p>
+    <ul>
+      <li><a href="source/MuseScore-4.7.6-web-source.tar.xz" data-size="about 120 MB">MuseScore-4.7.6-web-source.tar.xz</a>:
+        MuseScore Studio 4.7.6 with this project's changes already applied, and <code>web-build/</code> with the
+        Dockerfile and the build scripts (<code>web-build/SOURCE.txt</code> says how to build).</li>
+      <li><a href="source/web-patch.diff">web-patch.diff</a>: only this project's changes, as a patch against the
+        tag <a href="https://github.com/musescore/MuseScore/tree/v4.7.6">v4.7.6</a> of MuseScore Studio
+        (<code>patch -p1</code> in its folder).</li>
+      <li><a href="source/web-build.tar.gz">web-build.tar.gz</a>: the changed files, the build scripts and this
+        page, as a folder.</li>
+      <li><a href="source/VERSION.txt">VERSION.txt</a>: the exact upstream commit.</li>
+    </ul>
+    <p id="repository" class="muted">The public repository of this project: not published yet.</p>
+
+    <h2>Libraries it is built with</h2>
+    <ul>
+      <li><strong>Qt 6.10.2</strong> for WebAssembly (single-threaded), used under GPL-3.0. Its source:
+        <a href="https://download.qt.io/archive/qt/6.10/6.10.2/submodules/">qtbase, qtdeclarative, qtsvg,
+        qtshadertools and qt5compat 6.10.2</a> at download.qt.io.</li>
+      <li><strong>Emscripten 4.0.7</strong>, the compiler, whose C and C++ runtime is inside the program:
+        <a href="https://github.com/emscripten-core/emscripten/tree/4.0.7">source</a>.</li>
+      <li>FreeType, HarfBuzz, FluidSynth, LAME, FLAC, Opus, the Fraunhofer FDK AAC codec, liblouis, the music and
+        text fonts, the MS Basic sound font and others: their source is inside the archive above.</li>
+    </ul>
+    <p>Every library, font and sound, with its version, license, copyright and the full license text:
+      <a href="THIRD-PARTY-NOTICES.txt">THIRD-PARTY-NOTICES.txt</a>.</p>
+
+    <h2>Names</h2>
+    <p class="muted">MuseScore is a trademark of MuseScore Limited. The name is used here only to say what the
+      program is built from.</p>
+
+    <p><a href="./">Back to the app</a></p>
+  </body>
+</html>

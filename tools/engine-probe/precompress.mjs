@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 
 const dir = process.argv[2] ?? '.cache/phase0/out/web';
-export const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.wasm', '.json', '.svg', '.qm']);
+export const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.wasm', '.json', '.svg', '.qm', '.txt', '.diff']);
 
 const ENCODINGS = [
   ['gz', promisify(zlib.gzip), { level: 9 }],

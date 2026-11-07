@@ -26,6 +26,23 @@ echo "audio docker exit $?" >> "$LOG"
 MSYS_NO_PATHCONV=1 docker run --rm -v parity-ms:/work -v "$P/out:/out" parity-wasm:1 \
     bash -c 'rm -rf /out/web && mkdir -p /out/web && cp -r /work/ms/build.artifacts/. /out/web/' < /dev/null >> "$LOG" 2>&1
 
+# What a published copy must carry (item 3): THIRD-PARTY-NOTICES.txt, with every license text, and the
+# source code offer in source/ (SOURCE_FULL=0 leaves out the 120 MB complete archive, about 3 minutes).
+# The Qt license texts come from the LICENSES folders of the Qt sources, fetched once.
+for repo in qtbase qtdeclarative qtsvg qtshadertools qt5compat; do
+    d=".cache/qt-licenses/$repo"
+    [ -d "$d/LICENSES" ] && continue
+    git clone -q --filter=blob:none --no-checkout --depth 1 --branch v6.10.2 "https://github.com/qt/$repo.git" "$d" >> "$LOG" 2>&1
+    git -C "$d" sparse-checkout set --no-cone /LICENSES/ >> "$LOG" 2>&1
+    git -C "$d" checkout -q v6.10.2 >> "$LOG" 2>&1
+done
+MSYS_NO_PATHCONV=1 docker run --rm -v parity-ms:/work:ro -v "$ROOT/tools/engine-probe:/probe:ro" -v "$ROOT/.cache/qt-licenses:/qtlic:ro" -v "$P/out:/out" \
+    parity-wasm:1 /emsdk/node/20.18.0_64bit/bin/node /probe/make-notices.mjs /out/web/THIRD-PARTY-NOTICES.txt < /dev/null >> "$LOG" 2>&1
+echo "notices exit $?" >> "$LOG"
+MSYS_NO_PATHCONV=1 docker run --rm -e FULL="${SOURCE_FULL:-1}" -e OUT=/out/web/source -v parity-ms:/work:ro -v "$ROOT/tools/engine-probe:/probe:ro" -v "$P/out:/out" \
+    parity-wasm:1 bash /probe/make-source.sh < /dev/null >> "$LOG" 2>&1
+echo "source exit $?" >> "$LOG"
+
 # The served .wasm goes without function names; the copy with names stays in .cache/phase0/out.
 # Then the compressed copies that serve.mjs sends (PRECOMPRESS=0 skips this; Brotli takes minutes).
 bash tools/engine-probe/strip-names.sh >> "$LOG" 2>&1

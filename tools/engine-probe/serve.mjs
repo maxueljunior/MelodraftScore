@@ -3,6 +3,7 @@
 // Usage: node tools/engine-probe/serve.mjs <dir> [port]
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { createServer as createSecureServer } from 'node:https';
 import { gzipSync } from 'node:zlib';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +18,10 @@ const types = {
   '.wasm': 'application/wasm',
   '.json': 'application/json',
   '.svg': 'image/svg+xml',
+  '.txt': 'text/plain; charset=utf-8',
+  '.diff': 'text/x-diff; charset=utf-8',
+  '.xz': 'application/x-xz',
+  '.gz': 'application/gzip',
 };
 
 if (!existsSync(join(root, 'MuseScoreStudio.wasm'))) {
@@ -41,7 +46,7 @@ const statOf = (path) => {
 // Chrome accepts br and zstd only on HTTPS and on localhost. On a plain-http network address,
 // such as a phone on the same Wi-Fi, it accepts gzip only.
 const allowed = (process.env.COMPRESS ?? 'zstd,br,gzip').split(',').map((s) => s.trim()).filter((s) => s && s !== 'none');
-const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.wasm', '.json', '.svg', '.qm']);
+const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.wasm', '.json', '.svg', '.qm', '.txt', '.diff']);
 const SUFFIX = { gzip: 'gz', br: 'br', zstd: 'zst' };
 const gzipped = new Map();
 
@@ -66,7 +71,14 @@ function encodings(file, stat, acceptEncoding) {
 // That address is plain http, so the browser treats the page as not secure (see docs/EVIDENCE.md, section 8).
 const host = process.env.HOST ?? '127.0.0.1';
 
-createServer((req, res) => {
+// TLS_CERT and TLS_KEY (PEM files) serve over HTTPS instead, as a published site must be: then Chrome
+// accepts Brotli and zstd at any address, not only on localhost. A test certificate: make-test-cert.sh.
+const tls = process.env.TLS_CERT && process.env.TLS_KEY
+  ? { cert: readFileSync(process.env.TLS_CERT), key: readFileSync(process.env.TLS_KEY) }
+  : null;
+const scheme = tls ? 'https' : 'http';
+
+const handler = (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '');
   const name = path === '.' || path === '' ? 'index.html' : path;
   const file = [join(site, name), join(root, name)].find(statOf);
@@ -103,4 +115,7 @@ createServer((req, res) => {
   res.writeHead(200, { ...headers, 'Content-Length': stat.size });
   if (req.method === 'HEAD') res.end();
   else createReadStream(file).pipe(res);
-}).listen(port, host, () => console.log(`WebAssembly version: http://${host === '127.0.0.1' ? 'localhost' : host}:${port} (compression: ${allowed.join(', ') || 'none'})`));
+};
+
+(tls ? createSecureServer(tls, handler) : createServer(handler)).listen(port, host, () =>
+  console.log(`WebAssembly version: ${scheme}://${host === '127.0.0.1' ? 'localhost' : host}:${port} (compression: ${allowed.join(', ') || 'none'})`));
