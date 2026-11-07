@@ -20,9 +20,11 @@ Ordem do que falta, um item por agente ou sessão:
 1. ~~2d (imprimir)~~, feito em 2026-11-06;
 2. ~~o item 5 (conferir o básico do editor)~~: 5a a 5d feitos em 2026-11-06, 5e e 5f em 2026-11-07;
 3. ~~o item 6 (usabilidade no celular e no tablet, por simulação)~~, feito em 2026-11-07;
-4. o item 3: 3a a 3c e 3e feitos em 2026-11-07; o 3f é com o usuário (passos em `docs/COOLIFY.md`). Em 2026-11-07 o usuário escolheu o nome **Notavia**, e **o 3d é o próximo**, antes do deploy.
+4. o item 3: 3a a 3c e 3e feitos em 2026-11-07; deploy de teste feito (3f). Em 2026-11-07 o usuário escolheu o nome **Notavia**, e **o 3d é o próximo**.
 
-Agora, os outros subitens do item 2, nesta ordem: ~~2c3~~ (feito em 2026-11-07), 2e (~~2e1~~ feito em 2026-11-07; depois do 3d, o 2e2, depois 2e3, 2e4 e 2e5), depois 2f, 2g e 2i. O 2h precisa do usuário. O item 4 fica por último.
+**Nova ordem, aceita pelo usuário em 2026-11-07, para fechar o protótipo:** (1) **3d** (nome Notavia); (2) **2f junto com a adaptação leve para toque** recomendada no item 6 (painéis em gavetas, barras que rolam, botões maiores só em telas de toque, segurar o dedo para o menu, arrastar fora de uma nota selecionada rola a partitura, uma barra de toque, o som começando quando o dedo sai da tela); divida em subitens se for grande; (3) o **item 4**, com o usuário (aí o modo automático para). O resto (2e2 a 2e5, 2g, 2i) fica para depois do protótipo, na paridade total.
+
+Depois do protótipo, os outros subitens do item 2, nesta ordem: ~~2c3~~ (feito em 2026-11-07), 2e (~~2e1~~ feito em 2026-11-07; 2e2, 2e3, 2e4 e 2e5), 2g e 2i (o 2f sobe para a nova ordem, acima). O 2h precisa do usuário. O item 4 fica por último.
 
 1. **Áudio e reprodução,** dividido em subitens:
    - [x] **1a. Gerar o `MuseAudio.js` e tocar a partitura** (2026-11-05, `docs/EVIDENCE.md`, seção 8, "Audio and playback"). O motor de áudio é um projeto CMake separado (`src/web/audioengine`), que o `rebuild.sh` agora compila com `build-audio.sh`. Espaço toca do início e pausa; o som de `rich-fixture` bate com a exportação de áudio do app real (volume 0,08 dB de diferença, alturas com mediana 0,9998).
@@ -138,6 +140,7 @@ ORQUESTRADOR (/orquestrar, sessão principal, contexto enxuto)
 2. Faz **um** item, ou um subitem, se o item for grande demais para uma vez só. Nesse caso, escreve os subitens em "Próximo passo".
 3. Não pergunta nada ao usuário diretamente. Se precisar de uma decisão dele, para sem fazer a parte que depende dela e devolve a pergunta pronta, com as opções e uma recomendação.
 4. Antes de terminar: testes passando, `docs/EVIDENCE.md`, `docs/parity-actions.md`, "Próximo passo" e "Estado" atualizados, e commit no branch `paridade`. Encerra os servidores, navegadores e contêineres que abriu.
+4b. **Publicar no site de teste** (decisão do usuário em 2026-11-07): se o item mudou o site (um build novo ou os scripts e páginas de `.cache/phase0/out/web`) e os testes passaram, depois do commit rode `node tools/engine-probe/deploy-coolify.mjs < /dev/null > .cache/deploy.log 2>&1` e leia o log. Ele monta a imagem, envia ao Docker Hub, troca a tag no Coolify, faz o deploy e confere https://notavia.187.77.207.223.sslip.io. Não publique um build quebrado nem um build interrompido. Itens só de documentos ou de testes não publicam. Se o deploy falhar (o Coolify mantém o site anterior), diga no relatório, sem mudar o STATUS do item; se faltar o arquivo de configuração ou o token for recusado, devolva a pergunta no relatório. Na linha FEITO do relatório, diga se publicou e com qual tag.
 5. Devolve só isto, em português, com até 15 linhas:
 
 ```

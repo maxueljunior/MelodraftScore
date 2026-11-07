@@ -37,6 +37,6 @@ O build (o `.wasm` tem 82 MB) não fica no Git, então o Coolify não consegue m
 - [ ] F12 → Network: `MuseScoreStudio.wasm` com `content-encoding: br`.
 - [ ] O link "Source code and licenses" da barra abre a página do código, e os downloads funcionam (o código completo tem 124 MB, os fontes do Qt cerca de 102 MB).
 
-**Para atualizar:** monte outra imagem com outra tag (passo 3), troque a tag em **General**, depois **Redeploy**.
+**Para atualizar:** monte outra imagem com outra tag (passo 3), troque a tag em **General**, depois **Redeploy**. Ou, de uma vez, `node tools/engine-probe/deploy-coolify.mjs`: ele faz os três passos pela API do Coolify e confere o site. Lê a configuração de `~/.config/notavia/coolify.env` (fora do repositório: `COOLIFY_URL`, `COOLIFY_TOKEN` com write e deploy, `COOLIFY_APP_UUID`, `IMAGE`, `SITE_URL`). Desde 2026-11-07 os agentes rodam esse script ao terminar cada item que muda o site (`docs/PARIDADE.md`, "Modo automático", passo 4b).
 
 **Depois:** diga ao agente o endereço do repositório público, que vai para a página do código-fonte (item 3f).
