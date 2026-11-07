@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**106 de 518 feitas.**
+**108 de 518 feitas.**
 
 ## Notação (416)
 
@@ -81,7 +81,7 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [ ] `unroll-repeats` U&nroll repeats
 - [ ] `copy-lyrics-to-clipboard` Copy &lyrics to clipboard
 - [ ] `del-empty-measures` Remove empty trailing meas&ures
-- [ ] `parts` Parts — WebAssembly: feito no item 2b e conferido com o código-fonte; falta comparar com a janela do app real (tela bloqueada)
+- [x] `parts` Parts — só WebAssembly (item 5d: Open all, Open selected, Create new part, Duplicate, Rename, Reset e Delete, com as perguntas; cada parte do arquivo salvo igual à do app real)
 - [ ] `view-mode-page` Page view
 - [ ] `view-mode-float` Floating
 - [ ] `view-mode-continuous` Continuous view (horizontal)
@@ -98,7 +98,7 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [ ] `voice-x23` Exchange voice &2-3
 - [ ] `voice-x24` Exchange voice 2-4
 - [ ] `voice-x34` Exchange voice &3-4
-- [ ] `system-break` Add/remove system break
+- [x] `system-break` Add/remove system break — só WebAssembly (item 5d: Enter numa nota de uma parte, só nela; o `.mscx` igual ao do app real; tirar a quebra não foi testado)
 - [ ] `page-break` Add/remove page break
 - [ ] `apply-system-lock` Add/remove system lock
 - [ ] `move-measure-to-prev-system` Move measure to previous system

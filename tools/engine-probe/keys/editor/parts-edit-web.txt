@@ -1,0 +1,37 @@
+# Editing in a part (item 5d): on real-wizard.mscz, Parts > Open all; the Flute tab, its multimeasure rest
+# clicked, N, 5, G A B C D E, Esc, Enter (a system break, in the part only); the score's tab, the Piano's
+# first rest, N, C D E, Esc; the Piano tab, then its close button. The same as parts-edit-real.txt.
+open:tests/fixtures/editor/real-wizard.mscz
+click:375,85
+wait:2500
+click:897,779
+wait:3000
+click:440,162
+wait:1500
+shot:flute
+click:730,380
+wait:500
+key:n
+key:5
+type:gabcde
+key:Escape
+wait:300
+key:Enter
+wait:800
+shot:notes
+click:350,162
+wait:1500
+click:721,461
+wait:500
+key:n
+type:cde
+key:Escape
+wait:500
+shot:score2
+click:513,162
+wait:1500
+shot:piano
+click:544,162
+wait:1500
+shot:closed
+save:parts-edit

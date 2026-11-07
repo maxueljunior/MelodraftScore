@@ -1,5 +1,7 @@
 # Layout > Add > New instrument: Violin and Viola, then Viola removed, OK; Flute's gear > Replace instrument > Oboe (item 5)
-# Starts on the score of wizard-web.txt. The same as instruments-real.txt.
+# Starts on the score of wizard-web.txt, opened from the file (open:tests/fixtures/editor/real-wizard.mscz first):
+# a score read from a file saves the audioComUrl and sourceRevisionId tags, as real-instruments.mscz has.
+# The same as instruments-real.txt.
 click:131,165
 wait:1200
 click:96,204

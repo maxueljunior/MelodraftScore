@@ -1,0 +1,1 @@
+click:917,70 wait:2500 click:1091,845 wait:3000 shot:openall key:ctrl+s wait:3000

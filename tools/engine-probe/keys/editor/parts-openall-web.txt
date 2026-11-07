@@ -1,0 +1,9 @@
+# Parts > Open all (item 5d): on real-wizard.mscz, the Parts button, Open all, Ctrl+S.
+# The same as parts-openall-real.txt.
+open:tests/fixtures/editor/real-wizard.mscz
+click:375,85
+wait:2500
+click:897,779
+wait:3000
+shot:openall
+save:parts-openall

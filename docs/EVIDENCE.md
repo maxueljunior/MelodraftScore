@@ -1141,6 +1141,34 @@ What is different, or not compared:
 - **Not tried:** Add > Text > Title and Composer (the existing ones were changed by double-click), the other text types, Add > Chords and fretboard diagrams (only that it is in the menu), dragging from a palette, the palettes' More, and the instrument change from the Text palette's cell (the same `selectInstrument`).
 - **Only the thumbnail differs** in the saved files, as before.
 
+### The basic editor, part 4: parts (2026-11-06)
+
+**Status: item 5d. The Parts dialog (Open all, Open selected, Create new part, and Duplicate, Rename, Reset and Delete in a part's menu, with their questions), the part tabs, editing in a part and in the score, closing a part's tab, and a saved score with parts opened again give the same saved file as the real app with the same clicks and keys: the score and every part in `Excerpts/` (`.mscx`, `.mss`, `viewsettings.json`, `audiosettings.json`), and the score's `score_style.mss`, `audiosettings.json`, `viewsettings.json` and `automation.json`, are identical in 4 of 4 flows.** One difference was found and fixed: each part's `audiosettings.json` listed its tracks in another order. The app was rebuilt.
+
+**Against the real app [run].** Each flow ran in a second `MuseScore4.exe`, maximized (`play-real.ps1`, settings, recent files and workspaces put back; the one already open was not touched), and on the web through `web-session.mjs <dir> <steps file>`; `compare.mjs --all` compared the files, part by part at their own path. The steps are in `keys/editor/` (`parts-openall-*`, `parts-dialog-*`, `parts-edit-*`, `parts-reset-*`), and the real app's files are kept as `tests/fixtures/editor/real-parts-openall.mscz`, `real-parts-dialog.mscz`, `real-parts-edit.mscz` and `real-parts-reset.mscz`.
+
+| Flow | What it does | Files |
+|---|---|---|
+| Open all | `real-wizard.mscz` (Flute and Piano), the Parts button, Open all | identical: `Excerpts/0_Flute`, `Excerpts/1_Piano`, both with `<open>1</open>`; the Piano tab in front |
+| The dialog | The Flute's … > Duplicate, named "Flauta 2" (the name is ready to be typed over in both); Create new part, "Vazia"; the Piano's … > Rename, "Teclado"; Flauta 2's … > Delete, "Are you sure you want to delete this part?" answered No; Vazia's … > Delete (empty: no question in both); Flauta 2 clicked, Open selected | identical: only `Excerpts/0_Flauta_2` is saved, in both (the renamed Teclado and the deleted Vazia were never opened) |
+| Editing | Open all; the Flute tab, its multimeasure rest, N, 5, G A B C D E, Esc, Enter (a system break, in the part only); the score's tab, the Piano's first rest, N, C D E, Esc; the Piano tab, then its close button (both then show the Flute tab) | identical: the notes in the score and in both parts, the `<LayoutBreak>` only in the Flute part, the Piano part with `<open>` off |
+| Opened again, Reset | The editing flow's file opened (both show the score's tab and the Flute tab, not the closed Piano); the Parts button; the Flute's … > Reset, "Are you sure you want to reset this part?" answered Yes; Close; the Flute tab | identical: the Flute part without its break, and the parts saved in the same new order (`0_Piano`, `1_Flute`) |
+
+On screen the two behave the same: the dialog has the same rows, menus (Duplicate, Rename, Reset off for a part never opened; Delete only for a part made in the dialog) and questions; a new or duplicated part starts with its name selected for typing; the tabs come in the same order, named after the parts, and the score's tab shows `*` after a change.
+
+**Defect fixed [run, built]: the tracks in each part's `audiosettings.json`.** The real app wrote Flute then Piano, the web Piano then Flute, in every part of every flow (the same data, in another order). A part's solo and mute states are kept in a `std::unordered_map` (`NotationSoloMuteState`) and written in its iteration order, which differs between MSVC and the web's libc++, as with the score's own `audiosettings.json` in item 1d. The web now follows MSVC's order as the map changes (inserts from the file, from a new part and from the mixer, and erases), with the same model as item 1d (`overlay/src/notation/internal/notationsolomutestate.cpp`). After the rebuild all four flows are identical, `audiosettings.json` of each part included, and the earlier flows of items 5a to 5c (`compare.mjs --all` against `tests/fixtures/editor/`) still are: the instruments flow (from the opened `real-wizard.mscz`) with the `.mscx` identical and the known order of its `audiosettings.json` (item 5f), and the chord symbols flow only with the US layout given to the page (below).
+
+**A note for the tests: the keyboard layout of this computer.** The chord symbols flow of item 5c first came out different after the rebuild (F♯m7♭5 without the 9, a "9" or "?9" on B♭): Windows had the Brazilian ABNT2 layout on by then, so `navigator.keyboard.getLayoutMap()` said `ç` for the `Semicolon` key, while Playwright's `Shift+Semicolon` is a US key (`:`); the app then tried Shift+ç, which is no shortcut. With the layout map replaced by the US one on the page (an `eval:` step first), the same steps give a file identical to `real-chords.mscz`. Not a defect of the app: a real ABNT2 keyboard sends `:` from the `Slash` key, whose layout character is `;`. Playwright cannot send that pair (its `Shift+Slash` is `?`), so this case is for `keys/os-typing.mjs`, which still has not run. Steps with Shift and a symbol key need the US layout on the page when Windows has another one.
+
+The app was rebuilt once (`MEM_LIMIT=3g MEM_SWAP_LIMIT=10g JOBS=1`, `memory-guard.ps1` at 400 MB, `docker exit 0`).
+
+What is different, or not compared:
+
+- **The order of the buttons** of the questions: Yes, No in the real app, No, Yes on the web (the Linux order, item 5f).
+- **Only the thumbnail differs** in the saved files, as before.
+- **Not tried:** a part's instruments changed in its own Layout panel (an empty part from Create new part was made and deleted, never filled), several parts selected with Ctrl or Shift, Open selected with more than one, a part with an instrument change (the tracks of one part come from an `unordered_set`, whose order the web does not follow), the window title (the real app's shows "real-wizard - Piano"; the web's page has its own), removing a system break, and part-only changes other than a break (positions, styles of a part).
+- **Printing and exporting a part** were checked in items 2c and 2c2 (exports), not in this item.
+
 ### Known defects
 
 - Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). Since item 1f the playback options are kept after a reload ("Settings kept between visits").

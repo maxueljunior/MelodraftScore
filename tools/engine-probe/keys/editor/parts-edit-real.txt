@@ -1,0 +1,1 @@
+click:917,70 wait:2500 click:1091,845 wait:3000 click:546,163 wait:1500 shot:flute click:850,468 wait:500 shot:sel key:n key:5 type:gabcde key:esc wait:300 key:enter wait:800 shot:notes click:440,163 wait:1500 click:833,581 wait:500 key:n type:cde key:esc wait:500 shot:score2 click:632,163 wait:1500 shot:piano click:669,163 wait:1500 shot:closed key:ctrl+s wait:3000

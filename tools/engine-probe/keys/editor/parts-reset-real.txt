@@ -1,0 +1,1 @@
+shot:reopened click:917,70 wait:2500 click:1320,393 wait:1200 click:1348,518 wait:1500 shot:resetq click:899,596 wait:1500 click:666,845 wait:1000 click:562,163 wait:1500 shot:reset key:ctrl+s wait:3000
