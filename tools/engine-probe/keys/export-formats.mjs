@@ -90,7 +90,7 @@ const DIALOG = {
 // "File already exists": Replace, Replace all, Skip, Skip all (replace-question.png)
 const QUESTION = { replace: [600, 588], replaceAll: [744, 588], skip: [888, 588], skipAll: [1032, 588] };
 // The dialog's formats, in its order (the real app's, without MP4 video)
-const FORMATS = ['pdf', 'png', 'svg', 'mp3', 'wav', 'ogg', 'flac', 'aac', 'mid', 'musicxml-group', 'brf', 'mei', 'mnx', 'lrc'];
+const FORMATS = ['pdf', 'png', 'svg', 'mp3', 'wav', 'ogg', 'flac', 'aac', 'mp4', 'mid', 'musicxml-group', 'brf', 'mei', 'mnx', 'lrc'];
 const MUSICXML = ['mxl', 'musicxml', 'xml'];
 
 const wait = (page, ms) => page.waitForTimeout(ms);

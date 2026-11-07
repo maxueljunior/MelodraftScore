@@ -28,6 +28,16 @@ mkdir -p "$A/a" && ln -s /probe/overlay "$A/b"
 (cd "$A" && diff -ruN a b > "$OUT/web-patch.diff") || true
 rm -rf "$A"
 
+# FFmpeg and x264, linked into the app for the MP4 video export (item 2c3; build-ffmpeg.sh), as checked out
+FF="${FFMPEG_SRC:-/work/ffmpeg-wasm/src}"
+if [ -d "$FF/ffmpeg/.git" ] && [ -d "$FF/x264/.git" ]; then
+    git -C "$FF/ffmpeg" archive --format=tar --prefix=ffmpeg-n8.1.3/ HEAD | xz -T2 > "$OUT/ffmpeg-n8.1.3.tar.xz"
+    git -C "$FF/x264" archive --format=tar --prefix=x264-b35605a/ HEAD | xz -T2 > "$OUT/x264-b35605a.tar.xz"
+else
+    echo "no FFmpeg and x264 sources in $FF (run build-ffmpeg.sh first)" >&2
+    exit 1
+fi
+
 # The build scripts and the page, without the test fixtures of other tools
 tar -czf "$OUT/web-build.tar.gz" -C / --exclude='probe/keys/*.png' --transform 's,^probe,engine-probe,' probe
 

@@ -97,7 +97,7 @@ const DIALOG = {
 };
 // The progress dialog's Cancel ("Exporting audio…"), from progress.png
 const PROGRESS_CANCEL = JSON.parse(process.env.PROGRESS_CANCEL ?? '[909, 598]');
-const FORMATS = ['pdf', 'png', 'svg', 'mp3', 'wav', 'ogg', 'flac', 'aac', 'mid', 'musicxml-group', 'brf', 'mei', 'mnx', 'lrc'];
+const FORMATS = ['pdf', 'png', 'svg', 'mp3', 'wav', 'ogg', 'flac', 'aac', 'mp4', 'mid', 'musicxml-group', 'brf', 'mei', 'mnx', 'lrc'];
 
 const wait = (page, ms) => page.waitForTimeout(ms);
 const shot = (page, name) => page.screenshot({ path: join(outDir, `${name}.png`) });

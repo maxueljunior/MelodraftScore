@@ -9,11 +9,16 @@ P="$ROOT/.cache/phase0"
 LOG=".cache/phase0/build-$RUN.log"
 cd "$ROOT" || exit 1
 
+# FFmpeg and x264 for the MP4 video export (item 2c3): built once into the volume, then skipped.
+MSYS_NO_PATHCONV=1 docker run --rm --name parity-build --memory="${MEM_LIMIT:-5g}" --memory-swap="${MEM_SWAP_LIMIT:-7g}" -e JOBS="${JOBS:-4}" \
+    -v parity-ms:/work -v "$ROOT/tools/engine-probe:/probe:ro" parity-wasm:1 bash /probe/build-ffmpeg.sh < /dev/null > "$LOG" 2>&1
+echo "ffmpeg docker exit $?" >> "$LOG"
+
 # The memory cap makes a shortage kill one compiler inside the container, not processes on the host.
 MSYS_NO_PATHCONV=1 docker run --rm --name parity-build --memory="${MEM_LIMIT:-5g}" --memory-swap="${MEM_SWAP_LIMIT:-7g}" -e JOBS="${JOBS:-4}" \
     -e EXTRA_LINK_FLAGS="${EXTRA_LINK_FLAGS---profiling-funcs}" \
     -v parity-ms:/work -v "$ROOT/tools/engine-probe:/probe:ro" \
-    parity-wasm:1 bash /probe/build-app-web.sh < /dev/null > "$LOG" 2>&1
+    parity-wasm:1 bash /probe/build-app-web.sh < /dev/null >> "$LOG" 2>&1
 echo "docker exit $?" >> "$LOG"
 
 # The audio engine (MuseAudio.js) is a separate CMake project, as in upstream's CI. It is small:

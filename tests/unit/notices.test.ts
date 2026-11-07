@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildNotices, licenseIds, noticeFromSource, qtLicenseIds, qtRows } from '../../tools/engine-probe/make-notices.mjs';
+import { COMPONENTS, buildNotices, licenseIds, noticeFromSource, qtLicenseIds, qtRows } from '../../tools/engine-probe/make-notices.mjs';
 
 // THIRD-PARTY-NOTICES.txt for the WebAssembly build (item 3): every library with its license text.
 
@@ -55,6 +55,14 @@ describe('make-notices', () => {
     }
     expect(text).not.toContain('License text: GPL-2.0-only');
     expect(text).toContain('Copyright: Copyright (C) Intel');
+  });
+
+  it('lists FFmpeg and x264, linked for the MP4 video export, with their license texts', () => {
+    const ffmpeg = COMPONENTS.find((c) => c.name.startsWith('FFmpeg'));
+    const x264 = COMPONENTS.find((c) => c.name.startsWith('x264'));
+    expect(ffmpeg?.license).toBe('GPL-2.0-or-later');
+    expect(ffmpeg?.files).toContain('../ffmpeg-wasm/src/ffmpeg/COPYING.GPLv2');
+    expect(x264?.files).toContain('../ffmpeg-wasm/src/x264/COPYING');
   });
 
   it('refuses to write the file when a text is missing', () => {

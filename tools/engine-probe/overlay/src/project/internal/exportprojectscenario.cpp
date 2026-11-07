@@ -290,7 +290,8 @@ bool ExportProjectScenario::exportScores(notation::INotationPtrList notations, c
     setViewModes(notations, ViewMode::PAGE);
 
 #ifdef Q_OS_WASM
-    if (isAudioFileSuffix(suffix) && writer->progress()) {
+    // parity overlay: also the video (item 2c3), whose writer on the web ends in the same way
+    if ((isAudioFileSuffix(suffix) || suffix == "mp4") && writer->progress()) {
         exportAudioOnWeb(writer, notations, viewModes, destinationPath, isCreatingOnlyOneFile, isExportingOnlyOneScore,
                          openDestinationFolderOnExport);
         return true;
@@ -453,7 +454,7 @@ void ExportProjectScenario::exportAudioOnWeb(INotationWriterPtr writer, const IN
     const size_t fileCount = run->jobs.size();
     std::weak_ptr<Run> weakRun = run;
 
-    showExportProgress(true);
+    showExportProgress(isAudioFileSuffix(io::suffix(destinationPath))); // "Exporting…" for the video, as the desktop
     m_exportProgress.start();
 
     writerProgress->progressChanged().onReceive(this, [this, weakRun, fileCount](int64_t current, int64_t total,

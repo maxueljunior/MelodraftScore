@@ -1,0 +1,147 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-only
+ * MuseScore-Studio-CLA-applies
+ *
+ * MuseScore Studio
+ * Music Composition & Notation
+ *
+ * Copyright (C) 2021 MuseScore Limited and others
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include <climits>
+#include <memory>
+
+#include "async/asyncable.h"
+
+#include "engraving/style/style.h"
+
+#include "modularity/ioc.h"
+#include "io/ifilesystem.h"
+#include "global/iapplication.h"
+#include "media/ivideoencoderresolver.h"
+#include "../ivideoexportconfiguration.h"
+#include "context/iglobalcontext.h"
+
+#include "project/inotationwriter.h"
+#include "project/inotationwritersregister.h"
+
+class QImage;
+
+namespace muse::draw {
+class Painter;
+}
+
+namespace mu::iex::videoexport {
+class VideoWriter : public project::INotationWriter, public muse::Contextable, public muse::async::Asyncable
+{
+    muse::GlobalInject<IVideoExportConfiguration> configuration;
+    muse::GlobalInject<muse::io::IFileSystem> fileSystem;
+    muse::ContextInject<muse::IApplication> application = { this };
+    muse::ContextInject<muse::media::IVideoEncoderResolver> videoEncodeResolver = { this };
+    muse::ContextInject<project::INotationWritersRegister> writers = { this };
+    muse::ContextInject<context::IGlobalContext> globalContext = { this };
+
+public:
+    explicit VideoWriter(const muse::modularity::ContextPtr& iocCtx)
+        : Contextable(iocCtx) {}
+
+    std::vector<UnitType> supportedUnitTypes() const override;
+    bool supportsUnitType(UnitType unitType) const override;
+
+    muse::Ret write(notation::INotationPtr notation, muse::io::IODevice& device, const Options& options = Options()) override;
+    muse::Ret writeList(const notation::INotationPtrList& notations, muse::io::IODevice& device,
+                        const Options& options = Options()) override;
+
+    muse::Progress* progress() override;
+    void abort() override;
+
+private:
+    struct Config
+    {
+        int width = 1920;
+        int height = 1080;
+        int fps = 24;
+        int bitrate = 800000;
+        float leadingSec = 3.;
+        float trailingSec = 3.;
+        double canvasDpi = 300.0;
+        ViewMode viewMode = ViewMode::PageFull;
+        muse::PointF moveToCenter;
+    };
+
+    Config makeConfig() const;
+
+    void startVideoExport(muse::media::IVideoEncoderPtr encoder, notation::INotationPtr notation, const Config& cfg);
+    void startAudioExport(notation::INotationPtr notation, const muse::io::path_t& audioPath, const Config& cfg);
+
+    void doGenerate(muse::media::IVideoEncoderPtr encoder, notation::INotationPtr notation, const Config& config);
+
+    //! parity overlay: fromFrame and toFrame, so that the web can make the frames a few at a time
+    //! (on the desktop, all of them at once, in another thread); pagesEnded says the score ran out of pages
+    bool generateLeadingFrames(muse::media::IVideoEncoderPtr encoder, notation::INotationPtr notation, muse::draw::Painter& painter,
+                               QImage& frame, const Config& config, int totalFrameCount, int fromFrame = 0, int toFrame = INT_MAX);
+
+    bool generateScoreFrames(muse::media::IVideoEncoderPtr encoder, notation::INotationPtr notation, muse::draw::Painter& painter,
+                             QImage& frame, const Config& config, float totalPlayTimeSec, int leadingFrameCount, int totalFrameCount,
+                             int fromFrame = 0, int toFrame = INT_MAX, bool* pagesEnded = nullptr);
+
+    bool generateTrailingFrames(muse::media::IVideoEncoderPtr encoder, const Config& config);
+
+    struct ScoreRestoreData
+    {
+        engraving::MStyle style;
+        engraving::LayoutMode layoutMode = engraving::LayoutMode::PAGE;
+
+        bool showFrames = true;
+        bool showInstrumentNames = true;
+        bool showInvisible = true;
+        bool showPageborders = false;
+        bool showUnprintable = true;
+        bool showVBox = true;
+    };
+
+    std::optional<ScoreRestoreData> prepareScore(notation::INotationPtr notation, Config& config);
+    void restoreScore(notation::INotationPtr notation, const ScoreRestoreData& data);
+
+    muse::Progress m_progress;
+    bool m_abort = false;
+    bool m_isCompleted = false;
+    muse::Ret m_writeRet;
+
+    project::INotationWriterPtr m_audioWriter;
+    bool m_audioCompleted = false;
+    muse::Ret m_audioRet;
+
+#ifdef Q_OS_WASM
+    //! parity overlay: on the web there is one thread, and a page can't wait: write() starts the export
+    //! and returns, the frames are made a few at a time between the page's tasks (webStep), the audio
+    //! comes from the audio engine meanwhile, and progress()->finished() says when the file is done
+    //! (ExportProjectScenario waits for it, as for the audio formats).
+    struct WebRun;
+    std::shared_ptr<WebRun> m_webRun;
+
+    muse::Ret startOnWeb(muse::media::IVideoEncoderPtr encoder, notation::INotationPtr notation, const Config& config,
+                         const muse::io::path_t& finalPath, const muse::io::path_t& tempAudioPath, bool withAudio);
+    void webStep();
+    void webFinishIfDone();
+    void webCleanUp(bool removeFiles);
+    //! the desktop returns an error from write(), and exportScores asks "Do you want to retry?" with a
+    //! question that waits, which stops the app on the web: so the error comes through finished()
+    muse::Ret webFailLater();
+#endif
+};
+}

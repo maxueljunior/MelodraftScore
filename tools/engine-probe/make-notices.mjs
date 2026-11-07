@@ -49,6 +49,17 @@ export const COMPONENTS = [
   { name: 'Third-Party Modified Version of the Fraunhofer FDK AAC Codec Library for Android (AAC export)', version: '2.0.3', license: 'FDK-AAC', where: 'audio',
     files: ['src/framework/audio/thirdparty/fdk-aac/fdk-aac-2.0.3/NOTICE'],
     note: 'No patent license comes with this library (section 3 of its license). Changes by MuseScore, if any, are in its source in the MuseScore tree.' },
+  // MP4 video export (item 2c3): the desktop app loads the user's FFmpeg; the web app links its own copy
+  // (build-ffmpeg.sh, sources in /work/ffmpeg-wasm/src, next to the tree)
+  { name: 'FFmpeg (libavformat, libavcodec, libavutil, libswscale, libswresample; MP4 video export)', version: '8.1.3 (tag n8.1.3), configured with --enable-gpl',
+    license: 'GPL-2.0-or-later', where: 'app', files: ['../ffmpeg-wasm/src/ffmpeg/LICENSE.md', '../ffmpeg-wasm/src/ffmpeg/CREDITS', '../ffmpeg-wasm/src/ffmpeg/COPYING.GPLv2'],
+    note: 'Built with only what the video export uses (see build-ffmpeg.sh in source/web-build.tar.gz). Used under GPL-3.0, as version 2 "or any later version" allows.' },
+  { name: 'x264 (the H.264 encoder of the MP4 video export)', version: 'core 165 r3222 (commit b35605a, the "stable" branch)', license: 'GPL-2.0-or-later', where: 'app',
+    files: ['../ffmpeg-wasm/src/x264/AUTHORS', '../ffmpeg-wasm/src/x264/COPYING'],
+    note: 'Used under GPL-3.0, as version 2 "or any later version" allows. No patent license for H.264 comes with it.' },
+  { name: 'Muse Sans Medium (the title of the MP4 video export)', version: '1.014 (from the MuseScore tree, src/importexport/videoexport/internal/resources)', license: 'not stated in the font',
+    where: 'app', files: [],
+    note: 'The font says "(c) 2018 LLC Contrast Foundry (LLC CoFo). All rights reserved." MuseScore Studio 4.7.6 carries it inside the desktop app in the same way.' },
   // Fonts, all inside the .wasm (src/engraving/data/fonts/*.qrc, src/app and src/framework/ui)
   { name: 'Bravura and Bravura Text', version: 'from the MuseScore tree', license: 'OFL-1.1', where: 'app', files: ['fonts/bravura/LICENSE.txt'] },
   { name: 'Campania', version: 'from the MuseScore tree', license: 'OFL-1.1', where: 'app', files: ['fonts/campania/LICENSE'] },

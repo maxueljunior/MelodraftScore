@@ -193,7 +193,9 @@ if(BUILD_CONFIGURATION STREQUAL "APP-WEB")
     set(MUE_BUILD_IMPEXP_IMAGESEXPORT_MODULE ON)
     set(MUE_BUILD_IMPEXP_GUITARPRO_MODULE ON)
     set(MUE_BUILD_IMPEXP_MEI_MODULE ON)
-    set(MUE_BUILD_IMPEXP_VIDEOEXPORT_MODULE OFF)
+    # parity overlay: on for File > Export > MP4 video (item 2c3). The desktop loads the user's FFmpeg DLLs;
+    # here FFmpeg and x264 are linked into the app (build-ffmpeg.sh, src/framework/media/CMakeLists.txt).
+    set(MUE_BUILD_IMPEXP_VIDEOEXPORT_MODULE ON)
     set(MUE_BUILD_IMPEXP_TABLEDIT_MODULE ON)
     set(MUE_BUILD_IMPEXP_LYRICS_MODULE ON)
 
