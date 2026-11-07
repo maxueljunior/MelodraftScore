@@ -157,7 +157,11 @@ if(BUILD_CONFIGURATION STREQUAL "APP-WEB")
     set(MUSE_MODULE_VST OFF)
     set(MUSE_MODULE_AUTOBOT OFF)
     set(MUSE_MODULE_CLOUD OFF)
-    set(MUSE_MODULE_LANGUAGES OFF)
+    # parity overlay: on, so the app shows its texts through the translation for the user's language,
+    # as the desktop app does (musescore_en_US.qm and instruments_en_US.qm on an English system: "32
+    # measures", not the source "32 measure(s)"). The page puts the language's files into the file
+    # system before main() (distr/localefiles.js); languagesservice.cpp reads them from there.
+    set(MUSE_MODULE_LANGUAGES ON)
     set(MUSE_MODULE_LEARN OFF)
     set(MUSE_MODULE_MULTIWINDOWS OFF)
     set(MUSE_MODULE_EXTENSIONS OFF)

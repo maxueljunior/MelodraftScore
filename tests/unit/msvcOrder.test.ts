@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { insertOrder, newScoreOrder } from '../../tools/engine-probe/msvc-order-check.mjs';
+import { changesOrder, insertOrder, newScoreOrder } from '../../tools/engine-probe/msvc-order-check.mjs';
 
 // What the real MuseScore Studio 4.7.6 (built with MSVC) wrote in audiosettings.json, 2026-11-05.
 // The WebAssembly version writes its tracks in the same order (overlay projectaudiosettings.cpp).
@@ -18,5 +18,17 @@ describe('order of tracks in audiosettings.json, as the real app writes it', () 
     expect(insertOrder(['2/violoncello', '999/metronome', '1/flute'])).toEqual(['999/metronome', '2/violoncello', '1/flute']);
     expect(insertOrder(['1/flute', '999/metronome'])).toEqual(['1/flute', '999/metronome']);
     expect(insertOrder(['999/metronome', '1/flute'])).toEqual(['999/metronome', '1/flute']);
+  });
+
+  // tests/fixtures/editor/real-instruments.mscz (item 5a): real-wizard.mscz opened, Violin added, then
+  // the Flute replaced by an Oboe. The Violin went in while the Flute was still there (same bucket,
+  // before it); the Oboe after the Flute was gone.
+  it('follows the real sequence of inserts and erases (item 5f)', () => {
+    const changes = ['999/metronome', '1/flute', '2/piano', '3/violin', '-1/flute', '1/oboe'];
+    expect(changesOrder(changes)).toEqual(['999/metronome', '3/violin', '2/piano', '1/oboe']);
+    // The earlier model (file order, then the tracks there now by part id) gave another order
+    expect(insertOrder(['999/metronome', '2/piano', '1/oboe', '3/violin'])).toEqual(['999/metronome', '2/piano', '1/oboe', '3/violin']);
+    // real-instrchange.mscz: the Oboe of an instrument change added after the file's tracks
+    expect(changesOrder(['999/metronome', '1/flute', '2/piano', '1/oboe'])).toEqual(['999/metronome', '1/flute', '2/piano', '1/oboe']);
   });
 });

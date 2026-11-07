@@ -24,6 +24,8 @@
 
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "modularity/ioc.h"
 #include "playback/iplaybackconfiguration.h"
@@ -115,7 +117,12 @@ private:
 
 #ifdef Q_OS_WASM
     std::vector<engraving::InstrumentTrackId> tracksInWriteOrder() const;
+    //! The tracks read from the file, in the file's order
     std::vector<engraving::InstrumentTrackId> m_tracksReadOrder;
+    //! The tracks added when a project without audio settings was first loaded
+    std::vector<engraving::InstrumentTrackId> m_tracksFirstAdded;
+    //! The tracks added (true) and removed (false) after that, in the order it happened
+    std::vector<std::pair<engraving::InstrumentTrackId, bool> > m_trackChanges;
 #endif
 
     muse::audio::AudioOutputParams m_masterOutputParams;

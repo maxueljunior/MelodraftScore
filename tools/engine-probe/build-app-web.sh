@@ -40,5 +40,21 @@ cmake .. -GNinja \
 date -u +"configured %FT%TZ"
 ninja -k 0 -j "$JOBS"
 echo "ninja exit $?"
+
+# The translations (item 5f). The web configuration doesn't run lrelease (QT_ADD_LINGUISTTOOLS is off),
+# so the .qm files are made here with the host Qt's lrelease, from the tag's share/locale, the same
+# files as the desktop app's locale folder (checked byte for byte for en_US and en_GB). The page
+# downloads only the user's language (distr/localefiles.js). LOCALES lists the languages put in the
+# package; the others come with Preferences > Language (item 2e).
+LOCALES="${LOCALES:-en_GB en_US}"
+mkdir -p /work/ms/build.artifacts/locale
+cp /work/ms/share/locale/languages.json /work/ms/build.artifacts/locale/
+for code in $LOCALES; do
+    for resource in musescore instruments; do
+        "${QT_HOST_PATH:-/opt/qt/6.10.2/gcc_64}/bin/lrelease" -silent "/work/ms/share/locale/${resource}_${code}.ts" \
+            -qm "/work/ms/build.artifacts/locale/${resource}_${code}.qm" 2>/dev/null || echo "lrelease failed: ${resource}_${code}"
+    done
+done
+ls -la /work/ms/build.artifacts/locale
 date -u +"end %FT%TZ"
 find . -maxdepth 4 \( -name '*.wasm' -o -name 'MuseScoreStudio.js' \) -exec ls -la {} \;

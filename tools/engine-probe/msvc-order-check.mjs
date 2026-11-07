@@ -20,6 +20,19 @@ export function insertOrder(ids) {
   return map.ids();
 }
 
+/**
+ * MSVC's order after a sequence of changes to the map: an id inserts it, "-id" erases it (item 5f;
+ * the web replays the changes the same way, overlay projectaudiosettings.cpp).
+ */
+export function changesOrder(changes) {
+  const map = new MsvcHashOrder();
+  for (const change of changes) {
+    if (change.startsWith('-')) map.erase(change.slice(1));
+    else map.insert(key(change));
+  }
+  return map.ids();
+}
+
 /** The order the real app writes for a new score whose tracks are, in score order, `logical`. */
 export function newScoreOrder(logical) {
   return insertOrder([...logical.filter(isMetronome), ...logical.filter((id) => !isMetronome(id))]);

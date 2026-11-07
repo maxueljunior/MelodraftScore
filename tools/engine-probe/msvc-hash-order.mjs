@@ -44,6 +44,8 @@ export class MsvcHashOrder {
     const first = this.list.findIndex((k) => this.bucketOf(k) === b);
     if (first < 0) this.list.push(key); else this.list.splice(first, 0, key);
   }
+  // An erase takes the key out of the list (and out of its bucket's run); the buckets never shrink.
+  erase(id) { this.list = this.list.filter((k) => k.id !== id); }
   ids() { return this.list.map((k) => k.id); }
 }
 

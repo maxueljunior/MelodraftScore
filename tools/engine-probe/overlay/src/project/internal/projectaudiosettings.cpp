@@ -90,88 +90,120 @@ uint64_t msvcTrackHash(const InstrumentTrackId& id)
     return h1 ^ (h2 << 1);
 }
 
-std::vector<InstrumentTrackId> msvcUnorderedMapOrder(const std::vector<InstrumentTrackId>& inserts)
+//! MSVC's std::unordered_map list, for a sequence of inserts and erases. An erase takes the key out of
+//! the list; the buckets never shrink.
+class MsvcUnorderedMapOrder
 {
-    uint64_t buckets = 8;
-    std::vector<InstrumentTrackId> list;
-    std::vector<uint64_t> hashes;
+public:
+    const std::vector<InstrumentTrackId>& list() const { return m_list; }
 
-    auto bucketOf = [&buckets](uint64_t hash) { return hash & (buckets - 1); };
-
-    for (const InstrumentTrackId& id : inserts) {
-        if (std::find(list.begin(), list.end(), id) != list.end()) {
-            continue;
+    void insert(const InstrumentTrackId& id)
+    {
+        if (std::find(m_list.begin(), m_list.end(), id) != m_list.end()) {
+            return;
         }
 
-        if (list.size() + 1 > buckets) {
-            buckets = buckets < 512 ? buckets * 8 : buckets * 2;
+        if (m_list.size() + 1 > m_buckets) {
+            m_buckets = m_buckets < 512 ? m_buckets * 8 : m_buckets * 2;
 
             std::vector<InstrumentTrackId> rehashed;
             std::vector<uint64_t> rehashedHashes;
-            for (size_t i = 0; i < list.size(); ++i) {
-                const uint64_t bucket = bucketOf(hashes[i]);
+            for (size_t i = 0; i < m_list.size(); ++i) {
+                const uint64_t bucket = bucketOf(m_hashes[i]);
                 size_t at = rehashed.size();
                 for (size_t j = 0; j < rehashed.size(); ++j) {
                     if (bucketOf(rehashedHashes[j]) == bucket) {
                         at = j + 1;
                     }
                 }
-                rehashed.insert(rehashed.begin() + at, list[i]);
-                rehashedHashes.insert(rehashedHashes.begin() + at, hashes[i]);
+                rehashed.insert(rehashed.begin() + at, m_list[i]);
+                rehashedHashes.insert(rehashedHashes.begin() + at, m_hashes[i]);
             }
-            list.swap(rehashed);
-            hashes.swap(rehashedHashes);
+            m_list.swap(rehashed);
+            m_hashes.swap(rehashedHashes);
         }
 
         const uint64_t hash = msvcTrackHash(id);
         const uint64_t bucket = bucketOf(hash);
-        size_t at = list.size();
-        for (size_t j = 0; j < list.size(); ++j) {
-            if (bucketOf(hashes[j]) == bucket) {
+        size_t at = m_list.size();
+        for (size_t j = 0; j < m_list.size(); ++j) {
+            if (bucketOf(m_hashes[j]) == bucket) {
                 at = j;
                 break;
             }
         }
-        list.insert(list.begin() + at, id);
-        hashes.insert(hashes.begin() + at, hash);
+        m_list.insert(m_list.begin() + at, id);
+        m_hashes.insert(m_hashes.begin() + at, hash);
     }
 
-    return list;
-}
+    void erase(const InstrumentTrackId& id)
+    {
+        auto it = std::find(m_list.begin(), m_list.end(), id);
+        if (it != m_list.end()) {
+            m_hashes.erase(m_hashes.begin() + (it - m_list.begin()));
+            m_list.erase(it);
+        }
+    }
+
+private:
+    uint64_t bucketOf(uint64_t hash) const { return hash & (m_buckets - 1); }
+
+    uint64_t m_buckets = 8;
+    std::vector<InstrumentTrackId> m_list;
+    std::vector<uint64_t> m_hashes;
+};
 }
 
-//! The order in which the real app would list the tracks: those read from the file in the file's
-//! order, then the ones added since. For a new score, five files saved by the real app fit this:
-//! the metronome first, then the tracks in score order. Score order isn't known here; part ids are
-//! given in score order when a score is made, so they stand in for it, with a part's chord symbols
-//! after its instruments.
+//! The order in which the real app would list the tracks, by replaying how its map changed: the tracks
+//! read from the file, in the file's order; then, for a project that had no audio settings, the tracks
+//! added when it was first loaded; then each track added or removed since, in the order it happened
+//! (item 5f: a Violin added and the Flute replaced by an Oboe give metronome, violin, piano, oboe in the
+//! real app, because the Violin went in while the Flute was still there).
+//! The tracks of the first load are added in the order of an std::unordered_set (setupSequenceTracks),
+//! which is another one on the web. For those, five files saved by the real app fit the metronome
+//! first, then the tracks in score order. Score order isn't known here; part ids are given in score
+//! order when a score is made, so they stand in for it, with a part's chord symbols after its
+//! instruments.
 std::vector<InstrumentTrackId> ProjectAudioSettings::tracksInWriteOrder() const
 {
-    std::vector<InstrumentTrackId> inserts;
+    MsvcUnorderedMapOrder order;
     for (const InstrumentTrackId& id : m_tracksReadOrder) {
-        if (muse::contains(m_trackInputParamsMap, id) && std::find(inserts.begin(), inserts.end(), id) == inserts.end()) {
-            inserts.push_back(id);
-        }
+        order.insert(id);
     }
 
-    std::vector<InstrumentTrackId> added;
-    for (const auto& pair : m_trackInputParamsMap) {
-        if (std::find(inserts.begin(), inserts.end(), pair.first) == inserts.end()) {
-            added.push_back(pair.first);
-        }
-    }
-
+    std::vector<InstrumentTrackId> firstAdded = m_tracksFirstAdded;
     auto rank = [](const InstrumentTrackId& id) {
         const bool isMetronome = id.partId.toUint64() == 999 && id.instrumentId == u"metronome";
         const bool isChordSymbols = id.instrumentId == u"chord_symbols";
         return std::make_tuple(isMetronome ? 0 : 1, id.partId.toUint64(), isChordSymbols ? 1 : 0);
     };
-    std::stable_sort(added.begin(), added.end(), [&rank](const InstrumentTrackId& a, const InstrumentTrackId& b) {
+    std::stable_sort(firstAdded.begin(), firstAdded.end(), [&rank](const InstrumentTrackId& a, const InstrumentTrackId& b) {
         return rank(a) < rank(b);
     });
+    for (const InstrumentTrackId& id : firstAdded) {
+        order.insert(id);
+    }
 
-    inserts.insert(inserts.end(), added.begin(), added.end());
-    return msvcUnorderedMapOrder(inserts);
+    for (const auto& change : m_trackChanges) {
+        if (change.second) {
+            order.insert(change.first);
+        } else {
+            order.erase(change.first);
+        }
+    }
+
+    std::vector<InstrumentTrackId> result;
+    for (const InstrumentTrackId& id : order.list()) {
+        if (muse::contains(m_trackInputParamsMap, id)) {
+            result.push_back(id);
+        }
+    }
+    for (const auto& pair : m_trackInputParamsMap) {
+        if (std::find(result.begin(), result.end(), pair.first) == result.end()) {
+            result.push_back(pair.first);
+        }
+    }
+    return result;
 }
 
 #endif
@@ -264,6 +296,16 @@ void ProjectAudioSettings::setTrackInputParams(const InstrumentTrackId& partId, 
         return;
     }
 
+#ifdef Q_OS_WASM
+    if (it == m_trackInputParamsMap.end()) {
+        //! Not notifying: the first load of a project that had no audio settings (PlaybackController)
+        if (notifySettingsChanged) {
+            m_trackChanges.emplace_back(partId, true);
+        } else {
+            m_tracksFirstAdded.push_back(partId);
+        }
+    }
+#endif
     m_trackInputParamsMap.insert_or_assign(partId, params);
     m_trackInputParamsChanged.send(partId);
 
@@ -282,6 +324,9 @@ void ProjectAudioSettings::clearTrackInputParams()
     while (it != m_trackInputParamsMap.end()) {
         InstrumentTrackId id = it->first;
         it = m_trackInputParamsMap.erase(it);
+#ifdef Q_OS_WASM
+        m_trackChanges.emplace_back(id, false);
+#endif
         m_trackInputParamsChanged.send(id);
     }
 
@@ -363,6 +408,9 @@ void ProjectAudioSettings::removeTrackParams(const InstrumentTrackId& partId)
     auto inSearch = m_trackInputParamsMap.find(partId);
     if (inSearch != m_trackInputParamsMap.end()) {
         m_trackInputParamsMap.erase(inSearch);
+#ifdef Q_OS_WASM
+        m_trackChanges.emplace_back(partId, false);
+#endif
         m_trackInputParamsChanged.send(partId);
         m_settingsChanged.notify();
     }

@@ -3,6 +3,7 @@ import qtLoad from "./qtloader.js";
 import AudioDriver from "./audiodriver.js";
 import { forgetOldFetchCopies, keepFiles, restoreKeptFiles } from "./keptfiles.js";
 import { createUserSoundFonts, openIndexedDbStore, userSoundFontName, userSoundFontUrl } from "./usersoundfonts.js";
+import { fetchLocaleFiles, writeLocaleFiles } from "./localefiles.js";
 
 // parity overlay: the settings file (MuseScore4.ini) is kept between visits (keptfiles.js).
 // It is put back before the app's main() runs, and kept again each time the app writes it.
@@ -31,6 +32,33 @@ function setupKeptFiles(Module)
             console.error("[js] could not restore the kept files:", error);
         }
     }];
+}
+
+// parity overlay: the translation of the user's language (localefiles.js). Its files are downloaded
+// before the app is loaded, as Qt's own "preload" files are, and written into the file system before
+// main(), where the app's LanguagesService reads them as the desktop app reads its locale folder.
+async function setupLocaleFiles(Module)
+{
+    let storage = null;
+    try {
+        storage = globalThis.localStorage ?? null;
+    } catch (error) {
+        storage = null;
+    }
+    const systemLanguages = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language];
+    const locale = await fetchLocaleFiles({ fetch: (url) => fetch(url), storage: storage, systemLanguages: systemLanguages });
+    console.log("[js] language:", locale.code || "none", "from", systemLanguages.join(","),
+                locale.errors.length ? "(" + locale.errors.join("; ") + ")" : "");
+
+    Module.preRun = Module.preRun || [];
+    Module.preRun.push(function(instance) {
+        try {
+            const written = writeLocaleFiles(instance.FS, locale.files);
+            console.log("[js] locale files:", written.length ? written.join(", ") : "none");
+        } catch (error) {
+            console.error("[js] could not write the locale files:", error);
+        }
+    });
 }
 
 function setupInternalCallbacks(Module) {
@@ -321,6 +349,7 @@ const MuImpl = {
         console.info("STEP 0.2: End setupInternalCallbacks")
         setupKeptFiles(this.Module);
         setupUserSoundFonts(this.Module);
+        await setupLocaleFiles(this.Module);
 
         this.Module = await qtLoad(this.Module);
         console.info("STEP 0.3: End load main module")
