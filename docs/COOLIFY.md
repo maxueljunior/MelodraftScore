@@ -28,7 +28,7 @@ O build (o `.wasm` tem 82 MB) não fica no Git, então o Coolify não consegue m
    | Domains | `https://<seu domínio>` (com o DNS apontando para o servidor) |
 
 6. Em **Advanced**, desmarque **Enable gzip compression**. O site já manda os arquivos compactados; com a opção ligada ele funciona, mas os downloads do código-fonte vêm sem o tamanho total.
-7. **Health check:** ligado, caminho `/`, porta `8080`.
+7. **Health check:** ligado, host `127.0.0.1` (não `localhost`: no contêiner, `localhost` vira `::1`, e o servidor só escuta em IPv4; com `localhost` o teste falha e o Coolify desfaz o deploy), caminho `/`, porta `8080`.
 8. **Deploy.** No log deve aparecer `WebAssembly version: http://0.0.0.0:8080`.
 
 ## Conferir
