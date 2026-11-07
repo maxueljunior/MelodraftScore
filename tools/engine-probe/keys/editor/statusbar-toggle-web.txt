@@ -1,0 +1,18 @@
+# Status bar (item 5e): View > Toolbars > Status bar hides it, the menu then shows it unchecked, and the
+# same item shows it again. The same as statusbar-toggle-real.txt.
+open:tests/fixtures/editor/real-wizard.mscz
+click:97,55
+wait:800
+move:168,507
+wait:1000
+click:402,571
+wait:1500
+shot:hidden
+click:97,55
+wait:800
+move:168,507
+wait:1000
+shot:hidden-menu
+click:402,571
+wait:1500
+shot:shown

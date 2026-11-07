@@ -66,6 +66,7 @@ void ApplicationActionController::init()
 
     //! NOTE The desktop toggles its dock panels in the dock window; the web shell keeps them in WebPanelsState.
     dispatcher()->reg(this, ActionCode("toggle-mixer"), []() { WebPanelsState::instance().toggle(MIXER_PANEL_NAME); });
+    dispatcher()->reg(this, ActionCode("toggle-statusbar"), []() { WebPanelsState::instance().toggle(NOTATION_STATUSBAR_NAME); });
     dispatcher()->reg(this, ActionCode("dock-set-open"), [](const ActionData& args) {
         if (args.count() >= 2) {
             WebPanelsState::instance().setOpen(args.arg<QString>(0), args.arg<bool>(1));

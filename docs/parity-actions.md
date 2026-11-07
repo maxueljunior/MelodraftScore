@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**108 de 518 feitas.**
+**118 de 518 feitas.**
 
 ## Notação (416)
 
@@ -82,10 +82,10 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [ ] `copy-lyrics-to-clipboard` Copy &lyrics to clipboard
 - [ ] `del-empty-measures` Remove empty trailing meas&ures
 - [x] `parts` Parts — só WebAssembly (item 5d: Open all, Open selected, Create new part, Duplicate, Rename, Reset e Delete, com as perguntas; cada parte do arquivo salvo igual à do app real)
-- [ ] `view-mode-page` Page view
+- [x] `view-mode-page` Page view — só WebAssembly
 - [ ] `view-mode-float` Floating
-- [ ] `view-mode-continuous` Continuous view (horizontal)
-- [ ] `view-mode-single` Continuous view (vertical)
+- [x] `view-mode-continuous` Continuous view (horizontal) — só WebAssembly
+- [x] `view-mode-single` Continuous view (vertical) — só WebAssembly
 - [x] `find` &Find / Go to
 - [ ] `staff-properties` Staff/Part properties…
 - [ ] `staff-text-properties` Staff text properties…
@@ -240,12 +240,12 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [ ] `reset-beammode` Reset &beams
 - [ ] `reset` Reset s&hapes and positions
 - [ ] `reset-to-default-layout` Reset entire score to &default layout
-- [ ] `zoomin` Zoom in
-- [ ] `zoomout` Zoom out
-- [ ] `zoom100` Zoom to 100%
-- [ ] `zoom-page-width` Zoom to page width
-- [ ] `zoom-whole-page` Zoom to whole page
-- [ ] `zoom-two-pages` Zoom to two pages
+- [x] `zoomin` Zoom in — só WebAssembly
+- [x] `zoomout` Zoom out — só WebAssembly
+- [x] `zoom100` Zoom to 100% — só WebAssembly
+- [x] `zoom-page-width` Zoom to page width — só WebAssembly
+- [x] `zoom-whole-page` Zoom to whole page — só WebAssembly
+- [x] `zoom-two-pages` Zoom to two pages — só WebAssembly
 - [ ] `get-location` Accessibility: Get location
 - [ ] `edit-element` Edit element
 - [ ] `select-prev-measure` Select to beginning of measure
@@ -450,7 +450,7 @@ Fonte: `src/appshell/internal/applicationuiactions.cpp`
 - [x] `toggle-mixer` Mixer — só WebAssembly (pelo menu View, `F10` e o botão da barra; canais, seções, menus e sons comparados com o app real; o painel não pode ser redimensionado nem desacoplado)
 - [ ] `toggle-piano-keyboard` Piano &keyboard
 - [ ] `toggle-scorecmp-tool` Score comparison tool
-- [ ] `toggle-statusbar` &Status bar
+- [x] `toggle-statusbar` &Status bar — só WebAssembly
 - [ ] `preference-dialog` &Preferences…
 - [x] `copy` &Copy — só WebAssembly
 - [x] `cut` Cu&t — só WebAssembly

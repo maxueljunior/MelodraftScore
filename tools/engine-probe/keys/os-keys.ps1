@@ -2,7 +2,7 @@
 # browser's own dialogs, which a page's scripts and Playwright can't reach (print-dialog.mjs).
 # Does nothing, and exits 2, if the window in front has a title that doesn't match <titleRegex>.
 # Keys: esc, enter, tab, space, home, f1 to f12, ctrl+p and other letters with ctrl/shift/alt, separated by spaces.
-# Also, for typing text (item 5c): minus, comma, period, semicolon, backspace, left, right, up, down and the
+# Also, for typing text (item 5c): minus, equal, comma, period, semicolon, backspace, left, right, up, down and the
 # keys by their Windows names oem1, oem4 and oem7 (on a Brazilian ABNT2 keyboard: ç, the acute and the tilde,
 # both dead keys); char:<c> types one character as itself, whatever the layout (SendInput with
 # KEYEVENTF_UNICODE); layout:<KLID> switches the keyboard layout of the window in front, such as
@@ -34,7 +34,7 @@ $title = [K]::Title()
 if ($title -notmatch $titleRegex) { 'not the expected window: nothing pressed'; exit 2 }
 if ($shot -ne 'none') { [K]::Screen($shot) }
 $VK = @{ ctrl = 0x11; shift = 0x10; alt = 0x12; esc = 0x1B; enter = 0x0D; tab = 0x09; space = 0x20; home = 0x24
-  minus = 0xBD; comma = 0xBC; period = 0xBE; semicolon = 0xBA; oem1 = 0xBA; oem4 = 0xDB; oem7 = 0xDE
+  minus = 0xBD; equal = 0xBB; comma = 0xBC; period = 0xBE; semicolon = 0xBA; oem1 = 0xBA; oem4 = 0xDB; oem7 = 0xDE
   backspace = 0x08; left = 0x25; up = 0x26; right = 0x27; down = 0x28 }
 for ($f = 1; $f -le 12; $f++) { $VK["f$f"] = 0x6F + $f }
 foreach ($token in ($keys -split ' ' | Where-Object { $_ })) {

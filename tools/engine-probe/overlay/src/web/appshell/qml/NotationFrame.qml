@@ -119,7 +119,7 @@ Item {
 
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.bottom: parent.bottom
+        anchors.bottom: statusBar.top
 
         visible: panelsModel.isMixerOpen
         // As DockPanel's resize(): the mixer gets its content's height, within the desktop's 100 to
@@ -236,4 +236,26 @@ Item {
         }
     }
 
+    //! NOTE The desktop's status bar (DockStatusBar in NotationPage.qml): 28 px at the very bottom,
+    //! across the whole window, under the horizontal panels, with the dock separator above it.
+    //! View > Toolbars > Status bar ("toggle-statusbar") shows and hides it (WebPanelsState).
+    Rectangle {
+        id: statusBar
+
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+
+        visible: panelsModel.isStatusBarOpen
+        height: visible ? 28 + 1 : 0
+
+        color: ui.theme.backgroundPrimaryColor
+
+        SeparatorLine { anchors.top: parent.top }
+
+        NotationStatusBar {
+            anchors.fill: parent
+            anchors.topMargin: 1
+        }
+    }
 }

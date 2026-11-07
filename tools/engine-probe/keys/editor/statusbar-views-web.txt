@@ -1,0 +1,37 @@
+# Status bar (item 5e): Continuous view (vertical), Page view again, the zoom menu's Page width, Whole
+# page and Two pages, Ctrl+0, then Continuous view (vertical) and Ctrl+S. The same as statusbar-views-real.txt.
+open:tests/fixtures/editor/real-wizard.mscz
+click:1400,986
+wait:1000
+click:1469,951
+wait:2000
+shot:vertical
+click:1400,986
+wait:1000
+shot:vertical-menu
+click:1421,887
+wait:2000
+shot:page
+click:1585,986
+wait:1000
+click:1495,887
+wait:1500
+shot:pagewidth
+click:1585,986
+wait:1000
+click:1497,919
+wait:1500
+shot:wholepage
+click:1585,986
+wait:1000
+click:1493,951
+wait:1500
+shot:twopages
+key:Control+0
+wait:1500
+shot:zoom100
+click:1400,986
+wait:1000
+click:1469,951
+wait:2000
+save:statusbar-views

@@ -34,11 +34,13 @@ class WebPanelsModel : public QObject, public muse::async::Asyncable
     Q_OBJECT
 
     Q_PROPERTY(bool isMixerOpen READ isMixerOpen NOTIFY openChanged)
+    Q_PROPERTY(bool isStatusBarOpen READ isStatusBarOpen NOTIFY openChanged)
 
 public:
     explicit WebPanelsModel(QObject* parent = nullptr);
 
     bool isMixerOpen() const;
+    bool isStatusBarOpen() const;
 
 signals:
     void openChanged();

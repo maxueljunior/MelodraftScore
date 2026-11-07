@@ -1,0 +1,37 @@
+# Status bar (item 5e): on real-wizard.mscz, the first rest of the Flute clicked (its description in the
+# status bar); Concert pitch; Page view > Continuous view (horizontal); zoom in; zoom out twice; the zoom
+# menu, 50%; View > Toolbars shown; Ctrl+S. The same as statusbar-real.txt.
+open:tests/fixtures/editor/real-wizard.mscz
+click:721,375
+wait:800
+shot:sb-rest
+click:1285,986
+wait:1000
+shot:sb-concert
+click:1395,986
+wait:1000
+click:1476,919
+wait:2000
+shot:sb-continuous
+click:1508,986
+wait:1000
+shot:sb-zoomin
+click:1474,986
+wait:600
+click:1474,986
+wait:1000
+shot:sb-zoomout
+click:1585,986
+wait:1000
+click:1475,631
+wait:1500
+shot:sb-zoom50
+click:97,55
+wait:800
+move:168,507
+wait:1000
+shot:sb-toolbars
+key:Escape
+key:Escape
+wait:500
+save:statusbar

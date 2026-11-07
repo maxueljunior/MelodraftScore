@@ -46,6 +46,11 @@ bool WebPanelsModel::isMixerOpen() const
     return WebPanelsState::instance().isOpen(MIXER_PANEL_NAME);
 }
 
+bool WebPanelsModel::isStatusBarOpen() const
+{
+    return WebPanelsState::instance().isOpen(NOTATION_STATUSBAR_NAME);
+}
+
 WebDockMenuModel::WebDockMenuModel(QObject* parent)
     : AbstractMenuModel(parent)
 {

@@ -1169,6 +1169,39 @@ What is different, or not compared:
 - **Not tried:** a part's instruments changed in its own Layout panel (an empty part from Create new part was made and deleted, never filled), several parts selected with Ctrl or Shift, Open selected with more than one, a part with an instrument change (the tracks of one part come from an `unordered_set`, whose order the web does not follow), the window title (the real app's shows "real-wizard - Piano"; the web's page has its own), removing a system break, and part-only changes other than a break (positions, styles of a part).
 - **Printing and exporting a part** were checked in items 2c and 2c2 (exports), not in this item.
 
+### The basic editor, part 5: the status bar (2026-11-07)
+
+**Status: item 5e. The web now has the desktop's status bar at the bottom of the window: the description of the selection, Concert pitch, the view mode menu and the zoom controls, 28 px high, across the whole window under the mixer, with the dock separator above it, and View > Toolbars > Status bar shows and hides it with its check mark. With the same clicks and keys as the real app, the saved files are identical in 2 of 2 flows, and on screen the two behave the same.** Only the Workspace button is left out (no workspaces on the web yet, item 2f). The app was rebuilt.
+
+**What was missing [run, built].** Upstream's web target has no status bar in its window (`src/web/appshell/qml/NotationFrame.qml`); it compiles an older copy of the model (`src/web/appshell/view/notationstatusbarmodel.cpp`) but nothing used it, and `toggle-statusbar` was in the View menu with nothing to run it. Now:
+
+- `overlay/src/web/appshell/qml/NotationStatusBar.qml` is the desktop's `src/appshell/qml/MuseScore/AppShell/NotationPage/NotationStatusBar.qml` with one change: the Workspace button is hidden, because the web has no workspaces (`MUSE_MODULE_WORKSPACE` is off, and the stub has no name and no list, so the button would read "Workspace: " with an empty menu). The other controls (`PlaybackLoadingInfo`, `OnlineSoundsStatusView`, `ConcertPitchControl`, `ViewModeControl`, `ZoomControl`) come from the app's own QML modules, unchanged.
+- `overlay/src/web/appshell/view/notationstatusbarmodel.{h,cpp}` are the desktop's model (v4.7.6) in place of upstream's older web copy, which subscribed to every score it had shown without letting go of the earlier ones (read in the code, not run: after switching to a part's tab and back, the old score's changes would still reach it).
+- `NotationFrame.qml` draws it as `DockStatusBar` does (28 px, `backgroundPrimaryColor`, a 1 px separator above), at the very bottom, with the mixer above it, as in the real window.
+- `WebPanelsState` starts with the status bar open, as the desktop's notation page does; `toggle-statusbar` toggles it (`applicationactioncontroller.cpp`), and View > Toolbars > Status bar shows the check mark from it (`applicationuiactions.cpp`).
+
+**Against the real app [run].** The real app ran in a second `MuseScore4.exe`, maximized (`play-real.ps1`; settings, recent files and workspaces put back; the one already open was not touched), the web in Chrome (`web-session.mjs <dir> <steps file>`). The steps are in `keys/editor/` (`statusbar-*`, `statusbar-views-*`, `statusbar-toggle-*`), and the real app's files are kept as `tests/fixtures/editor/real-statusbar.mscz` and `real-statusbar-views.mscz`. `compare.mjs --all`:
+
+| Flow | What it does | Files |
+|---|---|---|
+| Status bar | `real-wizard.mscz`; the Flute's first rest clicked; Concert pitch; the view menu, Continuous view (horizontal); zoom in; zoom out twice; the zoom menu, 50%; View > Toolbars opened; Ctrl+S | identical: `<concertPitch>1</concertPitch>` in `score_style.mss`, `"viewMode": "continuous_v"` in `viewsettings.json` (upstream's name for the horizontal view) |
+| Views and zoom | The view menu, Continuous view (vertical); Page view; the zoom menu, Page width, Whole page, Two pages; Ctrl+0; Continuous view (vertical) again; Ctrl+S | identical: `"viewMode": "continuous_h"` |
+
+On screen, step by step, the same in both: the selection's description on the left ("Rest; Duration: Measure; Voice: 1; Measure: 1; Beat: 1; Staff 1 (Flute)" in the real app); the Concert pitch box checked; the view menu with Page view, Continuous view (horizontal) and Continuous view (vertical), the current one highlighted, and the button reading "Continuous view" for both continuous modes; zoom in to 150%, out to 100% and 75%; the zoom menu with 25% to 1600%, Page width, Whole page and Two pages, the current one checked; typing 120 in the zoom field and Enter gives 120% in both; View > Toolbars > Status bar hides the bar (the score then reaches the bottom of the window, with no line left), the menu then shows it unchecked, and the same item brings it back. Page width and Whole page give other percentages (124% and 51% in the real window, 148% and 70% on the web), because the two windows have different sizes.
+
+Ctrl+=, Ctrl+- and Ctrl+0 from a real keyboard (`os-shortcuts.mjs` with `ONLY=ctrl+equal,ctrl+minus,ctrl+0`; it now has these three, and `os-keys.ps1` the `equal` key) reach the app (zoomin, zoomout, zoom100: 150%, then 100%), and Chrome's own page zoom does not happen (the page's pixel ratio stays the same).
+
+Earlier flows on the new build, with the mixer now above the status bar: `check-save.mjs` 33 of 33, and the flows `keys`, `properties`, `palettes`, `parts-edit` and `texts` still give files identical to the real app's (`compare.mjs --all`, 5 of 5, only the thumbnail differs). The app was rebuilt once (`MEM_LIMIT=3g MEM_SWAP_LIMIT=10g JOBS=1`, `memory-guard.ps1` at 400 MB, `docker exit 0`).
+
+What is different, or not compared:
+
+- **The Workspace button** is not shown (item 2f).
+- **The description says "Rest(s)"** where the real app says "Rest": the web has no English translation files (item 5f, the same cause as "measure(s)").
+- **Before the first click or key**, the left of the bar shows the playback loading bar, empty and without a title, until the sound font arrives (since item 1e it downloads on the first gesture); then "Loading audio samples" with its progress, and it goes away. The desktop shows the same bar while it loads sounds after opening a score, but it never waits for a gesture.
+- **Whether the bar is shown is not kept** after reloading the page; the desktop keeps it in the workspace.
+- **View > Toolbars:** Playback controls and Note input have no check marks on the web (their toolbars can't be hidden there), where the real app checks them (item 2f, with the panels' marks in the View menu).
+- **Not tried:** the status bar in a part's tab, keyboard navigation into the bar (Tab, the arrows), the "more" button the desktop shows when a control doesn't fit (also off in the desktop's code), and Muse Sounds' online status (an accepted exception).
+
 ### Known defects
 
 - Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). Since item 1f the playback options are kept after a reload ("Settings kept between visits").

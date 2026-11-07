@@ -27,6 +27,8 @@
 
 #include "async/channel.h"
 
+#include "../appshelltypes.h"
+
 namespace mu::appshell {
 //! The web shell has no docking (MUSE_MODULE_DOCKWINDOW is off), so which panels are open is kept
 //! here: the toggle actions change it, the View menu's check marks read it, and NotationFrame.qml
@@ -62,7 +64,9 @@ public:
     muse::async::Channel<QString> openChanged() const { return m_openChanged; }
 
 private:
-    QSet<QString> m_open;
+    //! Open at the start as on the desktop's notation page: the status bar (the mixer and the other
+    //! panels start closed).
+    QSet<QString> m_open { NOTATION_STATUSBAR_NAME };
     muse::async::Channel<QString> m_openChanged;
 };
 }

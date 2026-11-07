@@ -5,6 +5,7 @@
 // ("try call action: ..."). Also whether Chrome opened a tab or a window, or moved the focus away.
 // Takes the keyboard for about a minute: don't type meanwhile.
 // Expects `npm run dev:wasm` on port 8091.
+// ONLY=<keys,keys> presses only those (for example ONLY=ctrl+equal,ctrl+minus,ctrl+0).
 // Usage: node tools/engine-probe/keys/os-shortcuts.mjs <outDir> [score.mscz]
 import { chromium } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
@@ -43,7 +44,11 @@ const SHORTCUTS = [
   ['ctrl+f9', 'palette-search'],
   ['ctrl+shift+i', 'note-input-repitch'],
   ['ctrl+t', 'staff-text'],
-];
+  // Item 5e: zoom, which Chrome also binds (page zoom)
+  ['ctrl+equal', 'zoomin'],
+  ['ctrl+minus', 'zoomout'],
+  ['ctrl+0', 'zoom100'],
+].filter(([keys]) => !process.env.ONLY || process.env.ONLY.split(',').includes(keys));
 
 const results = [];
 const context = await chromium.launchPersistentContext(profile, { channel: 'chrome', headless: false, viewport: { width: 1600, height: 1000 } });
@@ -67,6 +72,7 @@ const os = (keys) => {
 };
 const actionsSince = (offset) => [...readFileSync(logFile, 'utf8').slice(offset).matchAll(/try call action: (\S+?)(?:\u001b|\s|$)/g)].map((m) => m[1]);
 
+const baseZoom = await page.evaluate(() => window.devicePixelRatio);
 for (const [keys, action] of SHORTCUTS) {
   if (page.isClosed()) break;
   await page.bringToFront();
@@ -89,9 +95,11 @@ for (const [keys, action] of SHORTCUTS) {
     newTabs: context.pages().length - pagesBefore,
     front: pressed.split('\n')[0].replace('front: ', '').trim(),
     pressed: pressed.includes('pressed'),
+    // Chrome's own page zoom changes the page's pixel ratio
+    pageZoom: await page.evaluate(() => window.devicePixelRatio).catch(() => null),
   };
   results.push(entry);
-  console.log(`${entry.reached ? 'REACHED' : 'MISSED '}  ${keys} -> ${action}  ran=[${ran.join(', ')}]${entry.newTabs ? `  +${entry.newTabs} tab` : ''}${entry.pressed ? '' : `  (${pressed.trim()})`}`);
+  console.log(`${entry.reached ? 'REACHED' : 'MISSED '}  ${keys} -> ${action}  ran=[${ran.join(', ')}]${entry.newTabs ? `  +${entry.newTabs} tab` : ''}${entry.pageZoom !== baseZoom ? `  page zoom ${entry.pageZoom}` : ''}${entry.pressed ? '' : `  (${pressed.trim()})`}`);
   await page.screenshot({ path: join(outDir, `${keys.replace(/\+/g, '-')}.png`) }).catch(() => {});
   // Close what the key opened: a tab Chrome opened, or the app's dialog or text editing
   for (const p of context.pages()) if (p !== page) await p.close().catch(() => {});

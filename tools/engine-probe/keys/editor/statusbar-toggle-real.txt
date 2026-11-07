@@ -1,0 +1,1 @@
+click:121,28 wait:800 move:210,634 wait:1000 click:532,714 wait:1500 shot:hidden click:121,28 wait:800 move:210,634 wait:1000 shot:hidden-menu click:532,714 wait:1500 shot:shown

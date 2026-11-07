@@ -305,7 +305,7 @@ bool ApplicationUiActions::actionChecked(const UiAction& act) const
         return brailleConfiguration()->braillePanelEnabled();
     }
 
-    if (dockName == MIXER_PANEL_NAME) {
+    if (dockName == MIXER_PANEL_NAME || dockName == NOTATION_STATUSBAR_NAME) {
         return WebPanelsState::instance().isOpen(dockName);
     }
 
