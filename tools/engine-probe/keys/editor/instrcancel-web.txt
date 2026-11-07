@@ -10,7 +10,7 @@ move:160,251
 wait:1200
 click:447,572
 wait:3000
-click:901,786
+click:1045,786
 wait:2500
 key:Escape
 wait:500

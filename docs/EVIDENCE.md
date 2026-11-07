@@ -1202,11 +1202,49 @@ What is different, or not compared:
 - **View > Toolbars:** Playback controls and Note input have no check marks on the web (their toolbars can't be hidden there), where the real app checks them (item 2f, with the panels' marks in the View menu).
 - **Not tried:** the status bar in a part's tab, keyboard navigation into the bar (Tab, the arrows), the "more" button the desktop shows when a control doesn't fit (also off in the desktop's code), and Muse Sounds' online status (an accepted exception).
 
+### The basic editor, part 6: English translations, the order of dialog buttons, and the track order (2026-11-07)
+
+**Status: item 5f. The three differences seen in items 5a to 5e that needed a build are fixed and the app was rebuilt: the web now shows the real app's English (United States) texts, its dialogs put their buttons in the order of the user's system (the Windows order on Windows, as the real app), and `audiosettings.json` after adding and removing instruments lists the tracks in the real app's order. With the same clicks and keys, all 17 flows of items 5a to 5e give files identical to the real app's (only the thumbnail differs; the New score flow also has today's `creationDate`).**
+
+**What changed [built].**
+
+- **Translations.** The real app shows its texts through `locale/musescore_en_US.qm` and `instruments_en_US.qm`, picked from the system's languages; the web had the languages module off and no `.qm`, so it showed the source texts ("32 measure(s)", "Tempo(s)", "Rest(s)", "Braille (basic bar-over-bar)"). Now `MUSE_MODULE_LANGUAGES` is on (`overlay/SetupConfigure.cmake`), `LanguagesService` reads `languages.json` and the `.qm` files with `QFile` on the web (`overlay/src/framework/languages/internal/languagesservice.cpp`; the app's `MemFileSystem` lists no folders), and the page downloads `locale/languages.json` and the two `.qm` files of the language the app will pick (the language in `MuseScore4.ini`, or else the browser's languages, by the same rule as `LanguagesService::effectiveLanguageCode`), before `main()`, into `/files/share/locale` (`distr/localefiles.js`, unit tests in `tests/unit/localeFiles.test.ts`). `build-app-web.sh` makes the `en_GB` and `en_US` files with the Qt `lrelease` of the build image; they are byte for byte the ones in `C:\Program Files\MuseScore 4\locale`. One visit downloads 1.9 KB of `languages.json` and 197 KB of `.qm` with Brotli (`serve.mjs` and `precompress.mjs` now compress `.qm`).
+- **Dialog buttons.** `ButtonBoxModel::chooseButtonLayoutType` picks the order when the app is built, for the system it is built for; the web counted as Unix and always had the Linux order (Cancel, OK; No, Yes; Don't save, Cancel, Save; Cancel, Export…). On the web it now picks it from the browser (`navigator.userAgentData.platform` or `navigator.platform`: Windows, macOS, or else Linux; Android counts as Linux), as the `platform` tag of a new score already did (`overlay/src/framework/uicomponents/qml/Muse/UiComponents/buttonboxmodel.cpp`).
+- **Track order.** The web's model of MSVC's `unordered_map` order (item 1d) now replays the real sequence of inserts and erases of the project's `audiosettings.json` map, so a track added while a removed one is still in the map goes into the same bucket as on the desktop (`overlay/src/project/internal/projectaudiosettings.cpp`; the model, with `erase` in `msvc-hash-order.mjs`, gives `metronome, violin, piano, oboe`, the real app's in `real-instruments.mscz`; `tests/unit/msvcOrder.test.ts`).
+
+**Against the real app [run].** On Chrome on this computer (Windows; Playwright's browser language is English, United States, as the real app's system language here):
+
+| What | Real app | Web before | Web now |
+|---|---|---|---|
+| New score, Measures | "32 measures, no pickup" | "32 measure(s), no pickup" | "32 measures, no pickup" |
+| Layout panel | "Tempo" | "Tempo(s)" | "Tempo" |
+| Status bar, a measure rest | "Rest; Duration: Measure; …" | "Rest(s); …" | "Rest; Duration: Measure; Voice: 1; Measure: 1; Beat: 1; Staff 1 (Flute)" |
+| Export, Format list | "Braille (basic measure-over-measure)" | "Braille (basic bar-over-bar)" | "Braille (basic measure-over-measure)" |
+| Add or remove instruments, Select instrument | OK, Cancel | Cancel, OK | OK, Cancel |
+| Parts: delete and reset questions | Yes, No | No, Yes | Yes, No |
+| Do you want to save changes…? | Save, Don't save, Cancel (by the code, the same Windows layout) | Don't save, Cancel, Save | Save, Don't save, Cancel |
+| Export dialog | Export…, Cancel (item 2c) | Cancel, Export… | Export…, Cancel |
+| `audiosettings.json` of the instruments flow | `metronome, violin, piano, oboe` | `metronome, piano, oboe, violin` | identical |
+
+The real app's button order comes from the positions its recorded steps click (`keys/editor/*-real.txt`: OK left of Cancel, Yes left of No) and from item 2c; it was not opened again for this item. The "File already exists" question (Replace, Replace all, Skip, Skip all) has its own buttons and did not move. The New score dialog's Cancel, Back, Next and Done are laid out by the dialog itself and did not move.
+
+The web steps whose buttons moved were changed (`keys/editor/instruments-web.txt`, `instrchange-web.txt`, `instrcancel-web.txt`, `parts-dialog-web.txt`, `parts-reset-web.txt`, and the positions in `file-menu.mjs`, `export-formats.mjs` and `export-audio.mjs`). Then all 17 flows of items 5a to 5e (`wizard`, `instruments`, `keys`, `palettes`, `properties`, `lyrics`, `chords`, `texts`, `palettes-mid`, `hairpins`, `instrchange`, `parts-openall`, `parts-dialog`, `parts-edit`, `parts-reset`, `statusbar`, `statusbar-views`) were run on the new build (`web-session.mjs`, with the US layout given to the page, as in item 5d) and compared with the real app's files in `tests/fixtures/editor/` (`compare.mjs --all`): 17 of 17 identical, `audiosettings.json` of the instruments flow included; only the thumbnails differ, and the New score flow's `creationDate` (the fixture was saved the day before). `file-menu.mjs` 33 of 33, `check-save.mjs` 33 of 33 and `export-formats.mjs` on `parts.mscz` 18 of 18 with the new positions.
+
+The unit tests of the page script had a type error that only `npm run build` (and so `npm run test:e2e`) caught: the fake `fetch` of `tests/unit/localeFiles.test.ts` returned a buffer typed `ArrayBuffer | SharedArrayBuffer`; it now returns a copy typed `ArrayBuffer`.
+
+The app was rebuilt once (`MEM_LIMIT=3g MEM_SWAP_LIMIT=10g JOBS=1`, `memory-guard.ps1` at 400 MB, at least 1.36 GB available during the build, `docker exit 0` for the app and the audio engine). The first try, the day before, was stopped for lack of memory before linking.
+
+What is different, or not compared:
+
+- **Other languages.** With a browser in another language, the web downloads `languages.json` and asks for that language's files, which are not shipped yet (only `en_GB` and `en_US` are built): with `pt-BR`, both `.qm` give 404, the app says "Could not find resource", starts normally and shows the source texts ("measure(s)"), where the real app on a Brazilian Portuguese system shows Portuguese. The other languages, and Preferences > Language, are item 2e.
+- **The button order on macOS and Linux** follows the code (the same table as the desktop's) and was not tried: only Chrome on Windows.
+- **The real app's window** was not opened for this item; the comparison of files is against the real app's files kept since items 5a to 5e.
+
 ### Known defects
 
 - Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). Since item 1f the playback options are kept after a reload ("Settings kept between visits").
 - `preferences` still includes the desktop `IAppShellConfiguration`, so the same vtable mismatch can crash the preferences dialog. Not run.
-- Turned off by upstream's web configuration: accessibility, docking panels, MIDI, workspaces, plugins (extensions), languages, cloud and printing. The import/export modules were also off upstream; the overlay turns them on. The print module stays off (Qt for WebAssembly has no print support), but File > Print works through the browser since item 2d ("File > Print").
+- Turned off by upstream's web configuration: accessibility, docking panels, MIDI, workspaces, plugins (extensions), languages, cloud and printing. The import/export modules were also off upstream; the overlay turns them on, and the languages module since item 5f (English only so far). The print module stays off (Qt for WebAssembly has no print support), but File > Print works through the browser since item 2d ("File > Print").
 
 ### Not done
 

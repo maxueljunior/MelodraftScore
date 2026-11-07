@@ -50,7 +50,7 @@ function fakeFetch(files: Record<string, string | Uint8Array>) {
     const body = files[url];
     if (body === undefined) return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) };
     const bytes = typeof body === 'string' ? new TextEncoder().encode(body) : body;
-    return { ok: true, status: 200, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
+    return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array(bytes).buffer as ArrayBuffer };
   };
   return { fetch, asked };
 }

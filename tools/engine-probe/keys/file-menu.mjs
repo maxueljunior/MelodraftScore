@@ -59,7 +59,7 @@ const FILE_X = 18;
 const ITEM = { new: 90, open: 122, recent: 154, close: 186, save: 219, saveAs: 251, saveOther: 283, export: 316, properties: 348, parts: 380, print: 414, quit: 447 };
 const SUB_X = 360; // Open recent's submenu (menu-recent.png): files 32 px apart, then a separator and "Clear list"
 // "Do you want to save changes…?" (close-question.png)
-const QUESTION = { dontSave: [708, 597], cancel: [852, 597], save: [996, 597] };
+const QUESTION = { save: [708, 597], dontSave: [852, 597], cancel: [996, 597] }; // the Windows order since item 5f
 
 function attachLog(page, name) {
   const logFile = join(outDir, `${name}.console.log`);

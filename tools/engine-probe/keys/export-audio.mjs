@@ -92,8 +92,8 @@ const DIALOG = {
   format: [1024, 422],
   formatItem: (i, current) => [1000, Math.max(70, 430 - 30 * current) + 30 * i],
   selectAll: [531, 758],
-  exportButton: [1135, 758],
-  cancel: [991, 758],
+  exportButton: [991, 758], // Export…, Cancel: the Windows order since item 5f
+  cancel: [1135, 758],
 };
 // The progress dialog's Cancel ("Exporting audio…"), from progress.png
 const PROGRESS_CANCEL = JSON.parse(process.env.PROGRESS_CANCEL ?? '[909, 598]');

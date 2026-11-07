@@ -84,8 +84,8 @@ const DIALOG = {
   selectAll: [531, 758],
   eachPart: [857, 587], // PDF's "Each part to a separate file"
   combined: [857, 619], // and "All parts combined in one file"
-  exportButton: [1135, 758],
-  cancel: [991, 758],
+  exportButton: [991, 758], // Export…, Cancel: the Windows order since item 5f
+  cancel: [1135, 758],
 };
 // "File already exists": Replace, Replace all, Skip, Skip all (replace-question.png)
 const QUESTION = { replace: [600, 588], replaceAll: [744, 588], skip: [888, 588], skipAll: [1032, 588] };

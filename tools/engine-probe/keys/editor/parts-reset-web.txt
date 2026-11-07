@@ -10,7 +10,7 @@ wait:1200
 click:1094,515
 wait:1500
 shot:resetq
-click:887,580
+click:743,580
 wait:1500
 click:557,779
 wait:1000
