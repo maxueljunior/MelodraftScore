@@ -74,7 +74,7 @@ O modo automático para quando chegar ao item 4.
 
 Rode uma tarefa pesada de cada vez. Para o build, use `memory-guard.ps1` junto, com caminhos absolutos, e confira `docker ps` depois de qualquer encerramento (`docker stop parity-build`). Se a memória estiver curta: `MEM_LIMIT=3g MEM_SWAP_LIMIT=5g JOBS=2 bash tools/engine-probe/rebuild.sh <nome>`. No item 1d, com cerca de 2 GB livres, só `MEM_LIMIT=2g MEM_SWAP_LIMIT=10g JOBS=1` e o vigia em 400 MB (`memory-guard.ps1 <log> 400`) conseguiram linkar. Se o link for interrompido, o `rebuild.sh` copia mesmo assim um `.wasm` quebrado por cima do que funcionava: só teste depois de um build que terminou com `docker exit 0`.
 
-Decisão do usuário em 2026-11-05: se o sistema fechar algo por falta de memória, o modo automático para e pede ao usuário para fechar programas pesados (Riot Client, Steam). Depois de o usuário avisar, o mesmo item é retomado.
+Decisão do usuário em 2026-11-05: se o sistema fechar algo por falta de memória, o modo automático para e pede ao usuário para fechar programas pesados (Riot Client, Steam). Depois de o usuário avisar, o mesmo item é retomado. Em 2026-11-07, no item 5f (build encerrado no passo 16 de 257, com cerca de 3 GB livres), o usuário fechou programas e pediu para retomar com `JOBS=1` e o vigia.
 
 ## As duas versões
 
