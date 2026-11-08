@@ -1,0 +1,1 @@
+wait:4000 click:834,461 wait:300 key:n type:5gabcde key:esc wait:500 key:alt+v wait:800 click:205,313 wait:1200 shot:01-history click:1664,283 wait:1000 shot:02-undo-to-2 click:1664,358 wait:1000 shot:03-redo-to-4 key:alt+e wait:800 shot:04-editmenu key:esc wait:300 key:esc wait:300 key:ctrl+s wait:3000

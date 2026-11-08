@@ -33,12 +33,17 @@
 #include "context/iuicontextresolver.h"
 #include "global/iinteractive.h"
 #include "multiwindows/imultiwindowsprovider.h"
+#include "braille/ibrailleconfiguration.h"
+#include "../iappshellconfiguration.h"
 
 namespace mu::appshell {
 class ApplicationActionController : public QObject, public muse::Contextable, public muse::actions::Actionable,
     public muse::async::Asyncable
 {
     muse::GlobalInject<muse::mi::IMultiWindowsProvider> multiwindowsProvider;
+    //! parity overlay (item 2f7b): View > Navigator and View > Braille, as the desktop's NotationPageModel
+    muse::GlobalInject<IAppShellConfiguration> configuration;
+    muse::GlobalInject<braille::IBrailleConfiguration> brailleConfiguration;
     muse::ContextInject<muse::actions::IActionsDispatcher> dispatcher = { this };
     muse::ContextInject<context::IGlobalContext> globalContext = { this };
     muse::ContextInject<context::IUiContextResolver> uiContextResolver = { this };

@@ -26,11 +26,15 @@
 #include <QStringList>
 
 #include "async/asyncable.h"
+#include "modularity/ioc.h"
 #include "uicomponents/qml/Muse/UiComponents/abstractmenumodel.h"
+#include "braille/ibrailleconfiguration.h"
+#include "context/iglobalcontext.h"
+#include "../iappshellconfiguration.h"
 
 namespace mu::appshell {
 //! Which of the web shell's panels are open, for NotationFrame.qml (see WebPanelsState).
-class WebPanelsModel : public QObject, public muse::async::Asyncable
+class WebPanelsModel : public QObject, public muse::Contextable, public muse::async::Asyncable
 {
     Q_OBJECT
 
@@ -43,6 +47,19 @@ class WebPanelsModel : public QObject, public muse::async::Asyncable
     Q_PROPERTY(bool isPlaybackToolBarOpen READ isPlaybackToolBarOpen NOTIFY openChanged)
     //! parity overlay (item 2f3, touch): the panel the left drawer's button shows first
     Q_PROPERTY(QString drawerCurrent READ drawerCurrent NOTIFY openChanged)
+    //! parity overlay (item 2f7a): History, at the right of the score
+    Q_PROPERTY(bool isHistoryOpen READ isHistoryOpen NOTIFY openChanged)
+    //! parity overlay (item 2f7b): the Navigator and the Braille panel, which the score view shows, as the
+    //! desktop's NotationPageModel::isNavigatorVisible and isBraillePanelVisible (settings, not dock panels)
+    Q_PROPERTY(bool isNavigatorVisible READ isNavigatorVisible NOTIFY isNavigatorVisibleChanged)
+    Q_PROPERTY(bool isBraillePanelVisible READ isBraillePanelVisible NOTIFY isBraillePanelVisibleChanged)
+
+    muse::GlobalInject<IAppShellConfiguration> configuration;
+    muse::GlobalInject<braille::IBrailleConfiguration> brailleConfiguration;
+
+    //! parity overlay (item 2f7a): whether a score is open, for the Selection filter (NotationFrame.qml)
+    Q_PROPERTY(bool hasNotation READ hasNotation NOTIFY hasNotationChanged)
+    muse::ContextInject<context::IGlobalContext> globalContext = { this };
 
 public:
     explicit WebPanelsModel(QObject* parent = nullptr);
@@ -54,6 +71,13 @@ public:
     bool isNoteInputBarOpen() const;
     bool isPlaybackToolBarOpen() const;
     QString drawerCurrent() const;
+    bool isHistoryOpen() const;
+    bool isNavigatorVisible() const;
+    bool isBraillePanelVisible() const;
+    bool hasNotation() const;
+
+    //! Called by NotationFrame.qml when it is complete (the model's context is known then)
+    Q_INVOKABLE void init();
 
     //! A click on a tab
     Q_INVOKABLE void setLeftCurrent(const QString& name);
@@ -66,9 +90,14 @@ public:
     Q_INVOKABLE void closePanel(const QString& name);
     //! parity overlay (item 2f6, touch): the mixer is a drawer over the score (see WebPanelsState)
     Q_INVOKABLE void setMixerAsDrawer(bool asDrawer);
+    //! parity overlay (item 2f7a, touch): History is a drawer from the right on a narrow screen
+    Q_INVOKABLE void setHistoryAsDrawer(bool asDrawer);
 
 signals:
     void openChanged();
+    void isNavigatorVisibleChanged();
+    void isBraillePanelVisibleChanged();
+    void hasNotationChanged();
 };
 
 //! The menu of a panel's tab: the panel's own items, then Close, as DockPanelView's menu on the

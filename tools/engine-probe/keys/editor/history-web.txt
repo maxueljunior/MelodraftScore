@@ -1,0 +1,29 @@
+# View > History (item 2f7a): on real-wizard.mscz, the first rest of the Flute clicked, N, 5 (quarter),
+# G A B C D E, Esc; View > History; a click on the second "Enter note" goes back to two notes, a click on
+# the fourth forward to four; the Edit menu (History checked). The same as history-real.txt.
+open:tests/fixtures/editor/real-wizard.mscz
+click:721,375
+wait:300
+key:n
+type:5gabcde
+key:Escape
+wait:500
+click:97,55
+wait:800
+click:164,281
+wait:1200
+shot:01-history
+click:1400,260
+wait:1000
+shot:02-undo-to-2
+click:1400,320
+wait:1000
+shot:03-redo-to-4
+click:60,55
+wait:800
+shot:04-editmenu
+key:Escape
+wait:300
+key:Escape
+wait:300
+save:history

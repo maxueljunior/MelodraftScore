@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**128 de 533 feitas.**
+**132 de 533 feitas.**
 
 ## Notação (424)
 
@@ -453,10 +453,10 @@ Fonte: `src/appshell/internal/applicationuiactions.cpp`
 - [x] `toggle-palettes` &Palettes — só WebAssembly (pelo menu View, `F9` e o Close da aba; a ordem das abas e a aba atual comparadas com o app real; item 2f1)
 - [x] `toggle-instruments` &Layout — só WebAssembly (pelo menu View, `F7` e o Close da aba; item 2f1)
 - [x] `inspector` Propert&ies — só WebAssembly (pelo menu View, `F8` e o Close da aba; item 2f1)
-- [ ] `toggle-selection-filter` S&election filter
-- [ ] `toggle-undo-history-panel` &History
-- [ ] `toggle-navigator` &Navigator
-- [ ] `toggle-braille-panel` &Braille
+- [x] `toggle-selection-filter` S&election filter — só WebAssembly (pelo menu View e o Close da aba; abre como aba do quadro da esquerda, com Select all apagado como no app real, e o filtro de Dynamics com Ctrl+A e Delete dá o arquivo do app real; item 2f7a)
+- [x] `toggle-undo-history-panel` &History — só WebAssembly (pelos menus View e Edit e o Close do título; à direita da partitura, e voltar e avançar na lista dá o arquivo do app real; item 2f7a)
+- [x] `toggle-navigator` &Navigator — só WebAssembly (pelo menu View, com a marca; embaixo da partitura, guardado no `ui_settings` do espaço de trabalho como no app real; item 2f7b)
+- [x] `toggle-braille-panel` &Braille — só WebAssembly (pelo menu View e `Alt+F11`, com a marca; embaixo da partitura, guardado em `[score] braillestatus` do `MuseScore4.ini` como no app real; item 2f7b)
 - [ ] `toggle-timeline` Tim&eline
 - [x] `toggle-mixer` Mixer — só WebAssembly (pelo menu View, `F10` e o botão da barra; canais, seções, menus e sons comparados com o app real; o painel não pode ser redimensionado nem desacoplado)
 - [ ] `toggle-piano-keyboard` Piano &keyboard

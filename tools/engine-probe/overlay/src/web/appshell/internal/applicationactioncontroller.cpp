@@ -99,6 +99,22 @@ void ApplicationActionController::init()
     dispatcher()->reg(this, ActionCode("inspector"), []() { WebPanelsState::instance().toggle(INSPECTOR_PANEL_NAME); });
     dispatcher()->reg(this, ActionCode("toggle-transport"), []() { WebPanelsState::instance().toggle(PLAYBACK_TOOLBAR_NAME); });
     dispatcher()->reg(this, ActionCode("toggle-noteinput"), []() { WebPanelsState::instance().toggle(NOTE_INPUT_BAR_NAME); });
+    //! parity overlay (item 2f7a): View > Selection filter (a tab with the left panels) and View > History and
+    //! Edit > History (at the right of the score), as the desktop's NotationPageModel::toggleDock
+    dispatcher()->reg(this, ActionCode("toggle-selection-filter"), []() {
+        WebPanelsState::instance().toggle(SELECTION_FILTERS_PANEL_NAME);
+    });
+    dispatcher()->reg(this, ActionCode("toggle-undo-history-panel"), []() {
+        WebPanelsState::instance().toggle(UNDO_HISTORY_PANEL_NAME);
+    });
+    //! parity overlay (item 2f7b): View > Navigator and View > Braille aren't dock panels on the desktop either:
+    //! NotationPageModel::toggleDock flips a setting (MuseScore4.ini), and the score view shows them
+    dispatcher()->reg(this, ActionCode("toggle-navigator"), [this]() {
+        configuration()->setIsNotationNavigatorVisible(!configuration()->isNotationNavigatorVisible());
+    });
+    dispatcher()->reg(this, ActionCode("toggle-braille-panel"), [this]() {
+        brailleConfiguration()->setBraillePanelEnabled(!brailleConfiguration()->braillePanelEnabled());
+    });
     //! parity overlay (item 2f6): View > Restore the default layout, as the desktop's DockWindowActionsController
     dispatcher()->reg(this, ActionCode("dock-restore-default-layout"), []() { WebWorkspaceLayout::instance().restoreDefaultLayout(); });
     dispatcher()->reg(this, ActionCode("dock-set-open"), [](const ActionData& args) {

@@ -1,0 +1,1 @@
+wait:4000 key:alt+v wait:800 click:229,273 wait:1200 shot:01-selfilter click:36,369 wait:600 shot:02-dyn-off click:1100,800 wait:400 key:ctrl+a wait:600 shot:03-selall key:delete wait:800 shot:04-deleted key:ctrl+s wait:3000

@@ -52,9 +52,19 @@ public:
         return state;
     }
 
+    //! parity overlay (item 2f7a): also the Selection filter, of the same group (VERTICAL_PANELS) and place
+    //! (left) as the three others in NotationPage.qml, so View > Selection filter adds it to their frame as a tab
     static bool isLeftPanel(const QString& name)
     {
-        return name == PALETTES_PANEL_NAME || name == LAYOUT_PANEL_NAME || name == INSPECTOR_PANEL_NAME;
+        return name == PALETTES_PANEL_NAME || name == LAYOUT_PANEL_NAME || name == INSPECTOR_PANEL_NAME
+               || name == SELECTION_FILTERS_PANEL_NAME;
+    }
+
+    //! parity overlay (item 2f7a): History, the one panel at the right of the score on the desktop
+    //! (NotationPage.qml, location: Location.Right), alone in its frame
+    static bool isRightPanel(const QString& name)
+    {
+        return name == UNDO_HISTORY_PANEL_NAME;
     }
 
     bool isOpen(const QString& name) const { return m_open.contains(name); }
@@ -71,15 +81,31 @@ public:
             m_open.remove(name);
         }
 
-        if (name == MIXER_PANEL_NAME) {
-            m_mixerClosedAsDrawer = false;
-        }
+        m_closedAsDrawer.remove(name);
+
+        QStringList reopened;
 
         if (isLeftPanel(name)) {
+            //! parity overlay (item 2f7a, touch): a left panel opened (View > Selection filter, F9…) while the
+            //! drawer has closed the left panels opens the drawer with them, as a wide screen shows them: the
+            //! panel is added to their tabs (one of them keeps its place) and made current. Before, the drawer
+            //! opened with that panel alone, and the others were lost.
+            if (open && m_leftClosedAsDrawer && m_leftTabs.isEmpty()) {
+                m_leftTabs = m_drawerTabs;
+                for (const QString& tab : m_drawerTabs) {
+                    if (tab != name) {
+                        m_open.insert(tab);
+                        reopened << tab;
+                    }
+                }
+            }
+
             m_leftClosedAsDrawer = false;
 
             if (open) {
-                m_leftTabs.append(name);
+                if (!m_leftTabs.contains(name)) {
+                    m_leftTabs.append(name);
+                }
                 m_leftCurrent = name;
             } else {
                 const qsizetype index = m_leftTabs.indexOf(name);
@@ -90,6 +116,9 @@ public:
             }
         }
 
+        for (const QString& tab : reopened) {
+            m_openChanged.send(tab);
+        }
         m_openChanged.send(name);
     }
 
@@ -164,24 +193,31 @@ public:
     //! the workspace keeps open, or one left open on a wider screen, isn't opened over the score at the start:
     //! it stays closed, as the left drawer does, and the workspace still keeps it open, for a wide screen,
     //! where it opens again. Opening or closing it by hand forgets that.
-    void setMixerAsDrawer(bool asDrawer)
+    //! parity overlay (item 2f7a, touch): the same for History, a drawer from the right on a narrow screen.
+    void setPanelAsDrawer(const QString& name, bool asDrawer)
     {
-        if (m_mixerAsDrawer == asDrawer) {
+        if (m_asDrawer.contains(name) == asDrawer) {
             return;
         }
 
-        m_mixerAsDrawer = asDrawer;
+        if (asDrawer) {
+            m_asDrawer.insert(name);
+        } else {
+            m_asDrawer.remove(name);
+        }
 
-        if (asDrawer && isOpen(MIXER_PANEL_NAME)) {
-            m_open.remove(MIXER_PANEL_NAME);
-            m_mixerClosedAsDrawer = true;
-            m_openChanged.send(MIXER_PANEL_NAME);
-        } else if (!asDrawer && m_mixerClosedAsDrawer) {
-            m_open.insert(MIXER_PANEL_NAME);
-            m_mixerClosedAsDrawer = false;
-            m_openChanged.send(MIXER_PANEL_NAME);
+        if (asDrawer && isOpen(name)) {
+            m_open.remove(name);
+            m_closedAsDrawer.insert(name);
+            m_openChanged.send(name);
+        } else if (!asDrawer && m_closedAsDrawer.contains(name)) {
+            m_open.insert(name);
+            m_closedAsDrawer.remove(name);
+            m_openChanged.send(name);
         }
     }
+
+    void setMixerAsDrawer(bool asDrawer) { setPanelAsDrawer(MIXER_PANEL_NAME, asDrawer); }
 
     //! The panel the drawer's button shows first
     QString drawerCurrent() const { return m_drawerTabs.isEmpty() ? QString(PALETTES_PANEL_NAME) : m_drawerCurrent; }
@@ -220,7 +256,11 @@ public:
         }
     };
 
-    static QStringList otherPanels() { return { NOTE_INPUT_BAR_NAME, PLAYBACK_TOOLBAR_NAME, MIXER_PANEL_NAME, NOTATION_STATUSBAR_NAME }; }
+    //! parity overlay (item 2f7a): and History
+    static QStringList otherPanels()
+    {
+        return { NOTE_INPUT_BAR_NAME, PLAYBACK_TOOLBAR_NAME, MIXER_PANEL_NAME, NOTATION_STATUSBAR_NAME, UNDO_HISTORY_PANEL_NAME };
+    }
 
     static Layout defaultLayout()
     {
@@ -231,7 +271,7 @@ public:
     {
         Layout result;
         for (const QString& name : otherPanels()) {
-            if (isOpen(name) || (name == MIXER_PANEL_NAME && m_mixerClosedAsDrawer)) {
+            if (isOpen(name) || m_closedAsDrawer.contains(name)) {
                 result.open << name;
             }
         }
@@ -265,9 +305,12 @@ public:
             }
         }
 
-        m_mixerClosedAsDrawer = m_mixerAsDrawer && open.contains(MIXER_PANEL_NAME);
-        if (m_mixerClosedAsDrawer) {
-            open.remove(MIXER_PANEL_NAME);
+        m_closedAsDrawer.clear();
+        for (const QString& name : m_asDrawer) {
+            if (open.contains(name)) {
+                open.remove(name);
+                m_closedAsDrawer.insert(name);
+            }
         }
 
         if (m_leftClosedAsDrawer) {
@@ -303,8 +346,8 @@ private:
     QStringList m_drawerTabs;
     QString m_drawerCurrent;
     bool m_leftClosedAsDrawer = false;
-    bool m_mixerAsDrawer = false;
-    bool m_mixerClosedAsDrawer = false;
+    QSet<QString> m_asDrawer; //! the panels that are drawers over the score now (the mixer, History)
+    QSet<QString> m_closedAsDrawer; //! of those, the ones kept open in the workspace but closed as drawers
     muse::async::Channel<QString> m_openChanged;
     bool m_fullScreen = false;
     muse::async::Notification m_fullScreenChanged;

@@ -49,6 +49,8 @@ Item {
 
     readonly property bool leftDrawerOpen: narrow && leftPanel.visible
     readonly property bool mixerDrawerOpen: mixerAsDrawer && bottomPanels.visible
+    //! parity overlay (item 2f7a, touch): History, at the right, is a drawer from the right on a narrow screen
+    readonly property bool historyDrawerOpen: narrow && rightPanel.visible
 
     function updateDrawers() {
         if (narrow) {
@@ -58,11 +60,16 @@ Item {
         }
         //! parity overlay (item 2f6): a mixer kept open in the workspace isn't opened over the score either
         panelsModel.setMixerAsDrawer(mixerAsDrawer)
+        //! parity overlay (item 2f7a): nor History
+        panelsModel.setHistoryAsDrawer(narrow)
     }
 
     onNarrowChanged: updateDrawers()
     onMixerAsDrawerChanged: panelsModel.setMixerAsDrawer(mixerAsDrawer)
-    Component.onCompleted: updateDrawers()
+    Component.onCompleted: {
+        panelsModel.init()
+        updateDrawers()
+    }
 
     //! NOTE View > Toolbars > Note input ("toggle-noteinput") shows and hides it (WebPanelsState, item 2f1)
     Flickable {
@@ -105,7 +112,8 @@ Item {
     Rectangle {
         id: leftPanel
 
-        readonly property var panelNames: [ "palettesPanel", "instrumentsPanel", "inspectorPanel" ]
+        //! parity overlay (item 2f7a): and the Selection filter, a tab of this frame on the desktop too
+        readonly property var panelNames: [ "palettesPanel", "instrumentsPanel", "inspectorPanel", "selectionFiltersPanel" ]
         readonly property var tabs: panelsModel.leftTabs
         readonly property string currentName: panelsModel.leftCurrent
 
@@ -114,6 +122,7 @@ Item {
             case "palettesPanel": return qsTrc("appshell", "Palettes")
             case "instrumentsPanel": return qsTrc("appshell", "Layout")
             case "inspectorPanel": return qsTrc("appshell", "Properties")
+            case "selectionFiltersPanel": return qsTrc("appshell", "Selection filter")
             }
             return ""
         }
@@ -263,6 +272,17 @@ Item {
             InspectorForm {
                 notationView: notationView.paintView
             }
+
+            //! parity overlay (item 2f7a): made when it is shown with a score open, as the desktop makes it on
+            //! a notation page that has a score: its models read the score's filter when they load, and
+            //! "Select all" and "Clear all" follow only the filter's own changes after that (made at the
+            //! start, before a score, "Select all" stayed enabled with everything selected).
+            Loader {
+                active: panelsModel.hasNotation && leftPanel.visible
+                        && leftPanel.currentName === "selectionFiltersPanel"
+
+                sourceComponent: SelectionFilterPanel {}
+            }
         }
 
         //! The dock separator between the frame and the score
@@ -278,12 +298,88 @@ Item {
 
         anchors.top: toolbars.bottom
         anchors.left: root.narrow ? parent.left : leftPanel.right
-        anchors.right: parent.right
+        anchors.right: root.narrow ? parent.right : rightPanel.left
         anchors.bottom: touchBar.top
 
-        isNavigatorVisible: false
-        isBraillePanelVisible: false
+        //! parity overlay (item 2f7b): View > Navigator and View > Braille, as the desktop's NotationPage.qml
+        isNavigatorVisible: panelsModel.isNavigatorVisible
+        isBraillePanelVisible: panelsModel.isBraillePanelVisible
         isMainView: true
+    }
+
+    //! parity overlay (item 2f7a): the desktop's History panel (NotationPage.qml, location Right), the one panel
+    //! at the right of the score, alone in its frame: the title bar of DockTitleBar.qml with the panel's menu
+    //! (Close), then the panel, 300 px wide, from the toolbars down to the horizontal panels, as the left frame.
+    //! View > History and Edit > History open and close it. On a narrow screen (item 2f3) it is a drawer from
+    //! the right over the score, closed by a tap outside it.
+    Rectangle {
+        id: rightPanel
+
+        anchors.top: toolbars.bottom
+        anchors.bottom: root.mixerAsDrawer ? statusBar.top : bottomPanels.top
+        anchors.right: parent.right
+        visible: panelsModel.isHistoryOpen
+        width: visible ? 300 : 0
+        z: root.narrow ? 4 : 0
+
+        color: ui.theme.backgroundPrimaryColor
+
+        Item {
+            id: rightTitleBar
+
+            anchors.top: parent.top
+            width: parent.width
+            height: implicitHeight
+            implicitHeight: rightTitleRow.implicitHeight + rightTitleRow.anchors.topMargin + rightTitleRow.anchors.bottomMargin
+
+            WebDockMenuModel {
+                id: rightTitleBarMenu
+                panelName: "undoHistoryPanel"
+            }
+
+            RowLayout {
+                id: rightTitleRow
+                anchors.fill: parent
+                anchors.topMargin: 2
+                anchors.bottomMargin: 2
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
+
+                spacing: 4
+
+                StyledTextLabel {
+                    Layout.fillWidth: true
+
+                    text: qsTrc("notation", "History")
+                    font: ui.theme.bodyBoldFont
+                    horizontalAlignment: Qt.AlignLeft
+                }
+
+                MenuButton {
+                    width: 20
+                    height: width
+
+                    menuModel: rightTitleBarMenu
+
+                    onHandleMenuItem: function(itemId) {
+                        rightTitleBarMenu.handleMenuItem(itemId)
+                    }
+                }
+            }
+        }
+
+        UndoHistoryPanel {
+            anchors.top: rightTitleBar.bottom
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+        }
+
+        //! The dock separator between the score and the frame
+        SeparatorLine {
+            anchors.left: parent.left
+            orientation: Qt.Vertical
+        }
     }
 
     //! parity overlay (item 2f5, touch): the touch bar (the note letters, the arrows, Esc and Undo), under
@@ -292,7 +388,7 @@ Item {
         id: touchBar
 
         anchors.left: notationView.left
-        anchors.right: parent.right
+        anchors.right: notationView.right
         anchors.bottom: root.mixerAsDrawer ? statusBar.top : bottomPanels.top
 
         visible: isOpen
@@ -310,7 +406,7 @@ Item {
         anchors.bottom: touchBar.bottom
         z: 2
 
-        visible: root.leftDrawerOpen || root.mixerDrawerOpen
+        visible: root.leftDrawerOpen || root.mixerDrawerOpen || root.historyDrawerOpen
         color: "#000000"
         opacity: 0.2
 
@@ -328,6 +424,10 @@ Item {
 
                 if (root.mixerDrawerOpen) {
                     panelsModel.closePanel("mixerPanel")
+                }
+
+                if (root.historyDrawerOpen) {
+                    panelsModel.closePanel("undoHistoryPanel")
                 }
             }
 

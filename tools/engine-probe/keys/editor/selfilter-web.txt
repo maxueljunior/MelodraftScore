@@ -1,0 +1,22 @@
+# View > Selection filter (item 2f7a): the filter opens as a fourth tab of the left frame; Dynamics unchecked;
+# a click on an empty part of the page; Ctrl+A and Delete then delete everything but the dynamic. On
+# real-keys.mscz. The same as selfilter-real.txt.
+open:tests/fixtures/editor/real-keys.mscz
+wait:1500
+click:97,55
+wait:800
+click:186,249
+wait:1200
+shot:01-selfilter
+click:22,323
+wait:600
+shot:02-dyn-off
+click:1000,610
+wait:400
+key:Control+a
+wait:600
+shot:03-selall
+key:Delete
+wait:800
+shot:04-deleted
+save:selfilter

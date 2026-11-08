@@ -34,10 +34,18 @@ using namespace muse::uicomponents;
 static const ActionCode SET_DOCK_OPEN_ACTION_CODE("dock-set-open");
 
 WebPanelsModel::WebPanelsModel(QObject* parent)
-    : QObject(parent)
+    : QObject(parent), muse::Contextable(muse::iocCtxForQmlObject(this))
 {
     WebPanelsState::instance().openChanged().onReceive(this, [this](const QString&) {
         emit openChanged();
+    });
+
+    //! parity overlay (item 2f7b)
+    configuration()->isNotationNavigatorVisibleChanged().onNotify(this, [this]() {
+        emit isNavigatorVisibleChanged();
+    });
+    brailleConfiguration()->braillePanelEnabledChanged().onNotify(this, [this]() {
+        emit isBraillePanelVisibleChanged();
     });
 }
 
@@ -106,6 +114,39 @@ void WebPanelsModel::closePanel(const QString& name)
 void WebPanelsModel::setMixerAsDrawer(bool asDrawer)
 {
     WebPanelsState::instance().setMixerAsDrawer(asDrawer);
+}
+
+bool WebPanelsModel::isHistoryOpen() const
+{
+    return WebPanelsState::instance().isOpen(UNDO_HISTORY_PANEL_NAME);
+}
+
+void WebPanelsModel::setHistoryAsDrawer(bool asDrawer)
+{
+    WebPanelsState::instance().setPanelAsDrawer(UNDO_HISTORY_PANEL_NAME, asDrawer);
+}
+
+void WebPanelsModel::init()
+{
+    globalContext()->currentNotationChanged().onNotify(this, [this]() {
+        emit hasNotationChanged();
+    });
+    emit hasNotationChanged();
+}
+
+bool WebPanelsModel::hasNotation() const
+{
+    return globalContext() && globalContext()->currentNotation() != nullptr;
+}
+
+bool WebPanelsModel::isNavigatorVisible() const
+{
+    return configuration()->isNotationNavigatorVisible();
+}
+
+bool WebPanelsModel::isBraillePanelVisible() const
+{
+    return brailleConfiguration()->braillePanelEnabled();
 }
 
 WebDockMenuModel::WebDockMenuModel(QObject* parent)
