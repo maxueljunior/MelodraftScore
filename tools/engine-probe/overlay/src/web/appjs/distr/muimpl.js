@@ -331,6 +331,8 @@ const MuImpl = {
                 onExit: opt.onExit,
                 entryFunction: window.MuseScoreStudio_entry, // from MuseScoreStudio.js
                 containerElements: [opt.screen],
+                // parity overlay (item 2f4): environment variables for Qt, such as QT_SCALE_FACTOR (touchinput.js)
+                environment: opt.environment,
             },
 
             soundFont: opt.soundFont,

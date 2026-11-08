@@ -82,7 +82,9 @@ if(QT_ADD_WEBSOCKET)
 endif()
 
 if (OS_IS_WASM)
-    set(QT_WASM_EXTRA_EXPORTED_METHODS "ccall,HEAPU8")
+    # parity overlay (item 2f4): ENV, so that the page can give Qt environment variables (qtloader's
+    # qt.environment), such as QT_SCALE_FACTOR on a touch screen
+    set(QT_WASM_EXTRA_EXPORTED_METHODS "ccall,HEAPU8,ENV")
 endif()
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS ${qt_components})

@@ -5,6 +5,7 @@
 //   key:<key>  type:<text>  click:<x>,<y>  dblclick:<x>,<y>  rclick:<x>,<y>  sclick:<x>,<y> (Shift+click)  move:<x>,<y>
 //   drag:<x1>,<y1>:<x2>,<y2>  wait:<ms>  shot:<name>  open:<file>  save:<name>  eval:<js>  reload  quit
 // LANG_CODE=<code> (such as pt-BR) gives the browser that language (navigator.languages), as a system language would.
+// QUERY=<query> adds it to the address (item 2f4: QUERY=scale=1 keeps a touch screen at the desktop size).
 // Phones and tablets (item 6), in Chrome's emulation: DEVICE=phone, phone-land, tablet or tablet-land
 // gives that screen with touch, and CPU=<rate> slows the processor. Touch steps, sent as touch events:
 //   tap:<x>,<y>  dtap:<x>,<y> (double tap)  hold:<x>,<y>[,<ms>] (press and hold, 800 ms by default)
@@ -71,7 +72,7 @@ async function touchMove(from, to, steps = 12, stepMs = 16) {
   await touch('touchEnd', []);
 }
 const nums = (text) => text.split(',').map(Number);
-await page.goto('http://localhost:8091/', { waitUntil: 'commit' });
+await page.goto(`http://localhost:8091/${process.env.QUERY ? `?${process.env.QUERY}` : ''}`, { waitUntil: 'commit' });
 await page.locator('#open:not([disabled])').waitFor({ timeout: 180_000 });
 await page.waitForTimeout(1500);
 writeFileSync(doneFile, '0');

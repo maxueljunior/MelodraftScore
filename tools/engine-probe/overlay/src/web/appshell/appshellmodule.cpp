@@ -36,6 +36,7 @@
 #include "internal/applicationactioncontroller.h"
 #include "internal/startupscenario.h"
 #include "internal/shiftedkeyshortcuts.h"
+#include "internal/touchlongpress.h"
 
 #include "view/notationpagemodel.h"
 #include "view/notationstatusbarmodel.h"
@@ -148,4 +149,8 @@ void AppShellContext::onInit(const muse::IApplication::RunMode&)
     // parity overlay (item 5c): Shift+- and the other shortcuts of Shift and a symbol key
     m_shiftedKeyShortcuts = std::make_shared<ShiftedKeyShortcuts>(iocContext());
     qApp->installEventFilter(m_shiftedKeyShortcuts.get());
+
+    // parity overlay (item 2f4, touch): a finger pressed and held is a right click
+    m_touchLongPress = std::make_shared<TouchLongPress>();
+    qApp->installEventFilter(m_touchLongPress.get());
 }

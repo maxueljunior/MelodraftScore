@@ -23,6 +23,11 @@
         #bar { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
         #bar > * { flex-shrink: 0; white-space: nowrap; }
       }
+      /* Item 2f4 (touch): on a touch screen the app is drawn larger (touchinput.js), and so is this bar:
+         buttons of 36 px in a bar of 44, and no callout or magnifier on a held finger (iOS). */
+      html.touch-ui #bar { height: 44px; }
+      html.touch-ui #bar button { min-height: 36px; padding: 0 12px; }
+      html.touch-ui #screen { height: calc(100% - 44px); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
     </style>
   </head>
   <body>
@@ -70,6 +75,12 @@
       import { createPrinter, printFileName } from './distr/printscore.js';
       import { installKeyBase } from './distr/keybase.js';
       import { installFullScreen } from './distr/fullscreen.js';
+      import { AUDIO_START_EVENTS, isAudioStartGesture, qtEnvironment, touchScaleOf } from './distr/touchinput.js';
+
+      // Item 2f4 (touch): larger targets on a touch screen only, by Qt's scale factor; "?scale=1" turns it off
+      const touchScale = touchScaleOf(window);
+      document.documentElement.classList.toggle('touch-ui', touchScale !== 1);
+      console.log(`[js] interface scale: ${touchScale}`);
 
       // Shortcuts of Shift and a symbol key (Shift+-, Shift+,): the app asks which character the last
       // key gives without Shift (keybase.js, item 5c). Before the app, so it sees every key.
@@ -363,6 +374,7 @@
       try {
         window.muapi = await createMuApi({
           screen,
+          environment: qtEnvironment(touchScale),
           onProjectSaved,
           hasKeptScore: (path) => keptScores.has(path),
           onLoaded: () => {
@@ -522,15 +534,17 @@
         // Browsers let audio start only after the user does something on the page. The real app's
         // audio runs from the start, and opening a score already gives each instrument its channel in
         // the mixer and in audiosettings.json; here that waits for audio. So it starts on the first
-        // press or key of any kind, not only a click (keys are how scripts drive the page).
+        // press or key of any kind, not only a click (keys are how scripts drive the page). Item 2f4: a
+        // mouse's press, but a finger's lifting (touchinput.js), which is when a browser counts a touch
+        // as a gesture; on the press, an iPhone could stay silent.
         let audioStarted = false;
-        const startAudio = () => {
-          if (audioStarted) return;
+        const startAudio = (e) => {
+          if (audioStarted || !isAudioStartGesture(e)) return;
           audioStarted = true;
           for (const type of AUDIO_START_EVENTS) window.removeEventListener(type, startAudio, true);
+          console.log(`[js] audio started on ${e.type}${e.pointerType ? ` (${e.pointerType})` : ''}, user activation: ${navigator.userActivation?.isActive}`);
           window.muapi.startAudioProcessing();
         };
-        const AUDIO_START_EVENTS = ['pointerdown', 'keydown', 'click'];
         for (const type of AUDIO_START_EVENTS) window.addEventListener(type, startAudio, true);
       } catch (e) {
         console.error(e);

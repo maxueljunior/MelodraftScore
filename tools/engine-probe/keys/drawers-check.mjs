@@ -21,7 +21,9 @@ import { join, resolve } from 'node:path';
 const outDir = resolve(process.argv[2] ?? '.cache/drawers-check');
 mkdirSync(outDir, { recursive: true });
 const SCORE = resolve('tests/fixtures/editor/real-keys.mscz');
-const BASE = 'http://localhost:8091/';
+// Since item 2f4 a touch screen draws the app larger (touchinput.js); the places below are for the desktop
+// size, so the page is opened with ?scale=1. The larger size is checked by touch-check.mjs.
+const BASE = 'http://localhost:8091/?scale=1';
 
 const results = [];
 const check = (name, ok, detail = '') => {

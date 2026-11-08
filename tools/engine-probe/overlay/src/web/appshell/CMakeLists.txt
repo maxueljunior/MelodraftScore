@@ -23,6 +23,8 @@ target_sources(appshell PRIVATE
     internal/startupscenario.h
     internal/shiftedkeyshortcuts.cpp
     internal/shiftedkeyshortcuts.h
+    internal/touchlongpress.cpp
+    internal/touchlongpress.h
     view/appmenumodel.cpp
     view/appmenumodel.h
     view/notationpagemodel.cpp

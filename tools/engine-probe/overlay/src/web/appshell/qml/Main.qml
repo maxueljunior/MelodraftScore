@@ -54,6 +54,15 @@ AppWindow {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
+
+        //! parity overlay (item 2f4, touch): on a narrow screen the menu bar scrolls sideways too, as the
+        //! toolbars below it (item 2f3), when its titles don't fit (a longer language, or the larger scale of a
+        //! touch screen), instead of leaving out its last menus. All its menus are made at once, so that the
+        //! keyboard reaches one scrolled out of sight.
+        interactive: root.narrow && contentWidth > width
+        boundsBehavior: Flickable.StopAtBounds
+        clip: root.narrow
+        cacheBuffer: 2000
     }
 
     Item {
