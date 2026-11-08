@@ -22,6 +22,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Window
 
 import Muse.Ui 1.0
 import Muse.UiComponents
@@ -34,9 +35,34 @@ import MuseScore.Playback
 import MuseScore.AppShell 1.0
 
 Item {
+    id: root
+
+    //! parity overlay (item 2f3, touch): a screen narrower than the desktop's smallest window (AppWindow.qml,
+    //! minimumWidth 1050), where the desktop has no layout to follow. There the left frame (Palettes, Layout,
+    //! Properties) is a drawer over the score, closed at the start and closed again by a tap outside it, with
+    //! a button at the score's left edge that opens it again; the bars scroll sideways instead of being cut
+    //! off. On a screen narrower or lower (minimumHeight 500) than the desktop's smallest window, the mixer
+    //! also opens over the score and closes with a tap outside it. At 1050 x 500 and larger, nothing changes.
+    readonly property bool narrow: width > 0 && width < 1050
+    readonly property int windowHeight: Window.window ? Window.window.height : 0
+    readonly property bool mixerAsDrawer: narrow || (windowHeight > 0 && windowHeight < 500)
+
+    readonly property bool leftDrawerOpen: narrow && leftPanel.visible
+    readonly property bool mixerDrawerOpen: mixerAsDrawer && bottomPanels.visible
+
+    function updateDrawers() {
+        if (narrow) {
+            panelsModel.closeLeftPanelsAsDrawer()
+        } else {
+            panelsModel.reopenLeftPanelsClosedAsDrawer()
+        }
+    }
+
+    onNarrowChanged: updateDrawers()
+    Component.onCompleted: updateDrawers()
 
     //! NOTE View > Toolbars > Note input ("toggle-noteinput") shows and hides it (WebPanelsState, item 2f1)
-    Item {
+    Flickable {
         id: toolbars
 
         anchors.left: parent.left
@@ -44,8 +70,23 @@ Item {
         visible: panelsModel.isNoteInputBarOpen
         height: visible ? notToolBar.height : 0
 
+        //! parity overlay (item 2f3): scrolls sideways on a narrow screen
+        contentWidth: root.narrow ? notToolBar.width : width
+        contentHeight: height
+        flickableDirection: Flickable.HorizontalFlick
+        boundsBehavior: Flickable.StopAtBounds
+        interactive: root.narrow && contentWidth > width
+        clip: root.narrow
+
+        ScrollBar.horizontal: StyledScrollBar {}
+
         NoteInputBar {
             id: notToolBar
+
+            //! parity overlay (item 2f3): the room the bar has, as the desktop gives it the toolbar's width
+            //! (NotationPage.qml); with none, the bar left out its last three buttons (Voice 1, Voice 2, Add).
+            //! On a narrow screen the bar scrolls, so it has all the room it needs.
+            maximumWidth: root.narrow ? 100000 : toolbars.width
         }
     }
 
@@ -83,10 +124,11 @@ Item {
         }
 
         anchors.top: toolbars.bottom
-        anchors.bottom: bottomPanels.top
+        anchors.bottom: root.mixerAsDrawer ? statusBar.top : bottomPanels.top
         anchors.left: parent.left
         visible: tabs.length > 0
         width: visible ? 300 : 0
+        z: root.narrow ? 4 : 0
 
         color: ui.theme.backgroundPrimaryColor
 
@@ -232,13 +274,72 @@ Item {
         name: "MainNotationView"
 
         anchors.top: toolbars.bottom
-        anchors.left: leftPanel.right
+        anchors.left: root.narrow ? parent.left : leftPanel.right
         anchors.right: parent.right
-        anchors.bottom: bottomPanels.top
+        anchors.bottom: root.mixerAsDrawer ? statusBar.top : bottomPanels.top
 
         isNavigatorVisible: false
         isBraillePanelVisible: false
         isMainView: true
+    }
+
+    //! parity overlay (item 2f3, touch): over the score while a drawer is open; a tap on it closes the
+    //! drawers and does nothing else (it doesn't select or add a note).
+    Rectangle {
+        id: drawerScrim
+
+        anchors.top: notationView.top
+        anchors.left: notationView.left
+        anchors.right: notationView.right
+        anchors.bottom: notationView.bottom
+        z: 2
+
+        visible: root.leftDrawerOpen || root.mixerDrawerOpen
+        color: "#000000"
+        opacity: 0.2
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            hoverEnabled: true
+
+            onPressed: function(mouse) {
+                mouse.accepted = true
+
+                if (root.leftDrawerOpen) {
+                    panelsModel.closeLeftPanelsAsDrawer()
+                }
+
+                if (root.mixerDrawerOpen) {
+                    panelsModel.closePanel("mixerPanel")
+                }
+            }
+
+            onWheel: function(wheel) {
+                wheel.accepted = true
+            }
+        }
+    }
+
+    //! parity overlay (item 2f3, touch): the drawer's button, at the score's left edge while the left
+    //! panels are closed on a narrow screen; it opens them again as the drawer closed them.
+    FlatButton {
+        id: drawerButton
+
+        anchors.left: parent.left
+        anchors.top: notationView.top
+        anchors.topMargin: 40
+        z: 3
+
+        visible: root.narrow && !leftPanel.visible
+
+        orientation: Qt.Horizontal
+        icon: IconCode.SMALL_ARROW_RIGHT
+        text: leftPanel.panelTitle(panelsModel.drawerCurrent)
+
+        onClicked: {
+            panelsModel.reopenLeftPanelsAsDrawer()
+        }
     }
 
     //! NOTE The desktop's horizontal panels, at the bottom across the whole window. The web shell has
@@ -255,7 +356,11 @@ Item {
         // As DockPanel's resize(): the mixer gets its content's height, within the desktop's 100 to
         // 520 px for horizontal panels; 368 before it has any. The desktop also lets the user drag it.
         property int panelHeight: mixerLoader.item && mixerLoader.item.implicitHeight > 0 ? mixerLoader.item.implicitHeight : 368
-        height: visible ? Math.max(100, Math.min(520, panelHeight + tabBar.height + 12)) : 0
+        property int dockHeight: Math.max(100, Math.min(520, panelHeight + tabBar.height + 12))
+        // parity overlay (item 2f3): as a drawer over the score, it leaves 48 px of the score to tap
+        height: visible ? (root.mixerAsDrawer ? Math.max(0, Math.min(dockHeight, statusBar.y - toolbars.y - toolbars.height - 48)) : dockHeight) : 0
+        z: root.mixerAsDrawer ? 4 : 0
+        clip: root.mixerAsDrawer
 
         color: ui.theme.backgroundPrimaryColor
 
@@ -383,9 +488,25 @@ Item {
 
         SeparatorLine { anchors.top: parent.top }
 
-        NotationStatusBar {
+        //! parity overlay (item 2f3): on a narrow screen it scrolls sideways instead of being cut off at the
+        //! right, with room for the selection's description and the controls at the right
+        Flickable {
+            id: statusBarFlickable
+
             anchors.fill: parent
             anchors.topMargin: 1
+
+            contentWidth: root.narrow ? Math.max(width, 640) : width
+            contentHeight: height
+            flickableDirection: Flickable.HorizontalFlick
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: root.narrow && contentWidth > width
+            clip: root.narrow
+
+            NotationStatusBar {
+                width: statusBarFlickable.contentWidth
+                height: statusBarFlickable.height
+            }
         }
     }
 }

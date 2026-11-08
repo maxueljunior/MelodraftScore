@@ -41,6 +41,8 @@ class WebPanelsModel : public QObject, public muse::async::Asyncable
     Q_PROPERTY(QString leftCurrent READ leftCurrent NOTIFY openChanged)
     Q_PROPERTY(bool isNoteInputBarOpen READ isNoteInputBarOpen NOTIFY openChanged)
     Q_PROPERTY(bool isPlaybackToolBarOpen READ isPlaybackToolBarOpen NOTIFY openChanged)
+    //! parity overlay (item 2f3, touch): the panel the left drawer's button shows first
+    Q_PROPERTY(QString drawerCurrent READ drawerCurrent NOTIFY openChanged)
 
 public:
     explicit WebPanelsModel(QObject* parent = nullptr);
@@ -51,9 +53,17 @@ public:
     QString leftCurrent() const;
     bool isNoteInputBarOpen() const;
     bool isPlaybackToolBarOpen() const;
+    QString drawerCurrent() const;
 
     //! A click on a tab
     Q_INVOKABLE void setLeftCurrent(const QString& name);
+
+    //! parity overlay (item 2f3, touch): the drawers of narrow screens (see WebPanelsState)
+    Q_INVOKABLE void closeLeftPanelsAsDrawer();
+    Q_INVOKABLE void reopenLeftPanelsAsDrawer();
+    //! A screen that became wide again: the panels the drawer closed open again
+    Q_INVOKABLE void reopenLeftPanelsClosedAsDrawer();
+    Q_INVOKABLE void closePanel(const QString& name);
 
 signals:
     void openChanged();

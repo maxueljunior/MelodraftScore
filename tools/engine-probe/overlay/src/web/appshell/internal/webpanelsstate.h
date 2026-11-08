@@ -72,6 +72,8 @@ public:
         }
 
         if (isLeftPanel(name)) {
+            m_leftClosedAsDrawer = false;
+
             if (open) {
                 m_leftTabs.append(name);
                 m_leftCurrent = name;
@@ -105,6 +107,58 @@ public:
 
     muse::async::Channel<QString> openChanged() const { return m_openChanged; }
 
+    //! parity overlay (item 2f3, touch): on a screen narrower than the desktop's smallest window (1050 px,
+    //! AppWindow.qml), the left frame is a drawer over the score. A tap outside it closes all its panels at
+    //! once, keeping their tabs and the current one, and the drawer's button opens them again as they were.
+    //! The View menu's check marks follow, as for any closed panel. A screen that becomes wide again opens
+    //! the panels the drawer closed, unless a left panel was opened or closed in between.
+    void closeLeftPanelsAsDrawer()
+    {
+        if (m_leftTabs.isEmpty()) {
+            return;
+        }
+
+        m_drawerTabs = m_leftTabs;
+        m_drawerCurrent = m_leftCurrent;
+
+        for (const QString& name : m_leftTabs) {
+            m_open.remove(name);
+        }
+
+        m_leftTabs.clear();
+        m_leftCurrent.clear();
+        m_leftClosedAsDrawer = true;
+
+        for (const QString& name : m_drawerTabs) {
+            m_openChanged.send(name);
+        }
+    }
+
+    void reopenLeftPanelsAsDrawer()
+    {
+        if (!m_leftTabs.isEmpty()) {
+            return;
+        }
+
+        m_leftTabs = m_drawerTabs.isEmpty() ? defaultLeftTabs() : m_drawerTabs;
+        m_leftCurrent = m_drawerTabs.isEmpty() ? QString(PALETTES_PANEL_NAME) : m_drawerCurrent;
+
+        for (const QString& name : m_leftTabs) {
+            m_open.insert(name);
+        }
+
+        m_leftClosedAsDrawer = false;
+
+        for (const QString& name : m_leftTabs) {
+            m_openChanged.send(name);
+        }
+    }
+
+    bool leftClosedAsDrawer() const { return m_leftClosedAsDrawer; }
+
+    //! The panel the drawer's button shows first
+    QString drawerCurrent() const { return m_drawerTabs.isEmpty() ? QString(PALETTES_PANEL_NAME) : m_drawerCurrent; }
+
     //! parity overlay (item 2f2): View > Full screen (F11). On the desktop the main window keeps this
     //! (MainWindowBridge::isFullScreen); on the web the window is the browser's, and the page tells the
     //! app when the browser enters or leaves full screen (fullscreen.js), also when the user leaves it
@@ -124,13 +178,18 @@ public:
     muse::async::Notification fullScreenChanged() const { return m_fullScreenChanged; }
 
 private:
+    static QStringList defaultLeftTabs() { return { PALETTES_PANEL_NAME, LAYOUT_PANEL_NAME, INSPECTOR_PANEL_NAME }; }
+
     //! Open at the start as on the desktop's notation page: the left panels with Palettes shown, the
     //! note input bar, the playback controls and the status bar (the mixer and the other panels start
     //! closed).
     QSet<QString> m_open { PALETTES_PANEL_NAME, LAYOUT_PANEL_NAME, INSPECTOR_PANEL_NAME,
                            NOTE_INPUT_BAR_NAME, PLAYBACK_TOOLBAR_NAME, NOTATION_STATUSBAR_NAME };
-    QStringList m_leftTabs { PALETTES_PANEL_NAME, LAYOUT_PANEL_NAME, INSPECTOR_PANEL_NAME };
+    QStringList m_leftTabs = defaultLeftTabs();
     QString m_leftCurrent = PALETTES_PANEL_NAME;
+    QStringList m_drawerTabs;
+    QString m_drawerCurrent;
+    bool m_leftClosedAsDrawer = false;
     muse::async::Channel<QString> m_openChanged;
     bool m_fullScreen = false;
     muse::async::Notification m_fullScreenChanged;

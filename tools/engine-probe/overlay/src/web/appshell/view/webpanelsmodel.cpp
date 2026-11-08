@@ -76,6 +76,33 @@ void WebPanelsModel::setLeftCurrent(const QString& name)
     WebPanelsState::instance().setLeftCurrent(name);
 }
 
+QString WebPanelsModel::drawerCurrent() const
+{
+    return WebPanelsState::instance().drawerCurrent();
+}
+
+void WebPanelsModel::closeLeftPanelsAsDrawer()
+{
+    WebPanelsState::instance().closeLeftPanelsAsDrawer();
+}
+
+void WebPanelsModel::reopenLeftPanelsAsDrawer()
+{
+    WebPanelsState::instance().reopenLeftPanelsAsDrawer();
+}
+
+void WebPanelsModel::reopenLeftPanelsClosedAsDrawer()
+{
+    if (WebPanelsState::instance().leftClosedAsDrawer()) {
+        WebPanelsState::instance().reopenLeftPanelsAsDrawer();
+    }
+}
+
+void WebPanelsModel::closePanel(const QString& name)
+{
+    WebPanelsState::instance().setOpen(name, false);
+}
+
 WebDockMenuModel::WebDockMenuModel(QObject* parent)
     : AbstractMenuModel(parent)
 {

@@ -17,6 +17,12 @@
       #status { color: #555; }
       #source { margin-left: auto; color: #555; }
       #screen { width: 100%; height: calc(100% - 40px); }
+      /* Item 2f3 (touch): narrower than the desktop app's smallest window, the bar scrolls sideways
+         on one line instead of wrapping its buttons and texts onto two or three. */
+      @media (max-width: 1049px) {
+        #bar { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+        #bar > * { flex-shrink: 0; white-space: nowrap; }
+      }
     </style>
   </head>
   <body>

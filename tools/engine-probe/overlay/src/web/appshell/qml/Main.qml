@@ -35,6 +35,11 @@ AppWindow {
 
     flags: Qt.FramelessWindowHint
 
+    //! parity overlay (item 2f3, touch): a screen narrower than the desktop's smallest window (AppWindow.qml,
+    //! minimumWidth 1050). There the toolbar row scrolls sideways instead of being cut off at the right;
+    //! at 1050 px and wider it is laid out as before, and doesn't scroll.
+    readonly property bool narrow: width > 0 && width < 1050
+
     InteractiveProvider {
         id: interactiveProvider
         topParent: root
@@ -58,42 +63,61 @@ AppWindow {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
 
-        StyledTabBar {
-            id: bar
+        Flickable {
+            id: topRow
+
+            anchors.top: parent.top
             anchors.left: parent.left
-            anchors.margins: 16
-            width: 300
+            anchors.right: parent.right
+            height: topRowContent.height
 
-            StyledTabButton {
-                text: "Notation"
-            }
-            StyledTabButton {
-                text: "Dev"
-            }
-        }
+            contentWidth: root.narrow ? topRowContent.width : width
+            contentHeight: height
+            flickableDirection: Flickable.HorizontalFlick
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: root.narrow && contentWidth > width
+            clip: root.narrow
 
-        //! NOTE The desktop's notation toolbar (Parts, Mixer), before the playback controls as there
-        NotationToolBar {
-            id: notationToolBar
-            anchors.left: bar.right
-            anchors.leftMargin: 16
+            ScrollBar.horizontal: StyledScrollBar {}
+
+            Row {
+                id: topRowContent
+
+                leftPadding: 16
+                rightPadding: 16
+                spacing: 16
+
+                StyledTabBar {
+                    id: bar
+                    width: 300
+
+                    StyledTabButton {
+                        text: "Notation"
+                    }
+                    StyledTabButton {
+                        text: "Dev"
+                    }
+                }
+
+                //! NOTE The desktop's notation toolbar (Parts, Mixer), before the playback controls as there
+                NotationToolBar {
+                    id: notationToolBar
+                }
+
+                //! NOTE View > Toolbars > Playback controls ("toggle-transport") shows and hides it (WebPanelsState, item 2f1)
+                PlaybackToolBar {
+                    visible: panelsModel.isPlaybackToolBarOpen
+                }
+            }
         }
 
         WebPanelsModel {
             id: panelsModel
         }
 
-        //! NOTE View > Toolbars > Playback controls ("toggle-transport") shows and hides it (WebPanelsState, item 2f1)
-        PlaybackToolBar {
-            visible: panelsModel.isPlaybackToolBarOpen
-            anchors.left: notationToolBar.right
-            anchors.right: parent.right
-            anchors.leftMargin: 16
-        }
-
         StackLayout {
-            anchors.top: bar.bottom
-            anchors.topMargin: 8
+            anchors.top: topRow.top
+            anchors.topMargin: bar.height + 8
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             anchors.right: parent.right
