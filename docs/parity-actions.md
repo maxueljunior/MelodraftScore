@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**132 de 533 feitas.**
+**135 de 533 feitas.**
 
 ## Notação (424)
 
@@ -457,10 +457,10 @@ Fonte: `src/appshell/internal/applicationuiactions.cpp`
 - [x] `toggle-undo-history-panel` &History — só WebAssembly (pelos menus View e Edit e o Close do título; à direita da partitura, e voltar e avançar na lista dá o arquivo do app real; item 2f7a)
 - [x] `toggle-navigator` &Navigator — só WebAssembly (pelo menu View, com a marca; embaixo da partitura, guardado no `ui_settings` do espaço de trabalho como no app real; item 2f7b)
 - [x] `toggle-braille-panel` &Braille — só WebAssembly (pelo menu View e `Alt+F11`, com a marca; embaixo da partitura, guardado em `[score] braillestatus` do `MuseScore4.ini` como no app real; item 2f7b)
-- [ ] `toggle-timeline` Tim&eline
+- [x] `toggle-timeline` Tim&eline — só WebAssembly (pelo menu View e `F12`; aba do quadro de baixo com o mixer, na mesma ordem e com a mesma aba atual do app real; clicar no compasso e Delete dá o arquivo do app real; item 2f7c)
 - [x] `toggle-mixer` Mixer — só WebAssembly (pelo menu View, `F10` e o botão da barra; canais, seções, menus e sons comparados com o app real; o painel não pode ser redimensionado nem desacoplado)
-- [ ] `toggle-piano-keyboard` Piano &keyboard
-- [ ] `toggle-percussion-panel` Percussion
+- [x] `toggle-piano-keyboard` Piano &keyboard — só WebAssembly (pelo menu View e `P`; aba do quadro de baixo; notas pelas teclas, também uma preta, dão o arquivo do app real; item 2f7c)
+- [x] `toggle-percussion-panel` Percussion — só WebAssembly (pelo menu View e `O`; aba do quadro de baixo com a barra Write, Preview, Layout e Customize kit; abre e fecha sozinho numa pauta de percussão como no app real; item 2f7c)
 - [ ] `toggle-scorecmp-tool` Score comparison tool
 - [x] `toggle-statusbar` &Status bar — só WebAssembly
 - [x] `preference-dialog` &Preferences… — só WebAssembly

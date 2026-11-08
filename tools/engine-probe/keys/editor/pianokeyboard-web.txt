@@ -1,0 +1,31 @@
+# View > Piano keyboard (item 2f7c): on real-wizard.mscz, the first rest of the Flute clicked, N, 5 (quarter), P
+# opens the piano keyboard; clicks on G4, A4, B4, C5, C#5 (a black key) and D5 enter six notes; P closes it, Esc.
+# The same as pianokeyboard-real.txt (the web's keys are 32 px wide in 1600 px, the real app's 40 px).
+open:tests/fixtures/editor/real-wizard.mscz
+click:721,375
+wait:300
+key:n
+type:5
+wait:300
+key:p
+wait:1500
+shot:01-piano
+click:882,920
+wait:400
+click:914,920
+wait:400
+click:946,920
+wait:400
+click:978,920
+wait:400
+click:990,850
+wait:400
+click:1010,920
+wait:800
+shot:02-notes
+key:p
+wait:1000
+key:Escape
+wait:500
+shot:03-closed
+save:pianokeyboard

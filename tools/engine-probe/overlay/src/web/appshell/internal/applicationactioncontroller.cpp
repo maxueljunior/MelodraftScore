@@ -107,6 +107,15 @@ void ApplicationActionController::init()
     dispatcher()->reg(this, ActionCode("toggle-undo-history-panel"), []() {
         WebPanelsState::instance().toggle(UNDO_HISTORY_PANEL_NAME);
     });
+    //! parity overlay (item 2f7c): View > Timeline (F12), Piano keyboard (P) and Percussion (O), the horizontal
+    //! panels that share the mixer's frame (WebPanelsState), as the desktop's NotationPageModel::toggleDock
+    dispatcher()->reg(this, ActionCode("toggle-timeline"), []() { WebPanelsState::instance().toggle(TIMELINE_PANEL_NAME); });
+    dispatcher()->reg(this, ActionCode("toggle-piano-keyboard"), []() {
+        WebPanelsState::instance().toggle(PIANO_KEYBOARD_PANEL_NAME);
+    });
+    dispatcher()->reg(this, ActionCode("toggle-percussion-panel"), []() {
+        WebPanelsState::instance().toggle(PERCUSSION_PANEL_NAME);
+    });
     //! parity overlay (item 2f7b): View > Navigator and View > Braille aren't dock panels on the desktop either:
     //! NotationPageModel::toggleDock flips a setting (MuseScore4.ini), and the score view shows them
     dispatcher()->reg(this, ActionCode("toggle-navigator"), [this]() {

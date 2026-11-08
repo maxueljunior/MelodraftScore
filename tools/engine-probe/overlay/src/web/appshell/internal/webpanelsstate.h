@@ -41,8 +41,15 @@ namespace mu::appshell {
 //! parity overlay (item 2f1): the desktop's left panels (Palettes, Layout, Properties; NotationPage.qml,
 //! groupName VERTICAL_PANELS) share one frame as tabs. Measured in the real app (docs/EVIDENCE.md,
 //! "View: the panels and toolbars"): a panel opened again goes to the end of the tabs and becomes the
-//! current one (DockPageView::setDockOpen, addPanelAsTab); closing the current tab makes the tab now
-//! at its place current (the one to its right, or the last); closing another tab keeps the current one.
+//! current one (DockPageView::setDockOpen, addPanelAsTab); closing another tab keeps the current one.
+//! parity overlay (item 2f7c): closing the current tab makes the first tab current, as KDDockWidgets'
+//! TabWidgetQuick does ("The current dock widget was removed, set the first one as current"), measured in
+//! the real app with four bottom tabs (docs/EVIDENCE.md, "View > Timeline, Piano keyboard and Percussion");
+//! item 2f1 had written "the tab now at its place", which is the same only when the first tab is closed.
+//!
+//! parity overlay (item 2f7c): the desktop's horizontal panels (Mixer, Piano keyboard, Timeline, Percussion;
+//! NotationPage.qml, groupName HORIZONTAL_PANELS, location Bottom) share one frame at the bottom in the same
+//! way. The old "Drumset tools" panel (no group, not closable) is a dock of its own under that frame.
 class WebPanelsState
 {
 public:
@@ -50,6 +57,13 @@ public:
     {
         static WebPanelsState state;
         return state;
+    }
+
+    //! parity overlay (item 2f7c): the panels of the bottom frame
+    static bool isBottomPanel(const QString& name)
+    {
+        return name == MIXER_PANEL_NAME || name == PIANO_KEYBOARD_PANEL_NAME || name == TIMELINE_PANEL_NAME
+               || name == PERCUSSION_PANEL_NAME;
     }
 
     //! parity overlay (item 2f7a): also the Selection filter, of the same group (VERTICAL_PANELS) and place
@@ -102,18 +116,12 @@ public:
 
             m_leftClosedAsDrawer = false;
 
-            if (open) {
-                if (!m_leftTabs.contains(name)) {
-                    m_leftTabs.append(name);
-                }
-                m_leftCurrent = name;
-            } else {
-                const qsizetype index = m_leftTabs.indexOf(name);
-                m_leftTabs.removeAll(name);
-                if (m_leftCurrent == name) {
-                    m_leftCurrent = m_leftTabs.isEmpty() ? QString() : m_leftTabs.at(std::min(index, m_leftTabs.size() - 1));
-                }
-            }
+            updateTabs(m_leftTabs, m_leftCurrent, name, open);
+        }
+
+        //! parity overlay (item 2f7c)
+        if (isBottomPanel(name)) {
+            updateTabs(m_bottomTabs, m_bottomCurrent, name, open);
         }
 
         for (const QString& tab : reopened) {
@@ -135,6 +143,20 @@ public:
         }
 
         m_leftCurrent = name;
+        m_openChanged.send(name);
+    }
+
+    //! parity overlay (item 2f7c): the bottom panels open, in the order of their tabs, and the one shown
+    QStringList bottomTabs() const { return m_bottomTabs; }
+    QString bottomCurrent() const { return m_bottomCurrent; }
+
+    void setBottomCurrent(const QString& name)
+    {
+        if (m_bottomCurrent == name || !m_bottomTabs.contains(name)) {
+            return;
+        }
+
+        m_bottomCurrent = name;
         m_openChanged.send(name);
     }
 
@@ -209,10 +231,16 @@ public:
         if (asDrawer && isOpen(name)) {
             m_open.remove(name);
             m_closedAsDrawer.insert(name);
+            if (isBottomPanel(name)) {
+                updateTabs(m_bottomTabs, m_bottomCurrent, name, false);
+            }
             m_openChanged.send(name);
         } else if (!asDrawer && m_closedAsDrawer.contains(name)) {
             m_open.insert(name);
             m_closedAsDrawer.remove(name);
+            if (isBottomPanel(name)) {
+                updateTabs(m_bottomTabs, m_bottomCurrent, name, true);
+            }
             m_openChanged.send(name);
         }
     }
@@ -249,17 +277,23 @@ public:
         QStringList open; //! the panels and toolbars open, other than the left ones
         QStringList leftTabs;
         QString leftCurrent;
+        //! parity overlay (item 2f7c): the order of the bottom tabs (all of them also in "open") and the one shown
+        QStringList bottomTabs;
+        QString bottomCurrent;
 
         bool operator==(const Layout& other) const
         {
-            return open == other.open && leftTabs == other.leftTabs && leftCurrent == other.leftCurrent;
+            return open == other.open && leftTabs == other.leftTabs && leftCurrent == other.leftCurrent
+                   && bottomTabs == other.bottomTabs && bottomCurrent == other.bottomCurrent;
         }
     };
 
-    //! parity overlay (item 2f7a): and History
+    //! parity overlay (item 2f7a): and History; (item 2f7c) and the other bottom panels. The old "Drumset
+    //! tools" panel isn't kept: it opens and closes by itself, with note input on a drum staff.
     static QStringList otherPanels()
     {
-        return { NOTE_INPUT_BAR_NAME, PLAYBACK_TOOLBAR_NAME, MIXER_PANEL_NAME, NOTATION_STATUSBAR_NAME, UNDO_HISTORY_PANEL_NAME };
+        return { NOTE_INPUT_BAR_NAME, PLAYBACK_TOOLBAR_NAME, MIXER_PANEL_NAME, NOTATION_STATUSBAR_NAME, UNDO_HISTORY_PANEL_NAME,
+                 TIMELINE_PANEL_NAME, PIANO_KEYBOARD_PANEL_NAME, PERCUSSION_PANEL_NAME };
     }
 
     static Layout defaultLayout()
@@ -278,6 +312,16 @@ public:
 
         result.leftTabs = m_leftClosedAsDrawer ? m_drawerTabs : m_leftTabs;
         result.leftCurrent = m_leftClosedAsDrawer ? m_drawerCurrent : m_leftCurrent;
+
+        //! parity overlay (item 2f7c): a bottom panel kept open but closed as a drawer (the mixer) stays a tab
+        result.bottomTabs = m_bottomTabs;
+        for (const QString& name : otherPanels()) {
+            if (isBottomPanel(name) && m_closedAsDrawer.contains(name) && !result.bottomTabs.contains(name)) {
+                result.bottomTabs << name;
+            }
+        }
+        result.bottomCurrent = m_bottomCurrent.isEmpty() && !result.bottomTabs.isEmpty() ? result.bottomTabs.first()
+                               : m_bottomCurrent;
         return result;
     }
 
@@ -305,13 +349,28 @@ public:
             }
         }
 
+        //! parity overlay (item 2f7c): the bottom tabs in the layout's order; a layout kept before them (the
+        //! mixer only, in "open") gets them from "open"
+        QStringList bottomTabs;
+        for (const QString& name : layout.bottomTabs + layout.open) {
+            if (isBottomPanel(name) && open.contains(name) && !bottomTabs.contains(name)) {
+                bottomTabs << name;
+            }
+        }
+        QString bottomCurrent = bottomTabs.contains(layout.bottomCurrent) ? layout.bottomCurrent
+                                : (bottomTabs.isEmpty() ? QString() : bottomTabs.first());
+
         m_closedAsDrawer.clear();
         for (const QString& name : m_asDrawer) {
             if (open.contains(name)) {
                 open.remove(name);
                 m_closedAsDrawer.insert(name);
+                updateTabs(bottomTabs, bottomCurrent, name, false);
             }
         }
+
+        m_bottomTabs = bottomTabs;
+        m_bottomCurrent = bottomCurrent;
 
         if (m_leftClosedAsDrawer) {
             m_drawerTabs = leftTabs;
@@ -336,6 +395,24 @@ public:
 private:
     static QStringList defaultLeftTabs() { return { PALETTES_PANEL_NAME, LAYOUT_PANEL_NAME, INSPECTOR_PANEL_NAME }; }
 
+    //! A panel opened in a frame goes to the end of its tabs and is shown; the shown one closed, the first is
+    //! shown (TabWidgetQuick); another one closed, the shown one stays
+    static void updateTabs(QStringList& tabs, QString& current, const QString& name, bool open)
+    {
+        if (open) {
+            if (!tabs.contains(name)) {
+                tabs.append(name);
+            }
+            current = name;
+            return;
+        }
+
+        tabs.removeAll(name);
+        if (current == name || !tabs.contains(current)) {
+            current = tabs.isEmpty() ? QString() : tabs.first();
+        }
+    }
+
     //! Open at the start as on the desktop's notation page: the left panels with Palettes shown, the
     //! note input bar, the playback controls and the status bar (the mixer and the other panels start
     //! closed).
@@ -343,6 +420,8 @@ private:
                            NOTE_INPUT_BAR_NAME, PLAYBACK_TOOLBAR_NAME, NOTATION_STATUSBAR_NAME };
     QStringList m_leftTabs = defaultLeftTabs();
     QString m_leftCurrent = PALETTES_PANEL_NAME;
+    QStringList m_bottomTabs; //! parity overlay (item 2f7c)
+    QString m_bottomCurrent;
     QStringList m_drawerTabs;
     QString m_drawerCurrent;
     bool m_leftClosedAsDrawer = false;

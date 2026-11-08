@@ -24,7 +24,10 @@
 #include "../appshelltypes.h"
 #include "../internal/webpanelsstate.h"
 
+#include "async/async.h"
+
 using namespace mu::appshell;
+using namespace mu::notation;
 using namespace muse;
 using namespace muse::actions;
 using namespace muse::ui;
@@ -126,12 +129,210 @@ void WebPanelsModel::setHistoryAsDrawer(bool asDrawer)
     WebPanelsState::instance().setPanelAsDrawer(UNDO_HISTORY_PANEL_NAME, asDrawer);
 }
 
+QStringList WebPanelsModel::bottomTabs() const
+{
+    return WebPanelsState::instance().bottomTabs();
+}
+
+QString WebPanelsModel::bottomCurrent() const
+{
+    return WebPanelsState::instance().bottomCurrent();
+}
+
+bool WebPanelsModel::isDrumsetOpen() const
+{
+    return WebPanelsState::instance().isOpen(DRUMSET_PANEL_NAME);
+}
+
+void WebPanelsModel::setBottomCurrent(const QString& name)
+{
+    WebPanelsState::instance().setBottomCurrent(name);
+}
+
 void WebPanelsModel::init()
 {
     globalContext()->currentNotationChanged().onNotify(this, [this]() {
         emit hasNotationChanged();
+
+        //! parity overlay (item 2f7c): as the desktop's NotationPageModel::init
+        onNotationChanged();
+        scheduleUpdateDrumsetPanelVisibility();
+        scheduleUpdatePercussionPanelVisibility();
     });
     emit hasNotationChanged();
+
+    onNotationChanged();
+
+    scheduleUpdateDrumsetPanelVisibility();
+    scheduleUpdatePercussionPanelVisibility();
+
+    notationSceneConfiguration()->useNewPercussionPanelChanged().onNotify(this, [this]() {
+        scheduleUpdateDrumsetPanelVisibility();
+        scheduleUpdatePercussionPanelVisibility();
+    });
+
+    notationSceneConfiguration()->percussionPanelAutoShowModeChanged().onNotify(this, [this]() {
+        scheduleUpdatePercussionPanelVisibility();
+    });
+}
+
+//! parity overlay (item 2f7c): the desktop's NotationPageModel (appshell/qml/MuseScore/AppShell/notationpagemodel.cpp
+//! at the tag), with the web's panels (WebPanelsState) where it asks the dock window
+void WebPanelsModel::onNotationChanged()
+{
+    INotationPtr notation = globalContext()->currentNotation();
+    if (!notation) {
+        return;
+    }
+
+    INotationNoteInputPtr noteInput = notation->interaction()->noteInput();
+    noteInput->stateChanged().onNotify(this, [this]() {
+        scheduleUpdateDrumsetPanelVisibility();
+        scheduleUpdatePercussionPanelVisibility();
+    }, Asyncable::Mode::SetReplace /* FIXME */);
+
+    INotationInteractionPtr notationInteraction = notation->interaction();
+    notationInteraction->selectionChanged().onNotify(this, [this]() {
+        scheduleUpdateDrumsetPanelVisibility();
+        scheduleUpdatePercussionPanelVisibility();
+    }, Asyncable::Mode::SetReplace /* FIXME */);
+}
+
+void WebPanelsModel::scheduleUpdateDrumsetPanelVisibility()
+{
+    if (m_updateDrumsetPanelVisibilityScheduled) {
+        return;
+    }
+
+    m_updateDrumsetPanelVisibilityScheduled = true;
+
+    //! NOTE: ensure we don't update it multiple times in succession
+    muse::async::Async::call(this, [this]() {
+        doUpdateDrumsetPanelVisibility();
+        m_updateDrumsetPanelVisibilityScheduled = false;
+    });
+}
+
+void WebPanelsModel::doUpdateDrumsetPanelVisibility()
+{
+    auto setDrumsetPanelOpen = [this](bool open) {
+        if (open == WebPanelsState::instance().isOpen(DRUMSET_PANEL_NAME)) {
+            return;
+        }
+
+        dispatcher()->dispatch("dock-set-open", ActionData::make_arg2<QString, bool>(DRUMSET_PANEL_NAME, open));
+    };
+
+    // This should never be open when the new percussion panel is in use...
+    if (notationSceneConfiguration()->useNewPercussionPanel()) {
+        setDrumsetPanelOpen(false);
+        return;
+    }
+
+    const INotationPtr notation = globalContext()->currentNotation();
+    if (!notation) {
+        setDrumsetPanelOpen(false);
+        return;
+    }
+
+    const INotationNoteInputPtr noteInput = notation->interaction()->noteInput();
+    const bool shouldOpen = noteInput->isNoteInputMode() && noteInput->state().drumset() != nullptr;
+
+    setDrumsetPanelOpen(shouldOpen);
+}
+
+void WebPanelsModel::scheduleUpdatePercussionPanelVisibility()
+{
+    if (m_updatePercussionPanelVisibilityScheduled) {
+        return;
+    }
+
+    m_updatePercussionPanelVisibilityScheduled = true;
+
+    //! NOTE: ensure we don't update it multiple times in succession
+    muse::async::Async::call(this, [this]() {
+        doUpdatePercussionPanelVisibility();
+        m_updatePercussionPanelVisibilityScheduled = false;
+    });
+}
+
+void WebPanelsModel::doUpdatePercussionPanelVisibility()
+{
+    //! NOTE: If the user is entering percussion notes with the piano keyboard, we can assume that they
+    //! don't want the percussion panel to auto-show...
+    if (WebPanelsState::instance().isOpen(PIANO_KEYBOARD_PANEL_NAME)) {
+        return;
+    }
+
+    auto setPercussionPanelOpen = [this](bool open) {
+        if (open == WebPanelsState::instance().isOpen(PERCUSSION_PANEL_NAME)) {
+            return;
+        }
+
+        dispatcher()->dispatch("dock-set-open", ActionData::make_arg2<QString, bool>(PERCUSSION_PANEL_NAME, open));
+    };
+
+    // This should never be open when the old drumset panel is in use...
+    if (!notationSceneConfiguration()->useNewPercussionPanel()) {
+        setPercussionPanelOpen(false);
+        return;
+    }
+
+    const PercussionPanelAutoShowMode autoShowMode = notationSceneConfiguration()->percussionPanelAutoShowMode();
+    const INotationPtr notation = globalContext()->currentNotation();
+    if (!notation || !notation->elements() || autoShowMode == PercussionPanelAutoShowMode::NEVER) {
+        return;
+    }
+
+    const INotationNoteInputPtr noteInput = notation->interaction()->noteInput();
+    const bool autoClose = notationSceneConfiguration()->autoClosePercussionPanel();
+    if (noteInput && !noteInput->isNoteInputMode() && autoShowMode == PercussionPanelAutoShowMode::UNPITCHED_STAFF_NOTE_INPUT) {
+        if (autoClose) {
+            setPercussionPanelOpen(false);
+        }
+        return;
+    }
+
+    const mu::engraving::Score* score = notation->elements()->msScore();
+    const INotationSelectionPtr selection = notation->interaction()->selection();
+    if (!score || !selection || selection->isNone()) {
+        if (autoClose) {
+            setPercussionPanelOpen(false);
+        }
+        return;
+    }
+
+    if (selection->isRange()) {
+        const INotationSelectionRangePtr rangeSelection = selection->range();
+        if (!rangeSelection) {
+            if (autoClose) {
+                setPercussionPanelOpen(false);
+            }
+            return;
+        }
+        for (const Part* p : rangeSelection->selectedParts()) {
+            if (p->hasDrumStaff()) {
+                continue;
+            }
+            if (autoClose) {
+                setPercussionPanelOpen(false);
+            }
+            return;
+        }
+    } else {
+        for (const EngravingItem* e : selection->elements()) {
+            const Staff* staff = e->staff();
+            if (staff && staff->isDrumStaff(e->tick())) {
+                continue;
+            }
+            if (autoClose) {
+                setPercussionPanelOpen(false);
+            }
+            return;
+        }
+    }
+
+    setPercussionPanelOpen(true);
 }
 
 bool WebPanelsModel::hasNotation() const

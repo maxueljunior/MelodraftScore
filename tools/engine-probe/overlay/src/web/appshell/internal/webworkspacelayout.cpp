@@ -48,6 +48,11 @@ QByteArray WebWorkspaceLayout::toJson(const WebPanelsState::Layout& layout)
     panels["open"] = QJsonArray::fromStringList(layout.open);
     panels["leftTabs"] = QJsonArray::fromStringList(layout.leftTabs);
     panels["leftCurrent"] = layout.leftCurrent;
+    //! parity overlay (item 2f7c): the bottom frame's tabs, when there are any
+    if (!layout.bottomTabs.isEmpty()) {
+        panels["bottomTabs"] = QJsonArray::fromStringList(layout.bottomTabs);
+        panels["bottomCurrent"] = layout.bottomCurrent;
+    }
 
     QJsonObject obj;
     obj[WEB_LAYOUT_KEY] = panels;
@@ -70,6 +75,10 @@ bool WebWorkspaceLayout::fromJson(const QByteArray& json, WebPanelsState::Layout
         layout.leftTabs << v.toString();
     }
     layout.leftCurrent = panels.value("leftCurrent").toString();
+    for (const QJsonValue& v : panels.value("bottomTabs").toArray()) {
+        layout.bottomTabs << v.toString();
+    }
+    layout.bottomCurrent = panels.value("bottomCurrent").toString();
 
     return true;
 }

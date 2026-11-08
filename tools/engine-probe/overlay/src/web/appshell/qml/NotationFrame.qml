@@ -47,8 +47,13 @@ Item {
     readonly property int windowHeight: Window.window ? Window.window.height : 0
     readonly property bool mixerAsDrawer: narrow || (windowHeight > 0 && windowHeight < 500)
 
+    //! parity overlay (item 2f7c, touch): the bottom frame is a drawer over the score only while the mixer is
+    //! its current tab; the piano keyboard, the timeline and the percussion panel are used with the score, so
+    //! there they stay under it (with 48 px of the score left at least)
+    readonly property bool bottomAsDrawer: mixerAsDrawer && panelsModel.bottomCurrent === "mixerPanel"
+
     readonly property bool leftDrawerOpen: narrow && leftPanel.visible
-    readonly property bool mixerDrawerOpen: mixerAsDrawer && bottomPanels.visible
+    readonly property bool mixerDrawerOpen: bottomAsDrawer && bottomPanels.visible
     //! parity overlay (item 2f7a, touch): History, at the right, is a drawer from the right on a narrow screen
     readonly property bool historyDrawerOpen: narrow && rightPanel.visible
 
@@ -136,7 +141,7 @@ Item {
         }
 
         anchors.top: toolbars.bottom
-        anchors.bottom: root.mixerAsDrawer ? statusBar.top : bottomPanels.top
+        anchors.bottom: root.bottomAsDrawer ? drumsetPanel.top : bottomPanels.top
         anchors.left: parent.left
         visible: tabs.length > 0
         width: visible ? 300 : 0
@@ -316,7 +321,7 @@ Item {
         id: rightPanel
 
         anchors.top: toolbars.bottom
-        anchors.bottom: root.mixerAsDrawer ? statusBar.top : bottomPanels.top
+        anchors.bottom: root.bottomAsDrawer ? drumsetPanel.top : bottomPanels.top
         anchors.right: parent.right
         visible: panelsModel.isHistoryOpen
         width: visible ? 300 : 0
@@ -389,7 +394,7 @@ Item {
 
         anchors.left: notationView.left
         anchors.right: notationView.right
-        anchors.bottom: root.mixerAsDrawer ? statusBar.top : bottomPanels.top
+        anchors.bottom: root.bottomAsDrawer ? drumsetPanel.top : bottomPanels.top
 
         visible: isOpen
         height: visible ? implicitHeight : 0
@@ -459,24 +464,127 @@ Item {
     }
 
     //! NOTE The desktop's horizontal panels, at the bottom across the whole window. The web shell has
-    //! no docking, so this draws what DockFrame draws for a horizontal panel: a tab with the panel's
-    //! menu, a 12 px gap, then the panel. Only the mixer so far.
+    //! no docking, so this draws what DockFrame draws for horizontal panels: a tab bar (also for one panel),
+    //! with the "···" menu on the current tab and the current panel's toolbar after the tabs, a 12 px gap,
+    //! then the panel.
+    //! parity overlay (item 2f7c): Mixer, Piano keyboard, Timeline and Percussion, the desktop's group
+    //! HORIZONTAL_PANELS, share this frame as tabs (WebPanelsState keeps their order and the current one).
+    //! The frame's height follows the desktop's: a frame opened empty gets its first panel's height (the
+    //! mixer's and the percussion panel's content, 200 px for the others); it keeps it when other panels are
+    //! added, and the mixer and the percussion panel resize it to their content when they are shown
+    //! (DockPanel.resize, on panelShown). Closed, it keeps its height for the next panel opened, as the
+    //! desktop's dock layout does. The desktop also lets the user drag it.
     Rectangle {
         id: bottomPanels
 
+        readonly property var tabs: panelsModel.bottomTabs
+        readonly property string currentName: panelsModel.bottomCurrent
+
+        function panelTitle(name) {
+            switch (name) {
+            case "mixerPanel": return qsTrc("appshell", "Mixer")
+            case "pianoKeyboardPanel": return qsTrc("appshell", "Piano keyboard")
+            case "timelinePanel": return qsTrc("appshell", "Timeline")
+            case "percussionPanel": return qsTrc("appshell", "Percussion")
+            }
+            return ""
+        }
+
+        function panelLoader(name) {
+            switch (name) {
+            case "mixerPanel": return mixerLoader
+            case "pianoKeyboardPanel": return pianoKeyboardLoader
+            case "timelinePanel": return timelineLoader
+            case "percussionPanel": return percussionLoader
+            }
+            return null
+        }
+
+        function panelContextMenu(name) {
+            const loader = panelLoader(name)
+            return loader && loader.item && loader.item.contextMenuModel ? loader.item.contextMenuModel : null
+        }
+
+        function panelToolbar(name) {
+            const loader = panelLoader(name)
+            return loader && loader.item && loader.item.toolbarComponent ? loader.item.toolbarComponent : null
+        }
+
+        //! The panels' height in the frame, under the tab bar and the gap; 0 until a panel first opens
+        property int contentHeight: 0
+        property int dockHeight: Math.max(100, Math.min(520, contentHeight + tabBar.height + 12))
+
+        //! A panel's own height (DockPanel.height in NotationPage.qml, or its content's for the two that resize)
+        function defaultContentHeight(name) {
+            if (name === "mixerPanel") {
+                return mixerLoader.item && mixerLoader.item.implicitHeight > 0 ? mixerLoader.item.implicitHeight : 368
+            }
+            return 200
+        }
+
+        //! parity overlay (item 2f7c, touch): where the mixer is a drawer over the score, its height is its own:
+        //! the frame under the score keeps the height it had for the other panels when the drawer closes
+        property int mixerDrawerContentHeight: 368
+        readonly property int mixerDrawerHeight: Math.max(100, Math.min(520, mixerDrawerContentHeight + tabBar.height + 12))
+
+        //! DockPanel.resize(), asked by the mixer and the percussion panel while they are shown
+        function resizeRequested(name, newHeight) {
+            if (name !== currentName || newHeight <= 0) {
+                return
+            }
+
+            if (name === "mixerPanel" && root.mixerAsDrawer) {
+                mixerDrawerContentHeight = newHeight
+                return
+            }
+
+            contentHeight = newHeight
+        }
+
+        function showCurrent() {
+            const loader = panelLoader(currentName)
+            if (loader) {
+                loader.active = true
+            }
+
+            if (currentName === "mixerPanel" && root.mixerAsDrawer) {
+                mixerDrawerContentHeight = defaultContentHeight(currentName)
+            } else if (contentHeight === 0) {
+                contentHeight = defaultContentHeight(currentName)
+            }
+
+            //! panelShown: the mixer resizes to its content (resizePanelToContentHeight), and so does the
+            //! percussion panel
+            if (currentName === "mixerPanel" && mixerLoader.item) {
+                mixerLoader.item.resizePanelToContentHeight()
+            } else if (currentName === "percussionPanel" && percussionLoader.item) {
+                percussionLoader.item.resizePanelToContentHeight()
+            }
+        }
+
+        onCurrentNameChanged: {
+            if (currentName !== "") {
+                showCurrent()
+            }
+        }
+
+        //! A workspace that keeps bottom panels open shows them at the start
+        Component.onCompleted: {
+            if (currentName !== "") {
+                showCurrent()
+            }
+        }
+
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.bottom: statusBar.top
+        anchors.bottom: drumsetPanel.top
 
-        visible: panelsModel.isMixerOpen
-        // As DockPanel's resize(): the mixer gets its content's height, within the desktop's 100 to
-        // 520 px for horizontal panels; 368 before it has any. The desktop also lets the user drag it.
-        property int panelHeight: mixerLoader.item && mixerLoader.item.implicitHeight > 0 ? mixerLoader.item.implicitHeight : 368
-        property int dockHeight: Math.max(100, Math.min(520, panelHeight + tabBar.height + 12))
-        // parity overlay (item 2f3): as a drawer over the score, it leaves 48 px of the score to tap
-        height: visible ? (root.mixerAsDrawer ? Math.max(0, Math.min(dockHeight, statusBar.y - toolbars.y - toolbars.height - 48)) : dockHeight) : 0
-        z: root.mixerAsDrawer ? 4 : 0
-        clip: root.mixerAsDrawer
+        visible: tabs.length > 0
+        // parity overlay (item 2f3): it leaves 48 px of the score to tap, also as a drawer over the score
+        height: visible ? Math.max(0, Math.min(root.bottomAsDrawer ? mixerDrawerHeight : dockHeight,
+                                               drumsetPanel.y - toolbars.y - toolbars.height - 48)) : 0
+        z: root.bottomAsDrawer ? 4 : 0
+        clip: true
 
         color: ui.theme.backgroundPrimaryColor
 
@@ -489,6 +597,7 @@ Item {
             enabled: bottomPanels.visible
         }
 
+        //! The desktop's DockTabBar
         Rectangle {
             id: tabBar
 
@@ -497,67 +606,75 @@ Item {
             width: parent.width
             height: 35
 
+            clip: true
             color: ui.theme.backgroundSecondaryColor
 
-            WebDockMenuModel {
-                id: mixerDockMenu
-                panelName: "mixerPanel"
-            }
+            ListView {
+                id: bottomTabsView
 
-            StyledTabButton {
-                id: mixerTab
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
 
-                readonly property real buttonPadding: 6
+                width: Math.min(contentWidth, tabBar.width + 1) // + 1: the rightmost separator isn't seen
 
-                height: 35
-                width: implicitWidth
-                isCurrent: true
+                orientation: Qt.Horizontal
+                interactive: false
+                spacing: 0
 
-                leftPadding: 10
-                rightPadding: buttonPadding + 1
-                topPadding: 0
-                bottomPadding: 1
+                model: bottomPanels.tabs
 
-                text: qsTrc("appshell", "Mixer")
+                delegate: WebDockPanelTab {
+                    id: bottomTab
 
-                contentItem: Row {
-                    spacing: mixerTab.buttonPadding
+                    required property string modelData
 
-                    StyledTextLabel {
-                        anchors.verticalCenter: parent.verticalCenter
-                        horizontalAlignment: Qt.AlignLeft
-                        font: ui.theme.bodyBoldFont
-                        text: mixerTab.text
+                    text: bottomPanels.panelTitle(modelData)
+                    isCurrent: bottomPanels.currentName === modelData
+                    contextMenuModel: bottomTabMenu
+
+                    WebDockMenuModel {
+                        id: bottomTabMenu
+                        panelName: bottomTab.modelData
+                        customMenuModel: bottomPanels.panelContextMenu(bottomTab.modelData)
                     }
 
-                    MenuButton {
-                        height: 20
-                        width: height
-                        anchors.verticalCenter: parent.verticalCenter
-
-                        menuModel: mixerDockMenu
-
-                        onHandleMenuItem: function(itemId) {
-                            mixerDockMenu.handleMenuItem(itemId)
-                        }
+                    onClicked: {
+                        panelsModel.setBottomCurrent(modelData)
                     }
-                }
 
-                background: Rectangle {
-                    color: ui.theme.backgroundPrimaryColor
-                }
-
-                SeparatorLine {
-                    anchors.right: parent.right
-                    orientation: Qt.Vertical
+                    onHandleContextMenuItemRequested: function(itemId) {
+                        bottomTabMenu.handleMenuItem(itemId)
+                    }
                 }
             }
 
-            SeparatorLine { anchors.bottom: parent.bottom; anchors.left: mixerTab.right; anchors.right: parent.right }
+            //! The current panel's toolbar (DockTabBar's toolbarLoader): the percussion panel's Write, Preview,
+            //! Layout and Customize kit; the mixer's is empty
+            Loader {
+                id: bottomToolbarLoader
+
+                anchors.top: parent.top
+                anchors.left: bottomTabsView.right
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 1
+
+                sourceComponent: bottomPanels.panelToolbar(bottomPanels.currentName)
+            }
+
+            Item {
+                anchors.left: bottomTabsView.right
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 1
+
+                SeparatorLine {}
+            }
         }
 
-        Loader {
-            id: mixerLoader
+        Item {
+            id: bottomStack
 
             anchors.top: tabBar.bottom
             anchors.topMargin: 12
@@ -565,25 +682,98 @@ Item {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
 
-            //! NOTE Made on first open and kept, as the desktop keeps a closed dock's content
-            active: false
+            //! NOTE Each made when first shown and kept, as the desktop keeps a closed dock's content
+            Loader {
+                id: mixerLoader
 
-            sourceComponent: MixerPanel {
-                navigationSection: mixerNavigationSection
-                contentNavigationPanelOrderStart: 2
+                anchors.fill: parent
+                visible: bottomPanels.currentName === "mixerPanel"
+                active: false
 
-                Component.onCompleted: {
-                    mixerDockMenu.customMenuModel = contextMenuModel
+                sourceComponent: MixerPanel {
+                    navigationSection: mixerNavigationSection
+                    contentNavigationPanelOrderStart: 2
+
+                    onResizeRequested: function(newWidth, newHeight) {
+                        bottomPanels.resizeRequested("mixerPanel", newHeight)
+                    }
+                }
+
+                onLoaded: bottomPanels.showCurrent()
+            }
+
+            Loader {
+                id: pianoKeyboardLoader
+
+                anchors.fill: parent
+                visible: bottomPanels.currentName === "pianoKeyboardPanel"
+                active: false
+
+                sourceComponent: PianoKeyboardPanel {
+                    navigationSection: mixerNavigationSection
+                    contentNavigationPanelOrderStart: 2
+                }
+            }
+
+            Loader {
+                id: timelineLoader
+
+                anchors.fill: parent
+                visible: bottomPanels.currentName === "timelinePanel"
+                active: false
+
+                sourceComponent: Timeline {
+                    navigationSection: mixerNavigationSection
+                    contentNavigationPanelOrderStart: 2
+                }
+            }
+
+            Loader {
+                id: percussionLoader
+
+                anchors.fill: parent
+                visible: bottomPanels.currentName === "percussionPanel"
+                active: false
+
+                sourceComponent: PercussionPanel {
+                    navigationSection: mixerNavigationSection
+                    contentNavigationPanelOrderStart: 2
+
+                    onResizeRequested: function(newWidth, newHeight) {
+                        bottomPanels.resizeRequested("percussionPanel", newHeight)
+                    }
                 }
             }
         }
+    }
 
-        onVisibleChanged: {
-            if (!visible) {
-                return
+    //! parity overlay (item 2f7c): the desktop's old "Drumset tools" panel (NotationPage.qml, drumsetPanel: no
+    //! group, not closable, no title, 64 px), a dock of its own at the bottom, under the horizontal panels.
+    //! It opens by itself in note input on a drum staff when Preferences > Percussion has "Use the new
+    //! percussion panel" off (WebPanelsModel, as the desktop's NotationPageModel).
+    Rectangle {
+        id: drumsetPanel
+
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: statusBar.top
+
+        visible: panelsModel.isDrumsetOpen
+        height: visible ? 64 : 0
+
+        color: ui.theme.backgroundPrimaryColor
+
+        SeparatorLine { anchors.top: parent.top }
+
+        Loader {
+            anchors.fill: parent
+            anchors.topMargin: 1
+            active: drumsetPanel.visible
+
+            sourceComponent: DrumsetPanel {
+                navigationSection: mixerNavigationSection
+                contentNavigationPanelOrderStart: 10
             }
-
-            mixerLoader.active = true
         }
     }
 

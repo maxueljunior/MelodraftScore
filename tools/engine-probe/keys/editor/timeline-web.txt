@@ -1,0 +1,27 @@
+# View > Timeline (item 2f7c): on real-wizard.mscz, six quarter notes (N, 5, G A B C D E, Esc); F10 and F12 open
+# the mixer and the Timeline as a tab in its frame; a click on the Flute's cell of measure 2 selects the measure
+# (a range selection, as in the real app); Delete; F12 and F10 close them. The same as timeline-real.txt (the
+# web's measure cells are 20 px wide, the real app's 25 px).
+open:tests/fixtures/editor/real-wizard.mscz
+click:721,375
+wait:300
+key:n
+type:5gabcde
+key:Escape
+wait:500
+key:F10
+wait:1500
+key:F12
+wait:1500
+shot:01-timeline
+click:213,766
+wait:1000
+shot:02-measure2
+key:Delete
+wait:1000
+shot:03-deleted
+key:F12
+wait:800
+key:F10
+wait:800
+save:timeline

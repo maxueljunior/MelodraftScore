@@ -223,7 +223,8 @@ try {
   await a.key('F10', 1200);
   await a.shot('f9-f10');
   kept = await a.kept('after-f9-f10');
-  const afterKeys = { open: [NOTE_INPUT, PLAYBACK, MIXER, STATUS], leftTabs: [LAYOUT, PROPERTIES], leftCurrent: LAYOUT };
+  // Item 2f7c: the bottom frame's tabs are kept too (the mixer, alone)
+  const afterKeys = { open: [NOTE_INPUT, PLAYBACK, MIXER, STATUS], leftTabs: [LAYOUT, PROPERTIES], leftCurrent: LAYOUT, bottomTabs: [MIXER], bottomCurrent: MIXER };
   check('F9, F10: the Default workspace keeps Layout and Properties (Layout shown), the mixer and the bars', same(kept.Default?.notation, afterKeys), JSON.stringify(kept.Default));
   check('the workspace file is the desktop\'s: a zip with META-INF/container.xml, metadata.xml (app_version 4.7.6) and ui_states',
     same(kept.Default?.files, ['META-INF/container.xml', 'META-INF/metadata.xml', 'ui_states']) && /app_version">4\.7\.6</.test(kept.Default?.meta ?? ''),
