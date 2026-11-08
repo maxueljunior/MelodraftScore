@@ -10,6 +10,12 @@ export function touchScale(options?: {
   requested?: string | number | null;
 }): number;
 export function touchScaleOf(win: any): number;
-export function qtEnvironment(scale: number): Record<string, string>;
+export function touchBarShown(options?: {
+  coarse?: boolean;
+  finePointer?: boolean;
+  requested?: string | number | null;
+}): boolean;
+export function touchBarShownOf(win: any): boolean;
+export function qtEnvironment(scale: number, touchBar?: boolean): Record<string, string>;
 export const AUDIO_START_EVENTS: string[];
 export function isAudioStartGesture(event: { type: string; pointerType?: string } | null | undefined): boolean;

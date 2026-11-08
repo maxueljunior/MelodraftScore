@@ -276,22 +276,35 @@ Item {
         anchors.top: toolbars.bottom
         anchors.left: root.narrow ? parent.left : leftPanel.right
         anchors.right: parent.right
-        anchors.bottom: root.mixerAsDrawer ? statusBar.top : bottomPanels.top
+        anchors.bottom: touchBar.top
 
         isNavigatorVisible: false
         isBraillePanelVisible: false
         isMainView: true
     }
 
+    //! parity overlay (item 2f5, touch): the touch bar (the note letters, the arrows, Esc and Undo), under
+    //! the score, across the score's width, on a touch screen only
+    WebTouchBar {
+        id: touchBar
+
+        anchors.left: notationView.left
+        anchors.right: parent.right
+        anchors.bottom: root.mixerAsDrawer ? statusBar.top : bottomPanels.top
+
+        visible: isOpen
+        height: visible ? implicitHeight : 0
+    }
+
     //! parity overlay (item 2f3, touch): over the score while a drawer is open; a tap on it closes the
-    //! drawers and does nothing else (it doesn't select or add a note).
+    //! drawers and does nothing else (it doesn't select or add a note). Over the touch bar too (item 2f5).
     Rectangle {
         id: drawerScrim
 
         anchors.top: notationView.top
         anchors.left: notationView.left
         anchors.right: notationView.right
-        anchors.bottom: notationView.bottom
+        anchors.bottom: touchBar.bottom
         z: 2
 
         visible: root.leftDrawerOpen || root.mixerDrawerOpen

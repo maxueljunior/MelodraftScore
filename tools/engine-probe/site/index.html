@@ -75,12 +75,15 @@
       import { createPrinter, printFileName } from './distr/printscore.js';
       import { installKeyBase } from './distr/keybase.js';
       import { installFullScreen } from './distr/fullscreen.js';
-      import { AUDIO_START_EVENTS, isAudioStartGesture, qtEnvironment, touchScaleOf } from './distr/touchinput.js';
+      import { AUDIO_START_EVENTS, isAudioStartGesture, qtEnvironment, touchBarShownOf, touchScaleOf } from './distr/touchinput.js';
 
       // Item 2f4 (touch): larger targets on a touch screen only, by Qt's scale factor; "?scale=1" turns it off
       const touchScale = touchScaleOf(window);
       document.documentElement.classList.toggle('touch-ui', touchScale !== 1);
       console.log(`[js] interface scale: ${touchScale}`);
+      // Item 2f5 (touch): the app's touch bar (note letters, arrows, Esc, Undo); "?touchbar=0" or "=1" decides
+      const touchBar = touchBarShownOf(window);
+      console.log(`[js] touch bar: ${touchBar ? 'shown' : 'not shown'}`);
 
       // Shortcuts of Shift and a symbol key (Shift+-, Shift+,): the app asks which character the last
       // key gives without Shift (keybase.js, item 5c). Before the app, so it sees every key.
@@ -374,7 +377,7 @@
       try {
         window.muapi = await createMuApi({
           screen,
-          environment: qtEnvironment(touchScale),
+          environment: qtEnvironment(touchScale, touchBar),
           onProjectSaved,
           hasKeptScore: (path) => keptScores.has(path),
           onLoaded: () => {

@@ -1,0 +1,164 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-only
+ * MuseScore-Studio-CLA-applies
+ *
+ * MuseScore Studio
+ * Music Composition & Notation
+ *
+ * Copyright (C) 2025 MuseScore Limited and others
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+import QtQuick
+import QtQuick.Controls
+
+import Muse.Ui 1.0
+import Muse.UiComponents
+
+import MuseScore.AppShell 1.0
+
+//! parity overlay (item 2f5, touch): a bar of keys under the score, for writing without a physical
+//! keyboard: the note letters, the arrows, Esc and Undo. The desktop app has none; each key of the bar is
+//! the keyboard's key (WebTouchBarModel), so it does what that key does in the desktop app wherever the
+//! focus is: in note input C adds a C, Up raises the note, Esc leaves note input, Undo is Ctrl+Z.
+//! Shown on a touch screen only (the page decides, distr/touchinput.js). Its keys don't take the focus, as
+//! a keyboard's don't.
+Rectangle {
+    id: root
+
+    readonly property bool isOpen: touchBarModel.isOpen
+
+    readonly property var letterKeys: [
+        { label: "C", key: Qt.Key_C, text: "c" },
+        { label: "D", key: Qt.Key_D, text: "d" },
+        { label: "E", key: Qt.Key_E, text: "e" },
+        { label: "F", key: Qt.Key_F, text: "f" },
+        { label: "G", key: Qt.Key_G, text: "g" },
+        { label: "A", key: Qt.Key_A, text: "a" },
+        { label: "B", key: Qt.Key_B, text: "b" }
+    ]
+
+    //! The browser gives no text for these keys (QWasm's KeyEvent drops a key name longer than one character)
+    readonly property var arrowKeys: [
+        { name: "Left", icon: IconCode.ARROW_LEFT, key: Qt.Key_Left },
+        { name: "Up", icon: IconCode.ARROW_UP, key: Qt.Key_Up },
+        { name: "Down", icon: IconCode.ARROW_DOWN, key: Qt.Key_Down },
+        { name: "Right", icon: IconCode.ARROW_RIGHT, key: Qt.Key_Right }
+    ]
+
+    //! Ctrl+Z: Qt's Control, which is Command on a Mac or an iPad, as for the keyboard's
+    readonly property var otherKeys: [
+        { label: "Esc", name: "Esc", key: Qt.Key_Escape, wide: true },
+        { name: "Undo", icon: IconCode.UNDO, key: Qt.Key_Z, modifiers: Qt.ControlModifier, text: "z" }
+    ]
+
+    //! 36 x 30: 50 x 42 px on a tablet (scale 1.4), 43 x 36 on a phone (1.2). On one row the bar takes 560;
+    //! an iPad upright has 585 (820 px at 1.4), a phone upright 327 (393 at 1.2), where it takes two rows.
+    readonly property real keyWidth: 36
+    readonly property real groupSpacing: 12
+    readonly property real sidePadding: 8
+    readonly property real verticalPadding: 4
+
+    implicitHeight: 1 + keysFlow.height + 2 * verticalPadding
+
+    color: ui.theme.backgroundPrimaryColor
+
+    function press(keyData) {
+        touchBarModel.pressKey(keyData.key, keyData.modifiers ? keyData.modifiers : 0, keyData.text ? keyData.text : "")
+    }
+
+    WebTouchBarModel {
+        id: touchBarModel
+    }
+
+    SeparatorLine { anchors.top: parent.top }
+
+    //! The three groups (letters, arrows, Esc and Undo) on one row, centred, when they fit; otherwise the
+    //! groups that don't fit go to a second row (a phone held upright: the letters, then the rest)
+    Flow {
+        id: keysFlow
+
+        readonly property real oneRowWidth: letters.width + arrows.width + others.width + 2 * spacing
+
+        anchors.top: parent.top
+        anchors.topMargin: 1 + root.verticalPadding
+        x: Math.max(root.sidePadding, (root.width - width) / 2)
+        width: Math.min(root.width - 2 * root.sidePadding, oneRowWidth)
+
+        spacing: root.groupSpacing
+
+        Row {
+            id: letters
+            spacing: 4
+
+            Repeater {
+                model: root.letterKeys
+
+                FlatButton {
+                    required property var modelData
+
+                    width: root.keyWidth
+                    height: ui.theme.defaultButtonSize
+
+                    text: modelData.label
+                    textFont: ui.theme.largeBodyBoldFont
+
+                    onClicked: root.press(modelData)
+                }
+            }
+        }
+
+        Row {
+            id: arrows
+            spacing: 4
+
+            Repeater {
+                model: root.arrowKeys
+
+                FlatButton {
+                    required property var modelData
+
+                    width: root.keyWidth
+                    height: ui.theme.defaultButtonSize
+
+                    icon: modelData.icon
+                    navigation.accessible.name: modelData.name
+
+                    onClicked: root.press(modelData)
+                }
+            }
+        }
+
+        Row {
+            id: others
+            spacing: 4
+
+            Repeater {
+                model: root.otherKeys
+
+                FlatButton {
+                    required property var modelData
+
+                    width: modelData.wide ? root.keyWidth + 12 : root.keyWidth
+                    height: ui.theme.defaultButtonSize
+
+                    text: modelData.label ? modelData.label : ""
+                    icon: modelData.icon ? modelData.icon : IconCode.NONE
+                    navigation.accessible.name: modelData.name
+
+                    onClicked: root.press(modelData)
+                }
+            }
+        }
+    }
+}

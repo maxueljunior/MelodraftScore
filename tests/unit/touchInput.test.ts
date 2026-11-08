@@ -5,6 +5,8 @@ import {
   TABLET_SCALE,
   isAudioStartGesture,
   qtEnvironment,
+  touchBarShown,
+  touchBarShownOf,
   touchScale,
   touchScaleOf,
 } from '../../tools/engine-probe/overlay/src/web/appjs/distr/touchinput.js';
@@ -52,6 +54,38 @@ describe('touchScale (item 2f4)', () => {
   it('gives the app QT_SCALE_FACTOR only when it is not 1', () => {
     expect(qtEnvironment(1)).toEqual({});
     expect(qtEnvironment(1.4)).toEqual({ QT_SCALE_FACTOR: '1.4' });
+  });
+
+  it('gives the app NOTAVIA_TOUCH_BAR=1 when the touch bar is shown (item 2f5)', () => {
+    expect(qtEnvironment(1, true)).toEqual({ NOTAVIA_TOUCH_BAR: '1' });
+    expect(qtEnvironment(1.2, true)).toEqual({ QT_SCALE_FACTOR: '1.2', NOTAVIA_TOUCH_BAR: '1' });
+    expect(qtEnvironment(1.2, false)).toEqual({ QT_SCALE_FACTOR: '1.2' });
+  });
+});
+
+describe('touchBarShown (item 2f5)', () => {
+  it('shows the touch bar on a touch screen only', () => {
+    expect(touchBarShown({ coarse: true })).toBe(true);
+    expect(touchBarShown({ coarse: true, finePointer: true })).toBe(false);
+    expect(touchBarShown({ coarse: false })).toBe(false);
+    expect(touchBarShown()).toBe(false);
+  });
+
+  it('takes ?touchbar=1 and ?touchbar=0 from the address, and ignores anything else', () => {
+    expect(touchBarShown({ coarse: false, requested: '1' })).toBe(true);
+    expect(touchBarShown({ coarse: true, requested: '0' })).toBe(false);
+    expect(touchBarShown({ coarse: true, requested: 'yes' })).toBe(true);
+    expect(touchBarShown({ coarse: false, requested: '' })).toBe(false);
+  });
+
+  it('reads the page, and does not follow ?scale=', () => {
+    expect(touchBarShownOf(fakeWin())).toBe(false);
+    expect(touchBarShownOf(fakeWin({ queries: ['(pointer: coarse)'], width: 393, height: 852 }))).toBe(true);
+    expect(touchBarShownOf(fakeWin({ queries: ['(pointer: coarse)'], width: 393, height: 852, search: '?scale=1' }))).toBe(true);
+    expect(touchBarShownOf(fakeWin({ queries: ['(pointer: coarse)', '(any-pointer: fine)'] }))).toBe(false);
+    expect(touchBarShownOf(fakeWin({ search: '?touchbar=1' }))).toBe(true);
+    expect(touchBarShownOf(fakeWin({ queries: ['(pointer: coarse)'], search: '?scale=1&touchbar=0' }))).toBe(false);
+    expect(touchBarShownOf({})).toBe(false);
   });
 });
 

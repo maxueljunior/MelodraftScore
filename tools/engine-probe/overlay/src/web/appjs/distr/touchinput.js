@@ -56,9 +56,36 @@ export function touchScaleOf(win) {
   });
 }
 
-// The environment variables the app gets for that factor (qtloader's qt.environment)
-export function qtEnvironment(scale) {
-  return scale === 1 ? {} : { QT_SCALE_FACTOR: String(scale) };
+// 3. The touch bar (item 2f5): keys under the score for writing without a physical keyboard, the note
+//    letters, the arrows, Esc and Undo (WebTouchBar.qml in the app). On a touch screen only, as the larger
+//    targets: a primary pointer that is coarse and no fine one. It doesn't follow the scale, so "?scale=1"
+//    keeps it; "?touchbar=1" shows it anywhere (a desktop, for a test) and "?touchbar=0" leaves it out.
+export function touchBarShown({ coarse = false, finePointer = false, requested = null } = {}) {
+  const asked = requested === null || requested === undefined ? '' : String(requested).trim();
+  if (asked === '1') return true;
+  if (asked === '0') return false;
+  return coarse && !finePointer;
+}
+
+export function touchBarShownOf(win) {
+  let requested = null;
+  try {
+    requested = new URLSearchParams(win.location?.search ?? '').get('touchbar');
+  } catch {
+    requested = null;
+  }
+  return touchBarShown({
+    coarse: matches(win, '(pointer: coarse)'),
+    finePointer: matches(win, '(any-pointer: fine)'),
+    requested,
+  });
+}
+
+// The environment variables the app gets for that factor and the touch bar (qtloader's qt.environment)
+export function qtEnvironment(scale, touchBar = false) {
+  const environment = scale === 1 ? {} : { QT_SCALE_FACTOR: String(scale) };
+  if (touchBar) environment.NOTAVIA_TOUCH_BAR = '1';
+  return environment;
 }
 
 // The events that may start audio, and which of them do

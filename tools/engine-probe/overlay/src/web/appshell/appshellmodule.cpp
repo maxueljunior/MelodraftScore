@@ -42,6 +42,7 @@
 #include "view/notationstatusbarmodel.h"
 #include "view/navigableappmenumodel.h"
 #include "view/webpanelsmodel.h"
+#include "view/webtouchbarmodel.h"
 
 using namespace mu::appshell;
 using namespace muse;
@@ -88,6 +89,7 @@ void AppShellModule::registerUiTypes()
     qmlRegisterType<NotationStatusBarModel>("MuseScore.AppShell", 1, 0, "NotationStatusBarModel");
     qmlRegisterType<WebPanelsModel>("MuseScore.AppShell", 1, 0, "WebPanelsModel");
     qmlRegisterType<WebDockMenuModel>("MuseScore.AppShell", 1, 0, "WebDockMenuModel");
+    qmlRegisterType<WebTouchBarModel>("MuseScore.AppShell", 1, 0, "WebTouchBarModel"); // parity overlay (item 2f5)
 }
 
 void AppShellModule::onPreInit(const IApplication::RunMode& mode)

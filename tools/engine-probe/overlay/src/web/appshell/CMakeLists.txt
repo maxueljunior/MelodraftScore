@@ -35,6 +35,8 @@ target_sources(appshell PRIVATE
     view/navigableappmenumodel.h
     view/webpanelsmodel.cpp
     view/webpanelsmodel.h
+    view/webtouchbarmodel.cpp
+    view/webtouchbarmodel.h
     internal/webpanelsstate.h
 )
 

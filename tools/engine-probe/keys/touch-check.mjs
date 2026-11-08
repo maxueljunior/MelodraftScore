@@ -184,8 +184,9 @@ const DESKTOP = { A: [734, 381], B: [758, 379], E: [842, 370] };
 
 try {
   // 1. iPhone in portrait: scale 1.2. Places in CSS pixels, read from the screenshots of this screen.
+  // Without the touch bar of item 2f5, which takes the bottom of the score (touchbar-check.mjs checks it).
   {
-    const s = await session('phone');
+    const s = await session('phone', 'touchbar=0');
     await s.open();
     const env = await s.page.evaluate(() => window.muapi.Module.ENV?.QT_SCALE_FACTOR ?? null);
     const bar = await s.page.evaluate(() => document.querySelector('#bar').offsetHeight);

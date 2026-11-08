@@ -22,8 +22,9 @@ const outDir = resolve(process.argv[2] ?? '.cache/drawers-check');
 mkdirSync(outDir, { recursive: true });
 const SCORE = resolve('tests/fixtures/editor/real-keys.mscz');
 // Since item 2f4 a touch screen draws the app larger (touchinput.js); the places below are for the desktop
-// size, so the page is opened with ?scale=1. The larger size is checked by touch-check.mjs.
-const BASE = 'http://localhost:8091/?scale=1';
+// size, so the page is opened with ?scale=1. The larger size is checked by touch-check.mjs. Since item 2f5 a
+// touch screen also has the touch bar under the score; it is left out here (touchbar-check.mjs checks it).
+const BASE = 'http://localhost:8091/?scale=1&touchbar=0';
 
 const results = [];
 const check = (name, ok, detail = '') => {
