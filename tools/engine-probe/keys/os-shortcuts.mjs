@@ -41,6 +41,7 @@ const SHORTCUTS = [
   ['ctrl+a', 'notation-select-all'],
   ['f9', 'toggle-palettes'],
   ['f7', 'toggle-instruments'],
+  ['f8', 'inspector'],
   ['ctrl+f9', 'palette-search'],
   ['ctrl+shift+i', 'note-input-repitch'],
   ['ctrl+t', 'staff-text'],
@@ -109,8 +110,8 @@ for (const [keys, action] of SHORTCUTS) {
       await page.keyboard.press(k).catch(() => {});
       await page.waitForTimeout(300);
     }
-    // F9 and F7 hide panels: press them again through the app
-    if (entry.reached && (action === 'toggle-palettes' || action === 'toggle-instruments')) os(keys);
+    // F9, F7 and F8 hide panels: press them again through the app
+    if (entry.reached && ['toggle-palettes', 'toggle-instruments', 'inspector'].includes(action)) os(keys);
   }
 }
 

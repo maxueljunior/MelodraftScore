@@ -35,12 +35,14 @@ import MuseScore.AppShell 1.0
 
 Item {
 
+    //! NOTE View > Toolbars > Note input ("toggle-noteinput") shows and hides it (WebPanelsState, item 2f1)
     Item {
         id: toolbars
 
         anchors.left: parent.left
         anchors.right: parent.right
-        height: notToolBar.height
+        visible: panelsModel.isNoteInputBarOpen
+        height: visible ? notToolBar.height : 0
 
         NoteInputBar {
             id: notToolBar
@@ -51,49 +53,177 @@ Item {
         id: panelsModel
     }
 
-    Item {
+    //! NOTE parity overlay (item 2f1): the desktop's left dock frame (DockFrame.qml) with Palettes, Layout and
+    //! Properties, which View > Palettes, Layout and Properties (F9, F7, F8) and each tab's Close open and
+    //! close (WebPanelsState keeps the order of the tabs and the current one). Two or more panels: a tab bar
+    //! of 35 px and a 12 px gap; one panel: a title bar with its name and its menu; none: no frame, and the
+    //! score takes the width. 300 px wide, as the desktop's verticalPanelDefaultWidth.
+    Rectangle {
         id: leftPanel
+
+        readonly property var panelNames: [ "palettesPanel", "instrumentsPanel", "inspectorPanel" ]
+        readonly property var tabs: panelsModel.leftTabs
+        readonly property string currentName: panelsModel.leftCurrent
+
+        function panelTitle(name) {
+            switch (name) {
+            case "palettesPanel": return qsTrc("appshell", "Palettes")
+            case "instrumentsPanel": return qsTrc("appshell", "Layout")
+            case "inspectorPanel": return qsTrc("appshell", "Properties")
+            }
+            return ""
+        }
+
+        function panelContextMenu(name) {
+            switch (name) {
+            case "palettesPanel": return palettesPanel.contextMenuModel
+            case "instrumentsPanel": return layoutPanel.contextMenuModel
+            }
+            return null
+        }
+
         anchors.top: toolbars.bottom
         anchors.bottom: bottomPanels.top
         anchors.left: parent.left
-        width: 300
+        visible: tabs.length > 0
+        width: visible ? 300 : 0
 
-        StyledTabBar {
-            id: bar
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.margins: 16
+        color: ui.theme.backgroundPrimaryColor
 
-            StyledTabButton {
-                text: qsTrc("appshell", "Palettes")
+        //! The desktop's DockTitleBar, for a frame with one panel
+        Item {
+            id: leftTitleBar
+
+            anchors.top: parent.top
+            width: parent.width
+            visible: leftPanel.tabs.length === 1
+            height: visible ? implicitHeight : 0
+            implicitHeight: leftTitleRow.implicitHeight + leftTitleRow.anchors.topMargin + leftTitleRow.anchors.bottomMargin
+
+            WebDockMenuModel {
+                id: leftTitleBarMenu
+                panelName: leftPanel.tabs.length === 1 ? leftPanel.tabs[0] : ""
+                customMenuModel: leftPanel.panelContextMenu(panelName)
             }
-            StyledTabButton {
-                text: qsTrc("appshell", "Layout")
+
+            RowLayout {
+                id: leftTitleRow
+                anchors.fill: parent
+                anchors.topMargin: 2
+                anchors.bottomMargin: 2
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
+
+                spacing: 4
+
+                StyledTextLabel {
+                    Layout.fillWidth: true
+
+                    text: leftPanel.panelTitle(leftTitleBarMenu.panelName)
+                    font: ui.theme.bodyBoldFont
+                    horizontalAlignment: Qt.AlignLeft
+                }
+
+                MenuButton {
+                    width: 20
+                    height: width
+
+                    menuModel: leftTitleBarMenu
+
+                    onHandleMenuItem: function(itemId) {
+                        leftTitleBarMenu.handleMenuItem(itemId)
+                    }
+                }
             }
-            StyledTabButton {
-                text:  qsTrc("appshell", "Properties")
+        }
+
+        //! The desktop's DockTabBar, for a frame with two or more panels
+        Rectangle {
+            id: leftTabBar
+
+            anchors.top: parent.top
+            width: parent.width
+            visible: leftPanel.tabs.length > 1
+            height: visible ? 35 : 0
+
+            clip: true
+            color: ui.theme.backgroundSecondaryColor
+
+            ListView {
+                id: tabsView
+
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+
+                width: Math.min(contentWidth, leftTabBar.width + 1) // + 1: the rightmost separator isn't seen
+
+                orientation: Qt.Horizontal
+                interactive: false
+                spacing: 0
+
+                model: leftPanel.tabs
+
+                delegate: WebDockPanelTab {
+                    id: tab
+
+                    required property string modelData
+
+                    text: leftPanel.panelTitle(modelData)
+                    isCurrent: leftPanel.currentName === modelData
+                    contextMenuModel: tabMenu
+
+                    WebDockMenuModel {
+                        id: tabMenu
+                        panelName: tab.modelData
+                        customMenuModel: leftPanel.panelContextMenu(tab.modelData)
+                    }
+
+                    onClicked: {
+                        panelsModel.setLeftCurrent(modelData)
+                    }
+
+                    onHandleContextMenuItemRequested: function(itemId) {
+                        tabMenu.handleMenuItem(itemId)
+                    }
+                }
+            }
+
+            Item {
+                anchors.left: tabsView.right
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 1
+
+                SeparatorLine {}
             }
         }
 
         StackLayout {
-            anchors.top: bar.bottom
-            anchors.topMargin: 8
+            anchors.top: leftTabBar.visible ? leftTabBar.bottom : leftTitleBar.visible ? leftTitleBar.bottom : parent.top
+            anchors.topMargin: leftTabBar.visible ? 12 : 0
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             anchors.right: parent.right
-            currentIndex: bar.currentIndex
+            currentIndex: Math.max(0, leftPanel.panelNames.indexOf(leftPanel.currentName))
 
             PalettesPanel {
-
+                id: palettesPanel
             }
 
             LayoutPanel {
-
+                id: layoutPanel
             }
 
             InspectorForm {
                 notationView: notationView.paintView
             }
+        }
+
+        //! The dock separator between the frame and the score
+        SeparatorLine {
+            anchors.right: parent.right
+            orientation: Qt.Vertical
         }
     }
 

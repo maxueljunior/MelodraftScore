@@ -23,6 +23,7 @@
 #define MU_APPSHELL_WEBPANELSMODEL_H
 
 #include <QObject>
+#include <QStringList>
 
 #include "async/asyncable.h"
 #include "uicomponents/qml/Muse/UiComponents/abstractmenumodel.h"
@@ -35,12 +36,24 @@ class WebPanelsModel : public QObject, public muse::async::Asyncable
 
     Q_PROPERTY(bool isMixerOpen READ isMixerOpen NOTIFY openChanged)
     Q_PROPERTY(bool isStatusBarOpen READ isStatusBarOpen NOTIFY openChanged)
+    //! parity overlay (item 2f1): the left panels' tabs, and the two toolbars
+    Q_PROPERTY(QStringList leftTabs READ leftTabs NOTIFY openChanged)
+    Q_PROPERTY(QString leftCurrent READ leftCurrent NOTIFY openChanged)
+    Q_PROPERTY(bool isNoteInputBarOpen READ isNoteInputBarOpen NOTIFY openChanged)
+    Q_PROPERTY(bool isPlaybackToolBarOpen READ isPlaybackToolBarOpen NOTIFY openChanged)
 
 public:
     explicit WebPanelsModel(QObject* parent = nullptr);
 
     bool isMixerOpen() const;
     bool isStatusBarOpen() const;
+    QStringList leftTabs() const;
+    QString leftCurrent() const;
+    bool isNoteInputBarOpen() const;
+    bool isPlaybackToolBarOpen() const;
+
+    //! A click on a tab
+    Q_INVOKABLE void setLeftCurrent(const QString& name);
 
 signals:
     void openChanged();

@@ -1,0 +1,1 @@
+wait:3000 shot:00-start key:f9 wait:800 shot:01-f9 key:f9 wait:800 shot:02-f9 key:f7 wait:800 shot:03-f7 key:f8 wait:800 shot:04-f8 key:f9 wait:800 shot:05-f9 key:f8 wait:800 shot:06-f8 key:f7 wait:800 shot:07-f7 key:f9 wait:800 shot:08-f9 key:alt+v wait:800 shot:09-view key:esc

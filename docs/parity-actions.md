@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**119 de 518 feitas.**
+**123 de 518 feitas.**
 
 ## Notação (416)
 
@@ -439,11 +439,11 @@ Fonte: `src/appshell/internal/applicationuiactions.cpp`
 - [ ] `accessibility-statement` Accessibility &statement
 - [ ] `revert-factory` Revert to &factory settings
 - [ ] `dock-restore-default-layout` Restore the &default layout
-- [ ] `toggle-transport` &Playback controls
-- [x] `toggle-noteinput` &Note input
-- [ ] `toggle-palettes` &Palettes
-- [ ] `toggle-instruments` &Layout
-- [ ] `inspector` Propert&ies
+- [x] `toggle-transport` &Playback controls — só WebAssembly (esconde e mostra a barra, com a marca; item 2f1)
+- [x] `toggle-noteinput` &Note input — na WebAssembly desde o item 2f1 (esconde e mostra a barra, com a marca)
+- [x] `toggle-palettes` &Palettes — só WebAssembly (pelo menu View, `F9` e o Close da aba; a ordem das abas e a aba atual comparadas com o app real; item 2f1)
+- [x] `toggle-instruments` &Layout — só WebAssembly (pelo menu View, `F7` e o Close da aba; item 2f1)
+- [x] `inspector` Propert&ies — só WebAssembly (pelo menu View, `F8` e o Close da aba; item 2f1)
 - [ ] `toggle-selection-filter` S&election filter
 - [ ] `toggle-undo-history-panel` &History
 - [ ] `toggle-timeline` Tim&eline

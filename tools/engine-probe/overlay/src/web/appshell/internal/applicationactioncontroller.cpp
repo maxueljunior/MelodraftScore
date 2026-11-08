@@ -70,6 +70,13 @@ void ApplicationActionController::init()
     //! NOTE The desktop toggles its dock panels in the dock window; the web shell keeps them in WebPanelsState.
     dispatcher()->reg(this, ActionCode("toggle-mixer"), []() { WebPanelsState::instance().toggle(MIXER_PANEL_NAME); });
     dispatcher()->reg(this, ActionCode("toggle-statusbar"), []() { WebPanelsState::instance().toggle(NOTATION_STATUSBAR_NAME); });
+    //! parity overlay (item 2f1): View > Palettes, Layout and Properties (F9, F7, F8) and View > Toolbars >
+    //! Playback controls and Note input, as the desktop's NotationPageModel::toggleDock ("dock-toggle")
+    dispatcher()->reg(this, ActionCode("toggle-palettes"), []() { WebPanelsState::instance().toggle(PALETTES_PANEL_NAME); });
+    dispatcher()->reg(this, ActionCode("toggle-instruments"), []() { WebPanelsState::instance().toggle(LAYOUT_PANEL_NAME); });
+    dispatcher()->reg(this, ActionCode("inspector"), []() { WebPanelsState::instance().toggle(INSPECTOR_PANEL_NAME); });
+    dispatcher()->reg(this, ActionCode("toggle-transport"), []() { WebPanelsState::instance().toggle(PLAYBACK_TOOLBAR_NAME); });
+    dispatcher()->reg(this, ActionCode("toggle-noteinput"), []() { WebPanelsState::instance().toggle(NOTE_INPUT_BAR_NAME); });
     dispatcher()->reg(this, ActionCode("dock-set-open"), [](const ActionData& args) {
         if (args.count() >= 2) {
             WebPanelsState::instance().setOpen(args.arg<QString>(0), args.arg<bool>(1));

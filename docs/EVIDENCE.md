@@ -1443,6 +1443,47 @@ Regression checks on the new build: `file-menu.mjs` 33 of 33, `check-save.mjs` 3
 
 The app was rebuilt once (`JOBS=2`, `memory-guard.ps1` at 700 MB, `docker exit 0`); `precompress.mjs` ran out of memory on the zstd copy during the build and was run again on its own.
 
+### View: the panels and toolbars (2026-11-08, item 2f1)
+
+**Status: View > Palettes, Layout and Properties (F9, F7, F8), the Close in each panel's tab menu, and View > Toolbars > Playback controls and Note input now open and close the panels and toolbars on the web, with their check marks, and the left panels sit in a tabbed frame drawn as the desktop's. With the same keys and clicks as the real app, the tabs, their order and the current tab are the same in 9 of 9 steps.** The app was rebuilt. Item 2f was split into 2f1 to 2f7 (docs/PARIDADE.md); this is the first.
+
+**What was missing [read, run].** The web shell has no docking (`MUSE_MODULE_DOCKWINDOW` is off): on the desktop, `NotationPageModel` registers every toggle action and sends "dock-toggle" to the dock window; on the web nothing registered `toggle-palettes`, `toggle-instruments`, `inspector`, `toggle-transport` or `toggle-noteinput`, so the menu items and keys did nothing, and the left panels were a plain `StyledTabBar` that could not close.
+
+**What the real app does [run].** Recorded with `play-real.ps1` on `real-keys.mscz`, maximized (a second `MuseScore4.exe`; the one already open was not touched; settings, recent files and workspaces put back). The desktop puts Palettes, Layout and Properties in one frame as tabs (`NotationPage.qml`, group `VERTICAL_PANELS`); `DockPageView::setDockOpen` adds a panel that opens again to an open panel of its group (`addPanelAsTab`), which KDDockWidgets appends (`Frame::addWidget`). Step by step:
+
+| Step | Real app | Web |
+|---|---|---|
+| Start | Palettes, Layout, Properties; Palettes current | the same |
+| F9 | Layout, Properties; Layout current (the tab now in Palettes' place) | the same |
+| F9 | Layout, Properties, Palettes; Palettes current (appended, made current) | the same |
+| F7 | Properties, Palettes; Palettes shown, but no tab highlighted | Properties, Palettes; Palettes current |
+| F8 | one panel: a title bar "Palettes" with "···" at the right, no tabs; the contents move up | the same |
+| F9 | no panel: the frame goes, the score takes the width | the same |
+| F8 | title bar "Properties" | the same |
+| F7 | Properties, Layout; Layout current | the same |
+| F9 | Properties, Layout, Palettes; Palettes current | the same |
+
+The current tab has its title in bold and the "···" button; the others only the title (`DockPanelTab.qml`). The View menu checks Palettes, Layout and Properties; View > Toolbars checks Playback controls, Note input and Status bar, and unchecking hides the toolbar (the score moves up for Note input; the playback controls leave the top bar). The Palettes tab's "···" menu: Single-click to open a palette, Open only one palette at a time, Allow reordering palettes, Collapse all palettes, Expand all palettes, Close, Undock; Close removes the tab, and Layout becomes current.
+
+**What changed [built].**
+
+- `overlay/src/web/appshell/internal/webpanelsstate.h`: the left panels, the note input bar and the playback controls start open; the left panels keep the order of their tabs and the current one, with the desktop's rules above (opened: appended and current; the current one closed: the tab now at its index, or the last).
+- `applicationactioncontroller.cpp` registers the five toggle actions; `applicationuiactions.cpp` gives their check marks from the same state.
+- `qml/NotationFrame.qml` draws the left frame as `DockFrame.qml` does: two or more panels, a 35 px tab bar (`qml/WebDockPanelTab.qml`, the desktop's `DockPanelTab.qml`) and a 12 px gap; one panel, the title bar of `DockTitleBar.qml`; none, no frame. Each tab's menu is the panel's own (`contextMenuModel` of `PalettesPanel` and `LayoutPanel`; none for Properties) and Close (`WebDockMenuModel`, which now follows a change of panel). The note input bar and (in `Main.qml`) the playback controls hide when closed.
+- Because the tab bar is the desktop's, the panels' contents are 7 px lower than before, and the tabs are at other places: the web steps of `instruments`, `palettes`, `palettes-mid` and `properties` (`keys/editor/`) were moved to match.
+
+**Against the real app [run].** The steps are `keys/editor/panels-keys-*` and `panels-menus-*` (web with `web-session.mjs`); the screenshots were compared step by step (table above), and also the tab menu (the same items but Undock), View > Toolbars before and after (the same marks), the two toolbars hidden and shown again, and Close from the tab menu (Layout, Properties left, Layout current, in both). F9, F7 and F8 from a real keyboard in Chrome with a window reach the app (`os-shortcuts.mjs` with `ONLY=f9,f7,f8`, 3 of 3; it now has F8); Chrome shows no caret browsing question for F7.
+
+Regression on the new build: the `instruments`, `palettes`, `palettes-mid` and `properties` flows with the moved positions, and `keys`, `texts`, `parts-edit` and `statusbar`, give files identical to the real app's (`compare.mjs --all`, 8 of 8, only the thumbnails differ); `check-save.mjs` 33 of 33. The app was built twice (the first build's QML had a duplicate id and the window didn't load; `qmllint` from the image's host Qt, `/opt/qt/6.10.2/gcc_64/bin/qmllint`, now catches that kind of error before a build), with `JOBS=1`, `MEM_LIMIT=3g MEM_SWAP_LIMIT=10g` and `memory-guard.ps1` at 400 MB, `docker exit 0`; `precompress.mjs` was run on its own afterwards (it ran out of memory on the zstd copy inside the first build).
+
+What is different, or not compared:
+
+- **Closing a tab that is not the current one:** the real app leaves no tab highlighted for that moment (the frame's index and its current panel disagree); the web keeps the shown panel's tab highlighted.
+- **The current tab's title is not bold on the web,** and the title bar is a few pixels shorter: the web's font, as the section titles in Preferences (item 2e1).
+- **Not kept after a reload:** the desktop keeps the open panels in the workspace (item 2f6).
+- **The panels can't be dragged, undocked, resized or moved to the right** (no docking on the web); Undock is left out of the menu, as for the mixer (item 1d).
+- **Not tried:** keyboard navigation into the tabs (Tab, the arrows) and the playback toolbar's floating mode.
+
 ### Known defects
 
 - Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). Since item 1f the playback options are kept after a reload ("Settings kept between visits").

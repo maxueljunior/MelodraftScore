@@ -79,7 +79,13 @@ AppWindow {
             anchors.leftMargin: 16
         }
 
+        WebPanelsModel {
+            id: panelsModel
+        }
+
+        //! NOTE View > Toolbars > Playback controls ("toggle-transport") shows and hides it (WebPanelsState, item 2f1)
         PlaybackToolBar {
+            visible: panelsModel.isPlaybackToolBarOpen
             anchors.left: notationToolBar.right
             anchors.right: parent.right
             anchors.leftMargin: 16

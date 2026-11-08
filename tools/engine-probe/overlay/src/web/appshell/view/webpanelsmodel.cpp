@@ -51,6 +51,31 @@ bool WebPanelsModel::isStatusBarOpen() const
     return WebPanelsState::instance().isOpen(NOTATION_STATUSBAR_NAME);
 }
 
+QStringList WebPanelsModel::leftTabs() const
+{
+    return WebPanelsState::instance().leftTabs();
+}
+
+QString WebPanelsModel::leftCurrent() const
+{
+    return WebPanelsState::instance().leftCurrent();
+}
+
+bool WebPanelsModel::isNoteInputBarOpen() const
+{
+    return WebPanelsState::instance().isOpen(NOTE_INPUT_BAR_NAME);
+}
+
+bool WebPanelsModel::isPlaybackToolBarOpen() const
+{
+    return WebPanelsState::instance().isOpen(PLAYBACK_TOOLBAR_NAME);
+}
+
+void WebPanelsModel::setLeftCurrent(const QString& name)
+{
+    WebPanelsState::instance().setLeftCurrent(name);
+}
+
 WebDockMenuModel::WebDockMenuModel(QObject* parent)
     : AbstractMenuModel(parent)
 {
@@ -69,6 +94,9 @@ void WebDockMenuModel::setPanelName(const QString& name)
 
     m_panelName = name;
     emit panelNameChanged();
+
+    //! parity overlay (item 2f1): Close carries the panel's name, and the left frame's menu follows its current tab
+    load();
 }
 
 AbstractMenuModel* WebDockMenuModel::customMenuModel() const
@@ -80,6 +108,11 @@ void WebDockMenuModel::setCustomMenuModel(AbstractMenuModel* model)
 {
     if (m_customMenuModel == model) {
         return;
+    }
+
+    //! parity overlay (item 2f1): the title bar's menu changes panels, so the old one is let go
+    if (m_customMenuModel) {
+        disconnect(m_customMenuModel, nullptr, this, nullptr);
     }
 
     m_customMenuModel = model;

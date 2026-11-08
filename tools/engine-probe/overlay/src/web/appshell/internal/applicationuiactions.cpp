@@ -313,7 +313,10 @@ bool ApplicationUiActions::actionChecked(const UiAction& act) const
         return brailleConfiguration()->braillePanelEnabled();
     }
 
-    if (dockName == MIXER_PANEL_NAME || dockName == NOTATION_STATUSBAR_NAME) {
+    //! parity overlay (item 2f1): also the left panels and the two toolbars
+    if (dockName == MIXER_PANEL_NAME || dockName == NOTATION_STATUSBAR_NAME
+        || WebPanelsState::isLeftPanel(dockName)
+        || dockName == PLAYBACK_TOOLBAR_NAME || dockName == NOTE_INPUT_BAR_NAME) {
         return WebPanelsState::instance().isOpen(dockName);
     }
 

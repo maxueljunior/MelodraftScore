@@ -1,0 +1,33 @@
+# View > Palettes, Layout and Properties by their keys (item 2f1), on real-keys.mscz: F9, F9, F7, F8, F9 (no
+# panel left), F8, F7, F9, then the View menu with its check marks. The same as panels-keys-real.txt.
+open:tests/fixtures/editor/real-keys.mscz
+wait:2000
+shot:00-start
+key:F9
+wait:800
+shot:01-f9
+key:F9
+wait:800
+shot:02-f9
+key:F7
+wait:800
+shot:03-f7
+key:F8
+wait:800
+shot:04-f8
+key:F9
+wait:800
+shot:05-f9
+key:F8
+wait:800
+shot:06-f8
+key:F7
+wait:800
+shot:07-f7
+key:F9
+wait:800
+shot:08-f9
+click:97,55
+wait:800
+shot:09-view
+key:Escape

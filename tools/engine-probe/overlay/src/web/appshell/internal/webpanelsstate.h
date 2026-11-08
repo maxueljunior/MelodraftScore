@@ -22,8 +22,11 @@
 #ifndef MU_APPSHELL_WEBPANELSSTATE_H
 #define MU_APPSHELL_WEBPANELSSTATE_H
 
+#include <algorithm>
+
 #include <QSet>
 #include <QString>
+#include <QStringList>
 
 #include "async/channel.h"
 
@@ -33,6 +36,12 @@ namespace mu::appshell {
 //! The web shell has no docking (MUSE_MODULE_DOCKWINDOW is off), so which panels are open is kept
 //! here: the toggle actions change it, the View menu's check marks read it, and NotationFrame.qml
 //! shows the panels. On the desktop, the dock window keeps this.
+//!
+//! parity overlay (item 2f1): the desktop's left panels (Palettes, Layout, Properties; NotationPage.qml,
+//! groupName VERTICAL_PANELS) share one frame as tabs. Measured in the real app (docs/EVIDENCE.md,
+//! "View: the panels and toolbars"): a panel opened again goes to the end of the tabs and becomes the
+//! current one (DockPageView::setDockOpen, addPanelAsTab); closing the current tab makes the tab now
+//! at its place current (the one to its right, or the last); closing another tab keeps the current one.
 class WebPanelsState
 {
 public:
@@ -40,6 +49,11 @@ public:
     {
         static WebPanelsState state;
         return state;
+    }
+
+    static bool isLeftPanel(const QString& name)
+    {
+        return name == PALETTES_PANEL_NAME || name == LAYOUT_PANEL_NAME || name == INSPECTOR_PANEL_NAME;
     }
 
     bool isOpen(const QString& name) const { return m_open.contains(name); }
@@ -56,17 +70,48 @@ public:
             m_open.remove(name);
         }
 
+        if (isLeftPanel(name)) {
+            if (open) {
+                m_leftTabs.append(name);
+                m_leftCurrent = name;
+            } else {
+                const qsizetype index = m_leftTabs.indexOf(name);
+                m_leftTabs.removeAll(name);
+                if (m_leftCurrent == name) {
+                    m_leftCurrent = m_leftTabs.isEmpty() ? QString() : m_leftTabs.at(std::min(index, m_leftTabs.size() - 1));
+                }
+            }
+        }
+
         m_openChanged.send(name);
     }
 
     void toggle(const QString& name) { setOpen(name, !isOpen(name)); }
 
+    //! The left panels open, in the order of their tabs, and the one shown
+    QStringList leftTabs() const { return m_leftTabs; }
+    QString leftCurrent() const { return m_leftCurrent; }
+
+    void setLeftCurrent(const QString& name)
+    {
+        if (m_leftCurrent == name || !m_leftTabs.contains(name)) {
+            return;
+        }
+
+        m_leftCurrent = name;
+        m_openChanged.send(name);
+    }
+
     muse::async::Channel<QString> openChanged() const { return m_openChanged; }
 
 private:
-    //! Open at the start as on the desktop's notation page: the status bar (the mixer and the other
-    //! panels start closed).
-    QSet<QString> m_open { NOTATION_STATUSBAR_NAME };
+    //! Open at the start as on the desktop's notation page: the left panels with Palettes shown, the
+    //! note input bar, the playback controls and the status bar (the mixer and the other panels start
+    //! closed).
+    QSet<QString> m_open { PALETTES_PANEL_NAME, LAYOUT_PANEL_NAME, INSPECTOR_PANEL_NAME,
+                           NOTE_INPUT_BAR_NAME, PLAYBACK_TOOLBAR_NAME, NOTATION_STATUSBAR_NAME };
+    QStringList m_leftTabs { PALETTES_PANEL_NAME, LAYOUT_PANEL_NAME, INSPECTOR_PANEL_NAME };
+    QString m_leftCurrent = PALETTES_PANEL_NAME;
     muse::async::Channel<QString> m_openChanged;
 };
 }
