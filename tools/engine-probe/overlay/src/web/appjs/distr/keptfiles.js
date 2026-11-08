@@ -12,13 +12,53 @@
 
 import { RECENT_FILES_JSON } from "./keptscores.js";
 
-// The settings directory, and the list of recent files (File > Open recent; see keptscores.js). A path
-// here is a directory, whose files are all kept, or one file.
-export const KEPT_DIRS = ["/home/web_user/.config/MuseScore", RECENT_FILES_JSON];
+// Where the app keeps its workspaces in the browser (item 2f6): userAppDataPath() + "/workspaces", as on the
+// desktop (%LOCALAPPDATA%/MuseScore/MuseScore4/workspaces); the app writes them there with Qt's file
+// classes (src/framework/workspace/internal/webworkspacefiles.h).
+export const WORKSPACES_DIR = "/files/data/workspaces";
+
+// The settings directory, the list of recent files (File > Open recent; see keptscores.js) and the
+// workspaces (the open panels, the palettes and the toolbars). A path here is a directory, whose files are
+// all kept, or one file.
+export const KEPT_DIRS = ["/home/web_user/.config/MuseScore", RECENT_FILES_JSON, WORKSPACES_DIR];
 export const STORAGE_PREFIX = "kept-file:";
 
 // QSettings locks the file while it writes it (MuseScore4.ini.lock); that one is not a setting.
 const isKeptName = (name) => !name.endsWith(".lock");
+
+// A workspace (.mws) is a zip file, not text. localStorage keeps only text, so its bytes are kept in base64,
+// after a mark that no text file kept here starts with (an INI or a JSON file).
+export const BINARY_MARK = "\u0000base64:";
+const isBinaryPath = (path) => path.endsWith(".mws");
+
+function toBase64(bytes) {
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(binary);
+}
+
+function fromBase64(text) {
+    const binary = atob(text);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; ++i) {
+        bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+}
+
+// What is kept of a file, and the file again from what is kept
+export function keptText(FS, path) {
+    if (isBinaryPath(path)) {
+        return BINARY_MARK + toBase64(FS.readFile(path));
+    }
+    return FS.readFile(path, { encoding: "utf8" });
+}
+
+export function fileContent(text) {
+    return text.startsWith(BINARY_MARK) ? fromBase64(text.slice(BINARY_MARK.length)) : text;
+}
 
 const isUnder = (path, dir) => typeof path === "string" && (path === dir || path.startsWith(dir + "/"));
 
@@ -70,7 +110,7 @@ export function restoreKeptFiles(FS, storage, dirs = KEPT_DIRS) {
             continue;
         }
         makeDirs(FS, path.slice(0, path.lastIndexOf("/")));
-        FS.writeFile(path, text);
+        FS.writeFile(path, fileContent(text));
         restored.push(path);
     }
     return restored;
@@ -121,7 +161,7 @@ export function saveKeptFiles(FS, storage, dirs = KEPT_DIRS) {
     for (const dir of dirs) {
         for (const path of listFiles(FS, dir)) {
             present.add(path);
-            const text = FS.readFile(path, { encoding: "utf8" });
+            const text = keptText(FS, path);
             try {
                 if (storage.getItem(STORAGE_PREFIX + path) !== text) {
                     storage.setItem(STORAGE_PREFIX + path, text);
@@ -203,7 +243,7 @@ export function keepFiles(FS, storage, { dirs = KEPT_DIRS, schedule = (fn) => se
                 FS.unlink(path);
             } else {
                 makeDirs(FS, path.slice(0, path.lastIndexOf("/")));
-                FS.writeFile(path, event.newValue);
+                FS.writeFile(path, fileContent(event.newValue));
             }
         } catch (error) {
             // the file was not there

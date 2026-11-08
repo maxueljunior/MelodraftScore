@@ -5,6 +5,12 @@ set(EXPORTED_FUNCTIONS "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_loadNa
 # desktop installs all 421 tables (12 MB) next to the app; these are the 22 the default tables need (187 KB).
 # They go where NotationBraille::tablesDefaultDirPath() looks: appDataPath() + "tables", and on the web
 # appDataPath() is "/files/share", with no slash at the end.
+# parity overlay (item 2f6): the built-in workspace, where WorkspaceConfiguration::builtinWorkspacesFilePaths()
+# looks for it (appDataPath() + "/workspaces/"), read with Qt's file classes (webworkspacefiles.h).
+if (MUSE_MODULE_WORKSPACE)
+    string(APPEND EXPORTED_FUNCTIONS " --embed-file ${CMAKE_SOURCE_DIR}/share/workspaces/Default.mws@/files/share/workspaces/Default.mws")
+endif()
+
 if (MUE_BUILD_BRAILLE_MODULE)
     set(PARITY_BRAILLE_TABLES
         ascii-to-unicode.dis ascii-us-patterns.cti braille-patterns.cti en-chardefs.cti en-ueb-chardefs.uti

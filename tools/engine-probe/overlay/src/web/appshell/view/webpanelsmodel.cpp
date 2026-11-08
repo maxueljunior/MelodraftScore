@@ -103,6 +103,11 @@ void WebPanelsModel::closePanel(const QString& name)
     WebPanelsState::instance().setOpen(name, false);
 }
 
+void WebPanelsModel::setMixerAsDrawer(bool asDrawer)
+{
+    WebPanelsState::instance().setMixerAsDrawer(asDrawer);
+}
+
 WebDockMenuModel::WebDockMenuModel(QObject* parent)
     : AbstractMenuModel(parent)
 {

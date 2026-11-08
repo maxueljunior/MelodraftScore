@@ -37,6 +37,7 @@
 #include "internal/startupscenario.h"
 #include "internal/shiftedkeyshortcuts.h"
 #include "internal/touchlongpress.h"
+#include "internal/webworkspacelayout.h"
 
 #include "view/notationpagemodel.h"
 #include "view/notationstatusbarmodel.h"
@@ -113,6 +114,10 @@ void AppShellModule::onAllInited(const IApplication::RunMode& mode)
     if (mode == IApplication::RunMode::AudioPluginRegistration) {
         return;
     }
+
+    //! parity overlay (item 2f6): the open panels kept in the workspace. After every module's init, as the
+    //! desktop's UiModule reads the workspace's layouts (UiConfiguration::load) only then.
+    WebWorkspaceLayout::instance().init();
 }
 
 void AppShellModule::onDeinit()

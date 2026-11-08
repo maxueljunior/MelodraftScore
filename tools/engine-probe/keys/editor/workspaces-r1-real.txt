@@ -1,0 +1,1 @@
+wait:3000 shot:00-start key:alt+v wait:700 shot:01-view key:o wait:900 shot:02-workspaces key:esc key:esc wait:300 key:f9 wait:600 key:f10 wait:900 shot:03-f9-f10 key:alt+v wait:700 key:d wait:2000 shot:04-restored key:f9 wait:600 key:f10 wait:900 shot:05-again

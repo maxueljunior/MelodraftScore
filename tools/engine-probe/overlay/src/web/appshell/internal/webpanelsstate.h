@@ -71,6 +71,10 @@ public:
             m_open.remove(name);
         }
 
+        if (name == MIXER_PANEL_NAME) {
+            m_mixerClosedAsDrawer = false;
+        }
+
         if (isLeftPanel(name)) {
             m_leftClosedAsDrawer = false;
 
@@ -156,6 +160,29 @@ public:
 
     bool leftClosedAsDrawer() const { return m_leftClosedAsDrawer; }
 
+    //! parity overlay (item 2f6, touch): where the mixer is a drawer over the score (NotationFrame.qml), a mixer
+    //! the workspace keeps open, or one left open on a wider screen, isn't opened over the score at the start:
+    //! it stays closed, as the left drawer does, and the workspace still keeps it open, for a wide screen,
+    //! where it opens again. Opening or closing it by hand forgets that.
+    void setMixerAsDrawer(bool asDrawer)
+    {
+        if (m_mixerAsDrawer == asDrawer) {
+            return;
+        }
+
+        m_mixerAsDrawer = asDrawer;
+
+        if (asDrawer && isOpen(MIXER_PANEL_NAME)) {
+            m_open.remove(MIXER_PANEL_NAME);
+            m_mixerClosedAsDrawer = true;
+            m_openChanged.send(MIXER_PANEL_NAME);
+        } else if (!asDrawer && m_mixerClosedAsDrawer) {
+            m_open.insert(MIXER_PANEL_NAME);
+            m_mixerClosedAsDrawer = false;
+            m_openChanged.send(MIXER_PANEL_NAME);
+        }
+    }
+
     //! The panel the drawer's button shows first
     QString drawerCurrent() const { return m_drawerTabs.isEmpty() ? QString(PALETTES_PANEL_NAME) : m_drawerCurrent; }
 
@@ -177,6 +204,92 @@ public:
 
     muse::async::Notification fullScreenChanged() const { return m_fullScreenChanged; }
 
+    //! parity overlay (item 2f6): the layout the workspace keeps, as the desktop's dock window keeps the
+    //! notation page's docks in it (DockWindow::savePageState, under the page's name). On a narrow screen,
+    //! where the drawer closed the left panels, the panels the drawer will open again are kept: the
+    //! layout is the one a wide screen shows.
+    struct Layout
+    {
+        QStringList open; //! the panels and toolbars open, other than the left ones
+        QStringList leftTabs;
+        QString leftCurrent;
+
+        bool operator==(const Layout& other) const
+        {
+            return open == other.open && leftTabs == other.leftTabs && leftCurrent == other.leftCurrent;
+        }
+    };
+
+    static QStringList otherPanels() { return { NOTE_INPUT_BAR_NAME, PLAYBACK_TOOLBAR_NAME, MIXER_PANEL_NAME, NOTATION_STATUSBAR_NAME }; }
+
+    static Layout defaultLayout()
+    {
+        return Layout { { NOTE_INPUT_BAR_NAME, PLAYBACK_TOOLBAR_NAME, NOTATION_STATUSBAR_NAME }, defaultLeftTabs(), PALETTES_PANEL_NAME };
+    }
+
+    Layout layout() const
+    {
+        Layout result;
+        for (const QString& name : otherPanels()) {
+            if (isOpen(name) || (name == MIXER_PANEL_NAME && m_mixerClosedAsDrawer)) {
+                result.open << name;
+            }
+        }
+
+        result.leftTabs = m_leftClosedAsDrawer ? m_drawerTabs : m_leftTabs;
+        result.leftCurrent = m_leftClosedAsDrawer ? m_drawerCurrent : m_leftCurrent;
+        return result;
+    }
+
+    //! Shows a workspace's layout (another workspace chosen, or "Restore the default layout"). On a narrow
+    //! screen with the drawer closed, the drawer stays closed and opens with the layout's left panels.
+    void setLayout(const Layout& layout)
+    {
+        QStringList leftTabs;
+        for (const QString& name : layout.leftTabs) {
+            if (isLeftPanel(name) && !leftTabs.contains(name)) {
+                leftTabs << name;
+            }
+        }
+
+        QString leftCurrent = leftTabs.contains(layout.leftCurrent) ? layout.leftCurrent
+                              : (leftTabs.isEmpty() ? QString() : leftTabs.first());
+
+        QStringList changed = QStringList(m_open.values()) + leftTabs + otherPanels();
+        changed.removeDuplicates();
+
+        QSet<QString> open;
+        for (const QString& name : otherPanels()) {
+            if (layout.open.contains(name)) {
+                open.insert(name);
+            }
+        }
+
+        m_mixerClosedAsDrawer = m_mixerAsDrawer && open.contains(MIXER_PANEL_NAME);
+        if (m_mixerClosedAsDrawer) {
+            open.remove(MIXER_PANEL_NAME);
+        }
+
+        if (m_leftClosedAsDrawer) {
+            m_drawerTabs = leftTabs;
+            m_drawerCurrent = leftCurrent;
+            m_leftTabs.clear();
+            m_leftCurrent.clear();
+        } else {
+            for (const QString& name : leftTabs) {
+                open.insert(name);
+            }
+            m_leftTabs = leftTabs;
+            m_leftCurrent = leftCurrent;
+        }
+
+        m_open = open;
+
+        for (const QString& name : changed) {
+            m_openChanged.send(name);
+        }
+    }
+
 private:
     static QStringList defaultLeftTabs() { return { PALETTES_PANEL_NAME, LAYOUT_PANEL_NAME, INSPECTOR_PANEL_NAME }; }
 
@@ -190,6 +303,8 @@ private:
     QStringList m_drawerTabs;
     QString m_drawerCurrent;
     bool m_leftClosedAsDrawer = false;
+    bool m_mixerAsDrawer = false;
+    bool m_mixerClosedAsDrawer = false;
     muse::async::Channel<QString> m_openChanged;
     bool m_fullScreen = false;
     muse::async::Notification m_fullScreenChanged;

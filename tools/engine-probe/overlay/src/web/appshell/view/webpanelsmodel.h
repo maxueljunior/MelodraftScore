@@ -64,6 +64,8 @@ public:
     //! A screen that became wide again: the panels the drawer closed open again
     Q_INVOKABLE void reopenLeftPanelsClosedAsDrawer();
     Q_INVOKABLE void closePanel(const QString& name);
+    //! parity overlay (item 2f6, touch): the mixer is a drawer over the score (see WebPanelsState)
+    Q_INVOKABLE void setMixerAsDrawer(bool asDrawer);
 
 signals:
     void openChanged();

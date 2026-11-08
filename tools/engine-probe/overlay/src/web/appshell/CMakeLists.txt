@@ -38,6 +38,8 @@ target_sources(appshell PRIVATE
     view/webtouchbarmodel.cpp
     view/webtouchbarmodel.h
     internal/webpanelsstate.h
+    internal/webworkspacelayout.cpp
+    internal/webworkspacelayout.h
 )
 
 target_link_libraries(appshell PRIVATE

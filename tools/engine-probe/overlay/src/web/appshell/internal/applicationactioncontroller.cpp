@@ -23,6 +23,7 @@
 
 #include "../appshelltypes.h"
 #include "webpanelsstate.h"
+#include "webworkspacelayout.h"
 
 #include "log.h"
 
@@ -98,6 +99,8 @@ void ApplicationActionController::init()
     dispatcher()->reg(this, ActionCode("inspector"), []() { WebPanelsState::instance().toggle(INSPECTOR_PANEL_NAME); });
     dispatcher()->reg(this, ActionCode("toggle-transport"), []() { WebPanelsState::instance().toggle(PLAYBACK_TOOLBAR_NAME); });
     dispatcher()->reg(this, ActionCode("toggle-noteinput"), []() { WebPanelsState::instance().toggle(NOTE_INPUT_BAR_NAME); });
+    //! parity overlay (item 2f6): View > Restore the default layout, as the desktop's DockWindowActionsController
+    dispatcher()->reg(this, ActionCode("dock-restore-default-layout"), []() { WebWorkspaceLayout::instance().restoreDefaultLayout(); });
     dispatcher()->reg(this, ActionCode("dock-set-open"), [](const ActionData& args) {
         if (args.count() >= 2) {
             WebPanelsState::instance().setOpen(args.arg<QString>(0), args.arg<bool>(1));

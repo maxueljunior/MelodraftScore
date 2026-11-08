@@ -26,7 +26,7 @@
 #include "muse_framework_config.h"
 
 #ifdef MUSE_MODULE_WORKSPACE
-#include "workspace/view/workspacesmenumodel.h"
+#include "workspace/qml/Muse/Workspace/workspacesmenumodel.h"
 #endif
 
 #include "log.h"
@@ -50,6 +50,10 @@ static QString makeId(const ActionCode& actionCode, int itemIndex)
 AppMenuModel::AppMenuModel(QObject* parent)
     : AbstractMenuModel(parent)
 {
+#ifdef MUSE_MODULE_WORKSPACE
+    //! parity overlay (item 2f6): View > Workspaces, as the desktop's AppMenuModel
+    m_workspacesMenuModel = std::make_shared<WorkspacesMenuModel>(this);
+#endif
 }
 
 void AppMenuModel::load()
@@ -57,6 +61,10 @@ void AppMenuModel::load()
     TRACEFUNC;
 
     AbstractMenuModel::load();
+
+#ifdef MUSE_MODULE_WORKSPACE
+    m_workspacesMenuModel->load();
+#endif
 
     MenuItemList items {
         makeFileMenu(),
@@ -100,6 +108,14 @@ void AppMenuModel::setupConnections()
 
         recentScoreListItem.setSubitems(recentScoresList);
     });
+
+#ifdef MUSE_MODULE_WORKSPACE
+    //! parity overlay (item 2f6): as the desktop's AppMenuModel::setupConnections
+    connect(m_workspacesMenuModel.get(), &AbstractMenuModel::itemsChanged, this, [this]() {
+        MenuItem& workspacesItem = findMenu("menu-workspaces");
+        workspacesItem.setSubitems(m_workspacesMenuModel->items());
+    });
+#endif
 
     globalContext()->currentNotationChanged().onNotify(this, [this]() {
         auto stack = undoStack();
@@ -254,10 +270,11 @@ MenuItem* AppMenuModel::makeViewMenu()
     viewItems << makeMenu(TranslatableString("appshell/menu/view", "W&orkspaces"), m_workspacesMenuModel->items(), "menu-workspaces"),
 #endif
 
-    //! NOTE "dock-restore-default-layout" stays out until the web shell has docks: the action isn't
-    //! registered here, and its null menu item stopped the whole View menu from opening.
+    //! parity overlay (item 2f6): "dock-restore-default-layout" is registered now (applicationuiactions.cpp)
     viewItems << makeSeparator()
-              << makeMenu(TranslatableString("appshell/menu/view", "&Show"), makeShowItems(), "menu-show");
+              << makeMenu(TranslatableString("appshell/menu/view", "&Show"), makeShowItems(), "menu-show")
+              << makeSeparator()
+              << makeMenuItem("dock-restore-default-layout");
 
     return makeMenu(TranslatableString("appshell/menu/view", "&View"), viewItems, "menu-view");
 }

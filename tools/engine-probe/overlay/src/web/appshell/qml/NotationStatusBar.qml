@@ -31,9 +31,8 @@ import MuseScore.NotationScene
 import MuseScore.Playback
 
 //! parity overlay: the desktop's src/appshell/qml/MuseScore/AppShell/NotationPage/NotationStatusBar.qml
-//! (v4.7.6). The only change: the web has no workspaces yet (MUSE_MODULE_WORKSPACE is off, and the
-//! stub has no name and no list), so the Workspace button stays hidden, and with it the "more" button
-//! that the desktop shows only when a control doesn't fit.
+//! (v4.7.6), the same since item 2f6, when the web got its workspaces (MUSE_MODULE_WORKSPACE): before, the
+//! Workspace button and the "more" button were hidden.
 Item {
     id: root
 
@@ -136,7 +135,7 @@ Item {
 
             transparent: true
             enabled: !root.viewOnly
-            visible: false // parity overlay: no workspaces on the web yet
+            visible: statusBarRow.remainingSpace > width + concertPitchControl.width
 
             navigation.panel: navPanel
             navigation.order: 2
@@ -234,7 +233,8 @@ Item {
             Layout.alignment: Qt.AlignVCenter
 
             enabled: !root.viewOnly
-            visible: !concertPitchControl.visible // parity overlay: the workspace button is hidden on purpose
+            visible: !concertPitchControl.visible ||
+                     !workspaceControl.visible
 
             navigation.panel: navPanel
             navigation.order: zoomControl.navigationOrderMax + 1

@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**124 de 533 feitas.**
+**128 de 533 feitas.**
 
 ## Notação (424)
 
@@ -447,7 +447,7 @@ Fonte: `src/appshell/internal/applicationuiactions.cpp`
 - [ ] `ask-help` As&k for help
 - [ ] `accessibility-statement` Accessibility &statement
 - [ ] `revert-factory` Revert to &factory settings
-- [ ] `dock-restore-default-layout` Restore the &default layout
+- [x] `dock-restore-default-layout` Restore the &default layout — só WebAssembly
 - [x] `toggle-transport` &Playback controls — só WebAssembly (esconde e mostra a barra, com a marca; item 2f1)
 - [x] `toggle-noteinput` &Note input — na WebAssembly desde o item 2f1 (esconde e mostra a barra, com a marca)
 - [x] `toggle-palettes` &Palettes — só WebAssembly (pelo menu View, `F9` e o Close da aba; a ordem das abas e a aba atual comparadas com o app real; item 2f1)
@@ -555,9 +555,9 @@ Fonte: `src/framework/extensions/internal/extensionsuiactions.cpp`
 
 Fonte: `src/framework/workspace/internal/workspaceuiactions.cpp`
 
-- [ ] `select-workspace` Select workspace
-- [ ] `configure-workspaces` Edit workspaces…
-- [ ] `create-workspace` Create new workspace
+- [x] `select-workspace` Select workspace — só WebAssembly
+- [x] `configure-workspaces` Edit workspaces… — só WebAssembly
+- [x] `create-workspace` Create new workspace — só WebAssembly
 
 ## Navegação por teclado (17)
 

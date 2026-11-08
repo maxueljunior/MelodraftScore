@@ -176,6 +176,14 @@ const UiActionList ApplicationUiActions::m_actions = {
              Checkable::Yes
              ),
 
+    //! parity overlay (item 2f6): the desktop's View > Restore the default layout (appshell/internal/applicationuiactions.cpp)
+    UiAction("dock-restore-default-layout",
+             mu::context::UiCtxAny,
+             mu::context::CTX_ANY,
+             TranslatableString("action", "Restore the &default layout"),
+             TranslatableString("action", "Restore the default layout")
+             ),
+
     //! parity overlay (item 2e): the desktop's Preferences action
     UiAction("preference-dialog",
              mu::context::UiCtxAny,

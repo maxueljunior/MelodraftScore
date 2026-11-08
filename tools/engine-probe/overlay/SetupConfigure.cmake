@@ -166,7 +166,12 @@ if(BUILD_CONFIGURATION STREQUAL "APP-WEB")
     set(MUSE_MODULE_MULTIWINDOWS OFF)
     set(MUSE_MODULE_EXTENSIONS OFF)
     set(MUSE_MODULE_UPDATE OFF)
-    set(MUSE_MODULE_WORKSPACE OFF)
+    # parity overlay (item 2f6): on, for View > Workspaces, the status bar's Workspace button and the panels,
+    # palettes and toolbars kept in the workspace between visits, as on the desktop. Its files are read and
+    # written in Emscripten's file system (src/framework/workspace/internal/webworkspacefiles.h), where the
+    # page keeps them (distr/keptfiles.js), and the built-in Default.mws is put there by the build
+    # (src/app/exported_functions.cmake).
+    set(MUSE_MODULE_WORKSPACE ON)
     set(MUSE_MODULE_TOURS OFF)
 
     set(MUE_ENABLE_SPLASHSCREEN OFF)

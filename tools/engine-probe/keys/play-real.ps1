@@ -18,8 +18,10 @@
 # <score.mscz> "none" starts the app with no score, on its Home page (for File > New, item 5).
 # -ini: lines added to MuseScore4.ini for this run only, after the backup (such as
 # "[project]","shouldAskSaveLocationType=false"), so that a first save goes straight to the file dialog.
-# Usage: play-real.ps1 <score.mscz | none> <empty scratch dir> "<steps separated by spaces>" [-record] [-allow a,b] [-allowTitle <regex>] [-ini a,b]
-param($score, $dir, $steps, [switch]$record, [string[]]$allow = @(), [string]$allowTitle = '.', [string[]]$ini = @())
+# -workspaces (item 2f6): the app starts with these workspaces instead of the user's (a folder of .mws
+# files; "empty" for none, as on a first start), and what it saved there is copied to workspaces.after.
+# Usage: play-real.ps1 <score.mscz | none> <empty scratch dir> "<steps separated by spaces>" [-record] [-allow a,b] [-allowTitle <regex>] [-ini a,b] [-workspaces <dir | empty>]
+param($score, $dir, $steps, [switch]$record, [string[]]$allow = @(), [string]$allowTitle = '.', [string[]]$ini = @(), [string]$workspacesFrom = '')
 $ErrorActionPreference = 'Stop'
 
 Add-Type -ReferencedAssemblies System.Drawing, System.Windows.Forms @"
@@ -66,6 +68,11 @@ if ($recentExisted) { Copy-Item $recent "$dir\recent.backup.json" -Force }
 # Panels left open (the mixer, for one) are saved in the workspace when the app closes.
 $workspaces = "$env:LOCALAPPDATA\MuseScore\MuseScore4\workspaces"
 if (Test-Path $workspaces) { Copy-Item $workspaces "$dir\workspaces.backup" -Recurse -Force }
+if ($workspacesFrom) {
+  if (Test-Path $workspaces) { Remove-Item $workspaces -Recurse -Force }
+  New-Item -ItemType Directory $workspaces | Out-Null
+  if ($workspacesFrom -ne 'empty') { Copy-Item "$workspacesFrom\*" $workspaces -Recurse -Force }
+}
 if ($ini.Count) { Add-Content $settings ("`r`n" + ($ini -join "`r`n")) }
 
 $userWindow = [P]::GetForegroundWindow()
@@ -196,8 +203,10 @@ try {
   # What the app wrote to its settings in this run (item 2e: Preferences), before the backup goes back.
   Copy-Item $settings "$dir\settings.after.ini" -Force -ErrorAction SilentlyContinue
   Copy-Item "$dir\settings.backup.ini" $settings -Force
+  if ($workspacesFrom -and (Test-Path $workspaces)) { Copy-Item $workspaces "$dir\workspaces.after" -Recurse -Force }
   if ($recentExisted) { Copy-Item "$dir\recent.backup.json" $recent -Force } else { Remove-Item $recent -ErrorAction SilentlyContinue }
   if (Test-Path "$dir\workspaces.backup") { Remove-Item $workspaces -Recurse -Force; Copy-Item "$dir\workspaces.backup" $workspaces -Recurse -Force }
+  elseif ($workspacesFrom) { Remove-Item $workspaces -Recurse -Force -ErrorAction SilentlyContinue }
   $log | ConvertTo-Json -Depth 3 | Set-Content "$dir\steps.json" -Encoding utf8
   'settings restored'
 }

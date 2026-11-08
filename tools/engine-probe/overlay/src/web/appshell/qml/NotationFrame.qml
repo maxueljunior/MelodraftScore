@@ -56,9 +56,12 @@ Item {
         } else {
             panelsModel.reopenLeftPanelsClosedAsDrawer()
         }
+        //! parity overlay (item 2f6): a mixer kept open in the workspace isn't opened over the score either
+        panelsModel.setMixerAsDrawer(mixerAsDrawer)
     }
 
     onNarrowChanged: updateDrawers()
+    onMixerAsDrawerChanged: panelsModel.setMixerAsDrawer(mixerAsDrawer)
     Component.onCompleted: updateDrawers()
 
     //! NOTE View > Toolbars > Note input ("toggle-noteinput") shows and hides it (WebPanelsState, item 2f1)

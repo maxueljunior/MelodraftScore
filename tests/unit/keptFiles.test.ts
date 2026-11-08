@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BINARY_MARK,
   STORAGE_PREFIX,
+  WORKSPACES_DIR,
   keepFiles,
   restoreKeptFiles,
   saveKeptFiles,
@@ -13,12 +15,14 @@ import { RECENT_FILES_JSON } from '../../tools/engine-probe/overlay/src/web/appj
 
 const DIR = '/home/web_user/.config/MuseScore';
 const INI = `${DIR}/MuseScore4.ini`;
+const DEFAULT_MWS = `${WORKSPACES_DIR}/Default.mws`;
+const TABLET_MWS = `${WORKSPACES_DIR}/Tablet.mws`;
 const DIR_MODE = 0o040000;
 const FILE_MODE = 0o100000;
 
 function fakeFS() {
   const dirs = new Set(['/', '/home', '/home/web_user']);
-  const files = new Map<string, string>();
+  const files = new Map<string, string | Uint8Array>();
   const parent = (p: string) => p.slice(0, p.lastIndexOf('/')) || '/';
   const fs = {
     dirs,
@@ -27,14 +31,14 @@ function fakeFS() {
       if (dirs.has(p) || !dirs.has(parent(p))) throw new Error('EEXIST or ENOENT');
       dirs.add(p);
     },
-    writeFile(p: string, text: string) {
+    writeFile(p: string, text: string | Uint8Array) {
       if (!dirs.has(parent(p))) throw new Error('ENOENT');
       files.set(p, text);
       fs.close({ path: p });
     },
-    readFile(p: string) {
+    readFile(p: string, _opts?: { encoding: string }) {
       if (!files.has(p)) throw new Error('ENOENT');
-      return files.get(p)!;
+      return files.get(p)! as any;
     },
     readdir(p: string) {
       if (!dirs.has(p)) throw new Error('ENOENT');
@@ -164,5 +168,35 @@ describe('settings kept between visits', () => {
     expect(queued).toHaveLength(0);
     onStorage!({ key: STORAGE_PREFIX + INI, newValue: null });
     expect(fs.files.has(INI)).toBe(false);
+  });
+
+  it('keeps the workspaces, zip files, byte for byte (item 2f6)', () => {
+    const fs = fakeFS();
+    const storage = fakeStorage();
+    const queued: (() => void)[] = [];
+    keepFiles(fs, storage, { schedule: (fn) => queued.push(fn), win: null });
+    for (const d of ['/files', '/files/data', WORKSPACES_DIR]) fs.mkdir(d);
+    const bytes = new Uint8Array(70000);
+    for (let i = 0; i < bytes.length; ++i) bytes[i] = (i * 7) % 256; // every byte, NUL and 0xFF too
+    fs.writeFile(DEFAULT_MWS, bytes);
+    expect(queued).toHaveLength(1);
+    queued.shift()!();
+    const kept = storage.getItem(STORAGE_PREFIX + DEFAULT_MWS)!;
+    expect(kept.startsWith(BINARY_MARK)).toBe(true);
+
+    const next = fakeFS();
+    expect(restoreKeptFiles(next, storage)).toEqual([DEFAULT_MWS]);
+    expect(Array.from(next.readFile(DEFAULT_MWS) as Uint8Array)).toEqual(Array.from(bytes));
+  });
+
+  it('forgets a workspace the app removed (Edit workspaces, the delete button)', () => {
+    const fs = fakeFS();
+    const storage = fakeStorage();
+    for (const d of ['/files', '/files/data', WORKSPACES_DIR]) fs.mkdir(d);
+    fs.writeFile(DEFAULT_MWS, new Uint8Array([0x50, 0x4b, 3, 4]));
+    fs.writeFile(TABLET_MWS, new Uint8Array([0x50, 0x4b, 3, 4, 0]));
+    expect(saveKeptFiles(fs, storage).written).toHaveLength(2);
+    fs.unlink(TABLET_MWS);
+    expect(saveKeptFiles(fs, storage)).toEqual({ written: [], removed: [TABLET_MWS] });
   });
 });
