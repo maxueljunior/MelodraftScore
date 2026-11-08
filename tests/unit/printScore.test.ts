@@ -30,7 +30,7 @@ function fakePage({ pdfViewerEnabled = true }: { pdfViewerEnabled?: boolean } = 
   const revoked: string[] = [];
   const downloads: { data: Uint8Array; name: string }[] = [];
   const doc = {
-    title: 'Score Editor (WebAssembly)',
+    title: 'Notavia',
     body: { appendChild: (f: ReturnType<typeof fakeFrame>) => frames.push(f) },
     createElement: (tag: string) => {
       expect(tag).toBe('iframe');
@@ -95,13 +95,13 @@ describe('print', () => {
   it('names the print job after the score while the dialog is open, and gives the page its name back after', () => {
     const page = fakePage();
     page.printer.print(PDF, 'Sonata - Flute');
-    expect(page.doc.title).toBe('Score Editor (WebAssembly)');
+    expect(page.doc.title).toBe('Notavia');
     page.frames[0].load();
     expect(page.doc.title).toBe('Sonata - Flute');
     page.win.fire('pointerdown');
-    expect(page.doc.title).toBe('Score Editor (WebAssembly)');
+    expect(page.doc.title).toBe('Notavia');
     page.win.fire('focus');
-    expect(page.doc.title).toBe('Score Editor (WebAssembly)');
+    expect(page.doc.title).toBe('Notavia');
   });
 
   it('removes the frame of the previous print', () => {
@@ -119,7 +119,7 @@ describe('print', () => {
     expect(page.printer.frame).toBe(page.frames[1]);
     expect(page.doc.title).toBe('Two');
     page.win.fire('keydown');
-    expect(page.doc.title).toBe('Score Editor (WebAssembly)');
+    expect(page.doc.title).toBe('Notavia');
   });
 
   it('downloads the PDF in a browser that cannot show one in a page', () => {

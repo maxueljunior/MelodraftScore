@@ -3,10 +3,17 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, height=device-height, user-scalable=0">
-    <title>Score Editor (WebAssembly)</title>
+    <title>Notavia</title>
+    <meta name="description" content="Notavia: music notation in the browser, built from MuseScore Studio.">
+    <meta name="application-name" content="Notavia">
+    <meta name="apple-mobile-web-app-title" content="Notavia">
+    <meta name="theme-color" content="#0f4c5c">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <style>
       html, body { padding: 0; margin: 0; overflow: hidden; height: 100%; font: 14px system-ui, sans-serif; }
       #bar { box-sizing: border-box; height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 12px; background: #f0f0f0; color: #222; }
+      #brand { display: flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
       #status { color: #555; }
       #source { margin-left: auto; color: #555; }
       #screen { width: 100%; height: calc(100% - 40px); }
@@ -14,6 +21,7 @@
   </head>
   <body>
     <div id="bar">
+      <span id="brand"><img src="icon.svg" alt="" width="22" height="22">Notavia</span>
       <button id="open" type="button" disabled>Open score</button>
       <button id="open-kept" type="button" hidden></button>
       <button id="export-place" type="button" hidden></button>
@@ -21,7 +29,7 @@
       <button id="add-sound-font" type="button" disabled>Add SoundFont</button>
       <input id="sound-font-file" type="file" accept=".sf2,.sf3" hidden>
       <span id="status" role="status">Loading...</span>
-      <a id="source" href="source.html" target="_blank">Source code and licenses (GPL-3.0). Built from MuseScore Studio; not affiliated with MuseScore.</a>
+      <a id="source" href="source.html" target="_blank">Source code and licenses (GPL-3.0). Built from MuseScore Studio; not affiliated with Muse Group.</a>
     </div>
     <div id="screen"></div>
 
@@ -151,6 +159,13 @@
       let currentPath = null;
 
       const isCancel = (e) => e?.name === 'AbortError';
+
+      // The tab's title, as the desktop's window title: the score's name, then the program's
+      // ("Untitled score - MuseScore Studio" there). The program is called Notavia here (item 3d).
+      const PRODUCT_NAME = 'Notavia';
+      const showTitle = (scoreName) => {
+        document.title = scoreName ? `${scoreName} - ${PRODUCT_NAME}` : PRODUCT_NAME;
+      };
 
       const forgetRecent = (path) => window.muapi?.Module?.ccall('forgetRecentFile', null, ['string'], [path]);
 
@@ -320,6 +335,7 @@
               savedPath = path.slice(0, path.lastIndexOf('/') + 1) + handle.name;
               window.muapi.Module.ccall('renameSavedFile', null, ['string', 'string'], [path, savedPath]);
               savedName = handle.name;
+              showTitle(savedName.replace(/\.[^.]*$/, ''));
             }
             currentPath = savedPath;
             // The app lists the saved file in Open recent, as the desktop does
@@ -361,6 +377,7 @@
 
         // The app changed its score: File > New made one, or File > Close closed it.
         Module.onProjectChanged = (hasProject, path, name) => {
+          showTitle(hasProject ? name : null);
           if (!hasProject) {
             handle = null;
             currentPath = null;

@@ -25,7 +25,19 @@ A="$(mktemp -d)"
     fi
 done
 mkdir -p "$A/a" && ln -s /probe/overlay "$A/b"
-(cd "$A" && diff -ruN a b > "$OUT/web-patch.diff") || true
+(cd "$A" && diff -ruN a b > "$A/patch.diff") || true
+# A unified diff can't carry a binary file (since item 3d, the video clip "Made with Notavia"): a note at
+# the top, which patch skips, says where it is. Each is also whole in web-build.tar.gz (engine-probe/overlay/).
+BINARIES="$(grep -a '^Binary files ' "$A/patch.diff" | sed 's,^Binary files a/\([^ ]*\) and .*,\1,')"
+{
+    if [ -n "$BINARIES" ]; then
+        echo "Binary files this patch replaces, which it cannot carry: take them from web-build.tar.gz,"
+        echo "engine-probe/overlay/<path>:"
+        echo "$BINARIES" | sed 's,^,  ,'
+        echo
+    fi
+    cat "$A/patch.diff"
+} > "$OUT/web-patch.diff"
 rm -rf "$A"
 
 # FFmpeg and x264, linked into the app for the MP4 video export (item 2c3; build-ffmpeg.sh), as checked out

@@ -4,7 +4,7 @@
 # The steps file has one step per line:
 #   wait           wait up to 30 s for a Chrome dialog (window class #32770) and bring it to the front
 #   shot:<name>    screenshot of the dialog and the space below it (where a list opens), <dir>\<name>.png
-#   chrome         brings the Chrome window of the page (title "Score Editor") to the front
+#   chrome         brings the Chrome window of the page (title "... Notavia") to the front
 #   winshot:<name> screenshot of that Chrome window, with the browser's own bars and prompts
 #   text:<text>    types the text, character by character
 #   gone           waits up to 30 s for the dialog to close
@@ -100,7 +100,7 @@ try {
       $r = New-Object P+RECT; [void][P]::GetWindowRect($dialog, [ref]$r)
       [P]::Shot($r.L, $r.T, $r.R - $r.L, $r.B - $r.T + 420, "$Dir\$($step.Substring(5)).png")
     } elseif ($step -eq 'chrome') {
-      $chromeWindow = [P]::FindChrome((ChromeIds), 'Score Editor')
+      $chromeWindow = [P]::FindChrome((ChromeIds), 'Notavia')
       if ($chromeWindow -eq [IntPtr]::Zero) { throw 'No Chrome window with the page' }
       $fg = [P]::GetForegroundWindow()
       if ($fg -ne $chromeWindow) {

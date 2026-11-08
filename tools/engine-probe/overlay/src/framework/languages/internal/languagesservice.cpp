@@ -30,7 +30,12 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QQmlEngine>
+#include <QRegularExpression>
 #include <QTranslator>
+
+#include <cstring>
+#include <set>
+#include <string_view>
 
 #include "languageserrors.h"
 
@@ -80,6 +85,106 @@ static RetVal<io::paths_t> scanWebLocaleFiles(const io::path_t& dirPath, const Q
 
 #endif
 
+//! parity overlay (item 3d of docs/PARIDADE.md): this build is published under another name, Notavia, and
+//! must not present itself as MuseScore Studio (a trademark of MuseScore Limited). The texts that name the
+//! running program ("Would you like to restart MuseScore Studio now?") say Notavia instead, in every
+//! language. The ones that name a file format ("MuseScore file"), the program that saved a file ("This
+//! file was saved using a newer version of MuseScore Studio", "MuseScore Studio version:"), a style, a font
+//! or a sound ("Legacy MuseScore", "MuseScore Basic"), or the MuseScore.com and MuseScore.org sites stay
+//! as they are: they are true of this program too, and they let the user find the original.
+//!
+//! The texts keep their source and their translations, so every language still finds its translation; this
+//! translator, installed after all the others, so asked first, takes the translation they give (or the
+//! source text, when none does) and puts the new name in place of "MuseScore Studio". Translations inflect
+//! or abbreviate the name ("MuseScore Studiót", "MuseScoru studiu", "Musescore", "MuseScore &Studio"), so
+//! the whole name with its endings is replaced. Every text goes through QCoreApplication::translate, also
+//! the Qt Designer forms (the tooltip of Format > Style > Score), which muse::qtrc alone would not reach.
+//! The list is every source text of the tag's share/locale/musescore_en.ts that names the program.
+namespace {
+const QString NOTAVIA_PRODUCT_NAME = u"Notavia"_s;
+
+class ProductNameTranslator : public QTranslator
+{
+public:
+    void setSources(std::vector<QTranslator*> sources)
+    {
+        m_sources = std::move(sources);
+    }
+
+    bool isEmpty() const override
+    {
+        return false;
+    }
+
+    QString translate(const char* context, const char* sourceText, const char* disambiguation, int n) const override
+    {
+        if (!context || !sourceText || !std::strstr(sourceText, "MuseScore") || !namesTheProgram(context, sourceText)) {
+            return QString(); // not ours: QCoreApplication asks the next translator
+        }
+
+        QString text;
+        // In the order QCoreApplication asks them: the last installed first
+        for (auto it = m_sources.rbegin(); it != m_sources.rend() && text.isNull(); ++it) {
+            text = (*it)->translate(context, sourceText, disambiguation, n);
+        }
+        if (text.isNull()) {
+            text = QString::fromUtf8(sourceText);
+        }
+
+        static const QRegularExpression name(uR"(Muse[Ss]cor\w*(?:\s+&?[Ss]tudi\w*)?)"_s,
+                                             QRegularExpression::UseUnicodePropertiesOption);
+        return text.replace(name, NOTAVIA_PRODUCT_NAME);
+    }
+
+private:
+    static bool namesTheProgram(const char* context, const char* sourceText)
+    {
+        static const std::set<std::pair<std::string_view, std::string_view> > TEXTS = {
+            { "EditStyleBase", "MuseScore Studio will change the style to suit the font better" },
+            { "action", "&About MuseScore Studio…" },
+            { "appshell", "MuseScore Studio" },
+            { "appshell", "Would you like to restart MuseScore Studio now?" },
+            { "appshell", "MuseScore Studio needs to be restarted for these changes to take effect." },
+            { "appshell/about", "About MuseScore Studio" },
+            { "appshell/gettingstarted", "Welcome to MuseScore Studio" },
+            { "appshell/welcome", "What’s new in MuseScore Studio" },
+            { "diagnostics", "This will create a .zip file with information about your MuseScore Studio setup to help "
+              "developers diagnose any problems you are having. You can inspect the contents of this file before sending it to anyone." },
+            { "iex_midi", "MuseScore Studio instrument" },
+            { "palette", "MuseScore Studio may not be able to load this drumset file." },
+            { "preferences", "Show welcome screen when MuseScore Studio launches" },
+            { "preferences", "The selected audio driver does not have any available audio devices. MuseScore Studio will use "
+              "the default audio driver instead. To use %1, ensure your hardware is set up correctly, then restart MuseScore Studio "
+              "and try again." },
+            { "project", "This file contains errors that could cause MuseScore Studio to malfunction. Please fix those at the "
+              "earliest, to prevent crashes and further corruptions." },
+            { "project", "This file contains errors that could cause MuseScore Studio to malfunction." },
+            { "project", "This file could not be opened. Please make sure that MuseScore Studio has permission to read this file." },
+            { "project/migration", "Please note: score layouts will be affected by improvements to MuseScore Studio" },
+        };
+        return TEXTS.count({ std::string_view(context), std::string_view(sourceText) }) > 0;
+    }
+
+    std::vector<QTranslator*> m_sources;
+};
+
+ProductNameTranslator* productNameTranslator()
+{
+    static ProductNameTranslator* translator = new ProductNameTranslator();
+    return translator;
+}
+
+//! After the language's own translators, so it is asked first (QCoreApplication::installTranslator puts
+//! the newest in front).
+void installProductNameTranslator(const std::vector<QTranslator*>& sources)
+{
+    ProductNameTranslator* translator = productNameTranslator();
+    qApp->removeTranslator(translator);
+    translator->setSources(sources);
+    qApp->installTranslator(translator);
+}
+}
+
 void LanguagesService::init()
 {
     TRACEFUNC;
@@ -87,6 +192,9 @@ void LanguagesService::init()
     fileSystem()->makePath(configuration()->languagesUserAppDataPath());
 
     loadLanguages();
+
+    // Also when no language loads: then the source texts get the new name
+    installProductNameTranslator({});
 
     ValCh<QString> languageCode = configuration()->currentLanguageCode();
     setCurrentLanguage(languageCode.val);
@@ -210,6 +318,8 @@ void LanguagesService::setCurrentLanguage(const QString& languageCode)
         loadLanguage(lang);
     }
 
+    productNameTranslator()->setSources({}); // parity overlay: before the translators it asks go
+
     for (QTranslator* t : m_translators) {
         qApp->removeTranslator(t);
         delete t;
@@ -228,6 +338,8 @@ void LanguagesService::setCurrentLanguage(const QString& languageCode)
             delete translator;
         }
     }
+
+    installProductNameTranslator(m_translators); // parity overlay: the name Notavia (see above)
 
     QLocale locale(lang.code);
     QLocale::setDefault(locale);

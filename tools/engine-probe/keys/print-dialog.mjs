@@ -89,7 +89,7 @@ os(join(outDir, 'print-dialog-again.png'), 'esc');
 await page.waitForTimeout(1500);
 os('none', 'shift');
 await page.waitForTimeout(500);
-check('then the page has its own title back', (await page.title()) === 'Score Editor (WebAssembly)', await page.title());
+check('then the page has its own title back', (await page.title()).endsWith('Notavia'), await page.title());
 
 await context.close();
 writeFileSync(join(outDir, 'results.json'), JSON.stringify(results, null, 2));

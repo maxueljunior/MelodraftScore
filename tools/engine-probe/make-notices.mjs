@@ -60,6 +60,10 @@ export const COMPONENTS = [
   { name: 'Muse Sans Medium (the title of the MP4 video export)', version: '1.014 (from the MuseScore tree, src/importexport/videoexport/internal/resources)', license: 'not stated in the font',
     where: 'app', files: [],
     note: 'The font says "(c) 2018 LLC Contrast Foundry (LLC CoFo). All rights reserved." MuseScore Studio 4.7.6 carries it inside the desktop app in the same way.' },
+  // Item 3d: the clip at the end of an exported video, in place of the desktop's "Made with musescore studio"
+  { name: 'The Notavia icon and the "Made with Notavia" clip of the MP4 video export', version: 'made by this project (make-brand-assets.mjs, from site/icon.svg)',
+    license: 'GPL-3.0-only', where: 'app', files: [],
+    note: 'Part of this project\'s patch, under the same license as the program. The text of the clip is set in FreeSans (GNU FreeFont, in the MuseScore tree).' },
   // Fonts, all inside the .wasm (src/engraving/data/fonts/*.qrc, src/app and src/framework/ui)
   { name: 'Bravura and Bravura Text', version: 'from the MuseScore tree', license: 'OFL-1.1', where: 'app', files: ['fonts/bravura/LICENSE.txt'] },
   { name: 'Campania', version: 'from the MuseScore tree', license: 'OFL-1.1', where: 'app', files: ['fonts/campania/LICENSE'] },
@@ -152,10 +156,11 @@ export function buildNotices({ components = COMPONENTS, emscripten = EMSCRIPTEN,
   const missing = [];
   const out = [];
   out.push('THIRD-PARTY NOTICES', rule(),
-    'This web app is MuseScore Studio 4.7.6, free and open source music notation software, built for the',
-    'browser (WebAssembly) with a patch by this project. It is not made, endorsed or supported by MuseScore',
-    'Limited or Muse Group. The whole program is distributed under the GNU General Public License version 3',
-    '(GPL-3.0-only); its complete source code is offered on the page "source.html" next to this file.',
+    'This web app, Notavia, is built from MuseScore Studio 4.7.6, free and open source music notation',
+    'software, for the browser (WebAssembly) with a patch by this project. It is not made, endorsed or',
+    'supported by MuseScore Limited or Muse Group; MuseScore is a trademark of MuseScore Limited. The whole',
+    'program is distributed under the GNU General Public License version 3 (GPL-3.0-only); its complete',
+    'source code is offered on the page "source.html" next to this file.',
     '',
     'Below: every library, font and sound inside the program, with its version, license and copyright, then',
     'the full text of each license. "app" means MuseScoreStudio.wasm, "audio" the audio engine MuseAudio.js,',

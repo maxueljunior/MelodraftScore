@@ -11,9 +11,9 @@
 #     -t <tag> .cache/phase0/out/web
 FROM node:24-alpine
 
-LABEL org.opencontainers.image.title="MuseScore Studio 4.7.6 for the web" \
+LABEL org.opencontainers.image.title="Notavia" \
       org.opencontainers.image.licenses="GPL-3.0-only" \
-      org.opencontainers.image.description="MuseScore Studio 4.7.6 built to WebAssembly, with its source code offer"
+      org.opencontainers.image.description="Notavia: MuseScore Studio 4.7.6 built to WebAssembly for the browser, with its source code offer"
 
 # The page and the server, from tools/engine-probe; serve.mjs serves ./site before the build folder.
 COPY --from=app serve.mjs /app/serve.mjs

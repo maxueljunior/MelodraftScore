@@ -3,7 +3,8 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Source code and licenses</title>
+    <title>Notavia: source code and licenses</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
     <style>
       :root { color-scheme: light dark; --fg: #222; --muted: #555; --bg: #fff; --line: #ddd; }
       @media (prefers-color-scheme: dark) { :root { --fg: #e6e6e6; --muted: #aaa; --bg: #1e1e1e; --line: #444; } }
@@ -18,9 +19,9 @@
   </head>
   <body>
     <h1>Source code and licenses</h1>
-    <p>This web app is <strong>MuseScore Studio 4.7.6</strong>, free and open source music notation software, built
-      to run in the browser (WebAssembly) with a patch by this project. It is not made, endorsed or supported by
-      MuseScore Limited or Muse Group.</p>
+    <p><strong>Notavia</strong> is a web app built from <strong>MuseScore Studio 4.7.6</strong>, free and open source
+      music notation software, made to run in the browser (WebAssembly) with a patch by this project. It is not made,
+      endorsed or supported by MuseScore Limited or Muse Group.</p>
     <p>The program is free software, distributed under the
       <a href="https://www.gnu.org/licenses/gpl-3.0.html">GNU General Public License version 3</a> (GPL-3.0-only).
       You may use, study, share and change it under that license. It comes with no warranty.</p>
@@ -33,7 +34,8 @@
         Dockerfile and the build scripts (<code>web-build/SOURCE.txt</code> says how to build).</li>
       <li><a href="source/web-patch.diff">web-patch.diff</a>: only this project's changes, as a patch against the
         tag <a href="https://github.com/musescore/MuseScore/tree/v4.7.6">v4.7.6</a> of MuseScore Studio
-        (<code>patch -p1</code> in its folder).</li>
+        (<code>patch -p1</code> in its folder; the one binary file it replaces, the video clip, is in
+        web-build.tar.gz, as the note at its top says).</li>
       <li><a href="source/web-build.tar.gz">web-build.tar.gz</a>: the changed files, the build scripts and this
         page, as a folder.</li>
       <li><a href="source/VERSION.txt">VERSION.txt</a>: the exact upstream commit.</li>
@@ -71,8 +73,11 @@
       <a href="THIRD-PARTY-NOTICES.txt">THIRD-PARTY-NOTICES.txt</a>.</p>
 
     <h2>Names</h2>
-    <p class="muted">MuseScore is a trademark of MuseScore Limited. The name is used here only to say what the
-      program is built from.</p>
+    <p class="muted">Notavia is the name of this project. MuseScore is a trademark of MuseScore Limited; the name is
+      used here only to say what the program is built from, which file formats it reads and writes, and where its
+      messages point to. The patch puts the name Notavia where the program names itself, in every language, and
+      in the clip at the end of an exported video; the files it writes still say which MuseScore Studio version
+      made them, as the original's do.</p>
 
     <p><a href="./">Back to the app</a></p>
   </body>
