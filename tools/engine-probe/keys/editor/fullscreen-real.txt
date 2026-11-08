@@ -1,0 +1,1 @@
+wait:3000 shot:00-start key:alt+v wait:800 shot:01-view key:esc wait:300 key:f11 wait:1500 shot:02-f11 key:alt+v wait:800 shot:03-view-checked key:esc wait:300 key:esc wait:800 shot:04-esc key:f11 wait:1500 shot:05-f11-out key:alt+v wait:500 key:f wait:1500 shot:06-menu-in key:alt+v wait:800 shot:07-view-checked key:f wait:1500 shot:08-menu-out

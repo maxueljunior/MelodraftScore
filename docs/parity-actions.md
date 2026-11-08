@@ -2,9 +2,9 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**123 de 518 feitas.**
+**124 de 533 feitas.**
 
-## Notação (416)
+## Notação (424)
 
 Fonte: `src/notationscene/internal/notationuiactions.cpp`
 
@@ -270,6 +270,7 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [ ] `enh-current` Change enharmonic spelling (&current pitch mode only)
 - [ ] `flip` Flip direction
 - [ ] `flip-horizontally` Flip horizontally
+- [ ] `concert-pitch` Concert pitch
 - [x] `next-word` Next word — só WebAssembly (item 5c: o `.mscx` igual ao do app real; Espaço na letra e nas cifras)
 - [x] `next-text-element` Next text element — só WebAssembly (item 5c: o `.mscx` igual ao do app real; Seta para a direita no fim de uma sílaba)
 - [ ] `prev-text-element` Previous text element
@@ -337,6 +338,7 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [ ] `autoplace-enabled` Toggle automatic placement for entire score
 - [ ] `string-above` String above (TAB)
 - [ ] `string-below` String below (TAB)
+- [ ] `note-input` Note input
 - [ ] `toggle-insert-mode` Insert/overwrite
 - [x] `note-input-by-note-name` Input by note name — só WebAssembly
 - [ ] `note-input-by-duration` Input by duration
@@ -409,6 +411,12 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [ ] `dip` Dip
 - [ ] `scoop` Scoop
 - [ ] `hammer-on-pull-off` Hammer-on/pull-off
+- [ ] `show-invisible` Show &invisible
+- [ ] `show-unprintable` Show f&ormatting
+- [ ] `show-frames` Show &frames
+- [ ] `show-pageborders` Show page &margins
+- [ ] `show-soundflags` Show sound flags
+- [ ] `show-irregular` Mark i&rregular measures
 - [x] `notation/undo` Undo
 - [x] `notation/redo` Redo — só WebAssembly
 - [ ] `show-element-bounding-rects` Show element bounding rectangles
@@ -425,12 +433,13 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [ ] `check-for-score-corruptions` Check for score corruptions
 - [ ] `edit-strings`
 
-## Aplicativo e janelas (30)
+## Aplicativo e janelas (34)
 
 Fonte: `src/appshell/internal/applicationuiactions.cpp`
 
 - [ ] `quit` Quit — WebAssembly: feito no item 2b e conferido com o código-fonte; falta comparar com a janela do app real (tela bloqueada)
 - [ ] `restart` Restart
+- [x] `fullscreen` &Full screen — só WebAssembly (pelo menu View e `F11`, com a marca; em tela cheia, Ctrl+T, Ctrl+N, Ctrl+W, Ctrl+3, Ctrl+PgDn e Esc de um teclado de verdade chegam ao app; comparado com o app real; item 2f2)
 - [ ] `about-musescore` &About MuseScore Studio…
 - [ ] `about-qt` About &Qt…
 - [ ] `about-musicxml` About &MusicXML…
@@ -446,9 +455,12 @@ Fonte: `src/appshell/internal/applicationuiactions.cpp`
 - [x] `inspector` Propert&ies — só WebAssembly (pelo menu View, `F8` e o Close da aba; item 2f1)
 - [ ] `toggle-selection-filter` S&election filter
 - [ ] `toggle-undo-history-panel` &History
+- [ ] `toggle-navigator` &Navigator
+- [ ] `toggle-braille-panel` &Braille
 - [ ] `toggle-timeline` Tim&eline
 - [x] `toggle-mixer` Mixer — só WebAssembly (pelo menu View, `F10` e o botão da barra; canais, seções, menus e sons comparados com o app real; o painel não pode ser redimensionado nem desacoplado)
 - [ ] `toggle-piano-keyboard` Piano &keyboard
+- [ ] `toggle-percussion-panel` Percussion
 - [ ] `toggle-scorecmp-tool` Score comparison tool
 - [x] `toggle-statusbar` &Status bar — só WebAssembly
 - [x] `preference-dialog` &Preferences… — só WebAssembly
@@ -480,11 +492,12 @@ Fonte: `src/project/internal/projectuiactions.cpp`
 - [x] `print` &Print… — só WebAssembly
 - [ ] `clear-recent` &Clear list of recent files — WebAssembly: feito no item 2b e conferido com o código-fonte; falta comparar com a janela do app real (tela bloqueada)
 
-## Reprodução (19)
+## Reprodução (21)
 
 Fonte: `src/playback/internal/playbackuiactions.cpp`
 
 - [x] `play` Play — só WebAssembly (do início, de uma nota ou compasso selecionado, e continuando depois de uma pausa; som comparado com a exportação de áudio do app real, e cursor e tempo com a reprodução ao vivo dele; `play-from-selection`, Shift+Espaço, que não está nesta lista, também foi comparado)
+- [ ] `play-from-selection` Play from selection
 - [ ] `pause` Pause
 - [x] `pause-and-select` Pause and select — só WebAssembly
 - [ ] `stop` Stop
@@ -503,6 +516,7 @@ Fonte: `src/playback/internal/playbackuiactions.cpp`
 - [x] `loop-in` Set loop marker left — só WebAssembly (pelo menu da barra de reprodução, comparado ao vivo)
 - [x] `loop-out` Set loop marker right — só WebAssembly (pelo menu da barra de reprodução, comparado ao vivo)
 - [ ] `playback-reload-cache` Reload playback cache
+- [ ] `clear-online-sounds-cache` Clear online sounds cache for this score
 
 ## Áudio (3)
 
@@ -519,10 +533,11 @@ Fonte: `src/instrumentsscene/internal/instrumentsuiactions.cpp`
 - [x] `instruments` Add/remove instruments… — só WebAssembly (item 5a: pelo Layout > Add > New instrument, adicionar e remover, e Replace instrument no painel, com os mesmos cliques na janela do app real; o `.mscx` salvo é igual ao dele; a tecla I não foi testada)
 - [x] `change-instrument` Select instrument… — só WebAssembly (item 5c: o `.mscx` igual ao do app real; o Select instrument… do menu de contexto)
 
-## Paletas (5)
+## Paletas (6)
 
 Fonte: `src/palette/internal/paletteuiactions.cpp`
 
+- [ ] `masterpalette` &Master palette…
 - [ ] `palette-search` Palette search
 - [ ] `time-signature-properties` Time signature properties…
 - [ ] `customize-kit` Customize kit…

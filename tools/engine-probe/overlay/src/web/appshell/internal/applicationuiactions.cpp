@@ -38,6 +38,7 @@ using namespace muse::ui;
 using namespace muse::actions;
 using namespace muse::dock;
 
+static const ActionCode FULL_SCREEN_CODE("fullscreen");
 static const ActionCode TOGGLE_NAVIGATOR_ACTION_CODE("toggle-navigator");
 static const ActionCode TOGGLE_BRAILLE_ACTION_CODE("toggle-braille-panel");
 static const ActionCode TOGGLE_PERCUSSION_PANEL_ACTION_CODE("toggle-percussion-panel");
@@ -49,6 +50,14 @@ const UiActionList ApplicationUiActions::m_actions = {
              mu::context::CTX_ANY,
              TranslatableString("action", "Quit"),
              TranslatableString("action", "Quit")
+             ),
+    //! parity overlay (item 2f2): the desktop's Full screen (appshell/internal/applicationuiactions.cpp)
+    UiAction(FULL_SCREEN_CODE,
+             mu::context::UiCtxAny,
+             mu::context::CTX_ANY,
+             TranslatableString("action", "&Full screen"),
+             TranslatableString("action", "Full screen"),
+             Checkable::Yes
              ),
     // Toolbars
     UiAction("toggle-transport",
@@ -238,6 +247,11 @@ ApplicationUiActions::ApplicationUiActions(std::shared_ptr<ApplicationActionCont
 
 void ApplicationUiActions::init()
 {
+    //! parity overlay (item 2f2): as the desktop's mainWindow()->isFullScreenChanged()
+    WebPanelsState::instance().fullScreenChanged().onNotify(this, [this]() {
+        m_actionCheckedChanged.send({ FULL_SCREEN_CODE });
+    });
+
     configuration()->isNotationNavigatorVisibleChanged().onNotify(this, [this]() {
         m_actionCheckedChanged.send({ TOGGLE_NAVIGATOR_ACTION_CODE });
     });
@@ -298,6 +312,10 @@ bool ApplicationUiActions::actionEnabled(const UiAction& act) const
 
 bool ApplicationUiActions::actionChecked(const UiAction& act) const
 {
+    if (act.code == FULL_SCREEN_CODE) {
+        return WebPanelsState::instance().isFullScreen();
+    }
+
     QMap<ActionCode, DockName> toggleDockActions = ApplicationUiActions::toggleDockActions();
     DockName dockName = toggleDockActions.value(act.code, DockName());
 

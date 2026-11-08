@@ -63,6 +63,7 @@
       import { createExporter, exportStatus } from './distr/exportfiles.js';
       import { createPrinter, printFileName } from './distr/printscore.js';
       import { installKeyBase } from './distr/keybase.js';
+      import { installFullScreen } from './distr/fullscreen.js';
 
       // Shortcuts of Shift and a symbol key (Shift+-, Shift+,): the app asks which character the last
       // key gives without Shift (keybase.js, item 5c). Before the app, so it sees every key.
@@ -463,6 +464,21 @@
           focusScore();
         };
 
+        // View > Full screen (F11), item 2f2 (fullscreen.js). The app asks during the key press or the click
+        // on the menu, which is when the browser allows full screen; the browser's own way out (holding
+        // Esc) also clears the app's check mark.
+        const fullScreen = installFullScreen({
+          doc: document,
+          keyboard: navigator.keyboard,
+          onChange: (on) => {
+            Module._pageFullScreenChanged?.(on ? 1 : 0);
+            focusScore();
+          },
+        });
+        Module.toggleFullScreen = () => {
+          fullScreen.toggle();
+        };
+
         // File > Open recent, for a file the app no longer has in memory.
         Module.openKeptFile = (path) => {
           openKept(path, { ask: true });
@@ -563,9 +579,11 @@
       });
 
       // Ctrl+S and the others belong to the app, not to the browser. Ctrl+C, X and V stay
-      // untouched, because the app gets the clipboard through the browser's own events.
+      // untouched, because the app gets the clipboard through the browser's own events. F11 is the
+      // app's View > Full screen (item 2f2), not the browser's own full screen.
       document.addEventListener('keydown', (e) => {
         if ((e.ctrlKey || e.metaKey) && !['c', 'x', 'v'].includes(e.key.toLowerCase())) e.preventDefault();
+        if (e.key === 'F11') e.preventDefault();
       }, true);
 
       window.addEventListener('beforeunload', (e) => {

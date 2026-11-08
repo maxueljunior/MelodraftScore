@@ -50,6 +50,7 @@ copyFile(HERE+"/distr/exportfiles.js", OUTPUT_DIR+"/distr/exportfiles.js"); // p
 copyFile(HERE+"/distr/printscore.js", OUTPUT_DIR+"/distr/printscore.js"); // parity overlay: File > Print
 copyFile(HERE+"/distr/keybase.js", OUTPUT_DIR+"/distr/keybase.js"); // parity overlay: Shift+<symbol> shortcuts
 copyFile(HERE+"/distr/localefiles.js", OUTPUT_DIR+"/distr/localefiles.js"); // parity overlay: translations
+copyFile(HERE+"/distr/fullscreen.js", OUTPUT_DIR+"/distr/fullscreen.js"); // parity overlay: View > Full screen
 copyFile(HERE+"/distr/qtloader.js", OUTPUT_DIR+"/distr/qtloader.js");
 copyFile(HERE+"/distr/audioworker.js", OUTPUT_DIR+"/distr/audioworker.js");
 copyFile(HERE+"/distr/audiodriver.js", OUTPUT_DIR+"/distr/audiodriver.js"); 

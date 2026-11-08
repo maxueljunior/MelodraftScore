@@ -66,7 +66,7 @@ await page.waitForTimeout(3000);
 
 const os = (keys) => {
   try {
-    return execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', osKeys, 'Google Chrome', 'none', keys], { encoding: 'utf8' });
+    return execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', osKeys, 'Google Chrome', 'none', keys, '-focus', 'Notavia - Google Chrome'], { encoding: 'utf8' });
   } catch (e) {
     return `${e.stdout ?? ''}${e.stderr ?? ''}${e.message}`;
   }

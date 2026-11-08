@@ -231,6 +231,8 @@ MenuItem* AppMenuModel::makeViewMenu()
     historyItem->setId(VIEW_TOGGLE_UNDO_HISTORY_PANEL_ITEM_ID);
 
     MenuItemList viewItems {
+        //! parity overlay (item 2f2): first, as on the desktop outside macOS
+        makeMenuItem("fullscreen"),
         makeMenuItem("toggle-palettes"),
         makeMenuItem("masterpalette"),
         makeMenuItem("toggle-instruments"),

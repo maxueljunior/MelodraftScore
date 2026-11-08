@@ -27,7 +27,16 @@
 #include "log.h"
 
 #ifdef Q_OS_WASM
+#include <emscripten.h>
 #include <emscripten/val.h>
+
+//! parity overlay (item 2f2): the page says when the browser enters or leaves full screen (fullscreen.js),
+//! as the desktop's MainWindowBridge::updateFullScreen follows the window's state.
+extern "C" EMSCRIPTEN_KEEPALIVE void pageFullScreenChanged(int fullScreen)
+{
+    LOGI() << "full screen: " << (fullScreen != 0);
+    mu::appshell::WebPanelsState::instance().setFullScreen(fullScreen != 0);
+}
 #endif
 
 using namespace mu::appshell;
@@ -52,6 +61,18 @@ void ApplicationActionController::init()
         emscripten::val onQuit = emscripten::val::module_property("onQuit");
         if (!onQuit.isUndefined() && !onQuit.isNull()) {
             onQuit();
+        }
+#endif
+    });
+
+    //! parity overlay (item 2f2): View > Full screen (F11). The desktop toggles its main window's full screen
+    //! (MainWindowBridge::toggleFullScreen); on the web the window is the browser's, so the page asks the
+    //! browser (Fullscreen API), during the key press or click that ran this.
+    dispatcher()->reg(this, "fullscreen", []() {
+#ifdef Q_OS_WASM
+        emscripten::val toggle = emscripten::val::module_property("toggleFullScreen");
+        if (!toggle.isUndefined() && !toggle.isNull()) {
+            toggle();
         }
 #endif
     });

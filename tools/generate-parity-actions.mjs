@@ -25,20 +25,26 @@ const SOURCES = {
 const clone = process.argv[2];
 if (!clone) throw new Error('Pass the path of a MuseScore clone.');
 
-// Ticked actions, with the note saying which version was checked (" — só WebAssembly").
+// Ticked actions, with the note saying which version was checked (" — só WebAssembly"). Unticked ones
+// keep their notes too (what is done and what is still missing).
 const NOTE = ' — ';
 const done = new Map();
+const notes = new Map();
 if (fs.existsSync(OUTPUT)) {
-  for (const match of fs.readFileSync(OUTPUT, 'utf8').matchAll(/^- \[x\] `([^`]+)`(.*)$/gm)) {
-    const at = match[2].indexOf(NOTE);
-    done.set(match[1], at < 0 ? '' : match[2].slice(at).trimEnd());
+  for (const match of fs.readFileSync(OUTPUT, 'utf8').matchAll(/^- \[([ x])\] `([^`]+)`(.*)$/gm)) {
+    const at = match[3].indexOf(NOTE);
+    const note = at < 0 ? '' : match[3].slice(at).trimEnd();
+    if (match[1] === 'x') done.set(match[2], note);
+    else if (note) notes.set(match[2], note);
   }
 }
 
 function actionsIn(text) {
+  // Codes kept in constants, as static const ActionCode FULL_SCREEN_CODE("fullscreen"): left out before item 2f2
+  const constants = new Map([...text.matchAll(/\bActionCode\s+(\w+)\s*\(\s*"([^"]+)"\s*\)/g)].map((m) => [m[1], m[2]]));
   const found = new Map();
   for (const block of text.split(/\bUiAction\(/).slice(1)) {
-    const code = /^\s*"([^"]+)"/.exec(block)?.[1];
+    const code = /^\s*"([^"]+)"/.exec(block)?.[1] ?? constants.get(/^\s*(\w+)\s*,/.exec(block)?.[1]);
     if (!code) continue;
     const name = code.replace(/^action:\/\//, '');
     const title = /TranslatableString\("[^"]*",\s*"((?:[^"\\]|\\.)*)"/.exec(block)?.[1] ?? '';
@@ -57,7 +63,7 @@ for (const [area, path] of Object.entries(SOURCES)) {
     const isDone = done.has(name);
     total++;
     if (isDone) ticked++;
-    lines.push(`- [${isDone ? 'x' : ' '}] \`${name}\`${title ? ` ${title}` : ''}${done.get(name) ?? ''}`);
+    lines.push(`- [${isDone ? 'x' : ' '}] \`${name}\`${title ? ` ${title}` : ''}${done.get(name) ?? notes.get(name) ?? ''}`);
   }
   sections.push(`## ${area} (${lines.length})\n\nFonte: \`${path}\`\n\n${lines.join('\n')}\n`);
 }

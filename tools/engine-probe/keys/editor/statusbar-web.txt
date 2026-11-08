@@ -28,7 +28,7 @@ wait:1500
 shot:sb-zoom50
 click:97,55
 wait:800
-move:168,507
+move:168,539
 wait:1000
 shot:sb-toolbars
 key:Escape

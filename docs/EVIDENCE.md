@@ -1484,6 +1484,38 @@ What is different, or not compared:
 - **The panels can't be dragged, undocked, resized or moved to the right** (no docking on the web); Undock is left out of the menu, as for the mixer (item 1d).
 - **Not tried:** keyboard navigation into the tabs (Tab, the arrows) and the playback toolbar's floating mode.
 
+### View > Full screen, and the keys a page gets in full screen (2026-11-08, item 2f2)
+
+**Status: View > Full screen and F11 put the page in the browser's full screen and take it out, with the check mark in the View menu, as the real app does with its window. In full screen the page also gets the keys Chrome keeps for itself otherwise: from a real keyboard, Ctrl+T (staff text), Ctrl+N (new score), Ctrl+W (close), Ctrl+3 (triplet), Ctrl+PgDn (next page) and Esc reach the app.** The app was rebuilt.
+
+**What the real app does [read, run].** `fullscreen` (F11, `shortcuts.xml`) is the first item of the View menu outside macOS (`appmenumodel.cpp`), checkable; `MainWindowBridge::toggleFullScreen` puts the window in full screen and back to the state it had, and the check mark follows the window (`updateFullScreen`). Recorded with `play-real.ps1` on `real-keys.mscz` (`keys/editor/fullscreen-real.txt`; a second `MuseScore4.exe`, the one already open was not touched): F11 fills the screen, the title bar keeps the menus but loses the title and the window buttons (`AppTitleBar.qml`), View shows Full screen checked; Esc does not leave full screen (it is the app's cancel); F11 again, and View > Full screen in and out (Alt+V, F), go back to the maximized window. The View menu opens with Full screen highlighted.
+
+**What changed [built].**
+
+- `overlay/src/web/appshell/internal/applicationuiactions.cpp`: the desktop's `fullscreen` action, its check mark read from `WebPanelsState::isFullScreen()` and sent again when it changes; `view/appmenumodel.cpp`: Full screen first in View, as on Windows and Linux.
+- `applicationactioncontroller.cpp`: `fullscreen` calls the page (`Module.toggleFullScreen`), and the page calls `pageFullScreenChanged` (exported) whenever the browser enters or leaves full screen, also by its own way out.
+- `appjs/distr/fullscreen.js` (new, `tests/unit/fullScreen.test.ts`): asks the browser for full screen on the whole page (`requestFullscreen`, or the prefixed one of older Safari), and before that locks keys with the Keyboard Lock API: Esc, N, T, W, PgUp, PgDn and 1 to 9, by key code, so with any modifier. Tab is left out (locking it would also take Alt+Tab from the system). Without the lock (an http page on a network address, a browser without it) full screen still works. `site/index.html` keeps F11 from the browser when the page is not in full screen.
+- The page's own bar stays at the top in full screen, as the real app's title bar keeps its menus.
+
+**How Chrome 156 behaves [run].** Found with a test page in a Chrome started without automation, keys through the system: the lock takes effect only in a full screen the page asked for; Ctrl+T, Ctrl+N, Ctrl+W and Ctrl+3 then reach the page instead of opening or closing tabs, and a short Esc reaches the page while Esc held down leaves full screen (Chrome says "To exit full screen, press and hold Esc" when full screen starts). F11 in full screen stays Chrome's even when locked: it leaves full screen and the page doesn't see it; out of full screen F11 reaches the page, which can keep it from the browser. **While Playwright (DevTools) is attached, a page's full screen only fills the tab and nothing is locked**, so the test starts Chrome on its own and attaches only to look.
+
+**Against the real app [run].** `keys/fullscreen-keys.mjs` (11 of 11), on `base.mscz`, with every key and the full screen through the system (`os-keys.ps1`, which now brings the window to the front first with `-focus`, and has `pgup`, `pgdown` and `hold:<key>:<ms>`): F11 fills the screen (1536×864 of 1536×864) and checks Full screen; then, each on a selected note, Ctrl+T, Ctrl+3, Ctrl+PgDn, Esc and Ctrl+W run their actions and full screen stays; Ctrl+N runs File > New, which with a score open opens a new tab (as the desktop opens a window), and Chrome leaves full screen for it; F11 leaves full screen and clears the check mark; View > Full screen in and out (the menu by a click, the item by Enter) the same; Esc held down leaves full screen and clears the check mark. The View menu matches the real app's: Full screen first with F11, checked in full screen (`03-view-checked` there, `02-f11-view` here). Out of full screen Ctrl+T still opens a tab (`os-shortcuts.mjs`, which now also brings Chrome to the front).
+
+Regression on the new build: Full screen moves the View menu down by one item (32 px): the web steps of `panels-menus`, `statusbar` and `statusbar-toggle` were moved (Toolbars at 168,539; Playback controls 402,539, Note input 402,571, Status bar 402,603), and give the same screens and the same file as before (`compare.mjs --all` on `statusbar`, only the thumbnail differs); `check-save.mjs` 33 of 33; `os-shortcuts.mjs` F9, F7, F8 and Ctrl+= reach the app.
+
+`tools/generate-parity-actions.mjs` now reads action codes kept in constants (as `FULL_SCREEN_CODE`) and keeps the notes of unticked actions: 15 actions were missing from `docs/parity-actions.md` (now 533), among them `fullscreen`, `toggle-navigator`, `concert-pitch`, `note-input` and `play-from-selection`; the ones covered by earlier items are not ticked yet.
+
+What is different, or not compared:
+
+- **Esc held down leaves full screen** (the browser's rule; the real app has no such way out), and Chrome shows its notice at the top when full screen starts.
+- **F11 in full screen is Chrome's:** it leaves full screen, as the app's F11 would, but the app doesn't run its action (the check mark still follows).
+- **Ctrl+N leaves full screen,** because File > New with a score open opens a new tab.
+- **Out of full screen,** Ctrl+T, Ctrl+N and Ctrl+W still go to Chrome, as before.
+- **The page's bar stays** in full screen (40 px), where the real app keeps only its title bar row with the menus.
+- **Alt+V does not open the View menu on the web** (the menu bar's Alt navigation is missing; found here, not part of this item).
+- **macOS:** the real app has no Full screen item there (the system's own); the web shows it everywhere. Safari, Firefox and phones were not tried; Firefox and Safari have no Keyboard Lock, and Safari on the iPhone has no full screen for a page, so the item does nothing there.
+- **Not tried:** Ctrl+PgUp, Ctrl+1 and the other digits, Ctrl+Shift+W from a real keyboard in full screen (the same locked keys as those tried), and the real app's Esc held down.
+
 ### Known defects
 
 - Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). Since item 1f the playback options are kept after a reload ("Settings kept between visits").
