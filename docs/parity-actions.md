@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**135 de 533 feitas.**
+**136 de 533 feitas.**
 
 ## Notação (424)
 
@@ -537,7 +537,7 @@ Fonte: `src/instrumentsscene/internal/instrumentsuiactions.cpp`
 
 Fonte: `src/palette/internal/paletteuiactions.cpp`
 
-- [ ] `masterpalette` &Master palette…
+- [x] `masterpalette` &Master palette… — só WebAssembly (pelo menu View e `Shift+F9`; o diálogo do app real, na frente da partitura como no Windows, e dentro da página no tablet; aplicar uma armadura e um acento por ele dá o arquivo do app real; item 2f7d)
 - [ ] `palette-search` Palette search
 - [ ] `time-signature-properties` Time signature properties…
 - [ ] `customize-kit` Customize kit…

@@ -1,0 +1,38 @@
+# View > Master palette (item 2f7d): on real-wizard.mscz, six notes; the rest of measure 12 clicked; Shift+F9 opens
+# the Master palette; Key signatures, the third cell (A major) applied to the measure; Ctrl+Home and Right select
+# the first note (the main window is active again after a cell is applied); Articulations, the second cell
+# (accent) applied to it; a click on Clefs gives the dialog the focus, and Esc closes it. The same as
+# masterpalette-real.txt (the web's dialog is the real one's size in CSS pixels, 878 wide, centred on the window).
+open:tests/fixtures/editor/real-wizard.mscz
+click:721,375
+wait:300
+key:n
+type:5gabcde
+key:Escape
+wait:500
+click:759,690
+wait:500
+key:Shift+F9
+wait:2500
+shot:01-open
+click:400,244
+wait:1000
+click:701,338
+wait:1000
+shot:02-keysig
+key:Control+Home
+wait:300
+key:ArrowRight
+wait:600
+shot:03-note1
+click:400,324
+wait:800
+click:714,226
+wait:800
+shot:04-accent
+click:380,224
+wait:800
+key:Escape
+wait:1000
+shot:05-closed
+save:masterpalette

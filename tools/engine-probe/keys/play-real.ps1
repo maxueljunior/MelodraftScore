@@ -65,6 +65,11 @@ $recent = "$env:LOCALAPPDATA\MuseScore\MuseScore4\recent_files.json"
 Copy-Item $settings "$dir\settings.backup.ini" -Force
 $recentExisted = Test-Path $recent
 if ($recentExisted) { Copy-Item $recent "$dir\recent.backup.json" -Force }
+# The scores open when the app is stopped by force (a dialog left in front at the end, item 2f7d) stay in
+# session.json, and the next start asks "The previous session quit unexpectedly" and opens no score.
+$session = "$env:LOCALAPPDATA\MuseScore\MuseScore4\session\session.json"
+$sessionExisted = Test-Path $session
+if ($sessionExisted) { Copy-Item $session "$dir\session.backup.json" -Force }
 # Panels left open (the mixer, for one) are saved in the workspace when the app closes.
 $workspaces = "$env:LOCALAPPDATA\MuseScore\MuseScore4\workspaces"
 if (Test-Path $workspaces) { Copy-Item $workspaces "$dir\workspaces.backup" -Recurse -Force }
@@ -205,6 +210,7 @@ try {
   Copy-Item "$dir\settings.backup.ini" $settings -Force
   if ($workspacesFrom -and (Test-Path $workspaces)) { Copy-Item $workspaces "$dir\workspaces.after" -Recurse -Force }
   if ($recentExisted) { Copy-Item "$dir\recent.backup.json" $recent -Force } else { Remove-Item $recent -ErrorAction SilentlyContinue }
+  if ($sessionExisted) { Copy-Item "$dir\session.backup.json" $session -Force } else { Remove-Item $session -ErrorAction SilentlyContinue }
   if (Test-Path "$dir\workspaces.backup") { Remove-Item $workspaces -Recurse -Force; Copy-Item "$dir\workspaces.backup" $workspaces -Recurse -Force }
   elseif ($workspacesFrom) { Remove-Item $workspaces -Recurse -Force -ErrorAction SilentlyContinue }
   $log | ConvertTo-Json -Depth 3 | Set-Content "$dir\steps.json" -Encoding utf8

@@ -1705,6 +1705,37 @@ What is different, or not compared:
 - **The old Drumset tools panel was seen only in the real app** (`useNewPercussionPanel=false`); on the web it is the same QML and the same code that opens it, but it was not run (Preferences > Percussion's effect is item 2e3).
 - **Not compared:** the percussion panel's Write and Preview modes, its pads entering notes, Layout and Customize kit (and the pad swap dialog); the piano keyboard's menu items (key size, number of keys) and its pinch; the Timeline's other rows and its scrolling; a phone. A Timeline open redraws itself every 32 ms, as on the desktop (`TimelineView::doDraw`), which costs some processor while it is shown.
 
+### View > Master palette (2026-11-08, item 2f7d)
+
+**Status: View > Master palette… and Shift+F9 open the real app's Master palette on the web, and it now behaves as on Windows: it stays in front of the score when the score is clicked or a cell is applied, the View menu opens over it, and on a tablet it is kept inside the page.** Unlike the other items of 2f7, this one was not greyed out: the palette module (with `PaletteActionsController` and the `MasterPalette` widget dialog) was already in the web build, and the dialog opened. Built three times (the first stopped by hand before the link to add a second change; then twice to the end), all with `JOBS=2`, `MEM_LIMIT=3g MEM_SWAP_LIMIT=10g`, `memory-guard.ps1` at 400 MB, `docker exit 0`.
+
+**What the real app does [run].** `play-real.ps1 -workspaces empty`, maximized, on `real-wizard.mscz` with six notes (runs in `.cache/p2f7d/r1` to `r7`, not kept; the last one is `keys/editor/masterpalette-real.txt`):
+
+- Shift+F9 opens "Master palette", 878 by 587 logical px (1098 by 772 at this screen's 125%), centred on the window, with the focus: the list of 25 pages (Clefs … Beam properties, Symbols with its SMuFL ranges) and the first page's cells. Its title bar has minimize, maximize and close.
+- While the dialog has the focus, Parts and Mixer are greyed out (`UiContextResolver`: the current URI is a dialog's, so actions of `UiCtxProjectOpened` are off); keys go to the dialog (Alt+V opens nothing), and Esc closes it (`WidgetDialogAdapter`).
+- A click on the score gives the window the focus and leaves the dialog in front of it, inactive (an owned window on Windows: `TopLevelDialog` sets the main window as its transient parent). Parts and Mixer are enabled again, the View menu opens over the dialog with "Master palette…" checked, and Shift+F9 from the score closes it; then the item is unchecked.
+- A cell clicked applies its element to the selection (`PaletteWidget::applyElementAtIndex`, on the mouse release) and activates the main window: the keys go to the score again, the dialog stays in front. The flow saved as `tests/fixtures/editor/real-masterpalette.mscz`: the rest of measure 12 clicked, Shift+F9, Key signatures, the third cell (A major, applied to the measure, all staves); Ctrl+Home and Right (the first note); Articulations, the second cell (accent below); a click on Clefs; Esc; Ctrl+S.
+- Its place is kept in `MuseScore4.ini` (`MasterPalette=@ByteArray(…)`, `WidgetStateStore`) and used next time.
+
+**What the web did [run, before the change].** The same dialog opened, at the same logical size, centred. But Qt for WebAssembly keeps a window above its transient parent only when it is modal or a tool, popup or splash window (`QWasmWindow::shouldBeAboveTransientParentFlags`, Qt 6.10.2), so a click on the score raised the main window over the dialog: the dialog vanished behind it, still open and checked in the View menu, and each cell applied hid it too (the main window is activated after a cell). On an iPad at the touch scale of item 2f4 (1.4), the dialog, at its contents' minimum of about 754 px, was wider than the page (585 logical px upright, 843 on its side), with its close button off the page.
+
+**What changed [built].**
+
+- `overlay/src/framework/uicomponents/view/topleveldialog.cpp` (the tag's file with marked blocks): on the web, `TopLevelDialog` (the Master palette and Insert special characters, the two non-modal widget dialogs) is a tool window, as upstream already does on macOS, so it stays above the main window as on Windows. After its show (and after the Master palette restored its saved place), a dialog larger than the page is made to fit: the layout no longer holds it at its contents' minimum, it is resized to the page and moved inside it; on a desktop window it fits as it is and nothing changes.
+- `overlay/src/framework/uicomponents/qml/Muse/UiComponents/windowview.cpp`: a QML popup (the menus, which are tool windows of their own above the main window) is raised when shown. Qt for WebAssembly inserts a window that stays above its parent right above that parent, so the View menu opened under the dialog; on Windows the menus are above every window of the app.
+
+**Compared with the real app [run].**
+
+- `keys/editor/masterpalette-web.txt` with `web-session.mjs` gives the real app's file (`compare.mjs --all`, 1 of 1: `score.mscx`, `audiosettings.json`, `viewsettings.json`, the style identical, only the thumbnail differs): the key signature at measure 12 on all staves with its double barline, the accent below the first note.
+- `keys/masterpalette-check.mjs` (new), 22 of 22, in real Chrome: Shift+F9 opens it at the real app's size, centred, in front; Parts and Mixer greyed while it has the focus and enabled after a click on the score; in front after the click (its z-index above the main window's); the View menu over it with the item checked; in front after an accent applied from it; Shift+F9 from the score closes it and the check mark goes; View > Master palette… opens it; Esc in it closes it; `MasterPalette=@ByteArray` in the kept `MuseScore4.ini`, and after a reload it opens at the same place. On the iPad of item 6, upright and on its side: the dialog inside the page with its title bar and close button, and in front after a tap on the score; no page error.
+
+What is different, or not compared:
+
+- **Its title bar is Qt for WebAssembly's:** maximize and close, no minimize, and the buttons are small (about 12 px), small for a finger. On a tablet the View menu (or Shift+F9 with a keyboard) also closes it.
+- **On a tablet its contents are cut on the right** (upright, the cells beside the 264 px list; the key and time signature editors are wider than the page), and on its side it covers the score; a selection is made before opening it. The real app has no such screens.
+- **The dialog can be moved and resized only with Qt for WebAssembly's frame** (dragging the title bar and the edges); neither was tried.
+- **Not compared:** the key and time signature editors' Add (custom signatures written to `keySignaturesDirPath`/time signatures files, which the page may not keep between visits), dragging a cell to the score (Qt's drag on the web), the Symbols search and font, Insert special characters (the other `TopLevelDialog`, F2 in a text), and a phone.
+
 ### Known defects
 
 - Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). Since item 1f the playback options are kept after a reload ("Settings kept between visits").
