@@ -25,12 +25,26 @@ let AudioDriver = (function () {
         // parity overlay: called with { requestId, ok } once the engine has read the sound font
         onSoundFontAdded: null,
 
+        // parity overlay (item 4c): true when the browser has no Web Audio, and the app goes on without sound
+        unavailable: false,
+
         setup: async function(config, rpcPort, audio_context) {
+
+            // parity overlay (item 4c): a browser without Web Audio (Playwright's WebKit for Windows has no
+            // AudioContext; Safari has it since 14.1, AudioWorklet too) threw here, an error on the page, and
+            // the app went on without sound anyway. Now it says so and goes on: the driver stays uninitialised,
+            // so the app never opens it, and playback stays off, as with no audio device.
+            const Context = window.AudioContext || window.webkitAudioContext
+            if (!audio_context && (!Context || typeof AudioWorkletNode === "undefined")) {
+                api.unavailable = true
+                console.log("[js] no Web Audio in this browser (" + (Context ? "AudioWorklet" : "AudioContext") + "): the app goes on without sound")
+                return
+            }
 
             if (audio_context) {
                 audioContext = audio_context
             } else {
-                audioContext = new AudioContext()
+                audioContext = new Context()
             }
 
             try {
@@ -50,6 +64,13 @@ let AudioDriver = (function () {
 
             } catch (error) {
                 console.error(error)
+            }
+
+            // parity overlay (item 4c): the worklet could not be made; as above, no sound instead of a page error
+            if (!processor) {
+                api.unavailable = true
+                console.log("[js] the audio worklet could not start: the app goes on without sound")
+                return
             }
 
             // driver (processor) -> main
@@ -82,6 +103,7 @@ let AudioDriver = (function () {
 
         // parity overlay: a message to the engine's worklet, with buffers to hand over without copying
         postToEngine: function(message, transfer) {
+            if (!processor) return;
             processor.port.postMessage(message, transfer || []);
         },
 
@@ -95,22 +117,26 @@ let AudioDriver = (function () {
 
         open: function() {
             console.log("[driver]", "open")
+            if (!processor) return;
             processor.connect(audioContext.destination)
             audioContext.resume()
         },
 
         resume: function() {
             console.log("[driver]", "resume")
+            if (!audioContext) return;
             audioContext.resume()
         },
 
         suspend: function() {
             console.log("[driver]", "suspend")
+            if (!audioContext) return;
             audioContext.suspend();
         },
 
         close: function() {
             console.log("[driver]", "close")
+            if (!processor) return;
             processor.disconnect()
         }
     }

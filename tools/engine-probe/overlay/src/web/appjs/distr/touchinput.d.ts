@@ -18,4 +18,7 @@ export function touchBarShown(options?: {
 export function touchBarShownOf(win: any): boolean;
 export function qtEnvironment(scale: number, touchBar?: boolean): Record<string, string>;
 export const AUDIO_START_EVENTS: string[];
-export function isAudioStartGesture(event: { type: string; pointerType?: string } | null | undefined): boolean;
+export function isAudioStartGesture(
+  event: { type: string; pointerType?: string } | null | undefined,
+  activation?: { isActive?: boolean } | null,
+): boolean;

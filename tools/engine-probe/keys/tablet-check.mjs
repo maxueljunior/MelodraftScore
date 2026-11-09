@@ -7,10 +7,15 @@
 // a finger can't reach (a submenu or a popup past the page's edge, a dialog narrower than its content), the
 // part of the screen left to the score, and the on-screen keyboard (a focused text field when typing).
 // Item 4b: also the Android tablet (Galaxy Tab S9) upright and on its side, `tab` and `tab-land`.
+// Item 4c: ENGINE=webkit runs the iPad's flow in Playwright's WebKit (Safari's engine, its Windows build) with
+// what an iPad's Safari tells a page: by default a Mac's user agent and navigator.platform "MacIntel" (iPadOS
+// asks for desktop websites) and 5 touch points; IPAD_UA=mobile gives the iPad's own ("iPad"). Touches go
+// through WebKit's own protocol (Input.dispatchTouchEvent), text through Page.insertText (Playwright's
+// keyboard.insertText), as an on-screen keyboard sends it.
 // Keeps screenshots and the saved scores in <outDir>. Expects `npm run dev:wasm` on port 8091.
-// Usage: node tools/engine-probe/keys/tablet-check.mjs <outDir> [device ...]
+// Usage: [ENGINE=webkit] [IPAD_UA=mobile] node tools/engine-probe/keys/tablet-check.mjs <outDir> [device ...]
 //        node tools/engine-probe/keys/tablet-check.mjs <outDir> explore <device>   (screenshots only)
-import { chromium } from '@playwright/test';
+import { chromium, webkit } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -122,28 +127,62 @@ const DEVICES = {
   },
 };
 
-const browser = await chromium.launch({
-  channel: 'chrome',
-  headless: true,
-  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
-});
+const ENGINE = process.env.ENGINE === 'webkit' ? 'webkit' : 'chrome';
+const IPAD_MOBILE = process.env.IPAD_UA === 'mobile';
+// What an iPad's Safari says (iPadOS 18): a Mac's, unless the user asks for mobile websites
+const IPAD = IPAD_MOBILE
+  ? { userAgent: 'Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1', platform: 'iPad' }
+  : { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15', platform: 'MacIntel' };
+const browser = ENGINE === 'webkit'
+  ? await webkit.launch({ headless: true })
+  : await chromium.launch({
+    channel: 'chrome',
+    headless: true,
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
+  });
+const ENGINE_LABEL = ENGINE === 'webkit' ? `webkit${IPAD_MOBILE ? ' (mobile UA)' : ''} ` : '';
 
 async function session(name) {
   const d = DEVICES[name];
-  const context = await browser.newContext({ viewport: d.viewport, deviceScaleFactor: d.deviceScaleFactor, isMobile: true, hasTouch: true, locale: 'en-US', acceptDownloads: true });
+  const context = await browser.newContext({
+    viewport: d.viewport, deviceScaleFactor: d.deviceScaleFactor, isMobile: true, hasTouch: true, locale: 'en-US', acceptDownloads: true,
+    ...(ENGINE === 'webkit' ? { userAgent: IPAD.userAgent } : {}),
+  });
   await context.addInitScript(() => {
     delete window.showSaveFilePicker;
     window.showSaveFilePicker = undefined;
   });
+  if (ENGINE === 'webkit') {
+    await context.addInitScript((platform) => {
+      Object.defineProperty(Navigator.prototype, 'platform', { get: () => platform, configurable: true });
+      Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => 5, configurable: true });
+    }, IPAD.platform);
+  }
   const page = await context.newPage();
   const errors = [];
   const log = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => log.push(m.text()));
-  const cdp = await context.newCDPSession(page);
-  const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', {
-    type, touchPoints: points.map(([x, y], id) => ({ x, y, id, radiusX: 4, radiusY: 4, force: 1 })),
-  });
+  // Chrome: DevTools' touch events. WebKit (item 4c): its own protocol, through Playwright's page proxy session
+  // (in process); a touchEnd there needs the lifted points, or no pointerup comes and the touch is held.
+  let touch;
+  let insertText;
+  if (ENGINE === 'webkit') {
+    const proxy = page._connection.toImpl(page).delegate._pageProxySession;
+    let last = [];
+    touch = (type, points) => {
+      const sent = type === 'touchEnd' ? last : points;
+      if (type !== 'touchEnd') last = points;
+      return proxy.send('Input.dispatchTouchEvent', { type, touchPoints: sent.map(([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id })) });
+    };
+    insertText = (text) => page.keyboard.insertText(text);
+  } else {
+    const cdp = await context.newCDPSession(page);
+    touch = (type, points) => cdp.send('Input.dispatchTouchEvent', {
+      type, touchPoints: points.map(([x, y], id) => ({ x, y, id, radiusX: 4, radiusY: 4, force: 1 })),
+    });
+    insertText = (text) => cdp.send('Input.insertText', { text });
+  }
   const size = d.viewport;
   const s = {
     page, errors, log, d,
@@ -182,7 +221,7 @@ async function session(name) {
     slide: (a, b, wait = 900) => s.swipe(a, b, wait, 400),
     // Text as an on-screen keyboard sends it: input events on the focused element, no key presses
     async ime(text, wait = 500) {
-      await cdp.send('Input.insertText', { text });
+      await insertText(text);
       await page.waitForTimeout(wait);
     },
     // What has the focus inside Qt's shadow root: a text field (inputmode "text") brings up the on-screen keyboard
@@ -285,7 +324,7 @@ async function flow(name) {
   const s = await session(name);
   const { d } = s;
   const W = d.viewport.width;
-  const label = (text) => `${name}: ${text}`;
+  const label = (text) => `${ENGINE_LABEL}${name}: ${text}`;
   const run = async (steps) => {
     for (const [kind, ...a] of steps) {
       if (kind === 'tap') await s.tap(a);
@@ -415,8 +454,14 @@ async function flow(name) {
   const playing = await s.shot('11-playing');
   const audio = s.log.find((l) => l.startsWith('[js] audio started'));
   check(label('playback: audio started on the lifting of the finger'), audio === '[js] audio started on pointerup (touch), user activation: true', audio);
-  check(label('playback: the cursor moves over the score'), blue(playing, [0, 380, W, 520]) > blue(before, [0, 380, W, 520]) + 50,
-    `${blue(before, [0, 380, W, 520])} -> ${blue(playing, [0, 380, W, 520])} blue pixels`);
+  // Playwright's WebKit for Windows has no Web Audio (item 4c): the app goes on without sound, and playback stays off
+  const noAudio = s.log.find((l) => l.startsWith('[js] no Web Audio in this browser'));
+  if (noAudio) {
+    check(label('no Web Audio in this browser: the app says so and goes on without sound (no page error)'), !s.errors.some((e) => /Audio/.test(e)), noAudio);
+  } else {
+    check(label('playback: the cursor moves over the score'), blue(playing, [0, 380, W, 520]) > blue(before, [0, 380, W, 520]) + 50,
+      `${blue(before, [0, 380, W, 520])} -> ${blue(playing, [0, 380, W, 520])} blue pixels`);
+  }
   await s.tap(d.playButton, 1000);
 
   // 6. File > Save: a download (no save picker, as on an iPad or an Android tablet)
@@ -445,12 +490,15 @@ async function flow(name) {
       missing.length ? `missing: ${missing.join(', ')}; pitches ${pitches.join(',')}` : `pitches ${pitches.join(',')}`);
   }
   check(label('no page error'), s.errors.length === 0, s.errors.join('; '));
+  // The page's console, for what the app logged (item 4c: the gestures that came without user activation)
+  writeFileSync(join(outDir, `${name}-console.log`), s.log.join('\n'));
   void menu;
   await s.close();
 }
 
 try {
-  const names = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(DEVICES);
+  // In WebKit, the iPad only (an Android tablet's browser is Chrome)
+  const names = process.argv.slice(3).length ? process.argv.slice(3) : ENGINE === 'webkit' ? ['ipad', 'ipad-land'] : Object.keys(DEVICES);
   for (const name of names) await flow(name);
 } finally {
   await browser.close();

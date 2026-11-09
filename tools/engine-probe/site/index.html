@@ -12,6 +12,9 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <style>
       html, body { padding: 0; margin: 0; overflow: hidden; height: 100%; font: 14px system-ui, sans-serif; }
+      /* Item 4c: the bar's buttons in the page's font; a button doesn't inherit it, and WebKit's own default
+         for a button is a serif one in Playwright's WebKit (Chrome's is the system's sans-serif). */
+      #bar button { font: inherit; }
       #bar { box-sizing: border-box; height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 12px; background: #f0f0f0; color: #222; }
       #brand { display: flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
       #status { color: #555; }
@@ -548,7 +551,7 @@
         // as a gesture; on the press, an iPhone could stay silent.
         let audioStarted = false;
         const startAudio = (e) => {
-          if (audioStarted || !isAudioStartGesture(e)) return;
+          if (audioStarted || !isAudioStartGesture(e, navigator.userActivation)) return;
           audioStarted = true;
           for (const type of AUDIO_START_EVENTS) window.removeEventListener(type, startAudio, true);
           console.log(`[js] audio started on ${e.type}${e.pointerType ? ` (${e.pointerType})` : ''}, user activation: ${navigator.userActivation?.isActive}`);

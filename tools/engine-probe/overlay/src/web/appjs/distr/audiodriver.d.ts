@@ -1,0 +1,16 @@
+// parity overlay: types for audiodriver.js, for the unit tests (tests/unit/audioDriver.test.ts)
+declare const AudioDriver: {
+  inited: boolean;
+  unavailable: boolean;
+  onInited: (() => void) | null;
+  onLoadSoundFont: ((request: unknown) => void) | null;
+  onSoundFontAdded: ((result: unknown) => void) | null;
+  setup(config: unknown, rpcPort: unknown, audioContext?: unknown): Promise<void>;
+  postToEngine(message: unknown, transfer?: unknown[]): void;
+  outputSpec(): { sampleRate: number; samplesPerChannel: number; audioChannelCount: number };
+  open(): void;
+  resume(): void;
+  suspend(): void;
+  close(): void;
+};
+export default AudioDriver;

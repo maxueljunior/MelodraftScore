@@ -106,6 +106,17 @@ describe('isAudioStartGesture (item 2f4)', () => {
     expect(isAudioStartGesture(null)).toBe(false);
   });
 
+  it('waits for a gesture the browser counts as an activation (item 4c)', () => {
+    const touchUp = { type: 'pointerup', pointerType: 'touch' };
+    expect(isAudioStartGesture(touchUp, { isActive: false })).toBe(false);
+    expect(isAudioStartGesture({ type: 'touchend' }, { isActive: false })).toBe(false);
+    expect(isAudioStartGesture(touchUp, { isActive: true })).toBe(true);
+    expect(isAudioStartGesture({ type: 'touchend' }, { isActive: true })).toBe(true);
+    // A browser without navigator.userActivation is taken at its word
+    expect(isAudioStartGesture(touchUp, undefined)).toBe(true);
+    expect(isAudioStartGesture(touchUp, null)).toBe(true);
+  });
+
   it('listens to every event that may start it', () => {
     expect(AUDIO_START_EVENTS).toEqual(['pointerdown', 'pointerup', 'touchend', 'keydown', 'click']);
   });

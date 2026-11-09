@@ -93,8 +93,14 @@ export function qtEnvironment(scale, touchBar = false) {
 // The events that may start audio, and which of them do
 export const AUDIO_START_EVENTS = ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click'];
 
-export function isAudioStartGesture(event) {
+// Item 4c: and only while the browser counts the page as activated (navigator.userActivation, Safari 16.4 and
+// Chrome; a browser without it is taken at its word). In Playwright's WebKit a finger's pointerup came once
+// without activation (a slow main thread: the activation of the touch had expired), and the start was spent on
+// it: resuming audio then would leave the page silent. Without activation, the start waits for the touchend
+// that follows, or for the next gesture.
+export function isAudioStartGesture(event, activation = null) {
   if (!event) return false;
+  if (activation && activation.isActive === false) return false;
   if (event.type === 'pointerdown') return event.pointerType === 'mouse';
   if (event.type === 'pointerup') return event.pointerType !== 'mouse';
   return AUDIO_START_EVENTS.includes(event.type);

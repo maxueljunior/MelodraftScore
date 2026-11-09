@@ -14,10 +14,14 @@
 //   pan2:<x1>,<y1>:<x2>,<y2> (two fingers moved together)  focus (what has the keyboard focus, for the on-screen keyboard)
 //   ime:<text> (text as an on-screen keyboard sends it, without key presses)
 // With no save picker, Ctrl+S ends in a download, which save: keeps as <name>.mscz.
+// Item 4c: ENGINE=webkit runs the steps in Playwright's WebKit (Safari's engine, its Windows build) instead of
+// Chrome; PLATFORM=mac also gives the page a Mac's user agent and navigator.platform ("MacIntel", what Safari
+// on a Mac and on an iPad says), and then a key with Control is pressed with Command (Meta), as on a Mac. In
+// WebKit, touches go through its own protocol, and there is no clipboard permission nor CPU=.
 // Expects `npm run dev:wasm` on port 8091.
 // With <steps file>, runs the steps in it once (one per line) and ends: a scripted run of the same steps.
 // Usage: node tools/engine-probe/keys/web-session.mjs <dir> [steps file]
-import { chromium } from '@playwright/test';
+import { chromium, webkit } from '@playwright/test';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 
@@ -30,11 +34,18 @@ const logFile = join(dir, 'console.log');
 writeFileSync(logFile, '');
 writeFileSync(doneFile, 'starting');
 
-const browser = await chromium.launch({
-  channel: 'chrome',
-  headless: process.env.HEADED !== '1',
-  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
-});
+const WEBKIT = process.env.ENGINE === 'webkit';
+const MAC = process.env.PLATFORM === 'mac';
+const browser = WEBKIT
+  ? await webkit.launch({ headless: process.env.HEADED !== '1' })
+  : await chromium.launch({
+    channel: 'chrome',
+    headless: process.env.HEADED !== '1',
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
+  });
+// A Mac's Safari, which an iPad's also says it is (item 4c)
+const MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15';
+const macKey = (key) => (MAC ? key.replace(/\bControl\+/g, 'Meta+') : key);
 // iPhone 15 (393×852 at 3×) and iPad (10th generation, 820×1180 at 2×), in CSS pixels.
 const DEVICES = {
   phone: { viewport: { width: 393, height: 852 }, deviceScaleFactor: 3 },
@@ -48,10 +59,16 @@ const DEVICES = {
 const device = DEVICES[process.env.DEVICE];
 if (process.env.DEVICE && !device) throw new Error(`unknown DEVICE ${process.env.DEVICE}`);
 const locale = process.env.LANG_CODE || undefined;
+const ua = MAC ? { userAgent: MAC_UA } : {};
 const context = await browser.newContext(device
-  ? { ...device, isMobile: true, hasTouch: true, acceptDownloads: true, locale }
-  : { viewport: { width: 1600, height: 1000 }, acceptDownloads: true, locale });
-await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://localhost:8091' });
+  ? { ...device, isMobile: true, hasTouch: true, acceptDownloads: true, locale, ...ua }
+  : { viewport: { width: 1600, height: 1000 }, acceptDownloads: true, locale, ...ua });
+if (!WEBKIT) await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://localhost:8091' });
+if (MAC) {
+  await context.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'MacIntel', configurable: true });
+  });
+}
 await context.addInitScript(() => {
   delete window.showSaveFilePicker;
   window.showSaveFilePicker = undefined;
@@ -60,13 +77,23 @@ const page = await context.newPage();
 page.on('console', (m) => appendFileSync(logFile, `[${m.type()}] ${m.text()}\n`));
 page.on('pageerror', (e) => appendFileSync(logFile, `[pageerror] ${process.env.STACK === '1' ? e.stack : e.message}\n`));
 page.on('crash', () => appendFileSync(logFile, '[crash]\n'));
-const cdp = await context.newCDPSession(page);
-if (Number(process.env.CPU) > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.CPU) });
+const cdp = WEBKIT ? null : await context.newCDPSession(page);
+if (cdp && Number(process.env.CPU) > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.CPU) });
 
-// Touch events through DevTools, as a touch screen sends them. Each point is [x, y].
-const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', {
-  type, touchPoints: points.map(([x, y], id) => ({ x, y, id, radiusX: 4, radiusY: 4, force: 1 })),
-});
+// Touch events through DevTools, as a touch screen sends them. Each point is [x, y]. In WebKit (item 4c), through
+// its own protocol; a touchEnd there needs the lifted points.
+let lastTouch = [];
+const proxy = WEBKIT ? page._connection.toImpl(page).delegate._pageProxySession : null;
+const touch = (type, points) => {
+  if (proxy) {
+    const sent = type === 'touchEnd' ? lastTouch : points;
+    if (type !== 'touchEnd') lastTouch = points;
+    return proxy.send('Input.dispatchTouchEvent', { type, touchPoints: sent.map(([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id })) });
+  }
+  return cdp.send('Input.dispatchTouchEvent', {
+    type, touchPoints: points.map(([x, y], id) => ({ x, y, id, radiusX: 4, radiusY: 4, force: 1 })),
+  });
+};
 async function touchMove(from, to, steps = 12, stepMs = 16, holdMs = 0) {
   await touch('touchStart', from);
   for (let i = 1; i <= steps; i++) {
@@ -99,7 +126,7 @@ for (;;) {
     const [kind, ...rest] = step.split(':');
     const arg = rest.join(':');
     try {
-      if (kind === 'key') await page.keyboard.press(arg);
+      if (kind === 'key') await page.keyboard.press(macKey(arg));
       else if (kind === 'type') await page.keyboard.type(arg, { delay: 40 });
       else if (kind === 'click') await page.mouse.click(...arg.split(',').map(Number));
       else if (kind === 'dblclick') await page.mouse.dblclick(...arg.split(',').map(Number));
@@ -142,7 +169,8 @@ for (;;) {
         await touchMove([[x - half(from), y], [x + half(from), y]], [[x - half(to), y], [x + half(to), y]], 16);
       } else if (kind === 'ime') {
         // Text as an on-screen keyboard sends it: input events on the focused element, no key presses.
-        await cdp.send('Input.insertText', { text: arg });
+        if (cdp) await cdp.send('Input.insertText', { text: arg });
+        else await page.keyboard.insertText(arg);
       } else if (kind === 'focus') {
         // Qt keeps its elements in a shadow root: follow the focus into it. A focused text field
         // (inputmode "text") is what makes a phone show its on-screen keyboard.
@@ -167,7 +195,7 @@ for (;;) {
         await page.waitForTimeout(2500);
       } else if (kind === 'save') {
         const dl = page.waitForEvent('download', { timeout: 15_000 }).catch(() => null);
-        await page.keyboard.press('Control+s');
+        await page.keyboard.press(macKey('Control+s'));
         const d = await dl;
         if (d) copyFileSync(await d.path(), join(dir, `${arg}.mscz`));
         results.push({ step, saved: Boolean(d) });
