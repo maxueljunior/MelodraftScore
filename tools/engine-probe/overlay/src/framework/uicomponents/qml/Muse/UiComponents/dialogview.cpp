@@ -184,6 +184,18 @@ void DialogView::updateGeometry()
         const int requested = dlgRect.width() < wanted ? wanted : (kept > dlgRect.width() ? kept : 0);
         setProperty("webRequestedWidth", requested);
     }
+    //! The same for the height (item 4b, an Android tablet on its side, 427 logical px high at 1.5): New score
+    //! asks for 600 and got 333; its second page has rows of a fixed height, and the buttons were drawn over the
+    //! composer field, with Subtitle, Lyricist and Copyright out of reach. The content is laid out at the height
+    //! the dialog wanted, and a finger moves it up and down as well. Only when it lost more than a tenth of its
+    //! height: a few pixels less (New score on the same tablet upright gets 587 of its 600) are taken up by the
+    //! layouts' spacing, as before, and panning a few pixels would only put a scroll bar over the content.
+    {
+        const int wanted = viewGeometry().height();
+        const int kept = property("webRequestedHeight").toInt();
+        const int requested = dlgRect.height() < wanted * 9 / 10 ? wanted : (kept > dlgRect.height() ? kept : 0);
+        setProperty("webRequestedHeight", requested);
+    }
 #endif
 
     setContentWidth(dlgRect.width());

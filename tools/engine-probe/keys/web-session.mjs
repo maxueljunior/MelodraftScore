@@ -6,10 +6,11 @@
 //   drag:<x1>,<y1>:<x2>,<y2>  wait:<ms>  shot:<name>  open:<file>  save:<name>  eval:<js>  reload  quit
 // LANG_CODE=<code> (such as pt-BR) gives the browser that language (navigator.languages), as a system language would.
 // QUERY=<query> adds it to the address (item 2f4: QUERY=scale=1 keeps a touch screen at the desktop size).
-// Phones and tablets (item 6), in Chrome's emulation: DEVICE=phone, phone-land, tablet or tablet-land
+// Phones and tablets (item 6), in Chrome's emulation: DEVICE=phone, phone-land, tablet, tablet-land, tab or tab-land
+// (tab: the Android tablet of item 4b)
 // gives that screen with touch, and CPU=<rate> slows the processor. Touch steps, sent as touch events:
 //   tap:<x>,<y>  dtap:<x>,<y> (double tap)  hold:<x>,<y>[,<ms>] (press and hold, 800 ms by default)
-//   swipe:<x1>,<y1>:<x2>,<y2> (one finger)  pinch:<x>,<y>:<from>:<to> (two fingers, the distance between them)
+//   swipe:<x1>,<y1>:<x2>,<y2> (one finger)  slide:<x1>,<y1>:<x2>,<y2> (one finger, held still before lifting: no flick)  pinch:<x>,<y>:<from>:<to> (two fingers, the distance between them)
 //   pan2:<x1>,<y1>:<x2>,<y2> (two fingers moved together)  focus (what has the keyboard focus, for the on-screen keyboard)
 //   ime:<text> (text as an on-screen keyboard sends it, without key presses)
 // With no save picker, Ctrl+S ends in a download, which save: keeps as <name>.mscz.
@@ -40,6 +41,9 @@ const DEVICES = {
   'phone-land': { viewport: { width: 852, height: 393 }, deviceScaleFactor: 3 },
   tablet: { viewport: { width: 820, height: 1180 }, deviceScaleFactor: 2 },
   'tablet-land': { viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2 },
+  // Item 4b: an Android tablet, the Galaxy Tab S9 of Playwright's list (640×1024 at 2.5), the smallest tablet in it
+  tab: { viewport: { width: 640, height: 1024 }, deviceScaleFactor: 2.5 },
+  'tab-land': { viewport: { width: 1024, height: 640 }, deviceScaleFactor: 2.5 },
 };
 const device = DEVICES[process.env.DEVICE];
 if (process.env.DEVICE && !device) throw new Error(`unknown DEVICE ${process.env.DEVICE}`);
@@ -63,12 +67,13 @@ if (Number(process.env.CPU) > 1) await cdp.send('Emulation.setCPUThrottlingRate'
 const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', {
   type, touchPoints: points.map(([x, y], id) => ({ x, y, id, radiusX: 4, radiusY: 4, force: 1 })),
 });
-async function touchMove(from, to, steps = 12, stepMs = 16) {
+async function touchMove(from, to, steps = 12, stepMs = 16, holdMs = 0) {
   await touch('touchStart', from);
   for (let i = 1; i <= steps; i++) {
     await touch('touchMove', from.map(([x, y], k) => [x + ((to[k][0] - x) * i) / steps, y + ((to[k][1] - y) * i) / steps]));
     await page.waitForTimeout(stepMs);
   }
+  if (holdMs) await page.waitForTimeout(holdMs);
   await touch('touchEnd', []);
 }
 const nums = (text) => text.split(',').map(Number);
@@ -123,6 +128,10 @@ for (;;) {
       } else if (kind === 'swipe') {
         const [a, b] = arg.split(':').map(nums);
         await touchMove([a], [b]);
+      } else if (kind === 'slide') {
+        // A finger moved and held still before it lifts: no flick, the content stops where the finger stopped (item 4b)
+        const [a, b] = arg.split(':').map(nums);
+        await touchMove([a], [b], 24, 16, 400);
       } else if (kind === 'pan2') {
         const [a, b] = arg.split(':').map(nums);
         await touchMove([[a[0] - 30, a[1]], [a[0] + 30, a[1]]], [[b[0] - 30, b[1]], [b[0] + 30, b[1]]]);

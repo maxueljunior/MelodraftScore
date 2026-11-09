@@ -46,6 +46,10 @@ DialogView {
     //! narrowed to fit the page (DialogView::updateGeometry, on the web), or 0. The content is then laid out at
     //! that width, as on a desktop, and a finger moves it sideways inside the dialog (a scroll bar shows it can).
     property int webRequestedWidth: 0
+    //! parity overlay (item 4b, an Android tablet on its side): the same for the height. A dialog narrowed in
+    //! either direction is laid out at the size it wanted in that direction, and moves that way under a finger.
+    property int webRequestedHeight: 0
+    readonly property bool webPanned: webRequestedWidth > 0 || webRequestedHeight > 0
 
     contentWidth: 240
     contentHeight: contentBody.childrenRect.height
@@ -115,7 +119,8 @@ DialogView {
         //! parity overlay (item 4a): a dialog that fits has contentBody filling the frame, exactly as in the tag (its
         //! children are laid out when created at that size: ButtonBox, for one, places its buttons once, then). When
         //! the dialog was narrowed (webRequestedWidth, set as it opens), contentBody moves into a Flickable that moves
-        //! only sideways, at the width the dialog wanted.
+        //! only sideways, at the width the dialog wanted. Item 4b: narrowed in height (webRequestedHeight), it is
+        //! laid out at the height the dialog wanted and moves up and down too.
         Item {
             id: contentFrame
             anchors.fill: parent
@@ -128,28 +133,35 @@ DialogView {
                 id: webPan
                 anchors.fill: parent
 
-                visible: root.webRequestedWidth > 0
+                readonly property bool sideways: contentWidth > width
+                readonly property bool upAndDown: contentHeight > height
+
+                visible: root.webPanned
                 contentWidth: Math.max(width, root.webRequestedWidth - root.margins * 2)
-                contentHeight: height
-                flickableDirection: Flickable.HorizontalFlick
+                contentHeight: Math.max(height, root.webRequestedHeight - root.margins * 2)
+                flickableDirection: sideways && upAndDown ? Flickable.HorizontalAndVerticalFlick
+                                                          : (upAndDown ? Flickable.VerticalFlick : Flickable.HorizontalFlick)
                 boundsBehavior: Flickable.StopAtBounds
-                interactive: visible && contentWidth > width
+                interactive: visible && (sideways || upAndDown)
                 clip: visible
 
                 ScrollBar.horizontal: StyledScrollBar {
-                    policy: webPan.interactive ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                    policy: webPan.visible && webPan.sideways ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                }
+                ScrollBar.vertical: StyledScrollBar {
+                    policy: webPan.visible && webPan.upAndDown ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
                 }
             }
 
             Item {
                 id: contentBody
 
-                readonly property bool panned: root.webRequestedWidth > 0
+                readonly property bool panned: root.webPanned
 
                 parent: panned ? webPan.contentItem : contentFrame
                 anchors.fill: panned ? undefined : contentFrame
                 width: panned ? webPan.contentWidth : undefined
-                height: panned ? webPan.height : undefined
+                height: panned ? webPan.contentHeight : undefined
 
                 implicitWidth: root.contentWidth
                 implicitHeight: root.contentHeight
