@@ -60,7 +60,9 @@ async function profile(deviceName, query = '') {
     log: () => log,
     async open(score = KEYS_SCORE) {
       log = [];
-      await page.goto(`${BASE}${query ? `?${query}` : ''}`, { waitUntil: 'commit' });
+      // Item 4a raised the tablet's scale to 1.5; the iPad's places here were read at 1.4, which ?scale=1.4 keeps
+      const atScale = [query, deviceName.startsWith('tablet') && !/scale=/.test(query) ? 'scale=1.4' : ''].filter(Boolean).join('&');
+      await page.goto(`${BASE}${atScale ? `?${atScale}` : ''}`, { waitUntil: 'commit' });
       await page.locator('#open:not([disabled])').waitFor({ timeout: 180_000 });
       await page.waitForTimeout(1500);
       await page.locator('#file').setInputFiles(score);

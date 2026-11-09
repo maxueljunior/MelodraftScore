@@ -26,12 +26,14 @@ describe('touchScale (item 2f4)', () => {
     expect(touchScale({ coarse: true, finePointer: true, screenWidth: 820, screenHeight: 1180 })).toBe(1);
   });
 
-  it('gives a tablet 1.4 and a phone 1.2, whichever way it is held', () => {
+  it('gives a tablet 1.5 (buttons of 45 px, item 4a) and a phone 1.2, whichever way it is held', () => {
     expect(touchScale({ coarse: true, screenWidth: 820, screenHeight: 1180 })).toBe(TABLET_SCALE);
     expect(touchScale({ coarse: true, screenWidth: 1180, screenHeight: 820 })).toBe(TABLET_SCALE);
     expect(touchScale({ coarse: true, screenWidth: 393, screenHeight: 852 })).toBe(PHONE_SCALE);
     expect(touchScale({ coarse: true, screenWidth: 852, screenHeight: 393 })).toBe(PHONE_SCALE);
-    expect(TABLET_SCALE).toBe(1.4);
+    expect(TABLET_SCALE).toBe(1.5);
+    // The tablet's buttons (30 px in the desktop app) reach the 44 px of the criterion of item 4a
+    expect(30 * TABLET_SCALE).toBeGreaterThanOrEqual(44);
     expect(PHONE_SCALE).toBe(1.2);
   });
 

@@ -62,9 +62,15 @@ Rectangle {
         { name: "Undo", icon: IconCode.UNDO, key: Qt.Key_Z, modifiers: Qt.ControlModifier, text: "z" }
     ]
 
-    //! 36 x 30: 50 x 42 px on a tablet (scale 1.4), 43 x 36 on a phone (1.2). On one row the bar takes 560;
-    //! an iPad upright has 585 (820 px at 1.4), a phone upright 327 (393 at 1.2), where it takes two rows.
-    readonly property real keyWidth: 36
+    //! 36 x 30: 54 x 45 px on a tablet (scale 1.5), 43 x 36 on a phone (1.2). On one row the bar takes 560;
+    //! a phone upright has 327 (393 at 1.2), where it takes two rows. Item 4a: an iPad upright has 547 (820 px
+    //! at 1.5), a little less than one row, so there the keys are narrowed (to 35, 52 px) to keep one row; never
+    //! below 30 (45 px, the tablet's criterion of 44): narrower than that, two rows of keys of 36.
+    readonly property real oneRowFixedWidth: 2 * sidePadding + 2 * groupSpacing + 10 * 4 + 12
+    readonly property real keyWidth: {
+        var fitting = (width - oneRowFixedWidth) / (letterKeys.length + arrowKeys.length + otherKeys.length)
+        return fitting >= 30 ? Math.min(36, Math.floor(fitting)) : 36
+    }
     readonly property real groupSpacing: 12
     readonly property real sidePadding: 8
     readonly property real verticalPadding: 4

@@ -4,9 +4,11 @@
 //    themeapi.cpp), its menu items 32 px and its palette cells 47×25; a finger wants about 44 (Apple) to 48
 //    (Android). On a touch screen the whole interface is drawn larger, with Qt's own scale factor
 //    (QT_SCALE_FACTOR, given to the app through qtloader's qt.environment), as the desktop app is on a
-//    Windows screen set to 140%: the same layout and functions, in larger pixels. A tablet (shorter side of
-//    600 CSS px or more) gets 1.4 (buttons of 42 px); a phone 1.2 (36 px), because at 1.4 a phone held
-//    sideways keeps a strip of about 115 px for the score. A screen with a mouse or trackpad as well
+//    Windows screen set to 150%: the same layout and functions, in larger pixels. A tablet (shorter side of
+//    600 CSS px or more) gets 1.5: buttons of 45 px and menu items of 48, the 44 px that Apple asks for
+//    (item 4a of docs/PARIDADE.md, the tablet's criterion; it was 1.4, buttons of 42, since item 2f4).
+//    A phone 1.2 (36 px), because at 1.4 a phone held sideways keeps a strip of about 115 px for the
+//    score (the phone is decided in item 4e). A screen with a mouse or trackpad as well
 //    ("any-pointer: fine", an iPad with a keyboard and trackpad) keeps 1: Qt for WebAssembly places mouse
 //    events in a popup window at a wrong spot when scaled (QWasmWindow::deliverPointerEvent maps a native
 //    position with a logical function), and a mouse doesn't need larger targets. "?scale=<n>" in the
@@ -18,7 +20,7 @@
 //    pointerdown of a mouse, pointerup of anything else, and touchend. Safari keeps to that; starting on a
 //    touch's pointerdown could leave an iPhone silent.
 
-export const TABLET_SCALE = 1.4;
+export const TABLET_SCALE = 1.5;
 export const PHONE_SCALE = 1.2;
 export const TABLET_MIN_SIDE = 600;
 

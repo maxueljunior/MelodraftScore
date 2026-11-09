@@ -267,7 +267,7 @@ try {
     await s.close();
   }
 
-  // 2. iPad: 1.4, against the same screen with ?scale=1
+  // 2. iPad: 1.5 since item 4a (1.4 before), against the same screen with ?scale=1
   {
     const t = await session('tablet');
     await t.open();
@@ -276,7 +276,7 @@ try {
     await u.open();
     const plain = await u.shot('01-start');
     const ratio = lastDarkColumn(big, [50, 80]) / lastDarkColumn(plain, [46, 66]);
-    check('iPad: the interface is drawn at 1.4: the menu bar 1.4 times as long as with ?scale=1', t.log.includes('[js] interface scale: 1.4') && ratio > 1.3 && ratio < 1.5,
+    check('iPad: the interface is drawn at 1.5: the menu bar 1.5 times as long as with ?scale=1', t.log.includes('[js] interface scale: 1.5') && ratio > 1.4 && ratio < 1.6,
       `${lastDarkColumn(big, [50, 80])} / ${lastDarkColumn(plain, [46, 66])} = ${ratio.toFixed(2)}`);
     check('iPad: no page error', t.errors.length === 0 && u.errors.length === 0, [...t.errors, ...u.errors].join('; '));
     await t.close();

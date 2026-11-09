@@ -27,6 +27,12 @@
          buttons of 36 px in a bar of 44, and no callout or magnifier on a held finger (iOS). */
       html.touch-ui #bar { height: 44px; }
       html.touch-ui #bar button { min-height: 36px; padding: 0 12px; }
+      /* Item 4a (tablet): the bar's buttons take its whole height, 44 px, the tablet's criterion, and the bar
+         stays on one line (scrolling sideways) at any width, as on a narrow screen: a tablet held sideways
+         (1180 px) wrapped "Open score" and "Add SoundFont" onto two lines. */
+      html.touch-ui #bar button { min-height: 44px; }
+      html.touch-ui #bar { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+      html.touch-ui #bar > * { flex-shrink: 0; white-space: nowrap; }
       html.touch-ui #screen { height: calc(100% - 44px); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
     </style>
   </head>

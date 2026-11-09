@@ -172,6 +172,20 @@ void DialogView::updateGeometry()
 
     m_globalPos = dlgRect.topLeft();
 
+#ifdef Q_OS_WASM
+    //! parity overlay (item 4a of docs/PARIDADE.md, a tablet upright): a dialog wider than the page is narrowed
+    //! to fit, as above, but most dialogs lay out their columns for their own width and cut what doesn't fit
+    //! (on an iPad upright, New score lost the Add button and the list of chosen instruments). The width the
+    //! dialog wanted goes to StyledDialogView.qml, which lays the content out at it and lets a finger move it
+    //! sideways inside the narrowed dialog. 0 when the dialog fits, as on any desktop screen.
+    {
+        const int wanted = viewGeometry().width();
+        const int kept = property("webRequestedWidth").toInt();
+        const int requested = dlgRect.width() < wanted ? wanted : (kept > dlgRect.width() ? kept : 0);
+        setProperty("webRequestedWidth", requested);
+    }
+#endif
+
     setContentWidth(dlgRect.width());
     setContentHeight(dlgRect.height());
 }
