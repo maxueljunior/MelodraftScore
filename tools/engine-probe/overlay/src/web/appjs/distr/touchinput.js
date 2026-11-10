@@ -13,6 +13,11 @@
 //    events in a popup window at a wrong spot when scaled (QWasmWindow::deliverPointerEvent maps a native
 //    position with a logical function), and a mouse doesn't need larger targets. "?scale=<n>" in the
 //    address chooses another factor (1 turns it off), from 0.5 to 3.
+//    Item 4d: a mouse or trackpad is a fine pointer that can hover ("(any-pointer: fine) and (any-hover:
+//    hover)"). Android's Chrome also counts a stylus as a fine pointer, without hover: on the emulated tablet
+//    (whose touch screen has the STYLUS source, as a tablet with a pen has) "any-pointer: fine" matched with no
+//    mouse at all, and the page drew the desktop's size without the touch bar. A stylus alone keeps the touch
+//    screen's size.
 //
 // 2. Sound starting when the finger leaves the screen. Browsers let audio start only during a user
 //    gesture, and with a finger the gesture is the lifting of it (pointerup, touchend), not the touching
@@ -41,6 +46,9 @@ const matches = (win, query) => {
   }
 };
 
+// A mouse or a trackpad: a fine pointer that hovers (a stylus on Android is fine without hover, item 4d)
+export const FINE_POINTER = '(any-pointer: fine) and (any-hover: hover)';
+
 // The factor for this page: its screen, its pointers and the address
 export function touchScaleOf(win) {
   let requested = null;
@@ -51,7 +59,7 @@ export function touchScaleOf(win) {
   }
   return touchScale({
     coarse: matches(win, '(pointer: coarse)'),
-    finePointer: matches(win, '(any-pointer: fine)'),
+    finePointer: matches(win, FINE_POINTER),
     screenWidth: win.screen?.width ?? win.innerWidth ?? 0,
     screenHeight: win.screen?.height ?? win.innerHeight ?? 0,
     requested,
@@ -78,7 +86,7 @@ export function touchBarShownOf(win) {
   }
   return touchBarShown({
     coarse: matches(win, '(pointer: coarse)'),
-    finePointer: matches(win, '(any-pointer: fine)'),
+    finePointer: matches(win, FINE_POINTER),
     requested,
   });
 }
@@ -104,4 +112,249 @@ export function isAudioStartGesture(event, activation = null) {
   if (event.type === 'pointerdown') return event.pointerType === 'mouse';
   if (event.type === 'pointerup') return event.pointerType !== 'mouse';
   return AUDIO_START_EVENTS.includes(event.type);
+}
+
+// 4. The on-screen keyboard (item 4d, found on an emulated Android tablet with Gboard; Chrome's touch emulation
+//    has no on-screen keyboard). Qt for WebAssembly gives every window a hidden <input> and focuses it, with
+//    inputmode "text", whenever a text field gets the focus, by a finger or not (QWasmInputContext::
+//    updateInputElement); a browser brings up its keyboard on that focus. Three things went wrong on a tablet:
+//    a. A dialog that puts the focus on a field by itself (New score focuses the instruments' search field)
+//       brought up the keyboard over the lower half of the dialog, its Next button among it, before the user
+//       touched anything. Now the first focus of a window's field that comes before any finger has lifted in
+//       that window gets inputmode "none" (no keyboard); a tap in that window that leaves the field focused (on
+//       the field itself, or on nothing that takes the focus) brings it; a finger dragged from a field (panning the
+//       dialog: Qt focuses the field on the press) does not. Only windows that appear after the page
+//       starts count (the main window's fields, as a lyric started from the Add menu, bring the keyboard at
+//       once, as before).
+//    b. The keyboard covers the page from below without making it smaller (Chrome's default, and the page
+//       can't be zoomed or scrolled), so a field in the lower part of the screen, as the title of New score,
+//       was typed into behind the keyboard. Qt leaves its <input> at the window's corner (the field's place
+//       never reaches it here), so the field is where the finger lifted: while the keyboard is up for a field
+//       of the window last tapped, and that tap is under the keyboard, the page moves up just enough to show
+//       it, and comes back when the keyboard goes.
+//    c. Gboard started the text with a capital and offers corrections ("La" for a lyric typed "la"): the
+//       desktop app types what the keys say. The <input> gets autocapitalize, autocorrect and autocomplete off and
+//       no spellcheck.
+export const TEXT_INPUT_ATTRIBUTES = { autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off', spellcheck: 'false' };
+export const KEYBOARD_MIN_HEIGHT = 120;
+export const FIELD_MARGIN = 56;
+
+// Is an on-screen keyboard up: the visible part of the page (visualViewport) much lower than the page
+export const keyboardShown = (pageHeight, visibleHeight) => pageHeight - visibleHeight > KEYBOARD_MIN_HEIGHT;
+
+// How far to move the page up so that a field whose top is at fieldTop (in the page, unmoved) shows above the
+// keyboard, with room for the field itself; never more than the keyboard's height
+export function pageShiftForField(fieldTop, visibleHeight, pageHeight) {
+  const need = Math.round(fieldTop + FIELD_MARGIN - visibleHeight);
+  return Math.max(0, Math.min(need, Math.round(pageHeight - visibleHeight)));
+}
+
+// A window's field focused before any finger lifted in it since it appeared: the window's own doing
+export const isAutoFocus = (windowAppearedAt, lastTouchUpAt) => windowAppearedAt !== undefined && !(lastTouchUpAt > windowAppearedAt);
+
+// A tap on a text field, from the field's top-left corner (where Qt puts its <input>): on its row, not left of it
+export const FIELD_HEIGHT = 64;
+export const isTapOnField = ([x, y], [left, top]) => y >= top - 12 && y <= top + FIELD_HEIGHT && x >= left - 12;
+
+// A finger that travelled more than this between its press and its lifting was a drag, not a tap (CSS px)
+export const DRAG_DISTANCE = 16;
+export const isDrag = (down, up) => Boolean(down) && Math.hypot(up[0] - down[0], up[1] - down[1]) > DRAG_DISTANCE;
+
+const QT_INPUT = 'qt-window-input-element';
+
+export function installSoftKeyboard(win, doc) {
+  const appeared = new WeakMap();
+  const observed = new WeakSet();
+  const quieted = new WeakSet();
+  let lastTouchUp = -Infinity;
+  let shift = 0;
+  const now = () => win.performance.now();
+  const isQtInput = (el) => Boolean(el?.classList?.contains(QT_INPUT));
+  const observers = [];
+  const record = (records) => {
+    const at = now();
+    for (const { addedNodes } of records) {
+      for (const node of addedNodes) {
+        if (node.nodeType !== 1) continue;
+        if (isQtInput(node)) appeared.set(node, at);
+        node.querySelectorAll?.(`.${QT_INPUT}`).forEach((el) => appeared.set(el, at));
+      }
+    }
+  };
+  const observe = (root) => {
+    if (!root || observed.has(root) || typeof win.MutationObserver !== 'function') return;
+    observed.add(root);
+    const observer = new win.MutationObserver(record);
+    observer.observe(root, { childList: true, subtree: true });
+    observers.push(observer);
+  };
+  const deepActive = () => {
+    let el = doc.activeElement;
+    while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+    return el;
+  };
+  const setShift = (px) => {
+    if (px === shift) return;
+    shift = px;
+    doc.body.style.transform = px ? `translateY(${-px}px)` : '';
+  };
+  const update = () => {
+    const vv = win.visualViewport;
+    const el = deepActive();
+    if (!vv || !keyboardShown(win.innerHeight, vv.height) || !isQtInput(el) || el.inputMode !== 'text') {
+      setShift(0);
+      return;
+    }
+    // The field: Qt's <input> if Qt placed it, else the last tap, if it was in the field's window
+    const r = el.getBoundingClientRect();
+    const box = el.parentElement?.getBoundingClientRect() ?? r;
+    let top = null;
+    if (r.top > box.top + 1) top = r.top + shift;
+    else if (lastTap && lastTap.window === el.parentElement) top = lastTap.y - FIELD_MARGIN / 2;
+    setShift(top === null ? 0 : pageShiftForField(top, vv.height, win.innerHeight));
+  };
+  // Where the last finger lifted, in the page unmoved, and in which of Qt's windows; and whether it was dragged
+  // (a finger that pans a dialog and happens to start on a field: Qt focuses the field on the press, but a drag is
+  // not a tap on it, and the keyboard stays down until one)
+  let lastTap = null;
+  let lastMoved = false;
+  const downs = new Map();
+  win.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse') downs.set(e.pointerId, [e.clientX, e.clientY]);
+  }, true);
+  win.addEventListener('pointercancel', (e) => downs.delete(e.pointerId), true);
+  win.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'mouse') return;
+    lastTouchUp = now();
+    const down = downs.get(e.pointerId);
+    downs.delete(e.pointerId);
+    lastMoved = isDrag(down, [e.clientX, e.clientY]);
+    const window = e.composedPath?.().find((n) => n?.classList?.contains('qt-window')) ?? null;
+    lastTap = { y: e.clientY + shift, window };
+    if (lastMoved) return;
+    // A tap in the window whose field's keyboard was kept down: Qt doesn't focus a field again when it already has
+    // the focus, and it put its <input> at the window's corner (the field had no place yet when it was focused).
+    // So once Qt has taken the tap: if the field still has the focus (a tap on another control takes it away), the
+    // tap was on the field, or on nothing that takes the focus; bring the keyboard, still during the gesture.
+    const el = deepActive();
+    if (isQtInput(el) && quieted.has(el) && el.inputMode === 'none') {
+      const r = el.getBoundingClientRect();
+      const box = el.parentElement?.getBoundingClientRect() ?? r;
+      const placed = r.left > box.left + 1 || r.top > box.top + 1;
+      const onIt = placed ? isTapOnField([e.clientX, e.clientY], [r.left, r.top])
+        : e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
+      if (onIt) {
+        win.setTimeout(() => {
+          if (deepActive() !== el || !quieted.has(el) || el.inputMode !== 'none') return;
+          quieted.delete(el);
+          el.inputMode = 'text';
+          console.log('[js] on-screen keyboard: brought up by a tap on the field');
+          ensureKeyboard(el);
+        }, 60);
+      }
+    }
+  }, true);
+  const focus = win.HTMLElement.prototype.focus;
+  // A browser that didn't bring its keyboard (for the changed inputmode, or for a focus it already had) gets the
+  // field focused again, after the finger lifted (a gesture that lets it)
+  const ensureKeyboard = (el) => win.setTimeout(() => {
+    const vv = win.visualViewport;
+    if (!vv || keyboardShown(win.innerHeight, vv.height) || deepActive() !== el || el.inputMode !== 'text') return;
+    el.blur();
+    focus.call(el);
+    console.log('[js] on-screen keyboard: the field focused again');
+  }, 450);
+  win.HTMLElement.prototype.focus = function (...args) {
+    const root = this.getRootNode?.();
+    if (root && root !== doc) observe(root);
+    if (isQtInput(this)) {
+      // Qt makes a window and focuses its field in one go, before the observer's callback runs: take its records now
+      for (const observer of observers) record(observer.takeRecords());
+      for (const [name, value] of Object.entries(TEXT_INPUT_ATTRIBUTES)) this.setAttribute(name, value);
+      if (this.inputMode === 'text' && isAutoFocus(appeared.get(this), lastTouchUp)) {
+        this.inputMode = 'none';
+        quieted.add(this);
+        console.log('[js] on-screen keyboard: not brought up by a field the window focused by itself');
+      } else if (this.inputMode === 'text' && quieted.has(this)) {
+        if (downs.size > 0) {
+          // Another field of that window, on a finger's press (as Qt focuses): a tap or a drag (a finger panning the
+          // dialog that started on a field)? The keyboard stays down; the lifting decides (above: a tap brings it)
+          this.inputMode = 'none';
+          console.log('[js] on-screen keyboard: a field focused on a press, in a window whose keyboard was kept down');
+        } else if (!lastMoved) {
+          // Focused on the lifting of a tap: bring it once the browser has the focus
+          quieted.delete(this);
+          console.log('[js] on-screen keyboard: a field tapped in a window whose keyboard was kept down');
+          ensureKeyboard(this);
+        } else {
+          this.inputMode = 'none';
+        }
+      }
+    }
+    const result = focus.apply(this, args);
+    win.setTimeout(update, 400);
+    // The text is done (Qt gives the focus back to the window's focus helper, an inputmode "none" element), but
+    // Chrome left its keyboard up over the touch bar, as after Esc on the touch bar ending a lyric. Focused again,
+    // the helper takes it down (Qt doesn't listen to the helper's blur). The keyboard may still be on its way up
+    // (the tap that ended the text focused the field on its press, and the keyboard rises for a few hundred ms):
+    // looked at a few times, for a second and a half.
+    if (this.classList?.contains('qt-window-focus-helper')) {
+      const helper = this;
+      const look = (n) => win.setTimeout(() => {
+        const vv = win.visualViewport;
+        if (!vv || deepActive() !== helper) return;
+        if (!keyboardShown(win.innerHeight, vv.height)) {
+          if (n < 5) look(n + 1);
+          return;
+        }
+        // Focused again at once, the keyboard stays (measured on the emulated tablet): blurred, it goes down, and
+        // the helper gets the focus back once it has (nothing else took the focus meanwhile)
+        helper.blur();
+        console.log('[js] on-screen keyboard: taken down after the text was done');
+        const back = (m) => win.setTimeout(() => {
+          const now2 = win.visualViewport;
+          if (now2 && keyboardShown(win.innerHeight, now2.height) && m < 6) { back(m + 1); return; }
+          const active = deepActive();
+          if (!active || active === doc.body) focus.call(helper);
+        }, 200);
+        back(0);
+      }, 300);
+      look(0);
+    }
+    return result;
+  };
+  win.visualViewport?.addEventListener('resize', update);
+  return { update, shift: () => shift };
+}
+
+// 5. Android's Back (item 4d). With no on-screen keyboard up, Back (the button, or the gesture from the screen's
+//    edge) went back in the tab's history: the page left the app (to the blank page it was opened from), and a
+//    score not yet saved was lost behind the browser's "Leave site?" at best. On Android, Back closes what is open.
+//    So the page keeps one entry of its own in the history (hasScore decides when; the page says always), added
+//    during a tap (Chrome skips
+//    entries added without one); Back then takes that entry away and the app gets Esc (closes a menu, a popup, a
+//    dialog, leaves note input), and the next tap adds the entry again. Two Backs without a tap between them
+//    still leave the page, as a way out; with nothing open the first one does what the browser's would.
+export function installBackAsEscape(win, doc, hasScore) {
+  let armed = false;
+  const deepActive = () => {
+    let el = doc.activeElement;
+    while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+    return el;
+  };
+  win.addEventListener('pointerup', (e) => {
+    if (armed || e.pointerType === 'mouse' || !hasScore()) return;
+    armed = true;
+    win.history.pushState({ notaviaBack: true }, '', win.location.href);
+  }, true);
+  win.addEventListener('popstate', (e) => {
+    if (!armed || e.state?.notaviaBack) return;
+    armed = false;
+    const target = deepActive() ?? doc.body;
+    for (const type of ['keydown', 'keyup']) {
+      target.dispatchEvent(new win.KeyboardEvent(type, { key: 'Escape', code: 'Escape', bubbles: true, composed: true, cancelable: true }));
+    }
+    console.log('[js] Back: Esc to the app');
+  });
+  return { armed: () => armed };
 }

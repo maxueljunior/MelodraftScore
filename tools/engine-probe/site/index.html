@@ -36,12 +36,19 @@
       html.touch-ui #bar button { min-height: 44px; }
       html.touch-ui #bar { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
       html.touch-ui #bar > * { flex-shrink: 0; white-space: nowrap; }
+      /* Item 4d: the browser took the app's graphics and has not given them back (glcontexts.js): the bar says so
+         and offers to save the score and to load the page again, in place of its other buttons and texts. */
+      #bar.graphics-gone > :not(#brand):not(.rescue) { display: none; }
+      #rescue-text { color: #8a1c1c; font-weight: 600; }
       html.touch-ui #screen { height: calc(100% - 44px); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
     </style>
   </head>
   <body>
     <div id="bar">
       <span id="brand"><img src="icon.svg" alt="" width="22" height="22">Notavia</span>
+      <span id="rescue-text" class="rescue" role="alert" hidden>The browser stopped drawing the app.</span>
+      <button id="rescue-save" class="rescue" type="button" hidden>Save the score</button>
+      <button id="rescue-reload" class="rescue" type="button" hidden>Load the page again</button>
       <button id="open" type="button" disabled>Open score</button>
       <button id="open-kept" type="button" hidden></button>
       <button id="export-place" type="button" hidden></button>
@@ -53,29 +60,6 @@
     </div>
     <div id="screen"></div>
 
-    <script>
-      // Every menu and popup gets its own canvas and WebGL context, and Qt never releases them.
-      // Chrome keeps 16 per page and drops the oldest, which is the main window: after 15 menus the
-      // whole app went blank. So release the contexts of canvases that have left the page.
-      (() => {
-        const contexts = new Set();
-        const getContext = HTMLCanvasElement.prototype.getContext;
-        HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
-          const context = getContext.call(this, type, ...rest);
-          if (context && type.startsWith('webgl') && !contexts.has(context)) {
-            for (const other of contexts) {
-              if (!other.canvas.isConnected) {
-                other.getExtension('WEBGL_lose_context')?.loseContext();
-                contexts.delete(other);
-              }
-            }
-            contexts.add(context);
-          }
-          return context;
-        };
-      })();
-    </script>
-
     <script type="module">
       import createMuApi from './distr/muapi.js';
       import { RECENT_FILES_JSON, baseName, createKeptScores, openIndexedDbStore, readKeptFile, recentPathsFromJson } from './distr/keptscores.js';
@@ -84,7 +68,14 @@
       import { createPrinter, printFileName } from './distr/printscore.js';
       import { installKeyBase } from './distr/keybase.js';
       import { installFullScreen } from './distr/fullscreen.js';
-      import { AUDIO_START_EVENTS, isAudioStartGesture, qtEnvironment, touchBarShownOf, touchScaleOf } from './distr/touchinput.js';
+      import { installWebGLContexts } from './distr/glcontexts.js';
+      import { AUDIO_START_EVENTS, installBackAsEscape, installSoftKeyboard, isAudioStartGesture, qtEnvironment, touchBarShownOf, touchScaleOf } from './distr/touchinput.js';
+
+      // The WebGL contexts of Qt's windows (glcontexts.js): those of windows that are gone are released (Chrome keeps
+      // 16 per page, 8 on Android, and drops the oldest, the main window), and one the browser loses is asked back
+      // and drawn again (item 4d). Before the app, which makes its first context when it starts.
+      let onGraphics = () => {};
+      installWebGLContexts(window, { onChange: (state) => onGraphics(state) });
 
       // Item 2f4 (touch): larger targets on a touch screen only, by Qt's scale factor; "?scale=1" turns it off
       const touchScale = touchScaleOf(window);
@@ -93,6 +84,14 @@
       // Item 2f5 (touch): the app's touch bar (note letters, arrows, Esc, Undo); "?touchbar=0" or "=1" decides
       const touchBar = touchBarShownOf(window);
       console.log(`[js] touch bar: ${touchBar ? 'shown' : 'not shown'}`);
+      // Item 4d (touch): the on-screen keyboard, not brought up by a dialog's own focus, not over the field typed
+      // into, and without Gboard's capitals and corrections (touchinput.js). Before the app, which focuses at once.
+      if (touchScale !== 1 || touchBar) {
+        installSoftKeyboard(window, document);
+        // Android's Back closes what is open (Esc to the app) instead of leaving the page; also with no score, as
+        // in New score, where Back is the way to close a popup that covers the dialog on a tablet on its side
+        installBackAsEscape(window, document, () => true);
+      }
 
       // Shortcuts of Shift and a symbol key (Shift+-, Shift+,): the app asks which character the last
       // key gives without Shift (keybase.js, item 5c). Before the app, so it sees every key.
@@ -105,6 +104,26 @@
       const addSoundFontButton = document.querySelector('#add-sound-font');
       const openKeptButton = document.querySelector('#open-kept');
       const READY_TEXT = 'Ready. Open a score, or drop one here.';
+
+      // Item 4d: what the page does when the browser loses the app's graphics (the GPU process ended, on a tablet)
+      const rescue = [...document.querySelectorAll('#bar .rescue')];
+      onGraphics = (state) => {
+        const gone = state === 'gone';
+        document.querySelector('#bar').classList.toggle('graphics-gone', gone);
+        for (const el of rescue) el.hidden = !gone;
+        if (state === 'restored') {
+          // The context is back, but an idle app draws nothing and its window would stay white until the next
+          // touch. Qt looks at its screen's size again on the window's "resize" event, and draws (a change of the
+          // screen element's own size, tried first on the emulated tablet, did not make it draw)
+          setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
+        }
+      };
+      // The app goes on running without its graphics: File > Save, by its action, during this click (the save
+      // picker wants one); the page then writes the file as after any save
+      document.querySelector('#rescue-save').addEventListener('click', () => {
+        window.muapi?.Module?.ccall('dispatchAction', null, ['string'], ['file-save']);
+      });
+      document.querySelector('#rescue-reload').addEventListener('click', () => location.reload());
 
       // File > Open recent: the files opened or saved with a handle, kept in IndexedDB under the path
       // the app lists them by (keptscores.js). Loaded before the app starts, because the app asks at once.

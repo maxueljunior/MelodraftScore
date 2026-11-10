@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AUDIO_START_EVENTS,
+  FINE_POINTER,
   PHONE_SCALE,
   TABLET_SCALE,
   isAudioStartGesture,
@@ -48,9 +49,18 @@ describe('touchScale (item 2f4)', () => {
   it('reads the page: pointers, screen and ?scale=', () => {
     expect(touchScaleOf(fakeWin())).toBe(1);
     expect(touchScaleOf(fakeWin({ queries: ['(pointer: coarse)'], width: 393, height: 852 }))).toBe(PHONE_SCALE);
-    expect(touchScaleOf(fakeWin({ queries: ['(pointer: coarse)', '(any-pointer: fine)'], width: 820, height: 1180 }))).toBe(1);
+    expect(touchScaleOf(fakeWin({ queries: ['(pointer: coarse)', FINE_POINTER], width: 820, height: 1180 }))).toBe(1);
     expect(touchScaleOf(fakeWin({ queries: ['(pointer: coarse)'], width: 820, height: 1180, search: '?scale=1' }))).toBe(1);
     expect(touchScaleOf({})).toBe(1);
+  });
+
+  it('takes a fine pointer without hover (a stylus on Android, item 4d) as the touch screen it is on', () => {
+    // The emulated Android tablet: "any-pointer: fine" from its touch screen's STYLUS source, no hover anywhere
+    const tablet = fakeWin({ queries: ['(pointer: coarse)', '(any-pointer: fine)', '(any-pointer: coarse)'], width: 640, height: 1024 });
+    expect(touchScaleOf(tablet)).toBe(TABLET_SCALE);
+    expect(touchBarShownOf(tablet)).toBe(true);
+    // A mouse or trackpad hovers: the desktop's size, as before
+    expect(FINE_POINTER).toBe('(any-pointer: fine) and (any-hover: hover)');
   });
 
   it('gives the app QT_SCALE_FACTOR only when it is not 1', () => {
@@ -84,7 +94,7 @@ describe('touchBarShown (item 2f5)', () => {
     expect(touchBarShownOf(fakeWin())).toBe(false);
     expect(touchBarShownOf(fakeWin({ queries: ['(pointer: coarse)'], width: 393, height: 852 }))).toBe(true);
     expect(touchBarShownOf(fakeWin({ queries: ['(pointer: coarse)'], width: 393, height: 852, search: '?scale=1' }))).toBe(true);
-    expect(touchBarShownOf(fakeWin({ queries: ['(pointer: coarse)', '(any-pointer: fine)'] }))).toBe(false);
+    expect(touchBarShownOf(fakeWin({ queries: ['(pointer: coarse)', FINE_POINTER] }))).toBe(false);
     expect(touchBarShownOf(fakeWin({ search: '?touchbar=1' }))).toBe(true);
     expect(touchBarShownOf(fakeWin({ queries: ['(pointer: coarse)'], search: '?scale=1&touchbar=0' }))).toBe(false);
     expect(touchBarShownOf({})).toBe(false);

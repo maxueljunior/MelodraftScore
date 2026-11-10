@@ -2,6 +2,7 @@
 export const TABLET_SCALE: number;
 export const PHONE_SCALE: number;
 export const TABLET_MIN_SIDE: number;
+export const FINE_POINTER: string;
 export function touchScale(options?: {
   coarse?: boolean;
   finePointer?: boolean;
@@ -22,3 +23,15 @@ export function isAudioStartGesture(
   event: { type: string; pointerType?: string } | null | undefined,
   activation?: { isActive?: boolean } | null,
 ): boolean;
+export const TEXT_INPUT_ATTRIBUTES: Record<string, string>;
+export const KEYBOARD_MIN_HEIGHT: number;
+export const FIELD_MARGIN: number;
+export function keyboardShown(pageHeight: number, visibleHeight: number): boolean;
+export function pageShiftForField(fieldTop: number, visibleHeight: number, pageHeight: number): number;
+export function isAutoFocus(windowAppearedAt: number | undefined, lastTouchUpAt: number): boolean;
+export function installSoftKeyboard(win: any, doc: any): { update: () => void; shift: () => number };
+export const FIELD_HEIGHT: number;
+export const DRAG_DISTANCE: number;
+export function isDrag(down: [number, number] | undefined, up: [number, number]): boolean;
+export function isTapOnField(tap: [number, number], fieldTopLeft: [number, number]): boolean;
+export function installBackAsEscape(win: any, doc: any, hasScore: () => boolean): { armed: () => boolean };
