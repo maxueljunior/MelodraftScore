@@ -56,7 +56,9 @@ async function session(deviceName, query = '') {
     page, errors, log, name,
     async open() {
       // Item 4a raised the tablet's scale to 1.5; the iPad's places here were read at 1.4, which ?scale=1.4 keeps
-      const atScale = [query, deviceName.startsWith('tablet') && !/scale=/.test(query) ? 'scale=1.4' : ''].filter(Boolean).join('&');
+      // Item 4e raised the phone's to 1.5 too; the iPhone's places here were read at 1.2
+      const kept = deviceName.startsWith('tablet') ? 'scale=1.4' : deviceName.startsWith('phone') ? 'scale=1.2' : '';
+      const atScale = [query, kept && !/scale=/.test(query) ? kept : ''].filter(Boolean).join('&');
       await page.goto(`${BASE}${atScale ? `?${atScale}` : ''}`, { waitUntil: 'commit' });
       await page.locator('#open:not([disabled])').waitFor({ timeout: 180_000 });
       await page.waitForTimeout(1500);

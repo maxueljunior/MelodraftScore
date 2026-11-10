@@ -12,6 +12,8 @@
 // asks for desktop websites) and 5 touch points; IPAD_UA=mobile gives the iPad's own ("iPad"). Touches go
 // through WebKit's own protocol (Input.dispatchTouchEvent), text through Page.insertText (Playwright's
 // keyboard.insertText), as an on-screen keyboard sends it.
+// Item 4e: the phone, `phone` (an iPhone 15, 393×852 at 3×, upright: the same flow, at the same 1.5) and
+// `phone-land` (the same phone on its side: no flow, only the strip left to the score and the page's notice).
 // Keeps screenshots and the saved scores in <outDir>. Expects `npm run dev:wasm` on port 8091.
 // Usage: [ENGINE=webkit] [IPAD_UA=mobile] node tools/engine-probe/keys/tablet-check.mjs <outDir> [device ...]
 //        node tools/engine-probe/keys/tablet-check.mjs <outDir> explore <device>   (screenshots only)
@@ -125,6 +127,36 @@ const DEVICES = {
     play: [['tap', 861, 112]], playButton: [861, 112],
     menuItem: [480, 361], durationButton: [345, 165], barKey: [112, 567],
   },
+  // Item 4e. A phone upright, the iPhone 15 of item 6 (393×852 at 3×): 262 × 539 for the app at 1.5. New score
+  // gets 222 × 475 of the 1024 × 600 it wants and pans both ways: sideways along the strip over the lists (y 160,
+  // six swipes from one end to the other, or slides of 260 px for a place between the ends), up and down along
+  // x 200. The popups of page 2, wider than the page, are as wide as the page and pan sideways too. The touch bar
+  // takes two rows (the letters; the arrows, Esc and Undo), the palettes' drawer leaves 72 px of the score, the
+  // Text submenu covers the page and scrolls, and the top row scrolls to the playback buttons.
+  phone: {
+    phone: true, edge: 32,
+    viewport: { width: 393, height: 852 }, deviceScaleFactor: 3,
+    file: [25, 66], fileNew: [90, 119], fileSave: [90, 312], add: [208, 66], addText: [218, 361],
+    panY: 160, panFrom: 320, panTo: 60, panTimes: 6, panV: [200, 700, 300],
+    toFlute: [['slide', 320, 160, 60, 160]],
+    flute: [200, 376],
+    addInstrument: [['slide', 320, 160, 60, 160], ['slide', 320, 160, 60, 160], ['tap', 180, 558], ['slide', 320, 160, 120, 160]],
+    chosenAtEnd: [80, 315, 140, 345],
+    toNext: [['pan', 'end'], ['pan', 'end', 'y']], nextAtEnd: [70, 776], doneAtEnd: [240, 776],
+    page2: [['pan', 'start', 'y'], ['pan', 'start'], ['tap', 130, 340], ['check', 'key popup'],
+      ['slide', 330, 740, 130, 740], ['shot', '04-key-popup-panned'], ['tap', 193, 620], ['tap', 200, 160],
+      ['tap', 150, 541], ['focus', 'title'], ['ime', 'Tablet test'], ['pan', 'end'], ['tap', 200, 545], ['ime', 'Notavia'],
+      ['slide', 60, 160, 320, 160], ['tap', 100, 340], ['check', 'tempo popup'], ['tap', 81, 500], ['tap', 200, 160], ['shot', '04-page2'],
+      ['pan', 'end'], ['pan', 'end', 'y']],
+    firstRest: [198, 448], pencil: [31, 180], quarter: [364, 180],
+    barY: 717, barY2: 780, bar2: ['Esc', 'Undo'], barKeys: { C: 36, D: 88, E: 140, F: 193, Esc: 266, Undo: 328 },
+    firstNote: [185, 451], drawer: [60, 291], dynamics: [104, 635], mf: [47, 611], outside: [360, 500],
+    lyrics: [['swipe', 200, 700, 200, 250], ['swipe', 200, 700, 200, 250], ['tap', 44, 679]],
+    play: [['swipe', 380, 112, 20, 112], ['swipe', 380, 112, 20, 112], ['tap', 207, 112]], playButton: [207, 112],
+    // The submenu covers its parent, so no item is drawn highlighted: the items' height from the rows of text
+    menuRows: [16, 60, 80, 230], durationButton: [347, 165], barKey: [20, 717],
+  },
+  'phone-land': { sideways: true, viewport: { width: 852, height: 393 }, deviceScaleFactor: 3 },
 };
 
 const ENGINE = process.env.ENGINE === 'webkit' ? 'webkit' : 'chrome';
@@ -316,7 +348,27 @@ const blue = (img, [x1, y1, x2, y2]) => {
   return n;
 };
 // A popup's window has a margin of up to 16 px around its content (the shadow, the arrow), which may be past the edge
-const offPage = (windows, width) => windows.filter(([x, , w]) => x < -16 || x + w > width + 16);
+const offPage = (windows, width, edge = 16) => windows.filter(([x, , w]) => x < -edge || x + w > width + edge);
+// The distance between the first two rows of text in a region [x1, x2, y1, y2]: a menu's item height where no
+// item is drawn highlighted (item 4e)
+function rowPitch(img, [x1, x2, y1, y2]) {
+  const bands = [];
+  let from = null;
+  let last = null;
+  for (let y = y1; y < y2; y++) {
+    let any = false;
+    for (let x = x1; x < x2 && !any; x++) any = isDark(px(img, x, y));
+    if (any) {
+      if (from === null) from = y;
+      last = y;
+    } else if (from !== null && y - last > 8) {
+      bands.push((from + last) / 2);
+      from = null;
+    }
+  }
+  if (from !== null) bands.push((from + last) / 2);
+  return bands.length >= 2 ? Math.round(bands[1] - bands[0]) : 0;
+}
 // A popup wider than the page (the key signatures upright, item 4a) starts at the page's left edge; what doesn't fit is at the right
 const startsInside = (windows) => windows.every(([x]) => x >= -16);
 
@@ -344,9 +396,10 @@ async function flow(name) {
         check(label(`typing the ${a[0]}, the focus is on a text field (what brings up the on-screen keyboard)`), /^INPUT\..*inputmode=text/.test(f), f);
       } else if (kind === 'check') {
         const w = await s.windows();
-        const wide = w.length >= 3 && w.at(-1)[2] > W;
+        // Since item 4e a popup that asks for more than the page is as wide as the page (a pixel more, by rounding)
+        const wide = w.length >= 3 && w.at(-1)[2] > W + 2;
         check(label(wide ? `the ${a[0]}, wider than the page, starts at its left edge (cut at the right)` : `the ${a[0]} is inside the page`),
-          w.length >= 3 && (wide ? startsInside(w) : offPage(w, W).length === 0), JSON.stringify(w));
+          w.length >= 3 && (wide ? startsInside(w) : offPage(w, W, 0).length === 0 || offPage(w, W).length === 0), JSON.stringify(w));
       }
     }
   };
@@ -357,8 +410,9 @@ async function flow(name) {
   const barKey = (k) => [d.barKeys[k], d.barY2 && d.bar2.includes(k) ? d.barY2 : d.barY];
   // `at` is the strip to swipe along when the default one is covered there (a list would scroll instead)
   async function pan(toEnd, axis = 'x', at = null) {
-    // Three swipes: on the Android tablet upright the dialog has 952 px to move, more than two swipes give
-    for (let i = 0; i < 3; i++) {
+    // Three swipes: on the Android tablet upright the dialog has 952 px to move, more than two swipes give.
+    // A phone (item 4e) has 1203 px to move and shorter swipes: d.panTimes
+    for (let i = 0; i < (d.panTimes ?? 3); i++) {
       if (axis === 'y') {
         const [x0, from, to] = d.panV;
         const x = at ?? x0;
@@ -372,6 +426,10 @@ async function flow(name) {
 
   await s.open();
   check(label('the interface is drawn at 1.5'), s.log.includes('[js] interface scale: 1.5'));
+  if (d.phone) {
+    const hint = await s.page.evaluate(() => document.querySelector('#turn-upright').hidden);
+    check(label('upright, the page does not ask to turn the phone'), hint === true);
+  }
   const bar = await s.page.evaluate(() => [...document.querySelectorAll('#bar button')].filter((b) => b.offsetParent).map((b) => b.offsetHeight));
   check(label("the page bar's buttons are 44 px high"), bar.length > 0 && bar.every((h) => h >= 44), bar.join(', '));
   const start = await s.shot('01-start');
@@ -387,6 +445,8 @@ async function flow(name) {
   await s.tap(d.fileNew, 2500);
   let w = await s.windows();
   check(label('File > New, by taps, opens the New score dialog'), w.some((x) => x[4] === 'New score'), JSON.stringify(w));
+  // On a phone (item 4e) the list of instruments is past the dialog's edge: own steps to it
+  await run(d.toFlute ?? []);
   await s.tap(d.flute, 600);
   // The Add button: at the end (the iPad), or, on a narrower screen, between the two ends (item 4b): own steps
   await run(d.addInstrument ?? [['pan', 'end'], ['tap', ...d.addArrowAtEnd]]);
@@ -435,9 +495,9 @@ async function flow(name) {
   await s.tap(d.add, 800);
   await s.tap(d.addText, 1200);
   const sub = await s.shot('08-add-text');
-  const menuH = runLength(sub, d.menuItem, true);
+  const menuH = d.menuRows ? rowPitch(sub, d.menuRows) : runLength(sub, d.menuItem, true);
   w = await s.windows();
-  check(label('a tap on Add > Text opens its submenu, inside the page'), w.length === 3 && offPage(w, W).length === 0, JSON.stringify(w));
+  check(label('a tap on Add > Text opens its submenu, inside the page'), w.length === 3 && offPage(w, W, d.edge).length === 0, JSON.stringify(w));
   check(label('a menu item is 44 px or more high'), menuH >= 44, `${menuH} px`);
   await run(d.lyrics);
   await s.page.waitForTimeout(600);
@@ -496,10 +556,41 @@ async function flow(name) {
   await s.close();
 }
 
+// Item 4e: a phone held sideways. No flow: the app's bars leave the score a strip, at any scale, and the page's
+// bar says to turn the phone upright. Measures the strip (the empty score area's colour, down the middle of the
+// page, with no score open) and checks the notice.
+async function sideways(name) {
+  const s = await session(name);
+  const { d } = s;
+  const label = (text) => `${name}: ${text}`;
+  await s.open();
+  const hint = await s.page.evaluate(() => {
+    const e = document.querySelector('#turn-upright');
+    return { hidden: e.hidden, text: e.textContent, left: Math.round(e.getBoundingClientRect().left), width: Math.round(e.getBoundingClientRect().width) };
+  });
+  check(label("sideways, the page's bar says to turn the phone upright"), hint.hidden === false && hint.left < d.viewport.width, JSON.stringify(hint));
+  const img = await s.shot('sideways');
+  // The empty score area is one flat colour, a bluish grey darker than the bars: its longest run down the middle
+  const x = Math.round(d.viewport.width / 2);
+  let best = 0;
+  let run = 0;
+  for (let y = 46; y < d.viewport.height; y++) {
+    const a = px(img, x, y - 1);
+    const b = px(img, x, y);
+    const same = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 6;
+    run = same && b[2] > b[0] + 8 && b[0] < 215 ? run + 1 : 0;
+    if (run > best) best = run;
+  }
+  check(label('sideways, with no score open, the score area is a strip of less than a third of the page (why the notice is there)'), best > 0 && best < d.viewport.height / 3, `${best} of ${d.viewport.height} px`);
+  check(label('no page error'), s.errors.length === 0, s.errors.join('; '));
+  await s.close();
+}
+
 try {
   // In WebKit, the iPad only (an Android tablet's browser is Chrome)
   const names = process.argv.slice(3).length ? process.argv.slice(3) : ENGINE === 'webkit' ? ['ipad', 'ipad-land'] : Object.keys(DEVICES);
-  for (const name of names) await flow(name);
+  for (const name of names) if (!DEVICES[name]) throw new Error(`unknown device ${name}`);
+  for (const name of names) await (DEVICES[name].sideways ? sideways(name) : flow(name));
 } finally {
   await browser.close();
   writeFileSync(join(outDir, 'results.json'), JSON.stringify(results, null, 1));

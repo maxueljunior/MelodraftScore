@@ -57,6 +57,11 @@ Item {
     //! parity overlay (item 2f7a, touch): History, at the right, is a drawer from the right on a narrow screen
     readonly property bool historyDrawerOpen: narrow && rightPanel.visible
 
+    //! parity overlay (item 4e, a phone upright): the side frames are 300 wide, as the desktop's; as drawers on a
+    //! page narrower than that (a phone at 1.5 has 262) they covered the whole score and the touch bar, with nothing
+    //! left outside to tap to close them. A drawer leaves 48 of the page, as the mixer's does of its height.
+    readonly property int sidePanelWidth: narrow ? Math.max(120, Math.min(300, width - 48)) : 300
+
     function updateDrawers() {
         if (narrow) {
             panelsModel.closeLeftPanelsAsDrawer()
@@ -144,7 +149,7 @@ Item {
         anchors.bottom: root.bottomAsDrawer ? drumsetPanel.top : bottomPanels.top
         anchors.left: parent.left
         visible: tabs.length > 0
-        width: visible ? 300 : 0
+        width: visible ? root.sidePanelWidth : 0
         z: root.narrow ? 4 : 0
 
         color: ui.theme.backgroundPrimaryColor
@@ -324,7 +329,7 @@ Item {
         anchors.bottom: root.bottomAsDrawer ? drumsetPanel.top : bottomPanels.top
         anchors.right: parent.right
         visible: panelsModel.isHistoryOpen
-        width: visible ? 300 : 0
+        width: visible ? root.sidePanelWidth : 0
         z: root.narrow ? 4 : 0
 
         color: ui.theme.backgroundPrimaryColor

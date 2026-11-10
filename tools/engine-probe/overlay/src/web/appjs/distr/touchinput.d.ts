@@ -11,6 +11,15 @@ export function touchScale(options?: {
   requested?: string | number | null;
 }): number;
 export function touchScaleOf(win: any): number;
+export function turnUprightHint(options?: {
+  coarse?: boolean;
+  finePointer?: boolean;
+  screenWidth?: number;
+  screenHeight?: number;
+  viewWidth?: number;
+  viewHeight?: number;
+}): boolean;
+export function turnUprightHintOf(win: any): boolean;
 export function touchBarShown(options?: {
   coarse?: boolean;
   finePointer?: boolean;

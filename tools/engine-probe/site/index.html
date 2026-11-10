@@ -40,12 +40,15 @@
          and offers to save the score and to load the page again, in place of its other buttons and texts. */
       #bar.graphics-gone > :not(#brand):not(.rescue) { display: none; }
       #rescue-text { color: #8a1c1c; font-weight: 600; }
+      /* Item 4e: a phone held sideways leaves the score a strip (touchinput.js); the bar says to turn it upright */
+      #turn-upright { color: #7a4b00; font-weight: 600; }
       html.touch-ui #screen { height: calc(100% - 44px); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
     </style>
   </head>
   <body>
     <div id="bar">
       <span id="brand"><img src="icon.svg" alt="" width="22" height="22">Notavia</span>
+      <span id="turn-upright" role="status" hidden>Turn the phone upright: sideways the score has little room.</span>
       <span id="rescue-text" class="rescue" role="alert" hidden>The browser stopped drawing the app.</span>
       <button id="rescue-save" class="rescue" type="button" hidden>Save the score</button>
       <button id="rescue-reload" class="rescue" type="button" hidden>Load the page again</button>
@@ -69,7 +72,7 @@
       import { installKeyBase } from './distr/keybase.js';
       import { installFullScreen } from './distr/fullscreen.js';
       import { installWebGLContexts } from './distr/glcontexts.js';
-      import { AUDIO_START_EVENTS, installBackAsEscape, installSoftKeyboard, isAudioStartGesture, qtEnvironment, touchBarShownOf, touchScaleOf } from './distr/touchinput.js';
+      import { AUDIO_START_EVENTS, installBackAsEscape, installSoftKeyboard, isAudioStartGesture, qtEnvironment, touchBarShownOf, touchScaleOf, turnUprightHintOf } from './distr/touchinput.js';
 
       // The WebGL contexts of Qt's windows (glcontexts.js): those of windows that are gone are released (Chrome keeps
       // 16 per page, 8 on Android, and drops the oldest, the main window), and one the browser loses is asked back
@@ -92,6 +95,14 @@
         // in New score, where Back is the way to close a popup that covers the dialog on a tablet on its side
         installBackAsEscape(window, document, () => true);
       }
+
+      // Item 4e: a phone held sideways has a strip for the score; the bar says to turn it upright, while it is so
+      const turnUpright = document.querySelector('#turn-upright');
+      const showTurnUpright = () => {
+        turnUpright.hidden = !turnUprightHintOf(window);
+      };
+      showTurnUpright();
+      window.addEventListener('resize', showTurnUpright);
 
       // Shortcuts of Shift and a symbol key (Shift+-, Shift+,): the app asks which character the last
       // key gives without Shift (keybase.js, item 5c). Before the app, so it sees every key.

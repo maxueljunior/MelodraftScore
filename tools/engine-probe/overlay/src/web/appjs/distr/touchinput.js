@@ -7,8 +7,11 @@
 //    Windows screen set to 150%: the same layout and functions, in larger pixels. A tablet (shorter side of
 //    600 CSS px or more) gets 1.5: buttons of 45 px and menu items of 48, the 44 px that Apple asks for
 //    (item 4a of docs/PARIDADE.md, the tablet's criterion; it was 1.4, buttons of 42, since item 2f4).
-//    A phone 1.2 (36 px), because at 1.4 a phone held sideways keeps a strip of about 115 px for the
-//    score (the phone is decided in item 4e). A screen with a mouse or trackpad as well
+//    A phone gets the same 1.5 since item 4e (it was 1.2, buttons of 36 px, to spare the score of a phone
+//    held sideways): a finger is the same size on a phone, and the phone is used upright, where the score
+//    keeps about 393 x 430 px at 1.5; sideways the score is a strip at either factor (about 45 px at 1.5,
+//    105 at 1.2), so the page says to turn the phone upright (site/index.html). PHONE_SCALE stays apart
+//    from TABLET_SCALE, to be changed alone. A screen with a mouse or trackpad as well
 //    ("any-pointer: fine", an iPad with a keyboard and trackpad) keeps 1: Qt for WebAssembly places mouse
 //    events in a popup window at a wrong spot when scaled (QWasmWindow::deliverPointerEvent maps a native
 //    position with a logical function), and a mouse doesn't need larger targets. "?scale=<n>" in the
@@ -26,7 +29,7 @@
 //    touch's pointerdown could leave an iPhone silent.
 
 export const TABLET_SCALE = 1.5;
-export const PHONE_SCALE = 1.2;
+export const PHONE_SCALE = 1.5;
 export const TABLET_MIN_SIDE = 600;
 
 export function touchScale({ coarse = false, finePointer = false, screenWidth = 0, screenHeight = 0, requested = null } = {}) {
@@ -63,6 +66,27 @@ export function touchScaleOf(win) {
     screenWidth: win.screen?.width ?? win.innerWidth ?? 0,
     screenHeight: win.screen?.height ?? win.innerHeight ?? 0,
     requested,
+  });
+}
+
+// Item 4e: a phone held sideways. The app's bars, at any factor, leave the score a strip (a page of 393 px in
+// height has 349 for the app, and the menus, the toolbars, the tabs, the touch bar and the status bar take about
+// 305 of them at 1.5). The app is the desktop's, with no layout for that; the page says so, in its bar, while a
+// phone (a touch screen whose shorter side is under TABLET_MIN_SIDE) is wider than it is high.
+export function turnUprightHint({ coarse = false, finePointer = false, screenWidth = 0, screenHeight = 0, viewWidth = 0, viewHeight = 0 } = {}) {
+  if (!coarse || finePointer) return false;
+  if (Math.min(screenWidth, screenHeight) >= TABLET_MIN_SIDE) return false;
+  return viewWidth > viewHeight;
+}
+
+export function turnUprightHintOf(win) {
+  return turnUprightHint({
+    coarse: matches(win, '(pointer: coarse)'),
+    finePointer: matches(win, FINE_POINTER),
+    screenWidth: win.screen?.width ?? win.innerWidth ?? 0,
+    screenHeight: win.screen?.height ?? win.innerHeight ?? 0,
+    viewWidth: win.innerWidth ?? 0,
+    viewHeight: win.innerHeight ?? 0,
   });
 }
 

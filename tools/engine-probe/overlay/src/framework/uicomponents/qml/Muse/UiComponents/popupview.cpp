@@ -432,6 +432,18 @@ void PopupView::updateGeometry()
     if (viewRect.left() < anchorRect.left()) {
         movePos(m_globalPos.x() + anchorRect.left() - viewRect.left(), m_globalPos.y());
     }
+
+    //! parity overlay (item 4e, a phone upright): the anchor may be narrower than the screen (the popups of the
+    //! New score dialog are anchored to the dialog's content, 309 px of a page of 393), and a popup as wide as
+    //! the page (PopupContent.qml narrows a wider one to it) then started at the anchor's left edge and ended 42 px
+    //! past the page's right edge. A popup that goes past the screen's right edge moves left until it fits, or
+    //! to the screen's left edge.
+    {
+        const QRectF screenRect = currentScreenGeometry();
+        if (viewRect.right() > screenRect.right()) {
+            movePos(qMax(screenRect.left(), screenRect.right() - viewRect.width()), m_globalPos.y());
+        }
+    }
 #endif
 
     if (!showArrow()) {

@@ -183,14 +183,15 @@ const holdResult = (s, from) => (s.log.slice(from).join('\n').match(/press and h
 const DESKTOP = { A: [734, 381], B: [758, 379], E: [842, 370] };
 
 try {
-  // 1. iPhone in portrait: scale 1.2. Places in CSS pixels, read from the screenshots of this screen.
+  // 1. iPhone in portrait. Places in CSS pixels, read from the screenshots of this screen at 1.2, the phone's
+  // scale until item 4e (1.5 since, checked at the end): ?scale=1.2 keeps the places.
   // Without the touch bar of item 2f5, which takes the bottom of the score (touchbar-check.mjs checks it).
   {
-    const s = await session('phone', 'touchbar=0');
+    const s = await session('phone', 'scale=1.2&touchbar=0');
     await s.open();
     const env = await s.page.evaluate(() => window.muapi.Module.ENV?.QT_SCALE_FACTOR ?? null);
     const bar = await s.page.evaluate(() => document.querySelector('#bar').offsetHeight);
-    check('phone: the interface is drawn at 1.2 (QT_SCALE_FACTOR), the page bar 44 px', s.log.includes('[js] interface scale: 1.2') && env === '1.2' && bar === 44, `env ${env}, bar ${bar}`);
+    check('phone, with ?scale=1.2: the interface is drawn at 1.2 (QT_SCALE_FACTOR), the page bar 44 px', s.log.includes('[js] interface scale: 1.2') && env === '1.2' && bar === 44, `env ${env}, bar ${bar}`);
     const start = await s.shot('01-start');
 
     // A tap selects, and starts audio on the finger's lifting
@@ -281,6 +282,15 @@ try {
     check('iPad: no page error', t.errors.length === 0 && u.errors.length === 0, [...t.errors, ...u.errors].join('; '));
     await t.close();
     await u.close();
+  }
+
+  // Item 4e: a phone gets the tablet's 1.5 by itself
+  {
+    const p = await session('phone');
+    await p.open();
+    const env = await p.page.evaluate(() => window.muapi.Module.ENV?.QT_SCALE_FACTOR ?? null);
+    check('phone: the interface is drawn at 1.5 by itself (item 4e)', p.log.includes('[js] interface scale: 1.5') && env === '1.5', `env ${env}`);
+    await p.close();
   }
 
   // 3. A desktop with a mouse: nothing changes

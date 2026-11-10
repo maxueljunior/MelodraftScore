@@ -67,9 +67,16 @@ Rectangle {
     //! at 1.5), a little less than one row, so there the keys are narrowed (to 35, 52 px) to keep one row; never
     //! below 30 (45 px, the tablet's criterion of 44): narrower than that, two rows of keys of 36.
     readonly property real oneRowFixedWidth: 2 * sidePadding + 2 * groupSpacing + 10 * 4 + 12
+    //! Item 4e, a phone upright at the tablet's scale (1.5): 262 (393 px), where the seven letters at 36 take 276
+    //! with their spacing, and B was past the edge (and the arrows, Esc and Undo took two more rows). On two rows
+    //! the keys are narrowed until the letters fit on the first: 31 (46 px) there, 28 (42 px) on a phone of 360 px.
+    readonly property real lettersRowWidth: width - 2 * sidePadding - (letterKeys.length - 1) * 4
     readonly property real keyWidth: {
         var fitting = (width - oneRowFixedWidth) / (letterKeys.length + arrowKeys.length + otherKeys.length)
-        return fitting >= 30 ? Math.min(36, Math.floor(fitting)) : 36
+        if (fitting >= 30) {
+            return Math.min(36, Math.floor(fitting))
+        }
+        return Math.max(20, Math.min(36, Math.floor(lettersRowWidth / letterKeys.length)))
     }
     readonly property real groupSpacing: 12
     readonly property real sidePadding: 8

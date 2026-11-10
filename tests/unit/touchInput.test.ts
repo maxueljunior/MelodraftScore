@@ -10,6 +10,8 @@ import {
   touchBarShownOf,
   touchScale,
   touchScaleOf,
+  turnUprightHint,
+  turnUprightHintOf,
 } from '../../tools/engine-probe/overlay/src/web/appjs/distr/touchinput.js';
 
 // A window with matchMedia answering the given queries, a screen and an address
@@ -27,7 +29,7 @@ describe('touchScale (item 2f4)', () => {
     expect(touchScale({ coarse: true, finePointer: true, screenWidth: 820, screenHeight: 1180 })).toBe(1);
   });
 
-  it('gives a tablet 1.5 (buttons of 45 px, item 4a) and a phone 1.2, whichever way it is held', () => {
+  it('gives a tablet 1.5 (buttons of 45 px, item 4a) and a phone the same (item 4e), whichever way it is held', () => {
     expect(touchScale({ coarse: true, screenWidth: 820, screenHeight: 1180 })).toBe(TABLET_SCALE);
     expect(touchScale({ coarse: true, screenWidth: 1180, screenHeight: 820 })).toBe(TABLET_SCALE);
     expect(touchScale({ coarse: true, screenWidth: 393, screenHeight: 852 })).toBe(PHONE_SCALE);
@@ -35,7 +37,22 @@ describe('touchScale (item 2f4)', () => {
     expect(TABLET_SCALE).toBe(1.5);
     // The tablet's buttons (30 px in the desktop app) reach the 44 px of the criterion of item 4a
     expect(30 * TABLET_SCALE).toBeGreaterThanOrEqual(44);
-    expect(PHONE_SCALE).toBe(1.2);
+    // Item 4e: a finger is the same size on a phone; it was 1.2 (buttons of 36 px) until then
+    expect(PHONE_SCALE).toBe(1.5);
+    expect(30 * PHONE_SCALE).toBeGreaterThanOrEqual(44);
+  });
+
+  it('says to turn a phone upright while it is held sideways, and nothing to a tablet or a desktop (item 4e)', () => {
+    const phone = { coarse: true, screenWidth: 393, screenHeight: 852 };
+    expect(turnUprightHint({ ...phone, viewWidth: 852, viewHeight: 393 })).toBe(true);
+    expect(turnUprightHint({ ...phone, viewWidth: 393, viewHeight: 852 })).toBe(false);
+    // Some browsers turn screen.width and height with the phone, some don't
+    expect(turnUprightHint({ coarse: true, screenWidth: 852, screenHeight: 393, viewWidth: 852, viewHeight: 393 })).toBe(true);
+    expect(turnUprightHint({ coarse: true, screenWidth: 1024, screenHeight: 640, viewWidth: 1024, viewHeight: 640 })).toBe(false);
+    expect(turnUprightHint({ coarse: true, finePointer: true, screenWidth: 852, screenHeight: 393, viewWidth: 852, viewHeight: 393 })).toBe(false);
+    expect(turnUprightHint({ coarse: false, screenWidth: 1920, screenHeight: 1080, viewWidth: 1920, viewHeight: 1080 })).toBe(false);
+    expect(turnUprightHintOf({ ...fakeWin({ queries: ['(pointer: coarse)'], width: 393, height: 852 }), innerWidth: 852, innerHeight: 393 })).toBe(true);
+    expect(turnUprightHintOf({})).toBe(false);
   });
 
   it('takes the factor from the address, from 0.5 to 3, and ignores anything else', () => {
