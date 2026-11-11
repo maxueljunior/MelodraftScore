@@ -3,6 +3,7 @@ import {
   LET_GO_AFTER_MS,
   PICKED_DIR,
   createPickedFiles,
+  isScoreFieldFilter,
   isScoreFilter,
   pickFile,
   pickedFolder,
@@ -57,6 +58,18 @@ describe('the filter of the field, for the browser\'s picker', () => {
     // An app built before item 2e2b2 gives no filter: that was always File > Open
     expect(isScoreFilter(undefined)).toBe(true);
     expect(isScoreFilter([])).toBe(true);
+  });
+
+  it('tells the score asked for by Preferences > General > "Start with score" from File > Open (item 2e2c)', () => {
+    const START_SCORE = ['MuseScore file (*.mscz)', 'All (*)'];
+    expect(isScoreFilter(START_SCORE)).toBe(false);
+    expect(isScoreFieldFilter(START_SCORE)).toBe(true);
+    expect(isScoreFieldFilter(['All supported files (*.mscz *.mxl)', 'MuseScore files (*.mscz)'])).toBe(false);
+    expect(isScoreFieldFilter(IMAGE_FILTER)).toBe(false);
+    expect(isScoreFieldFilter(undefined)).toBe(false);
+    const { types, all } = pickerTypesOf(START_SCORE);
+    expect(types).toEqual([{ description: 'MuseScore file', accept: { 'application/octet-stream': ['.mscz'] } }]);
+    expect(all).toBe(true);
   });
 });
 

@@ -68,7 +68,7 @@
       import { RECENT_FILES_JSON, baseName, createKeptScores, openIndexedDbStore, readKeptFile, recentPathsFromJson } from './distr/keptscores.js';
       import { STORAGE_PREFIX } from './distr/keptfiles.js';
       import { createAutoSaves, openAutoSaveStore } from './distr/keptautosave.js';
-      import { isScoreFilter, pickFile } from './distr/keptpicks.js';
+      import { isScoreFieldFilter, isScoreFilter, pickFile, pickedFolder, pickerTypesOf } from './distr/keptpicks.js';
       import { createExporter, exportStatus } from './distr/exportfiles.js';
       import { createPrinter, printFileName } from './distr/printscore.js';
       import { installKeyBase } from './distr/keybase.js';
@@ -179,6 +179,11 @@
         return null;
       });
       console.log(`[js] autosave left by an earlier visit: ${sessionToRestore ? `${sessionToRestore.path} (${sessionToRestore.data.length} bytes)` : 'none'}`);
+
+      // Item 2e2c: the app's start does what Preferences > General > Program start says (StartupScenario), unless the
+      // page starts it for something of its own, which comes first, as the desktop's command line and its session to
+      // restore come before the preference: then the app is told, and leaves it to the page.
+      const pageStartup = startWithNew ? 'new' : startWithFile ? 'open' : sessionToRestore ? 'restore' : '';
       const soundFontFile = document.querySelector('#sound-font-file');
 
       // The real app installs a .sf2 or .sf3 dropped on its window into its SoundFonts folder, after
@@ -327,6 +332,13 @@
         const name = baseName(path);
         openKeptButton.hidden = true;
         const kept = keptScores.get(path);
+        // Item 2e2c: a score picked for "Start with score" in a browser without pickers is a copy the page keeps
+        // (keptpicks.js), put back into the app's file system before the app started
+        const copy = kept ? null : readPickedCopy(path);
+        if (copy) {
+          await openScore(copy, null, path);
+          return;
+        }
         if (!kept) {
           forgetRecent(path);
           status.textContent = `Could not open ${name}`;
@@ -348,6 +360,15 @@
           status.textContent = 'The browser asks before opening this file again.';
         } else {
           status.textContent = `The browser did not allow opening ${name}`;
+        }
+      }
+
+      function readPickedCopy(path) {
+        if (!pickedFolder(path)) return null;
+        try {
+          return new File([window.muapi.Module.FS.readFile(path)], baseName(path));
+        } catch (e) {
+          return null;
         }
       }
 
@@ -436,7 +457,7 @@
       try {
         window.muapi = await createMuApi({
           screen,
-          environment: qtEnvironment(touchScale, touchBar),
+          environment: { ...qtEnvironment(touchScale, touchBar), ...(pageStartup ? { NOTAVIA_PAGE_STARTUP: pageStartup } : {}) },
           onProjectSaved,
           hasKeptScore: (path) => keptScores.has(path),
           onLoaded: () => {
@@ -645,8 +666,41 @@
           callback(path, data);
         }
 
+        // A score for a field of the app (item 2e2c): Preferences > General > "Start with score", whose folder button
+        // asks for a MuseScore file. The app keeps the path and opens it at a later start, as the desktop opens the
+        // file as it is then; so the page keeps a handle to the file itself, as for Open recent, under the path the
+        // app is given (keptscores.js). Nothing is opened now. Without the browser's pickers, a kept copy instead.
+        async function pickScoreForField(callback, filters) {
+          if (!window.showOpenFilePicker) {
+            await pickForApp(callback, filters);
+            return;
+          }
+          let picked = null;
+          try {
+            const { types, all } = pickerTypesOf(filters);
+            const [fieldHandle] = await window.showOpenFilePicker({
+              types, excludeAcceptAllOption: !all, id: OPEN_PICKER_ID, startIn: 'documents',
+            });
+            picked = { file: await fieldHandle.getFile(), fieldHandle };
+          } catch (e) {
+            if (!isCancel(e)) console.error(e);
+          }
+          if (!picked) {
+            callback('', new Uint8Array(0));
+            return;
+          }
+          const path = await keptScores.pathFor(picked.fieldHandle, picked.file.name);
+          await keptScores.remember(path, picked.fieldHandle, { field: true });
+          console.log(`[js] picked a score for the app's field: ${picked.file.name}, as ${path}`);
+          callback(path, new Uint8Array(await picked.file.arrayBuffer()));
+        }
+
         // File > Open inside the app. The app expects an empty name when the user cancels.
         window.muapi.Module.openFileDialog = async (callback, filters) => {
+          if (isScoreFieldFilter(filters)) {
+            await pickScoreForField(callback, filters);
+            return;
+          }
           if (!isScoreFilter(filters)) {
             await pickForApp(callback, filters);
             return;

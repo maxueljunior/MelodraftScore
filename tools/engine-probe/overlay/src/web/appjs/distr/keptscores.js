@@ -62,7 +62,7 @@ function promised(request) {
     });
 }
 
-// The kept handles: { list(), put(path, handle), delete(path) }. Calls reject when IndexedDB can't be
+// The kept handles: { list(), put(path, handle, field), delete(path) }. Calls reject when IndexedDB can't be
 // opened (blocked by the browser); nothing is kept then, and Open recent lasts for the visit.
 export function openIndexedDbStore(idb = globalThis.indexedDB) {
     let opened = null;
@@ -83,7 +83,7 @@ export function openIndexedDbStore(idb = globalThis.indexedDB) {
     const store = async (mode) => (await db()).transaction(STORE_NAME, mode).objectStore(STORE_NAME);
     return {
         list: async () => promised((await store("readonly")).getAll()),
-        put: async (path, handle) => promised((await store("readwrite")).put({ path, handle })),
+        put: async (path, handle, field = false) => promised((await store("readwrite")).put(field ? { path, handle, field: true } : { path, handle })),
         delete: async (path) => promised((await store("readwrite")).delete(path)),
     };
 }
@@ -98,8 +98,13 @@ async function isSameFile(a, b) {
 
 // recentPaths: the app's list as it was kept from the last visit, or null when there is none. A kept
 // handle whose path is no longer in it (the user cleared the list, or it dropped out) is let go.
+//
+// Item 2e2c: a handle can also be kept for a field of the app, the score of Preferences > General > "Start with
+// score", which the app opens at a later start by its path, as a recent file. That one stays whether or not the
+// list has it, until another file is chosen for the field.
 export function createKeptScores({ store, recentPaths = null, newId = newKeptId, log = console } = {}) {
     const handles = new Map();
+    const fields = new Set();
     const quietly = (promise) => promise?.catch?.((error) => log.warn?.("[js] kept scores:", error));
 
     const ready = (async () => {
@@ -114,7 +119,9 @@ export function createKeptScores({ store, recentPaths = null, newId = newKeptId,
             if (!entry || typeof entry.path !== "string" || !entry.handle) {
                 continue;
             }
-            if (recentPaths && !recentPaths.includes(entry.path)) {
+            if (entry.field) {
+                fields.add(entry.path);
+            } else if (recentPaths && !recentPaths.includes(entry.path)) {
                 quietly(store.delete(entry.path));
                 continue;
             }
@@ -127,6 +134,8 @@ export function createKeptScores({ store, recentPaths = null, newId = newKeptId,
         ready,
 
         has: (path) => handles.has(path),
+
+        isField: (path) => fields.has(path),
 
         get: (path) => handles.get(path) ?? null,
 
@@ -142,8 +151,10 @@ export function createKeptScores({ store, recentPaths = null, newId = newKeptId,
         },
 
         // Keeps the handle under the path. Returns the other paths kept for the same file (a Save as
-        // over a file already in the list), which the page takes out of the app's list.
-        async remember(path, handle) {
+        // over a file already in the list), which the page takes out of the app's list. field: kept for
+        // the field (item 2e2c), which takes the place of the one kept for it before; a path kept for the
+        // field stays kept for it when the same file is opened or saved again.
+        async remember(path, handle, { field = false } = {}) {
             const others = [];
             for (const [other, kept] of handles) {
                 if (other !== path && (await isSameFile(kept, handle))) {
@@ -151,19 +162,37 @@ export function createKeptScores({ store, recentPaths = null, newId = newKeptId,
                 }
             }
             for (const other of others) {
+                if (fields.has(other)) {
+                    continue;
+                }
                 handles.delete(other);
                 quietly(store.delete(other));
             }
+            if (field) {
+                for (const other of [...fields]) {
+                    if (other === path) {
+                        continue;
+                    }
+                    fields.delete(other);
+                    // Kept as a recent file from now on, or let go at the next start if the list doesn't have it
+                    quietly(store.put(other, handles.get(other)));
+                }
+                fields.add(path);
+            }
             handles.set(path, handle);
             try {
-                await store.put(path, handle);
+                await store.put(path, handle, fields.has(path));
             } catch (error) {
                 log.warn?.("[js] could not keep the file for Open recent:", error);
             }
             return others;
         },
 
+        // Taken out of Open recent: a file kept for the field stays kept for it
         forget(path) {
+            if (fields.has(path)) {
+                return;
+            }
             handles.delete(path);
             quietly(store.delete(path));
         },

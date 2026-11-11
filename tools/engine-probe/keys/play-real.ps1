@@ -25,8 +25,10 @@
 # an earlier run was stopped by force), so that it asks "The previous session quit unexpectedly"; and what
 # the app left in session.json at the end of every run is copied to session.after.json. -kill ends the app
 # by force at the end without asking it to close first, as a crash does.
-# Usage: play-real.ps1 <score.mscz | none> <empty scratch dir> "<steps separated by spaces>" [-record] [-allow a,b] [-allowTitle <regex>] [-ini a,b] [-workspaces <dir | empty>] [-sessionFrom <session.json>] [-kill]
-param($score, $dir, $steps, [switch]$record, [string[]]$allow = @(), [string]$allowTitle = '.', [string[]]$ini = @(), [string]$workspacesFrom = '', [string]$sessionFrom = '', [switch]$kill)
+# -recentFiles (item 2e2c, Program start): the app starts with these files in File > Open recent (recent_files.json),
+# the most recent first; "none" for an empty list.
+# Usage: play-real.ps1 <score.mscz | none> <empty scratch dir> "<steps separated by spaces>" [-record] [-allow a,b] [-allowTitle <regex>] [-ini a,b] [-workspaces <dir | empty>] [-sessionFrom <session.json>] [-recentFiles a,b] [-kill]
+param($score, $dir, $steps, [switch]$record, [string[]]$allow = @(), [string]$allowTitle = '.', [string[]]$ini = @(), [string]$workspacesFrom = '', [string]$sessionFrom = '', [string[]]$recentFiles = @(), [switch]$kill)
 $ErrorActionPreference = 'Stop'
 
 Add-Type -ReferencedAssemblies System.Drawing, System.Windows.Forms @"
@@ -89,6 +91,11 @@ if ($workspacesFrom) {
   if ($workspacesFrom -ne 'empty') { Copy-Item "$workspacesFrom\*" $workspaces -Recurse -Force }
 }
 if ($ini.Count) { Add-Content $settings ("`r`n" + ($ini -join "`r`n")) }
+if ($recentFiles.Count) {
+  $list = @($recentFiles | Where-Object { $_ -ne 'none' } | ForEach-Object { $_.Replace([char]92, [char]47) })
+  New-Item -ItemType Directory (Split-Path $recent) -Force | Out-Null
+  [IO.File]::WriteAllText($recent, (ConvertTo-Json -InputObject $list), (New-Object Text.UTF8Encoding $false))
+}
 
 $userWindow = [P]::GetForegroundWindow()
 $VK = @{ ctrl = 0x11; shift = 0x10; alt = 0x12; space = 0x20; up = 0x26; down = 0x28; left = 0x25; right = 0x27; esc = 0x1B; enter = 0x0D; delete = 0x2E; home = 0x24; end = 0x23 }

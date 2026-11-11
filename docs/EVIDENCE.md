@@ -2200,6 +2200,46 @@ What is different, or not done:
 - **A copy, not the file.** The real app reads the file again at each start, so a change to the file on the disk shows at the next start; the web keeps the copy made when the file was picked.
 - **Not compared:** touch, Firefox and Safari (the file input), an image larger than a few hundred KB, and the other file fields that now go the same way (Score's default style files, Import's style file), whose effect belongs to item 2e3.
 
+### Edit > Preferences > General: Program start (2026-11-11, item 2e2c, first part)
+
+**Status: the four Program start choices now do on the web what they do in the real app, with the difference that the web has no Home page.** One build. The welcome screen, "Check for language updates" and the automatic update check wait for the user (below, and "Exceções a confirmar" in `docs/PARIDADE.md`).
+
+**What the real app does [read in the tag, run].** `appshell/internal/startupscenario.cpp`: once its startup page is open, the app does what `[application] startup\modeStart` says. 0, Start empty (the default): the Home page. 1, Continue last session: the action `continue-last-session`, which opens the most recent file of File > Open recent (`ProjectActionsController::continueLastSession`), or the Home page when the list is empty. 2, Start with new score: the Home page, then File > New (the New score dialog over it). 3, Start with score: the file of `startup\startScore`, by default the app's own `templates/My_First_Score.mscx`. A file on the command line, and a session to restore after a crash ("The previous session quit unexpectedly"), come before the setting. The field next to "Start with score" is a `FilePicker` with the filter `MuseScore file (*.mscz)`, `All (*)`; the path picked is written with forward slashes.
+
+**What the web did.** The web target's own `StartupScenario` (`src/web/appshell/internal/startupscenario.cpp` in the tag) opened the score page and nothing else: the setting was written and never read. And the folder button next to "Start with score" was taken for File > Open (its filter names `*.mscz`): with a score open it opened a new tab; without one, the page took the picked file for the open score.
+
+**What the web does now [run, with a build].**
+- `overlay/src/web/appshell/internal/startupscenario.*`: after the score page opens, the same switch as the desktop: Start with new score runs `file-new`, Continue last session runs `continue-last-session`, Start with score runs `file-open` with `startup\startScore`; Start empty does nothing (the empty score page, where the real app has its Home page, item 2i). When the page starts the app for something of its own (a new tab for File > New or for a recent file, or an autosave to restore, item 2e3), it says so (`NOTAVIA_PAGE_STARTUP=new|open|restore`, `site/index.html`) and the setting is left alone, as the desktop's command line and Recovery come first. The app logs "[startup] mode: <n>".
+- The file of "Start with score": `WebInteractive::selectOpeningFile` and the page (`distr/keptpicks.js`) now tell File > Open's filter by the other formats it offers (`*.mxl`); a filter that asks for `*.mscz` only is the field's. The page then asks Chrome's picker with the field's filter (`{ types: [{ description: "MuseScore file", accept: { "application/octet-stream": [".mscz"] } }], excludeAcceptAllOption: false, id: "open-score", startIn: "documents" }`), opens nothing, and keeps a handle to the file itself in IndexedDB, as for Open recent (`distr/keptscores.js`, now with a `field` mark: kept whether or not Open recent lists it, until another file is chosen for the field). The app is given `/mu/files/<id>/<name>`, which goes into `startup\startScore`. At a later start the app asks the page for that path, and the page reads the file as it is then (the browser may ask first: then the page's "Open <name>" button, as for a recent file in a new tab). Without Chrome's pickers (Firefox, Safari), a copy is kept, as for the images of item 2e2b2.
+
+**How it was compared [run].**
+- **Real app:** `keys/general-real.ps1`, one run per case with the case's lines in `MuseScore4.ini` and, for Continue last session, `recent_files.json` (`play-real.ps1` has a new `-recentFiles`), started with no file, on a copy of `tests/fixtures/canvas/triumph.mscz`; the welcome screen off (`welcomeDialogLastShownVersion=99.0.0`).
+- **Web:** `keys/general-check.mjs`, Chrome at 1600×1000, one persistent profile per case, the next visit being the page loaded again; Chrome's picker stood in for by one that records its options and answers with a file of the page's private file system (OPFS), whose handle IndexedDB keeps like one of the computer.
+
+**Result: `keys/general-check.mjs` 32 of 32.**
+
+| Program start | Real app | Web |
+|---|---|---|
+| Start empty | Home page | the empty score page, no dialog |
+| Continue last session, triumph most recent | triumph opens | triumph opens (and, when the browser asks first, the page's "Open triumph.mscz" button, then triumph) |
+| Continue last session, Open recent empty | Home page | the empty score page, no error |
+| Start with new score | Home page and the New score dialog | the empty score page and the New score dialog; Cancel closes it |
+| Start with score, triumph picked | triumph opens | triumph opens, at the next visit, from the file picked in Preferences (OK wrote `modeStart=3` and `startScore=/mu/files/<id>/triumph.mscz`; nothing opened at the pick) |
+| Start with score, the default path | My_First_Score.mscx opens (Title, Composer, 16 empty measures) | "Could not open My_First_Score.mscx" in the page's bar: **the web has none of the app's templates** |
+
+- In the real app the New score dialog opened on "Create from template", the tab the user's own settings keep (`[project] preferredScoreCreationMode=1`); the web's settings don't have that line.
+- **Found on the way: the web has no templates.** New score > Create from template is empty on the web ("No results found" in Category and Template; the log says `TemplatesRepository::readTemplates` failed), where the real app has 41 templates in eight categories, and `My_First_Score.mscx` is one of them. A new item (2j in `docs/PARIDADE.md`).
+- **The welcome screen [run].** With "Show welcome screen when MuseScore Studio launches" on, the real app did not show it on this computer, neither after 5 nor after 20 seconds (it waits for its update checks, `StartupScenario::showStartupDialogsIfNeed`, and wrote no `welcomeDialogLastShownVersion`). Its content is five pages that advertise MuseSounds Pro, MuseScore.com, MuseHub and MuseScore's videos (`welcomedialogmodel.cpp`); the web has no such dialog. A point for the user.
+- **The page itself:** the same sections in the same order. On the web "Automatic update check" has no check box (`isAppUpdatable()` is false: no updater) and no "privacy policy" link; the real app has the check box, ticked.
+- No error in the page. Regression on the new build: `npm test` (357 passed), `file-menu.mjs` 33 of 33 (File > Open, Open recent), `preferences.mjs` 8 of 8, `check-save.mjs` 33 of 33, `wallpaper-check.mjs picker dialog` 10 of 10 (the image fields, whose filter is told apart from File > Open's in a new way) and `autosave-check.mjs` 38 of 38 (the page now tells the app when it restores an autosave). The app was built once (`MEM_LIMIT=3g MEM_SWAP_LIMIT=9g JOBS=2`, `memory-guard.ps1` at 900 MB, `docker exit 0`).
+
+What is different, or not done:
+
+- **No Home page [run]:** Start empty, Start with new score and Continue last session with no recent file show the empty score page where the real app shows Home (item 2i).
+- **The browser may ask before a kept file is read again [run, with a stand-in].** Chrome asks, on a later visit, before a page reads a file it kept a handle to, and asks only during a click: Continue last session and Start with score then show the page's "Open <name>" button instead of opening at once (unless the user allowed the site "on every visit"). Not seen with Chrome's real prompt (the test stands in for it).
+- **The path shown** in the field is the web's own (`/mu/files/<id>/triumph.mscz`), as for the images of item 2e2b2.
+- **Not compared:** the picker's real dialog (stood in for), Firefox and Safari (the kept copy), touch, and "Check for language updates" (it does nothing on the web: no network in the app).
+
 ### Known defects
 
 - Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). Since item 1f the playback options are kept after a reload ("Settings kept between visits").

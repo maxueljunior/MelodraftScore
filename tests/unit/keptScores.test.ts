@@ -126,6 +126,67 @@ describe('files kept for Open recent', () => {
   });
 });
 
+// Item 2e2c: the score of Preferences > General > "Start with score" is kept the same way, under the path the app's
+// setting keeps, and the app opens it at a later start; it is not one of Open recent's.
+function fieldStore(initial: { path: string; handle: Handle; field?: boolean }[] = []) {
+  const entries = new Map(initial.map((e) => [e.path, e]));
+  return {
+    entries,
+    list: async () => [...entries.values()],
+    put: async (path: string, h: Handle, field = false) => {
+      entries.set(path, field ? { path, handle: h, field: true } : { path, handle: h });
+    },
+    delete: async (path: string) => {
+      entries.delete(path);
+    },
+  };
+}
+
+describe('the file kept for "Start with score"', () => {
+  it('stays between visits although Open recent does not list it', async () => {
+    const start = keptScorePath('s', 'Start.mscz');
+    const old = keptScorePath('o', 'Old.mscz');
+    const store = fieldStore([{ path: start, handle: handle('s'), field: true }, { path: old, handle: handle('o') }]);
+    const kept = createKeptScores({ store, recentPaths: [], log: quiet });
+    expect(await kept.ready).toEqual([start]);
+    expect(kept.isField(start)).toBe(true);
+    expect(store.entries.has(old)).toBe(false);
+  });
+
+  it('takes the place of the one chosen before, which is kept as a recent file from then on', async () => {
+    const store = fieldStore();
+    let n = 0;
+    const kept = createKeptScores({ store, newId: () => `id${++n}`, log: quiet });
+    await kept.ready;
+    const first = await kept.pathFor(handle('a'), 'A.mscz');
+    await kept.remember(first, handle('a'), { field: true });
+    const second = await kept.pathFor(handle('b'), 'B.mscz');
+    await kept.remember(second, handle('b'), { field: true });
+    expect(kept.isField(first)).toBe(false);
+    expect(kept.isField(second)).toBe(true);
+    expect(store.entries.get(first)).toEqual({ path: first, handle: expect.anything() });
+    expect(store.entries.get(second)?.field).toBe(true);
+  });
+
+  it('stays kept for the field when the same file is opened, saved again, or taken out of Open recent', async () => {
+    const store = fieldStore();
+    const kept = createKeptScores({ store, newId: () => 's', log: quiet });
+    await kept.ready;
+    const start = await kept.pathFor(handle('x'), 'Song.mscz');
+    await kept.remember(start, handle('x'), { field: true });
+    // File > Open of the same file gets the same path, and keeps it for the field
+    expect(await kept.pathFor(handle('x'), 'Song.mscz')).toBe(start);
+    await kept.remember(start, handle('x'));
+    expect(store.entries.get(start)?.field).toBe(true);
+    // Saved again under another path: Open recent drops the older path, the field keeps its handle
+    expect(await kept.remember('/interactive/save/xyz/Song.mscz', handle('x'))).toEqual([start]);
+    expect(kept.has(start)).toBe(true);
+    kept.forget(start);
+    expect(kept.has(start)).toBe(true);
+    expect(store.entries.has(start)).toBe(true);
+  });
+});
+
 describe('reading a kept file again', () => {
   it('reads it when the browser already allows it', async () => {
     expect(await readKeptFile(handle('x'), { ask: false })).toEqual({ file: { name: 'x' } });

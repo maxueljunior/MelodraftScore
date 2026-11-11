@@ -41,9 +41,17 @@ export function pickedFolder(path) {
     return slash > 0 ? PICKED_DIR + "/" + rest.slice(0, slash) : null;
 }
 
-// File > Open's filter names MuseScore files; any other filter is for a file the page keeps here
+// File > Open's filter names every format the app opens; any other filter is for a file of a field. Item 2e2c:
+// Preferences > General > "Start with score" asks for a MuseScore file only ("MuseScore file (*.mscz)", "All (*)").
+const names = (filters, pattern) => filters.some((f) => typeof f === "string" && f.includes(pattern));
 export function isScoreFilter(filters) {
-    return !Array.isArray(filters) || filters.length === 0 || filters.some((f) => typeof f === "string" && f.includes("*.mscz"));
+    return !Array.isArray(filters) || filters.length === 0 || (names(filters, "*.mscz") && names(filters, "*.mxl"));
+}
+
+// A field that asks for a score (Preferences > General > "Start with score"): the page keeps a handle to the file
+// itself, as for Open recent (keptscores.js), so that the app opens the file as it is then, at a later start.
+export function isScoreFieldFilter(filters) {
+    return Array.isArray(filters) && names(filters, "*.mscz") && !isScoreFilter(filters);
 }
 
 // Qt's name filters ("Images (*.jpg *.jpeg *.png)", "All (*)") as the browser's pickers take them: the types of

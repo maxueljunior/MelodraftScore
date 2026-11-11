@@ -63,14 +63,17 @@ static void writeForDirectReaders(const std::string& path, const ByteArray& data
 //! only caller on the desktop until then); any other file (an image for the page or the background in Preferences >
 //! Appearance, through FilePicker) is picked and kept by the page by its own rules (distr/keptpicks.js), and must not
 //! remove the score opened before, nor be removed by the next File > Open.
+//! Item 2e2c: Preferences > General > "Start with score" asks for a score through FilePicker too, with its own filter
+//! ("MuseScore file (*.mscz)", "All (*)"); File > Open's is told apart by the other formats it offers (MusicXML).
 static bool isScoreFilter(const std::vector<std::string>& filter)
 {
+    bool mscz = false;
+    bool mxl = false;
     for (const std::string& f : filter) {
-        if (f.find("*.mscz") != std::string::npos) {
-            return true;
-        }
+        mscz = mscz || f.find("*.mscz") != std::string::npos;
+        mxl = mxl || f.find("*.mxl") != std::string::npos;
     }
-    return false;
+    return mscz && mxl;
 }
 
 static void openFileDialog(const emscripten::val& callback, const std::vector<std::string>& filter)

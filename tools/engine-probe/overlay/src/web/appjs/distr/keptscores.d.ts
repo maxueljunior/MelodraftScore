@@ -1,7 +1,7 @@
 // parity overlay: types for keptscores.js, for the unit tests (tests/unit/keptScores.test.ts)
 export interface KeptScoreStore {
-  list(): Promise<{ path: string; handle: any }[]>;
-  put(path: string, handle: any): Promise<unknown>;
+  list(): Promise<{ path: string; handle: any; field?: boolean }[]>;
+  put(path: string, handle: any, field?: boolean): Promise<unknown>;
   delete(path: string): Promise<unknown>;
 }
 export const DB_NAME: string;
@@ -20,9 +20,10 @@ export function createKeptScores(options?: {
 }): {
   ready: Promise<string[]>;
   has(path: string): boolean;
+  isField(path: string): boolean;
   get(path: string): any;
   pathFor(handle: any, name: string): Promise<string>;
-  remember(path: string, handle: any): Promise<string[]>;
+  remember(path: string, handle: any, options?: { field?: boolean }): Promise<string[]>;
   forget(path: string): void;
 };
 export function readKeptFile(handle: any, options: { ask: boolean }): Promise<{ file?: any; error?: 'needs-click' | 'denied' | 'missing' }>;

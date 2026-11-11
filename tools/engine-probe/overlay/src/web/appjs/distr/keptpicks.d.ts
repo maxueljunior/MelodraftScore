@@ -26,6 +26,7 @@ export function newPickId(now?: number, random?: () => number): string;
 export function pickedPath(id: string, name: string): string;
 export function pickedFolder(path: unknown): string | null;
 export function isScoreFilter(filters: unknown): boolean;
+export function isScoreFieldFilter(filters: unknown): boolean;
 export function pickerTypesOf(filters: unknown): { types: PickerType[]; all: boolean; accept: string[] };
 export function openPickedStore(idb?: IDBFactory): PickedStore;
 export function sortKept(records: PickedRecord[], settingsText: unknown, now?: number): { keep: PickedRecord[]; letGo: PickedRecord[] };
