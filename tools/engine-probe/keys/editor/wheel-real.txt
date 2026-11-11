@@ -1,0 +1,1 @@
+shot:start wheel:960,500:120:ctrl wait:600 shot:cu1 wheel:960,500:120:ctrl wait:600 shot:cu2 wheel:960,500:-120:ctrl wait:600 shot:cd1 wheel:960,500:-120:ctrl wait:600 shot:cd2 wheel:960,500:-120 wait:600 shot:d1 wheel:960,500:-120 wait:600 shot:d2 wheel:960,500:120 wait:600 shot:u1 wheel:960,500:-120:shift wait:600 shot:h1 wheel:960,500:-40:ctrl wait:600 shot:cs40

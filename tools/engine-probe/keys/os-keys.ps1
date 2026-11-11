@@ -8,6 +8,8 @@
 # KEYEVENTF_UNICODE); layout:<KLID> switches the keyboard layout of the window in front, such as
 # layout:00000416 (Portuguese, Brazil ABNT) and layout:00000409 (US) to go back.
 # Item 2f2: pgup and pgdown, and hold:<key>:<ms> holds a key down (Esc held leaves the browser's full screen).
+# The mouse wheel (2026-11-11): wheel:<x>,<y>:<delta>[:ctrl|shift] turns the mouse wheel at <x>,<y> of the window in
+# front (physical pixels; 120 is one notch away from the user, -120 towards), with that key held.
 # -focus <titleRegex>: first bring to the front the window with a title that matches (item 2f2: Windows keeps
 # a window that Playwright opened behind the one the user was in, and then nothing is pressed).
 # Usage: os-keys.ps1 <titleRegex> <screenshot.png or "none"> "<keys>" [-focus <titleRegex>]
@@ -35,6 +37,11 @@ public static class K{
  public static void Layout(string id){var hkl=LoadKeyboardLayout(id,1);PostMessage(GetForegroundWindow(),0x50,IntPtr.Zero,hkl);}
  public static string Title(){var s=new System.Text.StringBuilder(512);GetWindowText(GetForegroundWindow(),s,512);return s.ToString();}
  public static void Screen(string path){var s=System.Windows.Forms.SystemInformation.VirtualScreen;using(var b=new Bitmap(s.Width,s.Height)){using(var g=Graphics.FromImage(b))g.CopyFromScreen(s.Left,s.Top,0,0,new Size(s.Width,s.Height));b.Save(path,ImageFormat.Png);}}
+ [StructLayout(LayoutKind.Sequential)]public struct RECT{public int L,T,R,B;}
+ [DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr h,out RECT r);
+ [DllImport("user32.dll")]public static extern bool SetCursorPos(int x,int y);
+ [DllImport("user32.dll")]public static extern void mouse_event(uint f,int x,int y,uint d,IntPtr e);
+ public static void Wheel(int x,int y,int d){RECT r;GetWindowRect(GetForegroundWindow(),out r);SetCursorPos(r.L+x,r.T+y);System.Threading.Thread.Sleep(80);mouse_event(0x800u,0,0,unchecked((uint)d),IntPtr.Zero);}
 }
 "@
 [void][K]::SetProcessDPIAware()
@@ -59,6 +66,14 @@ foreach ($token in ($keys -split ' ' | Where-Object { $_ })) {
     Start-Sleep -Milliseconds 300; continue
   }
   if ($token -like 'layout:*') { [K]::Layout($token.Substring(7)); Start-Sleep -Milliseconds 800; continue }
+  if ($token -like 'wheel:*') {
+    # wheel:<x>,<y>:<delta>[:ctrl|shift] - one turn of a mouse wheel (120 is one notch, up), as the system sends it
+    $w = $token -split ':'; $x, $y = $w[1] -split ','; $mod = if ($w.Count -gt 3) { $VK[$w[3]] } else { 0 }
+    if ($mod) { [K]::keybd_event($mod, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 50 }
+    [K]::Wheel([int]$x, [int]$y, [int]$w[2])
+    if ($mod) { Start-Sleep -Milliseconds 50; [K]::keybd_event($mod, 0, 2, [IntPtr]::Zero) }
+    Start-Sleep -Milliseconds 400; continue
+  }
   $parts = $token -split '\+'
   $mods = @(); if ($parts.Count -gt 1) { $mods = $parts[0..($parts.Count - 2)] }
   $key = $parts[-1]

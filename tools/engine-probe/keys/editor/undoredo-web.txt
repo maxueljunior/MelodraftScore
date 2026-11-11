@@ -1,0 +1,24 @@
+# The Undo and Redo buttons of the top row (2026-11-11), on real-keys.mscz: the Flute's second note (A4) clicked and
+# deleted, the third (B4) too; Undo clicked twice and Redo once (the buttons at the right of the top row), so the
+# second note stays deleted and the third is back. The same as undoredo-real.txt.
+open:tests/fixtures/editor/real-keys.mscz
+click:734,381
+wait:300
+key:Delete
+wait:500
+click:758,379
+wait:300
+key:Delete
+wait:500
+shot:01-deleted
+click:1533,85
+wait:600
+click:1533,85
+wait:600
+shot:02-undo-twice
+click:1563,85
+wait:600
+shot:03-redo
+key:Escape
+wait:300
+save:undoredo

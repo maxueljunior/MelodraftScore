@@ -48,6 +48,66 @@ using namespace muse::actions;
 
 static constexpr int PIXELSSTEPSFACTOR = 5;
 
+#ifdef Q_OS_WASM
+#include <emscripten.h>
+
+//! parity overlay (the mouse wheel, 2026-11-11): the deltas the desktop app gets from its own system for a turn of
+//! the wheel. On Windows (and on Linux with X11, where the code below drops pixelDelta) Qt gives only angleDelta,
+//! in the system's units: 120 for one notch of a mouse wheel, less for a part of one (a touchpad, and a touchpad's
+//! pinch, which Windows sends as Ctrl+wheel). Qt for WebAssembly gives instead the browser's deltaY, negated, as
+//! both pixelDelta and angleDelta (qwasmwindow.cpp, processWheel): Chrome on Windows says 100 pixels for a notch,
+//! so the code below took 100 pixels, 20 "steps", and one notch with Ctrl zoomed 2^(20/6), ten times, instead of
+//! 2^(1/6), and one notch without a key scrolled 100 pixels instead of a tenth of the view. The browser still
+//! has the system's units: the wheel event's wheelDeltaX/Y (120 a notch in Chrome on Windows, measured with the
+//! system's own wheel message, keys/wheel-check.mjs). A listener on the window, in the capture phase, keeps the
+//! event that Qt is handling (Qt for WebAssembly delivers it synchronously), and the deltas are taken from it.
+//! On a Mac the desktop app does use pixelDelta (a trackpad's, in points, as the browser's deltaY): left as Qt
+//! for WebAssembly gives it, not compared.
+static constexpr int WEB_WHEEL_KEEP = 0x7fffffff;
+
+EM_JS(void, parity_wheel_install, (), {
+    if (globalThis.parityWheel) {
+        return;
+    }
+    const tap = { event: null, last: null };
+    globalThis.parityWheel = tap;
+    globalThis.addEventListener("wheel", (e) => { tap.event = e; }, { capture: true, passive: true });
+});
+
+//! The system's angle delta for one axis (0 x, 1 y) of the wheel event being handled, or WEB_WHEEL_KEEP to keep
+//! what Qt gave: on a Mac, or when the kept event isn't the one Qt gave (qtAngle, its angleDelta on that axis).
+EM_JS(int, parity_wheel_native_angle, (int axis, int qtAngle), {
+    const keep = 0x7fffffff;
+    const e = globalThis.parityWheel && globalThis.parityWheel.event;
+    if (!e) {
+        return keep;
+    }
+    const platform = String((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "");
+    if (/^mac/i.test(platform) && !/android/i.test(navigator.userAgent || "")) {
+        return keep;
+    }
+    const delta = axis ? e.deltaY : e.deltaX;
+    const factor = e.deltaMode === 1 ? 12 : (e.deltaMode === 2 ? 20 : 1);
+    if (Math.abs(Math.round(-delta * factor) - qtAngle) > 1) {
+        return keep;
+    }
+    const wheelDelta = axis ? e.wheelDeltaY : e.wheelDeltaX;
+    if (typeof wheelDelta === "number" && isFinite(wheelDelta) && (wheelDelta !== 0 || delta === 0)) {
+        return Math.round(wheelDelta);
+    }
+    // No wheelDelta: a notch is 100 pixels in Chrome, 3 lines in Firefox
+    const perUnit = e.deltaMode === 1 ? 40 : (e.deltaMode === 2 ? 120 : 1.2);
+    return Math.round(-delta * perUnit);
+});
+
+//! What the last turn did, for keys/wheel-check.mjs: globalThis.parityWheel.last
+EM_JS(void, parity_wheel_report, (const char* kind, double a, double b, double c, int angleX, int angleY), {
+    if (globalThis.parityWheel) {
+        globalThis.parityWheel.last = { kind: UTF8ToString(kind), a: a, b: b, c: c, angleX: angleX, angleY: angleY };
+    }
+});
+#endif
+
 static bool seekAllowed(const mu::engraving::EngravingItem* element)
 {
     if (!element) {
@@ -73,6 +133,11 @@ NotationViewInputController::NotationViewInputController(IControlledView* view, 
 void NotationViewInputController::init()
 {
     m_possibleZoomPercentages = configuration()->possibleZoomPercentageList();
+
+#ifdef Q_OS_WASM
+    // parity overlay (the mouse wheel, 2026-11-11): before the first turn of the wheel
+    parity_wheel_install();
+#endif
 
     if (dispatcher()) {
         dispatcher()->reg(this, "zoomin", this, &NotationViewInputController::zoomIn);
@@ -633,6 +698,17 @@ void NotationViewInputController::wheelEvent(QWheelEvent* event)
     }
 #endif
 
+#ifdef Q_OS_WASM
+    // parity overlay (the mouse wheel, 2026-11-11): the system's angle delta, and no pixelDelta, as the desktop
+    // app gets them on Windows (see parity_wheel_native_angle)
+    const int nativeX = parity_wheel_native_angle(0, stepsScrolled.x());
+    const int nativeY = parity_wheel_native_angle(1, stepsScrolled.y());
+    if (nativeX != WEB_WHEEL_KEEP && nativeY != WEB_WHEEL_KEEP) {
+        stepsScrolled = QPoint(nativeX, nativeY);
+        pixelsScrolled = QPoint();
+    }
+#endif
+
     if (!pixelsScrolled.isNull()) {
         dx = pixelsScrolled.x();
         dy = pixelsScrolled.y();
@@ -652,14 +728,26 @@ void NotationViewInputController::wheelEvent(QWheelEvent* event)
         double zoomSpeed = qPow(2.0, 1.0 / configuration()->mouseZoomPrecision());
         qreal absSteps = sqrt(stepsX * stepsX + stepsY * stepsY) * (stepsY > -stepsX ? 1 : -1);
         double scale = m_view->currentScaling() * qPow(zoomSpeed, absSteps);
+#ifdef Q_OS_WASM
+        const double from = m_view->currentScaling();
+#endif
         setScaling(scale, PointF::fromQPointF(event->position()));
+#ifdef Q_OS_WASM
+        parity_wheel_report("zoom", from, m_view->currentScaling(), absSteps, stepsScrolled.x(), stepsScrolled.y());
+#endif
     } else {
         qreal correction = 1.0 / m_view->currentScaling();
         if (keyState & Qt::ShiftModifier) {
             int abs = sqrt(dx * dx + dy * dy) * (dy > -dx ? 1 : -1);
             m_view->moveCanvasHorizontal(abs * correction);
+#ifdef Q_OS_WASM
+            parity_wheel_report("sideways", abs, 0, m_view->width(), stepsScrolled.x(), stepsScrolled.y());
+#endif
         } else {
             m_view->moveCanvas(dx * correction, dy * correction);
+#ifdef Q_OS_WASM
+            parity_wheel_report("scroll", dx, dy, m_view->height(), stepsScrolled.x(), stepsScrolled.y());
+#endif
         }
     }
 }

@@ -100,7 +100,8 @@ const DEVICES = {
     barY: 888, barY2: 951, bar2: ['Esc', 'Undo'], barKeys: { C: 39, D: 98, E: 158, F: 218, Esc: 299, Undo: 369 },
     firstNote: [184, 453], drawer: [80, 291], dynamics: [104, 635], mf: [395, 680], outside: [550, 700],
     lyrics: [['tap', 44, 869]],
-    play: [['swipe', 600, 112, 100, 112], ['swipe', 600, 112, 100, 112], ['tap', 113, 112]], playButton: [113, 112],
+    // Since item 5g the row ends with Undo and Redo: at its end the play button is past the left edge, so a slide back
+    play: [['swipe', 600, 112, 100, 112], ['swipe', 600, 112, 100, 112], ['slide', 100, 112, 300, 112], ['tap', 155, 112]], playButton: [155, 112],
     menuItem: [480, 361], durationButton: [345, 165], barKey: [20, 888],
   },
   // On its side: 683 × 397. New score gets 333 of the 600 px it wants in height too, so it pans both ways (item

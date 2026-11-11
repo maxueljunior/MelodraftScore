@@ -115,7 +115,24 @@ AppWindow {
 
                 //! NOTE View > Toolbars > Playback controls ("toggle-transport") shows and hides it (WebPanelsState, item 2f1)
                 PlaybackToolBar {
+                    id: playbackToolBar
                     visible: panelsModel.isPlaybackToolBarOpen
+                }
+
+                //! parity overlay (the undo/redo toolbar, 2026-11-11): the desktop's top row ends with the Undo and
+                //! Redo buttons, aligned right (NotationPage.qml, undoRedoToolBar, DockToolBarAlignment.Right; it
+                //! can't be closed); the web's row had neither. On a narrow screen, where the row scrolls, they
+                //! come last, after the playback controls.
+                Item {
+                    visible: !root.narrow
+                    height: 1
+                    width: Math.max(0, topRow.width - topRowContent.leftPadding - topRowContent.rightPadding
+                                    - bar.width - notationToolBar.width - undoRedoToolBar.width - 3 * topRowContent.spacing
+                                    - (playbackToolBar.visible ? playbackToolBar.width + topRowContent.spacing : 0))
+                }
+
+                UndoRedoToolBar {
+                    id: undoRedoToolBar
                 }
             }
         }

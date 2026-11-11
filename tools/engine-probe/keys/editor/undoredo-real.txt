@@ -1,0 +1,1 @@
+wait:4000 click:851,469 wait:300 key:delete wait:500 click:885,466 wait:300 key:delete wait:500 shot:01-deleted click:1866,70 wait:600 click:1866,70 wait:600 shot:02-undo-twice click:1903,70 wait:600 shot:03-redo key:esc wait:300 key:ctrl+s wait:3000

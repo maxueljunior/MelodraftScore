@@ -11,6 +11,7 @@
 # Settings, recent files and workspaces (where open panels are kept) are backed up and put back.
 #   click:<x>,<y>     a left click at window coordinates (physical pixels); sclick:<x>,<y> with Shift held
 #   dblclick:<x>,<y>  a double click; rclick:<x>,<y> a right click; move:<x>,<y> the pointer only (to open a submenu)
+#   wheel:<x>,<y>:<delta>[:ctrl|shift]  the mouse wheel turned there (120 is one notch away from the user), with a key held
 #   wait:<ms>  shot:<name>  frames:<name>:<ms>:<every ms>  mark:<label>
 #   screen:<name>     a picture of the whole screen, and the window in front (for dialogs of the system)
 # -allow: names of other processes whose windows may be in front, such as the system's print dialog
@@ -59,6 +60,7 @@ public static class P{
  public static void Click(IntPtr h,int x,int y){RECT r;GetWindowRect(h,out r);SetCursorPos(r.L+x,r.T+y);System.Threading.Thread.Sleep(30);mouse_event(2,0,0,0,IntPtr.Zero);mouse_event(4,0,0,0,IntPtr.Zero);}
  public static void RClick(IntPtr h,int x,int y){RECT r;GetWindowRect(h,out r);SetCursorPos(r.L+x,r.T+y);System.Threading.Thread.Sleep(30);mouse_event(8,0,0,0,IntPtr.Zero);mouse_event(16,0,0,0,IntPtr.Zero);}
  public static void Move(IntPtr h,int x,int y){RECT r;GetWindowRect(h,out r);SetCursorPos(r.L+x,r.T+y);}
+ public static void Wheel(IntPtr h,int x,int y,int d){RECT r;GetWindowRect(h,out r);SetCursorPos(r.L+x,r.T+y);System.Threading.Thread.Sleep(80);mouse_event(0x800u,0,0,unchecked((uint)d),IntPtr.Zero);}
  public static void Shot(IntPtr h,string path){RECT r;GetWindowRect(h,out r);int w=r.R-r.L,ht=r.B-r.T;using(var b=new Bitmap(w,ht)){using(var g=Graphics.FromImage(b))g.CopyFromScreen(r.L,r.T,0,0,new Size(w,ht));b.Save(path,ImageFormat.Png);}}
 }
 "@
@@ -180,6 +182,15 @@ try {
       'dblclick' { Guard; $x, $y = $arg -split ','; $t = & $now; [P]::Click($window, [int]$x, [int]$y); Start-Sleep -Milliseconds 60; [P]::Click($window, [int]$x, [int]$y); [void]$log.Add(@{ step = $step; t = $t }) }
       'rclick' { Guard; $x, $y = $arg -split ','; $t = & $now; [P]::RClick($window, [int]$x, [int]$y); [void]$log.Add(@{ step = $step; t = $t }) }
       'move' { Guard; $x, $y = $arg -split ','; $t = & $now; [P]::Move($window, [int]$x, [int]$y); [void]$log.Add(@{ step = $step; t = $t }) }
+      'wheel' {
+        # wheel:<x>,<y>:<delta>[:ctrl|shift] - a turn of the mouse wheel there (120 is one notch, away from the user)
+        Guard; $w = $arg -split ':'; $x, $y = $w[0] -split ','; $mod = if ($w.Count -gt 2) { $VK[$w[2]] } else { 0 }
+        $t = & $now
+        if ($mod) { [P]::Down($mod, $false); Start-Sleep -Milliseconds 50 }
+        [P]::Wheel($window, [int]$x, [int]$y, [int]$w[1])
+        if ($mod) { Start-Sleep -Milliseconds 50; [P]::Up($mod, $false) }
+        [void]$log.Add(@{ step = $step; t = $t }); Start-Sleep -Milliseconds 300
+      }
       'sclick' {
         Guard; $x, $y = $arg -split ','; $t = & $now
         [P]::Down(0x10, $false); [P]::Click($window, [int]$x, [int]$y); Start-Sleep -Milliseconds 30; [P]::Up(0x10, $false)
