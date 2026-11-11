@@ -14,6 +14,8 @@
 // keyboard.insertText), as an on-screen keyboard sends it.
 // Item 4e: the phone, `phone` (an iPhone 15, 393×852 at 3×, upright: the same flow, at the same 1.5) and
 // `phone-land` (the same phone on its side: no flow, only the strip left to the score and the page's notice).
+// Item 4f: `phone360` (an Android phone's size, 360×800 at 3×, the same flow), BASE=<address> (another server, as
+// the published test site), and with ENGINE=webkit the phone says what an iPhone's Safari says.
 // Keeps screenshots and the saved scores in <outDir>. Expects `npm run dev:wasm` on port 8091.
 // Usage: [ENGINE=webkit] [IPAD_UA=mobile] node tools/engine-probe/keys/tablet-check.mjs <outDir> [device ...]
 //        node tools/engine-probe/keys/tablet-check.mjs <outDir> explore <device>   (screenshots only)
@@ -24,7 +26,8 @@ import { join, resolve } from 'node:path';
 
 const outDir = resolve(process.argv[2] ?? '.cache/tablet-check');
 mkdirSync(outDir, { recursive: true });
-const BASE = 'http://localhost:8091/';
+// Item 4f: BASE=<address> runs the same flow on another server (the published test site, over HTTPS)
+const BASE = process.env.BASE ?? 'http://localhost:8091/';
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -158,6 +161,31 @@ const DEVICES = {
   },
   'phone-land': { sideways: true, viewport: { width: 852, height: 393 }, deviceScaleFactor: 3 },
 };
+// Item 4f. An Android phone's size, 360×800 at 3× (the Galaxy S of Playwright's list), upright: 240 × 504 for the
+// app at 1.5. The places of the iPhone, with what hangs from the bottom 52 px higher and what hangs from the
+// right edge 33 px to the left.
+DEVICES.phone360 = {
+  ...DEVICES.phone,
+  viewport: { width: 360, height: 800 }, deviceScaleFactor: 3,
+  panFrom: 300, panV: [200, 650, 280],
+  toFlute: [['slide', 300, 160, 40, 160]],
+  addInstrument: [['slide', 300, 160, 40, 160], ['slide', 300, 160, 40, 160], ['tap', 180, 558], ['slide', 300, 160, 100, 160]],
+  nextAtEnd: [50, 724], doneAtEnd: [207, 724],
+  barY: 665, barY2: 728, barKeys: { C: 33, D: 81, E: 129, F: 177, Esc: 240, Undo: 300 },
+  // The key signatures' popup is held 52 px higher by the page's lower edge
+  page2: DEVICES.phone.page2.map((step) => (step[0] === 'slide' && step[2] === 740 ? ['slide', 300, 688, 100, 688]
+    : step[0] === 'tap' && step[1] === 193 && step[2] === 620 ? ['tap', 193, 568] : step)),
+  // Over the dynamic's own popup (pp p mp mf f ff, which opens over the drawer and whose margin takes a tap at y 500)
+  outside: [335, 420], barKey: [20, 665],
+  // The Add menu (387 px with its shortcuts) is wider than the page and is cut 27 px at the left (a known defect
+  // at this width, docs/EVIDENCE.md, item 4f), and its Text submenu (411 px) 51 px at the right, where the
+  // shortcuts are: the edge allowed here is that much
+  edge: 64,
+  // The quarter is the last button before the edge; opened, Dynamics is brought up to the top of the drawer
+  quarter: [352, 180], mf: [143, 475], afterDynamic: [['tap', 335, 420]],
+  lyrics: [['swipe', 200, 650, 200, 250], ['swipe', 200, 650, 200, 250], ['tap', 44, 627]],
+  play: [['swipe', 340, 112, 20, 112], ['swipe', 340, 112, 20, 112], ['tap', 260, 112]], playButton: [260, 112],
+};
 
 const ENGINE = process.env.ENGINE === 'webkit' ? 'webkit' : 'chrome';
 const IPAD_MOBILE = process.env.IPAD_UA === 'mobile';
@@ -165,6 +193,8 @@ const IPAD_MOBILE = process.env.IPAD_UA === 'mobile';
 const IPAD = IPAD_MOBILE
   ? { userAgent: 'Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1', platform: 'iPad' }
   : { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15', platform: 'MacIntel' };
+// Item 4f: the phone in WebKit says what an iPhone's Safari says (iOS 18)
+const IPHONE = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1', platform: 'iPhone' };
 const browser = ENGINE === 'webkit'
   ? await webkit.launch({ headless: true })
   : await chromium.launch({
@@ -178,7 +208,7 @@ async function session(name) {
   const d = DEVICES[name];
   const context = await browser.newContext({
     viewport: d.viewport, deviceScaleFactor: d.deviceScaleFactor, isMobile: true, hasTouch: true, locale: 'en-US', acceptDownloads: true,
-    ...(ENGINE === 'webkit' ? { userAgent: IPAD.userAgent } : {}),
+    ...(ENGINE === 'webkit' ? { userAgent: (d.phone ? IPHONE : IPAD).userAgent } : {}),
   });
   await context.addInitScript(() => {
     delete window.showSaveFilePicker;
@@ -188,7 +218,7 @@ async function session(name) {
     await context.addInitScript((platform) => {
       Object.defineProperty(Navigator.prototype, 'platform', { get: () => platform, configurable: true });
       Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => 5, configurable: true });
-    }, IPAD.platform);
+    }, (d.phone ? IPHONE : IPAD).platform);
   }
   const page = await context.newPage();
   const errors = [];
@@ -489,9 +519,14 @@ async function flow(name) {
   await s.shot('07-dynamics');
   await s.tap(d.mf, 1000);
   await s.tap(d.outside, 1000);
+  // At 360 px (item 4f) the dynamic's own popup (pp p mp mf f ff) opens over the drawer, and the first tap
+  // outside closes the popup only: own steps (a second tap)
+  await run(d.afterDynamic ?? []);
+  await s.shot('07b-drawer-closed');
 
   // 4. A lyric: Add > Text > Lyrics, a submenu opened by a tap
   await s.tap(d.firstNote, 800);
+  await s.shot('07c-note-selected');
   await s.tap(d.add, 800);
   await s.tap(d.addText, 1200);
   const sub = await s.shot('08-add-text');
