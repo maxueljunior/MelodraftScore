@@ -2068,6 +2068,48 @@ What is different, or not compared:
 - **The whole bar is the web's**, Redo included (accepted exception). On a desktop with a mouse, nothing changes.
 - **Not compared:** a Mac or an iPad (Command+Shift+Z there, from the code only), Redo inside a text being edited, and WebKit and the Android emulator for this build.
 
+### Edit > Preferences > Canvas: the effect of each option (2026-11-11, item 2e2, Canvas part)
+
+**Status: every option of Preferences > Canvas does on the web what it does in the real app.** The dialog writes the real app's keys. With the same keys, the real app and the web open the same score at the same zoom, zoom by the same step, lay the pages out the same way, stop scrolling at the same place, and select from the same distance. No build and no change to the app or the page: the page is the real app's `CanvasPreferencesPage.qml` and `CanvasPreferencesModel`, and each option is read by the tag's own code (`NotationConfiguration`, `NotationSceneConfiguration`, `NotationViewInputController`). Only the check is new. General and Appearance, the rest of item 2e2, are not done yet.
+
+**What the real app does [read in the tag].** The page has five options, kept under `[ui]` in `MuseScore4.ini`:
+- **Default zoom:** a percentage (`canvas\zoomDefaultLevel`, 100) or a type (`canvas\zoomDefaultType`: 0 percentage, 1 page width, 2 whole page, 3 two pages), applied when a score opens.
+- **Mouse zoom precision:** `canvas\zoomPrecisionMouse`, 6. A Ctrl+wheel notch zooms by 2^(1/precision).
+- **Scroll pages:** horizontal or vertical (`canvas\scroll\verticalOrientation`). This sets where the pages go and what "two pages" means.
+- **Limit scroll area to page borders:** `canvas\scroll\limitScrollArea`.
+- **Proximity for selecting elements:** `canvas\misc\selectionProximity`, 2 px. A click hits what lies within half of it (`hitWidth`).
+
+**How it was compared [run].** The score is `tests/fixtures/canvas/triumph.mscz`: the Triumph demo of MuseScore (`demos/Triumph.mscz` in the tag), three pages, saved by the real app 4.7.6 with `-o` so that it opens without the migration question.
+- **Real app:** `keys/canvas-real.ps1` ran it ten times, maximized, each run with one option set in its `MuseScore4.ini` for that run only (`play-real.ps1 -ini`; the user's file was put back after each run). The wheel was turned by the system's own wheel message.
+- **Web:** `keys/canvas-check.mjs` did the same, in Chrome at 1600×1000, one browser profile per case with the same lines in the kept `MuseScore4.ini`.
+- **Reading the result:** both apps' screenshots are read the same way: where the pages are in the score's view, against the grey around them (188,193,204 in both), as fractions of the view, so that two windows of different sizes can be compared. On the web the zoom is read from what the app reports for each Ctrl+wheel turn (item 5g); in the real app, from its zoom field.
+
+**Result: `keys/canvas-check.mjs` 33 of 33.**
+- **The dialog:** Cancel writes nothing. OK writes `[ui] canvas\misc\selectionProximity=6`, `canvas\scroll\limitScrollArea=true`, `canvas\scroll\verticalOrientation=true`, `canvas\zoomDefaultLevel=150` and `canvas\zoomPrecisionMouse=3`, the lines the real app was given and read. "Page width" in the list writes `canvas\zoomDefaultType=1`.
+- **Defaults:** 100 %. A Ctrl+wheel notch out gives 89 %, 12 notches 25 %, as in the real app. At 25 % the three pages sit side by side in one row in both. 60 notches down go past the last page, with grey under it from 0.249 of the view down in both.
+- **Default zoom 150 and precision 3:** both open at 150 %, a notch out gives 119 % (2^(-1/3)), and back gives 150 %.
+- **Vertical:** at 25 % the pages are one column, taller than a page, in both (the web's column 0.417–0.583 of the view's width, the real app's 0.374–0.570).
+- **Limit scroll area:** 60 notches down stop with the page reaching the view's bottom, with no grey, in both. At 25 % the pages sit in the middle of the view: 0.500, 0.500 on the web and 0.500, 0.499 in the real app. Without the limit they stay where the zoom left them.
+- **Page width, whole page, two pages:** the page fills the same share of the view in both apps:
+  - page width: 0.972 of the view's width on the web, 0.973 in the real app;
+  - whole page and two pages: 0.985 of the height on the web, 0.983 in the real app, with two pages side by side;
+  - two pages with the vertical orientation: two pages one under the other, 0.997 and 0.998 of the height.
+  
+  The percentages differ (148 %, 70 % and 35 % on the web; 124 %, 51 % and 25 % in the real app), because the windows differ in size and in what 100 % is (below).
+- **Proximity:** a click 8 logical pixels right of the first chord symbol's ink:
+  - with 2 (the default), it selects nothing in either app;
+  - with 20, it selects the chord symbol in both: blue, and in the real app's status bar "Chord symbol: Fma7#5; Measure: 1; Beat: 1".
+
+No error in the page in any case.
+
+What is different, or not compared:
+
+- **What 100 % means in size [run, read in the tag].** The real app's 100 % is the paper's size on the screen. The scaling is the screen's physical dots per inch over the score's 1,200 (`NotationConfiguration::notationScaling`, `UiConfiguration::physicalDpi`, which takes `QScreen::physicalDotsPerInch`). On this computer's screen that is about 141 physical pixels an inch, so a Letter page is 1,202 physical pixels wide at 100 %.
+  
+  On the web the app gets 100 dots per inch from Qt for WebAssembly: a scaling of 1/12 at 100 %, a page of 850 CSS pixels, 1,060 physical pixels at this screen's 125 %. So the web's 100 % is about 88 % of the real app's here. A browser does not tell a page the screen's real size, so the web cannot do exactly what the real app does. Every percentage, step and ratio above is the same; only the size of "100 %" on the screen differs. Not changed.
+- **Not compared:** the keyboard zoom's precision (`canvas\zoomPrecisionKeyboard`, not on the page), a default zoom typed outside 10–1600 (the field stops it), the vertical orientation with continuous view, the limit in continuous view, and touch (the pinch and a finger's drag scroll through other code, item 2f4).
+- **The dialog's look:** the same page, with the web's known font difference (item 2e1).
+
 ### Known defects
 
 - Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). Since item 1f the playback options are kept after a reload ("Settings kept between visits").
