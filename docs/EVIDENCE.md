@@ -2240,6 +2240,32 @@ What is different, or not done:
 - **The path shown** in the field is the web's own (`/mu/files/<id>/triumph.mscz`), as for the images of item 2e2b2.
 - **Not compared:** the picker's real dialog (stood in for), Firefox and Safari (the kept copy), touch, and "Check for language updates" (it does nothing on the web: no network in the app).
 
+### Edit > Preferences > General: the welcome screen, "Check for language updates" and the update check hidden (2026-11-11, item 2e2c, second part)
+
+**Status: hidden on the web, as the user decided on 2026-11-11 (accepted exceptions, "Exceções a confirmar" in `docs/PARIDADE.md`); the rest of the page is the real app's, in the same places.** One build.
+
+**What the real app has [read in the tag, run in item 2e2c1].** `preferences/qml/MuseScore/Preferences/GeneralPreferencesPage.qml`: Language (the list and "Check for language updates", which downloads newer translations from musescore.org), a line, Program start, a line, Welcome screen ("Show welcome screen when MuseScore Studio launches"), a line, Automatic update check (a check box, ticked, and a text with a "privacy policy" link). On the web the welcome screen box did nothing (there is no welcome dialog), the language button did nothing (no network in the app), and the update section showed only its text (no updater: `isAppUpdatable()` is false).
+
+**What the web does now [run, with a build].** Two files of the tag, copied into `overlay/src/preferences/qml/MuseScore/Preferences/` with the parts commented out and marked "parity overlay (item 2e2c2)":
+- `GeneralPreferencesPage.qml`: the Welcome screen section and the Automatic update check section, each with the line before it. The page ends with Program start.
+- `internal/LanguagesSection.qml`: the "Check for language updates" button (and its progress, `setUpdateProgress`, now empty). The row keeps the height it has with the button, `Math.max(dropdown.height, ui.theme.defaultButtonSize)`: the button is `defaultButtonSize` high (the body font's height plus 8, at least 30), taller than the 30 px list when the font is large, so without this the sections below would move up with a large font.
+- Nothing else changes: the model (`GeneralPreferencesModel`), the settings and their defaults are the tag's. The two settings stay where they are in `MuseScore4.ini` (`[application] welcomeDialogShowOnStartup`, `checkForUpdate`), unread on the web as before.
+
+**How it was compared [run].** `keys/general-hidden-check.mjs`, Chrome at 1600×1000, one fresh profile per case, run once on the build before the change (`BASELINE=1`), whose page is the real app's QML (the order and the spacing of `.cache/general-real/dialog/02-general.png`, the real app's page from item 2e2c1), then on the new build against it: the rows drawn in the page's content area, found from the screenshots, at the same heights up to the end of Program start; nothing drawn below; the language list pixel for pixel the same, and nothing right of it, where the button was; and the `MuseScore4.ini` kept after OK and after Cancel the same as with the page before. Cases: the default page, the same page with `theme\fontSize=16`, the two hidden settings given in `MuseScore4.ini` (welcome screen off, update check on), and Continue last session clicked and OK.
+
+**Result: `keys/general-hidden-check.mjs` 31 of 31.**
+
+- In the four cases, the rows drawn now are the first 8 rows of before, at the same heights (Language title 252–264, list 282–312, line 336, Program start title 363–375, its four rows down to 526; with the 16 pt font, 253–269, 287–317, … down to 536): the same order and the same spacing, also where the button is taller than the list. Below Program start nothing is drawn (7 rows gone, 8 with the 16 pt font: the two lines, the two titles, the box and the text). Right of the language list, where the button was (6056 drawn pixels, 7736 with the 16 pt font), nothing.
+- The language list and everything from it to the end of Program start are the same pixels as before, within 2 per channel: two runs of the page gave ±1 in one channel on 1 to 6 anti-aliased pixels of the text, and nothing more.
+- `MuseScore4.ini`, kept by the page: the same as with the page before after OK and after Cancel (nothing written when nothing changed), after OK with the 16 pt font, after OK with the two hidden settings given (`welcomeDialogShowOnStartup=false`, `checkForUpdate=true`, still there as given) and after Continue last session and OK (`startup\modeStart=1`, the real app's key).
+- No error in the page. Regression on the new build: `keys/general-check.mjs` 32 of 32 (Program start), `keys/preferences.mjs` 8 of 8, `npm test` 357 passed (1 skipped) and `npm run test:e2e` 32 passed. The app was built once (`JOBS=4 PRECOMPRESS=0`, `docker exit 0`; the `precompress.mjs` ran by itself after).
+
+What is different, or not done:
+
+- **The three are not on the web at all [run]:** an accepted exception. A user who had changed them in the real app and brought the same `MuseScore4.ini` keeps the lines; the web neither shows nor uses them.
+- **The real app was not run again in this item:** the comparison is with the web's page before the change, which is the tag's QML; the real app's own screenshot of the page (item 2e2c1) shows the same order of sections. On the web the font is the web's (DejaVu Sans, item 2e2b2), so the heights are the web's, not the real app's pixels.
+- **Not compared:** the other languages (a longer word for the list or the title changes nothing here: the button was right of the list) and touch (the same QML, scaled).
+
 ### Known defects
 
 - Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). Since item 1f the playback options are kept after a reload ("Settings kept between visits").
