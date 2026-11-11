@@ -67,8 +67,10 @@ export async function installAudioTap(context) {
   });
 }
 
-export async function installRpcTrace(context) {
-  await context.addInitScript((methods) => {
+// keepStreams: stream names (numbers, irpcchannel.h: 102 is PlaybackDataOffStream, the notes played while editing)
+// whose whole message is kept too, in base64 (`raw`), for decode-offstream.mjs.
+export async function installRpcTrace(context, { keepStreams = [] } = {}) {
+  await context.addInitScript(({ methods, keepStreams }) => {
     const rpc = [];
     window.__rpcTrace = rpc;
     const readInt = (b, i) => {
@@ -126,7 +128,13 @@ export async function installRpcTrace(context) {
           let name, streamId;
           [name, i] = readInt(data, i);
           [streamId, i] = readInt(data, i);
-          rpc.push({ t: Math.round(performance.now()), dir, stream: name, streamId, size: data.length, doubles: doubles(data, i) });
+          const entry = { t: Math.round(performance.now()), dir, stream: name, streamId, size: data.length, doubles: doubles(data, i) };
+          if (keepStreams.includes(name)) {
+            let bin = '';
+            for (const byte of data) bin += String.fromCharCode(byte);
+            entry.raw = btoa(bin);
+          }
+          rpc.push(entry);
         }
       } catch (e) {
         rpc.push({ dir, error: String(e) });
@@ -143,7 +151,7 @@ export async function installRpcTrace(context) {
       get() { return desc.get.call(this); },
       set(fn) { desc.set.call(this, fn && ((e) => { describe('engine->app', e.data); return fn(e); })); },
     });
-  }, METHODS);
+  }, { methods: METHODS, keepStreams });
 }
 
 // Everything recorded so far, as a 32-bit float stereo WAV, and the page time of its first sample.

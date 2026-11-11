@@ -2291,9 +2291,45 @@ What is different, or not done:
 
 What is different, or not compared:
 
-- **Note preview (the sounds while editing) [not compared]:** "Hear playback when adding, editing, and selecting notes", the playback duration, "Play chord when editing", "Play chord symbols…", "Play when setting pitch (input by duration mode only)" and "Play preview notes with score dynamics". They gate the same code that plays a note while editing on the web (item 1b), but the real app's sound can't be recorded here (Kaspersky's microphone prompt). Item 2e3c.
+- **Note preview (the sounds while editing) [not compared]:** "Hear playback when adding, editing, and selecting notes", the playback duration, "Play chord when editing", "Play chord symbols…", "Play when setting pitch (input by duration mode only)" and "Play preview notes with score dynamics". They gate the same code that plays a note while editing on the web (item 1b), but the real app's sound can't be recorded here (Kaspersky's microphone prompt). Item 2e3c, done since: see the next section.
 - **MIDI devices [not done]:** the web has no MIDI input (the MIDI module is off, item 2e4), yet the page shows "Enable MIDI input" switched on and the MIDI preview boxes enabled, as the real app with a MIDI device. They belong with item 2e4.
 - **Not compared:** the fretboard diagrams' autofill (its key was checked, not its effect: it needs a fretboard diagram with a chord symbol), the guitar bends' color, the accidentals' half of "Apply accidentals…" (no default key toggles a sharp; the dots and articulations are the same code path), the toolbar's pen with input by duration, and touch.
+
+### Edit > Preferences > Note input > Note preview: the sound while editing (2026-11-11, item 2e3c)
+
+**Status: the six options of Note preview do on the web what the tag's code says, note by note, and the dialog is the real app's.** No build and no change to the app or the page: the section, its model and the code that reads each option are the tag's and were in the build already. What was missing was the check. **The real app's sound was not compared:** recording it makes Kaspersky ask for the microphone, which only the user may answer (as in item 1b). So the effect is checked on the web against the tag's code, by what the app sends to the audio engine, and by the web's own sound; the dialog is compared with the real app.
+
+**What each option is and where it is read [read in the tag].** Settings as `MuseScore4.ini` has them; the defaults in brackets:
+- **Hear playback when adding, editing, and selecting notes** (`[score] note\playOnClick`, true): `PlaybackController::playElements` returns at once when false. Every sound while editing goes through it: a click on a note, a note entered, the arrows, a chord symbol, the preview in input by duration.
+- **Playback duration** (`[score] note\defaultPlayDuration`, 500 ms): the length given to `triggerEventsForItems` when the caller gives none (all of the above). The field takes 0 to 999 (`IncrementalPropertyControl`'s `maxValue`); a larger value only through the file.
+- **Play chord when editing** (`[score] chord\playOnAddNote`, true): `playElements` drops a `Chord`. What is played as a chord is the tag's choice per action: a note entered (`seekAndPlaySelectedElement`, the note's `elementBase()` is its chord), ← and → (`NotationActionController::move`, `playChord = true`), Ctrl+Home and others; a click on a note, ↑ and ↓ play the note. So with it off, entering notes and ← → are silent, and a click or ↑ still sounds.
+- **Play chord symbols and Nashville numbers** (`[score] harmony\play\onedit`, true): `playElements` drops a `Harmony`. A chord symbol plays when its edit ends (`PlaybackController`'s `textEditingEnded` handler) and when Space, Tab or the arrows move from it to the next one (`navigateToTextElement…`): Space after typing one sends it twice.
+- **Play when setting pitch (input by duration mode only)** (`[application] playback\playPreviewNotesInInputByDuration`, true): `NotationActionController::handleNoteAction` and `moveInputNotes`, a letter or ↑ ↓ in input by duration, which set the pitch without entering a note.
+- **Play preview notes with score dynamics** (`[application] playback\playPreviewNotesWithScoreDynamics`, true): `PlaybackModel::triggerEventsForItems` takes the dynamic in force there (`appliableDynamicLevel`) and sends it with the notes; false, every note goes at the "Natural" level (5000, mf is 5250).
+- All six are greyed out with the first off; the page then shows "Play chord when editing" and "Play chord symbols…" unchecked (`NoteInputPreferencesPage.qml`: `playNotesWhenEditing ? … : false`), and the two MIDI boxes below too (item 2e4).
+
+**What the web sends [run].** Every note played while editing is one message on the audio RPC, a `PlaybackDataOffStream` stream message (`webrpcchannel.cpp`: the stream's name 102, its id and the payload, `RpcPacker::pack(events, dynamics, flushSound)`). New: `installRpcTrace(context, { keepStreams: [102] })` keeps those messages whole, and `tools/engine-probe/decode-offstream.mjs` reads them following `rpcpacker.h` (a struct is its fields one after another; containers and optionals have a header): each note's nominal and actual duration in µs, its pitch level (C5, MIDI 72, is 3000: level / 50 + 12, `mpetypes.h`) and its dynamic level, and the dynamics map. `keys/notepreview-check.mjs` (Chrome at 1600×1000, one profile per case with the option in the kept `MuseScore4.ini`) records them and the page's sound for each step, on `real-wizard.mscz`: a pp put under the Flute's first rest (Ctrl+D), then N 5 C (C5), Shift+E (E5 added), D, E, Esc, ←, ↑ (D♯5), Ctrl+K "G7" Space, Esc, a click on E5; and in input by duration, 5, D, ↑. Per case (each step: the notes in each message, or nothing and silence):
+
+| Case | C | +E | D | E | ← | ↑ | G7, Space | click | Duration, level |
+|---|---|---|---|---|---|---|---|---|---|
+| default | 72 | 72 76 | 74 | 76 | 74 | 75 | 43 62 65 67 71, twice | 76 | 500 ms (495 ms actual), pp 3750 and the map {3750} |
+| `note\playOnClick=false` | – | – | – | – | – | – | – | – | nothing at all, and silence |
+| `note\defaultPlayDuration=900` | as default | | | | | | | | 900 ms |
+| `chord\playOnAddNote=false` | – | – | – | – | – | 75 | twice | 76 | as default |
+| `harmony\play\onedit=false` | as default | | | | | | – | | as default |
+| `…WithScoreDynamics=false` | as default | | | | | | | | 5000 ("Natural"), no map |
+
+Input by duration (`defaultInputMethod=BY_DURATION`): D and ↑ each send one note (D5, then E5); with `playback\playPreviewNotesInInputByDuration=false` nothing, and silence. Each of these is what the tag's code gives for that step (the paths above). The sound follows: where nothing is sent the page is silent; a single note is held (above half its peak) a median of 500 ms, and 850 ms with 900 ms (the flute stays near its peak until the note ends, then falls under half within 100 ms); the same notes after the pp peak at 0.0097 on average, and at 0.0483 without score dynamics. No page error.
+
+**The dialog, against the real app [run].** `keys/notepreview-real.ps1` (the real app maximized; Preferences opened by clicking Edit > Preferences…, because Alt+E P pasted instead in this run: "No destination to paste"): the same section, the same six rows in the same order, with the same texts. "Hear playback…" off: in both, the five rows below are greyed out (dark text pixels: web 1499 → 0, real 1089 → 0), "Play chord when editing" and "Play chord symbols…" are shown unchecked and the other two checked and grey; OK writes `[score] note\playOnClick=false` in both. "1500" typed in Playback duration: both keep 150 (the last 0 refused) and write `note\defaultPlayDuration=150`. On the web, each of the other options changed and OK writes the keys above; Cancel writes nothing.
+
+**Result: `keys/notepreview-check.mjs` 70 of 70.** `npm test` 357 passed (1 skipped), `npm run test:e2e` 32 passed. The real app ran four times (one spoiled by the paste, run again); its `MuseScore4.ini`, recent files, session and workspaces were put back after each run. Two things were learned while writing the check and are now in it: two wheel turns 150 ms apart scroll Preferences 318 px, not 400 (it waits 800 ms per turn), and the recording's clock can put a step's first sound up to a block (85 ms) early (each step's window ends 150 ms before the next).
+
+What is different, or not compared:
+
+- **The real app's sound [not compared]**, for the reason above: what it plays follows the tag's code, which the web runs unchanged; the web's messages match that code step by step. If the user lets the recorder use the microphone, `play-real.ps1 -record` can record it.
+- **"Play MIDI input" and "Play MIDI notes with velocity…"** are in the same section but need a MIDI device (item 2e4).
+- **Not compared:** the preview with a MIDI keyboard, the Percussion panel's pads, the Braille panel and the palette's drum set, which also call `playElements`; touch.
 
 ### Known defects
 
