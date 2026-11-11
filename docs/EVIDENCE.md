@@ -2155,9 +2155,50 @@ What is different, or not compared:
 
 What is different, or not done:
 
-- **Images for the page and the background [run, read in the tag].** On the web the folder button next to "Image" does nothing. `FilePickerModel::selectFile` asks for a file synchronously (`selectOpeningFileSync`), which the web does not support (`NOT_SUPPORTED`). A file picked through the browser would also land in the app's memory and be gone after a reload, while the real app keeps the image's path on the disk. Left for item 2e2b2: an asynchronous picker, and a place in the browser that keeps the image between visits (an image can be larger than what `localStorage` holds).
-- **The typefaces [run].** The real app lists the fonts installed in Windows, with Segoe UI as the default. The web lists the fonts Qt for WebAssembly has, which are the ones the app brings (Bravura, Campania, DejaVu Sans, Edwin, FreeSans, Leland, MScore and others), with DejaVu Sans as the default. A page can only see the computer's fonts through Chrome's Local Font Access API, which asks the user for permission. Left for item 2e2b2, as a question to the user.
+- **Images for the page and the background [run, read in the tag].** On the web the folder button next to "Image" does nothing. `FilePickerModel::selectFile` asks for a file synchronously (`selectOpeningFileSync`), which the web does not support (`NOT_SUPPORTED`). A file picked through the browser would also land in the app's memory and be gone after a reload, while the real app keeps the image's path on the disk. Left for item 2e2b2: an asynchronous picker, and a place in the browser that keeps the image between visits (an image can be larger than what `localStorage` holds). **Done in item 2e2b2 (next section).**
+- **The typefaces [run].** The real app lists the fonts installed in Windows, with Segoe UI as the default. The web lists the fonts Qt for WebAssembly has, which are the ones the app brings (Bravura, Campania, DejaVu Sans, Edwin, FreeSans, Leland, MScore and others), with DejaVu Sans as the default. A page can only see the computer's fonts through Chrome's Local Font Access API, which asks the user for permission. **The user decided on 2026-11-11 to keep this as an exception:** the web lists only the fonts the app brings.
 - **Not compared:** the high-contrast UI colors (text, border) chosen in the color dialog, the live switch of the real app's theme with the system's, and touch.
+
+### Edit > Preferences > Appearance: the images of the page and of the background (2026-11-11, item 2e2b2)
+
+**Status: an image for the page and one for the background are picked by the folder button, drawn as in the real app, and kept between visits.** One build. The list of typefaces stays an exception (the user's decision of 2026-11-11, above).
+
+**What the real app does [read in the tag, run].** Next to "Image" (Page and Background) is a `FilePicker`: a path field and a folder button. The button calls `FilePickerModel::selectFile`, which opens the system's dialog synchronously (`IInteractive::selectOpeningFileSync`) with the field's filter, `Images (*.jpg *.jpeg *.png *.bmp *.tif *.tiff)` and `All (*)`, in the app's wallpapers folder (`wallpapersDefaultDirPath()`, `C:\Program Files\MuseScore 4\wallpapers`, with `background1.png` and `paper1.png` to `paper7.png`). On this computer the dialog is titled "Choose notepaper" for the page and "Choose background wallpaper" for the background. The path picked goes to `[ui] canvas\foreground\wallpaper` or `canvas\background\wallpaper` (with `useColor=false` once "Image" is chosen), as a path with forward slashes (`C:/Users/…/page-stripes.png`). The image is read with `QPixmap(path)` (`NotationConfiguration::foregroundWallpaper`, `backgroundWallpaper`) and tiled: on the page in the score's own units (`NotationPainting::paintPageSheet`, `drawTiledPixmap(pageRect, …)`: one pixel of the image is 1/1200 inch of paper, so it scales with the zoom), and on the background in the view's logical pixels, moving with the score (`AbstractNotationPaintView::paintBackground`). With "Image" and no file, the page is white and the background keeps its color.
+
+**What the web does now [run, with a build].**
+- `FilePickerModel::selectFile` asks the asynchronous `selectOpeningFile` on the web, returns nothing at once and gives the file later as a new signal, `fileSelected`, which `FilePicker.qml` takes as the desktop takes the function's result (`overlay/src/framework/uicomponents/qml/Muse/UiComponents/filepickermodel.*`, `FilePicker.qml`). Every file field of the app goes this way now, not only these two.
+- `WebInteractive::selectOpeningFile` gives the page the field's filter. File > Open (its filter names `*.mscz`) goes on as before; any other file is picked with the browser's picker and does not remove the score opened before, nor is it removed by the next File > Open (until now the previous pick was always removed).
+- The page (`site/index.html`, `distr/keptpicks.js`) asks Chrome's `showOpenFilePicker` with the filter as one group, "Images" with the six suffixes, keeps the browser's "All files" (the real dialog's `All (*)`), and starts in Pictures; without it (Firefox, Safari), a file input with the suffixes. The file goes to `/files/data/picked/<id>/<its name>` in the app's file system, and a copy to IndexedDB (database `kept-picked-files`). Before the next start the copy is written back to the same path, so the path kept in `MuseScore4.ini` (item 1f) finds it again, as the real app finds its file on the disk. A copy the settings no longer name (another image, Cancel, "Reset appearance to default") is let go at a later start once it is a day old (another tab may have just picked it).
+
+**How it was compared [run].**
+- **Real app:** `keys/wallpaper-real.ps1`, maximized, on `tests/fixtures/canvas/triumph.mscz`, with the user's settings put back after each run. `dialog`: Image and the folder button for the page, a test image typed into the Windows dialog, the same for the background, OK. `stripes` and `paper`: the same images given in `MuseScore4.ini` for that run only (`paper`: the app's own `paper5.png` and `background1.png`).
+- **Web:** `keys/wallpaper-check.mjs` in Chrome at 1600×1000, one browser profile per case, picking the same files with the folder buttons, then OK, then the page loaded again in the same profile.
+- **Test images:** `tests/fixtures/wallpapers/page-stripes.png` and `background-stripes.png` (`keys/make-wallpapers.mjs`), 64×16 with four vertical stripes of 16 px each, so a strip of the screen across many tiles has the mean of the four colors, and the width of a stripe on the screen says how large one pixel of the image is drawn.
+- **Reading the result:** both apps' screenshots are read the same way: the mean color of a strip of the page's top margin and of a strip of the background above the pages, and, for the test image, the width and order of the stripes in that background strip.
+
+**Result: `keys/wallpaper-check.mjs` 21 of 21.**
+
+| | Page (mean) | Background (mean) | A stripe of the background |
+|---|---|---|---|
+| Test images, web (picked in the dialog) | `#e0e0d4` | `#585844` | 16 logical px, order 1-2-3-0 |
+| Test images, real app (picked in its dialog) | `#e0e0d4` | `#575844` | 16 logical px (20 physical at 125 %), order 1-2-3-0 |
+| Test images, real app (from `MuseScore4.ini`) | `#e0e0d4` | `#575844` | the same |
+| `paper5.png` and `background1.png`, web | `#eceddb` | `#5a5a5a` | |
+| `paper5.png` and `background1.png`, real app | `#eceddb` | `#5a5a5a` | |
+
+- The page's mean is the test image's mean (`#e0e0d4`), and the background shows the image at one image pixel per logical pixel, in both apps.
+- **The picker:** the folder button asks Chrome's picker with `{ types: [{ description: "Images", accept: { "image/*": [".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff"] } }], excludeAcceptAllOption: false, startIn: "pictures" }`; the file input, with `.jpg,.jpeg,.png,.bmp,.tif,.tiff`. Cancel in the picker leaves the field empty and writes no path.
+- **OK** writes the real app's keys: `canvas\foreground\useColor=false`, `canvas\foreground\wallpaper=/files/data/picked/<id>/page-stripes.png`, and the same for the background. The real app wrote `useColor=false` and `C:/Users/…/tests/fixtures/wallpapers/page-stripes.png`.
+- **The next visit:** the two images are put back before the app starts ("[js] picked files put back: …"), and the page and the background look the same as before the reload.
+- No error in the page. Regression on the new build: `npm test` (353 passed), `file-menu.mjs` 33 of 33 (File > Open, Open recent), `check-save.mjs` 33 of 33, `preferences.mjs` 8 of 8. The app was built once (`MEM_LIMIT=3g MEM_SWAP_LIMIT=10g JOBS=2`, `memory-guard.ps1` at 500 MB, `docker exit 0`).
+
+What is different, or not done:
+
+- **The app's own eight images are not offered [run].** The real dialog opens in the app's wallpapers folder, where `background1.png` and `paper1.png` to `paper7.png` are one click away. A browser's picker shows only the computer's folders: the web's starts in Pictures, and the user can pick these images only if they have them as files. Offering them would need something the real app does not have (the images on the site and a list of them on the page). A point for the user ("Exceções a confirmar" in `docs/PARIDADE.md`).
+- **The dialog's title [run].** The real dialog says "Choose notepaper" or "Choose background wallpaper"; a browser's picker takes no title.
+- **The path shown [run].** The field shows the web's own path (`/files/data/picked/<id>/paper5.png`), not a path of the computer: a page can't know where the file was.
+- **A copy, not the file.** The real app reads the file again at each start, so a change to the file on the disk shows at the next start; the web keeps the copy made when the file was picked.
+- **Not compared:** touch, Firefox and Safari (the file input), an image larger than a few hundred KB, and the other file fields that now go the same way (Score's default style files, Import's style file), whose effect belongs to item 2e3.
 
 ### Known defects
 

@@ -59,9 +59,28 @@ static void writeForDirectReaders(const std::string& path, const ByteArray& data
 }
 
 #ifdef Q_OS_WASM
-static void openFileDialog(const emscripten::val& callback)
+//! parity overlay (item 2e2b2): File > Open asks for a score (ProjectActionsController::selectScoreOpeningFile, the
+//! only caller on the desktop until then); any other file (an image for the page or the background in Preferences >
+//! Appearance, through FilePicker) is picked and kept by the page by its own rules (distr/keptpicks.js), and must not
+//! remove the score opened before, nor be removed by the next File > Open.
+static bool isScoreFilter(const std::vector<std::string>& filter)
 {
-    emscripten::val::module_property("openFileDialog")(callback);
+    for (const std::string& f : filter) {
+        if (f.find("*.mscz") != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void openFileDialog(const emscripten::val& callback, const std::vector<std::string>& filter)
+{
+    //! parity overlay (item 2e2b2): the page is given the filter ("Images (*.jpg *.png)", "All (*)"), for its picker
+    emscripten::val filters = emscripten::val::array();
+    for (const std::string& f : filter) {
+        filters.call<void>("push", emscripten::val(f));
+    }
+    emscripten::val::module_property("openFileDialog")(callback, filters);
 }
 
 static bool isUint8Array(const emscripten::val& v)
@@ -186,13 +205,15 @@ async::Promise<io::path_t> WebInteractive::selectOpeningFile(const std::string& 
             return reject((int)Ret::Code::InternalError, "Opening file already open");
         }
 
-        if (!g_fileOpenData.lastOpenedFileName.empty()) {
+        const bool forScore = isScoreFilter(filter);
+
+        if (forScore && !g_fileOpenData.lastOpenedFileName.empty()) {
             io::File::remove(g_fileOpenData.lastOpenedFileName);
             QFile::remove(QString::fromStdString(g_fileOpenData.lastOpenedFileName));
             g_fileOpenData.lastOpenedFileName.clear();
         }
 
-        g_fileOpenData.callback = [resolve, reject](const std::string& fileName, const ByteArray& data) {
+        g_fileOpenData.callback = [resolve, reject, forScore](const std::string& fileName, const ByteArray& data) {
             if (fileName.empty()) {
                 g_fileOpenData.callback = nullptr;
                 (void)reject((int)Ret::Code::Cancel, "Cancel");
@@ -202,7 +223,9 @@ async::Promise<io::path_t> WebInteractive::selectOpeningFile(const std::string& 
             //! parity overlay: a full path is the page's own, for a file it keeps a handle for (Open recent)
             std::string fullFN = fileName.rfind('/', 0) == 0 ? fileName : "/interactive/" + fileName;
 
-            g_fileOpenData.lastOpenedFileName = fullFN;
+            if (forScore) {
+                g_fileOpenData.lastOpenedFileName = fullFN;
+            }
 
             //! NOTE Write to mem FS
             io::File::writeFile(fullFN, data);
@@ -213,7 +236,7 @@ async::Promise<io::path_t> WebInteractive::selectOpeningFile(const std::string& 
             g_fileOpenData.callback = nullptr;
         };
 
-        openFileDialog(emscripten::val::module_property("onFileSelected"));
+        openFileDialog(emscripten::val::module_property("onFileSelected"), filter);
 
         return async::Promise<io::path_t>::Result::unchecked();
     }, async::PromiseType::AsyncByBody);

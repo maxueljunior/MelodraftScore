@@ -68,6 +68,7 @@
       import { RECENT_FILES_JSON, baseName, createKeptScores, openIndexedDbStore, readKeptFile, recentPathsFromJson } from './distr/keptscores.js';
       import { STORAGE_PREFIX } from './distr/keptfiles.js';
       import { createAutoSaves, openAutoSaveStore } from './distr/keptautosave.js';
+      import { isScoreFilter, pickFile } from './distr/keptpicks.js';
       import { createExporter, exportStatus } from './distr/exportfiles.js';
       import { createPrinter, printFileName } from './distr/printscore.js';
       import { installKeyBase } from './distr/keybase.js';
@@ -612,8 +613,44 @@
           window.close();
         };
 
+        // A file for a field of the app, by the field's folder button (FilePicker): in Preferences > Appearance, the
+        // image of the page or of the background (item 2e2b2). The browser's picker, with the field's filter; the file
+        // is kept between visits (keptpicks.js) under the path the app is given, which its settings keep.
+        const pickWithInputFor = (accept) => new Promise((resolve) => {
+          const input = document.createElement('input');
+          input.type = 'file';
+          input.hidden = true;
+          if (accept.length) input.accept = accept.join(',');
+          const done = (chosen) => {
+            input.remove();
+            resolve(chosen);
+          };
+          input.addEventListener('change', () => done(input.files[0] ?? null));
+          input.addEventListener('cancel', () => done(null));
+          document.body.append(input);
+          input.click();
+        });
+        async function pickForApp(callback, filters) {
+          const picked = await pickFile({ win: window, filters, pickWithInput: pickWithInputFor }).catch((e) => {
+            console.error(e);
+            return null;
+          });
+          if (!picked) {
+            callback('', new Uint8Array(0));
+            return;
+          }
+          const data = new Uint8Array(await picked.file.arrayBuffer());
+          const path = await Module.parityPickedFiles.keep(picked.file);
+          console.log(`[js] picked for the app: ${picked.file.name}, ${data.length} bytes, as ${path}`);
+          callback(path, data);
+        }
+
         // File > Open inside the app. The app expects an empty name when the user cancels.
-        window.muapi.Module.openFileDialog = async (callback) => {
+        window.muapi.Module.openFileDialog = async (callback, filters) => {
+          if (!isScoreFilter(filters)) {
+            await pickForApp(callback, filters);
+            return;
+          }
           if (openInNewTabIfBusy()) {
             callback('', new Uint8Array(0));
             return;

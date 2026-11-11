@@ -1,7 +1,8 @@
 import config from "./config.js";
 import qtLoad from "./qtloader.js";
 import AudioDriver from "./audiodriver.js";
-import { forgetOldFetchCopies, keepFiles, restoreKeptFiles } from "./keptfiles.js";
+import { STORAGE_PREFIX, forgetOldFetchCopies, keepFiles, restoreKeptFiles } from "./keptfiles.js";
+import { createPickedFiles, openPickedStore, writePicked } from "./keptpicks.js";
 import { createUserSoundFonts, openIndexedDbStore, userSoundFontName, userSoundFontUrl } from "./usersoundfonts.js";
 import { fetchLocaleFiles, writeLocaleFiles } from "./localefiles.js";
 
@@ -58,6 +59,39 @@ async function setupLocaleFiles(Module)
         } catch (error) {
             console.error("[js] could not write the locale files:", error);
         }
+    });
+}
+
+// parity overlay (item 2e2b2): the files the user picked for a field of the app (keptpicks.js), such as the image
+// of the page in Preferences > Appearance. Read from IndexedDB before the app is loaded, and written into the file
+// system before main(), where the path kept in MuseScore4.ini finds them, as on the desktop.
+const SETTINGS_FILE = "/home/web_user/.config/MuseScore/MuseScore4.ini";
+
+async function setupPickedFiles(Module)
+{
+    let store;
+    try {
+        store = openPickedStore();
+    } catch (error) {
+        store = { list: async () => [], put: async () => { throw error; }, delete: async () => {} };
+    }
+    const picked = createPickedFiles({
+        store: store,
+        settingsText: () => {
+            try {
+                return globalThis.localStorage?.getItem(STORAGE_PREFIX + SETTINGS_FILE) ?? "";
+            } catch (error) {
+                return "";
+            }
+        },
+    });
+    Module.parityPickedFiles = picked;
+    const files = await picked.load();
+
+    Module.preRun = Module.preRun || [];
+    Module.preRun.push(function(instance) {
+        const written = writePicked(instance.FS, files);
+        console.log("[js] picked files put back:", written.length ? written.join(", ") : "none");
     });
 }
 
@@ -352,6 +386,7 @@ const MuImpl = {
         setupKeptFiles(this.Module);
         setupUserSoundFonts(this.Module);
         await setupLocaleFiles(this.Module);
+        await setupPickedFiles(this.Module);
 
         this.Module = await qtLoad(this.Module);
         console.info("STEP 0.3: End load main module")
