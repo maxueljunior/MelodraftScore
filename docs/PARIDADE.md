@@ -13,7 +13,7 @@ Este arquivo é o ponto de partida de toda sessão e de todo agente. Para o trab
 3. **Uma disposição própria para celular** (1 a 2 meses, item 6): só se escrever música no celular importar. Sem ela, o celular serve para abrir, tocar e corrigir.
 4. **O que já espera o usuário:** o endereço do repositório público para o `source.html` (3f), as exceções ainda não aceitas (2h, Muse Hub e publicação online; os três pontos do nome em "Exceções a confirmar") e o domínio.
 
-Se o usuário só disser "continue", siga a opção 1, na ordem dela.
+**Decisão do usuário em 2026-11-10: a opção 1, seguir a paridade na versão WebAssembly, na ordem dela.** O modo automático volta a andar: o próximo item é o **salvamento automático (parte do 2e3)**, com as duas correções já achadas (os menus no celular de 360 px e a barra de status numa tela estreita) no primeiro build; depois 2e2, o resto do 2e3, 2e4, 2e5, 2g e 2i. As opções 2, 3 e 4 continuam abertas, sem data.
 
 **Fase anterior, definida pelo dono do projeto em 2026-11-05: um protótipo para validar a ideia.** A ideia é usar o MuseScore de qualquer lugar, pelo navegador, e tem que ser o mesmo app, com as mesmas funções. Por isso o trabalho vai para a **versão WebAssembly**. A versão com Verovio fica parada, sem ser apagada; o próximo item dela seria os modos de inserção e por duração (`docs/note-input-plan.md`, "Not done yet").
 
