@@ -1,9 +1,12 @@
-// Item 2f5 (touch): the touch bar under the score (the note letters, the arrows, Esc and Undo), for writing
+// Item 2f5 (touch): the touch bar under the score (the note letters, the arrows, Esc, Undo and, since item 5h,
+// Redo), for writing
 // without a physical keyboard. In real Chrome: a desktop window with a mouse (no bar; with ?touchbar=1, the
 // bar clicked with the mouse), the iPhone and the iPad of item 6 (touch events through DevTools). The same
 // flow as keys/editor/touchbar-real.txt, whose file the real app saved with the same keys from its keyboard
 // (tests/fixtures/editor/real-touchbar.mscz), is done with the bar's keys, and the saved scores are compared
-// with it. Keeps screenshots and saved scores in <outDir>. Expects `npm run dev:wasm` on port 8091.
+// with it. Item 5h: a second flow with Undo and Redo on the bar (keys/editor/touchbar-redo-real.txt, where the
+// real app got Ctrl+Z and Ctrl+Y from its keyboard; tests/fixtures/editor/real-touchbar-redo.mscz), on the desktop
+// and on the iPhone. Keeps screenshots and saved scores in <outDir>. Expects `npm run dev:wasm` on port 8091.
 // Usage: node tools/engine-probe/keys/touchbar-check.mjs <outDir> [explore <device> [query]]
 import { chromium } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
@@ -14,6 +17,7 @@ const outDir = resolve(process.argv[2] ?? '.cache/touchbar-check');
 mkdirSync(outDir, { recursive: true });
 const SCORE = resolve('tests/fixtures/editor/real-wizard.mscz');
 const REAL = resolve('tests/fixtures/editor/real-touchbar.mscz');
+const REAL_REDO = resolve('tests/fixtures/editor/real-touchbar-redo.mscz');
 const BASE = 'http://localhost:8091/';
 
 const results = [];
@@ -128,8 +132,8 @@ function contents(path) {
   }
   return out;
 }
-function sameAsReal(path) {
-  const real = contents(REAL);
+function sameAsReal(path, realPath = REAL) {
+  const real = contents(realPath);
   const web = contents(path);
   const differ = [...new Set([...Object.keys(real), ...Object.keys(web)])].filter((f) => real[f] !== web[f]);
   return { same: differ.length === 0, differ };
@@ -170,35 +174,41 @@ if (process.argv[3] === 'explore') {
 
 // The places of the bar's keys, in CSS pixels. The bar lies under the score, above the status bar, across the
 // score's width; its keys are 36 x 30 in the app's units, 4 apart, the three groups 12 apart; one row, centred,
-// when they fit, else the letters on a first row and the rest on a second (WebTouchBar.qml).
+// when they fit, else the letters on a first row and the rest on a second (WebTouchBar.qml; since item 5h, on two
+// rows Esc is not wider and the groups are 6 apart).
 // Desktop 1600×1000 with ?touchbar=1, scale 1: the score from x 300 (the left panels), the bar from y 932.
 const DESKTOP_KEYS = {
-  C: [688, 952], D: [728, 952], E: [768, 952], F: [808, 952], G: [848, 952], A: [888, 952], B: [928, 952],
-  Left: [976, 952], Up: [1016, 952], Down: [1056, 952], Right: [1096, 952], Esc: [1150, 952], Undo: [1196, 952],
+  C: [668, 952], D: [708, 952], E: [748, 952], F: [788, 952], G: [828, 952], A: [868, 952], B: [908, 952],
+  Left: [956, 952], Up: [996, 952], Down: [1036, 952], Right: [1076, 952], Esc: [1130, 952], Undo: [1176, 952], Redo: [1216, 952],
 };
 // iPhone 393×852 at 1.2, the page bar 44: two rows, at y 744 and 794, from x 8 (in the app's units)
 const PHONE_KEYS = {
   C: [31, 744], D: [79, 744], E: [127, 744], F: [175, 744], G: [223, 744], A: [271, 744], B: [319, 744],
-  Left: [31, 794], Up: [79, 794], Down: [127, 794], Right: [175, 794], Esc: [240, 794], Undo: [295, 794],
+  Left: [31, 794], Up: [79, 794], Down: [127, 794], Right: [175, 794], Esc: [226, 794], Undo: [274, 794], Redo: [322, 794],
 };
 // iPhone: the first rest of the Flute, the note input button and the quarter of the note input bar
 const PHONE = { rest: [209, 406], noteInput: [25, 152], quarter: [290, 152] };
-// iPad 820×1180 at 1.4: one row at y 1113, from x 18 (C) to 754 (Undo)
+// iPad 820×1180 at 1.4: one row at y 1113, from x 18 (C) to about 795 (Redo)
 const TABLET_ROW = [1100, 1126];
 const TABLET = {
   left: (img) => dark(img, [20, TABLET_ROW[0], 330, TABLET_ROW[1]]),
   right: (img) => dark(img, [560, TABLET_ROW[0], 790, TABLET_ROW[1]]),
   oneRow: (img) => TABLET.left(img) > 150 && TABLET.right(img) > 80,
-  detail: (img) => `${TABLET.left(img)} dark pixels at the letters, ${TABLET.right(img)} at the arrows, Esc and Undo, on one row`,
+  detail: (img) => `${TABLET.left(img)} dark pixels at the letters, ${TABLET.right(img)} at the arrows, Esc, Undo and Redo, on one row`,
 };
 // The flow of keys/editor/touchbar-real.txt after N and 5, key for key: C D E F G A B, Up, Left, Left, Down,
 // Esc, Ctrl+Z, Right, Up, A, Esc, Esc
 const FLOW = ['C', 'D', 'E', 'F', 'G', 'A', 'B', 'Up', 'Left', 'Left', 'Down', 'Esc', 'Undo', 'Right', 'Up', 'A', 'Esc', 'Esc'];
-const FLOW_LOGGED = FLOW.map((k) => ({ Esc: 'Esc', Undo: 'Ctrl+Z' })[k] ?? k);
+const LOGGED = { Esc: 'Esc', Undo: 'Ctrl+Z', Redo: 'Ctrl+Shift+Z' };
+const FLOW_LOGGED = FLOW.map((k) => LOGGED[k] ?? k);
+// Item 5h, the flow of keys/editor/touchbar-redo-real.txt after N and 5: C D E F G A B, Undo, Undo, Redo, Esc,
+// Undo, Undo, Undo, Redo, Redo, Up, Esc, Esc (the real app: Ctrl+Z and Ctrl+Y; the bar's Redo is Ctrl+Shift+Z)
+const REDO_FLOW = ['C', 'D', 'E', 'F', 'G', 'A', 'B', 'Undo', 'Undo', 'Redo', 'Esc', 'Undo', 'Undo', 'Undo', 'Redo', 'Redo', 'Up', 'Esc', 'Esc'];
+const REDO_FLOW_LOGGED = REDO_FLOW.map((k) => LOGGED[k] ?? k);
 
-async function runFlow(s, keys) {
+async function runFlow(s, keys, flow = FLOW) {
   const from = s.log.length;
-  for (const k of FLOW) await s.press(keys[k], k === 'Esc' || k === 'Undo' ? 700 : 400);
+  for (const k of flow) await s.press(keys[k], k === 'Esc' || k === 'Undo' || k === 'Redo' ? 700 : 400);
   return s.barKeys(from);
 }
 
@@ -245,14 +255,31 @@ try {
     await s.close();
   }
 
+  // 2b. Item 5h: Undo and Redo on the bar, clicked with the mouse, against the real app's Ctrl+Z and Ctrl+Y
+  {
+    const s = await session('desktop', 'touchbar=1');
+    await s.open();
+    await s.press([721, 375]);
+    await s.key('n');
+    await s.key('5');
+    const logged = await runFlow(s, DESKTOP_KEYS, REDO_FLOW);
+    await s.shot('04-redo-flow');
+    check('desktop ?touchbar=1: Redo on the bar is Ctrl+Shift+Z, each click pressed its key once', logged.join(' ') === REDO_FLOW_LOGGED.join(' '), logged.join(' '));
+    const saved = await s.save('redo-flow');
+    const cmp = sameAsReal(saved, REAL_REDO);
+    check("desktop ?touchbar=1: after Undo and Redo on the bar the saved score is the real app's (Ctrl+Z, Ctrl+Y)", cmp.same, cmp.differ.join(', ') || pitches(saved).join(','));
+    check('desktop ?touchbar=1 (Redo): no page error', s.errors.length === 0, s.errors.join('; '));
+    await s.close();
+  }
+
   // 3. iPhone in portrait: scale 1.2, the bar on two rows, every step by a finger (no keyboard but Ctrl+S)
   {
     const s = await session('phone');
     await s.open();
     check('phone: the touch bar is shown (NOTAVIA_TOUCH_BAR=1)', s.log.includes('[js] touch bar: shown') && (await s.env()) === '1');
     const start = await s.shot('01-start');
-    check('phone: the bar on two rows: the letters, then the arrows, Esc and Undo', dark(start, [10, 730, 340, 758]) > 150 && dark(start, [10, 780, 320, 808]) > 150,
-      `${dark(start, [10, 730, 340, 758])} and ${dark(start, [10, 780, 320, 808])} dark pixels`);
+    check('phone: the bar on two rows: the letters, then the arrows, Esc, Undo and Redo', dark(start, [10, 730, 340, 758]) > 150 && dark(start, [10, 780, 320, 808]) > 150 && dark(start, [306, 780, 338, 808]) > 20,
+      `${dark(start, [10, 730, 340, 758])} and ${dark(start, [10, 780, 320, 808])} dark pixels, ${dark(start, [306, 780, 338, 808])} at Redo`);
     await s.press(PHONE.rest, 900);
     await s.press(PHONE.noteInput, 900);
     await s.press(PHONE.quarter, 900);
@@ -263,6 +290,23 @@ try {
     const cmp = sameAsReal(saved);
     check("phone: the score written by taps alone is the real app's, written with its keyboard", cmp.same, cmp.differ.join(', ') || pitches(saved).join(','));
     check('phone: no page error', s.errors.length === 0, s.errors.join('; '));
+    await s.close();
+  }
+
+  // 3b. Item 5h: the Undo and Redo flow on the iPhone, every step by a finger
+  {
+    const s = await session('phone');
+    await s.open();
+    await s.press(PHONE.rest, 900);
+    await s.press(PHONE.noteInput, 900);
+    await s.press(PHONE.quarter, 900);
+    const logged = await runFlow(s, PHONE_KEYS, REDO_FLOW);
+    await s.shot('04-redo-flow');
+    check('phone: each tap on Undo and Redo pressed its key once', logged.join(' ') === REDO_FLOW_LOGGED.join(' '), logged.join(' '));
+    const saved = await s.save('redo-flow');
+    const cmp = sameAsReal(saved, REAL_REDO);
+    check("phone: after Undo and Redo by taps the saved score is the real app's (Ctrl+Z, Ctrl+Y)", cmp.same, cmp.differ.join(', ') || pitches(saved).join(','));
+    check('phone (Redo): no page error', s.errors.length === 0, s.errors.join('; '));
     await s.close();
   }
 

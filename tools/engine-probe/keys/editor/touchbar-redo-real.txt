@@ -1,0 +1,1 @@
+click:834,461 wait:300 key:n type:5 type:cdefgab wait:300 key:ctrl+z wait:300 key:ctrl+z wait:300 key:ctrl+y wait:300 key:esc wait:300 key:ctrl+z wait:300 key:ctrl+z wait:300 key:ctrl+z wait:300 key:ctrl+y wait:300 key:ctrl+y wait:300 key:up key:esc key:esc wait:500 shot:touchbar-redo key:ctrl+s wait:3000

@@ -50,7 +50,8 @@ const DEVICES = {
     page2AtEnd: [['tap', 399, 626], ['ime', 'Notavia'], ['tap', 210, 418], ['check', 'tempo popup'], ['tap', 81, 581], ['tap', 600, 240]],
     page2AtStart: [['tap', 233, 418], ['check', 'key popup'], ['tap', 367, 700], ['tap', 300, 240], ['tap', 420, 626], ['focus', 'title'], ['ime', 'Tablet test']],
     firstRest: [205, 448], pencil: [31, 180], quarter: [364, 180],
-    barY: 1107, barKeys: { C: 39, D: 97, E: 155, F: 213, Esc: 714, Undo: 783 },
+    // Since item 5h the bar ends with Redo: on one row the keys are 32 wide here (48 px), and the row is longer
+    barY: 1107, barKeys: { C: 38, D: 92, E: 146, F: 200, Esc: 665, Undo: 728, Redo: 782 },
     firstNote: [186, 451], drawer: [80, 291], dynamics: [104, 635], mf: [395, 680], outside: [650, 700],
     lyrics: [['tap', 44, 1006]],
     // The top row (Parts, Mixer, playback) scrolls sideways upright (item 2f3): the play button is past the edge
@@ -73,7 +74,7 @@ const DEVICES = {
       ['check', 'tempo popup'], ['tap', 596, 500], ['tap', 300, 152], ['shot', '04-page2'], ['pan', 'end'], ['pan', 'end', 'y', 382],
       ['dark', 'the dialog, lower than its content, moves up under a finger: Lyricist and Copyright on page 2', [398, 385, 470, 410], 40]],
     firstRest: [356, 448], pencil: [31, 180], quarter: [364, 180],
-    barY: 747, barKeys: { C: 209, D: 268, E: 328, F: 388, Esc: 901, Undo: 970 },
+    barY: 747, barKeys: { C: 179, D: 239, E: 299, F: 359, Esc: 872, Undo: 941, Redo: 1001 },
     firstNote: [337, 451], drawer: [80, 291], dynamics: [104, 635], mf: [395, 579], outside: [900, 500],
     // On its side the Text submenu is taller than the screen: a finger scrolls it to Lyrics
     lyrics: [['swipe', 770, 600, 770, 250], ['tap', 611, 646]],
@@ -97,7 +98,8 @@ const DEVICES = {
       ['tap', 300, 541], ['focus', 'title'], ['ime', 'Tablet test'], ['pan', 'end'], ['tap', 300, 541], ['ime', 'Notavia'],
       ['tap', 120, 340], ['check', 'tempo popup'], ['tap', 81, 502], ['tap', 300, 160], ['shot', '04-page2']],
     firstRest: [205, 448], pencil: [31, 180], quarter: [364, 180],
-    barY: 888, barY2: 951, bar2: ['Esc', 'Undo'], barKeys: { C: 39, D: 98, E: 158, F: 218, Esc: 299, Undo: 369 },
+    // Since item 5h, on two rows Esc is as wide as the other keys and the groups are 6 apart (WebTouchBar.qml)
+    barY: 888, barY2: 951, bar2: ['Esc', 'Undo', 'Redo'], barKeys: { C: 39, D: 98, E: 158, F: 218, Esc: 282, Undo: 342, Redo: 402 },
     firstNote: [184, 453], drawer: [80, 291], dynamics: [104, 635], mf: [395, 680], outside: [550, 700],
     lyrics: [['tap', 44, 869]],
     // Since item 5g the row ends with Undo and Redo: at its end the play button is past the left edge, so a slide back
@@ -122,7 +124,7 @@ const DEVICES = {
       ['tap', 415, 337], ['check', 'tempo popup'], ['tap', 398, 368], ['tap', 300, 152], ['shot', '04-page2'], ['pan', 'end', 'y', 226],
       ['dark', 'the dialog, lower than its content, moves up under a finger: Lyricist and Copyright on page 2', [242, 200, 320, 230], 40]],
     firstRest: [277, 448], pencil: [31, 180], quarter: [364, 180],
-    barY: 567, barKeys: { C: 131, D: 191, E: 251, F: 311, Esc: 823, Undo: 893 },
+    barY: 567, barKeys: { C: 101, D: 161, E: 221, F: 281, Esc: 794, Undo: 863, Redo: 923 },
     firstNote: [259, 453], drawer: [80, 291], toDynamics: [['slide', 200, 560, 200, 330], ['dark', 'the list of palettes scrolls under a finger (a drag on the headers): Dynamics comes into the drawer', [60, 424, 150, 446], 40]],
     // Opened, Dynamics is brought up to the top of the list (the tag's positionViewAtIndex), its cells under it
     dynamics: [104, 434], mf: [395, 409], outside: [900, 450],
@@ -153,7 +155,7 @@ const DEVICES = {
       ['slide', 60, 160, 320, 160], ['tap', 100, 340], ['check', 'tempo popup'], ['tap', 81, 500], ['tap', 200, 160], ['shot', '04-page2'],
       ['pan', 'end'], ['pan', 'end', 'y']],
     firstRest: [198, 448], pencil: [31, 180], quarter: [364, 180],
-    barY: 717, barY2: 780, bar2: ['Esc', 'Undo'], barKeys: { C: 36, D: 88, E: 140, F: 193, Esc: 266, Undo: 328 },
+    barY: 717, barY2: 780, bar2: ['Esc', 'Undo', 'Redo'], barKeys: { C: 36, D: 88, E: 140, F: 193, Esc: 248, Undo: 301, Redo: 353 },
     firstNote: [185, 451], drawer: [60, 291], dynamics: [104, 635], mf: [47, 611], outside: [360, 500],
     lyrics: [['swipe', 200, 700, 200, 250], ['swipe', 200, 700, 200, 250], ['tap', 44, 679]],
     play: [['swipe', 380, 112, 20, 112], ['swipe', 380, 112, 20, 112], ['tap', 207, 112]], playButton: [207, 112],
@@ -172,7 +174,7 @@ DEVICES.phone360 = {
   toFlute: [['slide', 300, 160, 40, 160]],
   addInstrument: [['slide', 300, 160, 40, 160], ['slide', 300, 160, 40, 160], ['tap', 180, 558], ['slide', 300, 160, 100, 160]],
   nextAtEnd: [50, 724], doneAtEnd: [207, 724],
-  barY: 665, barY2: 728, barKeys: { C: 33, D: 81, E: 129, F: 177, Esc: 240, Undo: 300 },
+  barY: 665, barY2: 728, barKeys: { C: 33, D: 81, E: 129, F: 177, Esc: 228, Undo: 276, Redo: 324 },
   // The key signatures' popup is held 52 px higher by the page's lower edge
   page2: DEVICES.phone.page2.map((step) => (step[0] === 'slide' && step[2] === 740 ? ['slide', 300, 688, 100, 688]
     : step[0] === 'tap' && step[1] === 193 && step[2] === 620 ? ['tap', 193, 568] : step)),
@@ -466,8 +468,8 @@ async function flow(name) {
   check(label("the page bar's buttons are 44 px high"), bar.length > 0 && bar.every((h) => h >= 44), bar.join(', '));
   const start = await s.shot('01-start');
   const keyH = runLength(start, d.barKey, true);
-  const [undoX, undoY] = barKey('Undo');
-  const rows = d.barY2 ? 'two rows (the letters, then the arrows, Esc and Undo)' : 'one row';
+  const [undoX, undoY] = barKey('Redo');
+  const rows = d.barY2 ? 'two rows (the letters, then the arrows, Esc, Undo and Redo)' : 'one row';
   check(label(`the touch bar is on ${rows}, its keys 44 px or more high`), dark(start, [0, d.barY - 10, W / 3, d.barY + 10]) > 100 && dark(start, [undoX - 20, undoY - 10, undoX + 20, undoY + 10]) > 20 && keyH >= 44,
     `key ${keyH} px`);
 

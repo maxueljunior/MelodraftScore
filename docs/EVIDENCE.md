@@ -2047,6 +2047,27 @@ What is different, or not compared:
 - **Not compared:** a Mac (the web keeps what Qt for WebAssembly gives there), Linux, Firefox and Safari, a mouse with a free-spinning or high-resolution wheel, Windows' "lines to scroll" set to something other than 3, and the other places that scroll with the wheel (palettes, lists, the Timeline, the piano keyboard), which go through Qt Quick, not through this function.
 - **The layout of the top row** is still the web's own (Notation and Dev tabs at the left, the toolbars packed after them); only the Undo and Redo buttons moved to the right edge, where the real app has them.
 
+### Redo on the touch bar, beside Undo (2026-11-11, item 5h)
+
+**Status: the touch bar (item 2f5, touch screens only) now ends with Redo, beside Undo. Pressing it runs the real app's `redo`, as the bar's Undo runs `undo`. After undoing and redoing on the bar, the saved score is the same as the real app's after Ctrl+Z and Ctrl+Y.** This is an exception the user accepted on 2026-11-11, after item 5g. The real app has no touch bar at all. On a touch screen, the top row's Undo and Redo buttons (item 5g) can scroll out of sight, and the bar had Undo but no Redo. One build (`build-redo2`, `docker exit 0`, `PRECOMPRESS=0`, then `precompress.mjs` alone). A first build was stopped before the link to fold in a layout change.
+
+**What the real app does [read in the tag].** `action://redo` (`applicationuiactions.cpp`, "Redo", icon `REDO`) dispatches `action://notation/redo`. Its shortcut is the standard key Redo (`<std>12</std>` in `shortcuts.xml`, `shortcuts_mac.xml` and `shortcuts_azerty.xml`), which Qt expands to Ctrl+Y and Ctrl+Shift+Z on Windows and to Command+Shift+Z on a Mac. The web expands it the same way, and both Ctrl+Y and Ctrl+Shift+Z already worked from a keyboard (`keys/scenarios.json`, `redo-ctrl-y` and `redo-ctrl-shift-z`).
+
+**The change [built, run].** In `overlay/src/web/appshell/qml/WebTouchBar.qml`, a Redo key (icon `REDO`) sits after Undo. Like every key of the bar, it is the keyboard's key (`WebTouchBarModel::pressKey`): Ctrl+Shift+Z, the one binding of `redo` on every system (Qt's Control is Command on a Mac or an iPad). On one row the keys narrow so the longer row still fits: 32 units (48 px) on an iPad upright, where they were 35, and never below 30. On two rows (phones, the Android tablet upright), the second row (four arrows, Esc, Undo, Redo) is now as long as the first. To fit it without a third row or narrower keys, Esc is not wider there and the groups are 6 apart. The rows stay 12 apart, the keys keep their widths (31 units, 46 px, on an iPhone; 28, 42 px, on a 360-pixel phone) and the bar keeps its height.
+
+**Compared with the real app [run].** `keys/editor/touchbar-redo-real.txt`, with `play-real.ps1` on `real-wizard.mscz`, ran from the real app's keyboard: the first rest, N, 5, C D E F G A B, Ctrl+Z, Ctrl+Z, Ctrl+Y, Esc, Ctrl+Z ×3, Ctrl+Y ×2, Up, Esc, Esc, saved (`tests/fixtures/editor/real-touchbar-redo.mscz`: C D E | F♯ G♯). The web did the same steps on the bar's keys. `keys/touchbar-check.mjs`, **22 of 22**:
+- **Desktop with `?touchbar=1`, clicked with the mouse:** the app logged `Ctrl+Shift+Z` for each Redo.
+- **iPhone emulated, by taps alone** (N and 5 from the note input bar).
+- **Result:** both saved files are the real app's (`score.mscx` and the other files the same, thumbnail aside).
+- **Earlier checks:** the item 2f5 flow and the text check still pass, and the iPad shows one row.
+
+**Regressions [run], on the same build.** **`keys/tablet-check.mjs` on all six devices: 119 of 122.** The three failures were on the 360-pixel phone. A tap on Add > Text left its submenu closed, so no lyric was typed or saved. The bar's rows passed on that phone. Run alone, the 360-pixel phone passed **20 of 20**. The bar's places in the script moved for the new key, and the "bar on its rows" check now looks at Redo, the last key: one row, keys 44 px high, on both iPads and on the Galaxy Tab on its side; two rows on the Galaxy Tab upright and on both phones. Also passing: `touch-check.mjs` 22 of 22, `npm test` (341 passed, 1 skipped) and `npm run test:e2e` (32 passed).
+
+What is different, or not compared:
+
+- **The whole bar is the web's**, Redo included (accepted exception). On a desktop with a mouse, nothing changes.
+- **Not compared:** a Mac or an iPad (Command+Shift+Z there, from the code only), Redo inside a text being edited, and WebKit and the Android emulator for this build.
+
 ### Known defects
 
 - Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). Since item 1f the playback options are kept after a reload ("Settings kept between visits").

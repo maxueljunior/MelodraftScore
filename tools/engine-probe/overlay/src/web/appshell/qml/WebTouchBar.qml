@@ -28,9 +28,10 @@ import Muse.UiComponents
 import MuseScore.AppShell 1.0
 
 //! parity overlay (item 2f5, touch): a bar of keys under the score, for writing without a physical
-//! keyboard: the note letters, the arrows, Esc and Undo. The desktop app has none; each key of the bar is
-//! the keyboard's key (WebTouchBarModel), so it does what that key does in the desktop app wherever the
-//! focus is: in note input C adds a C, Up raises the note, Esc leaves note input, Undo is Ctrl+Z.
+//! keyboard: the note letters, the arrows, Esc, Undo and (item 5h) Redo. The desktop app has none; each key
+//! of the bar is the keyboard's key (WebTouchBarModel), so it does what that key does in the desktop app
+//! wherever the focus is: in note input C adds a C, Up raises the note, Esc leaves note input, Undo is Ctrl+Z,
+//! Redo Ctrl+Shift+Z.
 //! Shown on a touch screen only (the page decides, distr/touchinput.js). Its keys don't take the focus, as
 //! a keyboard's don't.
 Rectangle {
@@ -56,29 +57,40 @@ Rectangle {
         { name: "Right", icon: IconCode.ARROW_RIGHT, key: Qt.Key_Right }
     ]
 
-    //! Ctrl+Z: Qt's Control, which is Command on a Mac or an iPad, as for the keyboard's
+    //! Ctrl+Z: Qt's Control, which is Command on a Mac or an iPad, as for the keyboard's.
+    //! Item 5h (an exception the user accepted on 2026-11-11): Redo beside Undo. The top row's Undo and Redo
+    //! (item 5g) can be scrolled out of sight on a touch screen. Redo is Ctrl+Shift+Z, the binding of the
+    //! desktop app's "redo" (std key Redo, shortcuts.xml) on every system: Windows has Ctrl+Y too, a Mac
+    //! (Command+Shift+Z) and Linux have only this one.
     readonly property var otherKeys: [
         { label: "Esc", name: "Esc", key: Qt.Key_Escape, wide: true },
-        { name: "Undo", icon: IconCode.UNDO, key: Qt.Key_Z, modifiers: Qt.ControlModifier, text: "z" }
+        { name: "Undo", icon: IconCode.UNDO, key: Qt.Key_Z, modifiers: Qt.ControlModifier, text: "z" },
+        { name: "Redo", icon: IconCode.REDO, key: Qt.Key_Z, modifiers: Qt.ControlModifier | Qt.ShiftModifier, text: "Z" }
     ]
 
-    //! 36 x 30: 54 x 45 px on a tablet (scale 1.5), 43 x 36 on a phone (1.2). On one row the bar takes 560;
+    readonly property int keyCount: letterKeys.length + arrowKeys.length + otherKeys.length
+
+    //! 36 x 30: 54 x 45 px on a tablet (scale 1.5), 43 x 36 on a phone (1.2). On one row the bar takes 600;
     //! a phone upright has 327 (393 at 1.2), where it takes two rows. Item 4a: an iPad upright has 547 (820 px
-    //! at 1.5), a little less than one row, so there the keys are narrowed (to 35, 52 px) to keep one row; never
-    //! below 30 (45 px, the tablet's criterion of 44): narrower than that, two rows of keys of 36.
-    readonly property real oneRowFixedWidth: 2 * sidePadding + 2 * groupSpacing + 10 * 4 + 12
+    //! at 1.5), a little less than one row, so there the keys are narrowed (to 32, 48 px, since Redo) to keep
+    //! one row; never below 30 (45 px, the tablet's criterion of 44): narrower than that, two rows.
+    readonly property real oneRowFixedWidth: 2 * sidePadding + 2 * 12 + (keyCount - 3) * 4 + 12
+    readonly property bool oneRow: (width - oneRowFixedWidth) / keyCount >= 30
     //! Item 4e, a phone upright at the tablet's scale (1.5): 262 (393 px), where the seven letters at 36 take 276
     //! with their spacing, and B was past the edge (and the arrows, Esc and Undo took two more rows). On two rows
     //! the keys are narrowed until the letters fit on the first: 31 (46 px) there, 28 (42 px) on a phone of 360 px.
-    readonly property real lettersRowWidth: width - 2 * sidePadding - (letterKeys.length - 1) * 4
+    //! Item 5h: with Redo the second row (four arrows, Esc, Undo, Redo) is as long as the first, so on two rows
+    //! Esc is not widened and the groups are 6 apart; the keys keep the widths they had (the second row takes
+    //! 7 keys + 26, the first 7 keys + 24). The rows stay 12 apart (the letters' bottom padding), as before.
+    readonly property real twoRowsWidth: width - 2 * sidePadding - (arrowKeys.length + otherKeys.length - 2) * 4 - 6
     readonly property real keyWidth: {
-        var fitting = (width - oneRowFixedWidth) / (letterKeys.length + arrowKeys.length + otherKeys.length)
-        if (fitting >= 30) {
+        var fitting = (width - oneRowFixedWidth) / keyCount
+        if (oneRow) {
             return Math.min(36, Math.floor(fitting))
         }
-        return Math.max(20, Math.min(36, Math.floor(lettersRowWidth / letterKeys.length)))
+        return Math.max(20, Math.min(36, Math.floor(twoRowsWidth / (arrowKeys.length + otherKeys.length))))
     }
-    readonly property real groupSpacing: 12
+    readonly property real groupSpacing: oneRow ? 12 : 6
     readonly property real sidePadding: 8
     readonly property real verticalPadding: 4
 
@@ -96,7 +108,7 @@ Rectangle {
 
     SeparatorLine { anchors.top: parent.top }
 
-    //! The three groups (letters, arrows, Esc and Undo) on one row, centred, when they fit; otherwise the
+    //! The three groups (letters, arrows, Esc, Undo and Redo) on one row, centred, when they fit; otherwise the
     //! groups that don't fit go to a second row (a phone held upright: the letters, then the rest)
     Flow {
         id: keysFlow
@@ -113,6 +125,7 @@ Rectangle {
         Row {
             id: letters
             spacing: 4
+            bottomPadding: root.oneRow ? 0 : 12 - root.groupSpacing
 
             Repeater {
                 model: root.letterKeys
@@ -162,7 +175,7 @@ Rectangle {
                 FlatButton {
                     required property var modelData
 
-                    width: modelData.wide ? root.keyWidth + 12 : root.keyWidth
+                    width: modelData.wide && root.oneRow ? root.keyWidth + 12 : root.keyWidth
                     height: ui.theme.defaultButtonSize
 
                     text: modelData.label ? modelData.label : ""
