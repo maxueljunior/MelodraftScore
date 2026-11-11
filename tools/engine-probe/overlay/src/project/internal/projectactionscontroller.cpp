@@ -358,8 +358,9 @@ Ret ProjectActionsController::openProject(const muse::io::path_t& givenPath, con
 
 #ifdef Q_OS_WASM
     //! parity overlay: the app's files live in memory and are gone after a reload; the page has the
-    //! file itself, if it kept a handle for it.
-    if (!fileSystem()->exists(actualPath)) {
+    //! file itself, if it kept a handle for it. Item 2e3: not when the page gave back the score's autosave
+    //! from a visit that ended without a save, which is read in the file's place (loadProject).
+    if (!fileSystem()->exists(actualPath) && !projectAutoSaver()->projectHasUnsavedChanges(actualPath)) {
         openFileFromPage(actualPath, displayNameOverride);
         return make_ret(Ret::Code::Ok);
     }

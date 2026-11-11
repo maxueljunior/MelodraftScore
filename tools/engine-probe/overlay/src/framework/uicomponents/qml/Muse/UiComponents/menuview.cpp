@@ -234,7 +234,10 @@ void MenuView::updateGeometry()
     //! nor to the left of its menu went to the left anyway, past the page's left edge (on an iPad upright,
     //! Add > Text showed only its shortcuts). Like the menus above, it now stays inside the screen, over the
     //! menu it comes from. A desktop screen has room on one side or the other, and never gets here.
-    if (isCascade && viewRect.left() < paddedAnchorRect.left()) {
+    //! Item 4f (a phone of 360 px): the same for a menu that is not a submenu. One wider than the page was
+    //! moved left by what did not fit at the right, past the page's left edge (File showed "ew…" for
+    //! "New…"); now it starts at the left edge, and what does not fit is at the right, where the shortcuts are.
+    if (viewRect.left() < paddedAnchorRect.left()) {
         movePos(m_globalPos.x() + paddedAnchorRect.left() - viewRect.left(), m_globalPos.y());
     }
 #endif

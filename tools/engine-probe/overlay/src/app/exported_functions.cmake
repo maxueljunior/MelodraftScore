@@ -1,4 +1,4 @@
-set(EXPORTED_FUNCTIONS "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_loadNamed,_markProjectUnsaved,_hasUnsavedChanges,_hasOpenProject,_startAudioProcessing,_addSoundFont,_exportCurrent,_userSoundFontInstalled,_dispatchAction,_forgetRecentFile,_pageSaveWritten,_renameSavedFile,_pageFullScreenChanged]")
+set(EXPORTED_FUNCTIONS "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_loadNamed,_markProjectUnsaved,_hasUnsavedChanges,_hasOpenProject,_startAudioProcessing,_addSoundFont,_exportCurrent,_userSoundFontInstalled,_dispatchAction,_forgetRecentFile,_pageSaveWritten,_renameSavedFile,_pageFullScreenChanged,_autoSaveNow,_restoreAutoSave,_askToRestoreSession]")
 
 # parity overlay: the braille tables that File > Export > Braille reads with the default settings, and the
 # tables they include (liblouis opens them with fopen, so they must be in Emscripten's file system). The

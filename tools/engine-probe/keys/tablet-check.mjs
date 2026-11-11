@@ -177,9 +177,10 @@ DEVICES.phone360 = {
     : step[0] === 'tap' && step[1] === 193 && step[2] === 620 ? ['tap', 193, 568] : step)),
   // Over the dynamic's own popup (pp p mp mf f ff, which opens over the drawer and whose margin takes a tap at y 500)
   outside: [335, 420], barKey: [20, 665],
-  // The Add menu (387 px with its shortcuts) is wider than the page and is cut 27 px at the left (a known defect
-  // at this width, docs/EVIDENCE.md, item 4f), and its Text submenu (411 px) 51 px at the right, where the
-  // shortcuts are: the edge allowed here is that much
+  // The Add menu (387 px with its shortcuts) is wider than the page, and its Text submenu (411 px) too: they are
+  // cut at the right, where the shortcuts are, by up to 51 px, and the edge allowed here is that much. Until
+  // item 2e3 the Add menu was cut 27 px at the left instead (docs/EVIDENCE.md, item 4f); now no menu may start
+  // past the left edge, on any device (the check after this one).
   edge: 64,
   // The quarter is the last button before the edge; opened, Dynamics is brought up to the top of the drawer
   quarter: [352, 180], mf: [143, 475], afterDynamic: [['tap', 335, 420]],
@@ -533,6 +534,8 @@ async function flow(name) {
   const menuH = d.menuRows ? rowPitch(sub, d.menuRows) : runLength(sub, d.menuItem, true);
   w = await s.windows();
   check(label('a tap on Add > Text opens its submenu, inside the page'), w.length === 3 && offPage(w, W, d.edge).length === 0, JSON.stringify(w));
+  // Item 2e3 (found in 4f): a menu wider than the page starts at its left edge (16 px is the window's own margin)
+  check(label('no menu starts past the page\'s left edge'), w.every(([x]) => x >= -16), JSON.stringify(w));
   check(label('a menu item is 44 px or more high'), menuH >= 44, `${menuH} px`);
   await run(d.lyrics);
   await s.page.waitForTimeout(600);

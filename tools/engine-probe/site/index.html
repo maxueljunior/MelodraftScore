@@ -67,6 +67,7 @@
       import createMuApi from './distr/muapi.js';
       import { RECENT_FILES_JSON, baseName, createKeptScores, openIndexedDbStore, readKeptFile, recentPathsFromJson } from './distr/keptscores.js';
       import { STORAGE_PREFIX } from './distr/keptfiles.js';
+      import { createAutoSaves, openAutoSaveStore } from './distr/keptautosave.js';
       import { createExporter, exportStatus } from './distr/exportfiles.js';
       import { createPrinter, printFileName } from './distr/printscore.js';
       import { installKeyBase } from './distr/keybase.js';
@@ -159,6 +160,24 @@
       const startWithNew = startArgs.has('new');
       const startWithFile = startArgs.get('open');
       if (startWithNew || startWithFile) history.replaceState(null, '', window.location.pathname);
+
+      // Autosave (item 2e3, keptautosave.js): the app's autosave of this tab's score, kept in IndexedDB, and
+      // one left by a tab that ended without its score being saved or closed (the page was closed or loaded
+      // again, or the system ended it). The app asks whether to restore that one, as the desktop asks after
+      // it quit unexpectedly; a tab opened for File > New or for a recent file doesn't, as the desktop asks
+      // only in its first window.
+      let autoSaveStore;
+      try {
+        autoSaveStore = openAutoSaveStore();
+      } catch (e) {
+        autoSaveStore = { list: async () => [], put: async () => { throw e; }, delete: async () => {} };
+      }
+      const autoSaves = createAutoSaves({ store: autoSaveStore, locks: navigator.locks });
+      const sessionToRestore = (startWithNew || startWithFile) ? null : await autoSaves.claim().catch((e) => {
+        console.warn('[js] no autosave to restore:', e);
+        return null;
+      });
+      console.log(`[js] autosave left by an earlier visit: ${sessionToRestore ? `${sessionToRestore.path} (${sessionToRestore.data.length} bytes)` : 'none'}`);
       const soundFontFile = document.querySelector('#sound-font-file');
 
       // The real app installs a .sf2 or .sf3 dropped on its window into its SoundFonts folder, after
@@ -427,6 +446,7 @@
             setTimeout(() => {
               if (startWithNew) window.muapi.Module.ccall('dispatchAction', null, ['string'], ['file-new']);
               else if (startWithFile) openKept(startWithFile, { ask: false });
+              else if (sessionToRestore) window.muapi.Module._askToRestoreSession();
             }, 500);
           },
           onExit: (exitData) => {
@@ -453,6 +473,48 @@
             status.textContent = handle ? baseName(path) : name;
           }
         };
+
+        // Autosave (item 2e3). The app wrote its autosave (data), or removed it (null): the score was saved
+        // or closed. The page keeps the copy that outlives it.
+        Module.onAutoSaveChanged = (data, path, projectPath, name) => {
+          console.log(`[js] autosave ${data ? `kept: ${path}, ${data.length} bytes` : `let go: ${path}`}`);
+          if (data) autoSaves.keep(data, path, projectPath, name);
+          else autoSaves.drop();
+        };
+
+        // The answer to "The previous session quit unexpectedly. Do you want to restore the session?". Yes:
+        // the autosave goes back to where the app wrote it, and the app opens the score from it, unsaved,
+        // under the path it had. A score that came from a file saves to that file again; the browser asks
+        // before it lets the page write to a file of an earlier visit, and asks only during a click, so it
+        // is asked now, during the click on Yes. No: the autosave is let go, as the desktop removes it.
+        Module.onRestoreSessionAnswer = (yes) => {
+          if (!yes || !sessionToRestore) {
+            autoSaves.discard();
+            focusScore();
+            return;
+          }
+          const kept = keptScores.get(sessionToRestore.projectPath);
+          try {
+            kept?.requestPermission?.({ mode: 'readwrite' })?.catch?.(() => {});
+          } catch (e) {
+            // not asked: the first save asks, or fails and says so
+          }
+          const data = sessionToRestore.data;
+          const ptr = Module._malloc(data.length);
+          Module.HEAPU8.set(data, ptr);
+          Module.ccall('restoreAutoSave', null, ['number', 'number', 'string', 'string'], [ptr, data.length, sessionToRestore.path, sessionToRestore.projectPath]);
+          Module._free(ptr);
+          focusScore();
+        };
+
+        // The desktop's autosave waits for its timer. A page is ended without warning far more often than a
+        // desktop app (a phone or a tablet ends one in the background to get its memory back), so the app
+        // is also asked to autosave what changed when the page is hidden or about to be left.
+        const autoSaveNow = () => Module._autoSaveNow?.();
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') autoSaveNow();
+        });
+        window.addEventListener('pagehide', autoSaveNow);
 
         // The desktop opens a new window, another process with these arguments (File > New, or a
         // recent file, while a score is open). Here it is a new tab, which the click on the menu allows.
@@ -649,7 +711,11 @@
       }, true);
 
       window.addEventListener('beforeunload', (e) => {
-        if (window.muapi?.Module?._hasUnsavedChanges?.()) e.preventDefault();
+        if (window.muapi?.Module?._hasUnsavedChanges?.()) {
+          // Item 2e3: autosaved first, while the browser asks whether to leave
+          window.muapi.Module._autoSaveNow?.();
+          e.preventDefault();
+        }
       });
     </script>
     <script src="MuseScoreStudio.js"></script>

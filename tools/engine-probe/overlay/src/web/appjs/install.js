@@ -53,6 +53,7 @@ copyFile(HERE+"/distr/localefiles.js", OUTPUT_DIR+"/distr/localefiles.js"); // p
 copyFile(HERE+"/distr/fullscreen.js", OUTPUT_DIR+"/distr/fullscreen.js"); // parity overlay: View > Full screen
 copyFile(HERE+"/distr/touchinput.js", OUTPUT_DIR+"/distr/touchinput.js"); // parity overlay: touch screens (item 2f4)
 copyFile(HERE+"/distr/glcontexts.js", OUTPUT_DIR+"/distr/glcontexts.js"); // parity overlay: lost WebGL contexts (item 4d)
+copyFile(HERE+"/distr/keptautosave.js", OUTPUT_DIR+"/distr/keptautosave.js"); // parity overlay: autosave kept between visits (item 2e3)
 copyFile(HERE+"/distr/qtloader.js", OUTPUT_DIR+"/distr/qtloader.js");
 copyFile(HERE+"/distr/audioworker.js", OUTPUT_DIR+"/distr/audioworker.js");
 copyFile(HERE+"/distr/audiodriver.js", OUTPUT_DIR+"/distr/audiodriver.js"); 

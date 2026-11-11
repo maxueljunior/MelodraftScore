@@ -106,6 +106,11 @@ Item {
             text: model.accessibilityInfo
             horizontalAlignment: Text.AlignLeft
 
+            //! parity overlay (item 4c): on a narrow screen, while the sound's loading bar is shown, the
+            //! layout leaves this text no width, and a text of width 0 is not elided: it was drawn in full,
+            //! over Workspace and Concert pitch. Now it is drawn only in the room it has.
+            clip: true
+
             enabled: !root.viewOnly
             visible: !hiddenControlsMenuButton.visible
         }

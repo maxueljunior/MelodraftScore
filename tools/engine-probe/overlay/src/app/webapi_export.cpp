@@ -65,4 +65,18 @@ void forgetRecentFile(const char* path) { WebApi::instance()->forgetRecentFile(s
 // parity overlay: the name the user picked in the browser's save picker
 EMSCRIPTEN_KEEPALIVE
 void renameSavedFile(const char* from, const char* to) { WebApi::instance()->renameSavedFile(std::string(from), std::string(to)); }
+
+// parity overlay (item 2e3): autosave. The page is hidden or about to be left; an autosave it kept from an
+// earlier visit; and the question about it
+EMSCRIPTEN_KEEPALIVE
+void autoSaveNow() { WebApi::instance()->autoSaveNow(); }
+
+EMSCRIPTEN_KEEPALIVE
+void restoreAutoSave(const void* source, unsigned int len, const char* autoSavePath, const char* projectPath)
+{
+    WebApi::instance()->restoreAutoSave(source, len, std::string(autoSavePath), std::string(projectPath));
+}
+
+EMSCRIPTEN_KEEPALIVE
+void askToRestoreSession() { WebApi::instance()->askToRestoreSession(); }
 }

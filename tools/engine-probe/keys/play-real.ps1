@@ -20,8 +20,12 @@
 # "[project]","shouldAskSaveLocationType=false"), so that a first save goes straight to the file dialog.
 # -workspaces (item 2f6): the app starts with these workspaces instead of the user's (a folder of .mws
 # files; "empty" for none, as on a first start), and what it saved there is copied to workspaces.after.
-# Usage: play-real.ps1 <score.mscz | none> <empty scratch dir> "<steps separated by spaces>" [-record] [-allow a,b] [-allowTitle <regex>] [-ini a,b] [-workspaces <dir | empty>]
-param($score, $dir, $steps, [switch]$record, [string[]]$allow = @(), [string]$allowTitle = '.', [string[]]$ini = @(), [string]$workspacesFrom = '')
+# -sessionFrom (item 2e3, autosave): the app starts with this session.json (the scores that were open when
+# an earlier run was stopped by force), so that it asks "The previous session quit unexpectedly"; and what
+# the app left in session.json at the end of every run is copied to session.after.json. -kill ends the app
+# by force at the end without asking it to close first, as a crash does.
+# Usage: play-real.ps1 <score.mscz | none> <empty scratch dir> "<steps separated by spaces>" [-record] [-allow a,b] [-allowTitle <regex>] [-ini a,b] [-workspaces <dir | empty>] [-sessionFrom <session.json>] [-kill]
+param($score, $dir, $steps, [switch]$record, [string[]]$allow = @(), [string]$allowTitle = '.', [string[]]$ini = @(), [string]$workspacesFrom = '', [string]$sessionFrom = '', [switch]$kill)
 $ErrorActionPreference = 'Stop'
 
 Add-Type -ReferencedAssemblies System.Drawing, System.Windows.Forms @"
@@ -70,6 +74,10 @@ if ($recentExisted) { Copy-Item $recent "$dir\recent.backup.json" -Force }
 $session = "$env:LOCALAPPDATA\MuseScore\MuseScore4\session\session.json"
 $sessionExisted = Test-Path $session
 if ($sessionExisted) { Copy-Item $session "$dir\session.backup.json" -Force }
+if ($sessionFrom) {
+  New-Item -ItemType Directory (Split-Path $session) -Force | Out-Null
+  Copy-Item $sessionFrom $session -Force
+}
 # Panels left open (the mixer, for one) are saved in the workspace when the app closes.
 $workspaces = "$env:LOCALAPPDATA\MuseScore\MuseScore4\workspaces"
 if (Test-Path $workspaces) { Copy-Item $workspaces "$dir\workspaces.backup" -Recurse -Force }
@@ -138,17 +146,20 @@ try {
   # ShellHost) keeps the foreground from every program, so it gets one Esc, which only closes it.
   $fgPid = 0; [void][P]::GetWindowThreadProcessId([P]::GetForegroundWindow(), [ref]$fgPid)
   if ((Get-Process -Id $fgPid -ErrorAction SilentlyContinue).ProcessName -eq 'ShellHost') { [P]::Down(0x1B, $false); [P]::Up(0x1B, $false); Start-Sleep 1 }
-  for ($i = 0; $i -lt 5 -and -not [P]::Focus($window); $i++) {
+  # A window of the app's own in front (the question "The previous session quit unexpectedly", item 2e3, is a
+  # window of its own over the main one, which then can't be brought in front of it) counts as the app's.
+  $appInFront = { $fgPid = 0; [void][P]::GetWindowThreadProcessId([P]::GetForegroundWindow(), [ref]$fgPid); $fgPid -eq $process.Id }
+  for ($i = 0; $i -lt 5 -and -not [P]::Focus($window) -and -not (& $appInFront); $i++) {
     [P]::Down(0x12, $false); [P]::Up(0x12, $false)
     if ($i -ge 1) { [void][P]::ShowWindow($window, 6); Start-Sleep -Milliseconds 500; [void][P]::ShowWindow($window, 9); [P]::SwitchToThisWindow($window, $true) }
     Start-Sleep 1
   }
-  if ([P]::GetForegroundWindow() -ne $window) { throw "Could not bring the window to the front (title: $($process.MainWindowTitle))" }
+  if (-not (& $appInFront)) { throw "Could not bring the window to the front (title: $($process.MainWindowTitle))" }
   [void][P]::ShowWindow($window, 3); Start-Sleep 3
   [void]$log.Add(@{ step = 'layout'; layout = [P]::Layout($window) })
 
   if ($record) { $recorder = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\loopback-record.ps1`" `"$dir\record.wav`" 600" -PassThru -WindowStyle Hidden; Start-Sleep 2 }
-  if (-not [P]::Focus($window)) { throw 'Could not bring the window back to the front' }
+  if (-not [P]::Focus($window) -and -not (& $appInFront)) { throw 'Could not bring the window back to the front' }
 
   foreach ($step in ($steps -split ' ' | Where-Object { $_ })) {
     $kind, $arg = $step -split ':', 2
@@ -196,6 +207,7 @@ try {
     Set-Content "$dir\record.wav.stop" 'stop'
     $recorder.WaitForExit(20000) | Out-Null
   }
+  if ($kill -and $process -and -not $process.HasExited) { Stop-Process -Id $process.Id -Force; Start-Sleep 2; $process.Refresh() }
   if ($process -and -not $process.HasExited) {
     [void]$process.CloseMainWindow(); Start-Sleep 3; $process.Refresh()
     if (-not $process.HasExited) {
@@ -210,6 +222,7 @@ try {
   Copy-Item "$dir\settings.backup.ini" $settings -Force
   if ($workspacesFrom -and (Test-Path $workspaces)) { Copy-Item $workspaces "$dir\workspaces.after" -Recurse -Force }
   if ($recentExisted) { Copy-Item "$dir\recent.backup.json" $recent -Force } else { Remove-Item $recent -ErrorAction SilentlyContinue }
+  if (Test-Path $session) { Copy-Item $session "$dir\session.after.json" -Force }
   if ($sessionExisted) { Copy-Item "$dir\session.backup.json" $session -Force } else { Remove-Item $session -ErrorAction SilentlyContinue }
   if (Test-Path "$dir\workspaces.backup") { Remove-Item $workspaces -Recurse -Force; Copy-Item "$dir\workspaces.backup" $workspaces -Recurse -Force }
   elseif ($workspacesFrom) { Remove-Item $workspaces -Recurse -Force -ErrorAction SilentlyContinue }

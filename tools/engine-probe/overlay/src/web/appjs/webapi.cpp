@@ -29,9 +29,12 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QTimer>
 
 #include "global/io/file.h"
 #include "global/io/buffer.h"
+#include "global/async/async.h"
+#include "global/translation.h"
 #include "project/inotationwritersregister.h"
 
 #include "log.h"
@@ -94,10 +97,25 @@ void WebApi::init(const muse::modularity::ContextPtr& ctx)
         if (m_currentProject) {
             m_currentProject->saveComplited().onReceive(this, [this](const muse::io::path_t& path, project::SaveMode mode) {
                 onProjectSaved(path, mode);
+                //! parity overlay (item 2e3): an autosave was written, or a save made the app remove it
+                if (mode == project::SaveMode::AutoSave) {
+                    m_autoSaveChanged = true;
+                }
+                scheduleAutoSaveSync();
+            });
+
+            //! parity overlay (item 2e3): when ProjectAutoSaver looks at its file again (ProjectAutoSaver::init)
+            m_currentProject->pathChanged().onNotify(this, [this]() {
+                scheduleAutoSaveSync();
+            });
+
+            m_currentProject->needSave().notification.onNotify(this, [this]() {
+                scheduleAutoSaveSync();
             });
         }
 
         notifyPageOfProject();
+        scheduleAutoSaveSync();
     };
 
     globalContext()->currentProjectChanged().onNotify(this, onProjectChanged);
@@ -236,6 +254,164 @@ void WebApi::renameSavedFile(const std::string& from, const std::string& to)
     recentFilesController()->moveRecentFile(oldPath, file);
 }
 
+//! parity overlay (item 2e3 of docs/PARIDADE.md): autosave.
+//!
+//! The desktop's ProjectAutoSaver writes the open score every few minutes (Preferences > Save & publish)
+//! next to its file, as "<file>.autosave", or, for a score that has no file yet, as "new_project.mscz" in
+//! the app's data folder. It removes that file when the score is saved or closed. If the app ends any other
+//! way the file is still there at the next start, and the app asks "The previous session quit unexpectedly.
+//! Do you want to restore the session?" (StartupScenario::restoreLastSession).
+//!
+//! On the web the same ProjectAutoSaver runs and writes the same file, but into the app's in-memory file
+//! system, which is gone with the page. So the page keeps a copy (distr/keptautosave.js, in IndexedDB): it is
+//! given the file each time the app writes it and told when the app removed it, and at the next visit it
+//! gives the file back and the app asks the same question.
+//!
+//! The app's own file is what is mirrored, whatever made the app write or remove it: after each event that
+//! makes ProjectAutoSaver look at it (and after it has looked: the call is queued), the file is looked for.
+void WebApi::scheduleAutoSaveSync()
+{
+    if (m_autoSaveSyncScheduled) {
+        return;
+    }
+    m_autoSaveSyncScheduled = true;
+    async::Async::call(this, [this]() {
+        m_autoSaveSyncScheduled = false;
+        syncAutoSaveWithPage();
+    });
+}
+
+void WebApi::syncAutoSaveWithPage()
+{
+#ifdef Q_OS_WASM
+    emscripten::val fn = emscripten::val::module_property("onAutoSaveChanged");
+    if (fn.isUndefined() || fn.isNull()) {
+        return;
+    }
+
+    io::path_t autoSavePath;
+    io::path_t projectPath;
+    project::INotationProjectPtr current = globalContext()->currentProject();
+    if (current) {
+        //! NOTE As ProjectAutoSaver::onTrySave: a score with no file yet is written to the temporary path itself
+        const bool isNew = current->isNewlyCreated();
+        projectPath = isNew ? projectConfiguration()->newProjectTemporaryPath() : current->path();
+        const io::path_t candidate = isNew ? projectPath : projectAutoSaver()->projectAutoSavePath(projectPath);
+        if (io::File::exists(candidate)) {
+            autoSavePath = candidate;
+        }
+    }
+
+    if (autoSavePath.empty()) {
+        if (!m_keptAutoSavePath.empty()) {
+            LOGI() << "[autosave] removed by the app, the page lets its copy go: " << m_keptAutoSavePath;
+            fn(emscripten::val::null(), m_keptAutoSavePath.toStdString(), std::string(), std::string());
+            m_keptAutoSavePath = io::path_t();
+        }
+        m_autoSaveChanged = false;
+        return;
+    }
+
+    if (autoSavePath == m_keptAutoSavePath && !m_autoSaveChanged) {
+        return;
+    }
+
+    ByteArray data;
+    Ret ret = io::File::readFile(autoSavePath, data);
+    if (!ret) {
+        LOGE() << "[autosave] failed to read: " << autoSavePath;
+        return;
+    }
+
+    LOGI() << "[autosave] " << data.size() << " bytes to the page: " << autoSavePath;
+    emscripten::val jsArray = emscripten::val::global("Uint8Array").new_(
+        emscripten::typed_memory_view(data.size(), data.constData())
+        );
+    fn(jsArray, autoSavePath.toStdString(), projectPath.toStdString(), current->displayName().toStdString());
+
+    m_keptAutoSavePath = autoSavePath;
+    m_autoSaveChanged = false;
+#endif
+}
+
+//! The desktop's autosave waits for its timer, and what was done since the last one is lost if the app is
+//! killed. A page is ended far more often than a desktop app: a phone or a tablet ends a page in the
+//! background to get its memory back, without telling it. So the page asks for an autosave when it is
+//! hidden or about to be left, and the app does what ProjectAutoSaver::onTrySave does when its timer fires.
+void WebApi::autoSaveNow()
+{
+    project::INotationProjectPtr current = globalContext()->currentProject();
+    if (!current || !projectConfiguration()->isAutoSaveEnabled() || !current->needAutoSave() || !current->canSave()) {
+        return;
+    }
+
+    const bool isNew = current->isNewlyCreated();
+    const io::path_t projectPath = isNew ? projectConfiguration()->newProjectTemporaryPath() : current->path();
+    const io::path_t savePath = isNew ? projectPath : projectAutoSaver()->projectAutoSavePath(projectPath);
+
+    Ret ret = current->save(savePath, project::SaveMode::AutoSave);
+    if (!ret) {
+        LOGE() << "[autosave] failed to save project, err: " << ret.toString();
+        return;
+    }
+
+    current->setNeedAutoSave(false);
+    LOGI() << "[autosave] saved as the page is hidden or left";
+
+    //! NOTE At once, not queued: the page may be gone before a queued call runs
+    m_autoSaveChanged = true;
+    syncAutoSaveWithPage();
+}
+
+//! The file kept from a visit that ended without the score being saved or closed, put back where the app
+//! wrote it; then the score is opened from its own path, as SessionsManager::restore does, and
+//! ProjectActionsController::loadProject reads the autosave in its place.
+void WebApi::restoreAutoSave(const void* source, unsigned int len, const std::string& autoSavePath, const std::string& projectPath)
+{
+    LOGI() << "[autosave] restore: " << autoSavePath << ", len: " << len << ", project: " << projectPath;
+    ByteArray data(reinterpret_cast<const uint8_t*>(source), len);
+
+    const io::path_t filePath(autoSavePath);
+    io::File::writeFile(filePath, data);
+    writeForDirectReaders(filePath, data);
+
+    m_keptAutoSavePath = filePath;
+    m_autoSaveChanged = false;
+
+    dispatcher()->dispatch("file-open", actions::ActionData::make_arg1(QUrl::fromLocalFile(QString::fromStdString(projectPath))));
+}
+
+//! The question of StartupScenario::restoreLastSession, with its texts. The page asks for it when it has
+//! an autosave from a visit that is over, and does what the answer says (Module.onRestoreSessionAnswer).
+//!
+//! The desktop asks once its startup page is open (StartupScenario::onStartupPageOpened), and so must this:
+//! a page that opens after a dialog takes the dialog's place in InteractiveProvider's stack (the page is
+//! always its first entry), and the dialog's answer is then lost. The app's start opens the page a moment
+//! after the page of the browser hears that the app is loaded, so the question waits for it.
+void WebApi::askToRestoreSession(int waited)
+{
+    static const muse::Uri NOTATION_PAGE_URI("musescore://notation");
+    if (waited < 100 && !interactive()->isOpened(NOTATION_PAGE_URI).val) {
+        QTimer::singleShot(100, [this, waited]() { askToRestoreSession(waited + 1); });
+        return;
+    }
+    LOGI() << "[autosave] asking whether to restore the session, after " << waited * 100 << " ms";
+
+    interactive()->question(muse::trc("appshell", "The previous session quit unexpectedly."),
+                            muse::trc("appshell", "Do you want to restore the session?"),
+                            { IInteractive::Button::No, IInteractive::Button::Yes })
+    .onResolve(this, [](const IInteractive::Result& res) {
+        const bool yes = res.isButton(IInteractive::Button::Yes);
+        LOGI() << "[autosave] restore the session: " << (yes ? "yes" : "no");
+#ifdef Q_OS_WASM
+        emscripten::val fn = emscripten::val::module_property("onRestoreSessionAnswer");
+        if (!fn.isUndefined() && !fn.isNull()) {
+            fn(yes);
+        }
+#endif
+    });
+}
+
 //! parity overlay: the page shows the open score's name and saves to the file it came from; it must
 //! know when the app closes the score (File > Close) or makes a new one (File > New).
 void WebApi::notifyPageOfProject()
@@ -266,6 +442,8 @@ void WebApi::onProjectSaved(const muse::io::path_t& path, mu::project::SaveMode 
     case project::SaveMode::SaveSelection: modeName = "save-selection";
         break;
     case project::SaveMode::AutoSave:
+        //! parity overlay (item 2e3): kept by the page between visits, see syncAutoSaveWithPage
+        return;
     case project::SaveMode::SavePage:
         //! NOTE Written only to the in-memory file system, nothing for the user to keep
         return;

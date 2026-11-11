@@ -30,6 +30,8 @@
 #include "audio/main/istartaudiocontroller.h"
 #include "audio/main/isoundfontcontroller.h"
 #include "project/irecentfilescontroller.h"
+#include "project/iprojectautosaver.h"
+#include "project/iprojectconfiguration.h"
 
 namespace mu::appjs {
 class WebApi : public muse::async::Asyncable
@@ -39,6 +41,9 @@ class WebApi : public muse::async::Asyncable
     std::shared_ptr<muse::audio::IStartAudioController> startAudioController() const { return muse::modularity::ioc(m_ctx)->resolve<muse::audio::IStartAudioController>("appjs"); }
     std::shared_ptr<muse::audio::ISoundFontController> soundFontController() const { return muse::modularity::ioc(m_ctx)->resolve<muse::audio::ISoundFontController>("appjs"); }
     std::shared_ptr<mu::project::IRecentFilesController> recentFilesController() const { return muse::modularity::ioc(m_ctx)->resolve<mu::project::IRecentFilesController>("appjs"); }
+    std::shared_ptr<mu::project::IProjectAutoSaver> projectAutoSaver() const { return muse::modularity::ioc(m_ctx)->resolve<mu::project::IProjectAutoSaver>("appjs"); }
+    std::shared_ptr<mu::project::IProjectConfiguration> projectConfiguration() const { return muse::modularity::ioc(m_ctx)->resolve<mu::project::IProjectConfiguration>("appjs"); }
+    std::shared_ptr<muse::IInteractive> interactive() const { return muse::modularity::ioc(m_ctx)->resolve<muse::IInteractive>("appjs"); }
 
 public:
 
@@ -58,6 +63,11 @@ public:
     void forgetRecentFile(const std::string& path);
     void renameSavedFile(const std::string& from, const std::string& to);
 
+    // parity overlay (item 2e3): autosave, kept by the page between visits
+    void autoSaveNow();
+    void restoreAutoSave(const void* source, unsigned int len, const std::string& autoSavePath, const std::string& projectPath);
+    void askToRestoreSession(int waited = 0);
+
 private:
 
     WebApi() = default;
@@ -65,8 +75,15 @@ private:
     void notifyPageOfProject();
     void onProjectSaved(const muse::io::path_t& path, mu::project::SaveMode mode);
 
+    void scheduleAutoSaveSync();
+    void syncAutoSaveWithPage();
+
     muse::modularity::ContextPtr m_ctx;
     project::INotationProjectPtr m_currentProject;
     muse::io::path_t m_lastLoadedPath;
+
+    muse::io::path_t m_keptAutoSavePath; // the autosave file the page has a copy of
+    bool m_autoSaveChanged = false;      // written again since the page got it
+    bool m_autoSaveSyncScheduled = false;
 };
 }
