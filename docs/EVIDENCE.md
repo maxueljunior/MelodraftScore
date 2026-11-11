@@ -2331,6 +2331,28 @@ What is different, or not compared:
 - **"Play MIDI input" and "Play MIDI notes with velocity…"** are in the same section but need a MIDI device (item 2e4).
 - **Not compared:** the preview with a MIDI keyboard, the Percussion panel's pads, the Braille panel and the palette's drum set, which also call `playElements`; touch.
 
+### Edit > Preferences > Save & publish: "Save to cloud" and "Publish to MuseScore.com" hidden (2026-11-11, item 2e3f)
+
+**Status: hidden on the web, as the user decided on 2026-11-11 (option 1 of "Muse Hub, conta e publicação online" in `docs/PARIDADE.md`, for these two sections of Preferences only); Auto save, the rest of the page, is the real app's, in the same place.** One build.
+
+**What the real app has [read in the tag, run].** `preferences/qml/MuseScore/Preferences/SaveAndPublishPreferencesPage.qml`: Auto save ("Auto save every", the minutes), a line, Save to cloud ("Generate MP3 audio for private cloud scores": Never, Always, Every N saves; `AudioGenerationSettings` of the project module, `[project] generateAudioTimePeriodType` and `numberOfSavesToGenerateAudio`), a line, Publish to MuseScore.com ("Always prompt to share on Audio.com after publishing to MuseScore.com", `[project] alsoShareAudioCom`). `keys/savepublish-real.ps1` (the real app maximized, Edit > Preferences… clicked, the page Save & publish, a screenshot, Cancel; `.cache/2e3f/real/savepublish.png`): the three sections in that order, Never and the box ticked by default; Cancel wrote nothing (its `MuseScore4.ini` after the run is the one before). On the web the two sections were the same and did nothing (the cloud module is off: no account, no cloud save, no publishing).
+
+**What the web does now [run, with a build].** A copy of the tag's `SaveAndPublishPreferencesPage.qml` in `overlay/src/preferences/qml/MuseScore/Preferences/`, with the two sections, each with the line before it, commented out and marked "parity overlay (item 2e3f)". The page ends with Auto save. Nothing else changes: the model (`SaveAndPublishPreferencesModel`), the settings and their defaults are the tag's, and the three hidden settings stay where they are in `MuseScore4.ini`, unread on the web as before.
+
+**How it was compared [run].** `keys/savepublish-hidden-check.mjs`, as `general-hidden-check.mjs` in item 2e2c2: Chrome at 1600×1000, one fresh profile per case, run once on the build before the change (`BASELINE=1`), whose page is the tag's QML (the same three sections, order and spacing as the real app's screenshot), then on the new build against it. Cases: the default page (OK, then the page again and Cancel), the same page with `theme\fontSize=16`, the hidden settings given in `MuseScore4.ini` (`alsoShareAudioCom=false`, `generateAudioTimePeriodType=2`, `numberOfSavesToGenerateAudio=3`: the page before showed "Every 3 saves" and the box unticked), and "Auto save every" unticked with 7 typed in the minutes, then OK.
+
+**Result: `keys/savepublish-hidden-check.mjs` 23 of 23.**
+
+- In the four cases, the rows drawn now are the first 2 rows of before, at the same heights (Auto save title 252–262, its row 282–312; with the 16 pt font 253–266 and 287–317), and the same pixels (0 differ). Below Auto save nothing is drawn: 9 rows of the page before are gone (the two lines, the two titles, the text, the three choices and the box).
+- `MuseScore4.ini`, kept by the page: the same as with the page before after OK and after Cancel (nothing written when nothing changed), after OK with the 16 pt font, after OK with the hidden settings given (still there as given) and after the Auto save change (`[project] autoSaveEnabled=false`, `autoSaveInterval=7`, the real app's keys).
+- No error in the page. Regression on the new build: `keys/preferences.mjs` 8 of 8, `npm test` 357 passed (1 skipped) and `npm run test:e2e` 32 passed. The app was built once (`JOBS=4 PRECOMPRESS=0`, `ninja exit 0`, `docker exit 0`; `precompress.mjs` ran by itself after).
+
+What is different, or not done:
+
+- **The two are not on the web at all [run]:** an accepted exception. A user who had changed them in the real app and brought the same `MuseScore4.ini` keeps the lines; the web neither shows nor uses them. The menu actions that go with them (File > Save to cloud, Publish online, item 2h) still wait for the user.
+- **The real app's page was compared by its screenshot, not pixel for pixel:** the web's font is its own (DejaVu Sans, item 2e2b2), so the heights are the web's; the order, the texts and the defaults are the same.
+- **Not compared:** other languages and touch (the same QML, scaled).
+
 ### Known defects
 
 - Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). Since item 1f the playback options are kept after a reload ("Settings kept between visits").
