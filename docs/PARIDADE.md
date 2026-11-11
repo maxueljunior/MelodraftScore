@@ -21,6 +21,8 @@ Este arquivo é o ponto de partida de toda sessão e de todo agente. Para o trab
 
 **(2) feito em 2026-11-11:** o zoom e a rolagem da roda do mouse e os botões Undo e Redo (item 5g, abaixo; `docs/EVIDENCE.md`, seção 8, "The mouse wheel (zoom and scrolling), and the Undo and Redo buttons"). **O próximo item é o (3): 2e2** (General, Appearance e Canvas), depois o resto do 2e3, 2e4, 2e5, 2g e 2i.
 
+**Decisão do usuário em 2026-11-11, depois do 5g: uma exceção aceita, Refazer na barra de toque.** Nas telas de toque, os botões Undo e Redo da fileira de cima às vezes ficam fora da tela, porque a fileira rola. A barra de toque tem Desfazer e não tinha Refazer. O usuário escolheu pôr **Refazer ao lado de Desfazer na barra de toque**. A barra só aparece em telas de toque, e no computador nada muda. Registrar a exceção em "Exceções a confirmar com o usuário" como aceita. **Esse item (5h, pequeno) vem antes do 2e2.**
+
 **Fase anterior, definida pelo dono do projeto em 2026-11-05: um protótipo para validar a ideia.** A ideia é usar o MuseScore de qualquer lugar, pelo navegador, e tem que ser o mesmo app, com as mesmas funções. Por isso o trabalho vai para a **versão WebAssembly**. A versão com Verovio fica parada, sem ser apagada; o próximo item dela seria os modos de inserção e por duração (`docs/note-input-plan.md`, "Not done yet").
 
 Já feito no protótipo:
