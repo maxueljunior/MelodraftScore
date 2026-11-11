@@ -2110,6 +2110,55 @@ What is different, or not compared:
 - **Not compared:** the keyboard zoom's precision (`canvas\zoomPrecisionKeyboard`, not on the page), a default zoom typed outside 10–1600 (the field stops it), the vertical orientation with continuous view, the limit in continuous view, and touch (the pinch and a finger's drag scroll through other code, item 2f4).
 - **The dialog's look:** the same page, with the web's known font difference (item 2e1).
 
+### Edit > Preferences > Appearance: the effect of each option (2026-11-11, item 2e2, Appearance part)
+
+**Status: the themes, high contrast, the accent color, the text size, the inverted score colors, the page's and the background's colors, "Follow system theme" and "Reset appearance to default" do on the web what they do in the real app.** Not done yet: the images (wallpapers) for the page and the background, and the list of typefaces (below). One build, with two fixes. General, the rest of item 2e2, is not done yet.
+
+**What the real app does [read in the tag].** The page is `AppearancePreferencesPage.qml` with `AppearancePreferencesModel`. Its options are kept in `MuseScore4.ini`:
+- the theme: `[ui] application\currentThemeCode`, one of `light`, `dark`, `high_contrast_white`, `high_contrast_black`. "Enable high-contrast" switches between the two pairs;
+- "Follow system theme": `application\followSystemTheme`. While it is on, the theme follows the system's light or dark mode (`IPlatformTheme`);
+- the accent color, and in high contrast the UI colors: the theme's values as JSON in `application\themes`;
+- the typeface and the body text size: `theme\fontFamily`, `theme\fontSize` (12);
+- the page: `[engraving] scoreColorInversion`, `[ui] canvas\onlyInvertInDarkTheme`, `canvas\foreground\useColor`, `canvas\foreground\color` (`#f9f9f9`), `canvas\foreground\wallpaper`;
+- the background: `canvas\background\useColor`, one color per theme (`canvas\background\lightTheme_score_background_color`, `#BCC1CC`, and three more), `canvas\background\wallpaper`;
+- "Reset appearance to default": the themes' values (`resetThemes`, not the theme chosen), the fonts, the background and the page, inversion included (`NotationConfiguration::resetForeground`).
+
+**Two defects found and fixed [run, with a build].**
+- **"Follow system theme" was missing on the web.** The real app on Windows offers it (`WindowsPlatformTheme` reads `AppsUseLightTheme` in the registry and watches it). The web target compiles `StubPlatformTheme`, which said the option is not available, so the page hid it. In a browser, the system's mode is the `prefers-color-scheme` media query: Chrome on Windows answers it from the same system setting, and its `change` event says when the system switches. The stub now answers from it on the web and listens to it while the option is on (`overlay/src/framework/ui/internal/platform/stub/stubplatformtheme.*`).
+- **The color dialog opened behind Preferences.** A click on the page's or the background's color field opened "Select Color" out of sight, and Preferences no longer took clicks. Qt for WebAssembly puts a modal window just above its transient parent (`QWasmWindowStack`, `StayAboveTransientParent`). This dialog has no parent, and it got the main window as its transient parent, so it went under the Preferences dialog. It is now made the child of the window in front (the modal one, or the one with the focus) and raised, on the web only (`overlay/src/framework/ui/view/interactiveprovider.cpp`). The same dialog serves every color field of the app, such as the colors in Properties.
+
+**How it was compared [run].** The score is `tests/fixtures/canvas/triumph.mscz` (item 2e2a).
+- **Real app:** `keys/appearance-real.ps1` ran it maximized, one run per case, with the case's lines in its `MuseScore4.ini` for that run only. Each run took three screenshots: the score, Edit > Preferences > Appearance, and the page scrolled to its end. The lines for an accent color and for the colors are the ones the web's dialog wrote (`-extra`), so the real app was given the web's own file. The user's `MuseScore4.ini` was put back after each run.
+- **Web:** `keys/appearance-check.mjs` (with `keys/appearance-dialog.mjs`) did the same in Chrome at 1600×1000, one browser profile per case.
+- **Reading the result:** both apps' screenshots are read the same way: the most common color in eight places that are the same thing in both windows (the menu bar, the note input toolbar, the palettes panel, the grey around the pages, the page, the status bar, the dialog's OK button and its selected page), and the width of the widest palette name.
+
+**Result: `keys/appearance-check.mjs` 38 of 38.** In every case below, the eight colors are the same in both apps, to the unit (one channel of one button differs by 1 in white high contrast):
+
+| Case | Menu bar, toolbar, panel, status bar | Around the pages | Page | OK button |
+|---|---|---|---|---|
+| Light (default) | `#f5f5f6` | `#bcc1cc` | `#f9f9f9` | `#98c4ee` |
+| Dark | `#2d2d30` | `#27272b` | `#f9f9f9` | `#2474c0` |
+| High contrast, white | `#ffffff` | `#000000` | `#f9f9f9` | `#4ce4a4` (real `#4de4a4`) |
+| High contrast, black | `#000000` | `#000000` | `#f9f9f9` | `#004f99` |
+| Accent color, the first (red), chosen in the web's dialog | `#f5f5f6` | `#bcc1cc` | `#f9f9f9` | `#f3a7a7` |
+| Inverted score colors | `#f5f5f6` | `#bcc1cc` | `#000000` | `#98c4ee` |
+| Inverted, "only in dark theme", in the light theme | `#f5f5f6` | `#bcc1cc` | `#f9f9f9` | `#98c4ee` |
+| Inverted, "only in dark theme", in the dark theme | `#2d2d30` | `#27272b` | `#000000` | `#2474c0` |
+| Page `#ffe4b5` and background `#3c6e5a`, chosen in the web's color dialog | `#f5f5f6` | `#3c6e5a` | `#ffe4b5` | `#98c4ee` |
+| Follow system theme, with the light theme chosen and the system dark | `#2d2d30` | `#27272b` | `#f9f9f9` | `#2474c0` |
+
+- **The text size:** with 16 pt, the widest palette name is 1.37 times as wide on the web (92 → 126 px) and 1.38 times in the real app (107 → 148 px).
+- **Follow system theme:** this computer's Windows is in dark mode (`AppsUseLightTheme=0`). The real app, with the light theme chosen and the option on, opens dark; the web does the same with Chrome saying the system is dark. On the web, when the system's mode then changes to light and back to dark while the app is open, the app follows each time (the menu bar `#2d2d30` → `#f5f5f6` → `#2d2d30`). The real app's live switch was not tried: it would have meant changing the user's Windows theme.
+- **The dialog:** Dark shows at once, and Cancel puts the light theme back and writes nothing. OK writes `application\currentThemeCode=dark`, the theme's JSON with the second accent color (`#e1720b` in the dark theme), `scoreColorInversion=true` and `theme\fontSize=14`. "Follow system theme" writes `application\followSystemTheme=true`. In both color fields the color dialog opens in front of Preferences, and OK writes `canvas\foreground\color` and `canvas\background\lightTheme_score_background_color`, which the real app then shows.
+- **Reset appearance to default,** from the dark theme, inverted colors and an accent color, then OK, writes the same as the real app: the theme stays dark, inversion off, and each theme's default accent (`light #70afea`, `dark #2093fe`, `high_contrast_white #00d87d`, `high_contrast_black #0071da`).
+- No error in the page in any case. `keys/preferences.mjs` (item 2e1) still passes 8 of 8.
+
+What is different, or not done:
+
+- **Images for the page and the background [run, read in the tag].** On the web the folder button next to "Image" does nothing. `FilePickerModel::selectFile` asks for a file synchronously (`selectOpeningFileSync`), which the web does not support (`NOT_SUPPORTED`). A file picked through the browser would also land in the app's memory and be gone after a reload, while the real app keeps the image's path on the disk. Left for item 2e2b2: an asynchronous picker, and a place in the browser that keeps the image between visits (an image can be larger than what `localStorage` holds).
+- **The typefaces [run].** The real app lists the fonts installed in Windows, with Segoe UI as the default. The web lists the fonts Qt for WebAssembly has, which are the ones the app brings (Bravura, Campania, DejaVu Sans, Edwin, FreeSans, Leland, MScore and others), with DejaVu Sans as the default. A page can only see the computer's fonts through Chrome's Local Font Access API, which asks the user for permission. Left for item 2e2b2, as a question to the user.
+- **Not compared:** the high-contrast UI colors (text, border) chosen in the color dialog, the live switch of the real app's theme with the system's, and touch.
+
 ### Known defects
 
 - Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). Since item 1f the playback options are kept after a reload ("Settings kept between visits").
