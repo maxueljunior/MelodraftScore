@@ -56,6 +56,7 @@ copyFile(HERE+"/distr/glcontexts.js", OUTPUT_DIR+"/distr/glcontexts.js"); // par
 copyFile(HERE+"/distr/keptautosave.js", OUTPUT_DIR+"/distr/keptautosave.js"); // parity overlay: autosave kept between visits (item 2e3)
 copyFile(HERE+"/distr/keptpicks.js", OUTPUT_DIR+"/distr/keptpicks.js"); // parity overlay: files picked for a field, kept between visits (item 2e2b2)
 copyFile(HERE+"/distr/brailletables.js", OUTPUT_DIR+"/distr/brailletables.js"); // parity overlay: braille tables downloaded when needed (item 2e3e)
+copyFile(HERE+"/distr/apptemplates.js", OUTPUT_DIR+"/distr/apptemplates.js"); // parity overlay: the app's score templates, downloaded when needed (item 2j)
 copyFile(HERE+"/distr/qtloader.js", OUTPUT_DIR+"/distr/qtloader.js");
 copyFile(HERE+"/distr/audioworker.js", OUTPUT_DIR+"/distr/audioworker.js");
 copyFile(HERE+"/distr/audiodriver.js", OUTPUT_DIR+"/distr/audiodriver.js"); 

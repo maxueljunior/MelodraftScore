@@ -1,4 +1,4 @@
-set(EXPORTED_FUNCTIONS "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_loadNamed,_markProjectUnsaved,_hasUnsavedChanges,_hasOpenProject,_startAudioProcessing,_addSoundFont,_exportCurrent,_userSoundFontInstalled,_dispatchAction,_forgetRecentFile,_pageSaveWritten,_renameSavedFile,_pageFullScreenChanged,_autoSaveNow,_restoreAutoSave,_askToRestoreSession,_parityBrailleTableLoaded]")
+set(EXPORTED_FUNCTIONS "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_loadNamed,_markProjectUnsaved,_hasUnsavedChanges,_hasOpenProject,_startAudioProcessing,_addSoundFont,_exportCurrent,_userSoundFontInstalled,_dispatchAction,_forgetRecentFile,_pageSaveWritten,_renameSavedFile,_pageFullScreenChanged,_autoSaveNow,_restoreAutoSave,_askToRestoreSession,_parityBrailleTableLoaded,_parityAppTemplatesLoaded]")
 
 # parity overlay: the braille tables that File > Export > Braille reads with the default settings, and the
 # tables they include (liblouis opens them with fopen, so they must be in Emscripten's file system). The
@@ -8,6 +8,9 @@ set(EXPORTED_FUNCTIONS "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_loadNa
 # Item 2e3e: the other tables are on the site (braille-tables/, make-braille-tables.mjs, run by build-app-web.sh), and
 # the page downloads one when the app asks (distr/brailletables.js, whose EMBEDDED_TABLES is this list); the app is
 # told by _parityBrailleTableLoaded (overlay/src/braille/internal/notationbraille.cpp, in the braille module).
+# parity overlay (item 2j): the app's score templates aren't embedded either: the page downloads them
+# (templates/templates.json, make-templates.mjs) into appDataPath() + "/templates" when the app asks
+# (distr/apptemplates.js), and tells it by _parityAppTemplatesLoaded (src/project/internal/templatesrepository.cpp).
 # parity overlay (item 2f6): the built-in workspace, where WorkspaceConfiguration::builtinWorkspacesFilePaths()
 # looks for it (appDataPath() + "/workspaces/"), read with Qt's file classes (webworkspacefiles.h).
 if (MUSE_MODULE_WORKSPACE)

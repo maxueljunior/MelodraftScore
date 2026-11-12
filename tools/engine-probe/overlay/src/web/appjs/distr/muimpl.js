@@ -6,6 +6,7 @@ import { createPickedFiles, openPickedStore, writePicked } from "./keptpicks.js"
 import { createUserSoundFonts, openIndexedDbStore, userSoundFontName, userSoundFontUrl } from "./usersoundfonts.js";
 import { fetchLocaleFiles, writeLocaleFiles } from "./localefiles.js";
 import { createBrailleTables } from "./brailletables.js";
+import { createAppTemplates } from "./apptemplates.js";
 
 // parity overlay: the settings file (MuseScore4.ini) is kept between visits (keptfiles.js).
 // It is put back before the app's main() runs, and kept again each time the app writes it.
@@ -112,6 +113,30 @@ function setupBrailleTables(Module)
                         result.written.length ? "(" + result.written.length + " files written)" : "", result.error || "");
             if (result.ok && instance && instance._parityBrailleTableLoaded) {
                 instance._parityBrailleTableLoaded();
+            }
+            return result.ok;
+        });
+    };
+}
+
+// parity overlay (item 2j): the app's score templates, downloaded when the app first asks for them (apptemplates.js;
+// TemplatesRepository::requestAppTemplates), then the app is told
+function setupAppTemplates(Module)
+{
+    let instance = null;
+    Module.preRun = Module.preRun || [];
+    Module.preRun.push(function(i) {
+        instance = i;
+    });
+    const templates = createAppTemplates({ fetch: (url) => fetch(url), fs: () => (instance ? instance.FS : null) });
+    Module.loadAppTemplates = function() {
+        const started = performance.now();
+        return templates.load().then((result) => {
+            console.log("[js] app templates:", result.ok ? "ready" : "not loaded",
+                        result.written.length ? "(" + result.written.length + " files written)" : "",
+                        Math.round(performance.now() - started) + " ms", result.error || "");
+            if (instance && instance._parityAppTemplatesLoaded) {
+                instance._parityAppTemplatesLoaded(result.ok ? 1 : 0);
             }
             return result.ok;
         });
@@ -409,6 +434,7 @@ const MuImpl = {
         setupKeptFiles(this.Module);
         setupUserSoundFonts(this.Module);
         setupBrailleTables(this.Module);
+        setupAppTemplates(this.Module);
         await setupLocaleFiles(this.Module);
         await setupPickedFiles(this.Module);
 

@@ -361,6 +361,27 @@ Ret ProjectActionsController::openProject(const muse::io::path_t& givenPath, con
     //! file itself, if it kept a handle for it. Item 2e3: not when the page gave back the score's autosave
     //! from a visit that ended without a save, which is read in the file's place (loadProject).
     if (!fileSystem()->exists(actualPath) && !projectAutoSaver()->projectHasUnsavedChanges(actualPath)) {
+        //! Item 2j: a score of the app's own templates folder (My_First_Score.mscx, the default score of
+        //! Preferences > General > "Start with score") isn't a file of the user's: the page downloads it with the
+        //! other templates (ITemplatesRepository::requestAppTemplates), and then it is opened as the desktop opens it
+        const io::path_t appTemplatesPath = io::dirpath(configuration()->myFirstProjectPath());
+        if (actualPath.toStdString().rfind(appTemplatesPath.toStdString() + "/", 0) == 0 && !templatesRepository()->appTemplatesReady()) {
+            auto done = std::make_shared<bool>(false);
+            templatesRepository()->appTemplatesLoaded().onReceive(this, [this, done, actualPath, displayNameOverride](bool ok) {
+                if (*done) {
+                    return;
+                }
+                *done = true;
+                if (ok) {
+                    openProject(actualPath, displayNameOverride);
+                } else {
+                    openFileFromPage(actualPath, displayNameOverride);
+                }
+            });
+            templatesRepository()->requestAppTemplates();
+            return make_ret(Ret::Code::Ok);
+        }
+
         openFileFromPage(actualPath, displayNameOverride);
         return make_ret(Ret::Code::Ok);
     }
@@ -796,6 +817,12 @@ void ProjectActionsController::newProject()
 #endif
         return;
     }
+
+#ifdef Q_OS_WASM
+    //! parity overlay (item 2j): the page starts downloading the app's templates as the New score dialog opens, so that
+    //! they are there, or nearly, when its "Create from template" page shows them
+    templatesRepository()->requestAppTemplates();
+#endif
 
     auto promise = interactive()->open(NEW_SCORE_URI);
     promise.onResolve(this, [this](const Val&) {

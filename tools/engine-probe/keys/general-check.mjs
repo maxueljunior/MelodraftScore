@@ -11,7 +11,7 @@
 //   continuenone   Continue last session with Open recent empty: nothing opens, no error
 //   score          Preferences > General > Start with score, its folder button (Chrome's picker, with the field's
 //                  filter), OK: the setting written, the file kept (and not opened now); the next visit opens it
-//   firstscore     Start with score and the default path (the real app's own My_First_Score.mscx)
+//   firstscore     Start with score and the default path (the real app's own My_First_Score.mscx; on the web since 2j)
 //   dialog         a screenshot of Preferences > General
 // Chrome's showOpenFilePicker is stood in for by one that records its options and answers with a file handle of the
 // page's own private file system (OPFS), which IndexedDB keeps as it keeps a handle to a file of the computer.
@@ -256,8 +256,12 @@ for (const name of cases) {
     check('continueask: after the click, triumph.mscz opens', opened(await t.state()), JSON.stringify(await t.state()));
   } else if (name === 'firstscore') {
     console.log(`      web: ${JSON.stringify(s)} ${JSON.stringify(wins)}`);
-    check('firstscore: the default path is tried at the start (the web has no My_First_Score.mscx: the page says it could not open it)',
-      /My_First_Score/.test(s.status), JSON.stringify(s));
+    // Item 2j: the page downloads the app's templates, and My_First_Score.mscx opens, as in the real app (before the
+    // 2j build, the page said it could not open it)
+    await t.page.waitForFunction(() => /My_First_Score/.test(document.title), null, { timeout: 30_000 }).catch(() => {});
+    const after = await t.state();
+    check('firstscore: the default path opens at the start (the real app\'s own My_First_Score.mscx, item 2j)',
+      /My_First_Score/.test(after.title), JSON.stringify(after));
   }
   if (name === 'score') {
     const handles = await t.keptHandles();

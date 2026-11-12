@@ -23,6 +23,7 @@
 
 #include <cstring>
 
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 
@@ -53,12 +54,37 @@ static bool isKeptPick(const muse::io::path_t& path)
     return muse::strings::startsWith(path.toStdString(), KEPT_PICKS_DIR) && QFile::exists(path.toQString());
 }
 
+//! parity overlay (item 2j of docs/PARIDADE.md): the app's own data folder, appDataPath() ("/files/share" on the web),
+//! which the desktop installs next to the app and reads from the disk: on the web, its files are in Emscripten's file
+//! system, put there by the build (the default workspace, the default braille tables) or by the page (the score
+//! templates, distr/apptemplates.js, written in /files/share/templates when the app first needs them). The templates
+//! are read through this file system (TemplatesRepository, MscMetaReader, MscReader's DirReader: an uncompressed score
+//! folder), so a file or folder there, when it isn't here, is read from there, and a folder there can be scanned, as
+//! the desktop's FileSystem does.
+static const std::string APP_SHARE_DIR = "/files/share/";
+
+static bool isUnderAppShare(const muse::io::path_t& path)
+{
+    return muse::strings::startsWith(path.toStdString(), APP_SHARE_DIR);
+}
+
+static bool isAppShareEntry(const muse::io::path_t& path)
+{
+    return isUnderAppShare(path) && QFileInfo::exists(path.toQString());
+}
+
+//! A file of Emscripten's file system read in place of one of this file system (a kept pick, or the app's data)
+static bool isOnEmscriptenFs(const muse::io::path_t& path)
+{
+    return isKeptPick(path) || isAppShareEntry(path);
+}
+
 muse::Ret MemFileSystem::exists(const muse::io::path_t& path) const
 {
     if (isRC(path)) {
         return QFile::exists(path.toQString());
     } else {
-        return muse::contains(m_files, path) || isKeptPick(path);
+        return muse::contains(m_files, path) || isOnEmscriptenFs(path);
     }
 }
 
@@ -133,8 +159,12 @@ muse::Ret MemFileSystem::makeLink(const muse::io::path_t& /*targetPath*/, const 
     return muse::make_ret(muse::Ret::Code::NotImplemented);
 }
 
-muse::io::EntryType MemFileSystem::entryType(const muse::io::path_t& /*path*/) const
+muse::io::EntryType MemFileSystem::entryType(const muse::io::path_t& path) const
 {
+    //! parity overlay (item 2j): a folder of the app's data is a folder
+    if (!muse::contains(m_files, path) && isAppShareEntry(path)) {
+        return QFileInfo(path.toQString()).isDir() ? muse::io::EntryType::Dir : muse::io::EntryType::File;
+    }
     NOT_IMPLEMENTED;
     return muse::io::EntryType::File;
 }
@@ -147,7 +177,7 @@ muse::RetVal<uint64_t> MemFileSystem::fileSize(const muse::io::path_t& path) con
         return rv;
     }
 
-    //! parity overlay (item 2e3d): a kept pick not written here is read from Emscripten's file system
+    //! parity overlay (items 2e3d and 2j): a kept pick or a file of the app's data not written here is read from Emscripten's file system
     if (isRC(path) || !muse::contains(m_files, path)) {
         QFileInfo fi(path.toQString());
         return muse::RetVal<uint64_t>::make_ok(fi.size());
@@ -156,9 +186,50 @@ muse::RetVal<uint64_t> MemFileSystem::fileSize(const muse::io::path_t& path) con
     }
 }
 
-muse::RetVal<muse::io::paths_t> MemFileSystem::scanFiles(const muse::io::path_t& /*rootDir*/, const std::vector<std::string>& /*filters*/,
-                                                         muse::io::ScanMode /*mode*/) const
+muse::RetVal<muse::io::paths_t> MemFileSystem::scanFiles(const muse::io::path_t& rootDir, const std::vector<std::string>& nameFilters,
+                                                         muse::io::ScanMode mode) const
 {
+    //! parity overlay (item 2j): a folder of the app's data is scanned in Emscripten's file system, as the desktop's
+    //! FileSystem::scanFiles scans the disk (the same filters and modes)
+    if (isUnderAppShare(rootDir)) {
+        muse::RetVal<muse::io::paths_t> result;
+        if (!QFileInfo::exists(rootDir.toQString())) {
+            result.ret = muse::make_ret(muse::Ret::Code::UnknownError);
+            return result;
+        }
+
+        QDirIterator::IteratorFlags flags = QDirIterator::NoIteratorFlags;
+        QDir::Filters filters = QDir::NoDotAndDotDot | QDir::Readable;
+        switch (mode) {
+        case muse::io::ScanMode::FilesInCurrentDir:
+            filters |= QDir::Files;
+            break;
+        case muse::io::ScanMode::FoldersInCurrentDir:
+            filters |= QDir::Dirs;
+            break;
+        case muse::io::ScanMode::FilesAndFoldersInCurrentDir:
+            filters |= QDir::Files | QDir::Dirs;
+            break;
+        case muse::io::ScanMode::FilesInCurrentDirAndSubdirs:
+            flags |= QDirIterator::Subdirectories;
+            filters |= QDir::Files;
+            break;
+        }
+
+        QStringList qnameFilters;
+        for (const std::string& f : nameFilters) {
+            qnameFilters << QString::fromStdString(f);
+        }
+
+        QDirIterator it(rootDir.toQString(), qnameFilters, filters, flags);
+        while (it.hasNext()) {
+            result.val.push_back(it.next());
+        }
+
+        result.ret = muse::make_ok();
+        return result;
+    }
+
     NOT_IMPLEMENTED;
     return muse::make_ret(muse::Ret::Code::NotImplemented);
 }
@@ -188,7 +259,7 @@ muse::Ret MemFileSystem::readFile(const muse::io::path_t& path, muse::ByteArray&
         return ret;
     }
 
-    //! parity overlay (item 2e3d): a kept pick not written here is read from Emscripten's file system
+    //! parity overlay (items 2e3d and 2j): a kept pick or a file of the app's data not written here is read from Emscripten's file system
     if (isRC(path) || !muse::contains(m_files, path)) {
         QFile file(path.toQString());
         file.open(QIODevice::ReadOnly);

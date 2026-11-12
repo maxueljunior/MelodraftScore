@@ -477,7 +477,7 @@ Fonte: `src/appshell/internal/applicationuiactions.cpp`
 Fonte: `src/project/internal/projectuiactions.cpp`
 
 - [x] `file-open` &Open… — só WebAssembly (todos os formatos do diálogo do app real, menos as pastas `.mscx`; o arquivo salvo depois comparado com a conversão do app real; o diálogo nativo do navegador ainda não foi usado)
-- [x] `file-new` &New… — só WebAssembly (item 5a: o diálogo com instrumentos, armadura, fórmula de compasso, andamento, título e compositor, feito com os mesmos cliques na janela do app real; o `.mscx` salvo é igual ao dele)
+- [x] `file-new` &New… — só WebAssembly (item 5a: o diálogo com instrumentos, armadura, fórmula de compasso, andamento, título e compositor, feito com os mesmos cliques na janela do app real; o `.mscx` salvo é igual ao dele; item 2j: Create from template com os 41 modelos do app real, quatro partituras criadas de um modelo iguais às dele)
 - [ ] `file-close` &Close — WebAssembly: feito no item 2b e conferido com o código-fonte; falta comparar com a janela do app real (tela bloqueada)
 - [x] `file-save` &Save — só WebAssembly
 - [ ] `file-save-as` Save &as…

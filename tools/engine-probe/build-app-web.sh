@@ -85,5 +85,9 @@ echo "locale: $(ls "$LOCALE_OUT" | wc -l) files, $(du -sh "$LOCALE_OUT" | cut -f
 # downloads one at a time when the app needs it (distr/brailletables.js); the build embeds only the default ones.
 rm -rf /work/ms/build.artifacts/braille-tables
 /emsdk/node/20.18.0_64bit/bin/node /probe/make-braille-tables.mjs /work/ms /work/ms/build.artifacts || echo "braille tables failed"
+# The app's score templates (item 2j): every file the desktop installs in its templates folder, in one file,
+# templates/templates.json, which the page downloads when the app first needs a template (distr/apptemplates.js).
+rm -rf /work/ms/build.artifacts/templates
+/emsdk/node/20.18.0_64bit/bin/node /probe/make-templates.mjs /work/ms /work/ms/build.artifacts || echo "templates failed"
 date -u +"end %FT%TZ"
 find . -maxdepth 4 \( -name '*.wasm' -o -name 'MuseScoreStudio.js' \) -exec ls -la {} \;

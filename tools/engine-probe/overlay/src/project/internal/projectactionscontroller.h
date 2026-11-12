@@ -57,6 +57,9 @@
 #include "iprojectcreator.h"
 #include "irecentfilescontroller.h"
 #include "iprojectautosaver.h"
+#ifdef Q_OS_WASM
+#include "itemplatesrepository.h"
+#endif
 
 namespace mu::project {
 class ProjectActionsController : public IProjectFilesController, public muse::mi::IProjectProvider, public muse::Contextable,
@@ -84,6 +87,10 @@ class ProjectActionsController : public IProjectFilesController, public muse::mi
     muse::ContextInject<musesounds::IMuseSoundsCheckUpdateScenario> museSoundsCheckUpdateScenario = { this };
     muse::ContextInject<musesounds::IMuseSamplerCheckStatusScenario> museSamplerCheckStatusScenario = { this };
     muse::ContextInject<muse::extensions::IExtensionsProvider> extensionsProvider = { this };
+#ifdef Q_OS_WASM
+    //! parity overlay (item 2j): the app's templates, downloaded by the page when first needed
+    muse::ContextInject<ITemplatesRepository> templatesRepository = { this };
+#endif
 
 public:
 
