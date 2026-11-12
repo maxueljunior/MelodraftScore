@@ -7,6 +7,7 @@ import { createUserSoundFonts, openIndexedDbStore, userSoundFontName, userSoundF
 import { fetchLocaleFiles, writeLocaleFiles } from "./localefiles.js";
 import { createBrailleTables } from "./brailletables.js";
 import { createAppTemplates } from "./apptemplates.js";
+import { createWebMidi } from "./webmidi.js";
 
 // parity overlay: the settings file (MuseScore4.ini) is kept between visits (keptfiles.js).
 // It is put back before the app's main() runs, and kept again each time the app writes it.
@@ -141,6 +142,21 @@ function setupAppTemplates(Module)
             return result.ok;
         });
     };
+}
+
+// parity overlay (item 2e4a): MIDI input from the browser (webmidi.js), for the app's WebMidiInPort
+// (src/framework/midi/internal/platform/web), which reads Module.parityMidi; the devices are asked for at start only
+// if the site already has the permission, and otherwise when Preferences > Audio & MIDI opens (request())
+function setupWebMidi(Module)
+{
+    let instance = null;
+    Module.preRun = Module.preRun || [];
+    Module.preRun.push(function(i) {
+        instance = i;
+    });
+    const midi = createWebMidi({ navigator: navigator, app: () => instance, log: (text) => console.log(text) });
+    Module.parityMidi = midi;
+    midi.start();
 }
 
 function setupInternalCallbacks(Module) {
@@ -435,6 +451,7 @@ const MuImpl = {
         setupUserSoundFonts(this.Module);
         setupBrailleTables(this.Module);
         setupAppTemplates(this.Module);
+        setupWebMidi(this.Module);
         await setupLocaleFiles(this.Module);
         await setupPickedFiles(this.Module);
 

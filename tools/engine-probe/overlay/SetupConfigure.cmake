@@ -150,7 +150,10 @@ if(BUILD_CONFIGURATION STREQUAL "APP-WEB")
     set(MUSE_MODULE_AUDIOPLUGINS OFF)
     set(MUSE_MODULE_ACCESSIBILITY OFF)
     set(MUSE_MODULE_DOCKWINDOW OFF)
-    set(MUSE_MODULE_MIDI OFF)
+    # parity overlay (item 2e4a): on, for MIDI input from the browser (Web MIDI): Preferences > Audio & MIDI > "MIDI
+    # input", and the notes of a MIDI keyboard in the score, as on the desktop. The ports are the web's
+    # (src/framework/midi/internal/platform/web, with the page's distr/webmidi.js).
+    set(MUSE_MODULE_MIDI ON)
     set(MUSE_MODULE_MIDIREMOTE OFF)
     set(MUSE_MODULE_MUSESAMPLER OFF)
     set(MUSE_MODULE_NETWORK OFF)

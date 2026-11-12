@@ -505,7 +505,7 @@ Fonte: `src/playback/internal/playbackuiactions.cpp`
 - [x] `loop` Loop playback — só WebAssembly (loop a partir de uma seleção, ligar e desligar; marcadores e cursor comparados com a reprodução ao vivo do app real)
 - [x] `metronome` Metronome — só WebAssembly (som comparado com a exportação de áudio do app real com o metrônomo ligado)
 - [x] `playback-setup` Playback setup — só WebAssembly (pelo menu View e pelo menu do mixer; o diálogo é igual ao do app real sem Muse Sounds instalados)
-- [ ] `midi-on` Enable MIDI input
+- [ ] `midi-on` Enable MIDI input — WebAssembly, item 2e4a: a entrada MIDI pelo Web MIDI do navegador, e a opção "Enable MIDI input" de Preferences > Note input (desligada, as notas MIDI são ignoradas), com um teclado simulado; falta comparar com a entrada MIDI do app real (sem aparelho nem porta virtual neste computador)
 - [ ] `midi-input-written-pitch` Written pitch
 - [ ] `midi-input-sounding-pitch` Sounding pitch
 - [x] `repeat` Play repeats — só WebAssembly (desligado: som comparado com a exportação do app real com a opção desligada)
