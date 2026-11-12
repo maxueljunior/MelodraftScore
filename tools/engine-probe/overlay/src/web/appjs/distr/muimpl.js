@@ -5,6 +5,7 @@ import { STORAGE_PREFIX, forgetOldFetchCopies, keepFiles, restoreKeptFiles } fro
 import { createPickedFiles, openPickedStore, writePicked } from "./keptpicks.js";
 import { createUserSoundFonts, openIndexedDbStore, userSoundFontName, userSoundFontUrl } from "./usersoundfonts.js";
 import { fetchLocaleFiles, writeLocaleFiles } from "./localefiles.js";
+import { createBrailleTables } from "./brailletables.js";
 
 // parity overlay: the settings file (MuseScore4.ini) is kept between visits (keptfiles.js).
 // It is put back before the app's main() runs, and kept again each time the app writes it.
@@ -93,6 +94,28 @@ async function setupPickedFiles(Module)
         const written = writePicked(instance.FS, files);
         console.log("[js] picked files put back:", written.length ? written.join(", ") : "none");
     });
+}
+
+// parity overlay (item 2e3e): a braille table the build doesn't embed, downloaded when the app asks for it
+// (brailletables.js; NotationBraille::updateTableForLyricsFromPreferences), then the app is told
+function setupBrailleTables(Module)
+{
+    let instance = null;
+    Module.preRun = Module.preRun || [];
+    Module.preRun.push(function(i) {
+        instance = i;
+    });
+    const tables = createBrailleTables({ fetch: (url) => fetch(url), fs: () => (instance ? instance.FS : null) });
+    Module.loadBrailleTable = function(name) {
+        return tables.load(String(name)).then((result) => {
+            console.log("[js] braille table", name + ":", result.ok ? "ready" : "not loaded",
+                        result.written.length ? "(" + result.written.length + " files written)" : "", result.error || "");
+            if (result.ok && instance && instance._parityBrailleTableLoaded) {
+                instance._parityBrailleTableLoaded();
+            }
+            return result.ok;
+        });
+    };
 }
 
 function setupInternalCallbacks(Module) {
@@ -385,6 +408,7 @@ const MuImpl = {
         console.info("STEP 0.2: End setupInternalCallbacks")
         setupKeptFiles(this.Module);
         setupUserSoundFonts(this.Module);
+        setupBrailleTables(this.Module);
         await setupLocaleFiles(this.Module);
         await setupPickedFiles(this.Module);
 

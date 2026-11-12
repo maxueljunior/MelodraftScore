@@ -9,7 +9,8 @@ import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 
 const dir = process.argv[2] ?? '.cache/phase0/out/web';
-export const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.wasm', '.json', '.svg', '.qm', '.txt', '.diff']);
+// Item 2e3e: and the braille tables (braille-tables/, liblouis's text files)
+export const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.wasm', '.json', '.svg', '.qm', '.txt', '.diff', '.ctb', '.cti', '.dic', '.dis', '.mus', '.tbl', '.utb', '.uti']);
 
 const ENCODINGS = [
   ['gz', promisify(zlib.gzip), { level: 9 }],
@@ -45,7 +46,16 @@ const mtime = (path) => {
 };
 
 const rows = [];
-await Promise.all(files.flatMap((file) => ENCODINGS.map(async ([ext, compress, options]) => {
+// A few at a time (item 2e3e): with the 421 braille tables, starting every compression at once ran out of memory
+// (each zstd context at level 19 takes tens of MB)
+const tasks = files.flatMap((file) => ENCODINGS.map((encoding) => [file, encoding]));
+const pool = async (worker, n) => {
+  let next = 0;
+  await Promise.all(Array.from({ length: n }, async () => {
+    while (next < tasks.length) await worker(tasks[next++]);
+  }));
+};
+await pool(async ([file, [ext, compress, options]]) => {
   const target = `${file}.${ext}`;
   const source = readFileSync(file);
   if (mtime(target) >= mtime(file)) {
@@ -56,7 +66,7 @@ await Promise.all(files.flatMap((file) => ENCODINGS.map(async ([ext, compress, o
   const out = await compress(source, typeof options === 'function' ? options(source.length) : options);
   writeFileSync(target, out);
   rows.push([relative(dir, file), ext, source.length, out.length, `${((Date.now() - started) / 1000).toFixed(1)} s`]);
-})));
+}, 4);
 
 rows.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
 console.log('| File | Encoding | Size (bytes) | Compressed (bytes) | Time |');

@@ -14,6 +14,7 @@
 #   wheel:<x>,<y>:<delta>[:ctrl|shift]  the mouse wheel turned there (120 is one notch away from the user), with a key held
 #   wait:<ms>  shot:<name>  frames:<name>:<ms>:<every ms>  mark:<label>
 #   screen:<name>     a picture of the whole screen, and the window in front (for dialogs of the system)
+#   uia:<name>        the texts of the app's text fields as UI Automation gives them (uia-text.ps1), in <name>.uia.txt
 # -allow: names of other processes whose windows may be in front, such as the system's print dialog
 # (Windows 11 shows it in explorer), and only with a title that matches -allowTitle.
 # <score.mscz> "none" starts the app with no score, on its Home page (for File > New, item 5).
@@ -216,6 +217,12 @@ try {
         }
       }
       'mark' { [void]$log.Add(@{ step = $step; t = (& $now) }) }
+      # uia:<name> (item 2e3e): the texts the app shows to UI Automation (uia-text.ps1), in <name>.uia.txt
+      'uia' {
+        $t = & $now
+        try { $r = & "$PSScriptRoot\uia-text.ps1" $process.Id "$dir\$arg.uia.txt" } catch { $r = "failed: $_" }
+        [void]$log.Add(@{ step = $step; t = $t; file = "$arg.uia.txt"; result = "$r" })
+      }
       default { throw "unknown step $step" }
     }
   }

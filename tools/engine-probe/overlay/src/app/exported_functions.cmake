@@ -1,10 +1,13 @@
-set(EXPORTED_FUNCTIONS "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_loadNamed,_markProjectUnsaved,_hasUnsavedChanges,_hasOpenProject,_startAudioProcessing,_addSoundFont,_exportCurrent,_userSoundFontInstalled,_dispatchAction,_forgetRecentFile,_pageSaveWritten,_renameSavedFile,_pageFullScreenChanged,_autoSaveNow,_restoreAutoSave,_askToRestoreSession]")
+set(EXPORTED_FUNCTIONS "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_loadNamed,_markProjectUnsaved,_hasUnsavedChanges,_hasOpenProject,_startAudioProcessing,_addSoundFont,_exportCurrent,_userSoundFontInstalled,_dispatchAction,_forgetRecentFile,_pageSaveWritten,_renameSavedFile,_pageFullScreenChanged,_autoSaveNow,_restoreAutoSave,_askToRestoreSession,_parityBrailleTableLoaded]")
 
 # parity overlay: the braille tables that File > Export > Braille reads with the default settings, and the
 # tables they include (liblouis opens them with fopen, so they must be in Emscripten's file system). The
 # desktop installs all 421 tables (12 MB) next to the app; these are the 22 the default tables need (187 KB).
 # They go where NotationBraille::tablesDefaultDirPath() looks: appDataPath() + "tables", and on the web
 # appDataPath() is "/files/share", with no slash at the end.
+# Item 2e3e: the other tables are on the site (braille-tables/, make-braille-tables.mjs, run by build-app-web.sh), and
+# the page downloads one when the app asks (distr/brailletables.js, whose EMBEDDED_TABLES is this list); the app is
+# told by _parityBrailleTableLoaded (overlay/src/braille/internal/notationbraille.cpp, in the braille module).
 # parity overlay (item 2f6): the built-in workspace, where WorkspaceConfiguration::builtinWorkspacesFilePaths()
 # looks for it (appDataPath() + "/workspaces/"), read with Qt's file classes (webworkspacefiles.h).
 if (MUSE_MODULE_WORKSPACE)

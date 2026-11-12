@@ -1,0 +1,10 @@
+{
+  "cases": {
+    "default": { "table": "Unified English uncontracted braille [en-ueb-g1.ctb]" },
+    "ueb2": { "table": "Unified English contracted braille [en-ueb-g2.ctb]" },
+    "pt": { "table": "Portuguese contracted braille [pt.tbl]" },
+    "de2": { "table": "German contracted braille [de-g2.ctb]" },
+    "fr2": { "table": "French contracted braille [fr-bfu-g2.ctb]" },
+    "ru": { "table": "Russian braille [ru-litbrl.ctb]" }
+  }
+}

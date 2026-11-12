@@ -47,7 +47,8 @@ const statOf = (path) => {
 // Chrome accepts br and zstd only on HTTPS and on localhost. On a plain-http network address,
 // such as a phone on the same Wi-Fi, it accepts gzip only.
 const allowed = (process.env.COMPRESS ?? 'zstd,br,gzip').split(',').map((s) => s.trim()).filter((s) => s && s !== 'none');
-const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.wasm', '.json', '.svg', '.qm', '.txt', '.diff']);
+// Item 2e3e: and the braille tables (braille-tables/, liblouis's text files)
+const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.wasm', '.json', '.svg', '.qm', '.txt', '.diff', '.ctb', '.cti', '.dic', '.dis', '.mus', '.tbl', '.utb', '.uti']);
 const SUFFIX = { gzip: 'gz', br: 'br', zstd: 'zst' };
 const gzipped = new Map();
 

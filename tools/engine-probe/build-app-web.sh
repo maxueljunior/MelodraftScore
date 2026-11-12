@@ -80,5 +80,10 @@ for qm in "$QT_HOST"/translations/qt_*.qm "$QT_HOST"/translations/qtbase_*.qm; d
 done
 (cd "$LOCALE_OUT" && ls *.qm | LC_ALL=C sort | awk 'BEGIN { printf "[" } { printf "%s\"%s\"", (NR > 1 ? "," : ""), $0 } END { print "]" }' > files.json)
 echo "locale: $(ls "$LOCALE_OUT" | wc -l) files, $(du -sh "$LOCALE_OUT" | cut -f1)"
+
+# The braille tables (item 2e3e): every table the desktop installs, in braille-tables/ with tables.json, which the page
+# downloads one at a time when the app needs it (distr/brailletables.js); the build embeds only the default ones.
+rm -rf /work/ms/build.artifacts/braille-tables
+/emsdk/node/20.18.0_64bit/bin/node /probe/make-braille-tables.mjs /work/ms /work/ms/build.artifacts || echo "braille tables failed"
 date -u +"end %FT%TZ"
 find . -maxdepth 4 \( -name '*.wasm' -o -name 'MuseScoreStudio.js' \) -exec ls -la {} \;

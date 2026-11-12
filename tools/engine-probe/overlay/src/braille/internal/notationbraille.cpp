@@ -38,10 +38,54 @@
 #include "brailleinputparser.h"
 #include "louis.h"
 
+#include <QtGlobal>
+#ifdef Q_OS_WASM
+#include <functional>
+#include <emscripten.h>
+#include <emscripten/val.h>
+#include <QFile>
+#endif
+
 using namespace muse;
 using namespace muse::io;
 using namespace mu::braille;
 using namespace mu::notation;
+
+#ifdef Q_OS_WASM
+//! parity overlay (item 2e3e of docs/PARIDADE.md): the braille tables on the web.
+//!
+//! The desktop installs every table of Preferences > Braille > "Braille table for lyrics" (421 files, 12 MB) in its
+//! tables folder, and liblouis reads the chosen one, and the tables it includes, with fopen when the choice is
+//! checked. The web build embeds only the files of the default settings; the others are on the site, and the page
+//! downloads a table with what it includes when asked (distr/brailletables.js, Module.loadBrailleTable), writes them
+//! into the tables folder and calls parityBrailleTableLoaded, which checks the choice again, as a change of it does.
+static std::function<void()> s_brailleTableLoaded;
+
+extern "C" EMSCRIPTEN_KEEPALIVE void parityBrailleTableLoaded()
+{
+    if (s_brailleTableLoaded) {
+        s_brailleTableLoaded();
+    }
+}
+
+static bool askPageForBrailleTable(const std::string& table)
+{
+    emscripten::val load = emscripten::val::module_property("loadBrailleTable");
+    if (load.isUndefined() || load.isNull()) {
+        return false;
+    }
+    LOGI() << "[braille] asking the page for the table " << table;
+    load(table);
+    return true;
+}
+
+//! The Braille panel's text, for keys/braille-advanced-check.mjs (the panel's key handling takes Ctrl+A and Ctrl+C, so
+//! a test can't copy it; the real app's is read through UI Automation): globalThis.parityBraille.info, the last text
+EM_JS(void, parity_braille_report, (const char* info), {
+    globalThis.parityBraille = { info: UTF8ToString(info), at: Date.now() };
+});
+
+#endif
 
 namespace mu::engraving {
 void NotationBraille::init()
@@ -63,6 +107,13 @@ void NotationBraille::init()
         bool enabled = brailleConfiguration()->braillePanelEnabled();
         setEnabled(enabled);
     });
+
+#ifdef Q_OS_WASM
+    //! parity overlay (item 2e3e): a table the page downloaded, see askPageForBrailleTable
+    s_brailleTableLoaded = [this]() {
+        updateTableForLyricsFromPreferences();
+    };
+#endif
 
     updateTableForLyricsFromPreferences();
     brailleConfiguration()->brailleTableChanged().onNotify(this, [this]() {
@@ -117,10 +168,22 @@ void NotationBraille::updateTableForLyricsFromPreferences()
     if (startPos != -1 && endPos != -1) {
         table = table.mid(startPos + 1, endPos - startPos - 1);
         QString table_full_path = QString::fromStdString(tables_dir) + "/" + table;
+#ifdef Q_OS_WASM
+        //! parity overlay (item 2e3e): not in the build; the page downloads it, then this runs again
+        if (!QFile::exists(table_full_path) && askPageForBrailleTable(table.toStdString())) {
+            return;
+        }
+#endif
         if (check_tables(table_full_path.toStdString().c_str()) == 0) {
             updateTableForLyrics(table.toStdString());
+#ifdef Q_OS_WASM
+            LOGI() << "[braille] the table for lyrics: " << table.toStdString();
+#endif
         } else {
             LOGD() << "Table check error!";
+#ifdef Q_OS_WASM
+            LOGW() << "[braille] table check error: " << table.toStdString();
+#endif
         }
     }
 }
@@ -274,6 +337,10 @@ BrailleInputState* NotationBraille::brailleInput()
 void NotationBraille::setBrailleInfo(const QString& info)
 {
     std::string infoStd = info.toStdString();
+
+#ifdef Q_OS_WASM
+    parity_braille_report(infoStd.c_str());
+#endif
 
     if (m_brailleInfo.val == infoStd) {
         return;
