@@ -1,0 +1,85 @@
+{
+  "note": "Item 2e3d: the cases of keys/import-real.ps1 and keys/import-check.mjs. Each case: the files of tests/fixtures/import-options it imports and the lines it adds to MuseScore4.ini, by section ({fixtures} is that folder; on the web a style file is the path the page keeps it at).",
+  "cases": {
+    "xml-default": {
+      "files": ["testLayout.xml", "testBreaksManual.xml", "testFormattedThings.xml", "testInferredDynamicsExpression.xml", "testInferredTempoText2.xml"],
+      "ini": {}
+    },
+    "xml-nolayout": {
+      "files": ["testLayout.xml", "testBreaksManual.xml", "testFormattedThings.xml", "testInferredDynamicsExpression.xml", "testInferredTempoText2.xml"],
+      "ini": { "import": ["musicXml\\importLayout=false"] }
+    },
+    "xml-nobreaks": {
+      "files": ["testLayout.xml", "testBreaksManual.xml", "testFormattedThings.xml", "testInferredDynamicsExpression.xml", "testInferredTempoText2.xml"],
+      "ini": { "import": ["musicXml\\importBreaks=false"] }
+    },
+    "xml-edwin": {
+      "files": ["testLayout.xml", "testBreaksManual.xml", "testFormattedThings.xml", "testInferredDynamicsExpression.xml", "testInferredTempoText2.xml"],
+      "ini": { "import": ["compatibility\\apply_edwin_for_xml=true"] }
+    },
+    "xml-infer": {
+      "files": ["testLayout.xml", "testBreaksManual.xml", "testFormattedThings.xml", "testInferredDynamicsExpression.xml", "testInferredTempoText2.xml"],
+      "ini": { "import": ["musicXml\\importInferTextType=true"] }
+    },
+    "midi-default": {
+      "files": ["human_tempo.mid", "simplify_32nd_staccato.mid", "quant.mid"],
+      "ini": {}
+    },
+    "midi-short32": {
+      "files": ["human_tempo.mid", "simplify_32nd_staccato.mid", "quant.mid"],
+      "ini": { "io": ["midi\\shortestNote=60"] }
+    },
+    "midi-shortquarter": {
+      "files": ["human_tempo.mid", "simplify_32nd_staccato.mid", "quant.mid"],
+      "ini": { "io": ["midi\\shortestNote=480"] }
+    },
+    "midi-noround": {
+      "files": ["human_tempo.mid", "simplify_32nd_staccato.mid", "quant.mid"],
+      "ini": { "io": ["midi\\roundTempo=false"] }
+    },
+    "mei-default": {
+      "files": ["mei-breaks.mei"],
+      "ini": {}
+    },
+    "mei-nolayout": {
+      "files": ["mei-breaks.mei"],
+      "ini": { "import": ["mei\\importMeiLayout=false"] }
+    },
+    "mnx-default": {
+      "files": ["bcl.mnx", "mnx-loose.mnx"],
+      "ini": {}
+    },
+    "mnx-loose": {
+      "files": ["bcl.mnx", "mnx-loose.mnx"],
+      "ini": { "import": ["mnx\\requireExactSchemaValidation=false"] }
+    },
+    "ove-default": {
+      "files": ["cond-bar-number.ove"],
+      "ini": {}
+    },
+    "ove-latin1": {
+      "files": ["cond-bar-number.ove"],
+      "ini": { "import": ["overture\\charset=ISO-8859-1"] }
+    },
+    "ove-big5": {
+      "files": ["cond-bar-number.ove"],
+      "ini": { "import": ["overture\\charset=Big5"] }
+    },
+    "importstyle": {
+      "files": ["testLayout.xml", "human_tempo.mid"],
+      "ini": { "import": ["style\\styleFile={fixtures}/MuseJazz.mss"] }
+    },
+    "defaultstyle": {
+      "files": ["testLayout.xml", "human_tempo.mid"],
+      "ini": { "engraving": ["style\\defaultStyleFile={fixtures}/MuseJazz.mss"] }
+    },
+    "dialog": {
+      "files": ["testLayout.xml", "testBreaksManual.xml", "testInferredTempoText2.xml", "quant.mid", "human_tempo.mid", "mei-breaks.mei", "mnx-loose.mnx"],
+      "ini": {
+        "engraving": ["style\\defaultStyleFile={fixtures}/MuseJazz.mss", "style\\partStyleFile={fixtures}/MuseJazz.mss"],
+        "import": ["style\\styleFile={fixtures}/MuseJazz.mss", "musicXml\\importLayout=false", "musicXml\\importBreaks=false", "compatibility\\apply_edwin_for_xml=true", "musicXml\\importInferTextType=true", "mei\\importMeiLayout=false", "mnx\\requireExactSchemaValidation=false"],
+        "io": ["midi\\shortestNote=60", "midi\\roundTempo=false"]
+      }
+    }
+  }
+}

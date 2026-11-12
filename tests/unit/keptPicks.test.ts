@@ -164,6 +164,26 @@ describe('the browser\'s picker', () => {
     });
   });
 
+  it('asks for a style file (Preferences > Score and Import, item 2e3d) with only the field\'s filter, as the real dialog', async () => {
+    const STYLE_FILTER = ['MuseScore style file (*.mss)'];
+    expect(isScoreFilter(STYLE_FILTER)).toBe(false);
+    expect(isScoreFieldFilter(STYLE_FILTER)).toBe(false);
+    let asked: unknown = null;
+    const file = new File([new Uint8Array([1])], 'MuseJazz.mss');
+    const win = {
+      showOpenFilePicker: async (options: unknown) => {
+        asked = options;
+        return [{ getFile: async () => file }];
+      },
+    };
+    const picked = await pickFile({ win, filters: STYLE_FILTER, pickWithInput: async () => null });
+    expect(picked?.file).toBe(file);
+    expect(asked).toEqual({
+      types: [{ description: 'MuseScore style file', accept: { 'application/octet-stream': ['.mss'] } }],
+      excludeAcceptAllOption: true, id: 'app-file', startIn: 'documents',
+    });
+  });
+
   it('gives nothing when the user cancels', async () => {
     const win = {
       showOpenFilePicker: async () => {
