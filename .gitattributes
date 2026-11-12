@@ -1,2 +1,4 @@
 # The MIDI mappings files the real app wrote (item 2e4c) are compared byte for byte: kept with its LF line ends
 tests/fixtures/midi/mappings/** -text
+# The shortcuts files the real app wrote (item 2e5a) are compared byte for byte too
+tests/fixtures/shortcuts/** -text
