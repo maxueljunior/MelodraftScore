@@ -7,7 +7,7 @@
 # the app's window is in front, so nothing reaches another program.
 #   key:<keys>        as in run-real.ps1: space, shift+space, ctrl+home, right, n, d, f10, tab...
 #   type:<text>       types letters, digits, '-' and '.'
-#   text:<text>       types any characters but spaces, as characters (a path into a save dialog)
+#   text:<text>       types any characters, as characters (a path into a save dialog); %20 is a space
 # Settings, recent files and workspaces (where open panels are kept) are backed up and put back.
 #   click:<x>,<y>     a left click at window coordinates (physical pixels); sclick:<x>,<y> with Shift held
 #   dblclick:<x>,<y>  a double click; rclick:<x>,<y> a right click; move:<x>,<y> the pointer only (to open a submenu)
@@ -31,8 +31,10 @@
 # -midiMappings (item 2e4c, Preferences > MIDI mappings): the app starts with this midi_mappings.xml ("none" for no
 # file, as on a first start); the user's file is backed up and put back, and what the app left is copied to
 # midi_mappings.after.xml (no such file when the app left none).
-# Usage: play-real.ps1 <score.mscz | none> <empty scratch dir> "<steps separated by spaces>" [-record] [-allow a,b] [-allowTitle <regex>] [-ini a,b] [-workspaces <dir | empty>] [-sessionFrom <session.json>] [-recentFiles a,b] [-midiMappings <file | none>] [-kill]
-param($score, $dir, $steps, [switch]$record, [string[]]$allow = @(), [string]$allowTitle = '.', [string[]]$ini = @(), [string]$workspacesFrom = '', [string]$sessionFrom = '', [string[]]$recentFiles = @(), [string]$midiMappings = '', [switch]$kill)
+# -shortcuts (item 2e5a, Preferences > Shortcuts): the app starts with this shortcuts.xml ("none" for no file, as on a
+# first start); the user's file is backed up and put back, and what the app left is copied to shortcuts.after.xml.
+# Usage: play-real.ps1 <score.mscz | none> <empty scratch dir> "<steps separated by spaces>" [-record] [-allow a,b] [-allowTitle <regex>] [-ini a,b] [-workspaces <dir | empty>] [-sessionFrom <session.json>] [-recentFiles a,b] [-midiMappings <file | none>] [-shortcuts <file | none>] [-kill]
+param($score, $dir, $steps, [switch]$record, [string[]]$allow = @(), [string]$allowTitle = '.', [string[]]$ini = @(), [string]$workspacesFrom = '', [string]$sessionFrom = '', [string[]]$recentFiles = @(), [string]$midiMappings = '', [string]$shortcutsFrom = '', [switch]$kill)
 $ErrorActionPreference = 'Stop'
 
 Add-Type -ReferencedAssemblies System.Drawing, System.Windows.Forms @"
@@ -103,6 +105,9 @@ $shortcutsExisted = Test-Path $shortcuts
 if ($shortcutsExisted) { Copy-Item $shortcuts "$dir\shortcuts.backup.xml" -Force }
 if ($midiMappings) {
   if ($midiMappings -eq 'none') { Remove-Item $mappings -ErrorAction SilentlyContinue } else { Copy-Item $midiMappings $mappings -Force }
+}
+if ($shortcutsFrom) {
+  if ($shortcutsFrom -eq 'none') { Remove-Item $shortcuts -ErrorAction SilentlyContinue } else { Copy-Item $shortcutsFrom $shortcuts -Force }
 }
 if ($ini.Count) { Add-Content $settings ("`r`n" + ($ini -join "`r`n")) }
 if ($recentFiles.Count) {
@@ -195,7 +200,7 @@ try {
       }
       'text' {
         $t = & $now
-        foreach ($ch in $arg.ToCharArray()) { Guard; [P]::Char($ch); Start-Sleep -Milliseconds 20 }
+        foreach ($ch in $arg.Replace('%20', ' ').ToCharArray()) { Guard; [P]::Char($ch); Start-Sleep -Milliseconds 20 }
         [void]$log.Add(@{ step = $step; t = $t })
       }
       'screen' { $t = & $now; [P]::Screen("$dir\$arg.png"); [void]$log.Add(@{ step = $step; t = $t; file = "$arg.png"; front = (Front) }) }
@@ -262,6 +267,7 @@ try {
   if ($recentExisted) { Copy-Item "$dir\recent.backup.json" $recent -Force } else { Remove-Item $recent -ErrorAction SilentlyContinue }
   if (Test-Path $mappings) { Copy-Item $mappings "$dir\midi_mappings.after.xml" -Force }
   if ($mappingsExisted) { Copy-Item "$dir\midi_mappings.backup.xml" $mappings -Force } else { Remove-Item $mappings -ErrorAction SilentlyContinue }
+  if (Test-Path $shortcuts) { Copy-Item $shortcuts "$dir\shortcuts.after.xml" -Force }
   if ($shortcutsExisted) { Copy-Item "$dir\shortcuts.backup.xml" $shortcuts -Force } else { Remove-Item $shortcuts -ErrorAction SilentlyContinue }
   if (Test-Path $session) { Copy-Item $session "$dir\session.after.json" -Force }
   if ($sessionExisted) { Copy-Item "$dir\session.backup.json" $session -Force } else { Remove-Item $session -ErrorAction SilentlyContinue }

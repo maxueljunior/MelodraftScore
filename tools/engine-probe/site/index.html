@@ -69,7 +69,7 @@
       import { STORAGE_PREFIX } from './distr/keptfiles.js';
       import { createAutoSaves, openAutoSaveStore } from './distr/keptautosave.js';
       import { isScoreFieldFilter, isScoreFilter, pickFile, pickedFolder, pickerTypesOf } from './distr/keptpicks.js';
-      import { createExporter, exportStatus } from './distr/exportfiles.js';
+      import { appFileStatus, createAppFileSaver, createExporter, exportStatus } from './distr/exportfiles.js';
       import { createPrinter, printFileName } from './distr/printscore.js';
       import { installKeyBase } from './distr/keybase.js';
       import { installFullScreen } from './distr/fullscreen.js';
@@ -588,6 +588,32 @@
             console.error(e);
             status.textContent = 'Could not export';
           }).finally(focusScore);
+        };
+        // A file the app hands over to be saved where the user picks (exportfiles.js), during the click that asked for
+        // it: Preferences > Shortcuts > Export (item 2e5a). The browser's save picker, with the app's filter and no name,
+        // as the desktop's save dialog; without the picker, a download.
+        const appFileSaver = createAppFileSaver({
+          win: window,
+          download,
+          typesOf: pickerTypesOf,
+          needsClick: (name, retry) => {
+            exportPlaceButton.textContent = `Choose where to save ${name}`;
+            exportPlaceButton.onclick = () => {
+              exportPlaceButton.hidden = true;
+              retry();
+            };
+            exportPlaceButton.hidden = false;
+            status.textContent = 'The browser asks for a click before it shows where to save.';
+          },
+        });
+        Module.saveFileFromApp = (request) => {
+          exportPlaceButton.hidden = true;
+          console.log(`[js] a file from the app to save: ${request.title}, ${request.data.length} bytes`);
+          appFileSaver.save(request).then((result) => {
+            console.log('[js] app file:', JSON.stringify(result));
+            const text = appFileStatus(result);
+            if (text) status.textContent = text;
+          });
         };
         // An export cancelled after the place was picked (Cancel in "Exporting audio…"): the empty file
         // the save picker made goes, as the desktop removes the file it had started.

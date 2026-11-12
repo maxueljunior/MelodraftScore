@@ -3,6 +3,7 @@ export const KEPT_DIRS: string[];
 export const STORAGE_PREFIX: string;
 export const WORKSPACES_DIR: string;
 export const MIDI_MAPPINGS_XML: string;
+export const SHORTCUTS_XML: string;
 export const BINARY_MARK: string;
 export function keptText(FS: any, path: string): string;
 export function fileContent(text: string): string | Uint8Array;

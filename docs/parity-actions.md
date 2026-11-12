@@ -323,7 +323,7 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [ ] `sharp2-post` Add double-sharp
 - [ ] `sharp-post` Add sharp
 - [ ] `nat-post` Add natural
-- [ ] `flat-post` Add flat
+- [ ] `flat-post` Add flat — WebAssembly, item 2e5a: com um atalho definido em Preferences > Shortcuts (Ctrl+Alt+K), a partitura salva é a do app real com as mesmas teclas; falta a ação pela paleta e pelo menu
 - [ ] `flat2-post` Add double-flat
 - [ ] `transpose-up` Transpose up
 - [ ] `transpose-down` Transpose down

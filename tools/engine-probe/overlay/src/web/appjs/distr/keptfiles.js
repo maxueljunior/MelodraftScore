@@ -22,10 +22,15 @@ export const WORKSPACES_DIR = "/files/data/workspaces";
 // (src/framework/midiremote/internal/midiremote.cpp).
 export const MIDI_MAPPINGS_XML = "/files/data/midi_mappings.xml";
 
+// The shortcuts of Preferences > Shortcuts (item 2e5a): userAppDataPath() + "/shortcuts.xml", as on the desktop
+// (%LOCALAPPDATA%/MuseScore/MuseScore4/shortcuts.xml); the app writes it there with Qt's file classes on OK and on
+// Import, and removes it on Reset preferences (src/framework/shortcuts/internal/shortcutsregister.cpp).
+export const SHORTCUTS_XML = "/files/data/shortcuts.xml";
+
 // The settings directory, the list of recent files (File > Open recent; see keptscores.js), the
-// workspaces (the open panels, the palettes and the toolbars) and the MIDI mappings. A path here is a directory,
-// whose files are all kept, or one file.
-export const KEPT_DIRS = ["/home/web_user/.config/MuseScore", RECENT_FILES_JSON, WORKSPACES_DIR, MIDI_MAPPINGS_XML];
+// workspaces (the open panels, the palettes and the toolbars), the MIDI mappings and the shortcuts. A path here is a
+// directory, whose files are all kept, or one file.
+export const KEPT_DIRS = ["/home/web_user/.config/MuseScore", RECENT_FILES_JSON, WORKSPACES_DIR, MIDI_MAPPINGS_XML, SHORTCUTS_XML];
 export const STORAGE_PREFIX = "kept-file:";
 
 // QSettings locks the file while it writes it (MuseScore4.ini.lock); that one is not a setting.

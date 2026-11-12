@@ -8,7 +8,11 @@ import {
   createExporter,
   exportPickerTypes,
   exportStatus,
+  APP_FILE_SAVE_ID,
+  appFileStatus,
+  createAppFileSaver,
 } from '../../tools/engine-probe/overlay/src/web/appjs/distr/exportfiles.js';
+import { pickerTypesOf } from '../../tools/engine-probe/overlay/src/web/appjs/distr/keptpicks.js';
 
 // File > Export in the WebAssembly version (item 2c): the app asks the page where to put an export,
 // writes it, and hands the files over. Here stand-in pickers and a stand-in folder.
@@ -213,5 +217,61 @@ describe('a cancelled export', () => {
     const several = createExporter({ win: { showDirectoryPicker: async () => folder } });
     await several.pick(PNG_PAGES);
     expect(await several.abandon()).toBeNull();
+  });
+});
+
+describe('a file of the app saved where the user picks (item 2e5a: Preferences > Shortcuts > Export)', () => {
+  const FILTER = ['MuseScore Studio shortcuts file (*.xml)'];
+  const request = { title: 'Export shortcuts', filters: FILTER, downloadName: 'shortcuts.xml', data: bytes('<Shortcuts/>') };
+
+  it('asks with the save picker, with the filter and no name (as the desktop dialog), and writes the bytes there', async () => {
+    const asked: any[] = [];
+    const picked = fileHandle('mine.xml');
+    const win = { showSaveFilePicker: async (o: any) => { asked.push(o); return picked; } };
+    const saver = createAppFileSaver({ win, download: () => { throw new Error('no download'); }, typesOf: pickerTypesOf });
+    expect(await saver.save(request)).toEqual({ written: 'mine.xml' });
+    expect(text(picked.data!)).toBe('<Shortcuts/>');
+    expect(asked).toEqual([{
+      types: [{ description: 'MuseScore Studio shortcuts file', accept: { 'application/octet-stream': ['.xml'] } }],
+      excludeAcceptAllOption: true,
+      id: APP_FILE_SAVE_ID,
+      startIn: 'documents',
+    }]);
+    expect(asked[0].suggestedName).toBeUndefined();
+    expect(appFileStatus({ written: 'mine.xml' })).toBe('Saved mine.xml');
+  });
+
+  it('writes nothing when the user cancels', async () => {
+    const win = { showSaveFilePicker: async () => { throw new DOMException('cancelled', 'AbortError'); } };
+    const saver = createAppFileSaver({ win, download: () => { throw new Error('no download'); }, typesOf: pickerTypesOf });
+    expect(await saver.save(request)).toEqual({ cancelled: true });
+    expect(appFileStatus({ cancelled: true })).toBe('');
+  });
+
+  it('downloads the bytes as shortcuts.xml in a browser without the picker', async () => {
+    const downloads: [string, string][] = [];
+    const saver = createAppFileSaver({ win: {}, download: (d, n) => downloads.push([n, text(d)]), typesOf: pickerTypesOf });
+    expect(await saver.save(request)).toEqual({ downloaded: 'shortcuts.xml' });
+    expect(downloads).toEqual([['shortcuts.xml', '<Shortcuts/>']]);
+  });
+
+  it('asks for a click when the browser refused the picker without one, and asks again from it', async () => {
+    let calls = 0;
+    const picked = fileHandle('later.xml');
+    const win = {
+      showSaveFilePicker: async () => {
+        calls++;
+        if (calls === 1) throw new DOMException('no gesture', 'SecurityError');
+        return picked;
+      },
+    };
+    let retry: (() => void) | null = null;
+    const saver = createAppFileSaver({ win, download: () => {}, typesOf: pickerTypesOf, needsClick: (_n, r) => { retry = r; } });
+    const result = saver.save(request);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(retry).not.toBeNull();
+    retry!();
+    expect(await result).toEqual({ written: 'later.xml' });
+    expect(calls).toBe(2);
   });
 });

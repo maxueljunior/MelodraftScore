@@ -180,6 +180,69 @@ export function createExporter({ win = globalThis, download, startIn = () => 'do
     return { pick, write, abandon };
 }
 
+// Item 2e5a: a file the app hands over to be saved where the user picks (Preferences > Shortcuts > Export). The
+// desktop asks first, with the system's save dialog (selectSavingFileSync: its title, its filter, no name, in the home
+// folder), and then writes there; here the app has already written the bytes, and the page asks with the browser's
+// save picker (the same filter, no name) and writes them. A browser without the picker downloads them, under
+// request.downloadName. request: { title, filters (Qt's name filters, "Name (*.xml)"), downloadName, data }.
+// typesOf(filters): the picker's types and whether "All" is offered (keptpicks.js pickerTypesOf).
+// Resolves to { written }, { downloaded }, { cancelled: true } or { failed }.
+export const APP_FILE_SAVE_ID = 'app-file-save';
+
+export function createAppFileSaver({ win = globalThis, download, typesOf, startIn = () => 'documents', needsClick } = {}) {
+    function save(request) {
+        const name = request.downloadName || 'file';
+        if (typeof win.showSaveFilePicker !== 'function') {
+            download(request.data, name);
+            return Promise.resolve({ downloaded: name });
+        }
+        const { types, all } = typesOf(request.filters ?? []);
+        return new Promise((resolve) => {
+            const attempt = () => {
+                win.showSaveFilePicker({
+                    types,
+                    excludeAcceptAllOption: !all && types.length > 0,
+                    id: APP_FILE_SAVE_ID,
+                    startIn: startIn(),
+                }).then(async (handle) => {
+                    try {
+                        await writeHandle(handle, request.data);
+                        resolve({ written: handle.name });
+                    } catch (error) {
+                        console.error('[js] app file write', error);
+                        resolve({ failed: handle.name });
+                    }
+                }, (error) => {
+                    if (isCancel(error)) {
+                        resolve({ cancelled: true });
+                    } else if (isNoGesture(error) && needsClick) {
+                        needsClick(name, attempt, () => resolve({ cancelled: true }));
+                    } else {
+                        console.error('[js] app file picker', error);
+                        resolve({ failed: name });
+                    }
+                });
+            };
+            attempt();
+        });
+    }
+    return { save };
+}
+
+// The page's status line after a file of the app was saved
+export function appFileStatus(result) {
+    if (result.written) {
+        return `Saved ${result.written}`;
+    }
+    if (result.downloaded) {
+        return `Downloaded ${result.downloaded}`;
+    }
+    if (result.failed) {
+        return `Could not save ${result.failed}`;
+    }
+    return '';
+}
+
 // The page's status line after an export
 export function exportStatus(result) {
     if (result.failed.length) {

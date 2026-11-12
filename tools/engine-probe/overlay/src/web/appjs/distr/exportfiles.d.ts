@@ -30,3 +30,24 @@ export function createExporter(options?: {
   abandon(): Promise<string | null>;
 };
 export function exportStatus(result: ExportResult): string;
+export const APP_FILE_SAVE_ID: string;
+export interface AppFileRequest {
+  title?: string;
+  filters?: string[];
+  downloadName?: string;
+  data: Uint8Array;
+}
+export interface AppFileResult {
+  written?: string;
+  downloaded?: string;
+  cancelled?: boolean;
+  failed?: string;
+}
+export function createAppFileSaver(options: {
+  win?: any;
+  download: (data: Uint8Array, name: string) => void;
+  typesOf: (filters: string[]) => { types: { description: string; accept: Record<string, string[]> }[]; all: boolean };
+  startIn?: () => unknown;
+  needsClick?: (name: string, retry: () => void, cancel: () => void) => void;
+}): { save(request: AppFileRequest): Promise<AppFileResult> };
+export function appFileStatus(result: AppFileResult): string;

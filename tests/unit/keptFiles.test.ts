@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BINARY_MARK,
   MIDI_MAPPINGS_XML,
+  SHORTCUTS_XML,
   STORAGE_PREFIX,
   WORKSPACES_DIR,
   keepFiles,
@@ -224,12 +225,37 @@ describe('settings kept between visits', () => {
     expect(storage.getItem(STORAGE_PREFIX + MIDI_MAPPINGS_XML)).toBeNull();
   });
 
-  it('keeps no other file of the app\'s data folder (only the workspaces and the MIDI mappings)', () => {
+  it('keeps the shortcuts file, as text, puts it back before the app starts, and forgets it when Reset preferences removes it (item 2e5a)', () => {
     const fs = fakeFS();
     const storage = fakeStorage();
+    const queued: (() => void)[] = [];
+    keepFiles(fs, storage, { schedule: (fn) => queued.push(fn), win: null });
     for (const d of ['/files', '/files/data']) fs.mkdir(d);
+    const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<Shortcuts>\n  <SC>\n    <key>flip</key>\n'
+      + '    <seq>Ctrl+Alt+K</seq>\n    </SC>\n  </Shortcuts>\n';
+    fs.writeFile(SHORTCUTS_XML, xml);
+    expect(SHORTCUTS_XML).toBe('/files/data/shortcuts.xml');
+    expect(queued).toHaveLength(1);
+    queued.shift()!();
+    expect(storage.getItem(STORAGE_PREFIX + SHORTCUTS_XML)).toBe(xml);
+
+    const next = fakeFS();
+    expect(restoreKeptFiles(next, storage)).toEqual([SHORTCUTS_XML]);
+    expect(next.readFile(SHORTCUTS_XML)).toBe(xml);
+
+    fs.unlink(SHORTCUTS_XML);
+    queued.shift()!();
+    expect(storage.getItem(STORAGE_PREFIX + SHORTCUTS_XML)).toBeNull();
+  });
+
+  it('keeps no other file of the app\'s data folder (only the workspaces, the MIDI mappings and the shortcuts), nor an exported one', () => {
+    const fs = fakeFS();
+    const storage = fakeStorage();
+    for (const d of ['/files', '/files/data', '/interactive', '/interactive/shortcuts-export']) fs.mkdir(d);
     fs.writeFile('/files/data/other.xml', 'x');
+    fs.writeFile('/interactive/shortcuts-export/shortcuts.xml', 'z');
     fs.writeFile(MIDI_MAPPINGS_XML, 'y');
-    expect(saveKeptFiles(fs, storage).written).toEqual([MIDI_MAPPINGS_XML]);
+    fs.writeFile(SHORTCUTS_XML, 'w');
+    expect(saveKeptFiles(fs, storage).written).toEqual([MIDI_MAPPINGS_XML, SHORTCUTS_XML]);
   });
 });
