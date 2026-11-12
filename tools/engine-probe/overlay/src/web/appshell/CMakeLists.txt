@@ -26,6 +26,8 @@ target_sources(appshell PRIVATE
     internal/touchlongpress.cpp
     internal/touchlongpress.h
     view/appmenumodel.cpp
+    view/maintoolbarmodel.cpp
+    view/maintoolbarmodel.h
     view/appmenumodel.h
     view/notationpagemodel.cpp
     view/notationpagemodel.h

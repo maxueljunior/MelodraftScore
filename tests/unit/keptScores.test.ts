@@ -6,7 +6,11 @@ import {
   keptScorePath,
   readKeptFile,
   recentPathsFromJson,
+  scoreInfo,
+  THUMBNAIL_ENTRY,
+  zipEntry,
 } from '../../tools/engine-probe/overlay/src/web/appjs/distr/keptscores.js';
+import { zipSync } from 'fflate';
 
 // File > Open recent in the WebAssembly version (item 2b): the page keeps a handle for each file it
 // opened or saved with one, under the path the app lists the file by. Here a stand-in store with the
@@ -236,5 +240,96 @@ describe('score folders kept for Open recent', () => {
     expect(await readKeptFile(dir, { ask: false })).toEqual({ folder: dir });
     expect(await readKeptFile(folder({ permission: 'prompt' }), { ask: false })).toEqual({ error: 'needs-click' });
     expect(await readKeptFile(folder({ missing: true }), { ask: false })).toEqual({ error: 'missing' });
+  });
+});
+
+// Item 2i1 (the Home page): what the Home page's Scores shows of a recent file, its size, time of change and thumbnail,
+// kept with the handle as it was when the page last opened or saved the file (the page can't read a file of an earlier
+// visit without a click).
+describe('what the Home page shows of a kept file', () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  const mscz = (level: 0 | 6) => zipSync({
+    'META-INF/container.xml': new TextEncoder().encode('<container/>'),
+    'Song.mscx': new TextEncoder().encode('<museScore version="4.70"/>'.repeat(20)),
+    [THUMBNAIL_ENTRY]: png,
+  }, { level });
+
+  it('reads the thumbnail out of a .mscz, stored or deflated, and nothing out of what is not there or not a zip', async () => {
+    expect(await zipEntry(mscz(0), THUMBNAIL_ENTRY)).toEqual(png);
+    expect(await zipEntry(mscz(6), THUMBNAIL_ENTRY)).toEqual(png);
+    expect(new TextDecoder().decode((await zipEntry(mscz(6), 'Song.mscx'))!)).toContain('museScore');
+    expect(await zipEntry(mscz(6), 'Pictures/x.png')).toBeNull();
+    expect(await zipEntry(new TextEncoder().encode('<?xml version="1.0"?><score-partwise/>'), THUMBNAIL_ENTRY)).toBeNull();
+    expect(await zipEntry(new Uint8Array(0), THUMBNAIL_ENTRY)).toBeNull();
+  });
+
+  it("takes the size and time of change from the browser's File, and the thumbnail from the bytes or from a folder's files", async () => {
+    const data = mscz(6);
+    expect(await scoreInfo({ file: { size: 1234, lastModified: 1700000000000 }, data })).toEqual({ size: 1234, modified: 1700000000000, thumbnail: png });
+    const fromFolder = await scoreInfo({ files: [{ name: 'Song.mscx', data: new Uint8Array(40) }, { name: THUMBNAIL_ENTRY, data: png }] });
+    expect(fromFolder?.size).toBe(40);
+    expect(fromFolder?.thumbnail).toEqual(png);
+    expect(typeof fromFolder?.modified).toBe('number');
+    // MusicXML and the other imported formats have no thumbnail: the Home page shows the placeholder of the format
+    const xml = await scoreInfo({ file: { size: 10, lastModified: 5 }, data: new TextEncoder().encode('<score-partwise/>') });
+    expect(xml).toEqual({ size: 10, modified: 5, thumbnail: null });
+    expect(await scoreInfo({})).toBeNull();
+  });
+
+  it('keeps it with the handle, gives it to the app, and has it again at the next visit', async () => {
+    const records = new Map<string, Record<string, unknown>>();
+    const store = {
+      list: async () => [...records.values()] as any,
+      put: async (path: string, h: Handle, field = false, info: any = null) => {
+        records.set(path, { path, handle: h, ...(field ? { field: true } : {}), ...(info ?? {}) });
+      },
+      delete: async (path: string) => {
+        records.delete(path);
+      },
+    };
+    const kept = createKeptScores({ store, newId: () => 'h1', log: quiet });
+    await kept.ready;
+    const path = await kept.pathFor(handle('x'), 'Song.mscz');
+    await kept.remember(path, handle('x'));
+    expect(kept.info(path)).toBeNull();
+    expect(kept.thumbnail(path)).toBeNull();
+
+    await kept.remember(path, handle('x'), { info: { size: 99, modified: 1700000000000, thumbnail: png } });
+    expect(kept.info(path)).toEqual({ size: 99, modified: 1700000000000 });
+    expect(kept.thumbnail(path)).toEqual(png);
+    // Remembered again without info (a field, a file opened again without one): the last kept stays
+    await kept.remember(path, handle('x'));
+    expect(kept.info(path)).toEqual({ size: 99, modified: 1700000000000 });
+
+    const later = createKeptScores({ store, recentPaths: [path], log: quiet });
+    await later.ready;
+    expect(later.info(path)).toEqual({ size: 99, modified: 1700000000000 });
+    expect(later.thumbnail(path)).toEqual(png);
+
+    later.forget(path);
+    expect(later.info(path)).toBeNull();
+    expect(later.thumbnail(path)).toBeNull();
+    expect(records.has(path)).toBe(false);
+  });
+
+  it('lets go of the info of a path the same file had before (a Save as over a file in the list)', async () => {
+    const records = new Map<string, Record<string, unknown>>();
+    const store = {
+      list: async () => [...records.values()] as any,
+      put: async (path: string, h: Handle, _field = false, info: any = null) => {
+        records.set(path, { path, handle: h, ...(info ?? {}) });
+      },
+      delete: async (path: string) => {
+        records.delete(path);
+      },
+    };
+    let n = 0;
+    const kept = createKeptScores({ store, newId: () => 'p' + ++n, log: quiet });
+    await kept.ready;
+    await kept.remember('/mu/files/old/Song.mscz', handle('x'), { info: { size: 1, modified: 1, thumbnail: null } });
+    const others = await kept.remember('/mu/files/new/Song.mscz', handle('x'), { info: { size: 2, modified: 2, thumbnail: png } });
+    expect(others).toEqual(['/mu/files/old/Song.mscz']);
+    expect(kept.info('/mu/files/old/Song.mscz')).toBeNull();
+    expect(kept.info('/mu/files/new/Song.mscz')).toEqual({ size: 2, modified: 2 });
   });
 });

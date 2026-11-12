@@ -39,6 +39,7 @@
 #include "internal/touchlongpress.h"
 #include "internal/webworkspacelayout.h"
 
+#include "view/maintoolbarmodel.h"
 #include "view/notationpagemodel.h"
 #include "view/notationstatusbarmodel.h"
 #include "view/navigableappmenumodel.h"
@@ -73,6 +74,8 @@ void AppShellModule::resolveImports()
 {
     auto ir = ioc()->resolve<IInteractiveUriRegister>(moduleName());
     if (ir) {
+        //! parity overlay (item 2i1): the Home page, as the desktop's appshellmodule.cpp registers it
+        ir->registerPageUri(Uri("musescore://home"));
         ir->registerPageUri(Uri("musescore://notation"));
         ir->registerPageUri(Uri("musescore://devtools"));
     }
@@ -90,6 +93,7 @@ void AppShellModule::registerUiTypes()
     qmlRegisterType<NotationStatusBarModel>("MuseScore.AppShell", 1, 0, "NotationStatusBarModel");
     qmlRegisterType<WebPanelsModel>("MuseScore.AppShell", 1, 0, "WebPanelsModel");
     qmlRegisterType<WebDockMenuModel>("MuseScore.AppShell", 1, 0, "WebDockMenuModel");
+    qmlRegisterType<MainToolBarModel>("MuseScore.AppShell", 1, 0, "MainToolBarModel"); // parity overlay (item 2i1)
     qmlRegisterType<WebTouchBarModel>("MuseScore.AppShell", 1, 0, "WebTouchBarModel"); // parity overlay (item 2f5)
 }
 

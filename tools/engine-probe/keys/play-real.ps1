@@ -269,6 +269,8 @@ try {
   Copy-Item $settings "$dir\settings.after.ini" -Force -ErrorAction SilentlyContinue
   Copy-Item "$dir\settings.backup.ini" $settings -Force
   if ($workspacesFrom -and (Test-Path $workspaces)) { Copy-Item $workspaces "$dir\workspaces.after" -Recurse -Force }
+  # Item 2i1 (the Home page): the list of Open recent the app left (Remove from recent files list)
+  if (Test-Path $recent) { Copy-Item $recent "$dir\recent.after.json" -Force }
   if ($recentExisted) { Copy-Item "$dir\recent.backup.json" $recent -Force } else { Remove-Item $recent -ErrorAction SilentlyContinue }
   if (Test-Path $mappings) { Copy-Item $mappings "$dir\midi_mappings.after.xml" -Force }
   if ($mappingsExisted) { Copy-Item "$dir\midi_mappings.backup.xml" $mappings -Force } else { Remove-Item $mappings -ErrorAction SilentlyContinue }

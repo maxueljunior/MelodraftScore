@@ -11,6 +11,11 @@
 //
 // A file opened without a handle (the page's file input, in browsers without pickers) is listed while
 // the app has it in memory, and drops out of the list after that, as a deleted file does on the desktop.
+//
+// Item 2i1 (the Home page): the Home page's Scores shows each recent file with its thumbnail, its size and the time it
+// was changed, which the desktop reads from the file each time. The page can't read a file of an earlier visit without
+// a click, so it keeps them with the handle, as they were when it last opened or saved the file (scoreInfo), and the
+// app asks for them (Module.keptScoreInfo and Module.keptScoreThumbnail; recentscoresmodel.cpp, recentfilescontroller.cpp).
 
 export const DB_NAME = "kept-scores";
 const STORE_NAME = "handles";
@@ -52,6 +57,97 @@ export function recentPathsFromJson(text) {
     }
 }
 
+// Item 2i1: where a score keeps its thumbnail, in a .mscz (a zip) and in an uncompressed score folder (MscWriter)
+export const THUMBNAIL_ENTRY = "Thumbnails/thumbnail.png";
+
+async function inflateRaw(data) {
+    if (typeof DecompressionStream !== "function") {
+        return null;
+    }
+    const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+// The bytes of one file of a zip (a .mscz), by its name, or null when it isn't there, the zip can't be read, or the
+// file is packed in a way other than stored or deflated (the two a .mscz uses).
+export async function zipEntry(bytes, name) {
+    if (!(bytes instanceof Uint8Array) || bytes.length < 22) {
+        return null;
+    }
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    // The end of the central directory: the last record, followed by a comment of up to 64 KB
+    let end = -1;
+    for (let at = bytes.length - 22; at >= Math.max(0, bytes.length - 22 - 0xffff); --at) {
+        if (view.getUint32(at, true) === 0x06054b50) {
+            end = at;
+            break;
+        }
+    }
+    if (end < 0) {
+        return null;
+    }
+    const count = view.getUint16(end + 10, true);
+    let at = view.getUint32(end + 16, true);
+    const wanted = new TextEncoder().encode(name);
+    for (let i = 0; i < count; ++i) {
+        if (at + 46 > bytes.length || view.getUint32(at, true) !== 0x02014b50) {
+            return null;
+        }
+        const method = view.getUint16(at + 10, true);
+        const packedSize = view.getUint32(at + 20, true);
+        const nameLength = view.getUint16(at + 28, true);
+        const extraLength = view.getUint16(at + 30, true);
+        const commentLength = view.getUint16(at + 32, true);
+        const local = view.getUint32(at + 42, true);
+        const entryName = bytes.subarray(at + 46, at + 46 + nameLength);
+        if (entryName.length === wanted.length && entryName.every((b, k) => b === wanted[k])) {
+            if (local + 30 > bytes.length || view.getUint32(local, true) !== 0x04034b50) {
+                return null;
+            }
+            const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+            const packed = bytes.subarray(start, start + packedSize);
+            if (method === 0) {
+                return packed.slice();
+            }
+            if (method === 8) {
+                try {
+                    return await inflateRaw(packed);
+                } catch (error) {
+                    return null;
+                }
+            }
+            return null;
+        }
+        at += 46 + nameLength + extraLength + commentLength;
+    }
+    return null;
+}
+
+// What the Home page shows of a file the page has just opened or saved (item 2i1): its size and time of change (from the
+// browser's File: the file as it is on the computer), and the score's thumbnail, from the bytes (a .mscz) or from the
+// files of an uncompressed score folder ([{ name, data }]). Null for no file.
+export async function scoreInfo({ file = null, data = null, files = null } = {}) {
+    if (!file && !data && !files) {
+        return null;
+    }
+    let thumbnail = null;
+    if (files) {
+        thumbnail = files.find((f) => f?.name === THUMBNAIL_ENTRY)?.data ?? null;
+    } else if (data) {
+        thumbnail = await zipEntry(data, THUMBNAIL_ENTRY);
+    }
+    const size = typeof file?.size === "number" ? file.size : (data?.length ?? files?.[0]?.data?.length ?? 0);
+    const modified = typeof file?.lastModified === "number" ? file.lastModified : Date.now();
+    return { size, modified, thumbnail: thumbnail?.length ? new Uint8Array(thumbnail) : null };
+}
+
+function infoOf(entry) {
+    if (!entry || typeof entry.size !== "number" || typeof entry.modified !== "number") {
+        return null;
+    }
+    return { size: entry.size, modified: entry.modified, thumbnail: entry.thumbnail instanceof Uint8Array ? entry.thumbnail : null };
+}
+
 function promised(request) {
     return new Promise((resolve, reject) => {
         request.onsuccess = () => resolve(request.result);
@@ -62,7 +158,7 @@ function promised(request) {
     });
 }
 
-// The kept handles: { list(), put(path, handle, field), delete(path) }. Calls reject when IndexedDB can't be
+// The kept handles: { list(), put(path, handle, field, info), delete(path) }; info (item 2i1): { size, modified, thumbnail }. Calls reject when IndexedDB can't be
 // opened (blocked by the browser); nothing is kept then, and Open recent lasts for the visit.
 export function openIndexedDbStore(idb = globalThis.indexedDB) {
     let opened = null;
@@ -83,7 +179,12 @@ export function openIndexedDbStore(idb = globalThis.indexedDB) {
     const store = async (mode) => (await db()).transaction(STORE_NAME, mode).objectStore(STORE_NAME);
     return {
         list: async () => promised((await store("readonly")).getAll()),
-        put: async (path, handle, field = false) => promised((await store("readwrite")).put(field ? { path, handle, field: true } : { path, handle })),
+        put: async (path, handle, field = false, info = null) => promised((await store("readwrite")).put({
+            path,
+            handle,
+            ...(field ? { field: true } : {}),
+            ...(info ? { size: info.size, modified: info.modified, thumbnail: info.thumbnail ?? null } : {}),
+        })),
         delete: async (path) => promised((await store("readwrite")).delete(path)),
     };
 }
@@ -105,6 +206,7 @@ async function isSameFile(a, b) {
 export function createKeptScores({ store, recentPaths = null, newId = newKeptId, log = console } = {}) {
     const handles = new Map();
     const fields = new Set();
+    const infos = new Map(); // item 2i1: path -> { size, modified, thumbnail }
     const quietly = (promise) => promise?.catch?.((error) => log.warn?.("[js] kept scores:", error));
 
     const ready = (async () => {
@@ -126,6 +228,10 @@ export function createKeptScores({ store, recentPaths = null, newId = newKeptId,
                 continue;
             }
             handles.set(entry.path, entry.handle);
+            const info = infoOf(entry);
+            if (info) {
+                infos.set(entry.path, info);
+            }
         }
         return [...handles.keys()];
     })();
@@ -138,6 +244,14 @@ export function createKeptScores({ store, recentPaths = null, newId = newKeptId,
         isField: (path) => fields.has(path),
 
         get: (path) => handles.get(path) ?? null,
+
+        // Item 2i1: what the Home page shows of the file, as it was when the page last opened or saved it ({ size,
+        // modified }, modified in ms since 1970), and its thumbnail (the PNG's bytes); null when not kept.
+        info: (path) => {
+            const info = infos.get(path);
+            return info ? { size: info.size, modified: info.modified } : null;
+        },
+        thumbnail: (path) => infos.get(path)?.thumbnail ?? null,
 
         // The app's path for a file opened with this handle: the one the same file had before, so that
         // it stays one entry in Open recent, as one file has one path on the desktop. Item 2g: an uncompressed score
@@ -155,7 +269,8 @@ export function createKeptScores({ store, recentPaths = null, newId = newKeptId,
         // over a file already in the list), which the page takes out of the app's list. field: kept for
         // the field (item 2e2c), which takes the place of the one kept for it before; a path kept for the
         // field stays kept for it when the same file is opened or saved again.
-        async remember(path, handle, { field = false } = {}) {
+        // Item 2i1: info, what scoreInfo() gave for the file just opened or saved, kept with it (without one, the last kept).
+        async remember(path, handle, { field = false, info = null } = {}) {
             const others = [];
             for (const [other, kept] of handles) {
                 if (other !== path && (await isSameFile(kept, handle))) {
@@ -167,6 +282,7 @@ export function createKeptScores({ store, recentPaths = null, newId = newKeptId,
                     continue;
                 }
                 handles.delete(other);
+                infos.delete(other);
                 quietly(store.delete(other));
             }
             if (field) {
@@ -176,13 +292,17 @@ export function createKeptScores({ store, recentPaths = null, newId = newKeptId,
                     }
                     fields.delete(other);
                     // Kept as a recent file from now on, or let go at the next start if the list doesn't have it
-                    quietly(store.put(other, handles.get(other)));
+                    quietly(store.put(other, handles.get(other), false, infos.get(other) ?? null));
                 }
                 fields.add(path);
             }
             handles.set(path, handle);
+            const given = infoOf(info);
+            if (given) {
+                infos.set(path, given);
+            }
             try {
-                await store.put(path, handle, fields.has(path));
+                await store.put(path, handle, fields.has(path), infos.get(path) ?? null);
             } catch (error) {
                 log.warn?.("[js] could not keep the file for Open recent:", error);
             }
@@ -195,6 +315,7 @@ export function createKeptScores({ store, recentPaths = null, newId = newKeptId,
                 return;
             }
             handles.delete(path);
+            infos.delete(path);
             quietly(store.delete(path));
         },
     };

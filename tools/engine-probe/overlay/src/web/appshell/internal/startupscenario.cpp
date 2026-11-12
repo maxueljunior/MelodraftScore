@@ -33,6 +33,33 @@ using namespace muse::actions;
 using namespace mu::appshell;
 
 static const muse::Uri NOTATION_PAGE_URI("musescore://notation");
+static const muse::Uri HOME_PAGE_URI("musescore://home");
+
+//! parity overlay (item 2i1): the page the app starts on, as the desktop's startupPageUri(): the Home page, but the
+//! score's page when a score is opened at once. The page's own start (NOTAVIA_PAGE_STARTUP) is the desktop's command
+//! line and Recovery: a file given ("open") starts on the score's page; File > New ("new", the desktop's
+//! --session-type start-with-new) and a session to restore ("restore", Recovery) on the Home page.
+static const muse::Uri& startupPageUri(StartupModeType modeType, const QByteArray& byPage)
+{
+    if (byPage == "open") {
+        return NOTATION_PAGE_URI;
+    }
+    if (!byPage.isEmpty()) {
+        return HOME_PAGE_URI;
+    }
+
+    switch (modeType) {
+    case StartupModeType::StartEmpty:
+    case StartupModeType::StartWithNewScore:
+    case StartupModeType::Recovery:
+        return HOME_PAGE_URI;
+    case StartupModeType::StartWithScore:
+    case StartupModeType::ContinueLastSession:
+        return NOTATION_PAGE_URI;
+    }
+
+    return HOME_PAGE_URI;
+}
 
 void StartupScenario::setStartupType(const std::optional<std::string>& /*type*/)
 {
@@ -70,8 +97,8 @@ muse::async::Promise<Ret> StartupScenario::runOnSplashScreen()
 //! Start with score opens the chosen file. Its command line (a file, or --session-type, given to a second
 //! window) and a session to restore after a crash (Recovery) come before the preference.
 //!
-//! The web has no Home page (item 2i): every mode opens the score page, as before, and then does the same
-//! thing. The page of the browser has the command line's part (a new tab for File > New or for a recent
+//! Item 2i1: the web has the Home page now, and starts on the page the desktop starts on (startupPageUri), then does
+//! the same thing. The page of the browser has the command line's part (a new tab for File > New or for a recent
 //! file, while this tab had a score) and the autosave of a visit that ended without a save; when it starts
 //! the app for one of those, it says so (NOTAVIA_PAGE_STARTUP=new|open|restore, site/index.html) and does
 //! it itself, as before, and the preference is left alone, as on the desktop.
@@ -105,7 +132,7 @@ void StartupScenario::runAfterSplashScreen()
         });
     });
 
-    interactive()->open(NOTATION_PAGE_URI);
+    interactive()->open(startupPageUri(modeType, byPage));
 }
 
 void StartupScenario::onStartupPageOpened(StartupModeType modeType)

@@ -40,11 +40,22 @@ AppWindow {
     //! at 1050 px and wider it is laid out as before, and doesn't scroll.
     readonly property bool narrow: width > 0 && width < 1050
 
+    //! parity overlay (item 2i1, the Home page): the page shown, as the desktop's DockWindow.currentPageUri. The web
+    //! shell has no dock module: its pages are the frames of the StackLayout below, the Home page and the score's.
+    property string currentPageUri: ""
+    readonly property bool isHome: currentPageUri === "musescore://home"
+
     InteractiveProvider {
         id: interactiveProvider
         topParent: root
 
         onRequestedDockPage: function(uri, params) {
+            //! parity overlay (item 2i1): the page asked for is shown (DockWindow::loadPage), with its parameters
+            //! ("musescore://home?section=...")
+            root.currentPageUri = uri
+            if (root.isHome) {
+                homeFrame.setParams(params)
+            }
             Qt.callLater(interactiveProvider.onPageOpened)
         }
     }
@@ -96,27 +107,31 @@ AppWindow {
                 rightPadding: 16
                 spacing: 16
 
-                StyledTabBar {
+                //! parity overlay (item 2i1, the Home page): the desktop's main toolbar ("Home | Score"; MainToolBar.qml),
+                //! where the web shell had "Notation | Dev" tabs, in the same place and size, so that the rest of the
+                //! row and the frames below stay where they were. On the Home page the row has only this, as on the
+                //! desktop, whose other toolbars of the row are the score page's.
+                Item {
                     id: bar
                     width: 300
+                    height: 32
 
-                    StyledTabButton {
-                        text: "Notation"
-                    }
-                    StyledTabButton {
-                        text: "Dev"
+                    MainToolBar {
+                        id: mainToolBar
+                        currentUri: root.currentPageUri
                     }
                 }
 
                 //! NOTE The desktop's notation toolbar (Parts, Mixer), before the playback controls as there
                 NotationToolBar {
                     id: notationToolBar
+                    visible: !root.isHome
                 }
 
                 //! NOTE View > Toolbars > Playback controls ("toggle-transport") shows and hides it (WebPanelsState, item 2f1)
                 PlaybackToolBar {
                     id: playbackToolBar
-                    visible: panelsModel.isPlaybackToolBarOpen
+                    visible: panelsModel.isPlaybackToolBarOpen && !root.isHome
                 }
 
                 //! parity overlay (the undo/redo toolbar, 2026-11-11): the desktop's top row ends with the Undo and
@@ -124,7 +139,7 @@ AppWindow {
                 //! can't be closed); the web's row had neither. On a narrow screen, where the row scrolls, they
                 //! come last, after the playback controls.
                 Item {
-                    visible: !root.narrow
+                    visible: !root.narrow && !root.isHome
                     height: 1
                     width: Math.max(0, topRow.width - topRowContent.leftPadding - topRowContent.rightPadding
                                     - bar.width - notationToolBar.width - undoRedoToolBar.width - 3 * topRowContent.spacing
@@ -133,6 +148,7 @@ AppWindow {
 
                 UndoRedoToolBar {
                     id: undoRedoToolBar
+                    visible: !root.isHome
                 }
             }
         }
@@ -147,13 +163,17 @@ AppWindow {
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             anchors.right: parent.right
-            currentIndex: bar.currentIndex
+            //! parity overlay (item 2i1): the Home page, then the score's page (the web shell's "Dev" tab and frame are
+            //! gone: the desktop shows its DevTools page only in its dev mode, and the web is built in release mode)
+            currentIndex: root.isHome ? 0 : 1
 
-            NotationFrame {
-
+            HomeFrame {
+                id: homeFrame
+                window: root
+                isCurrent: root.isHome
             }
 
-            DevFrame {
+            NotationFrame {
 
             }
 

@@ -39,6 +39,10 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QPixmap>
+
+#include <cstdint>
+#include <cstdlib>
 
 #include <emscripten.h>
 
@@ -55,6 +59,35 @@ static bool pageKeepsFile(const muse::io::path_t& path)
         const has = Module.hasKeptScore;
         return typeof has === "function" && has(UTF8ToString($0)) ? 1 : 0;
     }, p.c_str()) != 0;
+}
+
+//! parity overlay (item 2i1, the Home page): the thumbnail of a recent file, for the Home page's Scores. The desktop reads
+//! it from the file (Thumbnails/thumbnail.png in the .mscz) each time it isn't in its cache. The page can't read a file of
+//! an earlier visit without a click (the browser asks first), so it keeps the thumbnail of each file it opens or saves,
+//! taken from the bytes it has then (distr/keptscores.js), and gives it here. Null when it keeps none.
+static QPixmap keptThumbnail(const muse::io::path_t& path)
+{
+    const std::string p = path.toStdString();
+    int size = 0;
+    const int ptr = EM_ASM_INT({
+        const get = Module.keptScoreThumbnail;
+        const bytes = typeof get === "function" ? get(UTF8ToString($0)) : null;
+        if (!bytes || !bytes.length) {
+            return 0;
+        }
+        const at = _malloc(bytes.length);
+        HEAPU8.set(bytes, at);
+        HEAP32[$1 >> 2] = bytes.length;
+        return at;
+    }, p.c_str(), &size);
+
+    QPixmap pixmap;
+    if (ptr) {
+        unsigned char* data = reinterpret_cast<unsigned char*>(static_cast<uintptr_t>(ptr));
+        pixmap.loadFromData(data, static_cast<uint>(size), "PNG");
+        free(data);
+    }
+    return pixmap;
 }
 
 static muse::RetVal<muse::ByteArray> readKeptJson(const muse::io::path_t& path)
@@ -373,7 +406,29 @@ Promise<QPixmap> RecentFilesController::thumbnail(const muse::io::path_t& filePa
         if (filePath.empty()) {
             return reject(int(Ret::Code::UnknownError), "Invalid file specified");
         }
-#ifdef QT_CONCURRENT_SUPPORTED
+#ifdef Q_OS_WASM
+        //! parity overlay (item 2i1): the thumbnail the page keeps (keptThumbnail), or, for a file it keeps none of (one
+        //! opened without a handle, in memory for this visit), the one in the file, read as the desktop reads it. On the
+        //! next turn of the event loop, as the desktop's comes from another thread (resolved in the body, before the
+        //! caller's onResolve, it would be lost).
+        Async::call(nullptr, [this, filePath, resolve, reject]() mutable {
+            const QPixmap kept = keptThumbnail(filePath);
+            if (!kept.isNull()) {
+                (void)resolve(kept);
+                return;
+            }
+            if (!fileSystem()->exists(filePath)) {
+                (void)reject(int(Ret::Code::UnknownError), "No thumbnail kept for this file");
+                return;
+            }
+            RetVal<ProjectMeta> meta = mscMetaReader()->readMeta(filePath);
+            if (!meta.ret) {
+                (void)reject(meta.ret.code(), meta.ret.toString());
+                return;
+            }
+            (void)resolve(meta.val.thumbnail);
+        });
+#elif defined(QT_CONCURRENT_SUPPORTED)
         Concurrent::run([this, filePath, resolve, reject]() {
             std::lock_guard lock(m_thumbnailCacheMutex);
 

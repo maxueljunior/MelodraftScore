@@ -467,6 +467,11 @@ const MuImpl = {
             // File > Open recent (keptscores.js). Asked by the app from the start, so it is set here.
             hasKeptScore: opt.hasKeptScore,
 
+            // parity overlay (item 2i1, the Home page): what the page keeps of a recent file, its size and time of
+            // change ({ size, modified }) and its thumbnail (a PNG's bytes), asked by the Home page's Scores
+            keptScoreInfo: opt.keptScoreInfo,
+            keptScoreThumbnail: opt.keptScoreThumbnail,
+
             // called from cpp
             onStartApp: this._onStartApp.bind(this)
         }

@@ -65,7 +65,7 @@
 
     <script type="module">
       import createMuApi from './distr/muapi.js';
-      import { RECENT_FILES_JSON, baseName, createKeptScores, newKeptId, openIndexedDbStore, readKeptFile, recentPathsFromJson } from './distr/keptscores.js';
+      import { RECENT_FILES_JSON, baseName, createKeptScores, newKeptId, openIndexedDbStore, readKeptFile, recentPathsFromJson, scoreInfo } from './distr/keptscores.js';
       import { FOLDER_TYPE_NAME, folderMainName, folderNameOf, folderOfAppPath, giveFolderToApp, isScoreFolderName, readScoreFolder, readScoreFolderFromInput, writeScoreFolder, zipFolder } from './distr/scorefolders.js';
       import { STORAGE_PREFIX } from './distr/keptfiles.js';
       import { createAutoSaves, openAutoSaveStore } from './distr/keptautosave.js';
@@ -260,10 +260,29 @@
       // again later; the old temporary one otherwise.
       const pathFor = (chosen, chosenHandle) => (chosenHandle ? keptScores.pathFor(chosenHandle, chosen.name) : `/mu/temp/${chosen.name}`);
 
-      async function rememberForRecent(path, keptHandle) {
+      // Item 2i1: info, what the Home page shows of the file (its size, time of change and thumbnail; scoreInfo), as it
+      // is now that the page opened or saved it
+      async function rememberForRecent(path, keptHandle, info = null) {
         if (!keptHandle) return;
-        const others = await keptScores.remember(path, keptHandle);
+        const others = await keptScores.remember(path, keptHandle, { info });
         others.forEach(forgetRecent);
+      }
+
+      // Item 2i1: the info of a file the page just wrote, from the browser's File for it (its size and time of change on
+      // the computer); never fails: without that File, from the bytes, changed now
+      async function writtenInfo(target, { data = null, files = null } = {}) {
+        let file = null;
+        try {
+          file = target?.kind === 'file' ? await target.getFile() : null;
+        } catch (e) {
+          file = null;
+        }
+        try {
+          return await scoreInfo({ file, data, files });
+        } catch (e) {
+          console.warn('[js] no info of the saved file for the Home page:', e);
+          return null;
+        }
       }
 
       const focusScore = () => screen.querySelector('canvas')?.focus();
@@ -406,7 +425,7 @@
           const path = await keptScores.pathFor(dir, `${dir.name}/${mainName}`);
           giveFolderToApp(window.muapi.Module, folderOfAppPath(path), files);
           console.log(`[js] score folder ${dir.name}: ${files.length} files, as ${path}`);
-          return { path, data: files[0].data, folder: dir };
+          return { path, data: files[0].data, folder: dir, files };
         }
         const base = folderNameOf(mainName);
         if ('webkitdirectory' in HTMLInputElement.prototype) {
@@ -440,7 +459,7 @@
             window.muapi.loadScoreData(opened.data, opened.path);
             status.textContent = chosen.name;
             focusScore();
-            if (opened.folder) await rememberForRecent(opened.path, opened.folder);
+            if (opened.folder) await rememberForRecent(opened.path, opened.folder, await scoreInfo({ file: chosen, files: opened.files }).catch(() => null));
           } catch (e) {
             console.error(e);
             status.textContent = `Could not open ${chosen.name}`;
@@ -456,7 +475,7 @@
           window.muapi.loadScoreData(data, path);
           status.textContent = chosen.name;
           focusScore();
-          await rememberForRecent(path, chosenHandle);
+          await rememberForRecent(path, chosenHandle, await scoreInfo({ file: chosen, data }).catch(() => null));
         } catch (e) {
           console.error(e);
           status.textContent = `Could not open ${chosen.name}`;
@@ -498,7 +517,8 @@
               window.muapi.loadScoreData(files[0].data, path);
               status.textContent = name;
               focusScore();
-              await rememberForRecent(path, result.folder);
+              const main = await result.folder.getFileHandle(name).then((h) => h.getFile()).catch(() => null);
+              await rememberForRecent(path, result.folder, await scoreInfo({ file: main, files }).catch(() => null));
               return;
             }
           } catch (e) {
@@ -604,7 +624,7 @@
         if (!files) return null;
         await writeScoreFolder(folder, files);
         console.log(`[js] saved the folder ${folderName}: ${files.length} files (${mode}), as ${to}`);
-        return { folder, path: to, folderName };
+        return { folder, path: to, folderName, files };
       }
 
       // Item 2g: File > Save of a score that is an uncompressed folder: the app saved its folder (files), and the page
@@ -638,6 +658,7 @@
         await writeScoreFolder(folder, files);
         console.log(`[js] saved the folder ${folderName}: ${files.length} files`);
         status.textContent = `Saved ${folderName}`;
+        if (keptScores.has(path)) await rememberForRecent(path, folder, await writtenInfo(null, { files }));
         return true;
       }
 
@@ -659,6 +680,7 @@
             await writeTo(handle, data);
             written = true;
             status.textContent = `Saved ${name}`;
+            if (keptScores.has(path)) await rememberForRecent(path, handle, await writtenInfo(handle, { data }));
             return;
           }
 
@@ -672,7 +694,7 @@
                 currentPath = saved.path;
                 // The app shows the main file's name with its suffix (NotationProject::displayName: only .mscz loses it)
                 showTitle(folderMainName(saved.folderName));
-                await rememberForRecent(saved.path, saved.folder);
+                await rememberForRecent(saved.path, saved.folder, await writtenInfo(null, { files: saved.files }));
               }
               status.textContent = `Saved ${saved.folderName}`;
               return;
@@ -701,7 +723,7 @@
             }
             currentPath = savedPath;
             // The app lists the saved file in Open recent, as the desktop does
-            if (handle) await rememberForRecent(savedPath, handle);
+            if (handle) await rememberForRecent(savedPath, handle, await writtenInfo(handle, { data }));
           }
           status.textContent = target === 'download' ? `Downloaded ${name}` : `Saved ${savedName}`;
         } catch (e) {
@@ -721,6 +743,9 @@
           environment: { ...qtEnvironment(touchScale, touchBar), ...(pageStartup ? { NOTAVIA_PAGE_STARTUP: pageStartup } : {}) },
           onProjectSaved,
           hasKeptScore: (path) => keptScores.has(path),
+          // Item 2i1: for the Home page's Scores
+          keptScoreInfo: (path) => keptScores.info(path),
+          keptScoreThumbnail: (path) => keptScores.thumbnail(path),
           onLoaded: () => {
             status.textContent = READY_TEXT;
             openButton.disabled = false;
@@ -1019,7 +1044,7 @@
             currentPath = opened.path;
             status.textContent = picked.chosen.name;
             callback(opened.path, opened.data);
-            if (opened.folder) await rememberForRecent(opened.path, opened.folder);
+            if (opened.folder) await rememberForRecent(opened.path, opened.folder, await scoreInfo({ file: picked.chosen, files: opened.files }).catch(() => null));
             return;
           }
           const data = new Uint8Array(await picked.chosen.arrayBuffer());
@@ -1028,7 +1053,7 @@
           currentPath = path;
           status.textContent = picked.chosen.name;
           callback(path, data);
-          await rememberForRecent(path, picked.chosenHandle);
+          await rememberForRecent(path, picked.chosenHandle, await scoreInfo({ file: picked.chosen, data }).catch(() => null));
         };
 
         // Browsers let audio start only after the user does something on the page. The real app's
