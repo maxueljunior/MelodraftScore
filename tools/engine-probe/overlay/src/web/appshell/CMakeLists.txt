@@ -33,6 +33,8 @@ target_sources(appshell PRIVATE
     view/notationpagemodel.h
     view/notationstatusbarmodel.cpp
     view/notationstatusbarmodel.h
+    view/publishtoolbarmodel.cpp
+    view/publishtoolbarmodel.h
     view/navigableappmenumodel.cpp
     view/navigableappmenumodel.h
     view/webpanelsmodel.cpp

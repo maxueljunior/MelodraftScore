@@ -44,6 +44,12 @@ AppWindow {
     //! shell has no dock module: its pages are the frames of the StackLayout below, the Home page and the score's.
     property string currentPageUri: ""
     readonly property bool isHome: currentPageUri === "musescore://home"
+    //! parity overlay (item 2i2): the Publish page
+    readonly property bool isPublish: currentPageUri === "musescore://publish"
+
+    PublishPageModel {
+        id: publishPageModel
+    }
 
     InteractiveProvider {
         id: interactiveProvider
@@ -55,6 +61,11 @@ AppWindow {
             root.currentPageUri = uri
             if (root.isHome) {
                 homeFrame.setParams(params)
+            }
+            //! parity overlay (item 2i2): the score's own view mode, which the Publish page's view sets to page view;
+            //! the desktop's score page sets it again as it loads (see PublishPageModel::restoreScoreViewMode)
+            if (uri.startsWith("musescore://notation")) {
+                publishPageModel.restoreScoreViewMode()
             }
             Qt.callLater(interactiveProvider.onPageOpened)
         }
@@ -98,7 +109,11 @@ AppWindow {
             interactive: root.narrow && contentWidth > width
             clip: root.narrow
 
-            ScrollBar.horizontal: StyledScrollBar {}
+            //! parity overlay (item 2i2): only shown, not grabbed: the scroll bar lies over the lower 16 px of the row (its
+            //! thickness and padding), and as a control it took the clicks and taps meant for the buttons under it (the
+            //! tabs Home, Score and Publish could not be clicked there on a narrow screen). The row is scrolled by
+            //! dragging it, as before.
+            ScrollBar.horizontal: StyledScrollBar { interactive: false }
 
             Row {
                 id: topRowContent
@@ -164,8 +179,9 @@ AppWindow {
             anchors.left: parent.left
             anchors.right: parent.right
             //! parity overlay (item 2i1): the Home page, then the score's page (the web shell's "Dev" tab and frame are
-            //! gone: the desktop shows its DevTools page only in its dev mode, and the web is built in release mode)
-            currentIndex: root.isHome ? 0 : 1
+            //! gone: the desktop shows its DevTools page only in its dev mode, and the web is built in release mode);
+            //! the Publish page since item 2i2
+            currentIndex: root.isHome ? 0 : root.isPublish ? 2 : 1
 
             HomeFrame {
                 id: homeFrame
@@ -175,6 +191,10 @@ AppWindow {
 
             NotationFrame {
 
+            }
+
+            PublishFrame {
+                isCurrent: root.isPublish
             }
 
         }

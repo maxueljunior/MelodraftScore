@@ -12,5 +12,7 @@
         <file>qml/MainToolBar.qml</file>
         <file>qml/HomeFrame.qml</file>
         <file>qml/HomeMenu.qml</file>
+        <file>qml/PublishFrame.qml</file>
+        <file>qml/PublishToolBar.qml</file>
     </qresource>
 </RCC>

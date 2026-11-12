@@ -20,9 +20,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-//! parity overlay (item 2i1): the desktop's maintoolbarmodel.cpp at the tag, for the web shell. Different: no
-//! "Publish" item yet (its page is item 2i2 of docs/PARIDADE.md), and select(), see the header. DevTools is shown
-//! only in the desktop's dev mode; the web is built in release mode, as the released desktop app.
+//! parity overlay (item 2i1): the desktop's maintoolbarmodel.cpp at the tag, for the web shell. Different: select(),
+//! see the header. DevTools is shown only in the desktop's dev mode; the web is built in release mode, as the released
+//! desktop app. Publish (its page, PublishFrame.qml) since item 2i2 of docs/PARIDADE.md.
 
 #include "maintoolbarmodel.h"
 
@@ -33,6 +33,7 @@ using namespace mu::appshell;
 static const QString HOME_PAGE("musescore://home");
 static const QString NOTATION_PAGE("musescore://notation");
 static const QString NOTATION_REVIEW_PAGE("musescore://notation/review");
+static const QString PUBLISH_PAGE("musescore://publish");
 
 static const QString TITLE_KEY("title");
 static const QString URI_KEY("uri");
@@ -106,6 +107,7 @@ void MainToolBarModel::load()
     m_items.clear();
     m_items << buildItem(muse::qtrc("appshell", "Home"), HOME_PAGE, m_currentUri);
     m_items << buildItem(muse::qtrc("appshell", "Score"), NOTATION_PAGE, m_currentUri);
+    m_items << buildItem(muse::qtrc("appshell", "Publish"), PUBLISH_PAGE, m_currentUri);
 
     endResetModel();
 

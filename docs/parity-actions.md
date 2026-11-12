@@ -484,12 +484,12 @@ Fonte: `src/project/internal/projectuiactions.cpp`
 - [ ] `file-save-a-copy` Save a &copy… — WebAssembly, item 2g: com o tipo de pasta, a pasta igual à do app real e a partitura continua a mesma
 - [ ] `file-save-selection` Save &selection…
 - [ ] `file-save-to-cloud` Save to clo&ud…
-- [ ] `file-publish` Publish to &MuseScore.com…
-- [ ] `file-share-audio` Share on &Audio.com…
-- [ ] `file-export` &Export… — WebAssembly, item 2c: o diálogo e os formatos de partitura (PDF, PNG, SVG, MIDI, MusicXML, Braille, MEI, MNX, LRC), comparados com o app real (janela e `-o`); item 2c2: os de áudio (MP3, WAV, OGG, FLAC, AAC), comparados com o `-o`; item 2c3: MP4, comparado com o `--score-video` (FFmpeg 8.1 apontado no `MuseScore4.ini`)
+- [ ] `file-publish` Publish to &MuseScore.com… — WebAssembly, item 2i2: fora da barra da aba Publish, esperando o usuário (exceção "Muse Hub, conta e publicação online", como o 2h)
+- [ ] `file-share-audio` Share on &Audio.com… — WebAssembly, item 2i2: fora da barra da aba Publish, esperando o usuário (a mesma exceção)
+- [ ] `file-export` &Export… — WebAssembly, item 2c: o diálogo e os formatos de partitura (PDF, PNG, SVG, MIDI, MusicXML, Braille, MEI, MNX, LRC), comparados com o app real (janela e `-o`); item 2c2: os de áudio (MP3, WAV, OGG, FLAC, AAC), comparados com o `-o`; item 2c3: MP4, comparado com o `--score-video` (FFmpeg 8.1 apontado no `MuseScore4.ini`); item 2i2: também pelo botão Export… da aba Publish, que abre o mesmo diálogo, como no app real
 - [ ] `file-convert-to-score` Convert &file…
 - [ ] `project-properties` Project propert&ies… — WebAssembly: feito no item 2b e conferido com o código-fonte; falta comparar com a janela do app real (tela bloqueada)
-- [x] `print` &Print… — só WebAssembly
+- [x] `print` &Print… — só WebAssembly (item 2i2: também pelo botão Print… da aba Publish)
 - [ ] `clear-recent` &Clear list of recent files — WebAssembly: feito no item 2b e conferido com o código-fonte; falta comparar com a janela do app real (tela bloqueada)
 
 ## Reprodução (21)

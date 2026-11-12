@@ -42,6 +42,7 @@
 #include "view/maintoolbarmodel.h"
 #include "view/notationpagemodel.h"
 #include "view/notationstatusbarmodel.h"
+#include "view/publishtoolbarmodel.h"
 #include "view/navigableappmenumodel.h"
 #include "view/webpanelsmodel.h"
 #include "view/webtouchbarmodel.h"
@@ -77,6 +78,8 @@ void AppShellModule::resolveImports()
         //! parity overlay (item 2i1): the Home page, as the desktop's appshellmodule.cpp registers it
         ir->registerPageUri(Uri("musescore://home"));
         ir->registerPageUri(Uri("musescore://notation"));
+        //! parity overlay (item 2i2): the Publish page, as the desktop's appshellmodule.cpp registers it
+        ir->registerPageUri(Uri("musescore://publish"));
         ir->registerPageUri(Uri("musescore://devtools"));
     }
 }
@@ -94,6 +97,8 @@ void AppShellModule::registerUiTypes()
     qmlRegisterType<WebPanelsModel>("MuseScore.AppShell", 1, 0, "WebPanelsModel");
     qmlRegisterType<WebDockMenuModel>("MuseScore.AppShell", 1, 0, "WebDockMenuModel");
     qmlRegisterType<MainToolBarModel>("MuseScore.AppShell", 1, 0, "MainToolBarModel"); // parity overlay (item 2i1)
+    qmlRegisterType<PublishToolBarModel>("MuseScore.AppShell", 1, 0, "PublishToolBarModel"); // parity overlay (item 2i2)
+    qmlRegisterType<PublishPageModel>("MuseScore.AppShell", 1, 0, "PublishPageModel"); // parity overlay (item 2i2)
     qmlRegisterType<WebTouchBarModel>("MuseScore.AppShell", 1, 0, "WebTouchBarModel"); // parity overlay (item 2f5)
 }
 

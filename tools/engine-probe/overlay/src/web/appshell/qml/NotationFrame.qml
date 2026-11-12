@@ -98,7 +98,9 @@ Item {
         interactive: root.narrow && contentWidth > width
         clip: root.narrow
 
-        ScrollBar.horizontal: StyledScrollBar {}
+        //! parity overlay (item 2i2): only shown, not grabbed, as the top row's (Main.qml): over the bar's lower 16 px it
+        //! took the clicks and taps meant for the buttons under it
+        ScrollBar.horizontal: StyledScrollBar { interactive: false }
 
         NoteInputBar {
             id: notToolBar
