@@ -1,6 +1,9 @@
-set(EXPORTED_FUNCTIONS "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_loadNamed,_markProjectUnsaved,_hasUnsavedChanges,_hasOpenProject,_startAudioProcessing,_addSoundFont,_exportCurrent,_userSoundFontInstalled,_dispatchAction,_forgetRecentFile,_pageSaveWritten,_renameSavedFile,_pageFullScreenChanged,_autoSaveNow,_restoreAutoSave,_askToRestoreSession,_parityBrailleTableLoaded,_parityAppTemplatesLoaded,_parityMidiDevicesChanged,_parityMidiMessage,_parityMidiOutputsChanged,_parityAudioOutputsChanged,_writeAppFile,_removeAppFolder,_saveScoreFolder]")
+set(EXPORTED_FUNCTIONS "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_loadNamed,_markProjectUnsaved,_hasUnsavedChanges,_hasOpenProject,_startAudioProcessing,_addSoundFont,_exportCurrent,_userSoundFontInstalled,_dispatchAction,_forgetRecentFile,_pageSaveWritten,_renameSavedFile,_pageFullScreenChanged,_autoSaveNow,_restoreAutoSave,_askToRestoreSession,_parityBrailleTableLoaded,_parityAppTemplatesLoaded,_parityLearnPlaylistLoaded,_parityLearnThumbnailLoaded,_parityMidiDevicesChanged,_parityMidiMessage,_parityMidiOutputsChanged,_parityAudioOutputsChanged,_writeAppFile,_removeAppFolder,_saveScoreFolder]")
 # parity overlay (item 2g): _writeAppFile, _removeAppFolder and _saveScoreFolder, by which the page opens and saves an
 # uncompressed score folder (.mscx) of the computer (src/web/appjs/webapi.cpp, distr/scorefolders.js).
+# parity overlay (item 2i3): _parityLearnPlaylistLoaded and _parityLearnThumbnailLoaded, by which the page
+# (distr/learnplaylists.js) tells the Learn page's LearnService (src/framework/learn/internal/learnservice.cpp) that a playlist it asked for is written, and its image provider
+# (src/framework/learn/qml/Muse/Learn/learnpagemodel.cpp) that a thumbnail is.
 # parity overlay (item 2e4a): _parityMidiDevicesChanged and _parityMidiMessage, by which the page (distr/webmidi.js) gives
 # the browser's MIDI inputs and their messages to the app's MIDI input port (src/framework/midi/internal/platform/web).
 # _parityMidiOutputsChanged (item 2e4b): the browser's MIDI outputs changed, for the app's MIDI output port.

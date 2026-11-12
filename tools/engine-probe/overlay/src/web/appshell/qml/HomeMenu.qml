@@ -22,9 +22,9 @@
 
 //! parity overlay (item 2i1, the Home page): the desktop's HomePage/HomeMenu.qml at the tag, for the web shell. The
 //! menu at the left of the Home page. The desktop's has the account button ("My accounts"), then Scores, Plugins,
-//! MuseSounds and Learn. On the web, for now, Scores only (marked "parity overlay" below): the account and
-//! MuseSounds wait for the user (the exception "Muse Hub, conta e publicação online" of docs/PARIDADE.md; the web has
-//! no cloud module), and Plugins and Learn are later parts of item 2i. The account button's place is kept, so that
+//! MuseSounds and Learn. On the web, for now, Scores and Learn (item 2i3) (marked "parity overlay" below): the account
+//! and MuseSounds wait for the user (the exception "Muse Hub, conta e publicação online" of docs/PARIDADE.md; the web
+//! has no cloud module), and Plugins is a later part of item 2i. The account button's place is kept, so that
 //! Scores is where it is on the desktop.
 
 pragma ComponentBehavior: Bound
@@ -84,12 +84,12 @@ Item {
             orientation: ListView.Vertical
             spacing: 0
 
-            //! parity overlay (item 2i1): Scores only, for now (the desktop's list also has Plugins, MuseSounds and
-            //! Learn: { "name": "extensions", "title": qsTrc("appshell", "Plugins"), "iconCode": IconCode.PLUGIN },
-            //! { "name": "musesounds", "title": qsTrc("appshell", "MuseSounds"), "iconCode": IconCode.PLAY },
-            //! { "name": "learn", "title": qsTrc("appshell", "Learn"), "iconCode": IconCode.MORTAR_BOARD })
+            //! parity overlay (items 2i1 and 2i3): Scores and Learn, for now (the desktop's list also has, between them,
+            //! Plugins and MuseSounds: { "name": "extensions", "title": qsTrc("appshell", "Plugins"), "iconCode":
+            //! IconCode.PLUGIN }, { "name": "musesounds", "title": qsTrc("appshell", "MuseSounds"), "iconCode": IconCode.PLAY })
             model: [
-                { "name": "scores", "title": qsTrc("appshell", "Scores"), "iconCode": IconCode.MUSIC_NOTES }
+                { "name": "scores", "title": qsTrc("appshell", "Scores"), "iconCode": IconCode.MUSIC_NOTES },
+                { "name": "learn", "title": qsTrc("appshell", "Learn"), "iconCode":  IconCode.MORTAR_BOARD }
             ]
 
             currentIndex: 0

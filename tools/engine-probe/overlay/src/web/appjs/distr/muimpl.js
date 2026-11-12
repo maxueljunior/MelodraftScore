@@ -7,6 +7,7 @@ import { createUserSoundFonts, openIndexedDbStore, userSoundFontName, userSoundF
 import { fetchLocaleFiles, writeLocaleFiles } from "./localefiles.js";
 import { createBrailleTables } from "./brailletables.js";
 import { createAppTemplates } from "./apptemplates.js";
+import { createLearnPlaylists } from "./learnplaylists.js";
 import { createWebMidi } from "./webmidi.js";
 import { createAudioOutputs } from "./audiooutputs.js";
 
@@ -139,6 +140,39 @@ function setupAppTemplates(Module)
                         Math.round(performance.now() - started) + " ms", result.error || "");
             if (instance && instance._parityAppTemplatesLoaded) {
                 instance._parityAppTemplatesLoaded(result.ok ? 1 : 0);
+            }
+            return result.ok;
+        });
+    };
+}
+
+// parity overlay (item 2i3): the playlists of the Home page's Learn section, downloaded through the site when the app
+// asks (learnplaylists.js; LearnService::downloadPlaylist), then the app is told
+function setupLearnPlaylists(Module)
+{
+    let instance = null;
+    Module.preRun = Module.preRun || [];
+    Module.preRun.push(function(i) {
+        instance = i;
+    });
+    const playlists = createLearnPlaylists({ fetch: (url, init) => fetch(url, init), fs: () => (instance ? instance.FS : null) });
+    Module.loadLearnPlaylist = function(requestId, url, path) {
+        return playlists.load(String(url), String(path)).then((result) => {
+            console.log("[js] learn playlist", url + ":", result.ok ? result.bytes + " bytes" : "not loaded", result.error || "");
+            if (instance && instance._parityLearnPlaylistLoaded) {
+                instance._parityLearnPlaylistLoaded(requestId, result.ok ? 1 : 0);
+            }
+            return result.ok;
+        });
+    };
+    // The videos' thumbnails, for the app's image provider (learnpagemodel.cpp); only failures are logged
+    Module.loadLearnThumbnail = function(requestId, url, path) {
+        return playlists.loadThumbnail(String(url), String(path)).then((result) => {
+            if (!result.ok) {
+                console.log("[js] learn thumbnail", url + ": not loaded", result.error);
+            }
+            if (instance && instance._parityLearnThumbnailLoaded) {
+                instance._parityLearnThumbnailLoaded(requestId, result.ok ? 1 : 0);
             }
             return result.ok;
         });
@@ -484,6 +518,7 @@ const MuImpl = {
         setupUserSoundFonts(this.Module);
         setupBrailleTables(this.Module);
         setupAppTemplates(this.Module);
+setupLearnPlaylists(this.Module);
         setupWebMidi(this.Module);
         setupAudioOutputs(this.Module);
         await setupLocaleFiles(this.Module);

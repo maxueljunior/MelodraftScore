@@ -17,6 +17,8 @@ LABEL org.opencontainers.image.title="Notavia" \
 
 # The page and the server, from tools/engine-probe; serve.mjs serves ./site before the build folder.
 COPY --from=app serve.mjs /app/serve.mjs
+# Item 2i3: the Learn page's playlists, which serve.mjs fetches from Muse Group's bucket for the page
+COPY --from=app learnproxy.mjs /app/learnproxy.mjs
 COPY --from=app site /app/site
 # The build, with the .gz, .br and .zst copies of precompress.mjs, THIRD-PARTY-NOTICES.txt and source/
 COPY . /srv/web

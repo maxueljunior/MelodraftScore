@@ -24,7 +24,7 @@
 //! dock module (MUSE_MODULE_DOCKWINDOW is off). The desktop's HomePage/HomePage.qml at the tag is a DockPage: the
 //! menu (HomeMenu) in a panel of fixed width at the left, 260 px, or 76 px with icons only when the window is
 //! narrower than its minimum width plus the difference; and the chosen section in the middle, made anew each time
-//! the page is loaded. The same here, with the sections the web has (Scores, for now).
+//! the page is loaded. The same here, with the sections the web has (Scores, and Learn since item 2i3).
 
 pragma ComponentBehavior: Bound
 
@@ -33,6 +33,7 @@ import QtQuick
 import Muse.Ui
 import Muse.UiComponents
 import MuseScore.Project
+import Muse.Learn
 
 Item {
     id: root
@@ -58,8 +59,8 @@ Item {
             return
         }
 
-        //! parity overlay (item 2i1): the web has the Scores section only, for now
-        if (name !== "scores") {
+        //! parity overlay (item 2i1): the web has the Scores and Learn (item 2i3) sections, for now
+        if (name !== "scores" && name !== "learn") {
             return
         }
 
@@ -117,7 +118,13 @@ Item {
 
         active: root.isCurrent
 
-        sourceComponent: scoresComp
+        sourceComponent: {
+            switch (root.section) {
+            case "learn": return learnComp
+            }
+
+            return scoresComp
+        }
     }
 
     Component {
@@ -125,6 +132,14 @@ Item {
 
         ScoresPage {
             subSection: root.subSection
+        }
+    }
+
+    Component {
+        id: learnComp
+
+        LearnPage {
+            section: root.subSection
         }
     }
 }

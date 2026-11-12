@@ -7,6 +7,7 @@ import { createServer as createSecureServer } from 'node:https';
 import { gzipSync } from 'node:zlib';
 import { basename, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createLearnProxy, learnPlaylistName } from './learnproxy.mjs';
 
 const root = process.argv[2] ?? '.cache/phase0/out/web';
 const port = Number(process.argv[3] ?? 8091);
@@ -83,6 +84,8 @@ const scheme = tls ? 'https' : 'http';
 // A file that fails to read (or a build replaced while it is sent) closes that one response, not the server.
 const send = (path, res) => createReadStream(path).on('error', () => res.destroy()).pipe(res);
 
+const learn = createLearnProxy();
+
 const handler = (req, res) => {
   // A malformed address (such as a lone "%") must not stop the server: decodeURIComponent throws on it.
   let path;
@@ -93,6 +96,22 @@ const handler = (req, res) => {
     return;
   }
   const name = path === '.' || path === '' ? 'index.html' : path;
+  // Item 2i3: the Learn page's playlists, fetched from Muse Group's bucket for the page (learnproxy.mjs)
+  const playlist = learnPlaylistName(name);
+  if (playlist) {
+    learn.get(playlist).then(({ status, body, error }) => {
+      if (error) console.warn(`learn/${playlist}: ${error}`);
+      res.writeHead(status, {
+        'Content-Type': types['.json'],
+        'Cross-Origin-Embedder-Policy': 'require-corp',
+        'Cross-Origin-Opener-Policy': 'same-origin',
+        'Cache-Control': 'no-cache',
+        'Content-Length': body.length,
+      });
+      res.end(req.method === 'HEAD' ? undefined : body);
+    });
+    return;
+  }
   const file = [join(site, name), join(root, name)].find(statOf);
   if (!file) {
     res.writeHead(404).end();

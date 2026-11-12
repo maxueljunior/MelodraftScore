@@ -57,6 +57,7 @@ copyFile(HERE+"/distr/keptautosave.js", OUTPUT_DIR+"/distr/keptautosave.js"); //
 copyFile(HERE+"/distr/keptpicks.js", OUTPUT_DIR+"/distr/keptpicks.js"); // parity overlay: files picked for a field, kept between visits (item 2e2b2)
 copyFile(HERE+"/distr/brailletables.js", OUTPUT_DIR+"/distr/brailletables.js"); // parity overlay: braille tables downloaded when needed (item 2e3e)
 copyFile(HERE+"/distr/apptemplates.js", OUTPUT_DIR+"/distr/apptemplates.js"); // parity overlay: the app's score templates, downloaded when needed (item 2j)
+copyFile(HERE+"/distr/learnplaylists.js", OUTPUT_DIR+"/distr/learnplaylists.js"); // parity overlay: the Learn page's playlists, through the site (item 2i3)
 copyFile(HERE+"/distr/webmidi.js", OUTPUT_DIR+"/distr/webmidi.js"); // parity overlay: MIDI input from the browser (item 2e4a)
 copyFile(HERE+"/distr/audiooutputs.js", OUTPUT_DIR+"/distr/audiooutputs.js"); // parity overlay: the browser's audio outputs (item 2e4d)
 copyFile(HERE+"/distr/scorefolders.js", OUTPUT_DIR+"/distr/scorefolders.js"); // parity overlay: uncompressed score folders, .mscx (item 2g)

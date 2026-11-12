@@ -169,7 +169,10 @@ if(BUILD_CONFIGURATION STREQUAL "APP-WEB")
     # measures", not the source "32 measure(s)"). The page puts the language's files into the file
     # system before main() (distr/localefiles.js); languagesservice.cpp reads them from there.
     set(MUSE_MODULE_LANGUAGES ON)
-    set(MUSE_MODULE_LEARN OFF)
+    # parity overlay (item 2i3): on, for the Home page's Learn section (the "Get started" videos and Classes), as on
+    # the desktop. Without the network module, its playlists come through the page and its server
+    # (src/framework/learn/internal/learnservice.cpp, distr/learnplaylists.js, serve.mjs).
+    set(MUSE_MODULE_LEARN ON)
     set(MUSE_MODULE_MULTIWINDOWS OFF)
     set(MUSE_MODULE_EXTENSIONS OFF)
     set(MUSE_MODULE_UPDATE OFF)
