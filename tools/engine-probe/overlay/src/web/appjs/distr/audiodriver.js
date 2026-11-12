@@ -28,6 +28,11 @@ let AudioDriver = (function () {
         // parity overlay (item 4c): true when the browser has no Web Audio, and the app goes on without sound
         unavailable: false,
 
+        // parity overlay (item 2e4b): called with the MIDI 1.0 messages (packed) the engine played, while the app
+        // has a MIDI output open (setMidiOutputConnected)
+        onMidiOut: null,
+        midiOutputConnected: false,
+
         setup: async function(config, rpcPort, audio_context) {
 
             // parity overlay (item 4c): a browser without Web Audio (Playwright's WebKit for Windows has no
@@ -75,6 +80,14 @@ let AudioDriver = (function () {
 
             // driver (processor) -> main
             processor.port.onmessage = function(event) {
+                // parity overlay (item 2e4b): the notes for the MIDI output, many a second while playing: not logged
+                if (event.data && event.data.type == "MIDI_OUT") {
+                    if (api.onMidiOut) {
+                        api.onMidiOut(event.data.messages);
+                    }
+                    return;
+                }
+
                 console.log("[processor]", event.data)
 
                 if (event.data.type == "DRIVER_INITED") {
@@ -99,12 +112,25 @@ let AudioDriver = (function () {
                 rpcPort: rpcPort,
                 options: {}
             }, [rpcPort]); 
+
+            // parity overlay (item 2e4b): an output the app opened before the worklet existed
+            if (api.midiOutputConnected) {
+                processor.port.postMessage({ type: "MIDI_OUTPUT_CONNECTED", connected: true });
+            }
         },
 
         // parity overlay: a message to the engine's worklet, with buffers to hand over without copying
         postToEngine: function(message, transfer) {
             if (!processor) return;
             processor.port.postMessage(message, transfer || []);
+        },
+
+        // parity overlay (item 2e4b): whether the app's MIDI output port has an output open; the engine sends the
+        // notes it plays only then
+        setMidiOutputConnected: function(connected) {
+            api.midiOutputConnected = Boolean(connected);
+            if (!processor) return;
+            processor.port.postMessage({ type: "MIDI_OUTPUT_CONNECTED", connected: api.midiOutputConnected });
         },
 
         outputSpec: function() {

@@ -7,6 +7,9 @@ declare const AudioDriver: {
   onSoundFontAdded: ((result: unknown) => void) | null;
   setup(config: unknown, rpcPort: unknown, audioContext?: unknown): Promise<void>;
   postToEngine(message: unknown, transfer?: unknown[]): void;
+  onMidiOut: ((messages: number[]) => void) | null;
+  midiOutputConnected: boolean;
+  setMidiOutputConnected(connected: boolean): void;
   outputSpec(): { sampleRate: number; samplesPerChannel: number; audioChannelCount: number };
   open(): void;
   resume(): void;

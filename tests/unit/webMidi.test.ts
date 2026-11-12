@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   channelMessageLength,
   createWebMidi,
+  isSoftwareSynth,
   listInputs,
+  listOutputs,
   packChannelMessages,
+  unpackChannelMessage,
 } from '../../tools/engine-probe/overlay/src/web/appjs/distr/webmidi.js';
 
 // A fake MIDIInput and MIDIAccess, as Chrome gives them
@@ -16,9 +19,20 @@ function fakeInput(id: string, name: string) {
     close() { this.closed++; this.connection = 'closed'; return Promise.resolve(this); },
   };
 }
-function fakeAccess(inputs: ReturnType<typeof fakeInput>[]) {
+// A fake MIDIOutput: what is sent to it is kept
+function fakeOutput(id: string, name: string) {
+  return {
+    id, name, state: 'connected', connection: 'closed',
+    sent: [] as number[][],
+    opened: 0, closed: 0,
+    send(data: number[]) { this.sent.push(Array.from(data)); },
+    open() { this.opened++; this.connection = 'open'; return Promise.resolve(this); },
+    close() { this.closed++; this.connection = 'closed'; return Promise.resolve(this); },
+  };
+}
+function fakeAccess(inputs: ReturnType<typeof fakeInput>[], outputs: ReturnType<typeof fakeOutput>[] = []) {
   const map = new Map(inputs.map((p) => [p.id, p]));
-  return { inputs: map, outputs: new Map(), onstatechange: null as null | (() => void) };
+  return { inputs: map, outputs: new Map(outputs.map((p) => [p.id, p])), onstatechange: null as null | (() => void) };
 }
 function fakeNavigator(access: ReturnType<typeof fakeAccess>, permission = 'granted', deny = false) {
   const nav = {
@@ -40,6 +54,8 @@ function fakeApp() {
     messages: [] as [number, number][],
     _parityMidiDevicesChanged(first: number) { app.changed.push(first); },
     _parityMidiMessage(packed: number, ms: number) { app.messages.push([packed, ms]); },
+    outputsChanged: [] as number[],
+    _parityMidiOutputsChanged(first: number) { app.outputsChanged.push(first); },
   };
   return app;
 }
@@ -172,5 +188,87 @@ describe('the browser\'s MIDI inputs', () => {
     midi.disconnectInput();
     expect(b.onmidimessage).toBe(null);
     expect(midi.connectedInput()).toBe('');
+  });
+});
+
+describe('the browser\'s MIDI outputs (item 2e4b)', () => {
+  it('unpacks a packed MIDI 1.0 message into its bytes, as midiOutShortMsg takes it', () => {
+    expect(unpackChannelMessage(0x90 | (60 << 8) | (100 << 16))).toEqual([0x90, 60, 100]);
+    expect(unpackChannelMessage(0x81 | (60 << 8))).toEqual([0x81, 60, 0]);
+    // a program change and channel pressure have one data byte
+    expect(unpackChannelMessage(0xC2 | (5 << 8))).toEqual([0xC2, 5]);
+    expect(unpackChannelMessage(0xD0 | (70 << 8))).toEqual([0xD0, 70]);
+    // all notes off (CC 123) and the pitch bend at its centre (8192: 0x00, 0x40), as FluidSynth::doFlushSound sends
+    expect(unpackChannelMessage(0xB3 | (123 << 8))).toEqual([0xB3, 123, 0]);
+    expect(unpackChannelMessage(0xE0 | (0x40 << 16))).toEqual([0xE0, 0, 0x40]);
+    expect(unpackChannelMessage(0xF8)).toBe(null);
+    expect(unpackChannelMessage(0)).toBe(null);
+    // the packing of the input is undone
+    for (const bytes of [[0x90, 72, 80], [0xB5, 64, 127], [0xE7, 1, 2]]) {
+      expect(unpackChannelMessage(packChannelMessages(bytes)[0])).toEqual(bytes);
+    }
+  });
+
+  it('leaves out the system\'s software synthesizer, as WinMidiOutPort leaves out MOD_SWSYNTH', () => {
+    expect(isSoftwareSynth('Microsoft GS Wavetable Synth')).toBe(true);
+    expect(isSoftwareSynth(' microsoft gs wavetable sw synth ')).toBe(true);
+    expect(isSoftwareSynth('loopMIDI Port')).toBe(false);
+    expect(isSoftwareSynth('')).toBe(false);
+    const gs = fakeOutput('gs', 'Microsoft GS Wavetable Synth');
+    const synth = fakeOutput('s', 'Test Synth');
+    const off = fakeOutput('o', 'Unplugged');
+    off.state = 'disconnected';
+    expect(listOutputs(fakeAccess([], [gs, synth, off]))).toEqual([{ id: 's', name: 'Test Synth' }]);
+    expect(listOutputs(null)).toEqual([]);
+  });
+
+  it('tells the app the outputs at the first list and when they change', async () => {
+    const synth = fakeOutput('s', 'Test Synth');
+    const access = fakeAccess([fakeInput('a', 'Keyboard A')], [synth]);
+    const app = fakeApp();
+    const midi = createWebMidi({ navigator: fakeNavigator(access), app: () => app });
+    await midi.start();
+    expect(midi.outputs()).toEqual([{ id: 's', name: 'Test Synth' }]);
+    expect(app.changed).toEqual([1]);
+    expect(app.outputsChanged).toEqual([1]);
+    // an output plugged in: only the outputs changed
+    access.outputs.set('t', fakeOutput('t', 'Other Synth'));
+    access.onstatechange!();
+    expect(app.changed).toEqual([1]);
+    expect(app.outputsChanged).toEqual([1, 0]);
+    // the software synthesizer appearing changes nothing
+    access.outputs.set('gs', fakeOutput('gs', 'Microsoft GS Wavetable Synth'));
+    access.onstatechange!();
+    expect(app.outputsChanged).toEqual([1, 0]);
+    expect(midi.outputs().map((d) => d.name)).toEqual(['Test Synth', 'Other Synth']);
+  });
+
+  it('sends the engine\'s messages to the open output only, and says when one is opened or closed', async () => {
+    const synth = fakeOutput('s', 'Test Synth');
+    const gs = fakeOutput('gs', 'Microsoft GS Wavetable Synth');
+    const opened: boolean[] = [];
+    const midi = createWebMidi({ navigator: fakeNavigator(fakeAccess([], [synth, gs])), app: () => fakeApp(), onOutputConnected: (o) => opened.push(o) });
+    expect(midi.sendOutput(0x90 | (60 << 8) | (100 << 16))).toBe(false);
+    await midi.start();
+    expect(midi.connectOutput('nope')).toBe(false);
+    expect(midi.connectOutput('gs')).toBe(false);
+    expect(opened).toEqual([]);
+    expect(midi.connectOutput('s')).toBe(true);
+    expect(midi.connectedOutput()).toBe('s');
+    expect(synth.opened).toBe(1);
+    expect(opened).toEqual([true]);
+    expect(midi.sendOutput([0x90 | (60 << 8) | (100 << 16), 0xF8, 0x80 | (60 << 8)])).toBe(true);
+    expect(midi.sendOutput(0xC0 | (40 << 8))).toBe(true);
+    expect(synth.sent).toEqual([[0x90, 60, 100], [0x80, 60, 0], [0xC0, 40]]);
+    expect(midi.sentCount()).toBe(3);
+    midi.disconnectOutput();
+    expect(opened).toEqual([true, false]);
+    expect(synth.closed).toBe(1);
+    expect(midi.connectedOutput()).toBe('');
+    expect(midi.sendOutput(0x90 | (62 << 8) | (100 << 16))).toBe(false);
+    expect(synth.sent.length).toBe(3);
+    // disconnecting with nothing open says nothing
+    midi.disconnectOutput();
+    expect(opened).toEqual([true, false]);
   });
 });

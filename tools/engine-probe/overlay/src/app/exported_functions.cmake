@@ -1,6 +1,7 @@
-set(EXPORTED_FUNCTIONS "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_loadNamed,_markProjectUnsaved,_hasUnsavedChanges,_hasOpenProject,_startAudioProcessing,_addSoundFont,_exportCurrent,_userSoundFontInstalled,_dispatchAction,_forgetRecentFile,_pageSaveWritten,_renameSavedFile,_pageFullScreenChanged,_autoSaveNow,_restoreAutoSave,_askToRestoreSession,_parityBrailleTableLoaded,_parityAppTemplatesLoaded,_parityMidiDevicesChanged,_parityMidiMessage]")
+set(EXPORTED_FUNCTIONS "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_loadNamed,_markProjectUnsaved,_hasUnsavedChanges,_hasOpenProject,_startAudioProcessing,_addSoundFont,_exportCurrent,_userSoundFontInstalled,_dispatchAction,_forgetRecentFile,_pageSaveWritten,_renameSavedFile,_pageFullScreenChanged,_autoSaveNow,_restoreAutoSave,_askToRestoreSession,_parityBrailleTableLoaded,_parityAppTemplatesLoaded,_parityMidiDevicesChanged,_parityMidiMessage,_parityMidiOutputsChanged]")
 # parity overlay (item 2e4a): _parityMidiDevicesChanged and _parityMidiMessage, by which the page (distr/webmidi.js) gives
 # the browser's MIDI inputs and their messages to the app's MIDI input port (src/framework/midi/internal/platform/web).
+# _parityMidiOutputsChanged (item 2e4b): the browser's MIDI outputs changed, for the app's MIDI output port.
 
 # parity overlay: the braille tables that File > Export > Braille reads with the default settings, and the
 # tables they include (liblouis opens them with fopen, so they must be in Emscripten's file system). The

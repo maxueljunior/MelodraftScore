@@ -25,6 +25,8 @@
 // parity overlay: for addSoundFont below
 #include "global/modularity/ioc.h"
 #include "audio/engine/isoundfontrepository.h"
+// parity overlay (item 2e4b): the MIDI output port FluidSynth sends the notes it plays to
+#include "webenginemidioutport.h"
 
 #include "log.h"
 
@@ -36,10 +38,27 @@ int main()
     return 0;
 }
 
+// parity overlay (item 2e4b of docs/PARIDADE.md): on the desktop, FluidSynth sends each event it plays to the app's
+// MIDI output port (FluidSynth::handleEvent); here the engine has its own, which hands them to the page. Registered
+// before the engine starts, so each FluidSynth finds it when it is made (its midiOutPort is read in the constructor).
+static std::shared_ptr<WebEngineMidiOutPort> s_midiOutPort;
+
 extern "C" {
 void Init(unsigned int)
 {
+    s_midiOutPort = std::make_shared<WebEngineMidiOutPort>();
+    muse::modularity::globalIoc()->registerExport<muse::midi::IMidiOutPort>("audio_engine", s_midiOutPort);
+
     WebAudioEngine::instance()->init();
+}
+
+// parity overlay (item 2e4b): from the page (audio_worklet_processor.js): whether the app's MIDI output port has an
+// output open, so the engine sends the notes it plays (as WinMidiOutPort::sendEvent sends nothing when not connected)
+void setMidiOutputConnected(int connected)
+{
+    if (s_midiOutPort) {
+        s_midiOutPort->setConnected(connected != 0);
+    }
 }
 
 void process(uintptr_t ptr, unsigned samplesPerChannel)

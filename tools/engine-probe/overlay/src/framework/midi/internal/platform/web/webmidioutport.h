@@ -26,14 +26,17 @@
 #include "midi/imidioutport.h"
 
 namespace muse::midi {
-//! parity overlay (item 2e4a of docs/PARIDADE.md): the MIDI output port of the web. Until MIDI output is done (item
-//! 2e4b: the notes are played by the audio engine, in the page's audio worklet, which has no Web MIDI), it has only
-//! "No device", as a desktop with no MIDI output has.
+//! parity overlay (items 2e4a and 2e4b of docs/PARIDADE.md): the MIDI output port of the web, as WinMidiOutPort is the
+//! desktop's on Windows. The devices are the browser's Web MIDI outputs, through the page
+//! (src/web/appjs/distr/webmidi.js, Module.parityMidi), which calls parityMidiOutputsChanged when they change; connect()
+//! opens the chosen one there. On the desktop the notes of playback are sent to this port by the audio engine
+//! (FluidSynth::handleEvent, in the engine's thread); on the web the engine runs in the page's audio worklet, so its own
+//! port (src/web/audioengine/webenginemidioutport) hands them to the page, which sends them to the output opened here.
 class WebMidiOutPort : public IMidiOutPort, public async::Asyncable
 {
 public:
     WebMidiOutPort() = default;
-    ~WebMidiOutPort() = default;
+    ~WebMidiOutPort();
 
     void init();
     void deinit();
@@ -51,10 +54,14 @@ public:
 
     Ret sendEvent(const Event& e) override;
 
+    // internal, called by the page
+    void doDevicesChanged(bool firstAccess);
+
 private:
     MidiDeviceID m_deviceID;
     async::Notification m_deviceChanged;
     async::Notification m_availableDevicesChanged;
+    MidiDeviceList m_lastDevices;
 };
 }
 

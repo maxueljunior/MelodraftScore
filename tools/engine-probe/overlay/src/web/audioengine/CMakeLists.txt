@@ -86,6 +86,9 @@ add_executable(MuseAudio
     ${CMAKE_CURRENT_LIST_DIR}/engine_export.cpp
     ${CMAKE_CURRENT_LIST_DIR}/webaudioengine.cpp
     ${CMAKE_CURRENT_LIST_DIR}/webaudioengine.h
+    # parity overlay (item 2e4b): the MIDI output port of the engine (the notes FluidSynth plays, for the page)
+    ${CMAKE_CURRENT_LIST_DIR}/webenginemidioutport.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/webenginemidioutport.h
 
     ${AUDIO_ROOT}/driver/platform/web/webaudiochannel.cpp
     ${AUDIO_ROOT}/driver/platform/web/webaudiochannel.h
@@ -138,8 +141,9 @@ target_link_options(MuseAudio PRIVATE "SHELL:-s STACK_SIZE=5MB")
 # Emscripten 4 no longer exports by default (the app needed the same fix in SetupQt6.cmake)
 # FS, _addSoundFont and _soundFontFileReady: the page hands the sound font to the engine and writes
 # it into the engine's file system (audio_worklet_processor.js, soundfontrepository.cpp)
+# _setMidiOutputConnected (item 2e4b): the page says whether the app has a MIDI output open (webenginemidioutport.cpp)
 target_link_options(MuseAudio PRIVATE "SHELL:-s EXPORTED_RUNTIME_METHODS=ccall,cwrap,HEAPU8,FS")
-target_link_options(MuseAudio PRIVATE "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_Init,_process,_addSoundFont,_soundFontFileReady]")
+target_link_options(MuseAudio PRIVATE "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_Init,_process,_addSoundFont,_soundFontFileReady,_setMidiOutputConnected]")
 
 if (MUSE_MODULE_AUDIO_WORKER)
     target_link_options(MuseAudio PRIVATE "SHELL:-s ENVIRONMENT=worker")

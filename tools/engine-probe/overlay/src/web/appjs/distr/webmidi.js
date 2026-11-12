@@ -1,4 +1,5 @@
-// parity overlay (item 2e4a of docs/PARIDADE.md): MIDI input from the browser (Web MIDI), for the app's MIDI port.
+// parity overlay (items 2e4a and 2e4b of docs/PARIDADE.md): MIDI input and output from the browser (Web MIDI), for the
+// app's MIDI ports.
 //
 // On the desktop, the app's MIDI input port (WinMidiInPort, CoreMidiInPort, AlsaMidiInPort) lists the system's MIDI
 // inputs, connects to the one chosen in Preferences > Audio & MIDI > "MIDI input" (or the first one), and hands each
@@ -6,6 +7,13 @@
 // (overlay/src/framework/midi/internal/platform/web), and this file is its other half: it lists the browser's MIDI
 // inputs (navigator.requestMIDIAccess), listens to the chosen one, and calls the app with each channel message as the
 // desktop's driver gives it (WinMM's packed message: status | data1 << 8 | data2 << 16).
+//
+// MIDI output (item 2e4b): on the desktop, the app's MIDI output port (WinMidiOutPort...) lists the system's MIDI
+// outputs without the software synthesizers (WinMM's MOD_SWSYNTH, the "Microsoft GS Wavetable Synth"), connects to the
+// one chosen in Preferences > Audio & MIDI > "MIDI output" ("No device" by default), and the audio engine sends it each
+// event it plays (FluidSynth::handleEvent). On the web the port is WebMidiOutPort, which opens the output here
+// (connectOutput); the engine runs in the page's audio worklet, which has no Web MIDI, so its events come to the page
+// (audiodriver.js, onMidiOut) and are sent here (sendOutput) to the open output, as they come.
 //
 // A browser asks the user before a page may see MIDI devices. The page doesn't ask at start: when the site already
 // has the permission, the devices are there from the start, as on the desktop; otherwise the request is made when the
@@ -49,30 +57,63 @@ export function packChannelMessages(data) {
     return out;
 }
 
-// The connected inputs of a MIDIAccess, as { id, name }, in the browser's order
-export function listInputs(access) {
+// The connected ports of a map of a MIDIAccess (inputs or outputs), as { id, name }, in the browser's order
+function listPorts(ports, keep = () => true) {
     const list = [];
-    if (!access || !access.inputs) {
+    if (!ports) {
         return list;
     }
-    access.inputs.forEach((port) => {
-        if (port && port.state !== "disconnected") {
+    ports.forEach((port) => {
+        if (port && port.state !== "disconnected" && keep(port)) {
             list.push({ id: String(port.id), name: String(port.name || port.id) });
         }
     });
     return list;
 }
 
+// The connected inputs of a MIDIAccess, as { id, name }, in the browser's order
+export function listInputs(access) {
+    return listPorts(access && access.inputs);
+}
+
+// A software synthesizer of the system, which WinMidiOutPort leaves out of the list (WinMM's MOD_SWSYNTH: on Windows,
+// the "Microsoft GS Wavetable Synth", "...SW Synth" in old versions). Web MIDI doesn't say what a port is, so it is
+// known by its name; Chrome's own Windows backend already leaves it out.
+export function isSoftwareSynth(name) {
+    return /^Microsoft GS Wavetable (SW )?Synth$/i.test(String(name || "").trim());
+}
+
+// The connected outputs of a MIDIAccess, as { id, name }, in the browser's order, without the software synthesizers
+export function listOutputs(access) {
+    return listPorts(access && access.outputs, (port) => !isSoftwareSynth(port.name));
+}
+
+// The bytes of a packed MIDI 1.0 channel message (status | data1 << 8 | data2 << 16, as the app's ports give it to
+// WinMM's midiOutShortMsg); null for what isn't one
+export function unpackChannelMessage(packed) {
+    const status = packed & 0xFF;
+    const length = channelMessageLength(status);
+    if (!length) {
+        return null;
+    }
+    const bytes = [status, (packed >>> 8) & 0x7F, (packed >>> 16) & 0x7F];
+    return bytes.slice(0, length);
+}
+
 const sameList = (a, b) => a.length === b.length && a.every((d, i) => d.id === b[i].id && d.name === b[i].name);
 
 // navigator: the browser's (requestMIDIAccess, permissions); app(): the app's exports once it has started (null
-// before): _parityMidiDevicesChanged() and _parityMidiMessage(packed, ms); log: console.log
-export function createWebMidi({ navigator: nav, app, log = () => {}, now = () => performance.now() }) {
+// before): _parityMidiDevicesChanged(first), _parityMidiOutputsChanged(first) and _parityMidiMessage(packed, ms);
+// onOutputConnected(open): when an output is opened or closed (the page tells the audio engine); log: console.log
+export function createWebMidi({ navigator: nav, app, log = () => {}, now = () => performance.now(), onOutputConnected = () => {} }) {
     let access = null;
     let requesting = null;
     let inputs = [];
+    let outputs = [];
     let connected = null; // the MIDIInput listened to
     let connectedAt = 0;
+    let output = null; // the MIDIOutput sent to
+    let sentCount = 0;
     let state = "none"; // none, unsupported, prompt, denied, granted, error
 
     const supported = () => Boolean(nav && typeof nav.requestMIDIAccess === "function");
@@ -82,6 +123,12 @@ export function createWebMidi({ navigator: nav, app, log = () => {}, now = () =>
         const a = app();
         if (a && a._parityMidiDevicesChanged) {
             a._parityMidiDevicesChanged(first ? 1 : 0);
+        }
+    };
+    const tellAppOutputs = (first) => {
+        const a = app();
+        if (a && a._parityMidiOutputsChanged) {
+            a._parityMidiOutputsChanged(first ? 1 : 0);
         }
     };
 
@@ -99,13 +146,21 @@ export function createWebMidi({ navigator: nav, app, log = () => {}, now = () =>
 
     const refresh = (first = false) => {
         const list = listInputs(access);
-        if (!first && sameList(list, inputs)) {
-            return false;
+        let changed = false;
+        if (first || !sameList(list, inputs)) {
+            inputs = list;
+            log("[js] MIDI inputs: " + (list.length ? list.map((d) => d.name).join(", ") : "none"));
+            tellApp(first);
+            changed = true;
         }
-        inputs = list;
-        log("[js] MIDI inputs: " + (list.length ? list.map((d) => d.name).join(", ") : "none"));
-        tellApp(first);
-        return true;
+        const outList = listOutputs(access);
+        if (first || !sameList(outList, outputs)) {
+            outputs = outList;
+            log("[js] MIDI outputs: " + (outList.length ? outList.map((d) => d.name).join(", ") : "none"));
+            tellAppOutputs(first);
+            changed = true;
+        }
+        return changed;
     };
 
     const open = (prompted) => {
@@ -195,6 +250,66 @@ export function createWebMidi({ navigator: nav, app, log = () => {}, now = () =>
             log("[js] MIDI input disconnected: " + port.name);
         },
         connectedInput: () => (connected ? String(connected.id) : ""),
+        outputs: () => outputs.slice(),
+        connectOutput(id) {
+            this.disconnectOutput();
+            if (!access || !access.outputs) {
+                return false;
+            }
+            let port = null;
+            access.outputs.forEach((p) => {
+                if (String(p.id) === String(id) && p.state !== "disconnected" && !isSoftwareSynth(p.name)) {
+                    port = p;
+                }
+            });
+            if (!port) {
+                return false;
+            }
+            output = port;
+            sentCount = 0;
+            if (typeof port.open === "function") {
+                Promise.resolve(port.open()).catch(() => {});
+            }
+            log("[js] MIDI output connected: " + port.name);
+            onOutputConnected(true);
+            return true;
+        },
+        disconnectOutput() {
+            if (!output) {
+                return;
+            }
+            const port = output;
+            output = null;
+            onOutputConnected(false);
+            if (typeof port.close === "function") {
+                Promise.resolve(port.close()).catch(() => {});
+            }
+            log("[js] MIDI output disconnected: " + port.name + " (" + sentCount + " messages sent)");
+        },
+        connectedOutput: () => (output ? String(output.id) : ""),
+        // One packed MIDI 1.0 message, or a list of them, to the open output, at once (the desktop's port sends each
+        // event when the engine plays it: midiOutShortMsg); false when no output is open
+        sendOutput(messages) {
+            if (!output) {
+                return false;
+            }
+            const list = Array.isArray(messages) ? messages : [messages];
+            for (const packed of list) {
+                const bytes = unpackChannelMessage(packed);
+                if (!bytes) {
+                    continue;
+                }
+                try {
+                    output.send(bytes);
+                    sentCount++;
+                } catch (error) {
+                    log("[js] MIDI output send failed: " + (error && (error.name || error.message)));
+                    return false;
+                }
+            }
+            return true;
+        },
+        sentCount: () => sentCount,
         state: () => state,
     };
 }

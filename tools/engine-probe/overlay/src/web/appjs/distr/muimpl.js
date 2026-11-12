@@ -154,7 +154,15 @@ function setupWebMidi(Module)
     Module.preRun.push(function(i) {
         instance = i;
     });
-    const midi = createWebMidi({ navigator: navigator, app: () => instance, log: (text) => console.log(text) });
+    // item 2e4b: MIDI output. The app's WebMidiOutPort opens an output here; the audio engine, in the worklet, then
+    // sends the notes it plays (FluidSynth, as on the desktop), which come through the driver to the open output
+    const midi = createWebMidi({
+        navigator: navigator,
+        app: () => instance,
+        log: (text) => console.log(text),
+        onOutputConnected: (open) => AudioDriver.setMidiOutputConnected(open),
+    });
+    AudioDriver.onMidiOut = (messages) => midi.sendOutput(messages);
     Module.parityMidi = midi;
     midi.start();
 }

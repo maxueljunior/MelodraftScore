@@ -17,12 +17,23 @@ let MuseAudio = {
       debugLog(type + ": " + error)
     },
     inited: false,
+    // parity overlay (item 2e4b of docs/PARIDADE.md): MIDI output. The engine's MIDI output port
+    // (src/web/audioengine/webenginemidioutport.cpp) calls this with each MIDI 1.0 message FluidSynth plays, as
+    // the desktop's engine sends it to WinMidiOutPort; they are posted to the page after each process() call,
+    // and the page sends them to the output the app opened (webmidi.js). Only while one is open.
+    midiOutputConnected: false,
+    midiOut: [],
+    parityMidiOut: function (message) {
+        MuseAudio.midiOut.push(message)
+    },
     onRuntimeInitialized: function () {
         debugLog("onRuntimeInitialized MuseAudio: " + MuseAudio)
         try {
         //MuseAudio.ccall('Init', '', ['number'], [42]);
         MuseAudio._Init(42)
         MuseAudio.inited = true;
+        // parity overlay (item 2e4b): an output the app opened before the engine was ready
+        MuseAudio._setMidiOutputConnected(MuseAudio.midiOutputConnected ? 1 : 0)
         globalThis.mainPort.postMessage({type: "DRIVER_INITED" });
         } catch (error) {
         debugLog("init ERROR: " + error)
@@ -108,6 +119,13 @@ class MuseDriverProcessor extends AudioWorkletProcessor {
             MuseAudio.ccall('addSoundFont', null, ['string'], [event.data.url]);
         } else if (event.data.type == "SOUND_FONT_DATA") {
             this.onSoundFontData(event.data)
+        } else if (event.data.type == "MIDI_OUTPUT_CONNECTED") {
+            // parity overlay (item 2e4b): whether the app's MIDI output port has an output open
+            MuseAudio.midiOutputConnected = Boolean(event.data.connected)
+            MuseAudio.midiOut.length = 0
+            if (MuseAudio.inited) {
+                MuseAudio._setMidiOutputConnected(MuseAudio.midiOutputConnected ? 1 : 0)
+            }
         }
     }
 
@@ -184,6 +202,13 @@ class MuseDriverProcessor extends AudioWorkletProcessor {
             }
 
             MuseAudio._process(this.wasmBuffer.ptr, samplesPerCh);
+
+            // parity overlay (item 2e4b): the MIDI messages the engine played in this call, to the page
+            if (MuseAudio.midiOut.length) {
+                const messages = MuseAudio.midiOut
+                MuseAudio.midiOut = []
+                this.port.postMessage({ type: "MIDI_OUT", messages: messages })
+            }
 
             const view = new Float32Array(MuseAudio.HEAPU8.buffer, this.wasmBuffer.ptr, totalSamples);
 
