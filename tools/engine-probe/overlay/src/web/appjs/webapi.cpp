@@ -32,6 +32,8 @@
 #include <QTimer>
 
 #include "global/io/file.h"
+#include "global/io/dir.h"
+#include "global/io/fileinfo.h"
 #include "global/io/buffer.h"
 #include "global/async/async.h"
 #include "global/translation.h"
@@ -52,6 +54,34 @@ static void callJsWithBytes(const char* fnname, const uint8_t* data, size_t size
     emscripten::val::module_property(fnname)(jsArray);
 }
 
+//! parity overlay (item 2g of docs/PARIDADE.md): an uncompressed score folder (.mscx) is the folder of its main file,
+//! with the same files as a .mscz (META-INF/container.xml, score_style.mss, Excerpts/…, Pictures/…, Thumbnails/…); the
+//! page writes them into the folder the user picked. Each one, with its path in the folder: [{ name, data }].
+static emscripten::val folderFilesForPage(const io::path_t& folder)
+{
+    emscripten::val files = emscripten::val::array();
+    RetVal<io::paths_t> paths = io::Dir::scanFiles(folder, {}, io::ScanMode::FilesInCurrentDirAndSubdirs);
+    if (!paths.ret) {
+        LOGE() << "failed to list the score folder: " << folder << ", " << paths.ret.toString();
+        return files;
+    }
+
+    const std::string root = folder.toStdString() + "/";
+    for (const io::path_t& path : paths.val) {
+        ByteArray data;
+        if (!io::File::readFile(path, data)) {
+            LOGE() << "failed to read: " << path;
+            continue;
+        }
+        emscripten::val file = emscripten::val::object();
+        file.set("name", path.toStdString().substr(root.size()));
+        //! NOTE A copy (new Uint8Array of a view): the view points at memory freed when data goes
+        file.set("data", emscripten::val::global("Uint8Array").new_(emscripten::typed_memory_view(data.size(), data.constData())));
+        files.call<void>("push", file);
+    }
+    return files;
+}
+
 #else
 
 static void callJsWithBytes(const char*, const uint8_t*, size_t)
@@ -60,6 +90,12 @@ static void callJsWithBytes(const char*, const uint8_t*, size_t)
 }
 
 #endif
+
+//! parity overlay (item 2g): the main file of an uncompressed score folder
+static bool isScoreFolderPath(const io::path_t& path)
+{
+    return io::suffix(path) == "mscx";
+}
 
 //! NOTE On the web, muse::io::File reads and writes the app's own in-memory file system (MemFileSystem),
 //! but several importers open the file themselves, with QFile or fopen, which see only Emscripten's file
@@ -298,7 +334,13 @@ void WebApi::syncAutoSaveWithPage()
         projectPath = isNew ? projectConfiguration()->newProjectTemporaryPath() : current->path();
         const io::path_t candidate = isNew ? projectPath : projectAutoSaver()->projectAutoSavePath(projectPath);
         if (io::File::exists(candidate)) {
-            autoSavePath = candidate;
+            //! Item 2g: the autosave of a score saved as an uncompressed folder is a folder too ("<folder>.autosave"),
+            //! which the page doesn't keep (it keeps one file)
+            if (io::FileInfo(candidate).entryType() == io::EntryType::Dir) {
+                LOGI() << "[autosave] a folder, not kept by the page: " << candidate;
+            } else {
+                autoSavePath = candidate;
+            }
         }
     }
 
@@ -449,6 +491,11 @@ void WebApi::onProjectSaved(const muse::io::path_t& path, mu::project::SaveMode 
         return;
     }
 
+    //! parity overlay (item 2g): saveScoreFolder gives the page the folder it saved, itself
+    if (m_savingScoreFolder) {
+        return;
+    }
+
     IF_ASSERT_FAILED(io::File::exists(path)) {
         LOGE() << "file does not exist, path: " << path;
         return;
@@ -465,8 +512,82 @@ void WebApi::onProjectSaved(const muse::io::path_t& path, mu::project::SaveMode 
     emscripten::val jsArray = emscripten::val::global("Uint8Array").new_(
         emscripten::typed_memory_view(data.size(), data.constData())
         );
-    emscripten::val::module_property("onProjectSaved")(jsArray, path.toStdString(), std::string(modeName));
+    //! parity overlay (item 2g): a score saved as an uncompressed folder (File > Save of a score opened from one) is
+    //! its main file and the others of its folder, all of which the page writes
+    emscripten::val folderFiles = isScoreFolderPath(path) ? folderFilesForPage(io::absoluteDirpath(path)) : emscripten::val::undefined();
+    emscripten::val::module_property("onProjectSaved")(jsArray, path.toStdString(), std::string(modeName), folderFiles);
 #else
     UNUSED(modeName);
+#endif
+}
+
+//! parity overlay (item 2g of docs/PARIDADE.md): uncompressed score folders (.mscx).
+//!
+//! The desktop opens the main file of such a folder and reads the others next to it (MscReader's DirReader); the page
+//! asks the browser for the folder, and writes its files where the app will look for them, before the app opens the
+//! main one (site/index.html, distr/scorefolders.js).
+void WebApi::writeAppFile(const void* source, unsigned int len, const std::string& path)
+{
+    ByteArray data(reinterpret_cast<const uint8_t*>(source), len);
+    Ret ret = io::File::writeFile(io::path_t(path), data);
+    if (!ret) {
+        LOGE() << "failed to write: " << path << ", " << ret.toString();
+    }
+}
+
+//! What the app has of a folder, gone before the page writes it again (Open recent of a folder that changed)
+void WebApi::removeAppFolder(const std::string& path)
+{
+    io::Dir(io::path_t(path)).removeRecursively();
+}
+
+//! The desktop's Save dialog offers "Uncompressed MuseScore folder (experimental)", and the app then saves into a folder
+//! of the name typed (OpenSaveProjectScenario::askLocalPath, NotationProject::doSave). On the web the app saves first,
+//! under the name it suggests, and then the browser's save picker asks where (onProjectSaved). When the user picks the
+//! folder type there, the page asks for the folder and calls this: the app saves the score again, as the desktop would
+//! have, into "<folder>/<name>.mscx" (Save as: the score is the folder's from now on; a copy or a selection: not), and the
+//! page is given the folder's files (Module.onScoreFolderSaved) to write. The file saved first goes, from the app's
+//! memory and from Open recent.
+void WebApi::saveScoreFolder(const std::string& from, const std::string& to, const std::string& mode)
+{
+    project::INotationProjectPtr current = globalContext()->currentProject();
+    const io::path_t fromPath(from);
+    const io::path_t toPath(to);
+    const project::SaveMode saveMode = mode == "save-copy" ? project::SaveMode::SaveCopy
+                                       : mode == "save-selection" ? project::SaveMode::SaveSelection
+                                       : project::SaveMode::SaveAs;
+
+    Ret ret = make_ret(Ret::Code::UnknownError);
+    if (current && isScoreFolderPath(toPath)) {
+        m_savingScoreFolder = true;
+        ret = current->save(toPath, saveMode);
+        m_savingScoreFolder = false;
+    }
+    LOGI() << "[score folder] " << mode << " to " << to << ": " << (ret ? "saved" : ret.toString());
+
+#ifdef Q_OS_WASM
+    const io::path_t folder = io::absoluteDirpath(toPath);
+    emscripten::val files = ret ? folderFilesForPage(folder) : emscripten::val::null();
+#endif
+
+    if (ret) {
+        if (!from.empty() && fromPath != toPath) {
+            io::File::remove(fromPath);
+        }
+        if (saveMode == project::SaveMode::SaveAs) {
+            project::RecentFile file;
+            file.path = toPath;
+            recentFilesController()->moveRecentFile(fromPath, file);
+        } else {
+            //! A copy, or a selection: the score stays where it was, and nothing of the folder stays in the app
+            io::Dir(io::absoluteDirpath(toPath)).removeRecursively();
+        }
+    }
+
+#ifdef Q_OS_WASM
+    emscripten::val fn = emscripten::val::module_property("onScoreFolderSaved");
+    if (!fn.isUndefined() && !fn.isNull()) {
+        fn(files, to);
+    }
 #endif
 }

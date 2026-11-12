@@ -65,7 +65,8 @@
 
     <script type="module">
       import createMuApi from './distr/muapi.js';
-      import { RECENT_FILES_JSON, baseName, createKeptScores, openIndexedDbStore, readKeptFile, recentPathsFromJson } from './distr/keptscores.js';
+      import { RECENT_FILES_JSON, baseName, createKeptScores, newKeptId, openIndexedDbStore, readKeptFile, recentPathsFromJson } from './distr/keptscores.js';
+      import { FOLDER_TYPE_NAME, folderMainName, folderNameOf, folderOfAppPath, giveFolderToApp, isScoreFolderName, readScoreFolder, readScoreFolderFromInput, writeScoreFolder, zipFolder } from './distr/scorefolders.js';
       import { STORAGE_PREFIX } from './distr/keptfiles.js';
       import { createAutoSaves, openAutoSaveStore } from './distr/keptautosave.js';
       import { isScoreFieldFilter, isScoreFilter, pickFile, pickedFolder, pickerTypesOf } from './distr/keptpicks.js';
@@ -224,9 +225,10 @@
         accept: { 'application/octet-stream': suffixes },
       }));
       const SCORE_TYPES = pickerTypes(OPEN_TYPES);
-      // The real app's Save dialog also offers "Uncompressed MuseScore folder (experimental)", a folder
-      // of files, which a browser's save picker can't write.
-      const SAVE_TYPES = pickerTypes([['MuseScore file', ['.mscz']]]);
+      // The real app's Save dialog also offers "Uncompressed MuseScore folder (experimental)", a folder of files, which
+      // a browser's save picker can't write. Item 2g: it is offered here too, as ".mscx" (a browser's type needs a
+      // suffix), and when it is picked the page asks for the folder it goes in, with the folder picker (Chrome, Edge).
+      const SAVE_TYPES = pickerTypes([['MuseScore file', ['.mscz']], ...(window.showDirectoryPicker ? [[FOLDER_TYPE_NAME, ['.mscx']]] : [])]);
       file.accept = [...OPEN_TYPES[0][1], '.mscz~'].join(',');
 
       // Where the dialogs start. The real app opens in the folder it last opened from, and saves a
@@ -307,8 +309,144 @@
         return true;
       }
 
+      // Item 2g: Chrome shows a picker, or asks for a permission, only right after a click or a key press, and one is
+      // too long ago once another picker was answered. Then a button in the bar asks for the click. Resolves to what
+      // run() gives, or null when the user cancels, or when another open or save comes first. clickFirst: run() can't
+      // tell it had no click (an <input>'s click() does nothing then), so the button comes first.
+      const isNoGesture = (e) => e?.name === 'SecurityError' || e?.name === 'NotAllowedError';
+      let dropPendingClick = null;
+      function withAClick(button, label, why, run, { clickFirst = false } = {}) {
+        dropPendingClick?.();
+        // The keyboard's place in the app (Qt's focus helper of the window, in its shadow root), given back after the
+        // click: the button takes the focus, and once hidden leaves it to the page's body, where no key reaches the
+        // app, and a click on the score doesn't bring it back (Qt focuses only when its own focus object changes)
+        const deepActive = () => {
+          let at = document.activeElement;
+          while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+          return at;
+        };
+        return new Promise((resolve, reject) => {
+          let returnTo = null;
+          const askForClick = () => {
+            if (!returnTo) {
+              const active = deepActive();
+              returnTo = active && active !== document.body && !button.contains(active) ? active : null;
+            }
+            button.textContent = label;
+            button.hidden = false;
+            status.textContent = why;
+            dropPendingClick = () => {
+              button.hidden = true;
+              dropPendingClick = null;
+              resolve(null);
+            };
+            button.onclick = () => {
+              button.hidden = true;
+              dropPendingClick = null;
+              attempt().finally(() => returnTo?.focus?.());
+            };
+          };
+          const attempt = async () => {
+            try {
+              resolve(await run());
+            } catch (e) {
+              if (isCancel(e)) resolve(null);
+              else if (isNoGesture(e)) askForClick();
+              else reject(e);
+            }
+          };
+          if (clickFirst) askForClick();
+          else attempt();
+        });
+      }
+
+      function pickFolderWithInput() {
+        return new Promise((resolve) => {
+          const input = document.createElement('input');
+          input.type = 'file';
+          input.webkitdirectory = true;
+          input.hidden = true;
+          const done = (files) => {
+            input.remove();
+            resolve(files);
+          };
+          input.addEventListener('change', () => done(input.files?.length ? input.files : null));
+          input.addEventListener('cancel', () => done(null));
+          document.body.append(input);
+          input.click();
+        });
+      }
+
+      // Item 2g: an uncompressed score folder, opened by its main file (File > Open, "Uncompressed MuseScore folders
+      // (experimental)"). The real app reads the other files of the folder (the style, the parts, the images); a browser
+      // gives the page the file only, so the page asks for its folder: with the folder picker, started where the file
+      // is (Chrome, Edge), or with an <input webkitdirectory> (Firefox, Safari). It reads from the folder what the app
+      // reads, and puts it where the app looks for it (scorefolders.js). Resolves to { path, data, folder } (folder: the
+      // handle Save writes to, or null), or null when it isn't opened (the reason in the status).
+      async function openScoreFolderOf(chosen, chosenHandle) {
+        const mainName = chosen.name;
+        const why = `${mainName} is part of a folder of files: the browser asks for that folder.`;
+        const notInIt = (folderName) => {
+          status.textContent = `${mainName} is not in the folder ${folderName}`;
+          return null;
+        };
+        if (window.showDirectoryPicker) {
+          const dir = await withAClick(openKeptButton, `Open the folder of ${mainName}`, why,
+            () => window.showDirectoryPicker({ id: OPEN_PICKER_ID, mode: 'read', startIn: chosenHandle ?? 'documents' }));
+          if (!dir) {
+            status.textContent = `Not opened: ${mainName} needs its folder`;
+            return null;
+          }
+          if (chosenHandle) {
+            const where = await dir.resolve(chosenHandle).catch(() => null);
+            if (!where || where.length !== 1) return notInIt(dir.name);
+          }
+          const files = await readScoreFolder(dir, mainName);
+          if (!files) return notInIt(dir.name);
+          const path = await keptScores.pathFor(dir, `${dir.name}/${mainName}`);
+          giveFolderToApp(window.muapi.Module, folderOfAppPath(path), files);
+          console.log(`[js] score folder ${dir.name}: ${files.length} files, as ${path}`);
+          return { path, data: files[0].data, folder: dir };
+        }
+        const base = folderNameOf(mainName);
+        if ('webkitdirectory' in HTMLInputElement.prototype) {
+          const list = await withAClick(openKeptButton, `Open the folder of ${mainName}`, why, pickFolderWithInput, { clickFirst: true });
+          if (!list) {
+            status.textContent = `Not opened: ${mainName} needs its folder`;
+            return null;
+          }
+          const read = await readScoreFolderFromInput(list, mainName);
+          if (!read) return notInIt(String(list[0]?.webkitRelativePath ?? '').split('/')[0]);
+          const path = `/mu/temp/${newKeptId()}/${read.folderName}/${mainName}`;
+          giveFolderToApp(window.muapi.Module, folderOfAppPath(path), read.files);
+          console.log(`[js] score folder ${read.folderName}: ${read.files.length} files, as ${path}`);
+          return { path, data: read.files[0].data, folder: null };
+        }
+        // No way to ask for a folder (a phone or a tablet): the file alone, as before, in a folder of its own
+        const data = new Uint8Array(await chosen.arrayBuffer());
+        console.log(`[js] ${mainName} opened without its folder: this browser can't give one`);
+        return { path: `/mu/temp/${newKeptId()}/${base}/${mainName}`, data, folder: null };
+      }
+
       async function openScore(chosen, chosenHandle, knownPath = null) {
         if (!chosen) return;
+        if (isScoreFolderName(chosen.name)) {
+          status.textContent = `Opening ${chosen.name}...`;
+          try {
+            const opened = await openScoreFolderOf(chosen, chosenHandle);
+            if (!opened) return;
+            handle = opened.folder;
+            currentPath = opened.path;
+            window.muapi.loadScoreData(opened.data, opened.path);
+            status.textContent = chosen.name;
+            focusScore();
+            if (opened.folder) await rememberForRecent(opened.path, opened.folder);
+          } catch (e) {
+            console.error(e);
+            status.textContent = `Could not open ${chosen.name}`;
+          }
+          return;
+        }
         status.textContent = `Opening ${chosen.name}...`;
         try {
           const data = new Uint8Array(await chosen.arrayBuffer());
@@ -349,6 +487,25 @@
           await openScore(result.file, kept, path);
           return;
         }
+        // Item 2g: an uncompressed score folder, read again as it is now
+        if (result.folder) {
+          try {
+            const files = await readScoreFolder(result.folder, name);
+            if (files) {
+              giveFolderToApp(window.muapi.Module, folderOfAppPath(path), files);
+              handle = result.folder;
+              currentPath = path;
+              window.muapi.loadScoreData(files[0].data, path);
+              status.textContent = name;
+              focusScore();
+              await rememberForRecent(path, result.folder);
+              return;
+            }
+          } catch (e) {
+            console.error(e);
+          }
+          result.error = 'missing';
+        }
         if (result.error === 'missing') {
           keptScores.forget(path);
           forgetRecent(path);
@@ -387,16 +544,20 @@
         setTimeout(() => URL.revokeObjectURL(url), 10_000);
       }
 
-      // Returns the handle written to, null if the user cancelled, or 'download' without a picker.
+      // Returns the handle written to, null if the user cancelled, or 'download' without a picker. Item 2g: with the
+      // folder type picked, { folderType: <the handle> }, nothing written (saveAsFolder).
       async function askAndWrite(data, name) {
         if (!window.showSaveFilePicker) {
           download(data, name);
           return 'download';
         }
         try {
+          // A score of a folder saves next to it: the browser can't start in the folder above a handle
+          const startIn = handle?.kind === 'directory' ? undefined : (handle ?? 'documents');
           const target = await window.showSaveFilePicker({
-            suggestedName: name, types: SAVE_TYPES, excludeAcceptAllOption: true, id: SAVE_PICKER_ID, startIn: handle ?? 'documents',
+            suggestedName: name, types: SAVE_TYPES, excludeAcceptAllOption: true, id: SAVE_PICKER_ID, ...(startIn ? { startIn } : {}),
           });
+          if (isScoreFolderName(target.name)) return { folderType: target };
           await writeTo(target, data);
           return target;
         } catch (e) {
@@ -405,19 +566,119 @@
         }
       }
 
-      async function onProjectSaved(data, path, mode) {
+      // Item 2g: the files of an uncompressed score folder, saved by the app (Module._saveScoreFolder), given back here
+      function saveFolderInApp(from, to, mode) {
+        return new Promise((resolve) => {
+          const Module = window.muapi.Module;
+          Module.onScoreFolderSaved = (files) => resolve(files ? Array.from(files) : null);
+          Module.ccall('saveScoreFolder', null, ['string', 'string', 'string'], [from, to, mode]);
+        });
+      }
+
+      // The save picker makes the file picked at once, empty; with the folder type it stays empty, and goes
+      async function removeEmptyPicked(picked) {
+        try {
+          if (typeof picked.remove === 'function' && (await picked.getFile()).size === 0) await picked.remove();
+        } catch (e) {
+          console.warn('[js] could not remove the empty file the save picker made', e);
+        }
+      }
+
+      const savePlaceButton = document.querySelector('#export-place');
+
+      // Item 2g: File > Save as with "Uncompressed MuseScore folder (experimental)" picked in the save picker, as "<name>.mscx".
+      // The real app makes a folder of that name and saves the score into it ("<name>/<name>.mscx" and the rest). Here
+      // the page asks where the folder goes, with the folder picker, started where the save picker was; makes the
+      // folder; the app saves the score into it, as the real app does, and the page writes the files. Resolves to
+      // { folder, path, folderName }, or null if not saved.
+      async function saveAsFolder(picked, fromPath, mode) {
+        const folderName = folderNameOf(picked.name);
+        const parent = await withAClick(savePlaceButton, `Choose where the folder ${folderName} goes`,
+          `${folderName} is saved as a folder of files: the browser asks where it goes.`,
+          () => window.showDirectoryPicker({ id: SAVE_PICKER_ID, mode: 'readwrite', startIn: picked }));
+        await removeEmptyPicked(picked);
+        if (!parent) return null;
+        const folder = await parent.getDirectoryHandle(folderName, { create: true });
+        const to = await keptScores.pathFor(folder, `${folderName}/${folderMainName(folderName)}`);
+        const files = await saveFolderInApp(fromPath, to, mode);
+        if (!files) return null;
+        await writeScoreFolder(folder, files);
+        console.log(`[js] saved the folder ${folderName}: ${files.length} files (${mode}), as ${to}`);
+        return { folder, path: to, folderName };
+      }
+
+      // Item 2g: File > Save of a score that is an uncompressed folder: the app saved its folder (files), and the page
+      // writes it where it came from, each entry in place of the one there (scorefolders.js). The browser asks before
+      // a page writes to a folder it was let read. Without that folder (it came from a browser that gives no folder
+      // handle), the page asks where it goes; a browser that can't write a folder at all downloads it as one .mscz.
+      // Resolves to true if written.
+      async function saveFolderFiles(files, path) {
+        const folderName = baseName(folderOfAppPath(path));
+        let folder = handle?.kind === 'directory' && path === currentPath ? handle : null;
+        if (folder) {
+          const permission = await folder.queryPermission?.({ mode: 'readwrite' }) ?? 'granted';
+          if (permission !== 'granted') {
+            const answer = await withAClick(savePlaceButton, `Save ${folderName}`, 'The browser asks before the page writes to the folder.',
+              () => folder.requestPermission({ mode: 'readwrite' }));
+            if (answer !== 'granted') return false;
+          }
+        } else if (window.showDirectoryPicker) {
+          const parent = await withAClick(savePlaceButton, `Choose where the folder ${folderName} goes`,
+            `${folderName} is saved as a folder of files: the browser asks where it goes.`,
+            () => window.showDirectoryPicker({ id: SAVE_PICKER_ID, mode: 'readwrite', startIn: 'documents' }));
+          if (!parent) return false;
+          folder = await parent.getDirectoryHandle(folderName, { create: true });
+          handle = folder;
+          await rememberForRecent(path, folder);
+        } else {
+          download(zipFolder(files), `${folderName}.mscz`);
+          status.textContent = `Downloaded ${folderName}.mscz: this browser can't write a folder`;
+          return true;
+        }
+        await writeScoreFolder(folder, files);
+        console.log(`[js] saved the folder ${folderName}: ${files.length} files`);
+        status.textContent = `Saved ${folderName}`;
+        return true;
+      }
+
+      async function onProjectSaved(data, path, mode, files) {
         const name = baseName(path);
         const keepsScore = mode === 'save' || mode === 'save-as';
         let written = false;
         try {
-          if (mode === 'save' && handle && path === currentPath) {
+          if (files) {
+            written = await saveFolderFiles(Array.from(files), path);
+            if (!written) {
+              if (keepsScore) window.muapi.Module._markProjectUnsaved();
+              status.textContent = 'Not saved';
+            }
+            return;
+          }
+
+          if (mode === 'save' && handle && handle.kind !== 'directory' && path === currentPath) {
             await writeTo(handle, data);
             written = true;
             status.textContent = `Saved ${name}`;
             return;
           }
 
-          const target = await askAndWrite(data, name);
+          let target = await askAndWrite(data, name);
+          if (target?.folderType) {
+            const saved = await saveAsFolder(target.folderType, path, mode);
+            if (saved) {
+              written = true;
+              if (keepsScore) {
+                handle = saved.folder;
+                currentPath = saved.path;
+                // The app shows the main file's name with its suffix (NotationProject::displayName: only .mscz loses it)
+                showTitle(folderMainName(saved.folderName));
+                await rememberForRecent(saved.path, saved.folder);
+              }
+              status.textContent = `Saved ${saved.folderName}`;
+              return;
+            }
+            target = null;
+          }
           if (target === null) {
             // The app already counts this as saved, so bring back the unsaved mark.
             if (keepsScore) window.muapi.Module._markProjectUnsaved();
@@ -741,6 +1002,24 @@
           });
           if (!picked) {
             callback('', new Uint8Array(0));
+            return;
+          }
+          // Item 2g: an uncompressed score folder, by its main file: the page asks for the folder too
+          if (isScoreFolderName(picked.chosen.name)) {
+            const opened = await openScoreFolderOf(picked.chosen, picked.chosenHandle).catch((e) => {
+              console.error(e);
+              status.textContent = `Could not open ${picked.chosen.name}`;
+              return null;
+            });
+            if (!opened) {
+              callback('', new Uint8Array(0));
+              return;
+            }
+            handle = opened.folder;
+            currentPath = opened.path;
+            status.textContent = picked.chosen.name;
+            callback(opened.path, opened.data);
+            if (opened.folder) await rememberForRecent(opened.path, opened.folder);
             return;
           }
           const data = new Uint8Array(await picked.chosen.arrayBuffer());

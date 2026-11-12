@@ -157,7 +157,12 @@ function Press([string]$token) {
 $noScore = $score -eq 'none'
 $name = if ($noScore) { 'MuseScore Studio' } else { [IO.Path]::GetFileNameWithoutExtension($score) }
 $copy = "$dir\$name.mscz"
-if (-not $noScore) { Copy-Item $score $copy -Force }
+# Item 2g: an uncompressed score folder (<folder>\<name>.mscx): the folder is copied, and its main file opened
+if (-not $noScore -and $score -like '*.mscx') {
+  $folder = Split-Path -Parent (Resolve-Path $score)
+  $copy = "$dir\$(Split-Path -Leaf $folder)\$name.mscx"
+  Copy-Item $folder "$dir\$(Split-Path -Leaf $folder)" -Recurse -Force
+} elseif (-not $noScore) { Copy-Item $score $copy -Force }
 $recorder = $null
 $process = $null
 try {

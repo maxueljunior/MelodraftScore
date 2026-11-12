@@ -79,4 +79,21 @@ void restoreAutoSave(const void* source, unsigned int len, const char* autoSaveP
 
 EMSCRIPTEN_KEEPALIVE
 void askToRestoreSession() { WebApi::instance()->askToRestoreSession(); }
+
+// parity overlay (item 2g): an uncompressed score folder (.mscx): its files written where the app reads them, what the
+// app had of it before, and the score saved into a folder the user picked in the browser
+EMSCRIPTEN_KEEPALIVE
+void writeAppFile(const void* source, unsigned int len, const char* path)
+{
+    WebApi::instance()->writeAppFile(source, len, std::string(path));
+}
+
+EMSCRIPTEN_KEEPALIVE
+void removeAppFolder(const char* path) { WebApi::instance()->removeAppFolder(std::string(path)); }
+
+EMSCRIPTEN_KEEPALIVE
+void saveScoreFolder(const char* from, const char* to, const char* mode)
+{
+    WebApi::instance()->saveScoreFolder(std::string(from), std::string(to), std::string(mode));
+}
 }

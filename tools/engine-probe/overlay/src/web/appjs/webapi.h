@@ -68,6 +68,11 @@ public:
     void restoreAutoSave(const void* source, unsigned int len, const std::string& autoSavePath, const std::string& projectPath);
     void askToRestoreSession(int waited = 0);
 
+    // parity overlay (item 2g): an uncompressed score folder (.mscx), opened and saved by the page
+    void writeAppFile(const void* source, unsigned int len, const std::string& path);
+    void removeAppFolder(const std::string& path);
+    void saveScoreFolder(const std::string& from, const std::string& to, const std::string& mode);
+
 private:
 
     WebApi() = default;
@@ -85,5 +90,7 @@ private:
     muse::io::path_t m_keptAutoSavePath; // the autosave file the page has a copy of
     bool m_autoSaveChanged = false;      // written again since the page got it
     bool m_autoSaveSyncScheduled = false;
+
+    bool m_savingScoreFolder = false;    // item 2g: saveScoreFolder hands the files over itself
 };
 }

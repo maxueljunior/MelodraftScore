@@ -25,10 +25,11 @@ async function createMuApi(config) {
 
     MuApi.Module = await MuImpl.loadModule(config)
 
-    MuApi.Module.onProjectSaved = function(data, path, mode) {
-        console.log("[js muapi internal] onProjectSaved len: ", data.length, path, mode)
+    // parity overlay (item 2g): files, the folder of a score saved as an uncompressed folder (.mscx)
+    MuApi.Module.onProjectSaved = function(data, path, mode, files) {
+        console.log("[js muapi internal] onProjectSaved len: ", data.length, path, mode, files ? `${files.length} files of its folder` : "")
         if (config.onProjectSaved) {
-            config.onProjectSaved(data, path, mode)
+            config.onProjectSaved(data, path, mode, files)
         }
     }
 

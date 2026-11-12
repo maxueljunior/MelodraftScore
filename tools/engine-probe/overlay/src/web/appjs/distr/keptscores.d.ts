@@ -26,4 +26,4 @@ export function createKeptScores(options?: {
   remember(path: string, handle: any, options?: { field?: boolean }): Promise<string[]>;
   forget(path: string): void;
 };
-export function readKeptFile(handle: any, options: { ask: boolean }): Promise<{ file?: any; error?: 'needs-click' | 'denied' | 'missing' }>;
+export function readKeptFile(handle: any, options: { ask: boolean }): Promise<{ file?: any; folder?: any; error?: 'needs-click' | 'denied' | 'missing' }>;

@@ -206,3 +206,35 @@ describe('reading a kept file again', () => {
     expect(await readKeptFile(handle('x', { missing: true }), { ask: false })).toEqual({ error: 'missing' });
   });
 });
+
+// Item 2g: an uncompressed score folder is kept by a handle to the folder, under "<folder>/<main>.mscx"
+describe('score folders kept for Open recent', () => {
+  it('gives a folder the path "<id>/<folder>/<main>.mscx", and the same folder the same path again', async () => {
+    const store = memoryStore();
+    let n = 0;
+    const kept = createKeptScores({ store, newId: () => `f${++n}`, log: quiet });
+    await kept.ready;
+    const path = await kept.pathFor(handle('dir'), 'Song/Song.mscx');
+    expect(path).toBe(`${KEPT_DIR}/f1/Song/Song.mscx`);
+    await kept.remember(path, handle('dir'));
+    expect(await kept.pathFor(handle('dir'), 'Song/Song.mscx')).toBe(path);
+    // A file of the same name elsewhere is another entry
+    expect(await kept.pathFor(handle('file'), 'Song.mscx')).not.toBe(path);
+  });
+
+  it('reads a kept folder again as the folder, after the same permission as a file', async () => {
+    const folder = (opts: { permission?: string; missing?: boolean } = {}) => ({
+      kind: 'directory',
+      queryPermission: async () => opts.permission ?? 'granted',
+      requestPermission: async () => 'granted',
+      async* keys() {
+        if (opts.missing) throw new DOMException('gone', 'NotFoundError');
+        yield 'Song.mscx';
+      },
+    });
+    const dir = folder();
+    expect(await readKeptFile(dir, { ask: false })).toEqual({ folder: dir });
+    expect(await readKeptFile(folder({ permission: 'prompt' }), { ask: false })).toEqual({ error: 'needs-click' });
+    expect(await readKeptFile(folder({ missing: true }), { ask: false })).toEqual({ error: 'missing' });
+  });
+});

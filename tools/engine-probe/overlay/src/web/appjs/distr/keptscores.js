@@ -140,10 +140,11 @@ export function createKeptScores({ store, recentPaths = null, newId = newKeptId,
         get: (path) => handles.get(path) ?? null,
 
         // The app's path for a file opened with this handle: the one the same file had before, so that
-        // it stays one entry in Open recent, as one file has one path on the desktop.
+        // it stays one entry in Open recent, as one file has one path on the desktop. Item 2g: an uncompressed score
+        // folder is kept by a handle to the folder, and its name is "<folder>/<main>.mscx".
         async pathFor(handle, name) {
             for (const [path, kept] of handles) {
-                if (baseName(path) === name && (await isSameFile(kept, handle))) {
+                if (path.endsWith(`/${name}`) && (await isSameFile(kept, handle))) {
                     return path;
                 }
             }
@@ -216,6 +217,18 @@ export async function readKeptFile(handle, { ask }) {
     }
     if (permission !== "granted") {
         return { error: permission === "prompt" ? "needs-click" : "denied" };
+    }
+    // Item 2g: an uncompressed score folder, kept by a handle to the folder; it is read by the page (scorefolders.js)
+    if (handle.kind === "directory") {
+        try {
+            for await (const entry of handle.keys()) {
+                void entry;
+                break;
+            }
+            return { folder: handle };
+        } catch (error) {
+            return { error: error?.name === "NotAllowedError" ? "denied" : "missing" };
+        }
     }
     try {
         return { file: await handle.getFile() };
