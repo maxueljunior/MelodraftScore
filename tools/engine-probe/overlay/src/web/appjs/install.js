@@ -58,6 +58,7 @@ copyFile(HERE+"/distr/keptpicks.js", OUTPUT_DIR+"/distr/keptpicks.js"); // parit
 copyFile(HERE+"/distr/brailletables.js", OUTPUT_DIR+"/distr/brailletables.js"); // parity overlay: braille tables downloaded when needed (item 2e3e)
 copyFile(HERE+"/distr/apptemplates.js", OUTPUT_DIR+"/distr/apptemplates.js"); // parity overlay: the app's score templates, downloaded when needed (item 2j)
 copyFile(HERE+"/distr/webmidi.js", OUTPUT_DIR+"/distr/webmidi.js"); // parity overlay: MIDI input from the browser (item 2e4a)
+copyFile(HERE+"/distr/audiooutputs.js", OUTPUT_DIR+"/distr/audiooutputs.js"); // parity overlay: the browser's audio outputs (item 2e4d)
 copyFile(HERE+"/distr/qtloader.js", OUTPUT_DIR+"/distr/qtloader.js");
 copyFile(HERE+"/distr/audioworker.js", OUTPUT_DIR+"/distr/audioworker.js");
 copyFile(HERE+"/distr/audiodriver.js", OUTPUT_DIR+"/distr/audiodriver.js"); 

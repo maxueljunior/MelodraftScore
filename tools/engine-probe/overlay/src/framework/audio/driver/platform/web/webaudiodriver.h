@@ -31,6 +31,7 @@ class WebAudioDriver : public IAudioDriver
 {
 public:
     WebAudioDriver() = default;
+    ~WebAudioDriver() override;
 
     void init() override;
 
@@ -52,10 +53,15 @@ public:
     void resume();
     void suspend();
 
+    //! parity overlay (item 2e4d of docs/PARIDADE.md): the page's list of the browser's audio outputs changed
+    void doOutputDevicesChanged();
+
 private:
 
     bool m_opened = false;
     Spec m_activeSpec;
     async::Channel<Spec> m_activeSpecChanged;
+    async::Notification m_availableOutputDevicesChanged;
+    AudioDeviceList m_lastDevices;
 };
 }

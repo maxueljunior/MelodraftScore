@@ -10,7 +10,12 @@ declare const AudioDriver: {
   onMidiOut: ((messages: number[]) => void) | null;
   midiOutputConnected: boolean;
   setMidiOutputConnected(connected: boolean): void;
-  outputSpec(): { sampleRate: number; samplesPerChannel: number; audioChannelCount: number };
+  outputs: { outputs(): { id: string; name: string }[]; has(id: string): boolean } | null;
+  sinkId: string;
+  outputDevices(): { id: string; name: string }[];
+  canChooseOutput(): boolean;
+  setOutputDevice(id: string): boolean;
+  outputSpec():{ sampleRate: number; samplesPerChannel: number; audioChannelCount: number };
   open(): void;
   resume(): void;
   suspend(): void;

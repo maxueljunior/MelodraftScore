@@ -8,6 +8,7 @@ import { fetchLocaleFiles, writeLocaleFiles } from "./localefiles.js";
 import { createBrailleTables } from "./brailletables.js";
 import { createAppTemplates } from "./apptemplates.js";
 import { createWebMidi } from "./webmidi.js";
+import { createAudioOutputs } from "./audiooutputs.js";
 
 // parity overlay: the settings file (MuseScore4.ini) is kept between visits (keptfiles.js).
 // It is put back before the app's main() runs, and kept again each time the app writes it.
@@ -165,6 +166,25 @@ function setupWebMidi(Module)
     AudioDriver.onMidiOut = (messages) => midi.sendOutput(messages);
     Module.parityMidi = midi;
     midi.start();
+}
+
+// parity overlay (item 2e4d): the browser's audio outputs (audiooutputs.js), for Preferences > Audio & MIDI > "Audio
+// device"; the app's WebAudioDriver reads them through the driver (Module.driver.outputDevices) and is told when they
+// change (_parityAudioOutputsChanged)
+function setupAudioOutputs(Module)
+{
+    let instance = null;
+    Module.preRun = Module.preRun || [];
+    Module.preRun.push(function(i) {
+        instance = i;
+    });
+    const outputs = createAudioOutputs({
+        navigator: navigator,
+        app: () => instance,
+        log: (text) => console.log(text),
+    });
+    AudioDriver.outputs = outputs;
+    outputs.start();
 }
 
 function setupInternalCallbacks(Module) {
@@ -460,6 +480,7 @@ const MuImpl = {
         setupBrailleTables(this.Module);
         setupAppTemplates(this.Module);
         setupWebMidi(this.Module);
+        setupAudioOutputs(this.Module);
         await setupLocaleFiles(this.Module);
         await setupPickedFiles(this.Module);
 

@@ -110,6 +110,13 @@ async function openPage(name) {
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
   const page = await context.newPage();
   await page.addInitScript(INIT);
+  // INI="[synthesizer]|useSoundFontLowPassFilter=false" (lines split at |): the settings file the page keeps, put in
+  // its storage before the app starts, as a visit after OK in Preferences would have it (item 2e4d)
+  if (process.env.INI) {
+    await page.addInitScript((text) => {
+      try { localStorage.setItem('kept-file:/home/web_user/.config/MuseScore/MuseScore4.ini', text); } catch (e) { /* no storage */ }
+    }, `${process.env.INI.split('|').join('\n')}\n`);
+  }
   const logFile = join(outDir, `${name}.console.log`);
   writeFileSync(logFile, '');
   page.on('console', (m) => appendFileSync(logFile, `[${m.type()}] ${m.text()}\n`));
@@ -217,6 +224,16 @@ for (const score of scores) {
   const page = await openPage(name);
   await openScore(page, score);
   check(`${name}: opens, and the audio starts`, (await page.evaluate(() => window.muapi.Module._hasOpenProject())) === 1 && (await page.evaluate(() => window.muapi.Module.audioProcessingStarted === true)), await status(page));
+  // LOWPASS_TOGGLE=1 (item 2e4d): with the engine running, Edit > Preferences > Audio & MIDI, "Use warmer instrument
+  // sound…" clicked, OK: the engine is told while it runs (EngineConfigChanged), and the export below has it
+  if (process.env.LOWPASS_TOGGLE === '1') {
+    await click(page, [60, 55], 800);
+    await click(page, [117, 509], 3000);
+    await click(page, [440, 465], 1500);
+    await click(page, [621, 598], 600);
+    await shot(page, `${name}-lowpass-toggled`);
+    await click(page, [1009, 824], 2500);
+  }
 
   for (const format of ONLY) {
     const shown = page.formatIndex;

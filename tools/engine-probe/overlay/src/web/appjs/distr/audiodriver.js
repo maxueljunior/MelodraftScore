@@ -16,6 +16,21 @@ let AudioDriver = (function () {
     let audioContext = null;
     let processor = null;
 
+    // parity overlay (item 2e4d): plays to that output ("" the system's default), once the context exists
+    const applySink = (sink) => {
+        if (!audioContext || typeof audioContext.setSinkId !== "function") {
+            return;
+        }
+        if ((audioContext.sinkId || "") === sink) {
+            return;
+        }
+        audioContext.setSinkId(sink).then(() => {
+            console.log("[driver]", "audio output: " + (sink || "the system's default"));
+        }, (error) => {
+            console.log("[driver]", "audio output " + sink + " not opened: " + (error && (error.name || error.message)));
+        });
+    };
+
     var api = {
 
         inited: false,
@@ -32,6 +47,12 @@ let AudioDriver = (function () {
         // has a MIDI output open (setMidiOutputConnected)
         onMidiOut: null,
         midiOutputConnected: false,
+
+        // parity overlay (item 2e4d): the browser's audio outputs (audiooutputs.js), set by the page; the app's
+        // WebAudioDriver lists them after "System default" and plays to the chosen one (setOutputDevice)
+        outputs: null,
+        // the output the sound goes to: "" for the system's default
+        sinkId: "",
 
         setup: async function(config, rpcPort, audio_context) {
 
@@ -117,6 +138,39 @@ let AudioDriver = (function () {
             if (api.midiOutputConnected) {
                 processor.port.postMessage({ type: "MIDI_OUTPUT_CONNECTED", connected: true });
             }
+
+            // parity overlay (item 2e4d): an audio output the app chose before the context existed
+            if (api.sinkId) {
+                applySink(api.sinkId);
+            }
+        },
+
+        // parity overlay (item 2e4d): the browser's audio outputs, as [{ id, name }], without the system's default
+        // (the app puts "System default" first); none where the browser can't play to a chosen output
+        outputDevices: function() {
+            if (!api.outputs || !api.canChooseOutput()) {
+                return [];
+            }
+            return api.outputs.outputs();
+        },
+
+        // Whether the sound can go to a chosen output (AudioContext.setSinkId: Chrome and Edge, not Firefox or Safari)
+        canChooseOutput: function() {
+            const Context = typeof window !== "undefined" ? (window.AudioContext || window.webkitAudioContext) : null;
+            return Boolean(Context && Context.prototype && typeof Context.prototype.setSinkId === "function");
+        },
+
+        // The output the app opens the driver on: "" or "default" for the system's default. Returns false for an
+        // output that isn't in the list (the app then opens the default, as the desktop does with a device gone).
+        setOutputDevice: function(id) {
+            const sink = !id || id === "default" ? "" : String(id);
+            if (sink && !(api.outputs && api.canChooseOutput() && api.outputs.has(sink))) {
+                console.log("[driver]", "no audio output " + sink);
+                return false;
+            }
+            api.sinkId = sink;
+            applySink(sink);
+            return true;
         },
 
         // parity overlay: a message to the engine's worklet, with buffers to hand over without copying
