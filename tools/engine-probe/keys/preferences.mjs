@@ -37,7 +37,7 @@ const EDIT_X = { en: 60, pt: 88 };
 const PREFERENCES_ITEM = { en: [117, 509], pt: [145, 509] };
 const PAGE_X = 440;
 const PAGE_Y = (i) => 249 + 36 * i; // the dialog's list of pages
-const PAGES = ['general', 'appearance', 'canvas', 'save-publish', 'note-input', 'score', 'audio-midi', 'video',
+const PAGES = ['general', 'appearance', 'canvas', 'save-publish', 'note-input', 'score', 'audio-midi', 'midi-mappings', 'video',
   'percussion', 'import', 'shortcuts', 'folders', 'advanced', 'braille'];
 const OK = [1009, 824];
 const CANCEL = [1153, 824];

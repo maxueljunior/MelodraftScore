@@ -17,10 +17,15 @@ import { RECENT_FILES_JSON } from "./keptscores.js";
 // classes (src/framework/workspace/internal/webworkspacefiles.h).
 export const WORKSPACES_DIR = "/files/data/workspaces";
 
-// The settings directory, the list of recent files (File > Open recent; see keptscores.js) and the
-// workspaces (the open panels, the palettes and the toolbars). A path here is a directory, whose files are
-// all kept, or one file.
-export const KEPT_DIRS = ["/home/web_user/.config/MuseScore", RECENT_FILES_JSON, WORKSPACES_DIR];
+// The MIDI mappings of Preferences > MIDI mappings (item 2e4c): userAppDataPath() + "/midi_mappings.xml", as on the
+// desktop (%LOCALAPPDATA%/MuseScore/MuseScore4/midi_mappings.xml); the app writes it there with Qt's file classes
+// (src/framework/midiremote/internal/midiremote.cpp).
+export const MIDI_MAPPINGS_XML = "/files/data/midi_mappings.xml";
+
+// The settings directory, the list of recent files (File > Open recent; see keptscores.js), the
+// workspaces (the open panels, the palettes and the toolbars) and the MIDI mappings. A path here is a directory,
+// whose files are all kept, or one file.
+export const KEPT_DIRS = ["/home/web_user/.config/MuseScore", RECENT_FILES_JSON, WORKSPACES_DIR, MIDI_MAPPINGS_XML];
 export const STORAGE_PREFIX = "kept-file:";
 
 // QSettings locks the file while it writes it (MuseScore4.ini.lock); that one is not a setting.

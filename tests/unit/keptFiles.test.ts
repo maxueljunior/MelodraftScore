@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BINARY_MARK,
+  MIDI_MAPPINGS_XML,
   STORAGE_PREFIX,
   WORKSPACES_DIR,
   keepFiles,
@@ -198,5 +199,37 @@ describe('settings kept between visits', () => {
     expect(saveKeptFiles(fs, storage).written).toHaveLength(2);
     fs.unlink(TABLET_MWS);
     expect(saveKeptFiles(fs, storage)).toEqual({ written: [], removed: [TABLET_MWS] });
+  });
+
+  it('keeps the MIDI mappings file, as text, and forgets it when Reset preferences removes it (item 2e4c)', () => {
+    const fs = fakeFS();
+    const storage = fakeStorage();
+    const queued: (() => void)[] = [];
+    keepFiles(fs, storage, { schedule: (fn) => queued.push(fn), win: null });
+    for (const d of ['/files', '/files/data']) fs.mkdir(d);
+    const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<MidiMapping>\n  <Event>\n    <key>play</key>\n'
+      + '    <EventType>1</EventType>\n    <EventValue>60</EventValue>\n    </Event>\n  </MidiMapping>\n';
+    fs.writeFile(MIDI_MAPPINGS_XML, xml);
+    expect(MIDI_MAPPINGS_XML).toBe('/files/data/midi_mappings.xml');
+    expect(queued).toHaveLength(1);
+    queued.shift()!();
+    expect(storage.getItem(STORAGE_PREFIX + MIDI_MAPPINGS_XML)).toBe(xml);
+
+    const next = fakeFS();
+    expect(restoreKeptFiles(next, storage)).toEqual([MIDI_MAPPINGS_XML]);
+    expect(next.readFile(MIDI_MAPPINGS_XML)).toBe(xml);
+
+    fs.unlink(MIDI_MAPPINGS_XML);
+    queued.shift()!();
+    expect(storage.getItem(STORAGE_PREFIX + MIDI_MAPPINGS_XML)).toBeNull();
+  });
+
+  it('keeps no other file of the app\'s data folder (only the workspaces and the MIDI mappings)', () => {
+    const fs = fakeFS();
+    const storage = fakeStorage();
+    for (const d of ['/files', '/files/data']) fs.mkdir(d);
+    fs.writeFile('/files/data/other.xml', 'x');
+    fs.writeFile(MIDI_MAPPINGS_XML, 'y');
+    expect(saveKeptFiles(fs, storage).written).toEqual([MIDI_MAPPINGS_XML]);
   });
 });

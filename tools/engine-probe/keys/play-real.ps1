@@ -28,8 +28,11 @@
 # by force at the end without asking it to close first, as a crash does.
 # -recentFiles (item 2e2c, Program start): the app starts with these files in File > Open recent (recent_files.json),
 # the most recent first; "none" for an empty list.
-# Usage: play-real.ps1 <score.mscz | none> <empty scratch dir> "<steps separated by spaces>" [-record] [-allow a,b] [-allowTitle <regex>] [-ini a,b] [-workspaces <dir | empty>] [-sessionFrom <session.json>] [-recentFiles a,b] [-kill]
-param($score, $dir, $steps, [switch]$record, [string[]]$allow = @(), [string]$allowTitle = '.', [string[]]$ini = @(), [string]$workspacesFrom = '', [string]$sessionFrom = '', [string[]]$recentFiles = @(), [switch]$kill)
+# -midiMappings (item 2e4c, Preferences > MIDI mappings): the app starts with this midi_mappings.xml ("none" for no
+# file, as on a first start); the user's file is backed up and put back, and what the app left is copied to
+# midi_mappings.after.xml (no such file when the app left none).
+# Usage: play-real.ps1 <score.mscz | none> <empty scratch dir> "<steps separated by spaces>" [-record] [-allow a,b] [-allowTitle <regex>] [-ini a,b] [-workspaces <dir | empty>] [-sessionFrom <session.json>] [-recentFiles a,b] [-midiMappings <file | none>] [-kill]
+param($score, $dir, $steps, [switch]$record, [string[]]$allow = @(), [string]$allowTitle = '.', [string[]]$ini = @(), [string]$workspacesFrom = '', [string]$sessionFrom = '', [string[]]$recentFiles = @(), [string]$midiMappings = '', [switch]$kill)
 $ErrorActionPreference = 'Stop'
 
 Add-Type -ReferencedAssemblies System.Drawing, System.Windows.Forms @"
@@ -90,6 +93,16 @@ if ($workspacesFrom) {
   if (Test-Path $workspaces) { Remove-Item $workspaces -Recurse -Force }
   New-Item -ItemType Directory $workspaces | Out-Null
   if ($workspacesFrom -ne 'empty') { Copy-Item "$workspacesFrom\*" $workspaces -Recurse -Force }
+}
+$mappings = "$env:LOCALAPPDATA\MuseScore\MuseScore4\midi_mappings.xml"
+$mappingsExisted = Test-Path $mappings
+if ($mappingsExisted) { Copy-Item $mappings "$dir\midi_mappings.backup.xml" -Force }
+# Reset preferences deletes the user's shortcuts.xml too ("delete all custom shortcuts"; item 2e4c found it gone)
+$shortcuts = "$env:LOCALAPPDATA\MuseScore\MuseScore4\shortcuts.xml"
+$shortcutsExisted = Test-Path $shortcuts
+if ($shortcutsExisted) { Copy-Item $shortcuts "$dir\shortcuts.backup.xml" -Force }
+if ($midiMappings) {
+  if ($midiMappings -eq 'none') { Remove-Item $mappings -ErrorAction SilentlyContinue } else { Copy-Item $midiMappings $mappings -Force }
 }
 if ($ini.Count) { Add-Content $settings ("`r`n" + ($ini -join "`r`n")) }
 if ($recentFiles.Count) {
@@ -247,6 +260,9 @@ try {
   Copy-Item "$dir\settings.backup.ini" $settings -Force
   if ($workspacesFrom -and (Test-Path $workspaces)) { Copy-Item $workspaces "$dir\workspaces.after" -Recurse -Force }
   if ($recentExisted) { Copy-Item "$dir\recent.backup.json" $recent -Force } else { Remove-Item $recent -ErrorAction SilentlyContinue }
+  if (Test-Path $mappings) { Copy-Item $mappings "$dir\midi_mappings.after.xml" -Force }
+  if ($mappingsExisted) { Copy-Item "$dir\midi_mappings.backup.xml" $mappings -Force } else { Remove-Item $mappings -ErrorAction SilentlyContinue }
+  if ($shortcutsExisted) { Copy-Item "$dir\shortcuts.backup.xml" $shortcuts -Force } else { Remove-Item $shortcuts -ErrorAction SilentlyContinue }
   if (Test-Path $session) { Copy-Item $session "$dir\session.after.json" -Force }
   if ($sessionExisted) { Copy-Item "$dir\session.backup.json" $session -Force } else { Remove-Item $session -ErrorAction SilentlyContinue }
   if (Test-Path "$dir\workspaces.backup") { Remove-Item $workspaces -Recurse -Force; Copy-Item "$dir\workspaces.backup" $workspaces -Recurse -Force }

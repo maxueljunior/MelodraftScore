@@ -77,7 +77,7 @@ const POS = {
   edit: [60, 55],
   preferences: [117, 509],
   noteInputPage: [440, 393],
-  percussionPage: [440, 537],
+  percussionPage: [440, 573], // since item 2e4c (MIDI mappings, after Audio & MIDI), 36 px lower
   inputMode: [934, 297],
   applyTo: [934, 339],
   durationCursor: [934, 381],

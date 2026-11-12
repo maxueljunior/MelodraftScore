@@ -49,7 +49,7 @@ const check = (name, ok, detail = '') => {
 const EDIT = [60, 55];
 const PREFERENCES = [117, 509];
 const SCORE_PAGE = [440, 429];
-const IMPORT_PAGE = [440, 573];
+const IMPORT_PAGE = [440, 609]; // since item 2e4c (MIDI mappings, after Audio & MIDI), 36 px lower
 const OK = [1009, 824];
 const CANCEL = [1153, 824];
 // On the Score page: the folder buttons of "Style for full score" and "Style for parts"

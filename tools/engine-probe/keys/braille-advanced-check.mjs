@@ -46,8 +46,8 @@ const check = (name, ok, detail = '') => {
 // Places on the web, 1600×1000
 const EDIT = [60, 55];
 const PREFERENCES = [117, 509];
-const ADVANCED_PAGE = [440, 681];
-const BRAILLE_PAGE = [440, 717];
+const ADVANCED_PAGE = [440, 717]; // since item 2e4c (MIDI mappings, after Audio & MIDI), 36 px lower
+const BRAILLE_PAGE = [440, 753];
 const OK = [1009, 824];
 const CANCEL = [1153, 824];
 // On the Advanced page: Palette scale's up arrow, Smooth panning, "Export invisible elements to MusicXML", Reset to default

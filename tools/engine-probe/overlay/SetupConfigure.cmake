@@ -154,7 +154,11 @@ if(BUILD_CONFIGURATION STREQUAL "APP-WEB")
     # input", and the notes of a MIDI keyboard in the score, as on the desktop. The ports are the web's
     # (src/framework/midi/internal/platform/web, with the page's distr/webmidi.js).
     set(MUSE_MODULE_MIDI ON)
-    set(MUSE_MODULE_MIDIREMOTE OFF)
+    # parity overlay (item 2e4c): on, for Preferences > MIDI mappings ("MIDI remote control", the list of actions and
+    # the dialog that waits for a key of the MIDI keyboard), the mapped keys that run their actions, and Note input's
+    # "Advance to next note on key release" (the stub said false; the desktop's default is true). The mappings file
+    # is kept between visits (src/framework/midiremote/internal/midiremote.cpp, distr/keptfiles.js).
+    set(MUSE_MODULE_MIDIREMOTE ON)
     set(MUSE_MODULE_MUSESAMPLER OFF)
     set(MUSE_MODULE_NETWORK OFF)
     set(MUSE_MODULE_VST OFF)
