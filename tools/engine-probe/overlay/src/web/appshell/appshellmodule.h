@@ -33,6 +33,7 @@ class ApplicationUiActions;
 class AppShellConfiguration;
 class ShiftedKeyShortcuts;
 class TouchLongPress;
+class WebDialogFit;
 class AppShellModule : public muse::modularity::IModuleSetup
 {
 public:
@@ -72,6 +73,7 @@ private:
     std::shared_ptr<ApplicationUiActions> m_applicationUiActions;
     std::shared_ptr<ShiftedKeyShortcuts> m_shiftedKeyShortcuts;
     std::shared_ptr<TouchLongPress> m_touchLongPress;
+    std::shared_ptr<WebDialogFit> m_webDialogFit;
 };
 }
 

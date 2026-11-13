@@ -428,3 +428,24 @@ export function installTouchTitleBars(win, doc, container, css = TOUCH_TITLE_BAR
   };
   look();
 }
+
+// 7. A tap lost after a quick drag (item 7a2, the dialogs on a tablet). A finger dragged quickly over the app (to
+//    move a dialog's content that scrolls, or the score) is, for Chrome, a fling of the page, even where nothing
+//    can scroll (Qt's elements have touch-action: none): the browser runs the fling for a moment, and the next tap
+//    in that time only stops it, without a click. Qt's own buttons in the page, as every dialog's close button
+//    (a DOM click, qwasmwindownonclientarea.cpp), then did nothing: after six quick drags in Style on the iPad,
+//    a tap on the close button 1.5 s later was lost (pointerdown and pointerup, no click), and the next one closed
+//    it. The app doesn't use the browser's panning (Qt reads the pointer events, which this doesn't change), so the
+//    page cancels a finger's moves inside Qt's screen (touchmove, not passive): no fling, and the tap gets its
+//    click. A touch screen only; outside Qt's screen (the page's bar) nothing changes.
+export function cancelsBrowserPan(event, container) {
+  return Boolean(event?.cancelable) && Boolean(container?.contains?.(event.target));
+}
+
+export function installNoBrowserPan(win, container) {
+  const onMove = (event) => {
+    if (cancelsBrowserPan(event, container)) event.preventDefault();
+  };
+  win.addEventListener('touchmove', onMove, { passive: false, capture: true });
+  return onMove;
+}

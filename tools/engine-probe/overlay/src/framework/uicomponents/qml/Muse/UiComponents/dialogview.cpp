@@ -27,6 +27,10 @@
 #include <QScreen>
 #include <QStyle>
 
+#ifdef Q_OS_WASM
+#include <algorithm>
+#endif
+
 #ifdef Q_OS_MAC
 #include "internal/platform/macos/macoswindowlevelcontroller.h"
 #endif
@@ -169,6 +173,31 @@ void DialogView::updateGeometry()
                                DIALOG_WINDOW_FRAME_HEIGHT, DIALOG_WINDOW_FRAME_HEIGHT);
         dlgRect = anchorRect.intersected(dlgRect);
     }
+
+#ifdef Q_OS_WASM
+    //! parity overlay (item 7a3 of docs/PARIDADE.md, a tablet): the window is the content with StyledDialogView's
+    //! margins around it (its rootContainer is contentWidth + 2 * margins wide, and as high), but the lines above
+    //! place and narrow the content alone. A dialog narrowed to the page (Export, 24 px of margins; Project
+    //! properties, 16; Add or remove instruments, 12; Create new workspace, 12) went past its right edge by twice
+    //! its margins, its close button off the page, and the question of File > Close (16), centred on its content,
+    //! too where the page is narrow. Where the window with its margins is not inside the screen, it is moved in,
+    //! with the same room as above, and its content made narrower (or lower) by the margins where it has to be.
+    //! A window inside the screen (any desktop screen) is placed as in the tag.
+    {
+        const int margins = std::max(0, property("margins").toInt());
+        const QRect screenRect = currentScreenGeometry();
+        QRect window = dlgRect.adjusted(0, 0, 2 * margins, 2 * margins);
+        if (margins > 0 && !screenRect.contains(window)) {
+            const QRect room = screenRect.adjusted(DIALOG_WINDOW_FRAME_HEIGHT, DIALOG_WINDOW_FRAME_HEIGHT + titleBarHeight,
+                                                   -DIALOG_WINDOW_FRAME_HEIGHT, -DIALOG_WINDOW_FRAME_HEIGHT);
+            window.setWidth(std::min(window.width(), room.width()));
+            window.setHeight(std::min(window.height(), room.height()));
+            window.moveLeft(std::clamp(window.left(), room.left(), room.right() + 1 - window.width()));
+            window.moveTop(std::clamp(window.top(), room.top(), room.bottom() + 1 - window.height()));
+            dlgRect = QRect(window.topLeft(), window.size() - QSize(2 * margins, 2 * margins));
+        }
+    }
+#endif
 
     m_globalPos = dlgRect.topLeft();
 

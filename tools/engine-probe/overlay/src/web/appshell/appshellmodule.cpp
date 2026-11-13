@@ -37,6 +37,7 @@
 #include "internal/startupscenario.h"
 #include "internal/shiftedkeyshortcuts.h"
 #include "internal/touchlongpress.h"
+#include "internal/webdialogfit.h"
 #include "internal/webworkspacelayout.h"
 
 #include "view/maintoolbarmodel.h"
@@ -169,4 +170,8 @@ void AppShellContext::onInit(const muse::IApplication::RunMode&)
     // parity overlay (item 2f4, touch): a finger pressed and held is a right click
     m_touchLongPress = std::make_shared<TouchLongPress>();
     qApp->installEventFilter(m_touchLongPress.get());
+
+    // parity overlay (item 7a2): a widget dialog larger than the page fits it, and its content scrolls
+    m_webDialogFit = std::make_shared<WebDialogFit>();
+    qApp->installEventFilter(m_webDialogFit.get());
 }

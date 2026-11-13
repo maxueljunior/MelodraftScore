@@ -137,8 +137,11 @@ DialogView {
                 readonly property bool upAndDown: contentHeight > height
 
                 visible: root.webPanned
-                contentWidth: Math.max(width, root.webRequestedWidth - root.margins * 2)
-                contentHeight: Math.max(height, root.webRequestedHeight - root.margins * 2)
+                //! item 7a3: the size the content wanted, as on a desktop. webRequestedWidth is the content's own width,
+                //! without the margins, which lie outside this Flickable (until 7a3 they were taken off it, and the
+                //! content was laid out narrower than on a desktop by twice the margins)
+                contentWidth: Math.max(width, root.webRequestedWidth)
+                contentHeight: Math.max(height, root.webRequestedHeight)
                 flickableDirection: sideways && upAndDown ? Flickable.HorizontalAndVerticalFlick
                                                           : (upAndDown ? Flickable.VerticalFlick : Flickable.HorizontalFlick)
                 boundsBehavior: Flickable.StopAtBounds

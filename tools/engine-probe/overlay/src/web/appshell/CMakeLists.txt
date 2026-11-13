@@ -25,6 +25,8 @@ target_sources(appshell PRIVATE
     internal/shiftedkeyshortcuts.h
     internal/touchlongpress.cpp
     internal/touchlongpress.h
+    internal/webdialogfit.cpp
+    internal/webdialogfit.h
     view/appmenumodel.cpp
     view/maintoolbarmodel.cpp
     view/maintoolbarmodel.h
@@ -50,6 +52,7 @@ target_link_libraries(appshell PRIVATE
     muse::ui
     muse::uicomponents
     Qt::Quick
+    Qt::Widgets
 )
 
 find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)

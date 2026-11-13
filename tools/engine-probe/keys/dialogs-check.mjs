@@ -10,9 +10,13 @@
 // desktop) are in <outDir>/results.json. CLOSE=tap closes each dialog by a finger on its close button (when the
 // button is on the page) and checks that it closed; WANTED=<dialogs.json> takes the desktop's sizes from an earlier
 // run. BASE=<address> and SCORE=<file> change the site and the score.
+// Items 7a2 and 7a3: on a tablet every dialog has to be inside the page, its close button too; a widget dialog the
+// app moved into a scroll area (it logs "a dialog larger than the page") has its content moved by a finger, and a
+// screenshot of it at the end of its content (<device>-<case>-end.png; FINGER=0 skips this). BASELINE=<dialogs.json
+// of a run before a change>: each dialog on the desktop where it was, as large as it was.
 // Expects `npm run dev:wasm` on port 8091.
 // Usage: node tools/engine-probe/keys/dialogs-check.mjs <outDir> [device ...] [--only=<case,case>]
-//   devices: desktop ipad ipad-land tab tab-land (all by default)
+//   devices: desktop ipad ipad-land tab tab-land (all by default), and desktop-small (only when named)
 import { chromium } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -26,16 +30,19 @@ const SCORE = resolve(process.env.SCORE ?? 'tests/fixtures/editor/real-wizard.ms
 
 const DEVICES = {
   desktop: { viewport: { width: 1600, height: 1000 } },
+  // item 7a2: a computer with a mouse in a small browser window (lower than Style), not a touch screen
+  'desktop-small': { viewport: { width: 1024, height: 640 } },
   ipad: { viewport: { width: 820, height: 1180 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
   'ipad-land': { viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
   tab: { viewport: { width: 640, height: 1024 }, deviceScaleFactor: 2.5, isMobile: true, hasTouch: true },
   'tab-land': { viewport: { width: 1024, height: 640 }, deviceScaleFactor: 2.5, isMobile: true, hasTouch: true },
 };
 const deviceNames = args.filter((a) => !a.startsWith('--')).slice(1);
-const devices = deviceNames.length ? deviceNames : Object.keys(DEVICES);
+const devices = deviceNames.length ? deviceNames : Object.keys(DEVICES).filter((n) => n !== 'desktop-small');
 
 // Each dialog: the action that opens it, the text its title bar has, the kind (QML: StyledDialogView, which
-// item 4a lets a finger move inside a narrowed dialog; widget: a QDialog, topleveldialog.cpp, cut when narrowed),
+// item 4a lets a finger move inside a narrowed dialog; widget: a QDialog, fitted into the page since item 7a2,
+// its content in a scroll area where it is larger, webdialogfit.cpp),
 // and what has to be selected first ('note': the first note or rest; 'all': everything; 'text': a staff text being
 // typed; 'edit': a change made, so that File > Close asks), or 'home': opened from the Home page, before the score
 const CASES = [
@@ -109,6 +116,18 @@ async function session(name) {
       } else {
         await page.mouse.click(x, y);
       }
+      await page.waitForTimeout(wait);
+    },
+    // A finger drawn from one point to another in steps, held still before it lifts (no fling: the content stops
+    // where the finger stopped), or flung (lifted while moving)
+    async swipe([x0, y0], [x1, y1], { steps = 12, hold = 400, wait = 700 } = {}) {
+      await touch('touchStart', [[x0, y0]]);
+      for (let i = 1; i <= steps; i++) {
+        await page.waitForTimeout(25);
+        await touch('touchMove', [[Math.round(x0 + ((x1 - x0) * i) / steps), Math.round(y0 + ((y1 - y0) * i) / steps)]]);
+      }
+      if (hold) await page.waitForTimeout(hold);
+      await touch('touchEnd', []);
       await page.waitForTimeout(wait);
     },
     async key(k, wait = 700) {
@@ -199,7 +218,12 @@ async function closeDialog(s, baseline, r = null) {
     const cy = Math.round(y + h / 2);
     if (cx > 0 && cx < W && cy > 0 && cy < H) {
       await s.tap([cx, cy], 1500);
-      r.closedByTap = (await s.windows()).length <= baseline;
+      const left = await s.windows();
+      r.closedByTap = left.length <= baseline;
+      if (!r.closedByTap) {
+        console.log(`    windows left: ${left.map((w) => `${describe(w)} "${w.title}" z ${w.z}`).join('; ')}`);
+        await s.shot(`${r.id}-after-tap`);
+      }
     } else {
       r.closedByTap = 'off the page';
     }
@@ -213,10 +237,88 @@ async function closeDialog(s, baseline, r = null) {
   return (await s.windows()).length <= baseline;
 }
 
+// How many pixels differ between two screenshots of the same size (PNG buffers), decoded by the page
+async function differing(page, a, b) {
+  return page.evaluate(async ([pa, pb]) => {
+    const decode = async (src) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = img.width;
+      c.height = img.height;
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0);
+      return g.getImageData(0, 0, img.width, img.height).data;
+    };
+    const [da, db] = [await decode(pa), await decode(pb)];
+    if (da.length !== db.length) return -1;
+    let n = 0;
+    for (let i = 0; i < da.length; i += 4) {
+      if (Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]) > 48) n++;
+    }
+    return n;
+  }, [`data:image/png;base64,${a.toString('base64')}`, `data:image/png;base64,${b.toString('base64')}`]);
+}
+
+// Item 7a2: a widget dialog larger than the page is as large as the page, and its content scrolls under a finger.
+// Its window on the screen, then a finger drawn up and to the left from the middle and held (the content follows
+// it and stops there), and a few flings the same way, to the end of the content (OK and Cancel, at its bottom right).
+// Only where the app says its content scrolls ("a dialog's content scrolls by <x> sideways and <y> up and down"; a
+// content that squeezes into the dialog doesn't). Where the first drag moved nothing, a second one from the upper
+// left part (a drag that starts on a text box of several lines doesn't scroll the dialog: see EVIDENCE.md).
+async function fingerScroll(s, c, r) {
+  const { width: W, height: H } = s.d.viewport;
+  const [wx, wy, ww, wh] = r.window;
+  const x0 = Math.max(0, wx);
+  const y0 = Math.max(r.screenTop, wy);
+  const clip = { x: x0, y: y0, width: Math.min(W, wx + ww) - x0, height: Math.min(H, wy + wh) - y0 };
+  if (clip.width < 40 || clip.height < 40) return;
+  const shoot = () => s.page.screenshot({ clip, scale: 'css' });
+  if (!r.scrollRange || (r.scrollRange[0] === 0 && r.scrollRange[1] === 0)) {
+    console.log('    finger: nothing to scroll (the content fits)');
+    return;
+  }
+  let cx = Math.round(clip.x + clip.width / 2);
+  let cy = Math.round(clip.y + clip.height / 2);
+  // along the way the content scrolls: Qt's scroller drops a drag that goes as much the way the content can't
+  // scroll (a drag at 45° over a content that scrolls only sideways moved nothing), as a finger would mostly not do
+  const dx = r.scrollRange[0] > 0 ? Math.round(Math.min(200, clip.width / 3)) : 0;
+  const dy = r.scrollRange[1] > 0 ? Math.round(Math.min(200, clip.height / 3)) : 0;
+  r.scrolledPixels = [];
+  for (const [fx, fy] of [[0.5, 0.5], [0.3, 0.3]]) {
+    cx = Math.round(clip.x + clip.width * fx);
+    cy = Math.round(clip.y + clip.height * fy);
+    const before = await shoot();
+    await s.swipe([cx + dx / 2, cy + dy / 2], [cx - dx / 2, cy - dy / 2], { wait: 900 });
+    const after = await shoot();
+    r.scrolledPixels.push(await differing(s.page, before, after));
+    r.scrolled = r.scrolledPixels[r.scrolledPixels.length - 1] > 400;
+    if (r.scrolled) break;
+  }
+  // the windows after the finger: the dialog still open (the finger pressed nothing in it)
+  r.stillOpen = (await s.windows()).some((w) => w.x === r.frame[0] && w.y === r.frame[1] && w.w === r.frame[2] && w.h === r.frame[3]);
+  // the flings from the middle (not from near the window's edge, where a finger resizes the window)
+  cx = Math.round(clip.x + clip.width / 2);
+  cy = Math.round(clip.y + clip.height / 2);
+  for (let i = 0; i < Number(process.env.FLINGS ?? 6); i++) {
+    await s.swipe([cx + dx, cy + dy], [cx - dx, cy - dy], { steps: 6, hold: 0, wait: 300 });
+    // SHOTS=1: a screenshot and the windows after each fling
+    if (process.env.SHOTS) {
+      await s.shot(`${c.id}-fling${i}`);
+      console.log(`    after fling ${i}: ${(await s.windows()).map((w) => `${describe(w)} "${w.title}"`).join('; ')}`);
+    }
+  }
+  await s.page.waitForTimeout(Number(process.env.SETTLE ?? 1500));
+  await s.shot(`${c.id}-end`);
+  console.log(`    finger: ${r.scrolledPixels.join(', then ')} pixels changed${r.stillOpen ? '' : ', the dialog CLOSED'}`);
+}
+
 async function measure(s, c, scale) {
   const { width: W, height: H } = s.d.viewport;
   await select(s, c.select);
   const before = await s.windows();
+  const logBefore = s.log.length;
   await s.dispatch(c.action, 3000);
   const after = await s.windows();
   const added = after.filter((w) => !before.some((b) => b.x === w.x && b.y === w.y && b.w === w.w && b.h === w.h && b.z === w.z));
@@ -237,10 +339,17 @@ async function measure(s, c, scale) {
       // its title bar wholly on the screen (not under the page's bar)
       barShown: Boolean(dlg.bar) && dlg.bar.y >= top,
       classes: dlg.classes,
+      // item 7a2: the app wrote that it fitted this dialog into the page with its content in a scroll area
+      scrollArea: s.log.slice(logBefore).some((l) => l.includes('a dialog larger than the page')),
     });
+    const ranges = s.log.slice(logBefore).map((l) => l.match(/a dialog's content scrolls by (\d+) sideways and (\d+) up and down/)).filter(Boolean);
+    if (ranges.length) r.scrollRange = ranges[ranges.length - 1].slice(1, 3).map(Number);
+    const close = r.buttons[r.buttons.length - 1];
+    r.closeOnPage = Boolean(close) && close[0] >= 0 && close[1] >= top && close[0] + close[2] <= W && close[1] + close[3] <= H;
   }
   results.push(r);
-  console.log(`  ${c.id}: ${dlg ? `${describe(dlg)} "${dlg.title}" window ${describe(dlg.window)} bar ${describe(dlg.bar)} buttons ${dlg.buttons.map(describe).join(' ')}${r.inside ? '' : ' OUTSIDE'}` : 'did not open'}`);
+  console.log(`  ${c.id}: ${dlg ? `${describe(dlg)} "${dlg.title}" window ${describe(dlg.window)} bar ${describe(dlg.bar)} buttons ${dlg.buttons.map(describe).join(' ')}${r.inside ? '' : ' OUTSIDE'}${r.scrollArea ? ` (in a scroll area, range ${r.scrollRange?.join(',')})` : ''}` : 'did not open'}`);
+  if (dlg && r.scrollArea && s.d.hasTouch && process.env.FINGER !== '0') await fingerScroll(s, c, r);
   return r;
 }
 
@@ -298,6 +407,9 @@ console.log(`${results.length} records, ${results.filter((r) => r.opened).length
 // button at least 44 by 40; with CLOSE=tap, a dialog whose close button is on the page closes by a finger on it;
 // on the desktop, Qt's own bar (22 px, buttons of 18), as before. A dialog that doesn't fit the page (7a2, 7a3) is
 // listed, not failed.
+const baseline = process.env.BASELINE
+  ? Object.fromEntries(JSON.parse(readFileSync(resolve(process.env.BASELINE), 'utf8')).filter((r) => r.device === 'desktop' && r.frame).map((r) => [r.id, r.frame]))
+  : {};
 const checks = [];
 const check = (name, ok, detail = '') => {
   checks.push({ name, ok, detail });
@@ -308,15 +420,27 @@ for (const r of results) {
   check(`${label}: opens`, r.opened);
   if (!r.opened) continue;
   const close = r.buttons[r.buttons.length - 1];
-  if (r.device === 'desktop') {
+  if (!DEVICES[r.device].hasTouch) {
     check(`${label}: Qt's own title bar on the desktop (22 px, close button 18×18)`, r.bar?.[3] === 22 && close?.[2] === 18 && close?.[3] === 18, `bar ${r.bar?.[3]}, close ${close?.slice(2).join('×')}`);
+    // BASELINE=<dialogs.json of a run before a change>: on the desktop each dialog where it was, at its size
+    if (r.device === 'desktop' && baseline[r.id]) check(`${label}: where and as large as before (${baseline[r.id].join(',')})`, r.frame.join(',') === baseline[r.id].join(','), r.frame.join(','));
+    if (r.device === 'desktop') check(`${label}: content not moved into a scroll area on the desktop`, !r.scrollArea);
+    // item 7a2: a browser window smaller than a dialog: the dialog inside it, its content in a scroll area (wheel and bars)
+    else check(`${label}: inside the page, the close button too`, r.inside && r.barShown && r.closeOnPage, `frame ${r.frame.join(',')}${r.scrollArea ? `, in a scroll area, range ${r.scrollRange?.join(',')}` : ''}`);
   } else {
     check(`${label}: title bar of 44 px and a close button of at least 44×40`, r.bar?.[3] === 44 && close?.[2] >= 44 && close?.[3] >= 40, `bar ${r.bar?.[3]}, close ${close?.slice(2).join('×')}`);
-    if (process.env.CLOSE === 'tap' && r.closedByTap !== 'off the page') check(`${label}: closes by a finger on its close button`, r.closedByTap === true, String(r.closedByTap));
+    // items 7a2 and 7a3: inside the page under its bar, the close button too
+    check(`${label}: inside the page`, r.inside && r.barShown, `frame ${r.frame.join(',')}, screen from y ${r.screenTop}`);
+    check(`${label}: close button on the page`, r.closeOnPage, close?.join(','));
+    if (process.env.CLOSE === 'tap') check(`${label}: closes by a finger on its close button`, r.closedByTap === true, String(r.closedByTap));
+    if (r.scrollArea && r.scrolled !== undefined) {
+      check(`${label}: its content moves under a finger, and the dialog stays open`, r.scrolled && r.stillOpen, `${r.scrolledPixels.join(', then ')} pixels changed${r.stillOpen ? '' : ', closed'}`);
+    }
   }
 }
 const outside = results.filter((r) => r.opened && !r.inside).map((r) => `${r.device} ${r.id}`);
-console.log(`not inside the page (items 7a2 and 7a3): ${outside.join(', ') || 'none'}`);
+console.log(`not inside the page: ${outside.join(', ') || 'none'}`);
+console.log(`content in a scroll area (item 7a2): ${results.filter((r) => r.scrollArea).map((r) => `${r.device} ${r.id}`).join(', ') || 'none'}`);
 writeFileSync(join(outDir, 'results.json'), JSON.stringify(checks, null, 1));
 const failed = checks.filter((c) => !c.ok).length;
 console.log(`${checks.length - failed} of ${checks.length} passed`);

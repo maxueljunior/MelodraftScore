@@ -48,3 +48,5 @@ export const TOUCH_TITLE_BAR_STYLE_ID: string;
 export function addTitleBarStyle(root: any, doc: any, css?: string): boolean;
 export function installTouchTitleBars(win: any, doc: any, container: any, css?: string): void;
 export function installBackAsEscape(win: any, doc: any, hasScore: () => boolean): { armed: () => boolean };
+export function cancelsBrowserPan(event: { cancelable?: boolean; target?: any } | null | undefined, container: any): boolean;
+export function installNoBrowserPan(win: any, container: any): (event: any) => void;
