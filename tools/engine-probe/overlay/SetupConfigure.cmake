@@ -174,7 +174,11 @@ if(BUILD_CONFIGURATION STREQUAL "APP-WEB")
     # (src/framework/learn/internal/learnservice.cpp, distr/learnplaylists.js, serve.mjs).
     set(MUSE_MODULE_LEARN ON)
     set(MUSE_MODULE_MULTIWINDOWS OFF)
-    set(MUSE_MODULE_EXTENSIONS OFF)
+    # parity overlay (item 2i4): on, for the Home page's Plugins section (the plugins the desktop installs, enabled and
+    # disabled there, kept between visits) and the Plugins menu, which runs them. The plugins' text files are embedded
+    # (src/app/exported_functions.cmake); their pictures come from the site when the page shows them
+    # (src/framework/extensions/qml/Muse/Extensions/extensionslistmodel.cpp, distr/appsharefiles.js).
+    set(MUSE_MODULE_EXTENSIONS ON)
     set(MUSE_MODULE_UPDATE OFF)
     # parity overlay (item 2f6): on, for View > Workspaces, the status bar's Workspace button and the panels,
     # palettes and toolbars kept in the workspace between visits, as on the desktop. Its files are read and

@@ -14,5 +14,6 @@
         <file>qml/HomeMenu.qml</file>
         <file>qml/PublishFrame.qml</file>
         <file>qml/PublishToolBar.qml</file>
+        <file>qml/PluginsPage.qml</file>
     </qresource>
 </RCC>

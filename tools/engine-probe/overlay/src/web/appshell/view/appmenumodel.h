@@ -28,6 +28,7 @@
 #include "modularity/ioc.h"
 #include "actions/iactionsdispatcher.h"
 #include "context/iglobalcontext.h"
+#include "extensions/iextensionsprovider.h"
 #include "global/iglobalconfiguration.h"
 #include "project/iprojectconfiguration.h"
 #include "project/irecentfilescontroller.h"
@@ -54,6 +55,8 @@ public:
     muse::ContextInject<muse::ui::INavigationController> navigationController = { this };
     muse::ContextInject<muse::ui::IUiActionsRegister> uiActionsRegister = { this };
     muse::ContextInject<project::IRecentFilesController> recentFilesController = { this };
+    //! parity overlay (item 2i4): the Plugins menu, as the desktop's AppMenuModel
+    muse::ContextInject<muse::extensions::IExtensionsProvider> extensionsProvider = { this };
 
 public:
     explicit AppMenuModel(QObject* parent = nullptr);
@@ -75,6 +78,8 @@ private:
     muse::uicomponents::MenuItem* makeAddMenu();
     muse::uicomponents::MenuItem* makeFormatMenu();
     muse::uicomponents::MenuItem* makeToolsMenu();
+    muse::uicomponents::MenuItem* makePluginsMenu();
+    muse::uicomponents::MenuItemList makePluginsMenuSubitems();
     muse::uicomponents::MenuItem* makeDiagnosticsMenu();
 
     muse::uicomponents::MenuItemList makeRecentScoresItems();

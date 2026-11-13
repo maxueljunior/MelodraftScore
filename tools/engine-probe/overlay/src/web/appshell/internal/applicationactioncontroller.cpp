@@ -81,6 +81,12 @@ void ApplicationActionController::init()
     //! parity overlay (item 2e): Edit > Preferences…, as the desktop's ApplicationActionController
     dispatcher()->reg(this, "preference-dialog", this, &ApplicationActionController::openPreferencesDialog);
 
+    //! parity overlay (item 2i4 of docs/PARIDADE.md): Plugins > Manage plugins…, as the desktop's
+    //! ApplicationActionController (the action is the extensions module's, extensionsuiactions.cpp)
+    dispatcher()->reg(this, "manage-plugins", [this]() {
+        interactive()->open("musescore://home?section=plugins");
+    });
+
     dispatcher()->reg(this, "action://copy", this, &ApplicationActionController::doGlobalCopy);
     dispatcher()->reg(this, "action://cut", this, &ApplicationActionController::doGlobalCut);
     dispatcher()->reg(this, "action://paste", this, &ApplicationActionController::doGlobalPaste);

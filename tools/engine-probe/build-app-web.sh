@@ -89,5 +89,16 @@ rm -rf /work/ms/build.artifacts/braille-tables
 # templates/templates.json, which the page downloads when the app first needs a template (distr/apptemplates.js).
 rm -rf /work/ms/build.artifacts/templates
 /emsdk/node/20.18.0_64bit/bin/node /probe/make-templates.mjs /work/ms /work/ms/build.artifacts || echo "templates failed"
+# The plugins' pictures (item 2i4): the PNGs of share/extensions and share/plugins, which the desktop installs next to
+# the plugins, in appshare/ at the same relative paths. The plugins' text files are embedded in the app
+# (src/app/exported_functions.cmake); the page downloads a picture when the Plugins section shows it (distr/appsharefiles.js).
+rm -rf /work/ms/build.artifacts/appshare
+for dir in extensions plugins; do
+    (cd /work/ms/share && find "$dir" -name '*.png') | while read -r f; do
+        mkdir -p "/work/ms/build.artifacts/appshare/$(dirname "$f")"
+        cp "/work/ms/share/$f" "/work/ms/build.artifacts/appshare/$f"
+    done
+done
+echo "appshare: $(find /work/ms/build.artifacts/appshare -type f | wc -l) files"
 date -u +"end %FT%TZ"
 find . -maxdepth 4 \( -name '*.wasm' -o -name 'MuseScoreStudio.js' \) -exec ls -la {} \;

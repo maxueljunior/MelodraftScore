@@ -8,6 +8,7 @@ import { fetchLocaleFiles, writeLocaleFiles } from "./localefiles.js";
 import { createBrailleTables } from "./brailletables.js";
 import { createAppTemplates } from "./apptemplates.js";
 import { createLearnPlaylists } from "./learnplaylists.js";
+import { createAppShareFiles } from "./appsharefiles.js";
 import { createWebMidi } from "./webmidi.js";
 import { createAudioOutputs } from "./audiooutputs.js";
 
@@ -173,6 +174,27 @@ function setupLearnPlaylists(Module)
             }
             if (instance && instance._parityLearnThumbnailLoaded) {
                 instance._parityLearnThumbnailLoaded(requestId, result.ok ? 1 : 0);
+            }
+            return result.ok;
+        });
+    };
+}
+
+// parity overlay (item 2i4): the plugins' pictures, downloaded from the site when the Home page's Plugins section shows
+// them (appsharefiles.js; the thumbnail provider of extensionslistmodel.cpp), then the app is told
+function setupAppShareFiles(Module)
+{
+    let instance = null;
+    Module.preRun = Module.preRun || [];
+    Module.preRun.push(function(i) {
+        instance = i;
+    });
+    const files = createAppShareFiles({ fetch: (url, init) => fetch(url, init), fs: () => (instance ? instance.FS : null) });
+    Module.loadAppShareFile = function(requestId, path) {
+        return files.load(String(path)).then((result) => {
+            console.log("[js] app data file", path + ":", result.ok ? result.bytes + " bytes" : "not loaded", result.error || "");
+            if (instance && instance._parityAppShareFileLoaded) {
+                instance._parityAppShareFileLoaded(requestId, result.ok ? 1 : 0);
             }
             return result.ok;
         });
@@ -519,6 +541,7 @@ const MuImpl = {
         setupBrailleTables(this.Module);
         setupAppTemplates(this.Module);
 setupLearnPlaylists(this.Module);
+        setupAppShareFiles(this.Module);
         setupWebMidi(this.Module);
         setupAudioOutputs(this.Module);
         await setupLocaleFiles(this.Module);

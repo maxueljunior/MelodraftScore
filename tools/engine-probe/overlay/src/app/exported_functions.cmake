@@ -1,4 +1,7 @@
-set(EXPORTED_FUNCTIONS "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_loadNamed,_markProjectUnsaved,_hasUnsavedChanges,_hasOpenProject,_startAudioProcessing,_addSoundFont,_exportCurrent,_userSoundFontInstalled,_dispatchAction,_forgetRecentFile,_pageSaveWritten,_renameSavedFile,_pageFullScreenChanged,_autoSaveNow,_restoreAutoSave,_askToRestoreSession,_parityBrailleTableLoaded,_parityAppTemplatesLoaded,_parityLearnPlaylistLoaded,_parityLearnThumbnailLoaded,_parityMidiDevicesChanged,_parityMidiMessage,_parityMidiOutputsChanged,_parityAudioOutputsChanged,_writeAppFile,_removeAppFolder,_saveScoreFolder]")
+set(EXPORTED_FUNCTIONS "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_loadNamed,_markProjectUnsaved,_hasUnsavedChanges,_hasOpenProject,_startAudioProcessing,_addSoundFont,_exportCurrent,_userSoundFontInstalled,_dispatchAction,_forgetRecentFile,_pageSaveWritten,_renameSavedFile,_pageFullScreenChanged,_autoSaveNow,_restoreAutoSave,_askToRestoreSession,_parityBrailleTableLoaded,_parityAppTemplatesLoaded,_parityLearnPlaylistLoaded,_parityLearnThumbnailLoaded,_parityMidiDevicesChanged,_parityMidiMessage,_parityMidiOutputsChanged,_parityAudioOutputsChanged,_writeAppFile,_removeAppFolder,_saveScoreFolder,_parityAppShareFileLoaded]")
+# parity overlay (item 2i4): _parityAppShareFileLoaded, by which the page (distr/appsharefiles.js) tells the Plugins
+# section's thumbnail provider (src/framework/extensions/qml/Muse/Extensions/extensionslistmodel.cpp) that a picture of
+# the app's data folder it asked for is written.
 # parity overlay (item 2g): _writeAppFile, _removeAppFolder and _saveScoreFolder, by which the page opens and saves an
 # uncompressed score folder (.mscx) of the computer (src/web/appjs/webapi.cpp, distr/scorefolders.js).
 # parity overlay (item 2i3): _parityLearnPlaylistLoaded and _parityLearnThumbnailLoaded, by which the page
@@ -23,6 +26,22 @@ set(EXPORTED_FUNCTIONS "SHELL:-s EXPORTED_FUNCTIONS=[_main,_malloc,_free,_loadNa
 # (distr/apptemplates.js), and tells it by _parityAppTemplatesLoaded (src/project/internal/templatesrepository.cpp).
 # parity overlay (item 2f6): the built-in workspace, where WorkspaceConfiguration::builtinWorkspacesFilePaths()
 # looks for it (appDataPath() + "/workspaces/"), read with Qt's file classes (webworkspacefiles.h).
+# parity overlay (item 2i4): the plugins the desktop installs next to the app (share/extensions and share/plugins, in
+# the folders where ExtensionsConfiguration looks: appDataPath() + "/extensions" and "/plugins"), which the extensions
+# module lists at start (the Home page's Plugins section, the Plugins menu) and runs. Their text files (manifests, QML,
+# JavaScript; 170 KB) are embedded; their pictures (the thumbnails, 2.8 MB) are on the site (appshare/, build-app-web.sh)
+# and come when the Plugins section shows them (distr/appsharefiles.js, _parityAppShareFileLoaded).
+if (MUSE_MODULE_EXTENSIONS)
+    foreach(PLUGINS_DIR extensions plugins)
+        file(GLOB_RECURSE PLUGIN_FILES RELATIVE ${CMAKE_SOURCE_DIR}/share/${PLUGINS_DIR} ${CMAKE_SOURCE_DIR}/share/${PLUGINS_DIR}/*)
+        foreach(PLUGIN_FILE ${PLUGIN_FILES})
+            if (NOT PLUGIN_FILE MATCHES "\\.png$")
+                string(APPEND EXPORTED_FUNCTIONS " --embed-file ${CMAKE_SOURCE_DIR}/share/${PLUGINS_DIR}/${PLUGIN_FILE}@/files/share/${PLUGINS_DIR}/${PLUGIN_FILE}")
+            endif()
+        endforeach()
+    endforeach()
+endif()
+
 if (MUSE_MODULE_WORKSPACE)
     string(APPEND EXPORTED_FUNCTIONS " --embed-file ${CMAKE_SOURCE_DIR}/share/workspaces/Default.mws@/files/share/workspaces/Default.mws")
 endif()

@@ -1,0 +1,73 @@
+[
+  {
+    "actions": [
+      {
+        "code": "0",
+        "exec_point": "manually"
+      }
+    ],
+    "uri": "musescore:\/\/extensions\/colornotes"
+  },
+  {
+    "actions": [
+      {
+        "code": "add",
+        "exec_point": "manually"
+      },
+      {
+        "code": "configure",
+        "exec_point": "manually"
+      },
+      {
+        "code": "remove",
+        "exec_point": "manually"
+      }
+    ],
+    "uri": "musescore:\/\/extensions\/courtesy_accidentals"
+  },
+  {
+    "actions": [
+      {
+        "code": "main",
+        "exec_point": "manually"
+      }
+    ],
+    "uri": "musescore:\/\/extensions\/v1\/intervals\/mirror-intervals-3.qml"
+  },
+  {
+    "actions": [
+      {
+        "code": "main",
+        "exec_point": "manually"
+      }
+    ],
+    "uri": "musescore:\/\/extensions\/v1\/lilyrics\/lilyrics.qml"
+  },
+  {
+    "actions": [
+      {
+        "code": "main",
+        "exec_point": "manually"
+      }
+    ],
+    "uri": "musescore:\/\/extensions\/v1\/new_retrograde\/newretrograde.qml"
+  },
+  {
+    "actions": [
+      {
+        "code": "main",
+        "exec_point": "manually"
+      }
+    ],
+    "uri": "musescore:\/\/extensions\/v1\/note_names\/notenames.qml"
+  },
+  {
+    "actions": [
+      {
+        "code": "main",
+        "exec_point": "manually"
+      }
+    ],
+    "uri": "musescore:\/\/extensions\/v1\/tuning\/tuning.qml"
+  }
+]

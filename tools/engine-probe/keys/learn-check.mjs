@@ -33,12 +33,12 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
 };
 
-// Places on the web, 1600×1000 (from the screenshots of explore): the Home menu's items (Learn is the second on the web:
-// Plugins and MuseSounds are not there), the search, the Classes tab, the first four thumbnails (256×144, one row), the
+// Places on the web, 1600×1000 (from the screenshots of explore): the Home menu's items (Learn is the third on the web since item 2i4:
+// MuseSounds is not there), the search, the Classes tab, the first four thumbnails (256×144, one row), the
 // instructor's picture (inside its round frame), the Classes button, and where Playlist.qml writes its error
 const DESKTOP = JSON.parse(process.env.LEARN_PLACES ?? 'null') ?? {
   scoresMenu: [95, 211],
-  learnMenu: [95, 255],
+  learnMenu: [95, 299],
   search: [1443, 174],
   classesTab: [448, 255],
   thumbs: [[307, 308, 256, 144], [613, 308, 256, 144], [919, 308, 256, 144], [1225, 308, 256, 144]],
@@ -46,7 +46,7 @@ const DESKTOP = JSON.parse(process.env.LEARN_PLACES ?? 'null') ?? {
   classesButton: [449, 760],
   errorText: [700, 505, 460, 70],
 };
-const TABLET = JSON.parse(process.env.LEARN_TABLET_PLACES ?? 'null') ?? { learnMenu: [57, 368], thumb: [184, 446, 384, 216] };
+const TABLET = JSON.parse(process.env.LEARN_TABLET_PLACES ?? 'null') ?? { learnMenu: [57, 435], thumb: [184, 446, 384, 216] };
 // The real app (maximized, 125 %), from learn-real.ps1's screenshots: the first four thumbnails (320×180), the picture
 const R = JSON.parse(process.env.LEARN_REAL_PLACES ?? 'null') ?? {
   thumbs: [[393, 349, 320, 180], [775, 349, 320, 180], [1158, 349, 320, 180], [1540, 349, 320, 180]],

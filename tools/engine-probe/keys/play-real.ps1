@@ -33,8 +33,11 @@
 # midi_mappings.after.xml (no such file when the app left none).
 # -shortcuts (item 2e5a, Preferences > Shortcuts): the app starts with this shortcuts.xml ("none" for no file, as on a
 # first start); the user's file is backed up and put back, and what the app left is copied to shortcuts.after.xml.
-# Usage: play-real.ps1 <score.mscz | none> <empty scratch dir> "<steps separated by spaces>" [-record] [-allow a,b] [-allowTitle <regex>] [-ini a,b] [-workspaces <dir | empty>] [-sessionFrom <session.json>] [-recentFiles a,b] [-midiMappings <file | none>] [-shortcuts <file | none>] [-kill]
-param($score, $dir, $steps, [switch]$record, [string[]]$allow = @(), [string]$allowTitle = '.', [string[]]$ini = @(), [string]$workspacesFrom = '', [string]$sessionFrom = '', [string[]]$recentFiles = @(), [string]$midiMappings = '', [string]$shortcutsFrom = '', [switch]$kill)
+# -extensionsConfig (item 2i4, Home > Plugins): the app starts with this extensions\config.json, which plugins are enabled
+# ("none" for no file, as on a first start); the user's file is backed up and put back, and what the app left is copied
+# to extensions-config.after.json.
+# Usage: play-real.ps1 <score.mscz | none> <empty scratch dir> "<steps separated by spaces>" [-record] [-allow a,b] [-allowTitle <regex>] [-ini a,b] [-workspaces <dir | empty>] [-sessionFrom <session.json>] [-recentFiles a,b] [-midiMappings <file | none>] [-shortcuts <file | none>] [-extensionsConfig <file | none>] [-kill]
+param($score, $dir, $steps, [switch]$record, [string[]]$allow = @(), [string]$allowTitle = '.', [string[]]$ini = @(), [string]$workspacesFrom = '', [string]$sessionFrom = '', [string[]]$recentFiles = @(), [string]$midiMappings = '', [string]$shortcutsFrom = '', [string]$extensionsConfig = '', [switch]$kill)
 $ErrorActionPreference = 'Stop'
 
 Add-Type -ReferencedAssemblies System.Drawing, System.Windows.Forms @"
@@ -108,6 +111,14 @@ if ($midiMappings) {
 }
 if ($shortcutsFrom) {
   if ($shortcutsFrom -eq 'none') { Remove-Item $shortcuts -ErrorAction SilentlyContinue } else { Copy-Item $shortcutsFrom $shortcuts -Force }
+}
+# Item 2i4: which plugins are enabled (Home > Plugins); enabling one there writes this file
+$extConfig = "$env:LOCALAPPDATA\MuseScore\MuseScore4\extensions\config.json"
+$extConfigExisted = Test-Path $extConfig
+if ($extConfigExisted) { Copy-Item $extConfig "$dir\extensions-config.backup.json" -Force }
+if ($extensionsConfig) {
+  New-Item -ItemType Directory (Split-Path $extConfig) -Force | Out-Null
+  if ($extensionsConfig -eq 'none') { Remove-Item $extConfig -ErrorAction SilentlyContinue } else { Copy-Item $extensionsConfig $extConfig -Force }
 }
 if ($ini.Count) { Add-Content $settings ("`r`n" + ($ini -join "`r`n")) }
 if ($recentFiles.Count) {
@@ -276,6 +287,8 @@ try {
   if ($mappingsExisted) { Copy-Item "$dir\midi_mappings.backup.xml" $mappings -Force } else { Remove-Item $mappings -ErrorAction SilentlyContinue }
   if (Test-Path $shortcuts) { Copy-Item $shortcuts "$dir\shortcuts.after.xml" -Force }
   if ($shortcutsExisted) { Copy-Item "$dir\shortcuts.backup.xml" $shortcuts -Force } else { Remove-Item $shortcuts -ErrorAction SilentlyContinue }
+  if (Test-Path $extConfig) { Copy-Item $extConfig "$dir\extensions-config.after.json" -Force }
+  if ($extConfigExisted) { Copy-Item "$dir\extensions-config.backup.json" $extConfig -Force } else { Remove-Item $extConfig -ErrorAction SilentlyContinue }
   if (Test-Path $session) { Copy-Item $session "$dir\session.after.json" -Force }
   if ($sessionExisted) { Copy-Item "$dir\session.backup.json" $session -Force } else { Remove-Item $session -ErrorAction SilentlyContinue }
   if (Test-Path "$dir\workspaces.backup") { Remove-Item $workspaces -Recurse -Force; Copy-Item "$dir\workspaces.backup" $workspaces -Recurse -Force }

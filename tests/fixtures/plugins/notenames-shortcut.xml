@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Shortcuts>
+  <SC>
+    <key>action://extensions/v1/note_names/notenames.qml?action=main</key>
+    <seq>Ctrl+Alt+K</seq>
+    </SC>
+  </Shortcuts>

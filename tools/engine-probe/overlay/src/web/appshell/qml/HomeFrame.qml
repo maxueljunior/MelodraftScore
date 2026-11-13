@@ -24,7 +24,8 @@
 //! dock module (MUSE_MODULE_DOCKWINDOW is off). The desktop's HomePage/HomePage.qml at the tag is a DockPage: the
 //! menu (HomeMenu) in a panel of fixed width at the left, 260 px, or 76 px with icons only when the window is
 //! narrower than its minimum width plus the difference; and the chosen section in the middle, made anew each time
-//! the page is loaded. The same here, with the sections the web has (Scores, and Learn since item 2i3).
+//! the page is loaded. The same here, with the sections the web has (Scores, Learn since item 2i3, and Plugins since
+//! item 2i4).
 
 pragma ComponentBehavior: Bound
 
@@ -59,8 +60,10 @@ Item {
             return
         }
 
-        //! parity overlay (item 2i1): the web has the Scores and Learn (item 2i3) sections, for now
-        if (name !== "scores" && name !== "learn") {
+        //! parity overlay (item 2i1): the web has the Scores, Learn (item 2i3) and Plugins (item 2i4) sections, for now.
+        //! "plugins" is the desktop's old name of "extensions" (HomePage.qml: "backward compatibility"), which
+        //! Plugins > Manage plugins… opens (applicationactioncontroller.cpp)
+        if (name !== "scores" && name !== "learn" && name !== "extensions" && name !== "plugins") {
             return
         }
 
@@ -121,10 +124,18 @@ Item {
         sourceComponent: {
             switch (root.section) {
             case "learn": return learnComp
+            case "plugins": return extensionsComp // backward compatibility, as the desktop's HomePage.qml
+            case "extensions": return extensionsComp
             }
 
             return scoresComp
         }
+    }
+
+    Component {
+        id: extensionsComp
+
+        PluginsPage {}
     }
 
     Component {

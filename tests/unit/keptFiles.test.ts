@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BINARY_MARK,
+  EXTENSIONS_CONFIG_JSON,
   MIDI_MAPPINGS_XML,
   SHORTCUTS_XML,
   STORAGE_PREFIX,
@@ -248,14 +249,35 @@ describe('settings kept between visits', () => {
     expect(storage.getItem(STORAGE_PREFIX + SHORTCUTS_XML)).toBeNull();
   });
 
-  it('keeps no other file of the app\'s data folder (only the workspaces, the MIDI mappings and the shortcuts), nor an exported one', () => {
+  it('keeps the plugins\' configuration file (which plugins are enabled), as text, and puts it back before the app starts (item 2i4)', () => {
     const fs = fakeFS();
     const storage = fakeStorage();
-    for (const d of ['/files', '/files/data', '/interactive', '/interactive/shortcuts-export']) fs.mkdir(d);
+    const queued: (() => void)[] = [];
+    keepFiles(fs, storage, { schedule: (fn) => queued.push(fn), win: null });
+    for (const d of ['/files', '/files/data', '/files/data/extensions']) fs.mkdir(d);
+    const json = '[\n    {\n        "actions": [\n            {\n                "code": "main",\n                "exec_point": "manually"\n'
+      + '            }\n        ],\n        "uri": "musescore://extensions/colornotes"\n    }\n]\n';
+    fs.writeFile(EXTENSIONS_CONFIG_JSON, json);
+    expect(EXTENSIONS_CONFIG_JSON).toBe('/files/data/extensions/config.json');
+    expect(queued).toHaveLength(1);
+    queued.shift()!();
+    expect(storage.getItem(STORAGE_PREFIX + EXTENSIONS_CONFIG_JSON)).toBe(json);
+
+    const next = fakeFS();
+    expect(restoreKeptFiles(next, storage)).toEqual([EXTENSIONS_CONFIG_JSON]);
+    expect(next.readFile(EXTENSIONS_CONFIG_JSON)).toBe(json);
+  });
+
+  it('keeps no other file of the app\'s data folder (only the workspaces, the MIDI mappings, the shortcuts and the plugins\' configuration), nor an exported one', () => {
+    const fs = fakeFS();
+    const storage = fakeStorage();
+    for (const d of ['/files', '/files/data', '/files/data/extensions', '/interactive', '/interactive/shortcuts-export']) fs.mkdir(d);
     fs.writeFile('/files/data/other.xml', 'x');
+    fs.writeFile('/files/data/extensions/other.json', 'v');
     fs.writeFile('/interactive/shortcuts-export/shortcuts.xml', 'z');
     fs.writeFile(MIDI_MAPPINGS_XML, 'y');
     fs.writeFile(SHORTCUTS_XML, 'w');
-    expect(saveKeptFiles(fs, storage).written).toEqual([MIDI_MAPPINGS_XML, SHORTCUTS_XML]);
+    fs.writeFile(EXTENSIONS_CONFIG_JSON, 'u');
+    expect(saveKeptFiles(fs, storage).written).toEqual([MIDI_MAPPINGS_XML, SHORTCUTS_XML, EXTENSIONS_CONFIG_JSON]);
   });
 });

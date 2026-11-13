@@ -21,6 +21,10 @@
  */
 #include "appmenumodel.h"
 
+#include <algorithm>
+#include <map>
+
+#include "global/containers.h"
 #include "types/translatablestring.h"
 
 #include "muse_framework_config.h"
@@ -72,7 +76,8 @@ void AppMenuModel::load()
         makeViewMenu(),
         makeAddMenu(),
         makeFormatMenu(),
-        makeToolsMenu()
+        makeToolsMenu(),
+        makePluginsMenu() // parity overlay (item 2i4): as the desktop's
     };
 
     if (globalConfiguration()->devModeEnabled()) {
@@ -116,6 +121,17 @@ void AppMenuModel::setupConnections()
         workspacesItem.setSubitems(m_workspacesMenuModel->items());
     });
 #endif
+
+    //! parity overlay (item 2i4): as the desktop's AppMenuModel::setupConnections
+    extensionsProvider()->manifestListChanged().onNotify(this, [this]() {
+        MenuItem& pluginsMenu = findMenu("menu-plugins");
+        pluginsMenu.setSubitems(makePluginsMenuSubitems());
+    });
+
+    extensionsProvider()->manifestChanged().onReceive(this, [this](const muse::extensions::Manifest&) {
+        MenuItem& pluginsItem = findMenu("menu-plugins");
+        pluginsItem.setSubitems(makePluginsMenuSubitems());
+    });
 
     globalContext()->currentNotationChanged().onNotify(this, [this]() {
         auto stack = undoStack();
@@ -362,6 +378,100 @@ MenuItem* AppMenuModel::makeToolsMenu()
     };
 
     return makeMenu(TranslatableString("appshell/menu/tools", "&Tools"), toolsItems, "menu-tools");
+}
+
+//! parity overlay (item 2i4): the desktop's Plugins menu (appshell/qml/MuseScore/AppShell/appmenumodel.cpp), unchanged:
+//! "Manage plugins…" (Home > Plugins) and the enabled plugins, by category
+MenuItem* AppMenuModel::makePluginsMenu()
+{
+    return makeMenu(TranslatableString("appshell/menu/plugins", "&Plugins"), makePluginsMenuSubitems(), "menu-plugins");
+}
+
+MenuItemList AppMenuModel::makePluginsMenuSubitems()
+{
+    MenuItemList subitems {
+        makeMenuItem("manage-plugins"),
+    };
+
+    MenuItemList enabledPlugins = makePluginsItems();
+
+    if (!enabledPlugins.empty()) {
+        subitems << makeSeparator();
+    }
+
+    subitems << enabledPlugins;
+
+    return subitems;
+}
+
+MenuItemList AppMenuModel::makePluginsItems()
+{
+    using namespace muse::extensions;
+
+    MenuItemList result;
+
+    KnownCategories categories = extensionsProvider()->knownCategories();
+    ManifestList enabledExtensions = extensionsProvider()->manifestList(Filter::Enabled);
+
+    auto addMenuItems = [this](MenuItemList& items, const Manifest& m) {
+        if (m.actions.size() == 1) {
+            const muse::extensions::Action& a = m.actions.at(0);
+            if (!a.showOnAppmenu) {
+                return;
+            }
+            items << makeMenuItem(makeActionQuery(m.uri, a.code).toString(),
+                                  !a.title.empty()
+                                  ? TranslatableString::untranslatable(a.title)
+                                  : TranslatableString::untranslatable(m.title));
+        } else {
+            MenuItemList sub;
+            for (const muse::extensions::Action& a : m.actions) {
+                if (!a.showOnAppmenu) {
+                    continue;
+                }
+                sub << makeMenuItem(makeActionQuery(m.uri, a.code).toString(),
+                                    TranslatableString::untranslatable(a.title));
+            }
+
+            if (!sub.empty()) {
+                items << makeMenu(TranslatableString::untranslatable(m.title), sub);
+            }
+        }
+    };
+
+    std::map<std::string, MenuItemList> categoriesMap;
+    MenuItemList pluginsWithoutCategories;
+    for (const Manifest& m : enabledExtensions) {
+        std::string categoryStr = m.category.toStdString();
+        if (!categoryStr.empty()) {
+            if (!muse::contains(categories, categoryStr)) {
+                categories[categoryStr] = TranslatableString("extensions", m.category);
+            }
+            MenuItemList& items = categoriesMap[categoryStr];
+            addMenuItems(items, m);
+        } else {
+            addMenuItems(pluginsWithoutCategories, m);
+        }
+    }
+
+    for (const auto& it : categoriesMap) {
+        TranslatableString categoryTitle = muse::value(categories, it.first, {});
+        result << makeMenu(categoryTitle, it.second);
+    }
+
+    std::sort(result.begin(), result.end(), [](const MenuItem& l, const MenuItem& r) {
+        return l.translatedTitle() < r.translatedTitle();
+    });
+
+    std::sort(pluginsWithoutCategories.begin(), pluginsWithoutCategories.end(), [](const MenuItem& l, const MenuItem& r) {
+        return l.translatedTitle() < r.translatedTitle();
+    });
+
+    for (MenuItem* plugin : pluginsWithoutCategories) {
+        result << plugin;
+    }
+
+    return result;
 }
 
 MenuItem* AppMenuModel::makeDiagnosticsMenu()

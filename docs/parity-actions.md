@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**136 de 533 feitas.**
+**137 de 533 feitas.**
 
 ## Notação (424)
 
@@ -548,7 +548,7 @@ Fonte: `src/palette/internal/paletteuiactions.cpp`
 
 Fonte: `src/framework/extensions/internal/extensionsuiactions.cpp`
 
-- [ ] `manage-plugins` &Manage plugins…
+- [x] `manage-plugins` &Manage plugins… — só WebAssembly (item 2i4: Plugins > Manage plugins… abre Home > Plugins, como no app real)
 - [ ] `extensions-show-apidump` Show API dump
 
 ## Espaços de trabalho (3)

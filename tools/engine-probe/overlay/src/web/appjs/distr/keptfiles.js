@@ -27,10 +27,16 @@ export const MIDI_MAPPINGS_XML = "/files/data/midi_mappings.xml";
 // Import, and removes it on Reset preferences (src/framework/shortcuts/internal/shortcutsregister.cpp).
 export const SHORTCUTS_XML = "/files/data/shortcuts.xml";
 
+// The plugins enabled on the Home page's Plugins section (item 2i4): userAppDataPath() + "/extensions/config.json", as
+// on the desktop (%LOCALAPPDATA%/MuseScore/MuseScore4/extensions/config.json); the app writes it there with Qt's file
+// classes when a plugin is enabled or disabled (src/framework/extensions/internal/extensionsconfiguration.cpp).
+export const EXTENSIONS_CONFIG_JSON = "/files/data/extensions/config.json";
+
 // The settings directory, the list of recent files (File > Open recent; see keptscores.js), the
-// workspaces (the open panels, the palettes and the toolbars), the MIDI mappings and the shortcuts. A path here is a
-// directory, whose files are all kept, or one file.
-export const KEPT_DIRS = ["/home/web_user/.config/MuseScore", RECENT_FILES_JSON, WORKSPACES_DIR, MIDI_MAPPINGS_XML, SHORTCUTS_XML];
+// workspaces (the open panels, the palettes and the toolbars), the MIDI mappings, the shortcuts and the plugins'
+// configuration. A path here is a directory, whose files are all kept, or one file.
+export const KEPT_DIRS = ["/home/web_user/.config/MuseScore", RECENT_FILES_JSON, WORKSPACES_DIR, MIDI_MAPPINGS_XML, SHORTCUTS_XML,
+    EXTENSIONS_CONFIG_JSON];
 export const STORAGE_PREFIX = "kept-file:";
 
 // QSettings locks the file while it writes it (MuseScore4.ini.lock); that one is not a setting.
