@@ -94,6 +94,13 @@ Item {
                 }
             }
 
+            //! parity overlay (item 7b, touch): a chevron where the toolbar has more out of sight, as the score page's bars
+            WebScrollHints {
+                anchors.fill: toolbars
+                flickable: toolbars
+                name: "publish toolbar"
+            }
+
             Item {
                 id: toolbarsSeparator
 
@@ -150,6 +157,13 @@ Item {
                         width: statusBarFlickable.contentWidth
                         height: statusBarFlickable.height
                     }
+                }
+
+                //! parity overlay (item 7b, touch): as the score page's status bar
+                WebScrollHints {
+                    anchors.fill: statusBarFlickable
+                    flickable: statusBarFlickable
+                    name: "publish status bar"
                 }
             }
         }

@@ -8,6 +8,7 @@
         <file>qml/NotationStatusBar.qml</file>
         <file>qml/WebDockPanelTab.qml</file>
         <file>qml/WebTouchBar.qml</file>
+        <file>qml/WebScrollHints.qml</file>
         <file>qml/DevFrame.qml</file>
         <file>qml/MainToolBar.qml</file>
         <file>qml/HomeFrame.qml</file>

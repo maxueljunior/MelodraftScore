@@ -449,3 +449,55 @@ export function installNoBrowserPan(win, container) {
   win.addEventListener('touchmove', onMove, { passive: false, capture: true });
   return onMove;
 }
+
+// 8. Where a bar that scrolls sideways has more (item 7b, an exception the user accepted). On a narrow or a touch
+//    screen the page's bar is one line that scrolls sideways (items 2f3 and 4a), as the app's own bars (the menu bar,
+//    the top row, the note input bar and the status bar; WebScrollHints.qml), and nothing showed that it had more: it
+//    has no scroll bar, and on a phone it was cut in the middle of a text. At each end where it has more, a chevron
+//    over a fade, which scrolls the bar by most of its width; at its ends, none. The fade takes no press (CSS). A
+//    press on the chevron doesn't take the keyboard focus from the app. Where the bar fits (a desktop), none.
+export const BAR_HINT_WIDTH = 44;
+export const BAR_HINT_FADE = 24;
+
+export function barScrollState({ scrollWidth = 0, clientWidth = 0, scrollLeft = 0 } = {}) {
+  const overflow = scrollWidth - clientWidth;
+  return { left: overflow > 1 && scrollLeft > 1, right: overflow > 1 && scrollLeft < overflow - 1 };
+}
+
+// How far a chevron scrolls the bar: most of its width, less what the chevrons and the fades cover, half of it at least
+export function barScrollStep(clientWidth) {
+  return Math.max(clientWidth / 2, clientWidth - 2 * (BAR_HINT_WIDTH + BAR_HINT_FADE));
+}
+
+export function installBarScrollHints(win, doc, bar) {
+  if (!bar) return null;
+  const make = (side, after) => {
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = `bar-hint bar-hint-${side}`;
+    button.hidden = true;
+    button.setAttribute('aria-label', side === 'left' ? 'Scroll the bar left' : 'Scroll the bar right');
+    button.textContent = side === 'left' ? '‹' : '›';
+    button.addEventListener('mousedown', (event) => event.preventDefault());
+    button.addEventListener('click', () => {
+      const step = barScrollStep(bar.clientWidth);
+      bar.scrollBy({ left: side === 'left' ? -step : step, behavior: 'smooth' });
+      console.log(`[js] page bar: moved ${side} by its button`);
+    });
+    after.after(button);
+    return button;
+  };
+  const left = make('left', bar);
+  const right = make('right', left);
+  const update = () => {
+    const state = barScrollState(bar);
+    left.hidden = !state.left;
+    right.hidden = !state.right;
+  };
+  bar.addEventListener('scroll', update, { passive: true });
+  win.addEventListener('resize', update);
+  // The bar's texts change (the score's name, the status) and its buttons come and go
+  if (win.MutationObserver) new win.MutationObserver(update).observe(bar, { subtree: true, childList: true, characterData: true, attributes: true });
+  update();
+  return update;
+}

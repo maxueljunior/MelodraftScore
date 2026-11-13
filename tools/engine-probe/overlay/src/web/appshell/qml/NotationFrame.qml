@@ -112,6 +112,15 @@ Item {
         }
     }
 
+    //! parity overlay (item 7b, touch): where the note input bar has more buttons out of sight, a chevron says so and
+    //! scrolls to them
+    WebScrollHints {
+        anchors.fill: toolbars
+        flickable: toolbars
+        visible: toolbars.visible
+        name: "note input bar"
+    }
+
     WebPanelsModel {
         id: panelsModel
     }
@@ -820,6 +829,13 @@ Item {
                 width: statusBarFlickable.contentWidth
                 height: statusBarFlickable.height
             }
+        }
+
+        //! parity overlay (item 7b, touch): where the status bar has more out of sight, a chevron says so and scrolls to it
+        WebScrollHints {
+            anchors.fill: statusBarFlickable
+            flickable: statusBarFlickable
+            name: "status bar"
         }
     }
 }

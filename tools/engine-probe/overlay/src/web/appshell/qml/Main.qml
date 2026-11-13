@@ -87,6 +87,13 @@ AppWindow {
         cacheBuffer: 2000
     }
 
+    //! parity overlay (item 7b, touch): where the menu bar has more menus out of sight, a chevron says so and scrolls to them
+    WebScrollHints {
+        anchors.fill: appMenuBar
+        flickable: appMenuBar
+        name: "menu bar"
+    }
+
     Item {
         id: contentItem
         anchors.top: appMenuBar.bottom
@@ -166,6 +173,14 @@ AppWindow {
                     visible: !root.isHome
                 }
             }
+        }
+
+        //! parity overlay (item 7b, touch): where the top row has more out of sight (Mixer, the playback controls,
+        //! Undo and Redo on a tablet upright), a chevron says so and scrolls to it
+        WebScrollHints {
+            anchors.fill: topRow
+            flickable: topRow
+            name: "top row"
         }
 
         WebPanelsModel {

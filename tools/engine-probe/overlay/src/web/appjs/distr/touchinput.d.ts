@@ -50,3 +50,8 @@ export function installTouchTitleBars(win: any, doc: any, container: any, css?: 
 export function installBackAsEscape(win: any, doc: any, hasScore: () => boolean): { armed: () => boolean };
 export function cancelsBrowserPan(event: { cancelable?: boolean; target?: any } | null | undefined, container: any): boolean;
 export function installNoBrowserPan(win: any, container: any): (event: any) => void;
+export const BAR_HINT_WIDTH: number;
+export const BAR_HINT_FADE: number;
+export function barScrollState(bar?: { scrollWidth?: number; clientWidth?: number; scrollLeft?: number }): { left: boolean; right: boolean };
+export function barScrollStep(clientWidth: number): number;
+export function installBarScrollHints(win: any, doc: any, bar: any): (() => void) | null;

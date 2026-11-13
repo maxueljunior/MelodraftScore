@@ -2844,6 +2844,48 @@ What is different, or not compared:
 - **Still under 44 px, listed** [not done here]: the tabs of the widget dialogs (Special characters, Style's), 39 px; the check box in a group box's title (Style, Transpose), 30; a widget list's rows (Style's page list), 30; the QML scroll bars, 24 wide; the arrows above. A radio button or check box at the edge of a part that clips (a list or a narrowed dialog's panned content) loses the part of its finger's target outside it.
 - **Not compared:** WebKit and a real tablet; the phone (the same code applies to it); the dialogs the survey doesn't open (item 7a1's list); the Properties panel's number fields (the same component, so the same stepper; not tried); a stepper held to repeat (the repeat is the arrows' own timing, not measured).
 
+### The bars that scroll sideways: a chevron where they have more (2026-11-13, item 7b)
+
+**Status: done. On a narrow or a touch screen, each bar that scrolls sideways (the page's bar, the menu bar, the top row, the note input bar, the status bar, and the Publish page's toolbar and status bar) now shows, at each end where it has more, a chevron over a fade; a tap on the chevron scrolls the bar by most of its width, and at the bar's ends it goes. A swipe still scrolls the bars as before. On the desktop (1600×1000, a mouse) nothing changes.** Beyond the real app (an accepted exception, as item 7b says). One build.
+
+**What was confusing [run, on the build of item 7a4, before the change].** Since item 2f3, below the desktop's smallest window (1050 px) these rows scroll sideways with a finger instead of being cut. Nothing showed that they had more. The QML scroll bar (`StyledScrollBar`) shows only while a row moves, and it is 8 px thin at 30 % opacity. The page's bar has no scroll bar at all (`scrollbar-width: none`). Often the cut fell between two buttons, so the row looked complete. Screenshots with `real-keys.mscz` open (`web-session.mjs`, `.cache/7b/<device>/start.png`):
+- **iPhone (393 px):** five rows each scroll separately. The page bar is cut after "Add SoundFont" (the file name and the source link are out of sight), and the menu bar after "Tools" (Plugins and Help hidden). The top row ends with "Publish", so Parts, Mixer, the playback controls, Undo and Redo are all out of sight. The note input bar ends at the quarter note, and the status bar at the edge of the Workspace button.
+- **Galaxy Tab upright (640 px):** the top row ends cleanly with "Parts", which looks like the row's end; Mixer, the playback controls, Undo and Redo are out of sight. The note input bar ends after the rest.
+- **iPad upright (820 px):** the top row ends with Mixer and the edge of a playback button; Undo and Redo are out of sight.
+- **Galaxy Tab sideways (1024 px):** the top row is cut in the middle of the playback controls (Undo and Redo out of sight); the note input bar is cut after the ties.
+- **iPad sideways (1180 px):** the top row and the note input bar have a little more; the page bar fits.
+The only way to reach the rest was a swipe on that very row, which nothing suggested. On a narrow desktop window with a mouse, a drag.
+
+**What the real app does [read, tag v4.7.6].** Nothing comparable: its window is at least 1050 by 500 (`AppWindow.qml`). Its toolbars are KDDockWidgets toolbars (`DockToolBar.qml`), and the note input bar clips its buttons when it lacks room (`NoteInputBar.qml`, `resolveHorizontalGridViewWidth`, with the cog after them). No row scrolls, and none has an overflow menu. So the narrow layout and this item are the web's own.
+
+**What changed [code].**
+- `src/web/appshell/qml/WebScrollHints.qml` (new). It is laid over a row's `Flickable` (a `ListView` for the menu bar). While the row is interactive (the narrow layout of item 2f3) and has more at an end, that end shows a 24 px fade into the row's background and a `FlatButton` with the theme's `CHEVRON_LEFT` or `CHEVRON_RIGHT` icon. The button is 30 logical px wide (45 CSS px at the touch scale 1.5) and as high as the row. A tap cancels any flick and animates `contentX` by the row's width less both chevrons and fades, half the width at least, over 200 ms, clamped to the row's ends. The fade takes no press, so a press there reaches the row's button under it. Accessible names: "Back" and "Next" of the `global` context, which the app already translates. The app logs "scroll hints: <bar> more at the left: …, more at the right: …" and "… moved left/right by its button" for the checks. It is used in `Main.qml` (the menu bar, the top row), `NotationFrame.qml` (the note input bar, the status bar) and `PublishFrame.qml` (its toolbar and status bar), and listed in `appshell.qrc`.
+- The page's bar (`distr/touchinput.js`, section 8, `installBarScrollHints`; `site/index.html`). It gets the same kind of chevrons, two buttons after the bar: absolutely placed, 44 px wide and the bar's height (40, or 44 on a touch screen), with a 24 px fade that has `pointer-events: none`. They are shown by the bar's own scroll position, and also on resize and on any change to the bar's content. A click calls `scrollBy` with a smooth scroll. A press doesn't take the keyboard focus from the app (`mousedown` default prevented).
+
+**Checks [run].** `BEFORE=.cache/7b/desktop-before/start.png node tools/engine-probe/keys/bars-check.mjs .cache/7b/final` gave **79 of 79**. That is real Chrome on seven screens: the desktop at 1600×1000, the same window at 900 px with a mouse, and the iPhone, the iPad and the Galaxy Tab S9 upright and sideways, touch through DevTools at the touch scale.
+- **The desktop:** no chevron on any bar, and the page bar fits. Against a screenshot taken before the build, 0 pixels differ in the four top rows (the first 160 px) and 0 in the status bar.
+- **Each narrow screen:**
+  - Every row that has more starts with a chevron at the right only. A row that fits (the menu bar on the tablets) and the page bar where it fits (the iPad sideways) have none.
+  - The top row's right chevron brings it to its end: 5 taps on the iPhone, 2 on the iPad and the Galaxy Tab upright, 1 sideways and at 900 px. There Undo and Redo are in sight, the right chevron is gone and the left one has come. The same number of left taps brings the row back to its start.
+  - The note input bar's, the status bar's, the menu bar's and the page bar's chevrons scroll them.
+  - The page bar's chevron leaves the focus where it was.
+  - A swipe still scrolls the top row (its left chevron comes).
+  - No page error.
+
+Regression on this build:
+- `keys/drawers-check.mjs` 22 of 22 (its swipes of the item 2f3 bars on the iPhone start on a chevron's fade and still scroll), `keys/touch-check.mjs` 22 of 22 and `keys/touchbar-check.mjs` 22 of 22.
+- `npm test` 451 passed (1 skipped). The unit tests include `tests/unit/scrollHints.test.ts` (new, 6): the page bar's state, step and buttons, and every scrolling bar of the QML having its chevrons.
+- `tsc` no errors.
+
+The build [run]: defaults (`JOBS=4`, `MEM_LIMIT=5g`), with `memory-guard.ps1` alongside. It gave ninja exit 0, `docker exit 0` and probe exit 0 (`.cache/phase0/build-7b.log`).
+
+What is different, or not compared:
+
+- **Nothing of this is in the real app** [web only, an accepted exception]: the real app has no layout below 1050 px. On the desktop with a mouse the web is as before.
+- **The chevron covers the end of the row** [web only, a choice]: 30 logical px (45 CSS) plus a 24 px fade lie over the row's last visible button. Scrolling brings that button out from under it, and at the row's end the chevron is gone.
+- **The keyboard doesn't bring a button into sight** [as before]: moving the keyboard focus (Tab, the arrows) to a button scrolled out of sight doesn't scroll the row; the desktop has no such case.
+- **Not compared:** WebKit, the Android emulator and a real tablet. The Publish page's two bars only by the code, the same component. The chevrons in a dark theme or high contrast (they take the theme's background and icon colours; the page bar's are the bar's fixed light grey, as the bar itself). The other languages (a longer menu bar shows its chevron the same way).
+
 ### Known defects
 
 - Playback was tried from the start, from a selection, while editing, with loop, metronome, count-in, repeats off, chord symbols off and at 50% speed; the mixer and playback setup since (see "Mixer, playback setup and audiosettings.json"). Since item 1f the playback options are kept after a reload ("Settings kept between visits").

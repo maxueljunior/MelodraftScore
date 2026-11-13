@@ -43,6 +43,16 @@
       /* Item 4e: a phone held sideways leaves the score a strip (touchinput.js); the bar says to turn it upright */
       #turn-upright { color: #7a4b00; font-weight: 600; }
       html.touch-ui #screen { height: calc(100% - 44px); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+      /* Item 7b: where the bar, scrolling sideways, has more, a chevron over a fade (touchinput.js, installBarScrollHints):
+         44 px wide, the bar's height; the fade (24 px) takes no press, which reaches the bar under it. */
+      .bar-hint { position: absolute; top: 0; height: 40px; width: 44px; border: 0; padding: 0; margin: 0; background: #f0f0f0; color: #222; font: 26px/1 system-ui, sans-serif; cursor: pointer; z-index: 1; }
+      .bar-hint[hidden] { display: none; }
+      .bar-hint::before { content: ""; position: absolute; top: 0; bottom: 0; width: 24px; pointer-events: none; }
+      .bar-hint-left { left: 0; }
+      .bar-hint-left::before { left: 100%; background: linear-gradient(to right, #f0f0f0, rgba(240, 240, 240, 0)); }
+      .bar-hint-right { right: 0; }
+      .bar-hint-right::before { right: 100%; background: linear-gradient(to left, #f0f0f0, rgba(240, 240, 240, 0)); }
+      html.touch-ui .bar-hint { height: 44px; }
     </style>
   </head>
   <body>
@@ -75,7 +85,7 @@
       import { installKeyBase } from './distr/keybase.js';
       import { installFullScreen } from './distr/fullscreen.js';
       import { installWebGLContexts } from './distr/glcontexts.js';
-      import { AUDIO_START_EVENTS, installBackAsEscape, installNoBrowserPan, installSoftKeyboard, installTouchTitleBars, isAudioStartGesture, qtEnvironment, touchBarShownOf, touchScaleOf, turnUprightHintOf } from './distr/touchinput.js';
+      import { AUDIO_START_EVENTS, installBackAsEscape, installBarScrollHints, installNoBrowserPan, installSoftKeyboard, installTouchTitleBars, isAudioStartGesture, qtEnvironment, touchBarShownOf, touchScaleOf, turnUprightHintOf } from './distr/touchinput.js';
 
       // The WebGL contexts of Qt's windows (glcontexts.js): those of windows that are gone are released (Chrome keeps
       // 16 per page, 8 on Android, and drops the oldest, the main window), and one the browser loses is asked back
@@ -106,6 +116,9 @@
       };
       showTurnUpright();
       window.addEventListener('resize', showTurnUpright);
+
+      // Item 7b: where the bar, scrolling sideways on a narrow or a touch screen, has more, a chevron says so and scrolls
+      installBarScrollHints(window, document, document.querySelector('#bar'));
 
       // Shortcuts of Shift and a symbol key (Shift+-, Shift+,): the app asks which character the last
       // key gives without Shift (keybase.js, item 5c). Before the app, so it sees every key.
