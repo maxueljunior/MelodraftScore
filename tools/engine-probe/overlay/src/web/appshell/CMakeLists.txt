@@ -32,6 +32,10 @@ target_sources(appshell PRIVATE
     internal/webtouchtargets.cpp
     internal/webtouchtargets.h
     view/appmenumodel.cpp
+    view/firstlaunchsetupmodel.cpp
+    view/firstlaunchsetupmodel.h
+    view/themespagemodel.cpp
+    view/themespagemodel.h
     view/maintoolbarmodel.cpp
     view/maintoolbarmodel.h
     view/appmenumodel.h

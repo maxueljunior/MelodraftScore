@@ -16,5 +16,10 @@
         <file>qml/PublishFrame.qml</file>
         <file>qml/PublishToolBar.qml</file>
         <file>qml/PluginsPage.qml</file>
+        <file>qml/FirstLaunchSetup/FirstLaunchSetupDialog.qml</file>
+        <file>qml/FirstLaunchSetup/Page.qml</file>
+        <file>qml/FirstLaunchSetup/ThemesPage.qml</file>
+        <file>qml/FirstLaunchSetup/TutorialsPage.qml</file>
+        <file>qml/FirstLaunchSetup/resources/VideoTutorials.png</file>
     </qresource>
 </RCC>

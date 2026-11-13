@@ -84,6 +84,7 @@
       import { createPrinter, printFileName } from './distr/printscore.js';
       import { installKeyBase } from './distr/keybase.js';
       import { installFullScreen } from './distr/fullscreen.js';
+      import { firstLaunchEnvironment, firstLaunchSetupSkippedOf } from './distr/firstlaunch.js';
       import { installWebGLContexts } from './distr/glcontexts.js';
       import { AUDIO_START_EVENTS, installBackAsEscape, installBarScrollHints, installNoBrowserPan, installSoftKeyboard, installTouchTitleBars, isAudioStartGesture, qtEnvironment, touchBarShownOf, touchScaleOf, turnUprightHintOf } from './distr/touchinput.js';
 
@@ -759,7 +760,12 @@
       try {
         window.muapi = await createMuApi({
           screen,
-          environment: { ...qtEnvironment(touchScale, touchBar), ...(pageStartup ? { NOTAVIA_PAGE_STARTUP: pageStartup } : {}) },
+          environment: {
+            ...qtEnvironment(touchScale, touchBar),
+            ...(pageStartup ? { NOTAVIA_PAGE_STARTUP: pageStartup } : {}),
+            // Item 7d: "Getting started" at the first visit, as the desktop at its first start; "?firstlaunch=0" leaves it out
+            ...firstLaunchEnvironment(firstLaunchSetupSkippedOf(window)),
+          },
           onProjectSaved,
           hasKeptScore: (path) => keptScores.has(path),
           // Item 2i1: for the Home page's Scores

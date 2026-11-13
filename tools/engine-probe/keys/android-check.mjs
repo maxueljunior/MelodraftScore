@@ -909,7 +909,10 @@ async function bigScore(dir, file, url) {
 }
 
 const [mode, ...args] = process.argv.slice(2);
-const urlArg = args.find((a) => a.startsWith('--url='))?.slice(6) ?? `http://localhost:${APP_PORT}/`;
+// Item 7d: the emulator's Chrome is not driven by automation (navigator.webdriver is false), so the page would show
+// "Getting started" at the first visit of each profile; "?firstlaunch=0" leaves it out, unless the address says
+const withoutFirstLaunch = (url) => (/[?&]firstlaunch=/.test(url) ? url : `${url}${url.includes('?') ? '&' : '?'}firstlaunch=0`);
+const urlArg = withoutFirstLaunch(args.find((a) => a.startsWith('--url='))?.slice(6) ?? `http://localhost:${APP_PORT}/`);
 const rest = args.filter((a) => !a.startsWith('--url='));
 if (mode === 'avd') await avd(rest[0]);
 else if (mode === 'session') await session(resolve(rest[0] ?? '.cache/android-session'), urlArg);

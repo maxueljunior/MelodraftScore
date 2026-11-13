@@ -62,6 +62,7 @@ copyFile(HERE+"/distr/appsharefiles.js", OUTPUT_DIR+"/distr/appsharefiles.js"); 
 copyFile(HERE+"/distr/webmidi.js", OUTPUT_DIR+"/distr/webmidi.js"); // parity overlay: MIDI input from the browser (item 2e4a)
 copyFile(HERE+"/distr/audiooutputs.js", OUTPUT_DIR+"/distr/audiooutputs.js"); // parity overlay: the browser's audio outputs (item 2e4d)
 copyFile(HERE+"/distr/scorefolders.js", OUTPUT_DIR+"/distr/scorefolders.js"); // parity overlay: uncompressed score folders, .mscx (item 2g)
+copyFile(HERE+"/distr/firstlaunch.js", OUTPUT_DIR+"/distr/firstlaunch.js"); // parity overlay: "Getting started" at the first visit (item 7d)
 copyFile(HERE+"/distr/qtloader.js", OUTPUT_DIR+"/distr/qtloader.js");
 copyFile(HERE+"/distr/audioworker.js", OUTPUT_DIR+"/distr/audioworker.js");
 copyFile(HERE+"/distr/audiodriver.js", OUTPUT_DIR+"/distr/audiodriver.js"); 

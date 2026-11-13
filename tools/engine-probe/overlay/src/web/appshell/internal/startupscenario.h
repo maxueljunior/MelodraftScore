@@ -54,6 +54,7 @@ public:
 
 private:
     void onStartupPageOpened(StartupModeType modeType);
+    void showStartupDialogsIfNeed(); // parity overlay (item 7d)
 
     bool m_startupCompleted = false;
 };

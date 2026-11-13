@@ -44,7 +44,8 @@ const pressed = (out) => /^pressed/m.test(out);
 
 // Started with the page, so that the keyboard focus is in the page and not in the address bar
 const chrome = spawn(CHROME, [`--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
-  '--window-size=1600,1000', 'http://localhost:8091/'], { stdio: 'ignore' });
+  // ?firstlaunch=0 (item 7d): a Chrome without automation would show "Getting started" over the page at this first visit
+  '--window-size=1600,1000', 'http://localhost:8091/?firstlaunch=0'], { stdio: 'ignore' });
 await sleep(3000);
 
 let browser = null;

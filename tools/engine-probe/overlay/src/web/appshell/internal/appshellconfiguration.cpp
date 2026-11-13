@@ -22,11 +22,14 @@
 //! parity overlay (item 2e): the desktop's appshell/internal/appshellconfiguration.cpp, with the same
 //! settings keys and defaults, so the web writes the same lines to MuseScore4.ini. The only change: the
 //! session file is read and written without the desktop's lock between app instances (the web has one
-//! instance per tab, and the multiwindows module is off there).
+//! instance per tab, and the multiwindows module is off there). Since item 7d, hasCompletedFirstLaunchSetup reads its
+//! setting on the web too (see there).
 #include "appshellconfiguration.h"
 
+#include <QByteArray>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QtGlobal>
 #include <QLocale>
 #include <QStringList>
 
@@ -98,8 +101,14 @@ void AppShellConfiguration::init()
 
 bool AppShellConfiguration::hasCompletedFirstLaunchSetup() const
 {
-    // As the desktop does for Q_OS_WASM: no first launch wizard on the web.
-    return true;
+    //! parity overlay (item 7d): the desktop's, without its "#ifdef Q_OS_WASM return true": the web shows "Getting
+    //! started" at the first visit, as the desktop at its first start. The page can leave it out of one visit
+    //! (NOTAVIA_FIRST_LAUNCH_SETUP=skip: "?firstlaunch=0", or a browser driven by a script; distr/firstlaunch.js),
+    //! without writing anything, so that the next visit still shows it.
+    if (qgetenv("NOTAVIA_FIRST_LAUNCH_SETUP") == "skip") {
+        return true;
+    }
+    return settings()->value(HAS_COMPLETED_FIRST_LAUNCH_SETUP).toBool();
 }
 
 void AppShellConfiguration::setHasCompletedFirstLaunchSetup(bool has)

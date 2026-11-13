@@ -45,10 +45,12 @@
 #include "internal/webtouchtargets.h"
 #include "internal/webworkspacelayout.h"
 
+#include "view/firstlaunchsetupmodel.h"
 #include "view/maintoolbarmodel.h"
 #include "view/notationpagemodel.h"
 #include "view/notationstatusbarmodel.h"
 #include "view/publishtoolbarmodel.h"
+#include "view/themespagemodel.h"
 #include "view/navigableappmenumodel.h"
 #include "view/webpanelsmodel.h"
 #include "view/webtouchbarmodel.h"
@@ -87,6 +89,9 @@ void AppShellModule::resolveImports()
         //! parity overlay (item 2i2): the Publish page, as the desktop's appshellmodule.cpp registers it
         ir->registerPageUri(Uri("musescore://publish"));
         ir->registerPageUri(Uri("musescore://devtools"));
+        //! parity overlay (item 7d): the "Getting started" dialog of the first start, as the desktop's appshellmodule.cpp
+        //! registers it; its QML is in this module's resources (qrc:/qml/FirstLaunchSetup/), not in a QML module
+        ir->registerQmlUri(Uri("musescore://firstLaunchSetup"), "FirstLaunchSetup/FirstLaunchSetupDialog.qml");
     }
 }
 
@@ -106,6 +111,9 @@ void AppShellModule::registerUiTypes()
     qmlRegisterType<PublishToolBarModel>("MuseScore.AppShell", 1, 0, "PublishToolBarModel"); // parity overlay (item 2i2)
     qmlRegisterType<PublishPageModel>("MuseScore.AppShell", 1, 0, "PublishPageModel"); // parity overlay (item 2i2)
     qmlRegisterType<WebTouchBarModel>("MuseScore.AppShell", 1, 0, "WebTouchBarModel"); // parity overlay (item 2f5)
+    // parity overlay (item 7d): the models of the "Getting started" dialog, the desktop's QML_ELEMENT types
+    qmlRegisterType<FirstLaunchSetupModel>("MuseScore.AppShell", 1, 0, "FirstLaunchSetupModel");
+    qmlRegisterType<ThemesPageModel>("MuseScore.AppShell", 1, 0, "ThemesPageModel");
 }
 
 void AppShellModule::onPreInit(const IApplication::RunMode& mode)

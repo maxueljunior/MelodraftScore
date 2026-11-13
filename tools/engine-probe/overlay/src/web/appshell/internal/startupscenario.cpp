@@ -34,6 +34,8 @@ using namespace mu::appshell;
 
 static const muse::Uri NOTATION_PAGE_URI("musescore://notation");
 static const muse::Uri HOME_PAGE_URI("musescore://home");
+//! parity overlay (item 7d): as the desktop's startupscenario.cpp
+static const muse::UriQuery FIRST_LAUNCH_SETUP_URI("musescore://firstLaunchSetup?floating=true");
 
 //! parity overlay (item 2i1): the page the app starts on, as the desktop's startupPageUri(): the Home page, but the
 //! score's page when a score is opened at once. The page's own start (NOTAVIA_PAGE_STARTUP) is the desktop's command
@@ -125,6 +127,11 @@ void StartupScenario::runAfterSplashScreen()
             onStartupPageOpened(modeType);
         }
 
+        //! parity overlay (item 7d): after the startup page and its action, as the desktop's onStartupPageOpened ends
+        //! (showStartupDialogsIfNeed); also when the page starts the app for a file or File > New, as the desktop does
+        //! for a file on its command line
+        showStartupDialogsIfNeed();
+
         async::Async::call(this, [this, opened]() {
             muse::async::Channel<Uri> mut = opened;
             mut.disconnect(this);
@@ -153,6 +160,18 @@ void StartupScenario::onStartupPageOpened(StartupModeType modeType)
         const project::ProjectFile file(configuration()->startupScorePath());
         dispatcher()->dispatch("file-open", ActionData::make_arg2<QUrl, QString>(file.url, file.displayNameOverride));
     } break;
+    }
+}
+
+//! parity overlay (item 7d): the desktop's showStartupDialogsIfNeed, for what the web has of it: "Getting started"
+//! (FirstLaunchSetupDialog) while the first start's setup has not been completed. The rest of the desktop's is not
+//! on the web: the update checks it waits for and the update dialog (no updater, item 2e2c2), the welcome dialog
+//! (hidden, item 2e2c2) and MuseSampler's status (no MuseSampler, the exception "MuseSounds e Muse Sampler").
+void StartupScenario::showStartupDialogsIfNeed()
+{
+    if (!configuration()->hasCompletedFirstLaunchSetup()) {
+        LOGI() << "[first launch] Getting started";
+        interactive()->open(FIRST_LAUNCH_SETUP_URI);
     }
 }
 
