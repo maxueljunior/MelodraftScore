@@ -9,9 +9,11 @@
 // for the language the app will pick, so a visit downloads one language and not all of them.
 //
 // The choice is the one LanguagesService::effectiveLanguageCode makes; the system's languages are
-// the browser's (navigator.languages), as Qt for WebAssembly gives them to QLocale::system().
+// the browser's (navigator.languages), as Qt for WebAssembly gives them to QLocale::system(), with the
+// forms that QLocale::uiLanguages() adds to them (qtlocale.js, item 7f: Safari's ["de-DE"] is German).
 
 import { KEPT_DIRS, STORAGE_PREFIX } from "./keptfiles.js";
+import { systemUiLanguages } from "./qtlocale.js";
 
 export const LOCALE_DIR = "/files/share/locale";
 export const LANGUAGE_RESOURCE_NAMES = ["musescore", "instruments"];
@@ -74,7 +76,8 @@ export function effectiveLanguageCode(languageCode, languages, systemLanguages) 
     };
 
     if (code === "" || code === SYSTEM_LANGUAGE_CODE) {
-        for (const system of systemLanguages ?? []) {
+        // QLocale::system().uiLanguages(): the browser's languages, with the forms Qt adds to each (item 7f)
+        for (const system of systemUiLanguages(systemLanguages ?? [])) {
             let c = String(system).replace(/-/g, "_");
             if (c === "sv_SE") {
                 c = "sv"; // Swedish (Modern) over Swedish (Traditional), as the app prefers

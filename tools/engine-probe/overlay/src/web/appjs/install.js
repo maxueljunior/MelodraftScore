@@ -50,6 +50,8 @@ copyFile(HERE+"/distr/exportfiles.js", OUTPUT_DIR+"/distr/exportfiles.js"); // p
 copyFile(HERE+"/distr/printscore.js", OUTPUT_DIR+"/distr/printscore.js"); // parity overlay: File > Print
 copyFile(HERE+"/distr/keybase.js", OUTPUT_DIR+"/distr/keybase.js"); // parity overlay: Shift+<symbol> shortcuts
 copyFile(HERE+"/distr/localefiles.js", OUTPUT_DIR+"/distr/localefiles.js"); // parity overlay: translations
+copyFile(HERE+"/distr/qtlocale.js", OUTPUT_DIR+"/distr/qtlocale.js"); // parity overlay (item 7f): Qt's uiLanguages() for localefiles.js
+copyFile(HERE+"/distr/qtlocaledata.js", OUTPUT_DIR+"/distr/qtlocaledata.js"); // parity overlay (item 7f): Qt's locale tables
 copyFile(HERE+"/distr/fullscreen.js", OUTPUT_DIR+"/distr/fullscreen.js"); // parity overlay: View > Full screen
 copyFile(HERE+"/distr/touchinput.js", OUTPUT_DIR+"/distr/touchinput.js"); // parity overlay: touch screens (item 2f4)
 copyFile(HERE+"/distr/glcontexts.js", OUTPUT_DIR+"/distr/glcontexts.js"); // parity overlay: lost WebGL contexts (item 4d)
