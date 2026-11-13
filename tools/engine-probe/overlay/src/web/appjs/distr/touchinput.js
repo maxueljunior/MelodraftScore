@@ -382,3 +382,49 @@ export function installBackAsEscape(win, doc, hasScore) {
   });
   return { armed: () => armed };
 }
+
+// 6. The dialogs' title bars (item 7a, the dialogs on a tablet). Qt for WebAssembly draws each window's title bar
+//    itself, in the page (a <div> in its shadow root, qwasmwindownonclientarea.cpp), with its own CSS
+//    (qwasmcssstyle.cpp): 22 px high, the close button 18 by 18 with a 10 px cross, and the title in 'Lucida
+//    Grande' (a serif where the font is missing, as on Android and Windows). The app's scale factor doesn't reach
+//    it, so on a tablet every dialog had a close button of 18 px, the smallest target of the app, and a title bar
+//    of 22 px to drag the dialog by. On a touch screen it gets a finger's size: 44 px high (40 and Qt's 4 below),
+//    the buttons 44 px wide with a 16 px cross, and the title in the page's sans-serif at 16 px. Qt measures a
+//    window's frame from the page each time it places it (QWasmWindow::frameMargins), so the dialogs are placed
+//    with the taller bar. The CSS goes into Qt's shadow root after Qt's own (the same selectors, later wins); a
+//    desktop with a mouse keeps Qt's own bar.
+export const TOUCH_TITLE_BAR_CSS = `
+.title-bar { height: 40px; padding-bottom: 4px; }
+.title-bar .image-button { height: 40px; }
+.title-bar .image-button.action-button { width: 44px; }
+.title-bar .image-button img { width: 16px; height: 16px; background-size: 16px 16px; }
+.title-bar .window-name { font-family: system-ui, sans-serif; font-size: 16px; }
+`;
+export const TOUCH_TITLE_BAR_STYLE_ID = 'notavia-touch-title-bars';
+
+// Puts the CSS into a shadow root, once
+export function addTitleBarStyle(root, doc, css = TOUCH_TITLE_BAR_CSS) {
+  if (!root || root.getElementById?.(TOUCH_TITLE_BAR_STYLE_ID) || root.querySelector?.(`#${TOUCH_TITLE_BAR_STYLE_ID}`)) return false;
+  const style = doc.createElement('style');
+  style.id = TOUCH_TITLE_BAR_STYLE_ID;
+  style.textContent = css;
+  root.appendChild(style);
+  return true;
+}
+
+// Qt attaches its shadow root to a <div> it puts in the page's container (qwasmscreen.cpp) when the app starts,
+// and appends its own style there at once: the page looks for it every 50 ms until it is there (the first dialog
+// comes much later), for a minute at most
+export function installTouchTitleBars(win, doc, container, css = TOUCH_TITLE_BAR_CSS) {
+  let tries = 0;
+  const look = () => {
+    const host = [...(container?.children ?? [])].find((el) => el.shadowRoot);
+    if (host) {
+      addTitleBarStyle(host.shadowRoot, doc, css);
+      console.log('[js] dialogs\' title bars: at a finger\'s size');
+      return;
+    }
+    if (++tries < 1200) win.setTimeout(look, 50);
+  };
+  look();
+}

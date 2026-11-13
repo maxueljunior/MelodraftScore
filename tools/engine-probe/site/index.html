@@ -75,7 +75,7 @@
       import { installKeyBase } from './distr/keybase.js';
       import { installFullScreen } from './distr/fullscreen.js';
       import { installWebGLContexts } from './distr/glcontexts.js';
-      import { AUDIO_START_EVENTS, installBackAsEscape, installSoftKeyboard, isAudioStartGesture, qtEnvironment, touchBarShownOf, touchScaleOf, turnUprightHintOf } from './distr/touchinput.js';
+      import { AUDIO_START_EVENTS, installBackAsEscape, installSoftKeyboard, installTouchTitleBars, isAudioStartGesture, qtEnvironment, touchBarShownOf, touchScaleOf, turnUprightHintOf } from './distr/touchinput.js';
 
       // The WebGL contexts of Qt's windows (glcontexts.js): those of windows that are gone are released (Chrome keeps
       // 16 per page, 8 on Android, and drops the oldest, the main window), and one the browser loses is asked back
@@ -117,6 +117,9 @@
       const screen = document.querySelector('#screen');
       const addSoundFontButton = document.querySelector('#add-sound-font');
       const openKeptButton = document.querySelector('#open-kept');
+      // Item 7a (touch): the dialogs' title bars, which Qt draws in the page at its own size, at a finger's size
+      // (44 px high, a close button of 44); with the larger targets of item 2f4 only, as the rest of the touch size
+      if (touchScale !== 1) installTouchTitleBars(window, document, screen);
       const READY_TEXT = 'Ready. Open a score, or drop one here.';
 
       // Item 4d: what the page does when the browser loses the app's graphics (the GPU process ended, on a tablet)

@@ -43,4 +43,8 @@ export const FIELD_HEIGHT: number;
 export const DRAG_DISTANCE: number;
 export function isDrag(down: [number, number] | undefined, up: [number, number]): boolean;
 export function isTapOnField(tap: [number, number], fieldTopLeft: [number, number]): boolean;
+export const TOUCH_TITLE_BAR_CSS: string;
+export const TOUCH_TITLE_BAR_STYLE_ID: string;
+export function addTitleBarStyle(root: any, doc: any, css?: string): boolean;
+export function installTouchTitleBars(win: any, doc: any, container: any, css?: string): void;
 export function installBackAsEscape(win: any, doc: any, hasScore: () => boolean): { armed: () => boolean };

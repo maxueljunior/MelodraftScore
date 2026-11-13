@@ -466,12 +466,16 @@ async function flow(name) {
   }
   const bar = await s.page.evaluate(() => [...document.querySelectorAll('#bar button')].filter((b) => b.offsetParent).map((b) => b.offsetHeight));
   check(label("the page bar's buttons are 44 px high"), bar.length > 0 && bar.every((h) => h >= 44), bar.join(', '));
-  const start = await s.shot('01-start');
-  const keyH = runLength(start, d.barKey, true);
-  const [undoX, undoY] = barKey('Redo');
-  const rows = d.barY2 ? 'two rows (the letters, then the arrows, Esc, Undo and Redo)' : 'one row';
-  check(label(`the touch bar is on ${rows}, its keys 44 px or more high`), dark(start, [0, d.barY - 10, W / 3, d.barY + 10]) > 100 && dark(start, [undoX - 20, undoY - 10, undoX + 20, undoY + 10]) > 20 && keyH >= 44,
-    `key ${keyH} px`);
+  await s.shot('01-start');
+  // The touch bar is checked once the score is there (below): since item 2i1 the app starts on the Home page,
+  // which has no touch bar (the check was made here until then)
+  const touchBarCheck = (img) => {
+    const keyH = runLength(img, d.barKey, true);
+    const [undoX, undoY] = barKey('Redo');
+    const rows = d.barY2 ? 'two rows (the letters, then the arrows, Esc, Undo and Redo)' : 'one row';
+    check(label(`the touch bar is on ${rows}, its keys 44 px or more high`), dark(img, [0, d.barY - 10, W / 3, d.barY + 10]) > 100 && dark(img, [undoX - 20, undoY - 10, undoX + 20, undoY + 10]) > 20 && keyH >= 44,
+      `key ${keyH} px`);
+  };
 
   // 1. File > New: the New score dialog
   await s.tap(d.file);
@@ -502,7 +506,7 @@ async function flow(name) {
   w = await s.windows();
   const status = await s.page.locator('#status').textContent();
   check(label('Done creates the score'), w.length === 1 && status === 'Tablet test', `${status}, ${w.length} windows`);
-  await s.shot('05-score');
+  touchBarCheck(await s.shot('05-score'));
 
   // 2. Notes: the first measure, note input, a quarter, C D E F on the touch bar, Esc
   await s.tap(d.firstRest, 800);
