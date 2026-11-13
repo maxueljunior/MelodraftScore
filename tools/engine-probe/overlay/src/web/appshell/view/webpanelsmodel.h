@@ -49,6 +49,8 @@ class WebPanelsModel : public QObject, public muse::Contextable, public muse::as
     Q_PROPERTY(bool isPlaybackToolBarOpen READ isPlaybackToolBarOpen NOTIFY openChanged)
     //! parity overlay (item 2f3, touch): the panel the left drawer's button shows first
     Q_PROPERTY(QString drawerCurrent READ drawerCurrent NOTIFY openChanged)
+    //! parity overlay (item 7e, touch): the tabs the drawer opens with, a button each at the score's edge
+    Q_PROPERTY(QStringList drawerTabs READ drawerTabs NOTIFY openChanged)
     //! parity overlay (item 2f7a): History, at the right of the score
     Q_PROPERTY(bool isHistoryOpen READ isHistoryOpen NOTIFY openChanged)
     //! parity overlay (item 2f7b): the Navigator and the Braille panel, which the score view shows, as the
@@ -81,6 +83,7 @@ public:
     bool isNoteInputBarOpen() const;
     bool isPlaybackToolBarOpen() const;
     QString drawerCurrent() const;
+    QStringList drawerTabs() const;
     bool isHistoryOpen() const;
     bool isNavigatorVisible() const;
     bool isBraillePanelVisible() const;
@@ -99,6 +102,11 @@ public:
     //! parity overlay (item 2f3, touch): the drawers of narrow screens (see WebPanelsState)
     Q_INVOKABLE void closeLeftPanelsAsDrawer();
     Q_INVOKABLE void reopenLeftPanelsAsDrawer();
+    //! parity overlay (item 7e, touch): the drawer opened on the tab whose button was tapped
+    Q_INVOKABLE void reopenLeftPanelsAsDrawerOn(const QString& name);
+    //! parity overlay (item 7e, touch): the drawer's "Add/remove instruments" button, the desktop's action
+    //! "instruments" (the I key, and Add > New instrument in the Layout panel)
+    Q_INVOKABLE void addInstruments();
     //! A screen that became wide again: the panels the drawer closed open again
     Q_INVOKABLE void reopenLeftPanelsClosedAsDrawer();
     Q_INVOKABLE void closePanel(const QString& name);

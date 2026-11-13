@@ -460,23 +460,97 @@ Item {
 
     //! parity overlay (item 2f3, touch): the drawer's button, at the score's left edge while the left
     //! panels are closed on a narrow screen; it opens them again as the drawer closed them.
-    FlatButton {
-        id: drawerButton
+    //! parity overlay (item 7e, an exception the user accepted): a button for each of the drawer's tabs, as the
+    //! desktop shows the frame's tabs (Palettes, Layout, Properties) beside the score at all times. Before, one
+    //! button showed the current tab only, and Layout, where the desktop adds an instrument (Add > New
+    //! instrument), was out of sight until the drawer was open on another tab. Each opens the drawer on its own
+    //! tab; the current one keeps the arrow, and with Palettes current (the default) it is where and as the one
+    //! button was. On a touch screen (where the touch bar is: there may be no keyboard for the I key), with a score
+    //! open, "Add/remove instruments" follows them: the desktop's action "instruments", the one I dispatches.
+    //! The buttons wrap onto more rows where they don't fit (a phone upright), leaving 48 px of the score.
+    Flow {
+        id: drawerButtons
 
         anchors.left: parent.left
         anchors.top: notationView.top
         anchors.topMargin: 40
+        width: Math.max(0, notationView.width - 48)
         z: 3
 
+        spacing: 4
         visible: root.narrow && !leftPanel.visible
 
-        orientation: Qt.Horizontal
-        icon: IconCode.SMALL_ARROW_RIGHT
-        text: leftPanel.panelTitle(panelsModel.drawerCurrent)
+        //! For the checks (keys/instruments-check.mjs): the buttons shown, in the window's logical pixels
+        function report() {
+            if (!visible) {
+                return
+            }
 
-        onClicked: {
-            panelsModel.reopenLeftPanelsAsDrawer()
+            var shown = []
+            for (var i = 0; i < children.length; ++i) {
+                var button = children[i]
+                if (!button.buttonName || !button.visible) {
+                    continue
+                }
+
+                var p = button.mapToItem(null, 0, 0)
+                shown.push({ name: button.buttonName, text: button.text, current: button.icon === IconCode.SMALL_ARROW_RIGHT,
+                             x: Math.round(p.x), y: Math.round(p.y), width: Math.round(button.width), height: Math.round(button.height) })
+            }
+
+            console.info("drawer buttons: " + JSON.stringify(shown))
         }
+
+        onPositioningComplete: Qt.callLater(report)
+        onVisibleChanged: Qt.callLater(report)
+
+        Repeater {
+            model: panelsModel.drawerTabs
+
+            FlatButton {
+                required property string modelData
+                readonly property string buttonName: modelData
+
+                orientation: Qt.Horizontal
+                icon: modelData === panelsModel.drawerCurrent ? IconCode.SMALL_ARROW_RIGHT : IconCode.NONE
+                text: leftPanel.panelTitle(modelData)
+                //! As wide as their names, as the one with the arrow (a text button alone is at least 132 wide)
+                margins: 12
+                minWidth: 24
+
+                onClicked: {
+                    panelsModel.reopenLeftPanelsAsDrawerOn(modelData)
+                }
+            }
+        }
+
+        FlatButton {
+            readonly property string buttonName: "addInstruments"
+
+            visible: touchBar.isOpen && panelsModel.hasNotation
+
+            orientation: Qt.Horizontal
+            icon: IconCode.PLUS
+            text: qsTrc("action", "Add/remove instruments")
+
+            onClicked: {
+                panelsModel.addInstruments()
+            }
+        }
+    }
+
+    //! parity overlay (item 7e): the left panels, in the app's log, for the checks (keys/instruments-check.mjs)
+    Connections {
+        target: panelsModel
+
+        function onOpenChanged() {
+            Qt.callLater(root.reportLeftPanels)
+        }
+    }
+
+    function reportLeftPanels() {
+        console.info("left panels: " + panelsModel.leftTabs.join(",") + ", current: " + panelsModel.leftCurrent
+                     + ", drawer open: " + root.leftDrawerOpen)
     }
 
     //! NOTE The desktop's horizontal panels, at the bottom across the whole window. The web shell has

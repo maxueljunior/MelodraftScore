@@ -25,6 +25,7 @@
 #include "../internal/webpanelsstate.h"
 
 #include "async/async.h"
+#include "log.h"
 
 using namespace mu::appshell;
 using namespace mu::notation;
@@ -100,6 +101,22 @@ void WebPanelsModel::closeLeftPanelsAsDrawer()
 void WebPanelsModel::reopenLeftPanelsAsDrawer()
 {
     WebPanelsState::instance().reopenLeftPanelsAsDrawer();
+}
+
+QStringList WebPanelsModel::drawerTabs() const
+{
+    return WebPanelsState::instance().drawerTabs();
+}
+
+void WebPanelsModel::reopenLeftPanelsAsDrawerOn(const QString& name)
+{
+    WebPanelsState::instance().reopenLeftPanelsAsDrawerOn(name);
+}
+
+void WebPanelsModel::addInstruments()
+{
+    LOGI() << "drawer buttons: Add/remove instruments";
+    dispatcher()->dispatch("instruments");
 }
 
 void WebPanelsModel::reopenLeftPanelsClosedAsDrawer()

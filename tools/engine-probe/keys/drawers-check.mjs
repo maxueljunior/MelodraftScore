@@ -47,7 +47,8 @@ const DEVICES = {
 
 // Places, in CSS pixels, the same on every screen (the app lays out from the top left)
 const LAYOUT_TAB = [100, 158, 145, 176]; // "Layout" in the left frame's tab bar (empty with the frame closed)
-const DRAWER_BUTTON = [50, 204]; // the drawer's button at the score's left edge
+const DRAWER_BUTTON = [50, 204]; // the drawer's button at the score's left edge (Palettes', the first, since item 7e)
+const DRAWER_LAYOUT_BUTTON = [120, 204]; // item 7e: the Layout tab's button, after Palettes', with Layout current
 const LEFT_TABS = [0, 150, 300, 190]; // the left frame's tab bar
 const NOTE_INPUT_ROW = [0, 112, 0, 148]; // x2 is the screen's width
 const TOP_ROW = [0, 72, 0, 100];
@@ -188,7 +189,8 @@ try {
     const closed = await s.shot('04-closed-by-tap');
     check('phone: a tap on the score closes the drawer', !frameOpen(closed) && Math.abs(brightness(closed, 350, 600) - brightness(start, 350, 600)) < 10);
     check('phone: that tap selected nothing', blue(closed, [100, 340, 393, 800]) === 0, `${blue(closed, [100, 340, 393, 800])} blue pixels`);
-    await s.tap(DRAWER_BUTTON);
+    // Since item 7e the drawer has a button for each of its tabs; Layout's, with the arrow, after Palettes'
+    await s.tap(DRAWER_LAYOUT_BUTTON);
     const reopened = await s.shot('05-reopened');
     check('phone: the button opens the same tabs again, Layout current', same(layout, reopened, LEFT_TABS));
     await s.tap([350, 500]);

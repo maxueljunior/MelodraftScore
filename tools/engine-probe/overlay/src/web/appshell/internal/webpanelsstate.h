@@ -250,6 +250,26 @@ public:
     //! The panel the drawer's button shows first
     QString drawerCurrent() const { return m_drawerTabs.isEmpty() ? QString(PALETTES_PANEL_NAME) : m_drawerCurrent; }
 
+    //! parity overlay (item 7e, touch): the tabs the drawer opens with, one button each at the score's edge
+    QStringList drawerTabs() const { return m_drawerTabs.isEmpty() ? defaultLeftTabs() : m_drawerTabs; }
+
+    //! The drawer opened on one of its tabs (item 7e: a tap on that tab's button)
+    void reopenLeftPanelsAsDrawerOn(const QString& name)
+    {
+        if (!m_leftTabs.isEmpty()) {
+            return;
+        }
+
+        if (drawerTabs().contains(name)) {
+            m_drawerCurrent = name;
+            if (m_drawerTabs.isEmpty()) {
+                m_drawerTabs = defaultLeftTabs();
+            }
+        }
+
+        reopenLeftPanelsAsDrawer();
+    }
+
     //! parity overlay (item 2f2): View > Full screen (F11). On the desktop the main window keeps this
     //! (MainWindowBridge::isFullScreen); on the web the window is the browser's, and the page tells the
     //! app when the browser enters or leaves full screen (fullscreen.js), also when the user leaves it

@@ -530,7 +530,7 @@ Fonte: `src/framework/audio/main/internal/audiouiactions.cpp`
 
 Fonte: `src/instrumentsscene/internal/instrumentsuiactions.cpp`
 
-- [x] `instruments` Add/remove instruments… — só WebAssembly (item 5a: pelo Layout > Add > New instrument, adicionar e remover, e Replace instrument no painel, com os mesmos cliques na janela do app real; o `.mscx` salvo é igual ao dele; a tecla I não foi testada)
+- [x] `instruments` Add/remove instruments… — só WebAssembly (item 5a: pelo Layout > Add > New instrument, adicionar e remover, e Replace instrument no painel, com os mesmos cliques na janela do app real; o `.mscx` salvo é igual ao dele; item 7e: a tecla I abre "Add or remove instruments" no app real e na web, e numa tela de toque estreita o botão "Add/remove instruments" junto aos botões da gaveta abre o mesmo diálogo, `keys/instruments-check.mjs`)
 - [x] `change-instrument` Select instrument… — só WebAssembly (item 5c: o `.mscx` igual ao do app real; o Select instrument… do menu de contexto)
 
 ## Paletas (6)

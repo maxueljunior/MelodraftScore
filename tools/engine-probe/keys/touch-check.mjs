@@ -205,7 +205,8 @@ try {
     await s.swipe([246, 404], [246, 254]); // from B4, up
     const scrolled = await s.shot('03-swipe-from-B');
     check('phone: a drag from a note that is not selected scrolls the score', differs(tapped, scrolled, [20, 220, 370, 800]) > 2000 && blue(scrolled, [120, 220, 393, 280]) > 20);
-    await s.swipe([246, 254], [246, 404]);
+    // Since item 7e the drawer's buttons (Palettes, Layout, Properties) lie over 246,254: back from under them
+    await s.swipe([350, 300], [350, 450]);
     const back = await s.shot('04-swipe-back');
     check('phone: dragged back, the score is where it was', differs(tapped, back, [20, 220, 370, 800]) < 200, `${differs(tapped, back, [20, 220, 370, 800])} pixels differ`);
 
