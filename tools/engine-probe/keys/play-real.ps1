@@ -12,6 +12,8 @@
 #   click:<x>,<y>     a left click at window coordinates (physical pixels); sclick:<x>,<y> with Shift held
 #   dblclick:<x>,<y>  a double click; rclick:<x>,<y> a right click; move:<x>,<y> the pointer only (to open a submenu)
 #   wheel:<x>,<y>:<delta>[:ctrl|shift]  the mouse wheel turned there (120 is one notch away from the user), with a key held
+#   pen:<x>,<y>  penhold:<x>,<y>[,<ms>]  penright:<x>,<y> (the side button held)  pendrag:<x1>,<y1>:<x2>,<y2>  penhover:<x>,<y>
+#   penaway:<x>,<y>  a pen (item 7c), through the system's pen injection (InjectSyntheticPointerInput), as a tablet's pen
 #   wait:<ms>  shot:<name>  frames:<name>:<ms>:<every ms>  mark:<label>
 #   screen:<name>     a picture of the whole screen, and the window in front (for dialogs of the system)
 #   uia:<name>        the texts of the app's text fields as UI Automation gives them (uia-text.ps1), in <name>.uia.txt
@@ -72,6 +74,37 @@ public static class P{
  public static void RClick(IntPtr h,int x,int y){RECT r;GetWindowRect(h,out r);SetCursorPos(r.L+x,r.T+y);System.Threading.Thread.Sleep(30);mouse_event(8,0,0,0,IntPtr.Zero);mouse_event(16,0,0,0,IntPtr.Zero);}
  public static void Move(IntPtr h,int x,int y){RECT r;GetWindowRect(h,out r);SetCursorPos(r.L+x,r.T+y);}
  public static void Wheel(IntPtr h,int x,int y,int d){RECT r;GetWindowRect(h,out r);SetCursorPos(r.L+x,r.T+y);System.Threading.Thread.Sleep(80);mouse_event(0x800u,0,0,unchecked((uint)d),IntPtr.Zero);}
+ [DllImport("user32.dll",SetLastError=true)]public static extern IntPtr CreateSyntheticPointerDevice(uint type,uint max,uint mode);
+ [DllImport("user32.dll",SetLastError=true)]public static extern bool InjectSyntheticPointerInput(IntPtr dev,byte[] info,uint count);
+ static IntPtr pen=IntPtr.Zero;
+ // Item 7c: a pen through the system's pointer injection (a synthetic pen device, as a tablet's pen sends
+ // WM_POINTER messages). POINTER_TYPE_INFO with a POINTER_PEN_INFO, laid out by hand (x64: 152 bytes).
+ // flags: POINTER_FLAG_INRANGE 0x2, INCONTACT 0x4, FIRSTBUTTON 0x10, SECONDBUTTON 0x20, DOWN 0x10000, UPDATE 0x20000, UP 0x40000
+ public static void PenAt(IntPtr h,int x,int y,uint flags,uint penFlags,int change){
+  if(pen==IntPtr.Zero){pen=CreateSyntheticPointerDevice(3,1,1);if(pen==IntPtr.Zero)throw new Exception("CreateSyntheticPointerDevice failed: "+Marshal.GetLastWin32Error());}
+  RECT r;GetWindowRect(h,out r);
+  var b=new byte[152];
+  Action<int,uint> u=(o,v)=>BitConverter.GetBytes(v).CopyTo(b,o);
+  u(0,3);u(8,3);u(8+12,flags);u(8+32,(uint)(r.L+x));u(8+36,(uint)(r.T+y));u(8+88,(uint)change);
+  u(8+96,penFlags);u(8+100,1u);u(8+104,(flags&0x4)!=0?512u:0u);
+  if(!InjectSyntheticPointerInput(pen,b,1))throw new Exception("InjectSyntheticPointerInput failed: "+Marshal.GetLastWin32Error());
+ }
+ public static void PenTap(IntPtr h,int x,int y,int holdMs,bool barrel){
+  uint pf=barrel?1u:0u;uint btn=barrel?0x20u:0x10u;
+  for(int i=0;i<3;i++){PenAt(h,x,y,0x2|0x20000,pf,0);System.Threading.Thread.Sleep(16);}
+  PenAt(h,x,y,0x2|0x4|btn|0x10000,pf,barrel?3:1);
+  for(int t=0;t<holdMs;t+=16){System.Threading.Thread.Sleep(16);PenAt(h,x,y,0x2|0x4|btn|0x20000,pf,0);}
+  PenAt(h,x,y,0x2|0x40000,pf,barrel?4:2);System.Threading.Thread.Sleep(16);
+  PenAt(h,x,y,0x2|0x20000,0,0);
+ }
+ public static void PenDrag(IntPtr h,int x1,int y1,int x2,int y2){
+  for(int i=0;i<3;i++){PenAt(h,x1,y1,0x2|0x20000,0,0);System.Threading.Thread.Sleep(16);}
+  PenAt(h,x1,y1,0x2|0x4|0x10|0x10000,0,1);
+  for(int i=1;i<=20;i++){System.Threading.Thread.Sleep(16);PenAt(h,x1+(x2-x1)*i/20,y1+(y2-y1)*i/20,0x2|0x4|0x10|0x20000,0,0);}
+  PenAt(h,x2,y2,0x2|0x40000,0,2);System.Threading.Thread.Sleep(16);PenAt(h,x2,y2,0x2|0x20000,0,0);
+ }
+ public static void PenHover(IntPtr h,int x,int y){for(int i=0;i<4;i++){PenAt(h,x,y+i,0x2|0x20000,0,0);System.Threading.Thread.Sleep(16);}}
+ public static void PenAway(IntPtr h,int x,int y){PenAt(h,x,y,0x20000,0,0);}
  public static void Shot(IntPtr h,string path){RECT r;GetWindowRect(h,out r);int w=r.R-r.L,ht=r.B-r.T;using(var b=new Bitmap(w,ht)){using(var g=Graphics.FromImage(b))g.CopyFromScreen(r.L,r.T,0,0,new Size(w,ht));b.Save(path,ImageFormat.Png);}}
 }
 "@
@@ -238,6 +271,13 @@ try {
         [P]::Down(0x10, $false); [P]::Click($window, [int]$x, [int]$y); Start-Sleep -Milliseconds 30; [P]::Up(0x10, $false)
         [void]$log.Add(@{ step = $step; t = $t })
       }
+      # Item 7c: a pen, through the system's pen injection (window coordinates, physical pixels)
+      'pen' { Guard; $x, $y = $arg -split ','; $t = & $now; [P]::PenTap($window, [int]$x, [int]$y, 60, $false); [void]$log.Add(@{ step = $step; t = $t }) }
+      'penhold' { Guard; $x, $y, $ms = $arg -split ','; if (-not $ms) { $ms = 1500 }; $t = & $now; [P]::PenTap($window, [int]$x, [int]$y, [int]$ms, $false); [void]$log.Add(@{ step = $step; t = $t }) }
+      'penright' { Guard; $x, $y = $arg -split ','; $t = & $now; [P]::PenTap($window, [int]$x, [int]$y, 60, $true); [void]$log.Add(@{ step = $step; t = $t }) }
+      'pendrag' { Guard; $a, $b = $arg -split ':'; $x1, $y1 = $a -split ','; $x2, $y2 = $b -split ','; $t = & $now; [P]::PenDrag($window, [int]$x1, [int]$y1, [int]$x2, [int]$y2); [void]$log.Add(@{ step = $step; t = $t }) }
+      'penhover' { Guard; $x, $y = $arg -split ','; $t = & $now; [P]::PenHover($window, [int]$x, [int]$y); [void]$log.Add(@{ step = $step; t = $t }) }
+      'penaway' { $x, $y = $arg -split ','; [P]::PenAway($window, [int]$x, [int]$y) }
       'wait' { Start-Sleep -Milliseconds ([int]$arg) }
       'shot' { $t = & $now; [P]::Shot($window, "$dir\$arg.png"); [void]$log.Add(@{ step = $step; t = $t; file = "$arg.png" }) }
       'frames' {

@@ -41,6 +41,7 @@
 #include "internal/shiftedkeyshortcuts.h"
 #include "internal/touchlongpress.h"
 #include "internal/webdialogfit.h"
+#include "internal/webpeninput.h"
 #include "internal/webtouchtargets.h"
 #include "internal/webworkspacelayout.h"
 
@@ -186,6 +187,10 @@ void AppShellContext::onInit(const muse::IApplication::RunMode&)
     // parity overlay (item 7a2): a widget dialog larger than the page fits it, and its content scrolls
     m_webDialogFit = std::make_shared<WebDialogFit>();
     qApp->installEventFilter(m_webDialogFit.get());
+
+    // parity overlay (item 7c): a pen is the mouse, at its place also with the touch scale
+    m_webPenInput = std::make_shared<WebPenInput>();
+    qApp->installEventFilter(m_webPenInput.get());
 
     // parity overlay (item 7a4): on a touch screen, the widget dialogs' check boxes, radio buttons and number fields
     // at a finger's size

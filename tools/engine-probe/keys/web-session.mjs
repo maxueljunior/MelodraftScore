@@ -13,6 +13,8 @@
 //   swipe:<x1>,<y1>:<x2>,<y2> (one finger)  slide:<x1>,<y1>:<x2>,<y2> (one finger, held still before lifting: no flick)  pinch:<x>,<y>:<from>:<to> (two fingers, the distance between them)
 //   pan2:<x1>,<y1>:<x2>,<y2> (two fingers moved together)  focus (what has the keyboard focus, for the on-screen keyboard)
 //   ime:<text> (text as an on-screen keyboard sends it, without key presses)
+// Pen steps (item 7c, Chrome only), sent as a pen's pointer events (pen-input.mjs): pen:<x>,<y> (a tap of the tip)
+//   penhold:<x>,<y>[,<ms>]  pendrag:<x1>,<y1>:<x2>,<y2>  penhover:<x>,<y> (held over the screen)  penright:<x>,<y> (a tap with the side button)
 // With no save picker, Ctrl+S ends in a download, which save: keeps as <name>.mscz.
 // Item 4c: ENGINE=webkit runs the steps in Playwright's WebKit (Safari's engine, its Windows build) instead of
 // Chrome; PLATFORM=mac also gives the page a Mac's user agent and navigator.platform ("MacIntel", what Safari
@@ -24,6 +26,7 @@
 import { chromium, webkit } from '@playwright/test';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { penInput } from './pen-input.mjs';
 
 const dir = resolve(process.argv[2] ?? '.cache/web-session');
 const stepsFile = process.argv[3] && resolve(process.argv[3]);
@@ -104,6 +107,7 @@ async function touchMove(from, to, steps = 12, stepMs = 16, holdMs = 0) {
   await touch('touchEnd', []);
 }
 const nums = (text) => text.split(',').map(Number);
+const pen = cdp ? penInput(cdp, page) : null;
 await page.goto(`http://localhost:8091/${process.env.QUERY ? `?${process.env.QUERY}` : ''}`, { waitUntil: 'commit' });
 await page.locator('#open:not([disabled])').waitFor({ timeout: 180_000 });
 await page.waitForTimeout(1500);
@@ -167,7 +171,18 @@ for (;;) {
         const [x, y] = nums(c);
         const half = (d) => Number(d) / 2;
         await touchMove([[x - half(from), y], [x + half(from), y]], [[x - half(to), y], [x + half(to), y]], 16);
-      } else if (kind === 'ime') {
+      } else if (kind === 'pen') {
+        // Item 7c: a pen (Apple Pencil, S Pen), as DevTools sends one: pointer events with pointerType "pen"
+        await pen.tap(nums(arg));
+      } else if (kind === 'penhold') {
+        const [x, y, ms = 800] = nums(arg);
+        await pen.tap([x, y], ms);
+      } else if (kind === 'penright') await pen.tap(nums(arg), 60, 'right');
+      else if (kind === 'pendrag') {
+        const [a, b] = arg.split(':').map(nums);
+        await pen.drag(a, b);
+      } else if (kind === 'penhover') await pen.hover(nums(arg));
+      else if (kind === 'ime') {
         // Text as an on-screen keyboard sends it: input events on the focused element, no key presses.
         if (cdp) await cdp.send('Input.insertText', { text: arg });
         else await page.keyboard.insertText(arg);
