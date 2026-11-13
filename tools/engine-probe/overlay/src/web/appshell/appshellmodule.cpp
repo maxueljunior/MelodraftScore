@@ -24,11 +24,14 @@
 
 #include <qqml.h>
 #include <QCoreApplication>
+#include <QQmlContext>
+#include <QQmlEngine>
 
 #include "modularity/ioc.h"
 
 #include "ui/iuiactionsregister.h"
 #include "ui/iinteractiveuriregister.h"
+#include "ui/iuiengine.h"
 
 #include "internal/applicationuiactions.h"
 #include "internal/applicationactioncontroller.h"
@@ -38,6 +41,7 @@
 #include "internal/shiftedkeyshortcuts.h"
 #include "internal/touchlongpress.h"
 #include "internal/webdialogfit.h"
+#include "internal/webtouchtargets.h"
 #include "internal/webworkspacelayout.h"
 
 #include "view/maintoolbarmodel.h"
@@ -128,6 +132,14 @@ void AppShellModule::onAllInited(const IApplication::RunMode& mode)
     //! parity overlay (item 2f6): the open panels kept in the workspace. After every module's init, as the
     //! desktop's UiModule reads the workspace's layouts (UiConfiguration::load) only then.
     WebWorkspaceLayout::instance().init();
+
+    //! parity overlay (item 7a4): a finger's target in logical px (44 CSS px at the touch scale), or 0 on a desktop
+    //! screen, for the QML components that make their targets that large on a touch screen (CheckBox.qml,
+    //! RoundedRadioButton.qml, IncrementalPropertyControl.qml). Before any QML is loaded, as the ui module's "ui".
+    auto uiEngine = ioc()->resolve<IUiEngine>(moduleName());
+    if (uiEngine && uiEngine->qmlEngine()) {
+        uiEngine->qmlEngine()->rootContext()->setContextProperty("webTouchTarget", WebTouchTargets::touchTarget());
+    }
 }
 
 void AppShellModule::onDeinit()
@@ -174,4 +186,11 @@ void AppShellContext::onInit(const muse::IApplication::RunMode&)
     // parity overlay (item 7a2): a widget dialog larger than the page fits it, and its content scrolls
     m_webDialogFit = std::make_shared<WebDialogFit>();
     qApp->installEventFilter(m_webDialogFit.get());
+
+    // parity overlay (item 7a4): on a touch screen, the widget dialogs' check boxes, radio buttons and number fields
+    // at a finger's size
+    if (WebTouchTargets::isTouchScreen()) {
+        m_webTouchTargets = std::make_shared<WebTouchTargets>();
+        qApp->installEventFilter(m_webTouchTargets.get());
+    }
 }

@@ -23,6 +23,8 @@
 //! parity overlay (item 2i4 of docs/PARIDADE.md): the desktop's HomePage/PluginsPage.qml at the tag, unchanged, for the
 //! web shell's Home page (HomeFrame.qml): the Plugins section, with its search, its category list, "Reload plugins" and
 //! the plugins (Muse.Extensions' ExtensionsListPanel).
+//! Item 7a4: on a page narrower than the top row (an iPad upright, narrower than the desktop's smallest window), the
+//! title goes above the search and the category list, which share the row; on a wider page, the tag's row.
 
 import QtQuick
 import QtQuick.Layouts
@@ -80,6 +82,21 @@ FocusScope {
 
         spacing: 24
 
+        //! parity overlay (item 7a4): whether the tag's row, with the title, the search and the category list
+        //! (220 px each), is wider than the page
+        readonly property bool webNarrow: width < webTitle.implicitWidth + 12 + 220 + 12 + 220
+
+        //! parity overlay (item 7a4): the title on its own row, above the others, on a narrow page
+        StyledTextLabel {
+            id: webTitle
+            width: parent.width
+            visible: topLayout.webNarrow
+
+            text: qsTrc("appshell", "Plugins")
+            font: ui.theme.titleBoldFont
+            horizontalAlignment: Text.AlignLeft
+        }
+
         RowLayout {
             width: parent.width
 
@@ -88,6 +105,8 @@ FocusScope {
             StyledTextLabel {
                 id: pageTitle
                 Layout.fillWidth: true
+                //! parity overlay (item 7a4): above, on a narrow page
+                visible: !topLayout.webNarrow
 
                 text: qsTrc("appshell", "Plugins")
                 font: ui.theme.titleBoldFont
@@ -97,7 +116,8 @@ FocusScope {
             SearchField {
                 id: searchField
 
-                Layout.preferredWidth: 220
+                //! parity overlay (item 7a4): the search and the category list share a narrow page's row
+                Layout.preferredWidth: topLayout.webNarrow ? Math.floor((topLayout.width - 12) / 2) : 220
 
                 navigation.name: "PluginsSearch"
                 navigation.panel: navTopPanel
@@ -113,6 +133,8 @@ FocusScope {
                 id: categoryDropdown
 
                 width: searchField.width
+                //! parity overlay (item 7a4): as wide as the search, on a narrow page (the tag's -1 elsewhere)
+                Layout.preferredWidth: topLayout.webNarrow ? searchField.width : -1
 
                 navigation.name: "CategoryDropdown"
                 navigation.panel: navTopPanel

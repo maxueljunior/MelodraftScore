@@ -27,6 +27,8 @@ target_sources(appshell PRIVATE
     internal/touchlongpress.h
     internal/webdialogfit.cpp
     internal/webdialogfit.h
+    internal/webtouchtargets.cpp
+    internal/webtouchtargets.h
     view/appmenumodel.cpp
     view/maintoolbarmodel.cpp
     view/maintoolbarmodel.h
