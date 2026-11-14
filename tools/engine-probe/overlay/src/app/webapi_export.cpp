@@ -24,6 +24,10 @@
 
 #include <emscripten.h>
 
+#include <string>
+
+#include <QCoreApplication>
+
 using namespace mu::appjs;
 
 extern "C" {
@@ -95,5 +99,16 @@ EMSCRIPTEN_KEEPALIVE
 void saveScoreFolder(const char* from, const char* to, const char* mode)
 {
     WebApi::instance()->saveScoreFolder(std::string(from), std::string(to), std::string(mode));
+}
+
+// parity overlay (item 7f2): a text of the app in the app's language, for the page (distr/pagetexts.js, appText): the
+// names of the file types of the browser's open and save pickers, which the desktop's dialogs show translated
+// (muse::trc, which is QCoreApplication::translate). The result lasts until the next call.
+EMSCRIPTEN_KEEPALIVE
+const char* parityTranslate(const char* context, const char* text)
+{
+    static std::string translated;
+    translated = QCoreApplication::translate(context, text).toStdString();
+    return translated.c_str();
 }
 }

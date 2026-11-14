@@ -11,6 +11,8 @@
 // where the user picked: one file through the browser's save picker, several into a folder from the
 // browser's folder picker, with the desktop's names. A browser without pickers downloads them.
 
+import { englishText } from './pagetexts.js';
+
 export const EXPORT_PICKER_ID = 'export-score';
 
 // The answers of the desktop's "File already exists" question (exportprojectscenario.cpp)
@@ -229,32 +231,35 @@ export function createAppFileSaver({ win = globalThis, download, typesOf, startI
     return { save };
 }
 
-// The page's status line after a file of the app was saved
-export function appFileStatus(result) {
+// The page's status line after a file of the app was saved. t: the page's texts (pagetexts.js), English by default
+export function appFileStatus(result, t = englishText) {
     if (result.written) {
-        return `Saved ${result.written}`;
+        return t('saved', result.written);
     }
     if (result.downloaded) {
-        return `Downloaded ${result.downloaded}`;
+        return t('downloaded', result.downloaded);
     }
     if (result.failed) {
-        return `Could not save ${result.failed}`;
+        return t('couldNotSave', result.failed);
     }
     return '';
 }
 
 // The page's status line after an export
-export function exportStatus(result) {
+export function exportStatus(result, t = englishText) {
     if (result.failed.length) {
-        return `Could not export ${result.failed.join(', ')}`;
+        return t('couldNotExportNames', result.failed.join(', '));
     }
     if (result.downloaded.length) {
-        return result.downloaded.length === 1 ? `Downloaded ${result.downloaded[0]}` : `Downloaded ${result.downloaded.length} files`;
+        return result.downloaded.length === 1 ? t('downloaded', result.downloaded[0]) : t('downloadedFiles', result.downloaded.length);
     }
     if (!result.written.length) {
-        return result.skipped.length ? 'Nothing exported: every file was skipped' : 'Nothing exported';
+        return result.skipped.length ? t('nothingExportedSkipped') : t('nothingExported');
     }
-    const where = result.folder ? ` to ${result.folder}` : '';
-    const skipped = result.skipped.length ? `, skipped ${result.skipped.length}` : '';
-    return result.written.length === 1 ? `Exported ${result.written[0]}${where}${skipped}` : `Exported ${result.written.length} files${where}${skipped}`;
+    const one = result.written.length === 1;
+    const what = one ? result.written[0] : result.written.length;
+    const done = result.folder
+        ? t(one ? 'exportedTo' : 'exportedFilesTo', what, result.folder)
+        : t(one ? 'exported' : 'exportedFiles', what);
+    return result.skipped.length ? t('withSkipped', done, result.skipped.length) : done;
 }

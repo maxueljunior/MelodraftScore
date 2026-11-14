@@ -469,14 +469,19 @@ export function barScrollStep(clientWidth) {
   return Math.max(clientWidth / 2, clientWidth - 2 * (BAR_HINT_WIDTH + BAR_HINT_FADE));
 }
 
-export function installBarScrollHints(win, doc, bar) {
+// t: the page's texts (pagetexts.js, item 7f2), for the chevrons' names; English without it
+const BAR_HINT_NAMES = { scrollLeft: 'Scroll the bar left', scrollRight: 'Scroll the bar right' };
+
+export function installBarScrollHints(win, doc, bar, t = (id) => BAR_HINT_NAMES[id]) {
   if (!bar) return null;
   const make = (side, after) => {
     const button = doc.createElement('button');
     button.type = 'button';
     button.className = `bar-hint bar-hint-${side}`;
     button.hidden = true;
-    button.setAttribute('aria-label', side === 'left' ? 'Scroll the bar left' : 'Scroll the bar right');
+    const name = side === 'left' ? 'scrollLeft' : 'scrollRight';
+    button.setAttribute('aria-label', t(name));
+    button.dataset.label = name; // translated again once the page's texts are there (pagetexts.js, translateElements)
     button.textContent = side === 'left' ? '‹' : '›';
     button.addEventListener('mousedown', (event) => event.preventDefault());
     button.addEventListener('click', () => {

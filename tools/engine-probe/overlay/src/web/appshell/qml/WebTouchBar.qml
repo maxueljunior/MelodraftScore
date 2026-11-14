@@ -50,11 +50,14 @@ Rectangle {
     ]
 
     //! The browser gives no text for these keys (QWasm's KeyEvent drops a key name longer than one character)
+    //! Item 7f2: the keys' names (what a screen reader says) in the app's language: the arrows and Esc by Qt's own names
+    //! of the keys (QKeySequence's, context "QShortcut", which the desktop's Preferences > Shortcuts shows), Undo and
+    //! Redo by the app's names of the actions (context "action", as its Undo and Redo buttons). Esc's label stays "Esc".
     readonly property var arrowKeys: [
-        { name: "Left", icon: IconCode.ARROW_LEFT, key: Qt.Key_Left },
-        { name: "Up", icon: IconCode.ARROW_UP, key: Qt.Key_Up },
-        { name: "Down", icon: IconCode.ARROW_DOWN, key: Qt.Key_Down },
-        { name: "Right", icon: IconCode.ARROW_RIGHT, key: Qt.Key_Right }
+        { name: qsTranslate("QShortcut", "Left"), icon: IconCode.ARROW_LEFT, key: Qt.Key_Left },
+        { name: qsTranslate("QShortcut", "Up"), icon: IconCode.ARROW_UP, key: Qt.Key_Up },
+        { name: qsTranslate("QShortcut", "Down"), icon: IconCode.ARROW_DOWN, key: Qt.Key_Down },
+        { name: qsTranslate("QShortcut", "Right"), icon: IconCode.ARROW_RIGHT, key: Qt.Key_Right }
     ]
 
     //! Ctrl+Z: Qt's Control, which is Command on a Mac or an iPad, as for the keyboard's.
@@ -63,9 +66,9 @@ Rectangle {
     //! desktop app's "redo" (std key Redo, shortcuts.xml) on every system: Windows has Ctrl+Y too, a Mac
     //! (Command+Shift+Z) and Linux have only this one.
     readonly property var otherKeys: [
-        { label: "Esc", name: "Esc", key: Qt.Key_Escape, wide: true },
-        { name: "Undo", icon: IconCode.UNDO, key: Qt.Key_Z, modifiers: Qt.ControlModifier, text: "z" },
-        { name: "Redo", icon: IconCode.REDO, key: Qt.Key_Z, modifiers: Qt.ControlModifier | Qt.ShiftModifier, text: "Z" }
+        { label: "Esc", name: qsTranslate("QShortcut", "Esc"), key: Qt.Key_Escape, wide: true },
+        { name: qsTrc("action", "Undo"), icon: IconCode.UNDO, key: Qt.Key_Z, modifiers: Qt.ControlModifier, text: "z" },
+        { name: qsTrc("action", "Redo"), icon: IconCode.REDO, key: Qt.Key_Z, modifiers: Qt.ControlModifier | Qt.ShiftModifier, text: "Z" }
     ]
 
     readonly property int keyCount: letterKeys.length + arrowKeys.length + otherKeys.length

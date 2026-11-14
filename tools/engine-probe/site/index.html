@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="texts-pending">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, height=device-height, user-scalable=0">
@@ -11,6 +11,8 @@
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <style>
+      /* Item 7f2: the bar's texts are shown once they are in the app's language (pagetexts.js), not in English first */
+      html.texts-pending #bar > :not(#brand) { visibility: hidden; }
       html, body { padding: 0; margin: 0; overflow: hidden; height: 100%; font: 14px system-ui, sans-serif; }
       /* Item 4c: the bar's buttons in the page's font; a button doesn't inherit it, and WebKit's own default
          for a button is a serif one in Playwright's WebKit (Chrome's is the system's sans-serif). */
@@ -21,11 +23,11 @@
       #source { margin-left: auto; color: #555; }
       #screen { width: 100%; height: calc(100% - 40px); }
       /* Item 2f3 (touch): narrower than the desktop app's smallest window, the bar scrolls sideways
-         on one line instead of wrapping its buttons and texts onto two or three. */
-      @media (max-width: 1049px) {
-        #bar { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
-        #bar > * { flex-shrink: 0; white-space: nowrap; }
-      }
+         on one line instead of wrapping its buttons and texts onto two or three. Item 7f2: at any width, since
+         its texts are in the app's language: in German, Russian or Malayalam they don't fit at 1050 px, or even
+         at 1280, and wrapped onto two lines out of the bar's 40 px. English fits from 1050 px, as before. */
+      #bar { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+      #bar > * { flex-shrink: 0; white-space: nowrap; }
       /* Item 2f4 (touch): on a touch screen the app is drawn larger (touchinput.js), and so is this bar:
          buttons of 36 px in a bar of 44, and no callout or magnifier on a held finger (iOS). */
       html.touch-ui #bar { height: 44px; }
@@ -58,18 +60,18 @@
   <body>
     <div id="bar">
       <span id="brand"><img src="icon.svg" alt="" width="22" height="22">Notavia</span>
-      <span id="turn-upright" role="status" hidden>Turn the phone upright: sideways the score has little room.</span>
-      <span id="rescue-text" class="rescue" role="alert" hidden>The browser stopped drawing the app.</span>
-      <button id="rescue-save" class="rescue" type="button" hidden>Save the score</button>
-      <button id="rescue-reload" class="rescue" type="button" hidden>Load the page again</button>
-      <button id="open" type="button" disabled>Open score</button>
+      <span id="turn-upright" role="status" data-text="turnUpright" hidden>Turn the phone upright: sideways the score has little room.</span>
+      <span id="rescue-text" class="rescue" role="alert" data-text="graphicsGone" hidden>The browser stopped drawing the app.</span>
+      <button id="rescue-save" class="rescue" type="button" data-text="saveTheScore" hidden>Save the score</button>
+      <button id="rescue-reload" class="rescue" type="button" data-text="loadPageAgain" hidden>Load the page again</button>
+      <button id="open" type="button" data-text="openScore" disabled>Open score</button>
       <button id="open-kept" type="button" hidden></button>
       <button id="export-place" type="button" hidden></button>
       <input id="file" type="file" hidden>
-      <button id="add-sound-font" type="button" disabled>Add SoundFont</button>
+      <button id="add-sound-font" type="button" data-text="addSoundFont" disabled>Add SoundFont</button>
       <input id="sound-font-file" type="file" accept=".sf2,.sf3" hidden>
-      <span id="status" role="status">Loading...</span>
-      <a id="source" href="source.html" target="_blank">Source code and licenses (GPL-3.0). Built from MuseScore Studio; not affiliated with Muse Group.</a>
+      <span id="status" role="status" data-text="loading">Loading...</span>
+      <a id="source" href="source.html" target="_blank" data-text="sourceLink">Source code and licenses (GPL-3.0). Built from MuseScore Studio; not affiliated with Muse Group.</a>
     </div>
     <div id="screen"></div>
 
@@ -86,7 +88,29 @@
       import { installFullScreen } from './distr/fullscreen.js';
       import { firstLaunchEnvironment, firstLaunchSetupSkippedOf } from './distr/firstlaunch.js';
       import { installWebGLContexts } from './distr/glcontexts.js';
+      import { appText, englishText, loadPageTexts, translateElements } from './distr/pagetexts.js';
       import { AUDIO_START_EVENTS, installBackAsEscape, installBarScrollHints, installNoBrowserPan, installSoftKeyboard, installTouchTitleBars, isAudioStartGesture, qtEnvironment, touchBarShownOf, touchScaleOf, turnUprightHintOf } from './distr/touchinput.js';
+
+      // Item 7f2: the page's own texts (its bar, its messages, its notices), in the language the app picks: the one of
+      // Preferences > General, or the browser's by Qt's rule (pagetexts.js, with localefiles.js's choice). Downloaded
+      // while the page goes on; until then, and on any failure, English. t(id, ...args) is always the current one.
+      let t = englishText;
+      const pageTextsLoaded = loadPageTexts({
+        fetch: (url) => fetch(url),
+        storage: (() => {
+          try {
+            return localStorage;
+          } catch (e) {
+            return null;
+          }
+        })(),
+        systemLanguages: navigator.languages?.length ? navigator.languages : [navigator.language],
+      }).then((texts) => {
+        t = texts.t;
+        document.documentElement.lang = texts.lang;
+        translateElements(document, t, texts.dir);
+        console.log(`[js] page texts: ${texts.code || 'none'}${texts.errors.length ? ` (${texts.errors.join('; ')})` : ''}`);
+      }).catch((e) => console.warn('[js] page texts:', e)).finally(() => document.documentElement.classList.remove('texts-pending'));
 
       // The WebGL contexts of Qt's windows (glcontexts.js): those of windows that are gone are released (Chrome keeps
       // 16 per page, 8 on Android, and drops the oldest, the main window), and one the browser loses is asked back
@@ -119,7 +143,7 @@
       window.addEventListener('resize', showTurnUpright);
 
       // Item 7b: where the bar, scrolling sideways on a narrow or a touch screen, has more, a chevron says so and scrolls
-      installBarScrollHints(window, document, document.querySelector('#bar'));
+      installBarScrollHints(window, document, document.querySelector('#bar'), t);
 
       // Shortcuts of Shift and a symbol key (Shift+-, Shift+,): the app asks which character the last
       // key gives without Shift (keybase.js, item 5c). Before the app, so it sees every key.
@@ -137,7 +161,6 @@
       // Item 7a2 (touch): a quick drag of a finger is no fling of the page, which took the next tap without a click
       // (a dialog's close button did nothing after its content was moved); the app reads the pointer events only
       if (touchScale !== 1 || touchBar) installNoBrowserPan(window, screen);
-      const READY_TEXT = 'Ready. Open a score, or drop one here.';
 
       // Item 4d: what the page does when the browser loses the app's graphics (the GPU process ended, on a tablet)
       const rescue = [...document.querySelectorAll('#bar .rescue')];
@@ -240,15 +263,17 @@
         ['Uncompressed MuseScore folders (experimental)', ['.mscx']],
         ['MuseScore developer files', ['.mscs']],
       ];
+      // Item 7f2: the names in the app's language, as the desktop's dialog shows them (muse::trc("project", ...)): the
+      // app gives them (pagetexts.js, appText), so they are its own translations; English until it runs.
       const pickerTypes = (types) => types.map(([description, suffixes]) => ({
-        description,
+        description: appText(window.muapi?.Module, 'project', description),
         accept: { 'application/octet-stream': suffixes },
       }));
-      const SCORE_TYPES = pickerTypes(OPEN_TYPES);
+      const scoreTypes = () => pickerTypes(OPEN_TYPES);
       // The real app's Save dialog also offers "Uncompressed MuseScore folder (experimental)", a folder of files, which
       // a browser's save picker can't write. Item 2g: it is offered here too, as ".mscx" (a browser's type needs a
       // suffix), and when it is picked the page asks for the folder it goes in, with the folder picker (Chrome, Edge).
-      const SAVE_TYPES = pickerTypes([['MuseScore file', ['.mscz']], ...(window.showDirectoryPicker ? [[FOLDER_TYPE_NAME, ['.mscx']]] : [])]);
+      const saveTypes = () => pickerTypes([['MuseScore file', ['.mscz']], ...(window.showDirectoryPicker ? [[FOLDER_TYPE_NAME, ['.mscx']]] : [])]);
       file.accept = [...OPEN_TYPES[0][1], '.mscz~'].join(',');
 
       // Where the dialogs start. The real app opens in the folder it last opened from, and saves a
@@ -328,7 +353,7 @@
         if (!window.showOpenFilePicker) return pickWithInput();
         try {
           const [chosenHandle] = await window.showOpenFilePicker({
-            types: SCORE_TYPES, excludeAcceptAllOption: true, id: OPEN_PICKER_ID, startIn: 'documents',
+            types: scoreTypes(), excludeAcceptAllOption: true, id: OPEN_PICKER_ID, startIn: 'documents',
           });
           return { chosen: await chosenHandle.getFile(), chosenHandle };
         } catch (e) {
@@ -343,8 +368,8 @@
         if (!window.muapi?.Module?._hasOpenProject?.()) return false;
         const tab = window.open(window.location.href, '_blank');
         status.textContent = tab
-          ? 'Opened a new tab for the other score.'
-          : 'This tab already has a score. Open the other one in a new tab.';
+          ? t('openedTabForOther')
+          : t('tabHasScore');
         return true;
       }
 
@@ -424,16 +449,16 @@
       // handle Save writes to, or null), or null when it isn't opened (the reason in the status).
       async function openScoreFolderOf(chosen, chosenHandle) {
         const mainName = chosen.name;
-        const why = `${mainName} is part of a folder of files: the browser asks for that folder.`;
+        const why = t('folderAsks', mainName);
         const notInIt = (folderName) => {
-          status.textContent = `${mainName} is not in the folder ${folderName}`;
+          status.textContent = t('notInFolder', mainName, folderName);
           return null;
         };
         if (window.showDirectoryPicker) {
-          const dir = await withAClick(openKeptButton, `Open the folder of ${mainName}`, why,
+          const dir = await withAClick(openKeptButton, t('openFolderOf', mainName), why,
             () => window.showDirectoryPicker({ id: OPEN_PICKER_ID, mode: 'read', startIn: chosenHandle ?? 'documents' }));
           if (!dir) {
-            status.textContent = `Not opened: ${mainName} needs its folder`;
+            status.textContent = t('needsFolder', mainName);
             return null;
           }
           if (chosenHandle) {
@@ -449,9 +474,9 @@
         }
         const base = folderNameOf(mainName);
         if ('webkitdirectory' in HTMLInputElement.prototype) {
-          const list = await withAClick(openKeptButton, `Open the folder of ${mainName}`, why, pickFolderWithInput, { clickFirst: true });
+          const list = await withAClick(openKeptButton, t('openFolderOf', mainName), why, pickFolderWithInput, { clickFirst: true });
           if (!list) {
-            status.textContent = `Not opened: ${mainName} needs its folder`;
+            status.textContent = t('needsFolder', mainName);
             return null;
           }
           const read = await readScoreFolderFromInput(list, mainName);
@@ -470,7 +495,7 @@
       async function openScore(chosen, chosenHandle, knownPath = null) {
         if (!chosen) return;
         if (isScoreFolderName(chosen.name)) {
-          status.textContent = `Opening ${chosen.name}...`;
+          status.textContent = t('opening', chosen.name);
           try {
             const opened = await openScoreFolderOf(chosen, chosenHandle);
             if (!opened) return;
@@ -482,11 +507,11 @@
             if (opened.folder) await rememberForRecent(opened.path, opened.folder, await scoreInfo({ file: chosen, files: opened.files }).catch(() => null));
           } catch (e) {
             console.error(e);
-            status.textContent = `Could not open ${chosen.name}`;
+            status.textContent = t('couldNotOpen', chosen.name);
           }
           return;
         }
-        status.textContent = `Opening ${chosen.name}...`;
+        status.textContent = t('opening', chosen.name);
         try {
           const data = new Uint8Array(await chosen.arrayBuffer());
           const path = knownPath ?? (await pathFor(chosen, chosenHandle));
@@ -498,7 +523,7 @@
           await rememberForRecent(path, chosenHandle, await scoreInfo({ file: chosen, data }).catch(() => null));
         } catch (e) {
           console.error(e);
-          status.textContent = `Could not open ${chosen.name}`;
+          status.textContent = t('couldNotOpen', chosen.name);
         }
       }
 
@@ -518,7 +543,7 @@
         }
         if (!kept) {
           forgetRecent(path);
-          status.textContent = `Could not open ${name}`;
+          status.textContent = t('couldNotOpen', name);
           return;
         }
         const result = await readKeptFile(kept, { ask });
@@ -549,14 +574,14 @@
         if (result.error === 'missing') {
           keptScores.forget(path);
           forgetRecent(path);
-          status.textContent = `${name} is no longer there`;
+          status.textContent = t('noLongerThere', name);
         } else if (result.error === 'needs-click') {
-          openKeptButton.textContent = `Open ${name}`;
+          openKeptButton.textContent = t('openName', name);
           openKeptButton.onclick = () => openKept(path, { ask: true });
           openKeptButton.hidden = false;
-          status.textContent = 'The browser asks before opening this file again.';
+          status.textContent = t('asksBeforeOpening');
         } else {
-          status.textContent = `The browser did not allow opening ${name}`;
+          status.textContent = t('notAllowedOpening', name);
         }
       }
 
@@ -595,7 +620,7 @@
           // A score of a folder saves next to it: the browser can't start in the folder above a handle
           const startIn = handle?.kind === 'directory' ? undefined : (handle ?? 'documents');
           const target = await window.showSaveFilePicker({
-            suggestedName: name, types: SAVE_TYPES, excludeAcceptAllOption: true, id: SAVE_PICKER_ID, ...(startIn ? { startIn } : {}),
+            suggestedName: name, types: saveTypes(), excludeAcceptAllOption: true, id: SAVE_PICKER_ID, ...(startIn ? { startIn } : {}),
           });
           if (isScoreFolderName(target.name)) return { folderType: target };
           await writeTo(target, data);
@@ -633,8 +658,8 @@
       // { folder, path, folderName }, or null if not saved.
       async function saveAsFolder(picked, fromPath, mode) {
         const folderName = folderNameOf(picked.name);
-        const parent = await withAClick(savePlaceButton, `Choose where the folder ${folderName} goes`,
-          `${folderName} is saved as a folder of files: the browser asks where it goes.`,
+        const parent = await withAClick(savePlaceButton, t('chooseFolderPlace', folderName),
+          t('savedAsFolder', folderName),
           () => window.showDirectoryPicker({ id: SAVE_PICKER_ID, mode: 'readwrite', startIn: picked }));
         await removeEmptyPicked(picked);
         if (!parent) return null;
@@ -658,13 +683,13 @@
         if (folder) {
           const permission = await folder.queryPermission?.({ mode: 'readwrite' }) ?? 'granted';
           if (permission !== 'granted') {
-            const answer = await withAClick(savePlaceButton, `Save ${folderName}`, 'The browser asks before the page writes to the folder.',
+            const answer = await withAClick(savePlaceButton, t('saveName', folderName), t('asksBeforeWriting'),
               () => folder.requestPermission({ mode: 'readwrite' }));
             if (answer !== 'granted') return false;
           }
         } else if (window.showDirectoryPicker) {
-          const parent = await withAClick(savePlaceButton, `Choose where the folder ${folderName} goes`,
-            `${folderName} is saved as a folder of files: the browser asks where it goes.`,
+          const parent = await withAClick(savePlaceButton, t('chooseFolderPlace', folderName),
+            t('savedAsFolder', folderName),
             () => window.showDirectoryPicker({ id: SAVE_PICKER_ID, mode: 'readwrite', startIn: 'documents' }));
           if (!parent) return false;
           folder = await parent.getDirectoryHandle(folderName, { create: true });
@@ -672,12 +697,12 @@
           await rememberForRecent(path, folder);
         } else {
           download(zipFolder(files), `${folderName}.mscz`);
-          status.textContent = `Downloaded ${folderName}.mscz: this browser can't write a folder`;
+          status.textContent = t('downloadedNoFolder', `${folderName}.mscz`);
           return true;
         }
         await writeScoreFolder(folder, files);
         console.log(`[js] saved the folder ${folderName}: ${files.length} files`);
-        status.textContent = `Saved ${folderName}`;
+        status.textContent = t('saved', folderName);
         if (keptScores.has(path)) await rememberForRecent(path, folder, await writtenInfo(null, { files }));
         return true;
       }
@@ -691,7 +716,7 @@
             written = await saveFolderFiles(Array.from(files), path);
             if (!written) {
               if (keepsScore) window.muapi.Module._markProjectUnsaved();
-              status.textContent = 'Not saved';
+              status.textContent = t('notSaved');
             }
             return;
           }
@@ -699,7 +724,7 @@
           if (mode === 'save' && handle && handle.kind !== 'directory' && path === currentPath) {
             await writeTo(handle, data);
             written = true;
-            status.textContent = `Saved ${name}`;
+            status.textContent = t('saved', name);
             if (keptScores.has(path)) await rememberForRecent(path, handle, await writtenInfo(handle, { data }));
             return;
           }
@@ -716,7 +741,7 @@
                 showTitle(folderMainName(saved.folderName));
                 await rememberForRecent(saved.path, saved.folder, await writtenInfo(null, { files: saved.files }));
               }
-              status.textContent = `Saved ${saved.folderName}`;
+              status.textContent = t('saved', saved.folderName);
               return;
             }
             target = null;
@@ -724,7 +749,7 @@
           if (target === null) {
             // The app already counts this as saved, so bring back the unsaved mark.
             if (keepsScore) window.muapi.Module._markProjectUnsaved();
-            status.textContent = 'Not saved';
+            status.textContent = t('notSaved');
             return;
           }
 
@@ -745,11 +770,11 @@
             // The app lists the saved file in Open recent, as the desktop does
             if (handle) await rememberForRecent(savedPath, handle, await writtenInfo(handle, { data }));
           }
-          status.textContent = target === 'download' ? `Downloaded ${name}` : `Saved ${savedName}`;
+          status.textContent = target === 'download' ? t('downloaded', name) : t('saved', savedName);
         } catch (e) {
           console.error(e);
           if (keepsScore) window.muapi.Module._markProjectUnsaved();
-          status.textContent = `Could not save ${name}`;
+          status.textContent = t('couldNotSave', name);
         } finally {
           // File > Close and Quit wait for this before closing a score the user chose to save
           window.muapi?.Module?._pageSaveWritten?.(written ? 1 : 0);
@@ -772,7 +797,7 @@
           keptScoreInfo: (path) => keptScores.info(path),
           keptScoreThumbnail: (path) => keptScores.thumbnail(path),
           onLoaded: () => {
-            status.textContent = READY_TEXT;
+            status.textContent = t('ready');
             openButton.disabled = false;
             addSoundFontButton.disabled = false;
             // After the app's own start, as for a file given to the desktop app on its command line
@@ -783,7 +808,7 @@
             }, 500);
           },
           onExit: (exitData) => {
-            status.textContent = `The app stopped${exitData.text ? `: ${exitData.text}` : ''}`;
+            status.textContent = exitData.text ? t('appStoppedWith', exitData.text) : t('appStopped');
           },
         });
 
@@ -795,7 +820,7 @@
           if (!hasProject) {
             handle = null;
             currentPath = null;
-            status.textContent = READY_TEXT;
+            status.textContent = t('ready');
             return;
           }
           // A score the page opened keeps the file name it shows. One the app opened by itself (a recent
@@ -860,7 +885,7 @@
             url.searchParams.set('open', args[0]);
           }
           const tab = window.open(url.href, '_blank');
-          status.textContent = tab ? 'Opened a new tab.' : 'The browser blocked the new tab. Allow pop-ups for this site.';
+          status.textContent = tab ? t('openedTab') : t('tabBlocked');
         };
 
         // File > Export (exportfiles.js). The app asks where, while its Export dialog is open, during the
@@ -874,13 +899,13 @@
           askReplace: (name) => new Promise((resolve) => Module.askExportFileReplace(name, resolve)),
           // Chrome shows a picker only right after a click or a key press
           needsClick: (name, retry) => {
-            exportPlaceButton.textContent = `Choose where to export ${name}`;
+            exportPlaceButton.textContent = t('chooseExportPlace', name);
             exportPlaceButton.onclick = () => {
               exportPlaceButton.hidden = true;
               retry();
             };
             exportPlaceButton.hidden = false;
-            status.textContent = 'The browser asks for a click before it shows where to export.';
+            status.textContent = t('clickBeforeExport');
           },
         });
         Module.pickExportLocation = (request) => {
@@ -892,12 +917,12 @@
         };
         Module.writeExportedFiles = (files) => {
           console.log('[js] exported by the app:', files.map((f) => `${f.name} (${f.data.length} bytes)`).join(', '));
-          status.textContent = 'Exporting...';
+          status.textContent = t('exporting');
           exporter.write(files).then((result) => {
-            status.textContent = exportStatus(result);
+            status.textContent = exportStatus(result, t);
           }, (e) => {
             console.error(e);
-            status.textContent = 'Could not export';
+            status.textContent = t('couldNotExport');
           }).finally(focusScore);
         };
         // A file the app hands over to be saved where the user picks (exportfiles.js), during the click that asked for
@@ -908,13 +933,13 @@
           download,
           typesOf: pickerTypesOf,
           needsClick: (name, retry) => {
-            exportPlaceButton.textContent = `Choose where to save ${name}`;
+            exportPlaceButton.textContent = t('chooseSavePlace', name);
             exportPlaceButton.onclick = () => {
               exportPlaceButton.hidden = true;
               retry();
             };
             exportPlaceButton.hidden = false;
-            status.textContent = 'The browser asks for a click before it shows where to save.';
+            status.textContent = t('clickBeforeSave');
           },
         });
         Module.saveFileFromApp = (request) => {
@@ -922,7 +947,7 @@
           console.log(`[js] a file from the app to save: ${request.title}, ${request.data.length} bytes`);
           appFileSaver.save(request).then((result) => {
             console.log('[js] app file:', JSON.stringify(result));
-            const text = appFileStatus(result);
+            const text = appFileStatus(result, t);
             if (text) status.textContent = text;
           });
         };
@@ -940,7 +965,7 @@
         Module.printScorePdf = (data, docName, pageCount) => {
           console.log(`[js] print: ${docName}, ${pageCount} pages, ${data.length} bytes`);
           if (printer.print(data, docName) === 'download') {
-            status.textContent = `Downloaded ${printFileName(docName)}: this browser prints a PDF from its own viewer`;
+            status.textContent = t('downloadedPrint', printFileName(docName));
           }
           focusScore();
         };
@@ -967,7 +992,7 @@
 
         // Quit, once the app has closed the score. A page can close only a tab it opened itself.
         Module.onQuit = () => {
-          status.textContent = 'Closed. To quit, close this tab.';
+          status.textContent = t('closed');
           window.close();
         };
 
@@ -1058,7 +1083,7 @@
           if (isScoreFolderName(picked.chosen.name)) {
             const opened = await openScoreFolderOf(picked.chosen, picked.chosenHandle).catch((e) => {
               console.error(e);
-              status.textContent = `Could not open ${picked.chosen.name}`;
+              status.textContent = t('couldNotOpen', picked.chosen.name);
               return null;
             });
             if (!opened) {
@@ -1098,7 +1123,7 @@
         for (const type of AUDIO_START_EVENTS) window.addEventListener(type, startAudio, true);
       } catch (e) {
         console.error(e);
-        status.textContent = 'The app could not start. See the browser console.';
+        status.textContent = t('couldNotStart');
       }
 
       openButton.addEventListener('click', async () => {

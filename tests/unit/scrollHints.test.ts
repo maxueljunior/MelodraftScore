@@ -64,7 +64,7 @@ describe('the page bar\'s chevrons (item 7b)', () => {
 
   it('the page installs them, with a fade that takes no press', () => {
     const html = read('tools/engine-probe/site/index.html');
-    expect(html).toMatch(/installBarScrollHints\(window, document, document\.querySelector\('#bar'\)\)/);
+    expect(html).toMatch(/installBarScrollHints\(window, document, document\.querySelector\('#bar'\), t\)/);
     expect(html).toMatch(/\.bar-hint::before \{[^}]*pointer-events: none/);
     expect(html).toMatch(/html\.touch-ui \.bar-hint \{ height: 44px; \}/);
   });

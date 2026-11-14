@@ -20,14 +20,15 @@ describe('narrow screens (item 2f3)', () => {
     expect(read(`${QML}/NotationFrame.qml`)).toMatch(/mixerAsDrawer: narrow \|\| \(windowHeight > 0 && windowHeight < 500\)/);
   });
 
-  it('the page bar scrolls on one line below the same width', () => {
+  it('the page bar scrolls on one line below the same width, and since item 7f2 at any width', () => {
     const html = read('tools/engine-probe/site/index.html');
     const dom = new JSDOM(html);
     const css = [...dom.window.document.querySelectorAll('style')].map((s) => s.textContent).join('\n');
-    const media = css.match(/@media \(max-width: (\d+)px\) \{([\s\S]*?)\n\s*\}/);
-    expect(media?.[1]).toBe('1049');
-    expect(media?.[2]).toMatch(/#bar \{[^}]*overflow-x: auto/);
-    expect(media?.[2]).toMatch(/#bar > \* \{[^}]*flex-shrink: 0[^}]*white-space: nowrap/);
+    // Item 7f2: the bar's texts in another language don't fit at the desktop's widths either, so the rule has no
+    // media query any more (English fits from 1050 px, where nothing scrolls)
+    expect(css).not.toMatch(/@media \(max-width: \d+px\)/);
+    expect(css).toMatch(/\n\s*#bar \{ overflow-x: auto; overflow-y: hidden; scrollbar-width: none; \}/);
+    expect(css).toMatch(/\n\s*#bar > \* \{ flex-shrink: 0; white-space: nowrap; \}/);
   });
 
   it('the note input bar gets the room it has, as on the desktop', () => {

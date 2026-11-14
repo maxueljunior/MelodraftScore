@@ -77,8 +77,11 @@ check('the save picker is called while the key press still counts as a gesture',
   `activation ${save?.activation}, ${save?.error ?? 'no error'}: ${save?.message ?? ''}`);
 check('Chrome accepts the save picker options (no TypeError, no SecurityError)', save && !['TypeError', 'SecurityError'].includes(save.error),
   `${save?.error ?? 'no error'}`);
-check('the save picker suggests the score name and offers only "MuseScore file"', save?.options.suggestedName === 'human_tempo.mscz'
-  && save?.options.types.length === 1 && save?.options.types[0].description === 'MuseScore file');
+// Item 2g: in Chrome, which has the folder picker, also "Uncompressed MuseScore folder (experimental)", as the real app's
+// Save dialog (this check, older than 2g, still wanted "MuseScore file" alone)
+check('the save picker suggests the score name and offers the real app\'s types, "MuseScore file" first', save?.options.suggestedName === 'human_tempo.mscz'
+  && save?.options.types.map((type) => type.description).join(' | ') === 'MuseScore file | Uncompressed MuseScore folder (experimental)',
+  save?.options.types.map((type) => type.description).join(' | '));
 check('the page says the save was cancelled when the picker closes', await page.locator('#status').textContent() === 'Not saved',
   await page.locator('#status').textContent());
 

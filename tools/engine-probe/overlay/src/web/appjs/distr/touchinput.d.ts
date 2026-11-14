@@ -54,4 +54,4 @@ export const BAR_HINT_WIDTH: number;
 export const BAR_HINT_FADE: number;
 export function barScrollState(bar?: { scrollWidth?: number; clientWidth?: number; scrollLeft?: number }): { left: boolean; right: boolean };
 export function barScrollStep(clientWidth: number): number;
-export function installBarScrollHints(win: any, doc: any, bar: any): (() => void) | null;
+export function installBarScrollHints(win: any, doc: any, bar: any, t?: (id: string) => string): (() => void) | null;

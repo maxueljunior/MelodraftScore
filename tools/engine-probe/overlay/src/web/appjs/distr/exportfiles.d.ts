@@ -29,7 +29,7 @@ export function createExporter(options?: {
   write(files: { name: string; data: Uint8Array }[]): Promise<ExportResult>;
   abandon(): Promise<string | null>;
 };
-export function exportStatus(result: ExportResult): string;
+export function exportStatus(result: ExportResult, t?: (id: string, ...args: unknown[]) => string): string;
 export const APP_FILE_SAVE_ID: string;
 export interface AppFileRequest {
   title?: string;
@@ -50,4 +50,4 @@ export function createAppFileSaver(options: {
   startIn?: () => unknown;
   needsClick?: (name: string, retry: () => void, cancel: () => void) => void;
 }): { save(request: AppFileRequest): Promise<AppFileResult> };
-export function appFileStatus(result: AppFileResult): string;
+export function appFileStatus(result: AppFileResult, t?: (id: string, ...args: unknown[]) => string): string;
