@@ -75,9 +75,75 @@ export default {
   },
   privacy: {
     title: 'プライバシー | Notavia',
-    description: 'Notavia のウェブサイトにおけるプライバシーの扱い。',
+    description: 'Notavia のウェブサイトが記録すること：Google アナリティクスの Cookie に同意しない限り、何もありません。選択の変え方も説明します。',
     heading: 'プライバシー',
-    body: ['このサイトは Cookie を保存せず、アクセス解析も読み込みません。'],
+    lead: {
+      analytics: '同意がなければ、アクセス解析はしません。',
+      none: 'Cookie もアクセス解析もありません。',
+    },
+    facts: {
+      cookies: 'Cookie',
+      cookiesAnalytics: '同意した場合のみ',
+      cookiesNone: 'なし',
+      analytics: 'アクセス解析',
+      analyticsValue: '同意制',
+      analyticsNone: 'なし',
+      signUp: '登録',
+      signUpValue: '不要',
+      ads: '広告',
+      adsValue: 'なし',
+    },
+    choice: {
+      heading: 'あなたの選択',
+      body: [
+        '初めて訪れたとき、Google アナリティクスが Cookie を保存してよいかをバナーで尋ねます。「同意する」と「拒否する」は同じ大きさで、どの国でも、答える前に Google から何かを読み込むことはありません。',
+        '答えは Cookie ではなくブラウザのローカルストレージに保存され、どこにも送られません。このページか、各ページの下にある「Cookie の設定」から変更できます。同意した後に拒否すると、このサイトの Google アナリティクスの Cookie を削除します。',
+      ],
+      status: 'このブラウザでの選択：',
+      granted: '同意済み',
+      denied: '拒否済み',
+      none: 'まだ選択していません',
+      change: '選択を変更する',
+    },
+    analytics: {
+      heading: '同意した場合',
+      body: [
+        'このサイトは Google のサービスである Google アナリティクス 4 を読み込みます。ここで開いたページとその日時、どのサイトから来たか、言語、端末とブラウザの種類、そして Google が IP アドレスから推定するおおよその地域（国と都市）を記録します。Google アナリティクスは IP アドレスを記録・保存しません。',
+        '広告機能はオフです。Google シグナルと広告のパーソナライズは無効にしてあり、広告への同意も与えません。数字からわかるのは、何人が訪れ、どのページが読まれたかだけです。',
+      ],
+      cookies: 'このサイトで保存される Cookie：',
+      gaCookie: '同じブラウザからの訪問を見分けます。有効期限は 2 年。',
+      sessionCookie: '訪問の状態を保持します。有効期限は 2 年。',
+      google: 'Google のサービスを使うサイトの情報を Google がどう使うか',
+    },
+    declined: {
+      heading: '拒否した場合',
+      body: [
+        'Google からは何も読み込まず、Cookie も保存しません。サイトはそのまま使えます。',
+      ],
+    },
+    none: {
+      heading: 'Cookie なし',
+      body: [
+        'このサイトは Cookie を保存せず、アクセス解析も読み込みません。',
+      ],
+    },
+    rest: {
+      heading: 'ほかには何も',
+      body: [
+        'このサイトには登録もフォームも広告もありません。フォントと画像はほかの会社からではなく、このサイト自身から届きます。',
+        'このページはこのウェブサイトについてのものです。ここから開くアプリは、あなたのパソコンにある楽譜を扱います。楽譜はパソコンから開き、パソコンに保存されます。',
+      ],
+    },
+  },
+  consent: {
+    label: 'Cookie',
+    heading: 'この訪問を数えてもいいですか？',
+    body: '同意すると、Google アナリティクスが訪問数と読まれたページを数えるために Cookie を保存します。拒否すると、Google からは何も読み込みません。',
+    accept: '同意する',
+    decline: '拒否する',
+    more: 'プライバシー',
+    settings: 'Cookie の設定',
   },
   footer: {
     free: 'Notavia は無料のオープンソースです。登録も有料プランもありません。',

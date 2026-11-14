@@ -75,9 +75,75 @@ export default {
   },
   privacy: {
     title: 'Confidentialité | Notavia',
-    description: 'Comment le site de Notavia traite votre vie privée.',
+    description: 'Ce que le site de Notavia enregistre sur vous : rien, sauf si vous acceptez les cookies de Google Analytics. Comment changer votre choix.',
     heading: 'Confidentialité',
-    body: ['Ce site ne dépose aucun cookie et ne charge aucun outil de mesure d’audience.'],
+    lead: {
+      analytics: 'Aucune mesure d’audience sans votre accord.',
+      none: 'Ni cookies, ni mesure d’audience.',
+    },
+    facts: {
+      cookies: 'Cookies',
+      cookiesAnalytics: 'Si vous acceptez',
+      cookiesNone: 'Aucun',
+      analytics: 'Audience',
+      analyticsValue: 'Sur accord',
+      analyticsNone: 'Aucune',
+      signUp: 'Inscription',
+      signUpValue: 'Aucune',
+      ads: 'Publicité',
+      adsValue: 'Aucune',
+    },
+    choice: {
+      heading: 'Votre choix',
+      body: [
+        'Lors de votre première visite, un bandeau demande si Google Analytics peut déposer des cookies. Accepter et Refuser ont la même taille, et rien n’est chargé depuis Google avant votre réponse, dans aucun pays.',
+        'Votre réponse est gardée dans le stockage local du navigateur, pas dans un cookie, et n’est envoyée nulle part. Changez-la ici ou avec « Gérer les cookies », au pied de chaque page. Refuser après avoir accepté supprime les cookies de Google Analytics de ce site.',
+      ],
+      status: 'Dans ce navigateur, vous avez :',
+      granted: 'accepté',
+      denied: 'refusé',
+      none: 'pas encore choisi',
+      change: 'Changer votre choix',
+    },
+    analytics: {
+      heading: 'Si vous acceptez',
+      body: [
+        'Ce site charge Google Analytics 4, un service de Google. Il enregistre les pages que vous ouvrez ici et quand, le site qui vous a amené, votre langue, le type d’appareil et de navigateur, et une localisation approximative (pays et ville) que Google déduit de votre adresse IP. Google Analytics n’enregistre ni ne conserve les adresses IP.',
+        'La publicité est désactivée : les Google signals et la personnalisation des annonces sont coupés, et aucun consentement publicitaire n’est donné. Les chiffres montrent seulement combien de personnes viennent et quelles pages elles lisent.',
+      ],
+      cookies: 'Les cookies qu’il dépose sur ce site :',
+      gaCookie: 'Distingue les visites d’un même navigateur. Expire au bout de 2 ans.',
+      sessionCookie: 'Garde l’état de la visite. Expire au bout de 2 ans.',
+      google: 'Comment Google utilise les informations des sites qui utilisent ses services',
+    },
+    declined: {
+      heading: 'Si vous refusez',
+      body: [
+        'Rien n’est chargé depuis Google et aucun cookie n’est déposé. Le site fonctionne de la même façon.',
+      ],
+    },
+    none: {
+      heading: 'Aucun cookie',
+      body: [
+        'Ce site ne dépose aucun cookie et ne charge aucun outil de mesure d’audience.',
+      ],
+    },
+    rest: {
+      heading: 'Rien d’autre',
+      body: [
+        'Il n’y a ni inscription, ni formulaire, ni publicité sur ce site. Les polices et les images viennent du site lui-même, pas d’une autre entreprise.',
+        'Cette page concerne ce site. L’application qu’il ouvre travaille avec vos partitions sur votre propre ordinateur : elles s’ouvrent depuis lui et y sont enregistrées.',
+      ],
+    },
+  },
+  consent: {
+    label: 'Cookies',
+    heading: 'On compte cette visite ?',
+    body: 'Si vous acceptez, Google Analytics dépose des cookies pour compter les visites et les pages lues. Si vous refusez, rien n’est chargé depuis Google.',
+    accept: 'Accepter',
+    decline: 'Refuser',
+    more: 'Confidentialité',
+    settings: 'Gérer les cookies',
   },
   footer: {
     free: 'Notavia est gratuit et open source. Il n’y a ni inscription ni offre payante.',

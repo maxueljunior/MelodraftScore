@@ -1,0 +1,161 @@
+---
+// The cookie banner (task L7). Only rendered when PUBLIC_GA_ID is set (see Base.astro). Opt-in in every country:
+// Accept and Decline are the same size and weight, and nothing from Google loads before Accept.
+// Hidden until the script finds no stored choice, so a visitor who already answered never sees it flash.
+import { GA_ID } from '../config';
+import { localePath, t, type Locale } from '../i18n';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const c = t(locale).consent;
+---
+
+<section class="consent" data-consent data-ga-id={GA_ID} aria-labelledby="consent-heading" hidden>
+  <h2 class="consent__heading" id="consent-heading">{c.heading}</h2>
+  <p class="consent__body">
+    {c.body}{' '}
+    <a href={localePath(locale, 'privacy')}>{c.more}</a>
+  </p>
+  <div class="consent__choices">
+    <button type="button" class="consent__choice" data-consent-choice="granted">{c.accept}</button>
+    <button type="button" class="consent__choice" data-consent-choice="denied">{c.decline}</button>
+  </div>
+</section>
+
+<script>
+  import '../scripts/consent';
+</script>
+
+<style>
+  /* A small card laid on the page, in the insert's stock and ink. Not a modal: the page stays usable. */
+  .consent {
+    position: fixed;
+    right: clamp(12px, 2vw, 24px);
+    bottom: clamp(12px, 2vw, 24px);
+    z-index: 40;
+    width: min(392px, calc(100vw - 24px));
+    display: grid;
+    gap: 12px;
+    padding: 20px 20px 18px;
+    background: var(--card);
+    color: var(--ink);
+    border: 2px solid var(--ink);
+    box-shadow:
+      0 18px 40px rgb(11 18 17 / 0.24),
+      0 2px 6px rgb(11 18 17 / 0.14);
+    translate: 0 14px;
+    transition: translate 0.6s var(--ease-card);
+  }
+
+  .consent[hidden] {
+    display: none;
+  }
+
+  .consent.is-in {
+    translate: 0 0;
+  }
+
+  .consent__heading {
+    font-size: 30px;
+    line-height: 0.92;
+    font-weight: 900;
+    font-stretch: 62%;
+    text-transform: uppercase;
+    text-wrap: balance;
+    word-break: auto-phrase;
+  }
+
+  .consent__body {
+    font-size: 15px;
+    line-height: 1.45;
+    font-stretch: 104%;
+    text-wrap: pretty;
+  }
+
+  .consent__body a {
+    font-weight: 700;
+    color: var(--teal);
+  }
+
+  .consent__body a:hover {
+    color: var(--ink);
+  }
+
+  /* Two answers of exactly the same size and weight: neither is the "right" one. */
+  .consent__choices {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 4px;
+  }
+
+  .consent__choice {
+    min-height: 48px;
+    padding: 8px 12px;
+    border: 2px solid var(--ink);
+    border-radius: 0;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 20px;
+    line-height: 1;
+    font-weight: 900;
+    font-stretch: 70%;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition:
+      background-color 0.25s var(--ease-card),
+      color 0.25s var(--ease-card);
+  }
+
+  .consent__choice:hover {
+    background: var(--ink);
+    color: var(--card);
+  }
+
+  .consent__choice:active {
+    background: var(--ink-soft);
+    color: var(--card);
+  }
+
+  .consent__choice:focus-visible {
+    outline: 3px solid var(--teal);
+    outline-offset: 3px;
+  }
+
+  /* On a phone the card stays low and short, so the sticker above it can still be pressed. */
+  @media (max-width: 560px) {
+    .consent {
+      gap: 8px;
+      padding: 14px 16px 16px;
+    }
+
+    .consent__heading {
+      font-size: 24px;
+    }
+
+    .consent__body {
+      font-size: 14px;
+      line-height: 1.4;
+    }
+
+    .consent__choices {
+      margin-top: 2px;
+    }
+
+    .consent__choice {
+      min-height: 44px;
+      font-size: 18px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .consent,
+    .consent__choice {
+      transition: none;
+    }
+  }
+</style>

@@ -73,9 +73,75 @@ export default {
   },
   privacy: {
     title: '隐私 | Notavia',
-    description: 'Notavia 网站如何对待你的隐私。',
+    description: 'Notavia 网站会记录你的哪些信息：除非你接受 Google Analytics 的 Cookie，否则什么都不记录。以及如何更改你的选择。',
     heading: '隐私',
-    body: ['本网站不设置 Cookie，也不加载任何分析工具。'],
+    lead: {
+      analytics: '没有你的同意，就没有统计分析。',
+      none: '没有 Cookie，也没有统计分析。',
+    },
+    facts: {
+      cookies: 'Cookie',
+      cookiesAnalytics: '仅在你同意后',
+      cookiesNone: '无',
+      analytics: '统计分析',
+      analyticsValue: '需你同意',
+      analyticsNone: '无',
+      signUp: '注册',
+      signUpValue: '无需',
+      ads: '广告',
+      adsValue: '无',
+    },
+    choice: {
+      heading: '你的选择',
+      body: [
+        '第一次访问时，横幅会询问 Google Analytics 能否设置 Cookie。“接受”和“拒绝”一样大；在任何国家，你回答之前都不会从 Google 加载任何内容。',
+        '你的回答保存在浏览器的本地存储中，而不是 Cookie 里，也不会发送到任何地方。可以在这里或通过每页底部的“Cookie 设置”更改。接受之后再拒绝，会删除本网站上的 Google Analytics Cookie。',
+      ],
+      status: '你在此浏览器中的选择：',
+      granted: '已接受',
+      denied: '已拒绝',
+      none: '尚未选择',
+      change: '更改你的选择',
+    },
+    analytics: {
+      heading: '如果你接受',
+      body: [
+        '本网站会加载 Google 的服务 Google Analytics 4。它记录你在这里打开的页面及时间、你从哪个网站过来、你的语言、设备和浏览器的类型，以及 Google 根据你的 IP 地址推算出的大致位置（国家和城市）。Google Analytics 不会记录或存储 IP 地址。',
+        '广告功能已关闭：Google 信号和广告个性化均已停用，也不授予任何广告方面的同意。这些数字只显示有多少人访问、读了哪些页面。',
+      ],
+      cookies: '它在本网站设置的 Cookie：',
+      gaCookie: '区分来自同一浏览器的访问。2 年后过期。',
+      sessionCookie: '保存本次访问的状态。2 年后过期。',
+      google: 'Google 如何使用来自使用其服务的网站的信息',
+    },
+    declined: {
+      heading: '如果你拒绝',
+      body: [
+        '不会从 Google 加载任何内容，也不会设置 Cookie。网站照常使用。',
+      ],
+    },
+    none: {
+      heading: '没有 Cookie',
+      body: [
+        '本网站不设置 Cookie，也不加载任何分析工具。',
+      ],
+    },
+    rest: {
+      heading: '别无其他',
+      body: [
+        '本网站没有注册、没有表单，也没有广告。字体和图片都由本网站自己提供，而不是来自其他公司。',
+        '本页说明的是这个网站。它打开的应用在你自己的电脑上处理你的乐谱：乐谱从电脑打开，也保存回电脑。',
+      ],
+    },
+  },
+  consent: {
+    label: 'Cookie',
+    heading: '统计这次访问吗？',
+    body: '如果你接受，Google Analytics 会设置 Cookie 来统计访问次数和被阅读的页面。如果你拒绝，就不会从 Google 加载任何内容。',
+    accept: '接受',
+    decline: '拒绝',
+    more: '隐私',
+    settings: 'Cookie 设置',
   },
   footer: {
     free: 'Notavia 免费开源。无需注册，也没有付费方案。',

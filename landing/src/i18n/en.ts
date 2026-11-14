@@ -1,7 +1,8 @@
 // English is the reference: every other language must have exactly these keys (checked by `astro check`).
 // The home page copy is final English from task L5 (every claim checked against the "Estado" section of
 // docs/PARIDADE.md). The open-source page and the footer are final from task L6 (the required text of "Regras
-// fixas" in docs/LANDING.md); the privacy copy is still provisional (L7). Translations: L8.
+// fixas" in docs/LANDING.md). The privacy page and the cookie banner are final from task L7, and translated with
+// it, since consent has to be asked in the visitor's language. The rest of the translations: L8.
 const en = {
   langName: 'English',
   nav: {
@@ -195,11 +196,76 @@ const en = {
     },
     license: 'Read the GNU General Public License v3.0 (in English)',
   },
+  // The privacy page has two versions: with Analytics (PUBLIC_GA_ID set) and without it (no banner, no cookies).
   privacy: {
     title: 'Privacy | Notavia',
-    description: 'How the Notavia website handles your privacy.',
+    description:
+      'What the Notavia website records about you: nothing, unless you accept Google Analytics cookies. How to change your choice.',
     heading: 'Privacy',
-    body: ['This website does not set cookies and does not load analytics.'],
+    lead: {
+      analytics: 'No analytics unless you say yes.',
+      none: 'No cookies, no analytics.',
+    },
+    facts: {
+      cookies: 'Cookies',
+      cookiesAnalytics: 'If you accept',
+      cookiesNone: 'None',
+      analytics: 'Analytics',
+      analyticsValue: 'Opt-in',
+      analyticsNone: 'None',
+      signUp: 'Sign-up',
+      signUpValue: 'None',
+      ads: 'Ads',
+      adsValue: 'None',
+    },
+    choice: {
+      heading: 'Your choice',
+      body: [
+        'On your first visit, a banner asks whether Google Analytics may set cookies. Accept and Decline are the same size, and nothing is loaded from Google before you answer, in any country.',
+        'Your answer is kept in your browser’s local storage, not in a cookie, and is not sent anywhere. Change it here or with “Cookie settings” at the foot of every page. Declining after accepting deletes the Analytics cookies from this website.',
+      ],
+      status: 'Your choice in this browser:',
+      granted: 'accepted',
+      denied: 'declined',
+      none: 'not made yet',
+      change: 'Change your choice',
+    },
+    analytics: {
+      heading: 'If you accept',
+      body: [
+        'This website loads Google Analytics 4, a service of Google. It records the pages you open here and when, the site that sent you, your language, the kind of device and browser, and an approximate location (country and city) that Google works out from your IP address. Google Analytics does not log or store IP addresses.',
+        'Advertising is off: Google signals and ad personalization are switched off, and no consent for advertising is given. The numbers only show how many people visit and which pages they read.',
+      ],
+      cookies: 'The cookies it sets on this website:',
+      gaCookie: 'Tells visits from the same browser apart. Expires after 2 years.',
+      sessionCookie: 'Keeps the state of the visit. Expires after 2 years.',
+      google: 'How Google uses information from sites that use its services',
+    },
+    declined: {
+      heading: 'If you decline',
+      body: ['Nothing is loaded from Google and no cookie is set. The website works just the same.'],
+    },
+    none: {
+      heading: 'No cookies',
+      body: ['This website sets no cookies and loads no analytics.'],
+    },
+    rest: {
+      heading: 'Nothing else',
+      body: [
+        'There is no sign-up, no form and no advertising on this website. The fonts and images come from this website itself, not from another company.',
+        'This page is about this website. The app it opens works with your scores on your own computer: they open from it and save back to it.',
+      ],
+    },
+  },
+  // The cookie banner, only built when PUBLIC_GA_ID is set.
+  consent: {
+    label: 'Cookies',
+    heading: 'Count this visit?',
+    body: 'If you accept, Google Analytics sets cookies to count visits and the pages read. If you decline, nothing loads from Google.',
+    accept: 'Accept',
+    decline: 'Decline',
+    more: 'Privacy',
+    settings: 'Cookie settings',
   },
   footer: {
     free: 'Notavia is free and open source. There is no sign-up and no paid plan.',

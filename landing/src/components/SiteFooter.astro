@@ -1,7 +1,7 @@
 ---
 // The bottom of the back cover: catalogue number, the required notices (free, where it comes from, the license,
 // not affiliated, whose name MuseScore is), the links and the languages.
-import { GPL_URL, SOURCE_URL } from '../config';
+import { GA_ID, GPL_URL, SOURCE_URL } from '../config';
 import { LANG_TAGS, LOCALES, localePath, t, type Locale, type Page } from '../i18n';
 
 interface Props {
@@ -27,6 +27,15 @@ const dict = t(locale);
       <li><a href={GPL_URL} hreflang="en">{dict.footer.license}</a></li>
       <li><a href={localePath(locale, 'openSource')}>{dict.nav.openSource}</a></li>
       <li><a href={localePath(locale, 'privacy')}>{dict.nav.privacy}</a></li>
+      {
+        GA_ID && (
+          <li data-consent-wrap hidden>
+            <button type="button" class="site-footer__button" data-consent-open>
+              {dict.consent.settings}
+            </button>
+          </li>
+        )
+      }
     </ul>
     <nav class="site-footer__langs" aria-label={dict.nav.languages}>
       <ul>
@@ -112,6 +121,24 @@ const dict = t(locale);
   }
 
   .site-footer a:hover {
+    color: var(--yellow);
+  }
+
+  /* "Cookie settings" reopens the banner: a button, set like the links beside it. */
+  .site-footer__button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--paper);
+    font: inherit;
+    text-align: left;
+    text-decoration: underline;
+    text-decoration-thickness: 0.08em;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+  }
+
+  .site-footer__button:hover {
     color: var(--yellow);
   }
 

@@ -2,9 +2,10 @@
 import '@fontsource-variable/archivo/wdth.css';
 import '../styles/global.css';
 import archivoLatin from '@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2?url';
+import CookieConsent from '../components/CookieConsent.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteNav from '../components/SiteNav.astro';
-import { GPL_URL } from '../config';
+import { GA_ID, GPL_URL } from '../config';
 import {
   DEFAULT_LOCALE,
   LANG_TAGS,
@@ -99,6 +100,8 @@ const jsonLd = {
     </main>
 
     <SiteFooter locale={locale} page={page} />
+    {/* Without PUBLIC_GA_ID there is neither a cookie banner nor Analytics: nothing of it is even built. */}
+    {GA_ID && <CookieConsent locale={locale} />}
   </body>
 </html>
 
