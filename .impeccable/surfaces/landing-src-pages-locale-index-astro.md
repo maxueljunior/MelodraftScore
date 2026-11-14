@@ -33,7 +33,9 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 ## Unresolved
 
-- No celular o app ainda não funciona: o que o adesivo faz em telas de celular (abrir mesmo assim, com o aviso à vista, ou oferecer o link para abrir depois em um computador) ainda não foi decidido pelo usuário.
-- "Funciona em tablet" é afirmação do usuário: conferir no app antes de publicar.
-- A linha sobre a versão mais otimizada entra abaixo da primeira tela, discreta, como trabalho em andamento, sem data e sem promessa.
-- A fonte Archivo é servida pela própria landing (arquivos locais), não por um serviço externo.
+Nada em aberto. Resolvido desde a L2:
+
+- O adesivo no celular: "Abrir com aviso" (resposta do usuário na L5). O adesivo abre o app também no celular, e logo abaixo fica a frase de que o app funciona em computador e tablet e no celular ainda não.
+- "Funciona em tablet": conferido na L5 contra o item 4f da seção "Estado" de `docs/PARIDADE.md` (por simulação de toque, não num iPad de verdade).
+- A linha da versão mais otimizada está abaixo da primeira tela, discreta, sem data e sem promessa (L5).
+- A Archivo é servida pela própria landing (`@fontsource-variable/archivo`), sem serviço externo (L5).

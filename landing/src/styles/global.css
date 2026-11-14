@@ -23,15 +23,30 @@
 }
 
 /* Archivo has no Japanese or Chinese: the Latin words stay in Archivo, the rest falls to the system's gothic, which
-   is on the visitor's own computer (nothing is loaded from another company). */
+   is on the visitor's own computer (nothing is loaded from another company). The faces with a black weight (Hiragino
+   Sans W9, Noto Sans CJK Black) come first; Windows stops at Yu Gothic Bold. */
 :lang(ja) {
-  --font: 'Archivo Variable', 'Archivo', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic',
-    YuGothic, Meiryo, sans-serif;
+  --font: 'Archivo Variable', 'Archivo', 'Hiragino Sans', 'Noto Sans JP', 'Noto Sans CJK JP', 'Hiragino Kaku Gothic ProN',
+    'Yu Gothic', YuGothic, Meiryo, sans-serif;
 }
 
 :lang(zh) {
-  --font: 'Archivo Variable', 'Archivo', 'PingFang SC', 'Noto Sans SC', 'Source Han Sans SC', 'Microsoft YaHei',
+  --font: 'Archivo Variable', 'Archivo', 'PingFang SC', 'Noto Sans SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Microsoft YaHei',
     sans-serif;
+}
+
+/* Japanese and Chinese display lines set their kana and punctuation proportionally ("palt"), so the heavy lines stay
+   as tight as the condensed Latin cut instead of reading spaced out. */
+:is(:lang(ja), :lang(zh))
+  :is(h1, h2, h3, .cover__tag, .compat__plays, .os-head__lead, .jb-head__intro, .track__title, .site-footer__free,
+    .sticker, .stamp, .cover__edition) {
+  font-feature-settings: 'palt';
+}
+
+/* Spaced capitals are a Latin habit: wherever a label carries Japanese or Chinese, its tracking comes off. */
+html:is(:lang(ja), :lang(zh))
+  :is(.cover__edition, .catalog dt, .menu__group, .jacket-back__spine span:nth-child(2), .insert__spine span:nth-child(2)) {
+  letter-spacing: 0;
 }
 
 /* Japanese display lines break between phrases, never inside a word such as オープンソース. */
@@ -76,6 +91,12 @@ ul,
 ol {
   padding: 0;
   list-style: none;
+}
+
+/* Running text never leaves one word alone on its last line. */
+p,
+li {
+  text-wrap: pretty;
 }
 
 img,

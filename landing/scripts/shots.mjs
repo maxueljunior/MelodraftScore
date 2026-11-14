@@ -17,6 +17,8 @@ const VIEWPORTS = [
   { name: 'mobile', width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
   { name: 'desktop-1280', width: 1280, height: 800 },
   { name: 'tablet', width: 820, height: 1180, hasTouch: true },
+  // A laptop browser window: wider than the 1440 x 900 drawing, so the jacket grows with the width.
+  { name: 'laptop', width: 1366, height: 657 },
 ];
 
 const settle = (page) => page.waitForTimeout(1600);

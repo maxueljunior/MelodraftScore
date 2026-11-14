@@ -45,6 +45,8 @@ export default {
     recordAlt:
       '浏览器标签页中的 Notavia，打开了《欢乐颂》：菜单、音符输入工具栏、面板和排版好的乐谱，第一个音符处于选中状态。',
     videoLabel: 'Notavia 正在播放《欢乐颂》：播放光标走过前五个小节。无声音。',
+    ogImageAlt:
+      'Notavia 的封面：印着名称和乐谱的青色唱片封套，真正的应用从中滑出，还有一张黄色的“打开 Notavia”贴纸。',
     play: '播放片段',
     pause: '暂停片段',
     sides: {

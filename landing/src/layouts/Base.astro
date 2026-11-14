@@ -31,6 +31,8 @@ const absolute = (path: string) => new URL(path, Astro.site).href;
 const canonical = absolute(localePath(locale, page));
 const alternates = LOCALES.map((l) => ({ hreflang: LANG_TAGS[l], href: absolute(localePath(l, page)) }));
 const xDefault = absolute(localePath(DEFAULT_LOCALE, page));
+// The link preview is the page's own first screen in this language (made by scripts/og.mjs).
+const ogImage = absolute(`/og/${locale}.jpg`);
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -46,7 +48,7 @@ const jsonLd = {
   license: GPL_URL,
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
   isBasedOn: { '@type': 'SoftwareApplication', name: 'MuseScore Studio', softwareVersion: '4.7.6' },
-  image: absolute('/favicon.svg'),
+  image: ogImage,
 };
 ---
 
@@ -72,7 +74,12 @@ const jsonLd = {
     <meta property="og:url" content={canonical} />
     <meta property="og:locale" content={OG_LOCALES[locale]} />
     {LOCALES.filter((l) => l !== locale).map((l) => <meta property="og:locale:alternate" content={OG_LOCALES[l]} />)}
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={dict.home.ogImageAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
 
     <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
   </head>

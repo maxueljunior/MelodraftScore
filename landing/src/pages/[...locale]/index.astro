@@ -84,6 +84,9 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
         </div>
       </div>
 
+      <!-- What the thumb notch shows: the inner sleeve's paper, over the record inside it. -->
+      <span class="notch-paper" aria-hidden="true"></span>
+
       <!-- The jacket: two inks on teal card, with a thumb notch on the opening edge. -->
       <div class="cover-wrap" data-cover>
         <div class="cover">
@@ -340,10 +343,11 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
     display: block;
   }
 
-  /* The compatibility notice, printed on the sleeve. */
+  /* The compatibility notice, printed on the sleeve, measured from the jacket's edge: on a screen wider than the
+     drawing (a laptop's 1366 x 657, say) the jacket grows with the width and would otherwise cover it. */
   .compat {
     position: absolute;
-    left: calc(985 * var(--u));
+    left: calc(var(--cover-w) + 135 * var(--u));
     top: calc(690 * var(--u));
     width: calc(400 * var(--u));
     transform: translateY(calc(var(--p) * 32 * var(--u)));
@@ -520,6 +524,22 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
     display: none;
   }
 
+  /* Through the notch you see the inner sleeve, not the app: a half disc of paper under the jacket's hole, moving
+     with the jacket, with the jacket's own shadow falling into it. */
+  .notch-paper {
+    position: absolute;
+    z-index: 2;
+    left: calc(var(--cover-w) - 50 * var(--u) - 1px);
+    top: calc(43% - 50 * var(--u) - 1px);
+    width: calc(50 * var(--u) + 1px);
+    height: calc(100 * var(--u) + 2px);
+    border-radius: calc(50 * var(--u) + 1px) 0 0 calc(50 * var(--u) + 1px);
+    background: var(--paper);
+    transform: translateX(calc(var(--p) * (360 * var(--u) - var(--cover-w))));
+    will-change: transform;
+    pointer-events: none;
+  }
+
   /* The thumb notch is also a button: point at it (or press it) and the app comes out. */
   .notch {
     position: absolute;
@@ -655,6 +675,15 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
     .record__video {
       scale: 1.35;
       transform-origin: 100% 100%;
+      transition:
+        scale 0.7s var(--ease-card),
+        opacity 0.6s var(--ease-card);
+    }
+
+    /* Out of the sleeve, the whole app shows: menus, toolbar and palettes around the score. */
+    .record.is-out :global(img),
+    .record.is-out .record__video {
+      scale: 1;
     }
 
     .record__toggle {
@@ -718,7 +747,7 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
     }
 
     .cover__cat {
-      font-size: calc(10.5 * var(--m));
+      font-size: max(11px, calc(10.5 * var(--m)));
       letter-spacing: 0.1em;
     }
 
@@ -750,7 +779,7 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
 
     .cover__origin {
       width: calc(196 * var(--m));
-      font-size: max(10.5px, calc(10.5 * var(--m)));
+      font-size: max(11px, calc(10.5 * var(--m)));
     }
 
     /* Here the jacket slides up, so its foot stays whole and needs no spine. */
@@ -769,12 +798,24 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
       right: calc(96 * var(--m));
     }
 
+    /* Centred on the top band's line (its middle sits at 32 design pixels) and sized with it, so on a tablet the
+       label neither floats above the catalogue number nor reads smaller than it. */
     .cover__menu {
+      --menu-size: max(14px, calc(11 * var(--m)));
       display: block;
       position: absolute;
       right: calc(12 * var(--m));
-      top: calc(12 * var(--m));
+      top: calc(32 * var(--m) - 20px);
       z-index: 2;
+    }
+
+    .notch-paper {
+      left: calc(34vw - 34 * var(--m) - 1px);
+      top: calc(var(--cover-h) - 34 * var(--m) - 1px);
+      width: calc(68 * var(--m) + 2px);
+      height: calc(34 * var(--m) + 1px);
+      border-radius: calc(34 * var(--m) + 1px) calc(34 * var(--m) + 1px) 0 0;
+      transform: translateY(calc(var(--p) * -300 * var(--m)));
     }
 
     .notch {
@@ -793,8 +834,9 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
     }
   }
 
-  /* No motion: the app already lies out of the sleeve, beside the jacket (below it on a narrow screen),
-     nothing slides, and the clip waits for a press. */
+  /* No motion: the app is already out of the sleeve, lying on the jacket's opening edge at nearly the size it has
+     when pulled (below the jacket on a narrow screen). The jacket keeps its words, nothing slides, and the clip waits
+     for a press. The sticker stays on top: it is still the action. */
   @media (prefers-reduced-motion: reduce) {
     .pull {
       --p: 0;
@@ -802,10 +844,22 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
     }
 
     .record {
-      left: calc(var(--cover-w) + 50 * var(--u));
-      top: calc(150 * var(--u));
-      width: calc(100vw - var(--cover-w) - 100 * var(--u));
+      left: calc(var(--cover-w) - 190 * var(--u));
+      top: calc(130 * var(--u));
+      width: min(100vw - var(--cover-w) + 150 * var(--u), 760 * var(--u));
+      z-index: 4;
       transform: none;
+      box-shadow:
+        0 calc(22 * var(--u)) calc(48 * var(--u)) rgb(0 0 0 / 0.34),
+        0 2px 4px rgb(11 18 17 / 0.16);
+    }
+
+    .sticker {
+      z-index: 5;
+    }
+
+    .notch {
+      display: none;
     }
 
     .compat {
@@ -814,6 +868,7 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
 
     .sticker,
     .sticker:hover,
+    .record :global(img),
     .record__video,
     .record__toggle {
       transition: none;
@@ -1206,6 +1261,11 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
   .jb-head__heading:is(:lang(ja), :lang(zh)) {
     font-size: clamp(44px, 6vw, 88px);
     line-height: 1;
+  }
+
+  /* Chinese has no phrase breaking in the browser: the cover line breaks only at its comma, so 就在 stays together. */
+  .cover__tag:lang(zh) {
+    word-break: keep-all;
   }
 
   .side__heading:is(:lang(ja), :lang(zh)) {

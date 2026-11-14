@@ -1,0 +1,341 @@
+---
+name: Notavia
+description: The desktop score editor in a browser tab, presented as a two-ink LP jacket with the real app on its inner sleeve.
+colors:
+  teal: "#0b6b68"
+  teal-ink: "#095a57"
+  teal-deep: "#074644"
+  ink: "#0b1211"
+  ink-soft: "#3a4745"
+  paper: "#ebe7da"
+  card: "#f6f3ea"
+  on-teal: "#ffffff"
+  on-teal-soft: "#cfe6e3"
+  yellow: "#ffd23f"
+  yellow-deep: "#f2bf1a"
+typography:
+  wordmark:
+    fontFamily: "'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif"
+    fontSize: "calc(360 * var(--u))"
+    fontWeight: 900
+    lineHeight: 0.78
+    letterSpacing: "-0.02em"
+    fontVariation: "'wdth' 62"
+  display:
+    fontFamily: "'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif"
+    fontSize: "clamp(60px, 9vw, 132px)"
+    fontWeight: 900
+    lineHeight: 0.84
+    letterSpacing: "-0.01em"
+    fontVariation: "'wdth' 62"
+  headline:
+    fontFamily: "'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif"
+    fontSize: "clamp(36px, 3.6vw, 52px)"
+    fontWeight: 900
+    lineHeight: 1
+    fontVariation: "'wdth' 62"
+  tagline:
+    fontFamily: "'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif"
+    fontSize: "calc(38 * var(--u))"
+    fontWeight: 700
+    lineHeight: 1.05
+    fontVariation: "'wdth' 78"
+  title:
+    fontFamily: "'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif"
+    fontSize: "clamp(21px, 1.75vw, 25px)"
+    fontWeight: 800
+    lineHeight: 1.15
+    fontVariation: "'wdth' 78"
+  lead:
+    fontFamily: "'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif"
+    fontSize: "clamp(20px, 1.9vw, 26px)"
+    fontWeight: 700
+    lineHeight: 1.2
+    fontVariation: "'wdth' 84"
+  body:
+    fontFamily: "'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif"
+    fontSize: "1.0625rem"
+    fontWeight: 400
+    lineHeight: 1.5
+  fine:
+    fontFamily: "'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif"
+    fontSize: "13px"
+    fontWeight: 400
+    lineHeight: 1.5
+    fontVariation: "'wdth' 110"
+  label-spaced:
+    fontFamily: "'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif"
+    fontSize: "13px"
+    fontWeight: 800
+    letterSpacing: "0.22em"
+  label-catalog:
+    fontFamily: "'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif"
+    fontSize: "11px"
+    fontWeight: 700
+    letterSpacing: "0.12em"
+    fontVariation: "'wdth' 120"
+  sticker-verb:
+    fontFamily: "'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif"
+    fontSize: "calc(var(--d) * 0.273)"
+    fontWeight: 900
+    lineHeight: 0.86
+    fontVariation: "'wdth' 62"
+rounded:
+  none: "0"
+  record: "6px"
+  pill: "999px"
+  disc: "50%"
+spacing:
+  unit: "calc(min(100vw, 160svh) / 1440)"
+  unit-narrow: "calc(min(100vw, 46.21svh) / 390)"
+  gutter: "clamp(12px, 4vw, 56px)"
+  card-pad: "clamp(36px, 5.5vw, 80px) clamp(20px, 5vw, 80px)"
+  section: "clamp(56px, 7vw, 96px)"
+  spine: "clamp(44px, 4.4vw, 64px)"
+  rule-row: "16px 0 18px"
+components:
+  sticker:
+    backgroundColor: "{colors.yellow}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.disc}"
+    size: "calc(220 * var(--u))"
+  sticker-narrow:
+    backgroundColor: "{colors.yellow}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.disc}"
+    size: "calc(156 * var(--m))"
+  stamp:
+    backgroundColor: "{colors.yellow}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.disc}"
+    size: "clamp(150px, 15vw, 210px)"
+  cover:
+    backgroundColor: "{colors.teal}"
+    textColor: "{colors.on-teal}"
+    rounded: "{rounded.none}"
+    width: "59vw"
+  jacket-back:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.none}"
+    padding: "{spacing.card-pad}"
+  spine:
+    backgroundColor: "{colors.teal}"
+    textColor: "{colors.on-teal}"
+    typography: "{typography.label-spaced}"
+    width: "{spacing.spine}"
+  catalog-block:
+    textColor: "{colors.ink}"
+    rounded: "{rounded.none}"
+    padding: "9px 14px"
+  record:
+    backgroundColor: "#f5f5f5"
+    rounded: "{rounded.record}"
+    width: "calc(800 * var(--u))"
+  record-toggle:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.paper}"
+    rounded: "{rounded.pill}"
+    padding: "8px 14px"
+    height: "40px"
+  record-toggle-hover:
+    backgroundColor: "{colors.teal-deep}"
+  menu-slip:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.none}"
+    padding: "8px 0"
+  menu-slip-item-hover:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.paper}"
+  footer:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.paper}"
+    padding: "clamp(40px, 6vw, 72px) clamp(16px, 4vw, 56px) clamp(32px, 4vw, 48px)"
+  consent-card:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.none}"
+    padding: "20px 20px 18px"
+    width: "min(392px, calc(100vw - 24px))"
+  consent-choice:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.none}"
+    padding: "8px 12px"
+    height: "48px"
+  consent-choice-hover:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.card}"
+---
+
+# Design System: Notavia
+
+## Overview
+
+**Creative North Star: "A capa do disco"**
+
+The site is an LP jacket printed in two inks, 1950s and 1960s style, and the real app comes out of it on the inner sleeve. Everything is built from the physical parts of a record: the teal card of the front cover, the black ink and the darker teal engraving printed on it, the cream paper of the inner sleeve, the card stock of the back cover, the catalogue band, the spine, the thumb notch, the track list, the liner notes, and one round yellow sticker. There is no neutral page around the jacket. The layout follows how a jacket is made (opening edge, spine, back), not a page grid.
+
+The density is that of a sleeve: a few very large condensed words, a few small widely spaced labels, and ruled lists in between. One type family does all the work by changing width. The only image is the product itself (a real capture and a real video of the app, and a real engraving from the app printed huge in teal-ink on the cover). Motion is a card sliding over paper: weight, friction, settling, never linear and never a bounce.
+
+The direction refuses the category's habit: centred headline, two buttons, a screenshot in a browser frame, a row of equal cards. It must not look like a generic startup, like a copy of MuseScore, like a school or children's site, or like an old free-software site.
+
+**Key Characteristics:**
+- Two inks on teal card (black and teal-ink), cream paper underneath, one yellow sticker.
+- One variable grotesque (Archivo): black and condensed for display, wide and spaced for labels; even the legal text is set in it.
+- Geometry drawn in design pixels of a 1440 x 900 drawing (390 wide on narrow screens) and scaled, so the first screen holds its composition at any size.
+- Proof is the real app only: capture, video, engraving. No testimonials, numbers or comparisons.
+- Square corners on every printed part; the only rounding is the record (the app window), the round sticker, and the pill play control.
+
+## Colors
+
+A two-ink print palette: flat teal card, black ink, a darker teal for printed engraving, two light stocks, and one yellow reserved for the action.
+
+### Primary
+- **Jacket Teal** (teal): the front cover card, the spines of the back cover and the inserts, the scrollbar thumb, `accent-color`, `theme-color`, and the second ink on cream (display headings such as the liner-notes heading, side titles, track numbers, leads, links).
+- **Engraving Teal** (teal-ink): only the real app engraving printed under everything on the cover. It is a printed ink, never a fill or a text color.
+- **Deep Teal** (teal-deep): the hover state of the dark play control on the record. Nothing else.
+
+### Secondary
+- **Sticker Yellow** (yellow): the sticker and the stamp (the one action, "Open Notavia"), the skip link, text selection, and focus rings on teal or ink. **Sticker Rim** (yellow-deep) is only the inset rim of the sticker.
+
+### Neutral
+- **Print Black** (ink): the cover wordmark, all text on cream, every rule (6px under headers, 2px above lists, 1px between rows), the catalogue box, the footer field, default focus ring.
+- **Faded Black** (ink-soft): secondary text: the "Phones: not yet" half of the compatibility notice, track details, catalogue labels, small print.
+- **Sleeve Paper** (paper): the inner sleeve and the whole page ground, the menu slip, text on the footer and on the dark play control. Pinned by the direction contract as the inner-sleeve paper; it is deliberately cream, not white.
+- **Card Stock** (card): the back of the jacket, the insert pages, the cookie banner.
+- **On Teal** (on-teal): text printed white on the teal card (cover name, catalogue band, tagline, compact menu, spines).
+- **On Teal Soft** (on-teal-soft): the origin and licence note at the foot of the cover.
+
+### Named Rules
+**The One Sticker Rule.** Yellow is the action. It appears as the round sticker on the front, the same sticker stamped across the foot of the back cover and of each insert, and otherwise only as browser feedback (selection, focus on dark grounds, skip link). Never a second yellow button, badge or highlight.
+
+**The Two Inks Rule.** On the teal card only black (ink), white (on-teal) and the engraving (teal-ink) print. On cream only black, faded black and teal print. No gradients, no tints, no third hue.
+
+**The Pinned Inks Rule.** The cover wordmark is ink on teal at 2.99:1 by the contract's pinned inks; it is `aria-hidden` and the accessible title is the `h1` tagline in white. Any wordmark-sized ink on teal must stay decorative and duplicated in real text.
+
+## Typography
+
+**Display Font:** Archivo Variable (self-hosted from `@fontsource-variable/archivo`, width axis, Latin preloaded), with Archivo and Arial Narrow
+**Body Font:** the same family
+**Label Font:** the same family, widened
+
+**Character:** one grotesque that changes width instead of changing family: crushed to 62% width at weight 900 for anything shouted, opened to 106 to 120% width for anything read small or spaced.
+
+### Hierarchy
+- **Wordmark** (900, 360 design px, 0.78, width 62%, -0.02em): "Nota / via" on the cover only, in ink, `aria-hidden`.
+- **Display** (900, clamp(60px, 9vw, 132px), 0.84, width 62%, uppercase): the back cover's heading; the same cut sets the liner-notes heading (52 to 96px, teal), the close (52 to 112px), insert headings (48 to 96px), entry headings (30 to 44px, teal), the cookie heading (30px).
+- **Headline** (900, clamp(36px, 3.6vw, 52px), 1, width 62%, uppercase): "Side A / Side B" with the side title in teal.
+- **Tagline** (700, 38 design px, 1.05, width 78%): the one-line `h1` on the cover in white; also the compatibility notice (800, 34 design px, width 80%).
+- **Title** (800, clamp(21px, 1.75vw, 25px), 1.15, width 78%): each track.
+- **Lead** (700, clamp(20px, 1.9vw, 26px), 1.2, width 84%, teal): the intro under a display heading, max 30 to 34ch.
+- **Body** (400, 17px, 1.5): running text, liner notes in two columns of 22em, entries at 18px/1.55, max 58 to 72ch; track details 15.5px at width 106%.
+- **Fine** (400, 13px, 1.5, width 110%): trademark and rights lines, faded black.
+- **Label, spaced** (800, 13px, 0.22em, uppercase): spines, the cover name (0.2em), the compact menu (0.16em), the catalogue band (600, width 112%, 0.16em).
+- **Label, catalogue** (700, 11px, width 120%, 0.12em, uppercase): catalogue terms and the menu's language group; their values are 900 at width 70%.
+
+### Japanese and Chinese
+Archivo has no CJK. Latin stays in Archivo; the rest falls to the visitor's own system gothic, nothing loaded from elsewhere: Japanese Hiragino Sans, Noto Sans JP / CJK JP, Hiragino Kaku Gothic ProN, Yu Gothic, Meiryo; Chinese PingFang SC, Noto Sans SC / CJK SC, Source Han Sans SC, Microsoft YaHei. Faces with a black weight come first; on Windows Japanese stops at Yu Gothic Bold, so the display lines render lighter there than on macOS or Linux. Display lines, the sticker and the stamp take `font-feature-settings: 'palt'`; Japanese display lines break with `word-break: auto-phrase`, Chinese cover line with `keep-all`. Display sizes come down for CJK (for example the back heading to clamp(44px, 6vw, 88px) at line-height 1) because each glyph is a full em.
+
+### Named Rules
+**The Width Axis Rule.** Hierarchy is made with width and weight of the one family, never with a second typeface. Shouting is 900 at 62%; reading small is 400 to 700 at 104 to 120%.
+
+**The Latin Tracking Rule.** Spaced capitals are a Latin habit. Wherever a label carries Japanese or Chinese, its letter-spacing goes to 0 (0.02em on the compact menu).
+
+## Layout
+
+The first screen is a stage drawn at 1440 x 900 and scaled by one design pixel, `--u` = min(100vw, 160svh) / 1440; on narrow or portrait screens (max-aspect-ratio 1/1 or max-width 760px) it is drawn at 390 wide with `--m` = min(100vw, 46.21svh) / 390. Every position and size on the stage is a multiple of one of these, with `max(11px, ...)` floors on small text.
+
+Wide: the jacket is the left 59vw, full height, with the thumb notch on its right edge at 43%; the record (800 x 520) sits half under it; the sticker (220) crosses the opening edge low on the cover; the menu is printed top right on the sleeve; the compatibility notice is placed from the jacket's edge so a wider screen cannot cover it. The section is 170svh tall with a sticky 100svh stage, so scrolling drives the pull.
+
+Narrow: the jacket is on top (600 design px tall, full width) with the notch on its bottom edge at 34%, the menu folds into a compact "Menu" in the cover's top band, the record slides down from under the jacket, and the sticker (156) crosses the jacket's foot on the right.
+
+Below the stage the page is the back of the jacket: a card (max 1328px; inserts 1180px) on the paper, with a teal spine column (44 to 64px) on the left, a header of display heading plus lead beside a boxed catalogue, two sides in two columns, liner notes in a 4fr / 8fr split, and the stamp half over the card's bottom edge. Page gutter clamp(12px, 4vw, 56px). At 860px the header, sides and notes stack; at 560px the spine turns horizontal across the top of the card and drops its middle line.
+
+**The Jacket Construction Rule.** Composition follows the parts of the jacket (opening edge, spine, back, insert), not a 12-column page grid. There is no neutral page area: the ground is always the sleeve's paper.
+
+## Elevation & Depth
+
+Depth is physical layering of card on paper, conveyed by soft, wide shadows in the ink's hue. Nothing is lifted for decoration; each shadow belongs to a real object lying on another.
+
+### Shadow Vocabulary
+- **Jacket on sleeve** (`filter: drop-shadow(calc(16 * var(--u)) 0 calc(24 * var(--u)) rgb(0 0 0 / 0.42))`; narrow: `0 calc(14 * var(--m)) calc(20 * var(--m))`): the cover's shadow falls onto the sleeve and into the notch.
+- **Record** (`0 calc(18 * var(--u)) calc(40 * var(--u)) rgb(11 18 17 / 0.22), 0 2px 4px rgb(11 18 17 / 0.12)`): the app capture lying on the paper; stronger (0.34) when it lies on the jacket in reduced motion.
+- **Back card / insert** (`0 24px 48px rgb(11 18 17 / 0.18), 0 2px 6px rgb(11 18 17 / 0.12)`).
+- **Sticker** (`0 calc(var(--d) * 0.027) calc(var(--d) * 0.064) rgb(0 0 0 / 0.3)` plus an inset rim in yellow-deep): deepens on hover.
+- **Slip** (`0 14px 28px rgb(11 18 17 / 0.22)`) and **cookie card** (`0 18px 40px rgb(11 18 17 / 0.24), 0 2px 6px rgb(11 18 17 / 0.14)`).
+
+### Named Rules
+**The Card On Paper Rule.** Shadows are soft and offset only as a lit object would cast them. No hard offset shadows, no glows, no glass.
+
+## Shapes
+
+Printed parts are square: cover, back card, inserts, catalogue box, rules, menu slip, cookie card and its buttons all have 0 radius. The thumb notch is a half-disc cut from the cover's opening edge with a radial mask (radius 50 design px; 34 narrow), and a half-disc of sleeve paper sits under the hole so the notch shows paper, not the app. The sticker and stamp are full discs tilted -9deg. The record carries the app window's own 6px rounding, and the play control is a pill. Rules are the main line work: 6px under headers and above notes, 2px above lists and around the catalogue, 1px between rows.
+
+## Components
+
+### Sticker and Stamp (primary action)
+The only call to action, a round yellow sticker. Three lines stacked and centred: verb (900, width 62%, uppercase, 4em), name with an inline arrow (900, width 70%, 2em), note "free · no sign-up" (700, min 11px). Sized by one variable `--d` with type at `--d * 0.0682`: 220 design px on the cover, 156 on narrow, clamp(150px, 15vw, 210px) as the stamp on the back, clamp(132px, 12vw, 170px) on inserts. Tilted -9deg, crossing an edge (the cover's opening edge, the jacket's foot, the card's bottom edge). Hover: rotate +4deg (stamp to -4deg), scale 1.04, deeper shadow, eased by `--ease-card` over 0.35 to 0.45s. Active: scale 0.98. Focus: 3px ink outline at 5px offset.
+
+### The Jacket (cover)
+Flat teal card, 59vw wide (full width and 600 design px tall when narrow). Top band: the app icon (white rounded square, teal N), "NOTAVIA" spaced, and the catalogue band "NTV 4.7.6 · FREE EDITION" at the right (the edition hides under 560px). Under everything, the app's real engraving huge in teal-ink. Over it, the ink wordmark. At the foot, the tagline `h1` and the origin note as one flex block, so a longer translation pushes the note down. As the jacket slides aside, tagline, note and band fade (`1 - 3p`) and a vertical spine prints in (`3p - 2`).
+
+### The Inner Sleeve and the Record
+The paper behind the jacket. The record is the real app: an AVIF/WebP still with the first note selected, crossfading (0.6s) to a muted looping video once pulled out. A pill play/pause control (ink on paper, 40px, hover deep teal, yellow focus ring) appears only when out. On narrow screens the image is cropped (scale 1.35 from bottom right) to the staves while under the jacket, and shows whole once out. Under it, the compatibility notice: "Plays on desktop and tablet." in ink, "Phones: not yet." in faded black, and the download note.
+
+### Thumb Notch
+A transparent circular button over the notch, `cursor: grab`, labelled for screen readers; mouse hover or press latches the pull. Focus: 3px yellow outline inset. Hidden in reduced motion.
+
+### Catalogue Block
+A 2px ink box of rows separated by 1px rules: term in the catalogue label style (faded black), value in 900 at width 70%, uppercase. Rows: number, edition, sign-up, licence.
+
+### Spine
+A teal column on the left edge of the back card and of each insert, white spaced capitals (13px, 800, 0.22em) set vertically, rotated 180deg with `text-orientation: sideways` so CJK lies on its side like Latin. Horizontal across the top under 560px.
+
+### Side A / Side B track list
+Two columns. Heading: "Side A" in ink plus the side title in teal, headline style. List: 2px ink rule on top, rows split by 1px rules, each row a 3.2em number column ("A1", teal, wide, tabular) and title over detail.
+
+### Liner Notes
+A 6px ink rule, heading in teal display at left (4fr), prose in two columns at right (8fr), links in teal 800 turning ink on hover, and the trademark line as fine print under a 1px rule.
+
+### Insert pages (open source, privacy)
+The back card's construction reused: spine, card stock, header with heading, teal lead and catalogue, then ruled entries with a teal display heading at left and reading text (18px/1.55, max 62ch) at right, and the stamp across the foot. The source link is a large condensed teal link with an arrow that moves 4px on hover.
+
+### Navigation
+- **Full** (on the sleeve, and as the header of the other pages): ink, 16px 600, underline on hover and on the current page; the language picker is a `details` with a caret that turns 180deg.
+- **Compact** (in the cover's top band under 760px or portrait): one "MENU" in white spaced capitals (on paper: ink), 40px tall, yellow focus ring on teal.
+- **Slip** (both drop-downs): a slip of sleeve paper with a 1px ink border and a soft shadow; items in the wide cut (width 112%); hover and focus invert to paper on ink; current item 800. The compact slip holds the links and a two-column language list under a spaced "Languages" label.
+
+### Footer
+The ink field at the bottom of every page: "NTV 4.7.6" in condensed paper-colored display, the mandatory notices (free; built from MuseScore Studio 4.7.6 under GPL-3.0; not affiliated; MuseScore trademark line at 78% paper), links that turn yellow on hover, a cookie-settings button set like the links, and every language in a row under a faint rule. Yellow focus rings.
+
+### Cookie Banner
+Only built when Analytics is configured. A small card-stock card with a 2px ink border fixed bottom right (max 392px), not a modal; condensed uppercase heading, body with a teal link to privacy, and two answers of exactly the same size and weight (square, 2px ink border, transparent, hover inverts to card on ink, focus teal ring). Slides up 14px over 0.6s on entry.
+
+### Motion: the pull
+Scrolling the 170svh section, or pointing at the notch, slides the app out of the sleeve. Progress `--p` (0 to 1) is driven by a critically damped spring (stiffness 70, damping 2·√70): starts with the hand, carries weight, settles with no bounce. The record tilts with velocity (clamped to ±2.2deg) and lifts by `sin(πp) · 14` design px; at `p > 0.9` it is "out" and the video plays, below 0.6 it is back and pauses. All CSS transitions use `--ease-card` (cubic-bezier(0.16, 1, 0.3, 1)). With `prefers-reduced-motion`, nothing slides: the app already lies out on the jacket's opening edge at nearly its pulled size on wide screens (below the jacket on narrow), the jacket keeps its words, the video waits for a press, the sticker stays on top, and every transition is removed.
+
+### Browser surface
+Selection is ink on yellow (also inside the footer). Focus is a 3px ink outline at 3px offset by default, yellow on teal and ink grounds, teal on the cookie buttons. Scrollbar is teal on paper; `accent-color` teal; `color-scheme: light`; `theme-color` #0b6b68. A skip link in yellow jumps to the back cover.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** make every new surface a part of the record (a card, an insert, a slip, a label) lying on the sleeve paper (#ebe7da), with square corners and a soft card-on-paper shadow.
+- **Do** keep yellow for the sticker and stamp only, tilted -9deg and crossing an edge, sized by one `--d`.
+- **Do** set every heading in Archivo 900 at width 62%, uppercase on cream, and every small label wide and spaced; drop the tracking when the label is Japanese or Chinese.
+- **Do** use ink rules (6px, 2px, 1px) to structure content, the way a sleeve prints its track list and catalogue.
+- **Do** show the product only through real captures, real video and real engraving from the app.
+- **Do** print the mandatory notices on every page: free, built from MuseScore Studio 4.7.6, GPL-3.0, not affiliated with or endorsed by Muse Group, and the trademark line.
+- **Do** move things like a card on paper with `--ease-card` or the critically damped spring, and give every motion a reduced-motion state where the result is already in place.
+
+### Don't:
+- **Don't** add eyebrows or kickers above headings; the only small text over a heading is a record part with its own job (the catalogue band, the side label).
+- **Don't** use cards as layout structure (rows of equal feature cards, grids of tiles); content is listed and ruled.
+- **Don't** show MuseScore as a logo, a mark or in a title; it appears only in text, to say where the code comes from.
+- **Don't** add a second typeface, a third ink, gradients, or icon glyphs; the only icons are the app icon, the sticker arrow, the caret and the play/pause shapes, all inline SVG.
+- **Don't** put the app in a browser-frame mockup, or use a centred headline with two buttons.
+- **Don't** use hard offset shadows, glows or glass.
+- **Don't** let the cover's teal-ink engraving become a fill or text color.
+- **Don't** load fonts or Analytics from another company before consent; Archivo is self-hosted and CJK uses the visitor's system fonts.
