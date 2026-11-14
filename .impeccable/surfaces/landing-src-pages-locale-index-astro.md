@@ -1,0 +1,39 @@
+---
+version: 1
+slug: "landing-src-pages-locale-index-astro"
+primary_target: "landing/src/pages/[...locale]/index.astro"
+related_targets: []
+---
+
+# Landing do Notavia: página principal
+
+## Scope
+
+- Rota: `landing/src/pages/[...locale]/index.astro`. As páginas `open-source` e `privacy` herdam este mundo. Modo: Persuade.
+- Público: quem não pode instalar um programa (Chromebook, computador da escola ou do trabalho, tablet), no mundo todo, vindo de uma busca.
+- Trabalho do visitante: entender o que é, confiar e abrir o app. Ação única: abrir o app (`PUBLIC_APP_URL`).
+- Prova (tarefa L4): uma captura e um vídeo curto do app real com uma partitura aberta, para o envelope interno; um trecho de gravura real do app, bem grande, para imprimir em teal-escuro na capa. Nada de depoimento, número ou comparação.
+- Restrições: as de `docs/LANDING.md` (texto obrigatório sobre grátis, MuseScore e GPL; sete idiomas; sem redirecionar por idioma).
+- Não pode parecer: startup genérica, cópia do MuseScore, site escolar ou infantil, site antigo de software livre.
+- Escolha do usuário em 2026-11-14, na página de decisão: o cartão "A capa do disco", sem orientação extra. O esboço escolhido é `.impeccable/mocks/decision/assigned.html`: é a composição que a construção segue e a referência da revisão final. Caminho code-led (não há gerador de imagens).
+
+## Direction contract
+
+THESIS: A página é a capa de um LP impressa em duas tintas, e o app de verdade sai de dentro dela, no envelope interno. Recusa o arranjo de sempre da categoria: título centralizado, dois botões, captura em moldura de navegador e fileira de cartões iguais.
+
+OWN-WORLD: Cartão de capa em teal chapado (#0b6b68), tinta preta (#0b1211) e gravura real impressa em teal-escuro (#095a57); envelope interno em papel claro (#ebe7da); um único adesivo amarelo (#ffd23f), que é sempre a ação principal. Uma só família de tipos, uma grotesca de largura variável (Archivo): preta e condensada nos títulos, larga e espaçada nas legendas; até o texto legal é composto nela. Peças: faixa de catálogo ("NTV 4.7.6"), adesivo redondo inclinado, entalhe de polegar na borda de abertura, aviso de compatibilidade, lista de faixas em Lado A e Lado B, texto de contracapa. O layout segue a construção da capa (borda de abertura, lombada, verso), não uma grade de página; não há página neutra em volta.
+
+STORY: O visitante entende que é o editor de partituras de mesa rodando em uma aba do navegador. Acredita, porque vê o app real saindo da capa e lê, na própria capa, de onde ele vem. E abre o app pelo adesivo, sabendo que é grátis, sem cadastro, e que funciona em computador e tablet (no celular ainda não).
+
+FIRST VIEWPORT: Em 1440 × 900, a capa ocupa os 59% da esquerda, de alto a baixo, com sombra sobre o envelope e o entalhe de polegar na borda direita. Na capa: ícone e "NOTAVIA" espaçado no alto, com "NTV 4.7.6 · FREE EDITION" à direita; "Nota / via" em duas linhas pretas de cerca de 360 px, sobre uma pauta enorme em teal-escuro; a frase de uma linha em branco, a 38 px; a nota de origem e licença no pé. À direita, o envelope: menu no alto, a captura do app real (800 × 520) meio coberta pela capa e, abaixo, "Plays on desktop and tablet. / Phones: not yet." O adesivo amarelo de 220 px atravessa a borda da capa embaixo e é o botão principal ("OPEN NOTAVIA →", "free · no sign-up"). Interação principal, "puxar o envelope": ao rolar ou ao apontar para o entalhe, o envelope sai da capa e o app aparece inteiro, com o vídeo real tocando. Movimento: tudo desliza como cartão sobre papel, com peso, atrito e assentamento, nunca em linha reta nem com quique; com `prefers-reduced-motion`, o envelope já aparece puxado.
+
+FORM: Capa de LP em duas tintas (anos 50 e 60), a 6ª de 7 na lista ordenada; seed:fbf244944ba2a4d7. Abaixo da primeira tela, a página é a contracapa do mesmo disco: Lado A e Lado B listam o que o app faz, e o texto de contracapa diz de onde ele vem, que é grátis e qual é a licença. Em telas estreitas, a capa fica em cima e o envelope sai por baixo.
+
+FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+
+## Unresolved
+
+- No celular o app ainda não funciona: o que o adesivo faz em telas de celular (abrir mesmo assim, com o aviso à vista, ou oferecer o link para abrir depois em um computador) ainda não foi decidido pelo usuário.
+- "Funciona em tablet" é afirmação do usuário: conferir no app antes de publicar.
+- A linha sobre a versão mais otimizada entra abaixo da primeira tela, discreta, como trabalho em andamento, sem data e sem promessa.
+- A fonte Archivo é servida pela própria landing (arquivos locais), não por um serviço externo.

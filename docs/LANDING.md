@@ -6,7 +6,9 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 ## Próxima tarefa
 
-**L2** (com o usuário): as direções visuais na página de decisão, com um esboço em HTML da primeira tela em cada cartão. Ele escolhe uma.
+**L3** (sozinha): o projeto Astro em `landing/`, com os sete idiomas, as três páginas e o SEO, ainda sem estilo.
+
+A trava da L2 está aberta: o usuário escolheu a direção "A capa do disco" em 2026-11-14.
 
 ## Decisões do usuário (2026-11-14)
 
@@ -22,6 +24,9 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 - **Usuário principal:** quem não pode instalar um programa (Chromebook, computador da escola ou do trabalho, tablet).
 - **Diferencial:** o programa de mesa inteiro no navegador, não um editor online simplificado.
 - **Futuro, que a landing não anuncia como pronto:** um motor próprio, mais rápido; a versão feita do MuseScore continua disponível.
+- **O que a página não pode parecer (L2):** startup genérica; cópia do MuseScore; site escolar ou infantil; site antigo de software livre.
+- **A primeira tela (L2):** diz as três coisas juntas: é o programa de verdade, abre agora sem instalar, é grátis. E diz que funciona em computador e tablet, e no celular ainda não (afirmação do usuário: conferir no app na L5).
+- **Versão mais otimizada (L2):** o usuário perguntou se cabe dizer que há uma em andamento. Resposta dada: sim, em uma linha discreta abaixo da primeira tela, como trabalho em andamento, sem data e sem promessa.
 - **Contexto longo:** como no `/orquestrar`. Quando a conversa do orquestrador estiver grande, ele termina a tarefa em andamento e pede `/clear` e depois `/landing`.
 
 ## Regras fixas
@@ -76,3 +81,4 @@ Antes de devolver PRONTO: atualize "Próxima tarefa" e acrescente uma linha em "
 
 - **L0 (2026-11-14):** este arquivo e o comando `/landing` criados. Nada da landing existe ainda.
 - **L1 (2026-11-14):** `PRODUCT.md` gravado com as respostas do usuário. Sem gerador de imagens: esboços em HTML, caminho code-led.
+- **L2 (2026-11-14):** o usuário escolheu, na página de decisão, "A capa do disco" (a capa de um LP em duas tintas, com o app real saindo no envelope interno), entre cinco esboços. O contrato de direção está em `.impeccable/surfaces/landing-src-pages-locale-index-astro.md` (ler com `impeccable.cmd surface-brief read "landing/src/pages/[...locale]/index.astro"`); o esboço escolhido, que a L5 segue, é `.impeccable/mocks/decision/assigned.html`. Conferido: os seis blocos e `seed:fbf244944ba2a4d7` estão no brief. Em aberto, para perguntar ao usuário na L5: o que o botão principal faz em tela de celular, onde o app ainda não funciona.
