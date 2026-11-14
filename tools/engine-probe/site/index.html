@@ -844,7 +844,7 @@
         // Item 2e5b1: the folders of Preferences > Folders (computerfolders.js) that the browser asks the user for before
         // the page reads them again (a folder of an earlier visit). The browser asks only during a click, so a button of
         // the page does; the folders allowed are read, and the app lists its plugins again, as if they had been there
-        // at its start.
+        // at its start (item 2e5b3a: and loads its instruments and score orders and scans its musical symbol fonts again).
         const allowFoldersButton = document.querySelector('#allow-folders');
         const showAllowFolders = () => {
           const waiting = Module.parityComputerFolders?.pending() ?? [];

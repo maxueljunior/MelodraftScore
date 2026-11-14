@@ -190,13 +190,39 @@ describe('the page\'s folders', () => {
     expect((asked[1] as { startIn: { name: string } }).startIn.name).toBe('My Plugins');
   });
 
+  it('item 2e5b3a: Instruments and score orders, and Musical symbol fonts, are read as the plugins are, and again at a later start', async () => {
+    const FS = memoryFS();
+    const store = memoryStore();
+    const fonts: Tree = { Leipzig: { 'Leipzig.otf': 'otf', 'leipzig_metadata.json': '{}' } };
+    let next = folder('Instruments', { 'My Instruments.xml': '<museScore/>' });
+    const asked: { id: string }[] = [];
+    const win = { showDirectoryPicker: async (options: { id: string }) => (asked.push(options), next) };
+    const folders = createComputerFolders({ store, win, fs: () => FS, now: () => 5, log: quiet });
+    expect(await folders.pick('instruments')).toBe('/computer/instruments/Instruments');
+    next = folder('MusicFonts', fonts);
+    expect(await folders.pick('musicfonts')).toBe('/computer/musicfonts/MusicFonts');
+    expect(asked.map((o) => o.id)).toEqual(['folders-instruments', 'folders-musicfonts']);
+    expect([...FS.files.keys()].sort()).toEqual([
+      '/computer/instruments/Instruments/My Instruments.xml',
+      '/computer/musicfonts/MusicFonts/Leipzig/Leipzig.otf',
+      '/computer/musicfonts/MusicFonts/Leipzig/leipzig_metadata.json',
+    ]);
+    // The next visit: both read before the app starts, by the keys the real app writes
+    const ini = '[application]\npaths\\userInstruments=/computer/instruments/Instruments\npaths\\myMusicFonts=/computer/musicfonts/MusicFonts\n';
+    const later = createComputerFolders({ store, settingsText: () => ini, now: () => 6, log: quiet });
+    expect(await later.load()).toEqual({ loaded: ['/computer/instruments/Instruments', '/computer/musicfonts/MusicFonts'], pending: [] });
+    const FS2 = memoryFS();
+    expect(later.writeLoaded(FS2)).toEqual(['/computer/instruments/Instruments (1 files)', '/computer/musicfonts/MusicFonts (2 files)']);
+  });
+
   it('picks nothing when cancelled, for a folder it doesn\'t read yet, and in a browser without the folder picker', async () => {
     const store = memoryStore();
     const cancel = { showDirectoryPicker: async () => { throw new DOMException('cancelled', 'AbortError'); } };
     expect(await createComputerFolders({ store, win: cancel, log: quiet }).pick('templates')).toBe('');
     let shown = false;
-    const win = { showDirectoryPicker: async () => { shown = true; return folder('Instruments', {}); } };
-    expect(await createComputerFolders({ store, win, log: quiet }).pick('instruments')).toBe('');
+    // Item 2e5b3b: the SoundFonts row (several folders, a dialog of its own) is not read yet
+    const win = { showDirectoryPicker: async () => { shown = true; return folder('SoundFonts', {}); } };
+    expect(await createComputerFolders({ store, win, log: quiet }).pick('soundfonts')).toBe('');
     expect(shown).toBe(false);
     expect(await createComputerFolders({ store, win: {}, log: quiet }).pick('plugins')).toBe('');
     expect(store.records.size).toBe(0);

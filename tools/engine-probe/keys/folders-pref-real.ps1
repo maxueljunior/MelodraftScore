@@ -27,7 +27,16 @@ $all = [ordered]@{
   'run'       = 'wait:4000 key:esc key:ctrl+a wait:500 click:349,28 wait:900 shot:01-menu'
   'templates' = 'wait:4000 key:ctrl+n wait:4000 click:1068,204 wait:2500 shot:01-tab click:420,608 wait:1800 shot:02-mytemplates click:797,366 wait:2500 shot:03-chosen click:1506,880 wait:6000 shot:04-score key:ctrl+s wait:3000 text:{dir}\mywizard.mscz wait:500 key:enter wait:4000 shot:05-saved'
 }
-foreach ($k in @('prefs', 'plugins', 'run', 'templates')) {
+# Item 2e5b3a: the cases with the folders of "Instruments and score orders" and "Musical symbol fonts" too
+# (paths\userInstruments, paths\myMusicFonts; tests/fixtures/folders-pref/Instruments and MusicFonts)
+#   prefs3     the Folders page with the four paths
+#   newscore   File > New: the instruments list with "My genre" and "My instruments" (My Whistle), the order list with
+#              "My order"; My Whistle added, Done, Ctrl+S to <outDir>\newscore\mywhistle.mscz
+#   musicfont  real-keys.mscz, Format > Style > Score: the list of musical symbol fonts with Leipzig; Leipzig, OK, Ctrl+S
+# The steps of each are given by $env:FOLDERS_STEPS_<CASE> (the ones used are in docs/EVIDENCE.md)
+$third = @('prefs3', 'newscore', 'musicfont', 'explore3')
+foreach ($k in $third) { if (-not $all.Contains($k)) { $all[$k] = 'wait:6000 shot:01-start' } }
+foreach ($k in @('prefs', 'plugins', 'run', 'templates') + $third) {
   $v = [Environment]::GetEnvironmentVariable("FOLDERS_STEPS_$($k.ToUpper())")
   if ($v) { $all[$k] = $v }
 }
@@ -39,11 +48,19 @@ foreach ($c in $cases) {
   # The folders of the case, copied (the app may write into them)
   Copy-Item -Recurse "$folders\Plugins" "$d\Plugins"
   Copy-Item -Recurse "$folders\Templates" "$d\Templates"
-  $ini = $noWelcome + @("paths\myPlugins=$("$d\Plugins" -replace '\\', '/')", "paths\myTemplates=$("$d\Templates" -replace '\\', '/')") + $save
+  $ini = $noWelcome + @("paths\myPlugins=$("$d\Plugins" -replace '\\', '/')", "paths\myTemplates=$("$d\Templates" -replace '\\', '/')")
+  if ($third -contains $c) {
+    Copy-Item -Recurse "$folders\Instruments" "$d\Instruments"
+    Copy-Item -Recurse "$folders\MusicFonts" "$d\MusicFonts"
+    $ini += @("paths\userInstruments=$("$d\Instruments" -replace '\\', '/')", "paths\myMusicFonts=$("$d\MusicFonts" -replace '\\', '/')")
+  }
+  $ini += $save
+  # This computer's MuseScore4.ini opens New score on its templates tab: the instruments tab, as on a first start
+  if ($third -contains $c) { $ini += @('preferredScoreCreationMode=0') }
   $s = if ($steps) { $steps } else { $all[$c] }
   $s = $s -replace '\{dir\}', $d
   $cfg = if ($config) { $config } else { 'none' }
-  if ($c -eq 'run') {
+  if ($c -eq 'run' -or $c -eq 'musicfont') {
     & "$PSScriptRoot\play-real.ps1" $keys $d $s -ini $ini -extensionsConfig $cfg *> "$d\run.log"
   } else {
     & "$PSScriptRoot\play-real.ps1" none $d $s -ini $ini -recentFiles none -extensionsConfig $cfg *> "$d\run.log"

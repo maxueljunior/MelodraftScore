@@ -37,6 +37,8 @@
 
 #ifdef Q_OS_WASM
 #include <emscripten.h>
+
+#include "global/io/computerfolders.h"
 #endif
 
 using namespace muse::extensions;
@@ -48,11 +50,11 @@ using namespace muse::extensions;
 //! disk. On the web the page reads that folder of the computer with the browser's folder picker (distr/computerfolders.js);
 //! at a later visit the browser may ask the user before the page reads it again, and then the folder arrives after the
 //! start, when the user has allowed it (the page's button). The page then calls this, and the plugins are listed again,
-//! as if the folder had been there at the start.
+//! as if the folder had been there at the start. Item 2e5b3a: the notification is shared (global/io/computerfolders.h),
+//! so that the instruments and score orders and the musical symbol fonts are read again too.
 static muse::async::Notification& computerFoldersReadNotification()
 {
-    static muse::async::Notification notification;
-    return notification;
+    return muse::io::computerFoldersRead();
 }
 
 static bool s_computerFoldersSubscribed = false;

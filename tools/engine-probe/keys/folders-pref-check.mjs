@@ -20,6 +20,15 @@
 //   refresh   the folders picked, then changed in the "file manager" (OPFS) while the page is in the back: when the page
 //             comes back (focus) the changed folders are read again; Home > Plugins changes only on "Reload plugins",
 //             as on the desktop; a template added is there for New score
+// Item 2e5b3a (Instruments and score orders, Musical symbol fonts), against keys/folders-pref-real.ps1 -cases
+// newscore,musicfont (the real dir's newscore/ and musicfont/):
+//   instruments  Preferences > Folders: the two buttons, OK (MuseScore4.ini); File > New in the same visit: "My genre",
+//             "My instruments" (My Whistle) and "My order", as the real app's; My Whistle with My order, Done, Ctrl+S (the
+//             real app's score); the page loaded again: both folders read again before the app starts; New score has them
+//   musicfont the Musical symbol fonts folder picked, OK; real-keys.mscz, Format > Style: the list of musical symbols fonts
+//             with Leipzig, as the real app's; Leipzig, OK: the score drawn with it; Ctrl+S (the real app's score)
+//   ask3      the two folders kept, the page loaded again with Chrome asking: nothing read before the start; the page's
+//             button, "granted": the app loads the instruments and scans the fonts again; New score has My instruments
 // Usage: node tools/engine-probe/keys/folders-pref-check.mjs <outDir> [real dir | - | explore] [case ...]
 // Expects `npm run dev:wasm` on port 8091.
 import { chromium } from '@playwright/test';
@@ -31,11 +40,13 @@ const outDir = resolve(process.argv[2] ?? '.cache/2e5b/web');
 const arg3 = process.argv[3];
 const explore = arg3 === 'explore';
 const realDir = arg3 && arg3 !== '-' && !explore ? resolve(arg3) : null;
-const ALL = ['flow', 'ask', 'denied', 'nopicker', 'refresh'];
+const ALL = ['flow', 'ask', 'denied', 'nopicker', 'refresh', 'instruments', 'musicfont', 'ask3'];
 const cases = process.argv.length > 4 ? process.argv.slice(4) : ALL;
 mkdirSync(outDir, { recursive: true });
 const BASE = process.env.BASE ?? 'http://localhost:8091/';
 const ROOT = resolve(import.meta.dirname, '../../..');
+// EngravingFontsController::scanDirectory logs the font's name as a QString, in quotes
+const LEIPZIG_ADDED = /Adding custom SMuFL font: "?Leipzig/;
 const KEYS = join(ROOT, 'tests/fixtures/editor/real-keys.mscz');
 const FIXTURE = join(ROOT, 'tests/fixtures/folders-pref');
 const INI_KEY = 'kept-file:/home/web_user/.config/MuseScore/MuseScore4.ini';
@@ -82,6 +93,31 @@ const P0 = [307, 323];
 const SCALE = 1.25;
 const toReal = ([x, y, w, h]) => [Math.round(R.card0[0] + (x - P0[0]) * SCALE), Math.round(R.card0[1] + (y - P0[1]) * SCALE), Math.round(w * SCALE), Math.round(h * SCALE)];
 const CONTENT = [300, 280, 1260, 560];
+// Item 2e5b3a. New score (the instruments tab), 1600×1000: the real app's places (maximized, 125 %) less 166 and 7, as
+// the places of keys/editor/wizard-web.txt are those of wizard-real.txt (the dialog is drawn at the same size)
+const NS = {
+  genres: pos('NS_GENRES', '394,348'),
+  myGenre: pos('NS_MY_GENRE', '339,716'),
+  myGroup: pos('NS_MY_GROUP', '355,686'),
+  first: pos('NS_FIRST', '574,386'),
+  add: pos('NS_ADD', '840,538'),
+  orders: pos('NS_ORDERS', '1044,348'),
+  myOrder: pos('NS_MY_ORDER', '919,686'),
+  done: DONE,
+};
+// The New score dialog's content (the three columns), in the page and in the real app's screenshot
+const NS_AREA = [300, 300, 1000, 470];
+const NS_AREA_REAL = [466, 307, 1000, 470];
+// Format > Style (a widget dialog), 1600×1000: the "Musical symbols font" box and, in its open list, the ninth row
+// (Leipzig, after the eight fonts of the app); OK
+const STYLE_FONT = pos('STYLE_FONT', '823,157');
+const STYLE_LEIPZIG = pos('STYLE_LEIPZIG', '823,368');
+const STYLE_OK = pos('STYLE_OK', '924,909');
+// The open list of fonts, in the page and in the real app's screenshot (902,122 to 1038,390), nine rows each
+const STYLE_LIST = pos('STYLE_LIST', '748,113,155,270');
+const STYLE_LIST_REAL = [902, 122, 136, 268];
+// The first system of real-keys.mscz in the page
+const SCORE_AREA = pos('SCORE_AREA', '600,250,700,250');
 
 function filesOf(dir) {
   const out = {};
@@ -153,6 +189,14 @@ async function sameAsReal(label, web, c, f, limit = 12) {
   if (!real) return;
   const d = meanDiff(await gray(web, CONTENT), await gray(real, toReal(CONTENT)));
   check(`${label} (the page's content compared with the real app's, in gray)`, d < limit, `mean gray difference ${d.toFixed(1)} of 255`);
+}
+// Item 2e5b3a: an area of the page against an area of the real app's screenshot, both reduced to the same size
+async function sameAreaAsReal(label, web, webArea, c, f, realArea, limit = 12) {
+  const real = realShot(c, f);
+  if (!real) return;
+  const size = [Math.round(webArea[2] / 4), Math.round(webArea[3] / 4)];
+  const d = meanDiff(await gray(web, webArea, size), await gray(real, realArea, size));
+  check(`${label} (compared with the real app's, in gray)`, d < limit, `mean gray difference ${d.toFixed(1)} of 255`);
 }
 
 // The page's stand-ins: the folder picker over OPFS, and the permission of a kept handle (sessionStorage 'perm':
@@ -254,8 +298,8 @@ async function open(name, { noPicker = false, dir = name } = {}) {
       await page.keyboard.press(k);
       await page.waitForTimeout(wait);
     },
-    async putFolders() {
-      for (const sub of ['Plugins', 'Templates']) {
+    async putFolders(subs = ['Plugins', 'Templates']) {
+      for (const sub of subs) {
         for (const [rel, data] of Object.entries(filesOf(join(FIXTURE, sub)))) await page.evaluate(([p, b]) => window.__opfs.write(p, b), [`pref/${sub}/${rel}`, data]);
       }
     },
@@ -302,6 +346,7 @@ async function runSteps(t, text) {
     else if (kind === 'shot') await t.shot(arg);
     else if (kind === 'open') await t.openScore(arg === 'keys' ? KEYS : arg);
     else if (kind === 'folder') await t.set({ __nextFolder: arg });
+    else if (kind === 'action') await action(t, arg, 2500);
     else throw new Error(`unknown step ${step}`);
   }
 }
@@ -318,6 +363,45 @@ async function pickBoth(t) {
   await t.click(rowButton(ROWS.plugins), 2500);
 }
 
+// Item 2e5b3a: an action of the app, as its menu item or key would run it
+async function action(t, code, wait = 1500) {
+  await t.page.evaluate((c) => window.muapi.Module.ccall('dispatchAction', null, ['string'], [c]), code);
+  await t.page.waitForTimeout(wait);
+}
+
+// Item 2e5b3a: Preferences > Folders, the buttons of these rows (instruments, musicfonts), OK; with checks, what the
+// picker was asked, what the page read and what MuseScore4.ini keeps
+const THIRD = {
+  instruments: { folder: 'pref/Instruments', path: '/computer/instruments/Instruments', files: 1, key: 'paths\\userInstruments' },
+  musicfonts: { folder: 'pref/MusicFonts', path: '/computer/musicfonts/MusicFonts', files: 3, key: 'paths\\myMusicFonts' },
+};
+async function pickThird(t, kinds, checks) {
+  await t.click(EDIT, 800);
+  await t.click(PREFERENCES, 3000);
+  await t.click(FOLDERS_PAGE, 1500);
+  await t.move(AWAY, 500);
+  const before = await t.shot('01-folders');
+  for (const kind of kinds) {
+    await t.set({ __nextFolder: THIRD[kind].folder });
+    await t.click(rowButton(ROWS[kind]), 2500);
+  }
+  await t.move(AWAY, 500);
+  const after = await t.shot('02-picked');
+  if (checks) {
+    const asked = await t.pickers();
+    const want = kinds.map((k) => ({ id: `folders-${k}`, mode: 'read', startIn: 'documents' }));
+    check(`${kinds.join(', ')}: the rows' buttons open the browser's folder picker, to read, in Documents`, JSON.stringify(asked) === JSON.stringify(want), JSON.stringify(asked));
+    const picked = t.log.filter((l) => l.startsWith('[js] folder picked'));
+    check(`${kinds.join(', ')}: the page read the folders into the app`, kinds.every((k) => picked.some((l) => l.includes(`${THIRD[k].path}, ${THIRD[k].files} files`))), picked.join(' | '));
+    check(`${kinds.join(', ')}: the rows show the new paths`, Buffer.compare(before, after) !== 0);
+  }
+  await t.click(OK, 2500);
+  if (checks) {
+    const ini = await t.ini();
+    check(`${kinds.join(', ')}: OK keeps the real app's keys with the paths`, kinds.every((k) => ini.includes(`${THIRD[k].key}=${THIRD[k].path}`)), ini.replace(/\n/g, ' ').slice(0, 400));
+  }
+}
+
 const pluginsLogged = (t) => t.log.filter((l) => l.includes('[js] kept folders') || l.includes('[js] folder')).join(' | ');
 async function showPlugins(t) {
   await t.click(PLUGINS_MENU_HOME, 1500);
@@ -331,7 +415,7 @@ for (const name of cases) {
   await t.load();
 
   if (explore) {
-    await t.putFolders();
+    await t.putFolders(['Plugins', 'Templates', 'Instruments', 'MusicFonts']);
     await runSteps(t, process.env.FOLDERS_EXPLORE ?? 'shot:00-home');
     console.log(JSON.stringify(await t.pickers()), await t.ini());
     await t.close();
@@ -510,6 +594,97 @@ for (const name of cases) {
     await t.page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await t.page.waitForTimeout(1500);
     check('refresh: back again with nothing changed, nothing read again', t.log.filter((l) => l.startsWith('[js] folders read again')).length === lines);
+  }
+
+  if (name === 'instruments') {
+    await t.putFolders(['Instruments', 'MusicFonts']);
+    await pickThird(t, ['instruments', 'musicfonts'], true);
+    // File > New in the same visit: the desktop app loads the instruments again when the row's path changes
+    await action(t, 'file-new', 4000);
+    await t.move(AWAY, 300);
+    await sameAreaAsReal('instruments: New score in the same visit lists the family "My instruments"', await t.shot('03-newscore'), NS_AREA, 'newscore', '01-newscore.png', NS_AREA_REAL);
+    await t.click(NS.genres, 1200);
+    await sameAreaAsReal('instruments: the list of genres ends with "My genre"', await t.shot('04-genres'), NS_AREA, 'newscore', '02-genres.png', NS_AREA_REAL);
+    await t.click(NS.myGenre, 1500);
+    await sameAreaAsReal('instruments: "My genre": My instruments > My Whistle', await t.shot('05-mygenre'), NS_AREA, 'newscore', '03-mygenre.png', NS_AREA_REAL);
+    await t.click(NS.first, 500);
+    await t.click(NS.add, 1200);
+    await sameAreaAsReal('instruments: My Whistle added, with its description', await t.shot('06-added'), NS_AREA, 'newscore', '04-added.png', NS_AREA_REAL);
+    await t.click(NS.orders, 1200);
+    await sameAreaAsReal('instruments: the list of score orders has "My order" before Custom', await t.shot('07-orders'), NS_AREA, 'newscore', '05-orders.png', NS_AREA_REAL);
+    await t.click(NS.myOrder, 1500);
+    await sameAreaAsReal('instruments: "Order: My order"', await t.shot('08-myorder'), NS_AREA, 'newscore', '06-myorder.png', NS_AREA_REAL);
+    await t.click(NS.done, 6000);
+    await t.shot('09-score');
+    const saved = join(t.out, 'mywhistle.mscz');
+    check('instruments: Done, Ctrl+S saves the score with My Whistle', await t.save(saved));
+    const real = realDir ? join(realDir, 'newscore', 'mywhistle.mscz') : null;
+    if (real && existsSync(real) && existsSync(saved)) {
+      const differ = compareScores(real, saved);
+      writeFileSync(join(t.out, 'compare-newscore.json'), JSON.stringify(differ, null, 1));
+      check('instruments: the score with the user\'s instrument and order is the real app\'s (file by file, but the thumbnail)', !differ.length, JSON.stringify(differ).slice(0, 600));
+    }
+    // The next visit: both folders read again before the app starts
+    await t.load();
+    const readAgain = t.log.findLast((l) => l.startsWith('[js] kept folders put back')) ?? '';
+    check('instruments: at the next visit both folders are read again before the app starts',
+      readAgain.includes('/computer/instruments/Instruments (1 files)') && readAgain.includes('/computer/musicfonts/MusicFonts (3 files)'), readAgain);
+    await action(t, 'file-new', 4000);
+    await t.move(AWAY, 300);
+    await sameAreaAsReal('instruments: at the next visit New score lists "My instruments" again', await t.shot('10-next-visit'), NS_AREA, 'newscore', '01-newscore.png', NS_AREA_REAL);
+  }
+
+  if (name === 'musicfont') {
+    await t.putFolders(['MusicFonts']);
+    await pickThird(t, ['musicfonts'], true);
+    await t.openScore(KEYS);
+    await t.key('Escape');
+    const leland = await t.shot('03-score');
+    await action(t, 'edit-style', 3500);
+    await t.shot('04-style');
+    await t.click(STYLE_FONT, 1500);
+    const list = await t.shot('05-fonts');
+    await sameAreaAsReal('musicfont: Format > Style > Score: the musical symbols fonts end with Leipzig, the user\'s', list, STYLE_LIST, 'musicfont', '02-fonts.png', STYLE_LIST_REAL, 20);
+    await t.click(STYLE_LEIPZIG, 2500);
+    await t.shot('06-leipzig');
+    await t.click(STYLE_OK, 3500);
+    await t.key('Escape');
+    const leipzig = await t.shot('07-score');
+    check('musicfont: Leipzig, OK: the score is drawn with another font', meanDiff(await gray(leland, SCORE_AREA), await gray(leipzig, SCORE_AREA)) > 0.3,
+      `mean gray difference ${meanDiff(await gray(leland, SCORE_AREA), await gray(leipzig, SCORE_AREA)).toFixed(2)}`);
+    const fontsLogged = t.log.filter((l) => l.includes('Adding custom SMuFL font') || l.includes('not found')).join(' | ');
+    // The app logs the name as a QString, in quotes: Adding custom SMuFL font: "Leipzig"
+    check('musicfont: the app added the user\'s font from its folder ("Adding custom SMuFL font: Leipzig")', LEIPZIG_ADDED.test(fontsLogged), fontsLogged.slice(0, 300));
+    const saved = join(t.out, 'real-keys.mscz');
+    check('musicfont: Ctrl+S saves the score', await t.save(saved));
+    const real = realDir ? join(realDir, 'musicfont', 'real-keys.mscz') : null;
+    if (real && existsSync(real) && existsSync(saved)) {
+      const differ = compareScores(real, saved);
+      writeFileSync(join(t.out, 'compare-musicfont.json'), JSON.stringify(differ, null, 1));
+      check('musicfont: the score with Leipzig is the real app\'s (file by file, but the thumbnail: the style loaded from its metadata too)', !differ.length, JSON.stringify(differ).slice(0, 600));
+    }
+  }
+
+  if (name === 'ask3') {
+    await t.putFolders(['Instruments', 'MusicFonts']);
+    await pickThird(t, ['instruments', 'musicfonts'], false);
+    await t.load('prompt:granted');
+    const st = await t.state();
+    const waiting = t.log.findLast((l) => l.startsWith('[js] kept folders read')) ?? '';
+    check('ask3: the browser asks first: the page\'s button, nothing read before the start, both folders waiting',
+      st.allow === 'Allow your folders' && waiting.includes('none') && waiting.includes('/computer/instruments/Instruments') && waiting.includes('/computer/musicfonts/MusicFonts'), `${JSON.stringify(st)} ${waiting}`);
+    const before = await t.page.evaluate(() => window.muapi.Module.FS.analyzePath('/computer/instruments/Instruments/My Instruments.xml').exists);
+    check('ask3: until then the app has no files at the instruments\' path', !before);
+    await t.page.locator('#allow-folders').click();
+    await t.page.waitForTimeout(3500);
+    const allowed = t.log.find((l) => l.startsWith('[js] folders allowed')) ?? '';
+    check('ask3: the button reads both folders', allowed.includes('/computer/instruments/Instruments (1 files)') && allowed.includes('/computer/musicfonts/MusicFonts (3 files)'), allowed);
+    check('ask3: the app loads the instruments and score orders again', t.log.some((l) => l.includes('[folders] the instruments and score orders loaded again: /computer/instruments/Instruments')));
+    const scannedAt = t.log.findIndex((l) => l.includes('[folders] the musical symbol fonts scanned again: /computer/musicfonts/MusicFonts'));
+    check('ask3: the app scans the musical symbol fonts again (Leipzig added)', scannedAt >= 0 && t.log.slice(scannedAt).some((l) => LEIPZIG_ADDED.test(l)));
+    await action(t, 'file-new', 4000);
+    await t.move(AWAY, 300);
+    await sameAreaAsReal('ask3: New score now lists "My instruments", as the real app', await t.shot('02-newscore'), NS_AREA, 'newscore', '01-newscore.png', NS_AREA_REAL);
   }
 
   if (name === 'nopicker') {

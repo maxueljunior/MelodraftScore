@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Item 2e5b3a of docs/PARIDADE.md: a user's file of instruments and score orders, for Edit > Preferences > Folders >
+     "Instruments and score orders". A genre, a group with one instrument, and a score order of the user's own. -->
+<museScore>
+      <Genre id="my-genre">
+            <name>My genre</name>
+      </Genre>
+      <InstrumentGroup id="my-instruments">
+            <name>My instruments</name>
+            <Instrument id="my-whistle">
+                  <family>recorders</family>
+                  <trackName>My Whistle</trackName>
+                  <longName>My Whistle</longName>
+                  <shortName>My Wh.</shortName>
+                  <description>A whistle of the user's own, pitched in D.</description>
+                  <musicXMLid>wind.flutes.whistle</musicXMLid>
+                  <clef>G8va</clef>
+                  <barlineSpan>1</barlineSpan>
+                  <aPitchRange>74-93</aPitchRange>
+                  <pPitchRange>74-98</pPitchRange>
+                  <Channel>
+                        <program value="78"/>
+                  </Channel>
+                  <genre>my-genre</genre>
+                  <genre>common</genre>
+            </Instrument>
+      </InstrumentGroup>
+      <Order id="my-order">
+            <name>My order</name>
+            <family>recorders</family>
+            <family>keyboards</family>
+            <unsorted/>
+      </Order>
+</museScore>

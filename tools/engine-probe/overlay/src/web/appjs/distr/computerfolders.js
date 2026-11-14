@@ -18,8 +18,13 @@
 // When the page comes back to the front, the folders are read again where they changed (refresh()), as the desktop
 // app reads its folders from the disk each time it needs them.
 //
-// Read in this item: Templates and Plugins. The other rows (Instruments and score orders, SoundFonts, Musical symbol
-// fonts) are the next part of item 2e5b: their button picks nothing yet.
+// Read in this item: Templates and Plugins.
+//
+// Item 2e5b3a: Instruments and score orders, and Musical symbol fonts, read the same way. The desktop app reads the
+// first (its *.xml: InstrumentsRepository) and scans the second (a folder per font, with its metadata .json and its
+// .otf or .ttf: EngravingFontsController) at its start and when the row's path changes; here the folder is in the app's
+// file system before the start, and before the path is given to the app when it is picked. The SoundFonts row (several
+// folders, a dialog of its own) is item 2e5b3b: its button picks nothing yet.
 //
 // Item 2e5b2: Scores and Styles. The desktop app doesn't read these folders: they are where its file dialogs start
 // (File > Open when no score was opened through it yet, the first save of a new score and its Export; Format > Load
@@ -36,8 +41,9 @@ export const LET_GO_AFTER_MS = 24 * 60 * 60 * 1000;
 
 // The folders whose files the app reads, and that the page reads for it: every file in them, as the app's scans go
 // through the whole folder (TemplatesRepository: the .mscz and .mscx, and the files of an uncompressed template; the
-// plugins: the QML and JavaScript, pictures, translations, manifests)
-export const READ_KINDS = new Set(["templates", "plugins"]);
+// plugins: the QML and JavaScript, pictures, translations, manifests). Item 2e5b3a: the instruments and score orders
+// (the *.xml of the folder itself) and the musical symbol fonts (a folder per font: its .json, .otf, .ttf)
+export const READ_KINDS = new Set(["templates", "plugins", "instruments", "musicfonts"]);
 // Item 2e5b2: the folders where the app's file dialogs start, which the page doesn't read
 export const START_KINDS = new Set(["scores", "styles"]);
 export const canPickKind = (kind) => READ_KINDS.has(kind) || START_KINDS.has(kind);
