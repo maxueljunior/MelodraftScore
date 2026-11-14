@@ -2,7 +2,7 @@
 // The home page copy is final English from task L5 (every claim checked against the "Estado" section of
 // docs/PARIDADE.md). The open-source page and the footer are final from task L6 (the required text of "Regras
 // fixas" in docs/LANDING.md). The privacy page and the cookie banner are final from task L7, and translated with
-// it, since consent has to be asked in the visitor's language. The rest of the translations: L8.
+// it, since consent has to be asked in the visitor's language. Everything else translated in L8.
 const en = {
   langName: 'English',
   nav: {
@@ -35,7 +35,7 @@ const en = {
     compat: {
       yes: 'Plays on desktop and tablet.',
       no: 'Phones: not yet.',
-      note: 'Nothing to install. The first visit downloads about 22 MB, and the sounds about 51 MB more on the first play. After that, it opens from your browser’s cache.',
+      note: 'Nothing to install. The first visit downloads about 22 MB, and the sounds about 51 MB more on the first play. After that, it opens from your browser’s cache.',
     },
     pull: 'Pull the app out of the sleeve',
     // The catalogue block on the back of the jacket. Every value is a fact: the version, the price, the license.

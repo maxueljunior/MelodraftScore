@@ -1,29 +1,145 @@
-import en, { type Dict } from './en';
+import type { Dict } from './en';
 
-// Provisional copy (task L3). Translation reviewed in L8.
+// Every key translated (task L8): no fallback to English, so `astro check` fails if one is missing.
 export default {
   langName: '日本語',
-  // Keys added in L5 fall back to English until L8 translates them.
   nav: {
-    ...en.nav,
     label: 'メイン',
     home: 'ホーム',
+    whatItDoes: 'できること',
     openSource: 'オープンソース',
     privacy: 'プライバシー',
     languages: '言語',
+    skip: '「できること」へ移動',
+    menu: 'メニュー',
   },
   cta: {
-    ...en.cta,
     open: 'Notavia を開く',
     note: '無料・登録不要',
+    stickerVerb: '開く',
+    stickerName: 'Notavia',
+    stickerNote: '無料・登録不要',
   },
   home: {
-    ...en.home,
     title: 'Notavia：ブラウザで使える無料の楽譜作成ソフト',
     description:
       'デスクトップ版の楽譜作成ソフトを、そのままブラウザで。楽譜の入力と編集ができます。無料のオープンソースで、登録もインストールも不要です。',
-    heading: 'デスクトップの楽譜作成ソフトを、ブラウザで。',
+    heading: 'デスクトップの楽譜作成ソフトを、ブラウザのタブで。',
     lead: '無料。登録もインストールも不要。',
+    edition: '無料版',
+    origin:
+      'MuseScore Studio 4.7.6 のソースコードから GPL-3.0 で作られた、独立したプロジェクトです。Muse Group とは提携しておらず、承認も受けていません。',
+    compat: {
+      yes: 'パソコンとタブレットで動きます。',
+      no: 'スマホは未対応です。',
+      note: 'インストール不要。初回は約 22 MB、初めての再生で音源の約 51 MB をダウンロードします。その後はブラウザのキャッシュから開きます。',
+    },
+    pull: 'アプリをジャケットから引き出す',
+    catalog: {
+      number: 'カタログ番号',
+      edition: '版',
+      editionValue: '無料',
+      signUp: '登録',
+      signUpValue: '不要',
+      license: 'ライセンス',
+    },
+    recordAlt:
+      'ブラウザのタブで動く Notavia。「歓喜の歌」を開いたところで、メニュー、音符入力ツールバー、パレット、浄書された楽譜が見え、最初の音符が選択されています。',
+    videoLabel: '「歓喜の歌」を再生する Notavia。再生カーソルが最初の 5 小節を進みます。音声なし。',
+    play: 'クリップを再生',
+    pause: 'クリップを一時停止',
+    sides: {
+      heading: 'できること',
+      intro: 'デスクトップ版と同じプログラムです。同じメニュー、同じ浄書、同じファイル。',
+      a: {
+        side: 'A面',
+        title: '書く',
+        tracks: [
+          {
+            title: '音符入力のすべて',
+            detail: '音符、連符、強弱記号、アーティキュレーションを、キーボード、パレット、プロパティパネルから。',
+          },
+          {
+            title: '音楽に言葉を',
+            detail: '歌詞、コードネーム、テキスト、そして楽譜の途中での調・拍子・テンポの変更。',
+          },
+          {
+            title: '新しい楽譜を、白紙からもテンプレートからも',
+            detail: '新規スコアのウィザードと、デスクトップ版と同じ 8 つのカテゴリーに分かれた 41 のテンプレート。',
+          },
+          {
+            title: 'パート譜',
+            detail: 'パート譜を作り、それぞれを編集し、すべてを同じファイルにまとめておけます。',
+          },
+          {
+            title: 'すべてのパネル',
+            detail: 'パレット、プロパティ、タイムライン、ピアノキーボード、ナビゲーター、履歴、選択フィルター、マスターパレット、ワークスペース。',
+          },
+          {
+            title: 'MIDI キーボード',
+            detail: 'パソコンにつないだキーボードを弾いて音符を入力できます。ページに MIDI を使わせない Safari では使えません。',
+          },
+          {
+            title: '指でも、ペンでも',
+            detail: 'タブレットでは、大きめの表示、音符入力用のタッチバー、長押しで右クリックメニュー、そしてマウスと同じように使えるペン。',
+          },
+        ],
+      },
+      b: {
+        side: 'B面',
+        title: '聴く、共有する',
+        tracks: [
+          {
+            title: '再生',
+            detail: '最初から、ある音符から、選択範囲から。ループ、メトロノーム、カウントイン、ミキサー、再生速度も。',
+          },
+          {
+            title: '自分の SoundFont',
+            detail: '.sf2 と .sf3 のファイルを追加できます。次の訪問のために、ブラウザに保存されます。',
+          },
+          {
+            title: 'ファイルはあなたのパソコンに',
+            detail: '.mscz や MusicXML をはじめ、デスクトップ版で開けるファイルを開き、あなたのパソコンに保存します。',
+          },
+          {
+            title: '書き出し',
+            detail: 'PDF、PNG、SVG、MIDI、MusicXML、MEI、MNX、点字、LRC。',
+          },
+          {
+            title: 'オーディオとビデオ',
+            detail: 'MP3、WAV、OGG、FLAC、AAC、そして楽譜が再生される様子の MP4 ビデオ。',
+          },
+          {
+            title: '印刷',
+            detail: 'ブラウザの印刷ダイアログから、デスクトップ版と同じページで。',
+          },
+          {
+            title: '自動保存',
+            detail: '保存する前にタブが閉じても、次の訪問で楽譜を取り戻せます。',
+          },
+          {
+            title: '71 の言語',
+            detail: 'デスクトップ版にあるすべての言語で、画面を表示できます。',
+          },
+        ],
+      },
+    },
+    workshop: '工房では、より速い独自のエンジンを開発中です。',
+    notes: {
+      heading: 'ライナーノーツ',
+      body: [
+        '何もインストールできないパソコンがあります。学校のパソコン、職場のパソコン、Chromebook、タブレット。Notavia はそのためのものです。デスクトップの楽譜作成ソフトを、プログラムまるごと、ブラウザのタブで動かします。',
+        '見た目を似せただけのものではありません。Notavia は、GPL-3.0 でライセンスされている MuseScore Studio 4.7.6 のソースコードから作られており、Notavia も GPL-3.0 で提供されます。完全なソースコード（コード、パッチ、Qt のソース、THIRD-PARTY-NOTICES.txt）は、アプリのソースコードのページにあります。',
+        '無料のオープンソースです。登録も有料プランもありません。楽譜はあなたのパソコンから開き、パソコンに保存されます。',
+        'Notavia は独立したプロジェクトで、Muse Group とは提携しておらず、Muse Group の承認も受けていません。',
+      ],
+      source: '完全なソースコードを入手',
+      more: 'オープンソースとライセンス',
+      trademark: 'MuseScore は MuseScore Limited の商標です。ここでは Notavia が何から作られているかを伝えるためだけに、その名前を挙げています。',
+    },
+    close: {
+      heading: 'インストール不要。支払いも不要。',
+    },
   },
   openSource: {
     title: 'オープンソースとライセンス | Notavia',

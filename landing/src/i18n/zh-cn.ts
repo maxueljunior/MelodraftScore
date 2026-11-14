@@ -1,28 +1,144 @@
-import en, { type Dict } from './en';
+import type { Dict } from './en';
 
-// Provisional copy (task L3). Translation reviewed in L8.
+// Every key translated (task L8): no fallback to English, so `astro check` fails if one is missing.
 export default {
   langName: '简体中文',
-  // Keys added in L5 fall back to English until L8 translates them.
   nav: {
-    ...en.nav,
     label: '主菜单',
     home: '首页',
+    whatItDoes: '功能',
     openSource: '开源',
     privacy: '隐私',
     languages: '语言',
+    skip: '跳到“功能”',
+    menu: '菜单',
   },
   cta: {
-    ...en.cta,
     open: '打开 Notavia',
     note: '免费 · 无需注册',
+    stickerVerb: '打开',
+    stickerName: 'Notavia',
+    stickerNote: '免费 · 无需注册',
   },
   home: {
-    ...en.home,
     title: 'Notavia：在浏览器中使用的免费乐谱编辑器',
     description: '在浏览器中使用桌面版乐谱编辑器，输入和编辑乐谱。免费开源，无需注册，无需安装。',
-    heading: '桌面版乐谱编辑器，在你的浏览器中运行。',
+    heading: '桌面版乐谱编辑器，就在浏览器标签页里。',
     lead: '免费，无需注册，无需安装。',
+    edition: '免费版',
+    origin:
+      '基于 MuseScore Studio 4.7.6 的源代码构建，采用 GPL-3.0 许可证。这是一个独立项目，与 Muse Group 没有关联，也未获得 Muse Group 的认可。',
+    compat: {
+      yes: '可在电脑和平板上运行。',
+      no: '手机：暂不支持。',
+      note: '无需安装。首次访问约下载 22 MB，第一次播放时还要再下载约 51 MB 的音色。之后会从浏览器缓存中打开。',
+    },
+    pull: '把应用从封套里拉出来',
+    catalog: {
+      number: '目录号',
+      edition: '版本',
+      editionValue: '免费',
+      signUp: '注册',
+      signUpValue: '无需',
+      license: '许可证',
+    },
+    recordAlt:
+      '浏览器标签页中的 Notavia，打开了《欢乐颂》：菜单、音符输入工具栏、面板和排版好的乐谱，第一个音符处于选中状态。',
+    videoLabel: 'Notavia 正在播放《欢乐颂》：播放光标走过前五个小节。无声音。',
+    play: '播放片段',
+    pause: '暂停片段',
+    sides: {
+      heading: '功能',
+      intro: '和桌面版是同一个程序：同样的菜单，同样的排版，同样的文件。',
+      a: {
+        side: 'A 面',
+        title: '写谱',
+        tracks: [
+          {
+            title: '完整的音符输入',
+            detail: '音符、连音、力度和演奏法记号，用键盘、面板或属性面板输入。',
+          },
+          {
+            title: '音乐上的文字',
+            detail: '歌词、和弦符号和文本，以及在乐谱中途改变调号、拍号和速度。',
+          },
+          {
+            title: '新建乐谱，从空白或模板开始',
+            detail: '新建乐谱向导，带有桌面版的 41 个模板，分在同样的八个类别里。',
+          },
+          {
+            title: '分谱',
+            detail: '生成分谱，分别编辑，全部保存在同一个文件里。',
+          },
+          {
+            title: '所有面板',
+            detail: '面板、属性、时间轴、钢琴键盘、导航器、历史记录、选择过滤器、主面板和工作区。',
+          },
+          {
+            title: 'MIDI 键盘',
+            detail: '用连接到电脑的键盘弹奏输入音符。Safari 除外，它不向网页提供 MIDI。',
+          },
+          {
+            title: '用手指，或用笔',
+            detail: '在平板上：更大的界面、用于音符输入的触控栏、长按打开右键菜单，以及像鼠标一样使用的笔。',
+          },
+        ],
+      },
+      b: {
+        side: 'B 面',
+        title: '聆听与分享',
+        tracks: [
+          {
+            title: '播放',
+            detail: '从头、从某个音符或从选区开始播放，支持循环、节拍器、预备拍、混音器和播放速度。',
+          },
+          {
+            title: '你自己的 SoundFont',
+            detail: '添加 .sf2 和 .sf3 文件。它们会留在浏览器里，供下次访问使用。',
+          },
+          {
+            title: '你的文件，在你的电脑上',
+            detail: '能打开桌面版能打开的文件，从 .mscz 和 MusicXML 开始，并保存回你的电脑。',
+          },
+          {
+            title: '导出',
+            detail: 'PDF、PNG、SVG、MIDI、MusicXML、MEI、MNX、盲文和 LRC。',
+          },
+          {
+            title: '音频和视频',
+            detail: 'MP3、WAV、OGG、FLAC 和 AAC，以及乐谱播放时的 MP4 视频。',
+          },
+          {
+            title: '打印',
+            detail: '通过浏览器的打印对话框，页面与桌面版相同。',
+          },
+          {
+            title: '自动保存',
+            detail: '如果标签页在保存之前关闭，下次访问时会把你的乐谱找回来。',
+          },
+          {
+            title: '七十一种语言',
+            detail: '界面提供桌面版的所有语言。',
+          },
+        ],
+      },
+    },
+    workshop: '工坊里：一个我们自己的、更快的引擎。仍在开发中。',
+    notes: {
+      heading: '封套文字',
+      body: [
+        '有些电脑不允许安装任何东西：学校的电脑、办公室的电脑、Chromebook、平板。Notavia 就是为它们准备的。它是桌面版乐谱编辑器，完整的程序，在浏览器标签页里运行。',
+        '它不是仿制品。Notavia 基于 MuseScore Studio 4.7.6 的源代码构建，该源代码采用 GPL-3.0 许可证，Notavia 同样采用 GPL-3.0 许可证。完整源代码（代码、补丁、Qt 源代码和 THIRD-PARTY-NOTICES.txt）在应用的源代码页面上。',
+        '它免费开源。无需注册，也没有付费方案。你的乐谱从你的电脑打开，并保存回你的电脑。',
+        'Notavia 是一个独立项目，与 Muse Group 没有关联，也未获得 Muse Group 的认可。',
+      ],
+      source: '获取完整源代码',
+      more: '开源与许可证',
+      trademark: 'MuseScore 是 MuseScore Limited 的商标。这里提到这个名称，只是为了说明 Notavia 的来源。',
+    },
+    close: {
+      heading: '无需安装。无需付费。',
+    },
   },
   openSource: {
     title: '开源与许可证 | Notavia',

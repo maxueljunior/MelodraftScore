@@ -340,6 +340,18 @@
   }
 }
 
+/* Japanese and Chinese: each glyph is a full em wide, where the condensed Latin cut is under half of one, so the
+   headings come down to keep a word such as オープンソース on one line. */
+.os-head__heading:is(:lang(ja), :lang(zh)) {
+  font-size: clamp(36px, 4.6vw, 64px);
+  line-height: 1.08;
+}
+
+.entry__heading:is(:lang(ja), :lang(zh)) {
+  font-size: clamp(24px, 2.4vw, 34px);
+  line-height: 1.15;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .stamp,
   .source-link a,

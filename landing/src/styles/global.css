@@ -22,6 +22,23 @@
   accent-color: var(--teal);
 }
 
+/* Archivo has no Japanese or Chinese: the Latin words stay in Archivo, the rest falls to the system's gothic, which
+   is on the visitor's own computer (nothing is loaded from another company). */
+:lang(ja) {
+  --font: 'Archivo Variable', 'Archivo', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic',
+    YuGothic, Meiryo, sans-serif;
+}
+
+:lang(zh) {
+  --font: 'Archivo Variable', 'Archivo', 'PingFang SC', 'Noto Sans SC', 'Source Han Sans SC', 'Microsoft YaHei',
+    sans-serif;
+}
+
+/* Japanese display lines break between phrases, never inside a word such as オープンソース. */
+:lang(ja) :is(h1, h2, h3, .cover__tag, .compat__plays, .os-head__lead, .jb-head__intro, .track__title, .site-footer__free) {
+  word-break: auto-phrase;
+}
+
 *,
 *::before,
 *::after {

@@ -1,29 +1,146 @@
-import en, { type Dict } from './en';
+import type { Dict } from './en';
 
-// Provisional copy (task L3). Translation reviewed in L8.
+// Every key translated (task L8): no fallback to English, so `astro check` fails if one is missing.
 export default {
   langName: 'Português (Brasil)',
-  // Keys added in L5 fall back to English until L8 translates them.
   nav: {
-    ...en.nav,
     label: 'Principal',
     home: 'Início',
+    whatItDoes: 'O que ele faz',
     openSource: 'Código aberto',
     privacy: 'Privacidade',
     languages: 'Idioma',
+    skip: 'Pular para o que ele faz',
+    menu: 'Menu',
   },
   cta: {
-    ...en.cta,
     open: 'Abrir o Notavia',
     note: 'Grátis · sem cadastro',
+    stickerVerb: 'Abrir',
+    stickerName: 'Notavia',
+    stickerNote: 'grátis · sem cadastro',
   },
   home: {
-    ...en.home,
     title: 'Notavia: o editor de partituras no navegador, grátis',
     description:
       'Escreva e edite partituras no navegador com o editor de partituras de computador. Grátis e de código aberto, sem cadastro e sem instalar nada.',
-    heading: 'O editor de partituras de computador, no navegador.',
+    heading: 'O editor de partituras de computador, numa aba do navegador.',
     lead: 'Grátis, sem cadastro e sem instalar nada.',
+    edition: 'Edição gratuita',
+    origin:
+      'Feito do código-fonte do MuseScore Studio 4.7.6, sob a GPL-3.0. Um projeto independente, não afiliado nem endossado pela Muse Group.',
+    compat: {
+      yes: 'Roda no computador e no tablet.',
+      no: 'No celular: ainda não.',
+      note: 'Nada para instalar. A primeira visita baixa cerca de 22 MB, e os sons, mais uns 51 MB na primeira vez que você toca. Depois, abre do cache do navegador.',
+    },
+    pull: 'Puxar o app para fora do envelope',
+    catalog: {
+      number: 'Catálogo nº',
+      edition: 'Edição',
+      editionValue: 'Grátis',
+      signUp: 'Cadastro',
+      signUpValue: 'Nenhum',
+      license: 'Licença',
+    },
+    recordAlt:
+      'O Notavia em uma aba do navegador com a “Ode à Alegria” aberta: os menus, a barra de entrada de notas, as paletas e a partitura gravada, com a primeira nota selecionada.',
+    videoLabel: 'O Notavia tocando a “Ode à Alegria”: o cursor de reprodução percorre os cinco primeiros compassos. Sem som.',
+    play: 'Tocar o trecho',
+    pause: 'Pausar o trecho',
+    sides: {
+      heading: 'O que ele faz',
+      intro: 'O mesmo programa do app de computador: os mesmos menus, a mesma gravura, os mesmos arquivos.',
+      a: {
+        side: 'Lado A',
+        title: 'Escrever',
+        tracks: [
+          {
+            title: 'Entrada de notas, completa',
+            detail: 'Notas, quiálteras, dinâmicas e articulações, pelo teclado, pelas paletas ou pelo painel Propriedades.',
+          },
+          {
+            title: 'Palavras na música',
+            detail: 'Letras, cifras e textos, e mudanças de tonalidade, de fórmula de compasso e de andamento no meio da partitura.',
+          },
+          {
+            title: 'Partitura nova, do zero ou de um modelo',
+            detail: 'O assistente de Nova partitura, com os 41 modelos do app de computador, nas mesmas oito categorias.',
+          },
+          {
+            title: 'Partes',
+            detail: 'Gere as partes, edite cada uma e mantenha todas no mesmo arquivo.',
+          },
+          {
+            title: 'Todos os painéis',
+            detail: 'Paletas, Propriedades, Linha do tempo, Teclado de piano, Navegador, Histórico, Filtro de seleção, Paleta mestre e espaços de trabalho.',
+          },
+          {
+            title: 'Um teclado MIDI',
+            detail: 'Toque as notas em um teclado ligado ao computador. Menos no Safari, que não dá MIDI às páginas.',
+          },
+          {
+            title: 'Um dedo, ou uma caneta',
+            detail: 'No tablet: uma interface maior, uma barra de toque para a entrada de notas, um toque longo para o menu do botão direito e uma caneta que funciona como o mouse.',
+          },
+        ],
+      },
+      b: {
+        side: 'Lado B',
+        title: 'Ouvir e compartilhar',
+        tracks: [
+          {
+            title: 'Reprodução',
+            detail: 'Do início, de uma nota ou de uma seleção, com repetição, metrônomo, contagem inicial, o mixer e a velocidade de reprodução.',
+          },
+          {
+            title: 'As suas SoundFonts',
+            detail: 'Acrescente arquivos .sf2 e .sf3. Eles ficam no navegador para a próxima visita.',
+          },
+          {
+            title: 'Os seus arquivos, no seu computador',
+            detail: 'Abre o que o app de computador abre, de .mscz e MusicXML em diante, e salva de volta no seu computador.',
+          },
+          {
+            title: 'Exportar',
+            detail: 'PDF, PNG, SVG, MIDI, MusicXML, MEI, MNX, Braille e LRC.',
+          },
+          {
+            title: 'Áudio e vídeo',
+            detail: 'MP3, WAV, OGG, FLAC e AAC, e um vídeo MP4 da partitura enquanto ela toca.',
+          },
+          {
+            title: 'Imprimir',
+            detail: 'Pela janela de impressão do navegador, com as mesmas páginas do app de computador.',
+          },
+          {
+            title: 'Salvamento automático',
+            detail: 'Se a aba fechar antes de você salvar, a próxima visita oferece a sua partitura de volta.',
+          },
+          {
+            title: 'Setenta e um idiomas',
+            detail: 'A interface vem em todos os idiomas que o app de computador tem.',
+          },
+        ],
+      },
+    },
+    workshop: 'Na oficina: um motor próprio, mais rápido. Trabalho em andamento.',
+    notes: {
+      // A soft hyphen: where the heading may break when its column is narrow.
+      heading: 'Texto de contra­capa',
+      body: [
+        'Alguns computadores não deixam instalar nada: o da escola, o do trabalho, um Chromebook, um tablet. O Notavia é para eles. É o editor de partituras de computador, o programa inteiro, rodando numa aba do navegador.',
+        'Não é uma imitação. O Notavia é feito do código-fonte do MuseScore Studio 4.7.6, licenciado sob a GPL-3.0, e o Notavia também é licenciado sob a GPL-3.0. O código-fonte completo (o código, o patch, as fontes do Qt e o THIRD-PARTY-NOTICES.txt) está na página de código-fonte do app.',
+        'É grátis e de código aberto. Não há cadastro nem plano pago. As suas partituras abrem do seu computador e são salvas de volta nele.',
+        'O Notavia é um projeto independente, não afiliado nem endossado pela Muse Group.',
+      ],
+      source: 'Baixar o código-fonte completo',
+      more: 'Código aberto e licença',
+      trademark: 'MuseScore é uma marca da MuseScore Limited. O nome aparece aqui só para dizer de onde o Notavia vem.',
+    },
+    close: {
+      heading: 'Nada para instalar. Nada para pagar.',
+    },
   },
   openSource: {
     title: 'Código aberto e licença | Notavia',

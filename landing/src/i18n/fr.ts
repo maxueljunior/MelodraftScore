@@ -1,29 +1,146 @@
-import en, { type Dict } from './en';
+import type { Dict } from './en';
 
-// Provisional copy (task L3). Translation reviewed in L8.
+// Every key translated (task L8): no fallback to English, so `astro check` fails if one is missing.
+// French puts a no-break space ( ) before the colon and inside the guillemets.
 export default {
   langName: 'Français',
-  // Keys added in L5 fall back to English until L8 translates them.
   nav: {
-    ...en.nav,
     label: 'Principale',
     home: 'Accueil',
+    whatItDoes: 'Ce qu’il fait',
     openSource: 'Open source',
     privacy: 'Confidentialité',
     languages: 'Langue',
+    skip: 'Aller à « Ce qu’il fait »',
+    menu: 'Menu',
   },
   cta: {
-    ...en.cta,
     open: 'Ouvrir Notavia',
     note: 'Gratuit · sans inscription',
+    stickerVerb: 'Ouvrir',
+    stickerName: 'Notavia',
+    stickerNote: 'gratuit · sans compte',
   },
   home: {
-    ...en.home,
     title: 'Notavia : l’éditeur de partitions dans votre navigateur, gratuit',
     description:
       'Écrivez et modifiez des partitions dans le navigateur avec l’éditeur de partitions de bureau. Gratuit et open source, sans inscription, sans rien installer.',
-    heading: 'L’éditeur de partitions de bureau, dans votre navigateur.',
+    heading: 'L’éditeur de partitions de bureau, dans un onglet du navigateur.',
     lead: 'Gratuit, sans inscription, sans rien installer.',
+    edition: 'Édition gratuite',
+    origin:
+      'Construit à partir du code source de MuseScore Studio 4.7.6, sous GPL-3.0. Un projet indépendant, ni affilié à Muse Group ni approuvé par Muse Group.',
+    compat: {
+      yes: 'Tourne sur ordinateur et tablette.',
+      no: 'Téléphones : pas encore.',
+      note: 'Rien à installer. La première visite télécharge environ 22 Mo, les sons environ 51 Mo de plus à la première lecture. Ensuite, tout s’ouvre depuis le cache.',
+    },
+    pull: 'Sortir l’application de la pochette',
+    catalog: {
+      number: 'Réf. catalogue',
+      edition: 'Édition',
+      editionValue: 'Gratuite',
+      signUp: 'Inscription',
+      signUpValue: 'Aucune',
+      license: 'Licence',
+    },
+    recordAlt:
+      'Notavia dans un onglet du navigateur avec l’« Ode à la joie » ouverte : les menus, la barre de saisie des notes, les palettes et la partition gravée, avec la première note sélectionnée.',
+    videoLabel: 'Notavia joue l’« Ode à la joie » : le curseur de lecture parcourt les cinq premières mesures. Sans son.',
+    play: 'Lire l’extrait',
+    pause: 'Mettre l’extrait en pause',
+    sides: {
+      heading: 'Ce qu’il fait',
+      intro: 'Le même programme que l’application de bureau : les mêmes menus, la même gravure, les mêmes fichiers.',
+      a: {
+        side: 'Face A',
+        title: 'Écrire',
+        tracks: [
+          {
+            title: 'La saisie des notes, en entier',
+            detail: 'Notes, n-olets, nuances et articulations, au clavier, depuis les palettes ou le panneau Propriétés.',
+          },
+          {
+            title: 'Des mots sur la musique',
+            detail: 'Paroles, symboles d’accords et textes, et changements d’armure, de mesure et de tempo au milieu de la partition.',
+          },
+          {
+            title: 'Nouvelle partition, vierge ou d’après un modèle',
+            detail: 'L’assistant Nouvelle partition, avec les 41 modèles de l’application de bureau, dans les mêmes huit catégories.',
+          },
+          {
+            title: 'Les parties',
+            detail: 'Créez les parties, modifiez chacune d’elles et gardez-les toutes dans le même fichier.',
+          },
+          {
+            title: 'Tous les panneaux',
+            detail: 'Palettes, Propriétés, Chronologie, Clavier de piano, Navigateur, Historique, Filtre de sélection, Palette principale et espaces de travail.',
+          },
+          {
+            title: 'Un clavier MIDI',
+            detail: 'Entrez les notes depuis un clavier branché sur l’ordinateur. Sauf dans Safari, qui ne donne pas le MIDI aux pages.',
+          },
+          {
+            title: 'Un doigt, ou un stylet',
+            detail: 'Sur tablette : une interface plus grande, une barre tactile pour la saisie des notes, un appui long pour le menu du clic droit, et un stylet qui fonctionne comme la souris.',
+          },
+        ],
+      },
+      b: {
+        side: 'Face B',
+        title: 'Écouter et partager',
+        tracks: [
+          {
+            title: 'La lecture',
+            detail: 'Depuis le début, une note ou une sélection, avec boucle, métronome, décompte, la table de mixage et la vitesse de lecture.',
+          },
+          {
+            title: 'Vos propres SoundFonts',
+            detail: 'Ajoutez des fichiers .sf2 et .sf3. Ils restent dans votre navigateur pour la prochaine visite.',
+          },
+          {
+            title: 'Vos fichiers, sur votre ordinateur',
+            detail: 'Ouvre ce qu’ouvre l’application de bureau, à commencer par .mscz et MusicXML, et enregistre sur votre ordinateur.',
+          },
+          {
+            title: 'Exporter',
+            detail: 'PDF, PNG, SVG, MIDI, MusicXML, MEI, MNX, braille et LRC.',
+          },
+          {
+            title: 'Audio et vidéo',
+            detail: 'MP3, WAV, OGG, FLAC et AAC, et une vidéo MP4 de la partition pendant qu’elle joue.',
+          },
+          {
+            title: 'Imprimer',
+            detail: 'Par la boîte d’impression du navigateur, avec les mêmes pages que l’application de bureau.',
+          },
+          {
+            title: 'Enregistrement automatique',
+            detail: 'Si l’onglet se ferme avant que vous n’ayez enregistré, la visite suivante vous rend votre partition.',
+          },
+          {
+            title: 'Soixante et onze langues',
+            detail: 'L’interface existe dans toutes les langues de l’application de bureau.',
+          },
+        ],
+      },
+    },
+    workshop: 'À l’atelier : un moteur maison, plus rapide. Travail en cours.',
+    notes: {
+      heading: 'Le texte au dos',
+      body: [
+        'Certains ordinateurs ne laissent rien installer : celui de l’école, celui du bureau, un Chromebook, une tablette. Notavia est fait pour eux. C’est l’éditeur de partitions de bureau, le programme entier, qui tourne dans un onglet du navigateur.',
+        'Ce n’est pas une imitation. Notavia est construit à partir du code source de MuseScore Studio 4.7.6, distribué sous licence GPL-3.0, et Notavia est lui aussi sous licence GPL-3.0. Le code source complet (le code, le patch, les sources de Qt et THIRD-PARTY-NOTICES.txt) se trouve sur la page du code source de l’application.',
+        'C’est gratuit et open source. Il n’y a ni inscription ni offre payante. Vos partitions s’ouvrent depuis votre ordinateur et s’y enregistrent.',
+        'Notavia est un projet indépendant, ni affilié à Muse Group ni approuvé par Muse Group.',
+      ],
+      source: 'Obtenir le code source complet',
+      more: 'Open source et licence',
+      trademark: 'MuseScore est une marque de MuseScore Limited. Le nom n’apparaît ici que pour dire d’où vient Notavia.',
+    },
+    close: {
+      heading: 'Rien à installer. Rien à payer.',
+    },
   },
   openSource: {
     title: 'Open source et licence | Notavia',

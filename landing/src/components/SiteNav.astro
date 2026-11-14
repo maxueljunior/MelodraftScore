@@ -189,6 +189,11 @@ const langId = `lang-${variant}`;
     text-transform: uppercase;
   }
 
+  /* Spaced capitals are a Latin habit: Japanese and Chinese labels keep their own spacing. */
+  .site-nav--compact summary:is(:lang(ja), :lang(zh)) {
+    letter-spacing: 0.02em;
+  }
+
   .site-nav--compact summary:focus-visible {
     outline-color: var(--yellow);
   }

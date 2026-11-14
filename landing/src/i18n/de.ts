@@ -1,29 +1,146 @@
-import en, { type Dict } from './en';
+import type { Dict } from './en';
 
-// Provisional copy (task L3). Translation reviewed in L8.
+// Every key translated (task L8): no fallback to English, so `astro check` fails if one is missing.
 export default {
   langName: 'Deutsch',
-  // Keys added in L5 fall back to English until L8 translates them.
   nav: {
-    ...en.nav,
     label: 'Hauptmenü',
     home: 'Startseite',
+    whatItDoes: 'Was es kann',
     openSource: 'Open Source',
     privacy: 'Datenschutz',
     languages: 'Sprache',
+    skip: 'Zu „Was es kann“ springen',
+    menu: 'Menü',
   },
   cta: {
-    ...en.cta,
     open: 'Notavia öffnen',
     note: 'Kostenlos · ohne Anmeldung',
+    stickerVerb: 'Öffnen',
+    stickerName: 'Notavia',
+    stickerNote: 'kostenlos · ohne Konto',
   },
   home: {
-    ...en.home,
     title: 'Notavia: das Notensatzprogramm im Browser, kostenlos',
     description:
       'Noten schreiben und bearbeiten im Browser, mit dem Notensatzprogramm für den Desktop. Kostenlos und quelloffen, ohne Anmeldung und ohne Installation.',
-    heading: 'Das Notensatzprogramm für den Desktop, in Ihrem Browser.',
+    heading: 'Das Desktop-Notensatzprogramm, in einem Browser-Tab.',
     lead: 'Kostenlos, ohne Anmeldung, ohne Installation.',
+    edition: 'Kostenlose Ausgabe',
+    origin:
+      'Gebaut aus dem Quellcode von MuseScore Studio 4.7.6, unter der GPL-3.0. Unabhängig: weder mit Muse Group verbunden noch von ihr unterstützt.',
+    compat: {
+      yes: 'Läuft auf Desktop und Tablet.',
+      no: 'Auf dem Handy: noch nicht.',
+      note: 'Nichts zu installieren. Der erste Besuch lädt etwa 22 MB, die Klänge beim ersten Abspielen etwa 51 MB mehr. Danach öffnet es sich aus dem Browser-Cache.',
+    },
+    pull: 'Die App aus der Hülle ziehen',
+    catalog: {
+      number: 'Katalog-Nr.',
+      edition: 'Ausgabe',
+      editionValue: 'Kostenlos',
+      signUp: 'Anmeldung',
+      signUpValue: 'Keine',
+      license: 'Lizenz',
+    },
+    recordAlt:
+      'Notavia in einem Browser-Tab mit geöffneter „Ode an die Freude“: die Menüs, die Werkzeugleiste der Noteneingabe, die Paletten und die gestochene Partitur, die erste Note ausgewählt.',
+    videoLabel: 'Notavia spielt die „Ode an die Freude“: Der Wiedergabe-Cursor läuft über die ersten fünf Takte. Ohne Ton.',
+    play: 'Clip abspielen',
+    pause: 'Clip anhalten',
+    sides: {
+      heading: 'Was es kann',
+      intro: 'Dasselbe Programm wie die Desktop-App: dieselben Menüs, derselbe Notenstich, dieselben Dateien.',
+      a: {
+        side: 'Seite A',
+        title: 'Schreiben',
+        tracks: [
+          {
+            title: 'Die ganze Noteneingabe',
+            detail: 'Noten, N-tolen, Dynamik und Artikulationen, über die Tastatur, die Paletten oder das Eigenschaften-Panel.',
+          },
+          {
+            title: 'Worte zur Musik',
+            detail: 'Liedtext, Akkordsymbole und Text, dazu Tonart-, Taktart- und Tempowechsel mitten in der Partitur.',
+          },
+          {
+            title: 'Neue Partitur, leer oder aus einer Vorlage',
+            detail: 'Der Assistent für neue Partituren, mit den 41 Vorlagen der Desktop-App in denselben acht Kategorien.',
+          },
+          {
+            title: 'Stimmen',
+            detail: 'Die Stimmen erzeugen, jede einzeln bearbeiten und alle in derselben Datei behalten.',
+          },
+          {
+            title: 'Jedes Panel',
+            detail: 'Paletten, Eigenschaften, Zeitleiste, Klaviatur, Navigator, Verlauf, Auswahlfilter, Hauptpalette und Arbeitsbereiche.',
+          },
+          {
+            title: 'Ein MIDI-Keyboard',
+            detail: 'Spielen Sie die Noten über ein Keyboard am Computer ein. Nicht in Safari, das Webseiten kein MIDI gibt.',
+          },
+          {
+            title: 'Ein Finger oder ein Stift',
+            detail: 'Auf dem Tablet: eine größere Oberfläche, eine Touch-Leiste für die Noteneingabe, langes Drücken für das Rechtsklick-Menü und ein Stift, der wie die Maus funktioniert.',
+          },
+        ],
+      },
+      b: {
+        side: 'Seite B',
+        title: 'Hören und teilen',
+        tracks: [
+          {
+            title: 'Wiedergabe',
+            detail: 'Vom Anfang, ab einer Note oder einer Auswahl, mit Schleife, Metronom, Einzähler, Mischpult und Wiedergabetempo.',
+          },
+          {
+            title: 'Eigene SoundFonts',
+            detail: 'Fügen Sie .sf2- und .sf3-Dateien hinzu. Sie bleiben für den nächsten Besuch in Ihrem Browser.',
+          },
+          {
+            title: 'Ihre Dateien, auf Ihrem Computer',
+            detail: 'Öffnet, was die Desktop-App öffnet, von .mscz und MusicXML an, und speichert zurück auf Ihren Computer.',
+          },
+          {
+            title: 'Export',
+            detail: 'PDF, PNG, SVG, MIDI, MusicXML, MEI, MNX, Braille und LRC.',
+          },
+          {
+            title: 'Audio und Video',
+            detail: 'MP3, WAV, OGG, FLAC und AAC, dazu ein MP4-Video der Partitur, während sie spielt.',
+          },
+          {
+            title: 'Drucken',
+            detail: 'Über den Druckdialog des Browsers, mit denselben Seiten wie in der Desktop-App.',
+          },
+          {
+            title: 'Automatisches Speichern',
+            detail: 'Schließt sich der Tab, bevor Sie speichern, bietet der nächste Besuch Ihre Partitur wieder an.',
+          },
+          {
+            title: 'Einundsiebzig Sprachen',
+            detail: 'Die Oberfläche gibt es in allen Sprachen der Desktop-App.',
+          },
+        ],
+      },
+    },
+    workshop: 'In der Werkstatt: eine eigene, schnellere Engine. In Arbeit.',
+    notes: {
+      // A soft hyphen: where the heading may break when its column is narrow.
+      heading: 'Platten­text',
+      body: [
+        'Manche Computer lassen keine Installation zu: der in der Schule, der im Büro, ein Chromebook, ein Tablet. Für sie ist Notavia gemacht. Es ist das Notensatzprogramm für den Desktop, das ganze Programm, in einem Browser-Tab.',
+        'Es ist kein Nachbau. Notavia ist aus dem Quellcode von MuseScore Studio 4.7.6 gebaut, der unter der GPL-3.0 lizenziert ist, und auch Notavia steht unter der GPL-3.0. Der vollständige Quellcode (der Code, der Patch, die Qt-Quellen und THIRD-PARTY-NOTICES.txt) steht auf der Quellcode-Seite der App.',
+        'Es ist kostenlos und quelloffen. Es gibt keine Anmeldung und kein Bezahlangebot. Ihre Partituren öffnen sich von Ihrem Computer und werden dort wieder gespeichert.',
+        'Notavia ist ein unabhängiges Projekt. Es ist weder mit Muse Group verbunden noch von Muse Group unterstützt.',
+      ],
+      source: 'Den vollständigen Quellcode holen',
+      more: 'Open Source und Lizenz',
+      trademark: 'MuseScore ist eine Marke von MuseScore Limited. Der Name steht hier nur, um zu sagen, woher Notavia kommt.',
+    },
+    close: {
+      heading: 'Nichts zu installieren. Nichts zu bezahlen.',
+    },
   },
   openSource: {
     title: 'Open Source und Lizenz | Notavia',
