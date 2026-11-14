@@ -8,9 +8,10 @@
 // then the list is only "System default").
 //
 // A browser names the outputs only to a page that may use the microphone (navigator.mediaDevices.enumerateDevices():
-// without that permission, one output with no id and no name). The page doesn't ask for it: the list has the outputs
-// only if the site already has the permission, and is "System default" alone otherwise (a question for the user,
-// docs/PARIDADE.md, "Exceções a confirmar"). Chrome also lists, on Windows, "Default - <name>" and "Communications -
+// without that permission, one output with no id and no name). The page doesn't ask for it at start: the list has the
+// outputs only if the site already has the permission, and is "System default" alone otherwise. It asks when the user
+// opens the Audio device box (request(), item 7g; the user's decision of 2026-11-13, docs/PARIDADE.md, "Exceções a
+// confirmar"), and the list is completed after the answer. Chrome also lists, on Windows, "Default - <name>" and "Communications -
 // <name>" (ids "default" and "communications"), which are not devices: they are left out, as WASAPI lists only the
 // endpoints.
 
@@ -83,6 +84,52 @@ export function createAudioOutputs({ navigator: nav, app, log = () => {} }) {
         return refreshing;
     };
 
+    // The microphone permission's state: "granted", "denied", "prompt", or "" where the browser can't say
+    const permissionState = () => {
+        if (!nav.permissions || typeof nav.permissions.query !== "function") {
+            return Promise.resolve("");
+        }
+        return Promise.resolve().then(() => nav.permissions.query({ name: "microphone" }))
+            .then((status) => String((status && status.state) || ""), () => "");
+    };
+
+    let asking = null;
+
+    // Item 7g: the user opened the Audio device box. The outputs are named already, or the browser won't ask (the
+    // permission refused): the list is only read again. Otherwise the browser asks for the microphone (its only way to
+    // name the outputs); nothing is recorded: the stream it gives is stopped at once. Whatever the answer, the list is
+    // read again, and the app is told if it changed. A second opening while the browser asks asks nothing more.
+    const request = () => {
+        const m = media();
+        if (!m) {
+            return Promise.resolve(false);
+        }
+        if (asking) {
+            return asking;
+        }
+        asking = permissionState().then((state) => {
+            if (outputs.length || state === "granted" || state === "denied" || typeof m.getUserMedia !== "function") {
+                return refresh();
+            }
+            log("[js] audio outputs: asking for the microphone permission (the browser names the outputs only with it)");
+            return Promise.resolve().then(() => m.getUserMedia({ audio: true })).then((stream) => {
+                for (const track of (stream && typeof stream.getTracks === "function" ? stream.getTracks() : [])) {
+                    track.stop();
+                }
+                log("[js] audio outputs: the microphone permission given");
+            }, (error) => {
+                log("[js] audio outputs: the microphone permission not given (" + (error && (error.name || error.message)) + ")");
+            }).then(() => refresh());
+        }).then((changed) => {
+            asking = null;
+            return changed;
+        }, () => {
+            asking = null;
+            return false;
+        });
+        return asking;
+    };
+
     return {
         // At start: the list, and a new one when a device is plugged in or out, or when the site is given (or loses)
         // the microphone permission; nothing is asked
@@ -105,6 +152,7 @@ export function createAudioOutputs({ navigator: nav, app, log = () => {} }) {
             return refresh();
         },
         refresh,
+        request,
         outputs: () => outputs.slice(),
         has: (id) => outputs.some((d) => d.id === String(id)),
     };

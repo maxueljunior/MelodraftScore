@@ -8,6 +8,7 @@ export function createAudioOutputs(options: {
 }): {
   start: () => Promise<boolean>;
   refresh: () => Promise<boolean>;
+  request: () => Promise<boolean>; // item 7g: the Audio device box opened
   outputs: () => AudioOutputInfo[];
   has: (id: string) => boolean;
 };

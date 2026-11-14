@@ -10,7 +10,8 @@
 //
 // Cases (one fresh browser profile each):
 //   page      no microphone permission (a person who never gave it): the page; the Audio device box opened, "System
-//             default" only (it was "default" before this item); the Buffer size box opened, the browser's one size
+//             default" only (it was "default" before this item; since item 7g opening it asks, and Playwright's Chrome
+//             refuses by itself); the Buffer size box opened, the browser's one size
 //   real      Chrome's own device list, the microphone permission given: the box lists "System default" and this
 //             computer's output by its name, as the real app's list; chosen, the sound goes to it (setSinkId); OK keeps
 //             [io] outputDevice=<its id>; after a reload, the sound goes to it again
@@ -18,6 +19,15 @@
 //             in with the page open are listed; chosen, the sound goes to them; unplugged, the sound goes back to the
 //             system's default and the choice becomes "System default" (AudioDriverController::handleOutputDeviceChange,
 //             as with WASAPI); plugged in again, it stays on "System default", as the real app does
+//   ask       item 7g (the user's decision of 2026-11-13): a browser that asks for the microphone (a stand-in for the
+//             question; enumerateDevices names nothing until Allow): nothing asked at start nor when Preferences opens;
+//             opening the Audio device box asks once; after Allow the open box is completed with the outputs, the
+//             microphone is stopped at once, the output chosen plays, opened again nothing is asked, OK keeps it
+//   askblock  the same with Block: "System default" alone, and opened again the browser isn't asked again
+//   askreal   Chrome's own getUserMedia and enumerateDevices, with Chrome's fake devices
+//             (--use-fake-device-for-media-stream: the computer's microphone is never opened): opening the box asks,
+//             Playwright's Chrome refuses by itself ("System default" alone), then the permission given in the site's
+//             settings completes the open box
 //   uncheck   both check boxes unchecked, OK: the settings file has [playback] mixer\muteHiddenInstruments=false and
 //             [synthesizer] useSoundFontLowPassFilter=false, as the real app's (tests/fixtures/audio-midi/real-uncheck-settings.ini)
 //   hide      mixer.mscz: Layout, the Flute's eye (hidden), Ctrl+S: the audiosettings.json of the real app's file
@@ -34,7 +44,7 @@ import { join, resolve } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
 
 const outDir = resolve(process.argv[2] ?? '.cache/audio-check');
-const ALL = ['page', 'real', 'plug', 'uncheck', 'hide', 'hideoff'];
+const ALL = ['page', 'real', 'plug', 'ask', 'askblock', 'askreal', 'uncheck', 'hide', 'hideoff'];
 const cases = process.argv.length > 3 ? process.argv.slice(3) : ALL;
 mkdirSync(outDir, { recursive: true });
 const BASE = process.env.BASE ?? 'http://localhost:8091/';
@@ -101,8 +111,51 @@ function fakeDevicesScript() {
   };
 }
 
-async function open(name, { lines = [], grant = [], fake = false, score = WIZARD } = {}) {
-  const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, locale: 'en-US', acceptDownloads: true });
+// Item 7g: a browser that asks for the microphone, as Chrome does for a site that doesn't have the permission. Until
+// the answer, enumerateDevices names nothing (one output with no id and no name); getUserMedia waits for the test
+// (window.__fakeAudio.answer(true) as Allow, false as Block); every question and every stopped track are counted
+function askingDevicesScript() {
+  const named = [
+    { kind: 'audioinput', deviceId: 'mic-1', label: 'Microphone (Test Audio)', groupId: 'g1' },
+    { kind: 'audiooutput', deviceId: 'default', label: 'Default - Speakers (Test Audio)', groupId: 'g1' },
+    { kind: 'audiooutput', deviceId: 'communications', label: 'Communications - Speakers (Test Audio)', groupId: 'g1' },
+    { kind: 'audiooutput', deviceId: 'speakers-1', label: 'Speakers (Test Audio)', groupId: 'g1' },
+  ];
+  const unnamed = [{ kind: 'audioinput', deviceId: '', label: '', groupId: '' }, { kind: 'audiooutput', deviceId: '', label: '', groupId: '' }];
+  const status = { state: 'prompt', onchange: null };
+  const fake = {
+    asked: 0,
+    stopped: 0,
+    sinks: [],
+    pending: null,
+    answer(allow) {
+      const p = fake.pending;
+      fake.pending = null;
+      status.state = allow ? 'granted' : 'denied';
+      if (!p) return;
+      if (allow) p.resolve({ getTracks: () => [{ stop: () => { fake.stopped++; } }] });
+      else p.reject(new DOMException('Permission denied', 'NotAllowedError'));
+    },
+  };
+  window.__fakeAudio = fake;
+  navigator.mediaDevices.enumerateDevices = async () => (status.state === 'granted' ? named : unnamed).map((d) => ({ ...d, toJSON() { return this; } }));
+  navigator.mediaDevices.getUserMedia = (constraints) => {
+    fake.asked++;
+    fake.constraints = constraints;
+    if (status.state === 'denied') return Promise.reject(new DOMException('Permission denied', 'NotAllowedError'));
+    return new Promise((resolve, reject) => { fake.pending = { resolve, reject }; });
+  };
+  const query = navigator.permissions.query.bind(navigator.permissions);
+  navigator.permissions.query = (d) => (d && d.name === 'microphone' ? Promise.resolve(status) : query(d));
+  window.AudioContext.prototype.setSinkId = function (id) {
+    fake.sinks.push(id);
+    Object.defineProperty(this, 'sinkId', { value: id, configurable: true });
+    return Promise.resolve();
+  };
+}
+
+async function open(name, { lines = [], grant = [], fake = false, asking = false, score = WIZARD, inBrowser = browser } = {}) {
+  const context = await inBrowser.newContext({ viewport: { width: 1600, height: 1000 }, locale: 'en-US', acceptDownloads: true });
   if (grant.length) await context.grantPermissions(grant, { origin: new URL(BASE).origin });
   await context.addInitScript(({ key, text }) => {
     try {
@@ -114,6 +167,7 @@ async function open(name, { lines = [], grant = [], fake = false, score = WIZARD
     window.showSaveFilePicker = undefined;
   }, { key: INI_KEY, text: lines.length ? `${lines.join('\n')}\n` : '' });
   if (fake) await context.addInitScript(fakeDevicesScript);
+  if (asking) await context.addInitScript(askingDevicesScript);
   const page = await context.newPage();
   const errors = [];
   const log = [];
@@ -153,6 +207,19 @@ async function open(name, { lines = [], grant = [], fake = false, score = WIZARD
     keptIni: () => page.evaluate((key) => localStorage.getItem(key) ?? '', INI_KEY),
     fake: (expr) => page.evaluate((e) => eval(`window.__fakeAudio.${e}`), expr),
     audioLog: () => log.filter((l) => /audio output|\[driver\]/.test(l)),
+    // Item 7g: the texts of the open dropdown (the app's popup windows other than Preferences), top to bottom
+    // (_parityDumpTargets with the texts, src/web/appshell/internal/webtouchtargets.cpp)
+    async dropdownTexts() {
+      const before = log.length;
+      await page.evaluate(() => window.muapi.Module.ccall('parityDumpTargets', null, ['number'], [1]));
+      await page.waitForTimeout(300);
+      const line = log.slice(before).find((l) => l.includes('parity targets: '));
+      if (!line) return null;
+      const json = line.slice(line.indexOf('parity targets: ') + 16);
+      const data = JSON.parse(json.slice(0, json.lastIndexOf('}') + 1));
+      return data.windows.filter((w) => !w.main && w.title !== 'Preferences')
+        .flatMap((w) => w.items.filter((i) => (i.kind === 'text' || i.type === 'StyledTextLabel') && i.label)).sort((a, b) => a.rect[1] - b.rect[1]).map((i) => i.label);
+    },
     close: () => context.close(),
   };
   await t.load();
@@ -270,6 +337,90 @@ async function run(name) {
     const ini = await t.keptIni();
     check('plug: the choice became "System default" (the default value, not written)', [undefined, 'default'].includes(iniValue(ini, 'io', 'outputDevice')), ini.replace(/\n/g, ' '));
     await finish(t, name);
+  }
+
+  if (name === 'ask' || name === 'askblock') {
+    const allow = name === 'ask';
+    const t = await open(name, { asking: true });
+    await startAudio(t);
+    await t.openPreferences();
+    check(`${name}: nothing is asked at start, nor when Preferences > Audio & MIDI opens`, (await t.fake('asked')) === 0, `asked ${await t.fake('asked')}`);
+    await t.click(POS.deviceBox, 1500);
+    await t.shot('asking');
+    const asked = await t.fake('asked');
+    const before = await t.dropdownTexts();
+    check(`${name}: opening the Audio device box asks the browser once, for the microphone (the only way to the outputs' names)`,
+      asked === 1 && JSON.stringify(await t.fake('constraints')) === '{"audio":true}' && t.log.some((l) => /asking for the microphone permission/.test(l)), `asked ${asked}`);
+    check(`${name}: while the browser asks, the box shows "System default"`, JSON.stringify(before) === '["System default"]', JSON.stringify(before));
+    await t.page.waitForTimeout(1500);
+    await t.fake(`answer(${allow})`);
+    await t.page.waitForTimeout(2000);
+    const after = await t.dropdownTexts();
+    await t.shot('answered');
+    if (allow) {
+      check('ask: Allow: the open box is completed with the outputs, by their names', JSON.stringify(after) === '["System default","Speakers (Test Audio)"]', JSON.stringify(after));
+      check('ask: the microphone is stopped at once (nothing recorded)', (await t.fake('stopped')) === 1, `stopped ${await t.fake('stopped')}`);
+      await t.click(deviceRow(30), 1500);
+      const sinks = await t.fake('sinks.slice()');
+      check('ask: chosen in the box, the sound goes to that output', sinks[sinks.length - 1] === 'speakers-1', JSON.stringify(sinks));
+      await t.click(POS.deviceBox, 1500);
+      await t.shot('again');
+      const again = await t.dropdownTexts();
+      check('ask: opened again, the outputs are there and nothing more is asked', (await t.fake('asked')) === 1 && JSON.stringify(again) === '["System default","Speakers (Test Audio)"]', `asked ${await t.fake('asked')}, ${JSON.stringify(again)}`);
+      await t.page.keyboard.press('Escape');
+      await t.page.waitForTimeout(500);
+      await t.click(POS.ok, 2500);
+      const ini = await t.keptIni();
+      check('ask: OK keeps the real app\'s key ([io] outputDevice=<the output>)', iniValue(ini, 'io', 'outputDevice') === 'speakers-1', ini.replace(/\n/g, ' '));
+    } else {
+      check('askblock: Block: the box stays "System default" alone', JSON.stringify(after) === '["System default"]', JSON.stringify(after));
+      await t.page.keyboard.press('Escape');
+      await t.page.waitForTimeout(500);
+      await t.click(POS.deviceBox, 1500);
+      check('askblock: opened again, the browser isn\'t asked again (the permission refused)', (await t.fake('asked')) === 1, `asked ${await t.fake('asked')}`);
+      await t.page.keyboard.press('Escape');
+      await t.page.waitForTimeout(500);
+    }
+    await finish(t, name);
+  }
+
+  if (name === 'askreal') {
+    // Chrome's own APIs, nothing stood in for: --use-fake-device-for-media-stream gives Chrome's own fake devices (a
+    // microphone, and the outputs "Fake Audio Output 1" and "2"), so that the computer's microphone is never opened (it
+    // would make the antivirus ask the user). A browser driven by Playwright answers a permission question Block by
+    // itself (the question can't be clicked here); the permission given afterwards (grantPermissions, as a person
+    // allowing it in the site's settings) completes the list, as Allow does.
+    const own = await chromium.launch({
+      channel: 'chrome',
+      headless: process.env.HEADED !== '1',
+      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader',
+        '--use-fake-device-for-media-stream'],
+    });
+    try {
+      const t = await open(name, { inBrowser: own });
+      await startAudio(t);
+      await t.openPreferences();
+      check('askreal: before the box is opened, Chrome names no output and nothing is asked',
+        !t.log.some((l) => /audio outputs: Fake|asking for the microphone/.test(l)), t.audioLog().join(' / '));
+      await t.click(POS.deviceBox, 2500);
+      await t.shot('blocked');
+      const blocked = await t.dropdownTexts();
+      check('askreal: opening the box makes Chrome ask (getUserMedia); refused, the box is "System default" alone, and no error',
+        t.log.some((l) => /asking for the microphone permission/.test(l)) && t.log.some((l) => /permission not given/.test(l)) && JSON.stringify(blocked) === '["System default"]' && !t.errors.length,
+        `${JSON.stringify(blocked)} ${t.audioLog().slice(-2).join(' / ')}`);
+      await t.context.grantPermissions(['microphone'], { origin: new URL(BASE).origin });
+      await t.page.waitForTimeout(2500);
+      const texts = await t.dropdownTexts();
+      await t.shot('granted');
+      const line = t.log.filter((l) => /audio outputs: /.test(l)).pop() ?? '';
+      check('askreal: the permission given, the open box is completed with Chrome\'s outputs by name',
+        JSON.stringify(texts) === '["System default","Fake Audio Output 1","Fake Audio Output 2"]', `${JSON.stringify(texts)} ${line}`);
+      await t.page.keyboard.press('Escape');
+      await t.page.waitForTimeout(500);
+      await finish(t, name);
+    } finally {
+      await own.close();
+    }
   }
 
   if (name === 'uncheck') {

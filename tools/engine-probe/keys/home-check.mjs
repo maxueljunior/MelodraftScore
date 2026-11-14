@@ -6,7 +6,7 @@
 // (File > Close, which shows the Home page), and the next visit starts on the Home page with them:
 //   start    a first visit, Start empty: the Home page with "New score" only (the real app: home-real.ps1 start)
 //   views    the grid with the three thumbnails (each compared with the real app's, scaled to the same size), the menu of
-//            a recent score, the list view (kept in the settings, as the real app keeps it), the grid, a search ("lyr")
+//            a recent score (Open and Remove from recent files list: no "Show in File Manager" since item 7g), the list view (kept in the settings, as the real app keeps it), the grid, a search ("lyr")
 //   remove   "Remove from recent files list": the list kept for Open recent loses the file (as the real app's)
 //   open     a click on a recent score opens it (the Score tab, the score's page), File > Close shows the Home page again
 //   buttons  "New" opens the New score dialog (Cancel: the Home page stays), "Open other…" the browser's picker; the Score
@@ -58,9 +58,8 @@ const DESKTOP = JSON.parse(process.env.HOME_PLACES ?? 'null') ?? {
   scoreTab: [112, 86],
   newScoreCancel: [941, 808],
   restoreNo: [887, 589],
-  menuOpen: [711, 352],       // the menu of the first recent score: Open, Show in File Manager, Remove from recent files list
-  menuReveal: [759, 384],
-  menuRemove: [781, 417],
+  menuOpen: [711, 352],       // the menu of the first recent score: Open and Remove from recent files list (since item 7g;
+  menuRemove: [781, 417],     // before, Show in File Manager at 759,384 and Remove at 781,417)
 };
 // The iPad upright (820×1180, the touch scale 1.5): one column of cards, the menu as icons only
 const TABLET = { newButton: [435, 1105], restoreNo: [541, 716], card1: [313, 990] };
@@ -193,6 +192,19 @@ async function open(name, { device = null } = {}) {
       await page.evaluate(() => { window.parityNextPick = null; });
     },
     action: (code) => page.evaluate((c) => window.muapi.Module.ccall('dispatchAction', null, ['string'], [c]), code),
+    // Item 7g: the texts of the app's popups and dialogs shown (a menu's items), top to bottom, each with its place in
+    // the app's logical px (_parityDumpTargets with the texts, src/web/appshell/internal/webtouchtargets.cpp)
+    async popupTexts() {
+      const before = log.length;
+      await page.evaluate(() => window.muapi.Module.ccall('parityDumpTargets', null, ['number'], [1]));
+      await page.waitForTimeout(300);
+      const line = log.slice(before).find((l) => l.includes('parity targets: '));
+      if (!line) return [];
+      const json = line.slice(line.indexOf('parity targets: ') + 16);
+      const data = JSON.parse(json.slice(0, json.lastIndexOf('}') + 1));
+      return data.windows.filter((w) => !w.main).flatMap((w) => w.items.filter((i) => (i.kind === 'text' || i.type === 'StyledTextLabel') && i.label))
+        .sort((a, b) => a.rect[1] - b.rect[1]).map((i) => ({ label: i.label, x: i.rect[0] + i.rect[2] / 2, y: i.rect[1] + i.rect[3] / 2 }));
+    },
     // Written while the app is not running (a plain page of the same site), so that the app can't write over it
     async setIni(lines) {
       await page.goto(`${BASE}THIRD-PARTY-NOTICES.txt`, { waitUntil: 'load' });
@@ -332,14 +344,13 @@ for (const name of cases) {
     await t.shot('02-hover');
     await t.click([first[0] + P.cardSize[0] - 18, first[1] + 18], 1000);
     await t.shot('03-menu');
-    // "Show in File Manager": a page can't show a file in the computer's file manager; what the web does
-    const pagesBefore = t.context.pages().length;
-    await t.click(P.menuReveal, 1500);
-    const pagesAfter = t.context.pages();
-    check('views: "Show in File Manager" opens no tab and no error', pagesAfter.length === pagesBefore && !t.errors.length,
-      `${pagesAfter.length - pagesBefore} new tabs: ${pagesAfter.slice(pagesBefore).map((p) => p.url()).join(' ')}`);
-    for (const extra of pagesAfter.slice(pagesBefore)) await extra.close();
-    await t.shot('03b-after-reveal');
+    // Item 7g (the user's decision of 2026-11-13): no "Show in File Manager" on the web (a page can't show a file in the
+    // computer's file manager; it did nothing): the menu has Open and Remove from recent files list
+    const items = (await t.popupTexts()).map((i) => i.label);
+    check('views: the menu of a recent score has Open and Remove from recent files list, without "Show in File Manager" (item 7g)',
+      JSON.stringify(items) === JSON.stringify(['Open', 'Remove from recent files list']), JSON.stringify(items));
+    await t.page.keyboard.press('Escape');
+    await t.page.waitForTimeout(600);
     await t.click(P.listButton, 1500);
     await t.shot('04-list');
     check('views: the list view is kept in the settings, as the real app keeps it', /homeScoresPageViewType=1/.test(await t.keptIni()), (await t.keptIni()).split('\n').filter((l) => /homeScores/.test(l)).join(' '));
@@ -358,7 +369,12 @@ for (const name of cases) {
     await t.move([first[0] + 86, first[1] + 112]);
     await t.click([first[0] + P.cardSize[0] - 18, first[1] + 18], 1000);
     await t.shot('02-menu');
-    const at = P.menuRemove;
+    // Since item 7g the menu has no "Show in File Manager": Remove is the second item, found by its place in the menu
+    // below Open (both in the app's logical px, which are CSS px on the desktop)
+    const texts = await t.popupTexts();
+    const open = texts.find((i) => i.label === 'Open');
+    const remove = texts.find((i) => i.label === 'Remove from recent files list');
+    const at = open && remove ? [P.menuRemove[0], Math.round(P.menuOpen[1] + remove.y - open.y)] : P.menuRemove;
     {
       await t.click(at, 1500);
       await t.shot('03-removed');

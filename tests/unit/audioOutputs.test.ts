@@ -127,6 +127,96 @@ describe('createAudioOutputs', () => {
     const outputs = createAudioOutputs({ navigator: {}, app: () => null });
     await expect(outputs.start()).resolves.toBe(false);
     expect(outputs.outputs()).toEqual([]);
+    await expect(outputs.request()).resolves.toBe(false);
+  });
+});
+
+// Item 7g: the microphone permission asked for only when the user opens the Audio device box (the user's decision of
+// 2026-11-13), and the list completed after the answer
+describe('request (the Audio device box opened)', () => {
+  // A browser that asks: getUserMedia answers when the test says, as a person clicking Allow or Block
+  function askingNavigator(permission = 'prompt') {
+    const nav = fakeNavigator(UNNAMED, permission) as ReturnType<typeof fakeNavigator> & Record<string, unknown>;
+    const stopped: string[] = [];
+    let answer: (allow: boolean) => void = () => {};
+    const asked = vi.fn(() => new Promise((resolve, reject) => {
+      answer = (allow) => {
+        if (allow) {
+          nav.devices = NAMED;
+          nav.status.state = 'granted';
+          resolve({ getTracks: () => [{ stop: () => stopped.push('mic') }] });
+        } else {
+          nav.status.state = 'denied';
+          reject(Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' }));
+        }
+      };
+    }));
+    (nav.mediaDevices as Record<string, unknown>).getUserMedia = asked;
+    return { nav, asked, stopped, answer: (allow: boolean) => answer(allow) };
+  }
+
+  it('nothing is asked at start; opening the box asks once, and Allow completes the list and stops the microphone', async () => {
+    const { nav, asked, stopped, answer } = askingNavigator();
+    const app = { _parityAudioOutputsChanged: vi.fn() };
+    const log: string[] = [];
+    const outputs = createAudioOutputs({ navigator: nav, app: () => app, log: (t) => log.push(t) });
+    await outputs.start();
+    expect(asked).not.toHaveBeenCalled();
+    const first = outputs.request();
+    // opened again while the browser asks: no second question
+    const second = outputs.request();
+    expect(second).toBe(first);
+    await flush();
+    await flush();
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(asked).toHaveBeenCalledWith({ audio: true });
+    answer(true);
+    await expect(first).resolves.toBe(true);
+    expect(outputs.outputs()).toEqual([{ id: 'out-1', name: 'Alto-falantes (Realtek(R) Audio)' }]);
+    expect(app._parityAudioOutputsChanged).toHaveBeenCalledTimes(1);
+    expect(stopped).toEqual(['mic']);
+    expect(log).toContain('[js] audio outputs: the microphone permission given');
+    // opened again: the outputs are named, nothing is asked
+    await outputs.request();
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('Block: the list stays "System default" alone, no error, and the browser isn\'t asked again', async () => {
+    const { nav, asked, answer } = askingNavigator();
+    const app = { _parityAudioOutputsChanged: vi.fn() };
+    const log: string[] = [];
+    const outputs = createAudioOutputs({ navigator: nav, app: () => app, log: (t) => log.push(t) });
+    await outputs.start();
+    const first = outputs.request();
+    await flush();
+    await flush();
+    answer(false);
+    await expect(first).resolves.toBe(false);
+    expect(outputs.outputs()).toEqual([]);
+    expect(app._parityAudioOutputsChanged).not.toHaveBeenCalled();
+    expect(log).toContain('[js] audio outputs: the microphone permission not given (NotAllowedError)');
+    await outputs.request();
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('the question closed without an answer (still "prompt"): opening the box again asks again', async () => {
+    const { nav, asked } = askingNavigator();
+    (nav.mediaDevices as Record<string, unknown>).getUserMedia = asked.mockImplementation(() => Promise.reject(Object.assign(new Error('dismissed'), { name: 'NotAllowedError' })));
+    const outputs = createAudioOutputs({ navigator: nav, app: () => null });
+    await outputs.start();
+    await outputs.request();
+    await outputs.request();
+    expect(asked).toHaveBeenCalledTimes(2);
+  });
+
+  it('the permission given already: the outputs are named from the start, and opening the box asks nothing', async () => {
+    const { nav, asked } = askingNavigator('granted');
+    nav.devices = NAMED;
+    const outputs = createAudioOutputs({ navigator: nav, app: () => null });
+    await outputs.start();
+    await outputs.request();
+    expect(asked).not.toHaveBeenCalled();
+    expect(outputs.has('out-1')).toBe(true);
   });
 });
 
@@ -155,6 +245,11 @@ describe('the audio driver and the chosen output (item 2e4d)', () => {
     expect(driver.setOutputDevice('out-1')).toBe(false);
     expect(driver.setOutputDevice('default')).toBe(true);
     expect(driver.sinkId).toBe('');
+    // item 7g: the Audio device box opened asks nothing where no output can be chosen
+    const request = vi.fn();
+    driver.outputs = { ...list, request };
+    expect(driver.requestOutputNames()).toBe(false);
+    expect(request).not.toHaveBeenCalled();
   });
 
   it('with setSinkId: the outputs, the chosen one set on the context, and the default as ""', async () => {
@@ -188,6 +283,11 @@ describe('the audio driver and the chosen output (item 2e4d)', () => {
     // the same output again: no new call
     expect(driver.setOutputDevice('')).toBe(true);
     expect(sinks).toEqual(['out-1', '']);
+    // item 7g: the Audio device box opened asks the browser for the outputs' names
+    const request = vi.fn();
+    driver.outputs = { ...list, request };
+    expect(driver.requestOutputNames()).toBe(true);
+    expect(request).toHaveBeenCalledTimes(1);
     delete g.AudioWorkletNode;
     delete g.fetch;
   });

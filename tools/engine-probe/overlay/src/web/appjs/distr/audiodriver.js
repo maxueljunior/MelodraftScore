@@ -154,6 +154,18 @@ let AudioDriver = (function () {
             return api.outputs.outputs();
         },
 
+        // parity overlay (item 7g): the user opened Preferences > Audio & MIDI > "Audio device"; the browser is asked
+        // for the outputs' names then (audiooutputs.js, request()), and only where the sound can go to a chosen output:
+        // in Firefox and Safari the box is "System default" alone, and nothing is asked
+        requestOutputNames: function() {
+            if (!api.outputs || !api.canChooseOutput()) {
+                console.log("[driver]", "audio outputs: none to choose in this browser, nothing asked");
+                return false;
+            }
+            api.outputs.request();
+            return true;
+        },
+
         // Whether the sound can go to a chosen output (AudioContext.setSinkId: Chrome and Edge, not Firefox or Safari)
         canChooseOutput: function() {
             const Context = typeof window !== "undefined" ? (window.AudioContext || window.webkitAudioContext) : null;
