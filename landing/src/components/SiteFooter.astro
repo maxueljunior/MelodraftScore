@@ -1,0 +1,136 @@
+---
+// The bottom of the back cover: catalogue number, where it comes from, the license, the links and the languages.
+import { GPL_URL, SOURCE_URL } from '../config';
+import { LANG_TAGS, LOCALES, localePath, t, type Locale, type Page } from '../i18n';
+
+interface Props {
+  locale: Locale;
+  page: Page;
+}
+
+const { locale, page } = Astro.props;
+const dict = t(locale);
+---
+
+<footer class="site-footer">
+  <div class="site-footer__inner">
+    <p class="site-footer__cat" aria-hidden="true">NTV 4.7.6</p>
+    <div class="site-footer__legal">
+      <p>{dict.footer.origin}</p>
+      <p>{dict.footer.affiliation}</p>
+    </div>
+    <ul class="site-footer__links">
+      <li><a href={SOURCE_URL}>{dict.footer.source}</a></li>
+      <li><a href={GPL_URL} hreflang="en">{dict.footer.license}</a></li>
+      <li><a href={localePath(locale, 'openSource')}>{dict.nav.openSource}</a></li>
+      <li><a href={localePath(locale, 'privacy')}>{dict.nav.privacy}</a></li>
+    </ul>
+    <nav class="site-footer__langs" aria-label={dict.nav.languages}>
+      <ul>
+        {
+          LOCALES.map((l) => (
+            <li>
+              <a
+                href={localePath(l, page)}
+                hreflang={LANG_TAGS[l]}
+                lang={LANG_TAGS[l]}
+                aria-current={l === locale ? 'page' : undefined}
+              >
+                {t(l).langName}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
+  </div>
+</footer>
+
+<style>
+  .site-footer {
+    background: var(--ink);
+    color: var(--paper);
+    padding: clamp(40px, 6vw, 72px) clamp(16px, 4vw, 56px) clamp(32px, 4vw, 48px);
+  }
+
+  .site-footer ::selection {
+    background: var(--yellow);
+    color: var(--ink);
+  }
+
+  .site-footer__inner {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 28px clamp(24px, 4vw, 64px);
+    align-items: start;
+    max-width: 1328px;
+    margin: 0 auto;
+  }
+
+  .site-footer__cat {
+    font-size: clamp(34px, 4.4vw, 60px);
+    line-height: 0.86;
+    font-weight: 900;
+    font-stretch: 62%;
+    letter-spacing: 0.01em;
+    color: var(--paper);
+  }
+
+  .site-footer__legal {
+    display: grid;
+    gap: 8px;
+    max-width: 62ch;
+    font-size: 14px;
+    line-height: 1.5;
+    font-stretch: 108%;
+  }
+
+  .site-footer__links {
+    display: grid;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .site-footer a {
+    color: var(--paper);
+  }
+
+  .site-footer a:hover {
+    color: var(--yellow);
+  }
+
+  .site-footer :focus-visible {
+    outline-color: var(--yellow);
+  }
+
+  .site-footer__langs {
+    grid-column: 1 / -1;
+    padding-top: 22px;
+    border-top: 1px solid rgb(235 231 218 / 0.28);
+  }
+
+  .site-footer__langs ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 26px;
+    font-size: 13px;
+    font-stretch: 115%;
+    letter-spacing: 0.04em;
+  }
+
+  .site-footer__langs a {
+    text-decoration: none;
+  }
+
+  .site-footer__langs a:hover,
+  .site-footer__langs a[aria-current='page'] {
+    text-decoration: underline;
+  }
+
+  @media (max-width: 760px) {
+    .site-footer__inner {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

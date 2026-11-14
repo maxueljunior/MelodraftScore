@@ -1,0 +1,236 @@
+---
+// The menu: what it does, open source, privacy, and the language.
+// "full" is printed on the inner sleeve (and in the other pages' header); "compact" sits in the jacket's top
+// band on narrow screens, as one Menu control that also holds the languages.
+import { LANG_TAGS, LOCALES, localePath, t, type Locale, type Page } from '../i18n';
+
+interface Props {
+  locale: Locale;
+  page: Page;
+  variant?: 'full' | 'compact';
+  /** Compact only: printed on the paper instead of the jacket's teal. */
+  onPaper?: boolean;
+}
+
+const { locale, page, variant = 'full', onPaper = false } = Astro.props;
+const dict = t(locale);
+
+const links = [
+  { href: `${localePath(locale, 'home')}#what-it-does`, label: dict.nav.whatItDoes, current: false },
+  { href: localePath(locale, 'openSource'), label: dict.nav.openSource, current: page === 'openSource' },
+  { href: localePath(locale, 'privacy'), label: dict.nav.privacy, current: page === 'privacy' },
+];
+const languages = LOCALES.map((l) => ({
+  href: localePath(l, page),
+  tag: LANG_TAGS[l],
+  label: t(l).langName,
+  current: l === locale,
+}));
+const langId = `lang-${variant}`;
+---
+
+{
+  variant === 'full' ? (
+    <nav class="site-nav" aria-label={dict.nav.label}>
+      <ul class="site-nav__list">
+        {links.map((link) => (
+          <li>
+            <a href={link.href} aria-current={link.current ? 'page' : undefined}>
+              {link.label}
+            </a>
+          </li>
+        ))}
+        <li>
+          <details class="lang">
+            <summary>
+              <span class="sr-only">{dict.nav.languages}: </span>
+              {dict.langName}
+              <svg class="caret" viewBox="0 0 12 8" width="12" height="8" aria-hidden="true">
+                <path d="M1 1.5 6 6.5 11 1.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
+              </svg>
+            </summary>
+            <ul class="slip lang__list">
+              {languages.map((l) => (
+                <li>
+                  <a href={l.href} hreflang={l.tag} lang={l.tag} aria-current={l.current ? 'page' : undefined}>
+                    {l.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </li>
+      </ul>
+    </nav>
+  ) : (
+    <nav class:list={['site-nav', 'site-nav--compact', { 'site-nav--on-paper': onPaper }]} aria-label={dict.nav.label}>
+      <details class="menu">
+        <summary>
+          {dict.nav.menu}
+          <svg class="caret" viewBox="0 0 12 8" width="12" height="8" aria-hidden="true">
+            <path d="M1 1.5 6 6.5 11 1.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
+          </svg>
+        </summary>
+        <div class="slip menu__slip">
+          <ul class="menu__links">
+            {links.map((link) => (
+              <li>
+                <a href={link.href} aria-current={link.current ? 'page' : undefined}>
+                  {link.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p class="menu__group" id={langId}>
+            {dict.nav.languages}
+          </p>
+          <ul class="menu__langs" aria-labelledby={langId}>
+            {languages.map((l) => (
+              <li>
+                <a href={l.href} hreflang={l.tag} lang={l.tag} aria-current={l.current ? 'page' : undefined}>
+                  {l.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </details>
+    </nav>
+  )
+}
+
+<style>
+  .site-nav__list {
+    display: flex;
+    align-items: baseline;
+    gap: clamp(18px, 2.4vw, 34px);
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .site-nav a,
+  .site-nav summary {
+    color: var(--ink);
+    text-decoration: none;
+    padding-block: 6px;
+  }
+
+  .site-nav__list a:hover,
+  .site-nav__list a[aria-current='page'],
+  .lang summary:hover {
+    text-decoration: underline;
+  }
+
+  .lang,
+  .menu {
+    position: relative;
+  }
+
+  .site-nav summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .site-nav summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .caret {
+    transition: transform 0.3s var(--ease-card);
+  }
+
+  details[open] > summary .caret {
+    transform: rotate(180deg);
+  }
+
+  /* The drop-down is a slip of the sleeve's paper, set in the wide cut of the face. */
+  .slip {
+    position: absolute;
+    right: -14px;
+    top: calc(100% + 8px);
+    z-index: 30;
+    min-width: 230px;
+    padding: 8px 0;
+    background: var(--paper);
+    border: 1px solid var(--ink);
+    box-shadow: 0 14px 28px rgb(11 18 17 / 0.22);
+  }
+
+  .slip a {
+    display: block;
+    padding: 8px 18px;
+    font-size: 15px;
+    font-weight: 500;
+    font-stretch: 112%;
+  }
+
+  .slip a:hover,
+  .slip a:focus-visible {
+    background: var(--ink);
+    color: var(--paper);
+    outline-offset: -3px;
+  }
+
+  .slip a[aria-current='page'] {
+    font-weight: 800;
+  }
+
+  /* Compact: white on the jacket's teal, opening a slip that holds the links and the languages. */
+  .site-nav--compact summary {
+    min-height: 40px;
+    padding: 6px 2px 6px 10px;
+    color: var(--on-teal);
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+
+  .site-nav--compact summary:focus-visible {
+    outline-color: var(--yellow);
+  }
+
+  .site-nav--on-paper summary {
+    color: var(--ink);
+  }
+
+  .site-nav--on-paper summary:focus-visible {
+    outline-color: var(--ink);
+  }
+
+  .menu__slip {
+    right: 0;
+    width: min(280px, calc(100vw - 32px));
+  }
+
+  .menu__links a {
+    font-size: 17px;
+    font-weight: 700;
+    font-stretch: 90%;
+  }
+
+  .menu__group {
+    margin: 8px 18px 4px;
+    padding-top: 10px;
+    border-top: 1px solid var(--ink);
+    font-size: 12px;
+    font-weight: 700;
+    font-stretch: 118%;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+  }
+
+  .menu__langs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .menu__langs a {
+    padding: 7px 18px;
+    font-size: 14px;
+  }
+</style>

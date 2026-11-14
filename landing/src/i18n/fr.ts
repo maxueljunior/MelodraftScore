@@ -1,9 +1,11 @@
-import type { Dict } from './en';
+import en, { type Dict } from './en';
 
 // Provisional copy (task L3). Translation reviewed in L8.
 export default {
   langName: 'Français',
+  // Keys added in L5 fall back to English until L8 translates them.
   nav: {
+    ...en.nav,
     label: 'Principale',
     home: 'Accueil',
     openSource: 'Open source',
@@ -11,10 +13,12 @@ export default {
     languages: 'Langue',
   },
   cta: {
+    ...en.cta,
     open: 'Ouvrir Notavia',
     note: 'Gratuit · sans inscription',
   },
   home: {
+    ...en.home,
     title: 'Notavia : l’éditeur de partitions dans votre navigateur, gratuit',
     description:
       'Écrivez et modifiez des partitions dans le navigateur avec l’éditeur de partitions de bureau. Gratuit et open source, sans inscription, sans rien installer.',

@@ -1,9 +1,11 @@
-import type { Dict } from './en';
+import en, { type Dict } from './en';
 
 // Provisional copy (task L3). Translation reviewed in L8.
 export default {
   langName: '日本語',
+  // Keys added in L5 fall back to English until L8 translates them.
   nav: {
+    ...en.nav,
     label: 'メイン',
     home: 'ホーム',
     openSource: 'オープンソース',
@@ -11,10 +13,12 @@ export default {
     languages: '言語',
   },
   cta: {
+    ...en.cta,
     open: 'Notavia を開く',
     note: '無料・登録不要',
   },
   home: {
+    ...en.home,
     title: 'Notavia：ブラウザで使える無料の楽譜作成ソフト',
     description:
       'デスクトップ版の楽譜作成ソフトを、そのままブラウザで。楽譜の入力と編集ができます。無料のオープンソースで、登録もインストールも不要です。',

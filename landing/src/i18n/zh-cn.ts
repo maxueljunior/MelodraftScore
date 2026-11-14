@@ -1,9 +1,11 @@
-import type { Dict } from './en';
+import en, { type Dict } from './en';
 
 // Provisional copy (task L3). Translation reviewed in L8.
 export default {
   langName: '简体中文',
+  // Keys added in L5 fall back to English until L8 translates them.
   nav: {
+    ...en.nav,
     label: '主菜单',
     home: '首页',
     openSource: '开源',
@@ -11,10 +13,12 @@ export default {
     languages: '语言',
   },
   cta: {
+    ...en.cta,
     open: '打开 Notavia',
     note: '免费 · 无需注册',
   },
   home: {
+    ...en.home,
     title: 'Notavia：在浏览器中使用的免费乐谱编辑器',
     description: '在浏览器中使用桌面版乐谱编辑器，输入和编辑乐谱。免费开源，无需注册，无需安装。',
     heading: '桌面版乐谱编辑器，在你的浏览器中运行。',

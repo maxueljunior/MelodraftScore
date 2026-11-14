@@ -1,9 +1,11 @@
-import type { Dict } from './en';
+import en, { type Dict } from './en';
 
 // Provisional copy (task L3). Translation reviewed in L8.
 export default {
   langName: 'Deutsch',
+  // Keys added in L5 fall back to English until L8 translates them.
   nav: {
+    ...en.nav,
     label: 'Hauptmenü',
     home: 'Startseite',
     openSource: 'Open Source',
@@ -11,10 +13,12 @@ export default {
     languages: 'Sprache',
   },
   cta: {
+    ...en.cta,
     open: 'Notavia öffnen',
     note: 'Kostenlos · ohne Anmeldung',
   },
   home: {
+    ...en.home,
     title: 'Notavia: das Notensatzprogramm im Browser, kostenlos',
     description:
       'Noten schreiben und bearbeiten im Browser, mit dem Notensatzprogramm für den Desktop. Kostenlos und quelloffen, ohne Anmeldung und ohne Installation.',

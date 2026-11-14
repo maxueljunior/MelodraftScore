@@ -1,5 +1,10 @@
 ---
-import { APP_URL, GPL_URL, SOURCE_URL } from '../config';
+import '@fontsource-variable/archivo/wdth.css';
+import '../styles/global.css';
+import archivoLatin from '@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2?url';
+import SiteFooter from '../components/SiteFooter.astro';
+import SiteNav from '../components/SiteNav.astro';
+import { GPL_URL } from '../config';
 import {
   DEFAULT_LOCALE,
   LANG_TAGS,
@@ -56,6 +61,8 @@ const jsonLd = {
     <link rel="alternate" hreflang="x-default" href={xDefault} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="sitemap" href="/sitemap-index.xml" />
+    <link rel="preload" href={archivoLatin} as="font" type="font/woff2" crossorigin />
+    <meta name="theme-color" content="#0b6b68" />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Notavia" />
@@ -69,43 +76,60 @@ const jsonLd = {
     <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
   </head>
   <body>
-    <header>
-      <nav aria-label={dict.nav.label}>
-        <a href={localePath(locale, 'home')}>Notavia</a>
-        <a href={localePath(locale, 'openSource')}>{dict.nav.openSource}</a>
-        <a href={localePath(locale, 'privacy')}>{dict.nav.privacy}</a>
-        <a href={APP_URL}>{dict.cta.open}</a>
-      </nav>
-      <nav aria-label={dict.nav.languages}>
-        <ul>
-          {
-            LOCALES.map((l) => (
-              <li>
-                <a
-                  href={localePath(l, page)}
-                  hreflang={LANG_TAGS[l]}
-                  lang={LANG_TAGS[l]}
-                  aria-current={l === locale ? 'page' : undefined}
-                >
-                  {t(l).langName}
-                </a>
-              </li>
-            ))
-          }
-        </ul>
-      </nav>
-    </header>
+    <slot name="before" />
+    {
+      /* The home page prints the menu on its inner sleeve; the other pages get it as a plain header. */
+      page !== 'home' && (
+        <header class="page-header">
+          <a class="page-header__home" href={localePath(locale, 'home')}>
+            Notavia
+          </a>
+          <div class="page-header__full">
+            <SiteNav locale={locale} page={page} />
+          </div>
+          <div class="page-header__compact">
+            <SiteNav locale={locale} page={page} variant="compact" onPaper />
+          </div>
+        </header>
+      )
+    }
 
-    <main>
+    <main id="main">
       <slot />
     </main>
 
-    <footer>
-      <p>{dict.footer.origin}</p>
-      <p>{dict.footer.affiliation}</p>
-      <p>
-        <a href={SOURCE_URL}>{dict.footer.source}</a>{' · '}<a href={GPL_URL} hreflang="en">{dict.footer.license}</a>
-      </p>
-    </footer>
+    <SiteFooter locale={locale} page={page} />
   </body>
 </html>
+
+<style>
+  .page-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 28px clamp(16px, 4vw, 48px);
+  }
+
+  .page-header__home {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    text-decoration: none;
+  }
+
+  .page-header__compact {
+    display: none;
+  }
+
+  @media (max-width: 760px) {
+    .page-header__full {
+      display: none;
+    }
+
+    .page-header__compact {
+      display: block;
+    }
+  }
+</style>

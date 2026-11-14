@@ -1,9 +1,11 @@
-import type { Dict } from './en';
+import en, { type Dict } from './en';
 
 // Provisional copy (task L3). Translation reviewed in L8.
 export default {
   langName: 'Português (Brasil)',
+  // Keys added in L5 fall back to English until L8 translates them.
   nav: {
+    ...en.nav,
     label: 'Principal',
     home: 'Início',
     openSource: 'Código aberto',
@@ -11,10 +13,12 @@ export default {
     languages: 'Idioma',
   },
   cta: {
+    ...en.cta,
     open: 'Abrir o Notavia',
     note: 'Grátis · sem cadastro',
   },
   home: {
+    ...en.home,
     title: 'Notavia: o editor de partituras no navegador, grátis',
     description:
       'Escreva e edite partituras no navegador com o editor de partituras de computador. Grátis e de código aberto, sem cadastro e sem instalar nada.',
