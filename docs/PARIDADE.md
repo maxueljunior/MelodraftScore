@@ -108,7 +108,7 @@ Este arquivo é o ponto de partida de toda sessão e de todo agente. Para o trab
 
 **Decisões do usuário em 2026-11-13 sobre o 7f:** traduzir os textos próprios da página para as 71 línguas (7f2) e mostrar "Check for language updates", com as traduções novas pelo servidor do site (7f3); detalhes em "Exceções a confirmar". **A ordem: 7g, depois 7f2, 7f3 e 2e5b.**
 
-**7f2 feito em 2026-11-13:** os textos próprios da página (a barra, as mensagens, os avisos) saem na língua do app, em todas as línguas dele, e os nomes dos tipos de arquivo dos seletores de abrir e salvar vêm do próprio app, traduzidos como na caixa de diálogo do app real (item 7f2, acima; `docs/EVIDENCE.md`, seção 8, "The page's own texts in the app's language"). **O próximo item é o 7g**, depois 7f3 e 2e5b.
+**7f2 feito em 2026-11-13:** os textos próprios da página (a barra, as mensagens, os avisos) saem na língua do app, em todas as línguas dele, e os nomes dos tipos de arquivo dos seletores de abrir e salvar vêm do próprio app, traduzidos como na caixa de diálogo do app real (item 7f2, acima; `docs/EVIDENCE.md`, seção 8, "The page's own texts in the app's language"). Commit 56cc851. Publicado no site de teste (tag 4.7.6-56cc851). **O próximo item é o 7g**, depois 7f3 e 2e5b.
 
 **Fase anterior, definida pelo dono do projeto em 2026-11-05: um protótipo para validar a ideia.** A ideia é usar o MuseScore de qualquer lugar, pelo navegador, e tem que ser o mesmo app, com as mesmas funções. Por isso o trabalho vai para a **versão WebAssembly**. A versão com Verovio fica parada, sem ser apagada; o próximo item dela seria os modos de inserção e por duração (`docs/note-input-plan.md`, "Not done yet").
 
