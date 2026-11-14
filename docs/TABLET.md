@@ -60,4 +60,4 @@ Cada lote é um build. O executor faz o primeiro lote não marcado e marca `[x]`
 
 ## Rodadas
 
-- 2026-11-14, commit `3478126`, sem agente: a barra da página no canto da linha de menus, as abas laterais, a largura da página como zoom padrão, a linha da aba escondida com uma partitura, a barra de teclas em uma linha no Android em pé, Play à vista, a barra de status com zoom sempre visível. Evidência: `docs/EVIDENCE.md`, "The tablet layout, cleaner and with more room for the score".
+- 2026-11-14, commit `3478126`, sem agente: a barra da página no canto da linha de menus, as abas laterais, a largura da página como zoom padrão, a linha da aba escondida com uma partitura, a barra de teclas em uma linha no Android em pé, Play à vista, a barra de status com zoom sempre visível. Evidência: `docs/EVIDENCE.md`, "The tablet layout, cleaner and with more room for the score". Publicado no Coolify como `4.7.6-3478126` (site 200, `.wasm` em Brotli).
