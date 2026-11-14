@@ -33,6 +33,8 @@
   "saveName": "Sábháil %1",
   "asksBeforeWriting": "Fiafraíonn an brabhsálaí sula scríobhann an leathanach san fhillteán.",
   "downloadedNoFolder": "Íoslódáladh %1: ní féidir leis an mbrabhsálaí seo fillteán a scríobh",
+  "allowFolders": "Ceadaigh d'fhillteáin",
+  "foldersAsk": "Fiafraíonn an brabhsálaí sula léann an leathanach na fillteáin a roghnaigh tú arís.",
   "saved": "Sábháladh %1",
   "notSaved": "Gan sábháil",
   "downloaded": "Íoslódáladh %1",

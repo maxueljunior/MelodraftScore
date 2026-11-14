@@ -35,7 +35,34 @@
 
 #include "log.h"
 
+#ifdef Q_OS_WASM
+#include <emscripten.h>
+#endif
+
 using namespace muse::extensions;
+
+#ifdef Q_OS_WASM
+//! parity overlay (item 2e5b1 of docs/PARIDADE.md): the folders of Preferences > Folders read late.
+//!
+//! The desktop lists the user's plugins (Preferences > Folders > Plugins) at the start and on "Reload plugins", from the
+//! disk. On the web the page reads that folder of the computer with the browser's folder picker (distr/computerfolders.js);
+//! at a later visit the browser may ask the user before the page reads it again, and then the folder arrives after the
+//! start, when the user has allowed it (the page's button). The page then calls this, and the plugins are listed again,
+//! as if the folder had been there at the start.
+static muse::async::Notification& computerFoldersReadNotification()
+{
+    static muse::async::Notification notification;
+    return notification;
+}
+
+static bool s_computerFoldersSubscribed = false;
+
+extern "C" EMSCRIPTEN_KEEPALIVE void parityComputerFoldersRead()
+{
+    LOGI() << "[folders] the page read the folders of Preferences > Folders again";
+    computerFoldersReadNotification().notify();
+}
+#endif
 
 KnownCategories ExtensionsProvider::knownCategories() const
 {
@@ -51,6 +78,16 @@ KnownCategories ExtensionsProvider::knownCategories() const
 
 void ExtensionsProvider::reloadExtensions()
 {
+#ifdef Q_OS_WASM
+    //! parity overlay (item 2e5b1): see above
+    if (!s_computerFoldersSubscribed) {
+        s_computerFoldersSubscribed = true;
+        computerFoldersReadNotification().onNotify(this, [this]() {
+            reloadExtensions();
+        });
+    }
+#endif
+
     ExtensionsLoader loader;
     m_manifests = loader.loadManifestList(configuration()->defaultPath(),
                                           configuration()->userPath());

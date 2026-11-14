@@ -33,6 +33,8 @@
   "saveName": "Uložiť %1",
   "asksBeforeWriting": "Prehliadač sa pýta, kým stránka zapíše do priečinka.",
   "downloadedNoFolder": "Stiahnuté %1: tento prehliadač nevie zapísať priečinok",
+  "allowFolders": "Povoliť vaše priečinky",
+  "foldersAsk": "Prehliadač sa opýta, než stránka znova načíta vami zvolené priečinky.",
   "saved": "Uložené: %1",
   "notSaved": "Neuložené",
   "downloaded": "Stiahnuté: %1",

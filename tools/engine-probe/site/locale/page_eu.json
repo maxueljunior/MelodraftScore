@@ -33,6 +33,8 @@
   "saveName": "Gorde %1",
   "asksBeforeWriting": "Nabigatzaileak galdetu egiten du orriak karpetan idatzi aurretik.",
   "downloadedNoFolder": "%1 deskargatuta: nabigatzaile honek ezin du karpetarik idatzi",
+  "allowFolders": "Baimendu zure karpetak",
+  "foldersAsk": "Nabigatzaileak galdetu egiten du orriak aukeratu dituzun karpetak berriro irakurri aurretik.",
   "saved": "Gordeta: %1",
   "notSaved": "Gorde gabe",
   "downloaded": "Deskargatuta: %1",

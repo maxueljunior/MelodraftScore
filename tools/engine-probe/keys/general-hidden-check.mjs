@@ -3,7 +3,8 @@
 // section. What stays (Language, with its list, and Program start) must look as before, which is the real app's page:
 // same order, same places, same spacing; and the settings written must not change.
 // Since item 7f3 (2026-11-13, the user's decision) the "Check for language updates" button is back, as in the tag, and
-// works (keys/langupdate-check.mjs): this script's check that nothing is right of the language list fails since then.
+// works (keys/langupdate-check.mjs): this script now checks that the button is right of the language list, drawn as on
+// the page before item 2e2c2 (the tag's page), and still that the two other sections are gone.
 //
 // Run it once on the build before the change, with BASELINE=1, then on the new build with that folder:
 //   BASELINE=1 node tools/engine-probe/keys/general-hidden-check.mjs .cache/2e2c2/before
@@ -195,10 +196,14 @@ if (!BASELINE && beforeDir) {
     const LIST_RIGHT = Number(process.env.LIST_RIGHT ?? 825);
     const listDiff = differing(now, was, [AREA[0], langRow[0], LIST_RIGHT, langRow[1]]);
     check(`${name}: the language list is drawn as before`, listDiff === 0, `${listDiff} pixels differ`);
-    const rightNow = marked(now, [LIST_RIGHT, langRow[0], AREA[2], langRow[1]]);
-    const rightWas = marked(was, [LIST_RIGHT, langRow[0], AREA[2], langRow[1]]);
-    check(`${name}: right of the language list, no "Check for language updates" button (there was one)`,
-      rightNow === 0 && rightWas > 0, `${rightNow} pixels now, ${rightWas} before`);
+    // Since item 7f3 (the user's decision of 2026-11-13) the tag's "Check for language updates" button is back right of
+    // the list: there is a button there, drawn as on the page before item 2e2c2 (the real app's page)
+    const RIGHT = [LIST_RIGHT, langRow[0], AREA[2], langRow[1]];
+    const rightNow = marked(now, RIGHT);
+    const rightWas = marked(was, RIGHT);
+    const rightDiff = differing(now, was, RIGHT);
+    check(`${name}: right of the language list, the "Check for language updates" button, drawn as before (item 7f3)`,
+      rightNow > 0 && rightWas > 0 && rightDiff === 0, `${rightNow} pixels now, ${rightWas} before, ${rightDiff} differ`);
     const restDiff = differing(now, was, [AREA[0], langRow[1], AREA[2], endOfStart]);
     check(`${name}: from the language row to the end of Program start, the page is the same`, restDiff === 0, `${restDiff} pixels differ`);
   }

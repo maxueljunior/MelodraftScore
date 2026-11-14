@@ -33,6 +33,8 @@
   "saveName": "Goym %1",
   "asksBeforeWriting": "Kagin spyr, áðrenn síðan skrivar í mappuna.",
   "downloadedNoFolder": "%1 tikið niður: hesin kagin kann ikki skriva eina mappu",
+  "allowFolders": "Loyv mappur tínar",
+  "foldersAsk": "Kagin spyr, áðrenn síðan aftur lesur mappurnar, sum tú valdi.",
   "saved": "%1 goymt",
   "notSaved": "Ikki goymt",
   "downloaded": "%1 tikið niður",

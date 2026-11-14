@@ -33,6 +33,8 @@
   "saveName": "Gem %1",
   "asksBeforeWriting": "Browseren spørger, før siden skriver til mappen.",
   "downloadedNoFolder": "%1 hentet: denne browser kan ikke skrive en mappe",
+  "allowFolders": "Tillad dine mapper",
+  "foldersAsk": "Browseren spørger, før siden læser dine valgte mapper igen.",
   "saved": "%1 gemt",
   "notSaved": "Ikke gemt",
   "downloaded": "%1 hentet",

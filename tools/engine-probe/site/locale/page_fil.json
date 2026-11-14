@@ -33,6 +33,8 @@
   "saveName": "I-save ang %1",
   "asksBeforeWriting": "Nagtatanong ang browser bago sumulat ang pahina sa folder.",
   "downloadedNoFolder": "Na-download ang %1: hindi makasulat ng folder ang browser na ito",
+  "allowFolders": "Payagan ang iyong mga folder",
+  "foldersAsk": "Nagtatanong ang browser bago basahin muli ng pahina ang mga folder na pinili mo.",
   "saved": "Na-save ang %1",
   "notSaved": "Hindi na-save",
   "downloaded": "Na-download ang %1",

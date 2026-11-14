@@ -33,6 +33,8 @@
   "saveName": "Snimi %1",
   "asksBeforeWriting": "Pregledač pita pre nego što stranica upiše u fasciklu.",
   "downloadedNoFolder": "Preuzeto %1: ovaj pregledač ne može da upiše fasciklu",
+  "allowFolders": "Dozvoli svoje fascikle",
+  "foldersAsk": "Pregledač pita pre nego što stranica ponovo pročita fascikle koje ste izabrali.",
   "saved": "Snimljeno: %1",
   "notSaved": "Nije snimljeno",
   "downloaded": "Preuzeto: %1",

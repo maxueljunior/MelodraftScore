@@ -33,6 +33,8 @@
   "saveName": "Konservi %1",
   "asksBeforeWriting": "La retumilo demandas antaŭ ol la paĝo skribas en la dosierujon.",
   "downloadedNoFolder": "%1 elŝutita: ĉi tiu retumilo ne povas skribi dosierujon",
+  "allowFolders": "Permesi viajn dosierujojn",
+  "foldersAsk": "La retumilo demandas antaŭ ol la paĝo denove legas viajn elektitajn dosierujojn.",
   "saved": "Konservita: %1",
   "notSaved": "Ne konservita",
   "downloaded": "Elŝutita: %1",

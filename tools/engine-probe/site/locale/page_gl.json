@@ -33,6 +33,8 @@
   "saveName": "Gardar %1",
   "asksBeforeWriting": "O navegador pregunta antes de que a páxina escriba no cartafol.",
   "downloadedNoFolder": "%1 descargado: este navegador non pode escribir un cartafol",
+  "allowFolders": "Permitir os teus cartafoles",
+  "foldersAsk": "O navegador pregunta antes de que a páxina volva ler os cartafoles que escolliches.",
   "saved": "%1 gardado",
   "notSaved": "Non gardado",
   "downloaded": "%1 descargado",

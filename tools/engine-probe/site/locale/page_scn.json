@@ -33,6 +33,8 @@
   "saveName": "Sarva %1",
   "asksBeforeWriting": "Lu browser addumanna prima ca la pàggina scrivi nta la cartella.",
   "downloadedNoFolder": "%1 scarricatu: stu browser nun pò scriviri na cartella",
+  "allowFolders": "Pirmetti li to cartelli",
+  "foldersAsk": "Lu browser addumanna prima ca la pàggina leggi arrè li cartelli ca scigghìsti.",
   "saved": "%1 sarvatu",
   "notSaved": "Nun sarvatu",
   "downloaded": "%1 scarricatu",

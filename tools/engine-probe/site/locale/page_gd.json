@@ -33,6 +33,8 @@
   "saveName": "Sàbhail %1",
   "asksBeforeWriting": "Faighnichidh am brabhsair mus sgrìobh an duilleag dhan phasgan.",
   "downloadedNoFolder": "Chaidh %1 a luchdadh a-nuas: chan urrainn dhan bhrabhsair seo pasgan a sgrìobhadh",
+  "allowFolders": "Ceadaich na pasgain agad",
+  "foldersAsk": "Faighnichidh am brabhsair mus leugh an duilleag na pasgain a thagh thu a-rithist.",
   "saved": "Chaidh %1 a shàbhaladh",
   "notSaved": "Gun sàbhaladh",
   "downloaded": "Chaidh %1 a luchdadh a-nuas",

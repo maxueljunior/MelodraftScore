@@ -33,6 +33,8 @@
   "saveName": "Stoor %1",
   "asksBeforeWriting": "Die blaaier vra voordat die bladsy na die gids skryf.",
   "downloadedNoFolder": "%1 afgelaai: hierdie blaaier kan nie 'n gids skryf nie",
+  "allowFolders": "Laat jou vouers toe",
+  "foldersAsk": "Die blaaier vra voordat die bladsy jou gekose vouers weer lees.",
   "saved": "%1 gestoor",
   "notSaved": "Nie gestoor nie",
   "downloaded": "%1 afgelaai",

@@ -33,6 +33,8 @@
   "saveName": "Cadw %1",
   "asksBeforeWriting": "Mae'r porwr yn gofyn cyn i'r dudalen ysgrifennu i'r ffolder.",
   "downloadedNoFolder": "Wedi llwytho %1 i lawr: nid yw'r porwr hwn yn gallu ysgrifennu ffolder",
+  "allowFolders": "Caniatáu eich ffolderi",
+  "foldersAsk": "Mae'r porwr yn gofyn cyn i'r dudalen ddarllen y ffolderi a ddewisoch eto.",
   "saved": "Wedi cadw %1",
   "notSaved": "Heb ei gadw",
   "downloaded": "Wedi llwytho %1 i lawr",

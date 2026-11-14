@@ -33,6 +33,8 @@
   "saveName": "%1 opslaan",
   "asksBeforeWriting": "De browser vraagt het voordat de pagina in de map schrijft.",
   "downloadedNoFolder": "%1 gedownload: deze browser kan geen map schrijven",
+  "allowFolders": "Je mappen toestaan",
+  "foldersAsk": "De browser vraagt het voordat de pagina je gekozen mappen opnieuw leest.",
   "saved": "%1 opgeslagen",
   "notSaved": "Niet opgeslagen",
   "downloaded": "%1 gedownload",

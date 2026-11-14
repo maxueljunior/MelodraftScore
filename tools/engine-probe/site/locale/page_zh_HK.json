@@ -33,6 +33,8 @@
   "saveName": "儲存 %1",
   "asksBeforeWriting": "頁面寫入資料夾前，瀏覽器會詢問。",
   "downloadedNoFolder": "已下載 %1：此瀏覽器無法寫入資料夾",
+  "allowFolders": "允許你的資料夾",
+  "foldersAsk": "頁面再次讀取你選擇的資料夾之前，瀏覽器會先詢問。",
   "saved": "已儲存 %1",
   "notSaved": "未儲存",
   "downloaded": "已下載 %1",

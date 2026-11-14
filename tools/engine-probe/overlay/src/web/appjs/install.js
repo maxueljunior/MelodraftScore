@@ -67,6 +67,7 @@ copyFile(HERE+"/distr/scorefolders.js", OUTPUT_DIR+"/distr/scorefolders.js"); //
 copyFile(HERE+"/distr/firstlaunch.js", OUTPUT_DIR+"/distr/firstlaunch.js"); // parity overlay: "Getting started" at the first visit (item 7d)
 copyFile(HERE+"/distr/pagetexts.js", OUTPUT_DIR+"/distr/pagetexts.js"); // parity overlay: the page's own texts in the app's language (item 7f2)
 copyFile(HERE+"/distr/languageupdates.js", OUTPUT_DIR+"/distr/languageupdates.js"); // parity overlay: "Check for language updates", through the site (item 7f3)
+copyFile(HERE+"/distr/computerfolders.js", OUTPUT_DIR+"/distr/computerfolders.js"); // parity overlay: the folders of Preferences > Folders (item 2e5b1)
 copyFile(HERE+"/distr/qtloader.js", OUTPUT_DIR+"/distr/qtloader.js");
 copyFile(HERE+"/distr/audioworker.js", OUTPUT_DIR+"/distr/audioworker.js");
 copyFile(HERE+"/distr/audiodriver.js", OUTPUT_DIR+"/distr/audiodriver.js"); 

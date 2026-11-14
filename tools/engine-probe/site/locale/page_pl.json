@@ -33,6 +33,8 @@
   "saveName": "Zapisz %1",
   "asksBeforeWriting": "Przeglądarka pyta, zanim strona zapisze w folderze.",
   "downloadedNoFolder": "Pobrano %1: ta przeglądarka nie może zapisać folderu",
+  "allowFolders": "Zezwól na swoje foldery",
+  "foldersAsk": "Przeglądarka pyta, zanim strona ponownie odczyta wybrane przez ciebie foldery.",
   "saved": "Zapisano %1",
   "notSaved": "Nie zapisano",
   "downloaded": "Pobrano %1",

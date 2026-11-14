@@ -33,6 +33,8 @@
   "saveName": "Guardar %1",
   "asksBeforeWriting": "El restolador entruga enantes de que la páxina escriba na carpeta.",
   "downloadedNoFolder": "%1 baxáu: esti restolador nun pue escribir una carpeta",
+  "allowFolders": "Permitir les tos carpetes",
+  "foldersAsk": "El restolador entruga enantes de que la páxina vuelva lleer les carpetes qu'escoyesti.",
   "saved": "%1 guardáu",
   "notSaved": "Nun se guardó",
   "downloaded": "%1 baxáu",

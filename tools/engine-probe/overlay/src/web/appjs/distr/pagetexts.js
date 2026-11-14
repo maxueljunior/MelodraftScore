@@ -58,6 +58,9 @@ export const PAGE_TEXTS = {
     saveName: "Save %1",
     asksBeforeWriting: "The browser asks before the page writes to the folder.",
     downloadedNoFolder: "Downloaded %1: this browser can't write a folder",
+    // The folders of Preferences > Folders (item 2e5b1)
+    allowFolders: "Allow your folders",
+    foldersAsk: "The browser asks before the page reads your chosen folders again.",
     // Saving
     saved: "Saved %1",
     notSaved: "Not saved",

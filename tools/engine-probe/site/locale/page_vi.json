@@ -33,6 +33,8 @@
   "saveName": "Lưu %1",
   "asksBeforeWriting": "Trình duyệt sẽ hỏi trước khi trang ghi vào thư mục.",
   "downloadedNoFolder": "Đã tải xuống %1: trình duyệt này không ghi được thư mục",
+  "allowFolders": "Cho phép các thư mục của bạn",
+  "foldersAsk": "Trình duyệt sẽ hỏi trước khi trang đọc lại các thư mục bạn đã chọn.",
   "saved": "Đã lưu %1",
   "notSaved": "Chưa lưu",
   "downloaded": "Đã tải xuống %1",

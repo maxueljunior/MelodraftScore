@@ -12,6 +12,7 @@ import { createAppShareFiles } from "./appsharefiles.js";
 import { createWebMidi } from "./webmidi.js";
 import { createAudioOutputs } from "./audiooutputs.js";
 import { createLanguageUpdates, openLanguageStore, writeKeptLanguageFiles } from "./languageupdates.js";
+import { createComputerFolders, openFolderStore } from "./computerfolders.js";
 
 // parity overlay: the settings file (MuseScore4.ini) is kept between visits (keptfiles.js).
 // It is put back before the app's main() runs, and kept again each time the app writes it.
@@ -104,6 +105,71 @@ async function setupPickedFiles(Module)
     Module.preRun.push(function(instance) {
         const written = writePicked(instance.FS, files);
         console.log("[js] picked files put back:", written.length ? written.join(", ") : "none");
+    });
+}
+
+// parity overlay (item 2e5b1): the folders of the computer chosen in Preferences > Folders (computerfolders.js). The
+// kept ones the settings name are read before the app is loaded and written into the file system before main(), where
+// the app reads them at the paths its settings keep; those the browser asks the user for first wait for the page's
+// button (Module.parityComputerFolders.allow(), then _parityComputerFoldersRead). A folder button of the app asks for a
+// folder with Module.pickFolderForApp, and gets the path by _parityFolderPicked.
+async function setupComputerFolders(Module)
+{
+    let instance = null;
+    let store;
+    try {
+        store = openFolderStore();
+    } catch (error) {
+        store = { list: async () => [], put: async () => { throw error; }, delete: async () => {} };
+    }
+    const folders = createComputerFolders({
+        store: store,
+        win: window,
+        fs: () => (instance ? instance.FS : null),
+        settingsText: () => {
+            try {
+                return globalThis.localStorage?.getItem(STORAGE_PREFIX + SETTINGS_FILE) ?? "";
+            } catch (error) {
+                return "";
+            }
+        },
+    });
+    Module.parityComputerFolders = folders;
+    Module.pickFolderForApp = function(requestId, kind, dir, title) {
+        console.log("[js] folder button:", kind || "(no kind)", dir);
+        folders.pick(String(kind || "")).catch((error) => {
+            console.error("[js] folder pick:", error);
+            return "";
+        }).then((path) => {
+            if (instance && instance._parityFolderPicked) {
+                instance.ccall("parityFolderPicked", null, ["number", "string"], [requestId, path]);
+            }
+        });
+    };
+    // When the page comes back to the front (the user may have changed a folder in the system's file manager), the
+    // folders that changed are read again, as the desktop app finds them as they are on the disk
+    const refresh = () => {
+        folders.refresh().then((changed) => {
+            if (changed.length) {
+                console.log("[js] folders read again:", changed.join(", "));
+            }
+        }, (error) => console.warn("[js] folders not read again:", error));
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+            refresh();
+        }
+    });
+    const state = await folders.load();
+    console.log("[js] kept folders read:", state.loaded.length ? state.loaded.join(", ") : "none",
+                state.pending.length ? "; waiting for the user: " + state.pending.join(", ") : "");
+
+    Module.preRun = Module.preRun || [];
+    Module.preRun.push(function(i) {
+        instance = i;
+        const written = folders.writeLoaded(i.FS);
+        console.log("[js] kept folders put back:", written.length ? written.join(", ") : "none");
     });
 }
 
@@ -593,6 +659,7 @@ setupLearnPlaylists(this.Module);
         const languageUpdates = setupLanguageUpdates(this.Module);
         await setupLocaleFiles(this.Module, languageUpdates);
         await setupPickedFiles(this.Module);
+        await setupComputerFolders(this.Module);
 
         this.Module = await qtLoad(this.Module);
         console.info("STEP 0.3: End load main module")

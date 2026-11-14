@@ -33,6 +33,8 @@
   "saveName": "Salvar %1",
   "asksBeforeWriting": "O navegador pergunta antes de a página gravar na pasta.",
   "downloadedNoFolder": "%1 baixado: este navegador não consegue gravar uma pasta",
+  "allowFolders": "Permitir suas pastas",
+  "foldersAsk": "O navegador pergunta antes de a página ler de novo as pastas que você escolheu.",
   "saved": "%1 salvo",
   "notSaved": "Não salvo",
   "downloaded": "%1 baixado",

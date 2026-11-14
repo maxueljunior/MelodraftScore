@@ -33,6 +33,8 @@
   "saveName": "Uložit %1",
   "asksBeforeWriting": "Prohlížeč se ptá, než stránka zapíše do složky.",
   "downloadedNoFolder": "Staženo %1: tento prohlížeč neumí zapsat složku",
+  "allowFolders": "Povolit vaše složky",
+  "foldersAsk": "Prohlížeč se zeptá, než stránka znovu načte vámi zvolené složky.",
   "saved": "Uloženo: %1",
   "notSaved": "Neuloženo",
   "downloaded": "Staženo: %1",

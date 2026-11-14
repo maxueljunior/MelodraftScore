@@ -33,6 +33,8 @@
   "saveName": "Spara %1",
   "asksBeforeWriting": "Webbläsaren frågar innan sidan skriver till mappen.",
   "downloadedNoFolder": "%1 hämtad: den här webbläsaren kan inte skriva en mapp",
+  "allowFolders": "Tillåt dina mappar",
+  "foldersAsk": "Webbläsaren frågar innan sidan läser dina valda mappar igen.",
   "saved": "%1 sparad",
   "notSaved": "Inte sparad",
   "downloaded": "%1 hämtad",

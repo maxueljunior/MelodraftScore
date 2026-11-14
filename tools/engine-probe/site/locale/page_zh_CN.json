@@ -33,6 +33,8 @@
   "saveName": "保存 %1",
   "asksBeforeWriting": "页面写入文件夹前，浏览器会询问。",
   "downloadedNoFolder": "已下载 %1：此浏览器无法写入文件夹",
+  "allowFolders": "允许你的文件夹",
+  "foldersAsk": "页面再次读取你选择的文件夹之前，浏览器会先询问。",
   "saved": "已保存 %1",
   "notSaved": "未保存",
   "downloaded": "已下载 %1",

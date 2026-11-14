@@ -33,6 +33,8 @@
   "saveName": "Tallenna %1",
   "asksBeforeWriting": "Selain kysyy ennen kuin sivu kirjoittaa kansioon.",
   "downloadedNoFolder": "%1 ladattu: tämä selain ei voi kirjoittaa kansiota",
+  "allowFolders": "Salli kansiosi",
+  "foldersAsk": "Selain kysyy ennen kuin sivu lukee valitsemasi kansiot uudelleen.",
   "saved": "%1 tallennettu",
   "notSaved": "Ei tallennettu",
   "downloaded": "%1 ladattu",

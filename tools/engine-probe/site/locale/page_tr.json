@@ -33,6 +33,8 @@
   "saveName": "%1 kaydet",
   "asksBeforeWriting": "Tarayıcı, sayfa klasöre yazmadan önce sorar.",
   "downloadedNoFolder": "%1 indirildi: bu tarayıcı klasör yazamaz",
+  "allowFolders": "Klasörlerinize izin verin",
+  "foldersAsk": "Sayfa seçtiğiniz klasörleri yeniden okumadan önce tarayıcı sorar.",
   "saved": "%1 kaydedildi",
   "notSaved": "Kaydedilmedi",
   "downloaded": "%1 indirildi",

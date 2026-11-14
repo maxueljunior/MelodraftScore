@@ -33,6 +33,8 @@
   "saveName": "Shrani %1",
   "asksBeforeWriting": "Brskalnik vpraša, preden stran piše v mapo.",
   "downloadedNoFolder": "Preneseno %1: ta brskalnik ne more zapisati mape",
+  "allowFolders": "Dovoli svoje mape",
+  "foldersAsk": "Brskalnik vpraša, preden stran znova prebere mape, ki ste jih izbrali.",
   "saved": "Shranjeno: %1",
   "notSaved": "Ni shranjeno",
   "downloaded": "Preneseno: %1",

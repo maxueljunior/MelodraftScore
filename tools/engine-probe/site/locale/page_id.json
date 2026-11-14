@@ -33,6 +33,8 @@
   "saveName": "Simpan %1",
   "asksBeforeWriting": "Peramban bertanya sebelum halaman menulis ke folder.",
   "downloadedNoFolder": "%1 diunduh: peramban ini tidak dapat menulis folder",
+  "allowFolders": "Izinkan folder Anda",
+  "foldersAsk": "Peramban bertanya sebelum halaman membaca lagi folder yang Anda pilih.",
   "saved": "%1 disimpan",
   "notSaved": "Tidak disimpan",
   "downloaded": "%1 diunduh",

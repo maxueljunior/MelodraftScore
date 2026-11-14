@@ -33,6 +33,8 @@
   "saveName": "Enregistrer %1",
   "asksBeforeWriting": "Le navigateur demande avant que la page n'écrive dans le dossier.",
   "downloadedNoFolder": "%1 téléchargé : ce navigateur ne peut pas écrire de dossier",
+  "allowFolders": "Autoriser vos dossiers",
+  "foldersAsk": "Le navigateur demande avant que la page relise les dossiers que vous avez choisis.",
   "saved": "%1 enregistré",
   "notSaved": "Non enregistré",
   "downloaded": "%1 téléchargé",

@@ -33,6 +33,8 @@
   "saveName": "Įrašyti %1",
   "asksBeforeWriting": "Naršyklė klausia, prieš puslapiui rašant į aplanką.",
   "downloadedNoFolder": "Atsisiųsta %1: ši naršyklė negali įrašyti aplanko",
+  "allowFolders": "Leisti jūsų aplankus",
+  "foldersAsk": "Naršyklė paklausia, prieš puslapiui vėl perskaitant jūsų pasirinktus aplankus.",
   "saved": "Įrašyta: %1",
   "notSaved": "Neįrašyta",
   "downloaded": "Atsisiųsta: %1",

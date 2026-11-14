@@ -33,6 +33,8 @@
   "saveName": "Guardar %1",
   "asksBeforeWriting": "El navegador pregunta antes de que la página escriba en la carpeta.",
   "downloadedNoFolder": "%1 descargado: este navegador no puede escribir una carpeta",
+  "allowFolders": "Permitir tus carpetas",
+  "foldersAsk": "El navegador pregunta antes de que la página vuelva a leer las carpetas que elegiste.",
   "saved": "%1 guardado",
   "notSaved": "No guardado",
   "downloaded": "%1 descargado",

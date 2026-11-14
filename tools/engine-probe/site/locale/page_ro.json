@@ -33,6 +33,8 @@
   "saveName": "Salvează %1",
   "asksBeforeWriting": "Browserul întreabă înainte ca pagina să scrie în dosar.",
   "downloadedNoFolder": "%1 descărcat: acest browser nu poate scrie un dosar",
+  "allowFolders": "Permite folderele tale",
+  "foldersAsk": "Browserul întreabă înainte ca pagina să citească din nou folderele alese de tine.",
   "saved": "Salvat: %1",
   "notSaved": "Nesalvat",
   "downloaded": "Descărcat: %1",

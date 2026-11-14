@@ -33,6 +33,8 @@
   "saveName": "Saglabāt %1",
   "asksBeforeWriting": "Pārlūks vaicā, pirms lapa raksta mapē.",
   "downloadedNoFolder": "Lejupielādēts %1: šis pārlūks nevar ierakstīt mapi",
+  "allowFolders": "Atļaut jūsu mapes",
+  "foldersAsk": "Pārlūks jautā, pirms lapa atkal nolasa jūsu izvēlētās mapes.",
   "saved": "Saglabāts: %1",
   "notSaved": "Nav saglabāts",
   "downloaded": "Lejupielādēts: %1",

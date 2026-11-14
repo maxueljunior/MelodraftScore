@@ -33,6 +33,8 @@
   "saveName": "Salvesta %1",
   "asksBeforeWriting": "Brauser küsib, enne kui leht kausta kirjutab.",
   "downloadedNoFolder": "%1 alla laaditud: see brauser ei saa kausta kirjutada",
+  "allowFolders": "Luba oma kaustad",
+  "foldersAsk": "Brauser küsib enne, kui leht sinu valitud kaustu uuesti loeb.",
   "saved": "%1 salvestatud",
   "notSaved": "Pole salvestatud",
   "downloaded": "%1 alla laaditud",

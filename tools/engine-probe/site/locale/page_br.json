@@ -33,6 +33,8 @@
   "saveName": "Enrollañ %1",
   "asksBeforeWriting": "Goulenn a ra ar merdeer a-raok ma skriv ar bajenn en teuliad.",
   "downloadedNoFolder": "Pellgarget eo %1: ne c'hall ket ar merdeer-mañ skrivañ un teuliad",
+  "allowFolders": "Aotren ho teuliadoù",
+  "foldersAsk": "Ar merdeer a c'houlenn a-raok ma lenn ar bajenn en-dro an teuliadoù dibabet ganeoc'h.",
   "saved": "Enrollet: %1",
   "notSaved": "N'eo ket enrollet",
   "downloaded": "Pellgarget: %1",

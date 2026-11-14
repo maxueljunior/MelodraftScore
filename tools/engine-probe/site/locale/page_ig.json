@@ -33,6 +33,8 @@
   "saveName": "Chekwaa %1",
   "asksBeforeWriting": "Ihe nchọgharị na-ajụ tupu ibe ahụ dee n'ime folda ahụ.",
   "downloadedNoFolder": "E budatara %1: ihe nchọgharị a enweghị ike ide folda",
+  "allowFolders": "Kwe ka folda gị",
+  "foldersAsk": "Ihe nchọgharị na-ajụ tupu ibe ahụ agụọ folda ndị ị họrọ ọzọ.",
   "saved": "Echekwara: %1",
   "notSaved": "Echekwaghị ya",
   "downloaded": "E budatara: %1",

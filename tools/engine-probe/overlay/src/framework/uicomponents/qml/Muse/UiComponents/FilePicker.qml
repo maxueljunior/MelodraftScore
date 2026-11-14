@@ -41,6 +41,8 @@ Item {
     property alias dialogTitle: filePickerModel.title
     property alias filter: filePickerModel.filter
     property alias dir: filePickerModel.dir
+    // parity overlay (item 2e5b1): which folder of Preferences > Folders this is, for the page's folder picker (web only)
+    property alias folderKind: filePickerModel.folderKind
 
     property int buttonType: FlatButton.IconOnly
     property string buttonText: qsTrc("ui", "Browse")
@@ -65,7 +67,8 @@ Item {
     FilePickerModel {
         id: filePickerModel
 
-        // parity overlay (item 2e2b2): on the web the browser's picker answers after selectFile() returned
+        // parity overlay (item 2e2b2): on the web the browser's picker answers after selectFile() returned (and, item
+        // 2e5b1, the folder picker after selectDirectory())
         onFileSelected: function(file) {
             root.pathEdited(file)
         }

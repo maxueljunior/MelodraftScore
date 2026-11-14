@@ -33,6 +33,8 @@
   "saveName": "%1 mentése",
   "asksBeforeWriting": "A böngésző rákérdez, mielőtt az oldal a mappába ír.",
   "downloadedNoFolder": "%1 letöltve: ez a böngésző nem tud mappát írni",
+  "allowFolders": "Mappák engedélyezése",
+  "foldersAsk": "A böngésző rákérdez, mielőtt az oldal újra beolvasná a kiválasztott mappáidat.",
   "saved": "Mentve: %1",
   "notSaved": "Nincs mentve",
   "downloaded": "Letöltve: %1",

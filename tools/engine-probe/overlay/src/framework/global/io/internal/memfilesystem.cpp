@@ -65,9 +65,17 @@ static bool isKeptPick(const muse::io::path_t& path)
 //! the desktop's FileSystem does.
 static const std::string APP_SHARE_DIR = "/files/share/";
 
+//! parity overlay (item 2e5b1 of docs/PARIDADE.md): a folder of the computer picked in Preferences > Folders (Templates,
+//! Plugins), which the page reads with the browser's folder picker and writes into Emscripten's file system under
+//! /computer/<kind>/<the folder's name> (distr/computerfolders.js), at each visit. The app reads it as the app's data
+//! folder above: TemplatesRepository scans it for the user's templates, ExtensionsLoader for the user's plugins, and
+//! the plugins' QML is loaded from there by Qt.
+static const std::string COMPUTER_FOLDERS_DIR = "/computer/";
+
 static bool isUnderAppShare(const muse::io::path_t& path)
 {
-    return muse::strings::startsWith(path.toStdString(), APP_SHARE_DIR);
+    return muse::strings::startsWith(path.toStdString(), APP_SHARE_DIR)
+           || muse::strings::startsWith(path.toStdString(), COMPUTER_FOLDERS_DIR);
 }
 
 static bool isAppShareEntry(const muse::io::path_t& path)

@@ -33,6 +33,8 @@
   "saveName": "Lagre %1",
   "asksBeforeWriting": "Nettlesaren spør før sida skriv til mappa.",
   "downloadedNoFolder": "%1 lasta ned: denne nettlesaren kan ikkje skrive ei mappe",
+  "allowFolders": "Tillat mappene dine",
+  "foldersAsk": "Nettlesaren spør før sida les dei valde mappene dine på nytt.",
   "saved": "%1 lagra",
   "notSaved": "Ikkje lagra",
   "downloaded": "%1 lasta ned",

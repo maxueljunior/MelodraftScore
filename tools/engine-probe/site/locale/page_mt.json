@@ -33,6 +33,8 @@
   "saveName": "Issejvja %1",
   "asksBeforeWriting": "Il-browser jistaqsi qabel il-paġna tikteb fil-folder.",
   "downloadedNoFolder": "%1 imniżżel: dan il-browser ma jistax jikteb folder",
+  "allowFolders": "Ippermetti l-folders tiegħek",
+  "foldersAsk": "Il-browser jistaqsi qabel ma l-paġna terġa' taqra l-folders li għażilt.",
   "saved": "Issejvjat: %1",
   "notSaved": "Mhux issejvjat",
   "downloaded": "Imniżżel: %1",

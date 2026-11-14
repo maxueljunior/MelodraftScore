@@ -33,6 +33,8 @@
   "saveName": "%1 ni saqlash",
   "asksBeforeWriting": "Sahifa jildga yozishidan oldin brauzer so'raydi.",
   "downloadedNoFolder": "%1 yuklab olindi: bu brauzer jild yoza olmaydi",
+  "allowFolders": "Jildlaringizga ruxsat bering",
+  "foldersAsk": "Sahifa siz tanlagan jildlarni qayta oʻqishidan oldin brauzer soʻraydi.",
   "saved": "Saqlandi: %1",
   "notSaved": "Saqlanmadi",
   "downloaded": "Yuklab olindi: %1",

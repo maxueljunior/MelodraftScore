@@ -33,6 +33,8 @@
   "saveName": "%1 speichern",
   "asksBeforeWriting": "Der Browser fragt, bevor die Seite in den Ordner schreibt.",
   "downloadedNoFolder": "%1 heruntergeladen: Dieser Browser kann keinen Ordner schreiben",
+  "allowFolders": "Ordner erlauben",
+  "foldersAsk": "Der Browser fragt nach, bevor die Seite die von Ihnen gewählten Ordner erneut liest.",
   "saved": "%1 gespeichert",
   "notSaved": "Nicht gespeichert",
   "downloaded": "%1 heruntergeladen",

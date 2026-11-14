@@ -67,6 +67,7 @@
       <button id="open" type="button" data-text="openScore" disabled>Open score</button>
       <button id="open-kept" type="button" hidden></button>
       <button id="export-place" type="button" hidden></button>
+      <button id="allow-folders" type="button" data-text="allowFolders" hidden>Allow your folders</button>
       <input id="file" type="file" hidden>
       <button id="add-sound-font" type="button" data-text="addSoundFont" disabled>Add SoundFont</button>
       <input id="sound-font-file" type="file" accept=".sf2,.sf3" hidden>
@@ -798,6 +799,8 @@
           keptScoreThumbnail: (path) => keptScores.thumbnail(path),
           onLoaded: () => {
             status.textContent = t('ready');
+            // Item 2e5b1: folders of Preferences > Folders waiting for the user (the button, below)
+            if (window.muapi?.Module?.parityComputerFolders?.pending().length) status.textContent = t('foldersAsk');
             openButton.disabled = false;
             addSoundFontButton.disabled = false;
             // After the app's own start, as for a file given to the desktop app on its command line
@@ -813,6 +816,27 @@
         });
 
         const Module = window.muapi.Module;
+
+        // Item 2e5b1: the folders of Preferences > Folders (computerfolders.js) that the browser asks the user for before
+        // the page reads them again (a folder of an earlier visit). The browser asks only during a click, so a button of
+        // the page does; the folders allowed are read, and the app lists its plugins again, as if they had been there
+        // at its start.
+        const allowFoldersButton = document.querySelector('#allow-folders');
+        const showAllowFolders = () => {
+          const waiting = Module.parityComputerFolders?.pending() ?? [];
+          allowFoldersButton.hidden = !waiting.length;
+          if (waiting.length) status.textContent = t('foldersAsk');
+        };
+        allowFoldersButton.addEventListener('click', async () => {
+          allowFoldersButton.hidden = true;
+          const result = await Module.parityComputerFolders.allow();
+          console.log(`[js] folders allowed: ${result.read.join(', ') || 'none'}${result.refused.length ? `; refused: ${result.refused.join(', ')}` : ''}${result.waiting.length ? `; waiting: ${result.waiting.join(', ')}` : ''}`);
+          if (result.read.length) Module._parityComputerFoldersRead?.();
+          status.textContent = t('ready');
+          showAllowFolders();
+          focusScore();
+        });
+        showAllowFolders();
 
         // The app changed its score: File > New made one, or File > Close closed it.
         Module.onProjectChanged = (hasProject, path, name) => {
