@@ -1,0 +1,145 @@
+// Checks the required notices of docs/LANDING.md ("Regras fixas") in the built site in dist/, in every language:
+//   1. free and open source, no sign-up, no paid plan;
+//   2. built from MuseScore Studio 4.7.6 under the GPL-3.0, and Notavia is GPL-3.0 too;
+//   3. an independent project, not affiliated with or endorsed by Muse Group;
+//   4. the complete source code at <app>/source.html (code, patch, Qt sources, THIRD-PARTY-NOTICES.txt);
+//   5. "MuseScore" only in text (not in a title, not in an image), and whose trademark it is.
+// The home page and the open-source page must carry all five; the footer of every page too.
+// Run after `npm run build`, with the same PUBLIC_APP_URL: `npm run check:notices`.
+// With --online it also asks the app for source.html and the license page and expects 200.
+import { readFileSync, existsSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+// The dictionaries are TypeScript with extensionless imports: Node strips the types, this adds the extension.
+registerHooks({
+  resolve(specifier, context, next) {
+    try {
+      return next(specifier, context);
+    } catch (error) {
+      if (specifier.startsWith('.') && !specifier.endsWith('.ts')) return next(`${specifier}.ts`, context);
+      throw error;
+    }
+  },
+});
+const { t, LOCALES, localePath } = await import('../src/i18n/index.ts');
+
+const APP_URL = (process.env.PUBLIC_APP_URL || 'https://app.notavia.example').replace(/\/+$/, '');
+const SOURCE_URL = `${APP_URL}/source.html`;
+const GPL_URL = 'https://www.gnu.org/licenses/gpl-3.0.html';
+
+const dist = fileURLToPath(new URL('../dist/', import.meta.url));
+if (!existsSync(dist)) {
+  console.error('dist/ not found: run `npm run build` first.');
+  process.exit(1);
+}
+
+const problems = [];
+const decode = (s) =>
+  s
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&#x27;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&');
+const norm = (s) => s.replace(/\s+/g, ' ').trim();
+
+function load(path) {
+  const file = dist + path.replace(/^\//, '') + 'index.html';
+  const html = readFileSync(file, 'utf8');
+  const body = html.replace(/<head>[\s\S]*?<\/head>/i, '').replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '');
+  return {
+    html,
+    text: norm(decode(body.replace(/<[^>]+>/g, ' '))),
+    hrefs: [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/gi)].map((m) => decode(m[1])),
+    title: decode((html.match(/<title>([^<]*)<\/title>/i) || [])[1] || ''),
+    images: [...html.matchAll(/<(?:img|source)\b[^>]*\b(?:src|srcset)="([^"]*)"/gi)].map((m) => m[1]),
+  };
+}
+
+function expect(where, point, page, strings, hrefs = []) {
+  for (const s of strings) if (!page.text.includes(norm(s))) problems.push(`${where}, point ${point}: missing "${s}"`);
+  for (const h of hrefs) if (!page.hrefs.includes(h)) problems.push(`${where}, point ${point}: no link to ${h}`);
+}
+
+const seen = { home: 0, openSource: 0, footer: 0 };
+for (const locale of LOCALES) {
+  const d = t(locale);
+  const footer = (where, page) => {
+    expect(where + ' footer', 1, page, [d.footer.free]);
+    expect(where + ' footer', 2, page, [d.footer.origin], [GPL_URL]);
+    expect(where + ' footer', 3, page, [d.footer.affiliation]);
+    expect(where + ' footer', 4, page, [], [SOURCE_URL]);
+    expect(where + ' footer', 5, page, [d.footer.trademark]);
+    seen.footer++;
+  };
+  const noNameInTitleOrImages = (where, page) => {
+    if (/musescore/i.test(page.title)) problems.push(`${where}, point 5: "MuseScore" in the title "${page.title}"`);
+    for (const src of page.images)
+      if (/musescore/i.test(src)) problems.push(`${where}, point 5: an image named after MuseScore (${src})`);
+  };
+
+  // The home page: the liner notes say all five, with the source link and the way to the open-source page.
+  {
+    const where = localePath(locale, 'home');
+    const page = load(where);
+    const [audience, origin, free, independent] = d.home.notes.body;
+    void audience;
+    expect(where, 1, page, [free]);
+    expect(where, 2, page, [origin]);
+    expect(where, 3, page, [independent]);
+    expect(where, 4, page, [d.home.notes.source], [SOURCE_URL, localePath(locale, 'openSource')]);
+    expect(where, 5, page, [d.home.notes.trademark]);
+    noNameInTitleOrImages(where, page);
+    footer(where, page);
+    seen.home++;
+  }
+
+  // The open-source page: one entry per point.
+  {
+    const where = localePath(locale, 'openSource');
+    const page = load(where);
+    const os = d.openSource;
+    expect(where, 1, page, [os.lead, ...os.free.body]);
+    expect(where, 2, page, [...os.origin.body, os.license], [GPL_URL]);
+    expect(where, 3, page, os.independent.body);
+    expect(where, 4, page, [os.source.intro, ...os.source.items, os.source.link], [SOURCE_URL]);
+    expect(where, 5, page, os.names.body);
+    noNameInTitleOrImages(where, page);
+    footer(where, page);
+    seen.openSource++;
+  }
+
+  // The privacy page carries the notices in its footer.
+  {
+    const where = localePath(locale, 'privacy');
+    const page = load(where);
+    noNameInTitleOrImages(where, page);
+    footer(where, page);
+  }
+}
+
+if (process.argv.includes('--online')) {
+  for (const url of [SOURCE_URL, `${APP_URL}/THIRD-PARTY-NOTICES.txt`, GPL_URL]) {
+    try {
+      // gnu.org answers 403 to Node's default client name and to a bare browser one; a plain client name passes.
+      const headers = { 'user-agent': 'curl/8.0', accept: '*/*' };
+      const res = await fetch(url, { method: 'HEAD', redirect: 'follow', headers });
+      console.log(`${res.status} ${url}`);
+      if (res.status !== 200) problems.push(`${url} answered ${res.status}`);
+    } catch (error) {
+      problems.push(`${url} did not answer (${error.cause?.code || error.message})`);
+    }
+  }
+}
+
+if (problems.length) {
+  console.error(`${problems.length} problem(s):\n${problems.join('\n')}`);
+  process.exit(1);
+}
+console.log(
+  `notices OK: the five points on ${seen.home} home pages and ${seen.openSource} open-source pages, ` +
+    `and in the footer of ${seen.footer} pages (source link: ${SOURCE_URL})`,
+);

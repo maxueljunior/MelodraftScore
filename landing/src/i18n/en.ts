@@ -1,6 +1,7 @@
 // English is the reference: every other language must have exactly these keys (checked by `astro check`).
 // The home page copy is final English from task L5 (every claim checked against the "Estado" section of
-// docs/PARIDADE.md); the open-source, privacy and footer copy is still provisional (L6 and L7). Translations: L8.
+// docs/PARIDADE.md). The open-source page and the footer are final from task L6 (the required text of "Regras
+// fixas" in docs/LANDING.md); the privacy copy is still provisional (L7). Translations: L8.
 const en = {
   langName: 'English',
   nav: {
@@ -131,11 +132,14 @@ const en = {
       heading: 'Liner notes',
       body: [
         'Some computers will not let you install anything: the school’s, the office’s, a Chromebook, a tablet. Notavia is for them. It is the desktop score editor, the whole program, running in a browser tab.',
-        'It is not a look-alike. Notavia is built from the source code of MuseScore Studio 4.7.6, which is licensed under the GPL-3.0, and Notavia is licensed under the GPL-3.0 too. The complete source code, with the patch and the third-party notices, is one click from the app.',
+        'It is not a look-alike. Notavia is built from the source code of MuseScore Studio 4.7.6, which is licensed under the GPL-3.0, and Notavia is licensed under the GPL-3.0 too. The complete source code (the code, the patch, the Qt sources and THIRD-PARTY-NOTICES.txt) is on the app’s source page.',
         'It is free and open source. There is no sign-up and no paid plan. Your scores open from your computer and save back to it.',
         'Notavia is an independent project. It is not affiliated with or endorsed by Muse Group.',
       ],
       source: 'Get the complete source code',
+      more: 'Open source and license',
+      // The small print at the foot of the notes. The holder is the one musescore.org names (© MuseScore Ltd).
+      trademark: 'MuseScore is a trademark of MuseScore Limited. The name appears here only to say where Notavia comes from.',
     },
     close: {
       heading: 'Nothing to install. Nothing to pay.',
@@ -146,10 +150,50 @@ const en = {
     description:
       'Notavia is free and open source under the GPL-3.0, built from the source code of MuseScore Studio 4.7.6. Where to get the complete source code.',
     heading: 'Open source and license',
-    body: [
-      'Notavia is free and open source. There is no sign-up and no paid plan.',
-      'The complete source code (the code, the patch, the Qt sources and THIRD-PARTY-NOTICES.txt) is available on the source page of the app.',
-    ],
+    lead: 'Notavia is free and open source. There is no sign-up and no paid plan.',
+    facts: {
+      price: 'Price',
+      priceValue: 'Free',
+      signUp: 'Sign-up',
+      signUpValue: 'None',
+      license: 'License',
+      builtFrom: 'Built from',
+    },
+    free: {
+      heading: 'Free',
+      body: [
+        'Notavia costs nothing. There is no sign-up, no account and no paid plan: you open the app and start writing.',
+      ],
+    },
+    origin: {
+      heading: 'Where it comes from',
+      body: [
+        'Notavia is built from the source code of MuseScore Studio 4.7.6, free and open source music notation software, which is licensed under the GPL-3.0. This project’s changes make that program run in a browser tab, with WebAssembly.',
+        'Notavia is licensed under the GPL-3.0 too. You may use, study, share and change it under that license. It comes with no warranty.',
+      ],
+    },
+    source: {
+      heading: 'The complete source code',
+      intro: 'Everything needed to build the program that the app runs is on the app’s own source page, served by the same server as the app:',
+      items: [
+        'the code of MuseScore Studio 4.7.6 with this project’s changes applied, and the build scripts;',
+        'the patch, with only this project’s changes;',
+        'the sources of Qt, the framework the program is built with;',
+        'THIRD-PARTY-NOTICES.txt: every library, font and sound in the program, with its license.',
+      ],
+      link: 'Get the complete source code',
+    },
+    independent: {
+      heading: 'Independent',
+      body: ['Notavia is an independent project. It is not affiliated with or endorsed by Muse Group.'],
+    },
+    names: {
+      heading: 'Names',
+      body: [
+        'Notavia is the name of this project. MuseScore is a trademark of MuseScore Limited. Here the name appears only in text, to say where Notavia comes from, and no MuseScore logo is used.',
+      ],
+    },
+    license: 'Read the GNU General Public License v3.0 (in English)',
   },
   privacy: {
     title: 'Privacy | Notavia',
@@ -158,9 +202,11 @@ const en = {
     body: ['This website does not set cookies and does not load analytics.'],
   },
   footer: {
+    free: 'Notavia is free and open source. There is no sign-up and no paid plan.',
     origin:
       'Notavia is built from the source code of MuseScore Studio 4.7.6, which is licensed under the GPL-3.0. Notavia is also licensed under the GPL-3.0.',
     affiliation: 'Notavia is an independent project. It is not affiliated with or endorsed by Muse Group.',
+    trademark: 'MuseScore is a trademark of MuseScore Limited, named here only to say where Notavia comes from.',
     source: 'Complete source code',
     license: 'GNU General Public License v3.0 (in English)',
   },

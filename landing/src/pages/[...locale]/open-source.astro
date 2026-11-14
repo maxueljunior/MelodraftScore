@@ -1,6 +1,9 @@
 ---
+// Open source and license: the insert that comes in the sleeve. The same card stock as the back of the jacket
+// (teal spine, cream card, black and teal ink), set for reading: what is free, where it comes from, the
+// complete source code, that the project is independent, and whose name MuseScore is.
 import Base from '../../layouts/Base.astro';
-import { SOURCE_URL } from '../../config';
+import { APP_URL, GPL_URL, SOURCE_URL } from '../../config';
 import { localeStaticPaths, t, type Locale } from '../../i18n';
 
 export function getStaticPaths() {
@@ -13,10 +16,439 @@ interface Props {
 
 const { locale } = Astro.props;
 const dict = t(locale);
+const os = dict.openSource;
 ---
 
 <Base locale={locale} page="openSource">
-  <h1>{dict.openSource.heading}</h1>
-  {dict.openSource.body.map((p) => <p>{p}</p>)}
-  <p><a href={SOURCE_URL}>{dict.footer.source}</a></p>
+  <div class="sheet">
+    <article class="insert" aria-labelledby="os-heading">
+      <p class="insert__spine" aria-hidden="true">
+        <span>Notavia</span><span>{os.heading}</span><span>NTV 4.7.6</span>
+      </p>
+
+      <div class="insert__card">
+        <header class="os-head">
+          <h1 class="os-head__heading" id="os-heading">{os.heading}</h1>
+          <p class="os-head__lead">{os.lead}</p>
+          <dl class="catalog">
+            <div><dt>{os.facts.price}</dt><dd>{os.facts.priceValue}</dd></div>
+            <div><dt>{os.facts.signUp}</dt><dd>{os.facts.signUpValue}</dd></div>
+            <div><dt>{os.facts.license}</dt><dd>GPL-3.0</dd></div>
+            <div><dt>{os.facts.builtFrom}</dt><dd>MuseScore Studio 4.7.6</dd></div>
+          </dl>
+        </header>
+
+        <section class="entry" aria-labelledby="os-free">
+          <h2 class="entry__heading" id="os-free">{os.free.heading}</h2>
+          <div class="entry__body">
+            {os.free.body.map((p) => <p>{p}</p>)}
+          </div>
+        </section>
+
+        <section class="entry" aria-labelledby="os-origin">
+          <h2 class="entry__heading" id="os-origin">{os.origin.heading}</h2>
+          <div class="entry__body">
+            {os.origin.body.map((p) => <p>{p}</p>)}
+            <p>
+              <a class="entry__link" href={GPL_URL} hreflang="en">{os.license}</a>
+            </p>
+          </div>
+        </section>
+
+        <section class="entry entry--source" aria-labelledby="os-source">
+          <h2 class="entry__heading" id="os-source">{os.source.heading}</h2>
+          <div class="entry__body">
+            <p>{os.source.intro}</p>
+            <ul class="contents">
+              {os.source.items.map((item) => <li>{item}</li>)}
+            </ul>
+            <p class="source-link">
+              <a href={SOURCE_URL}>
+                {os.source.link}
+                <svg viewBox="0 0 28 20" width="28" height="20" aria-hidden="true">
+                  <path d="M2 10h21M15 2.5l8 7.5-8 7.5" fill="none" stroke="currentColor" stroke-width="3"></path>
+                </svg>
+              </a>
+              <span class="source-link__url">{SOURCE_URL.replace(/^https?:\/\//, '')}</span>
+            </p>
+          </div>
+        </section>
+
+        <section class="entry" aria-labelledby="os-independent">
+          <h2 class="entry__heading" id="os-independent">{os.independent.heading}</h2>
+          <div class="entry__body">
+            {os.independent.body.map((p) => <p>{p}</p>)}
+          </div>
+        </section>
+
+        <section class="entry" aria-labelledby="os-names">
+          <h2 class="entry__heading" id="os-names">{os.names.heading}</h2>
+          <div class="entry__body">
+            {os.names.body.map((p) => <p>{p}</p>)}
+          </div>
+        </section>
+      </div>
+
+      <!-- The sticker, stamped across the insert's foot: the one action of every page. -->
+      <a class="stamp" href={APP_URL}>
+        <span class="stamp__verb">{dict.cta.stickerVerb}</span>
+        <span class="stamp__name"
+          >{dict.cta.stickerName}<svg class="stamp__arrow" viewBox="0 0 28 20" aria-hidden="true"
+            ><path d="M2 10h21M15 2.5l8 7.5-8 7.5" fill="none" stroke="currentColor" stroke-width="3.6"></path></svg
+          ></span
+        >
+        <span class="stamp__note">{dict.cta.stickerNote}</span>
+      </a>
+    </article>
+  </div>
 </Base>
+
+<style>
+  .sheet {
+    padding: clamp(8px, 2vw, 24px) clamp(12px, 4vw, 56px) clamp(110px, 12vw, 170px);
+  }
+
+  .insert {
+    --stamp: clamp(132px, 12vw, 170px);
+    --spine: clamp(44px, 4.4vw, 64px);
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--spine) minmax(0, 1fr);
+    max-width: 1180px;
+    margin: 0 auto;
+    background: var(--card);
+    box-shadow:
+      0 24px 48px rgb(11 18 17 / 0.18),
+      0 2px 6px rgb(11 18 17 / 0.12);
+  }
+
+  .insert__spine {
+    display: flex;
+    justify-content: space-between;
+    gap: 32px;
+    padding: 32px 0;
+    background: var(--teal);
+    color: var(--on-teal);
+    writing-mode: vertical-rl;
+    /* Japanese and Chinese lie on their side like the Latin letters, instead of standing upside down. */
+    text-orientation: sideways;
+    rotate: 180deg;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .insert__spine span {
+    display: block;
+    padding-inline: calc((var(--spine) - 1.2em) / 2);
+  }
+
+  .insert__card {
+    min-width: 0;
+    padding: clamp(32px, 5vw, 72px) clamp(20px, 5vw, 72px) calc(var(--stamp) * 0.7);
+  }
+
+  .os-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'heading catalog'
+      'lead catalog';
+    gap: 20px clamp(24px, 4vw, 56px);
+    align-items: start;
+    padding-bottom: clamp(28px, 3.6vw, 44px);
+    border-bottom: 6px solid var(--ink);
+  }
+
+  .os-head__heading {
+    grid-area: heading;
+    font-size: clamp(48px, 7vw, 96px);
+    line-height: 0.86;
+    font-weight: 900;
+    font-stretch: 62%;
+    letter-spacing: -0.01em;
+    text-transform: uppercase;
+    text-wrap: balance;
+    /* Japanese headings break between phrases, not in the middle of a word. */
+    word-break: auto-phrase;
+  }
+
+  .os-head__lead {
+    grid-area: lead;
+    max-width: 30ch;
+    font-size: clamp(20px, 1.9vw, 26px);
+    line-height: 1.2;
+    font-weight: 700;
+    font-stretch: 84%;
+    color: var(--teal);
+  }
+
+  /* The catalogue block, boxed as on the back of the jacket. */
+  .catalog {
+    grid-area: catalog;
+    margin: 0;
+    min-width: 240px;
+    border: 2px solid var(--ink);
+  }
+
+  .catalog div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 20px;
+    padding: 9px 14px;
+  }
+
+  .catalog div + div {
+    border-top: 1px solid var(--ink);
+  }
+
+  .catalog dt {
+    font-size: 11px;
+    font-weight: 700;
+    font-stretch: 120%;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+  }
+
+  .catalog dd {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 900;
+    font-stretch: 70%;
+    text-align: right;
+    text-transform: uppercase;
+  }
+
+  /* Each entry: the heading in the teal ink on the left, the reading on the right, ruled like a track list. */
+  .entry {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    gap: 14px clamp(28px, 5vw, 72px);
+    padding: clamp(28px, 3.4vw, 44px) 0;
+    border-bottom: 1px solid var(--ink);
+  }
+
+  .entry:last-child {
+    border-bottom: 0;
+  }
+
+  .entry__heading {
+    font-size: clamp(30px, 3.2vw, 44px);
+    line-height: 0.92;
+    font-weight: 900;
+    font-stretch: 62%;
+    text-transform: uppercase;
+    text-wrap: balance;
+    word-break: auto-phrase;
+    color: var(--teal);
+  }
+
+  .entry__body {
+    display: grid;
+    gap: 0.85em;
+    max-width: 62ch;
+    font-size: 18px;
+    line-height: 1.55;
+  }
+
+  .entry__link {
+    font-weight: 700;
+    color: var(--teal);
+  }
+
+  .entry__link:hover {
+    color: var(--ink);
+  }
+
+  /* What is in the source: a ruled list, the way the sides list their tracks. */
+  .contents {
+    border-top: 2px solid var(--ink);
+  }
+
+  .contents li {
+    padding: 10px 0 11px;
+    border-bottom: 1px solid var(--ink);
+    font-size: 16.5px;
+    line-height: 1.45;
+    font-stretch: 104%;
+  }
+
+  .source-link {
+    display: grid;
+    gap: 6px;
+    margin-top: 0.4em;
+  }
+
+  .source-link a {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    justify-self: start;
+    font-size: clamp(24px, 2.3vw, 32px);
+    line-height: 1.05;
+    font-weight: 900;
+    font-stretch: 70%;
+    text-transform: uppercase;
+    text-decoration: none;
+    color: var(--teal);
+    transition: color 0.3s var(--ease-card);
+  }
+
+  .source-link a:hover {
+    color: var(--ink);
+  }
+
+  .source-link svg {
+    flex: none;
+    width: 0.9em;
+    height: auto;
+    transition: translate 0.35s var(--ease-card);
+  }
+
+  .source-link a:hover svg {
+    translate: 4px 0;
+  }
+
+  .source-link__url {
+    font-size: 14px;
+    font-stretch: 112%;
+    letter-spacing: 0.02em;
+    color: var(--ink-soft);
+    overflow-wrap: anywhere;
+  }
+
+  /* ---------- The sticker, stamped on the insert's foot ---------- */
+  .stamp {
+    --d: var(--stamp);
+    position: absolute;
+    right: clamp(20px, 6vw, 96px);
+    bottom: calc(var(--stamp) * -0.5);
+    width: var(--d);
+    height: var(--d);
+    border-radius: 50%;
+    background: var(--yellow);
+    color: var(--ink);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    text-decoration: none;
+    font-size: calc(var(--d) * 0.0682);
+    rotate: -9deg;
+    box-shadow:
+      0 calc(var(--d) * 0.027) calc(var(--d) * 0.064) rgb(0 0 0 / 0.3),
+      inset 0 0 0 calc(var(--d) * 0.023) var(--yellow-deep);
+    transition:
+      box-shadow 0.35s var(--ease-card),
+      rotate 0.45s var(--ease-card),
+      scale 0.45s var(--ease-card);
+  }
+
+  .stamp:hover {
+    rotate: -4deg;
+    scale: 1.04;
+    box-shadow:
+      0 calc(var(--d) * 0.064) calc(var(--d) * 0.118) rgb(0 0 0 / 0.3),
+      inset 0 0 0 calc(var(--d) * 0.023) var(--yellow-deep);
+  }
+
+  .stamp:active {
+    scale: 0.98;
+  }
+
+  .stamp:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 5px;
+  }
+
+  .stamp__verb {
+    font-size: 4em;
+    line-height: 0.86;
+    font-weight: 900;
+    font-stretch: 62%;
+    text-transform: uppercase;
+  }
+
+  .stamp__name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2em;
+    font-size: 2em;
+    line-height: 1;
+    font-weight: 900;
+    font-stretch: 70%;
+    text-transform: uppercase;
+  }
+
+  .stamp__arrow {
+    width: 0.87em;
+    height: auto;
+  }
+
+  .stamp__note {
+    margin-top: 0.53em;
+    font-size: max(11px, 1em);
+    font-weight: 700;
+  }
+
+  @media (max-width: 860px) {
+    .os-head {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: 'heading' 'lead' 'catalog';
+    }
+
+    .catalog {
+      justify-self: start;
+    }
+
+    .entry {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* On a phone the spine runs across the top of the insert. */
+  @media (max-width: 560px) {
+    .insert {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .insert__spine {
+      writing-mode: horizontal-tb;
+      rotate: none;
+      gap: 16px;
+      padding: 12px 16px;
+      font-size: 11px;
+    }
+
+    .insert__spine span {
+      padding-inline: 0;
+    }
+
+    .insert__spine span:nth-child(2) {
+      display: none;
+    }
+
+    .catalog {
+      justify-self: stretch;
+      min-width: 0;
+    }
+
+    .entry__body {
+      font-size: 17px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stamp,
+    .source-link a,
+    .source-link svg {
+      transition: none;
+    }
+  }
+</style>

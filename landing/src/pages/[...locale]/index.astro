@@ -6,7 +6,7 @@ import { Picture, getImage } from 'astro:assets';
 import Base from '../../layouts/Base.astro';
 import SiteNav from '../../components/SiteNav.astro';
 import { APP_URL, SOURCE_URL } from '../../config';
-import { localeStaticPaths, t, type Locale } from '../../i18n';
+import { localePath, localeStaticPaths, t, type Locale } from '../../i18n';
 import appScore from '../../assets/proof/app-score.png';
 import playbackPoster from '../../assets/proof/app-playback-poster.png';
 import playbackMp4 from '../../assets/proof/app-playback.mp4?url';
@@ -185,8 +185,12 @@ const poster = await getImage({ src: playbackPoster, width: 1600, format: 'webp'
           <h2 class="notes__heading" id="notes-heading">{home.notes.heading}</h2>
           <div class="notes__body">
             {home.notes.body.map((paragraph) => <p>{paragraph}</p>)}
-            <p class="notes__source"><a href={SOURCE_URL}>{home.notes.source}</a></p>
+            <ul class="notes__links">
+              <li><a href={SOURCE_URL}>{home.notes.source}</a></li>
+              <li><a href={localePath(locale, 'openSource')}>{home.notes.more}</a></li>
+            </ul>
           </div>
+          <p class="notes__fine">{home.notes.trademark}</p>
         </section>
 
         <section class="close" aria-labelledby="close-heading">
@@ -1050,13 +1054,37 @@ const poster = await getImage({ src: playbackPoster, width: 1600, format: 'webp'
     break-inside: avoid;
   }
 
-  .notes__source a {
+  .notes__links {
+    display: grid;
+    gap: 4px;
+    break-inside: avoid;
+  }
+
+  .notes__links a {
     font-weight: 800;
     color: var(--teal);
   }
 
-  .notes__source a:hover {
+  .notes__links a:hover {
     color: var(--ink);
+  }
+
+  /* The small print at the foot of the notes, where a sleeve prints its rights lines. */
+  .notes__fine {
+    grid-column: 2;
+    max-width: 72ch;
+    padding-top: 14px;
+    border-top: 1px solid var(--ink);
+    font-size: 13px;
+    line-height: 1.5;
+    font-stretch: 110%;
+    color: var(--ink-soft);
+  }
+
+  @media (max-width: 860px) {
+    .notes__fine {
+      grid-column: 1;
+    }
   }
 
   /* The close: the last thing printed on the back, with the sticker stamped across the edge below it. */
