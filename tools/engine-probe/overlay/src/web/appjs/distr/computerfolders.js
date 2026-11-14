@@ -18,8 +18,14 @@
 // When the page comes back to the front, the folders are read again where they changed (refresh()), as the desktop
 // app reads its folders from the disk each time it needs them.
 //
-// Read in this item: Templates and Plugins. The other rows (Scores, Styles, Instruments and score orders, SoundFonts,
-// Musical symbol fonts) are the next parts of item 2e5b: their button picks nothing yet.
+// Read in this item: Templates and Plugins. The other rows (Instruments and score orders, SoundFonts, Musical symbol
+// fonts) are the next part of item 2e5b: their button picks nothing yet.
+//
+// Item 2e5b2: Scores and Styles. The desktop app doesn't read these folders: they are where its file dialogs start
+// (File > Open when no score was opened through it yet, the first save of a new score and its Export; Format > Load
+// style and Save style). So the page doesn't read them either: the folder picked is kept as the others are, its path
+// given to the app, and when the app asks for a file with that folder as the dialog's folder, the browser's picker
+// starts there (startIn with the folder's handle, startInFor()).
 
 export const COMPUTER_DIR = "/computer";
 export const DB_NAME = "kept-computer-folders";
@@ -32,6 +38,39 @@ export const LET_GO_AFTER_MS = 24 * 60 * 60 * 1000;
 // through the whole folder (TemplatesRepository: the .mscz and .mscx, and the files of an uncompressed template; the
 // plugins: the QML and JavaScript, pictures, translations, manifests)
 export const READ_KINDS = new Set(["templates", "plugins"]);
+// Item 2e5b2: the folders where the app's file dialogs start, which the page doesn't read
+export const START_KINDS = new Set(["scores", "styles"]);
+export const canPickKind = (kind) => READ_KINDS.has(kind) || START_KINDS.has(kind);
+
+// A path as the app gives it, without a slash at its end
+const trimmed = (path) => String(path ?? "").replace(/\/+$/, "");
+
+// The value of a key in the text of MuseScore4.ini (Qt's escapes undone), in a section: "" when it isn't there
+export function settingOf(settingsText, section, key) {
+    let inSection = false;
+    for (const raw of String(settingsText ?? "").split(/\r?\n/)) {
+        const line = raw.trim();
+        if (line.startsWith("[")) {
+            inSection = line === "[" + section + "]";
+            continue;
+        }
+        if (inSection && line.startsWith(key + "=")) {
+            let value = line.slice(key.length + 1);
+            if (value.startsWith("\"") && value.endsWith("\"") && value.length >= 2) {
+                value = value.slice(1, -1);
+            }
+            return unescapeIni(value);
+        }
+    }
+    return "";
+}
+
+// Where File > Open starts on the desktop (ProjectConfiguration::defaultOpenProjectsPath): the folder of the last score
+// opened through it, else the Scores folder (else the default Scores folder, which the page can't show: "")
+export function openProjectsDir(settingsText) {
+    return settingOf(settingsText, "application", "paths\\lastOpenedProjectsPath")
+        || settingOf(settingsText, "application", "paths\\myScores");
+}
 // What a folder may hold before the page stops reading it: a templates or plugins folder holds far less; a folder
 // picked by mistake (Documents) must not fill the page's memory
 export const LIMITS = { files: 4000, bytes: 256 * 1024 * 1024, depth: 12 };
@@ -376,7 +415,7 @@ export function createComputerFolders({ store, win = globalThis, fs = () => null
         // picker, starting where the last folder of that kind is; the folder read into the app's file system and kept.
         // Resolves to its path in the app, or "" (cancelled, a kind not read yet, no folder picker in this browser).
         async pick(kind) {
-            if (!READ_KINDS.has(kind) || !canPickFolders(win)) {
+            if (!canPickKind(kind) || !canPickFolders(win)) {
                 return "";
             }
             const previous = records.filter((r) => r.kind === kind).sort((a, b) => (b.keptAt ?? 0) - (a.keptAt ?? 0))[0];
@@ -390,18 +429,21 @@ export function createComputerFolders({ store, win = globalThis, fs = () => null
                 return "";
             }
             const path = computerFolderPath(kind, handle.name);
-            let folder;
-            try {
-                folder = await read({ path, handle });
-            } catch (error) {
-                log.warn?.("[js] the folder picked can't be read:", error?.name ?? error);
-                return "";
+            // Item 2e5b2: a folder where dialogs start is not read (the desktop app doesn't read it either)
+            let folder = { files: [], bytes: 0 };
+            if (READ_KINDS.has(kind)) {
+                try {
+                    folder = await read({ path, handle });
+                } catch (error) {
+                    log.warn?.("[js] the folder picked can't be read:", error?.name ?? error);
+                    return "";
+                }
+                const FS = fs();
+                if (FS) {
+                    writeFolder(FS, path, folder.files);
+                }
+                active.set(path, { handle, signature: signatureOf(folder.files) });
             }
-            const FS = fs();
-            if (FS) {
-                writeFolder(FS, path, folder.files);
-            }
-            active.set(path, { handle, signature: signatureOf(folder.files) });
             const record = { path, kind, name: handle.name, handle, keptAt: now() };
             records = records.filter((r) => r.path !== path).concat([record]);
             pending = pending.filter((r) => r.path !== path);
@@ -415,8 +457,27 @@ export function createComputerFolders({ store, win = globalThis, fs = () => null
             } catch (error) {
                 log.warn?.("[js] the folder is not kept after this visit:", path, error);
             }
-            log.log?.("[js] folder picked for " + kind + ": " + path + ", " + folder.files.length + " files, " + folder.bytes + " bytes");
+            log.log?.("[js] folder picked for " + kind + ": " + path + (READ_KINDS.has(kind)
+                ? ", " + folder.files.length + " files, " + folder.bytes + " bytes" : ", where the file dialogs start (not read)"));
             return path;
+        },
+
+        // Item 2e5b2: the handle of the folder a dialog of the app starts in, when that folder (dir, as the app gives
+        // it) is one of the computer kept here; null otherwise (the page's own place: Documents, or where the browser
+        // remembers). A picker's startIn with a handle starts in that folder, before any folder the browser remembers.
+        startInFor(dir) {
+            const path = trimmed(dir);
+            if (!path || kindOfPath(path) === null) {
+                return null;
+            }
+            const record = records.find((r) => r.path === path && r.handle);
+            return record ? record.handle : null;
+        },
+
+        // Item 2e5b2: where File > Open starts, by the kept MuseScore4.ini (for the page's own Open button, which is
+        // File > Open outside the app): the handle, or null
+        openStartIn() {
+            return this.startInFor(openProjectsDir(settingsText()));
         },
 
         // When the page comes back (the user may have changed a folder in the system's file manager meanwhile): each

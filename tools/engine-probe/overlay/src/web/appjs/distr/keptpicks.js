@@ -235,7 +235,9 @@ export function createPickedFiles({ store, settingsText = () => "", now = () => 
 
 // The browser's picker with the app's filter: { file } or null when the user cancelled. Chrome's
 // showOpenFilePicker shows the filter as groups; elsewhere an <input type="file"> (pickWithInput) is used.
-export async function pickFile({ win = globalThis, filters, pickWithInput, id = "app-file" }) {
+// Item 2e5b2: startIn, a folder's handle where the picker starts (the dialog's folder is a folder of the computer the
+// page keeps: Format > Load style in the Styles folder); without it, Pictures for images and Documents otherwise.
+export async function pickFile({ win = globalThis, filters, pickWithInput, id = "app-file", startIn = null }) {
     const { types, all, accept } = pickerTypesOf(filters);
     if (typeof win.showOpenFilePicker !== "function") {
         const file = await pickWithInput(accept);
@@ -244,7 +246,7 @@ export async function pickFile({ win = globalThis, filters, pickWithInput, id = 
     const images = types.length > 0 && types.every((t) => Object.keys(t.accept)[0] === "image/*");
     try {
         const [handle] = await win.showOpenFilePicker({
-            types, excludeAcceptAllOption: !all && types.length > 0, id, startIn: images ? "pictures" : "documents",
+            types, excludeAcceptAllOption: !all && types.length > 0, id, startIn: startIn ?? (images ? "pictures" : "documents"),
         });
         return { file: await handle.getFile() };
     } catch (error) {

@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate-parity-actions.mjs` a partir do código-fonte. Marque `[x]` só depois de verificar contra o app real. Sem nota, a marca vale para a versão com Verovio; `— só WebAssembly` indica que foi verificada apenas na versão WebAssembly; `— só na entrada de notas` indica que a ação funciona no modo de entrada de notas, mas ainda não sobre uma seleção fora dele.
 
-**137 de 533 feitas.**
+**139 de 533 feitas.**
 
 ## Notação (424)
 
@@ -62,8 +62,8 @@ Fonte: `src/notationscene/internal/notationuiactions.cpp`
 - [ ] `select-dialog` More…
 - [ ] `edit-style` &Style…
 - [ ] `page-settings` &Page settings…
-- [ ] `load-style` &Load style…
-- [ ] `save-style` S&ave style…
+- [x] `load-style` &Load style… — só WebAssembly (item 2e5b2: pelo seletor do navegador, começando na pasta Styles de Preferences > Folders; real-keys.mscz com MuseJazz.mss carregado e salvo é o do app real, arquivo por arquivo)
+- [x] `save-style` S&ave style… — só WebAssembly (item 2e5b2: o seletor de salvar do navegador, começando na pasta Styles, sem nome; o .mss salvo é o do app real, byte a byte)
 - [ ] `transpose` &Transpose…
 - [ ] `explode` &Explode
 - [ ] `implode` &Implode

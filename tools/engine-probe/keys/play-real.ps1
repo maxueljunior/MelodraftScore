@@ -17,6 +17,7 @@
 #   wait:<ms>  shot:<name>  frames:<name>:<ms>:<every ms>  mark:<label>
 #   screen:<name>     a picture of the whole screen, and the window in front (for dialogs of the system)
 #   uia:<name>        the texts of the app's text fields as UI Automation gives them (uia-text.ps1), in <name>.uia.txt
+#   dialog:<name>     the folder and the file name of the app's file dialog open now (dialog-folder.ps1), <name>.dialog.json
 # -allow: names of other processes whose windows may be in front, such as the system's print dialog
 # (Windows 11 shows it in explorer), and only with a title that matches -allowTitle.
 # <score.mscz> "none" starts the app with no score, on its Home page (for File > New, item 5).
@@ -296,6 +297,13 @@ try {
         $t = & $now
         try { $r = & "$PSScriptRoot\uia-text.ps1" $process.Id "$dir\$arg.uia.txt" } catch { $r = "failed: $_" }
         [void]$log.Add(@{ step = $step; t = $t; file = "$arg.uia.txt"; result = "$r" })
+      }
+      # dialog:<name> (item 2e5b2): the folder and the file name of the app's file dialog open now (dialog-folder.ps1),
+      # in <name>.dialog.json
+      'dialog' {
+        $t = & $now
+        try { $r = & "$PSScriptRoot\dialog-folder.ps1" "$($process.Id)" "$dir\$arg.dialog.json" } catch { $r = "failed: $_" }
+        [void]$log.Add(@{ step = $step; t = $t; file = "$arg.dialog.json"; result = "$r" })
       }
       default { throw "unknown step $step" }
     }

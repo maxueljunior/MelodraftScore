@@ -332,6 +332,12 @@ MenuItem* AppMenuModel::makeFormatMenu()
         makeMenuItem("reset-beammode"),
         makeMenuItem("reset"),
         makeMenuItem("reset-to-default-layout"),
+        // parity overlay (item 2e5b2 of docs/PARIDADE.md): Load style and Save style, at the end as in the tag's
+        // src/appshell/qml/MuseScore/AppShell/appmenumodel.cpp; on the web through the browser's pickers
+        // (NotationActionController::loadStyle, saveStyle)
+        makeSeparator(),
+        makeMenuItem("load-style"),
+        makeMenuItem("save-style")
     };
 
     return makeMenu(TranslatableString("appshell/menu/format", "F&ormat"), formatItems, "menu-format");

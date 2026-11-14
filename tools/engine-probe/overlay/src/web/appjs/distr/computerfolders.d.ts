@@ -43,6 +43,10 @@ export const COMPUTER_DIR: string;
 export const DB_NAME: string;
 export const LET_GO_AFTER_MS: number;
 export const READ_KINDS: Set<string>;
+export const START_KINDS: Set<string>;
+export function canPickKind(kind: string): boolean;
+export function settingOf(settingsText: unknown, section: string, key: string): string;
+export function openProjectsDir(settingsText: unknown): string;
 export const LIMITS: Limits;
 export function safeName(name: unknown): string;
 export function computerFolderPath(kind: string, name: unknown): string;
@@ -76,4 +80,6 @@ export function createComputerFolders(options?: {
   allow(): Promise<{ read: string[]; refused: string[]; waiting: string[] }>;
   pick(kind: string): Promise<string>;
   refresh(): Promise<string[]>;
+  startInFor(dir: unknown): FolderHandle | null;
+  openStartIn(): FolderHandle | null;
 };

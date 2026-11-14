@@ -9,7 +9,7 @@
 // what the case says (FileSystemHandle.prototype.queryPermission and requestPermission stood in for): "granted" (the
 // user allowed the site "on every visit"), "prompt" then "granted" or "denied" (Chrome asks).
 //   flow      Preferences > Folders: the Templates and Plugins buttons (the picker asked for, the paths shown), the
-//             Scores button (no picker: not read yet), OK (MuseScore4.ini); the page loaded again; Home > Plugins: the
+//             Scores button (item 2e5b2: the picker asked for, cancelled), OK (MuseScore4.ini); the page loaded again; Home > Plugins: the
 //             seven and My Note Names, as the real app's; its panel, Enable (config.json the real app's); real-keys.mscz,
 //             Ctrl+A, Plugins > Composing/arranging tools > My Note Names, Ctrl+S (the real app's score); New score >
 //             Create from template > My templates, its template, Done, Ctrl+S (the real app's score)
@@ -348,12 +348,15 @@ for (const name of cases) {
     await t.click(rowButton(ROWS.templates), 2500);
     await t.set({ __nextFolder: 'pref/Plugins' });
     await t.click(rowButton(ROWS.plugins), 2500);
+    // Item 2e5b2: the Scores button asks too (keys/folders-start-check.mjs); cancelled here
+    await t.set({ __cancelFolder: true });
     await t.click(rowButton(ROWS.scores), 1500);
+    await t.set({ __cancelFolder: false });
     const after = await t.shot('02-picked');
     const asked = await t.pickers();
     check('flow: Templates and Plugins open the browser\'s folder picker, to read, in Documents ("folders-templates", "folders-plugins")',
-      JSON.stringify(asked) === JSON.stringify([{ id: 'folders-templates', mode: 'read', startIn: 'documents' }, { id: 'folders-plugins', mode: 'read', startIn: 'documents' }]), JSON.stringify(asked));
-    check('flow: the Scores button asks nothing yet (a later part of item 2e5b)', asked.length === 2, `${asked.length} pickers`);
+      JSON.stringify(asked.slice(0, 2)) === JSON.stringify([{ id: 'folders-templates', mode: 'read', startIn: 'documents' }, { id: 'folders-plugins', mode: 'read', startIn: 'documents' }]), JSON.stringify(asked));
+    check('flow: the Scores button asks too (item 2e5b2), and cancelled changes nothing', asked.length === 3 && asked[2].id === 'folders-scores', `${asked.length} pickers`);
     const picked = t.log.filter((l) => l.startsWith('[js] folder picked'));
     check('flow: the page read the two folders (My Wizard.mscz; the plugin\'s QML and picture)',
       picked.some((l) => l.includes('/computer/templates/Templates, 1 files')) && picked.some((l) => l.includes('/computer/plugins/Plugins, 2 files')), picked.join(' | '));

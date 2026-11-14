@@ -76,14 +76,17 @@ static bool isScoreFilter(const std::vector<std::string>& filter)
     return mscz && mxl;
 }
 
-static void openFileDialog(const emscripten::val& callback, const std::vector<std::string>& filter)
+static void openFileDialog(const emscripten::val& callback, const std::vector<std::string>& filter, const io::path_t& dir)
 {
     //! parity overlay (item 2e2b2): the page is given the filter ("Images (*.jpg *.png)", "All (*)"), for its picker
     emscripten::val filters = emscripten::val::array();
     for (const std::string& f : filter) {
         filters.call<void>("push", emscripten::val(f));
     }
-    emscripten::val::module_property("openFileDialog")(callback, filters);
+    //! Item 2e5b2: and the dialog's folder, where the desktop's dialog starts (File > Open: the folder of the last score
+    //! opened, else the Scores folder of Preferences > Folders; Format > Load style: the Styles folder). When it is a
+    //! folder of the computer the page keeps (distr/computerfolders.js), the browser's picker starts there.
+    emscripten::val::module_property("openFileDialog")(callback, filters, emscripten::val(dir.toStdString()));
 }
 
 static bool isUint8Array(const emscripten::val& v)
@@ -239,7 +242,7 @@ async::Promise<io::path_t> WebInteractive::selectOpeningFile(const std::string& 
             g_fileOpenData.callback = nullptr;
         };
 
-        openFileDialog(emscripten::val::module_property("onFileSelected"), filter);
+        openFileDialog(emscripten::val::module_property("onFileSelected"), filter, dir);
 
         return async::Promise<io::path_t>::Result::unchecked();
     }, async::PromiseType::AsyncByBody);
@@ -292,7 +295,16 @@ io::path_t WebInteractive::selectSavingFileSync(const std::string& title, const 
     const io::path_t saveDir = io::path_t("/interactive/save").appendingComponent(
         QString::number(QDateTime::currentMSecsSinceEpoch(), 36));
     io::Dir::mkpath(saveDir);
-    return saveDir.appendingComponent(io::filename(dir));
+    const io::path_t savePath = saveDir.appendingComponent(io::filename(dir));
+    //! parity overlay (item 2e5b2 of docs/PARIDADE.md): dir is where the desktop's save dialog would start, with the
+    //! name it suggests (ProjectConfiguration::defaultSavingFilePath: a new score's first save and its Export start in
+    //! the Scores folder of Preferences > Folders; a score from a file, next to it). The page is told, for the save
+    //! made to savePath: when that folder is one of the computer it keeps, its save picker starts there.
+    emscripten::val note = emscripten::val::module_property("noteSavingDir");
+    if (!note.isUndefined() && !note.isNull()) {
+        note(emscripten::val(savePath.toStdString()), emscripten::val(io::dirpath(dir).toStdString()));
+    }
+    return savePath;
 #else
     return m_origin->selectSavingFileSync(title, dir, filter, confirmOverwrite);
 #endif

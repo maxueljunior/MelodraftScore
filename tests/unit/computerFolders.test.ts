@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   COMPUTER_DIR,
   LET_GO_AFTER_MS,
+  START_KINDS,
   computerFolderPath,
   createComputerFolders,
   kindOfPath,
@@ -9,6 +10,8 @@ import {
   readFolder,
   safeName,
   signatureOf,
+  openProjectsDir,
+  settingOf,
   sortKeptFolders,
   unescapeIni,
   writeFolder,
@@ -192,8 +195,8 @@ describe('the page\'s folders', () => {
     const cancel = { showDirectoryPicker: async () => { throw new DOMException('cancelled', 'AbortError'); } };
     expect(await createComputerFolders({ store, win: cancel, log: quiet }).pick('templates')).toBe('');
     let shown = false;
-    const win = { showDirectoryPicker: async () => { shown = true; return folder('Scores', {}); } };
-    expect(await createComputerFolders({ store, win, log: quiet }).pick('scores')).toBe('');
+    const win = { showDirectoryPicker: async () => { shown = true; return folder('Instruments', {}); } };
+    expect(await createComputerFolders({ store, win, log: quiet }).pick('instruments')).toBe('');
     expect(shown).toBe(false);
     expect(await createComputerFolders({ store, win: {}, log: quiet }).pick('plugins')).toBe('');
     expect(store.records.size).toBe(0);
@@ -314,3 +317,70 @@ describe('the page\'s folders', () => {
     expect(FS.files.has('/computer/templates/T/a.mscz')).toBe(true);
   });
 });
+
+// Item 2e5b2: Scores and Styles, the folders where the app's file dialogs start. The page doesn't read them; it keeps the
+// folder's handle and the browser's pickers start there when the app's dialog would (startIn with the handle).
+describe('the folders where the dialogs start (Scores, Styles)', () => {
+  it('a folder button picks one: kept and its path given to the app, nothing read', async () => {
+    const FS = memoryFS();
+    const store = memoryStore();
+    const asked: unknown[] = [];
+    let read = 0;
+    const scores = folder('My Scores', { 'a.mscz': 'x' });
+    const values = scores.values.bind(scores);
+    scores.values = () => (read++, values());
+    const win = { showDirectoryPicker: async (options: unknown) => (asked.push(options), scores) };
+    const folders = createComputerFolders({ store, win, fs: () => FS, now: () => 7, log: quiet });
+    expect([...START_KINDS]).toEqual(['scores', 'styles']);
+    expect(await folders.pick('scores')).toBe('/computer/scores/My Scores');
+    expect(asked).toEqual([{ id: 'folders-scores', mode: 'read', startIn: 'documents' }]);
+    expect(read).toBe(0);
+    expect(FS.files.size).toBe(0);
+    expect([...store.records.values()].map((r) => [r.path, r.kind, r.keptAt])).toEqual([['/computer/scores/My Scores', 'scores', 7]]);
+    // The folder's handle is where a dialog that starts in that folder starts; with or without a slash at the end
+    expect(folders.startInFor('/computer/scores/My Scores')).toBe(scores);
+    expect(folders.startInFor('/computer/scores/My Scores/')).toBe(scores);
+    // Any other folder: the page's own place
+    expect(folders.startInFor('/computer/scores/Other')).toBe(null);
+    expect(folders.startInFor('/home/web_user/Documents/MuseScore4/Scores')).toBe(null);
+    expect(folders.startInFor('')).toBe(null);
+    expect(folders.startInFor(undefined)).toBe(null);
+    // Nothing to read again when the page comes back
+    expect(await folders.refresh()).toEqual([]);
+    expect(read).toBe(0);
+  });
+
+  it('at a later start: kept, not read, not asked for, and the dialogs start there', async () => {
+    const styles = folder('Styles', {}, { query: 'prompt', request: 'granted' });
+    const store = memoryStore([{ path: '/computer/styles/Styles', kind: 'styles', name: 'Styles', handle: styles, keptAt: 1 }]);
+    const ini = '[application]\npaths\\myStyles=/computer/styles/Styles\n';
+    const folders = createComputerFolders({ store, settingsText: () => ini, now: () => 3 * DAY, log: quiet });
+    expect(await folders.load()).toEqual({ loaded: [], pending: [] });
+    expect(folders.pending()).toEqual([]);
+    expect(styles.asked).toBe(0);
+    expect(folders.startInFor('/computer/styles/Styles')).toBe(styles);
+  });
+
+  it('File > Open starts in the folder of the last score opened through it, else in the Scores folder', () => {
+    const ini = (lines: string[]) => ['[cloud]', 'paths\\myScores=/not/this', '[application]', ...lines, '[project]', 'x=1'].join('\n');
+    expect(openProjectsDir(ini(['paths\\myScores=/computer/scores/S']))).toBe('/computer/scores/S');
+    expect(openProjectsDir(ini(['paths\\myScores=/computer/scores/S', 'paths\\lastOpenedProjectsPath=/kept/x']))).toBe('/kept/x');
+    expect(openProjectsDir(ini([]))).toBe('');
+    expect(openProjectsDir('')).toBe('');
+    // Qt's quotes and escapes undone
+    expect(settingOf('[application]\npaths\\myScores="/computer/scores/A, B"', 'application', 'paths\\myScores')).toBe('/computer/scores/A, B');
+    expect(settingOf('[application]\r\npaths\\myScores=/computer/scores/M\\xfasica\r\n', 'application', 'paths\\myScores')).toBe('/computer/scores/Música');
+  });
+
+  it("the page's Open button: the Scores folder of the kept settings, until a score was opened through File > Open", async () => {
+    const scores = folder('S', {});
+    const store = memoryStore([{ path: '/computer/scores/S', kind: 'scores', name: 'S', handle: scores, keptAt: 1 }]);
+    let ini = '[application]\npaths\\myScores=/computer/scores/S\n';
+    const folders = createComputerFolders({ store, settingsText: () => ini, now: () => 2, log: quiet });
+    await folders.load();
+    expect(folders.openStartIn()).toBe(scores);
+    ini += 'paths\\lastOpenedProjectsPath=/kept/abc\n';
+    expect(folders.openStartIn()).toBe(null);
+  });
+});
+

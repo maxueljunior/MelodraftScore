@@ -188,6 +188,8 @@ export function createExporter({ win = globalThis, download, startIn = () => 'do
 // save picker (the same filter, no name) and writes them. A browser without the picker downloads them, under
 // request.downloadName. request: { title, filters (Qt's name filters, "Name (*.xml)"), downloadName, data }.
 // typesOf(filters): the picker's types and whether "All" is offered (keptpicks.js pickerTypesOf).
+// startIn(request): where the picker starts (item 2e5b2: request.dir is the folder the desktop's dialog starts in, as
+// the Styles folder of Format > Save style; the page starts there when it is a folder of the computer it keeps).
 // Resolves to { written }, { downloaded }, { cancelled: true } or { failed }.
 export const APP_FILE_SAVE_ID = 'app-file-save';
 
@@ -205,7 +207,7 @@ export function createAppFileSaver({ win = globalThis, download, typesOf, startI
                     types,
                     excludeAcceptAllOption: !all && types.length > 0,
                     id: APP_FILE_SAVE_ID,
-                    startIn: startIn(),
+                    startIn: startIn(request),
                 }).then(async (handle) => {
                     try {
                         await writeHandle(handle, request.data);

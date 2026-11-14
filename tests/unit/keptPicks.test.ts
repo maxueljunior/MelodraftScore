@@ -182,6 +182,10 @@ describe('the browser\'s picker', () => {
       types: [{ description: 'MuseScore style file', accept: { 'application/octet-stream': ['.mss'] } }],
       excludeAcceptAllOption: true, id: 'app-file', startIn: 'documents',
     });
+    // Item 2e5b2: Format > Load style, its dialog in the Styles folder, a folder of the computer the page keeps
+    const styles = { kind: 'directory', name: 'Styles' };
+    await pickFile({ win, filters: STYLE_FILTER, pickWithInput: async () => null, startIn: styles });
+    expect((asked as { startIn: unknown }).startIn).toBe(styles);
   });
 
   it('gives nothing when the user cancels', async () => {

@@ -241,6 +241,17 @@ describe('a file of the app saved where the user picks (item 2e5a: Preferences >
     expect(appFileStatus({ written: 'mine.xml' })).toBe('Saved mine.xml');
   });
 
+  it('starts where startIn says for the request (item 2e5b2: Format > Save style in the Styles folder)', async () => {
+    const asked: any[] = [];
+    const styles = { kind: 'directory', name: 'Styles' };
+    const win = { showSaveFilePicker: async (o: any) => { asked.push(o); return fileHandle('s.mss'); } };
+    const startIn = (r: { dir?: string }) => (r.dir === '/computer/styles/Styles' ? styles : 'documents');
+    const saver = createAppFileSaver({ win, download: () => {}, typesOf: pickerTypesOf, startIn });
+    await saver.save({ ...request, dir: '/computer/styles/Styles' });
+    await saver.save(request);
+    expect(asked.map((o) => o.startIn)).toEqual([styles, 'documents']);
+  });
+
   it('writes nothing when the user cancels', async () => {
     const win = { showSaveFilePicker: async () => { throw new DOMException('cancelled', 'AbortError'); } };
     const saver = createAppFileSaver({ win, download: () => { throw new Error('no download'); }, typesOf: pickerTypesOf });

@@ -35,6 +35,7 @@ export interface AppFileRequest {
   title?: string;
   filters?: string[];
   downloadName?: string;
+  dir?: string;
   data: Uint8Array;
 }
 export interface AppFileResult {
@@ -47,7 +48,7 @@ export function createAppFileSaver(options: {
   win?: any;
   download: (data: Uint8Array, name: string) => void;
   typesOf: (filters: string[]) => { types: { description: string; accept: Record<string, string[]> }[]; all: boolean };
-  startIn?: () => unknown;
+  startIn?: (request: AppFileRequest) => unknown;
   needsClick?: (name: string, retry: () => void, cancel: () => void) => void;
 }): { save(request: AppFileRequest): Promise<AppFileResult> };
 export function appFileStatus(result: AppFileResult, t?: (id: string, ...args: unknown[]) => string): string;

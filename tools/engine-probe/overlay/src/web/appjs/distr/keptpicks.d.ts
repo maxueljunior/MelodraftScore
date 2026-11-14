@@ -45,4 +45,5 @@ export function pickFile(options: {
   filters: unknown;
   pickWithInput: (accept: string[]) => Promise<File | null>;
   id?: string;
+  startIn?: unknown;
 }): Promise<{ file: File } | null>;

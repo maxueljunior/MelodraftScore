@@ -350,11 +350,14 @@
         return Boolean(resolve);
       }
 
-      async function pickScore() {
+      // Item 2e5b2: computerStart, the handle of a folder of the computer where the dialog starts (File > Open in the
+      // Scores folder of Preferences > Folders, when no score was opened through it yet), else Documents, or where the
+      // browser remembers the last score opened (the id), as the desktop starts in the folder of the last one
+      async function pickScore(computerStart = null) {
         if (!window.showOpenFilePicker) return pickWithInput();
         try {
           const [chosenHandle] = await window.showOpenFilePicker({
-            types: scoreTypes(), excludeAcceptAllOption: true, id: OPEN_PICKER_ID, startIn: 'documents',
+            types: scoreTypes(), excludeAcceptAllOption: true, id: OPEN_PICKER_ID, startIn: computerStart ?? 'documents',
           });
           return { chosen: await chosenHandle.getFile(), chosenHandle };
         } catch (e) {
@@ -610,16 +613,37 @@
         setTimeout(() => URL.revokeObjectURL(url), 10_000);
       }
 
+      // Item 2e5b2: where the app's save dialog would start, for each save to a path of the app (WebInteractive::
+      // selectSavingFileSync tells the page, Module.noteSavingDir): a new score's first save, Save as and its Export start
+      // in the Scores folder of Preferences > Folders on the desktop. The last few are enough (a save follows its dialog).
+      // Used only for a score the page has no file for (a new one): one from a file saves next to it, as on the desktop.
+      const savingDirs = new Map();
+      let lastSavingDir = '';
+      const computerStartFor = (dir) => window.muapi?.Module?.parityComputerFolders?.startInFor(dir) ?? null;
+      // The app counts a save the user cancelled in the page's picker as made, to a folder of its own (WebInteractive::
+      // selectSavingFileSync can't wait for the picker): its next dialog would start there. The desktop's would still
+      // start where the cancelled one did (the score is still new), so that folder of the app's stands for that place.
+      const savingDirOf = (dir) => {
+        for (const [path, start] of savingDirs) {
+          if (path.slice(0, path.lastIndexOf('/')) === dir) return start;
+        }
+        return dir;
+      };
+
       // Returns the handle written to, null if the user cancelled, or 'download' without a picker. Item 2g: with the
-      // folder type picked, { folderType: <the handle> }, nothing written (saveAsFolder).
-      async function askAndWrite(data, name) {
+      // folder type picked, { folderType: <the handle> }, nothing written (saveAsFolder). path: the app's path for the
+      // save (item 2e5b2).
+      async function askAndWrite(data, name, path = null) {
         if (!window.showSaveFilePicker) {
           download(data, name);
           return 'download';
         }
         try {
-          // A score of a folder saves next to it: the browser can't start in the folder above a handle
-          const startIn = handle?.kind === 'directory' ? undefined : (handle ?? 'documents');
+          // Item 2e5b2: a score with no file (a new one) in a folder of the computer when the app's dialog would start
+          // there (the Scores folder); a score of a folder saves next to it: the browser can't start in the folder above
+          // a handle
+          const computerStart = handle ? null : computerStartFor(savingDirs.get(path));
+          const startIn = computerStart ?? (handle?.kind === 'directory' ? undefined : (handle ?? 'documents'));
           const target = await window.showSaveFilePicker({
             suggestedName: name, types: saveTypes(), excludeAcceptAllOption: true, id: SAVE_PICKER_ID, ...(startIn ? { startIn } : {}),
           });
@@ -730,7 +754,7 @@
             return;
           }
 
-          let target = await askAndWrite(data, name);
+          let target = await askAndWrite(data, name, path);
           if (target?.folderType) {
             const saved = await saveAsFolder(target.folderType, path, mode);
             if (saved) {
@@ -919,7 +943,9 @@
         const exporter = createExporter({
           win: window,
           download,
-          startIn: () => handle ?? 'documents',
+          // Item 2e5b2: the first export of a new score starts in the Scores folder of Preferences > Folders, as the
+          // desktop's (the app's save dialog for the export was just asked for, Module.noteSavingDir)
+          startIn: () => handle ?? computerStartFor(lastSavingDir) ?? 'documents',
           askReplace: (name) => new Promise((resolve) => Module.askExportFileReplace(name, resolve)),
           // Chrome shows a picker only right after a click or a key press
           needsClick: (name, retry) => {
@@ -956,6 +982,9 @@
           win: window,
           download,
           typesOf: pickerTypesOf,
+          // Item 2e5b2: Format > Save style starts in the Styles folder of Preferences > Folders, when it is one of the
+          // computer the page keeps
+          startIn: (request) => computerStartFor(request?.dir) ?? 'documents',
           needsClick: (name, retry) => {
             exportPlaceButton.textContent = t('chooseSavePlace', name);
             exportPlaceButton.onclick = () => {
@@ -1009,6 +1038,15 @@
           fullScreen.toggle();
         };
 
+        // Item 2e5b2: the folder where the app's save dialog would start, for the save to path (WebInteractive::
+        // selectSavingFileSync), used by askAndWrite and the export's pickers
+        Module.noteSavingDir = (path, dir) => {
+          const start = savingDirOf(dir);
+          savingDirs.set(path, start);
+          lastSavingDir = start;
+          while (savingDirs.size > 20) savingDirs.delete(savingDirs.keys().next().value);
+        };
+
         // File > Open recent, for a file the app no longer has in memory.
         Module.openKeptFile = (path) => {
           openKept(path, { ask: true });
@@ -1037,8 +1075,8 @@
           document.body.append(input);
           input.click();
         });
-        async function pickForApp(callback, filters) {
-          const picked = await pickFile({ win: window, filters, pickWithInput: pickWithInputFor }).catch((e) => {
+        async function pickForApp(callback, filters, dir = '') {
+          const picked = await pickFile({ win: window, filters, pickWithInput: pickWithInputFor, startIn: computerStartFor(dir) }).catch((e) => {
             console.error(e);
             return null;
           });
@@ -1056,16 +1094,16 @@
         // asks for a MuseScore file. The app keeps the path and opens it at a later start, as the desktop opens the
         // file as it is then; so the page keeps a handle to the file itself, as for Open recent, under the path the
         // app is given (keptscores.js). Nothing is opened now. Without the browser's pickers, a kept copy instead.
-        async function pickScoreForField(callback, filters) {
+        async function pickScoreForField(callback, filters, dir = '') {
           if (!window.showOpenFilePicker) {
-            await pickForApp(callback, filters);
+            await pickForApp(callback, filters, dir);
             return;
           }
           let picked = null;
           try {
             const { types, all } = pickerTypesOf(filters);
             const [fieldHandle] = await window.showOpenFilePicker({
-              types, excludeAcceptAllOption: !all, id: OPEN_PICKER_ID, startIn: 'documents',
+              types, excludeAcceptAllOption: !all, id: OPEN_PICKER_ID, startIn: computerStartFor(dir) ?? 'documents',
             });
             picked = { file: await fieldHandle.getFile(), fieldHandle };
           } catch (e) {
@@ -1081,21 +1119,23 @@
           callback(path, new Uint8Array(await picked.file.arrayBuffer()));
         }
 
-        // File > Open inside the app. The app expects an empty name when the user cancels.
-        window.muapi.Module.openFileDialog = async (callback, filters) => {
+        // File > Open inside the app. The app expects an empty name when the user cancels. Item 2e5b2: dir, the folder
+        // where the desktop's dialog starts (File > Open: the last score's folder, else the Scores folder; Format > Load
+        // style: the Styles folder); the picker starts there when it is a folder of the computer the page keeps.
+        window.muapi.Module.openFileDialog = async (callback, filters, dir = '') => {
           if (isScoreFieldFilter(filters)) {
-            await pickScoreForField(callback, filters);
+            await pickScoreForField(callback, filters, dir);
             return;
           }
           if (!isScoreFilter(filters)) {
-            await pickForApp(callback, filters);
+            await pickForApp(callback, filters, dir);
             return;
           }
           if (openInNewTabIfBusy()) {
             callback('', new Uint8Array(0));
             return;
           }
-          const picked = await pickScore().catch((e) => {
+          const picked = await pickScore(computerStartFor(dir)).catch((e) => {
             console.error(e);
             return null;
           });
@@ -1150,13 +1190,34 @@
         status.textContent = t('couldNotStart');
       }
 
+      // Item 2e5b2: the page's Open button is File > Open outside the app: it starts where the app's would, by the kept
+      // settings (the Scores folder until a score is opened through File > Open, then where the browser remembers the
+      // last one); a score opened by this button counts as one opened through File > Open (kept in this browser).
+      const OPENED_THROUGH_PAGE = 'kept-opened-through-page';
+      const pageOpenStart = () => {
+        try {
+          if (localStorage.getItem(OPENED_THROUGH_PAGE)) return null;
+        } catch (e) {
+          // no storage: as before any score was opened
+        }
+        return window.muapi?.Module?.parityComputerFolders?.openStartIn() ?? null;
+      };
       openButton.addEventListener('click', async () => {
         if (openInNewTabIfBusy()) return;
-        const picked = await pickScore().catch((e) => {
+        const picked = await pickScore(pageOpenStart()).catch((e) => {
           console.error(e);
           return null;
         });
-        if (picked) await openScore(picked.chosen, picked.chosenHandle);
+        // Cancelled: the keys go back to the app (the button kept the focus, and a click on the app doesn't bring it back)
+        if (!picked) focusScore();
+        if (picked) {
+          try {
+            localStorage.setItem(OPENED_THROUGH_PAGE, '1');
+          } catch (e) {
+            // not kept: the next one starts in the Scores folder again
+          }
+          await openScore(picked.chosen, picked.chosenHandle);
+        }
       });
       file.addEventListener('change', () => {
         const chosen = file.files[0];

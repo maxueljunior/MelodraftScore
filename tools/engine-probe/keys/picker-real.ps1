@@ -8,6 +8,7 @@
 #   winshot:<name> screenshot of that Chrome window, with the browser's own bars and prompts
 #   text:<text>    types the text, character by character
 #   gone           waits up to 30 s for the dialog to close
+#   where:<name>   the folder the dialog shows and its File name box (dialog-folder.ps1), <dir>\<name>.dialog.json
 #   anything else  a key, such as tab, shift+tab, alt+down, esc, enter, alt+n
 # Usage: picker-real.ps1 <steps file> <screenshot dir>
 param($StepsFile, $Dir)
@@ -117,6 +118,18 @@ try {
     } elseif ($step -like 'text:*') {
       foreach ($c in $step.Substring(5).ToCharArray()) { InFront; [P]::Char($c); Start-Sleep -Milliseconds 15 }
       Start-Sleep -Milliseconds 300
+    } elseif ($step -like 'screen:*') {
+      # Item 2e5b2: the whole screen (Chrome's own prompts, which a window's screenshot may miss)
+      Start-Sleep -Milliseconds 500
+      Add-Type -AssemblyName System.Windows.Forms
+      $vs = [System.Windows.Forms.SystemInformation]::VirtualScreen
+      [P]::Shot($vs.Left, $vs.Top, $vs.Width, $vs.Height, "$Dir\$($step.Substring(7)).png")
+    } elseif ($step -like 'wait:*') {
+      Start-Sleep -Milliseconds ([int]$step.Substring(5))
+    } elseif ($step -like 'where:*') {
+      # Item 2e5b2: the folder the dialog shows and its File name box (dialog-folder.ps1), as a line of the output
+      $w = & "$PSScriptRoot\dialog-folder.ps1" ((ChromeIds) -join ',') "$Dir\$($step.Substring(6)).dialog.json"
+      "where $($step.Substring(6)): $w"
     } elseif ($step -eq 'gone') {
       for ($i = 0; $i -lt 60 -and [P]::IsWindow($dialog) -and [P]::IsWindowVisible($dialog); $i++) { Start-Sleep -Milliseconds 500 }
       if ([P]::IsWindow($dialog) -and [P]::IsWindowVisible($dialog)) { throw 'The dialog did not close' }
