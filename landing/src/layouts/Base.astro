@@ -1,0 +1,111 @@
+---
+import { APP_URL, GPL_URL, SOURCE_URL } from '../config';
+import {
+  DEFAULT_LOCALE,
+  LANG_TAGS,
+  LOCALES,
+  OG_LOCALES,
+  localePath,
+  t,
+  type Locale,
+  type Page,
+} from '../i18n';
+
+interface Props {
+  locale: Locale;
+  page: Page;
+}
+
+const { locale, page } = Astro.props;
+const dict = t(locale);
+const { title, description } = dict[page];
+const lang = LANG_TAGS[locale];
+
+const absolute = (path: string) => new URL(path, Astro.site).href;
+const canonical = absolute(localePath(locale, page));
+const alternates = LOCALES.map((l) => ({ hreflang: LANG_TAGS[l], href: absolute(localePath(l, page)) }));
+const xDefault = absolute(localePath(DEFAULT_LOCALE, page));
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebApplication',
+  name: 'Notavia',
+  url: absolute(localePath(locale, 'home')),
+  description: dict.home.description,
+  inLanguage: lang,
+  applicationCategory: 'MultimediaApplication',
+  operatingSystem: 'Any',
+  browserRequirements: 'Requires a current web browser with WebAssembly.',
+  isAccessibleForFree: true,
+  license: GPL_URL,
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  isBasedOn: { '@type': 'SoftwareApplication', name: 'MuseScore Studio', softwareVersion: '4.7.6' },
+  image: absolute('/favicon.svg'),
+};
+---
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    {alternates.map((a) => <link rel="alternate" hreflang={a.hreflang} href={a.href} />)}
+    <link rel="alternate" hreflang="x-default" href={xDefault} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Notavia" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content={OG_LOCALES[locale]} />
+    {LOCALES.filter((l) => l !== locale).map((l) => <meta property="og:locale:alternate" content={OG_LOCALES[l]} />)}
+    <meta name="twitter:card" content="summary" />
+
+    <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+  </head>
+  <body>
+    <header>
+      <nav aria-label={dict.nav.label}>
+        <a href={localePath(locale, 'home')}>Notavia</a>
+        <a href={localePath(locale, 'openSource')}>{dict.nav.openSource}</a>
+        <a href={localePath(locale, 'privacy')}>{dict.nav.privacy}</a>
+        <a href={APP_URL}>{dict.cta.open}</a>
+      </nav>
+      <nav aria-label={dict.nav.languages}>
+        <ul>
+          {
+            LOCALES.map((l) => (
+              <li>
+                <a
+                  href={localePath(l, page)}
+                  hreflang={LANG_TAGS[l]}
+                  lang={LANG_TAGS[l]}
+                  aria-current={l === locale ? 'page' : undefined}
+                >
+                  {t(l).langName}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
+    </header>
+
+    <main>
+      <slot />
+    </main>
+
+    <footer>
+      <p>{dict.footer.origin}</p>
+      <p>{dict.footer.affiliation}</p>
+      <p>
+        <a href={SOURCE_URL}>{dict.footer.source}</a>{' · '}<a href={GPL_URL} hreflang="en">{dict.footer.license}</a>
+      </p>
+    </footer>
+  </body>
+</html>

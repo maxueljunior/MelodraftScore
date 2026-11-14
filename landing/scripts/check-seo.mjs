@@ -1,0 +1,193 @@
+// Checks the SEO of the built site in dist/: title, description, canonical, reciprocal hreflang,
+// Open Graph, JSON-LD, robots.txt and sitemap. Run after `npm run build`: `npm run check:seo`.
+// Exits with 1 and lists every problem when something is wrong.
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const LOCALES = ['en', 'pt-br', 'es', 'fr', 'de', 'ja', 'zh-cn'];
+const DEFAULT_LOCALE = 'en';
+const LANG_TAGS = { en: 'en', 'pt-br': 'pt-BR', es: 'es', fr: 'fr', de: 'de', ja: 'ja', 'zh-cn': 'zh-CN' };
+const PAGES = ['', 'open-source', 'privacy'];
+
+const site = (process.env.SITE_URL || 'https://notavia.example').replace(/\/+$/, '') + '/';
+const dist = fileURLToPath(new URL('../dist/', import.meta.url));
+const problems = [];
+const fail = (where, msg) => problems.push(`${where}: ${msg}`);
+
+const decode = (s) =>
+  s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const attrs = (tag) => Object.fromEntries([...tag.matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1], decode(m[2])]));
+const tags = (html, name) => [...html.matchAll(new RegExp(`<${name}\\b[^>]*>`, 'gi'))].map((m) => attrs(m[0]));
+const pathOf = (locale, page) => '/' + [locale === DEFAULT_LOCALE ? '' : locale, page].filter(Boolean).map((p) => p + '/').join('');
+const abs = (path) => new URL(path, site).href;
+
+function walk(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const full = join(dir, name);
+    return statSync(full).isDirectory() ? walk(full) : [full];
+  });
+}
+
+if (!existsSync(dist)) {
+  console.error('dist/ not found: run `npm run build` first.');
+  process.exit(1);
+}
+
+// 1. Exactly the expected pages exist.
+const expected = new Map(); // canonical URL -> { locale, page }
+for (const locale of LOCALES) for (const page of PAGES) expected.set(abs(pathOf(locale, page)), { locale, page });
+
+const htmlFiles = walk(dist).filter((f) => f.endsWith('.html'));
+const pages = new Map(); // canonical URL -> parsed page
+for (const file of htmlFiles) {
+  const rel = relative(dist, file).split(sep).join('/');
+  const url = abs('/' + rel.replace(/index\.html$/, ''));
+  if (!expected.has(url)) {
+    fail(rel, `unexpected page (${url})`);
+    continue;
+  }
+  const html = readFileSync(file, 'utf8');
+  const { locale } = expected.get(url);
+  const where = rel;
+
+  const lang = (html.match(/<html\b[^>]*\blang="([^"]*)"/i) || [])[1];
+  if (lang !== LANG_TAGS[locale]) fail(where, `<html lang> is "${lang}", expected "${LANG_TAGS[locale]}"`);
+
+  const titles = [...html.matchAll(/<title>([^<]*)<\/title>/gi)].map((m) => decode(m[1]).trim());
+  if (titles.length !== 1 || !titles[0]) fail(where, `expected one non-empty <title>, found ${titles.length}`);
+  else if ([...titles[0]].length > 70) fail(where, `title longer than 70 characters: "${titles[0]}"`);
+
+  const metas = tags(html, 'meta');
+  const metaBy = (key, value) => metas.filter((m) => m[key] === value).map((m) => m.content);
+  const descriptions = metaBy('name', 'description');
+  if (descriptions.length !== 1 || !descriptions[0]?.trim()) fail(where, 'expected one non-empty meta description');
+  else if ([...descriptions[0]].length > 170) fail(where, `description longer than 170 characters`);
+
+  if (metas.some((m) => m.name === 'robots' && /noindex/i.test(m.content || ''))) fail(where, 'page is marked noindex');
+
+  const links = tags(html, 'link');
+  const canonicals = links.filter((l) => l.rel === 'canonical').map((l) => l.href);
+  if (canonicals.length !== 1 || canonicals[0] !== url) fail(where, `canonical is ${JSON.stringify(canonicals)}, expected ${url}`);
+
+  const alternates = links.filter((l) => l.rel === 'alternate' && l.hreflang);
+  const hreflang = new Map();
+  for (const a of alternates) {
+    if (hreflang.has(a.hreflang)) fail(where, `duplicate hreflang "${a.hreflang}"`);
+    hreflang.set(a.hreflang, a.href);
+  }
+
+  const ogUrl = metaBy('property', 'og:url');
+  if (ogUrl.length !== 1 || ogUrl[0] !== url) fail(where, `og:url is ${JSON.stringify(ogUrl)}, expected ${url}`);
+  for (const p of ['og:title', 'og:description', 'og:type', 'og:locale', 'og:site_name']) {
+    if (metaBy('property', p).length !== 1) fail(where, `expected one ${p}`);
+  }
+  if (metaBy('property', 'og:title')[0] !== titles[0]) fail(where, 'og:title differs from <title>');
+  if (metaBy('property', 'og:description')[0] !== descriptions[0]) fail(where, 'og:description differs from the description');
+
+  const ldBlocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/gi)];
+  if (ldBlocks.length !== 1) fail(where, `expected one JSON-LD block, found ${ldBlocks.length}`);
+  else {
+    try {
+      const ld = JSON.parse(ldBlocks[0][1]);
+      if (ld['@type'] !== 'WebApplication') fail(where, `JSON-LD @type is ${ld['@type']}`);
+      if (ld.offers?.price !== '0') fail(where, 'JSON-LD offers.price is not "0"');
+      if (!/gpl-3\.0/i.test(ld.license || '')) fail(where, 'JSON-LD license is not the GPL-3.0');
+      if (ld.inLanguage !== LANG_TAGS[locale]) fail(where, `JSON-LD inLanguage is ${ld.inLanguage}`);
+    } catch (e) {
+      fail(where, `JSON-LD does not parse: ${e.message}`);
+    }
+  }
+
+  pages.set(url, { where, locale, title: titles[0], description: descriptions[0], hreflang });
+}
+
+for (const url of expected.keys()) if (!pages.has(url)) fail(url, 'page missing from dist/');
+
+// 2. hreflang: the seven languages plus x-default, each pointing to the same page in that language, and reciprocal.
+for (const [url, p] of pages) {
+  const { page } = expected.get(url);
+  const want = new Map(LOCALES.map((l) => [LANG_TAGS[l], abs(pathOf(l, page))]));
+  want.set('x-default', abs(pathOf(DEFAULT_LOCALE, page)));
+  for (const [tag, href] of want) {
+    if (p.hreflang.get(tag) !== href) fail(p.where, `hreflang "${tag}" is ${p.hreflang.get(tag)}, expected ${href}`);
+  }
+  for (const tag of p.hreflang.keys()) if (!want.has(tag)) fail(p.where, `unexpected hreflang "${tag}"`);
+  if (p.hreflang.get(LANG_TAGS[p.locale]) !== url) fail(p.where, 'hreflang does not include the page itself');
+  for (const [tag, href] of p.hreflang) {
+    if (tag === 'x-default') continue;
+    const target = pages.get(href);
+    if (!target) fail(p.where, `hreflang "${tag}" points to a page that does not exist: ${href}`);
+    else if (target.hreflang.get(LANG_TAGS[p.locale]) !== url) fail(p.where, `hreflang "${tag}" is not reciprocal (${href})`);
+  }
+}
+
+// 3. Titles and descriptions are unique.
+for (const key of ['title', 'description']) {
+  const seen = new Map();
+  for (const p of pages.values()) {
+    if (seen.has(p[key])) fail(p.where, `same ${key} as ${seen.get(p[key])}`);
+    else seen.set(p[key], p.where);
+  }
+}
+
+// 4. robots.txt allows everything and names the sitemap.
+const robotsPath = join(dist, 'robots.txt');
+const sitemapIndexUrl = abs('/sitemap-index.xml');
+if (!existsSync(robotsPath)) fail('robots.txt', 'missing');
+else {
+  const robots = readFileSync(robotsPath, 'utf8');
+  if (/^\s*Disallow:\s*\/\s*$/im.test(robots)) fail('robots.txt', 'disallows the whole site');
+  if (!robots.includes(`Sitemap: ${sitemapIndexUrl}`)) fail('robots.txt', `does not name ${sitemapIndexUrl}`);
+}
+
+// 5. The sitemap lists every page once, with the same language alternates as the page.
+const indexPath = join(dist, 'sitemap-index.xml');
+if (!existsSync(indexPath)) fail('sitemap-index.xml', 'missing');
+else {
+  const index = readFileSync(indexPath, 'utf8');
+  const sitemaps = [...index.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => decode(m[1]));
+  if (!sitemaps.length) fail('sitemap-index.xml', 'lists no sitemap');
+  const listed = new Map();
+  for (const sm of sitemaps) {
+    if (!sm.startsWith(site)) {
+      fail('sitemap-index.xml', `sitemap outside the site: ${sm}`);
+      continue;
+    }
+    const file = join(dist, sm.slice(site.length));
+    if (!existsSync(file)) {
+      fail('sitemap-index.xml', `${sm} not found in dist/`);
+      continue;
+    }
+    const xml = readFileSync(file, 'utf8');
+    for (const m of xml.matchAll(/<url>([\s\S]*?)<\/url>/g)) {
+      const loc = decode((m[1].match(/<loc>([^<]*)<\/loc>/) || [])[1] || '');
+      const alts = new Map(tags(m[1], 'xhtml:link').map((l) => [l.hreflang, l.href]));
+      if (listed.has(loc)) fail(sm, `${loc} listed twice`);
+      listed.set(loc, alts);
+    }
+  }
+  for (const [loc, alts] of listed) {
+    const p = pages.get(loc);
+    if (!p) {
+      fail('sitemap', `lists ${loc}, which is not a page`);
+      continue;
+    }
+    for (const [tag, href] of p.hreflang) {
+      if (tag === 'x-default') continue;
+      if (alts.get(tag) !== href) fail('sitemap', `${loc}: alternate "${tag}" is ${alts.get(tag)}, expected ${href}`);
+    }
+    for (const tag of alts.keys()) if (!p.hreflang.has(tag)) fail('sitemap', `${loc}: unexpected alternate "${tag}"`);
+  }
+  for (const url of pages.keys()) if (!listed.has(url)) fail('sitemap', `does not list ${url}`);
+}
+
+if (problems.length) {
+  console.error(`SEO check failed (${problems.length}):`);
+  for (const p of problems) console.error(`  - ${p}`);
+  process.exit(1);
+}
+console.log(
+  `SEO check passed: ${pages.size} pages (${LOCALES.length} languages x ${PAGES.length}), site ${site}; ` +
+    'titles, descriptions, canonicals, reciprocal hreflang + x-default, Open Graph, JSON-LD, robots.txt and sitemap.',
+);

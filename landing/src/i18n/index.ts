@@ -1,0 +1,39 @@
+import en, { type Dict } from './en';
+import ptBr from './pt-br';
+import es from './es';
+import fr from './fr';
+import de from './de';
+import ja from './ja';
+import zhCn from './zh-cn';
+import { DEFAULT_LOCALE, LOCALES, PAGES, type Locale, type Page } from './locales';
+
+export * from './locales';
+export type { Dict };
+
+const DICTS: Record<Locale, Dict> = {
+  en,
+  'pt-br': ptBr,
+  es,
+  fr,
+  de,
+  ja,
+  'zh-cn': zhCn,
+};
+
+export function t(locale: Locale): Dict {
+  return DICTS[locale];
+}
+
+/** Site-relative path of a page in a language, always with a trailing slash. English lives at the root. */
+export function localePath(locale: Locale, page: Page): string {
+  const parts = [locale === DEFAULT_LOCALE ? '' : locale, PAGES[page]].filter(Boolean);
+  return parts.length ? `/${parts.join('/')}/` : '/';
+}
+
+/** getStaticPaths for a page under src/pages/[...locale]/: one route per language. */
+export function localeStaticPaths() {
+  return LOCALES.map((locale) => ({
+    params: { locale: locale === DEFAULT_LOCALE ? undefined : locale },
+    props: { locale },
+  }));
+}

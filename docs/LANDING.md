@@ -6,9 +6,7 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 ## Próxima tarefa
 
-**L3** (sozinha): o projeto Astro em `landing/`, com os sete idiomas, as três páginas e o SEO, ainda sem estilo.
-
-A trava da L2 está aberta: o usuário escolheu a direção "A capa do disco" em 2026-11-14.
+**L4** (sozinha): capturas e um vídeo curto do app real, em `landing/src/assets/proof/`.
 
 ## Decisões do usuário (2026-11-14)
 
@@ -82,3 +80,4 @@ Antes de devolver PRONTO: atualize "Próxima tarefa" e acrescente uma linha em "
 - **L0 (2026-11-14):** este arquivo e o comando `/landing` criados. Nada da landing existe ainda.
 - **L1 (2026-11-14):** `PRODUCT.md` gravado com as respostas do usuário. Sem gerador de imagens: esboços em HTML, caminho code-led.
 - **L2 (2026-11-14):** o usuário escolheu, na página de decisão, "A capa do disco" (a capa de um LP em duas tintas, com o app real saindo no envelope interno), entre cinco esboços. O contrato de direção está em `.impeccable/surfaces/landing-src-pages-locale-index-astro.md` (ler com `impeccable.cmd surface-brief read "landing/src/pages/[...locale]/index.astro"`); o esboço escolhido, que a L5 segue, é `.impeccable/mocks/decision/assigned.html`. Conferido: os seis blocos e `seed:fbf244944ba2a4d7` estão no brief. Em aberto, para perguntar ao usuário na L5: o que o botão principal faz em tela de celular, onde o app ainda não funciona.
+- **L3 (2026-11-14):** Astro 7.4.12 em `landing/` (`@astrojs/sitemap` 3.7.5), 21 páginas (7 idiomas × `index`, `open-source`, `privacy`), sem estilo e com texto provisório. Idiomas e rotas em `src/i18n/locales.ts`; textos em `src/i18n/<locale>.ts`, tipados pelo inglês (`npm run build` roda `astro check` antes e falha se faltar chave); `SITE_URL`/`PUBLIC_APP_URL` em `astro.config.mjs` e `src/config.ts`; `robots.txt` em `src/pages/robots.txt.ts`. Conferido com `npm run check:seo` (`scripts/check-seo.mjs`) com as URLs provisórias e com `SITE_URL`/`PUBLIC_APP_URL` definidos. Falta para a L5: `og:image` (não há imagem ainda) e a frase da marca registrada (L6, conferir o titular).

@@ -1,0 +1,20 @@
+---
+import Base from '../../layouts/Base.astro';
+import { localeStaticPaths, t, type Locale } from '../../i18n';
+
+export function getStaticPaths() {
+  return localeStaticPaths();
+}
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const dict = t(locale);
+---
+
+<Base locale={locale} page="privacy">
+  <h1>{dict.privacy.heading}</h1>
+  {dict.privacy.body.map((p) => <p>{p}</p>)}
+</Base>
