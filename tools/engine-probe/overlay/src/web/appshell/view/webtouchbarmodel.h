@@ -41,10 +41,16 @@ class WebTouchBarModel : public QObject
     //! Shown when the page asks for it (NOTAVIA_TOUCH_BAR=1, given by distr/touchinput.js on a touch screen)
     Q_PROPERTY(bool isOpen READ isOpen CONSTANT)
 
+    //! Tablet layout (2026-11-14, touch only): the width, in the window's logical pixels, that the page's own buttons
+    //! take at the right end of the menu bar's row (NOTAVIA_PAGE_BAR, given by site/index.html on a touch screen,
+    //! where the page's bar is no longer a row of its own above the app). 0 elsewhere: the desktop is unchanged.
+    Q_PROPERTY(int pageBarWidth READ pageBarWidth CONSTANT)
+
 public:
     explicit WebTouchBarModel(QObject* parent = nullptr);
 
     bool isOpen() const;
+    int pageBarWidth() const;
 
     //! A press and a release of the key, with Qt's key code, modifiers and the text the browser gives it
     Q_INVOKABLE void pressKey(int key, int modifiers, const QString& text);

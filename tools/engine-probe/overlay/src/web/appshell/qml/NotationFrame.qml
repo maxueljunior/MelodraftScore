@@ -60,7 +60,17 @@ Item {
     //! parity overlay (item 4e, a phone upright): the side frames are 300 wide, as the desktop's; as drawers on a
     //! page narrower than that (a phone at 1.5 has 262) they covered the whole score and the touch bar, with nothing
     //! left outside to tap to close them. A drawer leaves 48 of the page, as the mixer's does of its height.
-    readonly property int sidePanelWidth: narrow ? Math.max(120, Math.min(300, width - 48)) : 300
+    //! Tablet layout (2026-11-14, touch only): on a tablet upright the drawer takes about 62 % of the width (264 of 426 on
+    //! an Android tablet, which had 300, 70 %), so that more of the score stays in sight beside it; never under 240, nor
+    //! narrower than it was on a phone (width - 48)
+    readonly property int sidePanelWidth: !narrow ? 300
+                                          : sideTabs ? Math.max(Math.min(240, width - 48), Math.min(300, Math.round(width * 0.62)))
+                                          : Math.max(120, Math.min(300, width - 48))
+
+    //! Tablet layout (2026-11-14, touch only): on a touch screen (where the touch bar is) the drawer's buttons are
+    //! tabs in a narrow strip at the left edge, where the drawer comes from, instead of buttons over the score that
+    //! hid its title and first system. A narrow window with a mouse keeps the buttons of item 7e, as before.
+    readonly property bool sideTabs: narrow && touchBar.isOpen
 
     function updateDrawers() {
         if (narrow) {
@@ -318,7 +328,7 @@ Item {
         name: "MainNotationView"
 
         anchors.top: toolbars.bottom
-        anchors.left: root.narrow ? parent.left : leftPanel.right
+        anchors.left: root.narrow ? (root.sideTabs ? sideTabsStrip.right : parent.left) : leftPanel.right
         anchors.right: root.narrow ? parent.right : rightPanel.left
         anchors.bottom: touchBar.top
 
@@ -408,7 +418,8 @@ Item {
     WebTouchBar {
         id: touchBar
 
-        anchors.left: notationView.left
+        //! Tablet layout: across the whole width, under the side tabs too, so that the keys keep their room
+        anchors.left: root.sideTabs ? parent.left : notationView.left
         anchors.right: notationView.right
         anchors.bottom: root.bottomAsDrawer ? drumsetPanel.top : bottomPanels.top
 
@@ -478,7 +489,7 @@ Item {
         z: 3
 
         spacing: 4
-        visible: root.narrow && !leftPanel.visible
+        visible: root.narrow && !root.sideTabs && !leftPanel.visible
 
         //! For the checks (keys/instruments-check.mjs): the buttons shown, in the window's logical pixels
         function report() {
@@ -536,6 +547,164 @@ Item {
             onClicked: {
                 panelsModel.addInstruments()
             }
+        }
+    }
+
+    //! Tablet layout (2026-11-14, touch only): the drawer's tabs at the left edge of the score, written upwards as the
+    //! tabs of a binder: Palettes, Layout and Properties (and the Selection filter when the workspace has it), each
+    //! opening the drawer on its own tab, as the buttons of item 7e did; then "Add/remove instruments" (the action I
+    //! dispatches). 32 wide (48 px at the tablet's 1.5), as tall as the score; it scrolls when the tabs are taller.
+    //! The drawer, when open, lies over it.
+    Rectangle {
+        id: sideTabsStrip
+
+        anchors.top: toolbars.bottom
+        anchors.bottom: touchBar.top
+        anchors.left: parent.left
+        width: visible ? 32 : 0
+        z: 1
+
+        visible: root.sideTabs
+        color: ui.theme.backgroundSecondaryColor
+
+        //! For the checks (keys/instruments-check.mjs): as the buttons of item 7e, in the same line of the log
+        function report() {
+            if (!visible) {
+                return
+            }
+
+            var shown = []
+            var buttons = Array.prototype.slice.call(sideTabsColumn.children)
+            buttons.push(addInstrumentsTab)
+            for (var i = 0; i < buttons.length; ++i) {
+                var button = buttons[i]
+                if (!button.buttonName || !button.visible) {
+                    continue
+                }
+
+                var p = button.mapToItem(null, 0, 0)
+                shown.push({ name: button.buttonName, text: button.text || button.navigation.accessible.name,
+                             current: button.buttonName === panelsModel.drawerCurrent,
+                             x: Math.round(p.x), y: Math.round(p.y), width: Math.round(button.width), height: Math.round(button.height) })
+            }
+
+            console.info("drawer buttons: " + JSON.stringify(shown))
+        }
+
+        onVisibleChanged: Qt.callLater(report)
+
+        //! The tabs scroll, if they must, between the top and "Add/remove instruments", which stays at the bottom: on an
+        //! Android tablet on its side (240 logical px for the strip) Palettes, Layout, Properties and + fit as they are
+        Flickable {
+            id: sideTabsFlickable
+
+            anchors.top: parent.top
+            anchors.bottom: addInstrumentsArea.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.rightMargin: 1
+
+            contentWidth: width
+            contentHeight: sideTabsColumn.height
+            flickableDirection: Flickable.VerticalFlick
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
+            clip: true
+
+            Column {
+                id: sideTabsColumn
+
+                width: sideTabsFlickable.width
+                topPadding: 2
+                spacing: 0
+
+                onPositioningComplete: Qt.callLater(sideTabsStrip.report)
+
+                Repeater {
+                    model: panelsModel.drawerTabs
+
+                    FlatButton {
+                        id: sideTab
+
+                        required property string modelData
+                        readonly property string buttonName: modelData
+
+                        width: sideTabsColumn.width
+                        height: Math.ceil(sideTabMetrics.advanceWidth) + 14 // 7 above and below the name
+
+                        transparent: true
+                        text: leftPanel.panelTitle(modelData)
+                        navigation.accessible.name: text
+
+                        TextMetrics {
+                            id: sideTabMetrics
+                            font: ui.theme.bodyFont
+                            text: sideTab.text
+                        }
+
+                        contentItem: Item {
+                            StyledTextLabel {
+                                anchors.centerIn: parent
+                                rotation: -90
+                                text: sideTab.text
+                                font: ui.theme.bodyFont
+                            }
+                        }
+
+                        onClicked: {
+                            panelsModel.reopenLeftPanelsAsDrawerOn(modelData)
+                        }
+                    }
+                }
+            }
+        }
+
+        Column {
+            id: addInstrumentsArea
+
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.rightMargin: 1
+            visible: panelsModel.hasNotation
+            height: visible ? implicitHeight : 0
+
+            Item {
+                width: parent.width
+                height: 5
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: parent.width - 12
+                    height: 1
+                    color: ui.theme.strokeColor
+                }
+            }
+
+            FlatButton {
+                id: addInstrumentsTab
+
+                readonly property string buttonName: "addInstruments"
+
+                width: parent.width
+                height: width
+
+                transparent: true
+                icon: IconCode.PLUS
+                text: ""
+                navigation.accessible.name: qsTrc("action", "Add/remove instruments")
+                toolTipTitle: qsTrc("action", "Add/remove instruments")
+
+                onClicked: {
+                    panelsModel.addInstruments()
+                }
+            }
+        }
+
+        //! The separator between the strip and the score, as the dock's
+        SeparatorLine {
+            anchors.right: parent.right
+            orientation: Qt.Vertical
         }
     }
 
@@ -892,7 +1061,9 @@ Item {
             anchors.fill: parent
             anchors.topMargin: 1
 
-            contentWidth: root.narrow ? Math.max(width, 640) : width
+            //! Tablet layout (2026-11-14): on a touch screen it fits the width instead, and what doesn't fit goes into its
+            //! "···" menu (NotationStatusBar.qml)
+            contentWidth: root.narrow && !touchBar.isOpen ? Math.max(width, 640) : width
             contentHeight: height
             flickableDirection: Flickable.HorizontalFlick
             boundsBehavior: Flickable.StopAtBounds

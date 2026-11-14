@@ -40,6 +40,11 @@ AppWindow {
     //! at 1050 px and wider it is laid out as before, and doesn't scroll.
     readonly property bool narrow: width > 0 && width < 1050
 
+    //! Tablet layout (2026-11-14, touch only): on a narrow touch screen the top row puts the playback controls right
+    //! after Home, Score and Publish (which take their own width, not 300), and Parts and Mixer after them: upright,
+    //! Play was scrolled out of sight at the right. A narrow window with a mouse keeps the desktop's order.
+    readonly property bool touchRow: narrow && pageBarModel.isOpen
+
     //! parity overlay (item 2i1, the Home page): the page shown, as the desktop's DockWindow.currentPageUri. The web
     //! shell has no dock module: its pages are the frames of the StackLayout below, the Home page and the score's.
     property string currentPageUri: ""
@@ -71,11 +76,19 @@ AppWindow {
         }
     }
 
+    //! Tablet layout (2026-11-14, touch only): the page's buttons (Open score and its menu) lie over the right end of
+    //! the menu bar's row instead of taking a row of their own above the app; the menu bar leaves them that room.
+    //! 0 on a desktop, where the page keeps its bar above the app and nothing here changes.
+    WebTouchBarModel {
+        id: pageBarModel
+    }
+
     AppMenuBar {
         id: appMenuBar
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
+        anchors.rightMargin: pageBarModel.pageBarWidth
 
         //! parity overlay (item 2f4, touch): on a narrow screen the menu bar scrolls sideways too, as the
         //! toolbars below it (item 2f3), when its titles don't fit (a longer language, or the larger scale of a
@@ -135,7 +148,7 @@ AppWindow {
                 //! desktop, whose other toolbars of the row are the score page's.
                 Item {
                     id: bar
-                    width: 300
+                    width: root.touchRow ? mainToolBar.width : 300
                     height: 32
 
                     MainToolBar {
@@ -147,13 +160,19 @@ AppWindow {
                 //! NOTE The desktop's notation toolbar (Parts, Mixer), before the playback controls as there
                 NotationToolBar {
                     id: notationToolBar
-                    visible: !root.isHome
+                    visible: !root.isHome && !root.touchRow
                 }
 
                 //! NOTE View > Toolbars > Playback controls ("toggle-transport") shows and hides it (WebPanelsState, item 2f1)
                 PlaybackToolBar {
                     id: playbackToolBar
                     visible: panelsModel.isPlaybackToolBarOpen && !root.isHome
+                }
+
+                //! Tablet layout (touch only): Parts and Mixer, after the playback controls
+                NotationToolBar {
+                    id: notationToolBarAfterPlayback
+                    visible: !root.isHome && root.touchRow
                 }
 
                 //! parity overlay (the undo/redo toolbar, 2026-11-11): the desktop's top row ends with the Undo and

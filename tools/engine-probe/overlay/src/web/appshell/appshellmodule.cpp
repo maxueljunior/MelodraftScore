@@ -28,6 +28,7 @@
 #include <QQmlEngine>
 
 #include "modularity/ioc.h"
+#include "global/settings.h"
 
 #include "ui/iuiactionsregister.h"
 #include "ui/iinteractiveuriregister.h"
@@ -148,6 +149,25 @@ void AppShellModule::onAllInited(const IApplication::RunMode& mode)
     auto uiEngine = ioc()->resolve<IUiEngine>(moduleName());
     if (uiEngine && uiEngine->qmlEngine()) {
         uiEngine->qmlEngine()->rootContext()->setContextProperty("webTouchTarget", WebTouchTargets::touchTarget());
+    }
+
+    //! Tablet layout (2026-11-14, touch only): a score opens at the page's width, not at 100 %, where an upright
+    //! tablet showed the page cut at the right: Preferences > Canvas > "Default zoom" is "Page width" (ZoomType::
+    //! PageWidth, 1, of notationtypes.h; Percentage is 0), its default and, once per browser, its value when it still had
+    //! the desktop's default (a setting already loaded keeps its value when only its default changes). After that,
+    //! what the user chooses there is kept. A desktop keeps 100 %. After every module's init: NotationConfiguration::init
+    //! sets the desktop's default.
+    if (WebTouchTargets::isTouchScreen()) {
+        const Settings::Key zoomType("notation", "ui/canvas/zoomDefaultType");
+        const Settings::Key applied("appshell", "web/touchZoomDefaultApplied");
+        settings()->setDefaultValue(zoomType, Val(1));
+        settings()->setDefaultValue(applied, Val(false));
+        if (!settings()->value(applied).toBool()) {
+            if (settings()->value(zoomType).toInt() == 0) {
+                settings()->setLocalValue(zoomType, Val(1));
+            }
+            settings()->setLocalValue(applied, Val(true));
+        }
     }
 }
 

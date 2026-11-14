@@ -38,6 +38,10 @@ Item {
 
     property bool viewOnly: false
 
+    //! Tablet layout (2026-11-14, touch only): a finger's target in logical px on a touch screen (appshellmodule.cpp),
+    //! 0 on a desktop, where nothing below changes
+    readonly property bool touchScreen: typeof (webTouchTarget) !== "undefined" && webTouchTarget > 0
+
     NotationStatusBarModel {
         id: model
     }
@@ -65,7 +69,13 @@ Item {
         // Determination of the size of the window content works incorrectly
         readonly property int eps: 100
         //property int remainingSpace: Window.window ? Window.window.width - (viewModeControl.width + zoomControl.width + eps) : 0
-        property int remainingSpace: 999999
+        //! Tablet layout (2026-11-14, touch only): the desktop's own hiding, which it has turned off, on, with the
+        //! bar's width (not the window's): where Workspace and Concert pitch don't fit, they go into the "···" menu
+        //! at the end, and the view mode and the zoom stay in sight instead of being scrolled out of it
+        property int remainingSpace: root.touchScreen
+                                     ? root.width - (viewModeControl.width + zoomControl.width + eps
+                                                     + (playbackLoadingInfo.visible ? playbackLoadingInfo.width : 0))
+                                     : 999999
 
         anchors.left: parent.left
         anchors.leftMargin: 12
@@ -82,12 +92,18 @@ Item {
 
             enabled: !root.viewOnly
 
+            //! Tablet layout (2026-11-14, touch only): shown once the loading has a step or a title. On the web the sound
+            //! waits for the first touch (item 1e), and until then the bar was an empty one taking the room of the
+            //! selection's description. A desktop shows it as before: from the start, and until the loading ends.
+            property bool running: !root.touchScreen
+            visible: root.touchScreen ? running && playbackLoadingInfo.hasProgress === true : running
+
             onStarted: {
-                visible = true
+                running = true
             }
 
             onFinished: {
-                visible = false
+                running = false
             }
         }
 

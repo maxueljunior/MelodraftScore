@@ -55,6 +55,65 @@
       .bar-hint-right { right: 0; }
       .bar-hint-right::before { right: 100%; background: linear-gradient(to left, #f0f0f0, rgba(240, 240, 240, 0)); }
       html.touch-ui .bar-hint { height: 44px; }
+
+      /* Tablet layout (2026-11-14, touch screens only; a desktop keeps the bar above as it is). The bar is no longer a
+         row of its own: Open score and a menu button lie at the right end of the app's menu bar row, which leaves them
+         that room (NOTAVIA_PAGE_BAR), and the app takes the page's whole height. The menu holds the brand, the status,
+         Add SoundFont and the source link; the status also shows for a moment under the buttons when it changes. When
+         the bar has something that needs a tap now (a picker that needs a click, folders to allow, the graphics lost,
+         a phone held sideways), it is a row of its own again, as before, until that is done (setCompactBar). */
+      /* isolation: Qt's windows keep their z-index inside the app's area, under the bar's buttons, with the same
+         containing block as before (no position here, which would move them) */
+      html.compact-bar #screen { height: 100%; isolation: isolate; }
+      html.compact-bar #bar {
+        position: fixed; top: 0; right: 0; z-index: 3; width: auto; height: 44px; padding: 0 4px; gap: 4px;
+        background: transparent; overflow: visible;
+      }
+      html.compact-bar .bar-hint { display: none; }
+      html.compact-bar #bar .bar-icon {
+        position: relative; box-sizing: border-box; width: 40px; height: 40px; min-height: 40px; padding: 0; overflow: hidden;
+        text-indent: 100%; white-space: nowrap; border: 0; border-radius: 3px; background: #e1e5ea; color: #1f2328;
+        cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color 120ms ease-out;
+      }
+      html.compact-bar #bar .bar-icon::before {
+        content: ""; position: absolute; inset: 0; margin: auto; width: 22px; height: 22px; background: currentColor;
+        -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat;
+      }
+      html.compact-bar #bar .bar-icon:active, html.compact-bar #bar .bar-icon[aria-expanded="true"] { background: #c9d0d9; }
+      html.compact-bar #bar .bar-icon:disabled { opacity: 0.45; cursor: default; }
+      html.compact-bar #bar .bar-icon:focus-visible { outline: 2px solid #0f6f8f; outline-offset: 1px; }
+      #open { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 19.5V6a1.5 1.5 0 0 1 1.5-1.5h4.2l2 2.2H19A1.5 1.5 0 0 1 20.5 8.2v2.3'/%3E%3Cpath d='M3.5 19.5 6.3 11.6a1.5 1.5 0 0 1 1.4-1h13.1a1 1 0 0 1 .95 1.32L19.4 18.5a1.5 1.5 0 0 1-1.42 1H3.5Z'/%3E%3C/svg%3E"); }
+      #bar-more { display: none; --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Ccircle cx='5.5' cy='12' r='1.9'/%3E%3Ccircle cx='12' cy='12' r='1.9'/%3E%3Ccircle cx='18.5' cy='12' r='1.9'/%3E%3C/svg%3E"); }
+      html.compact-bar #bar-more { display: block; }
+      /* The status, for a moment under the buttons: it takes no tap, which reaches the app under it */
+      html.compact-bar #status {
+        position: fixed; top: 48px; right: 4px; max-width: min(360px, calc(100vw - 24px)); box-sizing: border-box;
+        padding: 8px 12px; border-radius: 6px; background: rgba(31, 35, 40, 0.92); color: #fff; font-size: 14px; line-height: 1.35;
+        white-space: normal; overflow-wrap: anywhere; pointer-events: none;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); opacity: 0; transform: translateY(-4px);
+        transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      html.compact-bar.status-shown #status { opacity: 1; transform: none; }
+      #bar-menu { display: none; }
+      html.compact-bar #bar-menu.open {
+        display: flex; flex-direction: column; position: fixed; top: 46px; right: 4px; z-index: 4; box-sizing: border-box;
+        width: min(340px, calc(100vw - 16px)); padding: 6px; border: 1px solid #d0d5dc; border-radius: 6px; background: #fff;
+        color: #1f2328; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+      }
+      #bar-menu #brand { min-height: 44px; padding: 0 10px; }
+      #bar-menu .menu-status { padding: 0 10px 8px; color: #555; overflow-wrap: anywhere; }
+      #bar-menu .menu-status:empty { display: none; }
+      #bar-menu #add-sound-font, #bar-menu #source {
+        display: flex; align-items: center; box-sizing: border-box; width: 100%; min-height: 44px; margin: 0; padding: 8px 10px;
+        border: 0; border-radius: 3px; background: transparent; color: #1f2328; font: inherit; text-align: start; cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #bar-menu #add-sound-font:active, #bar-menu #source:active { background: #e1e5ea; }
+      #bar-menu #add-sound-font:disabled { opacity: 0.45; }
+      #bar-menu #source { color: #555; text-decoration: underline; text-underline-offset: 2px; line-height: 1.35; }
+      #bar-menu :focus-visible { outline: 2px solid #0f6f8f; outline-offset: -2px; }
+      #bar-menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid #e3e6ea; }
+      @media (prefers-reduced-motion: reduce) { html.compact-bar #status { transition: none; transform: none; } }
     </style>
   </head>
   <body>
@@ -73,7 +132,9 @@
       <input id="sound-font-file" type="file" accept=".sf2,.sf3" hidden>
       <span id="status" role="status" data-text="loading">Loading...</span>
       <a id="source" href="source.html" target="_blank" data-text="sourceLink">Source code and licenses (GPL-3.0). Built from MuseScore Studio; not affiliated with Muse Group.</a>
+      <button id="bar-more" class="bar-icon" type="button" aria-label="Notavia" aria-haspopup="true" aria-expanded="false" aria-controls="bar-menu">Notavia</button>
     </div>
+    <div id="bar-menu"><div class="menu-status" aria-hidden="true"></div><hr></div>
     <div id="screen"></div>
 
     <script type="module">
@@ -145,6 +206,85 @@
 
       // Item 7b: where the bar, scrolling sideways on a narrow or a touch screen, has more, a chevron says so and scrolls
       installBarScrollHints(window, document, document.querySelector('#bar'), t);
+
+      // Tablet layout (2026-11-14): on a touch screen the bar is two buttons at the right end of the app's menu bar
+      // row (see the style above). The app leaves them PAGE_BAR_WIDTH CSS px, in its own logical pixels. A desktop
+      // (scale 1) never enters this: its bar, and the app under it, stay as they were.
+      const compactBar = touchScale !== 1;
+      const PAGE_BAR_WIDTH = 96; // 4 + 40 + 4 + 40 + 4 of the buttons, and 4 between them and the last menu
+      const pageBarEnvironment = compactBar ? { NOTAVIA_PAGE_BAR: String(Math.ceil(PAGE_BAR_WIDTH / touchScale)) } : {};
+      const setCompactBar = (() => {
+        if (!compactBar) return () => {};
+        const bar = document.querySelector('#bar');
+        const menu = document.querySelector('#bar-menu');
+        const menuStatus = menu.querySelector('.menu-status');
+        const more = document.querySelector('#bar-more');
+        const statusEl = document.querySelector('#status');
+        document.querySelector('#open').classList.add('bar-icon');
+        // What moves into the menu, and where each goes back to in the full bar
+        const moved = ['#brand', '#add-sound-font', '#source'].map((s) => {
+          const el = document.querySelector(s);
+          return { el, next: el.nextElementSibling };
+        });
+        const [brandItem, ...menuItems] = moved;
+        const setMenuOpen = (open) => {
+          menu.classList.toggle('open', open);
+          more.setAttribute('aria-expanded', String(open));
+          if (open) menuStatus.textContent = statusEl.textContent;
+        };
+        more.addEventListener('click', () => setMenuOpen(!menu.classList.contains('open')));
+        menu.addEventListener('click', (event) => {
+          if (event.target.closest('#add-sound-font, #source')) setMenuOpen(false);
+        });
+        // A tap anywhere else closes it (the tap still reaches the app, as outside one of the app's own menus), and so does Esc
+        document.addEventListener('pointerdown', (event) => {
+          if (menu.classList.contains('open') && !menu.contains(event.target) && !more.contains(event.target)) setMenuOpen(false);
+        }, true);
+        document.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape' && menu.classList.contains('open')) {
+            setMenuOpen(false);
+            more.focus();
+          }
+        }, true);
+
+        // The status, for 5 s after it changes (and while the app loads), under the buttons
+        let loaded = false;
+        let hideTimer = 0;
+        const flashStatus = () => {
+          clearTimeout(hideTimer);
+          const text = statusEl.textContent.trim();
+          document.documentElement.classList.toggle('status-shown', Boolean(text));
+          if (menu.classList.contains('open')) menuStatus.textContent = text;
+          if (loaded) hideTimer = setTimeout(() => document.documentElement.classList.remove('status-shown'), 5000);
+        };
+        new MutationObserver(flashStatus).observe(statusEl, { childList: true, characterData: true, subtree: true });
+        flashStatus();
+
+        let compact = null;
+        const apply = (on) => {
+          if (on === compact) return;
+          compact = on;
+          document.documentElement.classList.toggle('compact-bar', on);
+          if (on) {
+            menu.insertBefore(brandItem.el, menu.firstChild);
+            for (const { el } of menuItems) menu.append(el);
+          } else {
+            setMenuOpen(false);
+            for (const { el, next } of moved) {
+              if (next) next.before(el);
+              else bar.append(el);
+            }
+            bar.append(more);
+          }
+          console.log(`[js] page bar: ${on ? 'in the menu bar row' : 'a row of its own'}`);
+        };
+        // What needs a tap now makes it a row again: these are shown by their "hidden" attribute
+        const urgent = ['#turn-upright', '#rescue-text', '#open-kept', '#export-place', '#allow-folders'].map((s) => document.querySelector(s));
+        const update = () => apply(!urgent.some((el) => !el.hidden) && !bar.classList.contains('graphics-gone'));
+        new MutationObserver(update).observe(bar, { attributes: true, attributeFilter: ['hidden', 'class'], subtree: true });
+        update();
+        return { loaded: () => { loaded = true; flashStatus(); } };
+      })();
 
       // Shortcuts of Shift and a symbol key (Shift+-, Shift+,): the app asks which character the last
       // key gives without Shift (keybase.js, item 5c). Before the app, so it sees every key.
@@ -812,6 +952,7 @@
           screen,
           environment: {
             ...qtEnvironment(touchScale, touchBar),
+            ...pageBarEnvironment,
             ...(pageStartup ? { NOTAVIA_PAGE_STARTUP: pageStartup } : {}),
             // Item 7d: "Getting started" at the first visit, as the desktop at its first start; "?firstlaunch=0" leaves it out
             ...firstLaunchEnvironment(firstLaunchSetupSkippedOf(window)),
@@ -827,6 +968,7 @@
             if (window.muapi?.Module?.parityComputerFolders?.pending().length) status.textContent = t('foldersAsk');
             openButton.disabled = false;
             addSoundFontButton.disabled = false;
+            setCompactBar.loaded?.();
             // After the app's own start, as for a file given to the desktop app on its command line
             setTimeout(() => {
               if (startWithNew) window.muapi.Module.ccall('dispatchAction', null, ['string'], ['file-new']);

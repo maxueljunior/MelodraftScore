@@ -77,8 +77,16 @@ Rectangle {
     //! a phone upright has 327 (393 at 1.2), where it takes two rows. Item 4a: an iPad upright has 547 (820 px
     //! at 1.5), a little less than one row, so there the keys are narrowed (to 32, 48 px, since Redo) to keep
     //! one row; never below 30 (45 px, the tablet's criterion of 44): narrower than that, two rows.
-    readonly property real oneRowFixedWidth: 2 * sidePadding + 2 * 12 + (keyCount - 3) * 4 + 12
+    readonly property real oneRowFixedWidth: 2 * 8 + 2 * 12 + (keyCount - 3) * 4 + 12
     readonly property bool oneRow: (width - oneRowFixedWidth) / keyCount >= 30
+    //! Tablet layout (2026-11-14): where one row at 30 doesn't fit, but one row of keys at least 27 wide (40 px at 1.5)
+    //! does with less room between them (4 at the sides, 2 between keys, 6 between groups, Esc not widened), the bar
+    //! keeps one row: an Android tablet upright (640 px, 426 at 1.5) had two, 128 px of the score's height. The keys
+    //! stay 45 px high. Narrower than that (a phone), two rows as before.
+    readonly property real compactRowFixedWidth: 2 * 4 + 2 * 6 + (keyCount - 3) * 2
+    readonly property bool compactRow: !oneRow && (width - compactRowFixedWidth) / keyCount >= 27
+    readonly property bool singleRow: oneRow || compactRow
+    readonly property real keySpacing: compactRow ? 2 : 4
     //! Item 4e, a phone upright at the tablet's scale (1.5): 262 (393 px), where the seven letters at 36 take 276
     //! with their spacing, and B was past the edge (and the arrows, Esc and Undo took two more rows). On two rows
     //! the keys are narrowed until the letters fit on the first: 31 (46 px) there, 28 (42 px) on a phone of 360 px.
@@ -91,10 +99,13 @@ Rectangle {
         if (oneRow) {
             return Math.min(36, Math.floor(fitting))
         }
+        if (compactRow) {
+            return Math.min(36, Math.floor((width - compactRowFixedWidth) / keyCount))
+        }
         return Math.max(20, Math.min(36, Math.floor(twoRowsWidth / (arrowKeys.length + otherKeys.length))))
     }
     readonly property real groupSpacing: oneRow ? 12 : 6
-    readonly property real sidePadding: 8
+    readonly property real sidePadding: compactRow ? 4 : 8
     readonly property real verticalPadding: 4
 
     implicitHeight: 1 + keysFlow.height + 2 * verticalPadding
@@ -127,8 +138,8 @@ Rectangle {
 
         Row {
             id: letters
-            spacing: 4
-            bottomPadding: root.oneRow ? 0 : 12 - root.groupSpacing
+            spacing: root.keySpacing
+            bottomPadding: root.singleRow ? 0 : 12 - root.groupSpacing
 
             Repeater {
                 model: root.letterKeys
@@ -149,7 +160,7 @@ Rectangle {
 
         Row {
             id: arrows
-            spacing: 4
+            spacing: root.keySpacing
 
             Repeater {
                 model: root.arrowKeys
@@ -170,7 +181,7 @@ Rectangle {
 
         Row {
             id: others
-            spacing: 4
+            spacing: root.keySpacing
 
             Repeater {
                 model: root.otherKeys

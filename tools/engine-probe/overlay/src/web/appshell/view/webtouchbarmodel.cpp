@@ -21,6 +21,8 @@
  */
 #include "webtouchbarmodel.h"
 
+#include <algorithm>
+
 #include <QKeySequence>
 
 #include <qpa/qwindowsysteminterface.h>
@@ -37,6 +39,11 @@ WebTouchBarModel::WebTouchBarModel(QObject* parent)
 bool WebTouchBarModel::isOpen() const
 {
     return qEnvironmentVariableIntValue("NOTAVIA_TOUCH_BAR") == 1;
+}
+
+int WebTouchBarModel::pageBarWidth() const
+{
+    return std::max(0, qEnvironmentVariableIntValue("NOTAVIA_PAGE_BAR"));
 }
 
 void WebTouchBarModel::pressKey(int key, int modifiers, const QString& text)
