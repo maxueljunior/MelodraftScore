@@ -46,6 +46,17 @@
 #include "global/translation.h"
 #include "global/log.h"
 
+#ifdef Q_OS_WASM
+#include <map>
+
+#include <QFileInfo>
+
+#include <emscripten.h>
+#include <emscripten/val.h>
+
+#include "global/async/async.h"
+#endif
+
 using namespace Qt::Literals::StringLiterals;
 
 using namespace muse;
@@ -81,6 +92,106 @@ static RetVal<io::paths_t> scanWebLocaleFiles(const io::path_t& dirPath, const Q
         paths.push_back(io::path_t(dir.filePath(name)));
     }
     return RetVal<io::paths_t>::make_ok(paths);
+}
+
+//! parity overlay (item 7f3 of docs/PARIDADE.md): "Check for language updates" on the web.
+//!
+//! The desktop downloads, with its network manager (Qt Network), the list of the newest translations
+//! (languages.cfg's server_url + "details.json", on Muse Group's server extensions.musescore.org) and, when the SHA-1 of
+//! a file of the language differs from the list's, the language's zip ("locale_<code>.zip"), whose .qm files it writes
+//! into the user's folder (userAppDataPath() + "/locale"); at the next start, a file there newer than the app's own is
+//! loaded instead. The web build has no network module (MUSE_MODULE_NETWORK is off), and that server doesn't let a page
+//! of another site read it (no CORS headers; plain http only), so the page downloads the same files from the same
+//! addresses through its own server (Module.loadLanguageFile, distr/languageupdates.js; languagesproxy.mjs in
+//! serve.mjs), writes them into Emscripten's file system at the path given and calls parityLanguageFileLoaded (and
+//! parityLanguageFileProgress while it downloads). The rest is the tag's code below: the same comparison, the same zip,
+//! the same messages. The files written into the user's folder are kept by the page between visits
+//! (Module.keepLanguageFiles) and put back before the next start, with their time of writing.
+//!
+//! The web downloads only the files of the language the app shows at start (distr/localefiles.js), so a language picked
+//! in the list since then has none of the app's own files here, which the comparison needs: the page fetches the site's
+//! copies first (url empty, the path in the app's locale folder), as the desktop has them all installed.
+namespace {
+struct PageRequest {
+    std::function<void(int64_t, int64_t)> progress;
+    std::function<void(bool)> done;
+};
+
+std::map<int, PageRequest>& pageRequests()
+{
+    static std::map<int, PageRequest> requests;
+    return requests;
+}
+
+int s_lastPageRequest = 0;
+
+QString webTempPath(const QString& name)
+{
+    static int count = 0;
+    return u"/tmp/language-update-%1-%2"_s.arg(++count).arg(name);
+}
+
+//! Asks the page for a file; done(ok) is called on a later turn of the event loop, also when the page can't be asked
+void loadThroughPage(const QString& url, const QString& path, std::function<void(int64_t, int64_t)> progress,
+                     std::function<void(bool)> done)
+{
+    emscripten::val load = emscripten::val::module_property("loadLanguageFile");
+    if (load.isUndefined() || load.isNull()) {
+        LOGE() << "[languages] the page can't download language files";
+        async::Async::call(nullptr, [done]() {
+            done(false);
+        });
+        return;
+    }
+
+    const int requestId = ++s_lastPageRequest;
+    pageRequests()[requestId] = { std::move(progress), std::move(done) };
+    load(requestId, url.toStdString(), path.toStdString());
+}
+
+//! The file the page wrote at path, which is then removed
+bool takeWebFile(const QString& path, QByteArray& data)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return false;
+    }
+    data = file.readAll();
+    file.close();
+    file.remove();
+    return true;
+}
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void parityLanguageFileLoaded(int requestId, int ok)
+{
+    auto& requests = pageRequests();
+    auto it = requests.find(requestId);
+    if (it == requests.end()) {
+        LOGE() << "[languages] unknown language file request: " << requestId;
+        return;
+    }
+
+    std::function<void(bool)> done = std::move(it->second.done);
+    requests.erase(it);
+
+    async::Async::call(nullptr, [done, ok]() {
+        done(ok != 0);
+    });
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void parityLanguageFileProgress(int requestId, double current, double total)
+{
+    auto& requests = pageRequests();
+    auto it = requests.find(requestId);
+    if (it == requests.end() || !it->second.progress) {
+        return;
+    }
+
+    std::function<void(int64_t, int64_t)> progress = it->second.progress;
+    async::Async::call(nullptr, [progress, current, total]() {
+        progress(static_cast<int64_t>(current), static_cast<int64_t>(total));
+    });
 }
 
 #endif
@@ -441,6 +552,11 @@ Ret LanguagesService::loadLanguage(Language& lang)
 
         QString resourceName = filename.toQString().chopped(languageSuffix.size());
         lang.files[resourceName] = useUserPath ? userFilePath : appFilePath;
+#ifdef Q_OS_WASM
+        if (useUserPath) {
+            LOGI() << "[languages] " << resourceName << " of " << lang.code << ": the downloaded file " << userFilePath.toQString();
+        }
+#endif
     }
 
     for (const QString& resourceName : LANGUAGE_RESOURCE_NAMES) {
@@ -498,9 +614,11 @@ Progress LanguagesService::update(const QString& languageCode)
         updateLanguage(effectiveLanguageCode, updateFinished);
     };
 
+#ifndef Q_OS_WASM // parity overlay (item 7f3): no network module on the web; the page downloads (see above)
     if (!m_networkManager) {
         m_networkManager = networkManagerCreator()->makeNetworkManager();
     }
+#endif
 
     Progress& progress = m_updateOperationsHash[effectiveLanguageCode];
     progress.start();
@@ -523,6 +641,81 @@ async::Channel<bool> LanguagesService::restartRequiredToApplyLanguageChanged() c
 
 void LanguagesService::checkUpdateAvailable(const QString& languageCode, std::function<void(const RetVal<bool>&)> finished)
 {
+#ifdef Q_OS_WASM
+    //! parity overlay (item 7f3): the list through the page, then the tag's comparison (see above)
+    auto compare = [this, languageCode, finished](const QJsonObject& languageObject) {
+        const Language& language = m_languagesHash[languageCode];
+
+        bool shouldUpdate = false;
+
+        for (const QString& resource : LANGUAGE_RESOURCE_NAMES) {
+            RetVal<QString> hash = fileHash(language.files[resource]);
+            QString latestHash = languageObject.value(resource).toObject().value("hash").toString();
+
+            if (!hash.ret || hash.val != latestHash) {
+                shouldUpdate = true;
+                break;
+            }
+        }
+
+        finished(RetVal<bool>::make_ok(shouldUpdate));
+    };
+
+    // The app's own files of the language, from the site, when this visit didn't download them (see above)
+    auto withAppFiles = [this, languageCode](std::function<void()> then) {
+        QStringList missing;
+        for (const QString& resource : LANGUAGE_RESOURCE_NAMES) {
+            const QString appPath = configuration()->builtinLanguageFilePath(resource, languageCode).toQString();
+            if (!QFileInfo::exists(appPath)) {
+                missing << appPath;
+            }
+        }
+        if (missing.isEmpty()) {
+            then();
+            return;
+        }
+
+        auto remaining = std::make_shared<int>(missing.size());
+        for (const QString& appPath : missing) {
+            loadThroughPage(QString(), appPath, nullptr, [this, languageCode, remaining, then, appPath](bool ok) {
+                if (!ok) {
+                    LOGE() << "[languages] the site's " << appPath << " was not downloaded";
+                }
+                if (--*remaining > 0) {
+                    return;
+                }
+                Language& lang = m_languagesHash[languageCode];
+                lang.files.clear();
+                loadLanguage(lang);
+                then();
+            });
+        }
+    };
+
+    const QString path = webTempPath(u"details.json"_s);
+    loadThroughPage(configuration()->languagesUpdateUrl().toString(), path, nullptr,
+                    [languageCode, path, finished, compare, withAppFiles](bool ok) {
+        QByteArray data;
+        if (!ok || !takeWebFile(path, data)) {
+            finished(RetVal<bool>::make_ret(make_ret(Ret::Code::UnknownError)));
+            return;
+        }
+
+        QJsonParseError err;
+        QJsonDocument jsonDoc = QJsonDocument::fromJson(data, &err);
+        if (err.error != QJsonParseError::NoError || !jsonDoc.isObject()) {
+            finished(RetVal<bool>::make_ret(make_ret(Err::ErrorParseConfig)));
+            return;
+        }
+
+        QJsonObject languageObject = jsonDoc.object().value(languageCode).toObject();
+        withAppFiles([compare, languageObject]() {
+            compare(languageObject);
+        });
+    });
+    return;
+#endif
+
     auto buff = std::make_shared<QBuffer>();
     RetVal<Progress> progress = m_networkManager->get(configuration()->languagesUpdateUrl().toString(), buff);
     if (!progress.ret) {
@@ -564,6 +757,34 @@ void LanguagesService::checkUpdateAvailable(const QString& languageCode, std::fu
 
 void LanguagesService::updateLanguage(const QString& languageCode, std::function<void(const Ret&)> finished)
 {
+#ifdef Q_OS_WASM
+    //! parity overlay (item 7f3): the language's zip through the page, with the bytes downloaded as they come
+    const QString path = webTempPath(u"locale_%1.zip"_s.arg(languageCode));
+
+    m_updateOperationsHash[languageCode].progress(0, 0, muse::trc("global", "Downloading…"));
+
+    auto progressChanged = [this, languageCode](int64_t current, int64_t total) {
+        if (m_updateOperationsHash.contains(languageCode)) {
+            m_updateOperationsHash[languageCode].progress(current, total, muse::trc("global", "Downloading…"));
+        }
+    };
+
+    loadThroughPage(configuration()->languageFileServerUrl(languageCode).toString(), path, progressChanged,
+                    [this, languageCode, path, finished](bool ok) {
+        QByteArray data;
+        if (!ok || !takeWebFile(path, data)) {
+            finished(make_ret(Err::ErrorDownloadLanguage));
+            return;
+        }
+
+        m_updateOperationsHash[languageCode].progress(0, 0, muse::trc("global", "Unpacking…"));
+
+        Ret ret = unpackAndWriteLanguage(data);
+        finished(ret);
+    });
+    return;
+#endif
+
     auto qbuff = std::make_shared<QBuffer>();
     QUrl url = configuration()->languageFileServerUrl(languageCode);
     RetVal<Progress> downloadProgress = m_networkManager->get(url, qbuff);
@@ -599,6 +820,32 @@ Ret LanguagesService::unpackAndWriteLanguage(const QByteArray& zipData)
     io::Buffer buff(&ba);
     ZipReader zipReader(&buff);
 
+#ifdef Q_OS_WASM
+    //! parity overlay (item 7f3): written with Qt's file classes into Emscripten's file system, where loadLanguage and
+    //! QTranslator read (the app's MemFileSystem keeps files apart), then kept by the page for the next visits
+    QDir().mkpath(configuration()->languagesUserAppDataPath().toQString());
+    emscripten::val written = emscripten::val::array();
+    for (const auto& info : zipReader.fileInfoList()) {
+        io::path_t userFilePath = configuration()->languagesUserAppDataPath().appendingComponent(info.filePath);
+        ByteArray data = zipReader.fileData(info.filePath.toStdString());
+        QFile file(userFilePath.toQString());
+        if (!file.open(QIODevice::WriteOnly)
+            || file.write(data.toQByteArrayNoCopy()) != static_cast<qint64>(data.size())) {
+            return make_ret(Err::ErrorWriteLanguage);
+        }
+        file.close();
+        written.call<void>("push", userFilePath.toStdString());
+        LOGI() << "[languages] written: " << userFilePath.toQString() << ", " << data.size() << " bytes";
+    }
+
+    emscripten::val keep = emscripten::val::module_property("keepLanguageFiles");
+    if (!keep.isUndefined() && !keep.isNull()) {
+        keep(written);
+    }
+
+    return make_ok();
+#endif
+
     {
         mi::WriteResourceLockGuard lock_guard(multiwindowsProvider(), LANGUAGES_RESOURCE_NAME);
 
@@ -617,10 +864,14 @@ Ret LanguagesService::unpackAndWriteLanguage(const QByteArray& zipData)
 RetVal<QString> LanguagesService::fileHash(const io::path_t& path) const
 {
     RetVal<ByteArray> fileBytes;
+#ifdef Q_OS_WASM
+    fileBytes = readWebLocaleFile(path); // parity overlay (item 7f3): where the page and unpackAndWriteLanguage put them
+#else
     {
         mi::ReadResourceLockGuard lock_guard(multiwindowsProvider(), LANGUAGES_RESOURCE_NAME);
         fileBytes = fileSystem()->readFile(path);
     }
+#endif
     if (!fileBytes.ret) {
         return fileBytes.ret;
     }

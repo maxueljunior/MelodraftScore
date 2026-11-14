@@ -19,6 +19,8 @@ LABEL org.opencontainers.image.title="Notavia" \
 COPY --from=app serve.mjs /app/serve.mjs
 # Item 2i3: the Learn page's playlists, which serve.mjs fetches from Muse Group's bucket for the page
 COPY --from=app learnproxy.mjs /app/learnproxy.mjs
+# Item 7f3: the files of "Check for language updates", which serve.mjs fetches from Muse Group's server for the page
+COPY --from=app languagesproxy.mjs /app/languagesproxy.mjs
 COPY --from=app site /app/site
 # The build, with the .gz, .br and .zst copies of precompress.mjs, THIRD-PARTY-NOTICES.txt and source/
 COPY . /srv/web

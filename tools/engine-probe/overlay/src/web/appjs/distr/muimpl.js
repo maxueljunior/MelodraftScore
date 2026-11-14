@@ -11,6 +11,7 @@ import { createLearnPlaylists } from "./learnplaylists.js";
 import { createAppShareFiles } from "./appsharefiles.js";
 import { createWebMidi } from "./webmidi.js";
 import { createAudioOutputs } from "./audiooutputs.js";
+import { createLanguageUpdates, openLanguageStore, writeKeptLanguageFiles } from "./languageupdates.js";
 
 // parity overlay: the settings file (MuseScore4.ini) is kept between visits (keptfiles.js).
 // It is put back before the app's main() runs, and kept again each time the app writes it.
@@ -44,7 +45,7 @@ function setupKeptFiles(Module)
 // parity overlay: the translation of the user's language (localefiles.js). Its files are downloaded
 // before the app is loaded, as Qt's own "preload" files are, and written into the file system before
 // main(), where the app's LanguagesService reads them as the desktop app reads its locale folder.
-async function setupLocaleFiles(Module)
+async function setupLocaleFiles(Module, languageUpdates)
 {
     let storage = null;
     try {
@@ -53,7 +54,10 @@ async function setupLocaleFiles(Module)
         storage = null;
     }
     const systemLanguages = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language];
-    const locale = await fetchLocaleFiles({ fetch: (url) => fetch(url), storage: storage, systemLanguages: systemLanguages });
+    const [locale, downloaded] = await Promise.all([
+        fetchLocaleFiles({ fetch: (url) => fetch(url), storage: storage, systemLanguages: systemLanguages }),
+        languageUpdates.restore(), // item 7f3: the files "Check for language updates" downloaded at an earlier visit
+    ]);
     console.log("[js] language:", locale.code || "none", "from", systemLanguages.join(","),
                 locale.errors.length ? "(" + locale.errors.join("; ") + ")" : "");
 
@@ -62,6 +66,8 @@ async function setupLocaleFiles(Module)
         try {
             const written = writeLocaleFiles(instance.FS, locale.files);
             console.log("[js] locale files:", written.length ? written.join(", ") : "none");
+            const kept = writeKeptLanguageFiles(instance.FS, downloaded);
+            console.log("[js] downloaded language files put back:", kept.length ? kept.join(", ") : "none");
         } catch (error) {
             console.error("[js] could not write the locale files:", error);
         }
@@ -178,6 +184,46 @@ function setupLearnPlaylists(Module)
             return result.ok;
         });
     };
+}
+
+// parity overlay (item 7f3): "Check for language updates" (languageupdates.js; LanguagesService on the web): the files the
+// app asks for, downloaded through the site, and the ones it writes into its user folder, kept between visits
+function setupLanguageUpdates(Module)
+{
+    let instance = null;
+    Module.preRun = Module.preRun || [];
+    Module.preRun.push(function(i) {
+        instance = i;
+    });
+    let store;
+    try {
+        store = openLanguageStore();
+    } catch (error) {
+        store = { list: async () => [], put: async () => { throw error; } };
+    }
+    const updates = createLanguageUpdates({ fetch: (url, init) => fetch(url, init), fs: () => (instance ? instance.FS : null), store: store });
+    Module.loadLanguageFile = function(requestId, url, path) {
+        const onProgress = (current, total) => {
+            if (instance && instance._parityLanguageFileProgress) {
+                instance._parityLanguageFileProgress(requestId, current, total);
+            }
+        };
+        return updates.load(String(url), String(path), onProgress).then((result) => {
+            console.log("[js] language file", (url || path) + ":", result.ok ? result.bytes + " bytes" : "not loaded", result.error || "");
+            if (instance && instance._parityLanguageFileLoaded) {
+                instance._parityLanguageFileLoaded(requestId, result.ok ? 1 : 0);
+            }
+            return result.ok;
+        });
+    };
+    Module.keepLanguageFiles = function(paths) {
+        const list = Array.from(paths || [], String);
+        return updates.keep(list).then((kept) => {
+            console.log("[js] downloaded language files kept:", kept.length ? kept.join(", ") : "none");
+            return kept;
+        });
+    };
+    return updates;
 }
 
 // parity overlay (item 2i4): the plugins' pictures, downloaded from the site when the Home page's Plugins section shows
@@ -544,7 +590,8 @@ setupLearnPlaylists(this.Module);
         setupAppShareFiles(this.Module);
         setupWebMidi(this.Module);
         setupAudioOutputs(this.Module);
-        await setupLocaleFiles(this.Module);
+        const languageUpdates = setupLanguageUpdates(this.Module);
+        await setupLocaleFiles(this.Module, languageUpdates);
         await setupPickedFiles(this.Module);
 
         this.Module = await qtLoad(this.Module);

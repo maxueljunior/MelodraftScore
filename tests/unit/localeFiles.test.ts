@@ -7,6 +7,7 @@ import {
   iniLanguage,
   languageFileNames,
   writeLocaleFiles,
+  lastModifiedOf,
 } from '../../tools/engine-probe/overlay/src/web/appjs/distr/localefiles.js';
 import { STORAGE_PREFIX } from '../../tools/engine-probe/overlay/src/web/appjs/distr/keptfiles.js';
 
@@ -144,5 +145,22 @@ describe('downloading the files', () => {
     expect(dirs).toEqual(['/files', '/files/share', '/files/share/locale']);
     expect(written).toEqual([`${LOCALE_DIR}/languages.json`, `${LOCALE_DIR}/a.qm`]);
     expect(files.size).toBe(2);
+  });
+
+  it("gives each .qm file the site's time of change, so a newer downloaded translation wins (item 7f3)", async () => {
+    const lastModified = 'Wed, 22 Oct 2026 13:11:18 GMT';
+    const fetch = async (url: string) => {
+      if (url.endsWith('files.json')) return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) };
+      const body = url.endsWith('languages.json') ? new TextEncoder().encode(JSON_TEXT) : new Uint8Array([7]);
+      return { ok: true, status: 200, arrayBuffer: async () => body.buffer as ArrayBuffer, headers: { get: (n: string) => (n === 'Last-Modified' ? lastModified : null) } };
+    };
+    const result = await fetchLocaleFiles({ fetch, storage: null, systemLanguages: ['en-US'] });
+    expect(result.files.slice(1).map((f) => f.modified)).toEqual([Date.parse(lastModified), Date.parse(lastModified)]);
+    const times = new Map<string, number>();
+    const FS = { mkdir: () => {}, writeFile: () => {}, utime: (p: string, _a: number, m: number) => { times.set(p, m); } };
+    writeLocaleFiles(FS, result.files);
+    expect(times.get(`${LOCALE_DIR}/musescore_en_US.qm`)).toBe(Date.parse(lastModified));
+    expect(lastModifiedOf({ headers: { get: () => null } })).toBe(0);
+    expect(lastModifiedOf(undefined)).toBe(0);
   });
 });

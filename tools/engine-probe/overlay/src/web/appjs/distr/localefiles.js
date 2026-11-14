@@ -105,12 +105,25 @@ function readKeptSettings(storage) {
     }
 }
 
-async function fetchBytes(fetchFn, url) {
+async function fetchFile(fetchFn, url) {
     const response = await fetchFn(url);
     if (!response.ok) {
         throw new Error("HTTP " + response.status + " for " + url);
     }
-    return new Uint8Array(await response.arrayBuffer());
+    return { data: new Uint8Array(await response.arrayBuffer()), modified: lastModifiedOf(response) };
+}
+
+async function fetchBytes(fetchFn, url) {
+    return (await fetchFile(fetchFn, url)).data;
+}
+
+// A response's Last-Modified as milliseconds, or 0 when it has none. Item 7f3: the app's .qm files get the time of the
+// site's copy, as the desktop's installed files have the time of the installation; LanguagesService loads a file the
+// user downloaded ("Check for language updates", languageupdates.js) instead, when that one is newer.
+export function lastModifiedOf(response) {
+    const value = response?.headers?.get?.("Last-Modified");
+    const time = value ? Date.parse(value) : NaN;
+    return Number.isFinite(time) ? time : 0;
 }
 
 // The .qm files of one language, as LanguagesService::loadLanguage finds them: every file of the
@@ -165,10 +178,10 @@ export async function fetchLocaleFiles({ fetch: fetchFn, storage, systemLanguage
     }
 
     const names = languageFileNames(result.code, await folderFilesPromise);
-    const downloads = await Promise.allSettled(names.map((name) => fetchBytes(fetchFn, baseUrl + encodeURIComponent(name))));
+    const downloads = await Promise.allSettled(names.map((name) => fetchFile(fetchFn, baseUrl + encodeURIComponent(name))));
     downloads.forEach((download, i) => {
         if (download.status === "fulfilled") {
-            result.files.push({ path: LOCALE_DIR + "/" + names[i], data: download.value });
+            result.files.push({ path: LOCALE_DIR + "/" + names[i], data: download.value.data, modified: download.value.modified });
         } else {
             result.errors.push(String(download.reason));
         }
@@ -191,12 +204,16 @@ function makeDirs(FS, dir) {
     }
 }
 
-// Writes the downloaded files into Emscripten's file system, before the app's main().
+// Writes the downloaded files into Emscripten's file system, before the app's main(); a .qm file with the site's time
+// of change (item 7f3)
 export function writeLocaleFiles(FS, files) {
     const written = [];
     for (const file of files) {
         makeDirs(FS, file.path.slice(0, file.path.lastIndexOf("/")));
         FS.writeFile(file.path, file.data);
+        if (Number.isFinite(file.modified) && typeof FS.utime === "function") {
+            FS.utime(file.path, file.modified, file.modified);
+        }
         written.push(file.path);
     }
     return written;

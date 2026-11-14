@@ -2,6 +2,8 @@
 // (2026-11-11): the "Welcome screen" section, the "Check for language updates" button and the "Automatic update check"
 // section. What stays (Language, with its list, and Program start) must look as before, which is the real app's page:
 // same order, same places, same spacing; and the settings written must not change.
+// Since item 7f3 (2026-11-13, the user's decision) the "Check for language updates" button is back, as in the tag, and
+// works (keys/langupdate-check.mjs): this script's check that nothing is right of the language list fails since then.
 //
 // Run it once on the build before the change, with BASELINE=1, then on the new build with that folder:
 //   BASELINE=1 node tools/engine-probe/keys/general-hidden-check.mjs .cache/2e2c2/before

@@ -8,6 +8,7 @@ import { gzipSync } from 'node:zlib';
 import { basename, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createLearnProxy, learnPlaylistName } from './learnproxy.mjs';
+import { contentTypeOf, createLanguagesProxy, languageFileName } from './languagesproxy.mjs';
 
 const root = process.argv[2] ?? '.cache/phase0/out/web';
 const port = Number(process.argv[3] ?? 8091);
@@ -85,6 +86,7 @@ const scheme = tls ? 'https' : 'http';
 const send = (path, res) => createReadStream(path).on('error', () => res.destroy()).pipe(res);
 
 const learn = createLearnProxy();
+const languages = createLanguagesProxy();
 
 const handler = (req, res) => {
   // A malformed address (such as a lone "%") must not stop the server: decodeURIComponent throws on it.
@@ -107,6 +109,24 @@ const handler = (req, res) => {
         'Cross-Origin-Opener-Policy': 'same-origin',
         'Cache-Control': 'no-cache',
         'Content-Length': body.length,
+      });
+      res.end(req.method === 'HEAD' ? undefined : body);
+    });
+    return;
+  }
+  // Item 7f3: the files of "Check for language updates", fetched from Muse Group's server for the page (languagesproxy.mjs).
+  // X-File-Size gives the page the size for its progress bar, also when a proxy in front compresses the answer.
+  const languageFile = languageFileName(name);
+  if (languageFile) {
+    languages.get(languageFile).then(({ status, body, error }) => {
+      if (error) console.warn(`languages/${languageFile}: ${error}`);
+      res.writeHead(status, {
+        'Content-Type': contentTypeOf(languageFile),
+        'Cross-Origin-Embedder-Policy': 'require-corp',
+        'Cross-Origin-Opener-Policy': 'same-origin',
+        'Cache-Control': 'no-cache, no-transform',
+        'Content-Length': body.length,
+        'X-File-Size': body.length,
       });
       res.end(req.method === 'HEAD' ? undefined : body);
     });

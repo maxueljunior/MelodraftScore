@@ -207,7 +207,7 @@ describe('the page\'s texts in the app\'s languages (item 7f2)', () => {
     expect(html).toMatch(/description: appText\(window\.muapi\?\.Module, 'project', description\)/);
     expect(html).toMatch(/types: scoreTypes\(\)/);
     expect(html).toMatch(/types: saveTypes\(\)/);
-    expect(read('tools/engine-probe/overlay/src/app/exported_functions.cmake')).toMatch(/_parityTranslate\]/);
+    expect(read('tools/engine-probe/overlay/src/app/exported_functions.cmake')).toMatch(/_parityTranslate[,\]]/);
     expect(read('tools/engine-probe/overlay/src/app/webapi_export.cpp')).toMatch(/const char\* parityTranslate\(const char\* context, const char\* text\)/);
   });
 
