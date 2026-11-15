@@ -50,6 +50,13 @@ DialogView {
     //! either direction is laid out at the size it wanted in that direction, and moves that way under a finger.
     property int webRequestedHeight: 0
     readonly property bool webPanned: webRequestedWidth > 0 || webRequestedHeight > 0
+    //! lote B of docs/TABLET.md (a touch screen): a dialog that can lay its content out at a narrower size sets
+    //! webFitWidth (New score, Add or remove instruments). On a touch screen, when it was narrowed to the page, it is
+    //! then laid out at the size it got, not moved sideways (or up and down), and webCompact tells its content to
+    //! take its narrow layout. With a mouse, or where the dialog fits, nothing changes.
+    property bool webFitWidth: false
+    readonly property bool webTouchScreen: typeof (webTouchTarget) !== "undefined" && webTouchTarget > 0
+    readonly property bool webCompact: webFitWidth && webTouchScreen && webPanned
 
     contentWidth: 240
     contentHeight: contentBody.childrenRect.height
@@ -140,8 +147,8 @@ DialogView {
                 //! item 7a3: the size the content wanted, as on a desktop. webRequestedWidth is the content's own width,
                 //! without the margins, which lie outside this Flickable (until 7a3 they were taken off it, and the
                 //! content was laid out narrower than on a desktop by twice the margins)
-                contentWidth: Math.max(width, root.webRequestedWidth)
-                contentHeight: Math.max(height, root.webRequestedHeight)
+                contentWidth: root.webCompact ? width : Math.max(width, root.webRequestedWidth)
+                contentHeight: root.webCompact ? height : Math.max(height, root.webRequestedHeight)
                 flickableDirection: sideways && upAndDown ? Flickable.HorizontalAndVerticalFlick
                                                           : (upAndDown ? Flickable.VerticalFlick : Flickable.HorizontalFlick)
                 boundsBehavior: Flickable.StopAtBounds

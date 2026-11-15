@@ -35,21 +35,16 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
 };
 
-// Places in CSS pixels, read from the screenshots of each screen at the tablet's scale (1.5). The New score
-// dialog wants 1024 px and is narrower on both (item 4a: its content moves sideways under a finger), so its
-// places depend on how far it was moved: "start" (all the way right) or "end" (all the way left).
+// Places in CSS pixels, read from the screenshots of each screen at the tablet's scale (1.5). Since lote B of
+// docs/TABLET.md the New score dialog is laid out at the page's size (no more moving it sideways or up and down):
+// its controls are where the app logs them ("new score layout:", "key signature popup:", "tempo popup:"), and
+// nsNarrow says whether its columns are one under the other (upright) or in two (on its side).
 const DEVICES = {
   // iPad (10th generation) upright: 547 × 757 for the app at 1.5
   ipad: {
     viewport: { width: 820, height: 1180 }, deviceScaleFactor: 2,
     file: [25, 22], fileNew: [90, 75], fileSave: [90, 268], add: [208, 22], addText: [218, 317],
-    // The dialog: a free strip to move it by (under the lists and fields, over the buttons)
-    // Lote A of docs/TABLET.md (the tablet layout): the dialog, centred in a page 44 px taller, is 22 px higher
-    panY: 988, panFrom: 700, panTo: 100,
-    flute: [426, 434], addArrowAtEnd: [84, 617], chosenAtEnd: [150, 373, 320, 406], nextAtEnd: [451, 1022], doneAtEnd: [667, 1022],
-    // Page 2 opens moved as page 1 was (the end)
-    page2AtEnd: [['tap', 399, 604], ['ime', 'Notavia'], ['tap', 210, 396], ['check', 'tempo popup'], ['tap', 81, 559], ['tap', 600, 218]],
-    page2AtStart: [['tap', 233, 396], ['check', 'key popup'], ['tap', 367, 678], ['tap', 300, 218], ['tap', 420, 604], ['focus', 'title'], ['ime', 'Tablet test']],
+    nsNarrow: true,
     // The score at the page's width (88 %): its first rest and, once written, its first note (the touch bar's keys,
     // the note input bar's buttons and the drawer's tabs are read from the app's log)
     firstRest: [229, 341], firstNote: [210, 343], playArea: [0, 300, 820, 380],
@@ -59,23 +54,11 @@ const DEVICES = {
     play: [['tap', 424, 68]], playButton: [424, 68],
     menuItem: [480, 317],
   },
-  // iPad on its side: 787 × 503. Since item 4b New score (453 of the 600 px it wants in height) pans up and down
-  // too: sideways along the strip under the page's heading (y 190, at the top), up and down along the empty
-  // "Your score" list (x 1050) on page 1 and the gap between the columns (x 382) on page 2 moved to its end.
+  // iPad on its side: 787 × 503
   'ipad-land': {
     viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2,
     file: [25, 22], fileNew: [90, 75], fileSave: [90, 268], add: [208, 22], addText: [218, 317],
-    // Lote A (the tablet layout): the dialog takes the page's height from its top, 44 px higher; what hangs from
-    // its bottom (Next, Done, and what a pan to its end shows) is where it was
-    panY: 146, panFrom: 900, panTo: 200, panV: [1050, 700, 150],
-    flute: [426, 331],
-    addInstrument: [['tap', 860, 514], ['pan', 'end']],
-    chosenAtEnd: [510, 271, 700, 304],
-    toNext: [['pan', 'end', 'y']], nextAtEnd: [811, 743], doneAtEnd: [1028, 743],
-    page2: [['pan', 'start', 'y', 382], ['pan', 'start'], ['tap', 233, 293], ['check', 'key popup'], ['tap', 426, 536], ['tap', 300, 108],
-      ['tap', 420, 501], ['focus', 'title'], ['ime', 'Tablet test'], ['tap', 980, 501], ['ime', 'Notavia'], ['tap', 980, 293],
-      ['check', 'tempo popup'], ['tap', 596, 456], ['tap', 300, 108], ['shot', '04-page2'], ['pan', 'end'], ['pan', 'end', 'y', 382],
-      ['dark', 'the dialog, lower than its content, moves up under a finger: Lyricist and Copyright on page 2', [398, 385, 470, 410], 40]],
+    nsNarrow: false,
     // The score at the page's width (129 %); the drawer's list scrolls as before when Dynamics opens
     firstRest: [313, 421], firstNote: [289, 424], playArea: [0, 380, 1180, 470],
     dynamics: [104, 591], mf: [395, 579], outside: [900, 500],
@@ -85,22 +68,11 @@ const DEVICES = {
     menuItem: [480, 317], durationButton: [345, 165], barKey: [190, 747],
   },
   // Item 4b. An Android tablet, the Galaxy Tab S9 of Playwright's list (640×1024 at 2.5, the smallest tablet in it),
-  // upright: 427 × 653 for the app at 1.5. The touch bar takes two rows. The New score dialog is 584 px wide for
-  // the 1536 it wants: its Add button is at neither end, so a slide (no flick) from the end brings it into view.
+  // upright: 427 × 653 for the app at 1.5.
   tab: {
     viewport: { width: 640, height: 1024 }, deviceScaleFactor: 2.5,
     file: [27, 22], fileNew: [90, 75], fileSave: [90, 268], add: [208, 22], addText: [218, 317],
-    // Lote A (the tablet layout): the dialog, centred in a page 44 px taller, is 22 px higher
-    panY: 908, panFrom: 560, panTo: 60,
-    flute: [426, 356],
-    // From the end, a slide of 300 px to the right puts the Add button at 166, 530 and "Your score" beside it
-    addInstrument: [['pan', 'end'], ['slide', 100, 908, 400, 908], ['tap', 166, 530]],
-    chosenAtEnd: [240, 298, 300, 323],
-    toNext: [['pan', 'end']], nextAtEnd: [271, 925], doneAtEnd: [488, 925],
-    // 587 of the 600 px it wants in height: not panned up and down (less than a tenth short)
-    page2: [['pan', 'start'], ['tap', 220, 318], ['check', 'key popup'], ['tap', 396, 598], ['tap', 300, 138],
-      ['tap', 300, 519], ['focus', 'title'], ['ime', 'Tablet test'], ['pan', 'end'], ['tap', 300, 519], ['ime', 'Notavia'],
-      ['tap', 120, 318], ['check', 'tempo popup'], ['tap', 81, 480], ['tap', 300, 138], ['shot', '04-page2']],
+    nsNarrow: true,
     // The score at the page's width (67 %; the playback cursor is small there: cursorMin); since the tablet layout the touch bar is one row here, and the drawer
     // 264 wide (five palette cells a row: mf, the sixth, starts the second)
     firstRest: [205, 448], firstNote: [174, 299], playArea: [0, 260, 640, 340], cursorMin: 20, barRows: 1,
@@ -111,24 +83,11 @@ const DEVICES = {
     play: [['tap', 424, 68]], playButton: [424, 68],
     menuItem: [480, 317], durationButton: [345, 165], barKey: [20, 888],
   },
-  // On its side: 683 × 397. New score gets 333 of the 600 px it wants in height too, so it pans both ways (item
-  // 4b): "start"/"end" sideways as above, and up and down along a gap between columns (x 368 on page 1, x 226 on
-  // page 2 moved to its end). The palettes' list is taller than the drawer: Dynamics is reached by scrolling it.
+  // On its side: 683 × 397. The palettes' list is taller than the drawer: Dynamics is reached by scrolling it.
   'tab-land': {
     viewport: { width: 1024, height: 640 }, deviceScaleFactor: 2.5,
     file: [27, 22], fileNew: [90, 75], fileSave: [136, 247], add: [208, 22], addText: [218, 317],
-    // Sideways along the strip under the page's heading (y 190) at the top, or under the lists (y 520) at the bottom
-    // Lote A (the tablet layout): as the iPad on its side, the dialog's top half 44 px higher
-    panY: 146, panFrom: 900, panTo: 100, panV: [368, 560, 150],
-    flute: [426, 331],
-    addInstrument: [['tap', 860, 514], ['pan', 'end']],
-    chosenAtEnd: [350, 271, 450, 301],
-    toNext: [['pan', 'start'], ['pan', 'end', 'y'], ['pan', 'end', 'x', 520]],
-    nextAtEnd: [655, 563], doneAtEnd: [871, 563],
-    page2: [['pan', 'start', 'y', 226], ['pan', 'start'], ['tap', 233, 293], ['check', 'key popup'], ['tap', 410, 356], ['tap', 300, 108],
-      ['tap', 420, 501], ['focus', 'title'], ['ime', 'Tablet test'], ['pan', 'end'], ['tap', 600, 501], ['ime', 'Notavia'],
-      ['tap', 415, 293], ['check', 'tempo popup'], ['tap', 398, 368], ['tap', 300, 108], ['shot', '04-page2'], ['pan', 'end', 'y', 226],
-      ['dark', 'the dialog, lower than its content, moves up under a finger: Lyricist and Copyright on page 2', [242, 200, 320, 230], 40]],
+    nsNarrow: false,
     // The score at the page's width (111 %)
     firstRest: [300, 384], firstNote: [255, 387], playArea: [0, 350, 1024, 420],
     toDynamics: [['slide', 200, 560, 200, 330], ['dark', 'the list of palettes scrolls under a finger (a drag on the headers): Dynamics comes into the drawer', [60, 380, 150, 400], 40]],
@@ -139,28 +98,14 @@ const DEVICES = {
     play: [['tap', 424, 68]], playButton: [424, 68],
     menuItem: [480, 317], durationButton: [345, 165], barKey: [112, 567],
   },
-  // Item 4e. A phone upright, the iPhone 15 of item 6 (393×852 at 3×): 262 × 539 for the app at 1.5. New score
-  // gets 222 × 475 of the 1024 × 600 it wants and pans both ways: sideways along the strip over the lists (y 160,
-  // six swipes from one end to the other, or slides of 260 px for a place between the ends), up and down along
-  // x 200. The popups of page 2, wider than the page, are as wide as the page and pan sideways too. The touch bar
+  // Item 4e. A phone upright, the iPhone 15 of item 6 (393×852 at 3×): 262 × 539 for the app at 1.5. The touch bar
   // takes two rows (the letters; the arrows, Esc and Undo), the palettes' drawer leaves 72 px of the score, the
   // Text submenu covers the page and scrolls, and the top row scrolls to the playback buttons.
   phone: {
     phone: true, edge: 32,
     viewport: { width: 393, height: 852 }, deviceScaleFactor: 3,
     file: [25, 22], fileNew: [90, 75], fileSave: [90, 268], add: [208, 22], addText: [218, 317],
-    // Lote A (the tablet layout): the dialog takes the page's height from 44 px higher: its top half 44 px higher
-    panY: 116, panFrom: 320, panTo: 60, panTimes: 6, panV: [200, 700, 300],
-    toFlute: [['slide', 320, 116, 60, 116]],
-    flute: [200, 332],
-    addInstrument: [['slide', 320, 116, 60, 116], ['slide', 320, 116, 60, 116], ['tap', 180, 514], ['slide', 320, 116, 120, 116]],
-    chosenAtEnd: [80, 271, 140, 301],
-    toNext: [['pan', 'end'], ['pan', 'end', 'y']], nextAtEnd: [70, 776], doneAtEnd: [240, 776],
-    page2: [['pan', 'start', 'y'], ['pan', 'start'], ['tap', 130, 296], ['check', 'key popup'],
-      ['slide', 330, 696, 130, 696], ['shot', '04-key-popup-panned'], ['tap', 193, 576], ['tap', 200, 116],
-      ['tap', 150, 497], ['focus', 'title'], ['ime', 'Tablet test'], ['pan', 'end'], ['tap', 200, 501], ['ime', 'Notavia'],
-      ['slide', 60, 116, 320, 116], ['tap', 100, 296], ['check', 'tempo popup'], ['tap', 81, 456], ['tap', 200, 116], ['shot', '04-page2'],
-      ['pan', 'end'], ['pan', 'end', 'y']],
+    nsNarrow: true,
     // The score at the page's width (40 %): its notes are small, the first one at 121, 283; the touch bar two rows
     firstRest: [127, 282], firstNote: [121, 283], playArea: [0, 250, 393, 320], cursorMin: 10, barRows: 2,
     // The dynamic's own popup stays open after the first tap outside: a second one
@@ -179,14 +124,7 @@ const DEVICES = {
 DEVICES.phone360 = {
   ...DEVICES.phone,
   viewport: { width: 360, height: 800 }, deviceScaleFactor: 3,
-  panFrom: 300, panV: [200, 650, 280],
-  toFlute: [['slide', 300, 116, 40, 116]],
-  addInstrument: [['slide', 300, 116, 40, 116], ['slide', 300, 116, 40, 116], ['tap', 180, 514], ['slide', 300, 116, 100, 116]],
-  nextAtEnd: [50, 724], doneAtEnd: [207, 724],
   barY: 665, barY2: 728, barKeys: { C: 33, D: 81, E: 129, F: 177, Esc: 228, Undo: 276, Redo: 324 },
-  // The key signatures' popup is held 52 px higher by the page's lower edge
-  page2: DEVICES.phone.page2.map((step) => (step[0] === 'slide' && step[2] === 696 ? ['slide', 300, 644, 100, 644]
-    : step[0] === 'tap' && step[1] === 193 && step[2] === 576 ? ['tap', 193, 524] : step)),
   // Over the dynamic's own popup (pp p mp mf f ff, which opens over the drawer and whose margin takes a tap at y 500)
   outside: [335, 420], barKey: [20, 665],
   // The Add menu (387 px with its shortcuts) is wider than the page, and its Text submenu (411 px) too: they are
@@ -452,7 +390,6 @@ async function flow(name) {
       else if (kind === 'ime') await s.ime(a[0]);
       else if (kind === 'swipe') await s.swipe([a[0], a[1]], [a[2], a[3]]);
       else if (kind === 'slide') await s.slide([a[0], a[1]], [a[2], a[3]]);
-      else if (kind === 'pan') await pan(a[0] === 'end', a[1] ?? 'x', a[2] ?? null);
       else if (kind === 'shot') await s.shot(a[0]);
       else if (kind === 'dark') {
         // Something drawn where it should be after a pan: [what, region, at least this many dark pixels]
@@ -472,9 +409,6 @@ async function flow(name) {
       }
     }
   };
-  // The dialog moved all the way to one side: swipes, as one may stop short. Sideways ('x', end = all the way
-  // left) or, when the dialog is also lower than it wants (item 4b, a tablet on its side), up and down ('y', end =
-  // all the way up, to its bottom), along the strip d.panX
   // A key of the touch bar: on a narrow screen (item 4b) the bar takes two rows, and the keys of d.bar2 are on the second.
   // Lote A of docs/TABLET.md: where the app logged them ("touch bar keys:", WebTouchBar.qml), read once the score is open
   let keys = null;
@@ -484,21 +418,6 @@ async function flow(name) {
     for (const [k, p] of Object.entries(logged)) keys[k] = await s.onPage(p);
   };
   const barKey = (k) => keys?.[k] ?? [1, 1];
-  // `at` is the strip to swipe along when the default one is covered there (a list would scroll instead)
-  async function pan(toEnd, axis = 'x', at = null) {
-    // Three swipes: on the Android tablet upright the dialog has 952 px to move, more than two swipes give.
-    // A phone (item 4e) has 1203 px to move and shorter swipes: d.panTimes
-    for (let i = 0; i < (d.panTimes ?? 3); i++) {
-      if (axis === 'y') {
-        const [x0, from, to] = d.panV;
-        const x = at ?? x0;
-        await s.swipe(toEnd ? [x, from] : [x, to], toEnd ? [x, to] : [x, from], 600);
-      } else {
-        const y = at ?? d.panY;
-        await s.swipe(toEnd ? [d.panFrom, y] : [d.panTo, y], toEnd ? [d.panTo, y] : [d.panFrom, y], 600);
-      }
-    }
-  }
 
   await s.open();
   check(label('the interface is drawn at 1.5'), s.log.includes('[js] interface scale: 1.5'));
@@ -526,32 +445,103 @@ async function flow(name) {
       `key ${keyH} px, ${JSON.stringify(keys)}`);
   };
 
-  // 1. File > New: the New score dialog
+  // 1. File > New: the New score dialog. Lote B of docs/TABLET.md: on a touch screen it is laid out at the size it
+  // got, its columns one under the other upright (d.nsNarrow) or in two on its side, never moved sideways; where its
+  // controls are comes from the app's log, in logical px ("new score layout:", NewScoreDialog.qml)
   await s.tap(d.file);
   const menu = await s.shot('02-file-menu');
   await s.tap(d.fileNew, 2500);
   let w = await s.windows();
   check(label('File > New, by taps, opens the New score dialog'), w.some((x) => x[4] === 'New score'), JSON.stringify(w));
-  // On a phone (item 4e) the list of instruments is past the dialog's edge: own steps to it
-  await run(d.toFlute ?? []);
-  await s.tap(d.flute, 600);
-  // The Add button: at the end (the iPad), or, on a narrower screen, between the two ends (item 4b): own steps
-  await run(d.addInstrument ?? [['pan', 'end'], ['tap', ...d.addArrowAtEnd]]);
-  const chosen = await s.shot('03-instrument-added');
-  check(label('the dialog, narrower than its content, moves sideways under a finger: the Add button and "Your score" with the Flute'),
-    dark(chosen, d.chosenAtEnd) > 40, `${dark(chosen, d.chosenAtEnd)} dark pixels where the Flute is listed`);
-  await run(d.toNext ?? []);
-  await s.tap(d.nextAtEnd, 1500);
-  if (d.page2) {
-    await run(d.page2);
-  } else {
-    await run(d.page2AtEnd);
-    await pan(false);
-    await run(d.page2AtStart);
-    await s.shot('04-page2');
-    await pan(true);
+  const nsLayout = () => JSON.parse(s.logged('new score layout: ') ?? 'null');
+  const middle = (r) => s.onPage([r[0] + r[2] / 2, r[1] + r[3] / 2]);
+  // Every control of the layout inside the dialog, and the dialog inside the page (no sideways pan); the buttons
+  // inside it from top to bottom too (always in sight)
+  // On a phone (not a tablet: only to see that nothing got worse) the two tabs are wider than the dialog and the
+  // buttons may pass its edge by a few px: there each tab must show at least 60 px, and the slack is 4
+  const TABS = ['instrumentsTab', 'templateTab'];
+  const slack = d.phone ? 4 : 1;
+  const fits = (L) => {
+    if (!L?.dialog) return false;
+    const [dx, dy, dw, dh] = L.dialog;
+    const rects = Object.entries(L).filter(([k, v]) => k !== 'dialog' && Array.isArray(v) && v.length === 4);
+    const inside = ([x, , rw]) => x >= dx - slack && x + rw <= dx + dw + slack;
+    const shows = ([x, , rw]) => Math.min(x + rw, dx + dw) - Math.max(x, dx) >= 60;
+    return dx * 1.5 >= -1 && (dx + dw) * 1.5 <= W + 1
+      && rects.every(([k, r]) => (d.phone && TABS.includes(k) ? shows(r) : inside(r)))
+      && ['cancel', 'done'].every((k) => L[k] && L[k][1] >= dy && L[k][1] + L[k][3] <= dy + dh + 1);
+  };
+  let L = nsLayout();
+  check(label(`New score fits the page, not moved sideways: ${d.nsNarrow ? 'its columns one under the other' : 'two columns'}, Cancel, Next and Done in sight`),
+    L?.page === 1 && L.narrow === Boolean(d.nsNarrow) && L.stacked === Boolean(d.nsNarrow) && fits(L) && Boolean(L.next), JSON.stringify(L));
+  const flute = L?.instrumentRows?.Flute;
+  if (flute) await s.tap(await middle(flute), 600);
+  if (L?.add) await s.tap(await middle(L.add), 1500);
+  L = nsLayout();
+  await s.shot('03-instrument-added');
+  check(label('a tap on the Flute and one on Add: "Your score" lists the Flute'), Boolean(L?.chosenRows?.Flute), JSON.stringify(L?.chosenRows));
+  if (L?.next) await s.tap(await middle(L.next), 1800);
+  L = nsLayout();
+  check(label(`page 2 fits the page too: ${d.nsNarrow ? 'the tiles in a grid of two, the fields in one column' : 'the tiles and the fields in their rows'}`),
+    L?.page === 2 && fits(L) && Boolean(L.back) && L.key[0] < L.time[0] && L.title[0] <= L.composer[0]
+      && (d.nsNarrow ? L.time[1] === L.key[1] && L.tempo[1] > L.key[1] && L.composer[1] > L.title[1]
+        : L.tempo[1] === L.key[1] && L.time[0] < L.tempo[0] && L.composer[1] === L.title[1]), JSON.stringify(L));
+  // A popup closes by a tap outside it: a margin of the dialog the popup doesn't cover (its left, top or right edge;
+  // on a tablet on its side the key signatures' popup covers most of the dialog). The popup's window has a margin
+  // of up to 20 px around what it draws (its shadow and arrow)
+  const outsidePopup = async () => {
+    const p = (await s.windows()).at(-1);
+    const [x, y, wd, h] = L.dialog;
+    for (const point of [[x + 3, y + h / 2], [x + wd / 2, y + 3], [x + wd - 3, y + h / 2]]) {
+      const [cx, cy] = await s.onPage(point);
+      if (cx < p[0] + 20 || cx > p[0] + p[2] - 20 || cy < p[1] + 20 || cy > p[1] + p[3] - 20) {
+        await s.tap([cx, cy], 900);
+        return;
+      }
+    }
+    check(label('a margin of the dialog is left outside the popup, to close it by a tap'), false, JSON.stringify(p));
+  };
+  if (L?.key) {
+    await s.tap(await middle(L.key), 1400);
+    await run([['check', 'key popup']]);
+    const kp = JSON.parse(s.logged('key signature popup: ') ?? 'null');
+    await s.shot('04-key-popup');
+    const dMajor = kp?.cells?.['D major'];
+    check(label('the key signature popup logs its keys, Major and Minor in it'), Boolean(dMajor && kp.major && kp.minor), JSON.stringify(kp));
+    if (dMajor) await s.tap(await middle(dMajor), 900);
+    await outsidePopup();
   }
-  await s.tap(d.doneAtEnd, 4000);
+  if (L?.tempo) {
+    await s.tap(await middle(L.tempo), 1400);
+    await run([['check', 'tempo popup']]);
+    const tp = JSON.parse(s.logged('tempo popup: ') ?? 'null');
+    if (tp?.withTempo) await s.tap(await middle(tp.withTempo), 900);
+    await outsidePopup();
+  }
+  // A text field: its box is the lower 30 of the 60 of the item. Where it is under the visible part of the page (above
+  // the buttons), a finger scrolls the page up first (the page logs its places again when it stops)
+  const field = async (key) => {
+    for (let i = 0; i < 3; i++) {
+      const r = L?.[key];
+      if (!r) return null;
+      const y = r[1] + r[3] - 15;
+      const bottom = L.cancel[1] - 20;
+      if (y <= bottom - 10 && y >= L.dialog[1] + 20) return s.onPage([r[0] + r[2] / 2, y]);
+      const x = L.dialog[0] + L.dialog[2] / 2;
+      const by = Math.min(150, y - bottom + 60);
+      await s.slide(await s.onPage([x, bottom - 10]), await s.onPage([x, bottom - 10 - by]), 1200);
+      L = nsLayout();
+    }
+    return null;
+  };
+  const titleAt = await field('title');
+  if (titleAt) await s.tap(titleAt, 900);
+  await run([['focus', 'title'], ['ime', 'Tablet test']]);
+  const composerAt = await field('composer');
+  if (composerAt) await s.tap(composerAt, 900);
+  await run([['ime', 'Notavia']]);
+  await s.shot('04-page2');
+  if (L?.done) await s.tap(await middle(L.done), 4000);
   w = await s.windows();
   const status = await s.page.locator('#status').textContent();
   check(label('Done creates the score'), w.length === 1 && status === 'Tablet test', `${status}, ${w.length} windows`);
