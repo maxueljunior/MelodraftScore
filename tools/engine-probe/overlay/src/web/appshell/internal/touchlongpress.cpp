@@ -71,6 +71,21 @@ static bool opensMenuOnHold(const QQuickItem* item)
     return false;
 }
 
+// Lote E of docs/TABLET.md (the mixer by a finger): a slider or a dial (the mixer's faders and knobs, Qt Quick
+// Controls' Slider and Dial, with the MouseArea the tag lays over a knob and a fader's handle) is dragged, and a
+// finger that drags one slowly (a fine change, or a pause before moving) stays within a tap's distance for the hold
+// time. A press and hold there is the start of a drag, not a right click: none of them has a menu of its own, and
+// the right click went to what lies under them (with the mixer as a drawer, the dimmed score, which closed it).
+static bool isDragControl(const QQuickItem* item)
+{
+    for (const QQuickItem* it = item; it; it = it->parentItem()) {
+        if (it->inherits("QQuickSlider") || it->inherits("QQuickDial") || it->inherits("QQuickRangeSlider")) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool isScoreView(const QObject* object)
 {
     return object->inherits("mu::notation::AbstractNotationPaintView");
@@ -163,6 +178,11 @@ void TouchLongPress::onHeld()
 
     QQuickWindow* quickWindow = qobject_cast<QQuickWindow*>(window);
     if (!quickWindow) {
+        return;
+    }
+
+    if (isDragControl(topmostItemTaking(quickWindow->contentItem(), position, Qt::AllButtons))) {
+        LOGI() << "press and hold at " << position.x() << ", " << position.y() << ": a slider or a dial, being dragged";
         return;
     }
 

@@ -859,6 +859,18 @@ Item {
 
         color: ui.theme.backgroundPrimaryColor
 
+        //! Lote E of docs/TABLET.md (the mixer by a finger): on a touch screen, a right click (a finger's press and
+        //! hold, TouchLongPress) on the drawer where nothing of it takes one (the Mute and Solo buttons, the empty
+        //! parts) stops here, as on the desktop, where nothing lies under the mixer, instead of going to the dimmed
+        //! score under the drawer, which closed the mixer and opened the score's menu. Under everything else of the
+        //! frame (the tabs keep their menus); left presses go on as before. On a desktop screen nothing of it is made.
+        MouseArea {
+            anchors.fill: parent
+            enabled: root.bottomAsDrawer && typeof (webTouchTarget) !== "undefined" && webTouchTarget > 0
+            visible: enabled
+            acceptedButtons: Qt.RightButton
+        }
+
         SeparatorLine { anchors.top: parent.top }
 
         NavigationSection {
