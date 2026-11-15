@@ -3345,3 +3345,63 @@ To include the large-score note comparison, export it from the app and point the
 MuseScore4.exe -o big.musicxml "C:\Program Files\MuseScore 4\autobotscripts\data\Big_Score.mscz"
 BIG_SCORE_EXPORT=big.musicxml npm test
 ```
+
+## 9. The light version
+
+**Status on 2026-11-15: MuseScore's own engine, built without Qt, opens a score, lays it out and draws it in a browser. Its MusicXML export matches the real app's in 4 of 5 scores line for line, and in the fifth all but 2 of 890 lines match, off in the sixth decimal place. It downloads about a tenth of the prototype's `.wasm` and uses about half the memory with the same long score.** The plan is in `docs/LEVE.md`; the scripts are in `tools/leve/`.
+
+What it is: the notation code of MuseScore Studio 4.7.6 (`src/engraving`, with the MusicXML exporter from `src/importexport/musicxml`), compiled to WebAssembly with Emscripten 4.0.7, with no Qt at all. Text is measured and shaped by FreeType and HarfBuzz inside the engine, at 1200 dpi as Qt does (`tools/leve/engine/levefontprovider.cpp`), so line widths don't depend on the browser. The engine hands back each page as MuseScore's own "draw data" commands, and the page draws them on a canvas (`tools/leve/web/draw.js`). The changes to MuseScore's code are small patches in `tools/leve/engine/patches/`. Today it only opens `.mscz` and `.mscx` and draws: no editing, playback or export in a page yet.
+
+### MusicXML compared with the real app
+
+Method: `node tools/leve/compare-musicxml.mjs --fixtures` opens each score in the light engine, exports MusicXML with MuseScore's exporter, and compares it line by line with the MusicXML that MuseScore Studio 4.7.6 on Windows exported from the same file (kept in `tests/fixtures/`). MusicXML from MuseScore carries the layout: measure widths, system and staff distances, the default-x/default-y of notes, text, slurs and other elements. So a line that differs is a difference in the score as read or in the layout. Only the export date and the platform name are ignored. **[run]**, 2026-11-15:
+
+```
+tests/fixtures/note-input/base.mscz: 0 of 937 lines differ
+tests/fixtures/search-fixture.mscz: 0 of 3618 lines differ
+tests/fixtures/rich-fixture.mscz: 2 of 890 lines differ (2 only in numbers, largest 0.00 tenths)
+232: engine  <slur type="start" bezier-x="11.711475" bezier-y="12.604993" number="1"/>
+     desktop <slur type="start" bezier-x="11.711468" bezier-y="12.60499" number="1"/>
+245: engine  <slur type="stop" number="1" bezier-x="-13.940962" bezier-y="10.084348"/>
+     desktop <slur type="stop" number="1" bezier-x="-13.940956" bezier-y="10.084345"/>
+tests/fixtures/note-input/recorded.mscz: 0 of 2260 lines differ
+tests/fixtures/note-input/tuplets.recorded.mscz: 0 of 2752 lines differ
+```
+
+The two lines are the control points of one slur, apart by less than a hundred-thousandth of a staff space: floating-point rounding, not a different layout.
+
+### Download, time and memory
+
+Script: `node tools/leve/measure.mjs <scores> [--cpu N] [--no-browser]`. It reports the download as a server with Brotli (quality 11) would send it, then runs each score in Node and in headless Chromium (Chrome for Testing 153, a fresh browser each run, served from localhost with no network limit, the processor slowed with `Emulation.setCPUThrottlingRate` as in the prototype's runs). The test page downloads the whole data folder, starts the engine, opens the score, draws page 1 on a canvas and then asks for the draw commands of every other page. Machine: a cloud container with 4 cores of an Intel Xeon at 2.10 GHz and 15 GB, Linux. Memory is the page's renderer process, private pages only (`/proc/<pid>/smaps_rollup`), the closest Linux has to the private bytes in the prototype's table. Scores: `tests/fixtures/canvas/triumph.mscz` (3 pages) and `goldberg.mscz` from MuseScore's `demos/` (119 pages, the same page count as the prototype's `goldberg`). All numbers **[run]**, one run each.
+
+| | Light version | Prototype (see "Load time, memory and key response" and "Smaller download and browser cache") |
+|---|---|---|
+| Engine `.wasm` | 9.2 MB; **1.82 MB with Brotli**, 2.71 MB with gzip; loader 17.6 KB with Brotli | 21.7 MB with Brotli, 32.6 to 32.9 MB with gzip, 104 MB raw |
+| Data the engine reads at start | 9 files, 1.15 MB with Brotli | in the `.wasm` and its data files |
+| Data for the score | `triumph`: 2.1 MB with Brotli (6 files: fonts, `metadata.json`); `goldberg`: 2.45 MB (8 files) | |
+| Whole data folder (not all needed) | 18.95 MB; 6.13 MB with Brotli | |
+| Wasm memory, small score | 23 MB (`triumph`) | 157 MB (`rich-fixture`) |
+| Wasm memory, `goldberg` | **145 MB** | 325 MB |
+| Page process, small score | 189 to 212 MB, 147 to 148 MB after garbage collection | 387 to 416 MB |
+| Page process, `goldberg` | 294 to 302 MB, 244 MB after garbage collection | 558 MB |
+| Ready, CPU ×1 / ×4 | 0.66 to 0.70 s / 2.58 to 2.74 s (no network limit) | 4.1 s (`rich-fixture`, no limit) / 16.1 s (`goldberg`, no network limit) |
+| `goldberg` laid out and page 1 drawn after opening, CPU ×1 / ×4 | 2.47 s / **14.0 s** | ×4: 32.6 s |
+| `goldberg` draw commands of all 119 pages, after opening, CPU ×1 / ×4 | 4.15 s / 22.7 s | |
+| `triumph` page 1 drawn after opening, CPU ×1 / ×4 | 0.47 s / 1.78 s | |
+
+An empty page in the same Chromium has a page process of 22 to 27 MB. In Node (no slowdown, three runs), the engine starts in 0.17 to 0.45 s; `triumph` opens and lays out in 0.18 to 0.23 s, `goldberg` in 1.8 to 2.0 s, and all of `goldberg`'s draw commands take 2.1 to 2.3 s more. `Big_Score.mscz` from MuseScore's `share/autobotscripts/data/` (27 pages, 6 MB) also opens in Node: 0.9 s to lay out, 121 MB of wasm memory.
+
+What the numbers say:
+
+- **The download is twelve times smaller.** 1.82 MB of engine plus 3.3 to 3.6 MB of data for these scores, against 21.7 MB of `.wasm` alone. On the prototype's fast 4G (1.01 MB/s) that is about 5 s instead of about 22 s for the `.wasm` (worked out, not run).
+- **Memory is about half** with the long score (145 against 325 MB of wasm memory, about 300 against 558 MB for the page process), and the small score's wasm memory is a seventh. The page-process numbers come from different systems (Linux here, Windows there), so read them as an order of size.
+- **Starting is quick** because there is no Qt and no QML window: under 1 s, 2.6 to 2.7 s with CPU ×4, against 16 s.
+- The ×4 times are not fully comparable: this is a different processor (a server Xeon against a Ryzen 7 7735HS), and the light page draws one page on a 2D canvas, not the whole app in WebGL.
+
+Not measured or compared:
+
+- **Page positions against the prototype or the real app, element by element.** The MusicXML comparison covers the layout positions MusicXML carries, not every drawn item. The draw commands themselves were checked by eye on one page (L0).
+- **A throttled network, a warm cache and a real phone or tablet.** No network limit was set; the data folder was downloaded whole from localhost.
+- Key response: the light version has no editing yet.
+- Scores other than the five in the MusicXML comparison, which all come from the real app on Windows; `goldberg` was only measured, not compared.
+- The first Chromium run of `measure.mjs` in this session stopped for more than 9 minutes with no output and was killed; the same command ran normally after that. The cause was not found.
