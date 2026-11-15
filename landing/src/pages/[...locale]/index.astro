@@ -31,6 +31,8 @@ const engraving = engravingRaw.replace(/<\?xml[^>]*>\s*/, '').replace(/<!--[\s\S
 const poster = await getImage({ src: playbackPoster, width: 1600, format: 'webp' });
 // The license and the version are names: a narrow line must not break them at a hyphen or a dot.
 const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.7\.6)/);
+// The sticker's small line breaks only at its dot: "sign-up" (and each translation's phrase) stays whole on its line.
+const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
 ---
 
 <Base locale={locale} page="home">
@@ -49,7 +51,7 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
             class="record__still"
             src={appScore}
             widths={[800, 1200, 1800, 2400]}
-            sizes="(max-width: 760px) calc(100vw - 32px), (max-aspect-ratio: 1/1) calc(100vw - 32px), 62vw"
+            sizes="(max-width: 760px) calc(100vw - 32px), (max-aspect-ratio: 1/1) calc(100vw - 32px), (orientation: landscape) and (max-height: 500px) 640px, 62vw"
             formats={['avif', 'webp']}
             alt={home.recordAlt}
             loading="eager"
@@ -151,7 +153,7 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
             ><path d="M2 10h21M15 2.5l8 7.5-8 7.5" fill="none" stroke="currentColor" stroke-width="3.6"></path></svg
           ></span
         >
-        <span class="sticker__note">{dict.cta.stickerNote}</span>
+        <span class="sticker__note">{stickerNote.map((part, i) => (i % 2 ? part : <span class="nowrap">{part}</span>))}</span>
       </a>
     </div>
   </section>
@@ -231,7 +233,7 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
             ><path d="M2 10h21M15 2.5l8 7.5-8 7.5" fill="none" stroke="currentColor" stroke-width="3.6"></path></svg
           ></span
         >
-        <span class="sticker__note">{dict.cta.stickerNote}</span>
+        <span class="sticker__note">{stickerNote.map((part, i) => (i % 2 ? part : <span class="nowrap">{part}</span>))}</span>
       </a>
     </article>
   </div>
@@ -394,8 +396,10 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
     transform: translateY(calc(var(--p) * 32 * var(--u)));
   }
 
+  /* The cover line, the origin note and this notice keep a floor in rem: zoomed in, the drawing shrinks with the
+     screen's CSS width, and without a floor these lines would get smaller the more the visitor zooms. */
   .compat__plays {
-    font-size: calc(34 * var(--u));
+    font-size: max(1.125rem, calc(34 * var(--u)));
     line-height: 1.08;
     font-weight: 800;
     font-stretch: 80%;
@@ -411,7 +415,7 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
   .compat__note {
     margin-top: calc(18 * var(--u));
     max-width: 380px;
-    font-size: max(12px, calc(15 * var(--u)));
+    font-size: max(0.75rem, calc(15 * var(--u)));
     line-height: 1.4;
     color: var(--ink-soft);
   }
@@ -521,7 +525,7 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
   .cover__tag {
     display: block;
     width: calc(560 * var(--u));
-    font-size: calc(38 * var(--u));
+    font-size: max(1.25rem, calc(38 * var(--u)));
     line-height: 1.05;
     font-weight: 700;
     font-stretch: 78%;
@@ -530,7 +534,7 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
 
   .cover__origin {
     min-width: 0;
-    font-size: max(11px, calc(12 * var(--u)));
+    font-size: max(0.6875rem, calc(12 * var(--u)));
     line-height: 1.4;
     color: var(--on-teal-soft);
   }
@@ -685,8 +689,10 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
     will-change: transform;
   }
 
-  /* ---------- Narrow and portrait screens: the jacket on top, the app sliding out from under it ---------- */
-  @media (max-aspect-ratio: 1/1), (max-width: 760px) {
+  /* ---------- Narrow and portrait screens: the jacket on top, the app sliding out from under it ----------
+     Also a short landscape screen (a phone on its side, a laptop zoomed to 200%), which the "still" rule further
+     down lays out in the page's flow. */
+  @media (max-aspect-ratio: 1/1), (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
     .pull {
       --m: calc(min(100vw, 46.21svh) / 390);
       --cover-h: calc(600 * var(--m));
@@ -747,12 +753,12 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
     }
 
     .compat__plays {
-      font-size: calc(24 * var(--m));
+      font-size: max(1.125rem, calc(24 * var(--m)));
     }
 
     .compat__note {
       margin-top: calc(8 * var(--m));
-      font-size: max(12px, calc(12.5 * var(--m)));
+      font-size: max(0.75rem, calc(12.5 * var(--m)));
     }
 
     .cover-wrap {
@@ -819,12 +825,12 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
 
     .cover__tag {
       width: 100%;
-      font-size: calc(28 * var(--m));
+      font-size: max(1.25rem, calc(28 * var(--m)));
     }
 
     .cover__origin {
       width: calc(196 * var(--m));
-      font-size: max(11px, calc(10.5 * var(--m)));
+      font-size: max(0.6875rem, calc(10.5 * var(--m)));
     }
 
     /* Here the jacket slides up, so its foot stays whole and needs no spine. */
@@ -838,9 +844,10 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
       display: none;
     }
 
-    /* The menu and the languages, in the jacket's top band. */
+    /* The menu and the languages, in the jacket's top band. The band ends before the menu's label, which has a
+       floor in px (--menu-size): on a small drawing 96 design pixels would no longer clear it. */
     .cover__top {
-      right: calc(96 * var(--m));
+      right: max(calc(96 * var(--m)), calc(12 * var(--m) + 84px));
     }
 
     /* Centred on the top band's line (its middle sits at 32 design pixels) and sized with it, so on a tablet the
@@ -947,6 +954,145 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
       left: calc((100vw - var(--rec-w)) / 2);
       top: calc(var(--cover-h) + 160 * var(--m));
       width: var(--rec-w);
+    }
+  }
+
+  /* ---------- Still: a short screen ----------
+     A phone on its side, a laptop zoomed to 200% or more, or a narrow screen too short for the jacket: the drawing
+     tied to the screen's height would leave a jacket a few hundred pixels tall with its words cut off. Here nothing
+     slides. The page is laid out in its flow, the drawing is sized by the width (never past the 390 it is drawn at),
+     and the jacket grows until its words fit. The app is already out under it, and the clip waits for a press.
+     The script reads the same query (STILL). */
+  @media (orientation: landscape) and (max-height: 500px), (max-width: 760px) and (max-height: 600px), (max-width: 320px) {
+    .pull {
+      --m: calc(min(100vw, 390px) / 390);
+      /* The sticker keeps a floor too, so its small line (11px at the least) stays inside the disc. */
+      --sticker-d: max(calc(156 * var(--m)), 9rem);
+      --p: 0;
+      height: auto;
+    }
+
+    .stage {
+      position: relative;
+      height: auto;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      padding-bottom: calc(48 * var(--m));
+    }
+
+    .sleeve,
+    .compat {
+      display: contents;
+    }
+
+    .cover-wrap {
+      grid-area: 1 / 1;
+      position: relative;
+      width: auto;
+      height: auto;
+      transform: none;
+    }
+
+    /* The words in the flow, under the wordmark: a longer line or a larger text size makes the jacket taller, and
+       the notch and the sticker move down with its foot. */
+    .cover {
+      position: relative;
+      min-height: var(--cover-h);
+      padding: calc(398 * var(--m)) calc(16 * var(--m)) calc(var(--sticker-d) / 2 + 18 * var(--m));
+    }
+
+    .cover__words {
+      --words-gap: calc(16 * var(--m));
+      position: relative;
+      left: auto;
+      top: auto;
+      width: auto;
+      max-width: max(calc(320 * var(--m)), 18rem);
+      height: auto;
+    }
+
+    .cover__origin {
+      width: auto;
+    }
+
+    .cover__edition {
+      display: none;
+    }
+
+    .notch-paper {
+      grid-area: 1 / 1;
+      align-self: end;
+      position: relative;
+      left: auto;
+      top: auto;
+      margin-left: calc(34% - 34 * var(--m) - 1px);
+      transform: none;
+    }
+
+    .notch {
+      display: none;
+    }
+
+    .sticker {
+      --d: var(--sticker-d);
+      grid-area: 1 / 1;
+      align-self: end;
+      justify-self: end;
+      position: relative;
+      left: auto;
+      top: auto;
+      margin: 0 calc(16 * var(--m)) calc(var(--sticker-d) / -2) 0;
+      transform: rotate(-9deg);
+      z-index: 5;
+    }
+
+    /* Under the jacket: the phone notice, the app, and the download note, on the jacket's own left margin. */
+    .compat__plays,
+    .record,
+    .compat__note {
+      grid-column: 1;
+      margin-inline: calc(16 * var(--m));
+    }
+
+    .compat__plays {
+      grid-row: 2;
+      max-width: 24em;
+      margin-top: calc(var(--sticker-d) / 2 + 14 * var(--m));
+    }
+
+    .record {
+      grid-row: 3;
+      position: relative;
+      left: auto;
+      top: auto;
+      width: min(calc(100% - 32 * var(--m)), calc(640 * var(--m)));
+      margin-top: calc(24 * var(--m));
+      z-index: 1;
+      transform: none;
+      box-shadow: 0 10px 24px rgb(11 18 17 / 0.22);
+    }
+
+    .compat__note {
+      grid-row: 4;
+      position: static;
+      margin-top: calc(16 * var(--m));
+    }
+
+    /* Wide enough (a phone on its side, a laptop at 200%): the words beside the wordmark instead of under it, so the
+       line and the origin note are on the first screen and the jacket is less tall. */
+    @media (min-width: 620px) {
+      .cover {
+        min-height: calc(420 * var(--m));
+        padding-top: calc(150 * var(--m));
+        padding-left: calc(350 * var(--m));
+      }
+    }
+  }
+
+  /* A very narrow band (a phone at 200%): the catalogue number gives way to the name and the menu. */
+  @media (max-width: 300px) {
+    .cover__cat {
+      display: none;
     }
   }
 
@@ -1329,9 +1475,9 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
   }
 
   /* The compact menu's label is wider in Japanese: the cover's top band leaves it more room. */
-  @media (max-aspect-ratio: 1/1), (max-width: 760px) {
+  @media (max-aspect-ratio: 1/1), (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
     .cover__top:lang(ja) {
-      right: calc(112 * var(--m));
+      right: max(calc(112 * var(--m)), calc(12 * var(--m) + 100px));
     }
   }
 </style>
@@ -1352,6 +1498,11 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
 
   if (pull && record && video && toggle && toggleLabel && controls && sound && soundLabel && notch) {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    // The "still" layout of a short screen (the CSS rule of that name): nothing slides there, the app is already out
+    // and the clip waits for a press, as with reduced motion.
+    const STILL = '(orientation: landscape) and (max-height: 500px), (max-width: 760px) and (max-height: 600px), (max-width: 320px)';
+    const stillScreen = window.matchMedia(STILL);
+    const still = () => reduce.matches || stillScreen.matches;
     const STIFFNESS = 70;
     const DAMPING = 2 * Math.sqrt(STIFFNESS);
     let x = 0;
@@ -1403,7 +1554,7 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
       out = next;
       record.classList.toggle('is-out', out);
       controls.hidden = !out;
-      if (out && !userPaused && !reduce.matches) play();
+      if (out && !userPaused && !still()) play();
       if (!out && !video.paused) {
         video.pause();
         setPlaying(false);
@@ -1434,7 +1585,7 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
     };
 
     const kick = () => {
-      if (reduce.matches || raf) return;
+      if (still() || raf) return;
       last = performance.now();
       raf = requestAnimationFrame(frame);
     };
@@ -1443,12 +1594,12 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
       latch = on ? 1 : 0;
       notch.setAttribute('aria-pressed', String(on));
       pull.classList.toggle('is-pulled', on);
-      if (reduce.matches) return;
+      if (still()) return;
       kick();
     };
 
     const settle = () => {
-      if (reduce.matches) {
+      if (still()) {
         cancelAnimationFrame(raf);
         raf = 0;
         x = 1;
@@ -1522,6 +1673,7 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
     window.addEventListener('scroll', kick, { passive: true });
     window.addEventListener('resize', kick);
     reduce.addEventListener('change', settle);
+    stillScreen.addEventListener('change', settle);
     settle();
   }
 </script>
