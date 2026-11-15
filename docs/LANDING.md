@@ -6,7 +6,7 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 ## Próxima tarefa
 
-**L11** (com o usuário).
+**L10b** (sozinha). Depois, **L11** (com o usuário), que espera o domínio e o ID do Analytics (o usuário ainda não tem, em 2026-11-15).
 
 ## Decisões do usuário (2026-11-14)
 
@@ -27,6 +27,7 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 - **O botão principal no celular (resposta do usuário em 2026-11-14, na L5): "Abrir com aviso".** O adesivo abre o app também no celular, e logo abaixo dele fica a frase de que o app funciona em computador e tablet e no celular ainda não. Sem "enviar o link para mim" e sem "abrir mesmo assim".
 - **Versão mais otimizada (L2):** o usuário perguntou se cabe dizer que há uma em andamento. Resposta dada: sim, em uma linha discreta abaixo da primeira tela, como trabalho em andamento, sem data e sem promessa.
 - **Japonês no Windows (resposta do usuário em 2026-11-15, na L9): "Aceitar como está".** Os títulos em japonês ficam na fonte do sistema (Yu Gothic Bold no Windows, mais leve); sem fonte japonesa própria. Pode ser revisto depois de a landing ir ao ar.
+- **Antes da L11 (respostas do usuário em 2026-11-15):** quer uma página 404 no estilo da landing. Domínio e ID do Analytics ainda não existem: ficam para depois, e a L11 espera. Contato da página `privacy`: **Maxuel Vieira Tobá Junior**, `maxueltstz@hotmail.com` (dado pelo usuário para aparecer na página).
 - **Contexto longo:** como no `/orquestrar`. Quando a conversa do orquestrador estiver grande, ele termina a tarefa em andamento e pede `/clear` e depois `/landing`.
 
 ## Regras fixas
@@ -60,7 +61,8 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 - **L8, sozinha.** Os seis idiomas, em `src/i18n/`. *Conferir:* o build passa (chaves completas); capturas em 1440 e 390 px de cada idioma, sem texto estourado (alemão, japonês e chinês principalmente).
 - **L9, sozinha.** `impeccable detect --json`, o revisor `impeccable-finish-reviewer`, as correções, e o `impeccable-documenter` grava `DESIGN.md` e `.impeccable/design.json`. Lighthouse em inglês e em uma traduzida. *Conferir:* veredito `ship`.
 - **L10, sozinha.** `landing/Dockerfile` (build em Node com `npm run build:release`, que para sem `SITE_URL`/`PUBLIC_APP_URL` reais: é o que fecha a correção 3 da L9; servidor estático com Brotli/gzip e cache longo), `landing/deploy-coolify.mjs` no molde de `tools/engine-probe/deploy-coolify.mjs`, lendo `~/.config/notavia/coolify-landing.env`, e a seção da landing em `docs/COOLIFY.md`. Não publica. Conferir se o servidor guarda registros de acesso (endereço, hora, página); se guardar, dizer isso na página `privacy` (`privacy.rest` nos sete idiomas). *Conferir:* a imagem sobe aqui e responde 200 com Brotli.
-- **L11, com o usuário.** Ele informa o domínio, o DNS e o ID do Analytics (e, se quiser, um contato para a página `privacy`, que hoje não diz quem responde pelo site); troca o domínio do app para `app.…` no Coolify (e o `SITE_URL` de `~/.config/notavia/coolify.env`); cria o recurso da landing. Cria `~/.config/notavia/coolify-landing.env` e confere em Servers → Proxy que o Traefik não tem `--accesslog` (ver `docs/COOLIFY.md`, "Landing page"). Publicar, conferir de fora, e ele envia o sitemap no Search Console e no Bing.
+- **L10b, sozinha.** Página 404 no mundo da landing ("A capa do disco"), nos sete idiomas, com o caminho de volta à página principal e ao app, `noindex` e fora do sitemap; o Caddy da L10 passa a servi-la com status 404 (escolher o idioma pelo prefixo do endereço, se der; senão, inglês). E o contato do responsável na página `privacy`, nas duas versões e nos sete idiomas: o nome e o e-mail de "Decisões do usuário" (link `mailto:`). *Conferir:* `npm run build`, `check:seo` (a 404 sem canonical/hreflang errados e fora do sitemap), `check:notices`, `impeccable detect`, capturas em 1440 e 390 de três idiomas, e a imagem Docker respondendo 404 com a página (Brotli) num endereço que não existe.
+- **L11, com o usuário.** Ele informa o domínio, o DNS e o ID do Analytics; troca o domínio do app para `app.…` no Coolify (e o `SITE_URL` de `~/.config/notavia/coolify.env`); cria o recurso da landing. Cria `~/.config/notavia/coolify-landing.env` e confere em Servers → Proxy que o Traefik não tem `--accesslog` (ver `docs/COOLIFY.md`, "Landing page"). Publicar, conferir de fora, e ele envia o sitemap no Search Console e no Bing.
 
 ## Relatório do agente
 
