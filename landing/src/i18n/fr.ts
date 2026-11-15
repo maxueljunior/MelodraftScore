@@ -46,11 +46,13 @@ export default {
     },
     recordAlt:
       'Notavia dans un onglet du navigateur avec l’« Ode à la joie » ouverte : les menus, la barre de saisie des notes, les palettes et la partition gravée, avec la première note sélectionnée.',
-    videoLabel: 'Notavia joue l’« Ode à la joie » : le curseur de lecture parcourt les cinq premières mesures. Sans son.',
+    videoLabel: 'Notavia joue l’« Ode à la joie » : le curseur de lecture parcourt les cinq premières mesures.',
     ogImageAlt:
       'La pochette de Notavia : la pochette bleu-vert d’un disque avec le nom et une partition, la vraie application qui en sort, et une pastille jaune Ouvrir Notavia.',
     play: 'Lire l’extrait',
     pause: 'Mettre l’extrait en pause',
+    soundOn: 'Activer le son',
+    soundOff: 'Couper le son',
     sides: {
       heading: 'Ce qu’il fait',
       intro: 'Le même programme que l’application de bureau : les mêmes menus, la même gravure, les mêmes fichiers.',

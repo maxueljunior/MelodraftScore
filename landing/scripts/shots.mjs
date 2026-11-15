@@ -2,7 +2,10 @@
 // Expects `npm run preview` (port 4321) running in landing/. Run from the repository root:
 //   node landing/scripts/shots.mjs [base url] [out dir] [locale path, e.g. "/" or "/pt-br/"]
 // Writes, per viewport: <name>.png (full page from the top), <name>-rest.png (the first screen, the app in the
-// sleeve), <name>-out.png (the first screen with the app pulled out), and <name>-reduced.png (prefers-reduced-motion).
+// sleeve), <name>-out.png (the first screen with the app pulled out), <name>-sound.png (the same with the sound
+// turned on), and <name>-reduced.png (prefers-reduced-motion). It also presses the sound button and checks that the
+// clip then plays with its sound (not muted, volume above 0, time running), and that with reduced motion the
+// button turns the sound on without starting the clip.
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -23,7 +26,8 @@ const VIEWPORTS = [
 
 const settle = (page) => page.waitForTimeout(1600);
 
-// Headless Chrome on this machine fails hardware video decode (PIPELINE_ERROR_DECODE); software decode plays.
+// No --disable-accelerated-video-decode: forcing software decoding here is what hid the WebM that hardware decoding
+// could not play (docs/LANDING.md, the fix after L10b).
 const browser = await chromium.launch({
   channel: 'chrome',
   headless: true,
@@ -64,6 +68,30 @@ for (const vp of VIEWPORTS) {
   console.log(vp.name, JSON.stringify(state));
   await page.screenshot({ path: join(out, `${vp.name}-out.png`) });
 
+  // The sound: off at first; one press turns it on while the clip keeps playing; a second press turns it off.
+  const soundState = () =>
+    page.evaluate(() => {
+      const v = document.querySelector('[data-video]');
+      const b = document.querySelector('[data-sound]');
+      return { muted: v.muted, volume: v.volume, time: v.currentTime, duration: v.duration, paused: v.paused, pressed: b.getAttribute('aria-pressed'), label: b.textContent.trim() };
+    });
+  const before = await soundState();
+  await page.click('[data-sound]');
+  const pressed = await soundState();
+  // (Chrome starts the clip's audio output on the press, which holds the picture a moment, ~0.4 s here)
+  await page.waitForTimeout(2500);
+  const later = await soundState();
+  const ran = (later.time - pressed.time + later.duration) % later.duration;
+  await page.screenshot({ path: join(out, `${vp.name}-sound.png`) });
+  await page.click('[data-sound]');
+  const off = await soundState();
+  console.log(vp.name, 'sound', JSON.stringify({ before, pressed, later, off }));
+  if (!before.muted || before.pressed !== 'false') problems.push(`${vp.name}: the clip did not start muted`);
+  if (pressed.muted || !(pressed.volume > 0) || pressed.pressed !== 'true' || pressed.label === before.label)
+    problems.push(`${vp.name}: the sound button did not turn the sound on`);
+  if (later.paused || !(ran > 0.8) || later.muted) problems.push(`${vp.name}: the clip did not play on with its sound`);
+  if (!off.muted || off.pressed !== 'false' || off.label !== before.label) problems.push(`${vp.name}: the second press did not turn the sound off`);
+
   // Full page from the top, with the app back in the sleeve.
   await page.evaluate(() => window.scrollTo(0, 0));
   await settle(page);
@@ -82,6 +110,14 @@ for (const vp of VIEWPORTS) {
   await rpage.evaluate(() => document.fonts.ready);
   await rpage.waitForTimeout(500);
   await rpage.screenshot({ path: join(out, `${vp.name}-reduced.png`) });
+  // With reduced motion nothing plays by itself, and turning the sound on does not start the clip either
+  await rpage.click('[data-sound]');
+  await rpage.waitForTimeout(600);
+  const still = await rpage.evaluate(() => {
+    const v = document.querySelector('[data-video]');
+    return { paused: v.paused, time: v.currentTime, muted: v.muted };
+  });
+  if (!still.paused || still.time > 0 || still.muted) problems.push(`${vp.name}: with reduced motion, ${JSON.stringify(still)}`);
   await reduced.close();
 }
 

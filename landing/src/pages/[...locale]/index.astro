@@ -67,15 +67,29 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
           >
             <source src={playbackMp4} type="video/mp4" />
           </video>
-          <button class="record__toggle" type="button" data-toggle aria-pressed="false" hidden>
-            <svg class="record__icon record__icon--play" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <path d="M4 2.5v11l9.5-5.5z" fill="currentColor"></path>
-            </svg>
-            <svg class="record__icon record__icon--pause" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <path d="M3.5 2.5h3.2v11H3.5zM9.3 2.5h3.2v11H9.3z" fill="currentColor"></path>
-            </svg>
-            <span data-toggle-label data-play={home.play} data-pause={home.pause}>{home.play}</span>
-          </button>
+          <div class="record__controls" data-controls hidden>
+            <!-- The clip starts muted (browsers only let a page play sound after a press); this is that press. -->
+            <button class="record__button record__sound" type="button" data-sound aria-pressed="false">
+              <svg class="record__icon record__icon--sound-on" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <path d="M1.5 5.8h3L8.6 2.5v11L4.5 10.2h-3z" fill="currentColor"></path>
+                <path d="M11 5.6a3.4 3.4 0 0 1 0 4.8M12.9 3.6a6.2 6.2 0 0 1 0 8.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path>
+              </svg>
+              <svg class="record__icon record__icon--sound-off" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <path d="M1.5 5.8h3L8.6 2.5v11L4.5 10.2h-3z" fill="currentColor"></path>
+                <path d="M11 6l3.6 4M14.6 6L11 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path>
+              </svg>
+              <span data-sound-label data-on={home.soundOn} data-off={home.soundOff}>{home.soundOn}</span>
+            </button>
+            <button class="record__button record__toggle" type="button" data-toggle aria-pressed="false">
+              <svg class="record__icon record__icon--play" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <path d="M4 2.5v11l9.5-5.5z" fill="currentColor"></path>
+              </svg>
+              <svg class="record__icon record__icon--pause" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <path d="M3.5 2.5h3.2v11H3.5zM9.3 2.5h3.2v11H9.3z" fill="currentColor"></path>
+              </svg>
+              <span data-toggle-label data-play={home.play} data-pause={home.pause}>{home.play}</span>
+            </button>
+          </div>
         </figure>
 
         <div class="compat">
@@ -301,10 +315,31 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
     opacity: 1;
   }
 
-  .record__toggle {
+  /* The clip's two controls, sound and play/pause, in the corner; a long translation on a phone wraps the pair
+     onto two lines rather than running off the record. */
+  .record__controls {
     position: absolute;
     right: 12px;
     bottom: 12px;
+    left: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px 8px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.4s var(--ease-card);
+  }
+
+  .record__controls[hidden] {
+    display: none;
+  }
+
+  .record.is-out .record__controls {
+    opacity: 1;
+  }
+
+  .record__button {
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -318,12 +353,7 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
     font-size: 14px;
     font-weight: 700;
     cursor: pointer;
-    opacity: 0;
-    transition: opacity 0.4s var(--ease-card);
-  }
-
-  .record.is-out .record__toggle {
-    opacity: 1;
+    pointer-events: auto;
   }
 
   /* Pulled out by the notch: the jacket is what slides it home, so it reads as clickable. */
@@ -331,20 +361,26 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
     cursor: pointer;
   }
 
-  .record__toggle:hover {
-    background: var(--teal-deep);
+  /* Only where there is a pointer that hovers: on a touch screen the tapped button would keep the hover color. */
+  @media (hover: hover) {
+    .record__button:hover {
+      background: var(--teal-deep);
+    }
   }
 
-  .record__toggle:focus-visible {
+  .record__button:focus-visible {
     outline-color: var(--yellow);
   }
 
   .record__icon--pause,
-  .record__toggle[aria-pressed='true'] .record__icon--play {
+  .record__toggle[aria-pressed='true'] .record__icon--play,
+  .record__icon--sound-off,
+  .record__sound[aria-pressed='true'] .record__icon--sound-on {
     display: none;
   }
 
-  .record__toggle[aria-pressed='true'] .record__icon--pause {
+  .record__toggle[aria-pressed='true'] .record__icon--pause,
+  .record__sound[aria-pressed='true'] .record__icon--sound-off {
     display: block;
   }
 
@@ -691,9 +727,13 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
       scale: 1;
     }
 
-    .record__toggle {
+    .record__controls {
       right: 8px;
       bottom: 8px;
+      left: 8px;
+    }
+
+    .record__button {
       min-height: 36px;
       padding: 6px 12px;
       font-size: 13px;
@@ -875,7 +915,7 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
     .sticker:hover,
     .record :global(img),
     .record__video,
-    .record__toggle {
+    .record__controls {
       transition: none;
     }
   }
@@ -1305,9 +1345,12 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
   const video = document.querySelector<HTMLVideoElement>('[data-video]');
   const toggle = document.querySelector<HTMLButtonElement>('[data-toggle]');
   const toggleLabel = document.querySelector<HTMLElement>('[data-toggle-label]');
+  const controls = document.querySelector<HTMLElement>('[data-controls]');
+  const sound = document.querySelector<HTMLButtonElement>('[data-sound]');
+  const soundLabel = document.querySelector<HTMLElement>('[data-sound-label]');
   const notch = document.querySelector<HTMLButtonElement>('[data-notch]');
 
-  if (pull && record && video && toggle && toggleLabel && notch) {
+  if (pull && record && video && toggle && toggleLabel && controls && sound && soundLabel && notch) {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
     const STIFFNESS = 70;
     const DAMPING = 2 * Math.sqrt(STIFFNESS);
@@ -1332,11 +1375,26 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
       toggleLabel.textContent = (playing ? toggleLabel.dataset.pause : toggleLabel.dataset.play) ?? '';
     };
 
+    // The sound button says what it will do, like the play button; its pressed state is "sound on".
+    const showSound = () => {
+      const on = !video.muted && video.volume > 0;
+      sound.setAttribute('aria-pressed', String(on));
+      soundLabel.textContent = (on ? soundLabel.dataset.off : soundLabel.dataset.on) ?? '';
+    };
+
     const play = () => {
       video.preload = 'auto';
       video.play().then(
         () => setPlaying(true),
-        () => setPlaying(false),
+        (error: unknown) => {
+          // A browser that will not start the clip with its sound on without a fresh press starts it muted.
+          if (!video.muted && error instanceof DOMException && error.name === 'NotAllowedError') {
+            video.muted = true;
+            play();
+            return;
+          }
+          setPlaying(false);
+        },
       );
     };
 
@@ -1344,7 +1402,7 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
       if (next === out) return;
       out = next;
       record.classList.toggle('is-out', out);
-      toggle.hidden = !out;
+      controls.hidden = !out;
       if (out && !userPaused && !reduce.matches) play();
       if (!out && !video.paused) {
         video.pause();
@@ -1450,6 +1508,15 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
         video.pause();
         setPlaying(false);
       }
+    });
+
+    // Sound on or off; it does not start the clip (with reduced motion nothing plays until the play button).
+    video.addEventListener('volumechange', showSound);
+    sound.addEventListener('click', () => {
+      const on = sound.getAttribute('aria-pressed') !== 'true';
+      if (on && video.volume === 0) video.volume = 1;
+      video.muted = !on;
+      showSound();
     });
 
     window.addEventListener('scroll', kick, { passive: true });

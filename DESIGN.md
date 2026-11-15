@@ -282,7 +282,7 @@ The only call to action, a round yellow sticker. Three lines stacked and centred
 Flat teal card, 59vw wide (full width and 600 design px tall when narrow). Top band: the app icon (white rounded square, teal N), "NOTAVIA" spaced, and the catalogue band "NTV 4.7.6 · FREE EDITION" at the right (the edition hides under 560px). Under everything, the app's real engraving huge in teal-ink. Over it, the ink wordmark. At the foot, the tagline `h1` and the origin note as one flex block, so a longer translation pushes the note down. As the jacket slides aside, tagline, note and band fade (`1 - 3p`) and a vertical spine prints in (`3p - 2`).
 
 ### The Inner Sleeve and the Record
-The paper behind the jacket. The record is the real app: an AVIF/WebP still with the first note selected, crossfading (0.6s) to a muted looping video once pulled out. A pill play/pause control (ink on paper, 40px, hover deep teal, yellow focus ring) appears only when out. On narrow screens the image is cropped (scale 1.35 from bottom right) to the staves while under the jacket, and shows whole once out. Under it, the compatibility notice: "Plays on desktop and tablet." in ink, "Phones: not yet." in faded black, and the download note.
+The paper behind the jacket. The record is the real app: an AVIF/WebP still with the first note selected, crossfading (0.6s) to a looping video once pulled out; the video has the app's own sound of the same bars and always starts muted. Two pill controls side by side in the corner, sound on/off and play/pause (ink on paper, 40px, hover deep teal only where the pointer hovers, yellow focus ring, `aria-pressed`, the label saying what the press will do), appear only when out; a long translation on a phone wraps the pair onto two lines. The sound control never starts the clip. On narrow screens the image is cropped (scale 1.35 from bottom right) to the staves while under the jacket, and shows whole once out. Under it, the compatibility notice: "Plays on desktop and tablet." in ink, "Phones: not yet." in faded black, and the download note.
 
 ### Thumb Notch
 A transparent circular button over the notch, `cursor: grab`, labelled for screen readers; mouse hover or press latches the pull. Focus: 3px yellow outline inset. Hidden in reduced motion.
@@ -334,7 +334,7 @@ Selection is ink on yellow (also inside the footer). Focus is a 3px ink outline 
 - **Don't** add eyebrows or kickers above headings; the only small text over a heading is a record part with its own job (the catalogue band, the side label).
 - **Don't** use cards as layout structure (rows of equal feature cards, grids of tiles); content is listed and ruled.
 - **Don't** show MuseScore as a logo, a mark or in a title; it appears only in text, to say where the code comes from.
-- **Don't** add a second typeface, a third ink, gradients, or icon glyphs; the only icons are the app icon, the sticker arrow, the caret and the play/pause shapes, all inline SVG.
+- **Don't** add a second typeface, a third ink, gradients, or icon glyphs; the only icons are the app icon, the sticker arrow, the caret, the play/pause shapes and the speaker (with waves, or crossed out), all inline SVG.
 - **Don't** put the app in a browser-frame mockup, or use a centred headline with two buttons.
 - **Don't** use hard offset shadows, glows or glass.
 - **Don't** let the cover's teal-ink engraving become a fill or text color.

@@ -49,11 +49,13 @@ const en = {
     },
     recordAlt:
       'Notavia in a browser tab with “Ode to Joy” open: the menus, the note input toolbar, the palettes and the engraved score, with the first note selected.',
-    videoLabel: 'Notavia playing “Ode to Joy”: the playback cursor runs over the first five bars. No sound.',
+    videoLabel: 'Notavia playing “Ode to Joy”: the playback cursor runs over the first five bars.',
     ogImageAlt:
       'The Notavia cover: a teal LP jacket printed with the name and a score, the real app sliding out of it, and a yellow Open Notavia sticker.',
     play: 'Play the clip',
     pause: 'Pause the clip',
+    soundOn: 'Turn sound on',
+    soundOff: 'Turn sound off',
     sides: {
       heading: 'What it does',
       intro: 'The same program as the desktop app: the same menus, the same engraving, the same files.',
