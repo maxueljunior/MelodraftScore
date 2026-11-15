@@ -11,17 +11,16 @@
 #include <string>
 
 #include "global/modularity/ioc.h"
+#include "global/io/buffer.h"
 #include "global/io/path.h"
 
 #include "draw/bufferedpaintprovider.h"
 #include "draw/painter.h"
 #include "draw/utils/drawdatajson.h"
-#include "draw/internal/fontprovider.h"
 #include "draw/internal/fontsdatabase.h"
-#include "draw/internal/fontsengine.h"
 
 #include "engraving/engravingmodule.h"
-#include "engraving/compat/scoreaccess.h"
+#include "engraving/engravingproject.h"
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/page.h"
 #include "engraving/infrastructure/localfileinfoprovider.h"
@@ -30,11 +29,15 @@
 #include "engraving/infrastructure/smufl.h"
 #include "engraving/internal/engravingfontsprovider.h"
 #include "engraving/rendering/iscorerenderer.h"
-#include "engraving/rw/mscloader.h"
 #include "engraving/style/defaultstyle.h"
 #include "engraving/dom/stafftype.h"
 
+#include "importexport/musicxml/internal/export/exportmusicxml.h"
+
+#include "leveapplication.h"
 #include "leveconfiguration.h"
+#include "levefontprovider.h"
+#include "levemusicxmlconfiguration.h"
 #include "posixfilesystem.h"
 
 using namespace muse;
@@ -45,8 +48,9 @@ static const std::string MODULE = "leve";
 
 static std::shared_ptr<leve::LeveConfiguration> s_configuration;
 static std::shared_ptr<EngravingFontsProvider> s_engravingFonts;
-static std::shared_ptr<FontsEngine> s_fontsEngine;
+static std::shared_ptr<leve::LeveFontProvider> s_fontProvider;
 static EngravingModule* s_engravingModule = nullptr;
+static std::shared_ptr<EngravingProject> s_project;
 static MasterScore* s_score = nullptr;
 
 //! The same fonts, in the same order, as EngravingModule::onInit registers in the desktop app.
@@ -97,8 +101,9 @@ static void initFonts()
     fdb->setDefaultFont(Font::Type::MusicSymbol, FontDataKey(u"Bravura"));
     s_engravingFonts->setFallbackFont("Bravura");
 
+    //! No loadAllFonts(), which the desktop calls here: each music font is read when a score first asks for it
+    //! (EngravingFontsProvider::fontByName), so a page only has to download the fonts of the score it shows.
     Smufl::init();
-    s_engravingFonts->loadAllFonts();
 }
 
 extern "C" {
@@ -112,12 +117,12 @@ int leve_init()
     modularity::ModulesIoC* ioc = modularity::globalIoc();
 
     ioc->registerExport<io::IFileSystem>(MODULE, new leve::PosixFileSystem());
+    ioc->registerExport<IApplication>(MODULE, new leve::LeveApplication());
+    ioc->registerExport<mu::iex::musicxml::IMusicXmlConfiguration>(MODULE, new leve::LeveMusicXmlConfiguration());
 
-    s_fontsEngine = std::make_shared<FontsEngine>(nullptr);
+    s_fontProvider = std::make_shared<leve::LeveFontProvider>();
     ioc->registerExport<IFontsDatabase>(MODULE, new FontsDatabase());
-    ioc->registerExport<IFontsEngine>(MODULE, s_fontsEngine);
-    ioc->registerExport<IFontProvider>(MODULE, new FontProvider(nullptr));
-    s_fontsEngine->init();
+    ioc->registerExport<IFontProvider>(MODULE, s_fontProvider);
 
     s_configuration = std::make_shared<leve::LeveConfiguration>();
     s_engravingFonts = std::make_shared<EngravingFontsProvider>(nullptr);
@@ -140,10 +145,13 @@ int leve_init()
 }
 
 //! Opens and lays out a .mscz or .mscx file. Returns 1 on success.
+//! The steps are the desktop app's (NotationProject::doLoad): read the file, then EngravingProject::setupMasterScore,
+//! which connects ties, builds the spacing table and lays the score out. It does not apply the style
+//! migration the desktop offers for scores from before version 4.
 int leve_open(const char* path)
 {
-    delete s_score;
     s_score = nullptr;
+    s_project = nullptr;
 
     io::path_t filePath(path);
     std::string suffix = io::suffix(filePath);
@@ -151,8 +159,8 @@ int leve_open(const char* path)
         return 0;
     }
 
-    MasterScore* score = compat::ScoreAccess::createMasterScoreWithBaseStyle(nullptr);
-    score->setFileInfoProvider(std::make_shared<LocalFileInfoProvider>(filePath));
+    std::shared_ptr<EngravingProject> project = EngravingProject::create(nullptr);
+    project->setFileInfoProvider(std::make_shared<LocalFileInfoProvider>(filePath));
 
     MscReader::Params params;
     params.filePath = filePath;
@@ -160,19 +168,18 @@ int leve_open(const char* path)
 
     MscReader reader(params);
     if (!reader.open()) {
-        delete score;
         return 0;
     }
 
-    MscLoader loader;
-    Ret ret = loader.loadMscz(score, reader, nullptr, true);
-    if (!ret) {
-        delete score;
+    //! As the desktop does when the user accepts to open a file with problems: the last argument
+    //! of both calls lets a newer or damaged file open anyway.
+    if (!project->loadMscz(reader, nullptr, true)) {
         return 0;
     }
+    project->setupMasterScore(true);
 
-    score->doLayout();
-    s_score = score;
+    s_project = project;
+    s_score = project->masterScore();
     return 1;
 }
 
@@ -211,6 +218,53 @@ char* leve_page_json(int page)
     char* out = static_cast<char*>(std::malloc(json.size() + 1));
     std::memcpy(out, json.constData(), json.size());
     out[json.size()] = 0;
+    return out;
+}
+
+//! The open score as MusicXML (UTF-8), written by MuseScore's own exporter with the desktop app's default settings.
+//! The caller frees the result with leve_free.
+char* leve_export_musicxml()
+{
+    if (!s_score) {
+        return nullptr;
+    }
+
+    ByteArray xml;
+    io::Buffer buffer(&xml);
+    buffer.open(io::IODevice::WriteOnly);
+    if (!mu::iex::musicxml::saveXml(s_score, &buffer)) {
+        return nullptr;
+    }
+    buffer.close();
+
+    char* out = static_cast<char*>(std::malloc(xml.size() + 1));
+    std::memcpy(out, xml.constData(), xml.size());
+    out[xml.size()] = 0;
+    return out;
+}
+
+//! Which font file the engine measures a family and style with, as JSON: {"file": "fonts/edwin/Edwin-Bold.otf",
+//! "bold": true, "italic": false, "substituted": false}. "bold" and "italic" say what the file itself is, and
+//! "substituted" that the family doesn't exist and this is the default font. `type` is the font's "type" in
+//! the draw commands. The page draws with the same file.
+//! The caller frees the result with leve_free.
+char* leve_font_file(const char* family, int bold, int italic, int type)
+{
+    if (!s_fontProvider) {
+        return nullptr;
+    }
+
+    leve::LeveFontProvider::Resolved r = s_fontProvider->resolve(String::fromUtf8(family), bold != 0, italic != 0,
+                                                                      static_cast<Font::Type>(type));
+    std::string file = r.path.toStdString();
+    if (file.rfind(":/", 0) == 0) {
+        file = file.substr(2);
+    }
+    std::string json = "{\"file\": \"" + file + "\", \"bold\": " + (r.bold ? "true" : "false")
+                       + ", \"italic\": " + (r.italic ? "true" : "false")
+                       + ", \"substituted\": " + (r.substituted ? "true" : "false") + "}";
+    char* out = static_cast<char*>(std::malloc(json.size() + 1));
+    std::memcpy(out, json.c_str(), json.size() + 1);
     return out;
 }
 

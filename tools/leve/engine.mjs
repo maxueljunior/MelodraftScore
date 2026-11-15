@@ -1,0 +1,74 @@
+// Starts the light engine in Node with its data folder, for the tools in this folder.
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+export const cacheDir = resolve(here, '../../.cache/leve');
+
+/**
+ * @param {{ engineDir?: string, resDir?: string, quiet?: boolean }} [options]
+ * `quiet` drops the engine's own log lines (warnings about fonts and so on).
+ */
+export async function startEngine({ engineDir = join(cacheDir, 'engine'), resDir = join(cacheDir, 'res'), quiet = false } = {}) {
+  const { default: createLeveEngine } = await import(pathToFileURL(join(engineDir, 'leve_engine.js')).href);
+  const log = [];
+  const engine = await createLeveEngine({
+    print: (t) => (quiet ? log.push(t) : console.log(t)),
+    printErr: (t) => (quiet ? log.push(t) : console.error(t)),
+  });
+
+  /** Copies the data folder into the engine's in-memory file system, as a web page would after downloading it. */
+  const copyTree = (from, to) => {
+    engine.FS.mkdirTree(to);
+    for (const name of readdirSync(from)) {
+      const source = join(from, name);
+      if (statSync(source).isDirectory()) copyTree(source, `${to}/${name}`);
+      else engine.FS.writeFile(`${to}/${name}`, readFileSync(source));
+    }
+  };
+  copyTree(resDir, '/res');
+
+  // Which data files the engine really reads: what a page would have to download.
+  const openedDataFiles = new Set();
+  const open = engine.FS.open;
+  engine.FS.open = (path, ...rest) => {
+    if (typeof path === 'string' && path.startsWith('/res/')) openedDataFiles.add(path.slice(5));
+    return open(path, ...rest);
+  };
+
+  const call = (name, ret, types = [], values = []) => engine.ccall(name, ret, types, values);
+  if (call('leve_init', 'number') !== 1) throw new Error('the engine did not start');
+  engine.FS.mkdirTree('/work');
+
+  /** Takes a string the engine allocated and frees it. */
+  const text = (pointer) => {
+    if (!pointer) return null;
+    const value = engine.UTF8ToString(pointer);
+    call('leve_free', null, ['number'], [pointer]);
+    return value;
+  };
+
+  return {
+    engine,
+    call,
+    log,
+    openedDataFiles,
+    /** Opens and lays out a score file from disk. */
+    open(scorePath) {
+      const file = `/work/${basename(scorePath)}`;
+      engine.FS.writeFile(file, readFileSync(scorePath));
+      if (call('leve_open', 'number', ['string'], [file]) !== 1) throw new Error(`could not open ${scorePath}`);
+    },
+    pageCount: () => call('leve_page_count', 'number'),
+    pageJson: (index) => text(call('leve_page_json', 'number', ['number'], [index])),
+    musicXml: () => text(call('leve_export_musicxml', 'number')),
+    /**
+     * The font file the engine measures a family and style with, under the data folder.
+     * @returns {{ file: string, bold: boolean, italic: boolean, substituted: boolean }}
+     */
+    fontFile: ({ family, bold, italic, type = 0 }) =>
+      JSON.parse(text(call('leve_font_file', 'number', ['string', 'number', 'number', 'number'], [family, bold ? 1 : 0, italic ? 1 : 0, type]))),
+    heapMB: () => Math.round(engine.HEAPU8.length / 1e6),
+  };
+}

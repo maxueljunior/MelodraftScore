@@ -41,7 +41,12 @@ set(ENGRAVING_NO_INTERNAL ON)
 set(ENGRAVING_NO_ACCESSIBILITY ON)
 add_subdirectory(${MU_ROOT}/src/engraving engraving)
 
-# Fonts: the same FreeType and HarfBuzz code the desktop app has, instead of upstream's stub.
+# MuseScore's own MusicXML code, without Qt. For now only the export is called (leve_export_musicxml),
+# to compare the engine's layout with files exported by the desktop app.
+set(MUSICXML_NO_INTERNAL ON)
+add_subdirectory(${MU_ROOT}/src/importexport/musicxml musicxml)
+
+# Fonts: FreeType and HarfBuzz, the libraries Qt measures text with in the desktop app (levefontprovider.cpp).
 add_subdirectory(${MU_ROOT}/src/framework/draw/thirdparty/freetype freetype)
 add_subdirectory(${HARFBUZZ_SRC} harfbuzz)
 
@@ -53,19 +58,16 @@ add_executable(leve_engine
     posixfilesystem.cpp
     posixfilesystem.h
     leveconfiguration.h
+    leveapplication.h
+    levemusicxmlconfiguration.h
+    levefontprovider.cpp
+    levefontprovider.h
 
-    ${DRAW_INTERNAL}/fontprovider.cpp
     ${DRAW_INTERNAL}/fontsdatabase.cpp
-    ${DRAW_INTERNAL}/fontsengine.cpp
-    ${DRAW_INTERNAL}/fontfaceft.cpp
-    ${DRAW_INTERNAL}/fontfacedu.cpp
 
     ${ENGRAVING_INTERNAL}/engravingfont.cpp
     ${ENGRAVING_INTERNAL}/engravingfontsprovider.cpp
 )
-
-# The name is upstream's: it turns off the glyph outlines for GPU text (msdfgen), which this build doesn't use.
-target_compile_definitions(leve_engine PRIVATE MUSE_MODULE_DRAW_USE_QTTEXTDRAW)
 
 target_include_directories(leve_engine PRIVATE
     ${MU_ROOT}
@@ -83,6 +85,7 @@ target_link_libraries(leve_engine
     muse::global
     muse::draw
     engraving
+    iex_musicxml
     freetype
     harfbuzz
 )
@@ -96,7 +99,7 @@ set(LEVE_LINK_FLAGS
     "-sENVIRONMENT=web,worker,node"
     "-sFORCE_FILESYSTEM=1"
     "-sEXPORTED_RUNTIME_METHODS=FS,ccall,UTF8ToString,HEAPU8"
-    "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_page_count,_leve_page_json,_leve_free,_malloc,_free"
+    "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_page_count,_leve_page_json,_leve_export_musicxml,_leve_font_file,_leve_free,_malloc,_free"
     "-sSTACK_SIZE=1048576"
 )
 string(REPLACE ";" " " LEVE_LINK_FLAGS "${LEVE_LINK_FLAGS}")

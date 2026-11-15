@@ -35,12 +35,16 @@ export EMCC_LOCAL_PORTS="zlib=$L/deps/zlib-src/zlib-1.3.dfsg"
 if [ ! -d "$L/ms/.git" ]; then
   git clone --depth 1 --branch v4.7.6 https://github.com/musescore/MuseScore.git "$L/ms"
 fi
-for patch in "$ROOT"/tools/leve/engine/patches/*.patch; do
-  if git -C "$L/ms" apply --check "$patch" 2>/dev/null; then
+# When the patches change, the source goes back to v4.7.6 and all of them are applied again.
+PATCHES="$(cat "$ROOT"/tools/leve/engine/patches/*.patch | sha256sum | cut -d' ' -f1)"
+if [ "$(cat "$L/ms/.git/leve-patches" 2>/dev/null)" != "$PATCHES" ]; then
+  git -C "$L/ms" checkout -- .
+  for patch in "$ROOT"/tools/leve/engine/patches/*.patch; do
     git -C "$L/ms" apply "$patch"
     echo "applied $(basename "$patch")"
-  fi
-done
+  done
+  echo "$PATCHES" > "$L/ms/.git/leve-patches"
+fi
 
 # 4. HarfBuzz's source, from MuseScore's own dependency repository (only that folder is downloaded).
 if [ ! -f "$L/deps/harfbuzz/harfbuzz/CMakeLists.txt" ]; then

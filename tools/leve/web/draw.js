@@ -112,9 +112,17 @@ export function drawPage(ctx, page, scale = 1) {
   ctx.restore();
 }
 
-/** Font families a page uses, for loading them before drawing. */
-export function fontsOf(page) {
-  const families = new Set();
-  for (const state of Object.values(page.states)) families.add(state.font.family);
-  return [...families];
+const BOLD = 75;
+
+/**
+ * Family and style of every font a page uses, for loading them before drawing.
+ * @returns {{ family: string, bold: boolean, italic: boolean, type: number }[]}
+ */
+export function fontStylesOf(page) {
+  const styles = new Map();
+  for (const { font } of Object.values(page.states)) {
+    const style = { family: font.family, bold: font.weight >= BOLD, italic: Boolean(font.italic), type: font.type ?? 0 };
+    styles.set(JSON.stringify(style), style);
+  }
+  return [...styles.values()];
 }
