@@ -1,13 +1,11 @@
 // Opens a score with the light engine and writes each page's draw commands, and optionally a PNG of each page.
 //   node tools/leve/render.mjs <score.mscz> <out dir> [--png] [--pages N] [--engine <build dir>] [--res <res dir>]
-// The PNG is drawn by tools/leve/web/draw.js in headless Chromium, with the engine's own font files.
+// The PNG is drawn by the page's own code (leve/src/draw.ts) in headless Chromium, with the engine's own font files.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { cacheDir, startEngine } from './engine.mjs';
-import { fontStylesOf } from './web/draw.js';
+import { basename, join } from 'node:path';
+import { browserScript, cacheDir, startEngine } from './engine.mjs';
+import { fontStylesOf } from '../../leve/src/draw.ts';
 
-const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
   const i = args.indexOf(name);
@@ -62,8 +60,8 @@ if (png) {
   page.on('pageerror', (e) => console.error('[page error]', e.message));
   // A file:// page can't import modules or fetch fonts, so everything is handed to it.
   await page.setContent('<!doctype html><canvas id="c"></canvas>');
-  for (const file of ['web/draw.js', 'web/fonts.js']) {
-    await page.addScriptTag({ content: readFileSync(join(here, file), 'utf8').replace(/^export /gm, '') });
+  for (const file of ['draw.ts', 'fonts.ts']) {
+    await page.addScriptTag({ content: browserScript(file, { classic: true }) });
   }
 
   // Only the font files this score uses, each one the file the engine itself measured with.

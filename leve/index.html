@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Notavia</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header class="toolbar">
+      <button id="open" type="button">Abrir</button>
+      <input id="file" type="file" accept=".mscz,.mscx" hidden />
+      <div class="zoom" role="group" aria-label="Zoom">
+        <button id="zoom-out" type="button" aria-label="Diminuir o zoom" title="Diminuir o zoom (Ctrl+−)">−</button>
+        <output id="zoom-level" aria-live="polite">100%</output>
+        <button id="zoom-in" type="button" aria-label="Aumentar o zoom" title="Aumentar o zoom (Ctrl++)">+</button>
+      </div>
+      <p id="status" role="status"></p>
+    </header>
+    <main id="score" tabindex="-1" aria-label="Partitura">
+      <p id="hint" class="hint">Abra ou arraste para cá um arquivo do MuseScore (.mscz ou .mscx).</p>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

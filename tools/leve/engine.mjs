@@ -1,10 +1,30 @@
 // Starts the light engine in Node with its data folder, for the tools in this folder.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const cacheDir = resolve(here, '../../.cache/leve');
+/** The page's own source (leve/src/), which the tools here share: draw.ts and fonts.ts. */
+export const appSourceDir = resolve(here, '../../leve/src');
+
+/**
+ * One of the page's TypeScript files as JavaScript a browser runs, for the tools that draw in Chromium.
+ * Node imports these files itself (it erases the types); a browser needs them erased first.
+ * @param {string} name e.g. 'draw.ts'
+ * @param {{ classic?: boolean }} [options] `classic` also drops `export`, for a plain <script>.
+ */
+export function browserScript(name, { classic = false } = {}) {
+  const emit = process.emitWarning; // stripTypeScriptTypes is "experimental" in Node 22 and says so each time
+  process.emitWarning = () => {};
+  try {
+    const code = stripTypeScriptTypes(readFileSync(join(appSourceDir, name), 'utf8'));
+    return classic ? code.replace(/^export /gm, '') : code;
+  } finally {
+    process.emitWarning = emit;
+  }
+}
 
 /**
  * @param {{ engineDir?: string, resDir?: string, quiet?: boolean }} [options]

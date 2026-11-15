@@ -1,0 +1,33 @@
+// The page's side of the engine worker: one promise per request.
+import type { EngineRequest, EngineResponse, EngineResult } from './protocol';
+
+type Body<T extends EngineRequest['type']> = Omit<Extract<EngineRequest, { type: T }>, 'id' | 'type'>;
+
+export class EngineClient {
+  private readonly worker = new Worker(new URL('./engine.worker.ts', import.meta.url), { type: 'module' });
+  private readonly waiting = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
+  private next = 1;
+
+  constructor() {
+    this.worker.onmessage = ({ data }: MessageEvent<EngineResponse>) => {
+      const request = this.waiting.get(data.id);
+      if (!request) return;
+      this.waiting.delete(data.id);
+      if (data.ok) request.resolve(data.result);
+      else request.reject(new Error(data.error));
+    };
+    this.worker.onerror = (event) => {
+      const error = new Error(event.message || 'the engine stopped');
+      for (const request of this.waiting.values()) request.reject(error);
+      this.waiting.clear();
+    };
+  }
+
+  request<T extends EngineRequest['type']>(type: T, body: Body<T>, transfer: Transferable[] = []): Promise<EngineResult[T]> {
+    const id = this.next++;
+    return new Promise<EngineResult[T]>((resolve, reject) => {
+      this.waiting.set(id, { resolve: resolve as (value: unknown) => void, reject });
+      this.worker.postMessage({ id, type, ...body } as EngineRequest, transfer);
+    });
+  }
+}

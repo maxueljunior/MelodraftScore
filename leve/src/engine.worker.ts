@@ -1,0 +1,242 @@
+/// <reference lib="webworker" />
+// The engine (MuseScore's engraving code in WebAssembly, tools/leve/engine/) runs here, off the page's thread.
+//
+// Its data files (fonts, styles, tables: res/ on the site, listed in res/manifest.json) are downloaded on demand.
+// Before the engine starts, the worker downloads only what it reads to start (manifest.start). Every other file
+// is in the engine's file system from the beginning with its real size, but empty: the first time the engine
+// opens it, the worker downloads it then and there, with a synchronous request (allowed in a worker; it blocks
+// only this thread). So the engine reads exactly the files the open score needs, without any list kept by hand.
+import { fontStylesOf, type DrawPage } from './draw';
+import type {
+  DrawnPage,
+  EngineRequest,
+  EngineResponse,
+  EngineStats,
+  OpenedScore,
+  PageFont,
+  ResManifest,
+} from './protocol';
+
+interface FsNode {
+  contents: Uint8Array | null;
+  usedBytes: number;
+}
+interface Engine {
+  FS: {
+    mkdirTree(path: string): void;
+    writeFile(path: string, data: Uint8Array): void;
+    readFile(path: string): Uint8Array;
+    unlink(path: string): void;
+    lookupPath(path: string): { node: FsNode };
+    open: (path: unknown, ...rest: unknown[]) => unknown;
+  };
+  ccall(name: string, returnType: string | null, argTypes?: string[], args?: unknown[]): number;
+  UTF8ToString(pointer: number): string;
+  HEAPU8: Uint8Array;
+}
+type CreateEngine = (options: { print(text: string): void; printErr(text: string): void; locateFile(path: string): string }) => Promise<Engine>;
+
+let engine: Engine | null = null;
+let base = '';
+let manifest: ResManifest;
+/** Data files not downloaded yet, by their node in the engine's file system. */
+const missing = new Map<FsNode, string>();
+let loaded = 0;
+/** Fonts already sent to the page, which keeps them registered. */
+const sentFonts = new Set<string>();
+let opened: { file: string; pageCount: number; firstPage: string | null } | null = null;
+
+const resUrl = (file: string) => `${base}res/${file}?v=${manifest.files[file][1]}`;
+
+/** Downloads a data file the engine is opening, while it waits. */
+function loadNow(node: FsNode, file: string): void {
+  const request = new XMLHttpRequest();
+  request.open('GET', resUrl(file), false);
+  request.responseType = 'arraybuffer';
+  request.send();
+  if (request.status !== 200) throw new Error(`could not download ${file} (${request.status})`);
+  put(node, new Uint8Array(request.response as ArrayBuffer));
+}
+
+function put(node: FsNode, bytes: Uint8Array): void {
+  node.contents = bytes;
+  node.usedBytes = bytes.length;
+  missing.delete(node);
+  loaded += 1;
+}
+
+async function init(pageBase: string): Promise<{ ready: true }> {
+  if (engine) return { ready: true };
+  base = pageBase;
+  manifest = await (await fetch(`${base}res/manifest.json`, { cache: 'no-cache' })).json();
+  const v = manifest.engine;
+  const engineUrl = `${base}engine/leve_engine.js?v=${v}`;
+  // The engine and the files it reads to start come down together.
+  const [create, first] = await Promise.all([
+    import(/* @vite-ignore */ engineUrl).then((m: { default: CreateEngine }) => m.default),
+    Promise.all(manifest.start.map(async (file) => [file, new Uint8Array(await (await fetch(resUrl(file))).arrayBuffer())] as const)),
+  ]);
+  const e = await create({
+    print() {},
+    printErr() {},
+    locateFile: (path) => `${base}engine/${path}?v=${v}`,
+  });
+
+  const directories = new Set<string>();
+  for (const [file, [size]] of Object.entries(manifest.files)) {
+    const path = `/res/${file}`;
+    const dir = path.slice(0, path.lastIndexOf('/'));
+    if (!directories.has(dir)) {
+      e.FS.mkdirTree(dir);
+      directories.add(dir);
+    }
+    e.FS.writeFile(path, new Uint8Array(0));
+    const { node } = e.FS.lookupPath(path);
+    node.usedBytes = size;
+    missing.set(node, file);
+  }
+  for (const [file, bytes] of first) put(e.FS.lookupPath(`/res/${file}`).node, bytes);
+
+  const open = e.FS.open;
+  e.FS.open = (path: unknown, ...rest: unknown[]) => {
+    if (typeof path === 'string' && path.startsWith('/res/') && missing.size) {
+      let node: FsNode | null = null;
+      try {
+        node = e.FS.lookupPath(path).node;
+      } catch {
+        // not a data file: the engine gets its usual answer
+      }
+      const file = node && missing.get(node);
+      if (node && file) loadNow(node, file);
+    }
+    return open(path, ...rest);
+  };
+
+  if (e.ccall('leve_init', 'number') !== 1) throw new Error('the engine did not start');
+  e.FS.mkdirTree('/work');
+  engine = e;
+  return { ready: true };
+}
+
+function text(pointer: number): string | null {
+  if (!engine || !pointer) return null;
+  const value = engine.UTF8ToString(pointer);
+  engine.ccall('leve_free', null, ['number'], [pointer]);
+  return value;
+}
+
+function pageJson(index: number): string {
+  const json = text(engine!.ccall('leve_page_json', 'number', ['number'], [index]));
+  if (json === null) throw new Error(`no page ${index + 1}`);
+  return json;
+}
+
+function close(): void {
+  if (opened) {
+    try {
+      engine!.FS.unlink(opened.file);
+    } catch {
+      // already gone
+    }
+  }
+  opened = null;
+}
+
+function openScore(name: string, bytes: ArrayBuffer): OpenedScore {
+  if (!engine) throw new Error('the engine has not started');
+  close();
+  const suffix = name.toLowerCase().match(/\.(mscz|mscx)$/)?.[0];
+  if (!suffix) throw new Error('only .mscz and .mscx files open for now');
+  const file = `/work/score${suffix}`;
+  engine.FS.writeFile(file, new Uint8Array(bytes));
+  if (engine.ccall('leve_open', 'number', ['string'], [file]) !== 1) throw new Error(`could not open ${name}`);
+  const pageCount = engine.ccall('leve_page_count', 'number');
+  opened = { file, pageCount, firstPage: null };
+  if (pageCount === 0) return { pageCount, pageSizes: [] };
+  // Every page of a MuseScore score has the style's page size, so the first page gives them all,
+  // and it is the one the page asks for next.
+  opened.firstPage = pageJson(0);
+  const viewport = (JSON.parse(opened.firstPage) as DrawPage).a_viewport;
+  const size = { width: viewport[2] / 1000, height: viewport[3] / 1000 };
+  return { pageCount, pageSizes: Array.from({ length: pageCount }, () => ({ ...size })) };
+}
+
+function drawPage(index: number): { result: DrawnPage; transfer: Transferable[] } {
+  if (!engine || !opened) throw new Error('no score is open');
+  const json = index === 0 && opened.firstPage ? opened.firstPage : pageJson(index);
+  if (index === 0) opened.firstPage = null;
+  const page = JSON.parse(json) as DrawPage;
+  const fonts: PageFont[] = [];
+  const transfer: Transferable[] = [];
+  for (const style of fontStylesOf(page)) {
+    const used = JSON.parse(
+      text(
+        engine.ccall('leve_font_file', 'number', ['string', 'number', 'number', 'number'], [
+          style.family,
+          style.bold ? 1 : 0,
+          style.italic ? 1 : 0,
+          style.type,
+        ]),
+      ) ?? 'null',
+    ) as { file: string; bold: boolean; italic: boolean } | null;
+    if (!used) continue;
+    const key = `${style.family}|${used.file}`;
+    if (fonts.some((font) => font.key === key)) continue;
+    const font: PageFont = { key, family: style.family, bold: used.bold, italic: used.italic };
+    if (!sentFonts.has(key)) {
+      // Reading the file goes through FS.open, so it is downloaded here if the engine never opened it.
+      font.bytes = engine.FS.readFile(`/res/${used.file}`).slice();
+      transfer.push(font.bytes.buffer);
+      sentFonts.add(key);
+    }
+    fonts.push(font);
+  }
+  return { result: { page, fonts }, transfer };
+}
+
+function stats(): EngineStats {
+  return {
+    wasmHeapBytes: engine?.HEAPU8.length ?? 0,
+    dataFilesLoaded: loaded,
+    dataFiles: manifest ? Object.keys(manifest.files).length : 0,
+    resources: performance.getEntriesByType('resource').map((entry) => {
+      const r = entry as PerformanceResourceTiming;
+      return { name: r.name, transferSize: r.transferSize, decodedBodySize: r.decodedBodySize };
+    }),
+  };
+}
+
+const scope = self as unknown as DedicatedWorkerGlobalScope;
+// One request at a time, in order: an "open" sent right after "init" waits for the engine to start.
+let queue = Promise.resolve();
+scope.onmessage = ({ data }: MessageEvent<EngineRequest>) => {
+  queue = queue.then(() => handle(data));
+};
+
+async function handle(data: EngineRequest): Promise<void> {
+  const reply = (response: EngineResponse, transfer: Transferable[] = []) => scope.postMessage(response, transfer);
+  try {
+    switch (data.type) {
+      case 'init':
+        reply({ id: data.id, ok: true, result: await init(data.base) });
+        break;
+      case 'open':
+        reply({ id: data.id, ok: true, result: openScore(data.name, data.bytes) });
+        break;
+      case 'page': {
+        const { result, transfer } = drawPage(data.index);
+        reply({ id: data.id, ok: true, result }, transfer);
+        break;
+      }
+      case 'close':
+        close();
+        reply({ id: data.id, ok: true, result: { closed: true } });
+        break;
+      case 'stats':
+        reply({ id: data.id, ok: true, result: stats() });
+        break;
+    }
+  } catch (error) {
+    reply({ id: data.id, ok: false, error: error instanceof Error ? error.message : String(error) });
+  }
+}

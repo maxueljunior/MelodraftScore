@@ -2,16 +2,66 @@
 // The format is MuseScore's own "draw data" (src/framework/draw/utils/drawdatajson.cpp):
 // a tree of items, each with batches of paths, polygons and texts that share a numbered state
 // (pen, brush, font, transform). Coordinates are multiplied by 1000 and are in units of 1/360 inch.
+//
+// This file is also imported by the Node tools in tools/leve/ (Node strips the types), so it only uses
+// TypeScript that can be erased: no enums, no namespaces, no imports.
 
 export const CANVAS_DPI = 360;
 const UNIT = 1 / 1000;
 const PX_PER_POINT = CANVAS_DPI / 72;
 
+export interface DrawPen {
+  style: number;
+  color: string;
+  width: number;
+  capStyle: number;
+  joinStyle: number;
+  dashPattern?: number[];
+}
+export interface DrawBrush {
+  style: number;
+  color: string;
+}
+export interface DrawFont {
+  family: string;
+  pointSize: number;
+  weight: number;
+  italic: boolean;
+  type?: number;
+}
+export interface DrawState {
+  pen: DrawPen;
+  brush: DrawBrush;
+  font: DrawFont;
+  /** A 3×3 matrix by rows, times 1000. */
+  transform: number[];
+}
+/** [type, x, y]: 0 move, 1 line, 2 curve (followed by two more points). */
+type PathElement = [number, number, number];
+export interface DrawData {
+  state: number;
+  paths?: { mode: number; pen: DrawPen; brush: DrawBrush; path: { fillRule: number; elements: PathElement[] } }[];
+  polygons?: { mode: number; polygon: [number, number][] }[];
+  texts?: { text: string; point?: [number, number]; rect?: [number, number, number, number] }[];
+}
+export interface DrawItem {
+  a_name?: string;
+  datas?: DrawData[];
+  children?: DrawItem[];
+}
+export interface DrawPage {
+  a_name?: string;
+  /** [x, y, width, height] in engine units times 1000. */
+  a_viewport: [number, number, number, number];
+  item: DrawItem;
+  states: Record<number, DrawState>;
+}
+
 const PEN_NONE = 0;
-const DASHES = { 2: [4, 2], 3: [1, 2], 4: [4, 2, 1, 2], 5: [4, 2, 1, 2, 1, 2] };
-const CAPS = { 0: 'butt', 16: 'square', 32: 'round' };
-const JOINS = { 0: 'miter', 64: 'bevel', 128: 'round' };
-const WEIGHTS = { 0: 100, 12: 200, 25: 300, 50: 400, 57: 500, 63: 600, 75: 700, 81: 800, 87: 900 };
+const DASHES: Record<number, number[]> = { 2: [4, 2], 3: [1, 2], 4: [4, 2, 1, 2], 5: [4, 2, 1, 2, 1, 2] };
+const CAPS: Record<number, CanvasLineCap> = { 0: 'butt', 16: 'square', 32: 'round' };
+const JOINS: Record<number, CanvasLineJoin> = { 0: 'miter', 64: 'bevel', 128: 'round' };
+const WEIGHTS: Record<number, number> = { 0: 100, 12: 200, 25: 300, 50: 400, 57: 500, 63: 600, 75: 700, 81: 800, 87: 900 };
 
 const MOVE = 0;
 const LINE = 1;
@@ -22,8 +72,10 @@ const STROKE = 0;
 
 const POLYLINE = 3;
 
+type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
 /** The engine writes colours as #RRGGBB or #RRGGBBAA, which the canvas reads as they are. */
-function applyPen(ctx, pen) {
+function applyPen(ctx: Context, pen: DrawPen): boolean {
   if (pen.style === PEN_NONE) return false;
   ctx.strokeStyle = pen.color;
   // Qt draws a pen of width 0 one device pixel wide.
@@ -36,13 +88,13 @@ function applyPen(ctx, pen) {
   return true;
 }
 
-function applyBrush(ctx, brush) {
+function applyBrush(ctx: Context, brush: DrawBrush): boolean {
   if (brush.style === 0) return false;
   ctx.fillStyle = brush.color;
   return true;
 }
 
-function tracePath(ctx, elements) {
+function tracePath(ctx: Context, elements: PathElement[]): void {
   ctx.beginPath();
   for (let i = 0; i < elements.length; i += 1) {
     const [type, x, y] = elements[i];
@@ -59,13 +111,13 @@ function tracePath(ctx, elements) {
   }
 }
 
-function fontOf(font) {
+function fontOf(font: DrawFont): string {
   const style = font.italic ? 'italic ' : '';
   const weight = WEIGHTS[font.weight] ?? 400;
   return `${style}${weight} ${font.pointSize * PX_PER_POINT}px "${font.family}"`;
 }
 
-function drawData(ctx, data, states, base) {
+function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState>, base: DOMMatrix): void {
   const state = states[data.state];
   if (!state) return;
   const t = state.transform.map((v) => v * UNIT);
@@ -74,7 +126,7 @@ function drawData(ctx, data, states, base) {
 
   for (const item of data.paths ?? []) {
     tracePath(ctx, item.path.elements);
-    const rule = item.path.fillRule === 0 ? 'evenodd' : 'nonzero';
+    const rule: CanvasFillRule = item.path.fillRule === 0 ? 'evenodd' : 'nonzero';
     if (item.mode !== STROKE && applyBrush(ctx, item.brush)) ctx.fill(rule);
     if (item.mode !== FILL && applyPen(ctx, item.pen)) ctx.stroke();
   }
@@ -93,18 +145,18 @@ function drawData(ctx, data, states, base) {
     ctx.font = fontOf(state.font);
     ctx.fillStyle = state.pen.color;
     ctx.textBaseline = 'alphabetic';
-    const [x, y] = item.point ?? item.rect;
+    const [x, y] = item.point ?? item.rect ?? [0, 0];
     ctx.fillText(item.text, x * UNIT, y * UNIT);
   }
 }
 
-function drawItem(ctx, item, states, base) {
+function drawItem(ctx: Context, item: DrawItem, states: Record<number, DrawState>, base: DOMMatrix): void {
   for (const data of item.datas ?? []) drawData(ctx, data, states, base);
   for (const child of item.children ?? []) drawItem(ctx, child, states, base);
 }
 
 /** Draws the page with `scale` canvas pixels per engine unit (1 gives 360 dpi). */
-export function drawPage(ctx, page, scale = 1) {
+export function drawPage(ctx: Context, page: DrawPage, scale = 1): void {
   ctx.save();
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   const base = ctx.getTransform();
@@ -114,12 +166,16 @@ export function drawPage(ctx, page, scale = 1) {
 
 const BOLD = 75;
 
-/**
- * Family and style of every font a page uses, for loading them before drawing.
- * @returns {{ family: string, bold: boolean, italic: boolean, type: number }[]}
- */
-export function fontStylesOf(page) {
-  const styles = new Map();
+export interface FontStyle {
+  family: string;
+  bold: boolean;
+  italic: boolean;
+  type: number;
+}
+
+/** Family and style of every font a page uses, for loading them before drawing. */
+export function fontStylesOf(page: DrawPage): FontStyle[] {
+  const styles = new Map<string, FontStyle>();
   for (const { font } of Object.values(page.states)) {
     const style = { family: font.family, bold: font.weight >= BOLD, italic: Boolean(font.italic), type: font.type ?? 0 };
     styles.set(JSON.stringify(style), style);

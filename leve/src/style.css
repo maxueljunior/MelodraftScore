@@ -1,0 +1,72 @@
+/* Only what the test page needs; the app's look is item L3 of docs/LEVE.md. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  font: 16px/1.4 system-ui, sans-serif;
+  color: #1a1a1a;
+  background: #e6e6e6;
+}
+body {
+  display: flex;
+  flex-direction: column;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 16px;
+  background: #fff;
+  border-bottom: 1px solid #ccc;
+}
+.toolbar button {
+  min-width: 44px;
+  min-height: 44px;
+  font: inherit;
+}
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#zoom-level {
+  min-width: 4em;
+  text-align: center;
+}
+#status {
+  margin: 0;
+}
+button:focus-visible,
+main:focus-visible {
+  outline: 3px solid #1a5fb4;
+  outline-offset: 2px;
+}
+main {
+  position: relative;
+  flex: 1;
+  overflow: auto;
+}
+.hint {
+  margin: 48px 16px;
+  text-align: center;
+}
+.pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  width: max-content;
+  min-width: 100%;
+  box-sizing: border-box;
+}
+.page {
+  display: block;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 30%);
+}
+body.dropping main {
+  outline: 3px dashed #1a5fb4;
+  outline-offset: -8px;
+}

@@ -4,13 +4,12 @@
 // DevTools does), from a local server. Prints one JSON line per run. The numbers are compared with the
 // prototype's in docs/EVIDENCE.md, "9. The light version".
 import { createServer } from 'node:http';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { basename, dirname, extname, join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { basename, extname, join } from 'node:path';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
-import { cacheDir, startEngine } from './engine.mjs';
+import { browserScript, startEngine } from './engine.mjs';
+import { engineDir, listFiles, resDir } from './manifest.mjs';
 
-const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
   const i = args.indexOf(name);
@@ -24,18 +23,10 @@ if (!scores.length) {
   process.exit(1);
 }
 
-const engineDir = join(cacheDir, 'engine');
-const resDir = join(cacheDir, 'res');
 const brotli = (buffer) =>
   brotliCompressSync(buffer, { params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: buffer.length } }).length;
 const MB = (bytes) => Number((bytes / 1e6).toFixed(2));
 
-function listFiles(dir, base = dir) {
-  return readdirSync(dir).flatMap((name) => {
-    const full = join(dir, name);
-    return statSync(full).isDirectory() ? listFiles(full, base) : [relative(base, full).split('\\').join('/')];
-  });
-}
 const resFiles = listFiles(resDir);
 
 // 1. What is downloaded, as a web server with Brotli (or gzip) would send it.
@@ -97,7 +88,9 @@ for (const score of scores) {
 // 3. In Chromium: a page that downloads the engine and the whole data folder, opens the score and draws page 1.
 if (withBrowser) {
   const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json' };
-  const roots = { '/engine/': engineDir, '/res/': resDir, '/web/': join(here, 'web') };
+  const roots = { '/engine/': engineDir, '/res/': resDir };
+  // The page's own drawing code (leve/src/), with its types erased.
+  const scripts = { '/web/draw.js': browserScript('draw.ts'), '/web/fonts.js': browserScript('fonts.ts') };
   let scoreBytes = null;
   const html = `<!doctype html><canvas id="c"></canvas><script type="module">
     import createLeveEngine from '/engine/leve_engine.js';
@@ -153,6 +146,7 @@ if (withBrowser) {
     const url = decodeURIComponent(request.url.split('?')[0]);
     if (url === '/') return response.writeHead(200, { 'content-type': 'text/html' }).end(html);
     if (url === '/score') return response.writeHead(200).end(scoreBytes);
+    if (scripts[url]) return response.writeHead(200, { 'content-type': TYPES['.js'] }).end(scripts[url]);
     for (const [prefix, root] of Object.entries(roots)) {
       const file = join(root, url.slice(prefix.length));
       if (url.startsWith(prefix) && file.startsWith(root) && existsSync(file)) {

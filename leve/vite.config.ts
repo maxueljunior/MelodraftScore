@@ -1,0 +1,75 @@
+// The light version's app (docs/LEVE.md). The engine and its data files are built by tools/leve/setup.sh into
+// .cache/leve/ (outside Git): in development they are served from there, and the build copies them next to the
+// page, with res/manifest.json. None of it goes through the bundler: the worker downloads it at run time.
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, extname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, type Plugin } from 'vite';
+import { ENGINE_FILES, buildManifest, engineDir, resDir } from '../tools/leve/manifest.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+const TYPES: Record<string, string> = {
+  '.js': 'text/javascript',
+  '.wasm': 'application/wasm',
+  '.json': 'application/json',
+  '.xml': 'application/xml',
+  '.otf': 'font/otf',
+  '.ttf': 'font/ttf',
+};
+
+function leveEngine(): Plugin {
+  let manifest: Promise<unknown> | null = null;
+  const check = () => {
+    if (!existsSync(join(engineDir, 'leve_engine.wasm')) || !existsSync(resDir)) {
+      throw new Error('the engine is not built: run bash tools/leve/setup.sh');
+    }
+  };
+  const getManifest = () => (manifest ??= (check(), buildManifest()));
+  return {
+    name: 'leve-engine',
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const path = decodeURIComponent((request.url ?? '').split('?')[0]);
+        if (path === '/res/manifest.json') {
+          getManifest().then(
+            (m) => response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(m)),
+            (error: Error) => response.writeHead(500).end(error.message),
+          );
+          return;
+        }
+        const roots: [string, string][] = [
+          ['/engine/', engineDir],
+          ['/res/', resDir],
+        ];
+        for (const [prefix, root] of roots) {
+          if (!path.startsWith(prefix)) continue;
+          const file = resolve(root, path.slice(prefix.length));
+          if (!file.startsWith(root + sep) || !existsSync(file)) break;
+          response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
+          response.end(readFileSync(file));
+          return;
+        }
+        next();
+      });
+    },
+    async writeBundle(options) {
+      const out = options.dir!;
+      const m = await getManifest();
+      mkdirSync(join(out, 'engine'), { recursive: true });
+      for (const name of ENGINE_FILES) cpSync(join(engineDir, name), join(out, 'engine', name));
+      cpSync(resDir, join(out, 'res'), { recursive: true });
+      writeFileSync(join(out, 'res', 'manifest.json'), JSON.stringify(m));
+    },
+  };
+}
+
+export default defineConfig({
+  root: here,
+  base: './',
+  plugins: [leveEngine()],
+  worker: { format: 'es' },
+  server: { port: 5174 },
+  preview: { port: 4174 },
+  build: { outDir: resolve(here, '../dist-leve'), emptyOutDir: true, target: 'es2022' },
+});

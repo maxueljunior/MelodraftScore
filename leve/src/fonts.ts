@@ -1,15 +1,17 @@
 // Gives the browser the font files the engine measures text with, so both use the same font for each text.
 // The engine says which file a family and style use (leve_font_file); the page only registers it.
+//
+// Also imported by the Node tools in tools/leve/ (see draw.ts): only erasable TypeScript here.
 
 /**
  * Chromium refuses a font whose character table (cmap, format 4) doesn't end with the segment 0xFFFF-0xFFFF.
  * BravuraText.otf ends it with 0xF52B-0xFFFF, a segment that maps no character (its other table, format 12,
  * has them all). This closes the table the standard way, in the page's copy only: the file itself is not
  * changed, because Bravura's licence reserves its name for unmodified files.
- * @param {Uint8Array} bytes a .otf or .ttf file
- * @returns {Uint8Array} the same bytes, or a repaired copy
+ * @param bytes a .otf or .ttf file
+ * @returns the same bytes, or a repaired copy
  */
-export function repairFont(bytes) {
+export function repairFont(bytes: Uint8Array): Uint8Array {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const tableCount = view.getUint16(4);
   let cmap = -1;
@@ -20,7 +22,7 @@ export function repairFont(bytes) {
   if (cmap < 0) return bytes;
 
   let out = bytes;
-  const seen = new Set();
+  const seen = new Set<number>();
   const subtableCount = view.getUint16(cmap + 2);
   for (let i = 0; i < subtableCount; i += 1) {
     const subtable = cmap + view.getUint32(cmap + 4 + 8 * i + 4);
@@ -39,15 +41,16 @@ export function repairFont(bytes) {
   return out;
 }
 
-/**
- * Registers one font file under the family name the score asks for.
- * @param {{ family: string, bold: boolean, italic: boolean }} face `bold` and `italic` are what the file is.
- *   When the score asks for a bold or italic the file doesn't have, the browser imitates it, as Qt does.
- * @param {Uint8Array} bytes the font file
- * @param {FontFaceSet} [fontSet]
- */
-export async function registerFont(face, bytes, fontSet = document.fonts) {
-  const loaded = await new FontFace(face.family, repairFont(bytes), {
+export interface FontFile {
+  family: string;
+  /** What the file itself is. When the score asks for a bold or italic the file doesn't have, the browser imitates it, as Qt does. */
+  bold: boolean;
+  italic: boolean;
+}
+
+/** Registers one font file under the family name the score asks for. */
+export async function registerFont(face: FontFile, bytes: Uint8Array, fontSet: FontFaceSet = document.fonts): Promise<void> {
+  const loaded = await new FontFace(face.family, repairFont(bytes) as Uint8Array<ArrayBuffer>, {
     weight: face.bold ? '700' : '400',
     style: face.italic ? 'italic' : 'normal',
   }).load();
