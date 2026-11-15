@@ -1,0 +1,34 @@
+// Builds the engine's data folder (fonts, styles, instruments) from MuseScore's Qt resource lists.
+// The desktop app compiles these files into itself as ":/..." paths; the light engine reads them as /res/...
+//   node tools/leve/make-res.mjs <MuseScore source> <output dir>
+import { copyFileSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+
+const [source, out] = process.argv.slice(2);
+if (!source || !out) {
+  console.error('usage: node make-res.mjs <MuseScore source> <output dir>');
+  process.exit(1);
+}
+
+const engraving = join(source, 'src/engraving');
+const lists = [
+  join(engraving, 'engraving.qrc'),
+  ...readdirSync(join(engraving, 'data/fonts'))
+    .filter((name) => name.endsWith('.qrc'))
+    .map((name) => join(engraving, 'data/fonts', name)),
+];
+
+let files = 0;
+let bytes = 0;
+for (const list of lists) {
+  const xml = readFileSync(list, 'utf8');
+  for (const [, alias, path] of xml.matchAll(/<file(?:\s+alias="([^"]+)")?\s*>([^<]+)<\/file>/g)) {
+    const from = resolve(dirname(list), path.trim());
+    const to = join(out, alias ?? path.trim());
+    mkdirSync(dirname(to), { recursive: true });
+    copyFileSync(from, to);
+    files += 1;
+    bytes += readFileSync(from).length;
+  }
+}
+console.log(`${files} files, ${(bytes / 1e6).toFixed(1)} MB, in ${out}`);

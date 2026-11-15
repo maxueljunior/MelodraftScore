@@ -1,0 +1,122 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * The engraving settings of the light version. The values are the desktop app's defaults
+ * (src/engraving/internal/engravingconfiguration.cpp), without Qt's settings store.
+ */
+#pragma once
+
+#include "engraving/iengravingconfiguration.h"
+
+namespace leve {
+class LeveConfiguration : public mu::engraving::IEngravingConfiguration
+{
+    using Color = muse::draw::Color;
+    using voice_idx_t = mu::engraving::voice_idx_t;
+    using path_t = muse::io::path_t;
+
+public:
+    path_t appDataPath() const override { return "/data"; }
+
+    path_t defaultStyleFilePath() const override { return path_t(); }
+    void setDefaultStyleFilePath(const path_t&) override {}
+    muse::async::Channel<path_t> defaultStyleFilePathChanged() const override { return m_pathChanged; }
+
+    path_t partStyleFilePath() const override { return path_t(); }
+    void setPartStyleFilePath(const path_t&) override {}
+    muse::async::Channel<path_t> partStyleFilePathChanged() const override { return m_pathChanged; }
+
+    //! A4 in inches, as QPageSize gives it
+    mu::engraving::SizeF defaultPageSize() const override { return mu::engraving::SizeF(8.27, 11.69); }
+
+    bool canLayoutIcons() const override { return false; }
+    muse::String iconsFontFamily() const override { return muse::String(); }
+
+    Color defaultColor() const override { return Color::BLACK; }
+    Color scoreInversionColor() const override { return Color(220, 220, 220); }
+    Color lassoColor() const override { return "#00323200"; }
+    Color warningColor() const override { return "#808000"; }
+    Color warningSelectedColor() const override { return "#565600"; }
+    Color criticalColor() const override { return Color::RED; }
+    Color criticalBackgroundColor() const override { return Color::RED; }
+    Color criticalSelectedColor() const override { return "#8B0000"; }
+    Color thumbnailBackgroundColor() const override { return Color::WHITE; }
+    Color noteBackgroundColor() const override { return Color::WHITE; }
+    Color fontPrimaryColor() const override { return Color::BLACK; }
+    Color voiceColor(voice_idx_t voiceIdx) const override { return voice(voiceIdx); }
+
+    double guiScaling() const override { return 1.0; }
+
+    Color selectionColor(voice_idx_t voiceIndex = 0, bool itemVisible = true, bool itemIsUnlinkedFromScore = false) const override
+    {
+        (void)itemVisible;
+        return itemIsUnlinkedFromScore ? unlinkedColor() : voice(voiceIndex);
+    }
+
+    void setSelectionColor(voice_idx_t, Color) override {}
+    muse::async::Channel<voice_idx_t, Color> selectionColorChanged() const override { return m_voiceColorChanged; }
+
+    bool dynamicsApplyToAllVoices() const override { return true; }
+    void setDynamicsApplyToAllVoices(bool) override {}
+    muse::async::Channel<bool> dynamicsApplyToAllVoicesChanged() const override { return m_boolChanged; }
+
+    bool autoUpdateFretboardDiagrams() const override { return true; }
+    void setAutoUpdateFretboardDiagrams(bool) override {}
+    muse::async::Channel<bool> autoUpdateFretboardDiagramsChanged() const override { return m_boolChanged; }
+
+    Color formattingColor() const override { return "#C31989"; }
+    muse::async::Channel<Color> formattingColorChanged() const override { return m_colorChanged; }
+
+    Color invisibleColor() const override { return "#808080"; }
+    muse::async::Channel<Color> invisibleColorChanged() const override { return m_colorChanged; }
+
+    Color unlinkedColor() const override { return "#EB5E00"; }
+    muse::async::Channel<Color> unlinkedColorChanged() const override { return m_colorChanged; }
+
+    Color frameColor() const override { return "#A0A0A4"; }
+    muse::async::Channel<Color> frameColorChanged() const override { return m_colorChanged; }
+
+    Color scoreGreyColor() const override { return "#A0A0A4"; }
+
+    Color highlightSelectionColor(voice_idx_t voiceIndex = 0) const override { return voice(voiceIndex); }
+
+    const DebuggingOptions& debuggingOptions() const override { return m_debuggingOptions; }
+    void setDebuggingOptions(const DebuggingOptions& options) override { m_debuggingOptions = options; }
+    muse::async::Notification debuggingOptionsChanged() const override { return m_debuggingOptionsChanged; }
+
+    bool isAccessibleEnabled() const override { return false; }
+
+    bool doNotSaveEIDsForBackCompat() const override { return false; }
+    void setDoNotSaveEIDsForBackCompat(bool) override {}
+
+    bool allowReadingImagesFromOutsideMscz() const override { return false; }
+
+    bool guitarProImportExperimental() const override { return false; }
+    bool negativeFretsAllowed() const override { return false; }
+    void setGuitarProMultivoiceEnabled(bool multiVoice) override { m_multiVoice = multiVoice; }
+    bool guitarProMultivoiceEnabled() const override { return m_multiVoice; }
+    bool minDistanceForPartialSkylineCalculated() const override { return false; }
+    bool specificSlursLayoutWorkaround() const override { return false; }
+    bool preferSameStringForTranspose() const override { return false; }
+    void setPreferSameStringForTranspose(bool) override {}
+
+    int maxScaledImageDim() const override { return m_maxScaledImageDim; }
+    void setMaxScaledImageDim(int maxDim) override { m_maxScaledImageDim = maxDim; }
+
+private:
+    static Color voice(voice_idx_t idx)
+    {
+        static const Color colors[] = { "#0065BF", "#007F00", "#C53F00", "#C31989", "#6038FC" };
+        return colors[idx < 5 ? idx : 4];
+    }
+
+    muse::async::Channel<path_t> m_pathChanged;
+    muse::async::Channel<voice_idx_t, Color> m_voiceColorChanged;
+    muse::async::Channel<bool> m_boolChanged;
+    muse::async::Channel<Color> m_colorChanged;
+    muse::async::Notification m_debuggingOptionsChanged;
+    DebuggingOptions m_debuggingOptions;
+    bool m_multiVoice = false;
+    int m_maxScaledImageDim = 4096;
+};
+}
