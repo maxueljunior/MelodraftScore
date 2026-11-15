@@ -45,7 +45,7 @@ O build (o `.wasm` tem 82 MB) não fica no Git, então o Coolify não consegue m
 
 A página de entrada (`landing/`, ver `docs/LANDING.md`) é um recurso separado do app no Coolify: landing em `https://notavia.<tld>`, app em `https://app.notavia.<tld>`. Como o app, a imagem é montada neste computador e o Coolify a baixa do registro (recurso **Docker Image**).
 
-A imagem (`landing/Dockerfile`) monta o site com `npm run build:release`, que **para** sem `SITE_URL` e `PUBLIC_APP_URL` reais (https, nem `.example` nem `localhost`), e o serve com o Caddy na porta 8080, por http: as páginas, o CSS, o `robots.txt` e o sitemap vão em Brotli (ou gzip), das cópias feitas no build (`landing/scripts/precompress.mjs`); os arquivos de `/_astro/` (nome com hash) com cache de um ano, `immutable`; as imagens de `/og/` e o ícone com cache de um dia; as páginas com `no-cache` (o navegador confere de novo, e uma publicação nova aparece logo). Cerca de 90 MB.
+A imagem (`landing/Dockerfile`) monta o site com `npm run build:release`, que **para** sem `SITE_URL` e `PUBLIC_APP_URL` reais (https, nem `.example` nem `localhost`), e o serve com o Caddy na porta 8080, por http: as páginas, o CSS, o `robots.txt` e o sitemap vão em Brotli (ou gzip), das cópias feitas no build (`landing/scripts/precompress.mjs`); os arquivos de `/_astro/` (nome com hash) com cache de um ano, `immutable`; as imagens de `/og/` e o ícone com cache de um dia; as páginas com `no-cache` (o navegador confere de novo, e uma publicação nova aparece logo). Endereço que não existe responde **404** com a página 404 no idioma do prefixo (`/de/…` em alemão; sem prefixo conhecido, inglês), também em Brotli; os arquivos da própria 404 (`/404/`, `/<idioma>/404/`) pedidos pelo nome também respondem 404. Cerca de 90 MB.
 
 **Registros de acesso:** o Caddy da imagem não grava linha por pedido (nem endereço, nem hora, nem página): o `Caddyfile` não tem `log`, e o `docker logs` só mostra a partida. O Traefik que o Coolify gera também não liga o `--accesslog` (só em modo de desenvolvimento do próprio Coolify), mas a configuração do proxy deste servidor não é lida pela API (Coolify 4.1.0): confira em **Servers → Proxy** que o comando do Traefik não tem `--accesslog`. Se um dos dois passar a guardar, diga isso na página `privacy` (`privacy.rest`, nos sete idiomas).
 
@@ -71,7 +71,7 @@ A imagem (`landing/Dockerfile`) monta o site com `npm run build:release`, que **
 
 ## Para publicar
 
-`node landing/deploy-coolify.mjs` (tag padrão: o commit curto, com `-dirty` se houver mudança em `landing/`). Ele confere as variáveis, monta e envia a imagem (`linux/amd64`; outra com `PLATFORMS`), troca a tag no Coolify, faz o deploy, espera e confere o site de fora: as páginas respondem 200 em Brotli com o `canonical` no `SITE_URL`, o CSS com cache `immutable`, o `robots.txt` e o sitemap com o endereço certo.
+`node landing/deploy-coolify.mjs` (tag padrão: o commit curto, com `-dirty` se houver mudança em `landing/`). Ele confere as variáveis, monta e envia a imagem (`linux/amd64`; outra com `PLATFORMS`), troca a tag no Coolify, faz o deploy, espera e confere o site de fora: as páginas respondem 200 em Brotli com o `canonical` no `SITE_URL`, o CSS com cache `immutable`, um endereço inexistente com 404 e a página no idioma certo, o `robots.txt` e o sitemap com o endereço certo.
 
 **Testar aqui, sem publicar:**
 

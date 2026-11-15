@@ -254,6 +254,27 @@ export default {
         'Esta página trata deste site. O app que ele abre trabalha com as suas partituras no seu próprio computador: elas abrem dele e são salvas de volta nele.',
       ],
     },
+    contact: {
+      heading: 'Contato',
+      body: 'Quem responde por este site, e para onde escrever com qualquer pergunta sobre privacidade aqui:',
+    },
+  },
+  notFound: {
+    title: 'Página não encontrada | Notavia',
+    description: 'Não há página neste endereço do site do Notavia. Volte à página inicial ou abra o app.',
+    heading: 'Não está neste disco',
+    lead: 'Não há página neste endereço. Ela pode ter mudado de lugar, ou há uma letra errada nele.',
+    facts: {
+      track: 'Faixa',
+      onRecord: 'Neste disco',
+      onRecordValue: 'Não',
+    },
+    ways: {
+      heading: 'Para onde ir',
+      home: 'Voltar à página inicial',
+      homeDetail: 'O que é o Notavia e o que ele faz.',
+      appDetail: 'O próprio editor de partituras, grátis e sem cadastro.',
+    },
   },
   consent: {
     label: 'Cookies',

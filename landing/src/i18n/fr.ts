@@ -254,6 +254,27 @@ export default {
         'Cette page concerne ce site. L’application qu’il ouvre travaille avec vos partitions sur votre propre ordinateur : elles s’ouvrent depuis lui et y sont enregistrées.',
       ],
     },
+    contact: {
+      heading: 'Contact',
+      body: 'Qui est responsable de ce site, et où écrire pour toute question sur la confidentialité ici :',
+    },
+  },
+  notFound: {
+    title: 'Page introuvable | Notavia',
+    description: 'Il n’y a pas de page à cette adresse sur le site de Notavia. Revenez à l’accueil ou ouvrez l’application.',
+    heading: 'Pas sur ce disque',
+    lead: 'Il n’y a pas de page à cette adresse. Elle a peut-être changé de place, ou une lettre est fausse.',
+    facts: {
+      track: 'Plage',
+      onRecord: 'Sur ce disque',
+      onRecordValue: 'Non',
+    },
+    ways: {
+      heading: 'Où aller',
+      home: 'Revenir à l’accueil',
+      homeDetail: 'Ce qu’est Notavia et ce qu’il fait.',
+      appDetail: 'L’éditeur de partitions lui-même, gratuit et sans inscription.',
+    },
   },
   consent: {
     label: 'Cookies',

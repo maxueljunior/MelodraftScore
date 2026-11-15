@@ -17,7 +17,7 @@
 // Steps: builds and pushes IMAGE:tag (linux/amd64, or PLATFORMS) from landing/Dockerfile, whose build is
 // `npm run build:release` with SITE_URL, PUBLIC_APP_URL and PUBLIC_GA_ID; points the Coolify resource at the
 // new tag; deploys and waits; then checks the site from outside (pages 200 in Brotli, canonical on SITE_URL,
-// long cache on hashed files, robots.txt and sitemap). Exits non-zero if any step fails; Coolify keeps the old
+// long cache on hashed files, the 404 page with status 404 in the prefix's language, robots.txt and sitemap). Exits non-zero if any step fails; Coolify keeps the old
 // container when the new one is unhealthy.
 import { execSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -55,6 +55,16 @@ async function checkSite(base, site) {
     console.log(`${css} ${r.status} ${r.headers.get('content-encoding')} cache=${cache}`);
     if (r.status !== 200 || r.headers.get('content-encoding') !== 'br' || !/immutable/.test(cache)) {
       problems.push(`${css}: ${r.status}, ${r.headers.get('content-encoding')}, ${cache}`);
+    }
+  }
+  // An address that does not exist: the 404 page, in the language of the prefix, with status 404 and in Brotli.
+  for (const [p, lang] of [['/no-such-page/', 'en'], ['/de/no-such-page/', 'de'], ['/404/', 'en']]) {
+    const { r, body } = await get(p);
+    const enc = r.headers.get('content-encoding');
+    const pageLang = body.match(/<html lang="([^"]*)"/)?.[1];
+    console.log(`${p} ${r.status} ${enc} lang=${pageLang}`);
+    if (r.status !== 404 || enc !== 'br' || pageLang !== lang || !body.includes('content="noindex"')) {
+      problems.push(`${p}: ${r.status}, ${enc}, lang ${pageLang}: not the ${lang} 404 page`);
     }
   }
   for (const p of ['/robots.txt', '/sitemap-index.xml']) {

@@ -1,5 +1,6 @@
 // Checks the SEO of the built site in dist/: title, description, canonical, reciprocal hreflang,
-// Open Graph, JSON-LD, robots.txt and sitemap. Run after `npm run build`: `npm run check:seo`.
+// Open Graph, JSON-LD, robots.txt and sitemap; and the 404 page of each language (noindex, no canonical, no
+// hreflang, not in the sitemap). Run after `npm run build`: `npm run check:seo`.
 // Exits with 1 and lists every problem when something is wrong.
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -38,11 +39,39 @@ if (!existsSync(dist)) {
 const expected = new Map(); // canonical URL -> { locale, page }
 for (const locale of LOCALES) for (const page of PAGES) expected.set(abs(pathOf(locale, page)), { locale, page });
 
+// The 404 page of each language: the server sends it for addresses it has no file for (landing/Caddyfile).
+const notFound = new Map(LOCALES.map((l) => [abs(pathOf(l, '404')), l])); // its file's URL -> locale
+const notFoundSeen = new Set();
+const titlesSeen = new Map();
+
 const htmlFiles = walk(dist).filter((f) => f.endsWith('.html'));
 const pages = new Map(); // canonical URL -> parsed page
 for (const file of htmlFiles) {
   const rel = relative(dist, file).split(sep).join('/');
   const url = abs('/' + rel.replace(/index\.html$/, ''));
+  if (notFound.has(url)) {
+    const html = readFileSync(file, 'utf8');
+    const locale = notFound.get(url);
+    notFoundSeen.add(url);
+    const lang = (html.match(/<html\b[^>]*\blang="([^"]*)"/i) || [])[1];
+    if (lang !== LANG_TAGS[locale]) fail(rel, `<html lang> is "${lang}", expected "${LANG_TAGS[locale]}"`);
+    const title = decode((html.match(/<title>([^<]*)<\/title>/i) || [])[1] || '').trim();
+    if (!title) fail(rel, 'no <title>');
+    if (titlesSeen.has(title)) fail(rel, `same title as ${titlesSeen.get(title)}`);
+    titlesSeen.set(title, rel);
+    const metas = tags(html, 'meta');
+    if (!metas.some((m) => m.name === 'robots' && /noindex/i.test(m.content || ''))) fail(rel, 'the 404 page is not noindex');
+    if (!metas.some((m) => m.name === 'description' && m.content?.trim())) fail(rel, 'no meta description');
+    if (metas.some((m) => m.property === 'og:url')) fail(rel, 'the 404 page has an og:url');
+    const links = tags(html, 'link');
+    if (links.some((l) => l.rel === 'canonical')) fail(rel, 'the 404 page has a canonical');
+    if (links.some((l) => l.rel === 'alternate' && l.hreflang)) fail(rel, 'the 404 page has hreflang alternates');
+    // Every link and asset is site-absolute: the page is sent at any address, at any depth.
+    for (const m of html.matchAll(/\b(?:href|src|srcset)="([^"]*)"/g)) {
+      if (!/^(\/|https?:|mailto:|#)/.test(m[1])) fail(rel, `relative link "${m[1]}" breaks when the page is sent at another address`);
+    }
+    continue;
+  }
   if (!expected.has(url)) {
     fail(rel, `unexpected page (${url})`);
     continue;
@@ -103,6 +132,8 @@ for (const file of htmlFiles) {
 }
 
 for (const url of expected.keys()) if (!pages.has(url)) fail(url, 'page missing from dist/');
+for (const url of notFound.keys()) if (!notFoundSeen.has(url)) fail(url, '404 page missing from dist/');
+for (const p of pages.values()) if (titlesSeen.has(p.title)) fail(p.where, `same title as ${titlesSeen.get(p.title)}`);
 
 // 2. hreflang: the seven languages plus x-default, each pointing to the same page in that language, and reciprocal.
 for (const [url, p] of pages) {
@@ -180,6 +211,7 @@ else {
     for (const tag of alts.keys()) if (!p.hreflang.has(tag)) fail('sitemap', `${loc}: unexpected alternate "${tag}"`);
   }
   for (const url of pages.keys()) if (!listed.has(url)) fail('sitemap', `does not list ${url}`);
+  for (const url of notFound.keys()) if (listed.has(url)) fail('sitemap', `lists the 404 page ${url}`);
 }
 
 if (problems.length) {
@@ -189,5 +221,6 @@ if (problems.length) {
 }
 console.log(
   `SEO check passed: ${pages.size} pages (${LOCALES.length} languages x ${PAGES.length}), site ${site}; ` +
-    'titles, descriptions, canonicals, reciprocal hreflang + x-default, Open Graph, JSON-LD, robots.txt and sitemap.',
+    'titles, descriptions, canonicals, reciprocal hreflang + x-default, Open Graph, JSON-LD, robots.txt and sitemap; ' +
+    `${notFoundSeen.size} 404 pages noindex, without canonical or hreflang, and out of the sitemap.`,
 );

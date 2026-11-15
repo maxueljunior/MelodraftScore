@@ -2,11 +2,11 @@
 // The menu: what it does, open source, privacy, and the language.
 // "full" is printed on the inner sleeve (and in the other pages' header); "compact" sits in the jacket's top
 // band on narrow screens, as one Menu control that also holds the languages.
-import { LANG_TAGS, LOCALES, localePath, t, type Locale, type Page } from '../i18n';
+import { LANG_TAGS, LOCALES, languageTarget, localePath, t, type Locale, type SitePage } from '../i18n';
 
 interface Props {
   locale: Locale;
-  page: Page;
+  page: SitePage;
   variant?: 'full' | 'compact';
   /** Compact only: printed on the paper instead of the jacket's teal. */
   onPaper?: boolean;
@@ -21,7 +21,7 @@ const links = [
   { href: localePath(locale, 'privacy'), label: dict.nav.privacy, current: page === 'privacy' },
 ];
 const languages = LOCALES.map((l) => ({
-  href: localePath(l, page),
+  href: localePath(l, languageTarget(page)),
   tag: LANG_TAGS[l],
   label: t(l).langName,
   current: l === locale,

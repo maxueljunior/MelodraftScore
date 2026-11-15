@@ -32,3 +32,12 @@ export const PAGES = {
   privacy: 'privacy',
 } as const;
 export type Page = keyof typeof PAGES;
+
+// Every page a layout can render: the three above, and the page for an address that does not exist. That one is
+// not a route of its own: the server sends it, with status 404, for any address it has no file for.
+export type SitePage = Page | 'notFound';
+
+/** The page a language link goes to: the same page in that language, or its home page from the 404 page. */
+export function languageTarget(page: SitePage): Page {
+  return page === 'notFound' ? 'home' : page;
+}

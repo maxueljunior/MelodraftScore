@@ -5,6 +5,7 @@
 import Base from '../../layouts/Base.astro';
 import '../../styles/insert.css';
 import { APP_URL, GA_ID } from '../../config';
+import { CONTACT_EMAIL, CONTACT_NAME } from '../../contact';
 import { localeStaticPaths, t, type Locale } from '../../i18n';
 
 export function getStaticPaths() {
@@ -121,6 +122,17 @@ const GOOGLE_PARTNER_SITES = 'https://policies.google.com/technologies/partner-s
             {pv.rest.body.map((p) => <p>{p}</p>)}
           </div>
         </section>
+
+        <section class="entry" aria-labelledby="pv-contact">
+          <h2 class="entry__heading" id="pv-contact">{pv.contact.heading}</h2>
+          <div class="entry__body">
+            <p>{pv.contact.body}</p>
+            <address class="contact">
+              <span class="contact__name">{CONTACT_NAME}</span>
+              <a class="contact__mail" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+            </address>
+          </div>
+        </section>
       </div>
 
       <!-- The sticker, stamped across the insert's foot: the one action of every page. -->
@@ -223,6 +235,37 @@ const GOOGLE_PARTNER_SITES = 'https://policies.google.com/technologies/partner-s
     font-size: 16.5px;
     line-height: 1.45;
     font-stretch: 104%;
+  }
+
+  /* Who answers for the website: the name set like a track title, the address under it, between the list rules. */
+  .contact {
+    display: grid;
+    gap: 4px;
+    justify-items: start;
+    margin-top: 0.2em;
+    padding: 12px 0 14px;
+    border-top: 2px solid var(--ink);
+    border-bottom: 1px solid var(--ink);
+    font-style: normal;
+  }
+
+  .contact__name {
+    font-size: clamp(21px, 1.75vw, 25px);
+    line-height: 1.15;
+    font-weight: 800;
+    font-stretch: 78%;
+  }
+
+  .contact__mail {
+    font-size: 17px;
+    font-weight: 700;
+    font-stretch: 104%;
+    color: var(--teal);
+    overflow-wrap: anywhere;
+  }
+
+  .contact__mail:hover {
+    color: var(--ink);
   }
 
   @media (max-width: 560px) {

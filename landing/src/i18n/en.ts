@@ -258,6 +258,29 @@ const en = {
         'This page is about this website. The app it opens works with your scores on your own computer: they open from it and save back to it.',
       ],
     },
+    // The person responsible for this website. The name and the address are in src/config.ts.
+    contact: {
+      heading: 'Contact',
+      body: 'Who is responsible for this website, and where to write with any question about privacy here:',
+    },
+  },
+  // The page for an address that does not exist (served with status 404 by the server, never indexed).
+  notFound: {
+    title: 'Page not found | Notavia',
+    description: 'There is no page at this address on the Notavia website. Go back to the home page, or open the app.',
+    heading: 'Not on this record',
+    lead: 'There is no page at this address. It may have moved, or a letter in it may be off.',
+    facts: {
+      track: 'Track',
+      onRecord: 'On this record',
+      onRecordValue: 'No',
+    },
+    ways: {
+      heading: 'Where to go',
+      home: 'Back to the home page',
+      homeDetail: 'What Notavia is and what it does.',
+      appDetail: 'The score editor itself, free and with no sign-up.',
+    },
   },
   // The cookie banner, only built when PUBLIC_GA_ID is set.
   consent: {

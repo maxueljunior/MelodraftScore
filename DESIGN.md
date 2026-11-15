@@ -299,8 +299,8 @@ Two columns. Heading: "Side A" in ink plus the side title in teal, headline styl
 ### Liner Notes
 A 6px ink rule, heading in teal display at left (4fr), prose in two columns at right (8fr), links in teal 800 turning ink on hover, and the trademark line as fine print under a 1px rule.
 
-### Insert pages (open source, privacy)
-The back card's construction reused: spine, card stock, header with heading, teal lead and catalogue, then ruled entries with a teal display heading at left and reading text (18px/1.55, max 62ch) at right, and the stamp across the foot. The source link is a large condensed teal link with an arrow that moves 4px on hover.
+### Insert pages (open source, privacy, 404)
+The back card's construction reused: spine, card stock, header with heading, teal lead and catalogue, then ruled entries with a teal display heading at left and reading text (18px/1.55, max 62ch) at right, and the stamp across the foot. The source link is a large condensed teal link with an arrow that moves 4px on hover. The privacy contact sits between list rules, the name set like a track title and the address as a teal link. The 404 page is the same insert ("Not on this record", catalogue "Track 404"), with its two ways on (home page, app) as track rows whose whole row is the link, the arrow kept on the last word.
 
 ### Navigation
 - **Full** (on the sleeve, and as the header of the other pages): ink, 16px 600, underline on hover and on the current page; the language picker is a `details` with a caret that turns 180deg.

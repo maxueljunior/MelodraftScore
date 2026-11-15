@@ -251,6 +251,27 @@ export default {
         '本页说明的是这个网站。它打开的应用在你自己的电脑上处理你的乐谱：乐谱从电脑打开，也保存回电脑。',
       ],
     },
+    contact: {
+      heading: '联系方式',
+      body: '本网站的负责人，以及有关本网站隐私问题的联系方式：',
+    },
+  },
+  notFound: {
+    title: '找不到页面 | Notavia',
+    description: 'Notavia 网站上没有这个地址的页面。返回首页，或打开应用。',
+    heading: '这张唱片里没有这一首',
+    lead: '这个地址没有页面。它可能已经移走，或者地址里有个字母写错了。',
+    facts: {
+      track: '曲目',
+      onRecord: '在这张唱片里',
+      onRecordValue: '没有',
+    },
+    ways: {
+      heading: '去哪里',
+      home: '返回首页',
+      homeDetail: 'Notavia 是什么，能做什么。',
+      appDetail: '乐谱编辑器本身，免费，无需注册。',
+    },
   },
   consent: {
     label: 'Cookie',

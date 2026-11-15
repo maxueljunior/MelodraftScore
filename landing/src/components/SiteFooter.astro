@@ -2,11 +2,11 @@
 // The bottom of the back cover: catalogue number, the required notices (free, where it comes from, the license,
 // not affiliated, whose name MuseScore is), the links and the languages.
 import { GA_ID, GPL_URL, SOURCE_URL } from '../config';
-import { LANG_TAGS, LOCALES, localePath, t, type Locale, type Page } from '../i18n';
+import { LANG_TAGS, LOCALES, languageTarget, localePath, t, type Locale, type SitePage } from '../i18n';
 
 interface Props {
   locale: Locale;
-  page: Page;
+  page: SitePage;
 }
 
 const { locale, page } = Astro.props;
@@ -43,7 +43,7 @@ const dict = t(locale);
           LOCALES.map((l) => (
             <li>
               <a
-                href={localePath(l, page)}
+                href={localePath(l, languageTarget(page))}
                 hreflang={LANG_TAGS[l]}
                 lang={LANG_TAGS[l]}
                 aria-current={l === locale ? 'page' : undefined}

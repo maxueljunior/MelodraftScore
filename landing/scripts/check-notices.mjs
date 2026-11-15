@@ -27,6 +27,7 @@ const { t, LOCALES, localePath } = await import('../src/i18n/index.ts');
 const APP_URL = (process.env.PUBLIC_APP_URL || 'https://app.notavia.example').replace(/\/+$/, '');
 const SOURCE_URL = `${APP_URL}/source.html`;
 const GPL_URL = 'https://www.gnu.org/licenses/gpl-3.0.html';
+const { CONTACT_NAME, CONTACT_EMAIL } = await import('../src/contact.ts');
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 if (!existsSync(dist)) {
@@ -112,12 +113,22 @@ for (const locale of LOCALES) {
     seen.openSource++;
   }
 
-  // The privacy page carries the notices in its footer.
+  // The privacy page carries the notices in its footer, and says who answers for the website and how to write.
   {
     const where = localePath(locale, 'privacy');
     const page = load(where);
     noNameInTitleOrImages(where, page);
     footer(where, page);
+    expect(where + ' contact', '-', page, [d.privacy.contact.body, CONTACT_NAME, CONTACT_EMAIL], [`mailto:${CONTACT_EMAIL}`]);
+  }
+
+  // The 404 page too, with its two ways on: the home page and the app.
+  {
+    const where = `/${locale === 'en' ? '' : locale + '/'}404/`;
+    const page = load(where);
+    noNameInTitleOrImages(where, page);
+    footer(where, page);
+    expect(where, '-', page, [d.notFound.heading, d.notFound.ways.home], [localePath(locale, 'home'), APP_URL]);
   }
 }
 

@@ -9,14 +9,19 @@
 	persist_config off
 }
 
-:8080 {
-	root * /srv
-
+# The same on every answer, pages and the 404 page alike.
+(common_headers) {
 	header {
 		-Server
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
 	}
+}
+
+:8080 {
+	root * /srv
+
+	import common_headers
 
 	# Astro's files carry a hash of their content in the name: a new build gives new names.
 	@hashed path /_astro/*
@@ -30,8 +35,26 @@
 	@pages not path /_astro/* /og/* /favicon.svg
 	header @pages Cache-Control "no-cache"
 
+	# The 404 pages' own files are not pages: asked for by name they answer 404 too, never 200.
+	@notFoundFile path_regexp ^/([a-z-]+/)?404(/|$)
+	error @notFoundFile 404
+
 	# The .br and .gz copies made by scripts/precompress.mjs, sent as they are.
 	file_server {
 		precompressed br gzip
+	}
+
+	# An address with no file: the 404 page, with status 404, in the language of the address prefix
+	# (/de/anything gets the German one), English otherwise. The pages are built at /404/ and /<locale>/404/.
+	handle_errors 404 {
+		import common_headers
+		header Cache-Control "no-cache"
+		@localized path_regexp loc ^/(pt-br|es|fr|de|ja|zh-cn)(/|$)
+		# Rewrites in one block are mutually exclusive: the first that matches wins.
+		rewrite @localized /{re.loc.1}/404/index.html
+		rewrite * /404/index.html
+		file_server {
+			precompressed br gzip
+		}
 	}
 }

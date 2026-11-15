@@ -254,6 +254,27 @@ export default {
         'Diese Seite betrifft diese Website. Die App, die sie öffnet, arbeitet mit Ihren Partituren auf Ihrem eigenen Computer: Sie werden von dort geöffnet und dort wieder gespeichert.',
       ],
     },
+    contact: {
+      heading: 'Kontakt',
+      body: 'Wer für diese Website verantwortlich ist und wohin Sie mit Fragen zum Datenschutz hier schreiben können:',
+    },
+  },
+  notFound: {
+    title: 'Seite nicht gefunden | Notavia',
+    description: 'Unter dieser Adresse gibt es auf der Notavia-Website keine Seite. Zurück zur Startseite, oder die App öffnen.',
+    heading: 'Nicht auf dieser Platte',
+    lead: 'Unter dieser Adresse gibt es keine Seite. Vielleicht ist sie umgezogen, oder ein Buchstabe stimmt nicht.',
+    facts: {
+      track: 'Titel',
+      onRecord: 'Auf dieser Platte',
+      onRecordValue: 'Nein',
+    },
+    ways: {
+      heading: 'Wohin jetzt',
+      home: 'Zurück zur Startseite',
+      homeDetail: 'Was Notavia ist und was es kann.',
+      appDetail: 'Das Notensatzprogramm selbst, kostenlos und ohne Anmeldung.',
+    },
   },
   consent: {
     label: 'Cookies',
