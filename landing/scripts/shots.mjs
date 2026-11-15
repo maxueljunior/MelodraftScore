@@ -27,7 +27,6 @@ const settle = (page) => page.waitForTimeout(1600);
 const browser = await chromium.launch({
   channel: 'chrome',
   headless: true,
-  args: ['--disable-accelerated-video-decode', '--disable-gpu'],
 });
 const problems = [];
 for (const vp of VIEWPORTS) {

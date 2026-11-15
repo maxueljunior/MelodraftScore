@@ -9,8 +9,9 @@ import { APP_URL, SOURCE_URL } from '../../config';
 import { localePath, localeStaticPaths, t, type Locale } from '../../i18n';
 import appScore from '../../assets/proof/app-score.png';
 import playbackPoster from '../../assets/proof/app-playback-poster.png';
+// Only the H.264 MP4: Chrome with hardware video decoding fails on the VP9 WebM with a decode error, and a
+// decode error does not fall back to the next <source>, so offering the WebM first left the clip frozen.
 import playbackMp4 from '../../assets/proof/app-playback.mp4?url';
-import playbackWebm from '../../assets/proof/app-playback.webm?url';
 import engravingRaw from '../../assets/proof/engraving-system.svg?raw';
 
 export function getStaticPaths() {
@@ -64,7 +65,6 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
             poster={poster.src}
             aria-label={home.videoLabel}
           >
-            <source src={playbackWebm} type="video/webm" />
             <source src={playbackMp4} type="video/mp4" />
           </video>
           <button class="record__toggle" type="button" data-toggle aria-pressed="false" hidden>
@@ -324,6 +324,11 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
 
   .record.is-out .record__toggle {
     opacity: 1;
+  }
+
+  /* Pulled out by the notch: the jacket is what slides it home, so it reads as clickable. */
+  .pull.is-pulled :global([data-cover]) {
+    cursor: pointer;
   }
 
   .record__toggle:hover {
@@ -1379,6 +1384,7 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
     const pullOut = (on: boolean) => {
       latch = on ? 1 : 0;
       notch.setAttribute('aria-pressed', String(on));
+      pull.classList.toggle('is-pulled', on);
       if (reduce.matches) return;
       kick();
     };
@@ -1397,10 +1403,43 @@ const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.
       }
     };
 
+    // Pointing at the notch pulls the app out, and the jacket slides away from under the pointer. So the way back
+    // is the jacket itself: a click anywhere on it (not on its menu) slides it home, and so does scrolling up.
+    // After a click, hovering stays off until the pointer leaves the cover area, or the jacket returning under a
+    // still pointer would pull the app straight out again.
+    const cover = notch.closest<HTMLElement>('[data-cover]');
+    let hoverArmed = true;
+    let lastY = window.scrollY;
+
     notch.addEventListener('pointerenter', (event) => {
-      if (event.pointerType === 'mouse') pullOut(true);
+      if (event.pointerType === 'mouse' && hoverArmed) pullOut(true);
     });
-    notch.addEventListener('click', () => pullOut(notch.getAttribute('aria-pressed') !== 'true'));
+    pull.addEventListener('pointerleave', () => {
+      hoverArmed = true;
+    });
+    notch.addEventListener('click', (event) => {
+      event.stopPropagation();
+      hoverArmed = false;
+      pullOut(notch.getAttribute('aria-pressed') !== 'true');
+    });
+    cover?.addEventListener('click', (event) => {
+      if (latch !== 1 || (event.target as Element).closest('a, button')) return;
+      hoverArmed = false;
+      pullOut(false);
+    });
+    window.addEventListener(
+      'scroll',
+      () => {
+        const y = window.scrollY;
+        if (latch === 1 && y < lastY) pullOut(false);
+        lastY = y;
+      },
+      { passive: true },
+    );
+
+    // The label follows the video itself, so a clip that stops on its own (an error) reads "play" again.
+    video.addEventListener('pause', () => setPlaying(false));
+    video.addEventListener('error', () => setPlaying(false), true);
 
     toggle.addEventListener('click', () => {
       if (video.paused) {
