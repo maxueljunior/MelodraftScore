@@ -1,0 +1,35 @@
+# The landing page, built and served from one image. Built on this computer and pushed to a registry that
+# Coolify pulls from (docs/COOLIFY.md, "Landing"); landing/deploy-coolify.mjs does all of it.
+#
+#   docker build --build-arg SITE_URL=https://notavia.<tld> --build-arg PUBLIC_APP_URL=https://app.notavia.<tld> \
+#     [--build-arg PUBLIC_GA_ID=G-…] -t notavia-landing landing
+#
+# The build is `npm run build:release`: it stops when SITE_URL or PUBLIC_APP_URL is missing, not https, or a
+# placeholder (.example, localhost), so no image ships links to a domain that does not exist.
+
+FROM node:24.16.0-alpine AS build
+WORKDIR /landing
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+ARG SITE_URL
+ARG PUBLIC_APP_URL
+# Without it the site has no cookie banner and no Analytics at all.
+ARG PUBLIC_GA_ID=
+ENV SITE_URL=$SITE_URL PUBLIC_APP_URL=$PUBLIC_APP_URL PUBLIC_GA_ID=$PUBLIC_GA_ID
+RUN npm run build:release && node scripts/precompress.mjs dist
+
+# 2.11 or later: 2.10.2 answers a precompressed file with "206 Partial Content" to a request with no Range.
+FROM caddy:2.11.3-alpine
+LABEL org.opencontainers.image.title="Notavia landing" \
+      org.opencontainers.image.licenses="GPL-3.0-only" \
+      org.opencontainers.image.description="The Notavia landing page: a static site served by Caddy, with Brotli and gzip copies"
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /landing/dist /srv
+# Port 8080 needs no root; Caddy keeps nothing on disk (admin off, no HTTPS here).
+USER nobody
+ENV XDG_CONFIG_HOME=/tmp XDG_DATA_HOME=/tmp
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+    CMD wget -q --spider http://127.0.0.1:8080/ || exit 1
+CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]

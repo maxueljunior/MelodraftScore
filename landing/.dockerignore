@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.astro/
+.consent-test/
+.og-tmp/
+.env
+.env.*
+Dockerfile
+.dockerignore
+deploy-coolify.mjs

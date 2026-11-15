@@ -40,3 +40,44 @@ O build (o `.wasm` tem 82 MB) não fica no Git, então o Coolify não consegue m
 **Para atualizar:** monte outra imagem com outra tag (passo 3), troque a tag em **General**, depois **Redeploy**. Ou, de uma vez, `node tools/engine-probe/deploy-coolify.mjs`: ele faz os três passos pela API do Coolify e confere o site. Lê a configuração de `~/.config/notavia/coolify.env` (fora do repositório: `COOLIFY_URL`, `COOLIFY_TOKEN` com write e deploy, `COOLIFY_APP_UUID`, `IMAGE`, `SITE_URL`). Desde 2026-11-07 os agentes rodam esse script ao terminar cada item que muda o site (`docs/PARIDADE.md`, "Modo automático", passo 4b).
 
 **Depois:** diga ao agente o endereço do repositório público, que vai para a página do código-fonte (item 3f).
+
+# Landing page
+
+A página de entrada (`landing/`, ver `docs/LANDING.md`) é um recurso separado do app no Coolify: landing em `https://notavia.<tld>`, app em `https://app.notavia.<tld>`. Como o app, a imagem é montada neste computador e o Coolify a baixa do registro (recurso **Docker Image**).
+
+A imagem (`landing/Dockerfile`) monta o site com `npm run build:release`, que **para** sem `SITE_URL` e `PUBLIC_APP_URL` reais (https, nem `.example` nem `localhost`), e o serve com o Caddy na porta 8080, por http: as páginas, o CSS, o `robots.txt` e o sitemap vão em Brotli (ou gzip), das cópias feitas no build (`landing/scripts/precompress.mjs`); os arquivos de `/_astro/` (nome com hash) com cache de um ano, `immutable`; as imagens de `/og/` e o ícone com cache de um dia; as páginas com `no-cache` (o navegador confere de novo, e uma publicação nova aparece logo). Cerca de 90 MB.
+
+**Registros de acesso:** o Caddy da imagem não grava linha por pedido (nem endereço, nem hora, nem página): o `Caddyfile` não tem `log`, e o `docker logs` só mostra a partida. O Traefik que o Coolify gera também não liga o `--accesslog` (só em modo de desenvolvimento do próprio Coolify), mas a configuração do proxy deste servidor não é lida pela API (Coolify 4.1.0): confira em **Servers → Proxy** que o comando do Traefik não tem `--accesslog`. Se um dos dois passar a guardar, diga isso na página `privacy` (`privacy.rest`, nos sete idiomas).
+
+## Uma vez
+
+1. No Coolify, **+ New** → **Docker Image**, no mesmo projeto do app. **Image Name**: o nome da imagem no registro (por exemplo `docker.io/<usuario>/notavia-landing`); **Tag**: qualquer uma (o script troca). **Save**.
+2. Em **General**: **Ports Exposes** `8080`, **Port Mappings** vazio, **Domains** `https://notavia.<tld>` (com o DNS apontando para o servidor).
+3. Em **Advanced**, desmarque **Enable gzip compression** (o site já manda as cópias compactadas).
+4. **Health check:** ligado, host `127.0.0.1`, caminho `/`, porta `8080`.
+5. Crie `~/.config/notavia/coolify-landing.env` (fora do repositório, nunca no Git):
+
+   ```
+   COOLIFY_URL=https://<seu coolify>
+   COOLIFY_TOKEN=<token com write e deploy>
+   COOLIFY_APP_UUID=<uuid do recurso da landing, no endereço da página dele>
+   IMAGE=docker.io/<usuario>/notavia-landing
+   SITE_URL=https://notavia.<tld>
+   PUBLIC_APP_URL=https://app.notavia.<tld>
+   PUBLIC_GA_ID=G-XXXXXXXXXX
+   ```
+
+   Sem `PUBLIC_GA_ID`, a landing sai sem banner de cookies e sem Analytics.
+
+## Para publicar
+
+`node landing/deploy-coolify.mjs` (tag padrão: o commit curto, com `-dirty` se houver mudança em `landing/`). Ele confere as variáveis, monta e envia a imagem (`linux/amd64`; outra com `PLATFORMS`), troca a tag no Coolify, faz o deploy, espera e confere o site de fora: as páginas respondem 200 em Brotli com o `canonical` no `SITE_URL`, o CSS com cache `immutable`, o `robots.txt` e o sitemap com o endereço certo.
+
+**Testar aqui, sem publicar:**
+
+```sh
+docker build --build-arg SITE_URL=https://notavia-test.invalid --build-arg PUBLIC_APP_URL=https://app.notavia-test.invalid -t notavia-landing:test landing
+docker run -d --name notavia-landing-check -p 18080:8080 notavia-landing:test
+node landing/deploy-coolify.mjs --check http://127.0.0.1:18080 https://notavia-test.invalid
+docker rm -f notavia-landing-check && docker rmi notavia-landing:test
+```
