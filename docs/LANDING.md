@@ -6,7 +6,7 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 ## Próxima tarefa
 
-**L11** (com o usuário), que espera o domínio e o ID do Analytics (o usuário ainda não tem, em 2026-11-15). Até lá, nenhuma tarefa sozinha pendente.
+**L11** (com o usuário), em espera: a landing só vai ao ar quando o usuário decidir soltá-la, depois de haver o repositório público próprio do Notavia (ver "Decisões do usuário", 2026-11-15) e o domínio. O ID do Analytics não segura a publicação. Até lá, nenhuma tarefa sozinha pendente.
 
 ## Decisões do usuário (2026-11-14)
 
@@ -28,6 +28,10 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 - **Versão mais otimizada (L2):** o usuário perguntou se cabe dizer que há uma em andamento. Resposta dada: sim, em uma linha discreta abaixo da primeira tela, como trabalho em andamento, sem data e sem promessa.
 - **Japonês no Windows (resposta do usuário em 2026-11-15, na L9): "Aceitar como está".** Os títulos em japonês ficam na fonte do sistema (Yu Gothic Bold no Windows, mais leve); sem fonte japonesa própria. Pode ser revisto depois de a landing ir ao ar.
 - **Antes da L11 (respostas do usuário em 2026-11-15):** quer uma página 404 no estilo da landing. Domínio e ID do Analytics ainda não existem: ficam para depois, e a L11 espera. Contato da página `privacy`: **Maxuel Vieira Tobá Junior**, `maxueltstz@hotmail.com` (dado pelo usuário para aparecer na página).
+- **Domínio, Analytics e repositório (respostas do usuário em 2026-11-15):**
+  - **Domínio:** a intenção é `.com` (`notavia.com`, app em `app.notavia.com`), ainda sem conferir se está livre e sem registro.
+  - **Analytics:** publicar sem esperar o ID; quando ele chegar, um deploy novo liga o banner.
+  - **Repositório:** `maxueljunior/NotaviaScore` é privado e continua assim, porque nele correm dois projetos juntos (o MuseScore em WebAssembly e o motor próprio do Notavia). Mais para frente o usuário cria **outro repositório, público**, com a parte feita do MuseScore. Por isso a landing **não vai ao ar por enquanto**. Quando esse repositório existir, o link dele entra na `open-source` e no rodapé (sete idiomas), ao lado do `source.html`, que continua.
 - **Contexto longo:** como no `/orquestrar`. Quando a conversa do orquestrador estiver grande, ele termina a tarefa em andamento e pede `/clear` e depois `/landing`.
 
 ## Regras fixas
