@@ -1,7 +1,7 @@
 // Opens a score with the light engine and writes each page's draw commands, and optionally a PNG of each page.
 //   node tools/leve/render.mjs <score.mscz> <out dir> [--png] [--pages N] [--engine <build dir>] [--res <res dir>]
 // The PNG is drawn by tools/leve/web/draw.js in headless Chromium, with the engine's own font files.
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -68,13 +68,15 @@ console.log(
     startMs: Math.round(ready - started),
     openAndLayoutMs: Math.round(opened - ready),
     drawCommandsMs: Math.round(drawn - opened),
-    wasmHeapMB: Math.round(engine.HEAP8.length / 1e6),
+    wasmHeapMB: Math.round(engine.HEAPU8.length / 1e6),
   }),
 );
 
 if (png) {
   const { chromium } = await import('playwright');
-  const browser = await chromium.launch();
+  // CHROMIUM_PATH: a browser already on the machine, when Playwright's own download is not there.
+  const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
+  const browser = await chromium.launch({ executablePath });
   const page = await browser.newPage();
   page.on('console', (m) => console.log('[page]', m.text()));
   page.on('pageerror', (e) => console.error('[page error]', e.message));
@@ -98,15 +100,26 @@ if (png) {
     const dataUrl = await page.evaluate(
       async ({ json, faces, fontFiles }) => {
         const data = JSON.parse(json);
+        // document.fonts.check() is true for a family the page has never heard of, so keep our own list.
+        window.loadedFaces ??= new Set();
+        // Only the families this page uses, as the app will do to keep the download small.
+        const used = new Set(fontsOf(data));
         for (const face of faces) {
-          if (document.fonts.check(`${face.italic ? 'italic ' : ''}${face.weight} 10px "${face.family}"`)) continue;
+          if (!used.has(face.family) || window.loadedFaces.has(face.file)) continue;
+          window.loadedFaces.add(face.file);
           const bytes = Uint8Array.from(atob(fontFiles[face.file]), (c) => c.charCodeAt(0));
-          const loaded = await new FontFace(face.family, bytes, {
-            weight: String(face.weight),
-            style: face.italic ? 'italic' : 'normal',
-          }).load();
-          document.fonts.add(loaded);
+          try {
+            const loaded = await new FontFace(face.family, bytes, {
+              weight: String(face.weight),
+              style: face.italic ? 'italic' : 'normal',
+            }).load();
+            document.fonts.add(loaded);
+          } catch (error) {
+            console.log(`the browser refused the font ${face.file}: ${error.message}`);
+          }
         }
+        const known = new Set(faces.map((face) => face.family));
+        for (const family of used) if (!known.has(family)) console.log(`no font file for the family "${family}"`);
         const canvas = document.getElementById('c');
         // The engine's unit is 1/360 inch; 1/3 of that gives a 120 dpi image.
         const scale = 1 / 3;

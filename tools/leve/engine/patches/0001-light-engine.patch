@@ -1,0 +1,48 @@
+diff --git a/src/engraving/internal/engravingfontsprovider.cpp b/src/engraving/internal/engravingfontsprovider.cpp
+index 90a9561e..c8384258 100644
+--- a/src/engraving/internal/engravingfontsprovider.cpp
++++ b/src/engraving/internal/engravingfontsprovider.cpp
+@@ -36,7 +36,7 @@ EngravingFontsProvider::EngravingFontsProvider(const muse::modularity::ContextPt
+ 
+ void EngravingFontsProvider::addInternalFont(const std::string& name, const std::string& family, const muse::io::path_t& filePath)
+ {
+-    muse::io::path_t basePath = muse::io::dirpath(filePath.toQString());
++    muse::io::path_t basePath = muse::io::dirpath(filePath);
+     muse::io::path_t metadataPath = basePath + "/metadata.json";
+     std::shared_ptr<EngravingFont> f = std::make_shared<EngravingFont>(name, family, filePath, metadataPath, iocContext());
+     m_symbolFonts.push_back(f);
+diff --git a/src/framework/draw/types/fontstypes.h b/src/framework/draw/types/fontstypes.h
+index d049bd63..676b4255 100644
+--- a/src/framework/draw/types/fontstypes.h
++++ b/src/framework/draw/types/fontstypes.h
+@@ -32,7 +32,7 @@
+ namespace muse::draw {
+ using glyph_idx_t = uint32_t;
+ 
+-static constexpr double DPI_F = 5.0;
++static constexpr double DPI_F = 1200.0 / 72.0; // light version: text is measured at mu::engraving::DPI, as QFontProvider does
+ static constexpr double DPI = 72.0 * DPI_F;
+ 
+ struct FontDataKey {
+@@ -90,10 +90,10 @@ struct FontData {
+ struct FaceKey {
+     FontDataKey dataKey;
+     Font::Type type = Font::Type::Undefined;
+-    int pixelSize = 0;
++    double pixelSize = 0; // light version: not rounded, 10 pt at 1200 dpi is 166.67
+ 
+     FaceKey() = default;
+-    FaceKey(const FontDataKey& dk, Font::Type t, int ps)
++    FaceKey(const FontDataKey& dk, Font::Type t, double ps)
+         : dataKey(dk), type(t), pixelSize(ps) {}
+ 
+     inline bool operator==(const FaceKey& o) const
+@@ -114,7 +114,7 @@ struct FaceKey {
+     }
+ };
+ 
+-inline int pixelSizeForFont(const Font& f)
++inline double pixelSizeForFont(const Font& f)
+ {
+     if (f.pixelSize() > 0) {
+         return f.pixelSize();

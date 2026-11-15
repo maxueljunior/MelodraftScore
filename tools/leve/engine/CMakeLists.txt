@@ -95,9 +95,13 @@ set(LEVE_LINK_FLAGS
     "-sEXPORT_NAME=createLeveEngine"
     "-sENVIRONMENT=web,worker,node"
     "-sFORCE_FILESYSTEM=1"
-    "-sEXPORTED_RUNTIME_METHODS=FS,ccall,UTF8ToString"
+    "-sEXPORTED_RUNTIME_METHODS=FS,ccall,UTF8ToString,HEAPU8"
     "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_page_count,_leve_page_json,_leve_free,_malloc,_free"
     "-sSTACK_SIZE=1048576"
 )
 string(REPLACE ";" " " LEVE_LINK_FLAGS "${LEVE_LINK_FLAGS}")
-set_target_properties(leve_engine PROPERTIES LINK_FLAGS "${LEVE_LINK_FLAGS}")
+set_target_properties(leve_engine PROPERTIES
+    LINK_FLAGS "${LEVE_LINK_FLAGS}"
+    # Upstream's build setup sends executables into its own source tree; keep ours in the build folder.
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+)
