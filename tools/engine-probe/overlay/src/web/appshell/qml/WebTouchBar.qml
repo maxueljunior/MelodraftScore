@@ -112,6 +112,30 @@ Rectangle {
 
     color: ui.theme.backgroundPrimaryColor
 
+    function report() {
+        if (!visible) {
+            return
+        }
+
+        var names = [ "Left", "Up", "Down", "Right", "Esc", "Undo", "Redo" ]
+        var keys = {}
+        var rows = [ letters, arrows, others ]
+        var n = 0
+        for (var r = 0; r < rows.length; ++r) {
+            for (var i = 0; i < rows[r].children.length; ++i) {
+                var key = rows[r].children[i]
+                if (!key.visible || key.width === 0) {
+                    continue
+                }
+                var p = key.mapToGlobal(key.width / 2, key.height / 2)
+                keys[r === 0 ? key.text : names[n++]] = [ Math.round(p.x), Math.round(p.y) ]
+            }
+        }
+        console.info("touch bar keys: " + JSON.stringify(keys))
+    }
+
+    onVisibleChanged: Qt.callLater(root.report)
+
     function press(keyData) {
         touchBarModel.pressKey(keyData.key, keyData.modifiers ? keyData.modifiers : 0, keyData.text ? keyData.text : "")
     }
@@ -135,6 +159,10 @@ Rectangle {
         width: Math.min(root.width - 2 * root.sidePadding, oneRowWidth)
 
         spacing: root.groupSpacing
+
+        //! Tablet, lote A (docs/TABLET.md): for the checks (keys/touchbar-check.mjs, tablet-check.mjs), the middle of each
+        //! key in the screen's logical px, by its label or (the icons) its English name
+        onPositioningComplete: Qt.callLater(root.report)
 
         Row {
             id: letters

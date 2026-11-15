@@ -46,6 +46,21 @@ Item {
         id: model
     }
 
+    //! Tablet, lote A of docs/TABLET.md (2026-11-14, touch only): on a touch screen the row of the score's tabs is hidden
+    //! with one score (NotationSwitchPanel.qml), and its tab's "not saved" mark went with it. Here, at the start of the
+    //! status bar, the tab's text while the row is hidden: the score's name, with the tab's own "*" before it while it
+    //! has changes not saved (and "Not saved" for a screen reader, as the tab says). With two tabs or more the row is
+    //! back, and this goes. Nothing of this on a desktop.
+    NotationSwitchListModel {
+        id: scoreTabsModel
+    }
+
+    Component.onCompleted: {
+        if (root.touchScreen) {
+            scoreTabsModel.load()
+        }
+    }
+
     property NavigationSection navigationSection: NavigationSection {
         id: navSec
         name: "NotationStatusBar"
@@ -72,10 +87,16 @@ Item {
         //! Tablet layout (2026-11-14, touch only): the desktop's own hiding, which it has turned off, on, with the
         //! bar's width (not the window's): where Workspace and Concert pitch don't fit, they go into the "···" menu
         //! at the end, and the view mode and the zoom stay in sight instead of being scrolled out of it
+        //! Tablet, lote A: and the score's name, while it is shown
         property int remainingSpace: root.touchScreen
                                      ? root.width - (viewModeControl.width + zoomControl.width + eps
-                                                     + (playbackLoadingInfo.visible ? playbackLoadingInfo.width : 0))
+                                                     + (playbackLoadingInfo.visible ? playbackLoadingInfo.width : 0)
+                                                     + scoreNameWidth)
                                      : 999999
+        readonly property int scoreNameWidth: {
+            var label = scoreNameRepeater.count === 1 ? scoreNameRepeater.itemAt(0) : null
+            return label ? Math.min(label.implicitWidth, Math.max(48, Math.round(root.width * 0.3))) + 14 : 0
+        }
 
         anchors.left: parent.left
         anchors.leftMargin: 12
@@ -86,9 +107,54 @@ Item {
 
         spacing: 4
 
+        //! Tablet, lote A: the score's name and its "not saved" mark (see scoreTabsModel above)
+        Repeater {
+            id: scoreNameRepeater
+
+            model: root.touchScreen ? scoreTabsModel : null
+
+            StyledTextLabel {
+                id: scoreNameLabel
+
+                required property string title
+                required property bool needSave
+
+                readonly property bool shown: scoreNameRepeater.count === 1
+
+                Layout.alignment: Qt.AlignVCenter
+                Layout.maximumWidth: Math.max(48, Math.round(root.width * 0.3))
+                Layout.rightMargin: 4
+
+                visible: shown
+                text: (needSave ? "*" : "") + title
+                horizontalAlignment: Text.AlignLeft
+
+                Accessible.name: title + (needSave ? (" " + qsTrc("notation", "Not saved")) : "")
+
+                onTextChanged: Qt.callLater(scoreNameLabel.report)
+                onShownChanged: Qt.callLater(scoreNameLabel.report)
+                Component.onCompleted: Qt.callLater(scoreNameLabel.report)
+
+                //! For the checks (keys/tablet-check.mjs)
+                function report() {
+                    console.info("status bar score name: " + JSON.stringify({ shown: shown, text: text }))
+                }
+            }
+        }
+
+        SeparatorLine {
+            Layout.rightMargin: 2
+            orientation: Qt.Vertical
+            visible: root.touchScreen && scoreNameRepeater.count === 1
+        }
+
         PlaybackLoadingInfo {
             id: playbackLoadingInfo
             Layout.fillWidth: false
+
+            //! Tablet, lote A (touch only): on a narrow status bar the loading is a short bar without its title, which took
+            //! the room of the view mode and the zoom (an Android tablet upright, a phone)
+            compact: root.touchScreen && root.width < 640
 
             enabled: !root.viewOnly
 
@@ -206,6 +272,9 @@ Item {
 
             currentViewMode: model.currentViewMode
             availableViewModeList: model.availableViewModeList
+
+            //! Tablet, lote A (touch only): on a phone's status bar, its icon only, so that the zoom and the score's name fit
+            webIconOnly: root.touchScreen && root.width < 400
 
             navigation.panel: navPanel
             navigation.order: 4

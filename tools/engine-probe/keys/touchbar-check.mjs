@@ -181,13 +181,20 @@ const DESKTOP_KEYS = {
   C: [668, 952], D: [708, 952], E: [748, 952], F: [788, 952], G: [828, 952], A: [868, 952], B: [908, 952],
   Left: [956, 952], Up: [996, 952], Down: [1036, 952], Right: [1076, 952], Esc: [1130, 952], Undo: [1176, 952], Redo: [1216, 952],
 };
-// iPhone 393×852 at 1.2, the page bar 44: two rows, at y 744 and 794, from x 8 (in the app's units)
+// iPhone 393×852 at 1.2: two rows, at y 744 and 794, from x 8 (in the app's units). Since the tablet layout
+// (2026-11-14) the page's bar is two buttons in the menu bar's row on a touch screen: the bar, which hangs from the
+// bottom, is where it was.
 const PHONE_KEYS = {
   C: [31, 744], D: [79, 744], E: [127, 744], F: [175, 744], G: [223, 744], A: [271, 744], B: [319, 744],
   Left: [31, 794], Up: [79, 794], Down: [127, 794], Right: [175, 794], Esc: [226, 794], Undo: [274, 794], Redo: [322, 794],
 };
-// iPhone: the first rest of the Flute, the note input button and the quarter of the note input bar
-const PHONE = { rest: [209, 406], noteInput: [25, 152], quarter: [290, 152] };
+// iPhone: the first rest of the Flute, the note input button and the quarter of the note input bar. Lote A of
+// docs/TABLET.md: the score opens at the page's width (40 % here) and with no tab row, the bars 44 px higher; the
+// quarter is the last button before the bar's "More" (NoteInputBar.qml)
+const PHONE = { rest: [127, 284], noteInput: [25, 108], quarter: [290, 108] };
+// Desktop with ?touchbar=1: a touch bar makes it a touch screen for the app (WebTouchTargets::isTouchScreen), so the
+// score opens at the page's width (148 %) and with no tab row: the first rest of the Flute
+const DESKTOP_REST = [611, 443];
 // iPad 820×1180 at 1.4: one row at y 1113, from x 18 (C) to about 795 (Redo)
 const TABLET_ROW = [1100, 1126];
 const TABLET = {
@@ -233,7 +240,7 @@ try {
     check('desktop ?touchbar=1: the keys under the score, where the score was', dark(start, [670, 937, 1220, 967]) > 300 && dark(plain, [670, 937, 1220, 967]) < 50 && differs(start, plain, [300, 932, 1600, 971]) > 2000,
       `${dark(start, [670, 937, 1220, 967])} dark pixels against ${dark(plain, [670, 937, 1220, 967])}`);
 
-    await s.press([721, 375]); // the first rest of the Flute
+    await s.press(DESKTOP_REST); // the first rest of the Flute
     await s.key('n');
     await s.key('5');
     const logged = await runFlow(s, DESKTOP_KEYS);
@@ -244,7 +251,7 @@ try {
     check("desktop ?touchbar=1: the saved score is the real app's, which got the same keys from its keyboard", cmp.same, cmp.differ.join(', ') || pitches(saved).join(','));
 
     // A text being edited takes the letters, as it takes the keyboard's: a staff text on the first note
-    await s.press([721, 375]);
+    await s.press(DESKTOP_REST);
     await s.key('Control+t', 800);
     for (const k of ['C', 'A', 'B', 'Left', 'Left', 'E']) await s.press(DESKTOP_KEYS[k], 300);
     await s.press(DESKTOP_KEYS.Esc, 800);
@@ -259,7 +266,7 @@ try {
   {
     const s = await session('desktop', 'touchbar=1');
     await s.open();
-    await s.press([721, 375]);
+    await s.press(DESKTOP_REST);
     await s.key('n');
     await s.key('5');
     const logged = await runFlow(s, DESKTOP_KEYS, REDO_FLOW);

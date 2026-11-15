@@ -118,7 +118,10 @@ Item {
             //! parity overlay (item 2f3): the room the bar has, as the desktop gives it the toolbar's width
             //! (NotationPage.qml); with none, the bar left out its last three buttons (Voice 1, Voice 2, Add).
             //! On a narrow screen the bar scrolls, so it has all the room it needs.
-            maximumWidth: root.narrow ? 100000 : toolbars.width
+            //! Tablet, lote A (docs/TABLET.md, 2026-11-14): on a narrow touch screen it shows the buttons that fit and
+            //! puts the others in its "More" popup instead (NoteInputBar.qml, overlay); it doesn't scroll there
+            maximumWidth: !root.narrow ? toolbars.width : webOverflow ? toolbars.width - 4 : 100000
+            webOverflow: root.narrow && touchBar.isOpen
         }
     }
 
@@ -592,6 +595,15 @@ Item {
         }
 
         onVisibleChanged: Qt.callLater(report)
+
+        //! Tablet, lote A: again when the drawer's current tab changes (it opens on the tab tapped)
+        Connections {
+            target: panelsModel
+
+            function onOpenChanged() {
+                Qt.callLater(sideTabsStrip.report)
+            }
+        }
 
         //! The tabs scroll, if they must, between the top and "Add/remove instruments", which stays at the bottom: on an
         //! Android tablet on its side (240 logical px for the strip) Palettes, Layout, Properties and + fit as they are

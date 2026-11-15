@@ -11,6 +11,10 @@
 //   - a tap on "Add/remove instruments" opens the dialog the desktop's I key opens, "Add or remove instruments";
 //   - on the desktop at 1600×1000 nothing is shown, the page looks as before the item (BEFORE=<folder of a run
 //     with "before", on the build before the item: 0 pixels differ), and I opens the same dialog.
+// Tablet layout (2026-11-14) and lote A of docs/TABLET.md: on a touch screen the buttons are tabs in a strip at the
+// score's left edge (written upwards, "Add/remove instruments" a + at its bottom), logged in the same line; the
+// current one is the tab the drawer opens on, and the line is logged again when it changes. A narrow window with a
+// mouse keeps the buttons of item 7e (and BEFORE compares them only there).
 // Keeps the screenshots and results.json in <outDir>. Expects `npm run dev:wasm` on port 8091.
 // Usage: node tools/engine-probe/keys/instruments-check.mjs <outDir> [before] [device ...]
 import { chromium } from '@playwright/test';
@@ -203,10 +207,10 @@ try {
     const outside = buttons.filter((b) => { const r = onPage(b); return r.x < 0 || r.x + r.width > width + 0.5 || r.y + r.height > height; });
     check(`${name}: every button inside the page`, outside.length === 0, buttons.map((b) => JSON.stringify(onPage(b))).join(' '));
     if (touchScreen) {
-      const small = buttons.filter((b) => onPage(b).height < 44);
-      check(`${name}: every button at least 44 px high`, small.length === 0, buttons.map((b) => `${b.name} ${onPage(b).height}`).join(', '));
+      const small = buttons.filter((b) => onPage(b).height < 44 || onPage(b).width < 44);
+      check(`${name}: every tab at least 44 × 44 px`, small.length === 0, buttons.map((b) => `${b.name} ${onPage(b).width}×${onPage(b).height}`).join(', '));
     }
-    if (before && buttons[0]) {
+    if (before && buttons[0] && !touchScreen) {
       // The Palettes button (the current one) where and as the one button was
       const r = onPage(buttons[0]);
       const n = await differing(s.page, before, start, [Math.floor(r.x * dpr), Math.floor(r.y * dpr), Math.ceil(r.width * dpr), Math.ceil(r.height * dpr)]);

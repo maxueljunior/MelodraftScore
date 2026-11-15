@@ -51,12 +51,17 @@ PROBLEMA: <só se BLOQUEADO: o que travou e o que tentou>
 
 Cada lote é um build. O executor faz o primeiro lote não marcado e marca `[x]` ao terminar.
 
-- [ ] **Lote A: sobras da arrumação de 2026-11-14.** (1) A marca de "não salvo" com uma partitura só: no toque a linha da aba some e a marca vai junto; mostrá-la em outro lugar visível. (2) A barra de notas ainda rola de lado em pé (cerca de 30 botões): achar um jeito sem gastar altura fora da entrada de notas. (3) Atualizar e rodar as verificações antigas de toque, que esperam o desenho anterior: `keys/instruments-check.mjs`, `touchbar-check`, `drawers-check`, `tablet-check`. (4) Árabe (direita para a esquerda) com os botões da página sobre a linha de menus. (5) O celular (`DEVICE=phone`) com o desenho novo.
+- [x] **Lote A: sobras da arrumação de 2026-11-14.** (1) A marca de "não salvo" com uma partitura só: no toque a linha da aba some e a marca vai junto; mostrá-la em outro lugar visível. (2) A barra de notas ainda rola de lado em pé (cerca de 30 botões): achar um jeito sem gastar altura fora da entrada de notas. (3) Atualizar e rodar as verificações antigas de toque, que esperam o desenho anterior: `keys/instruments-check.mjs`, `touchbar-check`, `drawers-check`, `tablet-check`. (4) Árabe (direita para a esquerda) com os botões da página sobre a linha de menus. (5) O celular (`DEVICE=phone`) com o desenho novo.
 - [ ] **Auditoria 1** (o auditor preenche os lotes seguintes aqui, abaixo desta linha).
 
 ## Decisões tomadas
 
 - 2026-11-14 (usuário): só em toque; desktop igual; diálogos podem diferir no tablet; o ciclo roda sem perguntar.
+- 2026-11-14 (lote A): a marca de "não salvo" com uma partitura só vai para o começo da barra de status, com o texto da própria aba ("*nome"). Motivo: no toque estreito o lado esquerdo da barra de status fica vazio (o MuseScore esconde a descrição da seleção quando há o menu ···); trazer a linha da aba de volta gastaria 39 px quase o tempo todo, e o título do navegador não aparece num app em tela cheia.
+- 2026-11-14 (lote A): a barra de notas no toque estreito mostra o que cabe e um "More" (⋯) com o resto num quadro, que fecha depois de cada botão, como um menu. Motivo: padrão conhecido de barra de ferramentas estreita (editores de texto, e o ··· da própria barra de status do MuseScore); uma segunda linha só na entrada de notas faria a partitura pular a cada N e Esc e ainda não caberia no Android em pé nem no celular. Altura gasta: nenhuma.
+- 2026-11-14 (lote A): os dois botões da página ficam 44 × 44 px (critério do item 4a) no mesmo espaço de 96 px, e se escondem enquanto a janela de um diálogo chega ao canto deles (a barra de título do New score, com o botão de fechar, ficava embaixo no tablet deitado e no celular).
+- 2026-11-14 (lote A): em árabe, só o menu ⋯ da página muda (todo da direita para a esquerda); o app não espelha a tela, como o MuseScore Studio, então os botões continuam à direita, no fim da linha de menus.
+- 2026-11-14 (lote A): numa barra de status de toque estreita, a barra de carregamento do som fica com 64 de largura e sem o título (abaixo de 640 px lógicos) e "Page view" fica só com o ícone (abaixo de 400, o celular), para o zoom e o nome da partitura caberem.
 
 ## Rodadas
 
