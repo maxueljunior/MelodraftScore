@@ -28,6 +28,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialog>
 #include <QFocusEvent>
 #include <QFrame>
 #include <QGroupBox>
@@ -44,9 +45,11 @@
 #include <QQuickView>
 #include <QQuickWindow>
 #include <QRadioButton>
+#include <QScrollArea>
 #include <QSlider>
 #include <QStyle>
 #include <QStyleOption>
+#include <QStyledItemDelegate>
 #include <QTabBar>
 #include <QTimer>
 #include <QToolButton>
@@ -59,13 +62,93 @@
 #include <emscripten.h>
 #endif
 
+#include "webdialogfit.h"
+
 #include "log.h"
 
 using namespace mu::appshell;
 
 static const char STEPPER_NAME[] = "webTouchStepper";
 static const char TOUCH_SIZED[] = "webTouchSized";
+static const char TOUCH_LIST[] = "webTouchList";
 static const int STEPPER_GAP = 4;
+
+//! The rows of a list or tree in a widget dialog at least a finger's target high (lote D of docs/TABLET.md: about 36
+//! CSS px in Style's list of pages, 30 in the Master palette's), and, where a tap on a row opens its page alone (the
+//! narrow layout of WebDialogFit: the view's "webDrillDown"), an arrow at the row's end, as Preferences' rows have
+//! there (lote C)
+class WebTouchRowDelegate : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override
+    {
+        QSize size = QStyledItemDelegate::sizeHint(option, index);
+        size.setHeight(std::max(size.height(), WebTouchTargets::touchTarget()));
+        return size;
+    }
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
+    {
+        QStyledItemDelegate::paint(painter, option, index);
+
+        const QWidget* view = option.widget;
+        if (!view || !view->property("webDrillDown").toBool() || (index.model() && index.model()->hasChildren(index))) {
+            return;
+        }
+        QStyleOption arrow;
+        arrow.initFrom(view);
+        const int side = std::min(option.rect.height() / 2, 12);
+        arrow.rect = QRect(option.rect.right() - side - 8, option.rect.center().y() - side / 2, side, side);
+        if (option.state & QStyle::State_Selected) {
+            arrow.palette.setColor(QPalette::ButtonText, option.palette.color(QPalette::HighlightedText));
+        }
+        view->style()->drawPrimitive(QStyle::PE_IndicatorArrowRight, &arrow, painter, view);
+    }
+};
+
+//! A list, a tree or a plain scroll area inside a widget dialog: moved by a finger (Style's pages and their lists, the
+//! Master palette's list); not a text field, nor a palette (its cells are dragged out of it)
+static void touchList(QAbstractScrollArea* area)
+{
+    if (area->property(TOUCH_LIST).toBool()) {
+        return;
+    }
+    auto* view = qobject_cast<QAbstractItemView*>(area);
+    const bool plain = area->metaObject() == &QScrollArea::staticMetaObject;
+    if (!view && !plain) {
+        return;
+    }
+    if (!qobject_cast<QDialog*>(area->window())) {
+        return;
+    }
+    area->setProperty(TOUCH_LIST, true);
+
+    WebDialogFit::grabFinger(area);
+    if (view) {
+        //! a finger moves it by pixels, not by rows
+        view->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+        view->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+        //! only in place of Qt's own delegate (QListWidget's and QTreeWidget's), not of a dialog's own
+        QAbstractItemDelegate* own = view->itemDelegate();
+        if (own && own->metaObject() == &QStyledItemDelegate::staticMetaObject) {
+            view->setItemDelegate(new WebTouchRowDelegate(view));
+        }
+    }
+}
+
+void WebTouchTargets::touchLists(QWidget* window)
+{
+    if (!isTouchScreen()) {
+        return;
+    }
+    //! also those polished before they were in the dialog (a page made without a parent, as the Master palette's
+    //! key signature editor is, and added to the dialog's stack after)
+    for (QAbstractScrollArea* area : window->findChildren<QAbstractScrollArea*>()) {
+        touchList(area);
+    }
+}
 
 bool WebTouchTargets::isTouchScreen()
 {
@@ -337,6 +420,10 @@ bool WebTouchTargets::eventFilter(QObject* watched, QEvent* event)
             if (button->minimumHeight() < size) {
                 button->setMinimumHeight(size);
             }
+        }
+        //! lote D: a list, a tree or a scroll area of a widget dialog moved by a finger, its rows a finger high
+        if (auto* area = qobject_cast<QAbstractScrollArea*>(watched)) {
+            touchList(area);
         }
         break;
 
@@ -699,8 +786,14 @@ void WebTouchTargets::dump(bool labels)
 
 #ifdef Q_OS_WASM
 //! parity overlay (item 7a4): the page's checks ask for the targets of the shown windows (keys/targets-check.mjs)
+//! lote D of docs/TABLET.md: with 2, where the parts of the widget dialogs laid out for a touch screen are instead
+//! (WebDialogFit::logLayouts, keys/widget-dialogs-check.mjs)
 extern "C" EMSCRIPTEN_KEEPALIVE void parityDumpTargets(int labels)
 {
+    if (labels == 2) {
+        WebDialogFit::logLayouts();
+        return;
+    }
     WebTouchTargets::dump(labels != 0);
 }
 #endif

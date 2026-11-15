@@ -24,6 +24,7 @@
 
 #include <QObject>
 
+class QAbstractScrollArea;
 class QDialog;
 
 namespace mu::appshell {
@@ -39,6 +40,12 @@ namespace mu::appshell {
 //! QScrollArea) scrolls inside it: with a finger on a touch screen (QScroller), with the wheel and the scroll bars
 //! anywhere. A dialog that fits is only moved inside the page. On a desktop screen every dialog fits: nothing
 //! changes there.
+//! On a touch screen, a dialog made smaller than it wanted is also laid out for the size it got (lote D of
+//! docs/TABLET.md): a list of pages beside its page (Style, Master palette) becomes, where the page is narrower than
+//! 600 logical px, a list that opens its page alone under a bar with a back arrow, as Preferences does there (lote C);
+//! the page asks only for its own minimum; other side-by-side panes (a QSplitter: the Master palette's key and time
+//! signature editors) go one above the other where they don't fit; a row of buttons beside the dialog's OK and Cancel
+//! goes on a row of its own above them; and Page settings puts its margins under the page size.
 class WebDialogFit : public QObject
 {
 public:
@@ -48,6 +55,14 @@ public:
 
     //! The dialog no larger than the page, and inside it
     static void fit(QDialog* dialog);
+
+    //! A finger moves the area's content (a QScroller on its viewport, with Qt's press delay: a tap still reaches
+    //! what is under it, a drag scrolls and doesn't select). Done once per area.
+    static void grabFinger(QAbstractScrollArea* area);
+
+    //! The page's checks (keys/widget-dialogs-check.mjs): where the parts of each shown dialog laid out for a touch
+    //! screen are, logged as JSON ("widget dialog layout: {...}"), in the screen's logical px
+    static void logLayouts();
 };
 }
 

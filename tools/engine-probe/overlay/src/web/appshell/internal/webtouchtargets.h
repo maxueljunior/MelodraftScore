@@ -57,6 +57,11 @@ public:
     //! A finger's target in logical px (44 CSS px at the touch scale), or 0 on a desktop screen
     static int touchTarget();
 
+    //! Lote D of docs/TABLET.md: on a touch screen, the lists, trees and plain scroll areas of a widget dialog move
+    //! with a finger (WebDialogFit::grabFinger) and their rows are a finger's target high (done also on each one's
+    //! Polish)
+    static void touchLists(QWidget* window);
+
     //! The page's checks (keys/targets-check.mjs): every target of the shown windows, with the size a finger has,
     //! logged as JSON ("parity targets: {...}"). With labels, also the texts shown.
     static void dump(bool labels);
