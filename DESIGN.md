@@ -247,7 +247,7 @@ Archivo has no CJK. Latin stays in Archivo; the rest falls to the visitor's own 
 
 The first screen is a stage drawn at 1440 x 900 and scaled by one design pixel, `--u` = min(100vw, 160svh) / 1440; on narrow or portrait screens (max-aspect-ratio 1/1 or max-width 760px) it is drawn at 390 wide with `--m` = min(100vw, 46.21svh) / 390. Every position and size on the stage is a multiple of one of these, with floors in rem on the cover line (1.25rem), the origin note (0.6875rem), the compatibility notice (1.125rem and 0.75rem), so zooming in never makes them smaller. A short screen (landscape up to 500px tall, or up to 760 x 600, or 320px wide or less: a phone on its side, a laptop zoomed to 200%) gets the **still** layout: the 390 drawing sized by the width (`--m` = min(100vw, 390px) / 390), laid out in the page's flow (a one-column grid), the jacket growing until its words fit, the app already out under it and the clip waiting for a press, as in reduced motion; from 620px wide the words sit beside the wordmark. The sticker's small line breaks only at its dot.
 
-Wide: the jacket is the left 59vw, full height, with the thumb notch on its right edge at 43%; the record (800 x 520) sits half under it; the sticker (220) crosses the opening edge low on the cover; the menu is printed top right on the sleeve; the compatibility notice is placed from the jacket's edge so a wider screen cannot cover it. The section is 170svh tall with a sticky 100svh stage, so scrolling drives the pull.
+Wide: the jacket is the left 59vw, full height, with the thumb notch on its right edge at 43%; the record (800 x 520) sits half under it; the sticker (220) crosses the opening edge low on the cover; the menu is printed top right on the sleeve, in the paper beside the jacket (a size container from 24 design px past the jacket's edge to the right margin; the gaps between its links are 6.5cqi, 18 to 34px), and where that paper is too narrow for the full menu in the page's language (an iPad on its side, a small laptop, a Chromebook zoomed in) it becomes the compact "Menu" on the paper, centred on the jacket's top band, so it never prints over the teal; the compatibility notice is placed from the jacket's edge so a wider screen cannot cover it. The section is 170svh tall with a sticky 100svh stage, so scrolling drives the pull.
 
 Narrow: the jacket is on top (600 design px tall, full width) with the notch on its bottom edge at 34%, the menu folds into a compact "Menu" in the cover's top band, the record slides down from under the jacket, and the sticker (156) crosses the jacket's foot on the right.
 
@@ -304,7 +304,8 @@ The back card's construction reused: spine, card stock, header with heading, tea
 
 ### Navigation
 - **Full** (on the sleeve, and as the header of the other pages): ink, 16px 600, underline on hover and on the current page; the language picker is a `details` with a caret that turns 180deg.
-- **Compact** (in the cover's top band under 760px or portrait): one "MENU" in white spaced capitals (on paper: ink), 40px tall, yellow focus ring on teal.
+- **Full**, current language: the short name (no region in brackets: "Português", not "Português (Brasil)"); the lists keep the full names.
+- **Compact** (in the cover's top band under 760px or portrait; on the sleeve's paper on a wide screen where the full menu does not fit beside the jacket): one "MENU" in white spaced capitals (on paper: ink), 40px tall, yellow focus ring on teal.
 - **Slip** (both drop-downs): a slip of sleeve paper with a 1px ink border and a soft shadow; items in the wide cut (width 112%); hover and focus invert to paper on ink; current item 800. The compact slip holds the links and a two-column language list under a spaced "Languages" label.
 
 ### Footer

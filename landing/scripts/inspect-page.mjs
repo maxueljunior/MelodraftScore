@@ -87,6 +87,16 @@ export function inspect({ fold = true, strict = false, within = 'body' } = {}) {
     if (clash) found.push(`overlap on the cover: ${a} and ${b}`);
   }
 
+  // The menu on the sleeve prints on the paper, clear of the jacket's edge, never over its teal (L14). Measured at the
+  // top of the page, with the jacket home.
+  const sleeveNav = document.querySelector('.sleeve__nav');
+  const jacket = document.querySelector('.cover');
+  if (sleeveNav && jacket && visible(sleeveNav) && window.scrollY === 0) {
+    const edge = jacket.getBoundingClientRect().right + 8;
+    const onJacket = textRects(sleeveNav).filter((r) => r.left < edge);
+    if (onJacket.length) found.push(`menu on the jacket: ${onJacket.length} text box(es) less than 8px past its edge`);
+  }
+
   // The first screen ends at the fold: the compatibility notice and the origin note must be on it whole.
   for (const sel of ['.compat', '.cover__origin']) {
     const el = document.querySelector(sel);

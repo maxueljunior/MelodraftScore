@@ -1,4 +1,4 @@
-// Screenshots of every language at 1440, 1366 (a laptop window), 820 and 390 px, with checks for text that does not fit (docs/LANDING.md, tasks
+// Screenshots of every language at 1440, 1366 (a laptop window), 1024 x 768 (a tablet on its side), 820 and 390 px, with checks for text that does not fit (docs/LANDING.md, tasks
 // L8 and L9). Expects `npm run preview` (port 4321) running in landing/. Run from the repository root:
 //   node landing/scripts/shots-i18n.mjs [base url] [out dir] [locale,locale,...]
 // Writes <locale>-<page>-<viewport>-top.png (the first screen) and -full.png (the whole page), and prints, per
@@ -27,6 +27,8 @@ const VIEWPORTS = [
   { name: '1440', width: 1440, height: 900 },
   // A laptop browser window, wider than the drawing (L9), and a tablet held upright.
   { name: '1366', width: 1366, height: 657 },
+  // A tablet on its side (an iPad, 1024 x 768): the jacket leaves the menu too little paper (L14).
+  { name: '1024', width: 1024, height: 768, hasTouch: true },
   { name: '820', width: 820, height: 1180, hasTouch: true },
   { name: '390', width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
 ];

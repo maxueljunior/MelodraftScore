@@ -1,7 +1,8 @@
 ---
 // The menu: what it does, open source, privacy, and the language.
 // "full" is printed on the inner sleeve (and in the other pages' header); "compact" sits in the jacket's top
-// band on narrow screens, as one Menu control that also holds the languages.
+// band on narrow screens, as one Menu control that also holds the languages, and on the sleeve's paper where the
+// full menu does not fit beside the jacket.
 import { LANG_TAGS, LOCALES, languageTarget, localePath, t, type Locale, type SitePage } from '../i18n';
 
 interface Props {
@@ -26,7 +27,8 @@ const languages = LOCALES.map((l) => ({
   label: t(l).langName,
   current: l === locale,
 }));
-const langId = `lang-${variant}`;
+// The home page carries two compact menus (the jacket's band and the sleeve's paper): each needs its own id.
+const langId = `lang-${variant}${onPaper ? '-paper' : ''}`;
 ---
 
 {
@@ -44,7 +46,7 @@ const langId = `lang-${variant}`;
           <details class="lang">
             <summary>
               <span class="sr-only">{dict.nav.languages}: </span>
-              {dict.langName}
+              {dict.langShort}
               <svg class="caret" viewBox="0 0 12 8" width="12" height="8" aria-hidden="true">
                 <path d="M1 1.5 6 6.5 11 1.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
               </svg>

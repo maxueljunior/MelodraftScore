@@ -3,6 +3,7 @@ import type { Dict } from './en';
 // Every key translated (task L8): no fallback to English, so `astro check` fails if one is missing.
 export default {
   langName: 'Deutsch',
+  langShort: 'Deutsch',
   nav: {
     label: 'Hauptmenü',
     home: 'Startseite',

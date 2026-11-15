@@ -42,8 +42,14 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
     <div class="stage">
       <!-- The inner sleeve: the paper the app comes out on. -->
       <div class="sleeve">
+        <!-- The menu on the sleeve's paper: in full where it fits beside the jacket, else the one Menu control. -->
         <div class="sleeve__nav">
-          <SiteNav locale={locale} page="home" />
+          <div class="sleeve__full">
+            <SiteNav locale={locale} page="home" />
+          </div>
+          <div class="sleeve__compact">
+            <SiteNav locale={locale} page="home" variant="compact" onPaper />
+          </div>
         </div>
 
         <figure class="record" data-record>
@@ -267,11 +273,68 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
     background: var(--paper);
   }
 
+  /* The menu's room is the paper beside the jacket: from just past the jacket's shadow to the right margin. */
   .sleeve__nav {
     position: absolute;
+    left: calc(var(--cover-w) + 24 * var(--u));
     right: calc(48 * var(--u));
     top: calc(30 * var(--u));
     z-index: 6;
+    display: flex;
+    justify-content: flex-end;
+    container: sleeve-nav / inline-size;
+  }
+
+  /* The spacing between the links follows the paper, not the window, so the room the full menu needs is a
+     function of the paper's width alone and the queries below can name it. */
+  .sleeve__nav :global(.site-nav__list) {
+    gap: clamp(18px, 6.5cqi, 34px);
+    white-space: nowrap;
+  }
+
+  .sleeve__full {
+    flex: none;
+  }
+
+  /* The Menu's 40px row centred on the jacket's top band (its middle sits at 55 design pixels). */
+  .sleeve__compact {
+    display: none;
+    margin-top: calc(25 * var(--u) - 20px);
+  }
+
+  /* Too little paper for the full menu (an iPad on its side, a small laptop, a Chromebook zoomed in): the Menu
+     control instead, on the paper, so nothing prints over the jacket's teal. The room each language needs is its
+     links' own width (Archivo, served by the page) divided by 1 - 3 x 6.5% for the three gaps, plus 3px; Japanese
+     and Chinese are set in the system's font, so they get 4% more. German and French run longest. Measured in
+     L14; shots-i18n.mjs (inspect-page.mjs) fails if a longer translation ever reaches the jacket. */
+  @container sleeve-nav (width < 240px) {
+    .sleeve__full:lang(zh) { display: none; }
+    .sleeve__compact:lang(zh) { display: block; }
+  }
+
+  @container sleeve-nav (width < 396px) {
+    .sleeve__full:lang(en) { display: none; }
+    .sleeve__compact:lang(en) { display: block; }
+  }
+
+  @container sleeve-nav (width < 423px) {
+    .sleeve__full:lang(es) { display: none; }
+    .sleeve__compact:lang(es) { display: block; }
+  }
+
+  @container sleeve-nav (width < 455px) {
+    .sleeve__full:lang(de) { display: none; }
+    .sleeve__compact:lang(de) { display: block; }
+  }
+
+  @container sleeve-nav (width < 459px) {
+    .sleeve__full:is(:lang(fr), :lang(ja)) { display: none; }
+    .sleeve__compact:is(:lang(fr), :lang(ja)) { display: block; }
+  }
+
+  @container sleeve-nav (width < 479px) {
+    .sleeve__full:lang(pt) { display: none; }
+    .sleeve__compact:lang(pt) { display: block; }
   }
 
   /* The record: the real app, first as a still with the first note selected, then playing. */

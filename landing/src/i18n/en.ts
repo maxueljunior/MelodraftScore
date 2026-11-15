@@ -5,6 +5,8 @@
 // it, since consent has to be asked in the visitor's language. Everything else translated in L8.
 const en = {
   langName: 'English',
+  /** The name in the full menu, where room is tight: no region in brackets. */
+  langShort: 'English',
   nav: {
     label: 'Main',
     home: 'Home',

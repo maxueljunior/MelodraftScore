@@ -4,6 +4,7 @@ import type { Dict } from './en';
 // French puts a no-break space ( ) before the colon and inside the guillemets.
 export default {
   langName: 'Français',
+  langShort: 'Français',
   nav: {
     label: 'Principale',
     home: 'Accueil',
