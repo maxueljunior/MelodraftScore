@@ -135,12 +135,15 @@ const ways = [
     transition: translate 0.35s var(--ease-card);
   }
 
-  .way:hover .way__link {
-    color: var(--ink);
-  }
+  /* Hover only where a pointer hovers: on a touch screen the tapped line would keep it. */
+  @media (hover: hover) {
+    .way:hover .way__link {
+      color: var(--ink);
+    }
 
-  .way:hover .way__link svg {
-    translate: 4px 0;
+    .way:hover .way__link svg {
+      translate: 4px 0;
+    }
   }
 
   .way__link:focus-visible {

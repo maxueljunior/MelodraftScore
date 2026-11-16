@@ -73,7 +73,7 @@ for (const vp of VIEWPORTS) {
     page.evaluate(() => {
       const v = document.querySelector('[data-video]');
       const b = document.querySelector('[data-sound]');
-      return { muted: v.muted, volume: v.volume, time: v.currentTime, duration: v.duration, paused: v.paused, pressed: b.getAttribute('aria-pressed'), label: b.textContent.trim() };
+      return { muted: v.muted, volume: v.volume, time: v.currentTime, duration: v.duration, paused: v.paused, aria: b.getAttribute('aria-pressed'), on: b.classList.contains('is-on'), label: b.textContent.trim() };
     });
   const before = await soundState();
   await page.click('[data-sound]');
@@ -86,11 +86,13 @@ for (const vp of VIEWPORTS) {
   await page.click('[data-sound]');
   const off = await soundState();
   console.log(vp.name, 'sound', JSON.stringify({ before, pressed, later, off }));
-  if (!before.muted || before.pressed !== 'false') problems.push(`${vp.name}: the clip did not start muted`);
-  if (pressed.muted || !(pressed.volume > 0) || pressed.pressed !== 'true' || pressed.label === before.label)
+  // One model for the button: the label says what it will do; no aria-pressed beside it (L16).
+  if ([before, pressed, off].some((s) => s.aria !== null)) problems.push(`${vp.name}: the sound button has aria-pressed`);
+  if (!before.muted || before.on) problems.push(`${vp.name}: the clip did not start muted`);
+  if (pressed.muted || !(pressed.volume > 0) || !pressed.on || pressed.label === before.label)
     problems.push(`${vp.name}: the sound button did not turn the sound on`);
   if (later.paused || !(ran > 0.8) || later.muted) problems.push(`${vp.name}: the clip did not play on with its sound`);
-  if (!off.muted || off.pressed !== 'false' || off.label !== before.label) problems.push(`${vp.name}: the second press did not turn the sound off`);
+  if (!off.muted || off.on || off.label !== before.label) problems.push(`${vp.name}: the second press did not turn the sound off`);
 
   // Full page from the top, with the app back in the sleeve.
   await page.evaluate(() => window.scrollTo(0, 0));

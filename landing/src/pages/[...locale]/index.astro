@@ -28,7 +28,11 @@ const home = dict.home;
 
 // The app's own engraving of the first bars, printed huge on the cover in the darker teal.
 const engraving = engravingRaw.replace(/<\?xml[^>]*>\s*/, '').replace(/<!--[\s\S]*?-->\s*/g, '');
-const poster = await getImage({ src: playbackPoster, width: 1600, format: 'webp' });
+// The clip's poster is not in the HTML: it would download on every first visit, hidden under the still. The script
+// sets it when the clip starts loading, at the width the app is shown (data-posters, like a srcset).
+const posters = await Promise.all(
+  [800, 1200, 1600].map(async (width) => `${(await getImage({ src: playbackPoster, width, format: 'webp' })).src} ${width}`),
+);
 // The license and the version are names: a narrow line must not break them at a hyphen or a dot.
 const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.7\.6)/);
 // The sticker's small line breaks only at its dot: "sign-up" (and each translation's phrase) stays whole on its line.
@@ -52,7 +56,7 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
           </div>
         </div>
 
-        <figure class="record" data-record>
+        <figure class="record" id="record" data-record>
           <!-- The app's screen, clipped to its corners; the clip's controls sit outside it, so a narrow screen can set
                them under the app instead of over its score. -->
           <div class="record__screen">
@@ -73,15 +77,16 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
               loop
               playsinline
               preload="none"
-              poster={poster.src}
+              data-posters={posters.join(', ')}
               aria-label={home.videoLabel}
             >
               <source src={playbackMp4} type="video/mp4" />
             </video>
           </div>
+          <!-- The two buttons name what they will do and change their label (no aria-pressed: one model only). -->
           <div class="record__controls" data-controls hidden>
             <!-- The clip starts muted (browsers only let a page play sound after a press); this is that press. -->
-            <button class="record__button record__sound" type="button" data-sound aria-pressed="false">
+            <button class="record__button record__sound" type="button" data-sound>
               <svg class="record__icon record__icon--sound-on" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                 <path d="M1.5 5.8h3L8.6 2.5v11L4.5 10.2h-3z" fill="currentColor"></path>
                 <path d="M11 5.6a3.4 3.4 0 0 1 0 4.8M12.9 3.6a6.2 6.2 0 0 1 0 8.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path>
@@ -92,7 +97,7 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
               </svg>
               <span data-sound-label data-on={home.soundOn} data-off={home.soundOff}>{home.soundOn}</span>
             </button>
-            <button class="record__button record__toggle" type="button" data-toggle aria-pressed="false">
+            <button class="record__button record__toggle" type="button" data-toggle>
               <svg class="record__icon record__icon--play" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                 <path d="M4 2.5v11l9.5-5.5z" fill="currentColor"></path>
               </svg>
@@ -153,7 +158,7 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
         <div class="cover__menu">
           <SiteNav locale={locale} page="home" variant="compact" />
         </div>
-        <button class="notch" type="button" data-notch aria-pressed="false" aria-label={home.pull}></button>
+        <button class="notch" type="button" data-notch aria-pressed="false" aria-controls="record" aria-label={home.pull}></button>
       </div>
 
       <a class="sticker" href={APP_URL} data-sticker>
@@ -449,14 +454,14 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
   }
 
   .record__icon--pause,
-  .record__toggle[aria-pressed='true'] .record__icon--play,
+  .record__toggle.is-on .record__icon--play,
   .record__icon--sound-off,
-  .record__sound[aria-pressed='true'] .record__icon--sound-on {
+  .record__sound.is-on .record__icon--sound-on {
     display: none;
   }
 
-  .record__toggle[aria-pressed='true'] .record__icon--pause,
-  .record__sound[aria-pressed='true'] .record__icon--sound-off {
+  .record__toggle.is-on .record__icon--pause,
+  .record__sound.is-on .record__icon--sound-off {
     display: block;
   }
 
@@ -703,13 +708,16 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
       scale 0.45s var(--ease-card);
   }
 
-  .sticker:hover,
-  .stamp:hover {
-    rotate: 4deg;
-    scale: 1.04;
-    box-shadow:
-      0 calc(var(--d) * 0.064) calc(var(--d) * 0.118) rgb(0 0 0 / 0.3),
-      inset 0 0 0 calc(var(--d) * 0.023) var(--yellow-deep);
+  /* The lift only where a pointer hovers: on a touch screen it would stay on the sticker after the tap. */
+  @media (hover: hover) {
+    .sticker:hover,
+    .stamp:hover {
+      rotate: 4deg;
+      scale: 1.04;
+      box-shadow:
+        0 calc(var(--d) * 0.064) calc(var(--d) * 0.118) rgb(0 0 0 / 0.3),
+        inset 0 0 0 calc(var(--d) * 0.023) var(--yellow-deep);
+    }
   }
 
   .sticker:active,
@@ -1463,8 +1471,10 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
     color: var(--teal);
   }
 
-  .notes__links a:hover {
-    color: var(--ink);
+  @media (hover: hover) {
+    .notes__links a:hover {
+      color: var(--ink);
+    }
   }
 
   /* The small print at the foot of the notes, where a sleeve prints its rights lines. */
@@ -1517,8 +1527,10 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
     rotate: -9deg;
   }
 
-  .stamp:hover {
-    rotate: -4deg;
+  @media (hover: hover) {
+    .stamp:hover {
+      rotate: -4deg;
+    }
   }
 
   @media (max-width: 860px) {
@@ -1619,8 +1631,9 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
   const sound = document.querySelector<HTMLButtonElement>('[data-sound]');
   const soundLabel = document.querySelector<HTMLElement>('[data-sound-label]');
   const notch = document.querySelector<HTMLButtonElement>('[data-notch]');
+  const sticker = document.querySelector<HTMLElement>('[data-sticker]');
 
-  if (pull && record && video && toggle && toggleLabel && controls && sound && soundLabel && notch) {
+  if (pull && record && video && toggle && toggleLabel && controls && sound && soundLabel && notch && sticker) {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
     // The "still" layout of a short screen (the CSS rule of that name): nothing slides there, the app is already out
     // and the clip waits for a press, as with reduced motion.
@@ -1645,19 +1658,44 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
       return clamp(-pull.getBoundingClientRect().top / (distance * 0.8), 0, 1);
     };
 
+    // Both buttons say what they will do; the class only swaps the icon.
     const setPlaying = (playing: boolean) => {
-      toggle.setAttribute('aria-pressed', String(playing));
+      toggle.classList.toggle('is-on', playing);
       toggleLabel.textContent = (playing ? toggleLabel.dataset.pause : toggleLabel.dataset.play) ?? '';
     };
 
-    // The sound button says what it will do, like the play button; its pressed state is "sound on".
+    const soundOn = () => !video.muted && video.volume > 0;
     const showSound = () => {
-      const on = !video.muted && video.volume > 0;
-      sound.setAttribute('aria-pressed', String(on));
+      const on = soundOn();
+      sound.classList.toggle('is-on', on);
       soundLabel.textContent = (on ? soundLabel.dataset.off : soundLabel.dataset.on) ?? '';
     };
 
+    // The poster comes with the clip, at the width the browser already chose for the still under it (its srcset and
+    // sizes know how wide the app is shown on this screen, pulled out included), without measuring anything.
+    const stillWidth = () => {
+      const current = record.querySelector('img')?.currentSrc ?? '';
+      for (const set of record.querySelectorAll('source, img')) {
+        for (const entry of (set.getAttribute('srcset') ?? '').split(',')) {
+          const [src, width] = entry.trim().split(/\s+/);
+          if (src && current.endsWith(src)) return parseInt(width, 10) || 0;
+        }
+      }
+      return Infinity;
+    };
+    const setPoster = () => {
+      if (video.poster) return;
+      const need = stillWidth();
+      const options = (video.dataset.posters ?? '').split(', ').map((entry) => {
+        const [src, width] = entry.split(' ');
+        return { src, width: Number(width) };
+      });
+      const pick = options.find((option) => option.width >= need) ?? options[options.length - 1];
+      if (pick?.src) video.poster = pick.src;
+    };
+
     const play = () => {
+      setPoster();
       video.preload = 'auto';
       video.play().then(
         () => setPlaying(true),
@@ -1673,11 +1711,20 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
       );
     };
 
+    const chained = () => out && !still();
+    const orderControls = () => {
+      for (const button of [sound, toggle]) {
+        if (chained()) button.tabIndex = -1;
+        else button.removeAttribute('tabindex');
+      }
+    };
+
     const setOut = (next: boolean) => {
       if (next === out) return;
       out = next;
       record.classList.toggle('is-out', out);
       controls.hidden = !out;
+      orderControls();
       if (out && !userPaused && !still()) play();
       if (!out && !video.paused) {
         video.pause();
@@ -1734,6 +1781,7 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
         x = scrollTarget();
         apply();
       }
+      orderControls();
     };
 
     // Pointing at the notch pulls the app out, and the jacket slides away from under the pointer. So the way back
@@ -1742,7 +1790,8 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
     // still pointer would pull the app straight out again.
     const cover = notch.closest<HTMLElement>('[data-cover]');
     let hoverArmed = true;
-    let lastY = window.scrollY;
+    // 0, not window.scrollY: reading the scroll position here would force a layout while the page loads.
+    let lastY = 0;
 
     notch.addEventListener('pointerenter', (event) => {
       if (event.pointerType === 'mouse' && hoverArmed) pullOut(true);
@@ -1788,11 +1837,20 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
     // Sound on or off; it does not start the clip (with reduced motion nothing plays until the play button).
     video.addEventListener('volumechange', showSound);
     sound.addEventListener('click', () => {
-      const on = sound.getAttribute('aria-pressed') !== 'true';
+      const on = !soundOn();
       if (on && video.volume === 0) video.volume = 1;
       video.muted = !on;
       showSound();
     });
+
+    // The first settle waits for the layout the browser does anyway: measuring the page while the script loads forced
+    // one of its own (~130 ms on a phone). A ResizeObserver reports after layout, so the reads in settle() are free.
+    // Created before the controls' observer, so it reads before that one writes.
+    const firstLayout = new ResizeObserver(() => {
+      firstLayout.disconnect();
+      settle();
+    });
+    firstLayout.observe(pull);
 
     // On a narrow screen the controls sit under the app, and the pulled-out state makes room for their row: one row
     // is the CSS default, a translation that wraps them takes two. They are laid out while hidden, so this is known
@@ -1802,10 +1860,22 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
       if (height > 0) pull.style.setProperty('--controls-room', `${Math.ceil(height) + 10}px`);
     }).observe(controls);
 
+    // The clip's buttons come right after the notch for the keyboard. In the page they sit before it (they belong to the
+    // app's figure), so while the notch is there and the app is out, they leave the page's Tab order and the stage
+    // walks notch, sound, play, sticker (and back with Shift+Tab). Without the notch (still layout, reduced motion)
+    // the page's own order stands.
+    const chain = [notch, sound, toggle, sticker];
+    pull.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab' || !chained()) return;
+      const next = chain[chain.indexOf(event.target as HTMLElement) + (event.shiftKey ? -1 : 1)];
+      if (!chain.includes(event.target as HTMLElement) || !next) return;
+      event.preventDefault();
+      next.focus();
+    });
+
     window.addEventListener('scroll', kick, { passive: true });
     window.addEventListener('resize', kick);
     reduce.addEventListener('change', settle);
     stillScreen.addEventListener('change', settle);
-    settle();
   }
 </script>

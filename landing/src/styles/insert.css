@@ -195,8 +195,15 @@
   transition: color 0.3s var(--ease-card);
 }
 
-.source-link a:hover {
-  color: var(--ink);
+/* Hover only where a pointer hovers: on a touch screen the tapped link would keep it. */
+@media (hover: hover) {
+  .source-link a:hover {
+    color: var(--ink);
+  }
+
+  .source-link a:hover svg {
+    translate: 4px 0;
+  }
 }
 
 .source-link svg {
@@ -204,10 +211,6 @@
   width: 0.9em;
   height: auto;
   transition: translate 0.35s var(--ease-card);
-}
-
-.source-link a:hover svg {
-  translate: 4px 0;
 }
 
 .source-link__url {
@@ -246,12 +249,14 @@
     scale 0.45s var(--ease-card);
 }
 
-.stamp:hover {
-  rotate: -4deg;
-  scale: 1.04;
-  box-shadow:
-    0 calc(var(--d) * 0.064) calc(var(--d) * 0.118) rgb(0 0 0 / 0.3),
-    inset 0 0 0 calc(var(--d) * 0.023) var(--yellow-deep);
+@media (hover: hover) {
+  .stamp:hover {
+    rotate: -4deg;
+    scale: 1.04;
+    box-shadow:
+      0 calc(var(--d) * 0.064) calc(var(--d) * 0.118) rgb(0 0 0 / 0.3),
+      inset 0 0 0 calc(var(--d) * 0.023) var(--yellow-deep);
+  }
 }
 
 .stamp:active {
