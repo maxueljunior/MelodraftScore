@@ -84,12 +84,25 @@ ls -la leve_engine.js leve_engine.wasm
 if [ ! -e "$L/ms-audio/.git" ]; then
   git -C "$L/ms" worktree add --detach "$L/ms-audio" HEAD
 fi
+# The light version's own patches to the audio engine (tools/leve/engine/patches/audio, none of them on a file of
+# the overlay). When they change, the copy goes back to v4.7.6, the overlay below is copied again over it, and then
+# the patches are applied again.
+AUDIO_PATCHES="$(cat "$ROOT"/tools/leve/engine/patches/audio/*.patch | sha256sum | cut -d' ' -f1)"
+AUDIO_PATCHED="$(cat "$L/ms-audio/.leve-audio-patches" 2>/dev/null || true)"
+[ "$AUDIO_PATCHED" = "$AUDIO_PATCHES" ] || git -C "$L/ms-audio" checkout -- .
 (cd "$ROOT/tools/engine-probe/overlay" && find . -type f) | while read -r f; do
   if ! cmp -s "$ROOT/tools/engine-probe/overlay/$f" "$L/ms-audio/$f"; then
     mkdir -p "$(dirname "$L/ms-audio/$f")"
     cp "$ROOT/tools/engine-probe/overlay/$f" "$L/ms-audio/$f"
   fi
 done
+if [ "$AUDIO_PATCHED" != "$AUDIO_PATCHES" ]; then
+  for patch in "$ROOT"/tools/leve/engine/patches/audio/*.patch; do
+    git -C "$L/ms-audio" apply "$patch"
+    echo "applied audio/$(basename "$patch")"
+  done
+  echo "$AUDIO_PATCHES" > "$L/ms-audio/.leve-audio-patches"
+fi
 mkdir -p "$L/audio"
 cd "$L/audio"
 [ -f build.ninja ] || emcmake cmake "$L/ms-audio/src/web/audioengine" -GNinja -DCMAKE_BUILD_TYPE=Release "${LAUNCH[@]}"

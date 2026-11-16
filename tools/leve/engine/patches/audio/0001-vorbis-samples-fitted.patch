@@ -1,0 +1,24 @@
+The audio engine (item L5g): each sample FluidSynth decodes from the sound font is kept in a buffer of its own size.
+stb_vorbis_decode_memory doubles its buffer as it decodes and returns it as it is; FluidSynth keeps it while the
+preset is in use. With triumph.mscz the piano's 204 samples are 106.8 MB in 169.0 MB of buffers, and the audio
+engine's heap goes to 225.7 MB; shrunk with realloc, 156.7 MB. The samples are the same bytes (check-sound.mjs).
+
+diff --git a/src/framework/audio/engine/internal/codecs/vorbisdecoder.cpp b/src/framework/audio/engine/internal/codecs/vorbisdecoder.cpp
+index 105bd97a..7925c8e5 100644
+--- a/src/framework/audio/engine/internal/codecs/vorbisdecoder.cpp
++++ b/src/framework/audio/engine/internal/codecs/vorbisdecoder.cpp
+@@ -41,6 +41,14 @@ int VorbisDecoder::decode_memory(const unsigned char* mem, unsigned int len, sho
+     int channels_ = 0;
+     int sample_rate_ = 0;
+     int samples = stb_vorbis_decode_memory(mem, len, &channels_, &sample_rate_, output);
++    // Light version of Notavia (item L5g): stb_vorbis grows its buffer by doubling it and returns it as it is, up to
++    // twice the size of the samples, and FluidSynth keeps that buffer for as long as the preset is in use. Shrunk to
++    // the samples it holds, the rest goes back to the allocator: the same samples, in a third less WebAssembly heap.
++    if (samples > 0 && *output) {
++        if (short* fitted = static_cast<short*>(realloc(*output, size_t(samples) * channels_ * sizeof(short)))) {
++            *output = fitted;
++        }
++    }
+     if (channels) {
+         *channels = channels_;
+     }

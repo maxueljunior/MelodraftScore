@@ -138,3 +138,31 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 - Pedaços guardados no Cache Storage com o hash no nome; o cache antigo com a fonte inteira (51 MB) é apagado, e pedaços de outra versão da fonte saem depois que o som começa.
 - O status mostra os MB com uma casa decimal abaixo de 10 MB, e volta à linha da partitura quando os pedaços de uma segunda partitura chegam.
 - Item novo L5g: a memória do motor de áudio (226 MB de heap para 107 MB de amostras).
+
+## L5g. Memória do motor de áudio (2026-11-16)
+
+**Pronto.** Medido onde está a memória do motor de áudio tocando `triumph`, e um patch (o primeiro no motor de áudio, `tools/leve/engine/patches/audio/0001-vorbis-samples-fitted.patch`, aplicado pelo `setup.sh` depois do overlay do protótipo) que encolhe cada amostra decodificada ao tamanho dela: o heap vai de 226 para 157 MB, com o mesmo som.
+
+**Onde está** (Node, as mensagens e os pedaços da página, depois de 20 s de música; "na memória" é o que o sistema de fato dá ao heap, pelo `/proc/self/smaps`):
+
+| | Antes | Com o patch |
+|---|---|---|
+| Heap do motor de áudio | 225,7 MB | 156,7 MB |
+| dele, na memória | 148,0 MB | 145,1 MB |
+| Amostras decodificadas (204) | 106,8 MB | 106,8 MB |
+| Buffers que as guardam | 169,0 MB (62,2 nunca escritos) | 106,8 MB |
+| Outras alocações (FluidSynth e o motor do MuseScore) | 29,7 MB | 29,7 MB |
+| Escrito e solto (cópia do Ogg de cada amostra, decodificador) | cerca de 11 MB | cerca de 8,6 MB |
+| Arquivo da fonte no sistema de arquivos do motor | 51,3 MB, 10,2 escritos | igual |
+
+A fonte não tem cópia: o buffer da página vai para o worklet transferido, o sistema de arquivos fica com o mesmo buffer (`canOwn`), e o Cache Storage fica fora do processo da página. Detalhes em `docs/EVIDENCE.md`, seção 9, L5g.
+
+**Comparado.** `check-sound.mjs` antes e depois do patch: as 8 saídas (4 partituras, fonte inteira e pedaços, 22,8 milhões de amostras por rodada) iguais byte a byte às de antes; o heap no fim, 157 MB em vez de 226.
+
+**Medido** (`measure-app.mjs --play`, `triumph`, processo da página depois da coleta, tocando): antes 397, 399 e 397 MB; depois 394, 394, 395 e 396 MB. Downloads iguais (10,34 MB ao tocar), primeiro som em 1,87 a 1,93 s. Sem tocar, 197 a 200 MB, igual.
+
+**Decisões.**
+- O heap que cresce e não encolhe custa pouco no Linux: o fim dos buffers que o `stb_vorbis` dobra nunca é escrito e o sistema não lhe dá memória. Por isso o ganho medido na página é de 3 MB. O patch entra mesmo assim: é pequeno, o som é o mesmo byte a byte, e os 69 MB a menos de heap contam onde a memória do WebAssembly é reservada inteira ao crescer (Chrome no Windows, pelo código do V8) ou copiada a cada crescimento (navegador de 32 bits). Isso não foi medido.
+- Encolher com `realloc` depois de decodificar, e não decodificar já no tamanho certo: é uma linha, os bytes das amostras são os mesmos por construção, e o que sobra (o buffer temporário que dobra) é solto antes da amostra seguinte.
+- Os patches do motor de áudio ficam em `tools/leve/engine/patches/audio/` (fora do `*.patch` do motor, que assim não recompila) e não podem mexer em arquivo do overlay do protótipo; quando mudam, o `setup.sh` volta a cópia do áudio ao 4.7.6, copia o overlay e aplica de novo.
+- Item novo L5h: os 106,8 MB que restam são todas as amostras do piano, decodificadas quando a faixa escolhe o preset, toque a partitura as notas que tocar.

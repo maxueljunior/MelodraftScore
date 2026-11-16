@@ -3567,3 +3567,28 @@ The pizzicato is heard: the band with and without it differs from 2.0 s on (839,
 | Click to sound, Fast 4G | 54 s | 12.4 s |
 
 The engine grew 50 KB with Brotli: the tables of `soundmapping.h`, which only playing needs (with the 172 KB of item L5, for item L4d). The process saves less than the 42 MB of file left out: the same probe gives 427 to 436 MB before and 400 to 403 MB after (a first version kept the downloaded pieces alive in a closure, 9 MB; not keeping a copy in Cache Storage changes nothing). What the font costs per score, with Brotli off: `triumph` and `goldberg` 10.2 MB (piano and the metronome's kit), the band 6.6 MB, `Dynamic_Strings` 9.2 MB, `Brassed_Up` 1.3 MB, `Amazing_grace` 1.7 MB, `drums` 1.1 MB.
+
+### The audio engine's memory (2026-11-16, item L5g)
+
+**Where it is [run].** A probe in Node (not committed) ran the two engines as `check-sound.mjs` does, with the pieces of the font the page sends for `triumph.mscz`, and read, after 20 s of music: the audio engine's WebAssembly heap (`HEAPU8.length`), the pages of it the system really holds (the `Rss` of its mapping in `/proc/self/smaps`; V8 reserves a WebAssembly memory and the system gives a page only when it is first written), and, in a build with a counter in `VorbisDecoder::decode_memory` (thrown away after), the samples decoded, the buffers holding them (`malloc_usable_size`) and dlmalloc's `mallinfo`.
+
+| | Before | With the patch |
+|---|---|---|
+| Heap of the audio engine (`HEAPU8.length`) | 225.7 MB | 156.7 MB |
+| of it, held by the system (`Rss` of the mapping) | 148.0 MB | 145.1 MB |
+| Samples decoded (204, of the presets the tracks select; the piano's are about 100 MB) | 106.8 MB | 106.8 MB |
+| Buffers holding them | 169.0 MB (62.2 MB never written) | 106.8 MB |
+| Allocated in all (`mallinfo().uordblks`) | 198.7 MB | 136.5 MB |
+| Other allocations (FluidSynth and MuseScore's engine; 15.1 MB of them written when the font is added, before any sample) | 29.7 MB | 29.7 MB |
+| Written once and freed (each sample's Ogg data is copied out of the file to be decoded, and stb_vorbis's decoder) | about 11 MB | about 8.6 MB |
+| The sound font file in the engine's file system | 51.3 MB, of which 10.2 MB written | the same |
+
+The font is not copied: the page's buffer is handed to the worklet (transferred), and the file system keeps that same buffer as the file (`canOwn`; in Node the file's buffer is the one given). Only the pieces written take memory. The Cache Storage keeps the pieces outside the page's process. So the heap that grows and does not shrink costs little on Linux: the 62 MB stb_vorbis leaves at the end of the buffers are never written, and the system never gives them a page.
+
+**What was done [source][run].** `stb_vorbis_decode_memory` (the decoder MuseScore gives FluidSynth 2.3.3, `vorbis_decode.cpp` and `EXTERN_VORBIS_SUPPORT`) starts with 4096 samples and doubles its buffer with `realloc` while it decodes, and returns the buffer as it is; FluidSynth's sample cache keeps it as the sample while the preset is in use. A patch to the audio engine, `tools/leve/engine/patches/audio/0001-vorbis-samples-fitted.patch` (the first one; `setup.sh` applies the files of that folder to the audio engine's copy of the source after the prototype's overlay), shrinks the buffer to the samples it holds with `realloc`, which dlmalloc does in place and frees the rest.
+
+**Compared [run].** `check-sound.mjs` before and after the patch, with the outputs of both runs kept: the 8 outputs (4 scores, whole font and pieces; 22.8 million samples per run) are equal byte for byte to the ones before the patch, and the heap at the end is 157 MB instead of 226 MB in every run.
+
+**Measured [run]** (`measure-app.mjs --play`, `triumph.mscz`, page process after garbage collection while playing, same machine): before 397, 399 and 397 MB; after 394, 394, 395 and 396 MB. Downloads unchanged (10.34 MB on Play; `MuseAudio.js` 1.12 MB with Brotli), click to sound 1.87 to 1.93 s (8.6 s once, the first run after the file changed, while the server compressed it). On Linux the gain is the 3 MB of freed memory that is no longer written. The 69 MB less of heap are not measured where they would count: by V8's code, Chrome on Windows commits the WebAssembly memory as it grows (the private bytes its task manager shows), and a browser that cannot reserve the memory ahead (32 bits) copies it on each growth, which writes every page.
+
+**What is left.** The 106.8 MB are 204 samples, mostly the piano's, all of them decoded when a track selects the preset (FluidSynth's dynamic loading is by preset), whatever notes the score plays. Decoding only the samples of the notes played is a change to FluidSynth's loading, item L5h.
