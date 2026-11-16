@@ -3,7 +3,8 @@
 //   node landing/scripts/shots-portrait.mjs [base url] [out dir] [locale,locale,...]
 // Writes <locale>-<viewport>-<state>.png and prints, per shot: the left edge of the cover's words, the app and the
 // notice (one margin: the three within 2px), how much of the app shows under the jacket, where the notice ends
-// against the fold, and whether the clip's controls cover the app. Exits 1 if a check fails.
+// against the fold, and whether the clip's controls cover the app; pulled out on a tablet (L20), the app's width
+// against the two margins and its distance to the jacket's foot. Exits 1 if a check fails.
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -54,6 +55,10 @@ const measure = () => {
     left: { words: Math.round(textLeft('.cover__tag')), app: Math.round(screen.left), notice: Math.round(textLeft('.compat__plays')) },
     appShows: Math.round(Math.max(0, Math.min(screen.bottom, innerHeight) - Math.max(screen.top, cover.bottom))),
     appHeight: Math.round(screen.height),
+    // The app's width against the width between the two margins, and how far its top is from the jacket's foot.
+    appWidth: Math.round(screen.width),
+    marginsWidth: Math.round(innerWidth - 2 * screen.left),
+    belowFoot: Math.round(screen.top - cover.bottom),
     noticeEnd: Math.round(Math.max(textBottom('.compat__plays'), textBottom('.compat__note'))),
     playsEnd: Math.round(textBottom('.compat__plays')),
     fold: innerHeight,
@@ -98,6 +103,13 @@ for (const vp of VIEWPORTS) {
         if (state === 'reduced' && m.playsEnd > m.fold) fails.push(`notice runs ${m.playsEnd - m.fold}px past the fold`);
         if (state !== 'pulled' && vp.width >= 700 && (m.appShows < 0.3 * m.appHeight || m.appShows > 0.42 * m.appHeight))
           fails.push(`app shows ${m.appShows} of ${m.appHeight}px`);
+        // Pulled out on a tablet (L20): the app spans both margins and comes up to the jacket's foot (12 design pixels
+        // under it, 15 to 20px on these screens); the notice whole on the screen.
+        if (state === 'pulled' && vp.width >= 700) {
+          if (m.appWidth < m.marginsWidth - 2) fails.push(`pulled app ${m.appWidth}px wide, ${m.marginsWidth}px between the margins`);
+          if (m.belowFoot < 0 || m.belowFoot > 24) fails.push(`pulled app ${m.belowFoot}px below the jacket's foot`);
+          if (m.noticeEnd > m.fold) fails.push(`pulled notice runs ${m.noticeEnd - m.fold}px past the fold`);
+        }
         if (m.controlsOverApp) fails.push('the clip controls cover the app');
         if (!m.controlsClearOfNotice) fails.push('the clip controls touch the notice');
         console.log(`${stem}: ${fails.length ? fails.join('; ') : 'ok'} ${JSON.stringify(m)}`);

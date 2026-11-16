@@ -645,11 +645,13 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     opacity: calc(1 - 3 * var(--p));
   }
 
+  /* It ends 20 design pixels above the sticker's top (560), also on a screen shorter than the drawing (an iPad on its
+     side), where 360 from the foot would run under the sticker once the app is out. */
   .cover__spine {
     position: absolute;
     right: calc(78 * var(--u));
     top: calc(120 * var(--u));
-    bottom: calc(360 * var(--u));
+    bottom: max(calc(360 * var(--u)), calc(100% - 540 * var(--u)));
     display: flex;
     justify-content: space-between;
     writing-mode: vertical-rl;
@@ -755,6 +757,13 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     text-transform: uppercase;
   }
 
+  /* On a small disc the small line keeps its floor (11px) and two lines of it (German, French) push the stack against
+     the rim: there the verb gives way by twice what the small line has gained, so a long one (ÖFFNEN, OUVRIR) stays
+     inside the circle. From a disc of ~154px up (every drawn size at 100%) nothing changes. */
+  .sticker .sticker__verb {
+    font-size: calc(4em - 2 * max(0px, 10.5px - 1em));
+  }
+
   .sticker__name {
     display: inline-flex;
     align-items: center;
@@ -823,21 +832,37 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
       --rec-peek: calc(70 * var(--m));
       --rec-top: calc(var(--cover-h) + var(--rec-peek) - var(--rec-h));
       --rec-out: calc(390 * var(--m) - var(--controls));
+      /* How much taller the app is once pulled out (on a tall tablet it widens as it comes out, below). */
+      --rec-grow-h: 0px;
       /* The screen, or more if the notice still runs past its foot, at rest or pulled out (very large text spacing):
          the stage grows rather than cut it. */
       --stage-h: max(
         100svh,
         var(--cover-h) + var(--rec-peek) + 23 * var(--m) + var(--compat-h),
-        var(--rec-out) + var(--controls) + var(--rec-h) + 28 * var(--m) + var(--compat-h)
+        var(--rec-out) + var(--controls) + var(--rec-h) + var(--rec-grow-h) + 28 * var(--m) + var(--compat-h)
       );
       height: calc(var(--stage-h) + 60svh);
     }
 
     /* A tablet held upright: the app is capped well short of the screen's width, so a third of it can show under
        the jacket and still leave the whole notice on the first screen. */
+    /* Pulled out, it comes up to the jacket's foot (12 design pixels under it: the sticker, on the right, crosses the
+       app's corner as it crosses the foot) and widens to both margins as it comes, as far as leaves the notice whole on
+       the screen. The width, not a scale, so the app's picture stays sharp; only here, and only while it moves. */
     @media (orientation: portrait) and (min-width: 700px) {
       .pull {
         --rec-peek: max(70 * var(--m), var(--rec-h) * 0.35 - var(--grow));
+        --rec-out: calc(312 * var(--m) - var(--controls));
+        --rec-w-out: max(
+          var(--rec-w),
+          min(100vw - 32 * var(--m), (100svh - var(--rec-out) - var(--controls) - 28 * var(--m) - var(--compat-h)) / 0.65)
+        );
+        --rec-grow-h: calc((var(--rec-w-out) - var(--rec-w)) * 0.65);
+      }
+
+      /* (After the narrow drawing's own width, further down: hence the stage in the selector.) */
+      .stage .record {
+        width: calc(var(--rec-w) + var(--p) * (var(--rec-w-out) - var(--rec-w)));
       }
     }
 
@@ -894,7 +919,9 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
       left: var(--rec-left);
       top: calc(var(--rec-top) + var(--rec-h) + 15 * var(--m));
       width: var(--rec-w);
-      transform: translateY(calc(var(--p) * (var(--rec-out) + var(--controls) - var(--rec-top) + 5 * var(--m))));
+      transform: translateY(
+        calc(var(--p) * (var(--rec-out) + var(--controls) + var(--rec-grow-h) - var(--rec-top) + 5 * var(--m)))
+      );
     }
 
     .compat__plays {
@@ -1270,6 +1297,32 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
         min-height: calc(420 * var(--m));
         padding-top: calc(150 * var(--m));
         padding-left: calc(350 * var(--m));
+      }
+    }
+
+    /* On its side and short (a phone held sideways, a laptop at 200%), the action is on the first screen too: the band
+       is no taller than leaves the whole sticker above the fold, crossing the band's foot at its right. The words sit
+       on the foot, clear of the sticker's column and of the notch; the wordmark, only decoration, gives way to them,
+       sized by the band's height and by the width the words and the sticker leave it. Words that still do not fit
+       (very large text spacing) make the band taller rather than cut. */
+    @media (orientation: landscape) and (max-height: 500px) and (min-width: 620px) {
+      .cover {
+        --band: calc(100svh - var(--sticker-d) / 2 - 10px);
+        --wordmark: min(
+          196 * var(--m),
+          (var(--band) - 84 * var(--m)) / 1.56,
+          (100vw - 62 * var(--m) - 280px - var(--sticker-d)) / 1.62
+        );
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        min-height: var(--band);
+        padding: calc(64 * var(--m)) calc(var(--sticker-d) + 32 * var(--m)) calc(46 * var(--m))
+          calc(30 * var(--m) + 1.62 * var(--wordmark));
+      }
+
+      .cover__wordmark {
+        font-size: var(--wordmark);
       }
     }
   }

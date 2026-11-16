@@ -5,7 +5,9 @@
 // For each language and case: the checks of inspect-page.mjs (no text over other text, the origin note whole inside
 // the jacket, every sticker line inside its disc, no box on the first screen narrower than its text, nothing wider
 // than the screen), and, for a zoomed case, the size
-// on screen of the cover line and of the compatibility notice, which must not be smaller than at 100%.
+// on screen of the cover line and of the compatibility notice, which must not be smaller than at 100%. In the still
+// layout on its side (every case but 400%, where 180px of height cannot hold the jacket's words and the sticker), the
+// sticker whole on the first screen (L20); that it clears the cover line and the origin note is inspect-page.mjs's.
 // Writes <locale>-<case>-top.png and -full.png. Exits 1 if anything was found.
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -20,13 +22,23 @@ mkdirSync(out, { recursive: true });
 const LOCALES = (only ?? ['en', 'de', 'ja', 'fr']).map((l) => ({ l, prefix: l === 'en' ? '/' : `/${l}/` }));
 const PHONE = { isMobile: true, hasTouch: true };
 const CASES = [
-  { name: '1440x900-z200', width: 1440, height: 900, zoom: 2 },
-  { name: '1280x720-z200', width: 1280, height: 720, zoom: 2 },
+  { name: '1440x900-z200', width: 1440, height: 900, zoom: 2, sticker: true },
+  { name: '1280x720-z200', width: 1280, height: 720, zoom: 2, sticker: true },
   { name: '1280x720-z400', width: 1280, height: 720, zoom: 4 },
-  { name: '740x360', width: 740, height: 360, zoom: 1, ...PHONE },
-  { name: '844x390', width: 844, height: 390, zoom: 1, ...PHONE },
+  { name: '740x360', width: 740, height: 360, zoom: 1, sticker: true, ...PHONE },
+  { name: '844x390', width: 844, height: 390, zoom: 1, sticker: true, ...PHONE },
   { name: '390x844-z200', width: 390, height: 844, zoom: 2, ...PHONE },
 ];
+
+// The sticker's disc (its box is the rotated square's, so measured from its centre) whole on the first screen.
+const stickerOnScreen = () => {
+  const s = document.querySelector('.sticker');
+  const r = s.getBoundingClientRect();
+  const d = s.offsetWidth;
+  const top = r.top + r.height / 2 - d / 2;
+  const bottom = top + d;
+  return bottom > innerHeight + 0.5 || top < -0.5 ? [`sticker off the first screen: ${Math.round(top)} to ${Math.round(bottom)} of ${innerHeight}px`] : [];
+};
 // What must not shrink as the visitor zooms in.
 const SIZED = ['.cover__tag', '.compat__plays', '.compat__note'];
 
@@ -59,6 +71,7 @@ for (const c of CASES) {
     const stem = `${l}-${c.name}`;
     await page.screenshot({ path: join(out, `${stem}-top.png`) });
     found.push(...(await page.evaluate(inspect, { fold: false, strict: true, within: '.pull' })));
+    if (c.sticker) found.push(...(await page.evaluate(stickerOnScreen)));
     if (at100) {
       const zoomed = await page.evaluate(sizes, SIZED);
       for (const s of SIZED) {

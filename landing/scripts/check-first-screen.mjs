@@ -4,7 +4,8 @@
 //   node landing/scripts/check-first-screen.mjs [base url] [out dir] [locale,locale,... or ""] [screens|spacing]
 // 1. Screens: every language, at rest, pulled out (where the app slides) and with reduced motion, with the checks of
 //    inspect-page.mjs (strict: the origin note whole inside the jacket, every sticker line inside its disc; fold: the
-//    compatibility notice whole on the first screen) and the clip check below; pulled out, the notice whole on screen.
+//    compatibility notice whole on the first screen) and the clip check below; pulled out, the notice whole on screen
+//    and the jacket's spine clear of the sticker (L20).
 // 2. Spacing: WCAG 1.4.12 text spacing (line height 1.5, letters 0.12em, words 0.16em, paragraphs 2em) on the four
 //    pages, at rest and, on the home page, pulled out: no text cut by an ancestor that clips (overflow other than
 //    visible), and nothing wider than the screen.
@@ -118,6 +119,29 @@ function noticeOnScreen() {
   return bottom > window.innerHeight ? [`pulled out: .compat runs ${Math.round(bottom - window.innerHeight)}px past the fold`] : [];
 }
 
+// Pulled out on a wide screen: the spine the jacket's edge prints clear of the sticker (L20: on an iPad on its side
+// "NTV 4.7.6" ran under it). Measured on the glyphs against the sticker's circle.
+function spineClear() {
+  const spine = document.querySelector('.cover__spine');
+  const sticker = document.querySelector('.sticker');
+  if (!spine || !sticker || Number(getComputedStyle(spine).opacity) < 0.5 || getComputedStyle(spine).display === 'none') return [];
+  const r = sticker.getBoundingClientRect();
+  const c = { x: r.left + r.width / 2, y: r.top + r.height / 2, r: sticker.offsetWidth / 2 };
+  const rects = [];
+  const walker = document.createTreeWalker(spine, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    rects.push(...[...range.getClientRects()].filter((x) => x.width > 1 && x.height > 1));
+  }
+  const under = rects.filter((t) => {
+    const x = Math.max(t.left, Math.min(c.x, t.right));
+    const y = Math.max(t.top, Math.min(c.y, t.bottom));
+    return (x - c.x) ** 2 + (y - c.y) ** 2 < c.r ** 2;
+  });
+  return under.length ? [`pulled out: the spine runs under the sticker`] : [];
+}
+
 const layout = (p) => p.evaluate(([n, s]) => ({ narrow: matchMedia(n).matches, still: matchMedia(s).matches }), [NARROW, STILL]);
 
 // 1. Low phones held upright, wide and low landscape windows, tablets: every language, strict, with the fold.
@@ -150,7 +174,11 @@ if (part !== 'spacing') {
       if (!still) {
         await pullOut(p);
         await p.screenshot({ path: join(out, `${stem}-pulled.png`) });
-        report(`${stem} pulled`, [...(await p.evaluate(noticeOnScreen)), ...(await p.evaluate(clipped, true))]);
+        report(`${stem} pulled`, [
+          ...(await p.evaluate(noticeOnScreen)),
+          ...(await p.evaluate(clipped, true)),
+          ...(await p.evaluate(spineClear)),
+        ]);
       }
       await c.close();
       // Reduced motion: on a narrow screen the notice comes after the app, below the first screen.
