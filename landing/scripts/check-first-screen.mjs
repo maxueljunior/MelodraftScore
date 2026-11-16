@@ -1,0 +1,200 @@
+// The first screen of the home page on the screens where its drawing runs short (docs/LANDING.md, tasks L18 and L19):
+// low phones held upright, wide and low landscape windows, tablets, and WCAG 1.4.12 text spacing.
+// Expects `npm run preview` (port 4321) running in landing/. Run from the repository root:
+//   node landing/scripts/check-first-screen.mjs [base url] [out dir] [locale,locale,... or ""] [screens|spacing]
+// 1. Screens: every language, at rest, pulled out (where the app slides) and with reduced motion, with the checks of
+//    inspect-page.mjs (strict: the origin note whole inside the jacket, every sticker line inside its disc; fold: the
+//    compatibility notice whole on the first screen) and the clip check below; pulled out, the notice whole on screen.
+// 2. Spacing: WCAG 1.4.12 text spacing (line height 1.5, letters 0.12em, words 0.16em, paragraphs 2em) on the four
+//    pages, at rest and, on the home page, pulled out: no text cut by an ancestor that clips (overflow other than
+//    visible), and nothing wider than the screen.
+// Writes <case>.png (the first screen) and exits 1 if anything was found.
+import { chromium } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { inspect } from './inspect-page.mjs';
+
+const base = process.argv[2] ?? 'http://localhost:4321';
+const out = resolve(process.argv[3] ?? '.impeccable/review/l19/checks');
+const only = process.argv[4] ? process.argv[4].split(',') : undefined;
+const part = process.argv[5];
+mkdirSync(out, { recursive: true });
+
+const ALL = only ?? ['en', 'pt-br', 'es', 'fr', 'de', 'ja', 'zh-cn'];
+const SPACED = only ?? ['en', 'de', 'ja', 'fr'];
+const pre = (l) => (l === 'en' ? '/' : `/${l}/`);
+const PHONE = { isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
+
+// The page's own queries (index.astro): the narrow drawing, and the still layout of a short screen.
+const NARROW = '(max-aspect-ratio: 1/1), (max-width: 760px), (orientation: landscape) and (max-height: 500px)';
+const STILL = '(orientation: landscape) and (max-height: 500px), (max-width: 760px) and (max-height: 600px), (max-width: 320px)';
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+async function open(vp, url, extra = {}) {
+  const c = await browser.newContext({
+    viewport: { width: vp.width, height: vp.height },
+    deviceScaleFactor: vp.deviceScaleFactor ?? 1,
+    isMobile: vp.isMobile ?? false,
+    hasTouch: vp.hasTouch ?? false,
+    ...extra,
+  });
+  const p = await c.newPage();
+  await p.goto(url, { waitUntil: 'networkidle' });
+  await p.evaluate(() => document.fonts.ready);
+  await p.waitForTimeout(600);
+  return { c, p };
+}
+
+// Scroll to the end of the pull and let the spring settle.
+async function pullOut(p) {
+  await p.evaluate(() => {
+    const pull = document.querySelector('[data-pull]');
+    window.scrollTo(0, pull.offsetHeight - window.innerHeight);
+  });
+  await p.waitForTimeout(2200);
+}
+
+let total = 0;
+const report = (stem, found) => {
+  total += found.length;
+  console.log(`${stem}: ${found.length ? found.length + ' problem(s)' : 'ok'}`);
+  for (const f of found) console.log(`  ${f}`);
+};
+
+// Text glyphs that fall outside an ancestor that clips (overflow other than visible). Passed to page.evaluate: it must
+// stay self-contained. Pulled out, the jacket slides off the top of the screen (narrow) or fades as it slides aside
+// (wide) on purpose: text faded out, and text the stage cuts at its top edge, are not counted then.
+function clipped(pulled = false) {
+  const found = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const seen = new Set();
+  const faded = (el) => {
+    for (let a = el; a; a = a.parentElement) if (Number(getComputedStyle(a).opacity) < 0.05) return true;
+    return false;
+  };
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const el = n.parentElement;
+    if (!n.textContent.trim() || el.closest('.sr-only, [aria-hidden="true"], svg, [hidden], details:not([open]) > :not(summary)')) continue;
+    const s0 = getComputedStyle(el);
+    if (s0.visibility === 'hidden' || s0.display === 'none' || faded(el)) continue;
+    const r = document.createRange();
+    r.selectNodeContents(n);
+    const rects = [...r.getClientRects()].filter((x) => x.width > 1 && x.height > 1);
+    if (!rects.length) continue;
+    for (let a = el; a && a !== document.body; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+      const b = a.getBoundingClientRect();
+      const top = pulled && a.classList.contains('stage') ? -Infinity : b.top - 1;
+      const outside = rects.filter((x) => x.bottom > b.bottom + 1 || x.right > b.right + 1 || x.top < top || x.left < b.left - 1);
+      if (outside.length) {
+        const key = `${a.className}|${el.className}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          const worst = Math.max(...outside.map((x) => Math.max(x.bottom - b.bottom, x.right - b.right, b.top - x.top, b.left - x.left)));
+          found.push(
+            `clipped by ${a.tagName.toLowerCase()}.${[...a.classList].join('.')}: ${el.tagName.toLowerCase()}.${[...el.classList].join('.')} "${n.textContent.trim().slice(0, 40)}" ${Math.round(worst)}px`,
+          );
+        }
+      }
+    }
+  }
+  return found;
+}
+
+// Pulled out: the compatibility notice whole on the screen (the stage is the screen, and it clips).
+function noticeOnScreen() {
+  const el = document.querySelector('.compat');
+  const rects = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (!n.textContent.trim()) continue;
+    const r = document.createRange();
+    r.selectNodeContents(n);
+    rects.push(...[...r.getClientRects()].filter((x) => x.width > 1 && x.height > 1));
+  }
+  if (!rects.length) return [];
+  const bottom = Math.max(...rects.map((x) => x.bottom));
+  return bottom > window.innerHeight ? [`pulled out: .compat runs ${Math.round(bottom - window.innerHeight)}px past the fold`] : [];
+}
+
+const layout = (p) => p.evaluate(([n, s]) => ({ narrow: matchMedia(n).matches, still: matchMedia(s).matches }), [NARROW, STILL]);
+
+// 1. Low phones held upright, wide and low landscape windows, tablets: every language, strict, with the fold.
+const CASES = [
+  { name: '360x640', width: 360, height: 640, ...PHONE },
+  { name: '375x667', width: 375, height: 667, ...PHONE },
+  { name: '360x740', width: 360, height: 740, ...PHONE },
+  { name: '390x844', width: 390, height: 844, ...PHONE },
+  { name: '960x600', width: 960, height: 600 },
+  { name: '1093x614', width: 1093, height: 614 },
+  { name: '911x512-z150', width: 911, height: 512, deviceScaleFactor: 1.5 },
+  { name: '800x600', width: 800, height: 600 },
+  { name: '1280x800', width: 1280, height: 800 },
+  { name: '1366x657', width: 1366, height: 657 },
+  { name: '1440x900', width: 1440, height: 900 },
+  { name: '1024x768', width: 1024, height: 768, hasTouch: true },
+  { name: '1180x820', width: 1180, height: 820, hasTouch: true },
+  { name: '820x1180', width: 820, height: 1180, hasTouch: true },
+];
+if (part !== 'spacing') {
+  for (const vp of CASES) {
+    for (const l of ALL) {
+      const stem = `${l}-${vp.name}`;
+      // At rest.
+      let { c, p } = await open(vp, base + pre(l));
+      const { narrow, still } = await layout(p);
+      await p.screenshot({ path: join(out, `${stem}-rest.png`) });
+      report(`${stem} rest`, [...(await p.evaluate(inspect, { fold: !still, strict: true })), ...(await p.evaluate(clipped))]);
+      // Pulled out (nothing slides in the still layout).
+      if (!still) {
+        await pullOut(p);
+        await p.screenshot({ path: join(out, `${stem}-pulled.png`) });
+        report(`${stem} pulled`, [...(await p.evaluate(noticeOnScreen)), ...(await p.evaluate(clipped, true))]);
+      }
+      await c.close();
+      // Reduced motion: on a narrow screen the notice comes after the app, below the first screen.
+      ({ c, p } = await open(vp, base + pre(l), { reducedMotion: 'reduce' }));
+      await p.screenshot({ path: join(out, `${stem}-reduced.png`) });
+      report(`${stem} reduced`, [...(await p.evaluate(inspect, { fold: !narrow && !still, strict: true })), ...(await p.evaluate(clipped))]);
+      await c.close();
+    }
+  }
+}
+
+// 2. WCAG 1.4.12 text spacing on the four pages (the home page also pulled out).
+const SPACING = `*{line-height:1.5!important;letter-spacing:0.12em!important;word-spacing:0.16em!important}p{margin-bottom:2em!important}`;
+const SVP = [
+  { name: '1440', width: 1440, height: 900 },
+  { name: '1366', width: 1366, height: 657 },
+  { name: '820', width: 820, height: 1180, hasTouch: true },
+  { name: '390', width: 390, height: 844, ...PHONE },
+  { name: '360x640', width: 360, height: 640, ...PHONE },
+];
+const widerThanScreen = () => {
+  const over = document.documentElement.scrollWidth - innerWidth;
+  return over > 0 ? [`page ${over}px wider than the screen`] : [];
+};
+if (part !== 'screens') {
+  for (const vp of SVP) {
+    for (const l of SPACED) {
+      for (const page of ['', 'open-source/', 'privacy/', '404/']) {
+        const { c, p } = await open(vp, base + pre(l) + page);
+        await p.addStyleTag({ content: SPACING });
+        await p.waitForTimeout(500);
+        const stem = `spacing-${l}-${page.replace('/', '') || 'home'}-${vp.name}`;
+        if (!page) await p.screenshot({ path: join(out, `${stem}.png`) });
+        report(stem, [...(await p.evaluate(clipped)), ...(await p.evaluate(widerThanScreen))]);
+        if (!page && !(await layout(p)).still) {
+          await pullOut(p);
+          await p.screenshot({ path: join(out, `${stem}-pulled.png`) });
+          report(`${stem} pulled`, [...(await p.evaluate(noticeOnScreen)), ...(await p.evaluate(clipped, true))]);
+        }
+        await c.close();
+      }
+    }
+  }
+}
+await browser.close();
+console.log(total ? `${total} problem(s)` : 'all ok');
+process.exit(total ? 1 : 0);

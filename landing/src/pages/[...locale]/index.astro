@@ -265,15 +265,27 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     --tilt: 0deg;
     --lift: 0;
     --cover-w: 59vw;
+    /* The compatibility notice grows with its words (a longer translation, the floor in rem under its type, a reader's
+       own text spacing): the script measures its height (--compat-room). Where it would run past the foot of the
+       screen, at rest or pulled out (it drops 32 design pixels then), it rises into the paper under the app, and the app
+       gives up height to keep clear of it. Nothing changes where it fits. */
+    --compat-h: var(--compat-room, 0px);
+    --compat-top: max(470 * var(--u), min(690 * var(--u), 100svh - 48 * var(--u) - var(--compat-h)));
+    /* The app's height: 520 design pixels, or what leaves the notice clear at rest (10 above it) and pulled out, when
+       it is 12% larger and 20 higher (8 above the notice, which has dropped 32). */
+    --rec-hh: min(520 * var(--u), (var(--compat-top) - 76 * var(--u)) / 1.12, var(--compat-top) - 130 * var(--u));
+    /* The screen, or more if even then the notice does not fit (very large text spacing): the stage grows rather than
+       cut it, and the page scrolls to it. */
+    --stage-h: max(100svh, var(--compat-top) + 48 * var(--u) + var(--compat-h));
     position: relative;
-    height: 170svh;
+    height: calc(var(--stage-h) + 70svh);
     background: var(--paper);
   }
 
   .stage {
     position: sticky;
     top: 0;
-    height: 100svh;
+    height: var(--stage-h);
     overflow: clip;
   }
 
@@ -352,7 +364,7 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     position: absolute;
     left: calc(var(--cover-w) - 250 * var(--u));
     top: calc(120 * var(--u));
-    width: calc(800 * var(--u));
+    width: calc(var(--rec-hh) * 800 / 520);
     aspect-ratio: 800 / 520;
     z-index: 1;
     transform-origin: 0 0;
@@ -471,7 +483,7 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
   .compat {
     position: absolute;
     left: calc(var(--cover-w) + 135 * var(--u));
-    top: calc(690 * var(--u));
+    top: var(--compat-top);
     width: calc(400 * var(--u));
     transform: translateY(calc(var(--p) * 32 * var(--u)));
   }
@@ -588,14 +600,17 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
   }
 
   /* The line at the top of the block, the origin note at its foot: the space between them gives way first when
-     a translation runs longer, down to --words-gap. */
+     a translation runs longer, down to --words-gap. Past that the block grows upward from its foot (over the
+     wordmark, which is only decoration), so the jacket never cuts its words: its foot stays at 880 design pixels, and
+     its height is the script's measure of it (--words-room). */
   .cover__words {
     --words-gap: calc(20 * var(--u));
     position: absolute;
     left: calc(44 * var(--u));
-    top: calc(706 * var(--u));
+    /* (The measure is rounded up to the pixel: 1px of it is not growth.) */
+    top: calc(706 * var(--u) - max(0px, var(--words-room, 0px) - 174 * var(--u) - 1px));
     width: calc(640 * var(--u));
-    height: calc(174 * var(--u));
+    min-height: calc(174 * var(--u));
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -782,7 +797,15 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
   @media (max-aspect-ratio: 1/1), (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
     .pull {
       --m: calc(min(100vw, 46.21svh) / 390);
-      --cover-h: calc(600 * var(--m));
+      /* The jacket grows with its words. On a low phone the drawing is sized by the height while the type keeps its floor
+         in rem, and a longer translation or a reader's own text spacing makes the line and the origin note taller than
+         the 140 design pixels drawn for them: the script measures the block (--words-room), and the jacket grows by what
+         it takes to keep the note 46 design pixels above its foot (12 above the notch). The notch, the sticker, the app
+         and the notice move down with the foot (the 70 design pixels of the app under it keep the phone notice clear
+         of the sticker; on a tall tablet the larger slice gives up that height first). */
+      --words-h: var(--words-room, 0px);
+      --grow: max(0px, var(--words-h) - 156 * var(--m));
+      --cover-h: calc(600 * var(--m) + var(--grow));
       /* The app is as wide as the screen on a phone; on a tall tablet it is capped so the pulled-out state
          and the notice under it still fit in one screen. Either way it and the notice keep the jacket's own left
          margin (16 design pixels), so the first screen has one left edge. */
@@ -793,20 +816,28 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
          script measures it) is room the pulled-out state must make: the jacket rises by that much more and the app
          lies that much higher, so the notice under the controls lands where it always did. */
       --controls: var(--controls-room, 46px);
-      --rise: calc(300 * var(--m) + var(--controls));
+      /* A taller jacket rises that much more, so pulled out its foot, the sticker and the app lie where they always do. */
+      --rise: calc(300 * var(--m) + var(--controls) + var(--grow));
       /* How much of the app shows under the jacket at rest, where it is in the sleeve (--rec-top), and where it
          lies once pulled out (--rec-out). */
       --rec-peek: calc(70 * var(--m));
       --rec-top: calc(var(--cover-h) + var(--rec-peek) - var(--rec-h));
       --rec-out: calc(390 * var(--m) - var(--controls));
-      height: 160svh;
+      /* The screen, or more if the notice still runs past its foot, at rest or pulled out (very large text spacing):
+         the stage grows rather than cut it. */
+      --stage-h: max(
+        100svh,
+        var(--cover-h) + var(--rec-peek) + 23 * var(--m) + var(--compat-h),
+        var(--rec-out) + var(--controls) + var(--rec-h) + 28 * var(--m) + var(--compat-h)
+      );
+      height: calc(var(--stage-h) + 60svh);
     }
 
     /* A tablet held upright: the app is capped well short of the screen's width, so a third of it can show under
        the jacket and still leave the whole notice on the first screen. */
     @media (orientation: portrait) and (min-width: 700px) {
       .pull {
-        --rec-peek: calc(var(--rec-h) * 0.35);
+        --rec-peek: max(70 * var(--m), var(--rec-h) * 0.35 - var(--grow));
       }
     }
 
@@ -929,13 +960,14 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
       font-size: calc(196 * var(--m));
     }
 
-    /* The foot of the block stays clear of the thumb notch and of the sticker. */
+    /* The foot of the block stays clear of the thumb notch and of the sticker; a taller block makes the jacket
+       taller (above). */
     .cover__words {
       --words-gap: calc(10 * var(--m));
       left: calc(16 * var(--m));
       top: calc(398 * var(--m));
       width: calc(320 * var(--m));
-      height: calc(140 * var(--m));
+      min-height: calc(140 * var(--m));
     }
 
     .cover__tag {
@@ -946,6 +978,19 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     .cover__origin {
       width: calc(196 * var(--m));
       font-size: max(0.6875rem, calc(10.5 * var(--m)));
+    }
+
+    /* A low phone held upright: the drawing, sized by the height, is narrower than the screen, and the sticker keeps
+       to the screen's right edge. The words take up to 72px of that spare width, so the line and the note run on
+       fewer lines, and keep their distance to the sticker. */
+    @media (max-width: 699px) {
+      .cover__words {
+        width: calc(320 * var(--m) + min(100vw - 390 * var(--m), 72px));
+      }
+
+      .cover__origin {
+        width: calc(196 * var(--m) + min(100vw - 390 * var(--m), 72px));
+      }
     }
 
     /* Here the jacket slides up, so its foot stays whole and needs no spine. */
@@ -1007,13 +1052,14 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
   @media (prefers-reduced-motion: reduce) {
     .pull {
       --p: 0;
-      height: 100svh;
+      height: var(--stage-h);
     }
 
+    /* At most as tall as leaves the notice clear (10 design pixels above it). */
     .record {
       left: calc(var(--cover-w) - 190 * var(--u));
       top: calc(130 * var(--u));
-      width: min(100vw - var(--cover-w) + 150 * var(--u), 760 * var(--u));
+      width: min(100vw - var(--cover-w) + 150 * var(--u), 760 * var(--u), (var(--compat-top) - 140 * var(--u)) / 0.65);
       z-index: 4;
       transform: none;
     }
@@ -1086,6 +1132,8 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
       --m: calc(min(100vw, 390px) / 390);
       /* The sticker keeps a floor too, so its small line (11px at the least) stays inside the disc. */
       --sticker-d: max(calc(156 * var(--m)), 9rem);
+      /* Here the jacket grows in the flow by itself. */
+      --grow: 0px;
       --p: 0;
       height: auto;
     }
@@ -1126,7 +1174,7 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
       top: auto;
       width: auto;
       max-width: max(calc(320 * var(--m)), 18rem);
-      height: auto;
+      min-height: 0;
     }
 
     .cover__origin {
@@ -1863,10 +1911,22 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     // On a narrow screen the controls sit under the app, and the pulled-out state makes room for their row: one row
     // is the CSS default, a translation that wraps them takes two. They are laid out while hidden, so this is known
     // before the first pull; in the still layout's flow they measure 0 until shown, and the last size is kept.
-    new ResizeObserver(([entry]) => {
-      const height = entry.borderBoxSize?.[0]?.blockSize ?? 0;
-      if (height > 0) pull.style.setProperty('--controls-room', `${Math.ceil(height) + 10}px`);
-    }).observe(controls);
+    // The same for the jacket's words and the compatibility notice: a longer translation, the type's floor in rem or a
+    // reader's own text spacing makes them taller than drawn, and the CSS makes room (--words-room, --compat-room).
+    // Their sizes never depend on these, so the writes do not loop. In the still layout's flow the notice measures 0
+    // (it has no box there) and the last size is kept.
+    const words = pull.querySelector<HTMLElement>('.cover__words');
+    const compat = pull.querySelector<HTMLElement>('.compat');
+    const room = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const height = entry.borderBoxSize?.[0]?.blockSize ?? 0;
+        if (height <= 0) continue;
+        if (entry.target === controls) pull.style.setProperty('--controls-room', `${Math.ceil(height) + 10}px`);
+        else if (entry.target === words) pull.style.setProperty('--words-room', `${Math.ceil(height)}px`);
+        else if (entry.target === compat) pull.style.setProperty('--compat-room', `${Math.ceil(height)}px`);
+      }
+    });
+    for (const element of [controls, words, compat]) if (element) room.observe(element);
 
     // The clip's buttons come right after the notch for the keyboard. In the page they sit before it (they belong to the
     // app's figure), so while the notch is there and the app is out, they leave the page's Tab order and the stage
