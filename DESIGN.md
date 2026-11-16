@@ -57,6 +57,16 @@ typography:
     fontSize: "1.0625rem"
     fontWeight: 400
     lineHeight: 1.5
+  body-ja:
+    fontFamily: "'Archivo Variable', 'Archivo', 'Hiragino Sans', 'Noto Sans JP', 'Noto Sans CJK JP', 'Hiragino Kaku Gothic ProN', 'Notavia Yu Gothic', 'Yu Gothic', YuGothic, Meiryo, sans-serif"
+    fontSize: "1.0625rem"
+    fontWeight: 400
+    lineHeight: 1.5
+  body-zh:
+    fontFamily: "'Archivo Variable', 'Archivo', 'PingFang SC', 'Noto Sans SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Microsoft YaHei', sans-serif"
+    fontSize: "1.0625rem"
+    fontWeight: 400
+    lineHeight: 1.5
   fine:
     fontFamily: "'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif"
     fontSize: "13px"

@@ -1,57 +1,337 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-14T00:00:00Z",
+  "generatedAt": "2026-11-16T19:08:01.356Z",
   "title": "Design System: Notavia",
   "extensions": {
     "colorMeta": {
-      "teal": { "role": "primary", "displayName": "Jacket Teal", "canonical": "oklch(47.8% 0.080 191)", "tonalRamp": ["oklch(15% 0.054 191)", "oklch(26% 0.080 191)", "oklch(38% 0.080 191)", "oklch(49% 0.080 191)", "oklch(61% 0.080 191)", "oklch(72% 0.080 191)", "oklch(84% 0.058 191)", "oklch(95% 0.020 191)"] },
-      "teal-ink": { "role": "primary", "displayName": "Engraving Teal", "canonical": "oklch(42.4% 0.070 191)", "tonalRamp": ["oklch(15% 0.048 191)", "oklch(26% 0.070 191)", "oklch(38% 0.070 191)", "oklch(49% 0.070 191)", "oklch(61% 0.070 191)", "oklch(72% 0.070 191)", "oklch(84% 0.051 191)", "oklch(95% 0.018 191)"] },
-      "teal-deep": { "role": "primary", "displayName": "Deep Teal", "canonical": "oklch(35.8% 0.058 191)", "tonalRamp": ["oklch(15% 0.040 191)", "oklch(26% 0.058 191)", "oklch(38% 0.058 191)", "oklch(49% 0.058 191)", "oklch(61% 0.058 191)", "oklch(72% 0.058 191)", "oklch(84% 0.043 191)", "oklch(95% 0.015 191)"] },
-      "yellow": { "role": "secondary", "displayName": "Sticker Yellow", "canonical": "oklch(87.9% 0.162 91)", "tonalRamp": ["oklch(15% 0.030 91)", "oklch(26% 0.055 91)", "oklch(38% 0.080 91)", "oklch(49% 0.105 91)", "oklch(61% 0.130 91)", "oklch(72% 0.150 91)", "oklch(84% 0.155 91)", "oklch(95% 0.050 91)"] },
-      "yellow-deep": { "role": "secondary", "displayName": "Sticker Rim", "canonical": "oklch(82.7% 0.165 89)", "tonalRamp": ["oklch(15% 0.030 89)", "oklch(26% 0.055 89)", "oklch(38% 0.080 89)", "oklch(49% 0.105 89)", "oklch(61% 0.130 89)", "oklch(72% 0.150 89)", "oklch(84% 0.155 89)", "oklch(95% 0.050 89)"] },
-      "ink": { "role": "neutral", "displayName": "Print Black", "canonical": "oklch(17.5% 0.011 185)", "tonalRamp": ["oklch(15% 0.008 185)", "oklch(26% 0.012 185)", "oklch(38% 0.012 185)", "oklch(49% 0.012 185)", "oklch(61% 0.012 185)", "oklch(72% 0.012 185)", "oklch(84% 0.009 185)", "oklch(95% 0.003 185)"] },
-      "ink-soft": { "role": "neutral", "displayName": "Faded Black", "canonical": "oklch(38.6% 0.017 185)", "tonalRamp": ["oklch(15% 0.012 185)", "oklch(26% 0.017 185)", "oklch(38% 0.017 185)", "oklch(49% 0.017 185)", "oklch(61% 0.017 185)", "oklch(72% 0.017 185)", "oklch(84% 0.013 185)", "oklch(95% 0.004 185)"] },
-      "paper": { "role": "neutral", "displayName": "Sleeve Paper", "canonical": "oklch(92.8% 0.018 93)", "tonalRamp": ["oklch(15% 0.012 93)", "oklch(26% 0.018 93)", "oklch(38% 0.018 93)", "oklch(49% 0.018 93)", "oklch(61% 0.018 93)", "oklch(72% 0.018 93)", "oklch(84% 0.013 93)", "oklch(95% 0.005 93)"] },
-      "card": { "role": "neutral", "displayName": "Card Stock", "canonical": "oklch(96.4% 0.012 92)", "tonalRamp": ["oklch(15% 0.008 92)", "oklch(26% 0.012 92)", "oklch(38% 0.012 92)", "oklch(49% 0.012 92)", "oklch(61% 0.012 92)", "oklch(72% 0.012 92)", "oklch(84% 0.009 92)", "oklch(95% 0.003 92)"] },
-      "on-teal": { "role": "neutral", "displayName": "On Teal", "canonical": "oklch(100% 0 0)", "tonalRamp": ["oklch(15% 0 0)", "oklch(26% 0 0)", "oklch(38% 0 0)", "oklch(49% 0 0)", "oklch(61% 0 0)", "oklch(72% 0 0)", "oklch(84% 0 0)", "oklch(95% 0 0)"] },
-      "on-teal-soft": { "role": "neutral", "displayName": "On Teal Soft", "canonical": "oklch(90.7% 0.025 187)", "tonalRamp": ["oklch(15% 0.017 187)", "oklch(26% 0.025 187)", "oklch(38% 0.025 187)", "oklch(49% 0.025 187)", "oklch(61% 0.025 187)", "oklch(72% 0.025 187)", "oklch(84% 0.018 187)", "oklch(95% 0.006 187)"] }
+      "teal": {
+        "role": "primary",
+        "displayName": "Jacket Teal",
+        "canonical": "oklch(47.8% 0.080 191)",
+        "tonalRamp": [
+          "oklch(15% 0.054 191)",
+          "oklch(26% 0.080 191)",
+          "oklch(38% 0.080 191)",
+          "oklch(49% 0.080 191)",
+          "oklch(61% 0.080 191)",
+          "oklch(72% 0.080 191)",
+          "oklch(84% 0.058 191)",
+          "oklch(95% 0.020 191)"
+        ]
+      },
+      "teal-ink": {
+        "role": "primary",
+        "displayName": "Engraving Teal",
+        "canonical": "oklch(42.4% 0.070 191)",
+        "tonalRamp": [
+          "oklch(15% 0.048 191)",
+          "oklch(26% 0.070 191)",
+          "oklch(38% 0.070 191)",
+          "oklch(49% 0.070 191)",
+          "oklch(61% 0.070 191)",
+          "oklch(72% 0.070 191)",
+          "oklch(84% 0.051 191)",
+          "oklch(95% 0.018 191)"
+        ]
+      },
+      "teal-deep": {
+        "role": "primary",
+        "displayName": "Deep Teal",
+        "canonical": "oklch(35.8% 0.058 191)",
+        "tonalRamp": [
+          "oklch(15% 0.040 191)",
+          "oklch(26% 0.058 191)",
+          "oklch(38% 0.058 191)",
+          "oklch(49% 0.058 191)",
+          "oklch(61% 0.058 191)",
+          "oklch(72% 0.058 191)",
+          "oklch(84% 0.043 191)",
+          "oklch(95% 0.015 191)"
+        ]
+      },
+      "yellow": {
+        "role": "secondary",
+        "displayName": "Sticker Yellow",
+        "canonical": "oklch(87.9% 0.162 91)",
+        "tonalRamp": [
+          "oklch(15% 0.030 91)",
+          "oklch(26% 0.055 91)",
+          "oklch(38% 0.080 91)",
+          "oklch(49% 0.105 91)",
+          "oklch(61% 0.130 91)",
+          "oklch(72% 0.150 91)",
+          "oklch(84% 0.155 91)",
+          "oklch(95% 0.050 91)"
+        ]
+      },
+      "yellow-deep": {
+        "role": "secondary",
+        "displayName": "Sticker Rim",
+        "canonical": "oklch(82.7% 0.165 89)",
+        "tonalRamp": [
+          "oklch(15% 0.030 89)",
+          "oklch(26% 0.055 89)",
+          "oklch(38% 0.080 89)",
+          "oklch(49% 0.105 89)",
+          "oklch(61% 0.130 89)",
+          "oklch(72% 0.150 89)",
+          "oklch(84% 0.155 89)",
+          "oklch(95% 0.050 89)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Print Black",
+        "canonical": "oklch(17.5% 0.011 185)",
+        "tonalRamp": [
+          "oklch(15% 0.008 185)",
+          "oklch(26% 0.012 185)",
+          "oklch(38% 0.012 185)",
+          "oklch(49% 0.012 185)",
+          "oklch(61% 0.012 185)",
+          "oklch(72% 0.012 185)",
+          "oklch(84% 0.009 185)",
+          "oklch(95% 0.003 185)"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Faded Black",
+        "canonical": "oklch(38.6% 0.017 185)",
+        "tonalRamp": [
+          "oklch(15% 0.012 185)",
+          "oklch(26% 0.017 185)",
+          "oklch(38% 0.017 185)",
+          "oklch(49% 0.017 185)",
+          "oklch(61% 0.017 185)",
+          "oklch(72% 0.017 185)",
+          "oklch(84% 0.013 185)",
+          "oklch(95% 0.004 185)"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Sleeve Paper",
+        "canonical": "oklch(92.8% 0.018 93)",
+        "tonalRamp": [
+          "oklch(15% 0.012 93)",
+          "oklch(26% 0.018 93)",
+          "oklch(38% 0.018 93)",
+          "oklch(49% 0.018 93)",
+          "oklch(61% 0.018 93)",
+          "oklch(72% 0.018 93)",
+          "oklch(84% 0.013 93)",
+          "oklch(95% 0.005 93)"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Card Stock",
+        "canonical": "oklch(96.4% 0.012 92)",
+        "tonalRamp": [
+          "oklch(15% 0.008 92)",
+          "oklch(26% 0.012 92)",
+          "oklch(38% 0.012 92)",
+          "oklch(49% 0.012 92)",
+          "oklch(61% 0.012 92)",
+          "oklch(72% 0.012 92)",
+          "oklch(84% 0.009 92)",
+          "oklch(95% 0.003 92)"
+        ]
+      },
+      "on-teal": {
+        "role": "neutral",
+        "displayName": "On Teal",
+        "canonical": "oklch(100% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26% 0 0)",
+          "oklch(38% 0 0)",
+          "oklch(49% 0 0)",
+          "oklch(61% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "on-teal-soft": {
+        "role": "neutral",
+        "displayName": "On Teal Soft",
+        "canonical": "oklch(90.7% 0.025 187)",
+        "tonalRamp": [
+          "oklch(15% 0.017 187)",
+          "oklch(26% 0.025 187)",
+          "oklch(38% 0.025 187)",
+          "oklch(49% 0.025 187)",
+          "oklch(61% 0.025 187)",
+          "oklch(72% 0.025 187)",
+          "oklch(84% 0.018 187)",
+          "oklch(95% 0.006 187)"
+        ]
+      }
     },
     "typographyMeta": {
-      "wordmark": { "displayName": "Wordmark", "purpose": "\"Nota / via\" on the cover only, ink on teal, aria-hidden (2.99:1 by the pinned inks)." },
-      "display": { "displayName": "Display", "purpose": "Back-cover, insert, liner-notes, close and cookie headings: 900 at width 62%, uppercase." },
-      "headline": { "displayName": "Headline", "purpose": "Side A / Side B headings, side title in teal." },
-      "tagline": { "displayName": "Tagline", "purpose": "The cover h1 in white; the compatibility notice uses the same cut at 800 / width 80%." },
-      "title": { "displayName": "Title", "purpose": "Track titles." },
-      "lead": { "displayName": "Lead", "purpose": "Teal intro under a display heading, 30 to 34ch." },
-      "body": { "displayName": "Body", "purpose": "Running text, liner notes in two 22em columns, entries at 18px." },
-      "fine": { "displayName": "Fine", "purpose": "Trademark and rights lines in faded black." },
-      "label-spaced": { "displayName": "Spaced Label", "purpose": "Spines, cover name, catalogue band, compact menu; tracking removed for CJK." },
-      "label-catalog": { "displayName": "Catalogue Label", "purpose": "Catalogue terms and the menu's language group." },
-      "sticker-verb": { "displayName": "Sticker Verb", "purpose": "The sticker's first line, 4em of --d * 0.0682." }
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "\"Nota / via\" on the cover only, ink on teal, aria-hidden (2.99:1 by the pinned inks)."
+      },
+      "display": {
+        "displayName": "Display",
+        "purpose": "Back-cover, insert, liner-notes, close and cookie headings: 900 at width 62%, uppercase."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Side A / Side B headings, side title in teal."
+      },
+      "tagline": {
+        "displayName": "Tagline",
+        "purpose": "The cover h1 in white; the compatibility notice uses the same cut at 800 / width 80%."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Track titles."
+      },
+      "lead": {
+        "displayName": "Lead",
+        "purpose": "Teal intro under a display heading, 30 to 34ch."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text; liner notes in two real columns of at least 15em (one where two do not fit), paragraphs running on between columns; entries at 18px."
+      },
+      "fine": {
+        "displayName": "Fine",
+        "purpose": "Trademark and rights lines in faded black."
+      },
+      "label-spaced": {
+        "displayName": "Spaced Label",
+        "purpose": "Spines, cover name, catalogue band, compact menu; tracking removed for CJK."
+      },
+      "label-catalog": {
+        "displayName": "Catalogue Label",
+        "purpose": "Catalogue terms and the menu's language group."
+      },
+      "sticker-verb": {
+        "displayName": "Sticker Verb",
+        "purpose": "The sticker's first line, 4em of --d * 0.0682."
+      },
+      "body-ja": {
+        "displayName": "Body (Japanese)",
+        "purpose": "Japanese running text: Latin in Archivo, the rest in the visitor's system gothic. On Windows the local-only 'Notavia Yu Gothic' family gives Yu Gothic Medium up to 500 and Bold from 600; nothing is downloaded."
+      },
+      "body-zh": {
+        "displayName": "Body (Chinese)",
+        "purpose": "Chinese running text: Latin in Archivo, the rest in the visitor's system gothic; nothing is downloaded."
+      }
     },
     "shadows": [
-      { "name": "jacket-on-sleeve", "value": "drop-shadow(calc(16 * var(--u)) 0 calc(24 * var(--u)) rgb(0 0 0 / 0.42))", "purpose": "The cover's shadow onto the sleeve and into the notch (filter). Narrow: 0 calc(14 * var(--m)) calc(20 * var(--m))." },
-      { "name": "record", "value": "0 calc(18 * var(--u)) calc(40 * var(--u)) rgb(11 18 17 / 0.22), 0 2px 4px rgb(11 18 17 / 0.12)", "purpose": "The app capture lying on the paper." },
-      { "name": "record-on-jacket", "value": "0 calc(22 * var(--u)) calc(48 * var(--u)) rgb(0 0 0 / 0.34), 0 2px 4px rgb(11 18 17 / 0.16)", "purpose": "Reduced motion: the app lying out on the jacket's edge." },
-      { "name": "card-on-paper", "value": "0 24px 48px rgb(11 18 17 / 0.18), 0 2px 6px rgb(11 18 17 / 0.12)", "purpose": "Back of the jacket and insert pages." },
-      { "name": "sticker", "value": "0 calc(var(--d) * 0.027) calc(var(--d) * 0.064) rgb(0 0 0 / 0.3), inset 0 0 0 calc(var(--d) * 0.023) var(--yellow-deep)", "purpose": "Sticker and stamp at rest, with the rim." },
-      { "name": "sticker-hover", "value": "0 calc(var(--d) * 0.064) calc(var(--d) * 0.118) rgb(0 0 0 / 0.3), inset 0 0 0 calc(var(--d) * 0.023) var(--yellow-deep)", "purpose": "Sticker lifted on hover." },
-      { "name": "slip", "value": "0 14px 28px rgb(11 18 17 / 0.22)", "purpose": "Menu and language drop-downs." },
-      { "name": "consent", "value": "0 18px 40px rgb(11 18 17 / 0.24), 0 2px 6px rgb(11 18 17 / 0.14)", "purpose": "Cookie banner card." }
+      {
+        "name": "jacket-on-sleeve",
+        "value": "drop-shadow(calc(16 * var(--u)) 0 calc(24 * var(--u)) rgb(0 0 0 / 0.42))",
+        "purpose": "The cover's shadow onto the sleeve and into the notch (filter). Narrow: 0 calc(14 * var(--m)) calc(20 * var(--m))."
+      },
+      {
+        "name": "record",
+        "value": "0 calc(18 * var(--u)) calc(40 * var(--u)) rgb(11 18 17 / 0.22), 0 2px 4px rgb(11 18 17 / 0.12)",
+        "purpose": "The app capture lying on the paper."
+      },
+      {
+        "name": "record-on-jacket",
+        "value": "0 calc(22 * var(--u)) calc(48 * var(--u)) rgb(0 0 0 / 0.34), 0 2px 4px rgb(11 18 17 / 0.16)",
+        "purpose": "Reduced motion: the app lying out on the jacket's edge."
+      },
+      {
+        "name": "card-on-paper",
+        "value": "0 24px 48px rgb(11 18 17 / 0.18), 0 2px 6px rgb(11 18 17 / 0.12)",
+        "purpose": "Back of the jacket and insert pages."
+      },
+      {
+        "name": "sticker",
+        "value": "0 calc(var(--d) * 0.027) calc(var(--d) * 0.064) rgb(0 0 0 / 0.3), inset 0 0 0 calc(var(--d) * 0.023) var(--yellow-deep)",
+        "purpose": "Sticker and stamp at rest, with the rim."
+      },
+      {
+        "name": "sticker-hover",
+        "value": "0 calc(var(--d) * 0.064) calc(var(--d) * 0.118) rgb(0 0 0 / 0.3), inset 0 0 0 calc(var(--d) * 0.023) var(--yellow-deep)",
+        "purpose": "Sticker lifted on hover."
+      },
+      {
+        "name": "slip",
+        "value": "0 14px 28px rgb(11 18 17 / 0.22)",
+        "purpose": "Menu and language drop-downs."
+      },
+      {
+        "name": "consent",
+        "value": "0 18px 40px rgb(11 18 17 / 0.24), 0 2px 6px rgb(11 18 17 / 0.14)",
+        "purpose": "Cookie banner card."
+      }
     ],
     "motion": [
-      { "name": "ease-card", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Every CSS transition: quick to start, long to settle, never a bounce." },
-      { "name": "pull-spring", "value": "critically damped spring, stiffness 70, damping 2*sqrt(70)", "purpose": "Drives --p (0 to 1) from scroll or the notch; out at p > 0.9, back below 0.6." },
-      { "name": "pull-tilt", "value": "clamp(-v * 0.9, -2.2deg, 2.2deg)", "purpose": "The record tilts with velocity like a card dragged on paper." },
-      { "name": "pull-lift", "value": "-sin(PI * p) * 14 design px", "purpose": "The record rises mid-pull." },
-      { "name": "sticker-hover", "value": "rotate +4deg, scale 1.04; 0.35s shadow, 0.45s rotate/scale", "purpose": "Sticker and stamp hover; active scale 0.98." },
-      { "name": "video-crossfade", "value": "opacity 0.6s var(--ease-card)", "purpose": "Still to video once the record is out." },
-      { "name": "reduced-motion", "value": "no transitions; --p fixed; app already out", "purpose": "Wide: app lying on the jacket's opening edge; narrow: below the jacket; video waits for a press." }
+      {
+        "name": "ease-card",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Every CSS transition: quick to start, long to settle, never a bounce."
+      },
+      {
+        "name": "pull-spring",
+        "value": "critically damped spring, stiffness 70, damping 2*sqrt(70)",
+        "purpose": "Drives --p (0 to 1) from scroll or the notch; out at p > 0.9, back below 0.6."
+      },
+      {
+        "name": "pull-tilt",
+        "value": "clamp(-v * 0.9, -2.2deg, 2.2deg)",
+        "purpose": "The record tilts with velocity like a card dragged on paper."
+      },
+      {
+        "name": "pull-lift",
+        "value": "-sin(PI * p) * 14 design px",
+        "purpose": "The record rises mid-pull."
+      },
+      {
+        "name": "sticker-hover",
+        "value": "rotate +4deg, scale 1.04; 0.35s shadow, 0.45s rotate/scale",
+        "purpose": "Sticker and stamp hover; active scale 0.98."
+      },
+      {
+        "name": "video-crossfade",
+        "value": "opacity 0.6s var(--ease-card)",
+        "purpose": "Still to video once the record is out."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "no transitions; --p fixed; app already out",
+        "purpose": "Wide: app lying on the jacket's opening edge; narrow: below the jacket; video waits for a press."
+      }
     ],
     "breakpoints": [
-      { "name": "narrow-stage", "value": "(max-aspect-ratio: 1/1), (max-width: 760px)" },
-      { "name": "stack", "value": "860px" },
-      { "name": "phone", "value": "560px" }
+      {
+        "name": "narrow-stage",
+        "value": "(max-aspect-ratio: 1/1), (max-width: 760px), (orientation: landscape) and (max-height: 500px)"
+      },
+      {
+        "name": "tablet-portrait",
+        "value": "(orientation: portrait) and (min-width: 700px)"
+      },
+      {
+        "name": "still",
+        "value": "(orientation: landscape) and (max-height: 500px), (max-width: 760px) and (max-height: 600px), (max-width: 320px)"
+      },
+      {
+        "name": "still-landscape",
+        "value": "(orientation: landscape) and (max-height: 500px) and (min-width: 620px)"
+      },
+      {
+        "name": "sleeve-nav",
+        "value": "@container sleeve-nav (width < 240px to 479px, per language)"
+      },
+      {
+        "name": "stack",
+        "value": "860px"
+      },
+      {
+        "name": "phone",
+        "value": "560px"
+      }
     ]
   },
   "components": [
@@ -72,12 +352,12 @@
       "css": ".ds-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 352px; } .ds-choice { min-height: 48px; padding: 8px 12px; border: 2px solid var(--ink, #0b1211); border-radius: 0; background: transparent; color: var(--ink, #0b1211); font-family: 'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif; font-size: 20px; line-height: 1; font-weight: 900; font-stretch: 70%; text-transform: uppercase; cursor: pointer; transition: background-color 0.25s cubic-bezier(0.16, 1, 0.3, 1), color 0.25s cubic-bezier(0.16, 1, 0.3, 1); } .ds-choice:hover { background: var(--ink, #0b1211); color: var(--card, #f6f3ea); } .ds-choice:active { background: var(--ink-soft, #3a4745); color: var(--card, #f6f3ea); } .ds-choice:focus-visible { outline: 3px solid var(--teal, #0b6b68); outline-offset: 3px; }"
     },
     {
-      "name": "Record Play Control",
+      "name": "Record Clip Controls",
       "kind": "button",
       "refersTo": "record-toggle",
-      "description": "Pill play/pause over the app video, shown only once the record is out.",
-      "html": "<button class=\"ds-toggle\" type=\"button\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M4 2.5v11l9.5-5.5z\" fill=\"currentColor\"/></svg>Play</button>",
-      "css": ".ds-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 14px; border: 0; border-radius: 999px; background: var(--ink, #0b1211); color: var(--paper, #ebe7da); font-family: 'Archivo Variable', 'Archivo', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer; } .ds-toggle:hover { background: var(--teal-deep, #074644); } .ds-toggle:focus-visible { outline: 3px solid var(--yellow, #ffd23f); outline-offset: 3px; }"
+      "description": "Two pills, sound on/off and play/pause, beside the app video once the record is out (under it, at its right edge, on narrow screens); the label says what the press will do, without aria-pressed.",
+      "html": "<div class=\"ds-toggles\"><button class=\"ds-toggle\" type=\"button\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M2 6h3l4-3.5v11L5 10H2z\" fill=\"currentColor\"/><path d=\"M11 5.5c1 .8 1.5 1.6 1.5 2.5s-.5 1.7-1.5 2.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>Turn sound on</button><button class=\"ds-toggle\" type=\"button\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M4 2.5h3v11H4zM9 2.5h3v11H9z\" fill=\"currentColor\"/></svg>Pause the clip</button></div>",
+      "css": ".ds-toggles { display: flex; flex-wrap: wrap; gap: 8px; } .ds-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 14px; border: 0; border-radius: 999px; background: var(--ink, #0b1211); color: var(--paper, #ebe7da); font-family: 'Archivo Variable', 'Archivo', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer; } @media (hover: hover) { .ds-toggle:hover { background: var(--teal-deep, #074644); } } .ds-toggle:focus-visible { outline: 3px solid var(--yellow, #ffd23f); outline-offset: 3px; }"
     },
     {
       "name": "Navigation with Slip",
@@ -123,13 +403,41 @@
       "Square corners on every printed part; the only rounding is the record (the app window), the round sticker, and the pill play control."
     ],
     "rules": [
-      { "name": "The One Sticker Rule", "body": "Yellow is the action. It appears as the round sticker on the front, the same sticker stamped across the foot of the back cover and of each insert, and otherwise only as browser feedback (selection, focus on dark grounds, skip link). Never a second yellow button, badge or highlight.", "section": "colors" },
-      { "name": "The Two Inks Rule", "body": "On the teal card only black (ink), white (on-teal) and the engraving (teal-ink) print. On cream only black, faded black and teal print. No gradients, no tints, no third hue.", "section": "colors" },
-      { "name": "The Pinned Inks Rule", "body": "The cover wordmark is ink on teal at 2.99:1 by the contract's pinned inks; it is `aria-hidden` and the accessible title is the `h1` tagline in white. Any wordmark-sized ink on teal must stay decorative and duplicated in real text.", "section": "colors" },
-      { "name": "The Width Axis Rule", "body": "Hierarchy is made with width and weight of the one family, never with a second typeface. Shouting is 900 at 62%; reading small is 400 to 700 at 104 to 120%.", "section": "typography" },
-      { "name": "The Latin Tracking Rule", "body": "Spaced capitals are a Latin habit. Wherever a label carries Japanese or Chinese, its letter-spacing goes to 0 (0.02em on the compact menu).", "section": "typography" },
-      { "name": "The Jacket Construction Rule", "body": "Composition follows the parts of the jacket (opening edge, spine, back, insert), not a 12-column page grid. There is no neutral page area: the ground is always the sleeve's paper.", "section": "layout" },
-      { "name": "The Card On Paper Rule", "body": "Shadows are soft and offset only as a lit object would cast them. No hard offset shadows, no glows, no glass.", "section": "elevation" }
+      {
+        "name": "The One Sticker Rule",
+        "body": "Yellow is the action. It appears as the round sticker on the front, the same sticker stamped across the foot of the back cover and of each insert, and otherwise only as browser feedback (selection, focus on dark grounds, skip link). Never a second yellow button, badge or highlight.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Inks Rule",
+        "body": "On the teal card only black (ink), white (on-teal) and the engraving (teal-ink) print. On cream only black, faded black and teal print. No gradients, no tints, no third hue.",
+        "section": "colors"
+      },
+      {
+        "name": "The Pinned Inks Rule",
+        "body": "The cover wordmark is ink on teal at 2.99:1 by the contract's pinned inks; it is `aria-hidden` and the accessible title is the `h1` tagline in white. Any wordmark-sized ink on teal must stay decorative and duplicated in real text.",
+        "section": "colors"
+      },
+      {
+        "name": "The Width Axis Rule",
+        "body": "Hierarchy is made with width and weight of the one family, never with a second typeface. Shouting is 900 at 62%; reading small is 400 to 700 at 104 to 120%.",
+        "section": "typography"
+      },
+      {
+        "name": "The Latin Tracking Rule",
+        "body": "Spaced capitals are a Latin habit. Wherever a label carries Japanese or Chinese, its letter-spacing goes to 0 (0.02em on the compact menu).",
+        "section": "typography"
+      },
+      {
+        "name": "The Jacket Construction Rule",
+        "body": "Composition follows the parts of the jacket (opening edge, spine, back, insert), not a 12-column page grid. There is no neutral page area: the ground is always the sleeve's paper.",
+        "section": "layout"
+      },
+      {
+        "name": "The Card On Paper Rule",
+        "body": "Shadows are soft and offset only as a lit object would cast them. No hard offset shadows, no glows, no glass.",
+        "section": "elevation"
+      }
     ],
     "dos": [
       "**Do** make every new surface a part of the record (a card, an insert, a slip, a label) lying on the sleeve paper (#ebe7da), with square corners and a soft card-on-paper shadow.",
@@ -144,7 +452,7 @@
       "**Don't** add eyebrows or kickers above headings; the only small text over a heading is a record part with its own job (the catalogue band, the side label).",
       "**Don't** use cards as layout structure (rows of equal feature cards, grids of tiles); content is listed and ruled.",
       "**Don't** show MuseScore as a logo, a mark or in a title; it appears only in text, to say where the code comes from.",
-      "**Don't** add a second typeface, a third ink, gradients, or icon glyphs; the only icons are the app icon, the sticker arrow, the caret and the play/pause shapes, all inline SVG.",
+      "**Don't** add a second typeface, a third ink, gradients, or icon glyphs; the only icons are the app icon, the sticker arrow, the caret, the play/pause shapes and the speaker (with waves, or crossed out), all inline SVG.",
       "**Don't** put the app in a browser-frame mockup, or use a centred headline with two buttons.",
       "**Don't** use hard offset shadows, glows or glass.",
       "**Don't** let the cover's teal-ink engraving become a fill or text color.",
