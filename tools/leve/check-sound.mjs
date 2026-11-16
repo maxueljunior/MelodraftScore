@@ -9,10 +9,13 @@
 // it what the page would: a buffer of the font's size with only the header and the groups the first score needs
 // (leve/src/soundParts.ts), and before each later score the groups it adds, put into the same file by the page's
 // worklet script (leve/audio/sound-parts-worklet.js). The two outputs must be equal, sample by sample.
+// Item L5h: the audio engine decodes the samples of a track's notes when the notes arrive, before playing. A sample
+// it decodes only as its note starts (a warning in its log) would be late in the page: there must be none.
 // Without scores: triumph, a flute and a cello the mixer gave other sounds (a preset of the font chosen for a track
-// plays alone), a band (flute, cello with pizzicato, and drum kit, made from two playback fixtures), and
+// plays alone), a band (flute, cello with pizzicato, and drum kit, made from two playback fixtures),
 // MuseScore's demo "Dynamic Strings" (strings with articulations that have sounds of their own, and more MIDI
-// channels per track than the 10th, which FluidSynth plays as drums).
+// channels per track than the 10th, which FluidSynth plays as drums), and a piano in quarter tones, soft and loud
+// (FluidSynth picks a note's samples by the key nearest to its tuned pitch, and by its velocity).
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -64,6 +67,24 @@ function band() {
   return file;
 }
 
+/** A piano playing quarter tones, each one twice (the second finds the key tuned by the first), from pp to ff. */
+function quarterTones() {
+  const steps = [['C', 0], ['C', 1], ['D', 0], ['D', 1], ['E', 0], ['F', 0], ['F', 1], ['G', 0]];
+  const note = ([step, alter], octave) =>
+    `<note><pitch><step>${step}</step><alter>${alter + 0.5}</alter><octave>${octave}</octave></pitch><duration>1</duration><voice>1</voice><type>eighth</type><accidental>${alter ? 'three-quarters-sharp' : 'quarter-sharp'}</accidental></note>`;
+  const first =
+    '<attributes><divisions>2</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>120</per-minute></metronome></direction-type><sound tempo="120"/></direction>';
+  const measures = [2, 4, 5].flatMap((octave) => [steps.slice(0, 4), steps.slice(4)].map((half) => half.map((step) => note(step, octave).repeat(2)).join('')));
+  const music = measures.map(
+    (notes, n) =>
+      `<measure number="${n + 1}">${n ? '' : first}<direction placement="below"><direction-type><dynamics><${['pp', 'ff', 'mf', 'p'][n % 4]}/></dynamics></direction-type></direction>${notes}</measure>`,
+  );
+  const score = `<?xml version="1.0" encoding="UTF-8"?>\n<score-partwise version="4.0">\n<work><work-title>Quarter tones</work-title></work>\n<part-list><score-part id="P1"><part-name>Piano</part-name><score-instrument id="P1-I1"><instrument-name>Piano</instrument-name><instrument-sound>keyboard.piano</instrument-sound></score-instrument></score-part></part-list>\n<part id="P1">\n${music.join('\n')}\n</part>\n</score-partwise>\n`;
+  const file = join(WORK, 'quarter-tones.musicxml');
+  writeFileSync(file, score);
+  return file;
+}
+
 /** The desktop's flute and cello (audio-midi/real-hide-off.mscz) with sounds chosen in the mixer: the flute plays a
  *  trumpet and the cello a choir (presets of the font, saved as "MS Basic\<bank>\<program>", as the desktop does). */
 function presets() {
@@ -104,9 +125,11 @@ async function render(kind, scores) {
   // The audio engine, as audio_worklet_processor.js starts it (the RPC port, then the module).
   const fromAudio = [];
   globalThis.mainPort = { postMessage: (message) => fromAudio.push(message) };
+  // The audio engine's log: a sample decoded by a note as it plays (item L5h) is a warning there.
+  const log = [];
   const audio = {
-    print: () => {},
-    printErr: () => {},
+    print: (line) => log.push(line),
+    printErr: (line) => log.push(line),
     midiOut: [],
     parityMidiOut: () => {},
     main_worker_rpcListen: () => {},
@@ -198,7 +221,9 @@ async function render(kind, scores) {
     call('leve_play_command', null, ['string', 'number'], ['stop', 0]);
     for (let i = 0; i < 50; i += 1) renderBlock();
     writeFileSync(join(WORK, `${kind}-${n}.f32`), out);
-    report.push({ score: basename(score), seconds: Number((out.length / 2 / SAMPLE_RATE).toFixed(1)), status: state().status, groups: have.size, heapMB: Math.round(audio.HEAPU8.length / 1e6) });
+    const lateSamples = log.filter((line) => line.includes('loaded by a note')).length;
+    log.length = 0;
+    report.push({ score: basename(score), seconds: Number((out.length / 2 / SAMPLE_RATE).toFixed(1)), status: state().status, groups: have.size, heapMB: Math.round(audio.HEAPU8.length / 1e6), lateSamples });
   }
   const bytesIn = kind === 'whole' ? index.size : [...have].reduce((total, group) => total + index.groups[group][1], 0);
   console.log(JSON.stringify({ kind, fontBytes: bytesIn, scores: report }));
@@ -216,6 +241,7 @@ const scores = args.length ? args.map((score) => resolve(score)) : [
   presets(),
   band(),
   join(cacheDir, 'ms/demos/Dynamic_Strings.mscx'),
+  quarterTones(),
 ];
 const runs = {};
 for (const kind of ['whole', 'parts']) {
@@ -242,6 +268,11 @@ const results = scores.map((score, n) => {
 console.log(JSON.stringify({ seconds, fontMB: { whole: runs.whole.fontBytes / 1e6, parts: runs.parts.fontBytes / 1e6 }, runs, results }, null, 1));
 if (!same) {
   console.error('the sound differs');
+  process.exit(1);
+}
+const late = Object.values(runs).flatMap((run) => run.scores.filter((score) => score.lateSamples));
+if (late.length) {
+  console.error(`samples decoded as their note started: ${late.map((score) => `${score.score} ${score.lateSamples}`).join(', ')}`);
   process.exit(1);
 }
 if (results.some((r) => r.peak < 0.005)) {
