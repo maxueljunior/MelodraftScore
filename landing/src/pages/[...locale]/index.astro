@@ -53,28 +53,32 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
         </div>
 
         <figure class="record" data-record>
-          <Picture
-            class="record__still"
-            src={appScore}
-            widths={[800, 1200, 1800, 2400]}
-            sizes="(max-width: 760px) calc(100vw - 32px), (max-aspect-ratio: 1/1) calc(100vw - 32px), (orientation: landscape) and (max-height: 500px) 640px, 62vw"
-            formats={['avif', 'webp']}
-            alt={home.recordAlt}
-            loading="eager"
-            fetchpriority="high"
-          />
-          <video
-            class="record__video"
-            data-video
-            muted
-            loop
-            playsinline
-            preload="none"
-            poster={poster.src}
-            aria-label={home.videoLabel}
-          >
-            <source src={playbackMp4} type="video/mp4" />
-          </video>
+          <!-- The app's screen, clipped to its corners; the clip's controls sit outside it, so a narrow screen can set
+               them under the app instead of over its score. -->
+          <div class="record__screen">
+            <Picture
+              class="record__still"
+              src={appScore}
+              widths={[800, 1200, 1800, 2400]}
+              sizes="(max-width: 760px) calc(100vw - 32px), (max-aspect-ratio: 1/1) calc(100vw - 32px), (orientation: landscape) and (max-height: 500px) 640px, 62vw"
+              formats={['avif', 'webp']}
+              alt={home.recordAlt}
+              loading="eager"
+              fetchpriority="high"
+            />
+            <video
+              class="record__video"
+              data-video
+              muted
+              loop
+              playsinline
+              preload="none"
+              poster={poster.src}
+              aria-label={home.videoLabel}
+            >
+              <source src={playbackMp4} type="video/mp4" />
+            </video>
+          </div>
           <div class="record__controls" data-controls hidden>
             <!-- The clip starts muted (browsers only let a page play sound after a press); this is that press. -->
             <button class="record__button record__sound" type="button" data-sound aria-pressed="false">
@@ -345,12 +349,6 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
     width: calc(800 * var(--u));
     aspect-ratio: 800 / 520;
     z-index: 1;
-    border-radius: 6px;
-    overflow: hidden;
-    background: #f5f5f5;
-    box-shadow:
-      0 calc(18 * var(--u)) calc(40 * var(--u)) rgb(11 18 17 / 0.22),
-      0 2px 4px rgb(11 18 17 / 0.12);
     transform-origin: 0 0;
     transform: translate(
         calc(var(--p) * (710 * var(--u) - var(--cover-w))),
@@ -358,6 +356,17 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
       )
       rotate(var(--tilt)) scale(calc(1 + 0.12 * var(--p)));
     will-change: transform;
+  }
+
+  .record__screen {
+    position: absolute;
+    inset: 0;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #f5f5f5;
+    box-shadow:
+      0 calc(18 * var(--u)) calc(40 * var(--u)) rgb(11 18 17 / 0.22),
+      0 2px 4px rgb(11 18 17 / 0.12);
   }
 
   .record :global(picture),
@@ -380,8 +389,8 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
     opacity: 1;
   }
 
-  /* The clip's two controls, sound and play/pause, in the corner; a long translation on a phone wraps the pair
-     onto two lines rather than running off the record. */
+  /* The clip's two controls, sound and play/pause, in the corner (under the app on a narrow screen); a long
+     translation on a phone wraps the pair onto two lines rather than running off the record. */
   .record__controls {
     position: absolute;
     right: 12px;
@@ -396,8 +405,10 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
     transition: opacity 0.4s var(--ease-card);
   }
 
+  /* Hidden but laid out (out of reach of the keyboard and screen readers all the same), so the row they take under
+     the app on a narrow screen is known before the app comes out. */
   .record__controls[hidden] {
-    display: none;
+    visibility: hidden;
   }
 
   .record.is-out .record__controls {
@@ -760,10 +771,30 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
       --m: calc(min(100vw, 46.21svh) / 390);
       --cover-h: calc(600 * var(--m));
       /* The app is as wide as the screen on a phone; on a tall tablet it is capped so the pulled-out state
-         and the notice under it still fit in one screen. */
-      --rec-w: min(100vw - 32px, 412 * var(--m));
+         and the notice under it still fit in one screen. Either way it and the notice keep the jacket's own left
+         margin (16 design pixels), so the first screen has one left edge. */
+      --rec-left: calc(16 * var(--m));
+      --rec-w: min(100vw - 32 * var(--m), 412 * var(--m));
       --rec-h: calc(var(--rec-w) * 0.65);
+      /* The clip's controls sit under the app here, and the row they take (two rows if a translation wraps them; the
+         script measures it) is room the pulled-out state must make: the jacket rises by that much more and the app
+         lies that much higher, so the notice under the controls lands where it always did. */
+      --controls: var(--controls-room, 46px);
+      --rise: calc(300 * var(--m) + var(--controls));
+      /* How much of the app shows under the jacket at rest, where it is in the sleeve (--rec-top), and where it
+         lies once pulled out (--rec-out). */
+      --rec-peek: calc(70 * var(--m));
+      --rec-top: calc(var(--cover-h) + var(--rec-peek) - var(--rec-h));
+      --rec-out: calc(390 * var(--m) - var(--controls));
       height: 160svh;
+    }
+
+    /* A tablet held upright: the app is capped well short of the screen's width, so a third of it can show under
+       the jacket and still leave the whole notice on the first screen. */
+    @media (orientation: portrait) and (min-width: 700px) {
+      .pull {
+        --rec-peek: calc(var(--rec-h) * 0.35);
+      }
     }
 
     .sleeve__nav {
@@ -771,12 +802,15 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
     }
 
     .record {
-      left: calc((100vw - var(--rec-w)) / 2);
-      top: calc(var(--cover-h) - var(--rec-h) + 70 * var(--m));
+      left: var(--rec-left);
+      top: var(--rec-top);
       width: var(--rec-w);
-      box-shadow: 0 10px 24px rgb(11 18 17 / 0.22);
-      transform: translateY(calc(var(--p) * (var(--rec-h) - 280 * var(--m)) + var(--lift) * var(--m)))
+      transform: translateY(calc(var(--p) * (var(--rec-out) - var(--rec-top)) + var(--lift) * var(--m)))
         rotate(var(--tilt));
+    }
+
+    .record__screen {
+      box-shadow: 0 10px 24px rgb(11 18 17 / 0.22);
     }
 
     /* At this size the palettes are too small to read: crop to the score, so the slice under the jacket
@@ -796,10 +830,13 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
       scale: 1;
     }
 
+    /* Here the app is small: over it, the clip's two controls would cover most of the score. They sit under it
+       instead, at its right edge, and come out with it. */
     .record__controls {
-      right: 8px;
-      bottom: 8px;
-      left: 8px;
+      top: calc(100% + 10px);
+      right: 0;
+      bottom: auto;
+      left: 0;
     }
 
     .record__button {
@@ -808,11 +845,12 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
       font-size: 13px;
     }
 
+    /* The notice follows the app's foot; once the app is out, the foot of its controls. */
     .compat {
-      left: calc((100vw - var(--rec-w)) / 2);
-      top: calc(685 * var(--m));
+      left: var(--rec-left);
+      top: calc(var(--rec-top) + var(--rec-h) + 15 * var(--m));
       width: var(--rec-w);
-      transform: translateY(calc(var(--p) * (var(--rec-h) - 275 * var(--m))));
+      transform: translateY(calc(var(--p) * (var(--rec-out) + var(--controls) - var(--rec-top) + 5 * var(--m))));
     }
 
     .compat__plays {
@@ -820,6 +858,7 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
     }
 
     .compat__note {
+      max-width: 36em;
       margin-top: calc(8 * var(--m));
       font-size: max(0.75rem, calc(12.5 * var(--m)));
     }
@@ -828,7 +867,7 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
       width: 100vw;
       height: var(--cover-h);
       filter: drop-shadow(0 calc(14 * var(--m)) calc(20 * var(--m)) rgb(0 0 0 / 0.42));
-      transform: translateY(calc(var(--p) * -300 * var(--m)));
+      transform: translateY(calc(var(--p) * -1 * var(--rise)));
     }
 
     .cover {
@@ -930,7 +969,7 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
       width: calc(68 * var(--m) + 2px);
       height: calc(34 * var(--m) + 1px);
       border-radius: calc(34 * var(--m) + 1px) calc(34 * var(--m) + 1px) 0 0;
-      transform: translateY(calc(var(--p) * -300 * var(--m)));
+      transform: translateY(calc(var(--p) * -1 * var(--rise)));
     }
 
     .notch {
@@ -945,7 +984,7 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
       --d: calc(156 * var(--m));
       left: calc(100vw - 172 * var(--m));
       top: calc(var(--cover-h) - 78 * var(--m));
-      transform: translateY(calc(var(--p) * -300 * var(--m))) rotate(-9deg);
+      transform: translateY(calc(var(--p) * -1 * var(--rise))) rotate(-9deg);
     }
   }
 
@@ -964,6 +1003,9 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
       width: min(100vw - var(--cover-w) + 150 * var(--u), 760 * var(--u));
       z-index: 4;
       transform: none;
+    }
+
+    .record__screen {
       box-shadow:
         0 calc(22 * var(--u)) calc(48 * var(--u)) rgb(0 0 0 / 0.34),
         0 2px 4px rgb(11 18 17 / 0.16);
@@ -993,7 +1035,7 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
   @media (prefers-reduced-motion: reduce) and (max-width: 760px),
     (prefers-reduced-motion: reduce) and (max-aspect-ratio: 1/1) {
     .pull {
-      height: calc(var(--cover-h) + 280 * var(--m) + var(--rec-h));
+      height: calc(var(--cover-h) + 280 * var(--m) + var(--rec-h) + var(--controls));
     }
 
     .stage {
@@ -1002,19 +1044,19 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
     }
 
     /* The phone notice stays right under the sticker, the app comes next (its top reaches the first
-       screen), and the download note goes under the app. */
+       screen), and the download note goes under the app and its controls. */
     .compat {
       top: calc(var(--cover-h) + 92 * var(--m));
     }
 
     .compat__note {
       position: absolute;
-      top: calc(82 * var(--m) + var(--rec-h));
+      top: calc(82 * var(--m) + var(--rec-h) + var(--controls));
       margin-top: 0;
     }
 
     .record {
-      left: calc((100vw - var(--rec-w)) / 2);
+      left: var(--rec-left);
       top: calc(var(--cover-h) + 160 * var(--m));
       width: var(--rec-w);
     }
@@ -1129,10 +1171,29 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
       left: auto;
       top: auto;
       width: min(calc(100% - 32 * var(--m)), calc(640 * var(--m)));
+      aspect-ratio: auto;
       margin-top: calc(24 * var(--m));
       z-index: 1;
       transform: none;
+    }
+
+    /* The app's screen keeps the record's proportions, and the controls follow it in the flow (on one row or two),
+       pushing the download note down. */
+    .record__screen {
+      position: relative;
+      aspect-ratio: 800 / 520;
       box-shadow: 0 10px 24px rgb(11 18 17 / 0.22);
+    }
+
+    .record__controls {
+      position: relative;
+      inset: auto;
+      margin-top: 10px;
+    }
+
+    /* In the flow, hidden controls (before the script puts the app out) would leave a gap. */
+    .record__controls[hidden] {
+      display: none;
     }
 
     .compat__note {
@@ -1732,6 +1793,14 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
       video.muted = !on;
       showSound();
     });
+
+    // On a narrow screen the controls sit under the app, and the pulled-out state makes room for their row: one row
+    // is the CSS default, a translation that wraps them takes two. They are laid out while hidden, so this is known
+    // before the first pull; in the still layout's flow they measure 0 until shown, and the last size is kept.
+    new ResizeObserver(([entry]) => {
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? 0;
+      if (height > 0) pull.style.setProperty('--controls-room', `${Math.ceil(height) + 10}px`);
+    }).observe(controls);
 
     window.addEventListener('scroll', kick, { passive: true });
     window.addEventListener('resize', kick);
