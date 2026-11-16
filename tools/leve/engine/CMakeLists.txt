@@ -153,7 +153,7 @@ set(LEVE_LINK_FLAGS
     "-sENVIRONMENT=web,worker,node"
     "-sFORCE_FILESYSTEM=1"
     "-sEXPORTED_RUNTIME_METHODS=FS,ENV,ccall,UTF8ToString,HEAPU8"
-    "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_page_count,_leve_page_json,_leve_export_musicxml,_leve_save_mscz,_leve_export,_leve_font_file,_leve_free,_malloc,_free"
+    "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_wanted_files,_leve_page_count,_leve_page_json,_leve_export_musicxml,_leve_save_mscz,_leve_export,_leve_font_file,_leve_free,_malloc,_free"
     "-sSTACK_SIZE=1048576"
 )
 string(REPLACE ";" " " LEVE_LINK_FLAGS "${LEVE_LINK_FLAGS}")

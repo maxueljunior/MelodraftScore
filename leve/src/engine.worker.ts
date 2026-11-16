@@ -6,6 +6,8 @@
 // is in the engine's file system from the beginning with its real size, but empty: the first time the engine
 // opens it, the worker downloads it then and there, with a synchronous request (allowed in a worker; it blocks
 // only this thread). So the engine reads exactly the files the open score needs, without any list kept by hand.
+// To spare the waits one after the other on a slow network, before opening a score the worker asks the engine
+// which files it will open (leve_wanted_files) and downloads those all at once.
 import { fontStylesOf, type DrawPage } from './draw';
 import {
   OPEN_SUFFIXES,
@@ -77,6 +79,26 @@ function loadNow(node: FsNode, file: string): void {
   request.send();
   if (request.status !== 200) throw new Error(`could not download ${file} (${request.status})`);
   put(node, new Uint8Array(request.response as ArrayBuffer));
+}
+
+/** Downloads, all at once, the data files in `files` the engine does not have yet, while it waits for none of them. */
+async function loadAhead(files: string[]): Promise<void> {
+  const e = engine!;
+  await Promise.all(
+    files.map(async (file) => {
+      if (!(file in manifest.files)) return;
+      const { node } = e.FS.lookupPath(`/res/${file}`);
+      if (!missing.has(node)) return;
+      // A file that does not come is downloaded again when the engine opens it.
+      try {
+        const response = await fetch(resUrl(file));
+        const bytes = response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
+        if (bytes && missing.has(node)) put(node, bytes);
+      } catch {
+        // the same: the engine asks for it again
+      }
+    }),
+  );
 }
 
 function put(node: FsNode, bytes: Uint8Array): void {
@@ -164,7 +186,24 @@ function close(): void {
   opened = null;
 }
 
-function openScore(name: string, bytes: ArrayBuffer): OpenedScore {
+/** What opening any score reads: the instrument list, the score orders (leve_open) and the default text font,
+ *  which leve_wanted_files opens first. */
+const OPEN_FILES = ['engraving/instruments/instruments.xml', 'engraving/instruments/orders.xml', 'fonts/edwin/Edwin-Roman.otf'];
+
+/** The scores already read once to learn their data files, by name and size. */
+const probed = new Set<string>();
+
+/** The data files opening `file` will most likely read, by reading it a first time (leve_wanted_files). */
+function wantedFiles(file: string): string[] {
+  try {
+    return JSON.parse(text(engine!.ccall('leve_wanted_files', 'number', ['string'], [file])) ?? '[]') as string[];
+  } catch {
+    // Only a guess: without it, the engine downloads each file when it opens it.
+    return [];
+  }
+}
+
+async function openScore(name: string, bytes: ArrayBuffer): Promise<OpenedScore> {
   if (!engine) throw new Error('the engine has not started');
   close();
   const suffix = suffixOf(name);
@@ -172,6 +211,15 @@ function openScore(name: string, bytes: ArrayBuffer): OpenedScore {
   // The engine picks the importer by the suffix, as MuseScore does.
   const file = `/work/score.${suffix}`;
   engine.FS.writeFile(file, new Uint8Array(bytes));
+  // The engine waits for each data file it opens, one after the other. So the files are downloaded before,
+  // all at once: first what every score reads, then what this one will.
+  await loadAhead(OPEN_FILES);
+  // Once per file: a tab that comes back opens its score again, with its files already here.
+  const key = `${name}|${bytes.byteLength}`;
+  if (!probed.has(key)) {
+    probed.add(key);
+    await loadAhead(wantedFiles(file));
+  }
   const status = engine.ccall('leve_open', 'number', ['string'], [file]);
   if (status === -1) throw new Error(`.${suffix} files do not open yet`);
   if (status !== 1) throw new Error(`could not open ${name}`);
@@ -274,7 +322,7 @@ function stats(): EngineStats {
     dataFiles: manifest ? Object.keys(manifest.files).length : 0,
     resources: performance.getEntriesByType('resource').map((entry) => {
       const r = entry as PerformanceResourceTiming;
-      return { name: r.name, transferSize: r.transferSize, decodedBodySize: r.decodedBodySize };
+      return { name: r.name, initiatorType: r.initiatorType, transferSize: r.transferSize, decodedBodySize: r.decodedBodySize };
     }),
   };
 }
@@ -294,7 +342,7 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: await init(data.base) });
         break;
       case 'open':
-        reply({ id: data.id, ok: true, result: openScore(data.name, data.bytes) });
+        reply({ id: data.id, ok: true, result: await openScore(data.name, data.bytes) });
         break;
       case 'page': {
         const { result, transfer } = drawPage(data.index);

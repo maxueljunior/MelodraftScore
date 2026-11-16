@@ -13,6 +13,7 @@
 #pragma once
 
 #include <map>
+#include <set>
 #include <memory>
 #include <string>
 #include <vector>
@@ -57,6 +58,13 @@ public:
     };
     Resolved resolve(const muse::String& family, bool bold, bool italic, muse::draw::Font::Type type) const;
 
+    //! Between these two calls, a text font file that was not opened before is not opened: the file is noted
+    //! and the font measures nothing. For leve_wanted_files, which reads a score once only to learn the files
+    //! its reading opens, and then throws that score away. Music fonts are still opened, because the engine
+    //! keeps their measures for good (EngravingFont::ensureLoad).
+    void startProbe();
+    std::set<std::string> stopProbe();
+
     struct File;
     struct Face;
 
@@ -68,5 +76,7 @@ private:
     mutable std::map<std::string, Resolved> m_resolved;
     mutable std::map<std::string, std::unique_ptr<File> > m_files;
     mutable std::map<std::string, std::unique_ptr<Face> > m_faces;
+    bool m_probing = false;
+    mutable std::set<std::string> m_probed;
 };
 }

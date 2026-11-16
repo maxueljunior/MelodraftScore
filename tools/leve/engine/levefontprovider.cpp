@@ -391,6 +391,18 @@ LeveFontProvider::Resolved LeveFontProvider::resolve(const String& family, bool 
     return resolved;
 }
 
+void LeveFontProvider::startProbe()
+{
+    m_probing = true;
+    m_probed.clear();
+}
+
+std::set<std::string> LeveFontProvider::stopProbe()
+{
+    m_probing = false;
+    return std::move(m_probed);
+}
+
 LeveFontProvider::Face* LeveFontProvider::face(const Font& f, int sizeFactor) const
 {
     Resolved resolved = resolve(f.family().id(), f.bold(), f.italic(), f.type());
@@ -403,6 +415,11 @@ LeveFontProvider::Face* LeveFontProvider::face(const Font& f, int sizeFactor) co
     auto it = m_faces.find(id);
     if (it != m_faces.end()) {
         return it->second.get();
+    }
+
+    if (m_probing && f.type() != Font::Type::MusicSymbol && m_files.find(path) == m_files.end()) {
+        m_probed.insert(path);
+        return nullptr;
     }
 
     std::unique_ptr<File>& file = m_files[path];

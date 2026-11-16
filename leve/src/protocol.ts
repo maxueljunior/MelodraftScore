@@ -35,7 +35,8 @@ export interface EngineStats {
   dataFilesLoaded: number;
   dataFiles: number;
   /** What the worker downloaded, from the browser's own record. */
-  resources: { name: string; transferSize: number; decodedBodySize: number }[];
+  /** `initiatorType` is "fetch" for a file downloaded ahead, "xmlhttprequest" for one the engine waited for. */
+  resources: { name: string; initiatorType: string; transferSize: number; decodedBodySize: number }[];
 }
 
 /** What the engine writes (leve_export in tools/leve/engine/main.cpp): MuseScore's own files (an uncompressed

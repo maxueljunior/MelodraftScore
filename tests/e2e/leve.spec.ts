@@ -65,9 +65,15 @@ test.describe('light version', () => {
     await expect(page.locator('#page-ind')).toHaveText('Página 1 de 3');
 
     // The engine and its data came to the worker, not in the page's own JavaScript.
-    const stats = await page.evaluate(() => (window as unknown as { leveStats(): Promise<{ resources: { name: string }[] }> }).leveStats());
+    const stats = await page.evaluate(() =>
+      (window as unknown as { leveStats(): Promise<{ resources: { name: string; initiatorType: string }[] }> }).leveStats(),
+    );
     expect(stats.resources.some((r) => r.name.includes('/engine/leve_engine.wasm'))).toBe(true);
     expect(stats.resources.some((r) => r.name.includes('/res/fonts/mscore/MScore.otf'))).toBe(true);
+    // The files the score needs were downloaded all at once before it opened (leve_wanted_files), none of them
+    // while the engine waited.
+    const waited = stats.resources.filter((r) => r.name.includes('/res/') && r.initiatorType === 'xmlhttprequest');
+    expect(waited.map((r) => r.name)).toEqual([]);
 
     // Zoom redraws with more pixels; it doesn't stretch the old picture.
     const first = page.locator('canvas.page[data-index="0"]');

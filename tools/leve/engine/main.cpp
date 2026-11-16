@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <set>
 #include <memory>
 #include <string>
 #include <vector>
@@ -16,9 +17,11 @@
 #include "global/modularity/ioc.h"
 #include "global/io/buffer.h"
 #include "global/io/path.h"
+#include "global/stringutils.h"
 
 #include "draw/bufferedpaintprovider.h"
 #include "draw/painter.h"
+#include "draw/fontmetrics.h"
 #include "draw/utils/drawdatajson.h"
 #include "draw/internal/fontsdatabase.h"
 
@@ -28,6 +31,10 @@
 #include "engraving/dom/instrtemplate.h"
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/page.h"
+#include "engraving/dom/part.h"
+#include "engraving/dom/textbase.h"
+#include "engraving/dom/textlinebase.h"
+#include "engraving/style/textstyle.h"
 #include "engraving/infrastructure/localfileinfoprovider.h"
 #include "engraving/infrastructure/mscio.h"
 #include "engraving/infrastructure/mscreader.h"
@@ -69,6 +76,8 @@ static MasterScore* s_score = nullptr;
 //! The MuseScore file the open score was read from (empty for an imported one), for leve_export.
 static io::path_t s_openedFile;
 static std::shared_ptr<leve::LeveMusicXmlConfiguration> s_musicXmlConfiguration;
+//! Each music font's file, by its name in lower case (the style's musicalSymbolFont), for leve_wanted_files.
+static std::map<std::string, std::string> s_musicFonts;
 
 //! MEI's reader as the desktop app's (MeiReader::import), but without its dialog: when the file has problems,
 //! the desktop asks whether to load it anyway, with "Yes" as the default answer; here it always loads.
@@ -112,6 +121,7 @@ static void initFonts()
     auto addMusicFont = [fdb](const std::string& name, const FontDataKey& key, const io::path_t& filePath) {
         fdb->addFont(FontDataKey(key), filePath);
         s_engravingFonts->addInternalFont(name, key.family().id().toStdString(), filePath);
+        s_musicFonts[muse::strings::toLower(name)] = filePath.toStdString();
     };
 
     addMusicFont("Bravura", FontDataKey(u"Bravura"), ":/fonts/bravura/Bravura.otf");
@@ -225,6 +235,20 @@ static int importScore(const io::path_t& filePath, const std::string& suffix)
     return 1;
 }
 
+//! The instrument list and the score orders, as the desktop app loads them at start
+//! (InstrumentsRepository::load). Here at the first score, so starting the engine downloads neither.
+//! Importers look instruments up in it (a MusicXML "Flute" becomes MuseScore's flute).
+static void loadInstruments()
+{
+    static bool instrumentsLoaded = false;
+    if (!instrumentsLoaded) {
+        instrumentsLoaded = true;
+        clearInstrumentTemplates();
+        loadInstrumentTemplates(":/engraving/instruments/instruments.xml");
+        loadInstrumentTemplates(":/engraving/instruments/orders.xml");
+    }
+}
+
 //! Opens and lays out a score file. Returns 1 on success, 0 when the file could not be read, and -1 when
 //! the engine has no importer for the file's suffix.
 //! For .mscz, .mscx, .mscs and .mscz~ the steps are the desktop app's (NotationProject::doLoad): read the file,
@@ -236,16 +260,9 @@ int leve_open(const char* path)
     s_project = nullptr;
     s_openedFile = io::path_t();
 
-    //! The instrument list and the score orders, as the desktop app loads them at start
-    //! (InstrumentsRepository::load). Here at the first score, so starting the engine downloads neither.
-    //! Importers look instruments up in it (a MusicXML "Flute" becomes MuseScore's flute).
-    static bool instrumentsLoaded = false;
-    if (!instrumentsLoaded) {
-        instrumentsLoaded = true;
-        clearInstrumentTemplates();
-        loadInstrumentTemplates(":/engraving/instruments/instruments.xml");
-        loadInstrumentTemplates(":/engraving/instruments/orders.xml");
-    }
+    //! Never measure with the probe of leve_wanted_files on, even if that one stopped half way.
+    s_fontProvider->stopProbe();
+    loadInstruments();
 
     io::path_t filePath(path);
     std::string suffix = io::suffix(filePath);
@@ -276,6 +293,197 @@ int leve_open(const char* path)
     s_score = project->masterScore();
     s_openedFile = filePath;
     return 1;
+}
+
+//! The data files that leve_open(path) will most likely read, as a JSON array of paths under /res, so the page
+//! can download them all at once before it opens the score (the engine waits for each file it opens).
+//! It reads the file a first time, as leve_open does but without laying it out and without opening any font
+//! file it does not have yet (LeveFontProvider::startProbe): the text fonts the reading measures are noted.
+//! Then, from what was read, the files the layout opens: the music font of the style (with its metadata), the
+//! fonts of the score's texts and of the texts the layout makes (measure numbers, instrument names, header and
+//! footer). Only a guess: the score read here is thrown away, and a file the guess misses is still downloaded
+//! when the engine opens it. The caller frees the result with leve_free.
+char* leve_wanted_files(const char* path)
+{
+    std::set<std::string> files;
+    auto addPath = [&files](std::string file) {
+        if (file.rfind(":/", 0) == 0) {
+            file = file.substr(2);
+        } else if (file.rfind("/res/", 0) == 0) {
+            file = file.substr(5);
+        }
+        if (!file.empty()) {
+            files.insert(file);
+        }
+    };
+    auto add = [&addPath](const String& family, bool bold, bool italic, Font::Type type) {
+        if (!family.isEmpty()) {
+            addPath(s_fontProvider->resolve(family, bold, italic, type).path.toStdString());
+        }
+    };
+    //! A text in MuseScore's text markup: its family and style, and the faces and styles inside it.
+    auto addText = [&add](const MStyle& style, const String& text, const String& family, FontStyle fontStyle, bool symbolScale) {
+        const bool bold = fontStyle & FontStyle::Bold;
+        const bool italic = fontStyle & FontStyle::Italic;
+        std::vector<String> families = { family };
+        const std::string utf8 = text.toStdString();
+        for (size_t at = utf8.find("<font face=\""); at != std::string::npos; at = utf8.find("<font face=\"", at + 1)) {
+            const size_t from = at + 12;
+            const size_t to = utf8.find('"', from);
+            if (to != std::string::npos) {
+                families.push_back(String::fromStdString(utf8.substr(from, to - from)));
+            }
+        }
+        const bool hasBold = utf8.find("<b>") != std::string::npos;
+        const bool hasItalic = utf8.find("<i>") != std::string::npos;
+        bool symbols = utf8.find("<sym>") != std::string::npos;
+        for (const String& f : families) {
+            //! Symbols written as characters in the music text font (TextFragment::font)
+            if (f == u"ScoreText") {
+                symbols = true;
+                continue;
+            }
+            add(f, bold, italic, Font::Type::Text);
+            if (hasBold) {
+                add(f, true, italic, Font::Type::Text);
+            }
+            if (hasItalic) {
+                add(f, bold, true, Font::Type::Text);
+            }
+        }
+        if (!symbolScale && symbols) {
+            add(style.styleSt(Sid::musicalTextFont), false, false, Font::Type::MusicSymbolText);
+        }
+    };
+    auto addTextStyle = [&add](const MStyle& style, TextStyleType type) {
+        String family;
+        FontStyle fontStyle = FontStyle::Normal;
+        for (const TextStyleProperty& property : *textStyle(type)) {
+            if (property.type == TextStylePropertyType::FontFace) {
+                family = style.styleSt(property.sid);
+            } else if (property.type == TextStylePropertyType::FontStyle) {
+                fontStyle = style.styleV(property.sid).value<FontStyle>();
+            }
+        }
+        add(family, fontStyle & FontStyle::Bold, fontStyle & FontStyle::Italic, Font::Type::Text);
+    };
+
+    loadInstruments();
+
+    io::path_t filePath(path);
+    std::string suffix = io::suffix(filePath);
+    std::shared_ptr<EngravingProject> project = EngravingProject::create(nullptr);
+    project->setFileInfoProvider(std::make_shared<LocalFileInfoProvider>(filePath));
+    MasterScore* master = project->masterScore();
+
+    //! What the reading measures and keeps for good must be measured with the real font, not while probing:
+    //! CompatUtils::convertChordExtModUnits measures Edwin at 10 pt when it reads a style or a chord list from
+    //! before 4.6, and the result stays in the style. So Edwin is opened first (every score opens it anyway).
+    {
+        Font edwin(u"Edwin", Font::Type::Text);
+        edwin.setPointSizeF(10);
+        FontMetrics::capHeight(edwin);
+    }
+    s_fontProvider->startProbe();
+    bool read = false;
+    if (isMuseScoreFile(suffix)) {
+        MscReader::Params params;
+        params.filePath = filePath;
+        params.mode = mscIoModeBySuffix(suffix);
+        MscReader reader(params);
+        read = reader.open() && project->loadMscz(reader, nullptr, true);
+    } else if (auto reader = s_readers.find(suffix); reader != s_readers.end()) {
+        ScoreLoad sl;
+        master->checkChordList();
+        mu::project::INotationReader::Options options;
+        options[mu::project::INotationReader::OptionKey::ForceMode] = Val(true);
+        read = bool(reader->second->read(master, filePath, options));
+    }
+    for (const std::string& file : s_fontProvider->stopProbe()) {
+        addPath(file);
+    }
+
+    for (Score* score : read ? master->scoreList() : std::list<Score*>()) {
+        const MStyle& style = score->style();
+        auto musicFont = s_musicFonts.find(muse::strings::toLower(style.styleSt(Sid::musicalSymbolFont).toStdString()));
+        if (musicFont != s_musicFonts.end()) {
+            addPath(musicFont->second);
+            addPath(io::dirpath(musicFont->second).toStdString() + "/metadata.json");
+        }
+        score->scanElements([&](EngravingItem* item) {
+            if (item->isTextBase()) {
+                const TextBase* text = toTextBase(item);
+                addText(style, text->xmlText(), text->family(), text->fontStyle(), text->hasSymbolScale());
+            }
+        });
+        for (const auto& [tick, spanner] : score->spanner()) {
+            if (!spanner->isTextLineBase()) {
+                continue;
+            }
+            const TextLineBase* line = toTextLineBase(spanner);
+            if (!line->beginText().isEmpty()) {
+                addText(style, line->beginText(), line->beginFontFamily(), line->beginFontStyle(), false);
+            }
+            if (!line->continueText().isEmpty()) {
+                addText(style, line->continueText(), line->continueFontFamily(), line->continueFontStyle(), false);
+            }
+            if (!line->endText().isEmpty()) {
+                addText(style, line->endText(), line->endFontFamily(), line->endFontStyle(), false);
+            }
+        }
+        if (style.styleB(Sid::showMeasureNumber)) {
+            addTextStyle(style, TextStyleType::MEASURE_NUMBER);
+        }
+        for (const Part* part : score->parts()) {
+            if (!part->longName().isEmpty()) {
+                addTextStyle(style, TextStyleType::INSTRUMENT_LONG);
+                break;
+            }
+        }
+        auto anyText = [&style](std::initializer_list<Sid> sids) {
+            for (Sid sid : sids) {
+                if (!style.styleSt(sid).isEmpty()) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        if (style.styleB(Sid::showHeader)
+            && anyText({ Sid::evenHeaderL, Sid::evenHeaderC, Sid::evenHeaderR, Sid::oddHeaderL, Sid::oddHeaderC, Sid::oddHeaderR })) {
+            addTextStyle(style, TextStyleType::HEADER);
+        }
+        if (style.styleB(Sid::showFooter)
+            && anyText({ Sid::evenFooterL, Sid::evenFooterC, Sid::evenFooterR, Sid::oddFooterL, Sid::oddFooterC, Sid::oddFooterR })) {
+            addTextStyle(style, TextStyleType::FOOTER);
+        }
+        //! The page number ($p, $P, $n, $N) and the copyright ($c, $C, $:copyright:) in them have their own
+        //! fonts (HeaderFooterLayout::formatForMacro).
+        if (style.styleB(Sid::showHeader) || style.styleB(Sid::showFooter)) {
+            bool pageNumber = false;
+            bool copyright = false;
+            for (Sid sid : { Sid::evenHeaderL, Sid::evenHeaderC, Sid::evenHeaderR, Sid::oddHeaderL, Sid::oddHeaderC, Sid::oddHeaderR,
+                             Sid::evenFooterL, Sid::evenFooterC, Sid::evenFooterR, Sid::oddFooterL, Sid::oddFooterC, Sid::oddFooterR }) {
+                const String text = style.styleSt(sid).toLower();
+                pageNumber = pageNumber || text.contains(u"$p") || text.contains(u"$n");
+                copyright = copyright || text.contains(u"$c") || text.contains(u"$:copyright:");
+            }
+            if (pageNumber) {
+                addTextStyle(style, TextStyleType::PAGE_NUMBER);
+            }
+            if (copyright) {
+                addTextStyle(style, TextStyleType::COPYRIGHT);
+            }
+        }
+    }
+
+    std::string json = "[";
+    for (const std::string& file : files) {
+        json += (json.size() > 1 ? ", \"" : "\"") + file + "\"";
+    }
+    json += "]";
+    char* out = static_cast<char*>(std::malloc(json.size() + 1));
+    std::memcpy(out, json.c_str(), json.size() + 1);
+    return out;
 }
 
 int leve_page_count()
