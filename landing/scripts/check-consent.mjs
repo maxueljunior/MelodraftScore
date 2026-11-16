@@ -173,9 +173,33 @@ try {
       return Boolean(hit && s.contains(hit));
     });
     check(stickerFree, 'with ID: at 390 × 844 the open banner leaves the sticker pressable (its centre is not covered)');
+    // Nor does it cover what a phone visitor has to read on the first screen (L17): the line and the origin note, the
+    // sticker with its small line, and "Plays on desktop and tablet. / Phones: not yet."
+    const uncovered = () =>
+      page.evaluate(() => {
+        const b = document.querySelector('[data-consent]').getBoundingClientRect();
+        return ['.cover__words', '[data-sticker]', '.sticker__note', '.compat__plays']
+          .filter((s) => {
+            const r = document.querySelector(s).getBoundingClientRect();
+            return r.bottom > b.top && r.top < b.bottom && r.right > b.left && r.left < b.right;
+          })
+          .join(', ');
+      });
+    const coveredEn = await uncovered();
+    check(!coveredEn, `with ID: at 390 × 844 (en) the banner covers nothing of the first screen's text (${coveredEn || 'none'})`);
     await page.goto(`${GA}/de/`);
     await idle(page);
+    const coveredDe = await uncovered();
+    check(!coveredDe, `with ID: at 390 × 844 (de) the banner covers nothing of the first screen's text (${coveredDe || 'none'})`);
     await page.screenshot({ path: join(shots, 'banner-390-de.png') });
+    // The jacket's Menu opens where the card lies: the card steps aside while the slip is open.
+    await page.locator('.cover__menu summary').click();
+    await page.waitForTimeout(400);
+    check(await banner.isHidden(), 'with ID: at 390 px the banner steps aside while the jacket Menu is open');
+    await page.screenshot({ path: join(shots, 'banner-390-de-menu.png') });
+    await page.locator('.cover__menu summary').click();
+    await page.waitForTimeout(400);
+    check(await banner.isVisible(), 'with ID: at 390 px the banner comes back when the Menu closes');
     await banner.locator('[data-consent-choice="denied"]').click();
     await idle(page);
     check(await banner.isHidden(), 'Decline: the banner closes');

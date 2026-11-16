@@ -49,8 +49,8 @@ html:is(:lang(ja), :lang(zh))
   letter-spacing: 0;
 }
 
-/* Japanese display lines break between phrases, never inside a word such as オープンソース. */
-:lang(ja) :is(h1, h2, h3, .cover__tag, .compat__plays, .os-head__lead, .jb-head__intro, .track__title, .site-footer__free) {
+/* Japanese display lines break between phrases, never inside a word such as オープンソース (or 音源 in the download note). */
+:lang(ja) :is(h1, h2, h3, .cover__tag, .compat__plays, .compat__note, .os-head__lead, .jb-head__intro, .track__title, .site-footer__free) {
   word-break: auto-phrase;
 }
 
@@ -91,6 +91,14 @@ ul,
 ol {
   padding: 0;
   list-style: none;
+}
+
+/* A heading word wider than its column (a long German word with a reader's own letter spacing, WCAG 1.4.12, or a
+   very narrow window) breaks inside instead of running off the card. Where every word fits, nothing changes. */
+h1,
+h2,
+h3 {
+  overflow-wrap: break-word;
 }
 
 /* Running text never leaves one word alone on its last line. */

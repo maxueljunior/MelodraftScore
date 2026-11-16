@@ -21,6 +21,8 @@
 .insert__spine {
   display: flex;
   justify-content: space-between;
+  /* Each line in the middle of the spine's width (lying on its side, the width is the cross axis). */
+  align-items: center;
   gap: 32px;
   padding: 32px 0;
   background: var(--teal);
@@ -37,6 +39,7 @@
   overflow: hidden;
 }
 
+/* Lying on its side, the inline padding is the room at the spine's two ends. */
 .insert__spine span {
   display: block;
   padding-inline: calc((var(--spine) - 1.2em) / 2);
@@ -292,10 +295,17 @@
   height: auto;
 }
 
+/* As on the home page's sticker: no wider than the disc at that height, and a break only at the dot. */
 .stamp__note {
-  margin-top: 0.53em;
+  max-width: 80%;
+  margin-top: 0.45em;
+  line-height: 1.1;
   font-size: max(11px, 1em);
   font-weight: 700;
+}
+
+.stamp__phrase {
+  white-space: nowrap;
 }
 
 @media (max-width: 860px) {

@@ -5,7 +5,7 @@
 import Base from '../../layouts/Base.astro';
 import '../../styles/insert.css';
 import { APP_URL, GPL_URL, SOURCE_URL } from '../../config';
-import { localeStaticPaths, t, type Locale } from '../../i18n';
+import { localeStaticPaths, stickerNoteParts, t, type Locale } from '../../i18n';
 
 export function getStaticPaths() {
   return localeStaticPaths();
@@ -98,7 +98,7 @@ const os = dict.openSource;
             ><path d="M2 10h21M15 2.5l8 7.5-8 7.5" fill="none" stroke="currentColor" stroke-width="3.6"></path></svg
           ></span
         >
-        <span class="stamp__note">{dict.cta.stickerNote}</span>
+        <span class="stamp__note">{stickerNoteParts(dict.cta.stickerNote).map((part, i) => (i % 2 ? part : <span class="stamp__phrase">{part}</span>))}</span>
       </a>
     </article>
   </div>

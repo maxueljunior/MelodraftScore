@@ -1,5 +1,6 @@
 // Checks the SEO of the built site in dist/: title, description, canonical, reciprocal hreflang,
-// Open Graph, JSON-LD, robots.txt and sitemap; and the 404 page of each language (noindex, no canonical, no
+// Open Graph, JSON-LD (the home page a WebApplication whose url is the app, the other pages a WebPage about it),
+// robots.txt and sitemap; and the 404 page of each language (noindex, no canonical, no
 // hreflang, not in the sitemap). Run after `npm run build`: `npm run check:seo`.
 // Exits with 1 and lists every problem when something is wrong.
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
@@ -12,6 +13,7 @@ const LANG_TAGS = { en: 'en', 'pt-br': 'pt-BR', es: 'es', fr: 'fr', de: 'de', ja
 const PAGES = ['', 'open-source', 'privacy'];
 
 const site = (process.env.SITE_URL || 'https://notavia.example').replace(/\/+$/, '') + '/';
+const appUrl = (process.env.PUBLIC_APP_URL || 'https://app.notavia.example').replace(/\/+$/, '');
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 const problems = [];
 const fail = (where, msg) => problems.push(`${where}: ${msg}`);
@@ -77,7 +79,7 @@ for (const file of htmlFiles) {
     continue;
   }
   const html = readFileSync(file, 'utf8');
-  const { locale } = expected.get(url);
+  const { locale, page } = expected.get(url);
   const where = rel;
 
   const lang = (html.match(/<html\b[^>]*\blang="([^"]*)"/i) || [])[1];
@@ -85,7 +87,7 @@ for (const file of htmlFiles) {
 
   const titles = [...html.matchAll(/<title>([^<]*)<\/title>/gi)].map((m) => decode(m[1]).trim());
   if (titles.length !== 1 || !titles[0]) fail(where, `expected one non-empty <title>, found ${titles.length}`);
-  else if ([...titles[0]].length > 70) fail(where, `title longer than 70 characters: "${titles[0]}"`);
+  else if ([...titles[0]].length > 60) fail(where, `title longer than 60 characters: "${titles[0]}"`);
 
   const metas = tags(html, 'meta');
   const metaBy = (key, value) => metas.filter((m) => m[key] === value).map((m) => m.content);
@@ -119,10 +121,21 @@ for (const file of htmlFiles) {
   else {
     try {
       const ld = JSON.parse(ldBlocks[0][1]);
-      if (ld['@type'] !== 'WebApplication') fail(where, `JSON-LD @type is ${ld['@type']}`);
-      if (ld.offers?.price !== '0') fail(where, 'JSON-LD offers.price is not "0"');
-      if (!/gpl-3\.0/i.test(ld.license || '')) fail(where, 'JSON-LD license is not the GPL-3.0');
       if (ld.inLanguage !== LANG_TAGS[locale]) fail(where, `JSON-LD inLanguage is ${ld.inLanguage}`);
+      if (page === '') {
+        // The home page describes the app, and the app's address is where it runs.
+        if (ld['@type'] !== 'WebApplication') fail(where, `JSON-LD @type is ${ld['@type']}, expected WebApplication`);
+        if (ld.url !== appUrl) fail(where, `JSON-LD url is ${ld.url}, expected the app (${appUrl})`);
+        if (ld.offers?.price !== '0') fail(where, 'JSON-LD offers.price is not "0"');
+        if (!/gpl-3\.0/i.test(ld.license || '')) fail(where, 'JSON-LD license is not the GPL-3.0');
+      } else {
+        // The other pages are pages about the app, not another copy of it.
+        if (ld['@type'] !== 'WebPage') fail(where, `JSON-LD @type is ${ld['@type']}, expected WebPage`);
+        if (ld.url !== url) fail(where, `JSON-LD url is ${ld.url}, expected the page (${url})`);
+        if (ld.name !== titles[0]) fail(where, 'JSON-LD name differs from <title>');
+        if (ld.about?.['@type'] !== 'WebApplication' || ld.about?.url !== appUrl || ld.about?.name !== 'Notavia')
+          fail(where, `JSON-LD about is ${JSON.stringify(ld.about)}, expected the app`);
+      }
     } catch (e) {
       fail(where, `JSON-LD does not parse: ${e.message}`);
     }
@@ -221,6 +234,7 @@ if (problems.length) {
 }
 console.log(
   `SEO check passed: ${pages.size} pages (${LOCALES.length} languages x ${PAGES.length}), site ${site}; ` +
-    'titles, descriptions, canonicals, reciprocal hreflang + x-default, Open Graph, JSON-LD, robots.txt and sitemap; ' +
+    'titles (at most 60 characters), descriptions, canonicals, reciprocal hreflang + x-default, Open Graph, ' +
+    `JSON-LD (a WebApplication at ${appUrl} on the home pages, a WebPage about it on the others), robots.txt and sitemap; ` +
     `${notFoundSeen.size} 404 pages noindex, without canonical or hreflang, and out of the sitemap.`,
 );

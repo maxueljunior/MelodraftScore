@@ -33,7 +33,7 @@ export default {
     compat: {
       yes: 'Roda no computador e no tablet.',
       no: 'No celular: ainda não.',
-      note: 'Nada para instalar. A primeira visita baixa cerca de 22 MB, e os sons, mais uns 51 MB na primeira vez que você toca. Depois, abre do cache do navegador.',
+      note: 'Nada para instalar. A primeira visita baixa cerca de 22 MB, e os sons, mais uns 51 MB na primeira reprodução. Depois, abre do cache do navegador.',
     },
     pull: 'Puxar o app para fora do envelope',
     catalog: {

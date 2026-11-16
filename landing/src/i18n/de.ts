@@ -19,7 +19,7 @@ export default {
     note: 'Kostenlos · ohne Anmeldung',
     stickerVerb: 'Öffnen',
     stickerName: 'Notavia',
-    stickerNote: 'kostenlos · ohne Konto',
+    stickerNote: 'kostenlos · ohne Anmeldung',
   },
   home: {
     title: 'Notavia: das Notensatzprogramm im Browser, kostenlos',

@@ -30,6 +30,12 @@ export function localePath(locale: Locale, page: Page): string {
   return parts.length ? `/${parts.join('/')}/` : '/';
 }
 
+/** The sticker's small line in pieces: the phrases at even indexes, the dots between them at odd ones. A line breaks
+ *  only at a dot, so "no sign-up" (and each translation's phrase) stays whole. */
+export function stickerNoteParts(note: string): string[] {
+  return note.split(/(\s*[·・]\s*)/);
+}
+
 /** getStaticPaths for a page under src/pages/[...locale]/: one route per language. */
 export function localeStaticPaths() {
   return LOCALES.map((locale) => ({

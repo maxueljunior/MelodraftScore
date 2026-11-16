@@ -23,7 +23,7 @@ export default {
     stickerNote: 'gratuit · sans compte',
   },
   home: {
-    title: 'Notavia : l’éditeur de partitions dans votre navigateur, gratuit',
+    title: 'Notavia : éditeur de partitions dans le navigateur, gratuit',
     description:
       'Écrivez et modifiez des partitions dans le navigateur avec l’éditeur de partitions de bureau. Gratuit et open source, sans inscription, sans rien installer.',
     heading: 'L’éditeur de partitions de bureau, dans un onglet du navigateur.',

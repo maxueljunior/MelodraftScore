@@ -6,7 +6,7 @@ import { Picture, getImage } from 'astro:assets';
 import Base from '../../layouts/Base.astro';
 import SiteNav from '../../components/SiteNav.astro';
 import { APP_URL, SOURCE_URL } from '../../config';
-import { localePath, localeStaticPaths, t, type Locale } from '../../i18n';
+import { localePath, localeStaticPaths, stickerNoteParts, t, type Locale } from '../../i18n';
 import appScore from '../../assets/proof/app-score.png';
 import playbackPoster from '../../assets/proof/app-playback-poster.png';
 // Only the H.264 MP4: Chrome with hardware video decoding fails on the VP9 WebM with a decode error, and a
@@ -36,7 +36,7 @@ const posters = await Promise.all(
 // The license and the version are names: a narrow line must not break them at a hyphen or a dot.
 const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.7\.6)/);
 // The sticker's small line breaks only at its dot: "sign-up" (and each translation's phrase) stays whole on its line.
-const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
+const stickerNote = stickerNoteParts(dict.cta.stickerNote);
 ---
 
 <Base locale={locale} page="home">
@@ -755,8 +755,12 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
     height: auto;
   }
 
+  /* No wider than the disc is at that height (its chord there is ~86% of the diameter): a longer line, such as the
+     German "kostenlos · ohne Anmeldung", breaks at its dot instead of running off the sticker. */
   .sticker__note {
-    margin-top: 0.53em;
+    max-width: 80%;
+    margin-top: 0.45em;
+    line-height: 1.1;
     font-size: max(11px, 1em);
     font-weight: 700;
   }
@@ -1255,6 +1259,8 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
   .jacket-back__spine {
     display: flex;
     justify-content: space-between;
+    /* Each line in the middle of the spine's width (lying on its side, the width is the cross axis). */
+    align-items: center;
     gap: 32px;
     padding: 32px 0;
     background: var(--teal);
@@ -1271,6 +1277,7 @@ const stickerNote = dict.cta.stickerNote.split(/(\s*[·・]\s*)/);
     overflow: hidden;
   }
 
+  /* Lying on its side, the inline padding is the room at the spine's two ends. */
   .jacket-back__spine span {
     display: block;
     padding-inline: calc((clamp(44px, 4.4vw, 64px) - 1.2em) / 2);

@@ -150,6 +150,24 @@ const c = t(locale).consent;
       min-height: 44px;
       font-size: 18px;
     }
+
+    /* On the home page's phone drawing the foot of the first screen is full: the sticker, its small line and the
+       "not on phones yet" notice. The card lies over the jacket's big wordmark instead, under the top band (60
+       design pixels, the jacket's own measure), so everything the visitor has to read stays in view. */
+    :global(body:has([data-pull])) .consent {
+      top: max(52px, calc(min(100vw, 46.21svh) / 390 * 60));
+      bottom: auto;
+      translate: 0 -14px;
+    }
+
+    :global(body:has([data-pull])) .consent.is-in {
+      translate: 0 0;
+    }
+
+    /* The jacket's Menu opens its slip under the band, where the card lies: the card steps aside while it is open. */
+    :global(body:has(.cover__menu details[open])) .consent {
+      visibility: hidden;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {

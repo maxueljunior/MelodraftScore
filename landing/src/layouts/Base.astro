@@ -5,7 +5,7 @@ import archivoLatin from '@fontsource-variable/archivo/files/archivo-latin-wdth-
 import CookieConsent from '../components/CookieConsent.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteNav from '../components/SiteNav.astro';
-import { GA_ID, GPL_URL } from '../config';
+import { APP_URL, GA_ID, GPL_URL } from '../config';
 import {
   DEFAULT_LOCALE,
   LANG_TAGS,
@@ -39,11 +39,11 @@ const xDefault = notFound ? '' : absolute(localePath(DEFAULT_LOCALE, page));
 // The link preview is the page's own first screen in this language (made by scripts/og.mjs).
 const ogImage = absolute(`/og/${locale}.jpg`);
 
-const jsonLd = {
-  '@context': 'https://schema.org',
+// The app itself: its address is where it runs (PUBLIC_APP_URL), not this page.
+const webApplication = {
   '@type': 'WebApplication',
   name: 'Notavia',
-  url: absolute(localePath(locale, 'home')),
+  url: APP_URL,
   description: dict.home.description,
   inLanguage: lang,
   applicationCategory: 'MultimediaApplication',
@@ -55,6 +55,20 @@ const jsonLd = {
   isBasedOn: { '@type': 'SoftwareApplication', name: 'MuseScore Studio', softwareVersion: '4.7.6' },
   image: ogImage,
 };
+// The home page describes the app; the open-source and privacy pages are pages about it.
+const jsonLd =
+  page === 'home'
+    ? { '@context': 'https://schema.org', ...webApplication }
+    : {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        name: title,
+        url: canonical,
+        description,
+        inLanguage: lang,
+        isPartOf: { '@type': 'WebSite', name: 'Notavia', url: absolute(localePath(locale, 'home')) },
+        about: { '@type': 'WebApplication', name: 'Notavia', url: APP_URL },
+      };
 ---
 
 <!doctype html>
@@ -102,6 +116,20 @@ const jsonLd = {
       page !== 'home' && (
         <header class="page-header">
           <a class="page-header__home" href={localePath(locale, 'home')}>
+            {/* The icon before the name, as on the jacket: it is the mark that carries on into the app. Printed in
+                the record's two inks, teal card and white notes. */}
+            <svg class="page-header__icon" viewBox="0 0 512 512" aria-hidden="true">
+              <rect width="512" height="512" rx="112" fill="#0b6b68"></rect>
+              <path
+                d="M190 360V132L338 344V132"
+                fill="none"
+                stroke="#fff"
+                stroke-width="40"
+                stroke-linecap="round"
+                stroke-linejoin="round"></path>
+              <ellipse cx="148" cy="372" rx="54" ry="40" transform="rotate(-24 148 372)" fill="#fff"></ellipse>
+              <ellipse cx="296" cy="356" rx="54" ry="40" transform="rotate(-24 296 356)" fill="#fff"></ellipse>
+            </svg>
             Notavia
           </a>
           <div class="page-header__full">
@@ -127,13 +155,16 @@ const jsonLd = {
 <style>
   .page-header {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 24px;
     padding: 28px clamp(16px, 4vw, 48px);
   }
 
   .page-header__home {
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
     font-size: 20px;
     font-weight: 800;
     letter-spacing: 0.2em;
@@ -141,8 +172,28 @@ const jsonLd = {
     text-decoration: none;
   }
 
+  /* The jacket's proportion: the icon a little over twice the name's size. */
+  .page-header__icon {
+    flex: none;
+    width: 42px;
+    height: 42px;
+  }
+
   .page-header__compact {
     display: none;
+  }
+
+  /* On a phone, the size the jacket's own top band has there. */
+  @media (max-width: 560px) {
+    .page-header__home {
+      gap: 12px;
+      font-size: 18px;
+    }
+
+    .page-header__icon {
+      width: 34px;
+      height: 34px;
+    }
   }
 
   @media (max-width: 760px) {
