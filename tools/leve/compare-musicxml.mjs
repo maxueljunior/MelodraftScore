@@ -3,6 +3,13 @@
 // score as read or in the layout (measure widths, system and staff distances, note and text positions).
 //   node tools/leve/compare-musicxml.mjs <score.mscz> <reference.musicxml> [--out <file>] [--show N]
 //   node tools/leve/compare-musicxml.mjs --fixtures     # the pairs kept in tests/fixtures
+// The score can be in any format the engine imports. With MusicXML, the engine imports it with MuseScore's
+// importer, lays it out, and exports it again; the reference is what the desktop app exported after importing
+// the same file. The app made those references by importing, saving a .mscz and exporting that, so the engine
+// does the same (the save drops what an import sets without marking it as changed from the style, such as
+// a text's alignment; --direct skips the save):
+//   node tools/leve/compare-musicxml.mjs --imports      # the MusicXML sources kept in tests/fixtures
+// --letter gives imported scores Letter paper, as the desktop app does in the US (--imports always does).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +24,14 @@ export const FIXTURE_PAIRS = [
   ['tests/fixtures/rich-fixture.mscz', 'tests/fixtures/rich-fixture.export.musicxml'],
   ['tests/fixtures/note-input/recorded.mscz', 'tests/fixtures/note-input/recorded.export.musicxml'],
   ['tests/fixtures/note-input/tuplets.recorded.mscz', 'tests/fixtures/note-input/tuplets.recorded.export.musicxml'],
+].map((pair) => pair.map((file) => resolve(root, file)));
+
+/** MusicXML files the desktop app imported (to make the .mscz of FIXTURE_PAIRS), with the app's export of the result.
+ *  That app ran with Letter paper (its exports give Letter's page size), the default size an import gets. */
+export const IMPORT_PAIRS = [
+  ['tests/fixtures/note-input/base.source.musicxml', 'tests/fixtures/note-input/base.musicxml'],
+  ['tests/fixtures/search-fixture.musicxml', 'tests/fixtures/search-fixture.roundtrip.musicxml'],
+  ['tests/fixtures/rich-fixture.source.musicxml', 'tests/fixtures/rich-fixture.export.musicxml'],
 ].map((pair) => pair.map((file) => resolve(root, file)));
 
 const NUMBER = /-?\d+(?:\.\d+)?/g;
@@ -58,16 +73,21 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   };
   const out = flag('--out', '');
   const show = Number(flag('--show', '6'));
-  const pairs = args.includes('--fixtures') ? FIXTURE_PAIRS : [args.filter((a) => !a.startsWith('--')).slice(0, 2)];
+  const pairs = args.includes('--fixtures')
+    ? FIXTURE_PAIRS
+    : args.includes('--imports')
+      ? IMPORT_PAIRS
+      : [args.filter((a) => !a.startsWith('--')).slice(0, 2)];
   if (pairs[0].length < 2) {
-    console.error('usage: node compare-musicxml.mjs <score.mscz> <reference.musicxml> | --fixtures');
+    console.error('usage: node compare-musicxml.mjs <score> <reference.musicxml> | --fixtures | --imports');
     process.exit(1);
   }
 
-  const leve = await startEngine({ quiet: true });
+  const leve = await startEngine({ quiet: true, letter: args.includes('--imports') || args.includes('--letter') });
   let failed = 0;
   for (const [score, reference] of pairs) {
     leve.open(score);
+    if (!/\.msc[zx]$/i.test(score) && !args.includes('--direct')) leve.saveAndReopen();
     const xml = leve.musicXml();
     if (out) writeFileSync(out, xml);
     const r = compareMusicXml(xml, readFileSync(reference, 'utf8'));

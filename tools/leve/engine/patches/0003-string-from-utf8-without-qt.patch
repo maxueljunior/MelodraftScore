@@ -1,0 +1,20 @@
+Light version: muse::String has no constructor from const char* without Qt; with Qt, String("...") goes through QString.
+The MEI and TablEdit importers rely on that. Explicit, so overload resolution elsewhere stays as it was.
+
+diff --git a/src/framework/global/types/string.h b/src/framework/global/types/string.h
+index cce1c7f3..93233cfa 100644
+--- a/src/framework/global/types/string.h
++++ b/src/framework/global/types/string.h
+@@ -208,6 +208,12 @@ public:
+     String(const Char& ch);
+     String(const Char* unicode, size_t size = muse::nidx);
+ 
++#ifdef NO_QT_SUPPORT
++    //! Without Qt: what String(QString(str)) does with Qt, which some importers rely on (the text is UTF-8).
++    //! Explicit, so it never takes part in an implicit conversion where Qt's build would not have one.
++    explicit String(const char* str) { *this = fromUtf8(str); }
++#endif
++
+ #ifndef NO_QT_SUPPORT
+     String(const QString& str) { *this = fromQString(str); }
+     operator QString() const {

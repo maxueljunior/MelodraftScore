@@ -7,14 +7,16 @@
 // opens it, the worker downloads it then and there, with a synchronous request (allowed in a worker; it blocks
 // only this thread). So the engine reads exactly the files the open score needs, without any list kept by hand.
 import { fontStylesOf, type DrawPage } from './draw';
-import type {
-  DrawnPage,
-  EngineRequest,
-  EngineResponse,
-  EngineStats,
-  OpenedScore,
-  PageFont,
-  ResManifest,
+import {
+  OPEN_SUFFIXES,
+  suffixOf,
+  type DrawnPage,
+  type EngineRequest,
+  type EngineResponse,
+  type EngineStats,
+  type OpenedScore,
+  type PageFont,
+  type ResManifest,
 } from './protocol';
 
 interface FsNode {
@@ -34,7 +36,20 @@ interface Engine {
   UTF8ToString(pointer: number): string;
   HEAPU8: Uint8Array;
 }
-type CreateEngine = (options: { print(text: string): void; printErr(text: string): void; locateFile(path: string): string }) => Promise<Engine>;
+type CreateEngine = (options: {
+  print(text: string): void;
+  printErr(text: string): void;
+  locateFile(path: string): string;
+  preRun: ((module: Engine & { ENV: Record<string, string> }) => void)[];
+}) => Promise<Engine>;
+
+/** The countries where the desktop app gives new and imported scores Letter paper, not A4
+ *  (EngravingConfiguration::defaultPageSize, by the system's country). Here the country is the browser language's. */
+const LETTER_COUNTRIES = ['US', 'CA', 'MX', 'CL', 'CO', 'CR', 'PA', 'GT', 'DO', 'PH'];
+const usesLetter = () => {
+  const region = (navigator.languages?.[0] ?? navigator.language ?? '').split(/[-_]/)[1]?.toUpperCase() ?? '';
+  return LETTER_COUNTRIES.includes(region);
+};
 
 let engine: Engine | null = null;
 let base = '';
@@ -80,6 +95,7 @@ async function init(pageBase: string): Promise<{ ready: true }> {
     print() {},
     printErr() {},
     locateFile: (path) => `${base}engine/${path}?v=${v}`,
+    preRun: [(module) => (module.ENV.PAPERSIZE = usesLetter() ? 'letter' : 'a4')],
   });
 
   const directories = new Set<string>();
@@ -145,11 +161,14 @@ function close(): void {
 function openScore(name: string, bytes: ArrayBuffer): OpenedScore {
   if (!engine) throw new Error('the engine has not started');
   close();
-  const suffix = name.toLowerCase().match(/\.(mscz|mscx)$/)?.[0];
-  if (!suffix) throw new Error('only .mscz and .mscx files open for now');
-  const file = `/work/score${suffix}`;
+  const suffix = suffixOf(name);
+  if (!OPEN_SUFFIXES.includes(suffix)) throw new Error(`.${suffix} files do not open yet`);
+  // The engine picks the importer by the suffix, as MuseScore does.
+  const file = `/work/score.${suffix}`;
   engine.FS.writeFile(file, new Uint8Array(bytes));
-  if (engine.ccall('leve_open', 'number', ['string'], [file]) !== 1) throw new Error(`could not open ${name}`);
+  const status = engine.ccall('leve_open', 'number', ['string'], [file]);
+  if (status === -1) throw new Error(`.${suffix} files do not open yet`);
+  if (status !== 1) throw new Error(`could not open ${name}`);
   const pageCount = engine.ccall('leve_page_count', 'number');
   opened = { file, pageCount, firstPage: null };
   if (pageCount === 0) return { pageCount, pageSizes: [] };

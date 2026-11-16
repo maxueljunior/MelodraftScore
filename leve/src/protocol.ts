@@ -55,6 +55,31 @@ export type EngineResult = {
 
 export type EngineResponse = { id: number; ok: true; result: unknown } | { id: number; ok: false; error: string };
 
+/** The file suffixes the engine opens: MuseScore's own files and the importers in tools/leve/engine/main.cpp
+ *  (initReaders), with the suffixes each MuseScore module registers. */
+export const OPEN_SUFFIXES = [
+  'mscz', 'mscx', 'mscs', 'mscz~',
+  'musicxml', 'xml', 'mxl',
+  'gp', 'gpx', 'gp3', 'gp4', 'gp5', 'gtp', 'ptb',
+  'mei',
+  'tef',
+];
+
+/** What MuseScore Studio also opens and the engine does not yet (their importers still use Qt; docs/LEVE.md),
+ *  with the format's name, so the page can say which format it is. */
+export const NOT_YET_FORMATS: Record<string, string> = {
+  mid: 'MIDI', midi: 'MIDI', kar: 'MIDI',
+  cap: 'Capella', capx: 'Capella',
+  mgu: 'Band-in-a-Box', sgu: 'Band-in-a-Box',
+  ove: 'Overture', scw: 'Overture',
+  bww: 'Bagpipe Music Writer', bmw: 'Bagpipe Music Writer',
+  md: 'MuseData',
+  mnx: 'MNX', json: 'MNX',
+};
+
+/** A file name's suffix, in lower case ("score.MXL" gives "mxl"; "score.mscz~" gives "mscz~"). */
+export const suffixOf = (name: string): string => name.toLowerCase().match(/\.([a-z0-9]+~?)$/)?.[1] ?? '';
+
 /** What the build puts at res/manifest.json (tools/leve/manifest.mjs). */
 export interface ResManifest {
   engine: string;

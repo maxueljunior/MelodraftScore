@@ -7,6 +7,8 @@ import { preview, type PreviewServer } from 'vite';
 
 const TRIUMPH = 'tests/fixtures/canvas/triumph.mscz';
 const SECOND = 'tests/fixtures/playback/repeats.mscz';
+const MUSICXML = 'tests/fixtures/search-fixture.musicxml';
+const MUSICXML_PAGES = 4;
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
 // A browser already on the machine, when Playwright's own download is not there (as in tools/leve/render.mjs).
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
@@ -95,6 +97,28 @@ test.describe('light version', () => {
       document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
     }, bytes);
     await expectTriumph(page);
+  });
+
+  test('opens a MusicXML file with MuseScore\'s importer, and says which formats do not open yet', async ({ page }) => {
+    await start(page);
+    expect(await page.locator('#file').getAttribute('accept')).toContain('.musicxml');
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Abrir outra…' }).click();
+    await (await chooser).setFiles(MUSICXML);
+    // The engine's page count for this file (node tools/leve/render.mjs), with its page and system breaks.
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES), { timeout: 60_000 });
+    await expect(page.getByRole('img', { name: `Página 1 de ${MUSICXML_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    expect(await inkOf(page, 0)).toBeGreaterThan(0.01);
+
+    // A format MuseScore opens and the engine does not yet: the page says so, by name.
+    const bytes = [...readFileSync('tests/fixtures/open-formats/human_tempo.mid')];
+    await page.evaluate((data) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([new Uint8Array(data)], 'human_tempo.mid'));
+      document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    }, bytes);
+    await expect(page.locator('#toast')).toHaveText('Ainda não é possível abrir human_tempo.mid: o Notavia ainda não abre arquivos MIDI.');
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES));
   });
 
   test('Home keeps the recent scores in the browser, and opens one again with a click', async ({ page }) => {

@@ -41,10 +41,49 @@ set(ENGRAVING_NO_INTERNAL ON)
 set(ENGRAVING_NO_ACCESSIBILITY ON)
 add_subdirectory(${MU_ROOT}/src/engraving engraving)
 
-# MuseScore's own MusicXML code, without Qt. For now only the export is called (leve_export_musicxml),
-# to compare the engine's layout with files exported by the desktop app.
+# MuseScore's own MusicXML code, without Qt: the import (leve_open) and the export (leve_export_musicxml).
 set(MUSICXML_NO_INTERNAL ON)
 add_subdirectory(${MU_ROOT}/src/importexport/musicxml musicxml)
+
+# The other importers the desktop app opens files with, as they are (src/importexport/<format>).
+# Guitar Pro and TablEdit build as upstream modules. MEI's module file also registers its writer, which needs
+# the notation module (Qt), so only its import sources are built here, from the list in its CMakeLists.txt.
+set(IEX ${MU_ROOT}/src/importexport)
+add_subdirectory(${IEX}/guitarpro guitarpro)
+add_subdirectory(${IEX}/tabledit tabledit)
+target_link_libraries(iex_tabledit PRIVATE engraving)
+
+muse_create_module(leve_iex_mei)
+target_sources(leve_iex_mei PRIVATE
+    ${IEX}/mei/internal/meiconverter.cpp
+    ${IEX}/mei/internal/meiimporter.cpp
+    ${IEX}/mei/thirdparty/libmei/att.cpp
+    ${IEX}/mei/thirdparty/libmei/attconverter.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_cmn.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_cmnornaments.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_externalsymbols.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_fingering.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_gestural.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_harmony.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_midi.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_shared.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_stringtab.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_visual.cpp
+    ${IEX}/mei/thirdparty/libmei/cmn.cpp
+    ${IEX}/mei/thirdparty/libmei/cmnornaments.cpp
+    ${IEX}/mei/thirdparty/libmei/fingering.cpp
+    ${IEX}/mei/thirdparty/libmei/harmony.cpp
+    ${IEX}/mei/thirdparty/libmei/lyrics.cpp
+    ${IEX}/mei/thirdparty/libmei/midi.cpp
+    ${IEX}/mei/thirdparty/libmei/shared.cpp
+)
+target_include_directories(leve_iex_mei PRIVATE
+    ${MU_ROOT}/src
+    ${IEX}/mei
+    ${IEX}/mei/internal
+    ${MU_ROOT}/src/framework/global/thirdparty/pugixml
+)
+target_link_libraries(leve_iex_mei PRIVATE engraving)
 
 # Fonts: FreeType and HarfBuzz, the libraries Qt measures text with in the desktop app (levefontprovider.cpp).
 add_subdirectory(${MU_ROOT}/src/framework/draw/thirdparty/freetype freetype)
@@ -60,6 +99,7 @@ add_executable(leve_engine
     leveconfiguration.h
     leveapplication.h
     levemusicxmlconfiguration.h
+    leveimportconfiguration.h
     levefontprovider.cpp
     levefontprovider.h
 
@@ -67,6 +107,9 @@ add_executable(leve_engine
 
     ${ENGRAVING_INTERNAL}/engravingfont.cpp
     ${ENGRAVING_INTERNAL}/engravingfontsprovider.cpp
+
+    # The MusicXML module's reader is in its "internal" part, which also holds the Qt settings; the reader itself has no Qt.
+    ${IEX}/musicxml/internal/musicxmlreader.cpp
 )
 
 target_include_directories(leve_engine PRIVATE
@@ -79,6 +122,9 @@ target_include_directories(leve_engine PRIVATE
     ${MU_ROOT}/src/engraving/infrastructure
     ${FREETYPE_INCLUDE_DIRS}
     ${HARFBUZZ_SRC}/harfbuzz/src
+    ${IEX}/mei
+    ${IEX}/mei/internal
+    ${MU_ROOT}/src/framework/global/thirdparty/pugixml
 )
 
 target_link_libraries(leve_engine
@@ -86,6 +132,9 @@ target_link_libraries(leve_engine
     muse::draw
     engraving
     iex_musicxml
+    iex_guitarpro
+    iex_tabledit
+    leve_iex_mei
     freetype
     harfbuzz
 )
@@ -98,8 +147,8 @@ set(LEVE_LINK_FLAGS
     "-sEXPORT_NAME=createLeveEngine"
     "-sENVIRONMENT=web,worker,node"
     "-sFORCE_FILESYSTEM=1"
-    "-sEXPORTED_RUNTIME_METHODS=FS,ccall,UTF8ToString,HEAPU8"
-    "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_page_count,_leve_page_json,_leve_export_musicxml,_leve_font_file,_leve_free,_malloc,_free"
+    "-sEXPORTED_RUNTIME_METHODS=FS,ENV,ccall,UTF8ToString,HEAPU8"
+    "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_page_count,_leve_page_json,_leve_export_musicxml,_leve_save_mscz,_leve_font_file,_leve_free,_malloc,_free"
     "-sSTACK_SIZE=1048576"
 )
 string(REPLACE ";" " " LEVE_LINK_FLAGS "${LEVE_LINK_FLAGS}")

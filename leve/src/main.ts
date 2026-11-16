@@ -10,7 +10,7 @@ import { ACTIONS } from './actionData';
 import { action, lang, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
 import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, type MenuItem, type MenuNode } from './menus';
-import type { PageFont, PageSize } from './protocol';
+import { NOT_YET_FORMATS, OPEN_SUFFIXES, suffixOf, type PageFont, type PageSize } from './protocol';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 
@@ -110,8 +110,12 @@ const view = new ScoreView(
   (index, count) => t('pageLabel', index + 1, count),
 );
 
-const isScoreFile = (name: string) => /\.msc[zx]$/i.test(name);
-const titleOf = (name: string) => name.replace(/\.msc[zx]$/i, '');
+const titleOf = (name: string) => {
+  const suffix = suffixOf(name);
+  return suffix ? name.slice(0, -suffix.length - 1) : name;
+};
+// The device's file picker offers only the files the engine opens.
+fileInput.accept = OPEN_SUFFIXES.map((suffix) => `.${suffix}`).join(',');
 
 /** A new score opens at 100%, MuseScore's default; on a tablet or phone, where a page at 100% is wider than the
  *  screen, at the width of the page (MuseScore's "Page width"). */
@@ -126,8 +130,12 @@ const PAGE_GAP = () => (matchMedia('(max-width: 600px)').matches ? 12 : 16);
 
 /** Opens a file: from the device, a drop, or the recent list. */
 async function openFile(file: Blob, name: string, id: string, modified: number): Promise<void> {
-  if (!isScoreFile(name)) {
-    tell(t('notAScore', name));
+  const suffix = suffixOf(name);
+  if (!OPEN_SUFFIXES.includes(suffix)) {
+    const format = NOT_YET_FORMATS[suffix];
+    const text = format ? t('formatNotYet', name, format) : t('notAScore', name);
+    setStatus(text);
+    tell(text);
     return;
   }
   const already = scores.find((s) => s.id === id);

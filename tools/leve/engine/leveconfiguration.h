@@ -6,6 +6,9 @@
  */
 #pragma once
 
+#include <cstdlib>
+#include <cstring>
+
 #include "engraving/iengravingconfiguration.h"
 
 namespace leve {
@@ -26,8 +29,15 @@ public:
     void setPartStyleFilePath(const path_t&) override {}
     muse::async::Channel<path_t> partStyleFilePathChanged() const override { return m_pathChanged; }
 
-    //! A4 in inches, as QPageSize gives it
-    mu::engraving::SizeF defaultPageSize() const override { return mu::engraving::SizeF(8.27, 11.69); }
+    //! A4 or Letter in inches, as QPageSize gives them. The desktop app picks Letter when the PAPERSIZE environment
+    //! variable is "letter", or else by the system's country (EngravingConfiguration::defaultPageSize); here the
+    //! page sets PAPERSIZE from the browser's language before the engine starts (engine.worker.ts).
+    mu::engraving::SizeF defaultPageSize() const override
+    {
+        const char* papersize = std::getenv("PAPERSIZE");
+        bool letter = papersize && std::strcmp(papersize, "letter") == 0;
+        return letter ? mu::engraving::SizeF(8.5, 11) : mu::engraving::SizeF(8.27, 11.69);
+    }
 
     bool canLayoutIcons() const override { return false; }
     muse::String iconsFontFamily() const override { return muse::String(); }

@@ -27,15 +27,17 @@ export function browserScript(name, { classic = false } = {}) {
 }
 
 /**
- * @param {{ engineDir?: string, resDir?: string, quiet?: boolean }} [options]
- * `quiet` drops the engine's own log lines (warnings about fonts and so on).
+ * @param {{ engineDir?: string, resDir?: string, quiet?: boolean, letter?: boolean }} [options]
+ * `quiet` drops the engine's own log lines (warnings about fonts and so on). `letter` makes Letter the default
+ * page size of new and imported scores, as the desktop app does in the countries that use it (else A4).
  */
-export async function startEngine({ engineDir = join(cacheDir, 'engine'), resDir = join(cacheDir, 'res'), quiet = false } = {}) {
+export async function startEngine({ engineDir = join(cacheDir, 'engine'), resDir = join(cacheDir, 'res'), quiet = false, letter = false } = {}) {
   const { default: createLeveEngine } = await import(pathToFileURL(join(engineDir, 'leve_engine.js')).href);
   const log = [];
   const engine = await createLeveEngine({
     print: (t) => (quiet ? log.push(t) : console.log(t)),
     printErr: (t) => (quiet ? log.push(t) : console.error(t)),
+    preRun: [(m) => (m.ENV.PAPERSIZE = letter ? 'letter' : 'a4')],
   });
 
   /** Copies the data folder into the engine's in-memory file system, as a web page would after downloading it. */
@@ -83,6 +85,12 @@ export async function startEngine({ engineDir = join(cacheDir, 'engine'), resDir
     pageCount: () => call('leve_page_count', 'number'),
     pageJson: (index) => text(call('leve_page_json', 'number', ['number'], [index])),
     musicXml: () => text(call('leve_export_musicxml', 'number')),
+    /** Saves the open score as .mscz in the engine's file system and opens that file again. */
+    saveAndReopen() {
+      const file = '/work/saved.mscz';
+      if (call('leve_save_mscz', 'number', ['string'], [file]) !== 1) throw new Error('could not save the score');
+      if (call('leve_open', 'number', ['string'], [file]) !== 1) throw new Error('could not open the saved score');
+    },
     /**
      * The font file the engine measures a family and style with, under the data folder.
      * @returns {{ file: string, bold: boolean, italic: boolean, substituted: boolean }}

@@ -5,10 +5,13 @@
  * It opens a score, lays it out and returns what to draw on each page, as JSON draw commands.
  * The page is drawn by the web page, in TypeScript.
  */
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "global/modularity/ioc.h"
 #include "global/io/buffer.h"
@@ -21,22 +24,31 @@
 
 #include "engraving/engravingmodule.h"
 #include "engraving/engravingproject.h"
+#include "engraving/dom/instrtemplate.h"
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/page.h"
 #include "engraving/infrastructure/localfileinfoprovider.h"
 #include "engraving/infrastructure/mscio.h"
 #include "engraving/infrastructure/mscreader.h"
+#include "engraving/infrastructure/mscwriter.h"
 #include "engraving/infrastructure/smufl.h"
 #include "engraving/internal/engravingfontsprovider.h"
 #include "engraving/rendering/iscorerenderer.h"
 #include "engraving/style/defaultstyle.h"
 #include "engraving/dom/stafftype.h"
 
+#include "project/inotationreader.h"
 #include "importexport/musicxml/internal/export/exportmusicxml.h"
+#include "importexport/musicxml/internal/musicxmlreader.h"
+#include "importexport/guitarpro/internal/guitarproconfiguration.h"
+#include "importexport/guitarpro/internal/guitarproreader.h"
+#include "importexport/tabledit/internal/tableditreader.h"
+#include "importexport/mei/internal/meiimporter.h"
 
 #include "leveapplication.h"
 #include "leveconfiguration.h"
 #include "levefontprovider.h"
+#include "leveimportconfiguration.h"
 #include "levemusicxmlconfiguration.h"
 #include "posixfilesystem.h"
 
@@ -52,6 +64,35 @@ static std::shared_ptr<leve::LeveFontProvider> s_fontProvider;
 static EngravingModule* s_engravingModule = nullptr;
 static std::shared_ptr<EngravingProject> s_project;
 static MasterScore* s_score = nullptr;
+
+//! MEI's reader as the desktop app's (MeiReader::import), but without its dialog: when the file has problems,
+//! the desktop asks whether to load it anyway, with "Yes" as the default answer; here it always loads.
+class LeveMeiReader : public mu::project::INotationReader
+{
+public:
+    Ret read(MasterScore* score, const io::path_t& path, const Options&) override
+    {
+        mu::iex::mei::MeiImporter importer(score);
+        return importer.read(path) ? make_ok() : make_ret(Err::FileCriticallyCorrupted, path);
+    }
+};
+
+//! The importers, by file suffix, as each module registers them in the desktop app (src/importexport/*/*module.cpp).
+//! The formats missing here are listed in docs/LEVE.md (their importers still use Qt).
+static std::map<std::string, std::shared_ptr<mu::project::INotationReader> > s_readers;
+
+static void initReaders()
+{
+    auto reg = [](const std::vector<std::string>& suffixes, std::shared_ptr<mu::project::INotationReader> reader) {
+        for (const std::string& suffix : suffixes) {
+            s_readers[suffix] = reader;
+        }
+    };
+    reg({ "xml", "musicxml", "mxl" }, std::make_shared<mu::iex::musicxml::MusicXmlReader>());
+    reg({ "gtp", "gp3", "gp4", "gp5", "gpx", "gp", "ptb" }, std::make_shared<mu::iex::guitarpro::GuitarProReader>(nullptr));
+    reg({ "mei" }, std::make_shared<LeveMeiReader>());
+    reg({ "tef" }, std::make_shared<mu::iex::tabledit::TablEditReader>());
+}
 
 //! The same fonts, in the same order, as EngravingModule::onInit registers in the desktop app.
 static void initFonts()
@@ -119,6 +160,9 @@ int leve_init()
     ioc->registerExport<io::IFileSystem>(MODULE, new leve::PosixFileSystem());
     ioc->registerExport<IApplication>(MODULE, new leve::LeveApplication());
     ioc->registerExport<mu::iex::musicxml::IMusicXmlConfiguration>(MODULE, new leve::LeveMusicXmlConfiguration());
+    ioc->registerExport<mu::iex::guitarpro::IGuitarProConfiguration>(MODULE, new mu::iex::guitarpro::GuitarProConfiguration());
+    ioc->registerExport<mu::iex::mei::IMeiConfiguration>(MODULE, new leve::LeveMeiConfiguration());
+    initReaders();
 
     s_fontProvider = std::make_shared<leve::LeveFontProvider>();
     ioc->registerExport<IFontsDatabase>(MODULE, new FontsDatabase());
@@ -144,19 +188,62 @@ int leve_init()
     return 1;
 }
 
-//! Opens and lays out a .mscz or .mscx file. Returns 1 on success.
-//! The steps are the desktop app's (NotationProject::doLoad): read the file, then EngravingProject::setupMasterScore,
-//! which connects ties, builds the spacing table and lays the score out. It does not apply the style
-//! migration the desktop offers for scores from before version 4.
+//! A file in another format, with the importer the desktop app uses for its suffix.
+//! The steps are the desktop app's (NotationProject::doImport): the import style (none by default),
+//! the chord list, the importer, then EngravingProject::setupMasterScore, which lays the score out.
+static int importScore(const io::path_t& filePath, const std::string& suffix)
+{
+    auto reader = s_readers.find(suffix);
+    if (reader == s_readers.end()) {
+        return -1;
+    }
+
+    std::shared_ptr<EngravingProject> project = EngravingProject::create(nullptr);
+    project->setFileInfoProvider(std::make_shared<LocalFileInfoProvider>(filePath));
+    MasterScore* score = project->masterScore();
+
+    ScoreLoad sl;
+    score->checkChordList();
+
+    //! "Force mode", as the desktop does when the user accepts to open a file with problems.
+    mu::project::INotationReader::Options options;
+    options[mu::project::INotationReader::OptionKey::ForceMode] = Val(true);
+    if (!reader->second->read(score, filePath, options)) {
+        return 0;
+    }
+    project->setupMasterScore(true);
+    score->setMetaTag(u"originalFormat", String::fromStdString(suffix));
+
+    s_project = project;
+    s_score = score;
+    return 1;
+}
+
+//! Opens and lays out a score file. Returns 1 on success, 0 when the file could not be read, and -1 when
+//! the engine has no importer for the file's suffix.
+//! For .mscz, .mscx, .mscs and .mscz~ the steps are the desktop app's (NotationProject::doLoad): read the file,
+//! then EngravingProject::setupMasterScore, which connects ties, builds the spacing table and lays the score out.
+//! It does not apply the style migration the desktop offers for scores from before version 4.
 int leve_open(const char* path)
 {
     s_score = nullptr;
     s_project = nullptr;
 
+    //! The instrument list and the score orders, as the desktop app loads them at start
+    //! (InstrumentsRepository::load). Here at the first score, so starting the engine downloads neither.
+    //! Importers look instruments up in it (a MusicXML "Flute" becomes MuseScore's flute).
+    static bool instrumentsLoaded = false;
+    if (!instrumentsLoaded) {
+        instrumentsLoaded = true;
+        clearInstrumentTemplates();
+        loadInstrumentTemplates(":/engraving/instruments/instruments.xml");
+        loadInstrumentTemplates(":/engraving/instruments/orders.xml");
+    }
+
     io::path_t filePath(path);
     std::string suffix = io::suffix(filePath);
     if (!isMuseScoreFile(suffix)) {
-        return 0;
+        return importScore(filePath, suffix);
     }
 
     std::shared_ptr<EngravingProject> project = EngravingProject::create(nullptr);
@@ -241,6 +328,42 @@ char* leve_export_musicxml()
     std::memcpy(out, xml.constData(), xml.size());
     out[xml.size()] = 0;
     return out;
+}
+
+//! Saves the open score as .mscz at `path`, as the desktop app writes the score part of a project
+//! (EngravingProject::writeMscz, without a thumbnail). Returns 1 on success.
+//! For now only the tools use it, to save an imported score and open it again, as the desktop app's own
+//! "import, save, export" does (compare-musicxml.mjs --imports). Audio and view settings are not written.
+int leve_save_mscz(const char* path)
+{
+    if (!s_project) {
+        return 0;
+    }
+
+    ByteArray data;
+    io::Buffer buffer(&data);
+    buffer.open(io::IODevice::WriteOnly);
+
+    MscWriter::Params params;
+    params.device = &buffer;
+    params.filePath = io::path_t(path);
+    params.mode = MscIoMode::Zip;
+
+    MscWriter writer(params);
+    writer.open();
+    bool ok = s_project->writeMscz(writer, false);
+    writer.close();
+    if (!ok || writer.hasError()) {
+        return 0;
+    }
+
+    FILE* file = std::fopen(path, "wb");
+    if (!file) {
+        return 0;
+    }
+    size_t written = std::fwrite(data.constData(), 1, data.size(), file);
+    std::fclose(file);
+    return written == data.size() ? 1 : 0;
 }
 
 //! Which font file the engine measures a family and style with, as JSON: {"file": "fonts/edwin/Edwin-Bold.otf",
