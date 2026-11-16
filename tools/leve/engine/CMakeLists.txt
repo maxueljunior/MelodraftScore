@@ -107,6 +107,8 @@ add_executable(leve_engine
     levefontprovider.h
     levearticulationprofiles.cpp
     levearticulationprofiles.h
+    leveaudiosettings.cpp
+    leveaudiosettings.h
     leveplayback.cpp
     leveplayback.h
 

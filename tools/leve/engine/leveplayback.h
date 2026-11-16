@@ -11,15 +11,18 @@
  *
  * What is written here is what in the desktop app lives in modules that need Qt: PlaybackController
  * (src/playback), NotationPlayback (src/notation) and PlaybackCursor (src/notationscene). Each function names the
- * one it follows. Not here yet (docs/LEVE.md): the mixer's saved state (audiosettings.json), loop, metronome,
- * count-in, and playing from a selection.
+ * one it follows. The mixer's saved state (audiosettings.json) is read by leveaudiosettings.cpp. Not here yet
+ * (docs/LEVE.md): loop, metronome, count-in, and playing from a selection.
  */
 #pragma once
 
 #include <string>
 
+#include "global/types/bytearray.h"
+
 namespace mu::engraving {
 class MasterScore;
+struct SettingsCompat;
 }
 
 namespace leve {
@@ -29,6 +32,11 @@ bool playbackInited();
 
 //! The audio driver is open, with this output: the audio engine is told to start (StartAudioController).
 void playbackStart(double sampleRate, int samplesPerChannel);
+
+//! The mixer of the score just opened: its audiosettings.json (empty when it has none) and, for a file without
+//! one, the mute and solo older files kept per channel (NotationProject::doLoad). The tracks get it when they
+//! are added to the audio engine, at the first "play".
+void playbackSetAudioSettings(const muse::ByteArray& json, const mu::engraving::SettingsCompat* compat);
 
 //! The engine is about to open another score (or none): the sequence and its tracks go.
 void playbackScoreClosing();

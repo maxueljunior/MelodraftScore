@@ -39,6 +39,7 @@
 #include "engraving/infrastructure/mscio.h"
 #include "engraving/infrastructure/mscreader.h"
 #include "engraving/infrastructure/mscwriter.h"
+#include "engraving/rw/inoutdata.h"
 #include "engraving/infrastructure/smufl.h"
 #include "engraving/internal/engravingfontsprovider.h"
 #include "engraving/rendering/iscorerenderer.h"
@@ -262,6 +263,8 @@ int leve_open(const char* path)
     s_score = nullptr;
     s_project = nullptr;
     s_openedFile = io::path_t();
+    //! A score imported from another format has no mixer: the desktop's defaults (ProjectAudioSettings::makeDefault).
+    leve::playbackSetAudioSettings(ByteArray(), nullptr);
 
     //! Never measure with the probe of leve_wanted_files on, even if that one stopped half way.
     s_fontProvider->stopProbe();
@@ -287,10 +290,14 @@ int leve_open(const char* path)
 
     //! As the desktop does when the user accepts to open a file with problems: the last argument
     //! of both calls lets a newer or damaged file open anyway.
-    if (!project->loadMscz(reader, nullptr, true)) {
+    rw::ReadInOutData inOutData;
+    if (!project->loadMscz(reader, &inOutData, true)) {
         return 0;
     }
     project->setupMasterScore(true);
+
+    //! NotationProject::doLoad: the audio settings (mixer, mute and solo), or the older files' mute and solo
+    leve::playbackSetAudioSettings(reader.readAudioSettingsJsonFile(), &inOutData.settingsCompat);
 
     s_project = project;
     s_score = project->masterScore();

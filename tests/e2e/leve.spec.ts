@@ -3,6 +3,7 @@
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { preview, type PreviewServer } from 'vite';
 
 const TRIUMPH = 'tests/fixtures/canvas/triumph.mscz';
@@ -472,5 +473,35 @@ test.describe('light version', () => {
     await expect(page.locator('body')).toHaveAttribute('data-play', 'stopped');
     await expect(cursor).toBeHidden();
     await expect(page.locator('#play-pct')).toBeHidden();
+  });
+
+  test("plays with the score's saved mixer: the tracks muted in its audiosettings.json are silent", async ({ page }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    await start(page);
+    // The loudest sample over two seconds of playing.
+    const loudest = async () => {
+      let peak = 0;
+      for (let i = 0; i < 20; i++) {
+        peak = Math.max(peak, await page.evaluate(() => (window as unknown as { leveAudioPeak(): number }).leveAudioPeak()));
+        await page.waitForTimeout(100);
+      }
+      return peak;
+    };
+    const play = async (name: string, buffer: Buffer) => {
+      await page.locator('#file').setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
+      await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+      await page.getByRole('button', { name: 'Tocar' }).click();
+      await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
+      return loudest();
+    };
+    // The desktop's file with the Flute hidden and muted: the Cello still sounds.
+    const hidden = readFileSync('tests/fixtures/audio-midi/real-hide-on.mscz');
+    expect(await play('real-hide-on.mscz', hidden)).toBeGreaterThan(0.005);
+    // The same file with the Cello muted too: nothing comes out.
+    const files = unzipSync(hidden);
+    const settings = JSON.parse(strFromU8(files['audiosettings.json']));
+    for (const track of settings.tracks) track.soloMuteState = { mute: true, solo: false };
+    files['audiosettings.json'] = strToU8(JSON.stringify(settings));
+    expect(await play('all-muted.mscz', Buffer.from(zipSync(files)))).toBeLessThan(0.0005);
   });
 });

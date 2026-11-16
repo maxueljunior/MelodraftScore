@@ -6,10 +6,16 @@
 //    the same notes, each with the same pitch, starting at the same tick. The lengths are not compared one to one:
 //    the MIDI export and the playback events shorten notes by different rules in MuseScore itself; the nominal
 //    length of each event is compared with the note's written length instead.
+// 3. The mixer each track, aux channel and the master output get (item L5b: the score's audiosettings.json, read by
+//    leveaudiosettings.cpp, sent as PlaybackController does) against the file itself, read here: the sound, volume,
+//    pan, sends, effects, mute and solo. With the files the desktop app saved (Flute hidden, with "mute hidden
+//    instruments" on and off), a file with no mixer, a score with no audiosettings.json, and a mixer written here
+//    with a value other than the default in every field.
 //   node tools/leve/check-playback.mjs
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { midiNotes } from './check-export.mjs';
 import { cacheDir, startEngine } from './engine.mjs';
 
@@ -109,5 +115,118 @@ for (const name of ['tempo', 'mixer']) {
       `sounding length over written length: ${[...ratios].map(([r, n]) => `${r} (${n} notes)`).join(', ')}; last sound ends at ${last.toFixed(2)} s, total ${total.toFixed(2)} s`,
   );
 }
+
+// 3. The mixer. What each field should be, from the file as the desktop reads it (ProjectAudioSettings::read and
+// NotationSoloMuteState::read: a missing field is 0, false or empty) and then sends it (PlaybackController: doAddTrack,
+// addAuxTrack, updateSoloMuteStates, updateAuxMuteStates). `settings` is the parsed audiosettings.json, or null.
+const DEFAULT_SENDS = [[0.3, true], [0.3, true]];
+const output = (out = {}) => ({
+  volume: out.volumeDb ?? 0,
+  balance: out.balance ?? 0,
+  solo: false,
+  muted: false,
+  forceMute: false,
+  auxSends: (out.auxSends ?? []).map((send) => [send.signalAmount ?? 0, send.active ?? false]),
+  fx: Object.entries(out.fxChain ?? {})
+    .map(([order, fx]) => [Number(order), fx.resourceMeta?.id ?? '', fx.active ?? false])
+    .sort((a, b) => a[0] - b[0]),
+});
+const input = (meta, config = {}) => ({
+  id: meta?.id ?? '',
+  type: meta?.type ?? 'undefined',
+  vendor: meta?.vendor ?? '',
+  attributes: Object.fromEntries(Object.entries(meta?.attributes ?? {}).sort((a, b) => (a[0] < b[0] ? -1 : 1))),
+  config: Object.keys(config).sort(),
+});
+function expectedMixer(settings, tracks) {
+  const saved = new Map((settings?.tracks ?? []).map((track) => [`${track.partId}:${track.instrumentId}`, track]));
+  const isMetronome = (track) => track.instrument === 'metronome';
+  const hasSolo = tracks.some((track) => !isMetronome(track) && saved.get(`${track.part}:${track.instrument}`)?.soloMuteState?.solo);
+  return {
+    master: output(settings?.master),
+    aux: [0, 1].map((index) => {
+      const aux = settings?.aux?.[index];
+      if (aux) return { ...output(aux.out), muted: aux.soloMuteState?.mute ?? false };
+      return index === 0 ? { ...output(), fx: [[0, 'Muse Reverb', true]] } : output();
+    }),
+    tracks: tracks.map((track) => {
+      const file = saved.get(`${track.part}:${track.instrument}`);
+      const out = output(file?.out);
+      if (isMetronome(track)) return { in: input(file?.in?.resourceMeta, file?.in?.unitConfiguration), out: { ...out, muted: true } };
+      if (!out.auxSends.length) out.auxSends = DEFAULT_SENDS;
+      const solo = file?.soloMuteState?.solo ?? false;
+      const forceMute = hasSolo && !solo;
+      return {
+        in: input(file?.in?.resourceMeta, file?.in?.unitConfiguration),
+        out: { ...out, solo, forceMute, muted: (file?.soloMuteState?.mute ?? false) || forceMute },
+      };
+    }),
+  };
+}
+// The numbers as the engine writes them (float, six decimals)
+const rounded = (value) => JSON.stringify(value, (_, v) => (typeof v === 'number' ? Math.round(v * 1e5) / 1e5 : v));
+const describe = (track) =>
+  `${track.instrument} ${track.in.id || 'default sound'}, ${track.out.volume} dB, pan ${track.out.balance}, sends ${track.out.auxSends.map(([a, on]) => `${a}${on ? '' : ' off'}`).join('/')}` +
+  `${track.out.fx.length ? `, fx ${track.out.fx.map((f) => f[1]).join('+')}` : ''}${track.out.solo ? ', solo' : ''}${track.out.muted ? ', muted' : ''}`;
+function checkMixer(label, settings) {
+  const got = dump();
+  const tracks = got.tracks.filter((track) => track.in);
+  const want = expectedMixer(settings, tracks);
+  const pairs = [['master', got.master, want.master], ...want.aux.map((aux, i) => [`aux ${i + 1}`, got.aux[i], aux])];
+  tracks.forEach((track, i) => pairs.push([`${track.instrument}`, { in: track.in, out: track.out }, want.tracks[i]]));
+  const wrong = pairs.filter(([, a, b]) => rounded(a) !== rounded(b));
+  for (const [name, a, b] of wrong) fail(`${label}: ${name}: the engine sends ${rounded(a)}, the file says ${rounded(b)}`);
+  if (!wrong.length) {
+    const shown = tracks.filter((track) => track.instrument !== 'metronome').map((track) => describe(track)).join('; ');
+    console.log(`${label}: master, ${got.aux.length} aux channels and ${tracks.length} tracks as the file says (${shown})`);
+  }
+}
+const openBytes = (name, bytes) => {
+  leve.engine.FS.writeFile(`/work/${name}`, bytes);
+  if (leve.call('leve_open', 'number', ['string'], [`/work/${name}`]) !== 1) throw new Error(`could not open ${name}`);
+};
+const settingsOf = (file) => {
+  const entry = unzipSync(readFileSync(file))['audiosettings.json'];
+  return entry ? JSON.parse(strFromU8(entry)) : null;
+};
+
+leve.open(join(root, 'tests/fixtures/playback/mixer.musicxml'));
+checkMixer('mixer.musicxml (no audiosettings.json: the defaults)', null);
+for (const file of ['playback/mixer.mscz', 'audio-midi/real-hide-on.mscz', 'audio-midi/real-hide-off.mscz']) {
+  leve.open(join(root, 'tests/fixtures', file));
+  checkMixer(file, settingsOf(join(root, 'tests/fixtures', file)));
+}
+
+// A mixer with every field changed, on mixer.mscz (Flute part 1, Cello part 2), as the desktop writes the file
+// (ProjectAudioSettings::write): the Cello soloed, so the Flute is muted by force.
+const base = settingsOf(join(root, 'tests/fixtures/audio-midi/real-hide-on.mscz'));
+const reverb = (order, active) => ({ active, chainOrder: order, resourceMeta: { attributes: {}, hasNativeEditorSupport: true, id: 'Muse Reverb', type: 'muse_plugin', vendor: 'Muse' }, unitConfiguration: {} });
+const written = structuredClone(base);
+written.master = { balance: 0.25, fxChain: { 0: reverb(0, false) }, volumeDb: -3.5 };
+written.aux[0].out.volumeDb = -2;
+written.aux[1].soloMuteState = { mute: true, solo: false };
+const flute = written.tracks.find((t) => t.instrumentId === 'flute');
+flute.out = { auxSends: [{ active: true, signalAmount: 0.1 }, { active: false, signalAmount: 0.75 }], balance: -0.5, fxChain: { 1: reverb(1, true) }, volumeDb: -6 };
+delete flute.soloMuteState;
+const cello = written.tracks.find((t) => t.instrumentId === 'violoncello');
+cello.in.resourceMeta = { ...cello.in.resourceMeta, id: 'MS Basic\\0\\42', attributes: { ...cello.in.resourceMeta.attributes, presetBank: '0', presetName: 'Cello', presetProgram: '42' } };
+cello.in.unitConfiguration = { state: Buffer.from('saved').toString('base64') };
+delete cello.out.auxSends;
+cello.out.volumeDb = 4.5;
+cello.soloMuteState = { mute: false, solo: true };
+const mscz = unzipSync(readFileSync(join(root, 'tests/fixtures/playback/mixer.mscz')));
+mscz['audiosettings.json'] = strToU8(JSON.stringify(written, null, 4));
+openBytes('mixer-written.mscz', zipSync(mscz));
+checkMixer('mixer.mscz with a mixer written here', written);
+
+// A file without audiosettings.json whose channel keeps its mute, as files from before it did (<Channel><mute>, read
+// into SettingsCompat and applied by NotationProject::doLoad): the Flute muted, everything else the defaults.
+const old = unzipSync(readFileSync(join(root, 'tests/fixtures/playback/mixer.mscz')));
+delete old['audiosettings.json'];
+const mscx = strFromU8(old['mixer.mscx']);
+const channel = mscx.indexOf('<Channel>', mscx.indexOf('<Instrument id="flute">'));
+old['mixer.mscx'] = strToU8(`${mscx.slice(0, channel)}<Channel>\n          <mute>1</mute>${mscx.slice(channel + '<Channel>'.length)}`);
+openBytes('mixer-old.mscz', zipSync(old));
+checkMixer('mixer.mscz with no audiosettings.json and the Flute channel muted', { tracks: [{ partId: '1', instrumentId: 'flute', soloMuteState: { mute: true } }] });
 
 process.exit(failed ? 1 : 0);
