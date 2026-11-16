@@ -863,12 +863,16 @@ Item {
         //! hold, TouchLongPress) on the drawer where nothing of it takes one (the Mute and Solo buttons, the empty
         //! parts) stops here, as on the desktop, where nothing lies under the mixer, instead of going to the dimmed
         //! score under the drawer, which closed the mixer and opened the score's menu. Under everything else of the
-        //! frame (the tabs keep their menus); left presses go on as before. On a desktop screen nothing of it is made.
+        //! frame (the tabs keep their menus). On a desktop screen nothing of it is made.
+        //! Lote G: a tap (a left press) where no control takes it (the titles beside the faders, the gaps between
+        //! controls) stops here too, and does nothing: it went on to drawerScrim, under the drawer, which closed the
+        //! mixer. So did the tap outside an open list of sounds or effects that Qt's popup replays to the window: the
+        //! list closes and the mixer stays. The controls and the mixer's Flickable lie over this and take theirs first.
         MouseArea {
             anchors.fill: parent
             enabled: root.bottomAsDrawer && typeof (webTouchTarget) !== "undefined" && webTouchTarget > 0
             visible: enabled
-            acceptedButtons: Qt.RightButton
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
         }
 
         SeparatorLine { anchors.top: parent.top }

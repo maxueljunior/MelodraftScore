@@ -38,6 +38,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineEdit>
+#include <QListView>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
@@ -86,6 +87,17 @@ public:
     {
         QSize size = QStyledItemDelegate::sizeHint(option, index);
         size.setHeight(std::max(size.height(), WebTouchTargets::touchTarget()));
+
+        //! lote G: a list of pages (WebDialogFit's "webFitRows") has its rows as wide as the list, never wider: the
+        //! text of a longer name is cut with an ellipsis (the view's textElideMode), and the list doesn't move sideways
+        //! (in a list view the rows are as wide as the view, or as the widest row, with its spacing on both sides)
+        const auto* list = qobject_cast<const QListView*>(option.widget);
+        if (list && list->property("webFitRows").toBool()) {
+            const int room = list->viewport()->width() - 2 * list->spacing();
+            if (room > 0) {
+                size.setWidth(std::min(size.width(), room));
+            }
+        }
         return size;
     }
 
@@ -792,6 +804,11 @@ extern "C" EMSCRIPTEN_KEEPALIVE void parityDumpTargets(int labels)
 {
     if (labels == 2) {
         WebDialogFit::logLayouts();
+        return;
+    }
+    //! lote G: 3 and 4, the finger trace on and off, 5 and 6 two probes (WebDialogFit::traceFingers)
+    if (labels >= 3 && labels <= 6) {
+        WebDialogFit::traceFingers(labels);
         return;
     }
     WebTouchTargets::dump(labels != 0);

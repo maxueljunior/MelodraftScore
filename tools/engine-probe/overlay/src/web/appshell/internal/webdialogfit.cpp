@@ -26,19 +26,26 @@
 #include <QBoxLayout>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QElapsedTimer>
 #include <QEvent>
 #include <QFrame>
+#include <QGesture>
+#include <QGestureRecognizer>
 #include <QGridLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLayout>
+#include <QListView>
+#include <QMouseEvent>
 #include <QPointer>
+#include <QResizeEvent>
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QScrollPrepareEvent>
 #include <QScroller>
 #include <QScrollerProperties>
 #include <QSplitter>
@@ -50,6 +57,7 @@
 #include <QWindow>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 
 #include "translation.h"
@@ -127,12 +135,346 @@ static QScrollArea* moveIntoScrollArea(QDialog* dialog)
     return area;
 }
 
+static const char STATE_AT[] = "webFingerStateAt";
+
+static QElapsedTimer& fingerClock()
+{
+    static QElapsedTimer clock;
+    if (!clock.isValid()) {
+        clock.start();
+    }
+    return clock;
+}
+
+//! Every finger's scroller of the dialogs (grabFinger)
+static QList<QPointer<QScroller> >& fingerScrollers()
+{
+    static QList<QPointer<QScroller> > scrollers;
+    return scrollers;
+}
+
+QT_BEGIN_NAMESPACE
+extern Q_WIDGETS_EXPORT QWidget* qt_button_down;
+QT_END_NAMESPACE
+
+//! Lote G, for the page's probes only (parityDumpTargets(3) on, 4 off): every mouse press, move and release that
+//! reaches a widget dialog, as Qt's flick gestures see it (which widget it goes to, which widget is under it, Qt's
+//! widget with the button down, the scrollers' states), and every finger's scroller's change of state
+static bool s_fingerTrace = false;
+
+static QString widgetName(const QWidget* w)
+{
+    if (!w) {
+        return QStringLiteral("-");
+    }
+    QString name = QString::fromLatin1(w->metaObject()->className());
+    if (!w->objectName().isEmpty()) {
+        name += QLatin1Char('#') + w->objectName();
+    }
+    if (const QWidget* p = w->parentWidget()) {
+        name += QLatin1Char('<') + QString::fromLatin1(p->metaObject()->className());
+        if (!p->objectName().isEmpty()) {
+            name += QLatin1Char('#') + p->objectName();
+        }
+    }
+    return name;
+}
+
+static const char* scrollerStateName(QScroller::State state);
+
+static QString scrollerStates(const QWidget* dialog)
+{
+    QStringList states;
+    for (const QPointer<QScroller>& scroller : std::as_const(fingerScrollers())) {
+        auto* target = scroller ? qobject_cast<QWidget*>(scroller->target()) : nullptr;
+        if (!target || !target->isVisible() || (dialog && target->window() != dialog)) {
+            continue;
+        }
+        const QWidget* area = target->parentWidget();
+        states << (area ? area->objectName().isEmpty() ? QString::fromLatin1(area->metaObject()->className()) : area->objectName()
+                   : QStringLiteral("?")) + QLatin1Char('=') + QString::fromLatin1(scrollerStateName(scroller->state()));
+    }
+    return states.join(QLatin1Char(' '));
+}
+
+namespace {
+class FingerTracer : public QGestureRecognizer
+{
+public:
+    Result recognize(QGesture*, QObject* watched, QEvent* event) override
+    {
+        const QEvent::Type type = event->type();
+        if (type != QEvent::MouseButtonPress && type != QEvent::MouseButtonRelease && type != QEvent::MouseMove) {
+            return Ignore;
+        }
+        const auto* me = static_cast<const QMouseEvent*>(event);
+        chain(qobject_cast<QDialog*>(watched), type, me);
+        if (!s_fingerTrace) {
+            return Ignore;
+        }
+        if (type == QEvent::MouseMove) {
+            ++m_moves;
+            if (m_moves > 2 && m_moves % 8 != 0) {
+                return Ignore;
+            }
+        } else {
+            m_moves = 0;
+        }
+        auto* dialog = qobject_cast<QWidget*>(watched);
+        //! the widget the event goes to: the one at the event's origin (its position is in that widget's coordinates)
+        const QPointF origin = me->globalPosition() - me->position();
+        QString receiver;
+        if (dialog && type != QEvent::MouseMove) {
+            QList<QWidget*> all = dialog->findChildren<QWidget*>();
+            all.prepend(dialog);
+            for (QWidget* w : std::as_const(all)) {
+                if (!w->isVisible() || !w->rect().contains(me->position().toPoint())) {
+                    continue;
+                }
+                const QPointF at = QPointF(w->mapToGlobal(QPoint(0, 0)));
+                if (std::abs(at.x() - origin.x()) < 0.75 && std::abs(at.y() - origin.y()) < 0.75) {
+                    receiver += widgetName(w) + QLatin1Char(' ');
+                }
+            }
+        }
+        const char* name = type == QEvent::MouseButtonPress ? "press" : type == QEvent::MouseButtonRelease ? "release" : "move";
+        LOGI() << "finger trace: " << name << " spontaneous " << event->spontaneous() << " source " << int(me->source())
+               << " button " << int(me->button()) << " buttons " << int(me->buttons())
+               << " at " << me->globalPosition().x() << "," << me->globalPosition().y()
+               << " local " << me->position().x() << "," << me->position().y()
+               << " to [" << receiver.toStdString() << "] under " << widgetName(QApplication::widgetAt(me->globalPosition().toPoint())).toStdString()
+               << " down " << widgetName(qt_button_down).toStdString() << " grabber " << widgetName(QWidget::mouseGrabber()).toStdString()
+               << " popup " << widgetName(QApplication::activePopupWidget()).toStdString()
+               << " scrollers " << scrollerStates(dialog).toStdString();
+        return Ignore;
+    }
+
+private:
+    //! Lote G: a finger moving a list inside a dialog whose own content scrolls up and down (a page taller than the
+    //! room) moves the dialog's content once the list is at its end that way, and back. The list takes the finger
+    //! (InnerScrollerFirst), and a list taller than what is shown of the dialog (on the Android tablet on its side,
+    //! Style's list beside a tall page) would otherwise keep its last rows (or its first) out of sight.
+    //! Each event comes here twice (at the page's native window and at the widget): the second is skipped.
+    void chain(QDialog* dialog, QEvent::Type type, const QMouseEvent* me)
+    {
+        if (!dialog) {
+            return;
+        }
+        const quint64 stamp = me->timestamp();
+        if (stamp == m_stamp && type == m_type && me->globalPosition() == m_last) {
+            return;
+        }
+        m_stamp = stamp;
+        m_type = type;
+
+        if (type == QEvent::MouseButtonPress) {
+            //! Qt's press delay sends the same press again later (QFlickGesture's PressDelayHandler): not a new finger
+            if (stamp == m_pressStamp) {
+                return;
+            }
+            m_pressStamp = stamp;
+            m_inner = nullptr;
+            m_outer = nullptr;
+            m_last = me->globalPosition();
+            m_rest = 0;
+            if (me->button() != Qt::LeftButton || me->buttons() != Qt::LeftButton) {
+                return;
+            }
+            QScrollArea* outer = scrollAreaOf(dialog);
+            if (!outer || outer->verticalScrollBar()->maximum() <= 0) {
+                return;
+            }
+            for (QWidget* w = QApplication::widgetAt(me->globalPosition().toPoint()); w && w != outer; w = w->parentWidget()) {
+                auto* area = qobject_cast<QAbstractScrollArea*>(w->parentWidget());
+                if (area && area != outer && area->viewport() == w && area->property(FINGER).toBool()
+                    && QScroller::hasScroller(w) && outer->isAncestorOf(area)) {
+                    m_inner = area;
+                    m_outer = outer;
+                    break;
+                }
+            }
+            return;
+        }
+
+        if (type == QEvent::MouseButtonRelease) {
+            m_inner = nullptr;
+            m_outer = nullptr;
+            return;
+        }
+
+        //! a move
+        const QPointF now = me->globalPosition();
+        const qreal dy = now.y() - m_last.y();
+        m_last = now;
+        if (!m_inner || !m_outer || !(me->buttons() & Qt::LeftButton) || dy == 0
+            || QScroller::scroller(m_inner->viewport())->state() != QScroller::Dragging) {
+            return;
+        }
+        QScrollBar* inner = m_inner->verticalScrollBar();
+        QScrollBar* outer = m_outer->verticalScrollBar();
+        const bool pushesDown = dy < 0 && inner->value() >= inner->maximum() && outer->value() < outer->maximum();
+        const bool pushesUp = dy > 0 && inner->value() <= inner->minimum() && outer->value() > outer->minimum();
+        if (!pushesDown && !pushesUp) {
+            m_rest = 0;
+            return;
+        }
+        m_rest -= dy;
+        const int step = int(m_rest);
+        if (step != 0) {
+            m_rest -= step;
+            outer->setValue(outer->value() + step);
+            if (!m_chainLogged) {
+                m_chainLogged = true;
+                LOGI() << "a list at its end moves the dialog's content on: " << m_inner->metaObject()->className() << " "
+                       << m_inner->objectName().toStdString();
+            }
+        }
+    }
+
+    int m_moves = 0;
+    quint64 m_stamp = 0;
+    quint64 m_pressStamp = 0;
+    QEvent::Type m_type = QEvent::None;
+    QPointF m_last;
+    qreal m_rest = 0;
+    QPointer<QAbstractScrollArea> m_inner;
+    QPointer<QAbstractScrollArea> m_outer;
+    bool m_chainLogged = false;
+};
+}
+
+static void traceFingersOn(QWidget* dialog)
+{
+    static Qt::GestureType type = Qt::GestureType(0);
+    if (!type) {
+        type = QGestureRecognizer::registerRecognizer(new FingerTracer());
+    }
+    if (!dialog->property("webFingerTraced").toBool()) {
+        dialog->setProperty("webFingerTraced", true);
+        dialog->grabGesture(type);
+    }
+}
+
+//! Lote G: the native windows a Qt Quick part of a page makes (QWidget::createWindowContainer inside a scroll area:
+//! the container and every widget above it, QWindowContainerPrivate::updateUsesNativeWidgets) are made when the dialog
+//! is laid out, not when the page is first shown. Made then, under a finger, they broke that finger's stroke: a slow
+//! slide on Style's list, whose held-back press picked a page with a Qt Quick part, lost the list (Qt's widget with
+//! the button down was reset) and ended as a pick of that page. Only where Qt would make them anyway (inside a scroll
+//! area), on a touch screen.
+static void makeContainersNative(QDialog* dialog)
+{
+    int made = 0;
+    for (QWidget* w : dialog->findChildren<QWidget*>()) {
+        if (!w->inherits("QWindowContainer") || w->internalWinId() || w->testAttribute(Qt::WA_DontCreateNativeAncestors)) {
+            continue;
+        }
+        bool inArea = false;
+        for (QWidget* p = w->parentWidget(); p && !inArea; p = p->parentWidget()) {
+            inArea = qobject_cast<QAbstractScrollArea*>(p) != nullptr;
+        }
+        if (inArea) {
+            w->winId();
+            ++made;
+        }
+    }
+    if (made) {
+        LOGI() << "a dialog's Qt Quick parts made native windows when laid out: " << dialog->metaObject()->className() << ", " << made;
+    }
+}
+
+static bool s_stopperOff = false;
+
+void WebDialogFit::traceFingers(int what)
+{
+    if (what == 3 || what == 4) {
+        s_fingerTrace = what == 3;
+        LOGI() << "finger trace " << (s_fingerTrace ? "on" : "off");
+    } else if (what == 5) {
+        s_stopperOff = true;
+        LOGI() << "finger trace: stale scrollers no longer stopped";
+    } else if (what == 6) {
+        //! the dialogs' own scroll areas no longer moved by a finger (only their lists)
+        for (QWidget* w : QApplication::topLevelWidgets()) {
+            auto* dialog = qobject_cast<QDialog*>(w);
+            QScrollArea* area = dialog && dialog->isVisible() ? scrollAreaOf(dialog) : nullptr;
+            if (area && QScroller::hasScroller(area->viewport())) {
+                QScroller* scroller = QScroller::scroller(area->viewport());
+                fingerScrollers().removeAll(QPointer<QScroller>(scroller));
+                QScroller::ungrabGesture(area->viewport());
+                LOGI() << "finger trace: the scroll area of " << dialog->metaObject()->className() << " no longer moved by a finger";
+            }
+        }
+    }
+}
+
+namespace {
+//! Lote G: a finger on a list (or another finger's area) inside a dialog's own scroll area moves the list, not the
+//! dialog. Style makes its Qt Quick parts with QWidget::createWindowContainer, which, inside a scroll area, makes the
+//! container and every widget above it native windows (QWindowContainerPrivate::updateUsesNativeWidgets): from the
+//! first such page shown on (Measure numbers), a press on the list reaches the page's native window first (the
+//! splitter's), and Qt's gestures see it there with the widgets above that window only (QGestureManager, a
+//! QWidgetWindow's event goes to its widget): the dialog's scroller, not the list's. Where the dialog's content
+//! scrolls (a page taller or wider than the room), that scroller took the press, held it back (its press delay) and
+//! so ate it: the list never got it, a slide moved the dialog or nothing, and later the tap came back as a pick of the
+//! row under the finger. Measured with the finger trace (parityDumpTargets(3)): the press went to the QSplitter and
+//! the dialog's scroller became "pressed"; with the dialog's scroller off, the list moved again.
+//! So a scroller doesn't start (its QScrollPrepareEvent is refused) where the finger is on an inner finger's area that
+//! can move up and down (or sideways, when the outer one can't move up and down): the inner one takes the finger, as
+//! nested lists do on a phone. Elsewhere (the page's labels and margins) the dialog's content moves as before.
+class InnerScrollerFirst : public QObject
+{
+public:
+    using QObject::QObject;
+
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (event->type() != QEvent::ScrollPrepare || !(QGuiApplication::mouseButtons() & Qt::LeftButton)) {
+            return false;
+        }
+        auto* viewport = qobject_cast<QWidget*>(watched);
+        auto* outer = viewport ? qobject_cast<QAbstractScrollArea*>(viewport->parentWidget()) : nullptr;
+        if (!outer) {
+            return false;
+        }
+        auto* prepare = static_cast<QScrollPrepareEvent*>(event);
+        for (QWidget* w = viewport->childAt(prepare->startPos().toPoint()); w && w != viewport; w = w->parentWidget()) {
+            auto* inner = qobject_cast<QAbstractScrollArea*>(w->parentWidget());
+            if (!inner || inner->viewport() != w || !inner->property(FINGER).toBool()) {
+                continue;
+            }
+            const bool upAndDown = inner->verticalScrollBar()->maximum() > 0;
+            const bool sideways = inner->horizontalScrollBar()->maximum() > 0;
+            if (upAndDown || (sideways && outer->verticalScrollBar()->maximum() == 0)) {
+                if (!m_logged) {
+                    m_logged = true;
+                    LOGI() << "a finger on an inner list moves the list, not the dialog: " << inner->metaObject()->className()
+                           << " " << inner->objectName().toStdString();
+                }
+                prepare->ignore();
+                return true;
+            }
+            break;
+        }
+        return false;
+    }
+
+private:
+    bool m_logged = false;
+};
+}
+
 void WebDialogFit::grabFinger(QAbstractScrollArea* area)
 {
     if (!area || area->property(FINGER).toBool()) {
         return;
     }
     area->setProperty(FINGER, true);
+
+    static InnerScrollerFirst* innerFirst = nullptr;
+    if (!innerFirst) {
+        innerFirst = new InnerScrollerFirst(qApp);
+    }
+    area->viewport()->installEventFilter(innerFirst);
 
     {
         //! a finger moves the content, as in the QML dialogs of items 4a and 4b (a Flickable): a press is held back
@@ -174,7 +516,13 @@ void WebDialogFit::grabFinger(QAbstractScrollArea* area)
             }
             *last = now;
         });
-        QObject::connect(scroller, &QScroller::stateChanged, area, [watch, last, position](QScroller::State state) {
+        QObject::connect(scroller, &QScroller::stateChanged, area, [area, scroller, watch, last, position](QScroller::State state) {
+            //! lote G: when it took this state (StaleScrollerStopper)
+            scroller->setProperty(STATE_AT, fingerClock().elapsed());
+            if (s_fingerTrace) {
+                LOGI() << "finger trace: scroller " << widgetName(area).toStdString() << " -> " << scrollerStateName(state)
+                       << " at " << fingerClock().elapsed();
+            }
             if (state == QScroller::Scrolling) {
                 *last = position();
                 watch->start();
@@ -182,6 +530,108 @@ void WebDialogFit::grabFinger(QAbstractScrollArea* area)
                 watch->stop();
             }
         });
+        fingerScrollers().append(QPointer<QScroller>(scroller));
+    }
+}
+
+static const char* scrollerStateName(QScroller::State state)
+{
+    switch (state) {
+    case QScroller::Inactive: return "inactive";
+    case QScroller::Pressed: return "pressed";
+    case QScroller::Dragging: return "dragging";
+    case QScroller::Scrolling: return "scrolling";
+    }
+    return "?";
+}
+
+namespace {
+//! Lote G: a finger's scroller still "pressed" or "dragging" after its finger lifted is stopped: when the release has
+//! gone through (right after it), and at the next press, before Qt's flick gestures get that press. A tap on Style's
+//! list left the list's scroller "pressed", every time, in Chrome's emulation (the release was eaten at the page's
+//! native window by the dialog's own scroller: see InnerScrollerFirst, which keeps that from happening; this stays as
+//! a safety net). Qt ignores a press in that state (QScroller::handleInput has
+//! nothing for it), so the next slide kept the old press's place and range: it first moved the list back by the
+//! distance from that place, then by the slide. On the Android tablet on its side, after a tap on "Ottavas", every slide
+//! of the check started where the finger had tapped and ended there, and the list stood still. At a press, a state
+//! younger than 150 ms is left alone (the same touch, as a touch and as a mouse press). A scroller left dragging would
+//! be worse: Qt's active scrollers "always have priority" (QFlickGestureRecognizer::recognize), so no other scroller
+//! under it would start. An application filter: a filter on each dialog's window got none of these events.
+class StaleScrollerStopper : public QObject
+{
+public:
+    using QObject::QObject;
+
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        const QEvent::Type type = event->type();
+        if (s_fingerTrace && (type == QEvent::TouchBegin || type == QEvent::TouchEnd || type == QEvent::TouchCancel
+                              || type == QEvent::MouseButtonPress || type == QEvent::MouseButtonRelease)) {
+            LOGI() << "finger trace: delivered " << int(type) << " to " << widgetName(qobject_cast<QWidget*>(watched)).toStdString()
+                   << (watched->isWidgetType() ? "" : watched->metaObject()->className()) << " at " << fingerClock().elapsed();
+        }
+        //! a touch's beginning only: Qt's own press delay (QFlickGesture's PressDelayHandler) sends the held-back mouse
+        //! press again a moment later, in the same touch, and a stop then (build loteG3, which watched mouse presses
+        //! too) ended the scroller in the middle of a slow slide and let the row under the finger be picked
+        if (type == QEvent::TouchBegin) {
+            if (!m_seen) {
+                m_seen = true;
+                LOGI() << "finger scrollers: stale states are stopped at a press and after a release";
+            }
+            stopStale(QScroller::Dragging, 150, "a new press");
+            stopStale(QScroller::Pressed, 150, "a new press");
+        } else if ((type == QEvent::TouchEnd || type == QEvent::MouseButtonRelease) && !m_releasePending) {
+            //! once the release has gone through every receiver
+            m_releasePending = true;
+            QTimer::singleShot(0, this, [this]() {
+                m_releasePending = false;
+                stopStale(QScroller::Pressed, 0, "a release");
+            });
+        }
+        return false;
+    }
+
+private:
+    void stopStale(QScroller::State stale, qint64 minAge, const char* when)
+    {
+        if (s_stopperOff) {
+            return;
+        }
+        const qint64 now = fingerClock().elapsed();
+        QList<QPointer<QScroller> >& scrollers = fingerScrollers();
+        scrollers.removeAll(QPointer<QScroller>());
+        for (const QPointer<QScroller>& scroller : std::as_const(scrollers)) {
+            if (scroller->state() != stale) {
+                continue;
+            }
+            const QVariant at = scroller->property(STATE_AT);
+            if (!at.isValid() || now - at.toLongLong() < minAge) {
+                continue;
+            }
+            const QObject* area = scroller->target() ? scroller->target()->parent() : nullptr;
+            ++m_stopped;
+            //! one line for the first few, then one in fifty (a tap leaves one each time)
+            if (m_stopped <= 5 || m_stopped % 50 == 0 || s_fingerTrace) {
+                LOGI() << "a finger's scroller still " << scrollerStateName(stale) << " after " << when << ", stopped ("
+                       << m_stopped << " so far): " << (area ? area->metaObject()->className() : "") << " "
+                       << (area ? area->objectName().toStdString() : std::string());
+            }
+            scroller->stop();
+        }
+    }
+
+    bool m_seen = false;
+    bool m_releasePending = false;
+    int m_stopped = 0;
+};
+}
+
+static void stopStaleScrollers()
+{
+    static StaleScrollerStopper* stopper = nullptr;
+    if (!stopper) {
+        stopper = new StaleScrollerStopper(qApp);
+        qApp->installEventFilter(stopper);
     }
 }
 
@@ -252,6 +702,12 @@ static void logLayout(QDialog* dialog)
     entry["rect"] = globalRect(dialog);
     entry["sideways"] = area->horizontalScrollBar()->maximum();
     entry["upAndDown"] = area->verticalScrollBar()->maximum();
+    //! lote G: where a finger's scrollers are (a scroller left dragging kept every other one from starting)
+    if (QScroller::hasScroller(area->viewport())) {
+        entry["scroller"] = QString::fromLatin1(scrollerStateName(QScroller::scroller(area->viewport())->state()));
+    }
+    entry["activeScrollers"] = int(QScroller::activeScrollers().size());
+    entry["fingerScrollers"] = int(fingerScrollers().size());
 
     if (const PageList p = pageListOf(dialog)) {
         QJsonObject list;
@@ -273,6 +729,10 @@ static void logLayout(QDialog* dialog)
         list["currentRow"] = p.list->currentIndex().row();
         list["scroll"] = p.list->verticalScrollBar()->value();
         list["scrollMax"] = p.list->verticalScrollBar()->maximum();
+        list["sideways"] = p.list->horizontalScrollBar()->maximum();
+        if (QScroller::hasScroller(p.list->viewport())) {
+            list["scroller"] = QString::fromLatin1(scrollerStateName(QScroller::scroller(p.list->viewport())->state()));
+        }
         entry["list"] = list;
 
         QJsonObject page;
@@ -469,6 +929,58 @@ static void makePageBar(QDialog* dialog, const PageList& p)
             logLayoutSoon(guard);
         }
     });
+}
+
+namespace {
+//! Lote G: a list of pages whose rows stay as wide as the list (WebTouchTargets' row delegate, "webFitRows"): laid out
+//! again when its width changes, which a list view does by itself only when its height changes (QListView::resizeEvent,
+//! in its default flow, top to bottom)
+class FitRowsWatcher : public QObject
+{
+public:
+    explicit FitRowsWatcher(QListView* list)
+        : QObject(list), m_list(list)
+    {
+        list->viewport()->installEventFilter(this);
+    }
+
+    bool eventFilter(QObject*, QEvent* event) override
+    {
+        if (event->type() != QEvent::Resize || m_pending) {
+            return false;
+        }
+        const auto* resize = static_cast<const QResizeEvent*>(event);
+        if (resize->size().width() == resize->oldSize().width()) {
+            return false;
+        }
+        m_pending = true;
+        QTimer::singleShot(0, this, [this]() {
+            m_pending = false;
+            static_cast<QAbstractItemView*>(m_list)->doItemsLayout();
+        });
+        return false;
+    }
+
+private:
+    QListView* m_list = nullptr;
+    bool m_pending = false;
+};
+}
+
+//! The list of pages never moves sideways: its rows as wide as it, a longer name cut with an ellipsis (lote G). On the
+//! Android tablet on its side a wide page (Ottavas) squeezed the list to 104 logical px with rows of 207, and the list
+//! got a scroll of its own sideways
+static void fitRowsToList(QAbstractItemView* view)
+{
+    auto* list = qobject_cast<QListView*>(view);
+    if (!list || list->property("webFitRows").toBool()) {
+        return;
+    }
+    list->setProperty("webFitRows", true);
+    list->setTextElideMode(Qt::ElideRight);
+    list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    new FitRowsWatcher(list);
+    static_cast<QAbstractItemView*>(list)->doItemsLayout();
 }
 
 //! The page asks only for its own minimum, not for its preferred size (Style: EditStyle::adjustPagesStackSize) nor
@@ -734,6 +1246,7 @@ static void arrange(QDialog* dialog, int roomWidth, bool justShown)
         if (first) {
             fitStackToPage(p.stack);
             makePageBar(dialog, p);
+            fitRowsToList(p.list);
         }
         //! the rows end in an arrow where a tap opens a page (WebTouchTargets' row delegate)
         p.list->setProperty("webDrillDown", narrow);
@@ -790,6 +1303,10 @@ void WebDialogFit::fit(QDialog* dialog)
 
     //! lote D: on a touch screen, its lists move with a finger (nothing on a desktop screen)
     WebTouchTargets::touchLists(dialog);
+    if (isTouchScreen()) {
+        stopStaleScrollers();
+        traceFingersOn(dialog);
+    }
 
     //! Qt's frame (the title bar, drawn in the page) is measured from the page (QWasmWindow::frameMargins): only
     //! once the window is shown, which is why this waits for the event loop after the show
@@ -840,6 +1357,7 @@ void WebDialogFit::fit(QDialog* dialog)
     dialog->setProperty(JUST_SHOWN, false);
     if (area && isTouchScreen()) {
         arrange(dialog, room.width(), justShown);
+        makeContainersNative(dialog);
     }
 
     const QRect frameRect = dialog->frameGeometry();

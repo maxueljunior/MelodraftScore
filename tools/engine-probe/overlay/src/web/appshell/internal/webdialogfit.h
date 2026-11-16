@@ -63,6 +63,10 @@ public:
     //! The page's checks (keys/widget-dialogs-check.mjs): where the parts of each shown dialog laid out for a touch
     //! screen are, logged as JSON ("widget dialog layout: {...}"), in the screen's logical px
     static void logLayouts();
+
+    //! Lote G, for the page's probes: every finger's press, move and release on a widget dialog, logged ("finger
+    //! trace:"), with where it goes and the finger's scrollers' states
+    static void traceFingers(int what);
 };
 }
 

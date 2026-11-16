@@ -13,6 +13,8 @@
 //     open with no menu; a press and hold on Mute leaves the mixer open, no menu, Mute as it was;
 //   - a tap on the first channel's sound and on its empty effect opens the list of sounds or effects (where the
 //     mixer is lower than its content, a finger first moves it to its top), and a slide on the pan knob moves the pan;
+//   - lote G: a tap on the section titles at the mixer's left and on the gap between the first two channels leaves the
+//     mixer open, and, with the list of sounds open, the same taps close the list and leave the mixer open;
 //   - the mixer tab's menu, View > Volume shows the volume's number fields, each at least 44 px.
 // On the desktop the sizes are the tag's (the table is for comparing them with a run on the build before), and the
 // mouse is put over the first sound for a screenshot.
@@ -436,6 +438,63 @@ for (const name of devices) {
       await s.targets();
       if (s.windows.length > before) await s.page.keyboard.press('Escape');
       await s.page.waitForTimeout(600);
+    }
+
+    // Lote G: a tap where no control of the mixer takes it (the section titles at its left, the gap between the first
+    // channel's Solo and the second channel's Mute) leaves the mixer open; with the list of sounds open, the same taps
+    // close the list and leave the mixer open (both went through to the dimmed score under the drawer, which closed it)
+    {
+      const its = mixerControls(await s.targets());
+      const toggles = its.filter((c) => c.what === 'FlatToggleButton (MouseArea)').sort(byX);
+      const [top, bottom] = await area();
+      const points = [['the section titles', [titleX, Math.round((top + bottom) / 2)]]];
+      // on the tablets on their side the mixer may be scrolled past Mute and Solo: then the gap between the first two
+      // channels' sound buttons
+      const soundRow = its.filter((c) => c.what === 'FlatButton (MouseArea)' && !c.label);
+      const soundTop = Math.min(...soundRow.map((c) => Math.round(c.cssHit[1])));
+      const sounds = soundRow.filter((c) => Math.round(c.cssHit[1]) === soundTop).sort(byX);
+      // the first gap along the row (a sound's name and its arrow touch each other)
+      const gapAt = sounds.findIndex((c, i) => i + 1 < sounds.length && sounds[i + 1].cssHit[0] > c.cssHit[0] + c.cssHit[2] + 2);
+      if (toggles.length >= 3 && toggles[2].cssHit[0] > toggles[1].cssHit[0] + toggles[1].cssHit[2] + 2) {
+        points.push(['the gap between two channels', [Math.round((toggles[1].cssHit[0] + toggles[1].cssHit[2] + toggles[2].cssHit[0]) / 2),
+          Math.round(center(toggles[1].cssHit)[1])]]);
+      } else if (gapAt >= 0) {
+        const [a, b] = [sounds[gapAt], sounds[gapAt + 1]];
+        points.push(['the gap between two channels', [Math.round((a.cssHit[0] + a.cssHit[2] + b.cssHit[0]) / 2), Math.round(center(a.cssHit)[1])]]);
+      } else {
+        check(name, 'a gap between the first two channels found', false, toggles.map((c) => JSON.stringify(c.cssHit)).join(' '));
+      }
+      for (const [where, point] of points) {
+        await s.tap(point, 1200);
+        await s.targets();
+        const open = await mixerOpen();
+        await s.shot(`empty-tap-${where.split(' ').pop()}`);
+        check(name, `a tap on ${where} leaves the mixer open, no menu`, open && s.popups.length === 0,
+          `at ${point.join(',')}: open ${open}, popups ${s.popups.length}`);
+        if (!open) await s.dispatch('toggle-mixer', 3000);
+      }
+      for (const [where, point] of points) {
+        const buttons = mixerControls(await s.targets()).filter((c) => c.what === 'FlatButton (MouseArea)' && !c.label);
+        const firstRow = Math.min(...buttons.map((c) => Math.round(c.cssHit[1])));
+        const sound = buttons.filter((c) => Math.round(c.cssHit[1]) === firstRow).sort(byX)[0];
+        if (!sound) {
+          check(name, 'the first channel\'s sound button found', false);
+          break;
+        }
+        await s.tap(center(sound.cssShown), 2000);
+        await s.targets();
+        const listed = s.windows.filter((w) => !w.main).length;
+        await s.tap(point, 1500);
+        await s.targets();
+        const open = await mixerOpen();
+        const left = s.windows.filter((w) => !w.main).length;
+        await s.shot(`list-tap-${where.split(' ').pop()}`);
+        check(name, `with the list of sounds open, a tap on ${where} closes the list and leaves the mixer open`,
+          listed > 0 && left === 0 && open, `list windows ${listed} → ${left}, mixer open ${open}`);
+        if (left) await s.page.keyboard.press('Escape');
+        if (!open) await s.dispatch('toggle-mixer', 3000);
+        await s.page.waitForTimeout(600);
+      }
     }
 
     // The volume's number fields, a section the tag hides at first: shown by a tap on the mixer tab's menu (···), View,
