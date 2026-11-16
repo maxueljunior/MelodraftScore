@@ -36,6 +36,12 @@ export function stickerNoteParts(note: string): string[] {
   return note.split(/(\s*[·・]\s*)/);
 }
 
+/** A text in pieces around "GPL-3.0" and "MuseScore Studio 4.7.6", which sit at the odd indexes: those two never
+ *  break across a line ("GPL- / 3.0" reads as two words). */
+export function unbreakableParts(text: string): string[] {
+  return text.split(/(GPL-3\.0|MuseScore Studio 4\.7\.6)/);
+}
+
 /** getStaticPaths for a page under src/pages/[...locale]/: one route per language. */
 export function localeStaticPaths() {
   return LOCALES.map((locale) => ({

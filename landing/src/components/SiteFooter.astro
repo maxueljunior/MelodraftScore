@@ -1,6 +1,7 @@
 ---
 // The bottom of the back cover: catalogue number, the required notices (free, where it comes from, the license,
 // not affiliated, whose name MuseScore is), the links and the languages.
+import NoBreak from './NoBreak.astro';
 import { GA_ID, GPL_URL, SOURCE_URL } from '../config';
 import { LANG_TAGS, LOCALES, languageTarget, localePath, t, type Locale, type SitePage } from '../i18n';
 
@@ -18,7 +19,7 @@ const dict = t(locale);
     <p class="site-footer__cat" aria-hidden="true">NTV 4.7.6</p>
     <div class="site-footer__legal">
       <p class="site-footer__free">{dict.footer.free}</p>
-      <p>{dict.footer.origin}</p>
+      <p><NoBreak text={dict.footer.origin} /></p>
       <p>{dict.footer.affiliation}</p>
       <p class="site-footer__fine">{dict.footer.trademark}</p>
     </div>

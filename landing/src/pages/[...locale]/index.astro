@@ -5,6 +5,7 @@
 import { Picture, getImage } from 'astro:assets';
 import Base from '../../layouts/Base.astro';
 import SiteNav from '../../components/SiteNav.astro';
+import NoBreak from '../../components/NoBreak.astro';
 import { APP_URL, SOURCE_URL } from '../../config';
 import { localePath, localeStaticPaths, stickerNoteParts, t, type Locale } from '../../i18n';
 import appScore from '../../assets/proof/app-score.png';
@@ -33,8 +34,6 @@ const engraving = engravingRaw.replace(/<\?xml[^>]*>\s*/, '').replace(/<!--[\s\S
 const posters = await Promise.all(
   [800, 1200, 1600].map(async (width) => `${(await getImage({ src: playbackPoster, width, format: 'webp' })).src} ${width}`),
 );
-// The license and the version are names: a narrow line must not break them at a hyphen or a dot.
-const unbreakable = (text: string) => text.split(/(GPL-3\.0|MuseScore Studio 4\.7\.6)/);
 // The sticker's small line breaks only at its dot: "sign-up" (and each translation's phrase) stays whole on its line.
 const stickerNote = stickerNoteParts(dict.cta.stickerNote);
 ---
@@ -147,7 +146,7 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
               <span class="cover__tag">{home.heading}</span>
             </h1>
             <p class="cover__origin">
-              {unbreakable(home.origin).map((part, i) => (i % 2 ? <span class="nowrap">{part}</span> : part))}
+              <NoBreak text={home.origin} />
             </p>
           </div>
           <!-- What the jacket's opening edge reads like once the app is out: a spine. -->
@@ -227,7 +226,7 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
           <h2 class="notes__heading" id="notes-heading">{home.notes.heading}</h2>
           <div class="notes__body">
             {/* What the browser leaves out follows the "whole program" paragraph it qualifies. */}
-            {home.notes.body.map((paragraph, i) => (i === 0 ? [<p>{paragraph}</p>, <p>{home.notes.absent}</p>] : <p>{paragraph}</p>))}
+            {home.notes.body.map((paragraph, i) => (i === 0 ? [<p><NoBreak text={paragraph} /></p>, <p>{home.notes.absent}</p>] : <p><NoBreak text={paragraph} /></p>))}
             <ul class="notes__links">
               <li><a href={SOURCE_URL}>{home.notes.source}</a></li>
               <li><a href={localePath(locale, 'openSource')}>{home.notes.more}</a></li>
@@ -634,10 +633,6 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     color: var(--on-teal-soft);
   }
 
-  .nowrap {
-    white-space: nowrap;
-  }
-
   /* As the jacket slides aside, the lines it would cut mid-word fade out and the spine prints in. */
   .cover__tag,
   .cover__origin,
@@ -696,9 +691,12 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     cursor: grab;
   }
 
+  /* Half of the ring lies on the teal jacket, half on the paper: yellow outside, an ink ring inside it, so one of
+     the two stands out on either. */
   .notch:focus-visible {
     outline: 3px solid var(--yellow);
     outline-offset: -3px;
+    box-shadow: inset 0 0 0 6px var(--ink);
   }
 
   /* ---------- The sticker: the primary action ----------
@@ -1557,16 +1555,21 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     color: var(--teal);
   }
 
+  /* Two real columns where the body is wide enough for two of ~15em (about 45 characters a line, a sleeve's
+     narrow measure); below that, one column, whose width the card already keeps near 66 characters. */
   .notes__body {
-    columns: 2 22em;
+    columns: 2 15em;
     column-gap: clamp(28px, 3.4vw, 52px);
     font-size: 17px;
     line-height: 1.55;
   }
 
+  /* A paragraph may run on into the next column, as prose does on a sleeve, so the two columns end level; never
+     with a single line left behind or carried over. */
   .notes__body p {
     margin-bottom: 1em;
-    break-inside: avoid;
+    orphans: 2;
+    widows: 2;
   }
 
   .notes__links {

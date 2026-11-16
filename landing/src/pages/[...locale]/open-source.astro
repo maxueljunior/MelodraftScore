@@ -3,6 +3,7 @@
 // (teal spine, cream card, black and teal ink), set for reading: what is free, where it comes from, the
 // complete source code, that the project is independent, and whose name MuseScore is.
 import Base from '../../layouts/Base.astro';
+import NoBreak from '../../components/NoBreak.astro';
 import '../../styles/insert.css';
 import { APP_URL, GPL_URL, SOURCE_URL } from '../../config';
 import { localeStaticPaths, stickerNoteParts, t, type Locale } from '../../i18n';
@@ -35,7 +36,7 @@ const os = dict.openSource;
             <div><dt>{os.facts.price}</dt><dd>{os.facts.priceValue}</dd></div>
             <div><dt>{os.facts.signUp}</dt><dd>{os.facts.signUpValue}</dd></div>
             <div><dt>{os.facts.license}</dt><dd>GPL-3.0</dd></div>
-            <div><dt>{os.facts.builtFrom}</dt><dd>MuseScore Studio 4.7.6</dd></div>
+            <div><dt>{os.facts.builtFrom}</dt><dd class="nowrap">MuseScore Studio 4.7.6</dd></div>
           </dl>
         </header>
 
@@ -50,7 +51,7 @@ const os = dict.openSource;
           <h2 class="entry__heading" id="os-origin">{os.origin.heading}</h2>
           <div class="entry__body">
             {/* What the browser leaves out follows the paragraph that says the program runs in a browser tab. */}
-            {os.origin.body.map((p, i) => (i === 0 ? [<p>{p}</p>, <p>{os.origin.absent}</p>] : <p>{p}</p>))}
+            {os.origin.body.map((p, i) => (i === 0 ? [<p><NoBreak text={p} /></p>, <p>{os.origin.absent}</p>] : <p><NoBreak text={p} /></p>))}
             <p>
               <a class="entry__link" href={GPL_URL} hreflang="en">{os.license}</a>
             </p>
@@ -62,7 +63,7 @@ const os = dict.openSource;
           <div class="entry__body">
             <p>{os.source.intro}</p>
             <ul class="contents">
-              {os.source.items.map((item) => <li>{item}</li>)}
+              {os.source.items.map((item) => <li><NoBreak text={item} /></li>)}
             </ul>
             <p class="source-link">
               <a href={SOURCE_URL}>

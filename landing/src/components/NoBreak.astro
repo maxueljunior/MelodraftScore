@@ -1,0 +1,12 @@
+---
+// A text whose "GPL-3.0" and "MuseScore Studio 4.7.6" never break across a line (the .nowrap class is global).
+import { unbreakableParts } from '../i18n';
+
+interface Props {
+  text: string;
+}
+
+const { text } = Astro.props;
+---
+
+{unbreakableParts(text).map((part, i) => (i % 2 ? <span class="nowrap">{part}</span> : part))}

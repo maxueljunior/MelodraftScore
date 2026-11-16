@@ -27,7 +27,22 @@
    Sans W9, Noto Sans CJK Black) come first; Windows stops at Yu Gothic Bold. */
 :lang(ja) {
   --font: 'Archivo Variable', 'Archivo', 'Hiragino Sans', 'Noto Sans JP', 'Noto Sans CJK JP', 'Hiragino Kaku Gothic ProN',
-    'Yu Gothic', YuGothic, Meiryo, sans-serif;
+    'Notavia Yu Gothic', 'Yu Gothic', YuGothic, Meiryo, sans-serif;
+}
+
+/* Windows: "Yu Gothic" at the regular weight is the thin, grey Regular face beside Archivo; the running text takes
+   its Medium face instead. From 600 up it is the Bold face, as before (the headings the user accepted in 2026-11-15).
+   Only faces already on the visitor's computer (local()); where there is no Yu Gothic, this family is skipped. */
+@font-face {
+  font-family: 'Notavia Yu Gothic';
+  src: local('Yu Gothic Medium'), local('YuGothic-Medium');
+  font-weight: 1 500;
+}
+
+@font-face {
+  font-family: 'Notavia Yu Gothic';
+  src: local('Yu Gothic Bold'), local('YuGothic-Bold');
+  font-weight: 600 1000;
 }
 
 :lang(zh) {
@@ -50,7 +65,7 @@ html:is(:lang(ja), :lang(zh))
 }
 
 /* Japanese display lines break between phrases, never inside a word such as オープンソース (or 音源 in the download note). */
-:lang(ja) :is(h1, h2, h3, .cover__tag, .compat__plays, .compat__note, .os-head__lead, .jb-head__intro, .track__title, .site-footer__free) {
+:lang(ja) :is(h1, h2, h3, .cover__tag, .compat__plays, .compat__note, .os-head__lead, .jb-head__intro, .track__title, .site-footer__free, .way__detail) {
   word-break: auto-phrase;
 }
 
@@ -140,6 +155,11 @@ a {
   clip: rect(0 0 0 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* "GPL-3.0" and "MuseScore Studio 4.7.6" stay whole on their line (components/NoBreak.astro). */
+.nowrap {
+  white-space: nowrap;
 }
 
 .skip {

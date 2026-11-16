@@ -54,7 +54,8 @@ function load(path) {
   const body = html.replace(/<head>[\s\S]*?<\/head>/i, '').replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '');
   return {
     html,
-    text: norm(decode(body.replace(/<[^>]+>/g, ' '))),
+    // A <span> is inline (the unbreakable "GPL-3.0" and "MuseScore Studio 4.7.6"): it leaves no space behind.
+    text: norm(decode(body.replace(/<\/?span\b[^>]*>/gi, '').replace(/<[^>]+>/g, ' '))),
     hrefs: [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/gi)].map((m) => decode(m[1])),
     title: decode((html.match(/<title>([^<]*)<\/title>/i) || [])[1] || ''),
     images: [...html.matchAll(/<(?:img|source)\b[^>]*\b(?:src|srcset)="([^"]*)"/gi)].map((m) => m[1]),

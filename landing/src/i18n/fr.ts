@@ -20,7 +20,7 @@ export default {
     note: 'Gratuit · sans inscription',
     stickerVerb: 'Ouvrir',
     stickerName: 'Notavia',
-    stickerNote: 'gratuit · sans compte',
+    stickerNote: 'gratuit · sans inscription',
   },
   home: {
     title: 'Notavia : éditeur de partitions dans le navigateur, gratuit',
