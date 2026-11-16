@@ -44,6 +44,12 @@ void playbackPump();
 //! The state as JSON, for the page: status, position, measure and beat, tempo, and where the cursor is.
 std::string playbackState(mu::engraving::MasterScore* score);
 
+//! The notes the score plays and the articulation profiles as read, as JSON, for tools/leve/check-playback.mjs.
+std::string playbackDump(mu::engraving::MasterScore* score);
+
+//! Where the playback cursor is at a tick, as JSON ({"cursor": {...}}, or {} when it has no place), for the tools.
+std::string playbackCursor(mu::engraving::MasterScore* score, int tick);
+
 //! The data files playing reads (the articulation profiles), as paths under /res.
 std::string playbackFiles();
 }

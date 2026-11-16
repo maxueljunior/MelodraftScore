@@ -67,9 +67,12 @@ export function midiNotes(bytes) {
       else status = running;
       if (status === 0xff) {
         pos += 1;
-        pos += vlq();
+        // (the length is read first: "pos += vlq()" would add it to where the length itself began)
+        const length = vlq();
+        pos += length;
       } else if (status === 0xf0 || status === 0xf7) {
-        pos += vlq();
+        const length = vlq();
+        pos += length;
       } else {
         running = status;
         const kind = status & 0xf0;

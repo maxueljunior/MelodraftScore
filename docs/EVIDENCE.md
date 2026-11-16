@@ -3497,3 +3497,39 @@ So nothing read at start can wait without changing MuseScore's code: deferring t
 | Page process with `triumph` | 193 MB (187 after GC) | 197 MB (192 after GC) |
 
 The bytes do not change; on a slow network the score's files no longer come one after the other. `triumph` needs 2.13 MB, about 2.1 s at 1.01 MB/s, so 3.3 s is near what the line allows; `FreeSerif.ttf` alone is 1.42 MB of it (new item L2f). The engine is 4.4 KB bigger with Brotli (2,189,099 to 2,193,524 bytes; `leve_wanted_files`).
+
+### Playing (2026-11-16, item L5)
+
+**How the two pieces are linked [source][run].** The audio engine is the prototype's `MuseAudio.js`, unchanged: `tools/leve/setup.sh` (step 7) builds `src/web/audioengine` of v4.7.6 with the prototype's overlay copied over a second checkout (`.cache/leve/ms-audio`), with the same Emscripten 4.0.7 and the overlay's own `CMakeLists.txt`. It needs no Qt (`NO_QT_SUPPORT`), so the light version's toolchain builds it as it is: 3,814,010 bytes, 1,118,180 with Brotli, export encoders included. The page runs it in an `AudioWorklet` with the prototype's `distr/audio_worklet_processor.js`, also unchanged, and does around them what `audiodriver.js` and the sound font part of `muimpl.js` do (`leve/src/audio.ts`).
+
+The light engine holds the other side of MuseScore's audio module, as the app does: `Playback` and `Player` (`src/framework/audio/main/internal`) over `WebRpcChannel`, compiled from the same source. The messages are MuseScore's own (`EngineInit`, `AddSequence`, `AddTrackWithPlaybackData` with its two streams, `PrepareToPlay`, `Play`, `Pause`, `Seek`, the position and status streams), packed by the same `rpcpacker.h` on both sides. They travel on a `MessageChannel`: one port goes to the worklet (`INITIALIZE_DRIVER`), the other to the engine's worker, so the page is not in the path. The notes come from `PlaybackModel` (`src/engraving/playback`, now built into the engine with `MUE_BUILD_ENGRAVING_PLAYBACK`).
+
+Three classes of the desktop app live in modules that need Qt and are followed, function by function, in `tools/leve/engine/leveplayback.cpp`: `PlaybackController` (sequence, tracks, aux tracks, play, pause, resume, rewind, the stop at the end, the tempo multiplier), `NotationPlayback` (the model's settings, total time, seconds to ticks through the repeat list) and `PlaybackCursor::resolveCursorRectByTick`. `ArticulationProfilesRepository` reads its JSON with Qt; `levearticulationprofiles.cpp` reads the same files with `muse::JsonDocument`. MuseScore's classes count on an event loop for their promises; the worker calls `leve_play_pump` (`async::processMessages`) after each message.
+
+**Compared [run]** (`node tools/leve/check-playback.mjs`):
+
+| What | Against | Result |
+|---|---|---|
+| The 5 articulation profiles as the engine holds them | the JSON files, read in Node | the same: 306 patterns, 364 segments, every number |
+| Notes sent to the audio engine, `playback/tempo.mscz` (120, 60 and 180 bpm) | `tests/fixtures/midi/tempo.mid`, exported by the desktop app | 24 notes, each with the MIDI note's pitch and start tick |
+| The same, `playback/mixer.mscz` (two instruments) | `tests/fixtures/midi/mixer.mid` | 20 notes, the same pitch and start tick |
+
+Lengths are not compared one to one: the MIDI export and the playback events shorten notes by different rules inside MuseScore. Each event's nominal length is the written one; the sounding length is 95% of it for the piano and 99% for the strings, the "Standard" pattern of each profile. Not compared: the sound itself against a recording of the desktop app, and the cursor's place against the app's (item L5e); the tracks' parameters are those of a project with no `audiosettings.json` (item L5b).
+
+**Measured [run]** (`measure-app.mjs --play`, `triumph.mscz`, headless Chromium, Brotli):
+
+| | Before L5 | After, not playing | After 5 s of playing |
+|---|---|---|---|
+| Downloaded | 5.62 MB | 5.80 MB | + 52.41 MB |
+| Engine `.wasm` | 2.19 MB | 2.37 MB | |
+| Audio engine | | 0 | 1.12 MB |
+| Sound font (`MS Basic.sf3`, not compressed again) | | 0 | 51.28 MB |
+| Articulation profiles (1.38 MB of JSON) | | 0 | 6 KB |
+| Page process, after GC | 197 MB | 197 MB | 426 MB |
+| Engine heap | 28 MB | 29 MB | 29 MB |
+| Click to sound, unthrottled | | | 2.0 s |
+| Click to sound, Fast 4G | | | 54.1 s |
+
+The engine grew 172 KB with Brotli for code that only runs after the first Play (noted in item L4d). The 229 MB of playing are the sound font in the worklet's file system and what FluidSynth keeps of it (item L5d); the prototype's page uses about 700 MB with the same font. The font is kept in Cache Storage under an address with its hash, so a second visit plays without downloading it.
+
+**A defect found on the way.** The cursor first came out 3.3 times too far and too tall: `PlaybackCursor` works in the score's units (1/1200 inch) and the draw commands are at 360 dpi. The rectangle is now scaled by `DrawData::CANVAS_DPI / DPI` and given inside its page; the browser test checks its height (10 staff spaces, 66 px at 100%).

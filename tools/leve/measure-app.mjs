@@ -1,10 +1,12 @@
 // Measures the light version's real page (dist-leve/, from `npm run build:leve`): what it downloads to show a
 // score, and how much memory it uses with the score open.
-//   node tools/leve/measure-app.mjs [score.mscz ...] [--no-brotli] [--fast4g]
+//   node tools/leve/measure-app.mjs [score.mscz ...] [--no-brotli] [--fast4g] [--play]
 // The page is served by serve.mjs with Brotli, as a web host would, and opened in headless Chromium, which
 // opens the score through the page's own file input. Prints one JSON line per score.
 // `--fast4g` slows the network down as Chrome's "Fast 4G" profile (165 ms of latency, 1.01 MB/s down), through the
 // Chrome DevTools Protocol, for the page and for its worker (which downloads the engine and its data).
+// `--play` then presses Play and measures again after 5 seconds of music: what playing downloaded (the audio
+// engine, the sound font, the articulation profiles), how long the first sound took, and the memory while it plays.
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -82,7 +84,39 @@ for (const score of scores) {
   const settledMB = await pageProcessMB(browser);
 
   const sum = (list) => list.reduce((total, s) => total + s.bytes, 0);
-  const sent = server.sent;
+  const sent = server.sent.slice();
+  let play;
+  if (args.includes('--play')) {
+    const pressed = Date.now();
+    await page.locator('#play').click();
+    await page.locator('body[data-play="running"]').waitFor({ timeout: 600000 });
+    const toSoundMs = Date.now() - pressed;
+    // (the first call makes the meter; it hears from then on)
+    await page.evaluate(() => window.leveAudioPeak());
+    let peak = 0;
+    for (let i = 0; i < 10; i += 1) {
+      await page.waitForTimeout(500);
+      peak = Math.max(peak, await page.evaluate(() => window.leveAudioPeak()));
+    }
+    const forPlay = server.sent.slice(sent.length);
+    const of = (test) => MB(sum(forPlay.filter((s) => test(s.path))));
+    const playing = await page.evaluate(() => window.leveStats());
+    const playingMB = await pageProcessMB(browser);
+    await session.send('HeapProfiler.collectGarbage');
+    await page.waitForTimeout(1000);
+    play = {
+      toRunningS: Number((toSoundMs / 1000).toFixed(2)),
+      peakIn5s: Number(peak.toFixed(3)),
+      downloadedMB: MB(sum(forPlay)),
+      audioEngineMB: of((path) => path.startsWith('/audio/')),
+      soundFontMB: of((path) => path.startsWith('/sound/')),
+      dataMB: of((path) => path.startsWith('/res/')),
+      appKB: Number((sum(forPlay.filter((s) => s.path.startsWith('/assets/'))) / 1e3).toFixed(1)),
+      wasmHeapMB: Math.round(playing.wasmHeapBytes / 1e6),
+      pageProcessPrivateMB: playingMB,
+      afterGarbageCollectionMB: await pageProcessMB(browser),
+    };
+  }
   const app = sent.filter((s) => !s.path.startsWith('/engine/') && !s.path.startsWith('/res/'));
   const engine = sent.filter((s) => s.path.startsWith('/engine/'));
   const atStart = sent.slice(0, beforeScore).filter((s) => s.path.startsWith('/res/'));
@@ -108,6 +142,7 @@ for (const score of scores) {
       jsHeapMB,
       pageProcessPrivateMB: processMB,
       afterGarbageCollectionMB: settledMB,
+      ...(play ? { play } : {}),
     }),
   );
   await browser.close();

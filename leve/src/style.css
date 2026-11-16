@@ -466,13 +466,14 @@ input {
 }
 
 /* The playback speed box (MuseScore's "Speed": a number and a slider, 10% to 300%) */
-.speed {
+.pop.speed {
   inset: auto;
   margin: 0;
   width: 300px;
   max-width: calc(100vw - 16px);
   min-width: 0;
   padding: 10px 12px 12px;
+  overflow: visible;
 }
 .speed label {
   display: block;

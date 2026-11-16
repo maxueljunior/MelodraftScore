@@ -16,6 +16,8 @@
 #include "global/modularity/ioc.h"
 #include "global/types/retval.h"
 
+#include "draw/types/drawdata.h"
+
 #include "audio/common/audiosanitizer.h"
 #include "audio/common/audiotypes.h"
 #include "audio/common/audioutils.h"
@@ -91,6 +93,16 @@ AudioOutputParams makeReverbOutputParams()
     return result;
 }
 
+//! The articulation profiles PlaybackModel asks for (in the desktop app, the mpe module registers them at start).
+void registerProfiles()
+{
+    static bool registered = false;
+    if (!registered) {
+        registered = true;
+        modularity::globalIoc()->registerExport<mpe::IArticulationProfilesRepository>(MODULE, new leve::LeveArticulationProfiles());
+    }
+}
+
 class LevePlayback : public async::Asyncable
 {
 public:
@@ -107,7 +119,7 @@ public:
         m_startAudio = std::make_shared<LeveStartAudio>();
         ioc->registerExport<IStartAudioController>(MODULE, m_startAudio);
 
-        ioc->registerExport<mpe::IArticulationProfilesRepository>(MODULE, new leve::LeveArticulationProfiles());
+        registerProfiles();
 
         m_playback = std::make_shared<Playback>(nullptr);
         m_playback->init();
@@ -585,6 +597,7 @@ private:
         leve_play_changed();
     }
 
+public:
     //! PlaybackCursor::resolveCursorRectByTick, with the rectangle given inside its page (the desktop draws all
     //! the pages on one canvas; the web page draws each page on its own).
     static std::string cursorJson(const MasterScore* score, int _tick)
@@ -662,15 +675,19 @@ private:
 
         const double h = y2 + 6 * _spatium;
 
+        //! Inside the page, and in the units of the draw commands (leve_page_json paints at DrawData::CANVAS_DPI;
+        //! the score's own units are 1/DPI inch).
         const Page* page = system->page();
         const PointF origin = page->canvasPos();
+        const double scale = muse::draw::DrawData::CANVAS_DPI / mu::engraving::DPI;
         return ", \"cursor\": {\"page\": " + std::to_string(page->pageNumber())
-               + ", \"x\": " + std::to_string(x - origin.x())
-               + ", \"y\": " + std::to_string(y - origin.y())
-               + ", \"w\": " + std::to_string(w)
-               + ", \"h\": " + std::to_string(h) + "}";
+               + ", \"x\": " + std::to_string((x - origin.x()) * scale)
+               + ", \"y\": " + std::to_string((y - origin.y()) * scale)
+               + ", \"w\": " + std::to_string(w * scale)
+               + ", \"h\": " + std::to_string(h * scale) + "}";
     }
 
+private:
     std::shared_ptr<WebRpcChannel> m_rpcChannel;
     std::shared_ptr<LeveStartAudio> m_startAudio;
     std::shared_ptr<Playback> m_playback;
@@ -758,6 +775,110 @@ std::string leve::playbackState(MasterScore* score)
     //! Before the first "play" there is no audio, but the tempo and the position shown are the score's.
     static const LevePlayback idle;
     return (s_playback ? s_playback : &idle)->state(score);
+}
+
+//! For tools/leve/check-playback.mjs: the notes PlaybackModel makes for the score, as the audio engine gets them
+//! (one list per track; per note its start and length in microseconds, nominal and after the articulations,
+//! the MIDI pitch, the dynamic level and the tick it starts at), and the articulation profiles as they were read.
+std::string leve::playbackDump(MasterScore* score)
+{
+    if (!score) {
+        return "{}";
+    }
+    registerProfiles();
+
+    PlaybackModel model(nullptr);
+    model.setPlayRepeats(true);
+    model.setPlayChordSymbols(true);
+    model.setUseScoreDynamicsForOffstreamPlayback(true);
+    model.setIsMetronomeEnabled(false);
+    model.load(score);
+
+    std::string json = "{\"tracks\": [";
+    bool firstTrack = true;
+    for (const InstrumentTrackId& trackId : model.existingTrackIdSet()) {
+        const mpe::PlaybackData& data = model.resolveTrackPlaybackData(trackId);
+        json += firstTrack ? "" : ", ";
+        firstTrack = false;
+        json += "{\"part\": \"" + std::to_string(trackId.partId.toUint64()) + "\", \"instrument\": \""
+                + trackId.instrumentId.toStdString() + "\", \"setup\": \"" + data.setupData.toString().toStdString()
+                + "\", \"notes\": [";
+        bool firstNote = true;
+        for (const auto& pair : data.originEvents) {
+            for (const mpe::PlaybackEvent& event : pair.second) {
+                if (!std::holds_alternative<mpe::NoteEvent>(event)) {
+                    continue;
+                }
+                const mpe::NoteEvent& note = std::get<mpe::NoteEvent>(event);
+                const mpe::ArrangementContext& a = note.arrangementCtx();
+                const int midiPitch = note.pitchCtx().nominalPitchLevel / mpe::PITCH_LEVEL_STEP + mpe::ZERO_PITCH_LEVEL_MIDI_EQUIVALENT;
+                score->setExpandRepeats(true);
+                const int utick = score->utime2utick(a.nominalTimestamp / 1000000.0);
+                json += firstNote ? "" : ", ";
+                firstNote = false;
+                json += "[" + std::to_string(a.nominalTimestamp) + ", " + std::to_string(a.nominalDuration)
+                        + ", " + std::to_string(a.actualTimestamp) + ", " + std::to_string(a.actualDuration)
+                        + ", " + std::to_string(midiPitch) + ", " + std::to_string(note.expressionCtx().nominalDynamicLevel)
+                        + ", " + std::to_string(utick) + "]";
+            }
+        }
+        json += "]}";
+    }
+    json += "], \"total\": " + std::to_string(score->utick2utime(score->repeatList(true).ticks()) + PLAYBACK_TAIL_SECS);
+
+    json += ", \"profiles\": {";
+    std::shared_ptr<mpe::IArticulationProfilesRepository> repository
+        = modularity::globalIoc()->resolve<mpe::IArticulationProfilesRepository>(MODULE);
+    bool firstProfile = true;
+    for (const std::string& file : LeveArticulationProfiles::files()) {
+        mpe::ArticulationsProfilePtr profile = repository->loadProfile(io::path_t(":/" + file));
+        json += std::string(firstProfile ? "" : ", ") + "\"" + file + "\": {";
+        firstProfile = false;
+        if (profile) {
+            //! In the order of the types, so the same text comes out every time.
+            std::map<int, const mpe::ArticulationPattern*> patterns;
+            for (const auto& pair : profile->data()) {
+                patterns[static_cast<int>(pair.first)] = &pair.second;
+            }
+            bool firstPattern = true;
+            for (const auto& [type, pattern] : patterns) {
+                json += std::string(firstPattern ? "" : ", ") + "\"" + std::to_string(type) + "\": [";
+                firstPattern = false;
+                bool firstSegment = true;
+                for (const auto& [position, segment] : *pattern) {
+                    json += std::string(firstSegment ? "" : ", ") + "[" + std::to_string(position)
+                            + ", " + std::to_string(segment.arrangementPattern.durationFactor)
+                            + ", " + std::to_string(segment.arrangementPattern.timestampOffset) + ", [";
+                    firstSegment = false;
+                    bool first = true;
+                    for (const auto& [at, value] : segment.pitchPattern.pitchOffsetMap) {
+                        json += std::string(first ? "" : ", ") + std::to_string(at) + ", " + std::to_string(value);
+                        first = false;
+                    }
+                    json += "], [";
+                    first = true;
+                    for (const auto& [at, value] : segment.expressionPattern.dynamicOffsetMap) {
+                        json += std::string(first ? "" : ", ") + std::to_string(at) + ", " + std::to_string(value);
+                        first = false;
+                    }
+                    json += "]]";
+                }
+                json += "]";
+            }
+        }
+        json += "}";
+    }
+    json += "}}";
+    return json;
+}
+
+std::string leve::playbackCursor(MasterScore* score, int tick)
+{
+    if (!score) {
+        return "{}";
+    }
+    const std::string cursor = LevePlayback::cursorJson(score, tick);
+    return cursor.empty() ? "{}" : "{" + cursor.substr(2) + "}";
 }
 
 std::string leve::playbackFiles()

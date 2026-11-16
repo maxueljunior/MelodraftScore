@@ -743,6 +743,21 @@ char* leve_play_state()
     return copyString(leve::playbackState(s_score));
 }
 
+//! The notes the open score plays (what the audio engine is sent) and the articulation profiles as they were read,
+//! as JSON, for tools/leve/check-playback.mjs. Needs no audio. The caller frees the result with leve_free.
+char* leve_play_dump()
+{
+    return copyString(leve::playbackDump(s_score));
+}
+
+//! Where the playback cursor is when the open score plays the tick `tick` (a tick of the score, not of the
+//! playback with its repeats): {"cursor": {"page", "x", "y", "w", "h"}}, for the tools. Needs no audio.
+//! The caller frees the result with leve_free.
+char* leve_play_cursor(int tick)
+{
+    return copyString(leve::playbackCursor(s_score, tick));
+}
+
 //! The data files playing reads, as a JSON array of paths under /res. The caller frees the result with leve_free.
 char* leve_play_files()
 {

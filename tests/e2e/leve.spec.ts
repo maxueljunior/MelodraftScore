@@ -430,7 +430,10 @@ test.describe('light version', () => {
     expect(box.x).toBeGreaterThan(sheet.x);
     expect(box.y).toBeGreaterThan(sheet.y);
     expect(box.y + box.height).toBeLessThan(sheet.y + sheet.height);
-    expect(box.height).toBeGreaterThan(40);
+    // As tall as the system (one staff here) and three staff spaces more above and below: 10 spaces, 66 px at 100%.
+    expect(box.height).toBeGreaterThan(55);
+    expect(box.height).toBeLessThan(80);
+    expect(box.width).toBeLessThan(6);
     const first = box.x;
     await expect.poll(leftOf, { timeout: 10_000 }).toBeGreaterThan(first + 20);
     await expect(page.locator('#play-time')).not.toHaveText('00:00.0');
