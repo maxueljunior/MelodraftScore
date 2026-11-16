@@ -7,7 +7,14 @@
 // Chrome DevTools Protocol, for the page and for its worker (which downloads the engine and its data).
 // `--play` then presses Play and measures again after 5 seconds of music: what playing downloaded (the audio
 // engine, the sound font, the articulation profiles), how long the first sound took, and the memory while it plays.
-import { existsSync, readFileSync } from 'node:fs';
+// `--blocks` (with `--play`, item L5h) counts the blocks of audio that came late while it plays (`--seconds=N` of
+// music, 5 without it): a probe joined to the worklet's script times each block against the audio clock, from the
+// first block with sound, and the audio engine's log is read for samples decoded by a note as it started.
+// `--cpu=N` slows the page's main thread N times (CDP; Chromium refuses it for workers and worklets), and
+// `--audio-cpu=N` slows the audio thread: frozen (N-1)/N of the time, 1 ms running at a time, through a freezer
+// cgroup (Linux, as root).
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from './serve.mjs';
@@ -18,6 +25,11 @@ const compress = !args.includes('--no-brotli');
 const FAST_4G = { offline: false, latency: 60 * 2.75, downloadThroughput: ((9 * 1000 * 1000) / 8) * 0.9, uploadThroughput: ((1.5 * 1000 * 1000) / 8) * 0.9 };
 const network = args.includes('--fast4g') ? FAST_4G : null;
 const scores = args.filter((a) => !a.startsWith('--'));
+const number = (name, fallback) => Number(args.find((a) => a.startsWith(`${name}=`))?.split('=')[1] ?? fallback);
+const countBlocks = args.includes('--blocks');
+const playSeconds = number('--seconds', 5);
+const cpu = number('--cpu', 1);
+const audioCpu = number('--audio-cpu', 1);
 if (!scores.length) scores.push(join(root, 'tests/fixtures/canvas/triumph.mscz'));
 const dist = join(root, 'dist-leve');
 if (!existsSync(join(dist, 'index.html'))) {
@@ -37,22 +49,102 @@ const pageProcessMB = async (browser) => {
   const { processInfo } = await system.send('SystemInfo.getProcessInfo');
   return Math.max(...processInfo.filter((p) => p.type === 'renderer').map((p) => privateMB(p.id)));
 };
-/** Applies `network` to the page and to every worker it starts (each is a target of its own in Chromium). */
-async function throttle(page) {
+/** Applies `network` to the page and to every worker it starts (each is a target of its own in Chromium), and
+ *  gives `onAudioLog` each line the audio worklet writes to its console (the page's console does not get them). */
+async function watchTargets(page, onAudioLog) {
   const session = await page.context().newCDPSession(page);
-  await session.send('Network.enable');
-  await session.send('Network.emulateNetworkConditions', network);
+  if (network) {
+    await session.send('Network.enable');
+    await session.send('Network.emulateNetworkConditions', network);
+  }
   // Workers are attached unflattened, so messages to them go through Target.sendMessageToTarget.
   let id = 0;
   session.on('Target.attachedToTarget', async ({ sessionId, targetInfo }) => {
     const send = (method, params) => session.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id: ++id, method, params }) });
-    if (targetInfo.type === 'worker') {
+    if (network && targetInfo.type === 'worker') {
       await send('Network.enable', {});
       await send('Network.emulateNetworkConditions', network);
     }
+    if (onAudioLog && targetInfo.type === 'worklet') await send('Runtime.enable', {});
     await send('Runtime.runIfWaitingForDebugger', {});
   });
+  session.on('Target.receivedMessageFromTarget', ({ message }) => {
+    const { method, params } = JSON.parse(message);
+    if (onAudioLog && method === 'Runtime.consoleAPICalled') onAudioLog(params.args.map((arg) => arg.value).join(' '));
+  });
   await session.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: false });
+}
+
+// Joined to the worklet's script: times each block from the first one with sound. The worklet has no clock finer
+// than a millisecond. "Behind" is how much later a block ended than the audio clock says, against the block that
+// was most on time: the browser asks for about 10 ms of audio at a time, so up to 10 ms is a block on time.
+const BLOCK_PROBE = `
+{
+  const process = MuseDriverProcessor.prototype.process;
+  const seen = { blocks: 0, slow: 0, worstBlockMs: 0, worstBlockAt: 0, late: 0, lastLateAt: 0, worstBehindMs: 0 };
+  let onTime = Infinity;
+  let sounding = false;
+  MuseDriverProcessor.prototype.process = function (inputs, outputs, parameters) {
+    const start = Date.now();
+    const result = process.call(this, inputs, outputs, parameters);
+    const end = Date.now();
+    if (!sounding) {
+      const out = outputs[0][0];
+      for (let i = 0; i < out.length && !sounding; i += 1) sounding = out[i] > 1e-3 || out[i] < -1e-3;
+      if (!sounding) return result;
+    }
+    const gap = end - (currentFrame / sampleRate) * 1000;
+    if (gap < onTime) onTime = gap;
+    const behind = gap - onTime;
+    seen.blocks += 1;
+    if (end - start >= 3) seen.slow += 1;
+    if (end - start > seen.worstBlockMs) {
+      seen.worstBlockMs = end - start;
+      seen.worstBlockAt = seen.blocks;
+    }
+    if (behind >= 20) {
+      seen.late += 1;
+      seen.lastLateAt = seen.blocks;
+    }
+    if (behind > seen.worstBehindMs) seen.worstBehindMs = Math.round(behind * 10) / 10;
+    if (seen.blocks % 100 === 0) console.log('LEVE_BLOCKS ' + JSON.stringify(seen));
+    return result;
+  };
+}`;
+
+/** Slows the audio worklet's thread of this browser `rate` times: it runs 1 ms and is frozen `rate - 1` ms, by a
+ *  process that only does that. Returns how to stop. */
+function slowAudioThread(rate) {
+  const group = '/sys/fs/cgroup/freezer/leve-audio';
+  mkdirSync(group, { recursive: true });
+  let found = null;
+  const look = setInterval(() => {
+    if (found) return;
+    for (const pid of readdirSync('/proc').filter((name) => /^\d+$/.test(name))) {
+      try {
+        if (!readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('--type=renderer')) continue;
+        for (const tid of readdirSync(`/proc/${pid}/task`)) {
+          if (!readFileSync(`/proc/${pid}/task/${tid}/comm`, 'utf8').includes('AudioW')) continue;
+          writeFileSync(`${group}/tasks`, tid);
+          found = tid;
+        }
+      } catch {
+        // a process that ended meanwhile
+      }
+    }
+  }, 5);
+  const freezer = spawn(process.execPath, [
+    '-e',
+    `const fs = require('fs'); const fd = fs.openSync('${group}/freezer.state', 'w');
+     const now = () => Number(process.hrtime.bigint()) / 1e6; let at = now();
+     for (;;) { fs.writeSync(fd, 'FROZEN', 0); at += ${rate - 1}; while (now() < at); fs.writeSync(fd, 'THAWED', 0); at += 1; while (now() < at); }`,
+  ]);
+  return () => {
+    clearInterval(look);
+    freezer.kill();
+    writeFileSync(`${group}/freezer.state`, 'THAWED');
+    return found;
+  };
 }
 const MB = (bytes) => Number((bytes / 1e6).toFixed(2));
 
@@ -64,7 +156,14 @@ for (const score of scores) {
   const browser = await chromium.launch({ executablePath, args: ['--enable-precise-memory-info'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   page.on('pageerror', (e) => console.error('[page error]', e.message));
-  if (network) await throttle(page);
+  const audioLog = [];
+  if (network || countBlocks) await watchTargets(page, countBlocks ? (line) => audioLog.push(line) : null);
+  if (countBlocks) {
+    await page.route('**/audio/sound-parts-worklet.js*', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: (await response.text()) + BLOCK_PROBE });
+    });
+  }
   const started = Date.now();
   await page.goto(server.url);
   await page.locator('body[data-engine="ready"]').waitFor({ timeout: 120000 });
@@ -87,6 +186,8 @@ for (const score of scores) {
   const sent = server.sent.slice();
   let play;
   if (args.includes('--play')) {
+    if (cpu > 1) await session.send('Emulation.setCPUThrottlingRate', { rate: cpu });
+    const stopSlowing = audioCpu > 1 ? slowAudioThread(audioCpu) : null;
     const pressed = Date.now();
     await page.locator('#play').click();
     await page.locator('body[data-play="running"]').waitFor({ timeout: 600000 });
@@ -94,12 +195,21 @@ for (const score of scores) {
     // (the first call makes the meter; it hears from then on)
     await page.evaluate(() => window.leveAudioPeak());
     let peak = 0;
-    for (let i = 0; i < 10; i += 1) {
+    for (let i = 0; i < playSeconds * 2; i += 1) {
       await page.waitForTimeout(500);
       peak = Math.max(peak, await page.evaluate(() => window.leveAudioPeak()));
     }
     const forPlay = server.sent.slice(sent.length);
     const of = (test) => MB(sum(forPlay.filter((s) => test(s.path))));
+    const audioThread = stopSlowing?.();
+    if (cpu > 1) await session.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    const blocks = countBlocks && {
+      seconds: playSeconds,
+      mainThreadSlowed: cpu,
+      audioThreadSlowed: audioCpu > 1 ? (audioThread ? audioCpu : 'not found') : 1,
+      ...JSON.parse(audioLog.findLast((line) => line.startsWith('LEVE_BLOCKS '))?.slice(12) ?? '{}'),
+      samplesDecodedByNotes: audioLog.filter((line) => line.includes('loaded by a note')).length,
+    };
     const playing = await page.evaluate(() => window.leveStats());
     const playingMB = await pageProcessMB(browser);
     await session.send('HeapProfiler.collectGarbage');
@@ -115,6 +225,7 @@ for (const score of scores) {
       wasmHeapMB: Math.round(playing.wasmHeapBytes / 1e6),
       pageProcessPrivateMB: playingMB,
       afterGarbageCollectionMB: await pageProcessMB(browser),
+      ...(blocks ? { blocks } : {}),
     };
   }
   const app = sent.filter((s) => !s.path.startsWith('/engine/') && !s.path.startsWith('/res/'));
