@@ -1,27 +1,65 @@
-// The light version's page, for now only what is needed to test the engine in a page: open a file
-// (button or drag and drop), see the score, zoom. The app's real screen is item L3 of docs/LEVE.md.
+// The light version's app (docs/LEVE.md): the shell of direction B, "Trilho". Works today: the Home area with the
+// recent scores (kept in this browser), opening by button, Ctrl+O or drag and drop, several scores in tabs,
+// scrolling, zoom and the page indicator, the menus (MuseScore's, from menuData.ts), the panels' rail, the toolbars
+// and the status bar. What the engine cannot do yet (play, export, edit) is shown in place, switched off.
 import './style.css';
 import type { DrawPage } from './draw';
 import { EngineClient } from './engineClient';
 import { registerFont } from './fonts';
-import type { PageFont } from './protocol';
-import { ScoreView } from './scoreView';
+import { ACTIONS } from './actionData';
+import { action, lang, t, translate } from './i18n';
+import type { MenuEntry } from './menuData';
+import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, type MenuItem, type MenuNode } from './menus';
+import type { PageFont, PageSize } from './protocol';
+import { clearRecent, getRecent, listRecent, putRecent, recentId, updateRecent, type Recent } from './recent';
+import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 
-/** MuseScore's zoom steps (notationviewinputcontroller.cpp), up to 400% for now. */
+/** MuseScore's zoom steps (notationviewinputcontroller.cpp), up to 400% for now (item L2c). */
 const ZOOMS = [5, 10, 15, 25, 50, 75, 100, 150, 200, 400];
+const MIN_ZOOM = ZOOMS[0];
+const MAX_ZOOM = ZOOMS[ZOOMS.length - 1];
 
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const openButton = $<HTMLButtonElement>('open');
-const fileInput = $<HTMLInputElement>('file');
-const zoomIn = $<HTMLButtonElement>('zoom-in');
-const zoomOut = $<HTMLButtonElement>('zoom-out');
-const zoomLevel = $<HTMLOutputElement>('zoom-level');
-const status = $<HTMLElement>('status');
-const scroller = $<HTMLElement>('score');
-const hint = $<HTMLElement>('hint');
+const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector(selector) as T;
+const $$ = <T extends HTMLElement = HTMLElement>(selector: string) => [...document.querySelectorAll<T>(selector)];
+const app = $('#app');
+const desk = $('#score');
+const fileInput = $<HTMLInputElement>('#file');
+const statusLine = $('#status');
+const toast = $('#toast');
+const zoomBox = $<HTMLInputElement>('#zoom-level');
+const narrow = matchMedia('(max-width: 1100px)');
+
+translate(document);
+
+// --- Messages
+
+let toastTimer = 0;
+function tell(text: string): void {
+  toast.textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (toast.textContent = ''), 3500);
+}
+onDisabledItem(tell);
+const setStatus = (text: string) => (statusLine.textContent = text);
+
+// --- The engine
 
 const engine = new EngineClient();
+document.body.dataset.engine = 'starting';
+setStatus(t('starting'));
 const ready = engine.request('init', { base: new URL('.', document.baseURI).href });
+ready.then(
+  () => {
+    document.body.dataset.engine = 'ready';
+    if (statusLine.textContent === t('starting')) setStatus(t('ready'));
+  },
+  (error: unknown) => {
+    document.body.dataset.engine = 'failed';
+    const text = t('engineFailed', error instanceof Error ? error.message : String(error));
+    setStatus(text);
+    tell(text);
+  },
+);
 
 /** Each font file is registered once, under the family the score asks for; drawing waits for it. */
 const fonts = new Map<string, Promise<void>>();
@@ -43,54 +81,383 @@ async function loadPage(index: number): Promise<DrawPage> {
   return page;
 }
 
-const view = new ScoreView(scroller, loadPage, () => {
-  if (scroller.dataset.state === 'opening') scroller.dataset.state = 'shown';
-});
+// --- The open scores
 
-function showZoom(): void {
-  const percent = Math.round(view.zoom * 100);
-  zoomLevel.value = `${percent}%`;
-  zoomOut.disabled = percent <= ZOOMS[0];
-  zoomIn.disabled = percent >= ZOOMS[ZOOMS.length - 1];
+interface OpenScore {
+  id: string;
+  name: string;
+  title: string;
+  /** The file, kept to open it again in the engine when its tab comes back. */
+  bytes: ArrayBuffer;
+  sizes: PageSize[];
+  zoom: number;
+  scroll: [number, number];
+  thumbDone: boolean;
 }
+const scores: OpenScore[] = [];
+let current: OpenScore | null = null;
+/** The score the engine has open now. */
+let inEngine: OpenScore | null = null;
 
-function stepZoom(direction: 1 | -1): void {
-  const percent = Math.round(view.zoom * 100);
-  const next = direction > 0 ? ZOOMS.find((z) => z > percent) : [...ZOOMS].reverse().find((z) => z < percent);
-  if (next === undefined) return;
-  view.setZoom(next / 100);
-  showZoom();
+const view = new ScoreView(
+  desk,
+  loadPage,
+  (index, canvas) => {
+    if (desk.dataset.state === 'opening') desk.dataset.state = 'shown';
+    if (index === 0 && current && !current.thumbDone) makeThumb(current, canvas);
+    showPage();
+  },
+  (index, count) => t('pageLabel', index + 1, count),
+);
+
+const isScoreFile = (name: string) => /\.msc[zx]$/i.test(name);
+const titleOf = (name: string) => name.replace(/\.msc[zx]$/i, '');
+
+/** A new score opens at 100%, MuseScore's default; on a tablet or phone, where a page at 100% is wider than the
+ *  screen, at the width of the page (MuseScore's "Page width"). */
+function firstZoom(size: PageSize | undefined): number {
+  if (!size || !narrow.matches) return 1;
+  const pagePx = size.width * CSS_PX_PER_UNIT;
+  const room = (app.dataset.area === 'score' ? desk.clientWidth : app.clientWidth - (matchMedia('(max-width: 600px)').matches ? 0 : 80)) - 2 * PAGE_GAP();
+  return Math.min(1, Math.max(MIN_ZOOM / 100, room / pagePx));
 }
+/** The space around the pages, as the stylesheet sets it (.pages padding). */
+const PAGE_GAP = () => (matchMedia('(max-width: 600px)').matches ? 12 : 16);
 
-async function openFile(file: File): Promise<void> {
-  status.textContent = `Abrindo ${file.name}…`;
-  scroller.dataset.state = 'opening';
+/** Opens a file: from the device, a drop, or the recent list. */
+async function openFile(file: Blob, name: string, id: string, modified: number): Promise<void> {
+  if (!isScoreFile(name)) {
+    tell(t('notAScore', name));
+    return;
+  }
+  const already = scores.find((s) => s.id === id);
+  if (already) {
+    await activate(already);
+    void putRecentFrom(already, file, modified);
+    return;
+  }
+  setStatus(t('opening', name));
+  tell(t('opening', name));
+  desk.dataset.state = 'opening';
   try {
     const bytes = await file.arrayBuffer();
+    const kept = bytes.slice(0);
     await ready;
-    const score = await engine.request('open', { name: file.name, bytes }, [bytes]);
-    hint.hidden = true;
-    view.show(score.pageSizes);
-    scroller.dataset.pages = String(score.pageCount);
-    document.title = `${file.name} – Notavia`;
-    status.textContent = `${file.name}: ${score.pageCount} ${score.pageCount === 1 ? 'página' : 'páginas'}`;
-    scroller.focus();
+    const opened = await engine.request('open', { name, bytes }, [bytes]);
+    const score: OpenScore = {
+      id,
+      name,
+      title: titleOf(name),
+      bytes: kept,
+      sizes: opened.pageSizes,
+      zoom: firstZoom(opened.pageSizes[0]),
+      scroll: [0, 0],
+      thumbDone: false,
+    };
+    inEngine = score;
+    scores.push(score);
+    toast.textContent = '';
+    await activate(score);
+    // The score takes the focus, so the arrows and Page Down scroll it.
+    if (current === score) desk.focus({ preventScroll: true });
+    void putRecentFrom(score, file, modified);
   } catch (error) {
-    scroller.dataset.state = 'error';
-    status.textContent = `Não foi possível abrir ${file.name}: ${error instanceof Error ? error.message : error}`;
+    desk.dataset.state = 'error';
+    const text = t('openFailed', name, error instanceof Error ? error.message : String(error));
+    setStatus(text);
+    tell(text);
+    if (inEngine && !scores.includes(inEngine)) inEngine = null;
   }
 }
 
-openButton.addEventListener('click', () => fileInput.click());
+async function putRecentFrom(score: OpenScore, file: Blob, modified: number): Promise<void> {
+  const old = await getRecent(score.id);
+  await putRecent({
+    id: score.id,
+    name: score.name,
+    modified,
+    opened: Date.now(),
+    pages: score.sizes.length,
+    file,
+    thumb: old?.thumb,
+  });
+  if (old?.thumb) score.thumbDone = true;
+  await renderRecent();
+}
+
+/** A small picture of page 1 for the recent list, from the page just drawn. */
+function makeThumb(score: OpenScore, page: HTMLCanvasElement): void {
+  score.thumbDone = true;
+  const width = 108;
+  const thumb = document.createElement('canvas');
+  thumb.width = width;
+  thumb.height = Math.round((page.height / page.width) * width);
+  const ctx = thumb.getContext('2d')!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(page, 0, 0, thumb.width, thumb.height);
+  thumb.toBlob((blob) => {
+    if (blob) void updateRecent(score.id, { thumb: blob }).then(renderRecent);
+  }, 'image/png');
+}
+
+/** Each switch waits for the one before; only the last one asked for is shown. */
+let switching: Promise<void> = Promise.resolve();
+let wanted: OpenScore | null = null;
+function activate(score: OpenScore): Promise<void> {
+  wanted = score;
+  switching = switching.then(async () => {
+    if (wanted !== score || !scores.includes(score)) return;
+    if (current && current !== score) current.scroll = [desk.scrollLeft, desk.scrollTop];
+    if (inEngine !== score) {
+      desk.dataset.state = 'opening';
+      await engine.request('open', { name: score.name, bytes: score.bytes.slice(0) });
+      inEngine = score;
+    }
+    current = score;
+    view.show(score.sizes, score.zoom);
+    desk.dataset.pages = String(score.sizes.length);
+    desk.dataset.state = 'opening';
+    desk.scrollLeft = score.scroll[0];
+    desk.scrollTop = score.scroll[1];
+    document.title = `${score.title} – Notavia`;
+    $('#score-title').textContent = `${t('score')}: ${score.title}`;
+    setStatus(score.sizes.length === 1 ? `${score.name}: ${t('pageCount1')}` : `${score.name}: ${t('pagesCount', score.sizes.length)}`);
+    renderTabs();
+    showZoom();
+    showPage();
+    setArea('score');
+  });
+  return switching.catch((error: unknown) => {
+    tell(t('openFailed', score.name, error instanceof Error ? error.message : String(error)));
+  });
+}
+
+function closeScore(score: OpenScore | null = current): void {
+  if (!score) return;
+  const at = scores.indexOf(score);
+  scores.splice(at, 1);
+  if (score === current) {
+    current = null;
+    const next = scores[Math.min(at, scores.length - 1)];
+    if (next) {
+      void activate(next).then(() => $<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus());
+    } else {
+      view.clear();
+      inEngine = null;
+      void engine.request('close', {});
+      delete desk.dataset.pages;
+      document.title = 'Notavia';
+      setStatus(t('ready'));
+      setArea('home');
+      $<HTMLButtonElement>('#open').focus();
+    }
+  }
+  renderTabs();
+}
+
+// --- Tabs and the score's name (the tabs on narrow screens)
+
+function renderTabs(): void {
+  const list = $('.tablist');
+  list.replaceChildren(
+    ...scores.map((score) => {
+      const tab = document.createElement('div');
+      tab.className = 'tab';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('role', 'tab');
+      button.setAttribute('aria-selected', String(score === current));
+      button.setAttribute('aria-controls', 'score');
+      button.tabIndex = score === current ? 0 : -1;
+      button.textContent = score.title;
+      button.title = score.name;
+      button.addEventListener('click', () => void activate(score));
+      button.addEventListener('keydown', (event) => {
+        const tabs = $$<HTMLButtonElement>('[role="tab"]');
+        const i = tabs.indexOf(button);
+        let j = -1;
+        if (event.key === 'ArrowRight') j = (i + 1) % tabs.length;
+        else if (event.key === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
+        else if (event.key === 'Home') j = 0;
+        else if (event.key === 'End') j = tabs.length - 1;
+        else if (event.key === 'Delete') closeScore(score);
+        else return;
+        event.preventDefault();
+        if (j >= 0) tabs[j].focus();
+      });
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'b';
+      close.setAttribute('aria-label', t('closeScore', score.title));
+      close.title = t('closeScore', score.title);
+      close.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-close"/></svg>';
+      close.addEventListener('click', () => closeScore(score));
+      tab.append(button, close);
+      if (score === current) tab.dataset.current = '';
+      return tab;
+    }),
+  );
+  for (const sel of $$('[data-title-sel]')) {
+    sel.querySelector('.title-name')!.textContent = current?.title ?? scores[0]?.title ?? '';
+    sel.setAttribute('aria-label', t('switchScore', current?.title ?? scores[0]?.title ?? ''));
+    sel.toggleAttribute('data-has-scores', scores.length > 0);
+  }
+  setAreaButtons();
+}
+
+for (const sel of $$('[data-title-sel]')) {
+  menuButton(
+    sel,
+    () => t('openScores'),
+    (): MenuNode[] => [
+      ...scores.map(
+        (score): MenuItem => ({
+          label: score.title.replace(/&/g, '&&'),
+          checked: score === current && app.dataset.area === 'score',
+          run: () => void activate(score),
+        }),
+      ),
+      'sep',
+      commandItem('file-open'),
+      commandItem('file-close'),
+    ],
+  );
+}
+
+// --- Areas: Home, Score, Publish
+
+function setArea(area: 'home' | 'score'): void {
+  if (area === 'score' && !current) return;
+  closeMenus();
+  app.dataset.area = area;
+  if (area === 'home') void renderRecent();
+  setAreaButtons();
+  showPanel();
+  resetToolbars();
+}
+
+function setAreaButtons(): void {
+  for (const button of $$<HTMLButtonElement>('[data-area-go]')) {
+    const go = button.dataset.areaGo!;
+    if (go === app.dataset.area) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+    const off = go === 'publish' || (go === 'score' && !current);
+    button.setAttribute('aria-disabled', String(off));
+    button.title = go === 'publish' ? t('publishNotYet') : off ? t('noScoreOpen') : '';
+  }
+}
+
+for (const button of $$<HTMLButtonElement>('[data-area-go]')) {
+  button.addEventListener('click', () => {
+    const go = button.dataset.areaGo!;
+    if (go === 'publish') tell(t('publishNotYet'));
+    else if (go === 'score' && !current) tell(t('noScoreOpen'));
+    else setArea(go as 'home' | 'score');
+  });
+}
+$('#logo').addEventListener('click', () => setArea('home'));
+
+// --- Home: the recent scores
+
+let recents: Recent[] = [];
+const thumbUrls: string[] = [];
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+function formatModified(time: number): string {
+  const date = new Date(time);
+  const now = new Date();
+  const locale = lang === 'pt' ? 'pt-BR' : 'en';
+  const clock = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(now) - day(date)) / 86_400_000);
+  if (days === 0) return t('today', clock);
+  if (days === 1) return t('yesterday', clock);
+  return date.toLocaleDateString(locale, date.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'long' } : { dateStyle: 'long' });
+}
+
+async function renderRecent(): Promise<void> {
+  recents = await listRecent();
+  const query = fold($<HTMLInputElement>('#search').value.trim());
+  const shown = query ? recents.filter((r) => fold(r.name).includes(query)) : recents;
+  for (const url of thumbUrls.splice(0)) URL.revokeObjectURL(url);
+  const table = $('#recent');
+  const body = table.querySelector('tbody')!;
+  body.replaceChildren(
+    ...shown.map((entry) => {
+      const row = document.createElement('tr');
+      const thumbCell = document.createElement('td');
+      if (entry.thumb) {
+        const img = document.createElement('img');
+        const url = URL.createObjectURL(entry.thumb);
+        thumbUrls.push(url);
+        img.src = url;
+        img.alt = '';
+        img.className = 'thumb';
+        img.width = 36;
+        thumbCell.append(img);
+      } else {
+        const blank = document.createElement('span');
+        blank.className = 'thumb blank';
+        thumbCell.append(blank);
+      }
+      const nameCell = document.createElement('td');
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'rec-name';
+      open.textContent = titleOf(entry.name);
+      open.title = entry.name;
+      open.addEventListener('click', (event) => {
+        event.stopPropagation();
+        void openRecent(entry.id);
+      });
+      nameCell.append(open);
+      const modified = document.createElement('td');
+      modified.className = 'rec-meta';
+      modified.textContent = formatModified(entry.modified);
+      const pages = document.createElement('td');
+      pages.className = 'rec-meta c3';
+      pages.textContent = entry.pages === undefined ? '' : entry.pages === 1 ? t('pageCount1') : t('pagesCount', entry.pages);
+      row.append(thumbCell, nameCell, modified, pages);
+      row.addEventListener('click', () => void openRecent(entry.id));
+      return row;
+    }),
+  );
+  table.hidden = shown.length === 0;
+  $('#no-recent').hidden = recents.length > 0;
+  const noMatch = $('#no-match');
+  noMatch.hidden = !(recents.length > 0 && shown.length === 0);
+  noMatch.textContent = t('noMatch', $<HTMLInputElement>('#search').value.trim());
+}
+
+async function openRecent(id: string): Promise<void> {
+  const entry = await getRecent(id);
+  if (!entry) {
+    tell(t('recentGone'));
+    await renderRecent();
+    return;
+  }
+  await openFile(entry.file, entry.name, entry.id, entry.modified);
+}
+
+$('#search').addEventListener('input', () => void renderRecent());
+
+for (const button of $$<HTMLButtonElement>('[data-home-page]')) {
+  button.addEventListener('click', () => {
+    for (const other of $$('[data-home-page]')) other.removeAttribute('aria-current');
+    button.setAttribute('aria-current', 'page');
+    for (const page of $$('[data-home]')) page.hidden = page.dataset.home !== button.dataset.homePage;
+  });
+}
+
+// --- Opening: the button, Ctrl+O, drag and drop
+
+const pickFile = () => fileInput.click();
+$('#open').addEventListener('click', pickFile);
 fileInput.addEventListener('change', () => {
   const file = fileInput.files?.[0];
-  if (file) void openFile(file);
+  if (file) void openFile(file, file.name, recentId(file), file.lastModified);
   fileInput.value = '';
 });
-zoomIn.addEventListener('click', () => stepZoom(1));
-zoomOut.addEventListener('click', () => stepZoom(-1));
-
-// Drag and drop anywhere on the page.
 document.addEventListener('dragover', (event) => {
   if (!event.dataTransfer?.types.includes('Files')) return;
   event.preventDefault();
@@ -104,28 +471,418 @@ document.addEventListener('drop', (event) => {
   event.preventDefault();
   document.body.classList.remove('dropping');
   const file = event.dataTransfer?.files[0];
-  if (file) void openFile(file);
+  if (file) void openFile(file, file.name, recentId(file), file.lastModified);
 });
 
-// MuseScore's shortcuts: Ctrl++ and Ctrl+- zoom, Ctrl+O opens.
-document.addEventListener('keydown', (event) => {
-  if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-  if (event.key === '+' || event.key === '=') stepZoom(1);
-  else if (event.key === '-') stepZoom(-1);
-  else if (event.key.toLowerCase() === 'o') fileInput.click();
-  else return;
+// --- Panels
+
+const PANELS: Record<string, 'palettes' | 'layout' | 'properties' | 'selectionFilter' | 'mixer' | 'pianoKeyboard' | 'timeline'> = {
+  palettes: 'palettes',
+  layout: 'layout',
+  properties: 'properties',
+  selection: 'selectionFilter',
+  mixer: 'mixer',
+  piano: 'pianoKeyboard',
+  timeline: 'timeline',
+};
+/** MuseScore opens the palettes at first; on a tablet or phone the panel would cover the score, so none is open. */
+let panel: string | null = narrow.matches ? null : 'palettes';
+const panelEl = $('#panel');
+
+function showPanel(): void {
+  if (panel) app.dataset.panel = panel;
+  else delete app.dataset.panel;
+  panelEl.hidden = !panel;
+  if (panel) {
+    $('#panel-title').textContent = t(PANELS[panel]);
+    panelEl.setAttribute('aria-label', t(PANELS[panel]));
+  }
+  for (const button of $$<HTMLButtonElement>('#rail [data-panel]')) {
+    button.setAttribute('aria-expanded', String(button.dataset.panel === panel));
+    button.setAttribute('aria-controls', 'panel');
+  }
+  const more = $('#rail-more');
+  const hiddenOpen = !!panel && !!$(`#rail [data-panel="${panel}"]`)?.classList.contains('p-hide');
+  more.classList.toggle('holds-open', hiddenOpen);
+}
+
+function setPanel(name: string | null, focus = false): void {
+  panel = name;
+  showPanel();
+  if (focus && name && narrow.matches) $<HTMLButtonElement>('#panel-close').focus();
+}
+const togglePanel = (name: string, focus = false) => setPanel(panel === name ? null : name, focus);
+
+for (const button of $$<HTMLButtonElement>('#rail [data-panel]')) {
+  const { title, shortcut } = action(button.dataset.code!);
+  button.title = shortcut ? `${title} (${shortcut})` : title;
+  button.addEventListener('click', () => togglePanel(button.dataset.panel!, true));
+}
+$('#panel-close').addEventListener('click', () => {
+  const was = panel;
+  setPanel(null);
+  $<HTMLButtonElement>(`#rail [data-panel="${was}"]`)?.focus();
+});
+panelEl.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !narrow.matches) return;
+  $<HTMLButtonElement>('#panel-close').click();
+  event.stopPropagation();
+});
+menuButton(
+  $('#rail-more'),
+  () => t('more'),
+  () =>
+    $$<HTMLButtonElement>('#rail .p-hide').map(
+      (button): MenuItem => ({
+        label: t(PANELS[button.dataset.panel!]),
+        checked: panel === button.dataset.panel,
+        run: () => togglePanel(button.dataset.panel!, true),
+      }),
+    ),
+  'above',
+);
+
+// --- Zoom and the page indicator
+
+function showZoom(): void {
+  const percent = Math.round(view.zoom * 100);
+  if (document.activeElement !== zoomBox) zoomBox.value = `${percent}%`;
+  $<HTMLButtonElement>('#zoom-out').disabled = percent <= MIN_ZOOM;
+  $<HTMLButtonElement>('#zoom-in').disabled = percent >= MAX_ZOOM;
+  if (current) current.zoom = view.zoom;
+}
+
+function setZoom(percent: number, at?: { x: number; y: number }): void {
+  if (!current) return;
+  view.setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, percent)) / 100, at);
+  showZoom();
+  showPage();
+}
+
+function stepZoom(direction: 1 | -1, at?: { x: number; y: number }): void {
+  const percent = Math.round(view.zoom * 100);
+  const next = direction > 0 ? ZOOMS.find((z) => z > percent) : [...ZOOMS].reverse().find((z) => z < percent);
+  if (next !== undefined) setZoom(next, at);
+}
+
+$('#zoom-in').addEventListener('click', () => stepZoom(1));
+$('#zoom-out').addEventListener('click', () => stepZoom(-1));
+zoomBox.addEventListener('focus', () => zoomBox.select());
+zoomBox.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    const value = parseFloat(zoomBox.value.replace(',', '.'));
+    if (Number.isFinite(value)) setZoom(Math.round(value));
+    zoomBox.value = `${Math.round(view.zoom * 100)}%`;
+    zoomBox.select();
+  } else if (event.key === 'Escape') {
+    zoomBox.value = `${Math.round(view.zoom * 100)}%`;
+    desk.focus();
+  } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    stepZoom(event.key === 'ArrowUp' ? 1 : -1);
+    zoomBox.value = `${Math.round(view.zoom * 100)}%`;
+  } else return;
   event.preventDefault();
 });
+zoomBox.addEventListener('blur', showZoom);
 
-ready.then(
-  () => {
-    if (!status.textContent) status.textContent = 'Pronto.';
+// Ctrl + wheel zooms around the pointer, as in MuseScore.
+desk.addEventListener(
+  'wheel',
+  (event) => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    const box = desk.getBoundingClientRect();
+    stepZoom(event.deltaY < 0 ? 1 : -1, { x: event.clientX - box.left, y: event.clientY - box.top });
   },
-  (error: unknown) => {
-    status.textContent = `O motor não iniciou: ${error instanceof Error ? error.message : error}`;
-  },
+  { passive: false },
 );
+
+// Two fingers zoom on a touch screen: the pages stretch while the fingers move, and are drawn again at the end.
+const touches = new Map<number, { x: number; y: number }>();
+let pinch: { distance: number; zoom: number; mid: { x: number; y: number }; ratio: number } | null = null;
+const spread = () => {
+  const [a, b] = [...touches.values()];
+  return { distance: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+};
+desk.addEventListener('pointerdown', (event) => {
+  if (event.pointerType !== 'touch') return;
+  touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (touches.size === 2 && current) {
+    const { distance, mid } = spread();
+    pinch = { distance: Math.max(1, distance), zoom: view.zoom, mid, ratio: 1 };
+  }
+});
+desk.addEventListener('pointermove', (event) => {
+  if (!touches.has(event.pointerId)) return;
+  touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (!pinch || touches.size !== 2) return;
+  const min = MIN_ZOOM / 100 / pinch.zoom;
+  const max = MAX_ZOOM / 100 / pinch.zoom;
+  pinch.ratio = Math.min(max, Math.max(min, spread().distance / pinch.distance));
+  const box = view.pages.getBoundingClientRect();
+  view.pages.style.transformOrigin = `${pinch.mid.x - box.left}px ${pinch.mid.y - box.top}px`;
+  view.pages.style.transform = `scale(${pinch.ratio})`;
+});
+const endTouch = (event: PointerEvent) => {
+  if (!touches.delete(event.pointerId) || !pinch) return;
+  const { zoom, ratio, mid } = pinch;
+  pinch = null;
+  view.pages.style.transform = '';
+  const box = desk.getBoundingClientRect();
+  setZoom(Math.round(zoom * ratio * 100), { x: mid.x - box.left, y: mid.y - box.top });
+};
+desk.addEventListener('pointerup', endTouch);
+desk.addEventListener('pointercancel', endTouch);
+
+let pageFrame = 0;
+function showPage(): void {
+  cancelAnimationFrame(pageFrame);
+  pageFrame = requestAnimationFrame(() => {
+    const count = view.pageCount;
+    const page = view.currentPage();
+    const text = count && page >= 0 ? t('pageOf', page + 1, count) : '';
+    $('#page-ind').textContent = text;
+    $('.page-chip').textContent = count && page >= 0 ? `${page + 1}/${count}` : '';
+    desk.dataset.page = String(page + 1);
+  });
+}
+desk.addEventListener('scroll', showPage, { passive: true });
+
+// --- Switched-off controls: they show where each thing goes, and say it is not there yet
+
+for (const el of $$<HTMLElement>('[data-unavailable]')) {
+  el.setAttribute('aria-disabled', 'true');
+  el.setAttribute('aria-description', t('notYet'));
+  const name = el.getAttribute('aria-label') || el.textContent?.trim() || el.title;
+  el.title = el.title ? `${el.title}: ${t('notYet')}` : t('notYet');
+  el.addEventListener('click', (event) => {
+    event.preventDefault();
+    tell(t('notYetOf', name));
+  });
+}
+
+// Toolbars are one tab stop each; the arrows move inside (ARIA toolbar). Which buttons show changes with the
+// width and the area, so the tab stop is set again then.
+const toolbarResets: (() => void)[] = [];
+function setupToolbar(bar: HTMLElement): void {
+  const all = [...bar.querySelectorAll<HTMLButtonElement>('button')];
+  const visible = () => all.filter((b) => b.offsetParent !== null);
+  for (const b of all) b.tabIndex = -1;
+  toolbarResets.push(() => {
+    const shown = visible();
+    if (shown.some((b) => b.tabIndex === 0)) return;
+    for (const b of all) b.tabIndex = b === shown[0] ? 0 : -1;
+  });
+  bar.addEventListener('keydown', (event) => {
+    const list = visible();
+    const i = list.indexOf(document.activeElement as HTMLButtonElement);
+    let j: number;
+    if (event.key === 'ArrowRight') j = (i + 1) % list.length;
+    else if (event.key === 'ArrowLeft') j = (i - 1 + list.length) % list.length;
+    else if (event.key === 'Home') j = 0;
+    else if (event.key === 'End') j = list.length - 1;
+    else return;
+    event.preventDefault();
+    for (const b of all) b.tabIndex = -1;
+    list[j].tabIndex = 0;
+    list[j].focus();
+  });
+}
+$$('[role="toolbar"]').forEach(setupToolbar);
+const resetToolbars = () => requestAnimationFrame(() => toolbarResets.forEach((reset) => reset()));
+matchMedia('(max-width: 600px)').addEventListener('change', resetToolbars);
+
+// --- Commands: what menus and shortcuts can run today
+
+interface Command {
+  run: () => void;
+  enabled?: () => boolean;
+  /** Why it is off, when it is. */
+  why?: () => string;
+  checked?: () => boolean;
+}
+const needsScore = { enabled: () => !!current && app.dataset.area === 'score', why: () => t('noScoreOpen') };
+const panelCommand = (name: string): Command => ({ ...needsScore, run: () => togglePanel(name, true), checked: () => panel === name });
+const barCommand = (flag: string): Command => ({ ...needsScore, run: () => app.classList.toggle(flag), checked: () => !app.classList.contains(flag) });
+const COMMANDS: Record<string, Command> = {
+  'file-open': { run: pickFile },
+  'file-close': { run: () => closeScore(), enabled: () => !!current, why: () => t('noScoreOpen') },
+  'clear-recent': {
+    run: () => void clearRecent().then(renderRecent),
+    enabled: () => recents.length > 0,
+  },
+  fullscreen: {
+    run: () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
+    enabled: () => document.fullscreenEnabled,
+    checked: () => !!document.fullscreenElement,
+  },
+  'toggle-palettes': panelCommand('palettes'),
+  'toggle-instruments': panelCommand('layout'),
+  inspector: panelCommand('properties'),
+  'toggle-selection-filter': panelCommand('selection'),
+  'toggle-mixer': panelCommand('mixer'),
+  'toggle-piano-keyboard': panelCommand('piano'),
+  'toggle-timeline': panelCommand('timeline'),
+  'toggle-transport': barCommand('no-tp'),
+  'toggle-noteinput': barCommand('no-note'),
+  'toggle-statusbar': barCommand('no-stat'),
+  'dock-restore-default-layout': {
+    run: () => {
+      app.classList.remove('no-tp', 'no-note', 'no-stat');
+      setPanel(narrow.matches ? null : 'palettes');
+    },
+  },
+  'online-handbook': {
+    run: () => window.open(`https://handbook.musescore.org/?tag=handbook&locale=${lang === 'pt' ? 'pt_BR' : 'en'}`, '_blank', 'noopener'),
+  },
+  zoomin: { ...needsScore, run: () => stepZoom(1) },
+  zoomout: { ...needsScore, run: () => stepZoom(-1) },
+  zoom100: { ...needsScore, run: () => setZoom(100) },
+};
+
+/** A command as a menu item, with MuseScore's title and shortcut. */
+const commandItem = (code: string): MenuItem => itemFor(code, ACTIONS[code][lang], ACTIONS[code].k);
+
+function itemFor(code: string, label: string, shortcut?: string, checkable = false): MenuItem {
+  const command = COMMANDS[code];
+  if (!command) return { label, shortcut, disabled: true, hint: t('notYet'), checked: checkable ? false : undefined };
+  const enabled = command.enabled?.() ?? true;
+  return {
+    label,
+    shortcut,
+    disabled: !enabled,
+    hint: enabled ? undefined : (command.why?.() ?? t('notYet')),
+    checked: checkable || command.checked ? (command.checked?.() ?? false) : undefined,
+    run: command.run,
+  };
+}
+
+function toNodes(list: (MenuEntry | 0)[]): MenuNode[] {
+  return list.map((entry) => (entry === 0 ? 'sep' : toNode(entry)));
+}
+
+function toNode(entry: MenuEntry): MenuItem {
+  const label = entry[lang];
+  if (entry.sub === 'recent') {
+    return {
+      label,
+      disabled: recents.length === 0,
+      hint: t('noRecent'),
+      sub: () => [
+        ...recents.map((r): MenuItem => ({ label: r.name.replace(/&/g, '&&'), run: () => void openRecent(r.id) })),
+        'sep',
+        commandItem('clear-recent'),
+      ],
+    };
+  }
+  if (Array.isArray(entry.sub)) {
+    const items = entry.sub;
+    return { label, disabled: items.length === 0, hint: t('notYet'), sub: () => toNodes(items) };
+  }
+  return itemFor(entry.c, label, entry.k, entry.check === 1);
+}
+
+// The menu bar: its eight titles now, its items when first opened (menuData.ts is downloaded on its own).
+let menuData: MenuEntry[] | null = null;
+const menuDataReady = import('./menuData').then((m) => (menuData = m.MENUS));
+const TOP = ['menuFile', 'menuEdit', 'menuView', 'menuAdd', 'menuFormat', 'menuTools', 'menuPlugins', 'menuHelp'] as const;
+const topItems = (index: number): MenuNode[] => (menuData ? toNodes((menuData[index].sub as (MenuEntry | 0)[]) ?? []) : []);
+const menuBar = new MenuBar(
+  $('#menubar'),
+  TOP.map((key, index) => ({ label: t(key), items: () => topItems(index) })),
+);
+// Before the menus are downloaded, a click waits for them.
+for (const [index, button] of menuBar.buttons.entries()) {
+  button.addEventListener(
+    'pointerdown',
+    () => {
+      if (!menuData) void menuDataReady.then(() => menuBar.show(index, 'none'));
+    },
+    { once: true },
+  );
+}
+menuButton($('#menu1'), () => t('menu'), () =>
+  TOP.map((key, index): MenuItem => ({ label: t(key), sub: () => topItems(index) })),
+);
+
+// --- Shortcuts (MuseScore's: shortcuts.xml), and Alt for the menus
+
+const SHORTCUTS: Record<string, string> = { 'Ctrl+=': 'zoomin' };
+for (const code of Object.keys(COMMANDS)) {
+  const shortcut = ACTIONS[code]?.k;
+  if (shortcut) SHORTCUTS[shortcut] = code;
+}
+
+function shortcutOf(event: KeyboardEvent): string {
+  const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
+  const parts: string[] = [];
+  if (event.ctrlKey || event.metaKey) parts.push('Ctrl');
+  if (event.altKey) parts.push('Alt');
+  // Shift is part of typing + on most keyboards, so it is not named with it.
+  if (event.shiftKey && key !== '+' && key.length > 1) parts.push('Shift');
+  else if (event.shiftKey && /^[A-Z]$/.test(key)) parts.push('Shift');
+  parts.push(key);
+  return parts.join('+');
+}
+
+let altAlone = false;
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Alt') {
+    altAlone = !event.ctrlKey && !event.metaKey && !event.shiftKey;
+    return;
+  }
+  altAlone = false;
+  if (event.defaultPrevented || (event.target as HTMLElement).closest?.('.pop')) return;
+  const typing = (event.target as HTMLElement).matches?.('input, textarea');
+  if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.length === 1 && !narrow.matches) {
+    if (menuData && menuBar.openByMnemonic(event.key)) {
+      document.body.classList.add('mnemonics');
+      event.preventDefault();
+    }
+    return;
+  }
+  if (event.key === 'Escape' && narrow.matches && panel && app.dataset.area === 'score') {
+    $<HTMLButtonElement>('#panel-close').click();
+    return;
+  }
+  const shortcut = shortcutOf(event);
+  const code = SHORTCUTS[shortcut];
+  if (!code) return;
+  // A key without Ctrl or a function key is typing when a text box has focus.
+  if (typing && !event.ctrlKey && !event.metaKey && !/^F\d+$/.test(event.key)) return;
+  const command = COMMANDS[code];
+  if (command.enabled && !command.enabled()) return;
+  event.preventDefault();
+  closeMenus();
+  command.run();
+});
+document.addEventListener('keyup', (event) => {
+  if (event.key !== 'Alt' || !altAlone) return;
+  altAlone = false;
+  if (menusOpen()) {
+    closeMenus(true);
+    return;
+  }
+  event.preventDefault();
+  document.body.classList.add('mnemonics');
+  if (narrow.matches) $<HTMLButtonElement>('#menu1').focus();
+  else if (menuBar.buttons.includes(document.activeElement as HTMLButtonElement)) (document.activeElement as HTMLElement).blur();
+  else menuBar.focus(0);
+});
+document.addEventListener('pointerdown', () => document.body.classList.remove('mnemonics'));
+
+narrow.addEventListener('change', () => {
+  closeMenus();
+  showPanel();
+  resetToolbars();
+});
+
+// --- Start
+
+showPanel();
 showZoom();
+setAreaButtons();
+void renderRecent();
 
 // For the browser test and tools/leve/measure-app.mjs: what the worker downloaded and how much memory the engine has.
 Object.assign(window, { leveStats: () => engine.request('stats', {}) });

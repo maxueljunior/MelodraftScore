@@ -2,7 +2,7 @@
 version: 1
 slug: "leve-index-html"
 primary_target: "leve/index.html"
-related_targets: []
+related_targets: ["leve/src/style.css","leve/src/main.ts"]
 ---
 
 # App leve do Notavia: o editor
@@ -12,23 +12,23 @@ related_targets: []
 - Alvo: `leve/index.html` e `leve/src/` (a versão leve, `docs/LEVE.md`). Modo: Operate.
 - Público: quem não pode instalar um programa, em Chromebook, computador de escola ou de trabalho, tablet e celular; mouse e teclado, e toque.
 - Trabalho de quem usa: abrir uma partitura, ver, tocar e exportar (primeira entrega); depois, escrever e editar com todas as funções do MuseScore Studio 4.7.6.
-- O que tem de caber: os menus do MuseScore (Arquivo a Ajuda), as áreas Início, Partitura e Publicar, as partituras abertas, tocar e andamento, zoom, desfazer e refazer, a barra de entrada de notas, os painéis (Paletas, Instrumentos, Propriedades, Seleção, Mixer, Teclado de piano, Linha do tempo) e a descrição do que está selecionado.
+- O que tem de caber: os menus do MuseScore (Arquivo a Ajuda), as áreas Início, Partitura e Publicar, as partituras abertas, tocar e andamento, zoom, desfazer e refazer, a barra de entrada de notas, os painéis (Paletas, Layout, Propriedades, Filtro de seleção, Mixer, Teclado de piano, Linha do tempo) e a descrição do que está selecionado.
 - Restrições: menus, nomes e atalhos são os do MuseScore; a arrumação e a aparência são do Notavia. O mundo visual é o de `DESIGN.md` (a landing), em modo de uso: ele empresta tipo, cores, densidade e um gesto de assinatura, e nunca a navegação nem os controles. Alvos de toque de 44 px no tablet e no celular. O que ainda não existe aparece desligado.
 - Não pode parecer: cópia da tela do Qt, nem a landing vestida de app.
 
-## Direções em escolha (L3a, 2026-11-15)
+## Direções (L3a, 2026-11-15)
 
-Três arrumações, tiradas de uma lista de sete pelo sorteio da skill (seed:94dfda9979c729b5; o sorteio rodou sem rede, sem candidatas de fora). Cada uma é uma página estática em `.impeccable/mocks/leve/`:
-
-- **A, Estante** (`direcao-a.html`): a partitura ocupa a tela; uma barra só no alto; os controles ficam embaixo, numa faixa teal com o botão amarelo de tocar atravessando a borda; os painéis são cartões sobre a mesa (no tablet e no celular, uma folha que sobe de baixo). Publicar deixa de ser área e vira Imprimir e Exportar.
-- **B, Trilho** (`direcao-b.html`): a mais próxima do MuseScore. Menus numa faixa teal, barra de ferramentas e barra de notas no alto, um trilho de ícones à esquerda que abre um painel por vez, barra de status embaixo. No celular o trilho vira a barra de baixo.
-- **C, Lombada** (`direcao-c.html`): as três áreas ficam numa lombada teal à esquerda, com o texto de lado, como na contracapa da landing; os painéis ficam numa coluna à direita; tocar fica numa faixa escura embaixo. No celular a lombada deita no alto.
+Três arrumações em `.impeccable/mocks/leve/` (seed:94dfda9979c729b5): A, Estante; **B, Trilho (escolhida pelo usuário em 2026-11-16)**; C, Lombada. A e C ficam só como registro.
 
 ## Direction contract
 
-Ainda não há: o usuário escolhe a direção. O item L3b grava aqui o contrato da direção escolhida antes de construir.
+- THESIS: o editor de partituras de sempre, arrumado como o MuseScore (menus, barras, painéis encaixados, status), impresso nas duas tintas da capa: o app se reconhece pela faixa teal e pelo amarelo de tocar, não por um layout novo. Recusa o editor web genérico de cartões cinza e barra lateral de ícones mudos.
+- OWN-WORLD: faixa de menus teal (`teal`, texto branco, focos amarelos), barras em `card`, mesa em `paper`, partitura em branco com sombra macia de papel sobre papel; regras pretas de 1 px entre as faixas; cantos retos; Archivo em uso (13 px no computador, 15 px no toque; nomes de painel 800 a 84% de largura; rótulos espaçados 110%); um botão redondo amarelo (tocar) e um amarelo retangular (abrir) por tela; ícones de traço 1,6.
+- STORY: quem abre vê onde está cada coisa do MuseScore, abre um arquivo, lê a partitura e entende pelo desligado o que ainda vem.
+- FIRST VIEWPORT: computador: menus teal 40 px; barra de 48 px com áreas, abas, transporte centrado com o tocar amarelo, desfazer, imprimir, Exportar; barra de notas 44 px; trilho de 80 px com nome sob o ícone; painel de 300 px; mesa com as páginas lado a lado; status de 30 px com zoom. Tablet: o painel abre por cima; menus viram "Menu"; abas viram o título com seta. Celular: trilho embaixo, status some. Início: título PARTITURAS condensado, busca, Nova partitura, Abrir outra… amarelo, tabela de recentes com miniatura, área de soltar.
+- FORM: B, Trilho, a segunda de sete na ordem; seed:94dfda9979c729b5.
+- FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
 
 ## Unresolved
 
-- A direção (escolha do usuário).
-- Onde os arquivos recentes são guardados em cada navegador.
+- Os recentes ficam no IndexedDB do navegador (decisão do L3b): somem se o usuário limpar os dados do site.

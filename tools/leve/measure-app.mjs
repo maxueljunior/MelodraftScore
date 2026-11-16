@@ -2,7 +2,7 @@
 // score, and how much memory it uses with the score open.
 //   node tools/leve/measure-app.mjs [score.mscz ...] [--no-brotli]
 // The page is served by serve.mjs with Brotli, as a web host would, and opened in headless Chromium, which
-// opens the score through the page's own "Abrir" file input. Prints one JSON line per score.
+// opens the score through the page's own file input. Prints one JSON line per score.
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,7 +43,7 @@ for (const score of scores) {
   page.on('pageerror', (e) => console.error('[page error]', e.message));
   const started = Date.now();
   await page.goto(server.url);
-  await page.getByRole('status').filter({ hasText: 'Pronto' }).waitFor({ timeout: 120000 });
+  await page.locator('body[data-engine="ready"]').waitFor({ timeout: 120000 });
   const readyMs = Date.now() - started;
   const beforeScore = server.sent.length;
   const opened = Date.now();

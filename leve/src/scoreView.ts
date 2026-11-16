@@ -1,10 +1,11 @@
-// The score's pages, one canvas each, in a scrolling column. Only the pages in view and their neighbours are
-// drawn; a page that scrolls far away gives its canvas memory back. Zooming redraws at the new size.
+// The score's pages, one canvas each, in a scrolling row or column (the stylesheet decides). Only the pages in view
+// and their neighbours are drawn; a page that scrolls far away gives its canvas memory back. Zooming redraws at
+// the new size.
 import { drawPage, type DrawPage } from './draw';
 import type { PageSize } from './protocol';
 
 /** CSS pixels per engine unit at 100%: the engine's unit is 1/360 inch, CSS has 96 pixels per inch. */
-const CSS_PX_PER_UNIT = 96 / 360;
+export const CSS_PX_PER_UNIT = 96 / 360;
 /** The most pixels one page's canvas may hold (64 MB of memory); past that the page is drawn a little coarser. */
 const MAX_CANVAS_PIXELS = 16_000_000;
 /** How many pages' draw commands are kept, so scrolling back or zooming doesn't ask the engine again. */
@@ -34,10 +35,18 @@ export class ScoreView {
 
   private readonly scroller: HTMLElement;
   private readonly load: (index: number) => Promise<DrawPage>;
-  private readonly onDrawn: (index: number) => void;
+  private readonly onDrawn: (index: number, canvas: HTMLCanvasElement) => void;
 
-  constructor(scroller: HTMLElement, load: (index: number) => Promise<DrawPage>, onDrawn: (index: number) => void = () => {}) {
+  private readonly label: (index: number, count: number) => string;
+
+  constructor(
+    scroller: HTMLElement,
+    load: (index: number) => Promise<DrawPage>,
+    onDrawn: (index: number, canvas: HTMLCanvasElement) => void = () => {},
+    label: (index: number, count: number) => string = (index, count) => `Page ${index + 1} of ${count}`,
+  ) {
     this.scroller = scroller;
+    this.label = label;
     this.load = load;
     this.onDrawn = onDrawn;
     this.pages = document.createElement('div');
@@ -50,9 +59,14 @@ export class ScoreView {
     return this.zoomValue;
   }
 
+  get pageCount(): number {
+    return this.slots.length;
+  }
+
   /** Shows a new score, with the size of each page; its pages are asked from `load` as they come into view. */
-  show(sizes: PageSize[]): void {
+  show(sizes: PageSize[], zoom = this.zoomValue): void {
     this.clear();
+    this.zoomValue = zoom;
     const generation = this.generation;
     this.observer = new IntersectionObserver(
       (entries) => {
@@ -63,15 +77,16 @@ export class ScoreView {
         }
         this.schedule();
       },
-      // A screen above and below: the neighbours are ready before they scroll in.
-      { root: this.scroller, rootMargin: '100% 0px' },
+      // Half a screen on every side (pages lie in a row on wide screens, in a column on narrow ones): the
+      // neighbours are ready before they scroll in, and the pages far away hold no pixels.
+      { root: this.scroller, rootMargin: '50% 50%' },
     );
     sizes.forEach((size, index) => {
       const canvas = document.createElement('canvas');
       canvas.className = 'page';
       canvas.dataset.index = String(index);
       canvas.setAttribute('role', 'img');
-      canvas.setAttribute('aria-label', `Página ${index + 1} de ${sizes.length}`);
+      canvas.setAttribute('aria-label', this.label(index, sizes.length));
       canvas.width = 0;
       canvas.height = 0;
       this.pages.append(canvas);
@@ -91,17 +106,37 @@ export class ScoreView {
     this.pages.replaceChildren();
   }
 
-  /** Changes the zoom (1 is 100%), keeping the middle of the view where it was. */
-  setZoom(zoom: number): void {
+  /** Changes the zoom (1 is 100%), keeping the point `at` of the view (its middle by default) where it was. */
+  setZoom(zoom: number, at?: { x: number; y: number }): void {
     if (zoom === this.zoomValue) return;
     const s = this.scroller;
-    const fx = (s.scrollLeft + s.clientWidth / 2) / Math.max(1, s.scrollWidth);
-    const fy = (s.scrollTop + s.clientHeight / 2) / Math.max(1, s.scrollHeight);
+    const ax = at?.x ?? s.clientWidth / 2;
+    const ay = at?.y ?? s.clientHeight / 2;
+    const fx = (s.scrollLeft + ax) / Math.max(1, s.scrollWidth);
+    const fy = (s.scrollTop + ay) / Math.max(1, s.scrollHeight);
     this.zoomValue = zoom;
     this.layout();
-    s.scrollLeft = fx * s.scrollWidth - s.clientWidth / 2;
-    s.scrollTop = fy * s.scrollHeight - s.clientHeight / 2;
+    s.scrollLeft = fx * s.scrollWidth - ax;
+    s.scrollTop = fy * s.scrollHeight - ay;
     this.schedule();
+  }
+
+  /** The page that shows the most in the view (0 is the first), or -1 with no score. */
+  currentPage(): number {
+    const view = this.scroller.getBoundingClientRect();
+    let best = -1;
+    let bestArea = 0;
+    for (const slot of this.slots) {
+      if (!slot.near) continue;
+      const r = slot.canvas.getBoundingClientRect();
+      const w = Math.min(r.right, view.right) - Math.max(r.left, view.left);
+      const h = Math.min(r.bottom, view.bottom) - Math.max(r.top, view.top);
+      if (w > 0 && h > 0 && w * h > bestArea) {
+        bestArea = w * h;
+        best = slot.index;
+      }
+    }
+    return best === -1 && this.slots.length ? 0 : best;
   }
 
   private layout(): void {
@@ -143,10 +178,14 @@ export class ScoreView {
       }
     }
     // Pages near the view are drawn, the ones nearest the middle first.
-    const middle = this.scroller.scrollTop + this.scroller.clientHeight / 2;
+    const s = this.scroller;
+    const mx = s.scrollLeft + s.clientWidth / 2;
+    const my = s.scrollTop + s.clientHeight / 2;
+    const distance = (c: HTMLCanvasElement) =>
+      Math.hypot(c.offsetLeft + c.offsetWidth / 2 - mx, c.offsetTop + c.offsetHeight / 2 - my);
     const wanted = this.slots
       .filter((slot) => slot.near && slot.drawnScale !== this.scaleOf(slot))
-      .sort((a, b) => Math.abs(a.canvas.offsetTop - middle) - Math.abs(b.canvas.offsetTop - middle));
+      .sort((a, b) => distance(a.canvas) - distance(b.canvas));
     for (const slot of wanted) {
       const page = this.kept.get(slot.index);
       if (page) {
@@ -198,6 +237,6 @@ export class ScoreView {
     drawPage(ctx, page, scale);
     slot.drawnScale = scale;
     canvas.dataset.drawn = String(scale);
-    this.onDrawn(slot.index);
+    this.onDrawn(slot.index, canvas);
   }
 }

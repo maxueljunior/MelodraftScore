@@ -339,3 +339,31 @@ Selection is ink on yellow (also inside the footer). Focus is a 3px ink outline 
 - **Don't** use hard offset shadows, glows or glass.
 - **Don't** let the cover's teal-ink engraving become a fill or text color.
 - **Don't** load fonts or Analytics from another company before consent; Archivo is self-hosted and CJK uses the visitor's system fonts.
+
+## App surface (light version)
+
+The light version's app (`leve/`, plan in `docs/LEVE.md`) is a second surface of the same brand, in Operate mode. It keeps this world's inks, paper, type family and square corners, and takes the arrangement of a desktop score editor: direction B, "Trilho", chosen by the owner on 2026-11-16 (reference `.impeccable/mocks/leve/direcao-b.html`, contract in `.impeccable/surfaces/leve-index-html.md`). The landing's rules above hold for the landing; this section says where the app departs from them and why. The source of truth is `leve/src/style.css`.
+
+### App tokens
+- **Inks and stocks:** the same `teal`, `teal-deep`, `ink`, `ink-soft`, `paper`, `card`, `on-teal`, `on-teal-soft`, `yellow`, `yellow-deep`, plus `rule` (ink at 22%) for the hairlines between rows and groups, and white for the score's pages, the search field and the zoom box when focused.
+- **Hit size** `--hit`: 32px with a mouse on a wide screen; 44px at 1100px and below or on any coarse pointer. Bars: menu band 40px (48 on touch), toolbar 48px (56), note input bar 44px (52), status bar 30px (44), rail items 60px (64), rail 80px wide, panel 300px (320 over the score on a tablet).
+- **Type:** Archivo Variable only, 13px/1.3 (15px at 1100px and below); menu titles 13.5px; panel names and recent names 800 at width 84%; spaced labels 11px 800, 0.14em, width 110 to 114%; the Home heading 34px 900 at width 62%, uppercase; numbers in tabular figures.
+- **Depth:** the score's pages lie on the desk paper with `0 18px 40px` ink at 20%; menus and the toast use the shared `--shadow`; the panel over the score on a tablet casts `14px 0 28px` to the right.
+- **Motion:** 150ms colour changes, 200ms for the play control and the toast, `cubic-bezier(0.16, 1, 0.3, 1)`; nothing moves with `prefers-reduced-motion`.
+
+### App components
+- **Menu band:** teal, the logo in a white rounded square (the one rounded tile, 6px), MuseScore's eight menus as a real `menubar`, the catalogue mark "NTV 4.7.6" in spaced on-teal-soft. Hover and open invert to ink on card; focus is a yellow ring. At 1100px and below the menus fold into one "Menu" button and the areas (Home, Score, Publish) move into the band.
+- **Toolbar:** card stock; areas as text tabs with a 3px rule under the current one; the open scores as tabs (name, close cross) on a 3px ink rule; playback in the middle with the round yellow play control (the screen's one yellow action, 40px, 44 on touch) and the readout in tabular bold; undo and redo, print and an outlined "Export" button at the right.
+- **Note input bar:** one row of 20px stroke icons, grouped by 1px rule separators, voices as bold numerals.
+- **Rail:** 80px card column, icon over a short name (11.5px 600, width 88%), the open panel's item inverted to card on ink; on a phone it becomes the bottom bar, with "More" holding the rest.
+- **Panel:** card stock, name 16px 800, a 2px ink rule under the header, content below.
+- **Status bar:** card stock under a 1px ink rule; message in ink-soft, page indicator, view mode and zoom (minus, editable percentage box, plus).
+- **Menus (pop-ups):** a card slip with a 1px ink border and the shared shadow, items `--hit` tall with a check column, the title, the shortcut at 75% and a chevron for submenus; hover and focus invert to card on ink; the keyboard letter is underlined while the keyboard is in use.
+- **Home:** the uppercase condensed heading, a search field (white, 1px ink border), an outlined "New score" and the yellow rectangular "Open other…" (Home's one yellow action), the recent scores as a table ruled 2px over the header and 1px between rows with a small picture of page 1, a dashed drop area, and the mandatory notice as fine print.
+- **Switched off:** whatever the engine cannot do yet stays in its place at 40% opacity with `aria-disabled`, says "Not available yet" on hover and in a toast when pressed.
+
+### Where the app departs from the landing, and why
+- **Icons:** the app has a stroke icon set (inline SVG, 20px, stroke 1.6, round caps) because a score editor's toolbars are icon toolbars; the landing's "no icon glyphs" rule stays for the landing.
+- **Yellow:** one yellow action per screen, not one per site: the round play control on the score, the rectangular "Open other…" on Home. Never both on one screen, never as a highlight.
+- **Shape:** square corners everywhere except the logo tile and the round play control.
+- **Density:** many small controls in bars, as in a desktop program; the record and jacket metaphors are not used inside the app.

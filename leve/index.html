@@ -1,25 +1,206 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b6b68" />
     <title>Notavia</title>
     <link rel="icon" href="data:," />
   </head>
   <body>
-    <header class="toolbar">
-      <button id="open" type="button">Abrir</button>
-      <input id="file" type="file" accept=".mscz,.mscx" hidden />
-      <div class="zoom" role="group" aria-label="Zoom">
-        <button id="zoom-out" type="button" aria-label="Diminuir o zoom" title="Diminuir o zoom (Ctrl+−)">−</button>
-        <output id="zoom-level" aria-live="polite">100%</output>
-        <button id="zoom-in" type="button" aria-label="Aumentar o zoom" title="Aumentar o zoom (Ctrl++)">+</button>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-logo" viewBox="0 0 512 512"><path d="M190 360V132L338 344V132" fill="none" stroke="currentColor" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="148" cy="372" rx="54" ry="40" transform="rotate(-24 148 372)" fill="currentColor" stroke="none"/><ellipse cx="296" cy="356" rx="54" ry="40" transform="rotate(-24 296 356)" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-menu" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14"/></symbol>
+<symbol id="i-play" viewBox="0 0 20 20"><path d="M7 4.5l9.5 5.5L7 15.5z" fill="currentColor"/></symbol>
+<symbol id="i-rewind" viewBox="0 0 20 20"><path d="M5 4.5v11"/><path d="M15.5 4.5L8 10l7.5 5.5z" fill="currentColor"/></symbol>
+<symbol id="i-loop" viewBox="0 0 20 20"><path d="M4 9.5V8a2 2 0 0 1 2-2h9M12.5 3.5L15 6l-2.5 2.5M16 10.5V12a2 2 0 0 1-2 2H5M7.5 11.5L5 14l2.5 2.5"/></symbol>
+<symbol id="i-metro" viewBox="0 0 20 20"><path d="M7.5 3h5L16 17H4zM10 13l4.5-7.5M5.5 12.5h9"/></symbol>
+<symbol id="i-undo" viewBox="0 0 20 20"><path d="M7 5L4 8l3 3M4 8h8a4 4 0 0 1 0 8H8"/></symbol>
+<symbol id="i-redo" viewBox="0 0 20 20"><path d="M13 5l3 3-3 3M16 8H8a4 4 0 0 0 0 8h4"/></symbol>
+<symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+<symbol id="i-minus" viewBox="0 0 20 20"><path d="M4 10h12"/></symbol>
+<symbol id="i-export" viewBox="0 0 20 20"><path d="M10 3v10M6 9l4 4 4-4M4 16.5h12"/></symbol>
+<symbol id="i-print" viewBox="0 0 20 20"><path d="M6 7V3h8v4M6 14H3.5V7.5h13V14H14M6 11.5h8V17H6z"/></symbol>
+<symbol id="i-new" viewBox="0 0 20 20"><path d="M5 3h7l3 3v11H5zM10 8.5v5M7.5 11h5"/></symbol>
+<symbol id="i-page" viewBox="0 0 20 20"><path d="M5 3h10v14H5zM7.5 7h5M7.5 10h5M7.5 13h3"/></symbol>
+<symbol id="i-pal" viewBox="0 0 20 20"><path d="M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z"/></symbol>
+<symbol id="i-instr" viewBox="0 0 20 20"><path d="M8 5h9M8 10h9M8 15h9"/><path d="M4 5h.01M4 10h.01M4 15h.01" stroke-width="2.6"/></symbol>
+<symbol id="i-prop" viewBox="0 0 20 20"><path d="M3 6h3M10 6h7M3 14h8M15 14h2"/><circle cx="8" cy="6" r="2"/><circle cx="13" cy="14" r="2"/></symbol>
+<symbol id="i-sel" viewBox="0 0 20 20"><path d="M3 4h14l-5.5 6.5V16l-3-1.5v-4z"/></symbol>
+<symbol id="i-mixer" viewBox="0 0 20 20"><path d="M5 3v14M10 3v14M15 3v14"/><path d="M3.5 6h3v3h-3zM8.5 11h3v3h-3zM13.5 5h3v3h-3z" fill="currentColor"/></symbol>
+<symbol id="i-piano" viewBox="0 0 20 20"><path d="M3 4h14v12H3zM7.7 11v5M12.3 11v5"/><path d="M6.5 4h2.4v7H6.5zM11.1 4h2.4v7h-2.4z" fill="currentColor"/></symbol>
+<symbol id="i-time" viewBox="0 0 20 20"><path d="M3 5h3M11 5h6M3 10h5M16 10h1M3 15h2M11 15h6"/><path d="M6 3.5h5v3H6zM9 8.5h6v3H9zM5 13.5h5v3H5z" fill="currentColor"/></symbol>
+<symbol id="i-pencil" viewBox="0 0 20 20"><path d="M4 16l1-4 8.5-8.5 3 3L8 15zM11.5 5.5l3 3"/></symbol>
+<symbol id="i-check" viewBox="0 0 20 20"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></symbol>
+<symbol id="i-close" viewBox="0 0 20 20"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></symbol>
+<symbol id="i-chev" viewBox="0 0 20 20"><path d="M6 8l4 4 4-4"/></symbol>
+<symbol id="i-chevr" viewBox="0 0 20 20"><path d="M8 6l4 4-4 4"/></symbol>
+<symbol id="i-more" viewBox="0 0 20 20"><path d="M4.5 10h.01M10 10h.01M15.5 10h.01" stroke-width="2.8"/></symbol>
+<symbol id="i-search" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5"/><path d="M13 13l4 4"/></symbol>
+<symbol id="i-panel" viewBox="0 0 20 20"><path d="M3 4h14v12H3zM12 4v12"/></symbol>
+<symbol id="i-plug" viewBox="0 0 20 20"><path d="M7 3v4M13 3v4M5 7h10v3a5 5 0 0 1-10 0zM10 15v2.5"/></symbol>
+<symbol id="i-book" viewBox="0 0 20 20"><path d="M10 6a2 2 0 0 0-2-2H3.5v11H8a2 2 0 0 1 2 2 2 2 0 0 1 2-2h4.5V4H12a2 2 0 0 0-2 2zM10 6v11"/></symbol>
+<symbol id="i-n16" viewBox="0 0 20 20"><ellipse cx="7.6" cy="15" rx="3" ry="2.1" transform="rotate(-22 7.6 15)" fill="currentColor"/><path d="M10.3 14.5V3c0 2.6 4 3 3.6 6.4M10.3 7c0 2.6 4 3 3.6 6.4"/></symbol>
+<symbol id="i-n8" viewBox="0 0 20 20"><ellipse cx="7.6" cy="15" rx="3" ry="2.1" transform="rotate(-22 7.6 15)" fill="currentColor"/><path d="M10.3 14.5V3c0 3 4.2 3.6 3.6 7.6"/></symbol>
+<symbol id="i-n4" viewBox="0 0 20 20"><ellipse cx="8.6" cy="15" rx="3" ry="2.1" transform="rotate(-22 8.6 15)" fill="currentColor"/><path d="M11.3 14.5V3"/></symbol>
+<symbol id="i-n2" viewBox="0 0 20 20"><ellipse cx="8.6" cy="15" rx="2.7" ry="1.9" transform="rotate(-22 8.6 15)"/><path d="M11.3 14.2V3"/></symbol>
+<symbol id="i-n1" viewBox="0 0 20 20"><ellipse cx="10" cy="11" rx="4" ry="2.7" stroke-width="2"/></symbol>
+<symbol id="i-dot" viewBox="0 0 20 20"><circle cx="10" cy="10" r="1.9" fill="currentColor"/></symbol>
+<symbol id="i-rest" viewBox="0 0 20 20"><path d="M8 3l4 4.5-3 3 4 4.5c-3-1.2-5 .4-3 3"/></symbol>
+<symbol id="i-sharp" viewBox="0 0 20 20"><path d="M7.5 3.5v14M12.5 2.5v14M4.5 8.2l11-2.4M4.5 14.2l11-2.4"/></symbol>
+<symbol id="i-flat" viewBox="0 0 20 20"><path d="M7 2.5V16c2.5-1 6-3.2 6-5.6 0-2.4-3.5-2.4-6 .400"/></symbol>
+<symbol id="i-nat" viewBox="0 0 20 20"><path d="M7 2.500V14l6-1.600M13 17.500V6L7 7.6"/></symbol>
+<symbol id="i-tie" viewBox="0 0 20 20"><path d="M3 8c3 5 11 5 14 0"/></symbol>
+<symbol id="i-slur" viewBox="0 0 20 20"><path d="M3 14.500C5 5 15 5 17 14.5"/></symbol>
+<symbol id="i-accent" viewBox="0 0 20 20"><path d="M5 6l10 4-10 4"/></symbol>
+<symbol id="i-tenuto" viewBox="0 0 20 20"><path d="M5 10h10" stroke-width="2"/></symbol>
+<symbol id="i-marcato" viewBox="0 0 20 20"><path d="M5 15l5-10 5 10"/></symbol>
+<symbol id="i-tuplet" viewBox="0 0 20 20"><path d="M3 9V5.500h4M17 9V5.500h-4"/><text x="10" y="17" font-size="10" font-weight="800" text-anchor="middle" fill="currentColor" stroke="none">3</text></symbol>
+</defs></svg>
+    <div class="app" id="app" data-area="home">
+      <header class="head dark">
+        <button class="logo" id="logo" type="button" data-t-label="homeLink" data-t-title="homeLink"><svg class="i" aria-hidden="true"><use href="#i-logo" /></svg></button>
+        <div class="menubar" id="menubar" role="menubar" data-t-label="menus"></div>
+        <button class="b menu1" id="menu1" type="button" aria-haspopup="menu" aria-expanded="false" data-t-label="menu">
+          <svg class="i" aria-hidden="true"><use href="#i-menu" /></svg><span class="t-only" data-t="menu"></span>
+        </button>
+        <button class="b title-sel grow" type="button" aria-haspopup="menu" aria-expanded="false" data-title-sel>
+          <span class="title-name"></span><svg class="i" aria-hidden="true"><use href="#i-chev" /></svg>
+        </button>
+        <span class="grow d-only"></span>
+        <span class="cat" aria-hidden="true">NTV 4.7.6</span>
+        <nav class="areas t-only" data-t-label="areas">
+          <button type="button" data-area-go="home" data-t="home"></button><button type="button" data-area-go="score" data-t="score"></button><button type="button" data-area-go="publish" data-t="publish"></button>
+        </nav>
+        <button class="b ic exp p-only score-only" type="button" data-a="file-export" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-export" /></svg></button>
+      </header>
+
+      <div class="tool">
+        <nav class="areas d-only" data-t-label="areas">
+          <button type="button" data-area-go="home" data-t="home"></button><button type="button" data-area-go="score" data-t="score"></button><button type="button" data-area-go="publish" data-t="publish"></button>
+        </nav>
+        <span class="sep d-only score-only"></span>
+        <div class="tabs score-only" id="tabs">
+          <div class="tablist" role="tablist" data-t-label="openScores"></div>
+          <button class="b ic" type="button" data-a="file-new" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-plus" /></svg></button>
+        </div>
+        <button class="b title-sel grow score-only" type="button" aria-haspopup="menu" aria-expanded="false" data-title-sel>
+          <span class="title-name"></span><svg class="i" aria-hidden="true"><use href="#i-chev" /></svg>
+        </button>
+        <div class="tp score-only" role="toolbar" data-t-label="playback">
+          <button class="b ic" type="button" data-a="rewind" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-rewind" /></svg></button>
+          <button class="play" type="button" data-a="play" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-play" /></svg></button>
+          <button class="b ic" type="button" data-a="loop" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-loop" /></svg></button>
+          <button class="b ic" type="button" data-a="metronome" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-metro" /></svg></button>
+          <div class="read" data-t-title="notYet">
+            <span class="r-time" data-t-label="elapsed" role="img">00:00.0</span>
+            <span data-t-label="position" role="img">1.1</span>
+            <span class="tempo" data-t-label="tempo" role="img"><svg class="i" aria-hidden="true"><use href="#i-n4" /></svg>= –</span>
+          </div>
+          <button class="b ic p-only" type="button" data-a="note-input" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-pencil" /></svg></button>
+        </div>
+        <div class="undo score-only" role="toolbar" data-t-label="undoRedo">
+          <button class="b ic" type="button" data-a="action://notation/undo" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-undo" /></svg></button>
+          <button class="b ic" type="button" data-a="action://notation/redo" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-redo" /></svg></button>
+        </div>
+        <span class="sep d-only score-only"></span>
+        <button class="b ic d-only score-only" type="button" data-a="print" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-print" /></svg></button>
+        <button class="btn exp score-only" type="button" data-a="file-export" data-unavailable>
+          <svg class="i" aria-hidden="true"><use href="#i-export" /></svg><span data-a-text></span>
+        </button>
       </div>
-      <p id="status" role="status"></p>
-    </header>
-    <main id="score" tabindex="-1" aria-label="Partitura">
-      <p id="hint" class="hint">Abra ou arraste para cá um arquivo do MuseScore (.mscz ou .mscx).</p>
-    </main>
+
+      <div class="note score-only">
+        <div class="notes" role="toolbar" data-t-label="noteInput">
+          <button class="b ic" type="button" data-a="note-input" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-pencil" /></svg></button><span class="sep"></span>
+          <button class="b ic" type="button" data-a="pad-note-16" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-n16" /></svg></button>
+          <button class="b ic" type="button" data-a="pad-note-8" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-n8" /></svg></button>
+          <button class="b ic" type="button" data-a="pad-note-4" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-n4" /></svg></button>
+          <button class="b ic" type="button" data-a="pad-note-2" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-n2" /></svg></button>
+          <button class="b ic" type="button" data-a="pad-note-1" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-n1" /></svg></button>
+          <button class="b ic" type="button" data-a="pad-dot" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-dot" /></svg></button>
+          <button class="b ic" type="button" data-a="pad-rest" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-rest" /></svg></button><span class="sep"></span>
+          <button class="b ic" type="button" data-a="sharp" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-sharp" /></svg></button>
+          <button class="b ic" type="button" data-a="flat" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-flat" /></svg></button>
+          <button class="b ic" type="button" data-a="nat" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-nat" /></svg></button><span class="sep"></span>
+          <button class="b ic" type="button" data-a="tie" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-tie" /></svg></button>
+          <button class="b ic" type="button" data-a="add-slur" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-slur" /></svg></button><span class="sep"></span>
+          <button class="b ic" type="button" data-a="add-sforzato" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-accent" /></svg></button>
+          <button class="b ic" type="button" data-a="add-tenuto" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-tenuto" /></svg></button>
+          <button class="b ic" type="button" data-a="add-marcato" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-marcato" /></svg></button><span class="sep"></span>
+          <button class="b ic" type="button" data-a="triplet" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-tuplet" /></svg></button><span class="sep"></span>
+          <button class="b ic voice" type="button" data-a="voice-1" data-unavailable>1</button>
+          <button class="b ic voice" type="button" data-a="voice-2" data-unavailable>2</button>
+          <button class="b ic voice" type="button" data-a="voice-3" data-unavailable>3</button>
+          <button class="b ic voice" type="button" data-a="voice-4" data-unavailable>4</button><span class="sep"></span>
+          <button class="b ic" type="button" data-a="customize-toolbar" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-more" /></svg></button>
+        </div>
+      </div>
+
+      <nav class="rail score-only" id="rail" data-t-label="panels">
+        <button class="b rb" type="button" data-panel="palettes" data-code="toggle-palettes"><svg class="i" aria-hidden="true"><use href="#i-pal" /></svg><span data-t="palettes"></span></button>
+        <button class="b rb p-hide" type="button" data-panel="layout" data-code="toggle-instruments"><svg class="i" aria-hidden="true"><use href="#i-instr" /></svg><span data-t="layout"></span></button>
+        <button class="b rb" type="button" data-panel="properties" data-code="inspector"><svg class="i" aria-hidden="true"><use href="#i-prop" /></svg><span data-t="properties"></span></button>
+        <button class="b rb p-hide" type="button" data-panel="selection" data-code="toggle-selection-filter"><svg class="i" aria-hidden="true"><use href="#i-sel" /></svg><span data-t="selection"></span></button>
+        <hr />
+        <button class="b rb" type="button" data-panel="mixer" data-code="toggle-mixer"><svg class="i" aria-hidden="true"><use href="#i-mixer" /></svg><span data-t="mixer"></span></button>
+        <button class="b rb" type="button" data-panel="piano" data-code="toggle-piano-keyboard"><svg class="i" aria-hidden="true"><use href="#i-piano" /></svg><span data-t="piano"></span></button>
+        <button class="b rb p-hide" type="button" data-panel="timeline" data-code="toggle-timeline"><svg class="i" aria-hidden="true"><use href="#i-time" /></svg><span data-t="timeline"></span></button>
+        <button class="b rb p-only" type="button" id="rail-more" aria-haspopup="menu" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-more" /></svg><span data-t="more"></span></button>
+      </nav>
+
+      <aside class="panel score-only" id="panel" hidden>
+        <div class="p-head">
+          <h2 id="panel-title"></h2>
+          <button class="b ic x" type="button" id="panel-close" data-t-label="closePanel" data-t-title="closePanel"><svg class="i" aria-hidden="true"><use href="#i-close" /></svg></button>
+          <button class="b ic d-only" type="button" data-t-label="panelOptions" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-more" /></svg></button>
+        </div>
+        <div class="p-body"><p class="empty" data-t="panelEmpty"></p></div>
+      </aside>
+
+      <main class="desk score-only" id="score" tabindex="0" aria-labelledby="score-title"><h1 class="vh" id="score-title"></h1></main>
+      <p class="page-chip p-only score-only" aria-hidden="true"></p>
+
+      <footer class="stat score-only">
+        <p class="msg grow" id="status" role="status"></p>
+        <span class="page-ind" id="page-ind"></span>
+        <button class="b view d-only" type="button" data-unavailable data-t-title="pageView"><span data-t="pageView"></span><svg class="i" aria-hidden="true"><use href="#i-chev" /></svg></button>
+        <div class="zoom" role="group" data-t-label="zoom">
+          <button class="b ic" type="button" id="zoom-out" data-a="zoomout"><svg class="i" aria-hidden="true"><use href="#i-minus" /></svg></button>
+          <input id="zoom-level" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" data-t-label="zoomBox" value="100%" />
+          <button class="b ic" type="button" id="zoom-in" data-a="zoomin"><svg class="i" aria-hidden="true"><use href="#i-plus" /></svg></button>
+        </div>
+      </footer>
+
+      <nav class="rail home-only" data-t-label="homeNav">
+        <button class="b rb" type="button" data-home-page="scores" aria-current="page"><svg class="i" aria-hidden="true"><use href="#i-page" /></svg><span data-t="scores"></span></button>
+        <button class="b rb" type="button" data-home-page="plugins"><svg class="i" aria-hidden="true"><use href="#i-plug" /></svg><span data-t="plugins"></span></button>
+        <button class="b rb" type="button" data-home-page="learn"><svg class="i" aria-hidden="true"><use href="#i-book" /></svg><span data-t="learn"></span></button>
+      </nav>
+
+      <main class="home home-only" id="home">
+        <div class="home-in" data-home="scores">
+          <div class="hd">
+            <h1 class="disp" data-t="scores"></h1>
+            <label class="search"><svg class="i" aria-hidden="true"><use href="#i-search" /></svg><input id="search" type="search" data-t-placeholder="search" data-t-label="searchScores" /></label>
+            <button class="btn" type="button" data-a="file-new" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-new" /></svg><span data-t="newScore"></span></button>
+            <button class="btn go" type="button" id="open" data-t="openOther"></button>
+          </div>
+          <table class="tbl" id="recent" hidden>
+            <thead><tr><th></th><th class="lab" data-t="name"></th><th class="lab" data-t="modified"></th><th class="lab c3" data-t="pages"></th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="none" id="no-recent" hidden><p class="none-h" data-t="noRecent"></p><p data-t="noRecentHint"></p></div>
+          <p class="none" id="no-match" hidden></p>
+          <p class="drop" data-t="drop"></p>
+          <p class="fine" data-t="fine"></p>
+        </div>
+        <div class="home-in" data-home="plugins" hidden><h1 class="disp" data-t="plugins"></h1><p class="none" data-t="pluginsPage"></p></div>
+        <div class="home-in" data-home="learn" hidden><h1 class="disp" data-t="learn"></h1><p class="none" data-t="learnPage"></p></div>
+      </main>
+    </div>
+    <p class="toast" id="toast" role="status" aria-live="polite"></p>
+    <input id="file" type="file" accept=".mscz,.mscx" hidden />
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>
