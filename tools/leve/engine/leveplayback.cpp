@@ -28,6 +28,7 @@
 #include "audio/main/iplayer.h"
 #include "audio/main/istartaudiocontroller.h"
 #include "audio/main/internal/playback.h"
+#include "audio/engine/internal/synthesizers/fluidsynth/soundmapping.h"
 
 #include "engraving/dom/instrument.h"
 #include "engraving/dom/masterscore.h"
@@ -41,6 +42,7 @@
 #include "engraving/dom/tempo.h"
 #include "engraving/dom/utils.h"
 #include "engraving/playback/playbackmodel.h"
+#include "engraving/playback/playbacksetupdataresolver.h"
 
 #include "levearticulationprofiles.h"
 #include "leveaudiosettings.h"
@@ -1131,6 +1133,64 @@ std::string leve::playbackDump(MasterScore* score)
     }
     json += "}}";
     return json;
+}
+
+//! Item L5d: the SoundFont programs each track may ask FluidSynth for once it is in the audio engine, so the page
+//! downloads only those parts of the sound font before the tracks are added. The tracks are PlaybackModel's
+//! (updateSetupData: each instrument of each part, the chord symbols of a part that has them, the metronome), each
+//! with the sound it is added with (trackParamsToAdd). The programs are the audio engine's own choice
+//! (FluidSynth::setupSound, ChannelMap in soundmapping.h): the instrument's standard program, then one per
+//! articulation that has a sound of its own. `channels` is the most MIDI channels the track can take (ChannelMap: one
+//! per voice and articulation), since FluidSynth plays channel 10 as drums. The page knows the font's presets, and
+//! so whether a saved sound names one of them (FluidResolver) and what FluidSynth falls back to.
+std::string leve::playbackSounds(MasterScore* score)
+{
+    if (!score) {
+        return "[]";
+    }
+
+    PlaybackModel model(nullptr);
+    PlaybackSetupDataResolver resolver;
+    std::vector<std::pair<InstrumentTrackId, mpe::PlaybackSetupData> > tracks;
+    std::set<InstrumentTrackId> seen;
+    for (const Part* part : score->parts()) {
+        for (const auto& pair : part->instruments()) {
+            const InstrumentTrackId trackId { part->id(), pair.second->id() };
+            if (!trackId.isValid() || !seen.insert(trackId).second) {
+                continue;
+            }
+            mpe::PlaybackSetupData setupData;
+            resolver.resolveSetupData(pair.second, setupData);
+            tracks.emplace_back(trackId, std::move(setupData));
+        }
+        if (part->hasChordSymbol()) {
+            mpe::PlaybackSetupData setupData;
+            resolver.resolveChordSymbolsSetupData(part->instrument(), setupData);
+            tracks.emplace_back(model.chordSymbolsTrackId(part->id()), std::move(setupData));
+        }
+    }
+    mpe::PlaybackSetupData metronome;
+    resolver.resolveMetronomeSetupData(metronome);
+    tracks.emplace_back(model.metronomeTrackId(), std::move(metronome));
+
+    std::string json = "[";
+    for (const auto& [trackId, setupData] : tracks) {
+        if (!setupData.isValid()) {
+            continue;
+        }
+        const AudioInputParams in = audioSettings().trackInputParams(trackId);
+        const midi::Programs& standard = synth::findPrograms(setupData);
+        const synth::ArticulationMapping& articulations = synth::articulationSounds(setupData);
+
+        json += json.size() > 1 ? ", " : "";
+        json += "{\"sound\": " + jsonString(in.isValid() && in.type() == AudioSourceType::Fluid ? in.resourceMeta.id : "")
+                + ", \"programs\": [[" + std::to_string(standard.at(0).bank) + ", " + std::to_string(standard.at(0).program) + "]";
+        for (const auto& [type, program] : articulations) {
+            json += ", [" + std::to_string(program.bank) + ", " + std::to_string(program.program) + "]";
+        }
+        json += "], \"channels\": " + std::to_string(mpe::MAX_VOICES * (1 + articulations.size())) + "}";
+    }
+    return json + "]";
 }
 
 std::string leve::playbackCursor(MasterScore* score, int tick)

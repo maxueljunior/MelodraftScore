@@ -55,6 +55,10 @@ std::string playbackState(mu::engraving::MasterScore* score);
 //! The notes the score plays and the articulation profiles as read, as JSON, for tools/leve/check-playback.mjs.
 std::string playbackDump(mu::engraving::MasterScore* score);
 
+//! The SoundFont programs each track of the score may ask for in the audio engine, as JSON, so the page downloads
+//! those parts of the sound font first: [{"sound": the saved sound's id, "programs": [[bank, program]], "channels"}].
+std::string playbackSounds(mu::engraving::MasterScore* score);
+
 //! Where the playback cursor is at a tick, as JSON ({"cursor": {...}}, or {} when it has no place), for the tools.
 std::string playbackCursor(mu::engraving::MasterScore* score, int tick);
 

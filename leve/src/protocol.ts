@@ -1,6 +1,7 @@
 // Messages between the page and the engine's worker (engine.worker.ts). Each request has a number, and the
 // worker answers it with the same number, in the order the requests came.
 import type { DrawPage } from './draw';
+import type { TrackSounds } from './soundParts';
 
 /** Engine units: 1/360 inch, as in the draw commands (without their factor of 1000). */
 export interface PageSize {
@@ -77,12 +78,13 @@ export interface PlayState {
   cursor?: PlayCursor;
 }
 
-/** What playing downloads, from res/manifest.json: the audio engine and the sound font, with their sizes and hashes. */
+/** What playing downloads, from res/manifest.json: the audio engine and the sound font, with their hashes. */
 export interface AudioFiles {
-  /** A hash of the audio engine's two scripts (audio/MuseAudio.js and audio/audio_worklet_processor.js). */
+  /** A hash of the audio engine's scripts (audio/MuseAudio.js, audio/audio_worklet_processor.js and
+   *  audio/sound-parts-worklet.js). */
   engine: string;
-  /** The sound font: its path on the site, size and hash. */
-  soundFont: [path: string, size: number, hash: string];
+  /** The sound font cut by instrument (soundParts.ts): the path of its index on the site, and the index's hash. */
+  soundFont: [index: string, hash: string];
 }
 
 /** "play" is MuseScore's play action (play, pause or resume); "seek" takes seconds; "tempo" the multiplier. */
@@ -105,6 +107,8 @@ export type EngineRequest =
   /** The page's audio output is open and the audio engine has the sound font. */
   | { id: number; type: 'playStart'; sampleRate: number; samplesPerChannel: number }
   | { id: number; type: 'playCommand'; command: PlayCommand; value?: number }
+  /** The sounds the open score's tracks can ask the audio engine for (soundParts.ts). Needs no audio. */
+  | { id: number; type: 'playSounds' }
   | { id: number; type: 'playState' };
 
 export type EngineResult = {
@@ -117,6 +121,7 @@ export type EngineResult = {
   playInit: { ready: true };
   playStart: { started: true };
   playCommand: PlayState;
+  playSounds: TrackSounds[];
   playState: PlayState;
 };
 

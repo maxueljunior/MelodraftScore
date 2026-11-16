@@ -26,6 +26,7 @@ import {
   type WriteFormat,
   type WrittenFile,
 } from './protocol';
+import type { TrackSounds } from './soundParts';
 
 interface FsNode {
   contents: Uint8Array | null;
@@ -434,6 +435,10 @@ async function handle(data: EngineRequest): Promise<void> {
         break;
       case 'playCommand':
         reply({ id: data.id, ok: true, result: playCommand(data.command, data.value) });
+        break;
+      case 'playSounds':
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_play_sounds', 'number')) ?? '[]') as TrackSounds[] });
         break;
       case 'playState':
         if (!engine) throw new Error('the engine has not started');

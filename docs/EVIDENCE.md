@@ -3533,3 +3533,37 @@ Lengths are not compared one to one: the MIDI export and the playback events sho
 The engine grew 172 KB with Brotli for code that only runs after the first Play (noted in item L4d). The 229 MB of playing are the sound font in the worklet's file system and what FluidSynth keeps of it (item L5d); the prototype's page uses about 700 MB with the same font. The font is kept in Cache Storage under an address with its hash, so a second visit plays without downloading it.
 
 **A defect found on the way.** The cursor first came out 3.3 times too far and too tall: `PlaybackCursor` works in the score's units (1/1200 inch) and the draw commands are at 360 dpi. The rectangle is now scaled by `DrawData::CANVAS_DPI / DPI` and given inside its page; the browser test checks its height (10 staff spaces, 66 px at 100%).
+
+### A lighter sound: the sound font cut by instrument (2026-11-16, item L5d)
+
+**Where the memory and the time went [run].** Probed in the page with `triumph.mscz` (a probe script reading the audio engine's heap and file system from inside the worklet, not committed): the audio engine's WebAssembly heap grows from 52 MB to 226 MB once the piano plays, and the font file in its file system was 51.3 MB. The heap is FluidSynth's decoded samples: MuseScore already turns on `synth.dynamic-sample-loading` (`fluidsynth.cpp`, and `fluidsoundfontparser.cpp` lists the presets the same way), so FluidSynth 2.3.3 decodes a preset's samples only when a channel selects it (`dynamic_samples_preset_notify` in `fluid_defsfont.c`) and frees them when no channel uses them. The piano alone is 100 MB of 16-bit samples (9.2 MB of Ogg Vorbis in the font); the 226 MB include what `stb_vorbis_decode_memory` leaves behind (it doubles its buffer as it decodes, and a WebAssembly heap does not shrink). The 54 s on Fast 4G were the download (51.3 MB at 1.01 MB/s); decoding takes well under a second. So the reserve plan, loading only the samples in use, was already in place; what could go was the file and the download.
+
+**What was done [source][run].** `tools/leve/sound-parts.mjs` reads the font's preset, instrument and sample tables and writes `index.json` and 188 files: the header (276 KB: RIFF, INFO and the preset data, everything outside the sample bytes) and one file per set of samples used by the very same presets (the pianos share theirs, so they are downloaded once). Nothing in the font is rewritten: the page puts each downloaded piece at its own offset in a buffer of the font's size (51,278,610 bytes) and hands that buffer to the audio engine as `MS Basic.sf3`, as before. FluidSynth reads the header when the font is added and each sample from its own byte range (`fluid_sffile_read_vorbis` in MuseScore's copy) when a preset is selected, so every byte it reads is the font's. An `ArrayBuffer` that is never written takes no memory (measured in Chromium: 51 MB of zeros added 0 MB of private memory; writing 9 MB of it added 9 MB).
+
+Which presets a score needs is the audio engine's own choice, computed by the light engine with MuseScore's code (`leve_play_sounds`): the tracks of `PlaybackModel::updateSetupData`, each with the programs `FluidSynth::setupSound` gives its channels (`findPrograms` and `articulationSounds` of `soundmapping.h`), the sound saved for the track (`FluidResolver::resolveSynth`: a saved preset of the font plays alone) and FluidSynth's fallbacks (`fluid_synth_program_change`: a missing program goes to bank 0, then to the piano; the 10th MIDI channel plays the drum bank, so a track that can take more than 9 channels also gets the drum kit its programs fall to). A score opened after the sound started gets the pieces it adds before any playback command, written into the same file by `leve/audio/sound-parts-worklet.js`, which the page appends to the prototype's worklet script.
+
+**Compared [run]** (`node tools/leve/check-sound.mjs`): two runs in Node of the light engine and `MuseAudio.js` linked by MuseScore's RPC messages, the audio made by calling the audio engine as the worklet does, without a clock. One gives the whole font; the other gives what the page would, and before each later score the pieces it adds, through the real worklet script. Each score plays to its end.
+
+| Score | Length | Samples compared | Different |
+|---|---|---|---|
+| `canvas/triumph.mscz` (piano) | 164 s | 14,465,024 | 0 |
+| flute and cello with sounds chosen in the mixer (trumpet, choir), made from `audio-midi/real-hide-off.mscz` | 12 s | 1,058,560 | 0 |
+| a band: flute, cello with pizzicato in bars 2 and 3, and drum kit (from `playback/mixer.musicxml` and `drums.musicxml`) | 12 s | 1,058,560 | 0 |
+| MuseScore's demo `Dynamic_Strings.mscx` (four string parts, up to 20 channels each) | 70.7 s | 6,240,000 | 0 |
+
+The pizzicato is heard: the band with and without it differs from 2.0 s on (839,029 samples). The check catches a missing piece: with the pieces of the scores after the first left out, the band and the strings differ in 1,015,550 and 6,093,310 samples. Not compared: the page's own output (a worklet's output depends on when the browser runs it); it runs the same code on the same bytes, and the browser test checks that the second score, with other instruments, sounds.
+
+**Measured [run]** (`measure-app.mjs --play`, `triumph.mscz`, headless Chromium, Brotli, three runs each after this item):
+
+| | Before L5d | After |
+|---|---|---|
+| Downloaded, not playing | 5.81 MB | 5.84 MB |
+| Engine (`.wasm` and `.js`) | 2.377 MB | 2.427 MB |
+| Page process after GC, not playing | 199 MB | 198 to 206 MB |
+| Downloaded by Play | 52.41 MB | 10.34 MB |
+| of it, the sound font | 51.28 MB | 9.21 MB (14 pieces and the index) |
+| Page process after GC, playing | 423 MB | 395 to 405 MB |
+| Click to sound, unthrottled | 2.02 s | 1.95 s |
+| Click to sound, Fast 4G | 54 s | 12.4 s |
+
+The engine grew 50 KB with Brotli: the tables of `soundmapping.h`, which only playing needs (with the 172 KB of item L5, for item L4d). The process saves less than the 42 MB of file left out: the same probe gives 427 to 436 MB before and 400 to 403 MB after (a first version kept the downloaded pieces alive in a closure, 9 MB; not keeping a copy in Cache Storage changes nothing). What the font costs per score, with Brotli off: `triumph` and `goldberg` 10.2 MB (piano and the metronome's kit), the band 6.6 MB, `Dynamic_Strings` 9.2 MB, `Brassed_Up` 1.3 MB, `Amazing_grace` 1.7 MB, `drums` 1.1 MB.

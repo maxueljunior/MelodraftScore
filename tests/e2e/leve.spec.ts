@@ -412,12 +412,19 @@ test.describe('light version', () => {
     // The score's tempo shows before anything plays, and nothing of the sound was downloaded to show the score.
     await expect(page.locator('#play-bpm')).toHaveText('= 120');
     const soundFiles = () =>
-      page.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name).filter((name) => /MuseAudio|audio_worklet|\.sf3/.test(name)).length);
-    expect(await soundFiles()).toBe(0);
+      page.evaluate(() => performance.getEntriesByType('resource').map((r) => new URL(r.name).pathname).filter((path) => /\/(audio|sound)\//.test(path)));
+    expect(await soundFiles()).toEqual([]);
 
     await page.getByRole('button', { name: 'Tocar' }).click();
     await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
-    expect(await soundFiles()).toBe(3);
+    // The audio engine's three scripts, the sound font's index, and only the pieces of the font this piano needs
+    // (item L5d): never the whole font.
+    const played = await soundFiles();
+    expect(played.filter((path) => path.startsWith('/audio/'))).toHaveLength(3);
+    expect(played.filter((path) => path.endsWith('/index.json'))).toHaveLength(1);
+    const pieces = played.filter((path) => path.endsWith('.bin')).length;
+    expect(pieces).toBeGreaterThan(1);
+    expect(played.some((path) => path.endsWith('.sf3'))).toBe(false);
     await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible();
 
     // Sound that is not silence goes out.
@@ -473,6 +480,14 @@ test.describe('light version', () => {
     await expect(page.locator('body')).toHaveAttribute('data-play', 'stopped');
     await expect(cursor).toBeHidden();
     await expect(page.locator('#play-pct')).toBeHidden();
+
+    // A score with other instruments (flute and cello): their sounds are downloaded before it plays, and it sounds.
+    await page.locator('#file').setInputFiles('tests/fixtures/playback/mixer.mscz');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+    await page.getByRole('button', { name: 'Tocar' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
+    expect((await soundFiles()).filter((path) => path.endsWith('.bin')).length).toBeGreaterThan(pieces);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { leveAudioPeak(): number }).leveAudioPeak()), { timeout: 20_000 }).toBeGreaterThan(0.005);
   });
 
   test("plays with the score's saved mixer: the tracks muted in its audiosettings.json are silent", async ({ page }) => {

@@ -330,6 +330,8 @@ function showPlay(state: PlayState): void {
 async function sendPlay(command: PlayCommand, value?: number): Promise<void> {
   try {
     await currentInEngine();
+    // Any command can add the score's tracks to the audio engine: their sounds come first.
+    if (audio) await audio.ensureSounds();
     showPlay(await engine.request('playCommand', { command, value }));
   } catch (error) {
     tell(t('playFailed', error instanceof Error ? error.message : String(error)));
@@ -351,11 +353,16 @@ async function startAudio(): Promise<boolean> {
   setStatus(t('audioPreparing'));
   const before = current;
   try {
-    const [{ AudioOutput }, { audio: files }] = await Promise.all([import('./audio'), ready]);
+    // The sounds downloaded first are the open score's.
+    const [{ AudioOutput }, { audio: files }] = await Promise.all([import('./audio'), ready, currentInEngine()]);
     const output = new AudioOutput(context, engine, new URL('.', document.baseURI).href, files, LOG, (progress) => {
       if (progress.step === 'soundFont') {
-        const mb = (bytes: number) => Math.round(bytes / 1e6);
+        // Only the sounds the score uses come: a few MB, so one decimal below 10.
+        const digits = progress.total < 10e6 ? 1 : 0;
+        const mb = (bytes: number) => (bytes / 1e6).toLocaleString(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
         setStatus(t('audioDownloading', mb(progress.received), mb(progress.total)));
+        // More sounds for a score opened later: the score's own line comes back once they are here.
+        if (audio && progress.received === progress.total && current) showTitle(current);
       } else {
         setStatus(t(progress.step === 'starting' ? 'audioStarting' : 'audioPreparing'));
       }

@@ -757,6 +757,13 @@ char* leve_play_dump()
     return copyString(leve::playbackDump(s_score));
 }
 
+//! The SoundFont programs the open score's tracks may ask for (leveplayback.h), so the page downloads only those
+//! parts of the sound font. Needs no audio. The caller frees the result with leve_free.
+char* leve_play_sounds()
+{
+    return copyString(leve::playbackSounds(s_score));
+}
+
 //! Where the playback cursor is when the open score plays the tick `tick` (a tick of the score, not of the
 //! playback with its repeats): {"cursor": {"page", "x", "y", "w", "h"}}, for the tools. Needs no audio.
 //! The caller frees the result with leve_free.

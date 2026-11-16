@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
-import { AUDIO_FILES, ENGINE_FILES, buildManifest, engineDir, resDir } from '../tools/leve/manifest.mjs';
+import { AUDIO_FILES, ENGINE_FILES, buildManifest, engineDir, resDir, soundDir } from '../tools/leve/manifest.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -16,6 +16,7 @@ const TYPES: Record<string, string> = {
   '.xml': 'application/xml',
   '.otf': 'font/otf',
   '.ttf': 'font/ttf',
+  '.bin': 'application/octet-stream',
 };
 
 function leveEngine(): Plugin {
@@ -38,7 +39,7 @@ function leveEngine(): Plugin {
           );
           return;
         }
-        // The audio engine and the sound font (what playing downloads).
+        // The audio engine (what playing downloads).
         const audio = (AUDIO_FILES as Record<string, string>)[path.slice(1)];
         if (audio && existsSync(audio)) {
           response.writeHead(200, { 'content-type': TYPES[extname(audio)] ?? 'application/octet-stream' });
@@ -48,6 +49,8 @@ function leveEngine(): Plugin {
         const roots: [string, string][] = [
           ['/engine/', engineDir],
           ['/res/', resDir],
+          // The sound font cut by instrument (made with the manifest).
+          ['/sound/', soundDir],
         ];
         for (const [prefix, root] of roots) {
           if (!path.startsWith(prefix)) continue;
@@ -72,6 +75,7 @@ function leveEngine(): Plugin {
         mkdirSync(dirname(join(out, name)), { recursive: true });
         cpSync(file, join(out, name));
       }
+      if (existsSync(soundDir)) cpSync(soundDir, join(out, 'sound'), { recursive: true });
     },
   };
 }
