@@ -110,6 +110,11 @@ add_executable(leve_engine
 
     # The MusicXML module's reader is in its "internal" part, which also holds the Qt settings; the reader itself has no Qt.
     ${IEX}/musicxml/internal/musicxmlreader.cpp
+
+    # MIDI export (leve_export): the writer and the MIDI file, with Qt's file classes swapped for muse::io's (patch 0005).
+    # The MIDI import is not built: it still uses Qt (docs/LEVE.md, item L4a).
+    ${IEX}/midi/internal/midiexport/exportmidi.cpp
+    ${IEX}/midi/internal/midishared/midifile.cpp
 )
 
 target_include_directories(leve_engine PRIVATE
@@ -148,7 +153,7 @@ set(LEVE_LINK_FLAGS
     "-sENVIRONMENT=web,worker,node"
     "-sFORCE_FILESYSTEM=1"
     "-sEXPORTED_RUNTIME_METHODS=FS,ENV,ccall,UTF8ToString,HEAPU8"
-    "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_page_count,_leve_page_json,_leve_export_musicxml,_leve_save_mscz,_leve_font_file,_leve_free,_malloc,_free"
+    "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_page_count,_leve_page_json,_leve_export_musicxml,_leve_save_mscz,_leve_export,_leve_font_file,_leve_free,_malloc,_free"
     "-sSTACK_SIZE=1048576"
 )
 string(REPLACE ";" " " LEVE_LINK_FLAGS "${LEVE_LINK_FLAGS}")

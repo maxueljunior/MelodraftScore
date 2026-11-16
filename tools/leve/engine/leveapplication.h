@@ -18,7 +18,8 @@ public:
     muse::Version version() const override { return muse::Version(4, 7, 6); }
     muse::Version fullVersion() const override { return version(); }
     muse::String build() const override { return muse::String(); }
-    muse::String revision() const override { return muse::String(); }
+    //! The revision of MuseScore's v4.7.6 tag, as the desktop app writes it into each saved score (<programRevision>).
+    muse::String revision() const override { return u"96480d5"; }
 
     RunMode runMode() const override { return RunMode::ConsoleApp; }
     bool noGui() const override { return true; }

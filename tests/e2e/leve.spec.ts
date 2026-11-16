@@ -236,6 +236,136 @@ test.describe('light version', () => {
     await expect(page.getByRole('menu')).toHaveCount(0);
   });
 
+  /** A page in a browser without the File System Access API (as Firefox and Safari): files are downloaded. */
+  async function downloadingPage(browser: import('@playwright/test').Browser): Promise<Page> {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expectTriumph(page);
+    return page;
+  }
+  const downloaded = async (page: Page, act: () => Promise<unknown>) => {
+    const [download] = await Promise.all([page.waitForEvent('download'), act()]);
+    return { name: download.suggestedFilename(), bytes: readFileSync(await download.path()) };
+  };
+
+  test('File > Export: the dialog, and MusicXML and MIDI downloaded where the browser cannot ask where', async ({ browser }) => {
+    const page = await downloadingPage(browser);
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    await button.click();
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    await expect(dialog).toBeVisible();
+    // MuseScore's formats, the ones not written yet switched off; the page says the file is downloaded.
+    const format = dialog.getByLabel('Formato:');
+    await expect(format).toBeFocused();
+    await expect(format.locator('option[value="pdf"]')).toHaveAttribute('disabled', '');
+    await expect(format.locator('option')).toHaveCount(14);
+    await expect(dialog.getByText('Este navegador não deixa a página escolher a pasta')).toBeVisible();
+    await expect(dialog.getByRole('checkbox', { name: /Partes/ })).toBeDisabled();
+    // Esc closes it, and the keyboard goes back to the button.
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(button).toBeFocused();
+
+    await button.click();
+    await format.selectOption('musicxml');
+    await dialog.getByLabel('Tipo de arquivo:').selectOption('musicxml');
+    await dialog.getByRole('radio', { name: 'Todos os layouts' }).check();
+    const xml = await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click());
+    expect(xml.name).toBe('triumph.musicxml');
+    expect(xml.bytes.toString('utf8', 0, 200)).toMatch(/^<\?xml version="1.0" encoding="UTF-8"\?>\s*<!DOCTYPE score-partwise/);
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#toast')).toHaveText('triumph.musicxml foi para os downloads.');
+
+    await button.click();
+    await format.selectOption('mid');
+    await expect(dialog.getByRole('checkbox', { name: 'Expandir repetições' })).toBeChecked();
+    const midi = await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click());
+    expect(midi.name).toBe('triumph.mid');
+    expect(midi.bytes.toString('latin1', 0, 4)).toBe('MThd');
+    await page.context().close();
+  });
+
+  test('File > Save and Ctrl+S: the score downloaded as .mscz, and the saved file opens again', async ({ browser }) => {
+    const page = await downloadingPage(browser);
+    await page.locator('#score').focus();
+    const saved = await downloaded(page, () => page.keyboard.press('Control+S'));
+    expect(saved.name).toBe('triumph.mscz');
+    expect(saved.bytes.toString('latin1', 0, 2)).toBe('PK');
+    await expect(page.locator('#toast')).toHaveText('triumph.mscz foi para os downloads.');
+
+    // The saved file, opened again as another file, is the same three pages.
+    await page.locator('#file').setInputFiles({ name: 'saved.mscz', mimeType: 'application/octet-stream', buffer: saved.bytes });
+    await expect(page.getByRole('tab', { name: 'saved' })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', '3');
+    await expect(page.getByRole('img', { name: 'Página 1 de 3' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    expect(await inkOf(page, 0)).toBeGreaterThan(0.02);
+
+    // Save a copy, from the File menu.
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    await page.getByRole('menuitem', { name: 'Salvar outros' }).click();
+    const copy = await downloaded(page, () => page.getByRole('menuitem', { name: 'Salvar uma cópia…' }).click());
+    expect(copy.name).toBe('saved - copiar.mscz');
+    await page.context().close();
+  });
+
+  test('Save as with the browser\'s save dialog: Save writes the same file again, and the folder type writes a folder', async ({ page }) => {
+    // The browser's dialogs answered by the page's private storage (OPFS), as if the user had picked there.
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, unknown>;
+      w.__asked = [];
+      w.showSaveFilePicker = async (options: { suggestedName: string; types: { accept: Record<string, string[]> }[] }) => {
+        (w.__asked as unknown[]).push(options);
+        const root = await navigator.storage.getDirectory();
+        return root.getFileHandle((w.__pickName as string) || options.suggestedName, { create: true });
+      };
+      w.showDirectoryPicker = async () => navigator.storage.getDirectory();
+    });
+    await start(page);
+    await page.locator('#file').setInputFiles(MUSICXML);
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES), { timeout: 60_000 });
+    // An imported score asks where to save, as MuseScore does, with its two types.
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+S');
+    await expect(page.locator('#toast')).toHaveText('Salvo: search-fixture.mscz.');
+    const asked = await page.evaluate(() => (window as unknown as { __asked: { suggestedName: string; types: { accept: Record<string, string[]> }[] }[] }).__asked);
+    expect(asked[0].suggestedName).toBe('search-fixture.mscz');
+    expect(asked[0].types.flatMap((type) => Object.values(type.accept).flat())).toEqual(['.mscz', '.mscx']);
+    const sizeOf = (name: string) =>
+      page.evaluate(async (n) => (await (await (await navigator.storage.getDirectory()).getFileHandle(n)).getFile()).size, name);
+    expect(await sizeOf('search-fixture.mscz')).toBeGreaterThan(1000);
+    // The score is now the saved file: Save writes there again without asking.
+    const clearToast = () => page.locator('#toast').evaluate((toast) => (toast.textContent = ''));
+    await clearToast();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+S');
+    await expect(page.locator('#toast')).toHaveText('Salvo: search-fixture.mscz.');
+    expect(await page.evaluate(() => (window as unknown as { __asked: unknown[] }).__asked.length)).toBe(1);
+
+    // Save as, the uncompressed folder: a folder named after the file, with the score and its style.
+    await page.evaluate(() => ((window as unknown as Record<string, unknown>).__pickName = 'Pasta.mscx'));
+    await clearToast();
+    await page.keyboard.press('Control+Shift+S');
+    await expect(page.locator('#toast')).toHaveText('Salvo: Pasta/Pasta.mscx.');
+    const folder = await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const dir = await root.getDirectoryHandle('Pasta');
+      const names: string[] = [];
+      for await (const name of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) names.push(name);
+      let leftover = true;
+      await root.getFileHandle('Pasta.mscx').catch(() => (leftover = false));
+      return { names: names.sort(), leftover };
+    });
+    expect(folder.names).toEqual(expect.arrayContaining(['META-INF', 'Pasta.mscx', 'score_style.mss']));
+    expect(folder.leftover).toBe(false);
+    await expect(page.getByRole('tab', { name: 'Pasta' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   test('touch on a tablet: the rail opens a panel over the score, the Menu button opens the menus', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true, locale: 'pt-BR' });
     const page = await context.newPage();

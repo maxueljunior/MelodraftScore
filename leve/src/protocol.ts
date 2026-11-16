@@ -38,12 +38,26 @@ export interface EngineStats {
   resources: { name: string; transferSize: number; decodedBodySize: number }[];
 }
 
+/** What the engine writes (leve_export in tools/leve/engine/main.cpp): MuseScore's own files (an uncompressed
+ *  "mscx" is a folder) and the export formats it has a writer for. */
+export type WriteFormat = 'mscz' | 'mscx' | 'musicxml' | 'xml' | 'mxl' | 'mid';
+
+/** A written file: `path` is its name, or for a folder its path inside the folder's parent ("Song/Song.mscx"). */
+export interface WrittenFile {
+  path: string;
+  bytes: Uint8Array;
+}
+
 export type EngineRequest =
   | { id: number; type: 'init'; base: string }
   | { id: number; type: 'open'; name: string; bytes: ArrayBuffer }
   | { id: number; type: 'page'; index: number }
   | { id: number; type: 'close' }
-  | { id: number; type: 'stats' };
+  | { id: number; type: 'stats' }
+  /** Writes the open score. `name` is the file's name without the suffix (and the folder's, for "mscx").
+   *  `options` are the export dialog's, as leve_export takes them: for MusicXML [export the layout (1 or 0),
+   *  breaks (0 all, 1 manual only, 2 none)], for MIDI [expand repeats, export RPNs]. */
+  | { id: number; type: 'write'; format: WriteFormat; name: string; options?: [number, number] };
 
 export type EngineResult = {
   init: { ready: true };
@@ -51,6 +65,7 @@ export type EngineResult = {
   page: DrawnPage;
   close: { closed: true };
   stats: EngineStats;
+  write: { files: WrittenFile[] };
 };
 
 export type EngineResponse = { id: number; ok: true; result: unknown } | { id: number; ok: false; error: string };

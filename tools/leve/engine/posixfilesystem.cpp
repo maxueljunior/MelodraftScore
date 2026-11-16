@@ -4,6 +4,8 @@
 #include "posixfilesystem.h"
 
 #include <cstdio>
+#include <dirent.h>
+#include <fnmatch.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -38,9 +40,32 @@ Ret PosixFileSystem::exists(const path_t& path) const
     return ::stat(real(path).c_str(), &st) == 0 ? make_ok() : make_ret(Err::FSNotExist);
 }
 
+//! A file, or a folder with everything in it, as the desktop's FileSystem::remove (QDir::removeRecursively):
+//! a path that is not there counts as removed. The .mscx folder writer clears its folder with it.
+static bool removeAll(const std::string& p)
+{
+    struct stat st;
+    if (::lstat(p.c_str(), &st) != 0) {
+        return true;
+    }
+    if (S_ISDIR(st.st_mode)) {
+        if (DIR* dir = ::opendir(p.c_str())) {
+            while (dirent* entry = ::readdir(dir)) {
+                std::string name = entry->d_name;
+                if (name != "." && name != "..") {
+                    removeAll(p + "/" + name);
+                }
+            }
+            ::closedir(dir);
+        }
+        return ::rmdir(p.c_str()) == 0;
+    }
+    return ::unlink(p.c_str()) == 0;
+}
+
 Ret PosixFileSystem::remove(const path_t& path, bool)
 {
-    return ::remove(real(path).c_str()) == 0 ? make_ok() : make_ret(Err::FSRemoveError);
+    return removeAll(real(path)) ? make_ok() : make_ret(Err::FSRemoveError);
 }
 
 Ret PosixFileSystem::clear(const path_t&)
@@ -98,9 +123,46 @@ RetVal<uint64_t> PosixFileSystem::fileSize(const path_t& path) const
     return rv;
 }
 
-RetVal<paths_t> PosixFileSystem::scanFiles(const path_t&, const std::vector<std::string>&, ScanMode) const
+//! The entries of a folder, as the desktop's FileSystem::scanFiles: name filters such as "*.mscx", and the
+//! files of the subfolders too with FilesInCurrentDirAndSubdirs. The .mscx folder reader lists its files with it.
+static void scan(const std::string& dirPath, const std::string& shown, const std::vector<std::string>& filters, ScanMode mode,
+                 paths_t& out)
+{
+    DIR* dir = ::opendir(dirPath.c_str());
+    if (!dir) {
+        return;
+    }
+    while (dirent* entry = ::readdir(dir)) {
+        std::string name = entry->d_name;
+        if (name == "." || name == "..") {
+            continue;
+        }
+        struct stat st;
+        if (::stat((dirPath + "/" + name).c_str(), &st) != 0) {
+            continue;
+        }
+        bool isDir = S_ISDIR(st.st_mode);
+        if (isDir && mode == ScanMode::FilesInCurrentDirAndSubdirs) {
+            scan(dirPath + "/" + name, shown + "/" + name, filters, mode, out);
+            continue;
+        }
+        bool wanted = isDir ? (mode == ScanMode::FoldersInCurrentDir || mode == ScanMode::FilesAndFoldersInCurrentDir)
+                      : mode != ScanMode::FoldersInCurrentDir;
+        bool matches = filters.empty();
+        for (const std::string& filter : filters) {
+            matches = matches || ::fnmatch(filter.c_str(), name.c_str(), 0) == 0;
+        }
+        if (wanted && matches) {
+            out.push_back(path_t(shown + "/" + name));
+        }
+    }
+    ::closedir(dir);
+}
+
+RetVal<paths_t> PosixFileSystem::scanFiles(const path_t& rootDir, const std::vector<std::string>& filters, ScanMode mode) const
 {
     RetVal<paths_t> rv;
+    scan(real(rootDir), rootDir.toStdString(), filters, mode, rv.val);
     rv.ret = make_ok();
     return rv;
 }

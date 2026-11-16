@@ -17,6 +17,8 @@ import {
   type OpenedScore,
   type PageFont,
   type ResManifest,
+  type WriteFormat,
+  type WrittenFile,
 } from './protocol';
 
 interface FsNode {
@@ -31,6 +33,10 @@ interface Engine {
     unlink(path: string): void;
     lookupPath(path: string): { node: FsNode };
     open: (path: unknown, ...rest: unknown[]) => unknown;
+    readdir(path: string): string[];
+    stat(path: string): { mode: number };
+    isDir(mode: number): boolean;
+    rmdir(path: string): void;
   };
   ccall(name: string, returnType: string | null, argTypes?: string[], args?: unknown[]): number;
   UTF8ToString(pointer: number): string;
@@ -180,6 +186,54 @@ function openScore(name: string, bytes: ArrayBuffer): OpenedScore {
   return { pageCount, pageSizes: Array.from({ length: pageCount }, () => ({ ...size })) };
 }
 
+/** Everything under `dir` (files only), by their path below `under`. */
+function filesUnder(dir: string, under: string): WrittenFile[] {
+  const e = engine!;
+  const found: WrittenFile[] = [];
+  for (const name of e.FS.readdir(dir)) {
+    if (name === '.' || name === '..') continue;
+    const path = `${dir}/${name}`;
+    if (e.FS.isDir(e.FS.stat(path).mode)) found.push(...filesUnder(path, under));
+    else found.push({ path: path.slice(under.length + 1), bytes: e.FS.readFile(path).slice() });
+  }
+  return found;
+}
+
+function removeAll(path: string): void {
+  const e = engine!;
+  let mode: number;
+  try {
+    mode = e.FS.stat(path).mode;
+  } catch {
+    return;
+  }
+  if (!e.FS.isDir(mode)) {
+    e.FS.unlink(path);
+    return;
+  }
+  for (const name of e.FS.readdir(path)) if (name !== '.' && name !== '..') removeAll(`${path}/${name}`);
+  e.FS.rmdir(path);
+}
+
+/** Writes the open score in a format, in a folder of its own, and hands back what was written. */
+function write(format: WriteFormat, name: string, options: [number, number] = [0, 0]): { result: { files: WrittenFile[] }; transfer: Transferable[] } {
+  if (!engine || !opened) throw new Error('no score is open');
+  // The engine's file system takes any name but "/"; the name only names the file (and the folder of an .mscx).
+  const base = name.replace(/[/\\\0]/g, '_') || 'score';
+  const out = '/work/out';
+  removeAll(out);
+  engine.FS.mkdirTree(format === 'mscx' ? `${out}/${base}` : out);
+  const path = format === 'mscx' ? `${out}/${base}/${base}.mscx` : `${out}/${base}.${format}`;
+  try {
+    const ok = engine.ccall('leve_export', 'number', ['string', 'string', 'number', 'number'], [path, format, ...options]);
+    if (ok !== 1) throw new Error(`could not write the .${format} file`);
+    const files = filesUnder(out, out);
+    return { result: { files }, transfer: files.map((file) => file.bytes.buffer) };
+  } finally {
+    removeAll(out);
+  }
+}
+
 function drawPage(index: number): { result: DrawnPage; transfer: Transferable[] } {
   if (!engine || !opened) throw new Error('no score is open');
   const json = index === 0 && opened.firstPage ? opened.firstPage : pageJson(index);
@@ -254,6 +308,11 @@ async function handle(data: EngineRequest): Promise<void> {
       case 'stats':
         reply({ id: data.id, ok: true, result: stats() });
         break;
+      case 'write': {
+        const { result, transfer } = write(data.format, data.name, data.options);
+        reply({ id: data.id, ok: true, result }, transfer);
+        break;
+      }
     }
   } catch (error) {
     reply({ id: data.id, ok: false, error: error instanceof Error ? error.message : String(error) });

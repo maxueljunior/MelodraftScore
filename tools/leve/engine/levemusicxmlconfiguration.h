@@ -20,14 +20,15 @@ public:
     void setImportLayout(bool) override {}
     muse::async::Channel<bool> importLayoutChanged() const override { return m_changed; }
 
-    bool exportLayout() const override { return true; }
-    void setExportLayout(bool) override {}
+    //! The export settings change with the export dialog's "Layout" choice, as in the desktop app (ExportDialogModel).
+    bool exportLayout() const override { return m_exportLayout; }
+    void setExportLayout(bool value) override { m_exportLayout = value; }
 
     bool exportMu3Compat() const override { return false; }
     void setExportMu3Compat(bool) override {}
 
-    MusicXmlExportBreaksType exportBreaksType() const override { return MusicXmlExportBreaksType::All; }
-    void setExportBreaksType(MusicXmlExportBreaksType) override {}
+    MusicXmlExportBreaksType exportBreaksType() const override { return m_exportBreaks; }
+    void setExportBreaksType(MusicXmlExportBreaksType value) override { m_exportBreaks = value; }
 
     bool exportInvisibleElements() const override { return false; }
     void setExportInvisibleElements(bool) override {}
@@ -48,5 +49,7 @@ public:
 
 private:
     muse::async::Channel<bool> m_changed;
+    bool m_exportLayout = true;
+    MusicXmlExportBreaksType m_exportBreaks = MusicXmlExportBreaksType::All;
 };
 }

@@ -195,13 +195,15 @@ function build(node) {
 }
 const data = MENUS.map(build);
 
-// The actions the toolbars, the panels' rail and the status bar show, by the code MuseScore gives them.
+// The actions the toolbars, the panels' rail and the status bar show, and the commands the page runs by their
+// shortcut (File > Save, Save as, Save a copy), by the code MuseScore gives them.
 const TOOLBAR = [
   'play', 'rewind', 'loop', 'metronome', 'action://notation/undo', 'action://notation/redo', 'print', 'file-export', 'file-new',
   'file-open', 'file-close', 'note-input', 'pad-note-16', 'pad-note-8', 'pad-note-4', 'pad-note-2', 'pad-note-1', 'pad-dot',
   'pad-rest', 'sharp', 'flat', 'nat', 'tie', 'add-slur', 'add-sforzato', 'add-tenuto', 'add-marcato', 'triplet',
   'voice-1', 'voice-2', 'voice-3', 'voice-4', 'zoomin', 'zoomout', 'toggle-palettes', 'toggle-instruments', 'inspector',
   'toggle-selection-filter', 'toggle-mixer', 'toggle-piano-keyboard', 'toggle-timeline', 'clear-recent', 'zoom100', 'fullscreen',
+  'file-save', 'file-save-as', 'file-save-a-copy',
 ];
 const actions = Object.fromEntries(
   TOOLBAR.map((code) => {
@@ -216,7 +218,7 @@ const actions = Object.fromEntries(
 actions['customize-toolbar'] = { en: 'Customize toolbar', pt: ptOf('notation', 'Customize toolbar') };
 const actionsText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // The titles (en, pt, with & before the letter that opens it from the keyboard) and shortcuts (k) of the actions
-// on the toolbars, the panels' rail and the status bar.
+// on the toolbars, the panels' rail and the status bar, and of the commands run by their shortcut.
 export const ACTIONS: Record<string, { en: string; pt: string; k?: string }> = ${JSON.stringify(actions)};
 `;
 

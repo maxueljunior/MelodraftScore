@@ -360,6 +360,7 @@ The light version's app (`leve/`, plan in `docs/LEVE.md`) is a second surface of
 - **Status bar:** card stock under a 1px ink rule; message in ink-soft, page indicator, view mode and zoom (minus, editable percentage box, plus).
 - **Menus (pop-ups):** a card slip with a 1px ink border and the shared shadow, items `--hit` tall with a check column, the title, the shortcut at 75% and a chevron for submenus; hover and focus invert to card on ink; the keyboard letter is underlined while the keyboard is in use.
 - **Home:** the uppercase condensed heading, a search field (white, 1px ink border), an outlined "New score" and the yellow rectangular "Open other…" (Home's one yellow action), the recent scores as a table ruled 2px over the header and 1px between rows with a small picture of page 1, a dashed drop area, and the mandatory notice as fine print.
+- **Dialogs:** a card slip with a 1px ink border and the shared shadow over the page dimmed with ink at 42%; the name 16px 800 over a 2px ink rule, a close cross; spaced labels over hairlines for the sections; selects white with a 1px ink border; the action an ink-filled button (yellow stays the play control's), Cancel outlined. On a phone it takes the whole screen, one column, the two buttons side by side at the bottom.
 - **Switched off:** whatever the engine cannot do yet stays in its place at 40% opacity with `aria-disabled`, says "Not available yet" on hover and in a toast when pressed.
 
 ### Where the app departs from the landing, and why

@@ -24,6 +24,7 @@
 
 #include "engraving/engravingmodule.h"
 #include "engraving/engravingproject.h"
+#include "engraving/dom/excerpt.h"
 #include "engraving/dom/instrtemplate.h"
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/page.h"
@@ -44,6 +45,7 @@
 #include "importexport/guitarpro/internal/guitarproreader.h"
 #include "importexport/tabledit/internal/tableditreader.h"
 #include "importexport/mei/internal/meiimporter.h"
+#include "importexport/midi/internal/midiexport/exportmidi.h"
 
 #include "leveapplication.h"
 #include "leveconfiguration.h"
@@ -64,6 +66,9 @@ static std::shared_ptr<leve::LeveFontProvider> s_fontProvider;
 static EngravingModule* s_engravingModule = nullptr;
 static std::shared_ptr<EngravingProject> s_project;
 static MasterScore* s_score = nullptr;
+//! The MuseScore file the open score was read from (empty for an imported one), for leve_export.
+static io::path_t s_openedFile;
+static std::shared_ptr<leve::LeveMusicXmlConfiguration> s_musicXmlConfiguration;
 
 //! MEI's reader as the desktop app's (MeiReader::import), but without its dialog: when the file has problems,
 //! the desktop asks whether to load it anyway, with "Yes" as the default answer; here it always loads.
@@ -159,7 +164,8 @@ int leve_init()
 
     ioc->registerExport<io::IFileSystem>(MODULE, new leve::PosixFileSystem());
     ioc->registerExport<IApplication>(MODULE, new leve::LeveApplication());
-    ioc->registerExport<mu::iex::musicxml::IMusicXmlConfiguration>(MODULE, new leve::LeveMusicXmlConfiguration());
+    s_musicXmlConfiguration = std::make_shared<leve::LeveMusicXmlConfiguration>();
+    ioc->registerExport<mu::iex::musicxml::IMusicXmlConfiguration>(MODULE, s_musicXmlConfiguration);
     ioc->registerExport<mu::iex::guitarpro::IGuitarProConfiguration>(MODULE, new mu::iex::guitarpro::GuitarProConfiguration());
     ioc->registerExport<mu::iex::mei::IMeiConfiguration>(MODULE, new leve::LeveMeiConfiguration());
     initReaders();
@@ -228,6 +234,7 @@ int leve_open(const char* path)
 {
     s_score = nullptr;
     s_project = nullptr;
+    s_openedFile = io::path_t();
 
     //! The instrument list and the score orders, as the desktop app loads them at start
     //! (InstrumentsRepository::load). Here at the first score, so starting the engine downloads neither.
@@ -267,6 +274,7 @@ int leve_open(const char* path)
 
     s_project = project;
     s_score = project->masterScore();
+    s_openedFile = filePath;
     return 1;
 }
 
@@ -330,40 +338,123 @@ char* leve_export_musicxml()
     return out;
 }
 
-//! Saves the open score as .mscz at `path`, as the desktop app writes the score part of a project
-//! (EngravingProject::writeMscz, without a thumbnail). Returns 1 on success.
-//! For now only the tools use it, to save an imported score and open it again, as the desktop app's own
-//! "import, save, export" does (compare-musicxml.mjs --imports). Audio and view settings are not written.
-int leve_save_mscz(const char* path)
+static bool writeFile(const char* path, const ByteArray& data)
 {
-    if (!s_project) {
+    FILE* file = std::fopen(path, "wb");
+    if (!file) {
+        return false;
+    }
+    size_t written = std::fwrite(data.constData(), 1, data.size(), file);
+    return std::fclose(file) == 0 && written == data.size();
+}
+
+//! The rest of a project the desktop app writes (NotationProject::writeProject and MscSaver): the thumbnail, the
+//! audio settings (mixer, solo and mute) and the view settings, of the score and of each part. The engine has no
+//! audio or view state yet, cannot draw the thumbnail, and nothing can change the score yet, so these are the
+//! opened file's own, written back as they were. A score imported from another format has none (the desktop
+//! makes the audio settings from the instruments; MuseScore makes them again when it opens the file).
+static void writeProjectExtras(MscWriter& writer)
+{
+    if (s_openedFile.empty()) {
+        return;
+    }
+    MscReader::Params params;
+    params.filePath = s_openedFile;
+    params.mode = mscIoModeBySuffix(io::suffix(s_openedFile));
+    MscReader reader(params);
+    if (!reader.open()) {
+        return;
+    }
+    ByteArray thumbnail = reader.readThumbnailFile();
+    if (!thumbnail.empty()) {
+        writer.writeThumbnailFile(thumbnail);
+    }
+    ByteArray audio = reader.readAudioSettingsJsonFile();
+    if (!audio.empty()) {
+        writer.writeAudioSettingsJsonFile(audio);
+    }
+    ByteArray view = reader.readViewSettingsJsonFile();
+    if (!view.empty()) {
+        writer.writeViewSettingsJsonFile(view);
+    }
+    for (Excerpt* excerpt : s_score->excerpts()) {
+        io::path_t prefix = u"Excerpts/" + excerpt->fileName() + u"/";
+        ByteArray partView = reader.readViewSettingsJsonFile(prefix);
+        if (!partView.empty()) {
+            writer.writeViewSettingsJsonFile(partView, prefix);
+        }
+        ByteArray partAudio = reader.readAudioSettingsJsonFile(prefix);
+        if (!partAudio.empty()) {
+            writer.writeAudioSettingsJsonFile(partAudio, prefix);
+        }
+    }
+}
+
+//! Writes the open score at `path`, as the desktop app's writer for the format does (File > Save, Save as and
+//! Export; the writers each module registers, and NotationProject::saveScore for MuseScore's own files):
+//!   "mscz": a MuseScore file.
+//!   "mscx": an uncompressed MuseScore folder; `path` is <folder>/<name>.mscx, and the folder is made anew.
+//!   "musicxml" (or "xml") and "mxl": MusicXML, uncompressed or compressed. `option` and `option2` are the export
+//!       dialog's "Layout" choice as the desktop stores it: export the layout (1 or 0), and which breaks
+//!       (0 all, 1 manually added only, 2 none) when the layout is not exported.
+//!   "mid": a MIDI file. `option` is "Expand repeats" and `option2` "Export RPNs" (1 or 0).
+//! Returns 1 when the file was written.
+int leve_export(const char* path, const char* format, int option, int option2)
+{
+    if (!s_score) {
         return 0;
+    }
+    const std::string kind = format;
+
+    if (kind == "mscz" || kind == "mscx") {
+        ByteArray data;
+        io::Buffer buffer(&data);
+        MscWriter::Params params;
+        params.filePath = io::path_t(path);
+        params.mode = kind == "mscz" ? MscIoMode::Zip : MscIoMode::Dir;
+        if (params.mode == MscIoMode::Zip) {
+            buffer.open(io::IODevice::WriteOnly);
+            params.device = &buffer;
+        }
+        MscWriter writer(params);
+        if (!writer.open()) {
+            return 0;
+        }
+        bool ok = s_project->writeMscz(writer, false);
+        if (ok) {
+            writeProjectExtras(writer);
+        }
+        writer.close();
+        if (!ok || writer.hasError()) {
+            return 0;
+        }
+        return params.mode == MscIoMode::Zip ? (writeFile(path, data) ? 1 : 0) : 1;
     }
 
     ByteArray data;
     io::Buffer buffer(&data);
     buffer.open(io::IODevice::WriteOnly);
-
-    MscWriter::Params params;
-    params.device = &buffer;
-    params.filePath = io::path_t(path);
-    params.mode = MscIoMode::Zip;
-
-    MscWriter writer(params);
-    writer.open();
-    bool ok = s_project->writeMscz(writer, false);
-    writer.close();
-    if (!ok || writer.hasError()) {
-        return 0;
+    bool ok = false;
+    if (kind == "musicxml" || kind == "xml" || kind == "mxl") {
+        using Breaks = mu::iex::musicxml::IMusicXmlConfiguration::MusicXmlExportBreaksType;
+        s_musicXmlConfiguration->setExportLayout(option != 0);
+        s_musicXmlConfiguration->setExportBreaksType(option2 == 1 ? Breaks::Manual : option2 == 2 ? Breaks::No : Breaks::All);
+        ok = kind == "mxl" ? mu::iex::musicxml::saveMxl(s_score, &buffer) : mu::iex::musicxml::saveXml(s_score, &buffer);
+    } else if (kind == "mid") {
+        //! As NotationMidiWriter::write: the score's synthesizer state, which says which controller dynamics use.
+        mu::iex::midi::ExportMidi exportMidi(s_score);
+        ok = exportMidi.write(&buffer, option != 0, option2 != 0, s_score->synthesizerState());
     }
+    buffer.close();
+    return ok && writeFile(path, data) ? 1 : 0;
+}
 
-    FILE* file = std::fopen(path, "wb");
-    if (!file) {
-        return 0;
-    }
-    size_t written = std::fwrite(data.constData(), 1, data.size(), file);
-    std::fclose(file);
-    return written == data.size() ? 1 : 0;
+//! Saves the open score as .mscz at `path` (leve_export with "mscz"). Returns 1 on success.
+//! The tools use it to save an imported score and open it again, as the desktop app's own "import, save,
+//! export" does (compare-musicxml.mjs --imports).
+int leve_save_mscz(const char* path)
+{
+    return leve_export(path, "mscz", 0, 0);
 }
 
 //! Which font file the engine measures a family and style with, as JSON: {"file": "fonts/edwin/Edwin-Bold.otf",

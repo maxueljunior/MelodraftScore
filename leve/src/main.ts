@@ -1,7 +1,8 @@
 // The light version's app (docs/LEVE.md): the shell of direction B, "Trilho". Works today: the Home area with the
 // recent scores (kept in this browser), opening by button, Ctrl+O or drag and drop, several scores in tabs,
 // scrolling, zoom and the page indicator, the menus (MuseScore's, from menuData.ts), the panels' rail, the toolbars
-// and the status bar. What the engine cannot do yet (play, export, edit) is shown in place, switched off.
+// and the status bar, File > Save, Save as, Save a copy and Export (saving.ts). What the engine cannot do yet
+// (play, edit, the other export formats) is shown in place, switched off.
 import './style.css';
 import type { DrawPage } from './draw';
 import { EngineClient } from './engineClient';
@@ -10,7 +11,8 @@ import { ACTIONS } from './actionData';
 import { action, lang, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
 import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, type MenuItem, type MenuNode } from './menus';
-import { NOT_YET_FORMATS, OPEN_SUFFIXES, suffixOf, type PageFont, type PageSize } from './protocol';
+import { NOT_YET_FORMATS, OPEN_SUFFIXES, suffixOf, type PageFont, type PageSize, type WriteFormat, type WrittenFile } from './protocol';
+import type { FileKind } from './saving';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 
@@ -87,8 +89,14 @@ interface OpenScore {
   id: string;
   name: string;
   title: string;
-  /** The file, kept to open it again in the engine when its tab comes back. */
+  /** The file, kept to open it again in the engine when its tab comes back, and its name (the engine picks the
+   *  format by the suffix). After a save, the saved .mscz. */
   bytes: ArrayBuffer;
+  bytesName: string;
+  /** Where File > Save writes again: the file chosen in the browser's save dialog, or the folder that holds an
+   *  uncompressed score folder. Neither before the first save (and never where the browser downloads). */
+  handle?: FileSystemFileHandle;
+  folder?: { parent: FileSystemDirectoryHandle; name: string };
   sizes: PageSize[];
   zoom: number;
   scroll: [number, number];
@@ -157,6 +165,7 @@ async function openFile(file: Blob, name: string, id: string, modified: number):
       name,
       title: titleOf(name),
       bytes: kept,
+      bytesName: name,
       sizes: opened.pageSizes,
       zoom: firstZoom(opened.pageSizes[0]),
       scroll: [0, 0],
@@ -218,7 +227,7 @@ function activate(score: OpenScore): Promise<void> {
     if (current && current !== score) current.scroll = [desk.scrollLeft, desk.scrollTop];
     if (inEngine !== score) {
       desk.dataset.state = 'opening';
-      await engine.request('open', { name: score.name, bytes: score.bytes.slice(0) });
+      await engine.request('open', { name: score.bytesName, bytes: score.bytes.slice(0) });
       inEngine = score;
     }
     current = score;
@@ -227,9 +236,7 @@ function activate(score: OpenScore): Promise<void> {
     desk.dataset.state = 'opening';
     desk.scrollLeft = score.scroll[0];
     desk.scrollTop = score.scroll[1];
-    document.title = `${score.title} – Notavia`;
-    $('#score-title').textContent = `${t('score')}: ${score.title}`;
-    setStatus(score.sizes.length === 1 ? `${score.name}: ${t('pageCount1')}` : `${score.name}: ${t('pagesCount', score.sizes.length)}`);
+    showTitle(score);
     renderTabs();
     showZoom();
     showPage();
@@ -238,6 +245,134 @@ function activate(score: OpenScore): Promise<void> {
   return switching.catch((error: unknown) => {
     tell(t('openFailed', score.name, error instanceof Error ? error.message : String(error)));
   });
+}
+
+function showTitle(score: OpenScore): void {
+  document.title = `${score.title} – Notavia`;
+  $('#score-title').textContent = `${t('score')}: ${score.title}`;
+  setStatus(score.sizes.length === 1 ? `${score.name}: ${t('pageCount1')}` : `${score.name}: ${t('pagesCount', score.sizes.length)}`);
+}
+
+// --- Saving and exporting (saving.ts)
+
+/** Writes the score of the tab shown, which is the one the engine has open (it holds one score at a time). */
+async function writeScore(format: WriteFormat, name: string, options?: [number, number]): Promise<WrittenFile[]> {
+  await switching;
+  const score = current;
+  if (!score) throw new Error(t('noScoreOpen'));
+  if (inEngine !== score) {
+    await engine.request('open', { name: score.bytesName, bytes: score.bytes.slice(0) });
+    inEngine = score;
+  }
+  return (await engine.request('write', { format, name, options })).files;
+}
+
+const MSCZ_MIME = 'application/x-musescore';
+// Saving and the Export dialog are downloaded on their own, after the page (as the menus' table).
+let savingModule: Promise<typeof import('./saving')> | null = null;
+const loadSaving = () => (savingModule ??= import('./saving'));
+/** The types of MuseScore's save dialog (OpenSaveProjectScenario::askLocalPath). The folder needs the browser's
+ *  folder picker too, which Firefox and Safari do not have. */
+const saveKinds = (canPickFolder: () => boolean): FileKind[] => [
+  { description: t('museScoreFile'), mime: MSCZ_MIME, suffix: 'mscz' },
+  ...(canPickFolder() ? [{ description: t('museScoreFolder'), mime: 'application/x-musescore+xml', suffix: 'mscx' }] : []),
+];
+
+/** After File > Save or Save as, the score is the saved file, as in the desktop app: its name, and what opens again
+ *  when its tab comes back. */
+function keep(score: OpenScore, name: string, bytes: Uint8Array, bytesName = name): void {
+  score.name = name;
+  score.title = titleOf(name);
+  score.bytes = bytes.slice().buffer;
+  score.bytesName = bytesName;
+  renderTabs();
+  if (score === current) showTitle(score);
+  if (bytesName === name) void putRecentFrom(score, new Blob([bytes.slice()]), Date.now());
+}
+
+async function saveFolder(score: OpenScore, parent: FileSystemDirectoryHandle, name: string, copy: boolean): Promise<void> {
+  const { writeFolder } = await loadSaving();
+  const files = await writeScore('mscx', name);
+  await writeFolder(parent, files);
+  if (!copy) {
+    // The engine opens the tab again from a .mscz of the same score (a page cannot hand it a folder's files).
+    const [file] = await writeScore('mscz', name);
+    score.handle = undefined;
+    score.folder = { parent, name };
+    keep(score, `${name}.mscx`, file.bytes, `${name}.mscz`);
+  }
+  tell(t('saved', `${name}/${name}.mscx`));
+}
+
+let saving = false;
+/** File > Save, Save as and Save a copy (ProjectActionsController::saveProject). Save writes again where the score
+ *  was saved; a score not saved yet here, or imported from another format, asks where, as the desktop does. */
+async function save(mode: 'save' | 'as' | 'copy'): Promise<void> {
+  const score = current;
+  if (!score || saving) return;
+  saving = true;
+  try {
+    const { canPickFolder, download, pickFile, pickFolder, writeFile } = await loadSaving();
+    if (mode === 'save' && score.folder) {
+      await saveFolder(score, score.folder.parent, score.folder.name, false);
+      return;
+    }
+    if (mode === 'save' && score.handle) {
+      setStatus(t('saving', score.handle.name));
+      const [file] = await writeScore('mscz', score.title);
+      await writeFile(score.handle, file.bytes);
+      keep(score, score.handle.name, file.bytes);
+      tell(t('saved', score.handle.name));
+      return;
+    }
+    const base = mode === 'copy' ? `${score.title} - ${t('copySuffix')}` : score.title;
+    const picked = await pickFile(`${base}.mscz`, saveKinds(canPickFolder), 'notavia-save');
+    if (picked === 'cancel') return;
+    if (picked === 'download') {
+      const [file] = await writeScore('mscz', base);
+      download(`${base}.mscz`, file.bytes, MSCZ_MIME);
+      if (mode !== 'copy') keep(score, `${base}.mscz`, file.bytes);
+      tell(t('downloaded', `${base}.mscz`));
+      return;
+    }
+    const chosen = picked.handle.name;
+    if (/\.mscx$/i.test(chosen)) {
+      // The uncompressed folder: the save dialog made an empty file of that name, which goes; the score is written
+      // in a folder of that name, as the desktop app does, in a folder the user picks.
+      await (picked.handle as unknown as { remove?(): Promise<void> }).remove?.().catch(() => {});
+      const name = titleOf(chosen);
+      const parent = await pickFolder(t('chooseFolderAsk', name));
+      if (parent) await saveFolder(score, parent, name, mode === 'copy');
+      return;
+    }
+    setStatus(t('saving', chosen));
+    const [file] = await writeScore('mscz', titleOf(chosen));
+    await writeFile(picked.handle, file.bytes);
+    if (mode !== 'copy') {
+      score.handle = picked.handle;
+      score.folder = undefined;
+      keep(score, chosen, file.bytes);
+    }
+    tell(t('saved', chosen));
+  } catch (error) {
+    tell(t('saveFailed', score.title, error instanceof Error ? error.message : String(error)));
+  } finally {
+    saving = false;
+  }
+}
+
+async function exportScore(): Promise<void> {
+  const focused = document.activeElement as HTMLElement | null;
+  const opener = focused && focused !== document.body && !focused.closest('.pop') ? focused : desk;
+  const { openExport } = await loadSaving();
+  openExport(
+    {
+      title: () => current?.title ?? null,
+      write: (format, options) => writeScore(format, current!.title, options),
+      tell,
+    },
+    opener,
+  );
 }
 
 function closeScore(score: OpenScore | null = current): void {
@@ -669,6 +804,15 @@ for (const el of $$<HTMLElement>('[data-unavailable]')) {
   });
 }
 
+// The Export buttons of the toolbar (and of the band, on a phone).
+for (const button of $$<HTMLButtonElement>('[data-a="file-export"]')) {
+  button.addEventListener('click', () => {
+    const command = COMMANDS['file-export'];
+    if (command.enabled?.() === false) tell(command.why?.() ?? t('notYet'));
+    else command.run();
+  });
+}
+
 // Toolbars are one tab stop each; the arrows move inside (ARIA toolbar). Which buttons show changes with the
 // width and the area, so the tab stop is set again then.
 const toolbarResets: (() => void)[] = [];
@@ -715,6 +859,10 @@ const barCommand = (flag: string): Command => ({ ...needsScore, run: () => app.c
 const COMMANDS: Record<string, Command> = {
   'file-open': { run: pickFile },
   'file-close': { run: () => closeScore(), enabled: () => !!current, why: () => t('noScoreOpen') },
+  'file-save': { ...needsScore, run: () => void save('save') },
+  'file-save-as': { ...needsScore, run: () => void save('as') },
+  'file-save-a-copy': { ...needsScore, run: () => void save('copy') },
+  'file-export': { ...needsScore, run: () => void exportScore() },
   'clear-recent': {
     run: () => void clearRecent().then(renderRecent),
     enabled: () => recents.length > 0,
@@ -840,7 +988,7 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   altAlone = false;
-  if (event.defaultPrevented || (event.target as HTMLElement).closest?.('.pop')) return;
+  if (event.defaultPrevented || (event.target as HTMLElement).closest?.('.pop, dialog')) return;
   const typing = (event.target as HTMLElement).matches?.('input, textarea');
   if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.length === 1 && !narrow.matches) {
     if (menuData && menuBar.openByMnemonic(event.key)) {
@@ -891,6 +1039,8 @@ showPanel();
 showZoom();
 setAreaButtons();
 void renderRecent();
+// What saving needs, ready before the first Ctrl+S (the browser's save dialog wants it soon after the key).
+setTimeout(() => void loadSaving(), 1500);
 
 // For the browser test and tools/leve/measure-app.mjs: what the worker downloaded and how much memory the engine has.
 Object.assign(window, { leveStats: () => engine.request('stats', {}) });

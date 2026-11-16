@@ -1,0 +1,445 @@
+// Writing files on the user's device (item L6a of docs/LEVE.md): File > Save, Save as, Save a copy, and the Export
+// dialog. Where the browser has the File System Access API (Chrome, Edge), the user picks the place and the name in
+// the browser's own save dialog, and Save writes to the same file again later; elsewhere (Firefox, Safari) the file
+// is downloaded, and the page says so. The prototype made the same choice (docs/PARIDADE.md, items 2a, 2c and 2g).
+import { lang, t } from './i18n';
+import type { WriteFormat, WrittenFile } from './protocol';
+
+interface PickerType {
+  description: string;
+  accept: Record<string, string[]>;
+}
+interface Pickers {
+  showSaveFilePicker?(options: { suggestedName?: string; id?: string; types?: PickerType[]; excludeAcceptAllOption?: boolean }): Promise<FileSystemFileHandle>;
+  showDirectoryPicker?(options: { id?: string; mode?: 'read' | 'readwrite' }): Promise<FileSystemDirectoryHandle>;
+}
+const pickers = window as unknown as Pickers;
+
+/** Whether the browser lets the page ask where to save (else files are downloaded). */
+export const canPickFile = () => typeof pickers.showSaveFilePicker === 'function';
+/** Whether it can write a folder (MuseScore's "Uncompressed MuseScore folder"). */
+export const canPickFolder = () => canPickFile() && typeof pickers.showDirectoryPicker === 'function';
+
+/** A kind of file, for the browser's save dialog and for a download. */
+export interface FileKind {
+  description: string;
+  mime: string;
+  suffix: string;
+}
+
+export type Picked = { handle: FileSystemFileHandle } | 'cancel' | 'download';
+
+/** Asks where to save, in the browser's save dialog. "download" when the browser has no such dialog or refuses it
+ *  (for instance when the click that asked for it is too long ago). */
+export async function pickFile(suggestedName: string, kinds: FileKind[], id: string): Promise<Picked> {
+  if (!canPickFile()) return 'download';
+  try {
+    const handle = await pickers.showSaveFilePicker!({
+      suggestedName,
+      id,
+      excludeAcceptAllOption: true,
+      types: kinds.map((kind) => ({ description: kind.description, accept: { [kind.mime]: [`.${kind.suffix}`] } })),
+    });
+    return { handle };
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return 'cancel';
+    console.warn('the save dialog was refused, downloading instead:', error);
+    return 'download';
+  }
+}
+
+export async function writeFile(handle: FileSystemFileHandle, bytes: Uint8Array): Promise<void> {
+  const writable = await handle.createWritable();
+  await writable.write(bytes as Uint8Array<ArrayBuffer>);
+  await writable.close();
+}
+
+export function download(name: string, bytes: Uint8Array, mime: string): void {
+  const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mime }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+/** Asks for a folder. The browser wants a click for it; when the one that started the save is used up, a small
+ *  dialog asks for another. null when the user cancels. */
+export async function pickFolder(question: string): Promise<FileSystemDirectoryHandle | null> {
+  const ask = () => pickers.showDirectoryPicker!({ id: 'notavia-save', mode: 'readwrite' });
+  try {
+    return await ask();
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return null;
+  }
+  return new Promise((resolve) => {
+    const dialog = makeDialog('ask-dlg', t('chooseFolder').replace(/…$/, ''));
+    const text = document.createElement('p');
+    text.className = 'dlg-text';
+    text.textContent = question;
+    dialog.body.append(text);
+    const go = button(t('chooseFolder'), 'btn primary');
+    let picked: FileSystemDirectoryHandle | null = null;
+    go.addEventListener('click', async () => {
+      try {
+        picked = await ask();
+        dialog.el.close();
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === 'AbortError')) dialog.el.close();
+      }
+    });
+    dialog.foot.append(dialog.cancel, go);
+    dialog.el.addEventListener('close', () => {
+      dialog.el.remove();
+      resolve(picked);
+    });
+    document.body.append(dialog.el);
+    dialog.el.showModal();
+    go.focus();
+  });
+}
+
+/** Writes a folder the engine made ("Song/Song.mscx", "Song/score_style.mss", ...) into `parent`. As the desktop
+ *  app's folder writer (MscWriter::DirWriter), the folder is made anew. */
+export async function writeFolder(parent: FileSystemDirectoryHandle, files: WrittenFile[]): Promise<string> {
+  const name = files[0].path.split('/')[0];
+  await parent.removeEntry(name, { recursive: true }).catch(() => {});
+  for (const file of files) {
+    const parts = file.path.split('/');
+    let dir = parent;
+    for (const part of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(part, { create: true });
+    await writeFile(await dir.getFileHandle(parts[parts.length - 1], { create: true }), file.bytes);
+  }
+  return name;
+}
+
+// --- Dialogs
+
+function button(text: string, className: string, type: 'button' | 'submit' = 'button'): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = type;
+  b.className = className;
+  b.textContent = text;
+  return b;
+}
+
+/** A modal dialog in the app's style: its title, a close cross, a body and a row of buttons. Esc and the cross close
+ *  it; the browser keeps the keyboard inside while it is open. */
+function makeDialog(id: string, title: string) {
+  const el = document.createElement('dialog');
+  el.className = 'dlg';
+  el.id = id;
+  el.setAttribute('aria-labelledby', `${id}-title`);
+  const head = document.createElement('header');
+  head.className = 'dlg-head';
+  const h = document.createElement('h2');
+  h.id = `${id}-title`;
+  h.textContent = title;
+  const close = button('', 'b ic');
+  close.setAttribute('aria-label', t('close'));
+  close.title = t('close');
+  close.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-close"/></svg>';
+  close.addEventListener('click', () => el.close());
+  head.append(h, close);
+  const body = document.createElement('div');
+  body.className = 'dlg-body';
+  const foot = document.createElement('footer');
+  foot.className = 'dlg-foot';
+  const cancel = button(t('cancel'), 'btn');
+  cancel.addEventListener('click', () => el.close());
+  el.append(head, body, foot);
+  return { el, body, foot, cancel };
+}
+
+// --- File > Export
+
+interface Format {
+  id: string;
+  /** MuseScore's name for it (ExportDialogModel), and its translation. */
+  en: string;
+  pt?: string;
+  /** What the engine writes; formats without it are listed and switched off, as elsewhere in the app. */
+  write?: WriteFormat;
+  /** The browser's save dialog's description of the file type, and its MIME type. */
+  files?: [string, string, string];
+  settings?: 'musicxml' | 'midi';
+  subtypes?: Format[];
+}
+
+const MUSICXML_FILES: [string, string] = ['Uncompressed MusicXML files', 'Arquivo MusicXML descomprimido'];
+/** The list of MuseScore Studio 4.7.6's Export dialog (ExportDialogModel's constructor), in its order. */
+const FORMATS: Format[] = [
+  { id: 'pdf', en: 'PDF file', pt: 'Arquivo PDF' },
+  { id: 'png', en: 'PNG images', pt: 'Imagens PNG' },
+  { id: 'svg', en: 'SVG images', pt: 'Imagens SVG' },
+  { id: 'mp3', en: 'MP3 audio', pt: 'Áudio MP3' },
+  { id: 'wav', en: 'WAV audio', pt: 'Áudio WAV' },
+  { id: 'ogg', en: 'OGG audio', pt: 'Áudio OGG' },
+  { id: 'flac', en: 'FLAC audio', pt: 'Áudio FLAC' },
+  { id: 'aac', en: 'AAC audio' },
+  { id: 'mid', en: 'MIDI file', pt: 'Arquivo MIDI', write: 'mid', files: ['MIDI files', 'Arquivos MIDI', 'audio/midi'], settings: 'midi' },
+  {
+    id: 'musicxml',
+    en: 'MusicXML',
+    settings: 'musicxml',
+    subtypes: [
+      { id: 'mxl', en: 'Compressed (*.mxl)', pt: 'Compactado (*.mxl)', write: 'mxl', files: ['Compressed MusicXML files', 'Arquivo MusicXML comprimido', 'application/vnd.recordare.musicxml'] },
+      { id: 'musicxml', en: 'Uncompressed (*.musicxml)', pt: 'Descompactado (*.musicxml)', write: 'musicxml', files: [...MUSICXML_FILES, 'application/vnd.recordare.musicxml+xml'] },
+      { id: 'xml', en: 'Uncompressed (outdated) (*.xml)', pt: 'Descompactado (obsoleto) (*.xml)', write: 'xml', files: [...MUSICXML_FILES, 'application/xml'] },
+    ],
+  },
+  { id: 'brf', en: 'Braille (basic bar-over-bar)', pt: 'Braille (básico compasso sobre compasso)' },
+  { id: 'mei', en: 'MEI' },
+  { id: 'mnx', en: 'MNX (experimental)' },
+  { id: 'lrc', en: 'LRC file' },
+];
+const nameOf = (format: Format) => (lang === 'pt' && format.pt) || format.en;
+
+/** The export dialog's choices. The desktop keeps them in its settings; here in this browser. MusicXML's "Layout"
+ *  is kept as the desktop keeps it: whether to export the layout, and which breaks (0 all, 1 manual, 2 none). */
+interface Choices {
+  format: string;
+  subtype: string;
+  layout: [number, number];
+  midi: [number, number];
+}
+const STORE = 'leve.export';
+function loadChoices(): Choices {
+  // MuseScore opens on the first format (PDF); while only these are written, on MusicXML. MIDI's two options and
+  // the MusicXML layout start as the desktop's defaults (midiconfiguration.cpp, musicxmlconfiguration.cpp).
+  const choices: Choices = { format: 'musicxml', subtype: 'mxl', layout: [1, 0], midi: [1, 1] };
+  try {
+    Object.assign(choices, JSON.parse(localStorage.getItem(STORE) ?? '{}'));
+  } catch {
+    // no storage: the defaults
+  }
+  return choices;
+}
+function saveChoices(choices: Choices): void {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(choices));
+  } catch {
+    // no storage: kept for this visit only
+  }
+}
+
+const LAYOUTS: [string, string, (c: Choices) => boolean, (c: Choices) => void][] = [
+  ['All layout', 'Todos os layouts', (c) => c.layout[0] === 1, (c) => (c.layout = [1, c.layout[1]])],
+  ['System and page breaks', 'Quebras de sistema e de página', (c) => c.layout[0] === 0 && c.layout[1] === 0, (c) => (c.layout = [0, 0])],
+  ['Manually added system and page breaks only', 'Apenas quebras de sistema e de páginas adicionadas manualmente', (c) => c.layout[0] === 0 && c.layout[1] === 1, (c) => (c.layout = [0, 1])],
+  ['No system or page breaks', 'Sem quebras de sistema e páginas', (c) => c.layout[0] === 0 && c.layout[1] === 2, (c) => (c.layout = [0, 2])],
+];
+
+export interface ExportHost {
+  /** The score the export is for: its name without the suffix. */
+  title(): string | null;
+  write(format: WriteFormat, options: [number, number]): Promise<WrittenFile[]>;
+  tell(text: string): void;
+}
+
+/** Opens File > Export for the open score. The keyboard goes back to `opener` when it closes. */
+export function openExport(host: ExportHost, opener: HTMLElement | null): void {
+  const title = host.title();
+  if (!title || document.getElementById('export-dlg')) return;
+  const choices = loadChoices();
+  const dialog = makeDialog('export-dlg', t('exportTitle'));
+  dialog.el.classList.add('dlg-export');
+
+  // Select parts to export: the main score; the parts come with item L7.
+  const parts = document.createElement('section');
+  parts.className = 'dlg-sec';
+  parts.setAttribute('aria-labelledby', 'export-parts');
+  const partsHead = document.createElement('div');
+  partsHead.className = 'dlg-sec-head';
+  const partsTitle = document.createElement('h3');
+  partsTitle.id = 'export-parts';
+  partsTitle.textContent = t('selectParts');
+  partsHead.append(partsTitle);
+  const list = document.createElement('div');
+  list.className = 'dlg-list';
+  const check = (text: string, checked: boolean, off = false) => {
+    const label = document.createElement('label');
+    label.className = 'dlg-check';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = checked;
+    input.disabled = off;
+    const span = document.createElement('span');
+    span.textContent = text;
+    label.append(input, span);
+    return { label, input, span };
+  };
+  const main = check(t('mainScore'), true);
+  const others = check(t('partsLabel'), false, true);
+  const notYet = document.createElement('small');
+  notYet.textContent = t('notYet');
+  others.span.append(notYet);
+  others.label.setAttribute('aria-disabled', 'true');
+  list.append(main.label, others.label);
+  const all = button(t('selectAll'), 'b link');
+  const none = button(t('clearSelection'), 'b link');
+  const selectRow = document.createElement('div');
+  selectRow.className = 'dlg-row';
+  selectRow.append(all, none);
+  parts.append(partsHead, list, selectRow);
+
+  // Export settings: Format, File type and the format's own page.
+  const set = document.createElement('section');
+  set.className = 'dlg-sec';
+  set.setAttribute('aria-labelledby', 'export-settings');
+  const setTitle = document.createElement('h3');
+  setTitle.id = 'export-settings';
+  setTitle.textContent = t('exportSettings');
+  const field = (labelText: string, control: HTMLElement) => {
+    const label = document.createElement('label');
+    label.className = 'dlg-field';
+    const span = document.createElement('span');
+    span.textContent = labelText;
+    label.append(span, control);
+    return label;
+  };
+  const formatBox = document.createElement('select');
+  formatBox.id = 'export-format';
+  for (const format of FORMATS) {
+    const ready = !!(format.write || format.subtypes?.some((s) => s.write));
+    const option = new Option(ready ? nameOf(format) : `${nameOf(format)} (${t('notYet')})`, format.id);
+    option.disabled = !ready;
+    formatBox.add(option);
+  }
+  const subtypeBox = document.createElement('select');
+  subtypeBox.id = 'export-subtype';
+  const formatRow = field(t('formatLabel'), formatBox);
+  const subtypeRow = field(t('fileTypeLabel'), subtypeBox);
+
+  const musicXml = document.createElement('div');
+  musicXml.className = 'dlg-opts';
+  musicXml.setAttribute('role', 'radiogroup');
+  musicXml.setAttribute('aria-label', 'MusicXML');
+  const radios = LAYOUTS.map(([en, pt, isOn, choose], n) => {
+    const label = document.createElement('label');
+    label.className = 'dlg-check';
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'export-layout';
+    input.value = String(n);
+    input.addEventListener('change', () => {
+      choose(choices);
+      saveChoices(choices);
+    });
+    const span = document.createElement('span');
+    span.textContent = lang === 'pt' ? pt : en;
+    label.append(input, span);
+    musicXml.append(label);
+    return { input, isOn };
+  });
+
+  const midi = document.createElement('div');
+  midi.className = 'dlg-opts';
+  const repeats = check(t('expandRepeats'), choices.midi[0] === 1);
+  const rpns = check(t('exportRpns'), choices.midi[1] === 1);
+  for (const [n, box] of [repeats, rpns].entries()) {
+    box.input.addEventListener('change', () => {
+      choices.midi[n] = box.input.checked ? 1 : 0;
+      saveChoices(choices);
+    });
+  }
+  const midiNote = document.createElement('p');
+  midiNote.className = 'dlg-text';
+  midiNote.textContent = t('midiNote');
+  midi.append(repeats.label, rpns.label, midiNote);
+  set.append(setTitle, formatRow, subtypeRow, musicXml, midi);
+
+  const body = document.createElement('div');
+  body.className = 'dlg-cols';
+  body.append(parts, set);
+  dialog.body.append(body);
+
+  const where = document.createElement('p');
+  where.className = 'dlg-where';
+  where.textContent = canPickFile() ? '' : t('downloadNote');
+  where.hidden = canPickFile();
+  const go = button(t('exportGo'), 'btn primary');
+  go.id = 'export-go';
+  dialog.foot.append(where, dialog.cancel, go);
+
+  const chosen = (): Format => {
+    const format = FORMATS.find((f) => f.id === formatBox.value)!;
+    return format.subtypes?.find((s) => s.id === subtypeBox.value) ?? format;
+  };
+  const show = () => {
+    const format = FORMATS.find((f) => f.id === formatBox.value)!;
+    subtypeBox.replaceChildren(...(format.subtypes ?? []).map((s) => new Option(nameOf(s), s.id)));
+    subtypeRow.hidden = !format.subtypes;
+    if (format.subtypes) subtypeBox.value = format.subtypes.some((s) => s.id === choices.subtype) ? choices.subtype : format.subtypes[0].id;
+    musicXml.hidden = format.settings !== 'musicxml';
+    midi.hidden = format.settings !== 'midi';
+    for (const radio of radios) radio.input.checked = radio.isOn(choices);
+    const off = !main.input.checked || !chosen().write;
+    go.disabled = off;
+  };
+  formatBox.value = FORMATS.some((f) => f.id === choices.format && (f.write || f.subtypes)) ? choices.format : 'musicxml';
+  formatBox.addEventListener('change', () => {
+    choices.format = formatBox.value;
+    saveChoices(choices);
+    show();
+  });
+  subtypeBox.addEventListener('change', () => {
+    choices.subtype = subtypeBox.value;
+    saveChoices(choices);
+    show();
+  });
+  main.input.addEventListener('change', show);
+  all.addEventListener('click', () => {
+    main.input.checked = true;
+    show();
+  });
+  none.addEventListener('click', () => {
+    main.input.checked = false;
+    show();
+  });
+  show();
+
+  let busy = false;
+  go.addEventListener('click', async () => {
+    const format = chosen();
+    if (busy || !format.write || !format.files) return;
+    const suffix = format.id;
+    const name = `${title}.${suffix}`;
+    const [en, pt, mime] = format.files;
+    // The save dialog first, while the click still counts: the browser opens it only right after one.
+    const picked = await pickFile(name, [{ description: lang === 'pt' ? pt : en, mime, suffix }], 'notavia-export');
+    if (picked === 'cancel') return; // as in the desktop app, the Export dialog stays open
+    busy = true;
+    go.setAttribute('aria-busy', 'true');
+    go.textContent = t('exporting');
+    try {
+      const options: [number, number] = format.settings === 'midi' ? [...choices.midi] : [...choices.layout];
+      const [file] = await host.write(format.write, options);
+      if (picked === 'download') {
+        download(name, file.bytes, mime);
+        host.tell(t('downloaded', name));
+      } else {
+        await writeFile(picked.handle, file.bytes);
+        host.tell(t('exported', picked.handle.name));
+      }
+      dialog.el.close();
+    } catch (error) {
+      host.tell(t('exportFailed', name, error instanceof Error ? error.message : String(error)));
+    } finally {
+      busy = false;
+      go.removeAttribute('aria-busy');
+      go.textContent = t('exportGo');
+    }
+  });
+
+  dialog.el.addEventListener('close', () => {
+    dialog.el.remove();
+    opener?.focus({ preventScroll: true });
+  });
+  document.body.append(dialog.el);
+  dialog.el.showModal();
+  formatBox.focus();
+}

@@ -882,6 +882,223 @@ body.mnemonics .menubar u {
   transform: translate(-50%, 8px);
 }
 
+/* Dialogs: File > Export, and the question before writing a score folder (saving.ts). A card slip like the menus,
+   with the panel's header: the name over a 2px ink rule. */
+.dlg {
+  width: min(760px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 1px solid var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.dlg[open] {
+  display: flex;
+  flex-direction: column;
+}
+.dlg::backdrop {
+  background: rgb(11 18 17 / 42%);
+}
+#ask-dlg {
+  width: min(460px, calc(100vw - 32px));
+}
+.dlg-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 6px 0 20px;
+  border-bottom: 2px solid var(--ink);
+  flex: none;
+}
+.dlg-head h2 {
+  flex: 1;
+  font-size: 16px;
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+}
+.dlg-body {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 20px;
+}
+.dlg-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 24px 36px;
+}
+.dlg-sec h3 {
+  margin: 0 0 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variation-settings: 'wdth' 112;
+}
+.dlg-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--hit);
+  cursor: pointer;
+}
+.dlg-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  cursor: inherit;
+}
+.dlg-check span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+}
+.dlg-check small {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.dlg-row {
+  display: flex;
+  gap: 4px;
+  margin: 6px 0 0 -6px;
+}
+.b.link {
+  padding: 0 6px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.dlg-field {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+}
+.dlg-field[hidden] {
+  display: none;
+}
+.dlg-field > span {
+  font-weight: 700;
+}
+.dlg select {
+  height: var(--hit);
+  width: 100%;
+  padding: 0 34px 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%230b1211' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 8px center / 18px;
+  color: var(--ink);
+  font: inherit;
+  font-variation-settings: inherit;
+  appearance: none;
+  cursor: pointer;
+}
+.dlg select:hover {
+  background-color: var(--paper);
+}
+.dlg-opts {
+  display: grid;
+  margin-top: 10px;
+}
+.dlg-opts[hidden] {
+  display: none;
+}
+.dlg-text {
+  max-width: 60ch;
+  margin-top: 6px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+#ask-dlg .dlg-text {
+  margin: 0;
+  color: var(--ink);
+}
+.dlg-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--rule);
+  flex: none;
+}
+.dlg-where {
+  margin-right: auto;
+  max-width: 48ch;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+.btn.primary {
+  background: var(--ink);
+  color: var(--card);
+}
+.btn.primary:hover {
+  background: var(--teal-deep);
+  border-color: var(--teal-deep);
+}
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.btn.primary:disabled:hover {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.btn[aria-busy='true'] {
+  cursor: progress;
+}
+@media (max-width: 1100px) {
+  .dlg-head h2 {
+    font-size: 18px;
+  }
+  .dlg-check small,
+  .dlg-where {
+    font-size: 13px;
+  }
+}
+/* Phone: the dialog takes the screen, one column, the buttons side by side at the bottom */
+@media (max-width: 600px) {
+  .dlg,
+  #ask-dlg {
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border: 0;
+  }
+  #ask-dlg {
+    height: auto;
+    margin: auto 0 0;
+    border-top: 1px solid var(--ink);
+  }
+  .dlg-body {
+    padding: 16px;
+  }
+  .dlg-head {
+    padding-left: 16px;
+  }
+  .dlg-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dlg-foot {
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+  .dlg-where {
+    flex: 1 0 100%;
+  }
+  .dlg-foot .btn {
+    flex: 1 1 0;
+  }
+}
+
 /* What shows where: d- desktop only, t- tablet only, p- phone only */
 .t-only,
 .p-only,
