@@ -226,7 +226,8 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
         <section class="notes" aria-labelledby="notes-heading">
           <h2 class="notes__heading" id="notes-heading">{home.notes.heading}</h2>
           <div class="notes__body">
-            {home.notes.body.map((paragraph) => <p>{paragraph}</p>)}
+            {/* What the browser leaves out follows the "whole program" paragraph it qualifies. */}
+            {home.notes.body.map((paragraph, i) => (i === 0 ? [<p>{paragraph}</p>, <p>{home.notes.absent}</p>] : <p>{paragraph}</p>))}
             <ul class="notes__links">
               <li><a href={SOURCE_URL}>{home.notes.source}</a></li>
               <li><a href={localePath(locale, 'openSource')}>{home.notes.more}</a></li>

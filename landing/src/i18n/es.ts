@@ -138,6 +138,7 @@ export default {
         'Es gratis y de código abierto. No hay registro ni plan de pago. Tus partituras se abren desde tu equipo y se guardan de vuelta en él.',
         'Notavia es un proyecto independiente. No está afiliado ni respaldado por Muse Group.',
       ],
+      absent: 'Los complementos y servicios en línea que rodean al programa se quedan fuera del navegador: Muse Sounds y Muse Sampler, los plugins VST, Muse Hub y las cuentas de MuseScore.com y Audio.com.',
       source: 'Obtener el código fuente completo',
       more: 'Código abierto y licencia',
       trademark: 'MuseScore es una marca de MuseScore Limited. El nombre aparece aquí solo para decir de dónde viene Notavia.',
@@ -170,6 +171,7 @@ export default {
         'Notavia está hecho a partir del código fuente de MuseScore Studio 4.7.6, un programa de notación musical libre y de código abierto con licencia GPL-3.0. Los cambios de este proyecto hacen que ese programa funcione en una pestaña del navegador, con WebAssembly.',
         'Notavia también tiene licencia GPL-3.0. Puedes usarlo, estudiarlo, compartirlo y modificarlo según esa licencia. Se ofrece sin garantía.',
       ],
+      absent: 'Los complementos y servicios en línea que rodean a ese programa se quedan fuera del navegador: Muse Sounds y Muse Sampler, los plugins VST, Muse Hub y las cuentas de MuseScore.com y Audio.com.',
     },
     source: {
       heading: 'El código fuente completo',

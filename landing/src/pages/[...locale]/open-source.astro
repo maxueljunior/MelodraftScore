@@ -49,7 +49,8 @@ const os = dict.openSource;
         <section class="entry" aria-labelledby="os-origin">
           <h2 class="entry__heading" id="os-origin">{os.origin.heading}</h2>
           <div class="entry__body">
-            {os.origin.body.map((p) => <p>{p}</p>)}
+            {/* What the browser leaves out follows the paragraph that says the program runs in a browser tab. */}
+            {os.origin.body.map((p, i) => (i === 0 ? [<p>{p}</p>, <p>{os.origin.absent}</p>] : <p>{p}</p>))}
             <p>
               <a class="entry__link" href={GPL_URL} hreflang="en">{os.license}</a>
             </p>

@@ -137,6 +137,7 @@ export default {
         '它免费开源。无需注册，也没有付费方案。你的乐谱从你的电脑打开，并保存回你的电脑。',
         'Notavia 是一个独立项目，与 Muse Group 没有关联，也未获得 Muse Group 的认可。',
       ],
+      absent: '程序周边的附加组件和在线服务，在浏览器中没有：Muse Sounds 和 Muse Sampler、VST 插件、Muse Hub，以及 MuseScore.com 和 Audio.com 账户。',
       source: '获取完整源代码',
       more: '开源与许可证',
       trademark: 'MuseScore 是 MuseScore Limited 的商标。这里提到这个名称，只是为了说明 Notavia 的来源。',
@@ -168,6 +169,7 @@ export default {
         'Notavia 基于 MuseScore Studio 4.7.6 的源代码构建。MuseScore Studio 是自由开源的打谱软件，采用 GPL-3.0 许可证。本项目的修改让这个程序通过 WebAssembly 在浏览器标签页中运行。',
         'Notavia 同样采用 GPL-3.0 许可证。你可以在该许可证的条款下使用、研究、分享和修改它。它不提供任何担保。',
       ],
+      absent: '这个程序周边的附加组件和在线服务，在浏览器中没有：Muse Sounds 和 Muse Sampler、VST 插件、Muse Hub，以及 MuseScore.com 和 Audio.com 账户。',
     },
     source: {
       heading: '完整源代码',

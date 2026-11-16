@@ -138,6 +138,7 @@ export default {
         '無料のオープンソースです。登録も有料プランもありません。楽譜はあなたのパソコンから開き、パソコンに保存されます。',
         'Notavia は独立したプロジェクトで、Muse Group とは提携しておらず、Muse Group の承認も受けていません。',
       ],
+      absent: 'プログラムに付随する拡張機能とオンラインサービスは、ブラウザ版にはありません。Muse Sounds と Muse Sampler、VST プラグイン、Muse Hub、MuseScore.com と Audio.com のアカウントです。',
       source: '完全なソースコードを入手',
       more: 'オープンソースとライセンス',
       trademark: 'MuseScore は MuseScore Limited の商標です。ここでは Notavia が何から作られているかを伝えるためだけに、その名前を挙げています。',
@@ -170,6 +171,7 @@ export default {
         'Notavia は、GPL-3.0 でライセンスされている無料のオープンソース楽譜作成ソフト、MuseScore Studio 4.7.6 のソースコードから作られています。このプロジェクトの変更によって、そのプログラムが WebAssembly でブラウザのタブの中で動きます。',
         'Notavia も GPL-3.0 で提供されます。このライセンスの条件のもとで、使用、研究、共有、変更ができます。保証はありません。',
       ],
+      absent: 'そのプログラムに付随する拡張機能とオンラインサービスは、ブラウザ版にはありません。Muse Sounds と Muse Sampler、VST プラグイン、Muse Hub、MuseScore.com と Audio.com のアカウントです。',
     },
     source: {
       heading: '完全なソースコード',

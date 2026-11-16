@@ -139,6 +139,7 @@ export default {
         'Es ist kostenlos und quelloffen. Es gibt keine Anmeldung und kein Bezahlangebot. Ihre Partituren öffnen sich von Ihrem Computer und werden dort wieder gespeichert.',
         'Notavia ist ein unabhängiges Projekt. Es ist weder mit Muse Group verbunden noch von Muse Group unterstützt.',
       ],
+      absent: 'Die Erweiterungen und Onlinedienste rund um das Programm gibt es im Browser nicht: Muse Sounds und Muse Sampler, VST-Plugins, Muse Hub und die Konten bei MuseScore.com und Audio.com.',
       source: 'Den vollständigen Quellcode holen',
       more: 'Open Source und Lizenz',
       trademark: 'MuseScore ist eine Marke von MuseScore Limited. Der Name steht hier nur, um zu sagen, woher Notavia kommt.',
@@ -171,6 +172,7 @@ export default {
         'Notavia ist aus dem Quellcode von MuseScore Studio 4.7.6 gebaut, einer freien, quelloffenen Notensatzsoftware, die unter der GPL-3.0 lizenziert ist. Die Änderungen dieses Projekts lassen dieses Programm in einem Browser-Tab laufen, mit WebAssembly.',
         'Auch Notavia steht unter der GPL-3.0. Sie dürfen es unter dieser Lizenz nutzen, untersuchen, weitergeben und verändern. Es wird ohne Gewährleistung bereitgestellt.',
       ],
+      absent: 'Die Erweiterungen und Onlinedienste rund um dieses Programm gibt es im Browser nicht: Muse Sounds und Muse Sampler, VST-Plugins, Muse Hub und die Konten bei MuseScore.com und Audio.com.',
     },
     source: {
       heading: 'Der vollständige Quellcode',

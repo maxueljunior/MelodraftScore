@@ -4,7 +4,8 @@
 //   3. an independent project, not affiliated with or endorsed by Muse Group;
 //   4. the complete source code at <app>/source.html (code, patch, Qt sources, THIRD-PARTY-NOTICES.txt);
 //   5. "MuseScore" only in text (not in a title, not in an image), and whose trademark it is.
-// The home page and the open-source page must carry all five; the footer of every page too.
+// The home page and the open-source page must carry all five; the footer of every page too. Both also carry the
+// line on what the browser leaves out (Muse Sounds, VST, Muse Hub, the accounts: user decision of 2026-11-15).
 // Run after `npm run build`, with the same PUBLIC_APP_URL: `npm run check:notices`.
 // With --online it also asks the app for source.html and the license page and expects 200.
 import { readFileSync, existsSync } from 'node:fs';
@@ -93,6 +94,7 @@ for (const locale of LOCALES) {
     expect(where, 3, page, [independent]);
     expect(where, 4, page, [d.home.notes.source], [SOURCE_URL, localePath(locale, 'openSource')]);
     expect(where, 5, page, [d.home.notes.trademark]);
+    expect(where, 'not in the browser', page, [d.home.notes.absent]);
     noNameInTitleOrImages(where, page);
     footer(where, page);
     seen.home++;
@@ -108,6 +110,7 @@ for (const locale of LOCALES) {
     expect(where, 3, page, os.independent.body);
     expect(where, 4, page, [os.source.intro, ...os.source.items, os.source.link], [SOURCE_URL]);
     expect(where, 5, page, os.names.body);
+    expect(where, 'not in the browser', page, [os.origin.absent]);
     noNameInTitleOrImages(where, page);
     footer(where, page);
     seen.openSource++;

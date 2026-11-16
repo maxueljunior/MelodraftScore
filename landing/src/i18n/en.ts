@@ -143,6 +143,9 @@ const en = {
         'It is free and open source. There is no sign-up and no paid plan. Your scores open from your computer and save back to it.',
         'Notavia is an independent project. It is not affiliated with or endorsed by Muse Group.',
       ],
+      // Decision of 2026-11-15 ("say it in one line"): what the browser version leaves out, each item checked in
+      // "Estado" of docs/PARIDADE.md (Muse Sounds and VST are accepted exceptions; Muse Hub and the accounts stay hidden).
+      absent: 'The add-ons and online services around the program stay out of the browser: Muse Sounds and Muse Sampler, VST plugins, Muse Hub, and MuseScore.com and Audio.com accounts.',
       source: 'Get the complete source code',
       more: 'Open source and license',
       // The small print at the foot of the notes. The holder is the one musescore.org names (© MuseScore Ltd).
@@ -178,6 +181,7 @@ const en = {
         'Notavia is built from the source code of MuseScore Studio 4.7.6, free and open source music notation software, which is licensed under the GPL-3.0. This project’s changes make that program run in a browser tab, with WebAssembly.',
         'Notavia is licensed under the GPL-3.0 too. You may use, study, share and change it under that license. It comes with no warranty.',
       ],
+      absent: 'The add-ons and online services around that program stay out of the browser: Muse Sounds and Muse Sampler, VST plugins, Muse Hub, and MuseScore.com and Audio.com accounts.',
     },
     source: {
       heading: 'The complete source code',
