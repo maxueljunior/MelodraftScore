@@ -1,0 +1,770 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * See leveplayback.h.
+ */
+#include "leveplayback.h"
+
+#include <cmath>
+#include <map>
+#include <memory>
+
+#include <emscripten.h>
+
+#include "global/async/asyncable.h"
+#include "global/async/processevents.h"
+#include "global/modularity/ioc.h"
+#include "global/types/retval.h"
+
+#include "audio/common/audiosanitizer.h"
+#include "audio/common/audiotypes.h"
+#include "audio/common/audioutils.h"
+#include "audio/common/rpc/rpcpacker.h"
+#include "audio/common/rpc/platform/web/webrpcchannel.h"
+#include "audio/main/iplayer.h"
+#include "audio/main/istartaudiocontroller.h"
+#include "audio/main/internal/playback.h"
+
+#include "engraving/dom/instrument.h"
+#include "engraving/dom/masterscore.h"
+#include "engraving/dom/measure.h"
+#include "engraving/dom/page.h"
+#include "engraving/dom/part.h"
+#include "engraving/dom/repeatlist.h"
+#include "engraving/dom/segment.h"
+#include "engraving/dom/staff.h"
+#include "engraving/dom/system.h"
+#include "engraving/dom/tempo.h"
+#include "engraving/dom/utils.h"
+#include "engraving/playback/playbackmodel.h"
+
+#include "levearticulationprofiles.h"
+
+using namespace muse;
+using namespace muse::audio;
+using namespace muse::audio::rpc;
+using namespace mu::engraving;
+
+//! Tells the worker that the state changed; it asks for it (playbackState) at its own pace.
+EM_JS(void, leve_play_changed, (), {
+    if (Module.onPlayChange) {
+        Module.onPlayChange();
+    }
+});
+
+namespace {
+const std::string MODULE = "leve";
+
+//! As in src/playback/playbacktypes.h
+constexpr aux_channel_idx_t AUX_CHANNEL_NUM = 2;
+constexpr aux_channel_idx_t REVERB_CHANNEL_IDX = 0;
+//! NotationPlayback: the silence after the last note
+constexpr double PLAYBACK_TAIL_SECS = 3;
+
+//! The part of StartAudioController the web needs: whether the audio engine has started.
+class LeveStartAudio : public IStartAudioController
+{
+public:
+    void startAudioProcessing(const IApplication::RunMode&) override {}
+    void stopAudioProcessing() override {}
+    bool isAudioStarted() const override { return m_isAudioStarted.val; }
+    async::Channel<bool> isAudioStartedChanged() const override { return m_isAudioStarted.ch; }
+
+    void setStarted() { m_isAudioStarted.set(true); }
+
+private:
+    ValCh<bool> m_isAudioStarted;
+};
+
+//! PlaybackController::makeReverbOutputParams
+AudioOutputParams makeReverbOutputParams()
+{
+    AudioFxParams reverbParams;
+    reverbParams.resourceMeta = makeReverbMeta();
+    reverbParams.categories.insert(AudioFxCategory::FxReverb);
+    reverbParams.chainOrder = 0;
+    reverbParams.active = true;
+
+    AudioOutputParams result;
+    result.fxChain.emplace(reverbParams.chainOrder, std::move(reverbParams));
+
+    return result;
+}
+
+class LevePlayback : public async::Asyncable
+{
+public:
+    void init()
+    {
+        modularity::ModulesIoC* ioc = modularity::globalIoc();
+
+        AudioSanitizer::setupMainThread();
+
+        m_rpcChannel = std::make_shared<WebRpcChannel>();
+        m_rpcChannel->setupOnMain();
+        ioc->registerExport<IRpcChannel>(MODULE, m_rpcChannel);
+
+        m_startAudio = std::make_shared<LeveStartAudio>();
+        ioc->registerExport<IStartAudioController>(MODULE, m_startAudio);
+
+        ioc->registerExport<mpe::IArticulationProfilesRepository>(MODULE, new leve::LeveArticulationProfiles());
+
+        m_playback = std::make_shared<Playback>(nullptr);
+        m_playback->init();
+
+        //! StartAudioController::init
+        m_rpcChannel->onMethod(Method::EngineRunning, [this](const Msg&) {
+            m_isEngineRunning = true;
+            sendEngineInit();
+        });
+    }
+
+    //! StartAudioController::startAudioProcessing, with the output the page's driver opened (WebAudioDriver::open)
+    //! and the desktop app's default settings (AudioConfiguration::engineConfig).
+    void start(double sampleRate, int samplesPerChannel)
+    {
+        m_outputSpec.sampleRate = static_cast<sample_rate_t>(sampleRate);
+        m_outputSpec.samplesPerChannel = static_cast<samples_t>(samplesPerChannel);
+        m_outputSpec.audioChannelCount = 2;
+        sendEngineInit();
+    }
+
+    bool isAudioStarted() const { return m_startAudio && m_startAudio->isAudioStarted(); }
+
+    //! PlaybackController::resetCurrentSequence
+    void resetCurrentSequence()
+    {
+        ++m_generation;
+        m_playWhenLoaded = false;
+        m_playWhenStarted = nullptr;
+
+        if (m_player) {
+            m_player->playbackPositionChanged().disconnect(this);
+            m_player->playbackStatusChanged().disconnect(this);
+        }
+
+        if (m_currentSequenceId != -1) {
+            m_playback->clearSources();
+            m_playback->clearAllFx();
+            m_playback->clearMasterOutputParams();
+            m_playback->removeSequence(m_currentSequenceId);
+        }
+
+        m_currentTick = 0;
+        m_position = 0.0;
+        m_instrumentTrackIdMap.clear();
+        m_auxTrackIdMap.clear();
+        m_loadingTrackCount = 0;
+        m_loaded = false;
+        m_currentSequenceId = -1;
+        m_player = nullptr;
+        m_model = nullptr;
+        m_score = nullptr;
+        m_totalPlayTime = 0.0;
+        leve_play_changed();
+    }
+
+    //! What the desktop does when a project opens: NotationPlayback::init, then PlaybackController's
+    //! currentProjectChanged (a new sequence, its tracks and its player). Here at the first "play" of a score.
+    void load(MasterScore* score)
+    {
+        if (m_score == score || !score) {
+            return;
+        }
+        if (m_score) {
+            resetCurrentSequence();
+        }
+        m_score = score;
+
+        //! NotationPlayback::init, with the desktop's default settings: repeats and chord symbols played,
+        //! the metronome off.
+        m_model = std::make_unique<PlaybackModel>(nullptr);
+        m_model->setPlayRepeats(true);
+        m_model->setPlayChordSymbols(true);
+        m_model->setUseScoreDynamicsForOffstreamPlayback(true);
+        m_model->setIsMetronomeEnabled(false);
+        m_model->load(score);
+        updateTotalPlayTime();
+
+        const uint64_t generation = m_generation;
+        m_playback->addSequence().onResolve(this, [this, generation](const TrackSequenceId& sequenceId) {
+            if (generation != m_generation) {
+                m_playback->removeSequence(sequenceId);
+                return;
+            }
+            setupNewCurrentSequence(sequenceId);
+        });
+        leve_play_changed();
+    }
+
+    void command(MasterScore* score, const std::string& command, double value)
+    {
+        if (!score) {
+            return;
+        }
+        if (!isAudioStarted()) {
+            //! The audio engine has not answered yet that it started: "play" waits for it.
+            if (command == "play") {
+                m_playWhenStarted = score;
+            }
+            return;
+        }
+        load(score);
+
+        if (command == "play") {
+            if (!m_loaded) {
+                m_playWhenLoaded = true;
+                return;
+            }
+            togglePlay();
+        } else if (!m_player) {
+            return;
+        } else if (command == "stop") {
+            m_player->stop();
+        } else if (command == "rewind") {
+            //! PlaybackController::rewind
+            seek(std::clamp(value, 0.0, m_totalPlayTime));
+        } else if (command == "seek") {
+            seek(std::clamp(value, 0.0, m_totalPlayTime));
+        } else if (command == "tempo") {
+            setTempoMultiplier(value);
+        }
+    }
+
+    std::string state(MasterScore* score) const
+    {
+        const bool mine = m_score && m_score == score;
+        const PlaybackStatus status = mine && m_player ? m_player->playbackStatus() : PlaybackStatus::Stopped;
+
+        std::string json = "{\"started\": ";
+        json += isAudioStarted() ? "true" : "false";
+        json += std::string(", \"loaded\": ") + (mine && m_loaded ? "true" : "false");
+        json += std::string(", \"status\": \"")
+                + (status == PlaybackStatus::Running ? "running" : status == PlaybackStatus::Paused ? "paused" : "stopped") + "\"";
+        if (score) {
+            //! As the desktop's playback toolbar shows them (PlaybackToolBarModel): measure and beat from 1,
+            //! the tempo with the multiplier.
+            const int tick = mine ? m_currentTick : 0;
+            const MeasureBeat beat = findBeat(score, tick);
+            const int bpm = static_cast<int>(std::round(score->tempomap()->multipliedTempo(tick).toBPM().val));
+            json += ", \"secs\": " + std::to_string(mine ? m_position : 0.0);
+            json += ", \"total\": " + std::to_string(mine ? m_totalPlayTime : 0.0);
+            json += ", \"tick\": " + std::to_string(tick);
+            json += ", \"measure\": " + std::to_string(beat.measureIndex + 1);
+            json += ", \"beat\": " + std::to_string(static_cast<int>(beat.beat) + 1);
+            json += ", \"bpm\": " + std::to_string(bpm);
+            json += ", \"multiplier\": " + std::to_string(score->tempomap()->tempoMultiplier().val);
+            if (mine && status == PlaybackStatus::Running) {
+                json += cursorJson(score, tick);
+            }
+        }
+        json += "}";
+        return json;
+    }
+
+private:
+    void sendEngineInit()
+    {
+        if (!m_isEngineRunning || !m_outputSpec.isValid() || m_engineInitSent) {
+            return;
+        }
+        m_engineInitSent = true;
+
+        AudioEngineConfig conf;
+        conf.autoProcessOnlineSoundsInBackground = true;
+        conf.isLazyProcessingOfOnlineSoundsEnabled = true;
+        conf.useSoundFontLowPassFilter = true;
+
+        m_rpcChannel->send(rpc::make_request(Method::EngineInit, RpcPacker::pack(m_outputSpec, conf)), [this](const Msg&) {
+            m_startAudio->setStarted();
+            leve_play_changed();
+            if (MasterScore* score = m_playWhenStarted) {
+                m_playWhenStarted = nullptr;
+                command(score, "play", 0.0);
+            }
+        });
+    }
+
+    //! NotationPlayback::updateTotalPlayTime
+    static double totalPlayTime(MasterScore* score)
+    {
+        score->setExpandRepeats(true);
+        int lastTick = score->repeatList(true).ticks();
+        return score->utick2utime(lastTick) + PLAYBACK_TAIL_SECS;
+    }
+
+    void updateTotalPlayTime()
+    {
+        m_totalPlayTime = totalPlayTime(m_score);
+        if (m_player) {
+            m_player->setDuration(secsToMilisecs(secs_t(m_totalPlayTime)));
+        }
+    }
+
+    //! NotationPlayback::secToTick
+    int secToTick(double sec) const
+    {
+        m_score->setExpandRepeats(true);
+        int utick = m_score->utime2utick(sec);
+        return m_score->repeatList(true).utick2tick(utick);
+    }
+
+    //! PlaybackController::setupNewCurrentSequence. The master output is the default one: the mixer's saved
+    //! state (audiosettings.json) is not read yet.
+    void setupNewCurrentSequence(const TrackSequenceId sequenceId)
+    {
+        m_playback->removeAllTracks(m_currentSequenceId);
+
+        m_currentSequenceId = sequenceId;
+        m_player = m_playback->player(sequenceId);
+
+        m_playback->setMasterOutputParams(AudioOutputParams());
+
+        setupSequenceTracks();
+        setupSequencePlayer();
+        leve_play_changed();
+    }
+
+    //! PlaybackController::setupSequenceTracks
+    void setupSequenceTracks()
+    {
+        m_instrumentTrackIdMap.clear();
+        m_loadingTrackCount = 0;
+
+        const InstrumentTrackIdSet trackIdSet = m_model->existingTrackIdSet();
+
+        for (const InstrumentTrackId& trackId : trackIdSet) {
+            addTrack(trackId);
+        }
+
+        for (aux_channel_idx_t idx = 0; idx < AUX_CHANNEL_NUM; ++idx) {
+            addAuxTrack(idx);
+        }
+
+        if (m_loadingTrackCount == 0) {
+            onLoaded();
+        }
+    }
+
+    void onAddFinished(uint64_t generation)
+    {
+        if (generation != m_generation) {
+            return;
+        }
+        m_loadingTrackCount--;
+        if (m_loadingTrackCount == 0) {
+            onLoaded();
+        }
+    }
+
+    void onLoaded()
+    {
+        m_loaded = true;
+        leve_play_changed();
+        if (m_playWhenLoaded) {
+            m_playWhenLoaded = false;
+            togglePlay();
+        }
+    }
+
+    //! PlaybackController::addTrack: the track's name
+    void addTrack(const InstrumentTrackId& instrumentTrackId)
+    {
+        if (m_model->metronomeTrackId() == instrumentTrackId) {
+            doAddTrack(instrumentTrackId, "Metronome");
+            return;
+        }
+
+        const Part* part = m_score->partById(instrumentTrackId.partId);
+        if (!part) {
+            return;
+        }
+
+        if (m_model->isChordSymbolsTrack(instrumentTrackId)) {
+            doAddTrack(instrumentTrackId, "Chords." + part->partName().toStdString());
+            return;
+        }
+
+        if (instrumentTrackId.instrumentId == part->instrument()->id()) {
+            doAddTrack(instrumentTrackId, part->partName().toStdString());
+            return;
+        }
+
+        const Instrument* instrument = part->instrumentById(instrumentTrackId.instrumentId);
+        if (instrument != nullptr) {
+            doAddTrack(instrumentTrackId, "(" + instrument->trackName().toStdString() + ")");
+        }
+    }
+
+    //! PlaybackController::doAddTrack, for a project with no audio settings: no sound chosen (the audio engine
+    //! then gives the track its default one, MS Basic, by the instrument), the default output, and the default
+    //! send to each aux channel (PlaybackConfiguration::defaultAuxSendValue).
+    void doAddTrack(const InstrumentTrackId& instrumentTrackId, const std::string& title)
+    {
+        if (!instrumentTrackId.isValid()) {
+            return;
+        }
+
+        mpe::PlaybackData playbackData = m_model->resolveTrackPlaybackData(instrumentTrackId);
+        if (!playbackData.isValid()) {
+            return;
+        }
+
+        AudioInputParams inParams;
+        //! PlaybackController::trackOutputParams
+        AudioOutputParams outParams;
+        const bool isMetronome = m_model->metronomeTrackId() == instrumentTrackId;
+        if (isMetronome) {
+            outParams.muted = true;
+        }
+
+        if (!isMetronome && outParams.auxSends.empty()) {
+            constexpr gain_t DEFAULT_VALUE = 0.30f;
+            for (aux_channel_idx_t idx = 0; idx < AUX_CHANNEL_NUM; ++idx) {
+                outParams.auxSends.emplace_back(AuxSendParams { DEFAULT_VALUE, true });
+            }
+        }
+
+        const uint64_t generation = m_generation;
+
+        m_playback->addTrack(m_currentSequenceId, title, std::move(playbackData), { std::move(inParams), std::move(outParams) })
+        .onResolve(this, [this, generation, instrumentTrackId](const TrackId trackId, const AudioParams&) {
+            if (generation != m_generation) {
+                return;
+            }
+            m_instrumentTrackIdMap.insert({ instrumentTrackId, trackId });
+            onAddFinished(generation);
+        })
+        .onReject(this, [this, generation](int code, const std::string& msg) {
+            LOGE() << "can't add a new track, code: [" << code << "] " << msg;
+            onAddFinished(generation);
+        });
+
+        m_loadingTrackCount++;
+    }
+
+    //! PlaybackController::addAuxTrack
+    void addAuxTrack(aux_channel_idx_t index)
+    {
+        AudioOutputParams outParams;
+        if (index == REVERB_CHANNEL_IDX) {
+            outParams = makeReverbOutputParams();
+        }
+
+        //! resolveAuxTrackTitle, without the effect's name
+        const std::string title = "Aux " + std::to_string(index + 1);
+        const uint64_t generation = m_generation;
+
+        m_playback->addAuxTrack(m_currentSequenceId, title, outParams)
+        .onResolve(this, [this, generation, index](const TrackId trackId, const AudioOutputParams&) {
+            if (generation != m_generation) {
+                return;
+            }
+            m_auxTrackIdMap.insert({ index, trackId });
+            onAddFinished(generation);
+        })
+        .onReject(this, [this, generation](int code, const std::string& msg) {
+            LOGE() << "can't add a new aux track, code: [" << code << "] " << msg;
+            onAddFinished(generation);
+        });
+
+        m_loadingTrackCount++;
+    }
+
+    //! PlaybackController::setupSequencePlayer
+    void setupSequencePlayer()
+    {
+        m_player->playbackPositionChanged().onReceive(this, [this](const secs_t pos) {
+            m_position = pos;
+            m_currentTick = secToTick(pos);
+            leve_play_changed();
+
+            if (pos + milisecsToSecs(1) >= secs_t(m_totalPlayTime)) {
+                m_player->stop();
+            }
+        });
+
+        m_player->playbackStatusChanged().onReceive(this, [](PlaybackStatus) {
+            leve_play_changed();
+        });
+
+        m_player->setDuration(secsToMilisecs(secs_t(m_totalPlayTime)));
+    }
+
+    bool isPlaying() const { return m_player && m_player->playbackStatus() == PlaybackStatus::Running; }
+    bool isPaused() const { return m_player && m_player->playbackStatus() == PlaybackStatus::Paused; }
+
+    //! PlaybackController::togglePlay
+    void togglePlay()
+    {
+        if (!m_player) {
+            return;
+        }
+
+        if (isPlaying()) {
+            m_player->pause();
+        } else if (isPaused()) {
+            m_model->sendEventsForChangedTracks();
+
+            secs_t pos = m_player->playbackPosition();
+            if (pos == secs_t(m_totalPlayTime)) {
+                seek(0.0);
+            }
+
+            resume();
+        } else {
+            m_model->sendEventsForChangedTracks();
+
+            play();
+        }
+    }
+
+    //! PlaybackController::play, without the loop and the count-in
+    void play()
+    {
+        const uint64_t generation = m_generation;
+        m_player->prepareToPlay().onResolve(this, [this, generation](const Ret& ret) {
+            if (generation != m_generation || !m_player) {
+                return;
+            }
+
+            if (!ret) {
+                LOGE() << ret.toString();
+            }
+
+            m_player->play(0.);
+        });
+    }
+
+    //! PlaybackController::resume
+    void resume()
+    {
+        const uint64_t generation = m_generation;
+        m_player->prepareToPlay().onResolve(this, [this, generation](const Ret& ret) {
+            if (generation != m_generation || !m_player) {
+                return;
+            }
+
+            if (!ret) {
+                LOGE() << ret.toString();
+            }
+
+            m_player->resume(0.);
+        });
+    }
+
+    void seek(double secs)
+    {
+        m_player->seek(secs_t(secs), true);
+    }
+
+    //! PlaybackController::setTempoMultiplier and NotationPlayback::setTempoMultiplier
+    void setTempoMultiplier(double multiplier)
+    {
+        const int tick = m_currentTick;
+        const bool playing = isPlaying();
+
+        if (playing) {
+            m_player->pause();
+        }
+
+        if (m_score->tempomap()->setTempoMultiplier(multiplier)) {
+            m_score->updateRepeatListTempo();
+            m_model->reload();
+            updateTotalPlayTime();
+        }
+
+        //! PlaybackController::seekRawTick (it does nothing when the tick is the current one)
+        m_score->setExpandRepeats(true);
+        const int playedTick = m_score->repeatList(true).tick2utick(tick);
+        seek(m_score->utick2utime(playedTick));
+
+        if (playing) {
+            resume();
+        }
+        leve_play_changed();
+    }
+
+    //! PlaybackCursor::resolveCursorRectByTick, with the rectangle given inside its page (the desktop draws all
+    //! the pages on one canvas; the web page draws each page on its own).
+    static std::string cursorJson(const MasterScore* score, int _tick)
+    {
+        const Fraction tick = Fraction::fromTicks(_tick);
+
+        const Measure* measure = score->tick2measureMM(tick);
+        if (!measure) {
+            return std::string();
+        }
+
+        const System* system = measure->system();
+        if (!system || !system->page() || system->staves().empty()) {
+            return std::string();
+        }
+
+        double x = 0.0;
+        Segment* s = nullptr;
+        for (s = measure->first(SegmentType::ChordRest); s;) {
+            Fraction t1 = s->tick();
+            int x1 = s->canvasPos().x();
+            double x2 = 0.0;
+            Fraction t2;
+
+            Segment* ns = s->next(SegmentType::ChordRest);
+            while (ns && !ns->visible()) {
+                ns = ns->next(SegmentType::ChordRest);
+            }
+
+            if (ns) {
+                t2 = ns->tick();
+                x2 = ns->canvasPos().x();
+            } else {
+                t2 = measure->endTick();
+                // measure->width is not good enough because of courtesy keysig, timesig
+                const Segment* seg = measure->findSegment(SegmentType::EndBarLine, measure->endTick());
+                if (seg) {
+                    x2 = seg->canvasPos().x();
+                } else {
+                    x2 = measure->canvasPos().x() + measure->width(); // safety, should not happen
+                }
+            }
+
+            if (tick >= t1 && tick < t2) {
+                Fraction dt = t2 - t1;
+                double dx = x2 - x1;
+                x = x1 + dx * (tick - t1).ticks() / dt.ticks();
+                break;
+            }
+            s = ns;
+        }
+
+        if (!s) {
+            return std::string();
+        }
+
+        const double _spatium = score->style().spatium();
+
+        x -= _spatium;
+
+        const double y = system->staffCanvasYpage(0) - 3 * _spatium;
+        const double w = 0.4 * _spatium;
+        //
+        // set cursor height for whole system
+        //
+        double y2 = 0.0;
+
+        for (size_t i = 0; i < score->nstaves(); ++i) {
+            const SysStaff* ss = system->staff(i);
+            if (!ss->show() || !score->staff(i)->show()) {
+                continue;
+            }
+            y2 = ss->bbox().bottom();
+        }
+
+        const double h = y2 + 6 * _spatium;
+
+        const Page* page = system->page();
+        const PointF origin = page->canvasPos();
+        return ", \"cursor\": {\"page\": " + std::to_string(page->pageNumber())
+               + ", \"x\": " + std::to_string(x - origin.x())
+               + ", \"y\": " + std::to_string(y - origin.y())
+               + ", \"w\": " + std::to_string(w)
+               + ", \"h\": " + std::to_string(h) + "}";
+    }
+
+    std::shared_ptr<WebRpcChannel> m_rpcChannel;
+    std::shared_ptr<LeveStartAudio> m_startAudio;
+    std::shared_ptr<Playback> m_playback;
+    bool m_isEngineRunning = false;
+    bool m_engineInitSent = false;
+    OutputSpec m_outputSpec;
+
+    MasterScore* m_score = nullptr;
+    std::unique_ptr<PlaybackModel> m_model;
+    //! Goes up when the sequence is dropped: an answer that comes later is for a score no longer open.
+    uint64_t m_generation = 0;
+    TrackSequenceId m_currentSequenceId = -1;
+    IPlayerPtr m_player;
+    std::map<InstrumentTrackId, TrackId> m_instrumentTrackIdMap;
+    std::map<aux_channel_idx_t, TrackId> m_auxTrackIdMap;
+    int m_loadingTrackCount = 0;
+    bool m_loaded = false;
+    bool m_playWhenLoaded = false;
+    //! The score "play" was asked for before the audio engine had started
+    MasterScore* m_playWhenStarted = nullptr;
+    double m_totalPlayTime = 0.0;
+    double m_position = 0.0;
+    int m_currentTick = 0;
+};
+
+LevePlayback* s_playback = nullptr;
+}
+
+void leve::playbackInit()
+{
+    if (s_playback) {
+        return;
+    }
+    s_playback = new LevePlayback();
+    s_playback->init();
+}
+
+bool leve::playbackInited()
+{
+    return s_playback != nullptr;
+}
+
+void leve::playbackStart(double sampleRate, int samplesPerChannel)
+{
+    if (s_playback) {
+        s_playback->start(sampleRate, samplesPerChannel);
+    }
+}
+
+void leve::playbackScoreClosing()
+{
+    if (s_playback) {
+        s_playback->resetCurrentSequence();
+        playbackPump();
+    }
+}
+
+void leve::playbackCommand(MasterScore* score, const std::string& command, double value)
+{
+    if (s_playback && (s_playback->isAudioStarted() || command != "tempo")) {
+        s_playback->command(score, command, value);
+        return;
+    }
+
+    //! Before the first "play" the speed can already be set: it is the score's (NotationPlayback::setTempoMultiplier),
+    //! and the playback events are made with it when they are made.
+    if (score && command == "tempo") {
+        if (score->tempomap()->setTempoMultiplier(value)) {
+            score->updateRepeatListTempo();
+        }
+        leve_play_changed();
+    }
+}
+
+void leve::playbackPump()
+{
+    //! A delivered call can queue another (a promise resolved inside a promise), so a few rounds.
+    for (int i = 0; i < 8; ++i) {
+        async::processMessages();
+    }
+}
+
+std::string leve::playbackState(MasterScore* score)
+{
+    //! Before the first "play" there is no audio, but the tempo and the position shown are the score's.
+    static const LevePlayback idle;
+    return (s_playback ? s_playback : &idle)->state(score);
+}
+
+std::string leve::playbackFiles()
+{
+    std::string json = "[";
+    for (const std::string& file : LeveArticulationProfiles::files()) {
+        json += (json.size() > 1 ? ", \"" : "\"") + file + "\"";
+    }
+    return json + "]";
+}

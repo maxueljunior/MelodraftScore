@@ -2,7 +2,7 @@
 // and their neighbours are drawn; a page that scrolls far away gives its canvas memory back. Zooming redraws at
 // the new size.
 import { drawPage, type DrawPage } from './draw';
-import type { PageSize } from './protocol';
+import type { PageSize, PlayCursor } from './protocol';
 
 /** CSS pixels per engine unit at 100%: the engine's unit is 1/360 inch, CSS has 96 pixels per inch. */
 export const CSS_PX_PER_UNIT = 96 / 360;
@@ -32,6 +32,11 @@ export class ScoreView {
   private scheduled = false;
   private generation = 0;
   private zoomValue = 1;
+  /** The playback cursor: a bar over the page it is on, shown while the score plays. */
+  private readonly cursorEl = document.createElement('div');
+  private cursor: PlayCursor | null = null;
+  /** When the user last scrolled by hand: the view does not follow the cursor right after. */
+  private userScrolled = 0;
 
   private readonly scroller: HTMLElement;
   private readonly load: (index: number) => Promise<DrawPage>;
@@ -52,6 +57,11 @@ export class ScoreView {
     this.pages = document.createElement('div');
     this.pages.className = 'pages';
     scroller.append(this.pages);
+    this.cursorEl.className = 'play-cursor';
+    this.cursorEl.hidden = true;
+    for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const) {
+      scroller.addEventListener(type, () => (this.userScrolled = performance.now()), { passive: true });
+    }
     matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => this.redrawAll(), { once: true });
   }
 
@@ -104,6 +114,44 @@ export class ScoreView {
     this.kept.clear();
     this.inFlight = 0;
     this.pages.replaceChildren();
+    this.cursor = null;
+    this.cursorEl.hidden = true;
+  }
+
+  /** Shows the playback cursor at its place (or hides it, with null), scrolling to it when it leaves the view. */
+  setCursor(cursor: PlayCursor | null): void {
+    this.cursor = cursor;
+    this.placeCursor();
+    if (!cursor || this.cursorEl.hidden || performance.now() - this.userScrolled < 2500) return;
+    // MuseScore pans the score so the cursor stays in view; here the view jumps to it when it is outside.
+    const s = this.scroller;
+    const c = this.cursorEl;
+    const left = c.offsetLeft;
+    const top = c.offsetTop;
+    const marginX = Math.min(48, s.clientWidth / 8);
+    if (left < s.scrollLeft + marginX || left + c.offsetWidth > s.scrollLeft + s.clientWidth - marginX) {
+      s.scrollLeft = left - s.clientWidth * 0.15;
+    }
+    if (top < s.scrollTop || top + c.offsetHeight > s.scrollTop + s.clientHeight) {
+      // The whole system when it fits; its top otherwise.
+      s.scrollTop = c.offsetHeight < s.clientHeight ? top - (s.clientHeight - c.offsetHeight) / 2 : top - 16;
+    }
+  }
+
+  private placeCursor(): void {
+    const slot = this.cursor ? this.slots[this.cursor.page] : undefined;
+    if (!this.cursor || !slot) {
+      this.cursorEl.hidden = true;
+      return;
+    }
+    if (this.cursorEl.parentElement !== this.pages) this.pages.append(this.cursorEl);
+    const scale = CSS_PX_PER_UNIT * this.zoomValue;
+    const style = this.cursorEl.style;
+    style.left = `${slot.canvas.offsetLeft + this.cursor.x * scale}px`;
+    style.top = `${slot.canvas.offsetTop + this.cursor.y * scale}px`;
+    style.width = `${Math.max(2, this.cursor.w * scale)}px`;
+    style.height = `${this.cursor.h * scale}px`;
+    this.cursorEl.hidden = false;
   }
 
   /** Changes the zoom (1 is 100%), keeping the point `at` of the view (its middle by default) where it was. */
@@ -144,6 +192,7 @@ export class ScoreView {
       slot.canvas.style.width = `${slot.size.width * CSS_PX_PER_UNIT * this.zoomValue}px`;
       slot.canvas.style.height = `${slot.size.height * CSS_PX_PER_UNIT * this.zoomValue}px`;
     }
+    this.placeCursor();
   }
 
   private redrawAll(): void {

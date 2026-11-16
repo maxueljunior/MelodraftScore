@@ -1,4 +1,4 @@
-// Builds the engine's data folder (fonts, styles, instruments) from MuseScore's Qt resource lists.
+// Builds the engine's data folder (fonts, styles, instruments, articulation profiles) from MuseScore's Qt resource lists.
 // The desktop app compiles these files into itself as ":/..." paths; the light engine reads them as /res/...
 //   node tools/leve/make-res.mjs <MuseScore source> <output dir>
 import { copyFileSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
@@ -30,5 +30,14 @@ for (const list of lists) {
     files += 1;
     bytes += readFileSync(from).length;
   }
+}
+// The articulation profiles playback reads (src/framework/mpe/CMakeLists.txt: qt_add_resources, prefix /mpe).
+const mpe = join(source, 'src/framework/mpe/resources');
+for (const name of readdirSync(mpe).filter((file) => file.endsWith('.json'))) {
+  const to = join(out, 'mpe/resources', name);
+  mkdirSync(dirname(to), { recursive: true });
+  copyFileSync(join(mpe, name), to);
+  files += 1;
+  bytes += readFileSync(join(mpe, name)).length;
 }
 console.log(`${files} files, ${(bytes / 1e6).toFixed(1)} MB, in ${out}`);

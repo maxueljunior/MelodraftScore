@@ -393,12 +393,81 @@ test.describe('light version', () => {
     await page.getByRole('menuitemcheckbox', { name: 'Propriedades' }).tap();
     await expect(page.getByRole('complementary', { name: 'Propriedades' })).toBeVisible();
 
-    // Play is in its place, switched off, and says so when touched.
-    const play = page.getByRole('button', { name: 'Tocar' });
-    await expect(play).toHaveAttribute('aria-disabled', 'true');
+    // Loop is in its place, switched off, and says so when touched.
+    const loop = page.getByRole('button', { name: 'Repetir a reprodução' });
+    await expect(loop).toHaveAttribute('aria-disabled', 'true');
     // (force: Playwright does not tap what is aria-disabled.)
-    await play.tap({ force: true });
-    await expect(page.locator('#toast')).toHaveText('Tocar: ainda não disponível');
+    await loop.tap({ force: true });
+    await expect(page.locator('#toast')).toHaveText('Repetir a reprodução: ainda não disponível');
     await context.close();
+  });
+
+  test('plays a score: sound comes out, the cursor moves, Space pauses, the speed changes the tempo', async ({ page }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    await start(page);
+    await page.locator('#file').setInputFiles(SECOND);
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', '1', { timeout: 60_000 });
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+    // The score's tempo shows before anything plays, and nothing of the sound was downloaded to show the score.
+    await expect(page.locator('#play-bpm')).toHaveText('= 120');
+    const soundFiles = () =>
+      page.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name).filter((name) => /MuseAudio|audio_worklet|\.sf3/.test(name)).length);
+    expect(await soundFiles()).toBe(0);
+
+    await page.getByRole('button', { name: 'Tocar' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
+    expect(await soundFiles()).toBe(3);
+    await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible();
+
+    // Sound that is not silence goes out.
+    await expect.poll(() => page.evaluate(() => (window as unknown as { leveAudioPeak(): number }).leveAudioPeak()), { timeout: 20_000 }).toBeGreaterThan(0.005);
+    // The cursor is over the page and moves to the right; the time and the beat go on.
+    const cursor = page.locator('.play-cursor');
+    await expect(cursor).toBeVisible();
+    const leftOf = async () => (await cursor.boundingBox())!.x;
+    const box = (await cursor.boundingBox())!;
+    const sheet = (await page.locator('canvas.page').boundingBox())!;
+    expect(box.x).toBeGreaterThan(sheet.x);
+    expect(box.y).toBeGreaterThan(sheet.y);
+    expect(box.y + box.height).toBeLessThan(sheet.y + sheet.height);
+    expect(box.height).toBeGreaterThan(40);
+    const first = box.x;
+    await expect.poll(leftOf, { timeout: 10_000 }).toBeGreaterThan(first + 20);
+    await expect(page.locator('#play-time')).not.toHaveText('00:00.0');
+    await expect(page.locator('#play-pos')).not.toHaveText('1.1');
+
+    // Space, with the score in focus, pauses: the cursor goes and the time stands still.
+    await page.locator('#score').focus();
+    await page.keyboard.press('Space');
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'paused');
+    await expect(cursor).toBeHidden();
+    const paused = await page.locator('#play-time').textContent();
+    await page.waitForTimeout(600);
+    await expect(page.locator('#play-time')).toHaveText(paused!);
+
+    // Rewind goes back to the start.
+    await page.getByRole('button', { name: 'Rebobinar' }).click();
+    await expect(page.locator('#play-time')).toHaveText('00:00.0');
+    await expect(page.locator('#play-pos')).toHaveText('1.1');
+
+    // The speed box: 200% doubles the tempo shown, and playing goes on from there.
+    await page.getByRole('button', { name: 'Andamento' }).click();
+    const speed = page.getByRole('spinbutton', { name: 'Velocidade' });
+    await speed.fill('200');
+    await speed.press('Enter');
+    await expect(page.locator('#play-bpm')).toHaveText('= 240');
+    await expect(page.locator('#play-pct')).toHaveText('200%');
+    await page.keyboard.press('Escape');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Space');
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'running');
+    await expect(cursor).toBeVisible();
+
+    // Another score in a second tab: what played stops, and the transport is the new score's.
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expectTriumph(page);
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'stopped');
+    await expect(cursor).toBeHidden();
+    await expect(page.locator('#play-pct')).toBeHidden();
   });
 });

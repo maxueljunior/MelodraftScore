@@ -4,7 +4,8 @@
 #   bash tools/leve/setup.sh          # tools, sources, data folder and the engine build
 #   bash tools/leve/setup.sh nobuild  # everything except the build
 # Needs: git, cmake, ninja, python3, node, xz, and apt (for zlib's source). About 2 GB of disk.
-# First run: about 5 minutes of downloads, then about 25 minutes of build with 4 jobs.
+# First run: about 5 minutes of downloads, then about 30 minutes of build with 4 jobs (the engine, then the
+# audio engine).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -56,7 +57,7 @@ if [ ! -f "$L/deps/harfbuzz/harfbuzz/CMakeLists.txt" ]; then
 fi
 
 # 5. The engine's data folder: fonts, styles, instruments.
-[ -d "$L/res/fonts" ] || node "$ROOT/tools/leve/make-res.mjs" "$L/ms" "$L/res"
+{ [ -d "$L/res/fonts" ] && [ -d "$L/res/mpe" ]; } || node "$ROOT/tools/leve/make-res.mjs" "$L/ms" "$L/res"
 
 [ "${1:-}" = "nobuild" ] && exit 0
 
@@ -75,3 +76,22 @@ cd "$L/engine"
   -DMU_ROOT="$L/ms" -DHARFBUZZ_SRC="$L/deps/harfbuzz/harfbuzz" "${LAUNCH[@]}"
 ninja -j "$JOBS"
 ls -la leve_engine.js leve_engine.wasm
+
+# 7. The audio engine (item L5): MuseAudio.js, as the web prototype builds it (tools/engine-probe/build-audio.sh).
+# It is MuseScore's own audio engine (src/web/audioengine: sequencer, mixer, FluidSynth, the export encoders),
+# a CMake project apart, without Qt. Built from a second copy of the v4.7.6 source with the prototype's overlay
+# over it, so the engine's source keeps only the light version's patches. About 5 minutes the first time.
+if [ ! -e "$L/ms-audio/.git" ]; then
+  git -C "$L/ms" worktree add --detach "$L/ms-audio" HEAD
+fi
+(cd "$ROOT/tools/engine-probe/overlay" && find . -type f) | while read -r f; do
+  if ! cmp -s "$ROOT/tools/engine-probe/overlay/$f" "$L/ms-audio/$f"; then
+    mkdir -p "$(dirname "$L/ms-audio/$f")"
+    cp "$ROOT/tools/engine-probe/overlay/$f" "$L/ms-audio/$f"
+  fi
+done
+mkdir -p "$L/audio"
+cd "$L/audio"
+[ -f build.ninja ] || emcmake cmake "$L/ms-audio/src/web/audioengine" -GNinja -DCMAKE_BUILD_TYPE=Release "${LAUNCH[@]}"
+ninja -j "$JOBS"
+ls -la "$L/ms-audio/build.artifacts/MuseAudio.js"

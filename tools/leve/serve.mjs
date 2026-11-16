@@ -55,7 +55,7 @@ export async function serve(dir, { port = 0, compress = true } = {}) {
     let body = readFileSync(file);
     const headers = { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' };
     let encoding = 'identity';
-    if (compress && /\bbr\b/.test(request.headers['accept-encoding'] ?? '') && !['.png'].includes(extname(file))) {
+    if (compress && /\bbr\b/.test(request.headers['accept-encoding'] ?? '') && !['.png', '.sf3'].includes(extname(file))) {
       body = brotli(body);
       headers['content-encoding'] = encoding = 'br';
     }

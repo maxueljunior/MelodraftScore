@@ -1,5 +1,5 @@
 // The page's side of the engine worker: one promise per request.
-import type { EngineRequest, EngineResponse, EngineResult } from './protocol';
+import type { EngineRequest, EngineResponse, EngineResult, PlayEvent } from './protocol';
 
 type Body<T extends EngineRequest['type']> = Omit<Extract<EngineRequest, { type: T }>, 'id' | 'type'>;
 
@@ -7,9 +7,15 @@ export class EngineClient {
   private readonly worker = new Worker(new URL('./engine.worker.ts', import.meta.url), { type: 'module' });
   private readonly waiting = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
   private next = 1;
+  /** Called when the worker says the playback state changed. */
+  onPlay: ((event: PlayEvent) => void) | null = null;
 
   constructor() {
-    this.worker.onmessage = ({ data }: MessageEvent<EngineResponse>) => {
+    this.worker.onmessage = ({ data }: MessageEvent<EngineResponse | PlayEvent>) => {
+      if ('event' in data) {
+        this.onPlay?.(data);
+        return;
+      }
       const request = this.waiting.get(data.id);
       if (!request) return;
       this.waiting.delete(data.id);

@@ -39,6 +39,8 @@ add_subdirectory(${MU_ROOT}/src/framework/draw draw)
 
 set(ENGRAVING_NO_INTERNAL ON)
 set(ENGRAVING_NO_ACCESSIBILITY ON)
+# The playback events (src/engraving/playback: PlaybackModel), for leveplayback.cpp
+set(MUE_BUILD_ENGRAVING_PLAYBACK ON)
 add_subdirectory(${MU_ROOT}/src/engraving engraving)
 
 # MuseScore's own MusicXML code, without Qt: the import (leve_open) and the export (leve_export_musicxml).
@@ -90,6 +92,7 @@ add_subdirectory(${MU_ROOT}/src/framework/draw/thirdparty/freetype freetype)
 add_subdirectory(${HARFBUZZ_SRC} harfbuzz)
 
 set(DRAW_INTERNAL ${MU_ROOT}/src/framework/draw/internal)
+set(AUDIO ${MU_ROOT}/src/framework/audio)
 set(ENGRAVING_INTERNAL ${MU_ROOT}/src/engraving/internal)
 
 add_executable(leve_engine
@@ -102,6 +105,10 @@ add_executable(leve_engine
     leveimportconfiguration.h
     levefontprovider.cpp
     levefontprovider.h
+    levearticulationprofiles.cpp
+    levearticulationprofiles.h
+    leveplayback.cpp
+    leveplayback.h
 
     ${DRAW_INTERNAL}/fontsdatabase.cpp
 
@@ -115,6 +122,14 @@ add_executable(leve_engine
     # The MIDI import is not built: it still uses Qt (docs/LEVE.md, item L4a).
     ${IEX}/midi/internal/midiexport/exportmidi.cpp
     ${IEX}/midi/internal/midishared/midifile.cpp
+
+    # Playback (leveplayback.cpp): the app's side of MuseScore's audio module, as it is. Playback and Player send
+    # the audio engine (the web prototype's MuseAudio.js, in the page's AudioWorklet) the same RPC messages as
+    # the desktop app, over the web RPC channel.
+    ${AUDIO}/main/internal/playback.cpp
+    ${AUDIO}/main/internal/player.cpp
+    ${AUDIO}/common/audiosanitizer.cpp
+    ${AUDIO}/common/rpc/platform/web/webrpcchannel.cpp
 )
 
 target_include_directories(leve_engine PRIVATE
@@ -123,6 +138,7 @@ target_include_directories(leve_engine PRIVATE
     ${MU_ROOT}/src/framework
     ${MU_ROOT}/src/framework/global
     ${MU_ROOT}/src/framework/draw
+    ${MU_ROOT}/src/framework/audio
     ${MU_ROOT}/src/engraving
     ${MU_ROOT}/src/engraving/infrastructure
     ${FREETYPE_INCLUDE_DIRS}
@@ -153,8 +169,10 @@ set(LEVE_LINK_FLAGS
     "-sENVIRONMENT=web,worker,node"
     "-sFORCE_FILESYSTEM=1"
     "-sEXPORTED_RUNTIME_METHODS=FS,ENV,ccall,UTF8ToString,HEAPU8"
-    "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_wanted_files,_leve_page_count,_leve_page_json,_leve_export_musicxml,_leve_save_mscz,_leve_export,_leve_font_file,_leve_free,_malloc,_free"
+    "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_wanted_files,_leve_page_count,_leve_page_json,_leve_export_musicxml,_leve_save_mscz,_leve_export,_leve_font_file,_leve_play_init,_leve_play_start,_leve_play_command,_leve_play_reset,_leve_play_pump,_leve_play_state,_leve_play_files,_leve_free,_malloc,_free"
     "-sSTACK_SIZE=1048576"
+    # embind: MuseScore's web RPC channel hands its messages to the page with emscripten::val
+    "-lembind"
 )
 string(REPLACE ";" " " LEVE_LINK_FLAGS "${LEVE_LINK_FLAGS}")
 set_target_properties(leve_engine PROPERTIES

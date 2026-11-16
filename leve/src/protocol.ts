@@ -49,8 +49,48 @@ export interface WrittenFile {
   bytes: Uint8Array;
 }
 
+/** Where the playback cursor is: a page (0 is the first) and a rectangle inside it, in engine units. */
+export interface PlayCursor {
+  page: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** The playback state (leve_play_state in tools/leve/engine/main.cpp). `secs` and `total` are seconds; `measure`
+ *  and `beat` count from 1; `bpm` has the tempo multiplier in it (`multiplier`, 1 is 100%). */
+export interface PlayState {
+  /** The audio engine has started. */
+  started: boolean;
+  /** The open score's tracks are in the audio engine. */
+  loaded: boolean;
+  status: 'stopped' | 'paused' | 'running';
+  secs?: number;
+  total?: number;
+  tick?: number;
+  measure?: number;
+  beat?: number;
+  bpm?: number;
+  multiplier?: number;
+  /** Only while it plays. */
+  cursor?: PlayCursor;
+}
+
+/** What playing downloads, from res/manifest.json: the audio engine and the sound font, with their sizes and hashes. */
+export interface AudioFiles {
+  /** A hash of the audio engine's two scripts (audio/MuseAudio.js and audio/audio_worklet_processor.js). */
+  engine: string;
+  /** The sound font: its path on the site, size and hash. */
+  soundFont: [path: string, size: number, hash: string];
+}
+
+/** "play" is MuseScore's play action (play, pause or resume); "seek" takes seconds; "tempo" the multiplier. */
+export type PlayCommand = 'play' | 'stop' | 'rewind' | 'seek' | 'tempo';
+
 export type EngineRequest =
-  | { id: number; type: 'init'; base: string }
+  /** `log`: the engine's own log goes to the browser's console (the page's address ends in #log). */
+  | { id: number; type: 'init'; base: string; log?: boolean }
   | { id: number; type: 'open'; name: string; bytes: ArrayBuffer }
   | { id: number; type: 'page'; index: number }
   | { id: number; type: 'close' }
@@ -58,16 +98,33 @@ export type EngineRequest =
   /** Writes the open score. `name` is the file's name without the suffix (and the folder's, for "mscx").
    *  `options` are the export dialog's, as leve_export takes them: for MusicXML [export the layout (1 or 0),
    *  breaks (0 all, 1 manual only, 2 none)], for MIDI [expand repeats, export RPNs]. */
-  | { id: number; type: 'write'; format: WriteFormat; name: string; options?: [number, number] };
+  | { id: number; type: 'write'; format: WriteFormat; name: string; options?: [number, number] }
+  /** Links the engine to the audio engine (MuseAudio.js in the page's AudioWorklet): `port` is the other end of
+   *  the port the worklet got. From then on the worker sends the page a PlayEvent when the playback state changes. */
+  | { id: number; type: 'playInit'; port: MessagePort }
+  /** The page's audio output is open and the audio engine has the sound font. */
+  | { id: number; type: 'playStart'; sampleRate: number; samplesPerChannel: number }
+  | { id: number; type: 'playCommand'; command: PlayCommand; value?: number }
+  | { id: number; type: 'playState' };
 
 export type EngineResult = {
-  init: { ready: true };
+  init: { ready: true; audio: AudioFiles | null };
   open: OpenedScore;
   page: DrawnPage;
   close: { closed: true };
   stats: EngineStats;
   write: { files: WrittenFile[] };
+  playInit: { ready: true };
+  playStart: { started: true };
+  playCommand: PlayState;
+  playState: PlayState;
 };
+
+/** Sent by the worker without a request, when the playback state changes (at most once per screen frame). */
+export interface PlayEvent {
+  event: 'play';
+  state: PlayState;
+}
 
 export type EngineResponse = { id: number; ok: true; result: unknown } | { id: number; ok: false; error: string };
 
@@ -101,4 +158,6 @@ export interface ResManifest {
   engine: string;
   files: Record<string, [size: number, hash: string]>;
   start: string[];
+  /** Missing when the audio engine was not built (tools/leve/setup.sh). */
+  audio?: AudioFiles;
 }

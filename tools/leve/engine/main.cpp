@@ -58,6 +58,7 @@
 #include "leveconfiguration.h"
 #include "levefontprovider.h"
 #include "leveimportconfiguration.h"
+#include "leveplayback.h"
 #include "levemusicxmlconfiguration.h"
 #include "posixfilesystem.h"
 
@@ -256,6 +257,8 @@ static void loadInstruments()
 //! It does not apply the style migration the desktop offers for scores from before version 4.
 int leve_open(const char* path)
 {
+    //! The playback of the score that goes away stops, and its tracks leave the audio engine.
+    leve::playbackScoreClosing();
     s_score = nullptr;
     s_project = nullptr;
     s_openedFile = io::path_t();
@@ -688,6 +691,62 @@ char* leve_font_file(const char* family, int bold, int italic, int type)
     char* out = static_cast<char*>(std::malloc(json.size() + 1));
     std::memcpy(out, json.c_str(), json.size() + 1);
     return out;
+}
+
+static char* copyString(const std::string& text)
+{
+    char* out = static_cast<char*>(std::malloc(text.size() + 1));
+    std::memcpy(out, text.c_str(), text.size() + 1);
+    return out;
+}
+
+//! Playback (leveplayback.h). The page loads the audio engine (the web prototype's MuseAudio.js, in an
+//! AudioWorklet) at the first "play", and links it to this engine with a MessagePort: Module.main_worker_rpcSend
+//! posts to it, and what comes from it goes to Module.main_worker_rpcListen, then leve_play_pump.
+//! Returns 1 when this side is ready to talk to the audio engine.
+int leve_play_init()
+{
+    leve::playbackInit();
+    return 1;
+}
+
+//! The page's audio output is open, with this sample rate and block size, and the sound font is in the audio engine.
+void leve_play_start(double sampleRate, int samplesPerChannel)
+{
+    leve::playbackStart(sampleRate, samplesPerChannel);
+    leve::playbackPump();
+}
+
+//! "play" (play, pause or resume, as MuseScore's Space), "stop", "rewind", "seek" (seconds), "tempo" (1 is 100%).
+void leve_play_command(const char* command, double value)
+{
+    leve::playbackCommand(s_score, command, value);
+    leve::playbackPump();
+}
+
+//! The score that plays is closed, with no other opened in its place.
+void leve_play_reset()
+{
+    leve::playbackScoreClosing();
+}
+
+void leve_play_pump()
+{
+    leve::playbackPump();
+}
+
+//! The playback state as JSON: {"started", "loaded", "status": "stopped" | "paused" | "running", "secs", "total",
+//! "tick", "measure", "beat", "bpm", "multiplier", "cursor": {"page", "x", "y", "w", "h"}}. The cursor is there
+//! while it plays, in the units of the draw commands, inside its page. The caller frees the result with leve_free.
+char* leve_play_state()
+{
+    return copyString(leve::playbackState(s_score));
+}
+
+//! The data files playing reads, as a JSON array of paths under /res. The caller frees the result with leve_free.
+char* leve_play_files()
+{
+    return copyString(leve::playbackFiles());
 }
 
 void leve_free(char* p)

@@ -15,9 +15,13 @@ import {
   type DrawnPage,
   type EngineRequest,
   type EngineResponse,
+  type EngineResult,
   type EngineStats,
   type OpenedScore,
   type PageFont,
+  type PlayCommand,
+  type PlayEvent,
+  type PlayState,
   type ResManifest,
   type WriteFormat,
   type WrittenFile,
@@ -43,6 +47,12 @@ interface Engine {
   ccall(name: string, returnType: string | null, argTypes?: string[], args?: unknown[]): number;
   UTF8ToString(pointer: number): string;
   HEAPU8: Uint8Array;
+  /** MuseScore's web RPC channel (webrpcchannel.cpp): it calls the first to send a message to the audio engine,
+   *  and the second is its entry for a message that came from it. */
+  main_worker_rpcSend?: (data: Uint8Array) => void;
+  main_worker_rpcListen: (data: Uint8Array) => void;
+  /** Called by the engine when the playback state changed (leveplayback.cpp). */
+  onPlayChange?: () => void;
 }
 type CreateEngine = (options: {
   print(text: string): void;
@@ -108,8 +118,8 @@ function put(node: FsNode, bytes: Uint8Array): void {
   loaded += 1;
 }
 
-async function init(pageBase: string): Promise<{ ready: true }> {
-  if (engine) return { ready: true };
+async function init(pageBase: string, log = false): Promise<EngineResult['init']> {
+  if (engine) return { ready: true, audio: manifest.audio ?? null };
   base = pageBase;
   manifest = await (await fetch(`${base}res/manifest.json`, { cache: 'no-cache' })).json();
   const v = manifest.engine;
@@ -120,8 +130,8 @@ async function init(pageBase: string): Promise<{ ready: true }> {
     Promise.all(manifest.start.map(async (file) => [file, new Uint8Array(await (await fetch(resUrl(file))).arrayBuffer())] as const)),
   ]);
   const e = await create({
-    print() {},
-    printErr() {},
+    print: log ? (line) => console.log('[engine]', line) : () => {},
+    printErr: log ? (line) => console.log('[engine]', line) : () => {},
     locateFile: (path) => `${base}engine/${path}?v=${v}`,
     preRun: [(module) => (module.ENV.PAPERSIZE = usesLetter() ? 'letter' : 'a4')],
   });
@@ -159,7 +169,7 @@ async function init(pageBase: string): Promise<{ ready: true }> {
   if (e.ccall('leve_init', 'number') !== 1) throw new Error('the engine did not start');
   e.FS.mkdirTree('/work');
   engine = e;
-  return { ready: true };
+  return { ready: true, audio: manifest.audio ?? null };
 }
 
 function text(pointer: number): string | null {
@@ -176,6 +186,8 @@ function pageJson(index: number): string {
 }
 
 function close(): void {
+  // What plays stops, and the score's tracks leave the audio engine.
+  if (playing) engine!.ccall('leve_play_reset', null);
   if (opened) {
     try {
       engine!.FS.unlink(opened.file);
@@ -315,6 +327,57 @@ function drawPage(index: number): { result: DrawnPage; transfer: Transferable[] 
   return { result: { page, fonts }, transfer };
 }
 
+// --- Playback. The audio engine (MuseAudio.js) runs in the page's AudioWorklet; the engine here talks to it with
+// MuseScore's own RPC messages, over a MessagePort the page hands over at the first "play".
+
+let playing = false;
+let playFlush = 0;
+let lastFlush = 0;
+
+function playState(): PlayState {
+  return JSON.parse(text(engine!.ccall('leve_play_state', 'number')) ?? '{"started":false,"loaded":false,"status":"stopped"}') as PlayState;
+}
+
+/** Tells the page the playback state, at most once per screen frame (the position changes far more often). */
+function schedulePlayEvent(): void {
+  if (playFlush) return;
+  playFlush = scope.setTimeout(
+    () => {
+      playFlush = 0;
+      lastFlush = performance.now();
+      const event: PlayEvent = { event: 'play', state: playState() };
+      scope.postMessage(event);
+    },
+    Math.max(0, 16 - (performance.now() - lastFlush)),
+  );
+}
+
+async function playInit(port: MessagePort): Promise<{ ready: true }> {
+  const e = engine;
+  if (!e) throw new Error('the engine has not started');
+  if (playing) throw new Error('the audio engine is already linked');
+  // What making the playback events reads (the articulation profiles), all at once.
+  await loadAhead(JSON.parse(text(e.ccall('leve_play_files', 'number')) ?? '[]') as string[]);
+  // Each message is a Uint8Array of its own (a copy the engine made), so its buffer is handed over, not copied.
+  e.main_worker_rpcSend = (data) => port.postMessage(data, [data.buffer]);
+  e.onPlayChange = schedulePlayEvent;
+  e.ccall('leve_play_init', 'number');
+  playing = true;
+  // Only now: the audio engine's first message ("running") must find the engine listening.
+  port.onmessage = ({ data }: MessageEvent<Uint8Array>) => {
+    e.main_worker_rpcListen(data);
+    // MuseScore's classes answer through queued calls, which an event loop delivers in the desktop app.
+    e.ccall('leve_play_pump', null);
+  };
+  return { ready: true };
+}
+
+function playCommand(command: PlayCommand, value = 0): PlayState {
+  if (!engine || !opened) throw new Error('no score is open');
+  engine.ccall('leve_play_command', null, ['string', 'number'], [command, value]);
+  return playState();
+}
+
 function stats(): EngineStats {
   return {
     wasmHeapBytes: engine?.HEAPU8.length ?? 0,
@@ -339,7 +402,7 @@ async function handle(data: EngineRequest): Promise<void> {
   try {
     switch (data.type) {
       case 'init':
-        reply({ id: data.id, ok: true, result: await init(data.base) });
+        reply({ id: data.id, ok: true, result: await init(data.base, data.log) });
         break;
       case 'open':
         reply({ id: data.id, ok: true, result: await openScore(data.name, data.bytes) });
@@ -361,6 +424,21 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result }, transfer);
         break;
       }
+      case 'playInit':
+        reply({ id: data.id, ok: true, result: await playInit(data.port) });
+        break;
+      case 'playStart':
+        if (!engine || !playing) throw new Error('the audio engine is not linked');
+        engine.ccall('leve_play_start', null, ['number', 'number'], [data.sampleRate, data.samplesPerChannel]);
+        reply({ id: data.id, ok: true, result: { started: true } });
+        break;
+      case 'playCommand':
+        reply({ id: data.id, ok: true, result: playCommand(data.command, data.value) });
+        break;
+      case 'playState':
+        if (!engine) throw new Error('the engine has not started');
+        reply({ id: data.id, ok: true, result: playState() });
+        break;
     }
   } catch (error) {
     reply({ id: data.id, ok: false, error: error instanceof Error ? error.message : String(error) });

@@ -1,8 +1,9 @@
 // The light version's app (docs/LEVE.md): the shell of direction B, "Trilho". Works today: the Home area with the
 // recent scores (kept in this browser), opening by button, Ctrl+O or drag and drop, several scores in tabs,
 // scrolling, zoom and the page indicator, the menus (MuseScore's, from menuData.ts), the panels' rail, the toolbars
-// and the status bar, File > Save, Save as, Save a copy and Export (saving.ts). What the engine cannot do yet
-// (play, edit, the other export formats) is shown in place, switched off.
+// and the status bar, File > Save, Save as, Save a copy and Export (saving.ts), and playing (audio.ts: play, pause,
+// rewind, the cursor and the speed). What the engine cannot do yet (edit, the other export formats) is shown in
+// place, switched off.
 import './style.css';
 import type { DrawPage } from './draw';
 import { EngineClient } from './engineClient';
@@ -11,7 +12,17 @@ import { ACTIONS } from './actionData';
 import { action, lang, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
 import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, type MenuItem, type MenuNode } from './menus';
-import { NOT_YET_FORMATS, OPEN_SUFFIXES, suffixOf, type PageFont, type PageSize, type WriteFormat, type WrittenFile } from './protocol';
+import {
+  NOT_YET_FORMATS,
+  OPEN_SUFFIXES,
+  suffixOf,
+  type PageFont,
+  type PageSize,
+  type PlayCommand,
+  type PlayState,
+  type WriteFormat,
+  type WrittenFile,
+} from './protocol';
 import type { FileKind } from './saving';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
@@ -49,7 +60,9 @@ const setStatus = (text: string) => (statusLine.textContent = text);
 const engine = new EngineClient();
 document.body.dataset.engine = 'starting';
 setStatus(t('starting'));
-const ready = engine.request('init', { base: new URL('.', document.baseURI).href });
+/** With #log at the end of the address, the engines' own logs go to the browser's console. */
+const LOG = location.hash === '#log';
+const ready = engine.request('init', { base: new URL('.', document.baseURI).href, log: LOG });
 ready.then(
   () => {
     document.body.dataset.engine = 'ready';
@@ -241,6 +254,8 @@ function activate(score: OpenScore): Promise<void> {
     showZoom();
     showPage();
     setArea('score');
+    // The transport shows this score's tempo and position (the engine holds one score at a time).
+    void engine.request('playState', {}).then(showPlay, () => {});
   });
   return switching.catch((error: unknown) => {
     tell(t('openFailed', score.name, error instanceof Error ? error.message : String(error)));
@@ -257,6 +272,12 @@ function showTitle(score: OpenScore): void {
 
 /** Writes the score of the tab shown, which is the one the engine has open (it holds one score at a time). */
 async function writeScore(format: WriteFormat, name: string, options?: [number, number]): Promise<WrittenFile[]> {
+  await currentInEngine();
+  return (await engine.request('write', { format, name, options })).files;
+}
+
+/** Waits until the engine has the score of the tab shown open (it holds one score at a time). */
+async function currentInEngine(): Promise<OpenScore> {
   await switching;
   const score = current;
   if (!score) throw new Error(t('noScoreOpen'));
@@ -264,8 +285,126 @@ async function writeScore(format: WriteFormat, name: string, options?: [number, 
     await engine.request('open', { name: score.bytesName, bytes: score.bytes.slice(0) });
     inEngine = score;
   }
-  return (await engine.request('write', { format, name, options })).files;
+  return score;
 }
+
+// --- Playing (audio.ts). Nothing of the sound is downloaded before the first Play: then the audio engine and the
+// sound font come, and stay for the next scores.
+
+const playButton = $<HTMLButtonElement>('#play');
+const speedNum = $<HTMLInputElement>('#speed-num');
+const speedRange = $<HTMLInputElement>('#speed-range');
+let audio: import('./audio').AudioOutput | null = null;
+let audioStarting = false;
+
+/** 83.26 seconds is "01:23.2", as MuseScore's playback toolbar shows the time. */
+function formatTime(secs: number): string {
+  const tenths = Math.floor(Math.max(0, secs) * 10);
+  const two = (n: number) => String(n).padStart(2, '0');
+  const hours = Math.floor(tenths / 36000);
+  const rest = `${two(Math.floor(tenths / 600) % 60)}:${two(Math.floor(tenths / 10) % 60)}.${tenths % 10}`;
+  return hours ? `${hours}:${rest}` : rest;
+}
+
+function showPlay(state: PlayState): void {
+  const running = state.status === 'running';
+  document.body.dataset.play = state.status;
+  playButton.querySelector('use')!.setAttribute('href', running ? '#i-pause' : '#i-play');
+  const { title, shortcut } = action('play');
+  const label = running ? t('pause') : title;
+  playButton.setAttribute('aria-label', label);
+  playButton.title = shortcut ? `${label} (${shortcut})` : label;
+  $('#play-time').textContent = formatTime(state.secs ?? 0);
+  $('#play-pos').textContent = `${state.measure ?? 1}.${state.beat ?? 1}`;
+  $('#play-bpm').textContent = `= ${state.bpm ?? '–'}`;
+  const percent = Math.round((state.multiplier ?? 1) * 100);
+  const pct = $('#play-pct');
+  pct.textContent = `${percent}%`;
+  pct.hidden = percent === 100;
+  if (document.activeElement !== speedNum) speedNum.value = String(percent);
+  speedRange.value = String(percent);
+  $<HTMLButtonElement>('#speed-reset').disabled = percent === 100;
+  view.setCursor(running ? (state.cursor ?? null) : null);
+}
+
+async function sendPlay(command: PlayCommand, value?: number): Promise<void> {
+  try {
+    await currentInEngine();
+    showPlay(await engine.request('playCommand', { command, value }));
+  } catch (error) {
+    tell(t('playFailed', error instanceof Error ? error.message : String(error)));
+  }
+}
+
+/** The first Play: the audio context is made here, inside the click or key press (browsers let sound start only
+ *  then), and the rest (audio.ts, the audio engine, the sound font) is downloaded after. */
+async function startAudio(): Promise<boolean> {
+  const Context = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Context || typeof AudioWorkletNode === 'undefined') {
+    tell(t('audioUnsupported'));
+    return false;
+  }
+  const context = new Context();
+  void context.resume();
+  audioStarting = true;
+  playButton.setAttribute('aria-busy', 'true');
+  setStatus(t('audioPreparing'));
+  const before = current;
+  try {
+    const [{ AudioOutput }, { audio: files }] = await Promise.all([import('./audio'), ready]);
+    const output = new AudioOutput(context, engine, new URL('.', document.baseURI).href, files, LOG, (progress) => {
+      if (progress.step === 'soundFont') {
+        const mb = (bytes: number) => Math.round(bytes / 1e6);
+        setStatus(t('audioDownloading', mb(progress.received), mb(progress.total)));
+      } else {
+        setStatus(t(progress.step === 'starting' ? 'audioStarting' : 'audioPreparing'));
+      }
+    });
+    await output.ready;
+    audio = output;
+    Object.assign(window, { leveAudioPeak: () => output.peak() });
+    if (current) showTitle(current);
+    // The press asked to play the score that was open then.
+    return current === before;
+  } catch (error) {
+    void context.close().catch(() => {});
+    const reason = (error as { reason?: string }).reason;
+    const text = reason === 'notBuilt' ? t('audioNotBuilt') : t('audioFailed', error instanceof Error ? error.message : String(error));
+    setStatus(text);
+    tell(text);
+    return false;
+  } finally {
+    audioStarting = false;
+    playButton.removeAttribute('aria-busy');
+  }
+}
+
+/** MuseScore's play action: plays, pauses, or goes on from where it paused. */
+async function togglePlay(): Promise<void> {
+  if (!current || audioStarting) return;
+  if (!audio && !(await startAudio())) return;
+  audio!.resume();
+  await sendPlay('play');
+}
+
+function setSpeed(percent: number): void {
+  if (!Number.isFinite(percent)) return;
+  void sendPlay('tempo', Math.min(300, Math.max(10, Math.round(percent))) / 100);
+}
+engine.onPlay = ({ state }) => showPlay(state);
+playButton.addEventListener('click', () => void togglePlay());
+$('#rewind').addEventListener('click', () => COMMANDS.rewind.run());
+speedRange.addEventListener('input', () => setSpeed(Number(speedRange.value)));
+speedNum.addEventListener('change', () => setSpeed(Number(speedNum.value)));
+$('#speed-reset').addEventListener('click', () => setSpeed(100));
+// The speed box opens under its button (the browser's popover: it closes with Escape or a press outside).
+$('#speed-pop').addEventListener('beforetoggle', (event) => {
+  if ((event as ToggleEvent).newState !== 'open') return;
+  const pop = event.currentTarget as HTMLElement;
+  const r = $('#tempo').getBoundingClientRect();
+  pop.style.top = `${r.bottom + 6}px`;
+  pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 8 - 300))}px`;
+});
 
 const MSCZ_MIME = 'application/x-musescore';
 // Saving and the Export dialog are downloaded on their own, after the page (as the menus' table).
@@ -891,6 +1030,10 @@ const COMMANDS: Record<string, Command> = {
   'online-handbook': {
     run: () => window.open(`https://handbook.musescore.org/?tag=handbook&locale=${lang === 'pt' ? 'pt_BR' : 'en'}`, '_blank', 'noopener'),
   },
+  play: { ...needsScore, run: () => void togglePlay() },
+  stop: { ...needsScore, run: () => void (audio && sendPlay('stop')) },
+  // Before the first Play the score is at its start already.
+  rewind: { ...needsScore, run: () => void (audio && sendPlay('rewind', 0)) },
   zoomin: { ...needsScore, run: () => stepZoom(1) },
   zoomout: { ...needsScore, run: () => stepZoom(-1) },
   zoom100: { ...needsScore, run: () => setZoom(100) },
@@ -970,7 +1113,7 @@ for (const code of Object.keys(COMMANDS)) {
 }
 
 function shortcutOf(event: KeyboardEvent): string {
-  const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
+  const key = event.key === ' ' ? 'Space' : event.key.length === 1 ? event.key.toUpperCase() : event.key;
   const parts: string[] = [];
   if (event.ctrlKey || event.metaKey) parts.push('Ctrl');
   if (event.altKey) parts.push('Alt');
@@ -1006,6 +1149,8 @@ document.addEventListener('keydown', (event) => {
   if (!code) return;
   // A key without Ctrl or a function key is typing when a text box has focus.
   if (typing && !event.ctrlKey && !event.metaKey && !/^F\d+$/.test(event.key)) return;
+  // Space on a button or a tab presses it; it plays from anywhere else, as in MuseScore with the score in focus.
+  if (shortcut === 'Space' && (event.target as HTMLElement).closest?.('button, a, select, summary, [role="tab"], [role="menuitem"]')) return;
   const command = COMMANDS[code];
   if (command.enabled && !command.enabled()) return;
   event.preventDefault();
@@ -1042,5 +1187,6 @@ void renderRecent();
 // What saving needs, ready before the first Ctrl+S (the browser's save dialog wants it soon after the key).
 setTimeout(() => void loadSaving(), 1500);
 
-// For the browser test and tools/leve/measure-app.mjs: what the worker downloaded and how much memory the engine has.
-Object.assign(window, { leveStats: () => engine.request('stats', {}) });
+// For the browser test and tools/leve/measure-app.mjs: what the worker downloaded, how much memory the engine has,
+// and the playback state.
+Object.assign(window, { leveStats: () => engine.request('stats', {}), levePlayState: () => engine.request('playState', {}) });
