@@ -83,6 +83,8 @@
   font-weight: 700;
   font-stretch: 84%;
   color: var(--jacket);
+  /* Lines of even length: no word left alone at the start of a line ("It / may have moved", the 404 in English). */
+  text-wrap: balance;
 }
 
 /* The catalogue block, boxed as on the back of the jacket. */

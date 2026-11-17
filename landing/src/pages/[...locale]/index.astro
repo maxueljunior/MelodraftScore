@@ -531,10 +531,6 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     }
   }
 
-  .record__button:focus-visible {
-    outline-color: var(--sticker);
-  }
-
   .record__icon--pause,
   .record__toggle.is-on .record__icon--play,
   .record__icon--sound-off,
@@ -832,6 +828,25 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
   .stamp:focus-visible {
     outline: 3px solid var(--ink);
     outline-offset: 5px;
+  }
+
+  /* The sticker crosses the jacket's edge, and ink on cobalt is 2:1: a band of paper fills the gap under the ring, so
+     the ink always has paper beside it (15.6:1) and the band stands out on the cobalt (7.8:1), as the notch's ring is
+     two tones. The stamp lies on the card, where the ink ring alone is enough. */
+  .sticker:focus-visible {
+    box-shadow:
+      0 0 0 5px var(--paper),
+      0 calc(var(--d) * 0.027) calc(var(--d) * 0.064) rgb(0 0 0 / 0.3),
+      inset 0 0 0 calc(var(--d) * 0.023) var(--sticker-rim);
+  }
+
+  @media (hover: hover) {
+    .sticker:focus-visible:hover {
+      box-shadow:
+        0 0 0 5px var(--paper),
+        0 calc(var(--d) * 0.064) calc(var(--d) * 0.118) rgb(0 0 0 / 0.3),
+        inset 0 0 0 calc(var(--d) * 0.023) var(--sticker-rim);
+    }
   }
 
   .sticker__verb {
