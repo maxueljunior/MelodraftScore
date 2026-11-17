@@ -85,7 +85,7 @@ const jsonLd =
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="sitemap" href="/sitemap-index.xml" />
     <link rel="preload" href={archivoLatin} as="font" type="font/woff2" crossorigin />
-    <meta name="theme-color" content="#0b6b68" />
+    <meta name="theme-color" content="#1f3e9e" />
 
     {
       !notFound && (
@@ -117,9 +117,9 @@ const jsonLd =
         <header class="page-header">
           <a class="page-header__home" href={localePath(locale, 'home')}>
             {/* The icon before the name, as on the jacket: it is the mark that carries on into the app. Printed in
-                the record's two inks, teal card and white notes. */}
+                the record's two inks, cobalt card and white notes. */}
             <svg class="page-header__icon" viewBox="0 0 512 512" aria-hidden="true">
-              <rect width="512" height="512" rx="112" fill="#0b6b68"></rect>
+              <rect width="512" height="512" rx="112" fill="currentColor"></rect>
               <path
                 d="M190 360V132L338 344V132"
                 fill="none"
@@ -182,6 +182,7 @@ const jsonLd =
     flex: none;
     width: 42px;
     height: 42px;
+    color: var(--jacket);
   }
 
   .page-header__compact {

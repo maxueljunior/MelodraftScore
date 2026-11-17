@@ -1,25 +1,26 @@
-/* The record's inks and stock. Two inks on card (teal, black), the engraving in a darker teal,
-   the inner sleeve's paper, and one yellow: the sticker, which is always the primary action. */
+/* The record's inks and stock. Two inks on card (cobalt, black), the engraving in a darker cobalt,
+   the inner sleeve's paper, and one tangerine: the sticker, which is always the primary action. The palette is the
+   user's choice of 2026-11-17 ("Cobalt and tangerine"); the names say what each colour is for, not its hue. */
 :root {
-  --teal: #0b6b68;
-  --teal-ink: #095a57;
-  --teal-deep: #074644;
-  --ink: #0b1211;
-  --ink-soft: #3a4745;
-  --paper: #ebe7da;
-  --paper-shade: #ddd8c8;
-  --card: #f6f3ea;
-  --on-teal: #ffffff;
-  --on-teal-soft: #cfe6e3;
-  --yellow: #ffd23f;
-  --yellow-deep: #f2bf1a;
+  --jacket: #1f3e9e;
+  --jacket-ink: #19338a;
+  --jacket-deep: #142a70;
+  --ink: #0d1120;
+  --ink-soft: #3c4256;
+  --paper: #eeeae0;
+  --paper-shade: #e0dbcd;
+  --card: #f7f5ee;
+  --on-jacket: #ffffff;
+  --on-jacket-soft: #d2dbf4;
+  --sticker: #ff7a33;
+  --sticker-rim: #ec6420;
 
   --font: 'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif;
   /* Card on paper: quick to start, long to settle, never a bounce. */
   --ease-card: cubic-bezier(0.16, 1, 0.3, 1);
 
   color-scheme: light;
-  accent-color: var(--teal);
+  accent-color: var(--jacket);
 }
 
 /* Archivo has no Japanese or Chinese: the Latin words stay in Archivo, the rest falls to the system's gothic, which
@@ -87,7 +88,7 @@ html:is(:lang(ja), :lang(zh))
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  scrollbar-color: var(--teal) var(--paper);
+  scrollbar-color: var(--jacket) var(--paper);
 }
 
 body {
@@ -145,7 +146,7 @@ a {
 }
 
 ::selection {
-  background: var(--yellow);
+  background: var(--sticker);
   color: var(--ink);
 }
 
@@ -177,7 +178,7 @@ a {
   top: -100px;
   z-index: 50;
   padding: 10px 16px;
-  background: var(--yellow);
+  background: var(--sticker);
   color: var(--ink);
   font-weight: 800;
   text-decoration: none;

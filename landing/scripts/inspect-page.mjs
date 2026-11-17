@@ -121,7 +121,7 @@ export function inspect({ fold = true, strict = false, within = 'body' } = {}) {
     if (clash) found.push(`overlap on the cover: ${a} and ${b}`);
   }
 
-  // The menu on the sleeve prints on the paper, clear of the jacket's edge, never over its teal (L14). Measured at the
+  // The menu on the sleeve prints on the paper, clear of the jacket's edge, never over its cobalt (L14). Measured at the
   // top of the page, with the jacket home.
   const sleeveNav = document.querySelector('.sleeve__nav');
   const jacket = document.querySelector('.cover');

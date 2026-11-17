@@ -48,7 +48,7 @@ export default {
       'Notavia en una pestaña del navegador con la «Oda a la alegría» abierta: los menús, la barra de entrada de notas, las paletas y la partitura grabada, con la primera nota seleccionada.',
     videoLabel: 'Notavia reproduciendo la «Oda a la alegría»: el cursor de reproducción recorre los cinco primeros compases.',
     ogImageAlt:
-      'La portada de Notavia: la funda verde azulada de un disco con el nombre y una partitura, la app real saliendo de ella y una pegatina amarilla Abrir Notavia.',
+      'La portada de Notavia: la funda azul cobalto de un disco con el nombre y una partitura, la app real saliendo de ella y una pegatina naranja Abrir Notavia.',
     play: 'Reproducir el clip',
     pause: 'Pausar el clip',
     soundOn: 'Activar el sonido',

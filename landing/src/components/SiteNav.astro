@@ -9,7 +9,7 @@ interface Props {
   locale: Locale;
   page: SitePage;
   variant?: 'full' | 'compact';
-  /** Compact only: printed on the paper instead of the jacket's teal. */
+  /** Compact only: printed on the paper instead of the jacket's cobalt. */
   onPaper?: boolean;
 }
 
@@ -191,7 +191,7 @@ const langId = `lang-${variant}${onPaper ? '-paper' : ''}`;
     padding: 8px 0;
     background: var(--paper);
     border: 1px solid var(--ink);
-    box-shadow: 0 14px 28px rgb(11 18 17 / 0.22);
+    box-shadow: 0 14px 28px rgb(13 17 32 / 0.22);
   }
 
   .slip a {
@@ -213,11 +213,11 @@ const langId = `lang-${variant}${onPaper ? '-paper' : ''}`;
     font-weight: 800;
   }
 
-  /* Compact: white on the jacket's teal, opening a slip that holds the links and the languages. */
+  /* Compact: white on the jacket's cobalt, opening a slip that holds the links and the languages. */
   .site-nav--compact summary {
     min-height: 40px;
     padding: 6px 2px 6px 10px;
-    color: var(--on-teal);
+    color: var(--on-jacket);
     font-size: var(--menu-size, 14px);
     font-weight: 800;
     letter-spacing: 0.16em;
@@ -230,7 +230,7 @@ const langId = `lang-${variant}${onPaper ? '-paper' : ''}`;
   }
 
   .site-nav--compact summary:focus-visible {
-    outline-color: var(--yellow);
+    outline-color: var(--sticker);
   }
 
   .site-nav--on-paper summary {

@@ -1,12 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <title>Notavia</title>
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#14b8a6"/>
-      <stop offset="1" stop-color="#0f4c5c"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- The landing's tab icon: the app's mark on the jacket's cobalt (#1f3e9e), the palette of 2026-11-17. The app's own
+       icon (tools/engine-probe/site/icon.svg) keeps its colours until the app takes the new palette. -->
+  <rect width="512" height="512" rx="112" fill="#1f3e9e"/>
   <!-- An N drawn as two notes joined by a beam: the stems are its sides, the beam its diagonal -->
   <path d="M190 360V132L338 344V132" fill="none" stroke="#fff" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
   <ellipse cx="148" cy="372" rx="54" ry="40" transform="rotate(-24 148 372)" fill="#fff"/>

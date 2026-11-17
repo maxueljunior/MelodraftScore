@@ -1,148 +1,148 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-16T19:08:01.356Z",
+  "generatedAt": "2026-11-17T12:16:03.140Z",
   "title": "Design System: Notavia",
   "extensions": {
     "colorMeta": {
-      "teal": {
+      "jacket": {
         "role": "primary",
-        "displayName": "Jacket Teal",
-        "canonical": "oklch(47.8% 0.080 191)",
+        "displayName": "Jacket Cobalt",
+        "canonical": "oklch(40.5% 0.160 266)",
         "tonalRamp": [
-          "oklch(15% 0.054 191)",
-          "oklch(26% 0.080 191)",
-          "oklch(38% 0.080 191)",
-          "oklch(49% 0.080 191)",
-          "oklch(61% 0.080 191)",
-          "oklch(72% 0.080 191)",
-          "oklch(84% 0.058 191)",
-          "oklch(95% 0.020 191)"
+          "oklch(15% 0.103 266)",
+          "oklch(26% 0.160 266)",
+          "oklch(38% 0.160 266)",
+          "oklch(49% 0.160 266)",
+          "oklch(61% 0.160 266)",
+          "oklch(72% 0.144 266)",
+          "oklch(84% 0.078 266)",
+          "oklch(95% 0.023 266)"
         ]
       },
-      "teal-ink": {
+      "jacket-ink": {
         "role": "primary",
-        "displayName": "Engraving Teal",
-        "canonical": "oklch(42.4% 0.070 191)",
+        "displayName": "Engraving Cobalt",
+        "canonical": "oklch(36.2% 0.148 266)",
         "tonalRamp": [
-          "oklch(15% 0.048 191)",
-          "oklch(26% 0.070 191)",
-          "oklch(38% 0.070 191)",
-          "oklch(49% 0.070 191)",
-          "oklch(61% 0.070 191)",
-          "oklch(72% 0.070 191)",
-          "oklch(84% 0.051 191)",
-          "oklch(95% 0.018 191)"
+          "oklch(15% 0.101 266)",
+          "oklch(26% 0.148 266)",
+          "oklch(38% 0.148 266)",
+          "oklch(49% 0.148 266)",
+          "oklch(61% 0.148 266)",
+          "oklch(72% 0.144 266)",
+          "oklch(84% 0.078 266)",
+          "oklch(95% 0.023 266)"
         ]
       },
-      "teal-deep": {
+      "jacket-deep": {
         "role": "primary",
-        "displayName": "Deep Teal",
-        "canonical": "oklch(35.8% 0.058 191)",
+        "displayName": "Deep Cobalt",
+        "canonical": "oklch(31.7% 0.124 266)",
         "tonalRamp": [
-          "oklch(15% 0.040 191)",
-          "oklch(26% 0.058 191)",
-          "oklch(38% 0.058 191)",
-          "oklch(49% 0.058 191)",
-          "oklch(61% 0.058 191)",
-          "oklch(72% 0.058 191)",
-          "oklch(84% 0.043 191)",
-          "oklch(95% 0.015 191)"
+          "oklch(15% 0.084 266)",
+          "oklch(26% 0.124 266)",
+          "oklch(38% 0.124 266)",
+          "oklch(49% 0.124 266)",
+          "oklch(61% 0.124 266)",
+          "oklch(72% 0.124 266)",
+          "oklch(84% 0.079 266)",
+          "oklch(95% 0.023 266)"
         ]
       },
-      "yellow": {
+      "sticker": {
         "role": "secondary",
-        "displayName": "Sticker Yellow",
-        "canonical": "oklch(87.9% 0.162 91)",
+        "displayName": "Sticker Tangerine",
+        "canonical": "oklch(72.5% 0.181 45)",
         "tonalRamp": [
-          "oklch(15% 0.030 91)",
-          "oklch(26% 0.055 91)",
-          "oklch(38% 0.080 91)",
-          "oklch(49% 0.105 91)",
-          "oklch(61% 0.130 91)",
-          "oklch(72% 0.150 91)",
-          "oklch(84% 0.155 91)",
-          "oklch(95% 0.050 91)"
+          "oklch(15% 0.044 45)",
+          "oklch(26% 0.074 45)",
+          "oklch(38% 0.108 45)",
+          "oklch(49% 0.140 45)",
+          "oklch(61% 0.174 45)",
+          "oklch(72% 0.181 45)",
+          "oklch(84% 0.094 45)",
+          "oklch(95% 0.026 45)"
         ]
       },
-      "yellow-deep": {
+      "sticker-rim": {
         "role": "secondary",
         "displayName": "Sticker Rim",
-        "canonical": "oklch(82.7% 0.165 89)",
+        "canonical": "oklch(66.5% 0.184 43)",
         "tonalRamp": [
-          "oklch(15% 0.030 89)",
-          "oklch(26% 0.055 89)",
-          "oklch(38% 0.080 89)",
-          "oklch(49% 0.105 89)",
-          "oklch(61% 0.130 89)",
-          "oklch(72% 0.150 89)",
-          "oklch(84% 0.155 89)",
-          "oklch(95% 0.050 89)"
+          "oklch(15% 0.046 43)",
+          "oklch(26% 0.077 43)",
+          "oklch(38% 0.112 43)",
+          "oklch(49% 0.145 43)",
+          "oklch(61% 0.180 43)",
+          "oklch(72% 0.182 43)",
+          "oklch(84% 0.092 43)",
+          "oklch(95% 0.026 43)"
         ]
       },
       "ink": {
         "role": "neutral",
         "displayName": "Print Black",
-        "canonical": "oklch(17.5% 0.011 185)",
+        "canonical": "oklch(18.2% 0.032 272)",
         "tonalRamp": [
-          "oklch(15% 0.008 185)",
-          "oklch(26% 0.012 185)",
-          "oklch(38% 0.012 185)",
-          "oklch(49% 0.012 185)",
-          "oklch(61% 0.012 185)",
-          "oklch(72% 0.012 185)",
-          "oklch(84% 0.009 185)",
-          "oklch(95% 0.003 185)"
+          "oklch(15% 0.021 272)",
+          "oklch(26% 0.032 272)",
+          "oklch(38% 0.032 272)",
+          "oklch(49% 0.032 272)",
+          "oklch(61% 0.032 272)",
+          "oklch(72% 0.032 272)",
+          "oklch(84% 0.023 272)",
+          "oklch(95% 0.008 272)"
         ]
       },
       "ink-soft": {
         "role": "neutral",
         "displayName": "Faded Black",
-        "canonical": "oklch(38.6% 0.017 185)",
+        "canonical": "oklch(38.2% 0.035 272)",
         "tonalRamp": [
-          "oklch(15% 0.012 185)",
-          "oklch(26% 0.017 185)",
-          "oklch(38% 0.017 185)",
-          "oklch(49% 0.017 185)",
-          "oklch(61% 0.017 185)",
-          "oklch(72% 0.017 185)",
-          "oklch(84% 0.013 185)",
-          "oklch(95% 0.004 185)"
+          "oklch(15% 0.024 272)",
+          "oklch(26% 0.035 272)",
+          "oklch(38% 0.035 272)",
+          "oklch(49% 0.035 272)",
+          "oklch(61% 0.035 272)",
+          "oklch(72% 0.035 272)",
+          "oklch(84% 0.026 272)",
+          "oklch(95% 0.009 272)"
         ]
       },
       "paper": {
         "role": "neutral",
         "displayName": "Sleeve Paper",
-        "canonical": "oklch(92.8% 0.018 93)",
+        "canonical": "oklch(93.7% 0.014 89)",
         "tonalRamp": [
-          "oklch(15% 0.012 93)",
-          "oklch(26% 0.018 93)",
-          "oklch(38% 0.018 93)",
-          "oklch(49% 0.018 93)",
-          "oklch(61% 0.018 93)",
-          "oklch(72% 0.018 93)",
-          "oklch(84% 0.013 93)",
-          "oklch(95% 0.005 93)"
+          "oklch(15% 0.010 89)",
+          "oklch(26% 0.014 89)",
+          "oklch(38% 0.014 89)",
+          "oklch(49% 0.014 89)",
+          "oklch(61% 0.014 89)",
+          "oklch(72% 0.014 89)",
+          "oklch(84% 0.010 89)",
+          "oklch(95% 0.004 89)"
         ]
       },
       "card": {
         "role": "neutral",
         "displayName": "Card Stock",
-        "canonical": "oklch(96.4% 0.012 92)",
+        "canonical": "oklch(97.0% 0.010 94)",
         "tonalRamp": [
-          "oklch(15% 0.008 92)",
-          "oklch(26% 0.012 92)",
-          "oklch(38% 0.012 92)",
-          "oklch(49% 0.012 92)",
-          "oklch(61% 0.012 92)",
-          "oklch(72% 0.012 92)",
-          "oklch(84% 0.009 92)",
-          "oklch(95% 0.003 92)"
+          "oklch(15% 0.006 94)",
+          "oklch(26% 0.010 94)",
+          "oklch(38% 0.010 94)",
+          "oklch(49% 0.010 94)",
+          "oklch(61% 0.010 94)",
+          "oklch(72% 0.010 94)",
+          "oklch(84% 0.007 94)",
+          "oklch(95% 0.002 94)"
         ]
       },
-      "on-teal": {
+      "on-jacket": {
         "role": "neutral",
-        "displayName": "On Teal",
-        "canonical": "oklch(100% 0 0)",
+        "displayName": "On Jacket",
+        "canonical": "oklch(100.0% 0 0)",
         "tonalRamp": [
           "oklch(15% 0 0)",
           "oklch(26% 0 0)",
@@ -154,26 +154,26 @@
           "oklch(95% 0 0)"
         ]
       },
-      "on-teal-soft": {
+      "on-jacket-soft": {
         "role": "neutral",
-        "displayName": "On Teal Soft",
-        "canonical": "oklch(90.7% 0.025 187)",
+        "displayName": "On Jacket Soft",
+        "canonical": "oklch(89.2% 0.036 270)",
         "tonalRamp": [
-          "oklch(15% 0.017 187)",
-          "oklch(26% 0.025 187)",
-          "oklch(38% 0.025 187)",
-          "oklch(49% 0.025 187)",
-          "oklch(61% 0.025 187)",
-          "oklch(72% 0.025 187)",
-          "oklch(84% 0.018 187)",
-          "oklch(95% 0.006 187)"
+          "oklch(15% 0.024 270)",
+          "oklch(26% 0.036 270)",
+          "oklch(38% 0.036 270)",
+          "oklch(49% 0.036 270)",
+          "oklch(61% 0.036 270)",
+          "oklch(72% 0.036 270)",
+          "oklch(84% 0.026 270)",
+          "oklch(95% 0.009 270)"
         ]
       }
     },
     "typographyMeta": {
       "wordmark": {
         "displayName": "Wordmark",
-        "purpose": "\"Nota / via\" on the cover only, ink on teal, aria-hidden (2.99:1 by the pinned inks)."
+        "purpose": "\"Nota / via\" on the cover only, ink on cobalt, aria-hidden (2.0:1 by the palette the user chose in 2026-11-17)."
       },
       "display": {
         "displayName": "Display",
@@ -181,7 +181,7 @@
       },
       "headline": {
         "displayName": "Headline",
-        "purpose": "Side A / Side B headings, side title in teal."
+        "purpose": "Side A / Side B headings, side title in cobalt."
       },
       "tagline": {
         "displayName": "Tagline",
@@ -193,7 +193,7 @@
       },
       "lead": {
         "displayName": "Lead",
-        "purpose": "Teal intro under a display heading, 30 to 34ch."
+        "purpose": "Cobalt intro under a display heading, 30 to 34ch."
       },
       "body": {
         "displayName": "Body",
@@ -232,37 +232,37 @@
       },
       {
         "name": "record",
-        "value": "0 calc(18 * var(--u)) calc(40 * var(--u)) rgb(11 18 17 / 0.22), 0 2px 4px rgb(11 18 17 / 0.12)",
+        "value": "0 calc(18 * var(--u)) calc(40 * var(--u)) rgb(13 17 32 / 0.22), 0 2px 4px rgb(13 17 32 / 0.12)",
         "purpose": "The app capture lying on the paper."
       },
       {
         "name": "record-on-jacket",
-        "value": "0 calc(22 * var(--u)) calc(48 * var(--u)) rgb(0 0 0 / 0.34), 0 2px 4px rgb(11 18 17 / 0.16)",
+        "value": "0 calc(22 * var(--u)) calc(48 * var(--u)) rgb(0 0 0 / 0.34), 0 2px 4px rgb(13 17 32 / 0.16)",
         "purpose": "Reduced motion: the app lying out on the jacket's edge."
       },
       {
         "name": "card-on-paper",
-        "value": "0 24px 48px rgb(11 18 17 / 0.18), 0 2px 6px rgb(11 18 17 / 0.12)",
+        "value": "0 24px 48px rgb(13 17 32 / 0.18), 0 2px 6px rgb(13 17 32 / 0.12)",
         "purpose": "Back of the jacket and insert pages."
       },
       {
         "name": "sticker",
-        "value": "0 calc(var(--d) * 0.027) calc(var(--d) * 0.064) rgb(0 0 0 / 0.3), inset 0 0 0 calc(var(--d) * 0.023) var(--yellow-deep)",
+        "value": "0 calc(var(--d) * 0.027) calc(var(--d) * 0.064) rgb(0 0 0 / 0.3), inset 0 0 0 calc(var(--d) * 0.023) var(--sticker-rim)",
         "purpose": "Sticker and stamp at rest, with the rim."
       },
       {
         "name": "sticker-hover",
-        "value": "0 calc(var(--d) * 0.064) calc(var(--d) * 0.118) rgb(0 0 0 / 0.3), inset 0 0 0 calc(var(--d) * 0.023) var(--yellow-deep)",
+        "value": "0 calc(var(--d) * 0.064) calc(var(--d) * 0.118) rgb(0 0 0 / 0.3), inset 0 0 0 calc(var(--d) * 0.023) var(--sticker-rim)",
         "purpose": "Sticker lifted on hover."
       },
       {
         "name": "slip",
-        "value": "0 14px 28px rgb(11 18 17 / 0.22)",
+        "value": "0 14px 28px rgb(13 17 32 / 0.22)",
         "purpose": "Menu and language drop-downs."
       },
       {
         "name": "consent",
-        "value": "0 18px 40px rgb(11 18 17 / 0.24), 0 2px 6px rgb(11 18 17 / 0.14)",
+        "value": "0 18px 40px rgb(13 17 32 / 0.24), 0 2px 6px rgb(13 17 32 / 0.14)",
         "purpose": "Cookie banner card."
       }
     ],
@@ -339,9 +339,9 @@
       "name": "Sticker (primary action)",
       "kind": "button",
       "refersTo": "sticker",
-      "description": "The only call to action: a round yellow sticker, tilted -9deg, crossing an edge. Its words never leave the disc: under a reader's own text spacing the face's type comes down (--fit) and, only if needed, the small line's phrases break at their spaces.",
+      "description": "The only call to action: a round tangerine sticker, tilted -9deg, crossing an edge. Its words never leave the disc: under a reader's own text spacing the face's type comes down (--fit) and, only if needed, the small line's phrases break at their spaces.",
       "html": "<a class=\"ds-sticker\" href=\"#\"><span class=\"ds-sticker__verb\">Open</span><span class=\"ds-sticker__name\">Notavia<svg viewBox=\"0 0 28 20\" aria-hidden=\"true\"><path d=\"M2 10h21M15 2.5l8 7.5-8 7.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.6\"/></svg></span><span class=\"ds-sticker__note\">free · no sign-up</span></a>",
-      "css": ".ds-sticker { --d: 200px; width: var(--d); height: var(--d); border-radius: 50%; background: var(--yellow, #ffd23f); color: var(--ink, #0b1211); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-family: 'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif; font-size: calc(var(--d) * 0.0682); rotate: -9deg; box-shadow: 0 calc(var(--d) * 0.027) calc(var(--d) * 0.064) rgb(0 0 0 / 0.3), inset 0 0 0 calc(var(--d) * 0.023) var(--yellow-deep, #f2bf1a); transition: box-shadow 0.35s cubic-bezier(0.16, 1, 0.3, 1), rotate 0.45s cubic-bezier(0.16, 1, 0.3, 1), scale 0.45s cubic-bezier(0.16, 1, 0.3, 1); } .ds-sticker:hover { rotate: -5deg; scale: 1.04; box-shadow: 0 calc(var(--d) * 0.064) calc(var(--d) * 0.118) rgb(0 0 0 / 0.3), inset 0 0 0 calc(var(--d) * 0.023) var(--yellow-deep, #f2bf1a); } .ds-sticker:active { scale: 0.98; } .ds-sticker:focus-visible { outline: 3px solid var(--ink, #0b1211); outline-offset: 5px; } .ds-sticker__verb { font-size: 4em; line-height: 0.86; font-weight: 900; font-stretch: 62%; text-transform: uppercase; } .ds-sticker__name { display: inline-flex; align-items: center; gap: 0.2em; font-size: 2em; line-height: 1; font-weight: 900; font-stretch: 70%; text-transform: uppercase; } .ds-sticker__name svg { width: 0.87em; height: auto; } .ds-sticker__note { margin-top: 0.53em; font-size: max(11px, 1em); font-weight: 700; }"
+      "css": ".ds-sticker { --d: 200px; width: var(--d); height: var(--d); border-radius: 50%; background: var(--sticker, #ff7a33); color: var(--ink, #0d1120); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; text-decoration: none; font-family: 'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif; font-size: calc(var(--d) * 0.0682); rotate: -9deg; box-shadow: 0 calc(var(--d) * 0.027) calc(var(--d) * 0.064) rgb(0 0 0 / 0.3), inset 0 0 0 calc(var(--d) * 0.023) var(--sticker-rim, #ec6420); transition: box-shadow 0.35s cubic-bezier(0.16, 1, 0.3, 1), rotate 0.45s cubic-bezier(0.16, 1, 0.3, 1), scale 0.45s cubic-bezier(0.16, 1, 0.3, 1); } .ds-sticker:hover { rotate: -5deg; scale: 1.04; box-shadow: 0 calc(var(--d) * 0.064) calc(var(--d) * 0.118) rgb(0 0 0 / 0.3), inset 0 0 0 calc(var(--d) * 0.023) var(--sticker-rim, #ec6420); } .ds-sticker:active { scale: 0.98; } .ds-sticker:focus-visible { outline: 3px solid var(--ink, #0d1120); outline-offset: 5px; } .ds-sticker__verb { font-size: 4em; line-height: 0.86; font-weight: 900; font-stretch: 62%; text-transform: uppercase; } .ds-sticker__name { display: inline-flex; align-items: center; gap: 0.2em; font-size: 2em; line-height: 1; font-weight: 900; font-stretch: 70%; text-transform: uppercase; } .ds-sticker__name svg { width: 0.87em; height: auto; } .ds-sticker__note { margin-top: 0.53em; font-size: max(11px, 1em); font-weight: 700; }"
     },
     {
       "name": "Cookie Choice",
@@ -349,7 +349,7 @@
       "refersTo": "consent-choice",
       "description": "The two equal answers of the cookie banner; square, ink-bordered, inverting on hover.",
       "html": "<div class=\"ds-choices\"><button class=\"ds-choice\" type=\"button\">Accept</button><button class=\"ds-choice\" type=\"button\">Decline</button></div>",
-      "css": ".ds-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 352px; } .ds-choice { min-height: 48px; padding: 8px 12px; border: 2px solid var(--ink, #0b1211); border-radius: 0; background: transparent; color: var(--ink, #0b1211); font-family: 'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif; font-size: 20px; line-height: 1; font-weight: 900; font-stretch: 70%; text-transform: uppercase; cursor: pointer; transition: background-color 0.25s cubic-bezier(0.16, 1, 0.3, 1), color 0.25s cubic-bezier(0.16, 1, 0.3, 1); } .ds-choice:hover { background: var(--ink, #0b1211); color: var(--card, #f6f3ea); } .ds-choice:active { background: var(--ink-soft, #3a4745); color: var(--card, #f6f3ea); } .ds-choice:focus-visible { outline: 3px solid var(--teal, #0b6b68); outline-offset: 3px; }"
+      "css": ".ds-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 352px; } .ds-choice { min-height: 48px; padding: 8px 12px; border: 2px solid var(--ink, #0d1120); border-radius: 0; background: transparent; color: var(--ink, #0d1120); font-family: 'Archivo Variable', 'Archivo', 'Arial Narrow', sans-serif; font-size: 20px; line-height: 1; font-weight: 900; font-stretch: 70%; text-transform: uppercase; cursor: pointer; transition: background-color 0.25s cubic-bezier(0.16, 1, 0.3, 1), color 0.25s cubic-bezier(0.16, 1, 0.3, 1); } .ds-choice:hover { background: var(--ink, #0d1120); color: var(--card, #f7f5ee); } .ds-choice:active { background: var(--ink-soft, #3c4256); color: var(--card, #f7f5ee); } .ds-choice:focus-visible { outline: 3px solid var(--jacket, #1f3e9e); outline-offset: 3px; }"
     },
     {
       "name": "Record Clip Controls",
@@ -357,7 +357,7 @@
       "refersTo": "record-toggle",
       "description": "Two pills, sound on/off and play/pause, under the app video once the record is out, never over its score or status bar: at its right edge on narrow screens; on wide ones on one left edge with the compatibility notice, 30 design px above it (pulled out the notice moves left to the pair where needed; with no motion the pair takes two rows instead), each pill as wide as its longer label. Pulled out, the app, the pair and the notice move together, right of the jacket's edge until the paper on their two sides is even, where the window's height holds the app back (1366 x 657, 1920 x 1080); where the drawing fills the paper (1440 x 900, 1024 x 768) nothing moves. The label says what the press will do, without aria-pressed.",
       "html": "<div class=\"ds-toggles\"><button class=\"ds-toggle\" type=\"button\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M2 6h3l4-3.5v11L5 10H2z\" fill=\"currentColor\"/><path d=\"M11 5.5c1 .8 1.5 1.6 1.5 2.5s-.5 1.7-1.5 2.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>Turn sound on</button><button class=\"ds-toggle\" type=\"button\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M4 2.5h3v11H4zM9 2.5h3v11H9z\" fill=\"currentColor\"/></svg>Pause the clip</button></div>",
-      "css": ".ds-toggles { display: flex; flex-wrap: wrap; gap: 8px; } .ds-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 14px; border: 0; border-radius: 999px; background: var(--ink, #0b1211); color: var(--paper, #ebe7da); font-family: 'Archivo Variable', 'Archivo', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer; } @media (hover: hover) { .ds-toggle:hover { background: var(--teal-deep, #074644); } } .ds-toggle:focus-visible { outline: 3px solid var(--yellow, #ffd23f); outline-offset: 3px; }"
+      "css": ".ds-toggles { display: flex; flex-wrap: wrap; gap: 8px; } .ds-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 14px; border: 0; border-radius: 999px; background: var(--ink, #0d1120); color: var(--paper, #eeeae0); font-family: 'Archivo Variable', 'Archivo', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer; } @media (hover: hover) { .ds-toggle:hover { background: var(--jacket-deep, #142a70); } } .ds-toggle:focus-visible { outline: 3px solid var(--sticker, #ff7a33); outline-offset: 3px; }"
     },
     {
       "name": "Navigation with Slip",
@@ -365,7 +365,7 @@
       "refersTo": "menu-slip",
       "description": "Ink links on the sleeve; drop-downs are a slip of paper with a 1px ink border, items inverting on hover. The compact Menu's slip lists the languages in two columns, each as wide as its names (the spare width shared between them), so no name breaks across a line.",
       "html": "<nav class=\"ds-nav\"><a href=\"#\">What it does</a><a href=\"#\" aria-current=\"page\">Open source</a><a href=\"#\">Privacy</a><div class=\"ds-lang\"><span class=\"ds-lang__summary\">English <svg viewBox=\"0 0 12 8\" width=\"12\" height=\"8\" aria-hidden=\"true\"><path d=\"M1 1.5 6 6.5 11 1.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"square\"/></svg></span><ul class=\"ds-slip\"><li><a href=\"#\" aria-current=\"page\">English</a></li><li><a href=\"#\">Português</a></li><li><a href=\"#\">日本語</a></li></ul></div></nav>",
-      "css": ".ds-nav { display: flex; align-items: baseline; gap: 28px; padding: 16px 24px 140px; background: var(--paper, #ebe7da); font-family: 'Archivo Variable', 'Archivo', sans-serif; font-size: 16px; font-weight: 600; } .ds-nav a, .ds-lang__summary { color: var(--ink, #0b1211); text-decoration: none; padding-block: 6px; } .ds-nav > a:hover, .ds-nav > a[aria-current='page'] { text-decoration: underline; text-underline-offset: 0.2em; text-decoration-thickness: 0.08em; } .ds-nav a:focus-visible { outline: 3px solid var(--ink, #0b1211); outline-offset: 3px; } .ds-lang { position: relative; } .ds-lang__summary { display: inline-flex; align-items: center; gap: 8px; } .ds-slip { position: absolute; right: -14px; top: calc(100% + 8px); min-width: 200px; margin: 0; padding: 8px 0; list-style: none; background: var(--paper, #ebe7da); border: 1px solid var(--ink, #0b1211); box-shadow: 0 14px 28px rgb(11 18 17 / 0.22); } .ds-slip a { display: block; padding: 8px 18px; font-size: 15px; font-weight: 500; font-stretch: 112%; } .ds-slip a:hover, .ds-slip a:focus-visible { background: var(--ink, #0b1211); color: var(--paper, #ebe7da); outline-offset: -3px; } .ds-slip a[aria-current='page'] { font-weight: 800; }"
+      "css": ".ds-nav { display: flex; align-items: baseline; gap: 28px; padding: 16px 24px 140px; background: var(--paper, #eeeae0); font-family: 'Archivo Variable', 'Archivo', sans-serif; font-size: 16px; font-weight: 600; } .ds-nav a, .ds-lang__summary { color: var(--ink, #0d1120); text-decoration: none; padding-block: 6px; } .ds-nav > a:hover, .ds-nav > a[aria-current='page'] { text-decoration: underline; text-underline-offset: 0.2em; text-decoration-thickness: 0.08em; } .ds-nav a:focus-visible { outline: 3px solid var(--ink, #0d1120); outline-offset: 3px; } .ds-lang { position: relative; } .ds-lang__summary { display: inline-flex; align-items: center; gap: 8px; } .ds-slip { position: absolute; right: -14px; top: calc(100% + 8px); min-width: 200px; margin: 0; padding: 8px 0; list-style: none; background: var(--paper, #eeeae0); border: 1px solid var(--ink, #0d1120); box-shadow: 0 14px 28px rgb(13 17 32 / 0.22); } .ds-slip a { display: block; padding: 8px 18px; font-size: 15px; font-weight: 500; font-stretch: 112%; } .ds-slip a:hover, .ds-slip a:focus-visible { background: var(--ink, #0d1120); color: var(--paper, #eeeae0); outline-offset: -3px; } .ds-slip a[aria-current='page'] { font-weight: 800; }"
     },
     {
       "name": "Catalogue Block",
@@ -373,30 +373,30 @@
       "refersTo": "catalog-block",
       "description": "Boxed catalogue of the record, as printed on a sleeve.",
       "html": "<dl class=\"ds-catalog\"><div><dt>Catalogue no.</dt><dd>NTV 4.7.6</dd></div><div><dt>Edition</dt><dd>Free</dd></div><div><dt>Sign-up</dt><dd>None</dd></div><div><dt>License</dt><dd>GPL-3.0</dd></div></dl>",
-      "css": ".ds-catalog { margin: 0; min-width: 240px; border: 2px solid var(--ink, #0b1211); background: var(--card, #f6f3ea); color: var(--ink, #0b1211); font-family: 'Archivo Variable', 'Archivo', sans-serif; } .ds-catalog div { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 9px 14px; } .ds-catalog div + div { border-top: 1px solid var(--ink, #0b1211); } .ds-catalog dt { font-size: 11px; font-weight: 700; font-stretch: 120%; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-soft, #3a4745); } .ds-catalog dd { margin: 0; font-size: 17px; font-weight: 900; font-stretch: 70%; text-transform: uppercase; }"
+      "css": ".ds-catalog { margin: 0; min-width: 240px; border: 2px solid var(--ink, #0d1120); background: var(--card, #f7f5ee); color: var(--ink, #0d1120); font-family: 'Archivo Variable', 'Archivo', sans-serif; } .ds-catalog div { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 9px 14px; } .ds-catalog div + div { border-top: 1px solid var(--ink, #0d1120); } .ds-catalog dt { font-size: 11px; font-weight: 700; font-stretch: 120%; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-soft, #3c4256); } .ds-catalog dd { margin: 0; font-size: 17px; font-weight: 900; font-stretch: 70%; text-transform: uppercase; }"
     },
     {
       "name": "Jacket (cover)",
       "kind": "custom",
       "refersTo": "cover",
-      "description": "Flat teal card with the ink wordmark, white tagline, catalogue band and the thumb notch cut from the opening edge.",
+      "description": "Flat cobalt card with the ink wordmark, white tagline, catalogue band and the thumb notch cut from the opening edge.",
       "html": "<div class=\"ds-cover\"><div class=\"ds-cover__top\"><span class=\"ds-cover__name\">Notavia</span><span class=\"ds-cover__cat\">NTV 4.7.6 · Free edition</span></div><span class=\"ds-cover__mark\" aria-hidden=\"true\">Nota<br>via</span><p class=\"ds-cover__tag\">The desktop score editor, in a browser tab.</p></div>",
-      "css": ".ds-cover { position: relative; width: 420px; height: 320px; overflow: hidden; background: var(--teal, #0b6b68); color: var(--on-teal, #fff); font-family: 'Archivo Variable', 'Archivo', sans-serif; -webkit-mask: radial-gradient(circle 24px at 100% 43%, transparent 23px, #000 24px); mask: radial-gradient(circle 24px at 100% 43%, transparent 23px, #000 24px); filter: drop-shadow(8px 0 12px rgb(0 0 0 / 0.42)); } .ds-cover__top { position: absolute; left: 14px; right: 30px; top: 14px; display: flex; align-items: center; } .ds-cover__name { font-size: 13px; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; } .ds-cover__cat { margin-left: auto; font-size: 11px; font-weight: 600; font-stretch: 112%; letter-spacing: 0.16em; text-transform: uppercase; } .ds-cover__mark { position: absolute; left: 8px; top: 40px; font-size: 112px; line-height: 0.78; font-weight: 900; font-stretch: 62%; letter-spacing: -0.02em; color: var(--ink, #0b1211); } .ds-cover__tag { position: absolute; left: 14px; bottom: 16px; margin: 0; width: 200px; font-size: 18px; line-height: 1.05; font-weight: 700; font-stretch: 78%; }"
+      "css": ".ds-cover { position: relative; width: 420px; height: 320px; overflow: hidden; background: var(--jacket, #1f3e9e); color: var(--on-jacket, #fff); font-family: 'Archivo Variable', 'Archivo', sans-serif; -webkit-mask: radial-gradient(circle 24px at 100% 43%, transparent 23px, #000 24px); mask: radial-gradient(circle 24px at 100% 43%, transparent 23px, #000 24px); filter: drop-shadow(8px 0 12px rgb(0 0 0 / 0.42)); } .ds-cover__top { position: absolute; left: 14px; right: 30px; top: 14px; display: flex; align-items: center; } .ds-cover__name { font-size: 13px; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; } .ds-cover__cat { margin-left: auto; font-size: 11px; font-weight: 600; font-stretch: 112%; letter-spacing: 0.16em; text-transform: uppercase; } .ds-cover__mark { position: absolute; left: 8px; top: 40px; font-size: 112px; line-height: 0.78; font-weight: 900; font-stretch: 62%; letter-spacing: -0.02em; color: var(--ink, #0d1120); } .ds-cover__tag { position: absolute; left: 14px; bottom: 16px; margin: 0; width: 200px; font-size: 18px; line-height: 1.05; font-weight: 700; font-stretch: 78%; }"
     },
     {
       "name": "Track List (Side A)",
       "kind": "custom",
       "refersTo": "jacket-back",
-      "description": "Side heading in ink plus teal title, then ruled rows with a teal track number.",
+      "description": "Side heading in ink plus cobalt title, then ruled rows with a cobalt track number.",
       "html": "<section class=\"ds-side\"><h3 class=\"ds-side__heading\">Side A <span>Write</span></h3><ol class=\"ds-tracks\"><li><span class=\"ds-track__no\">A1</span><span class=\"ds-track__title\">Note input, the whole of it</span></li><li><span class=\"ds-track__no\">A2</span><span class=\"ds-track__title\">Words on the music</span></li></ol></section>",
-      "css": ".ds-side { max-width: 520px; padding: 24px; background: var(--card, #f6f3ea); color: var(--ink, #0b1211); font-family: 'Archivo Variable', 'Archivo', sans-serif; } .ds-side__heading { display: flex; gap: 0.35em; margin: 0 0 18px; font-size: 44px; line-height: 1; font-weight: 900; font-stretch: 62%; text-transform: uppercase; } .ds-side__heading span { color: var(--teal, #0b6b68); } .ds-tracks { margin: 0; padding: 0; list-style: none; border-top: 2px solid var(--ink, #0b1211); } .ds-tracks li { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); column-gap: 10px; padding: 16px 0 18px; border-bottom: 1px solid var(--ink, #0b1211); } .ds-track__no { grid-row: 1 / span 2; padding-top: 0.28em; font-size: 15px; font-weight: 700; font-stretch: 118%; letter-spacing: 0.08em; color: var(--teal, #0b6b68); font-variant-numeric: tabular-nums; } .ds-track__title { font-size: 23px; line-height: 1.15; font-weight: 800; font-stretch: 78%; } .ds-track__detail { margin-top: 4px; font-size: 15.5px; line-height: 1.45; font-stretch: 106%; color: var(--ink-soft, #3a4745); }"
+      "css": ".ds-side { max-width: 520px; padding: 24px; background: var(--card, #f7f5ee); color: var(--ink, #0d1120); font-family: 'Archivo Variable', 'Archivo', sans-serif; } .ds-side__heading { display: flex; gap: 0.35em; margin: 0 0 18px; font-size: 44px; line-height: 1; font-weight: 900; font-stretch: 62%; text-transform: uppercase; } .ds-side__heading span { color: var(--jacket, #1f3e9e); } .ds-tracks { margin: 0; padding: 0; list-style: none; border-top: 2px solid var(--ink, #0d1120); } .ds-tracks li { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); column-gap: 10px; padding: 16px 0 18px; border-bottom: 1px solid var(--ink, #0d1120); } .ds-track__no { grid-row: 1 / span 2; padding-top: 0.28em; font-size: 15px; font-weight: 700; font-stretch: 118%; letter-spacing: 0.08em; color: var(--jacket, #1f3e9e); font-variant-numeric: tabular-nums; } .ds-track__title { font-size: 23px; line-height: 1.15; font-weight: 800; font-stretch: 78%; } .ds-track__detail { margin-top: 4px; font-size: 15.5px; line-height: 1.45; font-stretch: 106%; color: var(--ink-soft, #3c4256); }"
     }
   ],
   "narrative": {
     "northStar": "A capa do disco",
-    "overview": "The site is an LP jacket printed in two inks, 1950s and 1960s style, and the real app comes out of it on the inner sleeve. Everything is built from the physical parts of a record: the teal card of the front cover, the black ink and the darker teal engraving printed on it, the cream paper of the inner sleeve, the card stock of the back cover, the catalogue band, the spine, the thumb notch, the track list, the liner notes, and one round yellow sticker. There is no neutral page around the jacket. The layout follows how a jacket is made (opening edge, spine, back), not a page grid.\n\nThe density is that of a sleeve: a few very large condensed words, a few small widely spaced labels, and ruled lists in between. One type family does all the work by changing width. The only image is the product itself (a real capture and a real video of the app, and a real engraving from the app printed huge in teal-ink on the cover). Motion is a card sliding over paper: weight, friction, settling, never linear and never a bounce.\n\nThe direction refuses the category's habit: centred headline, two buttons, a screenshot in a browser frame, a row of equal cards. It must not look like a generic startup, like a copy of MuseScore, like a school or children's site, or like an old free-software site.",
+    "overview": "The site is an LP jacket printed in two inks, 1950s and 1960s style, and the real app comes out of it on the inner sleeve. Everything is built from the physical parts of a record: the cobalt card of the front cover, the black ink and the darker cobalt engraving printed on it, the cream paper of the inner sleeve, the card stock of the back cover, the catalogue band, the spine, the thumb notch, the track list, the liner notes, and one round tangerine sticker. There is no neutral page around the jacket. The layout follows how a jacket is made (opening edge, spine, back), not a page grid.\n\nThe density is that of a sleeve: a few very large condensed words, a few small widely spaced labels, and ruled lists in between. One type family does all the work by changing width. The only image is the product itself (a real capture and a real video of the app, and a real engraving from the app printed huge in jacket-ink on the cover). Motion is a card sliding over paper: weight, friction, settling, never linear and never a bounce.\n\nThe direction refuses the category's habit: centred headline, two buttons, a screenshot in a browser frame, a row of equal cards. It must not look like a generic startup, like a copy of MuseScore, like a school or children's site, or like an old free-software site.",
     "keyCharacteristics": [
-      "Two inks on teal card (black and teal-ink), cream paper underneath, one yellow sticker.",
+      "Two inks on cobalt card (black and jacket-ink), cream paper underneath, one tangerine sticker.",
       "One variable grotesque (Archivo): black and condensed for display, wide and spaced for labels; even the legal text is set in it.",
       "Geometry drawn in design pixels of a 1440 x 900 drawing (390 wide on narrow screens) and scaled, so the first screen holds its composition at any size.",
       "Proof is the real app only: capture, video, engraving. No testimonials, numbers or comparisons.",
@@ -405,17 +405,17 @@
     "rules": [
       {
         "name": "The One Sticker Rule",
-        "body": "Yellow is the action. It appears as the round sticker on the front, the same sticker stamped across the foot of the back cover and of each insert, and otherwise only as browser feedback (selection, focus on dark grounds, skip link). Never a second yellow button, badge or highlight.",
+        "body": "Tangerine is the action. It appears as the round sticker on the front, the same sticker stamped across the foot of the back cover and of each insert, and otherwise only as browser feedback (selection, focus on dark grounds, skip link). Never a second tangerine button, badge or highlight.",
         "section": "colors"
       },
       {
         "name": "The Two Inks Rule",
-        "body": "On the teal card only black (ink), white (on-teal) and the engraving (teal-ink) print. On cream only black, faded black and teal print. No gradients, no tints, no third hue.",
+        "body": "On the cobalt card only black (ink), white (on-jacket) and the engraving (jacket-ink) print. On cream only black, faded black and cobalt print. No gradients, no tints, no third hue.",
         "section": "colors"
       },
       {
         "name": "The Pinned Inks Rule",
-        "body": "The cover wordmark is ink on teal at 2.99:1 by the contract's pinned inks; it is `aria-hidden` and the accessible title is the `h1` tagline in white. Any wordmark-sized ink on teal must stay decorative and duplicated in real text.",
+        "body": "The cover wordmark is ink on cobalt at 2.0:1, by the palette the user chose in 2026-11-17 (with teal it was 2.99:1); it is `aria-hidden` and the accessible title is the `h1` tagline in white. Any wordmark-sized ink on cobalt must stay decorative and duplicated in real text.",
         "section": "colors"
       },
       {
@@ -440,8 +440,8 @@
       }
     ],
     "dos": [
-      "**Do** make every new surface a part of the record (a card, an insert, a slip, a label) lying on the sleeve paper (#ebe7da), with square corners and a soft card-on-paper shadow.",
-      "**Do** keep yellow for the sticker and stamp only, tilted -9deg and crossing an edge, sized by one `--d`.",
+      "**Do** make every new surface a part of the record (a card, an insert, a slip, a label) lying on the sleeve paper (#eeeae0), with square corners and a soft card-on-paper shadow.",
+      "**Do** keep tangerine for the sticker and stamp only, tilted -9deg and crossing an edge, sized by one `--d`.",
       "**Do** set every heading in Archivo 900 at width 62%, uppercase on cream, and every small label wide and spaced; drop the tracking when the label is Japanese or Chinese.",
       "**Do** use ink rules (6px, 2px, 1px) to structure content, the way a sleeve prints its track list and catalogue.",
       "**Do** show the product only through real captures, real video and real engraving from the app.",
@@ -455,7 +455,7 @@
       "**Don't** add a second typeface, a third ink, gradients, or icon glyphs; the only icons are the app icon, the sticker arrow, the caret, the play/pause shapes and the speaker (with waves, or crossed out), all inline SVG.",
       "**Don't** put the app in a browser-frame mockup, or use a centred headline with two buttons.",
       "**Don't** use hard offset shadows, glows or glass.",
-      "**Don't** let the cover's teal-ink engraving become a fill or text color.",
+      "**Don't** let the cover's jacket-ink engraving become a fill or text color.",
       "**Don't** load fonts or Analytics from another company before consent; Archivo is self-hosted and CJK uses the visitor's system fonts."
     ]
   }
