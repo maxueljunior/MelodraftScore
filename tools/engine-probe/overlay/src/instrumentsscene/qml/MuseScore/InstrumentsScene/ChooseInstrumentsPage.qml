@@ -60,15 +60,18 @@ Rectangle {
     signal webRelaidOut()
 
     //! For the touch checks: where the controls are (NewScoreDialog.qml logs it), with the rows of the two lists
-    function webListRows(view, rect) {
-        var rows = {}
-        var list = null
+    function webListOf(view) {
         for (var i = 0; i < view.children.length; ++i) {
             if (typeof view.children[i].itemAtIndex === "function") {
-                list = view.children[i]
-                break
+                return view.children[i]
             }
         }
+        return null
+    }
+
+    function webListRows(view, rect) {
+        var rows = {}
+        var list = root.webListOf(view)
         if (!list) {
             return rows
         }
@@ -88,9 +91,14 @@ Rectangle {
             family: rect(webFamilyBox),
             instruments: rect(webInstrumentsSlot),
             instrumentRows: root.webListRows(instrumentsView, rect),
+            //! lote L: the lists themselves (the rows they show: their height over 30), and the rows "Your score" was given
+            instrumentsList: rect(root.webListOf(instrumentsView)),
             add: rect(webAddButton),
+            addBesideTitle: webCompactArea.addBesideTitle,
             yourScore: rect(webOnScoreSlot),
             chosenRows: root.canSelectMultipleInstruments ? root.webListRows(instrumentsOnScoreView, rect) : {},
+            chosenList: root.canSelectMultipleInstruments ? rect(root.webListOf(instrumentsOnScoreView)) : null,
+            onScoreRows: webCompactArea.stackedMulti ? webCompactArea.onScoreRows : 0,
             up: rect(webUpButton),
             down: rect(webDownButton)
         }
@@ -350,10 +358,33 @@ Rectangle {
         readonly property int gap: 12
         //! Two columns on its side: the boxes and the instruments, Add (an arrow), "Your score" and its up and down
         readonly property real columnWidth: Math.floor((width - 2 * 30 - 3 * gap) / 2)
-        //! The label and box over each list (a title, 16, a box of 30, 8); upright the rest is shared by the two
-        //! lists, a little more to the list of instruments, where one looks for an instrument
+        //! The label and box over each list (a title, 16, a box of 30, 8)
         readonly property real overList: 72
-        readonly property real listsHeight: Math.max(0, height - 30 - gap - 8 - 30 - 8 - 2 * overList)
+
+        //! lote L of docs/TABLET.md: upright, "Your score" takes the height of its rows, two to four (as many as the
+        //! score has, and fewer where seven rows of instruments would not fit), and the list of instruments all the
+        //! rest (until lote L the two shared it, 0.55 to the instruments: 4½ rows in New score). "Add selected
+        //! instruments to score" goes beside the title "Your score", where it fits there, instead of a row of its own.
+        readonly property real rowHeight: 30
+        readonly property bool stackedMulti: multi && root.webStacked
+        readonly property bool addBesideTitle: stackedMulti
+                                               && webAddButton.implicitWidth <= width - Math.ceil(webOnScoreTitleMetrics.advanceWidth) - gap
+        //! From the top of Add to the top of "Your score": its title centred on Add beside it, or under Add
+        readonly property real onScoreTop: addBesideTitle ? Math.max(0, Math.round((30 - webOnScoreTitleFont.height) / 2)) : 30 + 8
+        readonly property real stackedRoom: height - 30 - gap - 8 - onScoreTop
+        readonly property int onScoreRows: Math.max(2, Math.min(4, root.instrumentsOnScoreModel.count,
+                                                                Math.floor((stackedRoom - 2 * overList - 7 * rowHeight) / rowHeight)))
+
+        TextMetrics {
+            id: webOnScoreTitleMetrics
+            font: ui.theme.bodyBoldFont
+            text: qsTrc("instruments", "Your score")
+        }
+
+        FontMetrics {
+            id: webOnScoreTitleFont
+            font: ui.theme.bodyBoldFont
+        }
 
         NavigationPanel {
             id: webFamilyNavPanel
@@ -428,8 +459,9 @@ Rectangle {
             x: 0
             y: webFamilyRow.height + webCompactArea.gap
             width: webFamilyRow.width
-            height: webCompactArea.multi && root.webStacked
-                    ? webCompactArea.overList + Math.round(webCompactArea.listsHeight * 0.55)
+            height: webCompactArea.stackedMulti
+                    ? Math.max(webCompactArea.overList, webCompactArea.stackedRoom - webCompactArea.overList
+                                                         - webCompactArea.onScoreRows * webCompactArea.rowHeight)
                     : webCompactArea.height - y
         }
 
@@ -441,15 +473,19 @@ Rectangle {
             order: 4
         }
 
-        //! Add: across the page with its words upright, an arrow between the columns on its side
+        //! Add: across the page with its words upright (lote L: beside the title "Your score", where it fits), an arrow
+        //! between the columns on its side
         FlatButton {
             id: webAddButton
 
             visible: webCompactArea.multi
+            //! lote L: over "Your score" where it is beside its title (the title's line has nothing else that a finger takes)
+            z: 1
 
-            x: root.webStacked ? 0 : webCompactArea.columnWidth + webCompactArea.gap
+            x: root.webStacked ? (webCompactArea.addBesideTitle ? Math.ceil(webOnScoreTitleMetrics.advanceWidth) + webCompactArea.gap : 0)
+                               : webCompactArea.columnWidth + webCompactArea.gap
             y: root.webStacked ? webInstrumentsSlot.y + webInstrumentsSlot.height + 8 : Math.round((webCompactArea.height - height) / 2)
-            width: root.webStacked ? webCompactArea.width : 30
+            width: root.webStacked ? webCompactArea.width - x : 30
             height: 30
 
             orientation: Qt.Horizontal
@@ -474,7 +510,7 @@ Rectangle {
             visible: webCompactArea.multi
 
             x: root.webStacked ? 0 : webAddButton.x + webAddButton.width + webCompactArea.gap
-            y: root.webStacked ? webAddButton.y + webAddButton.height + 8 : 0
+            y: root.webStacked ? webAddButton.y + webCompactArea.onScoreTop : 0
             width: root.webStacked ? webCompactArea.width - 30 - webCompactArea.gap : webCompactArea.columnWidth
             height: webCompactArea.height - y
         }

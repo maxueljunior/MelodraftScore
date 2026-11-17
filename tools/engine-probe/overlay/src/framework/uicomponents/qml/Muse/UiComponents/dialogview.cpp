@@ -202,6 +202,21 @@ void DialogView::updateGeometry()
             dlgRect = QRect(window.topLeft(), window.size() - QSize(2 * margins, 2 * margins));
         }
     }
+    //! Lote L of docs/TABLET.md: a dialog that sets webFillHeight (StyledDialogView.qml; New score and Add or remove
+    //! instruments, on a touch screen) and was narrowed under 600 logical px, where its columns go one under the
+    //! other, takes the page's height, with the room of the lines above around its window: upright, the list of
+    //! instruments showed 4½ rows in New score (600 high) and 3½ in Add or remove instruments (500), on an iPad too,
+    //! with a third of the page empty around the dialog.
+    if (property("webFillHeight").toBool() && dlgRect.width() < 600) {
+        const int margins = std::max(0, property("margins").toInt());
+        const QRect screenRect = currentScreenGeometry();
+        const int top = screenRect.top() + DIALOG_WINDOW_FRAME_HEIGHT + titleBarHeight;
+        const int height = screenRect.bottom() + 1 - DIALOG_WINDOW_FRAME_HEIGHT - top - 2 * margins;
+        if (height > dlgRect.height()) {
+            dlgRect.moveTop(top);
+            dlgRect.setHeight(height);
+        }
+    }
 #endif
 
     m_globalPos = dlgRect.topLeft();

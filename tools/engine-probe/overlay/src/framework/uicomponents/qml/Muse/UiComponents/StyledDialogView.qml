@@ -67,6 +67,11 @@ DialogView {
     property int webSideRoom: -1
     //! lote K, for the checks: the content moves sideways under a finger (it is wider than the dialog)
     readonly property bool webPanSideways: webPan.visible && webPan.sideways
+    //! lote L of docs/TABLET.md: a dialog whose lists can use more room sets this on a touch screen (New score, Add or
+    //! remove instruments); where it was narrowed under 600 logical px (a tablet upright, where its columns go one
+    //! under the other), DialogView::updateGeometry then gives it the page's height, with the same room around it as
+    //! a dialog narrowed to the page. With a mouse, or wider, the height it asks for.
+    property bool webFillHeight: false
 
     contentWidth: 240
     contentHeight: contentBody.childrenRect.height

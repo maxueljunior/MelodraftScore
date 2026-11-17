@@ -45,6 +45,9 @@ StyledDialogView {
     //! two columns where it is wider (on its side), and Cancel, Back, Next and Done always in sight. With a mouse,
     //! or where it fits, it is the tag's dialog.
     webFitWidth: true
+    //! lote L of docs/TABLET.md: upright on a touch screen it takes the page's height (StyledDialogView.webFillHeight),
+    //! for the list of instruments
+    webFillHeight: root.webTouchScreen
     readonly property bool webNarrow: root.webCompact && root.width < 600
     //! Upright, the description of the chosen instrument takes a line of its own above the buttons
     readonly property bool webDescriptionAbove: root.webNarrow && pagesStack.currentIndex === 0

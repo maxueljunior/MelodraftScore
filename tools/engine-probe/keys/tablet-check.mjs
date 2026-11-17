@@ -474,6 +474,16 @@ async function flow(name) {
   let L = nsLayout();
   check(label(`New score fits the page, not moved sideways: ${d.nsNarrow ? 'its columns one under the other' : 'two columns'}, Cancel, Next and Done in sight`),
     L?.page === 1 && L.narrow === Boolean(d.nsNarrow) && L.stacked === Boolean(d.nsNarrow) && fits(L) && Boolean(L.next), JSON.stringify(L));
+  // Lote L of docs/TABLET.md: upright on a tablet, the list of instruments shows at least seven rows (30 logical px
+  // each; it showed 4½), "Your score" two to four with its up and down buttons beside it, inside the dialog
+  if (d.nsNarrow && !d.phone) {
+    const rows = L?.instrumentsList ? L.instrumentsList[3] / 30 : 0;
+    const ys = L?.yourScore;
+    check(label('upright, the list of instruments shows at least seven rows, "Your score" two to four, with its arrows'),
+      rows >= 7 && L.onScoreRows >= 2 && L.onScoreRows <= 4 && Boolean(L.up && L.down && ys)
+        && L.up[1] >= ys[1] && L.down[1] + L.down[3] <= ys[1] + ys[3] && ys[1] + ys[3] <= L.dialog[1] + L.dialog[3],
+      `${rows.toFixed(2)} rows; your score ${L?.onScoreRows} rows ${JSON.stringify(ys)}, add ${JSON.stringify(L?.add)} beside the title: ${L?.addBesideTitle}, dialog ${JSON.stringify(L?.dialog)}`);
+  }
   const flute = L?.instrumentRows?.Flute;
   if (flute) await s.tap(await middle(flute), 600);
   if (L?.add) await s.tap(await middle(L.add), 1500);

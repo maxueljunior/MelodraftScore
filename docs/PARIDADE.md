@@ -502,7 +502,9 @@ Estes itens podem não ser possíveis em um navegador, ou não dependem só de c
 
 ## Estado
 
-Atualizado em 2026-11-17, depois do lote K do tablet (`docs/TABLET.md`).
+Atualizado em 2026-11-17, depois do lote L do tablet (`docs/TABLET.md`).
+
+- **Tablet, lote L (2026-11-17, `docs/TABLET.md`; só em tela de toque, no computador com mouse nada muda):** no tablet em pé, a lista de instrumentos do New score e do Add/remove instruments mostra muito mais linhas. Antes mostrava 4½ linhas no New score e 3½ no Add/remove, mesmo no iPad, e escolher entre os 20 a 40 instrumentos de uma família era arrastar de três em três. Agora os dois diálogos usam a altura da página em pé, "Your score" fica só com a altura dos instrumentos escolhidos (de duas a quatro linhas) e o botão de adicionar vai para a linha do título "Your score": no Android, 7,6 linhas no New score e 8,4 no Add/remove; no iPad, 11 e 12. Deitado e no computador, nada mudou (as capturas são iguais às de antes). As verificações `tablet-check` e `instruments-check`, ampliadas para isso, foram paradas por falta de memória no computador e ainda não rodaram.
 
 - **Tablet, lote K (2026-11-17, `docs/TABLET.md`; só em tela de toque, no computador com mouse nada muda):** a pergunta de salvar ao fechar uma partitura (e toda pergunta ou aviso do app) cabe no tablet em pé. Antes, no Android em pé, ela ficava mais larga que a tela e era lida movendo de lado: o texto cortado à direita, Cancel fora da borda e a barra de rolagem por cima dos botões; no iPad em pé, onde cabia, ela era estreitada sem precisar e Cancel saía cortado. Agora, onde cabe (iPad em pé), fica como no MuseScore; onde não cabe (Android em pé), o texto quebra linha ao lado do ícone e Save, Don't save e Cancel dividem a largura numa linha, ou ficam um embaixo do outro quando os nomes são longos (em alemão, por exemplo). Deitado e no computador, nada mudou (as capturas são iguais às de antes). A verificação `keys/dialogs-check.mjs` passou inteira nos quatro tablets, e um toque em Cancel e em Don't save faz o que deve.
 

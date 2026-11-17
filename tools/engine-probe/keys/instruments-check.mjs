@@ -238,6 +238,24 @@ try {
       const wins = await s.windows();
       await s.shot('04-add-instruments');
       check(`${name}: a tap on "Add/remove instruments" opens "${dialogTitle}"`, s.state.added === 1 && hasDialog(wins), JSON.stringify(wins));
+      // Lote L of docs/TABLET.md: upright on a tablet the dialog takes the page's height, the list of instruments shows
+      // at least seven rows (30 logical px each; it showed 3½), "Your score" two to four with its up and down buttons,
+      // and OK and Cancel are inside the dialog and the page (InstrumentsDialog.qml logs "instruments dialog layout:")
+      const logged = s.log.filter((t) => t.includes('instruments dialog layout: ')).at(-1);
+      const L = logged ? JSON.parse(logged.slice(logged.indexOf('{'), logged.lastIndexOf('}') + 1)) : null;
+      writeFileSync(join(outDir, `${name}-dialog-layout.json`), JSON.stringify(L, null, 2));
+      if (L && L.stacked && name !== 'phone') {
+        const rows = L.instrumentsList ? L.instrumentsList[3] / 30 : 0;
+        const [, dy, , dh] = L.dialog ?? [0, 0, 0, 0];
+        const ys = L.yourScore;
+        check(`${name}: upright, the list of instruments shows at least seven rows, "Your score" two to four, with its arrows`,
+          rows >= 7 && L.onScoreRows >= 2 && L.onScoreRows <= 4 && Boolean(L.up && L.down && ys)
+            && L.up[1] >= ys[1] && L.down[1] + L.down[3] <= ys[1] + ys[3],
+          `${rows.toFixed(2)} rows; your score ${L.onScoreRows} rows ${JSON.stringify(ys)}, add ${JSON.stringify(L.add)} beside the title: ${L.addBesideTitle}`);
+        check(`${name}: upright, OK and Cancel inside the dialog, the dialog inside the page`,
+          Boolean(L.buttons) && L.buttons[1] + L.buttons[3] <= dy + dh && top + (dy + dh) * scale <= height + 1,
+          `buttons ${JSON.stringify(L.buttons)}, dialog ${JSON.stringify(L.dialog)}`);
+      }
       await s.page.keyboard.press('Escape');
       await s.page.waitForTimeout(1500);
       check(`${name}: Esc closes it`, !hasDialog(await s.windows()));

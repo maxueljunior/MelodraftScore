@@ -46,6 +46,9 @@ StyledDialogView {
     //! Upright, the description of the chosen instrument goes on a line of its own above OK and Cancel. With a
     //! mouse, or where it fits, the tag's dialog.
     webFitWidth: true
+    //! lote L of docs/TABLET.md: upright on a touch screen it takes the page's height (StyledDialogView.webFillHeight)
+    //! instead of the tag's 500, for the list of instruments
+    webFillHeight: root.webTouchScreen
     readonly property bool webNarrow: root.webCompact && root.width < 600
 
     //! For the touch checks: where the controls are, in the screen's logical px ("instruments dialog layout:")
