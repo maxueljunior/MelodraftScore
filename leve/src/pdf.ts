@@ -82,6 +82,12 @@ function num(x: number): string {
   return r === 0 ? '0' : String(r);
 }
 
+/** A scale or rotation of a matrix, with six decimals: in three, an A4 page's 0.29997 would be 0.3. */
+function factor(x: number): string {
+  const r = Math.round(x * 1e6) / 1e6;
+  return r === 0 ? '0' : String(r);
+}
+
 interface Rgba {
   r: number;
   g: number;
@@ -277,7 +283,7 @@ export async function writePdf(
     const state = states[d.state];
     if (!state) return;
     const t = state.transform.map((v) => v * UNIT);
-    c.push(`q ${num(t[0])} ${num(t[1])} ${num(t[3])} ${num(t[4])} ${num(t[6])} ${num(t[7])} cm`);
+    c.push(`q ${factor(t[0])} ${factor(t[1])} ${factor(t[3])} ${factor(t[4])} ${num(t[6])} ${num(t[7])} cm`);
     for (const item of d.paths ?? []) {
       const ops: string[] = [];
       const els = item.path.elements;

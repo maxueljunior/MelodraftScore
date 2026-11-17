@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -370,3 +370,15 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - `leve_export` segue com duas opções; as do MNX vão como o recuo e dois bits (barras, pausas).
 - Os textos sem tradução no app ("LRC enhanced format", "JSON indent:", "Export rest positions" e as dicas) ficam em inglês no português, como no app. As dicas do MNX, que no app são tooltip, aparecem escritas sob a caixa (o PRODUCT.md pede interface que se explica, e o toque não tem hover); visto em 1600, 820 e 390 px.
 - O nome é o da partitura e a extensão do formato (`triumph.mei`, `.mnx`, `.lrc`); um arquivo por partitura, como o app (as partes vêm com o L7).
+
+## L2g. A página A4 no tamanho certo (2026-11-17)
+
+**Pronto.** Os comandos de desenho guardavam cada número em milésimos inteiros (cortados, não arredondados), também a escala de cada estado: numa página A4 a escala do Qt é 2976/9921 = 0,29997 (a 360 dpi; o achado do L6b dizia 2977, mas o `lrint` dá 2976) e saía 0,299, e tudo o que um estado desenha ficava 0,3% menor (as posições, que vão na translação, já estavam certas). Patch `0010` em `drawdatajson.cpp`: a escala e a rotação (os quatro primeiros números da matriz) vão com todas as casas, ainda vezes 1000; o resto continua igual. O PDF escrevia a matriz com três casas (0,3): agora a escala e a rotação vão com seis (`pdf.ts`). `draw.ts` e `svg.ts` já liam os números como vierem.
+
+**Comparado.** `triumph` e uma cópia dela em A4 (só a página mudada no estilo: 8,26772 × 11,6929 pol.), por `render.mjs` antes e depois: os itens desenhados são os mesmos, só as escalas mudam (A4: 299 para 299,969761 e 299,978619, que são 2976/9921 e 4209/14031, o `setViewport`/`setWindow` de `paint.cpp`, como o app faz). A borda direita das pautas em A4 foi de 2833,48 para 2834,36 px a 360 dpi (a margem do estilo dá 2834,65; o resto é o arredondamento do próprio MuseScore). Em Carta, as escalas de texto também saíam cortadas (342 para 342,857; 239 para 240): 0,02% dos pixels mudam nas páginas 1 e 2. `check-pages.mjs` nas duas: PNG igual ao canvas; SVG e PDF como no L6b (A4 tem mais pixels diferentes no PDF que Carta, igual antes e depois desta mudança: a página vai em pontos inteiros, 595 × 842 para 595,2 × 841,8). Não há página A4 do app real em `tests/fixtures/`: o resultado esperado seguiu o código (`paint.cpp`).
+
+**Medido.** Com `triumph`: 5,98 MB baixados, 205 MB no processo (199 depois da coleta), dentro da variação. Os comandos da página 1 ficam 1% maiores em Carta (313 para 317 KB) e 3% em A4 (313 para 323 KB), em texto, sem compressão; não são baixados.
+
+**Decisões.**
+- Só a escala e a rotação ganham casas: as coordenadas (em 1/1200 polegada) e a translação (em 1/360) cortadas em milésimos erram menos de um milésimo de pixel. Assim o formato continua o do MuseScore e os leitores não mudam.
+

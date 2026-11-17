@@ -1,0 +1,40 @@
+Light version: the draw commands keep the scale and rotation of a state's transform with all their decimals (L2g).
+In whole thousandths an A4 page's scale at 360 dpi (2976/9921 = 0.29997) became 0.299 and the page was drawn
+0.3% smaller on screen and in every export. The other numbers keep the format (whole thousandths), so the JSON
+readers only see more decimals in these four.
+
+diff --git a/src/framework/draw/utils/drawdatajson.cpp b/src/framework/draw/utils/drawdatajson.cpp
+index 8a3df9c3..6938eacc 100644
+--- a/src/framework/draw/utils/drawdatajson.cpp
++++ b/src/framework/draw/utils/drawdatajson.cpp
+@@ -116,10 +116,17 @@ static void fromObj(const JsonObject& obj, Font& font)
+     font.setNoFontMerging(obj.value("no_merging").toBool());
+ }
+ 
++//! The scale and rotation keep all their decimals (times 1000, as the rest): in whole thousandths an A4 page's scale,
++//! 2976/9921 at 360 dpi, would be 0.299 and the page would be drawn 0.3% smaller.
++static double rtod(double v)
++{
++    return v * 1000.0;
++}
++
+ static JsonArray toArr(const Transform& t)
+ {
+-    return JsonArray({ rtoi(t.m11()), rtoi(t.m12()), rtoi(t.m13()),
+-                       rtoi(t.m21()), rtoi(t.m22()), rtoi(t.m23()),
++    return JsonArray({ rtod(t.m11()), rtod(t.m12()), rtoi(t.m13()),
++                       rtod(t.m21()), rtod(t.m22()), rtoi(t.m23()),
+                        rtoi(t.m31()), rtoi(t.m32()), rtoi(t.m33()) });
+ }
+ 
+@@ -129,8 +136,8 @@ static void fromArr(const JsonArray& arr, Transform& t)
+         return;
+     }
+ 
+-    t.setMatrix(itor(arr.at(0).toInt()), itor(arr.at(1).toInt()), itor(arr.at(2).toInt()),
+-                itor(arr.at(3).toInt()), itor(arr.at(4).toInt()), itor(arr.at(5).toInt()),
++    t.setMatrix(arr.at(0).toDouble() / 1000.0, arr.at(1).toDouble() / 1000.0, itor(arr.at(2).toInt()),
++                arr.at(3).toDouble() / 1000.0, arr.at(4).toDouble() / 1000.0, itor(arr.at(5).toInt()),
+                 itor(arr.at(6).toInt()), itor(arr.at(7).toInt()), itor(arr.at(8).toInt()));
+ }
+ 

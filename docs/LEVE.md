@@ -60,9 +60,8 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 **Feitos:** a lista e o que cada um entregou estão em `docs/LEVE-REGISTRO.md`.
 
-*Ordem (revista em 2026-11-17): o L2g e o L4d primeiro; depois exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
+*Ordem (revista em 2026-11-17): o L4d primeiro; depois exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L2g. A4 0,4% menor [Opus]**: os comandos guardam a escala em milésimos (299, não 300,07): `drawdatajson.cpp`.
 - [ ] **L4d. Importadores baixados à parte [Fable]**: os quatro do L4 somam 324 KB ao motor com Brotli (1,82 para 2,14 MB) e vão aumentar com o L4a e o L4b; o código de tocar (L5) soma mais 172 KB, e o L5d mais 50 KB (as tabelas de som), que só servem depois do primeiro Tocar; os exportadores do L6d (MEI, MNX e LRC) mais 102 KB. Decidir como carregar cada importador só quando um arquivo dele é aberto, e o de tocar só ao tocar (módulos WebAssembly separados, ou um segundo motor), sem mudar a partitura que sai.
 - [ ] **L6h. Exportar Braille [Opus]** (`.brf`). `src/braille/internal/braille.cpp` usa o Qt 470 vezes (`QString` 430): trocar pelo `muse::String` num patch, como o LRC no L6d; compilar o liblouis e baixar as tabelas só ao exportar. Conferir com os 54 `_ref.brf` de `src/braille/tests/data`.
 - [ ] **L6g. Vídeo MP4 [Opus]**, que o protótipo exporta (FFmpeg e x264, item 2c3 de `docs/PARIDADE.md`). Baixado só ao exportar; o som pelo caminho do L6c.

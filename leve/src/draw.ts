@@ -33,7 +33,7 @@ export interface DrawState {
   pen: DrawPen;
   brush: DrawBrush;
   font: DrawFont;
-  /** A 3×3 matrix by rows, times 1000. */
+  /** A 3×3 matrix by rows, times 1000; the scale and rotation keep their decimals (299.969761 on an A4 page). */
   transform: number[];
 }
 /** [type, x, y]: 0 move, 1 line, 2 curve (followed by two more points). */
