@@ -63,7 +63,6 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 *Ordem (revista em 2026-11-16): primeiro o que falta da primeira entrega (exportar, baixar menos, tocar, partes), depois o que ficou dos formatos, os acabamentos, e por fim o fechamento com o usuário.*
 
 - [ ] **L5k. O resto do mixer [Opus]**: trocar o som da faixa (baixar os pedaços antes e anunciar as notas ao som novo; caso no `check-sound.mjs`), os efeitos, os medidores (`signalChanges`) e esconder seções.
-- [ ] **L5l. Emudecer o instrumento ocultado [Opus]**, com o painel de Instrumentos: `PlaybackController::onPartChanged` (`muteHiddenInstruments`).
 - [ ] **L6b. Exportar a página desenhada e imprimir [Fable]**: PDF, PNG e SVG a partir dos comandos de desenho, com o texto e as fontes certos, e imprimir. É desenho de base (o Qt fazia isso; aqui não há Qt): decidir como o PDF é escrito, com as fontes embutidas.
 - [ ] **L6c. Exportar áudio [Opus]** (WAV, MP3, OGG, FLAC), reaproveitando o que o protótipo usa: o `MuseAudio.js` do L5 já tem os codificadores (`Playback::saveSoundTrack`; ver `docs/EVIDENCE.md`, "File > Export of audio").
 - [ ] **L6d. Exportar Braille, MEI, MNX e LRC [Opus]**, que estão no diálogo Exportar, desligados. O escritor de MEI fica no módulo que o motor não compila (precisa do `notation`, com Qt); ver os de Braille (`src/braille`), MNX (o mesmo `mnxdom` do L4c) e LRC. Comparar com arquivos exportados pelo app real, se houver em `tests/fixtures/`.
@@ -86,6 +85,7 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 - [ ] **L5e. O som e o cursor contra o app real [Opus]**: as notas e os inícios foram comparados com o MIDI do app real; o som que sai e a posição do cursor só seguiram o código. Quando houver gravações do app real (`MuseScore4.exe -o x.wav`) ou o protótipo rodando, comparar com `tools/engine-probe/compare-audio.mjs` e `compare-cursor.mjs`.
 - [ ] **L5i. Blocos de áudio atrasados num aparelho lento [Opus]**: o L5h não provou "nenhum bloco atrasado" com o processador 4 vezes mais lento: neste Chromium sem tela até um worklet que só escreve uma senoide atrasa (até 61 ms). Medir num aparelho de verdade (`measure-app.mjs --play --blocks`) e ver o primeiro bloco com som (5 a 13 ms; um bloco é 2,9 ms).
 - [ ] **L8. Fechar a primeira entrega (com o usuário):** mostrar ao usuário o que abre, toca e exporta, com as medidas, e perguntar a ordem da próxima fatia (escrever notas, paletas, inspetor e o resto).
+- [ ] **L5l. Emudecer o instrumento ocultado [Opus]**, com o painel de Instrumentos: `PlaybackController::onPartChanged` (`muteHiddenInstruments`).
 - [ ] **L5j. Tocar com uma seleção [Opus]**, quando houver seleção: o laço a partir dela (`toggleLoopPlayback`), as marcas de laço fora da reprodução (`addLoopBoundary` com `SelectedNoteTick`; hoje só tocando), "Tocar a partir da seleção" e o mudo das faixas fora dela (`updateSoloMuteStates`).
 
 ## Decisões tomadas
