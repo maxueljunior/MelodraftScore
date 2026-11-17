@@ -21,9 +21,13 @@
  */
 #include "webdialogfit.h"
 
+#include <QAbstractButton>
 #include <QAbstractItemView>
+#include <QAbstractSpinBox>
 #include <QApplication>
 #include <QBoxLayout>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QElapsedTimer>
@@ -32,17 +36,26 @@
 #include <QGesture>
 #include <QGestureRecognizer>
 #include <QGridLayout>
+#include <QGroupBox>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLayout>
+#include <QLineEdit>
 #include <QListView>
 #include <QMouseEvent>
+#include <QPlainTextEdit>
 #include <QPointer>
+#include <QRadioButton>
+#include <QRegularExpression>
 #include <QResizeEvent>
 #include <QPushButton>
 #include <QScreen>
+#include <QSet>
+#include <QTextDocument>
+#include <QTextEdit>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QScrollPrepareEvent>
@@ -77,6 +90,7 @@ static const char JUST_SHOWN[] = "webDialogFitJustShown";
 static const char FINGER[] = "webDialogFitFinger";
 static const char NARROW[] = "webDialogFitNarrow";
 static const char PAGE_OPEN[] = "webDialogFitPageOpen";
+static const char LIST_ALONE[] = "webDialogFitListAlone";
 static const char ORIENTATION[] = "webDialogFitOrientation";
 static const char ROW_SPLIT[] = "webDialogFitRowSplit";
 static const char PAGE_BAR_NAME[] = "webPageBar";
@@ -84,6 +98,9 @@ static const int EDGE = 2;
 //! narrower than this (logical px, both tablets upright), a list of pages and its page take turns, as in Preferences
 //! (lote C of docs/TABLET.md, PreferencesDialog.qml)
 static const int NARROW_WIDTH = 600;
+//! narrower than this, the Style dialog's list and page take turns (lote J): beside its list a page has less than the
+//! about 400 px the Android tablet upright gives it
+static const int STYLE_ALONE_WIDTH = 720;
 
 //! The page gives the app these on a touch screen only (distr/touchinput.js): the touch scale, or the touch bar
 static bool isTouchScreen()
@@ -744,6 +761,7 @@ static void logLayout(QDialog* dialog)
     entry["dialog"] = QString::fromLatin1(dialog->metaObject()->className());
     entry["name"] = dialog->objectName();
     entry["narrow"] = dialog->property(NARROW).toBool();
+    entry["alone"] = dialog->property(LIST_ALONE).toBool();
     entry["rect"] = globalRect(dialog);
     entry["sideways"] = area->horizontalScrollBar()->maximum();
     entry["upAndDown"] = area->verticalScrollBar()->maximum();
@@ -958,7 +976,7 @@ static void makePageBar(QDialog* dialog, const PageList& p)
     //! a tap on a page opens it, in the narrow layout; a branch (the Master palette's "Symbols") only opens and
     //! closes, as it does, and its children are pages
     auto open = [guard](const QModelIndex& index) {
-        if (!guard || !guard->property(NARROW).toBool() || guard->property(PAGE_OPEN).toBool()) {
+        if (!guard || !guard->property(LIST_ALONE).toBool() || guard->property(PAGE_OPEN).toBool()) {
             return;
         }
         if (index.model() && index.model()->hasChildren(index)) {
@@ -1028,23 +1046,31 @@ static void fitRowsToList(QAbstractItemView* view)
     static_cast<QAbstractItemView*>(list)->doItemsLayout();
 }
 
+static void fitStylePage(QDialog* dialog);
+
 //! The page asks only for its own minimum, not for its preferred size (Style: EditStyle::adjustPagesStackSize) nor
-//! for the largest of every page's minimum (QStackedLayout): where it is narrower, its own scroll areas scroll
+//! for the largest of every page's minimum (QStackedLayout): where it is narrower, its own scroll areas scroll. A Style
+//! page is first laid out for the room it gets (lote J).
+static void applyStackMinimum(QStackedWidget* stack)
+{
+    QWidget* page = stack->currentWidget();
+    if (!page) {
+        return;
+    }
+    if (auto* dialog = qobject_cast<QDialog*>(stack->window())) {
+        fitStylePage(dialog);
+    }
+    QSize least = page->minimumSizeHint().expandedTo(page->minimumSize());
+    //! a width of 0 would give the stack back its layout's minimum
+    least = least.expandedTo(QSize(1, 1));
+    stack->setMinimumSize(least);
+}
+
 static void fitStackToPage(QStackedWidget* stack)
 {
-    auto apply = [stack]() {
-        QWidget* page = stack->currentWidget();
-        if (!page) {
-            return;
-        }
-        QSize least = page->minimumSizeHint().expandedTo(page->minimumSize());
-        //! a width of 0 would give the stack back its layout's minimum
-        least = least.expandedTo(QSize(1, 1));
-        stack->setMinimumSize(least);
-    };
-    apply();
+    applyStackMinimum(stack);
     //! after the dialog's own (connected first)
-    QObject::connect(stack, &QStackedWidget::currentChanged, stack, apply);
+    QObject::connect(stack, &QStackedWidget::currentChanged, stack, [stack]() { applyStackMinimum(stack); });
 }
 
 //! How wide side-by-side panes need to be: their minimums, and the handles between them
@@ -1274,6 +1300,14 @@ public:
     int rows = 0;
     int cols = 0;
     int perRow = 0;
+
+    //! Lote J (the Style dialog's pages): the columns where a block of label/field columns begins, how many blocks are
+    //! side by side now, and whether the labels are above their fields
+    QList<int> starts;
+    int placedPerRow = 0;
+    bool labelsAbove = false;
+    //! every cell one under the other (a grid of group boxes side by side: Tuplets)
+    bool column = false;
 };
 }
 
@@ -1558,12 +1592,968 @@ static void pinButtonRow(QDialog* dialog)
     }
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Lote J of docs/TABLET.md: the Style dialog's pages laid out for the width they get on a touch screen, where they are
+// wider than it. In this order, each step only where what it changes is still too wide: rows of group boxes (or of
+// columns of fields) one above the other, a grid's blocks of label/field columns under each other, and a grid of group
+// boxes in one column; long texts (labels, check boxes, radio buttons) in up to four lines; a grid's labels above their
+// fields, and a row's closing label under it; and, last, wide combo boxes, text fields and fixed gaps narrower (and a
+// fifth line). The form of the tag (editstyle.ui) is not rewritten: these are its own widgets and
+// layouts, moved; and each change is undone when the page gets more room (the tablet turned).
+
+namespace {
+enum class FitStep {
+    Structure,
+    Texts,
+    LabelsAbove,
+    Fields,
+};
+
+//! The page being laid out, whether a change since the sizes were last measured again, and how many lines a text may
+//! take in this step
+struct StyleFit {
+    QWidget* page = nullptr;
+    bool dirty = false;
+    int maxLines = 4;
+};
+StyleFit s_styleFit;
+
+//! A row's items as editstyle.ui made it, before a label at its end went under the rest (Dynamics & hairpins: "Voices
+//! 1 & 3 above staff, …" beside the position)
+class RowItems : public QObject
+{
+public:
+    explicit RowItems(QObject* parent)
+        : QObject(parent) {}
+
+    QList<QLayoutItem*> items;
+    QLayout* first = nullptr;
+    QLayout* second = nullptr;
+};
+
+struct SpacerSize {
+    QSize size;
+    QSizePolicy::Policy horizontal = QSizePolicy::Minimum;
+    QSizePolicy::Policy vertical = QSizePolicy::Minimum;
+    const QObject* page = nullptr;
+};
+//! The spacers made narrower, with their sizes as editstyle.ui made them
+QHash<QSpacerItem*, SpacerSize> s_spacers;
+}
+
+static const char ROW_ITEMS[] = "webRowItems";
+static const char ORIGINAL_MIN_HEIGHT[] = "webOriginalMinHeight";
+
+static const char FIT_ROOM[] = "webStyleFitRoom";
+static const char ORIGINAL_TEXT[] = "webOriginalText";
+static const char BROKEN_TEXT[] = "webBrokenText";
+static const char ORIGINAL_DIRECTION[] = "webOriginalDirection";
+static const char ORIGINAL_MIN_WIDTH[] = "webOriginalMinWidth";
+static const char ORIGINAL_ADJUST[] = "webOriginalAdjust";
+static const char ORIGINAL_CONTENTS[] = "webOriginalContentsLength";
+//! a text in more lines than this is left to the next step (its label above its field)
+static const int MAX_LINES = 4;
+//! a text field or a combo box is not made narrower than this (logical px)
+static const int LEAST_FIELD = 64;
+
+//! Every layout and widget of the page measured again: a layout keeps its sizes (QBoxLayout, QGridLayout) and a widget
+//! item its widget's (QWidgetItemV2) until told, which a change deep in the page does only for its own parent
+static void refreshSizes(QWidget* root)
+{
+    for (QLayout* layout : root->findChildren<QLayout*>()) {
+        layout->invalidate();
+    }
+    for (QWidget* widget : root->findChildren<QWidget*>()) {
+        widget->updateGeometry();
+    }
+    root->updateGeometry();
+}
+
+static void changed()
+{
+    s_styleFit.dirty = true;
+}
+
+static void measureReady()
+{
+    if (s_styleFit.dirty && s_styleFit.page) {
+        refreshSizes(s_styleFit.page);
+        s_styleFit.dirty = false;
+    }
+}
+
+//! A grid of the page with its cells as editstyle.ui made them, and where its blocks of columns begin: a column with
+//! labels (two or more) after a column with neither labels nor fields (a spacer, the reset buttons), where the first
+//! column has labels too (System: "Bracket thickness: … ↺ ⟷ | Brace thickness: … ↺ ⟷")
+static GridCells* styleCellsOf(QGridLayout* grid)
+{
+    if (GridCells* cells = gridCellsOf(grid)) {
+        return cells;
+    }
+    auto* cells = new GridCells(grid);
+    grid->setProperty(GRID_CELLS, QVariant::fromValue(static_cast<QObject*>(cells)));
+
+    QList<int> labels(cells->cols, 0);
+    QList<int> fields(cells->cols, 0);
+    for (const GridCells::Cell& cell : std::as_const(cells->cells)) {
+        if (cell.colSpan != 1) {
+            continue;
+        }
+        if (QWidget* widget = cell.item->widget()) {
+            if (qobject_cast<QLabel*>(widget)) {
+                ++labels[cell.col];
+            } else if (!qobject_cast<QToolButton*>(widget)) {
+                ++fields[cell.col];
+            }
+        } else if (cell.item->layout()) {
+            ++fields[cell.col];
+        }
+    }
+    cells->starts = { 0 };
+    if (cells->cols > 0 && labels.at(0) >= 2) {
+        for (int c = 1; c < cells->cols; ++c) {
+            if (labels.at(c) >= 2 && labels.at(c - 1) == 0 && fields.at(c - 1) == 0) {
+                cells->starts.append(c);
+            }
+        }
+    }
+    cells->placedPerRow = int(cells->starts.size());
+    return cells;
+}
+
+//! The grid's blocks, `perRow` side by side and the next ones under them. A row with a cell across blocks (Ottavas' lines)
+//! stays a row of its own between the blocks' rows above and below it. With `labelsAbove`, a row beginning with a label
+//! becomes two: the label across the grid, then the rest of the row.
+static void placeStyleCells(QGridLayout* grid, GridCells* cells, int perRow, bool labelsAbove)
+{
+    const QList<int>& starts = cells->starts;
+    const int blocks = int(starts.size());
+    perRow = std::clamp(perRow, 1, blocks);
+    if (cells->placedPerRow == perRow && cells->labelsAbove == labelsAbove && !cells->column) {
+        return;
+    }
+
+    auto blockOf = [&starts](int col) {
+        int block = 0;
+        for (int i = 0; i < starts.size(); ++i) {
+            if (col >= starts.at(i)) {
+                block = i;
+            }
+        }
+        return block;
+    };
+    auto blockEnd = [&starts, cells](int block) { return block + 1 < starts.size() ? starts.at(block + 1) : cells->cols; };
+
+    QList<int> slotWidth(perRow, 0);
+    for (int b = 0; b < blocks; ++b) {
+        slotWidth[b % perRow] = std::max(slotWidth.at(b % perRow), blockEnd(b) - starts.at(b));
+    }
+    QList<int> slotAt(perRow, 0);
+    for (int k = 1; k < perRow; ++k) {
+        slotAt[k] = slotAt.at(k - 1) + slotWidth.at(k - 1);
+    }
+    const int width = std::max(1, slotAt.last() + slotWidth.last());
+    const int groups = (blocks + perRow - 1) / perRow;
+
+    QSet<int> acrossRows;
+    for (const GridCells::Cell& cell : std::as_const(cells->cells)) {
+        if (blockOf(cell.col) != blockOf(cell.col + cell.colSpan - 1)) {
+            for (int r = cell.row; r < cell.row + cell.rowSpan; ++r) {
+                acrossRows.insert(r);
+            }
+        }
+    }
+    //! the new row of each row, for each group of blocks side by side
+    QList<QList<int> > rowOf(groups, QList<int>(cells->rows, 0));
+    int next = 0;
+    for (int r = 0; r < cells->rows;) {
+        if (acrossRows.contains(r)) {
+            for (int g = 0; g < groups; ++g) {
+                rowOf[g][r] = next;
+            }
+            ++next;
+            ++r;
+            continue;
+        }
+        int end = r;
+        while (end < cells->rows && !acrossRows.contains(end)) {
+            ++end;
+        }
+        for (int g = 0; g < groups; ++g) {
+            for (int rr = r; rr < end; ++rr) {
+                rowOf[g][rr] = next++;
+            }
+        }
+        r = end;
+    }
+
+    struct Placed {
+        QLayoutItem* item = nullptr;
+        int row = 0;
+        int col = 0;
+        int rowSpan = 1;
+        int colSpan = 1;
+        bool label = false;
+    };
+    QList<Placed> placed;
+    for (const GridCells::Cell& cell : std::as_const(cells->cells)) {
+        const int block = blockOf(cell.col);
+        const bool across = block != blockOf(cell.col + cell.colSpan - 1);
+        Placed p;
+        p.item = cell.item;
+        p.col = cell.col - starts.at(block) + slotAt.at(block % perRow);
+        p.row = rowOf.at(across ? 0 : block / perRow).at(cell.row);
+        p.rowSpan = cell.rowSpan;
+        p.colSpan = std::max(1, std::min(cell.colSpan, width - p.col));
+        QWidget* widget = cell.item->widget();
+        p.label = cell.colSpan == 1 && cell.rowSpan == 1
+                  && (qobject_cast<QLabel*>(widget) || qobject_cast<QCheckBox*>(widget) || qobject_cast<QRadioButton*>(widget));
+        placed.append(p);
+    }
+
+    if (labelsAbove) {
+        //! a row's fields: neither a label, a check box, a radio button nor a reset button (Rests: "Fixed, based on
+        //! time signature of:" and its field)
+        auto isField = [](const Placed& p) {
+            if (p.item->spacerItem() || p.label) {
+                return false;
+            }
+            QWidget* widget = p.item->widget();
+            return !widget || !qobject_cast<QToolButton*>(widget);
+        };
+        QHash<int, int> inRow;
+        QSet<int> withField;
+        QHash<int, int> nextCol;
+        for (const Placed& p : std::as_const(placed)) {
+            if (p.item->spacerItem()) {
+                continue;
+            }
+            ++inRow[p.row];
+            if (isField(p)) {
+                withField.insert(p.row);
+            }
+            if (p.col > 0) {
+                nextCol[p.row] = nextCol.contains(p.row) ? std::min(nextCol.value(p.row), p.col) : p.col;
+            }
+        }
+        QSet<int> split;
+        for (const Placed& p : std::as_const(placed)) {
+            const bool isLabel = qobject_cast<QLabel*>(p.item->widget());
+            if (p.label && p.col == 0 && (isLabel ? inRow.value(p.row) > 1 : withField.contains(p.row))) {
+                split.insert(p.row);
+            }
+        }
+        //! a label, a check box or a radio button with no field beside it as wide as the row lets it (to its reset
+        //! button, or the whole row), so that the first column is no wider than the labels' fields need
+        for (Placed& p : placed) {
+            if (p.label && p.col == 0 && !split.contains(p.row)) {
+                p.colSpan = std::max(1, nextCol.value(p.row, width));
+            }
+        }
+        QList<int> splitRows(split.begin(), split.end());
+        std::sort(splitRows.begin(), splitRows.end());
+        for (Placed& p : placed) {
+            const int before = int(std::lower_bound(splitRows.begin(), splitRows.end(), p.row) - splitRows.begin());
+            if (!split.contains(p.row)) {
+                p.row += before;
+            } else if (p.label && p.col == 0) {
+                p.row += before;
+                p.colSpan = width;
+            } else {
+                p.row += before + 1;
+            }
+        }
+    }
+
+    while (grid->count() > 0) {
+        grid->takeAt(0);
+    }
+    for (const Placed& p : std::as_const(placed)) {
+        if (QLayout* layout = p.item->layout()) {
+            grid->addLayout(layout, p.row, p.col, p.rowSpan, p.colSpan);
+        } else {
+            grid->addItem(p.item, p.row, p.col, p.rowSpan, p.colSpan);
+        }
+    }
+    grid->invalidate();
+    cells->placedPerRow = perRow;
+    cells->labelsAbove = labelsAbove;
+    cells->column = false;
+    changed();
+}
+
+//! Labels above their fields: in a grid whose blocks are one under the other, with two labels or more beginning its rows
+//! (not a table's one heading: Tablature's "Common")
+static bool canPutLabelsAbove(const GridCells* cells)
+{
+    if (cells->placedPerRow != 1 || cells->column) {
+        return false;
+    }
+    int labels = 0;
+    for (const GridCells::Cell& cell : std::as_const(cells->cells)) {
+        if (cell.colSpan == 1 && cell.rowSpan == 1 && cells->starts.contains(cell.col) && qobject_cast<QLabel*>(cell.item->widget())) {
+            ++labels;
+        }
+    }
+    return labels >= 2;
+}
+
+static bool isBlock(QLayoutItem* item);
+
+//! A grid of group boxes side by side (Tuplets: "Properties" | "Brackets"), where every cell is a block
+static bool isGridOfBlocks(const GridCells* cells)
+{
+    QHash<int, int> inRow;
+    for (const GridCells::Cell& cell : std::as_const(cells->cells)) {
+        if (cell.item->spacerItem() || cell.item->isEmpty()) {
+            continue;
+        }
+        if (!isBlock(cell.item)) {
+            return false;
+        }
+        ++inRow[cell.row];
+    }
+    for (const int n : std::as_const(inRow)) {
+        if (n >= 2) {
+            return true;
+        }
+    }
+    return false;
+}
+
+//! Every cell of the grid one under the other, in the order of its rows and then its columns
+static void placeAsColumn(QGridLayout* grid, GridCells* cells)
+{
+    if (cells->column) {
+        return;
+    }
+    QList<GridCells::Cell> order = cells->cells;
+    std::stable_sort(order.begin(), order.end(), [](const GridCells::Cell& a, const GridCells::Cell& b) {
+        return a.row != b.row ? a.row < b.row : a.col < b.col;
+    });
+    while (grid->count() > 0) {
+        grid->takeAt(0);
+    }
+    int row = 0;
+    for (const GridCells::Cell& cell : std::as_const(order)) {
+        if (QLayout* layout = cell.item->layout()) {
+            grid->addLayout(layout, row++, 0);
+        } else {
+            grid->addItem(cell.item, row++, 0);
+        }
+    }
+    grid->invalidate();
+    cells->column = true;
+    changed();
+}
+
+//! In a row still too wide, a label at its end (after it only spacers and reset buttons) under the rest of the row
+static bool putEndLabelUnder(QBoxLayout* box)
+{
+    if (box->property(ROW_ITEMS).isValid()) {
+        return false;
+    }
+    int at = -1;
+    int widest = 0;
+    for (int i = 1; i < box->count(); ++i) {
+        QLayoutItem* item = box->itemAt(i);
+        if (item->spacerItem() || item->isEmpty()) {
+            continue;
+        }
+        auto* label = qobject_cast<QLabel*>(item->widget());
+        if (label && !label->text().isEmpty() && label->sizeHint().width() > widest) {
+            at = i;
+            widest = label->sizeHint().width();
+        } else if (!qobject_cast<QToolButton*>(item->widget())) {
+            //! a field after it: the label is that field's
+            at = -1;
+            widest = 0;
+        }
+    }
+    if (at <= 0) {
+        return false;
+    }
+
+    auto* saved = new RowItems(box);
+    while (box->count() > 0) {
+        saved->items.append(box->takeAt(0));
+    }
+    auto* first = new QHBoxLayout();
+    auto* second = new QHBoxLayout();
+    for (QBoxLayout* part : { static_cast<QBoxLayout*>(first), static_cast<QBoxLayout*>(second) }) {
+        part->setContentsMargins(0, 0, 0, 0);
+        part->setSpacing(box->spacing());
+    }
+    for (int i = 0; i < saved->items.size(); ++i) {
+        QBoxLayout* part = i == at ? second : first;
+        if (QLayout* layout = saved->items.at(i)->layout()) {
+            part->addLayout(layout);
+        } else {
+            part->addItem(saved->items.at(i));
+        }
+    }
+    box->addLayout(first);
+    box->addLayout(second);
+    saved->first = first;
+    saved->second = second;
+    box->setProperty(ROW_ITEMS, QVariant::fromValue(static_cast<QObject*>(saved)));
+    if (!box->property(ORIGINAL_DIRECTION).isValid()) {
+        box->setProperty(ORIGINAL_DIRECTION, int(box->direction()));
+    }
+    box->setDirection(QBoxLayout::TopToBottom);
+    changed();
+    return true;
+}
+
+//! The spacers of a row or grid still too wide that keep a width of their own (a table's gaps: Tablature) made 0 wide
+static void narrowSpacers(QLayout* layout)
+{
+    for (int i = 0; i < layout->count(); ++i) {
+        QSpacerItem* spacer = layout->itemAt(i)->spacerItem();
+        if (!spacer || spacer->minimumSize().width() <= 0 || s_spacers.contains(spacer)) {
+            continue;
+        }
+        const QSizePolicy policy = spacer->sizePolicy();
+        s_spacers.insert(spacer, { spacer->sizeHint(), policy.horizontalPolicy(), policy.verticalPolicy(), s_styleFit.page });
+        spacer->changeSize(0, spacer->sizeHint().height(), QSizePolicy::Minimum, policy.verticalPolicy());
+        changed();
+    }
+    layout->invalidate();
+}
+
+static QString withoutMnemonics(QString text)
+{
+    text.replace(QLatin1String("&&"), QString(QChar(0x1)));
+    text.remove(QLatin1Char('&'));
+    text.replace(QChar(0x1), QLatin1Char('&'));
+    return text;
+}
+
+static int widestLine(const QString& text, const QFontMetrics& fm, bool mnemonics)
+{
+    int widest = 0;
+    for (const QString& line : text.split(QLatin1Char('\n'))) {
+        widest = std::max(widest, fm.horizontalAdvance(mnemonics ? withoutMnemonics(line) : line));
+    }
+    return widest;
+}
+
+//! The text in lines no wider than `limit`, broken between words; empty where a word is wider, or where it would take
+//! more than MAX_LINES
+static QString wrapped(const QString& text, const QFontMetrics& fm, int limit, bool mnemonics)
+{
+    auto width = [&fm, mnemonics](const QString& s) { return fm.horizontalAdvance(mnemonics ? withoutMnemonics(s) : s); };
+    const QStringList words = text.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+    QStringList lines;
+    QString line;
+    for (const QString& word : words) {
+        if (width(word) > limit) {
+            return {};
+        }
+        const QString longer = line.isEmpty() ? word : line + QLatin1Char(' ') + word;
+        if (!line.isEmpty() && width(longer) > limit) {
+            lines.append(line);
+            line = word;
+        } else {
+            line = longer;
+        }
+    }
+    if (!line.isEmpty()) {
+        lines.append(line);
+    }
+    if (lines.isEmpty() || lines.size() > s_styleFit.maxLines) {
+        return {};
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+
+//! A check box's, a radio button's or a label's text in lines that fit `room`, from its own text (the one before this
+//! broke it, or one the dialog set since); back in one line where it fits
+static void fitText(QWidget* widget, int room)
+{
+    auto* button = qobject_cast<QAbstractButton*>(widget);
+    auto* label = qobject_cast<QLabel*>(widget);
+    if (label && (label->wordWrap() || label->textFormat() == Qt::RichText || Qt::mightBeRichText(label->text()))) {
+        return;
+    }
+    const QString now = button ? button->text() : (label ? label->text() : QString());
+    if (now.isEmpty()) {
+        return;
+    }
+    const QString original = widget->property(ORIGINAL_TEXT).isValid() && widget->property(BROKEN_TEXT).toString() == now
+                             ? widget->property(ORIGINAL_TEXT).toString() : now;
+    const bool mnemonics = button || (label && label->buddy());
+    const QFontMetrics fm = widget->fontMetrics();
+    const int limit = room - (widget->sizeHint().width() - widestLine(now, fm, mnemonics));
+
+    QString text = original;
+    if (widestLine(original, fm, mnemonics) > limit) {
+        const QString lines = wrapped(original, fm, limit, mnemonics);
+        if (!lines.isEmpty()) {
+            text = lines;
+        }
+    }
+    if (text == now) {
+        return;
+    }
+    widget->setProperty(ORIGINAL_TEXT, original);
+    widget->setProperty(BROKEN_TEXT, text);
+    if (button) {
+        button->setText(text);
+        //! as high as its lines: the app's style gives a check box one line's height (30 logical px on a touch
+        //! screen, WebTouchTargets), and a third line was cut
+        if (!widget->property(ORIGINAL_MIN_HEIGHT).isValid()) {
+            widget->setProperty(ORIGINAL_MIN_HEIGHT, widget->minimumHeight());
+        }
+        const int lines = int(text.count(QLatin1Char('\n'))) + 1;
+        widget->setMinimumHeight(std::max(widget->property(ORIGINAL_MIN_HEIGHT).toInt(), lines * fm.lineSpacing() + 6));
+    } else {
+        label->setText(text);
+    }
+    changed();
+}
+
+//! A combo box narrower (its current choice cut with an ellipsis; its list still as wide as its choices)
+static void fitCombo(QComboBox* combo, int room)
+{
+    if (combo->minimumSizeHint().width() <= room || combo->minimumWidth() > 0) {
+        return;
+    }
+    const int chars = std::max(4, (std::max(LEAST_FIELD, room) - 40) / std::max(1, combo->fontMetrics().averageCharWidth()));
+    if (combo->property(ORIGINAL_ADJUST).isValid() && chars >= combo->minimumContentsLength()) {
+        return;
+    }
+    if (!combo->property(ORIGINAL_ADJUST).isValid()) {
+        combo->setProperty(ORIGINAL_ADJUST, int(combo->sizeAdjustPolicy()));
+        combo->setProperty(ORIGINAL_CONTENTS, combo->minimumContentsLength());
+    }
+    combo->setMinimumContentsLength(chars);
+    combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    changed();
+}
+
+//! A text field the form made at least so wide (Header & footer: 200 each, three side by side) narrower
+static void fitField(QWidget* field, int room)
+{
+    const int least = field->minimumWidth();
+    if (least <= room || least <= LEAST_FIELD) {
+        return;
+    }
+    if (!field->property(ORIGINAL_MIN_WIDTH).isValid()) {
+        field->setProperty(ORIGINAL_MIN_WIDTH, least);
+    }
+    field->setMinimumWidth(std::max(LEAST_FIELD, room));
+    changed();
+}
+
+//! A row of these goes one above the other where too wide: group boxes, plain containers, columns and grids
+static bool isBlock(QLayoutItem* item)
+{
+    if (item->isEmpty()) {
+        return false;
+    }
+    if (QLayout* layout = item->layout()) {
+        if (qobject_cast<QGridLayout*>(layout)) {
+            return true;
+        }
+        auto* box = qobject_cast<QBoxLayout*>(layout);
+        return box && (box->direction() == QBoxLayout::TopToBottom || box->direction() == QBoxLayout::BottomToTop) && box->count() > 1;
+    }
+    QWidget* widget = item->widget();
+    return widget && (qobject_cast<QGroupBox*>(widget) || (widget->layout() && widget->metaObject() == &QWidget::staticMetaObject));
+}
+
+static void fitLayout(QLayout* layout, int room, FitStep step);
+
+static void fitWidget(QWidget* widget, int room, FitStep step)
+{
+    if (widget->isHidden() || widget->isWindow()) {
+        return;
+    }
+    if (auto* area = qobject_cast<QScrollArea*>(widget)) {
+        QWidget* content = area->widget();
+        if (content && content->layout() && area->widgetResizable()) {
+            const int bar = area->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, area);
+            const QMargins m = content->contentsMargins();
+            fitLayout(content->layout(), room - 2 * area->frameWidth() - bar - m.left() - m.right(), step);
+        }
+        return;
+    }
+    if (qobject_cast<QTextEdit*>(widget) || qobject_cast<QPlainTextEdit*>(widget) || qobject_cast<QLineEdit*>(widget)) {
+        if (step == FitStep::Fields) {
+            fitField(widget, room);
+        }
+        return;
+    }
+    if (qobject_cast<QAbstractScrollArea*>(widget)) {
+        return;
+    }
+    if (auto* combo = qobject_cast<QComboBox*>(widget)) {
+        if (step == FitStep::Fields) {
+            fitCombo(combo, room);
+        }
+        return;
+    }
+    if (qobject_cast<QCheckBox*>(widget) || qobject_cast<QRadioButton*>(widget) || qobject_cast<QLabel*>(widget)) {
+        if (step == FitStep::Texts) {
+            fitText(widget, room);
+        }
+        return;
+    }
+    //! panes side by side in the page (Text styles: the list of styles and the style's fields): each one gets the room
+    //! the others leave it, as wide as they are now
+    if (auto* splitter = qobject_cast<QSplitter*>(widget)) {
+        const bool across = splitter->orientation() == Qt::Horizontal;
+        QList<QWidget*> panes;
+        int taken = 0;
+        for (int i = 0; i < splitter->count(); ++i) {
+            QWidget* pane = splitter->widget(i);
+            if (pane->isHidden()) {
+                continue;
+            }
+            if (!panes.isEmpty()) {
+                taken += splitter->handleWidth();
+            }
+            panes.append(pane);
+            taken += std::max({ pane->width(), pane->minimumWidth(), pane->minimumSizeHint().width() });
+        }
+        for (QWidget* pane : std::as_const(panes)) {
+            const int own = std::max({ pane->width(), pane->minimumWidth(), pane->minimumSizeHint().width() });
+            fitWidget(pane, across ? room - (taken - own) : room, step);
+        }
+        return;
+    }
+    if (QLayout* layout = widget->layout()) {
+        const QMargins m = widget->contentsMargins();
+        fitLayout(layout, room - m.left() - m.right(), step);
+    }
+}
+
+static void fitItem(QLayoutItem* item, int room, FitStep step)
+{
+    if (item->isEmpty()) {
+        return;
+    }
+    if (QLayout* layout = item->layout()) {
+        fitLayout(layout, room, step);
+    } else if (QWidget* widget = item->widget()) {
+        fitWidget(widget, room, step);
+    }
+}
+
+//! Each cell gets the room the other columns leave it
+static void fitGridCells(QGridLayout* grid, int inner, FitStep step)
+{
+    measureReady();
+    const int cols = grid->columnCount();
+    QList<int> colLeast(cols, 0);
+    for (int i = 0; i < grid->count(); ++i) {
+        int r = 0;
+        int c = 0;
+        int rs = 0;
+        int cs = 0;
+        grid->getItemPosition(i, &r, &c, &rs, &cs);
+        if (cs == 1 && c < cols && !grid->itemAt(i)->isEmpty()) {
+            colLeast[c] = std::max(colLeast.at(c), grid->itemAt(i)->minimumSize().width());
+        }
+    }
+    const int spacing = std::max(0, grid->horizontalSpacing());
+    QList<std::pair<QLayoutItem*, int> > rooms;
+    for (int i = 0; i < grid->count(); ++i) {
+        int r = 0;
+        int c = 0;
+        int rs = 0;
+        int cs = 0;
+        grid->getItemPosition(i, &r, &c, &rs, &cs);
+        int others = 0;
+        for (int k = 0; k < cols; ++k) {
+            if ((k < c || k >= c + cs) && colLeast.at(k) > 0) {
+                others += colLeast.at(k) + spacing;
+            }
+        }
+        rooms.append({ grid->itemAt(i), inner - others });
+    }
+    for (const auto& item : std::as_const(rooms)) {
+        fitItem(item.first, item.second, step);
+    }
+}
+
+static void fitLayout(QLayout* layout, int room, FitStep step)
+{
+    measureReady();
+    const QMargins m = layout->contentsMargins();
+    const int inner = room - m.left() - m.right();
+
+    if (auto* grid = qobject_cast<QGridLayout*>(layout)) {
+        GridCells* cells = styleCellsOf(grid);
+        if (step == FitStep::Structure && cells->starts.size() > 1) {
+            int perRow = int(cells->starts.size());
+            for (; perRow > 1; --perRow) {
+                placeStyleCells(grid, cells, perRow, false);
+                measureReady();
+                if (grid->minimumSize().width() <= room) {
+                    break;
+                }
+            }
+            placeStyleCells(grid, cells, perRow, false);
+        }
+        if (step == FitStep::Structure && cells->starts.size() == 1 && grid->minimumSize().width() > room && isGridOfBlocks(cells)) {
+            placeAsColumn(grid, cells);
+            measureReady();
+        }
+        if (step == FitStep::LabelsAbove && !cells->labelsAbove && grid->minimumSize().width() > room && canPutLabelsAbove(cells)) {
+            placeStyleCells(grid, cells, cells->placedPerRow, true);
+        }
+        if (step == FitStep::Fields && grid->minimumSize().width() > room) {
+            narrowSpacers(grid);
+        }
+        fitGridCells(grid, inner, step);
+        return;
+    }
+
+    auto* box = qobject_cast<QBoxLayout*>(layout);
+    if (!box) {
+        return;
+    }
+    bool across = box->direction() == QBoxLayout::LeftToRight || box->direction() == QBoxLayout::RightToLeft;
+    if (step == FitStep::Structure && across && box->minimumSize().width() > room) {
+        int blocks = 0;
+        for (int i = 0; i < box->count(); ++i) {
+            blocks += isBlock(box->itemAt(i)) ? 1 : 0;
+        }
+        if (blocks >= 2) {
+            if (!box->property(ORIGINAL_DIRECTION).isValid()) {
+                box->setProperty(ORIGINAL_DIRECTION, int(box->direction()));
+            }
+            box->setDirection(QBoxLayout::TopToBottom);
+            changed();
+            measureReady();
+            across = false;
+        }
+    }
+    if (step == FitStep::LabelsAbove && across && box->minimumSize().width() > room && putEndLabelUnder(box)) {
+        measureReady();
+        across = false;
+    }
+    if (step == FitStep::Fields && across && box->minimumSize().width() > room) {
+        narrowSpacers(box);
+        measureReady();
+    }
+
+    QList<int> least;
+    int total = 0;
+    int shown = 0;
+    for (int i = 0; i < box->count(); ++i) {
+        QLayoutItem* item = box->itemAt(i);
+        const int w = item->isEmpty() ? 0 : item->minimumSize().width();
+        least.append(w);
+        total += w;
+        shown += item->isEmpty() ? 0 : 1;
+    }
+    const int spacing = std::max(0, box->spacing());
+    QList<std::pair<QLayoutItem*, int> > rooms;
+    for (int i = 0; i < box->count(); ++i) {
+        const int itemRoom = across ? inner - (total - least.at(i)) - spacing * std::max(0, shown - 1) : inner;
+        rooms.append({ box->itemAt(i), itemRoom });
+    }
+    for (const auto& item : std::as_const(rooms)) {
+        fitItem(item.first, item.second, step);
+    }
+}
+
+//! Every change of fitLayout undone: the page as editstyle.ui made it
+static void restorePage(QWidget* page)
+{
+    //! the rows split first: their two parts are deleted, so the layouts are listed again after
+    for (QBoxLayout* box : page->findChildren<QBoxLayout*>()) {
+        auto* saved = static_cast<RowItems*>(box->property(ROW_ITEMS).value<QObject*>());
+        if (!saved) {
+            continue;
+        }
+        while (box->count() > 0) {
+            box->takeAt(0);
+        }
+        for (QLayout* part : { saved->first, saved->second }) {
+            while (part->count() > 0) {
+                part->takeAt(0);
+            }
+            delete part;
+        }
+        for (QLayoutItem* item : std::as_const(saved->items)) {
+            if (QLayout* layout = item->layout()) {
+                box->addLayout(layout);
+            } else {
+                box->addItem(item);
+            }
+        }
+        box->setProperty(ROW_ITEMS, QVariant());
+        delete saved;
+    }
+    for (QLayout* layout : page->findChildren<QLayout*>()) {
+        for (int i = 0; i < layout->count(); ++i) {
+            QSpacerItem* spacer = layout->itemAt(i)->spacerItem();
+            if (spacer && s_spacers.contains(spacer)) {
+                const SpacerSize size = s_spacers.take(spacer);
+                spacer->changeSize(size.size.width(), size.size.height(), size.horizontal, size.vertical);
+                layout->invalidate();
+            }
+        }
+    }
+
+    for (QWidget* widget : page->findChildren<QWidget*>()) {
+        if (widget->property(ORIGINAL_MIN_HEIGHT).isValid()) {
+            widget->setMinimumHeight(widget->property(ORIGINAL_MIN_HEIGHT).toInt());
+            widget->setProperty(ORIGINAL_MIN_HEIGHT, QVariant());
+        }
+        if (widget->property(ORIGINAL_TEXT).isValid()) {
+            const QString broken = widget->property(BROKEN_TEXT).toString();
+            const QString original = widget->property(ORIGINAL_TEXT).toString();
+            if (auto* button = qobject_cast<QAbstractButton*>(widget); button && button->text() == broken) {
+                button->setText(original);
+            } else if (auto* label = qobject_cast<QLabel*>(widget); label && label->text() == broken) {
+                label->setText(original);
+            }
+            widget->setProperty(ORIGINAL_TEXT, QVariant());
+            widget->setProperty(BROKEN_TEXT, QVariant());
+        }
+        if (widget->property(ORIGINAL_MIN_WIDTH).isValid()) {
+            widget->setMinimumWidth(widget->property(ORIGINAL_MIN_WIDTH).toInt());
+            widget->setProperty(ORIGINAL_MIN_WIDTH, QVariant());
+        }
+        if (auto* combo = qobject_cast<QComboBox*>(widget); combo && combo->property(ORIGINAL_ADJUST).isValid()) {
+            combo->setMinimumContentsLength(combo->property(ORIGINAL_CONTENTS).toInt());
+            combo->setSizeAdjustPolicy(QComboBox::SizeAdjustPolicy(combo->property(ORIGINAL_ADJUST).toInt()));
+            combo->setProperty(ORIGINAL_ADJUST, QVariant());
+            combo->setProperty(ORIGINAL_CONTENTS, QVariant());
+        }
+    }
+    for (QLayout* layout : page->findChildren<QLayout*>()) {
+        if (layout->property(ORIGINAL_DIRECTION).isValid()) {
+            if (auto* box = qobject_cast<QBoxLayout*>(layout)) {
+                box->setDirection(QBoxLayout::Direction(layout->property(ORIGINAL_DIRECTION).toInt()));
+            }
+            layout->setProperty(ORIGINAL_DIRECTION, QVariant());
+        }
+        if (auto* grid = qobject_cast<QGridLayout*>(layout)) {
+            if (GridCells* cells = gridCellsOf(grid); cells && !cells->starts.isEmpty()) {
+                placeStyleCells(grid, cells, int(cells->starts.size()), false);
+            }
+        }
+    }
+}
+
+//! The width the Style dialog's page gets: the dialog's content, less the margins around the list and the page, and,
+//! where the list is beside the page (not narrow), the list
+static int stylePageRoom(QDialog* dialog, const PageList& p)
+{
+    QScrollArea* area = scrollAreaOf(dialog);
+    QWidget* content = area ? area->widget() : nullptr;
+    if (!content || !content->layout()) {
+        return 0;
+    }
+    const int bar = area->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, area);
+    int room = dialog->width() - 2 * area->frameWidth() - bar;
+    int index = -1;
+    if (QLayout* holding = layoutHolding(content->layout(), p.splitter, &index)) {
+        room -= holding->contentsMargins().left() + holding->contentsMargins().right() + widthAround(holding, content);
+    }
+    if (!dialog->property(LIST_ALONE).toBool()) {
+        room -= std::clamp(p.list->sizeHint().width(), std::max(1, p.list->minimumWidth()), 256) + p.splitter->handleWidth();
+    }
+    const QMargins stack = p.stack->contentsMargins();
+    return room - stack.left() - stack.right();
+}
+
+//! What is still wider than half the room (the log reads it, to tell why a page still moves sideways)
+static QString widePartsOf(QWidget* page, int room)
+{
+    QStringList parts;
+    for (QWidget* widget : page->findChildren<QWidget*>()) {
+        if (parts.size() >= 8 || widget->isHidden() || widget->isWindow()) {
+            continue;
+        }
+        if (auto* area = qobject_cast<QScrollArea*>(widget); area && area->widget()) {
+            parts << QStringLiteral("%1 content %2").arg(area->objectName()).arg(area->widget()->minimumSizeHint().width());
+            continue;
+        }
+        QWidget* parent = widget->parentWidget();
+        if (widget->layout() || widget->metaObject() == &QWidget::staticMetaObject
+            || (parent && (qobject_cast<QAbstractSpinBox*>(parent) || qobject_cast<QComboBox*>(parent) || qobject_cast<QAbstractScrollArea*>(parent)))) {
+            continue;
+        }
+        const int width = std::max(widget->minimumSizeHint().width(), widget->minimumWidth());
+        if (width > room / 2) {
+            parts << QStringLiteral("%1 %2 %3").arg(QString::fromLatin1(widget->metaObject()->className()), widget->objectName()).arg(width);
+        }
+    }
+    return parts.join(QStringLiteral("; "));
+}
+
+//! The Style dialog's page laid out for its room (on a touch screen, in a dialog larger than the page); again only when
+//! the room changes
+static void fitStylePage(QDialog* dialog)
+{
+    if (qstrcmp(dialog->metaObject()->className(), "mu::notation::EditStyle") != 0 || !scrollAreaOf(dialog)) {
+        return;
+    }
+    const PageList p = pageListOf(dialog);
+    QWidget* page = p ? p.stack->currentWidget() : nullptr;
+    if (!page || !page->layout()) {
+        return;
+    }
+    const int room = stylePageRoom(dialog, p);
+    if (room <= 0 || page->property(FIT_ROOM).toInt() == room) {
+        return;
+    }
+
+    s_styleFit.page = page;
+    if (!page->property("webSpacersWatched").toBool()) {
+        //! a spacer's address may be used again once its page is gone
+        page->setProperty("webSpacersWatched", true);
+        QObject::connect(page, &QObject::destroyed, [page]() {
+            for (auto it = s_spacers.begin(); it != s_spacers.end();) {
+                it = it.value().page == page ? s_spacers.erase(it) : std::next(it);
+            }
+        });
+    }
+    restorePage(page);
+    refreshSizes(page);
+    s_styleFit.dirty = false;
+    const int before = page->minimumSizeHint().width();
+
+    //! texts twice: the first time each one's room is measured with the others' texts in one line; the last time a text
+    //! may take a fifth line, where nothing else is left to move
+    const std::pair<FitStep, int> steps[] = {
+        { FitStep::Structure, MAX_LINES }, { FitStep::Texts, MAX_LINES }, { FitStep::Texts, MAX_LINES },
+        { FitStep::LabelsAbove, MAX_LINES }, { FitStep::Texts, MAX_LINES }, { FitStep::Texts, MAX_LINES },
+        { FitStep::Fields, MAX_LINES }, { FitStep::Texts, MAX_LINES }, { FitStep::Texts, MAX_LINES + 1 },
+    };
+    for (const auto& [step, lines] : steps) {
+        s_styleFit.maxLines = lines;
+        fitLayout(page->layout(), room, step);
+    }
+    s_styleFit.maxLines = MAX_LINES;
+    refreshSizes(page);
+    s_styleFit.dirty = false;
+    s_styleFit.page = nullptr;
+    page->setProperty(FIT_ROOM, room);
+
+    const int after = page->minimumSizeHint().width();
+    LOGI() << "a style page laid out for " << room << " px: " << page->objectName().toStdString() << ", its least width "
+           << before << " -> " << after << ", wide parts: " << widePartsOf(page, room).toStdString();
+}
+
 static void arrange(QDialog* dialog, int roomWidth, bool justShown)
 {
     const bool first = !dialog->property(NARROW).isValid();
     const bool wasNarrow = dialog->property(NARROW).toBool();
     const bool narrow = roomWidth < NARROW_WIDTH;
     dialog->setProperty(NARROW, narrow);
+    //! lote J: the Style dialog's list and page take turns also where its page beside the list would be as narrow as
+    //! upright (the Android tablet on its side: 383 logical px), and a tall page hid the end of the list (lote G)
+    const bool wasAlone = dialog->property(LIST_ALONE).toBool();
+    const bool alone = narrow || (qstrcmp(dialog->metaObject()->className(), "mu::notation::EditStyle") == 0 && roomWidth < STYLE_ALONE_WIDTH);
+    dialog->setProperty(LIST_ALONE, alone);
 
     if (first) {
         pinButtonRow(dialog);
@@ -1577,16 +2567,16 @@ static void arrange(QDialog* dialog, int roomWidth, bool justShown)
             fitRowsToList(p.list);
         }
         //! the rows end in an arrow where a tap opens a page (WebTouchTargets' row delegate)
-        p.list->setProperty("webDrillDown", narrow);
+        p.list->setProperty("webDrillDown", alone);
         p.list->viewport()->update();
 
         //! the Style dialog's own button that hides and shows its list: the back arrow does that here
         QWidget* toggle = dialog->findChild<QWidget*>(QStringLiteral("buttonTogglePagelist"));
-        if (narrow) {
+        if (alone) {
             if (toggle) {
                 toggle->hide();
             }
-            if (first || justShown || !wasNarrow) {
+            if (first || justShown || !wasAlone) {
                 //! opened on a page asked for (Style's currentPageCode, set by whoever opens it there): that page
                 const bool asked = (first || justShown) && !dialog->property("currentPageCode").toString().isEmpty();
                 showPageOrList(dialog, asked);
@@ -1613,6 +2603,10 @@ static void arrange(QDialog* dialog, int roomWidth, bool justShown)
     arrangeButtonRow(dialog, narrow);
     if (dialog->objectName() == QLatin1String("PageSettings")) {
         arrangePageSettings(dialog, narrow);
+    }
+    //! lote J: the Style dialog's page laid out for the room it gets now (a tablet turned, the list beside it or not)
+    if (p) {
+        applyStackMinimum(p.stack);
     }
 
     if (first || narrow != wasNarrow) {

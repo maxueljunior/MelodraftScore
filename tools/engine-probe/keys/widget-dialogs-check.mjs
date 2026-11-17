@@ -8,6 +8,9 @@
 // its key and time signature editors opened by a tap, with nothing past the right edge. Where things are comes from
 // the app's log ("widget dialog layout:", src/web/appshell/internal/webdialogfit.cpp, asked for with
 // parityDumpTargets(2)), in the screen's logical px. Screenshots go to <outDir>.
+// Lote J: Style's list and page also take turns on the Android tablet on its side (the log's "alone"); the note lists
+// the pages that still move sideways; STYLE_SHOTS=1 takes a screenshot of every page (else one in nine, upright).
+// ONLY=style,page,master,staff,measure picks the parts.
 // Expects `npm run dev:wasm` on port 8091.
 // Usage: node tools/engine-probe/keys/widget-dialogs-check.mjs <outDir> [device ...]   (tablet tablet-land tab tab-land)
 import { chromium } from '@playwright/test';
@@ -334,9 +337,13 @@ for (const name of names) {
   l = await layout('EditStyle');
   check(`${name}: Style logs its layout`, Boolean(l));
   if (l) {
+    // lote J: the list and the page take turns upright and on the Android tablet on its side (the log's "alone")
+    const alone = l.alone ?? l.narrow;
+    const alonePlanned = d.upright || name === 'tab-land';
+    check(`${name}: Style's list and page ${alonePlanned ? 'take turns' : 'side by side'}`, alone === alonePlanned, JSON.stringify({ alone, narrow: l.narrow }));
     check(`${name}: Style is inside the page`, insideX(l.rect, screen), JSON.stringify(l.rect));
-    check(`${name}: Style ${d.upright ? 'upright starts on its list of pages alone' : 'on its side has the list and a page side by side'}`,
-      d.upright ? l.narrow && l.list.shown && !l.page.shown : !l.narrow && l.list.shown && l.page.shown,
+    check(`${name}: Style ${alone ? 'starts on its list of pages alone' : 'on its side has the list and a page side by side'}`,
+      alone ? l.list.shown && !l.page.shown : l.list.shown && l.page.shown,
       JSON.stringify({ narrow: l.narrow, list: l.list.shown, page: l.page.shown }));
     check(`${name}: Style, nothing past the right edge on the list`, l.sideways === 0, `sideways ${l.sideways}`);
     check(`${name}: Style's rows at least 44 CSS px`, l.list.first[3] * SCALE >= 44 - 0.5, `${l.list.first[3]} logical, pitch ${l.list.pitch}`);
@@ -352,7 +359,7 @@ for (const name of names) {
     await slide([x, L.rect[1] + L.rect[3] - 20], [x, L.rect[1] + 30]);
     let m = await layout('EditStyle');
     check(`${name}: a slide moves Style's list`, m.list.scroll > L.scroll, `${L.scroll} -> ${m.list.scroll} of ${m.list.scrollMax}`);
-    check(`${name}: a slide doesn't change Style's page`, m.list.currentRow === L.currentRow && (!d.upright || !m.page.shown),
+    check(`${name}: a slide doesn't change Style's page`, m.list.currentRow === L.currentRow && (!alone || !m.page.shown),
       `${L.current} -> ${m.list.current}, page shown ${m.page.shown}`);
     await shot('style-1-slid');
     for (let k = 0; k < 8 && m.list.scroll < m.list.scrollMax; k++) {
@@ -366,10 +373,10 @@ for (const name of names) {
     const lastY = m.list.first[1] + (m.list.rows - 1) * m.list.pitch + m.list.first[3] / 2;
     await tap([x, lastY], 1800);
     m = await layout('EditStyle');
-    check(`${name}: a tap opens "${m.list.last}"`, m.list.current === m.list.last && m.page.shown && (!d.upright || (!m.list.shown && m.bar.shown && m.bar.title === m.list.last)),
+    check(`${name}: a tap opens "${m.list.last}"`, m.list.current === m.list.last && m.page.shown && (!alone || (!m.list.shown && m.bar.shown && m.bar.title === m.list.last)),
       JSON.stringify({ current: m.list.current, page: m.page.shown, list: m.list.shown, bar: m.bar }));
     await shot('style-2-last');
-    if (d.upright) {
+    if (alone) {
       check(`${name}: the back arrow is a finger's size and named`, m.bar.back[2] * SCALE >= 44 && m.bar.back[3] * SCALE >= 44 && m.bar.backName === 'Back', JSON.stringify(m.bar));
       await tap(center(m.bar.back), 1500);
       const b = await layout('EditStyle');
@@ -397,8 +404,10 @@ for (const name of names) {
       if (p.sideways > 0 || p.page.innerSideways > 0) sideways.push(`${p.list.current} ${p.sideways}${p.page.innerSideways ? `+${p.page.innerSideways}` : ''}`);
       const okB = button(p, 'OK');
       if (!okB || !insideFully(okB.rect, screen)) check(`${name}: OK in sight on "${p.list.current}"`, false, okB ? JSON.stringify(okB.rect) : 'none');
-      if (d.upright && p.bar.shown) {
-        if (row % 9 === 0) await shot(`style-page-${row}`);
+      // STYLE_SHOTS=1: every page (lote J), else one in nine
+      if (!alone && process.env.STYLE_SHOTS) await shot(`style-page-${row}`);
+      if (alone && p.bar.shown) {
+        if (row % 9 === 0 || process.env.STYLE_SHOTS) await shot(`style-page-${row}`);
         await tap(center(p.bar.back), 1100);
       }
     }
