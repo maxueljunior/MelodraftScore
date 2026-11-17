@@ -166,3 +166,33 @@ A fonte não tem cópia: o buffer da página vai para o worklet transferido, o s
 - Encolher com `realloc` depois de decodificar, e não decodificar já no tamanho certo: é uma linha, os bytes das amostras são os mesmos por construção, e o que sobra (o buffer temporário que dobra) é solto antes da amostra seguinte.
 - Os patches do motor de áudio ficam em `tools/leve/engine/patches/audio/` (fora do `*.patch` do motor, que assim não recompila) e não podem mexer em arquivo do overlay do protótipo; quando mudam, o `setup.sh` volta a cópia do áudio ao 4.7.6, copia o overlay e aplica de novo.
 - Item novo L5h: os 106,8 MB que restam são todas as amostras do piano, decodificadas quando a faixa escolhe o preset, toque a partitura as notas que tocar.
+
+## L5h. Só as amostras das notas tocadas (2026-11-16)
+
+**Pronto.** O segundo patch do motor de áudio, `tools/leve/engine/patches/audio/0002-samples-of-the-notes-played.patch` (no `fluid_defsfont.c` do FluidSynth 2.3.3 e em `fluidsynth.cpp` e `fluidsequencer.cpp` do MuseScore; nenhum arquivo do overlay do protótipo). Escolher um preset passa a só contar as amostras dele. Quando os eventos de uma faixa chegam ao sintetizador, antes de qualquer um tocar, são decodificadas as amostras que as notas dela usam, e só essas (`fluid_defsfont_load_note_samples`, pela tecla e pela intensidade, como `fluid_defpreset_noteon` escolhe). Uma nota que não foi anunciada assim decodifica as suas ao começar, com um aviso no registro do motor de áudio. `triumph` decodifica 36 amostras (28,7 MB) em vez de 204 (106,8 MB).
+
+**Comparado.** `check-sound.mjs` com as saídas guardadas de antes do patch: as 8 saídas (4 partituras, fonte inteira e pedaços, 22,8 milhões de amostras por rodada) iguais byte a byte às de antes, e nenhuma amostra decodificada na nota (o script agora lê o registro do motor de áudio e falha se houver). Um build com o anúncio desligado (jogado fora) decodifica as mesmas 36, 3, 9 e 23 amostras na nota e dá as mesmas 8 saídas: decodificar na hora não muda o som. Partitura nova no script: um piano em quartos de tom, de pp a ff (o FluidSynth escolhe a amostra pela tecla mais próxima da afinação da nota, e o MuseScore afina cada tecla pela última nota dela): saída igual à do motor de antes do patch, nenhuma amostra na nota; anunciando só a tecla da nota (outro build jogado fora), 6 amostras foram decodificadas na nota. **Só seguiu o código:** o som que sai do worklet no navegador (os mesmos bytes pelo mesmo código); repetições, mudanças de andamento e a caixa Velocidade (não mudam tecla nem intensidade, e eventos refeitos passam pelo mesmo anúncio).
+
+**Medido** (`measure-app.mjs --play`, três medidas de cada na mesma máquina; "antes" é o motor de áudio de antes do patch posto de volta em `dist-leve/`):
+
+| | Antes | Com o patch |
+|---|---|---|
+| Processo da página depois da coleta, tocando `triumph` | 395, 396 e 397 MB | 321, 320 e 320 MB |
+| O mesmo, sem tocar | 200 a 205 MB | 198 a 200 MB |
+| Do clique ao som | 1,97 a 2,56 s | 1,41 a 1,47 s |
+| Do clique ao som em Fast 4G | 12,4 s (L5d) | 11,9 s |
+| Tocando `Dynamic_Strings` (cordas, muitos sons) | 322, 324 e 324 MB | 279, 309 e 316 MB |
+| Heap do motor de áudio no fim do `check-sound.mjs` | 157 MB | 75 MB |
+| `MuseAudio.js` com Brotli | 1 118 574 bytes | 1 121 938 bytes (+3,4 KB) |
+
+Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
+
+**Blocos atrasados: não deu para provar "nenhum", nem antes nem depois.** `measure-app.mjs --play --blocks` (novo) cronometra cada bloco no worklet contra o relógio do áudio e lê o registro do motor de áudio. Em todas as medidas com o patch, nenhuma amostra foi decodificada na nota (10 medidas no navegador), e os blocos que levam 3 ms ou mais são tão poucos quanto antes (5 a 22 em 14 100, contra 5 a 13; o pior é o primeiro com som, 5 a 8 ms com o patch e 9 a 13 antes). Mas blocos 20 ms ou mais atrasados aparecem com e sem o patch, com a página 4 vezes mais lenta (com o patch 6480, 3 e 7; antes 7, 9 e 9500) e até num worklet de controle que só escreve uma senoide (0 e 15 sem desacelerar; 9848 e 2 desacelerado): neste Chromium sem tela e sem saída de áudio, numa máquina virtual, o atraso é da máquina. O `Emulation.setCPUThrottlingRate` do CDP só desacelera a linha principal da página (o Chromium recusa para o worker e para o worklet; medido: um laço no worklet leva 4 a 5 ms com 1 e com 4). Com a linha do áudio também desacelerada (congelada 3 de cada 4 ms, `--audio-cpu=4`): antes 43, 2 e 60 blocos atrasados; com o patch 0, 28, 491, 2 e 22. Tabela inteira em `docs/EVIDENCE.md`, seção 9, L5h. Item novo L5i.
+
+**Decisões.**
+- Decodificar antes de tocar, e não na primeira nota como o item dizia: decodificar uma amostra leva de 0,5 a 21 ms (as 36 de `triumph`: 3,2 a 17,5 ms, mediana 6,8; 262 ms ao todo), contra 2,9 ms de um bloco de áudio; na nota, quase toda primeira nota de uma amostra atrasaria. Decodificar na nota fica só como reserva (nota não anunciada), com aviso no registro, e o `check-sound.mjs` falha se acontecer.
+- As notas são anunciadas pelo motor de áudio, a partir dos eventos que ele já recebe (`FluidSequencer`), e não por uma mensagem nova da página ou do motor leve. Vale também para eventos refeitos e para as notas fora da reprodução (o clique numa nota, no futuro), que chegam pelo mesmo caminho.
+- A tecla anunciada é a da nota e também toda tecla para a qual as afinações dos eventos da faixa arredondam (um pouco a mais, nunca a menos); o que mais escolhe a amostra (camadas, estéreo) é a mesma lista de zonas do `fluid_defpreset_noteon`.
+- Fixar um preset (`fluid_synth_pin_preset`, que o MuseScore não usa) continua carregando tudo. As amostras são soltas como antes, quando o preset deixa de ser usado.
+- O patch fica, mesmo sem a prova de "nenhum bloco atrasado": o som é igual byte a byte, a memória cai 76 MB, nada é decodificado enquanto toca, e os atrasos medidos existem igual sem o patch e sem motor de áudio nenhum. Se o usuário preferir a prova antes, basta apagar o arquivo do patch e rodar o `setup.sh`.
+- `--audio-cpu` (congelador do cgroup v1, só Linux como root) fica no `measure-app.mjs` como ferramenta grosseira: é o único jeito achado de desacelerar a linha do áudio.

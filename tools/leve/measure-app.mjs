@@ -12,7 +12,7 @@
 // first block with sound, and the audio engine's log is read for samples decoded by a note as it started.
 // `--cpu=N` slows the page's main thread N times (CDP; Chromium refuses it for workers and worklets), and
 // `--audio-cpu=N` slows the audio thread: frozen (N-1)/N of the time, 1 ms running at a time, through a freezer
-// cgroup (Linux, as root).
+// cgroup (Linux with cgroup v1, as root; rough: the freezing itself makes blocks late).
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -77,13 +77,17 @@ async function watchTargets(page, onAudioLog) {
 
 // Joined to the worklet's script: times each block from the first one with sound. The worklet has no clock finer
 // than a millisecond. "Behind" is how much later a block ended than the audio clock says, against the block that
-// was most on time: the browser asks for about 10 ms of audio at a time, so up to 10 ms is a block on time.
+// was most on time: the browser asks for about 10 ms of audio at a time, so up to 10 ms is a block on time, and
+// "late" is 20 ms or more ("lateTimes": how many times it began). "Slow" is a block that took 3 ms or more to make.
+// Headless Chromium in a virtual machine is late by itself (a worklet that only writes a sine: up to 61 ms behind,
+// docs/EVIDENCE.md, section 9, item L5h): compare runs, and trust "slow" and the samples decoded by notes more.
 const BLOCK_PROBE = `
 {
   const process = MuseDriverProcessor.prototype.process;
-  const seen = { blocks: 0, slow: 0, worstBlockMs: 0, worstBlockAt: 0, late: 0, lastLateAt: 0, worstBehindMs: 0 };
+  const seen = { blocks: 0, slow: 0, worstBlockMs: 0, worstBlockAt: 0, late: 0, lateTimes: 0, worstBehindMs: 0 };
   let onTime = Infinity;
   let sounding = false;
+  let wasLate = false;
   MuseDriverProcessor.prototype.process = function (inputs, outputs, parameters) {
     const start = Date.now();
     const result = process.call(this, inputs, outputs, parameters);
@@ -104,8 +108,9 @@ const BLOCK_PROBE = `
     }
     if (behind >= 20) {
       seen.late += 1;
-      seen.lastLateAt = seen.blocks;
+      if (!wasLate) seen.lateTimes += 1;
     }
+    wasLate = behind >= 20;
     if (behind > seen.worstBehindMs) seen.worstBehindMs = Math.round(behind * 10) / 10;
     if (seen.blocks % 100 === 0) console.log('LEVE_BLOCKS ' + JSON.stringify(seen));
     return result;

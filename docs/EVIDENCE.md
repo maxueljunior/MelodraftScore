@@ -3592,3 +3592,48 @@ The font is not copied: the page's buffer is handed to the worklet (transferred)
 **Measured [run]** (`measure-app.mjs --play`, `triumph.mscz`, page process after garbage collection while playing, same machine): before 397, 399 and 397 MB; after 394, 394, 395 and 396 MB. Downloads unchanged (10.34 MB on Play; `MuseAudio.js` 1.12 MB with Brotli), click to sound 1.87 to 1.93 s (8.6 s once, the first run after the file changed, while the server compressed it). On Linux the gain is the 3 MB of freed memory that is no longer written. The 69 MB less of heap are not measured where they would count: by V8's code, Chrome on Windows commits the WebAssembly memory as it grows (the private bytes its task manager shows), and a browser that cannot reserve the memory ahead (32 bits) copies it on each growth, which writes every page.
 
 **What is left.** The 106.8 MB are 204 samples, mostly the piano's, all of them decoded when a track selects the preset (FluidSynth's dynamic loading is by preset), whatever notes the score plays. Decoding only the samples of the notes played is a change to FluidSynth's loading, item L5h.
+
+### Only the samples of the notes played (2026-11-16, item L5h)
+
+**What was done [source][run].** MuseScore turns on FluidSynth 2.3.3's `synth.dynamic-sample-loading`, which decodes every sample of a preset when a channel selects it (`dynamic_samples_preset_notify`, `load_preset_samples` in `fluid_defsfont.c`) and counts, per sample, the selected presets that use it. A second patch to the audio engine, `tools/leve/engine/patches/audio/0002-samples-of-the-notes-played.patch`, leaves the count as it is and moves the decoding:
+
+- Selecting a preset only counts its samples (`load_preset_samples(..., load_now = FALSE)`; pinning a preset still loads all of it).
+- `fluid_defsfont_load_note_samples(preset, key, vel)`, new, decodes the samples of the voice zones a note of that key and velocity starts, those not decoded yet. MuseScore's `FluidSynth` calls it for every note-on of a track when the track's events are made (`FluidSequencer::updateMainStreamEvents` and `updateOffStreamEvents`, through a new callback; and again from `setupSound`, for a FluidSynth instance made anew when the output changes), which is before any of them plays.
+- `fluid_defpreset_noteon` decodes a sample that is still waiting when a note starts a voice with it, with a warning in the log ("Sample '...' loaded by a note"). This is the reserve for a note that was not announced.
+
+What picks the samples of a note was read in `fluid_defpreset_noteon`: the preset zones and instrument zones whose key and velocity ranges hold the note (a stereo sample is two zones with the same ranges; modulators, generators and the loop do not pick samples; the legato flag only drops zones). The key is not the note's: on a melodic channel it is the key nearest to the pitch the note's key is tuned to, and MuseScore tunes each key to its last note, on or off (`KeyTuning`, `fluid_synth_tune_notes` after the events of each block). So the announced notes are loaded for their own key and for every key the tunings of the track's events round to. The velocity is the one the sequencer wrote in the event. Tempo changes, repeats and the Speed box change when the events play, not their keys or velocities; events remade later pass through the same callback.
+
+**Why not at the first note [run].** A build with a timer around the decoding (thrown away after), in Node on this machine: the 103 samples the five scores of `check-sound.mjs` decode take 0.5 to 21.1 ms each (median 4.3 ms; 66 of them more than the 2.9 ms of a block of 128 frames at 44.1 kHz), and the 36 of `triumph.mscz` 3.2 to 17.5 ms (median 6.8 ms, 262 ms in all). Decoded by the note, inside the audio thread, almost every first note of a sample would be late. Decoded when the events arrive, nothing is playing yet.
+
+**Compared [run].** `check-sound.mjs`, with the outputs kept from before the patch: the 8 outputs of the four scores (whole font and pieces, 22.8 million samples per run) are equal byte for byte to the ones before, and no sample was decoded by a note (the script now reads the audio engine's log and fails if one is). A build with the announcing turned off (thrown away after) decodes the same 36, 3, 9 and 23 samples by their notes and gives the same 8 outputs: decoding late does not change the sound. A fifth score was added, a piano in quarter tones from pp to ff (each quarter tone twice: the second note finds its key tuned by the first, and FluidSynth then picks the samples of the next key): same output as the engine before the patch, no sample decoded by a note; with only the note's own key announced (a third build, thrown away), 6 samples were decoded by notes, with the same output. The audio engine's heap at the end of the run is 75 MB instead of 157 MB.
+
+**Measured [run]** (`measure-app.mjs --play`, three runs each on the same machine, the audio engine of before the patch put back into `dist-leve/` for "before"):
+
+| | Before | With the patch |
+|---|---|---|
+| Page process after GC, playing `triumph.mscz` | 395, 396 and 397 MB | 321, 320 and 320 MB |
+| The same, not playing | 200 to 205 MB | 198 to 200 MB |
+| Click to sound, `triumph` | 1.97 to 2.56 s | 1.41 to 1.47 s |
+| Click to sound, Fast 4G | 12.4 s (item L5d) | 11.9 s |
+| Page process after GC, playing `Dynamic_Strings.mscx` | 322, 324 and 324 MB | 279, 309 and 316 MB |
+| Click to sound, `Dynamic_Strings` | 1.0 to 1.5 s | 0.9 s |
+| Samples decoded for `triumph` | 204, 106.8 MB | 36, 28.7 MB (all of the piano's "MF" layer) |
+| Audio engine's heap at the end of `check-sound.mjs` | 157 MB | 75 MB |
+| `MuseAudio.js` | 3,814,078 bytes, 1,118,574 with Brotli | 3,829,598 bytes, 1,121,938 with Brotli |
+
+Downloads unchanged: 5.84 MB to show `triumph`, 10.34 MB more on Play. The first run after the server starts is slower while it compresses (3.9 s and 19 s to the sound), and is left out of the times. `Dynamic_Strings` (strings with many sounds, short samples) gains 8 to 15 MB in the two runs that started alike; the first of its runs with the patch started 19 s late and read 279 MB.
+
+**Late blocks [run].** `measure-app.mjs --play --blocks` is new: a probe joined to the worklet's script times each block from the first one with sound (the worklet has only `Date.now()`, 1 ms), counts the blocks that took 3 ms or more to make ("slow"; a block is 2.9 ms of audio) and the blocks that ended 20 ms or more behind the audio clock ("late"; the browser asks for about 10 ms at a time), and the script reads the worklet's console for samples decoded by a note. `--cpu=4` is CDP's `Emulation.setCPUThrottlingRate`, which slows only the page's main thread: Chromium answers "Operation is only supported for pages, not workers" for the engine's worker and does not have the method for the worklet's target, and a loop in the worklet takes the same 4 to 5 ms with rate 1 and rate 4. `--audio-cpu=4` slows the audio thread instead ("Realtime AudioWorklet", frozen 3 ms of every 4 through a cgroup v1 freezer). `triumph` from the start, 40 s:
+
+| | Slow blocks | Slowest block | Late blocks | Furthest behind | Samples decoded by notes |
+|---|---|---|---|---|---|
+| Before, nothing slowed | 13, 8 | 12, 9 ms | 48, 0 | 42.4, 18.4 ms | |
+| With the patch, nothing slowed | 5, 9 | 8, 7 ms | 0, 0 | 17.9, 15.5 ms | 0, 0 |
+| Before, main thread 4 times slower | 8, 5, 10 | 14, 14, 17 ms | 7, 9, 9500 | 25.8, 41.4, 51.4 ms | |
+| With the patch, main thread 4 times slower | 22, 9, 11 | 11, 15, 10 ms | 6480, 3, 7 | 138.4, 27.4, 23.3 ms | 0, 0, 0 |
+| Before, main and audio threads 4 times slower | (the freezing makes over 1000) | 32, 28, 28 ms | 43, 2, 60 | 61.2, 22.0, 41.9 ms | |
+| With the patch, main and audio threads 4 times slower | (the same) | 40, 35, 36, 28, 33 ms | 0, 28, 491, 2, 22 | 17.8, 40.1, 46.9, 21.0, 30.3 ms | 0 in the five |
+| A worklet that only writes a sine, nothing slowed | 0, 0 | 0 ms | 0, 15 | 16.7, 61.1 ms | |
+| The same, main thread 4 times slower | 0, 0 | 0 ms | 9848 (33 times), 2 | 47.3, 25.1 ms | |
+
+The last two rows are a control (a script not committed): the same probe in a worklet that does nothing but write a sine. It is late too, with the page slowed and without. So in this machine (headless Chromium without an audio device, in a virtual machine; once late, the audio clock here does not catch up, and every block after counts) late blocks come from the machine, the count does not tell one engine from the other, and "no late block with the processor slowed" could not be shown for either. What the runs do show: with the patch no sample was decoded by a note in any run, which is the only work the patch could add to the audio thread while it plays; the blocks that take 3 ms or more are as few as before; and the slowest block is the first with sound in both (the first notes: 5 to 8 ms with the patch, 9 to 13 ms before, with nothing slowed). Before the machine was restarted, with nothing slowed, neither engine had a late block (furthest behind 10.8 and 11.3 ms). Whether a slow device plays without late blocks is a measure for real hardware, item L5i; it was already open before this patch.
