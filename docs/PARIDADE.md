@@ -502,7 +502,9 @@ Estes itens podem não ser possíveis em um navegador, ou não dependem só de c
 
 ## Estado
 
-Atualizado em 2026-11-16, depois do lote J do tablet (`docs/TABLET.md`).
+Atualizado em 2026-11-17, depois do lote K do tablet (`docs/TABLET.md`).
+
+- **Tablet, lote K (2026-11-17, `docs/TABLET.md`; só em tela de toque, no computador com mouse nada muda):** a pergunta de salvar ao fechar uma partitura (e toda pergunta ou aviso do app) cabe no tablet em pé. Antes, no Android em pé, ela ficava mais larga que a tela e era lida movendo de lado: o texto cortado à direita, Cancel fora da borda e a barra de rolagem por cima dos botões; no iPad em pé, onde cabia, ela era estreitada sem precisar e Cancel saía cortado. Agora, onde cabe (iPad em pé), fica como no MuseScore; onde não cabe (Android em pé), o texto quebra linha ao lado do ícone e Save, Don't save e Cancel dividem a largura numa linha, ou ficam um embaixo do outro quando os nomes são longos (em alemão, por exemplo). Deitado e no computador, nada mudou (as capturas são iguais às de antes). A verificação `keys/dialogs-check.mjs` passou inteira nos quatro tablets, e um toque em Cancel e em Don't save faz o que deve.
 
 - **Tablet, lote J (2026-11-16, `docs/TABLET.md`; só em tela de toque, no computador com mouse nada muda):** as páginas do Format > Style cabem na largura do tablet. Antes, no Android em pé, 15 das 40 páginas eram mais largas que a tela e tinham de ser lidas movendo de lado; agora sobra uma (Voltas). Cada página é arrumada para a largura que tem: grupos e colunas de campos que ficavam lado a lado descem um para baixo do outro, textos longos se partem em linhas, rótulos vão para cima dos seus campos onde ainda não cabe, e caixas de seleção e campos de texto ficam mais estreitos por último. Tudo volta ao original quando há mais espaço. No Android deitado a lista de páginas e a página agora se revezam, como em pé, e as 40 páginas abrem por toque (eram 37). Ficaram de fora Voltas, uma página feita em Qt Quick com larguras fixas, e, só no iPad deitado, Text styles, que ainda passa 55 px (o motivo está na evidência). O computador ficou igual às capturas de antes.
 

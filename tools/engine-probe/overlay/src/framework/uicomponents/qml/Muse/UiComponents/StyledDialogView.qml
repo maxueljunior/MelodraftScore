@@ -57,6 +57,16 @@ DialogView {
     property bool webFitWidth: false
     readonly property bool webTouchScreen: typeof (webTouchTarget) !== "undefined" && webTouchTarget > 0
     readonly property bool webCompact: webFitWidth && webTouchScreen && webPanned
+    //! lote K of docs/TABLET.md: the width (without the margins) DialogView::updateGeometry gave this dialog on the
+    //! web, set before webRequestedWidth, so a dialog whose contentWidth follows its content (the questions) can keep
+    //! the width it got once its content is laid out narrower
+    property int webGotWidth: 0
+    //! lote K: the room left at each side of the page when a dialog is moved into it (DialogView::updateGeometry, on
+    //! the web), in logical px; below 0, the tag's 20. The questions set 8 on a touch screen, so one that fits the
+    //! page (on an iPad upright) keeps its width instead of being narrowed by the 40 px of room.
+    property int webSideRoom: -1
+    //! lote K, for the checks: the content moves sideways under a finger (it is wider than the dialog)
+    readonly property bool webPanSideways: webPan.visible && webPan.sideways
 
     contentWidth: 240
     contentHeight: contentBody.childrenRect.height

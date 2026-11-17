@@ -67,7 +67,10 @@ const CASES = [
   { id: 'measureproperties', action: 'measure-properties', title: 'Measure properties', kind: 'widget', select: 'note' },
   { id: 'tuplet', action: 'tuplet-dialog', title: 'Tuplet', kind: 'widget', select: 'note' },
   { id: 'selectmore', action: 'select-dialog', title: 'Select', kind: 'widget', select: 'note' },
-  { id: 'question', action: 'file-close', title: '', kind: 'qml', select: 'edit' },
+  { id: 'question', action: 'file-close', title: '', kind: 'qml', select: 'edit', layout: { buttons: 3 } },
+  // lote K of docs/TABLET.md: a message of one button ("No note or rest selected": Add > Lyrics with the first
+  // element, the start barline, selected)
+  { id: 'message', action: 'lyrics', title: '', kind: 'qml', select: 'first', layout: { buttons: 1 } },
 ];
 
 const browser = await chromium.launch({
@@ -78,7 +81,7 @@ const browser = await chromium.launch({
 
 async function session(name) {
   const d = DEVICES[name];
-  const context = await browser.newContext({ ...d, locale: 'en-US' });
+  const context = await browser.newContext({ ...d, locale: process.env.LOCALE ?? 'en-US' }); // LOCALE=de-DE: the app in German (item 7f1), longer buttons
   await context.addInitScript(() => {
     delete window.showSaveFilePicker;
     window.showSaveFilePicker = undefined;
@@ -197,6 +200,7 @@ async function select(s, how) {
     return;
   }
   await s.dispatch('first-element', 500);
+  if (how === 'first') return; // the first element (the clef)
   await s.dispatch('notation-move-right', 800);
   if (how === 'text') {
     // a staff text being typed: Special characters is for text editing
@@ -346,6 +350,12 @@ async function measure(s, c, scale) {
     if (ranges.length) r.scrollRange = ranges[ranges.length - 1].slice(1, 3).map(Number);
     const close = r.buttons[r.buttons.length - 1];
     r.closeOnPage = Boolean(close) && close[0] >= 0 && close[1] >= top && close[0] + close[2] <= W && close[1] + close[3] <= H;
+    // lote K: a question's places, as the app logs them on a touch screen (StandardDialog.qml, "question layout:")
+    if (c.layout) {
+      const logged = s.log.slice(logBefore).map((l) => l.match(/question layout: (\{.*\})/)).filter(Boolean);
+      if (logged.length) r.layout = JSON.parse(logged[logged.length - 1][1]);
+      if (r.layout) console.log(`    layout: ${JSON.stringify(r.layout)}`);
+    }
   }
   results.push(r);
   console.log(`  ${c.id}: ${dlg ? `${describe(dlg)} "${dlg.title}" window ${describe(dlg.window)} bar ${describe(dlg.bar)} buttons ${dlg.buttons.map(describe).join(' ')}${r.inside ? '' : ' OUTSIDE'}${r.scrollArea ? ` (in a scroll area, range ${r.scrollRange?.join(',')})` : ''}` : 'did not open'}`);
@@ -435,6 +445,27 @@ for (const r of results) {
     if (process.env.CLOSE === 'tap') check(`${label}: closes by a finger on its close button`, r.closedByTap === true, String(r.closedByTap));
     if (r.scrollArea && r.scrolled !== undefined) {
       check(`${label}: its content moves under a finger, and the dialog stays open`, r.scrolled && r.stillOpen, `${r.scrolledPixels.join(', then ')} pixels changed${r.stillOpen ? '' : ', closed'}`);
+    }
+    // lote K: a question (or a message) laid out inside the page: no sideways scrolling, its texts whole, its buttons
+    // inside the dialog and the page, at a finger's size; narrowed (laid out at the width it got) only where it is
+    // wider than the page (the question on the Android tablet upright), as the tag where it fits
+    const c = CASES.find((x) => x.id === r.id);
+    if (c?.layout) {
+      const L = r.layout;
+      check(`${label}: its places logged`, Boolean(L));
+      if (!L) continue;
+      const [dx, , dw] = L.dialog;
+      const [sw] = L.screen;
+      const within = (q) => Boolean(q) && q[0] >= Math.max(0, dx) - 1 && q[0] + q[2] <= Math.min(sw, dx + dw) + 1;
+      check(`${label}: no scrolling sideways`, !L.sideways, `dialog ${L.dialog.join(',')}, screen ${L.screen.join('×')}`);
+      const expectCompact = r.id === 'question' && r.device === 'tab';
+      check(`${label}: ${expectCompact ? 'laid out at the width it got' : 'as in the tag (not narrowed)'}`, L.compact === expectCompact, `compact ${L.compact}`);
+      check(`${label}: its texts whole, inside the dialog`, !L.titleTruncated && !L.textTruncated && (!L.title || within(L.title)) && (!L.text || within(L.text)),
+        `title ${L.title?.join(',')} (${L.titleLines} lines), text ${L.text?.join(',')} (${L.textLines} lines)`);
+      check(`${label}: ${c.layout.buttons} button(s) inside the dialog and the page`, L.buttons.length === c.layout.buttons && L.buttons.every((b) => within(b.rect)),
+        L.buttons.map((b) => `${b.text} ${b.rect?.join(',')}`).join('; '));
+      check(`${label}: buttons at a finger's size (44 CSS px)`, L.buttons.every((b) => b.rect && Math.min(b.rect[2], b.rect[3]) * r.scale >= 44),
+        L.buttons.map((b) => `${b.rect?.slice(2).map((v) => Math.round(v * r.scale)).join('×')}`).join(' '));
     }
   }
 }

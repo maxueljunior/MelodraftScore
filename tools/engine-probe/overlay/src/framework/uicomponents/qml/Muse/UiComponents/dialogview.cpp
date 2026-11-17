@@ -183,13 +183,18 @@ void DialogView::updateGeometry()
     //! too where the page is narrow. Where the window with its margins is not inside the screen, it is moved in,
     //! with the same room as above, and its content made narrower (or lower) by the margins where it has to be.
     //! A window inside the screen (any desktop screen) is placed as in the tag.
+    //! Lote K of docs/TABLET.md: a dialog may ask for less room at the sides (webSideRoom, StyledDialogView.qml; the
+    //! questions on a touch screen), so that one that fits the page with it keeps its width: the question of File >
+    //! Close (527 logical px with its margins) was narrowed to 506 on an iPad upright (546), its Cancel cut.
     {
         const int margins = std::max(0, property("margins").toInt());
         const QRect screenRect = currentScreenGeometry();
         QRect window = dlgRect.adjusted(0, 0, 2 * margins, 2 * margins);
         if (margins > 0 && !screenRect.contains(window)) {
-            const QRect room = screenRect.adjusted(DIALOG_WINDOW_FRAME_HEIGHT, DIALOG_WINDOW_FRAME_HEIGHT + titleBarHeight,
-                                                   -DIALOG_WINDOW_FRAME_HEIGHT, -DIALOG_WINDOW_FRAME_HEIGHT);
+            const QVariant askedSideRoom = property("webSideRoom");
+            const int side = askedSideRoom.isValid() && askedSideRoom.toInt() >= 0 ? askedSideRoom.toInt() : DIALOG_WINDOW_FRAME_HEIGHT;
+            const QRect room = screenRect.adjusted(side, DIALOG_WINDOW_FRAME_HEIGHT + titleBarHeight,
+                                                   -side, -DIALOG_WINDOW_FRAME_HEIGHT);
             window.setWidth(std::min(window.width(), room.width()));
             window.setHeight(std::min(window.height(), room.height()));
             window.moveLeft(std::clamp(window.left(), room.left(), room.right() + 1 - window.width()));
@@ -208,6 +213,11 @@ void DialogView::updateGeometry()
     //! dialog wanted goes to StyledDialogView.qml, which lays the content out at it and lets a finger move it
     //! sideways inside the narrowed dialog. 0 when the dialog fits, as on any desktop screen.
     {
+        //! lote K of docs/TABLET.md: the width it got, before webRequestedWidth turns StyledDialogView.webCompact on
+        //! (a question then lays its content out at this width, StandardDialog.qml)
+        if (property("webGotWidth").isValid()) {
+            setProperty("webGotWidth", dlgRect.width());
+        }
         const int wanted = viewGeometry().width();
         const int kept = property("webRequestedWidth").toInt();
         const int requested = dlgRect.width() < wanted ? wanted : (kept > dlgRect.width() ? kept : 0);
