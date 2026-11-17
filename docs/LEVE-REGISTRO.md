@@ -2,6 +2,17 @@
 
 O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que tomou. Não é leitura obrigatória: procure aqui (Grep) quando precisar saber o que um item anterior fez ou decidiu. Cada item novo acrescenta a sua seção no fim.
 
+## Feitos
+
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d. Cada item novo feito entra no fim desta lista.
+
+## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
+
+- 2026-11-15 (L2, desenho de base, decidido antes do item para ele poder ser [Opus]): (1) o motor roda num **worker**; a página fala com ele por mensagens com um número de pedido e uma resposta, como `src/engine/protocol.ts` já faz com o Verovio. (2) Mensagens da primeira versão: `init` (devolve pronto), `open` (bytes e nome do arquivo; devolve número de páginas, tamanho de cada página e a lista de arquivos de fonte que a partitura usa), `page` (número; devolve os comandos de desenho) e `close`. (3) Os dados do motor (`res/`) ficam no site como arquivos soltos, com um `manifest.json` (caminho e tamanho); o worker baixa só o que falta antes do `init` (as tabelas e as fontes padrão) e o resto quando o motor pedir um arquivo que não está lá. (4) A página desenha cada página da partitura no seu próprio canvas, só as que estão à vista, com `tools/leve/web/draw.js` (passa a ser TypeScript em `leve/src/`); zoom redesenha, não estica. (5) Nada do motor entra no pacote principal de JavaScript: o `.wasm` e os dados são baixados pelo worker, com Brotli pelo servidor.
+- 2026-11-15: a versão leve não usa o Verovio; usa o motor do MuseScore sem Qt. Motivo: só assim a gravura e as funções ficam iguais sem reescrever tudo.
+- 2026-11-15: as fontes são lidas pelo FreeType e pelo HarfBuzz dentro do motor (o mesmo código que o MuseScore tem em `src/framework/draw/internal/`), não pelo navegador. Motivo: a largura do texto decide onde cada coisa fica na página, e assim ela é a mesma em todo navegador.
+- 2026-11-15: o motor entrega a página como comandos de desenho (o formato "draw data" do próprio MuseScore) e a página desenha num canvas. Motivo: já existe no código do MuseScore, sem Qt, e deixa a interface livre do motor.
+
 ## Itens feitos (até o L4)
 
 - [x] **L0. O teste do motor sem Qt** (2026-11-15). O motor do MuseScore 4.7.6, sem Qt, abre um `.mscz`, calcula as páginas e devolve os comandos de desenho; a página sai desenhada num canvas com a gravura do MuseScore. As 41 partituras `.mscz` de `tests/fixtures/` abrem. Números em "Estado".
