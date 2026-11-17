@@ -299,6 +299,59 @@ test.describe('light version', () => {
     await page.context().close();
   });
 
+  test('File > Export as MEI, MNX and LRC, with their options', async ({ browser }) => {
+    const page = await downloadingPage(browser);
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    const format = dialog.getByLabel('Formato:');
+    const go = () => dialog.getByRole('button', { name: 'Exportar…' }).click();
+
+    // MEI: the page and system breaks by default (as <pb> and <sb>), and none without them.
+    await button.click();
+    await format.selectOption('mei');
+    const breaks = dialog.getByRole('checkbox', { name: 'Incluir quebras de página e de sistema' });
+    await expect(breaks).toBeChecked();
+    await expect(dialog.getByRole('checkbox', { name: 'Usar IDs de elementos do MuseScore' })).not.toBeChecked();
+    const mei = await downloaded(page, go);
+    expect(mei.name).toBe('triumph.mei');
+    expect(mei.bytes.toString('utf8')).toMatch(/^<\?xml version="1.0" encoding="UTF-8"\?>[\s\S]*<mei [\s\S]*<pb /);
+    await button.click();
+    await breaks.uncheck();
+    const meiNoBreaks = await downloaded(page, go);
+    expect(meiNoBreaks.bytes.toString('utf8')).not.toMatch(/<pb |<sb /);
+
+    // MNX: indented with 4 spaces by default, and on one line with "No line breaks"; the tooltips are written out.
+    await button.click();
+    await format.selectOption('mnx');
+    const indent = dialog.getByLabel('JSON indent:');
+    await expect(indent).toHaveValue('4');
+    await expect(dialog.getByRole('checkbox', { name: 'Exportar barras' })).toHaveAccessibleDescription('Disable to let the importing app choose beam groupings.');
+    const mnx = await downloaded(page, go);
+    expect(mnx.name).toBe('triumph.mnx');
+    expect(mnx.bytes.toString('utf8')).toMatch(/^\{\n {4}"/);
+    expect(JSON.parse(mnx.bytes.toString('utf8')).parts.length).toBeGreaterThan(0);
+    await button.click();
+    await indent.selectOption('-1');
+    const mnxOneLine = await downloaded(page, go);
+    expect(mnxOneLine.bytes.toString('utf8')).not.toContain('\n');
+
+    // LRC of a score with lyrics: the enhanced format by default, and the simple one without it.
+    await page.locator('#file').setInputFiles('tests/fixtures/editor/real-lyrics.mscz');
+    await expect(page.getByRole('tab', { name: 'real-lyrics' })).toHaveAttribute('aria-selected', 'true');
+    await button.click();
+    await format.selectOption('lrc');
+    const enhanced = dialog.getByRole('checkbox', { name: 'LRC enhanced format' });
+    await expect(enhanced).toBeChecked();
+    const lrc = await downloaded(page, go);
+    expect(lrc.name).toBe('real-lyrics.lrc');
+    expect(lrc.bytes.toString('utf8')).toMatch(/^\[(\d\d:\d\d\.\d\d)\] <\1> \S/m);
+    await button.click();
+    await enhanced.uncheck();
+    const simple = await downloaded(page, go);
+    expect(simple.bytes.toString('utf8')).toMatch(/^\[\d\d:\d\d\.\d\d\]\S/m);
+    await page.context().close();
+  });
+
   test('File > Export as PDF, PNG and SVG from the drawn pages, and File > Print prints only the pages', async ({ browser }) => {
     const page = await downloadingPage(browser);
     // What the page and its worker ask for from now on.

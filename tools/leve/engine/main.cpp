@@ -53,6 +53,9 @@
 #include "importexport/guitarpro/internal/guitarproreader.h"
 #include "importexport/tabledit/internal/tableditreader.h"
 #include "importexport/mei/internal/meiimporter.h"
+#include "importexport/mei/internal/meiexporter.h"
+#include "importexport/lyricsexport/internal/lrcwriter.h"
+#include "importexport/mnx/internal/export/mnxexporter.h"
 #include "importexport/midi/internal/midiexport/exportmidi.h"
 
 #include "leveapplication.h"
@@ -78,6 +81,7 @@ static MasterScore* s_score = nullptr;
 //! The MuseScore file the open score was read from (empty for an imported one), for leve_export.
 static io::path_t s_openedFile;
 static std::shared_ptr<leve::LeveMusicXmlConfiguration> s_musicXmlConfiguration;
+static std::shared_ptr<leve::LeveMeiConfiguration> s_meiConfiguration;
 //! Each music font's file, by its name in lower case (the style's musicalSymbolFont), for leve_wanted_files.
 static std::map<std::string, std::string> s_musicFonts;
 
@@ -179,7 +183,8 @@ int leve_init()
     s_musicXmlConfiguration = std::make_shared<leve::LeveMusicXmlConfiguration>();
     ioc->registerExport<mu::iex::musicxml::IMusicXmlConfiguration>(MODULE, s_musicXmlConfiguration);
     ioc->registerExport<mu::iex::guitarpro::IGuitarProConfiguration>(MODULE, new mu::iex::guitarpro::GuitarProConfiguration());
-    ioc->registerExport<mu::iex::mei::IMeiConfiguration>(MODULE, new leve::LeveMeiConfiguration());
+    s_meiConfiguration = std::make_shared<leve::LeveMeiConfiguration>();
+    ioc->registerExport<mu::iex::mei::IMeiConfiguration>(MODULE, s_meiConfiguration);
     initReaders();
 
     s_fontProvider = std::make_shared<leve::LeveFontProvider>();
@@ -616,6 +621,11 @@ static void writeProjectExtras(MscWriter& writer)
 //!       dialog's "Layout" choice as the desktop stores it: export the layout (1 or 0), and which breaks
 //!       (0 all, 1 manually added only, 2 none) when the layout is not exported.
 //!   "mid": a MIDI file. `option` is "Expand repeats" and `option2` "Export RPNs" (1 or 0).
+//!   "mei": MEI (MeiWriter::write). `option` is "Include page and system breaks" and `option2` "Use MuseScore
+//!       element IDs" (1 or 0).
+//!   "lrc": the lyrics with their times (LRCWriter::write). `option` is "LRC enhanced format" (1 or 0).
+//!   "mnx": MNX's JSON (NotationMnxWriter::write). `option` is "JSON indent" (-1 for no line breaks), and
+//!       `option2` "Export beams" (bit 0) and "Export rest positions" (bit 1).
 //! Returns 1 when the file was written.
 int leve_export(const char* path, const char* format, int option, int option2)
 {
@@ -662,6 +672,26 @@ int leve_export(const char* path, const char* format, int option, int option2)
         //! As NotationMidiWriter::write: the score's synthesizer state, which says which controller dynamics use.
         mu::iex::midi::ExportMidi exportMidi(s_score);
         ok = exportMidi.write(&buffer, option != 0, option2 != 0, s_score->synthesizerState());
+    } else if (kind == "mei") {
+        s_meiConfiguration->setMeiExportLayout(option != 0);
+        s_meiConfiguration->setMeiUseMuseScoreIds(option2 != 0);
+        mu::iex::mei::MeiExporter exporter(s_score);
+        std::string mei;
+        ok = exporter.write(mei);
+        if (ok) {
+            buffer.write(ByteArray::fromRawData(mei.c_str(), mei.size()));
+        }
+    } else if (kind == "mnx") {
+        //! The engine is built without C++ exceptions: where the desktop's writer catches one and reports the
+        //! export as failed, the engine stops (mnxdom throws only on a broken document).
+        mu::iex::mnxio::MnxExporter exporter(s_score, (option2 & 1) != 0, (option2 & 2) != 0);
+        ok = bool(exporter.exportMnx());
+        if (ok) {
+            const std::string json = option >= 0 ? exporter.mnxDocument().root()->dump(option) : exporter.mnxDocument().root()->dump();
+            buffer.write(ByteArray::fromRawData(json.data(), json.size()));
+        }
+    } else if (kind == "lrc") {
+        ok = bool(mu::iex::lrcexport::LRCWriter().doWrite(s_score, &buffer, option != 0));
     }
     buffer.close();
     return ok && writeFile(path, data) ? 1 : 0;

@@ -342,3 +342,20 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - "Bit rate:", "Sample format:" e os nomes dos formatos de amostra ficam em inglês no português, como no app (a tradução dele não tem esses textos).
 - `leve_play_export` aceita o tamanho do bloco (0 é o do app, 4096) só para a conferência poder exportar como a página toca.
 - As partes em arquivos separados vêm com o L7, como nos outros formatos. O vídeo MP4 do protótipo virou o item L6g.
+
+## L6d. Exportar MEI, MNX e LRC (2026-11-17)
+
+**Pronto.** O diálogo Exportar grava MEI, MNX (experimental) e LRC, com as opções do app (MEI: "Incluir quebras de página e de sistema", ligada, e "Usar IDs de elementos do MuseScore", desligada; MNX: "JSON indent" de "No line breaks" a 8 espaços, padrão 4, "Exportar barras", ligada, e "Export rest positions", desligada; LRC: "LRC enhanced format", ligada). Quem escreve são os exportadores do próprio MuseScore, dentro do motor (`leve_export`, `main.cpp`). O Braille ficou desligado e virou o item L6h. Conferência: `node tools/leve/check-export.mjs` (parte 4).
+
+**Comparado.** Não há MEI, MNX nem LRC do app real em `tests/fixtures/`; a comparação é com os testes do próprio MuseScore. **LRC:** as 12 referências de `src/importexport/lyricsexport/tests` (6 simples, 6 enhanced), iguais byte a byte. **MEI:** os 64 `.mei` de `src/importexport/mei/tests`, abertos e exportados de novo sem o layout (como o teste do app), iguais linha a linha ao arquivo de origem, menos a data da exportação. **MNX:** o teste do módulo é uma ida e volta pela importação, que o motor ainda não tem (L4c); aqui, as 47 partituras de `mscx_reference_examples` (a importação, pelo app, dos exemplos do W3C) exportam e o JSON tem as mesmas partes, compassos e eventos do exemplo de onde vieram. Teste de navegador novo: os três formatos baixados com as opções mudando o arquivo.
+
+**Medido.** Motor: **2,46 para 2,56 MB com Brotli** (MEI e LRC +37 KB; MNX, com o `mnxdom` e o JSON da nlohmann, +65 KB). Com `triumph`: 5,99 MB baixados (antes 5,88) e 202 MB no processo da página depois da coleta (o motor anterior, na mesma máquina e na mesma hora, 199 MB). Nada novo é baixado ao exportar.
+
+**Decisões.**
+- Os três ficam no motor, como o MIDI e o MusicXML (somam 102 KB); carregá-los só ao exportar é do L4d.
+- MEI sem patch: o exportador não tem Qt; o motor o chama como `MeiWriter::write` (que fica fora, por precisar do módulo `notation`), e a configuração do motor guarda as duas opções.
+- LRC: patch `0008` (o `QString` vira `muse::String`, com o mesmo texto; o `\s` do `QRegularExpression` são os seis espaços ASCII, como no PCRE sem Unicode; a parte que precisa do `notation` fica fora sem Qt).
+- MNX: o `mnxdom` no commit e o JSON 3.12.0 que o CMake do módulo baixa, por `setup.sh` (passo 4b, o JSON conferido pelo hash), só o modelo, sem a validação (que precisa de outra biblioteca e é da importação). A versão do esquema que todo arquivo leva sai do mesmo `mnx-schema.json`, lido pelo CMake (`levemnxschema.cpp`). Patch `0009`: uma mensagem passada como `std::string`. O motor não tem exceções: onde o app acusa "falhou" por uma exceção do `mnxdom` (só num documento quebrado), o motor para. As exceções ficam para o L4c, onde a importação as usa de verdade.
+- `leve_export` segue com duas opções; as do MNX vão como o recuo e dois bits (barras, pausas).
+- Os textos sem tradução no app ("LRC enhanced format", "JSON indent:", "Export rest positions" e as dicas) ficam em inglês no português, como no app. As dicas do MNX, que no app são tooltip, aparecem escritas sob a caixa (o PRODUCT.md pede interface que se explica, e o toque não tem hover); visto em 1600, 820 e 390 px.
+- O nome é o da partitura e a extensão do formato (`triumph.mei`, `.mnx`, `.lrc`); um arquivo por partitura, como o app (as partes vêm com o L7).

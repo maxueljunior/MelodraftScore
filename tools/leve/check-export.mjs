@@ -5,13 +5,20 @@
 // 3. The MIDI files of tests/fixtures/playback that the desktop app exported (MuseScore4.exe -o, kept in
 //    tests/fixtures/midi): the engine's MIDI file of the same score, byte for byte, and note for note
 //    (pitch, start, length, channel, velocity) when the bytes differ.
-//   node tools/leve/check-export.mjs
-import { readFileSync } from 'node:fs';
+// 4. LRC and MEI (item L6d), against MuseScore's own tests: each score of src/importexport/lyricsexport/tests gives
+//    its reference .lrc, simple and enhanced, byte for byte; each .mei of src/importexport/mei/tests, opened and
+//    exported again without the layout (as MeiWriter::writeScore in the test), gives the same .mei but for the
+//    export's date. The MEI files that do not are listed (`--mei` lists each one's first lines that differ).
+//    MNX: each score of src/importexport/mnx/tests/data/mscx_reference_examples (MuseScore's import of the W3C
+//    examples) exports, and the JSON reads back with the parts, measures and events of the W3C example it came from.
+//    (The module's own test is a round trip through the MNX import, which the engine does not have yet: item L4c.)
+//   node tools/leve/check-export.mjs [--mei]
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
 import { FIXTURE_PAIRS, compareMusicXml } from './compare-musicxml.mjs';
-import { startEngine } from './engine.mjs';
+import { cacheDir, startEngine } from './engine.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SCORES = [...FIXTURE_PAIRS.map(([score]) => score), resolve(root, 'tests/fixtures/canvas/triumph.mscz')];
@@ -149,5 +156,66 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (differ) failed += 1;
     console.log(`${name}: MIDI bytes differ (${mine.length} and ${theirs.length}); notes: ${b.length} in the desktop's, ${differ} differ`);
   }
+  // LRC: the module's test scores and references (lrc_tests.cpp: "simple" without, "enhanced" with the format).
+  const lrcDir = resolve(cacheDir, 'ms/src/importexport/lyricsexport/tests/data');
+  const lrcTests = readdirSync(lrcDir).filter((name) => name.endsWith('.mscx'));
+  let lrcSame = 0;
+  for (const name of lrcTests) {
+    leve.open(resolve(lrcDir, name));
+    write('/work/out.lrc', 'lrc', name.includes('enhanced') ? 1 : 0);
+    const mine = engine.FS.readFile('/work/out.lrc', { encoding: 'utf8' });
+    const theirs = readFileSync(resolve(lrcDir, name.replace('.mscx', '_ref.lrc')), 'utf8');
+    if (mine === theirs) lrcSame += 1;
+    else console.log(`${name}: LRC differs from the reference\n${mine}`);
+  }
+  if (lrcSame !== lrcTests.length) failed += 1;
+  console.log(`LRC: ${lrcSame} of ${lrcTests.length} the same bytes as MuseScore's test references`);
+
+  // MEI: open, export without the layout, compare with the file it came from (mei_tests.cpp), but the date.
+  const meiDir = resolve(cacheDir, 'ms/src/importexport/mei/tests/data');
+  const meiTests = readdirSync(meiDir).filter((name) => name.endsWith('.mei'));
+  const undated = (text) => text.split('\n').filter((line) => !line.includes('<date isodate='));
+  const differing = [];
+  for (const name of meiTests) {
+    leve.open(resolve(meiDir, name));
+    write('/work/out.mei', 'mei', 0, 0);
+    const mine = undated(engine.FS.readFile('/work/out.mei', { encoding: 'utf8' }));
+    const theirs = undated(readFileSync(resolve(meiDir, name), 'utf8'));
+    const lines = theirs.filter((line, i) => mine[i] !== line).length + Math.max(0, mine.length - theirs.length);
+    if (lines) differing.push(`${name} (${lines} lines)`);
+    if (lines && process.argv.includes('--mei')) {
+      const at = theirs.findIndex((line, i) => mine[i] !== line);
+      console.log(`${name}:\n  theirs: ${theirs.slice(at, at + 3).join('\n          ')}\n  mine:   ${mine.slice(at, at + 3).join('\n          ')}`);
+    }
+  }
+  console.log(`MEI: ${meiTests.length - differing.length} of ${meiTests.length} the same as the file exported again${differing.length ? `; differ: ${differing.join(', ')}` : ''}`);
+  // MNX: what the W3C example has, counted, against what the export has (parts, their measures and events).
+  const mnxDir = resolve(cacheDir, 'ms/src/importexport/mnx/tests/data/mscx_reference_examples');
+  const w3cDir = resolve(cacheDir, 'deps/mnxdom/third_party/w3c-mnx/examples');
+  const counts = (doc) => {
+    let events = 0;
+    const walk = (node) => {
+      if (Array.isArray(node)) node.forEach(walk);
+      else if (node && typeof node === 'object') {
+        if (node.type === 'event' || (node.duration && node.notes)) events += 1;
+        Object.values(node).forEach(walk);
+      }
+    };
+    walk(doc.parts);
+    return `${doc.parts?.length} parts, ${doc.global?.measures?.length} measures, ${events} events`;
+  };
+  let mnxSame = 0;
+  const mnxTests = readdirSync(mnxDir).filter((name) => name.endsWith('_ref.mscx'));
+  for (const name of mnxTests) {
+    leve.open(resolve(mnxDir, name));
+    write('/work/out.mnx', 'mnx', 2, 1);
+    const mine = JSON.parse(engine.FS.readFile('/work/out.mnx', { encoding: 'utf8' }));
+    const example = resolve(w3cDir, name.replace('_ref.mscx', '.json'));
+    const theirs = JSON.parse(readFileSync(example, 'utf8'));
+    if (counts(mine) === counts(theirs)) mnxSame += 1;
+    else console.log(`${name}: MNX ${counts(mine)}; the W3C example ${counts(theirs)}`);
+  }
+  if (!mnxTests.length) failed += 1;
+  console.log(`MNX: ${mnxTests.length} of ${mnxTests.length} exported; ${mnxSame} with the parts, measures and events of their W3C example`);
   process.exit(failed ? 2 : 0);
 }

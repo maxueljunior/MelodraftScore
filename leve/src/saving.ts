@@ -134,7 +134,7 @@ interface Format {
   write?: ExportFormat;
   /** The browser's save dialog's description of the file type, and its MIME type. */
   files?: [string, string, string];
-  settings?: 'musicxml' | 'midi' | 'pdf' | 'png' | 'svg' | 'audio';
+  settings?: 'musicxml' | 'midi' | 'pdf' | 'png' | 'svg' | 'audio' | 'mei' | 'mnx' | 'lrc';
   /** One file per page (the writer's UnitType::PER_PAGE). */
   perPage?: boolean;
   subtypes?: Format[];
@@ -163,9 +163,9 @@ const FORMATS: Format[] = [
     ],
   },
   { id: 'brf', en: 'Braille (basic bar-over-bar)', pt: 'Braille (básico compasso sobre compasso)' },
-  { id: 'mei', en: 'MEI' },
-  { id: 'mnx', en: 'MNX (experimental)' },
-  { id: 'lrc', en: 'LRC file' },
+  { id: 'mei', en: 'MEI', write: 'mei', files: ['MEI files', 'Arquivos MEI', 'application/xml'], settings: 'mei' },
+  { id: 'mnx', en: 'MNX (experimental)', write: 'mnx', files: ['MNX files (experimental)', 'MNX files (experimental)', 'application/json'], settings: 'mnx' },
+  { id: 'lrc', en: 'LRC file', write: 'lrc', files: ['LRC files', 'LRC files', 'text/plain'], settings: 'lrc' },
 ];
 const nameOf = (format: Format) => (lang === 'pt' && format.pt) || format.en;
 
@@ -184,6 +184,11 @@ interface Choices {
   /** The audio formats (AudioExportConfiguration): sample rate (all but OGG), MP3 and AAC's bit rate in kbit/s, and
    *  the sample format of WAV and of FLAC (AudioSampleFormat: 1 16-bit, 2 24-bit, 3 32-bit float). */
   audio: [rate: number, bitRate: number, wav: number, flac: number];
+  /** MEI: include page and system breaks, use MuseScore's element IDs. LRC: the enhanced format. MNX: the JSON
+   *  indent (-1 for no line breaks), export beams, export rest positions. (1 or 0) */
+  mei: [number, number];
+  lrc: [number];
+  mnx: [number, number, number];
 }
 /** AudioExportConfiguration's choices: sample rates, MP3 bit rates, and WAV's and FLAC's sample formats. */
 const SAMPLE_RATES = [32000, 44100, 48000];
@@ -209,6 +214,10 @@ function loadChoices(): Choices {
     png: [1200, 0, 0],
     svg: [0, 0],
     audio: [44100, 128, 3, 1],
+    // meiconfiguration.cpp, lyricsexportconfiguration.cpp, mnxconfiguration.cpp
+    mei: [1, 0],
+    lrc: [1],
+    mnx: [4, 1, 0],
   };
   try {
     Object.assign(choices, JSON.parse(localStorage.getItem(STORE) ?? '{}'));
@@ -548,7 +557,48 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
     choices.audio[formatBox.value === 'flac' ? 3 : 2] = Number(sampleBox.value);
     saveChoices(choices);
   });
-  set.append(setTitle, formatRow, subtypeRow, musicXml, midi, images, audioOpts);
+  // MEI, MNX and LRC (MeiSettingsPage.qml, MnxSettingsPage.qml, LrcSettingsPage.qml). MNX's checkboxes show the
+  // desktop's tooltips as a line of help below them, where a touch screen can read them too.
+  type Text = Parameters<typeof t>[0];
+  const toggles = (list: [Text, number][], values: number[]) =>
+    list.map(([text, at]) => {
+      const box = check(t(text), values[at] === 1);
+      box.input.addEventListener('change', () => {
+        values[at] = box.input.checked ? 1 : 0;
+        saveChoices(choices);
+      });
+      return box;
+    });
+  const hint = (box: ReturnType<typeof check>, text: Text, id: string) => {
+    const small = document.createElement('small');
+    small.className = 'dlg-hint';
+    small.id = id;
+    small.textContent = t(text);
+    box.span.append(small);
+    box.input.setAttribute('aria-describedby', id);
+  };
+  const meiOpts = document.createElement('div');
+  meiOpts.className = 'dlg-opts';
+  meiOpts.append(...toggles([['meiLayout', 0], ['meiIds', 1]], choices.mei).map((box) => box.label));
+  const lrcOpts = document.createElement('div');
+  lrcOpts.className = 'dlg-opts';
+  lrcOpts.append(...toggles([['lrcEnhanced', 0]], choices.lrc).map((box) => box.label));
+  const indentBox = select(
+    'export-mnx-indent',
+    [[-1, t('noLineBreaks')], ...Array.from({ length: 9 }, (_, n): [number, string] => [n, t('spaces', n)])],
+    choices.mnx[0],
+  );
+  indentBox.addEventListener('change', () => {
+    choices.mnx[0] = Number(indentBox.value);
+    saveChoices(choices);
+  });
+  const [beams, rests] = toggles([['mnxBeams', 1], ['mnxRests', 2]], choices.mnx);
+  hint(beams, 'mnxBeamsHint', 'export-mnx-beams-hint');
+  hint(rests, 'mnxRestsHint', 'export-mnx-rests-hint');
+  const mnxOpts = document.createElement('div');
+  mnxOpts.className = 'dlg-opts';
+  mnxOpts.append(field(t('jsonIndent'), indentBox), beams.label, rests.label);
+  set.append(setTitle, formatRow, subtypeRow, musicXml, midi, images, audioOpts, meiOpts, mnxOpts, lrcOpts);
 
   const body = document.createElement('div');
   body.className = 'dlg-cols';
@@ -604,6 +654,9 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
         sampleBox.value = String(choices.audio[format.id === 'flac' ? 3 : 2]);
       }
     }
+    meiOpts.hidden = format.settings !== 'mei';
+    mnxOpts.hidden = format.settings !== 'mnx';
+    lrcOpts.hidden = format.settings !== 'lrc';
     for (const radio of radios) radio.input.checked = radio.isOn(choices);
     const off = !main.input.checked || !chosen().write;
     go.disabled = off;
@@ -690,8 +743,15 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
     go.setAttribute('aria-busy', 'true');
     go.textContent = t('exporting');
     try {
+      // leve_export takes two options: MNX's are the indent, and beams and rest positions as two bits.
       const options: number[] =
-        format.settings === 'midi'
+        format.settings === 'mei'
+          ? [...choices.mei]
+          : format.settings === 'lrc'
+            ? [choices.lrc[0], 0]
+            : format.settings === 'mnx'
+              ? [choices.mnx[0], choices.mnx[1] | (choices.mnx[2] << 1)]
+              : format.settings === 'midi'
           ? [...choices.midi]
           : format.settings === 'pdf' || format.settings === 'png'
             ? [...choices[format.settings]]

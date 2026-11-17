@@ -56,6 +56,19 @@ if [ ! -f "$L/deps/harfbuzz/harfbuzz/CMakeLists.txt" ]; then
   (cd "$L/deps/harfbuzz" && cmake -E tar xf "$L/deps/muse_deps/harfbuzz/12.3.0/harfbuzz_src.7z")
 fi
 
+# 4b. The MNX export's libraries (item L6d), the versions MuseScore's src/importexport/mnx/CMakeLists.txt fetches:
+# mnxdom at its commit, and the nlohmann JSON release mnxdom fetches, checked by its hash.
+if [ ! -f "$L/deps/mnxdom/src/mnxdom.h" ]; then
+  rm -rf "$L/deps/mnxdom"
+  git clone https://github.com/rpatters1/mnxdom.git "$L/deps/mnxdom"
+  git -C "$L/deps/mnxdom" checkout 488aa8757ec602c20ff8cf599a2c6857339d8e93
+fi
+if [ ! -f "$L/deps/json/include/nlohmann/json.hpp" ]; then
+  curl -fsSLo "$L/deps/json.tar.xz" https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+  echo "42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa  $L/deps/json.tar.xz" | sha256sum -c
+  (cd "$L/deps" && tar xf json.tar.xz)
+fi
+
 # 5. The engine's data folder: fonts, styles, instruments.
 { [ -d "$L/res/fonts" ] && [ -d "$L/res/mpe" ]; } || node "$ROOT/tools/leve/make-res.mjs" "$L/ms" "$L/res"
 

@@ -1133,6 +1133,19 @@ body.mnemonics .menubar u {
   font-size: 12px;
   color: var(--ink-soft);
 }
+/* A line of help under a checkbox (the desktop's tooltip, written out) */
+.dlg-check small.dlg-hint {
+  flex-basis: 100%;
+  max-width: 60ch;
+  line-height: 1.4;
+}
+.dlg-check:has(.dlg-hint) {
+  align-items: flex-start;
+  padding: 4px 0;
+}
+.dlg-check:has(.dlg-hint) input {
+  margin-top: 1px;
+}
 .dlg-row {
   display: flex;
   gap: 4px;
