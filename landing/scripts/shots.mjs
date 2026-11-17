@@ -7,7 +7,8 @@
 // clip then plays with its sound (not muted, volume above 0, time running), and that with reduced motion the
 // button turns the sound on without starting the clip. Pulled out and with reduced motion, the clip's controls off the
 // app's picture and clear of the notice (L23); on a wide screen, the controls and the notice on one left edge, at
-// least 28 design pixels apart, and the notice above the foot of the screen (L25; the measures are printed).
+// least 28 design pixels apart, and the notice above the foot of the screen (L25; the measures are printed); pulled out,
+// the stage not held left with a band of empty paper on its right (L27).
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -26,6 +27,8 @@ const VIEWPORTS = [
   { name: 'laptop', width: 1366, height: 657 },
   // An iPad on its side.
   { name: 'tablet-landscape', width: 1024, height: 768, hasTouch: true },
+  // A 1920 x 1080 screen: the height holds the drawing back, so the pulled-out stage has paper to spare (L27).
+  { name: 'wide', width: 1920, height: 1080 },
 ];
 
 const settle = (page) => page.waitForTimeout(1600);
@@ -57,6 +60,18 @@ const controlsClear = () => {
     if (Math.abs(left - notice.left) > 1.5) found.push(`the controls (x ${left.toFixed(1)}) and the notice (x ${notice.left.toFixed(1)}) on two edges`);
     if (gap < 28) found.push(`only ${gap.toFixed(1)} design px between the controls and the notice`);
     if (notice.bottom > innerHeight + 1) found.push('the notice runs past the foot of the screen');
+    // Pulled out (L27): the stage (app, controls, notice) not held to the left with empty paper on its right, as it
+    // was in a laptop's 1366 x 657. The paper right of it at most 10% (and 4px) wider than the paper left of it, from
+    // the jacket's edge; where the drawing fills the paper (1440 x 900, 1024 x 768) the right is the narrower.
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const paper = document.querySelector('.cover-wrap').getBoundingClientRect().right;
+      const app = screen;
+      const right = Math.max(app.right, notice.right, ...buttons.map((b) => b.right));
+      const gapL = app.left - paper;
+      const gapR = innerWidth - right;
+      found.push(`info: paper left of the stage ${gapL.toFixed(0)}, right of it ${gapR.toFixed(0)}`);
+      if (gapR > gapL * 1.1 + 4) found.push(`the stage is held left: ${gapL.toFixed(0)}px of paper on its left, ${gapR.toFixed(0)}px on its right`);
+    }
   }
   return found;
 };

@@ -313,6 +313,16 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
       460 * var(--u) + var(--rec-scale) * (var(--rec-hh) * 800 / 520 - var(--controls-w)) - var(--compat-left)
     );
     --controls-inset: max(0px, (var(--compat-left) + var(--edge-out) - 460 * var(--u)) / var(--rec-scale));
+    /* Pulled out, the stage (the app, its controls and the notice, which keep their shared edge) lies 100 design pixels
+       from the jacket's edge (at 360). On a window wider than the drawing, or one where the height holds the app back
+       (a laptop's 1366 x 657, a 1920 x 1080 screen), that leaves a band of empty paper on the right: there the stage
+       moves right until the paper on its two sides is even. Where the drawing already fills the paper (1440 x 900,
+       1024 x 768), nothing moves. Its right edge is the app's or the notice's, whichever lies further right. */
+    --stage-r: max(
+      460 * var(--u) + var(--rec-scale) * var(--rec-hh) * 800 / 520,
+      var(--compat-left) + var(--edge-out) + 400 * var(--u)
+    );
+    --stage-shift: max(0px, (100vw - var(--stage-r) - 100 * var(--u)) / 2);
     /* With no motion the app lies already out on the jacket's opening edge (below), and the sticker stays beside the
        notice, so the notice keeps its edge and the controls start there (two rows where the pair is wider than the
        app's room right of it). The app is at most as tall as leaves the controls and then the notice clear (30 design
@@ -423,7 +433,7 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     z-index: 1;
     transform-origin: 0 0;
     transform: translate(
-        calc(var(--p) * (710 * var(--u) - var(--cover-w))),
+        calc(var(--p) * (710 * var(--u) - var(--cover-w) + var(--stage-shift))),
         calc(var(--p) * -20 * var(--u) + var(--lift) * var(--u))
       )
       rotate(var(--tilt)) scale(calc(1 + (var(--rec-scale) - 1) * var(--p)));
@@ -558,7 +568,7 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     left: var(--compat-left);
     top: var(--compat-top);
     width: calc(400 * var(--u));
-    transform: translate(calc(var(--p) * var(--edge-out)), calc(var(--p) * var(--compat-drop)));
+    transform: translate(calc(var(--p) * (var(--edge-out) + var(--stage-shift))), calc(var(--p) * var(--compat-drop)));
   }
 
   /* The cover line, the origin note and this notice keep a floor in rem: zoomed in, the drawing shrinks with the
@@ -905,6 +915,7 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
       --controls: var(--controls-room, 46px);
       /* The controls keep to the app's right edge here, and the notice to the jacket's left margin. */
       --edge-out: 0px;
+      --stage-shift: 0px;
       --controls-inset: 0px;
       --rest-drop: 0px;
       --controls-inset-rest: 0px;
@@ -943,10 +954,11 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
         --rec-grow-h: calc((var(--rec-w-out) - var(--rec-w)) * 0.65);
       }
 
-      /* Japanese breaks the origin note by phrase only, which costs it a line in the phone's narrow measure; on a tablet
-         the sticker is far to the right, so the note takes a little more of the words' width instead of making the
-         jacket taller (and the app's slice under it smaller). */
-      .stage .cover__origin:lang(ja) {
+      /* Japanese breaks the origin note by phrase only, and German's runs a line longer since "Muse Group" keeps its two
+         words together: in the phone's narrow measure each costs a line. On a tablet the sticker is far to the right, so
+         the note takes a little more of the words' width instead of making the jacket taller (and the app's slice under
+         it smaller). */
+      .stage .cover__origin:is(:lang(ja), :lang(de)) {
         width: calc(236 * var(--m));
       }
 

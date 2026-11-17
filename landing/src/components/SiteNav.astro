@@ -264,9 +264,11 @@ const langId = `lang-${variant}${onPaper ? '-paper' : ''}`;
     color: var(--ink-soft);
   }
 
+  /* Two columns as wide as their names (the slip's spare width shared between them): "Português (Brasil)" needs more
+     than half of it, and in two equal columns it broke onto two lines. */
   .menu__langs {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: auto auto;
   }
 
   .menu__langs a {
