@@ -58,11 +58,10 @@ PROBLEMA: <só se BLOQUEADO ou PRECISA_DO_USUARIO: o que travou, as opções e a
 
 A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, tocar e exportar**. Depois vêm escrever notas e o resto das funções do protótipo. Cada item é um agente. Se um item se mostrar grande demais para uma sessão, o agente faz a primeira parte, divide o resto em itens novos logo abaixo e marca só o que fez.
 
-**Feitos:** L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p. O que cada um entregou está em `docs/LEVE-REGISTRO.md`.
+**Feitos:** L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o. O que cada um entregou está em `docs/LEVE-REGISTRO.md`.
 
 *Ordem (revista em 2026-11-16): primeiro o que falta da primeira entrega (exportar, baixar menos, tocar, partes), depois o que ficou dos formatos, os acabamentos, e por fim o fechamento com o usuário.*
 
-- [ ] **L5o. Sound flags sem Muse Sounds [Opus]**: o app real os tira ao trocar sozinho um Muse Sounds que não acha (`onAudioResourceChanged`)? Ver e igualar.
 - [ ] **L6b. Exportar a página desenhada e imprimir [Fable]**: PDF, PNG e SVG a partir dos comandos de desenho, com o texto e as fontes certos, e imprimir. É desenho de base (o Qt fazia isso; aqui não há Qt): decidir como o PDF é escrito, com as fontes embutidas.
 - [ ] **L6c. Exportar áudio [Opus]** (WAV, MP3, OGG, FLAC), reaproveitando o que o protótipo usa: o `MuseAudio.js` do L5 já tem os codificadores (`Playback::saveSoundTrack`; ver `docs/EVIDENCE.md`, "File > Export of audio").
 - [ ] **L6d. Exportar Braille, MEI, MNX e LRC [Opus]**, que estão no diálogo Exportar, desligados. O escritor de MEI fica no módulo que o motor não compila (precisa do `notation`, com Qt); ver os de Braille (`src/braille`), MNX (o mesmo `mnxdom` do L4c) e LRC. Comparar com arquivos exportados pelo app real, se houver em `tests/fixtures/`.
@@ -87,6 +86,7 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 - [ ] **L8. Fechar a primeira entrega (com o usuário):** mostrar ao usuário o que abre, toca e exporta, com as medidas, e perguntar a ordem da próxima fatia (escrever notas, paletas, inspetor e o resto).
 - [ ] **L5l. Emudecer o instrumento ocultado [Opus]**, com o painel de Instrumentos: `PlaybackController::onPartChanged` (`muteHiddenInstruments`).
 - [ ] **L5j. Tocar com uma seleção [Opus]**, quando houver seleção: o laço a partir dela (`toggleLoopPlayback`), as marcas de laço fora da reprodução (`addLoopBoundary` com `SelectedNoteTick`; hoje só tocando), "Tocar a partir da seleção" e o mudo das faixas fora dela (`updateSoloMuteStates`).
+- [ ] **L5q. Muse Sounds que a web não tem [Opus]**: o app põe o MS Basic padrão ao abrir (`doAddTrack`) e marca "não salvo"; aqui, ao tocar. Igualar o timbre mostrado, o arquivo salvo e escolher "MS Basic", que lá não tira os sound flags (L5o).
 
 ## Decisões tomadas
 

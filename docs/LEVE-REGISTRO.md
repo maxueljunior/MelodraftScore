@@ -293,3 +293,17 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - O método novo vai no fim do `enum class Method` (o número passa pela porta RPC), nas duas cópias do cabeçalho: no motor de áudio pelo patch de áudio e no motor leve por `patches/0007-rpc-remove-stream.patch`. O app desktop não desfaz esses streams (o MuseScore não tem como); a diferença não se vê.
 - Ao fechar, os últimos valores guardados saem: reaberto, cada medidor começa embaixo até o motor de áudio mandar uma mudança, como um `MixerChannelItem` novo no app. Guardados, ficariam errados depois de uma pausa com o painel fechado (a pausa manda o mínimo, e ninguém mais ouvia).
 - Uma resposta que chega depois de o canal ser fechado (ou pedido de novo) tira o stream na hora, para não sobrar nenhum.
+
+## L5o. Sound flags sem Muse Sounds (2026-11-17)
+
+**Pronto, sem mudar código.** Resposta pelo código do MuseScore 4.7.6 (`.cache/leve/ms/`; não há o app real rodando aqui): o app **não** tira os sound flags quando o motor de áudio troca sozinho um som Muse Sounds que não acha. A versão leve também não, então já está igual.
+
+**O caminho no código.** Ao abrir, `PlaybackController` (`currentProjectChanged` → `setupNewCurrentSequence`, que assina `inputParamsChanged` antes de `setupSequenceTracks`) manda cada faixa com o som salvo (`doAddTrack`). No motor de áudio, `TrackSequence::addTrack` chama `setInputParams` (→ `EventAudioSource::applyInputParams`) **antes** de `trackAboutToBeAdded`, que é quando `SequenceIO` passa a ouvir a faixa. `SynthResolver::resolveSynth` dá nada e `resolveDefaultSynth` põe o MS Basic padrão; o `m_paramsChanges.send` dessa troca não tem ninguém ouvindo, e não há eco (o FluidSynth nunca manda `paramsChanged` depois). O som trocado volta só na resposta do `addTrack` (`appliedParams`), que `doAddTrack` guarda (`setTrackInputParams`, que marca "não salvo" se o arquivo tinha `audiosettings.json`) sem chamar `removeSoundFlags`. `onAudioResourceChanged` (o único lugar, com `applyProfile`, que chama `removeSoundFlags`) só roda com um eco, isto é, quando o som é trocado depois (Mixer, perfil). Os três casos dão no mesmo caminho: na web o módulo MuseSampler nem é compilado (`MUSE_MODULE_MUSESAMPLER OFF` no overlay do protótipo: `m_resolvers` sem o tipo); no computador sem Muse Sounds o resolvedor existe mas `hasCompatibleResources` é falso (sem a biblioteca); com Muse Sounds sem aquele instrumento, `MuseSamplerResolver::resolveSynth` dá nada.
+
+**Comparado.** Só com o código. Na versão leve, o mesmo: `doAddTrack` (`leveplayback.cpp`) guarda o `appliedParams` sem tirar flags, e o eco de `inputParamsChanged` só guarda o som. `check-playback.mjs` segue passando (os 4 flags de `sound-flags.mscx` ficam até o Mixer trocar o som).
+
+**Medido.** Não se aplica.
+
+**Decisões.**
+- Fechado sem código, como manda o pedido do item quando o app não tira.
+- Diferença achada no caminho, fora deste item: o app troca o som que não acha **ao abrir** (e marca "não salvo"), e a versão leve só ao tocar (L5k mostra "Cello" Muse Sounds antes de tocar). Daí o Mixer mostra outro timbre, o arquivo salvo antes de tocar guarda o Muse Sounds, e escolher "MS Basic" automático antes de tocar tira os flags aqui (lá é o mesmo som, `onAudioResourceChanged` volta cedo e eles ficam). Item novo L5q.
