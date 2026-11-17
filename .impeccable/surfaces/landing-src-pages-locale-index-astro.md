@@ -39,3 +39,4 @@ Nada em aberto. Resolvido desde a L2:
 - "Funciona em tablet": conferido na L5 contra o item 4f da seção "Estado" de `docs/PARIDADE.md` (por simulação de toque, não num iPad de verdade).
 - A linha da versão mais otimizada está abaixo da primeira tela, discreta, sem data e sem promessa (L5).
 - A Archivo é servida pela própria landing (`@fontsource-variable/archivo`), sem serviço externo (L5).
+- "A frase de uma linha" (L25, achado da auditoria L24): quer dizer uma frase só, não uma linha de texto. Desde a L5 ela sai composta em duas linhas equilibradas em 1440 ("The desktop score / editor, in a browser tab.", `text-wrap: balance` em 560 de desenho, a 38 px), e é essa a forma; o `DESIGN.md` (Tagline) diz o mesmo. Nada muda no desenho.

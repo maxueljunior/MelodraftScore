@@ -1,5 +1,7 @@
 // The two drop-downs (docs/LANDING.md, task L23): the language picker of the full menu and the compact Menu. Escape
-// closes the open one and puts the focus back on its control; a click or a tap outside closes it.
+// closes the open one and puts the focus back on its control; a click or a tap outside closes it. And (L25) the focus
+// leaving it (Tab past its last link) closes it; Escape with the focus elsewhere closes it without moving the focus
+// or the page.
 // Expects `npm run preview` (port 4321) running in landing/. Run from the repository root:
 //   node landing/scripts/check-menus.mjs [base url] [locale,locale,...]
 // On the home page and on the open-source page (the other pages' header), at 1440 (the full menu's language picker)
@@ -60,6 +62,38 @@ for (const c of CASES) {
       else await p.mouse.click(point.x, point.y);
       await p.waitForTimeout(200);
       const outside = await open();
+      // 4. (L25) Opened by the keyboard, Tab past its last link: it closes as the focus leaves it.
+      await p.evaluate(() => window.scrollTo(0, 0));
+      await summary.focus();
+      await p.keyboard.press('Enter');
+      const links = await details.evaluate((d) => [...d.querySelectorAll('a')].filter((a) => a.getClientRects().length).length);
+      for (let i = 0; i <= links; i++) await p.keyboard.press('Tab');
+      const tabbedOut = {
+        open: await open(),
+        focusOut: await details.evaluate((d) => !d.contains(document.activeElement) && document.activeElement !== document.body),
+      };
+      // 5. (L25) Opened again, the focus moved elsewhere further down the page (as a reader would, by the keyboard or
+      //    a click), then Escape: it closes, and the focus and the scroll stay where they are.
+      await press();
+      const reopened = await open();
+      const far = await p.evaluate(() => {
+        const target = [...document.querySelectorAll('main a[href], footer a[href]')].filter((a) => a.getClientRects().length).at(-1);
+        target.scrollIntoView({ block: 'center' });
+        target.focus({ preventScroll: true });
+        return { y: Math.round(window.scrollY), label: target.textContent.trim().slice(0, 30) };
+      });
+      // (Moving the focus by script does not fire the click that would close it; reopen if the focus move closed it.)
+      if (!(await open())) await details.evaluate((d) => (d.open = true));
+      await p.keyboard.press('Escape');
+      await p.waitForTimeout(200);
+      const farEscape = await p.evaluate(
+        ({ label }) => ({
+          y: Math.round(window.scrollY),
+          same: document.activeElement?.textContent?.trim().slice(0, 30) === label,
+        }),
+        far,
+      );
+      const farClosed = !(await open());
       await context.close();
 
       const fails = [];
@@ -69,6 +103,10 @@ for (const c of CASES) {
       if (!inside) fails.push('Tab did not reach a link inside it');
       if (keyEscaped.open || !keyEscaped.focus) fails.push(`Escape from a link inside: ${JSON.stringify(keyEscaped)}`);
       if (outside) fails.push('a click outside did not close it');
+      if (tabbedOut.open || !tabbedOut.focusOut) fails.push(`Tab out of it: ${JSON.stringify(tabbedOut)}`);
+      if (!reopened) fails.push('did not open again');
+      if (!farClosed || !farEscape.same || Math.abs(farEscape.y - far.y) > 2)
+        fails.push(`Escape with the focus elsewhere (y ${far.y}): ${JSON.stringify({ closed: farClosed, ...farEscape })}`);
       console.log(`${stem}: ${fails.length ? fails.join('; ') : 'ok'}`);
       problems.push(...fails.map((f) => `${stem}: ${f}`));
     }

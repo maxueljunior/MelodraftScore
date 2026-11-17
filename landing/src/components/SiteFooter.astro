@@ -20,8 +20,8 @@ const dict = t(locale);
     <div class="site-footer__legal">
       <p class="site-footer__free">{dict.footer.free}</p>
       <p><NoBreak text={dict.footer.origin} /></p>
-      <p>{dict.footer.affiliation}</p>
-      <p class="site-footer__fine">{dict.footer.trademark}</p>
+      <p><NoBreak text={dict.footer.affiliation} /></p>
+      <p class="site-footer__fine"><NoBreak text={dict.footer.trademark} /></p>
     </div>
     <ul class="site-footer__links">
       <li><a href={SOURCE_URL}>{dict.footer.source}</a></li>

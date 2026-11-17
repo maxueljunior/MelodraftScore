@@ -102,16 +102,19 @@ const langId = `lang-${variant}${onPaper ? '-paper' : ''}`;
 }
 
 <script>
-  // The drop-downs (the language picker, the Menu) close as a menu does: Escape closes the open one and puts the focus
-  // back on its control; a click or a tap anywhere outside it closes it; opening one closes any other.
+  // The drop-downs (the language picker, the Menu) close as a menu does: Escape closes the open one and, if the focus
+  // was in it, puts the focus back on its control (from anywhere else it stays where it is, so the page does not jump);
+  // a click or a tap anywhere outside it closes it, and so does the focus leaving it (Tab past its last link); opening
+  // one closes any other.
   const drops = [...document.querySelectorAll<HTMLDetailsElement>('.site-nav details')];
   if (drops.length) {
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;
       for (const drop of drops) {
         if (!drop.open) continue;
+        const inside = drop.contains(document.activeElement);
         drop.open = false;
-        drop.querySelector('summary')?.focus();
+        if (inside) drop.querySelector('summary')?.focus();
       }
     });
     document.addEventListener('click', (event) => {
@@ -120,6 +123,12 @@ const langId = `lang-${variant}${onPaper ? '-paper' : ''}`;
     for (const drop of drops) {
       drop.addEventListener('toggle', () => {
         if (drop.open) for (const other of drops) if (other !== drop && other.open) other.open = false;
+      });
+      // Only when the focus goes somewhere: a press on the slip's own text, or the window losing the focus, leaves it
+      // open (a press outside is the click above).
+      drop.addEventListener('focusout', (event) => {
+        const next = event.relatedTarget as Node | null;
+        if (drop.open && next && !drop.contains(next)) drop.open = false;
       });
     }
   }

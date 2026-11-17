@@ -80,14 +80,14 @@ const os = dict.openSource;
         <section class="entry" aria-labelledby="os-independent">
           <h2 class="entry__heading" id="os-independent">{os.independent.heading}</h2>
           <div class="entry__body">
-            {os.independent.body.map((p) => <p>{p}</p>)}
+            {os.independent.body.map((p) => <p><NoBreak text={p} /></p>)}
           </div>
         </section>
 
         <section class="entry" aria-labelledby="os-names">
           <h2 class="entry__heading" id="os-names">{os.names.heading}</h2>
           <div class="entry__body">
-            {os.names.body.map((p) => <p>{p}</p>)}
+            {os.names.body.map((p) => <p><NoBreak text={p} /></p>)}
           </div>
         </section>
       </div>

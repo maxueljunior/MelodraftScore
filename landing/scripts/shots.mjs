@@ -6,7 +6,8 @@
 // turned on), and <name>-reduced.png (prefers-reduced-motion). It also presses the sound button and checks that the
 // clip then plays with its sound (not muted, volume above 0, time running), and that with reduced motion the
 // button turns the sound on without starting the clip. Pulled out and with reduced motion, the clip's controls off the
-// app's picture and clear of the notice (L23).
+// app's picture and clear of the notice (L23); on a wide screen, the controls and the notice on one left edge, at
+// least 28 design pixels apart, and the notice above the foot of the screen (L25; the measures are printed).
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -44,6 +45,19 @@ const controlsClear = () => {
   const text = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
   if (buttons.some((b) => text.some((t) => hit(b, t)))) found.push('the clip controls touch the notice');
   if (buttons.some((b) => b.right > innerWidth || b.bottom > innerHeight)) found.push('the clip controls run off the screen');
+  // On a wide screen (L25): the controls and the notice on one left edge, and 28 design pixels or more between the
+  // controls and the notice (L24 measured ~8). The notice's box is its first line's top.
+  const narrow = matchMedia('(max-aspect-ratio: 1/1), (max-width: 760px), (orientation: landscape) and (max-height: 500px)').matches;
+  if (!narrow) {
+    const u = Math.min(innerWidth, 1.6 * innerHeight) / 1440;
+    const notice = document.querySelector('.compat').getBoundingClientRect();
+    const left = Math.min(...buttons.map((b) => b.left));
+    const gap = (notice.top - Math.max(...buttons.map((b) => b.bottom))) / u;
+    found.push(`info: controls left ${left.toFixed(1)}, notice left ${notice.left.toFixed(1)}, gap ${gap.toFixed(1)} design px`);
+    if (Math.abs(left - notice.left) > 1.5) found.push(`the controls (x ${left.toFixed(1)}) and the notice (x ${notice.left.toFixed(1)}) on two edges`);
+    if (gap < 28) found.push(`only ${gap.toFixed(1)} design px between the controls and the notice`);
+    if (notice.bottom > innerHeight + 1) found.push('the notice runs past the foot of the screen');
+  }
   return found;
 };
 
@@ -88,7 +102,9 @@ for (const vp of VIEWPORTS) {
   });
   console.log(vp.name, JSON.stringify(state));
   await page.screenshot({ path: join(out, `${vp.name}-out.png`) });
-  for (const f of await page.evaluate(controlsClear)) problems.push(`${vp.name} pulled out: ${f}`);
+  for (const f of await page.evaluate(controlsClear))
+    if (f.startsWith('info: ')) console.log(vp.name, 'pulled out', f.slice(6));
+    else problems.push(`${vp.name} pulled out: ${f}`);
 
   // The sound: off at first; one press turns it on while the clip keeps playing; a second press turns it off.
   const soundState = () =>
@@ -135,7 +151,9 @@ for (const vp of VIEWPORTS) {
   await rpage.waitForTimeout(500);
   await rpage.screenshot({ path: join(out, `${vp.name}-reduced.png`) });
   // (On a narrow screen with reduced motion the app and its controls come below the first screen, by design.)
-  for (const f of await rpage.evaluate(controlsClear)) if (!f.includes('off the screen') || vp.width > 1000) problems.push(`${vp.name} reduced: ${f}`);
+  for (const f of await rpage.evaluate(controlsClear))
+    if (f.startsWith('info: ')) console.log(vp.name, 'reduced', f.slice(6));
+    else if (!f.includes('off the screen') || vp.width > 1000) problems.push(`${vp.name} reduced: ${f}`);
   // With reduced motion nothing plays by itself, and turning the sound on does not start the clip either
   await rpage.click('[data-sound]');
   await rpage.waitForTimeout(600);

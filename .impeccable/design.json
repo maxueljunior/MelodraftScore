@@ -185,7 +185,7 @@
       },
       "tagline": {
         "displayName": "Tagline",
-        "purpose": "The cover h1 in white; the compatibility notice uses the same cut at 800 / width 80%."
+        "purpose": "The cover h1 in white, one sentence set in two balanced lines; the compatibility notice uses the same cut at 800 / width 80%."
       },
       "title": {
         "displayName": "Title",
@@ -355,7 +355,7 @@
       "name": "Record Clip Controls",
       "kind": "button",
       "refersTo": "record-toggle",
-      "description": "Two pills, sound on/off and play/pause, under the app video at its right edge once the record is out, never over its score or status bar; the label says what the press will do, without aria-pressed.",
+      "description": "Two pills, sound on/off and play/pause, under the app video once the record is out, never over its score or status bar: at its right edge on narrow screens; on wide ones on one left edge with the compatibility notice, 30 design px above it (pulled out the notice moves left to the pair where needed; with no motion the pair takes two rows instead), each pill as wide as its longer label. The label says what the press will do, without aria-pressed.",
       "html": "<div class=\"ds-toggles\"><button class=\"ds-toggle\" type=\"button\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M2 6h3l4-3.5v11L5 10H2z\" fill=\"currentColor\"/><path d=\"M11 5.5c1 .8 1.5 1.6 1.5 2.5s-.5 1.7-1.5 2.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg>Turn sound on</button><button class=\"ds-toggle\" type=\"button\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M4 2.5h3v11H4zM9 2.5h3v11H9z\" fill=\"currentColor\"/></svg>Pause the clip</button></div>",
       "css": ".ds-toggles { display: flex; flex-wrap: wrap; gap: 8px; } .ds-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 14px; border: 0; border-radius: 999px; background: var(--ink, #0b1211); color: var(--paper, #ebe7da); font-family: 'Archivo Variable', 'Archivo', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer; } @media (hover: hover) { .ds-toggle:hover { background: var(--teal-deep, #074644); } } .ds-toggle:focus-visible { outline: 3px solid var(--yellow, #ffd23f); outline-offset: 3px; }"
     },

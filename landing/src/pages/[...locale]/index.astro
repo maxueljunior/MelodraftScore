@@ -94,7 +94,12 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
                 <path d="M1.5 5.8h3L8.6 2.5v11L4.5 10.2h-3z" fill="currentColor"></path>
                 <path d="M11 6l3.6 4M14.6 6L11 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path>
               </svg>
-              <span data-sound-label data-on={home.soundOn} data-off={home.soundOff}>{home.soundOn}</span>
+              <span class="record__label"
+                ><span data-sound-label data-on={home.soundOn} data-off={home.soundOff}>{home.soundOn}</span><span
+                  class="record__label-room"
+                  aria-hidden="true">{home.soundOn}</span
+                ><span class="record__label-room" aria-hidden="true">{home.soundOff}</span></span
+              >
             </button>
             <button class="record__button record__toggle" type="button" data-toggle>
               <svg class="record__icon record__icon--play" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -103,7 +108,12 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
               <svg class="record__icon record__icon--pause" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                 <path d="M3.5 2.5h3.2v11H3.5zM9.3 2.5h3.2v11H9.3z" fill="currentColor"></path>
               </svg>
-              <span data-toggle-label data-play={home.play} data-pause={home.pause}>{home.play}</span>
+              <span class="record__label"
+                ><span data-toggle-label data-play={home.play} data-pause={home.pause}>{home.play}</span><span
+                  class="record__label-room"
+                  aria-hidden="true">{home.play}</span
+                ><span class="record__label-room" aria-hidden="true">{home.pause}</span></span
+              >
             </button>
           </div>
         </figure>
@@ -232,7 +242,7 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
               <li><a href={localePath(locale, 'openSource')}>{home.notes.more}</a></li>
             </ul>
           </div>
-          <p class="notes__fine">{home.notes.trademark}</p>
+          <p class="notes__fine"><NoBreak text={home.notes.trademark} /></p>
         </section>
 
         <section class="close" aria-labelledby="close-heading">
@@ -274,22 +284,50 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
        over it). The row they take, its gap included, is measured by the script (--controls-room). */
     --controls: var(--controls-room, 50px);
     /* Pulled out, the app rises 20 design pixels and grows by up to 12%, and the notice drops under it and its controls
-       (8 design pixels clear), as far as 16 above the foot of the screen. The scale is what leaves that room: 1.12 where
-       there is room (1440 x 900), less on a short laptop window, and never below 1. */
+       (30 design pixels clear: the controls belong to the app, the notice is the next thing), as far as 16 above the
+       foot of the screen. The scale is what leaves that room: up to 1.12 where there is room, less on a short laptop
+       window, and never below 1. */
     --notice-floor: calc(var(--stage-h) - 16 * var(--u) - var(--compat-h));
     /* The app's height: 520 design pixels, or what leaves the notice clear at rest (10 above it) and, pulled out at its
        full size, the controls and the notice too. */
     --rec-hh: min(
       520 * var(--u),
       var(--compat-top) - 130 * var(--u),
-      var(--notice-floor) - 108 * var(--u) - var(--controls)
+      var(--notice-floor) - 130 * var(--u) - var(--controls)
     );
-    --rec-scale: clamp(1, (var(--notice-floor) - 108 * var(--u)) / (var(--rec-hh) + var(--controls)), 1.12);
+    --rec-scale: clamp(1, (var(--notice-floor) - 130 * var(--u)) / (var(--rec-hh) + var(--controls)), 1.12);
     /* How far the notice drops once the app is out: 32 design pixels, or more to clear the controls. */
     --compat-drop: max(
       32 * var(--u),
-      100 * var(--u) + var(--rec-scale) * (var(--rec-hh) + var(--controls)) + 8 * var(--u) - var(--compat-top)
+      100 * var(--u) + var(--rec-scale) * (var(--rec-hh) + var(--controls)) + 30 * var(--u) - var(--compat-top)
     );
+    /* Pulled out, the controls and the notice under them share one left edge. It is the notice's own, unless the
+       controls, ending at the app's right edge, would start further left (a narrower window, a longer translation):
+       then the notice moves left to meet them. The pulled-out app's left edge lies at 460 design pixels; the pair's
+       width is measured by the script (--controls-width, each button as wide as its longer label, so a press never
+       moves the edge). The inset is in the app's own pixels, before its growth. */
+    --controls-w: var(--controls-width, 330px);
+    --compat-left: calc(var(--cover-w) + 135 * var(--u));
+    --edge-out: min(
+      0px,
+      460 * var(--u) + var(--rec-scale) * (var(--rec-hh) * 800 / 520 - var(--controls-w)) - var(--compat-left)
+    );
+    --controls-inset: max(0px, (var(--compat-left) + var(--edge-out) - 460 * var(--u)) / var(--rec-scale));
+    /* With no motion the app lies already out on the jacket's opening edge (below), and the sticker stays beside the
+       notice, so the notice keeps its edge and the controls start there (two rows where the pair is wider than the
+       app's room right of it). The app is at most as tall as leaves the controls and then the notice clear (30 design
+       pixels above it); the notice comes down as far as that takes, never past its floor. */
+    --rec-left-rest: calc(var(--cover-w) - 190 * var(--u));
+    --rec-w-rest: min(
+      100vw - var(--cover-w) + 150 * var(--u),
+      760 * var(--u),
+      (var(--notice-floor) - 160 * var(--u) - var(--controls)) / 0.65
+    );
+    --rest-drop: max(
+      0px,
+      130 * var(--u) + 0.65 * var(--rec-w-rest) + var(--controls) + 30 * var(--u) - var(--compat-top)
+    );
+    --controls-inset-rest: calc(var(--compat-left) - var(--rec-left-rest));
     /* The screen, or more if even then the notice does not fit (very large text spacing): the stage grows rather than
        cut it, and the page scrolls to it. */
     --stage-h: max(100svh, var(--compat-top) + 48 * var(--u) + var(--compat-h));
@@ -423,8 +461,9 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     opacity: 1;
   }
 
-  /* The clip's two controls, sound and play/pause, under the app at its right edge, off the score and the app's status
-     bar (the proof); a long translation on a phone wraps the pair onto two lines rather than running off the record. */
+  /* The clip's two controls, sound and play/pause, under the app, off the score and the app's status bar (the proof):
+     here from the left edge they share with the notice under them (--controls-inset); on a narrow screen at the app's
+     right edge, where a long translation wraps the pair onto two lines rather than running off the record. */
   .record__controls {
     position: absolute;
     top: calc(100% + 10px);
@@ -432,7 +471,8 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     left: 0;
     display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
+    justify-content: flex-start;
+    padding-left: var(--controls-inset);
     gap: 6px 8px;
     pointer-events: none;
     opacity: 0;
@@ -449,7 +489,10 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     opacity: 1;
   }
 
+  /* A button never narrows (its label would break): where the pair does not fit, the second one goes to a new row. */
   .record__button {
+    flex: none;
+    white-space: nowrap;
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -494,14 +537,28 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     display: block;
   }
 
+  /* Each label sits over both of its wordings, unseen (and unread: aria-hidden), so the button is as wide as the longer
+     one and a press does not move the pair's edge. */
+  .record__label {
+    display: inline-grid;
+  }
+
+  .record__label > * {
+    grid-area: 1 / 1;
+  }
+
+  .record__label-room {
+    visibility: hidden;
+  }
+
   /* The compatibility notice, printed on the sleeve, measured from the jacket's edge: on a screen wider than the
      drawing (a laptop's 1366 x 657, say) the jacket grows with the width and would otherwise cover it. */
   .compat {
     position: absolute;
-    left: calc(var(--cover-w) + 135 * var(--u));
+    left: var(--compat-left);
     top: var(--compat-top);
     width: calc(400 * var(--u));
-    transform: translateY(calc(var(--p) * var(--compat-drop)));
+    transform: translate(calc(var(--p) * var(--edge-out)), calc(var(--p) * var(--compat-drop)));
   }
 
   /* The cover line, the origin note and this notice keep a floor in rem: zoomed in, the drawing shrinks with the
@@ -846,6 +903,11 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
          script measures it) is room the pulled-out state must make: the jacket rises by that much more and the app
          lies that much higher, so the notice under the controls lands where it always did. */
       --controls: var(--controls-room, 46px);
+      /* The controls keep to the app's right edge here, and the notice to the jacket's left margin. */
+      --edge-out: 0px;
+      --controls-inset: 0px;
+      --rest-drop: 0px;
+      --controls-inset-rest: 0px;
       /* A taller jacket rises that much more, so pulled out its foot, the sticker and the app lie where they always do. */
       --rise: calc(300 * var(--m) + var(--controls) + var(--grow));
       /* How much of the app shows under the jacket at rest, where it is in the sleeve (--rec-top), and where it
@@ -934,10 +996,21 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
       scale: 1;
     }
 
+    .record__controls {
+      justify-content: flex-end;
+    }
+
     .record__button {
+      flex: 0 1 auto;
+      white-space: normal;
       min-height: 36px;
       padding: 6px 12px;
       font-size: 13px;
+    }
+
+    /* Each button as wide as the label it shows, as it always was here. */
+    .record__label-room {
+      display: none;
     }
 
     /* The notice follows the app's foot; once the app is out, the foot of its controls. */
@@ -1108,17 +1181,18 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
       height: var(--stage-h);
     }
 
-    /* At most as tall as leaves the notice clear, with the clip's controls under it (10 design pixels above it). */
+    /* At most as tall as leaves the notice clear, with the clip's controls under it (30 design pixels above it). */
     .record {
-      left: calc(var(--cover-w) - 190 * var(--u));
+      left: var(--rec-left-rest);
       top: calc(130 * var(--u));
-      width: min(
-        100vw - var(--cover-w) + 150 * var(--u),
-        760 * var(--u),
-        (var(--compat-top) - 140 * var(--u) - var(--controls)) / 0.65
-      );
+      width: var(--rec-w-rest);
       z-index: 4;
       transform: none;
+    }
+
+    /* The controls on the notice's edge (nothing changes on a narrow screen, where the inset is 0). */
+    .record__controls {
+      padding-left: var(--controls-inset-rest);
     }
 
     .record__screen {
@@ -1136,7 +1210,7 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     }
 
     .compat {
-      transform: none;
+      transform: translateY(var(--rest-drop));
     }
 
     .sticker,
@@ -2032,6 +2106,9 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     // (it has no box there) and the last size is kept.
     const words = pull.querySelector<HTMLElement>('.cover__words');
     const compat = pull.querySelector<HTMLElement>('.compat');
+    // The two buttons' widths give the pair's (--controls-width, with the 8px gap between them): on a wide screen the
+    // notice and the controls share their left edge, and where that is the controls' own, the notice moves to it.
+    const widths = new Map<Element, number>();
     const room = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const height = entry.borderBoxSize?.[0]?.blockSize ?? 0;
@@ -2039,9 +2116,14 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
         if (entry.target === controls) pull.style.setProperty('--controls-room', `${Math.ceil(height) + 10}px`);
         else if (entry.target === words) pull.style.setProperty('--words-room', `${Math.ceil(height)}px`);
         else if (entry.target === compat) pull.style.setProperty('--compat-room', `${Math.ceil(height)}px`);
+        else widths.set(entry.target, entry.borderBoxSize?.[0]?.inlineSize ?? 0);
+      }
+      if (widths.size === 2) {
+        const pair = [...widths.values()].reduce((sum, width) => sum + width, 8);
+        pull.style.setProperty('--controls-width', `${Math.ceil(pair)}px`);
       }
     });
-    for (const element of [controls, words, compat]) if (element) room.observe(element);
+    for (const element of [controls, words, compat, sound, toggle]) if (element) room.observe(element);
 
     // The clip's buttons come right after the notch for the keyboard. In the page they sit before it (they belong to the
     // app's figure), so while the notch is there and the app is out, they leave the page's Tab order and the stage

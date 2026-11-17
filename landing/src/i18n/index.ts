@@ -36,10 +36,11 @@ export function stickerNoteParts(note: string): string[] {
   return note.split(/(\s*[·・]\s*)/);
 }
 
-/** A text in pieces around "GPL-3.0" and "MuseScore Studio 4.7.6", which sit at the odd indexes: those two never
- *  break across a line ("GPL- / 3.0" reads as two words). */
+/** A text in pieces around the names the required notices give, which sit at the odd indexes: "GPL-3.0",
+ *  "MuseScore Studio 4.7.6", "MuseScore Limited" and "Muse Group" never break across a line ("GPL- / 3.0" reads as two
+ *  words, and Japanese and Chinese, with no spaces of their own, would break "Muse / Group"). */
 export function unbreakableParts(text: string): string[] {
-  return text.split(/(GPL-3\.0|MuseScore Studio 4\.7\.6)/);
+  return text.split(/(GPL-3\.0|MuseScore Studio 4\.7\.6|MuseScore Limited|Muse Group)/);
 }
 
 /** getStaticPaths for a page under src/pages/[...locale]/: one route per language. */
