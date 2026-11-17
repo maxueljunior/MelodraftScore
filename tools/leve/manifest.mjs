@@ -1,6 +1,6 @@
 // The list of the engine's data files that the web page downloads from (leve/), with what to download first.
 //   manifest = { engine, files: { "fonts/FreeSerif.ttf": [size, hash], ... }, start: [paths],
-//                audio: { engine: hash, soundFont: [index path, hash] } }
+//                audio: { engine: hash, soundFont: [index path, hash] }, fonts: hash of export/leve_hb.* }
 // `engine` and each `hash` are short content hashes, put in the address of each download so a browser never
 // mixes files from two builds. `start` is what the engine reads to start (leve_init), measured by starting it
 // in Node: the page downloads those before starting it, and every other file only when the engine opens it.
@@ -14,6 +14,10 @@ import { soundFontParts } from './sound-parts.mjs';
 export const engineDir = join(cacheDir, 'engine');
 export const resDir = join(cacheDir, 'res');
 export const ENGINE_FILES = ['leve_engine.js', 'leve_engine.wasm'];
+/** HarfBuzz on its own (tools/leve/hb/levehb.cc), which File > Export downloads to write a PDF or an SVG (item L6b):
+ *  the site serves this folder as export/. */
+export const hbDir = join(cacheDir, 'hb');
+export const HB_FILES = ['leve_hb.mjs', 'leve_hb.wasm'];
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -51,6 +55,10 @@ export async function buildManifest() {
   const leve = await startEngine({ quiet: true });
   const start = [...leve.openedDataFiles].filter((file) => file in files).sort();
   const manifest = { engine, files, start };
+  // What exporting a PDF or an SVG downloads, when it is built.
+  if (HB_FILES.every((name) => existsSync(join(hbDir, name)))) {
+    manifest.fonts = hashOf(Buffer.concat(HB_FILES.map((name) => readFileSync(join(hbDir, name)))));
+  }
   // The audio engine and the sound font, when they are built: without them the app has no sound.
   if ([...Object.values(AUDIO_FILES), SOUND_FONT].every((file) => existsSync(file))) {
     const scripts = Object.values(AUDIO_FILES).map((file) => readFileSync(file));

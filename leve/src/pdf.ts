@@ -1,0 +1,416 @@
+// File > Export > PDF (item L6b of docs/LEVE.md): a PDF written from the engine's draw commands, the same ones the
+// page draws on its canvas, with each font the score uses embedded, cut to the glyphs the PDF uses.
+//
+// The desktop app paints the pages on Qt's QPdfWriter (PdfWriter, NotationPainting::paintPdf): one PDF page per
+// score page, the page's size, white behind it unless "Transparent background", the score's title as the
+// document's. Without Qt, this writes the PDF itself. Text is shaped with HarfBuzz as the canvas shapes it (hb.ts),
+// placed glyph by glyph, and each font goes in as a CID font with its own glyph numbers (TrueType outlines as
+// FontFile2, CFF ones as FontFile3/CIDFontType0C), with a ToUnicode table so the text can be selected and copied:
+// what Chromium's own PDF writer does with HarfBuzz's subsetter.
+//
+// Also imported by the Node tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
+import {
+  fontSizeOf,
+  penDashes,
+  penWidth,
+  synthesized,
+  syntheticBoldStroke,
+  SYNTHETIC_SLANT,
+  type DrawBrush,
+  type DrawData,
+  type DrawFont,
+  type DrawItem,
+  type DrawPage,
+  type DrawPen,
+  type DrawState,
+  type FaceFile,
+} from './draw.ts';
+import { fontTable, type HbFont } from './hb.ts';
+
+/** A text's font: the file the engine measured it with, open in HarfBuzz. */
+export interface ExportFace {
+  face: FaceFile;
+  font: HbFont;
+}
+
+export interface PdfOptions {
+  /** The document's title (the desktop: the score's work title, or its name). */
+  title: string;
+  /** No white page behind the score (the desktop's "Transparent background"). */
+  transparent?: boolean;
+  /** Every colour in grey (the desktop's "Grayscale"). */
+  grayscale?: boolean;
+  date?: Date;
+}
+
+/** zlib's deflate (PDF's FlateDecode), by the browser's own compressor. */
+export async function deflate(bytes: Uint8Array): Promise<Uint8Array> {
+  const stream = new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new CompressionStream('deflate'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+const UNIT = 1 / 1000;
+const POINTS_PER_UNIT = 72 / 360;
+// draw.ts: path elements, path modes, polygon modes.
+const MOVE = 0;
+const LINE = 1;
+const CURVE = 2;
+const FILL = 1;
+const STROKE = 0;
+const POLYLINE = 3;
+const ODD_EVEN = 0;
+const CAP = new Map([[0, 0], [16, 2], [32, 1]]);
+const JOIN = new Map([[0, 0], [64, 2], [128, 1]]);
+
+/** Qt's standard page sizes in points (QPageSize), which a page within 3 points of one of them gets (FuzzyMatch). */
+const STANDARD_SIZES: [number, number][] = [
+  [595, 842], [842, 1191], [420, 595], [298, 420], [709, 1001], [499, 709],
+  [612, 792], [612, 1008], [522, 756], [792, 1224], [612, 936],
+];
+/** The PDF page's size in points, as QPdfWriter makes it from the score's page size: whole points. */
+export function pageSizePoints(width: number, height: number): [number, number] {
+  for (const [w, h] of STANDARD_SIZES) {
+    if (Math.abs(w - width) <= 3 && Math.abs(h - height) <= 3) return [w, h];
+    if (Math.abs(h - width) <= 3 && Math.abs(w - height) <= 3) return [h, w];
+  }
+  return [Math.round(width), Math.round(height)];
+}
+
+/** A number as the PDF writes it: at most three decimals. */
+function num(x: number): string {
+  const r = Math.round(x * 1000) / 1000;
+  return r === 0 ? '0' : String(r);
+}
+
+interface Rgba {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+}
+function rgba(color: string): Rgba {
+  const hex = color.replace('#', '');
+  const at = (i: number) => parseInt(hex.slice(i, i + 2), 16);
+  return { r: at(0), g: at(2), b: at(4), a: hex.length >= 8 ? at(6) : 255 };
+}
+/** Qt's qGray, which the desktop's grayscale PDF and PNG use. */
+export const qGray = (r: number, g: number, b: number): number => Math.floor((r * 11 + g * 16 + b * 5) / 32);
+
+const hex4 = (n: number) => n.toString(16).padStart(4, '0');
+function utf16Hex(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i += 1) out += hex4(text.charCodeAt(i));
+  return out;
+}
+const pdfName = (name: string) => name.replace(/[^A-Za-z0-9_.-]/g, '') || 'Font';
+
+/** One embedded font: its resource name and the glyphs used, with the text each stands for. */
+interface UsedFont {
+  name: string;
+  face: ExportFace;
+  /** Glyph → its advance in font units (hmtx), what the PDF reader advances by. */
+  widths: Map<number, number>;
+  /** Glyph → the text it stands for (ToUnicode). */
+  text: Map<number, string>;
+  objects: { type0: number };
+}
+
+class Writer {
+  private readonly parts: Uint8Array[] = [];
+  private length = 0;
+  private readonly offsets: number[] = [];
+  private nextId = 1;
+  private readonly encoder = new TextEncoder();
+
+  allocate(): number {
+    return this.nextId++;
+  }
+
+  write(text: string | Uint8Array): void {
+    const bytes = typeof text === 'string' ? this.encoder.encode(text) : text;
+    this.parts.push(bytes);
+    this.length += bytes.length;
+  }
+
+  object(id: number, body: string, stream?: Uint8Array): void {
+    this.offsets[id] = this.length;
+    if (stream) {
+      this.write(`${id} 0 obj\n${body.replace(/>>$/, `/Length ${stream.length}>>`)}\nstream\n`);
+      this.write(stream);
+      this.write('\nendstream\nendobj\n');
+    } else {
+      this.write(`${id} 0 obj\n${body}\nendobj\n`);
+    }
+  }
+
+  finish(root: number, info: number): Uint8Array {
+    const xref = this.length;
+    let table = `xref\n0 ${this.nextId}\n0000000000 65535 f \n`;
+    for (let id = 1; id < this.nextId; id += 1) table += `${String(this.offsets[id] ?? 0).padStart(10, '0')} 00000 n \n`;
+    this.write(`${table}trailer\n<</Size ${this.nextId}/Root ${root} 0 R/Info ${info} 0 R>>\nstartxref\n${xref}\n%%EOF\n`);
+    const out = new Uint8Array(this.length);
+    let at = 0;
+    for (const part of this.parts) {
+      out.set(part, at);
+      at += part.length;
+    }
+    return out;
+  }
+}
+
+/**
+ * Writes a PDF of `pageCount` pages, asking each page's draw commands from `pageAt` one after the other.
+ * `faceOf` gives each text's font (null leaves the text out: the engine had no file for it).
+ */
+export async function writePdf(
+  pageCount: number,
+  pageAt: (index: number) => DrawPage | Promise<DrawPage>,
+  faceOf: (font: DrawFont) => ExportFace | null,
+  options: PdfOptions,
+  compress: (bytes: Uint8Array) => Promise<Uint8Array> = deflate,
+): Promise<Uint8Array> {
+  const out = new Writer();
+  out.write('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n');
+  const catalog = out.allocate();
+  const pagesId = out.allocate();
+  const infoId = out.allocate();
+  const resourcesId = out.allocate();
+  const fonts = new Map<HbFont, UsedFont>();
+  const alphas = new Map<string, string>();
+  const kids: number[] = [];
+
+  const colour = (color: string, fill: boolean): string => {
+    const c = rgba(color);
+    let ops: string;
+    if (options.grayscale) {
+      ops = `${num(qGray(c.r, c.g, c.b) / 255)} ${fill ? 'g' : 'G'}`;
+    } else {
+      ops = `${num(c.r / 255)} ${num(c.g / 255)} ${num(c.b / 255)} ${fill ? 'rg' : 'RG'}`;
+    }
+    if (c.a < 255) {
+      const key = `${fill ? 'ca' : 'CA'} ${num(c.a / 255)}`;
+      let name = alphas.get(key);
+      if (!name) alphas.set(key, (name = `A${alphas.size + 1}`));
+      ops += ` /${name} gs`;
+    }
+    return ops;
+  };
+  const pen = (p: DrawPen): string => {
+    const dashes = penDashes(p);
+    return `${colour(p.color, false)} ${num(penWidth(p))} w ${CAP.get(p.capStyle) ?? 0} J ${JOIN.get(p.joinStyle) ?? 0} j [${dashes.map(num).join(' ')}] 0 d`;
+  };
+  const brushOn = (b: DrawBrush) => b.style !== 0;
+  const penOn = (p: DrawPen) => p.style !== 0;
+
+  const usedFont = (face: ExportFace): UsedFont => {
+    let used = fonts.get(face.font);
+    if (!used) {
+      used = { name: `F${fonts.size + 1}`, face, widths: new Map(), text: new Map(), objects: { type0: out.allocate() } };
+      fonts.set(face.font, used);
+    }
+    return used;
+  };
+
+  const text = (c: string[], state: DrawState, value: string, x: number, y: number): void => {
+    const face = faceOf(state.font);
+    if (!face || !value) return;
+    const glyphs = face.font.shape(value);
+    if (!glyphs.length) return;
+    const used = usedFont(face);
+    const missing = glyphs.filter((g) => !used.widths.has(g.id)).map((g) => g.id);
+    if (missing.length) face.font.advances(missing).forEach((w, i) => used.widths.set(missing[i], w));
+    // The text each glyph stands for: its cluster up to the next one.
+    const clusters = [...new Set(glyphs.map((g) => g.cluster))].sort((a, b) => a - b);
+    const seen = new Set<number>();
+    for (const g of glyphs) {
+      if (seen.has(g.cluster)) continue;
+      seen.add(g.cluster);
+      const next = clusters.find((cl) => cl > g.cluster) ?? value.length;
+      if (!used.text.has(g.id)) used.text.set(g.id, value.slice(g.cluster, next));
+    }
+
+    const size = fontSizeOf(state.font);
+    const upem = face.font.info.upem;
+    const s = size / upem;
+    const style = synthesized(state.font, face.face);
+    const k = style.italic ? SYNTHETIC_SLANT : 0;
+    c.push(colour(state.pen.color, true));
+    if (style.bold) c.push(`${colour(state.pen.color, false)} ${num(syntheticBoldStroke(size))} w 0 j [] 0 d 2 Tr`);
+    else c.push('0 Tr');
+    c.push(`BT /${used.name} 1 Tf`);
+    let pen0 = 0;
+    let run: string[] | null = null;
+    let runY = 0;
+    let natural = 0; // where the reader puts the next glyph of the run, in font units
+    let hex = '';
+    const flush = () => {
+      if (hex) run!.push(`<${hex}>`);
+      hex = '';
+    };
+    const endRun = () => {
+      if (!run) return;
+      flush();
+      c.push(`[${run.join('')}] TJ`);
+      run = null;
+    };
+    for (const g of glyphs) {
+      const gx = pen0 + g.dx;
+      const gy = g.dy;
+      if (!run || gy !== runY) {
+        endRun();
+        run = [];
+        runY = gy;
+        c.push(`${num(size)} 0 ${num(k * size)} ${num(-size)} ${num(x + gx * s + k * gy * s)} ${num(y - gy * s)} Tm`);
+      } else if (Math.abs(gx - natural) > 1e-6) {
+        flush();
+        run.push(num(((natural - gx) * 1000) / upem));
+      }
+      hex += hex4(g.id);
+      natural = gx + used.widths.get(g.id)!;
+      pen0 += g.advance;
+    }
+    endRun();
+    c.push('ET');
+  };
+
+  const data = (c: string[], d: DrawData, states: Record<number, DrawState>): void => {
+    const state = states[d.state];
+    if (!state) return;
+    const t = state.transform.map((v) => v * UNIT);
+    c.push(`q ${num(t[0])} ${num(t[1])} ${num(t[3])} ${num(t[4])} ${num(t[6])} ${num(t[7])} cm`);
+    for (const item of d.paths ?? []) {
+      const ops: string[] = [];
+      const els = item.path.elements;
+      for (let i = 0; i < els.length; i += 1) {
+        const [type, ex, ey] = els[i];
+        if (type === MOVE) ops.push(`${num(ex * UNIT)} ${num(ey * UNIT)} m`);
+        else if (type === LINE) ops.push(`${num(ex * UNIT)} ${num(ey * UNIT)} l`);
+        else if (type === CURVE) {
+          const [, x2, y2] = els[i + 1];
+          const [, x3, y3] = els[i + 2];
+          ops.push(`${num(ex * UNIT)} ${num(ey * UNIT)} ${num(x2 * UNIT)} ${num(y2 * UNIT)} ${num(x3 * UNIT)} ${num(y3 * UNIT)} c`);
+          i += 2;
+        }
+      }
+      const fill = item.mode !== STROKE && brushOn(item.brush);
+      const stroke = item.mode !== FILL && penOn(item.pen);
+      if (!fill && !stroke) continue;
+      const odd = item.path.fillRule === 0 ? '*' : '';
+      if (fill) c.push(colour(item.brush.color, true));
+      if (stroke) c.push(pen(item.pen));
+      c.push(ops.join(' '), fill && stroke ? `B${odd}` : fill ? `f${odd}` : 'S');
+    }
+    for (const item of d.polygons ?? []) {
+      if (!item.polygon.length) continue;
+      const ops = item.polygon.map(([px, py], i) => `${num(px * UNIT)} ${num(py * UNIT)} ${i === 0 ? 'm' : 'l'}`);
+      const closed = item.mode !== POLYLINE;
+      const fill = closed && brushOn(state.brush);
+      const stroke = penOn(state.pen);
+      if (!fill && !stroke) continue;
+      if (closed) ops.push('h');
+      const odd = item.mode === ODD_EVEN ? '*' : '';
+      if (fill) c.push(colour(state.brush.color, true));
+      if (stroke) c.push(pen(state.pen));
+      c.push(ops.join(' '), fill && stroke ? `B${odd}` : fill ? `f${odd}` : 'S');
+    }
+    for (const item of d.texts ?? []) {
+      const [x, y] = item.point ?? item.rect ?? [0, 0];
+      text(c, state, item.text, x * UNIT, y * UNIT);
+    }
+    c.push('Q');
+  };
+
+  const walk = (c: string[], item: DrawItem, states: Record<number, DrawState>): void => {
+    for (const d of item.datas ?? []) data(c, d, states);
+    for (const child of item.children ?? []) walk(c, child, states);
+  };
+
+  for (let index = 0; index < pageCount; index += 1) {
+    const page = await pageAt(index);
+    const [, , vw, vh] = page.a_viewport.map((v) => v * UNIT);
+    const [w, h] = pageSizePoints(vw * POINTS_PER_UNIT, vh * POINTS_PER_UNIT);
+    // The engine's units (1/360 inch, y down) to the PDF's points (y up), from the page's top.
+    const c: string[] = [`${num(POINTS_PER_UNIT)} 0 0 ${num(-POINTS_PER_UNIT)} 0 ${h} cm`];
+    if (!options.transparent) c.push(`1 g 0 0 ${num(vw)} ${num(vh)} re f`);
+    walk(c, page.item, page.states);
+    const content = out.allocate();
+    out.object(content, '<</Filter/FlateDecode>>', await compress(new TextEncoder().encode(c.join('\n'))));
+    const id = out.allocate();
+    out.object(id, `<</Type/Page/Parent ${pagesId} 0 R/MediaBox[0 0 ${w} ${h}]/Resources ${resourcesId} 0 R/Contents ${content} 0 R>>`);
+    kids.push(id);
+  }
+
+  // The fonts, now that every glyph they draw is known.
+  let tagSeed = 0;
+  for (const used of fonts.values()) {
+    const { font } = used.face;
+    const info = font.info;
+    const ids = [...used.widths.keys()].sort((a, b) => a - b);
+    const subset = font.subset(ids);
+    if (!subset) throw new Error(`could not embed the font ${used.face.face.file}`);
+    const unit = 1000 / info.upem;
+    // A subset's name starts with six capital letters of its own (PDF 32000, 9.6.4).
+    let tag = '';
+    let seed = (tagSeed += 1) * 7919 + ids.reduce((a, g) => (a * 31 + g) % 1000003, 17);
+    for (let i = 0; i < 6; i += 1) {
+      tag += String.fromCharCode(65 + (seed % 26));
+      seed = Math.floor(seed / 26) + i * 13;
+    }
+    const baseName = `${tag}+${pdfName(info.name || used.face.face.file.split('/').pop()!.replace(/\.[^.]+$/, ''))}`;
+    const fileId = out.allocate();
+    const descriptorId = out.allocate();
+    const cidId = out.allocate();
+    const unicodeId = out.allocate();
+    if (info.cff) {
+      const cff = fontTable(subset, 'CFF ');
+      if (!cff) throw new Error(`no CFF table in ${used.face.face.file}`);
+      out.object(fileId, '<</Subtype/CIDFontType0C/Filter/FlateDecode>>', await compress(cff));
+    } else {
+      out.object(fileId, `<</Length1 ${subset.length}/Filter/FlateDecode>>`, await compress(subset));
+    }
+    const bbox = info.bbox.map((v) => num(v * unit)).join(' ');
+    out.object(
+      descriptorId,
+      `<</Type/FontDescriptor/FontName/${baseName}/Flags 4/FontBBox[${bbox}]/ItalicAngle ${num(info.italicAngle)}` +
+        `/Ascent ${num(info.ascent * unit)}/Descent ${num(info.descent * unit)}/CapHeight ${num(info.capHeight * unit)}/StemV 80` +
+        `/${info.cff ? 'FontFile3' : 'FontFile2'} ${fileId} 0 R>>`,
+    );
+    const widths = ids.map((g) => `${g}[${num(used.widths.get(g)! * unit)}]`).join(' ');
+    out.object(
+      cidId,
+      `<</Type/Font/Subtype/${info.cff ? 'CIDFontType0' : 'CIDFontType2'}/BaseFont/${baseName}` +
+        `/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>/FontDescriptor ${descriptorId} 0 R/W[${widths}]` +
+        `${info.cff ? '' : '/CIDToGIDMap/Identity'}>>`,
+    );
+    const mapped = ids.filter((g) => used.text.get(g));
+    let cmap =
+      '/CIDInit/ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo<</Registry(Adobe)/Ordering(UCS)/Supplement 0>>def\n' +
+      '/CMapName/Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000><FFFF>\nendcodespacerange\n';
+    for (let i = 0; i < mapped.length; i += 100) {
+      const chunk = mapped.slice(i, i + 100);
+      cmap += `${chunk.length} beginbfchar\n${chunk.map((g) => `<${hex4(g)}><${utf16Hex(used.text.get(g)!)}>`).join('\n')}\nendbfchar\n`;
+    }
+    cmap += 'endcmap\nCMapName currentdict/CMap defineresource pop\nend\nend\n';
+    out.object(unicodeId, '<</Filter/FlateDecode>>', await compress(new TextEncoder().encode(cmap)));
+    out.object(
+      used.objects.type0,
+      `<</Type/Font/Subtype/Type0/BaseFont/${baseName}/Encoding/Identity-H/DescendantFonts[${cidId} 0 R]/ToUnicode ${unicodeId} 0 R>>`,
+    );
+  }
+
+  const fontEntries = [...fonts.values()].map((f) => `/${f.name} ${f.objects.type0} 0 R`).join('');
+  const alphaEntries = [...alphas].map(([key, name]) => `/${name}<</${key.replace(' ', ' ')}>>`).join('');
+  out.object(resourcesId, `<</Font<<${fontEntries}>>/ExtGState<<${alphaEntries}>>>>`);
+  out.object(pagesId, `<</Type/Pages/Kids[${kids.map((k) => `${k} 0 R`).join(' ')}]/Count ${kids.length}>>`);
+  out.object(catalog, `<</Type/Catalog/Pages ${pagesId} 0 R>>`);
+  const date = options.date ?? new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const offset = -date.getTimezoneOffset();
+  const zone = `${offset >= 0 ? '+' : '-'}${pad(Math.floor(Math.abs(offset) / 60))}'${pad(Math.abs(offset) % 60)}'`;
+  const stamp = `D:${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}${zone}`;
+  out.object(
+    infoId,
+    `<</Title<FEFF${utf16Hex(options.title)}>/Creator(MuseScore Studio Version: 4.7.6)/Producer(Notavia)/CreationDate(${stamp})>>`,
+  );
+  return out.finish(catalog, infoId);
+}

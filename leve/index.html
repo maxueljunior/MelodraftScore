@@ -111,7 +111,7 @@
           <button class="b ic" type="button" data-a="action://notation/redo" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-redo" /></svg></button>
         </div>
         <span class="sep d-only score-only"></span>
-        <button class="b ic d-only score-only" type="button" data-a="print" data-unavailable><svg class="i" aria-hidden="true"><use href="#i-print" /></svg></button>
+        <button class="b ic d-only score-only" type="button" data-a="print"><svg class="i" aria-hidden="true"><use href="#i-print" /></svg></button>
         <button class="btn exp score-only" type="button" data-a="file-export">
           <svg class="i" aria-hidden="true"><use href="#i-export" /></svg><span data-a-text></span>
         </button>
@@ -215,6 +215,7 @@
       </div>
     </div>
     <p class="toast" id="toast" role="status" aria-live="polite"></p>
+    <p id="print-note" data-t="printNote"></p>
     <input id="file" type="file" hidden />
     <script type="module" src="./src/main.ts"></script>
   </body>

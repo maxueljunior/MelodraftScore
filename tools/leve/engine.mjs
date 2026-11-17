@@ -13,14 +13,15 @@ export const appSourceDir = resolve(here, '../../leve/src');
  * One of the page's TypeScript files as JavaScript a browser runs, for the tools that draw in Chromium.
  * Node imports these files itself (it erases the types); a browser needs them erased first.
  * @param {string} name e.g. 'draw.ts'
- * @param {{ classic?: boolean }} [options] `classic` also drops `export`, for a plain <script>.
+ * @param {{ classic?: boolean }} [options] `classic` also drops `export` and `import`, for a plain <script>.
  */
 export function browserScript(name, { classic = false } = {}) {
   const emit = process.emitWarning; // stripTypeScriptTypes is "experimental" in Node 22 and says so each time
   process.emitWarning = () => {};
   try {
     const code = stripTypeScriptTypes(readFileSync(join(appSourceDir, name), 'utf8'));
-    return classic ? code.replace(/^export /gm, '') : code;
+    // A classic script has no modules: the files it is given share one scope, so their imports go.
+    return classic ? code.replace(/^import [^;]*;$/gm, '').replace(/^export /gm, '') : code;
   } finally {
     process.emitWarning = emit;
   }

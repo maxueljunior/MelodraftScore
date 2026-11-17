@@ -44,8 +44,9 @@ export interface EngineStats {
 }
 
 /** What the engine writes (leve_export in tools/leve/engine/main.cpp): MuseScore's own files (an uncompressed
- *  "mscx" is a folder) and the export formats it has a writer for. */
-export type WriteFormat = 'mscz' | 'mscx' | 'musicxml' | 'xml' | 'mxl' | 'mid';
+ *  "mscx" is a folder) and the export formats it has a writer for; and PDF and SVG, drawn from its pages
+ *  (exportPages.ts). */
+export type WriteFormat = 'mscz' | 'mscx' | 'musicxml' | 'xml' | 'mxl' | 'mid' | 'pdf' | 'svg';
 
 /** A written file: `path` is its name, or for a folder its path inside the folder's parent ("Song/Song.mscx"). */
 export interface WrittenFile {
@@ -138,8 +139,9 @@ export type EngineRequest =
   | { id: number; type: 'stats' }
   /** Writes the open score. `name` is the file's name without the suffix (and the folder's, for "mscx").
    *  `options` are the export dialog's, as leve_export takes them: for MusicXML [export the layout (1 or 0),
-   *  breaks (0 all, 1 manual only, 2 none)], for MIDI [expand repeats, export RPNs]. */
-  | { id: number; type: 'write'; format: WriteFormat; name: string; options?: [number, number] }
+   *  breaks (0 all, 1 manual only, 2 none)], for MIDI [expand repeats, export RPNs]; for PDF [transparent background,
+   *  grayscale] and SVG [transparent background], which the worker writes from the pages' draw commands (item L6b). */
+  | { id: number; type: 'write'; format: WriteFormat; name: string; options?: number[] }
   /** Links the engine to the audio engine (MuseAudio.js in the page's AudioWorklet): `port` is the other end of
    *  the port the worklet got. From then on the worker sends the page a PlayEvent when the playback state changes. */
   | { id: number; type: 'playInit'; port: MessagePort }
@@ -280,4 +282,6 @@ export interface ResManifest {
   start: string[];
   /** Missing when the audio engine was not built (tools/leve/setup.sh). */
   audio?: AudioFiles;
+  /** The hash of export/leve_hb.mjs and .wasm (HarfBuzz for PDF and SVG), when it was built. */
+  fonts?: string;
 }

@@ -75,16 +75,23 @@ const POLYLINE = 3;
 type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 /** The engine writes colours as #RRGGBB or #RRGGBBAA, which the canvas reads as they are. */
+// Qt draws a pen of width 0 one device pixel wide; here one unit.
+export const penWidth = (pen: DrawPen): number => (pen.width > 0 ? pen.width : 1);
+/** The pen's dashes in the units it is drawn in (Qt gives them in pen widths), or [] for a solid line. */
+export function penDashes(pen: DrawPen): number[] {
+  const pattern = pen.dashPattern?.length ? pen.dashPattern.map((v) => v * UNIT) : DASHES[pen.style];
+  return pattern ? pattern.map((v) => v * penWidth(pen)) : [];
+}
+export const capOf = (pen: DrawPen): CanvasLineCap => CAPS[pen.capStyle] ?? 'butt';
+export const joinOf = (pen: DrawPen): CanvasLineJoin => JOINS[pen.joinStyle] ?? 'miter';
+
 function applyPen(ctx: Context, pen: DrawPen): boolean {
   if (pen.style === PEN_NONE) return false;
   ctx.strokeStyle = pen.color;
-  // Qt draws a pen of width 0 one device pixel wide.
-  ctx.lineWidth = pen.width > 0 ? pen.width : 1;
-  ctx.lineCap = CAPS[pen.capStyle] ?? 'butt';
-  ctx.lineJoin = JOINS[pen.joinStyle] ?? 'miter';
-  const pattern = pen.dashPattern?.length ? pen.dashPattern.map((v) => v * UNIT) : DASHES[pen.style];
-  // Qt gives dash lengths in pen widths.
-  ctx.setLineDash(pattern ? pattern.map((v) => v * ctx.lineWidth) : []);
+  ctx.lineWidth = penWidth(pen);
+  ctx.lineCap = capOf(pen);
+  ctx.lineJoin = joinOf(pen);
+  ctx.setLineDash(penDashes(pen));
   return true;
 }
 
@@ -111,10 +118,14 @@ function tracePath(ctx: Context, elements: PathElement[]): void {
   }
 }
 
+/** The CSS weight the canvas asks for (Qt's weight scale to CSS's). */
+export const cssWeight = (font: DrawFont): number => WEIGHTS[font.weight] ?? 400;
+/** The font's size in the units its text is drawn in (the canvas's pixels before the state's transform). */
+export const fontSizeOf = (font: DrawFont): number => font.pointSize * PX_PER_POINT;
+
 function fontOf(font: DrawFont): string {
   const style = font.italic ? 'italic ' : '';
-  const weight = WEIGHTS[font.weight] ?? 400;
-  return `${style}${weight} ${font.pointSize * PX_PER_POINT}px "${font.family}"`;
+  return `${style}${cssWeight(font)} ${fontSizeOf(font)}px "${font.family}"`;
 }
 
 function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState>, base: DOMMatrix): void {
@@ -155,10 +166,11 @@ function drawItem(ctx: Context, item: DrawItem, states: Record<number, DrawState
   for (const child of item.children ?? []) drawItem(ctx, child, states, base);
 }
 
-/** Draws the page with `scale` canvas pixels per engine unit (1 gives 360 dpi). */
-export function drawPage(ctx: Context, page: DrawPage, scale = 1): void {
+/** Draws the page with `scale` canvas pixels per engine unit (1 gives 360 dpi). With `left` and `top`, the canvas
+ *  holds only the piece of the page from that pixel on (a tile of an image too big for one canvas). */
+export function drawPage(ctx: Context, page: DrawPage, scale = 1, left = 0, top = 0): void {
   ctx.save();
-  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.setTransform(scale, 0, 0, scale, -left, -top);
   const base = ctx.getTransform();
   drawItem(ctx, page.item, page.states, base);
   ctx.restore();
@@ -182,3 +194,19 @@ export function fontStylesOf(page: DrawPage): FontStyle[] {
   }
   return [...styles.values()];
 }
+
+/** A font file as the engine resolved it (leve_font_file): whether the file itself is bold or italic. */
+export interface FaceFile {
+  file: string;
+  bold: boolean;
+  italic: boolean;
+}
+
+/** What the browser imitates when a text asks for a style its font file has not (Chromium's synthetic bold and
+ *  italic, measured on its canvas): the outline grows by a stroke of 1/32 of the size, and slants by 1/4. */
+export const SYNTHETIC_SLANT = 0.25;
+export const syntheticBoldStroke = (size: number): number => size / 32;
+export function synthesized(font: DrawFont, face: FaceFile): { bold: boolean; italic: boolean } {
+  return { bold: cssWeight(font) >= 600 && !face.bold, italic: Boolean(font.italic) && !face.italic };
+}
+

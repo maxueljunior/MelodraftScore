@@ -119,25 +119,31 @@ export async function writeFolder(parent: FileSystemDirectoryHandle, files: Writ
 
 // --- File > Export
 
+/** What the export writes: the engine's formats, PDF and SVG (drawn by the worker from the pages, item L6b) and
+ *  PNG (drawn by the page itself). */
+export type ExportFormat = WriteFormat | 'png';
+
 interface Format {
   id: string;
   /** MuseScore's name for it (ExportDialogModel), and its translation. */
   en: string;
   pt?: string;
-  /** What the engine writes; formats without it are listed and switched off, as elsewhere in the app. */
-  write?: WriteFormat;
+  /** What is written; formats without it are listed and switched off, as elsewhere in the app. */
+  write?: ExportFormat;
   /** The browser's save dialog's description of the file type, and its MIME type. */
   files?: [string, string, string];
-  settings?: 'musicxml' | 'midi';
+  settings?: 'musicxml' | 'midi' | 'pdf' | 'png' | 'svg';
+  /** One file per page (the writer's UnitType::PER_PAGE). */
+  perPage?: boolean;
   subtypes?: Format[];
 }
 
 const MUSICXML_FILES: [string, string] = ['Uncompressed MusicXML files', 'Arquivo MusicXML descomprimido'];
 /** The list of MuseScore Studio 4.7.6's Export dialog (ExportDialogModel's constructor), in its order. */
 const FORMATS: Format[] = [
-  { id: 'pdf', en: 'PDF file', pt: 'Arquivo PDF' },
-  { id: 'png', en: 'PNG images', pt: 'Imagens PNG' },
-  { id: 'svg', en: 'SVG images', pt: 'Imagens SVG' },
+  { id: 'pdf', en: 'PDF file', pt: 'Arquivo PDF', write: 'pdf', files: ['PDF files', 'Arquivos PDF', 'application/pdf'], settings: 'pdf' },
+  { id: 'png', en: 'PNG images', pt: 'Imagens PNG', write: 'png', files: ['PNG images', 'Imagens PNG', 'image/png'], settings: 'png', perPage: true },
+  { id: 'svg', en: 'SVG images', pt: 'Imagens SVG', write: 'svg', files: ['SVG images', 'Imagens SVG', 'image/svg+xml'], settings: 'svg', perPage: true },
   { id: 'mp3', en: 'MP3 audio', pt: 'Áudio MP3' },
   { id: 'wav', en: 'WAV audio', pt: 'Áudio WAV' },
   { id: 'ogg', en: 'OGG audio', pt: 'Áudio OGG' },
@@ -168,12 +174,20 @@ interface Choices {
   subtype: string;
   layout: [number, number];
   midi: [number, number];
+  /** PDF and PNG: resolution in dpi, transparent background, grayscale (1 or 0). SVG: transparent background,
+   *  Illustrator's masking compatibility. */
+  pdf: [number, number, number];
+  png: [number, number, number];
+  svg: [number, number];
 }
+/** The desktop's resolutions (ImagesExportConfiguration: mu::engraving::DPI, 1200, for both) and their limits
+ *  (PdfSettingsPage.qml, PngSettingsPage.qml). */
+const RESOLUTION = { pdf: [72, 2400], png: [32, 5000] } as const;
 const STORE = 'leve.export';
 function loadChoices(): Choices {
-  // MuseScore opens on the first format (PDF); while only these are written, on MusicXML. MIDI's two options and
-  // the MusicXML layout start as the desktop's defaults (midiconfiguration.cpp, musicxmlconfiguration.cpp).
-  const choices: Choices = { format: 'musicxml', subtype: 'mxl', layout: [1, 0], midi: [1, 1] };
+  // MuseScore opens on the first format, PDF. Every option starts as the desktop's default (midiconfiguration.cpp,
+  // musicxmlconfiguration.cpp, imagesexportconfiguration.cpp).
+  const choices: Choices = { format: 'pdf', subtype: 'mxl', layout: [1, 0], midi: [1, 1], pdf: [1200, 0, 0], png: [1200, 0, 0], svg: [0, 0] };
   try {
     Object.assign(choices, JSON.parse(localStorage.getItem(STORE) ?? '{}'));
   } catch {
@@ -199,8 +213,61 @@ const LAYOUTS: [string, string, (c: Choices) => boolean, (c: Choices) => void][]
 export interface ExportHost {
   /** The score the export is for: its name without the suffix. */
   title(): string | null;
-  write(format: WriteFormat, options: [number, number]): Promise<WrittenFile[]>;
+  /** How many pages it has. */
+  pageCount(): number;
+  /** Writes it; a format with a file per page gives them in order, named "<title>-1.png" and so on. */
+  write(format: ExportFormat, options: number[]): Promise<WrittenFile[]>;
   tell(text: string): void;
+}
+
+type Answer = 'replace' | 'replaceAll' | 'skip' | 'skipAll';
+/** The desktop's question for a file of an export of several that is already there (ExportProjectScenario). */
+function askReplace(name: string): Promise<Answer> {
+  return new Promise((resolve) => {
+    const dialog = makeDialog('replace-dlg', t('fileExists'));
+    const text = document.createElement('p');
+    text.className = 'dlg-text';
+    text.textContent = t('fileExistsAsk', name);
+    dialog.body.append(text);
+    let answer: Answer = 'skip';
+    const choices: [Answer, string][] = [['replace', t('replace')], ['replaceAll', t('replaceAll')], ['skip', t('skip')], ['skipAll', t('skipAll')]];
+    const buttons = choices.map(([value, label]) => {
+      const b = button(label, value === 'replace' ? 'btn primary' : 'btn');
+      b.addEventListener('click', () => {
+        answer = value;
+        dialog.el.close();
+      });
+      return b;
+    });
+    dialog.foot.append(...buttons);
+    dialog.el.addEventListener('close', () => {
+      dialog.el.remove();
+      resolve(answer);
+    });
+    document.body.append(dialog.el);
+    dialog.el.showModal();
+    buttons[0].focus();
+  });
+}
+
+/** Writes an export's files into a folder, asking before one replaces a file there. Returns how many it wrote. */
+async function writeInto(folder: FileSystemDirectoryHandle, files: WrittenFile[]): Promise<number> {
+  let policy: Answer | null = null;
+  let written = 0;
+  for (const file of files) {
+    const there = await folder.getFileHandle(file.path).then(
+      () => true,
+      () => false,
+    );
+    if (there && policy !== 'replaceAll') {
+      const answer: Answer = policy === 'skipAll' ? 'skip' : await askReplace(file.path);
+      if (answer === 'replaceAll' || answer === 'skipAll') policy = answer;
+      if (answer === 'skip' || answer === 'skipAll') continue;
+    }
+    await writeFile(await folder.getFileHandle(file.path, { create: true }), file.bytes);
+    written += 1;
+  }
+  return written;
 }
 
 /** Opens File > Export for the open score. The keyboard goes back to `opener` when it closes. */
@@ -313,7 +380,52 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
   midiNote.className = 'dlg-text';
   midiNote.textContent = t('midiNote');
   midi.append(repeats.label, rpns.label, midiNote);
-  set.append(setTitle, formatRow, subtypeRow, musicXml, midi);
+
+  // PDF, PNG and SVG (PdfSettingsPage.qml, PngSettingsPage.qml, SvgSettingsPage.qml).
+  const resolutionBox = document.createElement('input');
+  resolutionBox.type = 'number';
+  resolutionBox.id = 'export-resolution';
+  resolutionBox.step = '1';
+  resolutionBox.inputMode = 'numeric';
+  const dpi = document.createElement('span');
+  dpi.className = 'dlg-unit';
+  dpi.textContent = t('dpi');
+  const resolutionWrap = document.createElement('span');
+  resolutionWrap.className = 'dlg-num';
+  resolutionWrap.append(resolutionBox, dpi);
+  const resolutionRow = field(t('resolution'), resolutionWrap);
+  const transparent = check(t('transparentBg'), false);
+  const grayscale = check(t('grayscale'), false);
+  const illustrator = check(t('illustratorCompat'), false);
+  const pagesNote = document.createElement('p');
+  pagesNote.className = 'dlg-text';
+  const images = document.createElement('div');
+  images.className = 'dlg-opts';
+  images.append(resolutionRow, transparent.label, grayscale.label, illustrator.label, pagesNote);
+  /** The chosen image format's options. */
+  const imageChoices = (): number[] | null => {
+    const id = FORMATS.find((f) => f.id === formatBox.value)?.settings;
+    return id === 'pdf' || id === 'png' || id === 'svg' ? choices[id] : null;
+  };
+  resolutionBox.addEventListener('change', () => {
+    const id = formatBox.value as 'pdf' | 'png';
+    const [min, max] = RESOLUTION[id];
+    const value = Math.round(Number(resolutionBox.value));
+    choices[id][0] = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : choices[id][0];
+    resolutionBox.value = String(choices[id][0]);
+    saveChoices(choices);
+  });
+  for (const [box, at] of [[transparent, 'transparent'], [grayscale, 'grayscale'], [illustrator, 'illustrator']] as const) {
+    box.input.addEventListener('change', () => {
+      const options = imageChoices();
+      if (!options) return;
+      const svg = formatBox.value === 'svg';
+      const index = at === 'transparent' ? (svg ? 0 : 1) : at === 'grayscale' ? 2 : 1;
+      options[index] = box.input.checked ? 1 : 0;
+      saveChoices(choices);
+    });
+  }
+  set.append(setTitle, formatRow, subtypeRow, musicXml, midi, images);
 
   const body = document.createElement('div');
   body.className = 'dlg-cols';
@@ -339,11 +451,30 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
     if (format.subtypes) subtypeBox.value = format.subtypes.some((s) => s.id === choices.subtype) ? choices.subtype : format.subtypes[0].id;
     musicXml.hidden = format.settings !== 'musicxml';
     midi.hidden = format.settings !== 'midi';
+    const image = format.settings === 'pdf' || format.settings === 'png' || format.settings === 'svg' ? format.settings : null;
+    images.hidden = !image;
+    if (image) {
+      const svg = image === 'svg';
+      resolutionRow.hidden = svg;
+      grayscale.label.hidden = svg;
+      illustrator.label.hidden = !svg;
+      pagesNote.hidden = !format.perPage;
+      pagesNote.textContent = t('pagesNote', image.toUpperCase());
+      if (!svg) {
+        const [min, max] = RESOLUTION[image];
+        resolutionBox.min = String(min);
+        resolutionBox.max = String(max);
+        resolutionBox.value = String(choices[image][0]);
+        grayscale.input.checked = choices[image][2] === 1;
+      }
+      transparent.input.checked = choices[image][svg ? 0 : 1] === 1;
+      illustrator.input.checked = svg && choices.svg[1] === 1;
+    }
     for (const radio of radios) radio.input.checked = radio.isOn(choices);
     const off = !main.input.checked || !chosen().write;
     go.disabled = off;
   };
-  formatBox.value = FORMATS.some((f) => f.id === choices.format && (f.write || f.subtypes)) ? choices.format : 'musicxml';
+  formatBox.value = FORMATS.some((f) => f.id === choices.format && (f.write || f.subtypes)) ? choices.format : 'pdf';
   formatBox.addEventListener('change', () => {
     choices.format = formatBox.value;
     saveChoices(choices);
@@ -370,22 +501,45 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
     const format = chosen();
     if (busy || !format.write || !format.files) return;
     const suffix = format.id;
-    const name = `${title}.${suffix}`;
+    const pages = format.perPage ? host.pageCount() : 1;
+    // A file per page: the desktop asks one name and adds "-1", "-2"…, and a single page is "-1" already
+    // (ExportProjectScenario::askExportPath). Here several go into a folder the user picks.
+    const name = format.perPage ? `${title}-1.${suffix}` : `${title}.${suffix}`;
     const [en, pt, mime] = format.files;
     // The save dialog first, while the click still counts: the browser opens it only right after one.
-    const picked = await pickFile(name, [{ description: lang === 'pt' ? pt : en, mime, suffix }], 'notavia-export');
+    let picked: Picked | { folder: FileSystemDirectoryHandle };
+    if (pages > 1 && canPickFolder()) {
+      try {
+        picked = { folder: await pickers.showDirectoryPicker!({ id: 'notavia-export', mode: 'readwrite' }) };
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+        picked = 'download';
+      }
+    } else {
+      picked = pages > 1 ? 'download' : await pickFile(name, [{ description: lang === 'pt' ? pt : en, mime, suffix }], 'notavia-export');
+    }
     if (picked === 'cancel') return; // as in the desktop app, the Export dialog stays open
     busy = true;
     go.setAttribute('aria-busy', 'true');
     go.textContent = t('exporting');
     try {
-      const options: [number, number] = format.settings === 'midi' ? [...choices.midi] : [...choices.layout];
-      const [file] = await host.write(format.write, options);
+      const options: number[] =
+        format.settings === 'midi'
+          ? [...choices.midi]
+          : format.settings === 'pdf' || format.settings === 'png'
+            ? [...choices[format.settings]]
+            : format.settings === 'svg'
+              ? [...choices.svg]
+              : [...choices.layout];
+      const files = await host.write(format.write, options);
       if (picked === 'download') {
-        download(name, file.bytes, mime);
-        host.tell(t('downloaded', name));
+        for (const file of files) download(file.path, file.bytes, mime);
+        host.tell(files.length > 1 ? t('downloadedFiles', files.length) : t('downloaded', files[0].path));
+      } else if ('folder' in picked) {
+        const written = await writeInto(picked.folder, files);
+        host.tell(t('exportedFiles', written, picked.folder.name));
       } else {
-        await writeFile(picked.handle, file.bytes);
+        await writeFile(picked.handle, files[0].bytes);
         host.tell(t('exported', picked.handle.name));
       }
       dialog.el.close();

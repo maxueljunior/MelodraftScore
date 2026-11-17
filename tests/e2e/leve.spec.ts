@@ -270,7 +270,8 @@ test.describe('light version', () => {
     // MuseScore's formats, the ones not written yet switched off; the page says the file is downloaded.
     const format = dialog.getByLabel('Formato:');
     await expect(format).toBeFocused();
-    await expect(format.locator('option[value="pdf"]')).toHaveAttribute('disabled', '');
+    await expect(format.locator('option[value="mp3"]')).toHaveAttribute('disabled', '');
+    await expect(format).toHaveValue('pdf');
     await expect(format.locator('option')).toHaveCount(14);
     await expect(dialog.getByText('Este navegador não deixa a página escolher a pasta')).toBeVisible();
     await expect(dialog.getByRole('checkbox', { name: /Partes/ })).toBeDisabled();
@@ -295,6 +296,83 @@ test.describe('light version', () => {
     const midi = await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click());
     expect(midi.name).toBe('triumph.mid');
     expect(midi.bytes.toString('latin1', 0, 4)).toBe('MThd');
+    await page.context().close();
+  });
+
+  test('File > Export as PDF, PNG and SVG from the drawn pages, and File > Print prints only the pages', async ({ browser }) => {
+    const page = await downloadingPage(browser);
+    // What the page and its worker ask for from now on.
+    const requested: string[] = [];
+    page.context().on('request', (r) => requested.push(new URL(r.url()).pathname));
+    const loaded = () => page.evaluate(() => performance.getEntriesByType('resource').map((r) => new URL(r.name).pathname));
+    // Nothing of the exporters came with the page (HarfBuzz, the PDF, SVG and PNG writers, printing).
+    expect((await loaded()).filter((path) => /\/export\/|exportPages|pdf|svg|png-|print-/.test(path))).toEqual([]);
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    const go = dialog.getByRole('button', { name: 'Exportar…' });
+    await button.click();
+    // The desktop's PDF page: resolution 1200 dpi, the background white, colours kept.
+    await expect(dialog.getByLabel('Formato:')).toHaveValue('pdf');
+    await expect(dialog.getByLabel('Resolução:')).toHaveValue('1200');
+    await expect(dialog.getByRole('checkbox', { name: 'Plano de fundo transparente' })).not.toBeChecked();
+    await expect(dialog.getByRole('checkbox', { name: 'Escala de cinza' })).not.toBeChecked();
+    const pdf = await downloaded(page, () => go.click());
+    expect(pdf.name).toBe('triumph.pdf');
+    const text = pdf.bytes.toString('latin1');
+    expect(text.startsWith('%PDF-1.4')).toBe(true);
+    expect(text).toContain('/Count 3');
+    expect(text.match(/\/MediaBox\[0 0 612 792\]/g)).toHaveLength(3);
+    // Each font embedded, cut to its glyphs, with the text it stands for.
+    expect(text.match(/\/FontFile[23] /g)?.length).toBe(5);
+    expect(text.match(/\/ToUnicode /g)?.length).toBe(5);
+    expect(text).toMatch(/\/BaseFont\/[A-Z]{6}\+MuseJazzText/);
+    expect(text).toContain('/Title<FEFF0074007200690075006d00700068>');
+    expect(requested.filter((path) => path.includes('/export/')).sort()).toEqual(['/export/leve_hb.mjs', '/export/leve_hb.wasm']);
+    await expect(page.locator('#toast')).toHaveText('triumph.pdf foi para os downloads.');
+
+    // PNG: one image per page, named as the desktop names them, at the chosen resolution.
+    const files: { name: string; bytes: Buffer }[] = [];
+    page.on('download', async (d) => files.push({ name: d.suggestedFilename(), bytes: readFileSync(await d.path()) }));
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('png');
+    await expect(dialog.getByText('Cada página das partes selecionadas será exportada como um arquivo PNG separado.')).toBeVisible();
+    await dialog.getByLabel('Resolução:').fill('120');
+    await dialog.getByLabel('Resolução:').press('Tab');
+    await go.click();
+    await expect(page.locator('#toast')).toHaveText('3 arquivos foram para os downloads.', { timeout: 60_000 });
+    await expect.poll(() => files.length).toBe(3);
+    expect(files.map((f) => f.name).sort()).toEqual(['triumph-1.png', 'triumph-2.png', 'triumph-3.png']);
+    const png = files.find((f) => f.name === 'triumph-1.png')!.bytes;
+    expect(png.subarray(1, 4).toString()).toBe('PNG');
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1020, 1320]);
+    expect(png.indexOf('pHYs')).toBeGreaterThan(0);
+    expect(png.readUInt32BE(png.indexOf('pHYs') + 4)).toBe(4724); // 120 dpi in dots per metre
+
+    // SVG: one file per page, text as outlines, in the engine's units.
+    files.length = 0;
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    await expect(dialog.getByLabel('Resolução:')).toBeHidden();
+    await expect(dialog.getByRole('checkbox', { name: /Compatibilidade de máscara/ })).toBeVisible();
+    await go.click();
+    await expect.poll(() => files.length, { timeout: 60_000 }).toBe(3);
+    const svg = files.find((f) => f.name === 'triumph-2.svg')!.bytes.toString('utf8');
+    expect(svg).toContain('<svg width="215.9mm" height="279.4mm" viewBox="0 0 10200 13200"');
+    expect(svg).toContain('<title>triumph (2)</title>');
+    expect(svg).not.toContain('<text');
+
+    // File > Print: the browser prints only the score's pages, at the score's page size (Chromium's print to PDF).
+    await page.evaluate(() => {
+      (window as unknown as { printed: number }).printed = 0;
+      window.print = () => void ((window as unknown as { printed: number }).printed += 1);
+    });
+    await page.keyboard.press('Control+P');
+    await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+    await expect(page.locator('#print-root .print-page')).toHaveCount(3);
+    expect(await page.title()).toBe('triumph');
+    const printed = Buffer.from(await page.pdf({ preferCSSPageSize: true })).toString('latin1');
+    expect(printed.match(/\/Type\s*\/Page\b/g)).toHaveLength(3);
+    expect(printed.match(/\/MediaBox\s*\[0 0 612 792\]/g)).toHaveLength(3);
     await page.context().close();
   });
 

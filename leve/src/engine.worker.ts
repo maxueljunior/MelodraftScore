@@ -302,6 +302,41 @@ function write(format: WriteFormat, name: string, options: [number, number] = [0
   }
 }
 
+// --- File > Export as PDF or SVG (item L6b): drawn from the pages' draw commands with the engine's font files.
+// HarfBuzz (export/leve_hb.*) and the writers are downloaded the first time, and stay.
+
+let harfBuzz: Promise<import('./hb').HarfBuzz> | null = null;
+
+async function drawFiles(format: 'pdf' | 'svg', name: string, options: number[]): Promise<{ result: { files: WrittenFile[] }; transfer: Transferable[] }> {
+  if (!engine || !opened) throw new Error('no score is open');
+  if (!manifest.fonts) throw new Error('the export of PDF and SVG is not built (tools/leve/setup.sh)');
+  const e = engine;
+  const count = opened.pageCount;
+  const [{ exportPages }, { HarfBuzz }] = await Promise.all([import('./exportPages'), import('./hb')]);
+  const at = (path: string) => `${base}export/${path}?v=${manifest.fonts}`;
+  harfBuzz ??= import(/* @vite-ignore */ at('leve_hb.mjs')).then((m: { default: import('./hb').CreateHarfBuzz }) => HarfBuzz.load(m.default, at));
+  const hb = await harfBuzz.catch((error: unknown) => {
+    harfBuzz = null;
+    throw error;
+  });
+  const files = await exportPages(
+    format,
+    {
+      pageCount: count,
+      page: (index) => JSON.parse(pageJson(index)) as DrawPage,
+      faceFile: (family, bold, italic, type) =>
+        JSON.parse(
+          text(e.ccall('leve_font_file', 'number', ['string', 'number', 'number', 'number'], [family, bold ? 1 : 0, italic ? 1 : 0, type])) ?? 'null',
+        ),
+      // Reading the file goes through FS.open, so it is downloaded here if the engine never opened it.
+      fontBytes: (file) => e.FS.readFile(`/res/${file}`),
+    },
+    hb,
+    { name, transparent: options[0] === 1, grayscale: options[1] === 1 },
+  );
+  return { result: { files }, transfer: files.map((file) => file.bytes.buffer) };
+}
+
 function drawPage(index: number): { result: DrawnPage; transfer: Transferable[] } {
   if (!engine || !opened) throw new Error('no score is open');
   const json = index === 0 && opened.firstPage ? opened.firstPage : pageJson(index);
@@ -473,7 +508,10 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: stats() });
         break;
       case 'write': {
-        const { result, transfer } = write(data.format, data.name, data.options);
+        const { result, transfer } =
+          data.format === 'pdf' || data.format === 'svg'
+            ? await drawFiles(data.format, data.name, data.options ?? [])
+            : write(data.format, data.name, data.options as [number, number] | undefined);
         reply({ id: data.id, ok: true, result }, transfer);
         break;
       }

@@ -312,9 +312,22 @@ function showTitle(score: OpenScore): void {
 // --- Saving and exporting (saving.ts)
 
 /** Writes the score of the tab shown, which is the one the engine has open (it holds one score at a time). */
-async function writeScore(format: WriteFormat, name: string, options?: [number, number]): Promise<WrittenFile[]> {
+async function writeScore(format: WriteFormat, name: string, options?: number[]): Promise<WrittenFile[]> {
   await currentInEngine();
   return (await engine.request('write', { format, name, options })).files;
+}
+
+/** File > Export > PNG (item L6b): each page drawn by the page's own code, with the screen's fonts (png.ts).
+ *  `options`: resolution in dpi, transparent background, grayscale. */
+async function writePngs(name: string, options: number[]): Promise<WrittenFile[]> {
+  const score = await currentInEngine();
+  const { writePng } = await import('./png');
+  const files: WrittenFile[] = [];
+  for (let index = 0; index < score.sizes.length; index += 1) {
+    const bytes = await writePng(await loadPage(index), { dpi: options[0], transparent: options[1] === 1, grayscale: options[2] === 1 });
+    files.push({ path: `${name}-${index + 1}.png`, bytes });
+  }
+  return files;
 }
 
 /** Waits until the engine has the score of the tab shown open (it holds one score at a time). */
@@ -591,11 +604,30 @@ async function exportScore(): Promise<void> {
   openExport(
     {
       title: () => current?.title ?? null,
-      write: (format, options) => writeScore(format, current!.title, options),
+      pageCount: () => current?.sizes.length ?? 0,
+      write: (format, options) => (format === 'png' ? writePngs(current!.title, options) : writeScore(format, current!.title, options)),
       tell,
     },
     opener,
   );
+}
+
+let printing = false;
+/** File > Print (print.ts, downloaded the first time). */
+async function printScore(): Promise<void> {
+  if (printing) return;
+  printing = true;
+  try {
+    const score = await currentInEngine();
+    setStatus(t('printing'));
+    const { printPages } = await import('./print');
+    await printPages(score.title, score.sizes, loadPage);
+    setStatus(t('ready'));
+  } catch (error) {
+    tell(t('printFailed', current?.title ?? '', error instanceof Error ? error.message : String(error)));
+  } finally {
+    printing = false;
+  }
 }
 
 function closeScore(score: OpenScore | null = current): void {
@@ -1095,10 +1127,10 @@ for (const el of $$<HTMLElement>('[data-unavailable]')) {
   });
 }
 
-// The Export buttons of the toolbar (and of the band, on a phone).
-for (const button of $$<HTMLButtonElement>('[data-a="file-export"]')) {
+// The Export buttons of the toolbar (and of the band, on a phone), and the toolbar's Print.
+for (const button of $$<HTMLButtonElement>('[data-a="file-export"], [data-a="print"]')) {
   button.addEventListener('click', () => {
-    const command = COMMANDS['file-export'];
+    const command = COMMANDS[button.dataset.a!];
     if (command.enabled?.() === false) tell(command.why?.() ?? t('notYet'));
     else command.run();
   });
@@ -1158,6 +1190,7 @@ const COMMANDS: Record<string, Command> = {
   'file-save-as': { ...needsScore, run: () => void save('as') },
   'file-save-a-copy': { ...needsScore, run: () => void save('copy') },
   'file-export': { ...needsScore, run: () => void exportScore() },
+  print: { ...needsScore, run: () => void printScore() },
   'clear-recent': {
     run: () => void clearRecent().then(renderRecent),
     enabled: () => recents.length > 0,

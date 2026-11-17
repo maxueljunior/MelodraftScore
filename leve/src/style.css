@@ -1138,6 +1138,35 @@ body.mnemonics .menubar u {
 .dlg-opts[hidden] {
   display: none;
 }
+.dlg-opts .dlg-field {
+  margin: 0 0 8px;
+}
+.dlg-check[hidden],
+.dlg-opts .dlg-text[hidden] {
+  display: none;
+}
+.dlg-num {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dlg-num input {
+  width: 7.5em;
+  height: var(--hit);
+  padding: 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.dlg-num input:hover {
+  background-color: var(--paper);
+}
+.dlg-unit {
+  color: var(--ink-soft);
+}
 .dlg-text {
   max-width: 60ch;
   margin-top: 6px;
@@ -1433,5 +1462,45 @@ body.mnemonics .menubar u {
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+}
+
+/* File > Print (print.ts): only the score's pages go to the paper. The browser's own print, without File > Print,
+   gets a line saying how to print the score. */
+#print-root,
+#print-note {
+  display: none;
+}
+@media print {
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    background: #fff;
+  }
+  body > :not(#print-root):not(#print-note) {
+    display: none !important;
+  }
+  body.printing > #print-root {
+    display: block;
+  }
+  body:not(.printing) > #print-note {
+    display: block;
+    margin: 2cm;
+    font-size: 14pt;
+    color: #000;
+  }
+  .print-page {
+    overflow: hidden;
+    break-after: page;
+  }
+  .print-page:last-child {
+    break-after: auto;
+  }
+  .print-page svg {
+    display: block;
+  }
+  .print-page text {
+    white-space: pre;
   }
 }

@@ -108,3 +108,27 @@ cd "$L/audio"
 [ -f build.ninja ] || emcmake cmake "$L/ms-audio/src/web/audioengine" -GNinja -DCMAKE_BUILD_TYPE=Release "${LAUNCH[@]}"
 ninja -j "$JOBS"
 ls -la "$L/ms-audio/build.artifacts/MuseAudio.js"
+
+# 8. HarfBuzz on its own (item L6b): tools/leve/hb/levehb.cc, the same HarfBuzz source as the engine's, with its
+# subsetter. File > Export downloads it only to write a PDF or an SVG (text shaped as the page draws it, glyph
+# outlines, and the fonts a PDF embeds, cut to the glyphs it uses). About a minute; built again when the source
+# or this line changes.
+HB_SRC="$L/deps/harfbuzz/harfbuzz/harfbuzz/src"
+HB_OPTS="-DHB_NO_MT -DHB_NO_ATEXIT -DHB_NO_BUFFER_MESSAGE -DHB_NO_BUFFER_SERIALIZE -DHB_NO_BUFFER_VERIFY -DHB_NO_BITMAP \
+-DHB_NO_COLOR -DHB_NO_PAINT -DHB_NO_ERRNO -DHB_NO_GETENV -DHB_NO_MMAP -DHB_NO_OPEN -DHB_NO_SETLOCALE -DHB_NO_AAT \
+-DHB_NO_LEGACY -DHB_NO_META -DHB_NO_VERTICAL -DHB_NO_SUBSET_LAYOUT -DHB_NO_MATH -DHB_NO_LAYOUT_FEATURE_PARAMS \
+-DHB_NO_OT_FONT_GLYPH_NAMES -DHB_OPTIMIZE_SIZE -DHB_OPTIMIZE_SIZE_MORE -DHB_MINIMIZE_MEMORY_USAGE -DHB_NO_BEYOND_64K \
+-DHB_NO_UCD_UNASSIGNED -DHB_NO_LAYOUT_RARELY_USED -DHB_NO_LAYOUT_UNUSED -DHB_NO_FACE_COLLECT_UNICODES"
+HB_KEY="$( (cat "$ROOT/tools/leve/hb/levehb.cc"; echo "$HB_OPTS") | sha256sum | cut -d' ' -f1)"
+mkdir -p "$L/hb"
+if [ "$(cat "$L/hb/.key" 2>/dev/null)" != "$HB_KEY" ] || [ ! -f "$L/hb/leve_hb.wasm" ]; then
+  # shellcheck disable=SC2086
+  em++ -std=c++17 -Oz -flto -fno-exceptions -fno-rtti -fno-threadsafe-statics $HB_OPTS -I"$HB_SRC" \
+    "$HB_SRC/harfbuzz-subset.cc" "$ROOT/tools/leve/hb/levehb.cc" -o "$L/hb/leve_hb.mjs" \
+    -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sFILESYSTEM=0 \
+    -sMALLOC=emmalloc --no-entry \
+    -sEXPORTED_FUNCTIONS=_lh_open,_lh_close,_lh_info,_lh_shape,_lh_advances,_lh_outline,_lh_subset,_lh_free,_malloc,_free \
+    -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP32,HEAPU32,HEAPF32,UTF8ToString
+  echo "$HB_KEY" > "$L/hb/.key"
+fi
+ls -la "$L/hb/leve_hb.mjs" "$L/hb/leve_hb.wasm"

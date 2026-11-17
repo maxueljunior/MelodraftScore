@@ -5,12 +5,13 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
-import { AUDIO_FILES, ENGINE_FILES, buildManifest, engineDir, resDir, soundDir } from '../tools/leve/manifest.mjs';
+import { AUDIO_FILES, ENGINE_FILES, HB_FILES, buildManifest, engineDir, hbDir, resDir, soundDir } from '../tools/leve/manifest.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
 const TYPES: Record<string, string> = {
   '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
   '.wasm': 'application/wasm',
   '.json': 'application/json',
   '.xml': 'application/xml',
@@ -51,6 +52,8 @@ function leveEngine(): Plugin {
           ['/res/', resDir],
           // The sound font cut by instrument (made with the manifest).
           ['/sound/', soundDir],
+          // HarfBuzz for exporting a PDF or an SVG.
+          ['/export/', hbDir],
         ];
         for (const [prefix, root] of roots) {
           if (!path.startsWith(prefix)) continue;
@@ -68,6 +71,10 @@ function leveEngine(): Plugin {
       const m = await getManifest();
       mkdirSync(join(out, 'engine'), { recursive: true });
       for (const name of ENGINE_FILES) cpSync(join(engineDir, name), join(out, 'engine', name));
+      if (HB_FILES.every((name) => existsSync(join(hbDir, name)))) {
+        mkdirSync(join(out, 'export'), { recursive: true });
+        for (const name of HB_FILES) cpSync(join(hbDir, name), join(out, 'export', name));
+      }
       cpSync(resDir, join(out, 'res'), { recursive: true });
       writeFileSync(join(out, 'res', 'manifest.json'), JSON.stringify(m));
       for (const [name, file] of Object.entries(AUDIO_FILES as Record<string, string>)) {
