@@ -34,7 +34,7 @@ export default {
     compat: {
       yes: 'Tourne sur ordinateur et tablette.',
       no: 'Téléphones : pas encore.',
-      note: 'Rien à installer. La première visite télécharge environ 22 Mo, les sons environ 51 Mo de plus à la première lecture. Ensuite, tout s’ouvre depuis le cache.',
+      note: 'Rien à installer. La première visite télécharge environ 22 Mo, les sons environ 51 Mo de plus à la première lecture. Ensuite, tout s’ouvre depuis le cache.',
     },
     pull: 'Sortir l’application de la pochette',
     catalog: {
@@ -200,6 +200,7 @@ export default {
   privacy: {
     title: 'Confidentialité | Notavia',
     description: 'Ce que le site de Notavia enregistre sur vous : rien, sauf si vous acceptez les cookies de Google Analytics. Comment changer votre choix.',
+    descriptionNone: 'Le site de Notavia ne dépose aucun cookie et ne charge aucun outil de mesure d’audience. Ni inscription, ni formulaire, ni publicité.',
     heading: 'Confidentialité',
     lead: {
       analytics: 'Aucune mesure d’audience sans votre accord.',

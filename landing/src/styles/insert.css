@@ -56,6 +56,9 @@
   grid-template-areas:
     'heading catalog'
     'lead catalog';
+  /* When the catalogue block is the taller side (the privacy page's one-line heading), what it leaves over goes under
+     the lead, so the lead sits as close to the heading as on the other inserts. */
+  grid-template-rows: auto 1fr;
   gap: 20px clamp(24px, 4vw, 56px);
   align-items: start;
   padding-bottom: clamp(28px, 3.6vw, 44px);
@@ -321,6 +324,7 @@
   .os-head {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'heading' 'lead' 'catalog';
+    grid-template-rows: none;
   }
 
   .catalog {

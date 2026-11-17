@@ -33,7 +33,7 @@ export default {
     compat: {
       yes: 'Funciona en escritorio y tableta.',
       no: 'En teléfonos: todavía no.',
-      note: 'Nada que instalar. La primera visita descarga unos 22 MB, y los sonidos unos 51 MB más la primera vez que reproduces. Después se abre desde la caché.',
+      note: 'Nada que instalar. La primera visita descarga unos 22 MB, y los sonidos unos 51 MB más la primera vez que reproduces. Después se abre desde la caché.',
     },
     pull: 'Sacar la aplicación de la funda',
     catalog: {
@@ -199,6 +199,7 @@ export default {
   privacy: {
     title: 'Privacidad | Notavia',
     description: 'Qué registra sobre ti el sitio de Notavia: nada, salvo que aceptes las cookies de Google Analytics. Cómo cambiar tu elección.',
+    descriptionNone: 'El sitio de Notavia no guarda cookies y no carga herramientas de analítica. No hay registro, formulario ni publicidad.',
     heading: 'Privacidad',
     lead: {
       analytics: 'Sin analítica, salvo que digas que sí.',

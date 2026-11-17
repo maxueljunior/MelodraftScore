@@ -66,10 +66,10 @@ html:is(:lang(ja), :lang(zh))
 }
 
 /* Japanese display lines break between phrases, never inside a word such as オープンソース (or 音源 in the download note,
-   プロジェクト in the jacket's origin note, から in the footer). */
+   プロジェクト in the jacket's origin note, から in the footer, アクセス解析 and アプリ in the running text of the inserts). */
 :lang(ja)
   :is(h1, h2, h3, .cover__tag, .cover__origin, .compat__plays, .compat__note, .os-head__lead, .jb-head__intro, .track__title,
-    .site-footer__legal p, .way__detail) {
+    .site-footer__legal p, .way__detail, .entry__body) {
   word-break: auto-phrase;
 }
 

@@ -33,7 +33,7 @@ export default {
     compat: {
       yes: 'Läuft auf Desktop und Tablet.',
       no: 'Auf dem Handy: noch nicht.',
-      note: 'Nichts zu installieren. Der erste Besuch lädt etwa 22 MB, die Klänge beim ersten Abspielen etwa 51 MB mehr. Danach öffnet es sich aus dem Browser-Cache.',
+      note: 'Nichts zu installieren. Der erste Besuch lädt etwa 22 MB, die Klänge beim ersten Abspielen etwa 51 MB mehr. Danach öffnet es sich aus dem Browser-Cache.',
     },
     pull: 'Die App aus der Hülle ziehen',
     catalog: {
@@ -200,6 +200,7 @@ export default {
   privacy: {
     title: 'Datenschutz | Notavia',
     description: 'Was die Website von Notavia über Sie speichert: nichts, außer Sie akzeptieren die Cookies von Google Analytics. Wie Sie Ihre Wahl ändern.',
+    descriptionNone: 'Die Website von Notavia setzt keine Cookies und lädt keine Analysewerkzeuge. Keine Anmeldung, kein Formular, keine Werbung.',
     heading: 'Datenschutz',
     lead: {
       analytics: 'Keine Analyse ohne Ihr Ja.',

@@ -24,7 +24,9 @@ interface Props {
 
 const { locale, page } = Astro.props;
 const dict = t(locale);
-const { title, description } = dict[page];
+const { title } = dict[page];
+// The privacy page without PUBLIC_GA_ID has no banner and no choice to change: its description says only that.
+const description = page === 'privacy' && !GA_ID ? dict.privacy.descriptionNone : dict[page].description;
 const lang = LANG_TAGS[locale];
 
 const absolute = (path: string) => new URL(path, Astro.site).href;

@@ -1,10 +1,13 @@
 // Checks the SEO of the built site in dist/: title, description, canonical, reciprocal hreflang,
 // Open Graph, JSON-LD (the home page a WebApplication whose url is the app, the other pages a WebPage about it),
 // robots.txt and sitemap; and the 404 page of each language (noindex, no canonical, no
-// hreflang, not in the sitemap). Run after `npm run build`: `npm run check:seo`.
+// hreflang, not in the sitemap). Run after `npm run build`: `npm run check:seo`. Another build: `--dist <dir>`
+// (check-consent.mjs runs it on its builds with and without the test Analytics ID).
+// The privacy page's description follows its version: it names Google Analytics (the cookies to accept) only in a build
+// with PUBLIC_GA_ID, and without it is no longer than the home and open-source descriptions of its language.
 // Exits with 1 and lists every problem when something is wrong.
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const LOCALES = ['en', 'pt-br', 'es', 'fr', 'de', 'ja', 'zh-cn'];
@@ -14,7 +17,9 @@ const PAGES = ['', 'open-source', 'privacy'];
 
 const site = (process.env.SITE_URL || 'https://notavia.example').replace(/\/+$/, '') + '/';
 const appUrl = (process.env.PUBLIC_APP_URL || 'https://app.notavia.example').replace(/\/+$/, '');
-const dist = fileURLToPath(new URL('../dist/', import.meta.url));
+const distArg = process.argv.indexOf('--dist');
+const dist =
+  distArg > 0 ? resolve(process.argv[distArg + 1]) + sep : fileURLToPath(new URL('../dist/', import.meta.url));
 const problems = [];
 const fail = (where, msg) => problems.push(`${where}: ${msg}`);
 
@@ -141,7 +146,9 @@ for (const file of htmlFiles) {
     }
   }
 
-  pages.set(url, { where, locale, title: titles[0], description: descriptions[0], hreflang });
+  // A build with PUBLIC_GA_ID has the cookie banner on every page.
+  const banner = /\bdata-consent\b/.test(html);
+  pages.set(url, { where, locale, page, title: titles[0], description: descriptions[0], hreflang, banner });
 }
 
 for (const url of expected.keys()) if (!pages.has(url)) fail(url, 'page missing from dist/');
@@ -173,6 +180,22 @@ for (const key of ['title', 'description']) {
     if (seen.has(p[key])) fail(p.where, `same ${key} as ${seen.get(p[key])}`);
     else seen.set(p[key], p.where);
   }
+}
+
+// 3b. The privacy page's description says what its version says: accepting Google Analytics cookies only with the ID.
+const builtWithAnalytics = [...pages.values()].some((p) => p.banner);
+for (const p of pages.values()) {
+  if (p.banner !== builtWithAnalytics) fail(p.where, `the cookie banner is ${p.banner ? '' : 'not '}on this page, unlike others`);
+  if (p.page !== 'privacy') continue;
+  const namesAnalytics = /Google/.test(p.description);
+  if (builtWithAnalytics && !namesAnalytics) fail(p.where, 'built with PUBLIC_GA_ID, but the description does not name Google Analytics');
+  if (!builtWithAnalytics && namesAnalytics)
+    fail(p.where, `built without PUBLIC_GA_ID, but the description names Google Analytics: "${p.description}"`);
+  const length = [...p.description].length;
+  const others = [...pages.values()].filter((o) => o.locale === p.locale && o.page !== 'privacy');
+  const longest = Math.max(...others.map((o) => [...o.description].length));
+  if (!builtWithAnalytics && length > longest)
+    fail(p.where, `the description (${length} characters) is longer than the other pages' of its language (${longest})`);
 }
 
 // 4. robots.txt allows everything and names the sitemap.
@@ -236,5 +259,6 @@ console.log(
   `SEO check passed: ${pages.size} pages (${LOCALES.length} languages x ${PAGES.length}), site ${site}; ` +
     'titles (at most 60 characters), descriptions, canonicals, reciprocal hreflang + x-default, Open Graph, ' +
     `JSON-LD (a WebApplication at ${appUrl} on the home pages, a WebPage about it on the others), robots.txt and sitemap; ` +
-    `${notFoundSeen.size} 404 pages noindex, without canonical or hreflang, and out of the sitemap.`,
+    `${notFoundSeen.size} 404 pages noindex, without canonical or hreflang, and out of the sitemap; ` +
+    `the privacy descriptions ${builtWithAnalytics ? 'name Google Analytics (built with PUBLIC_GA_ID)' : 'leave Google Analytics out (built without PUBLIC_GA_ID)'}.`,
 );

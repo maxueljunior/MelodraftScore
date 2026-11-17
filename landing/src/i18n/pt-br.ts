@@ -33,7 +33,7 @@ export default {
     compat: {
       yes: 'Roda no computador e no tablet.',
       no: 'No celular: ainda não.',
-      note: 'Nada para instalar. A primeira visita baixa cerca de 22 MB, e os sons, mais uns 51 MB na primeira reprodução. Depois, abre do cache do navegador.',
+      note: 'Nada para instalar. A primeira visita baixa cerca de 22 MB, e os sons, mais uns 51 MB na primeira reprodução. Depois, abre do cache do navegador.',
     },
     pull: 'Puxar o app para fora do envelope',
     catalog: {
@@ -200,6 +200,7 @@ export default {
   privacy: {
     title: 'Privacidade | Notavia',
     description: 'O que o site do Notavia registra sobre você: nada, a menos que você aceite os cookies do Google Analytics. Como mudar a sua escolha.',
+    descriptionNone: 'O site do Notavia não grava cookies e não carrega ferramentas de análise. Não há cadastro, formulário nem publicidade.',
     heading: 'Privacidade',
     lead: {
       analytics: 'Nenhuma análise sem o seu sim.',

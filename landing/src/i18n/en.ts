@@ -37,7 +37,7 @@ const en = {
     compat: {
       yes: 'Plays on desktop and tablet.',
       no: 'Phones: not yet.',
-      note: 'Nothing to install. The first visit downloads about 22 MB, and the sounds about 51 MB more on the first play. After that, it opens from your browser’s cache.',
+      note: 'Nothing to install. The first visit downloads about 22 MB, and the sounds about 51 MB more on the first play. After that, it opens from your browser’s cache.',
     },
     pull: 'Pull the app out of the sleeve',
     // The catalogue block on the back of the jacket. Every value is a fact: the version, the price, the license.
@@ -211,6 +211,9 @@ const en = {
     title: 'Privacy | Notavia',
     description:
       'What the Notavia website records about you: nothing, unless you accept Google Analytics cookies. How to change your choice.',
+    // The description of the version without Analytics (no PUBLIC_GA_ID), made only of what that page says.
+    descriptionNone:
+      'The Notavia website sets no cookies and loads no analytics. There is no sign-up, no form and no advertising.',
     heading: 'Privacy',
     lead: {
       analytics: 'No analytics unless you say yes.',

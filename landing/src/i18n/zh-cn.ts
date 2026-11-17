@@ -32,7 +32,7 @@ export default {
     compat: {
       yes: '可在电脑和平板上运行。',
       no: '手机：暂不支持。',
-      note: '无需安装。首次访问约下载 22 MB，第一次播放时还要再下载约 51 MB 的音色。之后会从浏览器缓存中打开。',
+      note: '无需安装。首次访问下载约 22 MB，第一次播放时还要再下载约 51 MB 的音色。之后会从浏览器缓存中打开。',
     },
     pull: '把应用从封套里拉出来',
     catalog: {
@@ -197,6 +197,7 @@ export default {
   privacy: {
     title: '隐私 | Notavia',
     description: 'Notavia 网站会记录你的哪些信息：除非你接受 Google Analytics 的 Cookie，否则什么都不记录。以及如何更改你的选择。',
+    descriptionNone: 'Notavia 网站不设置 Cookie，也不加载任何分析工具。没有注册、没有表单，也没有广告。',
     heading: '隐私',
     lead: {
       analytics: '没有你的同意，就没有统计分析。',

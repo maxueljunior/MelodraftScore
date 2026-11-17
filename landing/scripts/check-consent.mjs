@@ -104,6 +104,13 @@ const noneDir = join(out, 'none');
 build(gaDir, TEST_ID);
 build(noneDir, '');
 
+// The SEO check on both builds: among the rest, the privacy page's description names Google Analytics only with the ID.
+for (const [dir, what] of [[gaDir, 'with the test ID'], [noneDir, 'no ID']]) {
+  const r = spawnSync(process.execPath, [join(root, 'scripts/check-seo.mjs'), '--dist', dir], { cwd: root, encoding: 'utf8' });
+  if (r.status !== 0) console.error(r.stdout, r.stderr);
+  check(r.status === 0, `${what}: check-seo passes (the privacy description fits the build)`);
+}
+
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const gaServer = await serve(gaDir);
 const noneServer = await serve(noneDir);
