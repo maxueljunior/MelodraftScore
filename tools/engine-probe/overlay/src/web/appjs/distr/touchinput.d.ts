@@ -46,7 +46,8 @@ export function isTapOnField(tap: [number, number], fieldTopLeft: [number, numbe
 export const TOUCH_TITLE_BAR_CSS: string;
 export const TOUCH_TITLE_BAR_STYLE_ID: string;
 export function addTitleBarStyle(root: any, doc: any, css?: string): boolean;
-export function installTouchTitleBars(win: any, doc: any, container: any, css?: string): void;
+export const TITLE_BAR_THEME_STYLE_ID: string;
+export function installTouchTitleBars(win: any, doc: any, container: any, css?: string): { setThemeCss: (css: string) => void };
 export function installBackAsEscape(win: any, doc: any, hasScore: () => boolean): { armed: () => boolean };
 export function cancelsBrowserPan(event: { cancelable?: boolean; target?: any } | null | undefined, container: any): boolean;
 export function installNoBrowserPan(win: any, container: any): (event: any) => void;
@@ -55,3 +56,26 @@ export const BAR_HINT_FADE: number;
 export function barScrollState(bar?: { scrollWidth?: number; clientWidth?: number; scrollLeft?: number }): { left: boolean; right: boolean };
 export function barScrollStep(clientWidth: number): number;
 export function installBarScrollHints(win: any, doc: any, bar: any, t?: (id: string) => string): (() => void) | null;
+export interface PageTheme {
+  code: string;
+  backgroundPrimary?: string;
+  backgroundSecondary: string;
+  popupBackground: string;
+  accent?: string;
+  stroke?: string;
+  button: string;
+  fontPrimary: string;
+  link?: string;
+  borderWidth?: number;
+  buttonOpacityNormal?: number;
+  buttonOpacityHit?: number;
+}
+export const PAGE_THEME_PROPERTIES: string[];
+export function rgbaOf(hex: string, alpha?: number): string | null;
+export function mixOf(a: string, b: string, weight: number): string | null;
+export function luminanceOf(hex: string): number;
+export function parsePageTheme(json: string | object | null | undefined): PageTheme | null;
+export function isLightPageTheme(theme: PageTheme | null | undefined): boolean;
+export function pageThemeProperties(theme: PageTheme | null | undefined): Record<string, string>;
+export function titleBarThemeCss(theme: PageTheme | null | undefined): string;
+export function applyPageTheme(doc: any, json: string | object | null | undefined, titleBars?: { setThemeCss: (css: string) => void } | null): PageTheme | null;

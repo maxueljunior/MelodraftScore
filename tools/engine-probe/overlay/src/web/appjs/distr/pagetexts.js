@@ -25,6 +25,8 @@ export const PAGE_TEXTS = {
     sourceLink: "Source code and licenses (GPL-3.0). Built from MuseScore Studio; not affiliated with Muse Group.",
     scrollLeft: "Scroll the bar left",
     scrollRight: "Scroll the bar right",
+    // Lote N of docs/TABLET.md: the name of the ⋯ button of a touch screen, and of the menu it opens
+    moreOptions: "More options",
     // A phone held sideways (item 4e), and the graphics the browser took (item 4d)
     turnUpright: "Turn the phone upright: sideways the score has little room.",
     graphicsGone: "The browser stopped drawing the app.",

@@ -29,6 +29,8 @@ target_sources(appshell PRIVATE
     internal/webdialogfit.h
     internal/webpeninput.cpp
     internal/webpeninput.h
+    internal/webpagetheme.cpp
+    internal/webpagetheme.h
     internal/webtouchtargets.cpp
     internal/webtouchtargets.h
     view/appmenumodel.cpp

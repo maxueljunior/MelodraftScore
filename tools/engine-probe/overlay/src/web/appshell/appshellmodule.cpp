@@ -42,6 +42,7 @@
 #include "internal/shiftedkeyshortcuts.h"
 #include "internal/touchlongpress.h"
 #include "internal/webdialogfit.h"
+#include "internal/webpagetheme.h"
 #include "internal/webpeninput.h"
 #include "internal/webtouchtargets.h"
 #include "internal/webworkspacelayout.h"
@@ -142,6 +143,12 @@ void AppShellModule::onAllInited(const IApplication::RunMode& mode)
     //! parity overlay (item 2f6): the open panels kept in the workspace. After every module's init, as the
     //! desktop's UiModule reads the workspace's layouts (UiConfiguration::load) only then.
     WebWorkspaceLayout::instance().init();
+
+    //! Lote N of docs/TABLET.md (touch only): the page's buttons, its menu and the dialogs' title bars in the app's
+    //! theme; the page is told the theme now and at each change. A desktop's page bar stays as it is.
+    if (WebTouchTargets::isTouchScreen()) {
+        WebPageTheme::instance().init();
+    }
 
     //! parity overlay (item 7a4): a finger's target in logical px (44 CSS px at the touch scale), or 0 on a desktop
     //! screen, for the QML components that make their targets that large on a touch screen (CheckBox.qml,

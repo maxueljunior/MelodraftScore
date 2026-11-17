@@ -5,6 +5,7 @@
   "sourceLink": "ソースコードとライセンス (GPL-3.0)。MuseScore Studio から作成。Muse Group とは無関係です。",
   "scrollLeft": "バーを左にスクロール",
   "scrollRight": "バーを右にスクロール",
+  "moreOptions": "その他のオプション",
   "turnUpright": "電話を縦にしてください。横向きではスコアの表示領域が狭くなります。",
   "graphicsGone": "ブラウザーがアプリの描画を停止しました。",
   "saveTheScore": "スコアを保存",

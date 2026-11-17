@@ -87,6 +87,8 @@ describe('the page\'s texts in the app\'s languages (item 7f2)', () => {
     const used = new Set<string>();
     for (const m of sources.matchAll(/\bt\('([A-Za-z]+)'/g)) used.add(m[1]);
     for (const m of sources.matchAll(/data-text="([A-Za-z]+)"/g)) used.add(m[1]);
+    // lote N of docs/TABLET.md: an accessible name (the ⋯ button's)
+    for (const m of sources.matchAll(/data-label="([A-Za-z]+)"/g)) used.add(m[1]);
     for (const m of sources.matchAll(/t\(one \? '([A-Za-z]+)' : '([A-Za-z]+)'/g)) used.add(m[1]).add(m[2]);
     for (const m of sources.matchAll(/'(scroll(?:Left|Right))'/g)) used.add(m[1]);
     for (const id of used) expect(IDS, id).toContain(id);

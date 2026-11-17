@@ -414,19 +414,173 @@ export function addTitleBarStyle(root, doc, css = TOUCH_TITLE_BAR_CSS) {
 
 // Qt attaches its shadow root to a <div> it puts in the page's container (qwasmscreen.cpp) when the app starts,
 // and appends its own style there at once: the page looks for it every 50 ms until it is there (the first dialog
-// comes much later), for a minute at most
+// comes much later), for a minute at most. Lote N of docs/TABLET.md: the bars' colours in the app's theme
+// (titleBarThemeCss) go into a second style after it, written again at each change of theme (setThemeCss), also
+// when the theme comes before the shadow root.
+export const TITLE_BAR_THEME_STYLE_ID = 'notavia-touch-title-bar-theme';
+
 export function installTouchTitleBars(win, doc, container, css = TOUCH_TITLE_BAR_CSS) {
   let tries = 0;
+  let root = null;
+  let themeCss = '';
+  const writeTheme = () => {
+    if (!root) return;
+    let style = root.getElementById?.(TITLE_BAR_THEME_STYLE_ID) ?? root.querySelector?.(`#${TITLE_BAR_THEME_STYLE_ID}`);
+    if (!style) {
+      if (!themeCss) return;
+      style = doc.createElement('style');
+      style.id = TITLE_BAR_THEME_STYLE_ID;
+      root.appendChild(style);
+    }
+    style.textContent = themeCss;
+  };
   const look = () => {
     const host = [...(container?.children ?? [])].find((el) => el.shadowRoot);
     if (host) {
-      addTitleBarStyle(host.shadowRoot, doc, css);
+      root = host.shadowRoot;
+      addTitleBarStyle(root, doc, css);
+      writeTheme();
       console.log('[js] dialogs\' title bars: at a finger\'s size');
       return;
     }
     if (++tries < 1200) win.setTimeout(look, 50);
   };
   look();
+  return {
+    setThemeCss: (next) => {
+      themeCss = next ?? '';
+      writeTheme();
+    },
+  };
+}
+
+// 9. The page in the app's theme (lote N of docs/TABLET.md, a touch screen only). On a touch screen the page's two
+//    buttons lie at the end of the app's menu bar row, its menu opens over the app, and Qt draws every dialog's title
+//    bar in the page (6, above): in the dark and the high-contrast themes they were light grey squares, a white menu
+//    and light grey bars with dark text in a black or dark window, the brightest things on the screen. The app tells
+//    the page its theme when it starts and at each change (webpagetheme.cpp: the code and the values the page paints
+//    with), and the page paints them as the app paints its own: a button as the app's FlatButton (the theme's button
+//    colour at its normal opacity, at its hit opacity when pressed, the accent while its menu is open, as the app's
+//    MenuButton; a border of the theme's width in its stroke colour, the high-contrast themes'), the menu as the app's
+//    popups (its popup background, a 1 px stroke border, the primary font colour; the link in the link colour), the focus
+//    ring in the primary font colour, and the title bar in the theme's secondary background with the primary font colour.
+//    The light theme keeps the page's own colours, which were drawn to go with it (pageThemeProperties gives none).
+export const PAGE_THEME_PROPERTIES = [
+  '--page-button-bg', '--page-button-bg-hit', '--page-button-bg-open', '--page-button-fg', '--page-button-border', '--page-focus',
+  '--page-menu-bg', '--page-menu-fg', '--page-menu-fg2', '--page-menu-link', '--page-menu-border', '--page-menu-rule',
+  '--page-menu-item-hit', '--page-menu-shadow',
+];
+
+const HEX = /^#([0-9a-f]{6})$/i;
+const rgbOf = (hex) => {
+  const m = HEX.exec(String(hex ?? ''));
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+const clamp01 = (x, fallback) => (Number.isFinite(Number(x)) ? Math.min(1, Math.max(0, Number(x))) : fallback);
+export const rgbaOf = (hex, alpha = 1) => {
+  const c = rgbOf(hex);
+  return c ? `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${Math.round(clamp01(alpha, 1) * 1000) / 1000})` : null;
+};
+// a weight w of colour a over colour b, as an opaque colour
+export const mixOf = (a, b, w) => {
+  const [ca, cb] = [rgbOf(a), rgbOf(b)];
+  if (!ca || !cb) return null;
+  return `rgb(${ca.map((v, i) => Math.round(v * w + cb[i] * (1 - w))).join(', ')})`;
+};
+// WCAG's relative luminance of a "#rrggbb"
+export const luminanceOf = (hex) => {
+  const c = rgbOf(hex);
+  if (!c) return 1;
+  const [r, g, b] = c.map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+// The app's theme as the app sends it (a JSON text or an object), or null when it can't be read
+export function parsePageTheme(json) {
+  let theme = json;
+  try {
+    if (typeof json === 'string') theme = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  if (!theme || typeof theme !== 'object' || typeof theme.code !== 'string') return null;
+  for (const key of ['backgroundSecondary', 'popupBackground', 'button', 'fontPrimary']) {
+    if (!rgbOf(theme[key])) return null;
+  }
+  return theme;
+}
+
+// Is it the light theme, whose colours the page keeps as they are
+export const isLightPageTheme = (theme) => !theme || theme.code === 'light';
+
+// The page's custom properties for a theme ({ name: value }), or {} for the light theme (the page's own colours)
+export function pageThemeProperties(theme) {
+  if (isLightPageTheme(theme)) return {};
+  const normal = clamp01(theme.buttonOpacityNormal, 0.7);
+  const hit = clamp01(theme.buttonOpacityHit, 1);
+  const border = Math.max(0, Number(theme.borderWidth) || 0);
+  const stroke = rgbOf(theme.stroke) ? theme.stroke : theme.fontPrimary;
+  const accent = rgbOf(theme.accent) ? theme.accent : theme.button;
+  const dark = luminanceOf(theme.popupBackground) < 0.2;
+  return {
+    '--page-button-bg': rgbaOf(theme.button, normal),
+    '--page-button-bg-hit': rgbaOf(theme.button, hit),
+    '--page-button-bg-open': rgbaOf(accent, normal),
+    '--page-button-fg': theme.fontPrimary,
+    '--page-button-border': border > 0 ? `${border}px solid ${rgbaOf(stroke, normal)}` : '0',
+    '--page-focus': theme.fontPrimary,
+    '--page-menu-bg': theme.popupBackground,
+    '--page-menu-fg': theme.fontPrimary,
+    // the status and the link's text a step quieter, as the light theme's grey; the high-contrast themes keep full contrast
+    '--page-menu-fg2': border > 0 ? theme.fontPrimary : mixOf(theme.fontPrimary, theme.popupBackground, 0.78),
+    '--page-menu-link': rgbOf(theme.link) ? theme.link : theme.fontPrimary,
+    '--page-menu-border': stroke,
+    '--page-menu-rule': border > 0 ? stroke : mixOf(theme.fontPrimary, theme.popupBackground, 0.18),
+    '--page-menu-item-hit': rgbaOf(theme.button, hit),
+    '--page-menu-shadow': dark ? '0 8px 24px rgba(0, 0, 0, 0.45)' : '0 8px 24px rgba(0, 0, 0, 0.16)',
+  };
+}
+
+// The CSS of the dialogs' title bars for a theme, put into Qt's shadow root after its own and the touch size's; "" for
+// the light theme (Qt's light grey, which goes with it). Qt's bar has no colour of its own: it shows the window's
+// (.qt-decorated-window, light grey, with a border of the same 4 px), and its buttons are black images, inverted to
+// white on a dark bar (not the window's icon). A window without a frame (a menu, a popup, the Style's native windows of lote G) is left alone.
+export function titleBarThemeCss(theme) {
+  if (isLightPageTheme(theme)) return '';
+  const bar = theme.backgroundSecondary;
+  const border = Math.max(0, Number(theme.borderWidth) || 0);
+  const stroke = rgbOf(theme.stroke) ? theme.stroke : theme.fontPrimary;
+  const darkBar = luminanceOf(bar) < 0.2;
+  return [
+    `.qt-decorated-window.has-border { background-color: ${bar}; border-color: ${bar};${border > 0 ? ` outline: ${border}px solid ${stroke};` : ''} }`,
+    `.qt-decorated-window.has-border > .title-bar .window-name { color: ${theme.fontPrimary}; }`,
+    ...(darkBar ? [
+      '.qt-decorated-window.has-border > .title-bar .action-button img { filter: invert(1); }',
+      '.qt-decorated-window.has-border > .title-bar .action-button:hover img { filter: invert(0.55); }',
+      '.qt-decorated-window.has-border > .title-bar .action-button:active img { filter: invert(0.4); }',
+    ] : []),
+  ].join('\n');
+}
+
+// Paints the page (its root element's custom properties) and the title bars (titleBars: what installTouchTitleBars
+// returned) in a theme; html gets data-app-theme, the theme's code. Returns the theme read, or null.
+export function applyPageTheme(doc, json, titleBars = null) {
+  const theme = parsePageTheme(json);
+  if (!theme) return null;
+  const root = doc.documentElement;
+  const properties = pageThemeProperties(theme);
+  for (const name of PAGE_THEME_PROPERTIES) {
+    if (properties[name]) root.style.setProperty(name, properties[name]);
+    else root.style.removeProperty(name);
+  }
+  root.dataset.appTheme = theme.code;
+  titleBars?.setThemeCss(titleBarThemeCss(theme));
+  return theme;
 }
 
 // 7. A tap lost after a quick drag (item 7a2, the dialogs on a tablet). A finger dragged quickly over the app (to
