@@ -194,6 +194,28 @@
 .mx-snd .i {
   flex: none;
 }
+/* An effect slot (MixerFxSection): its switch where the sends have theirs, then the menu button with the effect's
+   name; a blank slot names "No effect" in the soft ink. */
+.mx-fx {
+  grid-template-columns: 64px 20px minmax(0, 1fr);
+}
+.mx-fx .mx-snd {
+  grid-column: 3;
+}
+/* "Audio FX" is longer than the other labels: on two lines, in the same column. */
+.mx-fx .mx-l {
+  white-space: normal;
+  line-height: 1.15;
+}
+.mx-fxb.blank .mx-snd-t {
+  font-weight: 500;
+}
+.mx-fxb.blank:not(:hover, [aria-expanded='true']) .mx-snd-t {
+  color: var(--ink-soft);
+}
+.mx-fx.off .mx-snd-t {
+  opacity: 0.45;
+}
 /* The sections "More options" > View hides (MixerPanelContextMenuModel). */
 .mx.no-labels .mx-l {
   display: none;
@@ -207,7 +229,14 @@
 .mx.no-labels .mx-snd {
   grid-column: 1 / -1;
 }
+.mx.no-labels .mx-fx {
+  grid-template-columns: 20px minmax(0, 1fr);
+}
+.mx.no-labels .mx-fx .mx-snd {
+  grid-column: 2;
+}
 .mx.no-sound .mx-sound,
+.mx.no-fx .mx-fx,
 .mx.no-pan .mx-pan,
 .mx.no-volume.no-fader .mx-vol,
 .mx.no-muteSolo .mx-t,

@@ -384,7 +384,7 @@ function playCommand(command: PlayCommand, value = 0): PlayState {
 }
 
 function mixerState(): MixerState {
-  return JSON.parse(text(engine!.ccall('leve_mixer', 'number')) ?? '{"channels":[]}') as MixerState;
+  return JSON.parse(text(engine!.ccall('leve_mixer', 'number')) ?? '{"channels":[],"effects":[]}') as MixerState;
 }
 
 function stats(): EngineStats {
@@ -469,6 +469,25 @@ async function handle(data: EngineRequest): Promise<void> {
           engine.ccall('leve_mixer_sound', 'number', ['string', 'string', 'number', 'number', 'string'], [data.channel, data.font, data.bank, data.program, data.name]) !== 1
         ) {
           throw new Error(`the score has no track ${data.channel}`);
+        }
+        reply({ id: data.id, ok: true, result: { mixer: mixerState(), play: playState() } });
+        break;
+      case 'mixerSoundFlags':
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({ id: data.id, ok: true, result: engine.ccall('leve_mixer_sound_flags', 'number', ['string'], [data.channel]) === 1 });
+        break;
+      case 'mixerFx':
+        if (!engine || !opened) throw new Error('no score is open');
+        if (
+          engine.ccall('leve_mixer_fx', 'number', ['string', 'string', 'number', 'string', 'number'], [
+            data.channel,
+            data.slots.join(','),
+            data.order,
+            data.effect ?? '',
+            data.active === undefined ? -1 : data.active ? 1 : 0,
+          ]) !== 1
+        ) {
+          throw new Error(`the channel ${data.channel} has no effect slot ${data.order}`);
         }
         reply({ id: data.id, ok: true, result: { mixer: mixerState(), play: playState() } });
         break;

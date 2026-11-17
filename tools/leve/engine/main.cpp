@@ -799,6 +799,21 @@ int leve_mixer_sound(const char* channel, const char* font, int bank, int progra
     return ok ? 1 : 0;
 }
 
+//! Whether changing the sound of a track in the mixer panel takes sound flags away (leveplayback.h,
+//! playbackMixerSoundFlags): 1 or 0.
+int leve_mixer_sound_flags(const char* channel)
+{
+    return leve::playbackMixerSoundFlags(s_score, channel) ? 1 : 0;
+}
+
+//! An effect slot changed in the mixer panel (leveplayback.h, playbackMixerFx). Returns 1 when it could be made.
+int leve_mixer_fx(const char* channel, const char* slots, int order, const char* effect, int active)
+{
+    const bool ok = leve::playbackMixerFx(s_score, channel, slots, order, effect, active);
+    leve::playbackPump();
+    return ok ? 1 : 0;
+}
+
 //! The open score's audiosettings.json as it would be saved, or an empty text when none would be. The page keeps it
 //! for a score whose mixer changed, to give it back with leve_mixer_restore when it opens the score again. The
 //! caller frees the result with leve_free.

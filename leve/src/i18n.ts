@@ -158,6 +158,14 @@ const en = {
   mxBank: 'Bank %1',
   mxBankPreset: 'Bank %1, preset %2',
   mxNoSounds: 'The sounds could not be listed: this copy of the app has no sound.',
+  mxAudioFx: 'Audio FX',
+  mxNoFx: 'No effect',
+  mxMoreFx: 'Get more effects',
+  mxFxOn: '%1: on',
+  mxChangeSoundAsk: 'Are you sure you want to change this sound?',
+  mxChangeSoundText: 'Sound flags on this instrument may be reset, but staff text will remain. This action can’t be undone.',
+  mxChangeSound: 'Change sound',
+  dontShowAgain: 'Don’t show again',
 };
 type Key = keyof typeof en;
 
@@ -309,6 +317,14 @@ const pt: Record<Key, string> = {
   mxBank: 'Banco %1',
   mxBankPreset: 'Banco %1, predefinição %2',
   mxNoSounds: 'Os sons não puderam ser listados: esta cópia do app não tem som.',
+  mxAudioFx: 'Áudio FX',
+  mxNoFx: 'Sem efeitos',
+  mxMoreFx: 'Adquirir mais efeitos',
+  mxFxOn: '%1: ligado',
+  mxChangeSoundAsk: 'Tem certeza que gostaria de mudar esse som?',
+  mxChangeSoundText: 'Os sound flags deste instrumento podem ser redefinidos, mas o texto da pauta permanecerá. Esta ação não pode ser desfeita.',
+  mxChangeSound: 'Mudar som',
+  dontShowAgain: 'Não mostre novamente',
 };
 
 const MESSAGES: Record<Lang, Record<Key, string>> = { en, pt };

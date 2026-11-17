@@ -153,6 +153,11 @@ export type EngineRequest =
   /** A track's new sound, chosen in the mixer panel (leve_mixer_sound): a preset of the SoundFont `font` (bank,
    *  program and name), or with bank -1 the font's "Choose automatically". */
   | { id: number; type: 'mixerSound'; channel: string; font: string; bank: number; program: number; name: string }
+  /** Whether the track has sound flags, which a new sound takes away (leve_mixer_sound_flags). */
+  | { id: number; type: 'mixerSoundFlags'; channel: string }
+  /** An effect slot changed (leve_mixer_fx): `slots` are the orders of the slots the channel shows, `order` the
+   *  slot's; `effect` is the effect it gets ('' for "No effect"), or `active` switches its effect on or off. */
+  | { id: number; type: 'mixerFx'; channel: string; slots: number[]; order: number; effect?: string; active?: boolean }
   /** The open score's audiosettings.json as it would be saved ('' when none would be), to keep for its tab. */
   | { id: number; type: 'mixerSettings' };
 
@@ -171,6 +176,8 @@ export type EngineResult = {
   mixer: MixerState;
   mixerSet: { mixer: MixerState; play: PlayState };
   mixerSound: { mixer: MixerState; play: PlayState };
+  mixerSoundFlags: boolean;
+  mixerFx: { mixer: MixerState; play: PlayState };
   mixerSettings: string;
 };
 
@@ -191,6 +198,9 @@ export interface MixerChannel {
   solo: boolean;
   forceMute: boolean;
   sends: [amount: number, active: boolean][];
+  /** The effects (OutputResourceItem), by their order in the chain: the effect's id ('' for a blank slot) and
+   *  whether it is on. */
+  fx: [order: number, id: string, active: boolean][];
   /** A track's sound (InputResourceItem). */
   sound?: MixerSound;
 }
@@ -209,6 +219,8 @@ export interface MixerSound {
 
 export interface MixerState {
   channels: MixerChannel[];
+  /** The effects the audio engine has (MuseFxResolver: only Muse Reverb on the web): id and vendor. */
+  effects: [id: string, vendor: string][];
 }
 
 /** "send0" and "send1" are an aux send's amount; "send0-on" and "send1-on" switch it. */

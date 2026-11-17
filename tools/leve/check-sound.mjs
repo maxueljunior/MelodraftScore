@@ -24,6 +24,12 @@
 // once the audio engine runs) or soundat=<seconds>/<instrument>/<bank>/<program> (while playing). The page first
 // puts the new sound's part of the font into the audio engine, then changes the sound; the audio engine makes the
 // track a new synthesizer and gives it the track's events again, so their samples are decoded before they play.
+// Item L5m: an effect slot changed in the mixer, as option fx=<channel>/<order>/<what> (before playing) or
+// fxat=<seconds>/<channel>/<order>/<what> (while playing): the channel is an instrument, "master" or "aux0"; what is
+// "reverb" (Muse Reverb, the one effect on the web), "none" ("No effect"), "on" or "off" (its switch). After the
+// comparison above, a run of its own with the whole font: Muse Reverb on a track or on the master changes the sound;
+// switched off, or taken away again, the sound is the same as without it, sample by sample; put on while playing,
+// the sound is the same until then.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -241,6 +247,22 @@ async function render(kind, scores) {
     deliver();
   };
 
+  /** An effect slot changed in the mixer, as the page sends it (mixer.ts: changeFx), with the slots the channel has. */
+  const changeFx = (option) => {
+    const [who, order, what] = option.split('/');
+    const channels = JSON.parse(text(call('leve_mixer', 'number'))).channels;
+    const id = who === 'master' ? 'master' : who.startsWith('aux') ? `aux:${who.slice(3)}` : channels.find((c) => c.id.endsWith(`:${who}`))?.id;
+    const channel = channels.find((c) => c.id === id);
+    if (!channel) throw new Error(`no channel ${who}`);
+    const slots = [...new Set([...channel.fx.map(([o]) => o), Number(order)])].join(',');
+    const effect = what === 'reverb' ? 'Muse Reverb' : '';
+    const active = what === 'on' ? 1 : what === 'off' ? 0 : -1;
+    if (call('leve_mixer_fx', 'number', ['string', 'string', 'number', 'string', 'number'], [id, slots, Number(order), effect, active]) !== 1) {
+      throw new Error(`the engine did not change the effect ${option}`);
+    }
+    deliver();
+  };
+
   const report = [];
   for (const [n, score] of scores.entries()) {
     if (n > 0) {
@@ -256,8 +278,10 @@ async function render(kind, scores) {
     if (options.includes('loop')) command('loop');
     deliver();
     for (const option of options.filter((o) => o.startsWith('sound='))) changeSound(option.slice(6));
+    for (const option of options.filter((o) => o.startsWith('fx='))) changeFx(option.slice(3));
     command('play');
     deliver();
+    const laterFx = options.filter((o) => o.startsWith('fxat=')).map((o) => [Number(o.slice(5).split('/')[0]), o.slice(5).split('/').slice(1).join('/')]);
     const later = options.filter((o) => o.startsWith('soundat=')).map((o) => [Number(o.slice(8).split('/')[0]), o.slice(8).split('/').slice(1).join('/')]);
     // The whole score, with the tail the playback adds, unless --seconds says less; with the loop, twice round it
     // (the loop ends where the score does, before the tail); with the count-in, its bar more.
@@ -267,6 +291,7 @@ async function render(kind, scores) {
     const out = new Float32Array(blocks * BLOCK * 2);
     for (let b = 0; b < blocks; b += 1) {
       for (const [at, option] of later) if (b === Math.round((at * SAMPLE_RATE) / BLOCK)) changeSound(option);
+      for (const [at, option] of laterFx) if (b === Math.round((at * SAMPLE_RATE) / BLOCK)) changeFx(option);
       out.set(renderBlock(), b * BLOCK * 2);
     }
     const played = state();
@@ -347,3 +372,39 @@ if (results.some((r) => r.peak < 0.005)) {
   process.exit(1);
 }
 console.log('same sound, sample by sample');
+
+// Item L5m: the effects. Only in the run without scores given.
+if (!args.length) {
+  const desktop = join(root, 'tests/fixtures/audio-midi/real-hide-off.mscz');
+  const FX_SECONDS = 4;
+  const AT = 1.5;
+  const cases = [
+    ['without effects', ''],
+    ['Muse Reverb on the flute', 'fx=flute/0/reverb'],
+    ['Muse Reverb on the master', 'fx=master/0/reverb'],
+    ['Muse Reverb on the flute, switched off', 'fx=flute/0/reverb,fx=flute/0/off'],
+    ['Muse Reverb on the flute, then "No effect"', 'fx=flute/0/reverb,fx=flute/0/none'],
+    ['the reverb of aux 1 taken away', 'fx=aux0/0/none'],
+    [`Muse Reverb on the flute at ${AT} s, while playing`, `fxat=${AT}/flute/0/reverb`],
+  ];
+  execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--render', 'whole', '--seconds', String(FX_SECONDS), ...cases.map(([, o]) => `${desktop}#${o}`)], {
+    encoding: 'utf8',
+    maxBuffer: 1 << 26,
+  });
+  const out = cases.map((_, n) => new Float32Array(readFileSync(join(WORK, `whole-${n}.f32`)).buffer.slice(0)));
+  /** The first sample, from `from` seconds on, where the case differs from the one without effects (-1: none). */
+  const firstDiff = (n, from = 0) => {
+    for (let i = Math.round(from * SAMPLE_RATE) * 2; i < out[0].length; i += 1) if (!Object.is(out[0][i], out[n][i])) return i;
+    return -1;
+  };
+  const expect = [false, true, true, false, false, true, true];
+  const report = cases.map(([name], n) => ({ name, differs: firstDiff(n) >= 0, from: firstDiff(n) >= 0 ? Number((firstDiff(n) / 2 / SAMPLE_RATE).toFixed(3)) : null }));
+  console.log(JSON.stringify(report, null, 1));
+  const wrong = report.filter((r, n) => r.differs !== expect[n] || out[n].length !== out[0].length);
+  const atWhile = report[report.length - 1];
+  if (wrong.length || atWhile.from < AT) {
+    console.error(`the effects: ${wrong.map((r) => r.name).join(', ') || `the reverb put on at ${AT} s changed the sound at ${atWhile.from} s`}`);
+    process.exit(1);
+  }
+  console.log('the effects: Muse Reverb changes the sound; switched off or taken away, the same sound, sample by sample');
+}

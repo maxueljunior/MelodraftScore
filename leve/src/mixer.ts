@@ -5,6 +5,7 @@
 // changes is the score's (saved in its audiosettings.json) and reaches the audio engine at once when it plays.
 // The arrangement is the Notavia's, for a side panel and for touch: one channel under the other, each a few rows.
 import './mixer.css';
+import { button, makeDialog } from './dialog';
 import type { EngineClient } from './engineClient';
 import { lang, t } from './i18n';
 import { openMenu, type MenuNode } from './menus';
@@ -25,8 +26,8 @@ export interface MixerHost {
   beforeSound(channel: string, sound: string): Promise<void>;
 }
 
-/** The mixer's sections that can be shown or hidden (MixerSectionType; "Audio FX" comes with the effects, item L5m). */
-const SECTIONS = ['labels', 'sound', 'pan', 'volume', 'fader', 'muteSolo', 'title'] as const;
+/** The mixer's sections that can be shown or hidden (MixerSectionType). */
+const SECTIONS = ['labels', 'sound', 'fx', 'pan', 'volume', 'fader', 'muteSolo', 'title'] as const;
 type Section = (typeof SECTIONS)[number];
 
 /** What the desktop's mixer shows (PlaybackConfiguration): every section but the volume's number, the aux send of
@@ -56,6 +57,7 @@ function loadView(): View {
 const SECTION_TITLES: Record<Section, Parameters<typeof t>[0]> = {
   labels: 'mxLabels',
   sound: 'mxSound',
+  fx: 'mxAudioFx',
   pan: 'mxPan',
   volume: 'mxVolume',
   fader: 'mxFader',
@@ -131,6 +133,126 @@ function soundMenu(index: SoundFontIndex, current: MixerSound, choose: (font: st
   ];
 }
 
+/** An effect slot of a channel (OutputResourceItem): its order in the chain, its effect's id ('' when blank) and
+ *  whether the effect is on. */
+type FxSlot = [order: number, id: string, active: boolean];
+
+/** MixerChannelItem's OUTPUT_RESOURCE_COUNT_LIMIT */
+const FX_SLOT_LIMIT = 4;
+
+/**
+ * The effect slots each shown channel has (MixerPanelModel::updateOutputResourceItemCount and
+ * MixerChannelItem::setOutputResourceItemCount): as many as the longest chain of the shown channels reaches, plus a
+ * blank one, at most 4; each channel's effects, then blank slots in the orders resolveNewBlankOutputResourceItemOrder
+ * gives them.
+ */
+function fxSlots(channels: MixerChannel[]): Map<string, FxSlot[]> {
+  let longest = 0;
+  for (const channel of channels) {
+    if (channel.fx.length) longest = Math.max(longest, channel.fx[channel.fx.length - 1][0] + 1);
+  }
+  const count = Math.min(longest + 1, FX_SLOT_LIMIT);
+  const result = new Map<string, FxSlot[]>();
+  for (const channel of channels) {
+    const slots = new Map<number, FxSlot>(channel.fx.map((slot) => [slot[0], slot]));
+    while (slots.size < count) {
+      const last = Math.max(-1, ...slots.keys());
+      let order = last + 1;
+      if (last >= FX_SLOT_LIMIT - 1) {
+        order = [...Array(FX_SLOT_LIMIT).keys()].find((o) => !slots.has(o)) ?? FX_SLOT_LIMIT - 1;
+      }
+      slots.set(order, [order, '', false]);
+    }
+    const sorted = [...slots.values()].sort((a, b) => a[0] - b[0]);
+    // removeBlankSlotsFromEnd
+    while (sorted.length > count && !sorted[sorted.length - 1][1]) sorted.pop();
+    result.set(channel.id, sorted);
+  }
+  return result;
+}
+
+/**
+ * An effect slot's menu (OutputResourceItem::requestAvailableResources): the current effect, "No effect", the
+ * audio engine's effects by vendor (on the web only Muse's "Muse Reverb"), and "Get more effects".
+ */
+function fxMenu(effects: MixerState['effects'], slot: FxSlot, choose: (effect: string) => void): MenuNode[] {
+  const [, current] = slot;
+  const vendors = new Map<string, string[]>();
+  for (const [id, vendor] of effects) vendors.set(vendor, [...(vendors.get(vendor) ?? []), id]);
+  const currentVendor = effects.find(([id]) => id === current)?.[1];
+  return [
+    ...(current ? [{ label: plain(current), checked: true, run: () => {} }, 'sep' as const] : []),
+    { label: t('mxNoFx'), checked: !current, run: () => choose('') },
+    ...(vendors.size ? ['sep' as const] : []),
+    ...[...vendors].map(
+      ([vendor, ids]): MenuNode => ({
+        label: plain(vendor),
+        checked: vendor === currentVendor,
+        sub: () => [...ids].sort((a, b) => a.localeCompare(b)).map((id) => ({ label: plain(id), checked: id === current, run: () => choose(id) })),
+      }),
+    ),
+    'sep',
+    { label: t('mxMoreFx'), run: () => window.open(MORE_EFFECTS, '_blank', 'noopener') },
+  ];
+}
+
+/** OutputResourceItem's "Get more effects": MuseHub's page of plugins. */
+const MORE_EFFECTS = 'https://www.musehub.com/plugins?utm_medium=Referral&utm_source=mss&utm_campaign=MH_WW_REF_MSS_DESKTOP_ALL_261026_crosslink&utm_content=mixer_fx';
+
+/** The desktop's "Don't show again" of the question before a new sound takes sound flags away
+ *  (PlaybackConfiguration::needToShowResetSoundFlagsWhenChangeSoundWarning), kept in the browser. */
+const SOUND_FLAGS_STORE = 'notavia-sound-flags-warning';
+
+/**
+ * MixerChannelItem::askAboutChangingSound: before a track whose part has sound flags gets another sound, the warning
+ * with "Change sound" and "Don't show again". True to go on.
+ */
+function askAboutChangingSound(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const dialog = makeDialog('ask-dlg', t('mxChangeSoundAsk'));
+    const text = document.createElement('p');
+    text.className = 'dlg-text';
+    text.textContent = t('mxChangeSoundText');
+    const check = document.createElement('label');
+    check.className = 'dlg-check';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    const caption = document.createElement('span');
+    caption.textContent = t('dontShowAgain');
+    check.append(box, caption);
+    dialog.body.append(text, check);
+    const change = button(t('mxChangeSound'), 'btn primary');
+    let go = false;
+    change.addEventListener('click', () => {
+      go = true;
+      if (box.checked) {
+        try {
+          localStorage.setItem(SOUND_FLAGS_STORE, 'off');
+        } catch {
+          // no storage here: asked again next time
+        }
+      }
+      dialog.el.close();
+    });
+    dialog.foot.append(dialog.cancel, change);
+    dialog.el.addEventListener('close', () => {
+      dialog.el.remove();
+      resolve(go);
+    });
+    document.body.append(dialog.el);
+    dialog.el.showModal();
+    change.focus();
+  });
+}
+
+function soundFlagsWarningOn(): boolean {
+  try {
+    return localStorage.getItem(SOUND_FLAGS_STORE) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
 /** InputResourceItem's "Get more sounds": MuseHub's page of sounds (GlobalConfiguration::museHubWebUrl). */
 const MORE_SOUNDS = 'https://www.musehub.com/muse-sounds?utm_medium=Referral&utm_source=mss&utm_campaign=MH_WW_REF_MSS_DESKTOP_ALL_261026_crosslink&utm_content=mixer_sounds';
 
@@ -181,13 +303,15 @@ interface Controls {
   pan: HTMLInputElement;
   panOut: HTMLOutputElement;
   sends: { row: HTMLElement; on: HTMLButtonElement; amount: HTMLInputElement; out: HTMLOutputElement }[];
+  fx: { order: number; on?: HTMLButtonElement; pick: HTMLButtonElement }[];
 }
 
 let ids = 0;
 
 export class Mixer {
   readonly el = document.createElement('div');
-  private state: MixerState = { channels: [] };
+  private state: MixerState = { channels: [], effects: [] };
+  private slots = new Map<string, FxSlot[]>();
   private controls = new Map<string, Controls>();
   private view = loadView();
   private readonly pending = new Map<string, { channel: string; field: MixerField; value: number }>();
@@ -203,7 +327,7 @@ export class Mixer {
   async refresh(): Promise<void> {
     try {
       if (!(await this.host.ready())) {
-        this.state = { channels: [] };
+        this.state = { channels: [], effects: [] };
       } else {
         this.state = await this.host.engine.request('mixer', {});
       }
@@ -236,11 +360,12 @@ export class Mixer {
         changed();
       },
     });
-    // The desktop's order: labels, sound, (effects,) the aux sends, the aux channels, pan, volume, fader, mute and
+    // The desktop's order: labels, sound, effects, the aux sends, the aux channels, pan, volume, fader, mute and
     // solo, name.
     const view = (): MenuNode[] => [
       section('labels'),
       section('sound'),
+      section('fx'),
       ...[0, 1].map((i): MenuNode => ({ label: t('mxAuxSendShow', i + 1), checked: this.view.sends[i], run: toggle('sends', i) })),
       ...[0, 1].map((i): MenuNode => ({ label: t('mxAuxChannelShow', i + 1), checked: this.view.aux[i], run: toggle('aux', i) })),
       ...(['pan', 'volume', 'fader', 'muteSolo', 'title'] as const).map(section),
@@ -258,7 +383,9 @@ export class Mixer {
   private render(): void {
     for (const section of SECTIONS) this.el.classList.toggle(`no-${section}`, !this.view.sections[section]);
     const channels = this.shown();
-    const key = channels.map((c) => c.id).join('|') + `|${this.view.sends.join()}`;
+    this.slots = fxSlots(channels);
+    const fxKey = (id: string) => (this.slots.get(id) ?? []).map(([order, effect]) => `${order}${effect ? '+' : '-'}`).join('');
+    const key = channels.map((c) => `${c.id}:${fxKey(c.id)}`).join('|') + `|${this.view.sends.join()}`;
     if (this.el.dataset.key !== key) this.build(channels, key);
     for (const channel of channels) this.update(channel);
   }
@@ -380,6 +507,53 @@ export class Mixer {
         el.append(line);
       }
 
+      // MixerFxSection: the channel's effect slots (AudioResourceControl): a switch for an effect, and the menu that
+      // picks it. Muse Reverb has no editor of its own (MixerChannelItem opens only a VST's), so its title opens the
+      // menu too.
+      const fx: Controls['fx'] = [];
+      (this.slots.get(channel.id) ?? []).forEach(([order, effect], n) => {
+        const line = document.createElement('div');
+        line.className = 'mx-row mx-fx';
+        const caption = document.createElement('span');
+        caption.className = 'mx-l';
+        caption.textContent = n ? '' : t('mxAudioFx');
+        caption.setAttribute('aria-hidden', 'true');
+        let on: HTMLButtonElement | undefined;
+        if (effect) {
+          on = document.createElement('button');
+          on.type = 'button';
+          on.className = 'b mx-on';
+          on.dataset.mx = `${channel.id}|fx${order}-on`;
+          const toggle = on;
+          on.addEventListener('click', () => void this.changeFx(channel.id, order, { active: toggle.getAttribute('aria-pressed') !== 'true' }));
+        }
+        const pick = document.createElement('button');
+        pick.type = 'button';
+        pick.className = 'b mx-snd mx-fxb';
+        pick.dataset.mx = `${channel.id}|fx${order}`;
+        pick.setAttribute('aria-haspopup', 'menu');
+        pick.setAttribute('aria-expanded', 'false');
+        pick.innerHTML = '<span class="mx-snd-t"></span><svg class="i" aria-hidden="true"><use href="#i-chev" /></svg>';
+        const open = (focus: 'first' | 'last' | 'none') => {
+          const slot = this.slots.get(channel.id)?.find(([o]) => o === order);
+          if (!slot) return;
+          const nodes = fxMenu(this.state.effects, slot, (id) => void this.changeFx(channel.id, order, { effect: id }));
+          openMenu(nodes, pick, { label: `${title} ${t('mxAudioFx')} ${n + 1}`, focus });
+        };
+        pick.addEventListener('click', (event) => {
+          if (pick.getAttribute('aria-expanded') === 'true') return;
+          open((event as PointerEvent).pointerType === 'mouse' ? 'none' : 'first');
+        });
+        pick.addEventListener('keydown', (event) => {
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+          event.preventDefault();
+          open(event.key === 'ArrowDown' ? 'first' : 'last');
+        });
+        line.append(caption, on ?? document.createElement('span'), pick);
+        el.append(line);
+        fx.push({ order, on, pick });
+      });
+
       const volume = row(t('mxVolume'), 'volume', -60, 12, 0.1);
       volume.line.classList.add('mx-vol');
       volume.input.addEventListener('input', () => {
@@ -428,7 +602,7 @@ export class Mixer {
       });
 
       this.el.append(el);
-      this.controls.set(channel.id, { el, mute, solo, sound, volume: volume.input, volumeOut: volume.out, pan: pan.input, panOut: pan.out, sends });
+      this.controls.set(channel.id, { el, mute, solo, sound, volume: volume.input, volumeOut: volume.out, pan: pan.input, panOut: pan.out, sends, fx });
     }
     if (focused) this.el.querySelector<HTMLElement>(`[data-mx="${CSS.escape(focused)}"]`)?.focus();
   }
@@ -473,6 +647,21 @@ export class Mixer {
     const pan = Math.round(channel.balance * 100);
     if (!busy(c.pan)) c.pan.value = String(pan);
     this.showPan(c.pan, c.panOut, Number(c.pan.value));
+    const slots = this.slots.get(channel.id) ?? [];
+    c.fx.forEach(({ order, on, pick }, n) => {
+      const [, effect, active] = slots.find(([o]) => o === order) ?? [order, '', false];
+      const shown = effect || t('mxNoFx');
+      pick.querySelector('.mx-snd-t')!.textContent = shown;
+      pick.classList.toggle('blank', !effect);
+      pick.title = shown;
+      pick.setAttribute('aria-label', `${titleOf(channel)} ${t('mxAudioFx')} ${n + 1}: ${shown}`);
+      if (on) {
+        on.setAttribute('aria-pressed', String(active));
+        on.setAttribute('aria-label', t('mxFxOn', `${titleOf(channel)} ${effect}`));
+        on.title = t('mxFxOn', effect);
+        pick.closest('.mx-fx')!.classList.toggle('off', !active);
+      }
+    });
     const visible = channel.sends.map((_, i) => i).filter((i) => this.view.sends[i]);
     c.sends.forEach((send, n) => {
       const [amount, active] = channel.sends[visible[n]];
@@ -491,9 +680,28 @@ export class Mixer {
   private async changeSound(channel: string, font: string, bank: number, program: number, name: string): Promise<void> {
     try {
       if (!(await this.host.ready())) return;
+      // InputResourceItem::handleMenuItem: the same sound again changes nothing, and is not asked about
+      const current = this.state.channels.find((c) => c.id === channel)?.sound;
+      if (current?.fluid && current.id === (bank < 0 ? font : `${font}\\${bank}\\${program}`)) return;
+      if (soundFlagsWarningOn() && (await this.host.engine.request('mixerSoundFlags', { channel })) && !(await askAboutChangingSound())) return;
       // FluidResolver's id of the sound
       await this.host.beforeSound(channel, bank < 0 ? font : `${font}\\${bank}\\${program}`);
       const { mixer, play } = await this.host.engine.request('mixerSound', { channel, font, bank, program, name });
+      this.state = mixer;
+      this.host.changed(play);
+    } catch (error) {
+      this.host.tell(t('mxFailed', error instanceof Error ? error.message : String(error)));
+    }
+    this.render();
+  }
+
+  /** An effect slot changed (OutputResourceItem: another effect, or its switch), sent with the slots the channel
+   *  shows, as MixerChannelItem sends its whole chain. */
+  private async changeFx(channel: string, order: number, change: { effect?: string; active?: boolean }): Promise<void> {
+    try {
+      if (!(await this.host.ready())) return;
+      const slots = (this.slots.get(channel) ?? []).map(([o]) => o);
+      const { mixer, play } = await this.host.engine.request('mixerFx', { channel, slots, order, ...change });
       this.state = mixer;
       this.host.changed(play);
     } catch (error) {

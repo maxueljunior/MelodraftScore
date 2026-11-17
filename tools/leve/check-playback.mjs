@@ -18,6 +18,8 @@
 //    in what is sent; and a score saved with its mixer changed, opened again, sends the same.
 // 6. A track's sound chosen in the mixer (item L5k): the audio engine's resource as its FluidResolver makes it, sent,
 //    shown, saved and opened again.
+// 7. The mixer's effects (item L5m): Muse Reverb on a track and on the master, written as the desktop writes the
+//    reverb it saved for aux 1; switched off and taken away; and a new sound takes the track's sound flags away.
 //   node tools/leve/check-playback.mjs
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -464,5 +466,76 @@ for (const [name, got, want] of wrongSound) fail(`sound of a track: ${name}: ${g
 if (!wrongSound.length) {
   console.log(`sound of a track: the cello a ${presetName(0, 105)} (FluidResolver's resource), sent, shown, saved and opened again; back to "Choose automatically" as the desktop saved it; from Muse Sounds to MS Basic, the sends at 30%`);
 }
+
+// 7. Item L5m: the effects. Each slot is an OutputResourceItem; a change sends the channel's chain with its blank
+// slots (MixerChannelItem), and the audio engine keeps only the effects it can make (MixerChannel::applyOutputParams),
+// which is what PlaybackController saves. The only effect the desktop saved in these files is aux 1's Muse Reverb:
+// a track's or the master's must be written the same way.
+const mixerFx = (channel, slots, order, effect, active = -1) =>
+  leve.call('leve_mixer_fx', 'number', ['string', 'string', 'number', 'string', 'number'], [channel, slots, order, effect, active]) === 1;
+leve.open(join(root, 'tests/fixtures/audio-midi/real-hide-off.mscz'));
+const plainSent = dump();
+const desktopReverb = desktopFile.aux[0].out.fxChain['0'];
+const fxChecks = [['the effects the mixer lists', rounded(mixerState().effects), rounded([['Muse Reverb', 'Muse']])]];
+mixerFx('track:1:flute', '0', 0, 'Muse Reverb');
+mixerFx('master', '0', 0, 'Muse Reverb');
+const reverbSent = dump();
+const reverbSaved = JSON.parse(writtenSettings());
+fxChecks.push(
+  ['the flute sent', rounded(trackOf(reverbSent, 'flute').out.fx), rounded([[0, 'Muse Reverb', true]])],
+  ['the master sent', rounded(reverbSent.master.fx), rounded([[0, 'Muse Reverb', true]])],
+  ['the flute written', qtJson(reverbSaved.tracks.find((t) => t.instrumentId === 'flute').out.fxChain), qtJson({ 0: desktopReverb })],
+  ['the master written', qtJson(reverbSaved.master.fxChain), qtJson({ 0: desktopReverb })],
+  ['an effect the web has not', mixerFx('track:1:flute', '0,1', 1, 'Some VST'), false],
+);
+// Switched off, with the blank slot the panel then shows: the blank one is not kept.
+mixerFx('track:1:flute', '0,1', 0, '', 0);
+leve.call('leve_export', 'number', ['string', 'string', 'number', 'number'], ['/work/fx.mscz', 'mscz', 0, 0]);
+const offSaved = JSON.parse(strFromU8(unzipSync(leve.engine.FS.readFile('/work/fx.mscz'))['audiosettings.json']));
+openBytes('fx.mscz', leve.engine.FS.readFile('/work/fx.mscz'));
+const offReopened = dump();
+const fluteShown = () => mixerState().channels.find((c) => c.id === 'track:1:flute').fx;
+fxChecks.push(
+  ['switched off, written', qtJson(offSaved.tracks.find((t) => t.instrumentId === 'flute').out.fxChain), qtJson({ 0: { ...desktopReverb, active: false } })],
+  ['switched off, opened again', rounded(trackOf(offReopened, 'flute').out.fx), rounded([[0, 'Muse Reverb', false]])],
+  ['switched off, shown', rounded(fluteShown()), rounded([[0, 'Muse Reverb', false]])],
+);
+// "No effect" on the flute and on the master, and aux 1's reverb taken away: the same as never having had them.
+mixerFx('track:1:flute', '0,1', 0, '');
+mixerFx('master', '0,1', 0, '');
+const noneSent = dump();
+fxChecks.push(['"No effect" again', strip(noneSent), strip(plainSent)]);
+mixerFx('aux:0', '0,1', 0, '');
+fxChecks.push(['aux 1 without its reverb', rounded([dump().aux[0].fx, mixerState().channels.find((c) => c.id === 'aux:0').effect]), rounded([[], ''])]);
+const wrongFx = fxChecks.filter(([, got, want]) => got !== want);
+for (const [name, got, want] of wrongFx) fail(`effects: ${name}: ${got}, should be ${want}`);
+if (!wrongFx.length) {
+  console.log("effects: Muse Reverb on the flute and on the master, sent and written as the desktop wrote aux 1's; switched off, saved and opened again; taken away, the same as before");
+}
+
+// Sound flags (the staff text of MuseScore's own test, playbackcontext_data/sound_flags): the track has them; the same
+// sound again keeps them; another sound takes them away (NotationPlayback::removeSoundFlags), and the staff text stays.
+leve.open(join(root, 'tests/fixtures/playback/sound-flags.mscx'));
+const violin = mixerState().channels.find((c) => c.kind === 'instrument').id;
+const hasFlags = () => leve.call('leve_mixer_sound_flags', 'number', ['string'], [violin]) === 1;
+const savedMscx = () => {
+  leve.call('leve_export', 'number', ['string', 'string', 'number', 'number'], ['/work/flags.mscz', 'mscz', 0, 0]);
+  const files = unzipSync(leve.engine.FS.readFile('/work/flags.mscz'));
+  const mscx = strFromU8(files[Object.keys(files).find((f) => f.endsWith('.mscx'))]);
+  return { flags: (mscx.match(/<SoundFlag>/g) ?? []).length, staffText: (mscx.match(/<StaffText>/g) ?? []).length };
+};
+const flagsBefore = [hasFlags(), savedMscx()];
+mixerSound(violin, -1, -1);
+const flagsSame = [hasFlags(), savedMscx()];
+mixerSound(violin, 0, 40);
+const flagsAfter = [hasFlags(), savedMscx()];
+const flagChecks = [
+  ['before', rounded(flagsBefore), rounded([true, { flags: 4, staffText: 4 }])],
+  ['the same sound again', rounded(flagsSame), rounded(flagsBefore)],
+  ['another sound', rounded(flagsAfter), rounded([false, { flags: 0, staffText: 4 }])],
+];
+const wrongFlags = flagChecks.filter(([, got, want]) => got !== want);
+for (const [name, got, want] of wrongFlags) fail(`sound flags: ${name}: ${got}, should be ${want}`);
+if (!wrongFlags.length) console.log('sound flags: a new sound takes the 4 sound flags away (the same sound again does not), the 4 staff texts stay');
 
 process.exit(failed ? 1 : 0);

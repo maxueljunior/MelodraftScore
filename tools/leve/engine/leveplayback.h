@@ -61,6 +61,17 @@ bool playbackMixerSet(mu::engraving::MasterScore* score, const std::string& chan
 bool playbackMixerSound(mu::engraving::MasterScore* score, const std::string& channel, const std::string& font, int bank,
                         int program, const std::string& presetName);
 
+//! Whether the track of the mixer channel `channel` has sound flags (NotationPlayback::hasSoundFlags): changing its
+//! sound takes them away, and the page asks first (MixerChannelItem::askAboutChangingSound).
+bool playbackMixerSoundFlags(mu::engraving::MasterScore* score, const std::string& channel);
+
+//! An effect slot of a mixer channel changed (OutputResourceItem): `slots` are the orders of the slots the channel
+//! shows ("0,1"), `order` the slot's. With `active` below 0 the slot gets the effect `effect` (an id of the mixer's
+//! "effects", or "" for "No effect"); otherwise the effect is switched on (1) or off (0). Kept as the score's; the
+//! audio engine gets it at once if the score's tracks are there. False for a channel or an effect there is not.
+bool playbackMixerFx(mu::engraving::MasterScore* score, const std::string& channel, const std::string& slots, int order,
+                     const std::string& effect, int active);
+
 //! The audiosettings.json saved with the open score (ProjectAudioSettings::write), or nothing for a score imported
 //! from another format whose mixer neither played nor changed.
 muse::ByteArray playbackAudioSettingsToWrite();

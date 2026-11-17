@@ -677,6 +677,83 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L5m: a channel's effects (MixerFxSection; on the web only Muse Reverb), saved with the score; and before a
+  // new sound takes a track's sound flags away, MuseScore's warning (MixerChannelItem::askAboutChangingSound).
+  test('the Mixer panel: Audio FX saved with the score, and the warning before a new sound takes sound flags away', async ({ browser }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await openShort(page, 'tests/fixtures/audio-midi/real-hide-off.mscz');
+    await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
+    const panel = page.getByRole('complementary', { name: 'Mixer' });
+    const flute = panel.getByRole('region', { name: 'Flute' });
+    const cello = panel.getByRole('region', { name: 'Violoncello' });
+    // One blank slot in each channel, as no shown channel has an effect (the aux channels are hidden).
+    const slot = flute.getByRole('button', { name: /^Flute Áudio FX 1/ });
+    await expect(slot).toHaveText('Sem efeitos');
+    await expect(cello.getByRole('button', { name: /Áudio FX/ })).toHaveCount(1);
+    await slot.click();
+    await page.getByRole('menuitem', { name: 'Muse', exact: true }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Muse Reverb' }).click();
+    await expect(slot).toHaveText('Muse Reverb');
+    // Then a blank slot more in every channel (MixerPanelModel::updateOutputResourceItemCount).
+    await expect(flute.getByRole('button', { name: /^Flute Áudio FX 2/ })).toHaveText('Sem efeitos');
+    await expect(cello.getByRole('button', { name: /Áudio FX/ })).toHaveCount(2);
+    const on = flute.getByRole('button', { name: 'Flute Muse Reverb: ligado' });
+    await expect(on).toHaveAttribute('aria-pressed', 'true');
+    // It plays with the reverb; switched off while playing, still sound.
+    await page.getByRole('button', { name: 'Repetir a reprodução' }).click();
+    await playAndWait(page);
+    expect(await loudestOver(page, 1500)).toBeGreaterThan(0.005);
+    await on.click();
+    await expect(on).toHaveAttribute('aria-pressed', 'false');
+    expect(await loudestOver(page, 1500)).toBeGreaterThan(0.005);
+    await page.getByRole('button', { name: 'Pausar' }).click();
+    // More options > View hides the section.
+    await panel.getByRole('button', { name: 'Mais opções' }).click();
+    const options = page.getByRole('menu', { name: 'Mais opções' });
+    await options.getByRole('menuitem', { name: 'Visualizar' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Áudio FX' }).click();
+    await expect(slot).toBeHidden();
+
+    // Saved: the flute's reverb, switched off, as the desktop writes aux 1's; no blank slot.
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const settings = JSON.parse(strFromU8(unzipSync(readFileSync(await download.path()))['audiosettings.json']));
+    const reverb = settings.aux[0].out.fxChain['0'];
+    expect(settings.tracks.find((t: { instrumentId: string }) => t.instrumentId === 'flute').out.fxChain).toEqual({ 0: { ...reverb, active: false } });
+
+    // A score whose violin has sound flags: a new sound asks first; cancelled, nothing changes.
+    await openShort(page, 'tests/fixtures/playback/sound-flags.mscx');
+    const sound = panel.getByRole('button', { name: /^Violin Timbre/ });
+    const choose = async (preset: string) => {
+      await sound.click();
+      await page.getByRole('menuitem', { name: 'SoundFonts' }).click();
+      await page.getByRole('menuitem', { name: 'MS Basic' }).click();
+      await page.getByRole('menuitem', { name: 'Brass', exact: true }).click();
+      await page.getByRole('menuitemcheckbox', { name: preset, exact: true }).click();
+    };
+    const ask = page.getByRole('dialog', { name: 'Tem certeza que gostaria de mudar esse som?' });
+    await choose('Trumpet');
+    await expect(ask).toBeVisible();
+    await expect(ask.getByRole('button', { name: 'Mudar som' })).toBeFocused();
+    await ask.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(ask).toBeHidden();
+    await expect(sound).toHaveText('MS Basic');
+    // Changed: the flags go, so the next new sound is not asked about.
+    await choose('Trumpet');
+    await ask.getByRole('button', { name: 'Mudar som' }).click();
+    await expect(sound).toHaveText('Trumpet');
+    await choose('Trombone');
+    await expect(sound).toHaveText('Trombone');
+    await expect(ask).toHaveCount(0);
+    await context.close();
+  });
+
   test('the loop: its markers over the score, and the playback goes back to its start', async ({ page }) => {
     test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);

@@ -33,17 +33,21 @@
 #include "audio/engine/internal/synthesizers/fluidsynth/soundmapping.h"
 
 #include "engraving/dom/instrument.h"
+#include "engraving/dom/linkedobjects.h"
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/page.h"
 #include "engraving/dom/part.h"
 #include "engraving/dom/repeatlist.h"
 #include "engraving/dom/segment.h"
+#include "engraving/dom/soundflag.h"
 #include "engraving/dom/staff.h"
+#include "engraving/dom/stafftext.h"
 #include "engraving/dom/system.h"
 #include "engraving/dom/tempo.h"
 #include "engraving/dom/utils.h"
 #include "engraving/iengravingfont.h"
+#include "engraving/playback/playbackcontext.h"
 #include "engraving/playback/playbackmodel.h"
 #include "engraving/playback/playbacksetupdataresolver.h"
 
@@ -866,6 +870,14 @@ public:
         }
     }
 
+    //! NotationPlayback::removeSoundFlags: the playback model reloads, and the tracks get their events again
+    void soundFlagsRemoved()
+    {
+        if (m_model) {
+            m_model->reload();
+        }
+    }
+
     void mixerSoloMuteChanged()
     {
         if (m_model && m_currentSequenceId != -1) {
@@ -1610,7 +1622,21 @@ static std::string mixerParamsJson(const AudioOutputParams& out)
         json += std::string(first ? "" : ", ") + "[" + std::to_string(send.signalAmount) + ", " + (send.active ? "true" : "false") + "]";
         first = false;
     }
+    //! MixerChannelItem's outputResourceItemList: each effect of the chain, [order, id, active]
+    json += "], \"fx\": [";
+    first = true;
+    for (const auto& [order, fx] : out.fxChain) {
+        json += std::string(first ? "" : ", ") + "[" + std::to_string(order) + ", " + jsonString(fx.resourceMeta.id) + ", "
+                + (fx.active ? "true" : "false") + "]";
+        first = false;
+    }
     return json + "]";
+}
+
+//! MuseFxResolver::resolveResources: the effects the audio engine has (the web build has no VST)
+static AudioResourceMetaList availableFxResources()
+{
+    return { makeReverbMeta() };
 }
 
 //! FluidResolver::refresh: the audio engine's resource for a SoundFont's preset, named "<font>\<bank>\<program>", or,
@@ -1707,6 +1733,13 @@ std::string leve::playbackMixer(MasterScore* score)
                 + ", \"effect\": " + jsonString(effect) + ", " + mixerParamsJson(out) + "}";
     }
     json += ", {\"id\": \"master\", \"kind\": \"master\", " + mixerParamsJson(audioSettings().masterAudioOutputParams()) + "}";
+    //! playback()->availableOutputResources(), which OutputResourceItem's menu lists by vendor
+    json += "], \"effects\": [";
+    first = true;
+    for (const AudioResourceMeta& meta : availableFxResources()) {
+        json += std::string(first ? "" : ", ") + "[" + jsonString(meta.id) + ", " + jsonString(meta.vendor) + "]";
+        first = false;
+    }
     return json + "]}";
 }
 
@@ -1795,6 +1828,91 @@ static bool mixerTrackOf(const MasterScore* score, const std::string& channel, I
     return std::any_of(tracks.begin(), tracks.end(), [id](const MixerTrack& t) { return t.id == *id; });
 }
 
+//! NotationPlayback::hasSoundFlags, for one track: PlaybackModel::hasSoundFlags asks the track's PlaybackContext,
+//! which the model makes from the track's part (PlaybackModel::updateContext). Made here for the part alone, so the
+//! question needs no playback model (no sound).
+static bool trackHasSoundFlags(const MasterScore* score, const InstrumentTrackId& id)
+{
+    PlaybackContext ctx;
+    ctx.update(id.partId, score, s_settings.playRepeats);
+    return ctx.hasSoundFlags();
+}
+
+//! NotationPlayback::collectStaffText, with sound flags
+static std::vector<StaffText*> staffTextWithSoundFlags(const MasterScore* score, const InstrumentTrackIdSet& trackIdSet)
+{
+    std::vector<StaffText*> result;
+    const Measure* fm = score->firstMeasure();
+    if (trackIdSet.empty() || !fm) {
+        return result;
+    }
+    for (const Segment* seg = fm->first(SegmentType::ChordRest); seg; seg = seg->next1(SegmentType::ChordRest)) {
+        for (EngravingItem* annotation : seg->annotations()) {
+            if (!annotation || !annotation->isStaffText()) {
+                continue;
+            }
+            StaffText* staffText = toStaffText(annotation);
+            if (!staffText->hasSoundFlag()) {
+                continue;
+            }
+            if (muse::contains(trackIdSet, makeInstrumentTrackId(annotation))) {
+                result.push_back(staffText);
+            }
+        }
+    }
+    return result;
+}
+
+//! NotationPlayback::removeSoundFlags: the sound flags of the tracks' staff text go (and of the staff text linked to
+//! it, in the parts), with no undo; the staff text stays
+static void removeSoundFlags(MasterScore* score, const InstrumentTrackIdSet& trackIdSet)
+{
+    std::vector<StaffText*> staffTextList = staffTextWithSoundFlags(score, trackIdSet);
+    if (staffTextList.empty()) {
+        return;
+    }
+
+    for (StaffText* staffText : staffTextList) {
+        if (!staffText->hasSoundFlag()) {
+            continue;
+        }
+
+        staffText->remove(staffText->soundFlag());
+
+        const LinkedObjects* links = staffText->links();
+        if (!links) {
+            continue;
+        }
+
+        for (EngravingObject* obj : *links) {
+            if (obj && obj->isStaffText() && obj != staffText) {
+                StaffText* linkedStaffText = toStaffText(obj);
+                if (!linkedStaffText->hasSoundFlag()) {
+                    continue;
+                }
+
+                linkedStaffText->remove(linkedStaffText->soundFlag());
+            }
+        }
+    }
+
+    score->update();
+
+    if (s_playback && s_playback->hasScore(score)) {
+        s_playback->soundFlagsRemoved();
+    }
+}
+
+bool leve::playbackMixerSoundFlags(MasterScore* score, const std::string& channel)
+{
+    InstrumentTrackIdSet all;
+    InstrumentTrackId id;
+    if (!score || !mixerTrackOf(score, channel, &all, &id)) {
+        return false;
+    }
+    return trackHasSoundFlags(score, id);
+}
+
 bool leve::playbackMixerSound(MasterScore* score, const std::string& channel, const std::string& font, int bank, int program,
                               const std::string& presetName)
 {
@@ -1817,6 +1935,11 @@ bool leve::playbackMixerSound(MasterScore* score, const std::string& channel, co
     //! amounts for the new kind (PlaybackConfiguration::defaultAuxSendValue)
     PlaybackModel model(nullptr);
     s_writeAudioSettings = true;
+    //! PlaybackController::onAudioResourceChanged, when the audio engine has applied the sound: another resource
+    //! takes the track's sound flags away (the page asked first, MixerChannelItem::askAboutChangingSound)
+    if (before.resourceMeta.type != in.resourceMeta.type || before.resourceMeta.id != in.resourceMeta.id) {
+        removeSoundFlags(score, { id });
+    }
     audioSettings().setTrackInputParams(id, in);
     if (before.type() != in.type()) {
         AudioOutputParams out = trackParamsToAdd(model, audioSettings(), id).out;
@@ -1893,6 +2016,121 @@ bool leve::playbackMixerSet(MasterScore* score, const std::string& channel, cons
     //! The parameters kept are the ones the track is added with (the audio engine applies them as they are sent)
     AudioOutputParams out = trackParamsToAdd(model, audioSettings(), id).out;
     mixerOutput(out, field, value);
+    audioSettings().setTrackOutputParams(id, out);
+    if (live) {
+        live->mixerTrackChanged(id);
+    }
+    leve_play_changed();
+    return true;
+}
+
+//! OutputResourceItem::handleMenuItem, updateCurrentFxParams and setIsActive, then MixerChannelItem: the channel's
+//! chain is its items' (each slot shown, `slots`, a blank one included), sent whole; the audio engine keeps only the
+//! effects it can make (MixerChannel::applyOutputParams), and that is what PlaybackController saves.
+static bool mixerFx(AudioOutputParams& out, const std::string& slots, int order, const std::string& effect, int active)
+{
+    AudioFxChain chain = out.fxChain;
+    for (size_t at = 0; at < slots.size();) {
+        const size_t comma = std::min(slots.find(',', at), slots.size());
+        const AudioFxChainOrder slot = static_cast<AudioFxChainOrder>(std::atoi(slots.substr(at, comma - at).c_str()));
+        if (chain.find(slot) == chain.end()) {
+            AudioFxParams blank;
+            blank.chainOrder = slot;
+            chain.emplace(slot, blank);
+        }
+        at = comma + 1;
+    }
+
+    auto it = chain.find(static_cast<AudioFxChainOrder>(order));
+    if (it == chain.end()) {
+        return false;
+    }
+    AudioFxParams& params = it->second;
+
+    if (active >= 0) {
+        if (params.active == (active != 0)) {
+            return true;
+        }
+        params.active = active != 0;
+    } else {
+        AudioResourceMeta meta;
+        if (!effect.empty()) {
+            const AudioResourceMetaList available = availableFxResources();
+            auto found = std::find_if(available.begin(), available.end(), [&](const AudioResourceMeta& m) { return m.id == effect; });
+            if (found == available.end()) {
+                return false;
+            }
+            meta = *found;
+        }
+        if (params.resourceMeta == meta) {
+            return true;
+        }
+        params.categories = audioFxCategoriesFromString(meta.attributeVal(CATEGORIES_ATTRIBUTE));
+        params.resourceMeta = meta;
+        params.configuration.clear();
+        params.active = meta.isValid();
+    }
+
+    const AudioResourceMetaList available = availableFxResources();
+    for (auto fx = chain.begin(); fx != chain.end();) {
+        const bool known = std::any_of(available.begin(), available.end(), [&](const AudioResourceMeta& m) { return m == fx->second.resourceMeta; });
+        fx = known ? std::next(fx) : chain.erase(fx);
+    }
+    out.fxChain = std::move(chain);
+    return true;
+}
+
+bool leve::playbackMixerFx(MasterScore* score, const std::string& channel, const std::string& slots, int order,
+                           const std::string& effect, int active)
+{
+    if (!score) {
+        return false;
+    }
+    LevePlayback* live = s_playback && s_playback->hasScore(score) ? s_playback : nullptr;
+
+    if (channel == "master") {
+        AudioOutputParams out = audioSettings().masterAudioOutputParams();
+        if (!mixerFx(out, slots, order, effect, active)) {
+            return false;
+        }
+        s_writeAudioSettings = true;
+        audioSettings().setMasterAudioOutputParams(out);
+        if (live) {
+            live->mixerMasterChanged();
+        }
+        leve_play_changed();
+        return true;
+    }
+
+    if (channel.rfind("aux:", 0) == 0) {
+        const aux_channel_idx_t index = static_cast<aux_channel_idx_t>(std::atoi(channel.c_str() + 4));
+        if (index >= AUX_CHANNEL_NUM) {
+            return false;
+        }
+        AudioOutputParams out = mixerAuxOutput(index);
+        if (!mixerFx(out, slots, order, effect, active)) {
+            return false;
+        }
+        s_writeAudioSettings = true;
+        audioSettings().setAuxOutputParams(index, out);
+        if (live) {
+            live->mixerAuxChanged(index);
+        }
+        leve_play_changed();
+        return true;
+    }
+
+    PlaybackModel model(nullptr);
+    InstrumentTrackIdSet all;
+    InstrumentTrackId id;
+    if (!mixerTrackOf(score, channel, &all, &id)) {
+        return false;
+    }
+    AudioOutputParams out = trackParamsToAdd(model, audioSettings(), id).out;
+    if (!mixerFx(out, slots, order, effect, active)) {
+        return false;
+    }
+    s_writeAudioSettings = true;
     audioSettings().setTrackOutputParams(id, out);
     if (live) {
         live->mixerTrackChanged(id);
