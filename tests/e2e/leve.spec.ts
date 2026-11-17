@@ -856,16 +856,19 @@ test.describe('light version', () => {
     expect(Math.max(...(await meter('Violoncello')).shown)).toBeGreaterThan(0);
     await flute.getByRole('button', { name: 'Flute Mudo' }).click();
 
-    // Closed while it plays: no meters to the page, no frame for them. The audio engine still streams what it was
-    // subscribed to (a stream cannot be closed from the engine's side without a patch).
+    // Closed while it plays: no meters to the page, no frame for them, and (item L5p) the audio engine no longer
+    // streams the signal: its streams are dropped on both sides (RemoveStream).
     await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
     await expect(panel).toBeHidden();
     await page.waitForTimeout(300);
     const closed = await during(2000);
     expect(closed.events).toBe(0);
-    // A tab in the background: none either.
+    expect(closed.signal).toBe(0);
+    // Open again: the meters move again.
     await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
     await expect.poll(async () => (await during(500)).events).toBeGreaterThan(0);
+    await expect.poll(async () => Math.max(...(await meter('Violoncello')).shown), { timeout: 10_000 }).toBeGreaterThan(0.3);
+    // A tab in the background: none either.
     await page.evaluate(() => {
       Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
       document.dispatchEvent(new Event('visibilitychange'));
@@ -873,6 +876,7 @@ test.describe('light version', () => {
     await page.waitForTimeout(300);
     const hidden = await during(2000);
     expect(hidden.events).toBe(0);
+    expect(hidden.signal).toBe(0);
     console.log(`meters, 2 s of playing: never opened ${JSON.stringify(never)}, open ${JSON.stringify(open)}, closed ${JSON.stringify(closed)}, hidden ${JSON.stringify(hidden)}`);
     await context.close();
   });

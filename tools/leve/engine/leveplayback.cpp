@@ -487,11 +487,7 @@ public:
             m_playback->removeSequence(m_currentSequenceId);
         }
 
-        for (AudioSignalChanges& changes : m_meterChanges) {
-            changes.disconnect(this);
-        }
-        m_meterChanges.clear();
-        m_meterTracks.clear();
+        dropMeterStreams(false);
         for (auto it = s_meterLast.begin(); it != s_meterLast.end();) {
             it = it->first == "master" ? std::next(it) : s_meterLast.erase(it);
         }
@@ -927,45 +923,85 @@ public:
 
     //! MixerPanelModel::loadItems: each channel's item subscribes to its signal changes (signalChanges, and
     //! masterSignalChanges for the master), which the audio engine then streams over the RPC port. Here only once
-    //! the page shows the meters (s_metersOn), and once per track of the sequence: a stream cannot be closed from
-    //! this side, so a second subscription would double the messages. The master's is the audio engine's mixer
-    //! own, for as long as it runs.
+    //! the page shows the meters (s_metersOn), and once per channel. When the page stops showing them, every stream is
+    //! dropped on both sides (RemoveStream, a method of the light version's audio patch 0003): the audio engine
+    //! would otherwise go on streaming each change while it plays. The desktop app keeps them (MuseScore has no way
+    //! to close a stream); there the messages stay in the process.
     void updateMeters()
     {
-        if (!s_metersOn || !m_playback || m_currentSequenceId == -1) {
+        if (!s_metersOn) {
+            //! Dropped, the last pressures would no longer follow the audio engine (a pause sends the bottom): the
+            //! meters start again at the bottom, as a new MixerChannelItem does in the desktop app.
+            dropMeterStreams(true);
+            s_meterLast.clear();
+            return;
+        }
+        if (!m_playback || m_currentSequenceId == -1) {
             return;
         }
         for (const auto& [channel, last] : s_meterLast) {
             leve_meter_changed(channel.c_str(), last.first, last.second);
         }
         for (const auto& [instrumentTrackId, trackId] : m_instrumentTrackIdMap) {
-            subscribeMeter(trackId, "track:" + instrumentTrackId.partId.toStdString() + ":" + instrumentTrackId.instrumentId.toStdString());
+            subscribeMeter("track:" + instrumentTrackId.partId.toStdString() + ":" + instrumentTrackId.instrumentId.toStdString(),
+                           Method::GetSignalChanges, RpcPacker::pack(m_currentSequenceId, trackId), StreamName::AudioSignalStream);
         }
         for (const auto& [index, trackId] : m_auxTrackIdMap) {
-            subscribeMeter(trackId, "aux:" + std::to_string(index));
+            subscribeMeter("aux:" + std::to_string(index),
+                           Method::GetSignalChanges, RpcPacker::pack(m_currentSequenceId, trackId), StreamName::AudioSignalStream);
         }
-        if (!m_masterMeter) {
-            m_masterMeter = true;
-            m_playback->masterSignalChanges().onResolve(this, [this](AudioSignalChanges changes) {
-                listenMeter(std::move(changes), "master");
-            });
-        }
+        subscribeMeter("master", Method::GetMasterSignalChanges, ByteArray(), StreamName::AudioMasterSignalStream);
     }
 
 private:
-    void subscribeMeter(TrackId trackId, const std::string& channel)
+    //! Playback::signalChanges and Playback::masterSignalChanges, which do not give the stream's id: asked here, to be
+    //! able to drop the stream. An answer for a channel dropped or asked again meanwhile drops its stream at once.
+    void subscribeMeter(const std::string& channel, Method method, const ByteArray& args, StreamName name)
     {
-        if (!m_meterTracks.insert(trackId).second) {
+        if (m_meterStreams.count(channel)) {
             return;
         }
-        const uint64_t generation = m_generation;
-        m_playback->signalChanges(m_currentSequenceId, trackId).onResolve(this, [this, generation, channel](AudioSignalChanges changes) {
-            if (generation != m_generation) {
+        const uint64_t request = ++m_meterRequests;
+        m_meterStreams[channel].request = request;
+        m_rpcChannel->send(rpc::make_request(method, args), [this, channel, request, name](const Msg& res) {
+            RetVal<StreamId> ret;
+            IF_ASSERT_FAILED(RpcPacker::unpack(res.data, ret)) {
                 return;
             }
-            m_meterChanges.push_back(changes);
-            listenMeter(std::move(changes), channel);
+            auto it = m_meterStreams.find(channel);
+            const bool current = it != m_meterStreams.end() && it->second.request == request;
+            if (!ret.ret) {
+                if (current) {
+                    m_meterStreams.erase(it);
+                }
+                return;
+            }
+            if (!current) {
+                m_rpcChannel->send(rpc::make_request(Method::RemoveStream, RpcPacker::pack(ret.val)));
+                return;
+            }
+            it->second.streamId = ret.val;
+            m_rpcChannel->addReceiveStream(name, ret.val, it->second.changes);
+            listenMeter(it->second.changes, channel);
         });
+    }
+
+    //! Drops the meters' streams, on this side and on the audio engine's: the tracks' (the sequence is dropped), and
+    //! the master's too when `master` (the page no longer shows the meters).
+    void dropMeterStreams(bool master)
+    {
+        for (auto it = m_meterStreams.begin(); it != m_meterStreams.end();) {
+            if (!master && it->first == "master") {
+                ++it;
+                continue;
+            }
+            if (it->second.streamId) {
+                m_rpcChannel->send(rpc::make_request(Method::RemoveStream, RpcPacker::pack(it->second.streamId)));
+                m_rpcChannel->removeStream(it->second.streamId);
+            }
+            it->second.changes.disconnect(this);
+            it = m_meterStreams.erase(it);
+        }
     }
 
     //! MixerChannelItem::subscribeOnAudioSignalChanges: the pressure of each side (audio channel 0 is the left);
@@ -1424,10 +1460,15 @@ private:
     IPlayerPtr m_player;
     std::map<InstrumentTrackId, TrackId> m_instrumentTrackIdMap;
     std::map<aux_channel_idx_t, TrackId> m_auxTrackIdMap;
-    //! The tracks of the sequence whose meters are subscribed, and their channels (dropped with the sequence)
-    std::set<TrackId> m_meterTracks;
-    std::vector<AudioSignalChanges> m_meterChanges;
-    bool m_masterMeter = false;
+    //! The meters' streams by channel (the page's id): the request that asked for it, and the stream's id once the
+    //! audio engine answered (the tracks' are dropped with the sequence, all of them when the meters close)
+    struct MeterStream {
+        uint64_t request = 0;
+        StreamId streamId = 0;
+        AudioSignalChanges changes;
+    };
+    std::map<std::string, MeterStream> m_meterStreams;
+    uint64_t m_meterRequests = 0;
     int m_loadingTrackCount = 0;
     bool m_loaded = false;
     bool m_playWhenLoaded = false;

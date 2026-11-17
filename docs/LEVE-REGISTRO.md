@@ -280,3 +280,16 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - A assinatura é feita só quando a página mostra os medidores pela primeira vez (painel aberto, aba à vista, fader à vista), uma por faixa da sequência; assinar de novo dobraria as mensagens. O motor leve guarda o último valor de cada canal e o manda ao reabrir (o motor de áudio só manda mudanças).
 - Sem patch, o motor de áudio não deixa desfazer a assinatura (o stream do lado dele não tem método RPC para sair): depois de o Mixer ser aberto uma vez, tocando, seguem cerca de 370 mensagens/s ao worker, que as descarta (nenhum evento, nenhum quadro na página). Item novo L5p: um patch no motor de áudio (`tools/leve/engine/patches/audio/`) com um método RPC que tire o stream (`removeStream` dos dois lados), conferido pelo contador `signalMessages` de `leveStats()`.
 - `leveStats()` conta as mensagens do motor de áudio (`audioMessages`) e as de sinal (`signalMessages`), para o teste e as medidas.
+
+## L5p. Os medidores fechados (2026-11-17)
+
+**Pronto.** Fechado o Mixer (ou a aba em segundo plano, ou o fader escondido), o motor leve desfaz as assinaturas dos medidores dos dois lados: pede ao motor de áudio o método RPC novo `RemoveStream` com o número de cada stream (patch `audio/0003-remove-a-signal-stream.patch`, que tira o stream de envio e o desliga do canal da faixa) e tira o seu stream de recepção. Para saber o número, o motor leve faz ele mesmo o pedido de `Playback::signalChanges` e `masterSignalChanges` (`leveplayback.cpp`, `subscribeMeter`); reaberto, assina de novo. Os streams das faixas também saem quando a sequência sai (antes ficavam, sem mensagens).
+
+**Comparado.** Só com o código. O teste de navegador do L5n agora confere, em 2 s tocando: fechado, 0 mensagens de sinal (690 mensagens ao todo, como com o Mixer nunca aberto, 692); reaberto, os medidores do Violoncello voltam a subir; aba em segundo plano, 0 de sinal. Aberto, 1 422 (733 de sinal), como no L5n. `check-sound.mjs` e `check-playback.mjs` passam (o som não muda).
+
+**Medido.** Motor de áudio `MuseAudio.js` 1 121 964 bytes com Brotli (antes 1 121 938: +26 bytes; sem compressão 3 831 446, antes 3 829 598). Motor 2 430 910 bytes com Brotli (antes 2 429 425: +1,5 KB). `measure-app.mjs --play`, `triumph`: 5,87 MB baixados (igual), 197 MB depois da coleta (antes 198); tocando, mais 10,34 MB (igual) e 319 MB depois da coleta (328 no processo).
+
+**Decisões.**
+- O método novo vai no fim do `enum class Method` (o número passa pela porta RPC), nas duas cópias do cabeçalho: no motor de áudio pelo patch de áudio e no motor leve por `patches/0007-rpc-remove-stream.patch`. O app desktop não desfaz esses streams (o MuseScore não tem como); a diferença não se vê.
+- Ao fechar, os últimos valores guardados saem: reaberto, cada medidor começa embaixo até o motor de áudio mandar uma mudança, como um `MixerChannelItem` novo no app. Guardados, ficariam errados depois de uma pausa com o painel fechado (a pausa manda o mínimo, e ninguém mais ouvia).
+- Uma resposta que chega depois de o canal ser fechado (ou pedido de novo) tira o stream na hora, para não sobrar nenhum.

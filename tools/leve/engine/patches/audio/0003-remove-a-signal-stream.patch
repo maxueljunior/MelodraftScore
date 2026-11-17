@@ -1,0 +1,54 @@
+The audio engine (item L5p): a way for the main side to drop a stream it no longer reads. A stream lives for as long
+as the engine runs (MuseScore 4.7.6 has no RPC method to close one, and the desktop app keeps each mixer's signal
+streams after its panel is closed). In the light version the meters subscribe when the mixer is shown; after it was
+shown once, a signal stream kept sending about 370 messages a second while playing, which the worker threw away.
+The main side asks for RemoveStream with the stream's id when the meters close; the engine drops its send stream,
+which disconnects it from the track's signal channel. The same method goes in the light engine's copy of the header
+(tools/leve/engine/patches/0007-rpc-remove-stream.patch).
+
+diff --git a/src/framework/audio/common/rpc/irpcchannel.h b/src/framework/audio/common/rpc/irpcchannel.h
+index a6f11cfa..7d8ac18c 100644
+--- a/src/framework/audio/common/rpc/irpcchannel.h
++++ b/src/framework/audio/common/rpc/irpcchannel.h
+@@ -120,6 +120,9 @@ enum class Method {
+ 
+     // Transport
+     TransportEventReceived,
++
++    // Light version of Notavia (item L5p): a stream the main side no longer reads
++    RemoveStream,
+ };
+ 
+ inline std::string to_string(Method m)
+@@ -207,6 +210,8 @@ inline std::string to_string(Method m)
+ 
+     // Transport
+     case Method::TransportEventReceived: return "TransportEventReceived";
++
++    case Method::RemoveStream: return "RemoveStream";
+     }
+ 
+     assert(false && "unknown enum value");
+diff --git a/src/framework/audio/engine/internal/enginerpccontroller.cpp b/src/framework/audio/engine/internal/enginerpccontroller.cpp
+index cb795cde..30bd7a85 100644
+--- a/src/framework/audio/engine/internal/enginerpccontroller.cpp
++++ b/src/framework/audio/engine/internal/enginerpccontroller.cpp
+@@ -626,6 +626,18 @@ void EngineRpcController::init()
+         ONLY_AUDIO_RPC_THREAD;
+         playback()->clearAllFx();
+     });
++
++    // Light version of Notavia (item L5p): a stream is kept for as long as the engine runs, and a signal stream sends
++    // its changes (a few hundred messages a second while playing) whether the main side reads them or not. The main
++    // side asks for it to be dropped when it stops reading it (the mixer's meters closed).
++    onQuickMethod(Method::RemoveStream, [this](const Msg& msg) {
++        ONLY_AUDIO_RPC_THREAD;
++        StreamId streamId = 0;
++        IF_ASSERT_FAILED(RpcPacker::unpack(msg.data, streamId)) {
++            return;
++        }
++        channel()->removeStream(streamId);
++    });
+ }
+ 
+ void EngineRpcController::onLongMethod(rpc::Method method, const rpc::Handler& h)

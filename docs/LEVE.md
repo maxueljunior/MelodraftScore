@@ -58,11 +58,10 @@ PROBLEMA: <só se BLOQUEADO ou PRECISA_DO_USUARIO: o que travou, as opções e a
 
 A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, tocar e exportar**. Depois vêm escrever notas e o resto das funções do protótipo. Cada item é um agente. Se um item se mostrar grande demais para uma sessão, o agente faz a primeira parte, divide o resto em itens novos logo abaixo e marca só o que fez.
 
-**Feitos:** L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n. O que cada um entregou está em `docs/LEVE-REGISTRO.md`.
+**Feitos:** L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p. O que cada um entregou está em `docs/LEVE-REGISTRO.md`.
 
 *Ordem (revista em 2026-11-16): primeiro o que falta da primeira entrega (exportar, baixar menos, tocar, partes), depois o que ficou dos formatos, os acabamentos, e por fim o fechamento com o usuário.*
 
-- [ ] **L5p. Medidores fechados [Opus]**: tocando, seguem 370 mensagens/s com o Mixer fechado (L5n no registro).
 - [ ] **L5o. Sound flags sem Muse Sounds [Opus]**: o app real os tira ao trocar sozinho um Muse Sounds que não acha (`onAudioResourceChanged`)? Ver e igualar.
 - [ ] **L6b. Exportar a página desenhada e imprimir [Fable]**: PDF, PNG e SVG a partir dos comandos de desenho, com o texto e as fontes certos, e imprimir. É desenho de base (o Qt fazia isso; aqui não há Qt): decidir como o PDF é escrito, com as fontes embutidas.
 - [ ] **L6c. Exportar áudio [Opus]** (WAV, MP3, OGG, FLAC), reaproveitando o que o protótipo usa: o `MuseAudio.js` do L5 já tem os codificadores (`Playback::saveSoundTrack`; ver `docs/EVIDENCE.md`, "File > Export of audio").
