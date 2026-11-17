@@ -10,7 +10,7 @@
 // pieces another score adds.
 import type { EngineClient } from './engineClient';
 import type { AudioFiles } from './protocol';
-import { groupsFor, place, type SoundFontIndex, type TrackSounds } from './soundParts';
+import { groupsFor, loadIndex, place, type SoundFontIndex, type TrackSounds } from './soundParts';
 
 /** What the page is told while the sound gets ready: the step, and for the sound font how much has come. */
 export type AudioProgress = { step: 'engine' } | { step: 'soundFont'; received: number; total: number } | { step: 'starting' };
@@ -93,11 +93,9 @@ class SoundFont {
     this.cache = openCache();
   }
 
-  static async load(base: string, [path, hash]: [string, string]): Promise<SoundFont> {
-    const url = `${base}${path.split('/').map(encodeURIComponent).join('/')}`;
-    const response = await fetch(`${url}?v=${hash}`);
-    if (!response.ok) throw new Error(`could not download the sound font's index (${response.status})`);
-    return new SoundFont((await response.json()) as SoundFontIndex, url);
+  static async load(base: string, files: [string, string]): Promise<SoundFont> {
+    const { index, url } = await loadIndex(base, files);
+    return new SoundFont(index, url);
   }
 
   /** Downloads the groups the tracks need that the audio engine does not have yet. */
@@ -262,13 +260,18 @@ export class AudioOutput {
    * Before the open score's tracks go to the audio engine (its first "play", or any other playback command): the
    * pieces of the sound font it needs that no score before needed are downloaded and put into the audio engine's
    * copy of the font (sound-parts-worklet.js). FluidSynth reads a preset's samples when a channel selects it, which
-   * is when the track is added: a missing piece then would leave that sound silent.
+   * is when the track is added: a missing piece then would leave that sound silent. `change` is a track's sound
+   * chosen in the mixer that the engine does not have yet.
    */
-  ensureSounds(): Promise<void> {
+  ensureSounds(change?: { channel: string; sound: string }): Promise<void> {
     const next = this.adding.then(async () => {
       const node = this.node;
       if (!node || !this.soundFont) return;
-      const pieces = await this.soundFont.download(await this.engine.request('playSounds', {}), this.onProgress);
+      // A track's sound changed in the mixer (item L5k): the new one, before the engine has it.
+      const tracks = (await this.engine.request('playSounds', {})).map((track) =>
+        change && track.id === change.channel ? { ...track, sound: change.sound } : track,
+      );
+      const pieces = await this.soundFont.download(tracks, this.onProgress);
       if (!pieces.length) return;
       const requestId = ++this.lastPartsRequest;
       const added = new Promise<boolean>((resolve) => this.partsAdded.set(requestId, resolve));

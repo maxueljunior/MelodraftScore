@@ -175,3 +175,54 @@
 .mx-ch.muted .mx-r {
   --teal: var(--ink-soft);
 }
+/* A track's sound (MixerSoundSection): a menu button as wide as the sliders and their values, its title cut short. */
+.mx-snd {
+  grid-column: 2 / -1;
+  justify-content: space-between;
+  min-width: 0;
+  height: calc(var(--hit) - 6px);
+  padding: 0 4px 0 8px;
+  border: 1px solid var(--rule);
+  font-weight: 600;
+  text-align: left;
+}
+.mx-snd-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mx-snd .i {
+  flex: none;
+}
+/* The sections "More options" > View hides (MixerPanelContextMenuModel). */
+.mx.no-labels .mx-l {
+  display: none;
+}
+.mx.no-labels .mx-row {
+  grid-template-columns: minmax(0, 1fr) 58px;
+}
+.mx.no-labels .mx-send {
+  grid-template-columns: 20px minmax(0, 1fr) 58px;
+}
+.mx.no-labels .mx-snd {
+  grid-column: 1 / -1;
+}
+.mx.no-sound .mx-sound,
+.mx.no-pan .mx-pan,
+.mx.no-volume.no-fader .mx-vol,
+.mx.no-muteSolo .mx-t,
+.mx.no-title.no-muteSolo .mx-top {
+  display: none;
+}
+.mx.no-volume .mx-vol .mx-v,
+.mx.no-fader .mx-vol .mx-r {
+  visibility: hidden;
+}
+.mx.no-title .mx-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

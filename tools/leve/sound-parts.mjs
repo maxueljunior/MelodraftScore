@@ -12,10 +12,18 @@
 // each other group holds the samples used by the very same set of presets (so a sample shared by several presets,
 // as the pianos share theirs, is downloaded once). index.json lists, per preset, the groups its samples are in,
 // and per group its file and the byte ranges of the font it fills.
+//
+// Item L5k: index.json also has each preset's name, as FluidSynth reads it, and for MS Basic the categories the
+// desktop's mixer sorts its presets in (MS_BASIC_PRESET_CATEGORIES of MuseScore's msbasicpresetscategories.h): the
+// mixer's sound menu reads them from here, when it first opens.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+/** What index.json holds changed (2: the presets' names and the categories): an older one is made again. */
+const INDEX_VERSION = 2;
+const MS_BASIC_CATEGORIES = join(dirname(fileURLToPath(import.meta.url)), '../../.cache/leve/ms/src/playback/qml/MuseScore/Playback/msbasicpresetscategories.h');
 
 const hashOf = (bytes) => createHash('sha1').update(bytes).digest('hex').slice(0, 10);
 
@@ -42,7 +50,14 @@ function presetSamples(font, found) {
     const [at, length] = found[`pdta/${name}`];
     return Array.from({ length: length / size }, (_, i) => at + i * size);
   };
-  const phdr = records('phdr', 38).map((at) => ({ program: font.readUInt16LE(at + 20), bank: font.readUInt16LE(at + 22), bag: font.readUInt16LE(at + 24) }));
+  // The name as FluidSynth reads it: 20 bytes, up to the first 0 (fluid_sffile.c, READSTR); an empty one is named
+  // "Bank<b>,Pre<p>" (fluid_defpreset_import_sfont).
+  const nameAt = (at) => {
+    const bytes = font.subarray(at, at + 20);
+    const end = bytes.indexOf(0);
+    return bytes.toString('latin1', 0, end < 0 ? 20 : end);
+  };
+  const phdr = records('phdr', 38).map((at) => ({ name: nameAt(at), program: font.readUInt16LE(at + 20), bank: font.readUInt16LE(at + 22), bag: font.readUInt16LE(at + 24) }));
   const pbag = records('pbag', 4).map((at) => font.readUInt16LE(at));
   const pgen = records('pgen', 4).map((at) => [font.readUInt16LE(at), font.readUInt16LE(at + 2)]);
   const inst = records('inst', 22).map((at) => font.readUInt16LE(at + 20));
@@ -60,9 +75,47 @@ function presetSamples(font, found) {
     for (const i of generators(pbag, pgen, preset.bag, phdr[p + 1].bag, 41)) {
       for (const s of generators(ibag, igen, inst[i], inst[i + 1], 53)) samples.add(s);
     }
-    return { bank: preset.bank, program: preset.program, samples: [...samples].sort((a, b) => a - b) };
+    const name = preset.name || `Bank${preset.bank},Pre${preset.program}`;
+    return { bank: preset.bank, program: preset.program, name, samples: [...samples].sort((a, b) => a - b) };
   });
   return { presets, sampleRanges: shdr.slice(0, -1) };
+}
+
+/**
+ * MuseScore's MS_BASIC_PRESET_CATEGORIES (src/playback/qml/MuseScore/Playback/msbasicpresetscategories.h), as
+ * [title, items]: an item is a preset [bank, program] or a category of its own [title, items]. Null without the
+ * header (the menu then lists the presets by bank, as InputResourceItem does for another SoundFont).
+ */
+export function msBasicCategories(headerPath = MS_BASIC_CATEGORIES) {
+  if (!existsSync(headerPath)) return null;
+  const text = readFileSync(headerPath, 'utf8');
+  const body = text.slice(text.indexOf('MS_BASIC_PRESET_CATEGORIES'));
+  const tokens = [...body.matchAll(/u"([^"]*)"|Program\((\d+),\s*(\d+)\)|[{}]|;/g)];
+  let at = tokens.findIndex((t) => t[0] === '{');
+  const list = () => {
+    const items = [];
+    at += 1; // {
+    while (tokens[at][0] !== '}') items.push(item());
+    at += 1;
+    return items;
+  };
+  const item = () => {
+    at += 1; // {
+    let result;
+    if (tokens[at][1] !== undefined) {
+      const title = tokens[at][1];
+      at += 1;
+      result = [title, list()];
+    } else {
+      result = [Number(tokens[at][2]), Number(tokens[at][3])];
+      at += 1;
+      if (tokens[at][1] !== undefined) throw new Error('a preset with a title of its own in MS_BASIC_PRESET_CATEGORIES');
+    }
+    if (tokens[at][0] !== '}') throw new Error('MS_BASIC_PRESET_CATEGORIES is not as expected');
+    at += 1;
+    return result;
+  };
+  return list();
 }
 
 /** Byte ranges [offset, length] of the font, merged where they touch. */
@@ -119,11 +172,14 @@ export function cutSoundFont(fontPath, outDir) {
     file: basename(fontPath),
     size: font.length,
     hash: hashOf(font),
-    // [bank, program, groups]; group 0, the header, is always downloaded.
-    presets: presets.map(({ bank, program, samples }) => [bank, program, [...new Set(samples.map((s) => groupOf.get(s)))].sort((a, b) => a - b)]),
+    version: INDEX_VERSION,
+    // [bank, program, groups, name]; group 0, the header, is always downloaded.
+    presets: presets.map(({ bank, program, samples, name }) => [bank, program, [...new Set(samples.map((s) => groupOf.get(s)))].sort((a, b) => a - b), name]),
     // [file, size, [[offset in the font, length]]]: the file holds the ranges one after the other.
     groups: files,
   };
+  const categories = basename(fontPath) === 'MS Basic.sf3' ? msBasicCategories() : null;
+  if (categories) index.categories = categories;
   writeFileSync(join(outDir, 'index.json'), JSON.stringify(index));
   return index;
 }
@@ -134,7 +190,7 @@ export function soundFontParts(fontPath, outDir) {
   if (existsSync(indexFile)) {
     const index = JSON.parse(readFileSync(indexFile, 'utf8'));
     const complete = index.groups.every(([name]) => existsSync(join(outDir, name))) && readdirSync(outDir).length === index.groups.length + 1;
-    if (complete && index.hash === hashOf(readFileSync(fontPath))) return index;
+    if (complete && index.version === INDEX_VERSION && index.hash === hashOf(readFileSync(fontPath))) return index;
   }
   return cutSoundFont(fontPath, outDir);
 }

@@ -150,6 +150,9 @@ export type EngineRequest =
   | { id: number; type: 'mixer' }
   /** A change made in the mixer panel (leve_mixer_set): the channel's id, the field and its value. */
   | { id: number; type: 'mixerSet'; channel: string; field: MixerField; value: number }
+  /** A track's new sound, chosen in the mixer panel (leve_mixer_sound): a preset of the SoundFont `font` (bank,
+   *  program and name), or with bank -1 the font's "Choose automatically". */
+  | { id: number; type: 'mixerSound'; channel: string; font: string; bank: number; program: number; name: string }
   /** The open score's audiosettings.json as it would be saved ('' when none would be), to keep for its tab. */
   | { id: number; type: 'mixerSettings' };
 
@@ -167,6 +170,7 @@ export type EngineResult = {
   playState: PlayState;
   mixer: MixerState;
   mixerSet: { mixer: MixerState; play: PlayState };
+  mixerSound: { mixer: MixerState; play: PlayState };
   mixerSettings: string;
 };
 
@@ -187,6 +191,20 @@ export interface MixerChannel {
   solo: boolean;
   forceMute: boolean;
   sends: [amount: number, active: boolean][];
+  /** A track's sound (InputResourceItem). */
+  sound?: MixerSound;
+}
+
+/** The sound a track plays: the audio engine's resource id, whether it is a SoundFont's, its title
+ *  (audioSourceName), and for a SoundFont the font's name and the preset's bank and program (-1 when the font
+ *  chooses automatically). */
+export interface MixerSound {
+  id: string;
+  fluid: boolean;
+  title: string;
+  font: string;
+  bank: number;
+  program: number;
 }
 
 export interface MixerState {

@@ -115,8 +115,9 @@ class Popup {
       button.type = 'button';
       button.className = 'mi';
       button.tabIndex = -1;
-      button.setAttribute('role', node.checked === undefined ? 'menuitem' : 'menuitemcheckbox');
-      if (node.checked !== undefined) button.setAttribute('aria-checked', String(node.checked));
+      // A submenu's check says the current choice is inside it (the mixer's sound menus): it stays a menu item.
+      button.setAttribute('role', node.checked === undefined || node.sub ? 'menuitem' : 'menuitemcheckbox');
+      if (node.checked !== undefined && !node.sub) button.setAttribute('aria-checked', String(node.checked));
       const check = document.createElement('span');
       if (node.checked) check.append(icon('check'));
       const text = document.createElement('span');

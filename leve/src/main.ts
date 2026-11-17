@@ -858,6 +858,8 @@ const panelEl = $('#panel');
 // The Mixer panel (mixer.ts) is downloaded when it first opens.
 let mixer: import('./mixer').Mixer | null = null;
 let mixerLoading: Promise<void> | null = null;
+/** The sound font's index, for the mixer's sound menus: downloaded when one first opens (playing downloads the same). */
+let soundIndex: Promise<import('./soundParts').SoundFontIndex | null> | null = null;
 const panelBody = $('#panel .p-body');
 const panelEmpty = $('#panel .p-body .empty');
 const panelMore = $<HTMLButtonElement>('#panel-more');
@@ -886,6 +888,18 @@ function showMixer(): void {
         savePlaySettings();
       },
       tell,
+      soundIndex: () =>
+        (soundIndex ??= ready.then(async ({ audio: files }) => {
+          if (!files) return null;
+          const { loadIndex } = await import('./soundParts');
+          return (await loadIndex(new URL('.', document.baseURI).href, files.soundFont)).index;
+        })).catch((error: unknown) => {
+          soundIndex = null;
+          throw error;
+        }),
+      beforeSound: async (channel, sound) => {
+        if (audio) await audio.ensureSounds({ channel, sound });
+      },
     });
     panelBody.append(mixer.el);
     showMixer();

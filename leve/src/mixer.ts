@@ -7,8 +7,9 @@
 import './mixer.css';
 import type { EngineClient } from './engineClient';
 import { lang, t } from './i18n';
-import type { MenuNode } from './menus';
-import type { MixerChannel, MixerField, MixerState, PlayState } from './protocol';
+import { openMenu, type MenuNode } from './menus';
+import type { MixerChannel, MixerField, MixerSound, MixerState, PlayState } from './protocol';
+import type { SoundCategory, SoundFontIndex } from './soundParts';
 
 export interface MixerHost {
   engine: EngineClient;
@@ -17,26 +18,121 @@ export interface MixerHost {
   /** The mixer changed the score's mixer, and maybe the playback settings (the metronome's mute is the metronome). */
   changed(play: PlayState): void;
   tell(text: string): void;
+  /** The sound font's index (its presets' names, MS Basic's categories), or null when the app has no sound. */
+  soundIndex(): Promise<SoundFontIndex | null>;
+  /** Before a track's new sound goes to the engine: the part of the sound font it plays reaches the audio engine,
+   *  if it is running (`sound` is the audio engine's id of the sound). */
+  beforeSound(channel: string, sound: string): Promise<void>;
 }
 
-/** What the desktop's mixer shows (PlaybackConfiguration): the aux send of the reverb (the first), no aux channel.
- *  The app's setting, as there; kept in the browser. */
+/** The mixer's sections that can be shown or hidden (MixerSectionType; "Audio FX" comes with the effects, item L5m). */
+const SECTIONS = ['labels', 'sound', 'pan', 'volume', 'fader', 'muteSolo', 'title'] as const;
+type Section = (typeof SECTIONS)[number];
+
+/** What the desktop's mixer shows (PlaybackConfiguration): every section but the volume's number, the aux send of
+ *  the reverb (the first), no aux channel. The app's setting, as there; kept in the browser. */
 interface View {
   sends: boolean[];
   aux: boolean[];
+  sections: Record<Section, boolean>;
 }
 const VIEW_STORE = 'notavia-mixer';
 function loadView(): View {
-  const view: View = { sends: [true, false], aux: [false, false] };
+  const view: View = { sends: [true, false], aux: [false, false], sections: Object.fromEntries(SECTIONS.map((s) => [s, s !== 'volume'])) as Record<Section, boolean> };
   try {
     const kept = JSON.parse(localStorage.getItem(VIEW_STORE) ?? 'null') as Partial<View> | null;
     if (Array.isArray(kept?.sends)) view.sends = [0, 1].map((i) => kept.sends![i] === true);
     if (Array.isArray(kept?.aux)) view.aux = [0, 1].map((i) => kept.aux![i] === true);
+    for (const section of SECTIONS) {
+      if (typeof kept?.sections?.[section] === 'boolean') view.sections[section] = kept.sections[section];
+    }
   } catch {
     // no storage here: the defaults
   }
   return view;
 }
+
+/** MixerPanelContextMenuModel's titles of the sections. */
+const SECTION_TITLES: Record<Section, Parameters<typeof t>[0]> = {
+  labels: 'mxLabels',
+  sound: 'mxSound',
+  pan: 'mxPan',
+  volume: 'mxVolume',
+  fader: 'mxFader',
+  muteSolo: 'mxMuteSolo',
+  title: 'mxName',
+};
+
+/** A title for the menus, where "&" marks the letter that runs an item. */
+const plain = (text: string) => text.replaceAll('&', '&&');
+
+/** The SoundFont's name of the audio engine's sound font file ("MS Basic.sf3" is "MS Basic"). */
+const fontNameOf = (index: SoundFontIndex) => index.file.replace(/\.[^.]*$/, '');
+
+/**
+ * The sound menu of a track, as InputResourceItem builds it from the audio engine's resources (FluidResolver: each
+ * SoundFont chosen automatically, and each of its presets). The web has only MuseScore's own SoundFont, no Muse
+ * Sounds and no VST: the current sound, then "SoundFonts", then "Get more sounds". `choose` gets the font's name,
+ * the preset's bank and program (-1 to choose automatically) and its name.
+ */
+function soundMenu(index: SoundFontIndex, current: MixerSound, choose: (font: string, bank: number, program: number, name: string) => void): MenuNode[] {
+  const font = fontNameOf(index);
+  const isCurrentFont = current.font === font || current.id === font;
+  const presets = new Map(index.presets.map(([bank, program, , name]) => [`${bank}:${program}`, name]));
+  const isCurrent = (bank: number, program: number) => isCurrentFont && current.bank === bank && current.program === program;
+  const preset = (bank: number, program: number): MenuNode => {
+    // buildMsBasicItem: a preset without a name has "Bank %1, preset %2"
+    const name = presets.get(`${bank}:${program}`) || t('mxBankPreset', bank, program);
+    return { label: plain(name), checked: isCurrent(bank, program), run: () => choose(font, bank, program, presets.get(`${bank}:${program}`) ?? '') };
+  };
+  let items: MenuNode[];
+  if (index.categories) {
+    // buildMsBasicMenuItem: MS_BASIC_PRESET_CATEGORIES, without the presets the font has not and those named "Expr."
+    const category = ([title, list]: SoundCategory): { node: MenuNode; current: boolean } => {
+      const sub: MenuNode[] = [];
+      let current = false;
+      for (const item of list) {
+        if (typeof item[0] === 'string') {
+          const inner = category(item as SoundCategory);
+          sub.push(inner.node);
+          current ||= inner.current;
+        } else {
+          const [bank, program] = item as [number, number];
+          if (!presets.has(`${bank}:${program}`) || (presets.get(`${bank}:${program}`) ?? '').includes('Expr.')) continue;
+          sub.push(preset(bank, program));
+          current ||= isCurrent(bank, program);
+        }
+      }
+      return { node: { label: plain(title), checked: current, sub: () => sub }, current };
+    };
+    items = index.categories.map((c) => category(c).node);
+  } else {
+    // buildSoundFontMenuItem: the presets by bank
+    const banks = new Map<number, number[]>();
+    for (const [bank, program] of index.presets) banks.set(bank, [...(banks.get(bank) ?? []), program]);
+    items = [...banks.keys()]
+      .sort((a, b) => a - b)
+      .map((bank) => {
+        const programs = banks.get(bank)!.sort((a, b) => a - b);
+        return {
+          label: t('mxBank', bank),
+          checked: programs.some((p) => isCurrent(bank, p)),
+          sub: () => programs.map((program) => preset(bank, program)),
+        };
+      });
+  }
+  const fontItems: MenuNode[] = [{ label: t('mxChooseAuto'), checked: isCurrentFont && current.bank < 0, run: () => choose(font, -1, -1, '') }, 'sep', ...items];
+  return [
+    { label: plain(current.title), checked: true, run: () => {} },
+    'sep',
+    { label: t('mxSoundFonts'), checked: current.fluid, sub: () => [{ label: plain(font), checked: isCurrentFont, sub: () => fontItems }] },
+    'sep',
+    { label: t('mxMoreSounds'), run: () => window.open(MORE_SOUNDS, '_blank', 'noopener') },
+  ];
+}
+
+/** InputResourceItem's "Get more sounds": MuseHub's page of sounds (GlobalConfiguration::museHubWebUrl). */
+const MORE_SOUNDS = 'https://www.musehub.com/muse-sounds?utm_medium=Referral&utm_source=mss&utm_campaign=MH_WW_REF_MSS_DESKTOP_ALL_261026_crosslink&utm_content=mixer_sounds';
 
 const number = (value: number, digits: number) =>
   value.toLocaleString(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits }).replace('-', '−');
@@ -79,6 +175,7 @@ interface Controls {
   el: HTMLElement;
   mute?: HTMLButtonElement;
   solo?: HTMLButtonElement;
+  sound?: HTMLButtonElement;
   volume: HTMLInputElement;
   volumeOut: HTMLOutputElement;
   pan: HTMLInputElement;
@@ -119,8 +216,7 @@ export class Mixer {
 
   /** The panel's "More options" menu: what the desktop's mixer menu shows or hides (MixerPanelContextMenuModel). */
   menu(): MenuNode[] {
-    const toggle = (list: 'sends' | 'aux', index: number) => () => {
-      this.view[list][index] = !this.view[list][index];
+    const changed = () => {
       try {
         localStorage.setItem(VIEW_STORE, JSON.stringify(this.view));
       } catch {
@@ -128,10 +224,30 @@ export class Mixer {
       }
       this.render();
     };
-    return [
+    const toggle = (list: 'sends' | 'aux', index: number) => () => {
+      this.view[list][index] = !this.view[list][index];
+      changed();
+    };
+    const section = (name: Section): MenuNode => ({
+      label: t(SECTION_TITLES[name]),
+      checked: this.view.sections[name],
+      run: () => {
+        this.view.sections[name] = !this.view.sections[name];
+        changed();
+      },
+    });
+    // The desktop's order: labels, sound, (effects,) the aux sends, the aux channels, pan, volume, fader, mute and
+    // solo, name.
+    const view = (): MenuNode[] => [
+      section('labels'),
+      section('sound'),
       ...[0, 1].map((i): MenuNode => ({ label: t('mxAuxSendShow', i + 1), checked: this.view.sends[i], run: toggle('sends', i) })),
-      'sep',
       ...[0, 1].map((i): MenuNode => ({ label: t('mxAuxChannelShow', i + 1), checked: this.view.aux[i], run: toggle('aux', i) })),
+      ...(['pan', 'volume', 'fader', 'muteSolo', 'title'] as const).map(section),
+    ];
+    return [
+      { label: t('mxPlaybackSetup'), disabled: true, hint: t('notYetOf', t('mxPlaybackSetup')) },
+      { label: t('mxView'), sub: view },
     ];
   }
 
@@ -140,6 +256,7 @@ export class Mixer {
   }
 
   private render(): void {
+    for (const section of SECTIONS) this.el.classList.toggle(`no-${section}`, !this.view.sections[section]);
     const channels = this.shown();
     const key = channels.map((c) => c.id).join('|') + `|${this.view.sends.join()}`;
     if (this.el.dataset.key !== key) this.build(channels, key);
@@ -223,7 +340,48 @@ export class Mixer {
         return { line, input, out };
       };
 
+      // MixerSoundSection: a track's sound, as a menu (InputResourceItem)
+      let sound: HTMLButtonElement | undefined;
+      if (channel.sound) {
+        const line = document.createElement('div');
+        line.className = 'mx-row mx-sound';
+        const caption = document.createElement('span');
+        caption.className = 'mx-l';
+        caption.id = `mx-l-${++ids}`;
+        caption.textContent = t('mxSound');
+        sound = document.createElement('button');
+        sound.type = 'button';
+        sound.className = 'b mx-snd';
+        sound.dataset.mx = `${channel.id}|sound`;
+        sound.setAttribute('aria-haspopup', 'menu');
+        sound.setAttribute('aria-expanded', 'false');
+        sound.innerHTML = '<span class="mx-snd-t"></span><svg class="i" aria-hidden="true"><use href="#i-chev" /></svg>';
+        const button = sound;
+        const open = async (focus: 'first' | 'last' | 'none') => {
+          const index = await this.host.soundIndex().catch(() => null);
+          const current = this.state.channels.find((c) => c.id === channel.id)?.sound;
+          if (!index || !current) {
+            this.host.tell(t('mxNoSounds'));
+            return;
+          }
+          const nodes = soundMenu(index, current, (font, bank, program, name) => void this.changeSound(channel.id, font, bank, program, name));
+          openMenu(nodes, button, { label: `${title} ${t('mxSound')}`, focus });
+        };
+        sound.addEventListener('click', (event) => {
+          if (button.getAttribute('aria-expanded') === 'true') return;
+          void open((event as PointerEvent).pointerType === 'mouse' ? 'none' : 'first');
+        });
+        sound.addEventListener('keydown', (event) => {
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+          event.preventDefault();
+          void open(event.key === 'ArrowDown' ? 'first' : 'last');
+        });
+        line.append(caption, sound);
+        el.append(line);
+      }
+
       const volume = row(t('mxVolume'), 'volume', -60, 12, 0.1);
+      volume.line.classList.add('mx-vol');
       volume.input.addEventListener('input', () => {
         const value = Number(volume.input.value);
         this.showVolume(volume.input, volume.out, value);
@@ -240,6 +398,7 @@ export class Mixer {
         this.send(channel.id, 'volume', value);
       });
       const pan = row(t('mxPan'), 'balance', -100, 100, 1);
+      pan.line.classList.add('mx-pan');
       pan.input.addEventListener('input', () => {
         const value = Number(pan.input.value);
         this.showPan(pan.input, pan.out, value);
@@ -269,7 +428,7 @@ export class Mixer {
       });
 
       this.el.append(el);
-      this.controls.set(channel.id, { el, mute, solo, volume: volume.input, volumeOut: volume.out, pan: pan.input, panOut: pan.out, sends });
+      this.controls.set(channel.id, { el, mute, solo, sound, volume: volume.input, volumeOut: volume.out, pan: pan.input, panOut: pan.out, sends });
     }
     if (focused) this.el.querySelector<HTMLElement>(`[data-mx="${CSS.escape(focused)}"]`)?.focus();
   }
@@ -294,6 +453,11 @@ export class Mixer {
     // A control being moved keeps what the hand says; the engine gives back the same.
     const busy = (input: HTMLInputElement) => document.activeElement === input && this.pending.size > 0;
     c.el.classList.toggle('muted', channel.muted);
+    if (c.sound && channel.sound) {
+      c.sound.querySelector('.mx-snd-t')!.textContent = channel.sound.title;
+      c.sound.title = channel.sound.title;
+      c.sound.setAttribute('aria-label', `${titleOf(channel)} ${t('mxSound')}: ${channel.sound.title}`);
+    }
     if (c.mute) {
       c.mute.setAttribute('aria-pressed', String(channel.muted));
       // MixerMuteAndSoloSection: muted because another track is soloed, the mute cannot be pressed.
@@ -320,6 +484,22 @@ export class Mixer {
       send.amount.setAttribute('aria-valuetext', `${send.amount.value}%`);
       fill(send.amount, 0, Number(send.amount.value));
     });
+  }
+
+  /** A track's new sound (InputResourceItem::handleMenuItem, then MixerChannelItem and MixerPanelModel): the part of
+   *  the sound font it plays is downloaded first, then the engine has it, and the audio engine if it plays. */
+  private async changeSound(channel: string, font: string, bank: number, program: number, name: string): Promise<void> {
+    try {
+      if (!(await this.host.ready())) return;
+      // FluidResolver's id of the sound
+      await this.host.beforeSound(channel, bank < 0 ? font : `${font}\\${bank}\\${program}`);
+      const { mixer, play } = await this.host.engine.request('mixerSound', { channel, font, bank, program, name });
+      this.state = mixer;
+      this.host.changed(play);
+    } catch (error) {
+      this.host.tell(t('mxFailed', error instanceof Error ? error.message : String(error)));
+    }
+    this.render();
   }
 
   /** Each change goes to the engine in order; while one is on its way, a newer value of the same control replaces

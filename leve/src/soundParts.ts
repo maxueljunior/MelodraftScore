@@ -9,15 +9,21 @@ export interface SoundFontIndex {
   file: string;
   size: number;
   hash: string;
-  /** [bank, program, the groups its samples are in]. */
-  presets: [bank: number, program: number, groups: number[]][];
+  /** [bank, program, the groups its samples are in, the name FluidSynth gives it]. */
+  presets: [bank: number, program: number, groups: number[], name: string][];
   /** [file, size, the byte ranges [offset, length] of the font it fills, one after the other]. Group 0 is the
    *  header, always needed. */
   groups: [file: string, size: number, ranges: [offset: number, length: number][]][];
+  /** MS Basic's categories, as the desktop's mixer sorts the presets (msbasicpresetscategories.h): a preset is
+   *  [bank, program], a category [title, items]. */
+  categories?: SoundCategory[];
 }
+export type SoundCategory = [title: string, items: (SoundCategory | [bank: number, program: number])[]];
 
 /** One track the audio engine will be given, from the engine (leve_play_sounds in tools/leve/engine/main.cpp). */
 export interface TrackSounds {
+  /** The mixer's id of the track ("track:<part>:<instrument>"). */
+  id: string;
   /** The id of the track's saved sound ("MS Basic", "MS Basic\0\48"), or "" when it has none or it is not a
    *  SoundFont's. */
   sound: string;
@@ -25,6 +31,14 @@ export interface TrackSounds {
   programs: [bank: number, program: number][];
   /** The most MIDI channels the track can take. */
   channels: number;
+}
+
+/** The index of the sound font the app serves (manifest.audio.soundFont: its path and hash), and its address. */
+export async function loadIndex(base: string, [path, hash]: [string, string]): Promise<{ index: SoundFontIndex; url: string }> {
+  const url = `${base}${path.split('/').map(encodeURIComponent).join('/')}`;
+  const response = await fetch(`${url}?v=${hash}`);
+  if (!response.ok) throw new Error(`could not download the sound font's index (${response.status})`);
+  return { index: (await response.json()) as SoundFontIndex, url };
 }
 
 /** FluidSynth plays this channel (the 10th) as drums (fluid_channel_init). */

@@ -622,6 +622,61 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L5k: a track's sound, from the mixer's sound menu (InputResourceItem). The new sound's part of the sound font
+  // is downloaded before the change reaches the audio engine; the sound is saved with the score.
+  test("the Mixer panel: a track's sound changes before and while playing, and is saved with the score", async ({ browser }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await openShort(page, 'tests/fixtures/audio-midi/real-hide-off.mscz');
+    await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
+    const panel = page.getByRole('complementary', { name: 'Mixer' });
+    const flute = panel.getByRole('region', { name: 'Flute' });
+    const sound = flute.getByRole('button', { name: /^Flute Timbre/ });
+    await expect(sound).toHaveText('MS Basic');
+    const choose = async (category: string, preset: string) => {
+      await sound.click();
+      await page.getByRole('menuitem', { name: 'SoundFonts' }).click();
+      await page.getByRole('menuitem', { name: 'MS Basic' }).click();
+      await page.getByRole('menuitem', { name: category, exact: true }).click();
+      await page.getByRole('menuitemcheckbox', { name: preset, exact: true }).click();
+      await expect(sound).toHaveText(preset);
+    };
+    const pieces = () =>
+      page.evaluate(() => performance.getEntriesByType('resource').filter((r) => /\/sound\/.*\.bin/.test(r.name)).length);
+
+    // Before anything plays: only the sound font's index comes (for the names), no audio engine and no samples.
+    await choose('Brass', 'Trumpet');
+    expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /\/audio\/|\.bin/.test(r.name)))).toBe(false);
+    // The Cello muted, in a loop: what sounds is the Flute's trumpet.
+    await panel.getByRole('button', { name: 'Violoncello Mudo' }).click();
+    await page.getByRole('button', { name: 'Repetir a reprodução' }).click();
+    await playAndWait(page);
+    expect(await loudestOver(page, 1500)).toBeGreaterThan(0.005);
+    // While it plays: a clarinet, whose part of the font comes first; it sounds.
+    const before = await pieces();
+    await choose('Reed', 'Clarinet');
+    expect(await pieces()).toBeGreaterThan(before);
+    await page.waitForTimeout(500);
+    expect(await loudestOver(page, 1500)).toBeGreaterThan(0.005);
+    await page.getByRole('button', { name: 'Pausar' }).click();
+
+    // Saved and opened again: the clarinet.
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const saved = readFileSync(await download.path());
+    const settings = JSON.parse(strFromU8(unzipSync(saved)['audiosettings.json']));
+    const meta = settings.tracks.find((t: { instrumentId: string }) => t.instrumentId === 'flute').in.resourceMeta;
+    expect([meta.id, meta.attributes.presetName, meta.type]).toEqual(['MS Basic\\0\\71', 'Clarinet', 'fluid_soundfont']);
+    await openShort(page, { name: 'clarinet.mscz', mimeType: 'application/octet-stream', buffer: saved });
+    await expect(panel.getByRole('button', { name: /^Flute Timbre/ })).toHaveText('Clarinet');
+    await context.close();
+  });
+
   test('the loop: its markers over the score, and the playback goes back to its start', async ({ page }) => {
     test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);

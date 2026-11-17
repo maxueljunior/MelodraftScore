@@ -415,6 +415,22 @@ public:
         m_playback = std::make_shared<Playback>(nullptr);
         m_playback->init();
 
+        //! PlaybackController::subscribeOnAudioParamsChanges: the sound the audio engine applied to a track is kept as
+        //! the score's (a sound it cannot find gives the default)
+        m_playback->inputParamsChanged().onReceive(this, [this](const TrackSequenceId sequenceId, const TrackId trackId,
+                                                                const AudioInputParams& params) {
+            if (sequenceId != m_currentSequenceId) {
+                return;
+            }
+            for (const auto& pair : m_instrumentTrackIdMap) {
+                if (pair.second == trackId) {
+                    audioSettings().setTrackInputParams(pair.first, params);
+                    leve_play_changed();
+                    return;
+                }
+            }
+        });
+
         //! StartAudioController::init
         m_rpcChannel->onMethod(Method::EngineRunning, [this](const Msg&) {
             m_isEngineRunning = true;
@@ -837,6 +853,16 @@ public:
         auto found = params.find(instrumentTrackId);
         if (found != params.end()) {
             m_playback->setOutputParams(m_currentSequenceId, it->second, std::move(found->second));
+        }
+    }
+
+    //! MixerPanelModel: a track's new sound (MixerChannelItem::inputParamsChanged) goes to the audio engine
+    //! (playback()->setInputParams), which makes the track a new synthesizer and gives it the track's events again.
+    void mixerSoundChanged(const InstrumentTrackId& instrumentTrackId)
+    {
+        auto it = m_instrumentTrackIdMap.find(instrumentTrackId);
+        if (it != m_instrumentTrackIdMap.end()) {
+            m_playback->setInputParams(m_currentSequenceId, it->second, audioSettings().trackInputParams(instrumentTrackId));
         }
     }
 
@@ -1587,6 +1613,70 @@ static std::string mixerParamsJson(const AudioOutputParams& out)
     return json + "]";
 }
 
+//! FluidResolver::refresh: the audio engine's resource for a SoundFont's preset, named "<font>\<bank>\<program>", or,
+//! with a bank below 0, for the font's "Choose automatically" (the instrument's own programs), named as the font.
+static AudioResourceMeta soundFontResourceMeta(const std::string& font, int bank, int program, const std::string& presetName)
+{
+    AudioResourceMeta meta;
+    meta.type = AudioResourceType::FluidSoundfont;
+    meta.vendor = "Fluid";
+    meta.hasNativeEditorSupport = false;
+    if (bank < 0) {
+        meta.id = font;
+        meta.attributes = {
+            { PLAYBACK_SETUP_DATA_ATTRIBUTE, mpe::GENERIC_SETUP_DATA_STRING },
+            { synth::SOUNDFONT_NAME_ATTRIBUTE, String::fromStdString(font) }
+        };
+        return meta;
+    }
+    meta.id = font + "\\" + std::to_string(bank) + "\\" + std::to_string(program);
+    meta.attributes = {
+        { PLAYBACK_SETUP_DATA_ATTRIBUTE, mpe::GENERIC_SETUP_DATA_STRING },
+        { synth::SOUNDFONT_NAME_ATTRIBUTE, String::fromStdString(font) },
+        { synth::PRESET_NAME_ATTRIBUTE, String::fromStdString(presetName) },
+        { synth::PRESET_BANK_ATTRIBUTE, String::number(bank) },
+        { synth::PRESET_PROGRAM_ATTRIBUTE, String::number(program) },
+    };
+    return meta;
+}
+
+//! The audio engine's default sound (AudioEngineConfiguration), which a track added without one gets
+static const std::string DEFAULT_SOUND_FONT_NAME = "MS Basic";
+
+//! The sound a track plays, as the mixer's sound control shows it (InputResourceItem): the saved one, or, for a track
+//! not given one yet, the one the audio engine will give it.
+static AudioInputParams mixerTrackInput(const InstrumentTrackId& id)
+{
+    AudioInputParams in = audioSettings().trackInputParams(id);
+    if (!in.isValid()) {
+        in.resourceMeta = soundFontResourceMeta(DEFAULT_SOUND_FONT_NAME, -1, -1, "");
+    }
+    return in;
+}
+
+//! {"id", "fluid", "title" (audioSourceName), "font", "bank", "program"}: what InputResourceItem's menu needs to mark
+//! the current sound (bank and program -1 when it is no preset)
+static std::string mixerSoundJson(const AudioInputParams& in)
+{
+    int bank = -1;
+    int program = -1;
+    const String& font = in.resourceMeta.attributeVal(synth::SOUNDFONT_NAME_ATTRIBUTE);
+    if (!font.empty()) {
+        bool bankOk = false;
+        bool programOk = false;
+        const int b = in.resourceMeta.attributeVal(synth::PRESET_BANK_ATTRIBUTE).toInt(&bankOk);
+        const int p = in.resourceMeta.attributeVal(synth::PRESET_PROGRAM_ATTRIBUTE).toInt(&programOk);
+        if (bankOk && programOk) {
+            bank = b;
+            program = p;
+        }
+    }
+    return "{\"id\": " + jsonString(in.resourceMeta.id) + ", \"fluid\": "
+           + (in.resourceMeta.type == AudioResourceType::FluidSoundfont ? "true" : "false")
+           + ", \"title\": " + jsonString(audioSourceName(in).toStdString()) + ", \"font\": " + jsonString(font.toStdString())
+           + ", \"bank\": " + std::to_string(bank) + ", \"program\": " + std::to_string(program) + "}";
+}
+
 std::string leve::playbackMixer(MasterScore* score)
 {
     if (!score) {
@@ -1603,7 +1693,8 @@ std::string leve::playbackMixer(MasterScore* score)
         first = false;
         json += "{\"id\": " + jsonString("track:" + track.id.partId.toStdString() + ":" + track.id.instrumentId.toStdString())
                 + ", \"kind\": \"" + track.kind + "\", \"name\": " + jsonString(track.name) + ", "
-                + mixerParamsJson(mixerTrackOutput(model, all, track.id)) + "}";
+                + mixerParamsJson(mixerTrackOutput(model, all, track.id))
+                + ", \"sound\": " + mixerSoundJson(mixerTrackInput(track.id)) + "}";
     }
     for (aux_channel_idx_t idx = 0; idx < AUX_CHANNEL_NUM; ++idx) {
         //! PlaybackController::resolveAuxTrackTitle: the name of its one effect ("Reverb" for Muse Reverb), for the sends
@@ -1688,6 +1779,63 @@ static void mixerOutput(AudioOutputParams& out, const std::string& field, double
     }
 }
 
+//! The score's track a mixer channel id ("track:<part>:<instrument>") names, with all the score's tracks
+static bool mixerTrackOf(const MasterScore* score, const std::string& channel, InstrumentTrackIdSet* all, InstrumentTrackId* id)
+{
+    if (channel.rfind("track:", 0) != 0) {
+        return false;
+    }
+    const size_t colon = channel.find(':', 6);
+    if (colon == std::string::npos) {
+        return false;
+    }
+    *id = InstrumentTrackId { ID(static_cast<uint64_t>(std::strtoull(channel.substr(6, colon - 6).c_str(), nullptr, 10))),
+                              String::fromStdString(channel.substr(colon + 1)) };
+    const std::vector<MixerTrack> tracks = scoreTrackIds(score, all);
+    return std::any_of(tracks.begin(), tracks.end(), [id](const MixerTrack& t) { return t.id == *id; });
+}
+
+bool leve::playbackMixerSound(MasterScore* score, const std::string& channel, const std::string& font, int bank, int program,
+                              const std::string& presetName)
+{
+    InstrumentTrackIdSet all;
+    InstrumentTrackId id;
+    if (!score || !mixerTrackOf(score, channel, &all, &id)) {
+        return false;
+    }
+
+    //! InputResourceItem::handleMenuItem: the same sound again changes nothing
+    const AudioInputParams before = mixerTrackInput(id);
+    AudioInputParams in;
+    in.resourceMeta = soundFontResourceMeta(font, bank, program, presetName);
+    if (before.resourceMeta == in.resourceMeta) {
+        return true;
+    }
+
+    //! InputResourceItem::setParamsRecourceMeta (the configuration goes), then MixerChannelItem's inputParamsChanged: a
+    //! sound of another kind (a Muse Sounds or VST one saved by the desktop) gives the aux sends their default
+    //! amounts for the new kind (PlaybackConfiguration::defaultAuxSendValue)
+    PlaybackModel model(nullptr);
+    s_writeAudioSettings = true;
+    audioSettings().setTrackInputParams(id, in);
+    if (before.type() != in.type()) {
+        AudioOutputParams out = trackParamsToAdd(model, audioSettings(), id).out;
+        for (aux_channel_idx_t idx = 0; idx < out.auxSends.size(); ++idx) {
+            out.auxSends[idx].signalAmount = defaultAuxSendValue(idx, in.type());
+        }
+        audioSettings().setTrackOutputParams(id, out);
+    }
+
+    if (s_playback && s_playback->hasScore(score)) {
+        s_playback->mixerSoundChanged(id);
+        if (before.type() != in.type()) {
+            s_playback->mixerTrackChanged(id);
+        }
+    }
+    leve_play_changed();
+    return true;
+}
+
 bool leve::playbackMixerSet(MasterScore* score, const std::string& channel, const std::string& field, double value)
 {
     if (!score) {
@@ -1729,20 +1877,10 @@ bool leve::playbackMixerSet(MasterScore* score, const std::string& channel, cons
         return true;
     }
 
-    if (channel.rfind("track:", 0) != 0) {
-        return false;
-    }
-    const size_t colon = channel.find(':', 6);
-    if (colon == std::string::npos) {
-        return false;
-    }
-    const InstrumentTrackId id { ID(static_cast<uint64_t>(std::strtoull(channel.substr(6, colon - 6).c_str(), nullptr, 10))),
-                                 String::fromStdString(channel.substr(colon + 1)) };
-
     PlaybackModel model(nullptr);
     InstrumentTrackIdSet all;
-    const std::vector<MixerTrack> tracks = scoreTrackIds(score, &all);
-    if (std::none_of(tracks.begin(), tracks.end(), [&id](const MixerTrack& t) { return t.id == id; })) {
+    InstrumentTrackId id;
+    if (!mixerTrackOf(score, channel, &all, &id)) {
         return false;
     }
 
@@ -1969,7 +2107,8 @@ std::string leve::playbackSounds(MasterScore* score)
         const synth::ArticulationMapping& articulations = synth::articulationSounds(setupData);
 
         json += json.size() > 1 ? ", " : "";
-        json += "{\"sound\": " + jsonString(in.isValid() && in.type() == AudioSourceType::Fluid ? in.resourceMeta.id : "")
+        json += "{\"id\": " + jsonString("track:" + trackId.partId.toStdString() + ":" + trackId.instrumentId.toStdString())
+                + ", \"sound\": " + jsonString(in.isValid() && in.type() == AudioSourceType::Fluid ? in.resourceMeta.id : "")
                 + ", \"programs\": [[" + std::to_string(standard.at(0).bank) + ", " + std::to_string(standard.at(0).program) + "]";
         for (const auto& [type, program] : articulations) {
             json += ", [" + std::to_string(program.bank) + ", " + std::to_string(program.program) + "]";

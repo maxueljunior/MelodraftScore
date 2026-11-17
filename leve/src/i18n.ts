@@ -145,6 +145,19 @@ const en = {
   mxSendOn: '%1: send on',
   mxNoScore: 'Open a score to see its mixer.',
   mxFailed: 'The mixer did not change: %1',
+  mxSound: 'Sound',
+  mxLabels: 'Labels',
+  mxFader: 'Fader',
+  mxMuteSolo: 'Mute and solo',
+  mxName: 'Name',
+  mxView: 'View',
+  mxPlaybackSetup: 'Playback setup',
+  mxChooseAuto: 'Choose automatically',
+  mxSoundFonts: 'SoundFonts',
+  mxMoreSounds: 'Get more sounds',
+  mxBank: 'Bank %1',
+  mxBankPreset: 'Bank %1, preset %2',
+  mxNoSounds: 'The sounds could not be listed: this copy of the app has no sound.',
 };
 type Key = keyof typeof en;
 
@@ -283,6 +296,19 @@ const pt: Record<Key, string> = {
   mxSendOn: '%1: envio ligado',
   mxNoScore: 'Abra uma partitura para ver o mixer dela.',
   mxFailed: 'O mixer não mudou: %1',
+  mxSound: 'Timbre',
+  mxLabels: 'Rótulos',
+  mxFader: 'Fader',
+  mxMuteSolo: 'Mute e solo',
+  mxName: 'Nome',
+  mxView: 'Visualizar',
+  mxPlaybackSetup: 'Configuração de reprodução',
+  mxChooseAuto: 'Escolher automaticamente',
+  mxSoundFonts: 'SoundFonts',
+  mxMoreSounds: 'Adquirir mais sons',
+  mxBank: 'Banco %1',
+  mxBankPreset: 'Banco %1, predefinição %2',
+  mxNoSounds: 'Os sons não puderam ser listados: esta cópia do app não tem som.',
 };
 
 const MESSAGES: Record<Lang, Record<Key, string>> = { en, pt };

@@ -790,6 +790,15 @@ int leve_mixer_set(const char* channel, const char* field, double value)
     return ok ? 1 : 0;
 }
 
+//! A track's new sound chosen in the mixer panel (leveplayback.h, playbackMixerSound). Returns 1 when the channel is
+//! one of the score's tracks.
+int leve_mixer_sound(const char* channel, const char* font, int bank, int program, const char* presetName)
+{
+    const bool ok = leve::playbackMixerSound(s_score, channel, font, bank, program, presetName);
+    leve::playbackPump();
+    return ok ? 1 : 0;
+}
+
 //! The open score's audiosettings.json as it would be saved, or an empty text when none would be. The page keeps it
 //! for a score whose mixer changed, to give it back with leve_mixer_restore when it opens the score again. The
 //! caller frees the result with leve_free.

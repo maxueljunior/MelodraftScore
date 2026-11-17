@@ -463,6 +463,15 @@ async function handle(data: EngineRequest): Promise<void> {
         }
         reply({ id: data.id, ok: true, result: { mixer: mixerState(), play: playState() } });
         break;
+      case 'mixerSound':
+        if (!engine || !opened) throw new Error('no score is open');
+        if (
+          engine.ccall('leve_mixer_sound', 'number', ['string', 'string', 'number', 'number', 'string'], [data.channel, data.font, data.bank, data.program, data.name]) !== 1
+        ) {
+          throw new Error(`the score has no track ${data.channel}`);
+        }
+        reply({ id: data.id, ok: true, result: { mixer: mixerState(), play: playState() } });
+        break;
       case 'mixerSettings':
         if (!engine || !opened) throw new Error('no score is open');
         reply({ id: data.id, ok: true, result: text(engine.ccall('leve_mixer_settings', 'number')) ?? '' });

@@ -54,6 +54,13 @@ std::string playbackMixer(mu::engraving::MasterScore* score);
 //! it), and the audio engine gets it at once if the score's tracks are there. False for a channel the score has not.
 bool playbackMixerSet(mu::engraving::MasterScore* score, const std::string& channel, const std::string& field, double value);
 
+//! A track's new sound, chosen in the mixer (InputResourceItem): a preset of the SoundFont `font` (its bank, program
+//! and name), or with a bank below 0 the font's "Choose automatically". Kept as the score's; when the track is in the
+//! audio engine it gets it at once (the page has put the preset's part of the sound font there first). False for a
+//! channel that is not one of the score's tracks.
+bool playbackMixerSound(mu::engraving::MasterScore* score, const std::string& channel, const std::string& font, int bank,
+                        int program, const std::string& presetName);
+
 //! The audiosettings.json saved with the open score (ProjectAudioSettings::write), or nothing for a score imported
 //! from another format whose mixer neither played nor changed.
 muse::ByteArray playbackAudioSettingsToWrite();

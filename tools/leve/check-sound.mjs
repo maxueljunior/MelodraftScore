@@ -20,6 +20,10 @@
 // comes as events of their own just before playing), and a score with chord symbols played twice round its loop.
 // A score can be given as file#option,option: metronome, countin, norepeats, nochords (the playback settings) and
 // loop (the loop on, from the start to the end, as the Loop button sets it, played twice round).
+// Item L5k: a track's sound changed in the mixer, as option sound=<instrument>/<bank>/<program> (before playing,
+// once the audio engine runs) or soundat=<seconds>/<instrument>/<bank>/<program> (while playing). The page first
+// puts the new sound's part of the font into the audio engine, then changes the sound; the audio engine makes the
+// track a new synthesizer and gives it the track's events again, so their samples are decoded before they play.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -49,6 +53,12 @@ const option = (name, fallback) => {
 const seconds = Number(option('--seconds', 'Infinity'));
 const mode = option('--render', null);
 const { groupsFor, place } = await import(join(appSourceDir, 'soundParts.ts'));
+
+/** A score's name for the report, with its options ("chords.mscz#loop"). */
+const labelOf = (score) => {
+  const [file, options] = score.split('#');
+  return basename(file) + (options ? `#${options}` : '');
+};
 
 /** Flute and cello (playback/mixer.musicxml) with a drum kit (playback/drums.musicxml), in one score. */
 function band() {
@@ -167,8 +177,8 @@ async function render(kind, scores) {
   leve.open(fileOf(scores[0]));
   const have = new Set();
   /** The pieces of the font the open score needs that the audio engine does not have yet, as the page sends them. */
-  const newPieces = () =>
-    groupsFor(index, sounds())
+  const newPieces = (change) =>
+    groupsFor(index, sounds().map((track) => (change && track.id === change.channel ? { ...track, sound: change.sound } : track)))
       .filter((group) => !have.has(group))
       .map((group) => {
         have.add(group);
@@ -209,6 +219,28 @@ async function render(kind, scores) {
   call('leve_play_start', null, ['number', 'number'], [SAMPLE_RATE, BLOCK]);
   waitFor(() => state().started);
 
+  /** A track's new sound from the mixer, as the page sends it (mixer.ts: changeSound, audio.ts: ensureSounds). */
+  let partsRequest = 1000;
+  const changeSound = (option) => {
+    const [instrument, bank, program] = option.split('/');
+    const channel = JSON.parse(text(call('leve_mixer', 'number'))).channels.find((c) => c.id.endsWith(`:${instrument}`))?.id;
+    if (!channel) throw new Error(`no track ${instrument}`);
+    const preset = index.presets.find(([b, p]) => b === Number(bank) && p === Number(program));
+    if (!preset) throw new Error(`the font has no preset ${bank}/${program}`);
+    const font = index.file.replace(/\.[^.]*$/, '');
+    if (kind === 'parts') {
+      const before = have.size;
+      const requestId = ++partsRequest;
+      processor.onMessageFromMain({ data: { type: 'LEVE_SOUND_FONT_PARTS', requestId, path: request.path, parts: newPieces({ channel, sound: `${font}\\${bank}\\${program}` }) } });
+      if (!worklet.replies.some((reply) => reply.requestId === requestId && reply.ok)) throw new Error('the worklet script did not take the pieces');
+      if (have.size === before) throw new Error(`the sound ${bank}/${program} needed no new part of the font: the case proves nothing`);
+    }
+    if (call('leve_mixer_sound', 'number', ['string', 'string', 'number', 'number', 'string'], [channel, font, Number(bank), Number(program), preset[3]]) !== 1) {
+      throw new Error(`the engine did not change the sound of ${channel}`);
+    }
+    deliver();
+  };
+
   const report = [];
   for (const [n, score] of scores.entries()) {
     if (n > 0) {
@@ -223,22 +255,27 @@ async function render(kind, scores) {
     command('settings', (options.includes('metronome') ? 1 : 0) + (options.includes('countin') ? 2 : 0) + (options.includes('norepeats') ? 0 : 4) + (options.includes('nochords') ? 0 : 8));
     if (options.includes('loop')) command('loop');
     deliver();
+    for (const option of options.filter((o) => o.startsWith('sound='))) changeSound(option.slice(6));
     command('play');
     deliver();
+    const later = options.filter((o) => o.startsWith('soundat=')).map((o) => [Number(o.slice(8).split('/')[0]), o.slice(8).split('/').slice(1).join('/')]);
     // The whole score, with the tail the playback adds, unless --seconds says less; with the loop, twice round it
     // (the loop ends where the score does, before the tail); with the count-in, its bar more.
     const total = state().total;
     const length = Math.min(seconds, (options.includes('loop') ? 2 * (total - 3) : total) + (options.includes('countin') ? 3 : 0) + 1);
     const blocks = Math.ceil((length * SAMPLE_RATE) / BLOCK);
     const out = new Float32Array(blocks * BLOCK * 2);
-    for (let b = 0; b < blocks; b += 1) out.set(renderBlock(), b * BLOCK * 2);
+    for (let b = 0; b < blocks; b += 1) {
+      for (const [at, option] of later) if (b === Math.round((at * SAMPLE_RATE) / BLOCK)) changeSound(option);
+      out.set(renderBlock(), b * BLOCK * 2);
+    }
     const played = state();
     command('stop');
     for (let i = 0; i < 50; i += 1) renderBlock();
     writeFileSync(join(WORK, `${kind}-${n}.f32`), out);
     const lateSamples = log.filter((line) => line.includes('loaded by a note')).length;
     log.length = 0;
-    report.push({ score: basename(score), seconds: Number((out.length / 2 / SAMPLE_RATE).toFixed(1)), status: played.status, position: Number(played.secs.toFixed(2)), groups: have.size, heapMB: Math.round(audio.HEAPU8.length / 1e6), lateSamples });
+    report.push({ score: labelOf(score), seconds: Number((out.length / 2 / SAMPLE_RATE).toFixed(1)), status: played.status, position: Number(played.secs.toFixed(2)), groups: have.size, heapMB: Math.round(audio.HEAPU8.length / 1e6), lateSamples });
   }
   const bytesIn = kind === 'whole' ? index.size : [...have].reduce((total, group) => total + index.groups[group][1], 0);
   console.log(JSON.stringify({ kind, fontBytes: bytesIn, scores: report }));
@@ -259,6 +296,8 @@ const scores = args.length ? args.map((score) => resolve(score)) : [
   quarterTones(),
   `${join(root, 'tests/fixtures/playback/metronome.mscz')}#metronome,countin`,
   `${join(root, 'tests/fixtures/playback/chords.mscz')}#loop`,
+  // Item L5k: the cello a banjo before it plays, then the flute a vibraphone while it plays.
+  `${join(root, 'tests/fixtures/audio-midi/real-hide-off.mscz')}#sound=violoncello/0/105,soundat=1.5/flute/0/11`,
 ];
 const runs = {};
 for (const kind of ['whole', 'parts']) {
@@ -280,7 +319,7 @@ const results = scores.map((score, n) => {
     peak = Math.max(peak, Math.abs(whole[i]));
   }
   if (differ || whole.length !== parts.length) same = false;
-  return { score: basename(score), samples: whole.length, differ, peak: Number(peak.toFixed(3)) };
+  return { score: labelOf(score), samples: whole.length, differ, peak: Number(peak.toFixed(3)) };
 });
 console.log(JSON.stringify({ seconds, fontMB: { whole: runs.whole.fontBytes / 1e6, parts: runs.parts.fontBytes / 1e6 }, runs, results }, null, 1));
 if (!same) {
@@ -298,7 +337,7 @@ for (const run of Object.values(runs)) {
     if (!score.endsWith('#loop')) continue;
     const { status, position } = run.scores[n];
     if (status !== 'running' || position > 2 * 60) {
-      console.error(`the loop did not go round: ${basename(score)} ${status} at ${position} s`);
+      console.error(`the loop did not go round: ${labelOf(score)} ${status} at ${position} s`);
       process.exit(1);
     }
   }

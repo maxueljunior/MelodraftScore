@@ -16,6 +16,8 @@
 // 5. The mixer panel (item L5f): the audiosettings.json the engine writes (ProjectAudioSettings::write) against the
 //    files the desktop app saved, byte for byte, with what the desktop's own reading adds; each change the panel makes
 //    in what is sent; and a score saved with its mixer changed, opened again, sends the same.
+// 6. A track's sound chosen in the mixer (item L5k): the audio engine's resource as its FluidResolver makes it, sent,
+//    shown, saved and opened again.
 //   node tools/leve/check-playback.mjs
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -23,6 +25,8 @@ import { fileURLToPath } from 'node:url';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { midiNotes } from './check-export.mjs';
 import { cacheDir, startEngine } from './engine.mjs';
+import { SOUND_FONT, soundDir } from './manifest.mjs';
+import { soundFontParts } from './sound-parts.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const leve = await startEngine({ quiet: true });
@@ -398,5 +402,67 @@ const metronomeOff = JSON.parse(text(leve.call('leve_play_state', 'number'))).me
 command('settings', DEFAULTS);
 if (metronomeOn !== true || metronomeOff !== false) fail(`the metronome's mute: on ${metronomeOn}, off ${metronomeOff}`);
 else console.log("mixer panel: the metronome's mute switches the metronome on and off");
+
+// 6. Item L5k: a track's sound chosen in the mixer. The sound is the audio engine's resource as FluidResolver::refresh
+// makes it: for "Choose automatically" exactly what the desktop saved in real-hide-off.mscz; for a preset, the same
+// with the preset's bank, program and name (the name as the font has it) and the id "MS Basic\<bank>\<program>". It is
+// what the track is added with, it is saved and comes back; and a sound of another kind (a Muse Sounds one the desktop
+// saved) gives the aux sends their default amounts for MS Basic (MixerChannelItem, defaultAuxSendValue).
+const soundIndex = soundFontParts(SOUND_FONT, join(soundDir, 'MS Basic'));
+const presetName = (bank, program) => soundIndex.presets.find(([b, p]) => b === bank && p === program)?.[3];
+const mixerSound = (channel, bank, program) => {
+  if (leve.call('leve_mixer_sound', 'number', ['string', 'string', 'number', 'number', 'string'], [channel, 'MS Basic', bank, program, bank < 0 ? '' : presetName(bank, program)]) !== 1) {
+    fail(`the mixer has no track ${channel}`);
+  }
+};
+const desktopFile = settingsOf(join(root, 'tests/fixtures/audio-midi/real-hide-off.mscz'));
+const automatic = desktopFile.tracks.find((t) => t.instrumentId === 'violoncello').in.resourceMeta;
+const presetMeta = (bank, program) => ({
+  ...automatic,
+  id: `MS Basic\\${bank}\\${program}`,
+  // QJsonObject keeps its keys sorted
+  attributes: Object.fromEntries(
+    Object.entries({ ...automatic.attributes, presetBank: String(bank), presetName: presetName(bank, program), presetProgram: String(program) }).sort((a, b) => (a[0] < b[0] ? -1 : 1)),
+  ),
+});
+leve.open(join(root, 'tests/fixtures/audio-midi/real-hide-off.mscz'));
+const celloSound = () => mixerState().channels.find((c) => c.id === 'track:2:violoncello').sound;
+const shownBefore = celloSound();
+mixerSound('track:2:violoncello', 0, 105);
+const banjo = trackOf(dump(), 'violoncello').in;
+const shownBanjo = celloSound();
+leve.call('leve_export', 'number', ['string', 'string', 'number', 'number'], ['/work/banjo.mscz', 'mscz', 0, 0]);
+const banjoSaved = JSON.parse(strFromU8(unzipSync(leve.engine.FS.readFile('/work/banjo.mscz'))['audiosettings.json']));
+openBytes('banjo.mscz', leve.engine.FS.readFile('/work/banjo.mscz'));
+const banjoReopened = trackOf(dump(), 'violoncello').in;
+mixerSound('track:2:violoncello', -1, -1);
+const backToAutomatic = trackOf(dump(), 'violoncello').in;
+const soundChecks = [
+  ['shown before', rounded(shownBefore), rounded({ id: 'MS Basic', fluid: true, title: 'MS Basic', font: 'MS Basic', bank: -1, program: -1 })],
+  ['sent', rounded(banjo), rounded(input(presetMeta(0, 105)))],
+  ['shown', rounded(shownBanjo), rounded({ id: 'MS Basic\\0\\105', fluid: true, title: presetName(0, 105), font: 'MS Basic', bank: 0, program: 105 })],
+  ['saved', rounded(banjoSaved.tracks.find((t) => t.instrumentId === 'violoncello').in), rounded({ resourceMeta: presetMeta(0, 105), unitConfiguration: {} })],
+  ['opened again', rounded(banjoReopened), rounded(banjo)],
+  ['chosen automatically again', rounded(backToAutomatic), rounded(input(automatic))],
+];
+// A Muse Sounds sound the desktop saved, with the reverb send at 10%: MS Basic gives it 30% again.
+const museFile = structuredClone(desktopFile);
+const museCello = museFile.tracks.find((t) => t.instrumentId === 'violoncello');
+museCello.in.resourceMeta = { attributes: { museName: 'Cello', playbackSetupData: 'strings.cello' }, hasNativeEditorSupport: false, id: '123', type: 'muse_sampler_sound_pack', vendor: 'Muse' };
+museCello.out.auxSends = [{ active: true, signalAmount: 0.1 }, { active: true, signalAmount: 0 }];
+const museMscz = unzipSync(readFileSync(join(root, 'tests/fixtures/audio-midi/real-hide-off.mscz')));
+museMscz['audiosettings.json'] = strToU8(JSON.stringify(museFile, null, 4));
+openBytes('muse.mscz', zipSync(museMscz));
+const museShown = celloSound();
+mixerSound('track:2:violoncello', 0, 42);
+soundChecks.push(
+  ['a Muse Sounds sound shown', rounded(museShown), rounded({ id: '123', fluid: false, title: 'Cello', font: '', bank: -1, program: -1 })],
+  ['the aux sends after a Muse Sounds sound', rounded(trackOf(dump(), 'violoncello').out.auxSends), rounded([[0.3, true], [0.3, true]])],
+);
+const wrongSound = soundChecks.filter(([, got, want]) => got !== want);
+for (const [name, got, want] of wrongSound) fail(`sound of a track: ${name}: ${got}, should be ${want}`);
+if (!wrongSound.length) {
+  console.log(`sound of a track: the cello a ${presetName(0, 105)} (FluidResolver's resource), sent, shown, saved and opened again; back to "Choose automatically" as the desktop saved it; from Muse Sounds to MS Basic, the sends at 30%`);
+}
 
 process.exit(failed ? 1 : 0);
