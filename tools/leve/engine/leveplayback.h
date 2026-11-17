@@ -11,7 +11,8 @@
  *
  * What is written here is what in the desktop app lives in modules that need Qt: PlaybackController
  * (src/playback), NotationPlayback (src/notation) and PlaybackCursor (src/notationscene). Each function names the
- * one it follows. The mixer's saved state (audiosettings.json) is read by leveaudiosettings.cpp. Not here yet
+ * one it follows. The mixer's saved state (audiosettings.json) is read and written by leveaudiosettings.cpp; the
+ * mixer panel's side of MixerPanelModel and MixerChannelItem is here (playbackMixer). Not here yet
  * (docs/LEVE.md): what needs a selection (looping or playing from it).
  */
 #pragma once
@@ -40,6 +41,25 @@ void playbackSetAudioSettings(const muse::ByteArray& json, const mu::engraving::
 
 //! The engine is about to open another score (or none): the sequence and its tracks go.
 void playbackScoreClosing();
+
+//! The mixer panel (MixerPanelModel), which needs no audio: its channels as JSON, {"channels": [{"id", "kind",
+//! "volume" (dB), "balance" (-1 to 1), "muted", "solo", "forceMute", "sends": [[amount 0 to 1, active]]}]}, in the
+//! desktop's order: the tracks ("kind" "instrument", "secondary", "chords" or "metronome", with "name": the part's
+//! name or a secondary instrument's), the two aux channels ("aux", with "index" and "effect", the id of its one
+//! effect), and the master output ("master").
+std::string playbackMixer(mu::engraving::MasterScore* score);
+
+//! A change made in the mixer panel: `channel` is a channel's "id"; `field` is "volume" (dB), "balance" (-1 to 1),
+//! "mute" or "solo" (1 or 0), "send<n>" (0 to 1) or "send<n>-on" (1 or 0). It is kept as the score's (and saved with
+//! it), and the audio engine gets it at once if the score's tracks are there. False for a channel the score has not.
+bool playbackMixerSet(mu::engraving::MasterScore* score, const std::string& channel, const std::string& field, double value);
+
+//! The audiosettings.json saved with the open score (ProjectAudioSettings::write), or nothing for a score imported
+//! from another format whose mixer neither played nor changed.
+muse::ByteArray playbackAudioSettingsToWrite();
+
+//! The mixer the page kept for a score it opens again (the engine holds one score at a time), in place of the file's.
+void playbackRestoreAudioSettings(const muse::ByteArray& json);
 
 //! "play" (MuseScore's play action: play, pause, or resume), "stop", "rewind", "seek" (value in seconds) and
 //! "tempo" (value is the multiplier: 1 is 100%). The toggles of PlaybackController, which need no audio: "loop",

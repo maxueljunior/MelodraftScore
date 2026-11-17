@@ -13,6 +13,9 @@
 //    with a value other than the default in every field.
 // 4. The playback settings (item L5c): what "Play repeats", the metronome and "Play chord symbols" change in what is
 //    sent, against what MuseScore's code makes of them.
+// 5. The mixer panel (item L5f): the audiosettings.json the engine writes (ProjectAudioSettings::write) against the
+//    files the desktop app saved, byte for byte, with what the desktop's own reading adds; each change the panel makes
+//    in what is sent; and a score saved with its mixer changed, opened again, sends the same.
 //   node tools/leve/check-playback.mjs
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -277,5 +280,123 @@ command('settings', DEFAULTS);
 if (!on || on.out.muted || off.out.muted !== true || off.out.forceMute !== true || JSON.stringify(on.notes) !== JSON.stringify(off.notes)) {
   fail(`chord symbols off: muted ${off?.out.muted}, force-muted ${off?.out.forceMute}`);
 } else console.log(`chord symbols: their track (${on.notes.length} notes) plays; off, the same notes, muted and force-muted`);
+
+// 5. Item L5f: the mixer panel and the audiosettings.json written with the score.
+// QJsonDocument::toJson, indented, for the files here: keys sorted, four spaces, an empty object or array on two lines,
+// numbers in their shortest form (JavaScript's and Qt's agree for these). Checked first against the desktop's files.
+const qtJson = (value, indent = 0) => {
+  const pad = ' '.repeat(4 * (indent + 1));
+  const end = ' '.repeat(4 * indent);
+  if (Array.isArray(value)) return `[\n${value.map((v) => pad + qtJson(v, indent + 1)).join(',\n')}${value.length ? '\n' : ''}${end}]`;
+  if (value && typeof value === 'object') {
+    const keys = Object.keys(value).sort();
+    return `{\n${keys.map((k) => `${pad}${JSON.stringify(k)}: ${qtJson(value[k], indent + 1)}`).join(',\n')}${keys.length ? '\n' : ''}${end}}`;
+  }
+  return JSON.stringify(value);
+};
+const writtenSettings = () => text(leve.call('leve_mixer_settings', 'number'));
+const mixerSet = (channel, field, value) => {
+  if (leve.call('leve_mixer_set', 'number', ['string', 'string', 'number'], [channel, field, value]) !== 1) fail(`the mixer has no ${channel}`);
+};
+const mixerState = () => JSON.parse(text(leve.call('leve_mixer', 'number')));
+for (const file of ['audio-midi/real-hide-on.mscz', 'audio-midi/real-hide-off.mscz', 'playback/mixer.mscz']) {
+  const original = strFromU8(unzipSync(readFileSync(join(root, 'tests/fixtures', file)))['audiosettings.json']);
+  if (`${qtJson(JSON.parse(original))}\n` !== original) {
+    fail(`${file}: the Qt text written here is not the file's`);
+    continue;
+  }
+  // What the desktop writes when it saves the file opened and not changed: NotationSoloMuteState::read keeps a mute
+  // and solo for every track of the file, and ProjectAudioSettings::read one for every aux channel, with or without
+  // "soloMuteState", and write writes them all.
+  const resaved = JSON.parse(original);
+  for (const entry of [...(resaved.aux ?? []), ...(resaved.tracks ?? [])]) entry.soloMuteState ??= { mute: false, solo: false };
+  leve.open(join(root, 'tests/fixtures', file));
+  const ours = writtenSettings();
+  const added = (resaved.aux ?? []).length + (resaved.tracks ?? []).length - (original.match(/"soloMuteState"/g) ?? []).length;
+  if (ours !== `${qtJson(resaved)}\n`) fail(`${file}: the audiosettings.json written is not the desktop's`);
+  else console.log(`mixer written: ${file} gives back its audiosettings.json byte for byte, with the ${added} mute and solo states the desktop's reading adds`);
+}
+
+// Each change of the panel, as MixerChannelItem makes it, in what is sent, and saved and opened again.
+leve.open(join(root, 'tests/fixtures/audio-midi/real-hide-off.mscz'));
+const before = dump();
+mixerSet('track:1:flute', 'volume', -7.5);
+mixerSet('track:2:violoncello', 'balance', -0.4);
+mixerSet('track:2:violoncello', 'send1', 0.55);
+mixerSet('track:2:violoncello', 'send0-on', 0);
+mixerSet('aux:0', 'volume', -3);
+mixerSet('aux:1', 'mute', 1);
+mixerSet('master', 'volume', -2);
+mixerSet('master', 'balance', 0.1);
+mixerSet('track:2:violoncello', 'solo', 1);
+const changed = dump();
+const trackOf = (d, instrument) => d.tracks.find((track) => track.instrument === instrument);
+const expectChange = [
+  ['flute volume', trackOf(changed, 'flute').out.volume, -7.5],
+  ['flute force-muted by the cello solo', [trackOf(changed, 'flute').out.muted, trackOf(changed, 'flute').out.forceMute], [true, true]],
+  ['cello pan', trackOf(changed, 'violoncello').out.balance, -0.4],
+  ['cello sends', trackOf(changed, 'violoncello').out.auxSends, [[0.3, false], [0.55, true]]],
+  ['cello solo', [trackOf(changed, 'violoncello').out.solo, trackOf(changed, 'violoncello').out.muted], [true, false]],
+  ['aux 1 volume', changed.aux[0].volume, -3],
+  ['aux 2 muted', changed.aux[1].muted, true],
+  ['master', [changed.master.volume, changed.master.balance], [-2, 0.1]],
+  ['what was not changed', [trackOf(changed, 'flute').in, trackOf(changed, 'flute').out.auxSends, changed.aux[0].fx], [trackOf(before, 'flute').in, trackOf(before, 'flute').out.auxSends, before.aux[0].fx]],
+];
+const wrongChange = expectChange.filter(([, got, want]) => rounded(got) !== rounded(want));
+for (const [name, got, want] of wrongChange) fail(`mixer panel: ${name}: ${rounded(got)}, should be ${rounded(want)}`);
+// Muting a soloed track takes its solo off (MixerChannelItem::setMuted); soloing a muted one unmutes it (setSolo).
+mixerSet('track:1:flute', 'mute', 1);
+mixerSet('track:1:flute', 'solo', 1);
+const fluteSoloed = mixerState().channels.find((c) => c.id === 'track:1:flute');
+mixerSet('track:1:flute', 'mute', 1);
+const fluteMuted = mixerState().channels.find((c) => c.id === 'track:1:flute');
+mixerSet('track:1:flute', 'mute', 0);
+if (!fluteSoloed.solo || fluteSoloed.muted || fluteMuted.solo || !fluteMuted.muted) fail(`mute and solo: soloed ${JSON.stringify(fluteSoloed)}, muted ${JSON.stringify(fluteMuted)}`);
+const settingsNow = JSON.parse(writtenSettings());
+const sentNow = dump();
+leve.call('leve_export', 'number', ['string', 'string', 'number', 'number'], ['/work/mixed.mscz', 'mscz', 0, 0]);
+const savedJson = strFromU8(unzipSync(leve.engine.FS.readFile('/work/mixed.mscz'))['audiosettings.json']);
+openBytes('mixed.mscz', leve.engine.FS.readFile('/work/mixed.mscz'));
+const reopened = dump();
+const strip = (d) => rounded({ master: d.master, aux: d.aux, tracks: d.tracks.map((track) => ({ in: track.in, out: track.out })) });
+if (!wrongChange.length && strip(reopened) === strip(sentNow) && savedJson === `${qtJson(settingsNow)}\n`) {
+  console.log(`mixer panel: volume, pan, sends, solo, an aux channel's volume and mute and the master's, each sent as changed; saved and opened again, the same is sent`);
+} else if (!wrongChange.length) fail('mixer panel: the score saved with its mixer changed and opened again sends something else');
+checkMixer('the score saved with its mixer changed, against its own audiosettings.json', JSON.parse(savedJson));
+
+// The page keeps a changed mixer when the engine opens another score, and gives it back (leve_mixer_restore).
+const kept = writtenSettings();
+leve.open(join(root, 'tests/fixtures/playback/tempo.mscz'));
+openBytes('real-hide-off.mscz', readFileSync(join(root, 'tests/fixtures/audio-midi/real-hide-off.mscz')));
+leve.call('leve_mixer_restore', null, ['string'], [kept]);
+if (strip(dump()) !== strip(sentNow)) fail('mixer kept by the page: opened again, something else is sent');
+else console.log('mixer kept by the page while another score is open: given back, the same is sent');
+
+// An imported score: no audiosettings.json until the mixer changes; then the change, saved and opened again. A track
+// changed before playing has no sound saved ("in"): it reads back with the default sound, as before.
+leve.open(join(root, 'tests/fixtures/playback/mixer.musicxml'));
+leve.call('leve_export', 'number', ['string', 'string', 'number', 'number'], ['/work/imported.mscz', 'mscz', 0, 0]);
+const untouched = unzipSync(leve.engine.FS.readFile('/work/imported.mscz'))['audiosettings.json'];
+mixerSet('track:1:flute', 'volume', -12);
+mixerSet('track:2:violoncello', 'mute', 1);
+leve.call('leve_export', 'number', ['string', 'string', 'number', 'number'], ['/work/imported.mscz', 'mscz', 0, 0]);
+const importedJson = JSON.parse(strFromU8(unzipSync(leve.engine.FS.readFile('/work/imported.mscz'))['audiosettings.json']));
+openBytes('imported.mscz', leve.engine.FS.readFile('/work/imported.mscz'));
+const importedSent = dump();
+if (untouched || trackOf(importedSent, 'flute').out.volume !== -12 || !trackOf(importedSent, 'violoncello').out.muted) {
+  fail(`imported score: ${untouched ? 'an audiosettings.json without a change' : 'the change did not come back'}`);
+} else console.log('imported score: no audiosettings.json until the mixer changes; the volume and the mute saved come back');
+checkMixer('the imported score saved with its mixer changed', importedJson);
+
+// The metronome's mute is the metronome (PlaybackController::setTrackSoloMuteState).
+leve.open(join(root, 'tests/fixtures/playback/metronome.mscz'));
+command('settings', DEFAULTS);
+mixerSet('track:999:metronome', 'mute', 0);
+const metronomeOn = JSON.parse(text(leve.call('leve_play_state', 'number'))).metronome;
+mixerSet('track:999:metronome', 'mute', 1);
+const metronomeOff = JSON.parse(text(leve.call('leve_play_state', 'number'))).metronome;
+command('settings', DEFAULTS);
+if (metronomeOn !== true || metronomeOff !== false) fail(`the metronome's mute: on ${metronomeOn}, off ${metronomeOff}`);
+else console.log("mixer panel: the metronome's mute switches the metronome on and off");
 
 process.exit(failed ? 1 : 0);

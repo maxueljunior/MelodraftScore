@@ -138,6 +138,10 @@ interface OpenScore {
   zoom: number;
   scroll: [number, number];
   thumbDone: boolean;
+  /** The mixer changed since the file was opened or saved: the engine's audiosettings.json for it is kept here when
+   *  the engine opens another score, and given back when this one opens again (the engine holds one at a time). */
+  mixerChanged?: boolean;
+  mixer?: string;
 }
 const scores: OpenScore[] = [];
 let current: OpenScore | null = null;
@@ -197,6 +201,7 @@ async function openFile(file: Blob, name: string, id: string, modified: number):
     const bytes = await file.arrayBuffer();
     const kept = bytes.slice(0);
     await ready;
+    if (inEngine?.mixerChanged && scores.includes(inEngine)) inEngine.mixer = (await engine.request('mixerSettings', {})) || undefined;
     const opened = await engine.request('open', { name, bytes }, [bytes]);
     const score: OpenScore = {
       id,
@@ -255,6 +260,17 @@ function makeThumb(score: OpenScore, page: HTMLCanvasElement): void {
   }, 'image/png');
 }
 
+/** Opens a tab's score in the engine again (it holds one score at a time). The mixer of the score it had open goes
+ *  with that score first, if it changed. */
+async function openInEngine(score: OpenScore): Promise<void> {
+  const before = inEngine;
+  if (before && before !== score && before.mixerChanged && scores.includes(before)) {
+    before.mixer = (await engine.request('mixerSettings', {})) || undefined;
+  }
+  await engine.request('open', { name: score.bytesName, bytes: score.bytes.slice(0), mixer: score.mixer });
+  inEngine = score;
+}
+
 /** Each switch waits for the one before; only the last one asked for is shown. */
 let switching: Promise<void> = Promise.resolve();
 let wanted: OpenScore | null = null;
@@ -265,8 +281,7 @@ function activate(score: OpenScore): Promise<void> {
     if (current && current !== score) current.scroll = [desk.scrollLeft, desk.scrollTop];
     if (inEngine !== score) {
       desk.dataset.state = 'opening';
-      await engine.request('open', { name: score.bytesName, bytes: score.bytes.slice(0) });
-      inEngine = score;
+      await openInEngine(score);
     }
     current = score;
     view.show(score.sizes, score.zoom);
@@ -281,6 +296,7 @@ function activate(score: OpenScore): Promise<void> {
     setArea('score');
     // The transport shows this score's tempo and position (the engine holds one score at a time).
     void engine.request('playState', {}).then(showPlay, () => {});
+    if (panel === 'mixer') void mixer?.refresh();
   });
   return switching.catch((error: unknown) => {
     tell(t('openFailed', score.name, error instanceof Error ? error.message : String(error)));
@@ -306,10 +322,7 @@ async function currentInEngine(): Promise<OpenScore> {
   await switching;
   const score = current;
   if (!score) throw new Error(t('noScoreOpen'));
-  if (inEngine !== score) {
-    await engine.request('open', { name: score.bytesName, bytes: score.bytes.slice(0) });
-    inEngine = score;
-  }
+  if (inEngine !== score) await openInEngine(score);
   return score;
 }
 
@@ -334,6 +347,8 @@ function formatTime(secs: number): string {
 }
 
 function showPlay(state: PlayState): void {
+  // The metronome's channel in the mixer shows whether it sounds.
+  if (panel === 'mixer' && (state.metronome !== lastPlay.metronome || state.countIn !== lastPlay.countIn)) void mixer?.refresh();
   lastPlay = state;
   const running = state.status === 'running';
   $('#loop').setAttribute('aria-pressed', String(!!state.loop));
@@ -490,6 +505,9 @@ function keep(score: OpenScore, name: string, bytes: Uint8Array, bytesName = nam
   score.title = titleOf(name);
   score.bytes = bytes.slice().buffer;
   score.bytesName = bytesName;
+  // The saved file has the mixer in it.
+  score.mixer = undefined;
+  score.mixerChanged = false;
   renderTabs();
   if (score === current) showTitle(score);
   if (bytesName === name) void putRecentFrom(score, new Blob([bytes.slice()]), Date.now());
@@ -837,10 +855,48 @@ const PANELS: Record<string, 'palettes' | 'layout' | 'properties' | 'selectionFi
 let panel: string | null = narrow.matches ? null : 'palettes';
 const panelEl = $('#panel');
 
+// The Mixer panel (mixer.ts) is downloaded when it first opens.
+let mixer: import('./mixer').Mixer | null = null;
+let mixerLoading: Promise<void> | null = null;
+const panelBody = $('#panel .p-body');
+const panelEmpty = $('#panel .p-body .empty');
+const panelMore = $<HTMLButtonElement>('#panel-more');
+function showMixer(): void {
+  const open = panel === 'mixer';
+  panelEmpty.hidden = open;
+  if (mixer) mixer.el.hidden = !open;
+  panelMore.setAttribute('aria-disabled', String(!open));
+  if (!open) return;
+  if (mixer) {
+    void mixer.refresh();
+    return;
+  }
+  mixerLoading ??= import('./mixer').then(({ Mixer }) => {
+    mixer = new Mixer({
+      engine,
+      ready: async () => {
+        if (!current) return false;
+        await currentInEngine();
+        return true;
+      },
+      changed: (play) => {
+        if (inEngine) inEngine.mixerChanged = true;
+        showPlay(play);
+        playSettings.metronome = !!play.metronome;
+        savePlaySettings();
+      },
+      tell,
+    });
+    panelBody.append(mixer.el);
+    showMixer();
+  });
+}
+
 function showPanel(): void {
   if (panel) app.dataset.panel = panel;
   else delete app.dataset.panel;
   panelEl.hidden = !panel;
+  showMixer();
   if (panel) {
     $('#panel-title').textContent = t(PANELS[panel]);
     panelEl.setAttribute('aria-label', t(PANELS[panel]));
@@ -876,6 +932,17 @@ panelEl.addEventListener('keydown', (event) => {
   $<HTMLButtonElement>('#panel-close').click();
   event.stopPropagation();
 });
+// "More options" of the panel: the Mixer's view menu; the other panels have none yet.
+panelMore.addEventListener(
+  'click',
+  (event) => {
+    if (panel === 'mixer' && mixer) return;
+    event.stopImmediatePropagation();
+    tell(t('notYetOf', t('panelOptions')));
+  },
+  true,
+);
+menuButton(panelMore, () => t('panelOptions'), () => mixer?.menu() ?? []);
 menuButton(
   $('#rail-more'),
   () => t('more'),

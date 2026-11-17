@@ -128,7 +128,8 @@ export type PlayCommand =
 export type EngineRequest =
   /** `log`: the engine's own log goes to the browser's console (the page's address ends in #log). */
   | { id: number; type: 'init'; base: string; log?: boolean }
-  | { id: number; type: 'open'; name: string; bytes: ArrayBuffer }
+  /** `mixer`: the score's audiosettings.json as the page kept it after the mixer changed (a tab that comes back). */
+  | { id: number; type: 'open'; name: string; bytes: ArrayBuffer; mixer?: string }
   | { id: number; type: 'page'; index: number }
   | { id: number; type: 'close' }
   | { id: number; type: 'stats' }
@@ -144,7 +145,13 @@ export type EngineRequest =
   | { id: number; type: 'playCommand'; command: PlayCommand; value?: number }
   /** The sounds the open score's tracks can ask the audio engine for (soundParts.ts). Needs no audio. */
   | { id: number; type: 'playSounds' }
-  | { id: number; type: 'playState' };
+  | { id: number; type: 'playState' }
+  /** The mixer panel's channels (leve_mixer). Needs no audio. */
+  | { id: number; type: 'mixer' }
+  /** A change made in the mixer panel (leve_mixer_set): the channel's id, the field and its value. */
+  | { id: number; type: 'mixerSet'; channel: string; field: MixerField; value: number }
+  /** The open score's audiosettings.json as it would be saved ('' when none would be), to keep for its tab. */
+  | { id: number; type: 'mixerSettings' };
 
 export type EngineResult = {
   init: { ready: true; audio: AudioFiles | null };
@@ -158,7 +165,36 @@ export type EngineResult = {
   playCommand: PlayState;
   playSounds: TrackSounds[];
   playState: PlayState;
+  mixer: MixerState;
+  mixerSet: { mixer: MixerState; play: PlayState };
+  mixerSettings: string;
 };
+
+/** A channel of the mixer (MixerChannelItem): a track of the score, an aux channel or the master output. `volume`
+ *  is in dB (-60 to 12), `balance` from -1 (left) to 1, `sends` the aux sends (amount from 0 to 1, on or off).
+ *  `forceMute`: muted because another track is soloed. */
+export interface MixerChannel {
+  id: string;
+  kind: 'instrument' | 'secondary' | 'chords' | 'metronome' | 'aux' | 'master';
+  /** The part's name (a secondary instrument's track name), for a track. */
+  name?: string;
+  /** An aux channel's number from 0, and the id of its one effect ("Muse Reverb"), if it has one. */
+  index?: number;
+  effect?: string;
+  volume: number;
+  balance: number;
+  muted: boolean;
+  solo: boolean;
+  forceMute: boolean;
+  sends: [amount: number, active: boolean][];
+}
+
+export interface MixerState {
+  channels: MixerChannel[];
+}
+
+/** "send0" and "send1" are an aux send's amount; "send0-on" and "send1-on" switch it. */
+export type MixerField = 'volume' | 'balance' | 'mute' | 'solo' | `send${number}` | `send${number}-on`;
 
 /** Sent by the worker without a request, when the playback state changes (at most once per screen frame). */
 export interface PlayEvent {

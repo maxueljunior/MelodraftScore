@@ -1,0 +1,177 @@
+/* The Mixer panel (mixer.ts), downloaded with it when the panel first opens. The tokens are style.css's. */
+.mx {
+  display: flex;
+  flex-direction: column;
+}
+.mx-ch {
+  padding: 6px 0 10px;
+  border-bottom: 1px solid var(--rule);
+}
+.mx-ch[data-kind='master'] {
+  border-top: 2px solid var(--ink);
+  border-bottom: 0;
+  margin-top: 8px;
+}
+.mx-top {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--hit);
+}
+.mx-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 750;
+  font-variation-settings: 'wdth' 90;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mx-ch[data-kind='secondary'] .mx-name,
+.mx-ch[data-kind='chords'] .mx-name,
+.mx-ch[data-kind='metronome'] .mx-name,
+.mx-ch[data-kind='aux'] .mx-name {
+  font-weight: 600;
+}
+.mx-ch.muted .mx-name {
+  color: var(--ink-soft);
+}
+/* Mute pressed in ink, solo pressed in teal: the two states read apart at a glance. */
+.mx-solo[aria-pressed='true'] {
+  background: var(--teal);
+  color: var(--on-teal);
+}
+.mx-t:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.mx-t:disabled:hover {
+  background: none;
+  color: inherit;
+}
+.mx-t:disabled[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--card);
+}
+.mx-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 58px;
+  align-items: center;
+  column-gap: 8px;
+  min-height: calc(var(--hit) - 4px);
+}
+.mx-send {
+  grid-template-columns: 64px 20px minmax(0, 1fr) 58px;
+}
+.mx-l {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-variation-settings: 'wdth' 110;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mx-v {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.mx-on {
+  min-width: 0;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1.5px solid var(--ink);
+  position: relative;
+}
+.mx-on::before {
+  content: '';
+  position: absolute;
+  inset: -12px;
+}
+.mx-on[aria-pressed='true'] {
+  background: var(--ink);
+  box-shadow: inset 0 0 0 3px var(--card);
+}
+.mx-on:hover {
+  background: var(--rule);
+}
+.mx-on[aria-pressed='true']:hover {
+  background: var(--ink-soft);
+}
+.mx-send.off .mx-r,
+.mx-send.off .mx-v {
+  opacity: 0.45;
+}
+/* The sliders: a 4px track, teal over the part the value covers (from the left, or from the middle for pan), and a
+   square cap like a fader's. */
+.mx-r {
+  --a: 0%;
+  --b: 0%;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: calc(var(--hit) - 4px);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.mx-r::-webkit-slider-runnable-track {
+  height: 4px;
+  background: linear-gradient(to right, var(--rule) var(--a), var(--teal) var(--a), var(--teal) var(--b), var(--rule) var(--b));
+}
+.mx-r::-moz-range-track {
+  height: 4px;
+  background: linear-gradient(to right, var(--rule) var(--a), var(--teal) var(--a), var(--teal) var(--b), var(--rule) var(--b));
+}
+.mx-r::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 10px;
+  height: 20px;
+  margin-top: -8px;
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+}
+.mx-r::-moz-range-thumb {
+  width: 6px;
+  height: 16px;
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+}
+.mx-r:hover::-webkit-slider-thumb,
+.mx-r:active::-webkit-slider-thumb {
+  background: var(--ink);
+}
+.mx-r:hover::-moz-range-thumb,
+.mx-r:active::-moz-range-thumb {
+  background: var(--ink);
+}
+.mx-r:focus-visible {
+  outline-offset: 0;
+}
+@media (max-width: 1100px), (pointer: coarse) {
+  .mx-r::-webkit-slider-thumb {
+    width: 14px;
+    height: 28px;
+    margin-top: -12px;
+  }
+  .mx-r::-moz-range-thumb {
+    width: 10px;
+    height: 24px;
+  }
+  .mx-name {
+    font-size: 15px;
+  }
+}
+.mx-ch.muted .mx-r {
+  --teal: var(--ink-soft);
+}

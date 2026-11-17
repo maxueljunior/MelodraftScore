@@ -549,6 +549,79 @@ test.describe('light version', () => {
     return page.getByRole('menuitemcheckbox', { name });
   };
 
+  // Item L5f: the Mixer panel. The changes reach the sound while it plays, and are saved with the score.
+  test('the Mixer panel: mute and volume change the sound at once, and are saved with the score', async ({ browser }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    // The desktop's file with the Flute hidden but sounding: Flute and Cello both play.
+    await openShort(page, 'tests/fixtures/audio-midi/real-hide-off.mscz');
+    // The panel, from the rail; downloaded only now, and it needs no sound.
+    expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /mixer/.test(r.name)))).toBe(false);
+    await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
+    const panel = page.getByRole('complementary', { name: 'Mixer' });
+    const flute = panel.getByRole('region', { name: 'Flute' });
+    const cello = panel.getByRole('region', { name: 'Violoncello' });
+    await expect(flute).toBeVisible();
+    await expect(panel.getByRole('region', { name: 'Metrônomo' })).toBeVisible();
+    await expect(panel.getByRole('region', { name: 'Master' })).toBeVisible();
+    // Aux channels are hidden by default, as in MuseScore; the reverb send is shown.
+    await expect(panel.getByRole('region', { name: 'Aux 1' })).toHaveCount(0);
+    const fluteVolume = flute.getByRole('slider', { name: 'Flute Volume' });
+    await expect(fluteVolume).toHaveAttribute('aria-valuetext', '0,0 dB');
+    await expect(flute.getByRole('slider', { name: 'Flute Reverb' })).toHaveAttribute('aria-valuetext', '30%');
+    expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /\/(audio|sound)\//.test(r.name)))).toBe(false);
+
+    // In a loop, so it plays all along.
+    await page.getByRole('button', { name: 'Repetir a reprodução' }).click();
+    await playAndWait(page);
+    expect(await loudestOver(page, 1500)).toBeGreaterThan(0.005);
+    // Mute both, while it plays: silence.
+    await cello.getByRole('button', { name: 'Violoncello Mudo' }).click();
+    await flute.getByRole('button', { name: 'Flute Mudo' }).click();
+    await expect(flute.getByRole('button', { name: 'Flute Mudo' })).toHaveAttribute('aria-pressed', 'true');
+    // What was already made and the reverb's tail go out first (about a second).
+    await page.waitForTimeout(1500);
+    expect(await loudestOver(page, 1500)).toBeLessThan(0.0005);
+    // The Flute back, at the bottom of its fader (-60 dB, Home on the keyboard): almost nothing.
+    await flute.getByRole('button', { name: 'Flute Mudo' }).click();
+    await page.waitForTimeout(1500);
+    const fluteAlone = await loudestOver(page, 1500);
+    expect(fluteAlone).toBeGreaterThan(0.002);
+    await fluteVolume.focus();
+    await page.keyboard.press('Home');
+    await expect(fluteVolume).toHaveAttribute('aria-valuetext', '−60,0 dB');
+    await page.waitForTimeout(1500);
+    expect(await loudestOver(page, 1500)).toBeLessThan(fluteAlone / 100);
+    // Two arrows up: a whole dB each, as MuseScore's fader.
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+    await expect(fluteVolume).toHaveAttribute('aria-valuetext', '−58,0 dB');
+    await page.getByRole('button', { name: 'Pausar' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'paused');
+
+    // Saved and opened again: the volume and the mute come back.
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const saved = readFileSync(await download.path());
+    const settings = JSON.parse(strFromU8(unzipSync(saved)['audiosettings.json']));
+    const track = (id: string) => settings.tracks.find((t: { instrumentId: string }) => t.instrumentId === id);
+    expect(track('flute').out.volumeDb).toBe(-58);
+    expect(track('violoncello').soloMuteState).toEqual({ mute: true, solo: false });
+    await openShort(page, { name: 'saved.mscz', mimeType: 'application/octet-stream', buffer: saved });
+    await expect(panel.getByRole('slider', { name: 'Flute Volume' })).toHaveAttribute('aria-valuetext', '−58,0 dB');
+    await expect(panel.getByRole('button', { name: 'Violoncello Mudo' })).toHaveAttribute('aria-pressed', 'true');
+    // The tab of the first score keeps its changed mixer while the engine has the other open.
+    await page.getByRole('tab', { name: 'real-hide-off' }).click();
+    await expect(panel.getByRole('slider', { name: 'Flute Volume' })).toHaveAttribute('aria-valuetext', '−58,0 dB');
+    await context.close();
+  });
+
   test('the loop: its markers over the score, and the playback goes back to its start', async ({ page }) => {
     test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);

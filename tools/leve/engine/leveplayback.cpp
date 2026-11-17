@@ -5,7 +5,9 @@
  */
 #include "leveplayback.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <map>
 #include <memory>
 #include <optional>
@@ -209,6 +211,9 @@ AudioOutputParams makeReverbOutputParams()
 
 //! The mixer of the open score (its audiosettings.json), set by leve_open: playbackSetAudioSettings.
 std::shared_ptr<leve::LeveAudioSettings> s_audioSettings;
+//! Whether the open score's audiosettings.json is written when it is saved (playbackAudioSettingsToWrite): it had
+//! one, or the mixer changed something
+bool s_writeAudioSettings = false;
 
 leve::LeveAudioSettings& audioSettings()
 {
@@ -287,11 +292,13 @@ AudioParams trackParamsToAdd(const PlaybackModel& model, const leve::LeveAudioSe
 
 //! PlaybackController::updateSoloMuteStates, without a range selection (there is no selection yet): the
 //! output parameters each added track gets once it is in the audio engine.
+//! `existingTrackIdSet` is the model's (PlaybackModel::existingTrackIdSet); the mixer, before the model is made,
+//! gives the same tracks from the score's parts (scoreTrackIds).
 std::map<InstrumentTrackId, AudioOutputParams> soloMuteOutputParams(const PlaybackModel& model,
                                                                     const leve::LeveAudioSettings& settings,
-                                                                    const std::set<InstrumentTrackId>& addedTracks)
+                                                                    const std::set<InstrumentTrackId>& addedTracks,
+                                                                    const InstrumentTrackIdSet& existingTrackIdSet)
 {
-    const InstrumentTrackIdSet existingTrackIdSet = model.existingTrackIdSet();
     bool hasSolo = false;
 
     for (const InstrumentTrackId& instrumentTrackId : existingTrackIdSet) {
@@ -800,7 +807,7 @@ private:
             added.insert(pair.first);
         }
 
-        for (auto& [instrumentTrackId, params] : soloMuteOutputParams(*m_model, audioSettings(), added)) {
+        for (auto& [instrumentTrackId, params] : soloMuteOutputParams(*m_model, audioSettings(), added, m_model->existingTrackIdSet())) {
             m_playback->setOutputParams(m_currentSequenceId, m_instrumentTrackIdMap.at(instrumentTrackId), std::move(params));
         }
 
@@ -811,6 +818,51 @@ private:
         }
     }
 
+public:
+    //! What the mixer panel changed goes to the audio engine, as MixerPanelModel sends it (playback()->setOutputParams,
+    //! setMasterOutputParams): the changed track with its mute and solo as updateSoloMuteStates gives them (the
+    //! metronome as trackOutputParams gives it), an aux channel with its mute, the master output. A track not in
+    //! the audio engine yet gets it when it is added (doAddTrack).
+    void mixerTrackChanged(const InstrumentTrackId& instrumentTrackId)
+    {
+        auto it = m_instrumentTrackIdMap.find(instrumentTrackId);
+        if (it == m_instrumentTrackIdMap.end() || !m_model) {
+            return;
+        }
+        if (instrumentTrackId == m_model->metronomeTrackId()) {
+            m_playback->setOutputParams(m_currentSequenceId, it->second, trackOutputParams(*m_model, audioSettings(), instrumentTrackId));
+            return;
+        }
+        auto params = soloMuteOutputParams(*m_model, audioSettings(), { instrumentTrackId }, m_model->existingTrackIdSet());
+        auto found = params.find(instrumentTrackId);
+        if (found != params.end()) {
+            m_playback->setOutputParams(m_currentSequenceId, it->second, std::move(found->second));
+        }
+    }
+
+    void mixerSoloMuteChanged()
+    {
+        if (m_model && m_currentSequenceId != -1) {
+            updateSoloMuteStates();
+        }
+    }
+
+    void mixerAuxChanged(aux_channel_idx_t index)
+    {
+        auto it = m_auxTrackIdMap.find(index);
+        if (it != m_auxTrackIdMap.end()) {
+            m_playback->setOutputParams(m_currentSequenceId, it->second, audioSettings().auxOutputParams(index));
+        }
+    }
+
+    void mixerMasterChanged()
+    {
+        if (m_currentSequenceId != -1) {
+            m_playback->setMasterOutputParams(audioSettings().masterAudioOutputParams());
+        }
+    }
+
+private:
     //! PlaybackController::setupSequencePlayer
     void setupSequencePlayer()
     {
@@ -1260,8 +1312,15 @@ LevePlayback* s_playback = nullptr;
 
 std::string jsonString(const std::string& text)
 {
+    static const char* hex = "0123456789abcdef";
     std::string result = "\"";
     for (const char c : text) {
+        if (static_cast<unsigned char>(c) < 0x20) {
+            result += "\\u00";
+            result += hex[(c >> 4) & 0xf];
+            result += hex[c & 0xf];
+            continue;
+        }
         if (c == '"' || c == '\\') {
             result += '\\';
         }
@@ -1315,8 +1374,10 @@ std::string outputParamsJson(const AudioOutputParams& out)
 void leve::playbackSetAudioSettings(const ByteArray& json, const SettingsCompat* compat)
 {
     s_audioSettings = std::make_shared<LeveAudioSettings>();
-    if (!s_audioSettings->read(json) && compat) {
+    s_writeAudioSettings = s_audioSettings->read(json);
+    if (!s_writeAudioSettings && compat) {
         s_audioSettings->applyCompat(*compat);
+        s_writeAudioSettings = !compat->audioSettings.empty();
     }
 }
 
@@ -1437,6 +1498,291 @@ void leve::playbackCommand(MasterScore* score, const std::string& command, doubl
     }
 }
 
+//! The tracks of the score in the order of the desktop's mixer (MixerPanelModel::loadItems): each part's instruments
+//! (Part::instrumentTrackIdList), the chord symbols of the parts that have them, then the metronome. They are
+//! PlaybackModel's tracks (updateSetupData) that have playback data (doAddTrack adds no other), made from the parts
+//! as playbackSounds does, without the playback events.
+struct MixerTrack {
+    InstrumentTrackId id;
+    std::string kind; //! "instrument", "secondary", "chords" or "metronome"
+    std::string name; //! the part's name; a secondary instrument's track name
+};
+
+static std::vector<MixerTrack> scoreTrackIds(const MasterScore* score, InstrumentTrackIdSet* all)
+{
+    PlaybackModel model(nullptr);
+    PlaybackSetupDataResolver resolver;
+    std::vector<MixerTrack> tracks;
+    std::vector<MixerTrack> chords;
+    for (const Part* part : score->parts()) {
+        const String primary = part->instrument()->id();
+        for (const InstrumentTrackId& trackId : part->instrumentTrackIdList()) {
+            const Instrument* instrument = part->instrumentById(trackId.instrumentId);
+            if (!trackId.isValid() || !instrument) {
+                continue;
+            }
+            all->insert(trackId);
+            mpe::PlaybackSetupData setupData;
+            resolver.resolveSetupData(instrument, setupData);
+            if (!setupData.isValid()) {
+                continue;
+            }
+            const bool isPrimary = trackId.instrumentId == primary;
+            tracks.push_back({ trackId, isPrimary ? "instrument" : "secondary",
+                               (isPrimary ? part->partName() : instrument->trackName()).toStdString() });
+        }
+        if (part->hasChordSymbol()) {
+            const InstrumentTrackId trackId = model.chordSymbolsTrackId(part->id());
+            all->insert(trackId);
+            mpe::PlaybackSetupData setupData;
+            resolver.resolveChordSymbolsSetupData(part->instrument(), setupData);
+            if (setupData.isValid()) {
+                chords.push_back({ trackId, "chords", part->partName().toStdString() });
+            }
+        }
+    }
+    tracks.insert(tracks.end(), chords.begin(), chords.end());
+    all->insert(model.metronomeTrackId());
+    tracks.push_back({ model.metronomeTrackId(), "metronome", "" });
+    return tracks;
+}
+
+//! What a channel of the mixer shows (MixerChannelItem: loadOutputParams, loadSoloMuteState): the parameters the
+//! track has, or is added to the audio engine with (trackParamsToAdd), with its mute and solo as
+//! updateSoloMuteStates gives them; the metronome's mute is whether it sounds (trackOutputParams).
+static AudioOutputParams mixerTrackOutput(const PlaybackModel& model, const InstrumentTrackIdSet& all, const InstrumentTrackId& id)
+{
+    AudioOutputParams out = trackParamsToAdd(model, audioSettings(), id).out;
+    if (id == model.metronomeTrackId()) {
+        return out;
+    }
+    auto params = soloMuteOutputParams(model, audioSettings(), { id }, all);
+    auto found = params.find(id);
+    if (found != params.end()) {
+        out.solo = found->second.solo;
+        out.muted = found->second.muted;
+        out.forceMute = found->second.forceMute;
+    }
+    return out;
+}
+
+//! An aux channel as the mixer shows it: what it is added with (auxParamsToAdd), with its mute
+static AudioOutputParams mixerAuxOutput(aux_channel_idx_t index)
+{
+    AudioOutputParams out = auxParamsToAdd(audioSettings(), index);
+    out.muted = audioSettings().auxSoloMuteState(index).mute;
+    return out;
+}
+
+static std::string mixerParamsJson(const AudioOutputParams& out)
+{
+    std::string json = "\"volume\": " + std::to_string(out.volume.raw()) + ", \"balance\": " + std::to_string(out.balance)
+                       + ", \"muted\": " + (out.muted ? "true" : "false") + ", \"solo\": " + (out.solo ? "true" : "false")
+                       + ", \"forceMute\": " + (out.forceMute ? "true" : "false") + ", \"sends\": [";
+    bool first = true;
+    for (const AuxSendParams& send : out.auxSends) {
+        json += std::string(first ? "" : ", ") + "[" + std::to_string(send.signalAmount) + ", " + (send.active ? "true" : "false") + "]";
+        first = false;
+    }
+    return json + "]";
+}
+
+std::string leve::playbackMixer(MasterScore* score)
+{
+    if (!score) {
+        return "{\"channels\": []}";
+    }
+    PlaybackModel model(nullptr);
+    InstrumentTrackIdSet all;
+    const std::vector<MixerTrack> tracks = scoreTrackIds(score, &all);
+
+    std::string json = "{\"channels\": [";
+    bool first = true;
+    for (const MixerTrack& track : tracks) {
+        json += first ? "" : ", ";
+        first = false;
+        json += "{\"id\": " + jsonString("track:" + track.id.partId.toStdString() + ":" + track.id.instrumentId.toStdString())
+                + ", \"kind\": \"" + track.kind + "\", \"name\": " + jsonString(track.name) + ", "
+                + mixerParamsJson(mixerTrackOutput(model, all, track.id)) + "}";
+    }
+    for (aux_channel_idx_t idx = 0; idx < AUX_CHANNEL_NUM; ++idx) {
+        //! PlaybackController::resolveAuxTrackTitle: the name of its one effect ("Reverb" for Muse Reverb), for the sends
+        const AudioOutputParams out = mixerAuxOutput(idx);
+        std::string effect;
+        if (out.fxChain.size() == 1) {
+            effect = out.fxChain.cbegin()->second.resourceMeta.id;
+        }
+        json += ", {\"id\": \"aux:" + std::to_string(idx) + "\", \"kind\": \"aux\", \"index\": " + std::to_string(idx)
+                + ", \"effect\": " + jsonString(effect) + ", " + mixerParamsJson(out) + "}";
+    }
+    json += ", {\"id\": \"master\", \"kind\": \"master\", " + mixerParamsJson(audioSettings().masterAudioOutputParams()) + "}";
+    return json + "]}";
+}
+
+//! MixerChannelItem::setSolo and setMuted (each change of the pair goes out as it is made), then
+//! PlaybackController::setTrackSoloMuteState: the metronome's mute switches the metronome (toggleMetronome) when it
+//! asks for what the metronome is not; another track's goes to the score's (NotationSoloMuteState), and the tracks
+//! in the audio engine get it (updateSoloMuteStates).
+static void mixerSoloMute(MasterScore* score, const PlaybackModel& model, const InstrumentTrackIdSet& all,
+                          const InstrumentTrackId& id, bool isSolo, bool value)
+{
+    const AudioOutputParams shown = mixerTrackOutput(model, all, id);
+    leve::LeveAudioSettings::SoloMuteState state { shown.muted, shown.solo };
+
+    auto setTrackSoloMuteState = [&](const leve::LeveAudioSettings::SoloMuteState& s) {
+        if (id == model.metronomeTrackId()) {
+            if (s.mute != s_settings.metronome) {
+                return;
+            }
+            settingsCommand(score, "metronome", 0);
+            return;
+        }
+        audioSettings().setTrackSoloMuteState(id, s);
+    };
+
+    if (isSolo) {
+        if (state.solo == value) {
+            return;
+        }
+        state.solo = value;
+        setTrackSoloMuteState(state);
+        if (value && state.mute) {
+            state.mute = false;
+            setTrackSoloMuteState(state);
+        }
+    } else {
+        if (state.mute == value) {
+            return;
+        }
+        state.mute = value;
+        setTrackSoloMuteState(state);
+        if (value && state.solo) {
+            state.solo = false;
+            setTrackSoloMuteState(state);
+        }
+    }
+    if (s_playback && s_playback->hasScore(score)) {
+        s_playback->mixerSoloMuteChanged();
+    }
+}
+
+//! The rest of a channel's parameters: MixerChannelItem::setVolumeLevel, setBalance (the knob's -100 to 100 over 100),
+//! and AuxSendItem's isActive and audioSignalPercentage (the percentage over 100), each sent whole as the item's
+//! output parameters; PlaybackController keeps what the audio engine applied as the score's (ProjectAudioSettings).
+static void mixerOutput(AudioOutputParams& out, const std::string& field, double value)
+{
+    if (field == "volume") {
+        out.volume = static_cast<float>(value);
+    } else if (field == "balance") {
+        out.balance = static_cast<float>(std::round(value * 100.0) / 100.0);
+    } else if (field.rfind("send", 0) == 0 && field.size() >= 5) {
+        //! "send<index>" (0 to 1) and "send<index>-on" (1 or 0)
+        const size_t index = static_cast<size_t>(field[4] - '0');
+        if (index < out.auxSends.size()) {
+            if (field.find("-on") != std::string::npos) {
+                out.auxSends[index].active = value != 0.0;
+            } else {
+                out.auxSends[index].signalAmount = static_cast<float>(std::round(value * 100.0) / 100.0);
+            }
+        }
+    }
+}
+
+bool leve::playbackMixerSet(MasterScore* score, const std::string& channel, const std::string& field, double value)
+{
+    if (!score) {
+        return false;
+    }
+    LevePlayback* live = s_playback && s_playback->hasScore(score) ? s_playback : nullptr;
+    s_writeAudioSettings = true;
+
+    if (channel == "master") {
+        AudioOutputParams out = audioSettings().masterAudioOutputParams();
+        mixerOutput(out, field, value);
+        audioSettings().setMasterAudioOutputParams(out);
+        if (live) {
+            live->mixerMasterChanged();
+        }
+        leve_play_changed();
+        return true;
+    }
+
+    if (channel.rfind("aux:", 0) == 0) {
+        const aux_channel_idx_t index = static_cast<aux_channel_idx_t>(std::atoi(channel.c_str() + 4));
+        if (index >= AUX_CHANNEL_NUM) {
+            return false;
+        }
+        if (field == "mute") {
+            //! MixerPanelModel: an aux channel's mute goes to ProjectAudioSettings::setAuxSoloMuteState, and
+            //! PlaybackController::updateAuxMuteStates sends it
+            audioSettings().setAuxSoloMuteState(index, { value != 0.0, false });
+        } else if (field != "solo") {
+            AudioOutputParams out = mixerAuxOutput(index);
+            mixerOutput(out, field, value);
+            audioSettings().setAuxOutputParams(index, out);
+        }
+        audioSettings().setAuxOutputParams(index, mixerAuxOutput(index));
+        if (live) {
+            live->mixerAuxChanged(index);
+        }
+        leve_play_changed();
+        return true;
+    }
+
+    if (channel.rfind("track:", 0) != 0) {
+        return false;
+    }
+    const size_t colon = channel.find(':', 6);
+    if (colon == std::string::npos) {
+        return false;
+    }
+    const InstrumentTrackId id { ID(static_cast<uint64_t>(std::strtoull(channel.substr(6, colon - 6).c_str(), nullptr, 10))),
+                                 String::fromStdString(channel.substr(colon + 1)) };
+
+    PlaybackModel model(nullptr);
+    InstrumentTrackIdSet all;
+    const std::vector<MixerTrack> tracks = scoreTrackIds(score, &all);
+    if (std::none_of(tracks.begin(), tracks.end(), [&id](const MixerTrack& t) { return t.id == id; })) {
+        return false;
+    }
+
+    if (field == "mute" || field == "solo") {
+        mixerSoloMute(score, model, all, id, field == "solo", value != 0.0);
+        leve_play_changed();
+        return true;
+    }
+
+    //! The parameters kept are the ones the track is added with (the audio engine applies them as they are sent)
+    AudioOutputParams out = trackParamsToAdd(model, audioSettings(), id).out;
+    mixerOutput(out, field, value);
+    audioSettings().setTrackOutputParams(id, out);
+    if (live) {
+        live->mixerTrackChanged(id);
+    }
+    leve_play_changed();
+    return true;
+}
+
+ByteArray leve::playbackAudioSettingsToWrite()
+{
+    //! A score imported from another format that never played and whose mixer was never changed has none (the
+    //! desktop makes them from the instruments; MuseScore makes them again when it opens the file).
+    if (!s_writeAudioSettings && !audioSettings().hasAnyAudioSettings()) {
+        return ByteArray();
+    }
+    return audioSettings().write();
+}
+
+void leve::playbackRestoreAudioSettings(const ByteArray& json)
+{
+    if (json.empty()) {
+        return;
+    }
+    s_audioSettings = std::make_shared<LeveAudioSettings>();
+    s_audioSettings->read(json);
+    s_writeAudioSettings = true;
+}
+
 void leve::playbackPump()
 {
     //! A delivered call can queue another (a promise resolved inside a promise), so a few rounds.
@@ -1482,7 +1828,7 @@ std::string leve::playbackDump(MasterScore* score)
         sent.emplace(trackId, std::move(params));
         added.insert(trackId);
     }
-    for (auto& [trackId, out] : soloMuteOutputParams(model, settings, added)) {
+    for (auto& [trackId, out] : soloMuteOutputParams(model, settings, added, model.existingTrackIdSet())) {
         sent[trackId].out = std::move(out);
     }
 

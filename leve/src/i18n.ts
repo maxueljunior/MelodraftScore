@@ -129,6 +129,22 @@ const en = {
   copySuffix: 'copy',
   chooseFolder: 'Choose folder…',
   chooseFolderAsk: 'Choose the folder where the score’s folder, %1, goes.',
+  // The mixer panel (mixer.ts): MuseScore's own words (the "playback" context of its translation).
+  mxMute: 'Mute',
+  mxSolo: 'Solo',
+  mxVolume: 'Volume',
+  mxPan: 'Pan',
+  mxAuxSends: 'Aux sends',
+  mxMaster: 'Master',
+  mxMetronome: 'Metronome',
+  mxChords: 'Chords',
+  mxReverb: 'Reverb',
+  mxAux: 'Aux %1',
+  mxAuxSendShow: 'Aux send %1',
+  mxAuxChannelShow: 'Aux channel %1',
+  mxSendOn: '%1: send on',
+  mxNoScore: 'Open a score to see its mixer.',
+  mxFailed: 'The mixer did not change: %1',
 };
 type Key = keyof typeof en;
 
@@ -252,7 +268,21 @@ const pt: Record<Key, string> = {
   museScoreFolder: 'Pasta do MuseScore não comprimida (experimental)',
   copySuffix: 'copiar',
   chooseFolder: 'Escolher pasta…',
-  chooseFolderAsk: 'Escolha a pasta onde fica a pasta da partitura, %1.',
+  chooseFolderAsk: 'Escolha a pasta onde fica a pasta da partitura, %1.',  mxMute: 'Mudo',
+  mxSolo: 'Solo',
+  mxVolume: 'Volume',
+  mxPan: 'Pan',
+  mxAuxSends: 'Envios auxiliares',
+  mxMaster: 'Master',
+  mxMetronome: 'Metrônomo',
+  mxChords: 'Acordes',
+  mxReverb: 'Reverb',
+  mxAux: 'Aux %1',
+  mxAuxSendShow: 'Aux send %1',
+  mxAuxChannelShow: 'Aux channel %1',
+  mxSendOn: '%1: envio ligado',
+  mxNoScore: 'Abra uma partitura para ver o mixer dela.',
+  mxFailed: 'O mixer não mudou: %1',
 };
 
 const MESSAGES: Record<Lang, Record<Key, string>> = { en, pt };

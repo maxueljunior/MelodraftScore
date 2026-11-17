@@ -17,6 +17,7 @@ import {
   type EngineResponse,
   type EngineResult,
   type EngineStats,
+  type MixerState,
   type OpenedScore,
   type PageFont,
   type PlayCommand,
@@ -216,7 +217,7 @@ function wantedFiles(file: string): string[] {
   }
 }
 
-async function openScore(name: string, bytes: ArrayBuffer): Promise<OpenedScore> {
+async function openScore(name: string, bytes: ArrayBuffer, mixer?: string): Promise<OpenedScore> {
   if (!engine) throw new Error('the engine has not started');
   close();
   const suffix = suffixOf(name);
@@ -236,6 +237,8 @@ async function openScore(name: string, bytes: ArrayBuffer): Promise<OpenedScore>
   const status = engine.ccall('leve_open', 'number', ['string'], [file]);
   if (status === -1) throw new Error(`.${suffix} files do not open yet`);
   if (status !== 1) throw new Error(`could not open ${name}`);
+  // The mixer changed while the score was open before: it comes back in place of the file's.
+  if (mixer) engine.ccall('leve_mixer_restore', null, ['string'], [mixer]);
   const pageCount = engine.ccall('leve_page_count', 'number');
   opened = { file, pageCount, firstPage: null };
   if (pageCount === 0) return { pageCount, pageSizes: [] };
@@ -380,6 +383,10 @@ function playCommand(command: PlayCommand, value = 0): PlayState {
   return playState();
 }
 
+function mixerState(): MixerState {
+  return JSON.parse(text(engine!.ccall('leve_mixer', 'number')) ?? '{"channels":[]}') as MixerState;
+}
+
 function stats(): EngineStats {
   return {
     wasmHeapBytes: engine?.HEAPU8.length ?? 0,
@@ -407,7 +414,7 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: await init(data.base, data.log) });
         break;
       case 'open':
-        reply({ id: data.id, ok: true, result: await openScore(data.name, data.bytes) });
+        reply({ id: data.id, ok: true, result: await openScore(data.name, data.bytes, data.mixer) });
         break;
       case 'page': {
         const { result, transfer } = drawPage(data.index);
@@ -444,6 +451,21 @@ async function handle(data: EngineRequest): Promise<void> {
       case 'playState':
         if (!engine) throw new Error('the engine has not started');
         reply({ id: data.id, ok: true, result: playState() });
+        break;
+      case 'mixer':
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({ id: data.id, ok: true, result: mixerState() });
+        break;
+      case 'mixerSet':
+        if (!engine || !opened) throw new Error('no score is open');
+        if (engine.ccall('leve_mixer_set', 'number', ['string', 'string', 'number'], [data.channel, data.field, data.value]) !== 1) {
+          throw new Error(`the score has no channel ${data.channel}`);
+        }
+        reply({ id: data.id, ok: true, result: { mixer: mixerState(), play: playState() } });
+        break;
+      case 'mixerSettings':
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({ id: data.id, ok: true, result: text(engine.ccall('leve_mixer_settings', 'number')) ?? '' });
         break;
     }
   } catch (error) {

@@ -8,11 +8,13 @@
  * channels and the master output) and NotationSoloMuteState (src/notation/internal/notationsolomutestate.cpp: the
  * mute and solo of each track). Here they are one class that reads the same file field by field, with
  * MuseScore's JSON reader (muse::JsonDocument) in place of Qt's. A field that is missing gets what Qt gives in the
- * desktop app (0, false, an empty text), as written next to each one.
+ * desktop app (0, false, an empty text), as written next to each one. The same class writes the file back
+ * (ProjectAudioSettings::write), in the text Qt's QJsonDocument::toJson writes.
  */
 #pragma once
 
 #include <map>
+#include <vector>
 
 #include "global/types/bytearray.h"
 
@@ -39,12 +41,19 @@ public:
 
     bool hasAnyAudioSettings() const;
 
+    //! ProjectAudioSettings::write, with NotationSoloMuteState of the master notation for the tracks' mute and solo,
+    //! as the desktop's NotationProject::writeProject calls it. The tracks are written in the order they were read
+    //! and then in the order they came (the desktop's map has no order of its own: see writeTrackIds).
+    muse::ByteArray write() const;
+
     const muse::audio::AudioOutputParams& masterAudioOutputParams() const { return m_masterOutputParams; }
+    void setMasterAudioOutputParams(const muse::audio::AudioOutputParams& params) { m_masterOutputParams = params; }
 
     bool containsAuxOutputParams(muse::audio::aux_channel_idx_t index) const;
     const muse::audio::AudioOutputParams& auxOutputParams(muse::audio::aux_channel_idx_t index) const;
     void setAuxOutputParams(muse::audio::aux_channel_idx_t index, const muse::audio::AudioOutputParams& params);
     const SoloMuteState& auxSoloMuteState(muse::audio::aux_channel_idx_t index) const;
+    void setAuxSoloMuteState(muse::audio::aux_channel_idx_t index, const SoloMuteState& state);
 
     const muse::audio::AudioInputParams& trackInputParams(const mu::engraving::InstrumentTrackId& id) const;
     void setTrackInputParams(const mu::engraving::InstrumentTrackId& id, const muse::audio::AudioInputParams& params);
@@ -53,10 +62,14 @@ public:
 
     //! The score's (the master notation's) mute and solo of a track
     const SoloMuteState& trackSoloMuteState(const mu::engraving::InstrumentTrackId& id) const;
+    void setTrackSoloMuteState(const mu::engraving::InstrumentTrackId& id, const SoloMuteState& state);
 
     const muse::String& activeSoundProfile() const { return m_activeSoundProfileName; }
 
 private:
+    void noteTrack(const mu::engraving::InstrumentTrackId& id);
+    std::vector<mu::engraving::InstrumentTrackId> writeTrackIds() const;
+
     muse::audio::AudioOutputParams m_masterOutputParams;
     std::map<muse::audio::aux_channel_idx_t, muse::audio::AudioOutputParams> m_auxOutputParams;
     std::map<muse::audio::aux_channel_idx_t, SoloMuteState> m_auxSoloMuteStatesMap;
@@ -64,5 +77,7 @@ private:
     std::map<mu::engraving::InstrumentTrackId, muse::audio::AudioOutputParams> m_trackOutputParamsMap;
     std::map<mu::engraving::InstrumentTrackId, SoloMuteState> m_trackSoloMuteStatesMap;
     muse::String m_activeSoundProfileName;
+    //! Each track that has something here, in the order it came
+    std::vector<mu::engraving::InstrumentTrackId> m_trackOrder;
 };
 }

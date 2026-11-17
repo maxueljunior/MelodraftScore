@@ -567,12 +567,16 @@ static bool writeFile(const char* path, const ByteArray& data)
 }
 
 //! The rest of a project the desktop app writes (NotationProject::writeProject and MscSaver): the thumbnail, the
-//! audio settings (mixer, solo and mute) and the view settings, of the score and of each part. The engine has no
-//! audio or view state yet, cannot draw the thumbnail, and nothing can change the score yet, so these are the
-//! opened file's own, written back as they were. A score imported from another format has none (the desktop
-//! makes the audio settings from the instruments; MuseScore makes them again when it opens the file).
+//! audio settings (mixer, solo and mute) and the view settings, of the score and of each part. The score's audio
+//! settings are the mixer's (ProjectAudioSettings::write, leveaudiosettings.cpp). The engine has no view state yet,
+//! cannot draw the thumbnail, and has no parts' mixer yet (item L7), so these are the opened file's own, written
+//! back as they were. A score imported from another format has none of those.
 static void writeProjectExtras(MscWriter& writer)
 {
+    ByteArray audio = leve::playbackAudioSettingsToWrite();
+    if (!audio.empty()) {
+        writer.writeAudioSettingsJsonFile(audio);
+    }
     if (s_openedFile.empty()) {
         return;
     }
@@ -586,10 +590,6 @@ static void writeProjectExtras(MscWriter& writer)
     ByteArray thumbnail = reader.readThumbnailFile();
     if (!thumbnail.empty()) {
         writer.writeThumbnailFile(thumbnail);
-    }
-    ByteArray audio = reader.readAudioSettingsJsonFile();
-    if (!audio.empty()) {
-        writer.writeAudioSettingsJsonFile(audio);
     }
     ByteArray view = reader.readViewSettingsJsonFile();
     if (!view.empty()) {
@@ -773,6 +773,36 @@ char* leve_play_sounds()
 char* leve_play_cursor(int tick)
 {
     return copyString(leve::playbackCursor(s_score, tick));
+}
+
+//! The mixer panel's channels (leveplayback.h, playbackMixer), as JSON. Needs no audio. The caller frees the result
+//! with leve_free.
+char* leve_mixer()
+{
+    return copyString(leve::playbackMixer(s_score));
+}
+
+//! A change made in the mixer panel (leveplayback.h, playbackMixerSet). Returns 1 when the channel is the score's.
+int leve_mixer_set(const char* channel, const char* field, double value)
+{
+    const bool ok = leve::playbackMixerSet(s_score, channel, field, value);
+    leve::playbackPump();
+    return ok ? 1 : 0;
+}
+
+//! The open score's audiosettings.json as it would be saved, or an empty text when none would be. The page keeps it
+//! for a score whose mixer changed, to give it back with leve_mixer_restore when it opens the score again. The
+//! caller frees the result with leve_free.
+char* leve_mixer_settings()
+{
+    const ByteArray json = leve::playbackAudioSettingsToWrite();
+    return copyString(std::string(json.constChar(), json.size()));
+}
+
+//! Right after leve_open: the mixer kept by the page for this score, in place of the file's.
+void leve_mixer_restore(const char* json)
+{
+    leve::playbackRestoreAudioSettings(ByteArray(json, std::strlen(json)));
 }
 
 //! The data files playing reads, as a JSON array of paths under /res. The caller frees the result with leve_free.
