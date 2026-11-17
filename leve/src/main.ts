@@ -16,6 +16,7 @@ import {
   NOT_YET_FORMATS,
   OPEN_SUFFIXES,
   suffixOf,
+  type AudioFormat,
   type PageFont,
   type PageSize,
   type PlayCommand,
@@ -347,6 +348,10 @@ const speedNum = $<HTMLInputElement>('#speed-num');
 const speedRange = $<HTMLInputElement>('#speed-range');
 let audio: import('./audio').AudioOutput | null = null;
 let audioStarting = false;
+/** The sound getting ready (startAudio), for the audio export to wait on as well. */
+let audioStart: Promise<boolean> | null = null;
+/** Also told what startAudio shows in the status bar (the audio export's progress shows it). */
+let audioStatus: ((text: string) => void) | null = null;
 /** What the engine said last about playing. */
 let lastPlay: PlayState = { started: false, loaded: false, status: 'stopped' };
 
@@ -399,7 +404,14 @@ async function sendPlay(command: PlayCommand, value?: number): Promise<void> {
 
 /** The first Play: the audio context is made here, inside the click or key press (browsers let sound start only
  *  then), and the rest (audio.ts, the audio engine, the sound font) is downloaded after. */
-async function startAudio(): Promise<boolean> {
+function startAudio(): Promise<boolean> {
+  audioStart ??= doStartAudio().finally(() => {
+    audioStart = null;
+  });
+  return audioStart;
+}
+
+async function doStartAudio(): Promise<boolean> {
   const Context = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Context || typeof AudioWorkletNode === 'undefined') {
     tell(t('audioUnsupported'));
@@ -420,10 +432,12 @@ async function startAudio(): Promise<boolean> {
         const digits = progress.total < 10e6 ? 1 : 0;
         const mb = (bytes: number) => (bytes / 1e6).toLocaleString(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
         setStatus(t('audioDownloading', mb(progress.received), mb(progress.total)));
+        audioStatus?.(t('audioDownloading', mb(progress.received), mb(progress.total)));
         // More sounds for a score opened later: the score's own line comes back once they are here.
         if (audio && progress.received === progress.total && current) showTitle(current);
       } else {
         setStatus(t(progress.step === 'starting' ? 'audioStarting' : 'audioPreparing'));
+        audioStatus?.(t(progress.step === 'starting' ? 'audioStarting' : 'audioPreparing'));
       }
     });
     await output.ready;
@@ -606,10 +620,46 @@ async function exportScore(): Promise<void> {
       title: () => current?.title ?? null,
       pageCount: () => current?.sizes.length ?? 0,
       write: (format, options) => (format === 'png' ? writePngs(current!.title, options) : writeScore(format, current!.title, options)),
+      writeAudio,
       tell,
     },
     opener,
   );
+}
+
+/** File > Export of an audio format (item L6c): the audio engine renders the score offline with its mixer
+ *  (AbstractAudioWriter). It needs the sound, which gets ready as at the first Play if it has not. */
+async function writeAudio(
+  format: AudioFormat,
+  options: [number, number, number],
+  progress: import('./saving').ExportProgress,
+): Promise<WrittenFile[]> {
+  const score = await currentInEngine();
+  if (!audio) {
+    audioStatus = (text) => progress.update(null, text);
+    try {
+      // When the sound did not start, startAudio has said why: nothing is written.
+      if (!(await startAudio()) || !audio) return [];
+    } finally {
+      audioStatus = null;
+    }
+  }
+  if (progress.cancelled) return [];
+  await currentInEngine();
+  await audio.ensureSounds();
+  audio.resume();
+  if (progress.cancelled) return [];
+  // The bar moves once the audio engine says how far it is; meanwhile the file's name says what is being made.
+  progress.update(null, `${score.title}.${format}`);
+  engine.onExportProgress = ({ current, total }) => progress.update(total ? current / total : null);
+  progress.onCancel = () => void engine.request('exportAudioAbort', {});
+  try {
+    const { files } = await engine.request('exportAudio', { format, name: score.title, options });
+    return files;
+  } finally {
+    engine.onExportProgress = null;
+    progress.onCancel = null;
+  }
 }
 
 let printing = false;

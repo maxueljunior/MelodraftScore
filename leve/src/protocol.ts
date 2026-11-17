@@ -48,6 +48,9 @@ export interface EngineStats {
  *  (exportPages.ts). */
 export type WriteFormat = 'mscz' | 'mscx' | 'musicxml' | 'xml' | 'mxl' | 'mid' | 'pdf' | 'svg';
 
+/** The audio formats of File > Export (item L6c), written by the audio engine's encoders. */
+export type AudioFormat = 'mp3' | 'wav' | 'ogg' | 'flac' | 'aac';
+
 /** A written file: `path` is its name, or for a folder its path inside the folder's parent ("Song/Song.mscx"). */
 export interface WrittenFile {
   path: string;
@@ -148,6 +151,13 @@ export type EngineRequest =
   /** The page's audio output is open and the audio engine has the sound font. */
   | { id: number; type: 'playStart'; sampleRate: number; samplesPerChannel: number }
   | { id: number; type: 'playCommand'; command: PlayCommand; value?: number }
+  /** File > Export of an audio format (leve_play_export): the audio engine renders the open score offline, with its
+   *  mixer, and writes the file. `options` are [sample rate, sample format (0 for the lossy formats, 1 16-bit,
+   *  2 24-bit, 3 32-bit float), bit rate in kbit/s]. The audio must have started (the page's first Play does it).
+   *  Meanwhile the worker sends ExportProgressEvents. Does not hold back the requests after it. */
+  | { id: number; type: 'exportAudio'; format: AudioFormat; name: string; options: [number, number, number] }
+  /** Cancel in the audio export's progress: the export ends at once (its late file is dropped). Not queued. */
+  | { id: number; type: 'exportAudioAbort' }
   /** The sounds the open score's tracks can ask the audio engine for (soundParts.ts). Needs no audio. */
   | { id: number; type: 'playSounds' }
   | { id: number; type: 'playState' }
@@ -178,6 +188,8 @@ export type EngineResult = {
   playInit: { ready: true };
   playStart: { started: true };
   playCommand: PlayState;
+  exportAudio: { files: WrittenFile[] };
+  exportAudioAbort: { aborted: true };
   playSounds: TrackSounds[];
   playState: PlayState;
   mixer: MixerState;
@@ -238,6 +250,15 @@ export type MixerField = 'volume' | 'balance' | 'mute' | 'solo' | `send${number}
 export interface PlayEvent {
   event: 'play';
   state: PlayState;
+}
+
+/** Sent by the worker while the audio engine writes an exported file (SaveSoundTrackProgress): `stage` 1 while it
+ *  processes online sounds, 0 while it writes. */
+export interface ExportProgressEvent {
+  event: 'exportProgress';
+  current: number;
+  total: number;
+  stage: number;
 }
 
 /** Sent by the worker while the page shows the mixer's meters, at most once per screen frame: the channels whose

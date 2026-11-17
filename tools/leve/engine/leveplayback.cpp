@@ -74,6 +74,22 @@ EM_JS(void, leve_meter_changed, (const char* channel, double left, double right)
     }
 });
 
+//! File > Export of audio (AbstractAudioWriter): how far the audio engine is with the file, as SaveSoundTrackProgress
+//! sends it (stage 1 while it processes online sounds, 0 while it writes the file).
+EM_JS(void, leve_export_progress, (double current, double total, int stage), {
+    if (Module.onExportProgress) {
+        Module.onExportProgress(current, total, stage);
+    }
+});
+
+//! The export `id` ended: written (1), failed or cancelled (0, with the audio engine's message). The file's bytes came
+//! before, on the audio engine's port (PARITY_EXPORTED_AUDIO, from the web prototype's engineplayback.cpp).
+EM_JS(void, leve_export_done, (int id, int ok, const char* message), {
+    if (Module.onExportDone) {
+        Module.onExportDone(id, ok, UTF8ToString(message));
+    }
+});
+
 namespace {
 const std::string MODULE = "leve";
 
@@ -471,6 +487,10 @@ public:
     //! PlaybackController::resetCurrentSequence
     void resetCurrentSequence()
     {
+        //! An export started (or waiting) for the score whose sequence goes
+        if (m_export.id && (m_exportScore || m_exportWhenLoaded || m_exportSequenceId != -1)) {
+            finishExport(m_export.id, false, "the score was closed");
+        }
         ++m_generation;
         m_playWhenLoaded = false;
         m_playWhenStarted = nullptr;
@@ -627,6 +647,10 @@ private:
         m_rpcChannel->send(rpc::make_request(Method::EngineInit, RpcPacker::pack(m_outputSpec, conf)), [this](const Msg&) {
             m_startAudio->setStarted();
             leve_play_changed();
+            if (MasterScore* score = m_exportScore) {
+                m_exportScore = nullptr;
+                beginExport(score);
+            }
             if (MasterScore* score = m_playWhenStarted) {
                 m_playWhenStarted = nullptr;
                 command(score, "play", 0.0);
@@ -734,6 +758,10 @@ private:
     {
         m_loaded = true;
         leve_play_changed();
+        if (m_exportWhenLoaded) {
+            m_exportWhenLoaded = false;
+            startExport();
+        }
         if (m_playWhenLoaded) {
             m_playWhenLoaded = false;
             togglePlay();
@@ -1029,6 +1057,9 @@ private:
     void setupSequencePlayer()
     {
         m_player->playbackPositionChanged().onReceive(this, [this](const secs_t pos) {
+            if (m_isExportingAudio) {
+                return;
+            }
             m_position = pos;
             m_currentTick = secToTick(pos);
             leve_play_changed();
@@ -1038,7 +1069,10 @@ private:
             }
         });
 
-        m_player->playbackStatusChanged().onReceive(this, [](PlaybackStatus) {
+        m_player->playbackStatusChanged().onReceive(this, [this](PlaybackStatus) {
+            if (m_isExportingAudio) {
+                return;
+            }
             leve_play_changed();
         });
 
@@ -1156,6 +1190,106 @@ public:
         if (playing) {
             resume();
         }
+        leve_play_changed();
+    }
+
+public:
+    //! File > Export of an audio format, for the score `score` (AbstractAudioWriter::doWriteAndWait and doWrite, with
+    //! WAIT_FOR_COMPLETION off, as the web prototype does): the score's sequence is made if it was not, with its
+    //! tracks and mixer, and the audio engine renders it offline and writes the file at `path` in its own file system
+    //! (EnginePlayback::saveSoundTrack). Returns the export's id (leve_export_done tells when it ends), or 0 when the
+    //! audio engine has not started or another export is running.
+    int exportAudio(MasterScore* score, const std::string& path, const SoundTrackFormat& format)
+    {
+        if (!score || !m_engineInitSent || m_export.id) {
+            return 0;
+        }
+        m_export = { ++m_exportCount, path, format };
+        if (isAudioStarted()) {
+            beginExport(score);
+        } else {
+            //! The audio engine has not answered yet that it started (AbstractAudioWriter::doWriteAndWait waits too)
+            m_exportScore = score;
+        }
+        return m_export.id;
+    }
+
+    //! AbstractAudioWriter::abort: the audio engine is told, and the export ends now; what the audio engine sends
+    //! later for it is dropped (on the web it hears of it only once it is done with the file).
+    void abortExport()
+    {
+        if (!m_export.id) {
+            return;
+        }
+        m_playback->abortSavingAllSoundTracks();
+        finishExport(m_export.id, false, "cancelled");
+    }
+
+private:
+    //! The score's sequence and tracks, then the export once they are there
+    void beginExport(MasterScore* score)
+    {
+        load(score);
+        if (m_loaded) {
+            startExport();
+        } else {
+            m_exportWhenLoaded = true;
+        }
+    }
+
+    //! AbstractAudioWriter::doWrite: PlaybackController::setIsExportingAudio(true) first (the mute and solo without a
+    //! selection's range, and the tracks' changed events), then SaveSoundTrack, listening to its progress.
+    void startExport()
+    {
+        if (!m_player || !m_export.id) {
+            return;
+        }
+        const int id = m_export.id;
+        const TrackSequenceId sequenceId = m_currentSequenceId;
+        m_exportSequenceId = sequenceId;
+
+        m_isExportingAudio = true;
+        updateSoloMuteStates();
+        m_model->sendEventsForChangedTracks();
+
+        m_playback->saveSoundTrackProgressChanged(sequenceId)
+        .onReceive(this, [this, id](int64_t current, int64_t total, SaveSoundTrackStage stage) {
+            if (id == m_export.id) {
+                leve_export_progress(static_cast<double>(current), static_cast<double>(total),
+                                     stage == SaveSoundTrackStage::ProcessingOnlineSounds ? 1 : 0);
+            }
+        });
+
+        m_playback->saveSoundTrack(sequenceId, io::path_t(m_export.path), m_export.format)
+        .onResolve(this, [this, id](const bool) {
+            finishExport(id, true, "");
+        })
+        .onReject(this, [this, id](int code, const std::string& msg) {
+            LOGE() << "the audio export failed, code: [" << code << "] " << msg;
+            finishExport(id, false, msg.empty() ? "the audio engine could not write the file" : msg);
+        });
+    }
+
+    //! The restoreState of AbstractAudioWriter::doWrite: setIsExportingAudio(false).
+    void finishExport(int id, bool ok, const std::string& message)
+    {
+        if (id != m_export.id) {
+            return;
+        }
+        m_export = ExportJob();
+        m_exportWhenLoaded = false;
+        m_exportScore = nullptr;
+        if (m_exportSequenceId != -1) {
+            m_playback->saveSoundTrackProgressChanged(m_exportSequenceId).disconnect(this);
+            m_exportSequenceId = -1;
+        }
+        if (m_isExportingAudio) {
+            m_isExportingAudio = false;
+            if (m_currentSequenceId != -1 && m_model) {
+                updateSoloMuteStates();
+            }
+        }
+        leve_export_done(id, ok ? 1 : 0, message.c_str());
         leve_play_changed();
     }
 
@@ -1477,6 +1611,19 @@ private:
     double m_totalPlayTime = 0.0;
     double m_position = 0.0;
     int m_currentTick = 0;
+    //! The audio export running (id 0: none), and whether it waits for the score's tracks
+    struct ExportJob {
+        int id = 0;
+        std::string path;
+        SoundTrackFormat format;
+    };
+    ExportJob m_export;
+    int m_exportCount = 0;
+    bool m_exportWhenLoaded = false;
+    MasterScore* m_exportScore = nullptr;
+    TrackSequenceId m_exportSequenceId = -1;
+    //! PlaybackController::m_isExportingAudio: the player's position and status are not the playback's meanwhile
+    bool m_isExportingAudio = false;
 };
 
 LevePlayback* s_playback = nullptr;
@@ -1570,6 +1717,34 @@ void leve::playbackStart(double sampleRate, int samplesPerChannel)
 {
     if (s_playback) {
         s_playback->start(sampleRate, samplesPerChannel);
+    }
+}
+
+int leve::playbackExportAudio(MasterScore* score, const std::string& path, int type, int sampleRate, int sampleFormat,
+                              int bitRate, int block)
+{
+    if (!s_playback) {
+        return 0;
+    }
+    //! The writers (WaveWriter, Mp3Writer, OggWriter, FlacWriter, AacWriter::write): two channels, and the block of
+    //! AudioExportConfiguration::exportBufferSize (the tools may ask for another, to compare with what played).
+    SoundTrackFormat format;
+    format.type = static_cast<SoundTrackType>(type);
+    format.outputSpec.sampleRate = static_cast<sample_rate_t>(sampleRate);
+    format.outputSpec.samplesPerChannel = block > 0 ? static_cast<samples_t>(block) : 4096;
+    format.outputSpec.audioChannelCount = 2;
+    format.sampleFormat = static_cast<AudioSampleFormat>(sampleFormat);
+    format.bitRate = bitRate;
+    if (!format.isValid()) {
+        return 0;
+    }
+    return s_playback->exportAudio(score, path, format);
+}
+
+void leve::playbackAbortExport()
+{
+    if (s_playback) {
+        s_playback->abortExport();
     }
 }
 

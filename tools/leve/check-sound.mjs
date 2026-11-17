@@ -30,6 +30,15 @@
 // comparison above, a run of its own with the whole font: Muse Reverb on a track or on the master changes the sound;
 // switched off, or taken away again, the sound is the same as without it, sample by sample; put on while playing,
 // the sound is the same until then.
+// Item L6c: File > Export of audio, as option export=<format>/<sample rate>/<sample format>/<bit rate>[/<block>]
+// (format wav, mp3, ogg, flac or aac; sample format 1 16-bit, 2 24-bit, 3 32-bit float, 0 for the lossy ones; block
+// the frames rendered at a time, the app's 4096 when left out), "exportonly" (the score does not play first), and a
+// mixer change as option set=<instrument>/<field>/<value> (the page's leve_mixer_set). The audio engine renders the
+// score offline and writes the file (EnginePlayback::saveSoundTrack, SoundTrackWriter), which comes on its port as
+// in the page. Run without scores: exported in the playback's blocks, without Muse Reverb, the WAV is the sound that
+// played, sample by sample, with the score's mixer changed; with the app's blocks and reverb, the same length, level
+// and envelope; each format reads back in ffprobe and ffmpeg with its rate and length, the FLAC with the WAV's
+// samples. --block and --rate set the playback's block and sample rate (128 and 44100, as the page).
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -46,8 +55,8 @@ const FONT = SOUND_FONT;
 const PARTS = join(soundDir, 'MS Basic');
 const MUSE_AUDIO = join(cacheDir, 'ms-audio/build.artifacts/MuseAudio.js');
 const WORK = join(cacheDir, 'sound-check');
-const SAMPLE_RATE = 44100;
-const BLOCK = 128;
+/** SoundTrackType, as the engine's leve_play_export takes it. */
+const EXPORT_TYPES = { mp3: 0, ogg: 1, flac: 2, wav: 3, aac: 4 };
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => {
@@ -57,6 +66,9 @@ const option = (name, fallback) => {
   return value;
 };
 const seconds = Number(option('--seconds', 'Infinity'));
+/** The audio engine's block: the AudioWorklet's 128 frames, or the export's 4096 (AudioExportConfiguration). */
+const BLOCK = Number(option('--block', '128'));
+const SAMPLE_RATE = Number(option('--rate', '44100'));
 const mode = option('--render', null);
 const { groupsFor, place } = await import(join(appSourceDir, 'soundParts.ts'));
 
@@ -145,6 +157,9 @@ async function render(kind, scores) {
   // The audio engine, as audio_worklet_processor.js starts it (the RPC port, then the module).
   const fromAudio = [];
   globalThis.mainPort = { postMessage: (message) => fromAudio.push(message) };
+  // An exported file comes on the audio engine's RPC port (Module.mainPort), before the answer to SaveSoundTrack.
+  const exportedFiles = new Map();
+  const exportsDone = [];
   // The audio engine's log: a sample decoded by a note as it plays (item L5h) is a warning there.
   const log = [];
   const audio = {
@@ -153,6 +168,11 @@ async function render(kind, scores) {
     midiOut: [],
     parityMidiOut: () => {},
     main_worker_rpcListen: () => {},
+  };
+  audio.mainPort = {
+    postMessage: (message) => {
+      if (message?.type === 'PARITY_EXPORTED_AUDIO') queue.push(() => exportedFiles.set(message.path, message.ok ? new Uint8Array(message.buffer) : null));
+    },
   };
   audio.main_worker_rpcSend = (data) => {
     const copy = new Uint8Array(data);
@@ -166,6 +186,8 @@ async function render(kind, scores) {
     queue.push(() => audio.main_worker_rpcListen(copy));
   };
   engine.onPlayChange = () => {};
+  engine.onExportProgress = () => {};
+  engine.onExportDone = (id, ok, message) => exportsDone.push({ id, ok, message });
   if (call('leve_play_init', 'number') !== 1) throw new Error('the light engine did not link');
   vm.runInThisContext(`${readFileSync(MUSE_AUDIO, 'utf8')}\nglobalThis.MuseAudio_entry = MuseAudio_entry;`);
   await new Promise((resolve) => {
@@ -263,6 +285,15 @@ async function render(kind, scores) {
     deliver();
   };
 
+  /** A change made in the mixer panel, as the page sends it (mixer.ts: leve_mixer_set). */
+  const mixerSet = (option) => {
+    const [who, field, value] = option.split('/');
+    const channels = JSON.parse(text(call('leve_mixer', 'number'))).channels;
+    const id = who === 'master' ? 'master' : channels.find((c) => c.id.endsWith(`:${who}`))?.id;
+    if (!id || call('leve_mixer_set', 'number', ['string', 'string', 'number'], [id, field, Number(value)]) !== 1) throw new Error(`the mixer did not take ${option}`);
+    deliver();
+  };
+
   const report = [];
   for (const [n, score] of scores.entries()) {
     if (n > 0) {
@@ -279,7 +310,10 @@ async function render(kind, scores) {
     deliver();
     for (const option of options.filter((o) => o.startsWith('sound='))) changeSound(option.slice(6));
     for (const option of options.filter((o) => o.startsWith('fx='))) changeFx(option.slice(3));
-    command('play');
+    for (const option of options.filter((o) => o.startsWith('set='))) mixerSet(option.slice(4));
+    // With "exportonly", the score does not play: the export is the first thing the audio engine renders.
+    const playing = !options.includes('exportonly');
+    if (playing) command('play');
     deliver();
     const laterFx = options.filter((o) => o.startsWith('fxat=')).map((o) => [Number(o.slice(5).split('/')[0]), o.slice(5).split('/').slice(1).join('/')]);
     const later = options.filter((o) => o.startsWith('soundat=')).map((o) => [Number(o.slice(8).split('/')[0]), o.slice(8).split('/').slice(1).join('/')]);
@@ -287,7 +321,7 @@ async function render(kind, scores) {
     // (the loop ends where the score does, before the tail); with the count-in, its bar more.
     const total = state().total;
     const length = Math.min(seconds, (options.includes('loop') ? 2 * (total - 3) : total) + (options.includes('countin') ? 3 : 0) + 1);
-    const blocks = Math.ceil((length * SAMPLE_RATE) / BLOCK);
+    const blocks = playing ? Math.ceil((length * SAMPLE_RATE) / BLOCK) : 0;
     const out = new Float32Array(blocks * BLOCK * 2);
     for (let b = 0; b < blocks; b += 1) {
       for (const [at, option] of later) if (b === Math.round((at * SAMPLE_RATE) / BLOCK)) changeSound(option);
@@ -295,12 +329,29 @@ async function render(kind, scores) {
       out.set(renderBlock(), b * BLOCK * 2);
     }
     const played = state();
-    command('stop');
-    for (let i = 0; i < 50; i += 1) renderBlock();
+    if (playing) {
+      command('stop');
+      for (let i = 0; i < 50; i += 1) renderBlock();
+    }
     writeFileSync(join(WORK, `${kind}-${n}.f32`), out);
+    const exports = [];
+    for (const [k, option] of options.filter((o) => o.startsWith('export=')).entries()) {
+      const [format, rate, sampleFormat, bitRate, block = 0] = option.slice(7).split('/');
+      const path = `/export/${n}-${k}/score.${format}`;
+      const started = performance.now();
+      const id = call('leve_play_export', 'number', ['string', 'number', 'number', 'number', 'number', 'number'], [path, EXPORT_TYPES[format], Number(rate), Number(sampleFormat), Number(bitRate), Number(block)]);
+      if (!id) throw new Error(`the export ${option} did not start`);
+      waitFor(() => exportsDone.some((done) => done.id === id));
+      const done = exportsDone.find((d) => d.id === id);
+      const bytes = exportedFiles.get(path);
+      if (!done.ok || !bytes) throw new Error(`the export ${option} failed: ${done.message}`);
+      const file = join(WORK, `${kind}-${n}-${k}.${format}`);
+      writeFileSync(file, bytes);
+      exports.push({ option: option.slice(7), file, bytes: bytes.length, ms: Math.round(performance.now() - started) });
+    }
     const lateSamples = log.filter((line) => line.includes('loaded by a note')).length;
     log.length = 0;
-    report.push({ score: labelOf(score), seconds: Number((out.length / 2 / SAMPLE_RATE).toFixed(1)), status: played.status, position: Number(played.secs.toFixed(2)), groups: have.size, heapMB: Math.round(audio.HEAPU8.length / 1e6), lateSamples });
+    report.push({ score: labelOf(score), seconds: Number((out.length / 2 / SAMPLE_RATE).toFixed(1)), status: played.status, position: Number(played.secs.toFixed(2)), groups: have.size, heapMB: Math.round(audio.HEAPU8.length / 1e6), lateSamples, exports });
   }
   const bytesIn = kind === 'whole' ? index.size : [...have].reduce((total, group) => total + index.groups[group][1], 0);
   console.log(JSON.stringify({ kind, fontBytes: bytesIn, scores: report }));
@@ -407,4 +458,203 @@ if (!args.length) {
     process.exit(1);
   }
   console.log('the effects: Muse Reverb changes the sound; switched off or taken away, the same sound, sample by sample');
+}
+
+// Item L6c: File > Export of audio. Only in the run without scores given.
+if (!args.length) {
+  const desktop = join(root, 'tests/fixtures/audio-midi/real-hide-off.mscz');
+  const triumph = join(root, 'tests/fixtures/canvas/triumph.mscz');
+  const bandFile = join(WORK, 'band.musicxml');
+  // The score's mixer, as the page changes it: volume, pan, mute, and a sound chosen in the mixer.
+  const mixer = 'set=flute/volume/-9,set=violoncello/balance/-0.6,set=drumset/mute/1,sound=violoncello/0/105';
+  /** One run of its own (a fresh audio engine), with --block 128 as the page plays. */
+  const runRender = (scores, extra = []) =>
+    JSON.parse(execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--render', 'whole', ...extra, ...scores], { encoding: 'utf8', maxBuffer: 1 << 26 }).trim().split('\n').pop());
+  const keep = (from, to) => {
+    writeFileSync(join(WORK, to), readFileSync(join(WORK, from)));
+    return join(WORK, to);
+  };
+  /** The samples of a WAV the export wrote (WavEncoder): the "fmt " chunk, then the "data" chunk, PCM or float. */
+  const readWav = (file) => {
+    const bytes = readFileSync(file);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let format = 0;
+    let channels = 0;
+    let rate = 0;
+    let bits = 0;
+    for (let at = 12; at + 8 <= bytes.length; ) {
+      const id = bytes.toString('latin1', at, at + 4);
+      const size = view.getUint32(at + 4, true);
+      if (id === 'fmt ') {
+        format = view.getUint16(at + 8, true);
+        channels = view.getUint16(at + 10, true);
+        rate = view.getUint32(at + 12, true);
+        bits = view.getUint16(at + 22, true);
+      } else if (id === 'data') {
+        const count = Math.floor(Math.min(size, bytes.length - at - 8) / (bits / 8));
+        const samples = new Float32Array(count);
+        for (let i = 0; i < count; i += 1) {
+          const p = at + 8 + (i * bits) / 8;
+          samples[i] = format === 3 ? view.getFloat32(p, true) : bits === 16 ? view.getInt16(p, true) : view.getUint8(p) | (view.getUint8(p + 1) << 8) | (view.getInt8(p + 2) << 16);
+        }
+        return { format, channels, rate, bits, samples };
+      }
+      at += 8 + size + (size & 1);
+    }
+    throw new Error(`${file}: no data chunk`);
+  };
+  const readF32 = (file) => new Float32Array(readFileSync(file).buffer.slice(0));
+  const dB = (value) => Number((20 * Math.log10(value)).toFixed(1));
+  /** How much longer the playback's notes come than the export's: the audio engine moves its clock by a block's
+   *  length in whole microseconds (Mixer::process, FluidSynth::process), 2902 µs for the 2902.49 of 128 frames,
+   *  92879 µs for the 92879.82 of the export's 4096. */
+  const clockStretch = (block) => {
+    const exact = (block * 1e6) / SAMPLE_RATE;
+    return exact / Math.floor(exact);
+  };
+  const STRETCH = clockStretch(128) / clockStretch(4096);
+  /** The export against what played (a block later: "play" starts the playback at the next block; `stretch` the
+   *  playback's slower clock): samples that differ, the largest difference, the level of each, and their envelopes
+   *  (RMS of 20 ms windows) correlated. */
+  const against = (exported, played, stretch = 1, lag = 128) => {
+    let differ = 0;
+    let largest = 0;
+    let sumE = 0;
+    let sumP = 0;
+    const window = Math.round(0.02 * SAMPLE_RATE) * 2;
+    const envE = [];
+    const envP = [];
+    let we = 0;
+    let wp = 0;
+    for (let i = 0; i < exported.length; i += 1) {
+      const e = exported[i];
+      const p = played[(lag + Math.round((i >> 1) * stretch)) * 2 + (i & 1)] ?? 0;
+      if (e !== p) differ += 1;
+      largest = Math.max(largest, Math.abs(e - p));
+      sumE += e * e;
+      sumP += p * p;
+      we += e * e;
+      wp += p * p;
+      if ((i + 1) % window === 0) {
+        envE.push(Math.sqrt(we / window));
+        envP.push(Math.sqrt(wp / window));
+        we = 0;
+        wp = 0;
+      }
+    }
+    const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+    const [mE, mP] = [mean(envE), mean(envP)];
+    let num = 0;
+    let dE = 0;
+    let dP = 0;
+    for (let k = 0; k < envE.length; k += 1) {
+      num += (envE[k] - mE) * (envP[k] - mP);
+      dE += (envE[k] - mE) ** 2;
+      dP += (envP[k] - mP) ** 2;
+    }
+    let peak = 0;
+    for (const v of exported) peak = Math.max(peak, Math.abs(v));
+    return {
+      differ,
+      largestDiffDb: largest ? dB(largest) : null,
+      peakDb: dB(peak),
+      levelDiffDb: Number((10 * Math.log10(sumE / sumP)).toFixed(3)),
+      envelope: Number((num / Math.sqrt(dE * dP)).toFixed(5)),
+    };
+  };
+  const failures = [];
+  const report = {};
+
+  // 1. Exactly what plays. Without Muse Reverb (aux 1's effect), the first thing a fresh audio engine renders is the
+  // same in an export as in the playback, sample by sample, when both render in blocks of the page's 128 frames,
+  // with the score's mixer changed in the page. (Muse Reverb's state depends on what the audio engine rendered
+  // before, and the export renders in blocks of 4096 frames: see 2.)
+  const exact = `${bandFile}#${mixer},fx=aux0/0/none`;
+  runRender([exact]);
+  const playedExact = readF32(keep('whole-0.f32', 'l6c-played-exact.f32'));
+  runRender([`${exact},exportonly,export=wav/44100/3/0/128`]);
+  report.exact = against(readWav(keep('whole-0-0.wav', 'l6c-exact.wav')).samples, playedExact);
+  if (report.exact.differ) failures.push(`the export rendered as the page plays differs from the playback in ${report.exact.differ} samples`);
+  // The mixer is in the export: without its changes, the export is another sound.
+  runRender([`${bandFile}#fx=aux0/0/none,exportonly,export=wav/44100/3/0/128`]);
+  report.withoutMixerChanges = against(readWav(keep('whole-0-0.wav', 'l6c-nomixer.wav')).samples, playedExact);
+  if (!report.withoutMixerChanges.differ) failures.push('the mixer changes are not in the export');
+
+  // 2. The app's export (blocks of 4096 frames, Muse Reverb on aux 1, as the app has it) against the playback.
+  // FluidSynth starts a note at the next of its 64-frame steps, counted from what that synthesizer rendered before,
+  // and the playback's clock moves a block's length in whole microseconds (128 frames: 2902 µs for 2902.49), so
+  // a note can start up to 64 frames apart (the playback's notes come 0.016% later: 26 ms after 163 s); Muse Reverb's
+  // state also depends on what it rendered before. So: the same length, level and envelope, the clock's stretch
+  // taken into account.
+  const cases = [triumph, `${bandFile}#${mixer}`, desktop];
+  runRender(cases);
+  cases.forEach((_, n) => keep(`whole-${n}.f32`, `l6c-played-${n}.f32`));
+  const lossless = ['wav/44100/3/0', 'wav/48000/3/0', 'wav/44100/1/0', 'wav/44100/2/0', 'flac/44100/1/0', 'flac/48000/2/0', 'wav/48000/2/0'];
+  const lossy = ['mp3/44100/0/128', 'mp3/48000/0/320', 'ogg/44100/0/128', 'aac/44100/0/128'];
+  const exportCases = [
+    `${triumph}#exportonly,export=wav/44100/3/0`,
+    `${bandFile}#${mixer},exportonly,export=wav/44100/3/0`,
+    `${desktop}#exportonly,${[...lossless, ...lossy].map((o) => `export=${o}`).join(',')}`,
+  ];
+  const run = runRender(exportCases);
+  report.app = [];
+  for (const [n, score] of run.scores.entries()) {
+    const total = score.exports[0];
+    const wav = readWav(total.file);
+    const compared = against(wav.samples, readF32(join(WORK, `l6c-played-${n}.f32`)), STRETCH);
+    const entry = { score: basename(score.score.split('#')[0]), ms: total.ms, bytes: total.bytes, seconds: Number((wav.samples.length / 2 / wav.rate).toFixed(3)), ...compared };
+    report.app.push(entry);
+    if (Math.abs(compared.levelDiffDb) > 0.05 || compared.envelope < 0.995) failures.push(`${entry.score}: the export is not the sound that played (${JSON.stringify(compared)})`);
+  }
+
+  // 3. Each format: the file ffprobe and ffmpeg read, at the rate asked for (OGG: Opus is always 48 kHz) and with
+  // the WAV's length; the FLAC's samples are the WAV's of the same rate and sample format.
+  let ffmpeg = true;
+  try {
+    execFileSync('ffprobe', ['-version'], { stdio: 'ignore' });
+  } catch {
+    ffmpeg = false;
+  }
+  const decode = (file, codec) => execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-f', codec, '-'], { maxBuffer: 1 << 30 });
+  const formats = run.scores[2].exports;
+  const reference = readWav(formats[0].file);
+  const length = reference.samples.length / 2 / reference.rate;
+  report.formats = [];
+  for (const exported of formats) {
+    const [format, rate, sampleFormat] = exported.option.split('/').map((v, i) => (i ? Number(v) : v));
+    const entry = { format: exported.option, bytes: exported.bytes, ms: exported.ms };
+    if (format === 'wav') {
+      const wav = readWav(exported.file);
+      entry.header = `${wav.rate} Hz, ${wav.bits} bits, ${wav.format === 3 ? 'float' : 'PCM'}, ${wav.channels} channels`;
+      if (wav.rate !== rate || wav.channels !== 2 || wav.bits !== [0, 16, 24, 32][sampleFormat]) failures.push(`${exported.option}: the header says ${entry.header}`);
+    }
+    if (ffmpeg) {
+      const out = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-of', 'json', exported.file], { encoding: 'utf8' }));
+      const stream = out.streams[0];
+      entry.probe = `${stream.codec_name}, ${stream.sample_rate} Hz, ${stream.channels} channels, ${stream.sample_fmt}`;
+      const expectRate = format === 'ogg' ? 48000 : rate;
+      if (Number(stream.sample_rate) !== expectRate || stream.channels !== 2) failures.push(`${exported.option}: ffprobe reads ${entry.probe}`);
+      // The length decoded (ffprobe guesses a raw AAC stream's from its bit rate), against the WAV's.
+      const pcm = new Float32Array(decode(exported.file, 'f32le').buffer.slice(0));
+      entry.decodedSeconds = Number((pcm.length / 2 / expectRate).toFixed(4));
+      let peak = 0;
+      for (const v of pcm) peak = Math.max(peak, Math.abs(v));
+      entry.decodedPeakDb = dB(peak);
+      if (Math.abs(entry.decodedSeconds - length) > 0.1 || peak < 0.005) failures.push(`${exported.option}: decoded, ${entry.decodedSeconds} s (the WAV ${length} s), peak ${peak}`);
+      if (format === 'flac') {
+        const wavOf = formats.find((e) => e.option === `wav/${rate}/${sampleFormat}/0`);
+        const codec = sampleFormat === 1 ? 's16le' : 's32le';
+        entry.sameSamplesAsWav = wavOf ? Buffer.compare(decode(exported.file, codec), decode(wavOf.file, codec)) === 0 : null;
+        if (!entry.sameSamplesAsWav) failures.push(`${exported.option}: the FLAC's samples are not the WAV's`);
+      }
+    }
+    report.formats.push(entry);
+  }
+  console.log(JSON.stringify(report, null, 1));
+  if (!ffmpeg) console.log('no ffprobe and ffmpeg here: the formats were not decoded');
+  if (failures.length) {
+    console.error(`the audio export: ${failures.join('; ')}`);
+    process.exit(1);
+  }
+  console.log('the audio export: what plays, sample by sample (without Muse Reverb, in the same blocks), with the score\'s mixer; each format reads back with its rate and length, the FLAC with the WAV\'s samples');
 }

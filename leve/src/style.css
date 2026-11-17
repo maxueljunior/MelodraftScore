@@ -1030,8 +1030,49 @@ body.mnemonics .menubar u {
 .dlg::backdrop {
   background: rgb(11 18 17 / 42%);
 }
-#ask-dlg {
+#ask-dlg,
+#progress-dlg {
   width: min(460px, calc(100vw - 32px));
+}
+#progress-dlg .dlg-text {
+  min-height: 1.45em;
+  margin: 0 0 10px;
+  color: var(--ink);
+}
+/* The audio export's bar: the app's ink frame and teal fill; with no value yet, a band that moves along it */
+.dlg-progress {
+  position: relative;
+  height: 10px;
+  overflow: hidden;
+  border: 1px solid var(--ink);
+  background: var(--card);
+}
+.dlg-progress > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: var(--teal);
+  transition: width 0.2s var(--ease);
+}
+.dlg-progress[data-busy] > span {
+  width: 30%;
+  transition: none;
+  animation: dlg-progress 1.2s var(--ease) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dlg-progress[data-busy] > span {
+    width: 100%;
+    animation: none;
+    opacity: 0.35;
+  }
+}
+@keyframes dlg-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
 }
 .dlg-head {
   display: flex;
@@ -1225,15 +1266,19 @@ body.mnemonics .menubar u {
 /* Phone: the dialog takes the screen, one column, the buttons side by side at the bottom */
 @media (max-width: 600px) {
   .dlg,
-  #ask-dlg {
+  #ask-dlg,
+  #progress-dlg {
     width: 100vw;
     height: 100dvh;
     max-height: 100dvh;
     margin: 0;
     border: 0;
   }
-  #ask-dlg {
-    height: auto;
+  /* A short question or a progress: a sheet at the bottom, as tall as it needs (a modal dialog is fixed with
+     inset 0, where "auto" would stretch it to the whole screen) */
+  #ask-dlg,
+  #progress-dlg {
+    height: fit-content;
     margin: auto 0 0;
     border-top: 1px solid var(--ink);
   }

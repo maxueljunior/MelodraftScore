@@ -10,6 +10,9 @@
 // `--blocks` (with `--play`, item L5h) counts the blocks of audio that came late while it plays (`--seconds=N` of
 // music, 5 without it): a probe joined to the worklet's script times each block against the audio clock, from the
 // first block with sound, and the audio engine's log is read for samples decoded by a note as it started.
+// `--export=<format>` (item L6c: wav, mp3, ogg, flac or aac) then exports the score in that audio format through the
+// Export dialog (the browser's save dialog taken away, so the file is downloaded), with the dialog's settings: what
+// exporting downloaded, how long from the click to the file, the file's size, and the memory after.
 // `--cpu=N` slows the page's main thread N times (CDP; Chromium refuses it for workers and worklets), and
 // `--audio-cpu=N` slows the audio thread: frozen (N-1)/N of the time, 1 ms running at a time, through a freezer
 // cgroup (Linux with cgroup v1, as root; rough: the freezing itself makes blocks late).
@@ -159,7 +162,9 @@ const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browser
 for (const score of scores) {
   server.sent.length = 0;
   const browser = await chromium.launch({ executablePath, args: ['--enable-precise-memory-info'] });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const exportFormat = args.find((a) => a.startsWith('--export='))?.slice(9);
+  if (exportFormat) await page.addInitScript(() => delete window.showSaveFilePicker);
   page.on('pageerror', (e) => console.error('[page error]', e.message));
   const audioLog = [];
   if (network || countBlocks) await watchTargets(page, countBlocks ? (line) => audioLog.push(line) : null);
@@ -233,6 +238,33 @@ for (const score of scores) {
       ...(blocks ? { blocks } : {}),
     };
   }
+  let exported;
+  if (exportFormat) {
+    const before = server.sent.length;
+    await page.locator('.tool .btn[data-a="file-export"]').click();
+    await page.locator('#export-format').selectOption(exportFormat);
+    const clicked = Date.now();
+    const [download] = await Promise.all([page.waitForEvent('download', { timeout: 900000 }), page.locator('#export-go').click()]);
+    const file = await download.path();
+    const exportMs = Date.now() - clicked;
+    const forExport = server.sent.slice(before);
+    const of = (test) => MB(sum(forExport.filter((s) => test(s.path))));
+    exported = {
+      format: exportFormat,
+      file: download.suggestedFilename(),
+      fileMB: MB(readFileSync(file).length),
+      clickToFileS: Number((exportMs / 1000).toFixed(2)),
+      downloadedMB: MB(sum(forExport)),
+      audioEngineMB: of((path) => path.startsWith('/audio/')),
+      soundFontMB: of((path) => path.startsWith('/sound/')),
+      appKB: Number((sum(forExport.filter((s) => s.path.startsWith('/assets/'))) / 1e3).toFixed(1)),
+      appFiles: forExport.filter((s) => s.path.startsWith('/assets/')).map((s) => basename(s.path)),
+      pageProcessPrivateMB: await pageProcessMB(browser),
+    };
+    await session.send('HeapProfiler.collectGarbage');
+    await page.waitForTimeout(1000);
+    exported.afterGarbageCollectionMB = await pageProcessMB(browser);
+  }
   const app = sent.filter((s) => !s.path.startsWith('/engine/') && !s.path.startsWith('/res/'));
   const engine = sent.filter((s) => s.path.startsWith('/engine/'));
   const atStart = sent.slice(0, beforeScore).filter((s) => s.path.startsWith('/res/'));
@@ -259,6 +291,7 @@ for (const score of scores) {
       pageProcessPrivateMB: processMB,
       afterGarbageCollectionMB: settledMB,
       ...(play ? { play } : {}),
+      ...(exported ? { export: exported } : {}),
     }),
   );
   await browser.close();

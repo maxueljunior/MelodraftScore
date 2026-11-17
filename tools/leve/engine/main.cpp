@@ -732,6 +732,21 @@ void leve_play_command(const char* command, double value)
     leve::playbackPump();
 }
 
+//! File > Export of an audio format (leveplayback.h, playbackExportAudio). Returns the export's id, or 0.
+int leve_play_export(const char* path, int type, int sampleRate, int sampleFormat, int bitRate, int block)
+{
+    const int id = leve::playbackExportAudio(s_score, path, type, sampleRate, sampleFormat, bitRate, block);
+    leve::playbackPump();
+    return id;
+}
+
+//! Cancel in the audio export's progress.
+void leve_play_export_abort()
+{
+    leve::playbackAbortExport();
+    leve::playbackPump();
+}
+
 //! The score that plays is closed, with no other opened in its place.
 void leve_play_reset()
 {

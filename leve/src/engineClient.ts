@@ -1,5 +1,5 @@
 // The page's side of the engine worker: one promise per request.
-import type { EngineRequest, EngineResponse, EngineResult, MetersEvent, PlayEvent } from './protocol';
+import type { EngineRequest, EngineResponse, EngineResult, ExportProgressEvent, MetersEvent, PlayEvent } from './protocol';
 
 type Body<T extends EngineRequest['type']> = Omit<Extract<EngineRequest, { type: T }>, 'id' | 'type'>;
 
@@ -11,11 +11,14 @@ export class EngineClient {
   onPlay: ((event: PlayEvent) => void) | null = null;
   /** Called when the worker sends the mixer's meters. */
   onMeters: ((event: MetersEvent) => void) | null = null;
+  /** Called while the audio engine writes an exported file. */
+  onExportProgress: ((event: ExportProgressEvent) => void) | null = null;
 
   constructor() {
-    this.worker.onmessage = ({ data }: MessageEvent<EngineResponse | PlayEvent | MetersEvent>) => {
+    this.worker.onmessage = ({ data }: MessageEvent<EngineResponse | PlayEvent | MetersEvent | ExportProgressEvent>) => {
       if ('event' in data) {
         if (data.event === 'meters') this.onMeters?.(data);
+        else if (data.event === 'exportProgress') this.onExportProgress?.(data);
         else this.onPlay?.(data);
         return;
       }

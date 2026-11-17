@@ -4,7 +4,7 @@
 // is downloaded, and the page says so. The prototype made the same choice (docs/PARIDADE.md, items 2a, 2c and 2g).
 import { button, makeDialog } from './dialog';
 import { lang, t } from './i18n';
-import type { WriteFormat, WrittenFile } from './protocol';
+import type { AudioFormat, WriteFormat, WrittenFile } from './protocol';
 
 interface PickerType {
   description: string;
@@ -119,9 +119,11 @@ export async function writeFolder(parent: FileSystemDirectoryHandle, files: Writ
 
 // --- File > Export
 
-/** What the export writes: the engine's formats, PDF and SVG (drawn by the worker from the pages, item L6b) and
- *  PNG (drawn by the page itself). */
-export type ExportFormat = WriteFormat | 'png';
+/** What the export writes: the engine's formats, PDF and SVG (drawn by the worker from the pages, item L6b), PNG
+ *  (drawn by the page itself), and the audio formats (written by the audio engine, item L6c). */
+export type ExportFormat = WriteFormat | 'png' | AudioFormat;
+const AUDIO_FORMATS: readonly string[] = ['mp3', 'wav', 'ogg', 'flac', 'aac'];
+const isAudio = (format: ExportFormat | undefined): format is AudioFormat => AUDIO_FORMATS.includes(format ?? '');
 
 interface Format {
   id: string;
@@ -132,7 +134,7 @@ interface Format {
   write?: ExportFormat;
   /** The browser's save dialog's description of the file type, and its MIME type. */
   files?: [string, string, string];
-  settings?: 'musicxml' | 'midi' | 'pdf' | 'png' | 'svg';
+  settings?: 'musicxml' | 'midi' | 'pdf' | 'png' | 'svg' | 'audio';
   /** One file per page (the writer's UnitType::PER_PAGE). */
   perPage?: boolean;
   subtypes?: Format[];
@@ -144,11 +146,11 @@ const FORMATS: Format[] = [
   { id: 'pdf', en: 'PDF file', pt: 'Arquivo PDF', write: 'pdf', files: ['PDF files', 'Arquivos PDF', 'application/pdf'], settings: 'pdf' },
   { id: 'png', en: 'PNG images', pt: 'Imagens PNG', write: 'png', files: ['PNG images', 'Imagens PNG', 'image/png'], settings: 'png', perPage: true },
   { id: 'svg', en: 'SVG images', pt: 'Imagens SVG', write: 'svg', files: ['SVG images', 'Imagens SVG', 'image/svg+xml'], settings: 'svg', perPage: true },
-  { id: 'mp3', en: 'MP3 audio', pt: 'Áudio MP3' },
-  { id: 'wav', en: 'WAV audio', pt: 'Áudio WAV' },
-  { id: 'ogg', en: 'OGG audio', pt: 'Áudio OGG' },
-  { id: 'flac', en: 'FLAC audio', pt: 'Áudio FLAC' },
-  { id: 'aac', en: 'AAC audio' },
+  { id: 'mp3', en: 'MP3 audio', pt: 'Áudio MP3', write: 'mp3', files: ['MP3 audio files', 'Arquivos de áudio MP3', 'audio/mpeg'], settings: 'audio' },
+  { id: 'wav', en: 'WAV audio', pt: 'Áudio WAV', write: 'wav', files: ['WAV audio files', 'Arquivos de áudio WAV', 'audio/wav'], settings: 'audio' },
+  { id: 'ogg', en: 'OGG audio', pt: 'Áudio OGG', write: 'ogg', files: ['OGG audio files', 'Arquivos de áudio OGG', 'audio/ogg'], settings: 'audio' },
+  { id: 'flac', en: 'FLAC audio', pt: 'Áudio FLAC', write: 'flac', files: ['FLAC audio files', 'Arquivos de áudio FLAC', 'audio/flac'], settings: 'audio' },
+  { id: 'aac', en: 'AAC audio', write: 'aac', files: ['AAC audio files', 'AAC audio files', 'audio/aac'], settings: 'audio' },
   { id: 'mid', en: 'MIDI file', pt: 'Arquivo MIDI', write: 'mid', files: ['MIDI files', 'Arquivos MIDI', 'audio/midi'], settings: 'midi' },
   {
     id: 'musicxml',
@@ -179,7 +181,17 @@ interface Choices {
   pdf: [number, number, number];
   png: [number, number, number];
   svg: [number, number];
+  /** The audio formats (AudioExportConfiguration): sample rate (all but OGG), MP3 and AAC's bit rate in kbit/s, and
+   *  the sample format of WAV and of FLAC (AudioSampleFormat: 1 16-bit, 2 24-bit, 3 32-bit float). */
+  audio: [rate: number, bitRate: number, wav: number, flac: number];
 }
+/** AudioExportConfiguration's choices: sample rates, MP3 bit rates, and WAV's and FLAC's sample formats. */
+const SAMPLE_RATES = [32000, 44100, 48000];
+const BIT_RATES = [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+const SAMPLE_FORMATS: Record<'wav' | 'flac', [number, 'int16' | 'int24' | 'float32'][]> = {
+  wav: [[1, 'int16'], [2, 'int24'], [3, 'float32']],
+  flac: [[1, 'int16'], [2, 'int24']],
+};
 /** The desktop's resolutions (ImagesExportConfiguration: mu::engraving::DPI, 1200, for both) and their limits
  *  (PdfSettingsPage.qml, PngSettingsPage.qml). */
 const RESOLUTION = { pdf: [72, 2400], png: [32, 5000] } as const;
@@ -187,7 +199,17 @@ const STORE = 'leve.export';
 function loadChoices(): Choices {
   // MuseScore opens on the first format, PDF. Every option starts as the desktop's default (midiconfiguration.cpp,
   // musicxmlconfiguration.cpp, imagesexportconfiguration.cpp).
-  const choices: Choices = { format: 'pdf', subtype: 'mxl', layout: [1, 0], midi: [1, 1], pdf: [1200, 0, 0], png: [1200, 0, 0], svg: [0, 0] };
+  // The audio formats: 44100 Hz, 128 kbit/s, WAV in 32-bit float and FLAC in 16-bit (audioexportconfiguration.cpp).
+  const choices: Choices = {
+    format: 'pdf',
+    subtype: 'mxl',
+    layout: [1, 0],
+    midi: [1, 1],
+    pdf: [1200, 0, 0],
+    png: [1200, 0, 0],
+    svg: [0, 0],
+    audio: [44100, 128, 3, 1],
+  };
   try {
     Object.assign(choices, JSON.parse(localStorage.getItem(STORE) ?? '{}'));
   } catch {
@@ -216,7 +238,10 @@ export interface ExportHost {
   /** How many pages it has. */
   pageCount(): number;
   /** Writes it; a format with a file per page gives them in order, named "<title>-1.png" and so on. */
-  write(format: ExportFormat, options: number[]): Promise<WrittenFile[]>;
+  write(format: WriteFormat | 'png', options: number[]): Promise<WrittenFile[]>;
+  /** Writes an audio format: `options` are [sample rate, sample format, bit rate]. The sound gets ready first if it
+   *  has not (the first Play does the same). */
+  writeAudio(format: AudioFormat, options: [number, number, number], progress: ExportProgress): Promise<WrittenFile[]>;
   tell(text: string): void;
 }
 
@@ -268,6 +293,70 @@ async function writeInto(folder: FileSystemDirectoryHandle, files: WrittenFile[]
     written += 1;
   }
   return written;
+}
+
+/** The progress of an audio export (the desktop's "Exporting audio…" dialog, with its bar and Cancel). */
+export interface ExportProgress {
+  /** From 0 to 1, or null while it cannot say (the sound getting ready), with what it does. */
+  update(fraction: number | null, text?: string): void;
+  readonly cancelled: boolean;
+  /** Called when the user cancels. */
+  onCancel: (() => void) | null;
+}
+
+function openProgress(title: string): ExportProgress & { close(): void } {
+  const dialog = makeDialog('progress-dlg', title);
+  const text = document.createElement('p');
+  text.className = 'dlg-text';
+  text.id = 'progress-dlg-text';
+  // A bar of the app's own (a native <progress> cannot be drawn alike in every browser), as a progressbar to
+  // assistive technology: no value while it cannot say how far it is.
+  const bar = document.createElement('div');
+  bar.className = 'dlg-progress';
+  bar.setAttribute('role', 'progressbar');
+  bar.setAttribute('aria-labelledby', 'progress-dlg-title');
+  bar.setAttribute('aria-describedby', 'progress-dlg-text');
+  bar.setAttribute('aria-valuemin', '0');
+  bar.setAttribute('aria-valuemax', '100');
+  const fill = document.createElement('span');
+  bar.append(fill);
+  dialog.body.append(text, bar);
+  dialog.foot.append(dialog.cancel);
+  const progress = {
+    cancelled: false,
+    onCancel: null as (() => void) | null,
+    update(fraction: number | null, words?: string) {
+      if (words !== undefined) text.textContent = words;
+      if (fraction === null) {
+        bar.removeAttribute('aria-valuenow');
+        bar.dataset.busy = '';
+        fill.style.width = '';
+      } else {
+        const percent = Math.round(Math.min(1, Math.max(0, fraction)) * 100);
+        bar.setAttribute('aria-valuenow', String(percent));
+        delete bar.dataset.busy;
+        fill.style.width = `${percent}%`;
+      }
+    },
+    close() {
+      if (dialog.el.open) {
+        closing = true;
+        dialog.el.close();
+      }
+    },
+  };
+  let closing = false;
+  // Esc, the cross and Cancel all cancel (as the desktop's Cancel); closing it when the export is done does not.
+  dialog.el.addEventListener('close', () => {
+    dialog.el.remove();
+    if (closing) return;
+    progress.cancelled = true;
+    progress.onCancel?.();
+  });
+  document.body.append(dialog.el);
+  dialog.el.showModal();
+  dialog.cancel.focus();
+  return progress;
 }
 
 /** Opens File > Export for the open score. The keyboard goes back to `opener` when it closes. */
@@ -425,7 +514,41 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
       saveChoices(choices);
     });
   }
-  set.append(setTitle, formatRow, subtypeRow, musicXml, midi, images);
+  // The audio formats (AudioSettings.qml in Mp3SettingsPage.qml and the others): Sample rate (not for OGG: Opus is
+  // always 48 kHz), Bit rate (MP3, AAC) and Sample format (WAV, FLAC).
+  const select = (id: string, items: [number, string][], value: number) => {
+    const box = document.createElement('select');
+    box.id = id;
+    for (const [v, label] of items) box.add(new Option(label, String(v)));
+    box.value = String(value);
+    return box;
+  };
+  const rateBox = select('export-rate', SAMPLE_RATES.map((r) => [r, t('hz', r)]), choices.audio[0]);
+  const bitBox = select('export-bitrate', BIT_RATES.map((r) => [r, t('kbits', r)]), choices.audio[1]);
+  const sampleBox = document.createElement('select');
+  sampleBox.id = 'export-sample-format';
+  const rateRow = field(t('sampleRate'), rateBox);
+  const bitRow = field(t('bitRate'), bitBox);
+  const sampleRow = field(t('sampleFormat'), sampleBox);
+  const audioNote = document.createElement('p');
+  audioNote.className = 'dlg-text';
+  audioNote.textContent = t('audioNote');
+  const audioOpts = document.createElement('div');
+  audioOpts.className = 'dlg-opts dlg-audio';
+  audioOpts.append(rateRow, bitRow, sampleRow, audioNote);
+  rateBox.addEventListener('change', () => {
+    choices.audio[0] = Number(rateBox.value);
+    saveChoices(choices);
+  });
+  bitBox.addEventListener('change', () => {
+    choices.audio[1] = Number(bitBox.value);
+    saveChoices(choices);
+  });
+  sampleBox.addEventListener('change', () => {
+    choices.audio[formatBox.value === 'flac' ? 3 : 2] = Number(sampleBox.value);
+    saveChoices(choices);
+  });
+  set.append(setTitle, formatRow, subtypeRow, musicXml, midi, images, audioOpts);
 
   const body = document.createElement('div');
   body.className = 'dlg-cols';
@@ -470,6 +593,17 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
       transparent.input.checked = choices[image][svg ? 0 : 1] === 1;
       illustrator.input.checked = svg && choices.svg[1] === 1;
     }
+    audioOpts.hidden = format.settings !== 'audio';
+    if (format.settings === 'audio') {
+      rateRow.hidden = format.id === 'ogg';
+      bitRow.hidden = format.id !== 'mp3' && format.id !== 'aac';
+      const formats = format.id === 'wav' || format.id === 'flac' ? SAMPLE_FORMATS[format.id] : null;
+      sampleRow.hidden = !formats;
+      if (formats) {
+        sampleBox.replaceChildren(...formats.map(([v, key]) => new Option(t(key), String(v))));
+        sampleBox.value = String(choices.audio[format.id === 'flac' ? 3 : 2]);
+      }
+    }
     for (const radio of radios) radio.input.checked = radio.isOn(choices);
     const off = !main.input.checked || !chosen().write;
     go.disabled = off;
@@ -496,6 +630,35 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
   });
   show();
 
+  /** An audio format (ExportProjectScenario::exportScores): the Export dialog goes first, as the desktop hides it,
+   *  then "Exporting audio…" shows with its bar and Cancel until the audio engine has written the file. */
+  const exportAudio = async (format: AudioFormat, picked: Picked, name: string, mime: string) => {
+    const [rate, bitRate, wav, flac] = choices.audio;
+    const options: [number, number, number] =
+      format === 'wav' ? [rate, wav, 0] : format === 'flac' ? [rate, flac, 0] : format === 'ogg' ? [rate, 0, 128] : [rate, 0, bitRate];
+    dialog.el.close();
+    const progress = openProgress(t('exportingAudio'));
+    progress.update(null, t('audioPreparing'));
+    try {
+      const files = await host.writeAudio(format, options, progress);
+      // Cancelled, or the sound did not start (the page said why).
+      if (progress.cancelled || !files.length) throw new Error('cancelled');
+      progress.close();
+      if (picked === 'download') {
+        download(files[0].path, files[0].bytes, mime);
+        host.tell(t('downloaded', files[0].path));
+      } else if (picked !== 'cancel') {
+        await writeFile(picked.handle, files[0].bytes);
+        host.tell(t('exported', picked.handle.name));
+      }
+    } catch (error) {
+      progress.close();
+      // On Cancel the desktop removes the file it had started; here the empty one the save dialog made goes.
+      if (picked !== 'download' && picked !== 'cancel') await (picked.handle as unknown as { remove?(): Promise<void> }).remove?.().catch(() => {});
+      if (!progress.cancelled && !(error instanceof Error && error.message === 'cancelled')) host.tell(t('exportFailed', name, error instanceof Error ? error.message : String(error)));
+    }
+  };
+
   let busy = false;
   go.addEventListener('click', async () => {
     const format = chosen();
@@ -519,6 +682,10 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
       picked = pages > 1 ? 'download' : await pickFile(name, [{ description: lang === 'pt' ? pt : en, mime, suffix }], 'notavia-export');
     }
     if (picked === 'cancel') return; // as in the desktop app, the Export dialog stays open
+    if (isAudio(format.write)) {
+      await exportAudio(format.write, picked as Picked, name, mime);
+      return;
+    }
     busy = true;
     go.setAttribute('aria-busy', 'true');
     go.textContent = t('exporting');
@@ -531,7 +698,7 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
             : format.settings === 'svg'
               ? [...choices.svg]
               : [...choices.layout];
-      const files = await host.write(format.write, options);
+      const files = await host.write(format.write as WriteFormat | 'png', options);
       if (picked === 'download') {
         for (const file of files) download(file.path, file.bytes, mime);
         host.tell(files.length > 1 ? t('downloadedFiles', files.length) : t('downloaded', files[0].path));

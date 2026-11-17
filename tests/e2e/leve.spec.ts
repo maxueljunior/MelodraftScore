@@ -270,7 +270,7 @@ test.describe('light version', () => {
     // MuseScore's formats, the ones not written yet switched off; the page says the file is downloaded.
     const format = dialog.getByLabel('Formato:');
     await expect(format).toBeFocused();
-    await expect(format.locator('option[value="mp3"]')).toHaveAttribute('disabled', '');
+    await expect(format.locator('option[value="brf"]')).toHaveAttribute('disabled', '');
     await expect(format).toHaveValue('pdf');
     await expect(format.locator('option')).toHaveCount(14);
     await expect(dialog.getByText('Este navegador não deixa a página escolher a pasta')).toBeVisible();
@@ -374,6 +374,99 @@ test.describe('light version', () => {
     expect(printed.match(/\/Type\s*\/Page\b/g)).toHaveLength(3);
     expect(printed.match(/\/MediaBox\s*\[0 0 612 792\]/g)).toHaveLength(3);
     await page.context().close();
+  });
+
+  // Item L6c: the audio formats, written by the audio engine (offline, with the score's mixer), which comes only now.
+  test('File > Export of audio: WAV and MP3 with their settings, the sound got ready for it, the mixer in the file', async ({ browser }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    // Flute and Cello, 8 seconds; the playback adds 3.
+    await openShort(page, 'tests/fixtures/audio-midi/real-hide-off.mscz');
+    const sound = () => page.evaluate(() => performance.getEntriesByType('resource').map((r) => new URL(r.name).pathname).filter((p) => /\/(audio|sound)\//.test(p)));
+    expect(await sound()).toEqual([]);
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    const go = dialog.getByRole('button', { name: 'Exportar…' });
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('wav');
+    // The desktop's WAV page: Sample rate 44100 Hz and Sample format 32-bit float; no bit rate.
+    await expect(dialog.getByLabel('Taxa de Amostragem:')).toHaveValue('44100');
+    await expect(dialog.getByLabel('Sample format:')).toHaveValue('3');
+    await expect(dialog.getByLabel('Sample format:').locator('option')).toHaveText(['16-bit integer', '24-bit integer', '32-bit float']);
+    await expect(dialog.getByLabel('Bit rate:')).toBeHidden();
+    await expect(dialog.getByText('Cada parte selecionada será exportada em um arquivo de áudio separado.')).toBeVisible();
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 120_000 }),
+      go.click(),
+      // The Export dialog goes, and "Exporting audio…" shows until the file is written.
+      expect(page.getByRole('dialog', { name: 'Exportando áudio…' })).toBeVisible(),
+    ]);
+    expect(download.suggestedFilename()).toBe('real-hide-off.wav');
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('dialog', { name: 'Exportando áudio…' })).toBeHidden();
+    await expect(page.locator('#toast')).toHaveText('real-hide-off.wav foi para os downloads.');
+    const wav = readFileSync(await download.path());
+    /** The WAV's format and its samples (WavEncoder: "fmt " then "data"). */
+    const readWav = (bytes: Buffer) => {
+      expect(bytes.toString('latin1', 0, 4) + bytes.toString('latin1', 8, 12)).toBe('RIFFWAVE');
+      let at = 12;
+      const fmt = { format: 0, channels: 0, rate: 0, bits: 0 };
+      while (bytes.toString('latin1', at, at + 4) !== 'data') {
+        if (bytes.toString('latin1', at, at + 4) === 'fmt ') {
+          Object.assign(fmt, { format: bytes.readUInt16LE(at + 8), channels: bytes.readUInt16LE(at + 10), rate: bytes.readUInt32LE(at + 12), bits: bytes.readUInt16LE(at + 22) });
+        }
+        at += 8 + bytes.readUInt32LE(at + 4);
+      }
+      const data = bytes.subarray(at + 8, at + 8 + bytes.readUInt32LE(at + 4));
+      let peak = 0;
+      for (let i = 0; i + 4 <= data.length; i += 4) peak = Math.max(peak, Math.abs(data.readFloatLE(i)));
+      return { ...fmt, frames: data.length / 4 / 2, peak };
+    };
+    const first = readWav(wav);
+    expect(first).toMatchObject({ format: 3, channels: 2, rate: 44100, bits: 32, frames: 11 * 44100 });
+    expect(first.peak).toBeGreaterThan(0.05);
+    // The sound came for it: the audio engine and only the pieces of the font the score's instruments need.
+    expect((await sound()).some((p) => p.endsWith('/audio/MuseAudio.js'))).toBe(true);
+
+    // MP3 at 48000 Hz and 320 kbit/s: the first frame's header says so (MPEG-1 Layer III, after the ID3 tag).
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('mp3');
+    await expect(dialog.getByLabel('Sample format:')).toBeHidden();
+    await expect(dialog.getByLabel('Bit rate:')).toHaveValue('128');
+    await dialog.getByLabel('Taxa de Amostragem:').selectOption('48000');
+    await dialog.getByLabel('Bit rate:').selectOption('320');
+    const mp3 = await downloaded(page, () => go.click());
+    expect(mp3.name).toBe('real-hide-off.mp3');
+    let at = mp3.bytes.toString('latin1', 0, 3) === 'ID3' ? 10 + ((mp3.bytes[6] << 21) | (mp3.bytes[7] << 14) | (mp3.bytes[8] << 7) | mp3.bytes[9]) : 0;
+    while (!(mp3.bytes[at] === 0xff && (mp3.bytes[at + 1] & 0xe0) === 0xe0)) at += 1;
+    expect(mp3.bytes[at + 1] & 0x1e).toBe(0x1a); // MPEG-1, Layer III
+    expect(mp3.bytes[at + 2] >> 4).toBe(14); // 320 kbit/s
+    expect((mp3.bytes[at + 2] >> 2) & 3).toBe(1); // 48000 Hz
+    // OGG has no sample rate (Opus is always 48 kHz); the choices are kept for the next time.
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('ogg');
+    await expect(dialog.getByLabel('Taxa de Amostragem:')).toBeHidden();
+    await dialog.getByLabel('Formato:').selectOption('wav');
+    await expect(dialog.getByLabel('Taxa de Amostragem:')).toHaveValue('48000');
+    await dialog.getByLabel('Taxa de Amostragem:').selectOption('44100');
+    await page.keyboard.press('Escape');
+
+    // The score's mixer is in the export: both tracks muted, the file is silent, as long as before.
+    await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
+    const panel = page.getByRole('complementary', { name: 'Mixer' });
+    await panel.getByRole('button', { name: 'Flute Mudo' }).click();
+    await panel.getByRole('button', { name: 'Violoncello Mudo' }).click();
+    await button.click();
+    const muted = readWav((await downloaded(page, () => go.click())).bytes);
+    expect(muted.frames).toBe(first.frames);
+    expect(muted.peak).toBeLessThan(1e-4);
+    await context.close();
   });
 
   test('File > Save and Ctrl+S: the score downloaded as .mscz, and the saved file opens again', async ({ browser }) => {

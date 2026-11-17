@@ -17,6 +17,8 @@ import {
   type EngineResponse,
   type EngineResult,
   type EngineStats,
+  type AudioFormat,
+  type ExportProgressEvent,
   type MetersEvent,
   type MixerState,
   type OpenedScore,
@@ -59,6 +61,9 @@ interface Engine {
   /** Called by the engine, while the page shows the mixer's meters, when a channel's signal changed: its id and
    *  the pressure of each side in dBFS (NaN for a side that did not change). */
   onMeter?: (channel: string, left: number, right: number) => void;
+  /** Called by the engine while the audio engine writes an exported file, and when the export ends (item L6c). */
+  onExportProgress?: (current: number, total: number, stage: number) => void;
+  onExportDone?: (id: number, ok: number, message: string) => void;
 }
 type CreateEngine = (options: {
   print(text: string): void;
@@ -438,10 +443,21 @@ async function playInit(port: MessagePort): Promise<{ ready: true }> {
   e.main_worker_rpcSend = (data) => port.postMessage(data, [data.buffer]);
   e.onPlayChange = schedulePlayEvent;
   e.onMeter = meterChange;
+  e.onExportProgress = (current, total, stage) => scope.postMessage({ event: 'exportProgress', current, total, stage } satisfies ExportProgressEvent);
+  e.onExportDone = (id, ok, message) => {
+    exportsWaiting.get(id)?.(ok === 1 ? null : message || 'the audio engine could not write the file');
+    exportsWaiting.delete(id);
+  };
   e.ccall('leve_play_init', 'number');
   playing = true;
   // Only now: the audio engine's first message ("running") must find the engine listening.
-  port.onmessage = ({ data }: MessageEvent<Uint8Array>) => {
+  port.onmessage = ({ data }: MessageEvent<Uint8Array | ExportedAudio>) => {
+    // An exported file (item L6c): the web prototype's audio engine sends its bytes on this port, just before its
+    // answer to SaveSoundTrack (engineplayback.cpp in tools/engine-probe/overlay).
+    if (!(data instanceof Uint8Array)) {
+      if (data?.type === 'PARITY_EXPORTED_AUDIO') exportedFiles.set(data.path, data.ok && data.buffer ? new Uint8Array(data.buffer) : null);
+      return;
+    }
     audioMessages += 1;
     // webrpcchannel.cpp: a stream's message starts with 2, then the stream's name (StreamName: AudioSignalStream is
     // 103, AudioMasterSignalStream 104), each a one-byte MessagePack number.
@@ -451,6 +467,45 @@ async function playInit(port: MessagePort): Promise<{ ready: true }> {
     e.ccall('leve_play_pump', null);
   };
   return { ready: true };
+}
+
+// --- File > Export of audio (item L6c): the audio engine renders the score offline, in the AudioWorklet, with the
+// score's mixer, writes the file with its encoders in its own file system, and sends the bytes here.
+
+interface ExportedAudio {
+  type: 'PARITY_EXPORTED_AUDIO';
+  path: string;
+  ok: boolean;
+  buffer: ArrayBuffer;
+}
+/** SoundTrackType, as leve_play_export takes it. */
+const SOUND_TRACK_TYPES: Record<AudioFormat, number> = { mp3: 0, ogg: 1, flac: 2, wav: 3, aac: 4 };
+const exportedFiles = new Map<string, Uint8Array | null>();
+const exportsWaiting = new Map<number, (error: string | null) => void>();
+let exportCount = 0;
+
+async function exportAudio(format: AudioFormat, name: string, [sampleRate, sampleFormat, bitRate]: [number, number, number]) {
+  if (!engine || !opened) throw new Error('no score is open');
+  if (!playing) throw new Error('the audio engine is not linked');
+  const base = name.replace(/[/\\\0]/g, '_') || 'score';
+  // A folder per export: a file that comes after its export was cancelled is not taken for the next one's.
+  const path = `/export/${++exportCount}/${base}.${format}`;
+  const id = engine.ccall('leve_play_export', 'number', ['string', 'number', 'number', 'number', 'number', 'number'], [
+    path,
+    SOUND_TRACK_TYPES[format],
+    sampleRate,
+    sampleFormat,
+    bitRate,
+    0,
+  ]);
+  if (!id) throw new Error('the audio engine is not linked, or busy with another export');
+  const error = await new Promise<string | null>((resolve) => exportsWaiting.set(id, resolve));
+  const bytes = exportedFiles.get(path);
+  exportedFiles.clear();
+  if (error) throw new Error(error);
+  if (!bytes) throw new Error(`the audio engine did not send the .${format} file`);
+  const result: EngineResult['exportAudio'] = { files: [{ path: `${base}.${format}`, bytes }] };
+  return { result, transfer: [bytes.buffer] };
 }
 
 function playCommand(command: PlayCommand, value = 0): PlayState {
@@ -482,6 +537,12 @@ const scope = self as unknown as DedicatedWorkerGlobalScope;
 // One request at a time, in order: an "open" sent right after "init" waits for the engine to start.
 let queue = Promise.resolve();
 scope.onmessage = ({ data }: MessageEvent<EngineRequest>) => {
+  // Cancel in the audio export's progress cannot wait for the export it cancels.
+  if (data.type === 'exportAudioAbort') {
+    engine?.ccall('leve_play_export_abort', null);
+    scope.postMessage({ id: data.id, ok: true, result: { aborted: true } } satisfies EngineResponse);
+    return;
+  }
   queue = queue.then(() => handle(data));
 };
 
@@ -525,6 +586,15 @@ async function handle(data: EngineRequest): Promise<void> {
         break;
       case 'playCommand':
         reply({ id: data.id, ok: true, result: playCommand(data.command, data.value) });
+        break;
+      case 'exportAudio':
+        // Started in turn, answered when the audio engine is done: the page's next requests do not wait for it.
+        void exportAudio(data.format, data.name, data.options).then(
+          ({ result, transfer }) => reply({ id: data.id, ok: true, result }, transfer),
+          (error: unknown) => reply({ id: data.id, ok: false, error: error instanceof Error ? error.message : String(error) }),
+        );
+        break;
+      case 'exportAudioAbort':
         break;
       case 'playSounds':
         if (!engine || !opened) throw new Error('no score is open');

@@ -39,6 +39,20 @@ void playbackStart(double sampleRate, int samplesPerChannel);
 //! are added to the audio engine, at the first "play".
 void playbackSetAudioSettings(const muse::ByteArray& json, const mu::engraving::SettingsCompat* compat);
 
+//! File > Export of an audio format (AbstractAudioWriter): the audio engine renders the score offline with its mixer
+//! and writes the file at `path` in its own file system, then sends its bytes on its port (PARITY_EXPORTED_AUDIO).
+//! `type` is a SoundTrackType (0 MP3, 1 OGG, 2 FLAC, 3 WAV, 4 AAC), `sampleFormat` an AudioSampleFormat (0 none for
+//! the lossy formats, 1 16-bit, 2 24-bit, 3 32-bit float), `bitRate` in kbit/s (MP3, AAC; OGG 128), `block` the frames
+//! rendered at a time (0: the app's 4096; the tools give the playback's, to compare the two). Returns the
+//! export's id, or 0 when it cannot start (the audio engine not linked, another export running, a format that is not
+//! valid); when the audio engine has not said yet that it started, the export waits for it. The
+//! page hears of it through Module.onExportProgress(current, total, stage) and Module.onExportDone(id, ok, message).
+int playbackExportAudio(mu::engraving::MasterScore* score, const std::string& path, int type, int sampleRate, int sampleFormat,
+                        int bitRate, int block = 0);
+
+//! Cancel in the export's progress: the export ends now (AbstractAudioWriter::abort).
+void playbackAbortExport();
+
 //! The engine is about to open another score (or none): the sequence and its tracks go.
 void playbackScoreClosing();
 
