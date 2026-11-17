@@ -2,7 +2,7 @@
 // and their neighbours are drawn; a page that scrolls far away gives its canvas memory back. Zooming redraws at
 // the new size.
 import { drawPage, type DrawPage } from './draw';
-import type { PageSize, PlayCursor } from './protocol';
+import type { LoopMarker, PageSize, PlayCursor } from './protocol';
 
 /** CSS pixels per engine unit at 100%: the engine's unit is 1/360 inch, CSS has 96 pixels per inch. */
 export const CSS_PX_PER_UNIT = 96 / 360;
@@ -37,6 +37,16 @@ export class ScoreView {
   private cursor: PlayCursor | null = null;
   /** When the user last scrolled by hand: the view does not follow the cursor right after. */
   private userScrolled = 0;
+  /** The view follows the cursor (MuseScore's "Pan score automatically"). */
+  follow = true;
+  /** The loop's two markers, shown while the loop is on. */
+  private readonly loopEls = (['in', 'out'] as const).map((side) => {
+    const el = document.createElement('div');
+    el.className = `loop-mark ${side}`;
+    el.hidden = true;
+    return el;
+  });
+  private loop: (LoopMarker | null)[] = [null, null];
 
   private readonly scroller: HTMLElement;
   private readonly load: (index: number) => Promise<DrawPage>;
@@ -116,13 +126,42 @@ export class ScoreView {
     this.pages.replaceChildren();
     this.cursor = null;
     this.cursorEl.hidden = true;
+    this.loop = [null, null];
+    for (const el of this.loopEls) el.hidden = true;
+  }
+
+  /** Shows the loop's markers (LoopMarker), or hides them with nulls. */
+  setLoop(loopIn: LoopMarker | null, loopOut: LoopMarker | null): void {
+    this.loop = [loopIn, loopOut];
+    this.placeLoop();
+  }
+
+  private placeLoop(): void {
+    const scale = CSS_PX_PER_UNIT * this.zoomValue;
+    this.loop.forEach((marker, i) => {
+      const el = this.loopEls[i];
+      const slot = marker ? this.slots[marker.page] : undefined;
+      if (!marker || !slot) {
+        el.hidden = true;
+        return;
+      }
+      if (el.parentElement !== this.pages) this.pages.append(el);
+      const line = Math.max(1.5, marker.line * scale);
+      const style = el.style;
+      style.left = `${slot.canvas.offsetLeft + marker.x * scale - line / 2}px`;
+      style.top = `${slot.canvas.offsetTop + marker.y * scale}px`;
+      style.width = `${line}px`;
+      style.height = `${marker.h * scale}px`;
+      style.setProperty('--size', `${Math.max(6, marker.size * scale)}px`);
+      el.hidden = false;
+    });
   }
 
   /** Shows the playback cursor at its place (or hides it, with null), scrolling to it when it leaves the view. */
   setCursor(cursor: PlayCursor | null): void {
     this.cursor = cursor;
     this.placeCursor();
-    if (!cursor || this.cursorEl.hidden || performance.now() - this.userScrolled < 2500) return;
+    if (!cursor || !this.follow || this.cursorEl.hidden || performance.now() - this.userScrolled < 2500) return;
     // MuseScore pans the score so the cursor stays in view; here the view jumps to it when it is outside.
     const s = this.scroller;
     const c = this.cursorEl;
@@ -193,6 +232,7 @@ export class ScoreView {
       slot.canvas.style.height = `${slot.size.height * CSS_PX_PER_UNIT * this.zoomValue}px`;
     }
     this.placeCursor();
+    this.placeLoop();
   }
 
   private redrawAll(): void {

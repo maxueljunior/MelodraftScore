@@ -15,7 +15,11 @@
 // plays alone), a band (flute, cello with pizzicato, and drum kit, made from two playback fixtures),
 // MuseScore's demo "Dynamic Strings" (strings with articulations that have sounds of their own, and more MIDI
 // channels per track than the 10th, which FluidSynth plays as drums), and a piano in quarter tones, soft and loud
-// (FluidSynth picks a note's samples by the key nearest to its tuned pitch, and by its velocity).
+// (FluidSynth picks a note's samples by the key nearest to its tuned pitch, and by its velocity). Item L5c: a score
+// of rests with the metronome and the count-in on (the clicks are the metronome track's events, and the count-in
+// comes as events of their own just before playing), and a score with chord symbols played twice round its loop.
+// A score can be given as file#option,option: metronome, countin, norepeats, nochords (the playback settings) and
+// loop (the loop on, from the start to the end, as the Loop button sets it, played twice round).
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -156,8 +160,11 @@ async function render(kind, scores) {
     globalThis.MuseAudio_entry(audio);
   });
 
+  const fileOf = (score) => score.split('#')[0];
+  const optionsOf = (score) => (score.split('#')[1] ?? '').split(',').filter(Boolean);
+  const command = (name, value = 0) => call('leve_play_command', null, ['string', 'number'], [name, value]);
   // The font: whole, or as the page builds it for the first score.
-  leve.open(scores[0]);
+  leve.open(fileOf(scores[0]));
   const have = new Set();
   /** The pieces of the font the open score needs that the audio engine does not have yet, as the page sends them. */
   const newPieces = () =>
@@ -205,25 +212,33 @@ async function render(kind, scores) {
   const report = [];
   for (const [n, score] of scores.entries()) {
     if (n > 0) {
-      leve.open(score);
+      leve.open(fileOf(score));
       if (kind === 'parts') {
         processor.onMessageFromMain({ data: { type: 'LEVE_SOUND_FONT_PARTS', requestId: n, path: request.path, parts: newPieces() } });
         if (!worklet.replies.some((reply) => reply.requestId === n && reply.ok)) throw new Error('the worklet script did not take the pieces');
       }
     }
-    call('leve_play_command', null, ['string', 'number'], ['play', 0]);
+    // The playback settings, as the page sets them (the desktop's defaults, then the score's options).
+    const options = optionsOf(score);
+    command('settings', (options.includes('metronome') ? 1 : 0) + (options.includes('countin') ? 2 : 0) + (options.includes('norepeats') ? 0 : 4) + (options.includes('nochords') ? 0 : 8));
+    if (options.includes('loop')) command('loop');
     deliver();
-    // The whole score, with the tail the playback adds, unless --seconds says less.
-    const length = Math.min(seconds, state().total + 1);
+    command('play');
+    deliver();
+    // The whole score, with the tail the playback adds, unless --seconds says less; with the loop, twice round it
+    // (the loop ends where the score does, before the tail); with the count-in, its bar more.
+    const total = state().total;
+    const length = Math.min(seconds, (options.includes('loop') ? 2 * (total - 3) : total) + (options.includes('countin') ? 3 : 0) + 1);
     const blocks = Math.ceil((length * SAMPLE_RATE) / BLOCK);
     const out = new Float32Array(blocks * BLOCK * 2);
     for (let b = 0; b < blocks; b += 1) out.set(renderBlock(), b * BLOCK * 2);
-    call('leve_play_command', null, ['string', 'number'], ['stop', 0]);
+    const played = state();
+    command('stop');
     for (let i = 0; i < 50; i += 1) renderBlock();
     writeFileSync(join(WORK, `${kind}-${n}.f32`), out);
     const lateSamples = log.filter((line) => line.includes('loaded by a note')).length;
     log.length = 0;
-    report.push({ score: basename(score), seconds: Number((out.length / 2 / SAMPLE_RATE).toFixed(1)), status: state().status, groups: have.size, heapMB: Math.round(audio.HEAPU8.length / 1e6), lateSamples });
+    report.push({ score: basename(score), seconds: Number((out.length / 2 / SAMPLE_RATE).toFixed(1)), status: played.status, position: Number(played.secs.toFixed(2)), groups: have.size, heapMB: Math.round(audio.HEAPU8.length / 1e6), lateSamples });
   }
   const bytesIn = kind === 'whole' ? index.size : [...have].reduce((total, group) => total + index.groups[group][1], 0);
   console.log(JSON.stringify({ kind, fontBytes: bytesIn, scores: report }));
@@ -242,6 +257,8 @@ const scores = args.length ? args.map((score) => resolve(score)) : [
   band(),
   join(cacheDir, 'ms/demos/Dynamic_Strings.mscx'),
   quarterTones(),
+  `${join(root, 'tests/fixtures/playback/metronome.mscz')}#metronome,countin`,
+  `${join(root, 'tests/fixtures/playback/chords.mscz')}#loop`,
 ];
 const runs = {};
 for (const kind of ['whole', 'parts']) {
@@ -274,6 +291,17 @@ const late = Object.values(runs).flatMap((run) => run.scores.filter((score) => s
 if (late.length) {
   console.error(`samples decoded as their note started: ${late.map((score) => `${score.score} ${score.lateSamples}`).join(', ')}`);
   process.exit(1);
+}
+// With the loop, the playback is still going after the score's length, back inside the loop.
+for (const run of Object.values(runs)) {
+  for (const [n, score] of scores.entries()) {
+    if (!score.endsWith('#loop')) continue;
+    const { status, position } = run.scores[n];
+    if (status !== 'running' || position > 2 * 60) {
+      console.error(`the loop did not go round: ${basename(score)} ${status} at ${position} s`);
+      process.exit(1);
+    }
+  }
 }
 if (results.some((r) => r.peak < 0.005)) {
   console.error('a score played silence');

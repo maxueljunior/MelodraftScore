@@ -12,7 +12,7 @@
  * What is written here is what in the desktop app lives in modules that need Qt: PlaybackController
  * (src/playback), NotationPlayback (src/notation) and PlaybackCursor (src/notationscene). Each function names the
  * one it follows. The mixer's saved state (audiosettings.json) is read by leveaudiosettings.cpp. Not here yet
- * (docs/LEVE.md): loop, metronome, count-in, and playing from a selection.
+ * (docs/LEVE.md): what needs a selection (looping or playing from it).
  */
 #pragma once
 
@@ -42,14 +42,18 @@ void playbackSetAudioSettings(const muse::ByteArray& json, const mu::engraving::
 void playbackScoreClosing();
 
 //! "play" (MuseScore's play action: play, pause, or resume), "stop", "rewind", "seek" (value in seconds) and
-//! "tempo" (value is the multiplier: 1 is 100%). `score` is the open score.
+//! "tempo" (value is the multiplier: 1 is 100%). The toggles of PlaybackController, which need no audio: "loop",
+//! "loop-in", "loop-out", "metronome", "countin", "repeat" and "play-chord-symbols"; and "settings", the four
+//! settings at once (value: 1 metronome, 2 count-in, 4 repeats, 8 chord symbols, added up). `score` is the open
+//! score.
 void playbackCommand(mu::engraving::MasterScore* score, const std::string& command, double value);
 
 //! Delivers what was queued (promises, channels): MuseScore's classes count on an event loop, and here the
 //! worker calls this after each message.
 void playbackPump();
 
-//! The state as JSON, for the page: status, position, measure and beat, tempo, and where the cursor is.
+//! The state as JSON, for the page: status, position, measure and beat, tempo, where the cursor is, the settings,
+//! and the loop with its markers.
 std::string playbackState(mu::engraving::MasterScore* score);
 
 //! The notes the score plays and the articulation profiles as read, as JSON, for tools/leve/check-playback.mjs.

@@ -659,6 +659,28 @@ input {
   background: rgb(11 107 104 / 62%);
   pointer-events: none;
 }
+/* The loop's markers (LoopMarker::paint): a line over the system, with a triangle at its top pointing into the loop. */
+.loop-mark {
+  position: absolute;
+  background: var(--teal-deep);
+  pointer-events: none;
+}
+.loop-mark::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: var(--size);
+  height: var(--size);
+  background: inherit;
+}
+.loop-mark.in::before {
+  left: 0;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.loop-mark.out::before {
+  right: 0;
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
 .page {
   display: block;
   flex: none;
@@ -917,12 +939,13 @@ body.dropping .drop {
   gap: 8px;
   width: 100%;
   min-height: var(--hit);
-  padding: 0 8px 0 10px;
+  /* A title longer than the menu (a phone's width) wraps instead of running off the screen. */
+  padding: 4px 8px 4px 10px;
   border: 0;
   background: none;
   text-align: left;
   cursor: pointer;
-  white-space: nowrap;
+  white-space: normal;
 }
 .mi:focus {
   outline: 0;
@@ -941,6 +964,7 @@ body.dropping .drop {
   opacity: 0.45;
 }
 .mi .k {
+  white-space: nowrap;
   color: inherit;
   opacity: 0.75;
   font-variant-numeric: tabular-nums;

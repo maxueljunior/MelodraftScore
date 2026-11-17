@@ -374,7 +374,8 @@ async function playInit(port: MessagePort): Promise<{ ready: true }> {
 }
 
 function playCommand(command: PlayCommand, value = 0): PlayState {
-  if (!engine || !opened) throw new Error('no score is open');
+  if (!engine) throw new Error('the engine has not started');
+  if (!opened && command !== 'settings') throw new Error('no score is open');
   engine.ccall('leve_play_command', null, ['string', 'number'], [command, value]);
   return playState();
 }

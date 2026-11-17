@@ -11,6 +11,8 @@
 //    pan, sends, effects, mute and solo. With the files the desktop app saved (Flute hidden, with "mute hidden
 //    instruments" on and off), a file with no mixer, a score with no audiosettings.json, and a mixer written here
 //    with a value other than the default in every field.
+// 4. The playback settings (item L5c): what "Play repeats", the metronome and "Play chord symbols" change in what is
+//    sent, against what MuseScore's code makes of them.
 //   node tools/leve/check-playback.mjs
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -228,5 +230,52 @@ const channel = mscx.indexOf('<Channel>', mscx.indexOf('<Instrument id="flute">'
 old['mixer.mscx'] = strToU8(`${mscx.slice(0, channel)}<Channel>\n          <mute>1</mute>${mscx.slice(channel + '<Channel>'.length)}`);
 openBytes('mixer-old.mscz', zipSync(old));
 checkMixer('mixer.mscz with no audiosettings.json and the Flute channel muted', { tracks: [{ partId: '1', instrumentId: 'flute', soloMuteState: { mute: true } }] });
+
+// 4. Item L5c: the playback settings, in what is sent. With "Play repeats" off the notes are the score's, once each,
+// as MuseScore's MIDI export writes them with "Expand repeats" off (ExportMidi, in this engine); with the metronome
+// on, its track gets one click per beat (PlaybackModel's metronome events, MetronomeRenderer: a strong one on each
+// bar's first beat); and "Play chord symbols" off mutes the chord symbols' track (PlaybackController::trackOutputParams
+// and updateSoloMuteStates: muted and force-muted) and leaves its notes as they are.
+const command = (name, value = 0) => leve.call('leve_play_command', null, ['string', 'number'], [name, value]);
+const DEFAULTS = 4 + 8;
+const keysOf = (tracks) => tracks.flatMap((track) => track.notes.map((n) => `${n[6]}:${n[4]}`)).sort();
+leve.open(join(root, 'tests/fixtures/playback/repeats.mscz'));
+command('settings', DEFAULTS);
+const expanded = dump();
+command('repeat');
+const once = dump();
+leve.call('leve_export', 'number', ['string', 'string', 'number', 'number'], ['/work/once.mid', 'mid', 0, 1]);
+const writtenOnce = midiNotes(leve.engine.FS.readFile('/work/once.mid')).map((line) => line.split(' ').map(Number));
+const wantOnce = writtenOnce.map((n) => `${n[4]}:${n[2]}`).sort();
+const piano = (d) => d.tracks.filter((track) => track.instrument !== 'metronome');
+if (JSON.stringify(keysOf(piano(once))) !== JSON.stringify(wantOnce)) fail(`repeats off: ${keysOf(piano(once)).length} notes, ${wantOnce.length} in the MIDI written without repeats`);
+else console.log(`repeats: ${keysOf(piano(expanded)).length} notes in ${expanded.total.toFixed(2)} s with them, ${wantOnce.length} in ${once.total.toFixed(2)} s without (the notes of the MIDI written without repeats)`);
+command('settings', DEFAULTS);
+
+leve.open(join(root, 'tests/fixtures/playback/metronome.mscz'));
+const silent = dump();
+command('metronome');
+const clicking = dump();
+command('settings', DEFAULTS);
+const clicks = clicking.tracks.find((track) => track.instrument === 'metronome')?.notes ?? [];
+// The score: 2 bars of 4/4 and 2 of 3/4 at 120, so a click each 0.5 s; the first of each bar on another pitch.
+const beats = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map((n) => n * 480);
+const firstOfBar = new Set([0, 1920, 3840, 5280]);
+const pitches = new Set(clicks.filter((n) => firstOfBar.has(n[6])).map((n) => n[4]));
+const others = new Set(clicks.filter((n) => !firstOfBar.has(n[6])).map((n) => n[4]));
+if (silent.tracks.some((track) => track.notes.length)) fail('metronome off: the rests play notes');
+if (JSON.stringify(clicks.map((n) => n[6])) !== JSON.stringify(beats) || pitches.size !== 1 || others.size !== 1 || [...pitches][0] === [...others][0]) {
+  fail(`metronome on: clicks at ${clicks.map((n) => n[6]).join(' ')}`);
+} else console.log(`metronome: none off; on, ${clicks.length} clicks, one per beat, the first of each bar on pitch ${[...pitches][0]} and the others on ${[...others][0]}`);
+
+leve.open(join(root, 'tests/fixtures/playback/chords.mscz'));
+const chordTrack = (d) => d.tracks.find((track) => track.instrument === 'chord_symbols');
+const on = chordTrack(dump());
+command('play-chord-symbols');
+const off = chordTrack(dump());
+command('settings', DEFAULTS);
+if (!on || on.out.muted || off.out.muted !== true || off.out.forceMute !== true || JSON.stringify(on.notes) !== JSON.stringify(off.notes)) {
+  fail(`chord symbols off: muted ${off?.out.muted}, force-muted ${off?.out.forceMute}`);
+} else console.log(`chord symbols: their track (${on.notes.length} notes) plays; off, the same notes, muted and force-muted`);
 
 process.exit(failed ? 1 : 0);

@@ -76,6 +76,26 @@ export interface PlayState {
   multiplier?: number;
   /** Only while it plays. */
   cursor?: PlayCursor;
+  /** The loop is on (PlaybackController::toggleLoopPlayback), with its two markers where they are drawn. */
+  loop?: boolean;
+  loopIn?: LoopMarker | null;
+  loopOut?: LoopMarker | null;
+  /** The playback settings (NotationConfiguration): the metronome, the count-in, repeats and chord symbols. */
+  metronome?: boolean;
+  countIn?: boolean;
+  repeats?: boolean;
+  chordSymbols?: boolean;
+}
+
+/** A loop marker (LoopMarker::paint), inside page `page` in engine units: a line `line` thick from (x, y) down by
+ *  `h`, with a triangle `size` tall at its top, pointing into the loop. */
+export interface LoopMarker {
+  page: number;
+  x: number;
+  y: number;
+  h: number;
+  size: number;
+  line: number;
 }
 
 /** What playing downloads, from res/manifest.json: the audio engine and the sound font, with their hashes. */
@@ -87,8 +107,23 @@ export interface AudioFiles {
   soundFont: [index: string, hash: string];
 }
 
-/** "play" is MuseScore's play action (play, pause or resume); "seek" takes seconds; "tempo" the multiplier. */
-export type PlayCommand = 'play' | 'stop' | 'rewind' | 'seek' | 'tempo';
+/** "play" is MuseScore's play action (play, pause or resume); "seek" takes seconds; "tempo" the multiplier. The
+ *  toggles are MuseScore's actions of the same names; "settings" sets four at once (1 metronome, 2 count-in,
+ *  4 repeats, 8 chord symbols, added up). The toggles and "settings" need no audio, and no score for "settings". */
+export type PlayCommand =
+  | 'play'
+  | 'stop'
+  | 'rewind'
+  | 'seek'
+  | 'tempo'
+  | 'loop'
+  | 'loop-in'
+  | 'loop-out'
+  | 'metronome'
+  | 'countin'
+  | 'repeat'
+  | 'play-chord-symbols'
+  | 'settings';
 
 export type EngineRequest =
   /** `log`: the engine's own log goes to the browser's console (the page's address ends in #log). */

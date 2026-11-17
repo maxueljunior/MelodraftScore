@@ -724,7 +724,8 @@ void leve_play_start(double sampleRate, int samplesPerChannel)
     leve::playbackPump();
 }
 
-//! "play" (play, pause or resume, as MuseScore's Space), "stop", "rewind", "seek" (seconds), "tempo" (1 is 100%).
+//! "play" (play, pause or resume, as MuseScore's Space), "stop", "rewind", "seek" (seconds), "tempo" (1 is 100%),
+//! and the settings and the loop (leveplayback.h).
 void leve_play_command(const char* command, double value)
 {
     leve::playbackCommand(s_score, command, value);
@@ -743,8 +744,10 @@ void leve_play_pump()
 }
 
 //! The playback state as JSON: {"started", "loaded", "status": "stopped" | "paused" | "running", "secs", "total",
-//! "tick", "measure", "beat", "bpm", "multiplier", "cursor": {"page", "x", "y", "w", "h"}}. The cursor is there
-//! while it plays, in the units of the draw commands, inside its page. The caller frees the result with leve_free.
+//! "tick", "measure", "beat", "bpm", "multiplier", "cursor": {"page", "x", "y", "w", "h"}, "loop", "metronome",
+//! "countIn", "repeats", "chordSymbols", "loopIn" and "loopOut": {"page", "x", "y", "h", "size", "line"}}. The cursor
+//! is there while it plays, the loop markers while the loop is on, in the units of the draw commands, inside their
+//! page. The caller frees the result with leve_free.
 char* leve_play_state()
 {
     return copyString(leve::playbackState(s_score));

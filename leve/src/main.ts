@@ -2,7 +2,7 @@
 // recent scores (kept in this browser), opening by button, Ctrl+O or drag and drop, several scores in tabs,
 // scrolling, zoom and the page indicator, the menus (MuseScore's, from menuData.ts), the panels' rail, the toolbars
 // and the status bar, File > Save, Save as, Save a copy and Export (saving.ts), and playing (audio.ts: play, pause,
-// rewind, the cursor and the speed). What the engine cannot do yet (edit, the other export formats) is shown in
+// rewind, the cursor, the speed, the loop, the metronome and the playback settings). What the engine cannot do yet (edit, the other export formats) is shown in
 // place, switched off.
 import './style.css';
 import type { DrawPage } from './draw';
@@ -63,6 +63,30 @@ setStatus(t('starting'));
 /** With #log at the end of the address, the engines' own logs go to the browser's console. */
 const LOG = location.hash === '#log';
 const ready = engine.request('init', { base: new URL('.', document.baseURI).href, log: LOG });
+
+/** The playback settings, the app's and not a score's (NotationConfiguration's application/playback/...), with the
+ *  desktop's defaults, kept in this browser. The engine gets them at once, after "init". */
+interface PlaySettings {
+  metronome: boolean;
+  countIn: boolean;
+  repeats: boolean;
+  chordSymbols: boolean;
+  /** "Pan score automatically": the view follows the cursor. */
+  pan: boolean;
+}
+const PLAY_STORE = 'notavia-playback';
+const playSettings: PlaySettings = { metronome: false, countIn: false, repeats: true, chordSymbols: true, pan: true };
+try {
+  const kept = JSON.parse(localStorage.getItem(PLAY_STORE) ?? '{}') as Partial<PlaySettings>;
+  for (const key of Object.keys(playSettings) as (keyof PlaySettings)[]) {
+    if (typeof kept[key] === 'boolean') playSettings[key] = kept[key];
+  }
+} catch {
+  // no storage here: the defaults
+}
+const settingsFlags = () =>
+  (playSettings.metronome ? 1 : 0) + (playSettings.countIn ? 2 : 0) + (playSettings.repeats ? 4 : 0) + (playSettings.chordSymbols ? 8 : 0);
+void engine.request('playCommand', { command: 'settings', value: settingsFlags() }).catch(() => {});
 ready.then(
   () => {
     document.body.dataset.engine = 'ready';
@@ -130,6 +154,7 @@ const view = new ScoreView(
   },
   (index, count) => t('pageLabel', index + 1, count),
 );
+view.follow = playSettings.pan;
 
 const titleOf = (name: string) => {
   const suffix = suffixOf(name);
@@ -296,6 +321,8 @@ const speedNum = $<HTMLInputElement>('#speed-num');
 const speedRange = $<HTMLInputElement>('#speed-range');
 let audio: import('./audio').AudioOutput | null = null;
 let audioStarting = false;
+/** What the engine said last about playing. */
+let lastPlay: PlayState = { started: false, loaded: false, status: 'stopped' };
 
 /** 83.26 seconds is "01:23.2", as MuseScore's playback toolbar shows the time. */
 function formatTime(secs: number): string {
@@ -307,7 +334,11 @@ function formatTime(secs: number): string {
 }
 
 function showPlay(state: PlayState): void {
+  lastPlay = state;
   const running = state.status === 'running';
+  $('#loop').setAttribute('aria-pressed', String(!!state.loop));
+  $('#metronome').setAttribute('aria-pressed', String(!!state.metronome));
+  view.setLoop(state.loopIn ?? null, state.loopOut ?? null);
   document.body.dataset.play = state.status;
   playButton.querySelector('use')!.setAttribute('href', running ? '#i-pause' : '#i-play');
   const { title, shortcut } = action('play');
@@ -394,6 +425,32 @@ async function togglePlay(): Promise<void> {
   await sendPlay('play');
 }
 
+/** A playback setting or the loop, MuseScore's toggle of the same name (PlaybackController). Needs no audio: nothing
+ *  is downloaded for it. The settings are kept for the next visit. */
+async function toggle(command: PlayCommand): Promise<void> {
+  await sendPlay(command);
+  if (command === 'loop' || command === 'loop-in' || command === 'loop-out') return;
+  playSettings.metronome = !!lastPlay.metronome;
+  playSettings.countIn = !!lastPlay.countIn;
+  playSettings.repeats = !!lastPlay.repeats;
+  playSettings.chordSymbols = !!lastPlay.chordSymbols;
+  savePlaySettings();
+}
+
+function savePlaySettings(): void {
+  try {
+    localStorage.setItem(PLAY_STORE, JSON.stringify(playSettings));
+  } catch {
+    // no storage here: the setting lasts until the page closes
+  }
+}
+
+function togglePan(): void {
+  playSettings.pan = !playSettings.pan;
+  view.follow = playSettings.pan;
+  savePlaySettings();
+}
+
 function setSpeed(percent: number): void {
   if (!Number.isFinite(percent)) return;
   void sendPlay('tempo', Math.min(300, Math.max(10, Math.round(percent))) / 100);
@@ -401,6 +458,8 @@ function setSpeed(percent: number): void {
 engine.onPlay = ({ state }) => showPlay(state);
 playButton.addEventListener('click', () => void togglePlay());
 $('#rewind').addEventListener('click', () => COMMANDS.rewind.run());
+$('#loop').addEventListener('click', () => COMMANDS.loop.run());
+$('#metronome').addEventListener('click', () => COMMANDS.metronome.run());
 speedRange.addEventListener('input', () => setSpeed(Number(speedRange.value)));
 speedNum.addEventListener('change', () => setSpeed(Number(speedNum.value)));
 $('#speed-reset').addEventListener('click', () => setSpeed(100));
@@ -1000,6 +1059,10 @@ interface Command {
   checked?: () => boolean;
 }
 const needsScore = { enabled: () => !!current && app.dataset.area === 'score', why: () => t('noScoreOpen') };
+const whilePlaying = {
+  enabled: () => needsScore.enabled() && lastPlay.status === 'running',
+  why: () => (needsScore.enabled() ? t('loopMarkWhilePlaying') : t('noScoreOpen')),
+};
 const panelCommand = (name: string): Command => ({ ...needsScore, run: () => togglePanel(name, true), checked: () => panel === name });
 const barCommand = (flag: string): Command => ({ ...needsScore, run: () => app.classList.toggle(flag), checked: () => !app.classList.contains(flag) });
 const COMMANDS: Record<string, Command> = {
@@ -1041,6 +1104,15 @@ const COMMANDS: Record<string, Command> = {
   stop: { ...needsScore, run: () => void (audio && sendPlay('stop')) },
   // Before the first Play the score is at its start already.
   rewind: { ...needsScore, run: () => void (audio && sendPlay('rewind', 0)) },
+  loop: { ...needsScore, run: () => void toggle('loop'), checked: () => !!lastPlay.loop },
+  metronome: { ...needsScore, run: () => void toggle('metronome'), checked: () => !!lastPlay.metronome },
+  countin: { ...needsScore, run: () => void toggle('countin'), checked: () => playSettings.countIn },
+  repeat: { ...needsScore, run: () => void toggle('repeat'), checked: () => playSettings.repeats },
+  'play-chord-symbols': { ...needsScore, run: () => void toggle('play-chord-symbols'), checked: () => playSettings.chordSymbols },
+  pan: { run: togglePan, checked: () => playSettings.pan },
+  // At the playing position. Otherwise MuseScore puts them at the selection, and there is none yet.
+  'loop-in': { ...whilePlaying, run: () => void toggle('loop-in') },
+  'loop-out': { ...whilePlaying, run: () => void toggle('loop-out') },
   zoomin: { ...needsScore, run: () => stepZoom(1) },
   zoomout: { ...needsScore, run: () => stepZoom(-1) },
   zoom100: { ...needsScore, run: () => setZoom(100) },
@@ -1090,7 +1162,11 @@ function toNode(entry: MenuEntry): MenuItem {
 
 // The menu bar: its eight titles now, its items when first opened (menuData.ts is downloaded on its own).
 let menuData: MenuEntry[] | null = null;
-const menuDataReady = import('./menuData').then((m) => (menuData = m.MENUS));
+let playbackSettingsData: (MenuEntry | 0)[] | null = null;
+const menuDataReady = import('./menuData').then((m) => {
+  playbackSettingsData = m.PLAYBACK_SETTINGS;
+  return (menuData = m.MENUS);
+});
 const TOP = ['menuFile', 'menuEdit', 'menuView', 'menuAdd', 'menuFormat', 'menuTools', 'menuPlugins', 'menuHelp'] as const;
 const topItems = (index: number): MenuNode[] => (menuData ? toNodes((menuData[index].sub as (MenuEntry | 0)[]) ?? []) : []);
 const menuBar = new MenuBar(
@@ -1107,6 +1183,8 @@ for (const [index, button] of menuBar.buttons.entries()) {
     { once: true },
   );
 }
+// The playback toolbar's "Playback settings" menu (PlaybackToolBarModel).
+menuButton($('#play-settings'), () => action('playback-settings').title, () => (playbackSettingsData ? toNodes(playbackSettingsData) : []));
 menuButton($('#menu1'), () => t('menu'), () =>
   TOP.map((key, index): MenuItem => ({ label: t(key), sub: () => topItems(index) })),
 );

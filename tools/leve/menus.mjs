@@ -2,7 +2,8 @@
 // src/appshell/qml/MuseScore/AppShell/appmenumodel.cpp, with each item's title from the *uiactions.cpp files
 // (or the title appmenumodel.cpp gives it), its Brazilian Portuguese title from share/locale/musescore_pt_BR.ts,
 // and its shortcut from src/app/configs/data/shortcuts.xml; and the same for the buttons of the toolbars, the
-// panels and the status bar (actionData.ts, which the page needs at once, while the menus come when first opened). Needs the MuseScore source that tools/leve/setup.sh
+// panels and the status bar (actionData.ts, which the page needs at once, while the menus come when first opened),
+// and the playback toolbar's settings menu. Needs the MuseScore source that tools/leve/setup.sh
 // puts in .cache/leve/ms/.  Usage: node tools/leve/menus.mjs [--check]
 //   --check: only compare with the file written before, and fail if it differs.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -174,13 +175,13 @@ for (const sc of scText.matchAll(/<SC>([\s\S]*?)<\/SC>/g)) {
 // The menu's undo and redo are the notation's; their shortcuts are set on the app-wide actions they stand for.
 const SHORTCUT_OF = { 'action://notation/undo': 'action://undo', 'action://notation/redo': 'action://redo' };
 
-function build(node) {
+function build(node, inAppMenu = true) {
   if (node === '-') return 0;
   if (typeof node === 'string' || Array.isArray(node)) {
     const code = typeof node === 'string' ? node : node[0];
     const title = typeof node === 'string' ? titles.get(code) : { en: node[2], pt: ptOf(node[1], node[2]) };
     if (!title) throw new Error(`no title for ${code}`);
-    if (!appMenu.includes(`"${code}"`) && code !== 'toggle-undo-history-panel') throw new Error(`${code} is not in appmenumodel.cpp`);
+    if (inAppMenu && !appMenu.includes(`"${code}"`) && code !== 'toggle-undo-history-panel') throw new Error(`${code} is not in appmenumodel.cpp`);
     const item = { c: code, en: title.en, pt: title.pt };
     if (checkable.has(code)) item.check = 1;
     const k = shortcuts.get(SHORTCUT_OF[code] ?? code);
@@ -188,12 +189,24 @@ function build(node) {
     return item;
   }
   const [ctx, en] = node.t;
-  if (!appMenu.includes(`"${en}"`)) throw new Error(`menu "${en}" is not in appmenumodel.cpp`);
+  if (inAppMenu && !appMenu.includes(`"${en}"`)) throw new Error(`menu "${en}" is not in appmenumodel.cpp`);
   const item = { c: node.id, en, pt: ptOf(ctx, en) };
-  item.sub = node.items === 'recent' ? 'recent' : node.items.map(build);
+  item.sub = node.items === 'recent' ? 'recent' : node.items.map((child) => build(child, inAppMenu));
   return item;
 }
-const data = MENUS.map(build);
+const data = MENUS.map((node) => build(node));
+
+// The playback toolbar's "Playback settings" menu, as PlaybackToolBarModel::updateActions builds it with the toolbar
+// docked (src/playback/qml/MuseScore/Playback/playbacktoolbarmodel.cpp, the lists in playbackuiactions.cpp).
+const toolbarModel = readFileSync(join(ms, 'src/playback/qml/MuseScore/Playback/playbacktoolbarmodel.cpp'), 'utf8');
+for (const text of ['"Playback settings"', '"MIDI input pitch"']) {
+  if (!toolbarModel.includes(text)) throw new Error(`${text} is not in playbacktoolbarmodel.cpp`);
+}
+const playbackSettings = [
+  'midi-on',
+  sub('menu-midi-input-pitch', 'notation', 'MIDI input pitch', ['midi-input-written-pitch', 'midi-input-sounding-pitch']),
+  '-', 'repeat', 'play-chord-symbols', 'toggle-hear-playback-when-editing', 'pan', 'countin', '-', 'loop-in', 'loop-out',
+].map((node) => build(node, false));
 
 // The actions the toolbars, the panels' rail and the status bar show, and the commands the page runs by their
 // shortcut (File > Save, Save as, Save a copy), by the code MuseScore gives them.
@@ -216,6 +229,7 @@ const actions = Object.fromEntries(
   }),
 );
 actions['customize-toolbar'] = { en: 'Customize toolbar', pt: ptOf('notation', 'Customize toolbar') };
+actions['playback-settings'] = { en: 'Playback settings', pt: ptOf('action', 'Playback settings') };
 const actionsText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // The titles (en, pt, with & before the letter that opens it from the keyboard) and shortcuts (k) of the actions
 // on the toolbars, the panels' rail and the status bar, and of the commands run by their shortcut.
@@ -236,6 +250,9 @@ export interface MenuEntry {
 }
 
 export const MENUS: MenuEntry[] = ${JSON.stringify(data)};
+
+/** The playback toolbar's "Playback settings" menu (PlaybackToolBarModel::updateActions). */
+export const PLAYBACK_SETTINGS: (MenuEntry | 0)[] = ${JSON.stringify(playbackSettings)};
 `;
 
 if (process.argv.includes('--check')) {

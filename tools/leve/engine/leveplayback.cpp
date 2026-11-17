@@ -41,6 +41,7 @@
 #include "engraving/dom/system.h"
 #include "engraving/dom/tempo.h"
 #include "engraving/dom/utils.h"
+#include "engraving/iengravingfont.h"
 #include "engraving/playback/playbackmodel.h"
 #include "engraving/playback/playbacksetupdataresolver.h"
 
@@ -68,11 +69,128 @@ constexpr aux_channel_idx_t REVERB_CHANNEL_IDX = 0;
 //! NotationPlayback: the silence after the last note
 constexpr double PLAYBACK_TAIL_SECS = 3;
 
-//! The desktop's settings the light version has no control for yet (NotationConfiguration and
-//! PlaybackConfiguration, by default): chord symbols played, the metronome and the count-in off.
-constexpr bool PLAY_CHORD_SYMBOLS = true;
-constexpr bool METRONOME_ENABLED = false;
-constexpr bool COUNT_IN_ENABLED = false;
+//! The playback settings of NotationConfiguration (application/playback/...), with the desktop's defaults: repeats
+//! and chord symbols played, the metronome and the count-in off. They are the app's, not the score's: the page keeps
+//! them and sets them (leve::playbackCommand, "settings") when the engine starts.
+struct PlaybackSettings {
+    bool playRepeats = true;
+    bool playChordSymbols = true;
+    bool metronome = false;
+    bool countIn = false;
+};
+PlaybackSettings s_settings;
+
+//! NotationPlayback's loop: the score keeps the boundaries (MasterScore::loopBoundaryTick), NotationPlayback whether
+//! the loop is on. Here for the open score, which is the only one the engine holds.
+struct LoopState {
+    const MasterScore* score = nullptr;
+    bool enabled = false;
+};
+LoopState s_loop;
+
+//! NotationPlayback::loopBoundaries
+struct LoopBoundaries {
+    Fraction loopInTick;
+    Fraction loopOutTick;
+    bool enabled = false;
+
+    bool isNull() const { return loopInTick.isZero() && loopOutTick.isZero(); }
+};
+
+LoopBoundaries loopBoundaries(const MasterScore* score)
+{
+    LoopBoundaries result;
+    if (score) {
+        result.loopInTick = score->loopInTick();
+        result.loopOutTick = score->loopOutTick();
+        result.enabled = s_loop.score == score && s_loop.enabled;
+    }
+    return result;
+}
+
+//! NotationPlayback::isLoopEnabled
+bool isLoopEnabled(const MasterScore* score)
+{
+    const LoopBoundaries loop = loopBoundaries(score);
+    return !loop.isNull() && loop.enabled;
+}
+
+//! NotationPlayback::setLoopBoundariesEnabled
+void setLoopBoundariesEnabled(const MasterScore* score, bool enabled)
+{
+    s_loop.score = score;
+    s_loop.enabled = enabled;
+}
+
+//! INotationPlayback::BoundaryTick
+enum BoundaryTick {
+    FirstScoreTick = 0,
+    SelectedNoteTick,
+    LastScoreTick
+};
+
+//! NotationPlayback::addLoopIn
+void addLoopIn(MasterScore* score, int _tick)
+{
+    Fraction tick = Fraction::fromTicks(_tick);
+
+    if (_tick == BoundaryTick::SelectedNoteTick) {
+        tick = score->pos();
+    }
+
+    if (tick >= score->loopOutTick()) { // If In pos >= Out pos, reset Out pos to end of score
+        score->setLoopOutTick(score->lastMeasure()->endTick());
+    }
+
+    score->setLoopInTick(tick);
+}
+
+//! NotationPlayback::addLoopOut
+void addLoopOut(MasterScore* score, int _tick)
+{
+    Fraction tick = Fraction::fromTicks(_tick);
+
+    if (_tick == BoundaryTick::SelectedNoteTick) {
+        tick = score->pos() + score->inputState().ticks();
+    }
+
+    if (tick <= score->loopInTick()) { // If Out pos <= In pos, reset In pos to beginning of score
+        score->setLoopInTick(Fraction(0, 1));
+    } else {
+        if (tick > score->lastMeasure()->endTick()) {
+            tick = score->lastMeasure()->endTick();
+        }
+    }
+
+    score->setLoopOutTick(tick);
+}
+
+//! NotationPlayback::addLoopBoundary
+void addLoopBoundary(MasterScore* score, LoopBoundaryType boundaryType, int tick)
+{
+    const Measure* first = score->firstMeasure();
+    const Measure* last = score->lastMeasure();
+    if (!first || !last) {
+        return;
+    }
+
+    if (tick == BoundaryTick::FirstScoreTick) {
+        tick = first->tick().ticks();
+    } else if (tick == BoundaryTick::LastScoreTick) {
+        tick = last->endTick().ticks();
+    }
+
+    switch (boundaryType) {
+    case LoopBoundaryType::LoopIn:
+        addLoopIn(score, tick);
+        break;
+    case LoopBoundaryType::LoopOut:
+        addLoopOut(score, tick);
+        break;
+    case LoopBoundaryType::Unknown:
+        break;
+    }
+}
 
 //! PlaybackController::makeReverbOutputParams
 AudioOutputParams makeReverbOutputParams()
@@ -104,10 +222,10 @@ leve::LeveAudioSettings& audioSettings()
 //! NotationPlayback::init, with the settings above
 void setupModel(PlaybackModel& model)
 {
-    model.setPlayRepeats(true);
-    model.setPlayChordSymbols(PLAY_CHORD_SYMBOLS);
+    model.setPlayRepeats(s_settings.playRepeats);
+    model.setPlayChordSymbols(s_settings.playChordSymbols);
     model.setUseScoreDynamicsForOffstreamPlayback(true);
-    model.setIsMetronomeEnabled(METRONOME_ENABLED);
+    model.setIsMetronomeEnabled(s_settings.metronome);
 }
 
 //! PlaybackController::trackOutputParams
@@ -117,12 +235,12 @@ AudioOutputParams trackOutputParams(const PlaybackModel& model, const leve::Leve
     AudioOutputParams result = settings.trackOutputParams(instrumentTrackId);
 
     if (instrumentTrackId == model.metronomeTrackId()) {
-        result.muted = !METRONOME_ENABLED && !COUNT_IN_ENABLED;
+        result.muted = !s_settings.metronome && !s_settings.countIn;
         return result;
     }
 
     if (model.isChordSymbolsTrack(instrumentTrackId)) {
-        result.muted = !PLAY_CHORD_SYMBOLS;
+        result.muted = !s_settings.playChordSymbols;
     }
 
     return result;
@@ -167,7 +285,7 @@ AudioParams trackParamsToAdd(const PlaybackModel& model, const leve::LeveAudioSe
     return { std::move(inParams), std::move(outParams) };
 }
 
-//! PlaybackController::updateSoloMuteStates, without a range selection (playing a selection is item L5c): the
+//! PlaybackController::updateSoloMuteStates, without a range selection (there is no selection yet): the
 //! output parameters each added track gets once it is in the audio engine.
 std::map<InstrumentTrackId, AudioOutputParams> soloMuteOutputParams(const PlaybackModel& model,
                                                                     const leve::LeveAudioSettings& settings,
@@ -202,7 +320,7 @@ std::map<InstrumentTrackId, AudioOutputParams> soloMuteOutputParams(const Playba
         // 2. Evaluate "force mute" (disabling the mute button)
         bool shouldForceMute = hasSolo && !soloMuteState.solo;
         if (model.isChordSymbolsTrack(instrumentTrackId) && !shouldForceMute) {
-            shouldForceMute = !PLAY_CHORD_SYMBOLS;
+            shouldForceMute = !s_settings.playChordSymbols;
         }
 
         // 3. Update params for playback / mixer
@@ -354,8 +472,7 @@ public:
         }
         m_score = score;
 
-        //! NotationPlayback::init, with the desktop's default settings: repeats and chord symbols played,
-        //! the metronome off.
+        //! NotationPlayback::init, with the playback settings (s_settings)
         m_model = std::make_unique<PlaybackModel>(nullptr);
         setupModel(*m_model);
         m_model->load(score);
@@ -398,7 +515,7 @@ public:
             m_player->stop();
         } else if (command == "rewind") {
             //! PlaybackController::rewind
-            seek(std::clamp(value, 0.0, m_totalPlayTime));
+            seek(std::clamp(value, playbackStartSecs(), m_totalPlayTime));
         } else if (command == "seek") {
             seek(std::clamp(value, 0.0, m_totalPlayTime));
         } else if (command == "tempo") {
@@ -416,6 +533,11 @@ public:
         json += std::string(", \"loaded\": ") + (mine && m_loaded ? "true" : "false");
         json += std::string(", \"status\": \"")
                 + (status == PlaybackStatus::Running ? "running" : status == PlaybackStatus::Paused ? "paused" : "stopped") + "\"";
+        json += std::string(", \"loop\": ") + (isLoopEnabled(score) ? "true" : "false");
+        json += std::string(", \"metronome\": ") + (s_settings.metronome ? "true" : "false");
+        json += std::string(", \"countIn\": ") + (s_settings.countIn ? "true" : "false");
+        json += std::string(", \"repeats\": ") + (s_settings.playRepeats ? "true" : "false");
+        json += std::string(", \"chordSymbols\": ") + (s_settings.playChordSymbols ? "true" : "false");
         if (score) {
             //! As the desktop's playback toolbar shows them (PlaybackToolBarModel): measure and beat from 1,
             //! the tempo with the multiplier.
@@ -431,6 +553,12 @@ public:
             json += ", \"multiplier\": " + std::to_string(score->tempomap()->tempoMultiplier().val);
             if (mine && status == PlaybackStatus::Running) {
                 json += cursorJson(score, tick);
+            }
+            //! AbstractNotationPaintView::updateLoopMarkers: the markers show while the loop is on.
+            const LoopBoundaries loop = loopBoundaries(score);
+            if (loop.enabled) {
+                json += ", \"loopIn\": " + loopMarkerJson(score, LoopBoundaryType::LoopIn, loop.loopInTick);
+                json += ", \"loopOut\": " + loopMarkerJson(score, LoopBoundaryType::LoopOut, loop.loopOutTick);
             }
         }
         json += "}";
@@ -463,25 +591,50 @@ private:
     //! NotationPlayback::updateTotalPlayTime
     static double totalPlayTime(MasterScore* score)
     {
-        score->setExpandRepeats(true);
-        int lastTick = score->repeatList(true).ticks();
+        score->setExpandRepeats(s_settings.playRepeats);
+        int lastTick = score->repeatList(s_settings.playRepeats).ticks();
         return score->utick2utime(lastTick) + PLAYBACK_TAIL_SECS;
     }
 
     void updateTotalPlayTime()
     {
-        m_totalPlayTime = totalPlayTime(m_score);
+        const double total = totalPlayTime(m_score);
+        if (total == m_totalPlayTime) {
+            return;
+        }
+        m_totalPlayTime = total;
         if (m_player) {
+            //! PlaybackController::setupSequencePlayer (totalPlayTimeChanged), then the controller's
+            //! m_totalPlayTimeChanged: updateLoop
             m_player->setDuration(secsToMilisecs(secs_t(m_totalPlayTime)));
+            updateLoop();
         }
     }
 
     //! NotationPlayback::secToTick
     int secToTick(double sec) const
     {
-        m_score->setExpandRepeats(true);
+        m_score->setExpandRepeats(s_settings.playRepeats);
         int utick = m_score->utime2utick(sec);
-        return m_score->repeatList(true).utick2tick(utick);
+        return m_score->repeatList(s_settings.playRepeats).utick2tick(utick);
+    }
+
+    //! NotationPlayback::playPositionTickByRawTick
+    static int playPositionTickByRawTick(MasterScore* score, int tick)
+    {
+        score->setExpandRepeats(s_settings.playRepeats);
+        return score->repeatList(s_settings.playRepeats).tick2utick(tick);
+    }
+
+    //! PlaybackController::playbackStartSecs
+    double playbackStartSecs() const
+    {
+        const LoopBoundaries loop = loopBoundaries(m_score);
+        if (loop.enabled) {
+            // Convert from raw ticks (visual tick != playback tick due to repeats etc)
+            return m_score->utick2utime(playPositionTickByRawTick(m_score, loop.loopInTick.ticks()));
+        }
+        return 0.0;
     }
 
     //! PlaybackController::setupNewCurrentSequence. The master output is the score's (audiosettings.json).
@@ -676,8 +829,12 @@ private:
         });
 
         m_player->setDuration(secsToMilisecs(secs_t(m_totalPlayTime)));
+
+        //! The loop may have been switched on before the score's sequence was made (the first "play").
+        updateLoop();
     }
 
+public:
     bool isPlaying() const { return m_player && m_player->playbackStatus() == PlaybackStatus::Running; }
     bool isPaused() const { return m_player && m_player->playbackStatus() == PlaybackStatus::Paused; }
 
@@ -695,7 +852,7 @@ private:
 
             secs_t pos = m_player->playbackPosition();
             if (pos == secs_t(m_totalPlayTime)) {
-                seek(0.0);
+                seek(playbackStartSecs());
             }
 
             resume();
@@ -706,9 +863,13 @@ private:
         }
     }
 
-    //! PlaybackController::play, without the loop and the count-in
+    //! PlaybackController::play
     void play()
     {
+        if (isLoopEnabled(m_score)) {
+            seek(playbackStartSecs());
+        }
+
         const uint64_t generation = m_generation;
         m_player->prepareToPlay().onResolve(this, [this, generation](const Ret& ret) {
             if (generation != m_generation || !m_player) {
@@ -719,8 +880,21 @@ private:
                 LOGE() << ret.toString();
             }
 
-            m_player->play(0.);
+            m_player->play(countIn());
         });
+    }
+
+    //! The count-in of PlaybackController::play and resume (NotationPlayback::triggerCountIn): the metronome's
+    //! clicks before the position, and how long they last.
+    secs_t countIn()
+    {
+        secs_t delay = 0.;
+        if (s_settings.countIn) {
+            mpe::duration_t durationInMicrosecs = 0;
+            m_model->triggerCountIn(m_currentTick, durationInMicrosecs);
+            delay = microsecsToSecs(durationInMicrosecs);
+        }
+        return delay;
     }
 
     //! PlaybackController::resume
@@ -736,7 +910,7 @@ private:
                 LOGE() << ret.toString();
             }
 
-            m_player->resume(0.);
+            m_player->resume(countIn());
         });
     }
 
@@ -762,9 +936,8 @@ private:
         }
 
         //! PlaybackController::seekRawTick (it does nothing when the tick is the current one)
-        m_score->setExpandRepeats(true);
-        const int playedTick = m_score->repeatList(true).tick2utick(tick);
-        seek(m_score->utick2utime(playedTick));
+        seek(m_score->utick2utime(playPositionTickByRawTick(m_score, tick)));
+        updateLoop();
 
         if (playing) {
             resume();
@@ -773,6 +946,201 @@ private:
     }
 
 public:
+    bool hasScore(const MasterScore* score) const { return m_score && m_score == score; }
+    int currentTick() const { return m_currentTick; }
+
+    //! PlaybackController::updateLoop, called where the desktop's loopBoundariesChanged and totalPlayTimeChanged
+    //! would call it
+    void updateLoop()
+    {
+        if (!m_player || !m_score) {
+            return;
+        }
+
+        const LoopBoundaries boundaries = loopBoundaries(m_score);
+
+        if (!boundaries.enabled) {
+            disableLoop();
+            return;
+        }
+
+        // Convert from raw ticks (visual tick != playback tick due to repeats etc)
+        const int playbackTickFrom = playPositionTickByRawTick(m_score, boundaries.loopInTick.ticks());
+        const int playbackTickTo = playPositionTickByRawTick(m_score, boundaries.loopOutTick.ticks());
+
+        const secs_t fromSecs = m_score->utick2utime(playbackTickFrom);
+        const secs_t toSecs = m_score->utick2utime(playbackTickTo);
+        m_player->setLoop(secsToMilisecs(fromSecs), secsToMilisecs(toSecs));
+
+        setLoopBoundariesEnabled(m_score, true);
+    }
+
+    //! PlaybackController::disableLoop
+    void disableLoop()
+    {
+        if (m_player) {
+            m_player->resetLoop();
+        }
+        setLoopBoundariesEnabled(m_score, false);
+    }
+
+    //! What the desktop's NotationPlayback and PlaybackController do when a playback setting changes:
+    //! togglePlayRepeats, togglePlayChordSymbols, toggleMetronome and toggleCountIn, and NotationPlayback's
+    //! isPlayRepeatsChanged, isPlayChordSymbolsChanged and isMetronomeEnabledChanged. `before` is what the
+    //! settings were; s_settings is what they are now.
+    void settingsChanged(const PlaybackSettings& before)
+    {
+        if (!m_model) {
+            return;
+        }
+
+        if (before.playRepeats != s_settings.playRepeats) {
+            m_model->setPlayRepeats(s_settings.playRepeats);
+            m_model->reload();
+            //! The model's tracksDataChanged: NotationPlayback::updateTotalPlayTime
+            updateTotalPlayTime();
+        }
+
+        if (before.playChordSymbols != s_settings.playChordSymbols) {
+            m_model->setPlayChordSymbols(s_settings.playChordSymbols);
+            m_model->reload();
+            updateTotalPlayTime();
+            for (const auto& pair : m_instrumentTrackIdMap) {
+                if (m_model->isChordSymbolsTrack(pair.first)) {
+                    setTrackActivity(pair.first, s_settings.playChordSymbols);
+                }
+            }
+        }
+
+        if (before.metronome != s_settings.metronome) {
+            m_model->setIsMetronomeEnabled(s_settings.metronome);
+        }
+
+        if (before.metronome != s_settings.metronome || before.countIn != s_settings.countIn) {
+            setTrackActivity(m_model->metronomeTrackId(), s_settings.metronome || s_settings.countIn);
+        }
+    }
+
+private:
+    //! PlaybackController::setTrackActivity
+    void setTrackActivity(const InstrumentTrackId& instrumentTrackId, const bool isActive)
+    {
+        auto it = m_instrumentTrackIdMap.find(instrumentTrackId);
+        if (it == m_instrumentTrackIdMap.end()) {
+            return;
+        }
+
+        AudioOutputParams outParams = audioSettings().trackOutputParams(instrumentTrackId);
+
+        outParams.muted = !isActive;
+
+        m_playback->setOutputParams(m_currentSequenceId, it->second, std::move(outParams));
+    }
+
+public:
+    //! LoopMarker::resolveMarkerRectByTick and LoopMarker::paint: where a loop marker is drawn, inside its page and
+    //! in the units of the draw commands, as {"page", "x", "y", "h", "size", "line"}: the line goes down from
+    //! (x, y) by h, `line` thick; the triangle at its top is `size` tall and points into the loop. Null when the
+    //! tick has no place.
+    static std::string loopMarkerJson(const MasterScore* score, LoopBoundaryType type, Fraction tick)
+    {
+        // set mark height for whole system
+        if (type == LoopBoundaryType::LoopOut && tick > Fraction(0, 1)) {
+            tick -= Fraction::fromTicks(1);
+        }
+
+        const Measure* measure = score->tick2measureMM(tick);
+        if (!measure) {
+            return "null";
+        }
+
+        const System* system = measure->system();
+        if (!system || !system->page() || system->staves().empty()) {
+            return "null";
+        }
+
+        double x = 0.0;
+        const Segment* s = nullptr;
+        for (s = measure->first(SegmentType::ChordRest); s;) {
+            Fraction t1 = s->tick();
+            int x1 = s->canvasPos().x();
+            double x2 = 0.0;
+            Fraction t2;
+
+            const Segment* ns = s->next(SegmentType::ChordRest);
+            while (ns && !ns->visible()) {
+                ns = ns->next(SegmentType::ChordRest);
+            }
+
+            if (ns) {
+                t2 = ns->tick();
+                x2 = ns->canvasPos().x();
+            } else {
+                t2 = measure->endTick();
+                // measure->width is not good enough because of courtesy keysig, timesig
+                const Segment* seg = measure->findSegment(SegmentType::EndBarLine, measure->endTick());
+                if (seg) {
+                    x2 = seg->canvasPos().x();
+                } else {
+                    x2 = measure->canvasPos().x() + measure->width(); // safety, should not happen
+                }
+            }
+
+            if (tick >= t1 && tick < t2) {
+                Fraction dt = t2 - t1;
+                double dx = x2 - x1;
+                x = x1 + dx * (tick - t1).ticks() / dt.ticks();
+                break;
+            }
+            s = ns;
+        }
+
+        if (!s) {
+            return "null";
+        }
+
+        const double _spatium = score->style().spatium();
+        const double mag = _spatium / score->style().defaultSpatium();
+
+        const double width = (_spatium * 2.0 + score->engravingFont()->width(SymId::noteheadBlack, mag)) / 3;
+
+        if (type == LoopBoundaryType::LoopIn) {
+            x = x - _spatium + width / 1.5;
+        } else {
+            x = x - _spatium * .5;
+        }
+
+        const double y = system->staffCanvasYpage(0) - 3 * _spatium;
+
+        // set cursor height for whole system
+        double y2 = 0.0;
+
+        for (size_t i = 0; i < score->nstaves(); ++i) {
+            const SysStaff* ss = system->staff(i);
+            if (!ss->show() || !score->staff(i)->show()) {
+                continue;
+            }
+            y2 = ss->y() + ss->bbox().height();
+        }
+
+        const double height = y2 + 6 * _spatium;
+
+        //! LoopMarker::paint: the triangle is two spaces tall, the line 0.15 of a space thick. (The desktop starts the
+        //! loop-in triangle one score unit, 1/1200 inch, left of the line; here it starts at the line.)
+        const double size = _spatium * 2;
+        const double line = 0.15 * _spatium;
+
+        const Page* page = system->page();
+        const PointF origin = page->canvasPos();
+        const double scale = muse::draw::DrawData::CANVAS_DPI / mu::engraving::DPI;
+        return "{\"page\": " + std::to_string(page->pageNumber())
+               + ", \"x\": " + std::to_string((x - origin.x()) * scale)
+               + ", \"y\": " + std::to_string((y - origin.y()) * scale)
+               + ", \"h\": " + std::to_string(height * scale)
+               + ", \"size\": " + std::to_string(size * scale)
+               + ", \"line\": " + std::to_string(line * scale) + "}";
+    }
+
     //! PlaybackCursor::resolveCursorRectByTick, with the rectangle given inside its page (the desktop draws all
     //! the pages on one canvas; the web page draws each page on its own).
     static std::string cursorJson(const MasterScore* score, int _tick)
@@ -975,14 +1343,85 @@ void leve::playbackStart(double sampleRate, int samplesPerChannel)
 
 void leve::playbackScoreClosing()
 {
+    //! The loop is the open score's (NotationPlayback): it goes with it.
+    s_loop = LoopState();
     if (s_playback) {
         s_playback->resetCurrentSequence();
         playbackPump();
     }
 }
 
+//! The playback settings and the loop, which need no audio: PlaybackController's toggles (the actions "repeat",
+//! "play-chord-symbols", "metronome", "countin", "loop", "loop-in" and "loop-out"), and "settings", which sets the
+//! four settings at once (value: 1 metronome, 2 count-in, 4 repeats, 8 chord symbols, added up). Returns false for
+//! another command.
+static bool settingsCommand(MasterScore* score, const std::string& command, double value)
+{
+    const PlaybackSettings before = s_settings;
+    if (command == "settings") {
+        const int flags = static_cast<int>(value);
+        s_settings.metronome = flags & 1;
+        s_settings.countIn = flags & 2;
+        s_settings.playRepeats = flags & 4;
+        s_settings.playChordSymbols = flags & 8;
+    } else if (command == "repeat") {
+        s_settings.playRepeats = !s_settings.playRepeats;
+    } else if (command == "play-chord-symbols") {
+        s_settings.playChordSymbols = !s_settings.playChordSymbols;
+    } else if (command == "metronome") {
+        s_settings.metronome = !s_settings.metronome;
+    } else if (command == "countin") {
+        s_settings.countIn = !s_settings.countIn;
+    } else if (command == "loop" || command == "loop-in" || command == "loop-out") {
+        if (!score || !score->firstMeasure()) {
+            return true;
+        }
+        LevePlayback* live = s_playback && s_playback->hasScore(score) ? s_playback : nullptr;
+        if (command == "loop") {
+            //! PlaybackController::toggleLoopPlayback, with no selection (there is none yet)
+            if (isLoopEnabled(score)) {
+                if (live) {
+                    live->disableLoop();
+                } else {
+                    setLoopBoundariesEnabled(score, false);
+                }
+            } else if (!loopBoundaries(score).isNull()) {
+                setLoopBoundariesEnabled(score, true);
+            } else {
+                addLoopBoundary(score, LoopBoundaryType::LoopIn, BoundaryTick::FirstScoreTick);
+                addLoopBoundary(score, LoopBoundaryType::LoopOut, BoundaryTick::LastScoreTick);
+                setLoopBoundariesEnabled(score, true);
+            }
+        } else {
+            //! PlaybackController::addLoopBoundary: at the playing position, or else at the selection (with none, the
+            //! score's start, as Score::pos gives it)
+            const LoopBoundaryType type = command == "loop-in" ? LoopBoundaryType::LoopIn : LoopBoundaryType::LoopOut;
+            addLoopBoundary(score, type, live && live->isPlaying() ? live->currentTick() : BoundaryTick::SelectedNoteTick);
+            setLoopBoundariesEnabled(score, true);
+        }
+        //! NotationPlayback::loopBoundariesChanged: PlaybackController::updateLoop
+        if (live) {
+            live->updateLoop();
+        }
+        leve_play_changed();
+        return true;
+    } else {
+        return false;
+    }
+
+    if (s_playback) {
+        s_playback->settingsChanged(before);
+    }
+    leve_play_changed();
+    return true;
+}
+
 void leve::playbackCommand(MasterScore* score, const std::string& command, double value)
 {
+    if (settingsCommand(score, command, value)) {
+        return;
+    }
+
     if (s_playback && (s_playback->isAudioStarted() || command != "tempo")) {
         s_playback->command(score, command, value);
         return;
@@ -1075,7 +1514,7 @@ std::string leve::playbackDump(MasterScore* score)
                 const mpe::NoteEvent& note = std::get<mpe::NoteEvent>(event);
                 const mpe::ArrangementContext& a = note.arrangementCtx();
                 const int midiPitch = note.pitchCtx().nominalPitchLevel / mpe::PITCH_LEVEL_STEP + mpe::ZERO_PITCH_LEVEL_MIDI_EQUIVALENT;
-                score->setExpandRepeats(true);
+                score->setExpandRepeats(s_settings.playRepeats);
                 const int utick = score->utime2utick(a.nominalTimestamp / 1000000.0);
                 json += firstNote ? "" : ", ";
                 firstNote = false;
@@ -1087,7 +1526,8 @@ std::string leve::playbackDump(MasterScore* score)
         }
         json += "]}";
     }
-    json += "], \"total\": " + std::to_string(score->utick2utime(score->repeatList(true).ticks()) + PLAYBACK_TAIL_SECS);
+    json += "], \"total\": "
+            + std::to_string(score->utick2utime(score->repeatList(s_settings.playRepeats).ticks()) + PLAYBACK_TAIL_SECS);
 
     json += ", \"profiles\": {";
     std::shared_ptr<mpe::IArticulationProfilesRepository> repository

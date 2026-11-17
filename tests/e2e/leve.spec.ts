@@ -394,12 +394,12 @@ test.describe('light version', () => {
     await page.getByRole('menuitemcheckbox', { name: 'Propriedades' }).tap();
     await expect(page.getByRole('complementary', { name: 'Propriedades' })).toBeVisible();
 
-    // Loop is in its place, switched off, and says so when touched.
-    const loop = page.getByRole('button', { name: 'Repetir a reprodução' });
-    await expect(loop).toHaveAttribute('aria-disabled', 'true');
+    // Undo is in its place, switched off, and says so when touched.
+    const undo = page.getByRole('button', { name: 'Desfazer' });
+    await expect(undo).toHaveAttribute('aria-disabled', 'true');
     // (force: Playwright does not tap what is aria-disabled.)
-    await loop.tap({ force: true });
-    await expect(page.locator('#toast')).toHaveText('Repetir a reprodução: ainda não disponível');
+    await undo.tap({ force: true });
+    await expect(page.locator('#toast')).toHaveText('Desfazer: ainda não disponível');
     await context.close();
   });
 
@@ -518,5 +518,183 @@ test.describe('light version', () => {
     for (const track of settings.tracks) track.soloMuteState = { mute: true, solo: false };
     files['audiosettings.json'] = strToU8(JSON.stringify(settings));
     expect(await play('all-muted.mscz', Buffer.from(zipSync(files)))).toBeLessThan(0.0005);
+  });
+
+  // Item L5c: the loop, the metronome, the count-in and the playback settings, as PlaybackController does them.
+  const peakOf = (page: Page) => page.evaluate(() => (window as unknown as { leveAudioPeak(): number }).leveAudioPeak());
+  /** The loudest sample over `ms` of playing. */
+  const loudestOver = async (page: Page, ms: number) => {
+    let peak = 0;
+    for (let waited = 0; waited < ms; waited += 100) {
+      peak = Math.max(peak, await peakOf(page));
+      await page.waitForTimeout(100);
+    }
+    return peak;
+  };
+  const playState = (page: Page) =>
+    page.evaluate(() => (window as unknown as { levePlayState(): Promise<{ secs: number; total: number; status: string }> }).levePlayState());
+  const openShort = async (page: Page, file: string | { name: string; mimeType: string; buffer: Buffer }) => {
+    await page.locator('#file').setInputFiles(file);
+    const name = typeof file === 'string' ? file.split('/').pop()! : file.name;
+    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText(name.replace(/\.[^.]+$/, ''), { timeout: 60_000 });
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+  };
+  const playAndWait = async (page: Page) => {
+    await page.getByRole('button', { name: 'Tocar' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
+  };
+  /** A checkbox item of the playback toolbar's "Playback settings" menu. */
+  const setting = async (page: Page, name: string) => {
+    await page.getByRole('button', { name: 'Configurações de reprodução' }).click();
+    return page.getByRole('menuitemcheckbox', { name });
+  };
+
+  test('the loop: its markers over the score, and the playback goes back to its start', async ({ page }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    await start(page);
+    await openShort(page, 'tests/fixtures/playback/metronome.mscz');
+    const loop = page.getByRole('button', { name: 'Repetir a reprodução' });
+    const markers = page.locator('.loop-mark');
+    await expect(loop).toHaveAttribute('aria-pressed', 'false');
+    await expect(markers).toHaveCount(0);
+    // Without a selection the loop goes from the score's start to its end, before anything plays, and nothing of
+    // the sound is downloaded for it.
+    await loop.click();
+    await expect(loop).toHaveAttribute('aria-pressed', 'true');
+    await expect(markers.locator('visible=true')).toHaveCount(2);
+    const sheet = (await page.locator('canvas.page').boundingBox())!;
+    const [first, last] = [(await markers.nth(0).boundingBox())!, (await markers.nth(1).boundingBox())!];
+    expect(first.x).toBeGreaterThan(sheet.x);
+    expect(last.x).toBeGreaterThan(first.x + sheet.width / 2);
+    expect(last.x).toBeLessThan(sheet.x + sheet.width);
+    expect(first.height).toBeGreaterThan(55);
+    expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /\/(audio|sound)\//.test(r.name)))).toBe(false);
+    // Off and on again: the same markers come back (the boundaries stay).
+    await loop.click();
+    await expect(loop).toHaveAttribute('aria-pressed', 'false');
+    await expect(markers.locator('visible=true')).toHaveCount(0);
+    await loop.click();
+    await expect(markers.locator('visible=true')).toHaveCount(2);
+
+    // Played at 300% (the 7 s of music in 2.3 s), it goes round: the position falls back to the start and it does
+    // not stop at the end.
+    await page.getByRole('button', { name: 'Andamento' }).click();
+    const speed = page.getByRole('spinbutton', { name: 'Velocidade' });
+    await speed.fill('300');
+    await speed.press('Enter');
+    await page.keyboard.press('Escape');
+    await playAndWait(page);
+    let highest = 0;
+    await expect
+      .poll(
+        async () => {
+          const { secs, status } = await playState(page);
+          if (status !== 'running') return 'stopped';
+          const wentBack = highest > 1.5 && secs < highest - 1;
+          highest = Math.max(highest, secs);
+          return wentBack ? 'back' : 'on';
+        },
+        { timeout: 15_000, intervals: [100] },
+      )
+      .toBe('back');
+    await page.waitForTimeout(3000);
+    expect((await playState(page)).status).toBe('running');
+  });
+
+  test('the metronome and the count-in sound over rests, with nothing more downloaded', async ({ page }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    await start(page);
+    // Only rests: nothing sounds without the metronome.
+    await openShort(page, 'tests/fixtures/playback/metronome.mscz');
+    await playAndWait(page);
+    expect(await loudestOver(page, 1500)).toBeLessThan(0.0005);
+    const pieces = () => page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.endsWith('.bin')).length);
+    const before = await pieces();
+    const metronome = page.getByRole('button', { name: 'Metrônomo' });
+    await metronome.click();
+    await expect(metronome).toHaveAttribute('aria-pressed', 'true');
+    expect(await loudestOver(page, 2000)).toBeGreaterThan(0.005);
+    await metronome.click();
+    await expect(metronome).toHaveAttribute('aria-pressed', 'false');
+    await page.waitForTimeout(600);
+    expect(await loudestOver(page, 1500)).toBeLessThan(0.0005);
+
+    // The count-in, from the Playback settings menu: a bar of clicks before playing from the start, then silence.
+    await page.locator('#score').focus();
+    await page.keyboard.press('Space');
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'paused');
+    await page.getByRole('button', { name: 'Rebobinar' }).click();
+    const countIn = await setting(page, 'Habilitar contagem regressiva durante a reprodução');
+    await expect(countIn).toHaveAttribute('aria-checked', 'false');
+    await countIn.click();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Space');
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'running');
+    expect(await loudestOver(page, 1800)).toBeGreaterThan(0.005);
+    // A bar of 4/4 at 120 lasts 2 s; then only rests.
+    await page.waitForTimeout(800);
+    expect(await loudestOver(page, 1500)).toBeLessThan(0.0005);
+    expect(await pieces()).toBe(before);
+
+    // The settings are the app's: they are there after the page opens again.
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await openShort(page, 'tests/fixtures/playback/metronome.mscz');
+    await expect(await setting(page, 'Habilitar contagem regressiva durante a reprodução')).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+  });
+
+  test('the playback settings: repeats, chord symbols, and the score panned with the cursor', async ({ page }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    await start(page);
+    // Without repeats the score is shorter: 4 bars fewer at 120, 8 s.
+    await openShort(page, SECOND);
+    await playAndWait(page);
+    expect((await playState(page)).total).toBeCloseTo(17, 1);
+    const repeats = await setting(page, 'Tocar repetições');
+    await expect(repeats).toHaveAttribute('aria-checked', 'true');
+    await repeats.click();
+    await expect.poll(async () => (await playState(page)).total).toBeCloseTo(13, 1);
+    await (await setting(page, 'Tocar repetições')).click();
+    await expect.poll(async () => (await playState(page)).total).toBeCloseTo(17, 1);
+
+    // Chord symbols over rests: they sound, and not with "Play chord symbols" off.
+    const harmony = (step: string) =>
+      `<harmony><root><root-step>${step}</root-step></root><kind>major</kind></harmony><note><rest measure="yes"/><duration>8</duration><voice>1</voice></note>`;
+    const bars = ['C', 'F', 'G', 'C', 'F', 'G', 'C', 'G']
+      .map((step, n) => `<measure number="${n + 1}">${n ? '' : '<attributes><divisions>2</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>'}${harmony(step)}</measure>`)
+      .join('');
+    const xml = `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">${bars}</part></score-partwise>`;
+    await openShort(page, { name: 'chords.musicxml', mimeType: 'application/xml', buffer: Buffer.from(xml) });
+    await playAndWait(page);
+    expect(await loudestOver(page, 2000)).toBeGreaterThan(0.005);
+    await (await setting(page, 'Tocar cifras')).click();
+    // (The reverb of the last chord dies away first.)
+    await page.waitForTimeout(2500);
+    expect(await loudestOver(page, 1500)).toBeLessThan(0.0005);
+    await (await setting(page, 'Tocar cifras')).click();
+    expect(await loudestOver(page, 2500)).toBeGreaterThan(0.005);
+
+    // Pan score automatically: at 400% with the view scrolled to the page's right edge, the cursor starts out of
+    // view; the view goes to it, and not with the setting off.
+    await openShort(page, 'tests/fixtures/playback/metronome.mscz');
+    const zoom = page.locator('#zoom-level');
+    await zoom.fill('400%');
+    await zoom.press('Enter');
+    const desk = page.locator('#score');
+    const scrollLeft = () => desk.evaluate((el) => el.scrollLeft);
+    const far = await desk.evaluate((el) => (el.scrollLeft = el.scrollWidth - el.clientWidth));
+    expect(far).toBeGreaterThan(500);
+    const pan = await setting(page, 'Panorâmica automática da partitura');
+    await expect(pan).toHaveAttribute('aria-checked', 'true');
+    await pan.click();
+    await playAndWait(page);
+    const view = (await desk.boundingBox())!;
+    await expect(page.locator('.play-cursor')).toBeAttached();
+    await page.waitForTimeout(1500);
+    expect((await page.locator('.play-cursor').boundingBox())!.x).toBeLessThan(view.x);
+    expect(await scrollLeft()).toBe(far);
+    await (await setting(page, 'Panorâmica automática da partitura')).click();
+    await expect.poll(scrollLeft, { timeout: 4000 }).toBeLessThan(far - 500);
   });
 });
