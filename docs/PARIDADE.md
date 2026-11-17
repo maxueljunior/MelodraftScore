@@ -502,7 +502,9 @@ Estes itens podem não ser possíveis em um navegador, ou não dependem só de c
 
 ## Estado
 
-Atualizado em 2026-11-17, depois do lote L do tablet (`docs/TABLET.md`).
+Atualizado em 2026-11-17, depois do lote M do tablet (`docs/TABLET.md`).
+
+- **Tablet, lote M (2026-11-17, `docs/TABLET.md`; só em tela de toque, no computador com mouse nada muda):** as janelas de áreas de trabalho (Workspaces), de criar uma área de trabalho (Create workspace) e de configurar a reprodução (Playback setup) agora cabem na tela do tablet. Antes elas eram maiores que a tela e tinham de ser arrastadas de lado ou para baixo, com os botões de confirmar e cancelar fora da tela. Agora cada uma se ajusta ao tamanho da tela: a lista rola e os botões ficam sempre à vista embaixo; no Android em pé, os botões de salvar e apagar do Workspaces descem para baixo do título, e no tablet em pé os ajustes do Playback setup ficam embaixo da lista de perfis. Conferido nos quatro tamanhos de tablet (100 de 100 verificações); no computador as capturas são iguais às de antes. As duas verificações do lote L que tinham ficado sem rodar (`tablet-check` e `instruments-check`) rodaram agora e passaram nos quatro tablets.
 
 - **Tablet, lote L (2026-11-17, `docs/TABLET.md`; só em tela de toque, no computador com mouse nada muda):** no tablet em pé, a lista de instrumentos do New score e do Add/remove instruments mostra muito mais linhas. Antes mostrava 4½ linhas no New score e 3½ no Add/remove, mesmo no iPad, e escolher entre os 20 a 40 instrumentos de uma família era arrastar de três em três. Agora os dois diálogos usam a altura da página em pé, "Your score" fica só com a altura dos instrumentos escolhidos (de duas a quatro linhas) e o botão de adicionar vai para a linha do título "Your score": no Android, 7,6 linhas no New score e 8,4 no Add/remove; no iPad, 11 e 12. Deitado e no computador, nada mudou (as capturas são iguais às de antes). As verificações `tablet-check` e `instruments-check`, ampliadas para isso, foram paradas por falta de memória no computador e ainda não rodaram.
 
