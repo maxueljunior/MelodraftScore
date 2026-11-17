@@ -74,6 +74,15 @@ Segunda construção do mesmo produto, pedida pelo usuário em 2026-11-15 (plano
 - **Superfície:** tela de uso (um editor), não página de divulgação. As áreas são as do MuseScore: Início, Partitura e Publicar.
 - **Quem usa e onde:** o mesmo público (quem não pode instalar um programa), em Chromebook, computador de escola ou de trabalho, tablet e também celular. Mouse e teclado, e toque, desde o começo.
 - **O que ela tem de ser:** leve (abre rápido e cabe na memória de um tablet; os números medidos estão em `docs/LEVE.md`, "Estado"); igual ao MuseScore na música (mesma gravura, mesmos arquivos, mesmo resultado de cada ação); clara para quem nunca usou o MuseScore e sem surpresa para quem já usa.
+- **Didática, fácil e auto-instrutiva** (pedido do usuário em 2026-11-17; vale para todo trabalho de interface com a impeccable). Quem nunca usou um editor de partituras tem de conseguir abrir, tocar e exportar sem manual nem ajuda de fora. A interface ensina enquanto é usada:
+  - todo controle diz o que faz (nome visível ou dica com o nome e o atalho);
+  - um estado vazio diz o que fazer em seguida;
+  - uma função desligada diz por quê (ainda não existe, ou falta seleção);
+  - um erro diz o que aconteceu e como resolver;
+  - o que é avançado fica um passo atrás, sem sumir.
+
+  Ensinar não muda a regra 1 de `docs/LEVE.md`: os nomes, os menus e os atalhos continuam os do MuseScore. A explicação vem ao redor deles, nunca no lugar. Também não vale tour obrigatório, janela que interrompe nem dica que volta depois de dispensada, porque quem já usa o MuseScore não pode ser atrasado. Na revisão de cada tela, a pergunta é: alguém que chega pela primeira vez sabe o que fazer aqui, sem perguntar?
 - **Primeira entrega:** abrir, ver, tocar e exportar. O resto do editor aparece desligado até existir.
 - **Identidade:** a da landing (`DESIGN.md`), em modo de uso: a mesma família de tipos e as mesmas cores, com contenção. O amarelo é a ação principal de cada tela (abrir, no início; tocar, na partitura).
-- **Não decidido:** a direção visual do app (item L3a de `docs/LEVE.md`, à espera da escolha do usuário); onde os arquivos recentes ficam guardados em cada navegador.
+- **Direção visual:** a B, "Trilho" (escolha do usuário em 2026-11-16).
+- **Não decidido:** onde os arquivos recentes ficam guardados em cada navegador.
