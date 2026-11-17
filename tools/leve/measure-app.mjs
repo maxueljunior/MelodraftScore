@@ -174,14 +174,17 @@ for (const score of scores) {
       await route.fulfill({ response, body: (await response.text()) + BLOCK_PROBE });
     });
   }
+  // Waited for at every frame: a locator's wait looks at growing intervals (up to a second), and the time it
+  // gives can be half a second late.
+  const appears = (selector, timeout) => page.waitForFunction((s) => document.querySelector(s), selector, { polling: 'raf', timeout });
   const started = Date.now();
   await page.goto(server.url);
-  await page.locator('body[data-engine="ready"]').waitFor({ timeout: 120000 });
+  await appears('body[data-engine="ready"]', 120000);
   const readyMs = Date.now() - started;
   const beforeScore = server.sent.length;
   const opened = Date.now();
   await page.locator('#file').setInputFiles(score);
-  await page.locator('canvas.page[data-drawn]').first().waitFor({ timeout: 300000 });
+  await appears('canvas.page[data-drawn]', 300000);
   const firstPageMs = Date.now() - opened;
   await page.waitForTimeout(1500); // the neighbouring pages
   const stats = await page.evaluate(() => window.leveStats());
@@ -230,6 +233,7 @@ for (const score of scores) {
       downloadedMB: MB(sum(forPlay)),
       audioEngineMB: of((path) => path.startsWith('/audio/')),
       soundFontMB: of((path) => path.startsWith('/sound/')),
+      engineMB: of((path) => path.startsWith('/engine/')),
       dataMB: of((path) => path.startsWith('/res/')),
       appKB: Number((sum(forPlay.filter((s) => s.path.startsWith('/assets/'))) / 1e3).toFixed(1)),
       wasmHeapMB: Math.round(playing.wasmHeapBytes / 1e6),
@@ -279,6 +283,8 @@ for (const score of scores) {
       requests: sent.length,
       appKB: Number((sum(app) / 1e3).toFixed(1)),
       engineMB: MB(sum(engine)),
+      // The engine's parts (item L4d) a score downloads besides the engine: its importer's.
+      engineParts: engine.map((s) => basename(s.path)).filter((name) => /^leve_engine\.[a-z]+\.wasm$/.test(name)),
       dataAtStartMB: MB(sum(atStart)),
       dataForScoreMB: MB(sum(forScore)),
       dataFilesForScore: forScore.map((s) => basename(s.path)),

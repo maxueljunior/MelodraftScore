@@ -216,10 +216,16 @@ set(LEVE_LINK_FLAGS
     "-sSTACK_SIZE=1048576"
     # embind: MuseScore's web RPC channel hands its messages to the page with emscripten::val
     "-lembind"
+    # The engine in parts (item L4d): tools/leve/split-engine.mjs splits leve_engine.wasm after the build, by the
+    # functions' mangled names in leve_engine.js.symbols, and leveparts.js loads the parts.
+    "--emit-symbol-map"
+    "-Wl,--no-demangle"
+    "--pre-js ${CMAKE_CURRENT_SOURCE_DIR}/leveparts.js"
 )
 string(REPLACE ";" " " LEVE_LINK_FLAGS "${LEVE_LINK_FLAGS}")
 set_target_properties(leve_engine PROPERTIES
     LINK_FLAGS "${LEVE_LINK_FLAGS}"
+    LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/leveparts.js
     # Upstream's build setup sends executables into its own source tree; keep ours in the build folder.
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
 )

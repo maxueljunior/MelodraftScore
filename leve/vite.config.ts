@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
-import { AUDIO_FILES, ENGINE_FILES, HB_FILES, buildManifest, engineDir, hbDir, resDir, soundDir } from '../tools/leve/manifest.mjs';
+import { AUDIO_FILES, HB_FILES, buildManifest, engineDir, engineFiles, hbDir, resDir, soundDir } from '../tools/leve/manifest.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -70,7 +70,7 @@ function leveEngine(): Plugin {
       const out = options.dir!;
       const m = await getManifest();
       mkdirSync(join(out, 'engine'), { recursive: true });
-      for (const name of ENGINE_FILES) cpSync(join(engineDir, name), join(out, 'engine', name));
+      for (const name of engineFiles()) cpSync(join(engineDir, name), join(out, 'engine', name));
       if (HB_FILES.every((name) => existsSync(join(hbDir, name)))) {
         mkdirSync(join(out, 'export'), { recursive: true });
         for (const name of HB_FILES) cpSync(join(hbDir, name), join(out, 'export', name));

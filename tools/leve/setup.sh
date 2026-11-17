@@ -90,6 +90,11 @@ cd "$L/engine"
 ninja -j "$JOBS"
 ls -la leve_engine.js leve_engine.wasm
 
+# 6b. The engine in parts (item L4d): the importers, the exporters and playback each go to a file of their own,
+# downloaded only when needed (tools/leve/split-engine.mjs, into .cache/leve/engine/split, what the page and the
+# tools use). About two minutes; done again only when the build changed.
+node "$ROOT/tools/leve/split-engine.mjs"
+
 # 7. The audio engine (item L5): MuseAudio.js, as the web prototype builds it (tools/engine-probe/build-audio.sh).
 # It is MuseScore's own audio engine (src/web/audioengine: sequencer, mixer, FluidSynth, the export encoders),
 # a CMake project apart, without Qt. Built from a second copy of the v4.7.6 source with the prototype's overlay

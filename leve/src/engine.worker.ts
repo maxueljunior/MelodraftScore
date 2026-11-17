@@ -64,6 +64,8 @@ interface Engine {
   /** Called by the engine while the audio engine writes an exported file, and when the export ends (item L6c). */
   onExportProgress?: (current: number, total: number, stage: number) => void;
   onExportDone?: (id: number, ok: number, message: string) => void;
+  /** The engine's parts (tools/leve/engine/leveparts.js, item L4d). */
+  leveParts: { load(name: string): Promise<void>; loaded: Record<string, unknown>; late: string[] };
 }
 type CreateEngine = (options: {
   print(text: string): void;
@@ -91,6 +93,39 @@ const sentFonts = new Set<string>();
 let opened: { file: string; pageCount: number; firstPage: string | null } | null = null;
 
 const resUrl = (file: string) => `${base}res/${file}?v=${manifest.files[file][1]}`;
+
+// The engine's parts (item L4d): tools/leve/split-engine.mjs moves the code of each importer, exporter and of
+// playback out of the engine into a file of its own, engine/leve_engine.<part>.wasm. The worker downloads a part
+// before the engine needs it, while other things download; the engine itself would load it when one of its
+// functions is first called, but waiting, as it waits for a data file.
+
+/** The part each format needs, to open a file with that suffix or to write it (split-engine.mjs, PARTS). */
+const OPEN_PARTS: Record<string, string> = {
+  musicxml: 'musicxml',
+  xml: 'musicxml',
+  mxl: 'musicxml',
+  gp: 'guitarpro',
+  gpx: 'guitarpro',
+  gp3: 'guitarpro',
+  gp4: 'guitarpro',
+  gp5: 'guitarpro',
+  gtp: 'guitarpro',
+  ptb: 'guitarpro',
+  mei: 'mei',
+  tef: 'tabledit',
+};
+const WRITE_PARTS: Partial<Record<WriteFormat, string>> = { musicxml: 'musicxml', xml: 'musicxml', mxl: 'musicxml', mid: 'midi', mei: 'mei', mnx: 'mnx', lrc: 'lrc' };
+
+/** Loads one of the engine's parts, if the engine has it and it is not loaded yet. A part that does not come is
+ *  asked for again by the engine when it needs it. */
+async function loadPart(name: string | undefined): Promise<void> {
+  if (!engine || !name || !manifest.parts?.includes(name)) return;
+  try {
+    await engine.leveParts.load(name);
+  } catch {
+    // the engine asks for it again
+  }
+}
 
 /** Downloads a data file the engine is opening, while it waits. */
 function loadNow(node: FsNode, file: string): void {
@@ -235,8 +270,8 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string): Prom
   const file = `/work/score.${suffix}`;
   engine.FS.writeFile(file, new Uint8Array(bytes));
   // The engine waits for each data file it opens, one after the other. So the files are downloaded before,
-  // all at once: first what every score reads, then what this one will.
-  await loadAhead(OPEN_FILES);
+  // all at once: first what every score reads (and the part that reads this format), then what this one will.
+  await Promise.all([loadAhead(OPEN_FILES), loadPart(OPEN_PARTS[suffix]), mixer ? loadPart('playback') : null]);
   // Once per file: a tab that comes back opens its score again, with its files already here.
   const key = `${name}|${bytes.byteLength}`;
   if (!probed.has(key)) {
@@ -289,8 +324,9 @@ function removeAll(path: string): void {
 }
 
 /** Writes the open score in a format, in a folder of its own, and hands back what was written. */
-function write(format: WriteFormat, name: string, options: [number, number] = [0, 0]): { result: { files: WrittenFile[] }; transfer: Transferable[] } {
+async function write(format: WriteFormat, name: string, options: [number, number] = [0, 0]): Promise<{ result: { files: WrittenFile[] }; transfer: Transferable[] }> {
   if (!engine || !opened) throw new Error('no score is open');
+  await loadPart(WRITE_PARTS[format]);
   // The engine's file system takes any name but "/"; the name only names the file (and the folder of an .mscx).
   const base = name.replace(/[/\\\0]/g, '_') || 'score';
   const out = '/work/out';
@@ -437,6 +473,7 @@ async function playInit(port: MessagePort): Promise<{ ready: true }> {
   const e = engine;
   if (!e) throw new Error('the engine has not started');
   if (playing) throw new Error('the audio engine is already linked');
+  await loadPart('playback');
   // What making the playback events reads (the articulation profiles), all at once.
   await loadAhead(JSON.parse(text(e.ccall('leve_play_files', 'number')) ?? '[]') as string[]);
   // Each message is a Uint8Array of its own (a copy the engine made), so its buffer is handed over, not copied.
@@ -530,6 +567,8 @@ function stats(): EngineStats {
     }),
     audioMessages,
     signalMessages,
+    engineParts: engine ? Object.keys(engine.leveParts.loaded) : [],
+    lateParts: engine ? engine.leveParts.late.slice() : [],
   };
 }
 
@@ -546,9 +585,13 @@ scope.onmessage = ({ data }: MessageEvent<EngineRequest>) => {
   queue = queue.then(() => handle(data));
 };
 
+/** The requests that run the engine's playback code: what Play asks for first (playSounds) and the mixer's. */
+const PLAYBACK_REQUESTS = new Set<EngineRequest['type']>(['playSounds', 'mixer', 'mixerSet', 'mixerSound', 'mixerSoundFlags', 'mixerFx', 'mixerMeters', 'mixerSettings']);
+
 async function handle(data: EngineRequest): Promise<void> {
   const reply = (response: EngineResponse, transfer: Transferable[] = []) => scope.postMessage(response, transfer);
   try {
+    if (PLAYBACK_REQUESTS.has(data.type)) await loadPart('playback');
     switch (data.type) {
       case 'init':
         reply({ id: data.id, ok: true, result: await init(data.base, data.log) });
@@ -572,7 +615,7 @@ async function handle(data: EngineRequest): Promise<void> {
         const { result, transfer } =
           data.format === 'pdf' || data.format === 'svg'
             ? await drawFiles(data.format, data.name, data.options ?? [])
-            : write(data.format, data.name, data.options as [number, number] | undefined);
+            : await write(data.format, data.name, data.options as [number, number] | undefined);
         reply({ id: data.id, ok: true, result }, transfer);
         break;
       }

@@ -38,6 +38,9 @@ test.describe('light version', () => {
     await expect(page.locator('#status')).toHaveText('Pronto.');
   }
 
+  type Stats = { resources: { name: string; initiatorType: string }[]; engineParts: string[]; lateParts: string[] };
+  const engineStats = (page: Page) => page.evaluate(() => (window as unknown as { leveStats(): Promise<Stats> }).leveStats());
+
   /** Share of the canvas's pixels that are not white. */
   const inkOf = (page: Page, index: number) =>
     page.evaluate((i) => {
@@ -66,11 +69,12 @@ test.describe('light version', () => {
     await expect(page.locator('#page-ind')).toHaveText('Página 1 de 3');
 
     // The engine and its data came to the worker, not in the page's own JavaScript.
-    const stats = await page.evaluate(() =>
-      (window as unknown as { leveStats(): Promise<{ resources: { name: string; initiatorType: string }[] }> }).leveStats(),
-    );
+    const stats = await engineStats(page);
     expect(stats.resources.some((r) => r.name.includes('/engine/leve_engine.wasm'))).toBe(true);
     expect(stats.resources.some((r) => r.name.includes('/res/fonts/mscore/MScore.otf'))).toBe(true);
+    // None of the engine's parts (importers, exporters, playback: item L4d) came for a MuseScore file.
+    expect(stats.engineParts).toEqual([]);
+    expect(stats.resources.filter((r) => /\/engine\/leve_engine\.[a-z]+\.wasm/.test(r.name)).map((r) => r.name)).toEqual([]);
     // The files the score needs were downloaded all at once before it opened (leve_wanted_files), none of them
     // while the engine waited.
     const waited = stats.resources.filter((r) => r.name.includes('/res/') && r.initiatorType === 'xmlhttprequest');
@@ -116,6 +120,14 @@ test.describe('light version', () => {
     await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES), { timeout: 60_000 });
     await expect(page.getByRole('img', { name: `Página 1 de ${MUSICXML_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
     expect(await inkOf(page, 0)).toBeGreaterThan(0.01);
+    // The MusicXML importer is a part of the engine of its own (item L4d), downloaded for this file, before the
+    // engine needed it.
+    const stats = await engineStats(page);
+    expect(stats.engineParts).toEqual(['musicxml']);
+    expect(stats.lateParts).toEqual([]);
+    expect(stats.resources.filter((r) => /\/engine\/leve_engine\.[a-z]+\.wasm/.test(r.name)).map((r) => r.name.replace(/^.*\/engine\/|\?.*$/g, ''))).toEqual([
+      'leve_engine.musicxml.wasm',
+    ]);
 
     // A format MuseScore opens and the engine does not yet: the page says so, by name.
     const bytes = [...readFileSync('tests/fixtures/open-formats/human_tempo.mid')];
@@ -296,6 +308,10 @@ test.describe('light version', () => {
     const midi = await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click());
     expect(midi.name).toBe('triumph.mid');
     expect(midi.bytes.toString('latin1', 0, 4)).toBe('MThd');
+    // Each writer is in its part of the engine (item L4d), downloaded for its format, before the engine needed it.
+    const stats = await engineStats(page);
+    expect(stats.engineParts.sort()).toEqual(['midi', 'musicxml']);
+    expect(stats.lateParts).toEqual([]);
     await page.context().close();
   });
 
@@ -638,6 +654,7 @@ test.describe('light version', () => {
     const soundFiles = () =>
       page.evaluate(() => performance.getEntriesByType('resource').map((r) => new URL(r.name).pathname).filter((path) => /\/(audio|sound)\//.test(path)));
     expect(await soundFiles()).toEqual([]);
+    expect((await engineStats(page)).engineParts).toEqual([]);
 
     await page.getByRole('button', { name: 'Tocar' }).click();
     await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
@@ -650,6 +667,10 @@ test.describe('light version', () => {
     expect(pieces).toBeGreaterThan(1);
     expect(played.some((path) => path.endsWith('.sf3'))).toBe(false);
     await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible();
+    // The engine's playback code is a part of its own (item L4d), downloaded with the rest of the sound.
+    const stats = await engineStats(page);
+    expect(stats.engineParts).toEqual(['playback']);
+    expect(stats.lateParts).toEqual([]);
 
     // Sound that is not silence goes out.
     await expect.poll(() => page.evaluate(() => (window as unknown as { leveAudioPeak(): number }).leveAudioPeak()), { timeout: 20_000 }).toBeGreaterThan(0.005);

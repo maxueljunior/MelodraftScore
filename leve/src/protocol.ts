@@ -41,6 +41,10 @@ export interface EngineStats {
   /** Messages that came from the audio engine, and of them those of the mixer's signal streams (the meters). */
   audioMessages: number;
   signalMessages: number;
+  /** The engine's parts loaded so far (item L4d), and those the engine had to wait for (none, when the worker
+   *  loaded each before it was needed). */
+  engineParts: string[];
+  lateParts: string[];
 }
 
 /** What the engine writes (leve_export in tools/leve/engine/main.cpp): MuseScore's own files (an uncompressed
@@ -299,6 +303,8 @@ export const suffixOf = (name: string): string => name.toLowerCase().match(/\.([
 /** What the build puts at res/manifest.json (tools/leve/manifest.mjs). */
 export interface ResManifest {
   engine: string;
+  /** The engine's parts (engine/leve_engine.<part>.wasm, item L4d): the importers, the exporters and playback. */
+  parts?: string[];
   files: Record<string, [size: number, hash: string]>;
   start: string[];
   /** Missing when the audio engine was not built (tools/leve/setup.sh). */

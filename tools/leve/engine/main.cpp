@@ -114,6 +114,81 @@ static void initReaders()
     reg({ "tef" }, std::make_shared<mu::iex::tabledit::TablEditReader>());
 }
 
+//! The writers of the formats leve_export writes besides MuseScore's own, as each module registers them in the
+//! desktop app. Each takes the open score, the export dialog's two options (leve_export) and where to write.
+//! leve_export calls them only through s_writers, never directly, so each stays a function of its own in the
+//! engine's .wasm, which goes with its format's part when the engine is split (tools/leve/split-engine.mjs,
+//! item L4d): nothing of a writer gets inlined into leve_export, which saving a .mscz runs.
+using Writer = bool (*)(const std::string& format, io::IODevice* out, int option, int option2);
+static std::map<std::string, Writer> s_writers;
+
+namespace leve {
+//! MusicXML ("musicxml" or "xml", and "mxl" compressed). The options are the export dialog's "Layout" choice as the
+//! desktop stores it: export the layout (1 or 0), and which breaks (0 all, 1 manually added only, 2 none) when the
+//! layout is not exported.
+static bool writeMusicXml(const std::string& format, io::IODevice* out, int option, int option2)
+{
+    using Breaks = mu::iex::musicxml::IMusicXmlConfiguration::MusicXmlExportBreaksType;
+    s_musicXmlConfiguration->setExportLayout(option != 0);
+    s_musicXmlConfiguration->setExportBreaksType(option2 == 1 ? Breaks::Manual : option2 == 2 ? Breaks::No : Breaks::All);
+    return format == "mxl" ? mu::iex::musicxml::saveMxl(s_score, out) : mu::iex::musicxml::saveXml(s_score, out);
+}
+
+//! MIDI: "Expand repeats" and "Export RPNs" (1 or 0). As NotationMidiWriter::write: the score's synthesizer state,
+//! which says which controller dynamics use.
+static bool writeMidi(const std::string&, io::IODevice* out, int option, int option2)
+{
+    mu::iex::midi::ExportMidi exportMidi(s_score);
+    return exportMidi.write(out, option != 0, option2 != 0, s_score->synthesizerState());
+}
+
+//! MEI (MeiWriter::write): "Include page and system breaks" and "Use MuseScore element IDs" (1 or 0).
+static bool writeMei(const std::string&, io::IODevice* out, int option, int option2)
+{
+    s_meiConfiguration->setMeiExportLayout(option != 0);
+    s_meiConfiguration->setMeiUseMuseScoreIds(option2 != 0);
+    mu::iex::mei::MeiExporter exporter(s_score);
+    std::string mei;
+    if (!exporter.write(mei)) {
+        return false;
+    }
+    out->write(ByteArray::fromRawData(mei.c_str(), mei.size()));
+    return true;
+}
+
+//! MNX's JSON (NotationMnxWriter::write): "JSON indent" (-1 for no line breaks), and "Export beams" (bit 0 of the
+//! second option) and "Export rest positions" (bit 1). The engine is built without C++ exceptions: where the
+//! desktop's writer catches one and reports the export as failed, the engine stops (mnxdom throws only on a broken
+//! document).
+static bool writeMnx(const std::string&, io::IODevice* out, int option, int option2)
+{
+    mu::iex::mnxio::MnxExporter exporter(s_score, (option2 & 1) != 0, (option2 & 2) != 0);
+    if (!exporter.exportMnx()) {
+        return false;
+    }
+    const std::string json = option >= 0 ? exporter.mnxDocument().root()->dump(option) : exporter.mnxDocument().root()->dump();
+    out->write(ByteArray::fromRawData(json.data(), json.size()));
+    return true;
+}
+
+//! The lyrics with their times (LRCWriter::write): "LRC enhanced format" (1 or 0).
+static bool writeLrc(const std::string&, io::IODevice* out, int option, int)
+{
+    return bool(mu::iex::lrcexport::LRCWriter().doWrite(s_score, out, option != 0));
+}
+}
+
+static void initWriters()
+{
+    for (const char* format : { "musicxml", "xml", "mxl" }) {
+        s_writers[format] = leve::writeMusicXml;
+    }
+    s_writers["mid"] = leve::writeMidi;
+    s_writers["mei"] = leve::writeMei;
+    s_writers["mnx"] = leve::writeMnx;
+    s_writers["lrc"] = leve::writeLrc;
+}
+
 //! The same fonts, in the same order, as EngravingModule::onInit registers in the desktop app.
 static void initFonts()
 {
@@ -186,6 +261,7 @@ int leve_init()
     s_meiConfiguration = std::make_shared<leve::LeveMeiConfiguration>();
     ioc->registerExport<mu::iex::mei::IMeiConfiguration>(MODULE, s_meiConfiguration);
     initReaders();
+    initWriters();
 
     s_fontProvider = std::make_shared<leve::LeveFontProvider>();
     ioc->registerExport<IFontsDatabase>(MODULE, new FontsDatabase());
@@ -659,40 +735,14 @@ int leve_export(const char* path, const char* format, int option, int option2)
         return params.mode == MscIoMode::Zip ? (writeFile(path, data) ? 1 : 0) : 1;
     }
 
+    auto writer = s_writers.find(kind);
+    if (writer == s_writers.end()) {
+        return 0;
+    }
     ByteArray data;
     io::Buffer buffer(&data);
     buffer.open(io::IODevice::WriteOnly);
-    bool ok = false;
-    if (kind == "musicxml" || kind == "xml" || kind == "mxl") {
-        using Breaks = mu::iex::musicxml::IMusicXmlConfiguration::MusicXmlExportBreaksType;
-        s_musicXmlConfiguration->setExportLayout(option != 0);
-        s_musicXmlConfiguration->setExportBreaksType(option2 == 1 ? Breaks::Manual : option2 == 2 ? Breaks::No : Breaks::All);
-        ok = kind == "mxl" ? mu::iex::musicxml::saveMxl(s_score, &buffer) : mu::iex::musicxml::saveXml(s_score, &buffer);
-    } else if (kind == "mid") {
-        //! As NotationMidiWriter::write: the score's synthesizer state, which says which controller dynamics use.
-        mu::iex::midi::ExportMidi exportMidi(s_score);
-        ok = exportMidi.write(&buffer, option != 0, option2 != 0, s_score->synthesizerState());
-    } else if (kind == "mei") {
-        s_meiConfiguration->setMeiExportLayout(option != 0);
-        s_meiConfiguration->setMeiUseMuseScoreIds(option2 != 0);
-        mu::iex::mei::MeiExporter exporter(s_score);
-        std::string mei;
-        ok = exporter.write(mei);
-        if (ok) {
-            buffer.write(ByteArray::fromRawData(mei.c_str(), mei.size()));
-        }
-    } else if (kind == "mnx") {
-        //! The engine is built without C++ exceptions: where the desktop's writer catches one and reports the
-        //! export as failed, the engine stops (mnxdom throws only on a broken document).
-        mu::iex::mnxio::MnxExporter exporter(s_score, (option2 & 1) != 0, (option2 & 2) != 0);
-        ok = bool(exporter.exportMnx());
-        if (ok) {
-            const std::string json = option >= 0 ? exporter.mnxDocument().root()->dump(option) : exporter.mnxDocument().root()->dump();
-            buffer.write(ByteArray::fromRawData(json.data(), json.size()));
-        }
-    } else if (kind == "lrc") {
-        ok = bool(mu::iex::lrcexport::LRCWriter().doWrite(s_score, &buffer, option != 0));
-    }
+    const bool ok = writer->second(kind, &buffer, option, option2);
     buffer.close();
     return ok && writeFile(path, data) ? 1 : 0;
 }

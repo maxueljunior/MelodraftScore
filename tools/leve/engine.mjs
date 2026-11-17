@@ -27,18 +27,26 @@ export function browserScript(name, { classic = false } = {}) {
   }
 }
 
+/** The engine the page downloads: the build's engine in parts (tools/leve/split-engine.mjs, item L4d). The build
+ *  itself, whole, is in .cache/leve/engine. */
+export const engineDir = join(cacheDir, 'engine', 'split');
+
 /**
- * @param {{ engineDir?: string, resDir?: string, quiet?: boolean, letter?: boolean }} [options]
+ * @param {{ engineDir?: string, resDir?: string, quiet?: boolean, letter?: boolean, moduleOptions?: object }} [options]
  * `quiet` drops the engine's own log lines (warnings about fonts and so on). `letter` makes Letter the default
  * page size of new and imported scores, as the desktop app does in the countries that use it (else A4).
+ * `moduleOptions` go to Emscripten's module as they are (e.g. `wasmBinary`).
+ * In Node a part of the engine is loaded when a function of it is first called (leveparts.js); `engine.leveParts`
+ * says which were.
  */
-export async function startEngine({ engineDir = join(cacheDir, 'engine'), resDir = join(cacheDir, 'res'), quiet = false, letter = false } = {}) {
-  const { default: createLeveEngine } = await import(pathToFileURL(join(engineDir, 'leve_engine.js')).href);
+export async function startEngine({ engineDir: dir = engineDir, resDir = join(cacheDir, 'res'), quiet = false, letter = false, moduleOptions = {} } = {}) {
+  const { default: createLeveEngine } = await import(pathToFileURL(join(dir, 'leve_engine.js')).href);
   const log = [];
   const engine = await createLeveEngine({
     print: (t) => (quiet ? log.push(t) : console.log(t)),
     printErr: (t) => (quiet ? log.push(t) : console.error(t)),
     preRun: [(m) => (m.ENV.PAPERSIZE = letter ? 'letter' : 'a4')],
+    ...moduleOptions,
   });
 
   /** Copies the data folder into the engine's in-memory file system, as a web page would after downloading it. */

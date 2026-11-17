@@ -1,19 +1,24 @@
 // The list of the engine's data files that the web page downloads from (leve/), with what to download first.
-//   manifest = { engine, files: { "fonts/FreeSerif.ttf": [size, hash], ... }, start: [paths],
+//   manifest = { engine, parts: [names], files: { "fonts/FreeSerif.ttf": [size, hash], ... }, start: [paths],
 //                audio: { engine: hash, soundFont: [index path, hash] }, fonts: hash of export/leve_hb.* }
 // `engine` and each `hash` are short content hashes, put in the address of each download so a browser never
 // mixes files from two builds. `start` is what the engine reads to start (leve_init), measured by starting it
 // in Node: the page downloads those before starting it, and every other file only when the engine opens it.
+// `parts` are the engine's parts (leve_engine.<part>.wasm, tools/leve/split-engine.mjs, item L4d), which the page
+// downloads only for what needs them.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cacheDir, startEngine } from './engine.mjs';
+import { cacheDir, engineDir, startEngine } from './engine.mjs';
 import { soundFontParts } from './sound-parts.mjs';
 
-export const engineDir = join(cacheDir, 'engine');
+export { engineDir };
 export const resDir = join(cacheDir, 'res');
-export const ENGINE_FILES = ['leve_engine.js', 'leve_engine.wasm'];
+/** The engine's files: its JavaScript, its .wasm and its parts. */
+export const engineFiles = () => readdirSync(engineDir).filter((name) => /^leve_engine(\.[a-z]+)?\.(js|wasm)$/.test(name)).sort();
+/** The names of the engine's parts (leve_engine.<part>.wasm). */
+export const engineParts = () => engineFiles().map((name) => /^leve_engine\.([a-z]+)\.wasm$/.exec(name)?.[1]).filter(Boolean);
 /** HarfBuzz on its own (tools/leve/hb/levehb.cc), which File > Export downloads to write a PDF or an SVG (item L6b):
  *  the site serves this folder as export/. */
 export const hbDir = join(cacheDir, 'hb');
@@ -51,10 +56,10 @@ export async function buildManifest() {
     const bytes = readFileSync(join(resDir, file));
     files[file] = [bytes.length, hashOf(bytes)];
   }
-  const engine = hashOf(Buffer.concat(ENGINE_FILES.map((name) => readFileSync(join(engineDir, name)))));
+  const engine = hashOf(Buffer.concat(engineFiles().map((name) => readFileSync(join(engineDir, name)))));
   const leve = await startEngine({ quiet: true });
   const start = [...leve.openedDataFiles].filter((file) => file in files).sort();
-  const manifest = { engine, files, start };
+  const manifest = { engine, parts: engineParts(), files, start };
   // What exporting a PDF or an SVG downloads, when it is built.
   if (HB_FILES.every((name) => existsSync(join(hbDir, name)))) {
     manifest.fonts = hashOf(Buffer.concat(HB_FILES.map((name) => readFileSync(join(hbDir, name)))));

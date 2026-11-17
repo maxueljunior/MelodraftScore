@@ -3691,3 +3691,31 @@ The remaining differences are the audio engine's own: its clock moves by a block
 
 **Size.** Engine with Brotli 2.46 to 2.56 MB (MEI and LRC +37 KB, MNX +65 KB). `triumph`: 5.99 MB downloaded, 202 MB in the page process after garbage collection (the previous engine, same machine: 199 MB).
 
+
+### The engine in parts (2026-11-17, item L4d)
+
+**How.** The engine is linked once, as before, now with a symbol map (`--emit-symbol-map -Wl,--no-demangle`) and a loader joined to its JavaScript (`tools/leve/engine/leveparts.js`, `--pre-js`). Then `tools/leve/split-engine.mjs` (run by `setup.sh`, step 6b) moves functions out of `leve_engine.wasm` into `leve_engine.<part>.wasm` with binaryen's `wasm-split --split`, one part per pass, with placeholders: the same program, one memory and the same static data, only the functions in more than one file. Each part's functions are reached through a table of its own that the engine exports (`<part>.table`); until the part is loaded, the table holds placeholders imported from `leve-part:<part>`, and calling one loads the part synchronously (a worker or Node can) and goes on. The worker loads a part asynchronously before the engine needs it (`OPEN_PARTS`, `WRITE_PARTS`, `PLAYBACK_REQUESTS` in `leve/src/engine.worker.ts`). Which functions go where: those only a part's object files define (llvm-nm on the linked objects, by mangled name) and the engine's glue named in `PARTS`; minus every function the "first screen" calls (start, open, lay out, draw, save `.mscz` and `.mscx`, the playback settings that need no audio), by a `wasm-split --instrument` profile over 1132 MuseScore files (35 s); plus the functions only one part calls directly; minus, back to the engine, every part function the engine or another part calls directly, and what those call (binaryen's duplicate-function elimination merges identical bodies under one name, e.g. a `std::set<AudioFxCategory>::insert` that is also the layout's `std::set<int>` one). `leve_export`'s writers now go through a table (`s_writers`, `main.cpp`), so that binaryen cannot inline them into `leve_export`, which saving runs.
+
+**Alternatives measured [run].** The same objects linked with `-sMAIN_MODULE=2` (dynamic linking, nothing moved out yet): 13.99 MB, 2.642 MB with Brotli, against 13.21 and 2.519 MB (+123 KB), before exporting the symbols side modules would import. A second engine for the importers would carry the engraving code again and hand the score over through a save, which changes it (L4, `--direct`).
+
+**Same score [run].** `node tools/leve/compare-engines.mjs <engine of e379397>`: 1982 files opened by both engines in the same order, every page's draw commands compared byte for byte: 1978 drawn identically (2337 pages), and 4 that open in neither. They are 1132 MuseScore files (`tests/fixtures`, the demos but `Reunion.mscz` (L4g), MuseScore's engraving tests) and 850 importer test files (448 MusicXML, 285 Guitar Pro and Power Tab, 65 MEI, 52 TablEdit, with `tests/fixtures/open-formats`). With a new engine per kind of file, MuseScore files loaded no part, and each importer's files only their own part. `render.mjs`: `triumph`, `search-fixture.musicxml` and `accent.gp` identical.
+
+**Same playback and exports [run].** `leve_play_dump` (every note and parameter sent to the audio engine), `leve_play_sounds`, `leve_mixer` and `leve_play_cursor` for 78 scores of `tests/fixtures` and the demos: identical (9.9 MB of JSON). `check-playback.mjs`, `check-sound.mjs` (8 scores, sample by sample), `check-export.mjs`, `compare-musicxml.mjs --fixtures` and `--imports` and `check-pages.mjs`: as before. MusicXML, MIDI, MEI, MNX and LRC with their options for 7 scores: identical but for the export date and the ids drawn at random on each export (which also differ between two runs of the same engine).
+
+**Size and time [run]** (same machine; the previous commit's app built with its engine; `measure-app.mjs`, now waiting for the first page at every frame, 3 to 5 runs):
+
+| | Before | After |
+|---|---|---|
+| Engine `.wasm`, Brotli | 2.516 MB | 1.938 MB |
+| Parts, Brotli | | musicxml 177 KB, guitarpro 101, mei 99, mnx 59, midi 41, tabledit 13, lrc 2, playback 188 |
+| `triumph`: downloaded / ready / first page | 5.98 MB / 0.6 s / 0.70 s | 5.39 MB / 0.6 s / 0.71 s |
+| `triumph`: page process (after GC) | 210 (204) MB | 202 (193) MB |
+| Fast 4G, `triumph`: ready / first page | 5.15 / 3.1 s | 4.56 / 3.1 s |
+| `search-fixture.musicxml`, first page | 0.43 s; Fast 4G 1.20 s | 0.55 s; Fast 4G 1.46 s |
+| Fast 4G, page start to its first page | 6.36 s | 6.02 s |
+| `keysig.gp4`, first page | 0.44 s; Fast 4G 1.84 s | 0.47 s; Fast 4G 1.96 s |
+| Play `triumph`: downloaded / to sound | 10.34 MB / 1.46 s; Fast 4G 11.95 s | 10.53 MB / 1.48 s; Fast 4G 11.93 s |
+
+The first file of another format waits for its part (177 KB for MusicXML), downloaded together with the files every opening reads. Measured in the worker (Fast 4G): those downloads end at 449 ms instead of 273 ms, and the import itself takes about 50 ms more the first time. The previous first-page times of `measure-app.mjs` were up to half a second late: Playwright's locator wait looks at growing intervals.
+
+**What stays in the engine [run].** `wasm-split` moves functions only: the data section (1.36 MB, 313 KB with Brotli, all of it) and the static initializers (`__wasm_call_ctors`, 1.47 MB raw, 81 KB with Brotli; each of the 25 playback sources builds its own copy of the same tables, about 57 KB of code each before optimization) stay, whatever part they belong to (item L4h).
