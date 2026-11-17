@@ -64,9 +64,18 @@ html:is(:lang(ja), :lang(zh))
   letter-spacing: 0;
 }
 
-/* Japanese display lines break between phrases, never inside a word such as オープンソース (or 音源 in the download note). */
-:lang(ja) :is(h1, h2, h3, .cover__tag, .compat__plays, .compat__note, .os-head__lead, .jb-head__intro, .track__title, .site-footer__free, .way__detail) {
+/* Japanese display lines break between phrases, never inside a word such as オープンソース (or 音源 in the download note,
+   プロジェクト in the jacket's origin note, から in the footer). */
+:lang(ja)
+  :is(h1, h2, h3, .cover__tag, .cover__origin, .compat__plays, .compat__note, .os-head__lead, .jb-head__intro, .track__title,
+    .site-footer__legal p, .way__detail) {
   word-break: auto-phrase;
+}
+
+/* The jacket's origin note is narrow: breaking it by phrase alone would cost it a line, and push the notice under the
+   jacket past the fold on a low phone (360 x 740). Proportional kana and punctuation win that line back. */
+:lang(ja) .cover__origin {
+  font-feature-settings: 'palt';
 }
 
 *,

@@ -183,10 +183,9 @@
   margin-top: 0.4em;
 }
 
+/* Text and arrow on one line box (not two flex items), so the arrow wraps with the last word. */
 .source-link a {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
+  display: block;
   justify-self: start;
   font-size: clamp(24px, 2.3vw, 32px);
   line-height: 1.05;
@@ -210,9 +209,11 @@
 }
 
 .source-link svg {
-  flex: none;
+  display: inline-block;
   width: 0.9em;
   height: auto;
+  margin-left: 0.4em;
+  vertical-align: -0.04em;
   transition: translate 0.35s var(--ease-card);
 }
 
@@ -241,7 +242,8 @@
   justify-content: center;
   text-align: center;
   text-decoration: none;
-  font-size: calc(var(--d) * 0.0682);
+  /* --fit: below 1 only where the words would leave the disc (a reader's own text spacing; scripts/sticker-fit.ts). */
+  font-size: calc(var(--d) * 0.0682 * var(--fit, 1));
   rotate: -9deg;
   box-shadow:
     0 calc(var(--d) * 0.027) calc(var(--d) * 0.064) rgb(0 0 0 / 0.3),
@@ -306,6 +308,11 @@
 
 .stamp__phrase {
   white-space: nowrap;
+}
+
+/* Only where nothing else keeps it inside the disc (scripts/sticker-fit.ts): the phrases may break at their spaces. */
+.stamp[data-loose] .stamp__phrase {
+  white-space: normal;
 }
 
 @media (max-width: 860px) {

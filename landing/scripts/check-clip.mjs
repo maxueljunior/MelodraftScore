@@ -6,7 +6,9 @@
 //   before and after each press); the notch keeps a fixed label with aria-pressed, and aria-controls the app;
 // - the first load fetches no poster (1440 and 390), and pulling the app out fetches one, at the width it is shown;
 // - with the app out by the notch, Tab goes notch, sound, play, sticker, and Shift+Tab back the same way; from the
-//   notch Shift+Tab does not land on the clip buttons; with reduced motion the page's own order stands;
+//   notch Shift+Tab does not land on the clip buttons; with reduced motion the page's own order stands; on a narrow
+//   screen (820 x 1180, 768 x 1024, 390 x 844, 360 x 640) Shift+Tab from the pulled notch reaches the jacket's Menu,
+//   the jacket comes home and the Menu is in view (L23);
 // - the hover lift of the sticker, the stamp, the source link and the 404 lines only where a pointer hovers.
 import { chromium } from '@playwright/test';
 
@@ -109,7 +111,13 @@ for (const [name, options] of [
   if (forward.join() !== 'notch,sound,play,sticker') fail(`${name}: Tab after the notch went ${forward.join(' > ')}`);
   if (back.join() !== 'play,sound,notch') fail(`${name}: Shift+Tab went ${back.join(' > ')}`);
   if (['sound', 'play'].includes(beforeNotch)) fail(`${name}: Shift+Tab from the notch went to ${beforeNotch}`);
-  // Enter on the play button still works from there.
+  // Enter on the play button still works from there (with the app out again, if the focus brought the jacket home).
+  await page.waitForTimeout(1600);
+  if ((await page.getAttribute('[data-notch]', 'aria-pressed')) !== 'true') {
+    await page.focus('[data-notch]');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(1600);
+  }
   await page.focus('[data-notch]');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
@@ -117,6 +125,49 @@ for (const [name, options] of [
   await page.keyboard.press('Enter');
   await page.waitForTimeout(300);
   if (wasPaused === (await page.evaluate(() => document.querySelector('[data-video]').paused))) fail(`${name}: Enter on the play button did nothing`);
+  await context.close();
+}
+// The narrow drawing (L23): with the app out by the notch, the jacket lies above the screen. Shift+Tab from the notch
+// goes to the jacket's Menu, and that focus brings the jacket home: the Menu in view, the notch no longer pressed.
+for (const [name, options] of [
+  ['820x1180', { viewport: { width: 820, height: 1180 }, hasTouch: true }],
+  ['768x1024', { viewport: { width: 768, height: 1024 }, hasTouch: true }],
+  ['390x844', PHONE],
+  ['360x640', { ...PHONE, viewport: { width: 360, height: 640 } }],
+]) {
+  const { context, page } = await open(options);
+  await page.focus('[data-notch]');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(1600);
+  const pulled = await page.evaluate(() => Math.round(document.querySelector('.cover__menu summary').getBoundingClientRect().top));
+  await page.keyboard.press('Shift+Tab');
+  await page.waitForTimeout(1800);
+  const after = await page.evaluate(() => {
+    const el = document.activeElement;
+    const r = el.getBoundingClientRect();
+    return {
+      menu: !!el.closest('.cover__menu') && el.tagName === 'SUMMARY',
+      top: Math.round(r.top),
+      bottom: Math.round(r.bottom),
+      height: innerHeight,
+      pressed: document.querySelector('[data-notch]').getAttribute('aria-pressed'),
+      scrollY,
+    };
+  });
+  console.log(`${name} Shift+Tab from the pulled notch: Menu at ${pulled} before; after ${JSON.stringify(after)}`);
+  if (!after.menu) fail(`${name}: Shift+Tab from the notch did not go to the jacket's Menu`);
+  if (after.top < 0 || after.bottom > after.height) fail(`${name}: the focused Menu is off the screen (${after.top} to ${after.bottom})`);
+  if (after.pressed !== 'false') fail(`${name}: the jacket did not come home`);
+  // And the L16 order still holds from the notch once it is pulled out again.
+  await page.focus('[data-notch]');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(1600);
+  const forward = [await focused(page)];
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('Tab');
+    forward.push(await focused(page));
+  }
+  if (forward.join() !== 'notch,sound,play,sticker') fail(`${name}: Tab after the notch went ${forward.join(' > ')}`);
   await context.close();
 }
 {

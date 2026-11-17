@@ -1,3 +1,37 @@
+// Every glyph box of every sticker and stamp inside its disc, measured with the disc unrotated (the strict part of
+// `inspect` below, alone: check-first-screen.mjs runs it with WCAG 1.4.12 text spacing, L23). Self-contained.
+export function stickerInDisc() {
+  const found = [];
+  for (const sticker of document.querySelectorAll('.sticker, .stamp')) {
+    const s = getComputedStyle(sticker);
+    if (s.display === 'none' || s.visibility === 'hidden' || !sticker.offsetWidth) continue;
+    const saved = [sticker.style.transform, sticker.style.rotate, sticker.style.scale, sticker.style.transition];
+    sticker.style.transition = 'none';
+    sticker.style.transform = 'none';
+    sticker.style.rotate = 'none';
+    sticker.style.scale = 'none';
+    const r = sticker.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const radius = r.width / 2;
+    const out = [];
+    const walker = document.createTreeWalker(sticker, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!n.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const t of range.getClientRects()) {
+        if (t.width <= 1 || t.height <= 1) continue;
+        const worst = Math.max(...[[t.left, t.top], [t.right, t.top], [t.left, t.bottom], [t.right, t.bottom]].map(([x, y]) => Math.hypot(x - cx, y - cy)));
+        if (worst > radius + 1) out.push(`"${n.textContent.trim()}" ${Math.round(worst - radius)}px`);
+      }
+    }
+    [sticker.style.transform, sticker.style.rotate, sticker.style.scale, sticker.style.transition] = saved;
+    if (out.length) found.push(`${[...sticker.classList].join('.')} (fit ${sticker.style.getPropertyValue('--fit') || 1}): outside the disc: ${out.join(', ')}`);
+  }
+  return found;
+}
+
 // The checks that run in the page for shots-i18n.mjs and shots-zoom.mjs: they read the rendered result, not the CSS.
 // `inspect` is passed to page.evaluate, so it must stay self-contained (no imports, no outer variables).
 //   fold:   the compatibility notice must be whole on the first screen (off for zoomed and short screens, where the

@@ -5,7 +5,8 @@
 // sleeve), <name>-out.png (the first screen with the app pulled out), <name>-sound.png (the same with the sound
 // turned on), and <name>-reduced.png (prefers-reduced-motion). It also presses the sound button and checks that the
 // clip then plays with its sound (not muted, volume above 0, time running), and that with reduced motion the
-// button turns the sound on without starting the clip.
+// button turns the sound on without starting the clip. Pulled out and with reduced motion, the clip's controls off the
+// app's picture and clear of the notice (L23).
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -22,9 +23,29 @@ const VIEWPORTS = [
   { name: 'tablet', width: 820, height: 1180, hasTouch: true },
   // A laptop browser window: wider than the 1440 x 900 drawing, so the jacket grows with the width.
   { name: 'laptop', width: 1366, height: 657 },
+  // An iPad on its side.
+  { name: 'tablet-landscape', width: 1024, height: 768, hasTouch: true },
 ];
 
 const settle = (page) => page.waitForTimeout(1600);
+
+// The clip's controls off the app's picture (L23: on a wide screen they sat over the score and the app's status bar),
+// and clear of the compatibility notice's text.
+const controlsClear = () => {
+  const controls = document.querySelector('[data-controls]');
+  if (!controls || controls.hidden) return ['the clip controls are not shown'];
+  const screen = document.querySelector('.record__screen').getBoundingClientRect();
+  const buttons = [...controls.querySelectorAll('button')].map((b) => b.getBoundingClientRect());
+  const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  const found = [];
+  if (buttons.some((b) => hit(b, screen))) found.push('the clip controls cover the app');
+  const range = document.createRange();
+  range.selectNodeContents(document.querySelector('.compat'));
+  const text = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
+  if (buttons.some((b) => text.some((t) => hit(b, t)))) found.push('the clip controls touch the notice');
+  if (buttons.some((b) => b.right > innerWidth || b.bottom > innerHeight)) found.push('the clip controls run off the screen');
+  return found;
+};
 
 // No --disable-accelerated-video-decode: forcing software decoding here is what hid the WebM that hardware decoding
 // could not play (docs/LANDING.md, the fix after L10b).
@@ -67,6 +88,7 @@ for (const vp of VIEWPORTS) {
   });
   console.log(vp.name, JSON.stringify(state));
   await page.screenshot({ path: join(out, `${vp.name}-out.png`) });
+  for (const f of await page.evaluate(controlsClear)) problems.push(`${vp.name} pulled out: ${f}`);
 
   // The sound: off at first; one press turns it on while the clip keeps playing; a second press turns it off.
   const soundState = () =>
@@ -112,6 +134,8 @@ for (const vp of VIEWPORTS) {
   await rpage.evaluate(() => document.fonts.ready);
   await rpage.waitForTimeout(500);
   await rpage.screenshot({ path: join(out, `${vp.name}-reduced.png`) });
+  // (On a narrow screen with reduced motion the app and its controls come below the first screen, by design.)
+  for (const f of await rpage.evaluate(controlsClear)) if (!f.includes('off the screen') || vp.width > 1000) problems.push(`${vp.name} reduced: ${f}`);
   // With reduced motion nothing plays by itself, and turning the sound on does not start the clip either
   await rpage.click('[data-sound]');
   await rpage.waitForTimeout(600);

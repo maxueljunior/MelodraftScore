@@ -270,9 +270,26 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
        gives up height to keep clear of it. Nothing changes where it fits. */
     --compat-h: var(--compat-room, 0px);
     --compat-top: max(470 * var(--u), min(690 * var(--u), 100svh - 48 * var(--u) - var(--compat-h)));
-    /* The app's height: 520 design pixels, or what leaves the notice clear at rest (10 above it) and pulled out, when
-       it is 12% larger and 20 higher (8 above the notice, which has dropped 32). */
-    --rec-hh: min(520 * var(--u), (var(--compat-top) - 76 * var(--u)) / 1.12, var(--compat-top) - 130 * var(--u));
+    /* The clip's two controls sit under the app, at its right edge (they would cover the score and the app's status bar
+       over it). The row they take, its gap included, is measured by the script (--controls-room). */
+    --controls: var(--controls-room, 50px);
+    /* Pulled out, the app rises 20 design pixels and grows by up to 12%, and the notice drops under it and its controls
+       (8 design pixels clear), as far as 16 above the foot of the screen. The scale is what leaves that room: 1.12 where
+       there is room (1440 x 900), less on a short laptop window, and never below 1. */
+    --notice-floor: calc(var(--stage-h) - 16 * var(--u) - var(--compat-h));
+    /* The app's height: 520 design pixels, or what leaves the notice clear at rest (10 above it) and, pulled out at its
+       full size, the controls and the notice too. */
+    --rec-hh: min(
+      520 * var(--u),
+      var(--compat-top) - 130 * var(--u),
+      var(--notice-floor) - 108 * var(--u) - var(--controls)
+    );
+    --rec-scale: clamp(1, (var(--notice-floor) - 108 * var(--u)) / (var(--rec-hh) + var(--controls)), 1.12);
+    /* How far the notice drops once the app is out: 32 design pixels, or more to clear the controls. */
+    --compat-drop: max(
+      32 * var(--u),
+      100 * var(--u) + var(--rec-scale) * (var(--rec-hh) + var(--controls)) + 8 * var(--u) - var(--compat-top)
+    );
     /* The screen, or more if even then the notice does not fit (very large text spacing): the stage grows rather than
        cut it, and the page scrolls to it. */
     --stage-h: max(100svh, var(--compat-top) + 48 * var(--u) + var(--compat-h));
@@ -371,7 +388,7 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
         calc(var(--p) * (710 * var(--u) - var(--cover-w))),
         calc(var(--p) * -20 * var(--u) + var(--lift) * var(--u))
       )
-      rotate(var(--tilt)) scale(calc(1 + 0.12 * var(--p)));
+      rotate(var(--tilt)) scale(calc(1 + (var(--rec-scale) - 1) * var(--p)));
     will-change: transform;
   }
 
@@ -406,13 +423,13 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     opacity: 1;
   }
 
-  /* The clip's two controls, sound and play/pause, in the corner (under the app on a narrow screen); a long
-     translation on a phone wraps the pair onto two lines rather than running off the record. */
+  /* The clip's two controls, sound and play/pause, under the app at its right edge, off the score and the app's status
+     bar (the proof); a long translation on a phone wraps the pair onto two lines rather than running off the record. */
   .record__controls {
     position: absolute;
-    right: 12px;
-    bottom: 12px;
-    left: 12px;
+    top: calc(100% + 10px);
+    right: 0;
+    left: 0;
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
@@ -484,7 +501,7 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     left: calc(var(--cover-w) + 135 * var(--u));
     top: var(--compat-top);
     width: calc(400 * var(--u));
-    transform: translateY(calc(var(--p) * 32 * var(--u)));
+    transform: translateY(calc(var(--p) * var(--compat-drop)));
   }
 
   /* The cover line, the origin note and this notice keep a floor in rem: zoomed in, the drawing shrinks with the
@@ -714,7 +731,8 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     justify-content: center;
     text-align: center;
     text-decoration: none;
-    font-size: calc(var(--d) * 0.0682);
+    /* --fit: below 1 only where the words would leave the disc (a reader's own text spacing; scripts/sticker-fit.ts). */
+    font-size: calc(var(--d) * 0.0682 * var(--fit, 1));
     box-shadow:
       0 calc(var(--d) * 0.027) calc(var(--d) * 0.064) rgb(0 0 0 / 0.3),
       inset 0 0 0 calc(var(--d) * 0.023) var(--yellow-deep);
@@ -788,6 +806,11 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     font-weight: 700;
   }
 
+  /* Only where nothing else keeps it inside the disc (scripts/sticker-fit.ts): the phrases may break at their spaces. */
+  :is(.sticker, .stamp)[data-loose] .sticker__note .nowrap {
+    white-space: normal;
+  }
+
   .sticker {
     --d: calc(220 * var(--u));
     position: absolute;
@@ -858,9 +881,23 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
         --rec-grow-h: calc((var(--rec-w-out) - var(--rec-w)) * 0.65);
       }
 
+      /* Japanese breaks the origin note by phrase only, which costs it a line in the phone's narrow measure; on a tablet
+         the sticker is far to the right, so the note takes a little more of the words' width instead of making the
+         jacket taller (and the app's slice under it smaller). */
+      .stage .cover__origin:lang(ja) {
+        width: calc(236 * var(--m));
+      }
+
       /* (After the narrow drawing's own width, further down: hence the stage in the selector.) */
       .stage .record {
         width: calc(var(--rec-w) + var(--p) * (var(--rec-w-out) - var(--rec-w)));
+      }
+
+      /* The sticker rides up on the jacket a little more than its foot does, so pulled out it still crosses the foot
+         (by 10 design pixels, into the paper between the foot and the app) without covering the app's top bar, where
+         the app itself prints its source code, license and Muse Group lines. */
+      .stage .sticker {
+        transform: translateY(calc(var(--p) * (-1 * var(--rise) - 68 * var(--m)))) rotate(-9deg);
       }
     }
 
@@ -895,15 +932,6 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     .record.is-out :global(img),
     .record.is-out .record__video {
       scale: 1;
-    }
-
-    /* Here the app is small: over it, the clip's two controls would cover most of the score. They sit under it
-       instead, at its right edge, and come out with it. */
-    .record__controls {
-      top: calc(100% + 10px);
-      right: 0;
-      bottom: auto;
-      left: 0;
     }
 
     .record__button {
@@ -1080,11 +1108,15 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
       height: var(--stage-h);
     }
 
-    /* At most as tall as leaves the notice clear (10 design pixels above it). */
+    /* At most as tall as leaves the notice clear, with the clip's controls under it (10 design pixels above it). */
     .record {
       left: calc(var(--cover-w) - 190 * var(--u));
       top: calc(130 * var(--u));
-      width: min(100vw - var(--cover-w) + 150 * var(--u), 760 * var(--u), (var(--compat-top) - 140 * var(--u)) / 0.65);
+      width: min(
+        100vw - var(--cover-w) + 150 * var(--u),
+        760 * var(--u),
+        (var(--compat-top) - 140 * var(--u) - var(--controls)) / 0.65
+      );
       z-index: 4;
       transform: none;
     }
@@ -1304,8 +1336,11 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
        sized by the band's height and by the width the words and the sticker leave it. Words that still do not fit
        (very large text spacing) make the band taller rather than cut. */
     @media (orientation: landscape) and (max-height: 500px) and (min-width: 620px) {
-      .cover {
+      .pull {
         --band: calc(100svh - var(--sticker-d) / 2 - 10px);
+      }
+
+      .cover {
         --wordmark: min(
           196 * var(--m),
           (var(--band) - 84 * var(--m)) / 1.56,
@@ -1321,6 +1356,22 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
 
       .cover__wordmark {
         font-size: var(--wordmark);
+      }
+
+      /* A band grown past the screen (words in a reader's own text spacing) would carry the sticker below the fold:
+         it stays where it is drawn, on the first screen, now wholly on the band, beside the words. */
+      .sticker {
+        top: min(0px, var(--band) - 110 * var(--m) - var(--words-room, 0px));
+      }
+
+      /* "Abrir com aviso": the phone notice's two short lines on the first screen too, beside the sticker, in the strip
+         of paper under the band (left of the sticker's column; the strip is half the sticker plus 10px). The app comes
+         after the sticker, as before; the download note stays under the app. */
+      .compat__plays {
+        min-height: calc(var(--sticker-d) / 2 + 2 * var(--m));
+        margin-top: calc(12 * var(--m));
+        margin-right: calc(var(--sticker-d) + 40 * var(--m));
+        font-size: max(1.125rem, calc(20 * var(--m)));
       }
     }
   }
@@ -1918,6 +1969,14 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     });
     cover?.addEventListener('click', (event) => {
       if (latch !== 1 || (event.target as Element).closest('a, button')) return;
+      hoverArmed = false;
+      pullOut(false);
+    });
+    // The keyboard's way back: on a narrow screen the pulled-out jacket lies above the screen, so focus that enters it
+    // (Shift+Tab from the notch to its Menu, say) brings it home, as a press on it does, and the focus is in view.
+    // The notch itself is on the jacket too: focusing it changes nothing.
+    cover?.addEventListener('focusin', (event) => {
+      if (latch !== 1 || event.target === notch) return;
       hoverArmed = false;
       pullOut(false);
     });

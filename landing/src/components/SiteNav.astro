@@ -101,6 +101,30 @@ const langId = `lang-${variant}${onPaper ? '-paper' : ''}`;
   )
 }
 
+<script>
+  // The drop-downs (the language picker, the Menu) close as a menu does: Escape closes the open one and puts the focus
+  // back on its control; a click or a tap anywhere outside it closes it; opening one closes any other.
+  const drops = [...document.querySelectorAll<HTMLDetailsElement>('.site-nav details')];
+  if (drops.length) {
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      for (const drop of drops) {
+        if (!drop.open) continue;
+        drop.open = false;
+        drop.querySelector('summary')?.focus();
+      }
+    });
+    document.addEventListener('click', (event) => {
+      for (const drop of drops) if (drop.open && !drop.contains(event.target as Node)) drop.open = false;
+    });
+    for (const drop of drops) {
+      drop.addEventListener('toggle', () => {
+        if (drop.open) for (const other of drops) if (other !== drop && other.open) other.open = false;
+      });
+    }
+  }
+</script>
+
 <style>
   .site-nav__list {
     display: flex;

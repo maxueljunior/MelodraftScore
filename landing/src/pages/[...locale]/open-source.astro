@@ -66,12 +66,12 @@ const os = dict.openSource;
               {os.source.items.map((item) => <li><NoBreak text={item} /></li>)}
             </ul>
             <p class="source-link">
-              <a href={SOURCE_URL}>
-                {os.source.link}
-                <svg viewBox="0 0 28 20" width="28" height="20" aria-hidden="true">
-                  <path d="M2 10h21M15 2.5l8 7.5-8 7.5" fill="none" stroke="currentColor" stroke-width="3"></path>
-                </svg>
-              </a>
+              {/* No space before the arrow: it stays on the last word's line when the link wraps, as on the 404's lines. */}
+              <a href={SOURCE_URL}
+                >{os.source.link}<svg viewBox="0 0 28 20" width="28" height="20" aria-hidden="true"
+                  ><path d="M2 10h21M15 2.5l8 7.5-8 7.5" fill="none" stroke="currentColor" stroke-width="3"></path></svg
+                ></a
+              >
               <span class="source-link__url">{SOURCE_URL.replace(/^https?:\/\//, '')}</span>
             </p>
           </div>

@@ -5,15 +5,17 @@
 // 1. Screens: every language, at rest, pulled out (where the app slides) and with reduced motion, with the checks of
 //    inspect-page.mjs (strict: the origin note whole inside the jacket, every sticker line inside its disc; fold: the
 //    compatibility notice whole on the first screen) and the clip check below; pulled out, the notice whole on screen
-//    and the jacket's spine clear of the sticker (L20).
+//    and the jacket's spine clear of the sticker (L20); a phone on its side (844 x 390, 740 x 360, 667 x 375), the
+//    sticker and the phone notice's two lines whole on the first screen (L23).
 // 2. Spacing: WCAG 1.4.12 text spacing (line height 1.5, letters 0.12em, words 0.16em, paragraphs 2em) on the four
 //    pages, at rest and, on the home page, pulled out: no text cut by an ancestor that clips (overflow other than
-//    visible), and nothing wider than the screen.
+//    visible), nothing wider than the screen, every sticker and stamp line inside its disc, and on a phone on its side
+//    the sticker still on the first screen (L23).
 // Writes <case>.png (the first screen) and exits 1 if anything was found.
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { inspect } from './inspect-page.mjs';
+import { inspect, stickerInDisc } from './inspect-page.mjs';
 
 const base = process.argv[2] ?? 'http://localhost:4321';
 const out = resolve(process.argv[3] ?? '.impeccable/review/l19/checks');
@@ -142,7 +144,28 @@ function spineClear() {
   return under.length ? [`pulled out: the spine runs under the sticker`] : [];
 }
 
-const layout = (p) => p.evaluate(([n, s]) => ({ narrow: matchMedia(n).matches, still: matchMedia(s).matches }), [NARROW, STILL]);
+// The still layout on its side (a phone held sideways, a laptop at 200%): the action and the phone notice on the first
+// screen, "Abrir com aviso" (L23): the sticker's disc whole, and the two short lines of the notice (.compat__plays).
+// With WCAG 1.4.12 text spacing a taller band must not carry the sticker off the screen either.
+const SIDEWAYS = '(orientation: landscape) and (max-height: 500px) and (min-width: 620px)';
+function actionOnScreen() {
+  const found = [];
+  const s = document.querySelector('.sticker');
+  const r = s.getBoundingClientRect();
+  const top = r.top + r.height / 2 - s.offsetWidth / 2;
+  const bottom = top + s.offsetWidth;
+  if (bottom > innerHeight + 0.5 || top < -0.5) found.push(`sticker off the first screen: ${Math.round(top)} to ${Math.round(bottom)} of ${innerHeight}px`);
+  const plays = document.querySelector('.compat__plays');
+  const range = document.createRange();
+  range.selectNodeContents(plays);
+  const rects = [...range.getClientRects()].filter((x) => x.width > 1 && x.height > 1);
+  const end = Math.max(...rects.map((x) => x.bottom));
+  if (!(end <= innerHeight)) found.push(`phone notice ends ${Math.round(end - innerHeight)}px past the fold`);
+  return found;
+}
+
+const layout = (p) =>
+  p.evaluate(([n, s, w]) => ({ narrow: matchMedia(n).matches, still: matchMedia(s).matches, sideways: matchMedia(w).matches }), [NARROW, STILL, SIDEWAYS]);
 
 // 1. Low phones held upright, wide and low landscape windows, tablets: every language, strict, with the fold.
 const CASES = [
@@ -160,6 +183,10 @@ const CASES = [
   { name: '1024x768', width: 1024, height: 768, hasTouch: true },
   { name: '1180x820', width: 1180, height: 820, hasTouch: true },
   { name: '820x1180', width: 820, height: 1180, hasTouch: true },
+  // Phones on their side (L23): the still layout with the sticker and the phone notice on the first screen.
+  { name: '844x390', width: 844, height: 390, ...PHONE },
+  { name: '740x360', width: 740, height: 360, ...PHONE },
+  { name: '667x375', width: 667, height: 375, ...PHONE },
 ];
 if (part !== 'spacing') {
   for (const vp of CASES) {
@@ -167,9 +194,13 @@ if (part !== 'spacing') {
       const stem = `${l}-${vp.name}`;
       // At rest.
       let { c, p } = await open(vp, base + pre(l));
-      const { narrow, still } = await layout(p);
+      const { narrow, still, sideways } = await layout(p);
       await p.screenshot({ path: join(out, `${stem}-rest.png`) });
-      report(`${stem} rest`, [...(await p.evaluate(inspect, { fold: !still, strict: true })), ...(await p.evaluate(clipped))]);
+      report(`${stem} rest`, [
+        ...(await p.evaluate(inspect, { fold: !still, strict: true })),
+        ...(await p.evaluate(clipped)),
+        ...(sideways ? await p.evaluate(actionOnScreen) : []),
+      ]);
       // Pulled out (nothing slides in the still layout).
       if (!still) {
         await pullOut(p);
@@ -184,7 +215,11 @@ if (part !== 'spacing') {
       // Reduced motion: on a narrow screen the notice comes after the app, below the first screen.
       ({ c, p } = await open(vp, base + pre(l), { reducedMotion: 'reduce' }));
       await p.screenshot({ path: join(out, `${stem}-reduced.png`) });
-      report(`${stem} reduced`, [...(await p.evaluate(inspect, { fold: !narrow && !still, strict: true })), ...(await p.evaluate(clipped))]);
+      report(`${stem} reduced`, [
+        ...(await p.evaluate(inspect, { fold: !narrow && !still, strict: true })),
+        ...(await p.evaluate(clipped)),
+        ...(sideways ? await p.evaluate(actionOnScreen) : []),
+      ]);
       await c.close();
     }
   }
@@ -198,6 +233,9 @@ const SVP = [
   { name: '820', width: 820, height: 1180, hasTouch: true },
   { name: '390', width: 390, height: 844, ...PHONE },
   { name: '360x640', width: 360, height: 640, ...PHONE },
+  // L23: a phone on its side, and a laptop at 200% (its CSS viewport, drawn at 2x).
+  { name: '667x375', width: 667, height: 375, ...PHONE },
+  { name: '1440x900-z200', width: 720, height: 450, deviceScaleFactor: 2 },
 ];
 const widerThanScreen = () => {
   const over = document.documentElement.scrollWidth - innerWidth;
@@ -212,7 +250,15 @@ if (part !== 'screens') {
         await p.waitForTimeout(500);
         const stem = `spacing-${l}-${page.replace('/', '') || 'home'}-${vp.name}`;
         if (!page) await p.screenshot({ path: join(out, `${stem}.png`) });
-        report(stem, [...(await p.evaluate(clipped)), ...(await p.evaluate(widerThanScreen))]);
+        // The sticker and the stamps: every line inside the disc (strict, L23); on the home page on its side, the
+        // sticker still on the first screen.
+        const sideways = !page && (await layout(p)).sideways;
+        report(stem, [
+          ...(await p.evaluate(clipped)),
+          ...(await p.evaluate(widerThanScreen)),
+          ...(await p.evaluate(stickerInDisc)),
+          ...(sideways ? (await p.evaluate(actionOnScreen)).filter((f) => f.startsWith('sticker')) : []),
+        ]);
         if (!page && !(await layout(p)).still) {
           await pullOut(p);
           await p.screenshot({ path: join(out, `${stem}-pulled.png`) });
