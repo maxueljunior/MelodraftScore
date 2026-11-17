@@ -86,6 +86,11 @@ void playbackRestoreAudioSettings(const muse::ByteArray& json);
 //! score.
 void playbackCommand(mu::engraving::MasterScore* score, const std::string& command, double value);
 
+//! Whether the page shows the mixer's meters (MixerChannelItem's VolumePressureMeter). While on, each channel's
+//! signal changes from the audio engine go to Module.onMeter(channel id, left dBFS, right dBFS); the first time
+//! for a track, it subscribes to them (MixerPanelModel). Needs no audio: with none yet, it waits for the tracks.
+void playbackMeters(bool on);
+
 //! Delivers what was queued (promises, channels): MuseScore's classes count on an event loop, and here the
 //! worker calls this after each message.
 void playbackPump();

@@ -17,6 +17,7 @@ import {
   type EngineResponse,
   type EngineResult,
   type EngineStats,
+  type MetersEvent,
   type MixerState,
   type OpenedScore,
   type PageFont,
@@ -55,6 +56,9 @@ interface Engine {
   main_worker_rpcListen: (data: Uint8Array) => void;
   /** Called by the engine when the playback state changed (leveplayback.cpp). */
   onPlayChange?: () => void;
+  /** Called by the engine, while the page shows the mixer's meters, when a channel's signal changed: its id and
+   *  the pressure of each side in dBFS (NaN for a side that did not change). */
+  onMeter?: (channel: string, left: number, right: number) => void;
 }
 type CreateEngine = (options: {
   print(text: string): void;
@@ -356,6 +360,39 @@ function schedulePlayEvent(): void {
   );
 }
 
+// The mixer's meters: while the page shows them, the signal changes the audio engine streams (each a few times per
+// audio block at most) go to the page at most once per screen frame, only the channels that changed since.
+let metersOn = false;
+let audioMessages = 0;
+let signalMessages = 0;
+const meterLevels = new Map<string, [number, number]>();
+const meterChanged = new Set<string>();
+let meterFlush = 0;
+
+function meterChange(channel: string, left: number, right: number): void {
+  if (!metersOn) return;
+  const level = meterLevels.get(channel) ?? [-100, -100];
+  if (!Number.isNaN(left)) level[0] = left;
+  if (!Number.isNaN(right)) level[1] = right;
+  meterLevels.set(channel, level);
+  meterChanged.add(channel);
+  if (meterFlush) return;
+  meterFlush = scope.setTimeout(() => {
+    meterFlush = 0;
+    if (!metersOn || !meterChanged.size) return;
+    const event: MetersEvent = { event: 'meters', levels: Object.fromEntries([...meterChanged].map((id) => [id, meterLevels.get(id)!])) };
+    meterChanged.clear();
+    scope.postMessage(event);
+  }, 16);
+}
+
+function setMeters(on: boolean): void {
+  metersOn = on;
+  meterChanged.clear();
+  if (!on) meterLevels.clear();
+  engine?.ccall('leve_mixer_meters', null, ['number'], [on ? 1 : 0]);
+}
+
 async function playInit(port: MessagePort): Promise<{ ready: true }> {
   const e = engine;
   if (!e) throw new Error('the engine has not started');
@@ -365,10 +402,15 @@ async function playInit(port: MessagePort): Promise<{ ready: true }> {
   // Each message is a Uint8Array of its own (a copy the engine made), so its buffer is handed over, not copied.
   e.main_worker_rpcSend = (data) => port.postMessage(data, [data.buffer]);
   e.onPlayChange = schedulePlayEvent;
+  e.onMeter = meterChange;
   e.ccall('leve_play_init', 'number');
   playing = true;
   // Only now: the audio engine's first message ("running") must find the engine listening.
   port.onmessage = ({ data }: MessageEvent<Uint8Array>) => {
+    audioMessages += 1;
+    // webrpcchannel.cpp: a stream's message starts with 2, then the stream's name (StreamName: AudioSignalStream is
+    // 103, AudioMasterSignalStream 104), each a one-byte MessagePack number.
+    if (data[0] === 2 && (data[1] === 103 || data[1] === 104)) signalMessages += 1;
     e.main_worker_rpcListen(data);
     // MuseScore's classes answer through queued calls, which an event loop delivers in the desktop app.
     e.ccall('leve_play_pump', null);
@@ -396,6 +438,8 @@ function stats(): EngineStats {
       const r = entry as PerformanceResourceTiming;
       return { name: r.name, initiatorType: r.initiatorType, transferSize: r.transferSize, decodedBodySize: r.decodedBodySize };
     }),
+    audioMessages,
+    signalMessages,
   };
 }
 
@@ -490,6 +534,11 @@ async function handle(data: EngineRequest): Promise<void> {
           throw new Error(`the channel ${data.channel} has no effect slot ${data.order}`);
         }
         reply({ id: data.id, ok: true, result: { mixer: mixerState(), play: playState() } });
+        break;
+      case 'mixerMeters':
+        if (!engine) throw new Error('the engine has not started');
+        setMeters(data.on);
+        reply({ id: data.id, ok: true, result: { on: data.on } });
         break;
       case 'mixerSettings':
         if (!engine || !opened) throw new Error('no score is open');

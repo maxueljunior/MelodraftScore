@@ -38,6 +38,9 @@ export interface EngineStats {
   /** What the worker downloaded, from the browser's own record. */
   /** `initiatorType` is "fetch" for a file downloaded ahead, "xmlhttprequest" for one the engine waited for. */
   resources: { name: string; initiatorType: string; transferSize: number; decodedBodySize: number }[];
+  /** Messages that came from the audio engine, and of them those of the mixer's signal streams (the meters). */
+  audioMessages: number;
+  signalMessages: number;
 }
 
 /** What the engine writes (leve_export in tools/leve/engine/main.cpp): MuseScore's own files (an uncompressed
@@ -159,7 +162,9 @@ export type EngineRequest =
    *  slot's; `effect` is the effect it gets ('' for "No effect"), or `active` switches its effect on or off. */
   | { id: number; type: 'mixerFx'; channel: string; slots: number[]; order: number; effect?: string; active?: boolean }
   /** The open score's audiosettings.json as it would be saved ('' when none would be), to keep for its tab. */
-  | { id: number; type: 'mixerSettings' };
+  | { id: number; type: 'mixerSettings' }
+  /** Whether the page shows the mixer's meters (leve_mixer_meters): while on, the worker sends MetersEvents. */
+  | { id: number; type: 'mixerMeters'; on: boolean };
 
 export type EngineResult = {
   init: { ready: true; audio: AudioFiles | null };
@@ -179,6 +184,7 @@ export type EngineResult = {
   mixerSoundFlags: boolean;
   mixerFx: { mixer: MixerState; play: PlayState };
   mixerSettings: string;
+  mixerMeters: { on: boolean };
 };
 
 /** A channel of the mixer (MixerChannelItem): a track of the score, an aux channel or the master output. `volume`
@@ -230,6 +236,14 @@ export type MixerField = 'volume' | 'balance' | 'mute' | 'solo' | `send${number}
 export interface PlayEvent {
   event: 'play';
   state: PlayState;
+}
+
+/** Sent by the worker while the page shows the mixer's meters, at most once per screen frame: the channels whose
+ *  signal changed (by their MixerChannel id), with the pressure of each side in dBFS as the audio engine measured it
+ *  (AudioSignalVal, -100 for silence). */
+export interface MetersEvent {
+  event: 'meters';
+  levels: Record<string, [left: number, right: number]>;
 }
 
 export type EngineResponse = { id: number; ok: true; result: unknown } | { id: number; ok: false; error: string };

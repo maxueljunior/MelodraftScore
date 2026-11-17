@@ -1,5 +1,8 @@
 /* The Mixer panel (mixer.ts), downloaded with it when the panel first opens. The tokens are style.css's. */
 .mx {
+  /* The meters' two colours beyond the app's: the last 12 dB before full scale, and clipping. */
+  --meter-hot: #c9631a;
+  --meter-clip: #c8231b;
   display: flex;
   flex-direction: column;
 }
@@ -175,6 +178,54 @@
 .mx-ch.muted .mx-r {
   --teal: var(--ink-soft);
 }
+/* The meters (VolumePressureMeter), left over right under the fader, -60 to 0 dBFS: lit in teal, in the hot colour
+   from -12 dB (where the desktop's turns orange), marked every 6 dB like its ruler; the square at the end is the
+   overload mark, red at full scale. A cover over the part the level does not reach moves with a transform alone. */
+.mx-row.mx-meter {
+  min-height: 0;
+  margin: -6px 0 4px;
+  pointer-events: none;
+}
+.mx-m {
+  display: grid;
+  row-gap: 2px;
+  padding-right: 6px;
+}
+.mx-m i {
+  position: relative;
+  display: block;
+  height: 3px;
+  background: linear-gradient(to right, var(--teal) 80%, var(--meter-hot) 80%);
+}
+.mx-m i::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: repeating-linear-gradient(to right, transparent 0 calc(10% - 1px), var(--card) calc(10% - 1px) 10%);
+}
+.mx-m i::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: -6px;
+  width: 4px;
+  height: 100%;
+  background: var(--rule);
+}
+.mx-m i.clip::after {
+  background: var(--meter-clip);
+}
+.mx-m b {
+  position: absolute;
+  inset: 0;
+  transform-origin: right;
+  background: linear-gradient(var(--rule), var(--rule)), var(--card);
+}
+.mx.no-fader .mx-meter {
+  display: none;
+}
+
 /* A track's sound (MixerSoundSection): a menu button as wide as the sliders and their values, its title cut short. */
 .mx-snd {
   grid-column: 2 / -1;

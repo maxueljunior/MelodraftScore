@@ -4,6 +4,7 @@
 // and the master output, each with its volume, pan, mute and solo, and a track's aux sends. It needs no sound: what
 // changes is the score's (saved in its audiosettings.json) and reaches the audio engine at once when it plays.
 // The arrangement is the Notavia's, for a side panel and for touch: one channel under the other, each a few rows.
+// The meters (VolumePressureMeter) show what the audio engine streams while it plays, only while the panel is shown.
 import './mixer.css';
 import { button, makeDialog } from './dialog';
 import type { EngineClient } from './engineClient';
@@ -293,8 +294,22 @@ function fill(input: HTMLInputElement, from: number, to: number): void {
   input.style.setProperty('--b', at(Math.max(from, to)));
 }
 
+/** MixerChannelItem's MIN_DISPLAYED_DBFS and MAX_DISPLAYED_DBFS: the meter's scale, in dBFS. */
+const METER_MIN = -60;
+const METER_MAX = 0;
+
+/** A side's bar of a meter: the cover over the part the level does not reach, and the bar, which shows clipping. */
+interface MeterSide {
+  bar: HTMLElement;
+  cover: HTMLElement;
+  /** What is drawn: the share of the scale (0 to 1) and whether it clips. */
+  at: number;
+  clip: boolean;
+}
+
 interface Controls {
   el: HTMLElement;
+  meter: [MeterSide, MeterSide];
   mute?: HTMLButtonElement;
   solo?: HTMLButtonElement;
   sound?: HTMLButtonElement;
@@ -317,6 +332,14 @@ export class Mixer {
   private readonly pending = new Map<string, { channel: string; field: MixerField; value: number }>();
   private sending = false;
   private readonly host: MixerHost;
+  /** The pressure of each side of each channel (dBFS), as the audio engine sent it last. */
+  private readonly levels = new Map<string, [number, number]>();
+  /** The channels whose meters wait for the next frame. */
+  private readonly dirty = new Set<string>();
+  private frame = 0;
+  /** The panel is open in a tab on screen; the engine is told whether to send the meters (`metersOn`). */
+  private shownOnScreen = false;
+  private metersOn = false;
 
   constructor(host: MixerHost) {
     this.host = host;
@@ -325,6 +348,7 @@ export class Mixer {
 
   /** Reads the channels again from the engine (another score, or the playback settings changed). */
   async refresh(): Promise<void> {
+    const before = this.state.channels.map((c) => c.id).join('|');
     try {
       if (!(await this.host.ready())) {
         this.state = { channels: [], effects: [] };
@@ -335,7 +359,71 @@ export class Mixer {
       this.host.tell(t('mxFailed', error instanceof Error ? error.message : String(error)));
       return;
     }
+    // Another score: its tracks' meters start at the bottom.
+    if (this.state.channels.map((c) => c.id).join('|') !== before) this.levels.clear();
     this.render();
+  }
+
+  /** Whether the panel is open in a tab on screen. The meters cost nothing otherwise: the engine sends none and no
+   *  frame is drawn (they are also off while "View" hides the fader, where the desktop has them). */
+  show(onScreen: boolean): void {
+    this.shownOnScreen = onScreen;
+    this.syncMeters();
+  }
+
+  private syncMeters(): void {
+    const on = this.shownOnScreen && this.view.sections.fader;
+    if (on === this.metersOn) return;
+    this.metersOn = on;
+    if (!on) {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+      this.dirty.clear();
+      this.levels.clear();
+      for (const id of this.controls.keys()) this.drawMeter(id);
+    }
+    this.host.engine.request('mixerMeters', { on }).catch(() => {});
+  }
+
+  /** The worker's MetersEvent: drawn at the next frame, once for all that came before it. */
+  meters(levels: Record<string, [number, number]>): void {
+    if (!this.metersOn) return;
+    for (const [id, level] of Object.entries(levels)) {
+      this.levels.set(id, level);
+      this.dirty.add(id);
+    }
+    if (!this.frame) {
+      this.frame = requestAnimationFrame(() => {
+        this.frame = 0;
+        for (const id of this.dirty) this.drawMeter(id);
+        this.dirty.clear();
+      });
+    }
+  }
+
+  /**
+   * MixerChannelItem::subscribeOnAudioSignalChanges and VolumePressureMeter: each side's pressure, clamped to -60 to
+   * 0 dBFS, fills its bar in proportion to the dB; at 0 the overload mark lights. A muted channel's stays at the
+   * bottom (the desktop resets it on mute and ignores what is still on its way).
+   */
+  private drawMeter(id: string): void {
+    const c = this.controls.get(id);
+    if (!c) return;
+    const muted = this.state.channels.find((channel) => channel.id === id)?.muted ?? false;
+    const level = muted ? undefined : this.levels.get(id);
+    c.meter.forEach((side, n) => {
+      const db = Math.min(METER_MAX, Math.max(METER_MIN, level?.[n] ?? METER_MIN));
+      const at = (db - METER_MIN) / (METER_MAX - METER_MIN);
+      const clip = db >= METER_MAX;
+      if (at !== side.at) {
+        side.at = at;
+        side.cover.style.transform = `scaleX(${(1 - at).toFixed(4)})`;
+      }
+      if (clip !== side.clip) {
+        side.clip = clip;
+        side.bar.classList.toggle('clip', clip);
+      }
+    });
   }
 
   /** The panel's "More options" menu: what the desktop's mixer menu shows or hides (MixerPanelContextMenuModel). */
@@ -347,6 +435,7 @@ export class Mixer {
         // no storage here: the choice lasts until the page closes
       }
       this.render();
+      this.syncMeters();
     };
     const toggle = (list: 'sends' | 'aux', index: number) => () => {
       this.view[list][index] = !this.view[list][index];
@@ -571,6 +660,25 @@ export class Mixer {
         this.showVolume(volume.input, volume.out, value);
         this.send(channel.id, 'volume', value);
       });
+      // MixerFaderSection's two VolumePressureMeters, left over right, under the fader.
+      const meterRow = document.createElement('div');
+      meterRow.className = 'mx-row mx-meter';
+      meterRow.setAttribute('aria-hidden', 'true');
+      const meterEl = document.createElement('div');
+      meterEl.className = 'mx-m';
+      const side = (): MeterSide => {
+        const bar = document.createElement('i');
+        const cover = document.createElement('b');
+        bar.append(cover);
+        meterEl.append(bar);
+        return { bar, cover, at: 0, clip: false };
+      };
+      const meter: [MeterSide, MeterSide] = [side(), side()];
+      const spacer = document.createElement('span');
+      spacer.className = 'mx-l';
+      meterRow.append(spacer, meterEl);
+      el.append(meterRow);
+
       const pan = row(t('mxPan'), 'balance', -100, 100, 1);
       pan.line.classList.add('mx-pan');
       pan.input.addEventListener('input', () => {
@@ -602,7 +710,7 @@ export class Mixer {
       });
 
       this.el.append(el);
-      this.controls.set(channel.id, { el, mute, solo, sound, volume: volume.input, volumeOut: volume.out, pan: pan.input, panOut: pan.out, sends, fx });
+      this.controls.set(channel.id, { el, meter, mute, solo, sound, volume: volume.input, volumeOut: volume.out, pan: pan.input, panOut: pan.out, sends, fx });
     }
     if (focused) this.el.querySelector<HTMLElement>(`[data-mx="${CSS.escape(focused)}"]`)?.focus();
   }
@@ -627,6 +735,7 @@ export class Mixer {
     // A control being moved keeps what the hand says; the engine gives back the same.
     const busy = (input: HTMLInputElement) => document.activeElement === input && this.pending.size > 0;
     c.el.classList.toggle('muted', channel.muted);
+    this.drawMeter(channel.id);
     if (c.sound && channel.sound) {
       c.sound.querySelector('.mx-snd-t')!.textContent = channel.sound.title;
       c.sound.title = channel.sound.title;

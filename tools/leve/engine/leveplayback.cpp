@@ -66,8 +66,22 @@ EM_JS(void, leve_play_changed, (), {
     }
 });
 
+//! A mixer channel's meters changed (MixerChannelItem::subscribeOnAudioSignalChanges): the channel's id and the
+//! pressure of each side in dBFS, NaN for a side the change does not have. Only while the page shows the meters.
+EM_JS(void, leve_meter_changed, (const char* channel, double left, double right), {
+    if (Module.onMeter) {
+        Module.onMeter(UTF8ToString(channel), left, right);
+    }
+});
+
 namespace {
 const std::string MODULE = "leve";
+
+//! The page shows the mixer's meters (its panel is open, in a tab on screen).
+bool s_metersOn = false;
+//! Each channel's last pressures (left, right), which the page gets when it shows the meters again: the audio engine
+//! streams only changes.
+std::map<std::string, std::pair<double, double> > s_meterLast;
 
 //! As in src/playback/playbacktypes.h
 constexpr aux_channel_idx_t AUX_CHANNEL_NUM = 2;
@@ -473,6 +487,15 @@ public:
             m_playback->removeSequence(m_currentSequenceId);
         }
 
+        for (AudioSignalChanges& changes : m_meterChanges) {
+            changes.disconnect(this);
+        }
+        m_meterChanges.clear();
+        m_meterTracks.clear();
+        for (auto it = s_meterLast.begin(); it != s_meterLast.end();) {
+            it = it->first == "master" ? std::next(it) : s_meterLast.erase(it);
+        }
+
         m_currentTick = 0;
         m_position = 0.0;
         m_instrumentTrackIdMap.clear();
@@ -778,6 +801,7 @@ private:
             audioSettings().setTrackOutputParams(instrumentTrackId, appliedParams.out);
 
             updateSoloMuteStates();
+            updateMeters();
 
             onAddFinished(generation);
         })
@@ -808,6 +832,7 @@ private:
             audioSettings().setAuxOutputParams(index, appliedParams);
 
             updateSoloMuteStates();
+            updateMeters();
             onAddFinished(generation);
         })
         .onReject(this, [this, generation](int code, const std::string& msg) {
@@ -898,6 +923,69 @@ public:
         if (m_currentSequenceId != -1) {
             m_playback->setMasterOutputParams(audioSettings().masterAudioOutputParams());
         }
+    }
+
+    //! MixerPanelModel::loadItems: each channel's item subscribes to its signal changes (signalChanges, and
+    //! masterSignalChanges for the master), which the audio engine then streams over the RPC port. Here only once
+    //! the page shows the meters (s_metersOn), and once per track of the sequence: a stream cannot be closed from
+    //! this side, so a second subscription would double the messages. The master's is the audio engine's mixer
+    //! own, for as long as it runs.
+    void updateMeters()
+    {
+        if (!s_metersOn || !m_playback || m_currentSequenceId == -1) {
+            return;
+        }
+        for (const auto& [channel, last] : s_meterLast) {
+            leve_meter_changed(channel.c_str(), last.first, last.second);
+        }
+        for (const auto& [instrumentTrackId, trackId] : m_instrumentTrackIdMap) {
+            subscribeMeter(trackId, "track:" + instrumentTrackId.partId.toStdString() + ":" + instrumentTrackId.instrumentId.toStdString());
+        }
+        for (const auto& [index, trackId] : m_auxTrackIdMap) {
+            subscribeMeter(trackId, "aux:" + std::to_string(index));
+        }
+        if (!m_masterMeter) {
+            m_masterMeter = true;
+            m_playback->masterSignalChanges().onResolve(this, [this](AudioSignalChanges changes) {
+                listenMeter(std::move(changes), "master");
+            });
+        }
+    }
+
+private:
+    void subscribeMeter(TrackId trackId, const std::string& channel)
+    {
+        if (!m_meterTracks.insert(trackId).second) {
+            return;
+        }
+        const uint64_t generation = m_generation;
+        m_playback->signalChanges(m_currentSequenceId, trackId).onResolve(this, [this, generation, channel](AudioSignalChanges changes) {
+            if (generation != m_generation) {
+                return;
+            }
+            m_meterChanges.push_back(changes);
+            listenMeter(std::move(changes), channel);
+        });
+    }
+
+    //! MixerChannelItem::subscribeOnAudioSignalChanges: the pressure of each side (audio channel 0 is the left);
+    //! the page clamps it to what the meter shows and leaves a muted channel's at the bottom.
+    void listenMeter(AudioSignalChanges changes, const std::string& channel)
+    {
+        changes.onReceive(this, [channel](const AudioSignalValuesMap& values) {
+            //! The map holds every side the channel has had: the right stays where it is for a mono channel.
+            auto& last = s_meterLast.try_emplace(channel, std::nan(""), std::nan("")).first->second;
+            for (const auto& [audioChNum, value] : values) {
+                if (audioChNum == 0) {
+                    last.first = value.pressure.raw();
+                } else if (audioChNum == 1) {
+                    last.second = value.pressure.raw();
+                }
+            }
+            if (s_metersOn) {
+                leve_meter_changed(channel.c_str(), last.first, last.second);
+            }
+        });
     }
 
 private:
@@ -1336,6 +1424,10 @@ private:
     IPlayerPtr m_player;
     std::map<InstrumentTrackId, TrackId> m_instrumentTrackIdMap;
     std::map<aux_channel_idx_t, TrackId> m_auxTrackIdMap;
+    //! The tracks of the sequence whose meters are subscribed, and their channels (dropped with the sequence)
+    std::set<TrackId> m_meterTracks;
+    std::vector<AudioSignalChanges> m_meterChanges;
+    bool m_masterMeter = false;
     int m_loadingTrackCount = 0;
     bool m_loaded = false;
     bool m_playWhenLoaded = false;
@@ -2157,6 +2249,14 @@ void leve::playbackRestoreAudioSettings(const ByteArray& json)
     s_audioSettings = std::make_shared<LeveAudioSettings>();
     s_audioSettings->read(json);
     s_writeAudioSettings = true;
+}
+
+void leve::playbackMeters(bool on)
+{
+    s_metersOn = on;
+    if (s_playback) {
+        s_playback->updateMeters();
+    }
 }
 
 void leve::playbackPump()

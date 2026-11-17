@@ -814,6 +814,13 @@ int leve_mixer_fx(const char* channel, const char* slots, int order, const char*
     return ok ? 1 : 0;
 }
 
+//! The page shows the mixer's meters (1) or not (0) (leveplayback.h, playbackMeters).
+void leve_mixer_meters(int on)
+{
+    leve::playbackMeters(on != 0);
+    leve::playbackPump();
+}
+
 //! The open score's audiosettings.json as it would be saved, or an empty text when none would be. The page keeps it
 //! for a score whose mixer changed, to give it back with leve_mixer_restore when it opens the score again. The
 //! caller frees the result with leve_free.

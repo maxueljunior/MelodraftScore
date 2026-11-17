@@ -867,6 +867,7 @@ function showMixer(): void {
   const open = panel === 'mixer';
   panelEmpty.hidden = open;
   if (mixer) mixer.el.hidden = !open;
+  mixer?.show(open && document.visibilityState === 'visible');
   panelMore.setAttribute('aria-disabled', String(!open));
   if (!open) return;
   if (mixer) {
@@ -905,6 +906,10 @@ function showMixer(): void {
     showMixer();
   });
 }
+
+// The meters are drawn only while the Mixer is open in a tab on screen.
+engine.onMeters = ({ levels }) => mixer?.meters(levels);
+document.addEventListener('visibilitychange', () => mixer?.show(panel === 'mixer' && document.visibilityState === 'visible'));
 
 function showPanel(): void {
   if (panel) app.dataset.panel = panel;

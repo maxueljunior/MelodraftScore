@@ -754,6 +754,129 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L5n: the meters (VolumePressureMeter) show what the audio engine streams, and only while the panel is shown.
+  test('the Mixer panel: the meters follow the sound, and cost nothing with the panel closed', async ({ browser }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    // What the worker sends the page about the meters, and the frames the page asks for.
+    await context.addInitScript(() => {
+      const w = window as unknown as { meterEvents: Record<string, [number, number]>[]; frames: number };
+      w.meterEvents = [];
+      w.frames = 0;
+      const Native = window.Worker;
+      window.Worker = class extends Native {
+        constructor(...args: ConstructorParameters<typeof Worker>) {
+          super(...args);
+          this.addEventListener('message', ({ data }: MessageEvent) => {
+            if (data?.event === 'meters') w.meterEvents.push(data.levels);
+          });
+        }
+      };
+      const frame = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (callback) => {
+        w.frames += 1;
+        return frame(callback);
+      };
+    });
+    const page = await context.newPage();
+    await start(page);
+    await openShort(page, 'tests/fixtures/audio-midi/real-hide-off.mscz');
+    type Counts = { events: number; frames: number; audio: number; signal: number };
+    const counts = (): Promise<Counts> =>
+      page.evaluate(async () => {
+        const w = window as unknown as { meterEvents: unknown[]; frames: number; leveStats(): Promise<{ audioMessages: number; signalMessages: number }> };
+        const stats = await w.leveStats();
+        return { events: w.meterEvents.length, frames: w.frames, audio: stats.audioMessages, signal: stats.signalMessages };
+      });
+    const during = async (ms: number): Promise<Counts> => {
+      const before = await counts();
+      await page.waitForTimeout(ms);
+      const after = await counts();
+      return { events: after.events - before.events, frames: after.frames - before.frames, audio: after.audio - before.audio, signal: after.signal - before.signal };
+    };
+    /** A channel's meters as drawn (each side's share of the scale), and as the worker's last levels say they should
+     *  be: clamped to -60 to 0 dBFS, at the bottom for a muted channel. */
+    const meter = (name: string) =>
+      page.evaluate((n) => {
+        const w = window as unknown as { meterEvents: Record<string, [number, number]>[] };
+        const region = [...document.querySelectorAll('section.mx-ch')].find((s) => s.querySelector('.mx-name')?.textContent === n)!;
+        const id = region.querySelector<HTMLElement>('[data-mx]')!.dataset.mx!.split('|')[0];
+        let level: [number, number] = [-100, -100];
+        for (const levels of w.meterEvents) if (levels[id]) level = levels[id];
+        const shown = [...region.querySelectorAll<HTMLElement>('.mx-m b')].map((b) => {
+          const scale = /scaleX\(([\d.]+)\)/.exec(b.style.transform);
+          return Math.round((scale ? 1 - Number(scale[1]) : 0) * 1000) / 1000;
+        });
+        const muted = region.classList.contains('muted');
+        const sent = level.map((db) => (muted ? 0 : Math.round(((Math.min(0, Math.max(-60, db)) + 60) / 60) * 1000) / 1000));
+        return { shown, sent };
+      }, name);
+
+    // Playing with the Mixer never opened: the audio engine streams no signal, the page gets no meters.
+    await page.getByRole('button', { name: 'Repetir a reprodução' }).click();
+    await playAndWait(page);
+    await page.waitForTimeout(1000);
+    const never = await during(2000);
+    expect(never.signal).toBe(0);
+    expect(never.events).toBe(0);
+
+    // Open while it plays: the meters come up, each as the audio engine measured it.
+    await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
+    const panel = page.getByRole('complementary', { name: 'Mixer' });
+    await expect(panel.getByRole('region', { name: 'Flute' })).toBeVisible();
+    await expect.poll(async () => Math.max(...(await meter('Flute')).shown), { timeout: 10_000 }).toBeGreaterThan(0.3);
+    await expect.poll(async () => Math.max(...(await meter('Master')).shown)).toBeGreaterThan(0.3);
+    const open = await during(2000);
+    expect(open.signal).toBeGreaterThan(0);
+    expect(open.events).toBeGreaterThan(0);
+    // At most one event per frame.
+    expect(open.events).toBeLessThanOrEqual(2000 / 16 + 2);
+    await page.getByRole('button', { name: 'Pausar' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'paused');
+    // Paused: every meter back at the bottom, as the audio engine says.
+    for (const name of ['Flute', 'Violoncello', 'Master']) {
+      await expect.poll(() => meter(name)).toEqual({ shown: [0, 0], sent: [0, 0] });
+    }
+
+    // Playing again: what is drawn is what the engine sent.
+    await playAndWait(page);
+    await expect.poll(async () => Math.max(...(await meter('Violoncello')).shown), { timeout: 10_000 }).toBeGreaterThan(0.3);
+    await expect.poll(async () => {
+      const { shown, sent } = await meter('Violoncello');
+      return shown.join() === sent.join() && shown[0] > 0;
+    }).toBe(true);
+    // The Flute muted: its meters stay at the bottom while the Cello's move.
+    const flute = panel.getByRole('region', { name: 'Flute' });
+    await flute.getByRole('button', { name: 'Flute Mudo' }).click();
+    await expect(flute).toHaveClass(/muted/);
+    for (let i = 0; i < 10; i += 1) {
+      expect((await meter('Flute')).shown).toEqual([0, 0]);
+      await page.waitForTimeout(100);
+    }
+    expect(Math.max(...(await meter('Violoncello')).shown)).toBeGreaterThan(0);
+    await flute.getByRole('button', { name: 'Flute Mudo' }).click();
+
+    // Closed while it plays: no meters to the page, no frame for them. The audio engine still streams what it was
+    // subscribed to (a stream cannot be closed from the engine's side without a patch).
+    await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
+    await expect(panel).toBeHidden();
+    await page.waitForTimeout(300);
+    const closed = await during(2000);
+    expect(closed.events).toBe(0);
+    // A tab in the background: none either.
+    await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
+    await expect.poll(async () => (await during(500)).events).toBeGreaterThan(0);
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.waitForTimeout(300);
+    const hidden = await during(2000);
+    expect(hidden.events).toBe(0);
+    console.log(`meters, 2 s of playing: never opened ${JSON.stringify(never)}, open ${JSON.stringify(open)}, closed ${JSON.stringify(closed)}, hidden ${JSON.stringify(hidden)}`);
+    await context.close();
+  });
+
   test('the loop: its markers over the score, and the playback goes back to its start', async ({ page }) => {
     test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
