@@ -93,7 +93,7 @@ for (const name of names) {
         const at = log[i].indexOf(PREFIX);
         if (at >= 0) {
           const l = JSON.parse(log[i].slice(at + PREFIX.length, log[i].lastIndexOf('}') + 1));
-          if (!dialogName || l.name === dialogName) return l;
+          if (!dialogName || l.name === dialogName || (l.dialog ?? '').endsWith(dialogName)) return l;
         }
       }
       await wait(100);
@@ -164,10 +164,91 @@ for (const name of names) {
     return null;
   };
 
+  // The windows' targets now (parityDumpTargets(0), webtouchtargets.cpp): each window's geometry and its buttons,
+  // fields and boxes with their rects, in the screen's logical px
+  const targets = async () => {
+    const seen = log.length;
+    await page.evaluate(() => window.muapi.Module.ccall('parityDumpTargets', null, ['number'], [0]));
+    for (let t = 0; t < 3000; t += 100) {
+      for (let i = log.length - 1; i >= seen; i--) {
+        const at = log[i].indexOf('parity targets: ');
+        if (at >= 0) return JSON.parse(log[i].slice(at + 16, log[i].lastIndexOf('}') + 1));
+      }
+      await wait(100);
+    }
+    return null;
+  };
+  const only = (process.env.ONLY ?? '').split(',').filter(Boolean);
+  const wanted = (section) => !only.length || only.includes(section);
+
+  let l = null;
+  // ---------------------------------------------------------------- Staff/Part properties, Measure properties (lote I)
+  // With the first note selected: inside the page, nothing past its right edge (every button, field and box of the
+  // dialog left of the dialog's right edge), OK, Cancel, Apply and the previous/next arrows in sight; where the content
+  // scrolls up and down, the dialog as high as the page
+  for (const [section, action, widgetClass, logName] of [
+    ['staff', 'staff-properties', 'EditStaff', '::EditStaff'],
+    ['measure', 'measure-properties', 'MeasureProperties', '::MeasurePropertiesDialog'],
+  ]) {
+    if (!wanted(section)) continue;
+    await page.keyboard.press('Escape');
+    await wait(300);
+    await dispatch('first-element');
+    await wait(500);
+    await dispatch('notation-move-right');
+    await wait(800);
+    await dispatch(action);
+    await wait(3500);
+    const t = await targets();
+    const w = t && t.windows.find((x) => (x.widget ?? '').includes(widgetClass));
+    check(`${name}: ${section} dialog opens`, Boolean(w), t ? t.windows.map((x) => x.widget ?? x.title).join(', ') : 'no targets');
+    if (!w) continue;
+    const [gx, gy, gw, gh] = w.geometry;
+    check(`${name}: ${section} dialog is inside the page`, gx >= -1 && gx + gw <= screen[2] + 1 && gy >= -1 && gy + gh <= screen[3] + 1,
+      `${JSON.stringify(w.geometry)} in ${JSON.stringify(screen.map(Math.round))}`);
+    const past = w.items.filter((i) => i.rect[0] + i.rect[2] > gx + gw + 1);
+    check(`${name}: ${section} dialog, nothing past its right edge`, past.length === 0,
+      past.slice(0, 6).map((i) => `${i.name || i.label} ${Math.round(i.rect[0] + i.rect[2] - gx - gw)}`).join('; '));
+    const inSight = (i) => i && i.rect[0] >= gx - 1 && i.rect[1] >= gy - 1 && i.rect[0] + i.rect[2] <= gx + gw + 1 && i.rect[1] + i.rect[3] <= gy + gh + 1
+      && i.rect[0] + i.rect[2] <= screen[2] + 1 && i.rect[1] + i.rect[3] <= screen[3] + 1;
+    for (const label of ['OK', 'Cancel', 'Apply']) {
+      const b = w.items.find((i) => i.kind === 'button' && i.label.replace(/&/g, '') === label);
+      check(`${name}: ${section} dialog's "${label}" in sight`, inSight(b), b ? JSON.stringify(b.rect) : 'none');
+    }
+    for (const arrow of ['previousButton', 'nextButton']) {
+      const b = w.items.find((i) => i.name === arrow);
+      check(`${name}: ${section} dialog's ${arrow} in sight`, inSight(b), b ? JSON.stringify(b.rect) : 'none');
+    }
+    const l = await layout(logName);
+    if (!l) {
+      note(`${name}: ${section} dialog fits the page, laid out as before (${JSON.stringify(w.geometry)})`);
+    } else {
+      check(`${name}: ${section} dialog's content doesn't move sideways`, l.sideways === 0, `sideways ${l.sideways}, up and down ${l.upAndDown}`);
+      check(`${name}: ${section} dialog as high as the page where its content scrolls up and down`, l.upAndDown === 0 || l.rect[3] >= screen[3] - 50,
+        `height ${l.rect[3]} of ${Math.round(screen[3])}, up and down ${l.upAndDown}`);
+    }
+    await shot(`${section}-0`);
+    if (l && l.upAndDown > 0) {
+      const xm = l.rect[0] + l.rect[2] / 2;
+      await slide([xm, l.rect[1] + l.rect[3] * 0.6], [xm, l.rect[1] + 20]);
+      await shot(`${section}-1-slid`);
+    }
+    const cancel = w.items.find((i) => i.kind === 'button' && i.label.replace(/&/g, '') === 'Cancel');
+    if (cancel && inSight(cancel)) await tap(center(cancel.rect), 1500);
+    const after = await targets();
+    const open = after && after.windows.some((x) => (x.widget ?? '').includes(widgetClass));
+    check(`${name}: ${section} dialog closes by a tap on Cancel`, Boolean(cancel) && !open);
+    if (open) {
+      await page.keyboard.press('Escape');
+      await wait(1500);
+    }
+  }
+
   // ---------------------------------------------------------------- Page settings
+  if (wanted('page')) {
   await dispatch('page-settings');
   await wait(3000);
-  let l = await layout('PageSettings');
+  l = await layout('PageSettings');
   if (!l) {
     // it fits this page: laid out as on a desktop screen (WebDialogFit changes only a dialog larger than the page)
     note(`${name}: Page settings fits the page, laid out as before`);
@@ -194,8 +275,10 @@ for (const name of names) {
     }
     await close(await layout('PageSettings'));
   }
+  }
 
   // ---------------------------------------------------------------- Master palette
+  if (wanted('master')) {
   await dispatch('masterpalette');
   await wait(3500);
   l = await layout('MasterPalette');
@@ -240,10 +323,12 @@ for (const name of names) {
     await page.keyboard.press('Escape');
     await wait(1200);
   }
+  }
 
   // Style last: opening each of its pages makes its Qt Quick views, one WebGL context each, and in this emulation
   // the oldest context (the main window's) is then lost (Chrome keeps 16), the same as on a desktop screen
   // ---------------------------------------------------------------- Style
+  if (wanted('style')) {
   await dispatch('edit-style');
   await wait(3500);
   l = await layout('EditStyle');
@@ -320,6 +405,7 @@ for (const name of names) {
     check(`${name}: each of Style's ${m.list.rows} pages opens by a tap`, opened === m.list.rows, `${opened} of ${m.list.rows}`);
     note(`${name}: Style's pages that still move sideways (logical px, + inside the page): ${sideways.length ? sideways.join('; ') : 'none'}`);
     await close(await layout('EditStyle'));
+  }
   }
 
   check(`${name}: no page error`, errors.length === 0, errors.join(' | '));

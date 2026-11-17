@@ -677,6 +677,51 @@ static QBoxLayout* boxHolding(const QDialog* dialog, const QWidget* widget, int*
     return nullptr;
 }
 
+//! The layout under `root` (itself, or one nested in it, not in another widget) with the layout or the widget as one of
+//! its items, and where
+static QLayout* layoutHolding(QLayout* root, const QObject* target, int* index)
+{
+    if (!root) {
+        return nullptr;
+    }
+    for (int i = 0; i < root->count(); ++i) {
+        QLayoutItem* item = root->itemAt(i);
+        if (item->layout() == target || (item->widget() && item->widget() == target)) {
+            *index = i;
+            return root;
+        }
+    }
+    for (int i = 0; i < root->count(); ++i) {
+        if (QLayout* found = layoutHolding(root->itemAt(i)->layout(), target, index)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+//! The dialog's own button box: not one of a dialog it holds as a child (Staff/Part properties makes other dialogs
+//! with it as their parent, and the first box found was theirs: lote I)
+static QDialogButtonBox* buttonBoxOf(const QDialog* dialog)
+{
+    for (QDialogButtonBox* box : dialog->findChildren<QDialogButtonBox*>()) {
+        if (box->window() == dialog) {
+            return box;
+        }
+    }
+    return nullptr;
+}
+
+//! The dialog's own layout by its name (.ui names such as "gridLayout_2" repeat in the dialogs it holds as children)
+static QLayout* layoutOf(const QDialog* dialog, const char* name)
+{
+    for (QLayout* layout : dialog->findChildren<QLayout*>(QString::fromLatin1(name))) {
+        if (layout->parentWidget() && layout->parentWidget()->window() == dialog) {
+            return layout;
+        }
+    }
+    return nullptr;
+}
+
 static QWidget* pageBarOf(const QDialog* dialog)
 {
     return dialog->findChild<QWidget*>(QString::fromLatin1(PAGE_BAR_NAME));
@@ -1058,11 +1103,46 @@ static void arrangeSplitters(QDialog* dialog, const PageList& p, bool narrow, in
     }
 }
 
-//! The buttons beside the dialog's OK and Cancel (Reset, Apply to all parts) on a row of their own above them, in
-//! the narrow layout: the row gets two rows in it, side by side as before, or one above the other
+//! A row's items before `index` and from it on put in two rows of their own inside it, so that the row can show them
+//! side by side as before (LeftToRight) or one above the other (TopToBottom). The first part ends in a stretch where it
+//! has no spacer of its own, so that its items keep their places at the left.
+static void splitRow(QBoxLayout* row, int index)
+{
+    auto* left = new QHBoxLayout();
+    auto* right = new QHBoxLayout();
+    left->setContentsMargins(0, 0, 0, 0);
+    right->setContentsMargins(0, 0, 0, 0);
+    left->setSpacing(row->spacing());
+    right->setSpacing(row->spacing());
+    QList<QLayoutItem*> items;
+    while (row->count() > 0) {
+        items.append(row->takeAt(0));
+    }
+    bool spacer = false;
+    for (int i = 0; i < items.size(); ++i) {
+        QBoxLayout* part = i < index ? left : right;
+        //! a layout taken out has no parent (QBoxLayout::takeAt): added as a layout, it gets one again, and a change
+        //! inside it still lays the dialog out again
+        if (QLayout* layout = items.at(i)->layout()) {
+            part->addLayout(layout);
+        } else {
+            part->addItem(items.at(i));
+        }
+        spacer = spacer || (i < index && items.at(i)->spacerItem());
+    }
+    if (!spacer) {
+        left->addStretch();
+    }
+    row->addLayout(left);
+    row->addLayout(right);
+    row->setProperty(ROW_SPLIT, true);
+}
+
+//! The buttons beside the dialog's OK and Cancel (Reset, Apply to all parts, the previous and next arrows) on a row of
+//! their own above them, in the narrow layout: the row gets two rows in it, side by side as before, or one above the other
 static void arrangeButtonRow(QDialog* dialog, bool narrow)
 {
-    auto* buttons = dialog->findChild<QDialogButtonBox*>();
+    QDialogButtonBox* buttons = buttonBoxOf(dialog);
     if (!buttons) {
         return;
     }
@@ -1078,33 +1158,13 @@ static void arrangeButtonRow(QDialog* dialog, bool narrow)
         }
         bool besides = false;
         for (int i = 0; i < index; ++i) {
-            besides = besides || row->itemAt(i)->widget();
+            //! a widget, or a row of them (Staff/Part properties' previous and next arrows, lote I)
+            besides = besides || row->itemAt(i)->widget() || row->itemAt(i)->layout();
         }
         if (!besides) {
             return;
         }
-
-        auto* left = new QHBoxLayout();
-        auto* right = new QHBoxLayout();
-        left->setContentsMargins(0, 0, 0, 0);
-        right->setContentsMargins(0, 0, 0, 0);
-        left->setSpacing(row->spacing());
-        right->setSpacing(row->spacing());
-        QList<QLayoutItem*> items;
-        while (row->count() > 0) {
-            items.append(row->takeAt(0));
-        }
-        bool spacer = false;
-        for (int i = 0; i < items.size(); ++i) {
-            (i < index ? left : right)->addItem(items.at(i));
-            spacer = spacer || (i < index && items.at(i)->spacerItem());
-        }
-        if (!spacer) {
-            left->addStretch();
-        }
-        row->addLayout(left);
-        row->addLayout(right);
-        row->setProperty(ROW_SPLIT, true);
+        splitRow(row, index);
     }
 
     const QBoxLayout::Direction direction = narrow ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
@@ -1180,12 +1240,237 @@ static void arrangePageSettings(QDialog* dialog, bool narrow)
     grid->invalidate();
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Lote I of docs/TABLET.md: Staff/Part properties and Measure properties, their columns side by side where they fit
+// the dialog's width, one above the other where they don't
+
+namespace {
+//! A grid's cells as the dialog made them (its .ui), so that they can be laid out again in blocks of columns
+class GridCells : public QObject
+{
+public:
+    struct Cell {
+        QLayoutItem* item = nullptr;
+        int row = 0;
+        int col = 0;
+        int rowSpan = 1;
+        int colSpan = 1;
+    };
+
+    explicit GridCells(QGridLayout* grid)
+        : QObject(grid)
+    {
+        for (int i = 0; i < grid->count(); ++i) {
+            Cell cell;
+            cell.item = grid->itemAt(i);
+            grid->getItemPosition(i, &cell.row, &cell.col, &cell.rowSpan, &cell.colSpan);
+            rows = std::max(rows, cell.row + cell.rowSpan);
+            cols = std::max(cols, cell.col + cell.colSpan);
+            cells.append(cell);
+        }
+    }
+
+    QList<Cell> cells;
+    int rows = 0;
+    int cols = 0;
+    int perRow = 0;
+};
+}
+
+static const char GRID_CELLS[] = "webGridCells";
+
+static GridCells* gridCellsOf(const QGridLayout* grid)
+{
+    return static_cast<GridCells*>(grid->property(GRID_CELLS).value<QObject*>());
+}
+
+//! The grid's columns in blocks of `blockCols` (a label, its field, and the spacer after them), `perRow` blocks side by
+//! side and the next ones under them, each block keeping its rows; with every block side by side, the grid as it was
+static void layOutBlocks(QGridLayout* grid, int blockCols, int perRow)
+{
+    GridCells* cells = gridCellsOf(grid);
+    if (!cells) {
+        cells = new GridCells(grid);
+        grid->setProperty(GRID_CELLS, QVariant::fromValue(static_cast<QObject*>(cells)));
+        cells->perRow = (cells->cols + blockCols - 1) / blockCols;
+    }
+    if (cells->perRow == perRow) {
+        return;
+    }
+    cells->perRow = perRow;
+
+    while (grid->count() > 0) {
+        grid->takeAt(0);
+    }
+    for (const GridCells::Cell& cell : std::as_const(cells->cells)) {
+        const int block = cell.col / blockCols;
+        const int row = cell.row + (block / perRow) * cells->rows;
+        const int col = cell.col % blockCols + (block % perRow) * blockCols;
+        if (QLayout* layout = cell.item->layout()) {
+            grid->addLayout(layout, row, col, cell.rowSpan, cell.colSpan);
+        } else {
+            grid->addItem(cell.item, row, col, cell.rowSpan, cell.colSpan);
+        }
+    }
+    grid->invalidate();
+}
+
+//! How much width the layouts and widgets around a layout take, up to the dialog's content: their margins (a group box's
+//! frame and title among them). The columns here are each as wide as the content (the group boxes span the dialog).
+static int widthAround(const QLayout* layout, const QWidget* content)
+{
+    int around = 0;
+    const QObject* at = layout->parent();
+    while (at && at != content) {
+        if (auto* l = qobject_cast<const QLayout*>(at)) {
+            around += l->contentsMargins().left() + l->contentsMargins().right();
+            at = l->parent();
+            continue;
+        }
+        auto* widget = qobject_cast<const QWidget*>(at);
+        if (!widget) {
+            break;
+        }
+        around += widget->contentsMargins().left() + widget->contentsMargins().right();
+        QWidget* parent = widget->parentWidget();
+        int index = -1;
+        at = parent ? layoutHolding(parent->layout(), widget, &index) : nullptr;
+    }
+    return around;
+}
+
+//! A row whose two parts (the items before the named widget, and from it on) go one above the other where the row is
+//! wider than the room; a label beginning each part gets the width of the wider one, so that the fields under each
+//! other line up (Staff/Part properties' "Amateur:" and "Professional:")
+static bool arrangeRowParts(QBoxLayout* row, const char* firstOfSecond, int room, const QWidget* content)
+{
+    if (!row->property(ROW_SPLIT).toBool()) {
+        int index = -1;
+        for (int i = 0; i < row->count(); ++i) {
+            if (row->itemAt(i)->widget() && row->itemAt(i)->widget()->objectName() == QLatin1String(firstOfSecond)) {
+                index = i;
+                break;
+            }
+        }
+        if (index <= 0) {
+            return false;
+        }
+        splitRow(row, index);
+    }
+
+    //! measured as the dialog made it: side by side, the labels at their own widths
+    QList<QLabel*> labels;
+    for (int i = 0; i < row->count(); ++i) {
+        QLayout* part = row->itemAt(i)->layout();
+        QLayoutItem* first = part && part->count() > 0 ? part->itemAt(0) : nullptr;
+        if (auto* label = first ? qobject_cast<QLabel*>(first->widget()) : nullptr) {
+            labels.append(label);
+        }
+    }
+    for (QLabel* label : std::as_const(labels)) {
+        if (!label->property("webLeastWidth").isValid()) {
+            label->setProperty("webLeastWidth", label->minimumWidth());
+        }
+        label->setMinimumWidth(label->property("webLeastWidth").toInt());
+    }
+    for (int i = 0; i < row->count(); ++i) {
+        if (QLayout* part = row->itemAt(i)->layout()) {
+            part->invalidate();
+        }
+    }
+    if (row->direction() != QBoxLayout::LeftToRight) {
+        row->setDirection(QBoxLayout::LeftToRight);
+    }
+    row->invalidate();
+    const bool above = row->minimumSize().width() + widthAround(row, content) > room;
+    if (above) {
+        row->setDirection(QBoxLayout::TopToBottom);
+        if (labels.size() == 2) {
+            int width = 0;
+            for (QLabel* label : std::as_const(labels)) {
+                width = std::max(width, label->sizeHint().width());
+            }
+            for (QLabel* label : std::as_const(labels)) {
+                label->setMinimumWidth(width);
+            }
+        }
+    }
+    return above;
+}
+
+//! Staff/Part properties (editstaff.ui) and Measure properties (measureproperties.ui): the blocks of their grids side
+//! by side as far as they fit the room, then under each other, and their long rows in two where they don't fit
+static void arrangeColumns(QDialog* dialog, int room)
+{
+    struct Grid {
+        const char* name;
+        int blockCols;
+    };
+    struct Row {
+        const char* name;
+        const char* firstOfSecond;
+    };
+    QList<Grid> grids;
+    QList<Row> rows;
+    const char* className = dialog->metaObject()->className();
+    if (qstrcmp(className, "mu::notation::EditStaff") == 0) {
+        //! Staff properties: "Style group … Scale", "Show clef … Merge matching rests", "Invisible staff lines … Advanced
+        //! style properties", each a label, its field and a spacer
+        grids = { { "gridLayout_2", 3 } };
+        rows = {
+            { "hLayout_PitchRanges", "label_8" },               //! Amateur … | Professional …
+            { "transp_Main", "iList" },                          //! Transposition: 0 Octave(s) + | the interval, Up, Down
+            { "transp_PreferSharpFlat_Layout", "preferSharpFlat" },
+            { "horizontalLayout_4", "noReflectTranspositionInLinkedTab" },
+        };
+    } else if (qstrcmp(className, "mu::notation::MeasurePropertiesDialog") == 0) {
+        //! Other: "Exclude from measure count … Add to measure number", "Break multimeasure rest … Play count"
+        grids = { { "gridLayout1", 3 } };
+    } else {
+        return;
+    }
+
+    QScrollArea* area = scrollAreaOf(dialog);
+    const QWidget* content = area ? area->widget() : nullptr;
+    if (!content) {
+        return;
+    }
+
+    QStringList done;
+    for (const Grid& g : std::as_const(grids)) {
+        auto* grid = qobject_cast<QGridLayout*>(layoutOf(dialog, g.name));
+        if (!grid) {
+            continue;
+        }
+        const GridCells* cells = gridCellsOf(grid);
+        const int cols = cells ? cells->cols : grid->columnCount();
+        const int blocks = std::max(1, (cols + g.blockCols - 1) / g.blockCols);
+        int perRow = blocks;
+        for (; perRow > 1; --perRow) {
+            layOutBlocks(grid, g.blockCols, perRow);
+            if (grid->minimumSize().width() + widthAround(grid, content) <= room) {
+                break;
+            }
+        }
+        layOutBlocks(grid, g.blockCols, perRow);
+        done << QString::fromLatin1(g.name) + QLatin1Char(' ') + QString::number(perRow) + QLatin1Char('/') + QString::number(blocks);
+    }
+    for (const Row& r : std::as_const(rows)) {
+        auto* row = qobject_cast<QBoxLayout*>(layoutOf(dialog, r.name));
+        if (row) {
+            done << QString::fromLatin1(r.name) + (arrangeRowParts(row, r.firstOfSecond, room, content) ? QStringLiteral(" above")
+                                                   : QStringLiteral(" beside"));
+        }
+    }
+    LOGI() << "a dialog's columns laid out for " << room << " px: " << className << ", " << done.join(QStringLiteral(", ")).toStdString();
+}
+
 //! The row with the dialog's OK and Cancel below its scroll area, always in sight, as the QML dialogs have them on a
 //! touch screen (lotes B and C: New score, Preferences, Export)
 static void pinButtonRow(QDialog* dialog)
 {
     QScrollArea* area = scrollAreaOf(dialog);
-    auto* buttons = dialog->findChild<QDialogButtonBox*>();
+    QDialogButtonBox* buttons = buttonBoxOf(dialog);
     QLayout* outer = dialog->layout();
     if (!area || !buttons || !outer || !area->widget() || !area->widget()->layout()) {
         return;
@@ -1193,18 +1478,62 @@ static void pinButtonRow(QDialog* dialog)
     QLayout* top = area->widget()->layout();
     int index = -1;
     QBoxLayout* row = boxHolding(dialog, buttons, &index);
+    if (row && row->direction() != QBoxLayout::LeftToRight && row->direction() != QBoxLayout::RightToLeft) {
+        //! a column with the box in it: the box alone
+        row = nullptr;
+    }
 
-    //! the row as an item of the content's own layout (Style's last row, Page settings' last grid row), or the button
-    //! box alone
+    //! What goes below: the row with the box, wherever it is in the content's layouts (Style's last row, Page
+    //! settings' last grid row, Measure properties' row of arrows and buttons inside a column, lote I); or, where the
+    //! box is a cell of a grid (Staff/Part properties), every cell of its grid row, in a row of their own; or the box alone
+    QLayoutItem* item = nullptr;
     int at = -1;
-    for (int i = 0; i < top->count(); ++i) {
-        QLayoutItem* item = top->itemAt(i);
-        if ((row && item->layout() == row) || item->widget() == buttons) {
-            at = i;
-            break;
+    if (QLayout* parent = row ? layoutHolding(top, row, &at) : nullptr) {
+        item = parent->takeAt(at);
+    } else if (QLayout* holding = layoutHolding(top, buttons, &at)) {
+        auto* grid = qobject_cast<QGridLayout*>(holding);
+        int gridRow = 0;
+        int col = 0;
+        int rowSpan = 0;
+        int colSpan = 0;
+        if (grid) {
+            grid->getItemPosition(at, &gridRow, &col, &rowSpan, &colSpan);
+        }
+        if (grid && rowSpan == 1) {
+            QList<std::pair<int, QLayoutItem*> > cells;
+            for (int i = grid->count() - 1; i >= 0; --i) {
+                int r = 0;
+                int c = 0;
+                int rs = 0;
+                int cs = 0;
+                grid->getItemPosition(i, &r, &c, &rs, &cs);
+                if (r == gridRow && rs == 1) {
+                    //! from the last, so that the indices still to take stay as they are
+                    cells.append({ c, grid->takeAt(i) });
+                }
+            }
+            std::sort(cells.begin(), cells.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+            auto* cellsRow = new QHBoxLayout();
+            cellsRow->setContentsMargins(0, 0, 0, 0);
+            cellsRow->setSpacing(grid->horizontalSpacing() >= 0 ? grid->horizontalSpacing() : 6);
+            for (const auto& cell : std::as_const(cells)) {
+                if (QLayout* layout = cell.second->layout()) {
+                    cellsRow->addLayout(layout);
+                } else if (QWidget* widget = cell.second->widget()) {
+                    cellsRow->addWidget(widget);
+                    delete cell.second;
+                } else {
+                    cellsRow->addItem(cell.second);
+                }
+            }
+            //! the box at the right, as in the grid's last column
+            cellsRow->setStretchFactor(buttons, 1);
+            item = cellsRow;
+        } else {
+            item = holding->takeAt(at);
         }
     }
-    if (at < 0) {
+    if (!item) {
         return;
     }
 
@@ -1218,7 +1547,6 @@ static void pinButtonRow(QDialog* dialog)
     //! shown before it gets the widgets, as the scroll area's content is
     holder->show();
 
-    QLayoutItem* item = top->takeAt(at);
     if (QLayout* layout = item->layout()) {
         if (layout->parent()) {
             layout->setParent(nullptr);
@@ -1277,6 +1605,11 @@ static void arrange(QDialog* dialog, int roomWidth, bool justShown)
     }
 
     arrangeSplitters(dialog, p, narrow, roomWidth);
+    if (QScrollArea* area = scrollAreaOf(dialog)) {
+        //! the content's width: the dialog's, less a scroll bar up and down (it has one, or may get one once laid out)
+        const int bar = area->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, area);
+        arrangeColumns(dialog, dialog->width() - 2 * area->frameWidth() - bar);
+    }
     arrangeButtonRow(dialog, narrow);
     if (dialog->objectName() == QLatin1String("PageSettings")) {
         arrangePageSettings(dialog, narrow);
@@ -1286,6 +1619,17 @@ static void arrange(QDialog* dialog, int roomWidth, bool justShown)
         LOGI() << "a dialog laid out for a touch screen: " << dialog->metaObject()->className() << ", narrow: " << narrow;
     }
     logLayoutSoon(dialog);
+}
+
+//! The dialog moved back inside the page where it goes past an edge
+static void keepInside(QDialog* dialog, const QRect& available)
+{
+    const QRect frameRect = dialog->frameGeometry();
+    const int x = std::clamp(frameRect.x(), available.left(), std::max(available.left(), available.right() + 1 - frameRect.width()));
+    const int y = std::clamp(frameRect.y(), available.top(), std::max(available.top(), available.bottom() + 1 - frameRect.height()));
+    if (x != frameRect.x() || y != frameRect.y()) {
+        dialog->move(x, y);
+    }
 }
 
 WebDialogFit::WebDialogFit(QObject* parent)
@@ -1358,14 +1702,28 @@ void WebDialogFit::fit(QDialog* dialog)
     if (area && isTouchScreen()) {
         arrange(dialog, room.width(), justShown);
         makeContainersNative(dialog);
+
+        //! lote I: a dialog whose content still scrolls up and down once laid out for its width (Measure properties
+        //! upright, its columns under each other) as high as the page, as far as its content needs: before, its
+        //! buttons were half cut at the bottom with a third of the page empty under it. Once its content is laid out.
+        QPointer<QDialog> guard(dialog);
+        auto grow = [guard, room, available]() {
+            QScrollArea* scroll = guard && guard->isVisible() ? scrollAreaOf(guard) : nullptr;
+            const int more = scroll ? scroll->verticalScrollBar()->maximum() : 0;
+            if (more <= 0 || guard->height() >= room.height()) {
+                return;
+            }
+            const int height = std::min(room.height(), guard->height() + more);
+            guard->resize(guard->width(), height);
+            keepInside(guard, available);
+            LOGI() << "a dialog whose content scrolls up and down made higher: " << guard->metaObject()->className() << " "
+                   << height << " of " << room.height();
+        };
+        QTimer::singleShot(60, dialog, grow);
+        QTimer::singleShot(400, dialog, grow);
     }
 
-    const QRect frameRect = dialog->frameGeometry();
-    const int x = std::clamp(frameRect.x(), available.left(), std::max(available.left(), available.right() + 1 - frameRect.width()));
-    const int y = std::clamp(frameRect.y(), available.top(), std::max(available.top(), available.bottom() + 1 - frameRect.height()));
-    if (x != frameRect.x() || y != frameRect.y()) {
-        dialog->move(x, y);
-    }
+    keepInside(dialog, available);
 
     if (area) {
         //! how far the content scrolls, once laid out at the new size (the page's checks read it)
