@@ -13,7 +13,8 @@ describe('adding an instrument on a tablet (item 7e)', () => {
   it('shows a button for each of the drawer\'s tabs, only on a narrow screen with the drawer closed', () => {
     const qml = frame();
     expect(qml).toMatch(/Flow \{\s*id: drawerButtons/);
-    expect(qml).toMatch(/visible: root\.narrow && !leftPanel\.visible/);
+    // Since the tablet layout of 2026-11-14 (docs/TABLET.md, commit 3478126) a touch screen has the side tabs instead
+    expect(qml).toMatch(/visible: root\.narrow && !root\.sideTabs && !leftPanel\.visible/);
     expect(qml).toMatch(/model: panelsModel\.drawerTabs/);
     expect(qml).toContain('panelsModel.reopenLeftPanelsAsDrawerOn(modelData)');
     // The current one keeps the arrow of the one button there was before

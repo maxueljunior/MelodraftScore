@@ -45,6 +45,9 @@ StyledDialogView {
     //! is (on its side); what doesn't fit in height scrolls up and down, and Export… and Cancel stay below it, always
     //! in sight. With a mouse, or where it fits, the tag's dialog.
     webFitWidth: true
+    //! lote O of docs/TABLET.md: upright on a touch screen it takes the page's height (StyledDialogView.webFillHeight,
+    //! as New score in lote L), and the list of parts takes what the options leave, as the tag's column does
+    webFillHeight: root.webTouchScreen
     readonly property bool webNarrow: root.webCompact && root.width < 600
     //! the model, for webCompactComponent's ExportOptionsView (whose own property has the same name)
     readonly property ExportDialogModel webExportModel: exportModel
@@ -251,8 +254,11 @@ StyledDialogView {
                         x: 0
                         y: compactPartsLabel.height + 12
                         width: compact.columnWidth
+                        //! upright, at least its rows up to four and a half, and more where the dialog has the room (lote O)
                         height: compact.narrow
-                                ? 2 + 30 * (compact.scoresCount > 4 ? 4.5 : Math.max(2, compact.scoresCount))
+                                ? Math.max(2 + 30 * (compact.scoresCount > 4 ? 4.5 : Math.max(2, compact.scoresCount)),
+                                           compactFlick.height - compactPartsLabel.height - compactSelectRow.height
+                                           - compactSettingsLabel.height - compactOptionsView.height - 12 - 12 - 24 - 12)
                                 : Math.max(92, Math.max(compactFlick.height, compactSettingsLabel.height + 12 + compactOptionsView.height)
                                            - compactPartsLabel.height - compactSelectRow.height - 24)
 

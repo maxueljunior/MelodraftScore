@@ -45,6 +45,62 @@ FocusScope {
         id: prv
 
         readonly property int sideMargin: 46
+
+        //! parity overlay (lote O of docs/TABLET.md, a touch screen): where the page is too low for a whole tile of the
+        //! grid (294 logical px, and the grid's 8 px fades above and below it) between the tag's margins (the tablets
+        //! on their side: on the Android one only the top 90 CSS px of "New score" showed, without its "+" or its
+        //! name), the page's rows sit closer together and the buttons' panel is lower, and the grid makes its tiles
+        //! lower if it still has to (ScoresGridView.qml). With a mouse, or where a tile fits, the tag's.
+        readonly property bool webTouchScreen: typeof (webTouchTarget) !== "undefined" && webTouchTarget > 0
+        readonly property bool webShort: prv.webTouchScreen && root.height > 0
+                                         && root.height - (2 * prv.sideMargin + topLayout.height + controlsRow.height + 24 + 100) < 294 + 16
+        readonly property int topMargin: prv.webShort ? 12 : prv.sideMargin
+        readonly property int contentTopMargin: prv.webShort ? 4 : 24
+        readonly property int buttonsPanelHeight: prv.webShort ? 56 : 100
+    }
+
+    //! lote O, for the touch checks: where the page's parts and the first tile are, in the screen's logical px
+    function webLogLayout() {
+        if (!prv.webTouchScreen || !root.visible) {
+            return
+        }
+        function rect(item) {
+            if (!item || !item.visible || item.width <= 0) {
+                return null
+            }
+            var p = item.mapToGlobal(0, 0)
+            return [Math.round(p.x), Math.round(p.y), Math.round(item.width), Math.round(item.height)]
+        }
+        var grid = contentLoader.item && contentLoader.item.item ? contentLoader.item.item : null
+        var tile = grid && grid.webFirstTile ? grid.webFirstTile() : null
+        console.info("home layout: " + JSON.stringify({
+            short: prv.webShort,
+            page: rect(root),
+            title: rect(topLayout),
+            controls: rect(controlsRow),
+            content: rect(contentLoader),
+            buttons: rect(buttonsPanel),
+            tile: tile
+        }))
+    }
+
+    Timer {
+        id: webLayoutTimer
+        interval: 800
+        repeat: false
+        onTriggered: root.webLogLayout()
+    }
+
+    onHeightChanged: {
+        if (prv.webTouchScreen) {
+            webLayoutTimer.restart()
+        }
+    }
+
+    onVisibleChanged: {
+        if (prv.webTouchScreen && root.visible) {
+            webLayoutTimer.restart()
+        }
     }
 
     onSubSectionChanged: applySubSection()
@@ -100,7 +156,7 @@ FocusScope {
         id: topLayout
 
         anchors.top: parent.top
-        anchors.topMargin: prv.sideMargin
+        anchors.topMargin: prv.topMargin //! lote O: prv.sideMargin at the tag
         anchors.left: parent.left
         anchors.leftMargin: prv.sideMargin
         anchors.right: parent.right
@@ -142,7 +198,7 @@ FocusScope {
         id: controlsRow
 
         anchors.top: topLayout.bottom
-        anchors.topMargin: prv.sideMargin
+        anchors.topMargin: prv.topMargin //! lote O: prv.sideMargin at the tag
         anchors.left: parent.left
         anchors.leftMargin: prv.sideMargin
         anchors.right: parent.right
@@ -259,7 +315,7 @@ FocusScope {
         id: contentLoader
 
         anchors.top: controlsRow.bottom
-        anchors.topMargin: 24
+        anchors.topMargin: prv.contentTopMargin //! lote O: 24 at the tag
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: buttonsPanel.top
@@ -363,7 +419,7 @@ FocusScope {
 
         anchors.bottom: parent.bottom
 
-        height: 100
+        height: prv.buttonsPanelHeight //! lote O: 100 at the tag
         width: parent.width
 
         color: ui.theme.backgroundSecondaryColor

@@ -326,7 +326,10 @@ async function measure(s, c, scale) {
   await s.dispatch(c.action, 3000);
   const after = await s.windows();
   const added = after.filter((w) => !before.some((b) => b.x === w.x && b.y === w.y && b.w === w.w && b.h === w.h && b.z === w.z));
-  const dlg = added.sort((a, b) => b.z - a.z)[0] ?? null;
+  // lote O of docs/TABLET.md: the dialog, not a frameless native window made inside it (since lote G the Style page's
+  // Qt Quick parts are such windows, made when it opens, above it); a frameless window only when nothing else opened
+  const framed = added.filter((w) => !w.classes.split(' ').includes('frameless'));
+  const dlg = (framed.length ? framed : added).sort((a, b) => b.z - a.z)[0] ?? null;
   await s.shot(c.id);
   const top = await s.screenTop();
   const r = { device: s.name, id: c.id, action: c.action, kind: c.kind, scale, page: [W, H], screenTop: top, opened: Boolean(dlg) };

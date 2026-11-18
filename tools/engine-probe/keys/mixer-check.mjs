@@ -15,7 +15,9 @@
 //     mixer is lower than its content, a finger first moves it to its top), and a slide on the pan knob moves the pan;
 //   - lote G: a tap on the section titles at the mixer's left and on the gap between the first two channels leaves the
 //     mixer open, and, with the list of sounds open, the same taps close the list and leave the mixer open;
-//   - the mixer tab's menu, View > Volume shows the volume's number fields, each at least 44 px.
+//   - the mixer tab's menu, View > Volume shows the volume's number fields, each at least 44 px;
+//   - lote O: the mixer opens at its top (Sound in sight), and, where it is lower than its content, moved to its end
+//     by a finger, closed and opened again, it is at its top again.
 // On the desktop the sizes are the tag's (the table is for comparing them with a run on the build before), and the
 // mouse is put over the first sound for a screenshot.
 // Keeps the targets in <outDir>/<device>-targets.json, the table in <outDir>/mixer.md, the checks in
@@ -249,6 +251,28 @@ for (const name of devices) {
       table.push(`| ${name} | ${c.what} | ${c.name || c.label || ''} | ${c.cssRect.map(Math.round).join(', ')} | ${Math.round(c.cssHit[2])} × ${Math.round(c.cssHit[3])} |`);
     }
     check(name, 'the mixer is open with controls', controls.length > 0, `${controls.length} controls`);
+    // Lote O: on a touch screen the mixer opens at its top (its first section, Sound, in sight; the app's "mixer
+    // position:" log with contentY 0), not scrolled to its end as the tag does (the tablets on their side)
+    const mixerPosition = () => {
+      const line = s.log.filter((l) => l.includes('mixer position: ')).pop();
+      return line ? JSON.parse(line.slice(line.indexOf('mixer position: ') + 16).replace(/\u001b\[[0-9;]*m/g, '').trim()) : null;
+    };
+    const soundInSight = async () => (await s.targets()).some((it) => it.kind === 'quick' && it.label === 'Sound' && it.cssShown && it.cssShown[3] > 20);
+    if (touchDevice && !measureOnly) {
+      const pos = mixerPosition();
+      check(name, 'the mixer opens at its top (Sound in sight)', Boolean(pos) && pos.contentY === 0 && await soundInSight(),
+        JSON.stringify(pos));
+      // the steps below start from its end (Mute, Solo and the channels' names in sight), as the mixer opened before
+      // lote O: where it is lower than its content, finger strokes on its section titles move it there
+      if (pos && pos.contentHeight > pos.height + 2) {
+        const [, vy, , vh] = pos.view;
+        const yAt = (f) => Math.round(s.screen.y + (vy + vh * f) * s.scale);
+        for (let i = 0; i < 3; i++) await s.swipe([40, yAt(0.85)], [40, yAt(0.15)]);
+        items = await s.targets();
+        controls = mixerControls(items);
+        console.log(`  ${name}: moved to its end for the steps below (${JSON.stringify(mixerPosition())})`);
+      }
+    }
     if (!touchDevice) {
       // the desktop's mouse over the first sound (the tag shows its arrow then), for comparing with the build before
       const sound = controls.filter((c) => c.what === 'FlatButton (MouseArea)').sort((a, b) => a.cssHit[1] - b.cssHit[1] || a.cssHit[0] - b.cssHit[0])[0];
@@ -538,6 +562,23 @@ for (const name of devices) {
         `${rowsY.length} rows; ${fields.map((c) => `${Math.round(c.cssHit[2])}×${Math.round(c.cssHit[3])}`).join(' ')}`);
     } else {
       check(name, 'the mixer tab\'s menu found', false);
+    }
+
+    // Lote O: where the mixer is lower than its content, a finger moves it to its end; closed and opened again, it is
+    // at its top again
+    const pos = mixerPosition();
+    if (pos && pos.contentHeight > pos.height + 2) {
+      const [top, bottom] = await area();
+      for (let i = 0; i < 3; i++) await s.swipe([titleX, bottom], [titleX, top]);
+      const atEnd = mixerPosition();
+      await s.shot('mixer-end');
+      await s.dispatch('toggle-mixer', 2000);
+      const mark = s.log.length;
+      await s.dispatch('toggle-mixer', 3000);
+      const again = s.log.slice(mark).some((l) => l.includes('mixer position: ')) ? mixerPosition() : null;
+      await s.shot('mixer-again');
+      check(name, 'moved to its end, closed and opened again, the mixer is at its top', Boolean(again) && again.contentY === 0
+        && atEnd && atEnd.contentY > 0 && await soundInSight(), `at the end ${atEnd?.contentY}, opened again ${JSON.stringify(again)}`);
     }
   } catch (e) {
     check(name, 'run', false, e.message);

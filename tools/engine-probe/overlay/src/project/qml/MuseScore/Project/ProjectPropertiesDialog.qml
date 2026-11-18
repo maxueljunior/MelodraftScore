@@ -46,6 +46,9 @@ StyledDialogView {
     //! width (the name at most the tag's 160), and the version, revision and API level go one below the other. With a
     //! mouse, or where it fits, the tag's dialog.
     webFitWidth: true
+    //! lote O of docs/TABLET.md: upright on a touch screen it takes the page's height (StyledDialogView.webFillHeight,
+    //! as New score in lote L); the list of fields takes it (Layout.fillHeight)
+    webFillHeight: root.webTouchScreen
     readonly property bool webNarrow: root.webCompact && root.width < 600
 
     readonly property int propertyNameWidth: root.webNarrow

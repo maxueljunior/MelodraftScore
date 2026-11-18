@@ -32,6 +32,9 @@ describe('narrow screens (item 2f3)', () => {
   });
 
   it('the note input bar gets the room it has, as on the desktop', () => {
-    expect(read(`${QML}/NotationFrame.qml`)).toMatch(/maximumWidth: root\.narrow \? 100000 : toolbars\.width/);
+    // Since lote A of docs/TABLET.md (2026-11-14) a narrow touch screen keeps the bar to the toolbar's width and puts
+    // the buttons that don't fit in its "More" popup; a narrow screen with a mouse still scrolls it
+    expect(read(`${QML}/NotationFrame.qml`)).toMatch(/maximumWidth: !root\.narrow \? toolbars\.width : webOverflow \? toolbars\.width - 4 : 100000/);
+    expect(read(`${QML}/NotationFrame.qml`)).toMatch(/webOverflow: root\.narrow && touchBar\.isOpen/);
   });
 });
