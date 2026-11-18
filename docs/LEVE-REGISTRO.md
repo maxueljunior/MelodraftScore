@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -480,3 +480,21 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - Salvar como uma pasta: o seletor de pastas começa onde o arquivo vazio do diálogo foi criado, e esse arquivo é apagado depois (antes, antes de perguntar), como o protótipo.
 - Se o navegador recusa o diálogo de abrir (sem um clique, por exemplo), a página usa o `<input>`.
 - Item novo: L6m (o Exportar começar ao lado da partitura).
+
+## L7. Partes (2026-11-18)
+
+**Pronto.** Cada parte aberta tem a sua aba logo depois da aba da partitura, como as abas do app no alto da partitura (`NotationSwitchListModel`): clicar mostra as páginas da parte, o "x" fecha a parte (volta a aba de antes, `closeNotation`). Arquivo > Partes… (e o botão ao lado das abas; no tablet e no celular, as partes entram no menu do título) abre o diálogo Partes: as partes da partitura e as que o MuseScore criaria, na ordem dele, com "Abrir selecionada" e "Abrir todas". Na parte à vista, o mixer e o que toca têm o mudo e o solo dela; salvar grava o de cada parte. Motor: `leve_parts`, `leve_view`, `leve_parts_open`, `leve_part_close`, `leve_draw_main`, `leve_part_mixer`, `leve_part_mixer_restore` (`main.cpp`), o mudo e o solo por parte em `leveaudiosettings.cpp`, o cursor e as marcas de laço nas páginas da parte (`leveplayback.cpp`). Conferência nova: `node tools/leve/check-parts.mjs [--real <pasta>]`.
+
+**Comparado.** Com o app real 4.7.6 (`MuseScore4.exe --score-parts-pdf`) em 6 partituras: as linhas do diálogo iguais; as 10 partes dos 5 `.mscz` com cada palavra e símbolo do PDF no mesmo lugar (até 0,16 pt); o mudo e o solo de cada parte como o arquivo dela, ou pela regra do app numa partitura sem pastas de parte; salvar devolve o arquivo de cada parte byte a byte. `part-all-parts.mscx` difere já na partitura (item L2i). `compare-engines.mjs`: 1982 arquivos, a partitura igual (10 só em outra ordem depois de abrir centenas). Teste de navegador novo. Detalhes em `docs/EVIDENCE.md`, seção 9. Não comparado na tela do app: as abas e o diálogo (só o código).
+
+**Medido.** Motor 1.952.533 para 1.959.582 bytes com Brotli (+7,0 KB); a parte `playback` −0,4 KB. JavaScript principal 22.624 para 23.770 bytes com Brotli (+1,1 KB); o diálogo (`partsDialog`, 0,8 KB) só ao abri-lo. Com `triumph`: 5,41 MB baixados (antes 5,40) e 204 MB depois da coleta (antes 201, dentro da variação). Uma parte fechada não é calculada até abrir, como no app.
+
+**Decisões.**
+- Uma parte que o arquivo salvou aberta (`<open>1</open>`, read460) abre com a partitura, com a sua aba, como no app; a partitura é a que aparece primeiro.
+- As abas das partes ficam junto da sua partitura na mesma fila de abas (o app tem um projeto por janela; aqui há várias partituras em abas): primeiro a partitura, depois as partes abertas, na ordem delas. A aba da parte tem o nome da parte e um ícone de página; a dica e o leitor de tela dizem "Flute (parte de …)".
+- Criar, duplicar, renomear, redefinir e excluir partes, e abrir uma parte ainda não criada, são edição: aparecem no diálogo, desligados, com o motivo; "Abrir todas" só liga quando todas existem (no app ela as criaria). Item novo L7a.
+- Exportar grava sempre a partitura principal (o diálogo diz isso quando uma parte está à vista; no app viria marcada a parte), e o áudio exportado toca com o mudo e o solo da partitura (`AbstractAudioWriter` troca a notação). Imprimir imprime a parte à vista, como o app. Item novo L7b.
+- O motor guarda uma notação à vista por vez; ao reabrir uma partitura (a outra aba voltou), a página repete o que fez com as partes (abrir, fechar), devolve o mudo e o solo de cada uma e a parte à vista. Depois de salvar, as partes abertas são reabertas no lugar (a ordem nova já está no arquivo).
+- Cada parte tem o seu zoom e a sua rolagem, como cada notação no app.
+- O mudo e o solo de uma parte são gravados na ordem do arquivo e depois na ordem em que chegaram (o app usa um `unordered_map`), como o da partitura (L5b). O `viewsettings.json` de cada parte sai da pasta dela no arquivo aberto, mesmo depois de as partes serem renumeradas.
+- Itens novos: L7a, L7b, L2i.

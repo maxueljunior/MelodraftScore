@@ -307,6 +307,8 @@ export interface ExportHost {
   title(): string | null;
   /** How many pages it has. */
   pageCount(): number;
+  /** The name of the part shown (item L7), '' for the score: the export still writes the main score. */
+  partShown?(): string;
   /** Writes it; a format with a file per page gives them in order, named "<title>-1.png" and so on. */
   write(format: WriteFormat | 'png', options: number[]): Promise<WrittenFile[]>;
   /** Writes an audio format: `options` are [sample rate, sample format, bit rate]. The sound gets ready first if it
@@ -440,7 +442,7 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
   const dialog = makeDialog('export-dlg', t('exportTitle'));
   dialog.el.classList.add('dlg-export');
 
-  // Select parts to export: the main score; the parts come with item L7.
+  // Select parts to export: the main score; the parts come with item L7b.
   const parts = document.createElement('section');
   parts.className = 'dlg-sec';
   parts.setAttribute('aria-labelledby', 'export-parts');
@@ -471,6 +473,14 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
   others.span.append(notYet);
   others.label.setAttribute('aria-disabled', 'true');
   list.append(main.label, others.label);
+  // A part is shown: say that what is written is the main score (the desktop would select the part shown).
+  const shownPart = host.partShown?.() ?? '';
+  if (shownPart) {
+    const note = document.createElement('p');
+    note.className = 'dlg-text';
+    note.textContent = t('exportMainNotPart', shownPart);
+    list.append(note);
+  }
   const all = button(t('selectAll'), 'b link');
   const none = button(t('clearSelection'), 'b link');
   const selectRow = document.createElement('div');

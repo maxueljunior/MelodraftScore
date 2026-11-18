@@ -19,8 +19,11 @@ import {
   type AudioFormat,
   type PageFont,
   type PageSize,
+  type PartOp,
+  type PartsState,
   type PlayCommand,
   type PlayState,
+  type ShownNotation,
   type WriteFormat,
   type WrittenFile,
 } from './protocol';
@@ -115,8 +118,8 @@ function fontsReady(list: PageFont[]): Promise<unknown> {
   return Promise.all(list.map((font) => fonts.get(font.key)));
 }
 
-async function loadPage(index: number): Promise<DrawPage> {
-  const { page, fonts: used } = await engine.request('page', { index });
+async function loadPage(index: number, main = false): Promise<DrawPage> {
+  const { page, fonts: used } = await engine.request('page', { index, main });
   await fontsReady(used);
   return page;
 }
@@ -141,7 +144,16 @@ interface OpenScore {
   opened?: OpenedFile;
   /** An .mscx opened from its folder: the folder's other files, which open with it again (item L6e). */
   folderFiles?: WrittenFile[];
+  /** The pages of the notation shown (the score's, or a part's: item L7), and the score's own. */
   sizes: PageSize[];
+  mainSizes: PageSize[];
+  /** The score's parts (File > Parts and the tabs), what was done to them in order (the engine opens the score again
+   *  with them), and each notation's zoom and scroll, by its name ('' for the score). */
+  parts: PartsState;
+  partOps: PartOp[];
+  views: Map<string, { zoom: number; scroll: [number, number] }>;
+  /** Each part's own mute and solo, kept with `mixer` when the engine opens another score. */
+  partsMixer?: string[];
   /** The score's work title (empty when it has none): the print job's name, as the PDF's title (item L6f). */
   workTitle: string;
   zoom: number;
@@ -235,7 +247,7 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     const bytes = await file.arrayBuffer();
     const kept = bytes.slice(0);
     await ready;
-    if (inEngine?.mixerChanged && scores.includes(inEngine)) inEngine.mixer = (await engine.request('mixerSettings', {})) || undefined;
+    if (inEngine && scores.includes(inEngine)) await keepMixer(inEngine);
     const opened = await engine.request('open', { name, bytes, folder: from?.files }, [bytes]);
     const score: OpenScore = {
       id,
@@ -247,6 +259,10 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
       folderFiles: from?.files,
       opened: handle ? { handle, size: file.size, modified } : undefined,
       sizes: opened.pageSizes,
+      mainSizes: opened.mainSizes,
+      parts: opened.parts,
+      partOps: [],
+      views: new Map(),
       workTitle: opened.workTitle,
       zoom: firstZoom(opened.pageSizes[0]),
       scroll: [0, 0],
@@ -306,11 +322,23 @@ function makeThumb(score: OpenScore, page: HTMLCanvasElement): void {
  *  with that score first, if it changed. */
 async function openInEngine(score: OpenScore): Promise<void> {
   const before = inEngine;
-  if (before && before !== score && before.mixerChanged && scores.includes(before)) {
-    before.mixer = (await engine.request('mixerSettings', {})) || undefined;
-  }
-  await engine.request('open', { name: score.bytesName, bytes: score.bytes.slice(0), mixer: score.mixer, folder: score.folderFiles });
+  if (before && before !== score && scores.includes(before)) await keepMixer(before);
+  await engine.request('open', {
+    name: score.bytesName,
+    bytes: score.bytes.slice(0),
+    mixer: score.mixer,
+    folder: score.folderFiles,
+    // Its parts as they were: opened, closed, their mute and solo, and the one shown (item L7).
+    parts: { ops: score.partOps, view: score.parts.view, mixer: score.partsMixer },
+  });
   inEngine = score;
+}
+
+/** The mixer of the score the engine has open, kept when it changed: the engine holds one score at a time. */
+async function keepMixer(score: OpenScore): Promise<void> {
+  if (!score.mixerChanged) return;
+  score.mixer = (await engine.request('mixerSettings', {})) || undefined;
+  score.partsMixer = await engine.request('partsMixer', {});
 }
 
 /** Each switch waits for the one before; only the last one asked for is shown. */
@@ -346,9 +374,86 @@ function activate(score: OpenScore): Promise<void> {
 }
 
 function showTitle(score: OpenScore): void {
-  document.title = `${score.title} – Notavia`;
-  $('#score-title').textContent = `${t('score')}: ${score.title}`;
-  setStatus(score.sizes.length === 1 ? `${score.name}: ${t('pageCount1')}` : `${score.name}: ${t('pagesCount', score.sizes.length)}`);
+  const part = partShown(score);
+  document.title = part ? `${part} – ${score.title} – Notavia` : `${score.title} – Notavia`;
+  $('#score-title').textContent = part ? t('partOf', part, score.title) : `${t('score')}: ${score.title}`;
+  const name = part ? `${score.name} – ${part}` : score.name;
+  setStatus(score.sizes.length === 1 ? `${name}: ${t('pageCount1')}` : `${name}: ${t('pagesCount', score.sizes.length)}`);
+}
+
+// --- Parts (item L7): File > Parts opens them, each open one has a tab after its score's, as the desktop's tabs
+// above the score (NotationSwitchListModel). The engine holds one notation shown at a time.
+
+/** The name of the part shown, or '' for the score itself. */
+const partShown = (score: OpenScore) => (score.parts.view >= 0 ? (score.parts.excerpts[score.parts.view]?.name ?? '') : '');
+
+/** Shows what the engine now shows of `score` (after its view changed): its pages, at the zoom and scroll that
+ *  notation had (the desktop keeps each notation's own view). */
+function applyShown(score: OpenScore, result: ShownNotation, before: string, wasShown: boolean): void {
+  score.views.set(before, { zoom: score.zoom, scroll: wasShown ? [desk.scrollLeft, desk.scrollTop] : score.scroll });
+  score.parts = result.parts;
+  score.sizes = result.pageSizes;
+  const kept = score.views.get(partShown(score));
+  score.zoom = kept?.zoom ?? firstZoom(score.sizes[0]);
+  score.scroll = kept?.scroll ?? [0, 0];
+  if (score !== current) return;
+  view.show(score.sizes, score.zoom);
+  desk.dataset.pages = String(score.sizes.length);
+  desk.dataset.state = 'opening';
+  desk.scrollLeft = score.scroll[0];
+  desk.scrollTop = score.scroll[1];
+  showTitle(score);
+  renderTabs();
+  showZoom();
+  showPage();
+  // The cursor and the loop markers are on this notation's pages, and the mixer shows its mute and solo.
+  void engine.request('playState', {}).then(showPlay, () => {});
+  if (panel === 'mixer') void mixer?.refresh();
+}
+
+/** Changes what the engine shows of `score` (it becomes the tab shown first), in turn with the tab switches. */
+function changeParts(score: OpenScore, change: () => Promise<ShownNotation>, op?: PartOp): Promise<void> {
+  wanted = score;
+  switching = switching.then(async () => {
+    if (!scores.includes(score)) return;
+    const wasShown = current === score && app.dataset.area === 'score';
+    if (current !== score || inEngine !== score) {
+      if (current && current !== score) current.scroll = [desk.scrollLeft, desk.scrollTop];
+      if (inEngine !== score) await openInEngine(score);
+      current = score;
+    }
+    const before = partShown(score);
+    const result = await change();
+    if (op) score.partOps.push(op);
+    applyShown(score, result, before, wasShown);
+    setArea('score');
+  });
+  return switching.catch((error: unknown) => tell(t('openFailed', score.name, error instanceof Error ? error.message : String(error))));
+}
+
+/** A tab of the score or of one of its parts (-1 for the score) chosen. */
+function showNotation(score: OpenScore, excerpt: number): Promise<void> {
+  if (score === current && score.parts.view === excerpt) return Promise.resolve();
+  if (score !== current && score.parts.view === excerpt) return activate(score);
+  return changeParts(score, () => engine.request('view', { excerpt }));
+}
+
+function closePart(score: OpenScore, excerpt: number): Promise<void> {
+  return changeParts(score, () => engine.request('partClose', { excerpt }), ['close', excerpt]).then(() =>
+    $<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus(),
+  );
+}
+
+/** File > Parts (PartsDialog): opens the parts chosen, by their indices in the score's parts. */
+async function openPartsDialog(opener: HTMLElement | null): Promise<void> {
+  const score = current;
+  if (!score) return;
+  const { showPartsDialog } = await import('./partsDialog');
+  showPartsDialog(score.parts, opener, (excerpts) => {
+    void changeParts(score, () => engine.request('partsOpen', { excerpts }), ['open', excerpts]).then(() =>
+      $<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus(),
+    );
+  });
 }
 
 // --- Saving and exporting (saving.ts)
@@ -365,8 +470,9 @@ async function writePngs(name: string, options: number[]): Promise<WrittenFile[]
   const score = await currentInEngine();
   const { writePng } = await import('./png');
   const files: WrittenFile[] = [];
-  for (let index = 0; index < score.sizes.length; index += 1) {
-    const bytes = await writePng(await loadPage(index), { dpi: options[0], transparent: options[1] === 1, grayscale: options[2] === 1 });
+  // The main score's pages, whichever notation is shown (the parts come with item L7b).
+  for (let index = 0; index < score.mainSizes.length; index += 1) {
+    const bytes = await writePng(await loadPage(index, true), { dpi: options[0], transparent: options[1] === 1, grayscale: options[2] === 1 });
     files.push({ path: `${name}-${index + 1}.png`, bytes });
   }
   return files;
@@ -576,9 +682,12 @@ function keep(score: OpenScore, name: string, bytes: Uint8Array, bytesName = nam
   score.bytes = bytes.slice().buffer;
   score.bytesName = bytesName;
   score.folderFiles = undefined;
-  // The saved file has the mixer in it.
+  // The saved file has the mixer in it, and each part's mute and solo, with the parts in their order now: opening
+  // it again, the engine opens the parts shown, in place (item L7).
   score.mixer = undefined;
+  score.partsMixer = undefined;
   score.mixerChanged = false;
+  score.partOps = score.parts.excerpts.flatMap((part, index): PartOp[] => (part.open ? [['show', index]] : []));
   renderTabs();
   if (score === current) showTitle(score);
   if (bytesName === name) void putRecentFrom(score, new Blob([bytes.slice()]), modified);
@@ -682,7 +791,8 @@ async function exportScore(): Promise<void> {
   openExport(
     {
       title: () => current?.title ?? null,
-      pageCount: () => current?.sizes.length ?? 0,
+      pageCount: () => current?.mainSizes.length ?? 0,
+      partShown: () => (current ? partShown(current) : ''),
       write: (format, options) => (format === 'png' ? writePngs(current!.title, options) : writeScore(format, current!.title, options)),
       writeAudio,
       writeVideo,
@@ -828,47 +938,65 @@ function closeScore(score: OpenScore | null = current): void {
 
 function renderTabs(): void {
   const list = $('.tablist');
-  list.replaceChildren(
-    ...scores.map((score) => {
-      const tab = document.createElement('div');
-      tab.className = 'tab';
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.setAttribute('role', 'tab');
-      button.setAttribute('aria-selected', String(score === current));
-      button.setAttribute('aria-controls', 'score');
-      button.tabIndex = score === current ? 0 : -1;
+  const tabOf = (score: OpenScore, excerpt: number) => {
+    const part = excerpt >= 0 ? score.parts.excerpts[excerpt].name : '';
+    const shown = score === current && score.parts.view === excerpt;
+    const tab = document.createElement('div');
+    tab.className = part ? 'tab part' : 'tab';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('role', 'tab');
+    button.setAttribute('aria-selected', String(shown));
+    button.setAttribute('aria-controls', 'score');
+    button.tabIndex = shown ? 0 : -1;
+    if (part) {
+      // A part's tab: its name, as the desktop's tab; which score it is of is in its title and for the screen reader.
+      button.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-page"/></svg>';
+      button.append(part);
+      button.title = t('partOf', part, score.title);
+      button.setAttribute('aria-label', t('partOf', part, score.title));
+    } else {
       button.textContent = score.title;
       button.title = score.name;
-      button.addEventListener('click', () => void activate(score));
-      button.addEventListener('keydown', (event) => {
-        const tabs = $$<HTMLButtonElement>('[role="tab"]');
-        const i = tabs.indexOf(button);
-        let j = -1;
-        if (event.key === 'ArrowRight') j = (i + 1) % tabs.length;
-        else if (event.key === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
-        else if (event.key === 'Home') j = 0;
-        else if (event.key === 'End') j = tabs.length - 1;
-        else if (event.key === 'Delete') closeScore(score);
-        else return;
-        event.preventDefault();
-        if (j >= 0) tabs[j].focus();
-      });
-      const close = document.createElement('button');
-      close.type = 'button';
-      close.className = 'b';
-      close.setAttribute('aria-label', t('closeScore', score.title));
-      close.title = t('closeScore', score.title);
-      close.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-close"/></svg>';
-      close.addEventListener('click', () => closeScore(score));
-      tab.append(button, close);
-      if (score === current) tab.dataset.current = '';
-      return tab;
-    }),
+    }
+    button.addEventListener('click', () => void showNotation(score, excerpt));
+    const closeIt = () => (part ? void closePart(score, excerpt) : closeScore(score));
+    button.addEventListener('keydown', (event) => {
+      const tabs = $$<HTMLButtonElement>('[role="tab"]');
+      const i = tabs.indexOf(button);
+      let j = -1;
+      if (event.key === 'ArrowRight') j = (i + 1) % tabs.length;
+      else if (event.key === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
+      else if (event.key === 'Home') j = 0;
+      else if (event.key === 'End') j = tabs.length - 1;
+      else if (event.key === 'Delete') closeIt();
+      else return;
+      event.preventDefault();
+      if (j >= 0) tabs[j].focus();
+    });
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'b';
+    const closeLabel = part ? t('closePart', part) : t('closeScore', score.title);
+    close.setAttribute('aria-label', closeLabel);
+    close.title = closeLabel;
+    close.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-close"/></svg>';
+    close.addEventListener('click', closeIt);
+    tab.append(button, close);
+    if (shown) tab.dataset.current = '';
+    return tab;
+  };
+  // Each score, then its open parts in their order (NotationSwitchListModel::loadNotations).
+  list.replaceChildren(
+    ...scores.flatMap((score) => [
+      tabOf(score, -1),
+      ...score.parts.excerpts.flatMap((part, index) => (part.open ? [tabOf(score, index)] : [])),
+    ]),
   );
+  const shownName = current ? (partShown(current) ? t('partOf', partShown(current), current.title) : current.title) : (scores[0]?.title ?? '');
   for (const sel of $$('[data-title-sel]')) {
-    sel.querySelector('.title-name')!.textContent = current?.title ?? scores[0]?.title ?? '';
-    sel.setAttribute('aria-label', t('switchScore', current?.title ?? scores[0]?.title ?? ''));
+    sel.querySelector('.title-name')!.textContent = shownName;
+    sel.setAttribute('aria-label', t('switchScore', shownName));
     sel.toggleAttribute('data-has-scores', scores.length > 0);
   }
   setAreaButtons();
@@ -879,15 +1007,28 @@ for (const sel of $$('[data-title-sel]')) {
     sel,
     () => t('openScores'),
     (): MenuNode[] => [
-      ...scores.map(
-        (score): MenuItem => ({
+      ...scores.flatMap((score): MenuItem[] => [
+        {
           label: score.title.replace(/&/g, '&&'),
-          checked: score === current && app.dataset.area === 'score',
-          run: () => void activate(score),
-        }),
-      ),
+          checked: score === current && score.parts.view === -1 && app.dataset.area === 'score',
+          run: () => void showNotation(score, -1),
+        },
+        // Its open parts, after it (on a narrow screen these are the tabs)
+        ...score.parts.excerpts.flatMap((part, index): MenuItem[] =>
+          part.open
+            ? [
+                {
+                  label: t('partOf', part.name, score.title).replace(/&/g, '&&'),
+                  checked: score === current && score.parts.view === index && app.dataset.area === 'score',
+                  run: () => void showNotation(score, index),
+                },
+              ]
+            : [],
+        ),
+      ]),
       'sep',
       commandItem('file-open'),
+      itemFor('parts', t('partsMenu')),
       commandItem('file-close'),
     ],
   );
@@ -1357,9 +1498,9 @@ for (const el of $$<HTMLElement>('[data-unavailable]')) {
 }
 
 // The Export buttons of the toolbar (and of the band, on a phone), and the toolbar's Print.
-for (const button of $$<HTMLButtonElement>('[data-a="file-export"], [data-a="print"]')) {
+for (const button of $$<HTMLButtonElement>('[data-a="file-export"], [data-a="print"], #parts-open')) {
   button.addEventListener('click', () => {
-    const command = COMMANDS[button.dataset.a!];
+    const command = COMMANDS[button.dataset.a ?? 'parts'];
     if (command.enabled?.() === false) tell(command.why?.() ?? t('notYet'));
     else command.run();
   });
@@ -1419,6 +1560,13 @@ const COMMANDS: Record<string, Command> = {
   'file-save-as': { ...needsScore, run: () => void save('as') },
   'file-save-a-copy': { ...needsScore, run: () => void save('copy') },
   'file-export': { ...needsScore, run: () => void exportScore() },
+  parts: {
+    ...needsScore,
+    run: () => {
+      const focused = document.activeElement as HTMLElement | null;
+      void openPartsDialog(focused && focused !== document.body && !focused.closest('.pop') ? focused : desk);
+    },
+  },
   print: { ...needsScore, run: () => void printScore() },
   'clear-recent': {
     run: () => void clearRecent().then(renderRecent),

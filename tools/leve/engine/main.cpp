@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "global/containers.h"
 #include "global/modularity/ioc.h"
 #include "global/io/buffer.h"
 #include "global/io/path.h"
@@ -67,6 +68,7 @@
 #include "braille/internal/braille.h"
 
 #include "leveapplication.h"
+#include "leveaudiosettings.h"
 #include "leveconfiguration.h"
 #include "levefontprovider.h"
 #include "leveimportconfiguration.h"
@@ -86,6 +88,13 @@ static std::shared_ptr<leve::LeveFontProvider> s_fontProvider;
 static EngravingModule* s_engravingModule = nullptr;
 static std::shared_ptr<EngravingProject> s_project;
 static MasterScore* s_score = nullptr;
+//! The notation shown (item L7): one of the open score's parts (an excerpt), or null for the score itself. The pages
+//! (leve_page_count, leve_page_json, leve_page_svg_json) are its, as the desktop draws the current notation.
+static Excerpt* s_viewPart = nullptr;
+//! While on, the pages are the score's whatever is shown (File > Export writes the main score, item L7b).
+static bool s_drawMain = false;
+//! Each part's folder in the file it was opened from (Excerpts/<name>/), which a save renames, for its view settings.
+static std::map<const Excerpt*, String> s_partFolders;
 //! The MuseScore file the open score was read from (empty for an imported one), for leve_export.
 static io::path_t s_openedFile;
 static std::shared_ptr<leve::LeveMusicXmlConfiguration> s_musicXmlConfiguration;
@@ -259,6 +268,83 @@ static void initFonts()
     Smufl::init();
 }
 
+//! MasterNotation::initNotationSoloMuteState: in a part, the tracks of every part of the score that the part does not
+//! have, or has hidden, are muted, and the others play (none in solo).
+static void initPartSoloMute(const MasterScore* master, const Excerpt* excerpt)
+{
+    leve::LeveAudioSettings& settings = leve::playbackAudioSettings();
+    settings.addPart(excerpt);
+    const Score* partScore = excerpt->excerptScore();
+    for (const Part* masterPart : master->parts()) {
+        const Part* excerptPart = partScore ? partScore->partById(masterPart->id()) : nullptr;
+        const bool shouldMute = !excerptPart || !excerptPart->isVisible();
+        const leve::LeveAudioSettings::SoloMuteState state { shouldMute, /*solo*/ false };
+        //! masterPart->instrumentTrackIdSet(), in the order of the part's instruments
+        for (const auto& pair : masterPart->instruments()) {
+            settings.setPartTrackSoloMuteState(excerpt, { masterPart->id(), pair.second->id() }, state);
+        }
+        if (masterPart->hasChordSymbol()) {
+            //! PlaybackModel::chordSymbolsTrackId
+            settings.setPartTrackSoloMuteState(excerpt, { masterPart->id(), u"chord_symbols" }, state);
+        }
+    }
+}
+
+//! The parts' own mute and solo, as NotationProject::doLoad reads them (item L7): each part's file
+//! (Excerpts/<name>/audiosettings.json) in a file of 4.4 or newer whose parts have their own folders, and otherwise
+//! MasterNotation::initNotationSoloMuteState. `reader` is null for a score imported from another format, whose parts
+//! (a Guitar Pro file's) start with none (NotationProject::doImport reads nothing, and makes nothing, for them).
+static void readPartsSoloMute(const MasterScore* master, const MscReader* reader)
+{
+    leve::LeveAudioSettings& settings = leve::playbackAudioSettings();
+    for (const Excerpt* excerpt : master->excerpts()) {
+        if (!reader) {
+            settings.addPart(excerpt);
+            continue;
+        }
+        if (!excerpt->hasFileName() || master->mscVersion() < 440) {
+            initPartSoloMute(master, excerpt);
+            continue;
+        }
+        settings.addPart(excerpt);
+        settings.readPart(excerpt, reader->readAudioSettingsJsonFile(u"Excerpts/" + excerpt->fileName() + u"/"));
+    }
+}
+
+//! The score whose pages are drawn: the notation shown, or the score itself while s_drawMain is on.
+static Score* drawnScore()
+{
+    if (!s_score) {
+        return nullptr;
+    }
+    return !s_drawMain && s_viewPart && s_viewPart->excerptScore() ? s_viewPart->excerptScore() : s_score;
+}
+
+static char* copyText(const std::string& text)
+{
+    char* out = static_cast<char*>(std::malloc(text.size() + 1));
+    std::memcpy(out, text.c_str(), text.size() + 1);
+    return out;
+}
+
+static std::string jsonText(const String& text)
+{
+    std::string out = "\"";
+    for (const char c : text.toStdString()) {
+        if (c == '"' || c == '\\') {
+            out += '\\';
+            out += c;
+        } else if (static_cast<unsigned char>(c) < 0x20) {
+            char buf[8];
+            std::snprintf(buf, sizeof(buf), "\\u%04x", c);
+            out += buf;
+        } else {
+            out += c;
+        }
+    }
+    return out + "\"";
+}
+
 extern "C" {
 //! Returns 1 when the engine is ready. The data files must already be under /res.
 int leve_init()
@@ -328,6 +414,7 @@ static int importScore(const io::path_t& filePath, const std::string& suffix)
     }
     project->setupMasterScore(true);
     score->setMetaTag(u"originalFormat", String::fromStdString(suffix));
+    readPartsSoloMute(score, nullptr);
 
     s_project = project;
     s_score = score;
@@ -360,6 +447,9 @@ int leve_open(const char* path)
     s_score = nullptr;
     s_project = nullptr;
     s_openedFile = io::path_t();
+    s_viewPart = nullptr;
+    s_drawMain = false;
+    s_partFolders.clear();
     //! A score imported from another format has no mixer: the desktop's defaults (ProjectAudioSettings::makeDefault).
     leve::playbackSetAudioSettings(ByteArray(), nullptr);
 
@@ -395,6 +485,11 @@ int leve_open(const char* path)
 
     //! NotationProject::doLoad: the audio settings (mixer, mute and solo), or the older files' mute and solo
     leve::playbackSetAudioSettings(reader.readAudioSettingsJsonFile(), &inOutData.settingsCompat);
+    //! ... and each part's mute and solo (item L7)
+    readPartsSoloMute(project->masterScore(), &reader);
+    for (const Excerpt* excerpt : project->masterScore()->excerpts()) {
+        s_partFolders[excerpt] = excerpt->hasFileName() ? excerpt->fileName() : String();
+    }
 
     s_project = project;
     s_score = project->masterScore();
@@ -593,9 +688,12 @@ char* leve_wanted_files(const char* path)
     return out;
 }
 
+//! The pages of the notation shown (the score's, or a part's: leve_view), or of the score itself while
+//! leve_draw_main is on.
 int leve_page_count()
 {
-    return s_score ? static_cast<int>(s_score->npages()) : 0;
+    const Score* score = drawnScore();
+    return score ? static_cast<int>(score->npages()) : 0;
 }
 
 //! One page's draw commands as JSON (UTF-8). The caller frees the result with leve_free.
@@ -604,6 +702,7 @@ char* leve_page_json(int page)
     if (!s_score || page < 0 || page >= leve_page_count()) {
         return nullptr;
     }
+    Score* score = drawnScore();
 
     std::shared_ptr<rendering::IScoreRenderer> renderer
         = modularity::globalIoc()->resolve<rendering::IScoreRenderer>(MODULE);
@@ -621,7 +720,7 @@ char* leve_page_json(int page)
         opt.isMultiPage = false;
         opt.isPrinting = true;
 
-        renderer->paintScore(&painter, s_score, opt);
+        renderer->paintScore(&painter, score, opt);
     }
 
     ByteArray json = DrawDataJson::toJson(provider->drawData(), false);
@@ -644,7 +743,7 @@ char* leve_page_svg_json(int page)
 
     std::shared_ptr<rendering::IScoreRenderer> renderer
         = modularity::globalIoc()->resolve<rendering::IScoreRenderer>(MODULE);
-    Score* score = s_score;
+    Score* score = drawnScore();
     Page* p = score->pages().at(page);
 
     const bool wasPrinting = score->printing();
@@ -773,6 +872,200 @@ char* leve_meta_tag(const char* tag)
     return out;
 }
 
+//! The open score's parts (item L7), as JSON: {"view": the part shown (its index in "excerpts", or -1 for the score),
+//! "excerpts": [{"name", "open"}] (the score's parts, MasterScore::excerpts, in their order: the tabs are the score
+//! and the open ones, in this order, as NotationSwitchListModel::loadNotations), "dialog": [{"name", "excerpt"}] (the
+//! rows of File > Parts, PartListModel::load: the parts and, with "excerpt" -1, one not made yet for each instrument
+//! of the score that has none, MasterNotation::potentialExcerpts, sorted by MasterNotation::sortExcerpts)}.
+//! The caller frees the result with leve_free.
+char* leve_parts()
+{
+    std::string json = "{\"view\": ";
+    std::vector<Excerpt*> excerpts = s_score ? s_score->excerpts() : std::vector<Excerpt*>();
+    auto viewAt = std::find(excerpts.begin(), excerpts.end(), s_viewPart);
+    json += std::to_string(s_viewPart && viewAt != excerpts.end() ? static_cast<int>(viewAt - excerpts.begin()) : -1);
+    json += ", \"excerpts\": [";
+    for (size_t i = 0; i < excerpts.size(); ++i) {
+        const Score* partScore = excerpts[i]->excerptScore();
+        json += std::string(i ? ", " : "") + "{\"name\": " + jsonText(excerpts[i]->name()) + ", \"open\": "
+                + (partScore && partScore->isOpen() ? "true" : "false") + "}";
+    }
+    json += "], \"dialog\": [";
+    if (s_score) {
+        //! MasterNotation::updatePotentialExcerpts: a part for each instrument no part was made from
+        std::vector<Part*> partsWithoutExcerpt;
+        for (Part* part : s_score->parts()) {
+            const bool has = std::any_of(excerpts.begin(), excerpts.end(), [part](const Excerpt* e) {
+                return e->initialPartId() == part->id();
+            });
+            if (!has) {
+                partsWithoutExcerpt.push_back(part);
+            }
+        }
+        std::vector<Excerpt*> potential = Excerpt::createExcerptsFromParts(partsWithoutExcerpt, s_score);
+        std::vector<Excerpt*> rows = excerpts;
+        rows.insert(rows.end(), potential.begin(), potential.end());
+
+        std::vector<ID> partIdList;
+        for (const Part* part : s_score->parts()) {
+            partIdList.push_back(part->id());
+        }
+        //! MasterNotation::sortExcerpts
+        std::sort(rows.begin(), rows.end(), [&partIdList](const Excerpt* f, const Excerpt* s) {
+            //! NOTE: excertps created by users are always at the end of the list in alphabetical order
+            if (f->custom() && !s->custom()) {
+                return false;
+            } else if (!f->custom() && s->custom()) {
+                return true;
+            } else if (f->custom() && s->custom()) {
+                return f->name() < s->name();
+            }
+            //! NOTE: sort standard excerpts in the order of their initial parts in the main score
+            return muse::indexOf(partIdList, f->initialPartId()) < muse::indexOf(partIdList, s->initialPartId());
+        });
+
+        for (size_t i = 0; i < rows.size(); ++i) {
+            auto at = std::find(excerpts.begin(), excerpts.end(), rows[i]);
+            json += std::string(i ? ", " : "") + "{\"name\": " + jsonText(rows[i]->name()) + ", \"excerpt\": "
+                    + std::to_string(at != excerpts.end() ? static_cast<int>(at - excerpts.begin()) : -1) + "}";
+        }
+        for (Excerpt* e : potential) {
+            delete e;
+        }
+    }
+    json += "]}";
+    return copyText(json);
+}
+
+//! The notation shown becomes the part `excerpt` (an index of leve_parts' "excerpts"), or the score itself with -1
+//! (GlobalContext::setCurrentNotation: a part shown is open; PlaybackController::setNotation: its mute and solo play).
+//! Returns 1, or 0 for a part the score does not have.
+int leve_view(int excerpt)
+{
+    if (!s_score) {
+        return 0;
+    }
+    const std::vector<Excerpt*>& excerpts = s_score->excerpts();
+    if (excerpt >= static_cast<int>(excerpts.size()) || (excerpt < 0 && excerpt != -1)) {
+        return 0;
+    }
+    Excerpt* part = excerpt >= 0 ? excerpts[static_cast<size_t>(excerpt)] : nullptr;
+    if (part && !part->excerptScore()) {
+        return 0;
+    }
+    if (part && !part->excerptScore()->isOpen()) {
+        //! MasterNotation::setExcerptIsOpen
+        part->excerptScore()->setIsOpen(true);
+        part->excerptScore()->doLayout();
+    }
+    s_viewPart = part;
+    leve::playbackSetNotation(part, part ? part->excerptScore() : nullptr);
+    return 1;
+}
+
+//! File > Parts > Open selected (or Open all), for parts the score has: `list` is their indices in leve_parts'
+//! "excerpts", comma separated, in the order of the dialog's rows. As PartListModel::openExcerpts: each one not open
+//! yet goes to the end of the score's parts (MasterNotation::setExcerpts reorders them, and so the tabs and the
+//! saved file), each is opened (laid out the first time), and the last one is shown. Returns 1.
+int leve_parts_open(const char* list)
+{
+    if (!s_score || !list) {
+        return 0;
+    }
+    std::vector<Excerpt*>& excerpts = s_score->excerpts();
+    std::vector<Excerpt*> rows;
+    for (const char* at = list; *at;) {
+        char* end = nullptr;
+        const long index = std::strtol(at, &end, 10);
+        if (end == at) {
+            break;
+        }
+        if (index >= 0 && index < static_cast<long>(excerpts.size()) && excerpts[static_cast<size_t>(index)]->excerptScore()) {
+            rows.push_back(excerpts[static_cast<size_t>(index)]);
+        }
+        at = *end == ',' ? end + 1 : end;
+    }
+    if (rows.empty()) {
+        return 0;
+    }
+    std::vector<Excerpt*> newExcerpts = excerpts;
+    for (Excerpt* excerpt : rows) {
+        if (excerpt->excerptScore()->isOpen()) {
+            continue;
+        }
+        // Move to the end of the list if already exists
+        auto it = std::find(newExcerpts.begin(), newExcerpts.end(), excerpt);
+        newExcerpts.erase(it);
+        newExcerpts.push_back(excerpt);
+    }
+    excerpts = newExcerpts;
+    for (Excerpt* excerpt : rows) {
+        if (!excerpt->excerptScore()->isOpen()) {
+            excerpt->excerptScore()->setIsOpen(true);
+            excerpt->excerptScore()->doLayout();
+        }
+    }
+    s_viewPart = rows.back();
+    leve::playbackSetNotation(s_viewPart, s_viewPart->excerptScore());
+    return 1;
+}
+
+//! A part's tab closed (NotationSwitchListModel::closeNotation): the part is no longer open, and when it was shown
+//! the tab before it is (the score's, or another part's). Returns 1.
+int leve_part_close(int excerpt)
+{
+    if (!s_score || excerpt < 0 || excerpt >= static_cast<int>(s_score->excerpts().size())) {
+        return 0;
+    }
+    Excerpt* part = s_score->excerpts()[static_cast<size_t>(excerpt)];
+    if (!part->excerptScore() || !part->excerptScore()->isOpen()) {
+        return 0;
+    }
+    if (part == s_viewPart) {
+        Excerpt* before = nullptr;
+        for (Excerpt* e : s_score->excerpts()) {
+            if (e == part) {
+                break;
+            }
+            if (e->excerptScore() && e->excerptScore()->isOpen()) {
+                before = e;
+            }
+        }
+        s_viewPart = before;
+        leve::playbackSetNotation(before, before ? before->excerptScore() : nullptr);
+    }
+    part->excerptScore()->setIsOpen(false);
+    return 1;
+}
+
+//! While on (1), the pages are the score's own, whichever notation is shown: File > Export draws the main score.
+void leve_draw_main(int on)
+{
+    s_drawMain = on != 0;
+}
+
+//! A part's own mute and solo as its file would be saved (Excerpts/<name>/audiosettings.json), for the page to keep
+//! when the engine opens another score. The caller frees the result with leve_free.
+char* leve_part_mixer(int excerpt)
+{
+    if (!s_score || excerpt < 0 || excerpt >= static_cast<int>(s_score->excerpts().size())) {
+        return copyText(std::string());
+    }
+    const ByteArray json = leve::playbackAudioSettings().writePart(s_score->excerpts()[static_cast<size_t>(excerpt)]);
+    return copyText(std::string(json.constChar(), json.size()));
+}
+
+//! The part's mute and solo the page kept, in place of the file's, after the score is opened again.
+void leve_part_mixer_restore(int excerpt, const char* json)
+{
+    if (!s_score || !json || excerpt < 0 || excerpt >= static_cast<int>(s_score->excerpts().size())) {
+        return;
+    }
+    const Excerpt* part = s_score->excerpts()[static_cast<size_t>(excerpt)];
+    leve::playbackAudioSettings().clearPart(part);
+    leve::playbackAudioSettings().readPart(part, ByteArray(json, std::strlen(json)));
+}
+
 //! The open score as MusicXML (UTF-8), written by MuseScore's own exporter with the desktop app's default settings.
 //! The caller frees the result with leve_free.
 char* leve_export_musicxml()
@@ -807,40 +1100,47 @@ static bool writeFile(const char* path, const ByteArray& data)
 
 //! The rest of a project the desktop app writes (NotationProject::writeProject and MscSaver): the thumbnail, the
 //! audio settings (mixer, solo and mute) and the view settings, of the score and of each part. The score's audio
-//! settings are the mixer's (ProjectAudioSettings::write, leveaudiosettings.cpp). The engine has no view state yet,
-//! cannot draw the thumbnail, and has no parts' mixer yet (item L7), so these are the opened file's own, written
-//! back as they were. A score imported from another format has none of those.
+//! settings are the mixer's (ProjectAudioSettings::write, leveaudiosettings.cpp), and each part's its own mute and
+//! solo (NotationSoloMuteState::write, item L7). The engine has no view state yet and cannot draw the thumbnail, so
+//! these are the opened file's own, written back as they were (a part's from its folder in that file: the save may
+//! have numbered the parts anew). A score imported from another format has none of those.
 static void writeProjectExtras(MscWriter& writer)
 {
     ByteArray audio = leve::playbackAudioSettingsToWrite();
     if (!audio.empty()) {
         writer.writeAudioSettingsJsonFile(audio);
     }
-    if (s_openedFile.empty()) {
-        return;
-    }
-    MscReader::Params params;
-    params.filePath = s_openedFile;
-    params.mode = mscIoModeBySuffix(io::suffix(s_openedFile));
-    MscReader reader(params);
-    if (!reader.open()) {
-        return;
-    }
-    ByteArray thumbnail = reader.readThumbnailFile();
-    if (!thumbnail.empty()) {
-        writer.writeThumbnailFile(thumbnail);
-    }
-    ByteArray view = reader.readViewSettingsJsonFile();
-    if (!view.empty()) {
-        writer.writeViewSettingsJsonFile(view);
-    }
-    for (Excerpt* excerpt : s_score->excerpts()) {
-        io::path_t prefix = u"Excerpts/" + excerpt->fileName() + u"/";
-        ByteArray partView = reader.readViewSettingsJsonFile(prefix);
-        if (!partView.empty()) {
-            writer.writeViewSettingsJsonFile(partView, prefix);
+    std::unique_ptr<MscReader> reader;
+    if (!s_openedFile.empty()) {
+        MscReader::Params params;
+        params.filePath = s_openedFile;
+        params.mode = mscIoModeBySuffix(io::suffix(s_openedFile));
+        reader = std::make_unique<MscReader>(params);
+        if (!reader->open()) {
+            reader = nullptr;
         }
-        ByteArray partAudio = reader.readAudioSettingsJsonFile(prefix);
+    }
+    if (reader) {
+        ByteArray thumbnail = reader->readThumbnailFile();
+        if (!thumbnail.empty()) {
+            writer.writeThumbnailFile(thumbnail);
+        }
+        ByteArray view = reader->readViewSettingsJsonFile();
+        if (!view.empty()) {
+            writer.writeViewSettingsJsonFile(view);
+        }
+    }
+    //! Each part's view settings, then its mute and solo
+    for (const Excerpt* excerpt : s_score->excerpts()) {
+        const io::path_t prefix = u"Excerpts/" + excerpt->fileName() + u"/";
+        auto folder = s_partFolders.find(excerpt);
+        if (reader && folder != s_partFolders.end() && !folder->second.empty()) {
+            ByteArray partView = reader->readViewSettingsJsonFile(u"Excerpts/" + folder->second + u"/");
+            if (!partView.empty()) {
+                writer.writeViewSettingsJsonFile(partView, prefix);
+            }
+        }
+        ByteArray partAudio = leve::playbackAudioSettings().writePart(excerpt);
         if (!partAudio.empty()) {
             writer.writeAudioSettingsJsonFile(partAudio, prefix);
         }

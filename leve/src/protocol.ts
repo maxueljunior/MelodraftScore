@@ -18,13 +18,43 @@ export interface PageFont {
   bytes?: Uint8Array;
 }
 
-export interface OpenedScore {
-  pageCount: number;
-  /** One per page. MuseScore gives every page of a score the same size (the style's page size). */
-  pageSizes: PageSize[];
+export interface OpenedScore extends ShownNotation {
   /** The score's work title (File > Project properties), empty when it has none: the PDF's title and the print
    *  job's name, as Notation::projectWorkTitle (item L6f). */
   workTitle: string;
+  /** The score's own pages (a part may be shown at once: a score from before version 4 opens its parts). */
+  mainSizes: PageSize[];
+}
+
+/** The pages of the notation shown (the score's, or one of its parts': item L7), and the score's parts. */
+export interface ShownNotation {
+  pageCount: number;
+  /** One per page. MuseScore gives every page of a score the same size (the style's page size). */
+  pageSizes: PageSize[];
+  parts: PartsState;
+}
+
+/** The score's parts (leve_parts in tools/leve/engine/main.cpp): `view` is the part shown (an index of `excerpts`,
+ *  or -1 for the score); `excerpts` the parts the score has, in its order (the tabs are the score and the open ones,
+ *  in this order); `dialog` the rows of File > Parts, sorted as MuseScore sorts them, each with its part's index, or
+ *  -1 for a part not made yet. */
+export interface PartsState {
+  view: number;
+  excerpts: { name: string; open: boolean }[];
+  dialog: { name: string; excerpt: number }[];
+}
+
+/** What the page does to the parts, replayed in this order when the engine opens the score again (it holds one at a
+ *  time): opening parts (their indices then, as leve_parts_open takes them), closing one, and (after a save, whose
+ *  file has the parts in their order) opening one in place (leve_view). */
+export type PartOp = ['open', number[]] | ['close', number] | ['show', number];
+
+/** A score's parts as the page keeps them while the engine has another score open. `mixer`: each part's own mute and
+ *  solo after the mixer changed, by its index once the ops are replayed. */
+export interface PartsKept {
+  ops: PartOp[];
+  view: number;
+  mixer?: string[];
 }
 
 export interface DrawnPage {
@@ -173,8 +203,18 @@ export type EngineRequest =
   /** `mixer`: the score's audiosettings.json as the page kept it after the mixer changed (a tab that comes back).
    *  `folder`: for an .mscx, the other files of its folder (paths in the folder: "score_style.mss", "Excerpts/..."),
    *  which the engine reads next to it, as MuseScore's DirReader does (item L6e). */
-  | { id: number; type: 'open'; name: string; bytes: ArrayBuffer; mixer?: string; folder?: WrittenFile[] }
-  | { id: number; type: 'page'; index: number }
+  /** `parts`: the parts as the page kept them, put back once the score is open (item L7). */
+  | { id: number; type: 'open'; name: string; bytes: ArrayBuffer; mixer?: string; folder?: WrittenFile[]; parts?: PartsKept }
+  /** A page of the notation shown, or of the score itself with `main` (File > Export > PNG writes the main score). */
+  | { id: number; type: 'page'; index: number; main?: boolean }
+  /** File > Parts > Open selected or Open all (leve_parts_open): parts of the score, by their indices. */
+  | { id: number; type: 'partsOpen'; excerpts: number[] }
+  /** A part's tab closed (leve_part_close). */
+  | { id: number; type: 'partClose'; excerpt: number }
+  /** The notation shown becomes a part (its index), or the score with -1 (leve_view). */
+  | { id: number; type: 'view'; excerpt: number }
+  /** Each part's own mute and solo, to keep with the score's mixer (leve_part_mixer). */
+  | { id: number; type: 'partsMixer' }
   | { id: number; type: 'close' }
   | { id: number; type: 'stats' }
   /** Writes the open score. `name` is the file's name without the suffix (and the folder's, for "mscx").
@@ -226,6 +266,10 @@ export type EngineResult = {
   init: { ready: true; audio: AudioFiles | null; video: string | null };
   open: OpenedScore;
   page: DrawnPage;
+  partsOpen: ShownNotation;
+  partClose: ShownNotation;
+  view: ShownNotation;
+  partsMixer: string[];
   close: { closed: true };
   stats: EngineStats;
   write: { files: WrittenFile[] };

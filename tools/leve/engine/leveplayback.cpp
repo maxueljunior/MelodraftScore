@@ -260,6 +260,10 @@ leve::LeveAudioSettings& audioSettings()
     return *s_audioSettings;
 }
 
+//! The score shown (item L7): a part's, or null for the open score itself. The playback cursor and the loop markers
+//! are on its pages (PlaybackCursor and LoopMarker paint on the current notation's view).
+const Score* s_viewScore = nullptr;
+
 //! NotationPlayback::init, with the settings above
 void setupModel(PlaybackModel& model)
 {
@@ -619,14 +623,16 @@ public:
             json += ", \"beat\": " + std::to_string(static_cast<int>(beat.beat) + 1);
             json += ", \"bpm\": " + std::to_string(bpm);
             json += ", \"multiplier\": " + std::to_string(score->tempomap()->tempoMultiplier().val);
+            //! On the pages of the notation shown (a part's, or the score's)
+            const Score* shown = s_viewScore ? s_viewScore : score;
             if (mine && status == PlaybackStatus::Running) {
-                json += cursorJson(score, tick);
+                json += cursorJson(shown, tick);
             }
             //! AbstractNotationPaintView::updateLoopMarkers: the markers show while the loop is on.
             const LoopBoundaries loop = loopBoundaries(score);
             if (loop.enabled) {
-                json += ", \"loopIn\": " + loopMarkerJson(score, LoopBoundaryType::LoopIn, loop.loopInTick);
-                json += ", \"loopOut\": " + loopMarkerJson(score, LoopBoundaryType::LoopOut, loop.loopOutTick);
+                json += ", \"loopIn\": " + loopMarkerJson(shown, LoopBoundaryType::LoopIn, loop.loopInTick);
+                json += ", \"loopOut\": " + loopMarkerJson(shown, LoopBoundaryType::LoopOut, loop.loopOutTick);
             }
         }
         json += "}";
@@ -1250,6 +1256,11 @@ private:
         const TrackSequenceId sequenceId = m_currentSequenceId;
         m_exportSequenceId = sequenceId;
 
+        //! AbstractAudioWriter::doWriteAndWait: playbackController()->setNotation(the notation written), which here is
+        //! always the score itself (File > Export writes the main score; the parts come with item L7b): its mute and
+        //! solo, not those of a part shown
+        m_notationAfterExport = audioSettings().currentNotation();
+        audioSettings().setCurrentNotation(nullptr);
         m_isExportingAudio = true;
         updateSoloMuteStates();
         m_model->sendEventsForChangedTracks();
@@ -1287,6 +1298,9 @@ private:
         }
         if (m_isExportingAudio) {
             m_isExportingAudio = false;
+            //! ... and back to the current notation (setNotation(globalContext()->currentNotation()))
+            audioSettings().setCurrentNotation(m_notationAfterExport);
+            m_notationAfterExport = nullptr;
             if (m_currentSequenceId != -1 && m_model) {
                 updateSoloMuteStates();
             }
@@ -1298,6 +1312,21 @@ private:
 public:
     bool hasScore(const MasterScore* score) const { return m_score && m_score == score; }
     int currentTick() const { return m_currentTick; }
+
+    //! PlaybackController::setNotation (item L7): the notation shown changed, and the tracks in the audio engine get
+    //! its mute and solo (updateSoloMuteStates). While an audio export runs, the score's stay until it ends, which
+    //! then puts back the notation shown (AbstractAudioWriter::doWriteAndWait).
+    void setNotation(leve::LeveAudioSettings::PartKey part)
+    {
+        if (m_isExportingAudio) {
+            m_notationAfterExport = part;
+            return;
+        }
+        audioSettings().setCurrentNotation(part);
+        if (m_model && m_currentSequenceId != -1) {
+            updateSoloMuteStates();
+        }
+    }
 
     //! PlaybackController::updateLoop, called where the desktop's loopBoundariesChanged and totalPlayTimeChanged
     //! would call it
@@ -1392,7 +1421,7 @@ public:
     //! in the units of the draw commands, as {"page", "x", "y", "h", "size", "line"}: the line goes down from
     //! (x, y) by h, `line` thick; the triangle at its top is `size` tall and points into the loop. Null when the
     //! tick has no place.
-    static std::string loopMarkerJson(const MasterScore* score, LoopBoundaryType type, Fraction tick)
+    static std::string loopMarkerJson(const Score* score, LoopBoundaryType type, Fraction tick)
     {
         // set mark height for whole system
         if (type == LoopBoundaryType::LoopOut && tick > Fraction(0, 1)) {
@@ -1493,7 +1522,7 @@ public:
 
     //! PlaybackCursor::resolveCursorRectByTick: the cursor's rectangle on the canvas (all the pages side by side, in
     //! the score's units), and the page of its system. False when it has no place (the desktop's empty RectF).
-    static bool cursorRect(const MasterScore* score, int _tick, RectF& rect, const Page*& page)
+    static bool cursorRect(const Score* score, int _tick, RectF& rect, const Page*& page)
     {
         const Fraction tick = Fraction::fromTicks(_tick);
 
@@ -1575,7 +1604,7 @@ public:
 
     //! The cursor (cursorRect), with the rectangle given inside its page (the desktop draws all the pages on one
     //! canvas; the web page draws each page on its own).
-    static std::string cursorJson(const MasterScore* score, int tick)
+    static std::string cursorJson(const Score* score, int tick)
     {
         RectF rect;
         const Page* page = nullptr;
@@ -1640,6 +1669,8 @@ private:
     TrackSequenceId m_exportSequenceId = -1;
     //! PlaybackController::m_isExportingAudio: the player's position and status are not the playback's meanwhile
     bool m_isExportingAudio = false;
+    //! The notation shown, whose mute and solo come back when the audio export ends
+    leve::LeveAudioSettings::PartKey m_notationAfterExport = nullptr;
 };
 
 LevePlayback* s_playback = nullptr;
@@ -1769,8 +1800,9 @@ void leve::playbackAbortExport()
 
 void leve::playbackScoreClosing()
 {
-    //! The loop is the open score's (NotationPlayback): it goes with it.
+    //! The loop is the open score's (NotationPlayback): it goes with it, and so does the part shown.
     s_loop = LoopState();
+    s_viewScore = nullptr;
     if (s_playback) {
         s_playback->resetCurrentSequence();
         playbackPump();
@@ -2481,9 +2513,29 @@ void leve::playbackRestoreAudioSettings(const ByteArray& json)
     if (json.empty()) {
         return;
     }
+    std::shared_ptr<LeveAudioSettings> before = s_audioSettings;
     s_audioSettings = std::make_shared<LeveAudioSettings>();
     s_audioSettings->read(json);
+    //! The parts' own mute and solo are not in the score's file: they stay
+    if (before) {
+        s_audioSettings->takePartsFrom(*before);
+    }
     s_writeAudioSettings = true;
+}
+
+leve::LeveAudioSettings& leve::playbackAudioSettings()
+{
+    return audioSettings();
+}
+
+void leve::playbackSetNotation(const void* part, const Score* view)
+{
+    s_viewScore = view;
+    if (s_playback) {
+        s_playback->setNotation(part);
+    } else {
+        audioSettings().setCurrentNotation(part);
+    }
 }
 
 void leve::playbackMeters(bool on)

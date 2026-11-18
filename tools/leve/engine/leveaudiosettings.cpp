@@ -686,19 +686,116 @@ void LeveAudioSettings::setTrackOutputParams(const InstrumentTrackId& id, const 
 
 const LeveAudioSettings::SoloMuteState& LeveAudioSettings::trackSoloMuteState(const InstrumentTrackId& id) const
 {
+    static const SoloMuteState dummySoloMuteState;
+    if (m_currentPart) {
+        auto part = m_parts.find(m_currentPart);
+        if (part == m_parts.end()) {
+            return dummySoloMuteState;
+        }
+        auto search = part->second.states.find(id);
+        return search == part->second.states.end() ? dummySoloMuteState : search->second;
+    }
     auto search = m_trackSoloMuteStatesMap.find(id);
     if (search == m_trackSoloMuteStatesMap.end()) {
-        static const SoloMuteState dummySoloMuteState;
         return dummySoloMuteState;
     }
     return search->second;
 }
 
-//! NotationSoloMuteState::setTrackSoloMuteState (the master notation's)
+//! NotationSoloMuteState::setTrackSoloMuteState (the notation's shown: the master notation's, or a part's)
 void LeveAudioSettings::setTrackSoloMuteState(const InstrumentTrackId& id, const SoloMuteState& state)
 {
+    if (m_currentPart) {
+        m_parts[m_currentPart].set(id, state);
+        return;
+    }
     m_trackSoloMuteStatesMap.insert_or_assign(id, state);
     noteTrack(id);
+}
+
+void LeveAudioSettings::NotationSoloMute::set(const InstrumentTrackId& id, const SoloMuteState& state)
+{
+    states.insert_or_assign(id, state);
+    if (std::find(order.begin(), order.end(), id) == order.end()) {
+        order.push_back(id);
+    }
+}
+
+void LeveAudioSettings::addPart(PartKey part)
+{
+    m_parts[part];
+}
+
+//! NotationSoloMuteState::read: each track of the file, with or without its "soloMuteState"
+bool LeveAudioSettings::readPart(PartKey part, const ByteArray& json)
+{
+    if (json.empty()) {
+        return false;
+    }
+
+    std::string err;
+    const JsonDocument document = JsonDocument::fromJson(json, &err);
+    if (!err.empty()) {
+        LOGW() << "part audiosettings.json: " << err;
+    }
+    const JsonObject rootObj = document.isObject() ? document.rootObject() : JsonObject();
+
+    NotationSoloMute& state = m_parts[part];
+    const JsonArray tracksArray = qtArray(rootObj.value("tracks"));
+    for (size_t i = 0; i < tracksArray.size(); ++i) {
+        const JsonObject trackObject = qtObject(tracksArray.at(i));
+        const InstrumentTrackId id = {
+            qtId(trackObject.value("partId").toString()),
+            trackObject.value("instrumentId").toString()
+        };
+        //! m_trackSoloMuteStatesMap.emplace: the first of two entries of one track stays
+        if (!muse::contains(state.states, id)) {
+            state.set(id, soloMuteStateFromJson(qtObject(trackObject.value("soloMuteState"))));
+        }
+    }
+    return true;
+}
+
+void LeveAudioSettings::setPartTrackSoloMuteState(PartKey part, const InstrumentTrackId& id, const SoloMuteState& state)
+{
+    m_parts[part].set(id, state);
+}
+
+//! NotationSoloMuteState::write
+ByteArray LeveAudioSettings::writePart(PartKey part) const
+{
+    auto it = m_parts.find(part);
+    if (it == m_parts.end()) {
+        return ByteArray();
+    }
+
+    QtJson tracksArray = QtJson::array();
+    for (const InstrumentTrackId& id : it->second.order) {
+        QtJson currentTrack;
+        currentTrack.insert("instrumentId", QtJson::ofString(id.instrumentId.toStdString()));
+        currentTrack.insert("partId", QtJson::ofString(id.partId.toStdString()));
+        currentTrack.insert("soloMuteState", soloMuteStateToJson(it->second.states.at(id)));
+        tracksArray.items.push_back(std::move(currentTrack));
+    }
+
+    QtJson rootObj;
+    rootObj.insert("tracks", std::move(tracksArray));
+
+    std::string json;
+    qtWrite(rootObj, json, 0);
+    json += "\n";
+    return ByteArray(json.c_str(), json.size());
+}
+
+void LeveAudioSettings::setCurrentNotation(PartKey part)
+{
+    m_currentPart = part;
+}
+
+void LeveAudioSettings::takePartsFrom(const LeveAudioSettings& other)
+{
+    m_parts = other.m_parts;
+    m_currentPart = other.m_currentPart;
 }
 
 //! ProjectAudioSettings::setAuxSoloMuteState

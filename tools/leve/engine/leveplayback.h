@@ -23,10 +23,12 @@
 
 namespace mu::engraving {
 class MasterScore;
+class Score;
 struct SettingsCompat;
 }
 
 namespace leve {
+class LeveAudioSettings;
 //! Makes the RPC channel and MuseScore's Playback. The page must have set Module.main_worker_rpcSend before.
 void playbackInit();
 bool playbackInited();
@@ -38,6 +40,14 @@ void playbackStart(double sampleRate, int samplesPerChannel);
 //! one, the mute and solo older files kept per channel (NotationProject::doLoad). The tracks get it when they
 //! are added to the audio engine, at the first "play".
 void playbackSetAudioSettings(const muse::ByteArray& json, const mu::engraving::SettingsCompat* compat);
+
+//! The open score's mixer, with each part's own mute and solo (item L7).
+LeveAudioSettings& playbackAudioSettings();
+
+//! The notation shown changed (PlaybackController::setNotation, item L7): a part's (its Excerpt as the key of its
+//! mute and solo in playbackAudioSettings, and its score) or the score's own (nullptr, nullptr). Its mute and solo
+//! are the ones that play and that the mixer shows; the cursor and the loop markers are on its pages.
+void playbackSetNotation(const void* part, const mu::engraving::Score* view);
 
 //! File > Export of an audio format (AbstractAudioWriter): the audio engine renders the score offline with its mixer
 //! and writes the file at `path` in its own file system, then sends its bytes on its port (PARITY_EXPORTED_AUDIO).

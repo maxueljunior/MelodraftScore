@@ -60,13 +60,42 @@ public:
     const muse::audio::AudioOutputParams& trackOutputParams(const mu::engraving::InstrumentTrackId& id) const;
     void setTrackOutputParams(const mu::engraving::InstrumentTrackId& id, const muse::audio::AudioOutputParams& params);
 
-    //! The score's (the master notation's) mute and solo of a track
+    //! The mute and solo of a track in the notation shown (PlaybackController's m_notation->soloMuteState()): the
+    //! score's (the master notation's, read and written with the rest of this file), or a part's (setCurrentNotation)
     const SoloMuteState& trackSoloMuteState(const mu::engraving::InstrumentTrackId& id) const;
     void setTrackSoloMuteState(const mu::engraving::InstrumentTrackId& id, const SoloMuteState& state);
+
+    //! Each part (an excerpt notation) keeps its own mute and solo (its NotationSoloMuteState), in its own file,
+    //! Excerpts/<name>/audiosettings.json (item L7). A part is known by a key: its Excerpt.
+    using PartKey = const void*;
+    //! The part has a mute and solo of its own from now on, empty at first (a part read from a file without one).
+    void addPart(PartKey part);
+    //! The part's mute and solo emptied, before the page gives back the one it kept (leve_part_mixer_restore).
+    void clearPart(PartKey part) { m_parts[part] = NotationSoloMute(); }
+    //! NotationSoloMuteState::read, of the part's file. False when it is empty (the part's stays as it was).
+    bool readPart(PartKey part, const muse::ByteArray& json);
+    //! NotationSoloMuteState::setTrackSoloMuteState on a part's (MasterNotation::initNotationSoloMuteState)
+    void setPartTrackSoloMuteState(PartKey part, const mu::engraving::InstrumentTrackId& id, const SoloMuteState& state);
+    //! NotationSoloMuteState::write, the part's file. Empty for a part that has none.
+    muse::ByteArray writePart(PartKey part) const;
+    //! The notation shown, whose mute and solo trackSoloMuteState gives: a part, or nullptr for the score.
+    void setCurrentNotation(PartKey part);
+    PartKey currentNotation() const { return m_currentPart; }
+    //! The parts' mute and solo of `other`, which the page kept when it opened another score (a new file read in
+    //! place of the old one keeps the parts it had).
+    void takePartsFrom(const LeveAudioSettings& other);
 
     const muse::String& activeSoundProfile() const { return m_activeSoundProfileName; }
 
 private:
+    //! A notation's mute and solo (NotationSoloMuteState): by track, and the tracks in the order they came (the
+    //! desktop's map is an unordered_map; here it is the file's order, then the order they came, as writeTrackIds).
+    struct NotationSoloMute {
+        std::map<mu::engraving::InstrumentTrackId, SoloMuteState> states;
+        std::vector<mu::engraving::InstrumentTrackId> order;
+        void set(const mu::engraving::InstrumentTrackId& id, const SoloMuteState& state);
+    };
+
     void noteTrack(const mu::engraving::InstrumentTrackId& id);
     std::vector<mu::engraving::InstrumentTrackId> writeTrackIds() const;
 
@@ -79,5 +108,7 @@ private:
     muse::String m_activeSoundProfileName;
     //! Each track that has something here, in the order it came
     std::vector<mu::engraving::InstrumentTrackId> m_trackOrder;
+    std::map<PartKey, NotationSoloMute> m_parts;
+    PartKey m_currentPart = nullptr;
 };
 }

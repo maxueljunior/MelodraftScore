@@ -23,6 +23,10 @@ import {
   type MixerState,
   type OpenedScore,
   type PageFont,
+  type PageSize,
+  type PartsKept,
+  type PartsState,
+  type ShownNotation,
   type PlayCommand,
   type PlayEvent,
   type PlayState,
@@ -260,7 +264,7 @@ function wantedFiles(file: string): string[] {
  *  the file's folder for the score's, and the main file by the file's name). */
 const SCORE_DIR = '/work/score';
 
-async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folder: WrittenFile[] = []): Promise<OpenedScore> {
+async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folder: WrittenFile[] = [], parts?: PartsKept): Promise<OpenedScore> {
   if (!engine) throw new Error('the engine has not started');
   close();
   const suffix = suffixOf(name);
@@ -295,16 +299,63 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
   if (status !== 1) throw new Error(`could not open ${name}`);
   // The mixer changed while the score was open before: it comes back in place of the file's.
   if (mixer) engine.ccall('leve_mixer_restore', null, ['string'], [mixer]);
-  const pageCount = engine.ccall('leve_page_count', 'number');
   const workTitle = text(engine.ccall('leve_meta_tag', 'number', ['string'], ['workTitle'])) ?? '';
-  opened = { file, pageCount, firstPage: null, workTitle };
-  if (pageCount === 0) return { pageCount, pageSizes: [], workTitle };
-  // Every page of a MuseScore score has the style's page size, so the first page gives them all,
-  // and it is the one the page asks for next.
-  opened.firstPage = pageJson(0);
-  const viewport = (JSON.parse(opened.firstPage) as DrawPage).a_viewport;
+  opened = { file, pageCount: 0, firstPage: null, workTitle };
+  const main = mainSizes();
+  // The parts as the page left them (item L7): opened and closed again in the same order, their mute and solo, and
+  // the one shown. A new score shows itself (a score from before version 4 opens with its parts' tabs open).
+  if (parts) {
+    for (const [op, arg] of parts.ops) {
+      if (op === 'open') engine.ccall('leve_parts_open', 'number', ['string'], [arg.join(',')]);
+      else if (op === 'close') engine.ccall('leve_part_close', 'number', ['number'], [arg]);
+      else engine.ccall('leve_view', 'number', ['number'], [arg]);
+    }
+    parts.mixer?.forEach((json, index) => json && engine!.ccall('leve_part_mixer_restore', null, ['number', 'string'], [index, json]));
+    engine.ccall('leve_view', 'number', ['number'], [parts.view]);
+  }
+  return { ...shown(), workTitle, mainSizes: main };
+}
+
+function partsState(): PartsState {
+  return JSON.parse(text(engine!.ccall('leve_parts', 'number')) ?? '{"view":-1,"excerpts":[],"dialog":[]}') as PartsState;
+}
+
+/** The size of each page drawn now. Every page of a MuseScore score has the style's page size, so the first page
+ *  gives them all. */
+function pageSizes(count: number, first: string): PageSize[] {
+  const viewport = (JSON.parse(first) as DrawPage).a_viewport;
   const size = { width: viewport[2] / 1000, height: viewport[3] / 1000 };
-  return { pageCount, pageSizes: Array.from({ length: pageCount }, () => ({ ...size })), workTitle };
+  return Array.from({ length: count }, () => ({ ...size }));
+}
+
+/** The score's own pages, whichever notation is shown. */
+function mainSizes(): PageSize[] {
+  const e = engine!;
+  e.ccall('leve_draw_main', null, ['number'], [1]);
+  try {
+    const count = e.ccall('leve_page_count', 'number');
+    return count ? pageSizes(count, pageJson(0)) : [];
+  } finally {
+    e.ccall('leve_draw_main', null, ['number'], [0]);
+  }
+}
+
+/** The pages of the notation shown, with the first one kept: it is the one the page asks for next. */
+function shown(): ShownNotation {
+  const pageCount = engine!.ccall('leve_page_count', 'number');
+  opened!.pageCount = pageCount;
+  opened!.firstPage = pageCount ? pageJson(0) : null;
+  return { pageCount, pageSizes: opened!.firstPage ? pageSizes(pageCount, opened!.firstPage) : [], parts: partsState() };
+}
+
+/** Runs `run` with the score's own pages drawn, whichever notation is shown (File > Export writes the main score). */
+function withMainPages<T>(run: () => T): T {
+  engine!.ccall('leve_draw_main', null, ['number'], [1]);
+  try {
+    return run();
+  } finally {
+    engine!.ccall('leve_draw_main', null, ['number'], [0]);
+  }
 }
 
 /** Everything under `dir` (files only), by their path below `under`. */
@@ -365,7 +416,6 @@ async function drawFiles(format: 'pdf' | 'svg', name: string, options: number[])
   if (!engine || !opened) throw new Error('no score is open');
   if (!manifest.fonts) throw new Error('the export of PDF and SVG is not built (tools/leve/setup.sh)');
   const e = engine;
-  const count = opened.pageCount;
   const workTitle = opened.workTitle;
   const [{ exportPages }, { HarfBuzz }] = await Promise.all([import('./exportPages'), import('./hb')]);
   const at = (path: string) => `${base}export/${path}?v=${manifest.fonts}`;
@@ -374,10 +424,13 @@ async function drawFiles(format: 'pdf' | 'svg', name: string, options: number[])
     harfBuzz = null;
     throw error;
   });
+  // The main score's pages, whichever notation is shown (the parts come with item L7b). Nothing else runs meanwhile:
+  // the worker answers one request at a time.
+  e.ccall('leve_draw_main', null, ['number'], [1]);
   const files = await exportPages(
     format,
     {
-      pageCount: count,
+      pageCount: e.ccall('leve_page_count', 'number'),
       page: (index) => JSON.parse(pageJson(index)) as DrawPage,
       svgPage: (index) => JSON.parse(text(e.ccall('leve_page_svg_json', 'number', ['number'], [index])) ?? 'null') as DrawPage,
       faceFile: (family, bold, italic, type) =>
@@ -389,14 +442,14 @@ async function drawFiles(format: 'pdf' | 'svg', name: string, options: number[])
     },
     hb,
     { name, title: workTitle, transparent: options[0] === 1, grayscale: options[1] === 1 },
-  );
+  ).finally(() => e.ccall('leve_draw_main', null, ['number'], [0]));
   return { result: { files }, transfer: files.map((file) => file.bytes.buffer) };
 }
 
-function drawPage(index: number): { result: DrawnPage; transfer: Transferable[] } {
+function drawPage(index: number, main = false): { result: DrawnPage; transfer: Transferable[] } {
   if (!engine || !opened) throw new Error('no score is open');
-  const json = index === 0 && opened.firstPage ? opened.firstPage : pageJson(index);
-  if (index === 0) opened.firstPage = null;
+  const json = main ? withMainPages(() => pageJson(index)) : index === 0 && opened.firstPage ? opened.firstPage : pageJson(index);
+  if (index === 0 && !main) opened.firstPage = null;
   const page = JSON.parse(json) as DrawPage;
   const fonts: PageFont[] = [];
   const transfer: Transferable[] = [];
@@ -583,6 +636,8 @@ function videoBegin(data: Extract<EngineRequest, { type: 'videoBegin' }>): Video
   );
   if (json === null) throw new Error('the score has no pages, or a video is being made');
   videoOn = true;
+  // The video is of the main score, whichever notation is shown (item L7b brings the parts)
+  engine.ccall('leve_draw_main', null, ['number'], [1]);
   // The first page kept from the opening is the score's, not the video's.
   opened.firstPage = null;
   return JSON.parse(json) as VideoPlan;
@@ -592,6 +647,9 @@ function videoEnd(): void {
   if (!videoOn) return;
   videoOn = false;
   engine?.ccall('leve_video_end', null);
+  engine?.ccall('leve_draw_main', null, ['number'], [0]);
+  // The view asks for its own first page again.
+  if (opened) opened.firstPage = null;
   const waiting = waitingPages;
   waitingPages = [];
   for (const request of waiting) queue = queue.then(() => handle(request));
@@ -649,15 +707,36 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: await init(data.base, data.log) });
         break;
       case 'open':
-        reply({ id: data.id, ok: true, result: await openScore(data.name, data.bytes, data.mixer, data.folder) });
+        reply({ id: data.id, ok: true, result: await openScore(data.name, data.bytes, data.mixer, data.folder, data.parts) });
         break;
       case 'page': {
         if (videoOn) {
           waitingPages.push(data);
           break;
         }
-        const { result, transfer } = drawPage(data.index);
+        const { result, transfer } = drawPage(data.index, data.main);
         reply({ id: data.id, ok: true, result }, transfer);
+        break;
+      }
+      case 'partsOpen':
+        if (!engine || !opened) throw new Error('no score is open');
+        if (engine.ccall('leve_parts_open', 'number', ['string'], [data.excerpts.join(',')]) !== 1) throw new Error('the score has no such part');
+        reply({ id: data.id, ok: true, result: shown() });
+        break;
+      case 'partClose':
+        if (!engine || !opened) throw new Error('no score is open');
+        engine.ccall('leve_part_close', 'number', ['number'], [data.excerpt]);
+        reply({ id: data.id, ok: true, result: shown() });
+        break;
+      case 'view':
+        if (!engine || !opened) throw new Error('no score is open');
+        if (engine.ccall('leve_view', 'number', ['number'], [data.excerpt]) !== 1) throw new Error('the score has no such part');
+        reply({ id: data.id, ok: true, result: shown() });
+        break;
+      case 'partsMixer': {
+        if (!engine || !opened) throw new Error('no score is open');
+        const e = engine;
+        reply({ id: data.id, ok: true, result: partsState().excerpts.map((_, index) => text(e.ccall('leve_part_mixer', 'number', ['number'], [index])) ?? '') });
         break;
       }
       case 'videoBegin':

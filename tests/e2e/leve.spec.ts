@@ -770,7 +770,7 @@ test.describe('light version', () => {
     await pick();
     await expect(page.locator('#score')).toHaveAttribute('data-pages', '1', { timeout: 60_000 });
     await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
-    await expect(page.getByRole('tab', { name: 'parts' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: 'parts', exact: true })).toHaveAttribute('aria-selected', 'true');
     expect(await page.evaluate(() => (window as unknown as { __asked: unknown[] }).__asked)).toEqual([
       { id: 'notavia-open', mode: 'read' },
       { id: 'notavia-open', mode: 'read' },
@@ -927,7 +927,7 @@ test.describe('light version', () => {
     ]);
     await setName('__folderName', 'parts');
     await page.keyboard.press('Control+o');
-    await expect(page.getByRole('tab', { name: 'parts' })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
+    await expect(page.getByRole('tab', { name: 'parts', exact: true })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
     expect((await asked())[1]).toEqual({ kind: 'folder', id: 'notavia-open', mode: 'read', startIn: 'parts.mscx' });
   });
 
@@ -1182,6 +1182,88 @@ test.describe('light version', () => {
     // The tab of the first score keeps its changed mixer while the engine has the other open.
     await page.getByRole('tab', { name: 'real-hide-off' }).click();
     await expect(panel.getByRole('slider', { name: 'Flute Volume' })).toHaveAttribute('aria-valuetext', '−58,0 dB');
+    await context.close();
+  });
+
+  // Item L7: File > Parts opens a part in a tab after its score's; on it the pages are the part's, and the mixer
+  // (and so what plays) has the part's own mute and solo, from Excerpts/<name>/audiosettings.json.
+  test('File > Parts: a part opens in its own tab, with its pages and its own mute and solo', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    // The desktop saved this score with both parts open (their <open>): their tabs come with it, after the score's.
+    await openShort(page, 'tests/fixtures/folders/real/parts-from-folder.mscz');
+    const scoreTab = page.getByRole('tab', { name: 'parts-from-folder', exact: true });
+    const fluteTab = page.getByRole('tab', { name: 'Flute (parte de parts-from-folder)' });
+    const pianoTab = page.getByRole('tab', { name: 'Piano (parte de parts-from-folder)' });
+    await expect(page.locator('[role="tab"]')).toHaveText(['parts-from-folder', 'Flute', 'Piano']);
+    await expect(scoreTab).toHaveAttribute('aria-selected', 'true');
+    // The score's own page: Flute and Piano on it.
+    const inkScore = await inkOf(page, 0);
+
+    // A part's tab: its page drawn, with less on it than the score's.
+    await pianoTab.click();
+    await expect(pianoTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#score-title')).toHaveText('Piano (parte de parts-from-folder)');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+    expect(await inkOf(page, 0)).toBeLessThan(inkScore);
+
+    // The mixer on the part: the Flute muted, as the part's own file says; the Piano plays.
+    await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
+    const panel = page.getByRole('complementary', { name: 'Mixer' });
+    await expect(panel.getByRole('button', { name: 'Flute Mudo' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(panel.getByRole('button', { name: 'Piano Mudo' })).toHaveAttribute('aria-pressed', 'false');
+    // On the score: its own mute and solo (both play).
+    await scoreTab.click();
+    await expect(panel.getByRole('button', { name: 'Flute Mudo' })).toHaveAttribute('aria-pressed', 'false');
+    // A solo on the part goes to the part only.
+    await pianoTab.click();
+    await panel.getByRole('button', { name: 'Piano Solo' }).click();
+    await expect(panel.getByRole('button', { name: 'Piano Solo' })).toHaveAttribute('aria-pressed', 'true');
+    await scoreTab.click();
+    await expect(panel.getByRole('button', { name: 'Piano Solo' })).toHaveAttribute('aria-pressed', 'false');
+
+    // The part's tab closed: the tab before it shows (NotationSwitchListModel::closeNotation).
+    await pianoTab.click();
+    await page.getByRole('button', { name: 'Fechar a parte Piano' }).click();
+    await expect(pianoTab).toHaveCount(0);
+    await expect(fluteTab).toHaveAttribute('aria-selected', 'true');
+
+    // File > Parts: the parts in MuseScore's order, the Flute open; Piano opened again, at the end.
+    await page.getByRole('button', { name: 'Partes…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Partes' });
+    await expect(dialog.locator('.dlg-check b')).toHaveText(['Flute', 'Piano']);
+    await expect(dialog.locator('.dlg-check').first()).toContainText('aberta');
+    await expect(dialog.getByRole('button', { name: 'Abrir selecionada' })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Criar nova parte' })).toHaveAttribute('aria-disabled', 'true');
+    await dialog.getByRole('checkbox', { name: /Piano/ }).check();
+    await dialog.getByRole('button', { name: 'Abrir selecionada' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(pianoTab).toHaveAttribute('aria-selected', 'true');
+    // Its solo stayed with it.
+    await expect(panel.getByRole('button', { name: 'Piano Solo' })).toHaveAttribute('aria-pressed', 'true');
+
+    // Another score in between: the parts' tabs and the solo stay.
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('triumph', { timeout: 60_000 });
+    await pianoTab.click();
+    await expect(pianoTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('[role="tab"]')).toHaveText(['parts-from-folder', 'Flute', 'Piano', 'triumph']);
+    await expect(panel.getByRole('button', { name: 'Piano Solo' })).toHaveAttribute('aria-pressed', 'true');
+    // Saved: the solo in the part's own file only.
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const saved = unzipSync(readFileSync(await download.path()));
+    const piano = JSON.parse(strFromU8(saved['Excerpts/1_Piano/audiosettings.json']));
+    expect(piano.tracks.find((t: { instrumentId: string }) => t.instrumentId === 'piano').soloMuteState).toEqual({ mute: false, solo: true });
+    const flute = JSON.parse(strFromU8(saved['Excerpts/0_Flute/audiosettings.json']));
+    expect(flute.tracks.every((t: { soloMuteState: { solo: boolean } }) => !t.soloMuteState.solo)).toBe(true);
+    const main = JSON.parse(strFromU8(saved['audiosettings.json']));
+    expect(main.tracks.every((t: { soloMuteState?: { solo: boolean } }) => !t.soloMuteState?.solo)).toBe(true);
     await context.close();
   });
 

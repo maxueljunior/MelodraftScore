@@ -367,6 +367,17 @@ input {
 .tab[data-current] [role='tab'] {
   font-weight: 800;
 }
+/* A part's tab (item L7): after its score's, with the page mark before its name, a step lighter */
+.tab.part [role='tab'] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 8px;
+  font-weight: 500;
+}
+.tab.part[data-current] [role='tab'] {
+  font-weight: 750;
+}
 .tab .b {
   min-width: 24px;
   height: 24px;
@@ -1230,6 +1241,66 @@ body.mnemonics .menubar u {
 #ask-dlg .dlg-text {
   margin: 0;
   color: var(--ink);
+}
+/* File > Parts (item L7): the parts in a list of checkboxes under the Name header, with Create new part beside it */
+#parts-dlg {
+  width: min(560px, calc(100vw - 32px));
+}
+#parts-dlg .dlg-lead {
+  margin: 0 0 18px;
+  color: var(--ink);
+}
+#parts-dlg .dlg-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--rule);
+}
+#parts-dlg .dlg-sec-head h3 {
+  margin: 0;
+  padding: 8px 0;
+  border: 0;
+}
+#parts-dlg .b.link[aria-disabled='true'] {
+  color: var(--ink-soft);
+  cursor: default;
+}
+#parts-dlg .dlg-check span {
+  align-items: center;
+}
+#parts-dlg .dlg-check .i {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+#parts-dlg .dlg-check b {
+  font-weight: 700;
+}
+/* A part not made yet: the box off, as every switched-off control; its name and why stay readable */
+#parts-dlg .dlg-check[aria-disabled='true'] {
+  opacity: 1;
+  cursor: default;
+}
+#parts-dlg .dlg-check[aria-disabled='true'] input {
+  opacity: 0.4;
+}
+#parts-dlg .dlg-check {
+  padding: 4px 0;
+}
+#parts-dlg .dlg-check[aria-disabled='true'] b {
+  color: var(--ink-soft);
+}
+#parts-dlg .dlg-check small {
+  flex-basis: 100%;
+  padding-left: 24px;
+}
+#parts-dlg .dlg-text:empty {
+  display: none;
+}
+.dlg-foot .dlg-left {
+  margin-right: auto;
 }
 .dlg-foot {
   display: flex;
