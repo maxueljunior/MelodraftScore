@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -462,3 +462,21 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - Uma forma sem preenchimento nem traço (a moldura "Nenhuma" de um texto) fica no SVG, como no app (`fill="none"`); a tela e a impressão continuam a pulá-la. O `fill-rule` sai também nas formas sem preenchimento, como no Qt.
 - A segunda passagem do `SvgWriter` (cor nas notas de certos tempos) só existe na linha de comando do app (`BEATS_COLORS`); ficou de fora.
 - O motor foi compilado no Docker (`parity-wasm:1`) com o volume `leve-cache` em `/lf/.cache/leve` e uma cópia do repositório com fim de linha LF em `/lf` (como os builds anteriores; com CRLF o hash dos patches muda e tudo recompila), e o Node 22 só para o `split-engine.mjs`.
+
+## L6k. Abrir pelo seletor de arquivos do navegador (2026-11-18)
+
+**Pronto.** No Chrome e no Edge, Abrir (botão, Ctrl+O, Arquivo > Abrir) usa o `showOpenFilePicker`, com os tipos do diálogo Abrir do MuseScore (`selectScoreOpeningFile`: "Todos os arquivos suportados" primeiro, os nomes da tradução, sem "Todos os arquivos", só os formatos que o motor abre), começando em Documentos ou onde a última partitura foi aberta. Salvar de um `.mscz` aberto assim grava nele, sem perguntar; Salvar como começa ao lado dele; o seletor de pastas de um `.mscx` começa onde ele está (`startIn`) e confere com `resolve` que o arquivo está na pasta, como o protótipo. A lista de recentes guarda o arquivo (o handle, no IndexedDB): Salvar de um recente também grava no lugar, pedindo ao navegador licença para gravar. Nos outros navegadores, e para soltar um arquivo, fica o `<input type=file>`.
+
+**Comparado.** Com o código do MuseScore 4.7.6 (`ProjectActionsController::saveProject`, `NotationProject::load`) e o do protótipo (`site/index.html`: `pickScore`, `openScoreFolderOf`); os diálogos de verdade do navegador não, só simulados com o armazenamento privado da página. Teste de navegador novo: os tipos e as opções do diálogo, Salvar grava no arquivo aberto (e de novo depois de reabrir pelos recentes), Salvar como começa nele, um arquivo mudado no aparelho e uma partitura da versão 3 perguntam onde, e o `.mscx` com `startIn` e uma pasta que só tem uma cópia dele recusada. Teste de lógica novo para a versão do arquivo (`tests/unit/leveScoreVersion.test.ts`). Os quatro testes que abrem pelo seletor do Playwright usam agora o `<input>` (o Playwright não pega o `showOpenFilePicker`).
+
+**Medido.** JavaScript principal com Brotli 21 953 para 22 624 bytes (+0,7 KB), `saving` 5 706 para 6 268 (+0,6 KB, baixado à parte), `folders` +0,05 KB. Com `triumph`: 5,40 MB baixados e 201 MB depois da coleta, como antes (202 no L6f). O motor não mudou.
+
+**Decisões.**
+- Salvar grava no arquivo aberto só para um `.mscz` da versão 4 ou mais nova. Uma partitura das versões 1 a 3 (e um `.mscz~`) o desktop trata como importada e pergunta onde (`treatAsImported` em `NotationProject::load`); a página lê a versão do próprio arquivo (`leve/src/scoreVersion.ts`: a tag raiz do `.mscx`, de dentro do zip com o `DecompressionStream`), sem mudar o motor. Vale também para a pasta `.mscx` aberta (L6e), que agora pergunta onde se for de antes da versão 4. `.mscs` e as importações continuam perguntando, como antes.
+- Antes de gravar no arquivo aberto, a página confere que ele não mudou no aparelho (tamanho e data) desde que foi aberto: um recente abre da cópia que a lista guardou, e gravar por cima de um arquivo mais novo o perderia. Mudado ou sumido, Salvar pergunta onde, começando nele. A lista guarda a data que o arquivo ficou depois de salvo, para a conferência valer depois.
+- Licença de gravar recusada pelo navegador: Salvar não grava e diz que o navegador não deixou ("o navegador não deixou a página gravar no arquivo…"), como já faz com a pasta.
+- Abrir o recente não pede nada ao navegador (abre da cópia, como antes); só o Salvar pede a licença. Assim reabrir não ganha uma pergunta nova.
+- O desktop faz uma cópia de segurança (`.mscz~`) ao lado do arquivo antes de salvar; daqui não dá, porque o navegador dá o arquivo, não a pasta dele. Fica de fora.
+- Salvar como uma pasta: o seletor de pastas começa onde o arquivo vazio do diálogo foi criado, e esse arquivo é apagado depois (antes, antes de perguntar), como o protótipo.
+- Se o navegador recusa o diálogo de abrir (sem um clique, por exemplo), a página usa o `<input>`.
+- Item novo: L6m (o Exportar começar ao lado da partitura).

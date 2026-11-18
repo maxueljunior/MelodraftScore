@@ -1,0 +1,30 @@
+// The light version's reading of a score file's format version (leve/src/scoreVersion.ts, item L6k of docs/LEVE.md):
+// File > Save writes into the .mscz opened only for a score of MuseScore 4, as the desktop app does.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { mscVersionOf } from '../../leve/src/scoreVersion';
+
+const withVersion = (file: string, version: string, level: 0 | 6 = 6) => {
+  const entries = unzipSync(readFileSync(file));
+  const main = Object.keys(entries).find((name) => !name.includes('/') && name.endsWith('.mscx'))!;
+  entries[main] = strToU8(strFromU8(entries[main]).replace('<museScore version="4.70">', `<museScore version="${version}">`));
+  return zipSync(entries, { level });
+};
+
+describe('mscVersionOf', () => {
+  it('reads the version of a .mscz the desktop app saved, from its .mscx', async () => {
+    expect(await mscVersionOf(readFileSync('tests/fixtures/canvas/triumph.mscz'), 'triumph.mscz')).toBe(470);
+  });
+
+  it('reads an older version, compressed or stored, as MuseScore does (major × 100 + minor)', async () => {
+    expect(await mscVersionOf(withVersion('tests/fixtures/playback/repeats.mscz', '3.02'), 'old.mscz')).toBe(302);
+    expect(await mscVersionOf(withVersion('tests/fixtures/playback/repeats.mscz', '2.06', 0), 'old.MSCZ')).toBe(206);
+  });
+
+  it('reads an .mscx itself, and gives 0 for what is not a score', async () => {
+    expect(await mscVersionOf(readFileSync('tests/fixtures/folders/parts/parts.mscx'), 'parts.mscx')).toBe(470);
+    expect(await mscVersionOf(new TextEncoder().encode('not a score'), 'x.mscz')).toBe(0);
+    expect(await mscVersionOf(zipSync({ 'Excerpts/a/a.mscx': strToU8('<museScore version="4.70">') }), 'x.mscz')).toBe(0);
+  });
+});

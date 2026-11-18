@@ -5,14 +5,23 @@
 import { button, makeDialog } from './dialog';
 import { lang, t } from './i18n';
 import { VIDEO_RESOLUTIONS, type AudioFormat, type VideoOptions, type VideoResolution, type WriteFormat, type WrittenFile } from './protocol';
+import { mscVersionOf } from './scoreVersion';
+
+export { mscVersionOf };
 
 interface PickerType {
   description: string;
   accept: Record<string, string[]>;
 }
 interface Pickers {
-  showSaveFilePicker?(options: { suggestedName?: string; id?: string; types?: PickerType[]; excludeAcceptAllOption?: boolean }): Promise<FileSystemFileHandle>;
-  showDirectoryPicker?(options: { id?: string; mode?: 'read' | 'readwrite' }): Promise<FileSystemDirectoryHandle>;
+  showSaveFilePicker?(options: {
+    suggestedName?: string;
+    id?: string;
+    startIn?: FileSystemHandle;
+    types?: PickerType[];
+    excludeAcceptAllOption?: boolean;
+  }): Promise<FileSystemFileHandle>;
+  showDirectoryPicker?(options: { id?: string; mode?: 'read' | 'readwrite'; startIn?: FileSystemHandle }): Promise<FileSystemDirectoryHandle>;
 }
 const pickers = window as unknown as Pickers;
 
@@ -31,13 +40,16 @@ export interface FileKind {
 export type Picked = { handle: FileSystemFileHandle } | 'cancel' | 'download';
 
 /** Asks where to save, in the browser's save dialog. "download" when the browser has no such dialog or refuses it
- *  (for instance when the click that asked for it is too long ago). */
-export async function pickFile(suggestedName: string, kinds: FileKind[], id: string): Promise<Picked> {
+ *  (for instance when the click that asked for it is too long ago). It starts next to `startIn` when the page has
+ *  the score's file (the desktop's dialog starts next to the score: defaultSavingFilePath), else where the last file
+ *  of this `id` was saved. */
+export async function pickFile(suggestedName: string, kinds: FileKind[], id: string, startIn?: FileSystemHandle): Promise<Picked> {
   if (!canPickFile()) return 'download';
   try {
     const handle = await pickers.showSaveFilePicker!({
       suggestedName,
       id,
+      ...(startIn ? { startIn } : {}),
       excludeAcceptAllOption: true,
       types: kinds.map((kind) => ({ description: kind.description, accept: { [kind.mime]: [`.${kind.suffix}`] } })),
     });
@@ -69,8 +81,8 @@ export function download(name: string, bytes: Uint8Array, mime: string): void {
 
 /** Asks for a folder. The browser wants a click for it; when the one that started the save is used up, a small
  *  dialog asks for another. null when the user cancels. */
-export async function pickFolder(question: string): Promise<FileSystemDirectoryHandle | null> {
-  const ask = () => pickers.showDirectoryPicker!({ id: 'notavia-save', mode: 'readwrite' });
+export async function pickFolder(question: string, startIn?: FileSystemHandle): Promise<FileSystemDirectoryHandle | null> {
+  const ask = () => pickers.showDirectoryPicker!({ id: 'notavia-save', mode: 'readwrite', ...(startIn ? { startIn } : {}) });
   try {
     return await ask();
   } catch (error) {
@@ -124,10 +136,11 @@ export async function writeIntoFolder(folder: FileSystemDirectoryHandle, files: 
   }
 }
 
-/** Asks the browser to let the page write in a folder it was given to read (the folder of a score opened from
- *  one). It asks the user, during the key press or click that saves. */
-export async function allowWriting(folder: FileSystemDirectoryHandle): Promise<boolean> {
-  const handle = folder as unknown as {
+/** Asks the browser to let the page write in a folder or a file it was given to read (the folder of a score opened
+ *  from one, a file opened with the browser's open dialog or from the recent list). It asks the user, during the key
+ *  press or click that saves. */
+export async function allowWriting(target: FileSystemHandle): Promise<boolean> {
+  const handle = target as unknown as {
     queryPermission?(o: { mode: 'readwrite' }): Promise<PermissionState>;
     requestPermission?(o: { mode: 'readwrite' }): Promise<PermissionState>;
   };
@@ -135,6 +148,28 @@ export async function allowWriting(folder: FileSystemDirectoryHandle): Promise<b
   if ((await handle.queryPermission?.({ mode: 'readwrite' })) === 'granted') return true;
   return (await handle.requestPermission({ mode: 'readwrite' })) === 'granted';
 }
+
+/** The score's file as it was opened (with the browser's open dialog, or from the recent list, which keeps it). */
+export interface OpenedFile {
+  handle: FileSystemFileHandle;
+  size: number;
+  modified: number;
+}
+
+/** Whether File > Save of a score opened from a .mscz writes into that file, as the desktop app does
+ *  (ProjectActionsController::saveProject: an existing project is saved where it is). Not a score saved before
+ *  MuseScore 4, which the desktop treats as imported and asks where (NotationProject::load), nor a file changed or
+ *  gone on the device since it was opened: a recent score opens from the copy the list kept, and writing over a
+ *  newer file would lose it. The browser is asked for leave to write; a refusal is an error. */
+export async function savesInPlace(opened: OpenedFile, bytes: ArrayBuffer, name: string): Promise<boolean> {
+  if ((await mscVersionOf(new Uint8Array(bytes), name)) < 400) return false;
+  if (!(await allowWriting(opened.handle))) throw new Error(t('fileRefused', opened.handle.name));
+  const now = await opened.handle.getFile().catch(() => null);
+  return Boolean(now && now.size === opened.size && now.lastModified === opened.modified);
+}
+
+/** When a file was last changed on the device, after the page wrote it (what the recent list keeps). */
+export const changedAt = async (handle: FileSystemFileHandle): Promise<number> => (await handle.getFile().catch(() => null))?.lastModified ?? Date.now();
 
 // --- File > Export
 

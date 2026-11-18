@@ -24,7 +24,7 @@ import {
   type WriteFormat,
   type WrittenFile,
 } from './protocol';
-import type { FileKind } from './saving';
+import type { FileKind, OpenedFile } from './saving';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 
@@ -136,6 +136,9 @@ interface OpenScore {
    *  browser downloads). */
   handle?: FileSystemFileHandle;
   folder?: { dir: FileSystemDirectoryHandle; name: string };
+  /** The file the score was opened from, when the browser gave it (its open dialog, or the recent list; item L6k):
+   *  File > Save of a .mscz writes into it, and the save dialogs start next to it. Gone after a save elsewhere. */
+  opened?: OpenedFile;
   /** An .mscx opened from its folder: the folder's other files, which open with it again (item L6e). */
   folderFiles?: WrittenFile[];
   sizes: PageSize[];
@@ -192,8 +195,8 @@ interface FromFolder {
 
 /** Opens a file: from the device, a drop, or the recent list. An .mscx picked on the device is the main file of an
  *  uncompressed score folder, and the page asks for that folder too (item L6e); one from the recent list comes with
- *  the folder's files the list kept. */
-async function openFile(file: Blob, name: string, id: string, modified: number, from?: FromFolder): Promise<void> {
+ *  the folder's files the list kept. `handle`: the file on the device, from the browser's open dialog or the list. */
+async function openFile(file: Blob, name: string, id: string, modified: number, from?: FromFolder, handle?: FileSystemFileHandle): Promise<void> {
   const suffix = suffixOf(name);
   if (!OPEN_SUFFIXES.includes(suffix)) {
     const format = NOT_YET_FORMATS[suffix];
@@ -213,7 +216,7 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     const { askFolder, canOpenFolder } = await import('./folders');
     if (canOpenFolder()) {
       setStatus(t('opening', name));
-      const got = await askFolder(file);
+      const got = await askFolder(file, handle);
       if ('reason' in got) {
         const text = got.reason === 'cancel' ? t('needsFolder', name) : t('notInFolder', name, got.folderName);
         setStatus(text);
@@ -242,6 +245,7 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
       bytesName: name,
       folder: from?.dir ? { dir: from.dir, name: titleOf(name) } : undefined,
       folderFiles: from?.files,
+      opened: handle ? { handle, size: file.size, modified } : undefined,
       sizes: opened.pageSizes,
       workTitle: opened.workTitle,
       zoom: firstZoom(opened.pageSizes[0]),
@@ -276,6 +280,7 @@ async function putRecentFrom(score: OpenScore, file: Blob, modified: number): Pr
     file,
     folder: score.folderFiles?.map((other) => ({ path: other.path, file: new Blob([other.bytes.slice()]) })),
     dir: score.folderFiles ? score.folder?.dir : undefined,
+    handle: score.folderFiles ? undefined : (score.handle ?? score.opened?.handle),
     thumb: old?.thumb,
   });
   if (old?.thumb) score.thumbDone = true;
@@ -562,9 +567,11 @@ const saveKinds = (canPickFolder: () => boolean): FileKind[] => [
 ];
 
 /** After File > Save or Save as, the score is the saved file, as in the desktop app: its name, and what opens again
- *  when its tab comes back. */
-function keep(score: OpenScore, name: string, bytes: Uint8Array, bytesName = name): void {
+ *  when its tab comes back. `modified`: when the saved file was last changed on the device, if the page knows. */
+function keep(score: OpenScore, name: string, bytes: Uint8Array, bytesName = name, modified = Date.now()): void {
   score.name = name;
+  // Saved somewhere: Save writes there now (score.handle or score.folder), no longer into the file opened.
+  score.opened = undefined;
   score.title = titleOf(name);
   score.bytes = bytes.slice().buffer;
   score.bytesName = bytesName;
@@ -574,7 +581,7 @@ function keep(score: OpenScore, name: string, bytes: Uint8Array, bytesName = nam
   score.mixerChanged = false;
   renderTabs();
   if (score === current) showTitle(score);
-  if (bytesName === name) void putRecentFrom(score, new Blob([bytes.slice()]), Date.now());
+  if (bytesName === name) void putRecentFrom(score, new Blob([bytes.slice()]), modified);
 }
 
 /** Writes the score as an uncompressed folder: a new one in `where.parent` (Save as), or into the score's own folder
@@ -607,27 +614,32 @@ async function saveFolder(
 
 let saving = false;
 /** File > Save, Save as and Save a copy (ProjectActionsController::saveProject). Save writes again where the score
- *  was saved; a score not saved yet here, or imported from another format, asks where, as the desktop does. */
+ *  was saved, or into the .mscz (or the folder) it was opened from; a score not saved yet here, imported from another
+ *  format or saved before MuseScore 4, asks where, as the desktop does. */
 async function save(mode: 'save' | 'as' | 'copy'): Promise<void> {
   const score = current;
   if (!score || saving) return;
   saving = true;
   try {
-    const { canPickFolder, download, pickFile, pickFolder, writeFile } = await loadSaving();
-    if (mode === 'save' && score.folder) {
+    const { canPickFolder, changedAt, download, mscVersionOf, pickFile, pickFolder, savesInPlace, writeFile } = await loadSaving();
+    if (mode === 'save' && score.folder && (await mscVersionOf(new Uint8Array(score.bytes), score.bytesName)) >= 400) {
       await saveFolder(score, { dir: score.folder.dir }, score.folder.name, false);
       return;
+    }
+    if (mode === 'save' && !score.handle && !score.folder && score.opened && suffixOf(score.bytesName) === 'mscz') {
+      if (await savesInPlace(score.opened, score.bytes, score.bytesName)) score.handle = score.opened.handle;
     }
     if (mode === 'save' && score.handle) {
       setStatus(t('saving', score.handle.name));
       const [file] = await writeScore('mscz', score.title);
       await writeFile(score.handle, file.bytes);
-      keep(score, score.handle.name, file.bytes);
+      keep(score, score.handle.name, file.bytes, score.handle.name, await changedAt(score.handle));
       tell(t('saved', score.handle.name));
       return;
     }
     const base = mode === 'copy' ? `${score.title} - ${t('copySuffix')}` : score.title;
-    const picked = await pickFile(`${base}.mscz`, saveKinds(canPickFolder), 'notavia-save');
+    const near = score.handle ?? score.opened?.handle;
+    const picked = await pickFile(`${base}.mscz`, saveKinds(canPickFolder), 'notavia-save', near);
     if (picked === 'cancel') return;
     if (picked === 'download') {
       const [file] = await writeScore('mscz', base);
@@ -639,10 +651,11 @@ async function save(mode: 'save' | 'as' | 'copy'): Promise<void> {
     const chosen = picked.handle.name;
     if (/\.mscx$/i.test(chosen)) {
       // The uncompressed folder: the save dialog made an empty file of that name, which goes; the score is written
-      // in a folder of that name, as the desktop app does, in a folder the user picks.
-      await (picked.handle as unknown as { remove?(): Promise<void> }).remove?.().catch(() => {});
+      // in a folder of that name, as the desktop app does, in a folder the user picks (starting where that file
+      // was, as the prototype does; the file goes after, since the browser cannot start next to a removed one).
       const name = titleOf(chosen);
-      const parent = await pickFolder(t('chooseFolderAsk', name));
+      const parent = await pickFolder(t('chooseFolderAsk', name), picked.handle);
+      await (picked.handle as unknown as { remove?(): Promise<void> }).remove?.().catch(() => {});
       if (parent) await saveFolder(score, { parent }, name, mode === 'copy');
       return;
     }
@@ -652,7 +665,7 @@ async function save(mode: 'save' | 'as' | 'copy'): Promise<void> {
     if (mode !== 'copy') {
       score.handle = picked.handle;
       score.folder = undefined;
-      keep(score, chosen, file.bytes);
+      keep(score, chosen, file.bytes, chosen, await changedAt(picked.handle));
     }
     tell(t('saved', chosen));
   } catch (error) {
@@ -1000,7 +1013,7 @@ async function openRecent(id: string): Promise<void> {
           dir: entry.dir,
         }
       : undefined;
-  await openFile(entry.file, entry.name, entry.id, entry.modified, from);
+  await openFile(entry.file, entry.name, entry.id, entry.modified, from, entry.handle);
 }
 
 $('#search').addEventListener('input', () => void renderRecent());
@@ -1015,8 +1028,58 @@ for (const button of $$<HTMLButtonElement>('[data-home-page]')) {
 
 // --- Opening: the button, Ctrl+O, drag and drop
 
-const pickFile = () => fileInput.click();
-$('#open').addEventListener('click', pickFile);
+/** The file types of MuseScore's Open dialog (ProjectActionsController::selectScoreOpeningFile), in its order and
+ *  with its names, of the formats the engine opens; like it, no "All files". A browser takes no "~" in a suffix, so
+ *  a backup (.mscz~) opens by a drop, or from the file input. */
+const OPEN_TYPES: [Parameters<typeof t>[0], string[]][] = [
+  ['openMuseScore', ['mscz']],
+  ['openMusicXml', ['mxl', 'musicxml', 'xml']],
+  ['openGuitarPro', ['gtp', 'gp3', 'gp4', 'gp5', 'gpx', 'gp']],
+  ['openPowerTab', ['ptb']],
+  ['openMei', ['mei']],
+  ['openTablEdit', ['tef']],
+  ['openFolders', ['mscx']],
+  ['openDeveloper', ['mscs']],
+];
+interface OpenPicker {
+  showOpenFilePicker?(options: {
+    id?: string;
+    startIn?: string;
+    types?: { description: string; accept: Record<string, string[]> }[];
+    excludeAcceptAllOption?: boolean;
+  }): Promise<FileSystemFileHandle[]>;
+}
+const openPicker = window as unknown as OpenPicker;
+
+/** File > Open, the button and Ctrl+O. In Chrome and Edge the browser's open dialog, as in the prototype, which gives
+ *  the page the file itself (item L6k): Save writes into it, and the folder of an .mscx is asked for starting
+ *  there. It starts where the last score was opened (the id), or in Documents, as the desktop starts in its Scores
+ *  folder. Elsewhere (Firefox, Safari, a phone) the page's file input. */
+async function pickFile(): Promise<void> {
+  if (typeof openPicker.showOpenFilePicker !== 'function') {
+    fileInput.click();
+    return;
+  }
+  let handle: FileSystemFileHandle;
+  try {
+    const types: typeof OPEN_TYPES = [['openAllTypes', OPEN_TYPES.flatMap(([, suffixes]) => suffixes)], ...OPEN_TYPES];
+    [handle] = await openPicker.showOpenFilePicker({
+      id: 'notavia-open',
+      startIn: 'documents',
+      excludeAcceptAllOption: true,
+      types: types.map(([key, suffixes]) => ({ description: t(key), accept: { 'application/octet-stream': suffixes.map((suffix) => `.${suffix}`) } })),
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return;
+    // Refused (no click to answer, for instance): the file input, as in the other browsers.
+    console.warn('the open dialog was refused, using the file input:', error);
+    fileInput.click();
+    return;
+  }
+  const file = await handle.getFile();
+  await openFile(file, file.name, recentId(file), file.lastModified, undefined, handle);
+}
+$('#open').addEventListener('click', () => void pickFile());
 fileInput.addEventListener('change', () => {
   const file = fileInput.files?.[0];
   if (file) void openFile(file, file.name, recentId(file), file.lastModified);
@@ -1350,7 +1413,7 @@ const whilePlaying = {
 const panelCommand = (name: string): Command => ({ ...needsScore, run: () => togglePanel(name, true), checked: () => panel === name });
 const barCommand = (flag: string): Command => ({ ...needsScore, run: () => app.classList.toggle(flag), checked: () => !app.classList.contains(flag) });
 const COMMANDS: Record<string, Command> = {
-  'file-open': { run: pickFile },
+  'file-open': { run: () => void pickFile() },
   'file-close': { run: () => closeScore(), enabled: () => !!current, why: () => t('noScoreOpen') },
   'file-save': { ...needsScore, run: () => void save('save') },
   'file-save-as': { ...needsScore, run: () => void save('as') },

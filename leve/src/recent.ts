@@ -14,6 +14,9 @@ export interface Recent {
    *  the folder), and the folder itself, where Save writes back, when the browser gave one. */
   folder?: { path: string; file: Blob }[];
   dir?: FileSystemDirectoryHandle;
+  /** The file on the device, when the browser gave one (its open or save dialog, item L6k): File > Save of the score
+   *  opened again from the list writes there. `modified` is then that file's last change, as the page left it. */
+  handle?: FileSystemFileHandle;
   /** A small picture of the first page. */
   thumb?: Blob;
 }

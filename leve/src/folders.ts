@@ -16,7 +16,7 @@ const FOLDER_DIRS = ['META-INF', 'Thumbnails', 'Pictures', 'Excerpts'];
 const wanted = (path: string) => FOLDER_FILES.includes(path) || FOLDER_DIRS.some((dir) => path.startsWith(`${dir}/`));
 
 interface DirPicker {
-  showDirectoryPicker?(options: { id?: string; mode?: 'read' | 'readwrite' }): Promise<FileSystemDirectoryHandle>;
+  showDirectoryPicker?(options: { id?: string; mode?: 'read' | 'readwrite'; startIn?: FileSystemHandle }): Promise<FileSystemDirectoryHandle>;
 }
 const picker = window as unknown as DirPicker;
 type Entries = { entries(): AsyncIterable<[string, FileSystemHandle]> };
@@ -53,8 +53,10 @@ async function sameFile(a: File, b: File): Promise<boolean> {
   return x.every((byte, i) => byte === y[i]);
 }
 
-/** Reads a score folder from the folder picker's answer. */
-export async function readFolder(dir: FileSystemDirectoryHandle, chosen: File): Promise<ScoreFolder | NoFolder> {
+/** Reads a score folder from the folder picker's answer. With the file's handle (the browser's open dialog, item
+ *  L6k), the file must be right in the folder, as the prototype checks (resolve); without it, the file of the same
+ *  name in the folder must have the same bytes. */
+export async function readFolder(dir: FileSystemDirectoryHandle, chosen: File, handle?: FileSystemFileHandle): Promise<ScoreFolder | NoFolder> {
   const notIn: NoFolder = { reason: 'notInFolder', folderName: dir.name };
   let main: File;
   try {
@@ -62,7 +64,12 @@ export async function readFolder(dir: FileSystemDirectoryHandle, chosen: File): 
   } catch {
     return notIn;
   }
-  if (!(await sameFile(main, chosen))) return notIn;
+  if (handle) {
+    const where = await (dir as unknown as { resolve(h: FileSystemHandle): Promise<string[] | null> }).resolve(handle).catch(() => null);
+    if (where?.length !== 1) return notIn;
+  } else if (!(await sameFile(main, chosen))) {
+    return notIn;
+  }
   const files: WrittenFile[] = [];
   for (const name of FOLDER_FILES) {
     try {
@@ -147,11 +154,13 @@ function inAClick<T>(question: string, ask: () => Promise<T | null>): Promise<T 
   });
 }
 
-/** Asks for the folder of an .mscx the user picked, and reads from it what MuseScore reads. */
-export async function askFolder(chosen: File): Promise<ScoreFolder | NoFolder> {
+/** Asks for the folder of an .mscx the user picked, and reads from it what MuseScore reads. With the file's handle
+ *  (the browser's open dialog), the folder picker starts where the file is, as in the prototype (startIn); without
+ *  it, where the last folder was picked (the id). */
+export async function askFolder(chosen: File, handle?: FileSystemFileHandle): Promise<ScoreFolder | NoFolder> {
   const question = t('openFolderAsk', chosen.name, chosen.name.replace(/\.mscx$/i, ''));
   if (typeof picker.showDirectoryPicker === 'function') {
-    const ask = () => picker.showDirectoryPicker!({ id: 'notavia-open', mode: 'read' });
+    const ask = () => picker.showDirectoryPicker!({ id: 'notavia-open', mode: 'read', ...(handle ? { startIn: handle } : {}) });
     let dir: FileSystemDirectoryHandle | null = null;
     try {
       dir = await ask();
@@ -159,7 +168,7 @@ export async function askFolder(chosen: File): Promise<ScoreFolder | NoFolder> {
       // Refused without a click: a small dialog asks for one. Cancelled: nothing opens.
       if (!(error instanceof DOMException && error.name === 'AbortError')) dir = await inAClick(question, ask);
     }
-    return dir ? readFolder(dir, chosen) : { reason: 'cancel' };
+    return dir ? readFolder(dir, chosen, handle) : { reason: 'cancel' };
   }
   // An input needs a click to open its dialog, always.
   const list = await inAClick(question, pickWithInput);

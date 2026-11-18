@@ -38,6 +38,13 @@ test.describe('light version', () => {
     await expect(page.locator('#status')).toHaveText('Pronto.');
   }
 
+  /** The page's file input, as in Firefox and Safari, which Playwright answers (its file chooser does not catch
+   *  Chrome's open dialog, showOpenFilePicker; that one is tested with the page's private storage). */
+  const withFileInput = (page: Page) =>
+    page.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showOpenFilePicker;
+    });
+
   type Stats = { resources: { name: string; initiatorType: string }[]; engineParts: string[]; lateParts: string[] };
   const engineStats = (page: Page) => page.evaluate(() => (window as unknown as { leveStats(): Promise<Stats> }).leveStats());
 
@@ -59,6 +66,7 @@ test.describe('light version', () => {
   }
 
   test('opens triumph.mscz with the button, draws its pages and zooms sharp', async ({ page }) => {
+    await withFileInput(page);
     await start(page);
     await expect(page.locator('#app')).toHaveAttribute('data-area', 'home');
     const chooser = page.waitForEvent('filechooser');
@@ -111,6 +119,7 @@ test.describe('light version', () => {
   });
 
   test('opens a MusicXML file with MuseScore\'s importer, and says which formats do not open yet', async ({ page }) => {
+    await withFileInput(page);
     await start(page);
     expect(await page.locator('#file').getAttribute('accept')).toContain('.musicxml');
     const chooser = page.waitForEvent('filechooser');
@@ -141,6 +150,7 @@ test.describe('light version', () => {
   });
 
   test('Home keeps the recent scores in the browser, and opens one again with a click', async ({ page }) => {
+    await withFileInput(page);
     await start(page);
     // Ctrl+O, MuseScore's shortcut, opens the file picker.
     const chooser = page.waitForEvent('filechooser');
@@ -204,6 +214,7 @@ test.describe('light version', () => {
   });
 
   test('a menu opened with the keyboard: Alt, arrows, Enter and Esc', async ({ page }) => {
+    await withFileInput(page);
     await start(page);
     // Listening early: Playwright catches the file picker only once its listener has reached the browser.
     const chooser = page.waitForEvent('filechooser');
@@ -783,6 +794,141 @@ test.describe('light version', () => {
       return (await list(await (await navigator.storage.getDirectory()).getDirectoryHandle('parts'), '')).sort();
     });
     expect(after).toEqual(expect.arrayContaining(['Excerpts/0_Flute/0_Flute.mscx', 'Excerpts/1_Piano/1_Piano.mscx', 'notes.txt', 'parts.mscx', 'score_style.mss']));
+  });
+
+  test("Open with the browser's open dialog: Save writes into the .mscz opened, also from the recent list; an older or changed file asks where", async ({ page }) => {
+    // The browser's dialogs answered from the page's private storage (OPFS), as if the user had picked there: the
+    // open dialog gives the file named in __openName, the save dialog the suggested name, the folder picker the
+    // folder named in __folderName. Each call is noted, with the name of the handle it starts at (startIn).
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, unknown>;
+      w.__asked = [];
+      const note = (kind: string, options: Record<string, unknown>) =>
+        (w.__asked as unknown[]).push({ kind, ...options, startIn: (options.startIn as FileSystemHandle | undefined)?.name ?? options.startIn });
+      const root = () => navigator.storage.getDirectory();
+      w.showOpenFilePicker = async (options: Record<string, unknown>) => {
+        note('open', options);
+        const [folder, name] = (w.__openName as string).split('/');
+        return [name ? await (await (await root()).getDirectoryHandle(folder)).getFileHandle(name) : await (await root()).getFileHandle(folder)];
+      };
+      w.showSaveFilePicker = async (options: Record<string, unknown>) => {
+        note('save', options);
+        return (await root()).getFileHandle(options.suggestedName as string, { create: true });
+      };
+      w.showDirectoryPicker = async (options: Record<string, unknown>) => {
+        note('folder', options);
+        return (await root()).getDirectoryHandle(w.__folderName as string);
+      };
+    });
+    const old = unzipSync(readFileSync(SECOND));
+    const oldMain = Object.keys(old).find((name) => !name.includes('/') && name.endsWith('.mscx'))!;
+    old[oldMain] = strToU8(strFromU8(old[oldMain]).replace('<museScore version="4.70">', '<museScore version="3.02">'));
+    const put = (files: { path: string; bytes: number[] }[]) =>
+      page.evaluate(async (list) => {
+        for (const { path, bytes } of list) {
+          let at = await navigator.storage.getDirectory();
+          const parts = path.split('/');
+          for (const part of parts.slice(0, -1)) at = await at.getDirectoryHandle(part, { create: true });
+          const writable = await (await at.getFileHandle(parts[parts.length - 1], { create: true })).createWritable();
+          await writable.write(new Uint8Array(bytes));
+          await writable.close();
+        }
+      }, files);
+    const bytesOf = (path: string) =>
+      page.evaluate(async (p) => {
+        let at = await navigator.storage.getDirectory();
+        const parts = p.split('/');
+        for (const part of parts.slice(0, -1)) at = await at.getDirectoryHandle(part);
+        return [...new Uint8Array(await (await (await at.getFileHandle(parts[parts.length - 1])).getFile()).arrayBuffer())];
+      }, path);
+    type Asked = { kind: string; id?: string; startIn?: string; suggestedName?: string; excludeAcceptAllOption?: boolean; types?: { description: string; accept: Record<string, string[]> }[] };
+    const asked = () => page.evaluate(() => (window as unknown as { __asked: Asked[] }).__asked.splice(0));
+    const setName = (key: string, value: string) => page.evaluate(([k, v]) => ((window as unknown as Record<string, unknown>)[k] = v), [key, value]);
+    const clearToast = () => page.locator('#toast').evaluate((toast) => (toast.textContent = ''));
+    const parts = readFileSync('tests/fixtures/folders/parts/parts.mscx');
+
+    await start(page);
+    const original = [...readFileSync(TRIUMPH)];
+    await put([
+      { path: 'triumph.mscz', bytes: original },
+      { path: 'old.mscz', bytes: [...zipSync(old)] },
+      { path: 'parts/parts.mscx', bytes: [...parts] },
+      { path: 'other/parts.mscx', bytes: [...parts] },
+    ]);
+
+    // The open dialog has MuseScore's file types, "All supported files" first, no "All files", and starts in
+    // Documents or where the last score was opened.
+    await setName('__openName', 'triumph.mscz');
+    await page.getByRole('button', { name: 'Abrir outra…' }).click();
+    await expectTriumph(page);
+    const [open] = await asked();
+    expect(open).toMatchObject({ kind: 'open', id: 'notavia-open', startIn: 'documents', excludeAcceptAllOption: true });
+    expect(open.types!.map((type) => type.description)).toEqual([
+      'Todos os arquivos suportados', 'Arquivos do MuseScore', 'Arquivos MusicXML', 'Arquivos Guitar Pro', 'Arquivos Power Tab Editor (experimental)',
+      'Arquivos MEI', 'Arquivos TablEdit (experimental)', 'Pastas do MuseScore não comprimidas (experimental)', 'Arquivos de desenvolvimento do MuseScore',
+    ]);
+    expect(open.types![1].accept).toEqual({ 'application/octet-stream': ['.mscz'] });
+    expect(Object.values(open.types![0].accept)[0]).toEqual(expect.arrayContaining(['.mscz', '.mxl', '.gp', '.tef', '.mscx', '.mscs']));
+
+    // Save writes into the file opened, without asking where.
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+S');
+    await expect(page.locator('#toast')).toHaveText('Salvo: triumph.mscz.', { timeout: 30_000 });
+    expect(await asked()).toEqual([]);
+    const saved = await bytesOf('triumph.mscz');
+    expect(saved).not.toEqual(original);
+    expect(Buffer.from(saved).toString('latin1', 0, 2)).toBe('PK');
+    // Save as starts next to it.
+    await clearToast();
+    await page.keyboard.press('Control+Shift+S');
+    await expect(page.locator('#toast')).toHaveText('Salvo: triumph.mscz.', { timeout: 30_000 });
+    expect(await asked()).toMatchObject([{ kind: 'save', suggestedName: 'triumph.mscz', startIn: 'triumph.mscz' }]);
+
+    // Opened again from the recent list, after the page is loaded again: Save writes into the same file.
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await page.getByRole('button', { name: 'triumph', exact: true }).click();
+    await expectTriumph(page);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+S');
+    await expect(page.locator('#toast')).toHaveText('Salvo: triumph.mscz.', { timeout: 30_000 });
+    expect(await asked()).toEqual([]);
+
+    // Changed on the device after the list kept its copy: Save does not write over it, and asks where, next to it.
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await put([{ path: 'triumph.mscz', bytes: original }]);
+    await page.getByRole('button', { name: 'triumph', exact: true }).click();
+    await expectTriumph(page);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+S');
+    await expect(page.locator('#toast')).toHaveText('Salvo: triumph.mscz.', { timeout: 30_000 });
+    expect(await asked()).toMatchObject([{ kind: 'save', suggestedName: 'triumph.mscz', startIn: 'triumph.mscz' }]);
+
+    // A score saved before MuseScore 4 asks where, as the desktop app does (it treats it as imported).
+    await setName('__openName', 'old.mscz');
+    await page.keyboard.press('Control+o');
+    await expect(page.getByRole('tab', { name: 'old' })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
+    expect(await asked()).toMatchObject([{ kind: 'open' }]);
+    await clearToast();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+S');
+    await expect(page.locator('#toast')).toHaveText('Salvo: old.mscz.', { timeout: 30_000 });
+    expect(await asked()).toMatchObject([{ kind: 'save', suggestedName: 'old.mscz', startIn: 'old.mscz' }]);
+
+    // An .mscx: the folder picker starts where the file is, and a folder that only has a copy of it is refused.
+    await setName('__openName', 'parts/parts.mscx');
+    await setName('__folderName', 'other');
+    await page.keyboard.press('Control+o');
+    await expect(page.locator('#toast')).toHaveText('parts.mscx não está na pasta other. Escolha a pasta que a contém.');
+    expect(await asked()).toEqual([
+      expect.objectContaining({ kind: 'open' }),
+      { kind: 'folder', id: 'notavia-open', mode: 'read', startIn: 'parts.mscx' },
+    ]);
+    await setName('__folderName', 'parts');
+    await page.keyboard.press('Control+o');
+    await expect(page.getByRole('tab', { name: 'parts' })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
+    expect((await asked())[1]).toEqual({ kind: 'folder', id: 'notavia-open', mode: 'read', startIn: 'parts.mscx' });
   });
 
   test('touch on a tablet: the rail opens a panel over the score, the Menu button opens the menus', async ({ browser }) => {
