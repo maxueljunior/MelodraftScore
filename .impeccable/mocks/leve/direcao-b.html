@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b6b68">
+<title>Notavia: direção B, Trilho</title>
+<link rel="icon" href="data:,">
+<style>
+@font-face{font-family:'Archivo Variable';src:url(archivo-latin-wdth-normal.woff2) format('woff2-variations');font-weight:100 900;font-stretch:62% 125%;font-display:block}
+:root{--teal:#0b6b68;--teal-deep:#074644;--ink:#0b1211;--ink-soft:#3a4745;--paper:#ebe7da;--card:#f6f3ea;--yellow:#ffd23f;--yellow-deep:#f2bf1a;--on-teal:#fff;--on-teal-soft:#cfe6e3;--rule:rgb(11 18 17/.22);--hit:32px;--shadow:0 14px 28px rgb(11 18 17/.22),0 2px 6px rgb(11 18 17/.12)}
+@media (max-width:1100px),(pointer:coarse){:root{--hit:44px}}
+*{box-sizing:border-box;scrollbar-color:var(--teal) transparent;scrollbar-width:thin}
+html,body{height:100%;margin:0}
+body{font:400 13px/1.3 'Archivo Variable',Archivo,'Arial Narrow',sans-serif;font-variation-settings:'wdth' 100;color:var(--ink);background:var(--paper);color-scheme:light;accent-color:var(--teal);-webkit-font-smoothing:antialiased;overflow:hidden}
+@media (max-width:1100px){body{font-size:15px}}
+::selection{background:var(--yellow);color:var(--ink)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.dark :focus-visible{outline-color:var(--yellow)}
+h1,h2,h3,p,ul{margin:0;padding:0}ul{list-style:none}
+button,input,select{font:inherit;color:inherit;font-variation-settings:inherit;border-radius:0}
+.screen{height:100dvh;display:grid;position:relative}
+.home{display:none}.home:target{display:grid}body:has(.home:target) .score{display:none}
+.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.b{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:var(--hit);height:var(--hit);padding:0 8px;border:0;background:none;cursor:pointer;text-decoration:none;white-space:nowrap;flex:none;color:inherit;transition:background-color .15s,color .15s}
+.b:hover,.b[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.dark .b:hover,.dark .b[aria-pressed=true]{background:var(--card);color:var(--ink)}
+.b:disabled{opacity:.4;cursor:default}
+.b.ic{padding:0}
+.sep{width:1px;height:20px;background:var(--rule);margin:0 6px;flex:none}
+.dark .sep{background:rgb(255 255 255/.35)}
+.grow{flex:1 1 0;min-width:0}
+.menubar{display:flex}.menubar .b{padding:0 9px;font-size:13.5px}
+.dc{display:contents}
+.menu1,.title-sel,.t-only,.p-only{display:none}
+.tabs{display:flex;align-items:stretch;height:100%}
+.tab{display:flex;align-items:center;gap:2px;padding:0 4px 0 12px;border-bottom:3px solid transparent;border-top:3px solid transparent;color:var(--ink-soft);font-weight:600}
+.tab[aria-current]{border-bottom-color:var(--ink);color:var(--ink);font-weight:800}
+.tabs>.b{align-self:center}
+.tab .b{min-width:24px;height:24px;padding:0}.tab .i{width:14px;height:14px}
+.areas{display:flex;align-items:stretch;height:100%}
+.areas a{display:flex;align-items:center;padding:0 12px;text-decoration:none;color:inherit;font-weight:600;border-bottom:3px solid transparent;border-top:3px solid transparent}
+.areas a[aria-current]{border-bottom-color:currentColor;font-weight:800}
+.play{width:40px;height:40px;border-radius:50%;background:var(--yellow);color:var(--ink);border:0;display:inline-grid;place-items:center;cursor:pointer;flex:none;box-shadow:inset 0 0 0 2px var(--yellow-deep),0 2px 5px rgb(11 18 17/.3);transition:transform .2s cubic-bezier(.16,1,.3,1)}
+.play:hover{transform:scale(1.05)}.play:active{transform:scale(.97)}.play .i{width:22px;height:22px}
+.read{display:flex;gap:14px;align-items:center;font-variant-numeric:tabular-nums;font-weight:700;font-size:14px;white-space:nowrap;padding:0 8px}
+.read .tempo{display:inline-flex;align-items:center;gap:2px}.read .tempo .i{width:16px;height:16px}
+.zoom{display:flex;align-items:center}.zoom output{min-width:44px;text-align:center;font-variant-numeric:tabular-nums;font-weight:700}
+.notes{display:flex;align-items:center;overflow-x:auto;scrollbar-width:none;min-width:0}
+.voice{font-weight:800;font-size:14px}
+.stat{color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.desk{overflow:auto;display:flex;gap:24px;padding:24px;justify-content:safe center;align-items:flex-start;background:var(--paper)}
+.pg{width:var(--pw);height:auto;flex:none;background:#fff;box-shadow:0 18px 40px rgb(11 18 17/.2),0 2px 4px rgb(11 18 17/.12)}
+@media (max-width:1100px){.desk{flex-direction:column;align-items:center;justify-content:flex-start;gap:16px;padding:16px}}
+@media (max-width:600px){.desk{padding:12px}}
+.lab{font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;font-variation-settings:'wdth' 110;color:var(--ink-soft)}
+.panel{background:var(--card);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.p-head{display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 14px;height:calc(var(--hit) + 8px);flex:none}
+.p-head h2{font-size:16px;font-weight:800;font-variation-settings:'wdth' 84}
+.p-tabs{display:flex;overflow-x:auto;scrollbar-width:none;border-bottom:2px solid var(--ink);flex:none}
+.p-tabs .b{font-weight:600;padding:0 9px;height:calc(var(--hit) + 6px)}.p-tabs .b[aria-selected=true]{background:var(--ink);color:var(--card);font-weight:800}
+.p-body{overflow:auto;padding:12px 14px 16px;display:flex;flex-direction:column;gap:12px;flex:1}.p-body>*{flex:none}
+.search{display:flex;align-items:center;gap:8px;height:var(--hit);padding:0 10px;border:1px solid var(--ink);background:#fff}
+.search input{border:0;background:none;outline:0;width:100%;min-width:0}.search:focus-within{outline:3px solid var(--ink);outline-offset:2px}
+.pal{border-top:2px solid var(--ink)}
+.pal .row{display:flex;align-items:center;gap:6px;width:100%;height:var(--hit);padding:0 4px;border:0;border-bottom:1px solid var(--rule);background:none;text-align:left;cursor:pointer;font-weight:600}
+.pal .row:hover{background:var(--ink);color:var(--card)}
+.pal .row .i{width:16px;height:16px}
+.cells{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--rule)}
+.cells button{height:44px;border:0;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);background:#fff;font:italic 700 19px Georgia,'Times New Roman',serif;cursor:pointer}
+.cells button:nth-child(4n){border-right:0}.cells button:nth-last-child(-n+4){border-bottom:0}.cells button:hover{background:var(--ink);color:#fff}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:var(--hit);padding:0 14px;border:1px solid var(--ink);background:transparent;cursor:pointer;font-weight:700;text-decoration:none;color:var(--ink);white-space:nowrap;transition:background-color .15s,color .15s}
+.btn:hover{background:var(--ink);color:var(--card)}
+.btn.go{background:var(--yellow);border-color:var(--ink)}.btn.go:hover{background:var(--ink);color:var(--yellow)}
+.dark .btn{border-color:currentColor;color:inherit}.dark .btn:hover{background:var(--card);color:var(--ink)}
+.sec{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--rule)}
+.sel-name{font-size:16px;font-weight:800;font-variation-settings:'wdth' 84}
+.ck{display:flex;align-items:center;gap:8px;min-height:calc(var(--hit) - 4px)}.ck input{width:16px;height:16px;margin:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--ink)}
+.seg button{height:var(--hit);border:0;border-right:1px solid var(--ink);background:none;cursor:pointer;font-weight:600}.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.f{display:flex;flex-direction:column;gap:4px;color:var(--ink-soft)}
+.f select,.f input{height:var(--hit);padding:0 8px;border:1px solid var(--ink);background:#fff;color:var(--ink);width:100%}
+.x{display:none}
+@media (max-width:1100px){.t-only.dc{display:contents}.d-only,.d-only.dc{display:none}}
+@media (max-width:600px){.t-only.dc{display:none}.p-only.dc{display:contents}}
+.scrim{display:none}
+.sticker{width:var(--d);height:var(--d);border-radius:50%;background:var(--yellow);color:var(--ink);display:grid;place-content:center;justify-items:center;text-align:center;text-decoration:none;transform:rotate(-9deg);box-shadow:inset 0 0 0 calc(var(--d)*.02) var(--yellow-deep),0 calc(var(--d)*.03) calc(var(--d)*.07) rgb(0 0 0/.3);transition:transform .4s cubic-bezier(.16,1,.3,1);line-height:.9}
+.sticker:hover{transform:rotate(-5deg) scale(1.04)}.sticker:focus-visible{outline-offset:5px}
+.sticker b{font-size:calc(var(--d)*.27);font-weight:900;font-variation-settings:'wdth' 62;text-transform:uppercase}
+.sticker span{font-size:calc(var(--d)*.125);font-weight:900;font-variation-settings:'wdth' 70;text-transform:uppercase;margin-top:.15em}
+.sticker small{font-size:max(11px,calc(var(--d)*.075));font-weight:700;margin-top:.5em}
+.disp{font-weight:900;font-variation-settings:'wdth' 62;text-transform:uppercase;line-height:.9;letter-spacing:-.01em}
+.fine{font-size:12px;line-height:1.5;color:var(--ink-soft);font-variation-settings:'wdth' 108;max-width:72ch}
+.rec-name{font-size:15px;font-weight:800;font-variation-settings:'wdth' 84}
+.rec-meta{font-size:12.5px;color:var(--ink-soft)}
+.thumb{background:#fff;box-shadow:0 6px 14px rgb(11 18 17/.18),0 1px 3px rgb(11 18 17/.12);display:block}
+
+.dir-b .score{grid-template:"head head head" auto "tool tool tool" auto "note note note" auto "rail panel desk" minmax(0,1fr) "stat stat stat" auto / 80px 300px minmax(0,1fr)}
+.b-head{grid-area:head;display:flex;align-items:center;gap:4px;height:40px;padding:0 8px;background:var(--teal);color:var(--on-teal)}
+.logo{display:grid;place-items:center;width:28px;height:28px;background:#fff;color:var(--teal);flex:none;border-radius:6px;margin-right:6px}.logo .i{width:20px;height:20px}
+.cat{font-size:11px;font-weight:700;letter-spacing:.14em;font-variation-settings:'wdth' 114;color:var(--on-teal-soft);padding:0 8px;white-space:nowrap}
+.b-tool{grid-area:tool;display:flex;align-items:center;gap:4px;height:48px;padding:0 8px;background:var(--card);border-bottom:1px solid var(--rule)}
+.b-tool .areas{margin-right:8px;font-size:14px}
+.b-tool .tp{display:flex;align-items:center;gap:4px;margin:0 auto}
+.b-note{grid-area:note;display:flex;align-items:center;height:44px;padding:0 8px;background:var(--card);border-bottom:1px solid var(--ink)}
+.b-rail{grid-area:rail;background:var(--card);border-right:1px solid var(--ink);display:flex;flex-direction:column;overflow:auto;scrollbar-width:none}
+.rb{flex-direction:column;gap:4px;height:60px;width:100%;padding:0 4px;font-size:11.500px;font-weight:600;font-variation-settings:'wdth' 88;white-space:normal;text-align:center;line-height:1.05}
+.rb[aria-current]{background:var(--ink);color:var(--card)}
+.b-rail hr{border:0;border-top:1px solid var(--ink);margin:6px 0;width:100%}
+.b-panel{grid-area:panel;border-right:1px solid var(--ink)}
+.dir-b .desk{grid-area:desk;--pw:570px}
+.b-stat{grid-area:stat;display:flex;align-items:center;gap:8px;height:30px;padding:0 4px 0 12px;background:var(--card);border-top:1px solid var(--ink);font-size:12.500px;--hit:28px}
+@media (max-width:1100px){
+ .menubar,.b-tool .tabs,.cat,.d-only{display:none}
+ .menu1,.title-sel,.t-only{display:inline-flex}
+ .b-head{height:48px}.logo{width:44px;height:44px;margin-right:0}.logo .i{width:28px;height:28px}.b-tool .play{width:44px;height:44px}
+ .b-head .areas{margin-left:auto}.b-head .title-sel{display:none}
+ .score:not(:has(.panel:target)) .rb[aria-current]{background:none;color:inherit}
+ .b-tool{height:56px}.b-note{height:52px}
+ .title-sel{justify-content:flex-start;font-weight:800;font-size:17px;font-variation-settings:'wdth' 84;flex:0 1 auto;max-width:180px}
+ .dir-b .score{grid-template-columns:80px 0 minmax(0,1fr)}
+ .rb{height:64px;font-size:12px}
+ .dir-b .desk{--pw:min(704px,100%)}
+ .b-panel{display:none;position:fixed;left:80px;top:156px;bottom:44px;width:320px;z-index:2;box-shadow:14px 0 28px rgb(11 18 17/.22)}
+ .b-panel:target{display:flex}.x{display:inline-flex}
+ .b-stat{height:44px;--hit:44px;font-size:13.500px}
+}
+@media (max-width:600px){
+ .t-only,.b-head .areas,.b-note,.b-stat,.b-tool .title-sel,.b-tool .undo,.b-tool .exp,.p-hide,.b-rail hr,.r-time{display:none}
+ .p-only{display:inline-flex}
+ .dir-b .score{grid-template:"head" auto "tool" auto "desk" minmax(0,1fr) "rail" auto / minmax(0,1fr)}
+ .b-head{padding:0 4px;gap:0}.b-head .title-sel{display:inline-flex;max-width:none;flex:1 1 0}
+ .b-head .exp{padding:0;width:44px;border:0}.b-head .exp span{display:none}
+ .b-tool{height:56px;padding:0 4px}.b-tool .tp{margin:0;gap:2px;flex:1}.b-tool .read{margin-left:auto;gap:10px;padding:0 4px}
+ .b-rail{flex-direction:row;border-right:0;border-top:2px solid var(--ink);overflow:visible}
+ .rb{height:60px;flex:1 1 0;min-width:0;font-size:11.500px}
+ .dir-b .desk{--pw:100%}
+ .b-panel{left:0;right:0;width:auto;top:104px;bottom:62px;box-shadow:none}
+}
+.dir-b .home{grid-template:"head head" auto "tool tool" auto "rail main" minmax(0,1fr) / 80px minmax(0,1fr)}
+.b-home{grid-area:main;overflow:auto;padding:32px 40px}
+.b-home>div{max-width:1040px;display:flex;flex-direction:column;gap:20px}
+.b-home .hd{display:flex;align-items:center;gap:12px}.b-home h1{font-size:34px;margin-right:auto}
+.b-home .search{width:240px}
+.tbl{width:100%;border-collapse:collapse;border-top:2px solid var(--ink)}
+.tbl th{text-align:left;height:36px;padding:0 12px;border-bottom:1px solid var(--ink)}
+.tbl td{height:64px;padding:0 12px;border-bottom:1px solid var(--rule)}
+.tbl td:first-child{width:60px;padding-right:0}.tbl .thumb{width:36px;height:auto}
+.tbl tbody tr{cursor:pointer}.tbl tbody tr:hover{background:var(--card)}
+.tbl a{color:inherit;text-decoration:none}.tbl a:hover{text-decoration:underline}
+.drop{border:1px dashed var(--ink);padding:18px;text-align:center;color:var(--ink-soft)}
+@media (max-width:1100px){.b-home{padding:24px 20px}.b-home .search{display:none}}
+@media (max-width:600px){.dir-b .home{grid-template:"head" auto "tool" auto "main" minmax(0,1fr) "rail" auto / minmax(0,1fr)}.tbl .c3{display:none}.b-home .hd{flex-wrap:wrap}}
+</style>
+</head>
+<body class="dir-b">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-logo" viewBox="0 0 512 512"><path d="M190 360V132L338 344V132" fill="none" stroke="currentColor" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="148" cy="372" rx="54" ry="40" transform="rotate(-24 148 372)" fill="currentColor" stroke="none"/><ellipse cx="296" cy="356" rx="54" ry="40" transform="rotate(-24 296 356)" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-menu" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14"/></symbol>
+<symbol id="i-play" viewBox="0 0 20 20"><path d="M7 4.5l9.5 5.5L7 15.5z" fill="currentColor"/></symbol>
+<symbol id="i-rewind" viewBox="0 0 20 20"><path d="M5 4.5v11"/><path d="M15.5 4.5L8 10l7.5 5.5z" fill="currentColor"/></symbol>
+<symbol id="i-loop" viewBox="0 0 20 20"><path d="M4 9.5V8a2 2 0 0 1 2-2h9M12.5 3.5L15 6l-2.5 2.5M16 10.5V12a2 2 0 0 1-2 2H5M7.5 11.5L5 14l2.5 2.5"/></symbol>
+<symbol id="i-metro" viewBox="0 0 20 20"><path d="M7.5 3h5L16 17H4zM10 13l4.5-7.5M5.5 12.5h9"/></symbol>
+<symbol id="i-undo" viewBox="0 0 20 20"><path d="M7 5L4 8l3 3M4 8h8a4 4 0 0 1 0 8H8"/></symbol>
+<symbol id="i-redo" viewBox="0 0 20 20"><path d="M13 5l3 3-3 3M16 8H8a4 4 0 0 0 0 8h4"/></symbol>
+<symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+<symbol id="i-minus" viewBox="0 0 20 20"><path d="M4 10h12"/></symbol>
+<symbol id="i-export" viewBox="0 0 20 20"><path d="M10 3v10M6 9l4 4 4-4M4 16.5h12"/></symbol>
+<symbol id="i-print" viewBox="0 0 20 20"><path d="M6 7V3h8v4M6 14H3.5V7.5h13V14H14M6 11.5h8V17H6z"/></symbol>
+<symbol id="i-new" viewBox="0 0 20 20"><path d="M5 3h7l3 3v11H5zM10 8.5v5M7.5 11h5"/></symbol>
+<symbol id="i-page" viewBox="0 0 20 20"><path d="M5 3h10v14H5zM7.5 7h5M7.5 10h5M7.5 13h3"/></symbol>
+<symbol id="i-pal" viewBox="0 0 20 20"><path d="M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z"/></symbol>
+<symbol id="i-instr" viewBox="0 0 20 20"><path d="M8 5h9M8 10h9M8 15h9"/><path d="M4 5h.01M4 10h.01M4 15h.01" stroke-width="2.6"/></symbol>
+<symbol id="i-prop" viewBox="0 0 20 20"><path d="M3 6h3M10 6h7M3 14h8M15 14h2"/><circle cx="8" cy="6" r="2"/><circle cx="13" cy="14" r="2"/></symbol>
+<symbol id="i-sel" viewBox="0 0 20 20"><path d="M3 4h14l-5.5 6.5V16l-3-1.5v-4z"/></symbol>
+<symbol id="i-mixer" viewBox="0 0 20 20"><path d="M5 3v14M10 3v14M15 3v14"/><path d="M3.5 6h3v3h-3zM8.5 11h3v3h-3zM13.5 5h3v3h-3z" fill="currentColor"/></symbol>
+<symbol id="i-piano" viewBox="0 0 20 20"><path d="M3 4h14v12H3zM7.7 11v5M12.3 11v5"/><path d="M6.5 4h2.4v7H6.5zM11.1 4h2.4v7h-2.4z" fill="currentColor"/></symbol>
+<symbol id="i-time" viewBox="0 0 20 20"><path d="M3 5h3M11 5h6M3 10h5M16 10h1M3 15h2M11 15h6"/><path d="M6 3.5h5v3H6zM9 8.5h6v3H9zM5 13.5h5v3H5z" fill="currentColor"/></symbol>
+<symbol id="i-pencil" viewBox="0 0 20 20"><path d="M4 16l1-4 8.5-8.5 3 3L8 15zM11.5 5.5l3 3"/></symbol>
+<symbol id="i-close" viewBox="0 0 20 20"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></symbol>
+<symbol id="i-chev" viewBox="0 0 20 20"><path d="M6 8l4 4 4-4"/></symbol>
+<symbol id="i-chevr" viewBox="0 0 20 20"><path d="M8 6l4 4-4 4"/></symbol>
+<symbol id="i-more" viewBox="0 0 20 20"><path d="M4.5 10h.01M10 10h.01M15.5 10h.01" stroke-width="2.8"/></symbol>
+<symbol id="i-search" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5"/><path d="M13 13l4 4"/></symbol>
+<symbol id="i-panel" viewBox="0 0 20 20"><path d="M3 4h14v12H3zM12 4v12"/></symbol>
+<symbol id="i-plug" viewBox="0 0 20 20"><path d="M7 3v4M13 3v4M5 7h10v3a5 5 0 0 1-10 0zM10 15v2.5"/></symbol>
+<symbol id="i-book" viewBox="0 0 20 20"><path d="M10 6a2 2 0 0 0-2-2H3.5v11H8a2 2 0 0 1 2 2 2 2 0 0 1 2-2h4.5V4H12a2 2 0 0 0-2 2zM10 6v11"/></symbol>
+<symbol id="i-n16" viewBox="0 0 20 20"><ellipse cx="7.6" cy="15" rx="3" ry="2.1" transform="rotate(-22 7.6 15)" fill="currentColor"/><path d="M10.3 14.5V3c0 2.6 4 3 3.6 6.4M10.3 7c0 2.6 4 3 3.6 6.4"/></symbol>
+<symbol id="i-n8" viewBox="0 0 20 20"><ellipse cx="7.6" cy="15" rx="3" ry="2.1" transform="rotate(-22 7.6 15)" fill="currentColor"/><path d="M10.3 14.5V3c0 3 4.2 3.6 3.6 7.6"/></symbol>
+<symbol id="i-n4" viewBox="0 0 20 20"><ellipse cx="8.6" cy="15" rx="3" ry="2.1" transform="rotate(-22 8.6 15)" fill="currentColor"/><path d="M11.3 14.5V3"/></symbol>
+<symbol id="i-n2" viewBox="0 0 20 20"><ellipse cx="8.6" cy="15" rx="2.7" ry="1.9" transform="rotate(-22 8.6 15)"/><path d="M11.3 14.2V3"/></symbol>
+<symbol id="i-n1" viewBox="0 0 20 20"><ellipse cx="10" cy="11" rx="4" ry="2.7" stroke-width="2"/></symbol>
+<symbol id="i-dot" viewBox="0 0 20 20"><circle cx="10" cy="10" r="1.9" fill="currentColor"/></symbol>
+<symbol id="i-rest" viewBox="0 0 20 20"><path d="M8 3l4 4.5-3 3 4 4.5c-3-1.2-5 .4-3 3"/></symbol>
+<symbol id="i-sharp" viewBox="0 0 20 20"><path d="M7.5 3.5v14M12.5 2.5v14M4.5 8.2l11-2.4M4.5 14.2l11-2.4"/></symbol>
+<symbol id="i-flat" viewBox="0 0 20 20"><path d="M7 2.5V16c2.5-1 6-3.2 6-5.6 0-2.4-3.5-2.4-6 .400"/></symbol>
+<symbol id="i-nat" viewBox="0 0 20 20"><path d="M7 2.500V14l6-1.600M13 17.500V6L7 7.6"/></symbol>
+<symbol id="i-tie" viewBox="0 0 20 20"><path d="M3 8c3 5 11 5 14 0"/></symbol>
+<symbol id="i-slur" viewBox="0 0 20 20"><path d="M3 14.500C5 5 15 5 17 14.5"/></symbol>
+<symbol id="i-accent" viewBox="0 0 20 20"><path d="M5 6l10 4-10 4"/></symbol>
+<symbol id="i-tenuto" viewBox="0 0 20 20"><path d="M5 10h10" stroke-width="2"/></symbol>
+<symbol id="i-marcato" viewBox="0 0 20 20"><path d="M5 15l5-10 5 10"/></symbol>
+<symbol id="i-tuplet" viewBox="0 0 20 20"><path d="M3 9V5.500h4M17 9V5.500h-4"/><text x="10" y="17" font-size="10" font-weight="800" text-anchor="middle" fill="currentColor" stroke="none">3</text></symbol>
+</defs></svg>
+
+<div class="screen score" id="partitura">
+ <header class="b-head dark"><a class="logo " href="#inicio" aria-label="Notavia: início"><svg class="i " aria-hidden="true"><use href="#i-logo"/></svg></a><nav class="menubar" aria-label="Menus"><button class="b" type="button" aria-haspopup="menu">Arquivo</button><button class="b" type="button" aria-haspopup="menu">Editar</button><button class="b" type="button" aria-haspopup="menu">Visualizar</button><button class="b" type="button" aria-haspopup="menu">Adicionar</button><button class="b" type="button" aria-haspopup="menu">Formatar</button><button class="b" type="button" aria-haspopup="menu">Ferramentas</button><button class="b" type="button" aria-haspopup="menu">Plugins</button><button class="b" type="button" aria-haspopup="menu">Ajuda</button></nav><button class="b menu1" type="button" aria-haspopup="menu" aria-label="Menu"><svg class="i " aria-hidden="true"><use href="#i-menu"/></svg><span class="t-only dc">Menu</span></button><button class="b title-sel grow" type="button" aria-haspopup="listbox" aria-label="Partitura aberta: Triumph. Trocar de partitura"><span>Triumph</span><svg class="i " aria-hidden="true"><use href="#i-chev"/></svg></button><span class="grow d-only"></span><span class="cat">NTV 4.7.6</span><span class="t-only dc"><nav class="areas" aria-label="Áreas"><a href="#inicio">Início</a><a href="#" aria-current="page">Partitura</a><a href="#">Publicar</a></nav></span><span class="p-only dc"><button class="btn exp " type="button" title="Exportar…"><svg class="i " aria-hidden="true"><use href="#i-export"/></svg><span>Exportar</span></button></span></header>
+ <div class="b-tool"><span class="d-only dc"><nav class="areas" aria-label="Áreas"><a href="#inicio">Início</a><a href="#" aria-current="page">Partitura</a><a href="#">Publicar</a></nav><span class="sep"></span></span><div class="tabs" role="tablist" aria-label="Partituras abertas">
+<div class="tab" role="tab" aria-selected="true" aria-current="page">Triumph<button class="b" type="button" aria-label="Fechar Triumph"><svg class="i " aria-hidden="true"><use href="#i-close"/></svg></button></div>
+<div class="tab" role="tab" aria-selected="false">Goldberg Variations<button class="b" type="button" aria-label="Fechar Goldberg Variations"><svg class="i " aria-hidden="true"><use href="#i-close"/></svg></button></div>
+<button class="b ic" type="button" aria-label="Nova partitura (Ctrl+N)" title="Nova partitura (Ctrl+N)"><svg class="i " aria-hidden="true"><use href="#i-plus"/></svg></button></div><button class="b title-sel grow" type="button" aria-haspopup="listbox" aria-label="Partitura aberta: Triumph. Trocar de partitura"><span>Triumph</span><svg class="i " aria-hidden="true"><use href="#i-chev"/></svg></button>
+  <div class="tp" role="toolbar" aria-label="Reprodução"><button class="b ic " type="button" aria-label="Voltar ao início" title="Voltar ao início"><svg class="i " aria-hidden="true"><use href="#i-rewind"/></svg></button><button class="play" type="button" aria-label="Tocar (Espaço)" title="Tocar (Espaço)"><svg class="i " aria-hidden="true"><use href="#i-play"/></svg></button><button class="b ic " type="button" aria-label="Repetir trecho" title="Repetir trecho"><svg class="i " aria-hidden="true"><use href="#i-loop"/></svg></button><button class="b ic " type="button" aria-label="Metrônomo" title="Metrônomo"><svg class="i " aria-hidden="true"><use href="#i-metro"/></svg></button><div class="read "><span class="r-time" title="Tempo decorrido">00:00.0</span><span title="Compasso e tempo">1.1</span><span class="tempo" title="Andamento"><svg class="i " aria-hidden="true"><use href="#i-n4"/></svg>= 180</span></div><button class="b ic p-only" type="button" aria-label="Entrada de notas" style="margin-left:4px"><svg class="i " aria-hidden="true"><use href="#i-pencil"/></svg></button></div>
+  <span class="undo dc"><button class="b ic" type="button" aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)"><svg class="i " aria-hidden="true"><use href="#i-undo"/></svg></button><button class="b ic" type="button" aria-label="Refazer (Ctrl+Shift+Z)" title="Refazer (Ctrl+Shift+Z)" disabled><svg class="i " aria-hidden="true"><use href="#i-redo"/></svg></button></span><span class="sep d-only"></span><button class="b ic d-only" type="button" aria-label="Imprimir (Ctrl+P)" title="Imprimir (Ctrl+P)"><svg class="i " aria-hidden="true"><use href="#i-print"/></svg></button><button class="btn exp " type="button" title="Exportar…"><svg class="i " aria-hidden="true"><use href="#i-export"/></svg><span>Exportar</span></button></div>
+ <div class="b-note"><div class="notes" role="toolbar" aria-label="Entrada de notas">
+<button class="b ic" type="button" aria-label="Entrada de notas (N)" title="Entrada de notas (N)"><svg class="i " aria-hidden="true"><use href="#i-pencil"/></svg></button><span class="sep"></span>
+<button class="b ic" type="button" aria-label="Semicolcheia (3)" title="Semicolcheia (3)"><svg class="i " aria-hidden="true"><use href="#i-n16"/></svg></button><button class="b ic" type="button" aria-label="Colcheia (4)" title="Colcheia (4)"><svg class="i " aria-hidden="true"><use href="#i-n8"/></svg></button><button class="b ic" type="button" aria-label="Semínima (5)" title="Semínima (5)" aria-pressed="true"><svg class="i " aria-hidden="true"><use href="#i-n4"/></svg></button><button class="b ic" type="button" aria-label="Mínima (6)" title="Mínima (6)"><svg class="i " aria-hidden="true"><use href="#i-n2"/></svg></button><button class="b ic" type="button" aria-label="Semibreve (7)" title="Semibreve (7)"><svg class="i " aria-hidden="true"><use href="#i-n1"/></svg></button><button class="b ic" type="button" aria-label="Ponto de aumento (.)" title="Ponto de aumento (.)"><svg class="i " aria-hidden="true"><use href="#i-dot"/></svg></button><button class="b ic" type="button" aria-label="Pausa (0)" title="Pausa (0)"><svg class="i " aria-hidden="true"><use href="#i-rest"/></svg></button><span class="sep"></span>
+<button class="b ic" type="button" aria-label="Sustenido" title="Sustenido"><svg class="i " aria-hidden="true"><use href="#i-sharp"/></svg></button><button class="b ic" type="button" aria-label="Bemol" title="Bemol"><svg class="i " aria-hidden="true"><use href="#i-flat"/></svg></button><button class="b ic" type="button" aria-label="Bequadro" title="Bequadro"><svg class="i " aria-hidden="true"><use href="#i-nat"/></svg></button><span class="sep"></span>
+<button class="b ic" type="button" aria-label="Ligadura de valor (T)" title="Ligadura de valor (T)"><svg class="i " aria-hidden="true"><use href="#i-tie"/></svg></button><button class="b ic" type="button" aria-label="Ligadura de expressão (S)" title="Ligadura de expressão (S)"><svg class="i " aria-hidden="true"><use href="#i-slur"/></svg></button><span class="sep"></span>
+<button class="b ic" type="button" aria-label="Acento" title="Acento"><svg class="i " aria-hidden="true"><use href="#i-accent"/></svg></button><button class="b ic" type="button" aria-label="Tenuto" title="Tenuto"><svg class="i " aria-hidden="true"><use href="#i-tenuto"/></svg></button><button class="b ic" type="button" aria-label="Marcato" title="Marcato"><svg class="i " aria-hidden="true"><use href="#i-marcato"/></svg></button><span class="sep"></span>
+<button class="b ic" type="button" aria-label="Quiáltera (Ctrl+3)" title="Quiáltera (Ctrl+3)"><svg class="i " aria-hidden="true"><use href="#i-tuplet"/></svg></button><span class="sep"></span>
+<button class="b ic voice" type="button" aria-label="Voz 1 (Ctrl+Alt+1)" title="Voz 1 (Ctrl+Alt+1)" aria-pressed="true">1</button><button class="b ic voice" type="button" aria-label="Voz 2 (Ctrl+Alt+2)" title="Voz 2 (Ctrl+Alt+2)">2</button><button class="b ic voice" type="button" aria-label="Voz 3 (Ctrl+Alt+3)" title="Voz 3 (Ctrl+Alt+3)">3</button><button class="b ic voice" type="button" aria-label="Voz 4 (Ctrl+Alt+4)" title="Voz 4 (Ctrl+Alt+4)">4</button><span class="sep"></span>
+<button class="b ic" type="button" aria-label="Personalizar a barra" title="Personalizar a barra"><svg class="i " aria-hidden="true"><use href="#i-more"/></svg></button></div></div>
+ <nav class="b-rail" aria-label="Painéis">
+<a class="b rb" href="#painel" aria-current="true"><svg class="i " aria-hidden="true"><use href="#i-pal"/></svg><span>Paletas</span></a><a class="b rb p-hide" href="#painel"><svg class="i " aria-hidden="true"><use href="#i-instr"/></svg><span>Instrumentos</span></a><a class="b rb" href="#painel"><svg class="i " aria-hidden="true"><use href="#i-prop"/></svg><span>Propriedades</span></a><a class="b rb p-hide" href="#painel"><svg class="i " aria-hidden="true"><use href="#i-sel"/></svg><span>Seleção</span></a><hr>
+<a class="b rb" href="#painel"><svg class="i " aria-hidden="true"><use href="#i-mixer"/></svg><span>Mixer</span></a><a class="b rb" href="#painel"><svg class="i " aria-hidden="true"><use href="#i-piano"/></svg><span>Piano</span></a><a class="b rb p-hide" href="#painel"><svg class="i " aria-hidden="true"><use href="#i-time"/></svg><span>Linha do tempo</span></a>
+<a class="b rb p-only" href="#painel"><svg class="i " aria-hidden="true"><use href="#i-more"/></svg><span>Mais</span></a></nav>
+ <aside class="panel b-panel" id="painel" aria-label="Paletas"><div class="p-head"><h2>Paletas</h2><a class="b ic x" href="#" aria-label="Fechar o painel"><svg class="i " aria-hidden="true"><use href="#i-close"/></svg></a><button class="b ic d-only" type="button" aria-label="Mais opções das paletas"><svg class="i " aria-hidden="true"><use href="#i-more"/></svg></button></div><div class="p-body"><label class="search"><svg class="i " aria-hidden="true"><use href="#i-search"/></svg><input type="search" placeholder="Buscar" aria-label="Buscar nas paletas"></label>
+<ul class="pal"><li><button class="row" type="button" aria-expanded="false"><svg class="i " aria-hidden="true"><use href="#i-chevr"/></svg>Claves</button></li><li><button class="row" type="button" aria-expanded="false"><svg class="i " aria-hidden="true"><use href="#i-chevr"/></svg>Armaduras de clave</button></li><li><button class="row" type="button" aria-expanded="false"><svg class="i " aria-hidden="true"><use href="#i-chevr"/></svg>Fórmulas de compasso</button></li><li><button class="row" type="button" aria-expanded="false"><svg class="i " aria-hidden="true"><use href="#i-chevr"/></svg>Andamento</button></li><li><button class="row" type="button" aria-expanded="false"><svg class="i " aria-hidden="true"><use href="#i-chevr"/></svg>Alturas</button></li><li><button class="row" type="button" aria-expanded="false"><svg class="i " aria-hidden="true"><use href="#i-chevr"/></svg>Acidentes</button></li><li><button class="row" type="button" aria-expanded="true"><svg class="i " aria-hidden="true"><use href="#i-chev"/></svg>Dinâmicas</button><div class="cells"><button type="button" aria-label="Dinâmica ppp">ppp</button><button type="button" aria-label="Dinâmica pp">pp</button><button type="button" aria-label="Dinâmica p">p</button><button type="button" aria-label="Dinâmica mp">mp</button><button type="button" aria-label="Dinâmica mf">mf</button><button type="button" aria-label="Dinâmica f">f</button><button type="button" aria-label="Dinâmica ff">ff</button><button type="button" aria-label="Dinâmica fff">fff</button></div></li><li><button class="row" type="button" aria-expanded="false"><svg class="i " aria-hidden="true"><use href="#i-chevr"/></svg>Articulações</button></li><li><button class="row" type="button" aria-expanded="false"><svg class="i " aria-hidden="true"><use href="#i-chevr"/></svg>Texto</button></li><li><button class="row" type="button" aria-expanded="false"><svg class="i " aria-hidden="true"><use href="#i-chevr"/></svg>Repetições e saltos</button></li><li><button class="row" type="button" aria-expanded="false"><svg class="i " aria-hidden="true"><use href="#i-chevr"/></svg>Barras de compasso</button></li><li><button class="row" type="button" aria-expanded="false"><svg class="i " aria-hidden="true"><use href="#i-chevr"/></svg>Layout</button></li></ul>
+<button class="btn" type="button"><svg class="i " aria-hidden="true"><use href="#i-plus"/></svg>Adicionar paletas</button></div></aside>
+ <main class="desk" tabindex="0" aria-label="Partitura"><img class="pg" src="page-1.png" width="1020" height="1320" alt="Triumph, página 1 de 3"><img class="pg" src="page-2.png" width="1020" height="1320" alt="Triumph, página 2 de 3"></main>
+ <footer class="b-stat"><p class="stat grow" role="status">Nota; Altura: Mi5; Duração: Semínima; Voz: 1; Compasso: 1; Tempo: 1; Pauta: 1</p><span class="d-only dc"><button class="b view" type="button" aria-haspopup="listbox">Visão de página<svg class="i " aria-hidden="true"><use href="#i-chev"/></svg></button></span><div class="zoom" role="group" aria-label="Zoom"><button class="b ic " type="button" aria-label="Diminuir o zoom (Ctrl+−)" title="Diminuir o zoom (Ctrl+−)"><svg class="i " aria-hidden="true"><use href="#i-minus"/></svg></button><output>100%</output><button class="b ic " type="button" aria-label="Aumentar o zoom (Ctrl++)" title="Aumentar o zoom (Ctrl++)"><svg class="i " aria-hidden="true"><use href="#i-plus"/></svg></button></div></footer>
+</div>
+<div class="screen home" id="inicio">
+ <header class="b-head dark"><a class="logo " href="#inicio" aria-label="Notavia: início"><svg class="i " aria-hidden="true"><use href="#i-logo"/></svg></a><nav class="menubar" aria-label="Menus"><button class="b" type="button" aria-haspopup="menu">Arquivo</button><button class="b" type="button" aria-haspopup="menu">Editar</button><button class="b" type="button" aria-haspopup="menu">Visualizar</button><button class="b" type="button" aria-haspopup="menu">Adicionar</button><button class="b" type="button" aria-haspopup="menu">Formatar</button><button class="b" type="button" aria-haspopup="menu">Ferramentas</button><button class="b" type="button" aria-haspopup="menu">Plugins</button><button class="b" type="button" aria-haspopup="menu">Ajuda</button></nav><button class="b menu1" type="button" aria-haspopup="menu" aria-label="Menu"><svg class="i " aria-hidden="true"><use href="#i-menu"/></svg><span class="t-only dc">Menu</span></button><span class="grow"></span><span class="cat">NTV 4.7.6</span><span class="t-only dc"><nav class="areas" aria-label="Áreas"><a href="#inicio" aria-current="page">Início</a><a href="#">Partitura</a><a href="#">Publicar</a></nav></span></header>
+ <div class="b-tool"><span class="d-only dc"><nav class="areas" aria-label="Áreas"><a href="#inicio" aria-current="page">Início</a><a href="#">Partitura</a><a href="#">Publicar</a></nav></span></div>
+ <nav class="b-rail" aria-label="Início"><a class="b rb" href="#inicio" aria-current="page"><svg class="i " aria-hidden="true"><use href="#i-page"/></svg><span>Partituras</span></a><a class="b rb" href="#inicio"><svg class="i " aria-hidden="true"><use href="#i-plug"/></svg><span>Plugins</span></a><a class="b rb" href="#inicio"><svg class="i " aria-hidden="true"><use href="#i-book"/></svg><span>Aprender</span></a></nav>
+ <main class="b-home"><div>
+  <div class="hd"><h1 class="disp">Partituras</h1><label class="search"><svg class="i " aria-hidden="true"><use href="#i-search"/></svg><input type="search" placeholder="Buscar" aria-label="Buscar nas partituras"></label><a class="btn" href="#"><svg class="i " aria-hidden="true"><use href="#i-new"/></svg>Nova partitura</a><a class="btn go" href="#">Abrir outra…</a></div>
+  <table class="tbl"><thead><tr><th></th><th class="lab">Nome</th><th class="lab">Modificada</th><th class="lab c3">Páginas</th></tr></thead><tbody>
+  <tr><td><img class="thumb" src="thumb-triumph.png" width="340" height="440" alt=""></td><td><a class="rec-name" href="#">Triumph</a></td><td class="rec-meta">Hoje, 14:32</td><td class="rec-meta c3">3 páginas</td></tr><tr><td><img class="thumb" src="thumb-goldberg.png" width="340" height="440" alt=""></td><td><a class="rec-name" href="#">Goldberg Variations</a></td><td class="rec-meta">Ontem, 18:05</td><td class="rec-meta c3">119 páginas</td></tr><tr><td><img class="thumb" src="thumb-fugue-1.png" width="340" height="440" alt=""></td><td><a class="rec-name" href="#">Fugue 1</a></td><td class="rec-meta">12 de novembro</td><td class="rec-meta c3">4 páginas</td></tr><tr><td><img class="thumb" src="thumb-amazing-grace.png" width="340" height="440" alt=""></td><td><a class="rec-name" href="#">Amazing Grace</a></td><td class="rec-meta">3 de novembro</td><td class="rec-meta c3">2 páginas</td></tr></tbody></table>
+  <p class="drop">Solte aqui um arquivo .mscz ou .mscx para abrir.</p>
+  <p class="fine">O Notavia é grátis e de código aberto (GPL-3.0), feito do código do MuseScore Studio 4.7.6. Projeto independente, sem vínculo com a Muse Group nem endosso dela. A partitura fica no seu aparelho: nada é enviado.</p>
+ </div></main>
+</div>
+</body>
+</html>

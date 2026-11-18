@@ -3759,3 +3759,384 @@ To include the large-score note comparison, export it from the app and point the
 MuseScore4.exe -o big.musicxml "C:\Program Files\MuseScore 4\autobotscripts\data\Big_Score.mscz"
 BIG_SCORE_EXPORT=big.musicxml npm test
 ```
+
+## 9. The light version
+
+**Status on 2026-11-15: MuseScore's own engine, built without Qt, opens a score, lays it out and draws it in a browser. Its MusicXML export matches the real app's in 4 of 5 scores line for line, and in the fifth all but 2 of 890 lines match, off in the sixth decimal place. It downloads about a tenth of the prototype's `.wasm` and uses about half the memory with the same long score.** The plan is in `docs/LEVE.md`; the scripts are in `tools/leve/`.
+
+What it is: the notation code of MuseScore Studio 4.7.6 (`src/engraving`, with the MusicXML exporter from `src/importexport/musicxml`), compiled to WebAssembly with Emscripten 4.0.7, with no Qt at all. Text is measured and shaped by FreeType and HarfBuzz inside the engine, at 1200 dpi as Qt does (`tools/leve/engine/levefontprovider.cpp`), so line widths don't depend on the browser. The engine hands back each page as MuseScore's own "draw data" commands, and the page draws them on a canvas (`tools/leve/web/draw.js`). The changes to MuseScore's code are small patches in `tools/leve/engine/patches/`. Today it only opens `.mscz` and `.mscx` and draws: no editing, playback or export in a page yet.
+
+### MusicXML compared with the real app
+
+Method: `node tools/leve/compare-musicxml.mjs --fixtures` opens each score in the light engine, exports MusicXML with MuseScore's exporter, and compares it line by line with the MusicXML that MuseScore Studio 4.7.6 on Windows exported from the same file (kept in `tests/fixtures/`). MusicXML from MuseScore carries the layout: measure widths, system and staff distances, the default-x/default-y of notes, text, slurs and other elements. So a line that differs is a difference in the score as read or in the layout. Only the export date and the platform name are ignored. **[run]**, 2026-11-15:
+
+```
+tests/fixtures/note-input/base.mscz: 0 of 937 lines differ
+tests/fixtures/search-fixture.mscz: 0 of 3618 lines differ
+tests/fixtures/rich-fixture.mscz: 2 of 890 lines differ (2 only in numbers, largest 0.00 tenths)
+232: engine  <slur type="start" bezier-x="11.711475" bezier-y="12.604993" number="1"/>
+     desktop <slur type="start" bezier-x="11.711468" bezier-y="12.60499" number="1"/>
+245: engine  <slur type="stop" number="1" bezier-x="-13.940962" bezier-y="10.084348"/>
+     desktop <slur type="stop" number="1" bezier-x="-13.940956" bezier-y="10.084345"/>
+tests/fixtures/note-input/recorded.mscz: 0 of 2260 lines differ
+tests/fixtures/note-input/tuplets.recorded.mscz: 0 of 2752 lines differ
+```
+
+The two lines are the control points of one slur, apart by less than a hundred-thousandth of a staff space: floating-point rounding, not a different layout.
+
+### Download, time and memory
+
+Script: `node tools/leve/measure.mjs <scores> [--cpu N] [--no-browser]`. It reports the download as a server with Brotli (quality 11) would send it, then runs each score in Node and in headless Chromium (Chrome for Testing 153, a fresh browser each run, served from localhost with no network limit, the processor slowed with `Emulation.setCPUThrottlingRate` as in the prototype's runs). The test page downloads the whole data folder, starts the engine, opens the score, draws page 1 on a canvas and then asks for the draw commands of every other page. Machine: a cloud container with 4 cores of an Intel Xeon at 2.10 GHz and 15 GB, Linux. Memory is the page's renderer process, private pages only (`/proc/<pid>/smaps_rollup`), the closest Linux has to the private bytes in the prototype's table. Scores: `tests/fixtures/canvas/triumph.mscz` (3 pages) and `goldberg.mscz` from MuseScore's `demos/` (119 pages, the same page count as the prototype's `goldberg`). All numbers **[run]**, one run each.
+
+| | Light version | Prototype (see "Load time, memory and key response" and "Smaller download and browser cache") |
+|---|---|---|
+| Engine `.wasm` | 9.2 MB; **1.82 MB with Brotli**, 2.71 MB with gzip; loader 17.6 KB with Brotli | 21.7 MB with Brotli, 32.6 to 32.9 MB with gzip, 104 MB raw |
+| Data the engine reads at start | 9 files, 1.15 MB with Brotli | in the `.wasm` and its data files |
+| Data for the score | `triumph`: 2.1 MB with Brotli (6 files: fonts, `metadata.json`); `goldberg`: 2.45 MB (8 files) | |
+| Whole data folder (not all needed) | 18.95 MB; 6.13 MB with Brotli | |
+| Wasm memory, small score | 23 MB (`triumph`) | 157 MB (`rich-fixture`) |
+| Wasm memory, `goldberg` | **145 MB** | 325 MB |
+| Page process, small score | 189 to 212 MB, 147 to 148 MB after garbage collection | 387 to 416 MB |
+| Page process, `goldberg` | 294 to 302 MB, 244 MB after garbage collection | 558 MB |
+| Ready, CPU ×1 / ×4 | 0.66 to 0.70 s / 2.58 to 2.74 s (no network limit) | 4.1 s (`rich-fixture`, no limit) / 16.1 s (`goldberg`, no network limit) |
+| `goldberg` laid out and page 1 drawn after opening, CPU ×1 / ×4 | 2.47 s / **14.0 s** | ×4: 32.6 s |
+| `goldberg` draw commands of all 119 pages, after opening, CPU ×1 / ×4 | 4.15 s / 22.7 s | |
+| `triumph` page 1 drawn after opening, CPU ×1 / ×4 | 0.47 s / 1.78 s | |
+
+An empty page in the same Chromium has a page process of 22 to 27 MB. In Node (no slowdown, three runs), the engine starts in 0.17 to 0.45 s; `triumph` opens and lays out in 0.18 to 0.23 s, `goldberg` in 1.8 to 2.0 s, and all of `goldberg`'s draw commands take 2.1 to 2.3 s more. `Big_Score.mscz` from MuseScore's `share/autobotscripts/data/` (27 pages, 6 MB) also opens in Node: 0.9 s to lay out, 121 MB of wasm memory.
+
+What the numbers say:
+
+- **The download is twelve times smaller.** 1.82 MB of engine plus 3.3 to 3.6 MB of data for these scores, against 21.7 MB of `.wasm` alone. On the prototype's fast 4G (1.01 MB/s) that is about 5 s instead of about 22 s for the `.wasm` (worked out, not run).
+- **Memory is about half** with the long score (145 against 325 MB of wasm memory, about 300 against 558 MB for the page process), and the small score's wasm memory is a seventh. The page-process numbers come from different systems (Linux here, Windows there), so read them as an order of size.
+- **Starting is quick** because there is no Qt and no QML window: under 1 s, 2.6 to 2.7 s with CPU ×4, against 16 s.
+- The ×4 times are not fully comparable: this is a different processor (a server Xeon against a Ryzen 7 7735HS), and the light page draws one page on a 2D canvas, not the whole app in WebGL.
+
+Not measured or compared:
+
+- **Page positions against the prototype or the real app, element by element.** The MusicXML comparison covers the layout positions MusicXML carries, not every drawn item. The draw commands themselves were checked by eye on one page (L0).
+- **A throttled network, a warm cache and a real phone or tablet.** No network limit was set; the data folder was downloaded whole from localhost.
+- Key response: the light version has no editing yet.
+- Scores other than the five in the MusicXML comparison, which all come from the real app on Windows; `goldberg` was only measured, not compared.
+- The first Chromium run of `measure.mjs` in this session stopped for more than 9 minutes with no output and was killed; the same command ran normally after that. The cause was not found.
+
+### The box with "?" before "Interlude" in `triumph` (2026-11-15, item L2b)
+
+**Result: the light version already draws what the prototype draws, so nothing was changed. The box is not a music symbol the engine failed to find: it is a raw private-use character in a plain text, and no font of MuseScore's text fallback has it.**
+
+- **What it is [run].** On page 1 of `tests/fixtures/canvas/triumph.mscz` the only item left of the seventh system is a text of one character, U+E178, in `FreeSerif` (`page-1.json` of `render.mjs`, state 548, `no_merging: false`). It is the `codab` Marker before "Interlude": its `<text>` is the raw character U+E178, written that way since the original demo (`demos/Triumph.mscz`, saved by MuseScore 2.0.2), and the score's style gives the Repeat Text Left style `FreeSerif` (`repeatLeftFontFace`). The U+E005 and U+E006 the previous agent pointed at are `reversedBracketTop` and `reversedBracketBottom`, the tips of the end-repeat bar line in the fourth system; `MScore.otf` has both and they are drawn right.
+- **How MuseScore picks a font for a missing character [code].** Symbols of the music font go through `EngravingFont`: a symbol the font lacks is invalid (`computeMetrics` asks `inFont`, which the light engine answers like `QFontProvider`), and `draw`, `bbox` and `advance` then go to the fallback font, Bravura (`useFallbackFont`). Text in the "ScoreText" family goes through `TextFragment::resolveFallback`. Neither applies here: this is plain text, family `FreeSerif`, font merging on, so the desktop app leaves the character to Qt's own font fallback, which uses the substitutions `EngravingModule::onInit` registers (none for `FreeSerif`) and then the platform's fallback list. U+E178 is in none of MuseScore's plain text fonts (Edwin, FreeSerif, FreeSans); of its 29 font files only Bravura, Bravura Text, MuseJazz Text, Petaluma, Petaluma Text and Finale Maestro have it, and none is on `FreeSerif`'s list.
+- **What each app shows.** The real app on Windows [run, its own thumbnail in the file, `Thumbnails/thumbnail.png`, saved by MuseScore Studio 4.7.6]: a small icon of the system's symbol font (a bracket and a box), not a music symbol: it matches none of the six U+E178 glyphs of MuseScore's fonts, rendered side by side. The prototype [code, not run: there is no prototype build in this session]: Qt for WebAssembly falls back to DejaVu Sans only, which lacks U+E178 (checked in the file), so Qt draws glyph 0 of `FreeSerif`, its `.notdef`, a box with "?". The light version [run]: the engine shapes the text with HarfBuzz, gets glyph 0 and measures the `.notdef`'s advance; the page draws with `FreeSerif` and Chromium does no system fallback for private-use characters (a canvas test: U+E178 in a font that lacks it is drawn as that font's `.notdef` even with Unifont CSUR, which has U+E178, installed; U+4E2D in the same font falls back to a system font). So the page draws exactly the `.notdef` the engine measured: the same box as the prototype's.
+- **Decision:** keep it. A music symbol in its place would be invented (the real app does not show one either), and the Windows icon is a Microsoft font that changes from system to system.
+- **What is left (item L2d):** a character that is not private-use and that the text font lacks (Chinese, for instance). The prototype falls back to DejaVu Sans; the light engine measures the `.notdef` of the score's font; the browser draws the character with a system font of its own. Width and drawing then differ from the prototype. Found by reading the code and the canvas test above; not seen in a score yet.
+
+### Opening the other formats (2026-11-16, item L4)
+
+**What opens.** The engine now has MuseScore's own importers for MusicXML (`.musicxml`, `.xml`, `.mxl`), Guitar Pro (`.gp`, `.gpx`, `.gp3`, `.gp4`, `.gp5`, `.gtp`) and Power Tab (`.ptb`), MEI (`.mei`) and TablEdit (`.tef`), registered by suffix as each module registers them (`tools/leve/engine/main.cpp`, `initReaders`). `leve_open` follows `NotationProject::doImport`: a new project, `checkChordList`, the importer in force mode, `setupMasterScore`, and the `originalFormat` tag. `.mscs` and backups (`.mscz~`) already opened, and so do MuseScore 1.x and 2.x files (`src/engraving/tests/compat114_data`, 27 of 27, and `compat206_data`, 18 of 18; the desktop's style migration dialog for files older than 4.0 is still not applied, as since L0). `leve_open` returns -1 for a suffix with no importer, and the page says which format that is.
+
+What it took: Guitar Pro and TablEdit build as upstream modules; MEI's module file also registers its writer, which needs the notation module (Qt), so only its import sources are built (`leve_iex_mei` in `tools/leve/engine/CMakeLists.txt`). Two patches: `0003` gives `muse::String` an explicit constructor from `const char*` (UTF-8) when there is no Qt, because MEI and TablEdit write `String("...")`, which with Qt goes through `QString`; `0004` drops a `qPrintable` from a log line, turns one assignment from a char string into `String::fromUtf8`, and adds the `<cstdint>` that Qt's precompiled header brought. Two things the desktop does elsewhere were also needed for an import to come out the same: the instrument list and score orders (`InstrumentsRepository::load`; without them a MusicXML "Flute" became a piano), loaded at the first `leve_open`, and the default page size, which the desktop picks by `PAPERSIZE` or by the system's country (Letter in the US and nine other countries, else A4): the engine reads `PAPERSIZE`, and the worker sets it from the browser language's country with the same list.
+
+**Against the real app [run].** `node tools/leve/compare-musicxml.mjs --imports`: the engine imports the three MusicXML files the real app imported to make the `.mscz` of `--fixtures`, saves a `.mscz` (new `leve_save_mscz`, `EngravingProject::writeMscz`), opens it again and exports MusicXML, as the real app's references were made (`-o x.mscz source.musicxml`, then `-o x.musicxml x.mscz`), with Letter paper (the references have Letter's page size):
+
+| Source | Lines that differ from the real app's export |
+|---|---|
+| `note-input/base.source.musicxml` | 0 of 937 |
+| `search-fixture.musicxml` | 0 of 3618 |
+| `rich-fixture.source.musicxml` | 2 of 890, sixth decimal of a slur's curve (the same two lines as `--fixtures`) |
+| `rich-fixture.source.musicxml` zipped as `.mxl` | 2 of 890, the same |
+| `search-fixture.musicxml` renamed `.xml` | 0 of 3618 |
+
+Without the save (`--direct`) `search-fixture` differs in 8 lines and `rich-fixture` in 2 more: the rehearsal marks. The importer sets a text's alignment without marking it as changed from the style (`TextBase::setAlign`), so the `.mscz` doesn't keep it, and the real app's export, made from the `.mscz`, has the style's centred, bold mark. So the engine's import equals the real app's; the difference is in what a save keeps.
+
+**Against upstream's own references [run], not the real app.** Each importer's test folder in the 4.7.6 source has files with the `.mscx` its test expects. Import, save, open again, export MusicXML; open the reference, export MusicXML; compare (`compare-musicxml.mjs`'s function). All files open, none crashes the engine:
+
+| Importer | Files with a reference | Equal | Only numbers differ | Other differences |
+|---|---|---|---|---|
+| Guitar Pro (`.gp`, `.gpx`, `.gp3`–`.gp5`) | 234 | 185 | 30 | 19 |
+| MEI | 64 | 54 | 10 | 0 |
+| TablEdit | 46 | 44 | 2 | 0 |
+| MusicXML | 88 | 32 | 23 | 33 |
+
+The references are written by the test code, not by the app: the tests call the importer directly (Guitar Pro's without the `gp-style.mss` the app's reader loads), in test mode, and many MusicXML tests turn options on (inferring text types and others), so differences are expected and say nothing against the engine. The point is that every file opens. The 20 files of `tests/fixtures/open-formats/`: the 9 in formats the engine opens open, and the 7 with a reference here give the same MusicXML as it; pages looked at: `keysig.gp4` and `score-03.mei`.
+
+**Size [run].** The engine's `.wasm`, Brotli quality 11: 1.816 MB before; 1.948 MB with the MusicXML import, the instrument list and `leve_save_mscz` (+132 KB); 2.053 MB with Guitar Pro (+105 KB); 2.129 MB with MEI (+76 KB); 2.140 MB with TablEdit (+11 KB). +324 KB in all. `measure-app.mjs` with `triumph`: 5.56 MB downloaded (5.2 before; the engine is 2.16 MB in its count, and `instruments.xml` and `orders.xml` add 35 KB), first page 0.81 s after opening, as before; the engine's heap 28 MB (23 before: the instrument list), the page's process 193 MB (182). `search-fixture.musicxml`: 3.68 MB, 4 pages, first page 1.5 s after opening.
+
+**Not opened yet**, with what blocks each (uses of Qt's classes and functions in the import code, without tests): MIDI 274 in 35 files (`QList` 101, `QString` 86, `QXmlStreamReader`, `QTextCodec` for lyrics, besides 141 in the import dialog's table model); Overture 354 in 4 files (`QString` 175, `QList` 139, `QTextCodec` for GBK); Capella 195 in 4 (`QString`, `QFont`, `QColor`, `QPointF`); Bagpipe Music Writer 156 in 9 (`QString`, `QRegularExpression`); MuseData 49 in 3; Band-in-a-Box 26 in 3; MNX has no Qt but fetches `mnxdom` from GitHub at configure time and reports errors with C++ exceptions, which the engine is built without. The defaults the desktop would use for their options: MIDI shortest note a 16th (`DIVISION / 4`), round tempo on, expand repeats on; Overture charset GBK; MNX exact schema validation on; MusicXML import layout and breaks on, default font off, infer text type off; MEI import layout on.
+
+### Saving and exporting (2026-11-16, item L6a)
+
+**What is written [code].** `leve_export(path, format, option, option2)` in `tools/leve/engine/main.cpp`: `.mscz` (`MscIoMode::Zip`) and the uncompressed folder (`MscIoMode::Dir`, the desktop's "Uncompressed MuseScore folder (experimental)") through `EngravingProject::writeMscz`, then the opened file's own thumbnail, `audiosettings.json` and `viewsettings.json` (score and parts) copied over, since the engine has no audio or view state and nothing can be edited yet; MusicXML through `saveXml`/`saveMxl` with the export dialog's layout setting stored as the desktop stores it (`exportLayout`, `exportBreaksType`); MIDI through `ExportMidi::write` with the score's synthesizer state, as `NotationMidiWriter`.
+
+**Round trip [run]** (`node tools/leve/check-export.mjs`). For `note-input/base`, `search-fixture`, `rich-fixture`, `note-input/recorded`, `note-input/tuplets.recorded` and `canvas/triumph`: the `.musicxml` file equals `leve_export_musicxml`'s text; the `.mxl` holds that same text as `score.xml` plus `META-INF/container.xml`; the `.mscz` and the `.mscx` folder, opened again, export MusicXML identical line for line to the direct export. `.mxl` and `.musicxml` open again. `compare-musicxml.mjs --fixtures` and `--imports` unchanged (0 lines, and 2 of 890 in the sixth decimal for `rich-fixture`).
+
+**MIDI against the real app [run].** `tests/fixtures/midi/mixer.mid` and `tempo.mid` were exported by `MuseScore4.exe -o` from `tests/fixtures/playback/mixer.mscz` and `tempo.mscz` (item 2e4b). The engine's files are byte-identical: 491 bytes (20 notes) and 401 bytes (23 notes), with "Expand repeats" and "Export RPNs" on, the desktop's defaults.
+
+**The saved `.mscz` against the opened one [run].** `triumph.mscz` and `rich-fixture.mscz` (both saved by 4.7.6): `score_style.mss`, `chordlist.xml`, the thumbnail, `audiosettings.json`, `viewsettings.json` and `automation.json` identical; `META-INF/container.xml` lists the same files in another order; in the score file, `<programRevision>` (now `96480d5`, the v4.7.6 tag, as the desktop writes), `<b></b>` written back as `<b/>` (the same pugixml reader the desktop uses: `framework/global/serialization/xmlstreamreader.cpp` has no Qt path), and in `triumph` 3523 lines that 4.7.6 writes differently from the version that saved it (e.g. the tuplet number's style). Not compared: a save by the real app of the same opened file.
+
+**In the browser [run]** (`tests/e2e/leve.spec.ts`). Without the File System Access API: Export > MusicXML > Uncompressed downloads `triumph.musicxml` starting with the XML declaration and the `score-partwise` doctype; MIDI downloads `triumph.mid` (`MThd`); Ctrl+S downloads `triumph.mscz` (`PK`), which opens again with its 3 pages drawn; File > Save other > Save a copy downloads `saved - copiar.mscz`. With the API answered by the page's private storage (OPFS): an imported MusicXML asks where with the two types (`.mscz`, `.mscx`), Ctrl+S then writes the same file without asking, and Save as with `.mscx` writes the folder (`Pasta/Pasta.mscx`, `score_style.mss`, `META-INF`) and removes the empty file the dialog made. Not run: the real dialogs of Chrome, Firefox and Safari.
+
+### What the engine downloads, and when (2026-11-16, item L2a)
+
+**Why each file is read at start [run].** Traced with a build linked with `--emit-symbol-map` and a hook on `FS.open` in Node (the first open of each file under `/res`, with its wasm stack). `leve_init` opens 9 files, 1.16 MB with Brotli:
+
+| File | Brotli | Opened by | Can it wait for the score? |
+|---|---|---|---|
+| `fonts/smufl/glyphnames.json` | 32 KB | `Smufl::init` (in `initFonts`, as the desktop's `EngravingModule::onInit`) | Every music font needs it. |
+| `fonts/fonts_tablature.xml` | 1 KB | `StaffType::initStaffTypes` → `readTabConfigFile` | Read at start by MuseScore's code. |
+| `fonts/mscoreTab.ttf` | 14 KB | `StaffType::setDurationMetrics` (the tablature duration font) in each preset of `initStaffTypes` | No: every `StaffType()` (one per staff of every score, `StaffTypeList::m_firstStaffType`) measures it again. |
+| `fonts/FreeSans.ttf` | 663 KB | `StaffType::setFretMetrics` ("MuseScore Tab Sans", fret preset 0) in the same constructors | No, for the same reason, even for a score without tablature. |
+| `fonts/fonts_figuredbass.xml` | 0.5 KB | `FiguredBass::readConfigFile` in `EngravingModule::onInit` | Read at start by MuseScore's code. |
+| `fonts/leland/Leland.otf`, `metadata.json` | 55 + 8 KB | `EngravingFont::ensureLoad` from `onInit` (the palette score; every `Score` constructor also asks for Leland, `dom/score.cpp:177`) | No: every score's constructor loads it. |
+| `fonts/bravura/Bravura.otf`, `metadata.json` | 317 + 65 KB | `EngravingFontsProvider::fallbackFont`, from `EngravingFont::bbox` of a symbol Leland lacks, inside Leland's `ensureLoad` | No: it comes with Leland, and is every music font's fallback. |
+
+So nothing read at start can wait without changing MuseScore's code: deferring these files would only move them into the opening of the first score, where the engine waits for each one. They stay where they are; they download in parallel with the engine while the start screen is shown. FreeSans (663 KB) and Leland and Bravura for scores in another music font could only be spared with a patch that measures the tablature fonts when a tablature asks (new item L2e).
+
+**Downloading what the score needs before opening it [code].** Before `leve_open`, the worker downloads together the instrument list, the score orders and Edwin (every score opens them), then calls `leve_wanted_files(path)` and downloads its answer together. `leve_wanted_files` reads the file once as `leve_open` does, without layout, with `LeveFontProvider` in a probe mode: a text font file not opened before is not opened, its path is noted and the font measures nothing (zero metrics); music fonts are still opened for real (`EngravingFont::ensureLoad` keeps its measures). Edwin is measured before the probe because `CompatUtils::convertChordExtModUnits` measures it (10 pt cap height) while reading a style or chord list from before 4.6 and the result stays: without that, `Unclaimed_Gift.mscx` came out with its chord symbols and volta texts a few units lower. From the score read, it adds what the layout opens: the style's music font (`musicalSymbolFont`, with `metadata.json`), the fonts named in its texts (`<font face>`, `<b>`, `<i>`, `<sym>` and `ScoreText` for `musicalTextFont`), the texts of lines, and the text styles of measure numbers, instrument names, header, footer, page number and copyright. The probe score is thrown away; `leve_open` turns the probe off first in any case.
+
+**The guess against what opening reads [run]** (18 scores: `triumph`, the 11 of MuseScore's `demos/` that open, `rich-fixture`, `editor/real-chords`, `real-texts`, `real-lyrics`, `note-input/tuplets.recorded`, `open-formats/base_folder`; files opened by `leve_open` and the first two pages after the probe): 44 files guessed and read (19.9 MB raw), 1 file missed (`BravuraText.otf` in `Dynamic_Strings`, the fallback when `MScore Text` lacks a character), 1 extra (`Edwin-Bold.otf` in `base_folder`, 70 KB with Brotli). The probe takes 20 to 120 ms (546 ms for `goldberg`, 119 pages). Old scores still wait for a few small files during the probe: `legacy-style-defaults-v2/v3.mss`, the chord list and the music font when the reading loads it.
+
+**Same pages [run].** (1) `node tools/leve/render.mjs` with the engine before this item (rebuilt from `HEAD`) and after: `page-N.json` byte-identical for `triumph` (3 pages), `rich-fixture`, `editor/real-texts`, `editor/real-chords`, `note-input/tuplets.recorded` (2), `demos/Dynamic_Strings` (2) and `Unclaimed_Gift`; also `triumph` and `goldberg` pages 1 and 2 against files saved before any change. (2) The worker's order (probe, then open) against those same `HEAD` pages: byte-identical for all of them. (3) Probe then open against open alone, in fresh engines, up to 6 pages, for 164 files (every `.mscz` and `.mscx` in `tests/fixtures/`, `demos/`, the files of `open-formats/` that open, and 91 MusicXML, MEI and Guitar Pro files of MuseScore's importer tests): the same drawn items with the same states. Compared as unordered sets, because the order of items with the same stacking can change: opening `adeste.mscx` a second time in the same engine, without any probe, already gives the same items in another order. `demos/Reunion.mscz` does not open, with or without this item (`ImageStore::add` calls a missing function: new item L4g).
+
+**Measured [run]** (`node tools/leve/measure-app.mjs`, Brotli, headless Chromium, the same machine; `--fast4g` is Chrome's Fast 4G, 165 ms and 1.01 MB/s, applied with `Network.emulateNetworkConditions` to the page and its worker). "Before" was measured earlier the same day with the committed engine and worker.
+
+| | Before | After |
+|---|---|---|
+| `triumph`, no limit: ready / page 1 after opening | 1.03 s / 0.82 s | 0.92 s / 0.80 s |
+| `triumph`, Fast 4G: ready / page 1 after opening / total | 5.01 s / 4.34 s / 9.36 s | 4.98 s / **3.32 s** / 8.30 s |
+| `goldberg`, no limit: page 1 after opening | 3.05 s | 2.81 s |
+| `goldberg`, Fast 4G: page 1 after opening / total | 6.85 s / 11.85 s | **6.33 s** / 11.30 s |
+| `Brassed_Up.mscx`, Fast 4G: page 1 after opening | not measured | 3.31 s |
+| Data at start | 1.16 MB (9 files) | 1.16 MB (the same) |
+| Data for the score | `triumph` 2.13 MB, `goldberg` 2.48 MB | the same files and bytes |
+| Page process with `triumph` | 193 MB (187 after GC) | 197 MB (192 after GC) |
+
+The bytes do not change; on a slow network the score's files no longer come one after the other. `triumph` needs 2.13 MB, about 2.1 s at 1.01 MB/s, so 3.3 s is near what the line allows; `FreeSerif.ttf` alone is 1.42 MB of it (new item L2f). The engine is 4.4 KB bigger with Brotli (2,189,099 to 2,193,524 bytes; `leve_wanted_files`).
+
+### Playing (2026-11-16, item L5)
+
+**How the two pieces are linked [source][run].** The audio engine is the prototype's `MuseAudio.js`, unchanged: `tools/leve/setup.sh` (step 7) builds `src/web/audioengine` of v4.7.6 with the prototype's overlay copied over a second checkout (`.cache/leve/ms-audio`), with the same Emscripten 4.0.7 and the overlay's own `CMakeLists.txt`. It needs no Qt (`NO_QT_SUPPORT`), so the light version's toolchain builds it as it is: 3,814,010 bytes, 1,118,180 with Brotli, export encoders included. The page runs it in an `AudioWorklet` with the prototype's `distr/audio_worklet_processor.js`, also unchanged, and does around them what `audiodriver.js` and the sound font part of `muimpl.js` do (`leve/src/audio.ts`).
+
+The light engine holds the other side of MuseScore's audio module, as the app does: `Playback` and `Player` (`src/framework/audio/main/internal`) over `WebRpcChannel`, compiled from the same source. The messages are MuseScore's own (`EngineInit`, `AddSequence`, `AddTrackWithPlaybackData` with its two streams, `PrepareToPlay`, `Play`, `Pause`, `Seek`, the position and status streams), packed by the same `rpcpacker.h` on both sides. They travel on a `MessageChannel`: one port goes to the worklet (`INITIALIZE_DRIVER`), the other to the engine's worker, so the page is not in the path. The notes come from `PlaybackModel` (`src/engraving/playback`, now built into the engine with `MUE_BUILD_ENGRAVING_PLAYBACK`).
+
+Three classes of the desktop app live in modules that need Qt and are followed, function by function, in `tools/leve/engine/leveplayback.cpp`: `PlaybackController` (sequence, tracks, aux tracks, play, pause, resume, rewind, the stop at the end, the tempo multiplier), `NotationPlayback` (the model's settings, total time, seconds to ticks through the repeat list) and `PlaybackCursor::resolveCursorRectByTick`. `ArticulationProfilesRepository` reads its JSON with Qt; `levearticulationprofiles.cpp` reads the same files with `muse::JsonDocument`. MuseScore's classes count on an event loop for their promises; the worker calls `leve_play_pump` (`async::processMessages`) after each message.
+
+**Compared [run]** (`node tools/leve/check-playback.mjs`):
+
+| What | Against | Result |
+|---|---|---|
+| The 5 articulation profiles as the engine holds them | the JSON files, read in Node | the same: 306 patterns, 364 segments, every number |
+| Notes sent to the audio engine, `playback/tempo.mscz` (120, 60 and 180 bpm) | `tests/fixtures/midi/tempo.mid`, exported by the desktop app | 24 notes, each with the MIDI note's pitch and start tick |
+| The same, `playback/mixer.mscz` (two instruments) | `tests/fixtures/midi/mixer.mid` | 20 notes, the same pitch and start tick |
+
+Lengths are not compared one to one: the MIDI export and the playback events shorten notes by different rules inside MuseScore. Each event's nominal length is the written one; the sounding length is 95% of it for the piano and 99% for the strings, the "Standard" pattern of each profile. Not compared: the sound itself against a recording of the desktop app, and the cursor's place against the app's (item L5e); the tracks' parameters are those of a project with no `audiosettings.json` (item L5b).
+
+**Measured [run]** (`measure-app.mjs --play`, `triumph.mscz`, headless Chromium, Brotli):
+
+| | Before L5 | After, not playing | After 5 s of playing |
+|---|---|---|---|
+| Downloaded | 5.62 MB | 5.80 MB | + 52.41 MB |
+| Engine `.wasm` | 2.19 MB | 2.37 MB | |
+| Audio engine | | 0 | 1.12 MB |
+| Sound font (`MS Basic.sf3`, not compressed again) | | 0 | 51.28 MB |
+| Articulation profiles (1.38 MB of JSON) | | 0 | 6 KB |
+| Page process, after GC | 197 MB | 197 MB | 426 MB |
+| Engine heap | 28 MB | 29 MB | 29 MB |
+| Click to sound, unthrottled | | | 2.0 s |
+| Click to sound, Fast 4G | | | 54.1 s |
+
+The engine grew 172 KB with Brotli for code that only runs after the first Play (noted in item L4d). The 229 MB of playing are the sound font in the worklet's file system and what FluidSynth keeps of it (item L5d); the prototype's page uses about 700 MB with the same font. The font is kept in Cache Storage under an address with its hash, so a second visit plays without downloading it.
+
+**A defect found on the way.** The cursor first came out 3.3 times too far and too tall: `PlaybackCursor` works in the score's units (1/1200 inch) and the draw commands are at 360 dpi. The rectangle is now scaled by `DrawData::CANVAS_DPI / DPI` and given inside its page; the browser test checks its height (10 staff spaces, 66 px at 100%).
+
+### A lighter sound: the sound font cut by instrument (2026-11-16, item L5d)
+
+**Where the memory and the time went [run].** Probed in the page with `triumph.mscz` (a probe script reading the audio engine's heap and file system from inside the worklet, not committed): the audio engine's WebAssembly heap grows from 52 MB to 226 MB once the piano plays, and the font file in its file system was 51.3 MB. The heap is FluidSynth's decoded samples: MuseScore already turns on `synth.dynamic-sample-loading` (`fluidsynth.cpp`, and `fluidsoundfontparser.cpp` lists the presets the same way), so FluidSynth 2.3.3 decodes a preset's samples only when a channel selects it (`dynamic_samples_preset_notify` in `fluid_defsfont.c`) and frees them when no channel uses them. The piano alone is 100 MB of 16-bit samples (9.2 MB of Ogg Vorbis in the font); the 226 MB include what `stb_vorbis_decode_memory` leaves behind (it doubles its buffer as it decodes, and a WebAssembly heap does not shrink). The 54 s on Fast 4G were the download (51.3 MB at 1.01 MB/s); decoding takes well under a second. So the reserve plan, loading only the samples in use, was already in place; what could go was the file and the download.
+
+**What was done [source][run].** `tools/leve/sound-parts.mjs` reads the font's preset, instrument and sample tables and writes `index.json` and 188 files: the header (276 KB: RIFF, INFO and the preset data, everything outside the sample bytes) and one file per set of samples used by the very same presets (the pianos share theirs, so they are downloaded once). Nothing in the font is rewritten: the page puts each downloaded piece at its own offset in a buffer of the font's size (51,278,610 bytes) and hands that buffer to the audio engine as `MS Basic.sf3`, as before. FluidSynth reads the header when the font is added and each sample from its own byte range (`fluid_sffile_read_vorbis` in MuseScore's copy) when a preset is selected, so every byte it reads is the font's. An `ArrayBuffer` that is never written takes no memory (measured in Chromium: 51 MB of zeros added 0 MB of private memory; writing 9 MB of it added 9 MB).
+
+Which presets a score needs is the audio engine's own choice, computed by the light engine with MuseScore's code (`leve_play_sounds`): the tracks of `PlaybackModel::updateSetupData`, each with the programs `FluidSynth::setupSound` gives its channels (`findPrograms` and `articulationSounds` of `soundmapping.h`), the sound saved for the track (`FluidResolver::resolveSynth`: a saved preset of the font plays alone) and FluidSynth's fallbacks (`fluid_synth_program_change`: a missing program goes to bank 0, then to the piano; the 10th MIDI channel plays the drum bank, so a track that can take more than 9 channels also gets the drum kit its programs fall to). A score opened after the sound started gets the pieces it adds before any playback command, written into the same file by `leve/audio/sound-parts-worklet.js`, which the page appends to the prototype's worklet script.
+
+**Compared [run]** (`node tools/leve/check-sound.mjs`): two runs in Node of the light engine and `MuseAudio.js` linked by MuseScore's RPC messages, the audio made by calling the audio engine as the worklet does, without a clock. One gives the whole font; the other gives what the page would, and before each later score the pieces it adds, through the real worklet script. Each score plays to its end.
+
+| Score | Length | Samples compared | Different |
+|---|---|---|---|
+| `canvas/triumph.mscz` (piano) | 164 s | 14,465,024 | 0 |
+| flute and cello with sounds chosen in the mixer (trumpet, choir), made from `audio-midi/real-hide-off.mscz` | 12 s | 1,058,560 | 0 |
+| a band: flute, cello with pizzicato in bars 2 and 3, and drum kit (from `playback/mixer.musicxml` and `drums.musicxml`) | 12 s | 1,058,560 | 0 |
+| MuseScore's demo `Dynamic_Strings.mscx` (four string parts, up to 20 channels each) | 70.7 s | 6,240,000 | 0 |
+
+The pizzicato is heard: the band with and without it differs from 2.0 s on (839,029 samples). The check catches a missing piece: with the pieces of the scores after the first left out, the band and the strings differ in 1,015,550 and 6,093,310 samples. Not compared: the page's own output (a worklet's output depends on when the browser runs it); it runs the same code on the same bytes, and the browser test checks that the second score, with other instruments, sounds.
+
+**Measured [run]** (`measure-app.mjs --play`, `triumph.mscz`, headless Chromium, Brotli, three runs each after this item):
+
+| | Before L5d | After |
+|---|---|---|
+| Downloaded, not playing | 5.81 MB | 5.84 MB |
+| Engine (`.wasm` and `.js`) | 2.377 MB | 2.427 MB |
+| Page process after GC, not playing | 199 MB | 198 to 206 MB |
+| Downloaded by Play | 52.41 MB | 10.34 MB |
+| of it, the sound font | 51.28 MB | 9.21 MB (14 pieces and the index) |
+| Page process after GC, playing | 423 MB | 395 to 405 MB |
+| Click to sound, unthrottled | 2.02 s | 1.95 s |
+| Click to sound, Fast 4G | 54 s | 12.4 s |
+
+The engine grew 50 KB with Brotli: the tables of `soundmapping.h`, which only playing needs (with the 172 KB of item L5, for item L4d). The process saves less than the 42 MB of file left out: the same probe gives 427 to 436 MB before and 400 to 403 MB after (a first version kept the downloaded pieces alive in a closure, 9 MB; not keeping a copy in Cache Storage changes nothing). What the font costs per score, with Brotli off: `triumph` and `goldberg` 10.2 MB (piano and the metronome's kit), the band 6.6 MB, `Dynamic_Strings` 9.2 MB, `Brassed_Up` 1.3 MB, `Amazing_grace` 1.7 MB, `drums` 1.1 MB.
+
+### The audio engine's memory (2026-11-16, item L5g)
+
+**Where it is [run].** A probe in Node (not committed) ran the two engines as `check-sound.mjs` does, with the pieces of the font the page sends for `triumph.mscz`, and read, after 20 s of music: the audio engine's WebAssembly heap (`HEAPU8.length`), the pages of it the system really holds (the `Rss` of its mapping in `/proc/self/smaps`; V8 reserves a WebAssembly memory and the system gives a page only when it is first written), and, in a build with a counter in `VorbisDecoder::decode_memory` (thrown away after), the samples decoded, the buffers holding them (`malloc_usable_size`) and dlmalloc's `mallinfo`.
+
+| | Before | With the patch |
+|---|---|---|
+| Heap of the audio engine (`HEAPU8.length`) | 225.7 MB | 156.7 MB |
+| of it, held by the system (`Rss` of the mapping) | 148.0 MB | 145.1 MB |
+| Samples decoded (204, of the presets the tracks select; the piano's are about 100 MB) | 106.8 MB | 106.8 MB |
+| Buffers holding them | 169.0 MB (62.2 MB never written) | 106.8 MB |
+| Allocated in all (`mallinfo().uordblks`) | 198.7 MB | 136.5 MB |
+| Other allocations (FluidSynth and MuseScore's engine; 15.1 MB of them written when the font is added, before any sample) | 29.7 MB | 29.7 MB |
+| Written once and freed (each sample's Ogg data is copied out of the file to be decoded, and stb_vorbis's decoder) | about 11 MB | about 8.6 MB |
+| The sound font file in the engine's file system | 51.3 MB, of which 10.2 MB written | the same |
+
+The font is not copied: the page's buffer is handed to the worklet (transferred), and the file system keeps that same buffer as the file (`canOwn`; in Node the file's buffer is the one given). Only the pieces written take memory. The Cache Storage keeps the pieces outside the page's process. So the heap that grows and does not shrink costs little on Linux: the 62 MB stb_vorbis leaves at the end of the buffers are never written, and the system never gives them a page.
+
+**What was done [source][run].** `stb_vorbis_decode_memory` (the decoder MuseScore gives FluidSynth 2.3.3, `vorbis_decode.cpp` and `EXTERN_VORBIS_SUPPORT`) starts with 4096 samples and doubles its buffer with `realloc` while it decodes, and returns the buffer as it is; FluidSynth's sample cache keeps it as the sample while the preset is in use. A patch to the audio engine, `tools/leve/engine/patches/audio/0001-vorbis-samples-fitted.patch` (the first one; `setup.sh` applies the files of that folder to the audio engine's copy of the source after the prototype's overlay), shrinks the buffer to the samples it holds with `realloc`, which dlmalloc does in place and frees the rest.
+
+**Compared [run].** `check-sound.mjs` before and after the patch, with the outputs of both runs kept: the 8 outputs (4 scores, whole font and pieces; 22.8 million samples per run) are equal byte for byte to the ones before the patch, and the heap at the end is 157 MB instead of 226 MB in every run.
+
+**Measured [run]** (`measure-app.mjs --play`, `triumph.mscz`, page process after garbage collection while playing, same machine): before 397, 399 and 397 MB; after 394, 394, 395 and 396 MB. Downloads unchanged (10.34 MB on Play; `MuseAudio.js` 1.12 MB with Brotli), click to sound 1.87 to 1.93 s (8.6 s once, the first run after the file changed, while the server compressed it). On Linux the gain is the 3 MB of freed memory that is no longer written. The 69 MB less of heap are not measured where they would count: by V8's code, Chrome on Windows commits the WebAssembly memory as it grows (the private bytes its task manager shows), and a browser that cannot reserve the memory ahead (32 bits) copies it on each growth, which writes every page.
+
+**What is left.** The 106.8 MB are 204 samples, mostly the piano's, all of them decoded when a track selects the preset (FluidSynth's dynamic loading is by preset), whatever notes the score plays. Decoding only the samples of the notes played is a change to FluidSynth's loading, item L5h.
+
+### Only the samples of the notes played (2026-11-16, item L5h)
+
+**What was done [source][run].** MuseScore turns on FluidSynth 2.3.3's `synth.dynamic-sample-loading`, which decodes every sample of a preset when a channel selects it (`dynamic_samples_preset_notify`, `load_preset_samples` in `fluid_defsfont.c`) and counts, per sample, the selected presets that use it. A second patch to the audio engine, `tools/leve/engine/patches/audio/0002-samples-of-the-notes-played.patch`, leaves the count as it is and moves the decoding:
+
+- Selecting a preset only counts its samples (`load_preset_samples(..., load_now = FALSE)`; pinning a preset still loads all of it).
+- `fluid_defsfont_load_note_samples(preset, key, vel)`, new, decodes the samples of the voice zones a note of that key and velocity starts, those not decoded yet. MuseScore's `FluidSynth` calls it for every note-on of a track when the track's events are made (`FluidSequencer::updateMainStreamEvents` and `updateOffStreamEvents`, through a new callback; and again from `setupSound`, for a FluidSynth instance made anew when the output changes), which is before any of them plays.
+- `fluid_defpreset_noteon` decodes a sample that is still waiting when a note starts a voice with it, with a warning in the log ("Sample '...' loaded by a note"). This is the reserve for a note that was not announced.
+
+What picks the samples of a note was read in `fluid_defpreset_noteon`: the preset zones and instrument zones whose key and velocity ranges hold the note (a stereo sample is two zones with the same ranges; modulators, generators and the loop do not pick samples; the legato flag only drops zones). The key is not the note's: on a melodic channel it is the key nearest to the pitch the note's key is tuned to, and MuseScore tunes each key to its last note, on or off (`KeyTuning`, `fluid_synth_tune_notes` after the events of each block). So the announced notes are loaded for their own key and for every key the tunings of the track's events round to. The velocity is the one the sequencer wrote in the event. Tempo changes, repeats and the Speed box change when the events play, not their keys or velocities; events remade later pass through the same callback.
+
+**Why not at the first note [run].** A build with a timer around the decoding (thrown away after), in Node on this machine: the 103 samples the five scores of `check-sound.mjs` decode take 0.5 to 21.1 ms each (median 4.3 ms; 66 of them more than the 2.9 ms of a block of 128 frames at 44.1 kHz), and the 36 of `triumph.mscz` 3.2 to 17.5 ms (median 6.8 ms, 262 ms in all). Decoded by the note, inside the audio thread, almost every first note of a sample would be late. Decoded when the events arrive, nothing is playing yet.
+
+**Compared [run].** `check-sound.mjs`, with the outputs kept from before the patch: the 8 outputs of the four scores (whole font and pieces, 22.8 million samples per run) are equal byte for byte to the ones before, and no sample was decoded by a note (the script now reads the audio engine's log and fails if one is). A build with the announcing turned off (thrown away after) decodes the same 36, 3, 9 and 23 samples by their notes and gives the same 8 outputs: decoding late does not change the sound. A fifth score was added, a piano in quarter tones from pp to ff (each quarter tone twice: the second note finds its key tuned by the first, and FluidSynth then picks the samples of the next key): same output as the engine before the patch, no sample decoded by a note; with only the note's own key announced (a third build, thrown away), 6 samples were decoded by notes, with the same output. The audio engine's heap at the end of the run is 75 MB instead of 157 MB.
+
+**Measured [run]** (`measure-app.mjs --play`, three runs each on the same machine, the audio engine of before the patch put back into `dist-leve/` for "before"):
+
+| | Before | With the patch |
+|---|---|---|
+| Page process after GC, playing `triumph.mscz` | 395, 396 and 397 MB | 321, 320 and 320 MB |
+| The same, not playing | 200 to 205 MB | 198 to 200 MB |
+| Click to sound, `triumph` | 1.97 to 2.56 s | 1.41 to 1.47 s |
+| Click to sound, Fast 4G | 12.4 s (item L5d) | 11.9 s |
+| Page process after GC, playing `Dynamic_Strings.mscx` | 322, 324 and 324 MB | 279, 309 and 316 MB |
+| Click to sound, `Dynamic_Strings` | 1.0 to 1.5 s | 0.9 s |
+| Samples decoded for `triumph` | 204, 106.8 MB | 36, 28.7 MB (all of the piano's "MF" layer) |
+| Audio engine's heap at the end of `check-sound.mjs` | 157 MB | 75 MB |
+| `MuseAudio.js` | 3,814,078 bytes, 1,118,574 with Brotli | 3,829,598 bytes, 1,121,938 with Brotli |
+
+Downloads unchanged: 5.84 MB to show `triumph`, 10.34 MB more on Play. The first run after the server starts is slower while it compresses (3.9 s and 19 s to the sound), and is left out of the times. `Dynamic_Strings` (strings with many sounds, short samples) gains 8 to 15 MB in the two runs that started alike; the first of its runs with the patch started 19 s late and read 279 MB.
+
+**Late blocks [run].** `measure-app.mjs --play --blocks` is new: a probe joined to the worklet's script times each block from the first one with sound (the worklet has only `Date.now()`, 1 ms), counts the blocks that took 3 ms or more to make ("slow"; a block is 2.9 ms of audio) and the blocks that ended 20 ms or more behind the audio clock ("late"; the browser asks for about 10 ms at a time), and the script reads the worklet's console for samples decoded by a note. `--cpu=4` is CDP's `Emulation.setCPUThrottlingRate`, which slows only the page's main thread: Chromium answers "Operation is only supported for pages, not workers" for the engine's worker and does not have the method for the worklet's target, and a loop in the worklet takes the same 4 to 5 ms with rate 1 and rate 4. `--audio-cpu=4` slows the audio thread instead ("Realtime AudioWorklet", frozen 3 ms of every 4 through a cgroup v1 freezer). `triumph` from the start, 40 s:
+
+| | Slow blocks | Slowest block | Late blocks | Furthest behind | Samples decoded by notes |
+|---|---|---|---|---|---|
+| Before, nothing slowed | 13, 8 | 12, 9 ms | 48, 0 | 42.4, 18.4 ms | |
+| With the patch, nothing slowed | 5, 9 | 8, 7 ms | 0, 0 | 17.9, 15.5 ms | 0, 0 |
+| Before, main thread 4 times slower | 8, 5, 10 | 14, 14, 17 ms | 7, 9, 9500 | 25.8, 41.4, 51.4 ms | |
+| With the patch, main thread 4 times slower | 22, 9, 11 | 11, 15, 10 ms | 6480, 3, 7 | 138.4, 27.4, 23.3 ms | 0, 0, 0 |
+| Before, main and audio threads 4 times slower | (the freezing makes over 1000) | 32, 28, 28 ms | 43, 2, 60 | 61.2, 22.0, 41.9 ms | |
+| With the patch, main and audio threads 4 times slower | (the same) | 40, 35, 36, 28, 33 ms | 0, 28, 491, 2, 22 | 17.8, 40.1, 46.9, 21.0, 30.3 ms | 0 in the five |
+| A worklet that only writes a sine, nothing slowed | 0, 0 | 0 ms | 0, 15 | 16.7, 61.1 ms | |
+| The same, main thread 4 times slower | 0, 0 | 0 ms | 9848 (33 times), 2 | 47.3, 25.1 ms | |
+
+The last two rows are a control (a script not committed): the same probe in a worklet that does nothing but write a sine. It is late too, with the page slowed and without. So in this machine (headless Chromium without an audio device, in a virtual machine; once late, the audio clock here does not catch up, and every block after counts) late blocks come from the machine, the count does not tell one engine from the other, and "no late block with the processor slowed" could not be shown for either. What the runs do show: with the patch no sample was decoded by a note in any run, which is the only work the patch could add to the audio thread while it plays; the blocks that take 3 ms or more are as few as before; and the slowest block is the first with sound in both (the first notes: 5 to 8 ms with the patch, 9 to 13 ms before, with nothing slowed). Before the machine was restarted, with nothing slowed, neither engine had a late block (furthest behind 10.8 and 11.3 ms). Whether a slow device plays without late blocks is a measure for real hardware, item L5i; it was already open before this patch.
+
+### PDF, PNG, SVG and printing from the drawn pages (2026-11-17, item L6b)
+
+**How each is written.** All four start from the engine's draw commands, the ones the page draws on its canvas (`leve/src/draw.ts`). **PNG** (`png.ts`): drawn by `draw.ts` itself with the screen's fonts, in tiles of at most 4 million pixels, and written row by row (filter "Up") through the browser's `CompressionStream('deflate')`; 8-bit RGBA with `pHYs`, white unless "Transparent background", Qt's `qGray` for "Grayscale", the desktop's default 1200 dpi (`ImagesExportConfiguration`: `mu::engraving::DPI`). **PDF** (`pdf.ts`): written by the page's own code; every text is shaped by HarfBuzz with its default features (what the canvas and Qt do) and placed glyph by glyph with `TJ`; each font file goes in once as a CID font with its own glyph numbers, cut by HarfBuzz's subsetter with `RETAIN_GIDS` (TrueType outlines as `FontFile2`/`CIDFontType2`, CFF ones as `FontFile3`/`CIDFontType0C`, the CFF table alone), with `W` widths from `hmtx` and a `ToUnicode` table from the shaper's clusters: the scheme of Chromium's own PDF writer (`SkPDFSubsetFont`). Page size: QPdfWriter's, whole points snapped to a standard size within 3 points (A4 is 595×842). Title, Creator `MuseScore Studio Version: 4.7.6`, Producer `Notavia`. **SVG** (`svg.ts`): the desktop's `SvgWriter` layout (size in mm, `viewBox` in 1/1200 inch, `<title>` with " (n)" for page n of several, white `<path>` behind), text as glyph outlines (Qt's SVG engine has no text), moves added to the coordinates. **Print** (`print.ts`): the pages as inline SVG with `<text>` in the screen's fonts, `@page { size: <score's page>; margin: 0 }`, everything else hidden by the print style sheet. HarfBuzz is `tools/leve/hb/levehb.cc` over the engine's own HarfBuzz 12.3.0 source with its subsetter, built by `setup.sh` (step 8) into `export/leve_hb.mjs` and `.wasm`.
+
+**The choice of the PDF writer, by weight (Brotli).** Taken: own writer (5.2 KB with the SVG writer) plus HarfBuzz with its subsetter, 214.8 KB, downloaded at the first PDF or SVG export; HarfBuzz without the subsetter would be 117 KB, but then every font would go in whole (FreeSerif is 3.3 MB) or need a CFF subsetter written here. Not taken: pdf-lib with its fontkit (about 250 KB, its own shaper, so other glyph positions than the canvas, and known faults cutting CFF fonts); jsPDF (no CFF fonts, which are 24 of the 29 font files); the shaper and subsetter inside the engine (the engine is what every visit downloads); Type 3 fonts from the outlines (no subsetter needed, but no real font in the file, and worse on screen at small sizes).
+
+**Compared with the screen** (`node tools/leve/check-pages.mjs <scores>`, 120 dpi, against `draw.ts` on a canvas as `render.mjs` draws; PDF by `pdftocairo` at 480 dpi averaged down to 120, because poppler draws lines thinner than a pixel one pixel wide; SVG by Chromium as an image). "Over 64": pixels more than 64 of 255 apart in a channel; "moved": those that no pixel of the reference within one pixel matches (not the edge of the same shape smoothed otherwise).
+
+| Score | Pages | PNG max | SVG max / over 64 / moved | PDF max / over 64 / moved |
+|---|---|---|---|---|
+| `canvas/triumph.mscz` | 3 | 0 | 192 / 3088 / 369 (p. 1) | 180 / 3473 / 442 (p. 1) |
+| `open-formats/bass.tef` (tablature, FreeSans) | 1 | 0 | 157 / 330 / 51 | 146 / 285 / 41 |
+| Greek and Cyrillic text (a MusicXML made for this) | 1 | 0 | 255 / 1901 / 246 | 255 / 759 / 81 |
+| `editor/real-texts.mscz` | 1 | 0 | 203 / 1355 / 136 | 177 / 1508 / 140 |
+| `rich-fixture.mscz` | 1 | 0 | 196 / 1303 / 121 | 196 / 1454 / 185 |
+| `editor/real-lyrics.mscz` | 1 | 0 | 245 / 1658 / 129 | 243 / 1929 / 296 |
+| `open-formats/ghost-note.gp` | 1 | 0 | 180 / 234 / 31 | 171 / 192 / 21 |
+
+The PNG is the canvas's drawing, pixel for pixel. In SVG and PDF the "moved" pixels (at most 0.03% of a page) are the edges of glyph stems and of the `.notdef` box, where glyph outlines filled as paths are smoothed otherwise than the canvas's text; no glyph and no line is in another place. A first run had SVG text drifting up to 2 px across an A4 title: the matrix of a state was written with two decimals; now with six. **Fonts:** `pdffonts` lists every font used as embedded, subset and with a Unicode table (`CID Type 0C` for Leland, LelandText, Edwin, MuseJazzText, MScore; `CID TrueType` for FreeSerif, FreeSerifItalic, FreeSans), and `pdftotext` gives back the texts, Greek and Cyrillic included ("Ωδή στη χαρά — Ода к радости"). The PDFs: `triumph` 60 KB for 3 pages, the one-page ones 12–21 KB.
+
+**Printing** (Chromium's print to PDF of the app, `page.pdf({ preferCSSPageSize: true })`, after File > Print): `triumph` gives 3 pages of 612×792 points (the score's Letter), only the score (pdftotext: "Fast swing … Triumph … Marc Sabatella", nothing of the app), drawn as the screen draws (same comparison: max 178, 3543 over 64, 435 moved on page 1). Chromium embeds the CFF fonts of a printout as Type 3 fonts; the exported PDF has them as CFF.
+
+**Weight** (`measure-app.mjs`, `triumph`): 5.87 MB downloaded (as before), about 199–205 MB in the page's process (197 before, same machine, within its spread). First-screen JavaScript and CSS grew by about 1.5 KB with Brotli (the main script 19.5 → 20.2 KB, the worker 3.3 → 3.9 KB, CSS 4.56 → 4.73 KB: the new texts, the menu commands and the worker's call); `saving.ts`, downloaded after the page, 2.9 → 3.8 KB. Downloaded at the first PDF or SVG: 224 KB (HarfBuzz 214.8 + its loader 3.4 + the writers 5.2 + 0.9); at the first PNG 1.1 KB; at the first print 1.9 KB.
+
+**Not compared:** files exported by the real app (none in `tests/fixtures/`): the page size, the names (`<name>.pdf`, `<name>-<n>.png|svg`, `-1` also for one page) and the options follow `PdfWriter`, `PngWriter`, `SvgWriter`, `ExportProjectScenario` and the settings pages. Known differences from the desktop's files: the SVG has no `class` attribute per element (the draw commands do not say which element drew what) and does not join a system's staff lines; the PDF's title is the file's name, not the score's work title when it has one (`Notation::projectWorkTitle`). A4 pages were drawn 0.3% smaller than they should be, on screen and so in every export, because the draw commands kept a state's scale as a whole number of thousandths (299 for 2976/9921 = 0.29997): fixed by item L2g (2026-11-17), which keeps the scale and rotation with all their decimals.
+
+
+### File > Export of audio (2026-11-17, item L6c)
+
+**How.** The light engine does what the desktop's `AbstractAudioWriter` does (`leve_play_export` in `tools/leve/engine/leveplayback.cpp`): the score's sequence and tracks with its mixer, `setIsExportingAudio`, then `Playback::saveSoundTrack` with the writers' `SoundTrackFormat` (2 channels, blocks of 4096 frames, the dialog's sample rate, sample format and bit rate). The audio engine is the prototype's `MuseAudio.js` unchanged: it renders offline in the AudioWorklet, encodes (lame, opus, libFLAC, fdk-aac, WAV) into its own file system and posts the bytes on the RPC port before its answer (the prototype's `engineplayback.cpp` overlay); the worker hands them to the page. Progress comes live on the `SaveSoundTrackProgress` stream (the worklet posts while it renders). Cancel ends the export at once; the audio engine hears of it only after its render, and its late file is dropped.
+
+**Against the playback, sample by sample** (`node tools/leve/check-sound.mjs`, Node, the page's two engines and RPC messages):
+
+| Case | Result |
+|---|---|
+| Band (flute, cello, drums), mixer changed (flute -9 dB, cello pan -0.6 and another sound, drums muted), aux 1's Muse Reverb removed; exported in the playback's 128-frame blocks, each in a fresh audio engine | identical, every sample (970,200 samples) |
+| The same export without the mixer changes | differs (level +10.3 dB): the mixer is in the export |
+| App settings (4096-frame blocks, Muse Reverb on aux 1) vs the 128-frame playback: `triumph` (163 s), the band, `real-hide-off` | same length; level within 0.008–0.018 dB; envelope (20 ms RMS) correlation 0.997–0.998 with the clock stretch below taken into account (0.961 for `triumph` without it) |
+
+The remaining differences are the audio engine's own: its clock moves by a block's length in whole microseconds (`Mixer::process`, `FluidSynth::process`: 2902 µs for 2902.49 at 128 frames, 92879 for 92879.82 at 4096), so the playback's notes come 0.016% later than the export's; FluidSynth starts a note at its next 64-frame step counted from what that synthesizer rendered before (so two exports in one session can differ, as the prototype saw against the real app); and Muse Reverb's state depends on what it rendered before. The real app has the same engine and the same behaviour.
+
+**The formats** (`real-hide-off`, 8 s + 3 s tail; ffprobe and ffmpeg 6.1.1): WAV 44100 float 3,880,846 bytes, 48000 float, 44100 16-bit and 24-bit, 48000 24-bit: headers and ffprobe as asked, 11.000 s. FLAC 44100/16 (684,102 bytes) and 48000/24: decoded samples identical to the WAV of the same rate and format. MP3 128 kbit/s 44100 (177,213 bytes, 11.076 s decoded) and 320 kbit/s 48000 (442,560 bytes, 11.064 s). OGG: Opus, 48000 Hz, 11.000 s. AAC (raw ADTS): 44100 Hz, 11.053 s decoded (ffprobe's 10.73 s is a guess from the bit rate). No audio exported by the real app is in `tests/fixtures/`; the prototype's comparison with the real app used these same encoders.
+
+**Weight** (`measure-app.mjs --export=wav`, `triumph`): first screen 5.88 MB (5.87 before; the engine 2.45 → 2.46 MB with Brotli, main script +0.4 KB, worker +0.4 KB, CSS +0.1 KB), 196 MB after garbage collection. Exporting without having played downloads what the first Play does: 10.34 MB (audio engine 1.12 MB, sound font pieces 9.21 MB, `audio.ts` and `soundParts.ts` 2.6 KB). `triumph` to WAV (57.5 MB): 8.4 s from the click to the file with those downloads, 7.2–7.7 s once the sound is there (12 runs in a row, all good); the page's process 540 MB just after, 447 MB after garbage collection. In the browser (`l6c-cancel` script): Cancel at 10% closed the dialog in 70 ms, nothing was downloaded, the next export and Play worked.
+
+### File > Export as MEI, MNX and LRC (2026-11-17, item L6d)
+
+**How.** MuseScore's own exporters inside the light engine (`leve_export`): `MeiExporter` as `MeiWriter::write` calls it (no Qt, no patch); the LRC writer's core with `QString` swapped for `muse::String` (patch 0008); `MnxExporter` with mnxdom at the commit MuseScore's CMake fetches and nlohmann JSON 3.12.0 (patch 0009, one message as `std::string`; mnxdom's schema validation is not built, its schema id comes from the same `mnx-schema.json` through CMake).
+
+**Against MuseScore's tests** (`node tools/leve/check-export.mjs`, Node): LRC, the 12 references of `src/importexport/lyricsexport/tests/data` (simple and enhanced): 12 identical, byte for byte. MEI, the 64 files of `src/importexport/mei/tests/data` opened and exported again without layout (as `mei_tests.cpp` does): 64 identical line by line but the export date. MNX: the module's test is an MNX import/export round trip, and the engine has no MNX import yet (L4c); instead the 47 `mscx_reference_examples` (the desktop's import of the W3C examples) all export, each with the same number of parts, global measures and events as its W3C example. No MEI, MNX or LRC exported by the real app is in `tests/fixtures/`.
+
+**Size.** Engine with Brotli 2.46 to 2.56 MB (MEI and LRC +37 KB, MNX +65 KB). `triumph`: 5.99 MB downloaded, 202 MB in the page process after garbage collection (the previous engine, same machine: 199 MB).
+
+
+### The engine in parts (2026-11-17, item L4d)
+
+**How.** The engine is linked once, as before, now with a symbol map (`--emit-symbol-map -Wl,--no-demangle`) and a loader joined to its JavaScript (`tools/leve/engine/leveparts.js`, `--pre-js`). Then `tools/leve/split-engine.mjs` (run by `setup.sh`, step 6b) moves functions out of `leve_engine.wasm` into `leve_engine.<part>.wasm` with binaryen's `wasm-split --split`, one part per pass, with placeholders: the same program, one memory and the same static data, only the functions in more than one file. Each part's functions are reached through a table of its own that the engine exports (`<part>.table`); until the part is loaded, the table holds placeholders imported from `leve-part:<part>`, and calling one loads the part synchronously (a worker or Node can) and goes on. The worker loads a part asynchronously before the engine needs it (`OPEN_PARTS`, `WRITE_PARTS`, `PLAYBACK_REQUESTS` in `leve/src/engine.worker.ts`). Which functions go where: those only a part's object files define (llvm-nm on the linked objects, by mangled name) and the engine's glue named in `PARTS`; minus every function the "first screen" calls (start, open, lay out, draw, save `.mscz` and `.mscx`, the playback settings that need no audio), by a `wasm-split --instrument` profile over 1132 MuseScore files (35 s); plus the functions only one part calls directly; minus, back to the engine, every part function the engine or another part calls directly, and what those call (binaryen's duplicate-function elimination merges identical bodies under one name, e.g. a `std::set<AudioFxCategory>::insert` that is also the layout's `std::set<int>` one). `leve_export`'s writers now go through a table (`s_writers`, `main.cpp`), so that binaryen cannot inline them into `leve_export`, which saving runs.
+
+**Alternatives measured [run].** The same objects linked with `-sMAIN_MODULE=2` (dynamic linking, nothing moved out yet): 13.99 MB, 2.642 MB with Brotli, against 13.21 and 2.519 MB (+123 KB), before exporting the symbols side modules would import. A second engine for the importers would carry the engraving code again and hand the score over through a save, which changes it (L4, `--direct`).
+
+**Same score [run].** `node tools/leve/compare-engines.mjs <engine of e379397>`: 1982 files opened by both engines in the same order, every page's draw commands compared byte for byte: 1978 drawn identically (2337 pages), and 4 that open in neither. They are 1132 MuseScore files (`tests/fixtures`, the demos but `Reunion.mscz` (L4g), MuseScore's engraving tests) and 850 importer test files (448 MusicXML, 285 Guitar Pro and Power Tab, 65 MEI, 52 TablEdit, with `tests/fixtures/open-formats`). With a new engine per kind of file, MuseScore files loaded no part, and each importer's files only their own part. `render.mjs`: `triumph`, `search-fixture.musicxml` and `accent.gp` identical.
+
+**Same playback and exports [run].** `leve_play_dump` (every note and parameter sent to the audio engine), `leve_play_sounds`, `leve_mixer` and `leve_play_cursor` for 78 scores of `tests/fixtures` and the demos: identical (9.9 MB of JSON). `check-playback.mjs`, `check-sound.mjs` (8 scores, sample by sample), `check-export.mjs`, `compare-musicxml.mjs --fixtures` and `--imports` and `check-pages.mjs`: as before. MusicXML, MIDI, MEI, MNX and LRC with their options for 7 scores: identical but for the export date and the ids drawn at random on each export (which also differ between two runs of the same engine).
+
+**Size and time [run]** (same machine; the previous commit's app built with its engine; `measure-app.mjs`, now waiting for the first page at every frame, 3 to 5 runs):
+
+| | Before | After |
+|---|---|---|
+| Engine `.wasm`, Brotli | 2.516 MB | 1.938 MB |
+| Parts, Brotli | | musicxml 177 KB, guitarpro 101, mei 99, mnx 59, midi 41, tabledit 13, lrc 2, playback 188 |
+| `triumph`: downloaded / ready / first page | 5.98 MB / 0.6 s / 0.70 s | 5.39 MB / 0.6 s / 0.71 s |
+| `triumph`: page process (after GC) | 210 (204) MB | 202 (193) MB |
+| Fast 4G, `triumph`: ready / first page | 5.15 / 3.1 s | 4.56 / 3.1 s |
+| `search-fixture.musicxml`, first page | 0.43 s; Fast 4G 1.20 s | 0.55 s; Fast 4G 1.46 s |
+| Fast 4G, page start to its first page | 6.36 s | 6.02 s |
+| `keysig.gp4`, first page | 0.44 s; Fast 4G 1.84 s | 0.47 s; Fast 4G 1.96 s |
+| Play `triumph`: downloaded / to sound | 10.34 MB / 1.46 s; Fast 4G 11.95 s | 10.53 MB / 1.48 s; Fast 4G 11.93 s |
+
+The first file of another format waits for its part (177 KB for MusicXML), downloaded together with the files every opening reads. Measured in the worker (Fast 4G): those downloads end at 449 ms instead of 273 ms, and the import itself takes about 50 ms more the first time. The previous first-page times of `measure-app.mjs` were up to half a second late: Playwright's locator wait looks at growing intervals.
+
+**What stays in the engine [run].** `wasm-split` moves functions only: the data section (1.36 MB, 313 KB with Brotli, all of it) and the static initializers (`__wasm_call_ctors`, 1.47 MB raw, 81 KB with Brotli; each of the 25 playback sources builds its own copy of the same tables, about 57 KB of code each before optimization) stay, whatever part they belong to (item L4h).
+
+### File > Export as Braille (2026-11-18, item L6h)
+
+- `Braille::write` (patch 0011: QString to muse::String) in its own engine part, `braille` (141 KB, 14 KB with Brotli). The engine's main `.wasm` with Brotli (quality 11): 1,947,032 to 1,947,329 bytes.
+- `check-export.mjs`, part 5: the 54 scores of `src/braille/tests/data` give their `_ref.brf`, byte for byte (54 of 54).
+- `compare-engines.mjs` against the L4d engine: 1980 of 1982 files draw the same. The 2 others (`copypastesymbollist-lyrics.mscx` and its `-ref`) differ only in the paint order of two melisma lines that do not overlap, and only after the 365 scores before them in the run: each opened alone draws the same, and the L4d engine against itself draws the same. MuseScore orders those items by memory address.
+- liblouis is not needed: in MuseScore 4.7.6 the `.brf` export never translates text with it (only the Braille panel does). Built once with liblouis, its table setup and `braillecode.cpp`, the part was 33 KB with Brotli and the main engine 20 KB more (`braillecode.cpp`'s 515 objects built at start: 104 KB of init code).

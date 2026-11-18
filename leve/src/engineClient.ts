@@ -1,0 +1,45 @@
+// The page's side of the engine worker: one promise per request.
+import type { EngineRequest, EngineResponse, EngineResult, ExportProgressEvent, MetersEvent, PlayEvent } from './protocol';
+
+type Body<T extends EngineRequest['type']> = Omit<Extract<EngineRequest, { type: T }>, 'id' | 'type'>;
+
+export class EngineClient {
+  private readonly worker = new Worker(new URL('./engine.worker.ts', import.meta.url), { type: 'module' });
+  private readonly waiting = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
+  private next = 1;
+  /** Called when the worker says the playback state changed. */
+  onPlay: ((event: PlayEvent) => void) | null = null;
+  /** Called when the worker sends the mixer's meters. */
+  onMeters: ((event: MetersEvent) => void) | null = null;
+  /** Called while the audio engine writes an exported file. */
+  onExportProgress: ((event: ExportProgressEvent) => void) | null = null;
+
+  constructor() {
+    this.worker.onmessage = ({ data }: MessageEvent<EngineResponse | PlayEvent | MetersEvent | ExportProgressEvent>) => {
+      if ('event' in data) {
+        if (data.event === 'meters') this.onMeters?.(data);
+        else if (data.event === 'exportProgress') this.onExportProgress?.(data);
+        else this.onPlay?.(data);
+        return;
+      }
+      const request = this.waiting.get(data.id);
+      if (!request) return;
+      this.waiting.delete(data.id);
+      if (data.ok) request.resolve(data.result);
+      else request.reject(new Error(data.error));
+    };
+    this.worker.onerror = (event) => {
+      const error = new Error(event.message || 'the engine stopped');
+      for (const request of this.waiting.values()) request.reject(error);
+      this.waiting.clear();
+    };
+  }
+
+  request<T extends EngineRequest['type']>(type: T, body: Body<T>, transfer: Transferable[] = []): Promise<EngineResult[T]> {
+    const id = this.next++;
+    return new Promise<EngineResult[T]>((resolve, reject) => {
+      this.waiting.set(id, { resolve: resolve as (value: unknown) => void, reject });
+      this.worker.postMessage({ id, type, ...body } as EngineRequest, transfer);
+    });
+  }
+}

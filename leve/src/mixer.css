@@ -1,0 +1,308 @@
+/* The Mixer panel (mixer.ts), downloaded with it when the panel first opens. The tokens are style.css's. */
+.mx {
+  /* The meters' two colours beyond the app's: the last 12 dB before full scale, and clipping. */
+  --meter-hot: #c9631a;
+  --meter-clip: #c8231b;
+  display: flex;
+  flex-direction: column;
+}
+.mx-ch {
+  padding: 6px 0 10px;
+  border-bottom: 1px solid var(--rule);
+}
+.mx-ch[data-kind='master'] {
+  border-top: 2px solid var(--ink);
+  border-bottom: 0;
+  margin-top: 8px;
+}
+.mx-top {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--hit);
+}
+.mx-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 750;
+  font-variation-settings: 'wdth' 90;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mx-ch[data-kind='secondary'] .mx-name,
+.mx-ch[data-kind='chords'] .mx-name,
+.mx-ch[data-kind='metronome'] .mx-name,
+.mx-ch[data-kind='aux'] .mx-name {
+  font-weight: 600;
+}
+.mx-ch.muted .mx-name {
+  color: var(--ink-soft);
+}
+/* Mute pressed in ink, solo pressed in teal: the two states read apart at a glance. */
+.mx-solo[aria-pressed='true'] {
+  background: var(--teal);
+  color: var(--on-teal);
+}
+.mx-t:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.mx-t:disabled:hover {
+  background: none;
+  color: inherit;
+}
+.mx-t:disabled[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--card);
+}
+.mx-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 58px;
+  align-items: center;
+  column-gap: 8px;
+  min-height: calc(var(--hit) - 4px);
+}
+.mx-send {
+  grid-template-columns: 64px 20px minmax(0, 1fr) 58px;
+}
+.mx-l {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-variation-settings: 'wdth' 110;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mx-v {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.mx-on {
+  min-width: 0;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1.5px solid var(--ink);
+  position: relative;
+}
+.mx-on::before {
+  content: '';
+  position: absolute;
+  inset: -12px;
+}
+.mx-on[aria-pressed='true'] {
+  background: var(--ink);
+  box-shadow: inset 0 0 0 3px var(--card);
+}
+.mx-on:hover {
+  background: var(--rule);
+}
+.mx-on[aria-pressed='true']:hover {
+  background: var(--ink-soft);
+}
+.mx-send.off .mx-r,
+.mx-send.off .mx-v {
+  opacity: 0.45;
+}
+/* The sliders: a 4px track, teal over the part the value covers (from the left, or from the middle for pan), and a
+   square cap like a fader's. */
+.mx-r {
+  --a: 0%;
+  --b: 0%;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: calc(var(--hit) - 4px);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.mx-r::-webkit-slider-runnable-track {
+  height: 4px;
+  background: linear-gradient(to right, var(--rule) var(--a), var(--teal) var(--a), var(--teal) var(--b), var(--rule) var(--b));
+}
+.mx-r::-moz-range-track {
+  height: 4px;
+  background: linear-gradient(to right, var(--rule) var(--a), var(--teal) var(--a), var(--teal) var(--b), var(--rule) var(--b));
+}
+.mx-r::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 10px;
+  height: 20px;
+  margin-top: -8px;
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+}
+.mx-r::-moz-range-thumb {
+  width: 6px;
+  height: 16px;
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+}
+.mx-r:hover::-webkit-slider-thumb,
+.mx-r:active::-webkit-slider-thumb {
+  background: var(--ink);
+}
+.mx-r:hover::-moz-range-thumb,
+.mx-r:active::-moz-range-thumb {
+  background: var(--ink);
+}
+.mx-r:focus-visible {
+  outline-offset: 0;
+}
+@media (max-width: 1100px), (pointer: coarse) {
+  .mx-r::-webkit-slider-thumb {
+    width: 14px;
+    height: 28px;
+    margin-top: -12px;
+  }
+  .mx-r::-moz-range-thumb {
+    width: 10px;
+    height: 24px;
+  }
+  .mx-name {
+    font-size: 15px;
+  }
+}
+.mx-ch.muted .mx-r {
+  --teal: var(--ink-soft);
+}
+/* The meters (VolumePressureMeter), left over right under the fader, -60 to 0 dBFS: lit in teal, in the hot colour
+   from -12 dB (where the desktop's turns orange), marked every 6 dB like its ruler; the square at the end is the
+   overload mark, red at full scale. A cover over the part the level does not reach moves with a transform alone. */
+.mx-row.mx-meter {
+  min-height: 0;
+  margin: -6px 0 4px;
+  pointer-events: none;
+}
+.mx-m {
+  display: grid;
+  row-gap: 2px;
+  padding-right: 6px;
+}
+.mx-m i {
+  position: relative;
+  display: block;
+  height: 3px;
+  background: linear-gradient(to right, var(--teal) 80%, var(--meter-hot) 80%);
+}
+.mx-m i::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: repeating-linear-gradient(to right, transparent 0 calc(10% - 1px), var(--card) calc(10% - 1px) 10%);
+}
+.mx-m i::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: -6px;
+  width: 4px;
+  height: 100%;
+  background: var(--rule);
+}
+.mx-m i.clip::after {
+  background: var(--meter-clip);
+}
+.mx-m b {
+  position: absolute;
+  inset: 0;
+  transform-origin: right;
+  background: linear-gradient(var(--rule), var(--rule)), var(--card);
+}
+.mx.no-fader .mx-meter {
+  display: none;
+}
+
+/* A track's sound (MixerSoundSection): a menu button as wide as the sliders and their values, its title cut short. */
+.mx-snd {
+  grid-column: 2 / -1;
+  justify-content: space-between;
+  min-width: 0;
+  height: calc(var(--hit) - 6px);
+  padding: 0 4px 0 8px;
+  border: 1px solid var(--rule);
+  font-weight: 600;
+  text-align: left;
+}
+.mx-snd-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mx-snd .i {
+  flex: none;
+}
+/* An effect slot (MixerFxSection): its switch where the sends have theirs, then the menu button with the effect's
+   name; a blank slot names "No effect" in the soft ink. */
+.mx-fx {
+  grid-template-columns: 64px 20px minmax(0, 1fr);
+}
+.mx-fx .mx-snd {
+  grid-column: 3;
+}
+/* "Audio FX" is longer than the other labels: on two lines, in the same column. */
+.mx-fx .mx-l {
+  white-space: normal;
+  line-height: 1.15;
+}
+.mx-fxb.blank .mx-snd-t {
+  font-weight: 500;
+}
+.mx-fxb.blank:not(:hover, [aria-expanded='true']) .mx-snd-t {
+  color: var(--ink-soft);
+}
+.mx-fx.off .mx-snd-t {
+  opacity: 0.45;
+}
+/* The sections "More options" > View hides (MixerPanelContextMenuModel). */
+.mx.no-labels .mx-l {
+  display: none;
+}
+.mx.no-labels .mx-row {
+  grid-template-columns: minmax(0, 1fr) 58px;
+}
+.mx.no-labels .mx-send {
+  grid-template-columns: 20px minmax(0, 1fr) 58px;
+}
+.mx.no-labels .mx-snd {
+  grid-column: 1 / -1;
+}
+.mx.no-labels .mx-fx {
+  grid-template-columns: 20px minmax(0, 1fr);
+}
+.mx.no-labels .mx-fx .mx-snd {
+  grid-column: 2;
+}
+.mx.no-sound .mx-sound,
+.mx.no-fx .mx-fx,
+.mx.no-pan .mx-pan,
+.mx.no-volume.no-fader .mx-vol,
+.mx.no-muteSolo .mx-t,
+.mx.no-title.no-muteSolo .mx-top {
+  display: none;
+}
+.mx.no-volume .mx-vol .mx-v,
+.mx.no-fader .mx-vol .mx-r {
+  visibility: hidden;
+}
+.mx.no-title .mx-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

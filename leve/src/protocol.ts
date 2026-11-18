@@ -1,0 +1,314 @@
+// Messages between the page and the engine's worker (engine.worker.ts). Each request has a number, and the
+// worker answers it with the same number, in the order the requests came.
+import type { DrawPage } from './draw';
+import type { TrackSounds } from './soundParts';
+
+/** Engine units: 1/360 inch, as in the draw commands (without their factor of 1000). */
+export interface PageSize {
+  width: number;
+  height: number;
+}
+
+/** A font file a page is drawn with. `bytes` comes the first time the worker sends this font, and never again. */
+export interface PageFont {
+  key: string;
+  family: string;
+  bold: boolean;
+  italic: boolean;
+  bytes?: Uint8Array;
+}
+
+export interface OpenedScore {
+  pageCount: number;
+  /** One per page. MuseScore gives every page of a score the same size (the style's page size). */
+  pageSizes: PageSize[];
+}
+
+export interface DrawnPage {
+  page: DrawPage;
+  fonts: PageFont[];
+}
+
+export interface EngineStats {
+  /** The engine's memory (its WebAssembly heap). */
+  wasmHeapBytes: number;
+  /** Data files the worker has downloaded so far, and how many there are. */
+  dataFilesLoaded: number;
+  dataFiles: number;
+  /** What the worker downloaded, from the browser's own record. */
+  /** `initiatorType` is "fetch" for a file downloaded ahead, "xmlhttprequest" for one the engine waited for. */
+  resources: { name: string; initiatorType: string; transferSize: number; decodedBodySize: number }[];
+  /** Messages that came from the audio engine, and of them those of the mixer's signal streams (the meters). */
+  audioMessages: number;
+  signalMessages: number;
+  /** The engine's parts loaded so far (item L4d), and those the engine had to wait for (none, when the worker
+   *  loaded each before it was needed). */
+  engineParts: string[];
+  lateParts: string[];
+}
+
+/** What the engine writes (leve_export in tools/leve/engine/main.cpp): MuseScore's own files (an uncompressed
+ *  "mscx" is a folder) and the export formats it has a writer for; and PDF and SVG, drawn from its pages
+ *  (exportPages.ts). */
+export type WriteFormat = 'mscz' | 'mscx' | 'musicxml' | 'xml' | 'mxl' | 'mid' | 'mei' | 'mnx' | 'lrc' | 'brf' | 'pdf' | 'svg';
+
+/** The audio formats of File > Export (item L6c), written by the audio engine's encoders. */
+export type AudioFormat = 'mp3' | 'wav' | 'ogg' | 'flac' | 'aac';
+
+/** A written file: `path` is its name, or for a folder its path inside the folder's parent ("Song/Song.mscx"). */
+export interface WrittenFile {
+  path: string;
+  bytes: Uint8Array;
+}
+
+/** Where the playback cursor is: a page (0 is the first) and a rectangle inside it, in engine units. */
+export interface PlayCursor {
+  page: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** The playback state (leve_play_state in tools/leve/engine/main.cpp). `secs` and `total` are seconds; `measure`
+ *  and `beat` count from 1; `bpm` has the tempo multiplier in it (`multiplier`, 1 is 100%). */
+export interface PlayState {
+  /** The audio engine has started. */
+  started: boolean;
+  /** The open score's tracks are in the audio engine. */
+  loaded: boolean;
+  status: 'stopped' | 'paused' | 'running';
+  secs?: number;
+  total?: number;
+  tick?: number;
+  measure?: number;
+  beat?: number;
+  bpm?: number;
+  multiplier?: number;
+  /** Only while it plays. */
+  cursor?: PlayCursor;
+  /** The loop is on (PlaybackController::toggleLoopPlayback), with its two markers where they are drawn. */
+  loop?: boolean;
+  loopIn?: LoopMarker | null;
+  loopOut?: LoopMarker | null;
+  /** The playback settings (NotationConfiguration): the metronome, the count-in, repeats and chord symbols. */
+  metronome?: boolean;
+  countIn?: boolean;
+  repeats?: boolean;
+  chordSymbols?: boolean;
+}
+
+/** A loop marker (LoopMarker::paint), inside page `page` in engine units: a line `line` thick from (x, y) down by
+ *  `h`, with a triangle `size` tall at its top, pointing into the loop. */
+export interface LoopMarker {
+  page: number;
+  x: number;
+  y: number;
+  h: number;
+  size: number;
+  line: number;
+}
+
+/** What playing downloads, from res/manifest.json: the audio engine and the sound font, with their hashes. */
+export interface AudioFiles {
+  /** A hash of the audio engine's scripts (audio/MuseAudio.js, audio/audio_worklet_processor.js and
+   *  audio/sound-parts-worklet.js). */
+  engine: string;
+  /** The sound font cut by instrument (soundParts.ts): the path of its index on the site, and the index's hash. */
+  soundFont: [index: string, hash: string];
+}
+
+/** "play" is MuseScore's play action (play, pause or resume); "seek" takes seconds; "tempo" the multiplier. The
+ *  toggles are MuseScore's actions of the same names; "settings" sets four at once (1 metronome, 2 count-in,
+ *  4 repeats, 8 chord symbols, added up). The toggles and "settings" need no audio, and no score for "settings". */
+export type PlayCommand =
+  | 'play'
+  | 'stop'
+  | 'rewind'
+  | 'seek'
+  | 'tempo'
+  | 'loop'
+  | 'loop-in'
+  | 'loop-out'
+  | 'metronome'
+  | 'countin'
+  | 'repeat'
+  | 'play-chord-symbols'
+  | 'settings';
+
+export type EngineRequest =
+  /** `log`: the engine's own log goes to the browser's console (the page's address ends in #log). */
+  | { id: number; type: 'init'; base: string; log?: boolean }
+  /** `mixer`: the score's audiosettings.json as the page kept it after the mixer changed (a tab that comes back). */
+  | { id: number; type: 'open'; name: string; bytes: ArrayBuffer; mixer?: string }
+  | { id: number; type: 'page'; index: number }
+  | { id: number; type: 'close' }
+  | { id: number; type: 'stats' }
+  /** Writes the open score. `name` is the file's name without the suffix (and the folder's, for "mscx").
+   *  `options` are the export dialog's, as leve_export takes them: for MusicXML [export the layout (1 or 0),
+   *  breaks (0 all, 1 manual only, 2 none)], for MIDI [expand repeats, export RPNs]; for PDF [transparent background,
+   *  grayscale] and SVG [transparent background], which the worker writes from the pages' draw commands (item L6b). */
+  | { id: number; type: 'write'; format: WriteFormat; name: string; options?: number[] }
+  /** Links the engine to the audio engine (MuseAudio.js in the page's AudioWorklet): `port` is the other end of
+   *  the port the worklet got. From then on the worker sends the page a PlayEvent when the playback state changes. */
+  | { id: number; type: 'playInit'; port: MessagePort }
+  /** The page's audio output is open and the audio engine has the sound font. */
+  | { id: number; type: 'playStart'; sampleRate: number; samplesPerChannel: number }
+  | { id: number; type: 'playCommand'; command: PlayCommand; value?: number }
+  /** File > Export of an audio format (leve_play_export): the audio engine renders the open score offline, with its
+   *  mixer, and writes the file. `options` are [sample rate, sample format (0 for the lossy formats, 1 16-bit,
+   *  2 24-bit, 3 32-bit float), bit rate in kbit/s]. The audio must have started (the page's first Play does it).
+   *  Meanwhile the worker sends ExportProgressEvents. Does not hold back the requests after it. */
+  | { id: number; type: 'exportAudio'; format: AudioFormat; name: string; options: [number, number, number] }
+  /** Cancel in the audio export's progress: the export ends at once (its late file is dropped). Not queued. */
+  | { id: number; type: 'exportAudioAbort' }
+  /** The sounds the open score's tracks can ask the audio engine for (soundParts.ts). Needs no audio. */
+  | { id: number; type: 'playSounds' }
+  | { id: number; type: 'playState' }
+  /** The mixer panel's channels (leve_mixer). Needs no audio. */
+  | { id: number; type: 'mixer' }
+  /** A change made in the mixer panel (leve_mixer_set): the channel's id, the field and its value. */
+  | { id: number; type: 'mixerSet'; channel: string; field: MixerField; value: number }
+  /** A track's new sound, chosen in the mixer panel (leve_mixer_sound): a preset of the SoundFont `font` (bank,
+   *  program and name), or with bank -1 the font's "Choose automatically". */
+  | { id: number; type: 'mixerSound'; channel: string; font: string; bank: number; program: number; name: string }
+  /** Whether the track has sound flags, which a new sound takes away (leve_mixer_sound_flags). */
+  | { id: number; type: 'mixerSoundFlags'; channel: string }
+  /** An effect slot changed (leve_mixer_fx): `slots` are the orders of the slots the channel shows, `order` the
+   *  slot's; `effect` is the effect it gets ('' for "No effect"), or `active` switches its effect on or off. */
+  | { id: number; type: 'mixerFx'; channel: string; slots: number[]; order: number; effect?: string; active?: boolean }
+  /** The open score's audiosettings.json as it would be saved ('' when none would be), to keep for its tab. */
+  | { id: number; type: 'mixerSettings' }
+  /** Whether the page shows the mixer's meters (leve_mixer_meters): while on, the worker sends MetersEvents. */
+  | { id: number; type: 'mixerMeters'; on: boolean };
+
+export type EngineResult = {
+  init: { ready: true; audio: AudioFiles | null };
+  open: OpenedScore;
+  page: DrawnPage;
+  close: { closed: true };
+  stats: EngineStats;
+  write: { files: WrittenFile[] };
+  playInit: { ready: true };
+  playStart: { started: true };
+  playCommand: PlayState;
+  exportAudio: { files: WrittenFile[] };
+  exportAudioAbort: { aborted: true };
+  playSounds: TrackSounds[];
+  playState: PlayState;
+  mixer: MixerState;
+  mixerSet: { mixer: MixerState; play: PlayState };
+  mixerSound: { mixer: MixerState; play: PlayState };
+  mixerSoundFlags: boolean;
+  mixerFx: { mixer: MixerState; play: PlayState };
+  mixerSettings: string;
+  mixerMeters: { on: boolean };
+};
+
+/** A channel of the mixer (MixerChannelItem): a track of the score, an aux channel or the master output. `volume`
+ *  is in dB (-60 to 12), `balance` from -1 (left) to 1, `sends` the aux sends (amount from 0 to 1, on or off).
+ *  `forceMute`: muted because another track is soloed. */
+export interface MixerChannel {
+  id: string;
+  kind: 'instrument' | 'secondary' | 'chords' | 'metronome' | 'aux' | 'master';
+  /** The part's name (a secondary instrument's track name), for a track. */
+  name?: string;
+  /** An aux channel's number from 0, and the id of its one effect ("Muse Reverb"), if it has one. */
+  index?: number;
+  effect?: string;
+  volume: number;
+  balance: number;
+  muted: boolean;
+  solo: boolean;
+  forceMute: boolean;
+  sends: [amount: number, active: boolean][];
+  /** The effects (OutputResourceItem), by their order in the chain: the effect's id ('' for a blank slot) and
+   *  whether it is on. */
+  fx: [order: number, id: string, active: boolean][];
+  /** A track's sound (InputResourceItem). */
+  sound?: MixerSound;
+}
+
+/** The sound a track plays: the audio engine's resource id, whether it is a SoundFont's, its title
+ *  (audioSourceName), and for a SoundFont the font's name and the preset's bank and program (-1 when the font
+ *  chooses automatically). */
+export interface MixerSound {
+  id: string;
+  fluid: boolean;
+  title: string;
+  font: string;
+  bank: number;
+  program: number;
+}
+
+export interface MixerState {
+  channels: MixerChannel[];
+  /** The effects the audio engine has (MuseFxResolver: only Muse Reverb on the web): id and vendor. */
+  effects: [id: string, vendor: string][];
+}
+
+/** "send0" and "send1" are an aux send's amount; "send0-on" and "send1-on" switch it. */
+export type MixerField = 'volume' | 'balance' | 'mute' | 'solo' | `send${number}` | `send${number}-on`;
+
+/** Sent by the worker without a request, when the playback state changes (at most once per screen frame). */
+export interface PlayEvent {
+  event: 'play';
+  state: PlayState;
+}
+
+/** Sent by the worker while the audio engine writes an exported file (SaveSoundTrackProgress): `stage` 1 while it
+ *  processes online sounds, 0 while it writes. */
+export interface ExportProgressEvent {
+  event: 'exportProgress';
+  current: number;
+  total: number;
+  stage: number;
+}
+
+/** Sent by the worker while the page shows the mixer's meters, at most once per screen frame: the channels whose
+ *  signal changed (by their MixerChannel id), with the pressure of each side in dBFS as the audio engine measured it
+ *  (AudioSignalVal, -100 for silence). */
+export interface MetersEvent {
+  event: 'meters';
+  levels: Record<string, [left: number, right: number]>;
+}
+
+export type EngineResponse = { id: number; ok: true; result: unknown } | { id: number; ok: false; error: string };
+
+/** The file suffixes the engine opens: MuseScore's own files and the importers in tools/leve/engine/main.cpp
+ *  (initReaders), with the suffixes each MuseScore module registers. */
+export const OPEN_SUFFIXES = [
+  'mscz', 'mscx', 'mscs', 'mscz~',
+  'musicxml', 'xml', 'mxl',
+  'gp', 'gpx', 'gp3', 'gp4', 'gp5', 'gtp', 'ptb',
+  'mei',
+  'tef',
+];
+
+/** What MuseScore Studio also opens and the engine does not yet (their importers still use Qt; docs/LEVE.md),
+ *  with the format's name, so the page can say which format it is. */
+export const NOT_YET_FORMATS: Record<string, string> = {
+  mid: 'MIDI', midi: 'MIDI', kar: 'MIDI',
+  cap: 'Capella', capx: 'Capella',
+  mgu: 'Band-in-a-Box', sgu: 'Band-in-a-Box',
+  ove: 'Overture', scw: 'Overture',
+  bww: 'Bagpipe Music Writer', bmw: 'Bagpipe Music Writer',
+  md: 'MuseData',
+  mnx: 'MNX', json: 'MNX',
+};
+
+/** A file name's suffix, in lower case ("score.MXL" gives "mxl"; "score.mscz~" gives "mscz~"). */
+export const suffixOf = (name: string): string => name.toLowerCase().match(/\.([a-z0-9]+~?)$/)?.[1] ?? '';
+
+/** What the build puts at res/manifest.json (tools/leve/manifest.mjs). */
+export interface ResManifest {
+  engine: string;
+  /** The engine's parts (engine/leve_engine.<part>.wasm, item L4d): the importers, the exporters and playback. */
+  parts?: string[];
+  files: Record<string, [size: number, hash: string]>;
+  start: string[];
+  /** Missing when the audio engine was not built (tools/leve/setup.sh). */
+  audio?: AudioFiles;
+  /** The hash of export/leve_hb.mjs and .wasm (HarfBuzz for PDF and SVG), when it was built. */
+  fonts?: string;
+}

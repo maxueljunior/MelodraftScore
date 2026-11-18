@@ -1,0 +1,42 @@
+Light version: the MEI and TablEdit importers without Qt: one qPrintable in a log line, one assignment from a
+char string (Qt converted it through QString), and an include that Qt's precompiled header brought.
+
+diff --git a/src/importexport/mei/internal/meiconverter.cpp b/src/importexport/mei/internal/meiconverter.cpp
+index 2fc33bd9..751749b3 100644
+--- a/src/importexport/mei/internal/meiconverter.cpp
++++ b/src/importexport/mei/internal/meiconverter.cpp
+@@ -2196,7 +2196,7 @@ libmei::RepeatMark Convert::markerToMEI(const engraving::Marker* marker, String&
+         // Here we could use @glyph.auth and @glyph.name, but they are not included in MEI Basic
+         break;
+     case (engraving::MarkerType::TOCODASYM):
+-        text = "To 𝄌";
++        text = String::fromUtf8("To 𝄌");
+         break;
+     default:
+         text = marker->plainText();
+diff --git a/src/importexport/mei/internal/meiimporter.cpp b/src/importexport/mei/internal/meiimporter.cpp
+index 63ba60e9..6f7b18bf 100644
+--- a/src/importexport/mei/internal/meiimporter.cpp
++++ b/src/importexport/mei/internal/meiimporter.cpp
+@@ -125,7 +125,7 @@ bool MeiImporter::read(const muse::io::path_t& path)
+         path.toStdString().c_str(), (pugi::parse_comments | pugi::parse_default) & ~pugi::parse_eol);
+ 
+     if (!result) {
+-        LOGD() << "Cannot open file <" << qPrintable(path.toString()) << ">";
++        LOGD() << "Cannot open file <" << path.toString() << ">";
+         return false;
+     }
+ 
+diff --git a/src/importexport/tabledit/internal/note.h b/src/importexport/tabledit/internal/note.h
+index 3d896d81..99984823 100644
+--- a/src/importexport/tabledit/internal/note.h
++++ b/src/importexport/tabledit/internal/note.h
+@@ -21,6 +21,8 @@
+  */
+ #pragma once
+ 
++#include <cstdint>
++
+ namespace mu::iex::tabledit {
+ int durationToInt(uint8_t duration);
+ } // namespace mu::iex::tabledit

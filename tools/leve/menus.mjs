@@ -1,0 +1,269 @@
+// Writes leve/src/menuData.ts and leve/src/actionData.ts: the app's eight menus (File to Help) as MuseScore Studio 4.7.6 builds them in
+// src/appshell/qml/MuseScore/AppShell/appmenumodel.cpp, with each item's title from the *uiactions.cpp files
+// (or the title appmenumodel.cpp gives it), its Brazilian Portuguese title from share/locale/musescore_pt_BR.ts,
+// and its shortcut from src/app/configs/data/shortcuts.xml; and the same for the buttons of the toolbars, the
+// panels and the status bar (actionData.ts, which the page needs at once, while the menus come when first opened),
+// and the playback toolbar's settings menu. Needs the MuseScore source that tools/leve/setup.sh
+// puts in .cache/leve/ms/.  Usage: node tools/leve/menus.mjs [--check]
+//   --check: only compare with the file written before, and fail if it differs.
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const ms = '.cache/leve/ms';
+const out = 'leve/src/menuData.ts';
+const outActions = 'leve/src/actionData.ts';
+const appMenu = readFileSync(join(ms, 'src/appshell/qml/MuseScore/AppShell/appmenumodel.cpp'), 'utf8');
+
+// The structure, in the order of appmenumodel.cpp. A string is an action; '-' a separator;
+// [code, ctx, title] an action with the title the menu gives it; { id, t: [ctx, title], items } a submenu.
+// Left out, as in the desktop app without developer mode: the Diagnostics menu's developer submenus, and
+// the MuseSampler items (MuseSampler does not exist in a browser, docs/LEVE.md and PRODUCT.md).
+const sub = (id, ctx, title, items) => ({ id, t: [ctx, title], items });
+const MENUS = [
+  sub('menu-file', 'appshell/menu/file', '&File', [
+    'file-new', 'file-open',
+    sub('menu-file-open', 'appshell/menu/file', 'Open &recent', 'recent'),
+    'file-close', '-',
+    'file-save', 'file-save-as', 'file-save-to-cloud',
+    sub('menu-save-other', 'appshell/menu/file', 'Save o&ther', ['file-save-a-copy', 'file-save-selection']),
+    sub('menu-publish-online', 'appshell/menu/file', 'Pu&blish online', ['file-publish', 'file-share-audio']),
+    '-', 'file-convert-to-score', 'file-export', '-',
+    'project-properties', ['parts', 'action', 'Parts…'], '-',
+    'print', '-', 'quit',
+  ]),
+  sub('menu-edit', 'appshell/menu/edit', '&Edit', [
+    'action://notation/undo', 'action://notation/redo', 'toggle-undo-history-panel', '-',
+    'action://notation/cut', 'action://notation/copy', 'action://notation/paste', 'notation-paste-half',
+    'notation-paste-double', 'notation-swap', 'action://notation/delete', '-',
+    'notation-select-all', 'notation-select-section', 'find', '-', 'preference-dialog',
+  ]),
+  sub('menu-view', 'appshell/menu/view', '&View', [
+    'fullscreen', 'toggle-palettes', 'masterpalette', 'toggle-instruments', 'inspector', 'toggle-selection-filter',
+    'toggle-undo-history-panel', 'toggle-navigator', 'toggle-braille-panel', 'toggle-timeline', 'toggle-mixer',
+    'toggle-piano-keyboard', 'toggle-percussion-panel', 'playback-setup', '-',
+    sub('menu-toolbars', 'appshell/menu/view', '&Toolbars', ['toggle-transport', 'toggle-noteinput', 'toggle-statusbar']),
+    sub('menu-workspaces', 'appshell/menu/view', 'W&orkspaces', []),
+    '-',
+    sub('menu-show', 'appshell/menu/view', '&Show', [
+      'show-invisible', 'show-unprintable', 'show-frames', 'show-pageborders', 'show-irregular', 'show-soundflags',
+    ]),
+    '-', 'dock-restore-default-layout',
+  ]),
+  sub('menu-add', 'appshell/menu/add', '&Add', [
+    sub('menu-notes', 'appshell/menu/add', '&Notes', [
+      'note-input', '-', 'note-c', 'note-d', 'note-e', 'note-f', 'note-g', 'note-a', 'note-b', '-',
+      'chord-c', 'chord-d', 'chord-e', 'chord-f', 'chord-g', 'chord-a', 'chord-b',
+    ]),
+    sub('menu-intervals', 'appshell/menu/add', '&Intervals', [
+      'interval1', 'interval2', 'interval3', 'interval4', 'interval5', 'interval6', 'interval7', 'interval8',
+      'interval9', 'interval10', '-', 'interval-2', 'interval-3', 'interval-4', 'interval-5', 'interval-6',
+      'interval-7', 'interval-8', 'interval-9', 'interval-10',
+    ]),
+    sub('menu-tuplets', 'appshell/menu/add', 'T&uplets', [
+      'duplet', 'triplet', 'quadruplet', 'quintuplet', 'sextuplet', 'septuplet', 'octuplet', 'nonuplet', 'tuplet-dialog',
+    ]),
+    '-',
+    sub('menu-measures', 'appshell/menu/add', '&Measures', [
+      ['insert-measure', 'notation', '&Insert one measure before selection'],
+      ['append-measure', 'notation', 'Insert &one measure at end of score'], '-',
+      ['insert-measures', 'notation', 'Insert &before selection…'],
+      ['insert-measures-after-selection', 'notation', 'Insert &after selection…'], '-',
+      ['insert-measures-at-start-of-score', 'notation', 'Insert at &start of score…'],
+      ['append-measures', 'notation', 'Insert at &end of score…'],
+    ]),
+    sub('menu-frames', 'appshell/menu/add', '&Frames', [
+      'insert-hbox', 'insert-vbox', 'insert-textframe', 'insert-fretframe', '-',
+      sub('menu-frames-append', 'notation', 'Insert at end of score', ['append-hbox', 'append-vbox', 'append-textframe', 'append-fretframe']),
+    ]),
+    sub('menu-text', 'appshell/menu/add', '&Text', [
+      'title-text', 'subtitle-text', 'composer-text', 'poet-text', 'part-text', '-',
+      'system-text', 'staff-text', 'add-dynamic', 'expression-text', 'rehearsalmark-text', 'instrument-change-text',
+      'fingering-text', '-', 'sticking-text', 'chord-text', 'roman-numeral-text', 'nashville-number-text', 'lyrics',
+      'figured-bass', 'tempo',
+    ]),
+    sub('menu-lines', 'appshell/menu/add', '&Lines', ['add-slur', 'add-hairpin', 'add-hairpin-reverse', 'add-8va', 'add-8vb', 'add-noteline']),
+    sub('menu-chord-and-frets', 'appshell/menu/add', '&Chords and fretboard diagrams', [
+      'chord-text', 'add-fretboard-diagram', '-', ['insert-fretframe', 'appshell/menu/add/chordandfret', 'Fretboard diagram legend'],
+    ]),
+  ]),
+  sub('menu-format', 'appshell/menu/format', 'F&ormat', [
+    'edit-style', 'page-settings', '-', 'measures-per-system',
+    sub('menu-stretch', 'appshell/menu/format', 'Str&etch', ['stretch+', 'stretch-', 'reset-stretch']),
+    '-', 'reset-text-style-overrides', 'reset-beammode', 'reset', 'reset-to-default-layout', '-', 'load-style', 'save-style',
+  ]),
+  sub('menu-tools', 'appshell/menu/tools', '&Tools', [
+    'transpose', '-', 'explode', 'implode', 'realize-chord-symbols',
+    sub('menu-voices', 'appshell/menu/tools', '&Voices', ['voice-x12', 'voice-x13', 'voice-x14', 'voice-x23', 'voice-x24', 'voice-x34']),
+    sub('menu-tools-measures', 'appshell/menu/tools', '&Measures', ['split-measure', 'join-measures']),
+    'time-delete', '-', 'slash-fill', 'slash-rhythm', '-', 'pitch-spell-sharps', 'pitch-spell-flats',
+    sub('menu-enharmonic-spelling', 'appshell/menu/tools', 'Enharmonic spelling', ['enh-both', 'enh-current', 'pitch-spell']),
+    '-', 'reset-groupings', 'resequence-rehearsal-marks', '-', 'copy-lyrics-to-clipboard', 'del-empty-measures',
+  ]),
+  sub('menu-plugins', 'appshell/menu/plugins', '&Plugins', ['manage-plugins']),
+  sub('menu-help', 'appshell/menu/help', '&Help', [
+    'check-update', '-', 'online-handbook', 'ask-help', '-',
+    sub('menu-diagnostic', 'appshell/menu/diagnostics', '&Diagnostics', [
+      'diagnostic-save-diagnostic-files', 'playback-reload-cache',
+      sub('menu-system', 'appshell/menu/diagnostics', '&System', ['diagnostic-show-paths', 'diagnostic-show-graphicsinfo', 'diagnostic-show-profiler']),
+    ]),
+    '-', 'about-musescore', 'about-qt', 'about-musicxml', 'accessibility-statement', '-', 'revert-factory',
+  ]),
+];
+
+// --- Brazilian Portuguese, from MuseScore's own translation.
+const ptText = readFileSync(join(ms, 'share/locale/musescore_pt_BR.ts'), 'utf8');
+const entity = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+const pt = new Map();
+for (const ctx of ptText.matchAll(/<context>\s*<name>([^<]*)<\/name>([\s\S]*?)<\/context>/g)) {
+  for (const msg of ctx[2].matchAll(/<message>[\s\S]*?<source>([\s\S]*?)<\/source>[\s\S]*?<translation([^>]*)>([\s\S]*?)<\/translation>/g)) {
+    if (/unfinished|obsolete|vanished/.test(msg[2]) || !msg[3].trim()) continue;
+    pt.set(`${entity(ctx[1])}\u0000${entity(msg[1])}`, entity(msg[3]));
+  }
+}
+
+// --- Titles of the actions, from every *uiactions.cpp, in English and Portuguese. A title is a
+// TranslatableString("ctx", "text"), or a named one (noteC), or a named one with an argument (Add_X_to_chord.arg(noteC)).
+const cString = String.raw`"((?:[^"\\]|\\.)*)"`;
+const unescape = (s) => s.replace(/\\(.)/g, '$1');
+const missing = [];
+const ptOf = (ctx, en) => pt.get(`${ctx}\u0000${en}`) ?? (missing.push(`${ctx}: ${en}`), en);
+const titles = new Map();
+const checkable = new Set();
+const files = readdirSync(join(ms, 'src'), { recursive: true })
+  .filter((f) => /(uiactions|diagnosticsactions)\.cpp$/.test(f) && !f.split(/[\\/]/).includes('web'))
+  .map((f) => join(ms, 'src', f));
+for (const file of files) {
+  const text = readFileSync(file, 'utf8');
+  // Some codes are named constants: static const ActionCode FULL_SCREEN_CODE("fullscreen");
+  const named = new Map([...text.matchAll(new RegExp(String.raw`ActionCode\s+(\w+)\s*(?:\(|=)\s*${cString}`, 'g'))].map((m) => [m[1], unescape(m[2])]));
+  const strings = new Map(
+    [...text.matchAll(new RegExp(String.raw`TranslatableString\s+(\w+)\s*=\s*TranslatableString\(\s*${cString}\s*,\s*${cString}`, 'g'))].map((m) => [
+      m[1],
+      { en: unescape(m[3]), pt: ptOf(unescape(m[2]), unescape(m[3])) },
+    ]),
+  );
+  const starts = [...text.matchAll(new RegExp(String.raw`UiAction\(\s*(?:${cString}|(\w+)\s*,)`, 'g'))];
+  starts.forEach((m, i) => {
+    const code = m[1] !== undefined ? unescape(m[1]) : named.get(m[2]);
+    if (!code) return;
+    const body = text.slice(m.index + m[0].length, starts[i + 1]?.index ?? text.length);
+    const found = [];
+    const t = body.match(new RegExp(String.raw`TranslatableString\(\s*${cString}\s*,\s*${cString}`));
+    if (t) found.push([t.index, () => ({ en: unescape(t[2]), pt: ptOf(unescape(t[1]), unescape(t[2])) })]);
+    for (const w of body.matchAll(/\b(\w+)(?:\.arg\((\w+)\))?/g)) {
+      const base = strings.get(w[1]);
+      if (!base) continue;
+      const arg = w[2] && strings.get(w[2]);
+      found.push([w.index, () => (arg ? { en: base.en.replace('%1', arg.en), pt: base.pt.replace('%1', arg.pt) } : base)]);
+      break;
+    }
+    found.sort((a, b) => a[0] - b[0]);
+    if (found.length && !titles.has(code)) titles.set(code, found[0][1]());
+    if (/Checkable::Yes/.test(body)) checkable.add(code);
+  });
+}
+
+// --- Shortcuts. <std> is Qt's QKeySequence::StandardKey, as Qt sets it on Windows and Linux.
+const STD = { 3: 'Ctrl+O', 4: 'Ctrl+W', 5: 'Ctrl+S', 11: 'Ctrl+Z', 12: 'Ctrl+Shift+Z', 22: 'Ctrl+F' };
+const shortcuts = new Map();
+const scText = readFileSync(join(ms, 'src/app/configs/data/shortcuts.xml'), 'utf8');
+for (const sc of scText.matchAll(/<SC>([\s\S]*?)<\/SC>/g)) {
+  const key = sc[1].match(/<key>([^<]*)<\/key>/)?.[1];
+  const seq = sc[1].match(/<seq>([^<]*)<\/seq>/)?.[1] ?? STD[sc[1].match(/<std>(\d+)<\/std>/)?.[1]];
+  if (key && seq && !shortcuts.has(key)) shortcuts.set(entity(key), entity(seq));
+}
+// The menu's undo and redo are the notation's; their shortcuts are set on the app-wide actions they stand for.
+const SHORTCUT_OF = { 'action://notation/undo': 'action://undo', 'action://notation/redo': 'action://redo' };
+
+function build(node, inAppMenu = true) {
+  if (node === '-') return 0;
+  if (typeof node === 'string' || Array.isArray(node)) {
+    const code = typeof node === 'string' ? node : node[0];
+    const title = typeof node === 'string' ? titles.get(code) : { en: node[2], pt: ptOf(node[1], node[2]) };
+    if (!title) throw new Error(`no title for ${code}`);
+    if (inAppMenu && !appMenu.includes(`"${code}"`) && code !== 'toggle-undo-history-panel') throw new Error(`${code} is not in appmenumodel.cpp`);
+    const item = { c: code, en: title.en, pt: title.pt };
+    if (checkable.has(code)) item.check = 1;
+    const k = shortcuts.get(SHORTCUT_OF[code] ?? code);
+    if (k) item.k = k;
+    return item;
+  }
+  const [ctx, en] = node.t;
+  if (inAppMenu && !appMenu.includes(`"${en}"`)) throw new Error(`menu "${en}" is not in appmenumodel.cpp`);
+  const item = { c: node.id, en, pt: ptOf(ctx, en) };
+  item.sub = node.items === 'recent' ? 'recent' : node.items.map((child) => build(child, inAppMenu));
+  return item;
+}
+const data = MENUS.map((node) => build(node));
+
+// The playback toolbar's "Playback settings" menu, as PlaybackToolBarModel::updateActions builds it with the toolbar
+// docked (src/playback/qml/MuseScore/Playback/playbacktoolbarmodel.cpp, the lists in playbackuiactions.cpp).
+const toolbarModel = readFileSync(join(ms, 'src/playback/qml/MuseScore/Playback/playbacktoolbarmodel.cpp'), 'utf8');
+for (const text of ['"Playback settings"', '"MIDI input pitch"']) {
+  if (!toolbarModel.includes(text)) throw new Error(`${text} is not in playbacktoolbarmodel.cpp`);
+}
+const playbackSettings = [
+  'midi-on',
+  sub('menu-midi-input-pitch', 'notation', 'MIDI input pitch', ['midi-input-written-pitch', 'midi-input-sounding-pitch']),
+  '-', 'repeat', 'play-chord-symbols', 'toggle-hear-playback-when-editing', 'pan', 'countin', '-', 'loop-in', 'loop-out',
+].map((node) => build(node, false));
+
+// The actions the toolbars, the panels' rail and the status bar show, and the commands the page runs by their
+// shortcut (File > Save, Save as, Save a copy), by the code MuseScore gives them.
+const TOOLBAR = [
+  'play', 'rewind', 'loop', 'metronome', 'action://notation/undo', 'action://notation/redo', 'print', 'file-export', 'file-new',
+  'file-open', 'file-close', 'note-input', 'pad-note-16', 'pad-note-8', 'pad-note-4', 'pad-note-2', 'pad-note-1', 'pad-dot',
+  'pad-rest', 'sharp', 'flat', 'nat', 'tie', 'add-slur', 'add-sforzato', 'add-tenuto', 'add-marcato', 'triplet',
+  'voice-1', 'voice-2', 'voice-3', 'voice-4', 'zoomin', 'zoomout', 'toggle-palettes', 'toggle-instruments', 'inspector',
+  'toggle-selection-filter', 'toggle-mixer', 'toggle-piano-keyboard', 'toggle-timeline', 'clear-recent', 'zoom100', 'fullscreen',
+  'file-save', 'file-save-as', 'file-save-a-copy',
+];
+const actions = Object.fromEntries(
+  TOOLBAR.map((code) => {
+    const title = titles.get(code);
+    if (!title) throw new Error(`no title for ${code}`);
+    const item = { en: title.en, pt: title.pt };
+    const k = shortcuts.get(SHORTCUT_OF[code] ?? code);
+    if (k) item.k = k;
+    return [code, item];
+  }),
+);
+actions['customize-toolbar'] = { en: 'Customize toolbar', pt: ptOf('notation', 'Customize toolbar') };
+actions['playback-settings'] = { en: 'Playback settings', pt: ptOf('action', 'Playback settings') };
+const actionsText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// The titles (en, pt, with & before the letter that opens it from the keyboard) and shortcuts (k) of the actions
+// on the toolbars, the panels' rail and the status bar, and of the commands run by their shortcut.
+export const ACTIONS: Record<string, { en: string; pt: string; k?: string }> = ${JSON.stringify(actions)};
+`;
+
+const text = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// The app's menus as appmenumodel.cpp builds them. Each item: c (the action code, or the submenu's id), en and
+// pt (the title, with & before the letter that opens it from the keyboard), k (the shortcut), sub (a submenu's
+// items; 'recent' is the list of recent files), check (1 when the item is on or off). 0 is a separator.
+export interface MenuEntry {
+  c: string;
+  en: string;
+  pt: string;
+  k?: string;
+  sub?: (MenuEntry | 0)[] | 'recent';
+  check?: 1;
+}
+
+export const MENUS: MenuEntry[] = ${JSON.stringify(data)};
+
+/** The playback toolbar's "Playback settings" menu (PlaybackToolBarModel::updateActions). */
+export const PLAYBACK_SETTINGS: (MenuEntry | 0)[] = ${JSON.stringify(playbackSettings)};
+`;
+
+if (process.argv.includes('--check')) {
+  if (readFileSync(out, 'utf8') !== text || readFileSync(outActions, 'utf8') !== actionsText) {
+    throw new Error(`${out} or ${outActions} is out of date: run node tools/leve/menus.mjs`);
+  }
+  console.log(`${out} and ${outActions} are up to date`);
+} else {
+  writeFileSync(out, text);
+  writeFileSync(outActions, actionsText);
+  const count = (list) => list.reduce((n, e) => n + (e && Array.isArray(e.sub) ? 1 + count(e.sub) : e ? 1 : 0), 0);
+  console.log(`${out}: ${count(data)} items, ${text.length} bytes`);
+}
+if (missing.length) console.log(`no Portuguese for ${missing.length}, kept in English:\n  ${missing.join('\n  ')}`);

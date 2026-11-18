@@ -1,0 +1,307 @@
+// The sound. Downloaded only when the user first plays (never with the first screen): this file, then the audio
+// engine and the sound font.
+//
+// The audio engine is the web prototype's MuseAudio.js (MuseScore's own audio engine: sequencer, mixer and
+// FluidSynth, compiled apart from the app), run in an AudioWorklet by the prototype's worklet script, both as they
+// are. This file does what the prototype's page code does around them (tools/engine-probe/overlay/src/web/appjs/
+// distr/audiodriver.js and the sound font part of muimpl.js): it makes the worklet, hands it one end of a
+// MessagePort and the engine's worker the other (the two then talk without the page), and gives the worklet the
+// sound font when it asks: only the pieces of it the open score needs (item L5d; soundParts.ts), and later the
+// pieces another score adds.
+import type { EngineClient } from './engineClient';
+import type { AudioFiles } from './protocol';
+import { groupsFor, loadIndex, place, type SoundFontIndex, type TrackSounds } from './soundParts';
+
+/** What the page is told while the sound gets ready: the step, and for the sound font how much has come. */
+export type AudioProgress = { step: 'engine' } | { step: 'soundFont'; received: number; total: number } | { step: 'starting' };
+
+/** Why there is no sound, for a message to the user. */
+export class AudioError extends Error {
+  readonly reason: 'notBuilt' | 'failed';
+  constructor(reason: 'notBuilt' | 'failed', message?: string) {
+    super(message ?? reason);
+    this.reason = reason;
+  }
+}
+
+/** Where the pieces of the sound font are kept between visits. Each address has the piece's hash, so a kept copy
+ *  is never stale. The first version kept the whole font (51 MB): it goes. */
+const SOUND_FONT_CACHE = 'notavia-sound-fonts-v2';
+const OLD_SOUND_FONT_CACHES = ['notavia-sound-fonts-v1'];
+
+type WorkletMessage =
+  | { type: 'DRIVER_INITED' }
+  | { type: 'LOAD_SOUND_FONT'; requestId: number; url: string; path: string }
+  | { type: 'SOUND_FONT_ADDED'; requestId: number; url: string; ok: number }
+  | { type: 'LEVE_SOUND_FONT_PARTS_ADDED'; requestId: number; ok: number }
+  | { type: 'debug'; msg: unknown }
+  | { type: 'MIDI_OUT' };
+
+async function openCache(): Promise<Cache | null> {
+  try {
+    // Cache Storage exists only on HTTPS and localhost; elsewhere the browser's own cache keeps the pieces.
+    if (!globalThis.caches) return null;
+    for (const name of OLD_SOUND_FONT_CACHES) void caches.delete(name).catch(() => false);
+    return await caches.open(SOUND_FONT_CACHE);
+  } catch {
+    return null;
+  }
+}
+
+/** One piece of the sound font, from the kept copy or the network. `onBytes` is told each part that comes. */
+async function fetchPiece(cache: Cache | null, url: string, size: number, onBytes: (count: number) => void): Promise<Uint8Array> {
+  const kept = await cache?.match(url).catch(() => undefined);
+  if (kept) {
+    const bytes = new Uint8Array(await kept.arrayBuffer());
+    if (bytes.length === size) {
+      onBytes(size);
+      return bytes;
+    }
+  }
+  const response = await fetch(url, cache ? { cache: 'no-store' } : undefined);
+  if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+  const bytes = new Uint8Array(size);
+  let received = 0;
+  const reader = response.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (received + value.length > bytes.length) throw new Error('a piece of the sound font is not the size expected');
+    bytes.set(value, received);
+    received += value.length;
+    onBytes(value.length);
+  }
+  if (received !== size) throw new Error('a piece of the sound font did not come whole');
+  // With no room to keep it, it is downloaded again on the next visit.
+  await cache?.put(url, new Response(bytes.slice(), { headers: { 'content-type': 'application/octet-stream' } })).catch((error: unknown) => {
+    console.warn('could not keep a piece of the sound font:', error);
+  });
+  return bytes;
+}
+
+/** The sound font, cut by instrument (soundParts.ts): what the audio engine has of it, and what a score adds. */
+class SoundFont {
+  readonly index: SoundFontIndex;
+  /** The groups the audio engine has. */
+  private readonly have = new Set<number>();
+  private readonly folder: string;
+  private readonly cache: Promise<Cache | null>;
+
+  constructor(index: SoundFontIndex, indexUrl: string) {
+    this.index = index;
+    this.folder = indexUrl.slice(0, indexUrl.lastIndexOf('/') + 1);
+    this.cache = openCache();
+  }
+
+  static async load(base: string, files: [string, string]): Promise<SoundFont> {
+    const { index, url } = await loadIndex(base, files);
+    return new SoundFont(index, url);
+  }
+
+  /** Downloads the groups the tracks need that the audio engine does not have yet. */
+  async download(tracks: TrackSounds[], onProgress: (progress: AudioProgress) => void): Promise<{ group: number; ranges: [number, number][]; bytes: Uint8Array }[]> {
+    const groups = groupsFor(this.index, tracks).filter((group) => !this.have.has(group));
+    if (!groups.length) return [];
+    const total = groups.reduce((sum, group) => sum + this.index.groups[group][1], 0);
+    let received = 0;
+    onProgress({ step: 'soundFont', received, total });
+    const cache = await this.cache;
+    const pieces = await Promise.all(
+      groups.map(async (group) => {
+        const [file, size, ranges] = this.index.groups[group];
+        const bytes = await fetchPiece(cache, `${this.folder}${encodeURIComponent(file)}`, size, (count) => {
+          received += count;
+          onProgress({ step: 'soundFont', received, total });
+        });
+        return { group, ranges, bytes };
+      }),
+    );
+    return pieces;
+  }
+
+  /** The audio engine has these groups now. */
+  had(groups: number[]): void {
+    for (const group of groups) this.have.add(group);
+  }
+
+  /** Kept pieces of another build of the font go (after the sound started, so it does not wait for this). */
+  async forgetOthers(): Promise<void> {
+    const cache = await this.cache;
+    if (!cache) return;
+    const current = new Set(this.index.groups.map(([file]) => `${this.folder}${encodeURIComponent(file)}`));
+    for (const request of await cache.keys()) {
+      if (!current.has(request.url)) await cache.delete(request);
+    }
+  }
+}
+
+export class AudioOutput {
+  private readonly context: AudioContext;
+  private node: AudioWorkletNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private readonly log: boolean;
+  private readonly engine: EngineClient;
+  private readonly onProgress: (progress: AudioProgress) => void;
+  private soundFont: SoundFont | null = null;
+  /** Where the audio engine keeps the sound font in its file system. */
+  private fontPath = '';
+  /** More of the sound font goes to the audio engine one score at a time. */
+  private adding: Promise<void> = Promise.resolve();
+  private readonly partsAdded = new Map<number, (ok: boolean) => void>();
+  private lastPartsRequest = 0;
+  readonly ready: Promise<void>;
+
+  /** `context` was made (and resumed) inside a click or key press: browsers let sound start only then. The open
+   *  score is the engine's: its sounds are downloaded first. */
+  constructor(
+    context: AudioContext,
+    engine: EngineClient,
+    base: string,
+    files: AudioFiles | null,
+    /** The audio engine's own log goes to the browser's console. */
+    log: boolean,
+    onProgress: (progress: AudioProgress) => void,
+  ) {
+    this.context = context;
+    this.engine = engine;
+    this.log = log;
+    this.onProgress = onProgress;
+    this.ready = (files ? this.start(engine, base, files, onProgress) : Promise.reject(new AudioError('notBuilt'))).catch((error: unknown) => {
+      void this.context.close();
+      throw error instanceof AudioError ? error : new AudioError('failed', error instanceof Error ? error.message : String(error));
+    });
+  }
+
+  private async start(engine: EngineClient, base: string, files: AudioFiles, onProgress: (progress: AudioProgress) => void): Promise<void> {
+    const context = this.context;
+    onProgress({ step: 'engine' });
+    // Everything is downloaded before anything is linked: if the network fails here, the next press starts again.
+    // The scripts go to the worklet as one, as in the prototype: each calls what the one before defines.
+    const [texts, soundFont, tracks] = await Promise.all([
+      Promise.all(
+        ['audio/MuseAudio.js', 'audio/audio_worklet_processor.js', 'audio/sound-parts-worklet.js'].map(async (name) => {
+          const response = await fetch(`${base}${name}?v=${files.engine}`);
+          if (!response.ok) throw new Error(`could not download ${name} (${response.status})`);
+          return response.text();
+        }),
+      ),
+      SoundFont.load(base, files.soundFont),
+      engine.request('playSounds', {}),
+    ]);
+    this.soundFont = soundFont;
+    // The font as one file of its size: the pieces this score needs at their places, the rest left empty (and
+    // so, untouched, it takes no memory).
+    const font = new Uint8Array(soundFont.index.size);
+    const groups: number[] = [];
+    for (const { group, ranges, bytes } of await soundFont.download(tracks, onProgress)) {
+      place(font, ranges, bytes);
+      groups.push(group);
+    }
+    onProgress({ step: 'starting' });
+    // The audio engine names a sound font by its file name ("MS Basic"): the address it is told is never fetched.
+    const fontUrl = `${base}sound/${encodeURIComponent(soundFont.index.file)}`;
+    const code = URL.createObjectURL(new Blob([texts.join('\n')], { type: 'application/javascript' }));
+    try {
+      await context.audioWorklet.addModule(code);
+    } finally {
+      URL.revokeObjectURL(code);
+    }
+    const node = new AudioWorkletNode(context, 'musedriver-processor', {
+      numberOfInputs: 0,
+      numberOfOutputs: 1,
+      outputChannelCount: [2],
+    });
+    this.node = node;
+
+    const fontAdded = new Promise<void>((resolve, reject) => {
+      node.port.onmessage = ({ data }: MessageEvent<WorkletMessage>) => {
+        if (this.log && data.type !== 'MIDI_OUT') console.log('[audio]', data.type === 'debug' ? data.msg : data);
+        if (data.type === 'DRIVER_INITED') {
+          node.port.postMessage({ type: 'ADD_SOUND_FONT', url: fontUrl });
+        } else if (data.type === 'LOAD_SOUND_FONT') {
+          // Handed over, not copied: the worklet's file system keeps this same buffer as the file.
+          this.fontPath = data.path;
+          node.port.postMessage({ type: 'SOUND_FONT_DATA', requestId: data.requestId, url: data.url, path: data.path, buffer: font.buffer }, [
+            font.buffer,
+          ]);
+        } else if (data.type === 'SOUND_FONT_ADDED') {
+          if (!data.ok) {
+            reject(new Error('the audio engine could not read the sound font'));
+            return;
+          }
+          soundFont.had(groups);
+          resolve();
+        } else if (data.type === 'LEVE_SOUND_FONT_PARTS_ADDED') {
+          this.partsAdded.get(data.requestId)?.(Boolean(data.ok));
+          this.partsAdded.delete(data.requestId);
+        }
+      };
+    });
+
+    // One end of the port to the worklet, the other to the engine's worker.
+    const channel = new MessageChannel();
+    const linked = engine.request('playInit', { port: channel.port2 }, [channel.port2]);
+    node.port.postMessage({ type: 'INITIALIZE_DRIVER', config: { MUSE_MODULE_AUDIO_WORKER: 'OFF' }, rpcPort: channel.port1, options: {} }, [channel.port1]);
+    await Promise.all([linked, fontAdded]);
+
+    // The audio engine starts only once it has the sound font: it then knows which sounds there are when the
+    // score's tracks are added (the prototype does the same; a track added before would stay silent).
+    node.connect(context.destination);
+    void context.resume();
+    // The output as the prototype's driver reports it (audiodriver.js, outputSpec).
+    await engine.request('playStart', {
+      sampleRate: context.sampleRate,
+      samplesPerChannel: Math.max(Math.round(context.baseLatency * context.sampleRate), 128),
+    });
+    void soundFont.forgetOthers().catch(() => {});
+  }
+
+  /**
+   * Before the open score's tracks go to the audio engine (its first "play", or any other playback command): the
+   * pieces of the sound font it needs that no score before needed are downloaded and put into the audio engine's
+   * copy of the font (sound-parts-worklet.js). FluidSynth reads a preset's samples when a channel selects it, which
+   * is when the track is added: a missing piece then would leave that sound silent. `change` is a track's sound
+   * chosen in the mixer that the engine does not have yet.
+   */
+  ensureSounds(change?: { channel: string; sound: string }): Promise<void> {
+    const next = this.adding.then(async () => {
+      const node = this.node;
+      if (!node || !this.soundFont) return;
+      // A track's sound changed in the mixer (item L5k): the new one, before the engine has it.
+      const tracks = (await this.engine.request('playSounds', {})).map((track) =>
+        change && track.id === change.channel ? { ...track, sound: change.sound } : track,
+      );
+      const pieces = await this.soundFont.download(tracks, this.onProgress);
+      if (!pieces.length) return;
+      const requestId = ++this.lastPartsRequest;
+      const added = new Promise<boolean>((resolve) => this.partsAdded.set(requestId, resolve));
+      const parts = pieces.map(({ ranges, bytes }) => ({ ranges, bytes: bytes.buffer }));
+      node.port.postMessage({ type: 'LEVE_SOUND_FONT_PARTS', requestId, path: this.fontPath, parts }, parts.map((part) => part.bytes));
+      if (!(await added)) throw new Error('the audio engine could not take more of the sound font');
+      this.soundFont.had(pieces.map(({ group }) => group));
+    });
+    // A failure is the caller's; the next call tries again.
+    this.adding = next.catch(() => {});
+    return next;
+  }
+
+  /** Before each "play": a context the browser suspended (a tab left in the background) plays again. */
+  resume(): void {
+    if (this.context.state !== 'running') void this.context.resume();
+  }
+
+  /** The loudest sample going out now, from 0 to 1 (for the browser test, and later the mixer's meters). */
+  peak(): number {
+    if (!this.node) return 0;
+    if (!this.analyser) {
+      this.analyser = this.context.createAnalyser();
+      this.analyser.fftSize = 2048;
+      this.node.connect(this.analyser);
+    }
+    const samples = new Float32Array(this.analyser.fftSize);
+    this.analyser.getFloatTimeDomainData(samples);
+    let peak = 0;
+    for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+    return peak;
+  }
+}

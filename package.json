@@ -7,10 +7,14 @@
   "scripts": {
     "dev": "vite",
     "dev:wasm": "node tools/engine-probe/serve.mjs",
+    "dev:leve": "vite -c leve/vite.config.ts",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "build:leve": "tsc --noEmit -p leve && vite build -c leve/vite.config.ts",
+    "preview:leve": "node tools/leve/serve.mjs dist-leve",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:leve": "npm run build:leve && playwright test -c leve/playwright.config.ts"
   },
   "dependencies": {
     "fflate": "0.8.3",

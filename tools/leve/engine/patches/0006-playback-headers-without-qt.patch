@@ -1,0 +1,58 @@
+Playback (item L5): two headers the light engine includes still named QString.
+- audiotypes.h: the resource type names, with the same branch the web prototype has in its overlay.
+- articulationstringutils.h: the articulation names, as std::string (levearticulationprofiles.cpp reads the
+  profiles with them).
+
+diff --git a/src/framework/audio/common/audiotypes.h b/src/framework/audio/common/audiotypes.h
+index 1ba7d772..28a70700 100644
+--- a/src/framework/audio/common/audiotypes.h
++++ b/src/framework/audio/common/audiotypes.h
+@@ -182,6 +182,8 @@ enum class AudioResourceType {
+     AudioUnit,
+ };
+ 
++// light engine: without Qt (NO_QT_SUPPORT) QString doesn't exist; the same branch as the web prototype's overlay
++#ifndef NO_QT_SUPPORT
+ static const std::map<AudioResourceType, QString> RESOURCE_TYPE_MAP = {
+     { AudioResourceType::Undefined, "undefined" },
+     { AudioResourceType::MuseSamplerSoundPack, "muse_sampler_sound_pack" },
+@@ -189,6 +191,15 @@ static const std::map<AudioResourceType, QString> RESOURCE_TYPE_MAP = {
+     { AudioResourceType::VstPlugin, "vst_plugin" },
+     { AudioResourceType::MusePlugin, "muse_plugin" },
+ };
++#else
++static const std::map<AudioResourceType, String> RESOURCE_TYPE_MAP = {
++    { AudioResourceType::Undefined, u"undefined" },
++    { AudioResourceType::MuseSamplerSoundPack, u"muse_sampler_sound_pack" },
++    { AudioResourceType::FluidSoundfont, u"fluid_soundfont" },
++    { AudioResourceType::VstPlugin, u"vst_plugin" },
++    { AudioResourceType::MusePlugin, u"muse_plugin" },
++};
++#endif
+ 
+ struct AudioResourceMeta {
+     AudioResourceId id;
+diff --git a/src/framework/mpe/internal/articulationstringutils.h b/src/framework/mpe/internal/articulationstringutils.h
+index 5be49f5e..22ca150b 100644
+--- a/src/framework/mpe/internal/articulationstringutils.h
++++ b/src/framework/mpe/internal/articulationstringutils.h
+@@ -22,9 +22,18 @@
+ 
+ #pragma once
+ 
+-#include <QString>
+ #include <unordered_map>
+ 
++// light engine: without Qt the names are std::string (the tables and the lookups are the same)
++#ifndef NO_QT_SUPPORT
++#include <QString>
++#else
++#include <string>
++namespace muse::mpe {
++using QString = std::string;
++}
++#endif
++
+ #include "mpe/mpetypes.h"
+ 
+ namespace muse::mpe {

@@ -1,0 +1,702 @@
+/// <reference lib="webworker" />
+// The engine (MuseScore's engraving code in WebAssembly, tools/leve/engine/) runs here, off the page's thread.
+//
+// Its data files (fonts, styles, tables: res/ on the site, listed in res/manifest.json) are downloaded on demand.
+// Before the engine starts, the worker downloads only what it reads to start (manifest.start). Every other file
+// is in the engine's file system from the beginning with its real size, but empty: the first time the engine
+// opens it, the worker downloads it then and there, with a synchronous request (allowed in a worker; it blocks
+// only this thread). So the engine reads exactly the files the open score needs, without any list kept by hand.
+// To spare the waits one after the other on a slow network, before opening a score the worker asks the engine
+// which files it will open (leve_wanted_files) and downloads those all at once.
+import { fontStylesOf, type DrawPage } from './draw';
+import {
+  OPEN_SUFFIXES,
+  suffixOf,
+  type DrawnPage,
+  type EngineRequest,
+  type EngineResponse,
+  type EngineResult,
+  type EngineStats,
+  type AudioFormat,
+  type ExportProgressEvent,
+  type MetersEvent,
+  type MixerState,
+  type OpenedScore,
+  type PageFont,
+  type PlayCommand,
+  type PlayEvent,
+  type PlayState,
+  type ResManifest,
+  type WriteFormat,
+  type WrittenFile,
+} from './protocol';
+import type { TrackSounds } from './soundParts';
+
+interface FsNode {
+  contents: Uint8Array | null;
+  usedBytes: number;
+}
+interface Engine {
+  FS: {
+    mkdirTree(path: string): void;
+    writeFile(path: string, data: Uint8Array): void;
+    readFile(path: string): Uint8Array;
+    unlink(path: string): void;
+    lookupPath(path: string): { node: FsNode };
+    open: (path: unknown, ...rest: unknown[]) => unknown;
+    readdir(path: string): string[];
+    stat(path: string): { mode: number };
+    isDir(mode: number): boolean;
+    rmdir(path: string): void;
+  };
+  ccall(name: string, returnType: string | null, argTypes?: string[], args?: unknown[]): number;
+  UTF8ToString(pointer: number): string;
+  HEAPU8: Uint8Array;
+  /** MuseScore's web RPC channel (webrpcchannel.cpp): it calls the first to send a message to the audio engine,
+   *  and the second is its entry for a message that came from it. */
+  main_worker_rpcSend?: (data: Uint8Array) => void;
+  main_worker_rpcListen: (data: Uint8Array) => void;
+  /** Called by the engine when the playback state changed (leveplayback.cpp). */
+  onPlayChange?: () => void;
+  /** Called by the engine, while the page shows the mixer's meters, when a channel's signal changed: its id and
+   *  the pressure of each side in dBFS (NaN for a side that did not change). */
+  onMeter?: (channel: string, left: number, right: number) => void;
+  /** Called by the engine while the audio engine writes an exported file, and when the export ends (item L6c). */
+  onExportProgress?: (current: number, total: number, stage: number) => void;
+  onExportDone?: (id: number, ok: number, message: string) => void;
+  /** The engine's parts (tools/leve/engine/leveparts.js, item L4d). */
+  leveParts: { load(name: string): Promise<void>; loaded: Record<string, unknown>; late: string[] };
+}
+type CreateEngine = (options: {
+  print(text: string): void;
+  printErr(text: string): void;
+  locateFile(path: string): string;
+  preRun: ((module: Engine & { ENV: Record<string, string> }) => void)[];
+}) => Promise<Engine>;
+
+/** The countries where the desktop app gives new and imported scores Letter paper, not A4
+ *  (EngravingConfiguration::defaultPageSize, by the system's country). Here the country is the browser language's. */
+const LETTER_COUNTRIES = ['US', 'CA', 'MX', 'CL', 'CO', 'CR', 'PA', 'GT', 'DO', 'PH'];
+const usesLetter = () => {
+  const region = (navigator.languages?.[0] ?? navigator.language ?? '').split(/[-_]/)[1]?.toUpperCase() ?? '';
+  return LETTER_COUNTRIES.includes(region);
+};
+
+let engine: Engine | null = null;
+let base = '';
+let manifest: ResManifest;
+/** Data files not downloaded yet, by their node in the engine's file system. */
+const missing = new Map<FsNode, string>();
+let loaded = 0;
+/** Fonts already sent to the page, which keeps them registered. */
+const sentFonts = new Set<string>();
+let opened: { file: string; pageCount: number; firstPage: string | null } | null = null;
+
+const resUrl = (file: string) => `${base}res/${file}?v=${manifest.files[file][1]}`;
+
+// The engine's parts (item L4d): tools/leve/split-engine.mjs moves the code of each importer, exporter and of
+// playback out of the engine into a file of its own, engine/leve_engine.<part>.wasm. The worker downloads a part
+// before the engine needs it, while other things download; the engine itself would load it when one of its
+// functions is first called, but waiting, as it waits for a data file.
+
+/** The part each format needs, to open a file with that suffix or to write it (split-engine.mjs, PARTS). */
+const OPEN_PARTS: Record<string, string> = {
+  musicxml: 'musicxml',
+  xml: 'musicxml',
+  mxl: 'musicxml',
+  gp: 'guitarpro',
+  gpx: 'guitarpro',
+  gp3: 'guitarpro',
+  gp4: 'guitarpro',
+  gp5: 'guitarpro',
+  gtp: 'guitarpro',
+  ptb: 'guitarpro',
+  mei: 'mei',
+  tef: 'tabledit',
+};
+const WRITE_PARTS: Partial<Record<WriteFormat, string>> = { musicxml: 'musicxml', xml: 'musicxml', mxl: 'musicxml', mid: 'midi', mei: 'mei', mnx: 'mnx', lrc: 'lrc', brf: 'braille' };
+
+/** Loads one of the engine's parts, if the engine has it and it is not loaded yet. A part that does not come is
+ *  asked for again by the engine when it needs it. */
+async function loadPart(name: string | undefined): Promise<void> {
+  if (!engine || !name || !manifest.parts?.includes(name)) return;
+  try {
+    await engine.leveParts.load(name);
+  } catch {
+    // the engine asks for it again
+  }
+}
+
+/** Downloads a data file the engine is opening, while it waits. */
+function loadNow(node: FsNode, file: string): void {
+  const request = new XMLHttpRequest();
+  request.open('GET', resUrl(file), false);
+  request.responseType = 'arraybuffer';
+  request.send();
+  if (request.status !== 200) throw new Error(`could not download ${file} (${request.status})`);
+  put(node, new Uint8Array(request.response as ArrayBuffer));
+}
+
+/** Downloads, all at once, the data files in `files` the engine does not have yet, while it waits for none of them. */
+async function loadAhead(files: string[]): Promise<void> {
+  const e = engine!;
+  await Promise.all(
+    files.map(async (file) => {
+      if (!(file in manifest.files)) return;
+      const { node } = e.FS.lookupPath(`/res/${file}`);
+      if (!missing.has(node)) return;
+      // A file that does not come is downloaded again when the engine opens it.
+      try {
+        const response = await fetch(resUrl(file));
+        const bytes = response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
+        if (bytes && missing.has(node)) put(node, bytes);
+      } catch {
+        // the same: the engine asks for it again
+      }
+    }),
+  );
+}
+
+function put(node: FsNode, bytes: Uint8Array): void {
+  node.contents = bytes;
+  node.usedBytes = bytes.length;
+  missing.delete(node);
+  loaded += 1;
+}
+
+async function init(pageBase: string, log = false): Promise<EngineResult['init']> {
+  if (engine) return { ready: true, audio: manifest.audio ?? null };
+  base = pageBase;
+  manifest = await (await fetch(`${base}res/manifest.json`, { cache: 'no-cache' })).json();
+  const v = manifest.engine;
+  const engineUrl = `${base}engine/leve_engine.js?v=${v}`;
+  // The engine and the files it reads to start come down together.
+  const [create, first] = await Promise.all([
+    import(/* @vite-ignore */ engineUrl).then((m: { default: CreateEngine }) => m.default),
+    Promise.all(manifest.start.map(async (file) => [file, new Uint8Array(await (await fetch(resUrl(file))).arrayBuffer())] as const)),
+  ]);
+  const e = await create({
+    print: log ? (line) => console.log('[engine]', line) : () => {},
+    printErr: log ? (line) => console.log('[engine]', line) : () => {},
+    locateFile: (path) => `${base}engine/${path}?v=${v}`,
+    preRun: [(module) => (module.ENV.PAPERSIZE = usesLetter() ? 'letter' : 'a4')],
+  });
+
+  const directories = new Set<string>();
+  for (const [file, [size]] of Object.entries(manifest.files)) {
+    const path = `/res/${file}`;
+    const dir = path.slice(0, path.lastIndexOf('/'));
+    if (!directories.has(dir)) {
+      e.FS.mkdirTree(dir);
+      directories.add(dir);
+    }
+    e.FS.writeFile(path, new Uint8Array(0));
+    const { node } = e.FS.lookupPath(path);
+    node.usedBytes = size;
+    missing.set(node, file);
+  }
+  for (const [file, bytes] of first) put(e.FS.lookupPath(`/res/${file}`).node, bytes);
+
+  const open = e.FS.open;
+  e.FS.open = (path: unknown, ...rest: unknown[]) => {
+    if (typeof path === 'string' && path.startsWith('/res/') && missing.size) {
+      let node: FsNode | null = null;
+      try {
+        node = e.FS.lookupPath(path).node;
+      } catch {
+        // not a data file: the engine gets its usual answer
+      }
+      const file = node && missing.get(node);
+      if (node && file) loadNow(node, file);
+    }
+    return open(path, ...rest);
+  };
+
+  if (e.ccall('leve_init', 'number') !== 1) throw new Error('the engine did not start');
+  e.FS.mkdirTree('/work');
+  engine = e;
+  return { ready: true, audio: manifest.audio ?? null };
+}
+
+function text(pointer: number): string | null {
+  if (!engine || !pointer) return null;
+  const value = engine.UTF8ToString(pointer);
+  engine.ccall('leve_free', null, ['number'], [pointer]);
+  return value;
+}
+
+function pageJson(index: number): string {
+  const json = text(engine!.ccall('leve_page_json', 'number', ['number'], [index]));
+  if (json === null) throw new Error(`no page ${index + 1}`);
+  return json;
+}
+
+function close(): void {
+  // What plays stops, and the score's tracks leave the audio engine.
+  if (playing) engine!.ccall('leve_play_reset', null);
+  if (opened) {
+    try {
+      engine!.FS.unlink(opened.file);
+    } catch {
+      // already gone
+    }
+  }
+  opened = null;
+}
+
+/** What opening any score reads: the instrument list, the score orders (leve_open) and the default text font,
+ *  which leve_wanted_files opens first. */
+const OPEN_FILES = ['engraving/instruments/instruments.xml', 'engraving/instruments/orders.xml', 'fonts/edwin/Edwin-Roman.otf'];
+
+/** The scores already read once to learn their data files, by name and size. */
+const probed = new Set<string>();
+
+/** The data files opening `file` will most likely read, by reading it a first time (leve_wanted_files). */
+function wantedFiles(file: string): string[] {
+  try {
+    return JSON.parse(text(engine!.ccall('leve_wanted_files', 'number', ['string'], [file])) ?? '[]') as string[];
+  } catch {
+    // Only a guess: without it, the engine downloads each file when it opens it.
+    return [];
+  }
+}
+
+async function openScore(name: string, bytes: ArrayBuffer, mixer?: string): Promise<OpenedScore> {
+  if (!engine) throw new Error('the engine has not started');
+  close();
+  const suffix = suffixOf(name);
+  if (!OPEN_SUFFIXES.includes(suffix)) throw new Error(`.${suffix} files do not open yet`);
+  // The engine picks the importer by the suffix, as MuseScore does.
+  const file = `/work/score.${suffix}`;
+  engine.FS.writeFile(file, new Uint8Array(bytes));
+  // The engine waits for each data file it opens, one after the other. So the files are downloaded before,
+  // all at once: first what every score reads (and the part that reads this format), then what this one will.
+  await Promise.all([loadAhead(OPEN_FILES), loadPart(OPEN_PARTS[suffix]), mixer ? loadPart('playback') : null]);
+  // Once per file: a tab that comes back opens its score again, with its files already here.
+  const key = `${name}|${bytes.byteLength}`;
+  if (!probed.has(key)) {
+    probed.add(key);
+    await loadAhead(wantedFiles(file));
+  }
+  const status = engine.ccall('leve_open', 'number', ['string'], [file]);
+  if (status === -1) throw new Error(`.${suffix} files do not open yet`);
+  if (status !== 1) throw new Error(`could not open ${name}`);
+  // The mixer changed while the score was open before: it comes back in place of the file's.
+  if (mixer) engine.ccall('leve_mixer_restore', null, ['string'], [mixer]);
+  const pageCount = engine.ccall('leve_page_count', 'number');
+  opened = { file, pageCount, firstPage: null };
+  if (pageCount === 0) return { pageCount, pageSizes: [] };
+  // Every page of a MuseScore score has the style's page size, so the first page gives them all,
+  // and it is the one the page asks for next.
+  opened.firstPage = pageJson(0);
+  const viewport = (JSON.parse(opened.firstPage) as DrawPage).a_viewport;
+  const size = { width: viewport[2] / 1000, height: viewport[3] / 1000 };
+  return { pageCount, pageSizes: Array.from({ length: pageCount }, () => ({ ...size })) };
+}
+
+/** Everything under `dir` (files only), by their path below `under`. */
+function filesUnder(dir: string, under: string): WrittenFile[] {
+  const e = engine!;
+  const found: WrittenFile[] = [];
+  for (const name of e.FS.readdir(dir)) {
+    if (name === '.' || name === '..') continue;
+    const path = `${dir}/${name}`;
+    if (e.FS.isDir(e.FS.stat(path).mode)) found.push(...filesUnder(path, under));
+    else found.push({ path: path.slice(under.length + 1), bytes: e.FS.readFile(path).slice() });
+  }
+  return found;
+}
+
+function removeAll(path: string): void {
+  const e = engine!;
+  let mode: number;
+  try {
+    mode = e.FS.stat(path).mode;
+  } catch {
+    return;
+  }
+  if (!e.FS.isDir(mode)) {
+    e.FS.unlink(path);
+    return;
+  }
+  for (const name of e.FS.readdir(path)) if (name !== '.' && name !== '..') removeAll(`${path}/${name}`);
+  e.FS.rmdir(path);
+}
+
+/** Writes the open score in a format, in a folder of its own, and hands back what was written. */
+async function write(format: WriteFormat, name: string, options: [number, number] = [0, 0]): Promise<{ result: { files: WrittenFile[] }; transfer: Transferable[] }> {
+  if (!engine || !opened) throw new Error('no score is open');
+  await loadPart(WRITE_PARTS[format]);
+  // The engine's file system takes any name but "/"; the name only names the file (and the folder of an .mscx).
+  const base = name.replace(/[/\\\0]/g, '_') || 'score';
+  const out = '/work/out';
+  removeAll(out);
+  engine.FS.mkdirTree(format === 'mscx' ? `${out}/${base}` : out);
+  const path = format === 'mscx' ? `${out}/${base}/${base}.mscx` : `${out}/${base}.${format}`;
+  try {
+    const ok = engine.ccall('leve_export', 'number', ['string', 'string', 'number', 'number'], [path, format, ...options]);
+    if (ok !== 1) throw new Error(`could not write the .${format} file`);
+    const files = filesUnder(out, out);
+    return { result: { files }, transfer: files.map((file) => file.bytes.buffer) };
+  } finally {
+    removeAll(out);
+  }
+}
+
+// --- File > Export as PDF or SVG (item L6b): drawn from the pages' draw commands with the engine's font files.
+// HarfBuzz (export/leve_hb.*) and the writers are downloaded the first time, and stay.
+
+let harfBuzz: Promise<import('./hb').HarfBuzz> | null = null;
+
+async function drawFiles(format: 'pdf' | 'svg', name: string, options: number[]): Promise<{ result: { files: WrittenFile[] }; transfer: Transferable[] }> {
+  if (!engine || !opened) throw new Error('no score is open');
+  if (!manifest.fonts) throw new Error('the export of PDF and SVG is not built (tools/leve/setup.sh)');
+  const e = engine;
+  const count = opened.pageCount;
+  const [{ exportPages }, { HarfBuzz }] = await Promise.all([import('./exportPages'), import('./hb')]);
+  const at = (path: string) => `${base}export/${path}?v=${manifest.fonts}`;
+  harfBuzz ??= import(/* @vite-ignore */ at('leve_hb.mjs')).then((m: { default: import('./hb').CreateHarfBuzz }) => HarfBuzz.load(m.default, at));
+  const hb = await harfBuzz.catch((error: unknown) => {
+    harfBuzz = null;
+    throw error;
+  });
+  const files = await exportPages(
+    format,
+    {
+      pageCount: count,
+      page: (index) => JSON.parse(pageJson(index)) as DrawPage,
+      faceFile: (family, bold, italic, type) =>
+        JSON.parse(
+          text(e.ccall('leve_font_file', 'number', ['string', 'number', 'number', 'number'], [family, bold ? 1 : 0, italic ? 1 : 0, type])) ?? 'null',
+        ),
+      // Reading the file goes through FS.open, so it is downloaded here if the engine never opened it.
+      fontBytes: (file) => e.FS.readFile(`/res/${file}`),
+    },
+    hb,
+    { name, transparent: options[0] === 1, grayscale: options[1] === 1 },
+  );
+  return { result: { files }, transfer: files.map((file) => file.bytes.buffer) };
+}
+
+function drawPage(index: number): { result: DrawnPage; transfer: Transferable[] } {
+  if (!engine || !opened) throw new Error('no score is open');
+  const json = index === 0 && opened.firstPage ? opened.firstPage : pageJson(index);
+  if (index === 0) opened.firstPage = null;
+  const page = JSON.parse(json) as DrawPage;
+  const fonts: PageFont[] = [];
+  const transfer: Transferable[] = [];
+  for (const style of fontStylesOf(page)) {
+    const used = JSON.parse(
+      text(
+        engine.ccall('leve_font_file', 'number', ['string', 'number', 'number', 'number'], [
+          style.family,
+          style.bold ? 1 : 0,
+          style.italic ? 1 : 0,
+          style.type,
+        ]),
+      ) ?? 'null',
+    ) as { file: string; bold: boolean; italic: boolean } | null;
+    if (!used) continue;
+    const key = `${style.family}|${used.file}`;
+    if (fonts.some((font) => font.key === key)) continue;
+    const font: PageFont = { key, family: style.family, bold: used.bold, italic: used.italic };
+    if (!sentFonts.has(key)) {
+      // Reading the file goes through FS.open, so it is downloaded here if the engine never opened it.
+      font.bytes = engine.FS.readFile(`/res/${used.file}`).slice();
+      transfer.push(font.bytes.buffer);
+      sentFonts.add(key);
+    }
+    fonts.push(font);
+  }
+  return { result: { page, fonts }, transfer };
+}
+
+// --- Playback. The audio engine (MuseAudio.js) runs in the page's AudioWorklet; the engine here talks to it with
+// MuseScore's own RPC messages, over a MessagePort the page hands over at the first "play".
+
+let playing = false;
+let playFlush = 0;
+let lastFlush = 0;
+
+function playState(): PlayState {
+  return JSON.parse(text(engine!.ccall('leve_play_state', 'number')) ?? '{"started":false,"loaded":false,"status":"stopped"}') as PlayState;
+}
+
+/** Tells the page the playback state, at most once per screen frame (the position changes far more often). */
+function schedulePlayEvent(): void {
+  if (playFlush) return;
+  playFlush = scope.setTimeout(
+    () => {
+      playFlush = 0;
+      lastFlush = performance.now();
+      const event: PlayEvent = { event: 'play', state: playState() };
+      scope.postMessage(event);
+    },
+    Math.max(0, 16 - (performance.now() - lastFlush)),
+  );
+}
+
+// The mixer's meters: while the page shows them, the signal changes the audio engine streams (each a few times per
+// audio block at most) go to the page at most once per screen frame, only the channels that changed since.
+let metersOn = false;
+let audioMessages = 0;
+let signalMessages = 0;
+const meterLevels = new Map<string, [number, number]>();
+const meterChanged = new Set<string>();
+let meterFlush = 0;
+
+function meterChange(channel: string, left: number, right: number): void {
+  if (!metersOn) return;
+  const level = meterLevels.get(channel) ?? [-100, -100];
+  if (!Number.isNaN(left)) level[0] = left;
+  if (!Number.isNaN(right)) level[1] = right;
+  meterLevels.set(channel, level);
+  meterChanged.add(channel);
+  if (meterFlush) return;
+  meterFlush = scope.setTimeout(() => {
+    meterFlush = 0;
+    if (!metersOn || !meterChanged.size) return;
+    const event: MetersEvent = { event: 'meters', levels: Object.fromEntries([...meterChanged].map((id) => [id, meterLevels.get(id)!])) };
+    meterChanged.clear();
+    scope.postMessage(event);
+  }, 16);
+}
+
+function setMeters(on: boolean): void {
+  metersOn = on;
+  meterChanged.clear();
+  if (!on) meterLevels.clear();
+  engine?.ccall('leve_mixer_meters', null, ['number'], [on ? 1 : 0]);
+}
+
+async function playInit(port: MessagePort): Promise<{ ready: true }> {
+  const e = engine;
+  if (!e) throw new Error('the engine has not started');
+  if (playing) throw new Error('the audio engine is already linked');
+  await loadPart('playback');
+  // What making the playback events reads (the articulation profiles), all at once.
+  await loadAhead(JSON.parse(text(e.ccall('leve_play_files', 'number')) ?? '[]') as string[]);
+  // Each message is a Uint8Array of its own (a copy the engine made), so its buffer is handed over, not copied.
+  e.main_worker_rpcSend = (data) => port.postMessage(data, [data.buffer]);
+  e.onPlayChange = schedulePlayEvent;
+  e.onMeter = meterChange;
+  e.onExportProgress = (current, total, stage) => scope.postMessage({ event: 'exportProgress', current, total, stage } satisfies ExportProgressEvent);
+  e.onExportDone = (id, ok, message) => {
+    exportsWaiting.get(id)?.(ok === 1 ? null : message || 'the audio engine could not write the file');
+    exportsWaiting.delete(id);
+  };
+  e.ccall('leve_play_init', 'number');
+  playing = true;
+  // Only now: the audio engine's first message ("running") must find the engine listening.
+  port.onmessage = ({ data }: MessageEvent<Uint8Array | ExportedAudio>) => {
+    // An exported file (item L6c): the web prototype's audio engine sends its bytes on this port, just before its
+    // answer to SaveSoundTrack (engineplayback.cpp in tools/engine-probe/overlay).
+    if (!(data instanceof Uint8Array)) {
+      if (data?.type === 'PARITY_EXPORTED_AUDIO') exportedFiles.set(data.path, data.ok && data.buffer ? new Uint8Array(data.buffer) : null);
+      return;
+    }
+    audioMessages += 1;
+    // webrpcchannel.cpp: a stream's message starts with 2, then the stream's name (StreamName: AudioSignalStream is
+    // 103, AudioMasterSignalStream 104), each a one-byte MessagePack number.
+    if (data[0] === 2 && (data[1] === 103 || data[1] === 104)) signalMessages += 1;
+    e.main_worker_rpcListen(data);
+    // MuseScore's classes answer through queued calls, which an event loop delivers in the desktop app.
+    e.ccall('leve_play_pump', null);
+  };
+  return { ready: true };
+}
+
+// --- File > Export of audio (item L6c): the audio engine renders the score offline, in the AudioWorklet, with the
+// score's mixer, writes the file with its encoders in its own file system, and sends the bytes here.
+
+interface ExportedAudio {
+  type: 'PARITY_EXPORTED_AUDIO';
+  path: string;
+  ok: boolean;
+  buffer: ArrayBuffer;
+}
+/** SoundTrackType, as leve_play_export takes it. */
+const SOUND_TRACK_TYPES: Record<AudioFormat, number> = { mp3: 0, ogg: 1, flac: 2, wav: 3, aac: 4 };
+const exportedFiles = new Map<string, Uint8Array | null>();
+const exportsWaiting = new Map<number, (error: string | null) => void>();
+let exportCount = 0;
+
+async function exportAudio(format: AudioFormat, name: string, [sampleRate, sampleFormat, bitRate]: [number, number, number]) {
+  if (!engine || !opened) throw new Error('no score is open');
+  if (!playing) throw new Error('the audio engine is not linked');
+  const base = name.replace(/[/\\\0]/g, '_') || 'score';
+  // A folder per export: a file that comes after its export was cancelled is not taken for the next one's.
+  const path = `/export/${++exportCount}/${base}.${format}`;
+  const id = engine.ccall('leve_play_export', 'number', ['string', 'number', 'number', 'number', 'number', 'number'], [
+    path,
+    SOUND_TRACK_TYPES[format],
+    sampleRate,
+    sampleFormat,
+    bitRate,
+    0,
+  ]);
+  if (!id) throw new Error('the audio engine is not linked, or busy with another export');
+  const error = await new Promise<string | null>((resolve) => exportsWaiting.set(id, resolve));
+  const bytes = exportedFiles.get(path);
+  exportedFiles.clear();
+  if (error) throw new Error(error);
+  if (!bytes) throw new Error(`the audio engine did not send the .${format} file`);
+  const result: EngineResult['exportAudio'] = { files: [{ path: `${base}.${format}`, bytes }] };
+  return { result, transfer: [bytes.buffer] };
+}
+
+function playCommand(command: PlayCommand, value = 0): PlayState {
+  if (!engine) throw new Error('the engine has not started');
+  if (!opened && command !== 'settings') throw new Error('no score is open');
+  engine.ccall('leve_play_command', null, ['string', 'number'], [command, value]);
+  return playState();
+}
+
+function mixerState(): MixerState {
+  return JSON.parse(text(engine!.ccall('leve_mixer', 'number')) ?? '{"channels":[],"effects":[]}') as MixerState;
+}
+
+function stats(): EngineStats {
+  return {
+    wasmHeapBytes: engine?.HEAPU8.length ?? 0,
+    dataFilesLoaded: loaded,
+    dataFiles: manifest ? Object.keys(manifest.files).length : 0,
+    resources: performance.getEntriesByType('resource').map((entry) => {
+      const r = entry as PerformanceResourceTiming;
+      return { name: r.name, initiatorType: r.initiatorType, transferSize: r.transferSize, decodedBodySize: r.decodedBodySize };
+    }),
+    audioMessages,
+    signalMessages,
+    engineParts: engine ? Object.keys(engine.leveParts.loaded) : [],
+    lateParts: engine ? engine.leveParts.late.slice() : [],
+  };
+}
+
+const scope = self as unknown as DedicatedWorkerGlobalScope;
+// One request at a time, in order: an "open" sent right after "init" waits for the engine to start.
+let queue = Promise.resolve();
+scope.onmessage = ({ data }: MessageEvent<EngineRequest>) => {
+  // Cancel in the audio export's progress cannot wait for the export it cancels.
+  if (data.type === 'exportAudioAbort') {
+    engine?.ccall('leve_play_export_abort', null);
+    scope.postMessage({ id: data.id, ok: true, result: { aborted: true } } satisfies EngineResponse);
+    return;
+  }
+  queue = queue.then(() => handle(data));
+};
+
+/** The requests that run the engine's playback code: what Play asks for first (playSounds) and the mixer's. */
+const PLAYBACK_REQUESTS = new Set<EngineRequest['type']>(['playSounds', 'mixer', 'mixerSet', 'mixerSound', 'mixerSoundFlags', 'mixerFx', 'mixerMeters', 'mixerSettings']);
+
+async function handle(data: EngineRequest): Promise<void> {
+  const reply = (response: EngineResponse, transfer: Transferable[] = []) => scope.postMessage(response, transfer);
+  try {
+    if (PLAYBACK_REQUESTS.has(data.type)) await loadPart('playback');
+    switch (data.type) {
+      case 'init':
+        reply({ id: data.id, ok: true, result: await init(data.base, data.log) });
+        break;
+      case 'open':
+        reply({ id: data.id, ok: true, result: await openScore(data.name, data.bytes, data.mixer) });
+        break;
+      case 'page': {
+        const { result, transfer } = drawPage(data.index);
+        reply({ id: data.id, ok: true, result }, transfer);
+        break;
+      }
+      case 'close':
+        close();
+        reply({ id: data.id, ok: true, result: { closed: true } });
+        break;
+      case 'stats':
+        reply({ id: data.id, ok: true, result: stats() });
+        break;
+      case 'write': {
+        const { result, transfer } =
+          data.format === 'pdf' || data.format === 'svg'
+            ? await drawFiles(data.format, data.name, data.options ?? [])
+            : await write(data.format, data.name, data.options as [number, number] | undefined);
+        reply({ id: data.id, ok: true, result }, transfer);
+        break;
+      }
+      case 'playInit':
+        reply({ id: data.id, ok: true, result: await playInit(data.port) });
+        break;
+      case 'playStart':
+        if (!engine || !playing) throw new Error('the audio engine is not linked');
+        engine.ccall('leve_play_start', null, ['number', 'number'], [data.sampleRate, data.samplesPerChannel]);
+        reply({ id: data.id, ok: true, result: { started: true } });
+        break;
+      case 'playCommand':
+        reply({ id: data.id, ok: true, result: playCommand(data.command, data.value) });
+        break;
+      case 'exportAudio':
+        // Started in turn, answered when the audio engine is done: the page's next requests do not wait for it.
+        void exportAudio(data.format, data.name, data.options).then(
+          ({ result, transfer }) => reply({ id: data.id, ok: true, result }, transfer),
+          (error: unknown) => reply({ id: data.id, ok: false, error: error instanceof Error ? error.message : String(error) }),
+        );
+        break;
+      case 'exportAudioAbort':
+        break;
+      case 'playSounds':
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_play_sounds', 'number')) ?? '[]') as TrackSounds[] });
+        break;
+      case 'playState':
+        if (!engine) throw new Error('the engine has not started');
+        reply({ id: data.id, ok: true, result: playState() });
+        break;
+      case 'mixer':
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({ id: data.id, ok: true, result: mixerState() });
+        break;
+      case 'mixerSet':
+        if (!engine || !opened) throw new Error('no score is open');
+        if (engine.ccall('leve_mixer_set', 'number', ['string', 'string', 'number'], [data.channel, data.field, data.value]) !== 1) {
+          throw new Error(`the score has no channel ${data.channel}`);
+        }
+        reply({ id: data.id, ok: true, result: { mixer: mixerState(), play: playState() } });
+        break;
+      case 'mixerSound':
+        if (!engine || !opened) throw new Error('no score is open');
+        if (
+          engine.ccall('leve_mixer_sound', 'number', ['string', 'string', 'number', 'number', 'string'], [data.channel, data.font, data.bank, data.program, data.name]) !== 1
+        ) {
+          throw new Error(`the score has no track ${data.channel}`);
+        }
+        reply({ id: data.id, ok: true, result: { mixer: mixerState(), play: playState() } });
+        break;
+      case 'mixerSoundFlags':
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({ id: data.id, ok: true, result: engine.ccall('leve_mixer_sound_flags', 'number', ['string'], [data.channel]) === 1 });
+        break;
+      case 'mixerFx':
+        if (!engine || !opened) throw new Error('no score is open');
+        if (
+          engine.ccall('leve_mixer_fx', 'number', ['string', 'string', 'number', 'string', 'number'], [
+            data.channel,
+            data.slots.join(','),
+            data.order,
+            data.effect ?? '',
+            data.active === undefined ? -1 : data.active ? 1 : 0,
+          ]) !== 1
+        ) {
+          throw new Error(`the channel ${data.channel} has no effect slot ${data.order}`);
+        }
+        reply({ id: data.id, ok: true, result: { mixer: mixerState(), play: playState() } });
+        break;
+      case 'mixerMeters':
+        if (!engine) throw new Error('the engine has not started');
+        setMeters(data.on);
+        reply({ id: data.id, ok: true, result: { on: data.on } });
+        break;
+      case 'mixerSettings':
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({ id: data.id, ok: true, result: text(engine.ccall('leve_mixer_settings', 'number')) ?? '' });
+        break;
+    }
+  } catch (error) {
+    reply({ id: data.id, ok: false, error: error instanceof Error ? error.message : String(error) });
+  }
+}

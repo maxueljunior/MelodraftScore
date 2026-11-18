@@ -1,0 +1,98 @@
+// The light version's app (docs/LEVE.md). The engine and its data files are built by tools/leve/setup.sh into
+// .cache/leve/ (outside Git): in development they are served from there, and the build copies them next to the
+// page, with res/manifest.json. None of it goes through the bundler: the worker downloads it at run time.
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, extname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, type Plugin } from 'vite';
+import { AUDIO_FILES, HB_FILES, buildManifest, engineDir, engineFiles, hbDir, resDir, soundDir } from '../tools/leve/manifest.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+const TYPES: Record<string, string> = {
+  '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
+  '.wasm': 'application/wasm',
+  '.json': 'application/json',
+  '.xml': 'application/xml',
+  '.otf': 'font/otf',
+  '.ttf': 'font/ttf',
+  '.bin': 'application/octet-stream',
+};
+
+function leveEngine(): Plugin {
+  let manifest: Promise<unknown> | null = null;
+  const check = () => {
+    if (!existsSync(join(engineDir, 'leve_engine.wasm')) || !existsSync(resDir)) {
+      throw new Error('the engine is not built: run bash tools/leve/setup.sh');
+    }
+  };
+  const getManifest = () => (manifest ??= (check(), buildManifest()));
+  return {
+    name: 'leve-engine',
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const path = decodeURIComponent((request.url ?? '').split('?')[0]);
+        if (path === '/res/manifest.json') {
+          getManifest().then(
+            (m) => response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(m)),
+            (error: Error) => response.writeHead(500).end(error.message),
+          );
+          return;
+        }
+        // The audio engine (what playing downloads).
+        const audio = (AUDIO_FILES as Record<string, string>)[path.slice(1)];
+        if (audio && existsSync(audio)) {
+          response.writeHead(200, { 'content-type': TYPES[extname(audio)] ?? 'application/octet-stream' });
+          response.end(readFileSync(audio));
+          return;
+        }
+        const roots: [string, string][] = [
+          ['/engine/', engineDir],
+          ['/res/', resDir],
+          // The sound font cut by instrument (made with the manifest).
+          ['/sound/', soundDir],
+          // HarfBuzz for exporting a PDF or an SVG.
+          ['/export/', hbDir],
+        ];
+        for (const [prefix, root] of roots) {
+          if (!path.startsWith(prefix)) continue;
+          const file = resolve(root, path.slice(prefix.length));
+          if (!file.startsWith(root + sep) || !existsSync(file)) break;
+          response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
+          response.end(readFileSync(file));
+          return;
+        }
+        next();
+      });
+    },
+    async writeBundle(options) {
+      const out = options.dir!;
+      const m = await getManifest();
+      mkdirSync(join(out, 'engine'), { recursive: true });
+      for (const name of engineFiles()) cpSync(join(engineDir, name), join(out, 'engine', name));
+      if (HB_FILES.every((name) => existsSync(join(hbDir, name)))) {
+        mkdirSync(join(out, 'export'), { recursive: true });
+        for (const name of HB_FILES) cpSync(join(hbDir, name), join(out, 'export', name));
+      }
+      cpSync(resDir, join(out, 'res'), { recursive: true });
+      writeFileSync(join(out, 'res', 'manifest.json'), JSON.stringify(m));
+      for (const [name, file] of Object.entries(AUDIO_FILES as Record<string, string>)) {
+        if (!existsSync(file)) continue;
+        mkdirSync(dirname(join(out, name)), { recursive: true });
+        cpSync(file, join(out, name));
+      }
+      if (existsSync(soundDir)) cpSync(soundDir, join(out, 'sound'), { recursive: true });
+    },
+  };
+}
+
+export default defineConfig({
+  root: here,
+  base: './',
+  plugins: [leveEngine()],
+  worker: { format: 'es' },
+  server: { port: 5174 },
+  preview: { port: 4174 },
+  build: { outDir: resolve(here, '../dist-leve'), emptyOutDir: true, target: 'es2022' },
+});

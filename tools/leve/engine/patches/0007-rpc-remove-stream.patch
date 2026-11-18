@@ -1,0 +1,27 @@
+Playback (item L5p): the RPC method the light engine sends to drop a signal stream (the meters closed), the same
+value the audio engine's patch adds (tools/leve/engine/patches/audio/0003-remove-a-signal-stream.patch). The enum
+goes over the RPC port as a number, so both copies must have it in the same place: at the end.
+
+diff --git a/src/framework/audio/common/rpc/irpcchannel.h b/src/framework/audio/common/rpc/irpcchannel.h
+index a6f11cfa..7d8ac18c 100644
+--- a/src/framework/audio/common/rpc/irpcchannel.h
++++ b/src/framework/audio/common/rpc/irpcchannel.h
+@@ -120,6 +120,9 @@ enum class Method {
+ 
+     // Transport
+     TransportEventReceived,
++
++    // Light version of Notavia (item L5p): a stream the main side no longer reads
++    RemoveStream,
+ };
+ 
+ inline std::string to_string(Method m)
+@@ -207,6 +210,8 @@ inline std::string to_string(Method m)
+ 
+     // Transport
+     case Method::TransportEventReceived: return "TransportEventReceived";
++
++    case Method::RemoveStream: return "RemoveStream";
+     }
+ 
+     assert(false && "unknown enum value");

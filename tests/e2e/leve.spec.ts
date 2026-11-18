@@ -1,0 +1,1289 @@
+// The light version (leve/, docs/LEVE.md): the engine in a page, inside the app's shell. Serves the built page
+// (dist-leve/) itself, so it runs both with `npm run test:leve` and inside `npm run test:e2e`.
+import { execSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { preview, type PreviewServer } from 'vite';
+
+const TRIUMPH = 'tests/fixtures/canvas/triumph.mscz';
+const SECOND = 'tests/fixtures/playback/repeats.mscz';
+const MUSICXML = 'tests/fixtures/search-fixture.musicxml';
+const MUSICXML_PAGES = 4;
+const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
+// A browser already on the machine, when Playwright's own download is not there (as in tools/leve/render.mjs).
+const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
+
+// Portuguese, so the names checked are those of MuseScore's Portuguese translation (leve/src/i18n.ts).
+test.use({ launchOptions: { executablePath }, locale: 'pt-BR' });
+
+test.describe('light version', () => {
+  test.skip(!ENGINE_BUILT, 'the engine is not built (bash tools/leve/setup.sh)');
+
+  let server: PreviewServer;
+  let url = '';
+  test.beforeAll(async () => {
+    test.setTimeout(180_000);
+    if (!existsSync('dist-leve/index.html')) execSync('npm run build:leve', { stdio: 'inherit' });
+    server = await preview({ configFile: 'leve/vite.config.ts', preview: { port: 4175, strictPort: false, open: false } });
+    url = server.resolvedUrls!.local[0];
+  });
+  test.afterAll(async () => {
+    await server?.close();
+  });
+
+  async function start(page: Page): Promise<void> {
+    await page.goto(url);
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await expect(page.locator('#status')).toHaveText('Pronto.');
+  }
+
+  type Stats = { resources: { name: string; initiatorType: string }[]; engineParts: string[]; lateParts: string[] };
+  const engineStats = (page: Page) => page.evaluate(() => (window as unknown as { leveStats(): Promise<Stats> }).leveStats());
+
+  /** Share of the canvas's pixels that are not white. */
+  const inkOf = (page: Page, index: number) =>
+    page.evaluate((i) => {
+      const canvas = document.querySelector<HTMLCanvasElement>(`canvas.page[data-index="${i}"]`)!;
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      let ink = 0;
+      for (let p = 0; p < data.length; p += 4) if (data[p] < 200) ink += 1;
+      return ink / (canvas.width * canvas.height);
+    }, index);
+
+  async function expectTriumph(page: Page): Promise<void> {
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', '3', { timeout: 60_000 });
+    await expect(page.locator('canvas.page')).toHaveCount(3);
+    await expect(page.getByRole('img', { name: 'Página 1 de 3' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    expect(await inkOf(page, 0)).toBeGreaterThan(0.02);
+  }
+
+  test('opens triumph.mscz with the button, draws its pages and zooms sharp', async ({ page }) => {
+    await start(page);
+    await expect(page.locator('#app')).toHaveAttribute('data-area', 'home');
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Abrir outra…' }).click();
+    await (await chooser).setFiles(TRIUMPH);
+    await expectTriumph(page);
+    await expect(page.locator('#app')).toHaveAttribute('data-area', 'score');
+    await expect(page.locator('#page-ind')).toHaveText('Página 1 de 3');
+
+    // The engine and its data came to the worker, not in the page's own JavaScript.
+    const stats = await engineStats(page);
+    expect(stats.resources.some((r) => r.name.includes('/engine/leve_engine.wasm'))).toBe(true);
+    expect(stats.resources.some((r) => r.name.includes('/res/fonts/mscore/MScore.otf'))).toBe(true);
+    // None of the engine's parts (importers, exporters, playback: item L4d) came for a MuseScore file.
+    expect(stats.engineParts).toEqual([]);
+    expect(stats.resources.filter((r) => /\/engine\/leve_engine\.[a-z]+\.wasm/.test(r.name)).map((r) => r.name)).toEqual([]);
+    // The files the score needs were downloaded all at once before it opened (leve_wanted_files), none of them
+    // while the engine waited.
+    const waited = stats.resources.filter((r) => r.name.includes('/res/') && r.initiatorType === 'xmlhttprequest');
+    expect(waited.map((r) => r.name)).toEqual([]);
+
+    // Zoom redraws with more pixels; it doesn't stretch the old picture.
+    const first = page.locator('canvas.page[data-index="0"]');
+    const before = await first.evaluate((c: HTMLCanvasElement) => c.width);
+    await page.getByRole('button', { name: 'Ampliar' }).click();
+    await expect(page.locator('#zoom-level')).toHaveValue('150%');
+    await expect.poll(() => first.evaluate((c: HTMLCanvasElement) => c.width)).toBeGreaterThan(before * 1.4);
+    const box = await first.boundingBox();
+    expect(Math.abs(box!.width - (await first.evaluate((c: HTMLCanvasElement) => c.width)) / (await page.evaluate(() => devicePixelRatio)))).toBeLessThan(2);
+
+    // The keyboard (Ctrl+−) and the percentage box zoom too.
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+-');
+    await expect(page.locator('#zoom-level')).toHaveValue('100%');
+    await page.locator('#zoom-level').fill('50');
+    await page.locator('#zoom-level').press('Enter');
+    await expect(page.locator('#zoom-level')).toHaveValue('50%');
+    await expect.poll(() => first.evaluate((c: HTMLCanvasElement) => c.width)).toBeLessThan(before * 0.6);
+  });
+
+  test('opens a file dropped on the page', async ({ page }) => {
+    await start(page);
+    const bytes = [...readFileSync(TRIUMPH)];
+    await page.evaluate((data) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([new Uint8Array(data)], 'triumph.mscz'));
+      document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    }, bytes);
+    await expectTriumph(page);
+  });
+
+  test('opens a MusicXML file with MuseScore\'s importer, and says which formats do not open yet', async ({ page }) => {
+    await start(page);
+    expect(await page.locator('#file').getAttribute('accept')).toContain('.musicxml');
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Abrir outra…' }).click();
+    await (await chooser).setFiles(MUSICXML);
+    // The engine's page count for this file (node tools/leve/render.mjs), with its page and system breaks.
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES), { timeout: 60_000 });
+    await expect(page.getByRole('img', { name: `Página 1 de ${MUSICXML_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    expect(await inkOf(page, 0)).toBeGreaterThan(0.01);
+    // The MusicXML importer is a part of the engine of its own (item L4d), downloaded for this file, before the
+    // engine needed it.
+    const stats = await engineStats(page);
+    expect(stats.engineParts).toEqual(['musicxml']);
+    expect(stats.lateParts).toEqual([]);
+    expect(stats.resources.filter((r) => /\/engine\/leve_engine\.[a-z]+\.wasm/.test(r.name)).map((r) => r.name.replace(/^.*\/engine\/|\?.*$/g, ''))).toEqual([
+      'leve_engine.musicxml.wasm',
+    ]);
+
+    // A format MuseScore opens and the engine does not yet: the page says so, by name.
+    const bytes = [...readFileSync('tests/fixtures/open-formats/human_tempo.mid')];
+    await page.evaluate((data) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([new Uint8Array(data)], 'human_tempo.mid'));
+      document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    }, bytes);
+    await expect(page.locator('#toast')).toHaveText('Ainda não é possível abrir human_tempo.mid: o Notavia ainda não abre arquivos MIDI.');
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES));
+  });
+
+  test('Home keeps the recent scores in the browser, and opens one again with a click', async ({ page }) => {
+    await start(page);
+    // Ctrl+O, MuseScore's shortcut, opens the file picker.
+    const chooser = page.waitForEvent('filechooser');
+    await expect(page.getByText('Nenhuma partitura recente ainda.')).toBeVisible();
+    await page.keyboard.press('Control+o');
+    await (await chooser).setFiles(TRIUMPH);
+    await expectTriumph(page);
+    await page.getByRole('button', { name: 'Notavia: início' }).click();
+    const row = page.locator('#recent tbody tr');
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText('3 páginas');
+    // The picture of page 1 is made from the page drawn.
+    await expect(row.locator('img.thumb')).toHaveCount(1, { timeout: 10_000 });
+
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await expect(page.locator('#app')).toHaveAttribute('data-area', 'home');
+    await expect(page.locator('#recent tbody tr')).toHaveCount(1);
+    await page.getByRole('button', { name: 'triumph', exact: true }).click();
+    await expectTriumph(page);
+    await expect(page.getByRole('tab', { name: 'triumph' })).toHaveAttribute('aria-selected', 'true');
+
+    // File > Open recent lists it too.
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    await page.getByRole('menuitem', { name: 'Abrir recentes' }).click();
+    await expect(page.getByRole('menuitem', { name: 'triumph.mscz' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  });
+
+  test('two scores in tabs: switch, and close one', async ({ page }) => {
+    await start(page);
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expectTriumph(page);
+    await page.locator('#file').setInputFiles(SECOND);
+    const tabs = page.getByRole('tab');
+    await expect(tabs).toHaveCount(2);
+    await expect(page.getByRole('tab', { name: 'repeats' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#score')).not.toHaveAttribute('data-pages', '3');
+    await expect(page.locator('canvas.page[data-index="0"]')).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+
+    // Back to the first: the engine opens it again and draws the same pages.
+    await page.getByRole('tab', { name: 'triumph' }).click();
+    await expect(page.getByRole('tab', { name: 'triumph' })).toHaveAttribute('aria-selected', 'true');
+    await expectTriumph(page);
+
+    // The keyboard moves between tabs (arrows) and opens one (Enter).
+    await page.getByRole('tab', { name: 'triumph' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('tab', { name: 'repeats' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('tab', { name: 'repeats' })).toHaveAttribute('aria-selected', 'true');
+
+    await page.getByRole('button', { name: 'Fechar repeats' }).click();
+    await expect(tabs).toHaveCount(1);
+    await expectTriumph(page);
+    await page.getByRole('button', { name: 'Fechar triumph' }).click();
+    await expect(tabs).toHaveCount(0);
+    await expect(page.locator('#app')).toHaveAttribute('data-area', 'home');
+  });
+
+  test('a menu opened with the keyboard: Alt, arrows, Enter and Esc', async ({ page }) => {
+    await start(page);
+    // Listening early: Playwright catches the file picker only once its listener has reached the browser.
+    const chooser = page.waitForEvent('filechooser');
+    await page.keyboard.press('Alt');
+    const file = page.getByRole('menuitem', { name: 'Arquivo' });
+    await expect(file).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('menuitem', { name: 'Editar' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    const menu = page.getByRole('menu', { name: 'Editar' });
+    await expect(menu).toBeVisible();
+    // What does not exist yet is in its place, switched off, and says so.
+    const undo = menu.getByRole('menuitem', { name: 'Desfazer' });
+    await expect(undo).toBeFocused();
+    await expect(undo).toHaveAttribute('aria-disabled', 'true');
+    await expect(undo).toHaveAttribute('aria-description', 'Ainda não disponível');
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(page.getByRole('menuitem', { name: 'Editar' })).toBeFocused();
+
+    // File > Open… runs from the keyboard: down to it, Enter, and the file picker opens.
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menu', { name: 'Arquivo' })).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menuitem', { name: 'Abrir...' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await (await chooser).setFiles(TRIUMPH);
+    await expectTriumph(page);
+
+    // A submenu: View > Toolbars, with Right, and an item that works (the status bar goes away and comes back).
+    await page.keyboard.press('Alt');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+    await expect(page.getByRole('menuitem', { name: 'Barra de ferramentas' })).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    const statusBar = page.getByRole('menuitemcheckbox', { name: 'Barra de status' });
+    await expect(statusBar).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect(statusBar).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('footer.stat')).toBeHidden();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  });
+
+  /** A page in a browser without the File System Access API (as Firefox and Safari): files are downloaded. */
+  async function downloadingPage(browser: import('@playwright/test').Browser): Promise<Page> {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expectTriumph(page);
+    return page;
+  }
+  const downloaded = async (page: Page, act: () => Promise<unknown>) => {
+    const [download] = await Promise.all([page.waitForEvent('download'), act()]);
+    return { name: download.suggestedFilename(), bytes: readFileSync(await download.path()) };
+  };
+
+  test('File > Export: the dialog, and MusicXML and MIDI downloaded where the browser cannot ask where', async ({ browser }) => {
+    const page = await downloadingPage(browser);
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    await button.click();
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    await expect(dialog).toBeVisible();
+    // MuseScore's formats, all written; the page says the file is downloaded.
+    const format = dialog.getByLabel('Formato:');
+    await expect(format).toBeFocused();
+    await expect(format.locator('option[disabled]')).toHaveCount(0);
+    await expect(format).toHaveValue('pdf');
+    await expect(format.locator('option')).toHaveCount(14);
+    await expect(dialog.getByText('Este navegador não deixa a página escolher a pasta')).toBeVisible();
+    await expect(dialog.getByRole('checkbox', { name: /Partes/ })).toBeDisabled();
+    // Esc closes it, and the keyboard goes back to the button.
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(button).toBeFocused();
+
+    await button.click();
+    await format.selectOption('musicxml');
+    await dialog.getByLabel('Tipo de arquivo:').selectOption('musicxml');
+    await dialog.getByRole('radio', { name: 'Todos os layouts' }).check();
+    const xml = await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click());
+    expect(xml.name).toBe('triumph.musicxml');
+    expect(xml.bytes.toString('utf8', 0, 200)).toMatch(/^<\?xml version="1.0" encoding="UTF-8"\?>\s*<!DOCTYPE score-partwise/);
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#toast')).toHaveText('triumph.musicxml foi para os downloads.');
+
+    await button.click();
+    await format.selectOption('mid');
+    await expect(dialog.getByRole('checkbox', { name: 'Expandir repetições' })).toBeChecked();
+    const midi = await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click());
+    expect(midi.name).toBe('triumph.mid');
+    expect(midi.bytes.toString('latin1', 0, 4)).toBe('MThd');
+    // Each writer is in its part of the engine (item L4d), downloaded for its format, before the engine needed it.
+    const stats = await engineStats(page);
+    expect(stats.engineParts.sort()).toEqual(['midi', 'musicxml']);
+    expect(stats.lateParts).toEqual([]);
+    await page.context().close();
+  });
+
+  test('File > Export as MEI, MNX, LRC and Braille, with their options', async ({ browser }) => {
+    const page = await downloadingPage(browser);
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    const format = dialog.getByLabel('Formato:');
+    const go = () => dialog.getByRole('button', { name: 'Exportar…' }).click();
+
+    // MEI: the page and system breaks by default (as <pb> and <sb>), and none without them.
+    await button.click();
+    await format.selectOption('mei');
+    const breaks = dialog.getByRole('checkbox', { name: 'Incluir quebras de página e de sistema' });
+    await expect(breaks).toBeChecked();
+    await expect(dialog.getByRole('checkbox', { name: 'Usar IDs de elementos do MuseScore' })).not.toBeChecked();
+    const mei = await downloaded(page, go);
+    expect(mei.name).toBe('triumph.mei');
+    expect(mei.bytes.toString('utf8')).toMatch(/^<\?xml version="1.0" encoding="UTF-8"\?>[\s\S]*<mei [\s\S]*<pb /);
+    await button.click();
+    await breaks.uncheck();
+    const meiNoBreaks = await downloaded(page, go);
+    expect(meiNoBreaks.bytes.toString('utf8')).not.toMatch(/<pb |<sb /);
+
+    // MNX: indented with 4 spaces by default, and on one line with "No line breaks"; the tooltips are written out.
+    await button.click();
+    await format.selectOption('mnx');
+    const indent = dialog.getByLabel('JSON indent:');
+    await expect(indent).toHaveValue('4');
+    await expect(dialog.getByRole('checkbox', { name: 'Exportar barras' })).toHaveAccessibleDescription('Disable to let the importing app choose beam groupings.');
+    const mnx = await downloaded(page, go);
+    expect(mnx.name).toBe('triumph.mnx');
+    expect(mnx.bytes.toString('utf8')).toMatch(/^\{\n {4}"/);
+    expect(JSON.parse(mnx.bytes.toString('utf8')).parts.length).toBeGreaterThan(0);
+    await button.click();
+    await indent.selectOption('-1');
+    const mnxOneLine = await downloaded(page, go);
+    expect(mnxOneLine.bytes.toString('utf8')).not.toContain('\n');
+
+    // LRC of a score with lyrics: the enhanced format by default, and the simple one without it.
+    await page.locator('#file').setInputFiles('tests/fixtures/editor/real-lyrics.mscz');
+    await expect(page.getByRole('tab', { name: 'real-lyrics' })).toHaveAttribute('aria-selected', 'true');
+    await button.click();
+    await format.selectOption('lrc');
+    const enhanced = dialog.getByRole('checkbox', { name: 'LRC enhanced format' });
+    await expect(enhanced).toBeChecked();
+    const lrc = await downloaded(page, go);
+    expect(lrc.name).toBe('real-lyrics.lrc');
+    expect(lrc.bytes.toString('utf8')).toMatch(/^\[(\d\d:\d\d\.\d\d)\] <\1> \S/m);
+    await button.click();
+    await enhanced.uncheck();
+    const simple = await downloaded(page, go);
+    expect(simple.bytes.toString('utf8')).toMatch(/^\[\d\d:\d\d\.\d\d\]\S/m);
+
+    // Braille, with no options (as in the desktop app): the instruments, then the measures, numbered; its writer
+    // is a part of the engine of its own (item L6h), downloaded before the engine needed it.
+    await button.click();
+    await format.selectOption('brf');
+    await expect(dialog.locator('.dlg-opts:visible')).toHaveCount(0);
+    const brf = await downloaded(page, go);
+    expect(brf.name).toBe('real-lyrics.brf');
+    expect(brf.bytes.toString('utf8')).toMatch(/^#a ,flute\n#b ,piano\n#c ,piano\n\na >\/l/m);
+    const stats = await engineStats(page);
+    expect(stats.engineParts).toContain('braille');
+    expect(stats.lateParts).toEqual([]);
+    await page.context().close();
+  });
+
+  test('File > Export as PDF, PNG and SVG from the drawn pages, and File > Print prints only the pages', async ({ browser }) => {
+    const page = await downloadingPage(browser);
+    // What the page and its worker ask for from now on.
+    const requested: string[] = [];
+    page.context().on('request', (r) => requested.push(new URL(r.url()).pathname));
+    const loaded = () => page.evaluate(() => performance.getEntriesByType('resource').map((r) => new URL(r.name).pathname));
+    // Nothing of the exporters came with the page (HarfBuzz, the PDF, SVG and PNG writers, printing).
+    expect((await loaded()).filter((path) => /\/export\/|exportPages|pdf|svg|png-|print-/.test(path))).toEqual([]);
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    const go = dialog.getByRole('button', { name: 'Exportar…' });
+    await button.click();
+    // The desktop's PDF page: resolution 1200 dpi, the background white, colours kept.
+    await expect(dialog.getByLabel('Formato:')).toHaveValue('pdf');
+    await expect(dialog.getByLabel('Resolução:')).toHaveValue('1200');
+    await expect(dialog.getByRole('checkbox', { name: 'Plano de fundo transparente' })).not.toBeChecked();
+    await expect(dialog.getByRole('checkbox', { name: 'Escala de cinza' })).not.toBeChecked();
+    const pdf = await downloaded(page, () => go.click());
+    expect(pdf.name).toBe('triumph.pdf');
+    const text = pdf.bytes.toString('latin1');
+    expect(text.startsWith('%PDF-1.4')).toBe(true);
+    expect(text).toContain('/Count 3');
+    expect(text.match(/\/MediaBox\[0 0 612 792\]/g)).toHaveLength(3);
+    // Each font embedded, cut to its glyphs, with the text it stands for.
+    expect(text.match(/\/FontFile[23] /g)?.length).toBe(5);
+    expect(text.match(/\/ToUnicode /g)?.length).toBe(5);
+    expect(text).toMatch(/\/BaseFont\/[A-Z]{6}\+MuseJazzText/);
+    expect(text).toContain('/Title<FEFF0074007200690075006d00700068>');
+    expect(requested.filter((path) => path.includes('/export/')).sort()).toEqual(['/export/leve_hb.mjs', '/export/leve_hb.wasm']);
+    await expect(page.locator('#toast')).toHaveText('triumph.pdf foi para os downloads.');
+
+    // PNG: one image per page, named as the desktop names them, at the chosen resolution.
+    const files: { name: string; bytes: Buffer }[] = [];
+    page.on('download', async (d) => files.push({ name: d.suggestedFilename(), bytes: readFileSync(await d.path()) }));
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('png');
+    await expect(dialog.getByText('Cada página das partes selecionadas será exportada como um arquivo PNG separado.')).toBeVisible();
+    await dialog.getByLabel('Resolução:').fill('120');
+    await dialog.getByLabel('Resolução:').press('Tab');
+    await go.click();
+    await expect(page.locator('#toast')).toHaveText('3 arquivos foram para os downloads.', { timeout: 60_000 });
+    await expect.poll(() => files.length).toBe(3);
+    expect(files.map((f) => f.name).sort()).toEqual(['triumph-1.png', 'triumph-2.png', 'triumph-3.png']);
+    const png = files.find((f) => f.name === 'triumph-1.png')!.bytes;
+    expect(png.subarray(1, 4).toString()).toBe('PNG');
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1020, 1320]);
+    expect(png.indexOf('pHYs')).toBeGreaterThan(0);
+    expect(png.readUInt32BE(png.indexOf('pHYs') + 4)).toBe(4724); // 120 dpi in dots per metre
+
+    // SVG: one file per page, text as outlines, in the engine's units.
+    files.length = 0;
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    await expect(dialog.getByLabel('Resolução:')).toBeHidden();
+    await expect(dialog.getByRole('checkbox', { name: /Compatibilidade de máscara/ })).toBeVisible();
+    await go.click();
+    await expect.poll(() => files.length, { timeout: 60_000 }).toBe(3);
+    const svg = files.find((f) => f.name === 'triumph-2.svg')!.bytes.toString('utf8');
+    expect(svg).toContain('<svg width="215.9mm" height="279.4mm" viewBox="0 0 10200 13200"');
+    expect(svg).toContain('<title>triumph (2)</title>');
+    expect(svg).not.toContain('<text');
+
+    // File > Print: the browser prints only the score's pages, at the score's page size (Chromium's print to PDF).
+    await page.evaluate(() => {
+      (window as unknown as { printed: number }).printed = 0;
+      window.print = () => void ((window as unknown as { printed: number }).printed += 1);
+    });
+    await page.keyboard.press('Control+P');
+    await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+    await expect(page.locator('#print-root .print-page')).toHaveCount(3);
+    expect(await page.title()).toBe('triumph');
+    const printed = Buffer.from(await page.pdf({ preferCSSPageSize: true })).toString('latin1');
+    expect(printed.match(/\/Type\s*\/Page\b/g)).toHaveLength(3);
+    expect(printed.match(/\/MediaBox\s*\[0 0 612 792\]/g)).toHaveLength(3);
+    await page.context().close();
+  });
+
+  // Item L6c: the audio formats, written by the audio engine (offline, with the score's mixer), which comes only now.
+  test('File > Export of audio: WAV and MP3 with their settings, the sound got ready for it, the mixer in the file', async ({ browser }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    // Flute and Cello, 8 seconds; the playback adds 3.
+    await openShort(page, 'tests/fixtures/audio-midi/real-hide-off.mscz');
+    const sound = () => page.evaluate(() => performance.getEntriesByType('resource').map((r) => new URL(r.name).pathname).filter((p) => /\/(audio|sound)\//.test(p)));
+    expect(await sound()).toEqual([]);
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    const go = dialog.getByRole('button', { name: 'Exportar…' });
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('wav');
+    // The desktop's WAV page: Sample rate 44100 Hz and Sample format 32-bit float; no bit rate.
+    await expect(dialog.getByLabel('Taxa de Amostragem:')).toHaveValue('44100');
+    await expect(dialog.getByLabel('Sample format:')).toHaveValue('3');
+    await expect(dialog.getByLabel('Sample format:').locator('option')).toHaveText(['16-bit integer', '24-bit integer', '32-bit float']);
+    await expect(dialog.getByLabel('Bit rate:')).toBeHidden();
+    await expect(dialog.getByText('Cada parte selecionada será exportada em um arquivo de áudio separado.')).toBeVisible();
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 120_000 }),
+      go.click(),
+      // The Export dialog goes, and "Exporting audio…" shows until the file is written.
+      expect(page.getByRole('dialog', { name: 'Exportando áudio…' })).toBeVisible(),
+    ]);
+    expect(download.suggestedFilename()).toBe('real-hide-off.wav');
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('dialog', { name: 'Exportando áudio…' })).toBeHidden();
+    await expect(page.locator('#toast')).toHaveText('real-hide-off.wav foi para os downloads.');
+    const wav = readFileSync(await download.path());
+    /** The WAV's format and its samples (WavEncoder: "fmt " then "data"). */
+    const readWav = (bytes: Buffer) => {
+      expect(bytes.toString('latin1', 0, 4) + bytes.toString('latin1', 8, 12)).toBe('RIFFWAVE');
+      let at = 12;
+      const fmt = { format: 0, channels: 0, rate: 0, bits: 0 };
+      while (bytes.toString('latin1', at, at + 4) !== 'data') {
+        if (bytes.toString('latin1', at, at + 4) === 'fmt ') {
+          Object.assign(fmt, { format: bytes.readUInt16LE(at + 8), channels: bytes.readUInt16LE(at + 10), rate: bytes.readUInt32LE(at + 12), bits: bytes.readUInt16LE(at + 22) });
+        }
+        at += 8 + bytes.readUInt32LE(at + 4);
+      }
+      const data = bytes.subarray(at + 8, at + 8 + bytes.readUInt32LE(at + 4));
+      let peak = 0;
+      for (let i = 0; i + 4 <= data.length; i += 4) peak = Math.max(peak, Math.abs(data.readFloatLE(i)));
+      return { ...fmt, frames: data.length / 4 / 2, peak };
+    };
+    const first = readWav(wav);
+    expect(first).toMatchObject({ format: 3, channels: 2, rate: 44100, bits: 32, frames: 11 * 44100 });
+    expect(first.peak).toBeGreaterThan(0.05);
+    // The sound came for it: the audio engine and only the pieces of the font the score's instruments need.
+    expect((await sound()).some((p) => p.endsWith('/audio/MuseAudio.js'))).toBe(true);
+
+    // MP3 at 48000 Hz and 320 kbit/s: the first frame's header says so (MPEG-1 Layer III, after the ID3 tag).
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('mp3');
+    await expect(dialog.getByLabel('Sample format:')).toBeHidden();
+    await expect(dialog.getByLabel('Bit rate:')).toHaveValue('128');
+    await dialog.getByLabel('Taxa de Amostragem:').selectOption('48000');
+    await dialog.getByLabel('Bit rate:').selectOption('320');
+    const mp3 = await downloaded(page, () => go.click());
+    expect(mp3.name).toBe('real-hide-off.mp3');
+    let at = mp3.bytes.toString('latin1', 0, 3) === 'ID3' ? 10 + ((mp3.bytes[6] << 21) | (mp3.bytes[7] << 14) | (mp3.bytes[8] << 7) | mp3.bytes[9]) : 0;
+    while (!(mp3.bytes[at] === 0xff && (mp3.bytes[at + 1] & 0xe0) === 0xe0)) at += 1;
+    expect(mp3.bytes[at + 1] & 0x1e).toBe(0x1a); // MPEG-1, Layer III
+    expect(mp3.bytes[at + 2] >> 4).toBe(14); // 320 kbit/s
+    expect((mp3.bytes[at + 2] >> 2) & 3).toBe(1); // 48000 Hz
+    // OGG has no sample rate (Opus is always 48 kHz); the choices are kept for the next time.
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('ogg');
+    await expect(dialog.getByLabel('Taxa de Amostragem:')).toBeHidden();
+    await dialog.getByLabel('Formato:').selectOption('wav');
+    await expect(dialog.getByLabel('Taxa de Amostragem:')).toHaveValue('48000');
+    await dialog.getByLabel('Taxa de Amostragem:').selectOption('44100');
+    await page.keyboard.press('Escape');
+
+    // The score's mixer is in the export: both tracks muted, the file is silent, as long as before.
+    await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
+    const panel = page.getByRole('complementary', { name: 'Mixer' });
+    await panel.getByRole('button', { name: 'Flute Mudo' }).click();
+    await panel.getByRole('button', { name: 'Violoncello Mudo' }).click();
+    await button.click();
+    const muted = readWav((await downloaded(page, () => go.click())).bytes);
+    expect(muted.frames).toBe(first.frames);
+    expect(muted.peak).toBeLessThan(1e-4);
+    await context.close();
+  });
+
+  test('File > Save and Ctrl+S: the score downloaded as .mscz, and the saved file opens again', async ({ browser }) => {
+    const page = await downloadingPage(browser);
+    await page.locator('#score').focus();
+    const saved = await downloaded(page, () => page.keyboard.press('Control+S'));
+    expect(saved.name).toBe('triumph.mscz');
+    expect(saved.bytes.toString('latin1', 0, 2)).toBe('PK');
+    await expect(page.locator('#toast')).toHaveText('triumph.mscz foi para os downloads.');
+
+    // The saved file, opened again as another file, is the same three pages.
+    await page.locator('#file').setInputFiles({ name: 'saved.mscz', mimeType: 'application/octet-stream', buffer: saved.bytes });
+    await expect(page.getByRole('tab', { name: 'saved' })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', '3');
+    await expect(page.getByRole('img', { name: 'Página 1 de 3' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    expect(await inkOf(page, 0)).toBeGreaterThan(0.02);
+
+    // Save a copy, from the File menu.
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    await page.getByRole('menuitem', { name: 'Salvar outros' }).click();
+    const copy = await downloaded(page, () => page.getByRole('menuitem', { name: 'Salvar uma cópia…' }).click());
+    expect(copy.name).toBe('saved - copiar.mscz');
+    await page.context().close();
+  });
+
+  test('Save as with the browser\'s save dialog: Save writes the same file again, and the folder type writes a folder', async ({ page }) => {
+    // The browser's dialogs answered by the page's private storage (OPFS), as if the user had picked there.
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, unknown>;
+      w.__asked = [];
+      w.showSaveFilePicker = async (options: { suggestedName: string; types: { accept: Record<string, string[]> }[] }) => {
+        (w.__asked as unknown[]).push(options);
+        const root = await navigator.storage.getDirectory();
+        return root.getFileHandle((w.__pickName as string) || options.suggestedName, { create: true });
+      };
+      w.showDirectoryPicker = async () => navigator.storage.getDirectory();
+    });
+    await start(page);
+    await page.locator('#file').setInputFiles(MUSICXML);
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES), { timeout: 60_000 });
+    // An imported score asks where to save, as MuseScore does, with its two types.
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+S');
+    await expect(page.locator('#toast')).toHaveText('Salvo: search-fixture.mscz.');
+    const asked = await page.evaluate(() => (window as unknown as { __asked: { suggestedName: string; types: { accept: Record<string, string[]> }[] }[] }).__asked);
+    expect(asked[0].suggestedName).toBe('search-fixture.mscz');
+    expect(asked[0].types.flatMap((type) => Object.values(type.accept).flat())).toEqual(['.mscz', '.mscx']);
+    const sizeOf = (name: string) =>
+      page.evaluate(async (n) => (await (await (await navigator.storage.getDirectory()).getFileHandle(n)).getFile()).size, name);
+    expect(await sizeOf('search-fixture.mscz')).toBeGreaterThan(1000);
+    // The score is now the saved file: Save writes there again without asking.
+    const clearToast = () => page.locator('#toast').evaluate((toast) => (toast.textContent = ''));
+    await clearToast();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+S');
+    await expect(page.locator('#toast')).toHaveText('Salvo: search-fixture.mscz.');
+    expect(await page.evaluate(() => (window as unknown as { __asked: unknown[] }).__asked.length)).toBe(1);
+
+    // Save as, the uncompressed folder: a folder named after the file, with the score and its style.
+    await page.evaluate(() => ((window as unknown as Record<string, unknown>).__pickName = 'Pasta.mscx'));
+    await clearToast();
+    await page.keyboard.press('Control+Shift+S');
+    await expect(page.locator('#toast')).toHaveText('Salvo: Pasta/Pasta.mscx.');
+    const folder = await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const dir = await root.getDirectoryHandle('Pasta');
+      const names: string[] = [];
+      for await (const name of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) names.push(name);
+      let leftover = true;
+      await root.getFileHandle('Pasta.mscx').catch(() => (leftover = false));
+      return { names: names.sort(), leftover };
+    });
+    expect(folder.names).toEqual(expect.arrayContaining(['META-INF', 'Pasta.mscx', 'score_style.mss']));
+    expect(folder.leftover).toBe(false);
+    await expect(page.getByRole('tab', { name: 'Pasta' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('touch on a tablet: the rail opens a panel over the score, the Menu button opens the menus', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true, locale: 'pt-BR' });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expectTriumph(page);
+    // At a tablet's width a page opens at the width of the screen, not at 100%.
+    expect(parseInt(await page.locator('#zoom-level').inputValue())).toBeLessThan(100);
+
+    const palettes = page.locator('#rail').getByRole('button', { name: 'Paletas' });
+    await palettes.tap();
+    await expect(page.getByRole('complementary', { name: 'Paletas' })).toBeVisible();
+    await expect(palettes).toHaveAttribute('aria-expanded', 'true');
+    await page.getByRole('button', { name: 'Fechar o painel' }).tap();
+    await expect(page.locator('#panel')).toBeHidden();
+
+    await page.getByRole('button', { name: 'Menu', exact: true }).tap();
+    await page.getByRole('menuitem', { name: 'Visualizar' }).tap();
+    await page.getByRole('menuitemcheckbox', { name: 'Propriedades' }).tap();
+    await expect(page.getByRole('complementary', { name: 'Propriedades' })).toBeVisible();
+
+    // Undo is in its place, switched off, and says so when touched.
+    const undo = page.getByRole('button', { name: 'Desfazer' });
+    await expect(undo).toHaveAttribute('aria-disabled', 'true');
+    // (force: Playwright does not tap what is aria-disabled.)
+    await undo.tap({ force: true });
+    await expect(page.locator('#toast')).toHaveText('Desfazer: ainda não disponível');
+    await context.close();
+  });
+
+  test('plays a score: sound comes out, the cursor moves, Space pauses, the speed changes the tempo', async ({ page }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    await start(page);
+    await page.locator('#file').setInputFiles(SECOND);
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', '1', { timeout: 60_000 });
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+    // The score's tempo shows before anything plays, and nothing of the sound was downloaded to show the score.
+    await expect(page.locator('#play-bpm')).toHaveText('= 120');
+    const soundFiles = () =>
+      page.evaluate(() => performance.getEntriesByType('resource').map((r) => new URL(r.name).pathname).filter((path) => /\/(audio|sound)\//.test(path)));
+    expect(await soundFiles()).toEqual([]);
+    expect((await engineStats(page)).engineParts).toEqual([]);
+
+    await page.getByRole('button', { name: 'Tocar' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
+    // The audio engine's three scripts, the sound font's index, and only the pieces of the font this piano needs
+    // (item L5d): never the whole font.
+    const played = await soundFiles();
+    expect(played.filter((path) => path.startsWith('/audio/'))).toHaveLength(3);
+    expect(played.filter((path) => path.endsWith('/index.json'))).toHaveLength(1);
+    const pieces = played.filter((path) => path.endsWith('.bin')).length;
+    expect(pieces).toBeGreaterThan(1);
+    expect(played.some((path) => path.endsWith('.sf3'))).toBe(false);
+    await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible();
+    // The engine's playback code is a part of its own (item L4d), downloaded with the rest of the sound.
+    const stats = await engineStats(page);
+    expect(stats.engineParts).toEqual(['playback']);
+    expect(stats.lateParts).toEqual([]);
+
+    // Sound that is not silence goes out.
+    await expect.poll(() => page.evaluate(() => (window as unknown as { leveAudioPeak(): number }).leveAudioPeak()), { timeout: 20_000 }).toBeGreaterThan(0.005);
+    // The cursor is over the page and moves to the right; the time and the beat go on.
+    const cursor = page.locator('.play-cursor');
+    await expect(cursor).toBeVisible();
+    const leftOf = async () => (await cursor.boundingBox())!.x;
+    const box = (await cursor.boundingBox())!;
+    const sheet = (await page.locator('canvas.page').boundingBox())!;
+    expect(box.x).toBeGreaterThan(sheet.x);
+    expect(box.y).toBeGreaterThan(sheet.y);
+    expect(box.y + box.height).toBeLessThan(sheet.y + sheet.height);
+    // As tall as the system (one staff here) and three staff spaces more above and below: 10 spaces, 66 px at 100%.
+    expect(box.height).toBeGreaterThan(55);
+    expect(box.height).toBeLessThan(80);
+    expect(box.width).toBeLessThan(6);
+    const first = box.x;
+    await expect.poll(leftOf, { timeout: 10_000 }).toBeGreaterThan(first + 20);
+    await expect(page.locator('#play-time')).not.toHaveText('00:00.0');
+    await expect(page.locator('#play-pos')).not.toHaveText('1.1');
+
+    // Space, with the score in focus, pauses: the cursor goes and the time stands still.
+    await page.locator('#score').focus();
+    await page.keyboard.press('Space');
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'paused');
+    await expect(cursor).toBeHidden();
+    const paused = await page.locator('#play-time').textContent();
+    await page.waitForTimeout(600);
+    await expect(page.locator('#play-time')).toHaveText(paused!);
+
+    // Rewind goes back to the start.
+    await page.getByRole('button', { name: 'Rebobinar' }).click();
+    await expect(page.locator('#play-time')).toHaveText('00:00.0');
+    await expect(page.locator('#play-pos')).toHaveText('1.1');
+
+    // The speed box: 200% doubles the tempo shown, and playing goes on from there.
+    await page.getByRole('button', { name: 'Andamento' }).click();
+    const speed = page.getByRole('spinbutton', { name: 'Velocidade' });
+    await speed.fill('200');
+    await speed.press('Enter');
+    await expect(page.locator('#play-bpm')).toHaveText('= 240');
+    await expect(page.locator('#play-pct')).toHaveText('200%');
+    await page.keyboard.press('Escape');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Space');
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'running');
+    await expect(cursor).toBeVisible();
+
+    // Another score in a second tab: what played stops, and the transport is the new score's.
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expectTriumph(page);
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'stopped');
+    await expect(cursor).toBeHidden();
+    await expect(page.locator('#play-pct')).toBeHidden();
+
+    // A score with other instruments (flute and cello): their sounds are downloaded before it plays, and it sounds.
+    await page.locator('#file').setInputFiles('tests/fixtures/playback/mixer.mscz');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+    await page.getByRole('button', { name: 'Tocar' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
+    expect((await soundFiles()).filter((path) => path.endsWith('.bin')).length).toBeGreaterThan(pieces);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { leveAudioPeak(): number }).leveAudioPeak()), { timeout: 20_000 }).toBeGreaterThan(0.005);
+  });
+
+  test("plays with the score's saved mixer: the tracks muted in its audiosettings.json are silent", async ({ page }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    await start(page);
+    // The loudest sample over two seconds of playing.
+    const loudest = async () => {
+      let peak = 0;
+      for (let i = 0; i < 20; i++) {
+        peak = Math.max(peak, await page.evaluate(() => (window as unknown as { leveAudioPeak(): number }).leveAudioPeak()));
+        await page.waitForTimeout(100);
+      }
+      return peak;
+    };
+    const play = async (name: string, buffer: Buffer) => {
+      await page.locator('#file').setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
+      await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+      await page.getByRole('button', { name: 'Tocar' }).click();
+      await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
+      return loudest();
+    };
+    // The desktop's file with the Flute hidden and muted: the Cello still sounds.
+    const hidden = readFileSync('tests/fixtures/audio-midi/real-hide-on.mscz');
+    expect(await play('real-hide-on.mscz', hidden)).toBeGreaterThan(0.005);
+    // The same file with the Cello muted too: nothing comes out.
+    const files = unzipSync(hidden);
+    const settings = JSON.parse(strFromU8(files['audiosettings.json']));
+    for (const track of settings.tracks) track.soloMuteState = { mute: true, solo: false };
+    files['audiosettings.json'] = strToU8(JSON.stringify(settings));
+    expect(await play('all-muted.mscz', Buffer.from(zipSync(files)))).toBeLessThan(0.0005);
+  });
+
+  // Item L5c: the loop, the metronome, the count-in and the playback settings, as PlaybackController does them.
+  const peakOf = (page: Page) => page.evaluate(() => (window as unknown as { leveAudioPeak(): number }).leveAudioPeak());
+  /** The loudest sample over `ms` of playing. */
+  const loudestOver = async (page: Page, ms: number) => {
+    let peak = 0;
+    for (let waited = 0; waited < ms; waited += 100) {
+      peak = Math.max(peak, await peakOf(page));
+      await page.waitForTimeout(100);
+    }
+    return peak;
+  };
+  const playState = (page: Page) =>
+    page.evaluate(() => (window as unknown as { levePlayState(): Promise<{ secs: number; total: number; status: string }> }).levePlayState());
+  const openShort = async (page: Page, file: string | { name: string; mimeType: string; buffer: Buffer }) => {
+    await page.locator('#file').setInputFiles(file);
+    const name = typeof file === 'string' ? file.split('/').pop()! : file.name;
+    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText(name.replace(/\.[^.]+$/, ''), { timeout: 60_000 });
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+  };
+  const playAndWait = async (page: Page) => {
+    await page.getByRole('button', { name: 'Tocar' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
+  };
+  /** A checkbox item of the playback toolbar's "Playback settings" menu. */
+  const setting = async (page: Page, name: string) => {
+    await page.getByRole('button', { name: 'Configurações de reprodução' }).click();
+    return page.getByRole('menuitemcheckbox', { name });
+  };
+
+  // Item L5f: the Mixer panel. The changes reach the sound while it plays, and are saved with the score.
+  test('the Mixer panel: mute and volume change the sound at once, and are saved with the score', async ({ browser }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    // The desktop's file with the Flute hidden but sounding: Flute and Cello both play.
+    await openShort(page, 'tests/fixtures/audio-midi/real-hide-off.mscz');
+    // The panel, from the rail; downloaded only now, and it needs no sound.
+    expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /mixer/.test(r.name)))).toBe(false);
+    await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
+    const panel = page.getByRole('complementary', { name: 'Mixer' });
+    const flute = panel.getByRole('region', { name: 'Flute' });
+    const cello = panel.getByRole('region', { name: 'Violoncello' });
+    await expect(flute).toBeVisible();
+    await expect(panel.getByRole('region', { name: 'Metrônomo' })).toBeVisible();
+    await expect(panel.getByRole('region', { name: 'Master' })).toBeVisible();
+    // Aux channels are hidden by default, as in MuseScore; the reverb send is shown.
+    await expect(panel.getByRole('region', { name: 'Aux 1' })).toHaveCount(0);
+    const fluteVolume = flute.getByRole('slider', { name: 'Flute Volume' });
+    await expect(fluteVolume).toHaveAttribute('aria-valuetext', '0,0 dB');
+    await expect(flute.getByRole('slider', { name: 'Flute Reverb' })).toHaveAttribute('aria-valuetext', '30%');
+    expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /\/(audio|sound)\//.test(r.name)))).toBe(false);
+
+    // In a loop, so it plays all along.
+    await page.getByRole('button', { name: 'Repetir a reprodução' }).click();
+    await playAndWait(page);
+    expect(await loudestOver(page, 1500)).toBeGreaterThan(0.005);
+    // Mute both, while it plays: silence.
+    await cello.getByRole('button', { name: 'Violoncello Mudo' }).click();
+    await flute.getByRole('button', { name: 'Flute Mudo' }).click();
+    await expect(flute.getByRole('button', { name: 'Flute Mudo' })).toHaveAttribute('aria-pressed', 'true');
+    // What was already made and the reverb's tail go out first (about a second).
+    await page.waitForTimeout(1500);
+    expect(await loudestOver(page, 1500)).toBeLessThan(0.0005);
+    // The Flute back, at the bottom of its fader (-60 dB, Home on the keyboard): almost nothing.
+    await flute.getByRole('button', { name: 'Flute Mudo' }).click();
+    await page.waitForTimeout(1500);
+    const fluteAlone = await loudestOver(page, 1500);
+    expect(fluteAlone).toBeGreaterThan(0.002);
+    await fluteVolume.focus();
+    await page.keyboard.press('Home');
+    await expect(fluteVolume).toHaveAttribute('aria-valuetext', '−60,0 dB');
+    await page.waitForTimeout(1500);
+    expect(await loudestOver(page, 1500)).toBeLessThan(fluteAlone / 100);
+    // Two arrows up: a whole dB each, as MuseScore's fader.
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+    await expect(fluteVolume).toHaveAttribute('aria-valuetext', '−58,0 dB');
+    await page.getByRole('button', { name: 'Pausar' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'paused');
+
+    // Saved and opened again: the volume and the mute come back.
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const saved = readFileSync(await download.path());
+    const settings = JSON.parse(strFromU8(unzipSync(saved)['audiosettings.json']));
+    const track = (id: string) => settings.tracks.find((t: { instrumentId: string }) => t.instrumentId === id);
+    expect(track('flute').out.volumeDb).toBe(-58);
+    expect(track('violoncello').soloMuteState).toEqual({ mute: true, solo: false });
+    await openShort(page, { name: 'saved.mscz', mimeType: 'application/octet-stream', buffer: saved });
+    await expect(panel.getByRole('slider', { name: 'Flute Volume' })).toHaveAttribute('aria-valuetext', '−58,0 dB');
+    await expect(panel.getByRole('button', { name: 'Violoncello Mudo' })).toHaveAttribute('aria-pressed', 'true');
+    // The tab of the first score keeps its changed mixer while the engine has the other open.
+    await page.getByRole('tab', { name: 'real-hide-off' }).click();
+    await expect(panel.getByRole('slider', { name: 'Flute Volume' })).toHaveAttribute('aria-valuetext', '−58,0 dB');
+    await context.close();
+  });
+
+  // Item L5k: a track's sound, from the mixer's sound menu (InputResourceItem). The new sound's part of the sound font
+  // is downloaded before the change reaches the audio engine; the sound is saved with the score.
+  test("the Mixer panel: a track's sound changes before and while playing, and is saved with the score", async ({ browser }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await openShort(page, 'tests/fixtures/audio-midi/real-hide-off.mscz');
+    await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
+    const panel = page.getByRole('complementary', { name: 'Mixer' });
+    const flute = panel.getByRole('region', { name: 'Flute' });
+    const sound = flute.getByRole('button', { name: /^Flute Timbre/ });
+    await expect(sound).toHaveText('MS Basic');
+    const choose = async (category: string, preset: string) => {
+      await sound.click();
+      await page.getByRole('menuitem', { name: 'SoundFonts' }).click();
+      await page.getByRole('menuitem', { name: 'MS Basic' }).click();
+      await page.getByRole('menuitem', { name: category, exact: true }).click();
+      await page.getByRole('menuitemcheckbox', { name: preset, exact: true }).click();
+      await expect(sound).toHaveText(preset);
+    };
+    const pieces = () =>
+      page.evaluate(() => performance.getEntriesByType('resource').filter((r) => /\/sound\/.*\.bin/.test(r.name)).length);
+
+    // Before anything plays: only the sound font's index comes (for the names), no audio engine and no samples.
+    await choose('Brass', 'Trumpet');
+    expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /\/audio\/|\.bin/.test(r.name)))).toBe(false);
+    // The Cello muted, in a loop: what sounds is the Flute's trumpet.
+    await panel.getByRole('button', { name: 'Violoncello Mudo' }).click();
+    await page.getByRole('button', { name: 'Repetir a reprodução' }).click();
+    await playAndWait(page);
+    expect(await loudestOver(page, 1500)).toBeGreaterThan(0.005);
+    // While it plays: a clarinet, whose part of the font comes first; it sounds.
+    const before = await pieces();
+    await choose('Reed', 'Clarinet');
+    expect(await pieces()).toBeGreaterThan(before);
+    await page.waitForTimeout(500);
+    expect(await loudestOver(page, 1500)).toBeGreaterThan(0.005);
+    await page.getByRole('button', { name: 'Pausar' }).click();
+
+    // Saved and opened again: the clarinet.
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const saved = readFileSync(await download.path());
+    const settings = JSON.parse(strFromU8(unzipSync(saved)['audiosettings.json']));
+    const meta = settings.tracks.find((t: { instrumentId: string }) => t.instrumentId === 'flute').in.resourceMeta;
+    expect([meta.id, meta.attributes.presetName, meta.type]).toEqual(['MS Basic\\0\\71', 'Clarinet', 'fluid_soundfont']);
+    await openShort(page, { name: 'clarinet.mscz', mimeType: 'application/octet-stream', buffer: saved });
+    await expect(panel.getByRole('button', { name: /^Flute Timbre/ })).toHaveText('Clarinet');
+    await context.close();
+  });
+
+  // Item L5m: a channel's effects (MixerFxSection; on the web only Muse Reverb), saved with the score; and before a
+  // new sound takes a track's sound flags away, MuseScore's warning (MixerChannelItem::askAboutChangingSound).
+  test('the Mixer panel: Audio FX saved with the score, and the warning before a new sound takes sound flags away', async ({ browser }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await openShort(page, 'tests/fixtures/audio-midi/real-hide-off.mscz');
+    await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
+    const panel = page.getByRole('complementary', { name: 'Mixer' });
+    const flute = panel.getByRole('region', { name: 'Flute' });
+    const cello = panel.getByRole('region', { name: 'Violoncello' });
+    // One blank slot in each channel, as no shown channel has an effect (the aux channels are hidden).
+    const slot = flute.getByRole('button', { name: /^Flute Áudio FX 1/ });
+    await expect(slot).toHaveText('Sem efeitos');
+    await expect(cello.getByRole('button', { name: /Áudio FX/ })).toHaveCount(1);
+    await slot.click();
+    await page.getByRole('menuitem', { name: 'Muse', exact: true }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Muse Reverb' }).click();
+    await expect(slot).toHaveText('Muse Reverb');
+    // Then a blank slot more in every channel (MixerPanelModel::updateOutputResourceItemCount).
+    await expect(flute.getByRole('button', { name: /^Flute Áudio FX 2/ })).toHaveText('Sem efeitos');
+    await expect(cello.getByRole('button', { name: /Áudio FX/ })).toHaveCount(2);
+    const on = flute.getByRole('button', { name: 'Flute Muse Reverb: ligado' });
+    await expect(on).toHaveAttribute('aria-pressed', 'true');
+    // It plays with the reverb; switched off while playing, still sound.
+    await page.getByRole('button', { name: 'Repetir a reprodução' }).click();
+    await playAndWait(page);
+    expect(await loudestOver(page, 1500)).toBeGreaterThan(0.005);
+    await on.click();
+    await expect(on).toHaveAttribute('aria-pressed', 'false');
+    expect(await loudestOver(page, 1500)).toBeGreaterThan(0.005);
+    await page.getByRole('button', { name: 'Pausar' }).click();
+    // More options > View hides the section.
+    await panel.getByRole('button', { name: 'Mais opções' }).click();
+    const options = page.getByRole('menu', { name: 'Mais opções' });
+    await options.getByRole('menuitem', { name: 'Visualizar' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Áudio FX' }).click();
+    await expect(slot).toBeHidden();
+
+    // Saved: the flute's reverb, switched off, as the desktop writes aux 1's; no blank slot.
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const settings = JSON.parse(strFromU8(unzipSync(readFileSync(await download.path()))['audiosettings.json']));
+    const reverb = settings.aux[0].out.fxChain['0'];
+    expect(settings.tracks.find((t: { instrumentId: string }) => t.instrumentId === 'flute').out.fxChain).toEqual({ 0: { ...reverb, active: false } });
+
+    // A score whose violin has sound flags: a new sound asks first; cancelled, nothing changes.
+    await openShort(page, 'tests/fixtures/playback/sound-flags.mscx');
+    const sound = panel.getByRole('button', { name: /^Violin Timbre/ });
+    const choose = async (preset: string) => {
+      await sound.click();
+      await page.getByRole('menuitem', { name: 'SoundFonts' }).click();
+      await page.getByRole('menuitem', { name: 'MS Basic' }).click();
+      await page.getByRole('menuitem', { name: 'Brass', exact: true }).click();
+      await page.getByRole('menuitemcheckbox', { name: preset, exact: true }).click();
+    };
+    const ask = page.getByRole('dialog', { name: 'Tem certeza que gostaria de mudar esse som?' });
+    await choose('Trumpet');
+    await expect(ask).toBeVisible();
+    await expect(ask.getByRole('button', { name: 'Mudar som' })).toBeFocused();
+    await ask.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(ask).toBeHidden();
+    await expect(sound).toHaveText('MS Basic');
+    // Changed: the flags go, so the next new sound is not asked about.
+    await choose('Trumpet');
+    await ask.getByRole('button', { name: 'Mudar som' }).click();
+    await expect(sound).toHaveText('Trumpet');
+    await choose('Trombone');
+    await expect(sound).toHaveText('Trombone');
+    await expect(ask).toHaveCount(0);
+    await context.close();
+  });
+
+  // Item L5n: the meters (VolumePressureMeter) show what the audio engine streams, and only while the panel is shown.
+  test('the Mixer panel: the meters follow the sound, and cost nothing with the panel closed', async ({ browser }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    // What the worker sends the page about the meters, and the frames the page asks for.
+    await context.addInitScript(() => {
+      const w = window as unknown as { meterEvents: Record<string, [number, number]>[]; frames: number };
+      w.meterEvents = [];
+      w.frames = 0;
+      const Native = window.Worker;
+      window.Worker = class extends Native {
+        constructor(...args: ConstructorParameters<typeof Worker>) {
+          super(...args);
+          this.addEventListener('message', ({ data }: MessageEvent) => {
+            if (data?.event === 'meters') w.meterEvents.push(data.levels);
+          });
+        }
+      };
+      const frame = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (callback) => {
+        w.frames += 1;
+        return frame(callback);
+      };
+    });
+    const page = await context.newPage();
+    await start(page);
+    await openShort(page, 'tests/fixtures/audio-midi/real-hide-off.mscz');
+    type Counts = { events: number; frames: number; audio: number; signal: number };
+    const counts = (): Promise<Counts> =>
+      page.evaluate(async () => {
+        const w = window as unknown as { meterEvents: unknown[]; frames: number; leveStats(): Promise<{ audioMessages: number; signalMessages: number }> };
+        const stats = await w.leveStats();
+        return { events: w.meterEvents.length, frames: w.frames, audio: stats.audioMessages, signal: stats.signalMessages };
+      });
+    const during = async (ms: number): Promise<Counts> => {
+      const before = await counts();
+      await page.waitForTimeout(ms);
+      const after = await counts();
+      return { events: after.events - before.events, frames: after.frames - before.frames, audio: after.audio - before.audio, signal: after.signal - before.signal };
+    };
+    /** A channel's meters as drawn (each side's share of the scale), and as the worker's last levels say they should
+     *  be: clamped to -60 to 0 dBFS, at the bottom for a muted channel. */
+    const meter = (name: string) =>
+      page.evaluate((n) => {
+        const w = window as unknown as { meterEvents: Record<string, [number, number]>[] };
+        const region = [...document.querySelectorAll('section.mx-ch')].find((s) => s.querySelector('.mx-name')?.textContent === n)!;
+        const id = region.querySelector<HTMLElement>('[data-mx]')!.dataset.mx!.split('|')[0];
+        let level: [number, number] = [-100, -100];
+        for (const levels of w.meterEvents) if (levels[id]) level = levels[id];
+        const shown = [...region.querySelectorAll<HTMLElement>('.mx-m b')].map((b) => {
+          const scale = /scaleX\(([\d.]+)\)/.exec(b.style.transform);
+          return Math.round((scale ? 1 - Number(scale[1]) : 0) * 1000) / 1000;
+        });
+        const muted = region.classList.contains('muted');
+        const sent = level.map((db) => (muted ? 0 : Math.round(((Math.min(0, Math.max(-60, db)) + 60) / 60) * 1000) / 1000));
+        return { shown, sent };
+      }, name);
+
+    // Playing with the Mixer never opened: the audio engine streams no signal, the page gets no meters.
+    await page.getByRole('button', { name: 'Repetir a reprodução' }).click();
+    await playAndWait(page);
+    await page.waitForTimeout(1000);
+    const never = await during(2000);
+    expect(never.signal).toBe(0);
+    expect(never.events).toBe(0);
+
+    // Open while it plays: the meters come up, each as the audio engine measured it.
+    await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
+    const panel = page.getByRole('complementary', { name: 'Mixer' });
+    await expect(panel.getByRole('region', { name: 'Flute' })).toBeVisible();
+    await expect.poll(async () => Math.max(...(await meter('Flute')).shown), { timeout: 10_000 }).toBeGreaterThan(0.3);
+    await expect.poll(async () => Math.max(...(await meter('Master')).shown)).toBeGreaterThan(0.3);
+    const open = await during(2000);
+    expect(open.signal).toBeGreaterThan(0);
+    expect(open.events).toBeGreaterThan(0);
+    // At most one event per frame.
+    expect(open.events).toBeLessThanOrEqual(2000 / 16 + 2);
+    await page.getByRole('button', { name: 'Pausar' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'paused');
+    // Paused: every meter back at the bottom, as the audio engine says.
+    for (const name of ['Flute', 'Violoncello', 'Master']) {
+      await expect.poll(() => meter(name)).toEqual({ shown: [0, 0], sent: [0, 0] });
+    }
+
+    // Playing again: what is drawn is what the engine sent.
+    await playAndWait(page);
+    await expect.poll(async () => Math.max(...(await meter('Violoncello')).shown), { timeout: 10_000 }).toBeGreaterThan(0.3);
+    await expect.poll(async () => {
+      const { shown, sent } = await meter('Violoncello');
+      return shown.join() === sent.join() && shown[0] > 0;
+    }).toBe(true);
+    // The Flute muted: its meters stay at the bottom while the Cello's move.
+    const flute = panel.getByRole('region', { name: 'Flute' });
+    await flute.getByRole('button', { name: 'Flute Mudo' }).click();
+    await expect(flute).toHaveClass(/muted/);
+    for (let i = 0; i < 10; i += 1) {
+      expect((await meter('Flute')).shown).toEqual([0, 0]);
+      await page.waitForTimeout(100);
+    }
+    expect(Math.max(...(await meter('Violoncello')).shown)).toBeGreaterThan(0);
+    await flute.getByRole('button', { name: 'Flute Mudo' }).click();
+
+    // Closed while it plays: no meters to the page, no frame for them, and (item L5p) the audio engine no longer
+    // streams the signal: its streams are dropped on both sides (RemoveStream).
+    await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
+    await expect(panel).toBeHidden();
+    await page.waitForTimeout(300);
+    const closed = await during(2000);
+    expect(closed.events).toBe(0);
+    expect(closed.signal).toBe(0);
+    // Open again: the meters move again.
+    await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
+    await expect.poll(async () => (await during(500)).events).toBeGreaterThan(0);
+    await expect.poll(async () => Math.max(...(await meter('Violoncello')).shown), { timeout: 10_000 }).toBeGreaterThan(0.3);
+    // A tab in the background: none either.
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.waitForTimeout(300);
+    const hidden = await during(2000);
+    expect(hidden.events).toBe(0);
+    expect(hidden.signal).toBe(0);
+    console.log(`meters, 2 s of playing: never opened ${JSON.stringify(never)}, open ${JSON.stringify(open)}, closed ${JSON.stringify(closed)}, hidden ${JSON.stringify(hidden)}`);
+    await context.close();
+  });
+
+  test('the loop: its markers over the score, and the playback goes back to its start', async ({ page }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    await start(page);
+    await openShort(page, 'tests/fixtures/playback/metronome.mscz');
+    const loop = page.getByRole('button', { name: 'Repetir a reprodução' });
+    const markers = page.locator('.loop-mark');
+    await expect(loop).toHaveAttribute('aria-pressed', 'false');
+    await expect(markers).toHaveCount(0);
+    // Without a selection the loop goes from the score's start to its end, before anything plays, and nothing of
+    // the sound is downloaded for it.
+    await loop.click();
+    await expect(loop).toHaveAttribute('aria-pressed', 'true');
+    await expect(markers.locator('visible=true')).toHaveCount(2);
+    const sheet = (await page.locator('canvas.page').boundingBox())!;
+    const [first, last] = [(await markers.nth(0).boundingBox())!, (await markers.nth(1).boundingBox())!];
+    expect(first.x).toBeGreaterThan(sheet.x);
+    expect(last.x).toBeGreaterThan(first.x + sheet.width / 2);
+    expect(last.x).toBeLessThan(sheet.x + sheet.width);
+    expect(first.height).toBeGreaterThan(55);
+    expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /\/(audio|sound)\//.test(r.name)))).toBe(false);
+    // Off and on again: the same markers come back (the boundaries stay).
+    await loop.click();
+    await expect(loop).toHaveAttribute('aria-pressed', 'false');
+    await expect(markers.locator('visible=true')).toHaveCount(0);
+    await loop.click();
+    await expect(markers.locator('visible=true')).toHaveCount(2);
+
+    // Played at 300% (the 7 s of music in 2.3 s), it goes round: the position falls back to the start and it does
+    // not stop at the end.
+    await page.getByRole('button', { name: 'Andamento' }).click();
+    const speed = page.getByRole('spinbutton', { name: 'Velocidade' });
+    await speed.fill('300');
+    await speed.press('Enter');
+    await page.keyboard.press('Escape');
+    await playAndWait(page);
+    let highest = 0;
+    await expect
+      .poll(
+        async () => {
+          const { secs, status } = await playState(page);
+          if (status !== 'running') return 'stopped';
+          const wentBack = highest > 1.5 && secs < highest - 1;
+          highest = Math.max(highest, secs);
+          return wentBack ? 'back' : 'on';
+        },
+        { timeout: 15_000, intervals: [100] },
+      )
+      .toBe('back');
+    await page.waitForTimeout(3000);
+    expect((await playState(page)).status).toBe('running');
+  });
+
+  test('the metronome and the count-in sound over rests, with nothing more downloaded', async ({ page }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    await start(page);
+    // Only rests: nothing sounds without the metronome.
+    await openShort(page, 'tests/fixtures/playback/metronome.mscz');
+    await playAndWait(page);
+    expect(await loudestOver(page, 1500)).toBeLessThan(0.0005);
+    const pieces = () => page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.endsWith('.bin')).length);
+    const before = await pieces();
+    const metronome = page.getByRole('button', { name: 'Metrônomo' });
+    await metronome.click();
+    await expect(metronome).toHaveAttribute('aria-pressed', 'true');
+    expect(await loudestOver(page, 2000)).toBeGreaterThan(0.005);
+    await metronome.click();
+    await expect(metronome).toHaveAttribute('aria-pressed', 'false');
+    await page.waitForTimeout(600);
+    expect(await loudestOver(page, 1500)).toBeLessThan(0.0005);
+
+    // The count-in, from the Playback settings menu: a bar of clicks before playing from the start, then silence.
+    await page.locator('#score').focus();
+    await page.keyboard.press('Space');
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'paused');
+    await page.getByRole('button', { name: 'Rebobinar' }).click();
+    const countIn = await setting(page, 'Habilitar contagem regressiva durante a reprodução');
+    await expect(countIn).toHaveAttribute('aria-checked', 'false');
+    await countIn.click();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Space');
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'running');
+    expect(await loudestOver(page, 1800)).toBeGreaterThan(0.005);
+    // A bar of 4/4 at 120 lasts 2 s; then only rests.
+    await page.waitForTimeout(800);
+    expect(await loudestOver(page, 1500)).toBeLessThan(0.0005);
+    expect(await pieces()).toBe(before);
+
+    // The settings are the app's: they are there after the page opens again.
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await openShort(page, 'tests/fixtures/playback/metronome.mscz');
+    await expect(await setting(page, 'Habilitar contagem regressiva durante a reprodução')).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+  });
+
+  test('the playback settings: repeats, chord symbols, and the score panned with the cursor', async ({ page }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    await start(page);
+    // Without repeats the score is shorter: 4 bars fewer at 120, 8 s.
+    await openShort(page, SECOND);
+    await playAndWait(page);
+    expect((await playState(page)).total).toBeCloseTo(17, 1);
+    const repeats = await setting(page, 'Tocar repetições');
+    await expect(repeats).toHaveAttribute('aria-checked', 'true');
+    await repeats.click();
+    await expect.poll(async () => (await playState(page)).total).toBeCloseTo(13, 1);
+    await (await setting(page, 'Tocar repetições')).click();
+    await expect.poll(async () => (await playState(page)).total).toBeCloseTo(17, 1);
+
+    // Chord symbols over rests: they sound, and not with "Play chord symbols" off.
+    const harmony = (step: string) =>
+      `<harmony><root><root-step>${step}</root-step></root><kind>major</kind></harmony><note><rest measure="yes"/><duration>8</duration><voice>1</voice></note>`;
+    const bars = ['C', 'F', 'G', 'C', 'F', 'G', 'C', 'G']
+      .map((step, n) => `<measure number="${n + 1}">${n ? '' : '<attributes><divisions>2</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>'}${harmony(step)}</measure>`)
+      .join('');
+    const xml = `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">${bars}</part></score-partwise>`;
+    await openShort(page, { name: 'chords.musicxml', mimeType: 'application/xml', buffer: Buffer.from(xml) });
+    await playAndWait(page);
+    expect(await loudestOver(page, 2000)).toBeGreaterThan(0.005);
+    await (await setting(page, 'Tocar cifras')).click();
+    // (The reverb of the last chord dies away first.)
+    await page.waitForTimeout(2500);
+    expect(await loudestOver(page, 1500)).toBeLessThan(0.0005);
+    await (await setting(page, 'Tocar cifras')).click();
+    expect(await loudestOver(page, 2500)).toBeGreaterThan(0.005);
+
+    // Pan score automatically: at 400% with the view scrolled to the page's right edge, the cursor starts out of
+    // view; the view goes to it, and not with the setting off.
+    await openShort(page, 'tests/fixtures/playback/metronome.mscz');
+    const zoom = page.locator('#zoom-level');
+    await zoom.fill('400%');
+    await zoom.press('Enter');
+    const desk = page.locator('#score');
+    const scrollLeft = () => desk.evaluate((el) => el.scrollLeft);
+    const far = await desk.evaluate((el) => (el.scrollLeft = el.scrollWidth - el.clientWidth));
+    expect(far).toBeGreaterThan(500);
+    const pan = await setting(page, 'Panorâmica automática da partitura');
+    await expect(pan).toHaveAttribute('aria-checked', 'true');
+    await pan.click();
+    await playAndWait(page);
+    const view = (await desk.boundingBox())!;
+    await expect(page.locator('.play-cursor')).toBeAttached();
+    await page.waitForTimeout(1500);
+    expect((await page.locator('.play-cursor').boundingBox())!.x).toBeLessThan(view.x);
+    expect(await scrollLeft()).toBe(far);
+    await (await setting(page, 'Panorâmica automática da partitura')).click();
+    await expect.poll(scrollLeft, { timeout: 4000 }).toBeLessThan(far - 500);
+  });
+});

@@ -1,0 +1,1446 @@
+// The light version's app (docs/LEVE.md): the shell of direction B, "Trilho". Works today: the Home area with the
+// recent scores (kept in this browser), opening by button, Ctrl+O or drag and drop, several scores in tabs,
+// scrolling, zoom and the page indicator, the menus (MuseScore's, from menuData.ts), the panels' rail, the toolbars
+// and the status bar, File > Save, Save as, Save a copy and Export (saving.ts), and playing (audio.ts: play, pause,
+// rewind, the cursor, the speed, the loop, the metronome and the playback settings). What the engine cannot do yet (edit, the other export formats) is shown in
+// place, switched off.
+import './style.css';
+import type { DrawPage } from './draw';
+import { EngineClient } from './engineClient';
+import { registerFont } from './fonts';
+import { ACTIONS } from './actionData';
+import { action, lang, t, translate } from './i18n';
+import type { MenuEntry } from './menuData';
+import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, type MenuItem, type MenuNode } from './menus';
+import {
+  NOT_YET_FORMATS,
+  OPEN_SUFFIXES,
+  suffixOf,
+  type AudioFormat,
+  type PageFont,
+  type PageSize,
+  type PlayCommand,
+  type PlayState,
+  type WriteFormat,
+  type WrittenFile,
+} from './protocol';
+import type { FileKind } from './saving';
+import { clearRecent, getRecent, listRecent, putRecent, recentId, updateRecent, type Recent } from './recent';
+import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
+
+/** MuseScore's zoom steps (notationviewinputcontroller.cpp), up to 400% for now (item L2c). */
+const ZOOMS = [5, 10, 15, 25, 50, 75, 100, 150, 200, 400];
+const MIN_ZOOM = ZOOMS[0];
+const MAX_ZOOM = ZOOMS[ZOOMS.length - 1];
+
+const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector(selector) as T;
+const $$ = <T extends HTMLElement = HTMLElement>(selector: string) => [...document.querySelectorAll<T>(selector)];
+const app = $('#app');
+const desk = $('#score');
+const fileInput = $<HTMLInputElement>('#file');
+const statusLine = $('#status');
+const toast = $('#toast');
+const zoomBox = $<HTMLInputElement>('#zoom-level');
+const narrow = matchMedia('(max-width: 1100px)');
+
+translate(document);
+
+// --- Messages
+
+let toastTimer = 0;
+function tell(text: string): void {
+  toast.textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (toast.textContent = ''), 3500);
+}
+onDisabledItem(tell);
+const setStatus = (text: string) => (statusLine.textContent = text);
+
+// --- The engine
+
+const engine = new EngineClient();
+document.body.dataset.engine = 'starting';
+setStatus(t('starting'));
+/** With #log at the end of the address, the engines' own logs go to the browser's console. */
+const LOG = location.hash === '#log';
+const ready = engine.request('init', { base: new URL('.', document.baseURI).href, log: LOG });
+
+/** The playback settings, the app's and not a score's (NotationConfiguration's application/playback/...), with the
+ *  desktop's defaults, kept in this browser. The engine gets them at once, after "init". */
+interface PlaySettings {
+  metronome: boolean;
+  countIn: boolean;
+  repeats: boolean;
+  chordSymbols: boolean;
+  /** "Pan score automatically": the view follows the cursor. */
+  pan: boolean;
+}
+const PLAY_STORE = 'notavia-playback';
+const playSettings: PlaySettings = { metronome: false, countIn: false, repeats: true, chordSymbols: true, pan: true };
+try {
+  const kept = JSON.parse(localStorage.getItem(PLAY_STORE) ?? '{}') as Partial<PlaySettings>;
+  for (const key of Object.keys(playSettings) as (keyof PlaySettings)[]) {
+    if (typeof kept[key] === 'boolean') playSettings[key] = kept[key];
+  }
+} catch {
+  // no storage here: the defaults
+}
+const settingsFlags = () =>
+  (playSettings.metronome ? 1 : 0) + (playSettings.countIn ? 2 : 0) + (playSettings.repeats ? 4 : 0) + (playSettings.chordSymbols ? 8 : 0);
+void engine.request('playCommand', { command: 'settings', value: settingsFlags() }).catch(() => {});
+ready.then(
+  () => {
+    document.body.dataset.engine = 'ready';
+    if (statusLine.textContent === t('starting')) setStatus(t('ready'));
+  },
+  (error: unknown) => {
+    document.body.dataset.engine = 'failed';
+    const text = t('engineFailed', error instanceof Error ? error.message : String(error));
+    setStatus(text);
+    tell(text);
+  },
+);
+
+/** Each font file is registered once, under the family the score asks for; drawing waits for it. */
+const fonts = new Map<string, Promise<void>>();
+function fontsReady(list: PageFont[]): Promise<unknown> {
+  for (const font of list) {
+    if (font.bytes && !fonts.has(font.key)) {
+      fonts.set(
+        font.key,
+        registerFont(font, font.bytes).catch((error: unknown) => console.warn(`font for "${font.family}" refused:`, error)),
+      );
+    }
+  }
+  return Promise.all(list.map((font) => fonts.get(font.key)));
+}
+
+async function loadPage(index: number): Promise<DrawPage> {
+  const { page, fonts: used } = await engine.request('page', { index });
+  await fontsReady(used);
+  return page;
+}
+
+// --- The open scores
+
+interface OpenScore {
+  id: string;
+  name: string;
+  title: string;
+  /** The file, kept to open it again in the engine when its tab comes back, and its name (the engine picks the
+   *  format by the suffix). After a save, the saved .mscz. */
+  bytes: ArrayBuffer;
+  bytesName: string;
+  /** Where File > Save writes again: the file chosen in the browser's save dialog, or the folder that holds an
+   *  uncompressed score folder. Neither before the first save (and never where the browser downloads). */
+  handle?: FileSystemFileHandle;
+  folder?: { parent: FileSystemDirectoryHandle; name: string };
+  sizes: PageSize[];
+  zoom: number;
+  scroll: [number, number];
+  thumbDone: boolean;
+  /** The mixer changed since the file was opened or saved: the engine's audiosettings.json for it is kept here when
+   *  the engine opens another score, and given back when this one opens again (the engine holds one at a time). */
+  mixerChanged?: boolean;
+  mixer?: string;
+}
+const scores: OpenScore[] = [];
+let current: OpenScore | null = null;
+/** The score the engine has open now. */
+let inEngine: OpenScore | null = null;
+
+const view = new ScoreView(
+  desk,
+  loadPage,
+  (index, canvas) => {
+    if (desk.dataset.state === 'opening') desk.dataset.state = 'shown';
+    if (index === 0 && current && !current.thumbDone) makeThumb(current, canvas);
+    showPage();
+  },
+  (index, count) => t('pageLabel', index + 1, count),
+);
+view.follow = playSettings.pan;
+
+const titleOf = (name: string) => {
+  const suffix = suffixOf(name);
+  return suffix ? name.slice(0, -suffix.length - 1) : name;
+};
+// The device's file picker offers only the files the engine opens.
+fileInput.accept = OPEN_SUFFIXES.map((suffix) => `.${suffix}`).join(',');
+
+/** A new score opens at 100%, MuseScore's default; on a tablet or phone, where a page at 100% is wider than the
+ *  screen, at the width of the page (MuseScore's "Page width"). */
+function firstZoom(size: PageSize | undefined): number {
+  if (!size || !narrow.matches) return 1;
+  const pagePx = size.width * CSS_PX_PER_UNIT;
+  const room = (app.dataset.area === 'score' ? desk.clientWidth : app.clientWidth - (matchMedia('(max-width: 600px)').matches ? 0 : 80)) - 2 * PAGE_GAP();
+  return Math.min(1, Math.max(MIN_ZOOM / 100, room / pagePx));
+}
+/** The space around the pages, as the stylesheet sets it (.pages padding). */
+const PAGE_GAP = () => (matchMedia('(max-width: 600px)').matches ? 12 : 16);
+
+/** Opens a file: from the device, a drop, or the recent list. */
+async function openFile(file: Blob, name: string, id: string, modified: number): Promise<void> {
+  const suffix = suffixOf(name);
+  if (!OPEN_SUFFIXES.includes(suffix)) {
+    const format = NOT_YET_FORMATS[suffix];
+    const text = format ? t('formatNotYet', name, format) : t('notAScore', name);
+    setStatus(text);
+    tell(text);
+    return;
+  }
+  const already = scores.find((s) => s.id === id);
+  if (already) {
+    await activate(already);
+    void putRecentFrom(already, file, modified);
+    return;
+  }
+  setStatus(t('opening', name));
+  tell(t('opening', name));
+  desk.dataset.state = 'opening';
+  try {
+    const bytes = await file.arrayBuffer();
+    const kept = bytes.slice(0);
+    await ready;
+    if (inEngine?.mixerChanged && scores.includes(inEngine)) inEngine.mixer = (await engine.request('mixerSettings', {})) || undefined;
+    const opened = await engine.request('open', { name, bytes }, [bytes]);
+    const score: OpenScore = {
+      id,
+      name,
+      title: titleOf(name),
+      bytes: kept,
+      bytesName: name,
+      sizes: opened.pageSizes,
+      zoom: firstZoom(opened.pageSizes[0]),
+      scroll: [0, 0],
+      thumbDone: false,
+    };
+    inEngine = score;
+    scores.push(score);
+    toast.textContent = '';
+    await activate(score);
+    // The score takes the focus, so the arrows and Page Down scroll it.
+    if (current === score) desk.focus({ preventScroll: true });
+    void putRecentFrom(score, file, modified);
+  } catch (error) {
+    desk.dataset.state = 'error';
+    const text = t('openFailed', name, error instanceof Error ? error.message : String(error));
+    setStatus(text);
+    tell(text);
+    if (inEngine && !scores.includes(inEngine)) inEngine = null;
+  }
+}
+
+async function putRecentFrom(score: OpenScore, file: Blob, modified: number): Promise<void> {
+  const old = await getRecent(score.id);
+  await putRecent({
+    id: score.id,
+    name: score.name,
+    modified,
+    opened: Date.now(),
+    pages: score.sizes.length,
+    file,
+    thumb: old?.thumb,
+  });
+  if (old?.thumb) score.thumbDone = true;
+  await renderRecent();
+}
+
+/** A small picture of page 1 for the recent list, from the page just drawn. */
+function makeThumb(score: OpenScore, page: HTMLCanvasElement): void {
+  score.thumbDone = true;
+  const width = 108;
+  const thumb = document.createElement('canvas');
+  thumb.width = width;
+  thumb.height = Math.round((page.height / page.width) * width);
+  const ctx = thumb.getContext('2d')!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(page, 0, 0, thumb.width, thumb.height);
+  thumb.toBlob((blob) => {
+    if (blob) void updateRecent(score.id, { thumb: blob }).then(renderRecent);
+  }, 'image/png');
+}
+
+/** Opens a tab's score in the engine again (it holds one score at a time). The mixer of the score it had open goes
+ *  with that score first, if it changed. */
+async function openInEngine(score: OpenScore): Promise<void> {
+  const before = inEngine;
+  if (before && before !== score && before.mixerChanged && scores.includes(before)) {
+    before.mixer = (await engine.request('mixerSettings', {})) || undefined;
+  }
+  await engine.request('open', { name: score.bytesName, bytes: score.bytes.slice(0), mixer: score.mixer });
+  inEngine = score;
+}
+
+/** Each switch waits for the one before; only the last one asked for is shown. */
+let switching: Promise<void> = Promise.resolve();
+let wanted: OpenScore | null = null;
+function activate(score: OpenScore): Promise<void> {
+  wanted = score;
+  switching = switching.then(async () => {
+    if (wanted !== score || !scores.includes(score)) return;
+    if (current && current !== score) current.scroll = [desk.scrollLeft, desk.scrollTop];
+    if (inEngine !== score) {
+      desk.dataset.state = 'opening';
+      await openInEngine(score);
+    }
+    current = score;
+    view.show(score.sizes, score.zoom);
+    desk.dataset.pages = String(score.sizes.length);
+    desk.dataset.state = 'opening';
+    desk.scrollLeft = score.scroll[0];
+    desk.scrollTop = score.scroll[1];
+    showTitle(score);
+    renderTabs();
+    showZoom();
+    showPage();
+    setArea('score');
+    // The transport shows this score's tempo and position (the engine holds one score at a time).
+    void engine.request('playState', {}).then(showPlay, () => {});
+    if (panel === 'mixer') void mixer?.refresh();
+  });
+  return switching.catch((error: unknown) => {
+    tell(t('openFailed', score.name, error instanceof Error ? error.message : String(error)));
+  });
+}
+
+function showTitle(score: OpenScore): void {
+  document.title = `${score.title} – Notavia`;
+  $('#score-title').textContent = `${t('score')}: ${score.title}`;
+  setStatus(score.sizes.length === 1 ? `${score.name}: ${t('pageCount1')}` : `${score.name}: ${t('pagesCount', score.sizes.length)}`);
+}
+
+// --- Saving and exporting (saving.ts)
+
+/** Writes the score of the tab shown, which is the one the engine has open (it holds one score at a time). */
+async function writeScore(format: WriteFormat, name: string, options?: number[]): Promise<WrittenFile[]> {
+  await currentInEngine();
+  return (await engine.request('write', { format, name, options })).files;
+}
+
+/** File > Export > PNG (item L6b): each page drawn by the page's own code, with the screen's fonts (png.ts).
+ *  `options`: resolution in dpi, transparent background, grayscale. */
+async function writePngs(name: string, options: number[]): Promise<WrittenFile[]> {
+  const score = await currentInEngine();
+  const { writePng } = await import('./png');
+  const files: WrittenFile[] = [];
+  for (let index = 0; index < score.sizes.length; index += 1) {
+    const bytes = await writePng(await loadPage(index), { dpi: options[0], transparent: options[1] === 1, grayscale: options[2] === 1 });
+    files.push({ path: `${name}-${index + 1}.png`, bytes });
+  }
+  return files;
+}
+
+/** Waits until the engine has the score of the tab shown open (it holds one score at a time). */
+async function currentInEngine(): Promise<OpenScore> {
+  await switching;
+  const score = current;
+  if (!score) throw new Error(t('noScoreOpen'));
+  if (inEngine !== score) await openInEngine(score);
+  return score;
+}
+
+// --- Playing (audio.ts). Nothing of the sound is downloaded before the first Play: then the audio engine and the
+// sound font come, and stay for the next scores.
+
+const playButton = $<HTMLButtonElement>('#play');
+const speedNum = $<HTMLInputElement>('#speed-num');
+const speedRange = $<HTMLInputElement>('#speed-range');
+let audio: import('./audio').AudioOutput | null = null;
+let audioStarting = false;
+/** The sound getting ready (startAudio), for the audio export to wait on as well. */
+let audioStart: Promise<boolean> | null = null;
+/** Also told what startAudio shows in the status bar (the audio export's progress shows it). */
+let audioStatus: ((text: string) => void) | null = null;
+/** What the engine said last about playing. */
+let lastPlay: PlayState = { started: false, loaded: false, status: 'stopped' };
+
+/** 83.26 seconds is "01:23.2", as MuseScore's playback toolbar shows the time. */
+function formatTime(secs: number): string {
+  const tenths = Math.floor(Math.max(0, secs) * 10);
+  const two = (n: number) => String(n).padStart(2, '0');
+  const hours = Math.floor(tenths / 36000);
+  const rest = `${two(Math.floor(tenths / 600) % 60)}:${two(Math.floor(tenths / 10) % 60)}.${tenths % 10}`;
+  return hours ? `${hours}:${rest}` : rest;
+}
+
+function showPlay(state: PlayState): void {
+  // The metronome's channel in the mixer shows whether it sounds.
+  if (panel === 'mixer' && (state.metronome !== lastPlay.metronome || state.countIn !== lastPlay.countIn)) void mixer?.refresh();
+  lastPlay = state;
+  const running = state.status === 'running';
+  $('#loop').setAttribute('aria-pressed', String(!!state.loop));
+  $('#metronome').setAttribute('aria-pressed', String(!!state.metronome));
+  view.setLoop(state.loopIn ?? null, state.loopOut ?? null);
+  document.body.dataset.play = state.status;
+  playButton.querySelector('use')!.setAttribute('href', running ? '#i-pause' : '#i-play');
+  const { title, shortcut } = action('play');
+  const label = running ? t('pause') : title;
+  playButton.setAttribute('aria-label', label);
+  playButton.title = shortcut ? `${label} (${shortcut})` : label;
+  $('#play-time').textContent = formatTime(state.secs ?? 0);
+  $('#play-pos').textContent = `${state.measure ?? 1}.${state.beat ?? 1}`;
+  $('#play-bpm').textContent = `= ${state.bpm ?? '–'}`;
+  const percent = Math.round((state.multiplier ?? 1) * 100);
+  const pct = $('#play-pct');
+  pct.textContent = `${percent}%`;
+  pct.hidden = percent === 100;
+  if (document.activeElement !== speedNum) speedNum.value = String(percent);
+  speedRange.value = String(percent);
+  $<HTMLButtonElement>('#speed-reset').disabled = percent === 100;
+  view.setCursor(running ? (state.cursor ?? null) : null);
+}
+
+async function sendPlay(command: PlayCommand, value?: number): Promise<void> {
+  try {
+    await currentInEngine();
+    // Any command can add the score's tracks to the audio engine: their sounds come first.
+    if (audio) await audio.ensureSounds();
+    showPlay(await engine.request('playCommand', { command, value }));
+  } catch (error) {
+    tell(t('playFailed', error instanceof Error ? error.message : String(error)));
+  }
+}
+
+/** The first Play: the audio context is made here, inside the click or key press (browsers let sound start only
+ *  then), and the rest (audio.ts, the audio engine, the sound font) is downloaded after. */
+function startAudio(): Promise<boolean> {
+  audioStart ??= doStartAudio().finally(() => {
+    audioStart = null;
+  });
+  return audioStart;
+}
+
+async function doStartAudio(): Promise<boolean> {
+  const Context = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Context || typeof AudioWorkletNode === 'undefined') {
+    tell(t('audioUnsupported'));
+    return false;
+  }
+  const context = new Context();
+  void context.resume();
+  audioStarting = true;
+  playButton.setAttribute('aria-busy', 'true');
+  setStatus(t('audioPreparing'));
+  const before = current;
+  try {
+    // The sounds downloaded first are the open score's.
+    const [{ AudioOutput }, { audio: files }] = await Promise.all([import('./audio'), ready, currentInEngine()]);
+    const output = new AudioOutput(context, engine, new URL('.', document.baseURI).href, files, LOG, (progress) => {
+      if (progress.step === 'soundFont') {
+        // Only the sounds the score uses come: a few MB, so one decimal below 10.
+        const digits = progress.total < 10e6 ? 1 : 0;
+        const mb = (bytes: number) => (bytes / 1e6).toLocaleString(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+        setStatus(t('audioDownloading', mb(progress.received), mb(progress.total)));
+        audioStatus?.(t('audioDownloading', mb(progress.received), mb(progress.total)));
+        // More sounds for a score opened later: the score's own line comes back once they are here.
+        if (audio && progress.received === progress.total && current) showTitle(current);
+      } else {
+        setStatus(t(progress.step === 'starting' ? 'audioStarting' : 'audioPreparing'));
+        audioStatus?.(t(progress.step === 'starting' ? 'audioStarting' : 'audioPreparing'));
+      }
+    });
+    await output.ready;
+    audio = output;
+    Object.assign(window, { leveAudioPeak: () => output.peak() });
+    if (current) showTitle(current);
+    // The press asked to play the score that was open then.
+    return current === before;
+  } catch (error) {
+    void context.close().catch(() => {});
+    const reason = (error as { reason?: string }).reason;
+    const text = reason === 'notBuilt' ? t('audioNotBuilt') : t('audioFailed', error instanceof Error ? error.message : String(error));
+    setStatus(text);
+    tell(text);
+    return false;
+  } finally {
+    audioStarting = false;
+    playButton.removeAttribute('aria-busy');
+  }
+}
+
+/** MuseScore's play action: plays, pauses, or goes on from where it paused. */
+async function togglePlay(): Promise<void> {
+  if (!current || audioStarting) return;
+  if (!audio && !(await startAudio())) return;
+  audio!.resume();
+  await sendPlay('play');
+}
+
+/** A playback setting or the loop, MuseScore's toggle of the same name (PlaybackController). Needs no audio: nothing
+ *  is downloaded for it. The settings are kept for the next visit. */
+async function toggle(command: PlayCommand): Promise<void> {
+  await sendPlay(command);
+  if (command === 'loop' || command === 'loop-in' || command === 'loop-out') return;
+  playSettings.metronome = !!lastPlay.metronome;
+  playSettings.countIn = !!lastPlay.countIn;
+  playSettings.repeats = !!lastPlay.repeats;
+  playSettings.chordSymbols = !!lastPlay.chordSymbols;
+  savePlaySettings();
+}
+
+function savePlaySettings(): void {
+  try {
+    localStorage.setItem(PLAY_STORE, JSON.stringify(playSettings));
+  } catch {
+    // no storage here: the setting lasts until the page closes
+  }
+}
+
+function togglePan(): void {
+  playSettings.pan = !playSettings.pan;
+  view.follow = playSettings.pan;
+  savePlaySettings();
+}
+
+function setSpeed(percent: number): void {
+  if (!Number.isFinite(percent)) return;
+  void sendPlay('tempo', Math.min(300, Math.max(10, Math.round(percent))) / 100);
+}
+engine.onPlay = ({ state }) => showPlay(state);
+playButton.addEventListener('click', () => void togglePlay());
+$('#rewind').addEventListener('click', () => COMMANDS.rewind.run());
+$('#loop').addEventListener('click', () => COMMANDS.loop.run());
+$('#metronome').addEventListener('click', () => COMMANDS.metronome.run());
+speedRange.addEventListener('input', () => setSpeed(Number(speedRange.value)));
+speedNum.addEventListener('change', () => setSpeed(Number(speedNum.value)));
+$('#speed-reset').addEventListener('click', () => setSpeed(100));
+// The speed box opens under its button (the browser's popover: it closes with Escape or a press outside).
+$('#speed-pop').addEventListener('beforetoggle', (event) => {
+  if ((event as ToggleEvent).newState !== 'open') return;
+  const pop = event.currentTarget as HTMLElement;
+  const r = $('#tempo').getBoundingClientRect();
+  pop.style.top = `${r.bottom + 6}px`;
+  pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 8 - 300))}px`;
+});
+
+const MSCZ_MIME = 'application/x-musescore';
+// Saving and the Export dialog are downloaded on their own, after the page (as the menus' table).
+let savingModule: Promise<typeof import('./saving')> | null = null;
+const loadSaving = () => (savingModule ??= import('./saving'));
+/** The types of MuseScore's save dialog (OpenSaveProjectScenario::askLocalPath). The folder needs the browser's
+ *  folder picker too, which Firefox and Safari do not have. */
+const saveKinds = (canPickFolder: () => boolean): FileKind[] => [
+  { description: t('museScoreFile'), mime: MSCZ_MIME, suffix: 'mscz' },
+  ...(canPickFolder() ? [{ description: t('museScoreFolder'), mime: 'application/x-musescore+xml', suffix: 'mscx' }] : []),
+];
+
+/** After File > Save or Save as, the score is the saved file, as in the desktop app: its name, and what opens again
+ *  when its tab comes back. */
+function keep(score: OpenScore, name: string, bytes: Uint8Array, bytesName = name): void {
+  score.name = name;
+  score.title = titleOf(name);
+  score.bytes = bytes.slice().buffer;
+  score.bytesName = bytesName;
+  // The saved file has the mixer in it.
+  score.mixer = undefined;
+  score.mixerChanged = false;
+  renderTabs();
+  if (score === current) showTitle(score);
+  if (bytesName === name) void putRecentFrom(score, new Blob([bytes.slice()]), Date.now());
+}
+
+async function saveFolder(score: OpenScore, parent: FileSystemDirectoryHandle, name: string, copy: boolean): Promise<void> {
+  const { writeFolder } = await loadSaving();
+  const files = await writeScore('mscx', name);
+  await writeFolder(parent, files);
+  if (!copy) {
+    // The engine opens the tab again from a .mscz of the same score (a page cannot hand it a folder's files).
+    const [file] = await writeScore('mscz', name);
+    score.handle = undefined;
+    score.folder = { parent, name };
+    keep(score, `${name}.mscx`, file.bytes, `${name}.mscz`);
+  }
+  tell(t('saved', `${name}/${name}.mscx`));
+}
+
+let saving = false;
+/** File > Save, Save as and Save a copy (ProjectActionsController::saveProject). Save writes again where the score
+ *  was saved; a score not saved yet here, or imported from another format, asks where, as the desktop does. */
+async function save(mode: 'save' | 'as' | 'copy'): Promise<void> {
+  const score = current;
+  if (!score || saving) return;
+  saving = true;
+  try {
+    const { canPickFolder, download, pickFile, pickFolder, writeFile } = await loadSaving();
+    if (mode === 'save' && score.folder) {
+      await saveFolder(score, score.folder.parent, score.folder.name, false);
+      return;
+    }
+    if (mode === 'save' && score.handle) {
+      setStatus(t('saving', score.handle.name));
+      const [file] = await writeScore('mscz', score.title);
+      await writeFile(score.handle, file.bytes);
+      keep(score, score.handle.name, file.bytes);
+      tell(t('saved', score.handle.name));
+      return;
+    }
+    const base = mode === 'copy' ? `${score.title} - ${t('copySuffix')}` : score.title;
+    const picked = await pickFile(`${base}.mscz`, saveKinds(canPickFolder), 'notavia-save');
+    if (picked === 'cancel') return;
+    if (picked === 'download') {
+      const [file] = await writeScore('mscz', base);
+      download(`${base}.mscz`, file.bytes, MSCZ_MIME);
+      if (mode !== 'copy') keep(score, `${base}.mscz`, file.bytes);
+      tell(t('downloaded', `${base}.mscz`));
+      return;
+    }
+    const chosen = picked.handle.name;
+    if (/\.mscx$/i.test(chosen)) {
+      // The uncompressed folder: the save dialog made an empty file of that name, which goes; the score is written
+      // in a folder of that name, as the desktop app does, in a folder the user picks.
+      await (picked.handle as unknown as { remove?(): Promise<void> }).remove?.().catch(() => {});
+      const name = titleOf(chosen);
+      const parent = await pickFolder(t('chooseFolderAsk', name));
+      if (parent) await saveFolder(score, parent, name, mode === 'copy');
+      return;
+    }
+    setStatus(t('saving', chosen));
+    const [file] = await writeScore('mscz', titleOf(chosen));
+    await writeFile(picked.handle, file.bytes);
+    if (mode !== 'copy') {
+      score.handle = picked.handle;
+      score.folder = undefined;
+      keep(score, chosen, file.bytes);
+    }
+    tell(t('saved', chosen));
+  } catch (error) {
+    tell(t('saveFailed', score.title, error instanceof Error ? error.message : String(error)));
+  } finally {
+    saving = false;
+  }
+}
+
+async function exportScore(): Promise<void> {
+  const focused = document.activeElement as HTMLElement | null;
+  const opener = focused && focused !== document.body && !focused.closest('.pop') ? focused : desk;
+  const { openExport } = await loadSaving();
+  openExport(
+    {
+      title: () => current?.title ?? null,
+      pageCount: () => current?.sizes.length ?? 0,
+      write: (format, options) => (format === 'png' ? writePngs(current!.title, options) : writeScore(format, current!.title, options)),
+      writeAudio,
+      tell,
+    },
+    opener,
+  );
+}
+
+/** File > Export of an audio format (item L6c): the audio engine renders the score offline with its mixer
+ *  (AbstractAudioWriter). It needs the sound, which gets ready as at the first Play if it has not. */
+async function writeAudio(
+  format: AudioFormat,
+  options: [number, number, number],
+  progress: import('./saving').ExportProgress,
+): Promise<WrittenFile[]> {
+  const score = await currentInEngine();
+  if (!audio) {
+    audioStatus = (text) => progress.update(null, text);
+    try {
+      // When the sound did not start, startAudio has said why: nothing is written.
+      if (!(await startAudio()) || !audio) return [];
+    } finally {
+      audioStatus = null;
+    }
+  }
+  if (progress.cancelled) return [];
+  await currentInEngine();
+  await audio.ensureSounds();
+  audio.resume();
+  if (progress.cancelled) return [];
+  // The bar moves once the audio engine says how far it is; meanwhile the file's name says what is being made.
+  progress.update(null, `${score.title}.${format}`);
+  engine.onExportProgress = ({ current, total }) => progress.update(total ? current / total : null);
+  progress.onCancel = () => void engine.request('exportAudioAbort', {});
+  try {
+    const { files } = await engine.request('exportAudio', { format, name: score.title, options });
+    return files;
+  } finally {
+    engine.onExportProgress = null;
+    progress.onCancel = null;
+  }
+}
+
+let printing = false;
+/** File > Print (print.ts, downloaded the first time). */
+async function printScore(): Promise<void> {
+  if (printing) return;
+  printing = true;
+  try {
+    const score = await currentInEngine();
+    setStatus(t('printing'));
+    const { printPages } = await import('./print');
+    await printPages(score.title, score.sizes, loadPage);
+    setStatus(t('ready'));
+  } catch (error) {
+    tell(t('printFailed', current?.title ?? '', error instanceof Error ? error.message : String(error)));
+  } finally {
+    printing = false;
+  }
+}
+
+function closeScore(score: OpenScore | null = current): void {
+  if (!score) return;
+  const at = scores.indexOf(score);
+  scores.splice(at, 1);
+  if (score === current) {
+    current = null;
+    const next = scores[Math.min(at, scores.length - 1)];
+    if (next) {
+      void activate(next).then(() => $<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus());
+    } else {
+      view.clear();
+      inEngine = null;
+      void engine.request('close', {});
+      delete desk.dataset.pages;
+      document.title = 'Notavia';
+      setStatus(t('ready'));
+      setArea('home');
+      $<HTMLButtonElement>('#open').focus();
+    }
+  }
+  renderTabs();
+}
+
+// --- Tabs and the score's name (the tabs on narrow screens)
+
+function renderTabs(): void {
+  const list = $('.tablist');
+  list.replaceChildren(
+    ...scores.map((score) => {
+      const tab = document.createElement('div');
+      tab.className = 'tab';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('role', 'tab');
+      button.setAttribute('aria-selected', String(score === current));
+      button.setAttribute('aria-controls', 'score');
+      button.tabIndex = score === current ? 0 : -1;
+      button.textContent = score.title;
+      button.title = score.name;
+      button.addEventListener('click', () => void activate(score));
+      button.addEventListener('keydown', (event) => {
+        const tabs = $$<HTMLButtonElement>('[role="tab"]');
+        const i = tabs.indexOf(button);
+        let j = -1;
+        if (event.key === 'ArrowRight') j = (i + 1) % tabs.length;
+        else if (event.key === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
+        else if (event.key === 'Home') j = 0;
+        else if (event.key === 'End') j = tabs.length - 1;
+        else if (event.key === 'Delete') closeScore(score);
+        else return;
+        event.preventDefault();
+        if (j >= 0) tabs[j].focus();
+      });
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'b';
+      close.setAttribute('aria-label', t('closeScore', score.title));
+      close.title = t('closeScore', score.title);
+      close.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-close"/></svg>';
+      close.addEventListener('click', () => closeScore(score));
+      tab.append(button, close);
+      if (score === current) tab.dataset.current = '';
+      return tab;
+    }),
+  );
+  for (const sel of $$('[data-title-sel]')) {
+    sel.querySelector('.title-name')!.textContent = current?.title ?? scores[0]?.title ?? '';
+    sel.setAttribute('aria-label', t('switchScore', current?.title ?? scores[0]?.title ?? ''));
+    sel.toggleAttribute('data-has-scores', scores.length > 0);
+  }
+  setAreaButtons();
+}
+
+for (const sel of $$('[data-title-sel]')) {
+  menuButton(
+    sel,
+    () => t('openScores'),
+    (): MenuNode[] => [
+      ...scores.map(
+        (score): MenuItem => ({
+          label: score.title.replace(/&/g, '&&'),
+          checked: score === current && app.dataset.area === 'score',
+          run: () => void activate(score),
+        }),
+      ),
+      'sep',
+      commandItem('file-open'),
+      commandItem('file-close'),
+    ],
+  );
+}
+
+// --- Areas: Home, Score, Publish
+
+function setArea(area: 'home' | 'score'): void {
+  if (area === 'score' && !current) return;
+  closeMenus();
+  app.dataset.area = area;
+  if (area === 'home') void renderRecent();
+  setAreaButtons();
+  showPanel();
+  resetToolbars();
+}
+
+function setAreaButtons(): void {
+  for (const button of $$<HTMLButtonElement>('[data-area-go]')) {
+    const go = button.dataset.areaGo!;
+    if (go === app.dataset.area) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+    const off = go === 'publish' || (go === 'score' && !current);
+    button.setAttribute('aria-disabled', String(off));
+    button.title = go === 'publish' ? t('publishNotYet') : off ? t('noScoreOpen') : '';
+  }
+}
+
+for (const button of $$<HTMLButtonElement>('[data-area-go]')) {
+  button.addEventListener('click', () => {
+    const go = button.dataset.areaGo!;
+    if (go === 'publish') tell(t('publishNotYet'));
+    else if (go === 'score' && !current) tell(t('noScoreOpen'));
+    else setArea(go as 'home' | 'score');
+  });
+}
+$('#logo').addEventListener('click', () => setArea('home'));
+
+// --- Home: the recent scores
+
+let recents: Recent[] = [];
+const thumbUrls: string[] = [];
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+function formatModified(time: number): string {
+  const date = new Date(time);
+  const now = new Date();
+  const locale = lang === 'pt' ? 'pt-BR' : 'en';
+  const clock = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(now) - day(date)) / 86_400_000);
+  if (days === 0) return t('today', clock);
+  if (days === 1) return t('yesterday', clock);
+  return date.toLocaleDateString(locale, date.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'long' } : { dateStyle: 'long' });
+}
+
+async function renderRecent(): Promise<void> {
+  recents = await listRecent();
+  const query = fold($<HTMLInputElement>('#search').value.trim());
+  const shown = query ? recents.filter((r) => fold(r.name).includes(query)) : recents;
+  for (const url of thumbUrls.splice(0)) URL.revokeObjectURL(url);
+  const table = $('#recent');
+  const body = table.querySelector('tbody')!;
+  body.replaceChildren(
+    ...shown.map((entry) => {
+      const row = document.createElement('tr');
+      const thumbCell = document.createElement('td');
+      if (entry.thumb) {
+        const img = document.createElement('img');
+        const url = URL.createObjectURL(entry.thumb);
+        thumbUrls.push(url);
+        img.src = url;
+        img.alt = '';
+        img.className = 'thumb';
+        img.width = 36;
+        thumbCell.append(img);
+      } else {
+        const blank = document.createElement('span');
+        blank.className = 'thumb blank';
+        thumbCell.append(blank);
+      }
+      const nameCell = document.createElement('td');
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'rec-name';
+      open.textContent = titleOf(entry.name);
+      open.title = entry.name;
+      open.addEventListener('click', (event) => {
+        event.stopPropagation();
+        void openRecent(entry.id);
+      });
+      nameCell.append(open);
+      const modified = document.createElement('td');
+      modified.className = 'rec-meta';
+      modified.textContent = formatModified(entry.modified);
+      const pages = document.createElement('td');
+      pages.className = 'rec-meta c3';
+      pages.textContent = entry.pages === undefined ? '' : entry.pages === 1 ? t('pageCount1') : t('pagesCount', entry.pages);
+      row.append(thumbCell, nameCell, modified, pages);
+      row.addEventListener('click', () => void openRecent(entry.id));
+      return row;
+    }),
+  );
+  table.hidden = shown.length === 0;
+  $('#no-recent').hidden = recents.length > 0;
+  const noMatch = $('#no-match');
+  noMatch.hidden = !(recents.length > 0 && shown.length === 0);
+  noMatch.textContent = t('noMatch', $<HTMLInputElement>('#search').value.trim());
+}
+
+async function openRecent(id: string): Promise<void> {
+  const entry = await getRecent(id);
+  if (!entry) {
+    tell(t('recentGone'));
+    await renderRecent();
+    return;
+  }
+  await openFile(entry.file, entry.name, entry.id, entry.modified);
+}
+
+$('#search').addEventListener('input', () => void renderRecent());
+
+for (const button of $$<HTMLButtonElement>('[data-home-page]')) {
+  button.addEventListener('click', () => {
+    for (const other of $$('[data-home-page]')) other.removeAttribute('aria-current');
+    button.setAttribute('aria-current', 'page');
+    for (const page of $$('[data-home]')) page.hidden = page.dataset.home !== button.dataset.homePage;
+  });
+}
+
+// --- Opening: the button, Ctrl+O, drag and drop
+
+const pickFile = () => fileInput.click();
+$('#open').addEventListener('click', pickFile);
+fileInput.addEventListener('change', () => {
+  const file = fileInput.files?.[0];
+  if (file) void openFile(file, file.name, recentId(file), file.lastModified);
+  fileInput.value = '';
+});
+document.addEventListener('dragover', (event) => {
+  if (!event.dataTransfer?.types.includes('Files')) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'copy';
+  document.body.classList.add('dropping');
+});
+document.addEventListener('dragleave', (event) => {
+  if (!event.relatedTarget) document.body.classList.remove('dropping');
+});
+document.addEventListener('drop', (event) => {
+  event.preventDefault();
+  document.body.classList.remove('dropping');
+  const file = event.dataTransfer?.files[0];
+  if (file) void openFile(file, file.name, recentId(file), file.lastModified);
+});
+
+// --- Panels
+
+const PANELS: Record<string, 'palettes' | 'layout' | 'properties' | 'selectionFilter' | 'mixer' | 'pianoKeyboard' | 'timeline'> = {
+  palettes: 'palettes',
+  layout: 'layout',
+  properties: 'properties',
+  selection: 'selectionFilter',
+  mixer: 'mixer',
+  piano: 'pianoKeyboard',
+  timeline: 'timeline',
+};
+/** MuseScore opens the palettes at first; on a tablet or phone the panel would cover the score, so none is open. */
+let panel: string | null = narrow.matches ? null : 'palettes';
+const panelEl = $('#panel');
+
+// The Mixer panel (mixer.ts) is downloaded when it first opens.
+let mixer: import('./mixer').Mixer | null = null;
+let mixerLoading: Promise<void> | null = null;
+/** The sound font's index, for the mixer's sound menus: downloaded when one first opens (playing downloads the same). */
+let soundIndex: Promise<import('./soundParts').SoundFontIndex | null> | null = null;
+const panelBody = $('#panel .p-body');
+const panelEmpty = $('#panel .p-body .empty');
+const panelMore = $<HTMLButtonElement>('#panel-more');
+function showMixer(): void {
+  const open = panel === 'mixer';
+  panelEmpty.hidden = open;
+  if (mixer) mixer.el.hidden = !open;
+  mixer?.show(open && document.visibilityState === 'visible');
+  panelMore.setAttribute('aria-disabled', String(!open));
+  if (!open) return;
+  if (mixer) {
+    void mixer.refresh();
+    return;
+  }
+  mixerLoading ??= import('./mixer').then(({ Mixer }) => {
+    mixer = new Mixer({
+      engine,
+      ready: async () => {
+        if (!current) return false;
+        await currentInEngine();
+        return true;
+      },
+      changed: (play) => {
+        if (inEngine) inEngine.mixerChanged = true;
+        showPlay(play);
+        playSettings.metronome = !!play.metronome;
+        savePlaySettings();
+      },
+      tell,
+      soundIndex: () =>
+        (soundIndex ??= ready.then(async ({ audio: files }) => {
+          if (!files) return null;
+          const { loadIndex } = await import('./soundParts');
+          return (await loadIndex(new URL('.', document.baseURI).href, files.soundFont)).index;
+        })).catch((error: unknown) => {
+          soundIndex = null;
+          throw error;
+        }),
+      beforeSound: async (channel, sound) => {
+        if (audio) await audio.ensureSounds({ channel, sound });
+      },
+    });
+    panelBody.append(mixer.el);
+    showMixer();
+  });
+}
+
+// The meters are drawn only while the Mixer is open in a tab on screen.
+engine.onMeters = ({ levels }) => mixer?.meters(levels);
+document.addEventListener('visibilitychange', () => mixer?.show(panel === 'mixer' && document.visibilityState === 'visible'));
+
+function showPanel(): void {
+  if (panel) app.dataset.panel = panel;
+  else delete app.dataset.panel;
+  panelEl.hidden = !panel;
+  showMixer();
+  if (panel) {
+    $('#panel-title').textContent = t(PANELS[panel]);
+    panelEl.setAttribute('aria-label', t(PANELS[panel]));
+  }
+  for (const button of $$<HTMLButtonElement>('#rail [data-panel]')) {
+    button.setAttribute('aria-expanded', String(button.dataset.panel === panel));
+    button.setAttribute('aria-controls', 'panel');
+  }
+  const more = $('#rail-more');
+  const hiddenOpen = !!panel && !!$(`#rail [data-panel="${panel}"]`)?.classList.contains('p-hide');
+  more.classList.toggle('holds-open', hiddenOpen);
+}
+
+function setPanel(name: string | null, focus = false): void {
+  panel = name;
+  showPanel();
+  if (focus && name && narrow.matches) $<HTMLButtonElement>('#panel-close').focus();
+}
+const togglePanel = (name: string, focus = false) => setPanel(panel === name ? null : name, focus);
+
+for (const button of $$<HTMLButtonElement>('#rail [data-panel]')) {
+  const { title, shortcut } = action(button.dataset.code!);
+  button.title = shortcut ? `${title} (${shortcut})` : title;
+  button.addEventListener('click', () => togglePanel(button.dataset.panel!, true));
+}
+$('#panel-close').addEventListener('click', () => {
+  const was = panel;
+  setPanel(null);
+  $<HTMLButtonElement>(`#rail [data-panel="${was}"]`)?.focus();
+});
+panelEl.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !narrow.matches) return;
+  $<HTMLButtonElement>('#panel-close').click();
+  event.stopPropagation();
+});
+// "More options" of the panel: the Mixer's view menu; the other panels have none yet.
+panelMore.addEventListener(
+  'click',
+  (event) => {
+    if (panel === 'mixer' && mixer) return;
+    event.stopImmediatePropagation();
+    tell(t('notYetOf', t('panelOptions')));
+  },
+  true,
+);
+menuButton(panelMore, () => t('panelOptions'), () => mixer?.menu() ?? []);
+menuButton(
+  $('#rail-more'),
+  () => t('more'),
+  () =>
+    $$<HTMLButtonElement>('#rail .p-hide').map(
+      (button): MenuItem => ({
+        label: t(PANELS[button.dataset.panel!]),
+        checked: panel === button.dataset.panel,
+        run: () => togglePanel(button.dataset.panel!, true),
+      }),
+    ),
+  'above',
+);
+
+// --- Zoom and the page indicator
+
+function showZoom(): void {
+  const percent = Math.round(view.zoom * 100);
+  if (document.activeElement !== zoomBox) zoomBox.value = `${percent}%`;
+  $<HTMLButtonElement>('#zoom-out').disabled = percent <= MIN_ZOOM;
+  $<HTMLButtonElement>('#zoom-in').disabled = percent >= MAX_ZOOM;
+  if (current) current.zoom = view.zoom;
+}
+
+function setZoom(percent: number, at?: { x: number; y: number }): void {
+  if (!current) return;
+  view.setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, percent)) / 100, at);
+  showZoom();
+  showPage();
+}
+
+function stepZoom(direction: 1 | -1, at?: { x: number; y: number }): void {
+  const percent = Math.round(view.zoom * 100);
+  const next = direction > 0 ? ZOOMS.find((z) => z > percent) : [...ZOOMS].reverse().find((z) => z < percent);
+  if (next !== undefined) setZoom(next, at);
+}
+
+$('#zoom-in').addEventListener('click', () => stepZoom(1));
+$('#zoom-out').addEventListener('click', () => stepZoom(-1));
+zoomBox.addEventListener('focus', () => zoomBox.select());
+zoomBox.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    const value = parseFloat(zoomBox.value.replace(',', '.'));
+    if (Number.isFinite(value)) setZoom(Math.round(value));
+    zoomBox.value = `${Math.round(view.zoom * 100)}%`;
+    zoomBox.select();
+  } else if (event.key === 'Escape') {
+    zoomBox.value = `${Math.round(view.zoom * 100)}%`;
+    desk.focus();
+  } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    stepZoom(event.key === 'ArrowUp' ? 1 : -1);
+    zoomBox.value = `${Math.round(view.zoom * 100)}%`;
+  } else return;
+  event.preventDefault();
+});
+zoomBox.addEventListener('blur', showZoom);
+
+// Ctrl + wheel zooms around the pointer, as in MuseScore.
+desk.addEventListener(
+  'wheel',
+  (event) => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    const box = desk.getBoundingClientRect();
+    stepZoom(event.deltaY < 0 ? 1 : -1, { x: event.clientX - box.left, y: event.clientY - box.top });
+  },
+  { passive: false },
+);
+
+// Two fingers zoom on a touch screen: the pages stretch while the fingers move, and are drawn again at the end.
+const touches = new Map<number, { x: number; y: number }>();
+let pinch: { distance: number; zoom: number; mid: { x: number; y: number }; ratio: number } | null = null;
+const spread = () => {
+  const [a, b] = [...touches.values()];
+  return { distance: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+};
+desk.addEventListener('pointerdown', (event) => {
+  if (event.pointerType !== 'touch') return;
+  touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (touches.size === 2 && current) {
+    const { distance, mid } = spread();
+    pinch = { distance: Math.max(1, distance), zoom: view.zoom, mid, ratio: 1 };
+  }
+});
+desk.addEventListener('pointermove', (event) => {
+  if (!touches.has(event.pointerId)) return;
+  touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (!pinch || touches.size !== 2) return;
+  const min = MIN_ZOOM / 100 / pinch.zoom;
+  const max = MAX_ZOOM / 100 / pinch.zoom;
+  pinch.ratio = Math.min(max, Math.max(min, spread().distance / pinch.distance));
+  const box = view.pages.getBoundingClientRect();
+  view.pages.style.transformOrigin = `${pinch.mid.x - box.left}px ${pinch.mid.y - box.top}px`;
+  view.pages.style.transform = `scale(${pinch.ratio})`;
+});
+const endTouch = (event: PointerEvent) => {
+  if (!touches.delete(event.pointerId) || !pinch) return;
+  const { zoom, ratio, mid } = pinch;
+  pinch = null;
+  view.pages.style.transform = '';
+  const box = desk.getBoundingClientRect();
+  setZoom(Math.round(zoom * ratio * 100), { x: mid.x - box.left, y: mid.y - box.top });
+};
+desk.addEventListener('pointerup', endTouch);
+desk.addEventListener('pointercancel', endTouch);
+
+let pageFrame = 0;
+function showPage(): void {
+  cancelAnimationFrame(pageFrame);
+  pageFrame = requestAnimationFrame(() => {
+    const count = view.pageCount;
+    const page = view.currentPage();
+    const text = count && page >= 0 ? t('pageOf', page + 1, count) : '';
+    $('#page-ind').textContent = text;
+    $('.page-chip').textContent = count && page >= 0 ? `${page + 1}/${count}` : '';
+    desk.dataset.page = String(page + 1);
+  });
+}
+desk.addEventListener('scroll', showPage, { passive: true });
+
+// --- Switched-off controls: they show where each thing goes, and say it is not there yet
+
+for (const el of $$<HTMLElement>('[data-unavailable]')) {
+  el.setAttribute('aria-disabled', 'true');
+  el.setAttribute('aria-description', t('notYet'));
+  const name = el.getAttribute('aria-label') || el.textContent?.trim() || el.title;
+  el.title = el.title ? `${el.title}: ${t('notYet')}` : t('notYet');
+  el.addEventListener('click', (event) => {
+    event.preventDefault();
+    tell(t('notYetOf', name));
+  });
+}
+
+// The Export buttons of the toolbar (and of the band, on a phone), and the toolbar's Print.
+for (const button of $$<HTMLButtonElement>('[data-a="file-export"], [data-a="print"]')) {
+  button.addEventListener('click', () => {
+    const command = COMMANDS[button.dataset.a!];
+    if (command.enabled?.() === false) tell(command.why?.() ?? t('notYet'));
+    else command.run();
+  });
+}
+
+// Toolbars are one tab stop each; the arrows move inside (ARIA toolbar). Which buttons show changes with the
+// width and the area, so the tab stop is set again then.
+const toolbarResets: (() => void)[] = [];
+function setupToolbar(bar: HTMLElement): void {
+  const all = [...bar.querySelectorAll<HTMLButtonElement>('button')];
+  const visible = () => all.filter((b) => b.offsetParent !== null);
+  for (const b of all) b.tabIndex = -1;
+  toolbarResets.push(() => {
+    const shown = visible();
+    if (shown.some((b) => b.tabIndex === 0)) return;
+    for (const b of all) b.tabIndex = b === shown[0] ? 0 : -1;
+  });
+  bar.addEventListener('keydown', (event) => {
+    const list = visible();
+    const i = list.indexOf(document.activeElement as HTMLButtonElement);
+    let j: number;
+    if (event.key === 'ArrowRight') j = (i + 1) % list.length;
+    else if (event.key === 'ArrowLeft') j = (i - 1 + list.length) % list.length;
+    else if (event.key === 'Home') j = 0;
+    else if (event.key === 'End') j = list.length - 1;
+    else return;
+    event.preventDefault();
+    for (const b of all) b.tabIndex = -1;
+    list[j].tabIndex = 0;
+    list[j].focus();
+  });
+}
+$$('[role="toolbar"]').forEach(setupToolbar);
+const resetToolbars = () => requestAnimationFrame(() => toolbarResets.forEach((reset) => reset()));
+matchMedia('(max-width: 600px)').addEventListener('change', resetToolbars);
+
+// --- Commands: what menus and shortcuts can run today
+
+interface Command {
+  run: () => void;
+  enabled?: () => boolean;
+  /** Why it is off, when it is. */
+  why?: () => string;
+  checked?: () => boolean;
+}
+const needsScore = { enabled: () => !!current && app.dataset.area === 'score', why: () => t('noScoreOpen') };
+const whilePlaying = {
+  enabled: () => needsScore.enabled() && lastPlay.status === 'running',
+  why: () => (needsScore.enabled() ? t('loopMarkWhilePlaying') : t('noScoreOpen')),
+};
+const panelCommand = (name: string): Command => ({ ...needsScore, run: () => togglePanel(name, true), checked: () => panel === name });
+const barCommand = (flag: string): Command => ({ ...needsScore, run: () => app.classList.toggle(flag), checked: () => !app.classList.contains(flag) });
+const COMMANDS: Record<string, Command> = {
+  'file-open': { run: pickFile },
+  'file-close': { run: () => closeScore(), enabled: () => !!current, why: () => t('noScoreOpen') },
+  'file-save': { ...needsScore, run: () => void save('save') },
+  'file-save-as': { ...needsScore, run: () => void save('as') },
+  'file-save-a-copy': { ...needsScore, run: () => void save('copy') },
+  'file-export': { ...needsScore, run: () => void exportScore() },
+  print: { ...needsScore, run: () => void printScore() },
+  'clear-recent': {
+    run: () => void clearRecent().then(renderRecent),
+    enabled: () => recents.length > 0,
+  },
+  fullscreen: {
+    run: () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
+    enabled: () => document.fullscreenEnabled,
+    checked: () => !!document.fullscreenElement,
+  },
+  'toggle-palettes': panelCommand('palettes'),
+  'toggle-instruments': panelCommand('layout'),
+  inspector: panelCommand('properties'),
+  'toggle-selection-filter': panelCommand('selection'),
+  'toggle-mixer': panelCommand('mixer'),
+  'toggle-piano-keyboard': panelCommand('piano'),
+  'toggle-timeline': panelCommand('timeline'),
+  'toggle-transport': barCommand('no-tp'),
+  'toggle-noteinput': barCommand('no-note'),
+  'toggle-statusbar': barCommand('no-stat'),
+  'dock-restore-default-layout': {
+    run: () => {
+      app.classList.remove('no-tp', 'no-note', 'no-stat');
+      setPanel(narrow.matches ? null : 'palettes');
+    },
+  },
+  'online-handbook': {
+    run: () => window.open(`https://handbook.musescore.org/?tag=handbook&locale=${lang === 'pt' ? 'pt_BR' : 'en'}`, '_blank', 'noopener'),
+  },
+  play: { ...needsScore, run: () => void togglePlay() },
+  stop: { ...needsScore, run: () => void (audio && sendPlay('stop')) },
+  // Before the first Play the score is at its start already.
+  rewind: { ...needsScore, run: () => void (audio && sendPlay('rewind', 0)) },
+  loop: { ...needsScore, run: () => void toggle('loop'), checked: () => !!lastPlay.loop },
+  metronome: { ...needsScore, run: () => void toggle('metronome'), checked: () => !!lastPlay.metronome },
+  countin: { ...needsScore, run: () => void toggle('countin'), checked: () => playSettings.countIn },
+  repeat: { ...needsScore, run: () => void toggle('repeat'), checked: () => playSettings.repeats },
+  'play-chord-symbols': { ...needsScore, run: () => void toggle('play-chord-symbols'), checked: () => playSettings.chordSymbols },
+  pan: { run: togglePan, checked: () => playSettings.pan },
+  // At the playing position. Otherwise MuseScore puts them at the selection, and there is none yet.
+  'loop-in': { ...whilePlaying, run: () => void toggle('loop-in') },
+  'loop-out': { ...whilePlaying, run: () => void toggle('loop-out') },
+  zoomin: { ...needsScore, run: () => stepZoom(1) },
+  zoomout: { ...needsScore, run: () => stepZoom(-1) },
+  zoom100: { ...needsScore, run: () => setZoom(100) },
+};
+
+/** A command as a menu item, with MuseScore's title and shortcut. */
+const commandItem = (code: string): MenuItem => itemFor(code, ACTIONS[code][lang], ACTIONS[code].k);
+
+function itemFor(code: string, label: string, shortcut?: string, checkable = false): MenuItem {
+  const command = COMMANDS[code];
+  if (!command) return { label, shortcut, disabled: true, hint: t('notYet'), checked: checkable ? false : undefined };
+  const enabled = command.enabled?.() ?? true;
+  return {
+    label,
+    shortcut,
+    disabled: !enabled,
+    hint: enabled ? undefined : (command.why?.() ?? t('notYet')),
+    checked: checkable || command.checked ? (command.checked?.() ?? false) : undefined,
+    run: command.run,
+  };
+}
+
+function toNodes(list: (MenuEntry | 0)[]): MenuNode[] {
+  return list.map((entry) => (entry === 0 ? 'sep' : toNode(entry)));
+}
+
+function toNode(entry: MenuEntry): MenuItem {
+  const label = entry[lang];
+  if (entry.sub === 'recent') {
+    return {
+      label,
+      disabled: recents.length === 0,
+      hint: t('noRecent'),
+      sub: () => [
+        ...recents.map((r): MenuItem => ({ label: r.name.replace(/&/g, '&&'), run: () => void openRecent(r.id) })),
+        'sep',
+        commandItem('clear-recent'),
+      ],
+    };
+  }
+  if (Array.isArray(entry.sub)) {
+    const items = entry.sub;
+    return { label, disabled: items.length === 0, hint: t('notYet'), sub: () => toNodes(items) };
+  }
+  return itemFor(entry.c, label, entry.k, entry.check === 1);
+}
+
+// The menu bar: its eight titles now, its items when first opened (menuData.ts is downloaded on its own).
+let menuData: MenuEntry[] | null = null;
+let playbackSettingsData: (MenuEntry | 0)[] | null = null;
+const menuDataReady = import('./menuData').then((m) => {
+  playbackSettingsData = m.PLAYBACK_SETTINGS;
+  return (menuData = m.MENUS);
+});
+const TOP = ['menuFile', 'menuEdit', 'menuView', 'menuAdd', 'menuFormat', 'menuTools', 'menuPlugins', 'menuHelp'] as const;
+const topItems = (index: number): MenuNode[] => (menuData ? toNodes((menuData[index].sub as (MenuEntry | 0)[]) ?? []) : []);
+const menuBar = new MenuBar(
+  $('#menubar'),
+  TOP.map((key, index) => ({ label: t(key), items: () => topItems(index) })),
+);
+// Before the menus are downloaded, a click waits for them.
+for (const [index, button] of menuBar.buttons.entries()) {
+  button.addEventListener(
+    'pointerdown',
+    () => {
+      if (!menuData) void menuDataReady.then(() => menuBar.show(index, 'none'));
+    },
+    { once: true },
+  );
+}
+// The playback toolbar's "Playback settings" menu (PlaybackToolBarModel).
+menuButton($('#play-settings'), () => action('playback-settings').title, () => (playbackSettingsData ? toNodes(playbackSettingsData) : []));
+menuButton($('#menu1'), () => t('menu'), () =>
+  TOP.map((key, index): MenuItem => ({ label: t(key), sub: () => topItems(index) })),
+);
+
+// --- Shortcuts (MuseScore's: shortcuts.xml), and Alt for the menus
+
+const SHORTCUTS: Record<string, string> = { 'Ctrl+=': 'zoomin' };
+for (const code of Object.keys(COMMANDS)) {
+  const shortcut = ACTIONS[code]?.k;
+  if (shortcut) SHORTCUTS[shortcut] = code;
+}
+
+function shortcutOf(event: KeyboardEvent): string {
+  const key = event.key === ' ' ? 'Space' : event.key.length === 1 ? event.key.toUpperCase() : event.key;
+  const parts: string[] = [];
+  if (event.ctrlKey || event.metaKey) parts.push('Ctrl');
+  if (event.altKey) parts.push('Alt');
+  // Shift is part of typing + on most keyboards, so it is not named with it.
+  if (event.shiftKey && key !== '+' && key.length > 1) parts.push('Shift');
+  else if (event.shiftKey && /^[A-Z]$/.test(key)) parts.push('Shift');
+  parts.push(key);
+  return parts.join('+');
+}
+
+let altAlone = false;
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Alt') {
+    altAlone = !event.ctrlKey && !event.metaKey && !event.shiftKey;
+    return;
+  }
+  altAlone = false;
+  if (event.defaultPrevented || (event.target as HTMLElement).closest?.('.pop, dialog')) return;
+  const typing = (event.target as HTMLElement).matches?.('input, textarea');
+  if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.length === 1 && !narrow.matches) {
+    if (menuData && menuBar.openByMnemonic(event.key)) {
+      document.body.classList.add('mnemonics');
+      event.preventDefault();
+    }
+    return;
+  }
+  if (event.key === 'Escape' && narrow.matches && panel && app.dataset.area === 'score') {
+    $<HTMLButtonElement>('#panel-close').click();
+    return;
+  }
+  const shortcut = shortcutOf(event);
+  const code = SHORTCUTS[shortcut];
+  if (!code) return;
+  // A key without Ctrl or a function key is typing when a text box has focus.
+  if (typing && !event.ctrlKey && !event.metaKey && !/^F\d+$/.test(event.key)) return;
+  // Space on a button or a tab presses it; it plays from anywhere else, as in MuseScore with the score in focus.
+  if (shortcut === 'Space' && (event.target as HTMLElement).closest?.('button, a, select, summary, [role="tab"], [role="menuitem"]')) return;
+  const command = COMMANDS[code];
+  if (command.enabled && !command.enabled()) return;
+  event.preventDefault();
+  closeMenus();
+  command.run();
+});
+document.addEventListener('keyup', (event) => {
+  if (event.key !== 'Alt' || !altAlone) return;
+  altAlone = false;
+  if (menusOpen()) {
+    closeMenus(true);
+    return;
+  }
+  event.preventDefault();
+  document.body.classList.add('mnemonics');
+  if (narrow.matches) $<HTMLButtonElement>('#menu1').focus();
+  else if (menuBar.buttons.includes(document.activeElement as HTMLButtonElement)) (document.activeElement as HTMLElement).blur();
+  else menuBar.focus(0);
+});
+document.addEventListener('pointerdown', () => document.body.classList.remove('mnemonics'));
+
+narrow.addEventListener('change', () => {
+  closeMenus();
+  showPanel();
+  resetToolbars();
+});
+
+// --- Start
+
+showPanel();
+showZoom();
+setAreaButtons();
+void renderRecent();
+// What saving needs, ready before the first Ctrl+S (the browser's save dialog wants it soon after the key).
+setTimeout(() => void loadSaving(), 1500);
+
+// For the browser test and tools/leve/measure-app.mjs: what the worker downloaded, how much memory the engine has,
+// and the playback state.
+Object.assign(window, { leveStats: () => engine.request('stats', {}), levePlayState: () => engine.request('playState', {}) });

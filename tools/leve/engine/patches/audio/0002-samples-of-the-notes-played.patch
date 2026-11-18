@@ -1,0 +1,385 @@
+The audio engine (item L5h): only the samples of the notes that will play are decoded.
+MuseScore turns on FluidSynth's dynamic sample loading, which decodes every sample of a preset when a channel selects
+it: for the piano, 204 samples and 106.8 MB, whatever the score plays (triumph.mscz uses 36 of them, 28.7 MB).
+With this patch selecting a preset only counts its samples. When a track's events arrive at the synthesizer, before
+any of them plays, the samples their notes start voices with are decoded (by the key FluidSynth picks them by, which
+follows the tuning, and by the velocity). A note that was not announced that way decodes its samples as it starts,
+in the audio thread: late (3 to 17 ms a sample, against 2.9 ms for a block of audio), with a warning in the log, and
+sounding the same. Pinning a preset still loads all of it. The samples are the same bytes at the same places, and
+they are unloaded as before (check-sound.mjs: the same output, sample by sample, and no sample loaded by a note).
+
+diff --git a/src/framework/audio/engine/internal/synthesizers/fluidsynth/fluidsequencer.cpp b/src/framework/audio/engine/internal/synthesizers/fluidsynth/fluidsequencer.cpp
+index 54d54f07..6a284018 100644
+--- a/src/framework/audio/engine/internal/synthesizers/fluidsynth/fluidsequencer.cpp
++++ b/src/framework/audio/engine/internal/synthesizers/fluidsynth/fluidsequencer.cpp
+@@ -68,6 +68,10 @@ void FluidSequencer::updateOffStreamEvents(const mpe::PlaybackEventsMap& events,
+     }
+ 
+     updateOffSequenceIterator();
++
++    if (m_onEventsUpdated) {
++        m_onEventsUpdated(m_offStreamEvents);
++    }
+ }
+ 
+ void FluidSequencer::updateMainStreamEvents(const mpe::PlaybackEventsMap& events, const mpe::DynamicLevelLayers& dynamics)
+@@ -85,6 +89,23 @@ void FluidSequencer::updateMainStreamEvents(const mpe::PlaybackEventsMap& events
+     }
+ 
+     updateMainSequenceIterator();
++
++    if (m_onEventsUpdated) {
++        m_onEventsUpdated(m_mainStreamEvents);
++    }
++}
++
++void FluidSequencer::setOnEventsUpdated(OnEventsUpdated callback)
++{
++    m_onEventsUpdated = callback;
++}
++
++void FluidSequencer::notifyAboutEvents() const
++{
++    if (m_onEventsUpdated) {
++        m_onEventsUpdated(m_mainStreamEvents);
++        m_onEventsUpdated(m_offStreamEvents);
++    }
+ }
+ 
+ muse::async::Channel<channel_t, Program> FluidSequencer::channelAdded() const
+diff --git a/src/framework/audio/engine/internal/synthesizers/fluidsynth/fluidsequencer.h b/src/framework/audio/engine/internal/synthesizers/fluidsynth/fluidsequencer.h
+index 73f84dae..cf51918e 100644
+--- a/src/framework/audio/engine/internal/synthesizers/fluidsynth/fluidsequencer.h
++++ b/src/framework/audio/engine/internal/synthesizers/fluidsynth/fluidsequencer.h
+@@ -44,6 +44,11 @@ public:
+     const ChannelMap& channels() const;
+     int lastStaff() const;
+ 
++    //! Notavia (item L5h): called with the events of a stream each time they are made, before any of them plays
++    using OnEventsUpdated = std::function<void (const EventSequenceMap&)>;
++    void setOnEventsUpdated(OnEventsUpdated callback);
++    void notifyAboutEvents() const;
++
+ private:
+     void updateOffStreamEvents(const mpe::PlaybackEventsMap& events, const mpe::DynamicLevelLayers& dynamics) override;
+     void updateMainStreamEvents(const mpe::PlaybackEventsMap& events, const mpe::DynamicLevelLayers& dynamics) override;
+@@ -73,6 +78,7 @@ private:
+     mutable ChannelMap m_channels;
+     bool m_useDynamicEvents = false;
+     int m_lastStaff = -1;
++    OnEventsUpdated m_onEventsUpdated;
+ };
+ }
+ 
+diff --git a/src/framework/audio/engine/internal/synthesizers/fluidsynth/fluidsynth.cpp b/src/framework/audio/engine/internal/synthesizers/fluidsynth/fluidsynth.cpp
+index c9f91f31..4323092f 100644
+--- a/src/framework/audio/engine/internal/synthesizers/fluidsynth/fluidsynth.cpp
++++ b/src/framework/audio/engine/internal/synthesizers/fluidsynth/fluidsynth.cpp
+@@ -147,6 +147,10 @@ Ret FluidSynth::init(const OutputSpec& spec)
+         m_flushSoundRequested = true;
+     });
+ 
++    m_sequencer.setOnEventsUpdated([this](const FluidSequencer::EventSequenceMap& events) {
++        loadSamplesOfNotes(events);
++    });
++
+     LOGD() << "synth inited\n";
+     return true;
+ }
+@@ -357,6 +361,59 @@ void FluidSynth::setupSound(const PlaybackSetupData& setupData)
+             setupChannel(channelMapping.first, channelMapping.second);
+         }
+     }
++
++    // The events the sequencer already has (a new FluidSynth instance after the output changed)
++    m_sequencer.notifyAboutEvents();
++}
++
++//! Notavia, light version (item L5h, tools/leve/engine/patches/audio): FluidSynth no longer decodes every sample of
++//! a preset when a channel selects it (for the piano, 204 samples and 107 MB, whatever is played). Here, when the
++//! events arrive and before any plays, the samples their notes start voices with are decoded, and only those.
++//! A note that does not pass here decodes its samples when it plays (fluid_defpreset_noteon), late but the same.
++void FluidSynth::loadSamplesOfNotes(const FluidSequencer::EventSequenceMap& events)
++{
++    IF_ASSERT_FAILED(m_fluid->synth) {
++        return;
++    }
++
++    // FluidSynth picks the samples of a note by its velocity and by the key nearest to the pitch the key is tuned
++    // to (fluid_defpreset_noteon). The tuning of a key is the one of the last note played on it, on or off, so any
++    // of the tunings the events give a key may be there when one of its notes starts.
++    std::map<int, std::set<int> > tunedKeys;
++    std::set<std::tuple<int, int, int> > notes;
++
++    for (const auto& pair : events) {
++        for (const FluidSequencer::EventType& eventVariant : pair.second) {
++            const midi::Event& event = std::get<midi::Event>(eventVariant);
++            const Event::Opcode opcode = event.opcode();
++            if (opcode != Event::Opcode::NoteOn && opcode != Event::Opcode::NoteOff) {
++                continue;
++            }
++
++            const int key = event.note();
++            const double pitch = (key * 100.0) + event.pitchTuningCents(); // as KeyTuning::add
++            tunedKeys[key].insert(static_cast<int>(pitch / 100.0f + 0.5f)); // as fluid_defpreset_noteon
++
++            if (opcode == Event::Opcode::NoteOn && event.velocity7() > 0) {
++                notes.emplace(event.channel(), key, event.velocity7());
++            }
++        }
++    }
++
++    for (const auto& [channel, key, velocity] : notes) {
++        fluid_preset_t* preset = fluid_synth_get_channel_preset(m_fluid->synth, channel);
++        if (!preset) {
++            continue;
++        }
++
++        fluid_defsfont_load_note_samples(preset, key, velocity);
++
++        for (const int tunedKey : tunedKeys[key]) {
++            if (tunedKey != key) {
++                fluid_defsfont_load_note_samples(preset, tunedKey, velocity);
++            }
++        }
++    }
+ }
+ 
+ void FluidSynth::setupEvents(const mpe::PlaybackData& playbackData)
+diff --git a/src/framework/audio/engine/internal/synthesizers/fluidsynth/fluidsynth.h b/src/framework/audio/engine/internal/synthesizers/fluidsynth/fluidsynth.h
+index c089e824..28cd049f 100644
+--- a/src/framework/audio/engine/internal/synthesizers/fluidsynth/fluidsynth.h
++++ b/src/framework/audio/engine/internal/synthesizers/fluidsynth/fluidsynth.h
+@@ -105,6 +105,8 @@ private:
+     bool processSequence(const FluidSequencer::EventSequence& sequence, const samples_t samples, float* buffer);
+     bool handleEvent(const midi::Event& event);
+ 
++    void loadSamplesOfNotes(const FluidSequencer::EventSequenceMap& events);
++
+     void toggleExpressionController();
+ 
+     int setExpressionLevel(int level);
+diff --git a/src/framework/audio/thirdparty/fluidsynth/fluidsynth-2.3.3/src/sfloader/fluid_defsfont.c b/src/framework/audio/thirdparty/fluidsynth/fluidsynth-2.3.3/src/sfloader/fluid_defsfont.c
+index 129867d0..eaa85389 100644
+--- a/src/framework/audio/thirdparty/fluidsynth/fluidsynth-2.3.3/src/sfloader/fluid_defsfont.c
++++ b/src/framework/audio/thirdparty/fluidsynth/fluidsynth-2.3.3/src/sfloader/fluid_defsfont.c
+@@ -37,7 +37,8 @@
+ /* Dynamic sample loading functions */
+ static int pin_preset_samples(fluid_defsfont_t *defsfont, fluid_preset_t *preset);
+ static int unpin_preset_samples(fluid_defsfont_t *defsfont, fluid_preset_t *preset);
+-static int load_preset_samples(fluid_defsfont_t *defsfont, fluid_preset_t *preset);
++static int load_preset_samples(fluid_defsfont_t *defsfont, fluid_preset_t *preset, int load_now);
++static int dynamic_samples_load_sample(fluid_defsfont_t *defsfont, SFData **sffile, fluid_sample_t *sample);
+ static int unload_preset_samples(fluid_defsfont_t *defsfont, fluid_preset_t *preset);
+ static void unload_sample(fluid_sample_t *sample);
+ static int dynamic_samples_preset_notify(fluid_preset_t *preset, int reason, int chan);
+@@ -45,6 +46,11 @@ static int dynamic_samples_sample_notify(fluid_sample_t *sample, int reason);
+ static int fluid_preset_zone_create_voice_zones(fluid_preset_zone_t *preset_zone);
+ static fluid_inst_t *find_inst_by_idx(fluid_defsfont_t *defsfont, int idx);
+ 
++/* Notavia (item L5h): a sample of a selected preset whose data is not loaded yet (and was not found empty or
++ * broken, which leaves start == end). */
++#define DYNAMIC_SAMPLE_WAITS(_sample) \
++    ((_sample)->data == NULL && (_sample)->start != (_sample)->end && (_sample)->preset_count > 0)
++
+ 
+ /***************************************************************
+  *
+@@ -616,6 +622,7 @@ int fluid_defsfont_add_preset(fluid_defsfont_t *defsfont, fluid_defpreset_t *def
+     }
+ 
+     fluid_preset_set_data(preset, defpreset);
++    defpreset->defsfont = defsfont;
+ 
+     defsfont->preset = fluid_list_append(defsfont->preset, preset);
+ 
+@@ -941,6 +948,21 @@ fluid_defpreset_noteon(fluid_defpreset_t *defpreset, fluid_synth_t *synth, int c
+ 
+                     inst_zone = voice_zone->inst_zone;
+ 
++                    /* Notavia (item L5h): a note nobody announced with fluid_defsfont_load_note_samples.
++                     * Its sample is decoded here, late (this is the audio thread), and sounds the same. */
++                    if(DYNAMIC_SAMPLE_WAITS(inst_zone->sample) && defpreset->defsfont != NULL)
++                    {
++                        SFData *sffile = NULL;
++
++                        FLUID_LOG(FLUID_WARN, "Sample '%s' loaded by a note", inst_zone->sample->name);
++                        dynamic_samples_load_sample(defpreset->defsfont, &sffile, inst_zone->sample);
++
++                        if(sffile != NULL)
++                        {
++                            fluid_sffile_close(sffile);
++                        }
++                    }
++
+                     /* this is a good zone. allocate a new synthesis process and initialize it */
+                     voice = fluid_synth_alloc_voice_LOCAL(synth, inst_zone->sample, chan, key, vel, &voice_zone->range);
+ 
+@@ -2141,7 +2163,9 @@ static int dynamic_samples_preset_notify(fluid_preset_t *preset, int reason, int
+     {
+         FLUID_LOG(FLUID_DBG, "Selected preset '%s' on channel %d", fluid_preset_get_name(preset), chan);
+         defsfont = fluid_sfont_get_data(preset->sfont);
+-        return load_preset_samples(defsfont, preset);
++        /* Notavia (item L5h): the samples of a selected preset are counted here and loaded later, each one when a
++         * note needs it (fluid_defsfont_load_note_samples before playing, or the note itself). */
++        return load_preset_samples(defsfont, preset, FALSE);
+     }
+ 
+     if(reason == FLUID_PRESET_UNSELECTED)
+@@ -2179,7 +2203,7 @@ static int pin_preset_samples(fluid_defsfont_t *defsfont, fluid_preset_t *preset
+ 
+     FLUID_LOG(FLUID_DBG, "Pinning preset '%s'", fluid_preset_get_name(preset));
+ 
+-    if(load_preset_samples(defsfont, preset) == FLUID_FAILED)
++    if(load_preset_samples(defsfont, preset, TRUE) == FLUID_FAILED)
+     {
+         return FLUID_FAILED;
+     }
+@@ -2213,9 +2237,85 @@ static int unpin_preset_samples(fluid_defsfont_t *defsfont, fluid_preset_t *pres
+ }
+ 
+ 
++/* Loads the data of one sample, opening the Soundfont file if the caller has not yet. */
++static int dynamic_samples_load_sample(fluid_defsfont_t *defsfont, SFData **sffile, fluid_sample_t *sample)
++{
++    if(*sffile == NULL)
++    {
++        *sffile = fluid_sffile_open(defsfont->filename, defsfont->fcbs);
++
++        if(*sffile == NULL)
++        {
++            FLUID_LOG(FLUID_ERR, "Unable to open Soundfont file");
++            return FLUID_FAILED;
++        }
++    }
++
++    if(fluid_defsfont_load_sampledata(defsfont, *sffile, sample) == FLUID_OK)
++    {
++        fluid_sample_sanitize_loop(sample, (sample->end + 1) * sizeof(short));
++        fluid_voice_optimize_sample(sample);
++    }
++    else
++    {
++        FLUID_LOG(FLUID_ERR, "Unable to load sample '%s', disabling", sample->name);
++        sample->start = sample->end = 0;
++    }
++
++    return FLUID_OK;
++}
++
++/* Notavia (item L5h): loads the samples that a note of this preset starts voices with, those not loaded yet.
++ * The key is the one the note picks its samples by (the tuned key of fluid_defpreset_noteon). To be called
++ * before the note plays, outside the audio thread's deadline; a note that was not announced loads its own. */
++int fluid_defsfont_load_note_samples(fluid_preset_t *preset, int key, int vel)
++{
++    fluid_defpreset_t *defpreset;
++    fluid_preset_zone_t *preset_zone;
++    fluid_voice_zone_t *voice_zone;
++    fluid_list_t *list;
++    fluid_sample_t *sample;
++    SFData *sffile = NULL;
++    int result = FLUID_OK;
++
++    if(preset == NULL || preset->notify != dynamic_samples_preset_notify)
++    {
++        return FLUID_OK;
++    }
++
++    defpreset = fluid_preset_get_data(preset);
++
++    for(preset_zone = fluid_defpreset_get_zone(defpreset); preset_zone != NULL && result == FLUID_OK;
++            preset_zone = fluid_preset_zone_next(preset_zone))
++    {
++        /* As fluid_zone_inside_range, without the legato flag that one resets. The voice zones are already cut
++         * to the preset zone's range. */
++        for(list = preset_zone->voice_zone; list != NULL && result == FLUID_OK; list = fluid_list_next(list))
++        {
++            voice_zone = fluid_list_get(list);
++            sample = voice_zone->inst_zone->sample;
++
++            if(voice_zone->range.keylo <= key && voice_zone->range.keyhi >= key
++                    && voice_zone->range.vello <= vel && voice_zone->range.velhi >= vel
++                    && DYNAMIC_SAMPLE_WAITS(sample))
++            {
++                result = dynamic_samples_load_sample(defpreset->defsfont, &sffile, sample);
++            }
++        }
++    }
++
++    if(sffile != NULL)
++    {
++        fluid_sffile_close(sffile);
++    }
++
++    return result;
++}
++
+ /* Walk through all samples used by the passed in preset and make sure that the
+- * sample data is loaded for each sample. Used by dynamic sample loading. */
+-static int load_preset_samples(fluid_defsfont_t *defsfont, fluid_preset_t *preset)
++ * sample data is loaded for each sample. Used by dynamic sample loading.
++ * Notavia (item L5h): without load_now, the samples are only counted as used by one more preset. */
++static int load_preset_samples(fluid_defsfont_t *defsfont, fluid_preset_t *preset, int load_now)
+ {
+     fluid_defpreset_t *defpreset;
+     fluid_preset_zone_t *preset_zone;
+@@ -2240,33 +2340,14 @@ static int load_preset_samples(fluid_defsfont_t *defsfont, fluid_preset_t *prese
+             {
+                 sample->preset_count++;
+ 
+-                /* If this is the first time this sample has been selected,
+-                 * load the sampledata */
+-                if(sample->preset_count == 1)
++                /* If the sample data is not there yet (the first time this sample
++                 * has been selected, or it was left for its first note), load it */
++                if(load_now && sample->data == NULL)
+                 {
+-                    /* Make sure we have an open Soundfont file. Do this here
+-                     * to avoid having to open the file if no loading is necessary
+-                     * for a preset */
+-                    if(sffile == NULL)
+-                    {
+-                        sffile = fluid_sffile_open(defsfont->filename, defsfont->fcbs);
+-
+-                        if(sffile == NULL)
+-                        {
+-                            FLUID_LOG(FLUID_ERR, "Unable to open Soundfont file");
+-                            return FLUID_FAILED;
+-                        }
+-                    }
+-
+-                    if(fluid_defsfont_load_sampledata(defsfont, sffile, sample) == FLUID_OK)
+-                    {
+-                        fluid_sample_sanitize_loop(sample, (sample->end + 1) * sizeof(short));
+-                        fluid_voice_optimize_sample(sample);
+-                    }
+-                    else
++                    /* The Soundfont file is opened only if a sample is loaded */
++                    if(dynamic_samples_load_sample(defsfont, &sffile, sample) == FLUID_FAILED)
+                     {
+-                        FLUID_LOG(FLUID_ERR, "Unable to load sample '%s', disabling", sample->name);
+-                        sample->start = sample->end = 0;
++                        return FLUID_FAILED;
+                     }
+                 }
+             }
+diff --git a/src/framework/audio/thirdparty/fluidsynth/fluidsynth-2.3.3/src/sfloader/fluid_defsfont.h b/src/framework/audio/thirdparty/fluidsynth/fluidsynth-2.3.3/src/sfloader/fluid_defsfont.h
+index 72f116cc..95e60e9f 100644
+--- a/src/framework/audio/thirdparty/fluidsynth/fluidsynth-2.3.3/src/sfloader/fluid_defsfont.h
++++ b/src/framework/audio/thirdparty/fluidsynth/fluidsynth-2.3.3/src/sfloader/fluid_defsfont.h
+@@ -133,6 +133,7 @@ fluid_preset_t *fluid_defsfont_get_preset(fluid_defsfont_t *defsfont, int bank,
+ void fluid_defsfont_iteration_start(fluid_defsfont_t *defsfont);
+ fluid_preset_t *fluid_defsfont_iteration_next(fluid_defsfont_t *defsfont);
+ int fluid_defsfont_load_sampledata(fluid_defsfont_t *defsfont, SFData *sfdata, fluid_sample_t *sample);
++int fluid_defsfont_load_note_samples(fluid_preset_t *preset, int key, int vel);
+ int fluid_defsfont_load_all_sampledata(fluid_defsfont_t *defsfont, SFData *sfdata);
+ 
+ int fluid_defsfont_add_sample(fluid_defsfont_t *defsfont, fluid_sample_t *sample);
+@@ -151,6 +152,7 @@ struct _fluid_defpreset_t
+     fluid_preset_zone_t *global_zone;        /* the global zone of the preset */
+     fluid_preset_zone_t *zone;               /* the chained list of preset zones */
+     int pinned;                           /* preset samples pinned to sample cache? */
++    fluid_defsfont_t *defsfont;           /* Notavia (item L5h): the sound font of the preset, to load a sample at a note */
+ };
+ 
+ fluid_defpreset_t *new_fluid_defpreset(void);

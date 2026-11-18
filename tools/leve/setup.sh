@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+# Prepares everything the light version's engine needs, in .cache/leve (not in Git), and builds it.
+# Safe to run again: each step is skipped when its result is already there.
+#   bash tools/leve/setup.sh          # tools, sources, data folder and the engine build
+#   bash tools/leve/setup.sh nobuild  # everything except the build
+# Needs: git, cmake, ninja, python3, node, xz, and apt (for zlib's source). About 2 GB of disk.
+# First run: about 5 minutes of downloads, then about 30 minutes of build with 4 jobs (the engine, then the
+# audio engine).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+L="$ROOT/.cache/leve"
+JOBS="${JOBS:-4}"
+mkdir -p "$L/deps"
+
+# 1. Emscripten 4.0.7, the version upstream builds its web target with.
+if [ ! -x "$L/emsdk/upstream/emscripten/emcc" ]; then
+  [ -d "$L/emsdk" ] || git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$L/emsdk"
+  "$L/emsdk/emsdk" install 4.0.7
+  "$L/emsdk/emsdk" activate 4.0.7
+fi
+# Emscripten downloads zlib from an address that some networks block. With this line it accepts a local copy.
+ZLIB_PORT="$L/emsdk/upstream/emscripten/tools/ports/zlib.py"
+grep -q '^SUBDIR' "$ZLIB_PORT" || sed -i "s/^VERSION = '1.3.1'$/VERSION = '1.3.1'\nSUBDIR = 'zlib-' + VERSION/" "$ZLIB_PORT"
+
+# 2. zlib's source, from the Ubuntu archive.
+if [ ! -f "$L/deps/zlib-src/zlib-1.3.dfsg/zlib.h" ]; then
+  mkdir -p "$L/deps/zlib-src" "$L/deps/apt/lists/partial"
+  printf 'Types: deb-src\nURIs: http://archive.ubuntu.com/ubuntu/\nSuites: noble noble-updates\nComponents: main\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' > "$L/deps/apt/src.sources"
+  APT="-o Dir::Etc::sourcelist=$L/deps/apt/src.sources -o Dir::Etc::sourceparts=/dev/null -o Dir::State::lists=$L/deps/apt/lists"
+  (cd "$L/deps/zlib-src" && apt-get $APT update && apt-get $APT source --download-only zlib && tar xf zlib_1.3.dfsg.orig.tar.xz)
+fi
+export EMCC_LOCAL_PORTS="zlib=$L/deps/zlib-src/zlib-1.3.dfsg"
+
+# 3. MuseScore Studio 4.7.6, with the light version's patches.
+if [ ! -d "$L/ms/.git" ]; then
+  git clone --depth 1 --branch v4.7.6 https://github.com/musescore/MuseScore.git "$L/ms"
+fi
+# When the patches change, the source goes back to v4.7.6 and all of them are applied again.
+PATCHES="$(cat "$ROOT"/tools/leve/engine/patches/*.patch | sha256sum | cut -d' ' -f1)"
+if [ "$(cat "$L/ms/.git/leve-patches" 2>/dev/null)" != "$PATCHES" ]; then
+  git -C "$L/ms" checkout -- .
+  for patch in "$ROOT"/tools/leve/engine/patches/*.patch; do
+    git -C "$L/ms" apply "$patch"
+    echo "applied $(basename "$patch")"
+  done
+  echo "$PATCHES" > "$L/ms/.git/leve-patches"
+fi
+
+# 4. HarfBuzz's source, from MuseScore's own dependency repository (only that folder is downloaded).
+if [ ! -f "$L/deps/harfbuzz/harfbuzz/CMakeLists.txt" ]; then
+  [ -d "$L/deps/muse_deps" ] || GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --branch legacy --filter=blob:none --sparse \
+    https://github.com/musescore/muse_deps "$L/deps/muse_deps"
+  git -C "$L/deps/muse_deps" sparse-checkout set harfbuzz/12.3.0
+  mkdir -p "$L/deps/harfbuzz"
+  (cd "$L/deps/harfbuzz" && cmake -E tar xf "$L/deps/muse_deps/harfbuzz/12.3.0/harfbuzz_src.7z")
+fi
+
+# 4b. The MNX export's libraries (item L6d), the versions MuseScore's src/importexport/mnx/CMakeLists.txt fetches:
+# mnxdom at its commit, and the nlohmann JSON release mnxdom fetches, checked by its hash.
+if [ ! -f "$L/deps/mnxdom/src/mnxdom.h" ]; then
+  rm -rf "$L/deps/mnxdom"
+  git clone https://github.com/rpatters1/mnxdom.git "$L/deps/mnxdom"
+  git -C "$L/deps/mnxdom" checkout 488aa8757ec602c20ff8cf599a2c6857339d8e93
+fi
+if [ ! -f "$L/deps/json/include/nlohmann/json.hpp" ]; then
+  curl -fsSLo "$L/deps/json.tar.xz" https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+  echo "42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa  $L/deps/json.tar.xz" | sha256sum -c
+  (cd "$L/deps" && tar xf json.tar.xz)
+fi
+
+# 5. The engine's data folder: fonts, styles, instruments.
+{ [ -d "$L/res/fonts" ] && [ -d "$L/res/mpe" ]; } || node "$ROOT/tools/leve/make-res.mjs" "$L/ms" "$L/res"
+
+[ "${1:-}" = "nobuild" ] && exit 0
+
+# 6. The build. ccache, when installed, makes a repeated build take seconds.
+# shellcheck disable=SC1091
+. "$L/emsdk/emsdk_env.sh" > /dev/null 2>&1
+LAUNCH=()
+if command -v ccache > /dev/null; then
+  export CCACHE_DIR="$L/ccache"
+  LAUNCH=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+fi
+embuilder build zlib
+mkdir -p "$L/engine"
+cd "$L/engine"
+[ -f build.ninja ] || emcmake cmake "$ROOT/tools/leve/engine" -GNinja -DCMAKE_BUILD_TYPE=Release \
+  -DMU_ROOT="$L/ms" -DHARFBUZZ_SRC="$L/deps/harfbuzz/harfbuzz" "${LAUNCH[@]}"
+ninja -j "$JOBS"
+ls -la leve_engine.js leve_engine.wasm
+
+# 6b. The engine in parts (item L4d): the importers, the exporters and playback each go to a file of their own,
+# downloaded only when needed (tools/leve/split-engine.mjs, into .cache/leve/engine/split, what the page and the
+# tools use). About two minutes; done again only when the build changed.
+node "$ROOT/tools/leve/split-engine.mjs"
+
+# 7. The audio engine (item L5): MuseAudio.js, as the web prototype builds it (tools/engine-probe/build-audio.sh).
+# It is MuseScore's own audio engine (src/web/audioengine: sequencer, mixer, FluidSynth, the export encoders),
+# a CMake project apart, without Qt. Built from a second copy of the v4.7.6 source with the prototype's overlay
+# over it, so the engine's source keeps only the light version's patches. About 5 minutes the first time.
+if [ ! -e "$L/ms-audio/.git" ]; then
+  git -C "$L/ms" worktree add --detach "$L/ms-audio" HEAD
+fi
+# The light version's own patches to the audio engine (tools/leve/engine/patches/audio, none of them on a file of
+# the overlay). When they change, the copy goes back to v4.7.6, the overlay below is copied again over it, and then
+# the patches are applied again.
+AUDIO_PATCHES="$(cat "$ROOT"/tools/leve/engine/patches/audio/*.patch | sha256sum | cut -d' ' -f1)"
+AUDIO_PATCHED="$(cat "$L/ms-audio/.leve-audio-patches" 2>/dev/null || true)"
+[ "$AUDIO_PATCHED" = "$AUDIO_PATCHES" ] || git -C "$L/ms-audio" checkout -- .
+(cd "$ROOT/tools/engine-probe/overlay" && find . -type f) | while read -r f; do
+  if ! cmp -s "$ROOT/tools/engine-probe/overlay/$f" "$L/ms-audio/$f"; then
+    mkdir -p "$(dirname "$L/ms-audio/$f")"
+    cp "$ROOT/tools/engine-probe/overlay/$f" "$L/ms-audio/$f"
+  fi
+done
+if [ "$AUDIO_PATCHED" != "$AUDIO_PATCHES" ]; then
+  for patch in "$ROOT"/tools/leve/engine/patches/audio/*.patch; do
+    git -C "$L/ms-audio" apply "$patch"
+    echo "applied audio/$(basename "$patch")"
+  done
+  echo "$AUDIO_PATCHES" > "$L/ms-audio/.leve-audio-patches"
+fi
+mkdir -p "$L/audio"
+cd "$L/audio"
+[ -f build.ninja ] || emcmake cmake "$L/ms-audio/src/web/audioengine" -GNinja -DCMAKE_BUILD_TYPE=Release "${LAUNCH[@]}"
+ninja -j "$JOBS"
+ls -la "$L/ms-audio/build.artifacts/MuseAudio.js"
+
+# 8. HarfBuzz on its own (item L6b): tools/leve/hb/levehb.cc, the same HarfBuzz source as the engine's, with its
+# subsetter. File > Export downloads it only to write a PDF or an SVG (text shaped as the page draws it, glyph
+# outlines, and the fonts a PDF embeds, cut to the glyphs it uses). About a minute; built again when the source
+# or this line changes.
+HB_SRC="$L/deps/harfbuzz/harfbuzz/harfbuzz/src"
+HB_OPTS="-DHB_NO_MT -DHB_NO_ATEXIT -DHB_NO_BUFFER_MESSAGE -DHB_NO_BUFFER_SERIALIZE -DHB_NO_BUFFER_VERIFY -DHB_NO_BITMAP \
+-DHB_NO_COLOR -DHB_NO_PAINT -DHB_NO_ERRNO -DHB_NO_GETENV -DHB_NO_MMAP -DHB_NO_OPEN -DHB_NO_SETLOCALE -DHB_NO_AAT \
+-DHB_NO_LEGACY -DHB_NO_META -DHB_NO_VERTICAL -DHB_NO_SUBSET_LAYOUT -DHB_NO_MATH -DHB_NO_LAYOUT_FEATURE_PARAMS \
+-DHB_NO_OT_FONT_GLYPH_NAMES -DHB_OPTIMIZE_SIZE -DHB_OPTIMIZE_SIZE_MORE -DHB_MINIMIZE_MEMORY_USAGE -DHB_NO_BEYOND_64K \
+-DHB_NO_UCD_UNASSIGNED -DHB_NO_LAYOUT_RARELY_USED -DHB_NO_LAYOUT_UNUSED -DHB_NO_FACE_COLLECT_UNICODES"
+HB_KEY="$( (cat "$ROOT/tools/leve/hb/levehb.cc"; echo "$HB_OPTS") | sha256sum | cut -d' ' -f1)"
+mkdir -p "$L/hb"
+if [ "$(cat "$L/hb/.key" 2>/dev/null)" != "$HB_KEY" ] || [ ! -f "$L/hb/leve_hb.wasm" ]; then
+  # shellcheck disable=SC2086
+  em++ -std=c++17 -Oz -flto -fno-exceptions -fno-rtti -fno-threadsafe-statics $HB_OPTS -I"$HB_SRC" \
+    "$HB_SRC/harfbuzz-subset.cc" "$ROOT/tools/leve/hb/levehb.cc" -o "$L/hb/leve_hb.mjs" \
+    -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sFILESYSTEM=0 \
+    -sMALLOC=emmalloc --no-entry \
+    -sEXPORTED_FUNCTIONS=_lh_open,_lh_close,_lh_info,_lh_shape,_lh_advances,_lh_outline,_lh_subset,_lh_free,_malloc,_free \
+    -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP32,HEAPU32,HEAPF32,UTF8ToString
+  echo "$HB_KEY" > "$L/hb/.key"
+fi
+ls -la "$L/hb/leve_hb.mjs" "$L/hb/leve_hb.wasm"

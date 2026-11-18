@@ -1,0 +1,17 @@
+Light version: the MNX export without Qt. Its one message passed as muse::String reaches make_ret through QString
+in the desktop app; without Qt (NO_QT_SUPPORT) that overload does not exist, so the text is passed as
+std::string, the same text.
+
+diff --git a/src/importexport/mnx/internal/export/mnxexporter.cpp b/src/importexport/mnx/internal/export/mnxexporter.cpp
+index b44e500d..a16d702c 100644
+--- a/src/importexport/mnx/internal/export/mnxexporter.cpp
++++ b/src/importexport/mnx/internal/export/mnxexporter.cpp
+@@ -103,7 +103,7 @@ muse::Ret MnxExporter::exportMnx()
+         const String msg = muse::TranslatableString(
+             "importexport/mnx",
+             "MNX export skipped because the score contains no exportable parts. (Tablature is not supported yet).").str;
+-        return muse::make_ret(muse::Ret::Code::NotSupported, msg);
++        return muse::make_ret(muse::Ret::Code::NotSupported, msg.toStdString());
+     }
+     createLayout(m_exportedStaves, "full-score");
+     /// @todo Creation of all layouts and scores, including excerpts. (Deferred to a future dev cycle.)

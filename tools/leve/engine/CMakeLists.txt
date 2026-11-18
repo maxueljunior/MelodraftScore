@@ -1,0 +1,236 @@
+# The light version's engine: MuseScore Studio's engraving code without Qt, for WebAssembly.
+# Based on upstream's tools/check_build_without_qt. Configure with:
+#   emcmake cmake <this dir> -GNinja -DMU_ROOT=<MuseScore v4.7.6 source> -DHARFBUZZ_SRC=<dir with harfbuzz's CMakeLists.txt>
+cmake_minimum_required(VERSION 3.16)
+
+project(leve_engine LANGUAGES C CXX)
+
+if (NOT MU_ROOT OR NOT HARFBUZZ_SRC)
+    message(FATAL_ERROR "Pass -DMU_ROOT and -DHARFBUZZ_SRC (see tools/leve/setup.sh)")
+endif()
+
+set(CMAKE_INCLUDE_CURRENT_DIR ON)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+set(MUSE_FRAMEWORK_PATH ${MU_ROOT})
+set(CMAKE_MODULE_PATH
+    ${MU_ROOT}/buildscripts
+    ${MU_ROOT}/buildscripts/cmake
+    ${MU_ROOT}/src/framework/cmake
+    ${CMAKE_MODULE_PATH}
+)
+
+include(SetupBuildEnvironment)
+include(GetPlatformInfo)
+
+include_directories(${MU_ROOT}/thirdparty/dtl)
+set(THIRDPARTY_DIR ${MU_ROOT}/thirdparty)
+
+set(MUSE_QT_SUPPORT OFF)
+include(${MU_ROOT}/src/framework/cmake/MuseSetupConfiguration.cmake)
+
+set(GLOBAL_NO_INTERNAL ON)
+add_subdirectory(${MU_ROOT}/src/framework/global global)
+
+set(DRAW_NO_INTERNAL ON)
+add_subdirectory(${MU_ROOT}/src/framework/draw draw)
+
+set(ENGRAVING_NO_INTERNAL ON)
+set(ENGRAVING_NO_ACCESSIBILITY ON)
+# The playback events (src/engraving/playback: PlaybackModel), for leveplayback.cpp
+set(MUE_BUILD_ENGRAVING_PLAYBACK ON)
+add_subdirectory(${MU_ROOT}/src/engraving engraving)
+
+# MuseScore's own MusicXML code, without Qt: the import (leve_open) and the export (leve_export_musicxml).
+set(MUSICXML_NO_INTERNAL ON)
+add_subdirectory(${MU_ROOT}/src/importexport/musicxml musicxml)
+
+# The other importers the desktop app opens files with, as they are (src/importexport/<format>).
+# Guitar Pro and TablEdit build as upstream modules. MEI's module file also registers its writer, which needs
+# the notation module (Qt), so only its import and export sources are built here, from the list in its
+# CMakeLists.txt (the exporter itself has no Qt; leve_export calls it as MeiWriter::write does).
+set(IEX ${MU_ROOT}/src/importexport)
+add_subdirectory(${IEX}/guitarpro guitarpro)
+add_subdirectory(${IEX}/tabledit tabledit)
+target_link_libraries(iex_tabledit PRIVATE engraving)
+
+muse_create_module(leve_iex_mei)
+target_sources(leve_iex_mei PRIVATE
+    ${IEX}/mei/internal/meiconverter.cpp
+    ${IEX}/mei/internal/meiimporter.cpp
+    ${IEX}/mei/internal/meiexporter.cpp
+    ${IEX}/mei/thirdparty/libmei/att.cpp
+    ${IEX}/mei/thirdparty/libmei/attconverter.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_cmn.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_cmnornaments.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_externalsymbols.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_fingering.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_gestural.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_harmony.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_midi.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_shared.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_stringtab.cpp
+    ${IEX}/mei/thirdparty/libmei/atts_visual.cpp
+    ${IEX}/mei/thirdparty/libmei/cmn.cpp
+    ${IEX}/mei/thirdparty/libmei/cmnornaments.cpp
+    ${IEX}/mei/thirdparty/libmei/fingering.cpp
+    ${IEX}/mei/thirdparty/libmei/harmony.cpp
+    ${IEX}/mei/thirdparty/libmei/lyrics.cpp
+    ${IEX}/mei/thirdparty/libmei/midi.cpp
+    ${IEX}/mei/thirdparty/libmei/shared.cpp
+)
+target_include_directories(leve_iex_mei PRIVATE
+    ${MU_ROOT}/src
+    ${IEX}/mei
+    ${IEX}/mei/internal
+    ${MU_ROOT}/src/framework/global/thirdparty/pugixml
+)
+target_link_libraries(leve_iex_mei PRIVATE engraving)
+
+# MNX export (item L6d): MuseScore's exporter and the mnxdom library its CMakeLists.txt fetches (the same commit),
+# with nlohmann's JSON 3.12.0 that mnxdom fetches; tools/leve/setup.sh downloads both into .cache/leve/deps.
+# Only mnxdom's object model is built, not its schema and semantic validation (the import's, item L4c).
+if (NOT LEVE_DEPS)
+    get_filename_component(LEVE_DEPS ${MU_ROOT}/../deps ABSOLUTE)
+endif()
+muse_create_module(leve_iex_mnx)
+target_sources(leve_iex_mnx PRIVATE
+    ${IEX}/mnx/internal/export/mnxexportglobal.cpp
+    ${IEX}/mnx/internal/export/mnxexportlayouts.cpp
+    ${IEX}/mnx/internal/export/mnxexportparts.cpp
+    ${IEX}/mnx/internal/export/mnxexportsequences.cpp
+    ${IEX}/mnx/internal/export/mnxexporter.cpp
+    ${IEX}/mnx/internal/shared/mnxtypesconv.cpp
+    ${LEVE_DEPS}/mnxdom/src/EnumerationMaps.cpp
+    ${LEVE_DEPS}/mnxdom/src/Implementations.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/levemnxschema.cpp
+)
+# The schema's "$id", which mnxdom's validation file would read from the schema it embeds (levemnxschema.cpp).
+set(LEVE_MNX_SCHEMA ${LEVE_DEPS}/mnxdom/third_party/w3c-mnx/mnx-schema.json)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${LEVE_MNX_SCHEMA})
+file(READ ${LEVE_MNX_SCHEMA} LEVE_MNX_SCHEMA_TEXT)
+string(JSON LEVE_MNX_SCHEMA_ID GET "${LEVE_MNX_SCHEMA_TEXT}" "$id")
+target_compile_definitions(leve_iex_mnx PRIVATE LEVE_MNX_SCHEMA_ID="${LEVE_MNX_SCHEMA_ID}")
+target_include_directories(leve_iex_mnx PRIVATE
+    ${MU_ROOT}/src
+    ${IEX}/mnx
+    ${LEVE_DEPS}/mnxdom/src
+    ${LEVE_DEPS}/json/include
+)
+target_link_libraries(leve_iex_mnx PRIVATE engraving)
+
+# Fonts: FreeType and HarfBuzz, the libraries Qt measures text with in the desktop app (levefontprovider.cpp).
+add_subdirectory(${MU_ROOT}/src/framework/draw/thirdparty/freetype freetype)
+add_subdirectory(${HARFBUZZ_SRC} harfbuzz)
+
+set(DRAW_INTERNAL ${MU_ROOT}/src/framework/draw/internal)
+set(AUDIO ${MU_ROOT}/src/framework/audio)
+set(ENGRAVING_INTERNAL ${MU_ROOT}/src/engraving/internal)
+
+add_executable(leve_engine
+    main.cpp
+    posixfilesystem.cpp
+    posixfilesystem.h
+    leveconfiguration.h
+    leveapplication.h
+    levemusicxmlconfiguration.h
+    leveimportconfiguration.h
+    levefontprovider.cpp
+    levefontprovider.h
+    levearticulationprofiles.cpp
+    levearticulationprofiles.h
+    leveaudiosettings.cpp
+    leveaudiosettings.h
+    leveplayback.cpp
+    leveplayback.h
+
+    ${DRAW_INTERNAL}/fontsdatabase.cpp
+
+    ${ENGRAVING_INTERNAL}/engravingfont.cpp
+    ${ENGRAVING_INTERNAL}/engravingfontsprovider.cpp
+
+    # The MusicXML module's reader is in its "internal" part, which also holds the Qt settings; the reader itself has no Qt.
+    ${IEX}/musicxml/internal/musicxmlreader.cpp
+
+    # MIDI export (leve_export): the writer and the MIDI file, with Qt's file classes swapped for muse::io's (patch 0005).
+    # The MIDI import is not built: it still uses Qt (docs/LEVE.md, item L4a).
+    ${IEX}/midi/internal/midiexport/exportmidi.cpp
+    ${IEX}/midi/internal/midishared/midifile.cpp
+
+    # LRC export (leve_export): the writer's core, with QString swapped for muse::String (patch 0008).
+    ${IEX}/lyricsexport/internal/lrcwriter.cpp
+
+    # Braille export (leve_export): Braille::write, with QString swapped for muse::String (patch 0011). Only
+    # braille.cpp: the export uses neither the braille codes table (braillecode.cpp, built at start as 515 objects)
+    # nor liblouis (louis.cpp), which only the Braille panel's functions in braille.cpp call; the linker drops those.
+    ${MU_ROOT}/src/braille/internal/braille.cpp
+
+    # Playback (leveplayback.cpp): the app's side of MuseScore's audio module, as it is. Playback and Player send
+    # the audio engine (the web prototype's MuseAudio.js, in the page's AudioWorklet) the same RPC messages as
+    # the desktop app, over the web RPC channel.
+    ${AUDIO}/main/internal/playback.cpp
+    ${AUDIO}/main/internal/player.cpp
+    ${AUDIO}/common/audiosanitizer.cpp
+    ${AUDIO}/common/rpc/platform/web/webrpcchannel.cpp
+)
+
+target_include_directories(leve_engine PRIVATE
+    ${MU_ROOT}
+    ${MU_ROOT}/src
+    ${MU_ROOT}/src/framework
+    ${MU_ROOT}/src/framework/global
+    ${MU_ROOT}/src/framework/draw
+    ${MU_ROOT}/src/framework/audio
+    ${MU_ROOT}/src/engraving
+    ${MU_ROOT}/src/engraving/infrastructure
+    ${FREETYPE_INCLUDE_DIRS}
+    ${HARFBUZZ_SRC}/harfbuzz/src
+    ${IEX}/mei
+    ${IEX}/mei/internal
+    ${MU_ROOT}/src/framework/global/thirdparty/pugixml
+    ${IEX}/mnx
+    ${LEVE_DEPS}/mnxdom/src
+    ${LEVE_DEPS}/json/include
+)
+
+target_link_libraries(leve_engine
+    muse::global
+    muse::draw
+    engraving
+    iex_musicxml
+    iex_guitarpro
+    iex_tabledit
+    leve_iex_mei
+    leve_iex_mnx
+    freetype
+    harfbuzz
+)
+
+set(LEVE_LINK_FLAGS
+    "-sUSE_ZLIB=1"
+    "-sALLOW_MEMORY_GROWTH=1"
+    "-sMODULARIZE=1"
+    "-sEXPORT_ES6=1"
+    "-sEXPORT_NAME=createLeveEngine"
+    "-sENVIRONMENT=web,worker,node"
+    "-sFORCE_FILESYSTEM=1"
+    "-sEXPORTED_RUNTIME_METHODS=FS,ENV,ccall,UTF8ToString,HEAPU8"
+    "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_wanted_files,_leve_page_count,_leve_page_json,_leve_export_musicxml,_leve_save_mscz,_leve_export,_leve_font_file,_leve_play_init,_leve_play_start,_leve_play_command,_leve_play_export,_leve_play_export_abort,_leve_play_reset,_leve_play_pump,_leve_play_state,_leve_play_files,_leve_play_dump,_leve_play_sounds,_leve_play_cursor,_leve_mixer,_leve_mixer_set,_leve_mixer_sound,_leve_mixer_sound_flags,_leve_mixer_fx,_leve_mixer_meters,_leve_mixer_settings,_leve_mixer_restore,_leve_free,_malloc,_free"
+    "-sSTACK_SIZE=1048576"
+    # embind: MuseScore's web RPC channel hands its messages to the page with emscripten::val
+    "-lembind"
+    # The engine in parts (item L4d): tools/leve/split-engine.mjs splits leve_engine.wasm after the build, by the
+    # functions' mangled names in leve_engine.js.symbols, and leveparts.js loads the parts.
+    "--emit-symbol-map"
+    "-Wl,--no-demangle"
+    "--pre-js ${CMAKE_CURRENT_SOURCE_DIR}/leveparts.js"
+)
+string(REPLACE ";" " " LEVE_LINK_FLAGS "${LEVE_LINK_FLAGS}")
+set_target_properties(leve_engine PROPERTIES
+    LINK_FLAGS "${LEVE_LINK_FLAGS}"
+    LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/leveparts.js
+    # Upstream's build setup sends executables into its own source tree; keep ours in the build folder.
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+)

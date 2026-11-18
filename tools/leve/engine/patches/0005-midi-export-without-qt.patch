@@ -1,0 +1,251 @@
+Light version: MuseScore's MIDI export without Qt. The MIDI file reads and writes through muse::io::IODevice in
+place of QIODevice (pos, seek, read, write, the same bytes), QFile and the writers by file name go, qRound and
+qPrintable become their standard forms, and the read errors are thrown as std::string. The import is not built.
+
+diff --git a/src/importexport/midi/internal/midiexport/exportmidi.cpp b/src/importexport/midi/internal/midiexport/exportmidi.cpp
+index 732044cd..221f4764 100644
+--- a/src/importexport/midi/internal/midiexport/exportmidi.cpp
++++ b/src/importexport/midi/internal/midiexport/exportmidi.cpp
+@@ -110,7 +110,7 @@ void ExportMidi::writeHeader(const CompatMidiRendererInternal::Context& context)
+             default:
+                 n = 2;
+                 LOGD("ExportMidi: unknown time signature %s",
+-                     qPrintable(ts.toString()));
++                     ts.toString().toStdString().c_str());
+                 break;
+             }
+ 
+@@ -424,24 +424,9 @@ bool ExportMidi::write(QIODevice* device, bool midiExpandRepeats, bool exportRPN
+     return !m_midiFile.write(device);
+ }
+ 
+-bool ExportMidi::write(const QString& name, bool midiExpandRepeats, bool exportRPNs, const SynthesizerState& synthState)
+-{
+-    m_file.setFileName(name);
+-    if (!m_file.open(QIODevice::WriteOnly)) {
+-        return false;
+-    }
+-    return write(&m_file, midiExpandRepeats, exportRPNs, synthState);
+-}
+-
+ bool ExportMidi::write(QIODevice* device, bool midiExpandRepeats, bool exportRPNs)
+ {
+     SynthesizerState ss;
+     return write(device, midiExpandRepeats, exportRPNs, ss);
+ }
+-
+-bool ExportMidi::write(const QString& name, bool midiExpandRepeats, bool exportRPNs)
+-{
+-    SynthesizerState ss;
+-    return write(name, midiExpandRepeats, exportRPNs, ss);
+-}
+ }
+diff --git a/src/importexport/midi/internal/midiexport/exportmidi.h b/src/importexport/midi/internal/midiexport/exportmidi.h
+index 094156cf..eeb5101b 100644
+--- a/src/importexport/midi/internal/midiexport/exportmidi.h
++++ b/src/importexport/midi/internal/midiexport/exportmidi.h
+@@ -23,8 +23,6 @@
+ #ifndef EXPORTMIDI_H
+ #define EXPORTMIDI_H
+ 
+-#include <QFile>
+-
+ #include "../midishared/midifile.h"
+ #include "engraving/compat/midi/pausemap.h"
+ #include "engraving/compat/midi/compatmidirenderinternal.h"
+@@ -44,15 +42,12 @@ class ExportMidi
+ {
+ public:
+     ExportMidi(engraving::Score* s) { m_score = s; }
+-    bool write(const QString& name, bool midiExpandRepeats, bool exportRPNs);
+     bool write(QIODevice* device, bool midiExpandRepeats, bool exportRPNs);
+-    bool write(const QString& name, bool midiExpandRepeats, bool exportRPNs, const engraving::SynthesizerState& synthState);
+     bool write(QIODevice* device, bool midiExpandRepeats, bool exportRPNs, const engraving::SynthesizerState& synthState);
+ 
+ private:
+     void writeHeader(const engraving::CompatMidiRendererInternal::Context& context);
+ 
+-    QFile m_file;
+     MidiFile m_midiFile;
+     engraving::Score* m_score = nullptr;
+ };
+diff --git a/src/importexport/midi/internal/midishared/midievent.h b/src/importexport/midi/internal/midishared/midievent.h
+index e2cfe85c..6c954404 100644
+--- a/src/importexport/midi/internal/midishared/midievent.h
++++ b/src/importexport/midi/internal/midishared/midievent.h
+@@ -26,6 +26,8 @@
+ #include "engraving/compat/midi/midicoreevent.h"
+ 
+ namespace mu::iex::midi {
++using uchar = unsigned char;
++
+ class MidiEvent : public engraving::MidiCoreEvent
+ {
+ protected:
+diff --git a/src/importexport/midi/internal/midishared/midifile.cpp b/src/importexport/midi/internal/midishared/midifile.cpp
+index 38a609d1..3053db91 100644
+--- a/src/importexport/midi/internal/midishared/midifile.cpp
++++ b/src/importexport/midi/internal/midishared/midifile.cpp
+@@ -22,6 +22,8 @@
+ 
+ #include "midifile.h"
+ 
++#include <cmath>
++
+ #include "containers.h"
+ 
+ #include "log.h"
+@@ -227,11 +229,11 @@ bool MidiFile::read(QIODevice* in)
+     read(tmp, 4);
+     int len = readLong();
+     if (memcmp(tmp, "MThd", 4) || len < 6) {
+-        throw(QString("bad midifile: MThd expected"));
++        throw(std::string("bad midifile: MThd expected"));
+     }
+ 
+     if (len > 6) {
+-        throw(QString("unsupported MIDI header data size: %1 instead of 6").arg(len));
++        throw(std::string("unsupported MIDI header data size: ") + std::to_string(len) + " instead of 6");
+     }
+ 
+     _format     = readShort();
+@@ -249,9 +251,9 @@ bool MidiFile::read(QIODevice* in)
+     //  +-------+---+-------------------+-----------------+
+ 
+     char firstByte;
+-    fp->getChar(&firstByte);
++    fp->read(reinterpret_cast<uint8_t*>(&firstByte), 1);
+     char secondByte;
+-    fp->getChar(&secondByte);
++    fp->read(reinterpret_cast<uint8_t*>(&secondByte), 1);
+     const char topBit = (firstByte & 0x80) >> 7;
+ 
+     if (topBit == 0) {              // ticks per beat
+@@ -262,7 +264,7 @@ bool MidiFile::read(QIODevice* in)
+         const int framesPerSecond = -((signed char)firstByte);
+         const int ticksPerFrame = secondByte;
+         if (framesPerSecond == 29) {
+-            _division = qRound(29.97 * ticksPerFrame);
++            _division = static_cast<int>(std::lround(29.97 * ticksPerFrame));
+         } else {
+             _division = framesPerSecond * ticksPerFrame;
+         }
+@@ -284,7 +286,7 @@ bool MidiFile::read(QIODevice* in)
+         }
+         break;
+     default:
+-        throw(QString("midi file format %1 not implemented").arg(_format));
++        throw(std::string("midi file format ") + std::to_string(_format) + " not implemented");
+ 
+         // Prevent "unreachable code" warning
+         // return false;
+@@ -302,7 +304,7 @@ bool MidiFile::readTrack()
+     char tmp[4];
+     read(tmp, 4);
+     if (memcmp(tmp, "MTrk", 4)) {
+-        throw(QString("bad midifile: MTrk expected"));
++        throw(std::string("bad midifile: MTrk expected"));
+     }
+     int len       = readLong();         // len
+     qint64 endPos = curPos + len;
+@@ -331,7 +333,7 @@ bool MidiFile::readTrack()
+         LOGW("bad track len: %lld != %lld, %lld bytes too much\n", endPos, curPos, endPos - curPos);
+         if (curPos < endPos) {
+             LOGW("  skip %lld\n", endPos - curPos);
+-            fp->skip(endPos - curPos);
++            fp->seek(fp->pos() + (endPos - curPos));
+         }
+     }
+     return false;
+@@ -345,9 +347,9 @@ bool MidiFile::readTrack()
+ void MidiFile::read(void* p, qint64 len)
+ {
+     curPos += len;
+-    qint64 rv = fp->read((char*)p, len);
++    qint64 rv = static_cast<qint64>(fp->read(static_cast<uint8_t*>(p), len));
+     if (rv != len) {
+-        throw(QString("bad midifile: unexpected EOF"));
++        throw(std::string("bad midifile: unexpected EOF"));
+     }
+ }
+ 
+@@ -357,11 +359,11 @@ void MidiFile::read(void* p, qint64 len)
+ 
+ bool MidiFile::write(const void* p, qint64 len)
+ {
+-    qint64 rv = fp->write((char*)p, len);
++    qint64 rv = static_cast<qint64>(fp->write(static_cast<const uint8_t*>(p), len));
+     if (rv == len) {
+         return false;
+     }
+-    LOGD("write midifile failed: %s", fp->errorString().toLatin1().data());
++    LOGD("write midifile failed: %s", fp->errorString().c_str());
+     return true;
+ }
+ 
+@@ -374,7 +376,7 @@ int MidiFile::readShort()
+     char c;
+     int val = 0;
+     for (int i = 0; i < 2; ++i) {
+-        fp->getChar(&c);
++        fp->read(reinterpret_cast<uint8_t*>(&c), 1);
+         val <<= 8;
+         val += (c & 0xff);
+     }
+@@ -387,8 +389,8 @@ int MidiFile::readShort()
+ 
+ void MidiFile::writeShort(int i)
+ {
+-    fp->putChar(i >> 8);
+-    fp->putChar(i);
++    put(i >> 8);
++    put(i);
+ }
+ 
+ //---------------------------------------------------------
+@@ -401,7 +403,7 @@ int MidiFile::readLong()
+     char c;
+     int val = 0;
+     for (int i = 0; i < 4; ++i) {
+-        fp->getChar(&c);
++        fp->read(reinterpret_cast<uint8_t*>(&c), 1);
+         val <<= 8;
+         val += (c & 0xff);
+     }
+@@ -414,10 +416,10 @@ int MidiFile::readLong()
+ 
+ void MidiFile::writeLong(int i)
+ {
+-    fp->putChar(i >> 24);
+-    fp->putChar(i >> 16);
+-    fp->putChar(i >> 8);
+-    fp->putChar(i);
++    put(i >> 24);
++    put(i >> 16);
++    put(i >> 8);
++    put(i);
+ }
+ 
+ /*---------------------------------------------------------
+diff --git a/src/importexport/midi/internal/midishared/midifile.h b/src/importexport/midi/internal/midishared/midifile.h
+index e5423e4b..da70ac6b 100644
+--- a/src/importexport/midi/internal/midishared/midifile.h
++++ b/src/importexport/midi/internal/midishared/midifile.h
+@@ -22,11 +22,16 @@
+ #pragma once
+ 
+ #include <vector>
+-#include <QIODevice>
++#include <cstdint>
++
++#include "global/io/iodevice.h"
+ 
+ #include "../midishared/midievent.h"
+ 
+ namespace mu::iex::midi {
++using qint64 = int64_t;
++using QIODevice = muse::io::IODevice;
++
+ class MidiTrack
+ {
+     std::multimap<int, MidiEvent> _events;

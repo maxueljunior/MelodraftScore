@@ -1,0 +1,82 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * Font measures for the layout, computed the way the desktop app gets them.
+ *
+ * The desktop app asks Qt (QFontProvider, with QFontMetricsF at 1200 dpi), and on Windows it runs Qt with
+ * the FreeType font engine (src/app/configs/qt_win.conf). Where each note, text and system ends up depends
+ * on these numbers, so this class repeats Qt's arithmetic step by step, with the same FreeType and
+ * HarfBuzz calls: a whole number of pixels for the font size, hinted glyph boxes and advances rounded to
+ * whole pixels for text, the outline itself for music symbols.
+ * The Qt code followed is named next to each function (Qt 6.10, src/gui/text).
+ */
+#pragma once
+
+#include <map>
+#include <set>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "draw/ifontprovider.h"
+#include "draw/internal/ifontsdatabase.h"
+#include "global/modularity/ioc.h"
+
+namespace leve {
+class LeveFontProvider : public muse::draw::IFontProvider
+{
+public:
+    LeveFontProvider();
+    ~LeveFontProvider() override;
+
+    int addSymbolFont(const muse::String& family, const muse::io::path_t& path) override;
+
+    double lineSpacing(const muse::draw::Font& f) const override;
+    double xHeight(const muse::draw::Font& f) const override;
+    double height(const muse::draw::Font& f) const override;
+    double capHeight(const muse::draw::Font& f) const override;
+    double ascent(const muse::draw::Font& f) const override;
+    double descent(const muse::draw::Font& f) const override;
+
+    bool inFont(const muse::draw::Font& f, char32_t ucs4) const override;
+
+    double horizontalAdvance(const muse::draw::Font& f, const muse::String& string) const override;
+    double horizontalAdvance(const muse::draw::Font& f, char32_t ucs4) const override;
+
+    muse::RectF boundingRect(const muse::draw::Font& f, const muse::String& string) const override;
+    muse::RectF boundingRect(const muse::draw::Font& f, char32_t ucs4) const override;
+
+    muse::RectF tightBoundingRect(const muse::draw::Font& f, const muse::String& string) const override;
+
+    //! The font file used for a family and style, and whether bold or italic are missing from that file
+    //! (so whoever draws the text has to imitate them). The page asks this, to draw with the same file.
+    struct Resolved {
+        muse::io::path_t path;
+        bool bold = false;
+        bool italic = false;
+        bool substituted = false; // the family does not exist: this is the default font
+    };
+    Resolved resolve(const muse::String& family, bool bold, bool italic, muse::draw::Font::Type type) const;
+
+    //! Between these two calls, a text font file that was not opened before is not opened: the file is noted
+    //! and the font measures nothing. For leve_wanted_files, which reads a score once only to learn the files
+    //! its reading opens, and then throws that score away. Music fonts are still opened, because the engine
+    //! keeps their measures for good (EngravingFont::ensureLoad).
+    void startProbe();
+    std::set<std::string> stopProbe();
+
+    struct File;
+    struct Face;
+
+private:
+    muse::GlobalInject<muse::draw::IFontsDatabase> fontsDatabase;
+
+    Face* face(const muse::draw::Font& f, int sizeFactor = 1) const;
+
+    mutable std::map<std::string, Resolved> m_resolved;
+    mutable std::map<std::string, std::unique_ptr<File> > m_files;
+    mutable std::map<std::string, std::unique_ptr<Face> > m_faces;
+    bool m_probing = false;
+    mutable std::set<std::string> m_probed;
+};
+}

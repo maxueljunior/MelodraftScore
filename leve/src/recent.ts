@@ -1,0 +1,98 @@
+// The recent scores, kept in this browser (IndexedDB) with the file itself, so a click opens one again without
+// asking for it. Nothing leaves the device. If the browser refuses storage (a private window, for example),
+// the list is just empty.
+export interface Recent {
+  /** The file's name, size and last change: the same file opened again is the same entry. */
+  id: string;
+  name: string;
+  /** When the file was last changed (from the file), and when it was last opened here. */
+  modified: number;
+  opened: number;
+  pages?: number;
+  file: Blob;
+  /** A small picture of the first page. */
+  thumb?: Blob;
+}
+
+/** MuseScore's list has no limit, but it keeps only paths; here each entry keeps the whole file, so the list
+ *  keeps the last 10 (docs/LEVE.md, decisions of L3b). */
+export const MAX_RECENT = 10;
+const DB = 'notavia-leve';
+const STORE = 'recent';
+
+let dbPromise: Promise<IDBDatabase> | null = null;
+function db(): Promise<IDBDatabase> {
+  dbPromise ??= new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'id' });
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  return dbPromise;
+}
+
+function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
+  return db().then(
+    (d) =>
+      new Promise<T | undefined>((resolve, reject) => {
+        const tx = d.transaction(STORE, mode);
+        const request = work(tx.objectStore(STORE));
+        tx.oncomplete = () => resolve(request ? request.result : undefined);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      }),
+  );
+}
+
+export const recentId = (file: File): string => `${file.name}\u0000${file.size}\u0000${file.lastModified}`;
+
+/** The recent scores, the last opened first. */
+export async function listRecent(): Promise<Recent[]> {
+  try {
+    const all = (await run<Recent[]>('readonly', (s) => s.getAll())) ?? [];
+    return all.sort((a, b) => b.opened - a.opened);
+  } catch {
+    return [];
+  }
+}
+
+export async function getRecent(id: string): Promise<Recent | undefined> {
+  try {
+    return await run<Recent>('readonly', (s) => s.get(id));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Puts a score at the top of the list (or changes its entry), and drops the oldest past MAX_RECENT. */
+export async function putRecent(entry: Recent): Promise<void> {
+  try {
+    await run('readwrite', (s) => {
+      s.put(entry);
+    });
+    const all = await listRecent();
+    if (all.length > MAX_RECENT) {
+      await run('readwrite', (s) => {
+        for (const old of all.slice(MAX_RECENT)) s.delete(old.id);
+      });
+    }
+  } catch (error) {
+    console.warn('the recent list could not be saved:', error);
+  }
+}
+
+/** Changes some fields of an entry, if it is still there. */
+export async function updateRecent(id: string, change: Partial<Recent>): Promise<void> {
+  const entry = await getRecent(id);
+  if (entry) await putRecent({ ...entry, ...change });
+}
+
+export async function clearRecent(): Promise<void> {
+  try {
+    await run('readwrite', (s) => {
+      s.clear();
+    });
+  } catch {
+    // Nothing stored, nothing to clear.
+  }
+}

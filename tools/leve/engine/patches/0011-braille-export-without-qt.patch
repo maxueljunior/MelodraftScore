@@ -1,0 +1,2835 @@
+Light version: the Braille export (Braille::write, BrailleWriter's core) without Qt, for File > Export (leve_export).
+QString becomes muse::String with the same text written: QTextStream is appending to the string, or writing a line
+of UTF-8 to the muse::io::IODevice; QChar's Unicode letter, case and number tests and QString::toLower are done
+with the C library's wide character functions and the Unicode "Number" ranges, since muse::String's own see only
+ASCII without Qt; "%1 %2".arg(a).arg(b) is a + " " + b; the volta's split by "(,|\.| )" is done by hand. The
+Braille panel's functions in braille.cpp are converted the same way, but the light engine does not use them.
+
+diff --git a/src/braille/internal/braille.cpp b/src/braille/internal/braille.cpp
+index 4a7452a1..58d30ecc 100644
+--- a/src/braille/internal/braille.cpp
++++ b/src/braille/internal/braille.cpp
+@@ -22,7 +22,7 @@
+ 
+ #include "braille.h"
+ 
+-#include <QRegularExpression>
++#include <cwctype>
+ 
+ #include "containers.h"
+ 
+@@ -76,23 +76,94 @@
+ #endif
+ 
+ namespace mu::engraving {
++// light engine: QString is muse::String here, with the same text written. What QChar and QString did that
++// muse::String does not do the same way without Qt (its Char::isLetter and toLower see only ASCII) is done by these,
++// as Qt does it: Unicode letters and case (the C library's wide character functions, whose letters also take in
++// the digits and numbers of other scripts, which QChar::isLetter does not), and QChar::isNumber.
++static bool isNumber(Char c);
++static bool isLetter(Char c) { return std::iswalpha(c.unicode()) && !isNumber(c); }
++static bool isUpper(Char c) { return std::iswupper(c.unicode()); }
++static bool isLower(Char c) { return std::iswlower(c.unicode()); }
++static bool isNumber(Char c)
++{
++    // The Unicode "Number" categories (Nd, Nl, No) in the Basic Multilingual Plane, as QChar::isNumber.
++    static constexpr char16_t NUMBERS[][2] = {
++    { 0x0030, 0x0039 }, { 0x00B2, 0x00B3 }, { 0x00B9, 0x00B9 }, { 0x00BC, 0x00BE }, { 0x0660, 0x0669 },
++    { 0x06F0, 0x06F9 }, { 0x07C0, 0x07C9 }, { 0x0966, 0x096F }, { 0x09E6, 0x09EF }, { 0x09F4, 0x09F9 },
++    { 0x0A66, 0x0A6F }, { 0x0AE6, 0x0AEF }, { 0x0B66, 0x0B6F }, { 0x0B72, 0x0B77 }, { 0x0BE6, 0x0BF2 },
++    { 0x0C66, 0x0C6F }, { 0x0C78, 0x0C7E }, { 0x0CE6, 0x0CEF }, { 0x0D58, 0x0D5E }, { 0x0D66, 0x0D78 },
++    { 0x0DE6, 0x0DEF }, { 0x0E50, 0x0E59 }, { 0x0ED0, 0x0ED9 }, { 0x0F20, 0x0F33 }, { 0x1040, 0x1049 },
++    { 0x1090, 0x1099 }, { 0x1369, 0x137C }, { 0x16EE, 0x16F0 }, { 0x17E0, 0x17E9 }, { 0x17F0, 0x17F9 },
++    { 0x1810, 0x1819 }, { 0x1946, 0x194F }, { 0x19D0, 0x19DA }, { 0x1A80, 0x1A89 }, { 0x1A90, 0x1A99 },
++    { 0x1B50, 0x1B59 }, { 0x1BB0, 0x1BB9 }, { 0x1C40, 0x1C49 }, { 0x1C50, 0x1C59 }, { 0x2070, 0x2070 },
++    { 0x2074, 0x2079 }, { 0x2080, 0x2089 }, { 0x2150, 0x2182 }, { 0x2185, 0x2189 }, { 0x2460, 0x249B },
++    { 0x24EA, 0x24FF }, { 0x2776, 0x2793 }, { 0x2CFD, 0x2CFD }, { 0x3007, 0x3007 }, { 0x3021, 0x3029 },
++    { 0x3038, 0x303A }, { 0x3192, 0x3195 }, { 0x3220, 0x3229 }, { 0x3248, 0x324F }, { 0x3251, 0x325F },
++    { 0x3280, 0x3289 }, { 0x32B1, 0x32BF }, { 0xA620, 0xA629 }, { 0xA6E6, 0xA6EF }, { 0xA830, 0xA835 },
++    { 0xA8D0, 0xA8D9 }, { 0xA900, 0xA909 }, { 0xA9D0, 0xA9D9 }, { 0xA9F0, 0xA9F9 }, { 0xAA50, 0xAA59 },
++    { 0xABF0, 0xABF9 }, { 0xFF10, 0xFF19 }
++    };
++    for (const auto& range : NUMBERS) {
++        if (c.unicode() < range[0]) {
++            return false;
++        }
++        if (c.unicode() <= range[1]) {
++            return true;
++        }
++    }
++    return false;
++}
++
++static String toLower(const String& s)
++{
++    std::u32string text = s.toStdU32String();
++    for (char32_t& c : text) {
++        c = static_cast<char32_t>(std::towlower(static_cast<wint_t>(c)));
++    }
++    return String::fromUcs4(text.c_str(), text.size());
++}
++
++static String leftJustified(const String& s, size_t width)
++{
++    String padded = s;
++    while (padded.size() < width) {
++        padded.append(u' ');
++    }
++    return padded;
++}
++
++static String repeated(const String& s, int times)
++{
++    String result;
++    for (int i = 0; i < times; ++i) {
++        result += s;
++    }
++    return result;
++}
++
++static void writeLine(muse::io::IODevice& device, const String& line)
++{
++    const std::string text = line.toStdString() + "\n";
++    device.write(reinterpret_cast<const uint8_t*>(text.data()), text.size());
++}
++
+ // Max lyrics num
+ #define MAX_LYRICS_NUM                  16
+ // Table 1. Page 2. Music Braille Code 2015.
+-#define BRAILLE_EQUALS_METRONOME        QString("7")
+-#define BRAILLE_MUSICAL_HYPEN           QString("\"")
+-#define BRAILLE_BARLINE                 QString(" ")
+-#define BRAILLE_BARLINE_BROKEN          QString("K")
+-#define BRAILLE_BARLINE_DOUBLE          QString("<K'")
+-#define BRAILLE_BARLINE_END             QString("<K")
+-#define BRAILLE_BARLINE_DOTTED          QString("l")
+-
+-#define BRAILLE_ACC_NATURAL             QString("*")
+-#define BRAILLE_ACC_SHARP               QString("%")
+-#define BRAILLE_ACC_FLAT                QString("<")
+-#define BRAILLE_ACC_QUARTER_STEP        QString("@")
+-#define BRAILLE_ACC_3QUARTER_STEP       QString("_")
+-#define BRAILLE_ACC_5QUARTER_STEP       QString(".") //extrapolated from octave marks. not sure.
++#define BRAILLE_EQUALS_METRONOME        String("7")
++#define BRAILLE_MUSICAL_HYPEN           String("\"")
++#define BRAILLE_BARLINE                 String(" ")
++#define BRAILLE_BARLINE_BROKEN          String("K")
++#define BRAILLE_BARLINE_DOUBLE          String("<K'")
++#define BRAILLE_BARLINE_END             String("<K")
++#define BRAILLE_BARLINE_DOTTED          String("l")
++
++#define BRAILLE_ACC_NATURAL             String("*")
++#define BRAILLE_ACC_SHARP               String("%")
++#define BRAILLE_ACC_FLAT                String("<")
++#define BRAILLE_ACC_QUARTER_STEP        String("@")
++#define BRAILLE_ACC_3QUARTER_STEP       String("_")
++#define BRAILLE_ACC_5QUARTER_STEP       String(".") //extrapolated from octave marks. not sure.
+ 
+ // Table 2. Page 4. Music Braille Code 2015
+ //8th and 128th notes have the same representation in Braille
+@@ -130,200 +201,200 @@ namespace mu::engraving {
+ #define BRAILLE_A_16TH_WHOLE            '!'
+ #define BRAILLE_B_16TH_WHOLE            ')'
+ 
+-#define BRAILLE_BREVE_SUFFIX            QString("k")
+-#define BRAILLE_256TH_PREFIX            QString(";<1")
+-#define BRAILLE_DURATION_DOT            QString("'")
++#define BRAILLE_BREVE_SUFFIX            String("k")
++#define BRAILLE_256TH_PREFIX            String(";<1")
++#define BRAILLE_DURATION_DOT            String("'")
+ 
+ // Table 3. Page 4. Music Braille Code 2015.
+-#define BRAILLE_BELOW_FIRST_OCTAVE      QString("@@")
+-#define BRAILLE_1ST_OCTAVE              QString("@")
+-#define BRAILLE_2ND_OCTAVE              QString("^")
+-#define BRAILLE_3RD_OCTAVE              QString("_")
+-#define BRAILLE_4TH_OCTAVE              QString("\"")
+-#define BRAILLE_5TH_OCTAVE              QString(".")
+-#define BRAILLE_6TH_OCTAVE              QString(";")
+-#define BRAILLE_7TH_OCTAVE              QString(",")
+-#define BRAILLE_ABOVE_7TH_OCTAVE        QString(",,")
++#define BRAILLE_BELOW_FIRST_OCTAVE      String("@@")
++#define BRAILLE_1ST_OCTAVE              String("@")
++#define BRAILLE_2ND_OCTAVE              String("^")
++#define BRAILLE_3RD_OCTAVE              String("_")
++#define BRAILLE_4TH_OCTAVE              String("\"")
++#define BRAILLE_5TH_OCTAVE              String(".")
++#define BRAILLE_6TH_OCTAVE              String(";")
++#define BRAILLE_7TH_OCTAVE              String(",")
++#define BRAILLE_ABOVE_7TH_OCTAVE        String(",,")
+ 
+ // Table 4. Page 4. Music Braille Code 2015.
+-#define BRAILLE_TREBLE_CLEF             QString(">/l")
+-#define BRAILLE_TREBLE_CLEF_15MB        QString(">/l#15")
+-#define BRAILLE_TREBLE_CLEF_8VB         QString(">/l#8")
+-#define BRAILLE_TREBLE_CLEF_8VA         QString(">/l#h")
+-#define BRAILLE_TREBLE_CLEF_15MA        QString(">/l#ae")
+-#define BRAILLE_D_TREBLE_CLEF_8VB_O     QString(">/l/l#8")
+-#define BRAILLE_TREBLE_CLEF_8VB_P       QString(">/l#787")
+-#define BRAILLE_FRENCH_VIOLINE_CLEF     QString(">/@l")
+-#define BRAILLE_SOPRANO_CLEF            QString(">+@l")
+-#define BRAILLE_MEZZO_SOPRANO_CLEF      QString(">+^l")
+-#define BRAILLE_ALTO_CLEF               QString(">+l")
+-#define BRAILLE_TENOR_CLEF              QString(">+\"l")
+-#define BRAILLE_BARITONE_C_CLEF         QString(">+.l")
+-#define BRAILLE_BASS_CLEF               QString(">#l")
+-#define BRAILLE_BASS_CLEF_15MB          QString(">#l#15")
+-#define BRAILLE_BASS_CLEF_8VB           QString(">#l#8")
+-#define BRAILLE_BASS_CLEF_8VA           QString(">#l#h")
+-#define BRAILLE_BASS_CLEF_15MA          QString(">#l#ae")
+-#define BRAILLE_BARITONE_F_CLEF         QString(">#_l")
+-#define BRAILLE_SUBBASS_CLEF            QString(">#.l")
++#define BRAILLE_TREBLE_CLEF             String(">/l")
++#define BRAILLE_TREBLE_CLEF_15MB        String(">/l#15")
++#define BRAILLE_TREBLE_CLEF_8VB         String(">/l#8")
++#define BRAILLE_TREBLE_CLEF_8VA         String(">/l#h")
++#define BRAILLE_TREBLE_CLEF_15MA        String(">/l#ae")
++#define BRAILLE_D_TREBLE_CLEF_8VB_O     String(">/l/l#8")
++#define BRAILLE_TREBLE_CLEF_8VB_P       String(">/l#787")
++#define BRAILLE_FRENCH_VIOLINE_CLEF     String(">/@l")
++#define BRAILLE_SOPRANO_CLEF            String(">+@l")
++#define BRAILLE_MEZZO_SOPRANO_CLEF      String(">+^l")
++#define BRAILLE_ALTO_CLEF               String(">+l")
++#define BRAILLE_TENOR_CLEF              String(">+\"l")
++#define BRAILLE_BARITONE_C_CLEF         String(">+.l")
++#define BRAILLE_BASS_CLEF               String(">#l")
++#define BRAILLE_BASS_CLEF_15MB          String(">#l#15")
++#define BRAILLE_BASS_CLEF_8VB           String(">#l#8")
++#define BRAILLE_BASS_CLEF_8VA           String(">#l#h")
++#define BRAILLE_BASS_CLEF_15MA          String(">#l#ae")
++#define BRAILLE_BARITONE_F_CLEF         String(">#_l")
++#define BRAILLE_SUBBASS_CLEF            String(">#.l")
+ 
+ // Table 5. Page 5. Music Braille Code 2015.
+-#define BRAILLE_REST_LONG               QString("m^c^cm")
+-#define BRAILLE_REST_BREVE              QString("mk")
+-#define BRAILLE_REST_WHOLE              QString("m")
+-#define BRAILLE_REST_HALF               QString("u")
+-#define BRAILLE_REST_QUARTER            QString("v")
+-#define BRAILLE_REST_EIGHTH             QString("x")
+-#define BRAILLE_REST_16TH               QString("m")
+-#define BRAILLE_REST_32ND               QString("u")
+-#define BRAILLE_REST_64TH               QString("v")
+-#define BRAILLE_REST_128TH              QString("x")
+-#define BRAILLE_REST_256TH              QString(";<1m")
+-#define BRAILLE_REST_MEASURE            QString("m")
++#define BRAILLE_REST_LONG               String("m^c^cm")
++#define BRAILLE_REST_BREVE              String("mk")
++#define BRAILLE_REST_WHOLE              String("m")
++#define BRAILLE_REST_HALF               String("u")
++#define BRAILLE_REST_QUARTER            String("v")
++#define BRAILLE_REST_EIGHTH             String("x")
++#define BRAILLE_REST_16TH               String("m")
++#define BRAILLE_REST_32ND               String("u")
++#define BRAILLE_REST_64TH               String("v")
++#define BRAILLE_REST_128TH              String("x")
++#define BRAILLE_REST_256TH              String(";<1m")
++#define BRAILLE_REST_MEASURE            String("m")
+ 
+ // Table 9. Page 7. Music Braille Code 2015.
+-#define BRAILLE_OCTAVE                  QString("-")
+-#define BRAILLE_SECOND                  QString("/")
+-#define BRAILLE_THIRD                   QString("+")
+-#define BRAILLE_FOURTH                  QString("#")
+-#define BRAILLE_FIFTH                   QString("9")
+-#define BRAILLE_SIXTH                   QString("0")
+-#define BRAILLE_SEVENTH                 QString("3")
++#define BRAILLE_OCTAVE                  String("-")
++#define BRAILLE_SECOND                  String("/")
++#define BRAILLE_THIRD                   String("+")
++#define BRAILLE_FOURTH                  String("#")
++#define BRAILLE_FIFTH                   String("9")
++#define BRAILLE_SIXTH                   String("0")
++#define BRAILLE_SEVENTH                 String("3")
+ 
+ // Table 10. Page 7. Music Braille Code 2015
+-#define BRAILLE_TIE                     QString("@c")
+-#define BRAILLE_TIE_CHORD               QString(".c")
++#define BRAILLE_TIE                     String("@c")
++#define BRAILLE_TIE_CHORD               String(".c")
+ 
+ // Table 11. Page 8. Music Braille Code 2015
+-#define BRAILLE_FULL_MEASURE_IN_ACORD   QString("<>")
+-#define BRAILLE_PART_MEASURE_IN_ACORD   QString("\"1")
+-#define BRAILLE_MEASURE_DIVISION        QString(".k")
++#define BRAILLE_FULL_MEASURE_IN_ACORD   String("<>")
++#define BRAILLE_PART_MEASURE_IN_ACORD   String("\"1")
++#define BRAILLE_MEASURE_DIVISION        String(".k")
+ 
+ // Table 13. Page 9. Music Braille Code 2015.
+-#define BRAILLE_SLUR_SHORT              QString("c")
+-#define BRAILLE_SLUR_SHORT_CONVERGENCE  QString(",c")
+-#define BRAILLE_SLUR_BRACKET_START      QString(";b")
+-#define BRAILLE_SLUR_BRACKET_END        QString("^2")
++#define BRAILLE_SLUR_SHORT              String("c")
++#define BRAILLE_SLUR_SHORT_CONVERGENCE  String(",c")
++#define BRAILLE_SLUR_BRACKET_START      String(";b")
++#define BRAILLE_SLUR_BRACKET_END        String("^2")
+ 
+ // Table 14. Page 10. Music Braille Code 2015
+-#define BRAILLE_TREMOLO_8THS            QString("^b")
+-#define BRAILLE_TREMOLO_16THS           QString("^l")
+-#define BRAILLE_TREMOLO_32NDS           QString("^1")
+-#define BRAILLE_TREMOLO_64THS           QString("^k")
+-#define BRAILLE_TREMOLO_128THS          QString("^'")
+-#define BRAILLE_TREMOLO_8THS_ALT        QString(".b")
+-#define BRAILLE_TREMOLO_16THS_ALT       QString(".l")
+-#define BRAILLE_TREMOLO_32NDS_ALT       QString(".1")
+-#define BRAILLE_TREMOLO_64THS_ALT       QString(".k")
+-#define BRAILLE_TREMOLO_128THS_ALT      QString(".'")
++#define BRAILLE_TREMOLO_8THS            String("^b")
++#define BRAILLE_TREMOLO_16THS           String("^l")
++#define BRAILLE_TREMOLO_32NDS           String("^1")
++#define BRAILLE_TREMOLO_64THS           String("^k")
++#define BRAILLE_TREMOLO_128THS          String("^'")
++#define BRAILLE_TREMOLO_8THS_ALT        String(".b")
++#define BRAILLE_TREMOLO_16THS_ALT       String(".l")
++#define BRAILLE_TREMOLO_32NDS_ALT       String(".1")
++#define BRAILLE_TREMOLO_64THS_ALT       String(".k")
++#define BRAILLE_TREMOLO_128THS_ALT      String(".'")
+ 
+ // Table 15. Page 11. Music Braille Code 2015.
+-#define BRAILLE_FINGERING_OPEN          QString("K")
+-#define BRAILLE_FINGERING_1ST           QString("a")
+-#define BRAILLE_FINGERING_2ND           QString("b")
+-#define BRAILLE_FINGERING_3RD           QString("l")
+-#define BRAILLE_FINGERING_4TH           QString("1")
+-#define BRAILLE_FINGERING_5TH           QString("k")
+-#define BRAILLE_FINGERING_CHANGE        QString("c")
++#define BRAILLE_FINGERING_OPEN          String("K")
++#define BRAILLE_FINGERING_1ST           String("a")
++#define BRAILLE_FINGERING_2ND           String("b")
++#define BRAILLE_FINGERING_3RD           String("l")
++#define BRAILLE_FINGERING_4TH           String("1")
++#define BRAILLE_FINGERING_5TH           String("k")
++#define BRAILLE_FINGERING_CHANGE        String("c")
+ 
+ // Table 16.A. Page 12. Music Braille Code 2015.
+-#define BRAILLE_GRACE_LONG              QString("\"5")
+-#define BRAILLE_GRACE_SHORT             QString("5")
++#define BRAILLE_GRACE_LONG              String("\"5")
++#define BRAILLE_GRACE_SHORT             String("5")
+ 
+ // Table 16.B. Page 12. Music Braille Code 2015.
+-#define BRAILLE_TRILL                   QString("6")
+-#define BRAILLE_TRILL_FLAT              QString("<6")
+-#define BRAILLE_TRILL_SHARP             QString("%6")
+-#define BRAILLE_TURN_BTWN_NOTES         QString("4")
+-#define BRAILLE_TURN_NOTE               QString(",4")
+-#define BRAILLE_INVERTED_TURN_BTWN_NOTES QString("4l")
+-#define BRAILLE_INVERTED_TURN_NOTE      QString(",4l")
++#define BRAILLE_TRILL                   String("6")
++#define BRAILLE_TRILL_FLAT              String("<6")
++#define BRAILLE_TRILL_SHARP             String("%6")
++#define BRAILLE_TURN_BTWN_NOTES         String("4")
++#define BRAILLE_TURN_NOTE               String(",4")
++#define BRAILLE_INVERTED_TURN_BTWN_NOTES String("4l")
++#define BRAILLE_INVERTED_TURN_NOTE      String(",4l")
+ 
+ // Table 16.C. Page 13. Music Braille Code 2015
+-#define BRAILLE_SHORT_TRILL             QString("\"6")
+-#define BRAILLE_TREBLEMENT              QString(";6")
+-#define BRAILLE_MORDENT                 QString("\"6l")
+-#define BRAILLE_PRALL_MORDENT           QString(";6l")
++#define BRAILLE_SHORT_TRILL             String("\"6")
++#define BRAILLE_TREBLEMENT              String(";6")
++#define BRAILLE_MORDENT                 String("\"6l")
++#define BRAILLE_PRALL_MORDENT           String(";6l")
+ 
+ // Table 16.D. Page 13. Music Braille Code 2015
+-#define BRAILLE_GLISSANDO               QString("@a")
++#define BRAILLE_GLISSANDO               String("@a")
+ 
+ // Table 16.F. Page 14. Music Braille Code 2015
+-#define BRAILLE_MORDENT_WITH_UPPER_FIX  QString("4;6")
+-#define BRAILLE_UP_PRALL                QString("4l;6")
+-#define BRAILLE_UP_MORDENT              QString("4l;6l") //extrapolated. not sure
+-#define BRAILLE_DOWN_MORDENT            QString("4;6")  //extrapolated. not sure
+-#define BRAILLE_PRALL_DOWN              QString(";64l")  //extrapolated. not sure
+-#define BRAILLE_PRALL_UP                QString(";64")   //extrapolated. not sure
+-#define BRAILLE_LINE_PRALL              QString(";6l4")  //extrapolated. not sure
++#define BRAILLE_MORDENT_WITH_UPPER_FIX  String("4;6")
++#define BRAILLE_UP_PRALL                String("4l;6")
++#define BRAILLE_UP_MORDENT              String("4l;6l") //extrapolated. not sure
++#define BRAILLE_DOWN_MORDENT            String("4;6")  //extrapolated. not sure
++#define BRAILLE_PRALL_DOWN              String(";64l")  //extrapolated. not sure
++#define BRAILLE_PRALL_UP                String(";64")   //extrapolated. not sure
++#define BRAILLE_LINE_PRALL              String(";6l4")  //extrapolated. not sure
+ 
+ // Table 17. Page 15.x Music Braille Code 2015
+-#define BRAILLE_BARLINE_START_REPEAT    QString("<7")
+-#define BRAILLE_BARLINE_END_REPEAT      QString("<2")
++#define BRAILLE_BARLINE_START_REPEAT    String("<7")
++#define BRAILLE_BARLINE_END_REPEAT      String("<2")
+ 
+ // Table 18. Page 15. Music Braille Code 2015
+-#define BRAILLE_MEASURE_REPEAT          QString("7")
++#define BRAILLE_MEASURE_REPEAT          String("7")
+ 
+ // Table 20. Page 16. Music Braille Code 2015
+-#define BRAILLE_SEGNO                   QString("+ ")
+-#define BRAILLE_CODA                    QString("+l ")
+-#define BRAILLE_FINE                    QString(">fine> ")
+-#define BRAILLE_TOCODA                  QString(">to coda> ")
+-#define BRAILLE_DA_CAPO                 QString(">d'c'> ")
+-#define BRAILLE_DA_CAPO_AL_FINE         QString(">d'c' al fine> ")
+-#define BRAILLE_DA_CAPO_AL_CODA         QString(">d'c' al coda> ")
+-#define BRAILLE_DAL_SEGNO_AL_CODA       QString(">d's' al coda> ")
+-#define BRAILLE_DAL_SEGNO_AL_FINE       QString(">d's' al fine> ")
+-#define BRAILLE_DAL_SEGNO               QString(">d's'> ")
++#define BRAILLE_SEGNO                   String("+ ")
++#define BRAILLE_CODA                    String("+l ")
++#define BRAILLE_FINE                    String(">fine> ")
++#define BRAILLE_TOCODA                  String(">to coda> ")
++#define BRAILLE_DA_CAPO                 String(">d'c'> ")
++#define BRAILLE_DA_CAPO_AL_FINE         String(">d'c' al fine> ")
++#define BRAILLE_DA_CAPO_AL_CODA         String(">d'c' al coda> ")
++#define BRAILLE_DAL_SEGNO_AL_CODA       String(">d's' al coda> ")
++#define BRAILLE_DAL_SEGNO_AL_FINE       String(">d's' al fine> ")
++#define BRAILLE_DAL_SEGNO               String(">d's'> ")
+ 
+ // Table 21. Page 16. Music Braille Code 2015
+-#define BRAILLE_MUSIC_PARENTHESES       QString(",'")
++#define BRAILLE_MUSIC_PARENTHESES       String(",'")
+ 
+ // Table 22. Page 17. Music Braille Code 2015.
+-#define BRAILLE_ARPEGGIO_UPWARD         QString(">k")
+-#define BRAILLE_ARPEGGIO_DOWNWARD       QString(">kk")
+-#define BRAILLE_ARPEGGIO_MULTISTAVES    QString("\"")
++#define BRAILLE_ARPEGGIO_UPWARD         String(">k")
++#define BRAILLE_ARPEGGIO_DOWNWARD       String(">kk")
++#define BRAILLE_ARPEGGIO_MULTISTAVES    String("\"")
+ 
+ // Table 22.A. Page 17. Music Braille Code 2015.
+-#define BRAILLE_ARTIC_STACCATO          QString("8")
+-#define BRAILLE_ARTIC_STACCATISSIMO     QString(",8")
+-#define BRAILLE_ARTIC_TENUTO_STACCATO   QString("\"8")
+-#define BRAILLE_ARTIC_TENUTO            QString("_8")
+-#define BRAILLE_ARTIC_ACCENT            QString(".8")
+-#define BRAILLE_ARTIC_MARCATO           QString(";8")
+-#define BRAILLE_ARTIC_REVERSED_ACCENT   QString("@8")
+-#define BRAILLE_ARTIC_EXPRESSIVE_ACCENT QString("^8")
+-#define BRAILLE_ARTIC_SWELL             QString("*'")
++#define BRAILLE_ARTIC_STACCATO          String("8")
++#define BRAILLE_ARTIC_STACCATISSIMO     String(",8")
++#define BRAILLE_ARTIC_TENUTO_STACCATO   String("\"8")
++#define BRAILLE_ARTIC_TENUTO            String("_8")
++#define BRAILLE_ARTIC_ACCENT            String(".8")
++#define BRAILLE_ARTIC_MARCATO           String(";8")
++#define BRAILLE_ARTIC_REVERSED_ACCENT   String("@8")
++#define BRAILLE_ARTIC_EXPRESSIVE_ACCENT String("^8")
++#define BRAILLE_ARTIC_SWELL             String("*'")
+ 
+ // Table 22.2.B. Page 18. Music Braille Code 2015.
+-#define BRAILLE_FERMATA                 QString("<l")
+-#define BRAILLE_SHORT_FERMATA           QString("^<l")
+-#define BRAILLE_LONG_FERMATA            QString(";<l")
+-#define BRAILLE_BREATH                  QString(">1")
+-#define BRAILLE_CAESURA                 QString(",/")
++#define BRAILLE_FERMATA                 String("<l")
++#define BRAILLE_SHORT_FERMATA           String("^<l")
++#define BRAILLE_LONG_FERMATA            String(";<l")
++#define BRAILLE_BREATH                  String(">1")
++#define BRAILLE_CAESURA                 String(",/")
+ 
+ // Table 22.C
+-#define BRAILLE_HAIRPIN_DIV_START       QString(">c")
+-#define BRAILLE_HAIRPIN_DIV_END         QString(">3")
+-#define BRAILLE_HAIRPIN_CONV_START      QString(">d")
+-#define BRAILLE_HAIRPIN_CONV_END        QString(">4")
+-#define BRAILLE_CRESC                   QString(">cr'")
+-#define BRAILLE_DESCRESC                QString(">decr'")
+-#define BRAILLE_DIM                     QString(">dim'")
+-#define BRAILLE_LV                      QString(">lvb'")
+-#define BRAILLE_LINE_CONT_START_1       QString("''")
+-#define BRAILLE_LINE_CONT_END_1         QString(">'")
+-#define BRAILLE_LINE_CONT_START_2       QString("--")
+-#define BRAILLE_LINE_CONT_END_2         QString(">-")
++#define BRAILLE_HAIRPIN_DIV_START       String(">c")
++#define BRAILLE_HAIRPIN_DIV_END         String(">3")
++#define BRAILLE_HAIRPIN_CONV_START      String(">d")
++#define BRAILLE_HAIRPIN_CONV_END        String(">4")
++#define BRAILLE_CRESC                   String(">cr'")
++#define BRAILLE_DESCRESC                String(">decr'")
++#define BRAILLE_DIM                     String(">dim'")
++#define BRAILLE_LV                      String(">lvb'")
++#define BRAILLE_LINE_CONT_START_1       String("''")
++#define BRAILLE_LINE_CONT_END_1         String(">'")
++#define BRAILLE_LINE_CONT_START_2       String("--")
++#define BRAILLE_LINE_CONT_END_2         String(">-")
+ 
+ // TABLE 24.B. Page 22. Music Braille Code 2015
+-#define BRAILLE_DOWN_BOW                QString("<b")
+-#define BRAILLE_UP_BOW                  QString("<'")
+-#define BRAILLE_LEFT_HAND_PIZZICATO     QString("_>")
++#define BRAILLE_DOWN_BOW                String("<b")
++#define BRAILLE_UP_BOW                  String("<'")
++#define BRAILLE_LEFT_HAND_PIZZICATO     String("_>")
+ 
+ BrailleEngravingItem::BrailleEngravingItem(BEIType type,
+                                            EngravingItem* el,
+-                                           QString braille)
++                                           String braille)
+ {
+     m_type = type;
+     m_el = el;
+@@ -333,13 +404,13 @@ BrailleEngravingItem::BrailleEngravingItem(BEIType type,
+         m_end = -1;
+     } else {
+         m_start = 0;
+-        m_end = braille.length();
++        m_end = static_cast<int>(braille.size());
+     }
+ }
+ 
+ BrailleEngravingItem::BrailleEngravingItem(BEIType type,
+-                                           EngravingItem* e, QString b,
+-                                           QString extra_info, int extra_val)
++                                           EngravingItem* e, String b,
++                                           String extra_info, int extra_val)
+     : BrailleEngravingItem(type, e, b)
+ {
+     m_extra_info = extra_info;
+@@ -348,8 +419,8 @@ BrailleEngravingItem::BrailleEngravingItem(BEIType type,
+ 
+ BrailleEngravingItem::~BrailleEngravingItem()
+ {
+-    m_braille = QString();
+-    m_extra_info = QString();
++    m_braille = String();
++    m_extra_info = String();
+ }
+ 
+ BEIType BrailleEngravingItem::type()
+@@ -362,7 +433,7 @@ EngravingItem* BrailleEngravingItem::el()
+     return m_el;
+ }
+ 
+-QString BrailleEngravingItem::braille()
++String BrailleEngravingItem::braille()
+ {
+     return m_braille;
+ }
+@@ -377,7 +448,7 @@ int BrailleEngravingItem::end()
+     return m_end;
+ }
+ 
+-QString BrailleEngravingItem::extra_info()
++String BrailleEngravingItem::extra_info()
+ {
+     return m_extra_info;
+ }
+@@ -387,7 +458,7 @@ int BrailleEngravingItem::extra_val()
+     return m_extra_val;
+ }
+ 
+-void BrailleEngravingItem::setBraille(QString b)
++void BrailleEngravingItem::setBraille(String b)
+ {
+     m_braille = b;
+ }
+@@ -398,7 +469,7 @@ void BrailleEngravingItem::setPos(int start, int end)
+     m_end = end;
+ }
+ 
+-void BrailleEngravingItem::setExtra(QString info, int val)
++void BrailleEngravingItem::setExtra(String info, int val)
+ {
+     m_extra_info = info;
+     m_extra_val = val;
+@@ -406,7 +477,7 @@ void BrailleEngravingItem::setExtra(QString info, int val)
+ 
+ BrailleEngravingItemList::BrailleEngravingItemList()
+ {
+-    m_braille_str = QString();
++    m_braille_str = String();
+ }
+ 
+ BrailleEngravingItemList::~BrailleEngravingItemList()
+@@ -416,18 +487,18 @@ BrailleEngravingItemList::~BrailleEngravingItemList()
+ 
+ void BrailleEngravingItemList::clear()
+ {
+-    m_braille_str = QString();
++    m_braille_str = String();
+     m_items.clear();
+ }
+ 
+ void BrailleEngravingItemList::join(BrailleEngravingItemList* another, bool newline, bool del)
+ {
+-    int len = m_braille_str.length();
++    int len = static_cast<int>(m_braille_str.size());
+ 
+     if (newline && !m_braille_str.isEmpty()) {
+-        BrailleEngravingItem item = BrailleEngravingItem(BEIType::EndOfLine, NULL, "\n");
++        BrailleEngravingItem item = BrailleEngravingItem(BEIType::EndOfLine, NULL, u"\n");
+         m_items.push_back(item);
+-        m_braille_str.append("\n");
++        m_braille_str.append(u'\n');
+         len++;
+     }
+ 
+@@ -452,7 +523,7 @@ void BrailleEngravingItemList::join(std::vector<BrailleEngravingItemList*> lst,
+     }
+ }
+ 
+-QString BrailleEngravingItemList::brailleStr()
++String BrailleEngravingItemList::brailleStr()
+ {
+     return m_braille_str;
+ }
+@@ -462,7 +533,7 @@ std::vector<BrailleEngravingItem>* BrailleEngravingItemList::items()
+     return &m_items;
+ }
+ 
+-void BrailleEngravingItemList::setBrailleStr(QString str)
++void BrailleEngravingItemList::setBrailleStr(String str)
+ {
+     m_braille_str = str;
+     m_items.clear();
+@@ -475,8 +546,8 @@ void BrailleEngravingItemList::insert(int pos, BrailleEngravingItem bei)
+     }
+ 
+     if (pos == 0) { // insert front
+-        QString buff = bei.braille();
+-        int len = bei.braille().length();
++        String buff = bei.braille();
++        int len = static_cast<int>(bei.braille().size());
+ 
+         for (size_t i=0; i < m_items.size(); i++) {
+             int start = m_items[i].start() + len;
+@@ -487,10 +558,10 @@ void BrailleEngravingItemList::insert(int pos, BrailleEngravingItem bei)
+         bei.setPos(0, len);
+         m_items.insert(m_items.begin(), bei);
+         m_braille_str = buff.append(m_braille_str);
+-    } else if (pos >= m_braille_str.length()) { // insert back
+-        int len = bei.braille().length();
++    } else if (pos >= static_cast<int>(m_braille_str.size())) { // insert back
++        int len = static_cast<int>(bei.braille().size());
+ 
+-        int start = m_braille_str.length();
++        int start = static_cast<int>(m_braille_str.size());
+         int end = start + len - 1;
+         bei.setPos(start, end);
+         m_items.push_back(bei);
+@@ -498,7 +569,7 @@ void BrailleEngravingItemList::insert(int pos, BrailleEngravingItem bei)
+         m_braille_str.append(bei.braille());
+     } else { // insert middle
+         std::vector<BrailleEngravingItem> lst;
+-        QString buff = "";
++        String buff = u"";
+ 
+         std::vector<BrailleEngravingItem>::iterator ptr;
+         int inc = 0;
+@@ -506,8 +577,8 @@ void BrailleEngravingItemList::insert(int pos, BrailleEngravingItem bei)
+             if (ptr->start() >= pos) {
+                 if (inc == 0) {
+                     if (bei.type() != BEIType::EndOfLine) {
+-                        inc = bei.braille().length();
+-                        int start = buff.length();
++                        inc = static_cast<int>(bei.braille().size());
++                        int start = static_cast<int>(buff.size());
+                         int end = start + inc - 1;
+                         bei.setPos(start, end);
+                     }
+@@ -535,42 +606,42 @@ bool BrailleEngravingItemList::isEmpty()
+     return m_braille_str.isEmpty();
+ }
+ 
+-void BrailleEngravingItemList::addEngravingItem(EngravingItem* el, const QString& braille)
++void BrailleEngravingItemList::addEngravingItem(EngravingItem* el, const String& braille)
+ {
+     //braille = braille.replace(QRegularExpression ("/\\/"), "\\\\");
+     //Manual doubling slashes '\' because Regex doesn't work. Don't know why.
+-    QString txt = QString();
+-    for (int i=0; i < braille.length(); i++) {
++    String txt = String();
++    for (size_t i=0; i < braille.size(); i++) {
+         if (braille.at(i) == '\\') {
+             txt.append(braille.at(i));
+         }
+         txt.append(braille.at(i));
+     }
+-    QString unitxt = QString::fromStdString(braille_long_translate(table_ascii_to_unicode.c_str(), txt.toStdString()));
++    String unitxt = String::fromStdString(braille_long_translate(table_ascii_to_unicode.c_str(), txt.toStdString()));
+ 
+     BrailleEngravingItem bei = BrailleEngravingItem(BEIType::EngravingItem, el, unitxt);
+-    bei.setExtra(el->typeName(), -1);
++    bei.setExtra(String::fromUtf8(el->typeName()), -1);
+     insert(MAX_LIVE_BRAILLE_LENGTH, bei);
+ }
+ 
+ void BrailleEngravingItemList::addLyricsItem(Lyrics* l)
+ {
+     std::string txt = l->plainText().toStdString();
+-    QString unitxt = QString::fromStdString(braille_long_translate(table_for_literature.c_str(), txt));
++    String unitxt = String::fromStdString(braille_long_translate(table_for_literature.c_str(), txt));
+ 
+     switch (l->syllabic()) {
+     case LyricsSyllabic::SINGLE:
+     case LyricsSyllabic::BEGIN:
+     {
+         if (!m_braille_str.isEmpty()) {
+-            m_braille_str.append(" ");
++            m_braille_str.append(u' ');
+         }
+     }
+     // fallthrough
+     case LyricsSyllabic::END:
+     case LyricsSyllabic::MIDDLE:
+     {
+-        BrailleEngravingItem bei = BrailleEngravingItem(BEIType::LyricItem, l, unitxt, QString::fromStdString(txt), -1);
++        BrailleEngravingItem bei = BrailleEngravingItem(BEIType::LyricItem, l, unitxt, String::fromStdString(txt), -1);
+         insert(MAX_LIVE_BRAILLE_LENGTH, bei);
+         break;
+     }
+@@ -617,177 +688,173 @@ void BrailleEngravingItemList::log()
+ 
+ TextToUEBBraille::TextToUEBBraille()
+ {
+-    textToBrailleASCII["a"] = 'a';
+-    textToBrailleASCII["b"] = 'b';
+-    textToBrailleASCII["c"] = 'c';
+-    textToBrailleASCII["d"] = 'd';
+-    textToBrailleASCII["e"] = 'e';
+-    textToBrailleASCII["f"] = 'f';
+-    textToBrailleASCII["g"] = 'g';
+-    textToBrailleASCII["h"] = 'h';
+-    textToBrailleASCII["i"] = 'i';
+-    textToBrailleASCII["j"] = 'j';
+-    textToBrailleASCII["k"] = 'k';
+-    textToBrailleASCII["l"] = 'l';
+-    textToBrailleASCII["m"] = 'm';
+-    textToBrailleASCII["n"] = 'n';
+-    textToBrailleASCII["o"] = 'o';
+-    textToBrailleASCII["p"] = 'p';
+-    textToBrailleASCII["q"] = 'q';
+-    textToBrailleASCII["r"] = 'r';
+-    textToBrailleASCII["s"] = 's';
+-    textToBrailleASCII["t"] = 't';
+-    textToBrailleASCII["u"] = 'u';
+-    textToBrailleASCII["v"] = 'v';
+-    textToBrailleASCII["w"] = 'w';
+-    textToBrailleASCII["x"] = 'x';
+-    textToBrailleASCII["y"] = 'y';
+-    textToBrailleASCII["z"] = 'z';
+-
+-    textToBrailleASCII["A"] = 'a';
+-    textToBrailleASCII["B"] = 'b';
+-    textToBrailleASCII["C"] = 'c';
+-    textToBrailleASCII["D"] = 'd';
+-    textToBrailleASCII["E"] = 'e';
+-    textToBrailleASCII["F"] = 'f';
+-    textToBrailleASCII["G"] = 'g';
+-    textToBrailleASCII["H"] = 'h';
+-    textToBrailleASCII["I"] = 'i';
+-    textToBrailleASCII["J"] = 'j';
+-    textToBrailleASCII["K"] = 'k';
+-    textToBrailleASCII["L"] = 'l';
+-    textToBrailleASCII["M"] = 'm';
+-    textToBrailleASCII["N"] = 'n';
+-    textToBrailleASCII["O"] = 'o';
+-    textToBrailleASCII["P"] = 'p';
+-    textToBrailleASCII["Q"] = 'q';
+-    textToBrailleASCII["R"] = 'r';
+-    textToBrailleASCII["S"] = 's';
+-    textToBrailleASCII["T"] = 't';
+-    textToBrailleASCII["U"] = 'u';
+-    textToBrailleASCII["V"] = 'v';
+-    textToBrailleASCII["W"] = 'w';
+-    textToBrailleASCII["X"] = 'x';
+-    textToBrailleASCII["Y"] = 'y';
+-    textToBrailleASCII["Z"] = 'z';
+-
+-    textToBrailleASCII["1"] = 'a';
+-    textToBrailleASCII["2"] = 'b';
+-    textToBrailleASCII["3"] = 'c';
+-    textToBrailleASCII["4"] = 'd';
+-    textToBrailleASCII["5"] = 'e';
+-    textToBrailleASCII["6"] = 'f';
+-    textToBrailleASCII["7"] = 'g';
+-    textToBrailleASCII["8"] = 'h';
+-    textToBrailleASCII["9"] = 'i';
+-    textToBrailleASCII["0"] = 'j';
+-
+-    textToBrailleASCII[" "] = ' ';
+-    textToBrailleASCII[","] = '1';
+-    textToBrailleASCII[";"] = '2';
+-    textToBrailleASCII[":"] = '3';
+-    textToBrailleASCII["."] = '4';
+-    textToBrailleASCII["!"] = '6';
+-    textToBrailleASCII["("] = '7';
+-    textToBrailleASCII[")"] = '7';
+-    textToBrailleASCII["?"] = '8';
+-    textToBrailleASCII["="] = "\"7";
+-    textToBrailleASCII["\n"] = '\n';
+-    textToBrailleASCII["©"] = "~c";
+-    textToBrailleASCII["-"] = "-";
+-    textToBrailleASCII["*"] = "99";
++    textToBrailleASCII[u"a"] = String(u'a');
++    textToBrailleASCII[u"b"] = String(u'b');
++    textToBrailleASCII[u"c"] = String(u'c');
++    textToBrailleASCII[u"d"] = String(u'd');
++    textToBrailleASCII[u"e"] = String(u'e');
++    textToBrailleASCII[u"f"] = String(u'f');
++    textToBrailleASCII[u"g"] = String(u'g');
++    textToBrailleASCII[u"h"] = String(u'h');
++    textToBrailleASCII[u"i"] = String(u'i');
++    textToBrailleASCII[u"j"] = String(u'j');
++    textToBrailleASCII[u"k"] = String(u'k');
++    textToBrailleASCII[u"l"] = String(u'l');
++    textToBrailleASCII[u"m"] = String(u'm');
++    textToBrailleASCII[u"n"] = String(u'n');
++    textToBrailleASCII[u"o"] = String(u'o');
++    textToBrailleASCII[u"p"] = String(u'p');
++    textToBrailleASCII[u"q"] = String(u'q');
++    textToBrailleASCII[u"r"] = String(u'r');
++    textToBrailleASCII[u"s"] = String(u's');
++    textToBrailleASCII[u"t"] = String(u't');
++    textToBrailleASCII[u"u"] = String(u'u');
++    textToBrailleASCII[u"v"] = String(u'v');
++    textToBrailleASCII[u"w"] = String(u'w');
++    textToBrailleASCII[u"x"] = String(u'x');
++    textToBrailleASCII[u"y"] = String(u'y');
++    textToBrailleASCII[u"z"] = String(u'z');
++
++    textToBrailleASCII[u"A"] = String(u'a');
++    textToBrailleASCII[u"B"] = String(u'b');
++    textToBrailleASCII[u"C"] = String(u'c');
++    textToBrailleASCII[u"D"] = String(u'd');
++    textToBrailleASCII[u"E"] = String(u'e');
++    textToBrailleASCII[u"F"] = String(u'f');
++    textToBrailleASCII[u"G"] = String(u'g');
++    textToBrailleASCII[u"H"] = String(u'h');
++    textToBrailleASCII[u"I"] = String(u'i');
++    textToBrailleASCII[u"J"] = String(u'j');
++    textToBrailleASCII[u"K"] = String(u'k');
++    textToBrailleASCII[u"L"] = String(u'l');
++    textToBrailleASCII[u"M"] = String(u'm');
++    textToBrailleASCII[u"N"] = String(u'n');
++    textToBrailleASCII[u"O"] = String(u'o');
++    textToBrailleASCII[u"P"] = String(u'p');
++    textToBrailleASCII[u"Q"] = String(u'q');
++    textToBrailleASCII[u"R"] = String(u'r');
++    textToBrailleASCII[u"S"] = String(u's');
++    textToBrailleASCII[u"T"] = String(u't');
++    textToBrailleASCII[u"U"] = String(u'u');
++    textToBrailleASCII[u"V"] = String(u'v');
++    textToBrailleASCII[u"W"] = String(u'w');
++    textToBrailleASCII[u"X"] = String(u'x');
++    textToBrailleASCII[u"Y"] = String(u'y');
++    textToBrailleASCII[u"Z"] = String(u'z');
++
++    textToBrailleASCII[u"1"] = String(u'a');
++    textToBrailleASCII[u"2"] = String(u'b');
++    textToBrailleASCII[u"3"] = String(u'c');
++    textToBrailleASCII[u"4"] = String(u'd');
++    textToBrailleASCII[u"5"] = String(u'e');
++    textToBrailleASCII[u"6"] = String(u'f');
++    textToBrailleASCII[u"7"] = String(u'g');
++    textToBrailleASCII[u"8"] = String(u'h');
++    textToBrailleASCII[u"9"] = String(u'i');
++    textToBrailleASCII[u"0"] = String(u'j');
++
++    textToBrailleASCII[u" "] = String(u' ');
++    textToBrailleASCII[u","] = String(u'1');
++    textToBrailleASCII[u";"] = String(u'2');
++    textToBrailleASCII[u":"] = String(u'3');
++    textToBrailleASCII[u"."] = String(u'4');
++    textToBrailleASCII[u"!"] = String(u'6');
++    textToBrailleASCII[u"("] = String(u'7');
++    textToBrailleASCII[u")"] = String(u'7');
++    textToBrailleASCII[u"?"] = String(u'8');
++    textToBrailleASCII[u"="] = String(u"\"7");
++    textToBrailleASCII[u"\n"] = String(u'\n');
++    textToBrailleASCII[u"©"] = String(u"~c");
++    textToBrailleASCII[u"-"] = String(u"-");
++    textToBrailleASCII[u"*"] = String(u"99");
+ 
+     // Appendix B: Foreign language signs. Page 31.
+     // https://www.ukaaf.org/wp-content/uploads/B017-Braille-Music-and-Unified-English-Braille.pdf
+-    textToBrailleASCII["ç"] = "&";
+-    textToBrailleASCII["é"] = "=";
+-    textToBrailleASCII["à"] = "(";
+-    textToBrailleASCII["è"] = "!";
+-    textToBrailleASCII["ù"] = ")";
+-    textToBrailleASCII["â"] = "*";
+-    textToBrailleASCII["ê"] = "<";
+-    textToBrailleASCII["î"] = "%";
+-    textToBrailleASCII["ô"] = "?";
+-    textToBrailleASCII["û"] = ":";
+-    textToBrailleASCII["ë"] = "$";
+-    textToBrailleASCII["ï"] = "]";
+-    textToBrailleASCII["ü"] = "\\";
+-    textToBrailleASCII["œ"] = "[";
+-    textToBrailleASCII["ß"] = "!";
+-    textToBrailleASCII["ö"] = "[";
+-    textToBrailleASCII["ä"] = ">";
+-    textToBrailleASCII["ì"] = "/";
+-    textToBrailleASCII["ò"] = "+";
+-    textToBrailleASCII["á"] = "(";
+-    textToBrailleASCII["ú"] = ")";
+-    textToBrailleASCII["ñ"] = "]";
+-    textToBrailleASCII["í"] = "/";
+-    textToBrailleASCII["ó"] = "+";
++    textToBrailleASCII[u"ç"] = String(u"&");
++    textToBrailleASCII[u"é"] = String(u"=");
++    textToBrailleASCII[u"à"] = String(u"(");
++    textToBrailleASCII[u"è"] = String(u"!");
++    textToBrailleASCII[u"ù"] = String(u")");
++    textToBrailleASCII[u"â"] = String(u"*");
++    textToBrailleASCII[u"ê"] = String(u"<");
++    textToBrailleASCII[u"î"] = String(u"%");
++    textToBrailleASCII[u"ô"] = String(u"?");
++    textToBrailleASCII[u"û"] = String(u":");
++    textToBrailleASCII[u"ë"] = String(u"$");
++    textToBrailleASCII[u"ï"] = String(u"]");
++    textToBrailleASCII[u"ü"] = String(u"\\");
++    textToBrailleASCII[u"œ"] = String(u"[");
++    textToBrailleASCII[u"ß"] = String(u"!");
++    textToBrailleASCII[u"ö"] = String(u"[");
++    textToBrailleASCII[u"ä"] = String(u">");
++    textToBrailleASCII[u"ì"] = String(u"/");
++    textToBrailleASCII[u"ò"] = String(u"+");
++    textToBrailleASCII[u"á"] = String(u"(");
++    textToBrailleASCII[u"ú"] = String(u")");
++    textToBrailleASCII[u"ñ"] = String(u"]");
++    textToBrailleASCII[u"í"] = String(u"/");
++    textToBrailleASCII[u"ó"] = String(u"+");
+ 
+     // dynamics symbols
+-    textToBrailleASCII[QChar(0xE520)] = "p";
+-    textToBrailleASCII[QChar(0xE521)] = "m";
+-    textToBrailleASCII[QChar(0xE522)] = "f";
+-    textToBrailleASCII[QChar(0xE523)] = "r";
+-    textToBrailleASCII[QChar(0xE524)] = "s";
+-    textToBrailleASCII[QChar(0xE525)] = "z";
+-    textToBrailleASCII[QChar(0xE526)] = "n";
++    textToBrailleASCII[Char(0xE520)] = String(u"p");
++    textToBrailleASCII[Char(0xE521)] = String(u"m");
++    textToBrailleASCII[Char(0xE522)] = String(u"f");
++    textToBrailleASCII[Char(0xE523)] = String(u"r");
++    textToBrailleASCII[Char(0xE524)] = String(u"s");
++    textToBrailleASCII[Char(0xE525)] = String(u"z");
++    textToBrailleASCII[Char(0xE526)] = String(u"n");
+ }
+ 
+-QString TextToUEBBraille::braille(QChar c)
++String TextToUEBBraille::braille(Char c)
+ {
+-    if (textToBrailleASCII[c] != nullptr) {
+-        return QString(textToBrailleASCII[c]);
++    if (!textToBrailleASCII[c].isEmpty()) {
++        return String(textToBrailleASCII[c]);
+     }
+-    return QString(c);
++    return String(c);
+ }
+ 
+-QString TextToUEBBraille::braille(const QString& text)
++String TextToUEBBraille::braille(const String& text)
+ {
+-    QString buffer, t, p;
+-    QTextStream rez(&buffer), tmp(&t);
+-    QChar prev;
++    String rez, t, p;
++    Char prev;
+ 
+-    for (QChar c : text) {
+-        if (prev.isNumber() && c.isLetter()) {
+-            rez << ASCII_END_OF_NUMBER;
++    for (size_t i = 0; i < text.size(); ++i) {
++        const Char c = text.at(i);
++        if (isNumber(prev) && isLetter(c)) {
++            rez += ASCII_END_OF_NUMBER;
+         }
+ 
+-        if (prev.isLetter() && prev.isUpper() && (!c.isLetter() || (c.isLetter() && c.isLower()))) {
+-            tmp.flush();
+-            rez << p << t;
++        if (isLetter(prev) && isUpper(prev) && (!isLetter(c) || (isLetter(c) && isLower(c)))) {
++            rez += p + t;
+             t.clear();
+             p.clear();
+         }
+ 
+-        if (c.isLetter()) {
+-            if (c.isUpper()) {
+-                if (prev.isUpper()) {
++        if (isLetter(c)) {
++            if (isUpper(c)) {
++                if (isUpper(prev)) {
+                     p = ASCII_PREFIX_CAPITAL_WORD;
+                 } else {
+                     p = ASCII_PREFIX_CAPITAL_LETTER;
+                 }
+-                tmp << braille(c);
++                t += braille(c);
+             } else {
+-                rez << braille(c);
++                rez += braille(c);
+             }
+-        } else if (c.isNumber()) {
+-            if (!prev.isNumber()) {
+-                rez << ASCII_PREFIX_NUMBER;
++        } else if (isNumber(c)) {
++            if (!isNumber(prev)) {
++                rez += ASCII_PREFIX_NUMBER;
+             }
+-            rez << braille(c);
++            rez += braille(c);
+         } else {
+-            rez << braille(c);
++            rez += braille(c);
+         }
+         prev = c;
+     }
+ 
+-    tmp.flush();
+-    rez << p << t;
+-    t.clear();
+-    p.clear();
++    rez += p + t;
+ 
+-    return rez.readAll();
++    return rez;
+ }
+ 
+ Braille::Braille(Score* s)
+@@ -800,14 +867,14 @@ Braille::Braille(Score* s)
+     }
+ }
+ 
+-bool Braille::write(QIODevice& device)
++bool Braille::write(muse::io::IODevice& device)
+ {
+     credits(device);
+     instruments(device);
+     size_t nrStaves = m_score->staves().size();
+-    std::vector<QString> measureBraille(nrStaves);
+-    std::vector<QString> line(nrStaves + 1);
+-    std::vector<QString> lyrics(nrStaves + 1);
++    std::vector<String> measureBraille(nrStaves);
++    std::vector<String> line(nrStaves + 1);
++    std::vector<String> lyrics(nrStaves + 1);
+     int currentLineLength = 0;
+     int currentMeasureMaxLength = 0;
+     bool measureAboveMax = false;
+@@ -822,11 +889,11 @@ bool Braille::write(QIODevice& device)
+         // we write the measure number
+         if (currentLineLength == 0) {
+             TextToUEBBraille textToBraille;
+-            QString measureNumber = textToBraille.braille(QString::number(m->no() + 1)).remove(0, 1) + " ";
+-            int measureNumberLen = measureNumber.size();
++            String measureNumber = textToBraille.braille(String::number(m->no() + 1)).remove(0, 1) + u" ";
++            int measureNumberLen = static_cast<int>(measureNumber.size());
+             line[0] += measureNumber;
+             for (size_t i = 1; i < nrStaves; i++) {
+-                line[i] += QString("").leftJustified(measureNumberLen);
++                line[i] += leftJustified(String(), measureNumberLen);
+             }
+             currentLineLength += measureNumberLen;
+         }
+@@ -838,10 +905,10 @@ bool Braille::write(QIODevice& device)
+         for (size_t i = 0; i < nrStaves; ++i) {
+             BRAILLE_TRACE() << "Measure " << mb->no() + 1 << " Staff " << i;
+ 
+-            measureBraille[i] = brailleMeasure(m, static_cast<int>(i)).toUtf8();
++            measureBraille[i] = brailleMeasure(m, static_cast<int>(i));
+ 
+-            if (measureBraille[i].size() > currentMeasureMaxLength) {
+-                currentMeasureMaxLength = measureBraille[i].size();
++            if (static_cast<int>(measureBraille[i].size()) > currentMeasureMaxLength) {
++                currentMeasureMaxLength = static_cast<int>(measureBraille[i].size());
+             }
+         }
+ 
+@@ -850,12 +917,10 @@ bool Braille::write(QIODevice& device)
+         // by itself is larger than the MAX_CHARS_PER_LINE. The measure will
+         // have to be split on multiple lines based on specific rules
+         if ((currentMeasureMaxLength + currentLineLength > MAX_CHARS_PER_LINE) && !measureAboveMax) {
+-            QTextStream out(&device);
+             for (size_t i = 0; i < nrStaves; ++i) {
+-                out << line[i].toUtf8() << Qt::endl;
+-                line[i] = QString();
++                writeLine(device, line[i]);
++                line[i] = String();
+             }
+-            out.flush();
+             currentLineLength = 0;
+             // We need to re-render the current measure
+             // as it will be on a new line.
+@@ -871,18 +936,17 @@ bool Braille::write(QIODevice& device)
+ 
+         currentLineLength += currentMeasureMaxLength;
+         for (size_t i = 0; i < nrStaves; ++i) {
+-            line[i] += measureBraille[i].leftJustified(currentMeasureMaxLength);
+-            measureBraille[i] = QString();
++            line[i] += leftJustified(measureBraille[i], currentMeasureMaxLength);
++            measureBraille[i] = String();
+         }
+ 
+         if (measureAboveMax || m->sectionBreak()) {
+-            QTextStream out(&device);
+             for (size_t i = 0; i < nrStaves; ++i) {
+-                out << line[i].toUtf8() << Qt::endl;
++                writeLine(device, line[i]);
+                 if (!lyrics[i].isEmpty()) {
+-                    out << lyrics[i].toUtf8() << Qt::endl;
++                    writeLine(device, lyrics[i]);
+                 }
+-                line[i] = lyrics[i] = QString();
++                line[i] = lyrics[i] = String();
+             }
+             currentLineLength = 0;
+             // 3.2.1. Page 53. Music Braille Code 2015.
+@@ -890,19 +954,16 @@ bool Braille::write(QIODevice& device)
+             resetOctaves();
+             measureAboveMax = false;
+             if (m->sectionBreak()) {
+-                out << Qt::endl;
++                writeLine(device, String());
+             }
+-            out.flush();
+         }
+     }
+ 
+     // Write the last measures
+-    QTextStream out(&device);
+     for (size_t i = 0; i < nrStaves; ++i) {
+-        out << line[i].toUtf8() << Qt::endl;
+-        line[i] = QString();
++        writeLine(device, line[i]);
++        line[i] = String();
+     }
+-    out.flush();
+ 
+     return true;
+ }
+@@ -949,9 +1010,8 @@ void Braille::resetOctaves()
+     }
+ }
+ 
+-void Braille::credits(QIODevice& device)
++void Braille::credits(muse::io::IODevice& device)
+ {
+-    QTextStream out(&device);
+     // find the vboxes in every page and write their elements as credit-words
+     for (const auto page : m_score->pages()) {
+         for (const auto system : page->systems()) {
+@@ -960,7 +1020,7 @@ void Braille::credits(QIODevice& device)
+                     for (const EngravingItem* element : mb->el()) {
+                         if (element->isText()) {
+                             const Text* text = toText(element);
+-                            out << TextToUEBBraille().braille(text->plainText()).toUtf8() << Qt::endl;
++                            writeLine(device, TextToUEBBraille().braille(text->plainText()));
+                         }
+                     }
+                 }
+@@ -968,31 +1028,27 @@ void Braille::credits(QIODevice& device)
+         }
+     }
+ 
+-    QStringList creators;
+     // the creator types commonly found in MusicXML
+-    creators << "arranger" << "composer" << "lyricist" << "poet" << "translator";
+-    for (const QString& type : creators) {
+-        QString creator = m_score->metaTag(type);
++    const StringList creators = { u"arranger", u"composer", u"lyricist", u"poet", u"translator" };
++    for (const String& type : creators) {
++        String creator = m_score->metaTag(type);
+         if (!creator.isEmpty()) {
+-            out << TextToUEBBraille().braille(QString("%1 %2").arg(type).arg(creator)).toUtf8() << Qt::endl;
++            writeLine(device, TextToUEBBraille().braille(type + u" " + creator));
+         }
+     }
+     if (!m_score->metaTag(u"copyright").isEmpty()) {
+-        out << TextToUEBBraille().braille(QString("© %2").arg(m_score->metaTag(u"copyright"))).toUtf8() << Qt::endl;
++        writeLine(device, TextToUEBBraille().braille(u"© " + m_score->metaTag(u"copyright")));
+     }
+-    out << Qt::endl;
+-    out.flush();
++    writeLine(device, String());
+ }
+ 
+-void Braille::instruments(QIODevice& device)
++void Braille::instruments(muse::io::IODevice& device)
+ {
+     //Print staff number to instrument mapping.
+-    QTextStream out(&device);
+     for (size_t i = 0; i < m_score->staves().size(); ++i) {
+-        out << TextToUEBBraille().braille(QString("%1 %2").arg(i + 1).arg(m_score->staves()[i]->part()->instrumentName())) << Qt::endl;
++        writeLine(device, TextToUEBBraille().braille(String::number(i + 1) + u" " + m_score->staves()[i]->part()->instrumentName()));
+     }
+-    out << Qt::endl;
+-    out.flush();
++    writeLine(device, String());
+ }
+ 
+ int Braille::computeInterval(Note* note1, Note* note2, bool ignoreOctave)
+@@ -1000,11 +1056,11 @@ int Braille::computeInterval(Note* note1, Note* note2, bool ignoreOctave)
+     // TODO is it possible to not have pitch?
+     // if yes, then this algorithm will fail in that case
+ 
+-    QList<QString> initNotes;
++    std::vector<String> initNotes;
+     if (note1->epitch() < note2->epitch()) {
+-        initNotes << "A" << "B" << "C" << "D" << "E" << "F" << "G";
++        initNotes = { u"A", u"B", u"C", u"D", u"E", u"F", u"G" };
+     } else {
+-        initNotes << "G" << "F" << "E" << "D" << "C" << "B" << "A";
++        initNotes = { u"G", u"F", u"E", u"D", u"C", u"B", u"A" };
+     }
+ 
+     String note1PitchName;
+@@ -1013,16 +1069,16 @@ int Braille::computeInterval(Note* note1, Note* note2, bool ignoreOctave)
+     tpc2name(note1->tpc(), NoteSpellingType::STANDARD, NoteCaseType::UPPER, note1PitchName, accidental);
+     tpc2name(note2->tpc(), NoteSpellingType::STANDARD, NoteCaseType::UPPER, note2PitchName, accidental);
+ 
+-    QList<QString> notes;
+-    int rootNodeIdx = initNotes.indexOf(note1PitchName);
+-    for (int i = rootNodeIdx; i < initNotes.size(); i++) {
+-        notes << initNotes.at(i);
++    std::vector<String> notes;
++    int rootNodeIdx = static_cast<int>(muse::indexOf(initNotes, note1PitchName));
++    for (int i = rootNodeIdx; i < static_cast<int>(initNotes.size()); i++) {
++        notes.push_back(initNotes.at(i));
+     }
+     for (int i = 0; i < rootNodeIdx; i++) {
+-        notes << initNotes.at(i);
++        notes.push_back(initNotes.at(i));
+     }
+ 
+-    int interval = notes.indexOf(note2PitchName) + 1;
++    int interval = static_cast<int>(muse::indexOf(notes, note2PitchName)) + 1;
+     if (!ignoreOctave && std::abs(note1->epitch() - note2->epitch()) >= 12) {
+         interval += (std::abs(note1->epitch() - note2->epitch()) / 12) * 8 - 1;
+     }
+@@ -1383,7 +1439,7 @@ void Braille::brailleMeasureItems(BrailleEngravingItemList* beiz, Measure* measu
+ */
+             resetOctave(staffCount);
+ 
+-            QString in_accord = QString::fromStdString(translate2Braille(Braille_FullMeasureAccord.code));
++            String in_accord = String::fromStdString(translate2Braille(Braille_FullMeasureAccord.code));
+             BrailleEngravingItem bei = BrailleEngravingItem(BEIType::VoiceInAccord, NULL, in_accord);
+             beiz->insert(MAX_LIVE_BRAILLE_LENGTH, bei);
+ 
+@@ -1460,7 +1516,7 @@ void Braille::brailleMeasureLyrics(BrailleEngravingItemList* beiz, Measure* meas
+         if (lyrics[i].isEmpty()) {
+             lyrics[i].clear();
+         } else {
+-            QString braille = QString::fromStdString(translate2Braille(Braille_LyricLineIndicator.code));
++            String braille = String::fromStdString(translate2Braille(Braille_LyricLineIndicator.code));
+             BrailleEngravingItem bei = BrailleEngravingItem(BEIType::LineIndicator, NULL, braille);
+             lyrics[i].insert(0, bei);
+             beiz->join(&lyrics[i], true, false);
+@@ -1468,10 +1524,10 @@ void Braille::brailleMeasureLyrics(BrailleEngravingItemList* beiz, Measure* meas
+     }
+ }
+ 
+-QString Braille::brailleAccidentalType(AccidentalType accidental)
++String Braille::brailleAccidentalType(AccidentalType accidental)
+ {
+     switch (accidental) {
+-    case AccidentalType::NONE:               return QString();
++    case AccidentalType::NONE:               return String();
+     case AccidentalType::FLAT:               return BRAILLE_ACC_FLAT;
+     case AccidentalType::NATURAL:            return BRAILLE_ACC_NATURAL;
+     case AccidentalType::SHARP:              return BRAILLE_ACC_SHARP;
+@@ -1502,17 +1558,17 @@ QString Braille::brailleAccidentalType(AccidentalType accidental)
+     default:
+         break;
+     }
+-    return QString();
++    return String();
+ }
+ 
+-QString Braille::brailleArpeggio(Arpeggio* arpeggio)
++String Braille::brailleArpeggio(Arpeggio* arpeggio)
+ {
+     if (!arpeggio) {
+-        return QString();
++        return String();
+     }
+ 
+     // Table 22. Page 17. Music Braille Code 2015.
+-    QString result = QString();
++    String result = String();
+     // fix me - this is a simple heuristic. can we do better?
+     if (arpeggio->ldata()->arpeggioHeight > 200) {
+         result += BRAILLE_ARPEGGIO_MULTISTAVES;
+@@ -1533,7 +1589,7 @@ QString Braille::brailleArpeggio(Arpeggio* arpeggio)
+     return result;
+ }
+ 
+-QString Braille::brailleArticulation(Articulation* artic)
++String Braille::brailleArticulation(Articulation* artic)
+ {
+     switch (artic->symId()) {
+     case SymId::articAccentAbove:
+@@ -1569,25 +1625,25 @@ QString Braille::brailleArticulation(Articulation* artic)
+         return BRAILLE_ARTIC_MARCATO + BRAILLE_ARTIC_TENUTO;       //extrapolated
+     case SymId::articStressAbove:
+     case SymId::articStressBelow:
+-        return QString();     //TODO
++        return String();     //TODO
+     case SymId::articTenutoAccentAbove:
+     case SymId::articTenutoAccentBelow:
+         return BRAILLE_ARTIC_TENUTO + BRAILLE_ARTIC_ACCENT;     //extrapolated
+     case SymId::articUnstressAbove:
+     case SymId::articUnstressBelow:
+-        return QString();     //TODO
++        return String();     //TODO
+     case SymId::articSoftAccentAbove:
+     case SymId::articSoftAccentBelow:
+-        return QString();     //TODO
++        return String();     //TODO
+     case SymId::articSoftAccentStaccatoAbove:
+     case SymId::articSoftAccentStaccatoBelow:
+-        return QString();     //TODO
++        return String();     //TODO
+     case SymId::articSoftAccentTenutoAbove:
+     case SymId::articSoftAccentTenutoBelow:
+-        return QString();     //TODO
++        return String();     //TODO
+     case SymId::articSoftAccentTenutoStaccatoAbove:
+     case SymId::articSoftAccentTenutoStaccatoBelow:
+-        return QString();     //TODO
++        return String();     //TODO
+     case SymId::guitarFadeIn:
+         return BRAILLE_ARTIC_REVERSED_ACCENT;     // not sure
+     case SymId::guitarFadeOut:
+@@ -1635,13 +1691,13 @@ QString Braille::brailleArticulation(Articulation* artic)
+     default:
+         break;
+     }
+-    return QString();
++    return String();
+ }
+ 
+-QString Braille::brailleBarline(BarLine* barline)
++String Braille::brailleBarline(BarLine* barline)
+ {
+     if (!barline) {
+-        return QString();
++        return String();
+     }
+ 
+     if (barline->measure()->system()
+@@ -1650,12 +1706,12 @@ QString Braille::brailleBarline(BarLine* barline)
+         && barline->barLineType() == BarLineType::NORMAL) {
+         // This is the barline at the beginning of the system
+         // We don't need to render it
+-        return QString();
++        return String();
+     }
+ 
+     bool spaceAfter = false;
+     bool spaceBefore = false;
+-    QString barlineBraille = QString();
++    String barlineBraille = String();
+ 
+     switch (barline->barLineType()) {
+     // Table 1. Page 2.  Music Braille Code 2015
+@@ -1694,7 +1750,7 @@ QString Braille::brailleBarline(BarLine* barline)
+         break;
+     //This sign was not present in the book. Extrapolated from the above two signs
+     case BarLineType::END_START_REPEAT:
+-        barlineBraille = BRAILLE_BARLINE_START_REPEAT + " " + BRAILLE_BARLINE_END_REPEAT;
++        barlineBraille = BRAILLE_BARLINE_START_REPEAT + u" " + BRAILLE_BARLINE_END_REPEAT;
+         break;
+     case BarLineType::REVERSE_END:
+     //case BarLineType::REVERSE_FINALE: // duplicate of the above, alternative name
+@@ -1703,7 +1759,7 @@ QString Braille::brailleBarline(BarLine* barline)
+         break; // ToDo ?!
+     }
+ 
+-    QString fermataBraille = QString();
++    String fermataBraille = String();
+     for (EngravingItem* el : barline->segment()->annotations()) {
+         if (el->isFermata()) {
+             fermataBraille = brailleFermata(toFermata(el));
+@@ -1717,8 +1773,8 @@ QString Braille::brailleBarline(BarLine* barline)
+         spaceAfter = true;
+     }
+ 
+-    QString musicalHypenBrailleBefore = QString();
+-    QString musicalHypenBrailleAfter = QString();
++    String musicalHypenBrailleBefore = String();
++    String musicalHypenBrailleAfter = String();
+ 
+     // 1.10.1. Page 43. Music Braille Code 2015.
+     if ((barline->barLineType() == BarLineType::BROKEN || barline->barLineType() == BarLineType::DOTTED)
+@@ -1741,17 +1797,17 @@ QString Braille::brailleBarline(BarLine* barline)
+ 
+     return
+         musicalHypenBrailleBefore
+-        + (spaceBefore ? " " : "")
++        + String(spaceBefore ? u" " : u"")
+         + barlineBraille
+         + fermataBraille
+-        + (spaceAfter ? " " : "")
++        + String(spaceAfter ? u" " : u"")
+         + musicalHypenBrailleAfter;
+ }
+ 
+-QString Braille::brailleBreath(Breath* breath)
++String Braille::brailleBreath(Breath* breath)
+ {
+     if (!breath) {
+-        return QString();
++        return String();
+     }
+ 
+     if (breath->isCaesura()) {
+@@ -1761,24 +1817,24 @@ QString Braille::brailleBreath(Breath* breath)
+     }
+ }
+ 
+-QString Braille::brailleChord(Chord* chord)
++String Braille::brailleChord(Chord* chord)
+ {
+     // 9.3 Interval Doubling and 9.5 Moving notes methods are not implemented as they are optional methods
+ 
+     if (!chord || chord->notes().empty()) {
+-        return QString();
++        return String();
+     }
+ 
+-    QString graceNoteMarking = brailleGraceNoteMarking(chord);
+-    QString graceNotesBefore = QString();
++    String graceNoteMarking = brailleGraceNoteMarking(chord);
++    String graceNotesBefore = String();
+     for (Chord* graceChord : chord->graceNotesBefore()) {
+         graceNotesBefore += brailleChord(graceChord);
+     }
+ 
+-    QString tupletBraille = brailleTuplet(chord->tuplet(), chord);
++    String tupletBraille = brailleTuplet(chord->tuplet(), chord);
+ 
+     std::vector<Hairpin*> chordHairpins = hairpins(chord);
+-    QString hairpinBrailleBefore = brailleHairpinBefore(chord, chordHairpins);
++    String hairpinBrailleBefore = brailleHairpinBefore(chord, chordHairpins);
+ 
+     // 9.2. Direction of Intervals (in Chords). Page 75. Music Braille Code 2015
+     // In Treble, Soprano, Alto clefs: Write the highest note, then give remaining notes as intervals downward.
+@@ -1796,44 +1852,44 @@ QString Braille::brailleChord(Chord* chord)
+     }
+ 
+     Note* rootNote = notes.front();
+-    QString rootNoteBraille = brailleChordRootNote(chord, rootNote);
++    String rootNoteBraille = brailleChordRootNote(chord, rootNote);
+ 
+-    QString intervals = QString();
++    String intervals = String();
+     for (auto it = notes.begin() + 1; it != notes.end(); ++it) {
+         intervals += brailleChordInterval(rootNote, notes, *it);
+     }
+ 
+-    QString graceNotesAfter = QString();
++    String graceNotesAfter = String();
+     for (Chord* graceChord : chord->graceNotesAfter()) {
+         graceNotesAfter  += brailleChord(graceChord);
+     }
+ 
+-    QString chordTieBraille = brailleTie(chord);
++    String chordTieBraille = brailleTie(chord);
+ 
+-    QString fermata = QString();
++    String fermata = String();
+     for (EngravingItem* el : chord->segment()->annotations()) {
+         if (el->isFermata()) {
+             fermata = brailleFermata(toFermata(el));
+         }
+     }
+ 
+-    QString articulationsBraille = QString();
++    String articulationsBraille = String();
+     for (Articulation* artic : chord->articulations()) {
+         articulationsBraille += brailleArticulation(artic);
+     }
+ 
+     std::vector<Slur*> chordSlurs = slurs(chord);
+-    QString slurBrailleBefore = brailleSlurBefore(chord, chordSlurs);
+-    QString slurBrailleAfter  = brailleSlurAfter(chord, chordSlurs);
++    String slurBrailleBefore = brailleSlurBefore(chord, chordSlurs);
++    String slurBrailleAfter  = brailleSlurAfter(chord, chordSlurs);
+ 
+-    QString hairpinBrailleAfter = brailleHairpinAfter(chord, chordHairpins);
++    String hairpinBrailleAfter = brailleHairpinAfter(chord, chordHairpins);
+ 
+-    QString arpeggio = brailleArpeggio(chord->arpeggio());
+-    QString tremoloBraille = brailleTremolo(chord);
+-    QString glissandoLastNoteBraille = brailleGlissando(notes.back());
++    String arpeggio = brailleArpeggio(chord->arpeggio());
++    String tremoloBraille = brailleTremolo(chord);
++    String glissandoLastNoteBraille = brailleGlissando(notes.back());
+ 
+     // In Braille the order of elements is clearly defined
+-    QString result = QString();
++    String result = String();
+     result += hairpinBrailleBefore;
+     result += graceNotesBefore;
+     result += graceNoteMarking;
+@@ -1863,14 +1919,14 @@ QString Braille::brailleChord(Chord* chord)
+ //    note:  The note for which we are currently representing the braille interval
+ //    return the braille interval representation in the chord
+ //-----------------------------------------------------------------------------------
+-QString Braille::brailleChordInterval(Note* rootNote, const std::vector<Note*>& notes, Note* note)
++String Braille::brailleChordInterval(Note* rootNote, const std::vector<Note*>& notes, Note* note)
+ {
+     if (!rootNote || !note || notes.size() < 2) {
+-        return QString();
++        return String();
+     }
+ 
+     int interval = computeInterval(rootNote, note, true);
+-    QString intervalBraille;
++    String intervalBraille;
+     //Table 9. Intervals. Page 7. Music Braille Code 2015
+     switch (interval) {
+     case 1: intervalBraille = BRAILLE_OCTAVE;
+@@ -1888,8 +1944,8 @@ QString Braille::brailleChordInterval(Note* rootNote, const std::vector<Note*>&
+     case 7: intervalBraille = BRAILLE_SEVENTH;
+         break;
+     }
+-    QString noteOctaveBraille = QString();
+-    QString noteAccidentalBraille = QString();
++    String noteOctaveBraille = String();
++    String noteAccidentalBraille = String();
+     if (note->accidental() != nullptr) {
+         noteAccidentalBraille = brailleAccidentalType(note->accidental()->accidentalType());
+     }
+@@ -1915,9 +1971,9 @@ QString Braille::brailleChordInterval(Note* rootNote, const std::vector<Note*>&
+         noteOctaveBraille = brailleOctave(note->octave());
+     }
+ 
+-    QString noteTieBraille = brailleTie(note);
++    String noteTieBraille = brailleTie(note);
+ 
+-    QString fingeringAfterBraille = QString();
++    String fingeringAfterBraille = String();
+     for (EngravingItem* el : rootNote->el()) {
+         if (el->isFingering()) {
+             fingeringAfterBraille += brailleFingeringAfter(toFingering(el));
+@@ -1932,13 +1988,13 @@ QString Braille::brailleChordInterval(Note* rootNote, const std::vector<Note*>&
+         + noteTieBraille;
+ }
+ 
+-QString Braille::brailleChordRootNote(Chord* chord, Note* rootNote)
++String Braille::brailleChordRootNote(Chord* chord, Note* rootNote)
+ {
+     String pitchName;
+     String accidental; //TODO, do we need this for anything?
+     String octaveBraille;
+     tpc2name(rootNote->tpc(), NoteSpellingType::STANDARD, NoteCaseType::UPPER, pitchName, accidental);
+-    QString noteBraille = brailleNote(pitchName, chord->durationType().type(), chord->dots());
++    String noteBraille = brailleNote(pitchName, chord->durationType().type(), chord->dots());
+ 
+     int octave = rootNote->octave();
+     // 3.2.1. Page 53. Music Braille Code 2015.
+@@ -1958,14 +2014,14 @@ QString Braille::brailleChordRootNote(Chord* chord, Note* rootNote)
+     }
+     m_context.previousNote[chord->staffIdx()] = rootNote;
+ 
+-    QString accidentalBraille = QString();
++    String accidentalBraille = String();
+     if (rootNote->accidental()) {
+         accidentalBraille = brailleAccidentalType(rootNote->accidental()->accidentalType());
+     }
+ 
+-    QString noteTieBraille = brailleTie(rootNote);
++    String noteTieBraille = brailleTie(rootNote);
+ 
+-    QString fingeringAfterBraille = QString();
++    String fingeringAfterBraille = String();
+     for (EngravingItem* el : rootNote->el()) {
+         if (el->isFingering()) {
+             fingeringAfterBraille += brailleFingeringAfter(toFingering(el));
+@@ -1980,11 +2036,11 @@ QString Braille::brailleChordRootNote(Chord* chord, Note* rootNote)
+         + noteTieBraille;
+ }
+ 
+-QString Braille::brailleClef(Clef* clef)
++String Braille::brailleClef(Clef* clef)
+ {
+     //In Braille, the clef is printed only at it's first appearance.
+     if (m_context.currentClefType[clef->staffIdx()] == clef->clefType()) {
+-        return QString();
++        return String();
+     }
+ 
+     m_context.currentClefType[clef->staffIdx()] = clef->clefType();
+@@ -2047,27 +2103,27 @@ QString Braille::brailleClef(Clef* clef)
+     case ClefType::TAB4:           //TAB
+     case ClefType::TAB_SERIF:      //TAB
+     case ClefType::TAB4_SERIF:     //TAB
+-        return QString();
++        return String();
+     default:
+-        return QString();
++        return String();
+     }
+ }
+ 
+-QString Braille::brailleDynamic(Dynamic* dynamic)
++String Braille::brailleDynamic(Dynamic* dynamic)
+ {
+     if (!dynamic || dynamic->plainText().isEmpty()) {
+-        return QString();
++        return String();
+     }
+ 
+     resetOctave(dynamic->staffIdx());
+     // Table 22C. Page 19. Music Braille Code 2015
+-    return ">" + TextToUEBBraille().braille(dynamic->plainText());
++    return u">" + TextToUEBBraille().braille(dynamic->plainText());
+ }
+ 
+-QString Braille::brailleFermata(Fermata* fermata)
++String Braille::brailleFermata(Fermata* fermata)
+ {
+     if (!fermata) {
+-        return QString();
++        return String();
+     }
+ 
+     // Table 22B. Page 18. Music Braille Code 2015.
+@@ -2094,37 +2150,37 @@ QString Braille::brailleFermata(Fermata* fermata)
+     default:
+         break;
+     }
+-    return QString();
++    return String();
+ }
+ 
+-QString Braille::brailleFingeringAfter(Fingering* fingering)
++String Braille::brailleFingeringAfter(Fingering* fingering)
+ {
+     // 15.1 - 15.2. Page 108. Music Braille Code 2015.
+     // TODO: 15.3 - 15.4. Page 108. Music Braille Code 2015.
+-    QString result = QString();
++    String result = String();
+     if (fingering->textStyleType() == TextStyleType::FINGERING
+         || fingering->textStyleType() == TextStyleType::LH_GUITAR_FINGERING) {
+-        QString plainText = fingering->plainText();
+-        for (QChar c : plainText) {
+-            if (c == QChar('0')) {
++        String plainText = fingering->plainText();
++        for (const Char c : plainText.toStdU16String()) {
++            if (c == Char('0')) {
+                 result += BRAILLE_FINGERING_OPEN;
+             }
+-            if (c == QChar('1')) {
++            if (c == Char('1')) {
+                 result += BRAILLE_FINGERING_1ST;
+             }
+-            if (c == QChar('2')) {
++            if (c == Char('2')) {
+                 result += BRAILLE_FINGERING_2ND;
+             }
+-            if (c == QChar('3')) {
++            if (c == Char('3')) {
+                 result += BRAILLE_FINGERING_3RD;
+             }
+-            if (c == QChar('4')) {
++            if (c == Char('4')) {
+                 result += BRAILLE_FINGERING_4TH;
+             }
+-            if (c == QChar('5')) {
++            if (c == Char('5')) {
+                 result += BRAILLE_FINGERING_5TH;
+             }
+-            if (c == QChar('-')) {
++            if (c == Char('-')) {
+                 result += BRAILLE_FINGERING_CHANGE;
+             }
+         }
+@@ -2133,10 +2189,10 @@ QString Braille::brailleFingeringAfter(Fingering* fingering)
+     return result;
+ }
+ 
+-QString Braille::brailleGlissando(Note* note)
++String Braille::brailleGlissando(Note* note)
+ {
+     if (!note) {
+-        return QString();
++        return String();
+     }
+ 
+     for (Spanner* spanner : note->spannerFor()) {
+@@ -2145,20 +2201,20 @@ QString Braille::brailleGlissando(Note* note)
+         }
+     }
+ 
+-    return QString();
++    return String();
+ }
+ 
+-QString Braille::brailleGraceNoteMarking(Chord* chord)
++String Braille::brailleGraceNoteMarking(Chord* chord)
+ {
+     // 16.2.1 - 16.2.3. Page 111 - 112. Music Braille Code 2015.
+     // TODO: doubling the grace note sign where there are more than 4 grace notes.
+     //       the book is not very clear how this doubling is done and how the user
+     //       understands where do grace notes end.
+     if (!chord->isGrace() || !chord->explicitParent()->isChord()) {
+-        return QString();
++        return String();
+     }
+ 
+-    QString result = QString();
++    String result = String();
+     if (chord->stemSlash()) {
+         result = BRAILLE_GRACE_SHORT;
+     } else {
+@@ -2167,7 +2223,7 @@ QString Braille::brailleGraceNoteMarking(Chord* chord)
+     return result;
+ }
+ 
+-QString Braille::brailleJump(Jump* jump)
++String Braille::brailleJump(Jump* jump)
+ {
+     switch (jump->jumpType()) {
+     case JumpType::DC:
+@@ -2183,7 +2239,7 @@ QString Braille::brailleJump(Jump* jump)
+     case JumpType::DS:
+         return BRAILLE_DAL_SEGNO;
+     case JumpType::USER:
+-        return QString(">") + TextToUEBBraille().braille(jump->plainText().toQString().toLower()) + QString("> ");
++        return String(">") + TextToUEBBraille().braille(toLower(jump->plainText())) + String("> ");
+     case JumpType::DC_AL_DBLCODA:
+     case JumpType::DS_AL_DBLCODA:
+     case JumpType::DSS:
+@@ -2192,22 +2248,22 @@ QString Braille::brailleJump(Jump* jump)
+     case JumpType::DSS_AL_FINE:
+         break;
+     }
+-    return QString();
++    return String();
+ }
+ 
+-QString Braille::brailleKeySig(KeySig* keySig)
++String Braille::brailleKeySig(KeySig* keySig)
+ {
+     //In Braille, the key signature is printed only at it's first appearance.
+     //Paragraf 6.5. Page 61. Music Braille Code 2015.
+     if (!keySig || keySig->segment()->isKeySigAnnounceType()
+         || (m_context.currentKey[keySig->staffIdx()] == keySig->key() && !keySig->isCustom())) {
+-        return QString();
++        return String();
+     }
+ 
+     m_context.currentKey[keySig->staffIdx()] = keySig->key();
+     resetOctave(keySig->staffIdx());
+ 
+-    QString brailleKeySig = QString();
++    String brailleKeySig = String();
+     if (keySig->isCustom()) {
+         //Section 6.5.1. Page 62. Music Braille Code 2015.
+         //TODO
+@@ -2215,61 +2271,61 @@ QString Braille::brailleKeySig(KeySig* keySig)
+         //Section 6.5. Page 61. Music Braille Code 2015.
+         //Table 6. Page 5. Music Braille Code 2015.
+         switch (keySig->key()) {
+-        case Key::C_B: brailleKeySig = QString(TextToUEBBraille().braille("7") + brailleAccidentalType(AccidentalType::FLAT));
++        case Key::C_B: brailleKeySig = String(TextToUEBBraille().braille(u"7") + brailleAccidentalType(AccidentalType::FLAT));
+             break;
+-        case Key::G_B: brailleKeySig = QString(TextToUEBBraille().braille("6") + brailleAccidentalType(AccidentalType::FLAT));
++        case Key::G_B: brailleKeySig = String(TextToUEBBraille().braille(u"6") + brailleAccidentalType(AccidentalType::FLAT));
+             break;
+-        case Key::D_B: brailleKeySig = QString(TextToUEBBraille().braille("5") + brailleAccidentalType(AccidentalType::FLAT));
++        case Key::D_B: brailleKeySig = String(TextToUEBBraille().braille(u"5") + brailleAccidentalType(AccidentalType::FLAT));
+             break;
+-        case Key::A_B: brailleKeySig = QString(TextToUEBBraille().braille("4") + brailleAccidentalType(AccidentalType::FLAT));
++        case Key::A_B: brailleKeySig = String(TextToUEBBraille().braille(u"4") + brailleAccidentalType(AccidentalType::FLAT));
+             break;
+-        case Key::E_B: brailleKeySig = QString(brailleAccidentalType(AccidentalType::FLAT) + brailleAccidentalType(
++        case Key::E_B: brailleKeySig = String(brailleAccidentalType(AccidentalType::FLAT) + brailleAccidentalType(
+                                                    AccidentalType::FLAT) + brailleAccidentalType(AccidentalType::FLAT));
+             break;
+-        case Key::B_B: brailleKeySig = QString(brailleAccidentalType(AccidentalType::FLAT) + brailleAccidentalType(AccidentalType::FLAT));
++        case Key::B_B: brailleKeySig = String(brailleAccidentalType(AccidentalType::FLAT) + brailleAccidentalType(AccidentalType::FLAT));
+             break;
+-        case Key::F:   brailleKeySig = QString(brailleAccidentalType(AccidentalType::FLAT));
++        case Key::F:   brailleKeySig = String(brailleAccidentalType(AccidentalType::FLAT));
+             break;
+-        case Key::C:   return QString();
+-        case Key::G:   brailleKeySig = QString(brailleAccidentalType(AccidentalType::SHARP));
++        case Key::C:   return String();
++        case Key::G:   brailleKeySig = String(brailleAccidentalType(AccidentalType::SHARP));
+             break;
+-        case Key::D:   brailleKeySig = QString(brailleAccidentalType(AccidentalType::SHARP) + brailleAccidentalType(AccidentalType::SHARP));
++        case Key::D:   brailleKeySig = String(brailleAccidentalType(AccidentalType::SHARP) + brailleAccidentalType(AccidentalType::SHARP));
+             break;
+-        case Key::A:   brailleKeySig = QString(brailleAccidentalType(AccidentalType::SHARP) + brailleAccidentalType(
++        case Key::A:   brailleKeySig = String(brailleAccidentalType(AccidentalType::SHARP) + brailleAccidentalType(
+                                                    AccidentalType::SHARP) + brailleAccidentalType(AccidentalType::SHARP));
+             break;
+-        case Key::E:   brailleKeySig = QString(TextToUEBBraille().braille("4") + brailleAccidentalType(AccidentalType::SHARP));
++        case Key::E:   brailleKeySig = String(TextToUEBBraille().braille(u"4") + brailleAccidentalType(AccidentalType::SHARP));
+             break;
+-        case Key::B:   brailleKeySig = QString(TextToUEBBraille().braille("5") + brailleAccidentalType(AccidentalType::SHARP));
++        case Key::B:   brailleKeySig = String(TextToUEBBraille().braille(u"5") + brailleAccidentalType(AccidentalType::SHARP));
+             break;
+-        case Key::F_S: brailleKeySig = QString(TextToUEBBraille().braille("6") + brailleAccidentalType(AccidentalType::SHARP));
++        case Key::F_S: brailleKeySig = String(TextToUEBBraille().braille(u"6") + brailleAccidentalType(AccidentalType::SHARP));
+             break;
+-        case Key::C_S: brailleKeySig = QString(TextToUEBBraille().braille("7") + brailleAccidentalType(AccidentalType::SHARP));
++        case Key::C_S: brailleKeySig = String(TextToUEBBraille().braille(u"7") + brailleAccidentalType(AccidentalType::SHARP));
+             break;
+-        case Key::INVALID: return QString();
+-        case Key::NUM_OF:  return QString();     //TODO What is this?
+-        case Key::DELTA_ENHARMONIC: return QString();     //TODO What is this?
++        case Key::INVALID: return String();
++        case Key::NUM_OF:  return String();     //TODO What is this?
++        case Key::DELTA_ENHARMONIC: return String();     //TODO What is this?
+         }
+     }
+ 
+     if (keySig->segment()->prev() && !keySig->prevSegmentElement()->isClef()) {
+-        brailleKeySig = " " + brailleKeySig;
++        brailleKeySig = u" " + brailleKeySig;
+     }
+ 
+     if (!keySig->nextSegmentElement()->isTimeSig()) {
+-        brailleKeySig += " ";
++        brailleKeySig += u" ";
+     }
+ 
+     return brailleKeySig;
+ }
+ 
+-QString Braille::brailleLyrics(Lyrics* lyrics)
++String Braille::brailleLyrics(Lyrics* lyrics)
+ {
+     std::string txt = lyrics->plainText().toStdString();
+-    return QString::fromStdString(braille_long_translate(table_for_literature.c_str(), txt));
++    return String::fromStdString(braille_long_translate(table_for_literature.c_str(), txt));
+ }
+ 
+-QString Braille::brailleMarker(Marker* marker)
++String Braille::brailleMarker(Marker* marker)
+ {
+     switch (marker->markerType()) {
+     case MarkerType::SEGNO:
+@@ -2287,15 +2343,14 @@ QString Braille::brailleMarker(Marker* marker)
+     case MarkerType::DA_DBLCODA:
+         return BRAILLE_TOCODA;
+     case MarkerType::USER:
+-        return QString(">") + TextToUEBBraille().braille(marker->plainText().toQString().toLower()) + QString("> ");
++        return String(">") + TextToUEBBraille().braille(toLower(marker->plainText())) + String("> ");
+     }
+-    return QString();
++    return String();
+ }
+ 
+-QString Braille::brailleMeasure(Measure* measure, int staffCount)
++String Braille::brailleMeasure(Measure* measure, int staffCount)
+ {
+-    QString rez;
+-    QTextStream out(&rez);
++    String rez;
+ 
+     //LOGD("Braille::brailleMeasure %d", staffCount);
+     //Render all repeats and jumps that are on the left
+@@ -2303,13 +2358,13 @@ QString Braille::brailleMeasure(Measure* measure, int staffCount)
+         if (el->isMarker()) {
+             Marker* marker = toMarker(el);
+             if (marker->textStyleType() == TextStyleType::REPEAT_LEFT) {
+-                out << brailleMarker(toMarker(el));
++                rez += brailleMarker(toMarker(el));
+             }
+         }
+         if (el->isJump()) {
+             Jump* jump = toJump(el);
+             if (jump->textStyleType() == TextStyleType::REPEAT_LEFT) {
+-                out << brailleJump(toJump(el));
++                rez += brailleJump(toJump(el));
+             }
+         }
+     }
+@@ -2318,7 +2373,7 @@ QString Braille::brailleMeasure(Measure* measure, int staffCount)
+     for (auto interval : spanners) {
+         Spanner* s = interval.value;
+         if (s && s->isVolta()) {
+-            out << brailleVolta(measure, toVolta(s), staffCount);
++            rez += brailleVolta(measure, toVolta(s), staffCount);
+         }
+     }
+ 
+@@ -2326,11 +2381,11 @@ QString Braille::brailleMeasure(Measure* measure, int staffCount)
+     for (auto seg = measure->first(); seg; seg = seg->next()) {
+         for (EngravingItem* annotation : seg->annotations()) {
+             if (annotation->isTempoText()) {
+-                out << brailleTempoText(toTempoText(annotation), staffCount);
++                rez += brailleTempoText(toTempoText(annotation), staffCount);
+             }
+             if (annotation->track() == staffCount * VOICES) {
+                 if (annotation->isDynamic()) {
+-                    out << brailleDynamic(toDynamic(annotation));
++                    rez += brailleDynamic(toDynamic(annotation));
+                 }
+             }
+         }
+@@ -2341,23 +2396,23 @@ QString Braille::brailleMeasure(Measure* measure, int staffCount)
+         }
+ 
+         if (el->isClef()) {
+-            out << brailleClef(toClef(el));
++            rez += brailleClef(toClef(el));
+         } else if (el->isKeySig()) {
+-            out << brailleKeySig(toKeySig(el));
++            rez += brailleKeySig(toKeySig(el));
+         } else if (el->isTimeSig()) {
+-            out << brailleTimeSig(toTimeSig(el));
++            rez += brailleTimeSig(toTimeSig(el));
+         } else if (el->isMMRest()) {
+-            out << brailleMMRest(toMMRest(el));
++            rez += brailleMMRest(toMMRest(el));
+         } else if (el->isRest()) {
+-            out << brailleRest(toRest(el));
++            rez += brailleRest(toRest(el));
+         } else if (el->isChord()) {
+-            out << brailleChord(toChord(el));
++            rez += brailleChord(toChord(el));
+         } else if (el->isBreath()) {
+-            out << brailleBreath(toBreath(el));
++            rez += brailleBreath(toBreath(el));
+         } else if (el->isBarLine() && toBarLine(el) != lastBarline(measure, el->track())) {
+-            out << brailleBarline(toBarLine(el));
++            rez += brailleBarline(toBarLine(el));
+         } else if (el->isMeasureRepeat()) {
+-            out << brailleMeasureRepeat(toMeasureRepeat(el));
++            rez += brailleMeasureRepeat(toMeasureRepeat(el));
+         }
+     }
+ 
+@@ -2382,7 +2437,7 @@ QString Braille::brailleMeasure(Measure* measure, int staffCount)
+ */
+ 
+             resetOctave(staffCount);
+-            out << BRAILLE_FULL_MEASURE_IN_ACORD;
++            rez += BRAILLE_FULL_MEASURE_IN_ACORD;
+             for (auto seg = measure->first(); seg; seg = seg->next()) {
+                 EngravingItem* el = seg->element(staffCount * VOICES + i);
+                 if (!el) {
+@@ -2390,13 +2445,13 @@ QString Braille::brailleMeasure(Measure* measure, int staffCount)
+                 }
+ 
+                 if (el->isRest()) {
+-                    out << brailleRest(toRest(el));
++                    rez += brailleRest(toRest(el));
+                 }
+                 if (el->isChord()) {
+-                    out << brailleChord(toChord(el));
++                    rez += brailleChord(toChord(el));
+                 }
+                 if (el->isBreath()) {
+-                    out << brailleBreath(toBreath(el));
++                    rez += brailleBreath(toBreath(el));
+                 }
+             }
+             resetOctave(staffCount);
+@@ -2410,127 +2465,126 @@ QString Braille::brailleMeasure(Measure* measure, int staffCount)
+ 
+     //Render the barline
+     BarLine* bl = lastBarline(measure, staffCount * VOICES);
+-    out << brailleBarline(bl);
++    rez += brailleBarline(bl);
+ 
+     //Render repeats and jumps that are on the right
+     for (EngravingItem* el : measure->el()) {
+         if (el->isMarker()) {
+             Marker* marker = toMarker(el);
+             if (marker->textStyleType() == TextStyleType::REPEAT_RIGHT) {
+-                out << brailleMarker(toMarker(el));
++                rez += brailleMarker(toMarker(el));
+             }
+         }
+         if (el->isJump()) {
+             Jump* jump = toJump(el);
+             if (jump->textStyleType() == TextStyleType::REPEAT_RIGHT) {
+-                out << brailleJump(toJump(el));
++                rez += brailleJump(toJump(el));
+             }
+         }
+     }
+-    out.flush();
+     return rez;
+ }
+ 
+-QString Braille::brailleMeasureRepeat(MeasureRepeat* measureRepeat)
++String Braille::brailleMeasureRepeat(MeasureRepeat* measureRepeat)
+ {
+     if (!measureRepeat) {
+-        return QString();
++        return String();
+     }
+ 
+     return BRAILLE_MEASURE_REPEAT;
+ }
+ 
+-QString Braille::brailleMMRest(MMRest* mmRest)
++String Braille::brailleMMRest(MMRest* mmRest)
+ {
+     if (!mmRest) {
+-        return QString();
++        return String();
+     }
+     // 5.3 Multiple-Measure Rests. Page 58. MBC2015.
+ 
+     if (mmRest->measure()->mmRestCount() <= 3) {
+-        return BRAILLE_REST_MEASURE.repeated(mmRest->measure()->mmRestCount());
++        return repeated(BRAILLE_REST_MEASURE, mmRest->measure()->mmRestCount());
+     }
+ 
+     resetOctave(mmRest->staffIdx());
+-    return TextToUEBBraille().braille(QString::number(mmRest->measure()->mmRestCount())) + BRAILLE_REST_MEASURE;
++    return TextToUEBBraille().braille(String::number(mmRest->measure()->mmRestCount())) + BRAILLE_REST_MEASURE;
+ }
+ 
+-QString Braille::brailleNote(const QString& pitchName, DurationType durationType, int dots)
++String Braille::brailleNote(const String& pitchName, DurationType durationType, int dots)
+ {
+-    QString noteBraille = QString();
+-    static QMap<DurationType, QMap<QString, QString> > noteToBraille;
+-    if (noteToBraille.isEmpty()) {
++    String noteBraille = String();
++    static std::map<DurationType, std::map<String, String> > noteToBraille;
++    if (noteToBraille.empty()) {
+         //8th and 128th notes have the same representation in Braille
+-        noteToBraille[DurationType::V_128TH]["C"] = noteToBraille[DurationType::V_EIGHTH]["C"] = BRAILLE_C_8TH_128TH;
+-        noteToBraille[DurationType::V_128TH]["D"] = noteToBraille[DurationType::V_EIGHTH]["D"] = BRAILLE_D_8TH_128TH;
+-        noteToBraille[DurationType::V_128TH]["E"] = noteToBraille[DurationType::V_EIGHTH]["E"] = BRAILLE_E_8TH_128TH;
+-        noteToBraille[DurationType::V_128TH]["F"] = noteToBraille[DurationType::V_EIGHTH]["F"] = BRAILLE_F_8TH_128TH;
+-        noteToBraille[DurationType::V_128TH]["G"] = noteToBraille[DurationType::V_EIGHTH]["G"] = BRAILLE_G_8TH_128TH;
+-        noteToBraille[DurationType::V_128TH]["A"] = noteToBraille[DurationType::V_EIGHTH]["A"] = BRAILLE_A_8TH_128TH;
+-        noteToBraille[DurationType::V_128TH]["B"] = noteToBraille[DurationType::V_EIGHTH]["B"] = BRAILLE_B_8TH_128TH;
++        noteToBraille[DurationType::V_128TH][u"C"] = noteToBraille[DurationType::V_EIGHTH][u"C"] = String(Char(BRAILLE_C_8TH_128TH));
++        noteToBraille[DurationType::V_128TH][u"D"] = noteToBraille[DurationType::V_EIGHTH][u"D"] = String(Char(BRAILLE_D_8TH_128TH));
++        noteToBraille[DurationType::V_128TH][u"E"] = noteToBraille[DurationType::V_EIGHTH][u"E"] = String(Char(BRAILLE_E_8TH_128TH));
++        noteToBraille[DurationType::V_128TH][u"F"] = noteToBraille[DurationType::V_EIGHTH][u"F"] = String(Char(BRAILLE_F_8TH_128TH));
++        noteToBraille[DurationType::V_128TH][u"G"] = noteToBraille[DurationType::V_EIGHTH][u"G"] = String(Char(BRAILLE_G_8TH_128TH));
++        noteToBraille[DurationType::V_128TH][u"A"] = noteToBraille[DurationType::V_EIGHTH][u"A"] = String(Char(BRAILLE_A_8TH_128TH));
++        noteToBraille[DurationType::V_128TH][u"B"] = noteToBraille[DurationType::V_EIGHTH][u"B"] = String(Char(BRAILLE_B_8TH_128TH));
+ 
+         //64th and quarter notes have the same representation in Braille
+-        noteToBraille[DurationType::V_64TH]["C"] = noteToBraille[DurationType::V_QUARTER]["C"]
+-                                                       = BRAILLE_C_64TH_QUARTER;
+-        noteToBraille[DurationType::V_64TH]["D"] = noteToBraille[DurationType::V_QUARTER]["D"]
+-                                                       = BRAILLE_D_64TH_QUARTER;
+-        noteToBraille[DurationType::V_64TH]["E"] = noteToBraille[DurationType::V_QUARTER]["E"]
+-                                                       = BRAILLE_E_64TH_QUARTER;
+-        noteToBraille[DurationType::V_64TH]["F"] = noteToBraille[DurationType::V_QUARTER]["F"]
+-                                                       = BRAILLE_F_64TH_QUARTER;
+-        noteToBraille[DurationType::V_64TH]["G"] = noteToBraille[DurationType::V_QUARTER]["G"]
+-                                                       = BRAILLE_G_64TH_QUARTER;
+-        noteToBraille[DurationType::V_64TH]["A"] = noteToBraille[DurationType::V_QUARTER]["A"]
+-                                                       = BRAILLE_A_64TH_QUARTER;
+-        noteToBraille[DurationType::V_64TH]["B"] = noteToBraille[DurationType::V_QUARTER]["B"]
+-                                                       = BRAILLE_B_64TH_QUARTER;
++        noteToBraille[DurationType::V_64TH][u"C"] = noteToBraille[DurationType::V_QUARTER][u"C"]
++                                                       = String(Char(BRAILLE_C_64TH_QUARTER));
++        noteToBraille[DurationType::V_64TH][u"D"] = noteToBraille[DurationType::V_QUARTER][u"D"]
++                                                       = String(Char(BRAILLE_D_64TH_QUARTER));
++        noteToBraille[DurationType::V_64TH][u"E"] = noteToBraille[DurationType::V_QUARTER][u"E"]
++                                                       = String(Char(BRAILLE_E_64TH_QUARTER));
++        noteToBraille[DurationType::V_64TH][u"F"] = noteToBraille[DurationType::V_QUARTER][u"F"]
++                                                       = String(Char(BRAILLE_F_64TH_QUARTER));
++        noteToBraille[DurationType::V_64TH][u"G"] = noteToBraille[DurationType::V_QUARTER][u"G"]
++                                                       = String(Char(BRAILLE_G_64TH_QUARTER));
++        noteToBraille[DurationType::V_64TH][u"A"] = noteToBraille[DurationType::V_QUARTER][u"A"]
++                                                       = String(Char(BRAILLE_A_64TH_QUARTER));
++        noteToBraille[DurationType::V_64TH][u"B"] = noteToBraille[DurationType::V_QUARTER][u"B"]
++                                                       = String(Char(BRAILLE_B_64TH_QUARTER));
+ 
+         //32nd and half notes have the same representation in Braille
+-        noteToBraille[DurationType::V_32ND]["C"] = noteToBraille[DurationType::V_HALF]["C"] = BRAILLE_C_32ND_HALF;
+-        noteToBraille[DurationType::V_32ND]["D"] = noteToBraille[DurationType::V_HALF]["D"] = BRAILLE_D_32ND_HALF;
+-        noteToBraille[DurationType::V_32ND]["E"] = noteToBraille[DurationType::V_HALF]["E"] = BRAILLE_E_32ND_HALF;
+-        noteToBraille[DurationType::V_32ND]["F"] = noteToBraille[DurationType::V_HALF]["F"] = BRAILLE_F_32ND_HALF;
+-        noteToBraille[DurationType::V_32ND]["G"] = noteToBraille[DurationType::V_HALF]["G"] = BRAILLE_G_32ND_HALF;
+-        noteToBraille[DurationType::V_32ND]["A"] = noteToBraille[DurationType::V_HALF]["A"] = BRAILLE_A_32ND_HALF;
+-        noteToBraille[DurationType::V_32ND]["B"] = noteToBraille[DurationType::V_HALF]["B"] = BRAILLE_B_32ND_HALF;
++        noteToBraille[DurationType::V_32ND][u"C"] = noteToBraille[DurationType::V_HALF][u"C"] = String(Char(BRAILLE_C_32ND_HALF));
++        noteToBraille[DurationType::V_32ND][u"D"] = noteToBraille[DurationType::V_HALF][u"D"] = String(Char(BRAILLE_D_32ND_HALF));
++        noteToBraille[DurationType::V_32ND][u"E"] = noteToBraille[DurationType::V_HALF][u"E"] = String(Char(BRAILLE_E_32ND_HALF));
++        noteToBraille[DurationType::V_32ND][u"F"] = noteToBraille[DurationType::V_HALF][u"F"] = String(Char(BRAILLE_F_32ND_HALF));
++        noteToBraille[DurationType::V_32ND][u"G"] = noteToBraille[DurationType::V_HALF][u"G"] = String(Char(BRAILLE_G_32ND_HALF));
++        noteToBraille[DurationType::V_32ND][u"A"] = noteToBraille[DurationType::V_HALF][u"A"] = String(Char(BRAILLE_A_32ND_HALF));
++        noteToBraille[DurationType::V_32ND][u"B"] = noteToBraille[DurationType::V_HALF][u"B"] = String(Char(BRAILLE_B_32ND_HALF));
+ 
+         //16th and whole notes have the same representation in Braille.
+         // Breve has the same representation, but with an extra suffix;
+         // 256th has the same representation, but with an extra prefix;
+-        noteToBraille[DurationType::V_256TH]["C"] = noteToBraille[DurationType::V_16TH]["C"]
+-                                                        =noteToBraille[DurationType::V_WHOLE]["C"]
+-                                                          = noteToBraille[DurationType::V_BREVE]["C"]
+-                                                            = BRAILLE_C_16TH_WHOLE;
+-
+-        noteToBraille[DurationType::V_256TH]["D"] = noteToBraille[DurationType::V_16TH]["D"]
+-                                                        =noteToBraille[DurationType::V_WHOLE]["D"]
+-                                                          = noteToBraille[DurationType::V_BREVE]["D"]
+-                                                            = BRAILLE_D_16TH_WHOLE;
+-
+-        noteToBraille[DurationType::V_256TH]["E"] = noteToBraille[DurationType::V_16TH]["E"]
+-                                                        =noteToBraille[DurationType::V_WHOLE]["E"]
+-                                                          = noteToBraille[DurationType::V_BREVE]["E"]
+-                                                            = BRAILLE_E_16TH_WHOLE;
+-
+-        noteToBraille[DurationType::V_256TH]["F"] = noteToBraille[DurationType::V_16TH]["F"]
+-                                                        =noteToBraille[DurationType::V_WHOLE]["F"]
+-                                                          = noteToBraille[DurationType::V_BREVE]["F"]
+-                                                            = BRAILLE_F_16TH_WHOLE;
+-
+-        noteToBraille[DurationType::V_256TH]["G"] = noteToBraille[DurationType::V_16TH]["G"]
+-                                                        =noteToBraille[DurationType::V_WHOLE]["G"]
+-                                                          = noteToBraille[DurationType::V_BREVE]["G"]
+-                                                            = BRAILLE_G_16TH_WHOLE;
+-
+-        noteToBraille[DurationType::V_256TH]["A"] = noteToBraille[DurationType::V_16TH]["A"]
+-                                                        =noteToBraille[DurationType::V_WHOLE]["A"]
+-                                                          = noteToBraille[DurationType::V_BREVE]["A"]
+-                                                            = BRAILLE_A_16TH_WHOLE;
+-
+-        noteToBraille[DurationType::V_256TH]["B"] = noteToBraille[DurationType::V_16TH]["B"]
+-                                                        =noteToBraille[DurationType::V_WHOLE]["B"]
+-                                                          = noteToBraille[DurationType::V_BREVE]["B"]
+-                                                            = BRAILLE_B_16TH_WHOLE;
++        noteToBraille[DurationType::V_256TH][u"C"] = noteToBraille[DurationType::V_16TH][u"C"]
++                                                        =noteToBraille[DurationType::V_WHOLE][u"C"]
++                                                          = noteToBraille[DurationType::V_BREVE][u"C"]
++                                                            = String(Char(BRAILLE_C_16TH_WHOLE));
++
++        noteToBraille[DurationType::V_256TH][u"D"] = noteToBraille[DurationType::V_16TH][u"D"]
++                                                        =noteToBraille[DurationType::V_WHOLE][u"D"]
++                                                          = noteToBraille[DurationType::V_BREVE][u"D"]
++                                                            = String(Char(BRAILLE_D_16TH_WHOLE));
++
++        noteToBraille[DurationType::V_256TH][u"E"] = noteToBraille[DurationType::V_16TH][u"E"]
++                                                        =noteToBraille[DurationType::V_WHOLE][u"E"]
++                                                          = noteToBraille[DurationType::V_BREVE][u"E"]
++                                                            = String(Char(BRAILLE_E_16TH_WHOLE));
++
++        noteToBraille[DurationType::V_256TH][u"F"] = noteToBraille[DurationType::V_16TH][u"F"]
++                                                        =noteToBraille[DurationType::V_WHOLE][u"F"]
++                                                          = noteToBraille[DurationType::V_BREVE][u"F"]
++                                                            = String(Char(BRAILLE_F_16TH_WHOLE));
++
++        noteToBraille[DurationType::V_256TH][u"G"] = noteToBraille[DurationType::V_16TH][u"G"]
++                                                        =noteToBraille[DurationType::V_WHOLE][u"G"]
++                                                          = noteToBraille[DurationType::V_BREVE][u"G"]
++                                                            = String(Char(BRAILLE_G_16TH_WHOLE));
++
++        noteToBraille[DurationType::V_256TH][u"A"] = noteToBraille[DurationType::V_16TH][u"A"]
++                                                        =noteToBraille[DurationType::V_WHOLE][u"A"]
++                                                          = noteToBraille[DurationType::V_BREVE][u"A"]
++                                                            = String(Char(BRAILLE_A_16TH_WHOLE));
++
++        noteToBraille[DurationType::V_256TH][u"B"] = noteToBraille[DurationType::V_16TH][u"B"]
++                                                        =noteToBraille[DurationType::V_WHOLE][u"B"]
++                                                          = noteToBraille[DurationType::V_BREVE][u"B"]
++                                                            = String(Char(BRAILLE_B_16TH_WHOLE));
+     }
+ 
+     switch (durationType) {
+@@ -2546,10 +2600,10 @@ QString Braille::brailleNote(const QString& pitchName, DurationType durationType
+     case DurationType::V_32ND:
+     case DurationType::V_64TH:
+     case DurationType::V_128TH:
+-        noteBraille = QString(noteToBraille[durationType][pitchName]);
++        noteBraille = String(noteToBraille[durationType][pitchName]);
+         break;
+     case DurationType::V_256TH:
+-        noteBraille = BRAILLE_256TH_PREFIX + QString(noteToBraille[DurationType::V_256TH][pitchName]);
++        noteBraille = BRAILLE_256TH_PREFIX + String(noteToBraille[DurationType::V_256TH][pitchName]);
+         break;
+     case DurationType::V_512TH:     break;     //TODO not supported in braille?
+     case DurationType::V_1024TH:    break;     //TODO not supported in braille?
+@@ -2565,7 +2619,7 @@ QString Braille::brailleNote(const QString& pitchName, DurationType durationType
+     return noteBraille;
+ }
+ 
+-QString Braille::brailleOctave(int octave)
++String Braille::brailleOctave(int octave)
+ {
+     //Table 9. Page 7. Music Braille Code 2015.
+     if (octave < 1) {
+@@ -2596,12 +2650,12 @@ QString Braille::brailleOctave(int octave)
+         return BRAILLE_ABOVE_7TH_OCTAVE;
+     }
+ 
+-    return QString();
++    return String();
+ }
+ 
+-QString Braille::brailleRest(Rest* rest)
++String Braille::brailleRest(Rest* rest)
+ {
+-    QString restBraille;
++    String restBraille;
+     switch (rest->durationType().type()) {
+     case DurationType::V_LONG:      restBraille = BRAILLE_REST_LONG;
+         break;
+@@ -2625,15 +2679,15 @@ QString Braille::brailleRest(Rest* rest)
+         break;
+     case DurationType::V_256TH:     restBraille = BRAILLE_REST_256TH;
+         break;
+-    case DurationType::V_512TH:     restBraille = QString();
++    case DurationType::V_512TH:     restBraille = String();
+         break;                                                                                //not supported in braille
+-    case DurationType::V_1024TH:    restBraille = QString();
++    case DurationType::V_1024TH:    restBraille = String();
+         break;                                                                                //not supported in braille
+-    case DurationType::V_ZERO:      restBraille = QString();
++    case DurationType::V_ZERO:      restBraille = String();
+         break;                                                                                //not sure what this means
+     case DurationType::V_MEASURE:   restBraille = BRAILLE_REST_MEASURE;
+         break;
+-    case DurationType::V_INVALID:   restBraille = QString();
++    case DurationType::V_INVALID:   restBraille = String();
+         break;
+     }
+ 
+@@ -2641,22 +2695,22 @@ QString Braille::brailleRest(Rest* rest)
+         restBraille += BRAILLE_DURATION_DOT;
+     }
+ 
+-    QString fermata = QString();
++    String fermata = String();
+     for (EngravingItem* el : rest->segment()->annotations()) {
+         if (el->isFermata()) {
+             fermata = brailleFermata(toFermata(el));
+         }
+     }
+     std::vector<Slur*> restSlurs = slurs(rest);
+-    QString slurBrailleBefore = brailleSlurBefore(rest, restSlurs);
+-    QString slurBrailleAfter  = brailleSlurAfter(rest, restSlurs);
++    String slurBrailleBefore = brailleSlurBefore(rest, restSlurs);
++    String slurBrailleAfter  = brailleSlurAfter(rest, restSlurs);
+     std::vector<Hairpin*> restHairpins = hairpins(rest);
+-    QString hairpinBrailleBefore = brailleHairpinBefore(rest, restHairpins);
+-    QString hairpinBrailleAfter = brailleHairpinAfter(rest, restHairpins);
++    String hairpinBrailleBefore = brailleHairpinBefore(rest, restHairpins);
++    String hairpinBrailleAfter = brailleHairpinAfter(rest, restHairpins);
+ 
+-    QString tupletBraille = brailleTuplet(rest->tuplet(), rest);
++    String tupletBraille = brailleTuplet(rest->tuplet(), rest);
+ 
+-    QString result = QString();
++    String result = String();
+     result += hairpinBrailleBefore;
+     result += slurBrailleBefore;
+     result += tupletBraille;
+@@ -2668,10 +2722,10 @@ QString Braille::brailleRest(Rest* rest)
+     return result;
+ }
+ 
+-QString Braille::brailleTempoText(TempoText* tempoText, int staffIdx)
++String Braille::brailleTempoText(TempoText* tempoText, int staffIdx)
+ {
+     if (!tempoText) {
+-        return QString();
++        return String();
+     }
+     resetOctave(staffIdx);
+     // Sections 1.8 and 1.8.1. Page 42. Music Braille Code 2015.
+@@ -2679,37 +2733,37 @@ QString Braille::brailleTempoText(TempoText* tempoText, int staffIdx)
+     TDuration t2;
+     int len1;
+     int len2;
+-    QString text = tempoText->plainText();
+-    QString firstPart = text.split(" = ").first();
+-    QString secondPart = text.split(" = ").back();
++    String text = tempoText->plainText();
++    String firstPart = text.split(u" = ").front();
++    String secondPart = text.split(u" = ").back();
+     int x1 = TempoText::findTempoDuration(firstPart, len1, t1);
+     int x2 = TempoText::findTempoDuration(secondPart, len2, t2);
+ 
+     if (x1 != -1) {
+-        QString dots1;
+-        QString dots2;
+-        dots1 = brailleNote("C", t1.type(), t1.dots());
++        String dots1;
++        String dots2;
++        dots1 = brailleNote(u"C", t1.type(), t1.dots());
+         if (x2 != -1) {
+-            dots2 = brailleNote("C", t2.type(), t2.dots());
+-            QString result = BRAILLE_MUSIC_PARENTHESES + dots1 + BRAILLE_EQUALS_METRONOME + dots2 + BRAILLE_MUSIC_PARENTHESES;
+-            result += " ";
++            dots2 = brailleNote(u"C", t2.type(), t2.dots());
++            String result = BRAILLE_MUSIC_PARENTHESES + dots1 + BRAILLE_EQUALS_METRONOME + dots2 + BRAILLE_MUSIC_PARENTHESES;
++            result += u" ";
+             return result;
+         } else {
+-            QString result = BRAILLE_MUSIC_PARENTHESES + dots1 + BRAILLE_EQUALS_METRONOME + TextToUEBBraille().braille(secondPart)
++            String result = BRAILLE_MUSIC_PARENTHESES + dots1 + BRAILLE_EQUALS_METRONOME + TextToUEBBraille().braille(secondPart)
+                              + BRAILLE_MUSIC_PARENTHESES;
+-            result += " ";
++            result += u" ";
+             return result;
+         }
+     } else {
+-        return ">" + TextToUEBBraille().braille(text.toLower()) + "'";
++        return u">" + TextToUEBBraille().braille(toLower(text)) + u"'";
+     }
+ }
+ 
+-QString Braille::brailleTie(Chord* chord)
++String Braille::brailleTie(Chord* chord)
+ {
+     // This is not a chord
+     if (!chord || chord->notes().size() < 2) {
+-        return QString();
++        return String();
+     }
+ 
+     int nrTies = 0;
+@@ -2726,7 +2780,7 @@ QString Braille::brailleTie(Chord* chord)
+     // There are no notes in this chord with ties
+     // or there is just one note with tie
+     if (nrTies < 2) {
+-        return QString();
++        return String();
+     }
+ 
+     // There is at least one tie in the chord
+@@ -2740,7 +2794,7 @@ QString Braille::brailleTie(Chord* chord)
+                 // two chords, so we cannot use the chord tie symbol;
+                 // Each note that is tied will receive individual note tie symbol.
+                 // 10.2-3. Page 83. Music Braille Code 2015.
+-                return QString();
++                return String();
+             }
+         }
+     }
+@@ -2748,72 +2802,70 @@ QString Braille::brailleTie(Chord* chord)
+     return BRAILLE_TIE_CHORD;
+ }
+ 
+-QString Braille::brailleTie(Note* note)
++String Braille::brailleTie(Note* note)
+ {
+     if (!note || !note->tieFor() || !brailleTie(note->chord()).isEmpty()) {
+-        return QString();
++        return String();
+     }
+ 
+     return BRAILLE_TIE;
+ }
+ 
+-QString Braille::brailleTimeSig(TimeSig* timeSig)
++String Braille::brailleTimeSig(TimeSig* timeSig)
+ {
+     if (!timeSig || timeSig->segment()->isTimeSigAnnounceType()) {
+-        return QString();
++        return String();
+     }
+     resetOctave(timeSig->staffIdx());
+ 
+-    QString rez;
+-    QTextStream rezult(&rez);
++    String rez;
+     if (timeSig->timeSigType() == TimeSigType::FOUR_FOUR) {
+-        return QString(".c");
++        return String(".c");
+     } else if (timeSig->timeSigType() == TimeSigType::ALLA_BREVE) {
+-        return QString("_c");
+-    }
+-    QMap<QString, QString> numeratorToBraille;
+-    numeratorToBraille["1"] = 'a';
+-    numeratorToBraille["2"] = 'b';
+-    numeratorToBraille["3"] = 'c';
+-    numeratorToBraille["4"] = 'd';
+-    numeratorToBraille["5"] = 'e';
+-    numeratorToBraille["6"] = 'f';
+-    numeratorToBraille["7"] = 'g';
+-    numeratorToBraille["8"] = 'h';
+-    numeratorToBraille["9"] = 'i';
+-    numeratorToBraille["0"] = 'j';
+-
+-    QMap<QString, QString> denominatorToBraille;
+-    denominatorToBraille["1"] = '1';
+-    denominatorToBraille["2"] = '2';
+-    denominatorToBraille["3"] = '3';
+-    denominatorToBraille["4"] = '4';
+-    denominatorToBraille["5"] = '5';
+-    denominatorToBraille["6"] = '6';
+-    denominatorToBraille["7"] = '7';
+-    denominatorToBraille["8"] = '8';
+-    denominatorToBraille["9"] = '9';
+-    denominatorToBraille["0"] = '0';
+-
+-    rezult << "#";
+-
+-    for (QChar n : QString::number(timeSig->numerator())) {
+-        rezult << numeratorToBraille[n];
+-    }
+-
+-    for (QChar d : QString::number(timeSig->denominator())) {
+-        rezult << denominatorToBraille[d];
+-    }
+-
+-    rezult << " ";
+-    rezult.flush();
++        return String("_c");
++    }
++    std::map<String, String> numeratorToBraille;
++    numeratorToBraille[u"1"] = String(u'a');
++    numeratorToBraille[u"2"] = String(u'b');
++    numeratorToBraille[u"3"] = String(u'c');
++    numeratorToBraille[u"4"] = String(u'd');
++    numeratorToBraille[u"5"] = String(u'e');
++    numeratorToBraille[u"6"] = String(u'f');
++    numeratorToBraille[u"7"] = String(u'g');
++    numeratorToBraille[u"8"] = String(u'h');
++    numeratorToBraille[u"9"] = String(u'i');
++    numeratorToBraille[u"0"] = String(u'j');
++
++    std::map<String, String> denominatorToBraille;
++    denominatorToBraille[u"1"] = String(u'1');
++    denominatorToBraille[u"2"] = String(u'2');
++    denominatorToBraille[u"3"] = String(u'3');
++    denominatorToBraille[u"4"] = String(u'4');
++    denominatorToBraille[u"5"] = String(u'5');
++    denominatorToBraille[u"6"] = String(u'6');
++    denominatorToBraille[u"7"] = String(u'7');
++    denominatorToBraille[u"8"] = String(u'8');
++    denominatorToBraille[u"9"] = String(u'9');
++    denominatorToBraille[u"0"] = String(u'0');
++
++    rez += u"#";
++
++    for (const Char n : String::number(timeSig->numerator()).toStdU16String()) {
++        rez += numeratorToBraille[n];
++    }
++
++    for (const Char d : String::number(timeSig->denominator()).toStdU16String()) {
++        rez += denominatorToBraille[d];
++    }
++
++    rez += u" ";
+     return rez;
+ }
+ 
+-QString Braille::brailleTremolo(Chord* chord)
++String Braille::brailleTremolo(Chord* chord)
+ {
+     if (chord->tremoloChordType() == TremoloChordType::TremoloSecondChord) {
+-        return QString();
++        return String();
+     }
+ 
+     switch (chord->tremoloType()) {
+@@ -2825,73 +2877,79 @@ QString Braille::brailleTremolo(Chord* chord)
+     case TremoloType::C16: return BRAILLE_TREMOLO_16THS_ALT;
+     case TremoloType::C32: return BRAILLE_TREMOLO_32NDS_ALT;
+     case TremoloType::C64: return BRAILLE_TREMOLO_64THS_ALT;
+-    case TremoloType::BUZZ_ROLL: return QString();     //TODO
+-    case TremoloType::INVALID_TREMOLO: return QString();
++    case TremoloType::BUZZ_ROLL: return String();     //TODO
++    case TremoloType::INVALID_TREMOLO: return String();
+     }
+-    return QString();
++    return String();
+ }
+ 
+-QString Braille::brailleTuplet(Tuplet* tuplet, DurationElement* el)
++String Braille::brailleTuplet(Tuplet* tuplet, DurationElement* el)
+ {
+     if (tuplet == nullptr || *tuplet->elements().begin() != el) {
+-        return QString();
++        return String();
+     }
+ 
+     if (tuplet->ratio().numerator() == 3) {
+         // Special handling for triplets.
+-        return QString("2"); // '⠆' (dots 2-3)
++        return String("2"); // '⠆' (dots 2-3)
+     }
+ 
+-    return QString("_") + QString::number(tuplet->ratio().numerator()) + QString("'");
++    return String("_") + String::number(tuplet->ratio().numerator()) + String("'");
+ }
+ 
+-QString Braille::brailleVolta(Measure* measure, Volta* volta, int staffCount)
++String Braille::brailleVolta(Measure* measure, Volta* volta, int staffCount)
+ {
+     if (!volta || volta->startMeasure() != measure || volta->text().isEmpty()) {
+-        return QString();
++        return String();
+     }
+ 
+     // 17.1.1. Page 121. Music Braille Code 2015.
+     resetOctave(staffCount);
+-    static const QRegularExpression regex("(,|\\.| )");
+-    const QStringList voltaNumbers = volta->text().toQString().split(regex);
+-    QString result = QString();
+-    for (const QString& voltaNumber : voltaNumbers) {
+-        if (voltaNumber.isEmpty()) {
++    // The numbers between ",", "." and " " (what QString::split by "(,|\\.| )" gives, without the empty ones).
++    const String voltaText = volta->text();
++    String result = String();
++    String voltaNumber;
++    for (size_t i = 0; i <= voltaText.size(); ++i) {
++        const Char c = i < voltaText.size() ? voltaText.at(i) : Char(u',');
++        if (c != u',' && c != u'.' && c != u' ') {
++            voltaNumber.append(c);
+             continue;
+         }
+-        result += QString("#") + voltaNumber;
++        if (!voltaNumber.isEmpty()) {
++            result += String("#") + voltaNumber;
++        }
++        voltaNumber.clear();
+     }
+ 
+     // Note: Normally the separator is only added in certain
+     // conditions, but for simplicity we add it everytime
+-    result += "'";
++    result += u"'";
+ 
+     return result;
+ }
+ 
+-QString Braille::brailleHairpinBefore(ChordRest* chordRest, const std::vector<Hairpin*>& hairpins)
++String Braille::brailleHairpinBefore(ChordRest* chordRest, const std::vector<Hairpin*>& hairpins)
+ {
+     if (!chordRest) {
+-        return QString();
++        return String();
+     }
+     //TODO we are supposed to use line continuation 1 and 2 if there are multiple lines overlapping
+-    QString result = QString();
++    String result = String();
+     for (Hairpin* hairpin : hairpins) {
+         if (!hairpin || hairpin->startCR() != chordRest) {
+             continue;
+         }
+-        QString beginTextBraille = QString();
++        String beginTextBraille = String();
+         if (!hairpin->beginText().isEmpty()) {
+             //TODO handle symbols
+-            QString beginText = hairpin->beginText().toLower();
+-            if (beginText.endsWith(".")) {
+-                beginText = beginText.left(beginText.lastIndexOf("."));
++            String beginText = toLower(hairpin->beginText());
++            if (beginText.endsWith(u'.')) {
++                beginText = beginText.left(beginText.lastIndexOf(u'.'));
+             }
+-            if (beginText.endsWith("'")) {
+-                beginText = beginText.left(beginText.lastIndexOf("'"));
++            if (beginText.endsWith(u'\'')) {
++                beginText = beginText.left(beginText.lastIndexOf(u'\''));
+             }
+-            beginTextBraille = QString(">") + TextToUEBBraille().braille(beginText);
++            beginTextBraille = String(">") + TextToUEBBraille().braille(beginText);
+             resetOctave(hairpin->staffIdx());
+         }
+ 
+@@ -2917,17 +2975,17 @@ QString Braille::brailleHairpinBefore(ChordRest* chordRest, const std::vector<Ha
+     return result;
+ }
+ 
+-QString Braille::brailleHairpinAfter(ChordRest* chordRest, const std::vector<Hairpin*>& hairpins)
++String Braille::brailleHairpinAfter(ChordRest* chordRest, const std::vector<Hairpin*>& hairpins)
+ {
+     if (!chordRest) {
+-        return QString();
++        return String();
+     }
+     //TODO we are supposed to use line continuation 1 and 2 if there are multiple lines overlapping
+ 
+     // 23.3.3.C says end of  *may* be omitted in some specific cases,
+     // but since it is not mandatory, we don't do it for simplicity.
+     // This needs to be accounted when using examples from MBC2015 for tests
+-    QString result = QString();
++    String result = String();
+     for (Hairpin* hairpin : hairpins) {
+         if (!hairpin || hairpin->endCR() != chordRest) {
+             continue;
+@@ -2953,10 +3011,10 @@ QString Braille::brailleHairpinAfter(ChordRest* chordRest, const std::vector<Hai
+     return result;
+ }
+ 
+-QString Braille::brailleSlurBefore(ChordRest* chordRest, const std::vector<Slur*>& slurs)
++String Braille::brailleSlurBefore(ChordRest* chordRest, const std::vector<Slur*>& slurs)
+ {
+     if (!chordRest || slurs.empty()) {
+-        return QString();
++        return String();
+     }
+ 
+     // 13.4 Page 98. Music Braille Code 2015.
+@@ -2964,7 +3022,7 @@ QString Braille::brailleSlurBefore(ChordRest* chordRest, const std::vector<Slur*
+         return BRAILLE_SLUR_BRACKET_START + BRAILLE_SLUR_BRACKET_END;
+     }
+ 
+-    QString longSlur = QString();
++    String longSlur = String();
+     for (Slur* slur : slurs) {
+         //13.3. Page 94. Braille Music Code 2015.
+         if (isLongSlur(slur) && chordRest->segment() == slur->startSegment()) {
+@@ -2977,20 +3035,20 @@ QString Braille::brailleSlurBefore(ChordRest* chordRest, const std::vector<Slur*
+     return longSlur;
+ }
+ 
+-QString Braille::brailleSlurAfter(ChordRest* chordRest, const std::vector<Slur*>& crSlurs)
++String Braille::brailleSlurAfter(ChordRest* chordRest, const std::vector<Slur*>& crSlurs)
+ {
+     if (!chordRest || crSlurs.empty()) {
+-        return QString();
++        return String();
+     }
+ 
+     // 13.4 Page 98. Music Braille Code 2015.
+     if (isLongLongSlurConvergence(crSlurs)) {
+-        return QString();
++        return String();
+     }
+ 
+     bool hasShortSlurSymbol = false;
+-    QString longSlurBraille = QString();
+-    QString shortSlurBraille = QString();
++    String longSlurBraille = String();
++    String shortSlurBraille = String();
+ 
+     for (Slur* slur : crSlurs) {
+         // 13.2. Page 94. Braille Music Code 2015.
+diff --git a/src/braille/internal/braille.h b/src/braille/internal/braille.h
+index c2d92d80..72e8a8a8 100644
+--- a/src/braille/internal/braille.h
++++ b/src/braille/internal/braille.h
+@@ -21,7 +21,10 @@
+  */
+ #pragma once
+ 
+-#include <QIODevice>
++#include <map>
++
++#include "io/iodevice.h"
++#include "types/string.h"
+ 
+ #include "engraving/types/types.h"
+ 
+@@ -72,28 +75,28 @@ enum class BEIType
+ class BrailleEngravingItem
+ {
+ public:
+-    BrailleEngravingItem(BEIType, EngravingItem* e, QString b);
+-    BrailleEngravingItem(BEIType, EngravingItem* e, QString b, QString extra_info, int extra_val);
++    BrailleEngravingItem(BEIType, EngravingItem* e, String b);
++    BrailleEngravingItem(BEIType, EngravingItem* e, String b, String extra_info, int extra_val);
+     ~BrailleEngravingItem();
+ 
+     BEIType type();
+     EngravingItem* el();
+-    QString braille();
++    String braille();
+     int start();
+     int end();
+-    QString extra_info();
++    String extra_info();
+     int extra_val();
+ 
+-    void setBraille(QString b);
++    void setBraille(String b);
+     void setPos(int s, int e);
+-    void setExtra(QString info, int val);
++    void setExtra(String info, int val);
+ 
+ private:
+     BEIType m_type;
+     EngravingItem* m_el;
+-    QString m_braille;
++    String m_braille;
+     int m_start, m_end;
+-    QString m_extra_info;
++    String m_extra_info;
+     int m_extra_val;
+ };
+ 
+@@ -108,14 +111,14 @@ public:
+     void join(BrailleEngravingItemList*, bool newline = true, bool del = true);
+     void join(std::vector<BrailleEngravingItemList*>, bool newline = true, bool del = true);
+ 
+-    QString brailleStr();
++    String brailleStr();
+     std::vector<BrailleEngravingItem>* items();
+ 
+-    void setBrailleStr(QString str);
++    void setBrailleStr(String str);
+     void insert(int pos, BrailleEngravingItem bei);
+     int pos(BEIType type);
+ 
+-    void addEngravingItem(EngravingItem*, const QString& braille);
++    void addEngravingItem(EngravingItem*, const String& braille);
+     void addLyricsItem(Lyrics*);
+ 
+     bool isEmpty();
+@@ -124,7 +127,7 @@ public:
+ 
+     void log();
+ private:
+-    QString m_braille_str;
++    String m_braille_str;
+     std::vector<BrailleEngravingItem> m_items;
+ };
+ 
+@@ -136,16 +139,16 @@ class TextToUEBBraille
+ {
+ public:
+     TextToUEBBraille();
+-    QString braille(QChar c);
+-    QString braille(const QString& text);
++    String braille(Char c);
++    String braille(const String& text);
+ 
+ private:
+-    const QString ASCII_PREFIX_CAPITAL_LETTER   = QString(",");
+-    const QString ASCII_PREFIX_CAPITAL_WORD     = QString(",,");
+-    const QString ASCII_PREFIX_NUMBER           = QString("#");
+-    const QString ASCII_END_OF_CAPITALISATION   = QString(",");
+-    const QString ASCII_END_OF_NUMBER           = QString(";");
+-    QMap<QString, QString> textToBrailleASCII;
++    const String ASCII_PREFIX_CAPITAL_LETTER   = String(",");
++    const String ASCII_PREFIX_CAPITAL_WORD     = String(",,");
++    const String ASCII_PREFIX_NUMBER           = String("#");
++    const String ASCII_END_OF_CAPITALISATION   = String(",");
++    const String ASCII_END_OF_NUMBER           = String(";");
++    std::map<String, String> textToBrailleASCII;
+ };
+ 
+ struct BrailleContext {
+@@ -162,7 +165,7 @@ class Braille
+ {
+ public:
+     Braille(Score* s);
+-    bool write(QIODevice& device);
++    bool write(muse::io::IODevice& device);
+     bool convertMeasure(Measure* m, BrailleEngravingItemList* beis);
+     bool convertItem(EngravingItem* el, BrailleEngravingItemList* beis);
+ 
+@@ -175,8 +178,8 @@ private:
+     void resetOctave(size_t stave);
+     void resetOctaves();
+ 
+-    void credits(QIODevice& device);
+-    void instruments(QIODevice& device);
++    void credits(muse::io::IODevice& device);
++    void instruments(muse::io::IODevice& device);
+ 
+     /* --------------- Utils. Move these to engraving? --------------- */
+     int computeInterval(Note* rootNote, Note* note, bool ignoreOctaves);
+@@ -198,41 +201,41 @@ private:
+     void brailleMeasureItems(BrailleEngravingItemList* res, Measure* measure, int staffCount);
+     void brailleMeasureLyrics(BrailleEngravingItemList* res, Measure* measure, int staffCount);
+ 
+-    QString brailleAccidentalType(AccidentalType accidental);
+-    QString brailleArpeggio(Arpeggio* arpeggio);
+-    QString brailleArticulation(Articulation* articulation);
+-    QString brailleBarline(BarLine* barline);
+-    QString brailleBreath(Breath* breath);
+-    QString brailleChord(Chord* chord);
+-    QString brailleChordInterval(Note* rootNote, const std::vector<Note*>& notes, Note* note);
+-    QString brailleChordRootNote(Chord* chord, Note* rootNote);
+-    QString brailleClef(Clef* clef);
+-    QString brailleDynamic(Dynamic* dynamic);
+-    QString brailleFermata(Fermata* fermata);
+-    QString brailleFingeringAfter(Fingering* fingering);
+-    QString brailleGlissando(Note* note);
+-    QString brailleGraceNoteMarking(Chord* chord);
+-    QString brailleJump(Jump* jump);
+-    QString brailleKeySig(KeySig* keySig);
+-    QString brailleLyrics(Lyrics* lyrics);
+-    QString brailleMarker(Marker* marker);
+-    QString brailleMeasure(Measure* measure, int staffCount);
+-    QString brailleMeasureRepeat(MeasureRepeat* measureRepeat);
+-    QString brailleMMRest(MMRest* mmRest);
+-    QString brailleNote(const QString& pitchName, DurationType durationType, int dots);
+-    QString brailleOctave(int octave);
+-    QString brailleRest(Rest* rest);
+-    QString brailleTempoText(TempoText* tempoText, int staffIdx);
+-    QString brailleTie(Chord* chord);
+-    QString brailleTie(Note* note);
+-    QString brailleTimeSig(TimeSig* timeSig);
+-    QString brailleTremolo(Chord* chord);
+-    QString brailleTuplet(Tuplet* tuplet, DurationElement* el);
+-    QString brailleVolta(Measure* measure, Volta* volta, int staffCount);
+-
+-    QString brailleHairpinBefore(ChordRest* chordRest, const std::vector<Hairpin*>& hairpin);
+-    QString brailleHairpinAfter(ChordRest* chordRest, const std::vector<Hairpin*>& hairpin);
+-    QString brailleSlurBefore(ChordRest* chordRest, const std::vector<Slur*>& slur);
+-    QString brailleSlurAfter(ChordRest* chordRest, const std::vector<Slur*>& slur);
++    String brailleAccidentalType(AccidentalType accidental);
++    String brailleArpeggio(Arpeggio* arpeggio);
++    String brailleArticulation(Articulation* articulation);
++    String brailleBarline(BarLine* barline);
++    String brailleBreath(Breath* breath);
++    String brailleChord(Chord* chord);
++    String brailleChordInterval(Note* rootNote, const std::vector<Note*>& notes, Note* note);
++    String brailleChordRootNote(Chord* chord, Note* rootNote);
++    String brailleClef(Clef* clef);
++    String brailleDynamic(Dynamic* dynamic);
++    String brailleFermata(Fermata* fermata);
++    String brailleFingeringAfter(Fingering* fingering);
++    String brailleGlissando(Note* note);
++    String brailleGraceNoteMarking(Chord* chord);
++    String brailleJump(Jump* jump);
++    String brailleKeySig(KeySig* keySig);
++    String brailleLyrics(Lyrics* lyrics);
++    String brailleMarker(Marker* marker);
++    String brailleMeasure(Measure* measure, int staffCount);
++    String brailleMeasureRepeat(MeasureRepeat* measureRepeat);
++    String brailleMMRest(MMRest* mmRest);
++    String brailleNote(const String& pitchName, DurationType durationType, int dots);
++    String brailleOctave(int octave);
++    String brailleRest(Rest* rest);
++    String brailleTempoText(TempoText* tempoText, int staffIdx);
++    String brailleTie(Chord* chord);
++    String brailleTie(Note* note);
++    String brailleTimeSig(TimeSig* timeSig);
++    String brailleTremolo(Chord* chord);
++    String brailleTuplet(Tuplet* tuplet, DurationElement* el);
++    String brailleVolta(Measure* measure, Volta* volta, int staffCount);
++
++    String brailleHairpinBefore(ChordRest* chordRest, const std::vector<Hairpin*>& hairpin);
++    String brailleHairpinAfter(ChordRest* chordRest, const std::vector<Hairpin*>& hairpin);
++    String brailleSlurBefore(ChordRest* chordRest, const std::vector<Slur*>& slur);
++    String brailleSlurAfter(ChordRest* chordRest, const std::vector<Slur*>& slur);
+ };
+ }
+diff --git a/src/braille/internal/braillewriter.cpp b/src/braille/internal/braillewriter.cpp
+index 292be033..f188cc5b 100644
+--- a/src/braille/internal/braillewriter.cpp
++++ b/src/braille/internal/braillewriter.cpp
+@@ -22,8 +22,6 @@
+ 
+ #include "braillewriter.h"
+ 
+-#include <QBuffer>
+-
+ #include "braille.h"
+ 
+ using namespace mu::project;
+@@ -52,16 +50,8 @@ muse::Ret BrailleWriter::write(notation::INotationPtr notation, muse::io::IODevi
+         return make_ret(Ret::Code::UnknownError);
+     }
+ 
+-    QByteArray qdata;
+-    QBuffer buf(&qdata);
+-    buf.open(QIODevice::WriteOnly);
+-
+-    Ret ret = Braille(score).write(buf);
+-    if (ret) {
+-        ByteArray data = ByteArray::fromQByteArrayNoCopy(qdata);
+-        destinationDevice.write(data);
+-    }
+-    return ret;
++    // light engine: Braille::write writes to a muse::io::IODevice (braille.h).
++    return Braille(score).write(destinationDevice) ? make_ok() : make_ret(Ret::Code::UnknownError);
+ }
+ 
+ muse::Ret BrailleWriter::writeList(const notation::INotationPtrList&, muse::io::IODevice&, const Options&)

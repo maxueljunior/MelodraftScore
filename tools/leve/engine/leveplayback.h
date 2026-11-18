@@ -1,0 +1,128 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * Playback for the light engine: the part of MuseScore that sits between the score and the audio engine.
+ *
+ * The audio engine is the web prototype's MuseAudio.js (MuseScore's src/framework/audio/engine: sequencer, mixer,
+ * FluidSynth), running in the page's AudioWorklet. This side talks to it exactly as the desktop and web apps do:
+ * MuseScore's own Playback and Player classes (src/framework/audio/main) over its RPC channel, which the page
+ * carries on a MessagePort between this engine's worker and the worklet. The notes come from MuseScore's
+ * PlaybackModel (src/engraving/playback).
+ *
+ * What is written here is what in the desktop app lives in modules that need Qt: PlaybackController
+ * (src/playback), NotationPlayback (src/notation) and PlaybackCursor (src/notationscene). Each function names the
+ * one it follows. The mixer's saved state (audiosettings.json) is read and written by leveaudiosettings.cpp; the
+ * mixer panel's side of MixerPanelModel and MixerChannelItem is here (playbackMixer). Not here yet
+ * (docs/LEVE.md): what needs a selection (looping or playing from it).
+ */
+#pragma once
+
+#include <string>
+
+#include "global/types/bytearray.h"
+
+namespace mu::engraving {
+class MasterScore;
+struct SettingsCompat;
+}
+
+namespace leve {
+//! Makes the RPC channel and MuseScore's Playback. The page must have set Module.main_worker_rpcSend before.
+void playbackInit();
+bool playbackInited();
+
+//! The audio driver is open, with this output: the audio engine is told to start (StartAudioController).
+void playbackStart(double sampleRate, int samplesPerChannel);
+
+//! The mixer of the score just opened: its audiosettings.json (empty when it has none) and, for a file without
+//! one, the mute and solo older files kept per channel (NotationProject::doLoad). The tracks get it when they
+//! are added to the audio engine, at the first "play".
+void playbackSetAudioSettings(const muse::ByteArray& json, const mu::engraving::SettingsCompat* compat);
+
+//! File > Export of an audio format (AbstractAudioWriter): the audio engine renders the score offline with its mixer
+//! and writes the file at `path` in its own file system, then sends its bytes on its port (PARITY_EXPORTED_AUDIO).
+//! `type` is a SoundTrackType (0 MP3, 1 OGG, 2 FLAC, 3 WAV, 4 AAC), `sampleFormat` an AudioSampleFormat (0 none for
+//! the lossy formats, 1 16-bit, 2 24-bit, 3 32-bit float), `bitRate` in kbit/s (MP3, AAC; OGG 128), `block` the frames
+//! rendered at a time (0: the app's 4096; the tools give the playback's, to compare the two). Returns the
+//! export's id, or 0 when it cannot start (the audio engine not linked, another export running, a format that is not
+//! valid); when the audio engine has not said yet that it started, the export waits for it. The
+//! page hears of it through Module.onExportProgress(current, total, stage) and Module.onExportDone(id, ok, message).
+int playbackExportAudio(mu::engraving::MasterScore* score, const std::string& path, int type, int sampleRate, int sampleFormat,
+                        int bitRate, int block = 0);
+
+//! Cancel in the export's progress: the export ends now (AbstractAudioWriter::abort).
+void playbackAbortExport();
+
+//! The engine is about to open another score (or none): the sequence and its tracks go.
+void playbackScoreClosing();
+
+//! The mixer panel (MixerPanelModel), which needs no audio: its channels as JSON, {"channels": [{"id", "kind",
+//! "volume" (dB), "balance" (-1 to 1), "muted", "solo", "forceMute", "sends": [[amount 0 to 1, active]]}]}, in the
+//! desktop's order: the tracks ("kind" "instrument", "secondary", "chords" or "metronome", with "name": the part's
+//! name or a secondary instrument's), the two aux channels ("aux", with "index" and "effect", the id of its one
+//! effect), and the master output ("master").
+std::string playbackMixer(mu::engraving::MasterScore* score);
+
+//! A change made in the mixer panel: `channel` is a channel's "id"; `field` is "volume" (dB), "balance" (-1 to 1),
+//! "mute" or "solo" (1 or 0), "send<n>" (0 to 1) or "send<n>-on" (1 or 0). It is kept as the score's (and saved with
+//! it), and the audio engine gets it at once if the score's tracks are there. False for a channel the score has not.
+bool playbackMixerSet(mu::engraving::MasterScore* score, const std::string& channel, const std::string& field, double value);
+
+//! A track's new sound, chosen in the mixer (InputResourceItem): a preset of the SoundFont `font` (its bank, program
+//! and name), or with a bank below 0 the font's "Choose automatically". Kept as the score's; when the track is in the
+//! audio engine it gets it at once (the page has put the preset's part of the sound font there first). False for a
+//! channel that is not one of the score's tracks.
+bool playbackMixerSound(mu::engraving::MasterScore* score, const std::string& channel, const std::string& font, int bank,
+                        int program, const std::string& presetName);
+
+//! Whether the track of the mixer channel `channel` has sound flags (NotationPlayback::hasSoundFlags): changing its
+//! sound takes them away, and the page asks first (MixerChannelItem::askAboutChangingSound).
+bool playbackMixerSoundFlags(mu::engraving::MasterScore* score, const std::string& channel);
+
+//! An effect slot of a mixer channel changed (OutputResourceItem): `slots` are the orders of the slots the channel
+//! shows ("0,1"), `order` the slot's. With `active` below 0 the slot gets the effect `effect` (an id of the mixer's
+//! "effects", or "" for "No effect"); otherwise the effect is switched on (1) or off (0). Kept as the score's; the
+//! audio engine gets it at once if the score's tracks are there. False for a channel or an effect there is not.
+bool playbackMixerFx(mu::engraving::MasterScore* score, const std::string& channel, const std::string& slots, int order,
+                     const std::string& effect, int active);
+
+//! The audiosettings.json saved with the open score (ProjectAudioSettings::write), or nothing for a score imported
+//! from another format whose mixer neither played nor changed.
+muse::ByteArray playbackAudioSettingsToWrite();
+
+//! The mixer the page kept for a score it opens again (the engine holds one score at a time), in place of the file's.
+void playbackRestoreAudioSettings(const muse::ByteArray& json);
+
+//! "play" (MuseScore's play action: play, pause, or resume), "stop", "rewind", "seek" (value in seconds) and
+//! "tempo" (value is the multiplier: 1 is 100%). The toggles of PlaybackController, which need no audio: "loop",
+//! "loop-in", "loop-out", "metronome", "countin", "repeat" and "play-chord-symbols"; and "settings", the four
+//! settings at once (value: 1 metronome, 2 count-in, 4 repeats, 8 chord symbols, added up). `score` is the open
+//! score.
+void playbackCommand(mu::engraving::MasterScore* score, const std::string& command, double value);
+
+//! Whether the page shows the mixer's meters (MixerChannelItem's VolumePressureMeter). While on, each channel's
+//! signal changes from the audio engine go to Module.onMeter(channel id, left dBFS, right dBFS); the first time
+//! for a track, it subscribes to them (MixerPanelModel). Needs no audio: with none yet, it waits for the tracks.
+void playbackMeters(bool on);
+
+//! Delivers what was queued (promises, channels): MuseScore's classes count on an event loop, and here the
+//! worker calls this after each message.
+void playbackPump();
+
+//! The state as JSON, for the page: status, position, measure and beat, tempo, where the cursor is, the settings,
+//! and the loop with its markers.
+std::string playbackState(mu::engraving::MasterScore* score);
+
+//! The notes the score plays and the articulation profiles as read, as JSON, for tools/leve/check-playback.mjs.
+std::string playbackDump(mu::engraving::MasterScore* score);
+
+//! The SoundFont programs each track of the score may ask for in the audio engine, as JSON, so the page downloads
+//! those parts of the sound font first: [{"sound": the saved sound's id, "programs": [[bank, program]], "channels"}].
+std::string playbackSounds(mu::engraving::MasterScore* score);
+
+//! Where the playback cursor is at a tick, as JSON ({"cursor": {...}}, or {} when it has no place), for the tools.
+std::string playbackCursor(mu::engraving::MasterScore* score, int tick);
+
+//! The data files playing reads (the articulation profiles), as paths under /res.
+std::string playbackFiles();
+}

@@ -1,0 +1,481 @@
+// Menus: the menu bar and the pop-up menus (and their submenus), with the ARIA menu roles and the keyboard of a
+// desktop program: Alt reaches the bar, arrows move, Enter or Space runs, Right and Left go in and out of
+// submenus, Esc closes, and the underlined letter runs its item. Titles use MuseScore's & before that letter.
+
+export interface MenuItem {
+  /** The title, with & before the letter that runs it from the keyboard. */
+  label: string;
+  shortcut?: string;
+  /** Shown but not runnable; `hint` says why. */
+  disabled?: boolean;
+  hint?: string;
+  /** On or off; undefined when the item is not a toggle. */
+  checked?: boolean;
+  /** The items of a submenu, built when it opens. */
+  sub?: () => MenuNode[];
+  run?: () => void;
+}
+export type MenuNode = MenuItem | 'sep';
+
+/** Where the menus tell about an item that cannot run yet. */
+let tell: (text: string) => void = () => {};
+export function onDisabledItem(callback: (text: string) => void): void {
+  tell = callback;
+}
+
+/** A title split at its keyboard letter: "&&" is a plain "&", and the first other "&" marks the next letter. */
+function splitLabel(label: string): { before: string; letter: string; after: string } {
+  let before = '';
+  for (let i = 0; i < label.length; i += 1) {
+    if (label[i] !== '&') before += label[i];
+    else if (label[i + 1] === '&') {
+      before += '&';
+      i += 1;
+    } else if (i + 1 < label.length) {
+      return { before, letter: label[i + 1], after: label.slice(i + 2).replace(/&(.)/g, '$1') };
+    }
+  }
+  return { before, letter: '', after: '' };
+}
+
+/** The letter that runs an item from the keyboard, lower case, or ''. */
+export const mnemonicOf = (label: string): string => splitLabel(label).letter.toLowerCase();
+const plainLabel = (label: string): string => {
+  const { before, letter, after } = splitLabel(label);
+  return before + letter + after;
+};
+
+/** Writes a title into `el`, with its keyboard letter underlined (the underline shows while the keyboard is in use). */
+export function writeLabel(el: HTMLElement, label: string): void {
+  const { before, letter, after } = splitLabel(label);
+  if (!letter) {
+    el.textContent = before;
+    return;
+  }
+  const u = document.createElement('u');
+  u.textContent = letter;
+  el.replaceChildren(before, u, after);
+}
+
+const SVG = 'http://www.w3.org/2000/svg';
+function icon(name: string): SVGSVGElement {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('class', 'i');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(SVG, 'use');
+  use.setAttribute('href', `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+
+interface Owner {
+  /** The element focus goes back to when the menu closes. */
+  anchor: HTMLElement;
+  /** Left and Right at the top level move through the menu bar. */
+  bar?: MenuBar;
+  onClose?: () => void;
+}
+
+const open: Popup[] = [];
+
+/** Closes every open menu. With `restore`, focus goes back to where the first one came from. */
+export function closeMenus(restore = false): void {
+  const first = open[0];
+  while (open.length) open.pop()!.remove();
+  if (restore && first) first.owner.anchor.focus();
+}
+
+export const menusOpen = (): boolean => open.length > 0;
+
+class Popup {
+  readonly el: HTMLDivElement;
+  readonly items: HTMLButtonElement[] = [];
+  private readonly nodes: MenuItem[] = [];
+  private hoverTimer = 0;
+  child: Popup | null = null;
+  anchorIndex = -1;
+  readonly owner: Owner;
+  readonly parent: Popup | null;
+
+  constructor(nodes: MenuNode[], owner: Owner, parent: Popup | null, label: string) {
+    this.owner = owner;
+    this.parent = parent;
+    this.el = document.createElement('div');
+    this.el.className = 'pop';
+    this.el.setAttribute('role', 'menu');
+    this.el.setAttribute('aria-label', plainLabel(label));
+    for (const node of nodes) {
+      if (node === 'sep') {
+        const hr = document.createElement('hr');
+        hr.setAttribute('role', 'separator');
+        this.el.append(hr);
+        continue;
+      }
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'mi';
+      button.tabIndex = -1;
+      // A submenu's check says the current choice is inside it (the mixer's sound menus): it stays a menu item.
+      button.setAttribute('role', node.checked === undefined || node.sub ? 'menuitem' : 'menuitemcheckbox');
+      if (node.checked !== undefined && !node.sub) button.setAttribute('aria-checked', String(node.checked));
+      const check = document.createElement('span');
+      if (node.checked) check.append(icon('check'));
+      const text = document.createElement('span');
+      writeLabel(text, node.label);
+      const key = document.createElement('span');
+      key.className = 'k';
+      if (node.shortcut) key.textContent = node.shortcut;
+      const arrow = document.createElement('span');
+      if (node.sub) {
+        arrow.append(icon('chevr'));
+        button.setAttribute('aria-haspopup', 'menu');
+        button.setAttribute('aria-expanded', 'false');
+      }
+      button.append(check, text, key, arrow);
+      if (node.disabled) {
+        button.setAttribute('aria-disabled', 'true');
+        if (node.hint) {
+          button.title = node.hint;
+          button.setAttribute('aria-description', node.hint);
+        }
+      }
+      const index = this.items.length;
+      button.addEventListener('click', () => this.activate(index));
+      button.addEventListener('pointerenter', (event) => {
+        if (event.pointerType !== 'mouse') return;
+        button.focus();
+        clearTimeout(this.hoverTimer);
+        this.hoverTimer = window.setTimeout(() => {
+          if (this.nodes[index].sub && !this.nodes[index].disabled) this.openChild(index, false);
+          else this.closeChild();
+        }, 180);
+      });
+      this.items.push(button);
+      this.nodes.push(node);
+      this.el.append(button);
+    }
+    this.el.addEventListener('keydown', (event) => this.key(event));
+    document.body.append(this.el);
+    open.push(this);
+  }
+
+  /** Places the menu under `anchor` (a menu bar button), or beside it (an item of the parent menu), inside the window. */
+  place(anchor: HTMLElement, side: 'below' | 'above' | 'right'): void {
+    const a = anchor.getBoundingClientRect();
+    const w = this.el.offsetWidth;
+    const h = this.el.offsetHeight;
+    const vw = document.documentElement.clientWidth;
+    const vh = window.innerHeight;
+    let x: number;
+    let y: number;
+    if (side === 'right') {
+      const p = this.parent!.el.getBoundingClientRect();
+      x = p.right - 2;
+      if (x + w > vw - 8) x = p.left - w + 2;
+      if (x < 8) x = Math.min(vw - w - 8, p.left + 24);
+      y = a.top - 5;
+    } else {
+      x = a.left;
+      y = side === 'below' ? a.bottom : a.top - h;
+    }
+    x = Math.max(8, Math.min(x, vw - w - 8));
+    y = Math.max(8, Math.min(y, vh - h - 8));
+    this.el.style.left = `${x}px`;
+    this.el.style.top = `${y}px`;
+  }
+
+  focusItem(index: number): void {
+    const n = this.items.length;
+    if (!n) {
+      this.el.tabIndex = -1;
+      this.el.focus();
+      return;
+    }
+    this.items[((index % n) + n) % n].focus();
+  }
+
+  private indexOfFocus(): number {
+    return this.items.indexOf(document.activeElement as HTMLButtonElement);
+  }
+
+  private activate(index: number): void {
+    const node = this.nodes[index];
+    if (node.disabled) {
+      tell(node.hint ? `${plainLabel(node.label)}: ${node.hint}` : plainLabel(node.label));
+      return;
+    }
+    if (node.sub) {
+      this.openChild(index, true);
+      return;
+    }
+    closeMenus(true);
+    node.run?.();
+  }
+
+  private openChild(index: number, focusFirst: boolean): void {
+    if (this.child && this.child.anchorIndex === index) {
+      if (focusFirst) this.child.focusItem(0);
+      return;
+    }
+    this.closeChild();
+    const node = this.nodes[index];
+    const child = new Popup(node.sub!(), { anchor: this.items[index] }, this, node.label);
+    child.anchorIndex = index;
+    this.child = child;
+    this.items[index].setAttribute('aria-expanded', 'true');
+    child.place(this.items[index], 'right');
+    if (focusFirst) child.focusItem(0);
+  }
+
+  closeChild(): void {
+    if (!this.child) return;
+    this.child.closeChild();
+    this.items[this.child.anchorIndex]?.setAttribute('aria-expanded', 'false');
+    const at = open.indexOf(this.child);
+    if (at >= 0) open.splice(at, 1);
+    this.child.el.remove();
+    this.child = null;
+  }
+
+  remove(): void {
+    clearTimeout(this.hoverTimer);
+    this.el.remove();
+    if (!this.parent) this.owner.onClose?.();
+  }
+
+  private key(event: KeyboardEvent): void {
+    const i = this.indexOfFocus();
+    switch (event.key) {
+      case 'ArrowDown':
+        this.focusItem(i + 1);
+        break;
+      case 'ArrowUp':
+        this.focusItem(i < 0 ? -1 : i - 1);
+        break;
+      case 'Home':
+        this.focusItem(0);
+        break;
+      case 'End':
+        this.focusItem(-1);
+        break;
+      case 'Enter':
+      case ' ':
+        if (i >= 0) this.activate(i);
+        break;
+      case 'ArrowRight':
+        if (i >= 0 && this.nodes[i].sub && !this.nodes[i].disabled) this.openChild(i, true);
+        else this.root().owner.bar?.step(1);
+        break;
+      case 'ArrowLeft':
+        if (this.parent) {
+          const parent = this.parent;
+          const at = this.anchorIndex;
+          parent.closeChild();
+          parent.focusItem(at);
+        } else this.owner.bar?.step(-1);
+        break;
+      case 'Escape':
+        if (this.parent) {
+          const parent = this.parent;
+          const at = this.anchorIndex;
+          parent.closeChild();
+          parent.focusItem(at);
+        } else closeMenus(true);
+        break;
+      case 'Tab':
+        closeMenus(true);
+        break;
+      default: {
+        if (event.key.length !== 1 || event.ctrlKey || event.metaKey) return;
+        const letter = event.key.toLowerCase();
+        const byMnemonic = this.nodes.findIndex((n) => mnemonicOf(n.label) === letter);
+        if (byMnemonic >= 0) {
+          this.items[byMnemonic].focus();
+          this.activate(byMnemonic);
+        } else {
+          const n = this.items.length;
+          for (let step = 1; step <= n; step += 1) {
+            const j = (i + step + n) % n;
+            if (plainLabel(this.nodes[j].label).toLowerCase().startsWith(letter)) {
+              this.focusItem(j);
+              break;
+            }
+          }
+        }
+      }
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  private root(): Popup {
+    let p: Popup = this;
+    while (p.parent) p = p.parent;
+    return p;
+  }
+}
+
+/** Opens a menu for `anchor` (a button with aria-haspopup="menu"). */
+export function openMenu(
+  nodes: MenuNode[],
+  anchor: HTMLElement,
+  options: { label: string; side?: 'below' | 'above'; focus?: 'first' | 'last' | 'none'; bar?: MenuBar; onClose?: () => void },
+): void {
+  closeMenus();
+  anchor.setAttribute('aria-expanded', 'true');
+  const popup = new Popup(nodes, {
+    anchor,
+    bar: options.bar,
+    onClose: () => {
+      anchor.setAttribute('aria-expanded', 'false');
+      options.onClose?.();
+    },
+  }, null, options.label);
+  popup.place(anchor, options.side ?? 'below');
+  if (options.focus === 'last') popup.focusItem(-1);
+  else if (options.focus !== 'none') popup.focusItem(0);
+  else popup.el.focus({ preventScroll: true });
+}
+
+/** A button that opens a menu on click, Enter, Space, Down (first item) and Up (last item). */
+export function menuButton(button: HTMLElement, label: () => string, nodes: () => MenuNode[], side: 'below' | 'above' = 'below'): void {
+  const show = (focus: 'first' | 'last' | 'none') => openMenu(nodes(), button, { label: label(), side, focus });
+  button.addEventListener('click', (event) => {
+    if (button.getAttribute('aria-expanded') === 'true') closeMenus();
+    else show((event as PointerEvent).pointerType === 'mouse' ? 'none' : 'first');
+  });
+  button.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      show(event.key === 'ArrowDown' ? 'first' : 'last');
+    }
+  });
+}
+
+/** The menu bar: one tab stop, Left and Right between its menus, and the menus opened from it. */
+export class MenuBar {
+  readonly buttons: HTMLButtonElement[] = [];
+  private current = 0;
+  private openIndex = -1;
+  readonly el: HTMLElement;
+  private readonly menus: { label: string; items: () => MenuNode[] }[];
+
+  constructor(el: HTMLElement, menus: { label: string; items: () => MenuNode[] }[]) {
+    this.el = el;
+    this.menus = menus;
+    menus.forEach((menu, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'b';
+      button.setAttribute('role', 'menuitem');
+      button.setAttribute('aria-haspopup', 'menu');
+      button.setAttribute('aria-expanded', 'false');
+      button.tabIndex = index === 0 ? 0 : -1;
+      const text = document.createElement('span');
+      writeLabel(text, menu.label);
+      button.append(text);
+      button.addEventListener('click', (event) => {
+        if (this.openIndex === index) closeMenus();
+        else this.show(index, (event as PointerEvent).pointerType === 'mouse' ? 'none' : 'first');
+      });
+      button.addEventListener('pointerenter', (event) => {
+        if (event.pointerType === 'mouse' && this.openIndex >= 0 && this.openIndex !== index) this.show(index, 'none');
+      });
+      button.addEventListener('keydown', (event) => this.key(event, index));
+      this.buttons.push(button);
+      el.append(button);
+    });
+  }
+
+  private setCurrent(index: number): void {
+    const n = this.buttons.length;
+    this.current = ((index % n) + n) % n;
+    this.buttons.forEach((b, i) => (b.tabIndex = i === this.current ? 0 : -1));
+  }
+
+  focus(index = this.current): void {
+    this.setCurrent(index);
+    this.buttons[this.current].focus();
+  }
+
+  /** Opens the menu at `index`; focus goes to its first or last item, or stays on the bar. */
+  show(index: number, focus: 'first' | 'last' | 'none'): void {
+    this.setCurrent(index);
+    const button = this.buttons[this.current];
+    const at = this.current;
+    openMenu(this.menus[at].items(), button, {
+      label: this.menus[at].label,
+      focus,
+      bar: this,
+      onClose: () => {
+        if (this.openIndex === at) this.openIndex = -1;
+      },
+    });
+    this.openIndex = at;
+    if (focus === 'none') button.focus();
+  }
+
+  /** Left or Right from inside an open menu: the next menu of the bar opens. */
+  step(direction: 1 | -1): void {
+    this.show(this.current + direction, 'first');
+  }
+
+  /** Opens the menu whose title has this underlined letter (Alt+letter). */
+  openByMnemonic(letter: string): boolean {
+    const index = this.menus.findIndex((m) => mnemonicOf(m.label) === letter.toLowerCase());
+    if (index < 0) return false;
+    this.show(index, 'first');
+    return true;
+  }
+
+  private key(event: KeyboardEvent, index: number): void {
+    switch (event.key) {
+      case 'ArrowRight':
+        if (this.openIndex >= 0) this.show(index + 1, 'first');
+        else this.focus(index + 1);
+        break;
+      case 'ArrowLeft':
+        if (this.openIndex >= 0) this.show(index - 1, 'first');
+        else this.focus(index - 1);
+        break;
+      case 'Home':
+        this.focus(0);
+        break;
+      case 'End':
+        this.focus(this.buttons.length - 1);
+        break;
+      case 'ArrowDown':
+      case 'Enter':
+      case ' ':
+        this.show(index, 'first');
+        break;
+      case 'ArrowUp':
+        this.show(index, 'last');
+        break;
+      case 'Escape':
+        closeMenus();
+        this.buttons[index].blur();
+        document.body.classList.remove('mnemonics');
+        break;
+      default:
+        if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && this.openByMnemonic(event.key)) break;
+        return;
+    }
+    event.preventDefault();
+  }
+}
+
+// A press outside every menu closes them.
+document.addEventListener(
+  'pointerdown',
+  (event) => {
+    if (!open.length) return;
+    const target = event.target as Node;
+    if (open.some((p) => p.el.contains(target))) return;
+    if (open[0].owner.anchor.contains(target)) return;
+    if (open[0].owner.bar?.el.contains(target)) return;
+    closeMenus();
+  },
+  true,
+);
+window.addEventListener('resize', () => closeMenus());
