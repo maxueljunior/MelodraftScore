@@ -5,6 +5,8 @@
  * It opens a score, lays it out and returns what to draw on each page, as JSON draw commands.
  * The page is drawn by the web page, in TypeScript.
  */
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -30,8 +32,13 @@
 #include "engraving/dom/excerpt.h"
 #include "engraving/dom/instrtemplate.h"
 #include "engraving/dom/masterscore.h"
+#include "engraving/dom/measure.h"
+#include "engraving/dom/mscore.h"
 #include "engraving/dom/page.h"
 #include "engraving/dom/part.h"
+#include "engraving/dom/staff.h"
+#include "engraving/dom/stafflines.h"
+#include "engraving/dom/system.h"
 #include "engraving/dom/textbase.h"
 #include "engraving/dom/textlinebase.h"
 #include "engraving/style/textstyle.h"
@@ -621,6 +628,148 @@ char* leve_page_json(int page)
     char* out = static_cast<char*>(std::malloc(json.size() + 1));
     std::memcpy(out, json.constData(), json.size());
     out[json.size()] = 0;
+    return out;
+}
+
+//! One page's draw commands for File > Export > SVG (item L6f), as JSON (UTF-8), painted as the desktop's SvgWriter
+//! paints it (src/importexport/imagesexport/internal/svgwriter.cpp): the staff lines first, each staff's joined into
+//! one per system, then the page's other elements in their drawing order. Each element is an object of its own,
+//! named after its type (EngravingObject::typeName), which the SVG writes as its class (SvgGenerator's getClass).
+//! The units are those of leve_page_json. The caller frees the result with leve_free.
+char* leve_page_svg_json(int page)
+{
+    if (!s_score || page < 0 || page >= leve_page_count()) {
+        return nullptr;
+    }
+
+    std::shared_ptr<rendering::IScoreRenderer> renderer
+        = modularity::globalIoc()->resolve<rendering::IScoreRenderer>(MODULE);
+    Score* score = s_score;
+    Page* p = score->pages().at(page);
+
+    const bool wasPrinting = score->printing();
+    const bool wasPdfPrinting = MScore::pdfPrinting;
+    const bool wasSvgPrinting = MScore::svgPrinting;
+    score->setPrinting(true); // don't print page break symbols etc.
+    MScore::pdfPrinting = true;
+    MScore::svgPrinting = true;
+
+    std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
+    {
+        Painter painter(provider, "leve");
+        painter.setAntialiasing(true);
+        //! The viewport of leve_page_json (Paint::paintScore), so the commands are in the same units.
+        const RectF pageRect = p->ldata()->bbox();
+        const SizeF size(pageRect.width() / mu::engraving::DPI, pageRect.height() / mu::engraving::DPI);
+        painter.setViewport(RectF(0.0, 0.0, std::lrint(size.width() * DrawData::CANVAS_DPI),
+                                  std::lrint(size.height() * DrawData::CANVAS_DPI)));
+        painter.setWindow(RectF(0.0, 0.0, std::lrint(size.width() * mu::engraving::DPI), std::lrint(size.height() * mu::engraving::DPI)));
+
+        rendering::PaintOptions eopt;
+        eopt.isPrinting = true;
+        auto paint = [&](const EngravingItem* item) {
+            painter.beginObject(item->typeName());
+            renderer->paintItem(painter, item, eopt);
+            painter.endObject();
+        };
+
+        // 1st pass: the staff lines, joined
+        for (const System* system : p->systems()) {
+            const size_t stavesCount = system->staves().size();
+            for (size_t staffIndex = 0; staffIndex < stavesCount; ++staffIndex) {
+                if (!score->staff(staffIndex)->show()) {
+                    continue; // ignore invisible staves
+                }
+                if (system->staves().empty() || !system->staff(staffIndex)->show()) {
+                    continue;
+                }
+                Measure* firstMeasure = system->firstMeasure();
+                if (!firstMeasure) { // only boxes, hence no staff lines
+                    continue;
+                }
+
+                StaffLines* concatenatedSL = nullptr;
+                Shape concatenatedShape;
+                Shape concatenatedMask;
+                StaffType* prevStaffType = nullptr;
+                auto flush = [&]() {
+                    paint(concatenatedSL);
+                    delete concatenatedSL; // SvgWriter leaves the clone; here it goes
+                    concatenatedSL = nullptr;
+                    prevStaffType = nullptr;
+                };
+                for (MeasureBase* measure = firstMeasure; measure; measure = system->nextMeasure(measure)) {
+                    if (!measure->isMeasure()) {
+                        if (concatenatedSL) {
+                            flush();
+                        }
+                        continue;
+                    }
+                    Measure* m = toMeasure(measure);
+                    StaffLines* sl = m->staffLines(static_cast<int>(staffIndex));
+                    if ((!m->visible(staffIndex) && !m->isCutawayClef(staffIndex)) || !sl->visible()
+                        || (score->staff(staffIndex)->staffType(m->tick()) != prevStaffType)) {
+                        if (concatenatedSL) {
+                            flush();
+                        }
+                    }
+                    if (!concatenatedSL) {
+                        if ((m->visible(staffIndex) || m->isCutawayClef(staffIndex)) && sl->visible()) {
+                            concatenatedSL = sl->clone();
+                            concatenatedShape.add(sl->ldata()->shape());
+                            concatenatedMask.add(sl->ldata()->mask());
+                            prevStaffType = score->staff(staffIndex)->staffType(m->tick());
+                        }
+                    } else {
+                        const double lastX = sl->ldata()->bbox().right() + sl->pagePos().x() - concatenatedSL->pagePos().x();
+                        std::vector<LineF> lines = concatenatedSL->lines();
+                        for (LineF& line : lines) {
+                            line.setP2(PointF(lastX, line.p2().y()));
+                        }
+                        concatenatedSL->setLines(lines);
+                        concatenatedShape.add(sl->ldata()->shape().translated(sl->pagePos() - concatenatedSL->pagePos()));
+                        concatenatedMask.add(sl->ldata()->mask().translated(sl->pagePos() - concatenatedSL->pagePos()));
+                    }
+                }
+                if (concatenatedSL) {
+                    concatenatedSL->mutldata()->setShape(concatenatedShape);
+                    concatenatedSL->mutldata()->setMask(concatenatedMask);
+                    flush();
+                }
+            }
+        }
+
+        // (SvgWriter's 2nd pass colours the notes of chosen beats, an option of its command line only.)
+
+        // 3rd pass: the rest of the elements
+        std::vector<EngravingItem*> elements = p->elements();
+        std::sort(elements.begin(), elements.end(), elementLessThan);
+        for (const EngravingItem* element : elements) {
+            if (!element->collectForDrawing() || element->ldata()->bbox().isEmpty() || element->isStaffLines()) {
+                continue;
+            }
+            paint(element);
+        }
+    }
+
+    score->setPrinting(wasPrinting);
+    MScore::pdfPrinting = wasPdfPrinting;
+    MScore::svgPrinting = wasSvgPrinting;
+
+    ByteArray json = DrawDataJson::toJson(provider->drawData(), false);
+    char* out = static_cast<char*>(std::malloc(json.size() + 1));
+    std::memcpy(out, json.constData(), json.size());
+    out[json.size()] = 0;
+    return out;
+}
+
+//! A tag of the score's information (File > Project properties), such as workTitle, in UTF-8; empty when it has
+//! none. The caller frees the result with leve_free.
+char* leve_meta_tag(const char* tag)
+{
+    std::string value = s_score && tag ? s_score->metaTag(String::fromUtf8(tag)).toStdString() : std::string();
+    char* out = static_cast<char*>(std::malloc(value.size() + 1));
+    std::memcpy(out, value.c_str(), value.size() + 1);
     return out;
 }
 

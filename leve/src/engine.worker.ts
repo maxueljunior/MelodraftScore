@@ -91,7 +91,7 @@ const missing = new Map<FsNode, string>();
 let loaded = 0;
 /** Fonts already sent to the page, which keeps them registered. */
 const sentFonts = new Set<string>();
-let opened: { file: string; pageCount: number; firstPage: string | null } | null = null;
+let opened: { file: string; pageCount: number; firstPage: string | null; workTitle: string } | null = null;
 
 const resUrl = (file: string) => `${base}res/${file}?v=${manifest.files[file][1]}`;
 
@@ -296,14 +296,15 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
   // The mixer changed while the score was open before: it comes back in place of the file's.
   if (mixer) engine.ccall('leve_mixer_restore', null, ['string'], [mixer]);
   const pageCount = engine.ccall('leve_page_count', 'number');
-  opened = { file, pageCount, firstPage: null };
-  if (pageCount === 0) return { pageCount, pageSizes: [] };
+  const workTitle = text(engine.ccall('leve_meta_tag', 'number', ['string'], ['workTitle'])) ?? '';
+  opened = { file, pageCount, firstPage: null, workTitle };
+  if (pageCount === 0) return { pageCount, pageSizes: [], workTitle };
   // Every page of a MuseScore score has the style's page size, so the first page gives them all,
   // and it is the one the page asks for next.
   opened.firstPage = pageJson(0);
   const viewport = (JSON.parse(opened.firstPage) as DrawPage).a_viewport;
   const size = { width: viewport[2] / 1000, height: viewport[3] / 1000 };
-  return { pageCount, pageSizes: Array.from({ length: pageCount }, () => ({ ...size })) };
+  return { pageCount, pageSizes: Array.from({ length: pageCount }, () => ({ ...size })), workTitle };
 }
 
 /** Everything under `dir` (files only), by their path below `under`. */
@@ -365,6 +366,7 @@ async function drawFiles(format: 'pdf' | 'svg', name: string, options: number[])
   if (!manifest.fonts) throw new Error('the export of PDF and SVG is not built (tools/leve/setup.sh)');
   const e = engine;
   const count = opened.pageCount;
+  const workTitle = opened.workTitle;
   const [{ exportPages }, { HarfBuzz }] = await Promise.all([import('./exportPages'), import('./hb')]);
   const at = (path: string) => `${base}export/${path}?v=${manifest.fonts}`;
   harfBuzz ??= import(/* @vite-ignore */ at('leve_hb.mjs')).then((m: { default: import('./hb').CreateHarfBuzz }) => HarfBuzz.load(m.default, at));
@@ -377,6 +379,7 @@ async function drawFiles(format: 'pdf' | 'svg', name: string, options: number[])
     {
       pageCount: count,
       page: (index) => JSON.parse(pageJson(index)) as DrawPage,
+      svgPage: (index) => JSON.parse(text(e.ccall('leve_page_svg_json', 'number', ['number'], [index])) ?? 'null') as DrawPage,
       faceFile: (family, bold, italic, type) =>
         JSON.parse(
           text(e.ccall('leve_font_file', 'number', ['string', 'number', 'number', 'number'], [family, bold ? 1 : 0, italic ? 1 : 0, type])) ?? 'null',
@@ -385,7 +388,7 @@ async function drawFiles(format: 'pdf' | 'svg', name: string, options: number[])
       fontBytes: (file) => e.FS.readFile(`/res/${file}`),
     },
     hb,
-    { name, transparent: options[0] === 1, grayscale: options[1] === 1 },
+    { name, title: workTitle, transparent: options[0] === 1, grayscale: options[1] === 1 },
   );
   return { result: { files }, transfer: files.map((file) => file.bytes.buffer) };
 }

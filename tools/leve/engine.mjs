@@ -93,6 +93,10 @@ export async function startEngine({ engineDir: dir = engineDir, resDir = join(ca
     },
     pageCount: () => call('leve_page_count', 'number'),
     pageJson: (index) => text(call('leve_page_json', 'number', ['number'], [index])),
+    /** A page painted as the desktop's SvgWriter paints it, each element named (item L6f). */
+    pageSvgJson: (index) => text(call('leve_page_svg_json', 'number', ['number'], [index])),
+    /** A tag of the score's information, such as workTitle ('' when it has none). */
+    metaTag: (tag) => text(call('leve_meta_tag', 'number', ['string'], [tag])) ?? '',
     musicXml: () => text(call('leve_export_musicxml', 'number')),
     /** Saves the open score as .mscz in the engine's file system and opens that file again. */
     saveAndReopen() {

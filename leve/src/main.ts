@@ -139,6 +139,8 @@ interface OpenScore {
   /** An .mscx opened from its folder: the folder's other files, which open with it again (item L6e). */
   folderFiles?: WrittenFile[];
   sizes: PageSize[];
+  /** The score's work title (empty when it has none): the print job's name, as the PDF's title (item L6f). */
+  workTitle: string;
   zoom: number;
   scroll: [number, number];
   thumbDone: boolean;
@@ -241,6 +243,7 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
       folder: from?.dir ? { dir: from.dir, name: titleOf(name) } : undefined,
       folderFiles: from?.files,
       sizes: opened.pageSizes,
+      workTitle: opened.workTitle,
       zoom: firstZoom(opened.pageSizes[0]),
       scroll: [0, 0],
       thumbDone: false,
@@ -775,7 +778,8 @@ async function printScore(): Promise<void> {
     const score = await currentInEngine();
     setStatus(t('printing'));
     const { printPages } = await import('./print');
-    await printPages(score.title, score.sizes, loadPage);
+    // PrintProvider names the job projectWorkTitleAndPartName: the work title, else the score's name.
+    await printPages(score.workTitle || score.title, score.sizes, loadPage);
     setStatus(t('ready'));
   } catch (error) {
     tell(t('printFailed', current?.title ?? '', error instanceof Error ? error.message : String(error)));

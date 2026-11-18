@@ -22,6 +22,9 @@ export interface OpenedScore {
   pageCount: number;
   /** One per page. MuseScore gives every page of a score the same size (the style's page size). */
   pageSizes: PageSize[];
+  /** The score's work title (File > Project properties), empty when it has none: the PDF's title and the print
+   *  job's name, as Notation::projectWorkTitle (item L6f). */
+  workTitle: string;
 }
 
 export interface DrawnPage {

@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -448,3 +448,17 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - Os arquivos da pasta vão para o motor em ordem de nome, como o sistema de arquivos do desktop os lista: o motor numera as partes (`Excerpts/0_...`) na ordem em que os acha, e a ordem do navegador trocava a das partes ao salvar.
 - Salvar uma pasta grava cada entrada no lugar da que estava e deixa o resto, como o `NotationProject::doSave` (para Salvar e Salvar como). Antes (L6a), Salvar como apagava a pasta inteira e a fazia de novo; agora também segue o `doSave`. A pasta aberta só para leitura pede ao navegador licença para gravar, no Ctrl+S.
 - O teste do mixer que abre `sound-flags.mscx` passou a abri-lo sem os seletores de pasta (o caminho do celular), para não perguntar a pasta.
+
+## L6f. SVG e PDF como os do app (2026-11-18)
+
+**Pronto.** No SVG exportado, cada forma tem a `class` do seu elemento (`Note`, `StaffLines`, `Stem`…; `class=""` no branco da página), como o `SvgGenerator`, e a página é pintada como o `SvgWriter` a pinta: as linhas de pauta primeiro, uma por pauta e sistema, e depois os outros elementos (motor: `leve_page_svg_json`). O SVG ganhou o `<desc>` do app. O título do PDF e o nome do trabalho de impressão são o `workTitle` (ou o nome do arquivo, sem ele), pelo `leve_meta_tag`; o do SVG continua o nome do arquivo, como no app (`score->name()`).
+
+**Comparado.** Com o SVG e o PDF do app real 4.7.6 (`MuseScore4.exe -o`), em `triumph` (3 páginas), `real-texts`, `rich-fixture` e `real-lyrics`: as mesmas classes, na mesma ordem e na mesma quantidade em todas as páginas (só a ordem de duas barras com o mesmo empilhamento muda em `triumph`), o mesmo cabeçalho, título e descrição; o PDF com o mesmo título ("Minha Valsa", "Rich & Fixture", "triumph"). Ainda diferem os números (2 casas aqui, 6 algarismos lá), o texto como contorno absoluto (lá com `matrix`) e espaços: item L6l. `compare-engines.mjs`: os 1982 arquivos com o mesmo desenho (4 em outra ordem só depois de abrir centenas de outros; sozinhos, iguais byte a byte). Detalhes em `docs/EVIDENCE.md`, seção 9.
+
+**Medido.** Motor: +1,9 KB com Brotli (1,95 MB). Com `triumph`: 5,40 MB baixados, 202 MB depois da coleta (antes cerca de 200, dentro da variação). A exportação SVG não baixa nada a mais.
+
+**Decisões.**
+- O SVG sai de um desenho próprio do motor (`leve_page_svg_json`), com o mesmo código do `SvgWriter`, e não do desenho da tela: as linhas de pauta juntas e a ordem dos elementos são do arquivo do app. O desenho da tela e o PDF continuam com o `leve_page_json`. A cópia das linhas de pauta que o `SvgWriter` deixa na memória aqui é apagada.
+- Uma forma sem preenchimento nem traço (a moldura "Nenhuma" de um texto) fica no SVG, como no app (`fill="none"`); a tela e a impressão continuam a pulá-la. O `fill-rule` sai também nas formas sem preenchimento, como no Qt.
+- A segunda passagem do `SvgWriter` (cor nas notas de certos tempos) só existe na linha de comando do app (`BEATS_COLORS`); ficou de fora.
+- O motor foi compilado no Docker (`parity-wasm:1`) com o volume `leve-cache` em `/lf/.cache/leve` e uma cópia do repositório com fim de linha LF em `/lf` (como os builds anteriores; com CRLF o hash dos patches muda e tudo recompila), e o Node 22 só para o `split-engine.mjs`.

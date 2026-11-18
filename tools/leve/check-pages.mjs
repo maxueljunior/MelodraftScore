@@ -117,10 +117,11 @@ for (const scorePath of scores) {
   const source = {
     pageCount: count,
     page: (i) => pages[i],
+    svgPage: (i) => JSON.parse(leve.pageSvgJson(i)),
     faceFile: (family, bold, italic, type) => leve.fontFile({ family, bold, italic, type }),
     fontBytes: (file) => readFileSync(join(resDir, file)),
   };
-  const [pdf] = await exportPages('pdf', source, hb, { name });
+  const [pdf] = await exportPages('pdf', source, hb, { name, title: leve.metaTag('workTitle') });
   const pdfPath = join(outDir, `${name}.pdf`);
   writeFileSync(pdfPath, pdf.bytes);
   const svgs = await exportPages('svg', source, hb, { name });
