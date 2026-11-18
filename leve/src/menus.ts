@@ -155,7 +155,8 @@ class Popup {
       this.el.append(button);
     }
     this.el.addEventListener('keydown', (event) => this.key(event));
-    document.body.append(this.el);
+    // Inside the modal dialog its button is in (File > Parts' row menus), which keeps the rest of the page inert
+    (owner.anchor.closest('dialog[open]') ?? parent?.el.parentElement ?? document.body).append(this.el);
     open.push(this);
   }
 

@@ -24,6 +24,7 @@ import {
   type OpenedScore,
   type PageFont,
   type PageSize,
+  type PartOp,
   type PartsKept,
   type PartsState,
   type ShownNotation,
@@ -305,11 +306,7 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
   // The parts as the page left them (item L7): opened and closed again in the same order, their mute and solo, and
   // the one shown. A new score shows itself (a score from before version 4 opens with its parts' tabs open).
   if (parts) {
-    for (const [op, arg] of parts.ops) {
-      if (op === 'open') engine.ccall('leve_parts_open', 'number', ['string'], [arg.join(',')]);
-      else if (op === 'close') engine.ccall('leve_part_close', 'number', ['number'], [arg]);
-      else engine.ccall('leve_view', 'number', ['number'], [arg]);
-    }
+    for (const op of parts.ops) partOp(op);
     parts.mixer?.forEach((json, index) => json && engine!.ccall('leve_part_mixer_restore', null, ['number', 'string'], [index, json]));
     engine.ccall('leve_view', 'number', ['number'], [parts.view]);
   }
@@ -317,7 +314,40 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
 }
 
 function partsState(): PartsState {
-  return JSON.parse(text(engine!.ccall('leve_parts', 'number')) ?? '{"view":-1,"excerpts":[],"dialog":[]}') as PartsState;
+  return JSON.parse(text(engine!.ccall('leve_parts', 'number')) ?? '{"view":-1,"excerpts":[],"dialog":[],"potential":[]}') as PartsState;
+}
+
+/** One thing done to the parts (PartOp), by the engine's functions (tools/leve/engine/main.cpp). Returns its answer. */
+function partOp(op: PartOp): number {
+  const e = engine!;
+  const n = (name: string, ...args: (number | string)[]) =>
+    e.ccall(name, 'number', args.map((arg) => (typeof arg === 'number' ? 'number' : 'string')), args) as number;
+  switch (op[0]) {
+    case 'open':
+      return n('leve_parts_open', op[1].join(','));
+    case 'close':
+      return n('leve_part_close', op[1]);
+    case 'show':
+      return n('leve_view', op[1]);
+    case 'load':
+      return n('leve_parts_load');
+    case 'openRows':
+      return n('leve_parts_open_rows', op[1].join(','));
+    case 'create':
+      return n('leve_part_create', op[1]);
+    case 'duplicate':
+      return n('leve_part_duplicate', op[1], op[2]);
+    case 'rename':
+      return n('leve_part_rename', op[1], op[2]);
+    case 'reset':
+      return n('leve_part_reset', op[1]);
+    case 'remove':
+      return n('leve_part_remove', op[1]);
+    case 'order':
+      return n('leve_parts_order', op[1].join(','));
+    case 'names':
+      return n('leve_parts_names', op[1].map(([part, name]) => `${part}\t${name}`).join('\n'));
+  }
 }
 
 /** The size of each page drawn now. Every page of a MuseScore score has the style's page size, so the first page
@@ -737,6 +767,12 @@ async function handle(data: EngineRequest): Promise<void> {
         if (!engine || !opened) throw new Error('no score is open');
         const e = engine;
         reply({ id: data.id, ok: true, result: partsState().excerpts.map((_, index) => text(e.ccall('leve_part_mixer', 'number', ['number'], [index])) ?? '') });
+        break;
+      }
+      case 'parts': {
+        if (!engine || !opened) throw new Error('no score is open');
+        const value = partOp(data.op);
+        reply({ id: data.id, ok: true, result: { ...shown(), value } });
         break;
       }
       case 'videoBegin':

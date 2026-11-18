@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -498,3 +498,24 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - Cada parte tem o seu zoom e a sua rolagem, como cada notação no app.
 - O mudo e o solo de uma parte são gravados na ordem do arquivo e depois na ordem em que chegaram (o app usa um `unordered_map`), como o da partitura (L5b). O `viewsettings.json` de cada parte sai da pasta dela no arquivo aberto, mesmo depois de as partes serem renumeradas.
 - Itens novos: L7a, L7b, L2i.
+
+## L7a. Criar e editar partes (2026-11-18)
+
+**Pronto.** Arquivo > Partes cria e edita as partes na hora, como o `PartListModel` do app: Criar nova parte (a última linha, "Parte", já com o nome para digitar), e o botão … de cada linha com Duplicar ("<nome> (copiar)", logo abaixo), Renomear ("O nome já existe" enquanto o nome é de outra linha; também com duplo clique), Redefinir (só de uma parte criada) e Excluir (só de uma parte feita pelo usuário), com as perguntas do app quando a parte tem instrumentos. Abrir selecionada e Abrir todas abrem também uma parte ainda não criada (`initAndAddExcerpt`). O "não salvo": "*" na aba da partitura (e "Não salvo" para o leitor de tela) e no título, que Salvar tira; Fechar pergunta "Você deseja salvar as alterações…?" (Não salvar, Cancelar, Salvar), e sair da página com uma partitura não salva pede a confirmação do navegador. Motor: `leve_parts_load`, `leve_parts_open_rows`, `leve_part_create`, `leve_part_duplicate`, `leve_part_rename`, `leve_part_reset`, `leve_part_remove`, `leve_parts_order`, `leve_parts_names` (`main.cpp`), com a ordem das notações do `MasterNotation` (`s_notation`) e as partes não criadas guardadas (`s_potential`).
+
+**Comparado.** Com os arquivos que o app real 4.7.6 salvou nos fluxos do item 5d do protótipo (`tests/fixtures/editor/`), refeitos com as funções do motor em `check-parts.mjs` (parte 6): Abrir todas em `real-wizard.mscz` dá as 14 entradas de `real-parts-openall.mscz`; o fluxo do diálogo (duplicar e renomear, criar e excluir, renomear uma não criada, abrir) dá as 10 de `real-parts-dialog.mscz`; Redefinir dá as 14 de `real-parts-reset.mscz`. Cada entrada byte a byte, tirados os `<eid>` (aleatórios nos dois) e o lugar da miniatura no `container.xml`; sobra só, fora das partes, as duas meta tags vazias do item novo L6n. `compare-engines.mjs`: 1983 arquivos, 8 só em outra ordem depois de centenas (sozinhos, iguais). `check-export.mjs` e `check-playback.mjs` passam. Teste de navegador novo com o fluxo inteiro no diálogo. Não comparado na tela do app: o diálogo e as perguntas (só o código).
+
+**Medido.** Motor 1.952.422 para 1.956.583 bytes com Brotli (+4,2 KB), `leve_engine.js` +0,1 KB, a parte `playback` −0,8 KB. JavaScript principal 24.716 bytes com Brotli (23.770 no L7, +0,9 KB); o diálogo Partes 1,9 KB e as perguntas 0,6 KB, baixados só ao abrir. Com `triumph`: 5,42 MB baixados (antes 5,41) e 204 MB depois da coleta (como no L7).
+
+**Decisões.**
+- Cada ação do diálogo muda a partitura na hora, como no app (não ao fechar o diálogo); "Fechar" não desfaz nada. O motor guarda as linhas do diálogo (`s_rows`), que só se reordenam ao abri-lo de novo (`PartListModel::load`), e a página repete as ações, na ordem, quando o motor abre a partitura de novo (a fila `partOps`, como no L7).
+- O nome novo e a palavra da cópia vêm da tradução do app ("Parte", "(copiar)" em português, como a do MuseScore), porque o motor não tem tradução.
+- O "não salvo" segue o que marca o app (`NotationProject::listenIfNeedSaveChanges`): criar, duplicar, renomear uma parte criada, redefinir, excluir, abrir uma parte que estava fechada, fechar a aba de uma parte, e qualquer mudança no mixer. Renomear uma parte ainda não criada não marca. Sem desfazer (item novo L7c), ele só sai ao salvar (Salvar, Salvar como; Salvar uma cópia não tira, como no app).
+- Uma parte criada aqui ganha o tamanho de página padrão (`Score(MasterScore*)`: o do país, A4 ou Letter, L2a); por isso `check-parts.mjs` passou a usar Letter, como no computador onde o app salvou os arquivos comparados.
+- Toda parte ganha o seu `viewsettings.json` ao salvar (a do arquivo aberto, ou a primeira do app, "page"), em ordem das notações, como `NotationProject::writeProject`.
+- Esc no nome em edição volta o nome e deixa o diálogo aberto; Enter ou sair do campo renomeia. Esc com o menu de uma linha aberto fecha só o menu.
+- As ações em partes que não estão à vista (e abrir o diálogo) não desenham a página de novo; Redefinir e Renomear da parte à vista desenham.
+- Os menus abertos de dentro de um diálogo ficam dentro dele (`menus.ts`), porque o diálogo modal deixa o resto da página inerte. O diálogo Partes no celular passou a ocupar a tela, como os outros (no L7 ficava com 16 px de cada lado).
+- Uma troca de aba ou ação de partes que falha não trava mais as seguintes (a fila `switching` seguia rejeitada).
+- O motor foi compilado no Docker, como no L6f e no L7 (o diff do Windows aplicado numa cópia LF do repositório).
+- Itens novos: L7c (desfazer e refazer as ações de partes), L6n (as meta tags vazias que o app põe ao abrir).

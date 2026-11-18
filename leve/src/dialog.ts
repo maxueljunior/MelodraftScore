@@ -37,3 +37,38 @@ export function makeDialog(id: string, title: string) {
   el.append(head, body, foot);
   return { el, body, foot, cancel };
 }
+
+/** A question in the app's style (the desktop's IInteractive::question and warning): its title, a line of text, and
+ *  its buttons, from left to right; the one marked `primary` has the focus. Gives the button chosen, or null for Esc
+ *  and the close cross. Opened over any dialog already open. */
+export function ask<T extends string>(title: string, text: string, buttons: { label: string; value: T; primary?: boolean }[]): Promise<T | null> {
+  return new Promise((resolve) => {
+    const dialog = makeDialog('ask-dlg', title);
+    if (text) {
+      const p = document.createElement('p');
+      p.className = 'dlg-text';
+      p.textContent = text;
+      dialog.body.append(p);
+    } else {
+      dialog.body.remove();
+    }
+    let chosen: T | null = null;
+    let focus: HTMLButtonElement | null = null;
+    for (const { label, value, primary } of buttons) {
+      const b = button(label, primary ? 'btn primary' : 'btn');
+      b.addEventListener('click', () => {
+        chosen = value;
+        dialog.el.close();
+      });
+      if (primary) focus = b;
+      dialog.foot.append(b);
+    }
+    dialog.el.addEventListener('close', () => {
+      dialog.el.remove();
+      resolve(chosen);
+    });
+    document.body.append(dialog.el);
+    dialog.el.showModal();
+    (focus ?? dialog.foot.querySelector('button'))?.focus();
+  });
+}

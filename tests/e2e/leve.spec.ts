@@ -1197,7 +1197,8 @@ test.describe('light version', () => {
     await start(page);
     // The desktop saved this score with both parts open (their <open>): their tabs come with it, after the score's.
     await openShort(page, 'tests/fixtures/folders/real/parts-from-folder.mscz');
-    const scoreTab = page.getByRole('tab', { name: 'parts-from-folder', exact: true });
+    // The score's tab, also once the mixer marks it not saved ("*" and "Não salvo", item L7a)
+    const scoreTab = page.getByRole('tab', { name: /^parts-from-folder( Não salvo)?$/ });
     const fluteTab = page.getByRole('tab', { name: 'Flute (parte de parts-from-folder)' });
     const pianoTab = page.getByRole('tab', { name: 'Piano (parte de parts-from-folder)' });
     await expect(page.locator('[role="tab"]')).toHaveText(['parts-from-folder', 'Flute', 'Piano']);
@@ -1239,7 +1240,6 @@ test.describe('light version', () => {
     await expect(dialog.locator('.dlg-check b')).toHaveText(['Flute', 'Piano']);
     await expect(dialog.locator('.dlg-check').first()).toContainText('aberta');
     await expect(dialog.getByRole('button', { name: 'Abrir selecionada' })).toBeDisabled();
-    await expect(dialog.getByRole('button', { name: 'Criar nova parte' })).toHaveAttribute('aria-disabled', 'true');
     await dialog.getByRole('checkbox', { name: /Piano/ }).check();
     await dialog.getByRole('button', { name: 'Abrir selecionada' }).click();
     await expect(dialog).toHaveCount(0);
@@ -1252,7 +1252,7 @@ test.describe('light version', () => {
     await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('triumph', { timeout: 60_000 });
     await pianoTab.click();
     await expect(pianoTab).toHaveAttribute('aria-selected', 'true');
-    await expect(page.locator('[role="tab"]')).toHaveText(['parts-from-folder', 'Flute', 'Piano', 'triumph']);
+    await expect(page.locator('[role="tab"]')).toHaveText(['*parts-from-folder', 'Flute', 'Piano', 'triumph']);
     await expect(panel.getByRole('button', { name: 'Piano Solo' })).toHaveAttribute('aria-pressed', 'true');
     // Saved: the solo in the part's own file only.
     await page.locator('#score').focus();
@@ -1264,6 +1264,119 @@ test.describe('light version', () => {
     expect(flute.tracks.every((t: { soloMuteState: { solo: boolean } }) => !t.soloMuteState.solo)).toBe(true);
     const main = JSON.parse(strFromU8(saved['audiosettings.json']));
     expect(main.tracks.every((t: { soloMuteState?: { solo: boolean } }) => !t.soloMuteState?.solo)).toBe(true);
+    await context.close();
+  });
+
+  // Item L7a: File > Parts makes and edits parts at once, as the desktop's PartListModel (the prototype's item 5d flow
+  // "The dialog"); each change marks the score not saved ("*" on its tab), Save clears it, and closing asks first.
+  test('File > Parts: create, duplicate, rename, reset and delete parts, open one not made yet, and "not saved"', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await openShort(page, 'tests/fixtures/editor/real-wizard.mscz');
+    const scoreTab = page.locator('.tab:not(.part) [role="tab"]');
+    await expect(scoreTab).toHaveText('real-wizard');
+
+    await page.getByRole('button', { name: 'Partes…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Partes' });
+    const names = dialog.locator('.dlg-part b');
+    const field = dialog.getByRole('textbox', { name: 'Nome da parte' });
+    const menuOf = async (name: string) => {
+      await dialog.getByRole('button', { name: `Ações da parte ${name}` }).click();
+      return dialog.getByRole('menu', { name: `Ações da parte ${name}` });
+    };
+    // Both parts not made yet, and Open all on (it makes them)
+    await expect(names).toHaveText(['Flute', 'Piano']);
+    await expect(dialog.locator('.dlg-part').first()).toContainText('ainda não criada');
+    await expect(dialog.getByRole('button', { name: 'Abrir todas' })).toBeEnabled();
+    // A part not made yet has nothing to reset, and only a part the user made can be deleted
+    let menu = await menuOf('Flute');
+    await expect(menu.getByRole('menuitem', { name: 'Redefinir' })).toHaveAttribute('aria-disabled', 'true');
+    await expect(menu.getByRole('menuitem', { name: 'Excluir' })).toHaveCount(0);
+
+    // Duplicate: the copy right after it, its name ready to be typed over
+    await menu.getByRole('menuitem', { name: 'Duplicar' }).click();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('Flute (copiar)');
+    await page.keyboard.type('Flauta 2');
+    await page.keyboard.press('Enter');
+    await expect(names).toHaveText(['Flute', 'Flauta 2', 'Piano']);
+    // The score changed: "*" on its tab, "Não salvo" for the screen reader
+    await expect(scoreTab).toHaveText('*real-wizard');
+    await expect(scoreTab).toHaveAttribute('aria-label', 'real-wizard Não salvo');
+
+    // Create new part: the last row, named at once
+    await dialog.getByRole('button', { name: 'Criar nova parte' }).click();
+    await expect(field).toHaveValue('Parte');
+    await page.keyboard.type('Vazia');
+    await page.keyboard.press('Enter');
+    await expect(names).toHaveText(['Flute', 'Flauta 2', 'Piano', 'Vazia']);
+
+    // Rename: a name another row has is refused ("O nome já existe"); Esc keeps the name
+    menu = await menuOf('Piano');
+    await menu.getByRole('menuitem', { name: 'Renomear' }).click();
+    await page.keyboard.type('flauta 2');
+    await expect(dialog.getByText('O nome já existe')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect(names).toHaveText(['Flute', 'Flauta 2', 'Piano', 'Vazia']);
+    // A double click on the name renames too
+    await names.nth(2).dblclick();
+    await page.keyboard.type('Teclado');
+    await page.keyboard.press('Enter');
+    await expect(names).toHaveText(['Flute', 'Flauta 2', 'Teclado', 'Vazia']);
+
+    // Delete: a part with instruments asks first (No keeps it); an empty one goes at once
+    menu = await menuOf('Flauta 2');
+    await menu.getByRole('menuitem', { name: 'Excluir' }).click();
+    const question = page.getByRole('dialog', { name: 'Tem certeza que deseja excluir esta parte?' });
+    await question.getByRole('button', { name: 'Não' }).click();
+    await expect(question).toHaveCount(0);
+    await expect(names).toHaveText(['Flute', 'Flauta 2', 'Teclado', 'Vazia']);
+    menu = await menuOf('Vazia');
+    await menu.getByRole('menuitem', { name: 'Excluir' }).click();
+    await expect(names).toHaveText(['Flute', 'Flauta 2', 'Teclado']);
+
+    // Open selected: Flauta 2 in its own tab, its pages drawn
+    await dialog.getByRole('checkbox', { name: /Flauta 2/ }).check();
+    await dialog.getByRole('button', { name: 'Abrir selecionada' }).click();
+    await expect(dialog).toHaveCount(0);
+    const partTab = page.getByRole('tab', { name: 'Flauta 2 (parte de real-wizard)' });
+    await expect(partTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+
+    // Saved: only the part opened is in the file (Teclado was never made, Vazia was deleted), and the "*" goes
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const saved = unzipSync(readFileSync(await download.path()));
+    expect(Object.keys(saved).filter((entry) => entry.startsWith('Excerpts/') && entry.endsWith('.mscx'))).toEqual(['Excerpts/0_Flauta_2/0_Flauta_2.mscx']);
+    expect(strFromU8(saved['Excerpts/0_Flauta_2/0_Flauta_2.mscx'])).toContain('<metaTag name="partName">Flauta 2</metaTag>');
+    await expect(scoreTab).toHaveText('real-wizard');
+
+    // Reset asks first; Yes makes the part again, and it stays open in its tab
+    await page.getByRole('button', { name: 'Partes…' }).click();
+    await expect(names).toHaveText(['Flute', 'Teclado', 'Flauta 2']);
+    menu = await menuOf('Flauta 2');
+    await menu.getByRole('menuitem', { name: 'Redefinir' }).click();
+    await page.getByRole('dialog', { name: 'Tem certeza de que deseja redefinir esta parte?' }).getByRole('button', { name: 'Sim' }).click();
+    await expect(scoreTab).toHaveText('*real-wizard');
+    await dialog.getByRole('button', { name: 'Fechar', exact: true }).last().click();
+    await expect(partTab).toHaveAttribute('aria-selected', 'true');
+
+    // Closing a score not saved asks: Cancelar keeps it, Não salvar closes it
+    await page.getByRole('button', { name: 'Fechar real-wizard' }).click();
+    const closing = page.getByRole('dialog', { name: 'Você deseja salvar as alterações na partitura “real-wizard” antes de fechá-la?' });
+    await expect(closing).toContainText('Suas alterações serão perdidas caso não sejam salvas.');
+    await expect(closing.getByRole('button', { name: 'Salvar', exact: true })).toBeFocused();
+    await closing.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(scoreTab).toHaveCount(1);
+    await page.getByRole('button', { name: 'Fechar real-wizard' }).click();
+    await closing.getByRole('button', { name: 'Não salvar' }).click();
+    await expect(scoreTab).toHaveCount(0);
     await context.close();
   });
 

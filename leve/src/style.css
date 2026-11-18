@@ -1263,12 +1263,25 @@ body.mnemonics .menubar u {
   padding: 8px 0;
   border: 0;
 }
-#parts-dlg .b.link[aria-disabled='true'] {
+#parts-dlg .b.link:disabled {
   color: var(--ink-soft);
-  cursor: default;
+  cursor: progress;
+}
+/* A row (item L7a): the box that chooses it, its name and state, and its … menu at the end, over a hairline */
+#parts-dlg .dlg-part {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--rule);
+}
+#parts-dlg .dlg-part .dlg-check {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
 }
 #parts-dlg .dlg-check span {
   align-items: center;
+  min-width: 0;
 }
 #parts-dlg .dlg-check .i {
   width: 16px;
@@ -1277,24 +1290,56 @@ body.mnemonics .menubar u {
 }
 #parts-dlg .dlg-check b {
   font-weight: 700;
-}
-/* A part not made yet: the box off, as every switched-off control; its name and why stay readable */
-#parts-dlg .dlg-check[aria-disabled='true'] {
-  opacity: 1;
-  cursor: default;
-}
-#parts-dlg .dlg-check[aria-disabled='true'] input {
-  opacity: 0.4;
-}
-#parts-dlg .dlg-check {
-  padding: 4px 0;
-}
-#parts-dlg .dlg-check[aria-disabled='true'] b {
-  color: var(--ink-soft);
+  overflow-wrap: anywhere;
 }
 #parts-dlg .dlg-check small {
   flex-basis: 100%;
   padding-left: 24px;
+}
+#parts-dlg .dlg-part-more {
+  flex: none;
+}
+#parts-dlg .dlg-part-more .i {
+  width: 18px;
+  height: 18px;
+}
+/* Renaming: PartDelegate's title field in place of the name, with "Name already exists" beside it */
+#parts-dlg .dlg-part-edit {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+}
+#parts-dlg .dlg-part-edit input {
+  flex: 1 1 14em;
+  min-width: 0;
+  max-width: 24em;
+  height: var(--hit);
+  padding: 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+}
+#parts-dlg .dlg-part-edit input[aria-invalid] {
+  outline: 2px solid var(--ink);
+  outline-offset: -3px;
+}
+#parts-dlg .dlg-part-warn {
+  flex-basis: auto;
+  padding: 0;
+  color: var(--ink);
+  font-weight: 650;
+}
+#parts-dlg .dlg-part-warn:empty {
+  display: none;
+}
+#parts-dlg[aria-busy] .dlg-list {
+  cursor: progress;
 }
 #parts-dlg .dlg-text:empty {
   display: none;
@@ -1351,7 +1396,8 @@ body.mnemonics .menubar u {
 @media (max-width: 600px) {
   .dlg,
   #ask-dlg,
-  #progress-dlg {
+  #progress-dlg,
+  #parts-dlg {
     width: 100vw;
     height: 100dvh;
     max-height: 100dvh;

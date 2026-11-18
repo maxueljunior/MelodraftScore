@@ -35,19 +35,38 @@ export interface ShownNotation {
 }
 
 /** The score's parts (leve_parts in tools/leve/engine/main.cpp): `view` is the part shown (an index of `excerpts`,
- *  or -1 for the score); `excerpts` the parts the score has, in its order (the tabs are the score and the open ones,
- *  in this order); `dialog` the rows of File > Parts, sorted as MuseScore sorts them, each with its part's index, or
- *  -1 for a part not made yet. */
+ *  or -1 for the score); `excerpts` the parts the score has, in the desktop's order (the tabs are the score and the
+ *  open ones, in this order), each with its place in the saved file (`file`, another after a reset: item L7a);
+ *  `dialog` the rows of File > Parts (sorted as MuseScore sorts them when it opens), each with its part's index, or
+ *  -1 for a part not made yet, and whether it can be reset (`inited`), deleted (`custom`) and has instruments (not
+ *  `empty`: deleting or resetting one with instruments asks first); `potential` the parts not made yet, by their
+ *  instrument's index in the score, with their names. */
 export interface PartsState {
   view: number;
-  excerpts: { name: string; open: boolean }[];
-  dialog: { name: string; excerpt: number }[];
+  excerpts: { name: string; open: boolean; file: number }[];
+  dialog: { name: string; excerpt: number; inited: boolean; custom: boolean; empty: boolean }[];
+  potential: { part: number; name: string }[];
 }
 
 /** What the page does to the parts, replayed in this order when the engine opens the score again (it holds one at a
  *  time): opening parts (their indices then, as leve_parts_open takes them), closing one, and (after a save, whose
- *  file has the parts in their order) opening one in place (leve_view). */
-export type PartOp = ['open', number[]] | ['close', number] | ['show', number];
+ *  file has the parts in their order) opening one in place (leve_view). And File > Parts (item L7a): opening it
+ *  (`load`: its rows sorted anew), opening its rows (their indices then), Create new part (the name it starts from,
+ *  in the app's language), Duplicate (the row, and the word for a copy), Rename, Reset and Delete (the row); after a
+ *  save, the tabs' order (`order`: each part's index in the file) and the names given to the parts not made yet. */
+export type PartOp =
+  | ['open', number[]]
+  | ['close', number]
+  | ['show', number]
+  | ['load']
+  | ['openRows', number[]]
+  | ['create', string]
+  | ['duplicate', number, string]
+  | ['rename', number, string]
+  | ['reset', number]
+  | ['remove', number]
+  | ['order', number[]]
+  | ['names', [number, string][]];
 
 /** A score's parts as the page keeps them while the engine has another score open. `mixer`: each part's own mute and
  *  solo after the mixer changed, by its index once the ops are replayed. */
@@ -215,6 +234,8 @@ export type EngineRequest =
   | { id: number; type: 'view'; excerpt: number }
   /** Each part's own mute and solo, to keep with the score's mixer (leve_part_mixer). */
   | { id: number; type: 'partsMixer' }
+  /** File > Parts (item L7a): one of its actions on the score's parts. */
+  | { id: number; type: 'parts'; op: PartOp }
   | { id: number; type: 'close' }
   | { id: number; type: 'stats' }
   /** Writes the open score. `name` is the file's name without the suffix (and the folder's, for "mscx").
@@ -270,6 +291,9 @@ export type EngineResult = {
   partClose: ShownNotation;
   view: ShownNotation;
   partsMixer: string[];
+  /** `value`: the engine's answer (leve_part_create and leve_part_duplicate: the new row; leve_part_rename: 1 renamed
+   *  in the score, 2 a part not made yet, 0 not renamed; the others 1, or 0 when nothing was done). */
+  parts: ShownNotation & { value: number };
   close: { closed: true };
   stats: EngineStats;
   write: { files: WrittenFile[] };

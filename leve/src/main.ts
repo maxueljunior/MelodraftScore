@@ -163,6 +163,10 @@ interface OpenScore {
    *  the engine opens another score, and given back when this one opens again (the engine holds one at a time). */
   mixerChanged?: boolean;
   mixer?: string;
+  /** Changed since it was opened or saved (NotationProject::needSave, item L7a): its tab shows "*", and closing it
+   *  asks first. What marks it is what marks the desktop's: a part made, renamed, reset or deleted (the undo stack),
+   *  a part opened or closed (Notation::openChanged), and the mixer (ProjectAudioSettings, the mute and solo). */
+  needSave?: boolean;
 }
 const scores: OpenScore[] = [];
 let current: OpenScore | null = null;
@@ -346,7 +350,7 @@ let switching: Promise<void> = Promise.resolve();
 let wanted: OpenScore | null = null;
 function activate(score: OpenScore): Promise<void> {
   wanted = score;
-  switching = switching.then(async () => {
+  const run = switching.then(async () => {
     if (wanted !== score || !scores.includes(score)) return;
     if (current && current !== score) current.scroll = [desk.scrollLeft, desk.scrollTop];
     if (inEngine !== score) {
@@ -368,14 +372,24 @@ function activate(score: OpenScore): Promise<void> {
     void engine.request('playState', {}).then(showPlay, () => {});
     if (panel === 'mixer') void mixer?.refresh();
   });
-  return switching.catch((error: unknown) => {
+  // A switch that failed does not stop the next ones (nor File > Parts' actions, which wait in the same line)
+  switching = run.catch(() => {});
+  return run.catch((error: unknown) => {
     tell(t('openFailed', score.name, error instanceof Error ? error.message : String(error)));
   });
 }
 
+/** The browser tab's title, as the desktop's window title: the part shown, the score, and "*" when it is not saved
+ *  (MainWindowTitleProvider::fileModified). */
+function showWindowTitle(score: OpenScore): void {
+  const part = partShown(score);
+  const mark = score.needSave ? '*' : '';
+  document.title = part ? `${mark}${part} – ${score.title} – Notavia` : `${mark}${score.title} – Notavia`;
+}
+
 function showTitle(score: OpenScore): void {
   const part = partShown(score);
-  document.title = part ? `${part} – ${score.title} – Notavia` : `${score.title} – Notavia`;
+  showWindowTitle(score);
   $('#score-title').textContent = part ? t('partOf', part, score.title) : `${t('score')}: ${score.title}`;
   const name = part ? `${score.name} – ${part}` : score.name;
   setStatus(score.sizes.length === 1 ? `${name}: ${t('pageCount1')}` : `${name}: ${t('pagesCount', score.sizes.length)}`);
@@ -411,48 +425,106 @@ function applyShown(score: OpenScore, result: ShownNotation, before: string, was
   if (panel === 'mixer') void mixer?.refresh();
 }
 
-/** Changes what the engine shows of `score` (it becomes the tab shown first), in turn with the tab switches. */
-function changeParts(score: OpenScore, change: () => Promise<ShownNotation>, op?: PartOp): Promise<void> {
+/** Changes what the engine shows of `score` (it becomes the tab shown first), in turn with the tab switches. `op`
+ *  is kept to be done again when the engine opens the score again; `unsaved` says whether the change marks the score
+ *  not saved. Gives the engine's answer, or null when it failed (and says so). */
+function changeParts<R extends ShownNotation>(
+  score: OpenScore,
+  change: () => Promise<R>,
+  op?: PartOp,
+  unsaved?: (result: R) => boolean,
+): Promise<R | null> {
   wanted = score;
-  switching = switching.then(async () => {
+  let out: R | null = null;
+  const run = switching.then(async () => {
     if (!scores.includes(score)) return;
     const wasShown = current === score && app.dataset.area === 'score';
+    const wasInEngine = inEngine === score;
     if (current !== score || inEngine !== score) {
       if (current && current !== score) current.scroll = [desk.scrollLeft, desk.scrollTop];
       if (inEngine !== score) await openInEngine(score);
       current = score;
     }
-    const before = partShown(score);
+    let before = partShown(score);
     const result = await change();
+    out = result;
     if (op) score.partOps.push(op);
+    // A part renamed while shown keeps its zoom and scroll, kept by its name
+    if (op?.[0] === 'rename' && result.parts.view === score.parts.view && before) before = partShown({ ...score, parts: result.parts });
+    if (unsaved?.(result)) score.needSave = true;
+    // File > Parts' actions on parts not shown (and opening the dialog) leave the pages on screen as they are: only
+    // the tabs and the title change. Reset and Rename of the part shown draw it again.
+    const shownRow = (row: number) => score.parts.view >= 0 && score.parts.dialog[row]?.excerpt === score.parts.view;
+    const keepPages =
+      wasShown &&
+      wasInEngine &&
+      !!op &&
+      ['load', 'create', 'duplicate', 'rename', 'remove'].includes(op[0]) &&
+      partShown({ ...score, parts: result.parts }) === before &&
+      !(op[0] === 'rename' && shownRow(op[1]));
+    if (keepPages) {
+      score.parts = result.parts;
+      showTitle(score);
+      renderTabs();
+      return;
+    }
     applyShown(score, result, before, wasShown);
     setArea('score');
   });
-  return switching.catch((error: unknown) => tell(t('openFailed', score.name, error instanceof Error ? error.message : String(error))));
+  // A change that failed does not stop the next ones
+  switching = run.catch(() => {});
+  return run.then(
+    () => out,
+    (error: unknown) => {
+      tell(t('openFailed', score.name, error instanceof Error ? error.message : String(error)));
+      return null;
+    },
+  );
 }
+
+/** One of File > Parts' actions, done by the engine (item L7a). */
+const partsAction = (score: OpenScore, op: PartOp, unsaved: (result: ShownNotation & { value: number }) => boolean) =>
+  changeParts(score, () => engine.request('parts', { op }), op, unsaved);
 
 /** A tab of the score or of one of its parts (-1 for the score) chosen. */
 function showNotation(score: OpenScore, excerpt: number): Promise<void> {
   if (score === current && score.parts.view === excerpt) return Promise.resolve();
   if (score !== current && score.parts.view === excerpt) return activate(score);
-  return changeParts(score, () => engine.request('view', { excerpt }));
+  return changeParts(score, () => engine.request('view', { excerpt })).then(() => {});
 }
 
+/** A part's tab closed: the part is no longer open, which the desktop saves (and so marks the score not saved). */
 function closePart(score: OpenScore, excerpt: number): Promise<void> {
-  return changeParts(score, () => engine.request('partClose', { excerpt }), ['close', excerpt]).then(() =>
-    $<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus(),
-  );
+  return changeParts(score, () => engine.request('partClose', { excerpt }), ['close', excerpt], () => true).then(() => {
+    $<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+  });
 }
 
-/** File > Parts (PartsDialog): opens the parts chosen, by their indices in the score's parts. */
+/** File > Parts (PartsDialog, PartListModel): its rows sorted anew, then its actions, each done at once on the score
+ *  as in the desktop (item L7a); Open selected and Open all open the rows chosen, each in a tab. */
 async function openPartsDialog(opener: HTMLElement | null): Promise<void> {
   const score = current;
   if (!score) return;
-  const { showPartsDialog } = await import('./partsDialog');
-  showPartsDialog(score.parts, opener, (excerpts) => {
-    void changeParts(score, () => engine.request('partsOpen', { excerpts }), ['open', excerpts]).then(() =>
-      $<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus(),
-    );
+  const [{ showPartsDialog }, loaded] = await Promise.all([import('./partsDialog'), partsAction(score, ['load'], () => false)]);
+  if (!loaded) return;
+  showPartsDialog(loaded.parts, opener, {
+    baseName: t('partBaseName'),
+    copyWord: t('partCopyWord'),
+    act: (op) =>
+      // What changes the score (the undo stack): a part made or duplicated (its row), renamed in the score (1, not 2:
+      // a part not made yet only keeps the name), reset or deleted (1)
+      partsAction(score, op, (result) => (op[0] === 'create' || op[0] === 'duplicate' ? result.value >= 0 : op[0] !== 'load' && result.value === 1)),
+    open: (rows) => {
+      // Opening a part not open yet changes the score (Notation::openChanged)
+      const before = score.parts;
+      const opens = rows.some((row) => {
+        const excerpt = before.dialog[row]?.excerpt ?? -1;
+        return excerpt < 0 || !before.excerpts[excerpt]?.open;
+      });
+      void partsAction(score, ['openRows', rows], () => opens).then(() => {
+        $<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+      });
+    },
   });
 }
 
@@ -687,7 +759,14 @@ function keep(score: OpenScore, name: string, bytes: Uint8Array, bytesName = nam
   score.mixer = undefined;
   score.partsMixer = undefined;
   score.mixerChanged = false;
-  score.partOps = score.parts.excerpts.flatMap((part, index): PartOp[] => (part.open ? [['show', index]] : []));
+  score.needSave = false;
+  // The tabs keep their order (a part reset is elsewhere in the file, item L7a), the parts not made yet the names
+  // given to them, and the open parts open again in place.
+  const { excerpts, potential } = score.parts;
+  const ops: PartOp[] = [];
+  if (excerpts.some((part, index) => part.file !== index)) ops.push(['order', excerpts.map((part) => part.file)]);
+  if (potential.length) ops.push(['names', potential.map(({ part, name }): [number, string] => [part, name])]);
+  score.partOps = [...ops, ...excerpts.flatMap((part, index): PartOp[] => (part.open ? [['show', index]] : []))];
   renderTabs();
   if (score === current) showTitle(score);
   if (bytesName === name) void putRecentFrom(score, new Blob([bytes.slice()]), modified);
@@ -725,15 +804,15 @@ let saving = false;
 /** File > Save, Save as and Save a copy (ProjectActionsController::saveProject). Save writes again where the score
  *  was saved, or into the .mscz (or the folder) it was opened from; a score not saved yet here, imported from another
  *  format or saved before MuseScore 4, asks where, as the desktop does. */
-async function save(mode: 'save' | 'as' | 'copy'): Promise<void> {
+async function save(mode: 'save' | 'as' | 'copy'): Promise<boolean> {
   const score = current;
-  if (!score || saving) return;
+  if (!score || saving) return false;
   saving = true;
   try {
     const { canPickFolder, changedAt, download, mscVersionOf, pickFile, pickFolder, savesInPlace, writeFile } = await loadSaving();
     if (mode === 'save' && score.folder && (await mscVersionOf(new Uint8Array(score.bytes), score.bytesName)) >= 400) {
       await saveFolder(score, { dir: score.folder.dir }, score.folder.name, false);
-      return;
+      return true;
     }
     if (mode === 'save' && !score.handle && !score.folder && score.opened && suffixOf(score.bytesName) === 'mscz') {
       if (await savesInPlace(score.opened, score.bytes, score.bytesName)) score.handle = score.opened.handle;
@@ -744,18 +823,18 @@ async function save(mode: 'save' | 'as' | 'copy'): Promise<void> {
       await writeFile(score.handle, file.bytes);
       keep(score, score.handle.name, file.bytes, score.handle.name, await changedAt(score.handle));
       tell(t('saved', score.handle.name));
-      return;
+      return true;
     }
     const base = mode === 'copy' ? `${score.title} - ${t('copySuffix')}` : score.title;
     const near = score.handle ?? score.opened?.handle;
     const picked = await pickFile(`${base}.mscz`, saveKinds(canPickFolder), 'notavia-save', near);
-    if (picked === 'cancel') return;
+    if (picked === 'cancel') return false;
     if (picked === 'download') {
       const [file] = await writeScore('mscz', base);
       download(`${base}.mscz`, file.bytes, MSCZ_MIME);
       if (mode !== 'copy') keep(score, `${base}.mscz`, file.bytes);
       tell(t('downloaded', `${base}.mscz`));
-      return;
+      return true;
     }
     const chosen = picked.handle.name;
     if (/\.mscx$/i.test(chosen)) {
@@ -766,7 +845,7 @@ async function save(mode: 'save' | 'as' | 'copy'): Promise<void> {
       const parent = await pickFolder(t('chooseFolderAsk', name), picked.handle);
       await (picked.handle as unknown as { remove?(): Promise<void> }).remove?.().catch(() => {});
       if (parent) await saveFolder(score, { parent }, name, mode === 'copy');
-      return;
+      return !!parent;
     }
     setStatus(t('saving', chosen));
     const [file] = await writeScore('mscz', titleOf(chosen));
@@ -777,8 +856,10 @@ async function save(mode: 'save' | 'as' | 'copy'): Promise<void> {
       keep(score, chosen, file.bytes, chosen, await changedAt(picked.handle));
     }
     tell(t('saved', chosen));
+    return true;
   } catch (error) {
     tell(t('saveFailed', score.title, error instanceof Error ? error.message : String(error)));
+    return false;
   } finally {
     saving = false;
   }
@@ -911,8 +992,28 @@ async function printScore(): Promise<void> {
   }
 }
 
-function closeScore(score: OpenScore | null = current): void {
-  if (!score) return;
+/** File > Close and the tab's cross (ProjectActionsController::closeOpenedProject): a score not saved asks first
+ *  (askAboutSavingScore): Don't save closes it, Cancel keeps it, and Save saves it and closes it once saved. */
+async function closeScore(score: OpenScore | null = current): Promise<void> {
+  if (!score || !scores.includes(score)) return;
+  if (score.needSave) {
+    const { ask } = await import('./dialog');
+    const answer = await ask(t('saveBeforeClosing', score.title), t('changesLost'), [
+      { label: t('dontSave'), value: 'dontSave' },
+      { label: t('cancel'), value: 'cancel' },
+      { label: t('save'), value: 'save', primary: true },
+    ]);
+    if (answer !== 'dontSave' && answer !== 'save') return;
+    if (answer === 'save') {
+      if (score !== current || app.dataset.area !== 'score') await activate(score);
+      if (current !== score || !(await save('save'))) return;
+    }
+    if (!scores.includes(score)) return;
+  }
+  dropScore(score);
+}
+
+function dropScore(score: OpenScore): void {
   const at = scores.indexOf(score);
   scores.splice(at, 1);
   if (score === current) {
@@ -956,11 +1057,13 @@ function renderTabs(): void {
       button.title = t('partOf', part, score.title);
       button.setAttribute('aria-label', t('partOf', part, score.title));
     } else {
-      button.textContent = score.title;
+      // NotationSwitchButton: "*" before the name of a score not saved, and "Not saved" for the screen reader
+      button.textContent = score.needSave ? `*${score.title}` : score.title;
       button.title = score.name;
+      if (score.needSave) button.setAttribute('aria-label', `${score.title} ${t('notSaved')}`);
     }
     button.addEventListener('click', () => void showNotation(score, excerpt));
-    const closeIt = () => (part ? void closePart(score, excerpt) : closeScore(score));
+    const closeIt = () => (part ? void closePart(score, excerpt) : void closeScore(score));
     button.addEventListener('keydown', (event) => {
       const tabs = $$<HTMLButtonElement>('[role="tab"]');
       const i = tabs.indexOf(button);
@@ -987,13 +1090,15 @@ function renderTabs(): void {
     return tab;
   };
   // Each score, then its open parts in their order (NotationSwitchListModel::loadNotations).
+  if (current) showWindowTitle(current);
   list.replaceChildren(
     ...scores.flatMap((score) => [
       tabOf(score, -1),
       ...score.parts.excerpts.flatMap((part, index) => (part.open ? [tabOf(score, index)] : [])),
     ]),
   );
-  const shownName = current ? (partShown(current) ? t('partOf', partShown(current), current.title) : current.title) : (scores[0]?.title ?? '');
+  const shownTitle = current ? `${current.needSave ? '*' : ''}${current.title}` : (scores[0]?.title ?? '');
+  const shownName = current && partShown(current) ? t('partOf', partShown(current), shownTitle) : shownTitle;
   for (const sel of $$('[data-title-sel]')) {
     sel.querySelector('.title-name')!.textContent = shownName;
     sel.setAttribute('aria-label', t('switchScore', shownName));
@@ -1066,6 +1171,10 @@ for (const button of $$<HTMLButtonElement>('[data-area-go]')) {
   });
 }
 $('#logo').addEventListener('click', () => setArea('home'));
+// Leaving the page with a score not saved: the browser asks (the desktop asks before quitting, score by score)
+addEventListener('beforeunload', (event) => {
+  if (scores.some((score) => score.needSave)) event.preventDefault();
+});
 
 // --- Home: the recent scores
 
@@ -1285,7 +1394,14 @@ function showMixer(): void {
         return true;
       },
       changed: (play) => {
-        if (inEngine) inEngine.mixerChanged = true;
+        if (inEngine) {
+          inEngine.mixerChanged = true;
+          // ProjectAudioSettings::settingsChanged and the mute and solo mark the desktop's score not saved
+          if (!inEngine.needSave) {
+            inEngine.needSave = true;
+            renderTabs();
+          }
+        }
         showPlay(play);
         playSettings.metronome = !!play.metronome;
         savePlaySettings();
@@ -1555,7 +1671,7 @@ const panelCommand = (name: string): Command => ({ ...needsScore, run: () => tog
 const barCommand = (flag: string): Command => ({ ...needsScore, run: () => app.classList.toggle(flag), checked: () => !app.classList.contains(flag) });
 const COMMANDS: Record<string, Command> = {
   'file-open': { run: () => void pickFile() },
-  'file-close': { run: () => closeScore(), enabled: () => !!current, why: () => t('noScoreOpen') },
+  'file-close': { run: () => void closeScore(), enabled: () => !!current, why: () => t('noScoreOpen') },
   'file-save': { ...needsScore, run: () => void save('save') },
   'file-save-as': { ...needsScore, run: () => void save('as') },
   'file-save-a-copy': { ...needsScore, run: () => void save('copy') },

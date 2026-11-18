@@ -8,6 +8,8 @@
 // 4. Saving writes each part's mute and solo as the desktop does: the file's own, byte for byte, and after the
 //    mixer changes a part's, the change (and only in that part).
 // 5. Opening a part moves it to the end of the parts (MasterNotation::setExcerpts), and the saved file has them so.
+// 6. Making and editing parts (item L7a): Open all, the dialog's Duplicate, Create new part, Rename and Delete, and
+//    Reset, as the prototype's item 5d did them in the real app, give the files the real app saved, byte for byte.
 // With --real <dir> (the JSON files of `MuseScore4.exe --score-parts-pdf <score> -o <dir>/<name>.json`), also each
 // part's PDF against the desktop's: the same pages, and the words and music symbols poppler finds (pdftotext -bbox)
 // in the same places.
@@ -36,7 +38,8 @@ const SCORES = [
   ['tests/fixtures/parts/part-all-parts.mscx', ['Alto (1)', 'Tenor (1)', 'Alto', 'Tenor'], 'L2i'],
 ];
 
-const leve = await startEngine({ quiet: true });
+// Letter paper, as on the computer where the desktop made the files compared (a part made gets the default page size)
+const leve = await startEngine({ quiet: true, letter: true });
 const { call, engine } = leve;
 const text = (pointer) => {
   if (!pointer) return null;
@@ -259,6 +262,104 @@ for (const [file, rows, known] of SCORES) {
       else console.log(`  opening ${before[0]} moves it to the end: ${after.join(', ')}; saved as ${files.map((f) => f.split('/')[1]).join(', ')}`);
     }
   }
+}
+
+// 6. Making and editing parts (item L7a): the flows of the prototype's item 5d (docs/EVIDENCE.md, "The basic editor,
+// part 4: parts"), done here with the engine's functions, give the files the real app 4.7.6 saved after the same
+// clicks: each entry byte for byte (the thumbnail apart: the engine writes back the file's own).
+const call6 = (name, types, args) => call(name, 'number', types, args);
+const rowsNow = () => parts().dialog.map((row) => row.name);
+function rowOf(name) {
+  const row = parts().dialog.findIndex((r) => r.name === name);
+  if (row < 0) throw new Error(`no row ${name}: ${JSON.stringify(rowsNow())}`);
+  return row;
+}
+// What differs on its own, whatever the parts: each element's <eid> (random, also between two saves of the desktop),
+// the place of the thumbnail in META-INF/container.xml (L6a), and the two empty meta tags the desktop adds to a file
+// without them when it reads it (NotationProject::doLoad reads the cloud tags with std::map's operator[]: item L6n).
+const KNOWN_L6N = /^ *<metaTag name="(audioComUrl|sourceRevisionId)"><\/metaTag>\n/gm;
+function normalized(entry, bytes) {
+  let text = bytes.toString('utf8');
+  if (entry.endsWith('.mscx')) text = text.replace(/<eid>[^<]*<\/eid>/g, '<eid/>');
+  if (entry === 'META-INF/container.xml') text = text.split('\n').sort().join('\n');
+  return text;
+}
+function compareSaved(label, savedPath, realFile) {
+  const mine = unzip(engine.FS.readFile(savedPath));
+  const theirs = unzip(readFileSync(resolve(root, realFile)));
+  const names = [...new Set([...Object.keys(mine), ...Object.keys(theirs)])].filter((e) => !e.startsWith('Thumbnails/')).sort();
+  let known = 0;
+  const different = names.filter((e) => {
+    if (!mine[e] || !theirs[e]) return true;
+    if (Buffer.compare(mine[e], theirs[e]) === 0) return false;
+    const a = normalized(e, mine[e]);
+    const b = normalized(e, theirs[e]);
+    if (a === b) return false;
+    if (a.replace(KNOWN_L6N, '') === b.replace(KNOWN_L6N, '')) {
+      known += 1;
+      console.log(`    known (item L6n): ${e} without the desktop's empty audioComUrl and sourceRevisionId meta tags`);
+      return false;
+    }
+    return true;
+  });
+  if (different.length) {
+    for (const entry of different) {
+      const why = !mine[entry] ? 'only in the desktop’s' : !theirs[entry] ? 'only here' : `${mine[entry].length} bytes here, ${theirs[entry].length} there`;
+      fail(`${label}: ${entry} differs from ${basename(realFile)} (${why})`);
+    }
+  } else {
+    console.log(`  ${label}: the ${names.length} entries the same as ${basename(realFile)}${known ? ` (${known} known)` : ''} (the <eid>s apart)`);
+  }
+}
+console.log('making and editing parts (item L7a)');
+{
+  const wizard = resolve(root, 'tests/fixtures/editor/real-wizard.mscz');
+  // "Open all": the Parts button, Open all
+  leve.open(wizard);
+  call6('leve_parts_load', [], []);
+  call6('leve_parts_open_rows', ['string'], [parts().dialog.map((_, i) => i).join(',')]);
+  call6('leve_save_mscz', ['string'], ['/work/real-wizard.mscz']);
+  compareSaved('Open all', '/work/real-wizard.mscz', 'tests/fixtures/editor/real-parts-openall.mscz');
+
+  // "The dialog": Flute's … > Duplicate, named "Flauta 2"; Create new part, "Vazia"; Piano's … > Rename, "Teclado";
+  // Flauta 2's … > Delete answered No (nothing); Vazia's … > Delete (empty: no question); Flauta 2, Open selected
+  leve.open(wizard);
+  call6('leve_parts_load', [], []);
+  const copyRow = call6('leve_part_duplicate', ['number', 'string'], [rowOf('Flute'), '(copy)']);
+  if (rowsNow()[copyRow] !== 'Flute (copy)') fail(`Duplicate: ${JSON.stringify(rowsNow())}`);
+  if (call6('leve_part_rename', ['number', 'string'], [copyRow, 'Flauta 2']) !== 1) fail('renaming the copy did not change the score');
+  const newRow = call6('leve_part_create', ['string'], ['Part']);
+  if (rowsNow()[newRow] !== 'Part' || newRow !== rowsNow().length - 1) fail(`Create new part: ${JSON.stringify(rowsNow())}`);
+  if (call6('leve_part_rename', ['number', 'string'], [newRow, 'Vazia']) !== 1) fail('renaming the new part did not change the score');
+  if (call6('leve_part_rename', ['number', 'string'], [rowOf('Piano'), 'Teclado']) !== 2) fail('renaming Piano (not made yet) changed the score');
+  if (call6('leve_part_rename', ['number', 'string'], [rowOf('Teclado'), 'flauta 2']) !== 0) fail('a name another row has, in another case, was taken');
+  const empty = parts().dialog[rowOf('Vazia')];
+  if (!empty.empty || !empty.custom || !empty.inited) fail(`Vazia: ${JSON.stringify(empty)}`);
+  call6('leve_part_remove', ['number'], [rowOf('Vazia')]);
+  const rows = rowsNow();
+  if (!same(rows, ['Flute', 'Flauta 2', 'Teclado'])) fail(`the dialog's rows ${JSON.stringify(rows)}`);
+  call6('leve_parts_open_rows', ['string'], [String(rowOf('Flauta 2'))]);
+  const after = parts();
+  if (after.view !== 0 || after.excerpts.length !== 1 || after.excerpts[0].name !== 'Flauta 2') fail(`after Open selected: ${JSON.stringify(after)}`);
+  call6('leve_save_mscz', ['string'], ['/work/real-wizard.mscz']);
+  compareSaved('The dialog', '/work/real-wizard.mscz', 'tests/fixtures/editor/real-parts-dialog.mscz');
+  // Opened again, the rows are sorted again: the part the user made at the end
+  call6('leve_parts_load', [], []);
+  if (!same(rowsNow(), ['Flute', 'Teclado', 'Flauta 2'])) fail(`the dialog opened again: ${JSON.stringify(rowsNow())}`);
+
+  // "Opened again, Reset": real-parts-edit.mscz, the Parts button, Flute's … > Reset answered Yes, Close, the Flute tab
+  leve.open(resolve(root, 'tests/fixtures/editor/real-parts-edit.mscz'));
+  call6('leve_parts_load', [], []);
+  const flute = parts().dialog[rowOf('Flute')];
+  if (!flute.inited || flute.custom || flute.empty) fail(`Flute: ${JSON.stringify(flute)}`);
+  call6('leve_part_reset', ['number'], [rowOf('Flute')]);
+  const reset = parts();
+  // The tabs keep their order; the file's has the part reset at the end
+  if (!same(reset.excerpts.map((p) => [p.name, p.open, p.file]), [['Flute', true, 1], ['Piano', false, 0]])) fail(`after Reset: ${JSON.stringify(reset.excerpts)}`);
+  call6('leve_view', ['number'], [0]);
+  if (!call('leve_page_count', 'number')) fail('the part reset has no pages');
+  call6('leve_save_mscz', ['string'], ['/work/real-parts-edit.mscz']);
+  compareSaved('Reset', '/work/real-parts-edit.mscz', 'tests/fixtures/editor/real-parts-reset.mscz');
 }
 
 console.log(failures ? `${failures} check(s) failed` : 'all parts checks passed');

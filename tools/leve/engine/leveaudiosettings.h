@@ -72,6 +72,21 @@ public:
     void addPart(PartKey part);
     //! The part's mute and solo emptied, before the page gives back the one it kept (leve_part_mixer_restore).
     void clearPart(PartKey part) { m_parts[part] = NotationSoloMute(); }
+    //! A part reset (MasterNotation::resetExcerpt, item L7a) is a new Excerpt with the old one's notation, whose mute
+    //! and solo stay: they move to the new key.
+    void movePart(PartKey from, PartKey to)
+    {
+        auto it = m_parts.find(from);
+        if (it == m_parts.end()) {
+            return;
+        }
+        NotationSoloMute kept = it->second;
+        m_parts.erase(it);
+        m_parts[to] = kept;
+        if (m_currentPart == from) {
+            m_currentPart = to;
+        }
+    }
     //! NotationSoloMuteState::read, of the part's file. False when it is empty (the part's stays as it was).
     bool readPart(PartKey part, const muse::ByteArray& json);
     //! NotationSoloMuteState::setTrackSoloMuteState on a part's (MasterNotation::initNotationSoloMuteState)

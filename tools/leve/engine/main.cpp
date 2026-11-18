@@ -42,6 +42,8 @@
 #include "engraving/dom/system.h"
 #include "engraving/dom/textbase.h"
 #include "engraving/dom/textlinebase.h"
+#include "engraving/dom/utils.h"
+#include "engraving/editing/editexcerpt.h"
 #include "engraving/style/textstyle.h"
 #include "engraving/infrastructure/localfileinfoprovider.h"
 #include "engraving/infrastructure/mscio.h"
@@ -95,6 +97,16 @@ static Excerpt* s_viewPart = nullptr;
 static bool s_drawMain = false;
 //! Each part's folder in the file it was opened from (Excerpts/<name>/), which a save renames, for its view settings.
 static std::map<const Excerpt*, String> s_partFolders;
+//! The score's parts as the desktop's MasterNotation holds them (its m_excerpts, item L7a): the order of the tabs and
+//! of leve_parts' "excerpts". Mostly the score's own order (MasterScore::excerpts, the order of the saved file), but
+//! a part reset goes to the end of the score's and stays in its place here, as in the desktop.
+static std::vector<Excerpt*> s_notation;
+//! The parts not made yet, one for each instrument no part was made from (MasterNotation::m_potentialExcerpts): kept,
+//! as the desktop keeps them, so a name given to one in File > Parts stays until it is made. Owned here.
+static std::vector<Excerpt*> s_potential;
+//! The rows of File > Parts (PartListModel::m_excerpts): its parts and the ones not made yet, sorted when the dialog
+//! opens (leve_parts_load), then in the order the dialog's actions leave them.
+static std::vector<Excerpt*> s_rows;
 //! The MuseScore file the open score was read from (empty for an imported one), for leve_export.
 static io::path_t s_openedFile;
 static std::shared_ptr<leve::LeveMusicXmlConfiguration> s_musicXmlConfiguration;
@@ -273,7 +285,7 @@ static void initFonts()
 static void initPartSoloMute(const MasterScore* master, const Excerpt* excerpt)
 {
     leve::LeveAudioSettings& settings = leve::playbackAudioSettings();
-    settings.addPart(excerpt);
+    settings.clearPart(excerpt);
     const Score* partScore = excerpt->excerptScore();
     for (const Part* masterPart : master->parts()) {
         const Part* excerptPart = partScore ? partScore->partById(masterPart->id()) : nullptr;
@@ -343,6 +355,200 @@ static std::string jsonText(const String& text)
         }
     }
     return out + "\"";
+}
+
+// --- Making and editing parts (item L7a): MasterNotation and PartListModel, without the notations around them.
+
+//! The parts not made yet are let go with the score (the ones made belong to it, or to its undo stack).
+static void dropParts()
+{
+    for (Excerpt* excerpt : s_potential) {
+        if (!s_score || !muse::contains(s_score->excerpts(), excerpt)) {
+            delete excerpt;
+        }
+    }
+    s_potential.clear();
+    s_notation.clear();
+    s_rows.clear();
+}
+
+//! MasterNotation::updatePotentialExcerpts: a part not made yet for each instrument no part was made from (the one
+//! kept before, or a new one), the kept ones first.
+static void updatePotential()
+{
+    auto byPart = [](const std::vector<Excerpt*>& list, const Part* part) {
+        return std::find_if(list.cbegin(), list.cend(), [part](const Excerpt* e) { return e->initialPartId() == part->id(); });
+    };
+    std::vector<Excerpt*> potential;
+    std::vector<Part*> partsWithoutExcerpt;
+    for (Part* part : s_score->parts()) {
+        if (byPart(s_notation, part) != s_notation.cend()) {
+            continue;
+        }
+        auto it = byPart(s_potential, part);
+        if (it != s_potential.cend()) {
+            potential.push_back(*it);
+            continue;
+        }
+        partsWithoutExcerpt.push_back(part);
+    }
+    for (Excerpt* excerpt : Excerpt::createExcerptsFromParts(partsWithoutExcerpt, s_score)) {
+        potential.push_back(excerpt);
+    }
+    //! One left out was made (it is the score's now)
+    s_potential = std::move(potential);
+}
+
+//! PartListModel::load: the score's parts and the ones not made yet, sorted by MasterNotation::sortExcerpts.
+static void loadRows()
+{
+    updatePotential();
+    s_rows = s_notation;
+    s_rows.insert(s_rows.end(), s_potential.begin(), s_potential.end());
+
+    std::vector<ID> partIdList;
+    for (const Part* part : s_score->parts()) {
+        partIdList.push_back(part->id());
+    }
+    std::sort(s_rows.begin(), s_rows.end(), [&partIdList](const Excerpt* f, const Excerpt* s) {
+        //! NOTE: excertps created by users are always at the end of the list in alphabetical order
+        if (f->custom() && !s->custom()) {
+            return false;
+        } else if (!f->custom() && s->custom()) {
+            return true;
+        } else if (f->custom() && s->custom()) {
+            return f->name() < s->name();
+        }
+        //! NOTE: sort standard excerpts in the order of their initial parts in the main score
+        return muse::indexOf(partIdList, f->initialPartId()) < muse::indexOf(partIdList, s->initialPartId());
+    });
+}
+
+//! After a score is read: its parts, in its order, and the dialog's rows.
+static void startParts()
+{
+    s_notation = s_score->excerpts();
+    loadRows();
+}
+
+//! The notation of a part is open (Notation::isOpen): a part not made yet has none.
+static bool isPartOpen(const Excerpt* excerpt)
+{
+    return excerpt->excerptScore() && excerpt->excerptScore()->isOpen();
+}
+
+//! The notation shown, and what plays, become a part's, or the score's with nullptr (GlobalContext::setCurrentNotation).
+static void showPart(Excerpt* part)
+{
+    s_viewPart = part;
+    leve::playbackSetNotation(part, part ? part->excerptScore() : nullptr);
+}
+
+//! MasterNotation::setExcerpts: the parts of the list not in the score yet are made (initAndAddExcerpt, with their
+//! mute and solo, initNotationSoloMuteState), the ones not in the list are deleted, and the score's own order follows
+//! the list's; one undoable change, "Add/remove parts".
+static void setExcerpts(const std::vector<Excerpt*>& excerpts)
+{
+    if (s_notation == excerpts) {
+        return;
+    }
+    MasterScore* score = s_score;
+    score->startCmd(TranslatableString("undoableAction", "Add/remove parts"));
+
+    // Delete old excerpts (that are not included in the new list)
+    for (Excerpt* excerpt : s_notation) {
+        if (!muse::contains(excerpts, excerpt)) {
+            score->deleteExcerpt(excerpt);
+        }
+    }
+    // Init new excerpts
+    for (size_t i = 0; i < excerpts.size(); ++i) {
+        Excerpt* excerpt = excerpts.at(i);
+        if (muse::contains(s_notation, excerpt)) {
+            std::vector<Excerpt*>& msExcerpts = score->excerpts();
+            muse::moveItem(msExcerpts, muse::indexOf(msExcerpts, excerpt), i);
+            continue;
+        }
+        score->initAndAddExcerpt(excerpt, false);
+        initPartSoloMute(score, excerpt);
+    }
+    score->setExcerptsChanged(false);
+    score->endCmd();
+
+    //! MasterNotation::doSetExcerpts
+    s_notation = excerpts;
+    updatePotential();
+    if (s_viewPart && !muse::contains(s_notation, s_viewPart)) {
+        showPart(nullptr);
+    }
+}
+
+//! PartListModel::openExcerpts: each part not open yet goes to the end of the score's parts (one not made yet is made
+//! there), each is opened (MasterNotation::setExcerptIsOpen, laid out), and the last one is shown.
+static void openExcerpts(const std::vector<Excerpt*>& rows)
+{
+    std::vector<Excerpt*> newExcerpts = s_notation;
+    for (Excerpt* excerpt : rows) {
+        if (isPartOpen(excerpt)) {
+            continue;
+        }
+        size_t idx = muse::indexOf(newExcerpts, excerpt);
+        if (idx == muse::nidx) {
+            newExcerpts.push_back(excerpt);
+        } else {
+            // Move to the end of the list if already exists
+            muse::moveItem(newExcerpts, idx, newExcerpts.size());
+        }
+    }
+    setExcerpts(newExcerpts);
+    for (Excerpt* excerpt : rows) {
+        if (excerpt->excerptScore() && !excerpt->excerptScore()->isOpen()) {
+            excerpt->excerptScore()->setIsOpen(true);
+            excerpt->excerptScore()->doLayout();
+        }
+    }
+    showPart(rows.back());
+}
+
+//! A list of numbers, comma separated ("0,2,3").
+static std::vector<int> numbers(const char* list)
+{
+    std::vector<int> out;
+    for (const char* at = list ? list : ""; *at;) {
+        char* end = nullptr;
+        const long value = std::strtol(at, &end, 10);
+        if (end == at) {
+            break;
+        }
+        out.push_back(static_cast<int>(value));
+        at = *end == ',' ? end + 1 : end;
+    }
+    return out;
+}
+
+//! The rows' names in lower case, as collectExcerptLowerNames.
+static StringList rowLowerNames()
+{
+    StringList names;
+    for (const Excerpt* excerpt : s_rows) {
+        names << excerpt->name().toLower();
+    }
+    return names;
+}
+
+//! PartListModel::insertNewExcerpt: the new part goes in the dialog at `at` and at the end of the score's parts.
+static int insertNewExcerpt(size_t at, Excerpt* excerpt)
+{
+    s_rows.insert(s_rows.begin() + static_cast<std::ptrdiff_t>(at), excerpt);
+    std::vector<Excerpt*> excerpts = s_notation;
+    excerpts.push_back(excerpt);
+    setExcerpts(excerpts);
+    return static_cast<int>(at);
+}
+
+static bool isRow(int row)
+{
+    return s_score && row >= 0 && row < static_cast<int>(s_rows.size());
 }
 
 extern "C" {
@@ -418,6 +624,7 @@ static int importScore(const io::path_t& filePath, const std::string& suffix)
 
     s_project = project;
     s_score = score;
+    startParts();
     return 1;
 }
 
@@ -444,6 +651,7 @@ int leve_open(const char* path)
 {
     //! The playback of the score that goes away stops, and its tracks leave the audio engine.
     leve::playbackScoreClosing();
+    dropParts();
     s_score = nullptr;
     s_project = nullptr;
     s_openedFile = io::path_t();
@@ -494,6 +702,7 @@ int leve_open(const char* path)
     s_project = project;
     s_score = project->masterScore();
     s_openedFile = filePath;
+    startParts();
     return 1;
 }
 
@@ -872,66 +1081,41 @@ char* leve_meta_tag(const char* tag)
     return out;
 }
 
-//! The open score's parts (item L7), as JSON: {"view": the part shown (its index in "excerpts", or -1 for the score),
-//! "excerpts": [{"name", "open"}] (the score's parts, MasterScore::excerpts, in their order: the tabs are the score
-//! and the open ones, in this order, as NotationSwitchListModel::loadNotations), "dialog": [{"name", "excerpt"}] (the
-//! rows of File > Parts, PartListModel::load: the parts and, with "excerpt" -1, one not made yet for each instrument
-//! of the score that has none, MasterNotation::potentialExcerpts, sorted by MasterNotation::sortExcerpts)}.
-//! The caller frees the result with leve_free.
+//! The open score's parts (items L7 and L7a), as JSON: {"view": the part shown (its index in "excerpts", or -1 for the
+//! score), "excerpts": [{"name", "open", "file"}] (the score's parts in the desktop's MasterNotation order: the tabs
+//! are the score and the open ones, in this order, as NotationSwitchListModel::loadNotations; "file" is the part's
+//! place in the score's own order, the saved file's), "dialog": [{"name", "excerpt", "inited", "custom", "empty"}]
+//! (the rows of File > Parts, PartListModel: the parts and, with "excerpt" -1, the ones not made yet; "inited": made,
+//! so it can be reset; "custom": made by the user, so it can be deleted; "empty": without instruments, so deleting or
+//! resetting it asks nothing), "potential": [{"part", "name"}] (each part not made yet, by the index of its
+//! instrument in the score, for leve_parts_names)}. The caller frees the result with leve_free.
 char* leve_parts()
 {
     std::string json = "{\"view\": ";
-    std::vector<Excerpt*> excerpts = s_score ? s_score->excerpts() : std::vector<Excerpt*>();
-    auto viewAt = std::find(excerpts.begin(), excerpts.end(), s_viewPart);
-    json += std::to_string(s_viewPart && viewAt != excerpts.end() ? static_cast<int>(viewAt - excerpts.begin()) : -1);
+    auto viewAt = std::find(s_notation.begin(), s_notation.end(), s_viewPart);
+    json += std::to_string(s_viewPart && viewAt != s_notation.end() ? static_cast<int>(viewAt - s_notation.begin()) : -1);
     json += ", \"excerpts\": [";
-    for (size_t i = 0; i < excerpts.size(); ++i) {
-        const Score* partScore = excerpts[i]->excerptScore();
-        json += std::string(i ? ", " : "") + "{\"name\": " + jsonText(excerpts[i]->name()) + ", \"open\": "
-                + (partScore && partScore->isOpen() ? "true" : "false") + "}";
+    for (size_t i = 0; i < s_notation.size(); ++i) {
+        const size_t file = s_score ? muse::indexOf(s_score->excerpts(), s_notation[i]) : muse::nidx;
+        json += std::string(i ? ", " : "") + "{\"name\": " + jsonText(s_notation[i]->name()) + ", \"open\": "
+                + (isPartOpen(s_notation[i]) ? "true" : "false") + ", \"file\": "
+                + std::to_string(file == muse::nidx ? -1 : static_cast<int>(file)) + "}";
     }
     json += "], \"dialog\": [";
-    if (s_score) {
-        //! MasterNotation::updatePotentialExcerpts: a part for each instrument no part was made from
-        std::vector<Part*> partsWithoutExcerpt;
-        for (Part* part : s_score->parts()) {
-            const bool has = std::any_of(excerpts.begin(), excerpts.end(), [part](const Excerpt* e) {
-                return e->initialPartId() == part->id();
-            });
-            if (!has) {
-                partsWithoutExcerpt.push_back(part);
-            }
-        }
-        std::vector<Excerpt*> potential = Excerpt::createExcerptsFromParts(partsWithoutExcerpt, s_score);
-        std::vector<Excerpt*> rows = excerpts;
-        rows.insert(rows.end(), potential.begin(), potential.end());
-
-        std::vector<ID> partIdList;
-        for (const Part* part : s_score->parts()) {
-            partIdList.push_back(part->id());
-        }
-        //! MasterNotation::sortExcerpts
-        std::sort(rows.begin(), rows.end(), [&partIdList](const Excerpt* f, const Excerpt* s) {
-            //! NOTE: excertps created by users are always at the end of the list in alphabetical order
-            if (f->custom() && !s->custom()) {
-                return false;
-            } else if (!f->custom() && s->custom()) {
-                return true;
-            } else if (f->custom() && s->custom()) {
-                return f->name() < s->name();
-            }
-            //! NOTE: sort standard excerpts in the order of their initial parts in the main score
-            return muse::indexOf(partIdList, f->initialPartId()) < muse::indexOf(partIdList, s->initialPartId());
-        });
-
-        for (size_t i = 0; i < rows.size(); ++i) {
-            auto at = std::find(excerpts.begin(), excerpts.end(), rows[i]);
-            json += std::string(i ? ", " : "") + "{\"name\": " + jsonText(rows[i]->name()) + ", \"excerpt\": "
-                    + std::to_string(at != excerpts.end() ? static_cast<int>(at - excerpts.begin()) : -1) + "}";
-        }
-        for (Excerpt* e : potential) {
-            delete e;
-        }
+    for (size_t i = 0; i < s_rows.size(); ++i) {
+        const Excerpt* row = s_rows[i];
+        auto at = std::find(s_notation.begin(), s_notation.end(), row);
+        json += std::string(i ? ", " : "") + "{\"name\": " + jsonText(row->name()) + ", \"excerpt\": "
+                + std::to_string(at != s_notation.end() ? static_cast<int>(at - s_notation.begin()) : -1)
+                + ", \"inited\": " + (at != s_notation.end() ? "true" : "false")
+                + ", \"custom\": " + (row->custom() ? "true" : "false")
+                + ", \"empty\": " + (row->parts().empty() ? "true" : "false") + "}";
+    }
+    json += "], \"potential\": [";
+    for (size_t i = 0; i < s_potential.size(); ++i) {
+        const size_t part = muse::indexOf(s_score->parts(), s_score->partById(s_potential[i]->initialPartId()));
+        json += std::string(i ? ", " : "") + "{\"part\": " + std::to_string(part == muse::nidx ? -1 : static_cast<int>(part))
+                + ", \"name\": " + jsonText(s_potential[i]->name()) + "}";
     }
     json += "]}";
     return copyText(json);
@@ -945,11 +1129,10 @@ int leve_view(int excerpt)
     if (!s_score) {
         return 0;
     }
-    const std::vector<Excerpt*>& excerpts = s_score->excerpts();
-    if (excerpt >= static_cast<int>(excerpts.size()) || (excerpt < 0 && excerpt != -1)) {
+    if (excerpt >= static_cast<int>(s_notation.size()) || (excerpt < 0 && excerpt != -1)) {
         return 0;
     }
-    Excerpt* part = excerpt >= 0 ? excerpts[static_cast<size_t>(excerpt)] : nullptr;
+    Excerpt* part = excerpt >= 0 ? s_notation[static_cast<size_t>(excerpt)] : nullptr;
     if (part && !part->excerptScore()) {
         return 0;
     }
@@ -958,55 +1141,230 @@ int leve_view(int excerpt)
         part->excerptScore()->setIsOpen(true);
         part->excerptScore()->doLayout();
     }
-    s_viewPart = part;
-    leve::playbackSetNotation(part, part ? part->excerptScore() : nullptr);
+    showPart(part);
     return 1;
 }
 
-//! File > Parts > Open selected (or Open all), for parts the score has: `list` is their indices in leve_parts'
-//! "excerpts", comma separated, in the order of the dialog's rows. As PartListModel::openExcerpts: each one not open
-//! yet goes to the end of the score's parts (MasterNotation::setExcerpts reorders them, and so the tabs and the
-//! saved file), each is opened (laid out the first time), and the last one is shown. Returns 1.
+//! Opens parts the score has, by their indices in leve_parts' "excerpts" (comma separated), as PartListModel::
+//! openExcerpts (the tools use it; File > Parts opens its rows with leve_parts_open_rows). Returns 1.
 int leve_parts_open(const char* list)
 {
-    if (!s_score || !list) {
+    if (!s_score) {
         return 0;
     }
-    std::vector<Excerpt*>& excerpts = s_score->excerpts();
     std::vector<Excerpt*> rows;
-    for (const char* at = list; *at;) {
-        char* end = nullptr;
-        const long index = std::strtol(at, &end, 10);
-        if (end == at) {
-            break;
+    for (const int index : numbers(list)) {
+        if (index >= 0 && index < static_cast<int>(s_notation.size()) && s_notation[static_cast<size_t>(index)]->excerptScore()) {
+            rows.push_back(s_notation[static_cast<size_t>(index)]);
         }
-        if (index >= 0 && index < static_cast<long>(excerpts.size()) && excerpts[static_cast<size_t>(index)]->excerptScore()) {
-            rows.push_back(excerpts[static_cast<size_t>(index)]);
-        }
-        at = *end == ',' ? end + 1 : end;
     }
     if (rows.empty()) {
         return 0;
     }
-    std::vector<Excerpt*> newExcerpts = excerpts;
-    for (Excerpt* excerpt : rows) {
-        if (excerpt->excerptScore()->isOpen()) {
-            continue;
-        }
-        // Move to the end of the list if already exists
-        auto it = std::find(newExcerpts.begin(), newExcerpts.end(), excerpt);
-        newExcerpts.erase(it);
-        newExcerpts.push_back(excerpt);
+    openExcerpts(rows);
+    return 1;
+}
+
+//! File > Parts opened (PartListModel::load): its rows, sorted anew. Returns 1.
+int leve_parts_load()
+{
+    if (!s_score) {
+        return 0;
     }
-    excerpts = newExcerpts;
-    for (Excerpt* excerpt : rows) {
-        if (!excerpt->excerptScore()->isOpen()) {
-            excerpt->excerptScore()->setIsOpen(true);
-            excerpt->excerptScore()->doLayout();
+    loadRows();
+    return 1;
+}
+
+//! File > Parts > Open selected (the rows chosen, in their order) or Open all (every row): `rows` are indices of
+//! leve_parts' "dialog", comma separated. A row not made yet is made (MasterScore::initAndAddExcerpt), at the end of
+//! the score's parts, as one not open yet (PartListModel::openExcerpts). Returns 1, or 0 for no row.
+int leve_parts_open_rows(const char* rows)
+{
+    std::vector<Excerpt*> chosen;
+    for (const int row : numbers(rows)) {
+        if (isRow(row)) {
+            chosen.push_back(s_rows[static_cast<size_t>(row)]);
         }
     }
-    s_viewPart = rows.back();
-    leve::playbackSetNotation(s_viewPart, s_viewPart->excerptScore());
+    if (chosen.empty()) {
+        return 0;
+    }
+    openExcerpts(chosen);
+    return 1;
+}
+
+//! File > Parts > Create new part (PartListModel::createNewPart): a part without instruments, named `baseName`
+//! ("Part", in the app's language) or "<baseName> (1)", "(2)"… when taken, made at once at the end of the score's
+//! parts (MasterNotation::createEmptyExcerpt and setExcerpts) and as the last row. Returns its row.
+int leve_part_create(const char* baseName)
+{
+    if (!s_score || !baseName) {
+        return -1;
+    }
+    Excerpt* excerpt = new Excerpt(s_score);
+    excerpt->setName(formatUniqueExcerptName(String::fromUtf8(baseName), rowLowerNames()));
+    return insertNewExcerpt(s_rows.size(), excerpt);
+}
+
+//! A row's … > Duplicate (PartListModel::copyPart): a copy of the part (ExcerptNotation::clone: a part made by the
+//! user), named "<name> <copyWord>" ("(copy)" in the app's language), made at once, as the row after it. Returns
+//! its row.
+int leve_part_duplicate(int row, const char* copyWord)
+{
+    if (!isRow(row) || !copyWord) {
+        return -1;
+    }
+    Excerpt* copy = new Excerpt(*s_rows[static_cast<size_t>(row)]);
+    copy->markAsCustom();
+    const String baseName = copy->name() + u" " + String::fromUtf8(copyWord);
+    copy->setName(formatUniqueExcerptName(baseName, rowLowerNames()));
+    return insertNewExcerpt(static_cast<size_t>(row) + 1, copy);
+}
+
+//! A row's … > Rename (PartListModel::setPartTitle): a name not empty and no other row's (in any case). A part made
+//! is renamed by an undoable change of the score, "Rename part" (ChangeExcerptTitle: also its name on its pages);
+//! one not made yet only keeps the name for when it is made. Returns 1 for the first, 2 for the second, and 0 when
+//! the name stays (the same, or not allowed).
+int leve_part_rename(int row, const char* name)
+{
+    if (!isRow(row) || !name) {
+        return 0;
+    }
+    Excerpt* excerpt = s_rows[static_cast<size_t>(row)];
+    const String title = String::fromUtf8(name);
+    if (excerpt->name() == title || title.empty()) {
+        return 0;
+    }
+    const String lower = title.toLower();
+    for (size_t i = 0; i < s_rows.size(); ++i) {
+        if (static_cast<int>(i) != row && s_rows[i]->name().toLower() == lower) {
+            return 0;
+        }
+    }
+    //! ExcerptNotation::undoSetName: without a score of its own (not made yet), only the name
+    Score* partScore = muse::contains(s_notation, excerpt) ? excerpt->excerptScore() : nullptr;
+    if (!partScore) {
+        excerpt->setName(title);
+        return 2;
+    }
+    //: Means: "edit the name of a part score"
+    partScore->startCmd(TranslatableString("undoableAction", "Rename part"));
+    partScore->undo(new ChangeExcerptTitle(excerpt, title));
+    partScore->endCmd();
+    return 1;
+}
+
+//! A row's … > Reset, for a part made (MasterNotation::resetExcerpt): the part is made again from the score, in one
+//! undoable change, "Reset part"; it goes to the end of the score's parts (the saved file's order) but keeps its
+//! place in the tabs, open or not as it was, with its mute and solo. Returns 1.
+int leve_part_reset(int row)
+{
+    if (!isRow(row)) {
+        return 0;
+    }
+    Excerpt* oldExcerpt = s_rows[static_cast<size_t>(row)];
+    auto at = std::find(s_notation.begin(), s_notation.end(), oldExcerpt);
+    if (at == s_notation.end()) {
+        return 0;
+    }
+    s_score->startCmd(TranslatableString("undoableAction", "Reset part"));
+
+    s_score->deleteExcerpt(oldExcerpt);
+    Excerpt* newExcerpt = new Excerpt(*oldExcerpt, false);
+    s_score->initAndAddExcerpt(newExcerpt, false);
+    newExcerpt->excerptScore()->setIsOpen(oldExcerpt->excerptScore()->isOpen());
+
+    //! ExcerptNotation::reinit: the same notation (its place, its view and its mute and solo), with the new part
+    *at = newExcerpt;
+    s_rows[static_cast<size_t>(row)] = newExcerpt;
+    auto folder = s_partFolders.find(oldExcerpt);
+    if (folder != s_partFolders.end()) {
+        s_partFolders[newExcerpt] = folder->second;
+        s_partFolders.erase(folder);
+    }
+    leve::playbackAudioSettings().movePart(oldExcerpt, newExcerpt);
+
+    s_score->setExcerptsChanged(false);
+    s_score->endCmd();
+
+    if (s_viewPart == oldExcerpt) {
+        showPart(newExcerpt);
+    }
+    return 1;
+}
+
+//! A row's … > Delete, for a part the user made (PartListModel::doRemovePart): it leaves the score (setExcerpts) and
+//! the dialog; when it was shown, the score is. Returns 1.
+int leve_part_remove(int row)
+{
+    if (!isRow(row)) {
+        return 0;
+    }
+    Excerpt* excerpt = s_rows[static_cast<size_t>(row)];
+    const bool wasShown = s_viewPart == excerpt;
+    std::vector<Excerpt*> excerpts = s_notation;
+    if (muse::remove(excerpts, excerpt)) {
+        setExcerpts(excerpts);
+    }
+    s_rows.erase(s_rows.begin() + row);
+    if (wasShown) {
+        showPart(nullptr);
+    }
+    return 1;
+}
+
+//! After the score is opened again from the file just saved: the tabs' order as it was (`list`: for each part, in
+//! that order, its index in the file), which a reset part leaves different from the file's. Returns 1.
+int leve_parts_order(const char* list)
+{
+    if (!s_score) {
+        return 0;
+    }
+    const std::vector<Excerpt*>& file = s_score->excerpts();
+    std::vector<Excerpt*> order;
+    for (const int index : numbers(list)) {
+        if (index < 0 || index >= static_cast<int>(file.size()) || muse::contains(order, file[static_cast<size_t>(index)])) {
+            return 0;
+        }
+        order.push_back(file[static_cast<size_t>(index)]);
+    }
+    if (order.size() != file.size()) {
+        return 0;
+    }
+    s_notation = order;
+    return 1;
+}
+
+//! After the score is opened again: the names given to parts not made yet, as "<instrument index>\t<name>" lines (the
+//! "potential" of leve_parts), which the desktop keeps with the score. Returns 1.
+int leve_parts_names(const char* lines)
+{
+    if (!s_score || !lines) {
+        return 0;
+    }
+    updatePotential();
+    const std::string all = lines;
+    size_t start = 0;
+    while (start < all.size()) {
+        size_t end = all.find('\n', start);
+        if (end == std::string::npos) {
+            end = all.size();
+        }
+        const std::string line = all.substr(start, end - start);
+        const size_t tab = line.find('\t');
+        if (tab != std::string::npos) {
+            const int index = std::atoi(line.substr(0, tab).c_str());
+            if (index >= 0 && index < static_cast<int>(s_score->parts().size())) {
+                const ID& id = s_score->parts()[static_cast<size_t>(index)]->id();
+                for (Excerpt* excerpt : s_potential) {
+                    if (excerpt->initialPartId() == id) {
+                        excerpt->setName(String::fromUtf8(line.substr(tab + 1).c_str()));
+                    }
+                }
+            }
+        }
+        start = end + 1;
+    }
     return 1;
 }
 
@@ -1014,25 +1372,24 @@ int leve_parts_open(const char* list)
 //! the tab before it is (the score's, or another part's). Returns 1.
 int leve_part_close(int excerpt)
 {
-    if (!s_score || excerpt < 0 || excerpt >= static_cast<int>(s_score->excerpts().size())) {
+    if (!s_score || excerpt < 0 || excerpt >= static_cast<int>(s_notation.size())) {
         return 0;
     }
-    Excerpt* part = s_score->excerpts()[static_cast<size_t>(excerpt)];
-    if (!part->excerptScore() || !part->excerptScore()->isOpen()) {
+    Excerpt* part = s_notation[static_cast<size_t>(excerpt)];
+    if (!isPartOpen(part)) {
         return 0;
     }
     if (part == s_viewPart) {
         Excerpt* before = nullptr;
-        for (Excerpt* e : s_score->excerpts()) {
+        for (Excerpt* e : s_notation) {
             if (e == part) {
                 break;
             }
-            if (e->excerptScore() && e->excerptScore()->isOpen()) {
+            if (isPartOpen(e)) {
                 before = e;
             }
         }
-        s_viewPart = before;
-        leve::playbackSetNotation(before, before ? before->excerptScore() : nullptr);
+        showPart(before);
     }
     part->excerptScore()->setIsOpen(false);
     return 1;
@@ -1048,20 +1405,20 @@ void leve_draw_main(int on)
 //! when the engine opens another score. The caller frees the result with leve_free.
 char* leve_part_mixer(int excerpt)
 {
-    if (!s_score || excerpt < 0 || excerpt >= static_cast<int>(s_score->excerpts().size())) {
+    if (!s_score || excerpt < 0 || excerpt >= static_cast<int>(s_notation.size())) {
         return copyText(std::string());
     }
-    const ByteArray json = leve::playbackAudioSettings().writePart(s_score->excerpts()[static_cast<size_t>(excerpt)]);
+    const ByteArray json = leve::playbackAudioSettings().writePart(s_notation[static_cast<size_t>(excerpt)]);
     return copyText(std::string(json.constChar(), json.size()));
 }
 
 //! The part's mute and solo the page kept, in place of the file's, after the score is opened again.
 void leve_part_mixer_restore(int excerpt, const char* json)
 {
-    if (!s_score || !json || excerpt < 0 || excerpt >= static_cast<int>(s_score->excerpts().size())) {
+    if (!s_score || !json || excerpt < 0 || excerpt >= static_cast<int>(s_notation.size())) {
         return;
     }
-    const Excerpt* part = s_score->excerpts()[static_cast<size_t>(excerpt)];
+    const Excerpt* part = s_notation[static_cast<size_t>(excerpt)];
     leve::playbackAudioSettings().clearPart(part);
     leve::playbackAudioSettings().readPart(part, ByteArray(json, std::strlen(json)));
 }
@@ -1130,16 +1487,18 @@ static void writeProjectExtras(MscWriter& writer)
             writer.writeViewSettingsJsonFile(view);
         }
     }
-    //! Each part's view settings, then its mute and solo
-    for (const Excerpt* excerpt : s_score->excerpts()) {
+    //! Each part's view settings, then its mute and solo, in the order of the desktop's notations
+    //! (NotationProject::writeProject). A part without view settings in the file opened (one made here, item L7a)
+    //! has the desktop's first ones (NotationViewState::write of a notation in page view).
+    static const ByteArray defaultView("{\n    \"notation\": {\n        \"viewMode\": \"page\"\n    }\n}\n");
+    for (const Excerpt* excerpt : s_notation) {
         const io::path_t prefix = u"Excerpts/" + excerpt->fileName() + u"/";
         auto folder = s_partFolders.find(excerpt);
+        ByteArray partView;
         if (reader && folder != s_partFolders.end() && !folder->second.empty()) {
-            ByteArray partView = reader->readViewSettingsJsonFile(u"Excerpts/" + folder->second + u"/");
-            if (!partView.empty()) {
-                writer.writeViewSettingsJsonFile(partView, prefix);
-            }
+            partView = reader->readViewSettingsJsonFile(u"Excerpts/" + folder->second + u"/");
         }
+        writer.writeViewSettingsJsonFile(partView.empty() ? defaultView : partView, prefix);
         ByteArray partAudio = leve::playbackAudioSettings().writePart(excerpt);
         if (!partAudio.empty()) {
             writer.writeAudioSettingsJsonFile(partAudio, prefix);
