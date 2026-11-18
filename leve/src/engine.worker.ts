@@ -114,7 +114,7 @@ const OPEN_PARTS: Record<string, string> = {
   mei: 'mei',
   tef: 'tabledit',
 };
-const WRITE_PARTS: Partial<Record<WriteFormat, string>> = { musicxml: 'musicxml', xml: 'musicxml', mxl: 'musicxml', mid: 'midi', mei: 'mei', mnx: 'mnx', lrc: 'lrc' };
+const WRITE_PARTS: Partial<Record<WriteFormat, string>> = { musicxml: 'musicxml', xml: 'musicxml', mxl: 'musicxml', mid: 'midi', mei: 'mei', mnx: 'mnx', lrc: 'lrc', brf: 'braille' };
 
 /** Loads one of the engine's parts, if the engine has it and it is not loaded yet. A part that does not come is
  *  asked for again by the engine when it needs it. */

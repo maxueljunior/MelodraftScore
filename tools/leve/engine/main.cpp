@@ -57,6 +57,7 @@
 #include "importexport/lyricsexport/internal/lrcwriter.h"
 #include "importexport/mnx/internal/export/mnxexporter.h"
 #include "importexport/midi/internal/midiexport/exportmidi.h"
+#include "braille/internal/braille.h"
 
 #include "leveapplication.h"
 #include "leveconfiguration.h"
@@ -176,6 +177,13 @@ static bool writeLrc(const std::string&, io::IODevice* out, int option, int)
 {
     return bool(mu::iex::lrcexport::LRCWriter().doWrite(s_score, out, option != 0));
 }
+
+//! Braille, as .brf (BrailleWriter::write). The export uses neither liblouis nor its tables: in MuseScore 4.7.6
+//! only the Braille panel translates text with them (the lyrics' line that Braille::write keeps is never filled).
+static bool writeBraille(const std::string&, io::IODevice* out, int, int)
+{
+    return mu::engraving::Braille(s_score).write(*out);
+}
 }
 
 static void initWriters()
@@ -187,6 +195,7 @@ static void initWriters()
     s_writers["mei"] = leve::writeMei;
     s_writers["mnx"] = leve::writeMnx;
     s_writers["lrc"] = leve::writeLrc;
+    s_writers["brf"] = leve::writeBraille;
 }
 
 //! The same fonts, in the same order, as EngravingModule::onInit registers in the desktop app.
@@ -700,6 +709,7 @@ static void writeProjectExtras(MscWriter& writer)
 //!   "mei": MEI (MeiWriter::write). `option` is "Include page and system breaks" and `option2` "Use MuseScore
 //!       element IDs" (1 or 0).
 //!   "lrc": the lyrics with their times (LRCWriter::write). `option` is "LRC enhanced format" (1 or 0).
+//!   "brf": Braille (BrailleWriter::write).
 //!   "mnx": MNX's JSON (NotationMnxWriter::write). `option` is "JSON indent" (-1 for no line breaks), and
 //!       `option2` "Export beams" (bit 0) and "Export rest positions" (bit 1).
 //! Returns 1 when the file was written.

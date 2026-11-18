@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -398,3 +398,18 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - As partes pequenas (LRC, 2 KB; TablEdit, 13 KB) também ficam à parte: é um pedido a mais só para quem as usa.
 - Fica no motor o que o `wasm-split` não move: os dados estáticos das partes (todos os dados somam 313 KB com Brotli) e os inicializadores estáticos (81 KB; os 25 arquivos de tocar montam cada um a sua cópia das mesmas tabelas). Item novo L4h.
 - `measure-app.mjs` espera a página 1 a cada quadro: a espera do Playwright olhava em intervalos crescentes e dava até meio segundo a mais (os 0,8 s de antes eram 0,7 s). E diz as partes baixadas.
+
+## L6h. Exportar Braille (2026-11-18)
+
+**Pronto.** O diálogo Exportar grava Braille (básico compasso sobre compasso), `.brf`, sem opções, como o app. Quem escreve é o `Braille::write` do próprio MuseScore, dentro do motor (`leve::writeBraille` em `main.cpp`), numa parte nova, `braille`, baixada só ao exportar. Patch `0011`: o `QString` de `braille.cpp` e `braille.h` vira `muse::String`, com o mesmo texto escrito. Conferência: `node tools/leve/check-export.mjs` (parte 5).
+
+**Comparado.** As 54 referências de `src/braille/tests/data` (`braille_tests.cpp`): **54 iguais, byte a byte**. À parte, um título com `ÉLAN Ça ½3 ٣x` deu `,,Élan ,Ça #½c #٣;x`, o que o código do Qt dá (letra maiúscula fora do ASCII, números de outras escritas). `compare-engines.mjs` contra o motor do L4d, nos 1982 arquivos: 1980 iguais; 2 (`copypastesymbollist-lyrics` e o `-ref`) só trocam a ordem de desenho de duas linhas de melisma que não se tocam, e só abertos depois de outros 365 arquivos: cada um sozinho sai igual, e o motor de antes contra ele mesmo sai igual. É a ordem que o MuseScore tira de endereços de memória, que mudam com qualquer código novo no motor. Não há `.brf` do app real em `tests/fixtures/`. Teste de navegador novo: o `.brf` de `real-lyrics` baixado, só a parte `braille` vindo, antes de o motor precisar dela.
+
+**Medido.** Motor com Brotli (qualidade 11): 1.947.032 para 1.947.329 bytes (+0,3 KB); o JavaScript igual. A parte `braille`: 141 KB, 14 KB com Brotli. Com `triumph`: 5,39 MB baixados, como antes; 195 MB no processo da página (186 depois da coleta). Nada é baixado ao exportar além da parte.
+
+**Decisões.**
+- Sem o liblouis e sem as tabelas, ao contrário do que o item dizia: no MuseScore 4.7.6 a exportação não usa o liblouis (só o painel Braille ao vivo traduz com ele; o `lyrics` que `Braille::write` escreve nunca é preenchido, e a letra não sai no `.brf`). O liblouis compilou no motor sem mudança (com `EMSCRIPTEN_KEEPALIVE` desligado, senão as funções dele ficariam exportadas); no primeiro build, com ele e o `braillecode.cpp`, a parte tinha 33 KB com Brotli e o motor, 20 KB a mais. Fica para o painel (item L3f).
+- Só `braille.cpp` entra no motor: as funções do painel nele (que usam `braillecode.cpp` e `louis.cpp`) não são chamadas, e o ligador as deixa fora. `braillecode.cpp` montaria 515 objetos ao iniciar o motor (104 KB de código de início, +20 KB com Brotli no motor), sem a exportação precisar deles.
+- O que o `muse::String` faz diferente sem o Qt fica em funções do patch: letras, maiúsculas e minúsculas pelas funções de caracteres largos da biblioteca C (que veem Unicode; as do `muse::Char` só veem ASCII sem o Qt, e cortam o caractere), sem os números de outras escritas que ela conta como letras; `QChar::isNumber` pelas faixas "Number" do Unicode no plano básico; `"%1 %2".arg(a).arg(b)` vira `a + " " + b` (o `arg` do `muse::String` não pula para o menor número, e `"© %2".arg(x)` sairia errado); o `split` da volta por `(,|\.| )` à mão.
+- As funções do painel em `braille.cpp` também foram convertidas (o arquivo é um só), mas não foram testadas: o painel as testa no L3f.
+- Nenhuma tela nova: o formato, que já estava na lista, desligado, foi ligado; o app não tem opções para ele.

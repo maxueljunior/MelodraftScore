@@ -12,7 +12,9 @@
 //    MNX: each score of src/importexport/mnx/tests/data/mscx_reference_examples (MuseScore's import of the W3C
 //    examples) exports, and the JSON reads back with the parts, measures and events of the W3C example it came from.
 //    (The module's own test is a round trip through the MNX import, which the engine does not have yet: item L4c.)
-//   node tools/leve/check-export.mjs [--mei]
+// 5. Braille (item L6h): each score of src/braille/tests/data gives its reference .brf, byte for byte
+//    (braille_tests.cpp). `--brf` shows the lines of the ones that do not.
+//   node tools/leve/check-export.mjs [--mei] [--brf]
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -217,5 +219,21 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   if (!mnxTests.length) failed += 1;
   console.log(`MNX: ${mnxTests.length} of ${mnxTests.length} exported; ${mnxSame} with the parts, measures and events of their W3C example`);
+
+  // Braille: the module's test scores and their references (braille_tests.cpp, brailleSaveTest).
+  const brfDir = resolve(cacheDir, 'ms/src/braille/tests/data');
+  const brfTests = readdirSync(brfDir).filter((name) => name.endsWith('.mscx'));
+  const brfDiffer = [];
+  for (const name of brfTests) {
+    leve.open(resolve(brfDir, name));
+    write('/work/out.brf', 'brf', 0, 0);
+    const mine = engine.FS.readFile('/work/out.brf', { encoding: 'utf8' });
+    const theirs = readFileSync(resolve(brfDir, name.replace('.mscx', '_ref.brf')), 'utf8');
+    if (mine === theirs) continue;
+    brfDiffer.push(name);
+    if (process.argv.includes('--brf')) console.log(`${name}:\n  theirs: ${JSON.stringify(theirs)}\n  mine:   ${JSON.stringify(mine)}`);
+  }
+  if (brfDiffer.length || !brfTests.length) failed += 1;
+  console.log(`Braille: ${brfTests.length - brfDiffer.length} of ${brfTests.length} the same bytes as MuseScore's test references${brfDiffer.length ? `; differ: ${brfDiffer.join(', ')}` : ''}`);
   process.exit(failed ? 2 : 0);
 }

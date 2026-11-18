@@ -3719,3 +3719,10 @@ The remaining differences are the audio engine's own: its clock moves by a block
 The first file of another format waits for its part (177 KB for MusicXML), downloaded together with the files every opening reads. Measured in the worker (Fast 4G): those downloads end at 449 ms instead of 273 ms, and the import itself takes about 50 ms more the first time. The previous first-page times of `measure-app.mjs` were up to half a second late: Playwright's locator wait looks at growing intervals.
 
 **What stays in the engine [run].** `wasm-split` moves functions only: the data section (1.36 MB, 313 KB with Brotli, all of it) and the static initializers (`__wasm_call_ctors`, 1.47 MB raw, 81 KB with Brotli; each of the 25 playback sources builds its own copy of the same tables, about 57 KB of code each before optimization) stay, whatever part they belong to (item L4h).
+
+### File > Export as Braille (2026-11-18, item L6h)
+
+- `Braille::write` (patch 0011: QString to muse::String) in its own engine part, `braille` (141 KB, 14 KB with Brotli). The engine's main `.wasm` with Brotli (quality 11): 1,947,032 to 1,947,329 bytes.
+- `check-export.mjs`, part 5: the 54 scores of `src/braille/tests/data` give their `_ref.brf`, byte for byte (54 of 54).
+- `compare-engines.mjs` against the L4d engine: 1980 of 1982 files draw the same. The 2 others (`copypastesymbollist-lyrics.mscx` and its `-ref`) differ only in the paint order of two melisma lines that do not overlap, and only after the 365 scores before them in the run: each opened alone draws the same, and the L4d engine against itself draws the same. MuseScore orders those items by memory address.
+- liblouis is not needed: in MuseScore 4.7.6 the `.brf` export never translates text with it (only the Braille panel does). Built once with liblouis, its table setup and `braillecode.cpp`, the part was 33 KB with Brotli and the main engine 20 KB more (`braillecode.cpp`'s 515 objects built at start: 104 KB of init code).

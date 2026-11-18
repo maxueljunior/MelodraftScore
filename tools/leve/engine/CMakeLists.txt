@@ -162,6 +162,11 @@ add_executable(leve_engine
     # LRC export (leve_export): the writer's core, with QString swapped for muse::String (patch 0008).
     ${IEX}/lyricsexport/internal/lrcwriter.cpp
 
+    # Braille export (leve_export): Braille::write, with QString swapped for muse::String (patch 0011). Only
+    # braille.cpp: the export uses neither the braille codes table (braillecode.cpp, built at start as 515 objects)
+    # nor liblouis (louis.cpp), which only the Braille panel's functions in braille.cpp call; the linker drops those.
+    ${MU_ROOT}/src/braille/internal/braille.cpp
+
     # Playback (leveplayback.cpp): the app's side of MuseScore's audio module, as it is. Playback and Player send
     # the audio engine (the web prototype's MuseAudio.js, in the page's AudioWorklet) the same RPC messages as
     # the desktop app, over the web RPC channel.

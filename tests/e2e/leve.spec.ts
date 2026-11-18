@@ -279,10 +279,10 @@ test.describe('light version', () => {
     await button.click();
     const dialog = page.getByRole('dialog', { name: 'Exportar' });
     await expect(dialog).toBeVisible();
-    // MuseScore's formats, the ones not written yet switched off; the page says the file is downloaded.
+    // MuseScore's formats, all written; the page says the file is downloaded.
     const format = dialog.getByLabel('Formato:');
     await expect(format).toBeFocused();
-    await expect(format.locator('option[value="brf"]')).toHaveAttribute('disabled', '');
+    await expect(format.locator('option[disabled]')).toHaveCount(0);
     await expect(format).toHaveValue('pdf');
     await expect(format.locator('option')).toHaveCount(14);
     await expect(dialog.getByText('Este navegador não deixa a página escolher a pasta')).toBeVisible();
@@ -315,7 +315,7 @@ test.describe('light version', () => {
     await page.context().close();
   });
 
-  test('File > Export as MEI, MNX and LRC, with their options', async ({ browser }) => {
+  test('File > Export as MEI, MNX, LRC and Braille, with their options', async ({ browser }) => {
     const page = await downloadingPage(browser);
     const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
     const dialog = page.getByRole('dialog', { name: 'Exportar' });
@@ -365,6 +365,18 @@ test.describe('light version', () => {
     await enhanced.uncheck();
     const simple = await downloaded(page, go);
     expect(simple.bytes.toString('utf8')).toMatch(/^\[\d\d:\d\d\.\d\d\]\S/m);
+
+    // Braille, with no options (as in the desktop app): the instruments, then the measures, numbered; its writer
+    // is a part of the engine of its own (item L6h), downloaded before the engine needed it.
+    await button.click();
+    await format.selectOption('brf');
+    await expect(dialog.locator('.dlg-opts:visible')).toHaveCount(0);
+    const brf = await downloaded(page, go);
+    expect(brf.name).toBe('real-lyrics.brf');
+    expect(brf.bytes.toString('utf8')).toMatch(/^#a ,flute\n#b ,piano\n#c ,piano\n\na >\/l/m);
+    const stats = await engineStats(page);
+    expect(stats.engineParts).toContain('braille');
+    expect(stats.lateParts).toEqual([]);
     await page.context().close();
   });
 

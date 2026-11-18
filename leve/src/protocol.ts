@@ -50,7 +50,7 @@ export interface EngineStats {
 /** What the engine writes (leve_export in tools/leve/engine/main.cpp): MuseScore's own files (an uncompressed
  *  "mscx" is a folder) and the export formats it has a writer for; and PDF and SVG, drawn from its pages
  *  (exportPages.ts). */
-export type WriteFormat = 'mscz' | 'mscx' | 'musicxml' | 'xml' | 'mxl' | 'mid' | 'mei' | 'mnx' | 'lrc' | 'pdf' | 'svg';
+export type WriteFormat = 'mscz' | 'mscx' | 'musicxml' | 'xml' | 'mxl' | 'mid' | 'mei' | 'mnx' | 'lrc' | 'brf' | 'pdf' | 'svg';
 
 /** The audio formats of File > Export (item L6c), written by the audio engine's encoders. */
 export type AudioFormat = 'mp3' | 'wav' | 'ogg' | 'flac' | 'aac';

@@ -72,6 +72,11 @@ export const PARTS = [
   },
   { name: 'lrc', objects: /\/importexport\/lyricsexport\/internal\/lrcwriter\.cpp\.o$/, functions: /^leve::writeLrc\(/ },
   {
+    name: 'braille',
+    objects: /\/braille\/internal\/braille\.cpp\.o$/,
+    functions: /^leve::writeBraille\(/,
+  },
+  {
     name: 'playback',
     objects:
       /\/leve_engine\.dir\/(leveplayback|levearticulationprofiles)\.cpp\.o$|\/framework\/audio\/|\/engraving\.dir\/playback\//,
@@ -125,6 +130,7 @@ const PART_WORK = {
   mnx: (leve) => openAndDraw(leve, join(root, 'tests/fixtures/canvas/triumph.mscz')) && writes(leve, 'mnx', 4, 1),
   midi: (leve) => openAndDraw(leve, join(root, 'tests/fixtures/canvas/triumph.mscz')) && writes(leve, 'mid', 1, 1),
   lrc: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/importexport/lyricsexport/tests/data/lrc_enhanced_test1.mscx')) && writes(leve, 'lrc', 1, 0),
+  braille: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/braille/tests/data/testVoices_Example_11.1.1.1_MBC2015.mscx')) && writes(leve, 'brf', 0, 0),
   playback: (leve) => {
     if (!openAndDraw(leve, join(root, 'tests/fixtures/playback/tempo.mscz'))) return false;
     const pointer = leve.call('leve_play_dump', 'number');

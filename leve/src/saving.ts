@@ -162,7 +162,7 @@ const FORMATS: Format[] = [
       { id: 'xml', en: 'Uncompressed (outdated) (*.xml)', pt: 'Descompactado (obsoleto) (*.xml)', write: 'xml', files: [...MUSICXML_FILES, 'application/xml'] },
     ],
   },
-  { id: 'brf', en: 'Braille (basic bar-over-bar)', pt: 'Braille (básico compasso sobre compasso)' },
+  { id: 'brf', en: 'Braille (basic bar-over-bar)', pt: 'Braille (básico compasso sobre compasso)', write: 'brf', files: ['Braille files', 'Arquivos em Braille', 'text/plain'] },
   { id: 'mei', en: 'MEI', write: 'mei', files: ['MEI files', 'Arquivos MEI', 'application/xml'], settings: 'mei' },
   { id: 'mnx', en: 'MNX (experimental)', write: 'mnx', files: ['MNX files (experimental)', 'MNX files (experimental)', 'application/json'], settings: 'mnx' },
   { id: 'lrc', en: 'LRC file', write: 'lrc', files: ['LRC files', 'LRC files', 'text/plain'], settings: 'lrc' },
@@ -757,7 +757,9 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
             ? [...choices[format.settings]]
             : format.settings === 'svg'
               ? [...choices.svg]
-              : [...choices.layout];
+              : format.write === 'brf'
+                ? [0, 0]
+                : [...choices.layout];
       const files = await host.write(format.write as WriteFormat | 'png', options);
       if (picked === 'download') {
         for (const file of files) download(file.path, file.bytes, mime);
