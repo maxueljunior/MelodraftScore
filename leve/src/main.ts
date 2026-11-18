@@ -131,10 +131,13 @@ interface OpenScore {
    *  format by the suffix). After a save, the saved .mscz. */
   bytes: ArrayBuffer;
   bytesName: string;
-  /** Where File > Save writes again: the file chosen in the browser's save dialog, or the folder that holds an
-   *  uncompressed score folder. Neither before the first save (and never where the browser downloads). */
+  /** Where File > Save writes again: the file chosen in the browser's save dialog, or the score's uncompressed
+   *  folder (saved or opened here) and its main file's name. Neither before the first save (and never where the
+   *  browser downloads). */
   handle?: FileSystemFileHandle;
-  folder?: { parent: FileSystemDirectoryHandle; name: string };
+  folder?: { dir: FileSystemDirectoryHandle; name: string };
+  /** An .mscx opened from its folder: the folder's other files, which open with it again (item L6e). */
+  folderFiles?: WrittenFile[];
   sizes: PageSize[];
   zoom: number;
   scroll: [number, number];
@@ -179,8 +182,16 @@ function firstZoom(size: PageSize | undefined): number {
 /** The space around the pages, as the stylesheet sets it (.pages padding). */
 const PAGE_GAP = () => (matchMedia('(max-width: 600px)').matches ? 12 : 16);
 
-/** Opens a file: from the device, a drop, or the recent list. */
-async function openFile(file: Blob, name: string, id: string, modified: number): Promise<void> {
+/** An .mscx's folder, as read (folders.ts) or kept in the recent list: the other files, and the folder itself. */
+interface FromFolder {
+  files: WrittenFile[];
+  dir?: FileSystemDirectoryHandle;
+}
+
+/** Opens a file: from the device, a drop, or the recent list. An .mscx picked on the device is the main file of an
+ *  uncompressed score folder, and the page asks for that folder too (item L6e); one from the recent list comes with
+ *  the folder's files the list kept. */
+async function openFile(file: Blob, name: string, id: string, modified: number, from?: FromFolder): Promise<void> {
   const suffix = suffixOf(name);
   if (!OPEN_SUFFIXES.includes(suffix)) {
     const format = NOT_YET_FORMATS[suffix];
@@ -195,6 +206,23 @@ async function openFile(file: Blob, name: string, id: string, modified: number):
     void putRecentFrom(already, file, modified);
     return;
   }
+  let alone = false;
+  if (suffix === 'mscx' && !from && file instanceof File) {
+    const { askFolder, canOpenFolder } = await import('./folders');
+    if (canOpenFolder()) {
+      setStatus(t('opening', name));
+      const got = await askFolder(file);
+      if ('reason' in got) {
+        const text = got.reason === 'cancel' ? t('needsFolder', name) : t('notInFolder', name, got.folderName);
+        setStatus(text);
+        tell(text);
+        return;
+      }
+      from = { files: got.files, dir: got.dir };
+    } else {
+      alone = true;
+    }
+  }
   setStatus(t('opening', name));
   tell(t('opening', name));
   desk.dataset.state = 'opening';
@@ -203,13 +231,15 @@ async function openFile(file: Blob, name: string, id: string, modified: number):
     const kept = bytes.slice(0);
     await ready;
     if (inEngine?.mixerChanged && scores.includes(inEngine)) inEngine.mixer = (await engine.request('mixerSettings', {})) || undefined;
-    const opened = await engine.request('open', { name, bytes }, [bytes]);
+    const opened = await engine.request('open', { name, bytes, folder: from?.files }, [bytes]);
     const score: OpenScore = {
       id,
       name,
       title: titleOf(name),
       bytes: kept,
       bytesName: name,
+      folder: from?.dir ? { dir: from.dir, name: titleOf(name) } : undefined,
+      folderFiles: from?.files,
       sizes: opened.pageSizes,
       zoom: firstZoom(opened.pageSizes[0]),
       scroll: [0, 0],
@@ -221,6 +251,7 @@ async function openFile(file: Blob, name: string, id: string, modified: number):
     await activate(score);
     // The score takes the focus, so the arrows and Page Down scroll it.
     if (current === score) desk.focus({ preventScroll: true });
+    if (alone) tell(t('withoutFolder', name));
     void putRecentFrom(score, file, modified);
   } catch (error) {
     desk.dataset.state = 'error';
@@ -240,6 +271,8 @@ async function putRecentFrom(score: OpenScore, file: Blob, modified: number): Pr
     opened: Date.now(),
     pages: score.sizes.length,
     file,
+    folder: score.folderFiles?.map((other) => ({ path: other.path, file: new Blob([other.bytes.slice()]) })),
+    dir: score.folderFiles ? score.folder?.dir : undefined,
     thumb: old?.thumb,
   });
   if (old?.thumb) score.thumbDone = true;
@@ -268,7 +301,7 @@ async function openInEngine(score: OpenScore): Promise<void> {
   if (before && before !== score && before.mixerChanged && scores.includes(before)) {
     before.mixer = (await engine.request('mixerSettings', {})) || undefined;
   }
-  await engine.request('open', { name: score.bytesName, bytes: score.bytes.slice(0), mixer: score.mixer });
+  await engine.request('open', { name: score.bytesName, bytes: score.bytes.slice(0), mixer: score.mixer, folder: score.folderFiles });
   inEngine = score;
 }
 
@@ -532,6 +565,7 @@ function keep(score: OpenScore, name: string, bytes: Uint8Array, bytesName = nam
   score.title = titleOf(name);
   score.bytes = bytes.slice().buffer;
   score.bytesName = bytesName;
+  score.folderFiles = undefined;
   // The saved file has the mixer in it.
   score.mixer = undefined;
   score.mixerChanged = false;
@@ -540,18 +574,32 @@ function keep(score: OpenScore, name: string, bytes: Uint8Array, bytesName = nam
   if (bytesName === name) void putRecentFrom(score, new Blob([bytes.slice()]), Date.now());
 }
 
-async function saveFolder(score: OpenScore, parent: FileSystemDirectoryHandle, name: string, copy: boolean): Promise<void> {
-  const { writeFolder } = await loadSaving();
+/** Writes the score as an uncompressed folder: a new one in `where.parent` (Save as), or into the score's own folder
+ *  (Save of a score saved or opened as one), which the browser may have given to read only. */
+async function saveFolder(
+  score: OpenScore,
+  where: { parent: FileSystemDirectoryHandle } | { dir: FileSystemDirectoryHandle },
+  name: string,
+  copy: boolean,
+): Promise<void> {
+  const { allowWriting, writeFolder, writeIntoFolder } = await loadSaving();
+  if ('dir' in where && !(await allowWriting(where.dir))) throw new Error(t('folderRefused', where.dir.name));
   const files = await writeScore('mscx', name);
-  await writeFolder(parent, files);
+  let dir: FileSystemDirectoryHandle;
+  if ('dir' in where) {
+    dir = where.dir;
+    await writeIntoFolder(dir, files);
+  } else {
+    dir = await writeFolder(where.parent, files);
+  }
   if (!copy) {
-    // The engine opens the tab again from a .mscz of the same score (a page cannot hand it a folder's files).
+    // The engine opens the tab again from a .mscz of the same score (fewer files to keep than the folder's).
     const [file] = await writeScore('mscz', name);
     score.handle = undefined;
-    score.folder = { parent, name };
+    score.folder = { dir, name };
     keep(score, `${name}.mscx`, file.bytes, `${name}.mscz`);
   }
-  tell(t('saved', `${name}/${name}.mscx`));
+  tell(t('saved', `${dir.name}/${name}.mscx`));
 }
 
 let saving = false;
@@ -564,7 +612,7 @@ async function save(mode: 'save' | 'as' | 'copy'): Promise<void> {
   try {
     const { canPickFolder, download, pickFile, pickFolder, writeFile } = await loadSaving();
     if (mode === 'save' && score.folder) {
-      await saveFolder(score, score.folder.parent, score.folder.name, false);
+      await saveFolder(score, { dir: score.folder.dir }, score.folder.name, false);
       return;
     }
     if (mode === 'save' && score.handle) {
@@ -592,7 +640,7 @@ async function save(mode: 'save' | 'as' | 'copy'): Promise<void> {
       await (picked.handle as unknown as { remove?(): Promise<void> }).remove?.().catch(() => {});
       const name = titleOf(chosen);
       const parent = await pickFolder(t('chooseFolderAsk', name));
-      if (parent) await saveFolder(score, parent, name, mode === 'copy');
+      if (parent) await saveFolder(score, { parent }, name, mode === 'copy');
       return;
     }
     setStatus(t('saving', chosen));
@@ -940,7 +988,15 @@ async function openRecent(id: string): Promise<void> {
     await renderRecent();
     return;
   }
-  await openFile(entry.file, entry.name, entry.id, entry.modified);
+  // An .mscx comes with the folder's files the list kept, and does not ask for its folder again.
+  const from: FromFolder | undefined =
+    suffixOf(entry.name) === 'mscx'
+      ? {
+          files: await Promise.all((entry.folder ?? []).map(async (other) => ({ path: other.path, bytes: new Uint8Array(await other.file.arrayBuffer()) }))),
+          dir: entry.dir,
+        }
+      : undefined;
+  await openFile(entry.file, entry.name, entry.id, entry.modified, from);
 }
 
 $('#search').addEventListener('input', () => void renderRecent());

@@ -14,8 +14,10 @@
 //    (The module's own test is a round trip through the MNX import, which the engine does not have yet: item L4c.)
 // 5. Braille (item L6h): each score of src/braille/tests/data gives its reference .brf, byte for byte
 //    (braille_tests.cpp). `--brf` shows the lines of the ones that do not.
+// 6. An uncompressed folder the desktop app saved, opened as the page opens one (item L6e), against the .mscz the
+//    desktop app saved from it.
 //   node tools/leve/check-export.mjs [--mei] [--brf]
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
@@ -140,6 +142,44 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     reopen('/work/folder/out/out.mscx');
     parts.push(report(name, '.mscx folder reopened:', leve.musicXml(), direct));
     console.log(`${name}: ${parts.join('; ')}\n  in the .mscz: ${saved}`);
+  }
+
+  // A folder the desktop app saved (tests/fixtures/folders/parts, with two parts), opened as the page opens one
+  // (engine.worker.ts: the main file as score/score.mscx, the other files next to it), saved as .mscz: each entry the
+  // same bytes as the .mscz the desktop app saved from the same folder (folders/real/parts-from-folder.mscz), but the
+  // main file's name in META-INF/container.xml; and page 1 the same draw commands. Opened alone, it is not.
+  {
+    const folder = resolve(root, 'tests/fixtures/folders/parts');
+    const put = (from, to) => {
+      engine.FS.mkdirTree(to);
+      for (const name of readdirSync(from)) {
+        const source = resolve(from, name);
+        if (statSync(source).isDirectory()) put(source, `${to}/${name}`);
+        else engine.FS.writeFile(`${to}/${name === 'parts.mscx' ? 'score.mscx' : name}`, readFileSync(source));
+      }
+    };
+    put(folder, '/work/score');
+    reopen('/work/score/score.mscx');
+    const page = leve.pageJson(0);
+    write('/work/out.mscz', 'mscz');
+    const mine = unzip(engine.FS.readFile('/work/out.mscz'));
+    const real = resolve(root, 'tests/fixtures/folders/real/parts-from-folder.mscz');
+    const theirs = unzip(readFileSync(real));
+    const named = (entry) => (entry === 'parts-from-folder.mscx' ? 'out.mscx' : entry);
+    const differ = Object.keys(theirs).filter((entry) => entry !== 'META-INF/container.xml' && !(mine[named(entry)] && Buffer.compare(mine[named(entry)], theirs[entry]) === 0));
+    const extra = Object.keys(mine).filter((entry) => !(entry in theirs) && entry !== 'out.mscx');
+    leve.open(real);
+    const samePage = leve.pageJson(0) === page;
+    engine.FS.mkdirTree('/work/alone');
+    engine.FS.writeFile('/work/alone/score.mscx', readFileSync(resolve(folder, 'parts.mscx')));
+    reopen('/work/alone/score.mscx');
+    const aloneDiffers = leve.pageJson(0) !== page;
+    if (differ.length || extra.length || !samePage || !aloneDiffers) failed += 1;
+    console.log(
+      `folders/parts opened as a folder: ${Object.keys(theirs).length - differ.length} of ${Object.keys(theirs).length} entries of the desktop's .mscz the same` +
+        `${differ.length ? ` (differ: ${differ.join(', ')})` : ''}${extra.length ? `, more: ${extra.join(', ')}` : ''}; page 1 ${samePage ? 'the same' : 'differs'}; ` +
+        `the main file alone ${aloneDiffers ? 'draws page 1 otherwise' : 'draws the same (the check proves nothing)'}`,
+    );
   }
 
   for (const [score, reference] of MIDI) {

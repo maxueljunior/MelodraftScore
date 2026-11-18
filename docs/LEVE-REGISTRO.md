@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -432,3 +432,19 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - Os textos do MuseScore sem tradução no português ("MP4 video", "Video resolution", os dois modos, a frase das partes) ficam em inglês, como no app. Uma linha a mais diz que o vídeo demora e que dá para cancelar (o app não precisa: lá é rápido). O H.264 no site e a fonte Muse Sans foram aceitos pelo usuário para o protótipo em 2026-11-07 e valem aqui.
 - Para o build nesta máquina (Windows), o `setup.sh` rodou na imagem `parity-wasm:1` do protótipo, com o Node 22 no lugar do Node 20 do emsdk (o `split-engine.mjs` importa `.ts`); as bibliotecas do FFmpeg vieram do build do protótipo (mesmos passos). `measure-app.mjs` passou a medir a memória também no Windows, o pico durante a exportação, e guarda o arquivo com `--keep=<pasta>`.
 - Itens novos: L6j (o vídeo mais rápido) e L2h (o traço mais grosso que o do Qt). A memória depois da exportação fica com o L6i.
+
+## L6e. Abrir uma pasta `.mscx` (2026-11-18)
+
+**Pronto.** Abrir um `.mscx` (botão, Ctrl+O, soltar) pede ao navegador a pasta dele, como o protótipo (item 2g): o seletor de pastas no Chrome e no Edge, um `<input webkitdirectory>` no Firefox e no Safari; quando o navegador quer um clique novo, um diálogo pequeno o pede. A página lê da pasta o que o `MscReader` lê (`leve/src/folders.ts`, baixado só nessa hora) e o worker põe tudo ao lado do arquivo principal (`/work/score/`), onde o `DirReader` do motor o acha. A lista de recentes guarda os arquivos da pasta (reabre sem perguntar), e Salvar grava de volta na própria pasta, sem perguntar onde. Sem nenhum dos dois seletores (celular), abre o arquivo sozinho e diz que o estilo e as partes não vieram.
+
+**Comparado.** `check-export.mjs` (parte 6, nova): a pasta que o app real salvou (`tests/fixtures/folders/parts`, com duas partes), aberta como a página a abre e salva em `.mscz`, dá as 15 entradas do `.mscz` que o app real salvou da mesma pasta (`folders/real/parts-from-folder.mscz`) byte a byte (o `container.xml` só pelo nome do arquivo principal), e a página 1 com os mesmos comandos de desenho; o `.mscx` sozinho desenha outra página. Teste de navegador novo: uma pasta que não tem o arquivo é recusada com o motivo; a certa abre; Salvar grava nela sem perguntar, as partes voltam e um arquivo do usuário na pasta fica. **audiosettings.json:** com o app real 4.7.6 (`MuseScore4.exe -o`), o WAV do MusicXML importado (`search-fixture.musicxml`) e o do `.mscz` que o motor salvou dele, sem `audiosettings.json`, são iguais byte a byte (e iguais entre duas execuções), e o `audiosettings.json` que o app real grava dos dois é o mesmo. Não comparado: os diálogos de verdade do navegador, o `<input webkitdirectory>` (só seguiu o protótipo) e uma pasta com imagens (`Pictures/`, que o motor ainda não abre: L4g).
+
+**Medido.** JavaScript principal com Brotli 21 291 para 21 920 bytes (+0,6 KB), worker +0,1 KB, `saving` +0,1 KB; `folders` (1,1 KB) só ao abrir um `.mscx`. O motor não mudou, nem o que se baixa e a memória com `triumph`.
+
+**Decisões.**
+- Uma partitura importada e salva sem `audiosettings.json` não pesa ao reabrir no MuseScore: sem o arquivo, o `ProjectAudioSettings::read` falha e o app faz o `makeDefault()`, o mesmo que faz ao importar (`NotationProject::doImport`); o mudo e o solo antigos (`tryCompatAudio`) vêm dos canais do `.mscx`, que numa importação estão desligados. Provado pelo WAV do app real, acima. Nada mudou.
+- O arquivo escolhido tem de estar na pasta: sem o caminho (a página abre pelo `<input type=file>`, não pelo `showOpenFilePicker`), confere o nome e os bytes do arquivo de mesmo nome na pasta. Por isso o seletor de pastas não começa onde o arquivo está, como no protótipo (`startIn`), e sim onde a última pasta foi escolhida (`id: 'notavia-open'`).
+- Cancelar o seletor de pastas não abre a partitura, como no protótipo (diz que ela precisa da pasta).
+- Os arquivos da pasta vão para o motor em ordem de nome, como o sistema de arquivos do desktop os lista: o motor numera as partes (`Excerpts/0_...`) na ordem em que os acha, e a ordem do navegador trocava a das partes ao salvar.
+- Salvar uma pasta grava cada entrada no lugar da que estava e deixa o resto, como o `NotationProject::doSave` (para Salvar e Salvar como). Antes (L6a), Salvar como apagava a pasta inteira e a fazia de novo; agora também segue o `doSave`. A pasta aberta só para leitura pede ao navegador licença para gravar, no Ctrl+S.
+- O teste do mixer que abre `sound-flags.mscx` passou a abri-lo sem os seletores de pasta (o caminho do celular), para não perguntar a pasta.

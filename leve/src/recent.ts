@@ -10,6 +10,10 @@ export interface Recent {
   opened: number;
   pages?: number;
   file: Blob;
+  /** For a score in an uncompressed folder (item L6e): the other files of its folder that MuseScore reads (paths in
+   *  the folder), and the folder itself, where Save writes back, when the browser gave one. */
+  folder?: { path: string; file: Blob }[];
+  dir?: FileSystemDirectoryHandle;
   /** A small picture of the first page. */
   thumb?: Blob;
 }

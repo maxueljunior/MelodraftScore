@@ -103,18 +103,37 @@ export async function pickFolder(question: string): Promise<FileSystemDirectoryH
   });
 }
 
-/** Writes a folder the engine made ("Song/Song.mscx", "Song/score_style.mss", ...) into `parent`. As the desktop
- *  app's folder writer (MscWriter::DirWriter), the folder is made anew. */
-export async function writeFolder(parent: FileSystemDirectoryHandle, files: WrittenFile[]): Promise<string> {
-  const name = files[0].path.split('/')[0];
-  await parent.removeEntry(name, { recursive: true }).catch(() => {});
-  for (const file of files) {
-    const parts = file.path.split('/');
-    let dir = parent;
-    for (const part of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(part, { create: true });
-    await writeFile(await dir.getFileHandle(parts[parts.length - 1], { create: true }), file.bytes);
+/** Writes a folder the engine made ("Song/Song.mscx", "Song/score_style.mss", ...) into `parent`, and gives the
+ *  score's folder. */
+export async function writeFolder(parent: FileSystemDirectoryHandle, files: WrittenFile[]): Promise<FileSystemDirectoryHandle> {
+  const dir = await parent.getDirectoryHandle(files[0].path.split('/')[0], { create: true });
+  await writeIntoFolder(dir, files);
+  return dir;
+}
+
+/** Writes a folder the engine made into the score's folder, as the desktop app saves one (NotationProject::doSave,
+ *  for Save and Save as): each entry at the top that the engine wrote (a file, or a folder such as Excerpts) takes
+ *  the place of the one there, and what it did not write stays. */
+export async function writeIntoFolder(folder: FileSystemDirectoryHandle, files: WrittenFile[]): Promise<void> {
+  const inside = files.map((file) => ({ parts: file.path.split('/').slice(1), bytes: file.bytes }));
+  for (const top of new Set(inside.map((file) => file.parts[0]))) await folder.removeEntry(top, { recursive: true }).catch(() => {});
+  for (const file of inside) {
+    let dir = folder;
+    for (const part of file.parts.slice(0, -1)) dir = await dir.getDirectoryHandle(part, { create: true });
+    await writeFile(await dir.getFileHandle(file.parts[file.parts.length - 1], { create: true }), file.bytes);
   }
-  return name;
+}
+
+/** Asks the browser to let the page write in a folder it was given to read (the folder of a score opened from
+ *  one). It asks the user, during the key press or click that saves. */
+export async function allowWriting(folder: FileSystemDirectoryHandle): Promise<boolean> {
+  const handle = folder as unknown as {
+    queryPermission?(o: { mode: 'readwrite' }): Promise<PermissionState>;
+    requestPermission?(o: { mode: 'readwrite' }): Promise<PermissionState>;
+  };
+  if (!handle.requestPermission) return true;
+  if ((await handle.queryPermission?.({ mode: 'readwrite' })) === 'granted') return true;
+  return (await handle.requestPermission({ mode: 'readwrite' })) === 'granted';
 }
 
 // --- File > Export

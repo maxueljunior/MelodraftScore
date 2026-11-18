@@ -712,6 +712,74 @@ test.describe('light version', () => {
     await expect(page.getByRole('tab', { name: 'Pasta' })).toHaveAttribute('aria-selected', 'true');
   });
 
+  test('Open of an .mscx asks for its folder, opens the score with its style and parts, and Save writes back into it', async ({ page }) => {
+    // A folder the desktop app saved (two parts), in the page's private storage (OPFS), and the browser's folder
+    // picker answered from there: the first time with a folder that does not hold the file, then with its own.
+    const dir = 'tests/fixtures/folders/parts';
+    const files = ['parts.mscx', 'score_style.mss', 'audiosettings.json', 'viewsettings.json', 'automation.json', 'META-INF/container.xml',
+      'Thumbnails/thumbnail.png', 'Excerpts/0_Flute/0_Flute.mscx', 'Excerpts/0_Flute/0_Flute.mss', 'Excerpts/1_Piano/1_Piano.mscx', 'Excerpts/1_Piano/1_Piano.mss']
+      .map((path) => ({ path, bytes: [...readFileSync(`${dir}/${path}`)] }));
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, unknown>;
+      w.__asked = [];
+      w.showDirectoryPicker = async (options: unknown) => {
+        const asked = w.__asked as unknown[];
+        asked.push(options);
+        const root = await navigator.storage.getDirectory();
+        return asked.length === 1 ? root.getDirectoryHandle('other', { create: true }) : root.getDirectoryHandle('parts');
+      };
+      w.showSaveFilePicker = async () => {
+        throw new Error('Save should not ask where');
+      };
+    });
+    await start(page);
+    await page.evaluate(async (list) => {
+      const root = await navigator.storage.getDirectory();
+      for (const { path, bytes } of list) {
+        let at = await root.getDirectoryHandle('parts', { create: true });
+        const parts = path.split('/');
+        for (const part of parts.slice(0, -1)) at = await at.getDirectoryHandle(part, { create: true });
+        const writable = await (await at.getFileHandle(parts[parts.length - 1], { create: true })).createWritable();
+        await writable.write(new Uint8Array(bytes));
+        await writable.close();
+      }
+      // A file of the user's in the folder, which MuseScore neither reads nor removes.
+      await (await root.getDirectoryHandle('parts')).getFileHandle('notes.txt', { create: true });
+    }, files);
+
+    const pick = () => page.locator('#file').setInputFiles(`${dir}/parts.mscx`);
+    await pick();
+    await expect(page.locator('#toast')).toHaveText('parts.mscx não está na pasta other. Escolha a pasta que a contém.');
+    await expect(page.locator('#app')).toHaveAttribute('data-area', 'home');
+    await pick();
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', '1', { timeout: 60_000 });
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    await expect(page.getByRole('tab', { name: 'parts' })).toHaveAttribute('aria-selected', 'true');
+    expect(await page.evaluate(() => (window as unknown as { __asked: unknown[] }).__asked)).toEqual([
+      { id: 'notavia-open', mode: 'read' },
+      { id: 'notavia-open', mode: 'read' },
+    ]);
+
+    // Save writes into the folder itself, without asking where: the parts the engine read are written again (taken
+    // out of the folder here, they come back), and the file it does not write stays.
+    await page.evaluate(async () => (await (await navigator.storage.getDirectory()).getDirectoryHandle('parts')).removeEntry('Excerpts', { recursive: true }));
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+S');
+    await expect(page.locator('#toast')).toHaveText('Salvo: parts/parts.mscx.', { timeout: 30_000 });
+    const after = await page.evaluate(async () => {
+      const list = async (at: FileSystemDirectoryHandle, prefix: string): Promise<string[]> => {
+        const out: string[] = [];
+        for await (const [name, entry] of (at as unknown as { entries(): AsyncIterable<[string, FileSystemHandle]> }).entries()) {
+          if (entry.kind === 'directory') out.push(...(await list(entry as FileSystemDirectoryHandle, `${prefix}${name}/`)));
+          else out.push(`${prefix}${name}`);
+        }
+        return out;
+      };
+      return (await list(await (await navigator.storage.getDirectory()).getDirectoryHandle('parts'), '')).sort();
+    });
+    expect(after).toEqual(expect.arrayContaining(['Excerpts/0_Flute/0_Flute.mscx', 'Excerpts/1_Piano/1_Piano.mscx', 'notes.txt', 'parts.mscx', 'score_style.mss']));
+  });
+
   test('touch on a tablet: the rail opens a panel over the score, the Menu button opens the menus', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true, locale: 'pt-BR' });
     const page = await context.newPage();
@@ -1028,6 +1096,9 @@ test.describe('light version', () => {
     const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
     await context.addInitScript(() => {
       delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      // No way to ask for a folder, as on a phone: the .mscx below opens alone, without asking for its folder.
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+      delete (HTMLInputElement.prototype as unknown as Record<string, unknown>).webkitdirectory;
     });
     const page = await context.newPage();
     await start(page);

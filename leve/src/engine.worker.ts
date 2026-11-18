@@ -235,13 +235,7 @@ function pageJson(index: number): string {
 function close(): void {
   // What plays stops, and the score's tracks leave the audio engine.
   if (playing) engine!.ccall('leve_play_reset', null);
-  if (opened) {
-    try {
-      engine!.FS.unlink(opened.file);
-    } catch {
-      // already gone
-    }
-  }
+  removeAll(SCORE_DIR);
   opened = null;
 }
 
@@ -262,13 +256,30 @@ function wantedFiles(file: string): string[] {
   }
 }
 
-async function openScore(name: string, bytes: ArrayBuffer, mixer?: string): Promise<OpenedScore> {
+/** The open score is in a folder of its own: an .mscx is read with the files next to it (MscReader::DirReader takes
+ *  the file's folder for the score's, and the main file by the file's name). */
+const SCORE_DIR = '/work/score';
+
+async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folder: WrittenFile[] = []): Promise<OpenedScore> {
   if (!engine) throw new Error('the engine has not started');
   close();
   const suffix = suffixOf(name);
   if (!OPEN_SUFFIXES.includes(suffix)) throw new Error(`.${suffix} files do not open yet`);
   // The engine picks the importer by the suffix, as MuseScore does.
-  const file = `/work/score.${suffix}`;
+  const file = `${SCORE_DIR}/score.${suffix}`;
+  engine.FS.mkdirTree(SCORE_DIR);
+  if (suffix === 'mscx') {
+    // In the order of their names, as the desktop's file system lists them: the engine lists the parts (Excerpts/)
+    // in the order the files were written, and numbers them so when it saves.
+    const byName = [...folder].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    for (const other of byName) {
+      // Only paths inside the folder; the main file is the one given.
+      const parts = other.path.split('/').filter((part) => part && part !== '.' && part !== '..');
+      if (!parts.length || (parts.length === 1 && parts[0].toLowerCase() === 'score.mscx')) continue;
+      if (parts.length > 1) engine.FS.mkdirTree(`${SCORE_DIR}/${parts.slice(0, -1).join('/')}`);
+      engine.FS.writeFile(`${SCORE_DIR}/${parts.join('/')}`, other.bytes);
+    }
+  }
   engine.FS.writeFile(file, new Uint8Array(bytes));
   // The engine waits for each data file it opens, one after the other. So the files are downloaded before,
   // all at once: first what every score reads (and the part that reads this format), then what this one will.
@@ -635,7 +646,7 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: await init(data.base, data.log) });
         break;
       case 'open':
-        reply({ id: data.id, ok: true, result: await openScore(data.name, data.bytes, data.mixer) });
+        reply({ id: data.id, ok: true, result: await openScore(data.name, data.bytes, data.mixer, data.folder) });
         break;
       case 'page': {
         if (videoOn) {

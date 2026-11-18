@@ -167,8 +167,10 @@ export type PlayCommand =
 export type EngineRequest =
   /** `log`: the engine's own log goes to the browser's console (the page's address ends in #log). */
   | { id: number; type: 'init'; base: string; log?: boolean }
-  /** `mixer`: the score's audiosettings.json as the page kept it after the mixer changed (a tab that comes back). */
-  | { id: number; type: 'open'; name: string; bytes: ArrayBuffer; mixer?: string }
+  /** `mixer`: the score's audiosettings.json as the page kept it after the mixer changed (a tab that comes back).
+   *  `folder`: for an .mscx, the other files of its folder (paths in the folder: "score_style.mss", "Excerpts/..."),
+   *  which the engine reads next to it, as MuseScore's DirReader does (item L6e). */
+  | { id: number; type: 'open'; name: string; bytes: ArrayBuffer; mixer?: string; folder?: WrittenFile[] }
   | { id: number; type: 'page'; index: number }
   | { id: number; type: 'close' }
   | { id: number; type: 'stats' }
