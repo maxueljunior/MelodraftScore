@@ -52,7 +52,8 @@ console.log('2/4 point the Coolify app at the new tag');
 await api('PATCH', `/applications/${env.COOLIFY_APP_UUID}`, { docker_registry_image_tag: tag });
 
 console.log('3/4 deploy');
-const q = await api('GET', `/deploy?uuid=${env.COOLIFY_APP_UUID}&force=false`);
+// Coolify answered 405 to the GET on 2026-11-18 ("This endpoint has changed to a POST request.")
+const q = await api('POST', `/deploy?uuid=${env.COOLIFY_APP_UUID}&force=false`, { uuid: env.COOLIFY_APP_UUID, force: false });
 const depUuid = q.deployments?.[0]?.deployment_uuid;
 let dep;
 for (let i = 0; i < 90; i++) {
