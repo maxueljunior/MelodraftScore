@@ -73,6 +73,9 @@ html:is(:lang(ja), :lang(zh))
     .site-footer__legal p, .way__detail, .entry__body, .track__detail, .workshop, .notes__body p, .notes__fine,
     .close__compat) {
   word-break: auto-phrase;
+  /* A Latin word stays joined to the particle after it (ja.ts, task L36: "Notavia も", never "Notavia / も"); where the
+     joined run is wider than the column ("THIRD-PARTY-NOTICES.txt）は、" at 320 px), it breaks instead of running out. */
+  overflow-wrap: break-word;
 }
 
 /* The jacket's origin note is narrow: breaking it by phrase alone would cost it a line, and push the notice under the

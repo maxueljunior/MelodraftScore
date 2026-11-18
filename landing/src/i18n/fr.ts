@@ -1,7 +1,8 @@
 import type { Dict } from './en';
 
 // Every key translated (task L8): no fallback to English, so `astro check` fails if one is missing.
-// French puts a no-break space ( ) before the colon and inside the guillemets.
+// French puts a no-break space ( ) before : ; ? ! and », and after « (task L36: on every
+// page, not only the home one), so the mark never starts a line.
 export default {
   langName: 'Français',
   langShort: 'Français',
@@ -12,7 +13,7 @@ export default {
     openSource: 'Open source',
     privacy: 'Confidentialité',
     languages: 'Langue',
-    skip: 'Aller à « Ce qu’il fait »',
+    skip: 'Aller à « Ce qu’il fait »',
     menu: 'Menu',
   },
   cta: {
@@ -23,7 +24,7 @@ export default {
     stickerNote: 'gratuit · sans inscription',
   },
   home: {
-    title: 'Notavia : éditeur de partitions dans le navigateur, gratuit',
+    title: 'Notavia : éditeur de partitions dans le navigateur, gratuit',
     description:
       'Écrivez et modifiez des partitions dans le navigateur avec l’éditeur de partitions de bureau. Gratuit et open source, sans inscription, sans rien installer.',
     heading: 'L’éditeur de partitions de bureau, dans un onglet du navigateur.',
@@ -49,7 +50,7 @@ export default {
       'Notavia dans un onglet du navigateur avec l’« Ode à la joie » ouverte : les menus, la barre de saisie des notes, les palettes et la partition gravée, avec la première note sélectionnée.',
     videoLabel: 'Notavia joue l’« Ode à la joie » : le curseur de lecture parcourt les cinq premières mesures.',
     ogImageAlt:
-      'La pochette de Notavia : la pochette bleu cobalt d’un disque avec le nom et une partition, la vraie application qui en sort, et une pastille orange Ouvrir Notavia.',
+      'La pochette de Notavia : la pochette bleu cobalt d’un disque avec le nom et une partition, la vraie application qui en sort, et une pastille orange Ouvrir Notavia.',
     play: 'Lire l’extrait',
     pause: 'Mettre l’extrait en pause',
     soundOn: 'Activer le son',
@@ -164,7 +165,7 @@ export default {
     },
     free: {
       heading: 'Gratuit',
-      body: ['Notavia ne coûte rien. Il n’y a ni inscription, ni compte, ni offre payante : vous ouvrez l’application et vous commencez à écrire.'],
+      body: ['Notavia ne coûte rien. Il n’y a ni inscription, ni compte, ni offre payante : vous ouvrez l’application et vous commencez à écrire.'],
     },
     origin: {
       heading: 'D’où il vient',
@@ -176,12 +177,12 @@ export default {
     },
     source: {
       heading: 'Le code source complet',
-      intro: 'Tout ce qu’il faut pour compiler le programme qu’exécute l’application se trouve sur la page du code source de l’application elle-même, servie par le même serveur :',
+      intro: 'Tout ce qu’il faut pour compiler le programme qu’exécute l’application se trouve sur la page du code source de l’application elle-même, servie par le même serveur :',
       items: [
-        'le code de MuseScore Studio 4.7.6 avec les modifications de ce projet déjà appliquées, et les scripts de compilation ;',
-        'le correctif, avec seulement les modifications de ce projet ;',
-        'les sources de Qt, le framework avec lequel le programme est construit ;',
-        'THIRD-PARTY-NOTICES.txt : chaque bibliothèque, police et son du programme, avec sa licence.',
+        'le code de MuseScore Studio 4.7.6 avec les modifications de ce projet déjà appliquées, et les scripts de compilation ;',
+        'le correctif, avec seulement les modifications de ce projet ;',
+        'les sources de Qt, le framework avec lequel le programme est construit ;',
+        'THIRD-PARTY-NOTICES.txt : chaque bibliothèque, police et son du programme, avec sa licence.',
       ],
       link: 'Obtenir le code source complet',
     },
@@ -199,7 +200,7 @@ export default {
   },
   privacy: {
     title: 'Confidentialité | Notavia',
-    description: 'Ce que le site de Notavia enregistre sur vous : rien, sauf si vous acceptez les cookies de Google Analytics. Comment changer votre choix.',
+    description: 'Ce que le site de Notavia enregistre sur vous : rien, sauf si vous acceptez les cookies de Google Analytics. Comment changer votre choix.',
     descriptionNone: 'Le site de Notavia ne dépose aucun cookie et ne charge aucun outil de mesure d’audience. Ni inscription, ni formulaire, ni publicité.',
     heading: 'Confidentialité',
     lead: {
@@ -222,9 +223,9 @@ export default {
       heading: 'Votre choix',
       body: [
         'Lors de votre première visite, un bandeau demande si Google Analytics peut déposer des cookies. Accepter et Refuser ont la même taille, et rien n’est chargé depuis Google avant votre réponse, dans aucun pays.',
-        'Votre réponse est gardée dans le stockage local du navigateur, pas dans un cookie, et n’est envoyée nulle part. Changez-la ici ou avec « Gérer les cookies », au pied de chaque page. Refuser après avoir accepté supprime les cookies de Google Analytics de ce site.',
+        'Votre réponse est gardée dans le stockage local du navigateur, pas dans un cookie, et n’est envoyée nulle part. Changez-la ici ou avec « Gérer les cookies », au pied de chaque page. Refuser après avoir accepté supprime les cookies de Google Analytics de ce site.',
       ],
-      status: 'Dans ce navigateur, vous avez :',
+      status: 'Dans ce navigateur, vous avez :',
       granted: 'accepté',
       denied: 'refusé',
       none: 'pas encore choisi',
@@ -234,9 +235,9 @@ export default {
       heading: 'Si vous acceptez',
       body: [
         'Ce site charge Google Analytics 4, un service de Google. Il enregistre les pages que vous ouvrez ici et quand, le site qui vous a amené, votre langue, le type d’appareil et de navigateur, et une localisation approximative (pays et ville) que Google déduit de votre adresse IP. Google Analytics n’enregistre ni ne conserve les adresses IP.',
-        'La publicité est désactivée : les Google signals et la personnalisation des annonces sont coupés, et aucun consentement publicitaire n’est donné. Les chiffres montrent seulement combien de personnes viennent et quelles pages elles lisent.',
+        'La publicité est désactivée : les Google signals et la personnalisation des annonces sont coupés, et aucun consentement publicitaire n’est donné. Les chiffres montrent seulement combien de personnes viennent et quelles pages elles lisent.',
       ],
-      cookies: 'Les cookies qu’il dépose sur ce site :',
+      cookies: 'Les cookies qu’il dépose sur ce site :',
       gaCookie: 'Distingue les visites d’un même navigateur. Expire au bout de 2 ans.',
       sessionCookie: 'Garde l’état de la visite. Expire au bout de 2 ans.',
       google: 'Comment Google utilise les informations des sites qui utilisent ses services',
@@ -257,12 +258,12 @@ export default {
       heading: 'Rien d’autre',
       body: [
         'Il n’y a ni inscription, ni formulaire, ni publicité sur ce site. Les polices et les images viennent du site lui-même, pas d’une autre entreprise.',
-        'Cette page concerne ce site. L’application qu’il ouvre travaille avec vos partitions sur votre propre ordinateur : elles s’ouvrent depuis lui et y sont enregistrées.',
+        'Cette page concerne ce site. L’application qu’il ouvre travaille avec vos partitions sur votre propre ordinateur : elles s’ouvrent depuis lui et y sont enregistrées.',
       ],
     },
     contact: {
       heading: 'Contact',
-      body: 'Qui est responsable de ce site, et où écrire pour toute question sur la confidentialité ici :',
+      body: 'Qui est responsable de ce site, et où écrire pour toute question sur la confidentialité ici :',
     },
   },
   notFound: {
@@ -284,7 +285,7 @@ export default {
   },
   consent: {
     label: 'Cookies',
-    heading: 'On compte cette visite ?',
+    heading: 'On compte cette visite ?',
     body: 'Si vous acceptez, Google Analytics dépose des cookies pour compter les visites et les pages lues. Si vous refusez, rien n’est chargé depuis Google.',
     accept: 'Accepter',
     decline: 'Refuser',

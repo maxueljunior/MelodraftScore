@@ -4,6 +4,10 @@
 // And (task L34) the hyphenated words "sign-up" and "código-fonte" never break at their hyphen ("sign- / up"), nor the
 // file name "THIRD-PARTY-NOTICES.txt" ("THIRD-PARTY- / NOTICES.txt" in Japanese, once it breaks by phrase), and the
 // second sentence of the back cover's last line ("Phones: not yet.", "手机：暂不支持。") always takes a single line.
+// And (task L36): in Japanese and Chinese that line has no space after the full-width stop ("動きます。 スマホ"), while
+// the other languages keep theirs ("tablet. Phones"); in Japanese no line starts with a particle right after a Latin
+// word or a number ("Notavia / も", "Muse Group / とは", "）/ は"); and in French no ":" ";" "?" "!" or "»" starts a
+// line (a plain space before it lets it wrap), measured on the four French pages from 320 to 1440 px in 8 px steps.
 // Expects `npm run preview` (port 4321) running in landing/. Run from the repository root:
 //   node landing/scripts/check-nobreak.mjs [base url] [locale,locale,...]
 // Every language's four pages (the 404 at its built path, `404/`, since `astro preview` does not serve it at a missing
@@ -89,7 +93,10 @@ const lines = () => {
       while (i > 0 && nodes[i].start > offset) i--;
       return [nodes[i].n, offset - nodes[i].start];
     };
-    const stop = text.match(/[.。]\s+(?=\S)/);
+    // A full-width stop carries its own space: none after it. A Latin full stop takes one.
+    if (/[。！？]\s/.test(text)) found.push(`closing "${text.trim()}" has a space after a full-width stop`);
+    else if (!/[。！？]/.test(text) && !/\.\s+\S/.test(text)) found.push(`closing "${text.trim()}" has no space between its sentences`);
+    const stop = text.match(/\.\s+(?=\S)|[。！？]\s*(?=\S)/);
     if (stop) {
       closing++;
       const start = stop.index + stop[0].length;
@@ -103,7 +110,82 @@ const lines = () => {
       if (rows.length > 1) found.push(`closing "${text.slice(start, end)}" on ${rows.length} lines`);
     }
   }
+  // Japanese: a line that starts with a particle (or 、。）」) right after a line that ends in a Latin word or a number.
+  if (document.documentElement.lang.startsWith('ja')) {
+    const PART = /^[もはがをにでとのへや、。）」]/;
+    const seen = new Set();
+    for (const el of document.querySelectorAll('p, li, h1, h2, h3, dd, dt, td, th, figcaption, span.track__detail')) {
+      if (el.closest('[aria-hidden="true"], [hidden], .sr-only') || !el.getClientRects().length) continue;
+      const rows = [];
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      for (let n = w.nextNode(); n; n = w.nextNode())
+        for (let i = 0; i < n.data.length; i++) {
+          range.setStart(n, i);
+          range.setEnd(n, i + 1);
+          const r = range.getClientRects()[0];
+          if (!r || !r.width) continue;
+          let row = rows.find((o) => Math.abs(o.top - r.top) < 4);
+          if (!row) rows.push((row = { top: r.top, t: '' }));
+          row.t += n.data[i];
+        }
+      rows.sort((a, b) => a.top - b.top);
+      for (let i = 1; i < rows.length; i++) {
+        const prev = rows[i - 1].t.replace(/[\s⁠]+$/, '');
+        const cur = rows[i].t.replace(/^[\s⁠]+/, '');
+        const hit = `${prev.slice(-14)} / ${cur.slice(0, 8)}`;
+        if (/[A-Za-z0-9.)）]$/.test(prev) && PART.test(cur) && !seen.has(hit)) {
+          seen.add(hit);
+          found.push(`particle starts a line: "${hit}"`);
+        }
+      }
+    }
+  }
   return { count, sizes, closing, found };
+};
+
+// French: a ":" ";" "?" "!" or "»" on a line below the character before it (a plain space let it wrap). Returns the
+// hits and how many of those marks have a plain (breakable) space before them.
+const frenchMarks = () => {
+  const hits = [];
+  let plain = 0;
+  const range = document.createRange();
+  const blocks = new Set();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const el = n.parentElement;
+    if (!el || el.closest('[aria-hidden="true"], script, style, [hidden], .sr-only')) continue;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    blocks.add(el.closest('p, li, dd, dt, h1, h2, h3, a, button, label, figcaption, td, th, summary') ?? el);
+  }
+  for (const block of blocks) {
+    // The block's visible characters in order, each with its node and offset, so a mark at the start of a node (after
+    // a span) is measured against the character before it in the previous node.
+    const chars = [];
+    const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) for (let i = 0; i < n.data.length; i++) chars.push([n, i]);
+    for (let k = 0; k < chars.length; k++) {
+      const [n, i] = chars[k];
+      if (!/[:;?!»]/.test(n.data[i])) continue;
+      range.setStart(n, i);
+      range.setEnd(n, i + 1);
+      const r = range.getClientRects()[0];
+      if (!r || !r.width) continue;
+      let j = k - 1;
+      while (j >= 0 && /\s/.test(chars[j][0].data[chars[j][1]])) j--;
+      if (j < 0) continue;
+      if (j < k - 1 && chars.slice(j + 1, k).some(([m, o]) => m.data[o] === ' ')) plain++;
+      range.setStart(chars[j][0], chars[j][1]);
+      range.setEnd(chars[j][0], chars[j][1] + 1);
+      const q = range.getClientRects()[0];
+      if (q && r.top - q.top > 4) {
+        const t = chars.slice(Math.max(0, j - 18), k + 1).map(([m, o]) => m.data[o]).join('');
+        hits.push(t.replace(/\s+/g, ' '));
+      }
+    }
+  }
+  return { hits, plain };
 };
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -136,6 +218,31 @@ for (const vp of VIEWPORTS) {
       if (name === 'home' && closing !== 1) problems.push(`${stem}: no closing line found (.close__compat?)`);
       problems.push(...found.map((f) => `${stem}: ${f}`));
     }
+  }
+  await context.close();
+}
+// French punctuation, swept across widths (a line break lands anywhere): the four pages, 320 to 1440 px.
+if (locales.includes('fr')) {
+  const context = await browser.newContext({ viewport: { width: 320, height: 900 }, reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  for (const [name, path] of PAGES) {
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.goto(base + pre('fr') + path, { waitUntil: 'networkidle' });
+    await page.evaluate(() => document.fonts.ready);
+    const seen = new Map();
+    let plain = 0;
+    for (let width = 320; width <= 1440; width += 8) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForTimeout(30);
+      const r = await page.evaluate(frenchMarks);
+      plain = Math.max(plain, r.plain);
+      for (const h of r.hits) seen.set(h, [...(seen.get(h) ?? []), width]);
+    }
+    const stem = `fr ${name} 320-1440`;
+    const hits = [...seen].map(([h, ws]) => `"${h}" starts a line at ${ws.slice(0, 6).join(', ')}${ws.length > 6 ? ` … (${ws.length} widths)` : ''}`);
+    console.log(`${stem}: ${plain} marks after a plain space, ${hits.length ? hits.join('; ') : 'ok'}`);
+    if (plain) problems.push(`${stem}: ${plain} of : ; ? ! » after a plain (breakable) space`);
+    problems.push(...hits.map((h) => `${stem}: ${h}`));
   }
   await context.close();
 }

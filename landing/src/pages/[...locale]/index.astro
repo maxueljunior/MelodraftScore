@@ -250,8 +250,9 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
 
         <section class="close" aria-labelledby="close-heading">
           <h2 class="close__heading" id="close-heading">{home.close.heading}</h2>
-          {/* "Phones: not yet." is one thought: on a phone it takes a line of its own rather than splitting. */}
-          <p class="close__compat">{home.compat.yes} <span class="nowrap">{home.compat.no}</span></p>
+          {/* "Phones: not yet." is one thought: on a phone it takes a line of its own rather than splitting. A full-width
+              stop (Japanese, Chinese) carries its own space, so no space after it. */}
+          <p class="close__compat">{home.compat.yes}{/[。！？]$/.test(home.compat.yes) ? '' : ' '}<span class="nowrap">{home.compat.no}</span></p>
         </section>
       </div>
 

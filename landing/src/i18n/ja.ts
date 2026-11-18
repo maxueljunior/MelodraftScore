@@ -1,6 +1,8 @@
 import type { Dict } from './en';
 
 // Every key translated (task L8): no fallback to English, so `astro check` fails if one is missing.
+// A Latin word (or a number) and the particle after it are joined by a no-break space, and a word joiner (U+2060) sits
+// between the closing paren and the は after it (task L36), so no line starts with a particle ("Notavia / も").
 export default {
   langName: '日本語',
   langShort: '日本語',
@@ -15,7 +17,7 @@ export default {
     menu: 'メニュー',
   },
   cta: {
-    open: 'Notavia を開く',
+    open: 'Notavia を開く',
     note: '無料・登録不要',
     stickerVerb: '開く',
     stickerName: 'Notavia',
@@ -29,11 +31,11 @@ export default {
     lead: '無料。登録もインストールも不要。',
     edition: '無料版',
     origin:
-      'MuseScore Studio 4.7.6 のソースコードから GPL-3.0 で作られた、独立したプロジェクトです。Muse Group とは提携しておらず、承認も受けていません。',
+      'MuseScore Studio 4.7.6 のソースコードから GPL-3.0 で作られた、独立したプロジェクトです。Muse Group とは提携しておらず、承認も受けていません。',
     compat: {
       yes: 'パソコンとタブレットで動きます。',
       no: 'スマホは未対応です。',
-      note: 'インストール不要。初回は約 22 MB、初めての再生で音源の約 51 MB をダウンロードします。その後はブラウザのキャッシュから開きます。',
+      note: 'インストール不要。初回は約 22 MB、初めての再生で音源の約 51 MB をダウンロードします。その後はブラウザのキャッシュから開きます。',
     },
     pull: 'アプリをジャケットから引き出す',
     catalog: {
@@ -48,7 +50,7 @@ export default {
       'ブラウザのタブで動く Notavia。「歓喜の歌」を開いたところで、メニュー、音符入力ツールバー、パレット、浄書された楽譜が見え、最初の音符が選択されています。',
     videoLabel: '「歓喜の歌」を再生する Notavia。再生カーソルが最初の 5 小節を進みます。',
     ogImageAlt:
-      'Notavia のジャケット：名前と楽譜を刷ったコバルトブルーのレコードジャケットから本物のアプリが出てきて、オレンジ色の「Notavia を開く」ステッカーが貼ってあります。',
+      'Notavia のジャケット：名前と楽譜を刷ったコバルトブルーのレコードジャケットから本物のアプリが出てきて、オレンジ色の「Notavia を開く」ステッカーが貼ってあります。',
     play: 'クリップを再生',
     pause: 'クリップを一時停止',
     soundOn: '音を出す',
@@ -70,7 +72,7 @@ export default {
           },
           {
             title: '新しい楽譜を、白紙からもテンプレートからも',
-            detail: '新規スコアのウィザードと、デスクトップ版と同じ 8 つのカテゴリーに分かれた 41 のテンプレート。',
+            detail: '新規スコアのウィザードと、デスクトップ版と同じ 8 つのカテゴリーに分かれた 41 のテンプレート。',
           },
           {
             title: 'パート譜',
@@ -82,7 +84,7 @@ export default {
           },
           {
             title: 'MIDI キーボード',
-            detail: 'パソコンにつないだキーボードを弾いて音符を入力できます。ページに MIDI を使わせない Safari では使えません。',
+            detail: 'パソコンにつないだキーボードを弾いて音符を入力できます。ページに MIDI を使わせない Safari では使えません。',
           },
           {
             title: '指でも、ペンでも',
@@ -100,11 +102,11 @@ export default {
           },
           {
             title: '自分の SoundFont',
-            detail: '.sf2 と .sf3 のファイルを追加できます。次の訪問のために、ブラウザに保存されます。',
+            detail: '.sf2 と .sf3 のファイルを追加できます。次の訪問のために、ブラウザに保存されます。',
           },
           {
             title: 'ファイルはあなたのパソコンに',
-            detail: '.mscz や MusicXML をはじめ、デスクトップ版で開けるファイルを開き、あなたのパソコンに保存します。',
+            detail: '.mscz や MusicXML をはじめ、デスクトップ版で開けるファイルを開き、あなたのパソコンに保存します。',
           },
           {
             title: '書き出し',
@@ -123,7 +125,7 @@ export default {
             detail: '保存する前にタブが閉じても、次の訪問で楽譜を取り戻せます。',
           },
           {
-            title: '71 の言語',
+            title: '71 の言語',
             detail: 'デスクトップ版にあるすべての言語で、画面を表示できます。',
           },
         ],
@@ -133,15 +135,15 @@ export default {
     notes: {
       heading: 'ライナーノーツ',
       body: [
-        '何もインストールできないパソコンがあります。学校のパソコン、職場のパソコン、Chromebook、タブレット。Notavia はそのためのものです。デスクトップの楽譜作成ソフトを、プログラムまるごと、ブラウザのタブで動かします。',
-        '見た目を似せただけのものではありません。Notavia は、GPL-3.0 でライセンスされている MuseScore Studio 4.7.6 のソースコードから作られており、Notavia も GPL-3.0 で提供されます。完全なソースコード（コード、パッチ、Qt のソース、THIRD-PARTY-NOTICES.txt）は、アプリのソースコードのページにあります。',
+        '何もインストールできないパソコンがあります。学校のパソコン、職場のパソコン、Chromebook、タブレット。Notavia はそのためのものです。デスクトップの楽譜作成ソフトを、プログラムまるごと、ブラウザのタブで動かします。',
+        '見た目を似せただけのものではありません。Notavia は、GPL-3.0 でライセンスされている MuseScore Studio 4.7.6 のソースコードから作られており、Notavia も GPL-3.0 で提供されます。完全なソースコード（コード、パッチ、Qt のソース、THIRD-PARTY-NOTICES.txt）⁠は、アプリのソースコードのページにあります。',
         '無料のオープンソースです。登録も有料プランもありません。楽譜はあなたのパソコンから開き、パソコンに保存されます。',
-        'Notavia は独立したプロジェクトで、Muse Group とは提携しておらず、Muse Group の承認も受けていません。',
+        'Notavia は独立したプロジェクトで、Muse Group とは提携しておらず、Muse Group の承認も受けていません。',
       ],
-      absent: 'プログラムに付随する拡張機能とオンラインサービスは、ブラウザ版にはありません。Muse Sounds と Muse Sampler、VST プラグイン、Muse Hub、MuseScore.com と Audio.com のアカウントです。',
+      absent: 'プログラムに付随する拡張機能とオンラインサービスは、ブラウザ版にはありません。Muse Sounds と Muse Sampler、VST プラグイン、Muse Hub、MuseScore.com と Audio.com のアカウントです。',
       source: '完全なソースコードを入手',
       more: 'オープンソースとライセンス',
-      trademark: 'MuseScore は MuseScore Limited の商標です。ここでは Notavia が何から作られているかを伝えるためだけに、その名前を挙げています。',
+      trademark: 'MuseScore は MuseScore Limited の商標です。ここでは Notavia が何から作られているかを伝えるためだけに、その名前を挙げています。',
     },
     close: {
       heading: 'インストール不要。支払いも不要。',
@@ -150,9 +152,9 @@ export default {
   openSource: {
     title: 'オープンソースとライセンス | Notavia',
     description:
-      'Notavia は GPL-3.0 の無料オープンソースで、MuseScore Studio 4.7.6 のソースコードから作られています。完全なソースコードの入手先。',
+      'Notavia は GPL-3.0 の無料オープンソースで、MuseScore Studio 4.7.6 のソースコードから作られています。完全なソースコードの入手先。',
     heading: 'オープンソースとライセンス',
-    lead: 'Notavia は無料のオープンソースです。登録も有料プランもありません。',
+    lead: 'Notavia は無料のオープンソースです。登録も有料プランもありません。',
     facts: {
       price: '価格',
       priceValue: '無料',
@@ -163,47 +165,47 @@ export default {
     },
     free: {
       heading: '無料',
-      body: ['Notavia は無料です。登録もアカウントも有料プランもありません。アプリを開けば、すぐに書き始められます。'],
+      body: ['Notavia は無料です。登録もアカウントも有料プランもありません。アプリを開けば、すぐに書き始められます。'],
     },
     origin: {
       heading: '何から作られているか',
       body: [
-        'Notavia は、GPL-3.0 でライセンスされている無料のオープンソース楽譜作成ソフト、MuseScore Studio 4.7.6 のソースコードから作られています。このプロジェクトの変更によって、そのプログラムが WebAssembly でブラウザのタブの中で動きます。',
-        'Notavia も GPL-3.0 で提供されます。このライセンスの条件のもとで、使用、研究、共有、変更ができます。保証はありません。',
+        'Notavia は、GPL-3.0 でライセンスされている無料のオープンソース楽譜作成ソフト、MuseScore Studio 4.7.6 のソースコードから作られています。このプロジェクトの変更によって、そのプログラムが WebAssembly でブラウザのタブの中で動きます。',
+        'Notavia も GPL-3.0 で提供されます。このライセンスの条件のもとで、使用、研究、共有、変更ができます。保証はありません。',
       ],
-      absent: 'そのプログラムに付随する拡張機能とオンラインサービスは、ブラウザ版にはありません。Muse Sounds と Muse Sampler、VST プラグイン、Muse Hub、MuseScore.com と Audio.com のアカウントです。',
+      absent: 'そのプログラムに付随する拡張機能とオンラインサービスは、ブラウザ版にはありません。Muse Sounds と Muse Sampler、VST プラグイン、Muse Hub、MuseScore.com と Audio.com のアカウントです。',
     },
     source: {
       heading: '完全なソースコード',
       intro: 'アプリが実行するプログラムをビルドするのに必要なものは、すべてアプリ自身のソースコードのページにあり、アプリと同じサーバーから配布されています。',
       items: [
-        'このプロジェクトの変更を適用済みの MuseScore Studio 4.7.6 のコードと、ビルド用スクリプト',
+        'このプロジェクトの変更を適用済みの MuseScore Studio 4.7.6 のコードと、ビルド用スクリプト',
         'このプロジェクトの変更だけをまとめたパッチ',
-        'プログラムの土台となるフレームワーク、Qt のソース',
+        'プログラムの土台となるフレームワーク、Qt のソース',
         'THIRD-PARTY-NOTICES.txt：プログラムに含まれるすべてのライブラリ、フォント、音源とそのライセンス',
       ],
       link: '完全なソースコードを入手',
     },
     independent: {
       heading: '独立したプロジェクト',
-      body: ['Notavia は独立したプロジェクトで、Muse Group とは提携しておらず、Muse Group の承認も受けていません。'],
+      body: ['Notavia は独立したプロジェクトで、Muse Group とは提携しておらず、Muse Group の承認も受けていません。'],
     },
     names: {
       heading: '名称',
       body: [
-        'Notavia はこのプロジェクトの名前です。MuseScore は MuseScore Limited の商標です。ここではその名前を、Notavia が何から作られているかを伝えるためだけに文中で使っており、MuseScore のロゴは使っていません。',
+        'Notavia はこのプロジェクトの名前です。MuseScore は MuseScore Limited の商標です。ここではその名前を、Notavia が何から作られているかを伝えるためだけに文中で使っており、MuseScore のロゴは使っていません。',
       ],
     },
-    license: 'GNU General Public License v3.0 を読む（英語）',
+    license: 'GNU General Public License v3.0 を読む（英語）',
   },
   privacy: {
     title: 'プライバシー | Notavia',
-    description: 'Notavia のウェブサイトが記録すること：Google アナリティクスの Cookie に同意しない限り、何もありません。選択の変え方も説明します。',
-    descriptionNone: 'Notavia のウェブサイトは Cookie を保存せず、アクセス解析も読み込みません。登録もフォームも広告もありません。',
+    description: 'Notavia のウェブサイトが記録すること：Google アナリティクスの Cookie に同意しない限り、何もありません。選択の変え方も説明します。',
+    descriptionNone: 'Notavia のウェブサイトは Cookie を保存せず、アクセス解析も読み込みません。登録もフォームも広告もありません。',
     heading: 'プライバシー',
     lead: {
       analytics: '同意がなければ、アクセス解析はしません。',
-      none: 'Cookie もアクセス解析もありません。',
+      none: 'Cookie もアクセス解析もありません。',
     },
     facts: {
       cookies: 'Cookie',
@@ -220,8 +222,8 @@ export default {
     choice: {
       heading: 'あなたの選択',
       body: [
-        '初めて訪れたとき、Google アナリティクスが Cookie を保存してよいかをバナーで尋ねます。「同意する」と「拒否する」は同じ大きさで、どの国でも、答える前に Google から何かを読み込むことはありません。',
-        '答えは Cookie ではなくブラウザのローカルストレージに保存され、どこにも送られません。このページか、各ページの下にある「Cookie の設定」から変更できます。同意した後に拒否すると、このサイトの Google アナリティクスの Cookie を削除します。',
+        '初めて訪れたとき、Google アナリティクスが Cookie を保存してよいかをバナーで尋ねます。「同意する」と「拒否する」は同じ大きさで、どの国でも、答える前に Google から何かを読み込むことはありません。',
+        '答えは Cookie ではなくブラウザのローカルストレージに保存され、どこにも送られません。このページか、各ページの下にある「Cookie の設定」から変更できます。同意した後に拒否すると、このサイトの Google アナリティクスの Cookie を削除します。',
       ],
       status: 'このブラウザでの選択：',
       granted: '同意済み',
@@ -232,24 +234,24 @@ export default {
     analytics: {
       heading: '同意した場合',
       body: [
-        'このサイトは Google のサービスである Google アナリティクス 4 を読み込みます。ここで開いたページとその日時、どのサイトから来たか、言語、端末とブラウザの種類、そして Google が IP アドレスから推定するおおよその地域（国と都市）を記録します。Google アナリティクスは IP アドレスを記録・保存しません。',
+        'このサイトは Google のサービスである Google アナリティクス 4 を読み込みます。ここで開いたページとその日時、どのサイトから来たか、言語、端末とブラウザの種類、そして Google が IP アドレスから推定するおおよその地域（国と都市）を記録します。Google アナリティクスは IP アドレスを記録・保存しません。',
         '広告機能はオフです。Google シグナルと広告のパーソナライズは無効にしてあり、広告への同意も与えません。数字からわかるのは、何人が訪れ、どのページが読まれたかだけです。',
       ],
       cookies: 'このサイトで保存される Cookie：',
       gaCookie: '同じブラウザからの訪問を見分けます。有効期限は 2 年。',
       sessionCookie: '訪問の状態を保持します。有効期限は 2 年。',
-      google: 'Google のサービスを使うサイトの情報を Google がどう使うか',
+      google: 'Google のサービスを使うサイトの情報を Google がどう使うか',
     },
     declined: {
       heading: '拒否した場合',
       body: [
-        'Google からは何も読み込まず、Cookie も保存しません。サイトはそのまま使えます。',
+        'Google からは何も読み込まず、Cookie も保存しません。サイトはそのまま使えます。',
       ],
     },
     none: {
       heading: 'Cookie なし',
       body: [
-        'このサイトは Cookie を保存せず、アクセス解析も読み込みません。',
+        'このサイトは Cookie を保存せず、アクセス解析も読み込みません。',
       ],
     },
     rest: {
@@ -266,7 +268,7 @@ export default {
   },
   notFound: {
     title: 'ページが見つかりません | Notavia',
-    description: 'Notavia のサイトに、このアドレスのページはありません。ホームに戻るか、アプリを開いてください。',
+    description: 'Notavia のサイトに、このアドレスのページはありません。ホームに戻るか、アプリを開いてください。',
     heading: 'このレコードには入っていません',
     lead: 'このアドレスにページはありません。移動したか、アドレスの文字が違っているのかもしれません。',
     facts: {
@@ -277,25 +279,25 @@ export default {
     ways: {
       heading: 'ここから',
       home: 'ホームに戻る',
-      homeDetail: 'Notavia とは何か、何ができるか。',
+      homeDetail: 'Notavia とは何か、何ができるか。',
       appDetail: '楽譜作成ソフトそのもの。無料で、登録も不要です。',
     },
   },
   consent: {
     label: 'Cookie',
     heading: 'この訪問を数えてもいいですか？',
-    body: '同意すると、Google アナリティクスが訪問数と読まれたページを数えるために Cookie を保存します。拒否すると、Google からは何も読み込みません。',
+    body: '同意すると、Google アナリティクスが訪問数と読まれたページを数えるために Cookie を保存します。拒否すると、Google からは何も読み込みません。',
     accept: '同意する',
     decline: '拒否する',
     more: 'プライバシー',
-    settings: 'Cookie の設定',
+    settings: 'Cookie の設定',
   },
   footer: {
-    free: 'Notavia は無料のオープンソースです。登録も有料プランもありません。',
+    free: 'Notavia は無料のオープンソースです。登録も有料プランもありません。',
     origin:
-      'Notavia は MuseScore Studio 4.7.6 のソースコードから作られています。そのライセンスは GPL-3.0 で、Notavia も GPL-3.0 で提供されます。',
-    affiliation: 'Notavia は独立したプロジェクトで、Muse Group とは提携しておらず、Muse Group の承認も受けていません。',
-    trademark: 'MuseScore は MuseScore Limited の商標です。ここでは Notavia が何から作られているかを伝えるためだけに名前を挙げています。',
+      'Notavia は MuseScore Studio 4.7.6 のソースコードから作られています。そのライセンスは GPL-3.0 で、Notavia も GPL-3.0 で提供されます。',
+    affiliation: 'Notavia は独立したプロジェクトで、Muse Group とは提携しておらず、Muse Group の承認も受けていません。',
+    trademark: 'MuseScore は MuseScore Limited の商標です。ここでは Notavia が何から作られているかを伝えるためだけに名前を挙げています。',
     source: '完全なソースコード',
     license: 'GNU General Public License v3.0（英語）',
   },
