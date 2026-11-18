@@ -66,10 +66,12 @@ html:is(:lang(ja), :lang(zh))
 }
 
 /* Japanese display lines break between phrases, never inside a word such as オープンソース (or 音源 in the download note,
-   プロジェクト in the jacket's origin note, から in the footer, アクセス解析 and アプリ in the running text of the inserts). */
+   プロジェクト in the jacket's origin note, から in the footer, アクセス解析 and アプリ in the running text of the inserts,
+   キーボード, ブラウザ and スマホ in the back cover's track details, liner notes and close). */
 :lang(ja)
   :is(h1, h2, h3, .cover__tag, .cover__origin, .compat__plays, .compat__note, .os-head__lead, .jb-head__intro, .track__title,
-    .site-footer__legal p, .way__detail, .entry__body) {
+    .site-footer__legal p, .way__detail, .entry__body, .track__detail, .workshop, .notes__body p, .notes__fine,
+    .close__compat) {
   word-break: auto-phrase;
 }
 
@@ -167,7 +169,7 @@ a {
   border: 0;
 }
 
-/* "GPL-3.0" and "MuseScore Studio 4.7.6" stay whole on their line (components/NoBreak.astro). */
+/* "GPL-3.0", "MuseScore Studio 4.7.6", "sign-up" and the like stay whole on their line (components/NoBreak.astro). */
 .nowrap {
   white-space: nowrap;
 }

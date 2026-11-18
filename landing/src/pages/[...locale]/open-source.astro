@@ -31,7 +31,7 @@ const os = dict.openSource;
       <div class="insert__card">
         <header class="os-head">
           <h1 class="os-head__heading" id="os-heading">{os.heading}</h1>
-          <p class="os-head__lead">{os.lead}</p>
+          <p class="os-head__lead"><NoBreak text={os.lead} /></p>
           <dl class="catalog">
             <div><dt>{os.facts.price}</dt><dd>{os.facts.priceValue}</dd></div>
             <div><dt>{os.facts.signUp}</dt><dd>{os.facts.signUpValue}</dd></div>
@@ -43,7 +43,7 @@ const os = dict.openSource;
         <section class="entry" aria-labelledby="os-free">
           <h2 class="entry__heading" id="os-free">{os.free.heading}</h2>
           <div class="entry__body">
-            {os.free.body.map((p) => <p>{p}</p>)}
+            {os.free.body.map((p) => <p><NoBreak text={p} /></p>)}
           </div>
         </section>
 
@@ -59,16 +59,16 @@ const os = dict.openSource;
         </section>
 
         <section class="entry entry--source" aria-labelledby="os-source">
-          <h2 class="entry__heading" id="os-source">{os.source.heading}</h2>
+          <h2 class="entry__heading" id="os-source"><NoBreak text={os.source.heading} /></h2>
           <div class="entry__body">
-            <p>{os.source.intro}</p>
+            <p><NoBreak text={os.source.intro} /></p>
             <ul class="contents">
               {os.source.items.map((item) => <li><NoBreak text={item} /></li>)}
             </ul>
             <p class="source-link">
               {/* No space before the arrow: it stays on the last word's line when the link wraps, as on the 404's lines. */}
               <a href={SOURCE_URL}
-                >{os.source.link}<svg viewBox="0 0 28 20" width="28" height="20" aria-hidden="true"
+                ><NoBreak text={os.source.link} /><svg viewBox="0 0 28 20" width="28" height="20" aria-hidden="true"
                   ><path d="M2 10h21M15 2.5l8 7.5-8 7.5" fill="none" stroke="currentColor" stroke-width="3"></path></svg
                 ></a
               >

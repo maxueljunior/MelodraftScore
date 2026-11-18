@@ -4,6 +4,7 @@
 // address it has no file for, in the language of the address prefix (landing/Caddyfile). Never indexed, never in
 // the sitemap (astro.config.mjs), no canonical or language alternates (Base.astro).
 import Base from '../../layouts/Base.astro';
+import NoBreak from '../../components/NoBreak.astro';
 import '../../styles/insert.css';
 import { APP_URL } from '../../config';
 import { localePath, localeStaticPaths, stickerNoteParts, t, type Locale } from '../../i18n';
@@ -57,7 +58,7 @@ const ways = [
                       ><path d="M2 10h21M15 2.5l8 7.5-8 7.5" fill="none" stroke="currentColor" stroke-width="3" /></svg
                     >
                   </a>
-                  <span class="way__detail">{way.detail}</span>
+                  <span class="way__detail"><NoBreak text={way.detail} /></span>
                 </li>
               ))
             }

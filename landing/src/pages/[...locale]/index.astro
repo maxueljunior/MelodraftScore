@@ -36,6 +36,9 @@ const posters = await Promise.all(
 );
 // The sticker's small line breaks only at its dot: "sign-up" (and each translation's phrase) stays whole on its line.
 const stickerNote = stickerNoteParts(dict.cta.stickerNote);
+// The download note's last sentence on its own (in Japanese and Chinese, ended by "。"), so Chinese can keep it whole.
+const noteMatch = home.compat.note.match(/^([\s\S]*。)([^。]+。)$/);
+const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.compat.note, ''];
 ---
 
 <Base locale={locale} page="home">
@@ -120,7 +123,7 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
 
         <div class="compat">
           <p class="compat__plays">{home.compat.yes}<span>{home.compat.no}</span></p>
-          <p class="compat__note">{home.compat.note}</p>
+          <p class="compat__note">{noteHead}{noteLast && <span class="compat__last">{noteLast}</span>}</p>
         </div>
       </div>
 
@@ -238,7 +241,7 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
             {/* What the browser leaves out follows the "whole program" paragraph it qualifies. */}
             {home.notes.body.map((paragraph, i) => (i === 0 ? [<p><NoBreak text={paragraph} /></p>, <p>{home.notes.absent}</p>] : <p><NoBreak text={paragraph} /></p>))}
             <ul class="notes__links">
-              <li><a href={SOURCE_URL}>{home.notes.source}</a></li>
+              <li><a href={SOURCE_URL}><NoBreak text={home.notes.source} /></a></li>
               <li><a href={localePath(locale, 'openSource')}>{home.notes.more}</a></li>
             </ul>
           </div>
@@ -247,7 +250,8 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
 
         <section class="close" aria-labelledby="close-heading">
           <h2 class="close__heading" id="close-heading">{home.close.heading}</h2>
-          <p class="close__compat">{home.compat.yes} {home.compat.no}</p>
+          {/* "Phones: not yet." is one thought: on a phone it takes a line of its own rather than splitting. */}
+          <p class="close__compat">{home.compat.yes} <span class="nowrap">{home.compat.no}</span></p>
         </section>
       </div>
 
@@ -589,6 +593,14 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     font-size: max(0.75rem, calc(15 * var(--u)));
     line-height: 1.4;
     color: var(--ink-soft);
+    /* No word left alone on the note's last line. */
+    text-wrap: pretty;
+  }
+
+  /* Chrome's "pretty" does not reach Chinese: there the note's last sentence breaks only at its punctuation, so it
+     never leaves "打开。" alone on a line (as in the 1200 x 630 link preview). */
+  :lang(zh) .compat__last {
+    word-break: keep-all;
   }
 
   /* ---------- The jacket ---------- */

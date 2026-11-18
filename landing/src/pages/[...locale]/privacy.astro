@@ -3,6 +3,7 @@
 // with PUBLIC_GA_ID (the banner, what Google Analytics records, how to change the choice) and without it (no
 // cookies, no analytics). Every statement is about this website only; the app is a separate page.
 import Base from '../../layouts/Base.astro';
+import NoBreak from '../../components/NoBreak.astro';
 import '../../styles/insert.css';
 import { APP_URL, GA_ID } from '../../config';
 import { CONTACT_EMAIL, CONTACT_NAME } from '../../contact';
@@ -35,7 +36,7 @@ const GOOGLE_PARTNER_SITES = 'https://policies.google.com/technologies/partner-s
       <div class="insert__card">
         <header class="os-head">
           <h1 class="os-head__heading" id="pv-heading">{pv.heading}</h1>
-          <p class="os-head__lead">{withAnalytics ? pv.lead.analytics : pv.lead.none}</p>
+          <p class="os-head__lead"><NoBreak text={withAnalytics ? pv.lead.analytics : pv.lead.none} /></p>
           <dl class="catalog">
             <div>
               <dt>{pv.facts.cookies}</dt>
@@ -56,7 +57,7 @@ const GOOGLE_PARTNER_SITES = 'https://policies.google.com/technologies/partner-s
               <section class="entry" aria-labelledby="pv-choice">
                 <h2 class="entry__heading" id="pv-choice">{pv.choice.heading}</h2>
                 <div class="entry__body">
-                  {pv.choice.body.map((p) => <p>{p}</p>)}
+                  {pv.choice.body.map((p) => <p><NoBreak text={p} /></p>)}
                   <div class="choice" data-consent-wrap hidden>
                     <p class="choice__status">
                       {pv.choice.status}
@@ -79,7 +80,7 @@ const GOOGLE_PARTNER_SITES = 'https://policies.google.com/technologies/partner-s
               <section class="entry" aria-labelledby="pv-analytics">
                 <h2 class="entry__heading" id="pv-analytics">{pv.analytics.heading}</h2>
                 <div class="entry__body">
-                  {pv.analytics.body.map((p) => <p>{p}</p>)}
+                  {pv.analytics.body.map((p) => <p><NoBreak text={p} /></p>)}
                   <p>{pv.analytics.cookies}</p>
                   <dl class="cookies">
                     <div>
@@ -102,7 +103,7 @@ const GOOGLE_PARTNER_SITES = 'https://policies.google.com/technologies/partner-s
               <section class="entry" aria-labelledby="pv-declined">
                 <h2 class="entry__heading" id="pv-declined">{pv.declined.heading}</h2>
                 <div class="entry__body">
-                  {pv.declined.body.map((p) => <p>{p}</p>)}
+                  {pv.declined.body.map((p) => <p><NoBreak text={p} /></p>)}
                 </div>
               </section>
             </>
@@ -110,7 +111,7 @@ const GOOGLE_PARTNER_SITES = 'https://policies.google.com/technologies/partner-s
             <section class="entry" aria-labelledby="pv-none">
               <h2 class="entry__heading" id="pv-none">{pv.none.heading}</h2>
               <div class="entry__body">
-                {pv.none.body.map((p) => <p>{p}</p>)}
+                {pv.none.body.map((p) => <p><NoBreak text={p} /></p>)}
               </div>
             </section>
           )
@@ -119,7 +120,7 @@ const GOOGLE_PARTNER_SITES = 'https://policies.google.com/technologies/partner-s
         <section class="entry" aria-labelledby="pv-rest">
           <h2 class="entry__heading" id="pv-rest">{pv.rest.heading}</h2>
           <div class="entry__body">
-            {pv.rest.body.map((p) => <p>{p}</p>)}
+            {pv.rest.body.map((p) => <p><NoBreak text={p} /></p>)}
           </div>
         </section>
 
