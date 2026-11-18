@@ -10,14 +10,15 @@
 // `--blocks` (with `--play`, item L5h) counts the blocks of audio that came late while it plays (`--seconds=N` of
 // music, 5 without it): a probe joined to the worklet's script times each block against the audio clock, from the
 // first block with sound, and the audio engine's log is read for samples decoded by a note as it started.
-// `--export=<format>` (item L6c: wav, mp3, ogg, flac or aac) then exports the score in that audio format through the
+// `--export=<format>` (item L6c: wav, mp3, ogg, flac or aac; item L6g: mp4) then exports the score in that audio format through the
 // Export dialog (the browser's save dialog taken away, so the file is downloaded), with the dialog's settings: what
-// exporting downloaded, how long from the click to the file, the file's size, and the memory after.
+// exporting downloaded, how long from the click to the file, the file's size, the memory at its highest while it
+// exports (looked at every second) and after. `--keep=<dir>` keeps the exported file there.
 // `--cpu=N` slows the page's main thread N times (CDP; Chromium refuses it for workers and worklets), and
 // `--audio-cpu=N` slows the audio thread: frozen (N-1)/N of the time, 1 ms running at a time, through a freezer
 // cgroup (Linux with cgroup v1, as root; rough: the freezing itself makes blocks late).
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from './serve.mjs';
@@ -46,11 +47,15 @@ const privateMB = (pid) => {
   const kb = [...rollup.matchAll(/^Private_(?:Clean|Dirty):\s+(\d+) kB/gm)].reduce((sum, m) => sum + Number(m[1]), 0);
   return Math.round(kb / 1024);
 };
+/** On Windows, the private bytes the system counts (Get-Process). */
+const windowsPrivateMB = (pid) =>
+  Math.round(Number(execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${pid}).PrivateMemorySize64`], { encoding: 'utf8' })) / 1e6 / 1.048576);
 const pageProcessMB = async (browser) => {
-  if (process.platform !== 'linux') return null;
+  if (process.platform !== 'linux' && process.platform !== 'win32') return null;
   const system = await browser.newBrowserCDPSession();
   const { processInfo } = await system.send('SystemInfo.getProcessInfo');
-  return Math.max(...processInfo.filter((p) => p.type === 'renderer').map((p) => privateMB(p.id)));
+  const of = process.platform === 'linux' ? privateMB : windowsPrivateMB;
+  return Math.max(...processInfo.filter((p) => p.type === 'renderer').map((p) => of(p.id)));
 };
 /** Applies `network` to the page and to every worker it starts (each is a target of its own in Chromium), and
  *  gives `onAudioLog` each line the audio worklet writes to its console (the page's console does not get them). */
@@ -248,9 +253,25 @@ for (const score of scores) {
     await page.locator('.tool .btn[data-a="file-export"]').click();
     await page.locator('#export-format').selectOption(exportFormat);
     const clicked = Date.now();
-    const [download] = await Promise.all([page.waitForEvent('download', { timeout: 900000 }), page.locator('#export-go').click()]);
+    let peakMB = null;
+    let looking = true;
+    const looked = (async () => {
+      while (looking) {
+        const mb = await pageProcessMB(browser).catch(() => null);
+        if (mb !== null) peakMB = Math.max(peakMB ?? 0, mb);
+        await new Promise((done) => setTimeout(done, 1000));
+      }
+    })();
+    const [download] = await Promise.all([page.waitForEvent('download', { timeout: 3600000 }), page.locator('#export-go').click()]);
     const file = await download.path();
     const exportMs = Date.now() - clicked;
+    looking = false;
+    await looked;
+    const keep = args.find((a) => a.startsWith('--keep='))?.slice(7);
+    if (keep) {
+      mkdirSync(keep, { recursive: true });
+      copyFileSync(file, join(keep, download.suggestedFilename()));
+    }
     const forExport = server.sent.slice(before);
     const of = (test) => MB(sum(forExport.filter((s) => test(s.path))));
     exported = {
@@ -261,8 +282,10 @@ for (const score of scores) {
       downloadedMB: MB(sum(forExport)),
       audioEngineMB: of((path) => path.startsWith('/audio/')),
       soundFontMB: of((path) => path.startsWith('/sound/')),
+      videoMB: of((path) => path.startsWith('/video/')),
       appKB: Number((sum(forExport.filter((s) => s.path.startsWith('/assets/'))) / 1e3).toFixed(1)),
       appFiles: forExport.filter((s) => s.path.startsWith('/assets/')).map((s) => basename(s.path)),
+      peakWhileExportingMB: peakMB,
       pageProcessPrivateMB: await pageProcessMB(browser),
     };
     await session.send('HeapProfiler.collectGarbage');

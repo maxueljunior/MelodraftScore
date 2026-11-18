@@ -284,7 +284,7 @@ test.describe('light version', () => {
     await expect(format).toBeFocused();
     await expect(format.locator('option[disabled]')).toHaveCount(0);
     await expect(format).toHaveValue('pdf');
-    await expect(format.locator('option')).toHaveCount(14);
+    await expect(format.locator('option')).toHaveCount(15);
     await expect(dialog.getByText('Este navegador não deixa a página escolher a pasta')).toBeVisible();
     await expect(dialog.getByRole('checkbox', { name: /Partes/ })).toBeDisabled();
     // Esc closes it, and the keyboard goes back to the button.
@@ -547,6 +547,93 @@ test.describe('light version', () => {
     const muted = readWav((await downloaded(page, () => go.click())).bytes);
     expect(muted.frames).toBe(first.frames);
     expect(muted.peak).toBeLessThan(1e-4);
+    await context.close();
+  });
+
+  test('File > Export > MP4 video: the settings page, the encoder downloaded only then, and the video with its sound', async ({ browser }) => {
+    test.skip(!existsSync('dist-leve/video/leve_video.wasm'), 'the video encoder is not built (bash tools/leve/setup.sh)');
+    test.setTimeout(600_000);
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    // Flute and Cello, 8 seconds; the playback adds 3.
+    await openShort(page, 'tests/fixtures/audio-midi/real-hide-off.mscz');
+    // The encoder's worker downloads most of it: the requests are listened to (the page's own record has not the worker's).
+    const requested: string[] = [];
+    context.on('request', (request) => requested.push(new URL(request.url()).pathname));
+    const video = async () => requested.filter((p) => /\/video\//.test(p));
+    expect(await video()).toEqual([]);
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    await page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true }).click();
+    await dialog.getByLabel('Formato:').selectOption('mp4');
+    // Mp4SettingsPage.qml: the audio settings with the bit rate, Video resolution 1080p, the two view modes.
+    await expect(dialog.getByLabel('Taxa de Amostragem:')).toHaveValue('44100');
+    await expect(dialog.getByLabel('Bit rate:')).toHaveValue('128');
+    await expect(dialog.getByLabel('Sample format:')).toBeHidden();
+    await expect(dialog.getByRole('combobox', { name: 'Video resolution' })).toHaveValue('2');
+    await expect(dialog.getByRole('combobox', { name: 'Video resolution' }).locator('option')).toHaveText(['2160p', '1440p', '1080p']);
+    await expect(dialog.getByRole('radio', { name: 'Use page layout' })).toBeChecked();
+    await expect(dialog.getByRole('radio', { name: 'Reflow to fit video resolution' })).not.toBeChecked();
+    await expect(dialog.getByText('Each selected part will be exported as a separate video file.')).toBeVisible();
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 540_000 }),
+      dialog.getByRole('button', { name: 'Exportar…' }).click(),
+      expect(page.getByRole('dialog', { name: 'Exportando…' })).toBeVisible(),
+    ]);
+    expect(download.suggestedFilename()).toBe('real-hide-off.mp4');
+    await expect(page.locator('#toast')).toHaveText('real-hide-off.mp4 foi para os downloads.');
+    expect((await video()).map((p) => p.replace(/^.*\/video\//, '')).sort()).toEqual(['MuseSans-Medium.ttf', 'leve_video.mjs', 'leve_video.wasm', 'video_made_with.mp4']);
+
+    // The MP4's boxes, as the real app's video of this score (ffprobe): an H.264 track of 1920×1080 with 336 frames at
+    // 24 per second (3 s of title, 8 s of score: past the last page's end the score's frames end, then 3 s of the end
+    // clip), and an AAC track of 17.04 s (the 11 s of the playback with 3 s of silence before and after).
+    const mp4 = readFileSync(await download.path());
+    const boxes = (from: number, to: number) => {
+      const out: { type: string; at: number; end: number }[] = [];
+      for (let at = from; at + 8 <= to; ) {
+        const size = mp4.readUInt32BE(at);
+        out.push({ type: mp4.toString('latin1', at + 4, at + 8), at: at + 8, end: at + size });
+        at += size;
+      }
+      return out;
+    };
+    const top = boxes(0, mp4.length);
+    expect(top[0].type).toBe('ftyp');
+    const moov = top.find((b) => b.type === 'moov')!;
+    const traks = boxes(moov.at, moov.end).filter((b) => b.type === 'trak');
+    expect(traks.length).toBe(2);
+    const inTrak = (trak: { at: number; end: number }, path: string[]) => {
+      let box = trak;
+      for (const type of path) box = boxes(box.at, box.end).find((b) => b.type === type)!;
+      return box;
+    };
+    const tracks = traks.map((trak) => {
+      const hdlr = inTrak(trak, ['mdia', 'hdlr']);
+      const stbl = inTrak(trak, ['mdia', 'minf', 'stbl']);
+      const stsd = boxes(stbl.at, stbl.end).find((b) => b.type === 'stsd')!;
+      const stsz = boxes(stbl.at, stbl.end).find((b) => b.type === 'stsz')!;
+      const mdhd = inTrak(trak, ['mdia', 'mdhd']);
+      const tkhd = inTrak(trak, ['tkhd']);
+      return {
+        handler: mp4.toString('latin1', hdlr.at + 8, hdlr.at + 12),
+        codec: mp4.toString('latin1', stsd.at + 12, stsd.at + 16),
+        samples: mp4.readUInt32BE(stsz.at + 8),
+        timescale: mp4.readUInt32BE(mdhd.at + 12),
+        duration: mp4.readUInt32BE(mdhd.at + 16),
+        width: mp4.readUInt32BE(tkhd.end - 8) / 65536,
+        height: mp4.readUInt32BE(tkhd.end - 4) / 65536,
+      };
+    });
+    const [picture, sound] = [tracks.find((t) => t.handler === 'vide')!, tracks.find((t) => t.handler === 'soun')!];
+    expect(picture).toMatchObject({ codec: 'avc1', samples: 336, width: 1920, height: 1080 });
+    expect(picture.duration / picture.timescale).toBeCloseTo(14, 2);
+    expect(sound).toMatchObject({ codec: 'mp4a', timescale: 44100 });
+    expect(sound.duration / sound.timescale).toBeGreaterThan(16.9);
+    expect(sound.duration / sound.timescale).toBeLessThan(17.2);
     await context.close();
   });
 

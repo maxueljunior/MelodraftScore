@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
-import { AUDIO_FILES, HB_FILES, buildManifest, engineDir, engineFiles, hbDir, resDir, soundDir } from '../tools/leve/manifest.mjs';
+import { AUDIO_FILES, HB_FILES, VIDEO_FILES, buildManifest, engineDir, engineFiles, hbDir, resDir, soundDir, videoDir } from '../tools/leve/manifest.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -18,6 +18,7 @@ const TYPES: Record<string, string> = {
   '.otf': 'font/otf',
   '.ttf': 'font/ttf',
   '.bin': 'application/octet-stream',
+  '.mp4': 'video/mp4',
 };
 
 function leveEngine(): Plugin {
@@ -54,6 +55,8 @@ function leveEngine(): Plugin {
           ['/sound/', soundDir],
           // HarfBuzz for exporting a PDF or an SVG.
           ['/export/', hbDir],
+          // The video encoder and its resources for exporting an MP4 video.
+          ['/video/', videoDir],
         ];
         for (const [prefix, root] of roots) {
           if (!path.startsWith(prefix)) continue;
@@ -74,6 +77,10 @@ function leveEngine(): Plugin {
       if (HB_FILES.every((name) => existsSync(join(hbDir, name)))) {
         mkdirSync(join(out, 'export'), { recursive: true });
         for (const name of HB_FILES) cpSync(join(hbDir, name), join(out, 'export', name));
+      }
+      if (VIDEO_FILES.every((name) => existsSync(join(videoDir, name)))) {
+        mkdirSync(join(out, 'video'), { recursive: true });
+        for (const name of VIDEO_FILES) cpSync(join(videoDir, name), join(out, 'video', name));
       }
       cpSync(resDir, join(out, 'res'), { recursive: true });
       writeFileSync(join(out, 'res', 'manifest.json'), JSON.stringify(m));

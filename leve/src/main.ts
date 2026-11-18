@@ -621,6 +621,7 @@ async function exportScore(): Promise<void> {
       pageCount: () => current?.sizes.length ?? 0,
       write: (format, options) => (format === 'png' ? writePngs(current!.title, options) : writeScore(format, current!.title, options)),
       writeAudio,
+      writeVideo,
       tell,
     },
     opener,
@@ -660,6 +661,61 @@ async function writeAudio(
     engine.onExportProgress = null;
     progress.onCancel = null;
   }
+}
+
+/** File > Export > MP4 video (item L6g, video.ts, downloaded the first time): the frames drawn here and encoded in a
+ *  worker, the sound written by the audio engine as for the audio export (it gets ready first, as at the first Play).
+ *  Null when cancelled, or when the sound did not start (the page said why). */
+async function writeVideo(
+  options: import('./protocol').VideoOptions,
+  audioOptions: [number, number],
+  progress: import('./saving').ExportProgress,
+): Promise<WrittenFile[] | null> {
+  const score = await currentInEngine();
+  const { video: hash } = await ready;
+  if (!hash) throw new Error(t('videoNotBuilt'));
+  if (!audio) {
+    audioStatus = (text) => progress.update(null, text);
+    try {
+      if (!(await startAudio()) || !audio) return null;
+    } finally {
+      audioStatus = null;
+    }
+  }
+  if (progress.cancelled) return null;
+  await currentInEngine();
+  await audio.ensureSounds();
+  audio.resume();
+  if (progress.cancelled) return null;
+  progress.update(0, `${score.title}.mp4`);
+  const { writeVideo: write } = await import('./video');
+  const [rate, bitRate] = audioOptions;
+  const bytes = await write(
+    {
+      base: new URL('.', document.baseURI).href,
+      hash,
+      begin: (flexible, width, height, fps, leading, trailing) => engine.request('videoBegin', { flexible, width, height, fps, leading, trailing }),
+      page: async (index) => {
+        const { page, fonts: used } = await engine.request('videoPage', { index });
+        await fontsReady(used);
+        return page;
+      },
+      end: async () => {
+        await engine.request('videoEnd', {});
+        // As restoreScore: the score laid out again, which the desktop shows at once; the view asks for its pages again.
+        if (current === score) view.reload();
+      },
+      audio: async (leading, trailing) => {
+        // AacWriter: the export dialog's sample rate and bit rate (AudioExportConfiguration)
+        const { files } = await engine.request('exportAudio', { format: 'aac', name: score.title, options: [rate, 0, bitRate], silence: [leading, trailing] });
+        return files[0].bytes;
+      },
+      abortAudio: () => void engine.request('exportAudioAbort', {}),
+    },
+    options,
+    progress,
+  );
+  return bytes ? [{ path: `${score.title}.mp4`, bytes }] : null;
 }
 
 let printing = false;

@@ -167,10 +167,11 @@ function drawItem(ctx: Context, item: DrawItem, states: Record<number, DrawState
 }
 
 /** Draws the page with `scale` canvas pixels per engine unit (1 gives 360 dpi). With `left` and `top`, the canvas
- *  holds only the piece of the page from that pixel on (a tile of an image too big for one canvas). */
-export function drawPage(ctx: Context, page: DrawPage, scale = 1, left = 0, top = 0): void {
+ *  holds only the piece of the page from that pixel on (a tile of an image too big for one canvas). With `scaleY`,
+ *  another scale down than across (a video frame, whose painter rounds the page's width and height apart). */
+export function drawPage(ctx: Context, page: DrawPage, scale = 1, left = 0, top = 0, scaleY = scale): void {
   ctx.save();
-  ctx.setTransform(scale, 0, 0, scale, -left, -top);
+  ctx.setTransform(scale, 0, 0, scaleY, -left, -top);
   const base = ctx.getTransform();
   drawItem(ctx, page.item, page.states, base);
   ctx.restore();

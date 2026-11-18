@@ -48,7 +48,20 @@ void playbackSetAudioSettings(const muse::ByteArray& json, const mu::engraving::
 //! valid); when the audio engine has not said yet that it started, the export waits for it. The
 //! page hears of it through Module.onExportProgress(current, total, stage) and Module.onExportDone(id, ok, message).
 int playbackExportAudio(mu::engraving::MasterScore* score, const std::string& path, int type, int sampleRate, int sampleFormat,
-                        int bitRate, int block = 0);
+                        int bitRate, int block = 0, double leadingSilenceSec = 0, double trailingSilenceSec = 0);
+
+//! File > Export > MP4 video (item L6g), VideoWriter: the score laid out as the video shows it (prepareScore: page
+//! view; "Reflow to fit video resolution" when `flexible`, else "Use page layout"), and what the frames show, as JSON:
+//! {"canvasDpi", "moveToCenter": [x, y], "page": [width, height] of the first page, "pages", "title",
+//! "totalPlayTime", "leadingFrames", "scoreFrames", "trailingFrames", "frames": [[page, x, y, w, h], ...]}, one item
+//! per frame of the score (the playback cursor's rectangle inside the page, empty when it has no place). The
+//! score's units are 1/1200 inch. The score stays so (its pages are the video's) until videoEnd. Empty when the
+//! score has no pages or a video is already being made.
+std::string videoBegin(mu::engraving::MasterScore* score, bool flexible, int width, int height, int fps, double leadingSec,
+                       double trailingSec);
+//! The score as it was before videoBegin (restoreScore).
+void videoEnd();
+bool videoOn();
 
 //! Cancel in the export's progress: the export ends now (AbstractAudioWriter::abort).
 void playbackAbortExport();

@@ -23,6 +23,10 @@ export const engineParts = () => engineFiles().map((name) => /^leve_engine\.([a-
  *  the site serves this folder as export/. */
 export const hbDir = join(cacheDir, 'hb');
 export const HB_FILES = ['leve_hb.mjs', 'leve_hb.wasm'];
+/** The video encoder (tools/leve/video/levevideo.cpp) and the video writer's two resources, which File > Export downloads
+ *  only to write an MP4 video (item L6g): the site serves this folder as video/. */
+export const videoDir = join(cacheDir, 'video');
+export const VIDEO_FILES = ['leve_video.mjs', 'leve_video.wasm', 'MuseSans-Medium.ttf', 'video_made_with.mp4'];
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -63,6 +67,10 @@ export async function buildManifest() {
   // What exporting a PDF or an SVG downloads, when it is built.
   if (HB_FILES.every((name) => existsSync(join(hbDir, name)))) {
     manifest.fonts = hashOf(Buffer.concat(HB_FILES.map((name) => readFileSync(join(hbDir, name)))));
+  }
+  // What exporting an MP4 video downloads, when it is built.
+  if (VIDEO_FILES.every((name) => existsSync(join(videoDir, name)))) {
+    manifest.video = hashOf(Buffer.concat(VIDEO_FILES.map((name) => readFileSync(join(videoDir, name)))));
   }
   // The audio engine and the sound font, when they are built: without them the app has no sound.
   if ([...Object.values(AUDIO_FILES), SOUND_FONT].every((file) => existsSync(file))) {

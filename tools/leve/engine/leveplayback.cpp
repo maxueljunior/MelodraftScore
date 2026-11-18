@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <map>
 #include <memory>
@@ -45,6 +46,7 @@
 #include "engraving/dom/stafftext.h"
 #include "engraving/dom/system.h"
 #include "engraving/dom/tempo.h"
+#include "engraving/dom/text.h"
 #include "engraving/dom/utils.h"
 #include "engraving/iengravingfont.h"
 #include "engraving/playback/playbackcontext.h"
@@ -1489,20 +1491,20 @@ public:
                + ", \"line\": " + std::to_string(line * scale) + "}";
     }
 
-    //! PlaybackCursor::resolveCursorRectByTick, with the rectangle given inside its page (the desktop draws all
-    //! the pages on one canvas; the web page draws each page on its own).
-    static std::string cursorJson(const MasterScore* score, int _tick)
+    //! PlaybackCursor::resolveCursorRectByTick: the cursor's rectangle on the canvas (all the pages side by side, in
+    //! the score's units), and the page of its system. False when it has no place (the desktop's empty RectF).
+    static bool cursorRect(const MasterScore* score, int _tick, RectF& rect, const Page*& page)
     {
         const Fraction tick = Fraction::fromTicks(_tick);
 
         const Measure* measure = score->tick2measureMM(tick);
         if (!measure) {
-            return std::string();
+            return false;
         }
 
         const System* system = measure->system();
         if (!system || !system->page() || system->staves().empty()) {
-            return std::string();
+            return false;
         }
 
         double x = 0.0;
@@ -1542,7 +1544,7 @@ public:
         }
 
         if (!s) {
-            return std::string();
+            return false;
         }
 
         const double _spatium = score->style().spatium();
@@ -1566,16 +1568,30 @@ public:
 
         const double h = y2 + 6 * _spatium;
 
+        rect = RectF(x, y, w, h);
+        page = system->page();
+        return true;
+    }
+
+    //! The cursor (cursorRect), with the rectangle given inside its page (the desktop draws all the pages on one
+    //! canvas; the web page draws each page on its own).
+    static std::string cursorJson(const MasterScore* score, int tick)
+    {
+        RectF rect;
+        const Page* page = nullptr;
+        if (!cursorRect(score, tick, rect, page)) {
+            return std::string();
+        }
+
         //! Inside the page, and in the units of the draw commands (leve_page_json paints at DrawData::CANVAS_DPI;
         //! the score's own units are 1/DPI inch).
-        const Page* page = system->page();
         const PointF origin = page->canvasPos();
         const double scale = muse::draw::DrawData::CANVAS_DPI / mu::engraving::DPI;
         return ", \"cursor\": {\"page\": " + std::to_string(page->pageNumber())
-               + ", \"x\": " + std::to_string((x - origin.x()) * scale)
-               + ", \"y\": " + std::to_string((y - origin.y()) * scale)
-               + ", \"w\": " + std::to_string(w * scale)
-               + ", \"h\": " + std::to_string(h * scale) + "}";
+               + ", \"x\": " + std::to_string((rect.x() - origin.x()) * scale)
+               + ", \"y\": " + std::to_string((rect.y() - origin.y()) * scale)
+               + ", \"w\": " + std::to_string(rect.width() * scale)
+               + ", \"h\": " + std::to_string(rect.height() * scale) + "}";
     }
 
 private:
@@ -1721,7 +1737,7 @@ void leve::playbackStart(double sampleRate, int samplesPerChannel)
 }
 
 int leve::playbackExportAudio(MasterScore* score, const std::string& path, int type, int sampleRate, int sampleFormat,
-                              int bitRate, int block)
+                              int bitRate, int block, double leadingSilenceSec, double trailingSilenceSec)
 {
     if (!s_playback) {
         return 0;
@@ -1735,6 +1751,9 @@ int leve::playbackExportAudio(MasterScore* score, const std::string& path, int t
     format.outputSpec.audioChannelCount = 2;
     format.sampleFormat = static_cast<AudioSampleFormat>(sampleFormat);
     format.bitRate = bitRate;
+    //! AbstractAudioWriter::write: the silence before and after that the video writer asks for (item L6g)
+    format.leadingSilenceDuration = std::isfinite(leadingSilenceSec) ? static_cast<msecs_t>(leadingSilenceSec * 1000000.0) : 0;
+    format.trailingSilenceDuration = std::isfinite(trailingSilenceSec) ? static_cast<msecs_t>(trailingSilenceSec * 1000000.0) : 0;
     if (!format.isValid()) {
         return 0;
     }
@@ -2688,4 +2707,232 @@ std::string leve::playbackFiles()
         json += (json.size() > 1 ? ", \"" : "\"") + file + "\"";
     }
     return json + "]";
+}
+
+//! File > Export > MP4 video (item L6g): VideoWriter's prepareScore and restoreScore, and what its frames show
+//! (generateScoreFrames). The page draws the frames and the encoder (tools/leve/video) makes the video.
+namespace {
+//! VideoWriter::ScoreRestoreData
+struct VideoRestore {
+    MasterScore* score = nullptr;
+    MStyle style;
+    LayoutMode layoutMode = LayoutMode::PAGE;
+    bool showFrames = false;
+    bool showInstrumentNames = false;
+    bool showInvisible = false;
+    bool showPageborders = false;
+    bool showUnprintable = false;
+    bool showVBox = false;
+};
+std::optional<VideoRestore> s_videoRestore;
+
+std::string videoText(const String& text)
+{
+    std::string out = "\"";
+    for (const char c : text.toStdString()) {
+        if (c == '"' || c == '\\') {
+            out += '\\';
+            out += c;
+        } else if (static_cast<unsigned char>(c) < 0x20) {
+            char escaped[8];
+            std::snprintf(escaped, sizeof(escaped), "\\u%04x", c);
+            out += escaped;
+        } else {
+            out += c;
+        }
+    }
+    return out + "\"";
+}
+
+std::string videoNumber(double value)
+{
+    char text[32];
+    std::snprintf(text, sizeof(text), "%.17g", value);
+    return text;
+}
+}
+
+std::string leve::videoBegin(MasterScore* score, bool flexible, int width, int height, int fps, double leadingSec,
+                             double trailingSec)
+{
+    if (!score || s_videoRestore) {
+        return std::string();
+    }
+
+    //! VideoWriter::makeConfig: the canvas resolution starts at Config's 300 dpi
+    double canvasDpi = 300.0;
+    PointF moveToCenter;
+
+    //! VideoWriter::prepareScore
+    VideoRestore result;
+    result.score = score;
+    result.style = score->style();
+    result.layoutMode = score->layoutMode();
+    result.showFrames = score->showFrames();
+    result.showInstrumentNames = score->showInstrumentNames();
+    result.showInvisible = score->isShowInvisible();
+    result.showPageborders = score->showPageborders();
+    result.showUnprintable = score->showUnprintable();
+    result.showVBox = score->layoutOptions().isShowVBox;
+    s_videoRestore = result;
+
+    score->setLayoutMode(LayoutMode::PAGE);
+
+    score->setShowFrames(false);
+    score->setShowInvisible(false);
+    score->setShowPageborders(false);
+    score->setShowUnprintable(false);
+
+    if (flexible) {
+        score->setShowInstrumentNames(false);
+        score->setShowVBox(false);
+    }
+
+    score->doLayout();
+
+    if (score->pages().empty()) {
+        videoEnd();
+        return std::string();
+    }
+
+    const Page* page = score->pages().front();
+
+    if (!flexible) {
+        double scaleX = width / page->width();
+        double scaleY = height / page->height();
+        double scale = std::min(scaleX, scaleY);
+        canvasDpi = scale * DPI;
+        moveToCenter = PointF(0.5 * (width / scale - page->width()), 0.5 * (height / scale - page->height()));
+    } else {
+        if (score->staves().size() > 3) {
+            //! NOTE: Calculate the dpi to display all page elements
+            double originalPageHeight = page->height() - score->style().styleD(Sid::pageOddTopMargin)
+                                        - score->style().styleD(Sid::pageOddBottomMargin);
+            double margin = 100.0;
+            double ttboxHeight = originalPageHeight + margin * 2;
+            double scale = height / ttboxHeight;
+            canvasDpi = scale * DPI;
+        }
+
+        score->style().set(Sid::pageHeight, height / canvasDpi);
+        score->style().set(Sid::pageWidth, width / canvasDpi);
+        score->style().set(Sid::pagePrintableWidth, score->style().styleD(Sid::pageWidth)
+                           - score->style().styleD(Sid::pageOddLeftMargin)
+                           - score->style().styleD(Sid::pageEvenLeftMargin));
+
+        score->style().set(Sid::pageEvenTopMargin, 0.0);
+        score->style().set(Sid::pageEvenBottomMargin, 0.0);
+        score->style().set(Sid::pageOddTopMargin, 0.0);
+        score->style().set(Sid::pageOddBottomMargin, 0.0);
+        score->style().set(Sid::pageTwosided, false);
+        score->style().set(Sid::showHeader, false);
+        score->style().set(Sid::showFooter, false);
+
+        score->style().set(Sid::minSystemDistance, Spatium(10));
+        score->style().set(Sid::maxSystemDistance, Spatium(10));
+        score->style().set(Sid::staffLowerBorder, Spatium(5));
+        score->style().set(Sid::staffUpperBorder, Spatium(7));
+
+        score->setLayoutAll();
+        score->doLayout();
+    }
+
+    //! notationTitle: the score's title text, else the master's (the same score here), else its workTitle
+    String title;
+    if (const Text* text = score->getText(TextStyleType::TITLE)) {
+        title = text->plainText();
+    }
+    if (title.isEmpty()) {
+        title = score->metaTag(u"workTitle");
+    }
+
+    //! doGenerate: the duration (NotationPlayback::totalPlayTime) and the frame counts
+    score->setExpandRepeats(s_settings.playRepeats);
+    const float totalPlayTimeSec = static_cast<float>(score->utick2utime(score->repeatList(s_settings.playRepeats).ticks())
+                                                      + PLAYBACK_TAIL_SECS);
+    const int leadingFrameCount = static_cast<int>(leadingSec * fps);
+    const int scoreFrameCount = static_cast<int>(totalPlayTimeSec * fps);
+    const int trailingFrameCount = static_cast<int>(trailingSec * fps);
+
+    //! generateScoreFrames: each frame's page (the one whose ticks hold the playback position) and the playback
+    //! cursor on it, inside the page. A page without measures gives no frame; past the last page the frames end.
+    const std::vector<Page*>& pages = score->pages();
+    std::string frames;
+    int frameCount = 0;
+    for (int f = 0; f < scoreFrameCount; f++) {
+        float currentTimeSec = static_cast<float>(f) / fps;
+        if (currentTimeSec > totalPlayTimeSec) {
+            currentTimeSec = totalPlayTimeSec;
+        }
+
+        //! NotationPlayback::secToTick
+        const int utick = score->utime2utick(currentTimeSec);
+        const int tick = score->repeatList(s_settings.playRepeats).utick2tick(utick);
+
+        const Page* framePage = nullptr;
+        for (const Page* p : pages) {
+            if (tick < p->endTick().ticks()) {
+                framePage = p;
+                break;
+            }
+        }
+        if (!framePage) {
+            break;
+        }
+        if (!framePage->firstMeasure()) {
+            continue;
+        }
+
+        RectF cursor;
+        const Page* cursorPage = nullptr;
+        if (LevePlayback::cursorRect(score, tick, cursor, cursorPage)) {
+            cursor = cursor.translated(-framePage->pos());
+        } else {
+            cursor = RectF();
+        }
+        frames += (frameCount++ ? ",[" : "[") + std::to_string(framePage->pageNumber()) + "," + videoNumber(cursor.x()) + ","
+                  + videoNumber(cursor.y()) + "," + videoNumber(cursor.width()) + "," + videoNumber(cursor.height()) + "]";
+    }
+
+    const RectF pageRect = pages.front()->ldata()->bbox();
+    return "{\"canvasDpi\": " + videoNumber(canvasDpi)
+           + ", \"moveToCenter\": [" + videoNumber(moveToCenter.x()) + ", " + videoNumber(moveToCenter.y()) + "]"
+           + ", \"page\": [" + videoNumber(pageRect.width()) + ", " + videoNumber(pageRect.height()) + "]"
+           + ", \"pages\": " + std::to_string(pages.size())
+           + ", \"title\": " + videoText(title)
+           + ", \"totalPlayTime\": " + videoNumber(totalPlayTimeSec)
+           + ", \"leadingFrames\": " + std::to_string(leadingFrameCount)
+           + ", \"scoreFrames\": " + std::to_string(scoreFrameCount)
+           + ", \"trailingFrames\": " + std::to_string(trailingFrameCount)
+           + ", \"frames\": [" + frames + "]}";
+}
+
+void leve::videoEnd()
+{
+    if (!s_videoRestore) {
+        return;
+    }
+    //! VideoWriter::restoreScore
+    const VideoRestore data = *s_videoRestore;
+    s_videoRestore.reset();
+    MasterScore* score = data.score;
+
+    score->style() = data.style;
+
+    score->setShowFrames(data.showFrames);
+    score->setShowInstrumentNames(data.showInstrumentNames);
+    score->setShowInvisible(data.showInvisible);
+    score->setShowPageborders(data.showPageborders);
+    score->setShowUnprintable(data.showUnprintable);
+    score->setShowVBox(data.showVBox);
+
+    score->setLayoutMode(data.layoutMode);
+
+    score->setLayoutAll();
+    score->update();
+}
+
+bool leve::videoOn()
+{
+    return s_videoRestore.has_value();
 }

@@ -235,6 +235,13 @@ export class ScoreView {
     this.placeLoop();
   }
 
+  /** The engine laid the score out again (as after a video export, item L6g): each page is asked for again. */
+  reload(): void {
+    this.kept.clear();
+    for (const slot of this.slots) slot.drawnScale = 0;
+    this.schedule();
+  }
+
   private redrawAll(): void {
     for (const slot of this.slots) slot.drawnScale = 0;
     this.schedule();

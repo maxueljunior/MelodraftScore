@@ -822,12 +822,29 @@ void leve_play_command(const char* command, double value)
     leve::playbackPump();
 }
 
-//! File > Export of an audio format (leveplayback.h, playbackExportAudio). Returns the export's id, or 0.
-int leve_play_export(const char* path, int type, int sampleRate, int sampleFormat, int bitRate, int block)
+//! File > Export of an audio format (leveplayback.h, playbackExportAudio). Returns the export's id, or 0. The video
+//! export (item L6g) asks for its AAC with seconds of silence before and after.
+int leve_play_export(const char* path, int type, int sampleRate, int sampleFormat, int bitRate, int block, double leadingSec,
+                     double trailingSec)
 {
-    const int id = leve::playbackExportAudio(s_score, path, type, sampleRate, sampleFormat, bitRate, block);
+    const int id = leve::playbackExportAudio(s_score, path, type, sampleRate, sampleFormat, bitRate, block, leadingSec, trailingSec);
     leve::playbackPump();
     return id;
+}
+
+//! File > Export > MP4 video (item L6g, leveplayback.h): the open score laid out as the video shows it, and what its
+//! frames show, as JSON; null when it cannot. flexible: "Reflow to fit video resolution". The caller frees the
+//! result with leve_free.
+char* leve_video_begin(int flexible, int width, int height, int fps, double leadingSec, double trailingSec)
+{
+    const std::string json = leve::videoBegin(s_score, flexible != 0, width, height, fps, leadingSec, trailingSec);
+    return json.empty() ? nullptr : copyString(json);
+}
+
+//! The open score as it was before leve_video_begin.
+void leve_video_end()
+{
+    leve::videoEnd();
 }
 
 //! Cancel in the audio export's progress.

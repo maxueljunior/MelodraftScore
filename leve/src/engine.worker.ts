@@ -27,6 +27,7 @@ import {
   type PlayEvent,
   type PlayState,
   type ResManifest,
+  type VideoPlan,
   type WriteFormat,
   type WrittenFile,
 } from './protocol';
@@ -165,7 +166,7 @@ function put(node: FsNode, bytes: Uint8Array): void {
 }
 
 async function init(pageBase: string, log = false): Promise<EngineResult['init']> {
-  if (engine) return { ready: true, audio: manifest.audio ?? null };
+  if (engine) return { ready: true, audio: manifest.audio ?? null, video: manifest.video ?? null };
   base = pageBase;
   manifest = await (await fetch(`${base}res/manifest.json`, { cache: 'no-cache' })).json();
   const v = manifest.engine;
@@ -215,7 +216,7 @@ async function init(pageBase: string, log = false): Promise<EngineResult['init']
   if (e.ccall('leve_init', 'number') !== 1) throw new Error('the engine did not start');
   e.FS.mkdirTree('/work');
   engine = e;
-  return { ready: true, audio: manifest.audio ?? null };
+  return { ready: true, audio: manifest.audio ?? null, video: manifest.video ?? null };
 }
 
 function text(pointer: number): string | null {
@@ -521,19 +522,21 @@ const exportedFiles = new Map<string, Uint8Array | null>();
 const exportsWaiting = new Map<number, (error: string | null) => void>();
 let exportCount = 0;
 
-async function exportAudio(format: AudioFormat, name: string, [sampleRate, sampleFormat, bitRate]: [number, number, number]) {
+async function exportAudio(format: AudioFormat, name: string, [sampleRate, sampleFormat, bitRate]: [number, number, number], [leading, trailing] = [0, 0]) {
   if (!engine || !opened) throw new Error('no score is open');
   if (!playing) throw new Error('the audio engine is not linked');
   const base = name.replace(/[/\\\0]/g, '_') || 'score';
   // A folder per export: a file that comes after its export was cancelled is not taken for the next one's.
   const path = `/export/${++exportCount}/${base}.${format}`;
-  const id = engine.ccall('leve_play_export', 'number', ['string', 'number', 'number', 'number', 'number', 'number'], [
+  const id = engine.ccall('leve_play_export', 'number', ['string', 'number', 'number', 'number', 'number', 'number', 'number', 'number'], [
     path,
     SOUND_TRACK_TYPES[format],
     sampleRate,
     sampleFormat,
     bitRate,
     0,
+    leading,
+    trailing,
   ]);
   if (!id) throw new Error('the audio engine is not linked, or busy with another export');
   const error = await new Promise<string | null>((resolve) => exportsWaiting.set(id, resolve));
@@ -543,6 +546,41 @@ async function exportAudio(format: AudioFormat, name: string, [sampleRate, sampl
   if (!bytes) throw new Error(`the audio engine did not send the .${format} file`);
   const result: EngineResult['exportAudio'] = { files: [{ path: `${base}.${format}`, bytes }] };
   return { result, transfer: [bytes.buffer] };
+}
+
+// --- File > Export > MP4 video (item L6g): the engine lays the score out as the video shows it, says what each frame
+// shows, and draws the video's pages; the page draws the frames and the encoder makes the video. Meanwhile the view's
+// own page requests wait (they would get the video's pages), and go on once the score is as it was.
+
+let videoOn = false;
+let waitingPages: EngineRequest[] = [];
+
+function videoBegin(data: Extract<EngineRequest, { type: 'videoBegin' }>): VideoPlan {
+  if (!engine || !opened) throw new Error('no score is open');
+  const json = text(
+    engine.ccall('leve_video_begin', 'number', ['number', 'number', 'number', 'number', 'number', 'number'], [
+      data.flexible ? 1 : 0,
+      data.width,
+      data.height,
+      data.fps,
+      data.leading,
+      data.trailing,
+    ]),
+  );
+  if (json === null) throw new Error('the score has no pages, or a video is being made');
+  videoOn = true;
+  // The first page kept from the opening is the score's, not the video's.
+  opened.firstPage = null;
+  return JSON.parse(json) as VideoPlan;
+}
+
+function videoEnd(): void {
+  if (!videoOn) return;
+  videoOn = false;
+  engine?.ccall('leve_video_end', null);
+  const waiting = waitingPages;
+  waitingPages = [];
+  for (const request of waiting) queue = queue.then(() => handle(request));
 }
 
 function playCommand(command: PlayCommand, value = 0): PlayState {
@@ -586,7 +624,7 @@ scope.onmessage = ({ data }: MessageEvent<EngineRequest>) => {
 };
 
 /** The requests that run the engine's playback code: what Play asks for first (playSounds) and the mixer's. */
-const PLAYBACK_REQUESTS = new Set<EngineRequest['type']>(['playSounds', 'mixer', 'mixerSet', 'mixerSound', 'mixerSoundFlags', 'mixerFx', 'mixerMeters', 'mixerSettings']);
+const PLAYBACK_REQUESTS = new Set<EngineRequest['type']>(['videoBegin', 'playSounds', 'mixer', 'mixerSet', 'mixerSound', 'mixerSoundFlags', 'mixerFx', 'mixerMeters', 'mixerSettings']);
 
 async function handle(data: EngineRequest): Promise<void> {
   const reply = (response: EngineResponse, transfer: Transferable[] = []) => scope.postMessage(response, transfer);
@@ -600,10 +638,27 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: await openScore(data.name, data.bytes, data.mixer) });
         break;
       case 'page': {
+        if (videoOn) {
+          waitingPages.push(data);
+          break;
+        }
         const { result, transfer } = drawPage(data.index);
         reply({ id: data.id, ok: true, result }, transfer);
         break;
       }
+      case 'videoBegin':
+        reply({ id: data.id, ok: true, result: videoBegin(data) });
+        break;
+      case 'videoPage': {
+        if (!videoOn) throw new Error('no video is being made');
+        const { result, transfer } = drawPage(data.index);
+        reply({ id: data.id, ok: true, result }, transfer);
+        break;
+      }
+      case 'videoEnd':
+        videoEnd();
+        reply({ id: data.id, ok: true, result: { ended: true } });
+        break;
       case 'close':
         close();
         reply({ id: data.id, ok: true, result: { closed: true } });
@@ -632,7 +687,7 @@ async function handle(data: EngineRequest): Promise<void> {
         break;
       case 'exportAudio':
         // Started in turn, answered when the audio engine is done: the page's next requests do not wait for it.
-        void exportAudio(data.format, data.name, data.options).then(
+        void exportAudio(data.format, data.name, data.options, data.silence).then(
           ({ result, transfer }) => reply({ id: data.id, ok: true, result }, transfer),
           (error: unknown) => reply({ id: data.id, ok: false, error: error instanceof Error ? error.message : String(error) }),
         );

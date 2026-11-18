@@ -4,7 +4,7 @@
 // is downloaded, and the page says so. The prototype made the same choice (docs/PARIDADE.md, items 2a, 2c and 2g).
 import { button, makeDialog } from './dialog';
 import { lang, t } from './i18n';
-import type { AudioFormat, WriteFormat, WrittenFile } from './protocol';
+import { VIDEO_RESOLUTIONS, type AudioFormat, type VideoOptions, type VideoResolution, type WriteFormat, type WrittenFile } from './protocol';
 
 interface PickerType {
   description: string;
@@ -120,8 +120,8 @@ export async function writeFolder(parent: FileSystemDirectoryHandle, files: Writ
 // --- File > Export
 
 /** What the export writes: the engine's formats, PDF and SVG (drawn by the worker from the pages, item L6b), PNG
- *  (drawn by the page itself), and the audio formats (written by the audio engine, item L6c). */
-export type ExportFormat = WriteFormat | 'png' | AudioFormat;
+ *  (drawn by the page itself), the audio formats (written by the audio engine, item L6c) and the MP4 video (item L6g). */
+export type ExportFormat = WriteFormat | 'png' | AudioFormat | 'mp4';
 const AUDIO_FORMATS: readonly string[] = ['mp3', 'wav', 'ogg', 'flac', 'aac'];
 const isAudio = (format: ExportFormat | undefined): format is AudioFormat => AUDIO_FORMATS.includes(format ?? '');
 
@@ -134,7 +134,7 @@ interface Format {
   write?: ExportFormat;
   /** The browser's save dialog's description of the file type, and its MIME type. */
   files?: [string, string, string];
-  settings?: 'musicxml' | 'midi' | 'pdf' | 'png' | 'svg' | 'audio' | 'mei' | 'mnx' | 'lrc';
+  settings?: 'musicxml' | 'midi' | 'pdf' | 'png' | 'svg' | 'audio' | 'video' | 'mei' | 'mnx' | 'lrc';
   /** One file per page (the writer's UnitType::PER_PAGE). */
   perPage?: boolean;
   subtypes?: Format[];
@@ -151,6 +151,8 @@ const FORMATS: Format[] = [
   { id: 'ogg', en: 'OGG audio', pt: 'Áudio OGG', write: 'ogg', files: ['OGG audio files', 'Arquivos de áudio OGG', 'audio/ogg'], settings: 'audio' },
   { id: 'flac', en: 'FLAC audio', pt: 'Áudio FLAC', write: 'flac', files: ['FLAC audio files', 'Arquivos de áudio FLAC', 'audio/flac'], settings: 'audio' },
   { id: 'aac', en: 'AAC audio', write: 'aac', files: ['AAC audio files', 'AAC audio files', 'audio/aac'], settings: 'audio' },
+  // "MP4 video" is both its name and its files' in the desktop (no translation there)
+  { id: 'mp4', en: 'MP4 video', write: 'mp4', files: ['MP4 video', 'MP4 video', 'video/mp4'], settings: 'video' },
   { id: 'mid', en: 'MIDI file', pt: 'Arquivo MIDI', write: 'mid', files: ['MIDI files', 'Arquivos MIDI', 'audio/midi'], settings: 'midi' },
   {
     id: 'musicxml',
@@ -189,6 +191,9 @@ interface Choices {
   mei: [number, number];
   lrc: [number];
   mnx: [number, number, number];
+  /** MP4 video (VideoExportConfiguration): the resolution, and the view mode (0 "Use page layout", 1 "Reflow to fit
+   *  video resolution"). Its sound takes the audio formats' sample rate and bit rate (AacWriter). */
+  video: [resolution: VideoResolution, viewMode: number];
 }
 /** AudioExportConfiguration's choices: sample rates, MP3 bit rates, and WAV's and FLAC's sample formats. */
 const SAMPLE_RATES = [32000, 44100, 48000];
@@ -218,6 +223,8 @@ function loadChoices(): Choices {
     mei: [1, 0],
     lrc: [1],
     mnx: [4, 1, 0],
+    // videoexportconfiguration.cpp: 1080p, ViewMode::PageFull
+    video: ['1080p', 0],
   };
   try {
     Object.assign(choices, JSON.parse(localStorage.getItem(STORE) ?? '{}'));
@@ -251,6 +258,9 @@ export interface ExportHost {
   /** Writes an audio format: `options` are [sample rate, sample format, bit rate]. The sound gets ready first if it
    *  has not (the first Play does the same). */
   writeAudio(format: AudioFormat, options: [number, number, number], progress: ExportProgress): Promise<WrittenFile[]>;
+  /** Writes the MP4 video, its sound with `audio` [sample rate, bit rate]; null when cancelled or the sound did not
+   *  start. */
+  writeVideo(options: VideoOptions, audio: [number, number], progress: ExportProgress): Promise<WrittenFile[] | null>;
   tell(text: string): void;
 }
 
@@ -557,6 +567,48 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
     choices.audio[formatBox.value === 'flac' ? 3 : 2] = Number(sampleBox.value);
     saveChoices(choices);
   });
+  // MP4 video (Mp4SettingsPage.qml): the audio settings (Sample rate, Bit rate), Video resolution, the two view modes,
+  // and the parts' sentence. A line says how long it takes, which the desktop does not need to (it is fast there).
+  const resolutionVideoBox = select(
+    'export-video-resolution',
+    VIDEO_RESOLUTIONS.map((r, n) => [n, r]),
+    Math.max(0, VIDEO_RESOLUTIONS.indexOf(choices.video[0])),
+  );
+  resolutionVideoBox.addEventListener('change', () => {
+    choices.video[0] = VIDEO_RESOLUTIONS[Number(resolutionVideoBox.value)];
+    saveChoices(choices);
+  });
+  const viewModes = document.createElement('div');
+  viewModes.className = 'dlg-opts';
+  viewModes.setAttribute('role', 'radiogroup');
+  viewModes.setAttribute('aria-label', t('videoLayout'));
+  const viewRadios = (['usePageLayout', 'reflowVideo'] as const).map((text, n) => {
+    const label = document.createElement('label');
+    label.className = 'dlg-check';
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'export-view-mode';
+    input.value = String(n);
+    input.checked = choices.video[1] === n;
+    input.addEventListener('change', () => {
+      choices.video[1] = n;
+      saveChoices(choices);
+    });
+    const span = document.createElement('span');
+    span.textContent = t(text);
+    label.append(input, span);
+    viewModes.append(label);
+    return input;
+  });
+  const videoNote = document.createElement('p');
+  videoNote.className = 'dlg-text';
+  videoNote.textContent = t('videoNote');
+  const videoTime = document.createElement('p');
+  videoTime.className = 'dlg-text';
+  videoTime.textContent = t('videoTime');
+  const videoOpts = document.createElement('div');
+  videoOpts.className = 'dlg-opts';
+  videoOpts.append(field(t('videoResolution'), resolutionVideoBox), viewModes, videoNote, videoTime);
   // MEI, MNX and LRC (MeiSettingsPage.qml, MnxSettingsPage.qml, LrcSettingsPage.qml). MNX's checkboxes show the
   // desktop's tooltips as a line of help below them, where a touch screen can read them too.
   type Text = Parameters<typeof t>[0];
@@ -598,7 +650,7 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
   const mnxOpts = document.createElement('div');
   mnxOpts.className = 'dlg-opts';
   mnxOpts.append(field(t('jsonIndent'), indentBox), beams.label, rests.label);
-  set.append(setTitle, formatRow, subtypeRow, musicXml, midi, images, audioOpts, meiOpts, mnxOpts, lrcOpts);
+  set.append(setTitle, formatRow, subtypeRow, musicXml, midi, images, audioOpts, videoOpts, meiOpts, mnxOpts, lrcOpts);
 
   const body = document.createElement('div');
   body.className = 'dlg-cols';
@@ -643,7 +695,17 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
       transparent.input.checked = choices[image][svg ? 0 : 1] === 1;
       illustrator.input.checked = svg && choices.svg[1] === 1;
     }
-    audioOpts.hidden = format.settings !== 'audio';
+    // The video's page starts with the audio settings (AudioSettings with the bit rate, as AAC's).
+    audioOpts.hidden = format.settings !== 'audio' && format.settings !== 'video';
+    audioNote.hidden = format.settings === 'video';
+    videoOpts.hidden = format.settings !== 'video';
+    if (format.settings === 'video') {
+      rateRow.hidden = false;
+      bitRow.hidden = false;
+      sampleRow.hidden = true;
+      resolutionVideoBox.value = String(Math.max(0, VIDEO_RESOLUTIONS.indexOf(choices.video[0])));
+      viewRadios.forEach((input, n) => (input.checked = choices.video[1] === n));
+    }
     if (format.settings === 'audio') {
       rateRow.hidden = format.id === 'ogg';
       bitRow.hidden = format.id !== 'mp3' && format.id !== 'aac';
@@ -712,6 +774,31 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
     }
   };
 
+  /** The MP4 video (VideoWriter, through ExportProjectScenario as the audio formats on the web): the Export dialog goes
+   *  first, then "Exporting…" with its bar and Cancel until the video is written. */
+  const exportVideo = async (picked: Picked, name: string, mime: string) => {
+    const [rate, bitRate] = choices.audio;
+    dialog.el.close();
+    const progress = openProgress(t('exporting'));
+    progress.update(null, t('audioPreparing'));
+    try {
+      const files = await host.writeVideo({ resolution: choices.video[0], flexible: choices.video[1] === 1 }, [rate, bitRate], progress);
+      if (progress.cancelled || !files?.length) throw new Error('cancelled');
+      progress.close();
+      if (picked === 'download') {
+        download(files[0].path, files[0].bytes, mime);
+        host.tell(t('downloaded', files[0].path));
+      } else if (picked !== 'cancel') {
+        await writeFile(picked.handle, files[0].bytes);
+        host.tell(t('exported', picked.handle.name));
+      }
+    } catch (error) {
+      progress.close();
+      if (picked !== 'download' && picked !== 'cancel') await (picked.handle as unknown as { remove?(): Promise<void> }).remove?.().catch(() => {});
+      if (!progress.cancelled && !(error instanceof Error && error.message === 'cancelled')) host.tell(t('exportFailed', name, error instanceof Error ? error.message : String(error)));
+    }
+  };
+
   let busy = false;
   go.addEventListener('click', async () => {
     const format = chosen();
@@ -737,6 +824,10 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
     if (picked === 'cancel') return; // as in the desktop app, the Export dialog stays open
     if (isAudio(format.write)) {
       await exportAudio(format.write, picked as Picked, name, mime);
+      return;
+    }
+    if (format.write === 'mp4') {
+      await exportVideo(picked as Picked, name, mime);
       return;
     }
     busy = true;

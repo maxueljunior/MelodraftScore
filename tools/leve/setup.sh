@@ -150,3 +150,24 @@ if [ "$(cat "$L/hb/.key" 2>/dev/null)" != "$HB_KEY" ] || [ ! -f "$L/hb/leve_hb.w
   echo "$HB_KEY" > "$L/hb/.key"
 fi
 ls -la "$L/hb/leve_hb.mjs" "$L/hb/leve_hb.wasm"
+
+# 9. The video encoder on its own (item L6g): tools/leve/video/levevideo.cpp, MuseScore's VideoEncoder for FFmpeg 8,
+# linked with FFmpeg 8.1.3 and x264 (tools/leve/video/build-ffmpeg.sh, about ten minutes the first time), and the
+# video writer's two resources (the title's font and the "Made with MuseScore" clip). File > Export downloads them
+# only to write an MP4 video. Built again when the source or this line changes.
+bash "$ROOT/tools/leve/video/build-ffmpeg.sh" "$L/ffmpeg"
+FF="$L/ffmpeg/prefix"
+VIDEO_OPTS="-O3 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=64MB \
+-sMAXIMUM_MEMORY=2GB -sSTACK_SIZE=1MB -sEXPORTED_FUNCTIONS=_lv_open,_lv_frame,_lv_clip,_lv_finish,_lv_add_audio,_lv_close,_malloc,_free \
+-sEXPORTED_RUNTIME_METHODS=FS,HEAPU8,ccall"
+VIDEO_KEY="$( (cat "$ROOT/tools/leve/video/levevideo.cpp"; echo "$VIDEO_OPTS") | sha256sum | cut -d' ' -f1)"
+mkdir -p "$L/video"
+if [ "$(cat "$L/video/.key" 2>/dev/null)" != "$VIDEO_KEY" ] || [ ! -f "$L/video/leve_video.wasm" ]; then
+  # shellcheck disable=SC2086
+  em++ -std=c++17 -I"$FF/include" "$ROOT/tools/leve/video/levevideo.cpp" -o "$L/video/leve_video.mjs" $VIDEO_OPTS \
+    -L"$FF/lib" -lavformat -lavcodec -lswscale -lswresample -lavutil -lx264
+  echo "$VIDEO_KEY" > "$L/video/.key"
+fi
+cp "$L/ms/src/importexport/videoexport/internal/resources/video_made_with.mp4" \
+   "$L/ms/src/importexport/videoexport/internal/resources/MuseSans-Medium.ttf" "$L/video/"
+ls -la "$L/video"

@@ -118,6 +118,34 @@ export interface AudioFiles {
   soundFont: [index: string, hash: string];
 }
 
+/** VideoExportConfiguration's resolutions for File > Export > MP4 video ("1080p" the default). */
+export const VIDEO_RESOLUTIONS = ['2160p', '1440p', '1080p'] as const;
+export type VideoResolution = (typeof VIDEO_RESOLUTIONS)[number];
+
+export interface VideoOptions {
+  resolution: VideoResolution;
+  /** "Reflow to fit video resolution" (ViewMode::Flexible); else "Use page layout" (PageFull, the default). */
+  flexible: boolean;
+}
+
+/** What the frames of a video show (leve_video_begin; item L6g). Lengths in the score's units, 1/1200 inch. */
+export interface VideoPlan {
+  /** The resolution the desktop paints the frames at (the painter takes it as a whole number of dpi). */
+  canvasDpi: number;
+  /** Where the page goes in the frame, before the painter's scale ("Use page layout" centres it). */
+  moveToCenter: [x: number, y: number];
+  /** The first page's size. */
+  page: [width: number, height: number];
+  pages: number;
+  title: string;
+  totalPlayTime: number;
+  leadingFrames: number;
+  scoreFrames: number;
+  trailingFrames: number;
+  /** One per frame of the score: its page and the playback cursor's rectangle in it (empty when it has no place). */
+  frames: [page: number, x: number, y: number, w: number, h: number][];
+}
+
 /** "play" is MuseScore's play action (play, pause or resume); "seek" takes seconds; "tempo" the multiplier. The
  *  toggles are MuseScore's actions of the same names; "settings" sets four at once (1 metronome, 2 count-in,
  *  4 repeats, 8 chord symbols, added up). The toggles and "settings" need no audio, and no score for "settings". */
@@ -158,8 +186,15 @@ export type EngineRequest =
   /** File > Export of an audio format (leve_play_export): the audio engine renders the open score offline, with its
    *  mixer, and writes the file. `options` are [sample rate, sample format (0 for the lossy formats, 1 16-bit,
    *  2 24-bit, 3 32-bit float), bit rate in kbit/s]. The audio must have started (the page's first Play does it).
-   *  Meanwhile the worker sends ExportProgressEvents. Does not hold back the requests after it. */
-  | { id: number; type: 'exportAudio'; format: AudioFormat; name: string; options: [number, number, number] }
+   *  Meanwhile the worker sends ExportProgressEvents. Does not hold back the requests after it. `silence`: seconds of
+   *  silence before and after, which the video export asks for (item L6g). */
+  | { id: number; type: 'exportAudio'; format: AudioFormat; name: string; options: [number, number, number]; silence?: [leading: number, trailing: number] }
+  /** File > Export > MP4 video (item L6g): the open score laid out as the video shows it (VideoWriter::prepareScore),
+   *  and what each frame shows (VideoPlan). Until 'videoEnd' the pages are the video's: 'page' requests from the view
+   *  wait, and 'videoPage' draws the video's pages. */
+  | { id: number; type: 'videoBegin'; flexible: boolean; width: number; height: number; fps: number; leading: number; trailing: number }
+  | { id: number; type: 'videoPage'; index: number }
+  | { id: number; type: 'videoEnd' }
   /** Cancel in the audio export's progress: the export ends at once (its late file is dropped). Not queued. */
   | { id: number; type: 'exportAudioAbort' }
   /** The sounds the open score's tracks can ask the audio engine for (soundParts.ts). Needs no audio. */
@@ -183,7 +218,7 @@ export type EngineRequest =
   | { id: number; type: 'mixerMeters'; on: boolean };
 
 export type EngineResult = {
-  init: { ready: true; audio: AudioFiles | null };
+  init: { ready: true; audio: AudioFiles | null; video: string | null };
   open: OpenedScore;
   page: DrawnPage;
   close: { closed: true };
@@ -194,6 +229,9 @@ export type EngineResult = {
   playCommand: PlayState;
   exportAudio: { files: WrittenFile[] };
   exportAudioAbort: { aborted: true };
+  videoBegin: VideoPlan;
+  videoPage: DrawnPage;
+  videoEnd: { ended: true };
   playSounds: TrackSounds[];
   playState: PlayState;
   mixer: MixerState;
@@ -311,4 +349,6 @@ export interface ResManifest {
   audio?: AudioFiles;
   /** The hash of export/leve_hb.mjs and .wasm (HarfBuzz for PDF and SVG), when it was built. */
   fonts?: string;
+  /** The hash of video/ (the encoder, the title's font and the end clip of an MP4 video, item L6g), when built. */
+  video?: string;
 }
