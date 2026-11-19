@@ -1354,6 +1354,156 @@ body.mnemonics .menubar u {
 #parts-dlg .dlg-text:empty {
   display: none;
 }
+/* Edit > Preferences (item L4e): MuseScore's page list at the left, the page at the right, at the desktop's size
+   (880 x 640). A page that does not exist here stays in the list, switched off. */
+#prefs-dlg {
+  width: min(880px, calc(100vw - 32px));
+  height: min(640px, calc(100dvh - 32px));
+}
+#prefs-dlg .prefs-body {
+  display: flex;
+  padding: 0;
+  overflow: hidden;
+}
+.prefs {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.prefs-nav {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--rule);
+}
+.prefs-tab {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-height: var(--hit);
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.prefs-tab:hover {
+  background: var(--paper);
+}
+.prefs-tab[aria-selected='true'] {
+  background: var(--ink);
+  color: var(--card);
+  font-weight: 800;
+}
+.prefs-tab:focus-visible {
+  outline-offset: -3px;
+}
+.prefs-tab[aria-selected='true']:focus-visible {
+  outline-color: var(--yellow);
+}
+.prefs-tab[aria-disabled='true']:hover {
+  background: none;
+}
+.prefs-main {
+  min-width: 0;
+  overflow-y: auto;
+  padding: 20px 24px 28px;
+}
+.prefs-note {
+  margin: 0 0 14px;
+  color: var(--ink);
+  font-weight: 650;
+}
+.prefs-note:empty {
+  display: none;
+}
+.prefs-page:focus {
+  outline: none;
+}
+.prefs-lead {
+  margin: 0 0 22px;
+}
+.prefs-sec + .prefs-sec {
+  margin-top: 26px;
+}
+/* ComboBoxWithTitle: the title, then the choice at a column's width */
+.prefs-combo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  min-height: var(--hit);
+  margin: 4px 0;
+}
+.prefs-combo > span {
+  flex: 0 1 16em;
+}
+.dlg .prefs-combo select {
+  flex: 0 1 15em;
+  width: auto;
+  min-width: 10em;
+}
+/* "Use style file": the file's name and Choose…, under its choice */
+.prefs-file {
+  display: flex;
+  gap: 8px;
+  margin: 2px 0 0 28px;
+}
+.prefs-file input {
+  flex: 0 1 24em;
+  min-width: 0;
+  height: var(--hit);
+  padding: 0 10px;
+  border: 1px solid var(--ink);
+  background: #fff;
+  text-overflow: ellipsis;
+}
+.prefs-file input:disabled,
+.prefs-file .btn:disabled,
+.dlg .prefs-disabled select:disabled,
+.prefs-disabled .dlg-check {
+  opacity: 0.4;
+  cursor: default;
+}
+.prefs-file input::placeholder {
+  color: var(--ink-soft);
+}
+.prefs-off {
+  margin-top: 4px;
+}
+/* Phone: the page list becomes a row that scrolls, over the page */
+@media (max-width: 600px) {
+  #prefs-dlg {
+    width: 100vw;
+    height: 100dvh;
+  }
+  .prefs {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .prefs-nav {
+    flex-direction: row;
+    padding: 0 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .prefs-tab {
+    padding: 0 12px;
+    white-space: nowrap;
+  }
+  .prefs-main {
+    padding: 16px 16px 24px;
+  }
+  .prefs-file {
+    margin-left: 0;
+  }
+}
 .dlg-foot .dlg-left {
   margin-right: auto;
 }

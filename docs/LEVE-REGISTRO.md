@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -627,3 +627,23 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - Importação e exportação de MIDI numa parte só, como MusicXML e MEI. Exportar MIDI baixa 139 KB em vez de 41 KB.
 - `leve_set_midi_test_operations` só serve ao `check-imports.mjs --test-options`. `compare-engines.mjs` passou a incluir MIDI.
 - Build no Docker como no L4f (`--memory 3g --memory-swap 6g`), com `JOBS=2`; o vigia de memória não parou nada.
+
+## L4e. As opções de importação (2026-11-19)
+
+**Pronto.** Editar > Preferências abre o diálogo do MuseScore (`preferencesDialog.ts`): as 15 páginas na ordem do app, só Importar ligada, as outras dizendo "ainda não disponível". A página Importar tem o estilo de importação (integrado ou um arquivo `.mss`), o MusicXML (layout, quebras, fonte Edwin, inferir tipo de texto), o MIDI (nota mais curta, arredondar andamento) e o MEI (layout), guardados no navegador (`importPrefs.ts`); o Overture e o MNX aparecem desligados, dizendo que esses arquivos ainda não abrem. OK guarda, Cancelar descarta, "Redefinir preferências" pergunta e volta aos padrões. A cada importação a página passa as opções ao motor (`leve_set_import_option`, pelas chaves do app), e a aba que volta reabre com as opções com que o arquivo foi aberto. Os títulos e o português vêm do código do MuseScore (`menus.mjs` escreve `preferencesData.ts`).
+
+**Comparado.** Com o app real 4.7.6 (`MuseScore4.exe -o`, com as linhas de cada caso no `MuseScore4.ini`, os casos do item 2e3d do protótipo, `tools/engine-probe/keys/import-real.ps1`): `tools/leve/check-import-options.mjs` deu 41 de 41 importações iguais, linha a linha no MusicXML exportado (MusicXML com cada uma das 4 opções, MIDI com nota mais curta fusa e semínima e sem arredondar, MEI sem layout, e o estilo MuseJazz.mss num MusicXML e num MIDI); cada opção muda pelo menos um arquivo (de 1 a 1813 linhas). Não comparados: Overture e MNX (não abrem). `compare-engines.mjs` (no Docker): 2107 arquivos, 2103 iguais; os 4 outros (letras: `adeste`, `copypastesymbollist-lyrics` e a referência, `lyrics_multiverses`) iguais abertos sozinhos. `npm test` (860) e `npm run test:leve` (31, com um teste novo do diálogo) passam. Detalhes em `docs/EVIDENCE.md`, seção 9.
+
+**Medido.** Motor com Brotli de 1.974.991 para 1.972.254 bytes. O diálogo é um pedaço à parte (9,0 KB, 3,5 KB com gzip), baixado só ao abrir. Com `triumph`: 5,43 MB baixados, 204 MB depois da coleta (antes 193 a 202).
+
+**Decisões.**
+- O MuseScore 4.7.6 não tem diálogo de importação de MIDI: o `TracksModel` (`importmidi_model.cpp`) é compilado, mas nada o cria, e o conjunto de caracteres do MIDI é sempre o padrão (UTF-8). Então não há o que fazer aqui; o texto inválido continua no L4i.
+- As seções do Overture e do MNX ficam na página, desligadas e com o motivo (regra "uma função desligada diz por quê"); ligá-las entrou nos itens L4b e L4c. A lista de conjuntos de caracteres mostra só o padrão (GBK) até lá.
+- O estilo de importação é guardado como o texto do arquivo (o navegador não guarda caminhos), no `localStorage`, e escrito no motor antes de cada importação; carregado antes do importador, como `NotationProject::doImport`. Também vale na leitura prévia das fontes (`leve_wanted_files`), por isso a MuseJazz é baixada antes.
+- As opções vão com cada pedido de abrir e ficam na aba (`source.import`): uma aba que volta abre o arquivo de novo do começo (L7c) e tem de sair igual mesmo que as preferências tenham mudado depois.
+- "Redefinir preferências" redefine o que o diálogo mostra (a página Importar), com a pergunta do app (Cancelar em destaque). O resto que o app guarda (reprodução, exportação, mixer) ficou para o L3g, com as outras páginas.
+- O diálogo abre na última página aberta (só Importar, por enquanto). No celular, a lista de páginas vira uma linha que rola, sobre a página.
+- Uma frase no topo da página Importar explica quando as opções valem (pedido "didática" do PRODUCT.md); os nomes são os do MuseScore, e os sem tradução no `.ts` ficam em inglês, como no app ("Style used for import", "Shortest note").
+- `leve_set_musicxml_infer_text_type` ficou no motor (não houve por que recompilar de novo); `engine.mjs` já usa a função nova.
+- A impeccable rodou sem perguntas (agente sem usuário): segui o contrato da direção B e os diálogos que já existem. Conferido em 1600×1000, 820×1180 e 390×844, sem rolagem lateral.
+- Build no Docker como no L4f (`--memory 3g --memory-swap 6g`, `JOBS=1`), com o vigia de memória; o `menus.mjs` e o `compare-engines.mjs` rodaram num contêiner do Node com o volume `leve-cache` (a cópia do código do MuseScore no Windows é parcial).

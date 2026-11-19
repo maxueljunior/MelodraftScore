@@ -1,4 +1,5 @@
-// Writes leve/src/menuData.ts and leve/src/actionData.ts: the app's eight menus (File to Help) as MuseScore Studio 4.7.6 builds them in
+// Writes leve/src/menuData.ts, leve/src/actionData.ts and leve/src/preferencesData.ts (Edit > Preferences, near the
+// end): the app's eight menus (File to Help) as MuseScore Studio 4.7.6 builds them in
 // src/appshell/qml/MuseScore/AppShell/appmenumodel.cpp, with each item's title from the *uiactions.cpp files
 // (or the title appmenumodel.cpp gives it), its Brazilian Portuguese title from share/locale/musescore_pt_BR.ts,
 // and its shortcut from src/app/configs/data/shortcuts.xml; and the same for the buttons of the toolbars, the
@@ -260,6 +261,76 @@ export const UNDO_TITLES: {
 } = ${JSON.stringify(undoTitles)};
 `;
 
+// Edit > Preferences (item L4e): the dialog's pages as PreferencesModel::load lists them, and the texts of the Import
+// page (ImportPreferencesPage.qml and its sections, ImportPreferencesModel), each checked against the source.
+const prefsDir = join(ms, 'src/preferences/qml/MuseScore/Preferences');
+const prefsModel = readFileSync(join(prefsDir, 'preferencesmodel.cpp'), 'utf8');
+const pages = [...prefsModel.matchAll(new RegExp(String.raw`makeItem\(${cString},\s*QT_TRANSLATE_NOOP\(${cString},\s*${cString}\)`, 'g'))].map((m) => ({
+  id: unescape(m[1]),
+  en: unescape(m[3]),
+  pt: ptOf(unescape(m[2]), unescape(m[3])),
+}));
+if (!pages.some((page) => page.id === 'import')) throw new Error('no Import page in preferencesmodel.cpp');
+const prefsSources = ['PreferencesDialog.qml', 'importpreferencesmodel.cpp', 'internal/PreferencesButtonsPanel.qml', 'internal/ImportStyleSection.qml',
+  'internal/CharsetsSection.qml', 'internal/MusicXmlSection.qml', 'internal/MidiSection.qml', 'internal/MeiSection.qml', 'internal/MnxSection.qml']
+  .map((file) => readFileSync(join(prefsDir, file), 'utf8'))
+  .join('\n')
+  .concat(prefsModel, readFileSync(join(ms, 'src/framework/global/internal/interactive.cpp'), 'utf8'))
+  // Adjacent C string literals are one string
+  .replace(/"\s*\n\s*"/g, '');
+const PREFS_TEXTS = {
+  title: ['preferences', 'Preferences'],
+  reset: ['preferences', 'Reset preferences'],
+  ok: ['global', 'OK'],
+  resetButton: ['global', 'Reset'],
+  resetAsk: ['appshell', 'Are you sure you want to reset preferences?'],
+  resetText: ['appshell', 'This action will reset all your app preferences and delete all custom shortcuts. It will not delete any of your scores.\n\nThis action cannot be undone.'],
+  styleSection: ['preferences', 'Style used for import'],
+  builtInStyle: ['preferences', 'Built-in style'],
+  useStyleFile: ['preferences', 'Use style file'],
+  chooseStyle: ['preferences', 'Choose default style for imports'],
+  styleFilter: ['preferences', 'MuseScore style file'],
+  charsets: ['preferences', 'Character set used when importing binary files'],
+  overtureCharset: ['preferences', 'Overture import character set'],
+  musicXml: ['preferences', 'MusicXML'],
+  importLayout: ['preferences', 'Import layout'],
+  importBreaks: ['preferences', 'Import system and page breaks'],
+  defaultFont: ['preferences', 'Apply default typeface (Edwin) to imported scores'],
+  inferText: ['preferences', 'Infer text type based on content where possible'],
+  midi: ['preferences', 'MIDI'],
+  shortestNote: ['preferences', 'Shortest note'],
+  roundTempo: ['appshell/preferences', 'Round tempos to nearest whole number'],
+  mei: ['preferences', 'MEI'],
+  meiLayout: ['preferences', 'Import MEI layout'],
+  mnx: ['preferences', 'MNX'],
+  mnxExact: ['preferences', 'Require exact schema validation'],
+  mnxExactTip: ['preferences', 'Disabling this may cause errors. Try only for files that fail to import otherwise.'],
+};
+const cQuote = (s) => JSON.stringify(s).slice(1, -1);
+const prefsTexts = Object.fromEntries(
+  Object.entries(PREFS_TEXTS).map(([key, [ctx, en]]) => {
+    if (!prefsSources.includes(`"${ctx}", "${cQuote(en)}"`) && !prefsSources.includes(`"${cQuote(en)}"`)) throw new Error(`"${en}" is not in the preferences' source`);
+    return [key, { en, pt: ptOf(ctx, en) }];
+  }),
+);
+const importModel = readFileSync(join(prefsDir, 'importpreferencesmodel.cpp'), 'utf8');
+const shortestNotes = [...importModel.matchAll(new RegExp(String.raw`qtrc\(${cString},\s*${cString}\)\s*\}\s*,\s*\{\s*"value",\s*division(?:\s*/\s*(\d+))?\s*\}`, 'g'))].map((m) => ({
+  value: 480 / Number(m[3] ?? 1),
+  en: unescape(m[2]),
+  pt: ptOf(unescape(m[1]), unescape(m[2])),
+}));
+if (shortestNotes.length !== 9) throw new Error(`importpreferencesmodel.cpp: ${shortestNotes.length} shortest notes, not 9`);
+const prefsText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// Edit > Preferences (item L4e): the pages in PreferencesModel's order (id, en, pt), the texts of the dialog and its
+// Import page, and the import page's "Shortest note" choices (value in ticks, a quarter is 480).
+export const PREFERENCE_PAGES: { id: string; en: string; pt: string }[] = ${JSON.stringify(pages)};
+
+export const PREFERENCE_TEXTS: Record<${Object.keys(PREFS_TEXTS).map((key) => `'${key}'`).join(' | ')}, { en: string; pt: string }> = ${JSON.stringify(prefsTexts)};
+
+export const SHORTEST_NOTES: { value: number; en: string; pt: string }[] = ${JSON.stringify(shortestNotes)};
+`;
+const outPrefs = 'leve/src/preferencesData.ts';
+
 const text = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // The app's menus as appmenumodel.cpp builds them. Each item: c (the action code, or the submenu's id), en and
 // pt (the title, with & before the letter that opens it from the keyboard), k (the shortcut), sub (a submenu's
@@ -280,13 +351,14 @@ export const PLAYBACK_SETTINGS: (MenuEntry | 0)[] = ${JSON.stringify(playbackSet
 `;
 
 if (process.argv.includes('--check')) {
-  if (readFileSync(out, 'utf8') !== text || readFileSync(outActions, 'utf8') !== actionsText) {
-    throw new Error(`${out} or ${outActions} is out of date: run node tools/leve/menus.mjs`);
+  if (readFileSync(out, 'utf8') !== text || readFileSync(outActions, 'utf8') !== actionsText || readFileSync(outPrefs, 'utf8') !== prefsText) {
+    throw new Error(`${out}, ${outActions} or ${outPrefs} is out of date: run node tools/leve/menus.mjs`);
   }
-  console.log(`${out} and ${outActions} are up to date`);
+  console.log(`${out}, ${outActions} and ${outPrefs} are up to date`);
 } else {
   writeFileSync(out, text);
   writeFileSync(outActions, actionsText);
+  writeFileSync(outPrefs, prefsText);
   const count = (list) => list.reduce((n, e) => n + (e && Array.isArray(e.sub) ? 1 + count(e.sub) : e ? 1 : 0), 0);
   console.log(`${out}: ${count(data)} items, ${text.length} bytes`);
 }

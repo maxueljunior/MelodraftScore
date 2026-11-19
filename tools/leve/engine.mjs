@@ -99,7 +99,11 @@ export async function startEngine({ engineDir: dir = engineDir, resDir = join(ca
     metaTag: (tag) => text(call('leve_meta_tag', 'number', ['string'], [tag])) ?? '',
     musicXml: () => text(call('leve_export_musicxml', 'number')),
     /** The MusicXML import's "Infer text type", for the scores opened after it (off, as in the desktop app). */
-    setInferTextType: (on) => call('leve_set_musicxml_infer_text_type', null, ['number'], [on ? 1 : 0]),
+    setInferTextType: (on) => call('leve_set_import_option', 'number', ['string', 'string'], ['import/musicXml/importInferTextType', on ? '1' : '0']),
+    /** A setting of Preferences > Import by the desktop app's key (item L4e), for the scores imported after it. */
+    setImportOption(key, value) {
+      if (call('leve_set_import_option', 'number', ['string', 'string'], [key, String(value)]) !== 1) throw new Error(`no import setting ${key}`);
+    },
     /** Saves the open score as .mscz in the engine's file system and opens that file again. */
     saveAndReopen() {
       const file = '/work/saved.mscz';

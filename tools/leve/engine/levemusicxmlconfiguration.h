@@ -12,12 +12,14 @@ namespace leve {
 class LeveMusicXmlConfiguration : public mu::iex::musicxml::IMusicXmlConfiguration
 {
 public:
-    bool importBreaks() const override { return true; }
-    void setImportBreaks(bool) override {}
+    //! The import settings are Preferences > Import's (item L4e), which the page gives before each import
+    //! (leve_set_import_option); the defaults are the app's.
+    bool importBreaks() const override { return m_importBreaks; }
+    void setImportBreaks(bool value) override { m_importBreaks = value; }
     muse::async::Channel<bool> importBreaksChanged() const override { return m_changed; }
 
-    bool importLayout() const override { return true; }
-    void setImportLayout(bool) override {}
+    bool importLayout() const override { return m_importLayout; }
+    void setImportLayout(bool value) override { m_importLayout = value; }
     muse::async::Channel<bool> importLayoutChanged() const override { return m_changed; }
 
     //! The export settings change with the export dialog's "Layout" choice, as in the desktop app (ExportDialogModel).
@@ -33,8 +35,9 @@ public:
     bool exportInvisibleElements() const override { return false; }
     void setExportInvisibleElements(bool) override {}
 
-    bool needUseDefaultFont() const override { return false; }
-    void setNeedUseDefaultFont(bool) override {}
+    //! "Apply default typeface (Edwin) to imported scores" (import/compatibility/apply_edwin_for_xml).
+    bool needUseDefaultFont() const override { return m_needUseDefaultFont; }
+    void setNeedUseDefaultFont(bool value) override { m_needUseDefaultFont = value; }
     muse::async::Channel<bool> needUseDefaultFontChanged() const override { return m_changed; }
     void setNeedUseDefaultFontOverride(std::optional<bool>) override {}
 
@@ -50,6 +53,9 @@ public:
 
 private:
     muse::async::Channel<bool> m_changed;
+    bool m_importBreaks = true;
+    bool m_importLayout = true;
+    bool m_needUseDefaultFont = false;
     bool m_exportLayout = true;
     bool m_inferTextType = false;
     MusicXmlExportBreaksType m_exportBreaks = MusicXmlExportBreaksType::All;

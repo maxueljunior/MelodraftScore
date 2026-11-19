@@ -234,14 +234,22 @@ export type PlayCommand =
   | 'play-chord-symbols'
   | 'settings';
 
+/** Edit > Preferences > Import (item L4e, importPrefs.ts), for an import: each setting by the desktop app's key
+ *  (leve_set_import_option), and the text of the import style file, if one is chosen. */
+export interface ImportOptions {
+  options: [string, string][];
+  style?: string;
+}
+
 export type EngineRequest =
   /** `log`: the engine's own log goes to the browser's console (the page's address ends in #log). */
   | { id: number; type: 'init'; base: string; log?: boolean }
   /** `mixer`: the score's audiosettings.json as the page kept it after the mixer changed (a tab that comes back).
    *  `folder`: for an .mscx, the other files of its folder (paths in the folder: "score_style.mss", "Excerpts/..."),
    *  which the engine reads next to it, as MuseScore's DirReader does (item L6e). */
-  /** `parts`: the parts as the page kept them, put back once the score is open (item L7). */
-  | { id: number; type: 'open'; name: string; bytes: ArrayBuffer; mixer?: string; folder?: WrittenFile[]; parts?: PartsKept }
+  /** `parts`: the parts as the page kept them, put back once the score is open (item L7). `import`: Preferences >
+   *  Import as they were when the file was first opened (item L4e), so a tab that comes back imports it the same. */
+  | { id: number; type: 'open'; name: string; bytes: ArrayBuffer; mixer?: string; folder?: WrittenFile[]; parts?: PartsKept; import?: ImportOptions }
   /** A page of the notation shown, or of the notation File > Export writes (`notation`: -1 the score itself, or an
    *  ExportRow's; item L7b). */
   | { id: number; type: 'page'; index: number; notation?: number }

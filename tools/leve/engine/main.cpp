@@ -19,6 +19,7 @@
 #include "global/containers.h"
 #include "global/modularity/ioc.h"
 #include "global/io/buffer.h"
+#include "global/io/file.h"
 #include "global/io/path.h"
 #include "global/stringutils.h"
 
@@ -720,6 +721,19 @@ int leve_init()
     return 1;
 }
 
+//! Preferences > Import's "Style used for import" (import/style/styleFile, item L4e): a style file in the engine's
+//! files, or empty for "Built-in style", the app's default.
+static io::path_t s_importStylePath;
+
+//! The import style, loaded into a score before its importer reads it (NotationProject::doImport).
+static void loadImportStyle(MasterScore* score)
+{
+    if (!s_importStylePath.empty()) {
+        io::File styleFile(s_importStylePath);
+        score->loadStyle(styleFile);
+    }
+}
+
 //! A file in another format, with the importer the desktop app uses for its suffix.
 //! The steps are the desktop app's (NotationProject::doImport): the import style (none by default),
 //! the chord list, the importer, then EngravingProject::setupMasterScore, which lays the score out.
@@ -735,6 +749,7 @@ static int importScore(const io::path_t& filePath, const std::string& suffix)
     MasterScore* score = project->masterScore();
 
     ScoreLoad sl;
+    loadImportStyle(score);
     score->checkChordList();
 
     //! "Force mode", as the desktop does when the user accepts to open a file with problems.
@@ -939,6 +954,7 @@ char* leve_wanted_files(const char* path)
         read = reader.open() && project->loadMscz(reader, nullptr, true);
     } else if (auto reader = s_readers.find(suffix); reader != s_readers.end()) {
         ScoreLoad sl;
+        loadImportStyle(master);
         master->checkChordList();
         mu::project::INotationReader::Options options;
         options[mu::project::INotationReader::OptionKey::ForceMode] = Val(true);
@@ -1684,6 +1700,37 @@ void leve_set_musicxml_infer_text_type(int on)
     if (s_musicXmlConfiguration) {
         s_musicXmlConfiguration->setInferTextType(on != 0);
     }
+}
+
+//! Preferences > Import (item L4e), for the files imported after it: one setting by the desktop app's key
+//! (src/importexport/*/internal/*configuration.cpp, notationconfiguration.cpp), "1" or "0" for a check box, the
+//! ticks for "Shortest note", and a file in the engine's files ("" for "Built-in style") for the import style.
+//! Returns 1, or 0 for a key it does not know. The page gives every setting before each import.
+int leve_set_import_option(const char* key, const char* value)
+{
+    const std::string name = key ? key : "";
+    const std::string text = value ? value : "";
+    const bool on = text == "1" || text == "true";
+    if (name == "import/style/styleFile") {
+        s_importStylePath = io::path_t(text);
+    } else if (name == "import/musicXml/importLayout") {
+        s_musicXmlConfiguration->setImportLayout(on);
+    } else if (name == "import/musicXml/importBreaks") {
+        s_musicXmlConfiguration->setImportBreaks(on);
+    } else if (name == "import/compatibility/apply_edwin_for_xml") {
+        s_musicXmlConfiguration->setNeedUseDefaultFont(on);
+    } else if (name == "import/musicXml/importInferTextType") {
+        s_musicXmlConfiguration->setInferTextType(on);
+    } else if (name == "io/midi/shortestNote") {
+        s_midiConfiguration->setMidiShortestNote(std::atoi(text.c_str()));
+    } else if (name == "io/midi/roundTempo") {
+        s_midiConfiguration->setRoundTempo(on);
+    } else if (name == "import/mei/importMeiLayout") {
+        s_meiConfiguration->setMeiImportLayout(on);
+    } else {
+        return 0;
+    }
+    return 1;
 }
 
 //! Test only (tools/leve/check-imports.mjs --test-options): the MIDI import operations MuseScore's tests set for a

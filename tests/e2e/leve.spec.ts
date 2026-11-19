@@ -167,6 +167,72 @@ test.describe('light version', () => {
     expect(stats.lateParts).toEqual([]);
   });
 
+  test('Edit > Preferences > Import: kept in the browser with OK, dropped with Cancel, and used by the next import', async ({ page }) => {
+    await withFileInput(page);
+    await start(page);
+    const openPrefs = async () => {
+      await page.getByRole('menuitem', { name: 'Editar' }).click();
+      await page.getByRole('menuitem', { name: 'Preferências…' }).click();
+      return page.getByRole('dialog', { name: 'Preferências' });
+    };
+    let dialog = await openPrefs();
+    // MuseScore's pages in its order; only Import exists, the others say why they are off
+    const tabs = dialog.getByRole('tab');
+    await expect(tabs).toHaveCount(15);
+    await expect(tabs.first()).toHaveText('Geral');
+    await expect(dialog.getByRole('tab', { name: 'Importar' })).toHaveAttribute('aria-selected', 'true');
+    await expect(dialog.getByRole('tab', { name: 'Importar' })).toBeFocused();
+    await dialog.getByRole('tab', { name: 'Geral' }).click({ force: true });
+    await expect(dialog.getByRole('status')).toHaveText('Geral: ainda não disponível');
+    await expect(dialog.getByRole('tab', { name: 'Importar' })).toHaveAttribute('aria-selected', 'true');
+    // The desktop's defaults
+    const layout = dialog.getByRole('checkbox', { name: 'Importar layout', exact: true });
+    await expect(layout).toBeChecked();
+    await expect(dialog.getByRole('checkbox', { name: 'Inferir o tipo de texto com base no conteúdo, sempre que possível' })).not.toBeChecked();
+    await expect(dialog.getByRole('combobox', { name: 'Shortest note' })).toHaveValue('120');
+    await expect(dialog.getByRole('radio', { name: 'Estilo integrado' })).toBeChecked();
+    // Overture and MNX do not open yet: their settings are there, switched off
+    await expect(dialog.getByRole('combobox', { name: 'Conjunto de caracteres da importação de Overture' })).toBeDisabled();
+    await expect(dialog.getByRole('checkbox', { name: /Require exact schema validation/ })).toBeDisabled();
+
+    // Cancel drops a change
+    await layout.uncheck();
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(dialog).toBeHidden();
+    dialog = await openPrefs();
+    await expect(dialog.getByRole('checkbox', { name: 'Importar layout', exact: true })).toBeChecked();
+
+    // OK keeps them: the import style file (MuseJazz) and the shortest note
+    await dialog.getByRole('radio', { name: 'Usar arquivo de estilo' }).check();
+    const chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: 'Escolher…' }).click();
+    await (await chooser).setFiles('tests/fixtures/import-options/MuseJazz.mss');
+    await expect(dialog.getByRole('textbox', { name: 'Usar arquivo de estilo' })).toHaveValue('MuseJazz.mss');
+    await dialog.getByRole('combobox', { name: 'Shortest note' }).selectOption({ label: 'fusa' });
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('leve.prefs.import') ?? '{}'));
+    expect(kept.style.name).toBe('MuseJazz.mss');
+    expect(kept.midiShortestNote).toBe(60);
+
+    // The next import takes the style: the score is drawn with the MuseJazz music font, downloaded for it
+    const files = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Abrir outra…' }).click();
+    await (await files).setFiles('tests/fixtures/import-options/testLayout.xml');
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    const stats = await engineStats(page);
+    expect(stats.resources.some((r) => r.name.includes('/res/fonts/musejazz/MuseJazz.otf'))).toBe(true);
+
+    // Reset preferences asks first, then puts the defaults back at once
+    dialog = await openPrefs();
+    await dialog.getByRole('button', { name: 'Redefinir preferências' }).click();
+    const question = page.getByRole('dialog', { name: 'Tem certeza que deseja redefinir as preferências?' });
+    await question.getByRole('button', { name: 'Redefinir' }).click();
+    await expect(dialog.getByRole('radio', { name: 'Estilo integrado' })).toBeChecked();
+    await expect(dialog.getByRole('combobox', { name: 'Shortest note' })).toHaveValue('120');
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('leve.prefs.import') ?? '{}').style)).toBeNull();
+  });
+
   test('Home keeps the recent scores in the browser, and opens one again with a click', async ({ page }) => {
     await withFileInput(page);
     await start(page);

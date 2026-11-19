@@ -20,6 +20,7 @@ import {
   type AudioFormat,
   type ExportProgressEvent,
   type ExportRow,
+  type ImportOptions,
   type MetersEvent,
   type MixerState,
   type OpenedScore,
@@ -269,9 +270,23 @@ function wantedFiles(file: string): string[] {
  *  the file's folder for the score's, and the main file by the file's name). */
 const SCORE_DIR = '/work/score';
 
-async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folder: WrittenFile[] = [], parts?: PartsKept): Promise<OpenedScore> {
+/** Where the import style file of Preferences > Import is (leve_set_import_option, item L4e). */
+const IMPORT_STYLE = '/work/import-style.mss';
+
+/** Preferences > Import, for the imports after it: every setting, and the import style file or none. */
+function setImportOptions(prefs: ImportOptions): void {
+  for (const [key, value] of prefs.options) engine!.ccall('leve_set_import_option', 'number', ['string', 'string'], [key, value]);
+  if (prefs.style !== undefined) {
+    engine!.FS.mkdirTree('/work');
+    engine!.FS.writeFile(IMPORT_STYLE, new TextEncoder().encode(prefs.style));
+  }
+  engine!.ccall('leve_set_import_option', 'number', ['string', 'string'], ['import/style/styleFile', prefs.style !== undefined ? IMPORT_STYLE : '']);
+}
+
+async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folder: WrittenFile[] = [], parts?: PartsKept, prefs?: ImportOptions): Promise<OpenedScore> {
   if (!engine) throw new Error('the engine has not started');
   close();
+  if (prefs) setImportOptions(prefs);
   const suffix = suffixOf(name);
   if (!OPEN_SUFFIXES.includes(suffix)) throw new Error(`.${suffix} files do not open yet`);
   // The engine picks the importer by the suffix, as MuseScore does.
@@ -812,7 +827,7 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: await init(data.base, data.log) });
         break;
       case 'open':
-        reply({ id: data.id, ok: true, result: await openScore(data.name, data.bytes, data.mixer, data.folder, data.parts) });
+        reply({ id: data.id, ok: true, result: await openScore(data.name, data.bytes, data.mixer, data.folder, data.parts, data.import) });
         break;
       case 'page': {
         if (videoOn) {

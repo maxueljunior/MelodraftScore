@@ -17,6 +17,7 @@ import {
   OPEN_SUFFIXES,
   suffixOf,
   type AudioFormat,
+  type ImportOptions,
   type PageFont,
   type PageSize,
   type PartOp,
@@ -28,6 +29,7 @@ import {
   type WrittenFile,
 } from './protocol';
 import type { FileKind, OpenedFile } from './saving';
+import { importOptions } from './importPrefs';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 
@@ -137,7 +139,7 @@ interface OpenScore {
   /** What the engine opens again when the tab comes back (it holds one score at a time): the file first opened (its
    *  bytes, name and, for an .mscx, its folder's files), also after a save, with `partOps` done on it again in order.
    *  So the undo stack comes back whole, and with the desktop's clean state, where the score was opened (item L7c). */
-  source: { bytes: ArrayBuffer; name: string; folder?: WrittenFile[] };
+  source: { bytes: ArrayBuffer; name: string; folder?: WrittenFile[]; import?: ImportOptions };
   /** Where File > Save writes again: the file chosen in the browser's save dialog, or the score's uncompressed
    *  folder (saved or opened here) and its main file's name. Neither before the first save (and never where the
    *  browser downloads). */
@@ -261,14 +263,16 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     const kept = bytes.slice(0);
     await ready;
     if (inEngine && scores.includes(inEngine)) await keepMixer(inEngine);
-    const opened = await engine.request('open', { name, bytes, folder: from?.files }, [bytes]);
+    // Preferences > Import as they are now (item L4e); the tab keeps them, to open the file the same way again
+    const prefs = importOptions();
+    const opened = await engine.request('open', { name, bytes, folder: from?.files, import: prefs }, [bytes]);
     const score: OpenScore = {
       id,
       name,
       title: titleOf(name),
       bytes: kept,
       bytesName: name,
-      source: { bytes: kept, name, folder: from?.files },
+      source: { bytes: kept, name, folder: from?.files, import: prefs },
       folder: from?.dir ? { dir: from.dir, name: titleOf(name) } : undefined,
       folderFiles: from?.files,
       opened: handle ? { handle, size: file.size, modified } : undefined,
@@ -342,6 +346,7 @@ async function openInEngine(score: OpenScore): Promise<void> {
     bytes: score.source.bytes.slice(0),
     mixer: score.mixer,
     folder: score.source.folder,
+    import: score.source.import,
     // Its parts as they were: opened, closed, their mute and solo, and the one shown (item L7), with what was undone
     // and redone (item L7c).
     parts: { ops: score.partOps, view: score.parts.view, mixer: score.partsMixer },
@@ -1773,6 +1778,14 @@ const COMMANDS: Record<string, Command> = {
     },
   },
   print: { ...needsScore, run: () => void printScore() },
+  // Edit > Preferences (item L4e): the dialog's page list, with Import
+  'preference-dialog': {
+    run: () => {
+      const focused = document.activeElement as HTMLElement | null;
+      const opener = focused && focused !== document.body && !focused.closest('.pop') ? focused : null;
+      void import('./preferencesDialog').then(({ showPreferences }) => showPreferences(opener));
+    },
+  },
   'action://notation/undo': undoCommand(false),
   'action://notation/redo': undoCommand(true),
   'clear-recent': {

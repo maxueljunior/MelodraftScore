@@ -18,8 +18,9 @@ namespace leve {
 class LeveMeiConfiguration : public mu::iex::mei::IMeiConfiguration
 {
 public:
-    bool meiImportLayout() const override { return true; }
-    void setMeiImportLayout(bool) override {}
+    //! Preferences > Import's "Import MEI layout" (item L4e, leve_set_import_option); on by default, as in the app.
+    bool meiImportLayout() const override { return m_importLayout; }
+    void setMeiImportLayout(bool value) override { m_importLayout = value; }
     muse::async::Channel<bool> meiImportLayoutChanged() const override { return m_changed; }
 
     //! File > Export's MEI options ("Include page and system breaks", "Use MuseScore element IDs"), which
@@ -32,6 +33,7 @@ public:
 
 private:
     muse::async::Channel<bool> m_changed;
+    bool m_importLayout = true;
     bool m_exportLayout = true;
     bool m_useMuseScoreIds = false;
 };
