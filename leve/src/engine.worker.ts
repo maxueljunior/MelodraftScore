@@ -318,10 +318,12 @@ function releaseFonts(): void {
   }
 }
 
-/** Where the style for parts of Preferences > Score is (leve_set_default_styles, item L3h). */
+/** Where the styles for full score and for parts of Preferences > Score are (leve_set_default_styles, items L3j
+ *  and L3h). */
+const SCORE_STYLE = '/work/score-style.mss';
 const PART_STYLE = '/work/part-style.mss';
 
-async function init(pageBase: string, log = false, partStyle?: string): Promise<EngineResult['init']> {
+async function init(pageBase: string, log = false, scoreStyle?: string, partStyle?: string): Promise<EngineResult['init']> {
   if (engine) return { ready: true, audio: manifest.audio ?? null, video: manifest.video ?? null };
   base = pageBase;
   manifest = await (await fetch(`${base}res/manifest.json`, { cache: 'no-cache' })).json();
@@ -387,11 +389,16 @@ async function init(pageBase: string, log = false, partStyle?: string): Promise<
 
   if (e.ccall('leve_init', 'number') !== 1) throw new Error('the engine did not start');
   e.FS.mkdirTree('/work');
-  // The style for parts, read once as the desktop reads it when it starts (DefaultStyle::init); every part made
-  // after it starts from it. Its fonts are downloaded when a part first lays them out.
-  if (partStyle !== undefined) {
-    e.FS.writeFile(PART_STYLE, new TextEncoder().encode(partStyle));
-    e.ccall('leve_set_default_styles', 'number', ['string', 'string'], ['', PART_STYLE]);
+  // The default styles, read once as the desktop reads them when it starts (DefaultStyle::init): every score opened
+  // or imported after it starts from the style for full score (EngravingProject::create), and every part made from
+  // the style for parts. Their fonts are downloaded when a score or a part first lays them out.
+  if (scoreStyle !== undefined || partStyle !== undefined) {
+    if (scoreStyle !== undefined) e.FS.writeFile(SCORE_STYLE, new TextEncoder().encode(scoreStyle));
+    if (partStyle !== undefined) e.FS.writeFile(PART_STYLE, new TextEncoder().encode(partStyle));
+    e.ccall('leve_set_default_styles', 'number', ['string', 'string'], [
+      scoreStyle !== undefined ? SCORE_STYLE : '',
+      partStyle !== undefined ? PART_STYLE : '',
+    ]);
   }
   engine = e;
   return { ready: true, audio: manifest.audio ?? null, video: manifest.video ?? null };
@@ -1002,7 +1009,7 @@ async function handle(data: EngineRequest): Promise<void> {
     if (PLAYBACK_REQUESTS.has(data.type)) await loadPart('playback');
     switch (data.type) {
       case 'init':
-        reply({ id: data.id, ok: true, result: await init(data.base, data.log, data.partStyle) });
+        reply({ id: data.id, ok: true, result: await init(data.base, data.log, data.scoreStyle, data.partStyle) });
         break;
       case 'open':
         reply({ id: data.id, ok: true, result: await openScore(data.name, data.bytes, data.mixer, data.folder, data.parts, data.import) });

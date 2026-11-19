@@ -1,4 +1,4 @@
-// Edit > Preferences (items L4e, L3g, L3h and L3i of docs/LEVE.md): MuseScore Studio's PreferencesDialog
+// Edit > Preferences (items L4e, L3g, L3h, L3j and L3i of docs/LEVE.md): MuseScore Studio's PreferencesDialog
 // (PreferencesDialog.qml, PreferencesModel), in the app's dialog style. The pages are listed in MuseScore's order; each
 // page whose functions exist here is a function in PAGES below (General, Canvas, Score, Audio & MIDI, Video, Import), and the others
 // stay in the list, switched off, saying so. Inside a page, a section whose function does not exist yet is drawn switched off, with the reason.
@@ -6,7 +6,7 @@
 // (rollbackSettings); "Reset preferences" asks first and puts the defaults back at once, as resetFactorySettings does,
 // for everything the app keeps as the desktop keeps its settings (SETTINGS_STORES). Downloaded the first time the
 // dialog opens.
-import { APP_DEFAULTS, SETTINGS_STORES, loadAppPrefs, saveAppPrefs, startLanguage, startPartStyle, type AppPrefs, type ZoomType } from './appPrefs';
+import { APP_DEFAULTS, SETTINGS_STORES, loadAppPrefs, saveAppPrefs, startLanguage, startPartStyle, startScoreStyle, type AppPrefs, type ZoomType } from './appPrefs';
 import { ask, button, makeDialog } from './dialog';
 import { lang, t } from './i18n';
 import { IMPORT_DEFAULTS, loadImportPrefs, saveImportPrefs, type ImportPrefs } from './importPrefs';
@@ -31,9 +31,8 @@ const NOTES = {
     prefsLimitScroll: 'Here the view always stops at the edges of the pages.',
     prefsNoSelection: 'Selecting elements is not available yet.',
     prefsVideoBuiltIn: 'Here the video converter comes with the app, downloaded the first time you export a video: there is nothing to install or locate.',
-    prefsScoreLead: '“%1” is used when a part is made: created in File > Parts, reset, or exported before it was opened. The parts already made keep their own style.',
-    prefsScoreStyleNotYet: '“%1” is not available here yet.',
-    prefsPartStyleReload: 'Load the page again to make parts with this style. MuseScore Studio also reads it only when it starts.',
+    prefsScoreLead: '“%1” is used when a score from another program is imported, such as MusicXML or MIDI; a score saved by MuseScore keeps its own style. “%2” is used when a part is made: created in File > Parts, reset, or exported before it was opened; the parts already made keep their own style.',
+    prefsStyleReload: 'Load the page again to use the new style. MuseScore Studio also reads the default styles only when it starts.',
     prefsClear: 'Clear',
     prefsAudioLead: '“%1” works at once, also while a score plays, and in the audio you export.',
     prefsAudioOutput: 'Here the sound goes to the system’s default output, with the buffer size the browser chooses. Choosing another output is not available yet.',
@@ -55,9 +54,8 @@ const NOTES = {
     prefsLimitScroll: 'Aqui a rolagem sempre para nas bordas das páginas.',
     prefsNoSelection: 'Selecionar elementos ainda não está disponível.',
     prefsVideoBuiltIn: 'Aqui o conversor de vídeo vem com o app e é baixado na primeira vez que você exporta um vídeo: não há nada a instalar nem localizar.',
-    prefsScoreLead: '“%1” vale quando uma parte é feita: criada em Arquivo > Partes, redefinida, ou exportada antes de ser aberta. As partes já feitas mantêm o próprio estilo.',
-    prefsScoreStyleNotYet: '“%1” ainda não está disponível aqui.',
-    prefsPartStyleReload: 'Recarregue a página para fazer partes com este estilo. O MuseScore Studio também só o lê ao iniciar.',
+    prefsScoreLead: '“%1” vale quando uma partitura de outro programa é importada, como MusicXML ou MIDI; uma partitura salva pelo MuseScore mantém o próprio estilo. “%2” vale quando uma parte é feita: criada em Arquivo > Partes, redefinida, ou exportada antes de ser aberta; as partes já feitas mantêm o próprio estilo.',
+    prefsStyleReload: 'Recarregue a página para usar o novo estilo. O MuseScore Studio também só lê os estilos padrão ao iniciar.',
     prefsClear: 'Limpar',
     prefsAudioLead: '“%1” vale na hora, também com uma partitura tocando, e no áudio que você exporta.',
     prefsAudioOutput: 'Aqui o som sai pela saída padrão do sistema, com o tamanho de buffer que o navegador escolhe. Escolher outra saída ainda não está disponível.',
@@ -427,22 +425,28 @@ function filePicker(
   return row;
 }
 
-/** Preferences > Score (ScorePreferencesPage.qml, DefaultStyleSection.qml): the default styles. The style for parts
- *  is read when the page loads, as the desktop reads it only when it starts (DefaultStyle::init), so a new one says
- *  so. The style for full score waits for its function, drawn switched off. */
+/** Preferences > Score (ScorePreferencesPage.qml, DefaultStyleSection.qml): the default styles, read when the page
+ *  loads, as the desktop reads them only when it starts (DefaultStyle::init), so a new one says so. Every score opened
+ *  or imported starts from the style for full score (EngravingProject::create), every part made from the style for
+ *  parts. */
 const scorePage: Page = {
   build(panel, draft) {
-    lead(panel, n('prefsScoreLead', tr('partStyle')));
+    lead(panel, n('prefsScoreLead', tr('scoreStyle'), tr('partStyle')));
     const styles = section(tr('defaultStyle'));
-    const full = document.createElement('div');
-    full.className = 'prefs-disabled';
-    full.append(filePicker(tr('scoreStyle'), null), offNote(n('prefsScoreStyleNotYet', tr('scoreStyle'))));
     const restart = document.createElement('p');
     restart.className = 'dlg-text prefs-restart';
     restart.setAttribute('role', 'status');
+    const changed = (now: AppPrefs['partStyle'], start: AppPrefs['partStyle']) => (now?.text ?? null) !== (start?.text ?? null);
     const showRestart = () => {
-      restart.textContent = (draft.app.partStyle?.text ?? null) !== (startPartStyle?.text ?? null) ? n('prefsPartStyleReload') : '';
+      restart.textContent = changed(draft.app.scoreStyle, startScoreStyle) || changed(draft.app.partStyle, startPartStyle) ? n('prefsStyleReload') : '';
     };
+    const full = filePicker(tr('scoreStyle'), draft.app.scoreStyle, {
+      dialogTitle: tr('chooseScoreStyle'),
+      change(file) {
+        draft.app.scoreStyle = file;
+        showRestart();
+      },
+    });
     const parts = filePicker(tr('partStyle'), draft.app.partStyle, {
       dialogTitle: tr('choosePartStyle'),
       change(file) {

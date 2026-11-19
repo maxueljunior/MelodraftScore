@@ -59,6 +59,7 @@ const engineImport = (file, settings) => {
 };
 
 let failed = 0;
+// "defaultstyle" (Preferences > Score, read when the engine starts) is checked by check-score-style.mjs, item L3j
 for (const [name, testCase] of Object.entries(cases)) {
   if (only.length ? !only.includes(name) : !testCase.files.every((file) => OPENS.test(file)) || name === 'dialog' || name === 'defaultstyle') continue;
   const settings = settingsOf(testCase.ini);

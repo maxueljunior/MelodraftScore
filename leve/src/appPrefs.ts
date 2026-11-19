@@ -1,7 +1,7 @@
-// Edit > Preferences > General, Canvas, Score and Audio & MIDI (items L3g, L3h and L3i of docs/LEVE.md): the settings
+// Edit > Preferences > General, Canvas, Score and Audio & MIDI (items L3g, L3h, L3j and L3i of docs/LEVE.md): the settings
 // of those pages that the app uses, kept in this browser with the desktop's defaults (languagesconfiguration.cpp,
 // notationconfiguration.cpp, engravingconfiguration.cpp, audioconfiguration.cpp). The page reads them when they are
-// used: the language and the style for parts when it loads, the default zoom when a score is first shown, the mouse
+// used: the language and the default styles when it loads, the default zoom when a score is first shown, the mouse
 // zoom precision at each Ctrl + wheel, the pages' orientation and the low-pass filter when OK keeps them.
 
 /** ZoomType (notationtypes.h): Percentage, PageWidth, WholePage, TwoPages. */
@@ -17,6 +17,9 @@ export interface AppPrefs {
   mouseZoomPrecision: number;
   /** ui/canvas/scroll/verticalOrientation: the pages in a column instead of a row. */
   vertical: boolean;
+  /** engraving/style/defaultStyleFile, Score > "Style for full score": the file's name and text, null for none.
+   *  Every score opened or imported starts from it (EngravingProject::create), as on the desktop (item L3j). */
+  scoreStyle: { name: string; text: string } | null;
   /** engraving/style/partStyleFile, Score > "Style for parts": the file's name and text (the browser keeps no
    *  paths), null for none. */
   partStyle: { name: string; text: string } | null;
@@ -31,6 +34,7 @@ export const APP_DEFAULTS: Readonly<AppPrefs> = {
   zoomLevel: 100,
   mouseZoomPrecision: 6,
   vertical: false,
+  scoreStyle: null,
   partStyle: null,
   useSoundFontLowPassFilter: true,
 };
@@ -62,6 +66,9 @@ export function loadAppPrefs(): AppPrefs {
       prefs.mouseZoomPrecision = Math.round(kept.mouseZoomPrecision);
     }
     if (typeof kept.vertical === 'boolean') prefs.vertical = kept.vertical;
+    if (kept.scoreStyle && typeof kept.scoreStyle.name === 'string' && typeof kept.scoreStyle.text === 'string') {
+      prefs.scoreStyle = { name: kept.scoreStyle.name, text: kept.scoreStyle.text };
+    }
     if (kept.partStyle && typeof kept.partStyle.name === 'string' && typeof kept.partStyle.text === 'string') {
       prefs.partStyle = { name: kept.partStyle.name, text: kept.partStyle.text };
     }
@@ -86,6 +93,7 @@ const startPrefs = loadAppPrefs();
 /** The language this page was loaded in (the desktop's activeLanguageCode): another one needs the page loaded again,
  *  as the desktop needs a restart (LanguagesService). */
 export const startLanguage = startPrefs.language;
-/** The style for parts this page was loaded with: the desktop reads it only when it starts (DefaultStyle::init), so
- *  another one is used after the page is loaded again (item L3h). */
+/** The default styles this page was loaded with: the desktop reads them only when it starts (DefaultStyle::init),
+ *  so another one is used after the page is loaded again (items L3j and L3h). */
+export const startScoreStyle = startPrefs.scoreStyle;
 export const startPartStyle = startPrefs.partStyle;

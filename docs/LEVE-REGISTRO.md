@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -799,3 +799,18 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - As importações das partes estão em dois lugares: em `leveparts.js` (o motor, usado pelas ferramentas no Node) e em `withParts`, no worker. Mudar só `leveparts.js` para aceitar um módulo pronto pediria refazer o `leve_engine.js` (um build do motor) por umas 20 linhas; quem mudar uma deve mudar a outra.
 - A compilação de uma parte também passa pelo worker de vida curta, embora o ganho seja pequeno (1 a 2 MB): não atrasa a parte (na rede lenta, chegou antes) e deixa um caminho só para compilar.
 - No Firefox e no WebKit, abrir `triumph` já baixa a parte do MusicXML e a baixa de novo ao abrir um `.mxl`, antes e depois deste item (no Chromium, não). Não é deste item, e não foi investigado.
+
+## L3j. Preferências > Partitura: o estilo para partitura completa (2026-11-19)
+
+**Pronto.** A linha "Style for full score" da página **Partitura** funciona como a de "Style for parts" (L3h): nome do arquivo, Escolher… (com o título do app, "Choose default style for full score") e Limpar, guardado no navegador (`scoreStyle` em `appPrefs.ts`), lido quando a página carrega (o aviso de recarregar vale agora para os dois estilos). O worker grava o `.mss` e o passa ao motor com o das partes (`leve_set_default_styles`, já pronto desde o L3h; o motor não foi recompilado). Como no app, toda partitura aberta ou importada começa dele (`EngravingProject::create`): fica numa importação; num arquivo do MuseScore 4 o estilo do próprio arquivo vem por cima (num `.mscz`, o estilo inteiro); num de antes da 4.0, os padrões da versão dele.
+
+**Comparado.** Com o app real 4.7.6, sem janela (`tools/leve/score-style-real.ps1`: `MuseScore4.exe -o` com a linha `styledefaultStyleFile` no `MuseScore4.ini` e sem ela, nos arquivos do caso `defaultstyle` de `import-cases.json`, `testLayout.xml` e `human_tempo.mid`, e em `real-wizard.mscz` (4.7), `dynamics_compound.mscx` (4.40, sem estilo) e `testGraceBefore.mscx` (3.01), estes dois copiados dos testes do MuseScore para `tests/fixtures/score-style/`; o `.ini` voltou com o mesmo hash, e nenhum arquivo de recentes foi criado). `tools/leve/check-score-style.mjs`: nos dois casos, o `score_style.mss` de cada arquivo salvo é **igual, byte a byte**, ao do app, e o MusicXML exportado dos dois é igual linha a linha; o estilo muda o MusicXML, o MIDI e o de 4.40, nos dois apps, e não o de 4.7 nem o de 3.01. Teste de navegador novo: escolher e limpar, o aviso, guardado ao recarregar, e depois `real-wizard.mscz` abre sem baixar a fonte MuseJazz e `testLayout.xml` a baixa. `npm run test:leve` (36) passa. O diálogo só seguiu o código (`DefaultStyleSection.qml`). Detalhes em `docs/EVIDENCE.md`, seção 9.
+
+**Medido.** O diálogo, à parte: 22,45 para 22,74 KB (7,73 para 7,81 KB com gzip); o pacote principal: 87,36 para 87,56 KB (30,88 para 30,93 KB com gzip); o worker: 21,78 para 21,94 KB. Com `triumph`: 5,43 MB baixados (igual), 164 MB logo depois de abrir e 146 MB depois da coleta (igual). Sem estilo nada mais é baixado; com ele, só as fontes que a partitura usa.
+
+**Decisões.**
+- O estilo vale depois de recarregar, como o das partes (L3h) e como no app depois de reiniciar; os dois estilos têm um só aviso, sob as duas linhas.
+- A frase do topo da página diz onde cada estilo vale, pelo que o app real fez (pedido "didática"): numa partitura importada sim, numa salva pelo MuseScore não. Não fala da Nova partitura, que ainda não existe aqui: quando existir, ela já começa do estilo (`EngravingProject::create`).
+- O caso `defaultstyle` continua fora de `check-import-options.mjs` (o estilo é lido quando o motor inicia, não a cada importação): o `check-score-style.mjs` usa os mesmos arquivos e a mesma linha do `.ini`. `tools/engine-probe/` não mudou (regra 7).
+- `menus.mjs` rodou num contêiner do Node com o volume `leve-cache`, como no L4e; o português do título novo não está no `.ts` e fica em inglês, como no app.
+- A impeccable rodou sem perguntas, nos moldes do L3h: a linha segue a de "Style for parts"; conferido em 1600×1000, 820×1180 e 390×844, em português e inglês, sem rolagem lateral.

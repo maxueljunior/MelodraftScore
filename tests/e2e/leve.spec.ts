@@ -1884,8 +1884,8 @@ test.describe('light version', () => {
     };
     let dialog = await openPrefs();
     await expect(dialog.getByRole('tab', { name: 'Partitura' })).toHaveAttribute('aria-selected', 'true');
-    // The style for full score is there, switched off; the style for parts empty, the desktop's default
-    await expect(dialog.getByRole('textbox', { name: 'Style for full score' })).toBeDisabled();
+    // Both styles empty, the desktop's default
+    await expect(dialog.getByRole('textbox', { name: 'Style for full score' })).toHaveValue('');
     const field = dialog.getByRole('textbox', { name: 'Style for parts' });
     const row = dialog.locator('.prefs-combo').filter({ hasText: 'Style for parts' });
     await expect(field).toHaveValue('');
@@ -1895,7 +1895,7 @@ test.describe('light version', () => {
     await row.getByRole('button', { name: 'Escolher…' }).click();
     await (await chooser).setFiles('tests/fixtures/import-options/MuseJazz.mss');
     await expect(field).toHaveValue('MuseJazz.mss');
-    await expect(dialog.locator('.prefs-restart')).toHaveText(/^Recarregue a página para fazer partes com este estilo\./);
+    await expect(dialog.locator('.prefs-restart')).toHaveText(/^Recarregue a página para usar o novo estilo\./);
     await row.getByRole('button', { name: 'Limpar' }).click();
     await expect(field).toHaveValue('');
     await expect(dialog.locator('.prefs-restart')).toBeHidden();
@@ -1930,6 +1930,61 @@ test.describe('light version', () => {
     expect(styles).toHaveLength(2);
     for (const entry of styles) expect(strFromU8(saved[entry])).toContain('<musicalSymbolFont>MuseJazz</musicalSymbolFont>');
     expect(strFromU8(saved['score_style.mss'])).not.toContain('<musicalSymbolFont>MuseJazz</musicalSymbolFont>');
+    await context.close();
+  });
+
+  // Item L3j: Preferences > Score's "Style for full score", read when the page loads, as the desktop reads it when it
+  // starts (DefaultStyle::init): every score opened or imported after it starts from it (EngravingProject::create).
+  // A score of MuseScore 4 brings its whole style and keeps it; an imported one has the style, here MuseJazz.
+  test('Edit > Preferences > Score: the style for full score, used by the scores imported after the page loads again', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    const page = await context.newPage();
+    await start(page);
+    const openPrefs = async () => {
+      await page.getByRole('menuitem', { name: 'Editar' }).click();
+      await page.getByRole('menuitem', { name: 'Preferências…' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Preferências' });
+      await dialog.getByRole('tab', { name: 'Partitura' }).click();
+      return dialog;
+    };
+    let dialog = await openPrefs();
+    const field = dialog.getByRole('textbox', { name: 'Style for full score' });
+    const row = dialog.locator('.prefs-combo').filter({ hasText: 'Style for full score' });
+    await expect(row.getByRole('button', { name: 'Limpar' })).toBeDisabled();
+    await expect(row.getByRole('button', { name: 'Escolher…' })).toHaveAttribute('title', 'Choose default style for full score');
+    // Chosen: used after the page is loaded again, and says so; Clear puts it back
+    let chooser = page.waitForEvent('filechooser');
+    await row.getByRole('button', { name: 'Escolher…' }).click();
+    await (await chooser).setFiles('tests/fixtures/import-options/MuseJazz.mss');
+    await expect(field).toHaveValue('MuseJazz.mss');
+    await expect(dialog.locator('.prefs-restart')).toHaveText(/^Recarregue a página para usar o novo estilo\./);
+    await row.getByRole('button', { name: 'Limpar' }).click();
+    await expect(field).toHaveValue('');
+    await expect(dialog.locator('.prefs-restart')).toBeHidden();
+    chooser = page.waitForEvent('filechooser');
+    await row.getByRole('button', { name: 'Escolher…' }).click();
+    await (await chooser).setFiles('tests/fixtures/import-options/MuseJazz.mss');
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('leve.prefs.app') ?? '{}'));
+    expect(kept.scoreStyle.name).toBe('MuseJazz.mss');
+    expect(kept.partStyle).toBeNull();
+
+    // Loaded again: kept, with nothing to reload for
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    dialog = await openPrefs();
+    await expect(dialog.getByRole('textbox', { name: 'Style for full score' })).toHaveValue('MuseJazz.mss');
+    await expect(dialog.locator('.prefs-restart')).toBeHidden();
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+
+    // A score of MuseScore 4 keeps its own style (Leland); a MusicXML imported after it has MuseJazz, whose music
+    // font is downloaded only then
+    const museJazz = async () => (await engineStats(page)).resources.some((r) => r.name.includes('/res/fonts/musejazz/MuseJazz.otf'));
+    await openShort(page, 'tests/fixtures/editor/real-wizard.mscz');
+    expect(await museJazz()).toBe(false);
+    await openShort(page, 'tests/fixtures/import-options/testLayout.xml');
+    expect(await museJazz()).toBe(true);
     await context.close();
   });
 

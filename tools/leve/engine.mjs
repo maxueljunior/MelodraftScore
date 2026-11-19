@@ -32,15 +32,16 @@ export function browserScript(name, { classic = false } = {}) {
 export const engineDir = join(cacheDir, 'engine', 'split');
 
 /**
- * @param {{ engineDir?: string, resDir?: string, quiet?: boolean, letter?: boolean, moduleOptions?: object }} [options]
+ * @param {{ engineDir?: string, resDir?: string, quiet?: boolean, letter?: boolean, moduleOptions?: object, scoreStyle?: string, partStyle?: string }} [options]
  * `quiet` drops the engine's own log lines (warnings about fonts and so on). `letter` makes Letter the default
  * page size of new and imported scores, as the desktop app does in the countries that use it (else A4).
- * `moduleOptions` go to Emscripten's module as they are (e.g. `wasmBinary`). `partStyle`, a style file on disk, is
- * Preferences > Score's "Style for parts" (item L3h), given once as the page gives it when the engine starts.
+ * `moduleOptions` go to Emscripten's module as they are (e.g. `wasmBinary`). `scoreStyle` and `partStyle`, style
+ * files on disk, are Preferences > Score's "Style for full score" and "Style for parts" (items L3j and L3h), given
+ * once as the page gives them when the engine starts.
  * In Node a part of the engine is loaded when a function of it is first called (leveparts.js); `engine.leveParts`
  * says which were.
  */
-export async function startEngine({ engineDir: dir = engineDir, resDir = join(cacheDir, 'res'), quiet = false, letter = false, moduleOptions = {}, partStyle } = {}) {
+export async function startEngine({ engineDir: dir = engineDir, resDir = join(cacheDir, 'res'), quiet = false, letter = false, moduleOptions = {}, scoreStyle, partStyle } = {}) {
   const { default: createLeveEngine } = await import(pathToFileURL(join(dir, 'leve_engine.js')).href);
   const log = [];
   const engine = await createLeveEngine({
@@ -72,9 +73,10 @@ export async function startEngine({ engineDir: dir = engineDir, resDir = join(ca
   const call = (name, ret, types = [], values = []) => engine.ccall(name, ret, types, values);
   if (call('leve_init', 'number') !== 1) throw new Error('the engine did not start');
   engine.FS.mkdirTree('/work');
-  if (partStyle) {
-    engine.FS.writeFile('/work/part-style.mss', readFileSync(partStyle));
-    call('leve_set_default_styles', 'number', ['string', 'string'], ['', '/work/part-style.mss']);
+  if (scoreStyle || partStyle) {
+    if (scoreStyle) engine.FS.writeFile('/work/score-style.mss', readFileSync(scoreStyle));
+    if (partStyle) engine.FS.writeFile('/work/part-style.mss', readFileSync(partStyle));
+    call('leve_set_default_styles', 'number', ['string', 'string'], [scoreStyle ? '/work/score-style.mss' : '', partStyle ? '/work/part-style.mss' : '']);
   }
 
   /** Takes a string the engine allocated and frees it. */

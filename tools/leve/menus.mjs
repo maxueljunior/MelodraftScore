@@ -349,6 +349,7 @@ const PREFS_TEXTS = {
   // Score (ScorePreferencesPage.qml, DefaultStyleSection.qml)
   defaultStyle: ['preferences', 'Default style'],
   scoreStyle: ['preferences/score', 'Style for full score'],
+  chooseScoreStyle: ['preferences/score', 'Choose default style for full score'],
   partStyle: ['preferences', 'Style for parts'],
   choosePartStyle: ['preferences', 'Choose default style for parts'],
   // Audio & MIDI (AudioMidiPreferencesPage.qml)
