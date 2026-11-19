@@ -139,6 +139,9 @@ const OPEN_PARTS: Record<string, string> = {
   mid: 'midi',
   midi: 'midi',
   kar: 'midi',
+  mgu: 'bb',
+  sgu: 'bb',
+  md: 'musedata',
 };
 const WRITE_PARTS: Partial<Record<WriteFormat, string>> = { musicxml: 'musicxml', xml: 'musicxml', mxl: 'musicxml', mid: 'midi', mei: 'mei', mnx: 'mnx', lrc: 'lrc', brf: 'braille' };
 

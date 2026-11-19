@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4). Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -825,3 +825,20 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - O item fecha sem mudar o motor nem o worker (regra 8): o "pronto" (nos três navegadores, `triumph` sem a parte e o `.mxl` com ela uma vez, e um teste que prove) já é atendido. O que o L3p anotou deve ter vindo do jeito de medir daquele dia, que não ficou registrado.
 - O teste conta os pedidos pelo Playwright, não o que o servidor mandou: assim pega também um pedido atendido pelo cache, e serve com o `preview` do Vite que os outros testes usam. Um navegador que não estiver instalado (na nuvem) fica de fora, com uma anotação no teste.
 - Ao recarregar a página, os três navegadores baixam tudo de novo, a parte também: `serve.mjs` manda `cache-control: no-cache` sem `ETag`. É do servidor, não da página (os endereços já levam `?v=`, que um servidor de verdade pode guardar para sempre); fica no "Não medido: cache" de `docs/LEVE.md`.
+
+## L4b. Abrir Band-in-a-Box e MuseData (2026-11-19)
+
+**Pronto.** O motor abre `.sgu` e `.mgu` (Band-in-a-Box) e `.md` (MuseData) com os importadores do próprio MuseScore, cada um numa parte sua (`bb` e `musedata`), baixada só para abrir esses arquivos. O patch `0016-bb-musedata-import-without-qt.patch` troca o Qt dos dois pelos tipos do `muse::` e da biblioteca do C++, sem mudar a lógica. O Abrir lista "Arquivos MuseData" e "Arquivos BB (experimental)", na ordem e com os nomes do app. Bagpipe Music Writer, Capella e Overture viraram L4b2 a L4b4 (regra 8).
+
+**Comparado.** Com o app real 4.7.6 (`tools/leve/import-real.ps1`, novo: `MuseScore4.exe -o x.musicxml`, o `.ini` de volta com o mesmo hash), nos 7 `.SGU` dos testes do Band-in-a-Box e nos 3 MuseData de `test/md` do MuseScore: os 4 que o app abre (`chords`, `chords-root-zero`, `chords-bass-out-of-range` e `mozart-k581.md`, este com `-f`, o "abrir assim mesmo" do app, que o motor sempre faz) saem **iguais linha a linha** (`compare-musicxml.mjs --bb` e `--musedata`, referências em `tests/fixtures/bb-import/` e `musedata-import/`); os 2 que o app recusa, o motor recusa; os 4 em que o app quebra, o motor também não abre (os 2 Band-in-a-Box recusados, decisão abaixo; os 2 MuseData param com "remainder by zero" em `BeamLayout::layout2`, onde o app divide por zero, e o motor segue: `triumph` sai igual depois). `compare-engines.mjs` (no Docker) contra o motor de antes: 2120 arquivos; todos os que abriam antes desenham igual, menos os 3 de sempre (`lyrics_multiverses`, MEI `lyric-02` e `lyric-03`), iguais abertos sozinhos; cada arquivo novo carrega só a sua parte. `npm run test:leve`: 38 (um novo, `chords.SGU` baixa só a parte `bb`).
+
+**Medido.** Motor com Brotli: 1.963.175 para 1.966.237 bytes (+3,1 KB, dos dois juntos: dados estáticos e inicializadores, que o `wasm-split` não move, L4h, e o decodificador de UTF-8 do MIDI, agora de duas partes; a parte `midi` caiu de 138.688 para 138.141). Partes novas com Brotli: `bb` 10.968 bytes, `musedata` 6.925. Com `triumph`: 5,44 MB baixados, 167 MB logo depois de abrir e 148 MB depois da coleta (antes 5,435, 164 e 146). Abrir `chords.SGU`: 3,64 MB, com a parte.
+
+**Decisões.**
+- Um build para os dois importadores: o aumento do motor é dos dois juntos; cada parte tem o seu tamanho.
+- O MuseData decodifica o arquivo como o `QTextStream` (UTF-8, byte inválido vira U+FFFD) com o `MidiCharset::fromUtf8AsQt` do patch 0015, sem copiá-lo; o `wasm-split` o pôs no motor, por ser chamado por duas partes. As linhas são cortadas como o `readLine`; os números lidos como `QString::toInt` (aceita espaços em volta; o `muse::String::toInt` não aceita depois); `s[i]` além do fim lê 0, como o Qt.
+- O laço do Band-in-a-Box que tira da lista que percorre (`processPendingNotes`) roda como no `QList` do Qt 6, que tira o primeiro só andando o começo (com `std::vector` repetiria uma nota).
+- Band-in-a-Box com melodia que deixa um compasso vazio (os testes `chords-event-*-overflow`): o app quebra, dando um segmento nulo a `Factory::createRest` (o `bb_tests.cpp` diz). O motor seguiria lendo o endereço 0, que existe no WebAssembly, e "abria" uma partitura errada; o patch faz ele recusar o arquivo, o resultado do app. Consertar abriria um arquivo que o app não abre: não feito.
+- MuseData que derruba o motor: como no app; o worker não recria o motor (item novo L4k). O título de um Band-in-a-Box vem por `String::fromUtf8`, que quebra com texto que não é UTF-8: fica no L4i.
+- `import-real.ps1 -Force` passa o `-f`. Os arquivos de teste (`test/md`, `bb/tests/data`) foram copiados do volume `leve-cache` para a cópia do Windows de `.cache/leve/ms`.
+- Build no Docker como no L3n (`--memory 3g --memory-swap 6g`, `JOBS=1`, a cópia LF do repositório com os arquivos do item), duas vezes (a segunda para a recusa acima), com o vigia de memória; `compare-engines.mjs` num contêiner com o volume. O motor de áudio foi religado e saiu igual (mesmo hash).

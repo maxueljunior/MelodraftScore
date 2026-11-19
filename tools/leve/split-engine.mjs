@@ -72,6 +72,9 @@ export const PARTS = [
       /\/importexport\/midi\/internal\/(midiexport\/exportmidi|midishared\/midifile)\.cpp\.o$|\/engraving\.dir\/compat\/midi\/|\/leve_iex_midi\.dir\/|\/beatroot\.dir\//,
     functions: /^(leve::writeMidi\(|LeveMidiReader::)/,
   },
+  // Band-in-a-Box and MuseData import (item L4b)
+  { name: 'bb', objects: /\/iex_bb\.dir\// },
+  { name: 'musedata', objects: /\/iex_musedata\.dir\// },
   { name: 'lrc', objects: /\/importexport\/lyricsexport\/internal\/lrcwriter\.cpp\.o$/, functions: /^leve::writeLrc\(/ },
   {
     name: 'braille',
@@ -131,6 +134,8 @@ const PART_WORK = {
   mei: (leve) => openAndDraw(leve, join(root, 'tests/fixtures/open-formats/score-03.mei')) && writes(leve, 'mei', 1, 0),
   mnx: (leve) => openAndDraw(leve, join(root, 'tests/fixtures/canvas/triumph.mscz')) && writes(leve, 'mnx', 4, 1),
   midi: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/importexport/midi/tests/midiimport_data/human_tempo.mid')) && writes(leve, 'mid', 1, 1),
+  bb: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/importexport/bb/tests/data/chords.SGU')),
+  musedata: (leve) => openAndDraw(leve, join(cacheDir, 'ms/test/md/mozart-k581.md')),
   lrc: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/importexport/lyricsexport/tests/data/lrc_enhanced_test1.mscx')) && writes(leve, 'lrc', 1, 0),
   braille: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/braille/tests/data/testVoices_Example_11.1.1.1_MBC2015.mscx')) && writes(leve, 'brf', 0, 0),
   playback: (leve) => {

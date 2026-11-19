@@ -1,0 +1,1089 @@
+Light version: MuseScore's Band-in-a-Box and MuseData importers without Qt (item L4b), with the same logic. QList
+becomes std::vector, QString, QStringView and QStringList muse::String and muse::StringList, QByteArray
+muse::ByteArray, QFile and QFileInfo::exists muse::io::File, qAbs std::abs and foreach a range for. Where the code
+reads past the end of a QString or QStringView (s[i]), it reads 0, the string's end, as Qt's release build does;
+numbers are read as QString::toInt reads them (spaces around them allowed), and a MuseData file is decoded and cut
+into lines as QTextStream does (with the MIDI import's UTF-8 decoder, patch 0015). The Band-in-a-Box loop that
+removes from the list it runs over runs as it does over Qt 6's QList. Where the desktop app crashes on a null
+segment (a Band-in-a-Box melody that leaves a measure empty), the engine gives up on the file instead.
+
+diff --git a/src/importexport/bb/internal/bb.cpp b/src/importexport/bb/internal/bb.cpp
+index c99dba6..31c7bb2 100644
+--- a/src/importexport/bb/internal/bb.cpp
++++ b/src/importexport/bb/internal/bb.cpp
+@@ -20,10 +20,11 @@
+  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  */
+ 
++#include <algorithm>
++#include <cstdlib>
+ #include <limits>
+ 
+-#include <QFile>
+-#include <QFileInfo>
++#include "global/io/file.h"
+ 
+ #include "bb.h"
+ 
+@@ -79,13 +80,13 @@ BBTrack::~BBTrack()
+ 
+ struct MNote {
+     Event mc;
+-    QList<Tie*> ties;
++    std::vector<Tie*> ties;
+ 
+     MNote(const Event& _mc)
+         : mc(_mc)
+     {
+         for (size_t i = 0; i < mc.notes().size(); ++i) {
+-            ties.append(0);
++            ties.push_back(0);
+         }
+     }
+ };
+@@ -115,21 +116,18 @@ BBFile::~BBFile()
+ //    return false on error
+ //---------------------------------------------------------
+ 
+-bool BBFile::read(const QString& name)
++bool BBFile::read(const muse::String& name)
+ {
+     _siglist.clear();
+     _siglist.add(0, Fraction(4, 4));          // debug
+ 
+     _path = name;
+-    QFile f(name);
+-    if (!f.open(QIODevice::ReadOnly)) {
++    if (!muse::io::File::readFile(name, ba).success()) {
+         return false;
+     }
+-    ba = f.readAll();
+-    f.close();
+ 
+-    a    = (const unsigned char*)ba.data();
+-    size = ba.size();
++    a    = (const unsigned char*)ba.constData();
++    size = int(ba.size());
+ 
+     //---------------------------------------------------
+     //    read version
+@@ -155,7 +153,7 @@ bool BBFile::read(const QString& name)
+         return false;
+     }
+ 
+-    LOGD("read <%s> version 0x%02x", qPrintable(name), _version);
++    LOGD("read <%s> version 0x%02x", name.toStdString().c_str(), _version);
+ 
+     //---------------------------------------------------
+     //    read title
+@@ -272,7 +270,7 @@ bool BBFile::read(const QString& name)
+             c.extension = val;
+             c.beat      = beat * (timesigZ() / timesigN());
+             ++beat;
+-            _chords.append(c);
++            _chords.push_back(c);
+         }
+     }
+ 
+@@ -301,7 +299,7 @@ bool BBFile::read(const QString& name)
+                 bass = 0;
+             }
+             int ibeat = beat * (timesigZ() / timesigN());
+-            if (roots >= _chords.size()) {
++            if (roots >= int(_chords.size())) {
+                 LOGE() << "BB: chord root/extension count mismatch";
+                 return false;
+             }
+@@ -321,8 +319,8 @@ bool BBFile::read(const QString& name)
+ 
+     _measures = ((maxbeat + timesigZ() - 1) / timesigZ()) + 1;
+ 
+-    if (roots != _chords.size()) {
+-        LOGD("import bb: roots %d != extensions %lld", roots, _chords.size());
++    if (roots != int(_chords.size())) {
++        LOGD("import bb: roots %d != extensions %lld", roots, (long long)_chords.size());
+         return false;
+     }
+     LOGD("Measures %d", _measures);
+@@ -430,7 +428,7 @@ bool BBFile::read(const QString& name)
+             if (type == 0x90) {
+                 int channel = a[idx + 7];
+                 BBTrack* track = 0;
+-                foreach (BBTrack* t, _tracks) {
++                for (BBTrack* t : _tracks) {
+                     if (t->outChannel() == channel) {
+                         track = t;
+                         break;
+@@ -439,7 +437,7 @@ bool BBFile::read(const QString& name)
+                 if (track == 0) {
+                     track = new BBTrack(this);
+                     track->setOutChannel(channel);
+-                    _tracks.append(track);
++                    _tracks.push_back(track);
+                 }
+                 uint32_t rawTick = uint32_t(a[idx]) + (uint32_t(a[idx + 1]) << 8) + (uint32_t(a[idx + 2]) << 16)
+                                    + (uint32_t(a[idx + 3]) << 24);
+@@ -493,22 +491,22 @@ bool BBFile::read(const QString& name)
+ //   importBB
+ //---------------------------------------------------------
+ 
+-Err importBB(MasterScore* score, const QString& name)
++Err importBB(MasterScore* score, const muse::String& name)
+ {
+     BBFile bb;
+-    if (!QFileInfo::exists(name)) {
++    if (!muse::io::File::exists(name)) {
+         return engraving::Err::FileNotFound;
+     }
+     if (!bb.read(name)) {
+-        LOGD("Cannot open file <%s>", qPrintable(name));
++        LOGD("Cannot open file <%s>", name.toStdString().c_str());
+         return engraving::Err::FileOpenError;
+     }
+     score->style().set(Sid::chordsXmlFile, true);
+     score->chordList()->read(u"chords.xml");
+     *(score->sigmap()) = bb.siglist();
+ 
+-    QList<BBTrack*>* tracks = bb.tracks();
+-    int ntracks = tracks->size();
++    std::vector<BBTrack*>* tracks = bb.tracks();
++    int ntracks = int(tracks->size());
+     if (ntracks == 0) {             // no events?
+         ntracks = 1;
+     }
+@@ -537,11 +535,11 @@ Err importBB(MasterScore* score, const QString& name)
+     //  create notes
+     //---------------------------------------------------
+ 
+-    foreach (BBTrack* track, * tracks) {
++    for (BBTrack* track : *tracks) {
+         track->cleanup();
+     }
+ 
+-    if (tracks->isEmpty()) {
++    if (tracks->empty()) {
+         for (MeasureBase* mb = score->first(); mb; mb = mb->next()) {
+             if (!mb->isMeasure()) {
+                 continue;
+@@ -555,7 +553,7 @@ Err importBB(MasterScore* score, const QString& name)
+         }
+     } else {
+         int staffIdx = 0;
+-        foreach (BBTrack* track, * tracks) {
++        for (BBTrack* track : *tracks) {
+             bb.convertTrack(score, track, staffIdx++);
+         }
+     }
+@@ -567,6 +565,11 @@ Err importBB(MasterScore* score, const QString& name)
+         Measure* measure = (Measure*)mb;
+         Segment* s = measure->findSegment(SegmentType::ChordRest, measure->tick());
+         if (s == 0) {
++            // Light version: here the desktop app gives Factory::createRest the null segment and crashes (a melody
++            // that leaves a measure empty, as MuseScore's bb_tests.cpp says). WebAssembly's memory has no null
++            // page to stop it, and the engine would go on with what is at address 0: it gives up on the file.
++            LOGE() << "BB: a measure without a chord or rest, which the desktop app does not open";
++            return engraving::Err::FileCriticallyCorrupted;
+             Rest* rest = Factory::createRest(s, TDuration(DurationType::V_MEASURE));
+             rest->setTicks(measure->ticks());
+             rest->setTrack(0);
+@@ -600,7 +603,7 @@ Err importBB(MasterScore* score, const QString& name)
+         //C  Db, D,  Eb,  E, F, Gb, G,  Ab, A,  Bb, B,  C#, D#, F#  G#  A#
+         14, 9, 16, 11, 18, 13, 8, 15, 10, 17, 12, 19, 21, 23, 20, 22, 24
+     };
+-    foreach (const BBChord& c, bb.chords()) {
++    for (const BBChord& c : bb.chords()) {
+         Fraction tick = Fraction(c.beat, 4);          // c.beat  * Constants::division;
+ // LOGD("CHORD %d %d", c.beat, tick);
+         Measure* m = score->tick2measure(tick);
+@@ -687,7 +690,7 @@ Err importBB(MasterScore* score, const QString& name)
+ //   processPendingNotes
+ //---------------------------------------------------------
+ 
+-Fraction BBFile::processPendingNotes(Score* score, QList<MNote*>* notes, const Fraction& l, int track)
++Fraction BBFile::processPendingNotes(Score* score, std::vector<MNote*>* notes, const Fraction& l, int track)
+ {
+     Fraction len(l);
+     Staff* cstaff                = score->staff(track / VOICES);
+@@ -727,7 +730,17 @@ Fraction BBFile::processPendingNotes(Score* score, QList<MNote*>* notes, const F
+     chord->setTicks(d.fraction());
+     s->add(chord);
+ 
+-    for (MNote* n : *notes) {
++    // Light version: the loop below removes from the list it runs over. It runs as it does over Qt 6's QList, which
++    // removes the first element by moving the list's start (QPodArrayOps::erase) and any other by moving the rest
++    // down, while the loop goes on, place by place, up to where the list ended when it began. Kept here with the
++    // list's places (one more before them, which a removal of an element no longer in the list writes over, as
++    // QList's removeAt(-1) does) and the list's start and size in them.
++    std::vector<MNote*> places(1, nullptr);
++    places.insert(places.end(), notes->begin(), notes->end());
++    size_t first = 1;
++    size_t count = notes->size();
++    for (size_t place = 1; place < places.size(); ++place) {
++        MNote* n = places[place];
+         std::vector<Event>& nl = n->mc.notes();
+         for (size_t i = 0; i < nl.size(); ++i) {
+             const Event& mn = nl[i];
+@@ -750,7 +763,17 @@ Fraction BBFile::processPendingNotes(Score* score, QList<MNote*>* notes, const F
+             }
+         }
+         if (n->mc.duration() <= len.ticks()) {
+-            notes->removeAt(notes->indexOf(n));
++            const auto begin = places.begin() + first;
++            const size_t index = std::find(begin, begin + count, n) - begin;
++            if (index == count) {
++                // not in the list: QList's removeAt(-1) moves the whole list one place down, and its size goes down
++                std::copy(begin, begin + count, begin - 1);
++            } else if (index == 0 && count > 1) {
++                ++first;
++            } else if (index + 1 < count) {
++                std::copy(begin + index + 1, begin + count, begin + index);
++            }
++            --count;
+             continue;
+         }
+         for (size_t i = 0; i < nl.size(); ++i) {
+@@ -763,6 +786,7 @@ Fraction BBFile::processPendingNotes(Score* score, QList<MNote*>* notes, const F
+         n->mc.setOntime(n->mc.ontime() + len.ticks());
+         n->mc.setLen(n->mc.duration() - len.ticks());
+     }
++    notes->assign(places.begin() + first, places.begin() + first + count);
+     return len;
+ }
+ 
+@@ -770,7 +794,7 @@ Fraction BBFile::processPendingNotes(Score* score, QList<MNote*>* notes, const F
+ //   collectNotes
+ //---------------------------------------------------------
+ 
+-static ciEvent collectNotes(const Fraction& tick, int voice, ciEvent i, const EventList* el, QList<MNote*>* notes)
++static ciEvent collectNotes(const Fraction& tick, int voice, ciEvent i, const EventList* el, std::vector<MNote*>* notes)
+ {
+     for (; i != el->end(); ++i) {
+         const Event& e = *i;
+@@ -787,7 +811,7 @@ static ciEvent collectNotes(const Fraction& tick, int voice, ciEvent i, const Ev
+             continue;
+         }
+         MNote* n = new MNote(e);
+-        notes->append(n);
++        notes->push_back(n);
+     }
+     return i;
+ }
+@@ -804,7 +828,7 @@ void BBFile::convertTrack(Score* score, BBTrack* track, int staffIdx)
+ 
+     for (int voice = 0; voice < voices; ++voice) {
+         int tr = staffIdx * VOICES + voice;
+-        QList<MNote*> notes;
++        std::vector<MNote*> notes;
+ 
+         Fraction ctick = Fraction(0, 1);
+         ciEvent i = collectNotes(ctick, voice, el.begin(), &el, &notes);
+@@ -822,10 +846,10 @@ void BBFile::convertTrack(Score* score, BBTrack* track, int staffIdx)
+ // LOGD("ctick %d  rest %d ontick %d size %d", ctick, restLen, e.ontime(), notes.size());
+ 
+             if (restLen <= Fraction(0, 1)) {
+-                ASSERT_X(QString::asprintf("bad restlen ontime %d - ctick %d", e.ontime(), ctick.ticks()));
++                ASSERT_X(String(u"bad restlen ontime %1 - ctick %2").arg(e.ontime(), ctick.ticks()));
+             }
+ 
+-            while (!notes.isEmpty()) {
++            while (!notes.empty()) {
+                 Fraction len = processPendingNotes(score, &notes, restLen, tr);
+                 if (len.isZero()) {
+                     LOGD("processPendingNotes returns zero, restlen %d, track %d", restLen.ticks(), tr);
+@@ -883,7 +907,7 @@ void BBFile::convertTrack(Score* score, BBTrack* track, int staffIdx)
+         //
+         // process pending notes
+         //
+-        while (!notes.isEmpty()) {
++        while (!notes.empty()) {
+             Fraction len = processPendingNotes(score, &notes, Fraction(0x7fffffff, 1), tr);
+             ctick += len;
+         }
+@@ -1131,7 +1155,7 @@ void BBTrack::findChords()
+             if (nn.ontime() - jitter > ontime) {
+                 break;
+             }
+-            if (qAbs(nn.ontime() - ontime) > jitter || qAbs(nn.offtime() - offtime) > jitter) {
++            if (std::abs(nn.ontime() - ontime) > jitter || std::abs(nn.offtime() - offtime) > jitter) {
+                 continue;
+             }
+             int pitch = nn.pitch();
+diff --git a/src/importexport/bb/internal/bb.h b/src/importexport/bb/internal/bb.h
+index 23aebac..c6d42d9 100644
+--- a/src/importexport/bb/internal/bb.h
++++ b/src/importexport/bb/internal/bb.h
+@@ -23,6 +23,11 @@
+ #ifndef MU_IEX_BB_BB_H
+ #define MU_IEX_BB_BB_H
+ 
++#include <vector>
++
++#include "global/types/bytearray.h"
++#include "global/types/string.h"
++
+ #include "engraving/compat/midi/event.h"
+ #include "engraving/dom/score.h"
+ #include "engraving/dom/sig.h"
+@@ -127,23 +132,23 @@ static const BBStyle styles[] = {
+ 
+ class BBFile
+ {
+-    QString _path;
++    muse::String _path;
+     unsigned char _version;
+     char* _title;
+     int _style, _key, _bpm;
+ 
+     unsigned char _barType[MAX_BARS];
+-    QList<BBChord> _chords;
++    std::vector<BBChord> _chords;
+ 
+     int _startChorus;
+     int _endChorus;
+     int _repeats;
+     char* _styleName;
+-    QList<BBTrack*> _tracks;
++    std::vector<BBTrack*> _tracks;
+     int _measures;
+     engraving::TimeSigMap _siglist;
+ 
+-    QByteArray ba;
++    muse::ByteArray ba;
+     const unsigned char* a;
+     int size;
+     int bbDivision;
+@@ -155,17 +160,17 @@ class BBFile
+         return idx >= 0 && n >= 0 && n <= size && idx <= size - n;
+     }
+ 
+-    engraving::Fraction processPendingNotes(engraving::Score*, QList<MNote*>* notes, const engraving::Fraction&, int);
++    engraving::Fraction processPendingNotes(engraving::Score*, std::vector<MNote*>* notes, const engraving::Fraction&, int);
+ 
+ public:
+     BBFile();
+     ~BBFile();
+-    bool read(const QString&);
+-    QList<BBTrack*>* tracks() { return &_tracks; }
++    bool read(const muse::String&);
++    std::vector<BBTrack*>* tracks() { return &_tracks; }
+     int measures() const { return _measures; }
+     const char* title() const { return _title; }
+     engraving::TimeSigMap siglist() const { return _siglist; }
+-    QList<BBChord> chords() { return _chords; }
++    std::vector<BBChord> chords() { return _chords; }
+     int startChorus() const { return _startChorus; }
+     int endChorus() const { return _endChorus; }
+     int repeats() const { return _repeats; }
+diff --git a/src/importexport/bb/internal/notationbbreader.cpp b/src/importexport/bb/internal/notationbbreader.cpp
+index 20c88e2..d319f42 100644
+--- a/src/importexport/bb/internal/notationbbreader.cpp
++++ b/src/importexport/bb/internal/notationbbreader.cpp
+@@ -28,11 +28,11 @@ using namespace mu::iex::bb;
+ using namespace mu::engraving;
+ 
+ namespace mu::iex::bb {
+-extern Err importBB(MasterScore* score, const QString& name);
++extern Err importBB(MasterScore* score, const muse::String& name);
+ }
+ 
+ muse::Ret NotationBBReader::read(MasterScore* score, const muse::io::path_t& path, const Options&)
+ {
+-    Err err = importBB(score, path.toQString());
++    Err err = importBB(score, path.toString());
+     return make_ret(err, path);
+ }
+diff --git a/src/importexport/musedata/internal/musedata.cpp b/src/importexport/musedata/internal/musedata.cpp
+index 57c6cd2..9eda1b8 100644
+--- a/src/importexport/musedata/internal/musedata.cpp
++++ b/src/importexport/musedata/internal/musedata.cpp
+@@ -22,7 +22,7 @@
+ 
+ #include "musedata.h"
+ 
+-#include <QFile>
++#include "global/io/file.h"
+ 
+ #include "engraving/dom/articulation.h"
+ #include "engraving/dom/barline.h"
+@@ -49,17 +49,81 @@
+ 
+ using namespace mu::iex::musedata;
+ using namespace mu::engraving;
++using muse::String;
++using muse::StringList;
++
++namespace mu::iex::midi::MidiCharset {
++//! Light version: the MIDI import's UTF-8 decoder, which decodes as Qt does (patch 0015).
++muse::String fromUtf8AsQt(const char* text, size_t size, bool dropByteOrderMark);
++}
++
++namespace {
++//! Light version: Qt's s[i] past the last character of a QString reads its end, 0; here 0 for any place past the end.
++char16_t charAt(const String& s, size_t i)
++{
++    return i < s.size() ? s.at(i).unicode() : 0;
++}
++
++//! QChar::toLatin1: 0 for a character above U+00FF.
++char latin1At(const String& s, size_t i)
++{
++    const char16_t c = charAt(s, i);
++    return c < 0x100 ? char(c) : 0;
++}
++
++bool isDigitAt(const String& s, size_t i)
++{
++    return muse::Char::isDigit(charAt(s, i));
++}
++
++//! QString::toInt: spaces around the number are allowed (QChar::isSpace), then a sign and decimal digits; 0 when the
++//! text is not a number, or one out of the range of an int. muse::String::toInt (strtol) takes no spaces after it.
++int toIntAsQt(const String& s)
++{
++    size_t begin = 0;
++    size_t end = s.size();
++    while (begin < end && muse::Char::isSpace(s.at(begin).unicode())) {
++        ++begin;
++    }
++    while (end > begin && muse::Char::isSpace(s.at(end - 1).unicode())) {
++        --end;
++    }
++    bool negative = false;
++    if (begin < end && (s.at(begin) == u'+' || s.at(begin) == u'-')) {
++        negative = s.at(begin) == u'-';
++        ++begin;
++    }
++    if (begin == end) {
++        return 0;
++    }
++    long long value = 0;
++    for (size_t i = begin; i < end; ++i) {
++        const char16_t c = s.at(i).unicode();
++        if (c < u'0' || c > u'9') {
++            return 0;
++        }
++        value = value * 10 + (c - u'0');
++        if (value > 2147483648LL) {
++            return 0;
++        }
++    }
++    if (negative) {
++        value = -value;
++    }
++    return (value > 2147483647LL || value < -2147483648LL) ? 0 : int(value);
++}
++}
+ 
+ //---------------------------------------------------------
+ //   musicalAttribute
+ //---------------------------------------------------------
+ 
+-void MuseData::musicalAttribute(QStringView s, Part* part)
++void MuseData::musicalAttribute(const String& s, Part* part)
+ {
+-    QList<QStringView> al = s.mid(2).split(u' ', Qt::SkipEmptyParts);
+-    foreach (QStringView item, al) {
++    StringList al = s.mid(2).split(u' ', muse::SkipEmptyParts);
++    for (const String& item : al) {
+         if (item.startsWith(u"K:")) {
+-            Key key = Key(item.mid(2).toInt());
++            Key key = Key(toIntAsQt(item.mid(2)));
+             KeySigEvent ke;
+             Interval v = part->instrument(curTick)->transpose();
+             ke.setConcertKey(key);
+@@ -71,15 +135,15 @@ void MuseData::musicalAttribute(QStringView s, Part* part)
+                 staff->setKey(curTick, ke);
+             }
+         } else if (item.startsWith(u"Q:")) {
+-            _division = item.mid(2).toInt();
++            _division = toIntAsQt(item.mid(2));
+         } else if (item.startsWith(u"T:")) {
+-            QList<QStringView> tl = item.mid(2).split(u'/');
++            StringList tl = item.mid(2).split(u'/');
+             if (tl.size() != 2) {
+                 LOGD() << "bad time sig: " << item;
+                 continue;
+             }
+-            int z = tl[0].toInt();
+-            int n = tl[1].toInt();
++            int z = toIntAsQt(tl[0]);
++            int n = toIntAsQt(tl[1]);
+             if ((z > 0) && (n > 0)) {
+                 Measure* mes = score->tick2measure(curTick);
+                 Segment* seg = mes->getSegment(SegmentType::TimeSig, curTick);
+@@ -90,15 +154,15 @@ void MuseData::musicalAttribute(QStringView s, Part* part)
+                 seg->add(ts);
+             }
+         } else if (item.startsWith(u"X:")) {
+-        } else if (item[0] == 'C') {
++        } else if (charAt(item, 0) == 'C') {
+             int staffIdx = 1;
+             int col = 2;
+-            if (item[1].isDigit()) {
+-                staffIdx = item.mid(1, 1).toInt();
++            if (isDigitAt(item, 1)) {
++                staffIdx = toIntAsQt(item.mid(1, 1));
+                 col = 3;
+             }
+             staffIdx -= 1;
+-            int clefCode = item.mid(col).toInt();
++            int clefCode = toIntAsQt(item.mid(col));
+             ClefType clefType = ClefType::G;
+             switch (clefCode) {
+             // G clef
+@@ -165,28 +229,28 @@ void MuseData::musicalAttribute(QStringView s, Part* part)
+ //   readChord
+ //---------------------------------------------------------
+ 
+-void MuseData::readChord(Part*, QStringView s)
++void MuseData::readChord(Part*, const String& s)
+ {
+     //                       a  b   c  d  e  f  g
+     static int table[7]  = { 9, 11, 0, 2, 4, 5, 7 };
+ 
+-    int step  = s[1].toLatin1() - 'A';
++    int step  = latin1At(s, 1) - 'A';
+     int alter = 0;
+     int octave = 0;
+     for (int i = 2; i < 4; ++i) {
+-        if (s[i] == '#') {
++        if (charAt(s, i) == '#') {
+             alter += 1;
+-        } else if (s[i] == 'f') {
++        } else if (charAt(s, i) == 'f') {
+             alter -= 1;
+-        } else if (s[i].isDigit()) {
+-            octave = s.mid(i, 1).toInt();
++        } else if (isDigitAt(s, i)) {
++            octave = toIntAsQt(s.mid(i, 1));
+             break;
+         }
+     }
+     int staffIdx = 0;
+     if (s.size() >= 24) {
+-        if (s[23].isDigit()) {
+-            staffIdx = s.mid(23, 1).toInt() - 1;
++        if (isDigitAt(s, 23)) {
++            staffIdx = toIntAsQt(s.mid(23, 1)) - 1;
+         }
+     }
+     int pitch = clampPitch(table[step] + alter + (octave + 1) * 12);
+@@ -238,37 +302,37 @@ void MuseData::closeSlur(int idx, const Fraction& tick, Staff* staff, int voc, e
+ //   readNote
+ //---------------------------------------------------------
+ 
+-void MuseData::readNote(Part* part, QStringView s)
++void MuseData::readNote(Part* part, const String& s)
+ {
+     //                       a  b   c  d  e  f  g
+     static int table[7]  = { 9, 11, 0, 2, 4, 5, 7 };
+ 
+-    int step  = s[0].toLatin1() - 'A';
++    int step  = latin1At(s, 0) - 'A';
+     int alter = 0;
+     int octave = 0;
+     for (int i = 1; i < 3; ++i) {
+-        if (s[i] == '#') {
++        if (charAt(s, i) == '#') {
+             alter += 1;
+-        } else if (s[i] == 'f') {
++        } else if (charAt(s, i) == 'f') {
+             alter -= 1;
+-        } else if (s[i].isDigit()) {
+-            octave = s.mid(i, 1).toInt();
++        } else if (isDigitAt(s, i)) {
++            octave = toIntAsQt(s.mid(i, 1));
+             break;
+         }
+     }
+     DirectionV dir = DirectionV::AUTO;
+     if (s.size() >= 23) {
+-        if (s[22] == 'u') {
++        if (charAt(s, 22) == 'u') {
+             dir = DirectionV::UP;
+-        } else if (s[22] == 'd') {
++        } else if (charAt(s, 22) == 'd') {
+             dir = DirectionV::DOWN;
+         }
+     }
+ 
+     int staffIdx = 0;
+     if (s.size() >= 24) {
+-        if (s[23].isDigit()) {
+-            staffIdx = s.mid(23, 1).toInt() - 1;
++        if (isDigitAt(s, 23)) {
++            staffIdx = toIntAsQt(s.mid(23, 1)) - 1;
+         }
+     }
+     Staff* staff = part->staff(staffIdx);
+@@ -281,7 +345,7 @@ void MuseData::readNote(Part* part, QStringView s)
+     if (pitch > 127) {
+         pitch = 127;
+     }
+-    Fraction ticks = Fraction::fromTicks((s.mid(5, 3).toInt() * Constants::DIVISION + _division / 2) / _division);
++    Fraction ticks = Fraction::fromTicks((toIntAsQt(s.mid(5, 3)) * Constants::DIVISION + _division / 2) / _division);
+     Fraction tick  = curTick;
+     curTick  += ticks;
+ 
+@@ -289,12 +353,12 @@ void MuseData::readNote(Part* part, QStringView s)
+     if (s.size() >= 22) {
+         int a = 1;
+         int b = 1;
+-        if (s[19] != ' ') {
+-            a = s[19].toLatin1() - '0';
+-            if (a == 3 && s[20] != ':') {
++        if (charAt(s, 19) != ' ') {
++            a = latin1At(s, 19) - '0';
++            if (a == 3 && charAt(s, 20) != ':') {
+                 b = 2;
+             } else {
+-                b = s[21].toLatin1() - '0';
++                b = latin1At(s, 21) - '0';
+             }
+         }
+         if (a == 3 && b == 2) {           // triplet
+@@ -349,79 +413,82 @@ void MuseData::readNote(Part* part, QStringView s)
+     note->setTrack(gstaff * VOICES + voice);
+     chord->add(note);
+ 
+-    QString dynamics;
+-    QStringView an = s.mid(31, 11);
+-    for (int i = 0; i < an.size(); ++i) {
+-        if (an[i] == '(') {
++    String dynamics;
++    // Light version: an is a view of the line in Qt (QStringView), and an[i + 1] past its end reads the line's
++    // next character: here the line's characters from column 32.
++    const size_t anStart = 31;
++    const String an = s.mid(anStart, 11);
++    for (int i = 0; i < int(an.size()); ++i) {
++        if (an.at(i) == u'(') {
+             openSlur(0, tick, staff, voice, chord);
+-        } else if (an[i] == ')') {
++        } else if (an.at(i) == u')') {
+             closeSlur(0, tick, staff, voice, chord);
+-        } else if (an[i] == '[') {
++        } else if (an.at(i) == u'[') {
+             openSlur(1, tick, staff, voice, chord);
+-        } else if (an[i] == ']') {
++        } else if (an.at(i) == u']') {
+             closeSlur(1, tick, staff, voice, chord);
+-        } else if (an[i] == '{') {
++        } else if (an.at(i) == u'{') {
+             openSlur(2, tick, staff, voice, chord);
+-        } else if (an[i] == '}') {
++        } else if (an.at(i) == u'}') {
+             closeSlur(2, tick, staff, voice, chord);
+-        } else if (an[i] == 'z') {
++        } else if (an.at(i) == u'z') {
+             openSlur(3, tick, staff, voice, chord);
+-        } else if (an[i] == 'x') {
++        } else if (an.at(i) == u'x') {
+             closeSlur(3, tick, staff, voice, chord);
+-        } else if (an[i] == '.') {
++        } else if (an.at(i) == u'.') {
+             Articulation* atr = Factory::createArticulation(chord);
+             atr->setSymId(SymId::articStaccatoAbove);
+             chord->add(atr);
+-        } else if (an[i] == '_') {
++        } else if (an.at(i) == u'_') {
+             Articulation* atr = Factory::createArticulation(chord);
+             atr->setSymId(SymId::articTenutoAbove);
+             chord->add(atr);
+-        } else if (an[i] == 'v') {
++        } else if (an.at(i) == u'v') {
+             Articulation* atr = Factory::createArticulation(chord);
+             atr->setSymId(SymId::stringsUpBow);
+             chord->add(atr);
+-        } else if (an[i] == 'n') {
++        } else if (an.at(i) == u'n') {
+             Articulation* atr = Factory::createArticulation(chord);
+             atr->setSymId(SymId::stringsDownBow);
+             chord->add(atr);
+-        } else if (an[i] == 't') {
++        } else if (an.at(i) == u't') {
+             Articulation* atr = Factory::createArticulation(chord);
+             atr->setSymId(SymId::ornamentTrill);
+             chord->add(atr);
+-        } else if (an[i] == 'F') {
++        } else if (an.at(i) == u'F') {
+             Articulation* atr = Factory::createArticulation(chord);
+             atr->setUp(true);
+             atr->setSymId(SymId::fermataAbove);
+             chord->add(atr);
+-        } else if (an[i] == 'E') {
++        } else if (an.at(i) == u'E') {
+             Articulation* atr = Factory::createArticulation(chord);
+             atr->setUp(false);
+             atr->setSymId(SymId::fermataBelow);
+             chord->add(atr);
+-        } else if (an[i] == 'O') {
++        } else if (an.at(i) == u'O') {
+             // Articulation* atr = new Articulation(score);
+             // atr->setArticulationType(ArticulationType::Downbow);
+             // chord->add(atr);
+-            LOGD("%06d: open string '%c' not implemented", tick.ticks(), an[i].toLatin1());
+-        } else if (an[i] == '&') {
++            LOGD("%06d: open string '%c' not implemented", tick.ticks(), latin1At(an, i));
++        } else if (an.at(i) == u'&') {
+             // skip editorial level
+-            if (i <= an.size() && an[i + 1].isDigit()) {
++            if (i <= int(an.size()) && isDigitAt(s, anStart + i + 1)) {
+                 ++i;
+             }
+-        } else if (an[i] == 'p') {
+-            dynamics += "p";
+-        } else if (an[i] == 'm') {
+-            dynamics += "m";
+-        } else if (an[i] == 'f') {
+-            dynamics += "f";
+-        } else if (an[i] == '-') {        // tie
+-        } else if (an[i] == '*') {        // start tuplet
+-        } else if (an[i] == '!') {        // stop tuplet
+-        } else if (an[i] == '+') {        // cautionary accidental
+-        } else if (an[i] == 'X') {        // ???
+-        } else if (an[i] == ' ') {
++        } else if (an.at(i) == u'p') {
++            dynamics += u"p";
++        } else if (an.at(i) == u'm') {
++            dynamics += u"m";
++        } else if (an.at(i) == u'f') {
++            dynamics += u"f";
++        } else if (an.at(i) == u'-') {        // tie
++        } else if (an.at(i) == u'*') {        // start tuplet
++        } else if (an.at(i) == u'!') {        // stop tuplet
++        } else if (an.at(i) == u'+') {        // cautionary accidental
++        } else if (an.at(i) == u'X') {        // ???
++        } else if (an.at(i) == u' ') {
+         } else {
+-            LOGD("%06d: notation '%c' not implemented", tick.ticks(), an[i].toLatin1());
++            LOGD("%06d: notation '%c' not implemented", tick.ticks(), latin1At(an, i));
+         }
+     }
+     if (!dynamics.isEmpty()) {
+@@ -432,11 +499,11 @@ void MuseData::readNote(Part* part, QStringView s)
+         seg->add(dyn);
+     }
+ 
+-    QStringView txt = s.mid(43, 36);
++    String txt = s.mid(43, 36);
+     if (!txt.isEmpty()) {
+-        QList<QStringView> sl = txt.split(u'|');
++        StringList sl = txt.split(u'|');
+         int no = 0;
+-        for (const QStringView w : sl) {
++        for (const String& w : sl) {
+             Lyrics* l = Factory::createLyrics(chord);
+             l->setPlainText(diacritical(w));
+             l->setVerse(no++);
+@@ -451,7 +518,7 @@ void MuseData::readNote(Part* part, QStringView s)
+ // TODO: not complete
+ //---------------------------------------------------------
+ 
+-QString MuseData::diacritical(QStringView s)
++String MuseData::diacritical(const String& s)
+ {
+     struct TAB {
+         const char* a;
+@@ -469,9 +536,9 @@ QString MuseData::diacritical(QStringView s)
+         { "\\u3", "ü" },
+     };
+ 
+-    QString result = s.toString();
++    String result = s;
+     for (unsigned int i = 0; i < sizeof(tab) / sizeof(*tab); ++i) {
+-        result = result.replace(tab[i].a, QString::fromUtf8(tab[i].b));
++        result = result.replace(String::fromUtf8(tab[i].a), String::fromUtf8(tab[i].b));
+     }
+     return result;
+ }
+@@ -480,17 +547,17 @@ QString MuseData::diacritical(QStringView s)
+ //   readRest
+ //---------------------------------------------------------
+ 
+-void MuseData::readRest(Part* part, QStringView s)
++void MuseData::readRest(Part* part, const String& s)
+ {
+-    Fraction ticks = Fraction::fromTicks((s.mid(5, 3).toInt() * Constants::DIVISION + _division / 2) / _division);
++    Fraction ticks = Fraction::fromTicks((toIntAsQt(s.mid(5, 3)) * Constants::DIVISION + _division / 2) / _division);
+ 
+     Fraction tick  = curTick;
+     curTick  += ticks;
+ 
+     int staffIdx = 0;
+     if (s.size() >= 24) {
+-        if (s[23].isDigit()) {
+-            staffIdx = s.mid(23, 1).toInt() - 1;
++        if (isDigitAt(s, 23)) {
++            staffIdx = toIntAsQt(s.mid(23, 1)) - 1;
+         }
+     }
+     Staff* staff = part->staff(staffIdx);
+@@ -524,10 +591,10 @@ void MuseData::readRest(Part* part, QStringView s)
+ //   readBackup
+ //---------------------------------------------------------
+ 
+-void MuseData::readBackup(QStringView s)
++void MuseData::readBackup(const String& s)
+ {
+-    Fraction ticks = Fraction::fromTicks((s.mid(5, 3).toInt() * Constants::DIVISION + _division / 2) / _division);
+-    if (s[0] == 'b') {
++    Fraction ticks = Fraction::fromTicks((toIntAsQt(s.mid(5, 3)) * Constants::DIVISION + _division / 2) / _division);
++    if (charAt(s, 0) == 'b') {
+         curTick -= ticks;
+     } else {
+         curTick += ticks;
+@@ -570,17 +637,17 @@ Measure* MuseData::createMeasure()
+ //   readPart
+ //---------------------------------------------------------
+ 
+-void MuseData::readPart(const QStringList& sl, Part* part)
++void MuseData::readPart(const StringList& sl, Part* part)
+ {
+     int line = 10;
+-    QString s;
+-    for (; line < sl.size(); ++line) {
++    String s;
++    for (; line < int(sl.size()); ++line) {
+         s = sl[line];
+-        if (!s.isEmpty() && s[0] == '$') {
++        if (!s.isEmpty() && s.at(0) == u'$') {
+             break;
+         }
+     }
+-    if (line >= sl.size()) {
++    if (line >= int(sl.size())) {
+         LOGD(" $ not found in part");
+         return;
+     }
+@@ -591,10 +658,10 @@ void MuseData::readPart(const QStringList& sl, Part* part)
+     slur[3] = 0;
+     measure = 0;
+     measure = createMeasure();
+-    for (; line < sl.size(); ++line) {
++    for (; line < int(sl.size()); ++line) {
+         s = sl[line];
+ // LOGD("%6d: <%s>", curTick.ticks(), qPrintable(s));
+-        char c = s[0].toLatin1();
++        char c = latin1At(s, 0);
+         switch (c) {
+         case 'A':
+         case 'B':
+@@ -632,7 +699,7 @@ void MuseData::readPart(const QStringList& sl, Part* part)
+             musicalAttribute(s, part);
+             break;
+         default:
+-            LOGD("unknown record <%s>", qPrintable(s));
++            LOGD("unknown record <%s>", s.toStdString().c_str());
+             break;
+         }
+     }
+@@ -642,12 +709,12 @@ void MuseData::readPart(const QStringList& sl, Part* part)
+ //   countStaves
+ //---------------------------------------------------------
+ 
+-int MuseData::countStaves(const QStringList& sl)
++int MuseData::countStaves(const StringList& sl)
+ {
+     int staves = 1;
+-    for (int i = 10; i < sl.size(); ++i) {
+-        QStringView s { sl[i] };
+-        char c = s[0].toLatin1();
++    for (int i = 10; i < int(sl.size()); ++i) {
++        const String& s = sl[i];
++        char c = latin1At(s, 0);
+         switch (c) {
+         case 'A':
+         case 'B':
+@@ -660,8 +727,8 @@ int MuseData::countStaves(const QStringList& sl)
+         {
+             int staffIdx = 1;
+             if (s.size() >= 24) {
+-                if (s[23].isDigit()) {
+-                    staffIdx = s.mid(23, 1).toInt();
++                if (isDigitAt(s, 23)) {
++                    staffIdx = toIntAsQt(s.mid(23, 1));
+                 }
+             }
+             if (staffIdx > staves) {
+@@ -679,39 +746,54 @@ int MuseData::countStaves(const QStringList& sl)
+ //    return false on error
+ //---------------------------------------------------------
+ 
+-bool MuseData::read(const QString& name)
++bool MuseData::read(const String& name)
+ {
+-    QFile fp(name);
+-    if (!fp.open(QIODevice::ReadOnly)) {
+-        LOGD("Cannot open file <%s>", qPrintable(name));
++    // Light version: the file is read whole and decoded as QTextStream decodes it (UTF-8, an invalid byte as
++    // U+FFFD, a byte order mark at the start dropped), then cut into lines as QTextStream::readLine does: at each
++    // "\n", with a "\r" before it dropped too; text after the last "\n" is one more line.
++    muse::ByteArray data;
++    if (!muse::io::File::readFile(name, data).success()) {
++        LOGD("Cannot open file <%s>", name.toStdString().c_str());
+         return false;
+     }
+-    QTextStream ts(&fp);
+-    QStringList part;
++    const String text = mu::iex::midi::MidiCharset::fromUtf8AsQt(data.constChar(), data.size(), true);
++    size_t lineStart = 0;
++    StringList part;
+     bool commentMode = false;
+     for (;;) {
+-        QString s(ts.readLine());
+-        if (s.isNull()) {
++        if (lineStart >= text.size()) {
+             break;
+         }
++        const size_t lineEnd = text.indexOf(u'\n', lineStart);
++        String s;
++        if (lineEnd == muse::nidx) {
++            s = text.mid(lineStart);
++            lineStart = text.size();
++        } else {
++            s = text.mid(lineStart, lineEnd - lineStart);
++            lineStart = lineEnd + 1;
++            if (!s.isEmpty() && s.at(s.size() - 1) == u'\r') {
++                s.chop(1);
++            }
++        }
+         if (s.isEmpty()) {
+             if (!commentMode) {
+-                part.append(QString(""));
++                part.push_back(String(u""));
+             }
+             continue;
+         }
+-        if (s[0] == '&') {
++        if (s.at(0) == u'&') {
+             commentMode = !commentMode;
+             continue;
+         }
+         if (commentMode) {
+             continue;
+         }
+-        if (s[0] == '@') {
++        if (s.at(0) == u'@') {
+             continue;
+         }
+-        if (s[0] == '/') {
+-            parts.append(part);
++        if (s.at(0) == u'/') {
++            parts.push_back(part);
+ 
+             Part* mpart = new Part(score);
+             int staves  = countStaves(part);
+@@ -731,13 +813,12 @@ bool MuseData::read(const QString& name)
+             part.clear();
+             continue;
+         }
+-        if (s[0] == 'a') {
++        if (s.at(0) == u'a') {
+             part.back().append(s.mid(1));
+             continue;
+         }
+-        part.append(s);
++        part.push_back(s);
+     }
+-    fp.close();
+     return true;
+ }
+ 
+@@ -747,7 +828,7 @@ bool MuseData::read(const QString& name)
+ 
+ void MuseData::convert()
+ {
+-    for (int pn = 0; pn < parts.size(); ++pn) {
++    for (int pn = 0; pn < int(parts.size()); ++pn) {
+         Part* part = (score->parts())[pn];
+         readPart(parts[pn], part);
+     }
+diff --git a/src/importexport/musedata/internal/musedata.h b/src/importexport/musedata/internal/musedata.h
+index b3b1437..05a2448 100644
+--- a/src/importexport/musedata/internal/musedata.h
++++ b/src/importexport/musedata/internal/musedata.h
+@@ -23,6 +23,10 @@
+ #ifndef __MUSEDATA_H__
+ #define __MUSEDATA_H__
+ 
++#include <vector>
++
++#include "global/types/string.h"
++
+ #include "engraving/types/fraction.h"
+ 
+ namespace mu::engraving {
+@@ -45,7 +49,7 @@ class MuseData
+ {
+     int _division;
+     engraving::Fraction curTick;
+-    QList<QStringList> parts;
++    std::vector<muse::StringList> parts;
+     engraving::Score* score;
+     engraving::ChordRest* chordRest;
+     int ntuplet;
+@@ -53,21 +57,21 @@ class MuseData
+     int voice;
+     engraving::Slur* slur[4];
+ 
+-    void musicalAttribute(QStringView s, engraving::Part*);
+-    void readPart(const QStringList& sl, engraving::Part*);
+-    void readNote(engraving::Part*, QStringView s);
+-    void readChord(engraving::Part*, QStringView s);
+-    void readRest(engraving::Part*, QStringView s);
+-    void readBackup(QStringView s);
++    void musicalAttribute(const muse::String& s, engraving::Part*);
++    void readPart(const muse::StringList& sl, engraving::Part*);
++    void readNote(engraving::Part*, const muse::String& s);
++    void readChord(engraving::Part*, const muse::String& s);
++    void readRest(engraving::Part*, const muse::String& s);
++    void readBackup(const muse::String& s);
+     engraving::Measure* createMeasure();
+-    int countStaves(const QStringList& sl);
++    int countStaves(const muse::StringList& sl);
+     void openSlur(int idx, const engraving::Fraction& tick, engraving::Staff* staff, int voice, mu::engraving::EngravingItem* startChord);
+     void closeSlur(int idx, const engraving::Fraction& tick, engraving::Staff* staff, int voice, engraving::EngravingItem* endChord);
+-    QString diacritical(QStringView);
++    muse::String diacritical(const muse::String&);
+ 
+ public:
+     MuseData(engraving::Score* s) { score = s; }
+-    bool read(const QString&);
++    bool read(const muse::String&);
+     void convert();
+ };
+ } // namespace Ms
+diff --git a/src/importexport/musedata/internal/musedatareader.cpp b/src/importexport/musedata/internal/musedatareader.cpp
+index de9063f..9ee855d 100644
+--- a/src/importexport/musedata/internal/musedatareader.cpp
++++ b/src/importexport/musedata/internal/musedatareader.cpp
+@@ -20,12 +20,12 @@
+  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  */
+ 
+-#include <QFileInfo>
+-
+ #include "musedatareader.h"
+ 
+ #include "musedata.h"
+ 
++#include "global/io/file.h"
++
+ #include "engraving/dom/masterscore.h"
+ #include "engraving/engravingerrors.h"
+ 
+@@ -34,12 +34,12 @@ using namespace mu::engraving;
+ 
+ muse::Ret MuseDataReader::read(MasterScore* score, const muse::io::path_t& path, const Options&)
+ {
+-    if (!QFileInfo::exists(path.toQString())) {
++    if (!muse::io::File::exists(path)) {
+         return make_ret(Err::FileNotFound, path);
+     }
+ 
+     MuseData md(score);
+-    if (!md.read(path.toQString())) {
++    if (!md.read(path.toString())) {
+         return make_ret(Err::FileUnknownError, path);
+     }
+ 

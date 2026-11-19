@@ -140,6 +140,13 @@ target_include_directories(leve_iex_midi PRIVATE
 add_subdirectory(${IEX}/midi/thirdparty/beatroot beatroot)
 target_link_libraries(leve_iex_midi PRIVATE engraving beatroot)
 
+# Band-in-a-Box and MuseData import (item L4b): MuseScore's importers as upstream modules, with Qt's types swapped
+# for muse:: and std types (patch 0016). MuseData decodes its file with the MIDI import's UTF-8 decoder, which
+# decodes as Qt does.
+add_subdirectory(${IEX}/bb bb)
+add_subdirectory(${IEX}/musedata musedata)
+target_link_libraries(iex_musedata PRIVATE leve_iex_midi)
+
 # Fonts: FreeType and HarfBuzz, the libraries Qt measures text with in the desktop app (levefontprovider.cpp).
 add_subdirectory(${MU_ROOT}/src/framework/draw/thirdparty/freetype freetype)
 add_subdirectory(${HARFBUZZ_SRC} harfbuzz)
@@ -224,6 +231,8 @@ target_link_libraries(leve_engine
     leve_iex_mei
     leve_iex_mnx
     leve_iex_midi
+    iex_bb
+    iex_musedata
     freetype
     harfbuzz
 )
