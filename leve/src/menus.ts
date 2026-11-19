@@ -1,11 +1,14 @@
 // Menus: the menu bar and the pop-up menus (and their submenus), with the ARIA menu roles and the keyboard of a
 // desktop program: Alt reaches the bar, arrows move, Enter or Space runs, Right and Left go in and out of
 // submenus, Esc closes, and the underlined letter runs its item. Titles use MuseScore's & before that letter.
+// A submenu with no room beside its menu (a phone) opens in the menu's place, with a row at the top to go back.
 
 export interface MenuItem {
   /** The title, with & before the letter that runs it from the keyboard. */
   label: string;
   shortcut?: string;
+  /** Said about the shortcut (one the browser keeps for itself here): its tooltip, and read with the item. */
+  shortcutNote?: string;
   /** Shown but not runnable; `hint` says why. */
   disabled?: boolean;
   hint?: string;
@@ -21,6 +24,12 @@ export type MenuNode = MenuItem | 'sep';
 let tell: (text: string) => void = () => {};
 export function onDisabledItem(callback: (text: string) => void): void {
   tell = callback;
+}
+
+/** The name of the row that goes back from a submenu opened in its menu's place. */
+let backText = 'Back';
+export function setBackText(text: string): void {
+  backText = text;
 }
 
 /** A title split at its keyboard letter: "&&" is a plain "&", and the first other "&" marks the next letter. */
@@ -94,6 +103,8 @@ class Popup {
   private hoverTimer = 0;
   child: Popup | null = null;
   anchorIndex = -1;
+  /** Opened in the parent's place, with a back row first (drillIn). */
+  drilled = false;
   readonly owner: Owner;
   readonly parent: Popup | null;
 
@@ -125,6 +136,10 @@ class Popup {
       const key = document.createElement('span');
       key.className = 'k';
       if (node.shortcut) key.textContent = node.shortcut;
+      if (node.shortcut && node.shortcutNote) {
+        key.classList.add('kept');
+        key.title = node.shortcutNote;
+      }
       const arrow = document.createElement('span');
       if (node.sub) {
         arrow.append(icon('chevr'));
@@ -132,24 +147,13 @@ class Popup {
         button.setAttribute('aria-expanded', 'false');
       }
       button.append(check, text, key, arrow);
+      const description = [node.disabled ? node.hint : undefined, node.shortcut ? node.shortcutNote : undefined].filter(Boolean).join(' ');
       if (node.disabled) {
         button.setAttribute('aria-disabled', 'true');
-        if (node.hint) {
-          button.title = node.hint;
-          button.setAttribute('aria-description', node.hint);
-        }
+        if (node.hint) button.title = node.hint;
       }
-      const index = this.items.length;
-      button.addEventListener('click', () => this.activate(index));
-      button.addEventListener('pointerenter', (event) => {
-        if (event.pointerType !== 'mouse') return;
-        button.focus();
-        clearTimeout(this.hoverTimer);
-        this.hoverTimer = window.setTimeout(() => {
-          if (this.nodes[index].sub && !this.nodes[index].disabled) this.openChild(index, false);
-          else this.closeChild();
-        }, 180);
-      });
+      if (description) button.setAttribute('aria-description', description);
+      this.listen(button);
       this.items.push(button);
       this.nodes.push(node);
       this.el.append(button);
@@ -158,6 +162,69 @@ class Popup {
     // Inside the modal dialog its button is in (File > Parts' row menus), which keeps the rest of the page inert
     (owner.anchor.closest('dialog[open]') ?? parent?.el.parentElement ?? document.body).append(this.el);
     open.push(this);
+  }
+
+  /** Click and mouse hover on an item; its place is looked up then, since a back row can come before it. */
+  private listen(button: HTMLButtonElement): void {
+    button.addEventListener('click', () => this.activate(this.items.indexOf(button)));
+    button.addEventListener('pointerenter', (event) => {
+      if (event.pointerType !== 'mouse') return;
+      button.focus();
+      clearTimeout(this.hoverTimer);
+      this.hoverTimer = window.setTimeout(() => {
+        const index = this.items.indexOf(button);
+        if (this.nodes[index]?.sub && !this.nodes[index].disabled) this.openChild(index, false);
+        else this.closeChild();
+      }, 180);
+    });
+  }
+
+  /** Whether this submenu fits beside its parent menu, on either side, inside the window. */
+  fitsBeside(): boolean {
+    const p = this.parent!.el.getBoundingClientRect();
+    const w = this.el.offsetWidth;
+    const vw = document.documentElement.clientWidth;
+    return p.right - 2 + w <= vw - 8 || p.left - w + 2 >= 8;
+  }
+
+  /** Opens this submenu in its parent's place (no room beside it): the parent hides, and a first row, with the
+   *  submenu's own title, goes back to it, as Left and Esc do. */
+  drillIn(title: string): void {
+    const parent = this.parent!;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'mi back';
+    button.tabIndex = -1;
+    button.setAttribute('role', 'menuitem');
+    button.setAttribute('aria-label', `${backText}: ${plainLabel(parent.el.getAttribute('aria-label') ?? '')}`);
+    const arrow = document.createElement('span');
+    arrow.append(icon('chevl'));
+    const text = document.createElement('span');
+    text.textContent = plainLabel(title);
+    button.append(arrow, text);
+    const hr = document.createElement('hr');
+    hr.setAttribute('role', 'separator');
+    this.el.prepend(button, hr);
+    this.items.unshift(button);
+    this.nodes.unshift({ label: '', run: () => this.back() });
+    this.listen(button);
+    this.drilled = true;
+    const p = parent.el.getBoundingClientRect();
+    this.el.classList.add('drill');
+    this.el.style.minWidth = `${p.width}px`;
+    parent.el.style.visibility = 'hidden';
+    const vw = document.documentElement.clientWidth;
+    const vh = window.innerHeight;
+    this.el.style.left = `${Math.max(8, Math.min(p.left, vw - this.el.offsetWidth - 8))}px`;
+    this.el.style.top = `${Math.max(8, Math.min(p.top, vh - this.el.offsetHeight - 8))}px`;
+  }
+
+  /** Closes this submenu and puts focus on the item that opened it. */
+  private back(): void {
+    const parent = this.parent!;
+    const at = this.anchorIndex;
+    parent.closeChild();
+    parent.focusItem(at);
   }
 
   /** Places the menu under `anchor` (a menu bar button), or beside it (an item of the parent menu), inside the window. */
@@ -173,7 +240,6 @@ class Popup {
       const p = this.parent!.el.getBoundingClientRect();
       x = p.right - 2;
       if (x + w > vw - 8) x = p.left - w + 2;
-      if (x < 8) x = Math.min(vw - w - 8, p.left + 24);
       y = a.top - 5;
     } else {
       x = a.left;
@@ -201,6 +267,7 @@ class Popup {
 
   private activate(index: number): void {
     const node = this.nodes[index];
+    if (!node) return;
     if (node.disabled) {
       tell(node.hint ? `${plainLabel(node.label)}: ${node.hint}` : plainLabel(node.label));
       return;
@@ -209,13 +276,17 @@ class Popup {
       this.openChild(index, true);
       return;
     }
+    if (this.drilled && index === 0) {
+      this.back();
+      return;
+    }
     closeMenus(true);
     node.run?.();
   }
 
   private openChild(index: number, focusFirst: boolean): void {
     if (this.child && this.child.anchorIndex === index) {
-      if (focusFirst) this.child.focusItem(0);
+      if (focusFirst) this.child.focusItem(this.child.drilled ? 1 : 0);
       return;
     }
     this.closeChild();
@@ -224,13 +295,15 @@ class Popup {
     child.anchorIndex = index;
     this.child = child;
     this.items[index].setAttribute('aria-expanded', 'true');
-    child.place(this.items[index], 'right');
-    if (focusFirst) child.focusItem(0);
+    if (child.fitsBeside()) child.place(this.items[index], 'right');
+    else child.drillIn(node.label);
+    if (focusFirst) child.focusItem(child.drilled ? 1 : 0);
   }
 
   closeChild(): void {
     if (!this.child) return;
     this.child.closeChild();
+    if (this.child.drilled) this.el.style.visibility = '';
     this.items[this.child.anchorIndex]?.setAttribute('aria-expanded', 'false');
     const at = open.indexOf(this.child);
     if (at >= 0) open.splice(at, 1);

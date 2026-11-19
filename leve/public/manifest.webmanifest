@@ -1,0 +1,11 @@
+{
+  "name": "Notavia",
+  "short_name": "Notavia",
+  "description": "A score editor in the browser, made from the code of MuseScore Studio 4.7.6.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ebe7da",
+  "theme_color": "#0b6b68",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

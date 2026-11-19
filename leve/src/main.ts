@@ -9,9 +9,9 @@ import type { DrawPage } from './draw';
 import { EngineClient } from './engineClient';
 import { registerFont } from './fonts';
 import { ACTIONS, UNDO_TITLES } from './actionData';
-import { action, lang, t, translate } from './i18n';
+import { action, lang, plain, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
-import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, type MenuItem, type MenuNode } from './menus';
+import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, setBackText, type MenuItem, type MenuNode } from './menus';
 import {
   NOT_YET_FORMATS,
   OPEN_SUFFIXES,
@@ -61,6 +61,7 @@ function tell(text: string): void {
   toastTimer = window.setTimeout(() => (toast.textContent = ''), 3500);
 }
 onDisabledItem(tell);
+setBackText(t('menuBack'));
 const setStatus = (text: string) => (statusLine.textContent = text);
 
 // --- The engine
@@ -1873,7 +1874,7 @@ const COMMANDS: Record<string, Command> = {
     enabled: () => recents.length > 0,
   },
   fullscreen: {
-    run: () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
+    run: toggleFullScreen,
     enabled: () => document.fullscreenEnabled,
     checked: () => !!document.fullscreenElement,
   },
@@ -1914,16 +1915,25 @@ const COMMANDS: Record<string, Command> = {
   zoom100: { ...needsScore, run: () => setZoom(100) },
 };
 
+/** The note on a shortcut the browser keeps for itself in this window, or undefined (item L3e). */
+function shortcutNote(shortcut?: string): string | undefined {
+  const kept = shortcut?.split(/;\s*/).find((s) => BROWSER_KEYS.test(s));
+  if (!kept || document.fullscreenElement || appWindow.matches) return undefined;
+  return t('browserKey', kept, `${plain(t('menuView'))} > ${plain(ACTIONS.fullscreen[lang])}`);
+}
+
 /** A command as a menu item, with MuseScore's title and shortcut. */
 const commandItem = (code: string): MenuItem => itemFor(code, ACTIONS[code][lang], ACTIONS[code].k);
 
 function itemFor(code: string, label: string, shortcut?: string, checkable = false): MenuItem {
   const command = COMMANDS[code];
-  if (!command) return { label, shortcut, disabled: true, hint: t('notYet'), checked: checkable ? false : undefined };
+  const note = shortcutNote(shortcut);
+  if (!command) return { label, shortcut, shortcutNote: note, disabled: true, hint: t('notYet'), checked: checkable ? false : undefined };
   const enabled = command.enabled?.() ?? true;
   return {
     label: command.label?.() ?? label,
     shortcut,
+    shortcutNote: note,
     disabled: !enabled,
     hint: enabled ? undefined : (command.why?.() ?? t('notYet')),
     checked: checkable || command.checked ? (command.checked?.() ?? false) : undefined,
@@ -1986,6 +1996,30 @@ menuButton($('#menu1'), () => t('menu'), () =>
 );
 
 // --- Shortcuts (MuseScore's: shortcuts.xml), and Alt for the menus
+
+// The shortcuts a browser tab never gives the page: Chrome's reserved commands (new window, new tab, close, the tabs;
+// IsReservedCommandOrKey in browser_command_controller.cc). They reach the page in full screen and in the window of
+// an installed app, where Chrome reserves none. The menus say so next to them (shortcutNote).
+const BROWSER_KEYS = /^Ctrl\+(N|T|W|Tab|PgUp|PgDown|F4|[1-9]|Shift\+(N|T|W|Tab))$/;
+const appWindow = matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay), (display-mode: minimal-ui), (display-mode: fullscreen)');
+
+// View > Full screen (F11), as the prototype does it (item 2f2, fullscreen.js): before asking for full screen, the
+// keys Chrome keeps are locked (Keyboard Lock API), so in full screen they reach the app; a short Esc too (held down,
+// it leaves full screen). Tab stays unlocked: locking it would also take Alt+Tab from the system.
+const LOCKED_KEYS = ['Escape', 'KeyN', 'KeyT', 'KeyW', 'PageUp', 'PageDown', ...'123456789'.split('').map((d) => `Digit${d}`)];
+type KeyboardLock = { lock?: (codes: string[]) => Promise<void>; unlock?: () => void };
+const keyboardLock = (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard;
+function toggleFullScreen(): void {
+  if (document.fullscreenElement) {
+    void document.exitFullscreen();
+    return;
+  }
+  keyboardLock?.lock?.(LOCKED_KEYS).catch(() => {});
+  document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => keyboardLock?.unlock?.());
+}
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement) keyboardLock?.unlock?.();
+});
 
 // Redo is Qt's QKeySequence::Redo, which on Windows is also Ctrl+Y.
 const SHORTCUTS: Record<string, string> = { 'Ctrl+=': 'zoomin', 'Ctrl+Y': 'action://notation/redo' };

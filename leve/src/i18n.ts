@@ -271,6 +271,9 @@ const en = {
   mxChangeSoundText: 'Sound flags on this instrument may be reset, but staff text will remain. This action can’t be undone.',
   mxChangeSound: 'Change sound',
   dontShowAgain: 'Don’t show again',
+  // Menus (menus.ts): the row that goes back from a submenu on a phone, and a shortcut the browser keeps (item L3e)
+  menuBack: 'Back',
+  browserKey: 'In a browser tab the browser keeps %1 for itself. It works here in full screen (%2, F11) or with Notavia installed as an app (the browser’s Install button, in the address bar).',
   // Edit > Preferences (item L4e): the texts MuseScore's dialog has are in preferencesData.ts; these are the app's
 };
 type Key = keyof typeof en;
@@ -531,6 +534,8 @@ const pt: Record<Key, string> = {
   mxChangeSoundText: 'Os sound flags deste instrumento podem ser redefinidos, mas o texto da pauta permanecerá. Esta ação não pode ser desfeita.',
   mxChangeSound: 'Mudar som',
   dontShowAgain: 'Não mostre novamente',
+  menuBack: 'Voltar',
+  browserKey: 'Numa aba, o navegador fica com %1 para ele. Aqui o atalho funciona em tela cheia (%2, F11) ou com o Notavia instalado como app (o botão Instalar do navegador, na barra de endereço).',
 };
 
 const MESSAGES: Record<Lang, Record<Key, string>> = { en, pt };

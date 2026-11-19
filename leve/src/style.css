@@ -977,8 +977,22 @@ body.dropping .drop {
   outline: 3px solid var(--yellow);
   outline-offset: -3px;
 }
+/* What cannot run yet: its text fades, not the whole row, so that with focus (or the mouse over it) the row keeps
+   the card and gets an ink frame instead of the ink fill, which faded would be a gray block. */
 .mi[aria-disabled='true'] {
-  opacity: 0.45;
+  opacity: 1;
+  color: rgb(11 18 17 / 50%);
+  cursor: default;
+}
+.mi[aria-disabled='true']:hover,
+.mi[aria-disabled='true']:focus {
+  background: rgb(11 18 17 / 6%);
+  color: rgb(11 18 17 / 62%);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.mi[aria-disabled='true']:focus-visible {
+  outline: 0;
+  box-shadow: inset 0 0 0 3px var(--ink);
 }
 .mi .k {
   white-space: nowrap;
@@ -986,6 +1000,19 @@ body.dropping .drop {
   opacity: 0.75;
   font-variant-numeric: tabular-nums;
   padding-left: 16px;
+}
+/* A shortcut the browser keeps for itself in this window: dotted, with the reason in its tooltip. */
+.mi .k.kept {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+/* A submenu opened in its menu's place (a phone): the first row, with the submenu's title, goes back. */
+.mi.back {
+  font-weight: 700;
+}
+.mi.back > span:first-child {
+  display: inline-grid;
+  place-items: center;
 }
 .mi .i {
   width: 16px;
@@ -1839,12 +1866,15 @@ body.mnemonics .menubar u {
   }
 }
 
+/* Less motion: what moves across the screen stops moving; the fades, the color changes and the ring that says the
+   sound is loading stay (the progress band has its own rule, above). */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
+  .toast,
+  .toast:empty {
+    transform: translateX(-50%);
+  }
+  .play:not([aria-disabled='true']):hover {
+    transform: none;
   }
 }
 

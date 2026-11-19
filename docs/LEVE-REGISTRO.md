@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -703,3 +703,18 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - `check-sound.mjs` ganhou as opções `lowpass=on|off`, `lowpassat=<s>/on|off`, `--lowpass off` (o motor inicia sem o filtro) e `--engine <pasta>` (outro motor, para comparar com o de antes).
 - Build no Docker como no L3h (`--memory 3g --memory-swap 6g`, `JOBS=1`, a cópia LF com `tests/fixtures`, que o `split-engine.mjs` lê), com o vigia de memória; `menus.mjs`, `check-sound.mjs`, `check-playback.mjs` e `compare-engines.mjs` num contêiner do Node com o volume `leve-cache`.
 - A impeccable rodou sem perguntas, nos moldes do L4e e do L3g: conferido em 1600×1000, 820×1180 e 390×844, em português e inglês, sem rolagem lateral.
+
+## L3e. Achados da auditoria do L3b (2026-11-19)
+
+**Pronto.** (1) Os atalhos que o navegador guarda para ele numa aba (no menu: Ctrl+N, Ctrl+W, Ctrl+T, Ctrl+Shift+T, Ctrl+Shift+W e Ctrl+2 a Ctrl+9) aparecem pontilhados, e a dica e o leitor de tela dizem onde funcionam: em tela cheia e com o Notavia instalado como app. Visualizar > Tela cheia (F11) passou a travar essas teclas antes de pedir a tela cheia (Keyboard Lock, como o `fullscreen.js` do protótipo, item 2f2), e a página pode ser instalada (`leve/public/manifest.webmanifest` e o ícone da marca, que também passou a ser o ícone da aba). (2) No celular, um submenu sem espaço ao lado abre no lugar do menu, com uma primeira linha "‹ título" que volta (Voltar, Esquerda e Esc fazem o mesmo); no computador e no tablet continua ao lado. (3) Com "menos movimento", só o aviso deixa de deslizar (e o botão Tocar de crescer); os esmaecimentos, as cores e o anel de carregando ficam. (4) Um item desligado com foco ou com o mouse fica com o fundo do cartão e uma moldura de tinta, o texto esmaecido, em vez do bloco cinza. (5) Ajuda > Manual online continua abrindo o manual do MuseScore (ver as decisões).
+
+**Comparado.** Com o Chrome de verdade e as teclas pelo Windows (`os-keys.ps1` do protótipo), numa aba: Alt+A, Alt+E, Alt+V, Alt+J e Alt+F abrem os menus do app (Arquivo, Editar, Visualizar, Ajuda e Ferramentas; o Chrome não fica com Alt+E nem Alt+F), e Ctrl+W fecha a aba. Que essas teclas chegam à página na janela de um app instalado veio do código do Chromium (`IsReservedCommandOrKey`, `browser_command_controller.cc`: "In Apps mode, no keys are reserved"); em tela cheia com o travamento, só seguiu o protótipo, que o mediu com o teclado de verdade (`docs/EVIDENCE.md`, item 2f2). O Chrome diz que a página é instalável (`Page.getInstallabilityErrors` vazio). Conferido desenhado em 1600×1000, 820×1180 e 390×844. `npm run test:leve` com um teste novo (o celular: submenu no lugar e de volta, a nota do Ctrl+W, o aviso sem deslizar).
+
+**Medido.** A página baixa ≈1 KB a mais com Brotli (o ícone, 381 bytes, e o manifesto, 197; o código novo dos menus, umas centenas de bytes). A memória não muda.
+
+**Decisões.**
+- "Dizer na Ajuda" foi feito junto do atalho, não com um item novo no menu Ajuda: os menus são os do MuseScore (regra 1), e a explicação fica ao redor deles (`PRODUCT.md`, "Light Version"). A lista é a dos comandos que o Chrome reserva (janela e aba novas, fechar, trocar de aba); Alt+letra não entra, porque chega ao app.
+- Ajuda > Manual online abre o manual do MuseScore Studio, como o app: o `PRODUCT.md` não pede um manual próprio, os menus, nomes e atalhos são os do MuseScore (então o manual dele descreve o app) e o nome do MuseScore em texto, para dizer a origem, é permitido. O protótipo não tem a ação.
+- No celular a linha de voltar mostra o título do submenu, com a seta; o nome lido é "Voltar: <menu de onde veio>". O foco vai ao primeiro item do submenu, como antes.
+- Com "menos movimento", o anel que gira em Tocar enquanto o som carrega fica: diz que algo está acontecendo. A faixa da exportação já tinha a sua regra.
+- O app instalado não funciona sem rede (não há service worker): instalar serve para a janela própria e os atalhos. Sem `apple-touch-icon`: o iPad não tem esses atalhos.

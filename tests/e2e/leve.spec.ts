@@ -1192,6 +1192,34 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  test('a phone: a submenu opens in the menu\'s place and goes back; a shortcut the browser keeps says so; less motion', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, locale: 'pt-BR', reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    await start(page);
+    await page.getByRole('button', { name: 'Menu', exact: true }).tap();
+    const menu = page.getByRole('menu', { name: 'Menu' });
+    const menuBox = (await menu.boundingBox())!;
+    await page.getByRole('menuitem', { name: 'Arquivo' }).tap();
+    const file = page.getByRole('menu', { name: 'Arquivo' });
+    await expect(file).toBeVisible();
+    // In the menu's place, not over it shifted: the menu hides, and the submenu starts where it was.
+    await expect(page.locator('.pop[aria-label="Menu"]')).toBeHidden();
+    const fileBox = (await file.boundingBox())!;
+    expect([fileBox.x, fileBox.y]).toEqual([menuBox.x, menuBox.y]);
+    // Ctrl+W is Chrome's in a tab: the item says where it works.
+    await expect(file.getByRole('menuitem', { name: 'Fechar' })).toHaveAttribute('aria-description', /Ctrl\+W.*Tela cheia, F11.*instalado como app/);
+    await expect(file.getByRole('menuitem', { name: 'Abrir...' })).not.toHaveAttribute('aria-description', /.+/);
+    await file.getByRole('menuitem', { name: 'Voltar: Menu' }).tap();
+    await expect(file).toHaveCount(0);
+    await expect(menu).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Arquivo' })).toBeFocused();
+    // With less motion the message fades in place: no movement, the fade stays.
+    const toast = await page.locator('#toast').evaluate((el) => ({ transform: getComputedStyle(el).transform, transition: getComputedStyle(el).transitionDuration }));
+    expect(toast.transform).toMatch(/^matrix\(1, 0, 0, 1, -?[\d.]+, 0\)$/);
+    expect(toast.transition).toContain('0.2s');
+    await context.close();
+  });
+
   test('plays a score: sound comes out, the cursor moves, Space pauses, the speed changes the tempo', async ({ page }) => {
     test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);
