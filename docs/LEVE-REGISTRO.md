@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -718,3 +718,14 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - No celular a linha de voltar mostra o título do submenu, com a seta; o nome lido é "Voltar: <menu de onde veio>". O foco vai ao primeiro item do submenu, como antes.
 - Com "menos movimento", o anel que gira em Tocar enquanto o som carrega fica: diz que algo está acontecendo. A faixa da exportação já tinha a sua regra.
 - O app instalado não funciona sem rede (não há service worker): instalar serve para a janela própria e os atalhos. Sem `apple-touch-icon`: o iPad não tem esses atalhos.
+
+## L3c. Memória da casca (2026-11-19)
+
+**Pronto.** Achado de onde vai a memória da página com `triumph` aberta (`docs/EVIDENCE.md`, seção 9, L3c). A casca custa cerca de 4 MB dos cerca de 203 MB do processo da página, dentro da variação entre medidas: o heap do Blink (+2 MB, os 944 nós dos menus, barras e painéis), as letras da Archivo no Skia (+1,3 MB) e um pouco de malloc. Os 20 MB do item são as camadas compostas que a casca faz (17 MB a mais de ladrilhos do compositor: a própria casca, a mesa, `.pages` e as sombras das páginas), que o Chromium guarda em memória dividida com o processo da GPU e o Windows não conta no processo da página. Nada foi cortado. `measure-app.mjs --breakdown` mostra a conta do próprio Chromium (malloc, PartitionAlloc, V8, Blink, ladrilhos, canvas, Skia).
+
+**Medido.** Sem mudança no que a página baixa (5,43 MB) nem na memória (202 a 206 MB depois da coleta, neste Windows; os 193 de "Onde estamos" vieram de outra máquina). O resto dos 200 MB: o Chromium com o motor pronto (136), abrir a partitura no motor (+33), os comandos das páginas e as fontes entregues ao navegador (+14), e o desenho (+17).
+
+**Decisões.**
+- A base "sem casca" foi uma página descartável com o mesmo motor, worker, `ScoreView`, `draw.ts` e `registerFont`, fundo cinza e sem sombras, em vez de um build do L2: o motor de hoje não é o do L2, e assim só a casca muda. Não foi para o Git.
+- As sombras das páginas ficam: tirá-las poupa 6,5 MB de ladrilhos (sem mudar a memória privada), mas muda a aparência. Pôr cada sombra num elemento atrás de todas as páginas tira 2 das 8 camadas e não poupa ladrilhos (eles seguem os pixels que não são de uma cor só, em qualquer camada), então também não foi feito.
+- O que pesa de verdade não é da casca: foi para a fila como L3m.

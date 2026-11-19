@@ -17,6 +17,8 @@
 // `--cpu=N` slows the page's main thread N times (CDP; Chromium refuses it for workers and worklets), and
 // `--audio-cpu=N` slows the audio thread: frozen (N-1)/N of the time, 1 ms running at a time, through a freezer
 // cgroup (Linux with cgroup v1, as root; rough: the freezing itself makes blocks late).
+// `--breakdown` (item L3c) adds where the page process's memory goes after the garbage collection, by Chromium's
+// memory-infra dump (malloc, PartitionAlloc, V8, Blink's heap, the compositor's tiles, canvases, Skia).
 import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -57,6 +59,49 @@ const pageProcessMB = async (browser) => {
   const of = process.platform === 'linux' ? privateMB : windowsPrivateMB;
   return Math.max(...processInfo.filter((p) => p.type === 'renderer').map((p) => of(p.id)));
 };
+/** `--breakdown` (item L3c): where the page process's memory goes, by Chromium's own accounting (the memory-infra
+ *  dump that DevTools' tracing shows), in MB: the allocators that matter here. They overlap (a canvas's pixels are
+ *  also in `malloc`), and `tiles` and `sharedMemory` are shared with the GPU process, so Windows does not count them
+ *  in the private bytes. With `rendererPid`, the process measured. */
+const ALLOCATORS = {
+  malloc: 'malloc',
+  partitionAlloc: 'partition_alloc',
+  arrayBuffers: 'partition_alloc/partitions/array_buffer',
+  v8: 'v8',
+  blinkGC: 'blink_gc',
+  tiles: 'cc/tile_memory',
+  canvas: 'canvas',
+  skia: 'skia',
+  sharedMemory: 'shared_memory',
+};
+async function memoryBreakdown(browser, page) {
+  const system = await browser.newBrowserCDPSession();
+  const { processInfo } = await system.send('SystemInfo.getProcessInfo');
+  const renderers = new Set(processInfo.filter((p) => p.type === 'renderer').map((p) => p.id));
+  const events = [];
+  system.on('Tracing.dataCollected', ({ value }) => events.push(...value));
+  const complete = new Promise((done) => system.once('Tracing.tracingComplete', done));
+  await system.send('Tracing.start', {
+    traceConfig: { includedCategories: ['disabled-by-default-memory-infra'], memoryDumpConfig: { triggers: [] } },
+    transferMode: 'ReportEvents',
+  });
+  await system.send('Tracing.requestMemoryDump', { levelOfDetail: 'detailed' });
+  await system.send('Tracing.end');
+  await complete;
+  // A process's dump can come in more than one event; the page's process is the renderer with the most.
+  const sizes = new Map();
+  for (const event of events) {
+    if (event.ph !== 'v' || !renderers.has(event.pid)) continue;
+    const of = sizes.get(event.pid) ?? {};
+    for (const [name, dump] of Object.entries(event.args?.dumps?.allocators ?? {})) {
+      if (dump.attrs?.size) of[name] = parseInt(dump.attrs.size.value, 16);
+    }
+    sizes.set(event.pid, of);
+  }
+  const [rendererPid, of] = [...sizes].sort((a, b) => (b[1].malloc ?? 0) - (a[1].malloc ?? 0))[0] ?? [null, {}];
+  const { nodes } = await (await page.context().newCDPSession(page)).send('Memory.getDOMCounters');
+  return { rendererPid, domNodes: nodes, ...Object.fromEntries(Object.entries(ALLOCATORS).map(([key, name]) => [key, Number(((of[name] ?? 0) / 1048576).toFixed(1))])) };
+}
 /** Applies `network` to the page and to every worker it starts (each is a target of its own in Chromium), and
  *  gives `onAudioLog` each line the audio worklet writes to its console (the page's console does not get them). */
 async function watchTargets(page, onAudioLog) {
@@ -199,6 +244,7 @@ for (const score of scores) {
   await session.send('HeapProfiler.collectGarbage');
   await page.waitForTimeout(1000);
   const settledMB = await pageProcessMB(browser);
+  const breakdown = args.includes('--breakdown') ? await memoryBreakdown(browser, page) : null;
 
   const sum = (list) => list.reduce((total, s) => total + s.bytes, 0);
   const sent = server.sent.slice();
@@ -319,6 +365,7 @@ for (const score of scores) {
       jsHeapMB,
       pageProcessPrivateMB: processMB,
       afterGarbageCollectionMB: settledMB,
+      ...(breakdown ? { breakdownMB: breakdown } : {}),
       ...(play ? { play } : {}),
       ...(exported ? { export: exported } : {}),
     }),

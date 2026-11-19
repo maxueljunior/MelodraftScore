@@ -4272,3 +4272,26 @@ Not compared on screen: the desktop's tabs and Parts dialog themselves (only the
 **Against MuseScore's audio engine [run].** `tools/leve/check-sound.mjs`, new part, `tests/fixtures/audio-midi/real-hide-off.mscz`, 4 s, 128-frame blocks at 44.1 kHz: on and sent again, no sample differs; off before playing, the sound differs from 0.003 s, is -11.2 dB from the sound with the filter (the prototype measured -11 dB between the desktop's exports with and without it, `mixer.mscz`), and is **the sound of an audio engine started without the filter (`EngineInit`), sample by sample**; off at 1.5 s while playing, the same until 1.501 s; off then on, no sample differs; the WAV exported off differs from the one exported on and is byte for byte the one of the engine started without the filter. With the setting on (the default), `triumph.mscz`, `real-hide-off.mscz`, `mixer.mscz` and `chords.mscz#loop` (20 s each) are sample for sample the L3h engine's (`--engine .cache/leve/split-before`). The rest of `check-sound.mjs` and `check-playback.mjs` pass as before. `compare-engines.mjs` against the L3h engine (in Docker): 2107 files, 2104 the same; `copypastesymbollist-lyrics`, its reference and `lyrics_multiverses` the same opened alone.
 
 **Sizes [run].** Engine with Brotli 1,975,389 to 1,976,258 bytes; the playback part 185,077 to 184,860. The Preferences chunk 20.0 to 22.5 KB (7.0 to 7.7 KB gzip); the main chunk 84.9 to 85.2 KB. `triumph`: 5.43 MB downloaded, 206 MB after garbage collection.
+
+### Where the page's memory goes, and what the shell costs (2026-11-19, item L3c)
+
+**Status: the shell (menus, toolbars, rail, panel, status bar, the Archivo font, the desk and the pages' shadows) costs about 4 MB of the page process's private memory with `triumph` open, within the run-to-run spread (±3 MB). The 20 MB of the item (182 against 162 MB, Linux, L3b) is not there in this measure: what the shell adds is 17 MB of the compositor's tiles, which Chromium keeps in memory shared with the GPU process. Nothing was cut: the tiles that can go are the shadows' (6.5 MB), and that changes the look. `measure-app.mjs --breakdown` added.**
+
+**Method [run].** Windows 11, headless Chromium (Playwright's), 1280×900, `triumph.mscz`, private bytes after the garbage collection as `measure-app.mjs` reads them, and Chromium's memory-infra dump (the one DevTools' tracing shows) for the renderer, with `LayerTree` for the layers. The page without the shell was a throwaway entry built with the same Vite config, the same engine, worker, `ScoreView`, `draw.ts` and `registerFont`, a plain grey background and no shadows (not committed). Runs alternated, three of each.
+
+**Results [run], MB.**
+
+| | private | malloc | PartitionAlloc | V8 | Blink heap | Skia | tiles (shared) | layers | DOM nodes |
+|---|---|---|---|---|---|---|---|---|---|
+| no shell, engine ready, no score | 136 | 64 | 24 | 8.8 | 2.3 | 0 | 0.5 | 2 | 28 |
+| app, engine ready, no score | 137 | 68 | 24 | 9.0 | 3.3 | 0 | 6.5 | 1 | 944 |
+| no shell, score opened, not drawn | 169 | 70 | 37 | 9.3 | 2.5 | 0 | 0.6 | 4 | 33 |
+| no shell, + 3 pages asked and their fonts registered | 183 | 81 | 39 | 9.8 | 2.5 | 0 | 0.6 | 4 | 33 |
+| no shell, 3 pages drawn | 198 to 200 | 103 | 39 | 10.5 | 3.9 | 0 | 7.3 | 5 | 42 |
+| app, 2 pages drawn | 202 to 205 | 104 | 40 | 10.8 | 5.8 | 1.3 | 24.3 | 8 | 985 |
+
+So the page's 200 MB are Chromium and the engine started (136), opening the score in the engine (+33: the WebAssembly heap and the data files), the pages' draw commands and fonts given to the browser (+14), and drawing (+17: 3.3 MB of pixels per page and the glyphs' caches). The shell's part: Blink's heap +2 (the 944 nodes of the menus, bars and panels), Skia +1.3 (Archivo's glyphs), malloc about +1.
+
+**The tiles [run].** The app's 24.3 MB of tiles are 97 tiles of 256×256: the shell itself (menus, bars, rail, panel; "Scrolling background of LayoutView", 4.5 MB), the desk's scrolling contents (6 MB), `.pages` (4 to 5 MB) and two layers for the second and third pages' shadows. The canvases are composited layers, so whatever paints after one and overlaps it gets a layer of its own ("Overlaps other composited content"): the next page's shadow (24 px apart, the shadow reaches 58 px) and `.pages`. Tried, each against the same app, tiles in MB: shadows off 18.0 (6 layers); `.pages` not positioned 24.3; both 17.8; the pages' white background only before they are drawn 24.0; each shadow on its own element behind all the pages (z-index -1 in an isolated `.pages`) 24.0, with 6 layers instead of 8. The tiles follow the pixels that are not a solid colour, wherever they are painted: without changing what is seen, the layers can be fewer but the tiles stay. None of these changed the private bytes (201 to 208).
+
+**Not measured.** Linux, where the item's numbers came from (smaps' private pages; the tiles are shared there too if the GPU process maps them), and a real phone or tablet, where the tiles are the GPU's memory.
