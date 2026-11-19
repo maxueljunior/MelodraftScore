@@ -4363,3 +4363,27 @@ Both heaps go at the same moment, between 25 and 30 s: the worker's (6.6 to 3.1 
 **What the garbage is [run].** The worker's V8 heap is small (3.1 MB used, 2.7 after its collection), so the 27 MB are native memory a few small objects hold. Measured when the engine is ready, before any score: 144 MB, 112 after the worker's collection (malloc 67.7 to 39.8); opening `triumph` afterwards adds nothing the worker's collection takes back (175 to 173 MB). With the engine's loader changed by the probe to compile without streaming (`fetch`, then `WebAssembly.instantiate` of the bytes), the ready page has no collectable malloc (40.6 to 39.9) and instead 11.4 MB of array buffers (the 10.4 MB `leve_engine.wasm`), 128 MB against 144. So it is the streaming compilation's state (V8 keeps it behind a JavaScript object until that object is collected). Detaching the bytes after `instantiate` (`ArrayBuffer.prototype.transfer(0)`) did not free them: Blink's `Response.arrayBuffer()` keeps its own reference.
 
 **Still there.** For the first 25 to 30 seconds after the engine starts, the page holds those 27 MB more (and, without streaming, it would hold 11 MB): the highest the memory goes is right after opening. Queued as L3p.
+
+### The engine compiled in a short-lived worker (2026-11-19, item L3p)
+
+**Status: the peak is gone, and the engine is ready sooner on a slow network.** The engine worker now has `leve_engine.wasm` compiled, still as it downloads (`WebAssembly.compileStreaming`), by a worker started only for that (a few lines of script from a `Blob`), which posts the `WebAssembly.Module` back and is terminated; the engine worker instantiates it through Emscripten's `instantiateWasm`, with the parts' placeholder imports that `leveparts.js` gives. The engine's parts are compiled the same way and put in place with `leveParts.instantiate`. What the streaming compilation left (L3o) goes with the terminated worker.
+
+**Method [run].** Windows 11, `measure-app.mjs`, `triumph.mscz`, `dist-leve/` served with Brotli; the build before (46bd505) and after swapped into `dist-leve/` in turn, three rounds, each round `--idle=35 --breakdown` then `--fast4g`. The parts alone: the same with `rich-fixture.source.musicxml` (the MusicXML part), the engine compiled apart on both sides, the part compiled in the engine worker or apart.
+
+**triumph [run], MB and s.**
+
+| | before | after |
+|---|---|---|
+| right after opening, private | 203, 207, 205 | 168, 165, 167 |
+| after 35 s idle | 159, 160, 158 | 148, 146, 149 |
+| after the forced collection | 159, 160, 158 | 148, 146, 149 |
+| malloc / PartitionAlloc after | 70.5 to 70.7 / 31.4 to 33.2 | 71.7 to 72.4 / 17.8 to 18.4 |
+| engine ready / first page | 0.53 to 0.67 / 0.67 to 0.71 | 0.66 to 0.95 / 0.63 to 0.71 |
+| Fast 4G: engine ready / first page | 4.73 to 4.80 / 3.10 to 3.15 | 3.74 to 3.78 / 3.14 to 3.15 |
+| Fast 4G: right after opening / after the collection | 236 to 242 / 190 to 192 | 177 to 180 / 157 to 161 |
+
+Downloads unchanged: 5.43 MB in 28 requests. On Fast 4G the engine is ready about 1 s sooner because the compilation starts as soon as the manifest is read, without waiting for `leve_engine.js`.
+
+**The parts [run], rich-fixture.source.musicxml.** Part compiled in the engine worker / apart: after 35 s idle 126 to 128 / 125 to 126 MB (PartitionAlloc 12.6 to 12.7 / 11.0); Fast 4G right after opening 146 to 152 / 138 to 141 MB, after the collection 135 to 141 / 131 to 133, first page 1.43 to 1.47 / 1.34 to 1.37 s.
+
+**Browsers [run].** `triumph`, then `testHello.mxl` (the MusicXML part), open and draw in Playwright's Chromium, Firefox and WebKit, each downloading `leve_engine.wasm` once. In Firefox and WebKit the MusicXML part is downloaded already while `triumph` opens, and again for the `.mxl`, before this item as after it (not in Chromium); not looked into.

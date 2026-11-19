@@ -74,14 +74,28 @@ interface Engine {
   onExportProgress?: (current: number, total: number, stage: number) => void;
   onExportDone?: (id: number, ok: number, message: string) => void;
   /** The engine's parts (tools/leve/engine/leveparts.js, item L4d). */
-  leveParts: { load(name: string): Promise<void>; loaded: Record<string, unknown>; late: string[] };
+  leveParts: LeveParts;
 }
-type CreateEngine = (options: {
+interface LeveParts {
+  load(name: string): Promise<void>;
+  loaded: Record<string, unknown>;
+  late: string[];
+  exports: WebAssembly.Exports | null;
+  loadNow(name: string, index: string): void;
+  url(name: string): string;
+  instantiate(name: string, module: WebAssembly.Module): void;
+}
+interface EngineOptions {
   print(text: string): void;
   printErr(text: string): void;
   locateFile(path: string): string;
   preRun: ((module: Engine & { ENV: Record<string, string> }) => void)[];
-}) => Promise<Engine>;
+  /** Emscripten's: makes the engine's instance itself, and gives it to `done` (item L3p). */
+  instantiateWasm?(imports: WebAssembly.Imports, done: (instance: WebAssembly.Instance, module: WebAssembly.Module) => void): object;
+  /** Set by leveparts.js on this same object (Emscripten's Module is the options object). */
+  leveParts?: LeveParts;
+}
+type CreateEngine = (options: EngineOptions) => Promise<Engine>;
 
 /** The countries where the desktop app gives new and imported scores Letter paper, not A4
  *  (EngravingConfiguration::defaultPageSize, by the system's country). Here the country is the browser language's. */
@@ -128,15 +142,112 @@ const OPEN_PARTS: Record<string, string> = {
 };
 const WRITE_PARTS: Partial<Record<WriteFormat, string>> = { musicxml: 'musicxml', xml: 'musicxml', mxl: 'musicxml', mid: 'midi', mei: 'mei', mnx: 'mnx', lrc: 'lrc', brf: 'braille' };
 
+const partsCompiling: Record<string, Promise<WebAssembly.Module>> = {};
+
 /** Loads one of the engine's parts, if the engine has it and it is not loaded yet. A part that does not come is
  *  asked for again by the engine when it needs it. */
 async function loadPart(name: string | undefined): Promise<void> {
   if (!engine || !name || !manifest.parts?.includes(name)) return;
   try {
-    await engine.leveParts.load(name);
+    const parts = engine.leveParts;
+    if (parts.loaded[name]) return;
+    const module = await (partsCompiling[name] ??= compileApart(parts.url(name)).finally(() => delete partsCompiling[name]));
+    parts.instantiate(name, module);
   } catch {
     // the engine asks for it again
   }
+}
+
+// The engine compiled apart (item L3p). Compiling leve_engine.wasm as it downloads (WebAssembly.compileStreaming)
+// leaves about 27 MB of malloc in the worker that compiled it, which the browser only collects some 30 seconds
+// later, just when a score has opened. So a worker that lives only for that compiles it and hands over the compiled
+// module, and is closed: what it leaves goes with it. The download is still compiled as it comes.
+
+/** The short-lived worker's whole script: it compiles the file at the address it is given, and sends the module
+ *  with the browser's record of what it downloaded (for leveStats). */
+const COMPILER = `onmessage = async ({ data: url }) => {
+  let module;
+  try {
+    try {
+      module = await WebAssembly.compileStreaming(fetch(url, { credentials: 'same-origin' }));
+    } catch {
+      // a server that does not say application/wasm: the bytes then, as Emscripten does
+      module = await WebAssembly.compile(await (await fetch(url, { credentials: 'same-origin' })).arrayBuffer());
+    }
+  } catch (e) {
+    module = String(e);
+  }
+  const resources = performance.getEntriesByType('resource').map((r) =>
+    ({ name: r.name, initiatorType: r.initiatorType, transferSize: r.transferSize, decodedBodySize: r.decodedBodySize }));
+  postMessage({ module, resources });
+};`;
+
+/** What the short-lived workers downloaded (leveStats' resources). */
+const apartResources: EngineStats['resources'] = [];
+
+/** Compiles the WebAssembly file at `url` here, as the engine itself would. */
+async function compileHere(url: string): Promise<WebAssembly.Module> {
+  try {
+    return await WebAssembly.compileStreaming(fetch(url, { credentials: 'same-origin' }));
+  } catch {
+    return WebAssembly.compile(await (await fetch(url, { credentials: 'same-origin' })).arrayBuffer());
+  }
+}
+
+/** Compiles the WebAssembly file at `url` in a worker of its own, closed once it has sent the module; here, where a
+ *  worker cannot start one or cannot send a module. */
+function compileApart(url: string): Promise<WebAssembly.Module> {
+  if (typeof Worker !== 'function') return compileHere(url);
+  return new Promise((resolve, reject) => {
+    let worker: Worker;
+    const script = URL.createObjectURL(new Blob([COMPILER], { type: 'text/javascript' }));
+    try {
+      worker = new Worker(script);
+    } catch {
+      URL.revokeObjectURL(script);
+      compileHere(url).then(resolve, reject);
+      return;
+    }
+    const end = (module: unknown) => {
+      worker.terminate();
+      URL.revokeObjectURL(script);
+      if (module instanceof WebAssembly.Module) resolve(module);
+      else compileHere(url).then(resolve, reject);
+    };
+    worker.onmessage = ({ data }) => {
+      apartResources.push(...(data.resources ?? []));
+      end(data.module);
+    };
+    worker.onmessageerror = () => end(null);
+    worker.onerror = (event) => {
+      event.preventDefault();
+      end(null);
+    };
+    worker.postMessage(url);
+  });
+}
+
+/** The engine's imports with its parts' placeholders, as leveparts.js gives them (Module.instantiateWasm there): a
+ *  placeholder called before its part loads the part then and there. */
+function withParts(imports: WebAssembly.Imports, parts: () => LeveParts): WebAssembly.Imports {
+  const PREFIX = 'leve-part:';
+  return new Proxy(imports, {
+    get(target, space) {
+      if (typeof space !== 'string' || !space.startsWith(PREFIX)) return target[space as string];
+      const name = space.slice(PREFIX.length);
+      return new Proxy(
+        {},
+        {
+          get:
+            (_, index) =>
+            (...args: unknown[]) => {
+              parts().loadNow(name, String(index));
+              return (parts().exports![`${name}.table`] as WebAssembly.Table).get(Number(index))(...args);
+            },
+        },
+      );
+    },
+  });
 }
 
 /** Downloads a data file the engine is opening, while it waits. */
@@ -216,17 +327,33 @@ async function init(pageBase: string, log = false, partStyle?: string): Promise<
   manifest = await (await fetch(`${base}res/manifest.json`, { cache: 'no-cache' })).json();
   const v = manifest.engine;
   const engineUrl = `${base}engine/leve_engine.js?v=${v}`;
-  // The engine and the files it reads to start come down together.
+  const locateFile = (path: string) => `${base}engine/${path}?v=${v}`;
+  // The engine's code, its JavaScript and the files it reads to start come down together.
+  const compiled = compileApart(locateFile('leve_engine.wasm'));
+  compiled.catch(() => {}); // (seen below, through `failed`)
   const [create, first] = await Promise.all([
     import(/* @vite-ignore */ engineUrl).then((m: { default: CreateEngine }) => m.default),
     Promise.all(manifest.start.map(async (file) => [file, new Uint8Array(await (await fetch(resUrl(file))).arrayBuffer())] as const)),
   ]);
-  const e = await create({
+  let failed!: (reason: unknown) => void;
+  const failure = new Promise<never>((_, reject) => (failed = reject));
+  const options: EngineOptions = {
     print: log ? (line) => console.log('[engine]', line) : () => {},
     printErr: log ? (line) => console.log('[engine]', line) : () => {},
-    locateFile: (path) => `${base}engine/${path}?v=${v}`,
+    locateFile,
     preRun: [(module) => (module.ENV.PAPERSIZE = usesLetter() ? 'letter' : 'a4')],
-  });
+    instantiateWasm(imports, done) {
+      const parts = () => options.leveParts!;
+      compiled
+        .then((module) => WebAssembly.instantiate(module, withParts(imports, parts)).then((instance) => ({ module, instance })))
+        .then(({ module, instance }) => {
+          parts().exports = instance.exports;
+          done(instance, module);
+        }, failed);
+      return {};
+    },
+  };
+  const e = await Promise.race([create(options), failure]);
 
   const directories = new Set<string>();
   for (const [file, [size]] of Object.entries(manifest.files)) {
@@ -842,10 +969,10 @@ function stats(): EngineStats {
     wasmHeapBytes: engine?.HEAPU8.length ?? 0,
     dataFilesLoaded: loaded,
     dataFiles: manifest ? Object.keys(manifest.files).length : 0,
-    resources: performance.getEntriesByType('resource').map((entry) => {
+    resources: apartResources.concat(performance.getEntriesByType('resource').map((entry) => {
       const r = entry as PerformanceResourceTiming;
       return { name: r.name, initiatorType: r.initiatorType, transferSize: r.transferSize, decodedBodySize: r.decodedBodySize };
-    }),
+    })),
     audioMessages,
     signalMessages,
     engineParts: engine ? Object.keys(engine.leveParts.loaded) : [],

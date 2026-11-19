@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -785,3 +785,17 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - O "pronto" era ver se o Chrome coleta sozinho; ele coleta em 30 s: o item fecha sem mudar o worker (regra 8). O que sobra é o pico dos primeiros 30 s, que é justo o momento de mais memória (logo depois de abrir): foi para a fila como L3p, com a ideia a medir (compilar num worker de vida curta e passar o `WebAssembly.Module`, que mantém o fluxo).
 - Não troquei a compilação em fluxo pela compilação dos bytes: tira 16 MB do pico, mas deixa 11 MB de lixo do mesmo jeito e a compilação só começa depois de baixar o motor inteiro (mais lento na rede lenta). Soltar os bytes com `transfer(0)` não os libera (o `Response.arrayBuffer()` do navegador guarda a sua referência).
 - A primeira rodada no Chrome com janela subiu para 344 MB aos 120 s (55,8 MB de array buffers e o worker mais ocupado): algo chegou à janela, aberta na frente do resto da área de trabalho. A segunda rodada, conferindo que nada tocou (`data-play`), não repetiu: a medida usa a segunda.
+
+## L3p. O pico dos primeiros 30 segundos (2026-11-19)
+
+**Pronto.** O motor é compilado, ainda em fluxo, num worker que só vive para isso (`compileApart`, em `leve/src/engine.worker.ts`): ele manda o `WebAssembly.Module` compilado ao worker do motor e é fechado, e o que a compilação deixava (os 27 MB de malloc do L3o) vai com ele. O worker do motor faz a instância (`instantiateWasm` do Emscripten, com as mesmas importações das partes que `leveparts.js` dá). As partes (importadores, exportadores, tocar) passaram pelo mesmo caminho. Num navegador que não abre um worker dentro de outro, ou não manda um módulo, a compilação é feita no próprio worker, como antes.
+
+**Medido.** Com `triumph`, neste Windows, alternando três vezes (`measure-app.mjs --idle=35 --breakdown`): logo depois de abrir, antes 203, 207 e 205 MB, depois 168, 165 e 167; depois de 35 s parado, antes 158 a 160, depois 146 a 149 (o PartitionAlloc cai de 31 a 33 para 18 MB, e nada mais fica para coletar). Motor pronto em 0,5 a 0,9 s e página 1 em 0,6 a 0,7 s, dos dois lados. Com `--fast4g`: motor pronto em 4,73 a 4,80 s antes e 3,74 a 3,78 s depois (a compilação começa sem esperar o `leve_engine.js`), página 1 em 3,1 s dos dois lados, e o processo em 236 a 242 MB antes e 177 a 180 depois (190 a 192 e 157 a 161 depois da coleta). Só as partes, com `rich-fixture.source.musicxml` (parte do MusicXML): 1 a 2 MB a menos e, em rede lenta, 138 a 141 MB contra 146 a 152 e página 1 em 1,34 a 1,37 s contra 1,43 a 1,47. O que a página baixa não muda (5,43 MB, 28 pedidos). Detalhes em `docs/EVIDENCE.md`, seção 9, L3p.
+
+**Comparado.** O motor e o desenho não mudam (o mesmo `.wasm`, só compilado em outro lugar): não se comparou com o protótipo. `triumph` e `testHello.mxl` (com a parte do MusicXML) abrem e desenham no Chromium, no Firefox e no WebKit, cada um baixando o `leve_engine.wasm` uma vez. `npm run test:leve` passando (abrir os outros formatos, exportar, tocar).
+
+**Decisões.**
+- O worker de vida curta é um script de poucas linhas dado por um `Blob`, sem um arquivo a mais para baixar (na rede lenta, cada pedido custa 165 ms).
+- As importações das partes estão em dois lugares: em `leveparts.js` (o motor, usado pelas ferramentas no Node) e em `withParts`, no worker. Mudar só `leveparts.js` para aceitar um módulo pronto pediria refazer o `leve_engine.js` (um build do motor) por umas 20 linhas; quem mudar uma deve mudar a outra.
+- A compilação de uma parte também passa pelo worker de vida curta, embora o ganho seja pequeno (1 a 2 MB): não atrasa a parte (na rede lenta, chegou antes) e deixa um caminho só para compilar.
+- No Firefox e no WebKit, abrir `triumph` já baixa a parte do MusicXML e a baixa de novo ao abrir um `.mxl`, antes e depois deste item (no Chromium, não). Não é deste item, e não foi investigado.
