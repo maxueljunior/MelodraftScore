@@ -242,8 +242,9 @@ export interface ImportOptions {
 }
 
 export type EngineRequest =
-  /** `log`: the engine's own log goes to the browser's console (the page's address ends in #log). */
-  | { id: number; type: 'init'; base: string; log?: boolean }
+  /** `log`: the engine's own log goes to the browser's console (the page's address ends in #log). `partStyle`:
+   *  Preferences > Score's "Style for parts" as the page was loaded with (item L3h), the text of the .mss file. */
+  | { id: number; type: 'init'; base: string; log?: boolean; partStyle?: string }
   /** `mixer`: the score's audiosettings.json as the page kept it after the mixer changed (a tab that comes back).
    *  `folder`: for an .mscx, the other files of its folder (paths in the folder: "score_style.mss", "Excerpts/..."),
    *  which the engine reads next to it, as MuseScore's DirReader does (item L6e). */

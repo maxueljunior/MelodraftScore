@@ -29,7 +29,7 @@ import {
   type WrittenFile,
 } from './protocol';
 import type { FileKind, OpenedFile } from './saving';
-import { loadAppPrefs } from './appPrefs';
+import { loadAppPrefs, startPartStyle } from './appPrefs';
 import { importOptions } from './importPrefs';
 import type { PreferencesHost } from './preferencesDialog';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, updateRecent, type Recent } from './recent';
@@ -70,7 +70,8 @@ document.body.dataset.engine = 'starting';
 setStatus(t('starting'));
 /** With #log at the end of the address, the engines' own logs go to the browser's console. */
 const LOG = location.hash === '#log';
-const ready = engine.request('init', { base: new URL('.', document.baseURI).href, log: LOG });
+/** Preferences > Score's style for parts goes to the engine as it starts, as the desktop reads it (item L3h). */
+const ready = engine.request('init', { base: new URL('.', document.baseURI).href, log: LOG, partStyle: startPartStyle?.text });
 
 /** The playback settings, the app's and not a score's (NotationConfiguration's application/playback/...), with the
  *  desktop's defaults, kept in this browser. The engine gets them at once, after "init". */

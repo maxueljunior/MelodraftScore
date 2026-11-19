@@ -1,12 +1,12 @@
-// Edit > Preferences (items L4e and L3g of docs/LEVE.md): MuseScore Studio's PreferencesDialog (PreferencesDialog.qml,
-// PreferencesModel), in the app's dialog style. The pages are listed in MuseScore's order; each page whose functions
-// exist here is a function in PAGES below (General, Canvas, Video, Import), and the others stay in the list, switched
-// off, saying so. Inside a page, a section whose function does not exist yet is drawn switched off, with the reason.
+// Edit > Preferences (items L4e, L3g and L3h of docs/LEVE.md): MuseScore Studio's PreferencesDialog
+// (PreferencesDialog.qml, PreferencesModel), in the app's dialog style. The pages are listed in MuseScore's order; each
+// page whose functions exist here is a function in PAGES below (General, Canvas, Score, Video, Import), and the others
+// stay in the list, switched off, saying so. Inside a page, a section whose function does not exist yet is drawn switched off, with the reason.
 // The settings change a copy, OK keeps it (PreferencesModel::apply) and Cancel, Esc or the cross drop it
 // (rollbackSettings); "Reset preferences" asks first and puts the defaults back at once, as resetFactorySettings does,
 // for everything the app keeps as the desktop keeps its settings (SETTINGS_STORES). Downloaded the first time the
 // dialog opens.
-import { APP_DEFAULTS, SETTINGS_STORES, loadAppPrefs, saveAppPrefs, startLanguage, type AppPrefs, type ZoomType } from './appPrefs';
+import { APP_DEFAULTS, SETTINGS_STORES, loadAppPrefs, saveAppPrefs, startLanguage, startPartStyle, type AppPrefs, type ZoomType } from './appPrefs';
 import { ask, button, makeDialog } from './dialog';
 import { lang, t } from './i18n';
 import { IMPORT_DEFAULTS, loadImportPrefs, saveImportPrefs, type ImportPrefs } from './importPrefs';
@@ -31,6 +31,10 @@ const NOTES = {
     prefsLimitScroll: 'Here the view always stops at the edges of the pages.',
     prefsNoSelection: 'Selecting elements is not available yet.',
     prefsVideoBuiltIn: 'Here the video converter comes with the app, downloaded the first time you export a video: there is nothing to install or locate.',
+    prefsScoreLead: '“%1” is used when a part is made: created in File > Parts, reset, or exported before it was opened. The parts already made keep their own style.',
+    prefsScoreStyleNotYet: '“%1” is not available here yet.',
+    prefsPartStyleReload: 'Load the page again to make parts with this style. MuseScore Studio also reads it only when it starts.',
+    prefsClear: 'Clear',
   },
   pt: {
     prefsImportLead: 'Estas configurações valem quando você abre um arquivo de outro programa, como MusicXML, MIDI ou MEI. Uma partitura já aberta fica como foi aberta.',
@@ -46,6 +50,10 @@ const NOTES = {
     prefsLimitScroll: 'Aqui a rolagem sempre para nas bordas das páginas.',
     prefsNoSelection: 'Selecionar elementos ainda não está disponível.',
     prefsVideoBuiltIn: 'Aqui o conversor de vídeo vem com o app e é baixado na primeira vez que você exporta um vídeo: não há nada a instalar nem localizar.',
+    prefsScoreLead: '“%1” vale quando uma parte é feita: criada em Arquivo > Partes, redefinida, ou exportada antes de ser aberta. As partes já feitas mantêm o próprio estilo.',
+    prefsScoreStyleNotYet: '“%1” ainda não está disponível aqui.',
+    prefsPartStyleReload: 'Recarregue a página para fazer partes com este estilo. O MuseScore Studio também só o lê ao iniciar.',
+    prefsClear: 'Limpar',
   },
 } as const;
 const n = (key: keyof (typeof NOTES)['en'], ...args: string[]): string =>
@@ -348,6 +356,94 @@ const videoPage: Page = {
   },
 };
 
+/** FilePicker beside its title (ComboBoxWithTitle's layout): the file's name, Choose… and Clear. The browser keeps no
+ *  paths, so the field shows the name and is not typed in, and Clear stands for emptying the desktop's field (the
+ *  setting is the path, empty for none). `pick` undefined draws it switched off. */
+function filePicker(
+  title: string,
+  file: { name: string } | null,
+  pick?: { dialogTitle: string; change(file: { name: string; text: string } | null): void },
+): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'prefs-combo';
+  const span = document.createElement('span');
+  span.textContent = title;
+  span.id = id('title');
+  const box = document.createElement('div');
+  box.className = 'prefs-file prefs-picker';
+  const path = document.createElement('input');
+  path.type = 'text';
+  path.readOnly = true;
+  path.value = file?.name ?? '';
+  path.placeholder = n('prefsNoFile');
+  path.setAttribute('aria-labelledby', span.id);
+  const choose = button(n('prefsChoose'), 'btn');
+  const clear = button(n('prefsClear'), 'btn');
+  box.append(path, choose, clear);
+  if (!pick) {
+    path.disabled = true;
+    choose.disabled = true;
+    clear.disabled = true;
+  } else {
+    choose.title = pick.dialogTitle;
+    clear.disabled = !file;
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = '.mss';
+    picker.hidden = true;
+    picker.setAttribute('aria-label', `${pick.dialogTitle} (${tr('styleFilter')} (*.mss))`);
+    choose.addEventListener('click', () => picker.click());
+    picker.addEventListener('change', () => {
+      const chosen = picker.files?.[0];
+      picker.value = '';
+      if (!chosen) return;
+      void chosen.text().then((text) => {
+        pick.change({ name: chosen.name, text });
+        path.value = chosen.name;
+        clear.disabled = false;
+      });
+    });
+    clear.addEventListener('click', () => {
+      pick.change(null);
+      path.value = '';
+      clear.disabled = true;
+      choose.focus();
+    });
+    box.append(picker);
+  }
+  row.append(span, box);
+  return row;
+}
+
+/** Preferences > Score (ScorePreferencesPage.qml, DefaultStyleSection.qml): the default styles. The style for parts
+ *  is read when the page loads, as the desktop reads it only when it starts (DefaultStyle::init), so a new one says
+ *  so. The style for full score waits for its function, drawn switched off. */
+const scorePage: Page = {
+  build(panel, draft) {
+    lead(panel, n('prefsScoreLead', tr('partStyle')));
+    const styles = section(tr('defaultStyle'));
+    const full = document.createElement('div');
+    full.className = 'prefs-disabled';
+    full.append(filePicker(tr('scoreStyle'), null), offNote(n('prefsScoreStyleNotYet', tr('scoreStyle'))));
+    const restart = document.createElement('p');
+    restart.className = 'dlg-text prefs-restart';
+    restart.setAttribute('role', 'status');
+    const showRestart = () => {
+      restart.textContent = (draft.app.partStyle?.text ?? null) !== (startPartStyle?.text ?? null) ? n('prefsPartStyleReload') : '';
+    };
+    const parts = filePicker(tr('partStyle'), draft.app.partStyle, {
+      dialogTitle: tr('choosePartStyle'),
+      change(file) {
+        draft.app.partStyle = file;
+        showRestart();
+      },
+    });
+    showRestart();
+    styles.append(full, parts, restart);
+    panel.append(styles);
+  },
+};
+
 /** Preferences > Import (ImportPreferencesPage.qml), its sections in MuseScore's order. */
 const importPage: Page = {
   build(panel, { import: draft }) {
@@ -451,7 +547,7 @@ const importPage: Page = {
 
 /** The pages that exist here, by PreferencesModel's id. The others wait for their functions: docs/LEVE-REGISTRO.md,
  *  item L3g, says which. */
-const PAGES: Record<string, Page> = { general: generalPage, canvas: canvasPage, video: videoPage, import: importPage };
+const PAGES: Record<string, Page> = { general: generalPage, canvas: canvasPage, score: scorePage, video: videoPage, import: importPage };
 
 /** Opens Edit > Preferences. The keyboard goes back to `opener` when it closes; `host` applies what changed. */
 export function showPreferences(opener: HTMLElement | null, host: PreferencesHost): void {

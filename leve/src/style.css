@@ -1514,6 +1514,15 @@ body.mnemonics .menubar u {
 .prefs-disabled .prefs-num input:disabled {
   opacity: 1;
 }
+/* Item L3h: a FilePicker beside its title (Score > Default style), the file's name taking what is left */
+.prefs-combo > .prefs-picker {
+  flex: 1 1 22em;
+  flex-wrap: wrap;
+  margin: 0;
+}
+.prefs-picker input {
+  flex: 1 1 10em;
+}
 /* Phone: the page list becomes a row that scrolls, over the page */
 @media (max-width: 600px) {
   #prefs-dlg {

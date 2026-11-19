@@ -21,12 +21,14 @@ class LeveConfiguration : public mu::engraving::IEngravingConfiguration
 public:
     path_t appDataPath() const override { return "/data"; }
 
-    path_t defaultStyleFilePath() const override { return path_t(); }
-    void setDefaultStyleFilePath(const path_t&) override {}
+    //! Preferences > Score's default styles (engraving/style/defaultStyleFile and partStyleFile), files in the
+    //! engine's files; empty, the desktop's default, for none. Set by leve_set_default_styles (item L3h).
+    path_t defaultStyleFilePath() const override { return m_defaultStylePath; }
+    void setDefaultStyleFilePath(const path_t& path) override { m_defaultStylePath = path; }
     muse::async::Channel<path_t> defaultStyleFilePathChanged() const override { return m_pathChanged; }
 
-    path_t partStyleFilePath() const override { return path_t(); }
-    void setPartStyleFilePath(const path_t&) override {}
+    path_t partStyleFilePath() const override { return m_partStylePath; }
+    void setPartStyleFilePath(const path_t& path) override { m_partStylePath = path; }
     muse::async::Channel<path_t> partStyleFilePathChanged() const override { return m_pathChanged; }
 
     //! A4 or Letter in inches, as QPageSize gives them. The desktop app picks Letter when the PAPERSIZE environment
@@ -120,6 +122,8 @@ private:
         return colors[idx < 5 ? idx : 4];
     }
 
+    path_t m_defaultStylePath;
+    path_t m_partStylePath;
     muse::async::Channel<path_t> m_pathChanged;
     muse::async::Channel<voice_idx_t, Color> m_voiceColorChanged;
     muse::async::Channel<bool> m_boolChanged;

@@ -175,7 +175,10 @@ function put(node: FsNode, bytes: Uint8Array): void {
   loaded += 1;
 }
 
-async function init(pageBase: string, log = false): Promise<EngineResult['init']> {
+/** Where the style for parts of Preferences > Score is (leve_set_default_styles, item L3h). */
+const PART_STYLE = '/work/part-style.mss';
+
+async function init(pageBase: string, log = false, partStyle?: string): Promise<EngineResult['init']> {
   if (engine) return { ready: true, audio: manifest.audio ?? null, video: manifest.video ?? null };
   base = pageBase;
   manifest = await (await fetch(`${base}res/manifest.json`, { cache: 'no-cache' })).json();
@@ -225,6 +228,12 @@ async function init(pageBase: string, log = false): Promise<EngineResult['init']
 
   if (e.ccall('leve_init', 'number') !== 1) throw new Error('the engine did not start');
   e.FS.mkdirTree('/work');
+  // The style for parts, read once as the desktop reads it when it starts (DefaultStyle::init); every part made
+  // after it starts from it. Its fonts are downloaded when a part first lays them out.
+  if (partStyle !== undefined) {
+    e.FS.writeFile(PART_STYLE, new TextEncoder().encode(partStyle));
+    e.ccall('leve_set_default_styles', 'number', ['string', 'string'], ['', PART_STYLE]);
+  }
   engine = e;
   return { ready: true, audio: manifest.audio ?? null, video: manifest.video ?? null };
 }
@@ -824,7 +833,7 @@ async function handle(data: EngineRequest): Promise<void> {
     if (PLAYBACK_REQUESTS.has(data.type)) await loadPart('playback');
     switch (data.type) {
       case 'init':
-        reply({ id: data.id, ok: true, result: await init(data.base, data.log) });
+        reply({ id: data.id, ok: true, result: await init(data.base, data.log, data.partStyle) });
         break;
       case 'open':
         reply({ id: data.id, ok: true, result: await openScore(data.name, data.bytes, data.mixer, data.folder, data.parts, data.import) });

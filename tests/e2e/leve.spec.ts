@@ -1781,6 +1781,74 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L3h: Preferences > Score's "Style for parts", read when the page loads, as the desktop reads it when it
+  // starts (DefaultStyle::init): the parts made after it have the style, here MuseJazz.
+  test('Edit > Preferences > Score: the style for parts, used by the parts made after the page loads again', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    const openPrefs = async () => {
+      await page.getByRole('menuitem', { name: 'Editar' }).click();
+      await page.getByRole('menuitem', { name: 'Preferências…' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Preferências' });
+      await dialog.getByRole('tab', { name: 'Partitura' }).click();
+      return dialog;
+    };
+    let dialog = await openPrefs();
+    await expect(dialog.getByRole('tab', { name: 'Partitura' })).toHaveAttribute('aria-selected', 'true');
+    // The style for full score is there, switched off; the style for parts empty, the desktop's default
+    await expect(dialog.getByRole('textbox', { name: 'Style for full score' })).toBeDisabled();
+    const field = dialog.getByRole('textbox', { name: 'Style for parts' });
+    const row = dialog.locator('.prefs-combo').filter({ hasText: 'Style for parts' });
+    await expect(field).toHaveValue('');
+    await expect(row.getByRole('button', { name: 'Limpar' })).toBeDisabled();
+    // Chosen: it is used after the page is loaded again, and says so; Clear puts it back
+    let chooser = page.waitForEvent('filechooser');
+    await row.getByRole('button', { name: 'Escolher…' }).click();
+    await (await chooser).setFiles('tests/fixtures/import-options/MuseJazz.mss');
+    await expect(field).toHaveValue('MuseJazz.mss');
+    await expect(dialog.locator('.prefs-restart')).toHaveText(/^Recarregue a página para fazer partes com este estilo\./);
+    await row.getByRole('button', { name: 'Limpar' }).click();
+    await expect(field).toHaveValue('');
+    await expect(dialog.locator('.prefs-restart')).toBeHidden();
+    chooser = page.waitForEvent('filechooser');
+    await row.getByRole('button', { name: 'Escolher…' }).click();
+    await (await chooser).setFiles('tests/fixtures/import-options/MuseJazz.mss');
+    await expect(field).toHaveValue('MuseJazz.mss');
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    expect((await page.evaluate(() => JSON.parse(localStorage.getItem('leve.prefs.app') ?? '{}'))).partStyle.name).toBe('MuseJazz.mss');
+
+    // Loaded again: the page shows it as kept, with nothing to reload for
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    dialog = await openPrefs();
+    await expect(dialog.getByRole('textbox', { name: 'Style for parts' })).toHaveValue('MuseJazz.mss');
+    await expect(dialog.locator('.prefs-restart')).toBeHidden();
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+
+    // Parts > Open all makes both parts with it: MuseJazz's music font is downloaded for them, and the saved parts'
+    // styles are MuseJazz, the score's still Leland
+    await openShort(page, 'tests/fixtures/editor/real-wizard.mscz');
+    expect((await engineStats(page)).resources.some((r) => r.name.includes('/res/fonts/musejazz/MuseJazz.otf'))).toBe(false);
+    await page.getByRole('button', { name: 'Partes…' }).click();
+    await page.getByRole('dialog', { name: 'Partes' }).getByRole('button', { name: 'Abrir todas' }).click();
+    await expect(page.getByRole('tab', { name: 'Piano (parte de real-wizard)' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+    expect((await engineStats(page)).resources.some((r) => r.name.includes('/res/fonts/musejazz/MuseJazz.otf'))).toBe(true);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const saved = unzipSync(readFileSync(await download.path()));
+    const styles = Object.keys(saved).filter((entry) => entry.startsWith('Excerpts/') && entry.endsWith('.mss'));
+    expect(styles).toHaveLength(2);
+    for (const entry of styles) expect(strFromU8(saved[entry])).toContain('<musicalSymbolFont>MuseJazz</musicalSymbolFont>');
+    expect(strFromU8(saved['score_style.mss'])).not.toContain('<musicalSymbolFont>MuseJazz</musicalSymbolFont>');
+    await context.close();
+  });
+
   // Item L5k: a track's sound, from the mixer's sound menu (InputResourceItem). The new sound's part of the sound font
   // is downloaded before the change reaches the audio engine; the sound is saved with the score.
   test("the Mixer panel: a track's sound changes before and while playing, and is saved with the score", async ({ browser }) => {

@@ -1733,6 +1733,21 @@ int leve_set_import_option(const char* key, const char* value)
     return 1;
 }
 
+//! Preferences > Score's "Style for full score" and "Style for parts" (engraving/style/defaultStyleFile and
+//! partStyleFile, item L3h): style files in the engine's files, "" for none. The desktop app reads them only when
+//! it starts (EngravingModule::onInit, DefaultStyle::init), so the page gives them once, right after leve_init and
+//! before any score: a part made after it (MasterScore::initExcerpt, Score(MasterScore*): created, reset, or made
+//! for an export) starts from the style for parts instead of the score's. Returns 1.
+int leve_set_default_styles(const char* scoreStyle, const char* partStyle)
+{
+    s_configuration->setDefaultStyleFilePath(io::path_t(scoreStyle ? scoreStyle : ""));
+    s_configuration->setPartStyleFilePath(io::path_t(partStyle ? partStyle : ""));
+    DefaultStyle::instance()->init(s_configuration->defaultStyleFilePath(),
+                                   s_configuration->partStyleFilePath(),
+                                   s_configuration->defaultPageSize());
+    return 1;
+}
+
 //! Test only (tools/leve/check-imports.mjs --test-options): the MIDI import operations MuseScore's tests set for a
 //! file, for the MIDI files opened after it (LeveMidiReader::applyTestOperations); empty for none, as in the app.
 void leve_set_midi_test_operations(const char* operations)

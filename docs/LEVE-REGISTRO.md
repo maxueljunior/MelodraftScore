@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -668,3 +668,20 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - O número da versão do FFmpeg mostrado é o maior da versão compilada (n8.1.3 → 8), como `FFmpegVersion`.
 - `menus.mjs` rodou num contêiner do Node com o volume `leve-cache`, como no L4e. O motor não foi recompilado.
 - A impeccable rodou sem perguntas, nos moldes do L4e: conferido em 1600×1000, 820×1180 e 390×844, sem rolagem lateral (a percentagem fica na mesma linha da escolha; os botões do Vídeo sem o recuo do "Usar arquivo de estilo").
+
+## L3h. Preferências > Partitura: o estilo para partes (2026-11-19)
+
+**Pronto.** Editar > Preferências tem a página **Partitura** (`DefaultStyleSection.qml`): "Style for parts" com o nome do arquivo, Escolher… e Limpar, guardado no navegador com as outras preferências do app (`partStyle` em `appPrefs.ts`); "Style for full score" fica na página, desligado, com o motivo (item novo L3j). O estilo vale como no app: lido só quando a página carrega (o app só o lê ao iniciar, `DefaultStyle::init`), e a página avisa que é preciso recarregar quando ele muda. O worker grava o `.mss` e o passa ao motor logo depois de `leve_init` (`leve_set_default_styles`, que chama o mesmo `DefaultStyle::init`); toda parte feita depois (criada, redefinida, ou feita só para exportar) começa dele (`Score(MasterScore*)`).
+
+**Comparado.** Com o app real 4.7.6, sem janela (`tools/leve/part-style-real.ps1`: `--score-parts-pdf` e `--score-parts` em `real-wizard.mscz`, que fazem as partes ainda não feitas com o mesmo `initExcerpt`, com a linha `style\partStyleFile` no `MuseScore4.ini` e sem ela; o arquivo foi guardado e posto de volta, conferido pelo hash, e nenhum arquivo de recentes foi criado). `tools/leve/check-part-style.mjs`: nos dois casos, o estilo de cada parte salva (Flute e Piano) é **igual, byte a byte**, ao da parte do app (103.673 bytes sem estilo, 104.071 com MuseJazz), e cada palavra e símbolo do PDF da parte está no lugar do PDF do app (13 a 19 por página, no máximo 0,13 pt); com o estilo, as partes mudam. `compare-engines.mjs` (no Docker, a preferência vazia): 2107 arquivos, 2105 iguais; os 2 outros (`copypastesymbollist-lyrics` e a referência) iguais abertos sozinhos. `check-parts.mjs`, `npm test` (860) e `npm run test:leve` (33) passam. Teste de navegador novo: a página, escolher e limpar, o aviso de recarregar, e depois de recarregar Abrir todas faz as duas partes com a MuseJazz (baixada só então) e o arquivo salvo tem o estilo MuseJazz nas partes e não na partitura. O diálogo só seguiu o código. Detalhes em `docs/EVIDENCE.md`, seção 9.
+
+**Medido.** Motor com Brotli de 1.972.254 para 1.975.389 bytes (+3,1 KB; o `.wasm` cresceu 823 bytes, o resto é a nova ordem das funções depois da divisão); as partes de 128 bytes a menos a 254 a mais. O diálogo, à parte: 17,4 para 20,0 KB (6,4 para 7,0 KB com gzip). O pacote principal: 84,7 para 84,9 KB (29,7 para 30,2 KB com gzip). Com `triumph`: 5,43 MB baixados (igual), 205 MB depois da coleta (L3g: 203). Sem estilo para partes nada mais é baixado; com ele, o `.mss` vai do navegador ao motor e as fontes dele só são baixadas quando uma parte as usa.
+
+**Decisões.**
+- O estilo para partes vale depois de recarregar a página, como no app depois de reiniciar (ele não tem aviso; aqui o aviso aparece, pedido "didática"). Assim ele é o mesmo para tudo o que a página faz até recarregar, também a aba que volta e refaz as ações de partes (`partOps`, L7c): não precisa ir com a aba, como as opções de importação.
+- O navegador não guarda caminhos: o campo mostra o nome do arquivo e não se digita nele; "Limpar" faz o que esvaziar o campo faz no app. Os títulos sem tradução no `.ts` ficam em inglês, como no app ("Default style", "Style for parts").
+- `leve_set_default_styles` já recebe também o estilo para partitura completa (vazio por enquanto), para o L3j não precisar de outro build. Pelo código, esse estilo não é só da Nova partitura: toda partitura aberta ou importada começa dele (`EngravingProject::create`); por isso ficou desligado e virou o item L3j.
+- Sem patch: o `DefaultStyle::init` do MuseScore roda uma vez a mais, com o mesmo tamanho de página (o estilo padrão não muda) e o estilo para partes ainda vazio.
+- `wordsOf` e `compareWords` saíram de `check-parts.mjs` para `tools/leve/pdf-words.mjs`, usados pelos dois. O `pdftotext` do Git para Windows é o do xpdf (sem `-bbox`): use o do Poppler (`PDFTOTEXT=`).
+- Build no Docker como no L2i (`--memory 3g --memory-swap 6g`, `JOBS=1`, o diff do Windows numa cópia LF), com o vigia de memória; `menus.mjs` e `compare-engines.mjs` num contêiner do Node com o volume `leve-cache`.
+- A borda de 3 px apontada pela impeccable em `style.css` (linhas 282-283) é das abas de área do topo (`.areas button`, sem cantos arredondados), não das Preferências: não é do item.

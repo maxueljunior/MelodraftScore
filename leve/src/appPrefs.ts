@@ -1,7 +1,8 @@
-// Edit > Preferences > General and Canvas (item L3g of docs/LEVE.md): the settings of those pages that the app uses,
-// kept in this browser with the desktop's defaults (languagesconfiguration.cpp, notationconfiguration.cpp). The page
-// reads them when they are used: the language when it loads, the default zoom when a score is first shown, the mouse
-// zoom precision at each Ctrl + wheel, the pages' orientation when OK keeps it.
+// Edit > Preferences > General, Canvas and Score (items L3g and L3h of docs/LEVE.md): the settings of those pages that
+// the app uses, kept in this browser with the desktop's defaults (languagesconfiguration.cpp,
+// notationconfiguration.cpp, engravingconfiguration.cpp). The page reads them when they are used: the language and
+// the style for parts when it loads, the default zoom when a score is first shown, the mouse zoom precision at each
+// Ctrl + wheel, the pages' orientation when OK keeps it.
 
 /** ZoomType (notationtypes.h): Percentage, PageWidth, WholePage, TwoPages. */
 export type ZoomType = 0 | 1 | 2 | 3;
@@ -16,6 +17,9 @@ export interface AppPrefs {
   mouseZoomPrecision: number;
   /** ui/canvas/scroll/verticalOrientation: the pages in a column instead of a row. */
   vertical: boolean;
+  /** engraving/style/partStyleFile, Score > "Style for parts": the file's name and text (the browser keeps no
+   *  paths), null for none. */
+  partStyle: { name: string; text: string } | null;
 }
 
 export const APP_DEFAULTS: Readonly<AppPrefs> = {
@@ -24,6 +28,7 @@ export const APP_DEFAULTS: Readonly<AppPrefs> = {
   zoomLevel: 100,
   mouseZoomPrecision: 6,
   vertical: false,
+  partStyle: null,
 };
 
 const STORE = 'leve.prefs.app';
@@ -53,6 +58,9 @@ export function loadAppPrefs(): AppPrefs {
       prefs.mouseZoomPrecision = Math.round(kept.mouseZoomPrecision);
     }
     if (typeof kept.vertical === 'boolean') prefs.vertical = kept.vertical;
+    if (kept.partStyle && typeof kept.partStyle.name === 'string' && typeof kept.partStyle.text === 'string') {
+      prefs.partStyle = { name: kept.partStyle.name, text: kept.partStyle.text };
+    }
   } catch {
     // no storage here: the defaults
   }
@@ -69,6 +77,10 @@ export function saveAppPrefs(prefs: AppPrefs): boolean {
   }
 }
 
+const startPrefs = loadAppPrefs();
 /** The language this page was loaded in (the desktop's activeLanguageCode): another one needs the page loaded again,
  *  as the desktop needs a restart (LanguagesService). */
-export const startLanguage = loadAppPrefs().language;
+export const startLanguage = startPrefs.language;
+/** The style for parts this page was loaded with: the desktop reads it only when it starts (DefaultStyle::init), so
+ *  another one is used after the page is loaded again (item L3h). */
+export const startPartStyle = startPrefs.partStyle;

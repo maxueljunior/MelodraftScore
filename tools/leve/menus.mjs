@@ -275,7 +275,9 @@ const prefsSources = ['PreferencesDialog.qml', 'importpreferencesmodel.cpp', 'in
   'internal/CharsetsSection.qml', 'internal/MusicXmlSection.qml', 'internal/MidiSection.qml', 'internal/MeiSection.qml', 'internal/MnxSection.qml',
   // General, Canvas and Video (item L3g)
   'generalpreferencesmodel.cpp', 'internal/LanguagesSection.qml', 'internal/ProgramStartSection.qml', 'internal/WelcomeDialogSection.qml',
-  'internal/ZoomSection.qml', 'internal/ScrollPagesSection.qml', 'internal/MiscellaneousSection.qml', 'internal/FFmpegSection.qml']
+  'internal/ZoomSection.qml', 'internal/ScrollPagesSection.qml', 'internal/MiscellaneousSection.qml', 'internal/FFmpegSection.qml',
+  // Score (item L3h)
+  'internal/DefaultStyleSection.qml']
   .map((file) => readFileSync(join(prefsDir, file), 'utf8'))
   .join('\n')
   .concat(prefsModel, readFileSync(join(ms, 'src/framework/global/internal/interactive.cpp'), 'utf8'), readFileSync(join(ms, 'src/notation/notationtypes.h'), 'utf8'))
@@ -339,6 +341,11 @@ const PREFS_TEXTS = {
   ffmpegVersion: ['preferences', 'FFmpeg library version:'],
   ffmpegLocate: ['preferences', 'Locate existing installation'],
   ffmpegDownload: ['preferences', 'Download FFmpeg'],
+  // Score (ScorePreferencesPage.qml, DefaultStyleSection.qml)
+  defaultStyle: ['preferences', 'Default style'],
+  scoreStyle: ['preferences/score', 'Style for full score'],
+  partStyle: ['preferences', 'Style for parts'],
+  choosePartStyle: ['preferences', 'Choose default style for parts'],
 };
 const cQuote = (s) => JSON.stringify(s).slice(1, -1);
 const prefsTexts = Object.fromEntries(
@@ -362,7 +369,7 @@ const languages = ['en_US', 'pt_BR'].map((code) => {
   return { code, name: languageNames[code] };
 });
 const prefsText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
-// Edit > Preferences (items L4e and L3g): the pages in PreferencesModel's order (id, en, pt), the texts of the dialog
+// Edit > Preferences (items L4e, L3g and L3h): the pages in PreferencesModel's order (id, en, pt), the texts of the dialog
 // and of its pages, the import page's "Shortest note" choices (value in ticks, a quarter is 480), and the languages
 // the app has (their names as languages.json gives them, each in its own language).
 export const PREFERENCE_PAGES: { id: string; en: string; pt: string }[] = ${JSON.stringify(pages)};

@@ -16,12 +16,12 @@
 // part's PDF against the desktop's: the same pages, and the words and music symbols poppler finds (pdftotext -bbox)
 // in the same places.
 //   node tools/leve/check-parts.mjs [--real <dir>]   (poppler's pdftotext; PDFTOTEXT=<path> picks one)
-import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { unzip } from './check-export.mjs';
 import { cacheDir, startEngine } from './engine.mjs';
+import { compareWords, wordsOf } from './pdf-words.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const args = process.argv.slice(2);
@@ -89,49 +89,6 @@ async function pdfOfShown(name) {
   const path = join(outDir, `${name}.pdf`);
   writeFileSync(path, pdf.bytes);
   return path;
-}
-
-/** The words poppler reads from a PDF, page by page: [text, xMin, yMin, xMax, yMax] in points. */
-function wordsOf(pdf) {
-  const html = execFileSync(process.env.PDFTOTEXT || 'pdftotext', ['-bbox', pdf, '-']).toString();
-  const pages = [];
-  for (const page of html.split('<page ').slice(1)) {
-    const words = [];
-    for (const m of page.matchAll(/<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)<\/word>/g)) {
-      words.push([m[5], Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])]);
-    }
-    pages.push(words);
-  }
-  return pages;
-}
-
-/** Each word of `theirs` matched to the nearest one of `mine` with the same text: how many there are, and the
- *  largest distance between the boxes' corners, in points. */
-function compareWords(mine, theirs) {
-  let matched = 0;
-  let worst = 0;
-  const missing = [];
-  const left = [...mine];
-  for (const word of theirs) {
-    let best = -1;
-    let bestDistance = Infinity;
-    left.forEach((other, i) => {
-      if (other[0] !== word[0]) return;
-      const d = Math.max(Math.abs(other[1] - word[1]), Math.abs(other[2] - word[2]));
-      if (d < bestDistance) {
-        bestDistance = d;
-        best = i;
-      }
-    });
-    if (best >= 0 && bestDistance < 5) {
-      matched += 1;
-      worst = Math.max(worst, bestDistance);
-      left.splice(best, 1);
-    } else {
-      missing.push(word);
-    }
-  }
-  return { matched, of: theirs.length, mine: mine.length, worst, missing, extra: left };
 }
 
 /** The pages shown, as a PDF, against the desktop's PDF of the same notation (base64). */
