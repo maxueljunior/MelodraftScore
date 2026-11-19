@@ -29,7 +29,9 @@ import {
   type WrittenFile,
 } from './protocol';
 import type { FileKind, OpenedFile } from './saving';
+import { loadAppPrefs } from './appPrefs';
 import { importOptions } from './importPrefs';
+import type { PreferencesHost } from './preferencesDialog';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 
@@ -81,7 +83,8 @@ interface PlaySettings {
   pan: boolean;
 }
 const PLAY_STORE = 'notavia-playback';
-const playSettings: PlaySettings = { metronome: false, countIn: false, repeats: true, chordSymbols: true, pan: true };
+const PLAY_DEFAULTS: Readonly<PlaySettings> = { metronome: false, countIn: false, repeats: true, chordSymbols: true, pan: true };
+const playSettings: PlaySettings = { ...PLAY_DEFAULTS };
 try {
   const kept = JSON.parse(localStorage.getItem(PLAY_STORE) ?? '{}') as Partial<PlaySettings>;
   for (const key of Object.keys(playSettings) as (keyof PlaySettings)[]) {
@@ -203,13 +206,50 @@ const titleOf = (name: string) => {
 // The device's file picker offers only the files the engine opens.
 fileInput.accept = OPEN_SUFFIXES.map((suffix) => `.${suffix}`).join(',');
 
-/** A new score opens at 100%, MuseScore's default; on a tablet or phone, where a page at 100% is wider than the
- *  screen, at the width of the page (MuseScore's "Page width"). */
+/** Preferences > General and Canvas (item L3g): the default zoom, the mouse's zoom precision, the pages' orientation. */
+let appPrefs = loadAppPrefs();
+/** The pages lie in a column: with "Vertical", and always on a tablet or phone (the stylesheet). */
+const pagesInColumn = () => appPrefs.vertical || narrow.matches;
+function showOrientation(): void {
+  view.pages.dataset.orientation = appPrefs.vertical ? 'vertical' : 'horizontal';
+  showPage();
+}
+
+/** The zoom a notation is first shown at (NotationViewInputController::initZoom): Preferences > Canvas's default
+ *  zoom, 100% unless changed. Page width, Whole page and Two pages fit the view as the desktop fits them, with the
+ *  gap this page leaves around the pages. On a tablet or phone, where a page at 100% is wider than the screen, a
+ *  percentage is at most the width of the page. */
 function firstZoom(size: PageSize | undefined): number {
-  if (!size || !narrow.matches) return 1;
-  const pagePx = size.width * CSS_PX_PER_UNIT;
-  const room = (app.dataset.area === 'score' ? desk.clientWidth : app.clientWidth - (matchMedia('(max-width: 600px)').matches ? 0 : 80)) - 2 * PAGE_GAP();
-  return Math.min(1, Math.max(MIN_ZOOM / 100, room / pagePx));
+  if (!size) return 1;
+  const shown = app.dataset.area === 'score' && desk.clientWidth > 0;
+  const style = getComputedStyle(view.pages);
+  const gap = parseFloat(style.paddingLeft) || PAGE_GAP();
+  const width = shown ? desk.clientWidth : app.clientWidth - (matchMedia('(max-width: 600px)').matches ? 0 : 80);
+  const height = shown ? desk.clientHeight : app.clientHeight * 0.75;
+  const pageWidth = size.width * CSS_PX_PER_UNIT;
+  const pageHeight = size.height * CSS_PX_PER_UNIT;
+  // A page fitted to the width is taller than the view: the scroll bar it brings takes its width from the room
+  const tall = (width - 2 * gap) * (pageHeight / pageWidth) > height - 2 * gap;
+  const byWidth = (width - (shown && tall ? scrollBarWidth() : 0) - 2 * gap) / pageWidth;
+  const byHeight = (height - 2 * gap) / pageHeight;
+  let zoom: number;
+  if (appPrefs.zoomType === 1) zoom = byWidth;
+  else if (appPrefs.zoomType === 2) zoom = Math.min(byWidth, byHeight);
+  else if (appPrefs.zoomType === 3) {
+    zoom = pagesInColumn() ? Math.min(byWidth, (height - 3 * gap) / (2 * pageHeight)) : Math.min(byHeight, (width - 3 * gap) / (2 * pageWidth));
+  } else {
+    zoom = appPrefs.zoomLevel / 100;
+    if (narrow.matches) zoom = Math.min(zoom, byWidth);
+  }
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * 100)) / 100;
+}
+/** The width of the score's vertical scroll bar (0 where scroll bars lie over the page, as on a phone). */
+function scrollBarWidth(): number {
+  const before = desk.style.overflowY;
+  desk.style.overflowY = 'scroll';
+  const width = desk.offsetWidth - desk.clientWidth;
+  desk.style.overflowY = before;
+  return width;
 }
 /** The space around the pages, as the stylesheet sets it (.pages padding). */
 const PAGE_GAP = () => (matchMedia('(max-width: 600px)').matches ? 12 : 16);
@@ -282,7 +322,8 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
       partOps: [],
       views: new Map(),
       workTitle: opened.workTitle,
-      zoom: firstZoom(opened.pageSizes[0]),
+      // Set when first shown, to fit the view then (Preferences > Canvas's default zoom)
+      zoom: 0,
       scroll: [0, 0],
       thumbDone: false,
     };
@@ -374,6 +415,11 @@ function activate(score: OpenScore): Promise<void> {
       await openInEngine(score);
     }
     current = score;
+    if (!score.zoom) {
+      // The score area shown first, so the default zoom fits the view as it will be
+      app.dataset.area = 'score';
+      score.zoom = firstZoom(score.sizes[0]);
+    }
     view.show(score.sizes, score.zoom);
     desk.dataset.pages = String(score.sizes.length);
     desk.dataset.state = 'opening';
@@ -754,6 +800,23 @@ function togglePan(): void {
   view.follow = playSettings.pan;
   savePlaySettings();
 }
+
+/** Edit > Preferences (preferencesDialog.ts): OK kept the settings, or "Reset preferences" removed every setting the
+ *  app keeps (SETTINGS_STORES), which is applied at once, as the desktop's settings tell the app when they change. */
+const preferencesHost: PreferencesHost = {
+  applied(prefs) {
+    appPrefs = prefs;
+    showOrientation();
+  },
+  reset() {
+    appPrefs = loadAppPrefs();
+    showOrientation();
+    Object.assign(playSettings, PLAY_DEFAULTS);
+    view.follow = playSettings.pan;
+    void engine.request('playCommand', { command: 'settings', value: settingsFlags() }).then((state) => current && showPlay(state), () => {});
+    mixer?.resetView();
+  },
+};
 
 function setSpeed(percent: number): void {
   if (!Number.isFinite(percent)) return;
@@ -1599,14 +1662,22 @@ zoomBox.addEventListener('keydown', (event) => {
 });
 zoomBox.addEventListener('blur', showZoom);
 
-// Ctrl + wheel zooms around the pointer, as in MuseScore.
+// Ctrl + wheel zooms around the pointer, as in MuseScore (NotationViewInputController::wheelEvent): each wheel step
+// multiplies the zoom by 2^(1/precision), Preferences > Canvas's "Mouse zoom precision". A step is a notch of the
+// wheel: 100 pixels in Chrome and Edge, 3 lines in Firefox (Qt's 120 eighths of a degree).
 desk.addEventListener(
   'wheel',
   (event) => {
     if (!event.ctrlKey && !event.metaKey) return;
     event.preventDefault();
+    const unit = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 100 : event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 3 : 1;
+    // Qt's sign: up and left are positive
+    const stepsX = -event.deltaX / unit;
+    const stepsY = -event.deltaY / unit;
+    const steps = Math.hypot(stepsX, stepsY) * (stepsY > -stepsX ? 1 : -1);
+    if (!steps || !current) return;
     const box = desk.getBoundingClientRect();
-    stepZoom(event.deltaY < 0 ? 1 : -1, { x: event.clientX - box.left, y: event.clientY - box.top });
+    setZoom(view.zoom * 100 * 2 ** (steps / appPrefs.mouseZoomPrecision), { x: event.clientX - box.left, y: event.clientY - box.top });
   },
   { passive: false },
 );
@@ -1783,7 +1854,7 @@ const COMMANDS: Record<string, Command> = {
     run: () => {
       const focused = document.activeElement as HTMLElement | null;
       const opener = focused && focused !== document.body && !focused.closest('.pop') ? focused : null;
-      void import('./preferencesDialog').then(({ showPreferences }) => showPreferences(opener));
+      void import('./preferencesDialog').then(({ showPreferences }) => showPreferences(opener, preferencesHost));
     },
   },
   'action://notation/undo': undoCommand(false),
@@ -1986,6 +2057,7 @@ narrow.addEventListener('change', () => {
 
 showPanel();
 showZoom();
+showOrientation();
 setAreaButtons();
 void renderRecent();
 // What saving needs, ready before the first Ctrl+S (the browser's save dialog wants it soon after the key).

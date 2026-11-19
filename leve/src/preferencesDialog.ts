@@ -1,22 +1,74 @@
-// Edit > Preferences (item L4e of docs/LEVE.md): MuseScore Studio's PreferencesDialog (PreferencesDialog.qml,
-// PreferencesModel), in the app's dialog style. The pages are listed in MuseScore's order; each page that exists here
-// is a function in PAGES below, and the others stay in the list, switched off, saying so. Today only Import
-// (ImportPreferencesPage.qml): its settings change a copy, OK keeps it (PreferencesModel::apply) and Cancel, Esc or
-// the cross drop it (rollbackSettings); "Reset preferences" asks first and puts the defaults back at once, as
-// resetFactorySettings does. Downloaded the first time the dialog opens.
+// Edit > Preferences (items L4e and L3g of docs/LEVE.md): MuseScore Studio's PreferencesDialog (PreferencesDialog.qml,
+// PreferencesModel), in the app's dialog style. The pages are listed in MuseScore's order; each page whose functions
+// exist here is a function in PAGES below (General, Canvas, Video, Import), and the others stay in the list, switched
+// off, saying so. Inside a page, a section whose function does not exist yet is drawn switched off, with the reason.
+// The settings change a copy, OK keeps it (PreferencesModel::apply) and Cancel, Esc or the cross drop it
+// (rollbackSettings); "Reset preferences" asks first and puts the defaults back at once, as resetFactorySettings does,
+// for everything the app keeps as the desktop keeps its settings (SETTINGS_STORES). Downloaded the first time the
+// dialog opens.
+import { APP_DEFAULTS, SETTINGS_STORES, loadAppPrefs, saveAppPrefs, startLanguage, type AppPrefs, type ZoomType } from './appPrefs';
 import { ask, button, makeDialog } from './dialog';
 import { lang, t } from './i18n';
 import { IMPORT_DEFAULTS, loadImportPrefs, saveImportPrefs, type ImportPrefs } from './importPrefs';
-import { PREFERENCE_PAGES, PREFERENCE_TEXTS, SHORTEST_NOTES } from './preferencesData';
+import { LANGUAGES, PREFERENCE_PAGES, PREFERENCE_TEXTS, SHORTEST_NOTES } from './preferencesData';
 
 const tr = (key: keyof typeof PREFERENCE_TEXTS): string => PREFERENCE_TEXTS[key][lang];
 
+/** The dialog's own messages (Notavia's, not MuseScore's), here and not in i18n.ts so that they are downloaded only
+ *  with the dialog. %1 is the first argument. */
+const NOTES = {
+  en: {
+    prefsImportLead: 'These settings are used when you open a file from another program, such as MusicXML, MIDI or MEI. A score already open stays as it was opened.',
+    prefsFormatNotYet: '%1 files do not open here yet, so this setting has no effect yet.',
+    prefsNoFile: 'No file chosen',
+    prefsChoose: 'Choose…',
+    prefsNotKept: 'The browser did not keep the preferences (its storage for this site is full or turned off). Nothing was changed.',
+    prefsReload: 'Load the page again to use the new language.',
+    prefsStartNotYet: 'The app always starts empty, on Home: the other ways to start are not available yet.',
+    prefsWelcomeNotYet: 'Notavia has no welcome screen yet.',
+    prefsCanvasLead: 'The default zoom is used when a score or a part is first shown. The other settings work at once.',
+    prefsColumnNarrow: 'On a tablet or a phone the pages are always in a column.',
+    prefsLimitScroll: 'Here the view always stops at the edges of the pages.',
+    prefsNoSelection: 'Selecting elements is not available yet.',
+    prefsVideoBuiltIn: 'Here the video converter comes with the app, downloaded the first time you export a video: there is nothing to install or locate.',
+  },
+  pt: {
+    prefsImportLead: 'Estas configurações valem quando você abre um arquivo de outro programa, como MusicXML, MIDI ou MEI. Uma partitura já aberta fica como foi aberta.',
+    prefsFormatNotYet: 'Arquivos %1 ainda não abrem aqui, então esta configuração ainda não tem efeito.',
+    prefsNoFile: 'Nenhum arquivo escolhido',
+    prefsChoose: 'Escolher…',
+    prefsNotKept: 'O navegador não guardou as preferências (o espaço dele para este site está cheio ou desligado). Nada foi mudado.',
+    prefsReload: 'Recarregue a página para usar o novo idioma.',
+    prefsStartNotYet: 'O app sempre começa vazio, no Início: as outras formas de começar ainda não estão disponíveis.',
+    prefsWelcomeNotYet: 'O Notavia ainda não tem tela de boas-vindas.',
+    prefsCanvasLead: 'A ampliação padrão vale quando uma partitura ou uma parte é mostrada pela primeira vez. As outras configurações valem na hora.',
+    prefsColumnNarrow: 'No tablet e no celular as páginas ficam sempre em coluna.',
+    prefsLimitScroll: 'Aqui a rolagem sempre para nas bordas das páginas.',
+    prefsNoSelection: 'Selecionar elementos ainda não está disponível.',
+    prefsVideoBuiltIn: 'Aqui o conversor de vídeo vem com o app e é baixado na primeira vez que você exporta um vídeo: não há nada a instalar nem localizar.',
+  },
+} as const;
+const n = (key: keyof (typeof NOTES)['en'], ...args: string[]): string =>
+  NOTES[lang][key].replace(/%(\d)/g, (_, i: string) => args[Number(i) - 1] ?? '');
+
 /** The page last opened (PreferencesModel's preferencesDialogLastOpenedPageId), while the app is open. */
-let lastPage = 'import';
+let lastPage = 'general';
+
+/** What the dialog changes: a copy of the settings, kept by OK. */
+interface Draft {
+  import: ImportPrefs;
+  app: AppPrefs;
+}
+
+/** What the app does when the settings change: OK kept them, or "Reset preferences" removed them all. */
+export interface PreferencesHost {
+  applied(app: AppPrefs): void;
+  reset(): void;
+}
 
 /** A page of the dialog: it draws its settings into `panel` from `draft`, and draws them again after a reset. */
 interface Page {
-  build(panel: HTMLElement, draft: ImportPrefs): void;
+  build(panel: HTMLElement, draft: Draft): void;
 }
 
 let uid = 0;
@@ -69,20 +121,239 @@ function combo(title: string, options: { value: string; text: string }[], value:
   return label;
 }
 
-/** A setting of a format that does not open here yet: drawn as in MuseScore, switched off, with the reason. */
-function notYetNote(format: string): HTMLParagraphElement {
+/** A choice among a few (RoundedRadioButton in a RadioButtonGroup); `change` undefined draws them switched off. */
+function radios<T>(options: { value: T; text: string }[], value: T, change?: (value: T) => void): HTMLDivElement {
+  const group = document.createElement('div');
+  group.setAttribute('role', 'radiogroup');
+  const name = id('radio');
+  for (const option of options) {
+    const label = document.createElement('label');
+    label.className = 'dlg-check';
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = name;
+    input.checked = option.value === value;
+    if (change) input.addEventListener('change', () => input.checked && change(option.value));
+    else input.disabled = true;
+    const span = document.createElement('span');
+    span.textContent = option.text;
+    label.append(input, span);
+    group.append(label);
+  }
+  return group;
+}
+
+/** IncrementalPropertyControl: a whole number between `min` and `max`, with its unit after it. A value typed out of
+ *  range goes back to the nearest end when the field is left, as the desktop's control does. */
+function numberField(
+  title: string | null,
+  value: number,
+  range: { min: number; max: number; step?: number; unit?: string },
+  change?: (value: number) => void,
+): { el: HTMLElement; input: HTMLInputElement } {
+  const el = document.createElement(title ? 'label' : 'span');
+  el.className = 'prefs-num';
+  const input = document.createElement('input');
+  input.type = 'number';
+  input.inputMode = 'numeric';
+  input.min = String(range.min);
+  input.max = String(range.max);
+  input.step = String(range.step ?? 1);
+  input.value = String(value);
+  if (change) {
+    const commit = () => {
+      const typed = Math.round(Number(input.value));
+      const kept = Number.isFinite(typed) && input.value !== '' ? Math.min(range.max, Math.max(range.min, typed)) : value;
+      input.value = String(kept);
+      value = kept;
+      change(kept);
+    };
+    input.addEventListener('change', commit);
+  } else input.disabled = true;
+  if (title) {
+    const span = document.createElement('span');
+    span.textContent = title;
+    el.append(span);
+  }
+  const box = document.createElement('span');
+  box.className = 'dlg-num';
+  box.append(input);
+  if (range.unit) {
+    const unit = document.createElement('span');
+    unit.className = 'dlg-unit';
+    unit.textContent = range.unit;
+    unit.setAttribute('aria-hidden', 'true');
+    box.append(unit);
+  }
+  el.append(box);
+  return { el, input };
+}
+
+/** Why a setting is switched off here: drawn under it, as the import page does for Overture and MNX. */
+function offNote(text: string): HTMLParagraphElement {
   const p = document.createElement('p');
   p.className = 'dlg-text prefs-off';
-  p.textContent = t('prefsFormatNotYet', format);
+  p.textContent = text;
   return p;
 }
 
+/** A setting of a format that does not open here yet: drawn as in MuseScore, switched off, with the reason. */
+const notYetNote = (format: string) => offNote(n('prefsFormatNotYet', format));
+
+/** A line at the top of a page saying when its settings take effect (PRODUCT.md: the app explains itself). */
+function lead(panel: HTMLElement, text: string): void {
+  const p = document.createElement('p');
+  p.className = 'dlg-text prefs-lead';
+  p.textContent = text;
+  panel.append(p);
+}
+
+/** Preferences > General (GeneralPreferencesPage.qml): the language, the program start and the welcome screen.
+ *  The automatic update section is not drawn, as in a desktop app that cannot update itself (isAppUpdatable): the
+ *  page is always the latest. The keyboard layout and the remote control are commented out in MuseScore too. */
+const generalPage: Page = {
+  build(panel, draft) {
+    // LanguagesSection: "System default" and the languages, sorted by code. The new one is used after a restart
+    // (LanguagesService: restartRequiredToApplyLanguage), here when the page is loaded again. Its "Check for language
+    // updates" is not drawn: the translations come with the page.
+    const language = section(tr('language'));
+    const select = document.createElement('select');
+    select.setAttribute('aria-labelledby', language.querySelector('h3')!.id);
+    select.className = 'prefs-select';
+    for (const option of [{ code: 'system', name: tr('systemDefault') }, ...LANGUAGES]) {
+      select.add(new Option(option.name, option.code, false, option.code === draft.app.language));
+    }
+    if (select.selectedIndex < 0) select.value = 'system';
+    const restart = document.createElement('p');
+    restart.className = 'dlg-text prefs-restart';
+    restart.setAttribute('role', 'status');
+    const showRestart = () => {
+      restart.textContent = draft.app.language !== startLanguage ? `${tr('restartRequired')}. ${n('prefsReload')}` : '';
+    };
+    select.addEventListener('change', () => {
+      draft.app.language = select.value;
+      showRestart();
+    });
+    showRestart();
+    language.append(select, restart);
+
+    // ProgramStartSection: the app always starts empty, on Home (StartEmpty, the desktop's default)
+    const start = section(tr('programStart'));
+    start.classList.add('prefs-disabled');
+    start.append(
+      radios(
+        [
+          { value: 0, text: tr('startEmpty') },
+          { value: 1, text: tr('continueSession') },
+          { value: 2, text: tr('startNewScore') },
+          { value: 3, text: tr('startWithScore') },
+        ],
+        0,
+      ),
+      offNote(n('prefsStartNotYet')),
+    );
+
+    const welcome = section(tr('welcome'));
+    welcome.classList.add('prefs-disabled');
+    welcome.append(checkbox(tr('showWelcome'), false), offNote(n('prefsWelcomeNotYet')));
+
+    panel.append(language, start, welcome);
+  },
+};
+
+/** The zoom a field allows here: MuseScore's 10 to 1600%, up to the page's 400% for now (item L2c). */
+const ZOOM_FIELD = { min: 10, max: 400, step: 10, unit: '%' };
+
+/** Preferences > Canvas (CanvasPreferencesPage.qml): the zoom, the pages' scrolling and the selection. */
+const canvasPage: Page = {
+  build(panel, draft) {
+    lead(panel, n('prefsCanvasLead'));
+
+    // ZoomSection: the default zoom's type, its percentage beside it (only for Percentage), the mouse's precision
+    const zoom = section(tr('zoom'));
+    const types: { value: ZoomType; key: 'zoomPercentage' | 'zoomPageWidth' | 'zoomWholePage' | 'zoomTwoPages' }[] = [
+      { value: 0, key: 'zoomPercentage' },
+      { value: 1, key: 'zoomPageWidth' },
+      { value: 2, key: 'zoomWholePage' },
+      { value: 3, key: 'zoomTwoPages' },
+    ];
+    const level = numberField(null, Math.min(ZOOM_FIELD.max, draft.app.zoomLevel), ZOOM_FIELD, (value) => (draft.app.zoomLevel = value));
+    level.input.setAttribute('aria-label', `${tr('defaultZoom')} (%)`);
+    level.input.disabled = draft.app.zoomType !== 0;
+    const type = combo(
+      tr('defaultZoom'),
+      types.map(({ value, key }) => ({ value: String(value), text: tr(key) })),
+      String(draft.app.zoomType),
+      (value) => {
+        draft.app.zoomType = Number(value) as ZoomType;
+        level.input.disabled = draft.app.zoomType !== 0;
+      },
+    );
+    // The percentage in the same row, named on its own (the choice is the row's labelled control)
+    type.append(level.el);
+    const precision = numberField(tr('mouseZoomPrecision'), draft.app.mouseZoomPrecision, { min: 1, max: 16 }, (value) => (draft.app.mouseZoomPrecision = value));
+    precision.el.classList.add('prefs-combo');
+    zoom.append(type, precision.el);
+
+    // ScrollPagesSection: horizontal or vertical. The view never scrolls past the pages here: "Limit scroll area"
+    // is drawn as it works, on and switched off.
+    const scroll = section(tr('scrollPages'));
+    scroll.append(
+      radios(
+        [
+          { value: false, text: tr('horizontal') },
+          { value: true, text: tr('vertical') },
+        ],
+        draft.app.vertical,
+        (vertical) => (draft.app.vertical = vertical),
+      ),
+      offNote(n('prefsColumnNarrow')),
+    );
+    const limit = document.createElement('div');
+    limit.className = 'prefs-disabled';
+    limit.append(checkbox(tr('limitScroll'), true), offNote(n('prefsLimitScroll')));
+    scroll.append(limit);
+
+    // MiscellaneousSection: selecting does not exist yet
+    const misc = section(tr('misc'));
+    misc.classList.add('prefs-disabled');
+    misc.append(numberField(tr('proximity'), 2, { min: 1, max: 99, unit: tr('px') }).el, offNote(n('prefsNoSelection')));
+    misc.querySelector('.prefs-num')!.classList.add('prefs-combo');
+
+    panel.append(zoom, scroll, misc);
+  },
+};
+
+/** The major version of the FFmpeg the video export is built with (tools/leve/video/build-ffmpeg.sh, n8.1.3), as
+ *  VideoEncoderResolver gives it (FFmpegVersion). */
+const FFMPEG_VERSION = 8;
+
+/** Preferences > Video (VideoPreferencesPage.qml): the video converter. Here it comes with the app, so there is no
+ *  folder to locate and nothing to download: those buttons are drawn switched off, with the reason. */
+const videoPage: Page = {
+  build(panel) {
+    const video = section(tr('videoConverter'));
+    const version = document.createElement('p');
+    version.className = 'dlg-text';
+    version.textContent = `${tr('ffmpegVersion')} ${FFMPEG_VERSION}`;
+    const buttons = document.createElement('div');
+    buttons.className = 'prefs-file prefs-flat';
+    const locate = button(tr('ffmpegLocate'), 'btn');
+    const download = button(tr('ffmpegDownload'), 'btn');
+    locate.disabled = true;
+    download.disabled = true;
+    buttons.append(locate, download);
+    video.append(version, buttons, offNote(n('prefsVideoBuiltIn')));
+    panel.append(video);
+  },
+};
+
 /** Preferences > Import (ImportPreferencesPage.qml), its sections in MuseScore's order. */
 const importPage: Page = {
-  build(panel, draft) {
+  build(panel, { import: draft }) {
     const lead = document.createElement('p');
     lead.className = 'dlg-text prefs-lead';
-    lead.textContent = t('prefsImportLead');
+    lead.textContent = n('prefsImportLead');
     panel.append(lead);
 
     // ImportStyleSection: "Built-in style", or "Use style file" with the file. Choosing "Use style file" without a
@@ -109,9 +380,9 @@ const importPage: Page = {
     path.type = 'text';
     path.readOnly = true;
     path.value = draft.style?.name ?? '';
-    path.placeholder = t('prefsNoFile');
+    path.placeholder = n('prefsNoFile');
     path.setAttribute('aria-label', tr('useStyleFile'));
-    const choose = button(t('prefsChoose'), 'btn');
+    const choose = button(n('prefsChoose'), 'btn');
     choose.title = tr('chooseStyle');
     const picker = document.createElement('input');
     picker.type = 'file';
@@ -178,15 +449,16 @@ const importPage: Page = {
   },
 };
 
-/** The pages that exist here, by PreferencesModel's id. */
-const PAGES: Record<string, Page> = { import: importPage };
+/** The pages that exist here, by PreferencesModel's id. The others wait for their functions: docs/LEVE-REGISTRO.md,
+ *  item L3g, says which. */
+const PAGES: Record<string, Page> = { general: generalPage, canvas: canvasPage, video: videoPage, import: importPage };
 
-/** Opens Edit > Preferences. The keyboard goes back to `opener` when it closes. */
-export function showPreferences(opener: HTMLElement | null): void {
+/** Opens Edit > Preferences. The keyboard goes back to `opener` when it closes; `host` applies what changed. */
+export function showPreferences(opener: HTMLElement | null, host: PreferencesHost): void {
   if (document.getElementById('prefs-dlg')) return;
   const dialog = makeDialog('prefs-dlg', tr('title'));
-  let draft: ImportPrefs = loadImportPrefs();
-  if (!PAGES[lastPage]) lastPage = 'import';
+  let draft: Draft = { import: loadImportPrefs(), app: loadAppPrefs() };
+  if (!PAGES[lastPage]) lastPage = 'general';
 
   const layout = document.createElement('div');
   layout.className = 'prefs';
@@ -265,17 +537,26 @@ export function showPreferences(opener: HTMLElement | null): void {
       { label: tr('resetButton'), value: 'reset' },
     ]).then((answer) => {
       if (answer !== 'reset') return;
-      draft = { ...IMPORT_DEFAULTS };
-      saveImportPrefs(draft);
+      // Settings::reset: every setting back to its default, and the app told at once
+      for (const store of SETTINGS_STORES) {
+        try {
+          localStorage.removeItem(store);
+        } catch {
+          // no storage here: nothing was kept
+        }
+      }
+      draft = { import: { ...IMPORT_DEFAULTS }, app: { ...APP_DEFAULTS } };
+      host.reset();
       show(lastPage);
     });
   });
   const ok = button(tr('ok'), 'btn primary');
   ok.addEventListener('click', () => {
-    if (!saveImportPrefs(draft)) {
-      note.textContent = t('prefsNotKept');
+    if (!saveImportPrefs(draft.import) || !saveAppPrefs(draft.app)) {
+      note.textContent = n('prefsNotKept');
       return;
     }
+    host.applied(draft.app);
     dialog.el.close();
   });
   dialog.foot.append(reset, dialog.cancel, ok);

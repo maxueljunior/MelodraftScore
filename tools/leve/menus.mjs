@@ -272,10 +272,13 @@ const pages = [...prefsModel.matchAll(new RegExp(String.raw`makeItem\(${cString}
 }));
 if (!pages.some((page) => page.id === 'import')) throw new Error('no Import page in preferencesmodel.cpp');
 const prefsSources = ['PreferencesDialog.qml', 'importpreferencesmodel.cpp', 'internal/PreferencesButtonsPanel.qml', 'internal/ImportStyleSection.qml',
-  'internal/CharsetsSection.qml', 'internal/MusicXmlSection.qml', 'internal/MidiSection.qml', 'internal/MeiSection.qml', 'internal/MnxSection.qml']
+  'internal/CharsetsSection.qml', 'internal/MusicXmlSection.qml', 'internal/MidiSection.qml', 'internal/MeiSection.qml', 'internal/MnxSection.qml',
+  // General, Canvas and Video (item L3g)
+  'generalpreferencesmodel.cpp', 'internal/LanguagesSection.qml', 'internal/ProgramStartSection.qml', 'internal/WelcomeDialogSection.qml',
+  'internal/ZoomSection.qml', 'internal/ScrollPagesSection.qml', 'internal/MiscellaneousSection.qml', 'internal/FFmpegSection.qml']
   .map((file) => readFileSync(join(prefsDir, file), 'utf8'))
   .join('\n')
-  .concat(prefsModel, readFileSync(join(ms, 'src/framework/global/internal/interactive.cpp'), 'utf8'))
+  .concat(prefsModel, readFileSync(join(ms, 'src/framework/global/internal/interactive.cpp'), 'utf8'), readFileSync(join(ms, 'src/notation/notationtypes.h'), 'utf8'))
   // Adjacent C string literals are one string
   .replace(/"\s*\n\s*"/g, '');
 const PREFS_TEXTS = {
@@ -305,6 +308,37 @@ const PREFS_TEXTS = {
   mnx: ['preferences', 'MNX'],
   mnxExact: ['preferences', 'Require exact schema validation'],
   mnxExactTip: ['preferences', 'Disabling this may cause errors. Try only for files that fail to import otherwise.'],
+  // General (GeneralPreferencesPage.qml)
+  language: ['preferences', 'Language'],
+  systemDefault: ['preferences', 'System default'],
+  restartRequired: ['preferences', 'Restart required'],
+  programStart: ['preferences', 'Program start'],
+  startEmpty: ['preferences', 'Start empty'],
+  continueSession: ['preferences', 'Continue last session'],
+  startNewScore: ['preferences', 'Start with new score'],
+  startWithScore: ['preferences', 'Start with score'],
+  welcome: ['preferences', 'Welcome screen'],
+  showWelcome: ['preferences', 'Show welcome screen when MuseScore Studio launches'],
+  // Canvas (CanvasPreferencesPage.qml), with the zoom types of notationtypes.h
+  zoom: ['preferences', 'Zoom'],
+  defaultZoom: ['preferences', 'Default zoom'],
+  zoomPercentage: ['notation', 'Percentage'],
+  zoomPageWidth: ['notation', 'Page width'],
+  zoomWholePage: ['notation', 'Whole page'],
+  zoomTwoPages: ['notation', 'Two pages'],
+  mouseZoomPrecision: ['preferences', 'Mouse zoom precision'],
+  scrollPages: ['preferences', 'Scroll pages'],
+  horizontal: ['preferences', 'Horizontal'],
+  vertical: ['preferences', 'Vertical'],
+  limitScroll: ['preferences', 'Limit scroll area to page borders'],
+  misc: ['preferences', 'Miscellaneous'],
+  proximity: ['preferences', 'Proximity for selecting elements'],
+  px: ['global', 'px'],
+  // Video (VideoPreferencesPage.qml)
+  videoConverter: ['preferences', 'Video converter'],
+  ffmpegVersion: ['preferences', 'FFmpeg library version:'],
+  ffmpegLocate: ['preferences', 'Locate existing installation'],
+  ffmpegDownload: ['preferences', 'Download FFmpeg'],
 };
 const cQuote = (s) => JSON.stringify(s).slice(1, -1);
 const prefsTexts = Object.fromEntries(
@@ -320,14 +354,24 @@ const shortestNotes = [...importModel.matchAll(new RegExp(String.raw`qtrc\(${cSt
   pt: ptOf(unescape(m[1]), unescape(m[2])),
 }));
 if (shortestNotes.length !== 9) throw new Error(`importpreferencesmodel.cpp: ${shortestNotes.length} shortest notes, not 9`);
+// General > Language (item L3g): the languages the app has, by MuseScore's code, named as share/locale/languages.json
+// names them (GeneralPreferencesModel::languages sorts them by code).
+const languageNames = JSON.parse(readFileSync(join(ms, 'share/locale/languages.json'), 'utf8'));
+const languages = ['en_US', 'pt_BR'].map((code) => {
+  if (!languageNames[code]) throw new Error(`no ${code} in languages.json`);
+  return { code, name: languageNames[code] };
+});
 const prefsText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
-// Edit > Preferences (item L4e): the pages in PreferencesModel's order (id, en, pt), the texts of the dialog and its
-// Import page, and the import page's "Shortest note" choices (value in ticks, a quarter is 480).
+// Edit > Preferences (items L4e and L3g): the pages in PreferencesModel's order (id, en, pt), the texts of the dialog
+// and of its pages, the import page's "Shortest note" choices (value in ticks, a quarter is 480), and the languages
+// the app has (their names as languages.json gives them, each in its own language).
 export const PREFERENCE_PAGES: { id: string; en: string; pt: string }[] = ${JSON.stringify(pages)};
 
 export const PREFERENCE_TEXTS: Record<${Object.keys(PREFS_TEXTS).map((key) => `'${key}'`).join(' | ')}, { en: string; pt: string }> = ${JSON.stringify(prefsTexts)};
 
 export const SHORTEST_NOTES: { value: number; en: string; pt: string }[] = ${JSON.stringify(shortestNotes)};
+
+export const LANGUAGES: { code: string; name: string }[] = ${JSON.stringify(languages)};
 `;
 const outPrefs = 'leve/src/preferencesData.ts';
 

@@ -2,9 +2,12 @@
 // of MuseScore's Portuguese translation. The titles of MuseScore's actions (menus, toolbars) come from its source,
 // in actionData.ts and menuData.ts (tools/leve/menus.mjs); the rest is here. Portuguese for pt*, English otherwise.
 import { ACTIONS } from './actionData';
+import { startLanguage } from './appPrefs';
 
 export type Lang = 'en' | 'pt';
-export const lang: Lang = (navigator.languages?.[0] ?? navigator.language ?? 'en').toLowerCase().startsWith('pt') ? 'pt' : 'en';
+/** The language of Preferences > General (item L3g) when the page loaded, or with "System default" the browser's. */
+export const lang: Lang =
+  startLanguage === 'pt_BR' ? 'pt' : startLanguage === 'en_US' ? 'en' : (navigator.languages?.[0] ?? navigator.language ?? 'en').toLowerCase().startsWith('pt') ? 'pt' : 'en';
 
 const en = {
   menus: 'Menus',
@@ -269,11 +272,6 @@ const en = {
   mxChangeSound: 'Change sound',
   dontShowAgain: 'Don’t show again',
   // Edit > Preferences (item L4e): the texts MuseScore's dialog has are in preferencesData.ts; these are the app's
-  prefsImportLead: 'These settings are used when you open a file from another program, such as MusicXML, MIDI or MEI. A score already open stays as it was opened.',
-  prefsFormatNotYet: '%1 files do not open here yet, so this setting has no effect yet.',
-  prefsNoFile: 'No file chosen',
-  prefsChoose: 'Choose…',
-  prefsNotKept: 'The browser did not keep the preferences (its storage for this site is full or turned off). Nothing was changed.',
 };
 type Key = keyof typeof en;
 
@@ -533,11 +531,6 @@ const pt: Record<Key, string> = {
   mxChangeSoundText: 'Os sound flags deste instrumento podem ser redefinidos, mas o texto da pauta permanecerá. Esta ação não pode ser desfeita.',
   mxChangeSound: 'Mudar som',
   dontShowAgain: 'Não mostre novamente',
-  prefsImportLead: 'Estas configurações valem quando você abre um arquivo de outro programa, como MusicXML, MIDI ou MEI. Uma partitura já aberta fica como foi aberta.',
-  prefsFormatNotYet: 'Arquivos %1 ainda não abrem aqui, então esta configuração ainda não tem efeito.',
-  prefsNoFile: 'Nenhum arquivo escolhido',
-  prefsChoose: 'Escolher…',
-  prefsNotKept: 'O navegador não guardou as preferências (o espaço dele para este site está cheio ou desligado). Nada foi mudado.',
 };
 
 const MESSAGES: Record<Lang, Record<Key, string>> = { en, pt };

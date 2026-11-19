@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -647,3 +647,24 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - `leve_set_musicxml_infer_text_type` ficou no motor (não houve por que recompilar de novo); `engine.mjs` já usa a função nova.
 - A impeccable rodou sem perguntas (agente sem usuário): segui o contrato da direção B e os diálogos que já existem. Conferido em 1600×1000, 820×1180 e 390×844, sem rolagem lateral.
 - Build no Docker como no L4f (`--memory 3g --memory-swap 6g`, `JOBS=1`), com o vigia de memória; o `menus.mjs` e o `compare-engines.mjs` rodaram num contêiner do Node com o volume `leve-cache` (a cópia do código do MuseScore no Windows é parcial).
+
+## L3g. As outras páginas de Preferências (2026-11-19)
+
+**Pronto.** Editar > Preferências tem agora, além de Importar, as páginas cujas funções existem: **Geral** (o idioma: "Padrão do sistema", English (US) e Português brasileiro, nomes de `languages.json`; o novo vale ao recarregar a página, com o "É necessário reiniciar" do app), **Tela** (ampliação padrão com os quatro tipos de `ZoomType` e a porcentagem, usada quando uma partitura ou parte é mostrada pela primeira vez, como `initZoom`; a precisão do zoom do mouse, com o Ctrl + roda contínuo do `wheelEvent`, 2^(passos/precisão); páginas na horizontal ou na vertical, na hora) e **Vídeo** (o conversor, que aqui vem com o app). O que ainda não existe fica na página, desligado e com o motivo: início do programa (só "Iniciar vazio"), tela de boas-vindas, "Limitar a área de rolagem" (aqui sempre limitada), proximidade da seleção, localizar e baixar o FFmpeg. "Redefinir preferências" apaga tudo o que o app guarda como configuração (`SETTINGS_STORES` em `appPrefs.ts`: importação, Geral e Tela, reprodução, escolhas de exportação, o que o Mixer mostra e o aviso dos sound flags) e aplica na hora (metrônomo, contagem, repetições, cifras, panorâmica, orientação, Mixer aberto); os recentes e as fontes de som ficam, como no app.
+
+**Comparado.** Nada com o app real: só seguiu o código (`generalpreferencesmodel.cpp`, `languagesservice.cpp`, `canvaspreferencesmodel.cpp`, `notationviewinputcontroller.cpp`, `notationconfiguration.cpp`, `videopreferencesmodel.cpp`, `preferencesmodel.cpp`). Os nomes e o português vêm de `menus.mjs` (estendido; cada texto conferido contra o código). Teste de navegador novo: os padrões do app na Tela, "Largura da Página" abre `triumph` na largura da página (com a barra de rolagem descontada), "Vertical" põe as páginas uma sob a outra, precisão 1 dobra o zoom num degrau da roda, a página Vídeo, "Redefinir" desliga o metrônomo e volta à horizontal na hora, e o inglês só depois de recarregar. `npm test` (860) e `npm run test:leve` (32) passam.
+
+**Medido.** O diálogo, à parte: 9,0 para 17,4 KB (3,5 para 6,4 KB com gzip); as mensagens dele saíram do `i18n.ts` e vêm só com ele. O pacote principal: 83,7 para 84,7 KB (29,3 para 29,7 KB com gzip; `appPrefs.ts`, o zoom e a roda). Com `triumph`: 5,43 MB baixados (igual), 203 MB depois da coleta (antes 204).
+
+**Páginas que esperam uma função** (não viram item novo; cada uma entra com a sua função): Aparência (temas, cores, fonte da interface, papel e fundo da partitura); Salvar e publicar (salvamento automático; nuvem e MuseScore.com); Inserção de notas, Percussão e Mapeamento MIDI (escrever notas e a entrada MIDI); Atalhos (atalhos personalizados); Pastas (o navegador não tem caminhos: ver se faz sentido quando houver estilos e modelos do usuário); Avançado (a lista de todas as configurações, quando houver mais delas); Braille (L3f). Partitura e Áudio e MIDI têm uma função que já existe: itens novos L3h e L3i.
+
+**Decisões.**
+- O idioma é guardado com os códigos do MuseScore (`system`, `en_US`, `pt_BR`) e lido quando a página carrega (`i18n.ts`); mudá-lo pede recarregar, como o app pede reiniciar (`restartRequiredToApplyLanguage`). O texto do app é seguido de "Recarregue a página…" (pedido "didática"). "Verificar atualizações de idioma" não aparece: as traduções vêm com a página.
+- A seção de atualização automática não aparece, como num app que não se atualiza sozinho (`isAppUpdatable`): a página é sempre a última.
+- A ampliação padrão é calculada quando a partitura é mostrada pela primeira vez (a área da partitura é posta antes, para medir a vista de verdade), com o espaço em volta das páginas desta página em vez do `horizontalPageGapOdd`; "Largura da Página" desconta a barra de rolagem que a página alta traz. No tablet e no celular uma porcentagem continua limitada à largura da página (decisão do L3b). O campo da porcentagem vai até 400% (L2c).
+- Ctrl + roda passou a ser contínuo, como no app (antes ia de degrau em degrau da lista de zoom); um degrau da roda é 100 pixels (Chrome, Edge) ou 3 linhas (Firefox).
+- "Vertical" vale no computador; no tablet e no celular as páginas já ficam sempre em coluna (L3b), e a página diz isso.
+- O diálogo abre agora na página Geral, a primeira, como o app na primeira vez.
+- O número da versão do FFmpeg mostrado é o maior da versão compilada (n8.1.3 → 8), como `FFmpegVersion`.
+- `menus.mjs` rodou num contêiner do Node com o volume `leve-cache`, como no L4e. O motor não foi recompilado.
+- A impeccable rodou sem perguntas, nos moldes do L4e: conferido em 1600×1000, 820×1180 e 390×844, sem rolagem lateral (a percentagem fica na mesma linha da escolha; os botões do Vídeo sem o recuo do "Usar arquivo de estilo").

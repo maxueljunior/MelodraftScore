@@ -1,0 +1,74 @@
+// Edit > Preferences > General and Canvas (item L3g of docs/LEVE.md): the settings of those pages that the app uses,
+// kept in this browser with the desktop's defaults (languagesconfiguration.cpp, notationconfiguration.cpp). The page
+// reads them when they are used: the language when it loads, the default zoom when a score is first shown, the mouse
+// zoom precision at each Ctrl + wheel, the pages' orientation when OK keeps it.
+
+/** ZoomType (notationtypes.h): Percentage, PageWidth, WholePage, TwoPages. */
+export type ZoomType = 0 | 1 | 2 | 3;
+
+export interface AppPrefs {
+  /** MuseScore's language code: 'system' (the browser's language), or one of LANGUAGES (preferencesData.ts). */
+  language: string;
+  /** ui/canvas/zoomDefaultType and ui/canvas/zoomDefaultLevel (a percentage, used with Percentage). */
+  zoomType: ZoomType;
+  zoomLevel: number;
+  /** ui/canvas/zoomPrecisionMouse, 1 to 16: each wheel step zooms by 2^(1/precision). */
+  mouseZoomPrecision: number;
+  /** ui/canvas/scroll/verticalOrientation: the pages in a column instead of a row. */
+  vertical: boolean;
+}
+
+export const APP_DEFAULTS: Readonly<AppPrefs> = {
+  language: 'system',
+  zoomType: 0,
+  zoomLevel: 100,
+  mouseZoomPrecision: 6,
+  vertical: false,
+};
+
+const STORE = 'leve.prefs.app';
+
+/** Everything the app keeps in the browser as the desktop keeps its settings, which "Reset preferences" removes
+ *  (Settings::reset): Preferences > Import (importPrefs.ts), this file's settings, the playback settings (main.ts),
+ *  the Export dialog's choices (saving.ts), what the Mixer shows and its sound flags warning (mixer.ts). Not the
+ *  recent scores nor the sound fonts, which the desktop keeps elsewhere. */
+export const SETTINGS_STORES = [
+  'leve.prefs.import',
+  STORE,
+  'notavia-playback',
+  'leve.export',
+  'notavia-mixer',
+  'notavia-sound-flags-warning',
+];
+
+/** The settings as kept, or the defaults (also when the browser keeps nothing for this site). */
+export function loadAppPrefs(): AppPrefs {
+  const prefs = { ...APP_DEFAULTS };
+  try {
+    const kept = JSON.parse(localStorage.getItem(STORE) ?? '{}') as Partial<AppPrefs>;
+    if (typeof kept.language === 'string') prefs.language = kept.language;
+    if ([0, 1, 2, 3].includes(kept.zoomType as number)) prefs.zoomType = kept.zoomType!;
+    if (typeof kept.zoomLevel === 'number' && kept.zoomLevel >= 10 && kept.zoomLevel <= 1600) prefs.zoomLevel = Math.round(kept.zoomLevel);
+    if (typeof kept.mouseZoomPrecision === 'number' && kept.mouseZoomPrecision >= 1 && kept.mouseZoomPrecision <= 16) {
+      prefs.mouseZoomPrecision = Math.round(kept.mouseZoomPrecision);
+    }
+    if (typeof kept.vertical === 'boolean') prefs.vertical = kept.vertical;
+  } catch {
+    // no storage here: the defaults
+  }
+  return prefs;
+}
+
+/** Keeps the settings; false when the browser would not keep them (no room, or storage turned off). */
+export function saveAppPrefs(prefs: AppPrefs): boolean {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(prefs));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The language this page was loaded in (the desktop's activeLanguageCode): another one needs the page loaded again,
+ *  as the desktop needs a restart (LanguagesService). */
+export const startLanguage = loadAppPrefs().language;

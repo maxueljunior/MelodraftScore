@@ -176,14 +176,16 @@ test.describe('light version', () => {
       return page.getByRole('dialog', { name: 'Preferências' });
     };
     let dialog = await openPrefs();
-    // MuseScore's pages in its order; only Import exists, the others say why they are off
+    // MuseScore's pages in its order, opening on the first; a page whose functions do not exist yet says so
     const tabs = dialog.getByRole('tab');
     await expect(tabs).toHaveCount(15);
     await expect(tabs.first()).toHaveText('Geral');
-    await expect(dialog.getByRole('tab', { name: 'Importar' })).toHaveAttribute('aria-selected', 'true');
-    await expect(dialog.getByRole('tab', { name: 'Importar' })).toBeFocused();
-    await dialog.getByRole('tab', { name: 'Geral' }).click({ force: true });
-    await expect(dialog.getByRole('status')).toHaveText('Geral: ainda não disponível');
+    await expect(dialog.getByRole('tab', { name: 'Geral' })).toHaveAttribute('aria-selected', 'true');
+    await expect(dialog.getByRole('tab', { name: 'Geral' })).toBeFocused();
+    await dialog.getByRole('tab', { name: 'Aparência' }).click({ force: true });
+    await expect(dialog.locator('.prefs-note')).toHaveText('Aparência: ainda não disponível');
+    await expect(dialog.getByRole('tab', { name: 'Geral' })).toHaveAttribute('aria-selected', 'true');
+    await dialog.getByRole('tab', { name: 'Importar' }).click();
     await expect(dialog.getByRole('tab', { name: 'Importar' })).toHaveAttribute('aria-selected', 'true');
     // The desktop's defaults
     const layout = dialog.getByRole('checkbox', { name: 'Importar layout', exact: true });
@@ -230,7 +232,92 @@ test.describe('light version', () => {
     await question.getByRole('button', { name: 'Redefinir' }).click();
     await expect(dialog.getByRole('radio', { name: 'Estilo integrado' })).toBeChecked();
     await expect(dialog.getByRole('combobox', { name: 'Shortest note' })).toHaveValue('120');
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('leve.prefs.import') ?? '{}').style)).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem('leve.prefs.import'))).toBeNull();
+  });
+
+  test('Edit > Preferences > General, Canvas and Video: the default zoom, the mouse zoom, the pages, the language and Reset', async ({ page }) => {
+    await withFileInput(page);
+    await start(page);
+    const openPrefs = async (tab: string) => {
+      await page.getByRole('menuitem', { name: /^(Editar|Edit)$/ }).click();
+      await page.getByRole('menuitem', { name: /^(Preferências|Preferences)…$/ }).click();
+      const dialog = page.getByRole('dialog', { name: /^(Preferências|Preferences)$/ });
+      await dialog.getByRole('tab', { name: tab }).click();
+      return dialog;
+    };
+
+    // Canvas, with the desktop's defaults: 100%, mouse precision 6, horizontal, the selection switched off
+    let dialog = await openPrefs('Tela');
+    const type = dialog.getByRole('combobox', { name: 'Ampliação padrão' });
+    await expect(type).toHaveValue('0');
+    await expect(dialog.getByRole('spinbutton', { name: 'Ampliação padrão (%)' })).toHaveValue('100');
+    await expect(dialog.getByRole('spinbutton', { name: 'precisão do zoom do mouse' })).toHaveValue('6');
+    await expect(dialog.getByRole('radio', { name: 'Horizontal' })).toBeChecked();
+    await expect(dialog.getByRole('spinbutton', { name: 'Proximidade para selecionar elementos' })).toBeDisabled();
+    // Page width: the percentage is off; the mouse's precision at 1 (each wheel notch doubles); the pages in a column
+    await type.selectOption({ label: 'Largura da Página' });
+    await expect(dialog.getByRole('spinbutton', { name: 'Ampliação padrão (%)' })).toBeDisabled();
+    await dialog.getByRole('spinbutton', { name: 'precisão do zoom do mouse' }).fill('1');
+    await dialog.getByRole('spinbutton', { name: 'precisão do zoom do mouse' }).press('Tab');
+    await dialog.getByRole('radio', { name: 'Vertical' }).check();
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('leve.prefs.app') ?? '{}'))).toMatchObject({ zoomType: 1, mouseZoomPrecision: 1, vertical: true });
+
+    // A score opens at the width of its page, its pages one under the other
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Abrir outra…' }).click();
+    await (await chooser).setFiles(TRIUMPH);
+    await expectTriumph(page);
+    const fit = await page.evaluate(() => {
+      const desk = document.querySelector<HTMLElement>('#score')!;
+      const [a, b] = [...document.querySelectorAll<HTMLCanvasElement>('canvas.page')].map((c) => c.getBoundingClientRect());
+      return { room: desk.clientWidth - 2 * 24, width: a.width, below: b.top >= a.bottom };
+    });
+    expect(Math.abs(fit.width - fit.room)).toBeLessThan(2);
+    expect(fit.below).toBe(true);
+    // Ctrl + one wheel notch up doubles the zoom, around the pointer
+    const before = parseInt(await page.locator('#zoom-level').inputValue(), 10);
+    const box = (await page.locator('#score').boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -100);
+    await page.keyboard.up('Control');
+    await expect.poll(async () => parseInt(await page.locator('#zoom-level').inputValue(), 10)).toBeGreaterThanOrEqual(before * 2 - 1);
+    expect(parseInt(await page.locator('#zoom-level').inputValue(), 10)).toBeLessThanOrEqual(before * 2 + 1);
+
+    // Video: the converter comes with the app, nothing to locate
+    dialog = await openPrefs('Vídeo');
+    await expect(dialog.getByText('FFmpeg library version: 8')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Locate existing installation' })).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+
+    // Reset preferences also resets what the app keeps elsewhere, at once: here the metronome and the pages' row
+    await page.locator('#metronome').click();
+    await expect(page.locator('#metronome')).toHaveAttribute('aria-pressed', 'true');
+    dialog = await openPrefs('Geral');
+    await dialog.getByRole('button', { name: 'Redefinir preferências' }).click();
+    await page.getByRole('dialog', { name: 'Tem certeza que deseja redefinir as preferências?' }).getByRole('button', { name: 'Redefinir' }).click();
+    await expect(page.locator('#metronome')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.pages')).toHaveAttribute('data-orientation', 'horizontal');
+    expect(await page.evaluate(() => ['leve.prefs.app', 'notavia-playback'].map((key) => localStorage.getItem(key)))).toEqual([null, null]);
+
+    // General: another language needs the page loaded again, as the desktop needs a restart
+    const language = dialog.getByRole('combobox', { name: 'Idioma' });
+    await expect(language).toHaveValue('system');
+    await expect(dialog.getByRole('radio', { name: 'Inciar vazio' })).toBeChecked();
+    await expect(dialog.getByRole('radio', { name: 'Iniciar com partitura nova' })).toBeDisabled();
+    await language.selectOption({ label: 'English (US)' });
+    await expect(dialog.locator('.prefs-restart')).toHaveText('É necessário reiniciar. Recarregue a página para usar o novo idioma.');
+    await language.selectOption({ value: 'system' });
+    await expect(dialog.locator('.prefs-restart')).toBeHidden();
+    await language.selectOption({ label: 'English (US)' });
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Editar' })).toBeVisible();
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await expect(page.getByRole('menuitem', { name: 'Edit', exact: true })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   });
 
   test('Home keeps the recent scores in the browser, and opens one again with a click', async ({ page }) => {

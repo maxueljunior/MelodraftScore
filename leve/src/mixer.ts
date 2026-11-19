@@ -346,6 +346,12 @@ export class Mixer {
     this.el.className = 'mx';
   }
 
+  /** Edit > Preferences > "Reset preferences" removed what the panel shows: it shows the desktop's sections again. */
+  resetView(): void {
+    this.view = loadView();
+    this.render();
+  }
+
   /** Reads the channels again from the engine (another score, or the playback settings changed). */
   async refresh(): Promise<void> {
     const before = this.state.channels.map((c) => c.id).join('|');
