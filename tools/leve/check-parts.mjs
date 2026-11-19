@@ -36,8 +36,11 @@ const SCORES = [
   ['tests/fixtures/editor/real-parts-openall.mscz', ['Flute', 'Piano']],
   ['tests/fixtures/editor/real-parts-reset.mscz', ['Flute', 'Piano']],
   // MuseScore's own test (src/engraving/tests/parts_data): the parts inside the .mscx, without folders of their own
-  // Its PDF differs from the desktop's in the score itself too (item L2i): reported, not failed.
-  ['tests/fixtures/parts/part-all-parts.mscx', ['Alto (1)', 'Tenor (1)', 'Alto', 'Tenor'], 'L2i'],
+  // Its PDF differs from the desktop's in two words, in the score and in its parts (item L2i): the tempo's 𝅘𝅥
+  // (U+1D15F), which the text font has not and the desktop draws with a font of Windows (item L2d), and the pp, the
+  // same glyph in the same place that poppler reads as U+E52B there and as two U+E520 here (item L6o). Reported, not
+  // failed.
+  ['tests/fixtures/parts/part-all-parts.mscx', ['Alto (1)', 'Tenor (1)', 'Alto', 'Tenor'], 'L2d, L6o'],
 ];
 
 // Letter paper, as on the computer where the desktop made the files compared (a part made gets the default page size)

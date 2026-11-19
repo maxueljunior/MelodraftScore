@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -576,3 +576,16 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 **Decisões.**
 - As tags entram logo depois do `setupMasterScore`, antes do mixer: a ordem não muda o arquivo (o `std::map` grava por nome) nem o desenho.
 - O motor foi compilado no Docker, como no L7c (o diff do Windows aplicado numa cópia LF do repositório, `--memory 4g --memory-swap 6g`, `JOBS=2`, o Node 22 do volume no `PATH`).
+
+## L2i. `part-all-parts.mscx` contra o app (2026-11-19)
+
+**Pronto.** As duas diferenças do L7 tinham causa fora do motor, e a conferência achou uma terceira, que era do motor. (1) Pautas espaçadas: no L7 a página daqui era A4 e a do app Carta. O arquivo não diz o tamanho da página, e um arquivo 4.x fica com o estilo padrão do app (`MscLoader` não refaz o estilo de 4.0 em diante), que é Carta num Windows dos EUA. O motor já faz isso com `PAPERSIZE`; com Carta, como o `check-parts.mjs` usa desde o L7a, as pautas ficam no lugar. (2) O `pp`: é o mesmo glifo no mesmo lugar (a ligadura do Leland, igual ao glifo de U+E52B). Só o texto do PDF muda: aqui ele sai como os dois U+E520, e no Qt como U+E52B. Isso virou o item novo L6o. (3) O texto em negrito (a indicação de andamento e todo `fontStyle` Bold) era medido em negrito e desenhado normal, porque o JSON dos comandos de desenho só levava o peso, e a gravura marca o negrito com `Font::setBold`. O patch `0012-draw-data-bold.patch` grava o peso que o Qt usa (Bold ou Normal). Sobra o 𝅘𝅥 (U+1D15F) do andamento, que a Edwin não tem e o app desenha com a Segoe UI Symbol: fica com o L2d, onde ficou anotado.
+
+**Comparado.** Com o app real 4.7.6 (`MuseScore4.exe --score-parts-pdf`, gerado de novo para as 6 partituras, com o arquivo de configuração conferido e sem arquivo de recentes): `part-all-parts.mscx` tem agora 121 de 122 palavras no lugar na partitura, 68 de 69 no Alto e 53 de 53 no Tenor. Antes eram 23 de 122. Sobram o `pp` (L6o) e o 𝅘𝅥 (L2d). Em todos os PDFs daqui entra agora a Edwin-Bold, como no app: "= 90" de `real-parts-edit` tem a largura do app, com no máximo 0,06 pt de diferença (antes eram 0,45 pt a menos). As 10 partes e as 5 partituras `.mscz` continuam iguais. `compare-engines.mjs` (no Docker): 1983 arquivos, 1237 iguais byte a byte e 746 diferentes só no peso 50 → 75, nenhum com outra diferença. `npm test` e `npm run test:leve` passam.
+
+**Medido.** O motor passou de 1.965.253 para 1.964.074 bytes com Brotli (o `.wasm` cresceu 9 bytes). As partes não mudaram. A memória não muda.
+
+**Decisões.**
+- O peso no JSON é o que o Qt usa ao desenhar: `Font::toQFont` chama `QFont::setBold` depois de `setWeight`, e o resultado é Bold ou Normal. Quem lê o JSON (`draw.ts`, `exportPages.ts`, `svg.ts`) já tratava o peso 75 como negrito e não mudou. Um texto que não é negrito sai byte a byte como antes.
+- A diferença do `pp` não foi consertada aqui: o desenho já é igual, e copiar o texto como no Qt pede o mapa inverso do `cmap` no `leve_hb` (item L6o).
+- O motor foi compilado no Docker, como no L6n. O vigia de memória parou o primeiro link com 484 MB livres no Windows. O segundo passou com `--memory 3g --memory-swap 6g` e `JOBS=1`.

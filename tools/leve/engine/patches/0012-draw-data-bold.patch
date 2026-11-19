@@ -1,0 +1,27 @@
+Light version: the draw commands say when a text is bold (L2i). The engraving marks bold text with Font::setBold, a
+flag apart from the weight, and the JSON wrote only the weight (always Normal): the page measured the tempo marking
+and every other bold text bold and drew it regular. Qt draws with the weight setBold gives (Font::toQFont sets the
+weight, then QFont::setBold, which makes it Bold or Normal), so the JSON writes that weight, and reads it back so.
+
+diff --git a/src/framework/draw/utils/drawdatajson.cpp b/src/framework/draw/utils/drawdatajson.cpp
+--- a/src/framework/draw/utils/drawdatajson.cpp
++++ b/src/framework/draw/utils/drawdatajson.cpp
+@@ -99,7 +99,9 @@ static JsonObject toObj(const Font& font)
+     obj["family"] = font.family().id();
+     obj["type"] = static_cast<int>(font.type());
+     obj["pointSize"] = font.pointSizeF();
+-    obj["weight"] = font.weight();
++    //! The weight Qt draws with: Font::toQFont calls QFont::setBold after setWeight, which leaves Bold or Normal
++    //! (the engraving sets only the bold flag)
++    obj["weight"] = font.bold() ? Font::Weight::Bold : Font::Weight::Normal;
+     obj["italic"] = font.italic();
+     obj["hinting"] = static_cast<int>(font.hinting());
+     obj["no_merging"] = font.noFontMerging();
+@@ -111,6 +113,7 @@ static void fromObj(const JsonObject& obj, Font& font)
+     font.setFamily(obj.value("family").toString(), static_cast<Font::Type>(obj.value("type").toInt()));
+     font.setPointSizeF(obj.value("pointSize").toDouble());
+     font.setWeight(static_cast<Font::Weight>(obj.value("weight").toInt()));
++    font.setBold(obj.value("weight").toInt() >= Font::Weight::Bold);
+     font.setItalic(obj.value("italic").toBool());
+     font.setHinting(static_cast<Font::Hinting>(obj.value("hinting").toInt()));
+     font.setNoFontMerging(obj.value("no_merging").toBool());
