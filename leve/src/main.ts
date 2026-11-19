@@ -1031,8 +1031,11 @@ async function printScore(): Promise<void> {
     const score = await currentInEngine();
     setStatus(t('printing'));
     const { printPages } = await import('./print');
-    // PrintProvider names the job projectWorkTitleAndPartName: the work title, else the score's name.
-    await printPages(score.workTitle || score.title, score.sizes, loadPage);
+    // PrintProvider names the job projectWorkTitleAndPartName: the work title (else the score's name), and
+    // " - <part>" when a part is shown, as the part's PDF (saving.ts).
+    const workTitle = score.workTitle || score.title;
+    const part = score.parts.view >= 0 ? score.parts.excerpts[score.parts.view]?.name : undefined;
+    await printPages(part === undefined ? workTitle : `${workTitle} - ${part}`, score.sizes, loadPage);
     setStatus(t('ready'));
   } catch (error) {
     tell(t('printFailed', current?.title ?? '', error instanceof Error ? error.message : String(error)));

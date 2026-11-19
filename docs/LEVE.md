@@ -63,7 +63,6 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L7d. Nome da impressão de uma parte [Opus]**: o app usa "<obra> - <parte>" (`projectWorkTitleAndPartName`); aqui, só a obra.
 - [ ] **L6n. As meta tags vazias que o app põe ao abrir [Opus]**: `NotationProject::doLoad` lê `source`, `sourceRevisionId` e `audioComUrl` com `operator[]` e assim as cria; aqui um arquivo sem elas é salvo sem elas (L7a em `docs/EVIDENCE.md`).
 - [ ] **L2i. `part-all-parts.mscx` difere do app [Opus]**: pautas espaçadas de outro jeito, `pp` como dois `p` (L7 em `docs/EVIDENCE.md`).
 - [ ] **L4f. As diferenças contra as referências de teste do MuseScore. [Opus]** No L4 os testes do MuseScore abriram todos, mas nem todos como a referência: MusicXML 32 iguais e 23 só com números diferentes em 88; Guitar Pro 185 e 30 em 234; MEI 54 e 10 em 64; TablEdit 44 e 2 em 46. Achar as classes de causa (configurações do teste? um passo que falta no motor? texto?), com um exemplo de cada; consertar o que for do motor e couber, o resto vira item. Pronto quando cada diferença que não é só de número tem uma causa escrita.

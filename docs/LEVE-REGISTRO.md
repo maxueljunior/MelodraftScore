@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -553,3 +553,14 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - Depois de desfazer ou refazer, o aviso diz o que foi feito ("Desfeito: Renomear parte"), para o leitor de tela e para a interface se explicar; o app não diz nada.
 - O motor foi compilado no Docker, como no L7a (o diff do Windows aplicado numa cópia LF do repositório; `menus.mjs` também roda lá, onde está o código do MuseScore inteiro).
 - Item novo: L7e (voltar a uma aba sem refazer tudo, antes de escrever notas).
+
+## L7d. Nome da impressão de uma parte (2026-11-18)
+
+**Pronto.** Imprimir com uma parte à vista dá ao trabalho de impressão o nome "<obra> - <parte>", como o `PrintProvider` do app (`setDocName(projectWorkTitleAndPartName())`: o `workTitle`, ou o nome do arquivo sem ele, e " - " com o nome da parte quando a notação não é a partitura). Com a partitura à vista, só a obra, como no L6f. Só a página mudou (`printScore` em `leve/src/main.ts`).
+
+**Comparado.** Com o código do MuseScore 4.7.6 (`Notation::projectWorkTitleAndPartName` em `notation.cpp`; `printprovider.cpp`). Teste de navegador: o título durante a impressão da parte Piano é igual ao título do PDF dessa parte exportado (L7b) e termina em " - Piano"; depois de imprimir, a página volta ao título de antes. A impressão do app real não foi comparada (o nome do trabalho só aparece na fila da impressora).
+
+**Medido.** JavaScript principal 25.213 para 25.224 bytes com Brotli (+11 bytes). O motor e a memória não mudaram.
+
+**Decisões.**
+- O nome da parte é o da aba (o da parte no motor), o mesmo que o PDF de uma parte usa no título desde o L7b.

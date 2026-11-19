@@ -1349,6 +1349,21 @@ test.describe('light version', () => {
     await expect(dialog.getByRole('radio', { name: 'Todas as partes combinadas em um arquivo' })).toBeHidden();
     await page.keyboard.press('Escape');
 
+    // Item L7d: File > Print of the part shown names the job as that part's PDF ("<work> - Piano"), and gives the
+    // page its title back after.
+    const windowTitle = await page.title();
+    await page.evaluate(() => {
+      (window as unknown as { printed: number }).printed = 0;
+      window.print = () => void ((window as unknown as { printed: number }).printed += 1);
+    });
+    await page.keyboard.press('Control+P');
+    await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+    expect(await page.title()).toBe(titleOf(pdfs.get('parts-from-folder-Piano.pdf')!));
+    expect(await page.title()).toMatch(/^.+ - Piano$/);
+    await page.evaluate(() => dispatchEvent(new Event('afterprint')));
+    expect(await page.title()).toBe(windowTitle);
+    await expect(page.locator('#print-root')).toHaveCount(0);
+
     // Audio, of a score with notes and no parts made (Flute and Cello): the Flute part, not made yet, is made for the
     // export only, with the Cello muted (initNotationSoloMuteState), so its WAV has less in it than the score's.
     test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
