@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -536,3 +536,20 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - O motor guarda a notação a exportar (`leve_export_notation`) só enquanto o worker atende um pedido: cada pedido de página, de gravar ou de áudio a escolhe e a devolve; o vídeo a guarda até `videoEnd`. Uma parte ainda não feita recebe o mudo e o solo do `initNotationSoloMuteState`, que saem do motor junto com ela.
 - O título do vídeo de uma parte é o da parte, ou o da partitura, ou o `workTitle` (`notationTitle`), e o PDF de uma parte tem o título "<obra> - <parte>"; o SVG de uma parte, o nome da parte (`score->name()`).
 - Item novo: L7d (o nome da impressão de uma parte).
+
+## L7c. Desfazer e refazer as ações de partes (2026-11-18)
+
+**Pronto.** Editar > Desfazer e Refazer (e os botões da barra, Ctrl+Z, Ctrl+Shift+Z e Ctrl+Y) desfazem e refazem "Adicionar/remover partes", "Renomear parte" e "Redefinir parte", com o nome da mudança no título, como o `AppMenuModel::updateUndoRedoItems` ("Desfazer ‘Renomear parte’"; desligado, diz por quê). Depois de desfazer, o motor faz o `MasterNotation::updateExcerpts`: as partes que voltam vão para o fim das abas, com uma notação nova (o mudo e o solo do `initNotationSoloMuteState`, as configurações de visualização padrão), e a parte à vista que some dá lugar à partitura (`NotationSwitchListModel::loadNotations`). O "não salvo" segue o app (`listenIfNeedSaveChanges`): cada mudança da pilha o põe em "a pilha não está onde a partitura abriu, ou algo fora dela mudou desde salvar"; abrir ou fechar uma parte e o mixer são esse algo. Motor: `leve_undo`, e `leve_parts` devolve a pilha (`undo`, `redo`, `index`, `clean`).
+
+**Comparado.** Não há gravação do app real desfazendo partes; o que se comparou: em `check-parts.mjs` (parte 7), nos três fluxos do L7a, desfazer tudo salva o arquivo de antes do fluxo e refazer tudo salva o de depois (o que é igual ao do app real), entrada por entrada; os nomes da pilha em cada passo são os do app; e o arquivo aberto de novo com tudo refeito (como numa troca de aba) dá as mesmas partes, a mesma pilha e o mesmo arquivo. `compare-engines.mjs` (no Docker): 1983 de 1983 arquivos iguais. Teste de navegador novo: os títulos, as abas depois de desfazer, o "*", Ctrl+Y, a troca de aba e o desfazer depois de salvar. O "não salvo" e as abas só seguiram o código.
+
+**Medido.** Motor 1.964.820 para 1.964.689 bytes com Brotli (−0,1 KB), `leve_engine.js` +30 bytes, a parte `playback` +0,4 KB. JavaScript principal 24.861 para 25.213 bytes com Brotli (+0,35 KB). Com `triumph`: 5,42 MB baixados e 198 MB depois da coleta (L7b: 5,42 e 205, dentro da variação). Depois de salvar, a aba guarda dois arquivos (o aberto, para o motor, e o salvo).
+
+**Decisões.**
+- A aba que volta abre sempre o arquivo aberto primeiro (`source`), não o salvo, e refaz tudo desde então, desfazer e refazer incluídos (`partOps`, que salvar não zera mais; o mixer guardado também fica). Assim a pilha volta inteira e o desfazer passa por cima do salvar, como no app (salvar não limpa a pilha); e o "limpo" é onde a partitura abriu, também como no app (`UndoStack::isClean` compara com o estado do começo: desfazer até lá depois de salvar tira o "*", mesmo com o arquivo salvo diferente). As ações `order` e `names` (L7) ficam no motor, sem uso pela página.
+- Desfazer roda na notação à vista (`Score::undoRedo` da parte ou da partitura), como `NotationUndoStack::undo`; a pilha é uma só para a partitura e as partes.
+- Depois de desfazer, as linhas do diálogo Partes são ordenadas de novo (`loadRows`): uma parte que saiu pode ser apagada por uma mudança seguinte, e a lista não pode guardá-la.
+- Os títulos e os nomes das mudanças vêm da tradução do MuseScore (`menus.mjs` escreve `UNDO_TITLES` em `actionData.ts`, conferindo cada nome no código). Ctrl+Y também refaz, como o `QKeySequence::Redo` do Qt no Windows; numa caixa de texto, Ctrl+Z e Ctrl+Y são da caixa.
+- Depois de desfazer ou refazer, o aviso diz o que foi feito ("Desfeito: Renomear parte"), para o leitor de tela e para a interface se explicar; o app não diz nada.
+- O motor foi compilado no Docker, como no L7a (o diff do Windows aplicado numa cópia LF do repositório; `menus.mjs` também roda lá, onde está o código do MuseScore inteiro).
+- Item novo: L7e (voltar a uma aba sem refazer tudo, antes de escrever notas).

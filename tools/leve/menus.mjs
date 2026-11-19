@@ -230,10 +230,34 @@ const actions = Object.fromEntries(
 );
 actions['customize-toolbar'] = { en: 'Customize toolbar', pt: ptOf('notation', 'Customize toolbar') };
 actions['playback-settings'] = { en: 'Playback settings', pt: ptOf('action', 'Playback settings') };
+
+// Edit > Undo and Redo with the name of the change, as AppMenuModel::updateUndoRedoItems titles them, and the names of
+// the changes the engine makes (the actionName of each undoable change, TranslatableString("undoableAction", …)).
+const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part'];
+const notationSrc = readFileSync(join(ms, 'src/notation/internal/masternotation.cpp'), 'utf8') + readFileSync(join(ms, 'src/notation/internal/excerptnotation.cpp'), 'utf8');
+for (const name of UNDOABLE) {
+  if (!notationSrc.includes(`TranslatableString("undoableAction", "${name}")`)) throw new Error(`"${name}" is not an undoable action of the notation`);
+}
+for (const text of ['"Undo ‘%1’"', '"Redo ‘%1’"']) {
+  if (!appMenu.includes(text)) throw new Error(`${text} is not in appmenumodel.cpp`);
+}
+const undoTitles = {
+  undo: { en: 'Undo ‘%1’', pt: ptOf('action', 'Undo ‘%1’') },
+  redo: { en: 'Redo ‘%1’', pt: ptOf('action', 'Redo ‘%1’') },
+  names: Object.fromEntries(UNDOABLE.map((name) => [name, { en: name, pt: ptOf('undoableAction', name) }])),
+};
 const actionsText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // The titles (en, pt, with & before the letter that opens it from the keyboard) and shortcuts (k) of the actions
 // on the toolbars, the panels' rail and the status bar, and of the commands run by their shortcut.
 export const ACTIONS: Record<string, { en: string; pt: string; k?: string }> = ${JSON.stringify(actions)};
+
+/** Undo and Redo with the name of the change (%1), and the names of the changes the engine undoes (by their English
+ *  name, as the engine gives them). */
+export const UNDO_TITLES: {
+  undo: { en: string; pt: string };
+  redo: { en: string; pt: string };
+  names: Record<string, { en: string; pt: string }>;
+} = ${JSON.stringify(undoTitles)};
 `;
 
 const text = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.

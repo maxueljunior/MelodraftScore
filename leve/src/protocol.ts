@@ -40,12 +40,18 @@ export interface ShownNotation {
  *  `dialog` the rows of File > Parts (sorted as MuseScore sorts them when it opens), each with its part's index, or
  *  -1 for a part not made yet, and whether it can be reset (`inited`), deleted (`custom`) and has instruments (not
  *  `empty`: deleting or resetting one with instruments asks first); `potential` the parts not made yet, by their
- *  instrument's index in the score, with their names. */
+ *  instrument's index in the score, with their names. And the score's undo stack (item L7c): the English name of the
+ *  change Edit > Undo and Redo would undo and redo (null: nothing to undo or redo), its place (`index`, which every
+ *  change, undo and redo moves), and whether it is back where the score was opened (`clean`, UndoStack::isClean). */
 export interface PartsState {
   view: number;
   excerpts: { name: string; open: boolean; file: number }[];
   dialog: { name: string; excerpt: number; inited: boolean; custom: boolean; empty: boolean }[];
   potential: { part: number; name: string }[];
+  undo: string | null;
+  redo: string | null;
+  index: number;
+  clean: boolean;
 }
 
 /** What the page does to the parts, replayed in this order when the engine opens the score again (it holds one at a
@@ -53,8 +59,11 @@ export interface PartsState {
  *  file has the parts in their order) opening one in place (leve_view). And File > Parts (item L7a): opening it
  *  (`load`: its rows sorted anew), opening its rows (their indices then), Create new part (the name it starts from,
  *  in the app's language), Duplicate (the row, and the word for a copy), Rename, Reset and Delete (the row); after a
- *  save, the tabs' order (`order`: each part's index in the file) and the names given to the parts not made yet. */
+ *  save, the tabs' order (`order`: each part's index in the file) and the names given to the parts not made yet.
+ *  And Edit > Undo and Redo (item L7c). */
 export type PartOp =
+  | ['undo']
+  | ['redo']
   | ['open', number[]]
   | ['close', number]
   | ['show', number]

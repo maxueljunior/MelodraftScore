@@ -324,6 +324,10 @@ function partOp(op: PartOp): number {
   const n = (name: string, ...args: (number | string)[]) =>
     e.ccall(name, 'number', args.map((arg) => (typeof arg === 'number' ? 'number' : 'string')), args) as number;
   switch (op[0]) {
+    case 'undo':
+      return n('leve_undo', 1);
+    case 'redo':
+      return n('leve_undo', 0);
     case 'open':
       return n('leve_parts_open', op[1].join(','));
     case 'close':

@@ -10,6 +10,8 @@
 // 5. Opening a part moves it to the end of the parts (MasterNotation::setExcerpts), and the saved file has them so.
 // 6. Making and editing parts (item L7a): Open all, the dialog's Duplicate, Create new part, Rename and Delete, and
 //    Reset, as the prototype's item 5d did them in the real app, give the files the real app saved, byte for byte.
+// 7. Undo and redo (item L7c): undoing each of those flows saves the file of before it, redoing it the file of after
+//    it, the undo stack names each change, and the file opened again with it all done again is the same.
 // With --real <dir> (the JSON files of `MuseScore4.exe --score-parts-pdf <score> -o <dir>/<name>.json`), also each
 // part's PDF against the desktop's: the same pages, and the words and music symbols poppler finds (pdftotext -bbox)
 // in the same places.
@@ -360,6 +362,112 @@ console.log('making and editing parts (item L7a)');
   if (!call('leve_page_count', 'number')) fail('the part reset has no pages');
   call6('leve_save_mscz', ['string'], ['/work/real-parts-edit.mscz']);
   compareSaved('Reset', '/work/real-parts-edit.mscz', 'tests/fixtures/editor/real-parts-reset.mscz');
+}
+
+// 7. Undo and redo (item L7c): after each flow of part 6, Edit > Undo back to the start saves the file saved before
+// the flow, and Redo to the end the file saved after it (the one compared with the real app above); the undo stack
+// names each change as the desktop's Edit menu does, and is clean only where the score was opened. And doing it all
+// again on the file opened again (as the page does when a tab comes back) gives the same parts and the same file.
+console.log('undo and redo of the parts (item L7c)');
+{
+  const save = () => {
+    // One name for every save: the main .mscx inside is named after the file
+    call6('leve_save_mscz', ['string'], ['/work/undo.mscz']);
+    return unzip(engine.FS.readFile('/work/undo.mscz'));
+  };
+  const stack = () => {
+    const { undo, redo, index, clean } = parts();
+    return { undo, redo, index, clean };
+  };
+  /** The entries of two saved files that differ (the <eid>s and the thumbnail apart). */
+  const differing = (a, b) =>
+    [...new Set([...Object.keys(a), ...Object.keys(b)])]
+      .filter((e) => !e.startsWith('Thumbnails/'))
+      .filter((e) => !a[e] || !b[e] || (Buffer.compare(a[e], b[e]) !== 0 && normalized(e, a[e]) !== normalized(e, b[e])));
+  function sameFile(label, mine, theirs) {
+    const different = differing(mine, theirs);
+    if (different.length) fail(`${label}: ${different.join(', ')} differ`);
+    else console.log(`  ${label}: the same file (${Object.keys(mine).length} entries)`);
+  }
+  /** Undoes (or redoes) every change, checking each name on the way; returns the names. */
+  function walk(redo) {
+    const names = [];
+    while (call6('leve_undo', ['number'], [redo ? 0 : 1]) === 1) names.push(redo ? stack().undo : stack().redo);
+    return names;
+  }
+
+  const flows = [
+    {
+      label: 'Open all',
+      file: 'tests/fixtures/editor/real-wizard.mscz',
+      run: () => {
+        call6('leve_parts_load', [], []);
+        call6('leve_parts_open_rows', ['string'], [parts().dialog.map((_, i) => i).join(',')]);
+      },
+      names: ['Add/remove parts'],
+    },
+    {
+      label: 'The dialog',
+      file: 'tests/fixtures/editor/real-wizard.mscz',
+      run: () => {
+        call6('leve_parts_load', [], []);
+        const copyRow = call6('leve_part_duplicate', ['number', 'string'], [rowOf('Flute'), '(copy)']);
+        call6('leve_part_rename', ['number', 'string'], [copyRow, 'Flauta 2']);
+        const newRow = call6('leve_part_create', ['string'], ['Part']);
+        call6('leve_part_rename', ['number', 'string'], [newRow, 'Vazia']);
+        call6('leve_part_rename', ['number', 'string'], [rowOf('Piano'), 'Teclado']);
+        call6('leve_part_remove', ['number'], [rowOf('Vazia')]);
+        call6('leve_parts_open_rows', ['string'], [String(rowOf('Flauta 2'))]);
+      },
+      names: ['Add/remove parts', 'Rename part', 'Add/remove parts', 'Rename part', 'Add/remove parts'],
+    },
+    {
+      label: 'Reset',
+      file: 'tests/fixtures/editor/real-parts-edit.mscz',
+      run: () => {
+        call6('leve_parts_load', [], []);
+        call6('leve_part_reset', ['number'], [rowOf('Flute')]);
+        call6('leve_view', ['number'], [0]);
+      },
+      // Undone, Flute's own part comes back with a new notation (MasterNotation::updateExcerpts): its mute and solo
+      // as initNotationSoloMuteState gives them, which in this file are the file's own
+      names: ['Reset part'],
+    },
+  ];
+  for (const flow of flows) {
+    leve.open(resolve(root, flow.file));
+    const start = stack();
+    if (!same(start, { undo: null, redo: null, index: 0, clean: true })) fail(`${flow.label}: the stack when opened ${JSON.stringify(start)}`);
+    const before = save();
+    flow.run();
+    const after = save();
+    const done = parts();
+    if (done.clean || done.index !== flow.names.length || done.undo !== flow.names.at(-1)) fail(`${flow.label}: the stack after it ${JSON.stringify(stack())}`);
+    const undone = walk(false);
+    if (!same(undone, [...flow.names].reverse())) fail(`${flow.label}: undone ${JSON.stringify(undone)}, not ${JSON.stringify([...flow.names].reverse())}`);
+    const back = stack();
+    if (!same(back, { undo: null, redo: flow.names[0], index: 0, clean: true })) fail(`${flow.label}: the stack undone ${JSON.stringify(back)}`);
+    if (parts().view !== -1 && !parts().excerpts[parts().view]) fail(`${flow.label}: the part shown is gone`);
+    sameFile(`${flow.label}, undone`, save(), before);
+    const redone = walk(true);
+    if (!same(redone, flow.names)) fail(`${flow.label}: redone ${JSON.stringify(redone)}`);
+    const end = parts();
+    if (end.clean || end.redo !== null || end.index !== flow.names.length) fail(`${flow.label}: the stack redone ${JSON.stringify(stack())}`);
+    if (!same(end.excerpts.map((p) => p.name).sort(), done.excerpts.map((p) => p.name).sort())) fail(`${flow.label}: the parts redone ${JSON.stringify(end.excerpts)}`);
+    sameFile(`${flow.label}, redone`, save(), after);
+
+    // Half undone, then the file opened again and everything done again in the same order: the same parts, stack and file
+    call6('leve_undo', ['number'], [1]);
+    const half = { parts: parts(), file: save() };
+    leve.open(resolve(root, flow.file));
+    flow.run();
+    walk(false);
+    walk(true);
+    call6('leve_undo', ['number'], [1]);
+    const again = parts();
+    if (!same(again, half.parts)) fail(`${flow.label}: done again, the parts ${JSON.stringify(again)}, not ${JSON.stringify(half.parts)}`);
+    sameFile(`${flow.label}, done again on the file opened again`, save(), half.file);
+  }
 }
 
 console.log(failures ? `${failures} check(s) failed` : 'all parts checks passed');

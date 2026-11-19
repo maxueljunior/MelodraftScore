@@ -8,7 +8,7 @@ import './style.css';
 import type { DrawPage } from './draw';
 import { EngineClient } from './engineClient';
 import { registerFont } from './fonts';
-import { ACTIONS } from './actionData';
+import { ACTIONS, UNDO_TITLES } from './actionData';
 import { action, lang, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
 import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, type MenuItem, type MenuNode } from './menus';
@@ -131,10 +131,13 @@ interface OpenScore {
   id: string;
   name: string;
   title: string;
-  /** The file, kept to open it again in the engine when its tab comes back, and its name (the engine picks the
-   *  format by the suffix). After a save, the saved .mscz. */
+  /** The score's file and its name: the one opened, or after a save the saved .mscz (Save reads its version). */
   bytes: ArrayBuffer;
   bytesName: string;
+  /** What the engine opens again when the tab comes back (it holds one score at a time): the file first opened (its
+   *  bytes, name and, for an .mscx, its folder's files), also after a save, with `partOps` done on it again in order.
+   *  So the undo stack comes back whole, and with the desktop's clean state, where the score was opened (item L7c). */
+  source: { bytes: ArrayBuffer; name: string; folder?: WrittenFile[] };
   /** Where File > Save writes again: the file chosen in the browser's save dialog, or the score's uncompressed
    *  folder (saved or opened here) and its main file's name. Neither before the first save (and never where the
    *  browser downloads). */
@@ -148,8 +151,8 @@ interface OpenScore {
   /** The pages of the notation shown (the score's, or a part's: item L7), and the score's own. */
   sizes: PageSize[];
   mainSizes: PageSize[];
-  /** The score's parts (File > Parts and the tabs), what was done to them in order (the engine opens the score again
-   *  with them), and each notation's zoom and scroll, by its name ('' for the score). */
+  /** The score's parts (File > Parts and the tabs), what was done to them in order since the file was first opened
+   *  (the engine opens `source` again with them), and each notation's zoom and scroll, by its name ('' the score). */
   parts: PartsState;
   partOps: PartOp[];
   views: Map<string, { zoom: number; scroll: [number, number] }>;
@@ -160,14 +163,17 @@ interface OpenScore {
   zoom: number;
   scroll: [number, number];
   thumbDone: boolean;
-  /** The mixer changed since the file was opened or saved: the engine's audiosettings.json for it is kept here when
+  /** The mixer changed since the file was first opened: the engine's audiosettings.json for it is kept here when
    *  the engine opens another score, and given back when this one opens again (the engine holds one at a time). */
   mixerChanged?: boolean;
   mixer?: string;
   /** Changed since it was opened or saved (NotationProject::needSave, item L7a): its tab shows "*", and closing it
-   *  asks first. What marks it is what marks the desktop's: a part made, renamed, reset or deleted (the undo stack),
-   *  a part opened or closed (Notation::openChanged), and the mixer (ProjectAudioSettings, the mute and solo). */
+   *  asks first. As the desktop's (listenIfNeedSaveChanges, item L7c): each change of the undo stack (a part made,
+   *  renamed, reset or deleted, an undo, a redo) sets it to "the stack is not where the score was opened, or something
+   *  outside the stack changed since the save"; a part opened or closed (Notation::openChanged) and the mixer
+   *  (ProjectAudioSettings, the mute and solo) set it, and are that something (`changedOutsideStack`). */
   needSave?: boolean;
+  changedOutsideStack?: boolean;
   /** File > Export's parts selected when it last closed (ExportInfo::notations, item L7b), by name ('' the score). */
   exportSelection?: string[];
 }
@@ -262,6 +268,7 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
       title: titleOf(name),
       bytes: kept,
       bytesName: name,
+      source: { bytes: kept, name, folder: from?.files },
       folder: from?.dir ? { dir: from.dir, name: titleOf(name) } : undefined,
       folderFiles: from?.files,
       opened: handle ? { handle, size: file.size, modified } : undefined,
@@ -331,11 +338,12 @@ async function openInEngine(score: OpenScore): Promise<void> {
   const before = inEngine;
   if (before && before !== score && scores.includes(before)) await keepMixer(before);
   await engine.request('open', {
-    name: score.bytesName,
-    bytes: score.bytes.slice(0),
+    name: score.source.name,
+    bytes: score.source.bytes.slice(0),
     mixer: score.mixer,
-    folder: score.folderFiles,
-    // Its parts as they were: opened, closed, their mute and solo, and the one shown (item L7).
+    folder: score.source.folder,
+    // Its parts as they were: opened, closed, their mute and solo, and the one shown (item L7), with what was undone
+    // and redone (item L7c).
     parts: { ops: score.partOps, view: score.parts.view, mixer: score.partsMixer },
   });
   inEngine = score;
@@ -429,13 +437,15 @@ function applyShown(score: OpenScore, result: ShownNotation, before: string, was
 }
 
 /** Changes what the engine shows of `score` (it becomes the tab shown first), in turn with the tab switches. `op`
- *  is kept to be done again when the engine opens the score again; `unsaved` says whether the change marks the score
- *  not saved. Gives the engine's answer, or null when it failed (and says so). */
+ *  is kept to be done again when the engine opens the score again; `outsideStack` says whether the change marks the
+ *  score not saved outside the undo stack (a part opened or closed: Notation::openChanged), while a change of the
+ *  stack marks it as the desktop does (NotationProject::listenIfNeedSaveChanges). Gives the engine's answer, or null
+ *  when it failed (and says so). */
 function changeParts<R extends ShownNotation>(
   score: OpenScore,
   change: () => Promise<R>,
   op?: PartOp,
-  unsaved?: (result: R) => boolean,
+  outsideStack?: (result: R) => boolean,
 ): Promise<R | null> {
   wanted = score;
   let out: R | null = null;
@@ -449,12 +459,18 @@ function changeParts<R extends ShownNotation>(
       current = score;
     }
     let before = partShown(score);
+    const stackBefore = score.parts.index;
     const result = await change();
     out = result;
     if (op) score.partOps.push(op);
-    // A part renamed while shown keeps its zoom and scroll, kept by its name
-    if (op?.[0] === 'rename' && result.parts.view === score.parts.view && before) before = partShown({ ...score, parts: result.parts });
-    if (unsaved?.(result)) score.needSave = true;
+    // A part renamed while shown keeps its zoom and scroll, kept by its name (also by an undo or a redo of the name)
+    const renamed = op?.[0] === 'rename' || ((op?.[0] === 'undo' || op?.[0] === 'redo') && result.parts.excerpts.length === score.parts.excerpts.length);
+    if (renamed && result.parts.view === score.parts.view && before) before = partShown({ ...score, parts: result.parts });
+    if (outsideStack?.(result)) {
+      score.needSave = true;
+      score.changedOutsideStack = true;
+    }
+    if (result.parts.index !== stackBefore) score.needSave = !result.parts.clean || !!score.changedOutsideStack;
     // File > Parts' actions on parts not shown (and opening the dialog) leave the pages on screen as they are: only
     // the tabs and the title change. Reset and Rename of the part shown draw it again.
     const shownRow = (row: number) => score.parts.view >= 0 && score.parts.dialog[row]?.excerpt === score.parts.view;
@@ -485,9 +501,28 @@ function changeParts<R extends ShownNotation>(
   );
 }
 
-/** One of File > Parts' actions, done by the engine (item L7a). */
-const partsAction = (score: OpenScore, op: PartOp, unsaved: (result: ShownNotation & { value: number }) => boolean) =>
-  changeParts(score, () => engine.request('parts', { op }), op, unsaved);
+/** One of File > Parts' actions (item L7a), or Edit > Undo or Redo (item L7c), done by the engine. */
+const partsAction = (score: OpenScore, op: PartOp, outsideStack?: (result: ShownNotation & { value: number }) => boolean) =>
+  changeParts(score, () => engine.request('parts', { op }), op, outsideStack);
+
+/** Edit > Undo and Redo (NotationActionController::undo, redo), of the score shown. */
+function undoRedo(redo: boolean): void {
+  const score = current;
+  if (!score || !(redo ? score.parts.redo : score.parts.undo)) return;
+  void partsAction(score, [redo ? 'redo' : 'undo']).then((result) => {
+    if (result) tell(undoTitle(redo, redo ? result.parts.undo : result.parts.redo, true));
+  });
+}
+
+/** Edit > Undo's and Redo's titles: "Undo ‘Rename part’", or "Undo" with nothing to undo (AppMenuModel::
+ *  updateUndoRedoItems). With `done`, what the screen reader hears after it: the change undone (or redone). */
+function undoTitle(redo: boolean, name: string | null | undefined, done = false): string {
+  const code = redo ? 'action://notation/redo' : 'action://notation/undo';
+  if (!name) return action(code).title;
+  const translated = UNDO_TITLES.names[name]?.[lang] ?? name;
+  if (done) return t(redo ? 'redone' : 'undone', translated);
+  return UNDO_TITLES[redo ? 'redo' : 'undo'][lang].replace('%1', translated);
+}
 
 /** A tab of the score or of one of its parts (-1 for the score) chosen. */
 function showNotation(score: OpenScore, excerpt: number): Promise<void> {
@@ -508,15 +543,14 @@ function closePart(score: OpenScore, excerpt: number): Promise<void> {
 async function openPartsDialog(opener: HTMLElement | null): Promise<void> {
   const score = current;
   if (!score) return;
-  const [{ showPartsDialog }, loaded] = await Promise.all([import('./partsDialog'), partsAction(score, ['load'], () => false)]);
+  const [{ showPartsDialog }, loaded] = await Promise.all([import('./partsDialog'), partsAction(score, ['load'])]);
   if (!loaded) return;
   showPartsDialog(loaded.parts, opener, {
     baseName: t('partBaseName'),
     copyWord: t('partCopyWord'),
-    act: (op) =>
-      // What changes the score (the undo stack): a part made or duplicated (its row), renamed in the score (1, not 2:
-      // a part not made yet only keeps the name), reset or deleted (1)
-      partsAction(score, op, (result) => (op[0] === 'create' || op[0] === 'duplicate' ? result.value >= 0 : op[0] !== 'load' && result.value === 1)),
+    // A part made, duplicated, renamed in the score (not one not made yet: it only keeps the name), reset or deleted
+    // changes the undo stack, which marks the score not saved
+    act: (op) => partsAction(score, op),
     open: (rows) => {
       // Opening a part not open yet changes the score (Notation::openChanged)
       const before = score.parts;
@@ -748,8 +782,10 @@ const saveKinds = (canPickFolder: () => boolean): FileKind[] => [
   ...(canPickFolder() ? [{ description: t('museScoreFolder'), mime: 'application/x-musescore+xml', suffix: 'mscx' }] : []),
 ];
 
-/** After File > Save or Save as, the score is the saved file, as in the desktop app: its name, and what opens again
- *  when its tab comes back. `modified`: when the saved file was last changed on the device, if the page knows. */
+/** After File > Save or Save as, the score is the saved file, as in the desktop app: its name, and the file Save
+ *  writes again. `modified`: when the saved file was last changed on the device, if the page knows. The engine still
+ *  opens the file first opened when the tab comes back, with everything done since (`source`, `partOps` and the
+ *  mixer): so Undo goes on past the save, as in the desktop, whose undo stack a save keeps (item L7c). */
 function keep(score: OpenScore, name: string, bytes: Uint8Array, bytesName = name, modified = Date.now()): void {
   score.name = name;
   // Saved somewhere: Save writes there now (score.handle or score.folder), no longer into the file opened.
@@ -758,19 +794,9 @@ function keep(score: OpenScore, name: string, bytes: Uint8Array, bytesName = nam
   score.bytes = bytes.slice().buffer;
   score.bytesName = bytesName;
   score.folderFiles = undefined;
-  // The saved file has the mixer in it, and each part's mute and solo, with the parts in their order now: opening
-  // it again, the engine opens the parts shown, in place (item L7).
-  score.mixer = undefined;
-  score.partsMixer = undefined;
-  score.mixerChanged = false;
+  // NotationProject::markAsSaved (setNeedSave(false) also forgets the changes outside the undo stack)
   score.needSave = false;
-  // The tabs keep their order (a part reset is elsewhere in the file, item L7a), the parts not made yet the names
-  // given to them, and the open parts open again in place.
-  const { excerpts, potential } = score.parts;
-  const ops: PartOp[] = [];
-  if (excerpts.some((part, index) => part.file !== index)) ops.push(['order', excerpts.map((part) => part.file)]);
-  if (potential.length) ops.push(['names', potential.map(({ part, name }): [number, string] => [part, name])]);
-  score.partOps = [...ops, ...excerpts.flatMap((part, index): PartOp[] => (part.open ? [['show', index]] : []))];
+  score.changedOutsideStack = false;
   renderTabs();
   if (score === current) showTitle(score);
   if (bytesName === name) void putRecentFrom(score, new Blob([bytes.slice()]), modified);
@@ -1183,6 +1209,8 @@ function setAreaButtons(): void {
     button.setAttribute('aria-disabled', String(off));
     button.title = go === 'publish' ? t('publishNotYet') : off ? t('noScoreOpen') : '';
   }
+  // Undo and Redo follow the score shown and its undo stack
+  showUndo();
 }
 
 for (const button of $$<HTMLButtonElement>('[data-area-go]')) {
@@ -1419,7 +1447,9 @@ function showMixer(): void {
       changed: (play) => {
         if (inEngine) {
           inEngine.mixerChanged = true;
-          // ProjectAudioSettings::settingsChanged and the mute and solo mark the desktop's score not saved
+          // ProjectAudioSettings::settingsChanged and the mute and solo mark the desktop's score not saved, outside
+          // the undo stack (m_hasNonUndoStackChanges)
+          inEngine.changedOutsideStack = true;
           if (!inEngine.needSave) {
             inEngine.needSave = true;
             renderTabs();
@@ -1645,6 +1675,29 @@ for (const button of $$<HTMLButtonElement>('[data-a="file-export"], [data-a="pri
   });
 }
 
+// The toolbar's Undo and Redo (UndoRedoToolbarModel): the title names the change, and they are off with nothing to
+// undo or redo (aria-disabled, so the arrows still reach them in the toolbar).
+const undoButtons = $$<HTMLButtonElement>('[data-a="action://notation/undo"], [data-a="action://notation/redo"]');
+for (const button of undoButtons) {
+  button.addEventListener('click', () => {
+    const command = COMMANDS[button.dataset.a!];
+    if (command.enabled?.() === false) tell(command.why?.() ?? t('notYet'));
+    else command.run();
+  });
+}
+function showUndo(): void {
+  for (const button of undoButtons) {
+    const code = button.dataset.a!;
+    const command = COMMANDS[code];
+    const title = command.label!();
+    const off = command.enabled?.() === false;
+    const { shortcut } = action(code);
+    button.setAttribute('aria-label', title);
+    button.title = shortcut ? `${title} (${shortcut})` : title;
+    button.setAttribute('aria-disabled', String(off));
+  }
+}
+
 // Toolbars are one tab stop each; the arrows move inside (ARIA toolbar). Which buttons show changes with the
 // width and the area, so the tab stop is set again then.
 const toolbarResets: (() => void)[] = [];
@@ -1684,12 +1737,21 @@ interface Command {
   /** Why it is off, when it is. */
   why?: () => string;
   checked?: () => boolean;
+  /** The title, when it changes (Undo and Redo name the change). */
+  label?: () => string;
 }
-const needsScore = { enabled: () => !!current && app.dataset.area === 'score', why: () => t('noScoreOpen') };
+const needsScore ={ enabled: () => !!current && app.dataset.area === 'score', why: () => t('noScoreOpen') };
 const whilePlaying = {
   enabled: () => needsScore.enabled() && lastPlay.status === 'running',
   why: () => (needsScore.enabled() ? t('loopMarkWhilePlaying') : t('noScoreOpen')),
 };
+/** Edit > Undo and Redo: on while the score shown has a change to undo or redo (NotationActionController). */
+const undoCommand = (redo: boolean): Command => ({
+  enabled: () => needsScore.enabled() && !!(redo ? current?.parts.redo : current?.parts.undo),
+  why: () => (needsScore.enabled() ? t(redo ? 'nothingToRedo' : 'nothingToUndo') : t('noScoreOpen')),
+  run: () => undoRedo(redo),
+  label: () => undoTitle(redo, needsScore.enabled() ? (redo ? current?.parts.redo : current?.parts.undo) : null),
+});
 const panelCommand = (name: string): Command => ({ ...needsScore, run: () => togglePanel(name, true), checked: () => panel === name });
 const barCommand = (flag: string): Command => ({ ...needsScore, run: () => app.classList.toggle(flag), checked: () => !app.classList.contains(flag) });
 const COMMANDS: Record<string, Command> = {
@@ -1707,6 +1769,8 @@ const COMMANDS: Record<string, Command> = {
     },
   },
   print: { ...needsScore, run: () => void printScore() },
+  'action://notation/undo': undoCommand(false),
+  'action://notation/redo': undoCommand(true),
   'clear-recent': {
     run: () => void clearRecent().then(renderRecent),
     enabled: () => recents.length > 0,
@@ -1761,7 +1825,7 @@ function itemFor(code: string, label: string, shortcut?: string, checkable = fal
   if (!command) return { label, shortcut, disabled: true, hint: t('notYet'), checked: checkable ? false : undefined };
   const enabled = command.enabled?.() ?? true;
   return {
-    label,
+    label: command.label?.() ?? label,
     shortcut,
     disabled: !enabled,
     hint: enabled ? undefined : (command.why?.() ?? t('notYet')),
@@ -1826,7 +1890,8 @@ menuButton($('#menu1'), () => t('menu'), () =>
 
 // --- Shortcuts (MuseScore's: shortcuts.xml), and Alt for the menus
 
-const SHORTCUTS: Record<string, string> = { 'Ctrl+=': 'zoomin' };
+// Redo is Qt's QKeySequence::Redo, which on Windows is also Ctrl+Y.
+const SHORTCUTS: Record<string, string> = { 'Ctrl+=': 'zoomin', 'Ctrl+Y': 'action://notation/redo' };
 for (const code of Object.keys(COMMANDS)) {
   const shortcut = ACTIONS[code]?.k;
   if (shortcut) SHORTCUTS[shortcut] = code;
@@ -1869,6 +1934,8 @@ document.addEventListener('keydown', (event) => {
   if (!code) return;
   // A key without Ctrl or a function key is typing when a text box has focus.
   if (typing && !event.ctrlKey && !event.metaKey && !/^F\d+$/.test(event.key)) return;
+  // Undo and Redo in a text box are the box's own
+  if (typing && code.startsWith('action://notation/')) return;
   // Space on a button or a tab presses it; it plays from anywhere else, as in MuseScore with the score in focus.
   if (shortcut === 'Space' && (event.target as HTMLElement).closest?.('button, a, select, summary, [role="tab"], [role="menuitem"]')) return;
   const command = COMMANDS[code];

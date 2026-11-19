@@ -226,11 +226,12 @@ test.describe('light version', () => {
     await page.keyboard.press('Enter');
     const menu = page.getByRole('menu', { name: 'Editar' });
     await expect(menu).toBeVisible();
-    // What does not exist yet is in its place, switched off, and says so.
+    // An item off says why: Undo, with no score open (and what does not exist yet says so).
     const undo = menu.getByRole('menuitem', { name: 'Desfazer' });
     await expect(undo).toBeFocused();
     await expect(undo).toHaveAttribute('aria-disabled', 'true');
-    await expect(undo).toHaveAttribute('aria-description', 'Ainda não disponível');
+    await expect(undo).toHaveAttribute('aria-description', 'Abra uma partitura primeiro.');
+    await expect(menu.getByRole('menuitem', { name: 'Recortar' })).toHaveAttribute('aria-description', 'Ainda não disponível');
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await expect(page.getByRole('menuitem', { name: 'Editar' })).toBeFocused();
@@ -954,12 +955,12 @@ test.describe('light version', () => {
     await page.getByRole('menuitemcheckbox', { name: 'Propriedades' }).tap();
     await expect(page.getByRole('complementary', { name: 'Propriedades' })).toBeVisible();
 
-    // Undo is in its place, switched off, and says so when touched.
+    // Undo is in its place, switched off with nothing to undo, and says so when touched.
     const undo = page.getByRole('button', { name: 'Desfazer' });
     await expect(undo).toHaveAttribute('aria-disabled', 'true');
     // (force: Playwright does not tap what is aria-disabled.)
     await undo.tap({ force: true });
-    await expect(page.locator('#toast')).toHaveText('Desfazer: ainda não disponível');
+    await expect(page.locator('#toast')).toHaveText('Nada para desfazer.');
     await context.close();
   });
 
@@ -1488,6 +1489,108 @@ test.describe('light version', () => {
     await page.getByRole('button', { name: 'Fechar real-wizard' }).click();
     await closing.getByRole('button', { name: 'Não salvar' }).click();
     await expect(scoreTab).toHaveCount(0);
+    await context.close();
+  });
+
+  // Item L7c: Edit > Undo and Redo of the parts' changes, named as the desktop's menu names them, the tabs after an
+  // undo, "not saved" by the undo stack, and the stack kept when the tab comes back and after a save.
+  test('Edit > Undo and Redo of the parts: the tabs, "not saved" by the undo stack, after a tab switch and a save', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await openShort(page, 'tests/fixtures/editor/real-wizard.mscz');
+    const scoreTab = page.locator('.tab:not(.part) [role="tab"]').first();
+    const undo = page.locator('[data-a="action://notation/undo"]');
+    const redo = page.locator('[data-a="action://notation/redo"]');
+    await expect(undo).toHaveAttribute('aria-disabled', 'true');
+    await expect(undo).toHaveAttribute('title', 'Desfazer (Ctrl+Z)');
+    await expect(redo).toHaveAttribute('aria-disabled', 'true');
+
+    // Duplicate Flute and rename the copy: two changes
+    await page.getByRole('button', { name: 'Partes…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Partes' });
+    const names = dialog.locator('.dlg-part b');
+    await expect(names).toHaveText(['Flute', 'Piano']);
+    await dialog.getByRole('button', { name: 'Ações da parte Flute' }).click();
+    await dialog.getByRole('menu', { name: 'Ações da parte Flute' }).getByRole('menuitem', { name: 'Duplicar' }).click();
+    await expect(dialog.getByRole('textbox', { name: 'Nome da parte' })).toHaveValue('Flute (copiar)');
+    await page.keyboard.type('Flauta 2');
+    await page.keyboard.press('Enter');
+    await expect(names).toHaveText(['Flute', 'Flauta 2', 'Piano']);
+    await dialog.getByRole('button', { name: 'Fechar', exact: true }).last().click();
+    await expect(dialog).toHaveCount(0);
+    await expect(scoreTab).toHaveText('*real-wizard');
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Renomear parte’');
+    await expect(undo).toHaveAttribute('aria-disabled', 'false');
+
+    // Edit > Undo, named after the change
+    await page.getByRole('menuitem', { name: 'Editar' }).click();
+    await page.getByRole('menu', { name: 'Editar' }).getByRole('menuitem', { name: 'Desfazer ‘Renomear parte’' }).click();
+    await expect(redo).toHaveAttribute('aria-label', 'Refazer ‘Renomear parte’');
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Adicionar/remover partes’');
+    await expect(scoreTab).toHaveText('*real-wizard');
+    // Ctrl+Z: back where the score was opened, so it is saved again (UndoStack::isClean)
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Z');
+    await expect(scoreTab).toHaveText('real-wizard');
+    await expect(undo).toHaveAttribute('aria-disabled', 'true');
+    await expect(redo).toHaveAttribute('aria-label', 'Refazer ‘Adicionar/remover partes’');
+    // Ctrl+Y redoes (as Ctrl+Shift+Z): the copy is back, with its first name
+    await page.keyboard.press('Control+Y');
+    await expect(scoreTab).toHaveText('*real-wizard');
+    await page.getByRole('button', { name: 'Partes…' }).click();
+    // Sorted again on opening: a part the user made at the end
+    await expect(names).toHaveText(['Flute', 'Piano', 'Flute (copiar)']);
+
+    // The copy opened in its tab (opening is not on the undo stack); Undo takes the part away, and its tab with it
+    await dialog.getByRole('checkbox', { name: /Flute \(copiar\)/ }).check();
+    await dialog.getByRole('button', { name: 'Abrir selecionada' }).click();
+    const partTab = page.getByRole('tab', { name: 'Flute (copiar) (parte de real-wizard)' });
+    await expect(partTab).toHaveAttribute('aria-selected', 'true');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Z');
+    await expect(partTab).toHaveCount(0);
+    await expect(scoreTab).toHaveAttribute('aria-selected', 'true');
+    // Opening a part changed the score outside the undo stack: still not saved
+    await expect(scoreTab).toHaveText('*real-wizard');
+    await page.keyboard.press('Control+Shift+Z');
+    await expect(partTab).toHaveCount(1);
+    await expect(scoreTab).toHaveAttribute('aria-selected', 'true');
+
+    // Another score, and back: the engine opens the file again and does it all again, the undo stack too
+    await openShort(page, SECOND);
+    await scoreTab.click();
+    await expect(scoreTab).toHaveAttribute('aria-selected', 'true');
+    await expect(partTab).toHaveCount(1);
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Adicionar/remover partes’');
+    await expect(redo).toHaveAttribute('aria-label', 'Refazer ‘Renomear parte’');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Shift+Z');
+    await expect(partTab).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Flauta 2 (parte de real-wizard)' })).toHaveCount(1);
+
+    // Saved: the "*" goes, and Undo goes on past the save, also after another tab switch; back where the score was
+    // opened, it counts as saved, as in the desktop (its clean state is where the score was opened)
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const saved = unzipSync(readFileSync(await download.path()));
+    expect(strFromU8(saved['Excerpts/0_Flauta_2/0_Flauta_2.mscx'])).toContain('<metaTag name="partName">Flauta 2</metaTag>');
+    await expect(scoreTab).toHaveText('real-wizard');
+    await page.getByRole('tab', { name: 'repeats' }).click();
+    await expect(page.getByRole('tab', { name: 'repeats' })).toHaveAttribute('aria-selected', 'true');
+    await scoreTab.click();
+    await expect(scoreTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: 'Flauta 2 (parte de real-wizard)' })).toHaveCount(1);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Z');
+    await expect(page.getByRole('tab', { name: 'Flute (copiar) (parte de real-wizard)' })).toHaveCount(1);
+    await expect(scoreTab).toHaveText('*real-wizard');
+    await page.keyboard.press('Control+Z');
+    await expect(page.locator('.tab.part')).toHaveCount(0);
+    await expect(scoreTab).toHaveText('real-wizard');
     await context.close();
   });
 

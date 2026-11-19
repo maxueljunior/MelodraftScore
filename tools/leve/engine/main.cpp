@@ -44,6 +44,7 @@
 #include "engraving/dom/textlinebase.h"
 #include "engraving/dom/utils.h"
 #include "engraving/editing/editexcerpt.h"
+#include "engraving/editing/undo.h"
 #include "engraving/style/textstyle.h"
 #include "engraving/infrastructure/localfileinfoprovider.h"
 #include "engraving/infrastructure/mscio.h"
@@ -570,6 +571,41 @@ static int insertNewExcerpt(size_t at, Excerpt* excerpt)
 static bool isRow(int row)
 {
     return s_score && row >= 0 && row < static_cast<int>(s_rows.size());
+}
+
+//! MasterNotation::updateExcerpts, which the score's changesChannel calls after each change (item L7c): after an undo
+//! or a redo that added or removed parts (the score's excerptsChanged), the parts still in the score keep their place,
+//! and each one back in it goes at the end, with a new notation (laid out when open, with its mute and solo as
+//! initNotationSoloMuteState gives them); the parts not made yet follow (doSetExcerpts).
+static void updateExcerpts()
+{
+    if (!s_score->excerptsChanged()) {
+        return;
+    }
+    const std::vector<Excerpt*>& excerpts = s_score->excerpts();
+    std::vector<Excerpt*> updated;
+    // exclude notations for old excerpts
+    for (Excerpt* excerpt : s_notation) {
+        if (muse::contains(excerpts, excerpt)) {
+            updated.push_back(excerpt);
+        }
+    }
+    // create notations for new excerpts
+    for (Excerpt* excerpt : excerpts) {
+        if (muse::contains(s_notation, excerpt)) {
+            continue;
+        }
+        //! A new notation: the desktop's first view settings (a new NotationViewState), not those of the file
+        s_partFolders.erase(excerpt);
+        if (excerpt->excerptScore()->isOpen()) {
+            excerpt->excerptScore()->doLayout();
+        }
+        initPartSoloMute(s_score, excerpt);
+        updated.push_back(excerpt);
+    }
+    s_notation = updated;
+    updatePotential();
+    s_score->setExcerptsChanged(false);
 }
 
 extern "C" {
@@ -1139,7 +1175,16 @@ char* leve_parts()
         json += std::string(i ? ", " : "") + "{\"part\": " + std::to_string(part == muse::nidx ? -1 : static_cast<int>(part))
                 + ", \"name\": " + jsonText(s_potential[i]->name()) + "}";
     }
-    json += "]}";
+    json += "]";
+    //! The undo stack (item L7c): the name of the change Undo and Redo would undo and redo (null when there is
+    //! none: the item is off), its place ("index", UndoStack::currentIndex: it moves with every change, undo and
+    //! redo), and whether it is back where the score was opened (UndoStack::isClean: NotationProject's needSave)
+    const UndoStack* stack = s_score ? s_score->undoStack() : nullptr;
+    auto actionName = [](const UndoMacro* macro) { return macro ? jsonText(macro->actionName().str) : std::string("null"); };
+    json += ", \"undo\": " + actionName(stack ? stack->last() : nullptr) + ", \"redo\": "
+            + actionName(stack ? stack->next() : nullptr) + ", \"index\": "
+            + std::to_string(stack ? static_cast<int>(stack->currentIndex()) : 0) + ", \"clean\": "
+            + (!stack || stack->isClean() ? "true" : "false") + "}";
     return copyText(json);
 }
 
@@ -1330,6 +1375,30 @@ int leve_part_remove(int row)
     }
     s_rows.erase(s_rows.begin() + row);
     if (wasShown) {
+        showPart(nullptr);
+    }
+    return 1;
+}
+
+//! Edit > Undo (`undo` 1) or Redo (0) of the score's undo stack, the one its parts share (NotationUndoStack::undo
+//! and redo: Score::undoRedo of the notation shown), item L7c. Then, as the desktop's listeners of the score's
+//! changes: MasterNotation::updateExcerpts; File > Parts' rows sorted anew (PartListModel::load when it opens next:
+//! a part gone may be deleted by a later change); and the score shown when the part shown is no longer a tab
+//! (NotationSwitchListModel::loadNotations). Returns 1, or 0 when there is nothing to undo or redo.
+int leve_undo(int undo)
+{
+    if (!s_score) {
+        return 0;
+    }
+    const UndoStack* stack = s_score->undoStack();
+    if (undo ? !stack->canUndo() : !stack->canRedo()) {
+        return 0;
+    }
+    Score* shown = s_viewPart && s_viewPart->excerptScore() ? s_viewPart->excerptScore() : s_score;
+    shown->undoRedo(undo != 0, nullptr);
+    updateExcerpts();
+    loadRows();
+    if (s_viewPart && !muse::contains(s_notation, s_viewPart)) {
         showPart(nullptr);
     }
     return 1;
