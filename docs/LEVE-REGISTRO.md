@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -729,3 +729,18 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - A base "sem casca" foi uma página descartável com o mesmo motor, worker, `ScoreView`, `draw.ts` e `registerFont`, fundo cinza e sem sombras, em vez de um build do L2: o motor de hoje não é o do L2, e assim só a casca muda. Não foi para o Git.
 - As sombras das páginas ficam: tirá-las poupa 6,5 MB de ladrilhos (sem mudar a memória privada), mas muda a aparência. Pôr cada sombra num elemento atrás de todas as páginas tira 2 das 8 camadas e não poupa ladrilhos (eles seguem os pixels que não são de uma cor só, em qualquer camada), então também não foi feito.
 - O que pesa de verdade não é da casca: foi para a fila como L3m.
+
+## L3l. A paleta nova no app (2026-11-19)
+
+**Pronto.** O app leve usa a paleta "Cobalto e tangerina" da landing (`DESIGN.md`): os tokens de `leve/src/style.css` e `mixer.css` têm agora os nomes e os valores da landing (`jacket` no lugar de `teal`, `sticker` no lugar de `yellow`, e os outros), a sombra e as regras na tinta nova, o cursor de tocar em cobalto a 62%, a cor do tema na página e no manifesto (`#1f3e9e`, fundo `#eeeae0`) e o ícone (o N branco sobre o cobalto chapado, como o favicon da landing, sem o degradê teal). A arrumação (direção B) e a partitura não mudaram. `DESIGN.md` ("App surface"), `PRODUCT.md` e o brief `.impeccable/surfaces/leve-index-html.md` dizem as cores novas.
+
+**Comparado.** Contraste calculado (WCAG) de cada par usado: branco sobre cobalto 9,4:1; o "NTV 4.7.6" (`on-jacket-soft`, 11 px) sobre cobalto 6,8:1; tinta sobre tangerina 7,2:1 (o ícone de Tocar, "Abrir outra…", a seleção); tangerina sobre tinta 7,2:1 ("Abrir outra…" com o mouse); anel de foco tangerina sobre cobalto 3,6:1 e sobre tinta 7,2:1 (item de menu, aba de Preferências); a borda interna do Tocar (`sticker-rim`) sobre o cartão 3,0:1; cobalto sobre cartão 8,6:1 e sobre papel 7,8:1 (barra de rolagem, faixas, mixer, contorno de soltar); `jacket-deep` (marcas do laço) sobre a página 13,2:1; as notas sob o cursor 5,4:1. O tangerina não aparece como texto nem como foco sobre cartão ou papel (2,2 a 2,4:1). Capturas desenhadas em 1600×1000, 820×1180 e 390×844 (Início e `triumph` aberta; no computador também o menu Arquivo com foco, o Mixer e o foco na faixa), sem rolagem lateral; com o sistema no modo escuro as capturas saem idênticas, byte a byte. `npm run test:leve`: 35 de 35.
+
+**Medido.** O que a página baixa fica igual, a menos de bytes: o ícone 395 bytes com Brotli (antes 381, pelo comentário) e o CSS com nomes de tokens um pouco maiores. A memória não muda.
+
+**Decisões.**
+- Os tokens trocaram de nome para os da landing (`jacket`, `jacket-deep`, `sticker`, `sticker-rim`, `on-jacket`, `on-jacket-soft`), porque `DESIGN.md` diz que o nome é o papel e não a cor; os valores são os da landing, sem tons novos.
+- "Claro e escuro": o app não tem tema escuro, como a landing (`color-scheme: light`, `DESIGN.md`). O claro é a cartolina e o papel; o escuro, a faixa de menus em cobalto (texto branco, foco tangerina) e o preenchimento de tinta (menus abertos, aba atual de Preferências). Criar um tema escuro seria uma função nova que o usuário não pediu (regra 3): não foi feito.
+- As cores do medidor do mixer (`--meter-hot` laranja `#c9631a` e o vermelho do pico) ficam: são as do MuseScore e dizem nível, não ação; ao lado do cobalto leem bem (2,4:1 entre si, 3,6:1 o laranja sobre o cartão). O cursor do vídeo MP4 continua o azul do MuseScore (`video.worker.ts`), porque o vídeo tem de sair como o do app.
+- Avisos do hook da impeccable: `border-accent-on-rounded` (style.css, as abas das áreas) é falso positivo, os botões do app são quadrados e a borda de 3 px é a régua sob a área atual; `cramped-padding` (`.tool` e `.note` em `dist-leve/index.html`) só aparece sem o desenho real, e o detector na página servida não o acusa; `marquee` é a faixa da exportação sem valor ainda (para com "menos movimento"). Os três foram silenciados com o motivo em `.impeccable/config.json`, cada um só no arquivo dele, e também o `cream-palette` do papel `#eeeae0`, que é a cor escolhida pelo usuário. Fica de pé o `line-length` do aviso do Início (94 caracteres medidos pelo detector numa linha de 12 px que já tem `max-width: 72ch`): não é de cor.
+- A impeccable rodou sem perguntas, como nos itens anteriores (o agente não tem como perguntar ao usuário): a decisão seguiu `DESIGN.md` e o pedido.

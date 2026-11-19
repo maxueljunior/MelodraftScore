@@ -43,7 +43,7 @@ Não é um editor online simplificado: é o próprio código do MuseScore Studio
 
 ## Brand Commitments
 
-- Nome: Notavia. Ícone: `tools/engine-probe/site/icon.svg` (um N feito de duas notas ligadas, em teal, de `#14b8a6` a `#0f4c5c`).
+- Nome: Notavia. Ícone: `tools/engine-probe/site/icon.svg` (um N feito de duas notas ligadas, em teal, de `#14b8a6` a `#0f4c5c`; na landing e no app leve, o mesmo N em branco sobre o cobalto `#1f3e9e`, `leve/public/icon.svg`).
 - Grátis e de código aberto, sob a GPL-3.0. Sem cadastro e sem plano pago.
 - Feito do código do MuseScore Studio 4.7.6 (GPL-3.0). Projeto independente, não afiliado nem endossado pela Muse Group. Isso é dito com clareza, em toda página.
 - "MuseScore" aparece só em texto, para dizer a origem: sem logotipo, e sem o nome no título, no domínio ou no nome do produto.
@@ -83,6 +83,6 @@ Segunda construção do mesmo produto, pedida pelo usuário em 2026-11-15 (plano
 
   Ensinar não muda a regra 1 de `docs/LEVE.md`: os nomes, os menus e os atalhos continuam os do MuseScore. A explicação vem ao redor deles, nunca no lugar. Também não vale tour obrigatório, janela que interrompe nem dica que volta depois de dispensada, porque quem já usa o MuseScore não pode ser atrasado. Na revisão de cada tela, a pergunta é: alguém que chega pela primeira vez sabe o que fazer aqui, sem perguntar?
 - **Primeira entrega:** abrir, ver, tocar e exportar. O resto do editor aparece desligado até existir.
-- **Identidade:** a da landing (`DESIGN.md`), em modo de uso: a mesma família de tipos e as mesmas cores, com contenção. O amarelo é a ação principal de cada tela (abrir, no início; tocar, na partitura).
+- **Identidade:** a da landing (`DESIGN.md`), em modo de uso: a mesma família de tipos e as mesmas cores, com contenção. O tangerina (o amarelo até o L3l, quando o app passou para a paleta "Cobalto e tangerina" em 2026-11-19) é a ação principal de cada tela (abrir, no início; tocar, na partitura).
 - **Direção visual:** a B, "Trilho" (escolha do usuário em 2026-11-16).
 - **Não decidido:** onde os arquivos recentes ficam guardados em cada navegador.

@@ -5,5 +5,48 @@
       "maxFindings": 5,
       "maxChars": 8000
     }
+  },
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "dist-leve/index.html"
+        ],
+        "createdAt": "2026-11-19T13:07:56.255Z",
+        "reason": "Agent (L3l): build output; with real layout (detect http://127.0.0.1:4174/) .tool and .note are not flagged: their controls sit inset (32px in 48px/44px bars, 8px side padding) and the area and score tabs stand on the bar's rule by design (DESIGN.md, App components: Toolbar)"
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "leve/src/style.css"
+        ],
+        "createdAt": "2026-11-19T13:07:56.441Z",
+        "reason": "Agent (L3l): the app's buttons are square (button reset border-radius: 0); the 3px top/bottom borders are the area tabs' underline rule (DESIGN.md, App components: Toolbar); the only rounded parts (logo tile, play disc) carry no accent border"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "dist-leve/index.html"
+        ],
+        "createdAt": "2026-11-19T13:08:07.186Z",
+        "reason": "Agent (L3l): the only loop is .dlg-progress, the export dialog's indeterminate progress band (moves only while an export runs, still under prefers-reduced-motion), not scrolling content"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "dist-leve/index.html",
+          "leve/index.html"
+        ],
+        "createdAt": "2026-11-19T13:08:07.388Z",
+        "reason": "User (2026-11-17, docs/LANDING.md and DESIGN.md Colors): paper #eeeae0 is the pinned Sleeve Paper of the Cobalt and tangerine palette, deliberately cream; the app takes it in L3l (user's request of 2026-11-19, docs/LEVE.md)"
+      }
+    ]
   }
 }

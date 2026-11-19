@@ -41,10 +41,10 @@
 .mx-ch.muted .mx-name {
   color: var(--ink-soft);
 }
-/* Mute pressed in ink, solo pressed in teal: the two states read apart at a glance. */
+/* Mute pressed in ink, solo pressed in cobalt: the two states read apart at a glance. */
 .mx-solo[aria-pressed='true'] {
-  background: var(--teal);
-  color: var(--on-teal);
+  background: var(--jacket);
+  color: var(--on-jacket);
 }
 .mx-t:disabled {
   opacity: 0.4;
@@ -112,7 +112,7 @@
 .mx-send.off .mx-v {
   opacity: 0.45;
 }
-/* The sliders: a 4px track, teal over the part the value covers (from the left, or from the middle for pan), and a
+/* The sliders: a 4px track, cobalt over the part the value covers (from the left, or from the middle for pan), and a
    square cap like a fader's. */
 .mx-r {
   --a: 0%;
@@ -128,11 +128,11 @@
 }
 .mx-r::-webkit-slider-runnable-track {
   height: 4px;
-  background: linear-gradient(to right, var(--rule) var(--a), var(--teal) var(--a), var(--teal) var(--b), var(--rule) var(--b));
+  background: linear-gradient(to right, var(--rule) var(--a), var(--jacket) var(--a), var(--jacket) var(--b), var(--rule) var(--b));
 }
 .mx-r::-moz-range-track {
   height: 4px;
-  background: linear-gradient(to right, var(--rule) var(--a), var(--teal) var(--a), var(--teal) var(--b), var(--rule) var(--b));
+  background: linear-gradient(to right, var(--rule) var(--a), var(--jacket) var(--a), var(--jacket) var(--b), var(--rule) var(--b));
 }
 .mx-r::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -176,9 +176,9 @@
   }
 }
 .mx-ch.muted .mx-r {
-  --teal: var(--ink-soft);
+  --jacket: var(--ink-soft);
 }
-/* The meters (VolumePressureMeter), left over right under the fader, -60 to 0 dBFS: lit in teal, in the hot colour
+/* The meters (VolumePressureMeter), left over right under the fader, -60 to 0 dBFS: lit in cobalt, in the hot colour
    from -12 dB (where the desktop's turns orange), marked every 6 dB like its ruler; the square at the end is the
    overload mark, red at full scale. A cover over the part the level does not reach moves with a transform alone. */
 .mx-row.mx-meter {
@@ -195,7 +195,7 @@
   position: relative;
   display: block;
   height: 3px;
-  background: linear-gradient(to right, var(--teal) 80%, var(--meter-hot) 80%);
+  background: linear-gradient(to right, var(--jacket) 80%, var(--meter-hot) 80%);
 }
 .mx-m i::before {
   content: '';

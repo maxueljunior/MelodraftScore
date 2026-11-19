@@ -285,7 +285,7 @@ function auxName(aux: MixerChannel | undefined, index: number): string {
   return effect || t('mxAux', index + 1);
 }
 
-/** The track's teal part, from `from` to `to` (in the slider's own units). */
+/** The track's cobalt part, from `from` to `to` (in the slider's own units). */
 function fill(input: HTMLInputElement, from: number, to: number): void {
   const min = Number(input.min);
   const span = Number(input.max) - min;
