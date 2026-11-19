@@ -4320,3 +4320,24 @@ Downloaded 5.43 MB both ways; page 1 drawn 0.75 to 0.86 s after opening both way
 **Still there.** The worker keeps every data file it downloaded in the engine's file system (JavaScript, the array buffers above: FreeSerif 3.15 MiB, FreeSans 1.49 MiB and the rest), and the engine reads each font it uses whole into its own heap (`LeveFontProvider::face`, `readAll`): the fonts are in memory twice in the worker. Queued as L3n.
 
 **Not measured.** A real phone or tablet, where the canvases are the GPU's; Firefox's and WebKit's memory (their OTS or font loading may not keep the buffer the same way; the room costs them at most 4 KB and 0.4% a font).
+
+### The fonts once only in the worker (2026-11-19, item L3n)
+
+**Status: with `triumph` open, the page process's array buffers go from 9.3 to 2.5 to 2.9 MB, and its private bytes after the garbage collection about 7 MB down (160 to 163 against 163 to 172 MB, Windows). The worker lets go of its copy of each font file once the engine has read it (`releaseFonts` in `leve/src/engine.worker.ts`, after every request); the page's copy and the exports' come from the engine's memory (`leve_font_data`, `leve_font_data_size`, `LeveFontProvider::fileData`). Same drawing, same PDF and SVG, nothing downloaded again.**
+
+**Method [run].** Windows 11, headless Chromium (Playwright's), 1280×900, `triumph.mscz`, `measure-app.mjs --breakdown`, the builds before and after alternated three times each. `measure-app.mjs` now collects the garbage of every worker too (`HeapProfiler.collectGarbage` through each worker target), not only the page's: the engine's worker is in the page's process, and the page's collection does not reach it. Without that, the fonts let go stayed in the worker's heap until its own collection (array buffers 9.3 MB in the first run after) and every "after the garbage collection" number was about 30 MB higher (195 to 199 MB before and after; malloc 97 to 99 against 70 to 74 MB).
+
+**What the worker held [run].** The data files `triumph` downloads, uncompressed: the fonts FreeSerif 3.30 MB, FreeSans 1.56, FreeSerifItalic 0.92, Bravura 0.51, MuseJazzText 0.22, MScore 0.17, Edwin-Roman 0.12, Leland 0.09 and mscoreTab 0.02 (6.9 MB, all read whole by `LeveFontProvider::face` and kept for good in `m_files`), and the music fonts' `metadata.json` files (about 1.0 MB), `glyphnames.json` (0.30) and `instruments.xml` (0.82), which stay (2.5 to 2.9 MB of array buffers after).
+
+**Before and after [run], MB after the garbage collection of the page and its workers.**
+
+| | private | malloc | PartitionAlloc | array buffers | V8 | page 1 (s) |
+|---|---|---|---|---|---|---|
+| before (3 runs) | 163, 170, 172 | 69.8, 70.1, 74.1 | 37.8, 39.5, 39.7 | 9.3 | 7.0 to 7.2 | 0.66 to 0.89 |
+| after (3 runs) | 160, 160, 163 | 73.6, 70.7, 71.1 | 31.6, 33.2, 32.4 | 2.5 to 2.9 | 7.0 to 7.2 | 0.74 to 0.80 |
+
+Downloaded 5.43 MB both ways. Exporting a PDF or an SVG of `triumph` downloads 0.22 MB both ways (the HarfBuzz module only: no font downloaded again).
+
+**Same results [run].** The PDF of `triumph` identical byte for byte to the one from before but for `/CreationDate` (two PDFs of the same build already differ only there); the SVG identical byte for byte. `compare-engines.mjs` against the engine from before: 2107 files, 2107 the same (2457 pages). `npm run test:leve` 35 of 35 (other formats, a font only a later score uses, parts, exports).
+
+**Still there.** Collecting the worker's garbage takes about 30 MB off the page process with `triumph`; whether a real Chrome left idle collects it by itself was not measured. Queued as L3o.

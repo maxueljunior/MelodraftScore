@@ -7,6 +7,7 @@
  */
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -1906,6 +1907,21 @@ char* leve_font_file(const char* family, int bold, int italic, int type)
     char* out = static_cast<char*>(std::malloc(json.size() + 1));
     std::memcpy(out, json.c_str(), json.size() + 1);
     return out;
+}
+
+//! The bytes of a font file the engine has read, by its name in res/ ("fonts/FreeSerif.ttf"): where they are in the
+//! engine's memory, or 0 when the engine has not read that file. leve_font_data_size gives their length. They stay
+//! there for good (LeveFontProvider keeps every file it read), so the worker lets go of its own copy (item L3n).
+int leve_font_data(const char* file)
+{
+    const muse::ByteArray* data = s_fontProvider ? s_fontProvider->fileData(std::string(":/") + file) : nullptr;
+    return data ? static_cast<int>(reinterpret_cast<uintptr_t>(data->constData())) : 0;
+}
+
+int leve_font_data_size(const char* file)
+{
+    const muse::ByteArray* data = s_fontProvider ? s_fontProvider->fileData(std::string(":/") + file) : nullptr;
+    return data ? static_cast<int>(data->size()) : 0;
 }
 
 static char* copyString(const std::string& text)

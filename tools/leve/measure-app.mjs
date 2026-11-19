@@ -19,6 +19,8 @@
 // cgroup (Linux with cgroup v1, as root; rough: the freezing itself makes blocks late).
 // `--breakdown` (item L3c) adds where the page process's memory goes after the garbage collection, by Chromium's
 // memory-infra dump (malloc, PartitionAlloc, V8, Blink's heap, the compositor's tiles, canvases, Skia).
+// The page's process holds its workers too (the engine's): "after the garbage collection" collects the page's heap and
+// every worker's (item L3n; before it, only the page's, and the numbers were about 30 MB higher with triumph).
 import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -101,6 +103,32 @@ async function memoryBreakdown(browser, page) {
   const [rendererPid, of] = [...sizes].sort((a, b) => (b[1].malloc ?? 0) - (a[1].malloc ?? 0))[0] ?? [null, {}];
   const { nodes } = await (await page.context().newCDPSession(page)).send('Memory.getDOMCounters');
   return { rendererPid, domNodes: nodes, ...Object.fromEntries(Object.entries(ALLOCATORS).map(([key, name]) => [key, Number(((of[name] ?? 0) / 1048576).toFixed(1))])) };
+}
+/** Collects the garbage in the page and in every worker (item L3n): the engine's worker is a heap of its own, in
+ *  the same process, and the page's collection does not reach it. Workers are attached unflattened. */
+async function collectGarbage(browser, session) {
+  await session.send('HeapProfiler.collectGarbage');
+  const system = await browser.newBrowserCDPSession();
+  const { targetInfos } = await system.send('Target.getTargets');
+  const workers = targetInfos.filter((t) => t.type === 'worker');
+  for (const worker of workers) {
+    const { sessionId } = await system.send('Target.attachToTarget', { targetId: worker.targetId, flatten: false });
+    const done = new Promise((resolve) => {
+      const heard = ({ sessionId: from, message }) => {
+        if (from === sessionId && JSON.parse(message).id === 1) {
+          system.off('Target.receivedMessageFromTarget', heard);
+          resolve();
+        }
+      };
+      system.on('Target.receivedMessageFromTarget', heard);
+      setTimeout(resolve, 10000);
+    });
+    await system.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id: 1, method: 'HeapProfiler.collectGarbage' }) });
+    await done;
+    await system.send('Target.detachFromTarget', { sessionId });
+  }
+  await system.detach();
+  return workers.length;
 }
 /** Applies `network` to the page and to every worker it starts (each is a target of its own in Chromium), and
  *  gives `onAudioLog` each line the audio worklet writes to its console (the page's console does not get them). */
@@ -241,7 +269,7 @@ for (const score of scores) {
   const jsHeapMB = await page.evaluate(() => (performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null));
   const processMB = await pageProcessMB(browser);
   const session = await page.context().newCDPSession(page);
-  await session.send('HeapProfiler.collectGarbage');
+  const workersCollected = await collectGarbage(browser, session);
   await page.waitForTimeout(1000);
   const settledMB = await pageProcessMB(browser);
   const breakdown = args.includes('--breakdown') ? await memoryBreakdown(browser, page) : null;
@@ -276,7 +304,7 @@ for (const score of scores) {
     };
     const playing = await page.evaluate(() => window.leveStats());
     const playingMB = await pageProcessMB(browser);
-    await session.send('HeapProfiler.collectGarbage');
+    await collectGarbage(browser, session);
     await page.waitForTimeout(1000);
     play = {
       toRunningS: Number((toSoundMs / 1000).toFixed(2)),
@@ -334,7 +362,7 @@ for (const score of scores) {
       peakWhileExportingMB: peakMB,
       pageProcessPrivateMB: await pageProcessMB(browser),
     };
-    await session.send('HeapProfiler.collectGarbage');
+    await collectGarbage(browser, session);
     await page.waitForTimeout(1000);
     exported.afterGarbageCollectionMB = await pageProcessMB(browser);
   }
@@ -365,6 +393,7 @@ for (const score of scores) {
       jsHeapMB,
       pageProcessPrivateMB: processMB,
       afterGarbageCollectionMB: settledMB,
+      workersCollected,
       ...(breakdown ? { breakdownMB: breakdown } : {}),
       ...(play ? { play } : {}),
       ...(exported ? { export: exported } : {}),

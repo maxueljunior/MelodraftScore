@@ -21,6 +21,7 @@
 #include "draw/ifontprovider.h"
 #include "draw/internal/ifontsdatabase.h"
 #include "global/modularity/ioc.h"
+#include "global/types/bytearray.h"
 
 namespace leve {
 class LeveFontProvider : public muse::draw::IFontProvider
@@ -64,6 +65,11 @@ public:
     //! keeps their measures for good (EngravingFont::ensureLoad).
     void startProbe();
     std::set<std::string> stopProbe();
+
+    //! The bytes of a font file the engine has read (for good: the file stays for every size), or nullptr when
+    //! it has not read it. `path` as the fonts database names it (":/fonts/FreeSerif.ttf"). So the worker keeps
+    //! no copy of its own of what is here (item L3n).
+    const muse::ByteArray* fileData(const std::string& path) const;
 
     struct File;
     struct Face;

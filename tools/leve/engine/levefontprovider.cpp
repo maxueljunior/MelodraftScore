@@ -403,6 +403,15 @@ std::set<std::string> LeveFontProvider::stopProbe()
     return std::move(m_probed);
 }
 
+const muse::ByteArray* LeveFontProvider::fileData(const std::string& path) const
+{
+    auto it = m_files.find(path);
+    if (it == m_files.end() || !it->second->face) {
+        return nullptr;
+    }
+    return &it->second->data;
+}
+
 LeveFontProvider::Face* LeveFontProvider::face(const Font& f, int sizeFactor) const
 {
     Resolved resolved = resolve(f.family().id(), f.bold(), f.italic(), f.type());

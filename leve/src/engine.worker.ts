@@ -146,7 +146,7 @@ function loadNow(node: FsNode, file: string): void {
   request.responseType = 'arraybuffer';
   request.send();
   if (request.status !== 200) throw new Error(`could not download ${file} (${request.status})`);
-  put(node, new Uint8Array(request.response as ArrayBuffer));
+  put(node, new Uint8Array(request.response as ArrayBuffer), file);
 }
 
 /** Downloads, all at once, the data files in `files` the engine does not have yet, while it waits for none of them. */
@@ -161,7 +161,7 @@ async function loadAhead(files: string[]): Promise<void> {
       try {
         const response = await fetch(resUrl(file));
         const bytes = response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
-        if (bytes && missing.has(node)) put(node, bytes);
+        if (bytes && missing.has(node)) put(node, bytes, file);
       } catch {
         // the same: the engine asks for it again
       }
@@ -169,11 +169,42 @@ async function loadAhead(files: string[]): Promise<void> {
   );
 }
 
-function put(node: FsNode, bytes: Uint8Array): void {
+function put(node: FsNode, bytes: Uint8Array, file: string): void {
   node.contents = bytes;
   node.usedBytes = bytes.length;
   missing.delete(node);
   loaded += 1;
+  if (FONT_FILE.test(file)) heldFonts.set(node, file);
+}
+
+// The fonts once only (item L3n). The engine reads a font file whole into its own memory, and keeps it there for
+// good (LeveFontProvider::face; with triumph, 6.9 MB of fonts, FreeSerif alone 3.3 MB). So once it has, the worker
+// lets go of its own copy in the file system: the page's copy and the exports' come from the engine's memory
+// (engineFont). Should anything open the file again, it is downloaded again, as a file never opened.
+const FONT_FILE = /\.(?:ttf|otf)$/i;
+/** Font files whose bytes the worker's file system still holds. */
+const heldFonts = new Map<FsNode, string>();
+
+/** The bytes of a font file in the engine's memory, or null when the engine has not read it. A view of that memory:
+ *  good only until the next call into the engine (its memory can grow and move). */
+function engineFont(file: string): Uint8Array | null {
+  const e = engine!;
+  const at = e.ccall('leve_font_data', 'number', ['string'], [file]) >>> 0;
+  if (!at) return null;
+  const size = e.ccall('leve_font_data_size', 'number', ['string'], [file]);
+  return e.HEAPU8.subarray(at, at + size);
+}
+
+/** Lets go of the worker's copy of each font file the engine has read (after every request). */
+function releaseFonts(): void {
+  if (!engine) return;
+  for (const [node, file] of heldFonts) {
+    if (!engine.ccall('leve_font_data', 'number', ['string'], [file])) continue;
+    // As a file not downloaded yet: empty, with its real size.
+    node.contents = new Uint8Array(0);
+    missing.set(node, file);
+    heldFonts.delete(node);
+  }
 }
 
 /** Where the style for parts of Preferences > Score is (leve_set_default_styles, item L3h). */
@@ -210,7 +241,7 @@ async function init(pageBase: string, log = false, partStyle?: string): Promise<
     node.usedBytes = size;
     missing.set(node, file);
   }
-  for (const [file, bytes] of first) put(e.FS.lookupPath(`/res/${file}`).node, bytes);
+  for (const [file, bytes] of first) put(e.FS.lookupPath(`/res/${file}`).node, bytes, file);
 
   const open = e.FS.open;
   e.FS.open = (path: unknown, ...rest: unknown[]) => {
@@ -552,8 +583,9 @@ async function drawFiles(
         JSON.parse(
           text(e.ccall('leve_font_file', 'number', ['string', 'number', 'number', 'number'], [family, bold ? 1 : 0, italic ? 1 : 0, type])) ?? 'null',
         ),
-      // Reading the file goes through FS.open, so it is downloaded here if the engine never opened it.
-      fontBytes: (file) => e.FS.readFile(`/res/${file}`),
+      // From the engine's memory (item L3n). A file the engine never opened is read through FS.open, so it is
+      // downloaded here.
+      fontBytes: (file) => engineFont(file)?.slice() ?? e.FS.readFile(`/res/${file}`),
     },
     hb,
     { name, title: workTitle, scoreName, transparent: options[0] === 1, grayscale: options[1] === 1 },
@@ -586,13 +618,17 @@ function drawPage(index: number, notation?: number): { result: DrawnPage; transf
     if (fonts.some((font) => font.key === key)) continue;
     const font: PageFont = { key, family: style.family, bold: used.bold, italic: used.italic };
     if (!sentFonts.has(key)) {
-      // The page's copy, made once, straight from the file system's bytes (item L3m: each copy of FreeSerif is 3.3 MB,
-      // and the allocator keeps the room of a freed one for a while). The file is downloaded here if the engine never
-      // opened it.
-      const { node } = engine.FS.lookupPath(`/res/${used.file}`);
-      const file = missing.get(node);
-      if (file) loadNow(node, file);
-      font.bytes = fontForBrowser(node.contents!.subarray(0, node.usedBytes));
+      // The page's copy, made once, straight from the engine's memory (items L3m and L3n: each copy of FreeSerif is
+      // 3.3 MB, and the allocator keeps the room of a freed one for a while). A file the engine never opened comes
+      // from the file system, downloaded here.
+      let bytes = engineFont(used.file);
+      if (!bytes) {
+        const { node } = engine.FS.lookupPath(`/res/${used.file}`);
+        const file = missing.get(node);
+        if (file) loadNow(node, file);
+        bytes = node.contents!.subarray(0, node.usedBytes);
+      }
+      font.bytes = fontForBrowser(bytes);
       transfer.push(font.bytes.buffer);
       sentFonts.add(key);
     }
@@ -993,5 +1029,7 @@ async function handle(data: EngineRequest): Promise<void> {
     }
   } catch (error) {
     reply({ id: data.id, ok: false, error: error instanceof Error ? error.message : String(error) });
+  } finally {
+    releaseFonts();
   }
 }

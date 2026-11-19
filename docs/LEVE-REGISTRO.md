@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -758,3 +758,17 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - A cópia para o navegador é feita no worker e não na página: feita na página, era mais uma cópia de 3,3 MB, e o alocador do Chromium guardava o lugar dela (3 MB a mais depois da coleta). `registerFont` continua recebendo o arquivo como está, para as ferramentas de `tools/leve/`; o app usa `addFont` com a cópia já pronta.
 - O canvas fica como está: mostrar as páginas por `bitmaprenderer` não mudou a memória do processo, e os pixels de cada página são o próprio desenho. A miniatura da página 1 para os recentes deixa um mipmap de 1,1 MB no cache do Skia, em memória descartável que o Windows não conta no processo: não mexi.
 - As fontes duas vezes no worker (no sistema de arquivos do motor, em JavaScript, e no heap do motor) são do abrir, não do desenho: foram para a fila como L3n.
+
+## L3n. As fontes uma vez só no worker (2026-11-19)
+
+**Pronto.** O motor lê cada fonte inteira na sua memória e a guarda para sempre (`LeveFontProvider::face`); agora o worker solta a sua cópia no sistema de arquivos do motor depois de cada pedido em que o motor a leu (`releaseFonts`, em `leve/src/engine.worker.ts`). A cópia para a página (`fontForBrowser`) e as das exportações em PDF e SVG saem da memória do motor, por duas funções novas do motor (`leve_font_data` e `leve_font_data_size`, em `main.cpp`, com `LeveFontProvider::fileData`). Uma fonte que o motor nunca leu continua vindo do sistema de arquivos, baixada na hora; uma fonte solta que algo abrisse de novo seria baixada de novo, como um arquivo nunca aberto.
+
+**Medido.** Com `triumph`, as array buffers do processo da página caem de 9,3 para 2,5 a 2,9 MB (as fontes eram 6,9 MB, e a FreeSerif sozinha 3,3), e o PartitionAlloc de 38 a 40 para 32 a 33 MB. Depois da coleta, neste Windows, alternando três vezes: antes 163, 170 e 172 MB; depois 160, 160 e 163 MB (cerca de 7 MB a menos). O que a página baixa não muda (5,43 MB), nem o tempo da página 1 (0,7 a 0,8 s), nem o que exportar um PDF ou um SVG baixa (0,22 MB, só o HarfBuzz: nenhuma fonte baixada de novo). Detalhes em `docs/EVIDENCE.md`, seção 9, L3n.
+
+**Comparado.** O PDF exportado de `triumph` igual ao de antes, byte a byte, a menos da data de criação (dois PDFs do mesmo build já diferem só nela); o SVG igual byte a byte. `compare-engines.mjs` contra o motor de antes: 2107 arquivos, 2107 iguais (2457 páginas). `npm run test:leve`: 35 de 35 (abrir outros formatos, a fonte que só uma partitura posterior usa, como a MuseJazz da importação com estilo, as partes e as exportações).
+
+**Decisões.**
+- O motor ganhou uma função em vez de o worker baixar de novo o que soltou: baixar de novo custaria rede a cada exportação e a cada família nova que a página registra com o mesmo arquivo (`sentFonts` é por família e arquivo), e o servidor não diz por quanto tempo guardar os arquivos. A função só lê o que o motor já guarda: o desenho não muda (`compare-engines.mjs`).
+- Só as fontes (`.ttf` e `.otf`) são soltas. O resto que fica (2,5 a 2,9 MB: os `metadata.json` das fontes de música, o `glyphnames.json` e o `instruments.xml`, que cada abrir lê de novo) é pouco, dentro da variação entre medidas: não virou item.
+- `measure-app.mjs` passou a coletar também o lixo dos workers (o do motor está no mesmo processo, e a coleta da página não chega a ele). Com isso o "depois da coleta" de `triumph` cai cerca de 30 MB, antes e depois deste item; as medidas acima são todas com a coleta nova. Se o navegador de verdade coleta esse lixo do worker sozinho ficou para a fila (L3o).
+- Build no Docker como no L3i (`--memory 3g --memory-swap 6g`, `JOBS=1`, a cópia LF do repositório com o diff do item), com o vigia de memória; `compare-engines.mjs` num contêiner do Node com o volume `leve-cache`.
