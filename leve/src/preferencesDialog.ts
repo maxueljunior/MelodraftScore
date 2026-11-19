@@ -1,6 +1,6 @@
-// Edit > Preferences (items L4e, L3g and L3h of docs/LEVE.md): MuseScore Studio's PreferencesDialog
+// Edit > Preferences (items L4e, L3g, L3h and L3i of docs/LEVE.md): MuseScore Studio's PreferencesDialog
 // (PreferencesDialog.qml, PreferencesModel), in the app's dialog style. The pages are listed in MuseScore's order; each
-// page whose functions exist here is a function in PAGES below (General, Canvas, Score, Video, Import), and the others
+// page whose functions exist here is a function in PAGES below (General, Canvas, Score, Audio & MIDI, Video, Import), and the others
 // stay in the list, switched off, saying so. Inside a page, a section whose function does not exist yet is drawn switched off, with the reason.
 // The settings change a copy, OK keeps it (PreferencesModel::apply) and Cancel, Esc or the cross drop it
 // (rollbackSettings); "Reset preferences" asks first and puts the defaults back at once, as resetFactorySettings does,
@@ -35,6 +35,11 @@ const NOTES = {
     prefsScoreStyleNotYet: '“%1” is not available here yet.',
     prefsPartStyleReload: 'Load the page again to make parts with this style. MuseScore Studio also reads it only when it starts.',
     prefsClear: 'Clear',
+    prefsAudioLead: '“%1” works at once, also while a score plays, and in the audio you export.',
+    prefsAudioOutput: 'Here the sound goes to the system’s default output, with the buffer size the browser chooses. Choosing another output is not available yet.',
+    prefsBufferBrowser: 'Chosen by the browser',
+    prefsMidiNotYet: 'MIDI devices are not available yet.',
+    prefsMixerNotYet: 'Showing and hiding instruments in the Layout panel is not available yet.',
   },
   pt: {
     prefsImportLead: 'Estas configurações valem quando você abre um arquivo de outro programa, como MusicXML, MIDI ou MEI. Uma partitura já aberta fica como foi aberta.',
@@ -54,6 +59,11 @@ const NOTES = {
     prefsScoreStyleNotYet: '“%1” ainda não está disponível aqui.',
     prefsPartStyleReload: 'Recarregue a página para fazer partes com este estilo. O MuseScore Studio também só o lê ao iniciar.',
     prefsClear: 'Limpar',
+    prefsAudioLead: '“%1” vale na hora, também com uma partitura tocando, e no áudio que você exporta.',
+    prefsAudioOutput: 'Aqui o som sai pela saída padrão do sistema, com o tamanho de buffer que o navegador escolhe. Escolher outra saída ainda não está disponível.',
+    prefsBufferBrowser: 'Escolhido pelo navegador',
+    prefsMidiNotYet: 'Os dispositivos MIDI ainda não estão disponíveis.',
+    prefsMixerNotYet: 'Mostrar e ocultar instrumentos no painel Layout ainda não está disponível.',
   },
 } as const;
 const n = (key: keyof (typeof NOTES)['en'], ...args: string[]): string =>
@@ -70,13 +80,15 @@ interface Draft {
 
 /** What the app does when the settings change: OK kept them, or "Reset preferences" removed them all. */
 export interface PreferencesHost {
+  /** The audio's block once the sound has started (Audio & MIDI's buffer size), null before. */
+  bufferSize(): number | null;
   applied(app: AppPrefs): void;
   reset(): void;
 }
 
 /** A page of the dialog: it draws its settings into `panel` from `draft`, and draws them again after a reset. */
 interface Page {
-  build(panel: HTMLElement, draft: Draft): void;
+  build(panel: HTMLElement, draft: Draft, host: PreferencesHost): void;
 }
 
 let uid = 0;
@@ -444,6 +456,44 @@ const scorePage: Page = {
   },
 };
 
+/** Preferences > Audio & MIDI (AudioMidiPreferencesPage.qml), its sections in MuseScore's order. "Audio driver" is not
+ *  drawn, as the desktop hides it when there is one driver (AudioApiSection.qml); "Sample rate" only shows on Linux,
+ *  "Produce MIDI 2.0 output" only for a port that has it, and "Online sounds" only on Windows and macOS, for the Muse
+ *  Sounds the web does not have. The low-pass filter works; the rest waits for its function, drawn switched off. */
+const audioMidiPage: Page = {
+  build(panel, draft, host) {
+    lead(panel, n('prefsAudioLead', tr('playbackQuality')));
+
+    // AudioApiSection, CommonAudioApiConfiguration: the output device's list starts with "System default", the one
+    // output here; the buffer size is the browser's (the prototype's driver shows it the same way)
+    const audio = section(tr('audio'));
+    audio.classList.add('prefs-disabled');
+    const block = host.bufferSize();
+    audio.append(
+      combo(tr('audioDevice'), [{ value: 'default', text: tr('audioSystemDefault') }], 'default'),
+      combo(tr('bufferSize'), [{ value: '', text: block ? String(block) : n('prefsBufferBrowser') }], ''),
+      offNote(n('prefsAudioOutput')),
+    );
+
+    // MidiDevicesSection: each list starts with "No device", the desktop's choice when there is none
+    const midi = section(tr('midi'));
+    midi.classList.add('prefs-disabled');
+    const none = [{ value: '-1', text: tr('noDevice') }];
+    midi.append(combo(tr('midiInput'), none, '-1'), combo(tr('midiOutput'), none, '-1'), offNote(n('prefsMidiNotYet')));
+
+    // PlaybackQualitySection: the low-pass filter, which the engine gets when OK keeps it (main.ts: sendLowPass)
+    const quality = section(tr('playbackQuality'));
+    quality.append(checkbox(tr('warmerSound'), draft.app.useSoundFontLowPassFilter, (on) => (draft.app.useSoundFontLowPassFilter = on)));
+
+    // MixerSection: the option is on by default; hiding an instrument does not exist yet (item L5l)
+    const mixer = section(tr('mixer'));
+    mixer.classList.add('prefs-disabled');
+    mixer.append(checkbox(tr('muteHidden'), true), offNote(n('prefsMixerNotYet')));
+
+    panel.append(audio, midi, quality, mixer);
+  },
+};
+
 /** Preferences > Import (ImportPreferencesPage.qml), its sections in MuseScore's order. */
 const importPage: Page = {
   build(panel, { import: draft }) {
@@ -547,7 +597,14 @@ const importPage: Page = {
 
 /** The pages that exist here, by PreferencesModel's id. The others wait for their functions: docs/LEVE-REGISTRO.md,
  *  item L3g, says which. */
-const PAGES: Record<string, Page> = { general: generalPage, canvas: canvasPage, score: scorePage, video: videoPage, import: importPage };
+const PAGES: Record<string, Page> = {
+  general: generalPage,
+  canvas: canvasPage,
+  score: scorePage,
+  'audio-midi': audioMidiPage,
+  video: videoPage,
+  import: importPage,
+};
 
 /** Opens Edit > Preferences. The keyboard goes back to `opener` when it closes; `host` applies what changed. */
 export function showPreferences(opener: HTMLElement | null, host: PreferencesHost): void {
@@ -621,7 +678,7 @@ export function showPreferences(opener: HTMLElement | null, host: PreferencesHos
       if (selected) panel.setAttribute('aria-labelledby', tab.id);
     }
     panel.replaceChildren();
-    PAGES[pageId].build(panel, draft);
+    PAGES[pageId].build(panel, draft, host);
     tabs.find(({ page }) => page.id === pageId)?.tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 

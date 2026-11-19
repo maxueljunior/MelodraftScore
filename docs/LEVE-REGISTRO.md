@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -685,3 +685,21 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - `wordsOf` e `compareWords` saíram de `check-parts.mjs` para `tools/leve/pdf-words.mjs`, usados pelos dois. O `pdftotext` do Git para Windows é o do xpdf (sem `-bbox`): use o do Poppler (`PDFTOTEXT=`).
 - Build no Docker como no L2i (`--memory 3g --memory-swap 6g`, `JOBS=1`, o diff do Windows numa cópia LF), com o vigia de memória; `menus.mjs` e `compare-engines.mjs` num contêiner do Node com o volume `leve-cache`.
 - A borda de 3 px apontada pela impeccable em `style.css` (linhas 282-283) é das abas de área do topo (`.areas button`, sem cantos arredondados), não das Preferências: não é do item.
+
+## L3i. Preferências > Áudio e MIDI: o som mais quente (2026-11-19)
+
+**Pronto.** Editar > Preferências tem a página **Áudio e MIDI** (`AudioMidiPreferencesPage.qml`), com as seções do app na ordem dele. "Use warmer instrument sound" (o filtro passa-baixa do FluidSynth, `synthesizer/useSoundFontLowPassFilter`, ligado por padrão) funciona: guardado com as outras preferências do app (`appPrefs.ts`), vai ao motor quando a página carrega e a cada OK ou "Redefinir preferências" (comando `soundfont-lowpass`), e o motor o leva ao motor de áudio como o `AudioConfiguration` do app: no `EngineInit` e, depois, no `EngineConfigChanged`, que muda o som na hora, também tocando e na exportação de áudio. A saída de áudio, o tamanho do buffer (o do navegador, quando o som já começou), as entradas e saídas MIDI e a opção do Mixer ficam desligadas, com o motivo (itens novos L3k e L5r; L5l).
+
+**Comparado.** Com o motor de áudio do MuseScore (`MuseAudio.js`, sem mudar), amostra por amostra, em `check-sound.mjs` (parte nova, `real-hide-off.mscz`): ligado (o padrão) e mandado de novo, o mesmo som; desligado antes de tocar, outro som, **igual, amostra por amostra, ao de um motor de áudio iniciado sem o filtro** (`--lowpass off`, o `EngineInit`), a -11,2 dB do som com o filtro (o protótipo mediu -11 dB entre o app real com e sem o filtro em `mixer.mscz`) e com mais agudos; desligado aos 1,5 s, tocando, o mesmo som até 1,501 s; desligado e ligado de novo, o mesmo som; o WAV exportado sem o filtro é outro e é o do motor iniciado sem ele, byte a byte. Com a opção ligada o som é o de antes: `triumph`, `real-hide-off`, `mixer` e `chords#loop` (20 s cada) iguais, amostra por amostra, ao motor do L3h (`--engine`). O resto de `check-sound.mjs` e `check-playback.mjs` passam como antes. `compare-engines.mjs` (no Docker): 2107 arquivos, 2104 iguais; os 3 outros (`copypastesymbollist-lyrics`, a referência e `lyrics_multiverses`) iguais abertos sozinhos. `npm test` (860) e `npm run test:leve` (34, com um teste novo: a página, Cancelar, desligar tocando com o som seguindo, o tamanho do buffer depois de Tocar, guardado ao recarregar e "Redefinir") passam. O texto do app real não foi comparado na tela: os títulos vêm do código (o inglês pela tradução `en_US`, como o app mostra: "Sound equalizer").
+
+**Medido.** Motor com Brotli de 1.975.389 para 1.976.258 bytes (+869); a parte de tocar de 185.077 para 184.860. O motor de áudio e a fonte de som não mudaram (o `MuseAudio.js` é o mesmo, byte a byte). O diálogo, à parte: 20,0 para 22,5 KB (7,0 para 7,7 KB com gzip). O pacote principal: 84,9 para 85,2 KB (30,2 para 30,3 KB com gzip). Com `triumph`: 5,43 MB baixados (igual), 206 MB depois da coleta (L3h: 205).
+
+**Decisões.**
+- A opção vale ao apertar OK, como as outras desta página (a orientação das páginas, L3g); no app ela vale ao clicar e Cancelar desfaz (`rollbackSettings`): o som que se ouve no fim é o mesmo.
+- Sem patch no motor de áudio: ele já trata o `EngineConfigChanged` (`enginerpccontroller.cpp`, `AudioEngineConfiguration::setConfig`, e o FluidSynth muda `synth.iir-lowpass-filter.active` na hora). Só `leveplayback.cpp` mudou: `engineConfig()` como o do app, e a notificação depois do `EngineInit` (antes, o `EngineInit` já a leva).
+- "Online sounds" não aparece: o app só a mostra no Windows e no macOS, para os Muse Sounds, que a web não tem (o protótipo, que é web, também não). "Audio driver" não aparece (um só driver, como o app quando há um), nem "Sample rate" (só no Linux) nem "MIDI 2.0" (só para uma porta que o tenha).
+- O tamanho do buffer mostra o bloco que o som usa (`AudioOutput.samplesPerChannel`, o mesmo que vai ao motor de áudio), como o protótipo mostra o do navegador; antes do primeiro Tocar, "Escolhido pelo navegador".
+- Os títulos em inglês passam a vir da tradução `en_US` do MuseScore quando ela existe (`menus.mjs`), porque é o que o app mostra em inglês; nas outras páginas os textos são iguais nos dois, então nada mais mudou. O português sem tradução fica com o texto do código, como o Qt faz ("Playback quality").
+- `check-sound.mjs` ganhou as opções `lowpass=on|off`, `lowpassat=<s>/on|off`, `--lowpass off` (o motor inicia sem o filtro) e `--engine <pasta>` (outro motor, para comparar com o de antes).
+- Build no Docker como no L3h (`--memory 3g --memory-swap 6g`, `JOBS=1`, a cópia LF com `tests/fixtures`, que o `split-engine.mjs` lê), com o vigia de memória; `menus.mjs`, `check-sound.mjs`, `check-playback.mjs` e `compare-engines.mjs` num contêiner do Node com o volume `leve-cache`.
+- A impeccable rodou sem perguntas, nos moldes do L4e e do L3g: conferido em 1600×1000, 820×1180 e 390×844, em português e inglês, sem rolagem lateral.

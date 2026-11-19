@@ -118,6 +118,11 @@ struct PlaybackSettings {
 };
 PlaybackSettings s_settings;
 
+//! Preferences > Audio & MIDI > "Use warmer instrument sound" (AudioConfiguration's synthesizer/useSoundFontLowPassFilter,
+//! on by default): the one setting of AudioConfiguration::engineConfig the page has. The page sets it
+//! (leve::playbackCommand, "soundfont-lowpass") when the engine starts and when it changes (item L3i).
+bool s_useSoundFontLowPassFilter = true;
+
 //! NotationPlayback's loop: the score keeps the boundaries (MasterScore::loopBoundaryTick), NotationPlayback whether
 //! the loop is on. Here for the open score, which is the only one the engine holds.
 struct LoopState {
@@ -639,7 +644,27 @@ public:
         return json;
     }
 
+    //! AudioConfiguration::setUseSoundFontLowPassFilter: onEngineConfigChanged, the whole config sent to the audio
+    //! engine, which sets it on every FluidSynth at once (synth.iir-lowpass-filter.active), also while playing.
+    //! Before the engine starts, EngineInit carries it.
+    void engineConfigChanged()
+    {
+        if (m_engineInitSent) {
+            m_rpcChannel->send(rpc::make_notification(Method::EngineConfigChanged, RpcPacker::pack(engineConfig())));
+        }
+    }
+
 private:
+    //! AudioConfiguration::engineConfig: the online sounds' settings are the desktop's defaults (there are none here)
+    static AudioEngineConfig engineConfig()
+    {
+        AudioEngineConfig conf;
+        conf.autoProcessOnlineSoundsInBackground = true;
+        conf.isLazyProcessingOfOnlineSoundsEnabled = conf.autoProcessOnlineSoundsInBackground;
+        conf.useSoundFontLowPassFilter = s_useSoundFontLowPassFilter;
+        return conf;
+    }
+
     void sendEngineInit()
     {
         if (!m_isEngineRunning || !m_outputSpec.isValid() || m_engineInitSent) {
@@ -647,12 +672,7 @@ private:
         }
         m_engineInitSent = true;
 
-        AudioEngineConfig conf;
-        conf.autoProcessOnlineSoundsInBackground = true;
-        conf.isLazyProcessingOfOnlineSoundsEnabled = true;
-        conf.useSoundFontLowPassFilter = true;
-
-        m_rpcChannel->send(rpc::make_request(Method::EngineInit, RpcPacker::pack(m_outputSpec, conf)), [this](const Msg&) {
+        m_rpcChannel->send(rpc::make_request(Method::EngineInit, RpcPacker::pack(m_outputSpec, engineConfig())), [this](const Msg&) {
             m_startAudio->setStarted();
             leve_play_changed();
             if (MasterScore* score = m_exportScore) {
@@ -1811,12 +1831,23 @@ void leve::playbackScoreClosing()
 }
 
 //! The playback settings and the loop, which need no audio: PlaybackController's toggles (the actions "repeat",
-//! "play-chord-symbols", "metronome", "countin", "loop", "loop-in" and "loop-out"), and "settings", which sets the
-//! four settings at once (value: 1 metronome, 2 count-in, 4 repeats, 8 chord symbols, added up). Returns false for
-//! another command.
+//! "play-chord-symbols", "metronome", "countin", "loop", "loop-in" and "loop-out"), "settings", which sets the
+//! four settings at once (value: 1 metronome, 2 count-in, 4 repeats, 8 chord symbols, added up), and
+//! "soundfont-lowpass" (value 1 on, 0 off), Preferences > Audio & MIDI's low-pass filter. Returns false for another
+//! command.
 static bool settingsCommand(MasterScore* score, const std::string& command, double value)
 {
     const PlaybackSettings before = s_settings;
+    if (command == "soundfont-lowpass") {
+        const bool use = value != 0;
+        if (use != s_useSoundFontLowPassFilter) {
+            s_useSoundFontLowPassFilter = use;
+            if (s_playback) {
+                s_playback->engineConfigChanged();
+            }
+        }
+        return true;
+    }
     if (command == "settings") {
         const int flags = static_cast<int>(value);
         s_settings.metronome = flags & 1;

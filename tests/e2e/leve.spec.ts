@@ -320,6 +320,62 @@ test.describe('light version', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   });
 
+  // Item L3i: Preferences > Audio & MIDI. The filter's sound is proven by tools/leve/check-sound.mjs; here the page,
+  // the setting kept and sent while a score plays, the buffer size once the sound has started, and Reset.
+  test('Edit > Preferences > Audio & MIDI: the warmer sound kept and used while playing, the rest switched off', async ({ page }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    await start(page);
+    const openPrefs = async () => {
+      await page.getByRole('menuitem', { name: 'Editar' }).click();
+      await page.getByRole('menuitem', { name: 'Preferências…' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Preferências' });
+      await dialog.getByRole('tab', { name: 'Áudio & MIDI' }).click();
+      return dialog;
+    };
+    // The desktop's defaults: the filter on; the output, the buffer, MIDI and the mixer's option switched off
+    let dialog = await openPrefs();
+    const warmer = dialog.getByRole('checkbox', { name: 'Use warmer instrument sound (MS Basic/SoundFont only)' });
+    await expect(warmer).toBeChecked();
+    await expect(dialog.getByRole('combobox', { name: 'Audio device' })).toBeDisabled();
+    await expect(dialog.getByRole('combobox', { name: 'Audio device' })).toHaveText('Padrão do sistema');
+    await expect(dialog.getByRole('combobox', { name: 'Buffer size' })).toHaveText('Escolhido pelo navegador');
+    await expect(dialog.getByRole('combobox', { name: 'Entrada MIDI' })).toBeDisabled();
+    await expect(dialog.getByRole('combobox', { name: 'MIDI output' })).toHaveText('Sem dispositivo');
+    const mute = dialog.getByRole('checkbox', { name: /^Alternar o silenciamento da faixa/ });
+    await expect(mute).toBeChecked();
+    await expect(mute).toBeDisabled();
+    await expect(dialog.getByText('Mostrar e ocultar instrumentos no painel Layout ainda não está disponível.')).toBeVisible();
+    // Cancel drops the change
+    await warmer.uncheck();
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    expect(await page.evaluate(() => localStorage.getItem('leve.prefs.app'))).toBeNull();
+
+    // A score plays; the filter turned off while it plays is kept, and the sound goes on
+    await page.locator('#file').setInputFiles(SECOND);
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+    await page.getByRole('button', { name: 'Tocar' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
+    dialog = await openPrefs();
+    // The buffer size is now the browser's block, as the prototype shows it
+    expect(Number(await dialog.getByRole('combobox', { name: 'Buffer size' }).textContent())).toBeGreaterThanOrEqual(128);
+    await dialog.getByRole('checkbox', { name: 'Use warmer instrument sound (MS Basic/SoundFont only)' }).uncheck();
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('leve.prefs.app') ?? '{}'))).toMatchObject({ useSoundFontLowPassFilter: false });
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'running');
+    await expect.poll(() => page.evaluate(() => (window as unknown as { leveAudioPeak(): number }).leveAudioPeak()), { timeout: 20_000 }).toBeGreaterThan(0.005);
+
+    // Kept after the page loads again; Reset preferences puts it back on
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    dialog = await openPrefs();
+    await expect(dialog.getByRole('checkbox', { name: 'Use warmer instrument sound (MS Basic/SoundFont only)' })).not.toBeChecked();
+    await dialog.getByRole('button', { name: 'Redefinir preferências' }).click();
+    await page.getByRole('dialog', { name: 'Tem certeza que deseja redefinir as preferências?' }).getByRole('button', { name: 'Redefinir' }).click();
+    await expect(dialog.getByRole('checkbox', { name: 'Use warmer instrument sound (MS Basic/SoundFont only)' })).toBeChecked();
+    expect(await page.evaluate(() => localStorage.getItem('leve.prefs.app'))).toBeNull();
+  });
+
   test('Home keeps the recent scores in the browser, and opens one again with a click', async ({ page }) => {
     await withFileInput(page);
     await start(page);

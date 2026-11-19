@@ -1,8 +1,8 @@
-// Edit > Preferences > General, Canvas and Score (items L3g and L3h of docs/LEVE.md): the settings of those pages that
-// the app uses, kept in this browser with the desktop's defaults (languagesconfiguration.cpp,
-// notationconfiguration.cpp, engravingconfiguration.cpp). The page reads them when they are used: the language and
-// the style for parts when it loads, the default zoom when a score is first shown, the mouse zoom precision at each
-// Ctrl + wheel, the pages' orientation when OK keeps it.
+// Edit > Preferences > General, Canvas, Score and Audio & MIDI (items L3g, L3h and L3i of docs/LEVE.md): the settings
+// of those pages that the app uses, kept in this browser with the desktop's defaults (languagesconfiguration.cpp,
+// notationconfiguration.cpp, engravingconfiguration.cpp, audioconfiguration.cpp). The page reads them when they are
+// used: the language and the style for parts when it loads, the default zoom when a score is first shown, the mouse
+// zoom precision at each Ctrl + wheel, the pages' orientation and the low-pass filter when OK keeps them.
 
 /** ZoomType (notationtypes.h): Percentage, PageWidth, WholePage, TwoPages. */
 export type ZoomType = 0 | 1 | 2 | 3;
@@ -20,6 +20,9 @@ export interface AppPrefs {
   /** engraving/style/partStyleFile, Score > "Style for parts": the file's name and text (the browser keeps no
    *  paths), null for none. */
   partStyle: { name: string; text: string } | null;
+  /** synthesizer/useSoundFontLowPassFilter, Audio & MIDI > "Use warmer instrument sound" (audioconfiguration.cpp,
+   *  on by default): the audio engine's low-pass filter on every MS Basic or SoundFont sound, at once (item L3i). */
+  useSoundFontLowPassFilter: boolean;
 }
 
 export const APP_DEFAULTS: Readonly<AppPrefs> = {
@@ -29,6 +32,7 @@ export const APP_DEFAULTS: Readonly<AppPrefs> = {
   mouseZoomPrecision: 6,
   vertical: false,
   partStyle: null,
+  useSoundFontLowPassFilter: true,
 };
 
 const STORE = 'leve.prefs.app';
@@ -61,6 +65,7 @@ export function loadAppPrefs(): AppPrefs {
     if (kept.partStyle && typeof kept.partStyle.name === 'string' && typeof kept.partStyle.text === 'string') {
       prefs.partStyle = { name: kept.partStyle.name, text: kept.partStyle.text };
     }
+    if (typeof kept.useSoundFontLowPassFilter === 'boolean') prefs.useSoundFontLowPassFilter = kept.useSoundFontLowPassFilter;
   } catch {
     // no storage here: the defaults
   }

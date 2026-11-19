@@ -151,6 +151,12 @@ export class AudioOutput {
   private lastPartsRequest = 0;
   readonly ready: Promise<void>;
 
+  /** The block the audio engine renders, as the prototype's driver reports it (audiodriver.js, outputSpec): the
+   *  browser's latency, at least the AudioWorklet's 128 frames. Preferences > Audio & MIDI shows it as the buffer size. */
+  get samplesPerChannel(): number {
+    return Math.max(Math.round(this.context.baseLatency * this.context.sampleRate), 128);
+  }
+
   /** `context` was made (and resumed) inside a click or key press: browsers let sound start only then. The open
    *  score is the engine's: its sounds are downloaded first. */
   constructor(
@@ -249,10 +255,7 @@ export class AudioOutput {
     node.connect(context.destination);
     void context.resume();
     // The output as the prototype's driver reports it (audiodriver.js, outputSpec).
-    await engine.request('playStart', {
-      sampleRate: context.sampleRate,
-      samplesPerChannel: Math.max(Math.round(context.baseLatency * context.sampleRate), 128),
-    });
+    await engine.request('playStart', { sampleRate: context.sampleRate, samplesPerChannel: this.samplesPerChannel });
     void soundFont.forgetOthers().catch(() => {});
   }
 

@@ -73,6 +73,10 @@ const seconds = Number(option('--seconds', 'Infinity'));
 const BLOCK = Number(option('--block', '128'));
 const SAMPLE_RATE = Number(option('--rate', '44100'));
 const mode = option('--render', null);
+/** Item L3i: the low-pass filter as the engine starts (EngineInit), "on" as the desktop's default, or "off". */
+const LOWPASS_INIT = option('--lowpass', 'on') !== 'off';
+/** Another build of the light engine (a copy of .cache/leve/engine/split), to compare with what it played. */
+const ENGINE_DIR = option('--engine', null);
 const { groupsFor, place } = await import(join(appSourceDir, 'soundParts.ts'));
 
 /** A score's name for the report, with its options ("chords.mscz#loop"). */
@@ -141,7 +145,7 @@ function presets() {
 /** One run: plays each score to its end (or for `seconds`) and writes what came out (stereo, interleaved, 32-bit float). */
 async function render(kind, scores) {
   const index = soundFontParts(FONT, PARTS);
-  const leve = await startEngine({ quiet: true });
+  const leve = await startEngine({ quiet: true, ...(ENGINE_DIR ? { engineDir: resolve(ENGINE_DIR) } : {}) });
   const { engine, call } = leve;
   const text = (pointer) => {
     const value = engine.UTF8ToString(pointer);
@@ -247,6 +251,8 @@ async function render(kind, scores) {
     if (!test()) throw new Error('the playback did not get there');
   };
 
+  // Item L3i: the filter off before the engine starts goes with EngineInit, as the page sends it at load.
+  if (!LOWPASS_INIT) command('soundfont-lowpass', 0);
   call('leve_play_start', null, ['number', 'number'], [SAMPLE_RATE, BLOCK]);
   waitFor(() => state().started);
 
@@ -310,6 +316,9 @@ async function render(kind, scores) {
     const options = optionsOf(score);
     command('settings', (options.includes('metronome') ? 1 : 0) + (options.includes('countin') ? 2 : 0) + (options.includes('norepeats') ? 0 : 4) + (options.includes('nochords') ? 0 : 8));
     if (options.includes('loop')) command('loop');
+    // Item L3i: each score starts with the run's filter, then the options' changes (EngineConfigChanged)
+    command('soundfont-lowpass', LOWPASS_INIT ? 1 : 0);
+    for (const option of options.filter((o) => o.startsWith('lowpass='))) command('soundfont-lowpass', option === 'lowpass=on' ? 1 : 0);
     deliver();
     for (const option of options.filter((o) => o.startsWith('sound='))) changeSound(option.slice(6));
     for (const option of options.filter((o) => o.startsWith('fx='))) changeFx(option.slice(3));
@@ -320,6 +329,7 @@ async function render(kind, scores) {
     deliver();
     const laterFx = options.filter((o) => o.startsWith('fxat=')).map((o) => [Number(o.slice(5).split('/')[0]), o.slice(5).split('/').slice(1).join('/')]);
     const later = options.filter((o) => o.startsWith('soundat=')).map((o) => [Number(o.slice(8).split('/')[0]), o.slice(8).split('/').slice(1).join('/')]);
+    const laterLowPass = options.filter((o) => o.startsWith('lowpassat=')).map((o) => [Number(o.slice(10).split('/')[0]), o.endsWith('/on') ? 1 : 0]);
     // The whole score, with the tail the playback adds, unless --seconds says less; with the loop, twice round it
     // (the loop ends where the score does, before the tail); with the count-in, its bar more.
     const total = state().total;
@@ -329,6 +339,12 @@ async function render(kind, scores) {
     for (let b = 0; b < blocks; b += 1) {
       for (const [at, option] of later) if (b === Math.round((at * SAMPLE_RATE) / BLOCK)) changeSound(option);
       for (const [at, option] of laterFx) if (b === Math.round((at * SAMPLE_RATE) / BLOCK)) changeFx(option);
+      for (const [at, on] of laterLowPass) {
+        if (b === Math.round((at * SAMPLE_RATE) / BLOCK)) {
+          command('soundfont-lowpass', on);
+          deliver();
+        }
+      }
       out.set(renderBlock(), b * BLOCK * 2);
     }
     const played = state();
@@ -468,6 +484,90 @@ if (!args.length) {
     process.exit(1);
   }
   console.log('the effects: Muse Reverb changes the sound; switched off or taken away, the same sound, sample by sample');
+}
+
+// Item L3i: Preferences > Audio & MIDI > "Use warmer instrument sound", the low-pass filter of every FluidSynth. Only
+// in the run without scores given. The page sends it as the desktop's AudioConfiguration does: with EngineInit, and
+// then as EngineConfigChanged, also while playing. On (the default) and sent again, the same sound; off, another one,
+// which is the sound of an audio engine started without the filter, sample by sample (so the difference is the
+// filter's alone), with more high frequencies; turned off while playing, the same sound until then; and the audio
+// export follows it.
+if (!args.length) {
+  const desktop = join(root, 'tests/fixtures/audio-midi/real-hide-off.mscz');
+  const SECONDS = 4;
+  const AT = 1.5;
+  const WAV = 'exportonly,export=wav/44100/3/0';
+  const cases = [
+    ['on (the default)', ''],
+    ['on, sent again', 'lowpass=on'],
+    ['off before playing', 'lowpass=off'],
+    ['off, then on again', 'lowpass=off,lowpass=on'],
+    [`off at ${AT} s, while playing`, `lowpassat=${AT}/off`],
+    ['exported, on', WAV],
+    ['exported, off', `lowpass=off,${WAV}`],
+  ];
+  const render = (list, extra = []) =>
+    execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--render', 'whole', '--seconds', String(SECONDS), ...extra, ...list.map((o) => `${desktop}#${o}`)], {
+      encoding: 'utf8',
+      maxBuffer: 1 << 26,
+    });
+  render(cases.map(([, o]) => o));
+  const out = cases.map((_, n) => new Float32Array(readFileSync(join(WORK, `whole-${n}.f32`)).buffer.slice(0)));
+  const wavOn = readFileSync(join(WORK, 'whole-5-0.wav'));
+  const wavOff = readFileSync(join(WORK, 'whole-6-0.wav'));
+  // An audio engine started without the filter (EngineInit), as the page starts it when the setting is off.
+  render(['', WAV], ['--lowpass', 'off']);
+  const initOff = new Float32Array(readFileSync(join(WORK, 'whole-0.f32')).buffer.slice(0));
+  const wavInitOff = readFileSync(join(WORK, 'whole-1-0.wav'));
+  const firstDiff = (a, b) => {
+    for (let i = 0; i < Math.max(a.length, b.length); i += 1) if (!Object.is(a[i], b[i])) return i;
+    return -1;
+  };
+  /** The share of the sound's energy in its sample-to-sample changes: more with more high frequencies. */
+  const brightness = (s) => {
+    let all = 0;
+    let change = 0;
+    for (let i = 2; i < s.length; i += 1) {
+      all += s[i] * s[i];
+      change += (s[i] - s[i - 2]) ** 2;
+    }
+    return change / all;
+  };
+  const at = (i) => (i < 0 ? null : Number((i / 2 / SAMPLE_RATE).toFixed(3)));
+  /** How far apart two sounds are: the level of their difference against the first's, in dB. */
+  const apart = (a, b) => {
+    let level = 0;
+    let diff = 0;
+    for (let i = 0; i < a.length; i += 1) {
+      level += a[i] * a[i];
+      diff += (a[i] - (b[i] ?? 0)) ** 2;
+    }
+    return Number((10 * Math.log10(diff / level)).toFixed(1));
+  };
+  const report = {
+    offApartDb: apart(out[0], out[2]),
+    sentAgain: at(firstDiff(out[0], out[1])),
+    off: at(firstDiff(out[0], out[2])),
+    offThenOn: at(firstDiff(out[0], out[3])),
+    offWhilePlaying: at(firstDiff(out[0], out[4])),
+    offAgainstStartedOff: at(firstDiff(out[2], initOff)),
+    brightness: { on: Number(brightness(out[0]).toFixed(5)), off: Number(brightness(out[2]).toFixed(5)) },
+    export: { onBytes: wavOn.length, offBytes: wavOff.length, offDiffersFromOn: !wavOn.equals(wavOff), offSameAsStartedOff: wavOff.equals(wavInitOff) },
+  };
+  console.log(JSON.stringify(report, null, 1));
+  const wrong = [];
+  if (report.sentAgain !== null) wrong.push(`sent again, the sound changed at ${report.sentAgain} s`);
+  if (report.offThenOn !== null) wrong.push(`off and on again, the sound changed at ${report.offThenOn} s`);
+  if (report.off === null) wrong.push('off, the sound did not change');
+  if (report.offWhilePlaying === null || report.offWhilePlaying < AT) wrong.push(`off at ${AT} s changed the sound at ${report.offWhilePlaying} s`);
+  if (report.offAgainstStartedOff !== null || out[2].length !== initOff.length) wrong.push(`off is not the sound of an engine started without the filter (from ${report.offAgainstStartedOff} s)`);
+  if (!(report.brightness.off > report.brightness.on)) wrong.push('off has no more high frequencies than on');
+  if (!report.export.offDiffersFromOn || !report.export.offSameAsStartedOff) wrong.push('the export does not follow the filter');
+  if (wrong.length) {
+    console.error(`the low-pass filter: ${wrong.join('; ')}`);
+    process.exit(1);
+  }
+  console.log('the low-pass filter: on, the same sound; off, the sound of the audio engine without the filter, sample by sample, also exported');
 }
 
 // Item L6c: File > Export of audio. Only in the run without scores given.

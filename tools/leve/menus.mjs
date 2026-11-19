@@ -277,10 +277,15 @@ const prefsSources = ['PreferencesDialog.qml', 'importpreferencesmodel.cpp', 'in
   'generalpreferencesmodel.cpp', 'internal/LanguagesSection.qml', 'internal/ProgramStartSection.qml', 'internal/WelcomeDialogSection.qml',
   'internal/ZoomSection.qml', 'internal/ScrollPagesSection.qml', 'internal/MiscellaneousSection.qml', 'internal/FFmpegSection.qml',
   // Score (item L3h)
-  'internal/DefaultStyleSection.qml']
+  'internal/DefaultStyleSection.qml',
+  // Audio & MIDI (item L3i), with the device lists' first entries (the Windows drivers')
+  'internal/AudioApiSection.qml', 'internal/CommonAudioApiConfiguration.qml', 'internal/MidiDevicesSection.qml',
+  'internal/PlaybackQualitySection.qml', 'internal/MixerSection.qml']
   .map((file) => readFileSync(join(prefsDir, file), 'utf8'))
   .join('\n')
-  .concat(prefsModel, readFileSync(join(ms, 'src/framework/global/internal/interactive.cpp'), 'utf8'), readFileSync(join(ms, 'src/notation/notationtypes.h'), 'utf8'))
+  .concat(prefsModel, readFileSync(join(ms, 'src/framework/global/internal/interactive.cpp'), 'utf8'), readFileSync(join(ms, 'src/notation/notationtypes.h'), 'utf8'),
+    readFileSync(join(ms, 'src/framework/audio/driver/platform/win/wasapiaudiodriver.cpp'), 'utf8'),
+    readFileSync(join(ms, 'src/framework/midi/internal/platform/win/winmidioutport.cpp'), 'utf8'))
   // Adjacent C string literals are one string
   .replace(/"\s*\n\s*"/g, '');
 const PREFS_TEXTS = {
@@ -346,12 +351,35 @@ const PREFS_TEXTS = {
   scoreStyle: ['preferences/score', 'Style for full score'],
   partStyle: ['preferences', 'Style for parts'],
   choosePartStyle: ['preferences', 'Choose default style for parts'],
+  // Audio & MIDI (AudioMidiPreferencesPage.qml)
+  audio: ['preferences', 'Audio'],
+  audioDevice: ['preferences', 'Audio device'],
+  audioSystemDefault: ['audio', 'System default'],
+  bufferSize: ['preferences', 'Buffer size'],
+  midiInput: ['preferences', 'MIDI input'],
+  midiOutput: ['preferences', 'MIDI output'],
+  noDevice: ['midi', 'No device'],
+  playbackQuality: ['preferences', 'Playback quality'],
+  warmerSound: ['preferences', 'Use warmer instrument sound (MS Basic/SoundFont only)'],
+  mixer: ['preferences', 'Mixer'],
+  muteHidden: ['preferences', 'Toggle track mute by showing/hiding instruments in the Layout panel'],
 };
+/** The app in English (US) shows MuseScore's en_US translation, which renames a few of the source's texts (the
+ *  Audio & MIDI page's "Playback quality" is "Sound equalizer" there; the other pages' texts are the same in both).
+ *  The Portuguese, without a translation, falls back to the source's text, as Qt does. */
+const enUsText = readFileSync(join(ms, 'share/locale/musescore_en_US.ts'), 'utf8');
+const enUs = new Map();
+for (const ctx of enUsText.matchAll(/<context>\s*<name>([^<]*)<\/name>([\s\S]*?)<\/context>/g)) {
+  for (const msg of ctx[2].matchAll(/<message>[\s\S]*?<source>([\s\S]*?)<\/source>[\s\S]*?<translation([^>]*)>([\s\S]*?)<\/translation>/g)) {
+    if (/unfinished|obsolete|vanished/.test(msg[2]) || !msg[3].trim()) continue;
+    enUs.set(`${entity(ctx[1])}\u0000${entity(msg[1])}`, entity(msg[3]));
+  }
+}
 const cQuote = (s) => JSON.stringify(s).slice(1, -1);
 const prefsTexts = Object.fromEntries(
   Object.entries(PREFS_TEXTS).map(([key, [ctx, en]]) => {
     if (!prefsSources.includes(`"${ctx}", "${cQuote(en)}"`) && !prefsSources.includes(`"${cQuote(en)}"`)) throw new Error(`"${en}" is not in the preferences' source`);
-    return [key, { en, pt: ptOf(ctx, en) }];
+    return [key, { en: enUs.get(`${ctx}\u0000${en}`) ?? en, pt: ptOf(ctx, en) }];
   }),
 );
 const importModel = readFileSync(join(prefsDir, 'importpreferencesmodel.cpp'), 'utf8');

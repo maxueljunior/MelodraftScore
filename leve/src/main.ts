@@ -209,6 +209,11 @@ fileInput.accept = OPEN_SUFFIXES.map((suffix) => `.${suffix}`).join(',');
 
 /** Preferences > General and Canvas (item L3g): the default zoom, the mouse's zoom precision, the pages' orientation. */
 let appPrefs = loadAppPrefs();
+/** Preferences > Audio & MIDI's low-pass filter (item L3i) goes to the engine as it starts and each time it is kept,
+ *  as AudioConfiguration sends EngineConfigChanged: a sound that is playing changes at once. */
+const sendLowPass = () =>
+  void engine.request('playCommand', { command: 'soundfont-lowpass', value: appPrefs.useSoundFontLowPassFilter ? 1 : 0 }).catch(() => {});
+sendLowPass();
 /** The pages lie in a column: with "Vertical", and always on a tablet or phone (the stylesheet). */
 const pagesInColumn = () => appPrefs.vertical || narrow.matches;
 function showOrientation(): void {
@@ -805,13 +810,16 @@ function togglePan(): void {
 /** Edit > Preferences (preferencesDialog.ts): OK kept the settings, or "Reset preferences" removed every setting the
  *  app keeps (SETTINGS_STORES), which is applied at once, as the desktop's settings tell the app when they change. */
 const preferencesHost: PreferencesHost = {
+  bufferSize: () => audio?.samplesPerChannel ?? null,
   applied(prefs) {
     appPrefs = prefs;
     showOrientation();
+    sendLowPass();
   },
   reset() {
     appPrefs = loadAppPrefs();
     showOrientation();
+    sendLowPass();
     Object.assign(playSettings, PLAY_DEFAULTS);
     view.follow = playSettings.pan;
     void engine.request('playCommand', { command: 'settings', value: settingsFlags() }).then((state) => current && showPlay(state), () => {});

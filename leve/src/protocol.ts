@@ -218,7 +218,8 @@ export interface VideoPlan {
 
 /** "play" is MuseScore's play action (play, pause or resume); "seek" takes seconds; "tempo" the multiplier. The
  *  toggles are MuseScore's actions of the same names; "settings" sets four at once (1 metronome, 2 count-in,
- *  4 repeats, 8 chord symbols, added up). The toggles and "settings" need no audio, and no score for "settings". */
+ *  4 repeats, 8 chord symbols, added up). "soundfont-lowpass" is Preferences > Audio & MIDI's low-pass filter (1 on,
+ *  0 off). The toggles and the settings need no audio, and no score for "settings" and "soundfont-lowpass". */
 export type PlayCommand =
   | 'play'
   | 'stop'
@@ -232,7 +233,8 @@ export type PlayCommand =
   | 'countin'
   | 'repeat'
   | 'play-chord-symbols'
-  | 'settings';
+  | 'settings'
+  | 'soundfont-lowpass';
 
 /** Edit > Preferences > Import (item L4e, importPrefs.ts), for an import: each setting by the desktop app's key
  *  (leve_set_import_option), and the text of the import style file, if one is chosen. */
