@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -519,3 +519,20 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - Uma troca de aba ou ação de partes que falha não trava mais as seguintes (a fila `switching` seguia rejeitada).
 - O motor foi compilado no Docker, como no L6f e no L7 (o diff do Windows aplicado numa cópia LF do repositório).
 - Itens novos: L7c (desfazer e refazer as ações de partes), L6n (as meta tags vazias que o app põe ao abrir).
+
+## L7b. Exportar partes (2026-11-18)
+
+**Pronto.** "Selecionar partes para exportar" do Exportar tem a partitura principal (em negrito) e as partes, feitas e ainda não feitas, na ordem do MuseScore (`ExportDialogModel::init`); a notação à vista vem marcada, mais as que estavam marcadas quando o diálogo fechou da última vez (`ExportInfo`), com Selecionar tudo e Limpar seleção. Cada formato grava cada notação marcada com os nomes do `ExportProjectScenario` (uma: `<nome>-<parte>.<ext>`; várias: `<nome>.<ext>` e `<nome>-<parte>.<ext>` numa pasta escolhida, ou nos downloads; por página, `-1`, `-2`…); no PDF, "Cada parte em um arquivo separado" ou "Todas as partes combinadas em um arquivo" (`<nome>-Partitura_e_Partes.pdf`, `PdfWriter::writeList`). O áudio e o vídeo de uma parte tocam com o mudo e o solo dela. Uma parte ainda não feita é feita só para a exportação (`initExcerpts`: não entra no arquivo), e uma fechada é calculada antes. Motor: `leve_export_rows` e `leve_export_notation` (`main.cpp`, no lugar de `leve_draw_main`); os escritores recebem a partitura a gravar.
+
+**Comparado.** O som: com `check-sound.mjs` (opção nova `exportpart=`, parte 1b), o WAV da parte Flute de `real-hide-off` (nenhuma parte feita) é **igual, byte a byte**, ao WAV da partitura com o violoncelo mudo no mixer, e diferente do da partitura. `compare-engines.mjs` (1983 arquivos): 1978 iguais, 5 em outra ordem só depois de centenas de outros (sozinhos, iguais byte a byte). `check-parts.mjs`, `check-export.mjs` e `check-playback.mjs` passam. Teste de navegador novo: a lista, a parte à vista marcada e guardada, o MIDI da parte, os três PDFs com o título "<obra> - <parte>" e o PDF único com a soma das páginas, a escolha só no PDF, e o WAV da parte com menos som que o da partitura, sem fazer a parte na partitura. Os nomes, a ordem e as regras só seguiram o código (`exportdialogmodel.cpp`, `exportprojectscenario.cpp`); o app real só exporta partes pela linha de comando em PDF, PNG e MP3, e o PDF das partes já foi comparado no L7 (é o mesmo desenho). Detalhes em `docs/EVIDENCE.md`, seção 9.
+
+**Medido.** Motor com Brotli +0,6 KB (as partes: `musicxml` +0,2, `mei` +0,1, `playback` +0,2, `midi` e `mnx` −0,2). JavaScript principal 24.716 para 24.861 bytes com Brotli (+0,1 KB), worker +0,2 KB, `saving` 6.313 para 7.196 (+0,9 KB, baixado depois). Com `triumph`: 5,42 MB baixados e 205 MB depois da coleta (L7a: 5,42 e 204).
+
+**Decisões.**
+- A ordem da seleção é a do clique, como o `QItemSelectionModel` do app (`selectedIndexes`): é a ordem das páginas no PDF único. A seleção guardada é por nome ("" é a partitura), na memória da aba; o app a guarda por notação, enquanto o projeto está aberto.
+- "Cada parte em um arquivo separado" ou "Todas as partes combinadas em um arquivo" fica neste navegador com as outras escolhas do Exportar (L6a); o app a guarda enquanto está aberto.
+- Mais de um arquivo vai para uma pasta escolhida (Chrome, Edge) com os nomes do app, a partir do nome da partitura, com a pergunta "O arquivo já existe" valendo para a exportação inteira (Substituir todos, Pular todos); no app, o usuário escolhe o nome-base no diálogo de salvar. Um arquivo só: o diálogo de salvar com o nome que o app sugere.
+- Áudio e vídeo de várias partes saem um depois do outro, na mesma barra (cada arquivo uma fração dela, como `m_exportProgress`), e cada arquivo é gravado assim que fica pronto. Cancelar para tudo.
+- O motor guarda a notação a exportar (`leve_export_notation`) só enquanto o worker atende um pedido: cada pedido de página, de gravar ou de áudio a escolhe e a devolve; o vídeo a guarda até `videoEnd`. Uma parte ainda não feita recebe o mudo e o solo do `initNotationSoloMuteState`, que saem do motor junto com ela.
+- O título do vídeo de uma parte é o da parte, ou o da partitura, ou o `workTitle` (`notationTitle`), e o PDF de uma parte tem o título "<obra> - <parte>"; o SVG de uma parte, o nome da parte (`score->name()`).
+- Item novo: L7d (o nome da impressão de uma parte).

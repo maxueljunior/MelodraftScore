@@ -1207,12 +1207,12 @@ public:
     //! tracks and mixer, and the audio engine renders it offline and writes the file at `path` in its own file system
     //! (EnginePlayback::saveSoundTrack). Returns the export's id (leve_export_done tells when it ends), or 0 when the
     //! audio engine has not started or another export is running.
-    int exportAudio(MasterScore* score, const std::string& path, const SoundTrackFormat& format)
+    int exportAudio(MasterScore* score, leve::LeveAudioSettings::PartKey part, const std::string& path, const SoundTrackFormat& format)
     {
         if (!score || !m_engineInitSent || m_export.id) {
             return 0;
         }
-        m_export = { ++m_exportCount, path, format };
+        m_export = { ++m_exportCount, path, format, part };
         if (isAudioStarted()) {
             beginExport(score);
         } else {
@@ -1256,11 +1256,10 @@ private:
         const TrackSequenceId sequenceId = m_currentSequenceId;
         m_exportSequenceId = sequenceId;
 
-        //! AbstractAudioWriter::doWriteAndWait: playbackController()->setNotation(the notation written), which here is
-        //! always the score itself (File > Export writes the main score; the parts come with item L7b): its mute and
-        //! solo, not those of a part shown
+        //! AbstractAudioWriter::doWriteAndWait: playbackController()->setNotation(the notation written), the score
+        //! itself or a part (item L7b): its mute and solo, not those of the notation shown
         m_notationAfterExport = audioSettings().currentNotation();
-        audioSettings().setCurrentNotation(nullptr);
+        audioSettings().setCurrentNotation(m_export.part);
         m_isExportingAudio = true;
         updateSoloMuteStates();
         m_model->sendEventsForChangedTracks();
@@ -1661,6 +1660,8 @@ private:
         int id = 0;
         std::string path;
         SoundTrackFormat format;
+        //! the notation written: a part, or nullptr for the score (item L7b)
+        leve::LeveAudioSettings::PartKey part = nullptr;
     };
     ExportJob m_export;
     int m_exportCount = 0;
@@ -1767,7 +1768,7 @@ void leve::playbackStart(double sampleRate, int samplesPerChannel)
     }
 }
 
-int leve::playbackExportAudio(MasterScore* score, const std::string& path, int type, int sampleRate, int sampleFormat,
+int leve::playbackExportAudio(MasterScore* score, const void* part, const std::string& path, int type, int sampleRate, int sampleFormat,
                               int bitRate, int block, double leadingSilenceSec, double trailingSilenceSec)
 {
     if (!s_playback) {
@@ -1788,7 +1789,7 @@ int leve::playbackExportAudio(MasterScore* score, const std::string& path, int t
     if (!format.isValid()) {
         return 0;
     }
-    return s_playback->exportAudio(score, path, format);
+    return s_playback->exportAudio(score, part, path, format);
 }
 
 void leve::playbackAbortExport()
@@ -2766,7 +2767,7 @@ std::string leve::playbackFiles()
 namespace {
 //! VideoWriter::ScoreRestoreData
 struct VideoRestore {
-    MasterScore* score = nullptr;
+    Score* score = nullptr;
     MStyle style;
     LayoutMode layoutMode = LayoutMode::PAGE;
     bool showFrames = false;
@@ -2804,7 +2805,7 @@ std::string videoNumber(double value)
 }
 }
 
-std::string leve::videoBegin(MasterScore* score, bool flexible, int width, int height, int fps, double leadingSec,
+std::string leve::videoBegin(Score* score, bool flexible, int width, int height, int fps, double leadingSec,
                              double trailingSec)
 {
     if (!score || s_videoRestore) {
@@ -2889,17 +2890,22 @@ std::string leve::videoBegin(MasterScore* score, bool flexible, int width, int h
         score->doLayout();
     }
 
-    //! notationTitle: the score's title text, else the master's (the same score here), else its workTitle
+    //! notationTitle: the score's title text, else the master's, else its workTitle
     String title;
     if (const Text* text = score->getText(TextStyleType::TITLE)) {
         title = text->plainText();
     }
     if (title.isEmpty()) {
-        title = score->metaTag(u"workTitle");
+        if (const Text* text = score->masterScore()->getText(TextStyleType::TITLE)) {
+            title = text->plainText();
+        }
+    }
+    if (title.isEmpty()) {
+        title = score->masterScore()->metaTag(u"workTitle");
     }
 
     //! doGenerate: the duration (NotationPlayback::totalPlayTime) and the frame counts
-    score->setExpandRepeats(s_settings.playRepeats);
+    score->masterScore()->setExpandRepeats(s_settings.playRepeats);
     const float totalPlayTimeSec = static_cast<float>(score->utick2utime(score->repeatList(s_settings.playRepeats).ticks())
                                                       + PLAYBACK_TAIL_SECS);
     const int leadingFrameCount = static_cast<int>(leadingSec * fps);
@@ -2967,7 +2973,7 @@ void leve::videoEnd()
     //! VideoWriter::restoreScore
     const VideoRestore data = *s_videoRestore;
     s_videoRestore.reset();
-    MasterScore* score = data.score;
+    Score* score = data.score;
 
     score->style() = data.style;
 

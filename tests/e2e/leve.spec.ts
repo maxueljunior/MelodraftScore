@@ -297,7 +297,9 @@ test.describe('light version', () => {
     await expect(format).toHaveValue('pdf');
     await expect(format.locator('option')).toHaveCount(15);
     await expect(dialog.getByText('Este navegador não deixa a página escolher a pasta')).toBeVisible();
-    await expect(dialog.getByRole('checkbox', { name: /Partes/ })).toBeDisabled();
+    // Select parts to export (item L7b): the score shown comes selected; PDF writes each part to a file of its own.
+    await expect(dialog.getByRole('checkbox', { name: 'Partitura principal' })).toBeChecked();
+    await expect(dialog.getByRole('radio', { name: 'Cada parte em um arquivo separado' })).toBeChecked();
     // Esc closes it, and the keyboard goes back to the button.
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
@@ -1264,6 +1266,115 @@ test.describe('light version', () => {
     expect(flute.tracks.every((t: { soloMuteState: { solo: boolean } }) => !t.soloMuteState.solo)).toBe(true);
     const main = JSON.parse(strFromU8(saved['audiosettings.json']));
     expect(main.tracks.every((t: { soloMuteState?: { solo: boolean } }) => !t.soloMuteState?.solo)).toBe(true);
+    await context.close();
+  });
+
+  // Item L7b: File > Export lists the score and its parts (ExportDialogModel), the part shown selected, and writes each
+  // part selected with the desktop's names (ExportProjectScenario); a PDF can have them all in one file, and an audio
+  // file plays with the part's own mute.
+  test('File > Export of parts: the part shown selected, a file per part with its name, one PDF of all, and the part\'s mute in its audio', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await openShort(page, 'tests/fixtures/folders/real/parts-from-folder.mscz');
+    await page.getByRole('tab', { name: 'Piano (parte de parts-from-folder)' }).click();
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    const go = dialog.getByRole('button', { name: 'Exportar…' });
+    const box = (name: string) => dialog.getByRole('group', { name: 'Selecionar partes para exportar' }).getByRole('checkbox', { name, exact: true });
+    /** Every file one click downloads, by name. */
+    const downloads = async (count: number, act: () => Promise<unknown>) => {
+      const files = new Map<string, Buffer>();
+      const all = new Promise<void>((resolve) => {
+        page.on('download', async (download) => {
+          files.set(download.suggestedFilename(), readFileSync(await download.path()));
+          if (files.size === count) resolve();
+        });
+      });
+      await act();
+      await all;
+      page.removeAllListeners('download');
+      return files;
+    };
+
+    // The score and its parts, in MuseScore's order; the part shown comes selected.
+    await button.click();
+    await expect(dialog.getByRole('group', { name: 'Selecionar partes para exportar' }).getByRole('checkbox')).toHaveCount(3);
+    await expect(dialog.locator('#export-parts-list .dlg-check')).toHaveText(['Partitura principal', 'Flute', 'Piano']);
+    await expect(box('Piano')).toBeChecked();
+    await expect(box('Flute')).not.toBeChecked();
+    await expect(box('Partitura principal')).not.toBeChecked();
+    // One part: the part's name in the file's (askExportPath), and its own music.
+    await dialog.getByLabel('Formato:').selectOption('mid');
+    const piano = await downloaded(page, () => go.click());
+    expect(piano.name).toBe('parts-from-folder-Piano.mid');
+    const tracks = (bytes: Buffer) => bytes.toString('latin1').split('MTrk').length - 1;
+    // Clear selection, then the score alone: more tracks than the part's.
+    await button.click();
+    await expect(box('Piano')).toBeChecked(); // kept from the last time (ExportInfo)
+    await dialog.getByRole('button', { name: 'Limpar seleção' }).click();
+    await expect(go).toBeDisabled();
+    await box('Partitura principal').check();
+    const score = await downloaded(page, () => go.click());
+    expect(score.name).toBe('parts-from-folder.mid');
+    expect(tracks(score.bytes)).toBeGreaterThan(tracks(piano.bytes));
+
+    // All of them as PDF: a file each (the score's, then "-<part>"), or one file with all the pages.
+    await button.click();
+    await dialog.getByRole('button', { name: 'Selecionar tudo' }).click();
+    await dialog.getByLabel('Formato:').selectOption('pdf');
+    await expect(dialog.getByRole('radio', { name: 'Cada parte em um arquivo separado' })).toBeChecked();
+    const pdfs = await downloads(3, () => go.click());
+    expect([...pdfs.keys()].sort()).toEqual(['parts-from-folder-Flute.pdf', 'parts-from-folder-Piano.pdf', 'parts-from-folder.pdf']);
+    const pages = (bytes: Buffer) => bytes.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length ?? 0;
+    const each = [...pdfs.values()].reduce((sum, bytes) => sum + pages(bytes), 0);
+    // The part's title is the work's and the part's (projectWorkTitleAndPartName).
+    const titleOf = (bytes: Buffer) => Buffer.from(/\/Title<FEFF([0-9A-Fa-f]*)>/.exec(bytes.toString('latin1'))![1], 'hex').swap16().toString('utf16le');
+    expect(titleOf(pdfs.get('parts-from-folder-Flute.pdf')!)).toMatch(/ - Flute$/);
+    expect(titleOf(pdfs.get('parts-from-folder.pdf')!)).not.toMatch(/ - Flute/);
+    await button.click();
+    await dialog.getByRole('radio', { name: 'Todas as partes combinadas em um arquivo' }).check();
+    const one = await downloaded(page, () => go.click());
+    expect(one.name).toBe('parts-from-folder-Partitura_e_Partes.pdf');
+    expect(pages(one.bytes)).toBe(each);
+    // PNG has a file per page only: no such choice there.
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('png');
+    await expect(dialog.getByRole('radio', { name: 'Todas as partes combinadas em um arquivo' })).toBeHidden();
+    await page.keyboard.press('Escape');
+
+    // Audio, of a score with notes and no parts made (Flute and Cello): the Flute part, not made yet, is made for the
+    // export only, with the Cello muted (initNotationSoloMuteState), so its WAV has less in it than the score's.
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    await openShort(page, 'tests/fixtures/audio-midi/real-hide-off.mscz');
+    await button.click();
+    await expect(dialog.locator('#export-parts-list .dlg-check')).toHaveText(['Partitura principal', 'Flute', 'Violoncello']);
+    await box('Flute').check();
+    await dialog.getByLabel('Formato:').selectOption('wav');
+    const wavs = await downloads(2, () => go.click());
+    expect([...wavs.keys()].sort()).toEqual(['real-hide-off-Flute.wav', 'real-hide-off.wav']);
+    // Nothing was made in the score: File > Parts still has both not made.
+    await page.getByRole('button', { name: 'Partes…' }).click();
+    await expect(page.getByRole('dialog', { name: 'Partes' }).locator('.dlg-check')).toHaveCount(2);
+    await expect(page.getByRole('dialog', { name: 'Partes' }).getByText('aberta')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('tab', { name: /^real-hide-off/ })).toHaveText('real-hide-off');
+    const energy = (bytes: Buffer) => {
+      let at = 12;
+      while (bytes.toString('latin1', at, at + 4) !== 'data') at += 8 + bytes.readUInt32LE(at + 4);
+      const data = bytes.subarray(at + 8, at + 8 + bytes.readUInt32LE(at + 4));
+      let sum = 0;
+      for (let i = 0; i + 4 <= data.length; i += 4) sum += data.readFloatLE(i) ** 2;
+      return sum;
+    };
+    const flute = energy(wavs.get('real-hide-off-Flute.wav')!);
+    expect(flute).toBeGreaterThan(0);
+    expect(flute).toBeLessThan(energy(wavs.get('real-hide-off.wav')!) * 0.9);
     await context.close();
   });
 

@@ -39,6 +39,9 @@
 // played, sample by sample, with the score's mixer changed; with the app's blocks and reverb, the same length, level
 // and envelope; each format reads back in ffprobe and ffmpeg with its rate and length, the FLAC with the WAV's
 // samples. --block and --rate set the playback's block and sample rate (128 and 44100, as the page).
+// Item L7b: option exportpart=<name> exports that part of the score (made or not yet, by its name in File > Export)
+// instead of the score: its own mute and solo play. Run without scores: the Flute part of a score without parts is
+// the score's export with the other instrument muted in the mixer, sample by sample.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -339,7 +342,14 @@ async function render(kind, scores) {
       const [format, rate, sampleFormat, bitRate, block = 0] = option.slice(7).split('/');
       const path = `/export/${n}-${k}/score.${format}`;
       const started = performance.now();
+      // A part instead of the score (File > Export, item L7b): made ready as the export makes it, then written.
+      const part = options.find((o) => o.startsWith('exportpart='))?.slice(11);
+      if (part) {
+        const row = JSON.parse(text(call('leve_export_rows', 'number'))).find((r) => r.name === part);
+        if (!row || call('leve_export_notation', 'number', ['number', 'number'], [row.notation, 1]) !== 1) throw new Error(`no part ${part}`);
+      }
       const id = call('leve_play_export', 'number', ['string', 'number', 'number', 'number', 'number', 'number'], [path, EXPORT_TYPES[format], Number(rate), Number(sampleFormat), Number(bitRate), Number(block)]);
+      if (part) call('leve_export_notation', 'number', ['number', 'number'], [-2, 0]);
       if (!id) throw new Error(`the export ${option} did not start`);
       waitFor(() => exportsDone.some((done) => done.id === id));
       const done = exportsDone.find((d) => d.id === id);
@@ -580,6 +590,18 @@ if (!args.length) {
   report.withoutMixerChanges = against(readWav(keep('whole-0-0.wav', 'l6c-nomixer.wav')).samples, playedExact);
   if (!report.withoutMixerChanges.differ) failures.push('the mixer changes are not in the export');
 
+  // 1b (item L7b). A part's own mute and solo in its export (AbstractAudioWriter: setNotation): the Flute part of a
+  // score with no parts made (made for the export only; MasterNotation::initNotationSoloMuteState mutes the cello) is
+  // the score's export with the cello muted in the mixer, sample by sample; the score's own, another sound.
+  runRender([`${desktop}#exportonly,exportpart=Flute,export=wav/44100/3/0`]);
+  const partSamples = readWav(keep('whole-0-0.wav', 'l7b-part-flute.wav')).samples;
+  runRender([`${desktop}#set=violoncello/mute/1,exportonly,export=wav/44100/3/0`]);
+  report.part = against(partSamples, readWav(keep('whole-0-0.wav', 'l7b-score-cello-muted.wav')).samples, 1, 0);
+  if (report.part.differ) failures.push(`the Flute part's export is not the score's with the cello muted: ${report.part.differ} samples differ`);
+  runRender([`${desktop}#exportonly,export=wav/44100/3/0`]);
+  report.partAgainstScore = against(partSamples, readWav(keep('whole-0-0.wav', 'l7b-score.wav')).samples, 1, 0);
+  if (!report.partAgainstScore.differ) failures.push("the Flute part's export is the score's: its mute is not in it");
+
   // 2. The app's export (blocks of 4096 frames, Muse Reverb on aux 1, as the app has it) against the playback.
   // FluidSynth starts a note at the next of its 64-frame steps, counted from what that synthesizer rendered before,
   // and the playback's clock moves a block's length in whole microseconds (128 frames: 2902 µs for 2902.49), so
@@ -656,5 +678,5 @@ if (!args.length) {
     console.error(`the audio export: ${failures.join('; ')}`);
     process.exit(1);
   }
-  console.log('the audio export: what plays, sample by sample (without Muse Reverb, in the same blocks), with the score\'s mixer; each format reads back with its rate and length, the FLAC with the WAV\'s samples');
+  console.log('the audio export: what plays, sample by sample (without Muse Reverb, in the same blocks), with the score\'s mixer; a part with its own mute (item L7b); each format reads back with its rate and length, the FLAC with the WAV\'s samples');
 }

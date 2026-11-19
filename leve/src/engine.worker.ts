@@ -19,6 +19,7 @@ import {
   type EngineStats,
   type AudioFormat,
   type ExportProgressEvent,
+  type ExportRow,
   type MetersEvent,
   type MixerState,
   type OpenedScore,
@@ -360,14 +361,10 @@ function pageSizes(count: number, first: string): PageSize[] {
 
 /** The score's own pages, whichever notation is shown. */
 function mainSizes(): PageSize[] {
-  const e = engine!;
-  e.ccall('leve_draw_main', null, ['number'], [1]);
-  try {
-    const count = e.ccall('leve_page_count', 'number');
+  return withNotation(-1, () => {
+    const count = engine!.ccall('leve_page_count', 'number');
     return count ? pageSizes(count, pageJson(0)) : [];
-  } finally {
-    e.ccall('leve_draw_main', null, ['number'], [0]);
-  }
+  });
 }
 
 /** The pages of the notation shown, with the first one kept: it is the one the page asks for next. */
@@ -378,13 +375,49 @@ function shown(): ShownNotation {
   return { pageCount, pageSizes: opened!.firstPage ? pageSizes(pageCount, opened!.firstPage) : [], parts: partsState() };
 }
 
-/** Runs `run` with the score's own pages drawn, whichever notation is shown (File > Export writes the main score). */
-function withMainPages<T>(run: () => T): T {
-  engine!.ccall('leve_draw_main', null, ['number'], [1]);
+// --- File > Export of the score and its parts (item L7b): the engine writes, draws and plays the notation chosen
+// (leve_export_notation), -1 the score itself or an ExportRow's, and the notation shown again with -2.
+
+/** The notation chosen now (the video keeps its own while it is made). */
+let exportNotation = -2;
+
+function setExportNotation(notation: number, prepare = false): void {
+  const ok = engine!.ccall('leve_export_notation', 'number', ['number', 'number'], [notation, prepare ? 1 : 0]);
+  exportNotation = notation;
+  if (ok !== 1) {
+    engine!.ccall('leve_export_notation', 'number', ['number', 'number'], [-2, 0]);
+    exportNotation = -2;
+    throw new Error('the score has no such part');
+  }
+}
+
+/** Runs `run` with the notation `notation` chosen, and the one chosen before after it. */
+function withNotation<T>(notation: number, run: () => T): T {
+  const before = exportNotation;
+  setExportNotation(notation);
   try {
     return run();
   } finally {
-    engine!.ccall('leve_draw_main', null, ['number'], [0]);
+    setExportNotation(before);
+  }
+}
+
+function exportRows(): ExportRow[] {
+  if (!engine || !opened) throw new Error('no score is open');
+  return JSON.parse(text(engine.ccall('leve_export_rows', 'number')) ?? '[]') as ExportRow[];
+}
+
+/** ExportProjectScenario::exportScores before it writes: each notation made ready, and its pages. */
+function exportBegin(notations: number[]): number[] {
+  if (!engine || !opened) throw new Error('no score is open');
+  const before = exportNotation;
+  try {
+    return notations.map((notation) => {
+      setExportNotation(notation, true);
+      return engine!.ccall('leve_page_count', 'number') as number;
+    });
+  } finally {
+    setExportNotation(before);
   }
 }
 
@@ -417,8 +450,14 @@ function removeAll(path: string): void {
   e.FS.rmdir(path);
 }
 
-/** Writes the open score in a format, in a folder of its own, and hands back what was written. */
-async function write(format: WriteFormat, name: string, options: [number, number] = [0, 0]): Promise<{ result: { files: WrittenFile[] }; transfer: Transferable[] }> {
+/** Writes the open score (or the notation `notation` of File > Export) in a format, in a folder of its own, and hands
+ *  back what was written. */
+async function write(
+  format: WriteFormat,
+  name: string,
+  options: [number, number] = [0, 0],
+  notation = -1,
+): Promise<{ result: { files: WrittenFile[] }; transfer: Transferable[] }> {
   if (!engine || !opened) throw new Error('no score is open');
   await loadPart(WRITE_PARTS[format]);
   // The engine's file system takes any name but "/"; the name only names the file (and the folder of an .mscx).
@@ -428,7 +467,7 @@ async function write(format: WriteFormat, name: string, options: [number, number
   engine.FS.mkdirTree(format === 'mscx' ? `${out}/${base}` : out);
   const path = format === 'mscx' ? `${out}/${base}/${base}.mscx` : `${out}/${base}.${format}`;
   try {
-    const ok = engine.ccall('leve_export', 'number', ['string', 'string', 'number', 'number'], [path, format, ...options]);
+    const ok = withNotation(notation, () => engine!.ccall('leve_export', 'number', ['string', 'string', 'number', 'number'], [path, format, ...options]));
     if (ok !== 1) throw new Error(`could not write the .${format} file`);
     const files = filesUnder(out, out);
     return { result: { files }, transfer: files.map((file) => file.bytes.buffer) };
@@ -442,11 +481,20 @@ async function write(format: WriteFormat, name: string, options: [number, number
 
 let harfBuzz: Promise<import('./hb').HarfBuzz> | null = null;
 
-async function drawFiles(format: 'pdf' | 'svg', name: string, options: number[]): Promise<{ result: { files: WrittenFile[] }; transfer: Transferable[] }> {
+/** `notations`: the notations drawn, one after the other (the score itself is -1; several only in one PDF,
+ *  UnitType::MULTI_PART). `title`: the PDF's title, the work title by default; `scoreName`: the SVG's. */
+async function drawFiles(
+  format: 'pdf' | 'svg',
+  name: string,
+  options: number[],
+  notations: number[] = [-1],
+  title?: string,
+  scoreName?: string,
+): Promise<{ result: { files: WrittenFile[] }; transfer: Transferable[] }> {
   if (!engine || !opened) throw new Error('no score is open');
   if (!manifest.fonts) throw new Error('the export of PDF and SVG is not built (tools/leve/setup.sh)');
   const e = engine;
-  const workTitle = opened.workTitle;
+  const workTitle = title ?? opened.workTitle;
   const [{ exportPages }, { HarfBuzz }] = await Promise.all([import('./exportPages'), import('./hb')]);
   const at = (path: string) => `${base}export/${path}?v=${manifest.fonts}`;
   harfBuzz ??= import(/* @vite-ignore */ at('leve_hb.mjs')).then((m: { default: import('./hb').CreateHarfBuzz }) => HarfBuzz.load(m.default, at));
@@ -454,15 +502,20 @@ async function drawFiles(format: 'pdf' | 'svg', name: string, options: number[])
     harfBuzz = null;
     throw error;
   });
-  // The main score's pages, whichever notation is shown (the parts come with item L7b). Nothing else runs meanwhile:
-  // the worker answers one request at a time.
-  e.ccall('leve_draw_main', null, ['number'], [1]);
+  // The pages of the notations written, whichever is shown: each page is its notation's (PdfWriter::writeList puts
+  // them one after the other). Nothing else runs meanwhile: the worker answers one request at a time.
+  const pages: [notation: number, index: number][] = [];
+  for (const notation of notations) {
+    const count = withNotation(notation, () => e.ccall('leve_page_count', 'number') as number);
+    for (let index = 0; index < count; index += 1) pages.push([notation, index]);
+  }
   const files = await exportPages(
     format,
     {
-      pageCount: e.ccall('leve_page_count', 'number'),
-      page: (index) => JSON.parse(pageJson(index)) as DrawPage,
-      svgPage: (index) => JSON.parse(text(e.ccall('leve_page_svg_json', 'number', ['number'], [index])) ?? 'null') as DrawPage,
+      pageCount: pages.length,
+      page: (at) => withNotation(pages[at][0], () => JSON.parse(pageJson(pages[at][1])) as DrawPage),
+      svgPage: (at) =>
+        withNotation(pages[at][0], () => JSON.parse(text(e.ccall('leve_page_svg_json', 'number', ['number'], [pages[at][1]])) ?? 'null') as DrawPage),
       faceFile: (family, bold, italic, type) =>
         JSON.parse(
           text(e.ccall('leve_font_file', 'number', ['string', 'number', 'number', 'number'], [family, bold ? 1 : 0, italic ? 1 : 0, type])) ?? 'null',
@@ -471,15 +524,17 @@ async function drawFiles(format: 'pdf' | 'svg', name: string, options: number[])
       fontBytes: (file) => e.FS.readFile(`/res/${file}`),
     },
     hb,
-    { name, title: workTitle, transparent: options[0] === 1, grayscale: options[1] === 1 },
-  ).finally(() => e.ccall('leve_draw_main', null, ['number'], [0]));
+    { name, title: workTitle, scoreName, transparent: options[0] === 1, grayscale: options[1] === 1 },
+  );
   return { result: { files }, transfer: files.map((file) => file.bytes.buffer) };
 }
 
-function drawPage(index: number, main = false): { result: DrawnPage; transfer: Transferable[] } {
+/** A page of the notation shown, or of the notation File > Export writes (`notation`). */
+function drawPage(index: number, notation?: number): { result: DrawnPage; transfer: Transferable[] } {
   if (!engine || !opened) throw new Error('no score is open');
-  const json = main ? withMainPages(() => pageJson(index)) : index === 0 && opened.firstPage ? opened.firstPage : pageJson(index);
-  if (index === 0 && !main) opened.firstPage = null;
+  const json =
+    notation !== undefined ? withNotation(notation, () => pageJson(index)) : index === 0 && opened.firstPage ? opened.firstPage : pageJson(index);
+  if (index === 0 && notation === undefined) opened.firstPage = null;
   const page = JSON.parse(json) as DrawPage;
   const fonts: PageFont[] = [];
   const transfer: Transferable[] = [];
@@ -619,22 +674,31 @@ const exportedFiles = new Map<string, Uint8Array | null>();
 const exportsWaiting = new Map<number, (error: string | null) => void>();
 let exportCount = 0;
 
-async function exportAudio(format: AudioFormat, name: string, [sampleRate, sampleFormat, bitRate]: [number, number, number], [leading, trailing] = [0, 0]) {
+async function exportAudio(
+  format: AudioFormat,
+  name: string,
+  [sampleRate, sampleFormat, bitRate]: [number, number, number],
+  [leading, trailing] = [0, 0],
+  notation = -1,
+) {
   if (!engine || !opened) throw new Error('no score is open');
   if (!playing) throw new Error('the audio engine is not linked');
   const base = name.replace(/[/\\\0]/g, '_') || 'score';
   // A folder per export: a file that comes after its export was cancelled is not taken for the next one's.
   const path = `/export/${++exportCount}/${base}.${format}`;
-  const id = engine.ccall('leve_play_export', 'number', ['string', 'number', 'number', 'number', 'number', 'number', 'number', 'number'], [
-    path,
-    SOUND_TRACK_TYPES[format],
-    sampleRate,
-    sampleFormat,
-    bitRate,
-    0,
-    leading,
-    trailing,
-  ]);
+  // The notation written plays with its own mute and solo (AbstractAudioWriter: setNotation, item L7b).
+  const id = withNotation(notation, () =>
+    engine!.ccall('leve_play_export', 'number', ['string', 'number', 'number', 'number', 'number', 'number', 'number', 'number'], [
+      path,
+      SOUND_TRACK_TYPES[format],
+      sampleRate,
+      sampleFormat,
+      bitRate,
+      0,
+      leading,
+      trailing,
+    ]),
+  );
   if (!id) throw new Error('the audio engine is not linked, or busy with another export');
   const error = await new Promise<string | null>((resolve) => exportsWaiting.set(id, resolve));
   const bytes = exportedFiles.get(path);
@@ -654,6 +718,9 @@ let waitingPages: EngineRequest[] = [];
 
 function videoBegin(data: Extract<EngineRequest, { type: 'videoBegin' }>): VideoPlan {
   if (!engine || !opened) throw new Error('no score is open');
+  // The video is of the notation chosen (VideoWriter::write of a notation, item L7b), whichever is shown: its pages
+  // until videoEnd.
+  setExportNotation(data.notation ?? -1);
   const json = text(
     engine.ccall('leve_video_begin', 'number', ['number', 'number', 'number', 'number', 'number', 'number'], [
       data.flexible ? 1 : 0,
@@ -664,10 +731,11 @@ function videoBegin(data: Extract<EngineRequest, { type: 'videoBegin' }>): Video
       data.trailing,
     ]),
   );
-  if (json === null) throw new Error('the score has no pages, or a video is being made');
+  if (json === null) {
+    setExportNotation(-2);
+    throw new Error('the score has no pages, or a video is being made');
+  }
   videoOn = true;
-  // The video is of the main score, whichever notation is shown (item L7b brings the parts)
-  engine.ccall('leve_draw_main', null, ['number'], [1]);
   // The first page kept from the opening is the score's, not the video's.
   opened.firstPage = null;
   return JSON.parse(json) as VideoPlan;
@@ -677,7 +745,7 @@ function videoEnd(): void {
   if (!videoOn) return;
   videoOn = false;
   engine?.ccall('leve_video_end', null);
-  engine?.ccall('leve_draw_main', null, ['number'], [0]);
+  if (engine) setExportNotation(-2);
   // The view asks for its own first page again.
   if (opened) opened.firstPage = null;
   const waiting = waitingPages;
@@ -744,10 +812,16 @@ async function handle(data: EngineRequest): Promise<void> {
           waitingPages.push(data);
           break;
         }
-        const { result, transfer } = drawPage(data.index, data.main);
+        const { result, transfer } = drawPage(data.index, data.notation);
         reply({ id: data.id, ok: true, result }, transfer);
         break;
       }
+      case 'exportRows':
+        reply({ id: data.id, ok: true, result: { rows: exportRows() } });
+        break;
+      case 'exportBegin':
+        reply({ id: data.id, ok: true, result: { pageCounts: exportBegin(data.notations) } });
+        break;
       case 'partsOpen':
         if (!engine || !opened) throw new Error('no score is open');
         if (engine.ccall('leve_parts_open', 'number', ['string'], [data.excerpts.join(',')]) !== 1) throw new Error('the score has no such part');
@@ -798,8 +872,8 @@ async function handle(data: EngineRequest): Promise<void> {
       case 'write': {
         const { result, transfer } =
           data.format === 'pdf' || data.format === 'svg'
-            ? await drawFiles(data.format, data.name, data.options ?? [])
-            : await write(data.format, data.name, data.options as [number, number] | undefined);
+            ? await drawFiles(data.format, data.name, data.options ?? [], data.notations ?? [data.notation ?? -1], data.title, data.scoreName)
+            : await write(data.format, data.name, data.options as [number, number] | undefined, data.notation ?? -1);
         reply({ id: data.id, ok: true, result }, transfer);
         break;
       }
@@ -816,7 +890,7 @@ async function handle(data: EngineRequest): Promise<void> {
         break;
       case 'exportAudio':
         // Started in turn, answered when the audio engine is done: the page's next requests do not wait for it.
-        void exportAudio(data.format, data.name, data.options, data.silence).then(
+        void exportAudio(data.format, data.name, data.options, data.silence, data.notation ?? -1).then(
           ({ result, transfer }) => reply({ id: data.id, ok: true, result }, transfer),
           (error: unknown) => reply({ id: data.id, ok: false, error: error instanceof Error ? error.message : String(error) }),
         );

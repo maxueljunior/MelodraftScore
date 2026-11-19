@@ -107,6 +107,15 @@ export type WriteFormat = 'mscz' | 'mscx' | 'musicxml' | 'xml' | 'mxl' | 'mid' |
 /** The audio formats of File > Export (item L6c), written by the audio engine's encoders. */
 export type AudioFormat = 'mp3' | 'wav' | 'ogg' | 'flac' | 'aac';
 
+/** One of File > Export's parts (leve_export_rows, item L7b): a part of the score or one not made yet, with what
+ *  leve_export_notation takes (`notation`), whether it is made, and its pages now. The score itself is -1. */
+export interface ExportRow {
+  name: string;
+  notation: number;
+  made: boolean;
+  pages: number;
+}
+
 /** A written file: `path` is its name, or for a folder its path inside the folder's parent ("Song/Song.mscx"). */
 export interface WrittenFile {
   path: string;
@@ -224,8 +233,14 @@ export type EngineRequest =
    *  which the engine reads next to it, as MuseScore's DirReader does (item L6e). */
   /** `parts`: the parts as the page kept them, put back once the score is open (item L7). */
   | { id: number; type: 'open'; name: string; bytes: ArrayBuffer; mixer?: string; folder?: WrittenFile[]; parts?: PartsKept }
-  /** A page of the notation shown, or of the score itself with `main` (File > Export > PNG writes the main score). */
-  | { id: number; type: 'page'; index: number; main?: boolean }
+  /** A page of the notation shown, or of the notation File > Export writes (`notation`: -1 the score itself, or an
+   *  ExportRow's; item L7b). */
+  | { id: number; type: 'page'; index: number; notation?: number }
+  /** File > Export (item L7b): its parts (leve_export_rows). */
+  | { id: number; type: 'exportRows' }
+  /** File > Export (item L7b): the notations about to be written, made ready as ExportProjectScenario::exportScores
+   *  does (a part not made yet is made for the export, a closed one laid out); answers each one's pages. */
+  | { id: number; type: 'exportBegin'; notations: number[] }
   /** File > Parts > Open selected or Open all (leve_parts_open): parts of the score, by their indices. */
   | { id: number; type: 'partsOpen'; excerpts: number[] }
   /** A part's tab closed (leve_part_close). */
@@ -241,8 +256,11 @@ export type EngineRequest =
   /** Writes the open score. `name` is the file's name without the suffix (and the folder's, for "mscx").
    *  `options` are the export dialog's, as leve_export takes them: for MusicXML [export the layout (1 or 0),
    *  breaks (0 all, 1 manual only, 2 none)], for MIDI [expand repeats, export RPNs]; for PDF [transparent background,
-   *  grayscale] and SVG [transparent background], which the worker writes from the pages' draw commands (item L6b). */
-  | { id: number; type: 'write'; format: WriteFormat; name: string; options?: number[] }
+   *  grayscale] and SVG [transparent background], which the worker writes from the pages' draw commands (item L6b).
+   *  `notation`: what is written (item L7b), -1 the score itself (the default) or an ExportRow's; for PDF, several
+   *  in one file (`notations`, UnitType::MULTI_PART). `title`: the PDF's title (projectWorkTitleAndPartName), and
+   *  `scoreName` the SVG's (score->name(): a part's name), when they are not the score's. */
+  | { id: number; type: 'write'; format: WriteFormat; name: string; options?: number[]; notation?: number; notations?: number[]; title?: string; scoreName?: string }
   /** Links the engine to the audio engine (MuseAudio.js in the page's AudioWorklet): `port` is the other end of
    *  the port the worklet got. From then on the worker sends the page a PlayEvent when the playback state changes. */
   | { id: number; type: 'playInit'; port: MessagePort }
@@ -254,11 +272,21 @@ export type EngineRequest =
    *  2 24-bit, 3 32-bit float), bit rate in kbit/s]. The audio must have started (the page's first Play does it).
    *  Meanwhile the worker sends ExportProgressEvents. Does not hold back the requests after it. `silence`: seconds of
    *  silence before and after, which the video export asks for (item L6g). */
-  | { id: number; type: 'exportAudio'; format: AudioFormat; name: string; options: [number, number, number]; silence?: [leading: number, trailing: number] }
+  | {
+      id: number;
+      type: 'exportAudio';
+      format: AudioFormat;
+      name: string;
+      options: [number, number, number];
+      silence?: [leading: number, trailing: number];
+      /** The notation written, whose mute and solo play (item L7b): -1 the score itself (the default), or an ExportRow's. */
+      notation?: number;
+    }
   /** File > Export > MP4 video (item L6g): the open score laid out as the video shows it (VideoWriter::prepareScore),
    *  and what each frame shows (VideoPlan). Until 'videoEnd' the pages are the video's: 'page' requests from the view
    *  wait, and 'videoPage' draws the video's pages. */
-  | { id: number; type: 'videoBegin'; flexible: boolean; width: number; height: number; fps: number; leading: number; trailing: number }
+  /** `notation`: the notation the video is of (item L7b), as for 'exportAudio'. */
+  | { id: number; type: 'videoBegin'; flexible: boolean; width: number; height: number; fps: number; leading: number; trailing: number; notation?: number }
   | { id: number; type: 'videoPage'; index: number }
   | { id: number; type: 'videoEnd' }
   /** Cancel in the audio export's progress: the export ends at once (its late file is dropped). Not queued. */
@@ -287,6 +315,8 @@ export type EngineResult = {
   init: { ready: true; audio: AudioFiles | null; video: string | null };
   open: OpenedScore;
   page: DrawnPage;
+  exportRows: { rows: ExportRow[] };
+  exportBegin: { pageCounts: number[] };
   partsOpen: ShownNotation;
   partClose: ShownNotation;
   view: ShownNotation;

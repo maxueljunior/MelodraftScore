@@ -4,7 +4,7 @@
 // is downloaded, and the page says so. The prototype made the same choice (docs/PARIDADE.md, items 2a, 2c and 2g).
 import { button, makeDialog } from './dialog';
 import { lang, t } from './i18n';
-import { VIDEO_RESOLUTIONS, type AudioFormat, type VideoOptions, type VideoResolution, type WriteFormat, type WrittenFile } from './protocol';
+import { VIDEO_RESOLUTIONS, type AudioFormat, type ExportRow, type VideoOptions, type VideoResolution, type WriteFormat, type WrittenFile } from './protocol';
 import { mscVersionOf } from './scoreVersion';
 
 export { mscVersionOf };
@@ -248,6 +248,9 @@ interface Choices {
   /** MP4 video (VideoExportConfiguration): the resolution, and the view mode (0 "Use page layout", 1 "Reflow to fit
    *  video resolution"). Its sound takes the audio formats' sample rate and bit rate (AacWriter). */
   video: [resolution: VideoResolution, viewMode: number];
+  /** The files the export makes (INotationWriter::UnitType, ExportInfo::unitType): each part to a separate file, or
+   *  all parts combined in one (PDF); a format with a file per page has only that. */
+  unit: 'part' | 'multi';
 }
 /** AudioExportConfiguration's choices: sample rates, MP3 bit rates, and WAV's and FLAC's sample formats. */
 const SAMPLE_RATES = [32000, 44100, 48000];
@@ -279,6 +282,8 @@ function loadChoices(): Choices {
     mnx: [4, 1, 0],
     // videoexportconfiguration.cpp: 1080p, ViewMode::PageFull
     video: ['1080p', 0],
+    // exportdialogmodel.cpp: DEFAULT_EXPORT_UNITTYPE
+    unit: 'part',
   };
   try {
     Object.assign(choices, JSON.parse(localStorage.getItem(STORE) ?? '{}'));
@@ -302,22 +307,61 @@ const LAYOUTS: [string, string, (c: Choices) => boolean, (c: Choices) => void][]
   ['No system or page breaks', 'Sem quebras de sistema e páginas', (c) => c.layout[0] === 0 && c.layout[1] === 2, (c) => (c.layout = [0, 2])],
 ];
 
+/** What one write of the export is of (item L7b): `notation` -1 the score itself, else an ExportRow's; for one PDF of
+ *  several, `notations`. `name` names the files (without the suffix; "-1", "-2"… added for a file per page), `pages`
+ *  is how many the notation has (PNG), `title` the PDF's title and `scoreName` the SVG's. */
+export interface ExportTarget {
+  name: string;
+  notation?: number;
+  notations?: number[];
+  pages?: number;
+  title?: string;
+  scoreName?: string;
+}
+
 export interface ExportHost {
   /** The score the export is for: its name without the suffix. */
   title(): string | null;
-  /** How many pages it has. */
-  pageCount(): number;
-  /** The name of the part shown (item L7), '' for the score: the export still writes the main score. */
-  partShown?(): string;
-  /** Writes it; a format with a file per page gives them in order, named "<title>-1.png" and so on. */
-  write(format: WriteFormat | 'png', options: number[]): Promise<WrittenFile[]>;
+  /** Its work title (File > Project properties), empty when it has none. */
+  workTitle(): string;
+  /** "Select parts to export" (ExportDialogModel::init, item L7b): the score's parts and the ones not made yet, the
+   *  score's own pages, and the notation shown (-1 the score itself, else its row's `notation`). */
+  rows(): Promise<{ rows: ExportRow[]; mainPages: number; current: number }>;
+  /** The parts selected the last time the dialog closed for this score (ExportInfo::notations), by their names ('' is
+   *  the score itself), in the order they were selected; and keeping them. */
+  savedSelection(): string[];
+  keepSelection(names: string[]): void;
+  /** Makes the notations about to be written ready (a part not made yet is made for the export, a closed one laid
+   *  out), and answers each one's pages. */
+  begin(notations: number[]): Promise<number[]>;
+  /** Writes a notation; a format with a file per page gives them in order, named "<name>-1.png" and so on. */
+  write(format: WriteFormat | 'png', options: number[], target: ExportTarget): Promise<WrittenFile[]>;
   /** Writes an audio format: `options` are [sample rate, sample format, bit rate]. The sound gets ready first if it
    *  has not (the first Play does the same). */
-  writeAudio(format: AudioFormat, options: [number, number, number], progress: ExportProgress): Promise<WrittenFile[]>;
+  writeAudio(format: AudioFormat, options: [number, number, number], progress: ExportProgress, target: ExportTarget): Promise<WrittenFile[]>;
   /** Writes the MP4 video, its sound with `audio` [sample rate, bit rate]; null when cancelled or the sound did not
    *  start. */
-  writeVideo(options: VideoOptions, audio: [number, number], progress: ExportProgress): Promise<WrittenFile[] | null>;
+  writeVideo(options: VideoOptions, audio: [number, number], progress: ExportProgress, target: ExportTarget): Promise<WrittenFile[] | null>;
   tell(text: string): void;
+}
+
+/** muse::io::escapeFileName: a part's name in a file's name. */
+export function escapeFileName(name: string): string {
+  const swaps: [string, string][] = [
+    ['\u00e4', 'ae'],
+    ['\u00f6', 'oe'],
+    ['\u00fc', 'ue'],
+    ['\u00df', 'ss'],
+    ['\u00c4', 'Ae'],
+    ['\u00d6', 'Oe'],
+    ['\u00dc', 'Ue'],
+    ['\u266d', 'b'],
+    ['\u266f', '#'],
+  ];
+  // String::simplified, then the spaces and the characters FAT and NTFS refuse
+  let out = name.trim().replace(/\s+/g, ' ').replace(/[ \n]/g, '_');
+  for (const [from, to] of swaps) out = out.split(from).join(to);
+  return out.replace(/[<>:"/\\|?*]/g, '_');
 }
 
 type Answer = 'replace' | 'replaceAll' | 'skip' | 'skipAll';
@@ -350,18 +394,19 @@ function askReplace(name: string): Promise<Answer> {
   });
 }
 
-/** Writes an export's files into a folder, asking before one replaces a file there. Returns how many it wrote. */
-async function writeInto(folder: FileSystemDirectoryHandle, files: WrittenFile[]): Promise<number> {
-  let policy: Answer | null = null;
+/** Writes an export's files into a folder, asking before one replaces a file there (ExportProjectScenario::
+ *  shouldReplaceFile; `policy` keeps "Replace all" and "Skip all" for the export's next files). Returns how many it
+ *  wrote. */
+async function writeInto(folder: FileSystemDirectoryHandle, files: WrittenFile[], policy: { answer: Answer | null } = { answer: null }): Promise<number> {
   let written = 0;
   for (const file of files) {
     const there = await folder.getFileHandle(file.path).then(
       () => true,
       () => false,
     );
-    if (there && policy !== 'replaceAll') {
-      const answer: Answer = policy === 'skipAll' ? 'skip' : await askReplace(file.path);
-      if (answer === 'replaceAll' || answer === 'skipAll') policy = answer;
+    if (there && policy.answer !== 'replaceAll') {
+      const answer: Answer = policy.answer === 'skipAll' ? 'skip' : await askReplace(file.path);
+      if (answer === 'replaceAll' || answer === 'skipAll') policy.answer = answer;
       if (answer === 'skip' || answer === 'skipAll') continue;
     }
     await writeFile(await folder.getFileHandle(file.path, { create: true }), file.bytes);
@@ -434,15 +479,40 @@ function openProgress(title: string): ExportProgress & { close(): void } {
   return progress;
 }
 
+/** The progress of one file of several (ExportProjectScenario::exportScores: the file's own, inside the export's). */
+function partProgress(progress: ExportProgress, at: number, count: number): ExportProgress {
+  return {
+    update: (fraction, text) => progress.update(fraction === null ? (at ? at / count : null) : (at + fraction) / count, text),
+    get cancelled() {
+      return progress.cancelled;
+    },
+    get onCancel() {
+      return progress.onCancel;
+    },
+    set onCancel(run) {
+      progress.onCancel = run;
+    },
+  };
+}
+
+let exportOpening = false;
 /** Opens File > Export for the open score. The keyboard goes back to `opener` when it closes. */
-export function openExport(host: ExportHost, opener: HTMLElement | null): void {
+export async function openExport(host: ExportHost, opener: HTMLElement | null): Promise<void> {
   const title = host.title();
-  if (!title || document.getElementById('export-dlg')) return;
+  if (!title || exportOpening || document.getElementById('export-dlg')) return;
+  exportOpening = true;
+  let found: Awaited<ReturnType<ExportHost['rows']>>;
+  try {
+    found = await host.rows();
+  } finally {
+    exportOpening = false;
+  }
   const choices = loadChoices();
   const dialog = makeDialog('export-dlg', t('exportTitle'));
   dialog.el.classList.add('dlg-export');
 
-  // Select parts to export: the main score; the parts come with item L7b.
+  // Select parts to export (ExportScoresListView.qml, ExportDialogModel): the main score, in bold, and the score's
+  // parts with the ones not made yet, in MuseScore's order (item L7b).
   const parts = document.createElement('section');
   parts.className = 'dlg-sec';
   parts.setAttribute('aria-labelledby', 'export-parts');
@@ -454,6 +524,9 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
   partsHead.append(partsTitle);
   const list = document.createElement('div');
   list.className = 'dlg-list';
+  list.id = 'export-parts-list';
+  list.setAttribute('role', 'group');
+  list.setAttribute('aria-labelledby', 'export-parts');
   const check = (text: string, checked: boolean, off = false) => {
     const label = document.createElement('label');
     label.className = 'dlg-check';
@@ -466,21 +539,20 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
     label.append(input, span);
     return { label, input, span };
   };
-  const main = check(t('mainScore'), true);
-  const others = check(t('partsLabel'), false, true);
-  const notYet = document.createElement('small');
-  notYet.textContent = t('notYet');
-  others.span.append(notYet);
-  others.label.setAttribute('aria-disabled', 'true');
-  list.append(main.label, others.label);
-  // A part is shown: say that what is written is the main score (the desktop would select the part shown).
-  const shownPart = host.partShown?.() ?? '';
-  if (shownPart) {
-    const note = document.createElement('p');
-    note.className = 'dlg-text';
-    note.textContent = t('exportMainNotPart', shownPart);
-    list.append(note);
-  }
+  const entries = [
+    { notation: -1, name: '', made: true, pages: found.mainPages, box: check(t('mainScore'), false) },
+    ...found.rows.map((row) => ({ ...row, box: check(row.name, false) })),
+  ];
+  entries[0].box.label.classList.add('dlg-main');
+  list.append(...entries.map((entry) => entry.box.label));
+  /** The parts selected, in the order they were (QItemSelectionModel::selectedIndexes: the order of a PDF of several). */
+  let order: number[] = [];
+  const entryOf = (notation: number) => entries.find((entry) => entry.notation === notation)!;
+  const setSelected = (notation: number, on: boolean) => {
+    if (on && !order.includes(notation)) order.push(notation);
+    if (!on) order = order.filter((n) => n !== notation);
+    entryOf(notation).box.input.checked = on;
+  };
   const all = button(t('selectAll'), 'b link');
   const none = button(t('clearSelection'), 'b link');
   const selectRow = document.createElement('div');
@@ -714,7 +786,30 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
   const mnxOpts = document.createElement('div');
   mnxOpts.className = 'dlg-opts';
   mnxOpts.append(field(t('jsonIndent'), indentBox), beams.label, rests.label);
-  set.append(setTitle, formatRow, subtypeRow, musicXml, midi, images, audioOpts, videoOpts, meiOpts, mnxOpts, lrcOpts);
+  // "Each part to a separate file" or "All parts combined in one file" (ExportOptionsView.qml), after the format's
+  // options, where its writer has both (PDF: PdfWriter::supportedUnitTypes).
+  type Unit = 'page' | 'part' | 'multi';
+  const unitsOf = (format: Format): Unit[] => (format.perPage ? ['page'] : format.settings === 'pdf' ? ['part', 'multi'] : ['part']);
+  let unit: Unit = 'part';
+  const unitOpts = document.createElement('div');
+  unitOpts.className = 'dlg-opts dlg-units';
+  const unitRadios = (['part', 'multi'] as const).map((value) => {
+    const label = document.createElement('label');
+    label.className = 'dlg-check';
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'export-unit';
+    input.value = value;
+    input.addEventListener('change', () => {
+      if (input.checked) unit = value;
+    });
+    const span = document.createElement('span');
+    span.textContent = t(value === 'part' ? 'unitPerPart' : 'unitMultiPart');
+    label.append(input, span);
+    unitOpts.append(label);
+    return { value, input };
+  });
+  set.append(setTitle, formatRow, subtypeRow, musicXml, midi, images, audioOpts, videoOpts, meiOpts, mnxOpts, lrcOpts, unitOpts);
 
   const body = document.createElement('div');
   body.className = 'dlg-cols';
@@ -729,12 +824,15 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
   go.id = 'export-go';
   dialog.foot.append(where, dialog.cancel, go);
 
-  const chosen = (): Format => {
-    const format = FORMATS.find((f) => f.id === formatBox.value)!;
-    return format.subtypes?.find((s) => s.id === subtypeBox.value) ?? format;
-  };
+  const chosenOf = (format: Format): Format => format.subtypes?.find((s) => s.id === subtypeBox.value) ?? format.subtypes?.[0] ?? format;
+  const chosen = (): Format => chosenOf(FORMATS.find((f) => f.id === formatBox.value)!);
   const show = () => {
     const format = FORMATS.find((f) => f.id === formatBox.value)!;
+    // ExportDialogModel::setExportType: a writer without the files chosen takes its first kind
+    const units = unitsOf(chosenOf(format));
+    if (!units.includes(unit)) unit = units[0];
+    unitOpts.hidden = units.length < 2;
+    for (const radio of unitRadios) radio.input.checked = radio.value === unit;
     subtypeBox.replaceChildren(...(format.subtypes ?? []).map((s) => new Option(nameOf(s), s.id)));
     subtypeRow.hidden = !format.subtypes;
     if (format.subtypes) subtypeBox.value = format.subtypes.some((s) => s.id === choices.subtype) ? choices.subtype : format.subtypes[0].id;
@@ -784,9 +882,16 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
     mnxOpts.hidden = format.settings !== 'mnx';
     lrcOpts.hidden = format.settings !== 'lrc';
     for (const radio of radios) radio.input.checked = radio.isOn(choices);
-    const off = !main.input.checked || !chosen().write;
-    go.disabled = off;
+    go.disabled = !order.length || !chosen().write;
   };
+  // The notation shown comes selected, then the ones selected the last time (selectCurrentNotation,
+  // selectSavedNotations); the files as the last time, if this format has them (setUnitType).
+  setSelected(found.current, true);
+  for (const name of host.savedSelection()) {
+    const entry = entries.find((e) => (e.notation === -1 ? '' : e.name) === name);
+    if (entry) setSelected(entry.notation, true);
+  }
+  unit = choices.unit;
   formatBox.value = FORMATS.some((f) => f.id === choices.format && (f.write || f.subtypes)) ? choices.format : 'pdf';
   formatBox.addEventListener('change', () => {
     choices.format = formatBox.value;
@@ -798,84 +903,79 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
     saveChoices(choices);
     show();
   });
-  main.input.addEventListener('change', show);
+  for (const entry of entries) {
+    entry.box.input.addEventListener('change', () => {
+      setSelected(entry.notation, entry.box.input.checked);
+      show();
+    });
+  }
   all.addEventListener('click', () => {
-    main.input.checked = true;
+    for (const entry of entries) setSelected(entry.notation, true);
     show();
   });
   none.addEventListener('click', () => {
-    main.input.checked = false;
+    for (const entry of entries) setSelected(entry.notation, false);
     show();
   });
   show();
 
-  /** An audio format (ExportProjectScenario::exportScores): the Export dialog goes first, as the desktop hides it,
-   *  then "Exporting audio…" shows with its bar and Cancel until the audio engine has written the file. */
-  const exportAudio = async (format: AudioFormat, picked: Picked, name: string, mime: string) => {
-    const [rate, bitRate, wav, flac] = choices.audio;
-    const options: [number, number, number] =
-      format === 'wav' ? [rate, wav, 0] : format === 'flac' ? [rate, flac, 0] : format === 'ogg' ? [rate, 0, 128] : [rate, 0, bitRate];
-    dialog.el.close();
-    const progress = openProgress(t('exportingAudio'));
-    progress.update(null, t('audioPreparing'));
-    try {
-      const files = await host.writeAudio(format, options, progress);
-      // Cancelled, or the sound did not start (the page said why).
-      if (progress.cancelled || !files.length) throw new Error('cancelled');
-      progress.close();
-      if (picked === 'download') {
-        download(files[0].path, files[0].bytes, mime);
-        host.tell(t('downloaded', files[0].path));
-      } else if (picked !== 'cancel') {
-        await writeFile(picked.handle, files[0].bytes);
-        host.tell(t('exported', picked.handle.name));
-      }
-    } catch (error) {
-      progress.close();
-      // On Cancel the desktop removes the file it had started; here the empty one the save dialog made goes.
-      if (picked !== 'download' && picked !== 'cancel') await (picked.handle as unknown as { remove?(): Promise<void> }).remove?.().catch(() => {});
-      if (!progress.cancelled && !(error instanceof Error && error.message === 'cancelled')) host.tell(t('exportFailed', name, error instanceof Error ? error.message : String(error)));
-    }
-  };
-
-  /** The MP4 video (VideoWriter, through ExportProjectScenario as the audio formats on the web): the Export dialog goes
-   *  first, then "Exporting…" with its bar and Cancel until the video is written. */
-  const exportVideo = async (picked: Picked, name: string, mime: string) => {
-    const [rate, bitRate] = choices.audio;
-    dialog.el.close();
-    const progress = openProgress(t('exporting'));
-    progress.update(null, t('audioPreparing'));
-    try {
-      const files = await host.writeVideo({ resolution: choices.video[0], flexible: choices.video[1] === 1 }, [rate, bitRate], progress);
-      if (progress.cancelled || !files?.length) throw new Error('cancelled');
-      progress.close();
-      if (picked === 'download') {
-        download(files[0].path, files[0].bytes, mime);
-        host.tell(t('downloaded', files[0].path));
-      } else if (picked !== 'cancel') {
-        await writeFile(picked.handle, files[0].bytes);
-        host.tell(t('exported', picked.handle.name));
-      }
-    } catch (error) {
-      progress.close();
-      if (picked !== 'download' && picked !== 'cancel') await (picked.handle as unknown as { remove?(): Promise<void> }).remove?.().catch(() => {});
-      if (!progress.cancelled && !(error instanceof Error && error.message === 'cancelled')) host.tell(t('exportFailed', name, error instanceof Error ? error.message : String(error)));
-    }
+  /** Where the files go: the file chosen in the save dialog, a folder (several files), or the downloads. */
+  const sinkOf = (picked: Picked | { folder: FileSystemDirectoryHandle }, mime: string) => {
+    const policy = { answer: null as Answer | null };
+    let count = 0;
+    let last = '';
+    return {
+      async write(files: WrittenFile[]) {
+        if (picked === 'cancel') return;
+        if (picked === 'download') {
+          for (const file of files) download(file.path, file.bytes, mime);
+          count += files.length;
+          last = files[files.length - 1]?.path ?? last;
+        } else if ('folder' in picked) {
+          count += await writeInto(picked.folder, files, policy);
+        } else {
+          await writeFile(picked.handle, files[0].bytes);
+          count = 1;
+        }
+      },
+      /** What the status bar says once done. */
+      done(): string {
+        if (picked === 'download') return count > 1 ? t('downloadedFiles', count) : t('downloaded', last);
+        if (picked !== 'cancel' && 'folder' in picked) return t('exportedFiles', count, picked.folder.name);
+        return picked !== 'cancel' ? t('exported', picked.handle.name) : '';
+      },
+    };
   };
 
   let busy = false;
   go.addEventListener('click', async () => {
     const format = chosen();
-    if (busy || !format.write || !format.files) return;
+    if (busy || !format.write || !format.files || !order.length) return;
+    const write = format.write;
     const suffix = format.id;
-    const pages = format.perPage ? host.pageCount() : 1;
-    // A file per page: the desktop asks one name and adds "-1", "-2"…, and a single page is "-1" already
-    // (ExportProjectScenario::askExportPath). Here several go into a folder the user picks.
-    const name = format.perPage ? `${title}-1.${suffix}` : `${title}.${suffix}`;
+    // ExportDialogModel::exportScores and ExportProjectScenario (item L7b): the parts in the order they were selected.
+    const selected = order.slice();
+    const one = selected.length === 1;
+    const isMain = (notation: number) => notation === -1;
+    const pagesOf = (notation: number) => (entryOf(notation).made ? entryOf(notation).pages : -1);
+    // guessIsCreatingOnlyOneFile: then the save dialog names the file; else the files go into a folder the user picks.
+    const single = unit === 'multi' || (unit === 'part' && one) || (unit === 'page' && one && pagesOf(selected[0]) === 1);
+    // askExportPath's suggestion: the score's name, "-Score_and_Parts" or "-Parts" for one PDF of several, the part's
+    // name for one part, and "-1" for a file per page that makes one file.
+    let addition = '';
+    if (unit === 'multi' && !one) addition = `-${t(selected.includes(-1) ? 'scoreAndPartsFile' : 'partsFile')}`;
+    else if (one && !isMain(selected[0])) addition = `-${escapeFileName(entryOf(selected[0]).name)}`;
+    const base = `${title}${addition}`;
+    const name = `${base}${unit === 'page' && single ? '-1' : ''}.${suffix}`;
+    // completeExportPath, without the page and the suffix: a part of several adds its name
+    const baseOf = (notation: number) => (isMain(notation) || one ? base : `${base}-${escapeFileName(entryOf(notation).name)}`);
+    // Notation::projectWorkTitle, and projectWorkTitleAndPartName for a part (the PDF's title)
+    const workTitle = host.workTitle() || title;
+    const titleOf = (notation: number) => (isMain(notation) ? workTitle : `${workTitle} - ${entryOf(notation).name}`);
     const [en, pt, mime] = format.files;
     // The save dialog first, while the click still counts: the browser opens it only right after one.
     let picked: Picked | { folder: FileSystemDirectoryHandle };
-    if (pages > 1 && canPickFolder()) {
+    if (!single && canPickFolder()) {
       try {
         picked = { folder: await pickers.showDirectoryPicker!({ id: 'notavia-export', mode: 'readwrite' }) };
       } catch (error) {
@@ -883,17 +983,52 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
         picked = 'download';
       }
     } else {
-      picked = pages > 1 ? 'download' : await pickFile(name, [{ description: lang === 'pt' ? pt : en, mime, suffix }], 'notavia-export');
+      picked = !single ? 'download' : await pickFile(name, [{ description: lang === 'pt' ? pt : en, mime, suffix }], 'notavia-export');
     }
     if (picked === 'cancel') return; // as in the desktop app, the Export dialog stays open
-    if (isAudio(format.write)) {
-      await exportAudio(format.write, picked as Picked, name, mime);
+    const sink = sinkOf(picked, mime);
+    /** On Cancel or an error the desktop removes the file it had started; here the empty one the save dialog made. */
+    const dropPicked = async () => {
+      if (picked !== 'download' && !('folder' in picked)) {
+        await (picked.handle as unknown as { remove?(): Promise<void> }).remove?.().catch(() => {});
+      }
+    };
+
+    // The audio formats and the video (AbstractAudioWriter, VideoWriter): the Export dialog goes first, as the desktop
+    // hides it, then "Exporting audio…" or "Exporting…" with its bar and Cancel, a file per part in turn.
+    if (isAudio(write) || write === 'mp4') {
+      dialog.el.close();
+      const progress = openProgress(t(isAudio(write) ? 'exportingAudio' : 'exporting'));
+      progress.update(null, t('audioPreparing'));
+      try {
+        await host.begin(selected);
+        for (const [at, notation] of selected.entries()) {
+          const part = partProgress(progress, at, selected.length);
+          const target: ExportTarget = { name: baseOf(notation), notation };
+          let files: WrittenFile[] | null;
+          if (isAudio(write)) {
+            const [rate, bitRate, wav, flac] = choices.audio;
+            const options: [number, number, number] =
+              write === 'wav' ? [rate, wav, 0] : write === 'flac' ? [rate, flac, 0] : write === 'ogg' ? [rate, 0, 128] : [rate, 0, bitRate];
+            files = await host.writeAudio(write, options, part, target);
+          } else {
+            const [rate, bitRate] = choices.audio;
+            files = await host.writeVideo({ resolution: choices.video[0], flexible: choices.video[1] === 1 }, [rate, bitRate], part, target);
+          }
+          // Cancelled, or the sound did not start (the page said why).
+          if (progress.cancelled || !files?.length) throw new Error('cancelled');
+          await sink.write(files);
+        }
+        progress.close();
+        host.tell(sink.done());
+      } catch (error) {
+        progress.close();
+        await dropPicked();
+        if (!progress.cancelled && !(error instanceof Error && error.message === 'cancelled')) host.tell(t('exportFailed', name, error instanceof Error ? error.message : String(error)));
+      }
       return;
     }
-    if (format.write === 'mp4') {
-      await exportVideo(picked as Picked, name, mime);
-      return;
-    }
+
     busy = true;
     go.setAttribute('aria-busy', 'true');
     go.textContent = t('exporting');
@@ -907,25 +1042,27 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
             : format.settings === 'mnx'
               ? [choices.mnx[0], choices.mnx[1] | (choices.mnx[2] << 1)]
               : format.settings === 'midi'
-          ? [...choices.midi]
-          : format.settings === 'pdf' || format.settings === 'png'
-            ? [...choices[format.settings]]
-            : format.settings === 'svg'
-              ? [...choices.svg]
-              : format.write === 'brf'
-                ? [0, 0]
-                : [...choices.layout];
-      const files = await host.write(format.write as WriteFormat | 'png', options);
-      if (picked === 'download') {
-        for (const file of files) download(file.path, file.bytes, mime);
-        host.tell(files.length > 1 ? t('downloadedFiles', files.length) : t('downloaded', files[0].path));
-      } else if ('folder' in picked) {
-        const written = await writeInto(picked.folder, files);
-        host.tell(t('exportedFiles', written, picked.folder.name));
+                ? [...choices.midi]
+                : format.settings === 'pdf' || format.settings === 'png'
+                  ? [...choices[format.settings]]
+                  : format.settings === 'svg'
+                    ? [...choices.svg]
+                    : write === 'brf'
+                      ? [0, 0]
+                      : [...choices.layout];
+      const pageCounts = await host.begin(selected);
+      if (unit === 'multi') {
+        // PdfWriter::writeList: the parts one after the other in one file, titled as the first one's project
+        await sink.write(await host.write('pdf', options, { name: base, notations: selected, title: workTitle }));
       } else {
-        await writeFile(picked.handle, files[0].bytes);
-        host.tell(t('exported', picked.handle.name));
+        for (const [at, notation] of selected.entries()) {
+          const target: ExportTarget = { name: baseOf(notation), notation, pages: pageCounts[at], title: titleOf(notation) };
+          // SvgWriter titles each page with score->name(): a part's name
+          if (!isMain(notation)) target.scoreName = entryOf(notation).name;
+          await sink.write(await host.write(write as WriteFormat | 'png', options, target));
+        }
       }
+      host.tell(sink.done());
       dialog.el.close();
     } catch (error) {
       host.tell(t('exportFailed', name, error instanceof Error ? error.message : String(error)));
@@ -937,6 +1074,10 @@ export function openExport(host: ExportHost, opener: HTMLElement | null): void {
   });
 
   dialog.el.addEventListener('close', () => {
+    // ExportDialogModel::updateExportInfo: the parts selected and the files, for the next time
+    host.keepSelection(order.map((notation) => (notation === -1 ? '' : entryOf(notation).name)));
+    choices.unit = unit === 'multi' ? 'multi' : 'part';
+    saveChoices(choices);
     dialog.el.remove();
     opener?.focus({ preventScroll: true });
   });

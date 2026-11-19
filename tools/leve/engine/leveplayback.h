@@ -57,7 +57,9 @@ void playbackSetNotation(const void* part, const mu::engraving::Score* view);
 //! export's id, or 0 when it cannot start (the audio engine not linked, another export running, a format that is not
 //! valid); when the audio engine has not said yet that it started, the export waits for it. The
 //! page hears of it through Module.onExportProgress(current, total, stage) and Module.onExportDone(id, ok, message).
-int playbackExportAudio(mu::engraving::MasterScore* score, const std::string& path, int type, int sampleRate, int sampleFormat,
+//! `part` is the notation written (item L7b): a part's key in playbackAudioSettings, whose mute and solo play, or
+//! nullptr for the score itself.
+int playbackExportAudio(mu::engraving::MasterScore* score, const void* part, const std::string& path, int type, int sampleRate, int sampleFormat,
                         int bitRate, int block = 0, double leadingSilenceSec = 0, double trailingSilenceSec = 0);
 
 //! File > Export > MP4 video (item L6g), VideoWriter: the score laid out as the video shows it (prepareScore: page
@@ -66,8 +68,9 @@ int playbackExportAudio(mu::engraving::MasterScore* score, const std::string& pa
 //! "totalPlayTime", "leadingFrames", "scoreFrames", "trailingFrames", "frames": [[page, x, y, w, h], ...]}, one item
 //! per frame of the score (the playback cursor's rectangle inside the page, empty when it has no place). The
 //! score's units are 1/1200 inch. The score stays so (its pages are the video's) until videoEnd. Empty when the
-//! score has no pages or a video is already being made.
-std::string videoBegin(mu::engraving::MasterScore* score, bool flexible, int width, int height, int fps, double leadingSec,
+//! score has no pages or a video is already being made. `score` is the notation written: the score itself or one of
+//! its parts' (item L7b).
+std::string videoBegin(mu::engraving::Score* score, bool flexible, int width, int height, int fps, double leadingSec,
                        double trailingSec);
 //! The score as it was before videoBegin (restoreScore).
 void videoEnd();

@@ -93,8 +93,12 @@ static MasterScore* s_score = nullptr;
 //! The notation shown (item L7): one of the open score's parts (an excerpt), or null for the score itself. The pages
 //! (leve_page_count, leve_page_json, leve_page_svg_json) are its, as the desktop draws the current notation.
 static Excerpt* s_viewPart = nullptr;
-//! While on, the pages are the score's whatever is shown (File > Export writes the main score, item L7b).
-static bool s_drawMain = false;
+//! The notation File > Export writes (item L7b, ExportProjectScenario::exportScores): the score itself or one of its
+//! parts (made, or not made yet), chosen by leve_export_notation; null while none is. Meanwhile its are the pages, what
+//! the writers write, the mute and solo of an audio export and the video's score.
+static Score* s_exportScore = nullptr;
+//! Its part (the key of its mute and solo), null for the score itself.
+static const Excerpt* s_exportPart = nullptr;
 //! Each part's folder in the file it was opened from (Excerpts/<name>/), which a save renames, for its view settings.
 static std::map<const Excerpt*, String> s_partFolders;
 //! The score's parts as the desktop's MasterNotation holds them (its m_excerpts, item L7a): the order of the tabs and
@@ -144,39 +148,40 @@ static void initReaders()
 }
 
 //! The writers of the formats leve_export writes besides MuseScore's own, as each module registers them in the
-//! desktop app. Each takes the open score, the export dialog's two options (leve_export) and where to write.
+//! desktop app. Each takes the score to write (the notation's, INotationWriter::write: the score itself or a part's,
+//! item L7b), the export dialog's two options (leve_export) and where to write.
 //! leve_export calls them only through s_writers, never directly, so each stays a function of its own in the
 //! engine's .wasm, which goes with its format's part when the engine is split (tools/leve/split-engine.mjs,
 //! item L4d): nothing of a writer gets inlined into leve_export, which saving a .mscz runs.
-using Writer = bool (*)(const std::string& format, io::IODevice* out, int option, int option2);
+using Writer = bool (*)(Score* score, const std::string& format, io::IODevice* out, int option, int option2);
 static std::map<std::string, Writer> s_writers;
 
 namespace leve {
 //! MusicXML ("musicxml" or "xml", and "mxl" compressed). The options are the export dialog's "Layout" choice as the
 //! desktop stores it: export the layout (1 or 0), and which breaks (0 all, 1 manually added only, 2 none) when the
 //! layout is not exported.
-static bool writeMusicXml(const std::string& format, io::IODevice* out, int option, int option2)
+static bool writeMusicXml(Score* score, const std::string& format, io::IODevice* out, int option, int option2)
 {
     using Breaks = mu::iex::musicxml::IMusicXmlConfiguration::MusicXmlExportBreaksType;
     s_musicXmlConfiguration->setExportLayout(option != 0);
     s_musicXmlConfiguration->setExportBreaksType(option2 == 1 ? Breaks::Manual : option2 == 2 ? Breaks::No : Breaks::All);
-    return format == "mxl" ? mu::iex::musicxml::saveMxl(s_score, out) : mu::iex::musicxml::saveXml(s_score, out);
+    return format == "mxl" ? mu::iex::musicxml::saveMxl(score, out) : mu::iex::musicxml::saveXml(score, out);
 }
 
 //! MIDI: "Expand repeats" and "Export RPNs" (1 or 0). As NotationMidiWriter::write: the score's synthesizer state,
 //! which says which controller dynamics use.
-static bool writeMidi(const std::string&, io::IODevice* out, int option, int option2)
+static bool writeMidi(Score* score, const std::string&, io::IODevice* out, int option, int option2)
 {
-    mu::iex::midi::ExportMidi exportMidi(s_score);
-    return exportMidi.write(out, option != 0, option2 != 0, s_score->synthesizerState());
+    mu::iex::midi::ExportMidi exportMidi(score);
+    return exportMidi.write(out, option != 0, option2 != 0, score->synthesizerState());
 }
 
 //! MEI (MeiWriter::write): "Include page and system breaks" and "Use MuseScore element IDs" (1 or 0).
-static bool writeMei(const std::string&, io::IODevice* out, int option, int option2)
+static bool writeMei(Score* score, const std::string&, io::IODevice* out, int option, int option2)
 {
     s_meiConfiguration->setMeiExportLayout(option != 0);
     s_meiConfiguration->setMeiUseMuseScoreIds(option2 != 0);
-    mu::iex::mei::MeiExporter exporter(s_score);
+    mu::iex::mei::MeiExporter exporter(score);
     std::string mei;
     if (!exporter.write(mei)) {
         return false;
@@ -189,9 +194,9 @@ static bool writeMei(const std::string&, io::IODevice* out, int option, int opti
 //! second option) and "Export rest positions" (bit 1). The engine is built without C++ exceptions: where the
 //! desktop's writer catches one and reports the export as failed, the engine stops (mnxdom throws only on a broken
 //! document).
-static bool writeMnx(const std::string&, io::IODevice* out, int option, int option2)
+static bool writeMnx(Score* score, const std::string&, io::IODevice* out, int option, int option2)
 {
-    mu::iex::mnxio::MnxExporter exporter(s_score, (option2 & 1) != 0, (option2 & 2) != 0);
+    mu::iex::mnxio::MnxExporter exporter(score, (option2 & 1) != 0, (option2 & 2) != 0);
     if (!exporter.exportMnx()) {
         return false;
     }
@@ -201,16 +206,16 @@ static bool writeMnx(const std::string&, io::IODevice* out, int option, int opti
 }
 
 //! The lyrics with their times (LRCWriter::write): "LRC enhanced format" (1 or 0).
-static bool writeLrc(const std::string&, io::IODevice* out, int option, int)
+static bool writeLrc(Score* score, const std::string&, io::IODevice* out, int option, int)
 {
-    return bool(mu::iex::lrcexport::LRCWriter().doWrite(s_score, out, option != 0));
+    return bool(mu::iex::lrcexport::LRCWriter().doWrite(score, out, option != 0));
 }
 
 //! Braille, as .brf (BrailleWriter::write). The export uses neither liblouis nor its tables: in MuseScore 4.7.6
 //! only the Braille panel translates text with them (the lyrics' line that Braille::write keeps is never filled).
-static bool writeBraille(const std::string&, io::IODevice* out, int, int)
+static bool writeBraille(Score* score, const std::string&, io::IODevice* out, int, int)
 {
-    return mu::engraving::Braille(s_score).write(*out);
+    return mu::engraving::Braille(score).write(*out);
 }
 }
 
@@ -323,13 +328,22 @@ static void readPartsSoloMute(const MasterScore* master, const MscReader* reader
     }
 }
 
-//! The score whose pages are drawn: the notation shown, or the score itself while s_drawMain is on.
+//! The score whose pages are drawn: the notation File > Export writes while one is chosen, else the notation shown.
 static Score* drawnScore()
 {
     if (!s_score) {
         return nullptr;
     }
-    return !s_drawMain && s_viewPart && s_viewPart->excerptScore() ? s_viewPart->excerptScore() : s_score;
+    if (s_exportScore) {
+        return s_exportScore;
+    }
+    return s_viewPart && s_viewPart->excerptScore() ? s_viewPart->excerptScore() : s_score;
+}
+
+//! The score the writers write: the notation chosen for File > Export, else the score itself.
+static Score* exportedScore()
+{
+    return s_exportScore ? s_exportScore : s_score;
 }
 
 static char* copyText(const std::string& text)
@@ -364,6 +378,8 @@ static void dropParts()
 {
     for (Excerpt* excerpt : s_potential) {
         if (!s_score || !muse::contains(s_score->excerpts(), excerpt)) {
+            //! the mute and solo an export gave it (item L7b) go with it
+            leve::playbackAudioSettings().removePart(excerpt);
             delete excerpt;
         }
     }
@@ -399,18 +415,14 @@ static void updatePotential()
     s_potential = std::move(potential);
 }
 
-//! PartListModel::load: the score's parts and the ones not made yet, sorted by MasterNotation::sortExcerpts.
-static void loadRows()
+//! MasterNotation::sortExcerpts
+static void sortRows(std::vector<Excerpt*>& rows)
 {
-    updatePotential();
-    s_rows = s_notation;
-    s_rows.insert(s_rows.end(), s_potential.begin(), s_potential.end());
-
     std::vector<ID> partIdList;
     for (const Part* part : s_score->parts()) {
         partIdList.push_back(part->id());
     }
-    std::sort(s_rows.begin(), s_rows.end(), [&partIdList](const Excerpt* f, const Excerpt* s) {
+    std::sort(rows.begin(), rows.end(), [&partIdList](const Excerpt* f, const Excerpt* s) {
         //! NOTE: excertps created by users are always at the end of the list in alphabetical order
         if (f->custom() && !s->custom()) {
             return false;
@@ -422,6 +434,15 @@ static void loadRows()
         //! NOTE: sort standard excerpts in the order of their initial parts in the main score
         return muse::indexOf(partIdList, f->initialPartId()) < muse::indexOf(partIdList, s->initialPartId());
     });
+}
+
+//! PartListModel::load: the score's parts and the ones not made yet, sorted by MasterNotation::sortExcerpts.
+static void loadRows()
+{
+    updatePotential();
+    s_rows = s_notation;
+    s_rows.insert(s_rows.end(), s_potential.begin(), s_potential.end());
+    sortRows(s_rows);
 }
 
 //! After a score is read: its parts, in its order, and the dialog's rows.
@@ -656,7 +677,8 @@ int leve_open(const char* path)
     s_project = nullptr;
     s_openedFile = io::path_t();
     s_viewPart = nullptr;
-    s_drawMain = false;
+    s_exportScore = nullptr;
+    s_exportPart = nullptr;
     s_partFolders.clear();
     //! A score imported from another format has no mixer: the desktop's defaults (ProjectAudioSettings::makeDefault).
     leve::playbackSetAudioSettings(ByteArray(), nullptr);
@@ -897,8 +919,8 @@ char* leve_wanted_files(const char* path)
     return out;
 }
 
-//! The pages of the notation shown (the score's, or a part's: leve_view), or of the score itself while
-//! leve_draw_main is on.
+//! The pages of the notation shown (the score's, or a part's: leve_view), or of the notation chosen for File > Export
+//! (leve_export_notation).
 int leve_page_count()
 {
     const Score* score = drawnScore();
@@ -1395,10 +1417,75 @@ int leve_part_close(int excerpt)
     return 1;
 }
 
-//! While on (1), the pages are the score's own, whichever notation is shown: File > Export draws the main score.
-void leve_draw_main(int on)
+//! The notations of File > Export's "Select parts to export" (ExportDialogModel::init), as JSON: [{"name", "notation",
+//! "made", "pages"}] for the score's parts and the ones not made yet, sorted by MasterNotation::sortExcerpts (the
+//! score itself, first in the dialog, is not in it). "notation" is what leve_export_notation takes: the part's index in
+//! leve_parts' "excerpts", or, for one not made yet, the number of those plus its index among them; "made": not one of
+//! those; "pages": its pages as they are now (ExportProjectScenario::guessIsCreatingOnlyOneFile counts them before the
+//! export lays a closed part out). The caller frees the result with leve_free.
+char* leve_export_rows()
 {
-    s_drawMain = on != 0;
+    if (!s_score) {
+        return copyText("[]");
+    }
+    updatePotential();
+    std::vector<Excerpt*> rows = s_notation;
+    rows.insert(rows.end(), s_potential.begin(), s_potential.end());
+    sortRows(rows);
+    std::string json = "[";
+    for (size_t i = 0; i < rows.size(); ++i) {
+        const auto made = std::find(s_notation.begin(), s_notation.end(), rows[i]);
+        const size_t notation = made != s_notation.end() ? static_cast<size_t>(made - s_notation.begin())
+                                : s_notation.size() + muse::indexOf(s_potential, rows[i]);
+        const Score* score = rows[i]->excerptScore();
+        json += std::string(i ? ", " : "") + "{\"name\": " + jsonText(rows[i]->name()) + ", \"notation\": "
+                + std::to_string(notation) + ", \"made\": " + (made != s_notation.end() ? "true" : "false")
+                + ", \"pages\": " + std::to_string(score ? score->npages() : 0) + "}";
+    }
+    return copyText(json + "]");
+}
+
+//! The notation File > Export writes from now on (item L7b): -1 the score itself, a "notation" of leve_export_rows, or
+//! -2 none (the pages are the notation shown's again, and the writers write the score). With prepare (1), as
+//! ExportProjectScenario::exportScores does before writing: a part not made yet is made for the export only
+//! (MasterNotation::initExcerpts: MasterScore::initExcerpt, not added to the score, with its mute and solo,
+//! initNotationSoloMuteState), and a closed one, never laid out, is laid out. Returns 1, or 0 for no such notation.
+int leve_export_notation(int notation, int prepare)
+{
+    s_exportScore = nullptr;
+    s_exportPart = nullptr;
+    if (notation == -2) {
+        return 1;
+    }
+    if (!s_score || notation < -1) {
+        return 0;
+    }
+    if (notation == -1) {
+        s_exportScore = s_score;
+        return 1;
+    }
+    const size_t index = static_cast<size_t>(notation);
+    const bool made = index < s_notation.size();
+    if (!made && index - s_notation.size() >= s_potential.size()) {
+        return 0;
+    }
+    Excerpt* excerpt = made ? s_notation[index] : s_potential[index - s_notation.size()];
+    if (prepare) {
+        if (!made) {
+            s_score->initExcerpt(excerpt);
+            initPartSoloMute(s_score, excerpt);
+        }
+        //! "Scores that are closed may have never been laid out, so we lay them out now"
+        if (excerpt->excerptScore() && !excerpt->excerptScore()->autoLayoutEnabled()) {
+            excerpt->excerptScore()->doLayout();
+        }
+    }
+    if (!excerpt->excerptScore()) {
+        return 0;
+    }
+    s_exportScore = excerpt->excerptScore();
+    s_exportPart = excerpt;
+    return 1;
 }
 
 //! A part's own mute and solo as its file would be saved (Excerpts/<name>/audiosettings.json), for the page to keep
@@ -1560,7 +1647,7 @@ int leve_export(const char* path, const char* format, int option, int option2)
     ByteArray data;
     io::Buffer buffer(&data);
     buffer.open(io::IODevice::WriteOnly);
-    const bool ok = writer->second(kind, &buffer, option, option2);
+    const bool ok = writer->second(exportedScore(), kind, &buffer, option, option2);
     buffer.close();
     return ok && writeFile(path, data) ? 1 : 0;
 }
@@ -1635,7 +1722,9 @@ void leve_play_command(const char* command, double value)
 int leve_play_export(const char* path, int type, int sampleRate, int sampleFormat, int bitRate, int block, double leadingSec,
                      double trailingSec)
 {
-    const int id = leve::playbackExportAudio(s_score, path, type, sampleRate, sampleFormat, bitRate, block, leadingSec, trailingSec);
+    //! AbstractAudioWriter::doWriteAndWait: the notation written plays, with its mute and solo (item L7b)
+    const int id = leve::playbackExportAudio(s_score, s_exportScore ? s_exportPart : nullptr, path, type, sampleRate,
+                                             sampleFormat, bitRate, block, leadingSec, trailingSec);
     leve::playbackPump();
     return id;
 }
@@ -1645,7 +1734,7 @@ int leve_play_export(const char* path, int type, int sampleRate, int sampleForma
 //! result with leve_free.
 char* leve_video_begin(int flexible, int width, int height, int fps, double leadingSec, double trailingSec)
 {
-    const std::string json = leve::videoBegin(s_score, flexible != 0, width, height, fps, leadingSec, trailingSec);
+    const std::string json = leve::videoBegin(exportedScore(), flexible != 0, width, height, fps, leadingSec, trailingSec);
     return json.empty() ? nullptr : copyString(json);
 }
 

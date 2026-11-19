@@ -1157,6 +1157,16 @@ body.mnemonics .menubar u {
 .dlg-check:has(.dlg-hint) input {
   margin-top: 1px;
 }
+/* File > Export's parts (item L7b): the main score first, in bold, as ExportScoresListView */
+.dlg-check.dlg-main span {
+  font-weight: 700;
+}
+/* Each part to a separate file, or all in one: after the format's options, set apart by a hairline */
+.dlg-units {
+  margin-top: 14px;
+  padding-top: 6px;
+  border-top: 1px solid var(--rule);
+}
 .dlg-row {
   display: flex;
   gap: 4px;

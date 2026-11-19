@@ -24,6 +24,8 @@ export interface PageExportOptions {
   name: string;
   /** The PDF's title (PdfWriter: projectWorkTitleAndPartName, the work title, else the score's name). */
   title?: string;
+  /** The SVG's titles when they are not `name`: a part's name (score->name(), item L7b). */
+  scoreName?: string;
   transparent?: boolean;
   grayscale?: boolean;
 }
@@ -75,7 +77,8 @@ export async function exportPages(format: 'pdf' | 'svg', source: PageSource, hb:
     const files: ExportedFile[] = [];
     const encoder = new TextEncoder();
     for (let i = 0; i < source.pageCount; i += 1) {
-      const title = source.pageCount > 1 ? `${options.name} (${i + 1})` : options.name;
+      const scoreName = options.scoreName ?? options.name;
+      const title = source.pageCount > 1 ? `${scoreName} (${i + 1})` : scoreName;
       const svg = writeSvg(source.svgPage ? source.svgPage(i) : source.page(i), {
         text: 'paths',
         faceOf: fonts.faceOf,

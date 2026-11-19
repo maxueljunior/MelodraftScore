@@ -118,8 +118,9 @@ function fontsReady(list: PageFont[]): Promise<unknown> {
   return Promise.all(list.map((font) => fonts.get(font.key)));
 }
 
-async function loadPage(index: number, main = false): Promise<DrawPage> {
-  const { page, fonts: used } = await engine.request('page', { index, main });
+/** A page of the notation shown, or of the notation File > Export writes (`notation`: -1 the score itself, item L7b). */
+async function loadPage(index: number, notation?: number): Promise<DrawPage> {
+  const { page, fonts: used } = await engine.request('page', { index, notation });
   await fontsReady(used);
   return page;
 }
@@ -167,6 +168,8 @@ interface OpenScore {
    *  asks first. What marks it is what marks the desktop's: a part made, renamed, reset or deleted (the undo stack),
    *  a part opened or closed (Notation::openChanged), and the mixer (ProjectAudioSettings, the mute and solo). */
   needSave?: boolean;
+  /** File > Export's parts selected when it last closed (ExportInfo::notations, item L7b), by name ('' the score). */
+  exportSelection?: string[];
 }
 const scores: OpenScore[] = [];
 let current: OpenScore | null = null;
@@ -530,21 +533,22 @@ async function openPartsDialog(opener: HTMLElement | null): Promise<void> {
 
 // --- Saving and exporting (saving.ts)
 
-/** Writes the score of the tab shown, which is the one the engine has open (it holds one score at a time). */
-async function writeScore(format: WriteFormat, name: string, options?: number[]): Promise<WrittenFile[]> {
+/** Writes the score of the tab shown, which is the one the engine has open (it holds one score at a time), or the
+ *  notation of File > Export `target` names (item L7b). */
+async function writeScore(format: WriteFormat, name: string, options?: number[], target?: import('./saving').ExportTarget): Promise<WrittenFile[]> {
   await currentInEngine();
-  return (await engine.request('write', { format, name, options })).files;
+  const { notation, notations, title, scoreName } = target ?? {};
+  return (await engine.request('write', { format, name, options, notation, notations, title, scoreName })).files;
 }
 
-/** File > Export > PNG (item L6b): each page drawn by the page's own code, with the screen's fonts (png.ts).
- *  `options`: resolution in dpi, transparent background, grayscale. */
-async function writePngs(name: string, options: number[]): Promise<WrittenFile[]> {
-  const score = await currentInEngine();
+/** File > Export > PNG (item L6b): each page of the notation written (-1 the score itself; item L7b), drawn by the
+ *  page's own code, with the screen's fonts (png.ts). `options`: resolution in dpi, transparent background, grayscale. */
+async function writePngs(name: string, options: number[], notation: number, pages: number): Promise<WrittenFile[]> {
+  await currentInEngine();
   const { writePng } = await import('./png');
   const files: WrittenFile[] = [];
-  // The main score's pages, whichever notation is shown (the parts come with item L7b).
-  for (let index = 0; index < score.mainSizes.length; index += 1) {
-    const bytes = await writePng(await loadPage(index, true), { dpi: options[0], transparent: options[1] === 1, grayscale: options[2] === 1 });
+  for (let index = 0; index < pages; index += 1) {
+    const bytes = await writePng(await loadPage(index, notation), { dpi: options[0], transparent: options[1] === 1, grayscale: options[2] === 1 });
     files.push({ path: `${name}-${index + 1}.png`, bytes });
   }
   return files;
@@ -869,12 +873,26 @@ async function exportScore(): Promise<void> {
   const focused = document.activeElement as HTMLElement | null;
   const opener = focused && focused !== document.body && !focused.closest('.pop') ? focused : desk;
   const { openExport } = await loadSaving();
-  openExport(
+  const score = current;
+  await openExport(
     {
-      title: () => current?.title ?? null,
-      pageCount: () => current?.mainSizes.length ?? 0,
-      partShown: () => (current ? partShown(current) : ''),
-      write: (format, options) => (format === 'png' ? writePngs(current!.title, options) : writeScore(format, current!.title, options)),
+      title: () => score?.title ?? null,
+      workTitle: () => score?.workTitle ?? '',
+      rows: async () => {
+        const open = await currentInEngine();
+        const { rows } = await engine.request('exportRows', {});
+        return { rows, mainPages: open.mainSizes.length, current: open.parts.view };
+      },
+      savedSelection: () => score?.exportSelection ?? [],
+      keepSelection: (names) => {
+        if (score) score.exportSelection = names;
+      },
+      begin: async (notations) => {
+        await currentInEngine();
+        return (await engine.request('exportBegin', { notations })).pageCounts;
+      },
+      write: (format, options, target) =>
+        format === 'png' ? writePngs(target.name, options, target.notation ?? -1, target.pages ?? 0) : writeScore(format, target.name, options, target),
       writeAudio,
       writeVideo,
       tell,
@@ -889,8 +907,9 @@ async function writeAudio(
   format: AudioFormat,
   options: [number, number, number],
   progress: import('./saving').ExportProgress,
+  target: import('./saving').ExportTarget,
 ): Promise<WrittenFile[]> {
-  const score = await currentInEngine();
+  await currentInEngine();
   if (!audio) {
     audioStatus = (text) => progress.update(null, text);
     try {
@@ -906,11 +925,12 @@ async function writeAudio(
   audio.resume();
   if (progress.cancelled) return [];
   // The bar moves once the audio engine says how far it is; meanwhile the file's name says what is being made.
-  progress.update(null, `${score.title}.${format}`);
+  progress.update(null, `${target.name}.${format}`);
   engine.onExportProgress = ({ current, total }) => progress.update(total ? current / total : null);
   progress.onCancel = () => void engine.request('exportAudioAbort', {});
   try {
-    const { files } = await engine.request('exportAudio', { format, name: score.title, options });
+    // The notation written, with its own mute and solo (item L7b)
+    const { files } = await engine.request('exportAudio', { format, name: target.name, options, notation: target.notation });
     return files;
   } finally {
     engine.onExportProgress = null;
@@ -925,6 +945,7 @@ async function writeVideo(
   options: import('./protocol').VideoOptions,
   audioOptions: [number, number],
   progress: import('./saving').ExportProgress,
+  target: import('./saving').ExportTarget,
 ): Promise<WrittenFile[] | null> {
   const score = await currentInEngine();
   const { video: hash } = await ready;
@@ -942,14 +963,16 @@ async function writeVideo(
   await audio.ensureSounds();
   audio.resume();
   if (progress.cancelled) return null;
-  progress.update(0, `${score.title}.mp4`);
+  progress.update(0, `${target.name}.mp4`);
+  // The video of the notation written (VideoWriter::write, item L7b), its sound with that notation's mute and solo
+  const notation = target.notation;
   const { writeVideo: write } = await import('./video');
   const [rate, bitRate] = audioOptions;
   const bytes = await write(
     {
       base: new URL('.', document.baseURI).href,
       hash,
-      begin: (flexible, width, height, fps, leading, trailing) => engine.request('videoBegin', { flexible, width, height, fps, leading, trailing }),
+      begin: (flexible, width, height, fps, leading, trailing) => engine.request('videoBegin', { flexible, width, height, fps, leading, trailing, notation }),
       page: async (index) => {
         const { page, fonts: used } = await engine.request('videoPage', { index });
         await fontsReady(used);
@@ -962,7 +985,7 @@ async function writeVideo(
       },
       audio: async (leading, trailing) => {
         // AacWriter: the export dialog's sample rate and bit rate (AudioExportConfiguration)
-        const { files } = await engine.request('exportAudio', { format: 'aac', name: score.title, options: [rate, 0, bitRate], silence: [leading, trailing] });
+        const { files } = await engine.request('exportAudio', { format: 'aac', name: target.name, options: [rate, 0, bitRate], silence: [leading, trailing], notation });
         return files[0].bytes;
       },
       abortAudio: () => void engine.request('exportAudioAbort', {}),
@@ -970,7 +993,7 @@ async function writeVideo(
     options,
     progress,
   );
-  return bytes ? [{ path: `${score.title}.mp4`, bytes }] : null;
+  return bytes ? [{ path: `${target.name}.mp4`, bytes }] : null;
 }
 
 let printing = false;

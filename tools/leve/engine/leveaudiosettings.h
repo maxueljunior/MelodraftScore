@@ -72,6 +72,8 @@ public:
     void addPart(PartKey part);
     //! The part's mute and solo emptied, before the page gives back the one it kept (leve_part_mixer_restore).
     void clearPart(PartKey part) { m_parts[part] = NotationSoloMute(); }
+    //! A part not made yet that File > Export gave a mute and solo (item L7b) is let go.
+    void removePart(PartKey part) { m_parts.erase(part); }
     //! A part reset (MasterNotation::resetExcerpt, item L7a) is a new Excerpt with the old one's notation, whose mute
     //! and solo stay: they move to the new key.
     void movePart(PartKey from, PartKey to)
