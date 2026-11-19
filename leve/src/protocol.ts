@@ -9,7 +9,8 @@ export interface PageSize {
   height: number;
 }
 
-/** A font file a page is drawn with. `bytes` comes the first time the worker sends this font, and never again. */
+/** A font file a page is drawn with. `bytes` (its copy for the browser, fontForBrowser) comes the first time the worker
+ *  sends this font, and never again. */
 export interface PageFont {
   key: string;
   family: string;

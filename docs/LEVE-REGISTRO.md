@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -744,3 +744,17 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - As cores do medidor do mixer (`--meter-hot` laranja `#c9631a` e o vermelho do pico) ficam: são as do MuseScore e dizem nível, não ação; ao lado do cobalto leem bem (2,4:1 entre si, 3,6:1 o laranja sobre o cartão). O cursor do vídeo MP4 continua o azul do MuseScore (`video.worker.ts`), porque o vídeo tem de sair como o do app.
 - Avisos do hook da impeccable: `border-accent-on-rounded` (style.css, as abas das áreas) é falso positivo, os botões do app são quadrados e a borda de 3 px é a régua sob a área atual; `cramped-padding` (`.tool` e `.note` em `dist-leve/index.html`) só aparece sem o desenho real, e o detector na página servida não o acusa; `marquee` é a faixa da exportação sem valor ainda (para com "menos movimento"). Os três foram silenciados com o motivo em `.impeccable/config.json`, cada um só no arquivo dele, e também o `cream-palette` do papel `#eeeae0`, que é a cor escolhida pelo usuário. Fica de pé o `line-length` do aviso do Início (94 caracteres medidos pelo detector numa linha de 12 px que já tem `max-width: 72ch`): não é de cor.
 - A impeccable rodou sem perguntas, como nos itens anteriores (o agente não tem como perguntar ao usuário): a decisão seguiu `DESIGN.md` e o pedido.
+
+## L3m. Memória do desenho (2026-11-19)
+
+**Pronto.** As fontes dadas ao navegador custavam o dobro do tamanho: o Chromium confere cada fonte com o OTS, que escreve a cópia conferida num espaço do tamanho do que recebeu, dobra esse espaço quando a cópia sai um pouco maior (a FreeSerif, 1 a 2 KB maior que os seus 3,3 MB) e o guarda enquanto a fonte está registrada. Agora a página dá cada fonte com um pouco de espaço depois dela (`fontForBrowser`, em `leve/src/fonts.ts`), e o worker faz essa cópia direto dos bytes do sistema de arquivos do motor, sem a cópia a mais de antes. O desenho guarda os pixels dos próprios canvas: isso ficou.
+
+**Medido.** Com `triumph`, depois da coleta, neste Windows: antes 206, 204 e 203 MB; depois 197, 202 e 197 MB (cerca de 5 MB a menos; malloc de 104 para 98 MB). O que a página baixa não muda (5,43 MB), nem o tempo da página 1. Cada página desenhada é um canvas de 3,3 MB de pixels (816×1056), mais duas cópias na memória dividida com o compositor; o cache de letras é pequeno (menos de 0,3 MB); os comandos das páginas guardados, menos de 1 MB. Detalhes em `docs/EVIDENCE.md`, seção 9, L3m.
+
+**Comparado.** Os pixels de cada página desenhada no app (até 4 por partitura) iguais antes e depois: no Chromium com `triumph`, `All_Dudes`, `goldberg`, `rich-fixture` e `search-fixture`; no Firefox e no WebKit com `triumph` e `All_Dudes`. `render.mjs --png` de `triumph` igual byte a byte. A BravuraText (o conserto da tabela, agora feito na própria cópia) registra nos três navegadores, com os mesmos bytes de antes.
+
+**Decisões.**
+- O espaço é de 4 KB mais 1/256 do tamanho da fonte (17 KB na FreeSerif), que o navegador guarda: a maior folga medida foi menos de 2 KB. Uma fonte que crescesse mais que isso ficaria como antes, sem piorar. Nos outros navegadores custa no máximo isso.
+- A cópia para o navegador é feita no worker e não na página: feita na página, era mais uma cópia de 3,3 MB, e o alocador do Chromium guardava o lugar dela (3 MB a mais depois da coleta). `registerFont` continua recebendo o arquivo como está, para as ferramentas de `tools/leve/`; o app usa `addFont` com a cópia já pronta.
+- O canvas fica como está: mostrar as páginas por `bitmaprenderer` não mudou a memória do processo, e os pixels de cada página são o próprio desenho. A miniatura da página 1 para os recentes deixa um mipmap de 1,1 MB no cache do Skia, em memória descartável que o Windows não conta no processo: não mexi.
+- As fontes duas vezes no worker (no sistema de arquivos do motor, em JavaScript, e no heap do motor) são do abrir, não do desenho: foram para a fila como L3n.

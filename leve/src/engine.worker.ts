@@ -9,6 +9,7 @@
 // To spare the waits one after the other on a slow network, before opening a score the worker asks the engine
 // which files it will open (leve_wanted_files) and downloads those all at once.
 import { fontStylesOf, type DrawPage } from './draw';
+import { fontForBrowser } from './fonts';
 import {
   OPEN_SUFFIXES,
   suffixOf,
@@ -585,8 +586,13 @@ function drawPage(index: number, notation?: number): { result: DrawnPage; transf
     if (fonts.some((font) => font.key === key)) continue;
     const font: PageFont = { key, family: style.family, bold: used.bold, italic: used.italic };
     if (!sentFonts.has(key)) {
-      // Reading the file goes through FS.open, so it is downloaded here if the engine never opened it.
-      font.bytes = engine.FS.readFile(`/res/${used.file}`).slice();
+      // The page's copy, made once, straight from the file system's bytes (item L3m: each copy of FreeSerif is 3.3 MB,
+      // and the allocator keeps the room of a freed one for a while). The file is downloaded here if the engine never
+      // opened it.
+      const { node } = engine.FS.lookupPath(`/res/${used.file}`);
+      const file = missing.get(node);
+      if (file) loadNow(node, file);
+      font.bytes = fontForBrowser(node.contents!.subarray(0, node.usedBytes));
       transfer.push(font.bytes.buffer);
       sentFonts.add(key);
     }

@@ -7,7 +7,7 @@
 import './style.css';
 import type { DrawPage } from './draw';
 import { EngineClient } from './engineClient';
-import { registerFont } from './fonts';
+import { addFont } from './fonts';
 import { ACTIONS, UNDO_TITLES } from './actionData';
 import { action, lang, plain, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
@@ -118,7 +118,7 @@ function fontsReady(list: PageFont[]): Promise<unknown> {
     if (font.bytes && !fonts.has(font.key)) {
       fonts.set(
         font.key,
-        registerFont(font, font.bytes).catch((error: unknown) => console.warn(`font for "${font.family}" refused:`, error)),
+        addFont(font, font.bytes).catch((error: unknown) => console.warn(`font for "${font.family}" refused:`, error)),
       );
     }
   }

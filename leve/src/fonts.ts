@@ -6,12 +6,11 @@
 /**
  * Chromium refuses a font whose character table (cmap, format 4) doesn't end with the segment 0xFFFF-0xFFFF.
  * BravuraText.otf ends it with 0xF52B-0xFFFF, a segment that maps no character (its other table, format 12,
- * has them all). This closes the table the standard way, in the page's copy only: the file itself is not
- * changed, because Bravura's licence reserves its name for unmodified files.
- * @param bytes a .otf or .ttf file
- * @returns the same bytes, or a repaired copy
+ * has them all). This closes the table the standard way, in the page's copy only (fontForBrowser): the file
+ * itself is not changed, because Bravura's licence reserves its name for unmodified files.
+ * @param bytes a .otf or .ttf file, changed in place
  */
-export function repairFont(bytes: Uint8Array): Uint8Array {
+function repairFont(bytes: Uint8Array): void {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const tableCount = view.getUint16(4);
   let cmap = -1;
@@ -19,9 +18,8 @@ export function repairFont(bytes: Uint8Array): Uint8Array {
     const record = 12 + 16 * i;
     if (view.getUint32(record) === 0x636d6170) cmap = view.getUint32(record + 8);
   }
-  if (cmap < 0) return bytes;
+  if (cmap < 0) return;
 
-  let out = bytes;
   const seen = new Set<number>();
   const subtableCount = view.getUint16(cmap + 2);
   for (let i = 0; i < subtableCount; i += 1) {
@@ -32,12 +30,26 @@ export function repairFont(bytes: Uint8Array): Uint8Array {
     const lastEnd = subtable + 14 + 2 * (segments - 1);
     const lastStart = lastEnd + 2 * segments + 2;
     if (view.getUint16(lastEnd) !== 0xffff || view.getUint16(lastStart) === 0xffff) continue;
-    if (out === bytes) out = bytes.slice();
-    const fixed = new DataView(out.buffer);
-    fixed.setUint16(lastStart, 0xffff);
-    fixed.setUint16(lastStart + 2 * segments, 1); // idDelta: 0xFFFF maps to "no glyph"
-    fixed.setUint16(lastStart + 4 * segments, 0); // idRangeOffset
+    view.setUint16(lastStart, 0xffff);
+    view.setUint16(lastStart + 2 * segments, 1); // idDelta: 0xFFFF maps to "no glyph"
+    view.setUint16(lastStart + 4 * segments, 0); // idRangeOffset
   }
+}
+
+/**
+ * The copy of a font file the browser is given: repaired (repairFont) and with room after it (item L3m). Chromium
+ * checks every font it is given with OTS, which writes the checked copy into a buffer the size of what it was given,
+ * doubles that buffer when the copy comes out a little longer (FreeSerif.ttf: 1 to 2 KB longer than its 3.3 MB), and
+ * keeps the whole buffer for as long as the font is registered. With room for the copy the buffer stays the size of
+ * the file: with `triumph`, the fonts cost the page about 5 MB less. OTS reads the tables where the file's own
+ * directory says they are, so the zeros after them change nothing that is drawn.
+ * @param file a .otf or .ttf file (not changed)
+ * @returns a copy, with 4 KB and 1/256 of its size of zeros at the end
+ */
+export function fontForBrowser(file: Uint8Array): Uint8Array {
+  const out = new Uint8Array(file.length + 4096 + (file.length >> 8));
+  out.set(file);
+  repairFont(out);
   return out;
 }
 
@@ -48,11 +60,16 @@ export interface FontFile {
   italic: boolean;
 }
 
-/** Registers one font file under the family name the score asks for. */
-export async function registerFont(face: FontFile, bytes: Uint8Array, fontSet: FontFaceSet = document.fonts): Promise<void> {
-  const loaded = await new FontFace(face.family, repairFont(bytes) as Uint8Array<ArrayBuffer>, {
+/** Registers a font under the family name the score asks for, from its copy for the browser (fontForBrowser). */
+export async function addFont(face: FontFile, prepared: Uint8Array, fontSet: FontFaceSet = document.fonts): Promise<void> {
+  const loaded = await new FontFace(face.family, prepared as Uint8Array<ArrayBuffer>, {
     weight: face.bold ? '700' : '400',
     style: face.italic ? 'italic' : 'normal',
   }).load();
   fontSet.add(loaded);
+}
+
+/** Registers one font file under the family name the score asks for. */
+export function registerFont(face: FontFile, file: Uint8Array, fontSet: FontFaceSet = document.fonts): Promise<void> {
+  return addFont(face, fontForBrowser(file), fontSet);
 }
