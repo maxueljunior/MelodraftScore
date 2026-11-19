@@ -1,0 +1,3206 @@
+Light version: MuseScore's Overture importer without Qt (item L4b4), with the same logic. QString, QList, QPair, QMap
+and QByteArray become muse::String, std::vector, std::pair, std::map and std::string; the file is read whole with
+muse::io::File; string literals are UTF-16 ones (muse::String has no implicit const char* constructor). QTextCodec,
+which decodes the file's texts with the character set of Preferences > Import (GBK by default), becomes
+leve::TextCodec (tools/leve/engine/levetextcodec.cpp: Qt 6.10's own codecs, which the desktop app has, decoding as
+they do), and without a codec the text is UTF-8 as QString(QByteArray) decodes it. What QString did and muse::String
+does otherwise is done as Qt does it: trimmed() with QChar::isSpace, toInt() with spaces around the number,
+toHtmlEscaped(), and number(double) with 6 significant digits. An articulation on a rest, which the desktop app
+crashes on (the rest taken for a chord), makes the engine give up on the file.
+
+diff --git a/src/importexport/ove/internal/importove.cpp b/src/importexport/ove/internal/importove.cpp
+index 11e93fc..aded60f 100644
+--- a/src/importexport/ove/internal/importove.cpp
++++ b/src/importexport/ove/internal/importove.cpp
+@@ -22,9 +22,10 @@
+ 
+ #include "ove.h"
+ 
+-#include <QFile>
+-#include <QtMath>
++#include <cmath>
++#include <cstdio>
+ 
++#include "global/io/file.h"
+ #include "engraving/engravingerrors.h"
+ 
+ #include "engraving/dom/factory.h"
+@@ -81,6 +82,36 @@ static std::shared_ptr<mu::iex::ove::IOveConfiguration> configuration()
+ {
+     return muse::modularity::globalIoc()->resolve<mu::iex::ove::IOveConfiguration>("iex_ove");
+ }
++
++// Light version: QString::number(double), Qt's format 'g' with 6 significant digits (muse::String::number writes
++// 6 decimals).
++static muse::String numberAsQt(double value)
++{
++    char text[32];
++    std::snprintf(text, sizeof(text), "%.6g", value);
++    return muse::String::fromAscii(text);
++}
++
++// Light version: QString::toHtmlEscaped (muse::String::toXmlEscaped also drops control characters).
++static muse::String htmlEscapedAsQt(const muse::String& s)
++{
++    muse::String escaped;
++    for (size_t i = 0; i < s.size(); ++i) {
++        const char16_t c = s.at(i).unicode();
++        if (c == u'<') {
++            escaped += u"&lt;";
++        } else if (c == u'>') {
++            escaped += u"&gt;";
++        } else if (c == u'&') {
++            escaped += u"&amp;";
++        } else if (c == u'"') {
++            escaped += u"&quot;";
++        } else {
++            escaped += c;
++        }
++    }
++    return escaped;
++}
+ }
+ 
+ using namespace mu::engraving;
+@@ -107,12 +138,12 @@ public:
+         TimeTick()
+             : m_numerator(4), m_denominator(4), m_measure(0), m_tick(0), m_isSymbol(false) {}
+     };
+-    QList<TimeTick> getTimeTicks() const;
++    std::vector<TimeTick> getTimeTicks() const;
+ 
+ private:
+     int m_quarter;
+     ovebase::OveSong* m_ove;
+-    QList<TimeTick> m_tts;
++    std::vector<TimeTick> m_tts;
+ };
+ 
+ int getMeasureTick(int quarter, int num, int den)
+@@ -196,7 +227,7 @@ int MeasureToTick::unitToTick(int unit, int quarter)
+     return tick;
+ }
+ 
+-QList<MeasureToTick::TimeTick> MeasureToTick::getTimeTicks() const
++std::vector<MeasureToTick::TimeTick> MeasureToTick::getTimeTicks() const
+ {
+     return m_tts;
+ }
+@@ -248,6 +279,11 @@ private:
+     MeasureToTick* m_mtt;
+ 
+     Pedal* m_pedal;
++
++public:
++    // Light version: set where the desktop app crashes on the file (an articulation on a rest); the engine gives up
++    // on it instead
++    bool m_unreadable = false;
+ };
+ 
+ OveToMScore::OveToMScore()
+@@ -355,7 +391,7 @@ ovebase::Staff* getStaff(const ovebase::OveSong* ove, int track)
+ }
+ 
+ namespace ove {
+-void addText(VBox*& vbox, Score* s, QString strTxt, TextStyleType stl)
++void addText(VBox*& vbox, Score* s, muse::String strTxt, TextStyleType stl)
+ {
+     if (!strTxt.isEmpty()) {
+         if (vbox == 0) {
+@@ -371,34 +407,34 @@ void addText(VBox*& vbox, Score* s, QString strTxt, TextStyleType stl)
+ void OveToMScore::convertHeader()
+ {
+     VBox* vbox = 0;
+-    QList<QString> titles = m_ove->getTitles();
++    std::vector<muse::String> titles = m_ove->getTitles();
+     if (!titles.empty() && !titles[0].isEmpty()) {
+-        QString title = titles[0];
++        muse::String title = titles[0];
+         m_score->setMetaTag(u"movementTitle", title);
+         ove::addText(vbox, m_score, title, TextStyleType::TITLE);
+     }
+ 
+-    QList<QString> copyrights = m_ove->getCopyrights();
++    std::vector<muse::String> copyrights = m_ove->getCopyrights();
+     if (!copyrights.empty() && !copyrights[0].isEmpty()) {
+-        QString copyright = copyrights[0];
++        muse::String copyright = copyrights[0];
+         m_score->setMetaTag(u"copyright", copyright);
+     }
+ 
+-    QList<QString> annotates = m_ove->getAnnotates();
++    std::vector<muse::String> annotates = m_ove->getAnnotates();
+     if (!annotates.empty() && !annotates[0].isEmpty()) {
+-        QString annotate = annotates[0];
++        muse::String annotate = annotates[0];
+         ove::addText(vbox, m_score, annotate, TextStyleType::LYRICIST);
+     }
+ 
+-    QList<QString> writers = m_ove->getWriters();
++    std::vector<muse::String> writers = m_ove->getWriters();
+     if (!writers.empty()) {
+-        QString composer = writers[0];
++        muse::String composer = writers[0];
+         m_score->setMetaTag(u"composer", composer);
+         ove::addText(vbox, m_score, composer, TextStyleType::COMPOSER);
+     }
+ 
+     if (writers.size() > 1) {
+-        QString lyricist = writers[1];
++        muse::String lyricist = writers[1];
+         ove::addText(vbox, m_score, lyricist, TextStyleType::LYRICIST);
+     }
+ 
+@@ -621,13 +657,13 @@ void OveToMScore::convertTrackHeader(ovebase::Track* track, Part* part)
+         return;
+     }
+ 
+-    QString longName = track->getName();
+-    if (longName != QString() && track->getShowName()) {
++    muse::String longName = track->getName();
++    if (longName != muse::String() && track->getShowName()) {
+         part->setPlainLongName(longName);
+     }
+ 
+-    QString shortName = track->getBriefName();
+-    if (shortName != QString() && track->getShowBriefName()) {
++    muse::String shortName = track->getBriefName();
++    if (shortName != muse::String() && track->getShowBriefName()) {
+         part->setPlainShortName(shortName);
+     }
+ 
+@@ -653,7 +689,7 @@ void OveToMScore::convertTrackHeader(ovebase::Track* track, Part* part)
+             drumset->drum(i).panelRow = smDrumset->drum(i).panelRow;
+             drumset->drum(i).panelColumn = smDrumset->drum(i).panelColumn;
+         }
+-        QList<ovebase::Track::DrumNode> nodes = track->getDrumKit();
++        std::vector<ovebase::Track::DrumNode> nodes = track->getDrumKit();
+         for (int i = 0; i < nodes.size(); ++i) {
+             int pitch = nodes[i].m_pitch;
+             ovebase::Track::DrumNode node = nodes[i];
+@@ -709,7 +745,7 @@ void OveToMScore::convertTrackElements(int track)
+         }
+ 
+         // octave shift
+-        QList<ovebase::MusicData*> octaves = measureData->getMusicDatas(ovebase::MusicDataType::OctaveShift_EndPoint);
++        std::vector<ovebase::MusicData*> octaves = measureData->getMusicDatas(ovebase::MusicDataType::OctaveShift_EndPoint);
+         for (int j = 0; j < octaves.size(); ++j) {
+             ovebase::OctaveShiftEndPoint* octave = static_cast<ovebase::OctaveShiftEndPoint*>(octaves[j]);
+             int absTick = m_mtt->getTick(i, octave->getTick());
+@@ -790,7 +826,7 @@ void OveToMScore::convertSignatures()
+     int k;
+ 
+     // Time
+-    const QList<MeasureToTick::TimeTick> tts = m_mtt->getTimeTicks();
++    const std::vector<MeasureToTick::TimeTick> tts = m_mtt->getTimeTicks();
+     for (i = 0; i < (int)tts.size(); ++i) {
+         MeasureToTick::TimeTick tt = tts[i];
+         Fraction f(tt.m_numerator, tt.m_denominator);
+@@ -911,7 +947,7 @@ void OveToMScore::convertSignatures()
+             // clef in measure
+             for (k = 0; k < m_ove->getMeasureCount(); ++k) {
+                 ovebase::MeasureData* measureData = m_ove->getMeasureData(i, j, k);
+-                QList<ovebase::MusicData*> clefs = measureData->getMusicDatas(ovebase::MusicDataType::Clef);
++                std::vector<ovebase::MusicData*> clefs = measureData->getMusicDatas(ovebase::MusicDataType::Clef);
+                 Measure* measure = m_score->tick2measure(Fraction::fromTicks(m_mtt->getTick(k, 0)));
+ 
+                 for (int l = 0; l < clefs.size(); ++l) {
+@@ -942,10 +978,10 @@ void OveToMScore::convertSignatures()
+             for (k = 0; k < m_ove->getMeasureCount(); ++k) {
+                 ovebase::Measure* measure = m_ove->getMeasure(k);
+                 ovebase::MeasureData* measureData = m_ove->getMeasureData(i, j, k);
+-                QList<ovebase::MusicData*> tempoPtrs = measureData->getMusicDatas(ovebase::MusicDataType::Tempo);
++                std::vector<ovebase::MusicData*> tempoPtrs = measureData->getMusicDatas(ovebase::MusicDataType::Tempo);
+ 
+                 if (k == 0
+-                    || (k > 0 && qAbs(measure->getTypeTempo() - m_ove->getMeasure(k - 1)->getTypeTempo()) > 0.01)) {
++                    || (k > 0 && std::abs(measure->getTypeTempo() - m_ove->getMeasure(k - 1)->getTypeTempo()) > 0.01)) {
+                     int tick = m_mtt->getTick(k, 0);
+                     tempos[tick] = measure->getTypeTempo();
+                 }
+@@ -992,7 +1028,7 @@ int ContainerToTick(ovebase::NoteContainer* container, int quarter)
+     return tick;
+ }
+ 
+-const ovebase::Tuplet* getTuplet(const QList<ovebase::MusicData*>& tuplets, int unit)
++const ovebase::Tuplet* getTuplet(const std::vector<ovebase::MusicData*>& tuplets, int unit)
+ {
+     for (int i = 0; i < tuplets.size(); ++i) {
+         const ovebase::MusicData* data = tuplets[i];
+@@ -1184,7 +1220,7 @@ void getMiddleToneOctave(ovebase::ClefType clef, ovebase::ToneType& tone, int& o
+ ovebase::ClefType getClefType(ovebase::MeasureData* measure, int tick)
+ {
+     ovebase::ClefType type = measure->getClef()->getClefType();
+-    QList<ovebase::MusicData*> clefs = measure->getMusicDatas(ovebase::MusicDataType::Clef);
++    std::vector<ovebase::MusicData*> clefs = measure->getMusicDatas(ovebase::MusicDataType::Clef);
+ 
+     for (int i = 0; i < clefs.size(); ++i) {
+         if (tick < clefs[i]->getTick()) {
+@@ -1347,7 +1383,7 @@ void OveToMScore::convertMeasureMisc(Measure* measure, int part, int staff, int
+ 
+     // rehearsal
+     int i;
+-    QList<ovebase::MusicData*> texts = measureData->getMusicDatas(ovebase::MusicDataType::Text);
++    std::vector<ovebase::MusicData*> texts = measureData->getMusicDatas(ovebase::MusicDataType::Text);
+     for (i = 0; i < texts.size(); ++i) {
+         ovebase::Text* textPtr = static_cast<ovebase::Text*>(texts[i]);
+         if (textPtr->getTextType() == ovebase::Text::Type::Rehearsal) {
+@@ -1361,7 +1397,7 @@ void OveToMScore::convertMeasureMisc(Measure* measure, int part, int staff, int
+     }
+ 
+     // tempo
+-    QList<ovebase::MusicData*> tempos = measureData->getMusicDatas(ovebase::MusicDataType::Tempo);
++    std::vector<ovebase::MusicData*> tempos = measureData->getMusicDatas(ovebase::MusicDataType::Tempo);
+     for (i = 0; i < tempos.size(); ++i) {
+         ovebase::Tempo* tempoPtr = static_cast<ovebase::Tempo*>(tempos[i]);
+         int absTick = m_mtt->getTick(measure->no(), tempoPtr->getTick());
+@@ -1371,58 +1407,59 @@ void OveToMScore::convertMeasureMisc(Measure* measure, int part, int staff, int
+         m_score->setTempo(Fraction::fromTicks(absTick), tpo);
+ 
+         t->setTempo(tpo);
+-        QString durationTempoL;
+-        QString durationTempoR;
++        muse::String durationTempoL;
++        muse::String durationTempoR;
+         if (static_cast<int>(tempoPtr->getLeftNoteType())) {
+             durationTempoL = TempoText::duration2tempoTextString(OveNoteType_To_Duration(tempoPtr->getLeftNoteType()));
+         }
+         if (static_cast<int>(tempoPtr->getRightNoteType())) {
+             durationTempoR = TempoText::duration2tempoTextString(OveNoteType_To_Duration(tempoPtr->getRightNoteType()));
+         }
+-        QString textTempo;
++        muse::String textTempo;
+         if (tempoPtr->getShowBeforeText()) {
+-            textTempo += (tempoPtr->getLeftText()).toHtmlEscaped();
++            textTempo += ove::htmlEscapedAsQt(tempoPtr->getLeftText());
+         }
+         if (tempoPtr->getShowMark()) {
+             if (!textTempo.isEmpty()) {
+-                textTempo += " ";
++                textTempo += u" ";
+             }
+             if (tempoPtr->getShowParenthesis()) {
+-                textTempo += "(";
++                textTempo += u"(";
+             }
+             textTempo += durationTempoL;
+             if (tempoPtr->getLeftNoteDot()) {
+-                textTempo += "<sym>space</sym><sym>metAugmentationDot</sym>";
++                textTempo += u"<sym>space</sym><sym>metAugmentationDot</sym>";
+             }
+-            textTempo += " = ";
++            textTempo += u" = ";
+             switch (tempoPtr->getRightSideType()) {
+             case 1:
+                 textTempo += durationTempoR;
+                 if (tempoPtr->getRightNoteDot()) {
+-                    textTempo += "<sym>space</sym><sym>metAugmentationDot</sym>";
++                    textTempo += u"<sym>space</sym><sym>metAugmentationDot</sym>";
+                 }
+                 break;
+             case 2:
+-                textTempo += (tempoPtr->getRightText()).toHtmlEscaped();
++                textTempo += ove::htmlEscapedAsQt(tempoPtr->getRightText());
+                 break;
+             case 3:
+-                textTempo += QString::number(qFloor(tempoPtr->getTypeTempo()));
++                textTempo += muse::String::number(int(std::floor(tempoPtr->getTypeTempo())));
+                 break;
+             case 0:
+             default:
+-                textTempo += QString::number(tempoPtr->getTypeTempo());
++                textTempo += ove::numberAsQt(tempoPtr->getTypeTempo());
+                 break;
+             }
+             if (tempoPtr->getShowParenthesis()) {
+-                textTempo += ")";
++                textTempo += u")";
+             }
+         }
+         if (textTempo.isEmpty()) {
+             textTempo = durationTempoL;
+             if (tempoPtr->getLeftNoteDot()) {
+-                textTempo += "<sym>space</sym><sym>metAugmentationDot</sym>";
++                textTempo += u"<sym>space</sym><sym>metAugmentationDot</sym>";
+             }
+-            textTempo += " = " + QString::number(tempoPtr->getTypeTempo());
++            textTempo += u" = ";
++            textTempo += ove::numberAsQt(tempoPtr->getTypeTempo());
+             t->setVisible(false);
+         }
+         t->setXmlText(textTempo);
+@@ -1433,7 +1470,7 @@ void OveToMScore::convertMeasureMisc(Measure* measure, int part, int staff, int
+ }
+ 
+ // beam in grace
+-int getGraceLevel(const QList<ovebase::NoteContainer*>& containers, int tick, int unit)
++int getGraceLevel(const std::vector<ovebase::NoteContainer*>& containers, int tick, int unit)
+ {
+     int level = 0; // normal chord rest
+ 
+@@ -1508,10 +1545,10 @@ void OveToMScore::convertNotes(Measure* measure, int part, int staff, int track)
+ {
+     int j;
+     ovebase::MeasureData* measureData = m_ove->getMeasureData(part, staff, measure->no());
+-    QList<ovebase::NoteContainer*> containers = measureData->getNoteContainers();
+-    QList<ovebase::MusicData*> tuplets = measureData->getCrossMeasureElements(ovebase::MusicDataType::Tuplet,
++    std::vector<ovebase::NoteContainer*> containers = measureData->getNoteContainers();
++    std::vector<ovebase::MusicData*> tuplets = measureData->getCrossMeasureElements(ovebase::MusicDataType::Tuplet,
+                                                                               ovebase::MeasureData::PairType::Start);
+-    QList<ovebase::MusicData*> beams = measureData->getCrossMeasureElements(ovebase::MusicDataType::Beam,
++    std::vector<ovebase::MusicData*> beams = measureData->getCrossMeasureElements(ovebase::MusicDataType::Beam,
+                                                                             ovebase::MeasureData::PairType::Start);
+     Tuplet* tuplet = 0;
+     ChordRest* cr = 0;
+@@ -1526,7 +1563,7 @@ void OveToMScore::convertNotes(Measure* measure, int part, int staff, int track)
+         cr->setTrack(track);
+         s->add(cr);
+     }
+-    QList<mu::engraving::Chord*> graceNotes;
++    std::vector<mu::engraving::Chord*> graceNotes;
+     for (int i = 0; i < containers.size(); ++i) {
+         ovebase::NoteContainer* container = containers[i];
+         int tick = m_mtt->getTick(measure->no(), container->getTick());
+@@ -1543,20 +1580,20 @@ void OveToMScore::convertNotes(Measure* measure, int part, int staff, int track)
+             cr->setVisible(container->getShow());
+             s->add(cr);
+ 
+-            QList<ovebase::Note*> notes = container->getNotesRests();
++            std::vector<ovebase::Note*> notes = container->getNotesRests();
+             for (j = 0; j < notes.size(); ++j) {
+                 ovebase::Note* notePtr = notes[j];
+                 if (!isRestDefaultLine(notePtr, container->getNoteType()) && notePtr->getLine() != 0) {
+                     double yOffset = -(double)(notePtr->getLine());
+                     int stepOffset = cr->staff()->staffType(cr->tick())->stepOffset();
+-                    yOffset -= qreal(stepOffset);
++                    yOffset -= double(stepOffset);
+                     yOffset *= m_score->style().spatium() / 2.0;
+                     cr->ryoffset() = yOffset;
+                     cr->setAutoplace(false);
+                 }
+             }
+         } else {
+-            QList<ovebase::Note*> notes = container->getNotesRests();
++            std::vector<ovebase::Note*> notes = container->getNotesRests();
+ 
+             cr = measure->findChord(Fraction::fromTicks(tick), noteTrack);
+             if (cr == 0) {
+@@ -1607,7 +1644,7 @@ void OveToMScore::convertNotes(Measure* measure, int part, int staff, int track)
+                     Segment* s = measure->getSegment(SegmentType::ChordRest, Fraction::fromTicks(tick));
+                     s->add(cr);
+                 } else {
+-                    graceNotes.append(static_cast<mu::engraving::Chord*>(cr));
++                    graceNotes.push_back(static_cast<mu::engraving::Chord*>(cr));
+                 }
+             }
+ 
+@@ -1780,7 +1817,14 @@ void OveToMScore::convertNotes(Measure* measure, int part, int staff, int track)
+         }
+ 
+         // articulation
+-        QList<ovebase::Articulation*> articulations = container->getArticulations();
++        std::vector<ovebase::Articulation*> articulations = container->getArticulations();
++        // Light version: on a rest, convertArticulation would take the rest for a chord (toChord), where the
++        // desktop app crashes ("[ove3].bdat - note - articulation on rest.ove", 0xC0000005) and the engine goes on
++        // with its memory damaged; the engine gives up on the file instead
++        if (!articulations.empty() && !cr->isChord()) {
++            m_unreadable = true;
++            articulations.clear();
++        }
+         for (j = 0; j < articulations.size(); ++j) {
+             convertArticulation(measure, mu::engraving::toChord(cr), noteTrack, tick, articulations[j]);
+         }
+@@ -2068,7 +2112,7 @@ void OveToMScore::convertLyrics(Measure* measure, int part, int staff, int track
+         return;
+     }
+ 
+-    QList<ovebase::MusicData*> lyrics = measureData->getMusicDatas(ovebase::MusicDataType::Lyric);
++    std::vector<ovebase::MusicData*> lyrics = measureData->getMusicDatas(ovebase::MusicDataType::Lyric);
+ 
+     for (int i = 0; i < lyrics.size(); ++i) {
+         ovebase::Lyric* oveLyric = static_cast<ovebase::Lyric*>(lyrics[i]);
+@@ -2105,7 +2149,7 @@ void OveToMScore::convertHarmonies(Measure* measure, int part, int staff, int tr
+         return;
+     }
+ 
+-    QList<ovebase::MusicData*> harmonies = measureData->getMusicDatas(ovebase::MusicDataType::Harmony);
++    std::vector<ovebase::MusicData*> harmonies = measureData->getMusicDatas(ovebase::MusicDataType::Harmony);
+ 
+     for (int i = 0; i < harmonies.size(); ++i) {
+         ovebase::Harmony* harmonyPtr = static_cast<ovebase::Harmony*>(harmonies[i]);
+@@ -2144,7 +2188,7 @@ ovebase::MusicData* OveToMScore::getMusicDataByUnit(int part, int staff, int mea
+ {
+     ovebase::MeasureData* measureData = m_ove->getMeasureData(part, staff, measure);
+     if (measureData != 0) {
+-        const QList<ovebase::MusicData*>& datas = measureData->getMusicDatas(type);
++        const std::vector<ovebase::MusicData*>& datas = measureData->getMusicDatas(type);
+         for (unsigned int i = 0; i < datas.size(); ++i){
+             if (datas[i]->getTick() == unit) { // different measurement
+                 return datas[i];
+@@ -2161,7 +2205,7 @@ ovebase::MusicData* OveToMScore::getCrossMeasureElementByPos(int part, int staff
+ {
+     ovebase::MeasureData* measureData = m_ove->getMeasureData(part, staff, pos.getMeasure());
+     if (measureData != 0) {
+-        const QList<ovebase::MusicData*>& datas
++        const std::vector<ovebase::MusicData*>& datas
+             = measureData->getCrossMeasureElements(type, ovebase::MeasureData::PairType::All);
+         for (int i = 0; i < datas.size(); ++i) {
+             ovebase::MeasurePos dataStart = datas[i]->start()->shiftMeasure(0);
+@@ -2180,7 +2224,7 @@ ovebase::NoteContainer* OveToMScore::getContainerByPos(int part, int staff, cons
+ {
+     ovebase::MeasureData* measureData = m_ove->getMeasureData(part, staff, pos.getMeasure());
+     if (measureData != 0) {
+-        const QList<ovebase::NoteContainer*>& containers = measureData->getNoteContainers();
++        const std::vector<ovebase::NoteContainer*>& containers = measureData->getNoteContainers();
+         for (int i = 0; i < containers.size(); ++i) {
+             if (pos == containers[i]->start()->shiftMeasure(0)) {
+                 return containers[i];
+@@ -2199,7 +2243,7 @@ void OveToMScore::convertRepeats(Measure* measure, int part, int staff, int trac
+     }
+ 
+     int i;
+-    QList<ovebase::MusicData*> repeats = measureData->getMusicDatas(ovebase::MusicDataType::Repeat);
++    std::vector<ovebase::MusicData*> repeats = measureData->getMusicDatas(ovebase::MusicDataType::Repeat);
+ 
+     for (i = 0; i < repeats.size(); ++i) {
+         ovebase::RepeatSymbol* repeatPtr = static_cast<ovebase::RepeatSymbol*>(repeats[i]);
+@@ -2269,7 +2313,7 @@ void OveToMScore::convertRepeats(Measure* measure, int part, int staff, int trac
+         }
+     }
+ 
+-    QList<ovebase::MusicData*> endings = measureData->getCrossMeasureElements(
++    std::vector<ovebase::MusicData*> endings = measureData->getCrossMeasureElements(
+         ovebase::MusicDataType::Numeric_Ending,
+         ovebase::MeasureData::PairType::Start);
+ 
+@@ -2288,7 +2332,7 @@ void OveToMScore::convertRepeats(Measure* measure, int part, int staff, int trac
+             volta->setText(ending->getText());
+ 
+             volta->endings().clear();
+-            QList<int> numbers = ending->getNumbers();
++            std::vector<int> numbers = ending->getNumbers();
+             for (int j = 0; j < numbers.size(); ++j) {
+                 volta->endings().push_back(numbers[j]);
+             }
+@@ -2303,7 +2347,7 @@ void OveToMScore::convertSlurs(Measure* measure, int part, int staff, int track)
+         return;
+     }
+ 
+-    QList<ovebase::MusicData*> slurs = measureData->getCrossMeasureElements(ovebase::MusicDataType::Slur,
++    std::vector<ovebase::MusicData*> slurs = measureData->getCrossMeasureElements(ovebase::MusicDataType::Slur,
+                                                                             ovebase::MeasureData::PairType::Start);
+ 
+     for (int i = 0; i < slurs.size(); ++i) {
+@@ -2332,58 +2376,58 @@ void OveToMScore::convertSlurs(Measure* measure, int part, int staff, int track)
+     }
+ }
+ 
+-QString OveDynamics_To_Dynamics(ovebase::DynamicsType type)
++muse::String OveDynamics_To_Dynamics(ovebase::DynamicsType type)
+ {
+-    QString dynamic = "other-dynamics";
++    muse::String dynamic = u"other-dynamics";
+ 
+     switch (type) {
+     case ovebase::DynamicsType::PPPP:
+-        dynamic = "pppp";
++        dynamic = u"pppp";
+         break;
+     case ovebase::DynamicsType::PPP:
+-        dynamic = "ppp";
++        dynamic = u"ppp";
+         break;
+     case ovebase::DynamicsType::PP:
+-        dynamic = "pp";
++        dynamic = u"pp";
+         break;
+     case ovebase::DynamicsType::P:
+-        dynamic = "p";
++        dynamic = u"p";
+         break;
+     case ovebase::DynamicsType::MP:
+-        dynamic = "mp";
++        dynamic = u"mp";
+         break;
+     case ovebase::DynamicsType::MF:
+-        dynamic = "mf";
++        dynamic = u"mf";
+         break;
+     case ovebase::DynamicsType::F:
+-        dynamic = "f";
++        dynamic = u"f";
+         break;
+     case ovebase::DynamicsType::FF:
+-        dynamic = "ff";
++        dynamic = u"ff";
+         break;
+     case ovebase::DynamicsType::FFF:
+-        dynamic = "fff";
++        dynamic = u"fff";
+         break;
+     case ovebase::DynamicsType::FFFF:
+-        dynamic = "ffff";
++        dynamic = u"ffff";
+         break;
+     case ovebase::DynamicsType::SF:
+-        dynamic = "sf";
++        dynamic = u"sf";
+         break;
+     case ovebase::DynamicsType::FZ:
+-        dynamic = "fz";
++        dynamic = u"fz";
+         break;
+     case ovebase::DynamicsType::SFZ:
+-        dynamic = "sfz";
++        dynamic = u"sfz";
+         break;
+     case ovebase::DynamicsType::SFFZ:
+-        dynamic = "sffz";
++        dynamic = u"sffz";
+         break;
+     case ovebase::DynamicsType::FP:
+-        dynamic = "fp";
++        dynamic = u"fp";
+         break;
+     case ovebase::DynamicsType::SFP:
+-        dynamic = "sfp";
++        dynamic = u"sfp";
+         break;
+     default:
+         break;
+@@ -2399,7 +2443,7 @@ void OveToMScore::convertDynamics(Measure* measure, int part, int staff, int tra
+         return;
+     }
+ 
+-    QList<ovebase::MusicData*> dynamics = measureData->getMusicDatas(ovebase::MusicDataType::Dynamics);
++    std::vector<ovebase::MusicData*> dynamics = measureData->getMusicDatas(ovebase::MusicDataType::Dynamics);
+ 
+     for (int i = 0; i < dynamics.size(); ++i) {
+         ovebase::Dynamics* dynamicPtr = static_cast<ovebase::Dynamics*>(dynamics[i]);
+@@ -2421,7 +2465,7 @@ void OveToMScore::convertExpressions(Measure* measure, int part, int staff, int
+         return;
+     }
+ 
+-    QList<ovebase::MusicData*> expressions = measureData->getMusicDatas(ovebase::MusicDataType::Expressions);
++    std::vector<ovebase::MusicData*> expressions = measureData->getMusicDatas(ovebase::MusicDataType::Expressions);
+ 
+     for (int i = 0; i < expressions.size(); ++i) {
+         ovebase::Expressions* expressionPtr = static_cast<ovebase::Expressions*>(expressions[i]);
+@@ -2442,7 +2486,7 @@ void OveToMScore::convertGlissandos(Measure* measure, int part, int staff, int t
+         return;
+     }
+ 
+-    QList<ovebase::MusicData*> glissandos = measureData->getCrossMeasureElements(ovebase::MusicDataType::Glissando,
++    std::vector<ovebase::MusicData*> glissandos = measureData->getCrossMeasureElements(ovebase::MusicDataType::Glissando,
+                                                                                  ovebase::MeasureData::PairType::All);
+ 
+     for (int i = 0; i < glissandos.size(); ++i) {
+@@ -2504,7 +2548,7 @@ void OveToMScore::convertWedges(Measure* measure, int part, int staff, int track
+         return;
+     }
+ 
+-    QList<ovebase::MusicData*> wedges = measureData->getCrossMeasureElements(ovebase::MusicDataType::Wedge,
++    std::vector<ovebase::MusicData*> wedges = measureData->getCrossMeasureElements(ovebase::MusicDataType::Wedge,
+                                                                              ovebase::MeasureData::PairType::All);
+ 
+     for (int i = 0; i < wedges.size(); ++i) {
+@@ -2531,25 +2575,22 @@ void OveToMScore::convertWedges(Measure* measure, int part, int staff, int track
+     }
+ }
+ 
+-Err importOve(MasterScore* score, const QString& name)
++Err importOve(MasterScore* score, const muse::String& name)
+ {
+     ovebase::IOVEStreamLoader* oveLoader = ovebase::createOveStreamLoader();
+     ovebase::OveSong oveSong;
+ 
+-    QFile oveFile(name);
+-    if (!oveFile.exists()) {
++    if (!muse::io::File::exists(name)) {
+         return Err::FileNotFound;
+     }
+-    if (!oveFile.open(QFile::ReadOnly)) {
++    // Light version: muse::io::File for QFile
++    muse::ByteArray buffer;
++    if (!muse::io::File::readFile(name, buffer).success()) {
+         // messageOutString(QString("can't read file!"));
+         return Err::FileOpenError;
+     }
+ 
+-    QByteArray buffer = oveFile.readAll();
+-
+-    oveFile.close();
+-
+-    oveSong.setTextCodecName(QString::fromStdString(ove::configuration()->importOvertureCharset()));
++    oveSong.setTextCodecName(muse::String::fromStdString(ove::configuration()->importOvertureCharset()));
+     oveLoader->setOve(&oveSong);
+     oveLoader->setFileStream((unsigned char*)buffer.data(), buffer.size());
+     bool result = oveLoader->load();
+@@ -2560,6 +2601,9 @@ Err importOve(MasterScore* score, const QString& name)
+         otm.convert(&oveSong, score);
+ 
+         // score->connectSlurs();
++        if (otm.m_unreadable) {
++            return Err::FileCriticallyCorrupted;
++        }
+     }
+ 
+     return result ? Err::NoError : Err::FileUnknownError;
+diff --git a/src/importexport/ove/internal/ove.cpp b/src/importexport/ove/internal/ove.cpp
+index 9cbe3c5..9cb1c31 100644
+--- a/src/importexport/ove/internal/ove.cpp
++++ b/src/importexport/ove/internal/ove.cpp
+@@ -22,15 +22,56 @@
+ 
+ #include "ove.h"
+ 
+-#include <QTextCodec>
+-#include <QMap>
++#include <algorithm>
++#include <cstdint>
+ 
++#include "levetextcodec.h"
+ #include "log.h"
+ 
+ namespace ovebase {
++// Light version: QString::trimmed, which drops the white space QChar::isSpace finds (muse::String::trimmed drops
++// only the C library's ASCII white space).
++static muse::String trimmedAsQt(const muse::String& s)
++{
++    size_t from = 0;
++    size_t to = s.size();
++    while (from < to && muse::Char::isSpace(s.at(from).unicode())) {
++        ++from;
++    }
++    while (to > from && muse::Char::isSpace(s.at(to - 1).unicode())) {
++        --to;
++    }
++    return s.mid(from, to - from);
++}
++
++// Light version: QString::toInt, base 10: white space around it is left out (QChar::isSpace), then a sign and
++// decimal digits; anything else, or a number outside int, is 0.
++static int toIntAsQt(const muse::String& s, bool* ok)
++{
++    const muse::String t = trimmedAsQt(s);
++    size_t i = 0;
++    const bool negative = i < t.size() && t.at(i) == u'-';
++    if (i < t.size() && (t.at(i) == u'-' || t.at(i) == u'+')) {
++        ++i;
++    }
++    long long value = 0;
++    const bool digits = i < t.size();
++    for (; i < t.size(); ++i) {
++        const char16_t c = t.at(i).unicode();
++        if (c < u'0' || c > u'9' || value > 1LL << 32) {
++            *ok = false;
++            return 0;
++        }
++        value = value * 10 + (c - u'0');
++    }
++    value = negative ? -value : value;
++    *ok = digits && value >= INT32_MIN && value <= INT32_MAX;
++    return *ok ? int(value) : 0;
++}
++
+ /*
+ template <class T>
+-inline void deleteVector(QList<T*>& vec) {
++inline void deleteVector(std::vector<T*>& vec) {
+     for (int i = 0; i < vec.size(); ++i) {
+         delete vec[i];
+     }
+@@ -479,62 +520,62 @@ OveSong::PlayStyle OveSong::getPlayStyle() const
+     return m_playStyle;
+ }
+ 
+-void OveSong::addTitle(const QString& str)
++void OveSong::addTitle(const muse::String& str)
+ {
+     m_titles.push_back(str);
+ }
+ 
+-QList<QString> OveSong::getTitles(void) const
++std::vector<muse::String> OveSong::getTitles(void) const
+ {
+     return m_titles;
+ }
+ 
+-void OveSong::addAnnotate(const QString& str)
++void OveSong::addAnnotate(const muse::String& str)
+ {
+     m_annotates.push_back(str);
+ }
+ 
+-QList<QString> OveSong::getAnnotates(void) const
++std::vector<muse::String> OveSong::getAnnotates(void) const
+ {
+     return m_annotates;
+ }
+ 
+-void OveSong::addWriter(const QString& str)
++void OveSong::addWriter(const muse::String& str)
+ {
+     m_writers.push_back(str);
+ }
+ 
+-QList<QString> OveSong::getWriters(void) const
++std::vector<muse::String> OveSong::getWriters(void) const
+ {
+     return m_writers;
+ }
+ 
+-void OveSong::addCopyright(const QString& str)
++void OveSong::addCopyright(const muse::String& str)
+ {
+     m_copyrights.push_back(str);
+ }
+ 
+-QList<QString> OveSong::getCopyrights(void) const
++std::vector<muse::String> OveSong::getCopyrights(void) const
+ {
+     return m_copyrights;
+ }
+ 
+-void OveSong::addHeader(const QString& str)
++void OveSong::addHeader(const muse::String& str)
+ {
+     m_headers.push_back(str);
+ }
+ 
+-QList<QString> OveSong::getHeaders(void) const
++std::vector<muse::String> OveSong::getHeaders(void) const
+ {
+     return m_headers;
+ }
+ 
+-void OveSong::addFooter(const QString& str)
++void OveSong::addFooter(const muse::String& str)
+ {
+     m_footers.push_back(str);
+ }
+ 
+-QList<QString> OveSong::getFooters(void) const
++std::vector<muse::String> OveSong::getFooters(void) const
+ {
+     return m_footers;
+ }
+@@ -549,7 +590,7 @@ int OveSong::getTrackCount(void) const
+     return m_tracks.size();
+ }
+ 
+-QList<Track*> OveSong::getTracks() const
++std::vector<Track*> OveSong::getTracks() const
+ {
+     return m_tracks;
+ }
+@@ -670,7 +711,7 @@ MeasureData* OveSong::getMeasureData(int track, int bar) const
+     return 0;
+ }
+ 
+-void OveSong::setPartStaffCounts(const QList<int>& partStaffCounts)
++void OveSong::setPartStaffCounts(const std::vector<int>& partStaffCounts)
+ {
+     // m_partStaffCounts.assign(partStaffCounts.begin(), partStaffCounts.end());
+     for (int i = 0; i < partStaffCounts.size(); ++i) {
+@@ -697,20 +738,20 @@ int OveSong::getPartBarCount() const
+     return m_measureDatas.size() / m_tracks.size();
+ }
+ 
+-QPair<int, int> OveSong::trackToPartStaff(int track) const
++std::pair<int, int> OveSong::trackToPartStaff(int track) const
+ {
+     int i;
+     int staffCount = 0;
+ 
+     for (i = 0; i < m_partStaffCounts.size(); ++i) {
+         if (staffCount + m_partStaffCounts[i] > track) {
+-            return qMakePair((int)i, track - staffCount);
++            return std::make_pair((int)i, track - staffCount);
+         }
+ 
+         staffCount += m_partStaffCounts[i];
+     }
+ 
+-    return qMakePair((int)m_partStaffCounts.size(), 0);
++    return std::make_pair((int)m_partStaffCounts.size(), 0);
+ }
+ 
+ int OveSong::partStaffToTrack(int part, int staff) const
+@@ -733,21 +774,22 @@ int OveSong::partStaffToTrack(int part, int staff) const
+     return m_tracks.size();
+ }
+ 
+-void OveSong::setTextCodecName(const QString& codecName)
++void OveSong::setTextCodecName(const muse::String& codecName)
+ {
+-    m_codec = QTextCodec::codecForName(codecName.toLatin1());
++    m_codec = leve::TextCodec::codecForName(codecName.toStdString());
+ }
+ 
+-QString OveSong::getCodecString(const QByteArray& text)
++muse::String OveSong::getCodecString(const std::string& text)
+ {
+-    QString s;
++    muse::String s;
+     if (m_codec == NULL) {
+-        s = QString(text);
++        // Light version: as QString(const QByteArray&) decodes it, UTF-8 with Qt's U+FFFD for invalid bytes
++        s = leve::TextCodec::fromUtf8AsQt(text);
+     } else {
+         s = m_codec->toUnicode(text);
+     }
+ 
+-    s = s.trimmed();
++    s = trimmedAsQt(s);
+     return s;
+ }
+ 
+@@ -885,22 +927,22 @@ Track::~Track()
+     clear();
+ }
+ 
+-void Track::setName(const QString& str)
++void Track::setName(const muse::String& str)
+ {
+     m_name = str;
+ }
+ 
+-QString Track::getName(void) const
++muse::String Track::getName(void) const
+ {
+     return m_name;
+ }
+ 
+-void Track::setBriefName(const QString& str)
++void Track::setBriefName(const muse::String& str)
+ {
+     m_briefName = str;
+ }
+ 
+-QString Track::getBriefName(void) const
++muse::String Track::getBriefName(void) const
+ {
+     return m_briefName;
+ }
+@@ -990,7 +1032,7 @@ void Track::addVoice(Voice* voice)
+     m_voices.push_back(voice);
+ }
+ 
+-QList<Voice*> Track::getVoices() const
++std::vector<Voice*> Track::getVoices() const
+ {
+     return m_voices;
+ }
+@@ -1157,7 +1199,7 @@ void Track::addDrum(const DrumNode& node)
+     m_drumKit.push_back(node);
+ }
+ 
+-QList<Track::DrumNode> Track::getDrumKit() const
++std::vector<Track::DrumNode> Track::getDrumKit() const
+ {
+     return m_drumKit;
+ }
+@@ -1176,7 +1218,7 @@ void Track::clear(void)
+ {
+     m_number = 0;
+ 
+-    m_name = QString();
++    m_name = muse::String();
+ 
+     m_patch = 0;
+     m_channel = 0;
+@@ -1646,7 +1688,7 @@ Articulation::Articulation()
+     m_changeVelocity = false;
+     m_changeExtraLength = false;
+ 
+-    m_soundEffect = qMakePair(0, 0);
++    m_soundEffect = std::make_pair(0, 0);
+     m_lengthPercentage = 100;
+     m_velocityType = VelocityType::Offset;
+     m_velocityValue = 0;
+@@ -1686,11 +1728,11 @@ bool Articulation::getChangeSoundEffect() const
+ 
+ void Articulation::setSoundEffect(int soundFrom, int soundTo)
+ {
+-    m_soundEffect = qMakePair(soundFrom, soundTo);
++    m_soundEffect = std::make_pair(soundFrom, soundTo);
+     m_changeSoundEffect = true;
+ }
+ 
+-QPair<int, int> Articulation::getSoundEffect() const
++std::pair<int, int> Articulation::getSoundEffect() const
+ {
+     return m_soundEffect;
+ }
+@@ -2175,7 +2217,7 @@ void NoteContainer::addNoteRest(Note* note)
+     m_notes.push_back(note);
+ }
+ 
+-QList<Note*> NoteContainer::getNotesRests() const
++std::vector<Note*> NoteContainer::getNotesRests() const
+ {
+     return m_notes;
+ }
+@@ -2185,7 +2227,7 @@ void NoteContainer::addArticulation(Articulation* art)
+     m_articulations.push_back(art);
+ }
+ 
+-QList<Articulation*> NoteContainer::getArticulations() const
++std::vector<Articulation*> NoteContainer::getArticulations() const
+ {
+     return m_articulations;
+ }
+@@ -2207,7 +2249,7 @@ int NoteContainer::getOffsetStaff() const
+     }
+ 
+     int staffMove = 0;
+-    QList<Note*> notes = getNotesRests();
++    std::vector<Note*> notes = getNotesRests();
+     for (int i = 0; i < notes.size(); ++i) {
+         Note* notePtr = notes[i];
+         staffMove = notePtr->getOffsetStaff();
+@@ -2304,10 +2346,10 @@ bool Beam::getIsGrace() const
+ 
+ void Beam::addLine(const MeasurePos& startMp, const MeasurePos& endMp)
+ {
+-    m_lines.push_back(qMakePair(startMp, endMp));
++    m_lines.push_back(std::make_pair(startMp, endMp));
+ }
+ 
+-const QList<QPair<MeasurePos, MeasurePos> > Beam::getLines() const
++const std::vector<std::pair<MeasurePos, MeasurePos> > Beam::getLines() const
+ {
+     return m_lines;
+ }
+@@ -2356,7 +2398,7 @@ Glissando::Glissando()
+     m_musicDataType = MusicDataType::Glissando;
+ 
+     m_straight = true;
+-    m_text = "gliss.";
++    m_text = u"gliss.";
+     m_lineThick = 8;
+ }
+ 
+@@ -2370,12 +2412,12 @@ bool Glissando::getStraightWavy() const
+     return m_straight;
+ }
+ 
+-void Glissando::setText(const QString& text)
++void Glissando::setText(const muse::String& text)
+ {
+     m_text = text;
+ }
+ 
+-QString Glissando::getText() const
++muse::String Glissando::getText() const
+ {
+     return m_text;
+ }
+@@ -2499,7 +2541,7 @@ Harmony::Harmony()
+ {
+     m_musicDataType = MusicDataType::Harmony;
+ 
+-    m_harmonyType = "";
++    m_harmonyType = u"";
+     m_root = 0;
+     m_bass = -1; // 0xff
+     m_alterRoot = 0;
+@@ -2508,12 +2550,12 @@ Harmony::Harmony()
+     m_angle = 0;
+ }
+ 
+-void Harmony::setHarmonyType(QString type)
++void Harmony::setHarmonyType(muse::String type)
+ {
+     m_harmonyType = type;
+ }
+ 
+-QString Harmony::getHarmonyType() const
++muse::String Harmony::getHarmonyType() const
+ {
+     return m_harmonyType;
+ }
+@@ -2599,16 +2641,16 @@ Lyric::Lyric()
+ {
+     m_musicDataType = MusicDataType::Lyric;
+ 
+-    m_lyric = QString();
++    m_lyric = muse::String();
+     m_verse = 0;
+ }
+ 
+-void Lyric::setLyric(const QString& lyricText)
++void Lyric::setLyric(const muse::String& lyricText)
+ {
+     m_lyric = lyricText;
+ }
+ 
+-QString Lyric::getLyric() const
++muse::String Lyric::getLyric() const
+ {
+     return m_lyric;
+ }
+@@ -2870,15 +2912,15 @@ Expressions::Expressions()
+ {
+     m_musicDataType = MusicDataType::Expressions;
+ 
+-    m_text = QString();
++    m_text = muse::String();
+ }
+ 
+-void Expressions::setText(const QString& str)
++void Expressions::setText(const muse::String& str)
+ {
+     m_text = str;
+ }
+ 
+-QString Expressions::getText() const
++muse::String Expressions::getText() const
+ {
+     return m_text;
+ }
+@@ -3039,8 +3081,8 @@ Tempo::Tempo()
+     m_showText = false;
+     m_showParenthesis = false;
+     m_typeTempo = 96;
+-    m_leftText = QString();
+-    m_rightText = QString();
++    m_leftText = muse::String();
++    m_rightText = muse::String();
+     m_swingEighth = false;
+     m_rightNoteType = 3;
+     m_leftNoteDot = false;
+@@ -3109,22 +3151,22 @@ double Tempo::getQuarterTempo() const
+     return tempo;
+ }
+ 
+-void Tempo::setLeftText(const QString& str)
++void Tempo::setLeftText(const muse::String& str)
+ {
+     m_leftText = str;
+ }
+ 
+-QString Tempo::getLeftText() const
++muse::String Tempo::getLeftText() const
+ {
+     return m_leftText;
+ }
+ 
+-void Tempo::setRightText(const QString& str)
++void Tempo::setRightText(const muse::String& str)
+ {
+     m_rightText = str;
+ }
+ 
+-QString Tempo::getRightText() const
++muse::String Tempo::getRightText() const
+ {
+     return m_rightText;
+ }
+@@ -3187,7 +3229,7 @@ Text::Text()
+     m_horiMargin = 8;
+     m_vertMargin = 8;
+     m_lineThick = 4;
+-    m_text = QString();
++    m_text = muse::String();
+     m_width = 0;
+     m_height = 0;
+ }
+@@ -3232,12 +3274,12 @@ int Text::getLineThick() const
+     return m_lineThick;
+ }
+ 
+-void Text::setText(const QString& text)
++void Text::setText(const muse::String& text)
+ {
+     m_text = text;
+ }
+ 
+-QString Text::getText() const
++muse::String Text::getText() const
+ {
+     return m_text;
+ }
+@@ -3492,17 +3534,17 @@ int Key::getSymbolCount() const
+ }
+ 
+ RepeatSymbol::RepeatSymbol()
+-    : m_text("#1"), m_repeatType(RepeatType::Segno)
++    : m_text(u"#1"), m_repeatType(RepeatType::Segno)
+ {
+     m_musicDataType = MusicDataType::Repeat;
+ }
+ 
+-void RepeatSymbol::setText(const QString& text)
++void RepeatSymbol::setText(const muse::String& text)
+ {
+     m_text = text;
+ }
+ 
+-QString RepeatSymbol::getText() const
++muse::String RepeatSymbol::getText() const
+ {
+     return m_text;
+ }
+@@ -3522,7 +3564,7 @@ NumericEnding::NumericEnding()
+     m_musicDataType = MusicDataType::Numeric_Ending;
+ 
+     m_height = 0;
+-    m_text = QString();
++    m_text = muse::String();
+     m_numericHandle = new OffsetElement();
+ }
+ 
+@@ -3546,25 +3588,25 @@ int NumericEnding::getHeight() const
+     return m_height;
+ }
+ 
+-void NumericEnding::setText(const QString& text)
++void NumericEnding::setText(const muse::String& text)
+ {
+     m_text = text;
+ }
+ 
+-QString NumericEnding::getText() const
++muse::String NumericEnding::getText() const
+ {
+     return m_text;
+ }
+ 
+-QList<int> NumericEnding::getNumbers() const
++std::vector<int> NumericEnding::getNumbers() const
+ {
+     int i;
+-    QStringList strs = m_text.split(",", Qt::SkipEmptyParts);
+-    QList<int> endings;
++    muse::StringList strs = m_text.split(muse::Char(u','), muse::SkipEmptyParts);
++    std::vector<int> endings;
+ 
+     for (i = 0; i < strs.size(); ++i) {
+         bool ok;
+-        int num = strs[i].toInt(&ok);
++        int num = toIntAsQt(strs[i], &ok);
+         endings.push_back(num);
+     }
+ 
+@@ -3573,7 +3615,7 @@ QList<int> NumericEnding::getNumbers() const
+ 
+ int NumericEnding::getJumpCount() const
+ {
+-    QList<int> numbers = getNumbers();
++    std::vector<int> numbers = getNumbers();
+     int count = 0;
+ 
+     for (int i = 0; i < numbers.size(); ++i) {
+@@ -3594,7 +3636,7 @@ BarNumber::BarNumber()
+     m_align = 0;
+     m_showFlag = 1;   // staff
+     m_barRange = 1;   // can't be 0
+-    m_prefix = QString();
++    m_prefix = muse::String();
+ }
+ 
+ void BarNumber::setIndex(int index)
+@@ -3647,12 +3689,12 @@ int BarNumber::getShowEveryBarCount() const
+     return m_barRange;
+ }
+ 
+-void BarNumber::setPrefix(const QString& str)
++void BarNumber::setPrefix(const muse::String& str)
+ {
+     m_prefix = str;
+ }
+ 
+-QString BarNumber::getPrefix() const
++muse::String BarNumber::getPrefix() const
+ {
+     return m_prefix;
+ }
+@@ -3890,7 +3932,7 @@ void MeasureData::addNoteContainer(NoteContainer* ptr)
+     m_noteContainers.push_back(ptr);
+ }
+ 
+-QList<NoteContainer*> MeasureData::getNoteContainers() const
++std::vector<NoteContainer*> MeasureData::getNoteContainers() const
+ {
+     return m_noteContainers;
+ }
+@@ -3900,10 +3942,10 @@ void MeasureData::addMusicData(MusicData* ptr)
+     m_musicDatas.push_back(ptr);
+ }
+ 
+-QList<MusicData*> MeasureData::getMusicDatas(MusicDataType type)
++std::vector<MusicData*> MeasureData::getMusicDatas(MusicDataType type)
+ {
+     int i;
+-    QList<MusicData*> notations;
++    std::vector<MusicData*> notations;
+ 
+     for (i = 0; i < m_musicDatas.size(); ++i) {
+         if (type == MusicDataType::None || m_musicDatas[i]->getMusicDataType() == type) {
+@@ -3916,14 +3958,14 @@ QList<MusicData*> MeasureData::getMusicDatas(MusicDataType type)
+ 
+ void MeasureData::addCrossMeasureElement(MusicData* ptr, bool start)
+ {
+-    m_crossMeasureElements.push_back(qMakePair(ptr, start));
++    m_crossMeasureElements.push_back(std::make_pair(ptr, start));
+ }
+ 
+-QList<MusicData*> MeasureData::getCrossMeasureElements(
++std::vector<MusicData*> MeasureData::getCrossMeasureElements(
+     MusicDataType type, PairType pairType)
+ {
+     int i;
+-    QList<MusicData*> pairs;
++    std::vector<MusicData*> pairs;
+ 
+     for (i = 0; i < m_crossMeasureElements.size(); ++i) {
+         if ((type == MusicDataType::None || m_crossMeasureElements[i].first->getMusicDataType() == type)
+@@ -3941,10 +3983,10 @@ void MeasureData::addMidiData(MidiData* ptr)
+     m_midiDatas.push_back(ptr);
+ }
+ 
+-QList<MidiData*> MeasureData::getMidiDatas(MidiType type)
++std::vector<MidiData*> MeasureData::getMidiDatas(MidiType type)
+ {
+     int i;
+-    QList<MidiData*> datas;
++    std::vector<MidiData*> datas;
+ 
+     for (i = 0; i < m_midiDatas.size(); ++i) {
+         if (type == MidiType::None || m_midiDatas[i]->getMidiType() == type) {
+@@ -4084,20 +4126,20 @@ int Block::toInt() const
+     return num;
+ }
+ 
+-QByteArray Block::toStrByteArray() const
++std::string Block::toStrByteArray() const
+ {
+     if (data() == NULL) {
+-        return QByteArray();
++        return std::string();
+     }
+ 
+-    QByteArray arr((char*)data(), size());
++    std::string arr((char*)data(), size());
+ 
+     return arr;
+ }
+ 
+-QByteArray Block::fixedSizeBufferToStrByteArray() const
++std::string Block::fixedSizeBufferToStrByteArray() const
+ {
+-    QByteArray str;
++    std::string str;
+ 
+     for (int i = 0; i < size(); ++i) {
+         if (*(data() + i) == '\0') {
+@@ -4186,7 +4228,7 @@ void NameBlock::setValue(const char* const name)
+ }
+ */
+ 
+-bool NameBlock::isEqual(const QString& name) const
++bool NameBlock::isEqual(const muse::String& name) const
+ {
+     int nsize = name.size();
+ 
+@@ -4195,7 +4237,7 @@ bool NameBlock::isEqual(const QString& name) const
+     }
+ 
+     for (int i = 0; i < size() && nsize; ++i) {
+-        if (name[i] != QChar(data()[i])) {
++        if (name.at(i) != muse::Char(char16_t(data()[i]))) {
+             return false;
+         }
+     }
+@@ -4232,13 +4274,13 @@ unsigned short CountBlock::toCount() const
+     return num;
+ }
+ 
+-const QString Chunk::TrackName   = "TRAK";
+-const QString Chunk::PageName    = "PAGE";
+-const QString Chunk::LineName    = "LINE";
+-const QString Chunk::StaffName   = "STAF";
+-const QString Chunk::MeasureName = "MEAS";
+-const QString Chunk::ConductName = "COND";
+-const QString Chunk::BdatName    = "BDAT";
++const muse::String Chunk::TrackName   = u"TRAK";
++const muse::String Chunk::PageName    = u"PAGE";
++const muse::String Chunk::LineName    = u"LINE";
++const muse::String Chunk::StaffName   = u"STAF";
++const muse::String Chunk::MeasureName = u"MEAS";
++const muse::String Chunk::ConductName = u"COND";
++const muse::String Chunk::BdatName    = u"BDAT";
+ 
+ Chunk::Chunk()
+ {
+@@ -4372,7 +4414,7 @@ bool BasicParse::jump(int offset)
+     return true;
+ }
+ 
+-void BasicParse::messageOut(const QString& str)
++void BasicParse::messageOut(const muse::String& str)
+ {
+     if (m_notify != NULL) {
+         m_notify->loadInfo(str);
+@@ -4414,7 +4456,7 @@ bool OvscParse::parse()
+     bool version4 = placeHolder.toUnsignedInt() == 4;
+     m_ove->setIsVersion4(version4);
+ 
+-    QString str = QString("This file is created by Overture ") + (version4 ? "4" : "3") + "\n";
++    muse::String str = muse::String(u"This file is created by Overture ") + (version4 ? u"4" : u"3") + u"\n";
+     messageOut(str);
+ 
+     if (!jump(6)) {
+@@ -4677,7 +4719,7 @@ bool TrackParse::parse()
+ 
+     // 8 voices
+     int i;
+-    QList<Voice*> voices;
++    std::vector<Voice*> voices;
+     for (i = 0; i < 8; ++i) {
+         Voice* voicePtr = new Voice();
+ 
+@@ -4733,7 +4775,7 @@ bool TrackParse::parse()
+     }
+ 
+     // percussion define
+-    QList<Track::DrumNode> nodes;
++    std::vector<Track::DrumNode> nodes;
+     for (i = 0; i < 16; ++i) {
+         nodes.push_back(Track::DrumNode());
+     }
+@@ -4827,7 +4869,7 @@ void PageGroupParse::addPage(SizeChunk* chunk)
+ 
+ bool PageGroupParse::parse()
+ {
+-    if (m_pageChunks.isEmpty()) {
++    if (m_pageChunks.empty()) {
+         return false;
+     }
+ 
+@@ -5002,7 +5044,7 @@ void LineGroupParse::addStaff(SizeChunk* chunk)
+ 
+ bool LineGroupParse::parse()
+ {
+-    if (m_lineChunks.isEmpty() || m_staffChunks.size() % m_lineChunks.size() != 0) {
++    if (m_lineChunks.empty() || m_staffChunks.size() % m_lineChunks.size() != 0) {
+         return false;
+     }
+ 
+@@ -5205,10 +5247,10 @@ bool BarsParse::parse()
+     int trackMeasureCount = m_ove->getTrackBarCount();
+     int trackCount = m_ove->getTrackCount();
+     int measureDataCount = trackCount * m_measureChunks.size();
+-    QList<Measure*> measures;
+-    QList<MeasureData*> measureDatas;
++    std::vector<Measure*> measures;
++    std::vector<MeasureData*> measureDatas;
+ 
+-    if (m_measureChunks.isEmpty()
++    if (m_measureChunks.empty()
+         || m_measureChunks.size() != m_conductChunks.size()
+         || m_bdatChunks.size() != measureDataCount) {
+         return false;
+@@ -5234,7 +5276,7 @@ bool BarsParse::parse()
+ 
+         // MEAS
+         if (!parseMeas(measure, m_measureChunks[i])) {
+-            QString ss = QString("failed in parse MEAS %1\n").arg(i);
++            muse::String ss = muse::String(u"failed in parse MEAS %1\n").arg(i);
+             messageOut(ss);
+ 
+             return false;
+@@ -5244,7 +5286,7 @@ bool BarsParse::parse()
+     for (i = 0; i < m_conductChunks.size(); ++i) {
+         // COND
+         if (!parseCond(measures[i], measureDatas[i], m_conductChunks[i])) {
+-            QString ss = QString("failed in parse COND %1\n").arg(i);
++            muse::String ss = muse::String(u"failed in parse COND %1\n").arg(i);
+             messageOut(ss);
+ 
+             return false;
+@@ -5256,7 +5298,7 @@ bool BarsParse::parse()
+ 
+         // BDAT
+         if (!parseBdat(measures[measId], measureDatas[i], m_bdatChunks[i])) {
+-            QString ss = QString("failed in parse BDAT %1\n").arg(i);
++            muse::String ss = muse::String(u"failed in parse BDAT %1\n").arg(i);
+             messageOut(ss);
+ 
+             return false;
+@@ -6945,7 +6987,7 @@ bool BarsParse::parseBeam(MeasureData* measureData, int length)
+         }
+     }
+ 
+-    const QList<QPair<MeasurePos, MeasurePos> > lines = beam->getLines();
++    const std::vector<std::pair<MeasurePos, MeasurePos> > lines = beam->getLines();
+     MeasurePos offsetMp;
+ 
+     for (i = 0; i < lines.size(); ++i) {
+@@ -7098,589 +7140,589 @@ bool BarsParse::parseTuplet(MeasureData* measureData, int /* length */)
+     return true;
+ }
+ 
+-QString binaryToHarmonyType(int bin)
++muse::String binaryToHarmonyType(int bin)
+ {
+-    QString type = "";
++    muse::String type = u"";
+     switch (bin) {
+     case 0x0005: {
+-        type = "add9(no3)";
++        type = u"add9(no3)";
+         break;
+     }
+     case 0x0009: {
+-        type = "min(no5)";
++        type = u"min(no5)";
+         break;
+     }
+     case 0x0011: {
+-        type = "(no5)";
++        type = u"(no5)";
+         break;
+     }
+     case 0x0021: {
+-        type = "sus(no5)";
++        type = u"sus(no5)";
+         break;
+     }
+     case 0x0025: {
+-        type = "24";
++        type = u"24";
+         break;
+     }
+     case 0x0029: {
+-        type = "min4(no5)";
++        type = u"min4(no5)";
+         break;
+     }
+     case 0x0049: {
+-        type = "dim";
++        type = u"dim";
+         break;
+     }
+     case 0x0051: {
+-        type = "(b5)";
++        type = u"(b5)";
+         break;
+     }
+     case 0x0055: {
+-        type = "2#4(no5)";
++        type = u"2#4(no5)";
+         break;
+     }
+     case 0x0081: {
+-        type = "(no3)";
++        type = u"(no3)";
+         break;
+     }
+     case 0x0085: {
+-        type = "2";
++        type = u"2";
+         break;
+     }
+     case 0x0089: {
+-        type = "min";
++        type = u"min";
+         break;
+     }
+     case 0x008D: {
+-        type = "min(add9)";
++        type = u"min(add9)";
+         break;
+     }
+     case 0x0091: {
+-        type = "";
++        type = u"";
+         break;
+     }
+     case 0x0093: {
+-        type = "addb9";
++        type = u"addb9";
+         break;
+     }
+     case 0x0095: {
+-        type = "add9";
++        type = u"add9";
+         break;
+     }
+     case 0x00A1: {
+-        type = "sus4";
++        type = u"sus4";
+         break;
+     }
+     case 0x00A5: {
+-        type = "sus(add9)";
++        type = u"sus(add9)";
+         break;
+     }
+     case 0x00A9: {
+-        type = "min4";
++        type = u"min4";
+         break;
+     }
+     case 0x00D5: {
+-        type = "2#4";
++        type = u"2#4";
+         break;
+     }
+     case 0x0111: {
+-        type = "aug";
++        type = u"aug";
+         break;
+     }
+     case 0x0115: {
+-        type = "aug(add9)";
++        type = u"aug(add9)";
+         break;
+     }
+     case 0x0151: {
+-        type = "(b5b6)";
++        type = u"(b5b6)";
+         break;
+     }
+     case 0x0155: {
+-        type = "+add9#11";
++        type = u"+add9#11";
+         break;
+     }
+     case 0x0189: {
+-        type = "minb6";
++        type = u"minb6";
+         break;
+     }
+     case 0x018D: {
+-        type = "min2b6";
++        type = u"min2b6";
+         break;
+     }
+     case 0x0191: {
+-        type = "(b6)";
++        type = u"(b6)";
+         break;
+     }
+     case 0x0199: {
+-        type = "(add9)b6";
++        type = u"(add9)b6";
+         break;
+     }
+     case 0x0205: {
+-        type = "26";
++        type = u"26";
+         break;
+     }
+     case 0x020D: {
+-        type = "min69";
++        type = u"min69";
+         break;
+     }
+     case 0x0211: {
+-        type = "6";
++        type = u"6";
+         break;
+     }
+     case 0x0215: {
+-        type = "69";
++        type = u"69";
+         break;
+     }
+     case 0x022D: {
+-        type = "min69 11";
++        type = u"min69 11";
+         break;
+     }
+     case 0x0249: {
+-        type = "dim7";
++        type = u"dim7";
+         break;
+     }
+     case 0x0251: {
+-        type = "6#11";
++        type = u"6#11";
+         break;
+     }
+     case 0x0255: {
+-        type = "13#11";
++        type = u"13#11";
+         break;
+     }
+     case 0x0281: {
+-        type = "6(no3)";
++        type = u"6(no3)";
+         break;
+     }
+     case 0x0285: {
+-        type = "69(no3)";
++        type = u"69(no3)";
+         break;
+     }
+     case 0x0289: {
+-        type = "min6";
++        type = u"min6";
+         break;
+     }
+     case 0x028D: {
+-        type = "min69";
++        type = u"min69";
+         break;
+     }
+     case 0x0291: {
+-        type = "6";
++        type = u"6";
+         break;
+     }
+     case 0x0293: {
+-        type = "6b9";
++        type = u"6b9";
+         break;
+     }
+     case 0x0295: {
+-        type = "69";
++        type = u"69";
+         break;
+     }
+     case 0x02AD: {
+-        type = "min69 11";
++        type = u"min69 11";
+         break;
+     }
+     case 0x02C5: {
+-        type = "69#11(no3)";
++        type = u"69#11(no3)";
+         break;
+     }
+     case 0x02D5: {
+-        type = "69#11";
++        type = u"69#11";
+         break;
+     }
+     case 0x040D: {
+-        type = "min9(no5)";
++        type = u"min9(no5)";
+         break;
+     }
+     case 0x0411: {
+-        type = "7(no5)";
++        type = u"7(no5)";
+         break;
+     }
+     case 0x0413: {
+-        type = "7b9";
++        type = u"7b9";
+         break;
+     }
+     case 0x0415: {
+-        type = "9";
++        type = u"9";
+         break;
+     }
+     case 0x0419: {
+-        type = "7#9";
++        type = u"7#9";
+         break;
+     }
+     case 0x041B: {
+-        type = "7b9#9";
++        type = u"7b9#9";
+         break;
+     }
+     case 0x0421: {
+-        type = "sus7";
++        type = u"sus7";
+         break;
+     }
+     case 0x0429: {
+-        type = "min11";
++        type = u"min11";
+         break;
+     }
+     case 0x042D: {
+-        type = "min11";
++        type = u"min11";
+         break;
+     }
+     case 0x0445: {
+-        type = "9b5(no3)";
++        type = u"9b5(no3)";
+         break;
+     }
+     case 0x0449: {
+-        type = "min7b5";
++        type = u"min7b5";
+         break;
+     }
+     case 0x044D: {
+-        type = "min9b5";
++        type = u"min9b5";
+         break;
+     }
+     case 0x0451: {
+-        type = "7b5";
++        type = u"7b5";
+         break;
+     }
+     case 0x0453: {
+-        type = "7b9b5";
++        type = u"7b9b5";
+         break;
+     }
+     case 0x0455: {
+-        type = "9b5";
++        type = u"9b5";
+         break;
+     }
+     case 0x045B: {
+-        type = "7b5b9#9";
++        type = u"7b5b9#9";
+         break;
+     }
+     case 0x0461: {
+-        type = "sus7b5";
++        type = u"sus7b5";
+         break;
+     }
+     case 0x0465: {
+-        type = "sus9b5";
++        type = u"sus9b5";
+         break;
+     }
+     case 0x0469: {
+-        type = "min11b5";
++        type = u"min11b5";
+         break;
+     }
+     case 0x046D: {
+-        type = "min11b5";
++        type = u"min11b5";
+         break;
+     }
+     case 0x0481: {
+-        type = "7(no3)";
++        type = u"7(no3)";
+         break;
+     }
+     case 0x0489: {
+-        type = "min7";
++        type = u"min7";
+         break;
+     }
+     case 0x048D: {
+-        type = "min9";
++        type = u"min9";
+         break;
+     }
+     case 0x0491: {
+-        type = "7";
++        type = u"7";
+         break;
+     }
+     case 0x0493: {
+-        type = "7b9";
++        type = u"7b9";
+         break;
+     }
+     case 0x0495: {
+-        type = "9";
++        type = u"9";
+         break;
+     }
+     case 0x0499: {
+-        type = "7#9";
++        type = u"7#9";
+         break;
+     }
+     case 0x049B: {
+-        type = "7b9#9";
++        type = u"7b9#9";
+         break;
+     }
+     case 0x04A1: {
+-        type = "sus7";
++        type = u"sus7";
+         break;
+     }
+     case 0x04A5: {
+-        type = "sus9";
++        type = u"sus9";
+         break;
+     }
+     case 0x04A9: {
+-        type = "min11";
++        type = u"min11";
+         break;
+     }
+     case 0x04AD: {
+-        type = "min11";
++        type = u"min11";
+         break;
+     }
+     case 0x04B5: {
+-        type = "11";
++        type = u"11";
+         break;
+     }
+     case 0x04D5: {
+-        type = "9#11";
++        type = u"9#11";
+         break;
+     }
+     case 0x0509: {
+-        type = "min7#5";
++        type = u"min7#5";
+         break;
+     }
+     case 0x0511: {
+-        type = "aug7";
++        type = u"aug7";
+         break;
+     }
+     case 0x0513: {
+-        type = "7#5b9";
++        type = u"7#5b9";
+         break;
+     }
+     case 0x0515: {
+-        type = "aug9";
++        type = u"aug9";
+         break;
+     }
+     case 0x0519: {
+-        type = "7#5#9";
++        type = u"7#5#9";
+         break;
+     }
+     case 0x0529: {
+-        type = "min11b13";
++        type = u"min11b13";
+         break;
+     }
+     case 0x0533: {
+-        type = "11b9#5";
++        type = u"11b9#5";
+         break;
+     }
+     case 0x0551: {
+-        type = "aug7#11";
++        type = u"aug7#11";
+         break;
+     }
+     case 0x0553: {
+-        type = "7b5b9b13";
++        type = u"7b5b9b13";
+         break;
+     }
+     case 0x0555: {
+-        type = "aug9#11";
++        type = u"aug9#11";
+         break;
+     }
+     case 0x0559: {
+-        type = "aug7#9#11";
++        type = u"aug7#9#11";
+         break;
+     }
+     case 0x0609: {
+-        type = "min13";
++        type = u"min13";
+         break;
+     }
+     case 0x0611: {
+-        type = "13";
++        type = u"13";
+         break;
+     }
+     case 0x0613: {
+-        type = "13b9";
++        type = u"13b9";
+         break;
+     }
+     case 0x0615: {
+-        type = "13";
++        type = u"13";
+         break;
+     }
+     case 0x0619: {
+-        type = "13#9";
++        type = u"13#9";
+         break;
+     }
+     case 0x061B: {
+-        type = "13b9#9";
++        type = u"13b9#9";
+         break;
+     }
+     case 0x0621: {
+-        type = "sus13";
++        type = u"sus13";
+         break;
+     }
+     case 0x062D: {
+-        type = "min13(11)";
++        type = u"min13(11)";
+         break;
+     }
+     case 0x0633: {
+-        type = "13b9add4";
++        type = u"13b9add4";
+         break;
+     }
+     case 0x0635: {
+-        type = "13";
++        type = u"13";
+         break;
+     }
+     case 0x0645: {
+-        type = "13#11(no3)";
++        type = u"13#11(no3)";
+         break;
+     }
+     case 0x0651: {
+-        type = "13b5";
++        type = u"13b5";
+         break;
+     }
+     case 0x0653: {
+-        type = "13b9#11";
++        type = u"13b9#11";
+         break;
+     }
+     case 0x0655: {
+-        type = "13#11";
++        type = u"13#11";
+         break;
+     }
+     case 0x0659: {
+-        type = "13#9b5";
++        type = u"13#9b5";
+         break;
+     }
+     case 0x065B: {
+-        type = "13b5b9#9";
++        type = u"13b5b9#9";
+         break;
+     }
+     case 0x0685: {
+-        type = "13(no3)";
++        type = u"13(no3)";
+         break;
+     }
+     case 0x068D: {
+-        type = "min13";
++        type = u"min13";
+         break;
+     }
+     case 0x0691: {
+-        type = "13";
++        type = u"13";
+         break;
+     }
+     case 0x0693: {
+-        type = "13b9";
++        type = u"13b9";
+         break;
+     }
+     case 0x0695: {
+-        type = "13";
++        type = u"13";
+         break;
+     }
+     case 0x0699: {
+-        type = "13#9";
++        type = u"13#9";
+         break;
+     }
+     case 0x06A5: {
+-        type = "sus13";
++        type = u"sus13";
+         break;
+     }
+     case 0x06AD: {
+-        type = "min13(11)";
++        type = u"min13(11)";
+         break;
+     }
+     case 0x06B5: {
+-        type = "13";
++        type = u"13";
+         break;
+     }
+     case 0x06D5: {
+-        type = "13#11";
++        type = u"13#11";
+         break;
+     }
+     case 0x0813: {
+-        type = "maj7b9";
++        type = u"maj7b9";
+         break;
+     }
+     case 0x0851: {
+-        type = "maj7#11";
++        type = u"maj7#11";
+         break;
+     }
+     case 0x0855: {
+-        type = "maj9#11";
++        type = u"maj9#11";
+         break;
+     }
+     case 0x0881: {
+-        type = "maj7(no3)";
++        type = u"maj7(no3)";
+         break;
+     }
+     case 0x0889: {
+-        type = "min(\u266e7)";
++        type = u"min(\u266e7)";
+         break;
+     } // "min(<sym>accidentalNatural</sym>7)"
+     case 0x088D: {
+-        type = "min9(\u266e7)";
++        type = u"min9(\u266e7)";
+         break;
+     } // "min9(<sym>accidentalNatural</sym>7)"
+     case 0x0891: {
+-        type = "maj7";
++        type = u"maj7";
+         break;
+     }
+     case 0x0895: {
+-        type = "maj9";
++        type = u"maj9";
+         break;
+     }
+     case 0x08C9: {
+-        type = "dim7(add maj 7)";
++        type = u"dim7(add maj 7)";
+         break;
+     }
+     case 0x08D1: {
+-        type = "maj7#11";
++        type = u"maj7#11";
+         break;
+     }
+     case 0x08D5: {
+-        type = "maj9#11";
++        type = u"maj9#11";
+         break;
+     }
+     case 0x0911: {
+-        type = "maj7#5";
++        type = u"maj7#5";
+         break;
+     }
+     case 0x0991: {
+-        type = "maj7#5";
++        type = u"maj7#5";
+         break;
+     }
+     case 0x0995: {
+-        type = "maj9#5";
++        type = u"maj9#5";
+         break;
+     }
+     case 0x0A0D: {
+-        type = "min69(\u266e7)";
++        type = u"min69(\u266e7)";
+         break;
+     } // "min69(<sym>accidentalNatural</sym>7)"
+     case 0x0A11: {
+-        type = "maj13";
++        type = u"maj13";
+         break;
+     }
+     case 0x0A15: {
+-        type = "maj13";
++        type = u"maj13";
+         break;
+     }
+     case 0x0A51: {
+-        type = "maj13#11";
++        type = u"maj13#11";
+         break;
+     }
+     case 0x0A55: {
+-        type = "maj13#11";
++        type = u"maj13#11";
+         break;
+     }
+     case 0x0A85: {
+-        type = "maj13(no3)";
++        type = u"maj13(no3)";
+         break;
+     }
+     case 0x0A89: {
+-        type = "min13(\u266e7)";
++        type = u"min13(\u266e7)";
+         break;
+     } // "min13(<sym>accidentalNatural</sym>7)"
+     case 0x0A8D: {
+-        type = "min69(\u266e7)";
++        type = u"min69(\u266e7)";
+         break;
+     } // "min69(<sym>accidentalNatural</sym>7)"
+     case 0x0A91: {
+-        type = "maj13";
++        type = u"maj13";
+         break;
+     }
+     case 0x0A95: {
+-        type = "maj13";
++        type = u"maj13";
+         break;
+     }
+     case 0x0AAD: {
+-        type = "min13(\u266e7)";
++        type = u"min13(\u266e7)";
+         break;
+     } // "min13(<sym>accidentalNatural</sym>7)"
+     case 0x0AD5: {
+-        type = "maj13#11";
++        type = u"maj13#11";
+         break;
+     }
+     case 0x0B45: {
+-        type = "maj13#5#11(no4)";
++        type = u"maj13#5#11(no4)";
+         break;
+     }
+     default: {
+         LOGD("Unrecognized harmony type: %04X", bin);
+-        type = "";
++        type = u"";
+         break;
+     }
+     }
+@@ -8433,7 +8475,7 @@ bool BarsParse::parseWedge(MeasureData* measureData, int length)
+                 express->setText(m_ove->getCodecString(placeHolder.fixedSizeBufferToStrByteArray()));
+             }
+         } else {
+-            QString str = wedgeType == WedgeType::Cresc ? "cresc" : "dim";
++            muse::String str = wedgeType == WedgeType::Cresc ? u"cresc" : u"dim";
+             express->setText(str);
+ 
+             if (!jump(8)) {
+@@ -8847,7 +8889,7 @@ bool BarsParse::parseHarmonyGuitarFrame(MeasureData* measureData, int length)
+     return true;
+ }
+ 
+-void extractOctave(unsigned int Bits, OctaveShiftType& octaveShiftType, QList<OctaveShiftPosition>& positions)
++void extractOctave(unsigned int Bits, OctaveShiftType& octaveShiftType, std::vector<OctaveShiftPosition>& positions)
+ {
+     octaveShiftType = OctaveShiftType::OS_8;
+     positions.clear();
+@@ -8964,7 +9006,7 @@ bool BarsParse::parseOctaveShift(MeasureData* measureData, int /* length */)
+     }
+     unsigned int type = getLowNibble(placeHolder.toUnsignedInt());
+     OctaveShiftType octaveShiftType = OctaveShiftType::OS_8;
+-    QList<OctaveShiftPosition> positions;
++    std::vector<OctaveShiftPosition> positions;
+     extractOctave(type, octaveShiftType, positions);
+ 
+     octave->setOctaveShiftType(octaveShiftType);
+@@ -9515,7 +9557,7 @@ void LyricChunkParse::processLyricInfo(const LyricInfo& info)
+     bool changeMeasure = true;
+     MeasureData* measureData = 0;
+     int trackMeasureCount = m_ove->getTrackBarCount();
+-    QStringList words = info.m_lyric.split(" ", Qt::SkipEmptyParts);
++    muse::StringList words = info.m_lyric.split(muse::Char(u' '), muse::SkipEmptyParts);
+ 
+     while (index < words.size() && measureId + 1 < trackMeasureCount) {
+         if (changeMeasure) {
+@@ -9527,8 +9569,8 @@ void LyricChunkParse::processLyricInfo(const LyricInfo& info)
+         if (measureData == 0) {
+             return;
+         }
+-        QList<NoteContainer*> containers = measureData->getNoteContainers();
+-        QList<MusicData*> lyrics = measureData->getMusicDatas(MusicDataType::Lyric);
++        std::vector<NoteContainer*> containers = measureData->getNoteContainers();
++        std::vector<MusicData*> lyrics = measureData->getMusicDatas(MusicDataType::Lyric);
+ 
+         for (i = 0; i < containers.size() && index < words.size(); ++i) {
+             if (containers[i]->getIsRest()) {
+@@ -9542,7 +9584,7 @@ void LyricChunkParse::processLyricInfo(const LyricInfo& info)
+                     && (int)containers[i]->getVoice() == info.m_voice
+                     && lyric->getVerse() == info.m_verse) {
+                     if (index < words.size()) {
+-                        QString l = words[index].trimmed();
++                        muse::String l = trimmedAsQt(words[index]);
+                         if (!l.isEmpty()) {
+                             lyric->setLyric(l);
+                             lyric->setVoice(info.m_voice);
+@@ -9574,11 +9616,11 @@ void TitleChunkParse::setTitleChunk(SizeChunk* chunk)
+     m_chunk = chunk;
+ }
+ 
+-QByteArray getByteArray(const Block& block)
++std::string getByteArray(const Block& block)
+ {
+-    QByteArray array((char*)block.data(), block.size());
+-    int index0 = array.indexOf('\0');
+-    array = array.left(index0);
++    std::string array((char*)block.data(), block.size());
++    // Light version: QByteArray::indexOf and left(), the whole array when it has no zero (left(-1))
++    array = array.substr(0, array.find('\0'));
+ 
+     return array;
+ }
+@@ -9633,8 +9675,8 @@ bool TitleChunkParse::parse()
+                 return false;
+             }
+ 
+-            QByteArray array = getByteArray(dataBlock);
+-            if (!array.isEmpty()) {
++            std::string array = getByteArray(dataBlock);
++            if (!array.empty()) {
+                 addToOve(m_ove->getCodecString(array), titleType);
+             }
+         }
+@@ -9658,7 +9700,7 @@ bool TitleChunkParse::parse()
+             return false;
+         }
+ 
+-        QByteArray array = getByteArray(dataBlock);
++        std::string array = getByteArray(dataBlock);
+         addToOve(m_ove->getCodecString(array), titleType);
+ 
+         // 0x00 AB 00 0C 00 00
+@@ -9672,7 +9714,7 @@ bool TitleChunkParse::parse()
+     return false;
+ }
+ 
+-void TitleChunkParse::addToOve(const QString& str, unsigned int titleType)
++void TitleChunkParse::addToOve(const muse::String& str, unsigned int titleType)
+ {
+     if (str.isEmpty()) {
+         return;
+@@ -9733,7 +9775,7 @@ void OveOrganizer::organizeAttributes()
+ 
+         if (line != 0) {
+             for (i = 0; i < line->getStaffCount(); ++i) {
+-                QPair<int, int> partStaff = m_ove->trackToPartStaff(i);
++                std::pair<int, int> partStaff = m_ove->trackToPartStaff(i);
+                 Staff* staff = line->getStaff(i);
+                 lastKey = staff->getKeyType();
+ 
+@@ -9770,7 +9812,7 @@ void OveOrganizer::organizeAttributes()
+ 
+         if (line != 0) {
+             for (i = 0; i < line->getStaffCount(); ++i) {
+-                QPair<int, int> partStaff = m_ove->trackToPartStaff(i);
++                std::pair<int, int> partStaff = m_ove->trackToPartStaff(i);
+                 Staff* staff = line->getStaff(i);
+                 lastClefType = staff->getClefType();
+ 
+@@ -9781,7 +9823,7 @@ void OveOrganizer::organizeAttributes()
+                         Clef* clefPtr = measureData->getClef();
+                         clefPtr->setClefType((int)lastClefType);
+ 
+-                        const QList<MusicData*>& clefs = measureData->getMusicDatas(MusicDataType::Clef);
++                        const std::vector<MusicData*>& clefs = measureData->getMusicDatas(MusicDataType::Clef);
+ 
+                         for (k = 0; k < clefs.size(); ++k) {
+                             Clef* clef = static_cast<Clef*>(clefs[k]);
+@@ -9810,9 +9852,9 @@ Staff* getStaff(OveSong* ove, int track)
+ void OveOrganizer::organizeTracks()
+ {
+     int i;
+-    // QList<QPair<ClefType, int>> trackChannels;
+-    QList<Track*> tracks = m_ove->getTracks();
+-    QList<bool> comboStaveStarts;
++    // std::vector<std::pair<ClefType, int>> trackChannels;
++    std::vector<Track*> tracks = m_ove->getTracks();
++    std::vector<bool> comboStaveStarts;
+ 
+     for (i = 0; i < tracks.size(); ++i) {
+         comboStaveStarts.push_back(false);
+@@ -9837,7 +9879,7 @@ void OveOrganizer::organizeTracks()
+     }
+ 
+     int trackId = 0;
+-    QList<int> partStaffCounts;
++    std::vector<int> partStaffCounts;
+ 
+     while (trackId < (int)tracks.size()) {
+         int partTrackCount = 1;
+@@ -9883,7 +9925,7 @@ void OveOrganizer::organizeMeasure(int part, int track, Measure* measure, Measur
+     organizeCrossMeasureElements(part, track, measure, measureData);
+ }
+ 
+-void addToList(QList<int>& list, int number)
++void addToList(std::vector<int>& list, int number)
+ {
+     for (int i = 0; i < list.size(); ++i) {
+         if (list[i] == number) {
+@@ -9898,9 +9940,9 @@ void OveOrganizer::organizeContainers(int /* part */, int /* track */,
+                                       Measure* measure, MeasureData* measureData)
+ {
+     int i;
+-    QList<NoteContainer*> containers = measureData->getNoteContainers();
++    std::vector<NoteContainer*> containers = measureData->getNoteContainers();
+     int barUnits = measure->getTime()->getUnits();
+-    QList<int> voices;
++    std::vector<int> voices;
+ 
+     for (i = 0; i < containers.size(); ++i) {
+         int endUnit = barUnits;
+@@ -9931,7 +9973,7 @@ void OveOrganizer::organizeMusicDatas(int /* part */, int /* track */, Measure*
+ {
+     int i;
+     int barIndex = measure->getBarNumber()->getIndex();
+-    QList<MusicData*> datas = measureData->getMusicDatas(MusicDataType::None);
++    std::vector<MusicData*> datas = measureData->getMusicDatas(MusicDataType::None);
+ 
+     for (i = 0; i < datas.size(); ++i) {
+         datas[i]->start()->setMeasure(barIndex);
+@@ -9941,7 +9983,7 @@ void OveOrganizer::organizeMusicDatas(int /* part */, int /* track */, Measure*
+ void OveOrganizer::organizeCrossMeasureElements(int part, int track, Measure* measure, MeasureData* measureData)
+ {
+     int i;
+-    QList<MusicData*> pairs = measureData->getCrossMeasureElements(MusicDataType::None, MeasureData::PairType::Start);
++    std::vector<MusicData*> pairs = measureData->getCrossMeasureElements(MusicDataType::None, MeasureData::PairType::Start);
+ 
+     for (i = 0; i < pairs.size(); ++i) {
+         MusicData* pair = pairs[i];
+@@ -9994,7 +10036,7 @@ void OveOrganizer::organizePairElement(
+ 
+     if (data->getMusicDataType() == MusicDataType::Tuplet) {
+         Tuplet* tuplet = static_cast<Tuplet*>(data);
+-        const QList<NoteContainer*> containers = measureData->getNoteContainers();
++        const std::vector<NoteContainer*> containers = measureData->getNoteContainers();
+ 
+         for (int i = 0; i < containers.size(); ++i) {
+             if (containers[i]->getTick() > tuplet->getTick()) {
+@@ -10028,7 +10070,7 @@ void OveOrganizer::organizeOctaveShift(
+ {
+     // octave shift
+     int i;
+-    const QList<NoteContainer*> containers = measureData->getNoteContainers();
++    const std::vector<NoteContainer*> containers = measureData->getNoteContainers();
+     int barIndex = measure->getBarNumber()->getIndex();
+ 
+     octave->start()->setMeasure(barIndex);
+@@ -10048,8 +10090,8 @@ bool getMiddleUnit(
+     Measure* measure1, Measure* measure2, int unit1, int /* unit2 */,
+     Measure* middleMeasure, int& middleUnit)
+ {
+-    Q_UNUSED(middleMeasure); // avoid (bogus?) warning to show up
+-    QList<int> barUnits;
++    (void)middleMeasure; // avoid (bogus?) warning to show up
++    std::vector<int> barUnits;
+     int i;
+     int bar1Index = measure1->getBarNumber()->getIndex();
+     int bar2Index = measure2->getBarNumber()->getIndex();
+@@ -10185,47 +10227,47 @@ ChunkType nameToChunkType(const NameBlock& name)
+ {
+     ChunkType type = ChunkType::NONE;
+ 
+-    if (name.isEqual("OVSC")) {
++    if (name.isEqual(u"OVSC")) {
+         type = ChunkType::OVSC;
+-    } else if (name.isEqual("TRKL")) {
++    } else if (name.isEqual(u"TRKL")) {
+         type = ChunkType::TRKL;
+-    } else if (name.isEqual("TRAK")) {
++    } else if (name.isEqual(u"TRAK")) {
+         type = ChunkType::TRAK;
+-    } else if (name.isEqual("PAGL")) {
++    } else if (name.isEqual(u"PAGL")) {
+         type = ChunkType::PAGL;
+-    } else if (name.isEqual("PAGE")) {
++    } else if (name.isEqual(u"PAGE")) {
+         type = ChunkType::PAGE;
+-    } else if (name.isEqual("LINL")) {
++    } else if (name.isEqual(u"LINL")) {
+         type = ChunkType::LINL;
+-    } else if (name.isEqual("LINE")) {
++    } else if (name.isEqual(u"LINE")) {
+         type = ChunkType::LINE;
+-    } else if (name.isEqual("STAF")) {
++    } else if (name.isEqual(u"STAF")) {
+         type = ChunkType::STAF;
+-    } else if (name.isEqual("BARL")) {
++    } else if (name.isEqual(u"BARL")) {
+         type = ChunkType::BARL;
+-    } else if (name.isEqual("MEAS")) {
++    } else if (name.isEqual(u"MEAS")) {
+         type = ChunkType::MEAS;
+-    } else if (name.isEqual("COND")) {
++    } else if (name.isEqual(u"COND")) {
+         type = ChunkType::COND;
+-    } else if (name.isEqual("BDAT")) {
++    } else if (name.isEqual(u"BDAT")) {
+         type = ChunkType::BDAT;
+-    } else if (name.isEqual("PACH")) {
++    } else if (name.isEqual(u"PACH")) {
+         type = ChunkType::PACH;
+-    } else if (name.isEqual("FNTS")) {
++    } else if (name.isEqual(u"FNTS")) {
+         type = ChunkType::FNTS;
+-    } else if (name.isEqual("ODEV")) {
++    } else if (name.isEqual(u"ODEV")) {
+         type = ChunkType::ODEV;
+-    } else if (name.isEqual("TITL")) {
++    } else if (name.isEqual(u"TITL")) {
+         type = ChunkType::TITL;
+-    } else if (name.isEqual("ALOT")) {
++    } else if (name.isEqual(u"ALOT")) {
+         type = ChunkType::ALOT;
+-    } else if (name.isEqual("ENGR")) {
++    } else if (name.isEqual(u"ENGR")) {
+         type = ChunkType::ENGR;
+-    } else if (name.isEqual("FMAP")) {
++    } else if (name.isEqual(u"FMAP")) {
+         type = ChunkType::FMAP;
+-    } else if (name.isEqual("PCPR")) {
++    } else if (name.isEqual(u"PCPR")) {
+         type = ChunkType::PCPR;
+-    } else if (name.isEqual("LYRC")) {
++    } else if (name.isEqual(u"LYRC")) {
+         type = ChunkType::LYRC;
+     }
+ 
+@@ -10325,7 +10367,7 @@ void OveSerialize::messageOutError()
+     }
+ }
+ 
+-void OveSerialize::messageOut(const QString& str)
++void OveSerialize::messageOut(const muse::String& str)
+ {
+     if (m_notify != NULL) {
+         m_notify->loadInfo(str);
+@@ -10344,7 +10386,7 @@ bool OveSerialize::load(void)
+     }
+ 
+     unsigned int i;
+-    QMap<ChunkType, int> chunkTimes;
++    std::map<ChunkType, int> chunkTimes;
+     //bool firstEnter = true;
+ 
+     for (i = (int)ChunkType::OVSC; i < (int)ChunkType::NONE; ++i) {
+@@ -10366,7 +10408,7 @@ bool OveSerialize::load(void)
+         int maxTime = chunkTypeToMaxTimes(chunkType);
+ 
+         if (maxTime > 0 && chunkTimes[chunkType] > maxTime) {
+-            messageOut("format not support, chunk appear more than accept.\n");
++            messageOut(u"format not support, chunk appear more than accept.\n");
+             return false;
+         }
+ 
+@@ -10467,7 +10509,7 @@ bool OveSerialize::load(void)
+         default:
+             /*
+             if (firstEnter) {
+-                QString info = "Not compatible file, try to load and save with newer version, Overture 4 is recommended.\n";
++                muse::String info = u"Not compatible file, try to load and save with newer version, Overture 4 is recommended.\n";
+                 messageOut(info);
+                 messageOutError();
+ 
+@@ -10518,7 +10560,7 @@ bool OveSerialize::readHeader()
+         }
+     }
+ 
+-    QString info = "Not compatible file, try to load and save with newer version, Overture 4 is recommended.\n";
++    muse::String info = u"Not compatible file, try to load and save with newer version, Overture 4 is recommended.\n";
+     messageOut(info);
+ 
+     return false;
+@@ -10617,8 +10659,8 @@ bool OveSerialize::readLinesData()
+     unsigned short lineCount = lineGroupChunk.getCountBlock()->toCount();
+     int i;
+     unsigned int j;
+-    QList<SizeChunk*> lineChunks;
+-    QList<SizeChunk*> staffChunks;
++    std::vector<SizeChunk*> lineChunks;
++    std::vector<SizeChunk*> staffChunks;
+ 
+     for (i = 0; i < lineCount; ++i) {
+         SizeChunk* lineChunk = new SizeChunk();
+@@ -10678,9 +10720,9 @@ bool OveSerialize::readBarsData()
+     unsigned short measCount = barGroupChunk.getCountBlock()->toCount();
+     int i;
+ 
+-    QList<SizeChunk*> measureChunks;
+-    QList<SizeChunk*> conductChunks;
+-    QList<SizeChunk*> bdatChunks;
++    std::vector<SizeChunk*> measureChunks;
++    std::vector<SizeChunk*> conductChunks;
++    std::vector<SizeChunk*> bdatChunks;
+ 
+     m_ove->setTrackBarCount(measCount);
+ 
+@@ -10791,7 +10833,7 @@ bool OveSerialize::readNameBlock(NameBlock& nameBlock)
+     return true;
+ }
+ 
+-bool OveSerialize::readChunkName(Chunk* /*chunk*/, const QString& name)
++bool OveSerialize::readChunkName(Chunk* /*chunk*/, const muse::String& name)
+ {
+     if (m_streamHandle == 0) {
+         return false;
+@@ -10803,7 +10845,7 @@ bool OveSerialize::readChunkName(Chunk* /*chunk*/, const QString& name)
+         return false;
+     }
+ 
+-    if (!(nameBlock.toStrByteArray() == name)) {
++    if (!(nameBlock.toStrByteArray() == name.toStdString())) {
+         return false;
+     }
+ 
+diff --git a/src/importexport/ove/internal/ove.h b/src/importexport/ove/internal/ove.h
+index 14effc4..34ab89a 100644
+--- a/src/importexport/ove/internal/ove.h
++++ b/src/importexport/ove/internal/ove.h
+@@ -25,9 +25,16 @@
+ 
+ #include <cmath>
+ 
+-#include <QList>
+-#include <QString>
+-#include <QTextCodec>
++#include <map>
++#include <string>
++#include <utility>
++#include <vector>
++
++#include "global/types/string.h"
++
++namespace leve {
++class TextCodec;
++}
+ 
+ #ifdef WIN32
+ #define DLL_EXPORT extern "C" __declspec(dllexport)
+@@ -489,7 +496,7 @@ public:
+     virtual ~IOveNotify() {}
+ 
+ public:
+-    virtual void loadInfo(const QString& info) = 0;
++    virtual void loadInfo(const muse::String& info) = 0;
+     virtual void loadError() = 0;
+     virtual void loadPosition(int currentMeasure, int totalMeasure, int currentTrack, int totalTrack) = 0;
+ };
+@@ -725,27 +732,27 @@ public:
+     void setPlayStyle(PlayStyle style);
+     PlayStyle getPlayStyle() const;
+ 
+-    void addTitle(const QString& str);
+-    QList<QString> getTitles(void) const;
++    void addTitle(const muse::String& str);
++    std::vector<muse::String> getTitles(void) const;
+ 
+-    void addAnnotate(const QString& str);
+-    QList<QString> getAnnotates(void) const;
++    void addAnnotate(const muse::String& str);
++    std::vector<muse::String> getAnnotates(void) const;
+ 
+-    void addWriter(const QString& str);
+-    QList<QString> getWriters(void) const;
++    void addWriter(const muse::String& str);
++    std::vector<muse::String> getWriters(void) const;
+ 
+-    void addCopyright(const QString& str);
+-    QList<QString> getCopyrights(void) const;
++    void addCopyright(const muse::String& str);
++    std::vector<muse::String> getCopyrights(void) const;
+ 
+-    void addHeader(const QString& str);
+-    QList<QString> getHeaders(void) const;
++    void addHeader(const muse::String& str);
++    std::vector<muse::String> getHeaders(void) const;
+ 
+-    void addFooter(const QString& str);
+-    QList<QString> getFooters(void) const;
++    void addFooter(const muse::String& str);
++    std::vector<muse::String> getFooters(void) const;
+ 
+     void addTrack(Track* ptr);
+     int getTrackCount(void) const;
+-    QList<Track*> getTracks() const;
++    std::vector<Track*> getTracks() const;
+     Track* getTrack(int part, int staff) const;
+ 
+     void setTrackBarCount(int count);
+@@ -769,17 +776,17 @@ public:
+     MeasureData* getMeasureData(int track, int bar) const;
+ 
+     // tool
+-    void setPartStaffCounts(const QList<int>& partStaffCounts);
++    void setPartStaffCounts(const std::vector<int>& partStaffCounts);
+     int getPartCount() const;
+     int getStaffCount(int part) const;
+     int getPartBarCount() const;
+ 
+     void clear(void);
+ 
+-    QPair<int, int> trackToPartStaff(int track) const;
++    std::pair<int, int> trackToPartStaff(int track) const;
+ 
+-    void setTextCodecName(const QString& codecName);
+-    QString getCodecString(const QByteArray& text);
++    void setTextCodecName(const muse::String& codecName);
++    muse::String getCodecString(const std::string& text);
+ 
+ private:
+     int partStaffToTrack(int part, int staff) const;
+@@ -796,22 +803,23 @@ private:
+     bool m_playRepeat;
+     PlayStyle m_playStyle;
+ 
+-    QList<QString> m_titles;
+-    QList<QString> m_annotates;
+-    QList<QString> m_writers;
+-    QList<QString> m_copyrights;
+-    QList<QString> m_headers;
+-    QList<QString> m_footers;
+-
+-    QList<Track*> m_tracks;
+-    QList<Page*> m_pages;
+-    QList<Line*> m_lines;
+-    QList<Measure*> m_measures;
+-    QList<MeasureData*> m_measureDatas;
++    std::vector<muse::String> m_titles;
++    std::vector<muse::String> m_annotates;
++    std::vector<muse::String> m_writers;
++    std::vector<muse::String> m_copyrights;
++    std::vector<muse::String> m_headers;
++    std::vector<muse::String> m_footers;
++
++    std::vector<Track*> m_tracks;
++    std::vector<Page*> m_pages;
++    std::vector<Line*> m_lines;
++    std::vector<Measure*> m_measures;
++    std::vector<MeasureData*> m_measureDatas;
+     int m_trackBarCount; // equal to m_measures.size()
+ 
+-    QList<int> m_partStaffCounts;
+-    QTextCodec* m_codec;
++    std::vector<int> m_partStaffCounts;
++    // Light version: QTextCodec without Qt (tools/leve/engine/levetextcodec.h)
++    const leve::TextCodec* m_codec;
+ };
+ 
+ class Voice
+@@ -858,11 +866,11 @@ public:
+     ~Track();
+ 
+ public:
+-    void setName(const QString& str);
+-    QString getName(void) const;
++    void setName(const muse::String& str);
++    muse::String getName(void) const;
+ 
+-    void setBriefName(const QString& str);
+-    QString getBriefName(void) const;
++    void setBriefName(const muse::String& str);
++    muse::String getBriefName(void) const;
+ 
+     void setPatch(unsigned int patch); // -1: percussion
+     unsigned int getPatch() const;
+@@ -889,7 +897,7 @@ public:
+     int getVoiceCount() const;
+ 
+     void addVoice(Voice* voice);
+-    QList<Voice*> getVoices() const;
++    std::vector<Voice*> getVoices() const;
+ 
+     void setShowTranspose(bool show);
+     bool getShowTranspose() const;
+@@ -947,7 +955,7 @@ public:
+             : m_line(0), m_headType(0), m_pitch(0), m_voice(0) {}
+     };
+     void addDrum(const DrumNode& node);
+-    QList<DrumNode> getDrumKit() const;
++    std::vector<DrumNode> getDrumKit() const;
+ 
+     void clear(void);
+ 
+@@ -956,8 +964,8 @@ public:
+ 
+ private:
+     int m_number;
+-    QString m_name;
+-    QString m_briefName;
++    muse::String m_name;
++    muse::String m_briefName;
+     unsigned int m_patch;
+     int m_channel;
+     int m_transpose;
+@@ -968,7 +976,7 @@ private:
+     unsigned int m_displayPercent;
+     int m_startKey;
+     int m_voiceCount;
+-    QList<Voice*> m_voices;
++    std::vector<Voice*> m_voices;
+ 
+     bool m_showName;
+     bool m_showBriefName;
+@@ -986,7 +994,7 @@ private:
+     bool m_mute;
+     bool m_solo;
+ 
+-    QList<DrumNode> m_drumKit;
++    std::vector<DrumNode> m_drumKit;
+ 
+     int m_part;
+ };
+@@ -1084,7 +1092,7 @@ public:
+     int getRightXOffset() const;
+ 
+ private:
+-    QList<Staff*> m_staves;
++    std::vector<Staff*> m_staves;
+     unsigned int m_beginBar;
+     unsigned int m_barCount;
+     int m_yOffset;
+@@ -1210,7 +1218,7 @@ public:
+     // sound setting
+     bool getChangeSoundEffect() const;
+     void setSoundEffect(int soundFrom, int soundTo);
+-    QPair<int, int> getSoundEffect() const;
++    std::pair<int, int> getSoundEffect() const;
+ 
+     bool getChangeLength() const;
+     void setLengthPercentage(int percentage);
+@@ -1264,7 +1272,7 @@ private:
+     bool m_above;
+ 
+     bool m_changeSoundEffect;
+-    QPair<int, int> m_soundEffect;
++    std::pair<int, int> m_soundEffect;
+     bool m_changeLength;
+     int m_lengthPercentage;
+     bool m_changeVelocity;
+@@ -1328,10 +1336,10 @@ public:
+     int getSpace() const;
+ 
+     void addNoteRest(Note* note);
+-    QList<Note*> getNotesRests() const;
++    std::vector<Note*> getNotesRests() const;
+ 
+     void addArticulation(Articulation* art);
+-    QList<Articulation*> getArticulations() const;
++    std::vector<Articulation*> getArticulations() const;
+ 
+     void setNoteShift(int octave);
+     int getNoteShift() const;
+@@ -1356,8 +1364,8 @@ private:
+     int m_stemLength; // line count span
+     int m_noteShift;
+ 
+-    QList<Note*> m_notes;
+-    QList<Articulation*> m_articulations;
++    std::vector<Note*> m_notes;
++    std::vector<Articulation*> m_articulations;
+ };
+ 
+ class Beam : public MusicData, public PairEnds
+@@ -1371,11 +1379,11 @@ public:
+     bool getIsGrace() const;
+ 
+     void addLine(const MeasurePos& startMp, const MeasurePos& endMp);
+-    const QList<QPair<MeasurePos, MeasurePos> > getLines() const;
++    const std::vector<std::pair<MeasurePos, MeasurePos> > getLines() const;
+ 
+ private:
+     bool m_grace;
+-    QList<QPair<MeasurePos, MeasurePos> > m_lines;
++    std::vector<std::pair<MeasurePos, MeasurePos> > m_lines;
+ };
+ 
+ class Tie : public MusicData, public PairEnds
+@@ -1410,15 +1418,15 @@ public:
+     void setStraightWavy(bool straight);
+     bool getStraightWavy() const;
+ 
+-    void setText(const QString& text);
+-    QString getText() const;
++    void setText(const muse::String& text);
++    muse::String getText() const;
+ 
+     void setLineThick(int thick);
+     int getLineThick() const;
+ 
+ private:
+     bool m_straight;
+-    QString m_text;
++    muse::String m_text;
+     int m_lineThick;
+ };
+ 
+@@ -1494,8 +1502,8 @@ public:
+     virtual ~Harmony() {}
+ 
+ public:
+-    void setHarmonyType(QString type);
+-    QString getHarmonyType() const;
++    void setHarmonyType(muse::String type);
++    muse::String getHarmonyType() const;
+ 
+     void setRoot(int root=0); // C
+     int getRoot() const;
+@@ -1516,7 +1524,7 @@ public:
+     int getAngle() const;
+ 
+ private:
+-    QString m_harmonyType;
++    muse::String m_harmonyType;
+     int m_root;
+     int m_bass;
+     int m_alterRoot;
+@@ -1546,14 +1554,14 @@ public:
+     virtual ~Lyric() {}
+ 
+ public:
+-    void setLyric(const QString& lyricText);
+-    QString getLyric() const;
++    void setLyric(const muse::String& lyricText);
++    muse::String getLyric() const;
+ 
+     void setVerse(int verse);
+     int getVerse() const;
+ 
+ private:
+-    QString m_lyric;
++    muse::String m_lyric;
+     int m_verse;
+ };
+ 
+@@ -1696,11 +1704,11 @@ public:
+     virtual ~Expressions() {}
+ 
+ public:
+-    void setText(const QString& str);
+-    QString getText() const;
++    void setText(const muse::String& str);
++    muse::String getText() const;
+ 
+ private:
+-    QString m_text;
++    muse::String m_text;
+ };
+ 
+ class HarpPedal : public MusicData
+@@ -1804,11 +1812,11 @@ public:
+     double getTypeTempo() const;
+     double getQuarterTempo() const;
+ 
+-    void setLeftText(const QString& str); // string at left of the mark
+-    QString getLeftText() const;
++    void setLeftText(const muse::String& str); // string at left of the mark
++    muse::String getLeftText() const;
+ 
+-    void setRightText(const QString& str);
+-    QString getRightText() const;
++    void setRightText(const muse::String& str);
++    muse::String getRightText() const;
+ 
+     void setSwingEighth(bool swing);
+     bool getSwingEighth() const;
+@@ -1831,8 +1839,8 @@ private:
+     bool m_showText;
+     bool m_showParenthesis;
+     double m_typeTempo;
+-    QString m_leftText;
+-    QString m_rightText;
++    muse::String m_leftText;
++    muse::String m_rightText;
+     bool m_swingEighth;
+     int m_rightNoteType;
+     bool m_leftNoteDot;
+@@ -1865,8 +1873,8 @@ public:
+     void setLineThick(int thick);
+     int getLineThick() const;
+ 
+-    void setText(const QString& text);
+-    QString getText() const;
++    void setText(const muse::String& text);
++    muse::String getText() const;
+ 
+     void setWidth(int width);
+     int getWidth() const;
+@@ -1879,7 +1887,7 @@ private:
+     int m_horiMargin;
+     int m_vertMargin;
+     int m_lineThick;
+-    QString m_text;
++    muse::String m_text;
+     int m_width;
+     int m_height;
+ };
+@@ -1950,7 +1958,7 @@ private:
+         {
+         }
+     };
+-    QList<BeatNode> m_beats;
++    std::vector<BeatNode> m_beats;
+     int m_barLengthUnits;
+ 
+     bool m_replaceFont;
+@@ -2003,14 +2011,14 @@ public:
+     virtual ~RepeatSymbol() {}
+ 
+ public:
+-    void setText(const QString& text);
+-    QString getText() const;
++    void setText(const muse::String& text);
++    muse::String getText() const;
+ 
+     void setRepeatType(int repeatType);
+     RepeatType getRepeatType() const;
+ 
+ private:
+-    QString m_text;
++    muse::String m_text;
+     RepeatType m_repeatType;
+ };
+ 
+@@ -2026,14 +2034,14 @@ public:
+     void setHeight(int height);
+     int getHeight() const;
+ 
+-    void setText(const QString& text);
+-    QString getText() const;
+-    QList<int> getNumbers() const;
++    void setText(const muse::String& text);
++    muse::String getText() const;
++    std::vector<int> getNumbers() const;
+     int getJumpCount() const;
+ 
+ private:
+     int m_height;
+-    QString m_text;
++    muse::String m_text;
+     OffsetElement* m_numericHandle;
+ };
+ 
+@@ -2059,8 +2067,8 @@ public:
+     void setShowEveryBarCount(int count);
+     int getShowEveryBarCount() const;
+ 
+-    void setPrefix(const QString& str);
+-    QString getPrefix() const;
++    void setPrefix(const muse::String& str);
++    muse::String getPrefix() const;
+ 
+ private:
+     int m_index;
+@@ -2068,7 +2076,7 @@ private:
+     int m_align;
+     int m_showFlag;
+     int m_barRange;
+-    QString m_prefix;
++    muse::String m_prefix;
+ };
+ 
+ // MIDI
+@@ -2193,12 +2201,12 @@ public:
+     Key* getKey() const;
+ 
+     void addNoteContainer(NoteContainer* ptr);
+-    QList<NoteContainer*> getNoteContainers() const;
++    std::vector<NoteContainer*> getNoteContainers() const;
+ 
+     // put Tempo, Text, RepeatSymbol to MeasureData at part=0 && staff=0
+     void addMusicData(MusicData* ptr);
+     // if type==MusicData_None, return all
+-    QList<MusicData*> getMusicDatas(MusicDataType type); // MusicXML: note | direction | harmony
++    std::vector<MusicData*> getMusicDatas(MusicDataType type); // MusicXML: note | direction | harmony
+ 
+     // put NumericEnding to MeasureData at part = 0 && staff = 0
+     void addCrossMeasureElement(MusicData* ptr, bool start);
+@@ -2207,19 +2215,19 @@ public:
+         Stop,
+         All
+     };
+-    QList<MusicData*> getCrossMeasureElements(MusicDataType type, PairType pairType);
++    std::vector<MusicData*> getCrossMeasureElements(MusicDataType type, PairType pairType);
+ 
+     // for midi
+     void addMidiData(MidiData* ptr);
+-    QList<MidiData*> getMidiDatas(MidiType type);
++    std::vector<MidiData*> getMidiDatas(MidiType type);
+ 
+ private:
+     Key* m_key;
+     Clef* m_clef;
+-    QList<MusicData*> m_musicDatas;
+-    QList<NoteContainer*> m_noteContainers;
+-    QList<QPair<MusicData*, bool> > m_crossMeasureElements;
+-    QList<MidiData*> m_midiDatas;
++    std::vector<MusicData*> m_musicDatas;
++    std::vector<NoteContainer*> m_noteContainers;
++    std::vector<std::pair<MusicData*, bool> > m_crossMeasureElements;
++    std::vector<MidiData*> m_midiDatas;
+ };
+ 
+ class StreamHandle
+@@ -2265,15 +2273,15 @@ public:
+     bool toBoolean() const;
+     unsigned int toUnsignedInt() const;
+     int toInt() const;
+-    QByteArray toStrByteArray() const;                // string
+-    QByteArray fixedSizeBufferToStrByteArray() const; // string
++    std::string toStrByteArray() const;                // string
++    std::string fixedSizeBufferToStrByteArray() const; // string
+ 
+ private:
+     void doResize(unsigned int count);
+ 
+ private:
+     // char [-128, 127], unsigned char [0, 255]
+-    QList<unsigned char> m_data;
++    std::vector<unsigned char> m_data;
+ };
+ 
+ class FixedBlock : public Block
+@@ -2318,7 +2326,7 @@ public:
+ 
+ public:
+     // ignore data more than 4 bytes
+-    bool isEqual(const QString& name) const;
++    bool isEqual(const muse::String& name) const;
+ };
+ 
+ // 2 bytes block in ove to store count
+@@ -2346,13 +2354,13 @@ public:
+     }
+ 
+ public:
+-    const static QString TrackName;
+-    const static QString PageName;
+-    const static QString LineName;
+-    const static QString StaffName;
+-    const static QString MeasureName;
+-    const static QString ConductName;
+-    const static QString BdatName;
++    const static muse::String TrackName;
++    const static muse::String PageName;
++    const static muse::String LineName;
++    const static muse::String StaffName;
++    const static muse::String MeasureName;
++    const static muse::String ConductName;
++    const static muse::String BdatName;
+ 
+     NameBlock getName() const;
+ 
+@@ -2410,7 +2418,7 @@ protected:
+     bool readBuffer(Block& placeHolder, int size);
+     bool jump(int offset);
+ 
+-    void messageOut(const QString& str);
++    void messageOut(const muse::String& str);
+ 
+ protected:
+     OveSong* m_ove;
+@@ -2460,7 +2468,7 @@ public:
+     virtual bool parse();
+ 
+ private:
+-    QList<SizeChunk*> m_sizeChunks;
++    std::vector<SizeChunk*> m_sizeChunks;
+ };
+ 
+ class PageGroupParse : public BasicParse
+@@ -2478,7 +2486,7 @@ private:
+     bool parsePage(SizeChunk* chunk, Page* page);
+ 
+ private:
+-    QList<SizeChunk*> m_pageChunks;
++    std::vector<SizeChunk*> m_pageChunks;
+ };
+ 
+ class StaffCountGetter : public BasicParse
+@@ -2510,8 +2518,8 @@ private:
+ 
+ private:
+     GroupChunk* m_chunk;
+-    QList<SizeChunk*> m_lineChunks;
+-    QList<SizeChunk*> m_staffChunks;
++    std::vector<SizeChunk*> m_lineChunks;
++    std::vector<SizeChunk*> m_staffChunks;
+ };
+ 
+ class BarsParse : public BasicParse
+@@ -2579,9 +2587,9 @@ private:
+     bool parseOffsetElement(OffsetElement* ptr); // size == 2
+ 
+ private:
+-    QList<SizeChunk*> m_measureChunks;
+-    QList<SizeChunk*> m_conductChunks;
+-    QList<SizeChunk*> m_bdatChunks;
++    std::vector<SizeChunk*> m_measureChunks;
++    std::vector<SizeChunk*> m_conductChunks;
++    std::vector<SizeChunk*> m_bdatChunks;
+ };
+ 
+ class LyricChunkParse : public BasicParse
+@@ -2603,15 +2611,15 @@ private:
+         int m_voice;
+         int m_wordCount;
+         int m_lyricSize;
+-        QString m_name;
+-        QString m_lyric;
++        muse::String m_name;
++        muse::String m_lyric;
+         int m_font;
+         int m_fontSize;
+         int m_fontStyle;
+ 
+         LyricInfo()
+             : m_track(0), m_measure(0), m_verse(0), m_voice(0), m_wordCount(0),
+-            m_lyricSize(0), m_name(QString()), m_lyric(QString()),
++            m_lyricSize(0), m_name(muse::String()), m_lyric(muse::String()),
+             m_font(0), m_fontSize(12), m_fontStyle(0) {}
+     };
+ 
+@@ -2633,7 +2641,7 @@ public:
+     virtual bool parse();
+ 
+ private:
+-    void addToOve(const QString& str, unsigned int titleType);
++    void addToOve(const muse::String& str, unsigned int titleType);
+ 
+ private:
+     unsigned int m_titleType;
+@@ -2697,7 +2705,7 @@ public:
+ 
+ private:
+     bool readNameBlock(NameBlock& nameBlock);
+-    bool readChunkName(Chunk* chunk, const QString& name);
++    bool readChunkName(Chunk* chunk, const muse::String& name);
+     bool readSizeChunk(SizeChunk* sizeChunk); // contains a SizeChunk and data buffer
+     bool readDataChunk(Block* block, unsigned int size);
+     bool readGroupChunk(GroupChunk* groupChunk);
+@@ -2711,7 +2719,7 @@ private:
+     bool readOveEnd();
+ 
+     void messageOutError();
+-    void messageOut(const QString& str);
++    void messageOut(const muse::String& str);
+ 
+ private:
+     OveSong* m_ove;
+diff --git a/src/importexport/ove/internal/overeader.cpp b/src/importexport/ove/internal/overeader.cpp
+index 822c038..10e4d62 100644
+--- a/src/importexport/ove/internal/overeader.cpp
++++ b/src/importexport/ove/internal/overeader.cpp
+@@ -23,12 +23,13 @@
+ 
+ #include "engraving/engravingerrors.h"
+ 
+-extern mu::engraving::Err importOve(mu::engraving::MasterScore*, const QString& name);
++// Light version: the file name as muse::String (patch 0019)
++extern mu::engraving::Err importOve(mu::engraving::MasterScore*, const muse::String& name);
+ 
+ using namespace mu::iex::ove;
+ 
+ muse::Ret OveReader::read(mu::engraving::MasterScore* score, const muse::io::path_t& path, const Options&)
+ {
+-    mu::engraving::Err err = importOve(score, path.toQString());
++    mu::engraving::Err err = importOve(score, path.toString());
+     return mu::engraving::make_ret(err, path);
+ }

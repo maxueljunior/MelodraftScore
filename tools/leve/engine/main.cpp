@@ -76,6 +76,7 @@
 #include "importexport/musedata/internal/musedatareader.h"
 #include "importexport/bww/internal/notationbwwreader.h"
 #include "importexport/capella/internal/capellareader.h"
+#include "importexport/ove/internal/overeader.h"
 #include "braille/internal/braille.h"
 
 #include "leveapplication.h"
@@ -125,6 +126,7 @@ static io::path_t s_openedFile;
 static std::shared_ptr<leve::LeveMusicXmlConfiguration> s_musicXmlConfiguration;
 static std::shared_ptr<leve::LeveMeiConfiguration> s_meiConfiguration;
 static std::shared_ptr<leve::LeveMidiConfiguration> s_midiConfiguration;
+static std::shared_ptr<leve::LeveOveConfiguration> s_oveConfiguration;
 //! Each music font's file, by its name in lower case (the style's musicalSymbolFont), for leve_wanted_files.
 static std::map<std::string, std::string> s_musicFonts;
 
@@ -222,6 +224,7 @@ static void initReaders()
     reg({ "md" }, std::make_shared<mu::iex::musedata::MuseDataReader>());
     reg({ "bmw", "bww" }, std::make_shared<mu::iex::bww::NotationBwwReader>());
     reg({ "cap", "capx" }, std::make_shared<mu::iex::capella::CapellaReader>());
+    reg({ "ove", "scw" }, std::make_shared<mu::iex::ove::OveReader>());
 }
 
 //! The writers of the formats leve_export writes besides MuseScore's own, as each module registers them in the
@@ -703,6 +706,8 @@ int leve_init()
     ioc->registerExport<mu::iex::mei::IMeiConfiguration>(MODULE, s_meiConfiguration);
     s_midiConfiguration = std::make_shared<leve::LeveMidiConfiguration>();
     ioc->registerExport<mu::iex::midi::IMidiImportExportConfiguration>(MODULE, s_midiConfiguration);
+    s_oveConfiguration = std::make_shared<leve::LeveOveConfiguration>();
+    ioc->registerExport<mu::iex::ove::IOveConfiguration>(MODULE, s_oveConfiguration);
     initReaders();
     initWriters();
 
@@ -1713,7 +1718,8 @@ void leve_set_musicxml_infer_text_type(int on)
 
 //! Preferences > Import (item L4e), for the files imported after it: one setting by the desktop app's key
 //! (src/importexport/*/internal/*configuration.cpp, notationconfiguration.cpp), "1" or "0" for a check box, the
-//! ticks for "Shortest note", and a file in the engine's files ("" for "Built-in style") for the import style.
+//! ticks for "Shortest note", a file in the engine's files ("" for "Built-in style") for the import style, and a
+//! codec's name for the Overture character set (item L4b4).
 //! Returns 1, or 0 for a key it does not know. The page gives every setting before each import.
 int leve_set_import_option(const char* key, const char* value)
 {
@@ -1736,6 +1742,8 @@ int leve_set_import_option(const char* key, const char* value)
         s_midiConfiguration->setRoundTempo(on);
     } else if (name == "import/mei/importMeiLayout") {
         s_meiConfiguration->setMeiImportLayout(on);
+    } else if (name == "import/overture/charset") {
+        s_oveConfiguration->setImportOvertureCharset(text);
     } else {
         return 0;
     }

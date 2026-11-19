@@ -17,9 +17,10 @@ Copy-Item $ini $backup -Force
 $hash = (Get-FileHash $ini).Hash
 try {
     foreach ($file in $Files) {
-        $source = (Resolve-Path $file).Path
-        $target = Join-Path (Resolve-Path $Out).Path (([IO.Path]::GetFileName($source)) + '.musicxml')
-        if (Test-Path $target) { Remove-Item $target }
+        # -LiteralPath: names such as "[ove3].bdat - beam.ove" (item L4b4) are not wildcards
+        $source = (Resolve-Path -LiteralPath $file).Path
+        $target = Join-Path (Resolve-Path -LiteralPath $Out).Path (([IO.Path]::GetFileName($source)) + '.musicxml')
+        if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target }
         $arguments = @('-o', "`"$target`"", "`"$source`"")
         if ($Force) { $arguments = @('-f') + $arguments }
         $p = Start-Process -FilePath $exe -ArgumentList $arguments -PassThru -WindowStyle Hidden
@@ -27,7 +28,7 @@ try {
         $waited = 0
         while (-not $p.HasExited -and $waited -lt 120) { Start-Sleep 1; $waited += 1 }
         $code = if ($p.HasExited) { $p.ExitCode } else { $p.Kill(); 'stopped' }
-        "{0} exit={1} written={2}" -f $file, $code, (Test-Path $target)
+        "{0} exit={1} written={2}" -f $file, $code, (Test-Path -LiteralPath $target)
     }
 } finally {
     Copy-Item $backup $ini -Force

@@ -1,5 +1,5 @@
 // Preferences > Import against the real app (item L4e): each case of tools/engine-probe/keys/import-cases.json that
-// the engine opens (MusicXML, MIDI, MEI and the import style), imported by the engine with the case's settings
+// the engine opens (MusicXML, MIDI, MEI, Overture and the import style), imported by the engine with the case's settings
 // (leve_set_import_option, by the same keys the case writes to MuseScore4.ini) and by MuseScore Studio 4.7.6 with
 // them (tools/engine-probe/keys/import-real.ps1 <dir>, which writes <dir>/<case>/<file>.mscz). Both are exported to
 // MusicXML by the engine and compared line by line (compare-musicxml.mjs); the engine's import is saved and opened
@@ -41,8 +41,9 @@ const DEFAULTS = [
   ['io/midi/shortestNote', '120'],
   ['io/midi/roundTempo', '1'],
   ['import/mei/importMeiLayout', '1'],
+  ['import/overture/charset', 'GBK'],
 ];
-const OPENS = /\.(xml|musicxml|mxl|mid|midi|kar|mei)$/i;
+const OPENS = /\.(xml|musicxml|mxl|mid|midi|kar|mei|ove)$/i;
 
 const leve = await startEngine({ quiet: true, letter: true });
 const engineImport = (file, settings) => {

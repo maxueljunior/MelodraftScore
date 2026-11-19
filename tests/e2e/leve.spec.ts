@@ -18,6 +18,8 @@ const BWW = 'tests/fixtures/open-formats/testNoTimeSig2.bww';
 const BWW_PAGES = 1;
 const CAP = 'tests/fixtures/open-formats/test8.cap';
 const CAP_PAGES = 1;
+const OVE = 'tests/fixtures/open-formats/cond-bar-number.ove';
+const OVE_PAGES = 1;
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
 // A browser already on the machine, when Playwright's own download is not there (as in tools/leve/render.mjs).
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
@@ -149,10 +151,10 @@ test.describe('light version', () => {
     // A format MuseScore opens and the engine does not yet: the page says so, by name.
     await page.evaluate(() => {
       const transfer = new DataTransfer();
-      transfer.items.add(new File([new Uint8Array([0])], 'score.ove'));
+      transfer.items.add(new File([new Uint8Array([0])], 'score.mnx'));
       document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
     });
-    await expect(page.locator('#toast')).toHaveText('Ainda não é possível abrir score.ove: o Notavia ainda não abre arquivos Overture.');
+    await expect(page.locator('#toast')).toHaveText('Ainda não é possível abrir score.mnx: o Notavia ainda não abre arquivos MNX.');
     await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES));
   });
 
@@ -277,6 +279,42 @@ test.describe('light version', () => {
     expect(stats.lateParts).toEqual([]);
   });
 
+  test('opens an Overture file with MuseScore\'s importer, its texts decoded with the character set of Preferences', async ({ page }) => {
+    await withFileInput(page);
+    await start(page);
+    expect(await page.locator('#file').getAttribute('accept')).toContain('.scw');
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Abrir outra…' }).click();
+    await (await chooser).setFiles(OVE);
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', String(OVE_PAGES), { timeout: 60_000 });
+    await expect(page.getByRole('img', { name: `Página 1 de ${OVE_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    // A title, a composer, a text and empty measures: little ink
+    expect(await inkOf(page, 0)).toBeGreaterThan(0.001);
+    // Item L4b4: the importer is in the ove part, and only it is downloaded; with GBK, the desktop's default, only the
+    // table of GBK
+    const stats = await engineStats(page);
+    expect(stats.engineParts).toEqual(['ove']);
+    expect(stats.lateParts).toEqual([]);
+    const codecs = async () =>
+      (await engineStats(page)).resources.filter((r) => r.name.includes('/res/codecs/')).map((r) => r.name.replace(/^.*\/res\/codecs\/|\?.*$/g, '')).sort();
+    expect(await codecs()).toEqual(['gb18030-2.bin']);
+
+    // Preferences > Import: the character set, kept with OK, and the next import of the file reads it with Big5
+    await page.getByRole('menuitem', { name: 'Editar' }).click();
+    await page.getByRole('menuitem', { name: 'Preferências…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Preferências' });
+    await dialog.getByRole('tab', { name: 'Importar' }).click();
+    const charset = dialog.getByRole('combobox', { name: 'Conjunto de caracteres da importação de Overture' });
+    await expect(charset).toHaveValue('GBK');
+    await charset.selectOption('Big5');
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    expect((await page.evaluate(() => JSON.parse(localStorage.getItem('leve.prefs.import') ?? '{}'))).overtureCharset).toBe('Big5');
+    await page.locator('#file').setInputFiles({ name: 'big5.ove', mimeType: 'application/octet-stream', buffer: readFileSync(OVE) });
+    await expect(page.getByRole('tab', { name: 'big5' })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
+    await expect(page.getByRole('img', { name: `Página 1 de ${OVE_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    expect(await codecs()).toEqual(['big5.bin', 'big5hkscs.bin', 'gb18030-2.bin']);
+  });
+
   test('Edit > Preferences > Import: kept in the browser with OK, dropped with Cancel, and used by the next import', async ({ page }) => {
     await withFileInput(page);
     await start(page);
@@ -303,8 +341,8 @@ test.describe('light version', () => {
     await expect(dialog.getByRole('checkbox', { name: 'Inferir o tipo de texto com base no conteúdo, sempre que possível' })).not.toBeChecked();
     await expect(dialog.getByRole('combobox', { name: 'Shortest note' })).toHaveValue('120');
     await expect(dialog.getByRole('radio', { name: 'Estilo integrado' })).toBeChecked();
-    // Overture and MNX do not open yet: their settings are there, switched off
-    await expect(dialog.getByRole('combobox', { name: 'Conjunto de caracteres da importação de Overture' })).toBeDisabled();
+    // MNX does not open yet: its setting is there, switched off; Overture's character set is GBK (item L4b4)
+    await expect(dialog.getByRole('combobox', { name: 'Conjunto de caracteres da importação de Overture' })).toHaveValue('GBK');
     await expect(dialog.getByRole('checkbox', { name: /Require exact schema validation/ })).toBeDisabled();
 
     // Cancel drops a change
@@ -1205,12 +1243,13 @@ test.describe('light version', () => {
     expect(open).toMatchObject({ kind: 'open', id: 'notavia-open', startIn: 'documents', excludeAcceptAllOption: true });
     expect(open.types!.map((type) => type.description)).toEqual([
       'Todos os arquivos suportados', 'Arquivos do MuseScore', 'Arquivos MusicXML', 'Arquivos MIDI', 'Arquivos MuseData',
-      'Arquivos Capella', 'Arquivos BB (experimental)', 'Arquivos Bagpipe Music Writer (experimental)', 'Arquivos Guitar Pro',
+      'Arquivos Capella', 'Arquivos BB (experimental)', 'Arquivos Overture/Score Writer (experimental)',
+      'Arquivos Bagpipe Music Writer (experimental)', 'Arquivos Guitar Pro',
       'Arquivos Power Tab Editor (experimental)', 'Arquivos MEI', 'Arquivos TablEdit (experimental)',
       'Pastas do MuseScore não comprimidas (experimental)', 'Arquivos de desenvolvimento do MuseScore',
     ]);
     expect(open.types![1].accept).toEqual({ 'application/octet-stream': ['.mscz'] });
-    expect(Object.values(open.types![0].accept)[0]).toEqual(expect.arrayContaining(['.mscz', '.mxl', '.mid', '.kar', '.md', '.cap', '.capx', '.mgu', '.sgu', '.bmw', '.bww', '.gp', '.tef', '.mscx', '.mscs']));
+    expect(Object.values(open.types![0].accept)[0]).toEqual(expect.arrayContaining(['.mscz', '.mxl', '.mid', '.kar', '.md', '.cap', '.capx', '.mgu', '.sgu', '.ove', '.scw', '.bmw', '.bww', '.gp', '.tef', '.mscx', '.mscs']));
 
     // Save writes into the file opened, without asking where.
     await page.locator('#score').focus();

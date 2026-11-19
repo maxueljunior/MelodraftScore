@@ -153,6 +153,19 @@ target_link_libraries(iex_bww PRIVATE leve_iex_midi)
 # Qt too, and the same UTF-8 decoder.
 add_subdirectory(${IEX}/capella capella)
 target_link_libraries(iex_capella PRIVATE leve_iex_midi)
+# Overture import (item L4b4): MuseScore's importer with Qt's types swapped for muse:: and std types (patch 0019),
+# and QTextCodec for levetextcodec.cpp, which decodes the texts with the character set of Preferences > Import as
+# Qt's codecs do, its tables read from res/codecs when used. Not built: the module file and its configuration,
+# which keep the setting in Qt's settings (leveimportconfiguration.h has it).
+muse_create_module(leve_iex_ove)
+target_sources(leve_iex_ove PRIVATE
+    ${IEX}/ove/internal/importove.cpp
+    ${IEX}/ove/internal/ove.cpp
+    ${IEX}/ove/internal/overeader.cpp
+    levetextcodec.cpp
+)
+target_include_directories(leve_iex_ove PRIVATE ${MU_ROOT}/src ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(leve_iex_ove PRIVATE engraving leve_iex_midi)
 
 # Fonts: FreeType and HarfBuzz, the libraries Qt measures text with in the desktop app (levefontprovider.cpp).
 add_subdirectory(${MU_ROOT}/src/framework/draw/thirdparty/freetype freetype)
@@ -242,6 +255,7 @@ target_link_libraries(leve_engine
     iex_musedata
     iex_bww
     iex_capella
+    leve_iex_ove
     freetype
     harfbuzz
 )

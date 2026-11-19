@@ -5,13 +5,14 @@
  * export options.
  * The values are the desktop app's defaults, without Qt's settings store:
  * MEI from src/importexport/mei/internal/meiconfiguration.cpp, MIDI from src/importexport/midi/internal/
- * midiconfiguration.cpp. Guitar Pro uses upstream's own GuitarProConfiguration, which keeps no settings (both
+ * midiconfiguration.cpp, Overture from src/importexport/ove/internal/oveconfiguration.cpp. Guitar Pro uses upstream's own GuitarProConfiguration, which keeps no settings (both
  * options are off unless the command line sets them).
  */
 #pragma once
 
 #include "importexport/mei/imeiconfiguration.h"
 #include "importexport/midi/imidiconfiguration.h"
+#include "importexport/ove/ioveconfiguration.h"
 #include "engraving/types/constants.h"
 
 namespace leve {
@@ -67,5 +68,20 @@ private:
     bool m_roundTempo = true;
     bool m_expandRepeats = true;
     bool m_exportRpns = true;
+};
+
+//! Overture (item L4b4). Preferences > Import's "Overture import character set", GBK by default, as the app's
+//! (src/importexport/ove/internal/oveconfiguration.cpp, which keeps it in Qt's settings). The importer decodes its
+//! texts with it (levetextcodec.h).
+class LeveOveConfiguration : public mu::iex::ove::IOveConfiguration
+{
+public:
+    std::string importOvertureCharset() const override { return m_charset; }
+    void setImportOvertureCharset(const std::string& charset) override { m_charset = charset; }
+    muse::async::Channel<std::string> importOvertureCharsetChanged() const override { return m_changed; }
+
+private:
+    muse::async::Channel<std::string> m_changed;
+    std::string m_charset = "GBK";
 };
 }

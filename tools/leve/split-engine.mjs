@@ -79,6 +79,8 @@ export const PARTS = [
   { name: 'bww', objects: /\/iex_bww\.dir\// },
   // Capella import (item L4b3), with rtf2html, which only it uses (the text objects of .cap files)
   { name: 'capella', objects: /\/(iex_capella|rtf2html)\.dir\// },
+  // Overture import (item L4b4), with levetextcodec.cpp (its tables are data files, res/codecs)
+  { name: 'ove', objects: /\/leve_iex_ove\.dir\// },
   { name: 'lrc', objects: /\/importexport\/lyricsexport\/internal\/lrcwriter\.cpp\.o$/, functions: /^leve::writeLrc\(/ },
   {
     name: 'braille',
@@ -144,6 +146,7 @@ const PART_WORK = {
   capella: (leve) =>
     openAndDraw(leve, join(cacheDir, 'ms/src/importexport/capella/tests/data/testTuplet2.cap')) &&
     openAndDraw(leve, join(cacheDir, 'ms/src/importexport/capella/tests/data/testTuplet2.capx')),
+  ove: (leve) => openAndDraw(leve, join(root, 'tests/fixtures/open-formats/cond-bar-number.ove')),
   lrc: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/importexport/lyricsexport/tests/data/lrc_enhanced_test1.mscx')) && writes(leve, 'lrc', 1, 0),
   braille: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/braille/tests/data/testVoices_Example_11.1.1.1_MBC2015.mscx')) && writes(leve, 'brf', 0, 0),
   playback: (leve) => {

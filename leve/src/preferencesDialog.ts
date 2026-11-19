@@ -9,7 +9,7 @@
 import { APP_DEFAULTS, SETTINGS_STORES, loadAppPrefs, saveAppPrefs, startLanguage, startPartStyle, startScoreStyle, type AppPrefs, type ZoomType } from './appPrefs';
 import { ask, button, makeDialog } from './dialog';
 import { lang, t } from './i18n';
-import { IMPORT_DEFAULTS, loadImportPrefs, saveImportPrefs, type ImportPrefs } from './importPrefs';
+import { IMPORT_DEFAULTS, OVERTURE_CHARSETS, loadImportPrefs, saveImportPrefs, type ImportPrefs } from './importPrefs';
 import { LANGUAGES, PREFERENCE_PAGES, PREFERENCE_TEXTS, SHORTEST_NOTES } from './preferencesData';
 
 const tr = (key: keyof typeof PREFERENCE_TEXTS): string => PREFERENCE_TEXTS[key][lang];
@@ -39,6 +39,7 @@ const NOTES = {
     prefsBufferBrowser: 'Chosen by the browser',
     prefsMidiNotYet: 'MIDI devices are not available yet.',
     prefsMixerNotYet: 'Showing and hiding instruments in the Layout panel is not available yet.',
+    prefsCharsetsSome: 'Used for the texts of an Overture file. MuseScore Studio’s other character sets are not available yet.',
   },
   pt: {
     prefsImportLead: 'Estas configurações valem quando você abre um arquivo de outro programa, como MusicXML, MIDI ou MEI. Uma partitura já aberta fica como foi aberta.',
@@ -62,6 +63,7 @@ const NOTES = {
     prefsBufferBrowser: 'Escolhido pelo navegador',
     prefsMidiNotYet: 'Os dispositivos MIDI ainda não estão disponíveis.',
     prefsMixerNotYet: 'Mostrar e ocultar instrumentos no painel Layout ainda não está disponível.',
+    prefsCharsetsSome: 'Vale para os textos de um arquivo Overture. Os outros conjuntos de caracteres do MuseScore Studio ainda não estão disponíveis.',
   },
 } as const;
 const n = (key: keyof (typeof NOTES)['en'], ...args: string[]): string =>
@@ -563,10 +565,18 @@ const importPage: Page = {
     fileRow.append(path, choose, picker);
     style.append(builtIn.label, useFile.label, fileRow);
 
-    // CharsetsSection: only Overture reads it, and Overture does not open yet (item L4b); MuseScore's default, GBK.
+    // CharsetsSection: only Overture reads it (item L4b4). MuseScore lists every codec of Qt; here the ones the engine
+    // has (OVERTURE_CHARSETS), in the same order, and a line says the rest is not available yet.
     const charsets = section(tr('charsets'));
-    charsets.classList.add('prefs-disabled');
-    charsets.append(combo(tr('overtureCharset'), [{ value: 'GBK', text: 'GBK' }], 'GBK'), notYetNote('Overture'));
+    charsets.append(
+      combo(
+        tr('overtureCharset'),
+        OVERTURE_CHARSETS.map((name) => ({ value: name, text: name })),
+        draft.overtureCharset,
+        (value) => (draft.overtureCharset = value),
+      ),
+      offNote(n('prefsCharsetsSome')),
+    );
 
     const musicXml = section(tr('musicXml'));
     musicXml.append(

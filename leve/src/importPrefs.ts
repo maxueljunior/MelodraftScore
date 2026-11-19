@@ -14,10 +14,12 @@ export interface ImportPrefs {
   midiShortestNote: number;
   midiRoundTempo: boolean;
   meiLayout: boolean;
+  /** "Overture import character set": a codec's name (item L4b4). */
+  overtureCharset: string;
 }
 
 /** The desktop app's defaults (musicxmlconfiguration.cpp, midiconfiguration.cpp, meiconfiguration.cpp,
- *  notationconfiguration.cpp). */
+ *  oveconfiguration.cpp, notationconfiguration.cpp). */
 export const IMPORT_DEFAULTS: Readonly<ImportPrefs> = {
   style: null,
   musicXmlLayout: true,
@@ -27,7 +29,16 @@ export const IMPORT_DEFAULTS: Readonly<ImportPrefs> = {
   midiShortestNote: 480 / 4,
   midiRoundTempo: true,
   meiLayout: true,
+  overtureCharset: 'GBK',
 };
+
+/** The character sets of "Overture import character set" that the engine has (tools/leve/engine/levetextcodec.cpp):
+ *  of the desktop's list (QTextCodec::availableCodecs(), each codec's name and aliases, sorted as the desktop sorts it,
+ *  byte by byte), the names of Qt's Chinese codecs, Latin-1, Latin-9 and UTF-8. */
+export const OVERTURE_CHARSETS: readonly string[] = [
+  'GB18030', 'GBK', 'CP936', 'MS936', 'windows-936', 'GB2312', 'Big5', 'Big5-ETen', 'CP950', 'Big5-HKSCS',
+  'ISO-8859-15', 'latin9', 'ISO-8859-1', 'latin1', 'CP819', 'IBM819', 'iso-ir-100', 'csISOLatin1', 'UTF-8',
+].sort();
 
 const STORE = 'leve.prefs.import';
 
@@ -40,6 +51,7 @@ export function loadImportPrefs(): ImportPrefs {
     for (const key of Object.keys(IMPORT_DEFAULTS) as (keyof ImportPrefs)[]) {
       if (key !== 'style' && typeof prefs[key] !== typeof IMPORT_DEFAULTS[key]) (prefs as Record<string, unknown>)[key] = IMPORT_DEFAULTS[key];
     }
+    if (!OVERTURE_CHARSETS.includes(prefs.overtureCharset)) prefs.overtureCharset = IMPORT_DEFAULTS.overtureCharset;
     if (prefs.style && (typeof prefs.style.name !== 'string' || typeof prefs.style.text !== 'string')) prefs.style = null;
     return prefs;
   } catch {
@@ -69,6 +81,7 @@ export function importOptions(prefs = loadImportPrefs()): ImportOptions {
       ['io/midi/shortestNote', String(prefs.midiShortestNote)],
       ['io/midi/roundTempo', on(prefs.midiRoundTempo)],
       ['import/mei/importMeiLayout', on(prefs.meiLayout)],
+      ['import/overture/charset', prefs.overtureCharset],
     ],
     style: prefs.style?.text,
   };
