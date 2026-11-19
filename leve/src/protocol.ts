@@ -450,12 +450,12 @@ export const OPEN_SUFFIXES = [
   'mgu', 'sgu',
   'md',
   'bmw', 'bww',
+  'cap', 'capx',
 ];
 
 /** What MuseScore Studio also opens and the engine does not yet (their importers still use Qt; docs/LEVE.md),
  *  with the format's name, so the page can say which format it is. */
 export const NOT_YET_FORMATS: Record<string, string> = {
-  cap: 'Capella', capx: 'Capella',
   ove: 'Overture', scw: 'Overture',
   mnx: 'MNX', json: 'MNX',
 };

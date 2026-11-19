@@ -1424,6 +1424,7 @@ const OPEN_TYPES: [Parameters<typeof t>[0], string[]][] = [
   ['openMusicXml', ['mxl', 'musicxml', 'xml']],
   ['openMidi', ['mid', 'midi', 'kar']],
   ['openMuseData', ['md']],
+  ['openCapella', ['cap', 'capx']],
   ['openBb', ['mgu', 'sgu']],
   ['openBww', ['bmw', 'bww']],
   ['openGuitarPro', ['gtp', 'gp3', 'gp4', 'gp5', 'gpx', 'gp']],

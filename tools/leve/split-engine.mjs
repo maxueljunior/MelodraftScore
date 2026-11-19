@@ -77,6 +77,8 @@ export const PARTS = [
   { name: 'musedata', objects: /\/iex_musedata\.dir\// },
   // Bagpipe Music Writer import (item L4b2)
   { name: 'bww', objects: /\/iex_bww\.dir\// },
+  // Capella import (item L4b3), with rtf2html, which only it uses (the text objects of .cap files)
+  { name: 'capella', objects: /\/(iex_capella|rtf2html)\.dir\// },
   { name: 'lrc', objects: /\/importexport\/lyricsexport\/internal\/lrcwriter\.cpp\.o$/, functions: /^leve::writeLrc\(/ },
   {
     name: 'braille',
@@ -139,6 +141,9 @@ const PART_WORK = {
   bb: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/importexport/bb/tests/data/chords.SGU')),
   musedata: (leve) => openAndDraw(leve, join(cacheDir, 'ms/test/md/mozart-k581.md')),
   bww: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/importexport/bww/tests/data/testDoublings.bww')),
+  capella: (leve) =>
+    openAndDraw(leve, join(cacheDir, 'ms/src/importexport/capella/tests/data/testTuplet2.cap')) &&
+    openAndDraw(leve, join(cacheDir, 'ms/src/importexport/capella/tests/data/testTuplet2.capx')),
   lrc: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/importexport/lyricsexport/tests/data/lrc_enhanced_test1.mscx')) && writes(leve, 'lrc', 1, 0),
   braille: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/braille/tests/data/testVoices_Example_11.1.1.1_MBC2015.mscx')) && writes(leve, 'brf', 0, 0),
   playback: (leve) => {

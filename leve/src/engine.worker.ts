@@ -144,6 +144,8 @@ const OPEN_PARTS: Record<string, string> = {
   md: 'musedata',
   bmw: 'bww',
   bww: 'bww',
+  cap: 'capella',
+  capx: 'capella',
 };
 const WRITE_PARTS: Partial<Record<WriteFormat, string>> = { musicxml: 'musicxml', xml: 'musicxml', mxl: 'musicxml', mid: 'midi', mei: 'mei', mnx: 'mnx', lrc: 'lrc', brf: 'braille' };
 

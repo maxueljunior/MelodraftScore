@@ -149,6 +149,10 @@ target_link_libraries(iex_musedata PRIVATE leve_iex_midi)
 # Bagpipe Music Writer import (item L4b2): the same way (patch 0017), with the same UTF-8 decoder.
 add_subdirectory(${IEX}/bww bww)
 target_link_libraries(iex_bww PRIVATE leve_iex_midi)
+# Capella import (item L4b3): the same way (patch 0018), with rtf2html (the text objects of .cap files) without
+# Qt too, and the same UTF-8 decoder.
+add_subdirectory(${IEX}/capella capella)
+target_link_libraries(iex_capella PRIVATE leve_iex_midi)
 
 # Fonts: FreeType and HarfBuzz, the libraries Qt measures text with in the desktop app (levefontprovider.cpp).
 add_subdirectory(${MU_ROOT}/src/framework/draw/thirdparty/freetype freetype)
@@ -237,6 +241,7 @@ target_link_libraries(leve_engine
     iex_bb
     iex_musedata
     iex_bww
+    iex_capella
     freetype
     harfbuzz
 )
