@@ -1609,6 +1609,15 @@ char* leve_export_musicxml()
     return out;
 }
 
+//! The MusicXML import's "Infer text type" (Preferences > Import), for the scores opened after it. Off by default,
+//! as in the desktop app; MuseScore's importer tests turn it on (tools/leve/check-imports.mjs --test-options).
+void leve_set_musicxml_infer_text_type(int on)
+{
+    if (s_musicXmlConfiguration) {
+        s_musicXmlConfiguration->setInferTextType(on != 0);
+    }
+}
+
 static bool writeFile(const char* path, const ByteArray& data)
 {
     FILE* file = std::fopen(path, "wb");

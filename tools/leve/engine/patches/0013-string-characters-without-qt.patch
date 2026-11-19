@@ -1,0 +1,139 @@
+Light version: muse::String's character tests, case and simplified() without Qt do what QChar and QString do.
+Without Qt, Char::isLetter, isSpace, toLower and toUpper were the C library's ASCII functions given the low byte
+of the character (toLower(u'Ł') was 'a', toLower(u'♭') was 'm'), and String::simplified returned the text as it
+was. Now: Unicode letters and case with the C library's wide character functions, QChar::isSpace's white space,
+and QString::simplified. A MusicXML instrument named "Piano (2)" became "Piano " and missed MuseScore's piano
+(combinedTemplateSearch); see docs/LEVE-REGISTRO.md, item L4f.
+
+diff --git a/src/framework/global/types/string.cpp b/src/framework/global/types/string.cpp
+--- a/src/framework/global/types/string.cpp
++++ b/src/framework/global/types/string.cpp
+@@ -26,6 +26,7 @@
+ #include <clocale>
+ #include <cstdlib>
+ #include <cstring>
++#include <cwctype>
+ #include <exception>
+ #include <iomanip>
+ #include <iterator>
+@@ -127,13 +128,52 @@
+     }
+ }
+ 
++#ifdef NO_QT_SUPPORT
++// light engine: without Qt these were the C library's ASCII functions given the low byte of the character, so a
++// character past U+00FF was taken for another one (toLower(u'Ł') was 'a', toLower(u'♭') was 'm'). They do what
++// QChar does: Unicode letters and case with the C library's wide character functions (whose letters also take in
++// the numbers of other scripts, which QChar::isLetter does not), and QChar::isSpace's white space.
++static bool isUnicodeNumber(char16_t c)
++{
++    // The Unicode "Number" categories (Nd, Nl, No) in the Basic Multilingual Plane, as QChar::isNumber.
++    static constexpr char16_t NUMBERS[][2] = {
++        { 0x0030, 0x0039 }, { 0x00B2, 0x00B3 }, { 0x00B9, 0x00B9 }, { 0x00BC, 0x00BE }, { 0x0660, 0x0669 },
++        { 0x06F0, 0x06F9 }, { 0x07C0, 0x07C9 }, { 0x0966, 0x096F }, { 0x09E6, 0x09EF }, { 0x09F4, 0x09F9 },
++        { 0x0A66, 0x0A6F }, { 0x0AE6, 0x0AEF }, { 0x0B66, 0x0B6F }, { 0x0B72, 0x0B77 }, { 0x0BE6, 0x0BF2 },
++        { 0x0C66, 0x0C6F }, { 0x0C78, 0x0C7E }, { 0x0CE6, 0x0CEF }, { 0x0D58, 0x0D5E }, { 0x0D66, 0x0D78 },
++        { 0x0DE6, 0x0DEF }, { 0x0E50, 0x0E59 }, { 0x0ED0, 0x0ED9 }, { 0x0F20, 0x0F33 }, { 0x1040, 0x1049 },
++        { 0x1090, 0x1099 }, { 0x1369, 0x137C }, { 0x16EE, 0x16F0 }, { 0x17E0, 0x17E9 }, { 0x17F0, 0x17F9 },
++        { 0x1810, 0x1819 }, { 0x1946, 0x194F }, { 0x19D0, 0x19DA }, { 0x1A80, 0x1A89 }, { 0x1A90, 0x1A99 },
++        { 0x1B50, 0x1B59 }, { 0x1BB0, 0x1BB9 }, { 0x1C40, 0x1C49 }, { 0x1C50, 0x1C59 }, { 0x2070, 0x2070 },
++        { 0x2074, 0x2079 }, { 0x2080, 0x2089 }, { 0x2150, 0x2182 }, { 0x2185, 0x2189 }, { 0x2460, 0x249B },
++        { 0x24EA, 0x24FF }, { 0x2776, 0x2793 }, { 0x2CFD, 0x2CFD }, { 0x3007, 0x3007 }, { 0x3021, 0x3029 },
++        { 0x3038, 0x303A }, { 0x3192, 0x3195 }, { 0x3220, 0x3229 }, { 0x3248, 0x324F }, { 0x3251, 0x325F },
++        { 0x3280, 0x3289 }, { 0x32B1, 0x32BF }, { 0xA620, 0xA629 }, { 0xA6E6, 0xA6EF }, { 0xA830, 0xA835 },
++        { 0xA8D0, 0xA8D9 }, { 0xA900, 0xA909 }, { 0xA9D0, 0xA9D9 }, { 0xA9F0, 0xA9F9 }, { 0xAA50, 0xAA59 },
++        { 0xABF0, 0xABF9 }, { 0xFF10, 0xFF19 }
++    };
++    for (const auto& range : NUMBERS) {
++        if (c < range[0]) {
++            return false;
++        }
++        if (c <= range[1]) {
++            return true;
++        }
++    }
++    return false;
++}
++#endif
++
+ bool Char::isLetter(char16_t c)
+ {
+     //! TODO
+ #ifndef NO_QT_SUPPORT
+     return QChar::isLetter(c);
+ #else
+-    return std::isalpha(static_cast<unsigned char>(c));
++    if (c < 0x80) {
++        return std::isalpha(static_cast<unsigned char>(c));
++    }
++    return std::iswalpha(c) && !isUnicodeNumber(c);
+ #endif
+ }
+ 
+@@ -143,7 +183,12 @@
+ #ifndef NO_QT_SUPPORT
+     return QChar::isSpace(c);
+ #else
+-    return std::isspace(static_cast<unsigned char>(c));
++    // QChar::isSpace: U+0009 to U+000D, U+0085, and the Unicode separators (Zs, Zl, Zp).
++    if (c < 0x80) {
++        return c == u' ' || (c >= 0x09 && c <= 0x0D);
++    }
++    return c == 0x85 || c == 0xA0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029
++           || c == 0x202F || c == 0x205F || c == 0x3000;
+ #endif
+ }
+ 
+@@ -175,7 +220,11 @@
+ #ifndef NO_QT_SUPPORT
+     return QChar::toLower(ch);
+ #else
+-    return std::tolower(static_cast<unsigned char>(ch));
++    if (ch < 0x80) {
++        return static_cast<char16_t>(std::tolower(static_cast<unsigned char>(ch)));
++    }
++    const wint_t lower = std::towlower(ch);
++    return lower <= 0xFFFF ? static_cast<char16_t>(lower) : ch;
+ #endif
+ }
+ 
+@@ -185,7 +234,11 @@
+ #ifndef NO_QT_SUPPORT
+     return QChar::toUpper(ch);
+ #else
+-    return std::toupper(static_cast<unsigned char>(ch));
++    if (ch < 0x80) {
++        return static_cast<char16_t>(std::toupper(static_cast<unsigned char>(ch)));
++    }
++    const wint_t upper = std::towupper(ch);
++    return upper <= 0xFFFF ? static_cast<char16_t>(upper) : ch;
+ #endif
+ }
+ 
+@@ -1275,7 +1328,25 @@
+ #ifndef NO_QT_SUPPORT
+     return String::fromQString(toQString().simplified());
+ #else
+-    return *this;
++    // light engine: as QString::simplified (it returned the text as it was): no white space at the start and at
++    // the end, and each run of white space inside made one space.
++    String s;
++    Mutator h = s.mutStr();
++    std::u16string& out = h.s;
++    out.reserve(size());
++    bool pendingSpace = false;
++    for (char16_t c : constStr()) {
++        if (Char::isSpace(c)) {
++            pendingSpace = !out.empty();
++            continue;
++        }
++        if (pendingSpace) {
++            out.push_back(u' ');
++            pendingSpace = false;
++        }
++        out.push_back(c);
++    }
++    return s;
+ #endif
+ }
+ 

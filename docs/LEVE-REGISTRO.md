@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -589,3 +589,24 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - O peso no JSON é o que o Qt usa ao desenhar: `Font::toQFont` chama `QFont::setBold` depois de `setWeight`, e o resultado é Bold ou Normal. Quem lê o JSON (`draw.ts`, `exportPages.ts`, `svg.ts`) já tratava o peso 75 como negrito e não mudou. Um texto que não é negrito sai byte a byte como antes.
 - A diferença do `pp` não foi consertada aqui: o desenho já é igual, e copiar o texto como no Qt pede o mapa inverso do `cmap` no `leve_hb` (item L6o).
 - O motor foi compilado no Docker, como no L6n. O vigia de memória parou o primeiro link com 484 MB livres no Windows. O segundo passou com `--memory 3g --memory-swap 6g` e `JOBS=1`.
+
+## L4f. As diferenças contra as referências de teste do MuseScore (2026-11-19)
+
+**Pronto.** Cada diferença que não é só de número tem a causa escrita, com um exemplo; as duas que eram do motor foram consertadas. `tools/leve/check-imports.mjs` refaz a varredura do L4 (que não estava no repositório) e, com `--test-options`, desfaz o que os testes fazem diferente do app. As causas:
+1. **Do motor: o `muse::String` sem o Qt** (patch `0013`). `simplified()` devolvia o texto como estava, e `Char::toLower`, `toUpper`, `isLetter` e `isSpace` olhavam só o byte de baixo do caractere (`toLower(u'Ł')` dava `a`, `toLower(u'♭')` dava `m`). Exemplo: `testTitleSwapMu`, o instrumento "Piano (2)" virava "Piano " e caía no piano de cauda (`combinedTemplateSearch`); também `testFinaleInstr` ("Bb Clarinet 1" virava piano). Agora fazem o que o `QChar` e o `QString` fazem.
+2. **Do MuseScore: um valor sem início** (patch `0014`). `ExportMusicXml::m_currPlayTechnique` não tem valor inicial, e a primeira técnica de execução saía com `<sound pizzicato="no"/>` quando a memória tinha o valor de Pizzicato. Exemplo: MEI `dir-01` (o "tremolo" do compasso 3) e `testStringmute`. Agora começa em Natural.
+3. **Configuração do teste: "Inferir tipo de texto"** (Preferências > Importar), que todo teste de importação de MusicXML liga e o app deixa desligado. Explica as outras 29 do MusicXML. Exemplo: `testInferredCrescLines`, onde "cresc." vira linha de crescendo na referência e texto de pauta aqui; também codas, segnos, andamentos, créditos e cifras escritas como texto.
+4. **Configuração do teste: o estilo `gp-style.mss`**, que o `GuitarProReader` do app carrega depois de importar e o teste não carrega. Explica 15 do Guitar Pro. Exemplo: `grace.gp`, onde o hammer-on sem o "H" na pauta normal (`hopoShowOnStandardStaves` 0) sai no MusicXML como `<slur>` em vez de `<hammer-on>`.
+5. **Testes desligados no MuseScore**, com referências velhas: `high-pitch` (`.gp`, `.gp3`, `.gpx`; a referência diz "Friends" e o arquivo "Freinds") e `all-percussion.gpx` (`DISABLED_` em `guitarpro_tests.cpp`).
+6. **A ordem do `std::unordered_map`**: em `testInferredTechnique`, "without mute" contém "without mute" e "mute", e o importador fica com o primeiro que a tabela (`getPlayingTechnique`) der. A ordem é da biblioteca do C++ (aqui a libc++ do Emscripten; a referência foi feita com a do Linux, e o app do Windows tem a sua). Uma linha.
+
+**Comparado.** `check-imports.mjs` com os testes do MuseScore 4.7.6 (as referências, não o app real). Antes, com o motor do L2i: MusicXML 31 iguais, 23 só números, 34 outras; Guitar Pro 185, 30, 19; MEI 53, 10, 1; TablEdit 44, 2, 0 (o L4 tinha 32 e 54 iguais: `testTitleSwapSib` e `dir-01` variaram com a memória). Agora, como o app: MusicXML 35, 23, 30; Guitar Pro igual; MEI 54, 10, 0; TablEdit igual. Com `--test-options`: MusicXML 53, 34, 1 (a causa 6); Guitar Pro 192, 38, 4 (a causa 5); MEI 54, 10, 0; TablEdit 44, 2, 0. Contra o app real: `compare-musicxml.mjs --fixtures` e `--imports` como antes (0 linhas, e 2 de 890 na sexta casa em `rich-fixture`); `check-export.mjs` (no Docker) e `check-playback.mjs` passam. `compare-engines.mjs` (no Docker): 1983 arquivos, 1973 iguais; dos 10 diferentes, 7 têm letra de música ou texto com caractere fora do ASCII e mudaram como no Qt (o "ç" de "ção" e o "é" de `real-lyrics.mscz` agora contam como letras ao alinhar a sílaba; "cresc. from  to " de `testHairpinDynamics_ref` sai com um espaço só; a sílaba de símbolos musicais de `testSpecialCharacters` deixou de ter uma "letra" falsa), e 3 (`adeste`, `lyrics_multiverses`, `copypastesymbollist-lyrics`), abertos sozinhos, desenham igual. O app real não foi comparado nessas letras.
+
+**Medido.** Motor de 1.964.074 para 1.966.727 bytes com Brotli (+2,6 KB: a tabela de números e as funções de caractere largo da biblioteca do C); as partes de 182 bytes a menos a 145 a mais. A memória não muda.
+
+**Decisões.**
+- Os caracteres seguem o Qt como o patch do Braille (L6h) já fazia: letra e caixa pelas funções de caractere largo da biblioteca do C (conferido no Emscripten: `ç`, `é`, `Ł`, chinês são letras; sufixos substitutos e `♭` não), menos os números de outras escritas (a mesma tabela), e o espaço com a lista do `QChar::isSpace`. `isPunct` ficou como estava: ninguém no motor a usa.
+- O motor ganhou `leve_set_musicxml_infer_text_type` (padrão desligado, como o app), por enquanto só para `check-imports.mjs --test-options`; a tela de opções é do L4e.
+- A causa 6 não foi mudada: não há uma ordem "certa" (cada biblioteca do C++ tem a sua, e o app do Windows não foi medido), e é uma linha só com a opção que o app deixa desligada.
+- As causas 3 a 6 não viraram item: são do jeito que os testes foram feitos, não do motor.
+- O motor foi compilado no Docker, como no L2i (`--memory 3g --memory-swap 6g`, `JOBS=1`). O Claude Code encerrou o `docker run` por falta de memória no Windows no meio do link; o contêiner continuou sob o vigia e terminou o build.

@@ -42,14 +42,16 @@ public:
     void setNeedAskAboutApplyingNewStyle(bool) override {}
     muse::async::Channel<bool> needAskAboutApplyingNewStyleChanged() const override { return m_changed; }
 
-    bool inferTextType() const override { return false; }
-    void setInferTextType(bool) override {}
+    //! Off, as in the desktop app; MuseScore's importer tests turn it on (leve_set_musicxml_infer_text_type).
+    bool inferTextType() const override { return m_inferTextType; }
+    void setInferTextType(bool value) override { m_inferTextType = value; }
     muse::async::Channel<bool> inferTextTypeChanged() const override { return m_changed; }
     void setInferTextTypeOverride(std::optional<bool>) override {}
 
 private:
     muse::async::Channel<bool> m_changed;
     bool m_exportLayout = true;
+    bool m_inferTextType = false;
     MusicXmlExportBreaksType m_exportBreaks = MusicXmlExportBreaksType::All;
 };
 }

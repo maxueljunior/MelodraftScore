@@ -1,0 +1,18 @@
+Light version: ExportMusicXml::m_currPlayTechnique starts as Natural. Upstream leaves it without a value, so the
+first play technique annotation could be written with <sound pizzicato="no"/> when the memory held Pizzicato's
+value (seen in MEI's dir-01 and MusicXML's testStringmute; docs/LEVE-REGISTRO.md, item L4f).
+
+diff --git a/src/importexport/musicxml/internal/export/exportmusicxml.cpp b/src/importexport/musicxml/internal/export/exportmusicxml.cpp
+--- a/src/importexport/musicxml/internal/export/exportmusicxml.cpp
++++ b/src/importexport/musicxml/internal/export/exportmusicxml.cpp
+@@ -440,7 +440,9 @@
+     TrillHash m_trillStart;
+     TrillHash m_trillStop;
+     MusicXmlInstrumentMap m_instrMap;
+-    PlayingTechniqueType m_currPlayTechnique;
++    // light engine: given a value. Without one it is whatever the memory held, and a play technique annotation
++    // could be written with <sound pizzicato="no"/> though no pizzicato came before it.
++    PlayingTechniqueType m_currPlayTechnique = PlayingTechniqueType::Natural;
+     bool m_isMxl = false;
+ };
+ 
