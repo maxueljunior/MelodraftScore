@@ -4386,7 +4386,11 @@ Downloads unchanged: 5.43 MB in 28 requests. On Fast 4G the engine is ready abou
 
 **The parts [run], rich-fixture.source.musicxml.** Part compiled in the engine worker / apart: after 35 s idle 126 to 128 / 125 to 126 MB (PartitionAlloc 12.6 to 12.7 / 11.0); Fast 4G right after opening 146 to 152 / 138 to 141 MB, after the collection 135 to 141 / 131 to 133, first page 1.43 to 1.47 / 1.34 to 1.37 s.
 
-**Browsers [run].** `triumph`, then `testHello.mxl` (the MusicXML part), open and draw in Playwright's Chromium, Firefox and WebKit, each downloading `leve_engine.wasm` once. In Firefox and WebKit the MusicXML part is downloaded already while `triumph` opens, and again for the `.mxl`, before this item as after it (not in Chromium); not looked into.
+**Browsers [run].** `triumph`, then `testHello.mxl` (the MusicXML part), open and draw in Playwright's Chromium, Firefox and WebKit, each downloading `leve_engine.wasm` once. In Firefox and WebKit the MusicXML part is downloaded already while `triumph` opens, and again for the `.mxl`, before this item as after it (not in Chromium); not looked into. (Not reproduced in L4j, below.)
+
+### The MusicXML part only for a MusicXML file (2026-11-19, item L4j)
+
+**Status: not reproduced; a test now holds it.** In Playwright's Chromium, Firefox and WebKit, with the current build and with L3p's (4e31160), opening `triumph.mscz` asks for no part of the engine, and a `.mxl` opened after it asks for the MusicXML part once. **Method [run]:** `dist-leve/` served by `tools/leve/serve.mjs` (its `sent` list) and by Vite's preview, with every request of the page and its workers logged (Playwright `request` events); the file dropped on the page, given to the file chooser, set on `#file`, opened before the engine was ready, and with `#log`. No code changed; `tests/e2e/leve.spec.ts` opens `triumph`, `testHello.mxl` and `search-fixture.musicxml` in the three browsers and counts each request for a part. **Downloads [run], Brotli:** `triumph` 5.435 MB in 28 requests (Chromium) and 29 (Firefox, WebKit: the icon or the web manifest); `testHello.mxl` after it, 0.444 MB more (the part, 175.5 KB). A reload downloads everything again in all three, since `serve.mjs` sends `cache-control: no-cache` without a validator.
 
 ### Preferences > Score > "Style for full score" (2026-11-19, item L3j)
 

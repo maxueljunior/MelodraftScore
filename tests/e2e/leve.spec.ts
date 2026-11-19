@@ -2,7 +2,7 @@
 // (dist-leve/) itself, so it runs both with `npm run test:leve` and inside `npm run test:e2e`.
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { chromium, expect, firefox, test, webkit, type Page } from '@playwright/test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { preview, type PreviewServer } from 'vite';
 
@@ -148,6 +148,61 @@ test.describe('light version', () => {
     });
     await expect(page.locator('#toast')).toHaveText('Ainda não é possível abrir score.cap: o Notavia ainda não abre arquivos Capella.');
     await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES));
+  });
+
+  test('in Chromium, Firefox and WebKit, a MuseScore file asks for no part of the engine, and the MusicXML part comes once', async () => {
+    // Item L4j: seen in L3p, the MusicXML part asked for while triumph opened, and again for an .mxl, in Firefox and
+    // WebKit. Every request for a part is counted here, from the page and from its workers (the short-lived one
+    // that compiles, item L3p, included).
+    test.setTimeout(300_000);
+    const drop = (page: Page, file: string) =>
+      page.evaluate(
+        ([data, name]) => {
+          const transfer = new DataTransfer();
+          transfer.items.add(new File([new Uint8Array(data)], name));
+          document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+        },
+        [[...readFileSync(file)], file.slice(file.lastIndexOf('/') + 1)] as const,
+      );
+    const browsers: { name: string; type: typeof chromium; options: { executablePath?: string } }[] = [
+      { name: 'chromium', type: chromium, options: { executablePath } },
+      { name: 'firefox', type: firefox, options: {} },
+      { name: 'webkit', type: webkit, options: {} },
+    ];
+    for (const { name, type, options } of browsers) {
+      if (!existsSync(options.executablePath ?? type.executablePath())) {
+        test.info().annotations.push({ type: 'skipped browser', description: `${name} is not installed` });
+        continue;
+      }
+      const browser = await type.launch(options);
+      try {
+        const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 1280, height: 800 } });
+        const parts: string[] = [];
+        context.on('request', (request) => {
+          const part = /\/engine\/leve_engine\.([a-z]+)\.wasm/.exec(request.url());
+          if (part) parts.push(part[1]);
+        });
+        const page = await context.newPage();
+        await start(page);
+        await drop(page, TRIUMPH);
+        await expectTriumph(page);
+        expect(parts, name).toEqual([]);
+        expect((await engineStats(page)).engineParts, name).toEqual([]);
+
+        await drop(page, 'tests/fixtures/open-formats/testHello.mxl');
+        await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+        expect(parts, name).toEqual(['musicxml']);
+        // A second MusicXML file uses the part already here.
+        await drop(page, MUSICXML);
+        await expect(page.getByRole('img', { name: `Página 1 de ${MUSICXML_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+        expect(parts, name).toEqual(['musicxml']);
+        const stats = await engineStats(page);
+        expect(stats.engineParts, name).toEqual(['musicxml']);
+        expect(stats.lateParts, name).toEqual([]);
+      } finally {
+        await browser.close();
+      }
+    }
   });
 
   test('opens a MIDI file with MuseScore\'s importer, which comes in the MIDI part', async ({ page }) => {

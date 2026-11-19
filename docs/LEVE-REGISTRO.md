@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -814,3 +814,14 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - O caso `defaultstyle` continua fora de `check-import-options.mjs` (o estilo é lido quando o motor inicia, não a cada importação): o `check-score-style.mjs` usa os mesmos arquivos e a mesma linha do `.ini`. `tools/engine-probe/` não mudou (regra 7).
 - `menus.mjs` rodou num contêiner do Node com o volume `leve-cache`, como no L4e; o português do título novo não está no `.ts` e fica em inglês, como no app.
 - A impeccable rodou sem perguntas, nos moldes do L3h: a linha segue a de "Style for parts"; conferido em 1600×1000, 820×1180 e 390×844, em português e inglês, sem rolagem lateral.
+
+## L4j. A parte do MusicXML baixada sem precisar (2026-11-19)
+
+**Pronto.** O que o L3p viu não se repete: no Chromium, no Firefox e no WebKit do Playwright, abrir `triumph.mscz` não pede nenhuma parte do motor, e abrir depois um `.mxl` pede a parte do MusicXML uma vez (um segundo MusicXML usa a mesma). Medido no build de agora e no do L3p (4e31160), pelo que o servidor mandou (`serve.mjs`, `sent`) e pelos pedidos do Playwright (da página e dos workers), abrindo por soltar o arquivo, pelo seletor, logo ao carregar, antes do motor pronto e com `#log`. Nada no código mudou: só um teste novo em `tests/e2e/leve.spec.ts`, que abre `triumph`, `testHello.mxl` e `search-fixture.musicxml` nos três navegadores e conta cada pedido de uma parte.
+
+**Medido.** Com `triumph`, com Brotli: 5,435 MB em 28 pedidos no Chromium e em 29 no Firefox e no WebKit (o pedido a mais é o ícone ou o `manifest.webmanifest`), antes e depois (o código não mudou). Abrir `testHello.mxl` depois soma 0,444 MB (175,5 KB da parte do MusicXML).
+
+**Decisões.**
+- O item fecha sem mudar o motor nem o worker (regra 8): o "pronto" (nos três navegadores, `triumph` sem a parte e o `.mxl` com ela uma vez, e um teste que prove) já é atendido. O que o L3p anotou deve ter vindo do jeito de medir daquele dia, que não ficou registrado.
+- O teste conta os pedidos pelo Playwright, não o que o servidor mandou: assim pega também um pedido atendido pelo cache, e serve com o `preview` do Vite que os outros testes usam. Um navegador que não estiver instalado (na nuvem) fica de fora, com uma anotação no teste.
+- Ao recarregar a página, os três navegadores baixam tudo de novo, a parte também: `serve.mjs` manda `cache-control: no-cache` sem `ETag`. É do servidor, não da página (os endereços já levam `?v=`, que um servidor de verdade pode guardar para sempre); fica no "Não medido: cache" de `docs/LEVE.md`.
