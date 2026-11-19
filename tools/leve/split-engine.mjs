@@ -67,8 +67,10 @@ export const PARTS = [
   { name: 'mnx', objects: /\/leve_iex_mnx\.dir\//, functions: /^leve::writeMnx\(/ },
   {
     name: 'midi',
-    objects: /\/importexport\/midi\/internal\/(midiexport\/exportmidi|midishared\/midifile)\.cpp\.o$|\/engraving\.dir\/compat\/midi\//,
-    functions: /^leve::writeMidi\(/,
+    // The export, and the import (item L4a: the leve_iex_midi module, with beatroot)
+    objects:
+      /\/importexport\/midi\/internal\/(midiexport\/exportmidi|midishared\/midifile)\.cpp\.o$|\/engraving\.dir\/compat\/midi\/|\/leve_iex_midi\.dir\/|\/beatroot\.dir\//,
+    functions: /^(leve::writeMidi\(|LeveMidiReader::)/,
   },
   { name: 'lrc', objects: /\/importexport\/lyricsexport\/internal\/lrcwriter\.cpp\.o$/, functions: /^leve::writeLrc\(/ },
   {
@@ -128,7 +130,7 @@ const PART_WORK = {
   tabledit: (leve) => openAndDraw(leve, join(root, 'tests/fixtures/open-formats/bass.tef')),
   mei: (leve) => openAndDraw(leve, join(root, 'tests/fixtures/open-formats/score-03.mei')) && writes(leve, 'mei', 1, 0),
   mnx: (leve) => openAndDraw(leve, join(root, 'tests/fixtures/canvas/triumph.mscz')) && writes(leve, 'mnx', 4, 1),
-  midi: (leve) => openAndDraw(leve, join(root, 'tests/fixtures/canvas/triumph.mscz')) && writes(leve, 'mid', 1, 1),
+  midi: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/importexport/midi/tests/midiimport_data/human_tempo.mid')) && writes(leve, 'mid', 1, 1),
   lrc: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/importexport/lyricsexport/tests/data/lrc_enhanced_test1.mscx')) && writes(leve, 'lrc', 1, 0),
   braille: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/braille/tests/data/testVoices_Example_11.1.1.1_MBC2015.mscx')) && writes(leve, 'brf', 0, 0),
   playback: (leve) => {

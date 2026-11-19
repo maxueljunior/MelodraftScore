@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -610,3 +610,20 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - A causa 6 não foi mudada: não há uma ordem "certa" (cada biblioteca do C++ tem a sua, e o app do Windows não foi medido), e é uma linha só com a opção que o app deixa desligada.
 - As causas 3 a 6 não viraram item: são do jeito que os testes foram feitos, não do motor.
 - O motor foi compilado no Docker, como no L2i (`--memory 3g --memory-swap 6g`, `JOBS=1`). O Claude Code encerrou o `docker run` por falta de memória no Windows no meio do link; o contêiner continuou sob o vigia e terminou o build.
+
+## L4a. Abrir MIDI (2026-11-19)
+
+**Pronto.** O motor abre `.mid`, `.midi` e `.kar` com o importador do próprio MuseScore, numa parte junto com a exportação de MIDI (`midi`), baixada só para abrir ou exportar MIDI. O patch `0015-midi-import-without-qt.patch` troca o Qt dos 35 arquivos pelos tipos do `muse::` e da biblioteca do C++, sem mudar a lógica; a tabela do diálogo (`importmidi_model`) não entra. As opções são as do app (`LeveMidiConfiguration` em `leveimportconfiguration.h`: nota mais curta 1/16, andamento arredondado). A página lista "Arquivos MIDI" no Abrir, na ordem do app.
+
+**Comparado.** (1) Com o app real 4.7.6: os 96 arquivos de teste do MIDI, `human_tempo_kar.kar` e `quant.mid`, convertidos com `MuseScore4.exe -o x.musicxml` (opções padrão, papel Carta): 100 de 100 iguais linha a linha ao MusicXML que o motor exporta depois de importar (`compare-musicxml.mjs --midi`, referências em `tests/fixtures/midi-import/`). (2) Com as referências dos testes do MuseScore (`check-imports.mjs midi --test-options`, que lê do código de cada teste as opções que ele liga): 91 de 96 iguais e 5 só em números (0,01 décimo, posição de layout); com as opções do app, 16 iguais, porque quase todo teste muda opções. (3) `compare-engines.mjs` (no Docker), agora também com os 119 MIDI: os 1988 outros arquivos desenham igual, menos 3 (`lyrics_multiverses.mscx`, MEI `lyric-02` e `lyric-03`) que só mudam depois de centenas de outros e, abertos sozinhos, são iguais byte a byte; os 119 MIDI abrem (o motor de antes não abria nenhum). `check-export.mjs` (o MIDI exportado igual ao do app em 2 partituras), `check-playback.mjs`, `compare-musicxml.mjs --fixtures` e `--imports` como antes.
+
+**Medido.** Motor com Brotli: 1.966.727 para 1.974.991 bytes (+8,3 KB: os dados estáticos e os inicializadores do importador, que o `wasm-split` não move; L4h). Parte `midi`: 41.115 para 138.714 bytes. Com `triumph`: 5,43 MB baixados, 202 MB depois da coleta (antes 193 a 202), nenhuma parte. Abrir `human_tempo.mid`: 3,71 MB baixados com a parte, página 1 em 1,5 s depois de aberto.
+
+**Decisões.**
+- Os tipos: `QList` vira `std::vector`, `QString` e `QStringList` `muse::String` e `muse::StringList`, `QSet` `std::set` (só se pergunta se tem), `QQueue` `std::queue`, `QFile` e `QXmlStreamReader` os do `muse::`, a data de `QFileInfo` o `stat()`. `qMin(a, b)` vira `std::min(b, a)`, que como ele devolve `b` no empate (`ReducedFraction` iguais podem ter números diferentes); `qRound` vira `std::lround`, como no patch `0005`. Os `Q_ASSERT` ficam como no Qt de release, que não avalia a condição. Onde um tamanho entra numa conta com sinal, um `int(...)` mantém a conta do Qt.
+- O texto do arquivo (letra, nomes, copyright) é lido como o `QTextCodec` de UTF-8 lê: um byte inválido vira U+FFFD. O `muse::String::fromUtf8` lança exceção com texto inválido (comum em `.kar` em Latin-1), e o motor não tem exceções. Outros conjuntos de caracteres só o diálogo escolhe (L4e). Os títulos (`META_TITLE`) o MuseScore já lê com `fromUtf8`: item novo L4i.
+- Sem exceções no motor, `MidiFile::read` guarda o erro que lançaria e para ali; `importMidi` falha com ele, como o `catch` do app. Um arquivo que não é MIDI dá "could not open", e o motor segue.
+- Cada abertura é a primeira do arquivo: o importador guarda o que leu de cada arquivo pelo nome e, num segundo import do mesmo nome, pula passos, e a página grava toda partitura no mesmo caminho. O `LeveMidiReader` apaga esses dados antes e depois (só o diálogo os lê depois).
+- Importação e exportação de MIDI numa parte só, como MusicXML e MEI. Exportar MIDI baixa 139 KB em vez de 41 KB.
+- `leve_set_midi_test_operations` só serve ao `check-imports.mjs --test-options`. `compare-engines.mjs` passou a incluir MIDI.
+- Build no Docker como no L4f (`--memory 3g --memory-swap 6g`), com `JOBS=2`; o vigia de memória não parou nada.

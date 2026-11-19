@@ -121,6 +121,25 @@ target_include_directories(leve_iex_mnx PRIVATE
 )
 target_link_libraries(leve_iex_mnx PRIVATE engraving)
 
+# MIDI import (item L4a): MuseScore's importer, with Qt's types swapped for muse:: and std types (patch 0015), and
+# beatroot, the beat tracker it finds the beats of a played file with. Not built: the import dialog's table
+# (importmidi_model.cpp, a Qt model; the options are the app's defaults, leveimportconfiguration.h) and the module
+# file, which registers the Qt settings. The MIDI file itself is the export's (midifile.cpp, below).
+muse_create_module(leve_iex_midi)
+include(${IEX}/midi/internal/midiimport/midiimport.cmake)
+list(FILTER MIDIIMPORT_SRC EXCLUDE REGEX "importmidi_model")
+target_sources(leve_iex_midi PRIVATE
+    ${MIDIIMPORT_SRC}
+    ${IEX}/midi/internal/midishared/generalmidi.cpp
+    ${IEX}/midi/internal/notationmidireader.cpp
+)
+target_include_directories(leve_iex_midi PRIVATE
+    ${MU_ROOT}/src
+    ${IEX}/midi
+)
+add_subdirectory(${IEX}/midi/thirdparty/beatroot beatroot)
+target_link_libraries(leve_iex_midi PRIVATE engraving beatroot)
+
 # Fonts: FreeType and HarfBuzz, the libraries Qt measures text with in the desktop app (levefontprovider.cpp).
 add_subdirectory(${MU_ROOT}/src/framework/draw/thirdparty/freetype freetype)
 add_subdirectory(${HARFBUZZ_SRC} harfbuzz)
@@ -155,7 +174,7 @@ add_executable(leve_engine
     ${IEX}/musicxml/internal/musicxmlreader.cpp
 
     # MIDI export (leve_export): the writer and the MIDI file, with Qt's file classes swapped for muse::io's (patch 0005).
-    # The MIDI import is not built: it still uses Qt (docs/LEVE.md, item L4a).
+    # The import is the leve_iex_midi module, above.
     ${IEX}/midi/internal/midiexport/exportmidi.cpp
     ${IEX}/midi/internal/midishared/midifile.cpp
 
@@ -204,6 +223,7 @@ target_link_libraries(leve_engine
     iex_tabledit
     leve_iex_mei
     leve_iex_mnx
+    leve_iex_midi
     freetype
     harfbuzz
 )
@@ -217,7 +237,7 @@ set(LEVE_LINK_FLAGS
     "-sENVIRONMENT=web,worker,node"
     "-sFORCE_FILESYSTEM=1"
     "-sEXPORTED_RUNTIME_METHODS=FS,ENV,ccall,UTF8ToString,HEAPU8"
-    "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_wanted_files,_leve_page_count,_leve_page_json,_leve_page_svg_json,_leve_meta_tag,_leve_parts,_leve_view,_leve_parts_open,_leve_part_close,_leve_export_rows,_leve_export_notation,_leve_part_mixer,_leve_part_mixer_restore,_leve_parts_load,_leve_parts_open_rows,_leve_part_create,_leve_part_duplicate,_leve_part_rename,_leve_part_reset,_leve_part_remove,_leve_undo,_leve_parts_order,_leve_parts_names,_leve_export_musicxml,_leve_set_musicxml_infer_text_type,_leve_save_mscz,_leve_export,_leve_font_file,_leve_play_init,_leve_play_start,_leve_play_command,_leve_play_export,_leve_play_export_abort,_leve_video_begin,_leve_video_end,_leve_play_reset,_leve_play_pump,_leve_play_state,_leve_play_files,_leve_play_dump,_leve_play_sounds,_leve_play_cursor,_leve_mixer,_leve_mixer_set,_leve_mixer_sound,_leve_mixer_sound_flags,_leve_mixer_fx,_leve_mixer_meters,_leve_mixer_settings,_leve_mixer_restore,_leve_free,_malloc,_free"
+    "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_wanted_files,_leve_page_count,_leve_page_json,_leve_page_svg_json,_leve_meta_tag,_leve_parts,_leve_view,_leve_parts_open,_leve_part_close,_leve_export_rows,_leve_export_notation,_leve_part_mixer,_leve_part_mixer_restore,_leve_parts_load,_leve_parts_open_rows,_leve_part_create,_leve_part_duplicate,_leve_part_rename,_leve_part_reset,_leve_part_remove,_leve_undo,_leve_parts_order,_leve_parts_names,_leve_export_musicxml,_leve_set_musicxml_infer_text_type,_leve_set_midi_test_operations,_leve_save_mscz,_leve_export,_leve_font_file,_leve_play_init,_leve_play_start,_leve_play_command,_leve_play_export,_leve_play_export_abort,_leve_video_begin,_leve_video_end,_leve_play_reset,_leve_play_pump,_leve_play_state,_leve_play_files,_leve_play_dump,_leve_play_sounds,_leve_play_cursor,_leve_mixer,_leve_mixer_set,_leve_mixer_sound,_leve_mixer_sound_flags,_leve_mixer_fx,_leve_mixer_meters,_leve_mixer_settings,_leve_mixer_restore,_leve_free,_malloc,_free"
     "-sSTACK_SIZE=1048576"
     # embind: MuseScore's web RPC channel hands its messages to the page with emscripten::val
     "-lembind"

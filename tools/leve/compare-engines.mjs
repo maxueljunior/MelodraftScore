@@ -28,10 +28,10 @@ function importFiles() {
     for (const name of readdirSync(dir).sort()) {
       const path = join(dir, name);
       if (statSync(path).isDirectory()) walk(path);
-      else if (/\.(xml|musicxml|mxl|gp|gpx|gp3|gp4|gp5|gtp|ptb|mei|tef)$/i.test(name)) found.push(path);
+      else if (/\.(xml|musicxml|mxl|gp|gpx|gp3|gp4|gp5|gtp|ptb|mei|tef|mid|midi|kar)$/i.test(name)) found.push(path);
     }
   };
-  for (const format of ['musicxml', 'guitarpro', 'mei', 'tabledit']) walk(join(cacheDir, `ms/src/importexport/${format}/tests`));
+  for (const format of ['musicxml', 'guitarpro', 'mei', 'tabledit', 'midi']) walk(join(cacheDir, `ms/src/importexport/${format}/tests`));
   walk(join(root, 'tests/fixtures/open-formats'));
   return found;
 }
@@ -41,7 +41,7 @@ const files = [...(both || args.includes('--musescore') ? firstScreenScores() : 
 const kindOf = (file) => {
   const suffix = file.split('.').pop().toLowerCase();
   if (['mscz', 'mscx', 'mscs'].includes(suffix)) return 'MuseScore';
-  return { xml: 'musicxml', musicxml: 'musicxml', mxl: 'musicxml', mei: 'mei', tef: 'tabledit' }[suffix] ?? 'guitarpro';
+  return { xml: 'musicxml', musicxml: 'musicxml', mxl: 'musicxml', mei: 'mei', tef: 'tabledit', mid: 'midi', midi: 'midi', kar: 'midi' }[suffix] ?? 'guitarpro';
 };
 
 /** Opens each file and returns, per file, its pages' draw commands (or why it did not open) and the parts loaded.

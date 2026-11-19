@@ -68,6 +68,8 @@
 #include "importexport/lyricsexport/internal/lrcwriter.h"
 #include "importexport/mnx/internal/export/mnxexporter.h"
 #include "importexport/midi/internal/midiexport/exportmidi.h"
+#include "importexport/midi/internal/midiimport/importmidi_operations.h"
+#include "importexport/midi/internal/notationmidireader.h"
 #include "braille/internal/braille.h"
 
 #include "leveapplication.h"
@@ -116,6 +118,7 @@ static std::vector<Excerpt*> s_rows;
 static io::path_t s_openedFile;
 static std::shared_ptr<leve::LeveMusicXmlConfiguration> s_musicXmlConfiguration;
 static std::shared_ptr<leve::LeveMeiConfiguration> s_meiConfiguration;
+static std::shared_ptr<leve::LeveMidiConfiguration> s_midiConfiguration;
 //! Each music font's file, by its name in lower case (the style's musicalSymbolFont), for leve_wanted_files.
 static std::map<std::string, std::string> s_musicFonts;
 
@@ -129,6 +132,68 @@ public:
         mu::iex::mei::MeiImporter importer(score);
         return importer.read(path) ? make_ok() : make_ret(Err::FileCriticallyCorrupted, path);
     }
+};
+
+//! Test only (leve_set_midi_test_operations): the MIDI import operations MuseScore's tests set for a file.
+static std::string s_midiTestOperations;
+
+//! MIDI's reader as the desktop app's (NotationMidiReader, item L4a), with the app's options (LeveMidiConfiguration).
+//! The importer keeps what it learnt of each file by its name for the whole session (midiImportOperations: the
+//! tracks, the lyrics, the chord names), and a second import of the same name reuses it and skips steps
+//! (processingsOfOpenedFile). Here every opening is the file's first, as when the desktop opens it in a new session:
+//! the page writes every score to the same path, and a tab that comes back opens its file again.
+class LeveMidiReader : public mu::project::INotationReader
+{
+public:
+    Ret read(MasterScore* score, const io::path_t& path, const Options& options) override
+    {
+        using namespace mu::iex::midi;
+        const String name = path.toString();
+        midiImportOperations.excludeMidiFile(name);
+        if (!s_midiTestOperations.empty()) {
+            midiImportOperations.addNewMidiFile(name);
+            MidiOperations::CurrentMidiFileSetter setCurrentMidiFile(midiImportOperations, name);
+            applyTestOperations(midiImportOperations.data()->trackOpers);
+        }
+        Ret ret = m_reader.read(score, path, options);
+        //! Only the import dialog's table, which the engine has not got, reads the file's data afterwards: freed.
+        midiImportOperations.excludeMidiFile(name);
+        return ret;
+    }
+
+private:
+    //! As MuseScore's tests set them (src/importexport/midi/tests/midiimport_tests.cpp): "name=value", and
+    //! "name=value!" for setDefaultValue(value, false), which no later step may change; in order, by commas.
+    static void applyTestOperations(mu::iex::midi::MidiOperations::Opers& opers)
+    {
+        using namespace mu::iex::midi::MidiOperations;
+        for (const String& item : String::fromStdString(s_midiTestOperations).split(u',')) {
+            const StringList nameValue = item.split(u'=');
+            if (nameValue.size() != 2) {
+                continue;
+            }
+            const String& name = nameValue.at(0);
+            const bool canRedefine = !nameValue.at(1).endsWith(u'!');
+            const int value = (canRedefine ? nameValue.at(1) : nameValue.at(1).left(nameValue.at(1).size() - 1)).toInt();
+            if (name == u"simplifyDurations") {
+                opers.simplifyDurations.setDefaultValue(value != 0, canRedefine);
+            } else if (name == u"maxVoiceCount") {
+                opers.maxVoiceCount.setDefaultValue(VoiceCount(value), canRedefine);
+            } else if (name == u"doStaffSplit") {
+                opers.doStaffSplit.setDefaultValue(value != 0, canRedefine);
+            } else if (name == u"showTempoText") {
+                opers.showTempoText.setDefaultValue(value != 0, canRedefine);
+            } else if (name == u"quantValue") {
+                opers.quantValue.setDefaultValue(QuantValue(value), canRedefine);
+            } else if (name == u"changeClef") {
+                opers.changeClef.setDefaultValue(value != 0, canRedefine);
+            } else if (name == u"swing") {
+                opers.swing.setDefaultValue(Swing(value), canRedefine);
+            }
+        }
+    }
+
+    mu::iex::midi::NotationMidiReader m_reader;
 };
 
 //! The importers, by file suffix, as each module registers them in the desktop app (src/importexport/*/*module.cpp).
@@ -146,6 +211,7 @@ static void initReaders()
     reg({ "gtp", "gp3", "gp4", "gp5", "gpx", "gp", "ptb" }, std::make_shared<mu::iex::guitarpro::GuitarProReader>(nullptr));
     reg({ "mei" }, std::make_shared<LeveMeiReader>());
     reg({ "tef" }, std::make_shared<mu::iex::tabledit::TablEditReader>());
+    reg({ "mid", "midi", "kar" }, std::make_shared<LeveMidiReader>());
 }
 
 //! The writers of the formats leve_export writes besides MuseScore's own, as each module registers them in the
@@ -625,6 +691,8 @@ int leve_init()
     ioc->registerExport<mu::iex::guitarpro::IGuitarProConfiguration>(MODULE, new mu::iex::guitarpro::GuitarProConfiguration());
     s_meiConfiguration = std::make_shared<leve::LeveMeiConfiguration>();
     ioc->registerExport<mu::iex::mei::IMeiConfiguration>(MODULE, s_meiConfiguration);
+    s_midiConfiguration = std::make_shared<leve::LeveMidiConfiguration>();
+    ioc->registerExport<mu::iex::midi::IMidiImportExportConfiguration>(MODULE, s_midiConfiguration);
     initReaders();
     initWriters();
 
@@ -1616,6 +1684,13 @@ void leve_set_musicxml_infer_text_type(int on)
     if (s_musicXmlConfiguration) {
         s_musicXmlConfiguration->setInferTextType(on != 0);
     }
+}
+
+//! Test only (tools/leve/check-imports.mjs --test-options): the MIDI import operations MuseScore's tests set for a
+//! file, for the MIDI files opened after it (LeveMidiReader::applyTestOperations); empty for none, as in the app.
+void leve_set_midi_test_operations(const char* operations)
+{
+    s_midiTestOperations = operations ? operations : "";
 }
 
 static bool writeFile(const char* path, const ByteArray& data)

@@ -433,12 +433,12 @@ export const OPEN_SUFFIXES = [
   'gp', 'gpx', 'gp3', 'gp4', 'gp5', 'gtp', 'ptb',
   'mei',
   'tef',
+  'mid', 'midi', 'kar',
 ];
 
 /** What MuseScore Studio also opens and the engine does not yet (their importers still use Qt; docs/LEVE.md),
  *  with the format's name, so the page can say which format it is. */
 export const NOT_YET_FORMATS: Record<string, string> = {
-  mid: 'MIDI', midi: 'MIDI', kar: 'MIDI',
   cap: 'Capella', capx: 'Capella',
   mgu: 'Band-in-a-Box', sgu: 'Band-in-a-Box',
   ove: 'Overture', scw: 'Overture',

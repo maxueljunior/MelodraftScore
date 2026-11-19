@@ -1338,6 +1338,7 @@ for (const button of $$<HTMLButtonElement>('[data-home-page]')) {
 const OPEN_TYPES: [Parameters<typeof t>[0], string[]][] = [
   ['openMuseScore', ['mscz']],
   ['openMusicXml', ['mxl', 'musicxml', 'xml']],
+  ['openMidi', ['mid', 'midi', 'kar']],
   ['openGuitarPro', ['gtp', 'gp3', 'gp4', 'gp5', 'gpx', 'gp']],
   ['openPowerTab', ['ptb']],
   ['openMei', ['mei']],

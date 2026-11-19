@@ -1,0 +1,2870 @@
+Light version: MuseScore's MIDI import without Qt (item L4a), with the same logic. QList becomes std::vector, QString
+and QStringList muse::String and muse::StringList, QSet std::set, QQueue std::queue, QByteArray muse::ByteArray,
+QFile and QXmlStreamReader muse::io::File and muse::XmlStreamReader, QFileInfo's modification time stat(), and qMin,
+qMax, qAbs and qRound their standard forms (qMin(a, b) as std::min(b, a), which gives b on a tie, as qMin does).
+Qt's asserts are its release build's, which never evaluate the condition. The text of the file is decoded as
+QTextCodec's UTF-8 codec decodes it (an invalid byte is one U+FFFD; muse::String::fromUtf8 would throw), and lyrics
+are escaped as QString::toHtmlEscaped does. The import dialog's table (importmidi_model) is not built. The engine has
+no C++ exceptions: MidiFile::read keeps the error it threw and stops there, and importMidi fails with it as the
+desktop's catch does.
+
+diff --git a/src/importexport/midi/internal/midiimport/importmidi.cpp b/src/importexport/midi/internal/midiimport/importmidi.cpp
+index d9e2c42..6f33108 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi.cpp
+@@ -20,13 +20,15 @@
+  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  */
+ 
++#include <cstring>
+ #include <set>
+ 
+-#include <QFile>
+-#include <QFileInfo>
++#include <sys/stat.h>
+ 
+ #include "translation.h"
+ 
++#include "global/io/file.h"
++
+ #include "engraving/engravingerrors.h"
+ #include "engraving/rw/xmlwriter.h"
+ 
+@@ -380,7 +382,8 @@ void MTrack::processMeta(int tick, const MidiEvent& mm)
+     }
+     break;
+     case META_COPYRIGHT:
+-        cs->setMetaTag(u"copyright", QString((const char*)(mm.edata())));
++        // Light version: as QString(const char*) decodes it (MidiCharset::fromUtf8AsQt)
++        cs->setMetaTag(u"copyright", MidiCharset::fromUtf8AsQt((const char*)(mm.edata()), std::strlen((const char*)(mm.edata()))));
+         break;
+     case META_TIME_SIGNATURE:
+         break;                                  // added earlier
+@@ -395,7 +398,7 @@ void MTrack::processMeta(int tick, const MidiEvent& mm)
+     }
+ }
+ 
+-QList<std::pair<ReducedFraction, TDuration> >
++std::vector<std::pair<ReducedFraction, TDuration> >
+ MTrack::toDurationList(const Measure* measure,
+                        int voice,
+                        const ReducedFraction& startTick,
+@@ -474,7 +477,7 @@ void MTrack::fillGapWithRests(Score* score,
+         } else {
+             const auto dl = toDurationList(measure, voice, startChordTick, len,
+                                            Meter::DurationType::REST);
+-            if (dl.isEmpty()) {
++            if (dl.empty()) {
+                 LOGD("cannot create duration list for len %d", len.ticks());
+                 restLen = ReducedFraction(0, 1);              // fake
+                 break;
+@@ -497,7 +500,7 @@ void MTrack::fillGapWithRests(Score* score,
+ }
+ 
+ void setMusicNotesFromMidi(Score*,
+-                           const QList<MidiNote>& midiNotes,
++                           const std::vector<MidiNote>& midiNotes,
+                            Chord* chord,
+                            const Drumset* drumset,
+                            bool useDrumset)
+@@ -535,7 +538,7 @@ void setMusicNotesFromMidi(Score*,
+ 
+ void setTies(Chord* chord,
+              Score* score,
+-             QList<MidiNote>& midiNotes)
++             std::vector<MidiNote>& midiNotes)
+ {
+     for (int i = 0; i < midiNotes.size(); ++i) {
+         const MidiNote& midiNote = midiNotes[i];
+@@ -549,7 +552,7 @@ void setTies(Chord* chord,
+ // convert midiChords with the same onTime value to music notation
+ // and fill the remaining empty duration with rests
+ 
+-void MTrack::processPendingNotes(QList<MidiChord>& midiChords,
++void MTrack::processPendingNotes(std::vector<MidiChord>& midiChords,
+                                  int voice,
+                                  const ReducedFraction& startChordTickFrac,
+                                  const ReducedFraction& nextChordTick)
+@@ -565,7 +568,7 @@ void MTrack::processPendingNotes(QList<MidiChord>& midiChords,
+     // all midiChords here should have the same onTime value
+     // and all notes in each midiChord should have the same duration
+     ReducedFraction startChordTick = startChordTickFrac;
+-    while (!midiChords.isEmpty()) {
++    while (!midiChords.empty()) {
+         const ReducedFraction tick = startChordTick;
+         ReducedFraction len = nextChordTick - tick;
+         if (len <= ReducedFraction(0, 1)) {
+@@ -576,7 +579,7 @@ void MTrack::processPendingNotes(QList<MidiChord>& midiChords,
+         len = splitDurationOnBarBoundary(len, tick, measure);
+ 
+         const auto dl = toDurationList(measure, voice, tick, len, Meter::DurationType::NOTE);
+-        if (dl.isEmpty()) {
++        if (dl.empty()) {
+             break;
+         }
+         const TDuration& d = dl[0].second;
+@@ -603,8 +606,8 @@ void MTrack::processPendingNotes(QList<MidiChord>& midiChords,
+         for (int k = 0; k < midiChords.size(); ++k) {
+             MidiChord& midiChord = midiChords[k];
+             setMusicNotesFromMidi(score, midiChord.notes, chord, drumset, useDrumset);
+-            if (!midiChord.notes.empty() && midiChord.notes.first().offTime - tick <= len) {
+-                midiChords.removeAt(k);
++            if (!midiChord.notes.empty() && midiChord.notes.front().offTime - tick <= len) {
++                midiChords.erase(midiChords.begin() + k);
+                 --k;
+                 continue;
+             }
+@@ -647,7 +650,7 @@ void MTrack::createNotes(const ReducedFraction& lastTick)
+         // chords here are consist of notes with equal durations
+         // several chords may have the same onTime value
+         ReducedFraction startChordTick;
+-        QList<MidiChord> midiChords;
++        std::vector<MidiChord> midiChords;
+ 
+         for (auto it = chords.begin(); it != chords.end();) {
+             const auto& nextChordTick = it->first;
+@@ -669,9 +672,9 @@ void MTrack::createNotes(const ReducedFraction& lastTick)
+                 if (midiChord1.voice != voice) {
+                     continue;
+                 }
+-                midiChords.append(midiChord1);
++                midiChords.push_back(midiChord1);
+             }
+-            if (midiChords.isEmpty()) {
++            if (midiChords.empty()) {
+                 break;
+             }
+         }
+@@ -692,9 +695,9 @@ Fraction metaTimeSignature(const MidiEvent& e)
+     return Fraction(z, n);
+ }
+ 
+-QList<MTrack> prepareTrackList(const std::multimap<int, MTrack>& tracks)
++std::vector<MTrack> prepareTrackList(const std::multimap<int, MTrack>& tracks)
+ {
+-    QList<MTrack> trackList;
++    std::vector<MTrack> trackList;
+     for (const auto& track: tracks) {
+         // show track even if all initial notes were cleaned up
+         if (track.second.hadInitialNotes) {
+@@ -911,15 +914,15 @@ void setTrackInfo(MTrack& mt)
+     auto& opers = midiImportOperations;
+ 
+     const int currentTrack = mt.indexOfOperation;
+-    const QString instrName = MidiInstr::instrumentName(mt.program, mt.mtrack->drumTrack());
++    const muse::String instrName = MidiInstr::instrumentName(mt.program, mt.mtrack->drumTrack());
+     if (opers.data()->processingsOfOpenedFile == 0) {
+         opers.data()->trackOpers.midiInstrName.setValue(currentTrack, instrName);
+         // set channel number (from 1): number = index + 1
+         opers.data()->trackOpers.channel.setValue(currentTrack, mt.mtrack->outChannel() + 1);
+     }
+ 
+-    const QString msInstrName = MidiInstr::msInstrName(currentTrack);
+-    const QString trackInstrName = (msInstrName.isEmpty()) ? instrName : msInstrName;
++    const muse::String msInstrName = MidiInstr::msInstrName(currentTrack);
++    const muse::String trackInstrName = (msInstrName.isEmpty()) ? instrName : msInstrName;
+ 
+     if (mt.staff->isTop()) {
+         Part* part  = mt.staff->part();
+@@ -992,7 +995,7 @@ void processMeta(MTrack& mt, bool isLyric)
+ 
+ // key list with key signatures of all tracks
+ //   to assign it to tracks without any specified key signature
+-KeyList findAllKeyList(const QList<MTrack>& tracks)
++KeyList findAllKeyList(const std::vector<MTrack>& tracks)
+ {
+     KeyList kl;
+     for (int i = 0; i < tracks.size(); ++i) {
+@@ -1005,7 +1008,7 @@ KeyList findAllKeyList(const QList<MTrack>& tracks)
+     return kl;
+ }
+ 
+-void createNotes(const ReducedFraction& lastTick, QList<MTrack>& tracks)
++void createNotes(const ReducedFraction& lastTick, std::vector<MTrack>& tracks)
+ {
+     for (int i = 0; i < tracks.size(); ++i) {
+         MTrack& mt = tracks[i];
+@@ -1014,7 +1017,7 @@ void createNotes(const ReducedFraction& lastTick, QList<MTrack>& tracks)
+     }
+ }
+ 
+-void processNonLyricMeta(QList<MTrack>& tracks)
++void processNonLyricMeta(std::vector<MTrack>& tracks)
+ {
+     for (int i = 0; i < tracks.size(); ++i) {
+         MTrack& mt = tracks[i];
+@@ -1022,7 +1025,7 @@ void processNonLyricMeta(QList<MTrack>& tracks)
+     }
+ }
+ 
+-void setTrackInfo(QList<MTrack>& tracks)
++void setTrackInfo(std::vector<MTrack>& tracks)
+ {
+     for (int i = 0; i < tracks.size(); ++i) {
+         MTrack& mt = tracks[i];
+@@ -1030,7 +1033,7 @@ void setTrackInfo(QList<MTrack>& tracks)
+     }
+ }
+ 
+-void processLyricMeta(QList<MTrack>& tracks)
++void processLyricMeta(std::vector<MTrack>& tracks)
+ {
+     for (int i = 0; i < tracks.size(); ++i) {
+         MTrack& mt = tracks[i];
+@@ -1038,7 +1041,7 @@ void processLyricMeta(QList<MTrack>& tracks)
+     }
+ }
+ 
+-void createKeys(QList<MTrack>& tracks)
++void createKeys(std::vector<MTrack>& tracks)
+ {
+     const Key defaultKey = Key::C;       // TODO-LIB findKey(mtrack, score->sigmap());
+     const KeyList& allKeyList = findAllKeyList(tracks);
+@@ -1049,7 +1052,7 @@ void createKeys(QList<MTrack>& tracks)
+     }
+ }
+ 
+-void applySwing(QList<MTrack>& tracks)
++void applySwing(std::vector<MTrack>& tracks)
+ {
+     for (int i = 0; i < tracks.size(); ++i) {
+         MTrack& mt = tracks[i];
+@@ -1068,7 +1071,7 @@ void applySwing(QList<MTrack>& tracks)
+     }
+ }
+ 
+-void createClefs(QList<MTrack>& tracks)
++void createClefs(std::vector<MTrack>& tracks)
+ {
+     for (int i = 0; i < tracks.size(); ++i) {
+         MTrack& mt = tracks[i];
+@@ -1101,7 +1104,7 @@ void setLeftRightHandSplit(const std::multimap<int, MTrack>& tracks)
+     }
+ }
+ 
+-ReducedFraction findFirstChordTick(const QList<MTrack>& tracks)
++ReducedFraction findFirstChordTick(const std::vector<MTrack>& tracks)
+ {
+     ReducedFraction firstTick(0, 1);
+     for (const auto& track: tracks) {
+@@ -1133,7 +1136,7 @@ ReducedFraction findLastChordTick(const std::multimap<int, MTrack>& tracks)
+     return lastTick;
+ }
+ 
+-QList<MTrack> convertMidi(Score* score, const MidiFile* mf)
++std::vector<MTrack> convertMidi(Score* score, const MidiFile* mf)
+ {
+     auto* sigmap = score->sigmap();
+ 
+@@ -1204,7 +1207,7 @@ QList<MTrack> convertMidi(Score* score, const MidiFile* mf)
+     Simplify::simplifyDurationsForDrums(tracks, sigmap);
+     MChord::splitUnequalChords(tracks);
+     // no more track insertion/reordering/deletion from now
+-    QList<MTrack> trackList = prepareTrackList(tracks);
++    std::vector<MTrack> trackList = prepareTrackList(tracks);
+     MidiInstr::setGrandStaffProgram(trackList);
+     MidiInstr::findInstrumentsForAllTracks(trackList);
+     MidiInstr::createInstruments(score, trackList);
+@@ -1239,7 +1242,7 @@ void loadMidiData(MidiFile& mf)
+     }
+ }
+ 
+-Err importMidi(MasterScore* score, const QString& name)
++Err importMidi(MasterScore* score, const muse::String& name)
+ {
+     if (name.isEmpty()) {
+         return Err::FileNotFound;
+@@ -1253,25 +1256,28 @@ Err importMidi(MasterScore* score, const QString& name)
+     }
+ 
+     // Check if file has been modified on disk since last import
+-    QFileInfo fileInfo(name);
+-    qint64 currentModTime = fileInfo.lastModified().toSecsSinceEpoch();
++    // Light version: the time QFileInfo::lastModified gives, in seconds, from the file system (without Qt)
++    struct stat fileStat;
++    int64_t currentModTime = (stat(muse::io::path_t(name).toStdString().c_str(), &fileStat) == 0)
++                             ? int64_t(fileStat.st_mtime) : 0;
+     bool needsReload = (opers.data()->processingsOfOpenedFile == 0)
+                        || (opers.data()->fileModificationTime != currentModTime);
+ 
+     if (needsReload) {
+-        QFile fp(name);
+-        if (!fp.open(QIODevice::ReadOnly)) {
+-            LOGD("importMidi: file open error <%s>", qPrintable(name));
++        muse::io::File fp(name);
++        if (!fp.open(muse::io::IODevice::ReadOnly)) {
++            LOGD("importMidi: file open error <%s>", name.toStdString().c_str());
+             return Err::FileOpenError;
+         }
+         MidiFile mf;
+-        try {
+-            mf.read(&fp);
+-        }
+-        catch (QString errorText) {
++        // Light version: the engine is built without C++ exceptions. MidiFile::read keeps the error it would have
++        // thrown and stops there, and the import fails here, as the desktop's catch makes it fail.
++        mf.read(&fp);
++        if (!mf.readError().empty()) {
++            const muse::String errorText = muse::String::fromStdString(mf.readError());
+             if (!MScore::noGui) {
+                 MessageBox(score->iocContext()).warning(muse::trc("iex_midi", "Import MIDI"),
+-                                                        muse::qtrc("iex_midi", "Import failed: %1").arg(errorText).toStdString(),
++                                                        muse::mtrc("iex_midi", "Import failed: %1").arg(errorText).toStdString(),
+                                                         { MessageBox::Ok });
+             }
+             fp.close();
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_beat.cpp b/src/importexport/midi/internal/midiimport/importmidi_beat.cpp
+index 3421d24..75d5512 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_beat.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_beat.cpp
+@@ -372,7 +372,7 @@ void findBeatLocations(
+ }
+ 
+ void scaleOffTimes(
+-    QList<MidiNote>& notes,
++    std::vector<MidiNote>& notes,
+     const std::set<ReducedFraction>& beats,
+     const std::set<ReducedFraction>::const_iterator& onTimeBeatEndIt,
+     const ReducedFraction& newOnTimeBeatStart,
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_chord.cpp b/src/importexport/midi/internal/midiimport/importmidi_chord.cpp
+index 4e8419f..c3c86e5 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_chord.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_chord.cpp
+@@ -21,6 +21,9 @@
+  */
+ #include "importmidi_chord.h"
+ 
++#include <cmath>
++#include <algorithm>
++
+ #include <array>
+ 
+ #include "global/containers.h"
+@@ -108,9 +111,9 @@ const ReducedFraction& minAllowedDuration()
+     return minDuration;
+ }
+ 
+-ReducedFraction minNoteOffTime(const QList<MidiNote>& notes)
++ReducedFraction minNoteOffTime(const std::vector<MidiNote>& notes)
+ {
+-    if (notes.isEmpty()) {
++    if (notes.empty()) {
+         return { 0, 1 };
+     }
+     auto it = notes.begin();
+@@ -123,7 +126,7 @@ ReducedFraction minNoteOffTime(const QList<MidiNote>& notes)
+     return minOffTime;
+ }
+ 
+-ReducedFraction maxNoteOffTime(const QList<MidiNote>& notes)
++ReducedFraction maxNoteOffTime(const std::vector<MidiNote>& notes)
+ {
+     ReducedFraction maxOffTime(0, 1);
+     for (const auto& note: notes) {
+@@ -146,7 +149,7 @@ ReducedFraction maxNoteLen(const std::pair<const ReducedFraction, MidiChord>& ch
+     return maxOffTime - chord.first;
+ }
+ 
+-void removeOverlappingNotes(QList<MidiNote>& notes)
++void removeOverlappingNotes(std::vector<MidiNote>& notes)
+ {
+     std::list<MidiNote> tempNotes;
+     for (const auto& note: notes) {
+@@ -169,7 +172,7 @@ void removeOverlappingNotes(QList<MidiNote>& notes)
+     }
+     notes.clear();
+     for (const auto& note: tempNotes) {
+-        notes.append(note);
++        notes.push_back(note);
+     }
+ }
+ 
+@@ -230,7 +233,7 @@ void removeOverlappingNotes(std::multimap<int, MTrack>& tracks)
+                 }
+                 ++note1It;
+             }
+-            if (chord1.notes.isEmpty()) {
++            if (chord1.notes.empty()) {
+                 i1 = chords.erase(i1);
+                 continue;
+             }
+@@ -536,7 +539,7 @@ void splitUnequalChords(std::multimap<int, MTrack>& tracks)
+ }
+ 
+ ReducedFraction findMinDuration(const ReducedFraction& onTime,
+-                                const QList<MidiChord>& midiChords,
++                                const std::vector<MidiChord>& midiChords,
+                                 const ReducedFraction& length)
+ {
+     ReducedFraction len = length;
+@@ -571,7 +574,7 @@ void mergeChordsWithEqualOnTimeAndVoice(std::multimap<int, MTrack>& tracks)
+             } else {
+                 auto& oldNotes = fit->second->second.notes;
+                 auto& newNotes = it->second.notes;
+-                oldNotes.append(newNotes);
++                oldNotes.insert(oldNotes.end(), newNotes.begin(), newNotes.end());
+                 it = chords.erase(it);
+                 continue;
+             }
+@@ -580,9 +583,9 @@ void mergeChordsWithEqualOnTimeAndVoice(std::multimap<int, MTrack>& tracks)
+     }
+ }
+ 
+-int chordAveragePitch(const QList<MidiNote>& notes, int beg, int end)
++int chordAveragePitch(const std::vector<MidiNote>& notes, int beg, int end)
+ {
+-    Q_ASSERT_X(!notes.isEmpty(), "MChord::chordAveragePitch", "Empty notes");
++    Q_ASSERT_X(!notes.empty(), "MChord::chordAveragePitch", "Empty notes");
+     Q_ASSERT_X(end > 0 && beg >= 0 && end > beg,
+                "MChord::chordAveragePitch", "Invalid note indexes");
+ 
+@@ -590,12 +593,12 @@ int chordAveragePitch(const QList<MidiNote>& notes, int beg, int end)
+     for (int i = beg; i != end; ++i) {
+         sum += notes[i].pitch;
+     }
+-    return qRound(sum * 1.0 / (end - beg));
++    return int(std::lround(sum * 1.0 / (end - beg)));
+ }
+ 
+-int chordAveragePitch(const QList<MidiNote>& notes)
++int chordAveragePitch(const std::vector<MidiNote>& notes)
+ {
+-    Q_ASSERT_X(!notes.isEmpty(), "MChord::chordAveragePitch", "Empty notes");
++    Q_ASSERT_X(!notes.empty(), "MChord::chordAveragePitch", "Empty notes");
+ 
+     return chordAveragePitch(notes, 0, notes.size());
+ }
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_chord.h b/src/importexport/midi/internal/midiimport/importmidi_chord.h
+index 3433cef..83fb162 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_chord.h
++++ b/src/importexport/midi/internal/midiimport/importmidi_chord.h
+@@ -55,7 +55,7 @@ class MidiChord
+ {
+ public:
+     int voice = 0;
+-    QList<MidiNote> notes;
++    std::vector<MidiNote> notes;
+     bool isInTuplet = false;
+     int barIndex = -1;
+     // for onTime quantization
+@@ -117,13 +117,13 @@ Iter findEndChordInRange(const ReducedFraction& endRangeTick,
+     return it;
+ }
+ 
+-ReducedFraction minNoteOffTime(const QList<MidiNote>& notes);
+-ReducedFraction maxNoteOffTime(const QList<MidiNote>& notes);
++ReducedFraction minNoteOffTime(const std::vector<MidiNote>& notes);
++ReducedFraction maxNoteOffTime(const std::vector<MidiNote>& notes);
+ ReducedFraction minNoteLen(const std::pair<const ReducedFraction, MidiChord>& chord);
+ ReducedFraction maxNoteLen(const std::pair<const ReducedFraction, MidiChord>& chord);
+ 
+ const ReducedFraction& minAllowedDuration();
+-ReducedFraction findMinDuration(const ReducedFraction& onTime, const QList<MidiChord>& midiChords, const ReducedFraction& length);
++ReducedFraction findMinDuration(const ReducedFraction& onTime, const std::vector<MidiChord>& midiChords, const ReducedFraction& length);
+ void sortNotesByPitch(std::multimap<ReducedFraction, MidiChord>& chords);
+ void sortNotesByLength(std::multimap<ReducedFraction, MidiChord>& chords);
+ 
+@@ -136,8 +136,8 @@ void collectChords(
+ void removeOverlappingNotes(std::multimap<int, MTrack>& tracks);
+ void mergeChordsWithEqualOnTimeAndVoice(std::multimap<int, MTrack>& tracks);
+ void splitUnequalChords(std::multimap<int, MTrack>& tracks);
+-int chordAveragePitch(const QList<MidiNote>& notes, int beg, int end);
+-int chordAveragePitch(const QList<MidiNote>& notes);
++int chordAveragePitch(const std::vector<MidiNote>& notes, int beg, int end);
++int chordAveragePitch(const std::vector<MidiNote>& notes);
+ 
+ ReducedFraction findMaxChordLength(const std::multimap<ReducedFraction, MidiChord>& chords);
+ 
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_chordname.cpp b/src/importexport/midi/internal/midiimport/importmidi_chordname.cpp
+index c77043e..4f0d213 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_chordname.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_chordname.cpp
+@@ -38,26 +38,26 @@ using namespace mu::engraving;
+ 
+ namespace mu::iex::midi {
+ namespace MidiChordName {
+-int readFirstHalf(uchar byte)
++int readFirstHalf(unsigned char byte)
+ {
+     return (byte >> 4) & 0xf;
+ }
+ 
+-int readSecondHalf(uchar byte)
++int readSecondHalf(unsigned char byte)
+ {
+     return byte & 0xf;
+ }
+ 
+-QString readChordRoot(uchar byte)
++muse::String readChordRoot(unsigned char byte)
+ {
+-    static const std::vector<QString> inversions = {
+-        "bbb", "bb", "b", "", "#", "##", "###"
++    static const std::vector<muse::String> inversions = {
++        u"bbb", u"bb", u"b", u"", u"#", u"##", u"###"
+     };
+-    static const std::vector<QString> notes = {
+-        "", "C", "D", "E", "F", "G", "A", "B"
++    static const std::vector<muse::String> notes = {
++        u"", u"C", u"D", u"E", u"F", u"G", u"A", u"B"
+     };
+ 
+-    QString chordRoot;
++    muse::String chordRoot;
+ 
+     const size_t noteIndex = readSecondHalf(byte);
+     if (noteIndex < notes.size()) {
+@@ -72,67 +72,67 @@ QString readChordRoot(uchar byte)
+     return chordRoot;
+ }
+ 
+-QString readChordType(uchar chordTypeIndex)
++muse::String readChordType(unsigned char chordTypeIndex)
+ {
+-    static const std::vector<QString> chordTypes = {
+-        "",           // Maj
+-        "6",          // Maj6
+-        "Maj7",
+-        "Maj7#11",    // Maj7(#11)
+-        "Maj9",       // Maj(9)
+-        "Maj9",       // Maj7(9)
+-        "6(9)",       // Maj6(9)
+-        "aug",
+-        "m",          // min
+-        "m6",         // min6
+-        "m7",         // min7
+-        "m7b5",       // min7b5
+-        "m9",         // min(9)
+-        "m9",         // min7(9)
+-        "m7(11)",     // min7(11)
+-        "mMaj7",      // minMaj7
+-        "mMaj9",      // minMaj7(9)
+-        "dim",
+-        "dim7",
+-        "7",          // 7th
+-        "7sus4",
+-        "7b5",
+-        "9",          // 7(9)
+-        "7#11",       // 7(#11)
+-        "7(13)",
+-        "7b9",        // 7(b9)
+-        "7b13",       // 7(b13)
+-        "7#9",        // 7(#9)
+-        "Maj7#5",     // Maj7aug
+-        "7#5",        // 7aug
+-        "",           // 1+8
+-        "5",          // 1+5
+-        "sus4",
+-        "sus2",       // 1+2+5
+-        "N.C."        // cc
++    static const std::vector<muse::String> chordTypes = {
++        u"",          // Maj
++        u"6",         // Maj6
++        u"Maj7",
++        u"Maj7#11",   // Maj7(#11)
++        u"Maj9",      // Maj(9)
++        u"Maj9",      // Maj7(9)
++        u"6(9)",      // Maj6(9)
++        u"aug",
++        u"m",         // min
++        u"m6",        // min6
++        u"m7",        // min7
++        u"m7b5",      // min7b5
++        u"m9",        // min(9)
++        u"m9",        // min7(9)
++        u"m7(11)",    // min7(11)
++        u"mMaj7",     // minMaj7
++        u"mMaj9",     // minMaj7(9)
++        u"dim",
++        u"dim7",
++        u"7",         // 7th
++        u"7sus4",
++        u"7b5",
++        u"9",         // 7(9)
++        u"7#11",      // 7(#11)
++        u"7(13)",
++        u"7b9",       // 7(b9)
++        u"7b13",      // 7(b13)
++        u"7#9",       // 7(#9)
++        u"Maj7#5",    // Maj7aug
++        u"7#5",       // 7aug
++        u"",          // 1+8
++        u"5",         // 1+5
++        u"sus4",
++        u"sus2",      // 1+2+5
++        u"N.C."       // cc
+     };
+ 
+     if (chordTypeIndex < chordTypes.size()) {
+         return chordTypes[chordTypeIndex];
+     }
+-    return "";
++    return u"";
+ }
+ 
+-QString readChordName(const MidiEvent& e)
++muse::String readChordName(const MidiEvent& e)
+ {
+     if (e.type() != ME_META || e.metaType() != META_SPECIFIC) {
+-        return "";
++        return u"";
+     }
+     if (e.len() < 4) {
+-        return "";
++        return u"";
+     }
+ 
+-    const uchar* data = e.edata();
++    const unsigned char* data = e.edata();
+     if (data[0] != 0x43 || data[1] != 0x7B || data[2] != 0x01) {
+-        return "";
++        return u"";
+     }
+ 
+-    QString chordName;
++    muse::String chordName;
+ 
+     if (e.len() >= 4) {
+         chordName += readChordRoot(data[3]);
+@@ -142,16 +142,16 @@ QString readChordName(const MidiEvent& e)
+     }
+ 
+     if (e.len() >= 6) {
+-        const QString chordRoot = readChordRoot(data[5]);
++        const muse::String chordRoot = readChordRoot(data[5]);
+         if (!chordRoot.isEmpty()) {
+-            QString chordType;
++            muse::String chordType;
+             if (e.len() >= 7) {
+                 chordType = readChordType(data[6]);
+             }
+             if (chordRoot + chordType == chordName) {
+-                chordName += "/" + chordRoot;
++                chordName += muse::String(u"/") + chordRoot;
+             } else {
+-                chordName += "/" + chordRoot + chordType;
++                chordName += muse::String(u"/") + chordRoot + chordType;
+             }
+         }
+     }
+@@ -159,9 +159,9 @@ QString readChordName(const MidiEvent& e)
+     return chordName;
+ }
+ 
+-QString findChordName(
+-    const QList<MidiNote>& notes,
+-    const std::multimap<ReducedFraction, QString>& chordNames)
++muse::String findChordName(
++    const std::vector<MidiNote>& notes,
++    const std::multimap<ReducedFraction, muse::String>& chordNames)
+ {
+     for (const MidiNote& note: notes) {
+         const auto range = chordNames.equal_range(note.origOnTime);
+@@ -169,17 +169,17 @@ QString findChordName(
+             continue;
+         }
+         // found chord names (usually only one)
+-        QString chordName;
++        muse::String chordName;
+         for (auto it = range.first; it != range.second; ++it) {
+             if (it != range.first) {
+-                chordName += "\n" + it->second;
++                chordName += u"\n" + it->second;
+             } else {
+                 chordName += it->second;
+             }
+         }
+         return chordName;
+     }
+-    return "";
++    return u"";
+ }
+ 
+ void findChordNames(const std::multimap<int, MTrack>& tracks)
+@@ -189,7 +189,7 @@ void findChordNames(const std::multimap<int, MTrack>& tracks)
+     for (const auto& track: tracks) {
+         for (const auto& event: track.second.mtrack->events()) {
+             const MidiEvent& e = event.second;
+-            const QString chordName = readChordName(e);
++            const muse::String chordName = readChordName(e);
+             if (!chordName.isEmpty()) {
+                 const auto time = ReducedFraction::fromTicks(event.first);
+                 data.chordNames.insert({ time, chordName });
+@@ -200,7 +200,7 @@ void findChordNames(const std::multimap<int, MTrack>& tracks)
+ 
+ // all notes should be already placed to the score
+ 
+-void setChordNames(QList<MTrack>& tracks)
++void setChordNames(std::vector<MTrack>& tracks)
+ {
+     const auto& data = *midiImportOperations.data();
+     if (data.chordNames.empty() || !data.trackOpers.showChordNames.value()) {
+@@ -219,7 +219,7 @@ void setChordNames(QList<MTrack>& tracks)
+             }
+ 
+             const MidiChord& c = chord.second;
+-            const QString chordName = findChordName(c.notes, data.chordNames);
++            const muse::String chordName = findChordName(c.notes, data.chordNames);
+ 
+             if (chordName.isEmpty()) {
+                 continue;
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_chordname.h b/src/importexport/midi/internal/midiimport/importmidi_chordname.h
+index b424954..9911457 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_chordname.h
++++ b/src/importexport/midi/internal/midiimport/importmidi_chordname.h
+@@ -23,14 +23,14 @@
+ #define IMPORTMIDI_CHORDNAME_H
+ 
+ #include <map>
+-#include <QList>
++#include <vector>
+ 
+ namespace mu::iex::midi {
+ class MTrack;
+ 
+ namespace MidiChordName {
+ void findChordNames(const std::multimap<int, MTrack>& tracks);
+-void setChordNames(QList<MTrack>& tracks);
++void setChordNames(std::vector<MTrack>& tracks);
+ } // namespace MidiChordName
+ } // namespace mu::iex::midi
+ 
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_clef.cpp b/src/importexport/midi/internal/midiimport/importmidi_clef.cpp
+index 2b8b875..ba13bac 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_clef.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_clef.cpp
+@@ -23,6 +23,9 @@
+ #include <set>
+ 
+ #include "importmidi_clef.h"
++
++#include <cmath>
++#include <algorithm>
+ #include "engraving/dom/chord.h"
+ #include "engraving/dom/chordrest.h"
+ #include "engraving/dom/clef.h"
+@@ -54,7 +57,7 @@ public:
+     AveragePitch(int sumPitch, int count)
+         : sumPitch_(sumPitch), count_(count) {}
+ 
+-    int pitch() const { return qRound(sumPitch_ * 1.0 / count_); }
++    int pitch() const { return int(std::lround(sumPitch_ * 1.0 / count_)); }
+     void addPitch(int pitch)
+     {
+         sumPitch_ += pitch;
+@@ -250,7 +253,7 @@ static std::pair<ElementType, ReducedFraction> findChordRest(const Segment* seg,
+             break;
+         } else if (cr->isRest()) {
+             elType = ElementType::REST;
+-            newRestLen = qMax(newRestLen, ReducedFraction(cr->globalTicks()));
++            newRestLen = std::max(newRestLen, ReducedFraction(cr->globalTicks()));
+         }
+     }
+     return { elType, newRestLen };
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_drum.cpp b/src/importexport/midi/internal/midiimport/importmidi_drum.cpp
+index 397d7f6..c163110 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_drum.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_drum.cpp
+@@ -21,6 +21,8 @@
+  */
+ #include "importmidi_drum.h"
+ 
++#include "global/containers.h"
++
+ #include <set>
+ 
+ #include "importmidi_inner.h"
+@@ -49,7 +51,7 @@ bool haveNonZeroVoices(const std::multimap<ReducedFraction, MidiChord>& chords)
+ 
+ void splitChord(
+     std::multimap<ReducedFraction, MidiChord>::iterator& chordIt,
+-    const QSet<int>& notesToMove,
++    const std::set<int>& notesToMove,
+     std::multimap<ReducedFraction, MidiChord>& chords)
+ {
+     MidiChord& chord = chordIt->second;
+@@ -61,20 +63,20 @@ void splitChord(
+         MidiChord newChord(chord);
+         newChord.notes.clear();
+         newChord.voice = 1;
+-        QList<MidiNote> updatedOldNotes;
++        std::vector<MidiNote> updatedOldNotes;
+ 
+         for (int i = 0; i != notes.size(); ++i) {
+-            if (notesToMove.contains(i)) {
+-                newChord.notes.append(notes[i]);
++            if (muse::contains(notesToMove, i)) {
++                newChord.notes.push_back(notes[i]);
+             } else {
+-                updatedOldNotes.append(notes[i]);
++                updatedOldNotes.push_back(notes[i]);
+             }
+         }
+         notes = updatedOldNotes;
+ 
+-        Q_ASSERT_X(!notes.isEmpty(),
++        Q_ASSERT_X(!notes.empty(),
+                    "MidiDrum::splitChord", "Old chord notes are empty");
+-        Q_ASSERT_X(!newChord.notes.isEmpty(),
++        Q_ASSERT_X(!newChord.notes.empty(),
+                    "MidiDrum::splitChord", "New chord notes are empty");
+ 
+         chordIt = chords.insert({ chordIt->first, newChord });
+@@ -107,14 +109,14 @@ void splitDrumVoices(std::multimap<int, MTrack>& tracks)
+         for (auto chordIt = chords.begin(); chordIt != chords.end(); ++chordIt) {
+             auto& notes = chordIt->second.notes;
+             // search for the drumset pitches with voice = 1
+-            QSet<int> notesToMove;
++            std::set<int> notesToMove;
+             for (int i = 0; i != notes.size(); ++i) {
+                 const int pitch = notes[i].pitch;
+                 if (drumset->isValid(pitch) && drumset->voice(pitch) == 1) {
+                     notesToMove.insert(i);
+                 }
+             }
+-            if (notesToMove.isEmpty()) {
++            if (notesToMove.empty()) {
+                 continue;
+             }
+ 
+@@ -198,7 +200,7 @@ void setBracket(engraving::Staff*& staff, int& counter)
+     }
+ }
+ 
+-void setStaffBracketForDrums(QList<MTrack>& tracks)
++void setStaffBracketForDrums(std::vector<MTrack>& tracks)
+ {
+     int counter = 0;
+     engraving::Staff* firstDrumStaff = nullptr;
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_drum.h b/src/importexport/midi/internal/midiimport/importmidi_drum.h
+index 18107cd..e04b528 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_drum.h
++++ b/src/importexport/midi/internal/midiimport/importmidi_drum.h
+@@ -23,7 +23,7 @@
+ #define IMPORTMIDI_DRUM_H
+ 
+ #include <map>
+-#include <QList>
++#include <vector>
+ 
+ namespace mu::engraving {
+ class TimeSigMap;
+@@ -35,7 +35,7 @@ class MTrack;
+ namespace MidiDrum {
+ void splitDrumVoices(std::multimap<int, MTrack>& tracks);
+ void splitDrumTracks(std::multimap<int, MTrack>& tracks);
+-void setStaffBracketForDrums(QList<MTrack>& tracks);
++void setStaffBracketForDrums(std::vector<MTrack>& tracks);
+ } // namespace MidiDrum
+ } // namespace mu::iex::midi
+ 
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_fraction.cpp b/src/importexport/midi/internal/midiimport/importmidi_fraction.cpp
+index 03fc871..2cc558e 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_fraction.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_fraction.cpp
+@@ -23,7 +23,6 @@
+ #include "engraving/dom/mscore.h"
+ 
+ #include <limits>
+-#include <QtGlobal>
+ 
+ namespace mu::iex::midi {
+ #ifdef QT_DEBUG
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_fraction.h b/src/importexport/midi/internal/midiimport/importmidi_fraction.h
+index 2417ade..3ee953b 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_fraction.h
++++ b/src/importexport/midi/internal/midiimport/importmidi_fraction.h
+@@ -22,8 +22,23 @@
+ #ifndef IMPORTMIDI_FRACTION_H
+ #define IMPORTMIDI_FRACTION_H
+ 
++#include <cstdlib>
++
+ #include "engraving/types/fraction.h"
+ 
++#ifdef NO_QT_SUPPORT
++// Light version: without Qt, Qt's asserts as its release build has them (the condition is not evaluated).
++#ifndef Q_ASSERT
++#define Q_ASSERT(cond) static_cast<void>(false && (cond))
++#endif
++#ifndef Q_ASSERT_X
++#define Q_ASSERT_X(cond, where, what) static_cast<void>(false && (cond))
++#endif
++#ifndef Q_UNUSED
++#define Q_UNUSED(x) (void)x;
++#endif
++#endif
++
+ namespace mu::iex::midi {
+ class ReducedFraction
+ {
+@@ -38,7 +53,7 @@ public:
+ 
+     static ReducedFraction fromTicks(int ticks);
+     ReducedFraction reduced() const;
+-    ReducedFraction absValue() const { return ReducedFraction(qAbs(numerator_), qAbs(denominator_)); }
++    ReducedFraction absValue() const { return ReducedFraction(std::abs(numerator_), std::abs(denominator_)); }
+     double toDouble() const { return numerator_ * 1.0 / denominator_; }
+     int ticks() const;
+     void reduce();
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_inner.cpp b/src/importexport/midi/internal/midiimport/importmidi_inner.cpp
+index e62b2ad..be78a23 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_inner.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_inner.cpp
+@@ -21,7 +21,7 @@
+  */
+ #include "importmidi_inner.h"
+ 
+-#include <QTextCodec>
++#include <cstring>
+ 
+ #include "importmidi_operations.h"
+ #include "importmidi_chord.h"
+@@ -244,24 +244,120 @@ bool haveIntersection(
+ }
+ 
+ namespace MidiCharset {
+-QString convertToCharset(const std::string& text)
++// Light version: UTF-8 decoded as Qt decodes it (QUtf8::convertToUnicode), which muse::String::fromUtf8 does not do
++// for text that is not valid UTF-8 (MIDI files often have Latin-1 text): each byte of an invalid sequence becomes
++// one U+FFFD, and so does each byte of a sequence cut off by the end of the text. With dropByteOrderMark, as
++// QTextCodec's UTF-8 codec, a byte order mark at the very start is dropped.
++muse::String fromUtf8AsQt(const char* text, size_t size, bool dropByteOrderMark)
++{
++    const unsigned char* src = reinterpret_cast<const unsigned char*>(text);
++    const unsigned char* const start = src;
++    const unsigned char* const end = src + size;
++    const auto isContinuation = [](unsigned char b) { return (b & 0xc0) == 0x80; };
++    std::u16string out;
++    bool headerDone = !dropByteOrderMark;
++
++    while (src < end) {
++        const unsigned char b = *src++;
++        if (b < 0x80) {
++            out.push_back(b);
++            headerDone = true;
++            continue;
++        }
++
++        int needed = 0;
++        char32_t minUc = 0;
++        char32_t uc = 0;
++        bool error = false;
++        if (b <= 0xc1) {
++            error = true;               // a continuation byte, or a lead byte of an overlong sequence
++        } else if (b < 0xe0) {
++            needed = 2;
++            minUc = 0x80;
++            uc = b & 0x1f;
++        } else if (b < 0xf0) {
++            needed = 3;
++            minUc = 0x800;
++            uc = b & 0x0f;
++        } else if (b < 0xf5) {
++            needed = 4;
++            minUc = 0x10000;
++            uc = b & 0x07;
++        } else {
++            error = true;               // above U+10FFFF
++        }
++
++        if (!error && end - src < needed - 1) {
++            const ptrdiff_t available = end - src;
++            if ((available > 0 && !isContinuation(src[0])) || (available > 1 && !isContinuation(src[1]))) {
++                error = true;
++            } else {
++                // a sequence cut off by the end of the text
++                out.push_back(0xfffd);
++                while (src++ < end) {
++                    out.push_back(0xfffd);
++                }
++                break;
++            }
++        }
++        for (int i = 0; !error && i < needed - 1; ++i) {
++            if (!isContinuation(src[i])) {
++                error = true;
++            } else {
++                uc = (uc << 6) | (src[i] & 0x3f);
++            }
++        }
++        if (!error && (uc < minUc || (uc >= 0xd800 && uc <= 0xdfff) || uc > 0x10ffff)) {
++            error = true;
++        }
++        if (error) {
++            out.push_back(0xfffd);
++            continue;
++        }
++
++        if (uc < 0x10000) {
++            out.push_back(char16_t(uc));
++        } else {
++            out.push_back(char16_t(0xd800 + ((uc - 0x10000) >> 10)));
++            out.push_back(char16_t(0xdc00 + ((uc - 0x10000) & 0x3ff)));
++        }
++        src += needed - 1;
++        if (!headerDone) {
++            headerDone = true;
++            if (src == start + 3 && uc == 0xfeff) {
++                out.pop_back();
++            }
++        }
++    }
++
++    muse::String result;
++    result.reserve(out.size());
++    for (const char16_t c : out) {
++        result.append(muse::Char(c));
++    }
++    return result;
++}
++
++muse::String convertToCharset(const std::string& text)
+ {
+     // charset for the current MIDI file
+-    QString charset = midiImportOperations.data()->charset;
+-    auto* codec = QTextCodec::codecForName(charset.toLatin1());
+-    if (codec) {
+-        return codec->toUnicode(text.c_str());
++    muse::String charset = midiImportOperations.data()->charset;
++    // Light version: of Qt's codecs (QTextCodec::codecForName), only UTF-8, the default charset; choosing another
++    // one is the MIDI import dialog's (docs/LEVE.md, item L4e). Like QTextCodec::toUnicode(const char*), the text
++    // up to its first zero byte.
++    if (charset.toLower() == u"utf-8") {
++        return fromUtf8AsQt(text.c_str(), std::strlen(text.c_str()), true);
+     } else {
+-        return QString::fromUtf8(text.data(), int(text.size()));
++        return fromUtf8AsQt(text.data(), text.size(), false);
+     }
+ }
+ 
+-QString defaultCharset()
++muse::String defaultCharset()
+ {
+-    return "UTF-8";
++    return u"UTF-8";
+ }
+ 
+-std::string fromUchar(const uchar* text)
++std::string fromUchar(const unsigned char* text)
+ {
+     return reinterpret_cast<const char*>(text);
+ }
+@@ -276,7 +372,7 @@ ReducedFraction findBarStart(const ReducedFraction& time, const engraving::TimeS
+ }
+ } // namespace MidiBar
+ namespace MidiDuration {
+-double durationCount(const QList<std::pair<ReducedFraction, engraving::TDuration> >& durations)
++double durationCount(const std::vector<std::pair<ReducedFraction, engraving::TDuration> >& durations)
+ {
+     double count = durations.size();
+     for (const auto& d: durations) {
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_inner.h b/src/importexport/midi/internal/midiimport/importmidi_inner.h
+index bc6669e..497e098 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_inner.h
++++ b/src/importexport/midi/internal/midiimport/importmidi_inner.h
+@@ -24,6 +24,8 @@
+ #include <vector>
+ #include <utility>
+ 
++#include "global/types/string.h"
++
+ #include "importexport/midi/internal/midishared/generalmidi.h"
+ 
+ #include "importmidi_chord.h"
+@@ -99,7 +101,7 @@ public:                 // chords store tuplet iterators, so we need to copy cla
+     GM1Program program = GM1Program::AcousticGrandPiano;
+     engraving::Staff* staff = nullptr;
+     const MidiTrack* mtrack = nullptr;
+-    QString name;
++    muse::String name;
+     bool hasKey = false;
+     int indexOfOperation = 0;
+     int division = 0;
+@@ -111,12 +113,12 @@ public:                 // chords store tuplet iterators, so we need to copy cla
+     std::multimap<ReducedFraction, MidiTuplet::TupletData> tuplets;     // <tupletOnTime, ...>
+ 
+     void createNotes(const ReducedFraction& lastTick);
+-    void processPendingNotes(QList<MidiChord>& midiChords, int voice, const ReducedFraction& startChordTickFrac,
++    void processPendingNotes(std::vector<MidiChord>& midiChords, int voice, const ReducedFraction& startChordTickFrac,
+                              const ReducedFraction& nextChordTick);
+     void processMeta(int tick, const MidiEvent& mm);
+     void fillGapWithRests(engraving::Score* score, int voice, const ReducedFraction& startChordTickFrac, const ReducedFraction& restLength,
+                           engraving::track_idx_t track);
+-    QList<std::pair<ReducedFraction, engraving::TDuration> >
++    std::vector<std::pair<ReducedFraction, engraving::TDuration> >
+     toDurationList(const engraving::Measure* measure, int voice, const ReducedFraction& startTick, const ReducedFraction& len,
+                    Meter::DurationType durationType);
+     void createKeys(engraving::Key defaultKey, const engraving::KeyList& allKeyList);
+@@ -150,9 +152,10 @@ bool haveIntersection(const std::pair<ReducedFraction, ReducedFraction>& interva
+ } // namespace MidiTuplet
+ 
+ namespace MidiCharset {
+-QString convertToCharset(const std::string& text);
+-QString defaultCharset();
+-std::string fromUchar(const uchar* text);
++muse::String fromUtf8AsQt(const char* text, size_t size, bool dropByteOrderMark = false);
++muse::String convertToCharset(const std::string& text);
++muse::String defaultCharset();
++std::string fromUchar(const unsigned char* text);
+ } // namespace MidiCharset
+ 
+ namespace MidiBar {
+@@ -160,6 +163,6 @@ ReducedFraction findBarStart(const ReducedFraction& time, const engraving::TimeS
+ } // namespace MidiBar
+ 
+ namespace MidiDuration {
+-double durationCount(const QList<std::pair<ReducedFraction, engraving::TDuration> >& durations);
++double durationCount(const std::vector<std::pair<ReducedFraction, engraving::TDuration> >& durations);
+ } // namespace MidiDuration
+ } // namespace mu::iex::midi
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_instrument.cpp b/src/importexport/midi/internal/midiimport/importmidi_instrument.cpp
+index 188d15a..3af11d2 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_instrument.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_instrument.cpp
+@@ -203,13 +203,13 @@ const InstrumentTemplate* getPreferredInstrument(const GM1Program sound)
+ }
+ }
+ 
+-QString instrumentName(GM1Program program, bool isDrumTrack)
++muse::String instrumentName(GM1Program program, bool isDrumTrack)
+ {
+     if (isDrumTrack) {
+-        return "Percussion";
++        return u"Percussion";
+     }
+ 
+-    return QString::fromUtf8(getMidiName(program));
++    return muse::String::fromUtf8(getMidiName(program));
+ }
+ 
+ bool isGrandStaff(const MTrack& t1, const MTrack& t2)
+@@ -230,7 +230,7 @@ bool is3StaffOrgan(GM1Program program)
+            && program <= GM1Program::ReedOrgan;
+ }
+ 
+-bool areNext2GrandStaff(int currentTrack, const QList<MTrack>& tracks)
++bool areNext2GrandStaff(int currentTrack, const std::vector<MTrack>& tracks)
+ {
+     if (currentTrack + 1 >= tracks.size()) {
+         return false;
+@@ -238,7 +238,7 @@ bool areNext2GrandStaff(int currentTrack, const QList<MTrack>& tracks)
+     return isGrandStaff(tracks[currentTrack], tracks[currentTrack + 1]);
+ }
+ 
+-bool areNext3OrganStaff(int currentTrack, const QList<MTrack>& tracks)
++bool areNext3OrganStaff(int currentTrack, const std::vector<MTrack>& tracks)
+ {
+     if (currentTrack + 2 >= tracks.size()) {
+         return false;
+@@ -251,7 +251,7 @@ bool areNext3OrganStaff(int currentTrack, const QList<MTrack>& tracks)
+            && isSameChannel(tracks[currentTrack + 1], tracks[currentTrack + 2]);
+ }
+ 
+-QString concatenateWithComma(const QString& left, const QString& right)
++muse::String concatenateWithComma(const muse::String& left, const muse::String& right)
+ {
+     if (left.isEmpty()) {
+         return right;
+@@ -259,13 +259,13 @@ QString concatenateWithComma(const QString& left, const QString& right)
+     if (right.isEmpty()) {
+         return left;
+     }
+-    return left + ", " + right;
++    return left + u", " + right;
+ }
+ 
+ // set program equal to all staves, as it should be
+ // often only first stave in Grand Staff have correct program, other - default (piano)
+ // also handle track names
+-void setGrandStaffProgram(QList<MTrack>& tracks)
++void setGrandStaffProgram(std::vector<MTrack>& tracks)
+ {
+     for (int i = 0; i < tracks.size(); ++i) {
+         MTrack& mt = tracks[i];
+@@ -274,16 +274,16 @@ void setGrandStaffProgram(QList<MTrack>& tracks)
+             tracks[i + 1].program = mt.program;
+             tracks[i + 2].program = mt.program;
+ 
+-            mt.name = concatenateWithComma(mt.name, "Manual");
+-            tracks[i + 1].name = "";
+-            tracks[i + 2].name = concatenateWithComma(tracks[i + 2].name, "Pedal");
++            mt.name = concatenateWithComma(mt.name, u"Manual");
++            tracks[i + 1].name = u"";
++            tracks[i + 2].name = concatenateWithComma(tracks[i + 2].name, u"Pedal");
+ 
+             i += 2;
+         } else if (areNext2GrandStaff(i, tracks)) {
+             tracks[i + 1].program = mt.program;
+             if (mt.name != tracks[i + 1].name) {
+-                mt.name = "";                     // only one name place near bracket is available
+-                tracks[i + 1].name = "";          // so instrument name will be used instead
++                mt.name = u"";                    // only one name place near bracket is available
++                tracks[i + 1].name = u"";         // so instrument name will be used instead
+             }
+             i += 1;
+         }
+@@ -583,7 +583,7 @@ std::vector<const InstrumentTemplate*> findSuitableInstruments(const MTrack& tra
+     return templates;
+ }
+ 
+-void findInstrumentsForAllTracks(const QList<MTrack>& tracks, bool forceReload)
++void findInstrumentsForAllTracks(const std::vector<MTrack>& tracks, bool forceReload)
+ {
+     auto& opers = midiImportOperations;
+     auto& instrListOption = opers.data()->trackOpers.msInstrList;
+@@ -607,8 +607,8 @@ void findInstrumentsForAllTracks(const QList<MTrack>& tracks, bool forceReload)
+ 
+ void instrumentTemplatesChanged()
+ {
+-    QStringList files(midiImportOperations.allMidiFiles());
+-    for (const QString& file : std::as_const(files)) {
++    muse::StringList files(midiImportOperations.allMidiFiles());
++    for (const muse::String& file : std::as_const(files)) {
+         MidiOperations::CurrentMidiFileSetter s(midiImportOperations, file);
+         MidiOperations::FileData* data = midiImportOperations.data();
+         if (data) {
+@@ -617,7 +617,7 @@ void instrumentTemplatesChanged()
+     }
+ }
+ 
+-void createInstruments(Score* score, QList<MTrack>& tracks)
++void createInstruments(Score* score, std::vector<MTrack>& tracks)
+ {
+     const auto& opers = midiImportOperations;
+     const auto& instrListOption = opers.data()->trackOpers.msInstrList;
+@@ -697,7 +697,7 @@ void createInstruments(Score* score, QList<MTrack>& tracks)
+     }
+ }
+ 
+-QString msInstrName(int trackIndex)
++muse::String msInstrName(int trackIndex)
+ {
+     const auto& opers = midiImportOperations.data()->trackOpers;
+ 
+@@ -706,7 +706,7 @@ QString msInstrName(int trackIndex)
+     const InstrumentTemplate* instr = (trackInstrList.empty())
+                                       ? nullptr : trackInstrList[instrIndex];
+     if (!instr) {
+-        return "";
++        return muse::String();
+     }
+     if (!instr->longNames.empty()) {
+         return instr->longNames.front().name();
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_instrument.h b/src/importexport/midi/internal/midiimport/importmidi_instrument.h
+index 44d7f1c..0ce5b0e 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_instrument.h
++++ b/src/importexport/midi/internal/midiimport/importmidi_instrument.h
+@@ -21,11 +21,11 @@
+  */
+ #pragma once
+ 
+-#include <QList>
++#include <vector>
+ 
+-#include "internal/midishared/generalmidi.h"
++#include "global/types/string.h"
+ 
+-class QString;
++#include "internal/midishared/generalmidi.h"
+ 
+ namespace mu::engraving {
+ class Score;
+@@ -35,13 +35,13 @@ namespace mu::iex::midi {
+ class MTrack;
+ 
+ namespace MidiInstr {
+-QString instrumentName(GM1Program, bool isDrumTrack);
+-QString msInstrName(int trackIndex);
+-QString concatenateWithComma(const QString& left, const QString& right);
++muse::String instrumentName(GM1Program, bool isDrumTrack);
++muse::String msInstrName(int trackIndex);
++muse::String concatenateWithComma(const muse::String& left, const muse::String& right);
+ bool isGrandStaff(const MTrack& t1, const MTrack& t2);
+-void setGrandStaffProgram(QList<MTrack>& tracks);
+-void findInstrumentsForAllTracks(const QList<MTrack>& tracks, bool forceReload = false);
+-void createInstruments(engraving::Score* score, QList<MTrack>& tracks);
++void setGrandStaffProgram(std::vector<MTrack>& tracks);
++void findInstrumentsForAllTracks(const std::vector<MTrack>& tracks, bool forceReload = false);
++void createInstruments(engraving::Score* score, std::vector<MTrack>& tracks);
+ 
+ extern void instrumentTemplatesChanged();
+ } // namespace MidiInstr
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_key.cpp b/src/importexport/midi/internal/midiimport/importmidi_key.cpp
+index 9ad53b1..1d42314 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_key.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_key.cpp
+@@ -20,6 +20,9 @@
+  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  */
+ #include "importmidi_key.h"
++
++#include <algorithm>
++#include <cstdlib>
+ #include "importmidi_fraction.h"
+ #include "importmidi_chord.h"
+ #include "importmidi_inner.h"
+@@ -60,7 +63,7 @@ public:
+             return false;
+         }
+         // if equal - prefer key with less accitential count
+-        return qAbs((int)key_) < qAbs((int)second.key_);
++        return std::abs((int)key_) < std::abs((int)second.key_);
+     }
+ 
+ private:
+@@ -95,7 +98,7 @@ void assignKeyListToStaff(const KeyList& kl, Staff* staff)
+     }
+ }
+ 
+-Key findKey(const QList<MTrack>& tracks)
++Key findKey(const std::vector<MTrack>& tracks)
+ {
+     const int octave = 12;
+     std::vector<int> counts(octave);
+@@ -112,8 +115,8 @@ Key findKey(const QList<MTrack>& tracks)
+ 
+             for (const auto& note1: it->second.notes) {
+                 for (const auto& note2: next->second.notes) {
+-                    if (qAbs(note1.pitch - note2.pitch) == 1) {
+-                        ++counts[qMin(note1.pitch, note2.pitch) % octave];
++                    if (std::abs(note1.pitch - note2.pitch) == 1) {
++                        ++counts[std::min(note1.pitch, note2.pitch) % octave];
+                     }
+                 }
+             }
+@@ -143,7 +146,7 @@ Key findKey(const QList<MTrack>& tracks)
+     return keys[0].key();
+ }
+ 
+-void recognizeMainKeySig(QList<MTrack>& tracks)
++void recognizeMainKeySig(std::vector<MTrack>& tracks)
+ {
+     bool needToFindKey = false;
+ 
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_key.h b/src/importexport/midi/internal/midiimport/importmidi_key.h
+index 513f840..5eb80f9 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_key.h
++++ b/src/importexport/midi/internal/midiimport/importmidi_key.h
+@@ -22,7 +22,7 @@
+ #ifndef IMPORTMIDI_KEY_H
+ #define IMPORTMIDI_KEY_H
+ 
+-#include <QList>
++#include <vector>
+ 
+ namespace mu::engraving {
+ class KeyList;
+@@ -34,7 +34,7 @@ class MTrack;
+ 
+ namespace MidiKey {
+ void assignKeyListToStaff(const engraving::KeyList& kl, engraving::Staff* staff);
+-void recognizeMainKeySig(QList<MTrack>& tracks);
++void recognizeMainKeySig(std::vector<MTrack>& tracks);
+ } // namespace MidiKey
+ } // namespace mu::iex::midi
+ 
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_lrhand.cpp b/src/importexport/midi/internal/midiimport/importmidi_lrhand.cpp
+index 6e2b6de..9835c3a 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_lrhand.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_lrhand.cpp
+@@ -20,6 +20,8 @@
+  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  */
+ #include "importmidi_lrhand.h"
++
++#include <cstdlib>
+ #include "importmidi_inner.h"
+ #include "importmidi_fraction.h"
+ #include "importmidi_chord.h"
+@@ -58,7 +60,7 @@ bool needToSplit(const std::multimap<ReducedFraction, MidiChord>& chords,
+ 
+ #ifdef QT_DEBUG
+ 
+-bool areNotesSortedByPitchInAscOrder(const QList<MidiNote>& notes)
++bool areNotesSortedByPitchInAscOrder(const std::vector<MidiNote>& notes)
+ {
+     for (int i = 0; i != notes.size() - 1; ++i) {
+         if (notes[i].pitch > notes[i + 1].pitch) {
+@@ -123,12 +125,12 @@ void splitChords(
+ 
+             oldChord.notes.clear();
+             for (int i = splitPoint; i != oldNotes.size(); ++i) {
+-                oldChord.notes.append(oldNotes[i]);
++                oldChord.notes.push_back(oldNotes[i]);
+             }
+ 
+             newChord.notes.clear();
+             for (int i = 0; i != splitPoint; ++i) {
+-                newChord.notes.append(oldNotes[i]);
++                newChord.notes.push_back(oldNotes[i]);
+             }
+ 
+             leftHandChords.insert({ splits[pos].chord->first, newChord });
+@@ -144,14 +146,14 @@ void splitChords(
+     }
+ }
+ 
+-int findPitchWidthPenalty(const QList<MidiNote>& notes, int splitPoint)
++int findPitchWidthPenalty(const std::vector<MidiNote>& notes, int splitPoint)
+ {
+     const int octave = 12;
+     const int maxPitchWidth = octave + 2;
+     int penalty = 0;
+ 
+     if (splitPoint > 0) {
+-        const int lowPitchWidth = qAbs(notes[0].pitch
++        const int lowPitchWidth = std::abs(notes[0].pitch
+                                        - notes[splitPoint - 1].pitch);
+         if (lowPitchWidth <= octave) {
+             penalty += 0;
+@@ -163,7 +165,7 @@ int findPitchWidthPenalty(const QList<MidiNote>& notes, int splitPoint)
+     }
+ 
+     if (splitPoint < notes.size()) {
+-        const int highPitchWidth = qAbs(notes[splitPoint].pitch
++        const int highPitchWidth = std::abs(notes[splitPoint].pitch
+                                         - notes[notes.size() - 1].pitch);
+         if (highPitchWidth <= octave) {
+             penalty += 0;
+@@ -177,7 +179,7 @@ int findPitchWidthPenalty(const QList<MidiNote>& notes, int splitPoint)
+     return penalty;
+ }
+ 
+-bool isOctave(const QList<MidiNote>& notes, int beg, int end)
++bool isOctave(const std::vector<MidiNote>& notes, int beg, int end)
+ {
+     Q_ASSERT_X(end > 0 && beg >= 0 && end > beg, "LRHand::isOctave", "Invalid note indexes");
+ 
+@@ -186,8 +188,8 @@ bool isOctave(const QList<MidiNote>& notes, int beg, int end)
+ }
+ 
+ int findSimilarityPenalty(
+-    const QList<MidiNote>& notes,
+-    const QList<MidiNote>& prevNotes,
++    const std::vector<MidiNote>& notes,
++    const std::vector<MidiNote>& prevNotes,
+     int splitPoint,
+     int prevSplitPoint)
+ {
+@@ -224,7 +226,7 @@ int findSimilarityPenalty(
+     return penalty;
+ }
+ 
+-bool areOffTimesEqual(const QList<MidiNote>& notes, int beg, int end)
++bool areOffTimesEqual(const std::vector<MidiNote>& notes, int beg, int end)
+ {
+     Q_ASSERT_X(end > 0 && beg >= 0 && end > beg,
+                "LRHand::areOffTimesEqual", "Invalid note indexes");
+@@ -240,7 +242,7 @@ bool areOffTimesEqual(const QList<MidiNote>& notes, int beg, int end)
+     return areEqual;
+ }
+ 
+-int findDurationPenalty(const QList<MidiNote>& notes, int splitPoint)
++int findDurationPenalty(const std::vector<MidiNote>& notes, int splitPoint)
+ {
+     int penalty = 0;
+     if (splitPoint > 0 && areOffTimesEqual(notes, 0, splitPoint)) {
+@@ -252,7 +254,7 @@ int findDurationPenalty(const QList<MidiNote>& notes, int splitPoint)
+     return penalty;
+ }
+ 
+-int findNoteCountPenalty(const QList<MidiNote>& notes, int splitPoint)
++int findNoteCountPenalty(const std::vector<MidiNote>& notes, int splitPoint)
+ {
+     const int leftHandCount = splitPoint;
+     const int rightHandCount = notes.size() - splitPoint;
+@@ -324,7 +326,7 @@ std::vector<ChordSplitData> findSplits(std::multimap<ReducedFraction, MidiChord>
+     for (auto it = chords.begin(); it != chords.end(); ++it) {
+         const auto& notes = it->second.notes;
+ #ifdef QT_DEBUG
+-        Q_ASSERT_X(!notes.isEmpty(),
++        Q_ASSERT_X(!notes.empty(),
+                    "LRHand::findSplits", "Notes are empty");
+         Q_ASSERT_X(areNotesSortedByPitchInAscOrder(notes),
+                    "LRHand::findSplits",
+@@ -416,7 +418,7 @@ void splitStaff(std::multimap<int, MTrack>& tracks, std::multimap<int, MTrack>::
+ }
+ 
+ void addNewLeftHandChord(std::multimap<ReducedFraction, MidiChord>& leftHandChords,
+-                         const QList<MidiNote>& leftHandNotes,
++                         const std::vector<MidiNote>& leftHandNotes,
+                          const std::multimap<ReducedFraction, MidiChord>::iterator& it)
+ {
+     MidiChord leftHandChord = it->second;
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_lyrics.cpp b/src/importexport/midi/internal/midiimport/importmidi_lyrics.cpp
+index e4dd7b2..1376097 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_lyrics.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_lyrics.cpp
+@@ -81,7 +81,7 @@ extractLyricsFromTrack(const MidiTrack& track, int division, bool isDivisionInTp
+ 
+ #ifdef QT_DEBUG
+ 
+-bool areEqualIndexesSuccessive(const QList<MTrack>& tracks)
++bool areEqualIndexesSuccessive(const std::vector<MTrack>& tracks)
+ {
+     std::set<int> usedIndexes;
+ 
+@@ -116,7 +116,7 @@ struct BestTrack
+ // it will be the track with max onTime match cases, except drum tracks
+ 
+ BestTrack findBestTrack(
+-    const QList<MTrack>& tracks,
++    const std::vector<MTrack>& tracks,
+     const std::multimap<ReducedFraction, std::string>& lyricTrack,
+     const std::set<int>& usedTracks)
+ {
+@@ -155,12 +155,12 @@ BestTrack findBestTrack(
+     return bestTrack;
+ }
+ 
+-bool isTitlePrefix(const QString& text)
++bool isTitlePrefix(const muse::String& text)
+ {
+-    return text.left(int(TEXT_PREFIX.size())) == QString::fromUtf8(TEXT_PREFIX.data(), int(TEXT_PREFIX.size()));
++    return text.left(TEXT_PREFIX.size()) == muse::String::fromUtf8(std::string_view(TEXT_PREFIX.data(), TEXT_PREFIX.size()));
+ }
+ 
+-void addTitleToScore(Score* score, const QString& string, int textCounter)
++void addTitleToScore(Score* score, const muse::String& string, int textCounter)
+ {
+     TextStyleType ssid = TextStyleType::DEFAULT;
+     if (textCounter == 1) {
+@@ -171,7 +171,7 @@ void addTitleToScore(Score* score, const QString& string, int textCounter)
+ 
+     MeasureBase* measure = score->first();
+     Text* text = mu::engraving::Factory::createText(measure, ssid);
+-    text->setPlainText(string.right(string.size() - int(TEXT_PREFIX.size())));
++    text->setPlainText(string.right(string.size() - TEXT_PREFIX.size()));
+ 
+     if (!measure->isVBox()) {
+         measure = mu::engraving::Factory::createVBox(score->dummy()->system());
+@@ -182,13 +182,36 @@ void addTitleToScore(Score* score, const QString& string, int textCounter)
+     measure->add(text);
+ }
+ 
++// Light version: QString::toHtmlEscaped, which muse::String has not got (its toXmlEscaped also drops control
++// characters)
++static muse::String toHtmlEscaped(const muse::String& text)
++{
++    muse::String escaped;
++    escaped.reserve(text.size());
++    for (size_t i = 0; i < text.size(); ++i) {
++        const char16_t c = text.at(i).unicode();
++        if (c == u'<') {
++            escaped += u"&lt;";
++        } else if (c == u'>') {
++            escaped += u"&gt;";
++        } else if (c == u'&') {
++            escaped += u"&amp;";
++        } else if (c == u'"') {
++            escaped += u"&quot;";
++        } else {
++            escaped += c;
++        }
++    }
++    return escaped;
++}
++
+ // remove slashes in kar format
+ 
+-QString removeSlashes(const QString& text)
++muse::String removeSlashes(const muse::String& text)
+ {
+-    QString newText = text;
+-    newText = newText.replace("/", "");
+-    newText = newText.replace("\\", "");
++    muse::String newText = text;
++    newText = newText.replace(u"/", u"");
++    newText = newText.replace(u"\\", u"");
+     return newText;
+ }
+ 
+@@ -207,7 +230,7 @@ void addTitleIfAny(const std::multimap<ReducedFraction, std::string>& lyricTrack
+     int textCounter = 0;
+     for (const auto& lyric: lyricTrack) {
+         if (lyric.first == ReducedFraction(0, 1)) {
+-            QString text = MidiCharset::convertToCharset(lyric.second);
++            muse::String text = MidiCharset::convertToCharset(lyric.second);
+             if (isTitlePrefix(text)) {
+                 ++textCounter;
+                 addTitleToScore(score, text, textCounter);
+@@ -235,9 +258,9 @@ void addLyricsToScore(
+         Q_ASSERT_X(it != lyricTrack.end(),
+                    "MidiLyrics::addLyricsToScore", "Lyric time not found");
+ 
+-        QString text = MidiCharset::convertToCharset(it->second);
++        muse::String text = MidiCharset::convertToCharset(it->second);
+         if (originalTime != ReducedFraction(0, 1) || !isTitlePrefix(text)) {     // not title
+-            score->addLyrics(quantizedTime.fraction(), staffAddTo->idx(), removeSlashes(text).toHtmlEscaped());
++            score->addLyrics(quantizedTime.fraction(), staffAddTo->idx(), toHtmlEscaped(removeSlashes(text)));
+         }
+     }
+ }
+@@ -252,12 +275,12 @@ void extractLyricsToMidiData(const MidiFile* mf)
+     }
+ }
+ 
+-void setInitialLyricsFromMidiData(const QList<MTrack>& tracks)
++void setInitialLyricsFromMidiData(const std::vector<MTrack>& tracks)
+ {
+     std::set<int> usedTracks;
+     auto& data = *midiImportOperations.data();
+     const auto& lyricTracks = data.lyricTracks;
+-    if (lyricTracks.isEmpty()) {
++    if (lyricTracks.empty()) {
+         return;
+     }
+ 
+@@ -291,10 +314,10 @@ std::vector<std::pair<ReducedFraction, ReducedFraction> > findMatchedLyricTimes(
+     return matchedLyricTimes;
+ }
+ 
+-void setLyricsFromOperations(const QList<MTrack>& tracks)
++void setLyricsFromOperations(const std::vector<MTrack>& tracks)
+ {
+     const auto& lyricTracks = midiImportOperations.data()->lyricTracks;
+-    if (lyricTracks.isEmpty()) {
++    if (lyricTracks.empty()) {
+         return;
+     }
+     for (const auto& track: tracks) {
+@@ -309,7 +332,7 @@ void setLyricsFromOperations(const QList<MTrack>& tracks)
+     }
+ }
+ 
+-void setLyricsToScore(QList<MTrack>& tracks)
++void setLyricsToScore(std::vector<MTrack>& tracks)
+ {
+     const auto* data = midiImportOperations.data();
+     if (data->processingsOfOpenedFile == 0) {
+@@ -319,11 +342,11 @@ void setLyricsToScore(QList<MTrack>& tracks)
+     }
+ }
+ 
+-QList<std::string> makeLyricsListForUI()
++std::vector<std::string> makeLyricsListForUI()
+ {
+-    QList<std::string> list;
++    std::vector<std::string> list;
+     const auto& lyrics = midiImportOperations.data()->lyricTracks;
+-    if (lyrics.isEmpty()) {
++    if (lyrics.empty()) {
+         return list;
+     }
+ 
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_lyrics.h b/src/importexport/midi/internal/midiimport/importmidi_lyrics.h
+index 7471759..143e7cc 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_lyrics.h
++++ b/src/importexport/midi/internal/midiimport/importmidi_lyrics.h
+@@ -23,7 +23,7 @@
+ #define IMPORTMIDI_LYRICS_H
+ 
+ #include <string>
+-#include <QList>
++#include <vector>
+ 
+ namespace mu::iex::midi {
+ class MidiFile;
+@@ -31,8 +31,8 @@ class MTrack;
+ 
+ namespace MidiLyrics {
+ void extractLyricsToMidiData(const MidiFile* mf);
+-void setLyricsToScore(QList<MTrack>& tracks);
+-QList<std::string> makeLyricsListForUI();
++void setLyricsToScore(std::vector<MTrack>& tracks);
++std::vector<std::string> makeLyricsListForUI();
+ } // namespace MidiLyrics
+ } // namespace mu::iex::midi
+ 
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_meter.cpp b/src/importexport/midi/internal/midiimport/importmidi_meter.cpp
+index a337950..49b1932 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_meter.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_meter.cpp
+@@ -21,7 +21,8 @@
+  */
+ #include "importmidi_meter.h"
+ 
+-#include <QQueue>
++#include <algorithm>
++#include <queue>
+ 
+ #include "importmidi_fraction.h"
+ #include "engraving/dom/durationtype.h"
+@@ -317,8 +318,8 @@ bool isSimpleNoteDuration(const ReducedFraction& duration)
+     auto div = (duration > division) ? duration / division : division / duration;
+     if (div > ReducedFraction(0, 1)) {
+         div.reduce();
+-        int minVal = qMin(div.numerator(), div.denominator());
+-        int maxVal = qMax(div.numerator(), div.denominator());
++        int minVal = std::min(div.numerator(), div.denominator());
++        int maxVal = std::max(div.numerator(), div.denominator());
+         return minVal == 1 && isPowerOfTwo((unsigned int)maxVal);
+     }
+     return false;
+@@ -400,13 +401,13 @@ ReducedFraction findTupletRatio(const ReducedFraction& startPos,
+     return tupletRatio;
+ }
+ 
+-QList<std::pair<ReducedFraction, engraving::TDuration> >
++std::vector<std::pair<ReducedFraction, engraving::TDuration> >
+ collectDurations(const std::map<ReducedFraction, Node>& nodes,
+                  const std::vector<MidiTuplet::TupletData>& tupletsInBar,
+                  bool useDots,
+                  bool printRestRemains)
+ {
+-    QList<std::pair<ReducedFraction, engraving::TDuration> > resultDurations;
++    std::vector<std::pair<ReducedFraction, engraving::TDuration> > resultDurations;
+ 
+     for (auto it1 = nodes.begin(); it1 != nodes.end(); ++it1) {
+         auto it2 = it1;
+@@ -505,7 +506,7 @@ int adjustEdgeLevelIfTuplet(const Meter::MaxLevel& splitPoint,
+ // tol - max allowed difference between start/end level of duration and split point level
+ //    1 for notes, 0 for rests
+ 
+-QList<std::pair<ReducedFraction, engraving::TDuration> >
++std::vector<std::pair<ReducedFraction, engraving::TDuration> >
+ toDurationList(const ReducedFraction& startTickInBar,
+                const ReducedFraction& endTickInBar,
+                const ReducedFraction& barFraction,
+@@ -516,7 +517,7 @@ toDurationList(const ReducedFraction& startTickInBar,
+ {
+     if (startTickInBar < ReducedFraction(0, 1)
+         || endTickInBar <= startTickInBar || endTickInBar > barFraction) {
+-        return QList<std::pair<ReducedFraction, engraving::TDuration> >();
++        return std::vector<std::pair<ReducedFraction, engraving::TDuration> >();
+     }
+ 
+     const auto divInfo = divisionInfo(barFraction, tupletsInBar);    // metric structure of bar
+@@ -530,11 +531,12 @@ toDurationList(const ReducedFraction& startTickInBar,
+         nodes.insert({ endTickInBar, Node(level, level) });
+     }
+ 
+-    QQueue<std::pair<ReducedFraction, ReducedFraction> > gapsToProcess;
+-    gapsToProcess.enqueue({ startTickInBar, endTickInBar });
++    std::queue<std::pair<ReducedFraction, ReducedFraction> > gapsToProcess;
++    gapsToProcess.push({ startTickInBar, endTickInBar });
+ 
+-    while (!gapsToProcess.isEmpty()) {
+-        const auto gap = gapsToProcess.dequeue();
++    while (!gapsToProcess.empty()) {
++        const auto gap = gapsToProcess.front();
++        gapsToProcess.pop();
+         // don't split gap if its duration is less than minDuration
+         if (gap.second - gap.first < minDuration) {
+             continue;
+@@ -557,8 +559,8 @@ toDurationList(const ReducedFraction& startTickInBar,
+             const int edgeLevel = adjustEdgeLevelIfTuplet(splitPoint, divInfo);
+             // split gap in splitPoint position
+             nodes.insert({ splitPoint.pos, Node(edgeLevel, effectiveLevel) });
+-            gapsToProcess.enqueue({ gap.first, splitPoint.pos });
+-            gapsToProcess.enqueue({ splitPoint.pos, gap.second });
++            gapsToProcess.push({ gap.first, splitPoint.pos });
++            gapsToProcess.push({ splitPoint.pos, gap.second });
+         }
+     }
+ 
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_meter.h b/src/importexport/midi/internal/midiimport/importmidi_meter.h
+index ffd3e1d..f2038db 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_meter.h
++++ b/src/importexport/midi/internal/midiimport/importmidi_meter.h
+@@ -23,7 +23,6 @@
+ #define IMPORTMIDI_METER_H
+ 
+ #include <vector>
+-#include <QList>
+ 
+ namespace mu::engraving {
+ class TDuration;
+@@ -75,7 +74,7 @@ std::vector<ReducedFraction> divisionsOfBarForTuplets(const ReducedFraction& bar
+ 
+ // duration and all tuplets should belong to the same voice
+ // nested tuplets are not allowed
+-QList<std::pair<ReducedFraction, engraving::TDuration> >
++std::vector<std::pair<ReducedFraction, engraving::TDuration> >
+ toDurationList(const ReducedFraction& startTickInBar, const ReducedFraction& endTickInBar, const ReducedFraction& barFraction,
+                const std::vector<MidiTuplet::TupletData>& tupletsInBar, DurationType durationType, bool useDots,
+                bool printRestRemains = true);
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_operations.cpp b/src/importexport/midi/internal/midiimport/importmidi_operations.cpp
+index 9e94951..a6c2908 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_operations.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_operations.cpp
+@@ -21,8 +21,8 @@
+  */
+ #include "importmidi_operations.h"
+ 
+-#include <QFile>
+-#include <QXmlStreamReader>
++#include "global/io/file.h"
++#include "global/serialization/xmlstreamreader.h"
+ 
+ #include "log.h"
+ 
+@@ -30,13 +30,13 @@ namespace mu::iex::midi {
+ MidiOperations::Data midiImportOperations;
+ 
+ namespace MidiOperations {
+-static int readBoolFromXml(QXmlStreamReader& xml)
++static int readBoolFromXml(muse::XmlStreamReader& xml)
+ {
+     int value = -1;
+-    const QString name = xml.name().toString();
++    const muse::String name = muse::String::fromAscii(xml.name().ascii());
+     xml.readNext();
+ 
+-    if (xml.tokenType() == QXmlStreamReader::Characters) {
++    if (xml.tokenType() == muse::XmlStreamReader::Characters) {
+         if (xml.text() == u"true") {
+             value = 1;
+         } else if (xml.text() == u"false") {
+@@ -50,38 +50,38 @@ static int readBoolFromXml(QXmlStreamReader& xml)
+ 
+ // Terms: <name attribute="value">text</name>
+ 
+-static void setOperationsFromFile(const QString& fileName, Opers& opers)
++static void setOperationsFromFile(const muse::String& fileName, Opers& opers)
+ {
+     if (fileName.isEmpty()) {
+         return;
+     }
+ 
+-    QFile file(fileName);
+-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
++    muse::io::File file(fileName);
++    if (!file.open(muse::io::IODevice::ReadOnly)) {
+         LOGD("Load MIDI import operations from file: cannot open input file");
+         return;
+     }
+ 
+-    QXmlStreamReader xml(&file);
++    muse::XmlStreamReader xml(&file);
+ 
+-    while (!xml.atEnd() && !xml.hasError()) {
++    while (!xml.atEnd() && !xml.isError()) {
+         const auto token = xml.readNext();
+ 
+-        if (token == QXmlStreamReader::StartDocument) {
++        if (token == muse::XmlStreamReader::StartDocument) {
+             continue;
+         }
+-        if (token != QXmlStreamReader::StartElement) {          // like <elem>
++        if (token != muse::XmlStreamReader::StartElement) {          // like <elem>
+             continue;
+         }
+-        if (xml.name() == u"MidiOptions") {
++        if (xml.name() == "MidiOptions") {
+             continue;
+         }
+ 
+-        if (xml.name() == u"QuantValue") {
++        if (xml.name() == "QuantValue") {
+             xml.readNext();
+-            if (xml.tokenType() == QXmlStreamReader::Characters) {
++            if (xml.tokenType() == muse::XmlStreamReader::Characters) {
+                 bool ok = false;
+-                const int index = xml.text().toString().toInt(&ok);
++                const int index = xml.text().toInt(&ok);
+                 if (ok) {
+                     switch (index) {
+                     case 0:
+@@ -118,11 +118,11 @@ static void setOperationsFromFile(const QString& fileName, Opers& opers)
+                     }
+                 }
+             }
+-        } else if (xml.name() == u"VoiceCount") {
++        } else if (xml.name() == "VoiceCount") {
+             xml.readNext();
+-            if (xml.tokenType() == QXmlStreamReader::Characters) {
++            if (xml.tokenType() == muse::XmlStreamReader::Characters) {
+                 bool ok = false;
+-                const int index = xml.text().toString().toInt(&ok);
++                const int index = xml.text().toInt(&ok);
+                 if (ok) {
+                     switch (index) {
+                     case 0:
+@@ -144,81 +144,81 @@ static void setOperationsFromFile(const QString& fileName, Opers& opers)
+                     }
+                 }
+             }
+-        } else if (xml.name() == u"Duplets") {
++        } else if (xml.name() == "Duplets") {
+             const int value = readBoolFromXml(xml);
+             if (value >= 0) {
+                 opers.search2plets.setDefaultValue(value, false);
+             }
+-        } else if (xml.name() == u"Triplets") {
++        } else if (xml.name() == "Triplets") {
+             const int value = readBoolFromXml(xml);
+             if (value >= 0) {
+                 opers.search3plets.setDefaultValue(value, false);
+             }
+-        } else if (xml.name() == u"Quadruplets") {
++        } else if (xml.name() == "Quadruplets") {
+             const int value = readBoolFromXml(xml);
+             if (value >= 0) {
+                 opers.search4plets.setDefaultValue(value, false);
+             }
+-        } else if (xml.name() == u"Quintuplets") {
++        } else if (xml.name() == "Quintuplets") {
+             const int value = readBoolFromXml(xml);
+             if (value >= 0) {
+                 opers.search5plets.setDefaultValue(value, false);
+             }
+-        } else if (xml.name() == u"Septuplets") {
++        } else if (xml.name() == "Septuplets") {
+             const int value = readBoolFromXml(xml);
+             if (value >= 0) {
+                 opers.search7plets.setDefaultValue(value, false);
+             }
+-        } else if (xml.name() == u"Nonuplets") {
++        } else if (xml.name() == "Nonuplets") {
+             const int value = readBoolFromXml(xml);
+             if (value >= 0) {
+                 opers.search9plets.setDefaultValue(value, false);
+             }
+-        } else if (xml.name() == u"HumanPerformance") {
++        } else if (xml.name() == "HumanPerformance") {
+             const int value = readBoolFromXml(xml);
+             if (value >= 0) {
+                 opers.isHumanPerformance.setDefaultValue(value, false);
+             }
+-        } else if (xml.name() == u"MeasureCount2xLess") {
++        } else if (xml.name() == "MeasureCount2xLess") {
+             const int value = readBoolFromXml(xml);
+             if (value >= 0) {
+                 opers.measureCount2xLess.setDefaultValue(value, false);
+             }
+-        } else if (xml.name() == u"SplitStaff") {
++        } else if (xml.name() == "SplitStaff") {
+             const int value = readBoolFromXml(xml);
+             if (value >= 0) {
+                 opers.doStaffSplit.setDefaultValue(value, false);
+             }
+-        } else if (xml.name() == u"ClefChanges") {
++        } else if (xml.name() == "ClefChanges") {
+             const int value = readBoolFromXml(xml);
+             if (value >= 0) {
+                 opers.changeClef.setDefaultValue(value, false);
+             }
+-        } else if (xml.name() == u"SimplifyDurations") {
++        } else if (xml.name() == "SimplifyDurations") {
+             const int value = readBoolFromXml(xml);
+             if (value >= 0) {
+                 opers.simplifyDurations.setDefaultValue(value, false);
+             }
+-        } else if (xml.name() == u"ShowStaccato") {
++        } else if (xml.name() == "ShowStaccato") {
+             const int value = readBoolFromXml(xml);
+             if (value >= 0) {
+                 opers.showStaccato.setDefaultValue(value, false);
+             }
+-        } else if (xml.name() == u"DottedNotes") {
++        } else if (xml.name() == "DottedNotes") {
+             const int value = readBoolFromXml(xml);
+             if (value >= 0) {
+                 opers.useDots.setDefaultValue(value, false);
+             }
+-        } else if (xml.name() == u"RecognizePickupBar") {
++        } else if (xml.name() == "RecognizePickupBar") {
+             const int value = readBoolFromXml(xml);
+             if (value >= 0) {
+                 opers.searchPickupMeasure.setDefaultValue(value, false);
+             }
+-        } else if (xml.name() == u"Swing") {
++        } else if (xml.name() == "Swing") {
+             xml.readNext();
+-            if (xml.tokenType() == QXmlStreamReader::Characters) {
++            if (xml.tokenType() == muse::XmlStreamReader::Characters) {
+                 bool ok = false;
+-                const int index = xml.text().toString().toInt(&ok);
++                const int index = xml.text().toInt(&ok);
+                 if (ok) {
+                     switch (index) {
+                     case 0:
+@@ -239,12 +239,11 @@ static void setOperationsFromFile(const QString& fileName, Opers& opers)
+             }
+         }
+     }
+-    if (xml.hasError()) {
++    if (xml.isError()) {
+         LOGD("Load MIDI import operations from file: cannot parse input file");
+         return;
+     }
+ 
+-    xml.clear();        // remove any device() or data from the reader; reset state to initial
+ }
+ 
+ //-------------------------------------------------------------------------------------------
+@@ -267,7 +266,7 @@ const FileData* Data::data() const
+     return nullptr;
+ }
+ 
+-void Data::addNewMidiFile(const QString& fileName)
++void Data::addNewMidiFile(const muse::String& fileName)
+ {
+     if (_data.find(fileName) != _data.end()) {
+         return;
+@@ -277,7 +276,7 @@ void Data::addNewMidiFile(const QString& fileName)
+     _data.insert({ fileName, fileData });
+ }
+ 
+-const MidiFile* Data::midiFile(const QString& fileName)
++const MidiFile* Data::midiFile(const muse::String& fileName)
+ {
+     const auto it = _data.find(fileName);
+     if (it != _data.end()) {
+@@ -286,26 +285,26 @@ const MidiFile* Data::midiFile(const QString& fileName)
+     return nullptr;
+ }
+ 
+-QStringList Data::allMidiFiles() const
++muse::StringList Data::allMidiFiles() const
+ {
+-    QStringList list;
++    muse::StringList list;
+     for (const auto& d: _data) {
+         list.append(d.first);
+     }
+     return list;
+ }
+ 
+-void Data::setMidiFileData(const QString& fileName, const MidiFile& midiFile)
++void Data::setMidiFileData(const muse::String& fileName, const MidiFile& midiFile)
+ {
+     _data[fileName].midiFile = midiFile;
+ }
+ 
+-void Data::excludeMidiFile(const QString& fileName)
++void Data::excludeMidiFile(const muse::String& fileName)
+ {
+     _data.erase(fileName);
+ }
+ 
+-bool Data::hasMidiFile(const QString& fileName)
++bool Data::hasMidiFile(const muse::String& fileName)
+ {
+     return _data.find(fileName) != _data.end();
+ }
+@@ -318,9 +317,9 @@ int Data::currentTrack() const
+     return _currentTrack;
+ }
+ 
+-void Data::setOperationsFile(const QString& fileName)
++void Data::setOperationsFile(const muse::String& fileName)
+ {
+-    if (QFile::exists(fileName)) {
++    if (muse::io::File::exists(fileName)) {
+         _midiOperationsFile = fileName;
+     }
+ }
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_operations.h b/src/importexport/midi/internal/midiimport/importmidi_operations.h
+index 6774eee..ef26f5a 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_operations.h
++++ b/src/importexport/midi/internal/midiimport/importmidi_operations.h
+@@ -22,6 +22,9 @@
+ #ifndef IMPORTMIDI_OPERATIONS_H
+ #define IMPORTMIDI_OPERATIONS_H
+ 
++#include "global/types/bytearray.h"
++#include "global/types/string.h"
++
+ #include "importmidi_inner.h"
+ #include "importmidi_operation.h"
+ #include "../midishared/midifile.h"
+@@ -34,7 +37,7 @@ namespace mu::iex::midi {
+ class ReducedFraction;
+ 
+ namespace MidiCharset {
+-QString defaultCharset();
++muse::String defaultCharset();
+ }
+ namespace Quantize {
+ MidiOperations::QuantValue defaultQuantValueFromPreferences();
+@@ -167,7 +170,7 @@ struct Opers
+     // data that cannot be changed by the user
+     TrackOp<int> channel = TrackOp<int>(int());
+     TrackOp<std::string> staffName = TrackOp<std::string>(std::string());         // will be converted to unicode later
+-    TrackOp<QString> midiInstrName = TrackOp<QString>(QString());
++    TrackOp<muse::String> midiInstrName = TrackOp<muse::String>(muse::String());
+     TrackOp<std::vector<const engraving::InstrumentTemplate*> > msInstrList
+         = TrackOp<std::vector<const engraving::InstrumentTemplate*> >(
+               std::vector<const engraving::InstrumentTemplate*>());
+@@ -220,22 +223,22 @@ struct HumanBeatData
+ struct FileData
+ {
+     MidiFile midiFile;
+-    QList<MTrack> tracks;
++    std::vector<MTrack> tracks;
+     int processingsOfOpenedFile = 0;
+-    qint64 fileModificationTime = 0;
++    int64_t fileModificationTime = 0;
+     bool hasTempoText = false;
+-    QByteArray HHeaderData;
+-    QByteArray VHeaderData;
++    muse::ByteArray HHeaderData;
++    muse::ByteArray VHeaderData;
+     int trackCount = 0;
+     Opers trackOpers;
+-    QString charset = MidiCharset::defaultCharset();
++    muse::String charset = MidiCharset::defaultCharset();
+     // after the user apply MIDI import operations
+     // this value should be set to false
+     // tracks of <tick, lyric fragment> from karaoke files
+-    // QList of lyric tracks - there can be multiple lyric tracks,
++    // list of lyric tracks - there can be multiple lyric tracks,
+     // lyric track count != MIDI track count in general
+-    QList<std::multimap<ReducedFraction, std::string> > lyricTracks;
+-    std::multimap<ReducedFraction, QString> chordNames;
++    std::vector<std::multimap<ReducedFraction, std::string> > lyricTracks;
++    std::multimap<ReducedFraction, muse::String> chordNames;
+     HumanBeatData humanBeatData;
+ };
+ 
+@@ -245,24 +248,24 @@ public:
+     FileData* data();
+     const FileData* data() const;
+ 
+-    void addNewMidiFile(const QString& fileName);
++    void addNewMidiFile(const muse::String& fileName);
+     int currentTrack() const;
+-    void setMidiFileData(const QString& fileName, const MidiFile& midiFile);
+-    void excludeMidiFile(const QString& fileName);
+-    bool hasMidiFile(const QString& fileName);
+-    const MidiFile* midiFile(const QString& fileName);
+-    QStringList allMidiFiles() const;
+-    void setOperationsFile(const QString& fileName);
++    void setMidiFileData(const muse::String& fileName, const MidiFile& midiFile);
++    void excludeMidiFile(const muse::String& fileName);
++    bool hasMidiFile(const muse::String& fileName);
++    const MidiFile* midiFile(const muse::String& fileName);
++    muse::StringList allMidiFiles() const;
++    void setOperationsFile(const muse::String& fileName);
+ 
+ private:
+     friend class CurrentTrackSetter;
+     friend class CurrentMidiFileSetter;
+ 
+-    QString _currentMidiFile;
+-    QString _midiOperationsFile;
++    muse::String _currentMidiFile;
++    muse::String _midiOperationsFile;
+     int _currentTrack = -1;
+ 
+-    std::map<QString, FileData> _data;      // <file name, tracks data>
++    std::map<muse::String, FileData> _data;      // <file name, tracks data>
+ };
+ 
+ // scoped setter of current track
+@@ -295,7 +298,7 @@ private:
+ class CurrentMidiFileSetter
+ {
+ public:
+-    CurrentMidiFileSetter(Data& opers, const QString& fileName)
++    CurrentMidiFileSetter(Data& opers, const muse::String& fileName)
+         : _opers(opers)
+     {
+         _oldValue = _opers._currentMidiFile;
+@@ -309,7 +312,7 @@ public:
+ 
+ private:
+     Data& _opers;
+-    QString _oldValue;
++    muse::String _oldValue;
+     // disallow heap allocation - for stack-only usage
+     void* operator new(size_t);                 // standard new
+     void* operator new(size_t, void*);          // placement new
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_quant.cpp b/src/importexport/midi/internal/midiimport/importmidi_quant.cpp
+index d7958c1..c9db4b2 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_quant.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_quant.cpp
+@@ -21,6 +21,9 @@
+  */
+ #include "importmidi_quant.h"
+ 
++#include <algorithm>
++#include <cstdlib>
++
+ #include <set>
+ #include <deque>
+ 
+@@ -411,8 +414,9 @@ bool isHumanPerformance(
+     std::set<ReducedFraction> usedOnTimes;
+ 
+     for (const auto& chord: chords) {
+-        const auto quant = qMin(basicQuant,
+-                                quantForLen(MChord::maxNoteLen(chord), basicQuant));
++        // qMin(a, b) gives b when the two are equal; std::min(b, a) does the same
++        const auto quant = std::min(quantForLen(MChord::maxNoteLen(chord), basicQuant),
++                                    basicQuant);
+         const auto onTime = quantizeValue(chord.first, quant);
+         int barIndex, beat, tick;
+         sigmap->tickValues(onTime.ticks(), &barIndex, &beat, &tick);
+@@ -1024,7 +1028,7 @@ void findQuants(
+                 maxQuant *= 2;
+             }
+             d.quantForLen = quantForLen(
+-                qMin(MChord::minNoteLen(*chordIt), rangeEnd - rangeStart), maxQuant);
++                std::min(rangeEnd - rangeStart, MChord::minNoteLen(*chordIt)), maxQuant);   // qMin(a, b) as std::min(b, a)
+         }
+ 
+         Q_ASSERT_X(d.quant <= rangeEnd - rangeStart,
+@@ -1105,7 +1109,7 @@ void applyDynamicProgramming(std::vector<QuantData>& quantData)
+             QuantPos& p = d.positions[pos];
+ 
+             const auto timePenalty = (d.chord->first - p.time).absValue().toDouble();
+-            const double levelDiff = qAbs(d.metricalLevelForLen - p.metricalLevel);
++            const double levelDiff = std::abs(d.metricalLevelForLen - p.metricalLevel);
+ 
+             if (isHuman) {
+                 if (p.metricalLevel <= d.metricalLevelForLen) {
+@@ -1406,7 +1410,7 @@ void quantizeOnTimes(
+ void moveOffTimes(
+     const ReducedFraction& oldOnTime,
+     const ReducedFraction& newOnTime,
+-    QList<MidiNote>& notes)
++    std::vector<MidiNote>& notes)
+ {
+     for (auto& note: notes) {
+         if (newOnTime >= note.offTime) {
+@@ -1439,7 +1443,7 @@ findQuantizedChords(
+         }
+         if (found != quantizedChords.end()) {
+             MidiChord& fc = found->second;
+-            fc.notes.append(chord.notes);           // merge chords with equal on times
++            fc.notes.insert(fc.notes.end(), chord.notes.begin(), chord.notes.end());           // merge chords with equal on times
+             moveOffTimes(i.chord->first, i.onTime, fc.notes);
+             if (chord.isInTuplet) {
+                 if (!fc.isInTuplet) {
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_simplify.cpp b/src/importexport/midi/internal/midiimport/importmidi_simplify.cpp
+index 5c325ee..0bae9c0 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_simplify.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_simplify.cpp
+@@ -20,6 +20,8 @@
+  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  */
+ #include "importmidi_simplify.h"
++
++#include <algorithm>
+ #include "importmidi_chord.h"
+ #include "importmidi_inner.h"
+ #include "importmidi_meter.h"
+@@ -37,7 +39,7 @@ using namespace mu::engraving;
+ 
+ namespace mu::iex::midi {
+ namespace Simplify {
+-bool hasComplexBeamedDurations(const QList<std::pair<ReducedFraction, TDuration> >& list)
++bool hasComplexBeamedDurations(const std::vector<std::pair<ReducedFraction, TDuration> >& list)
+ {
+     for (const auto& d: list) {
+         if (d.second == DurationType::V_16TH
+@@ -176,7 +178,8 @@ void shortenDrumNote(
+                                           // set note off time to be inside that tuplet
+         const auto& tuplet = it->second.tuplet->second;
+         const auto len = tuplet.len / tuplet.tupletNumber;
+-        const auto newOffTime = qMin(it->first + len, tuplet.onTime + tuplet.len);
++        // qMin(a, b) gives b when the two are equal; std::min(b, a) does the same
++        const auto newOffTime = std::min(tuplet.onTime + tuplet.len, it->first + len);
+         if (note.offTime > newOffTime) {
+             note.offTime = newOffTime;
+             note.isInTuplet = true;
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_swing.cpp b/src/importexport/midi/internal/midiimport/importmidi_swing.cpp
+index c7a2e7b..1b95b7a 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_swing.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_swing.cpp
+@@ -214,15 +214,15 @@ bool SwingDetector::areAllNonTuplets() const
+ 
+ // ---------------------------------------------------------------
+ 
+-QString swingCaption(MidiOperations::Swing swingType)
++muse::String swingCaption(MidiOperations::Swing swingType)
+ {
+-    QString caption;
++    muse::String caption;
+     switch (swingType) {
+     case MidiOperations::Swing::SWING:
+-        caption = "Swing";
++        caption = u"Swing";
+         break;
+     case MidiOperations::Swing::SHUFFLE:
+-        caption = "Shuffle";
++        caption = u"Shuffle";
+         break;
+     case MidiOperations::Swing::NONE:
+         break;
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_tempo.cpp b/src/importexport/midi/internal/midiimport/importmidi_tempo.cpp
+index 8570de9..4ccf450 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_tempo.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_tempo.cpp
+@@ -21,6 +21,8 @@
+  */
+ #include "importmidi_tempo.h"
+ 
++#include <cmath>
++
+ #include "importmidi_inner.h"
+ #include "importmidi_beat.h"
+ #include "engraving/dom/masterscore.h"
+@@ -81,7 +83,7 @@ static void setTempoToScore(Score* score, int tick, double beatsPerSecond, const
+ 
+     auto* data = midiImportOperations.data();
+     if (data->trackOpers.showTempoText.value()) {
+-        const double tempoInBpm = roundTempo ? qRound(beatsPerSecond * 60.0) : (beatsPerSecond * 60.0);
++        const double tempoInBpm = roundTempo ? std::lround(beatsPerSecond * 60.0) : (beatsPerSecond * 60.0);
+ 
+         Measure* measure = score->tick2measure(Fraction::fromTicks(tick));
+         if (!measure) {
+@@ -102,7 +104,7 @@ static void setTempoToScore(Score* score, int tick, double beatsPerSecond, const
+ 
+ static inline double roundToBpm(double beatsPerSecond)
+ {
+-    return qRound(beatsPerSecond * 60.0) / 60.0;
++    return std::lround(beatsPerSecond * 60.0) / 60.0;
+ }
+ 
+ static void applyAllTempoEvents(const std::multimap<int, MTrack>& tracks, Score* score, const bool roundTempo)
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_tuplet.cpp b/src/importexport/midi/internal/midiimport/importmidi_tuplet.cpp
+index 3583b2a..96160f3 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_tuplet.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_tuplet.cpp
+@@ -21,6 +21,8 @@
+  */
+ #include "importmidi_tuplet.h"
+ 
++#include <cmath>
++
+ #include <set>
+ 
+ #include "importmidi_tuplet_detect.h"
+@@ -76,7 +78,7 @@ TupletInfo& tupletFromId(int id, std::vector<TupletInfo>& tuplets)
+ 
+ bool hasNonTrivialChord(
+     const ReducedFraction& chordOnTime,
+-    const QList<MidiNote>& notes,
++    const std::vector<MidiNote>& notes,
+     const ReducedFraction& tupletOnTime,
+     const ReducedFraction& tupletLen)
+ {
+@@ -218,7 +220,7 @@ int averagePitch(const std::map<ReducedFraction,
+         }
+     }
+ 
+-    return qRound(sumPitch * 1.0 / noteCounter);
++    return int(std::lround(sumPitch * 1.0 / noteCounter));
+ }
+ 
+ void sortNotesByPitch(const std::multimap<ReducedFraction, MidiChord>::iterator& startBarChordIt,
+@@ -414,7 +416,7 @@ void splitTupletChord(const std::vector<TupletInfo>::iterator& lastMatch,
+     prevChord.notes.erase(prevChord.notes.begin());
+     chordEvent = chords.insert({ onTime, newChord });
+ 
+-    Q_ASSERT_X(!prevChord.notes.isEmpty(),
++    Q_ASSERT_X(!prevChord.notes.empty(),
+                "MidiTuplet::splitTupletChord",
+                "Tuplets were not filtered correctly: same notes in different tuplets");
+ }
+@@ -508,7 +510,7 @@ void minimizeOffTimeError(
+                 newTupletChord.notes.push_back(notes[i]);
+             }
+ 
+-            QList<MidiNote> newNotes;
++            std::vector<MidiNote> newNotes;
+             for (int i: removedIndexes) {
+                 newNotes.push_back(notes[i]);
+             }
+@@ -890,11 +892,11 @@ void addTupletEvents(std::multimap<ReducedFraction, TupletData>& tupletEvents,
+                 MidiChord& midiChord = tiedTuplet.chord->second;
+ 
+ #ifdef QT_DEBUG
+-                QString message = "Tied tuplet and tied chord have different voices, "
++                muse::String message = "Tied tuplet and tied chord have different voices, "
+                                   "tuplet voice = ";
+-                message += QString::number(tiedTuplet.voice) + ", chord voice = ";
+-                message += QString::number(midiChord.voice) + ", bar number (from 1) = ";
+-                message += QString::number(midiChord.barIndex + 1);
++                message += muse::String::number(tiedTuplet.voice) + ", chord voice = ";
++                message += muse::String::number(midiChord.voice) + ", bar number (from 1) = ";
++                message += muse::String::number(midiChord.barIndex + 1);
+                 Q_ASSERT_X(tiedTuplet.voice == midiChord.voice,
+                            "MidiTuplet::addTupletEvents", message.toLatin1().data());
+ #endif
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_tuplet.h b/src/importexport/midi/internal/midiimport/importmidi_tuplet.h
+index 89447b5..d2e4d33 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_tuplet.h
++++ b/src/importexport/midi/internal/midiimport/importmidi_tuplet.h
+@@ -62,7 +62,7 @@ const TupletLimits& tupletLimits(int tupletNumber);
+ void removeEmptyTuplets(MTrack& track);
+ 
+ bool hasNonTrivialChord(
+-    const ReducedFraction& chordOnTime, const QList<MidiNote>& notes, const ReducedFraction& tupletOnTime,
++    const ReducedFraction& chordOnTime, const std::vector<MidiNote>& notes, const ReducedFraction& tupletOnTime,
+     const ReducedFraction& tupletLen);
+ 
+ bool isTupletUseless(
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_tuplet_detect.cpp b/src/importexport/midi/internal/midiimport/importmidi_tuplet_detect.cpp
+index 103f888..2c1fb05 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_tuplet_detect.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_tuplet_detect.cpp
+@@ -20,6 +20,8 @@
+  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  */
+ #include "importmidi_tuplet_detect.h"
++
++#include <algorithm>
+ #include "importmidi_tuplet.h"
+ #include "importmidi_meter.h"
+ #include "importmidi_chord.h"
+@@ -376,7 +378,7 @@ std::vector<TupletInfo> detectTuplets(
+             const auto endDivTime = startBarTick + divLen * (i + 1);
+             // check which chords can be inside tuplet period
+             // [startDivTime - tol, endDivTime]
+-            const auto startDivTimeWithTol = qMax(startBarTick, startDivTime - tol);
++            const auto startDivTimeWithTol = std::max(startBarTick, startDivTime - tol);
+             auto startDivChordIt = MChord::findFirstChordInRange(startDivTimeWithTol, endDivTime,
+                                                                  startBarChordIt, endBarChordIt);
+             if (startDivChordIt == endBarChordIt) {
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_tuplet_filter.cpp b/src/importexport/midi/internal/midiimport/importmidi_tuplet_filter.cpp
+index 55f36d2..93e6216 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_tuplet_filter.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_tuplet_filter.cpp
+@@ -20,6 +20,8 @@
+  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  */
+ #include "importmidi_tuplet_filter.h"
++
++#include <algorithm>
+ #include "importmidi_tuplet.h"
+ #include "importmidi_tuplet_voice.h"
+ #include "importmidi_chord.h"
+@@ -72,7 +74,7 @@ private:
+         if (val1 == val2) {
+             return 0;
+         }
+-        return (val1 - val2) / qMax(val1, val2);
++        return (val1 - val2) / std::max(val1, val2);
+     }
+ 
+     double tupletAverageError;
+@@ -416,7 +418,7 @@ bool canUseIndex(
+     }
+     // check tuplets for resulting voice count
+     const int voice = findAvailableVoice(indexToCheck, tupletIntervals, voiceIntervals);
+-    const int voiceCount = qMax((int)voiceIntervals.size(), voice + 1);       // index + 1 = count
++    const int voiceCount = std::max((int)voiceIntervals.size(), voice + 1);       // index + 1 = count
+     if (voiceCount > 1 && (int)tuplet.chords.size()
+         < tupletLimits(tuplet.tupletNumber).minNoteCountAddVoice) {
+         return false;
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_tuplet_voice.cpp b/src/importexport/midi/internal/midiimport/importmidi_tuplet_voice.cpp
+index e768e84..3ef79ff 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_tuplet_voice.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_tuplet_voice.cpp
+@@ -20,6 +20,9 @@
+  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  */
+ #include "importmidi_tuplet_voice.h"
++
++#include <cmath>
++#include <cstdlib>
+ #include "importmidi_tuplet.h"
+ #include "importmidi_chord.h"
+ #include "importmidi_quant.h"
+@@ -134,7 +137,7 @@ void setTupletVoices(
+ }
+ 
+ int findPitchDist(
+-    const QList<MidiNote>& notes,
++    const std::vector<MidiNote>& notes,
+     const std::vector<TupletInfo>& tuplets,
+     int voice)
+ {
+@@ -154,7 +157,7 @@ int findPitchDist(
+             tupletPitch += MChord::chordAveragePitch(c.notes);
+             ++counter;
+         }
+-        tupletPitch = qRound(tupletPitch * 1.0 / counter);
++        tupletPitch = int(std::lround(tupletPitch * 1.0 / counter));
+         break;
+     }
+ 
+@@ -163,7 +166,7 @@ int findPitchDist(
+     }
+ 
+     const int chordPitch = MChord::chordAveragePitch(notes);
+-    pitchDist = qAbs(chordPitch - tupletPitch);
++    pitchDist = std::abs(chordPitch - tupletPitch);
+ 
+     return pitchDist;
+ }
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_voice.cpp b/src/importexport/midi/internal/midiimport/importmidi_voice.cpp
+index 1e60b92..3b875f3 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_voice.cpp
++++ b/src/importexport/midi/internal/midiimport/importmidi_voice.cpp
+@@ -21,7 +21,11 @@
+  */
+ #include "importmidi_voice.h"
+ 
+-#include <QSet>
++#include <cmath>
++#include <cstdlib>
++#include <set>
++
++#include "global/containers.h"
+ 
+ #include "importmidi_tuplet.h"
+ #include "importmidi_inner.h"
+@@ -69,7 +73,7 @@ int voiceLimit()
+ #ifdef QT_DEBUG
+ 
+ bool areNotesSortedByOffTimeInAscOrder(
+-    const QList<MidiNote>& notes,
++    const std::vector<MidiNote>& notes,
+     const std::vector<int>& groupOfIndexes)
+ {
+     for (size_t i = 0; i != groupOfIndexes.size() - 1; ++i) {
+@@ -80,7 +84,7 @@ bool areNotesSortedByOffTimeInAscOrder(
+     return true;
+ }
+ 
+-bool areNotesSortedByOffTimeInAscOrder(const QList<MidiNote>& notes)
++bool areNotesSortedByOffTimeInAscOrder(const std::vector<MidiNote>& notes)
+ {
+     for (int i = 0; i != (int)notes.size() - 1; ++i) {
+         if (notes[i].offTime > notes[i + 1].offTime) {
+@@ -124,7 +128,7 @@ bool areVoicesSame(const std::multimap<ReducedFraction, MidiChord>& chords)
+ 
+ #endif
+ 
+-bool allNotesHaveEqualLength(const QList<MidiNote>& notes)
++bool allNotesHaveEqualLength(const std::vector<MidiNote>& notes)
+ {
+     const auto& offTime = notes[0].offTime;
+     for (int i = 1; i != notes.size(); ++i) {
+@@ -137,7 +141,7 @@ bool allNotesHaveEqualLength(const QList<MidiNote>& notes)
+ 
+ int findDurationCountInGroup(
+     const ReducedFraction& chordOnTime,
+-    const QList<MidiNote>& notes,
++    const std::vector<MidiNote>& notes,
+     int voice,
+     const std::vector<int>& groupOfIndexes,
+     const TimeSigMap* sigmap,
+@@ -202,7 +206,7 @@ int findDurationCountInGroup(
+ // count of resulting durations in music notation
+ 
+ int findDurationCount(
+-    const QList<MidiNote>& notes,
++    const std::vector<MidiNote>& notes,
+     int voice,
+     int splitPoint,
+     const ReducedFraction& chordOnTime,
+@@ -237,7 +241,7 @@ int findOptimalSplitPoint(
+     const auto& notes = chordIt->second.notes;
+ 
+ #ifdef QT_DEBUG
+-    Q_ASSERT_X(!notes.isEmpty(),
++    Q_ASSERT_X(!notes.empty(),
+                "MidiVoice::findOptimalSplitPoint", "Notes are empty");
+     Q_ASSERT_X(areNotesSortedByOffTimeInAscOrder(notes),
+                "MidiVoice::findOptimalSplitPoint",
+@@ -462,7 +466,7 @@ int findPrevPitchDist(
+     while (it != chords.begin()) {
+         --it;
+         if (it->second.voice == voice) {
+-            return qAbs(MChord::chordAveragePitch(it->second.notes) - averagePitch);
++            return std::abs(MChord::chordAveragePitch(it->second.notes) - averagePitch);
+         }
+     }
+     return MAX_PITCH_DIST;
+@@ -477,7 +481,7 @@ int findNextPitchDist(
+     auto it = (chordIt == chords.end()) ? chordIt : std::next(chordIt);
+     while (it != chords.end()) {
+         if (it->second.voice == voice) {
+-            return qAbs(MChord::chordAveragePitch(it->second.notes) - averagePitch);
++            return std::abs(MChord::chordAveragePitch(it->second.notes) - averagePitch);
+         }
+         ++it;
+     }
+@@ -505,24 +509,24 @@ int findMinPitchDist(
+     return pitchDist;
+ }
+ 
+-int findAverageLowPitch(const QList<MidiNote>& notes, int splitPoint)
++int findAverageLowPitch(const std::vector<MidiNote>& notes, int splitPoint)
+ {
+     int averageLowPitch = 0;
+     for (int j = 0; j != splitPoint; ++j) {
+         averageLowPitch += notes[j].pitch;
+     }
+-    averageLowPitch = qRound(averageLowPitch * 1.0 / splitPoint);
++    averageLowPitch = int(std::lround(averageLowPitch * 1.0 / splitPoint));
+ 
+     return averageLowPitch;
+ }
+ 
+-int findAverageHighPitch(const QList<MidiNote>& notes, int splitPoint)
++int findAverageHighPitch(const std::vector<MidiNote>& notes, int splitPoint)
+ {
+     int averageHighPitch = 0;
+     for (int j = splitPoint; j != notes.size(); ++j) {
+         averageHighPitch += notes[j].pitch;
+     }
+-    averageHighPitch = qRound(averageHighPitch * 1.0 / (notes.size() - splitPoint));
++    averageHighPitch = int(std::lround(averageHighPitch * 1.0 / (int(notes.size()) - splitPoint)));
+ 
+     return averageHighPitch;
+ }
+@@ -605,7 +609,7 @@ bool canSplitTuplet(
+     const std::multimap<ReducedFraction, MidiTuplet::TupletData>::iterator& tuplet,
+     int newVoice,
+     const ReducedFraction& chordOnTime,
+-    const QList<MidiNote>& notes,
++    const std::vector<MidiNote>& notes,
+     const std::multimap<ReducedFraction,
+                         std::multimap<ReducedFraction, MidiTuplet::TupletData>::iterator>& insertedTuplets,
+     const std::multimap<ReducedFraction, MidiChord>& chords,
+@@ -638,7 +642,7 @@ void splitTuplet(
+     std::multimap<ReducedFraction, MidiTuplet::TupletData>::iterator& tuplet,
+     int newVoice,
+     const ReducedFraction& chordOnTime,
+-    const QList<MidiNote>& notes,
++    const std::vector<MidiNote>& notes,
+     bool& isInTuplet,
+     std::multimap<ReducedFraction,
+                   std::multimap<ReducedFraction, MidiTuplet::TupletData>::iterator>& insertedTuplets,
+@@ -787,7 +791,7 @@ int findMaxOccupiedVoiceInBar(
+ 
+ bool splitChordToVoice(
+     std::multimap<ReducedFraction, MidiChord>::iterator& chordIt,
+-    const QSet<int>& notesToMove,
++    const std::set<int>& notesToMove,
+     int newVoice,
+     std::multimap<ReducedFraction, MidiChord>& chords,
+     std::multimap<ReducedFraction, MidiTuplet::TupletData>& tuplets,
+@@ -796,7 +800,7 @@ bool splitChordToVoice(
+     const ReducedFraction& maxChordLength,
+     bool allowParallelTuplets)
+ {
+-    if (notesToMove.isEmpty()) {
++    if (notesToMove.empty()) {
+         return false;
+     }
+ 
+@@ -826,13 +830,13 @@ bool splitChordToVoice(
+         MidiChord newChord(chord);
+         newChord.notes.clear();
+         newChord.voice = newVoice;
+-        QList<MidiNote> updatedOldNotes;
++        std::vector<MidiNote> updatedOldNotes;
+ 
+         for (int i = 0; i != notes.size(); ++i) {
+-            if (notesToMove.contains(i)) {
+-                newChord.notes.append(notes[i]);
++            if (muse::contains(notesToMove, i)) {
++                newChord.notes.push_back(notes[i]);
+             } else {
+-                updatedOldNotes.append(notes[i]);
++                updatedOldNotes.push_back(notes[i]);
+             }
+         }
+ 
+@@ -845,9 +849,9 @@ bool splitChordToVoice(
+                                                 chords, tuplets, maxChordLength,
+                                                 allowParallelTuplets);
+         if (success) {
+-            Q_ASSERT_X(!notes.isEmpty(),
++            Q_ASSERT_X(!notes.empty(),
+                        "MidiVoice::splitChordToVoice", "Old chord notes are empty");
+-            Q_ASSERT_X(!newChord.notes.isEmpty(),
++            Q_ASSERT_X(!newChord.notes.empty(),
+                        "MidiVoice::splitChordToVoice", "New chord notes are empty");
+ 
+             chordIt = chords.insert({ onTime, newChord });
+@@ -865,11 +869,11 @@ bool splitChordToVoice(
+     return splitDone;
+ }
+ 
+-QSet<int> findNotesToMove(const QList<MidiNote>& notes,
++std::set<int> findNotesToMove(const std::vector<MidiNote>& notes,
+                           int splitPoint,
+                           MovedVoiceGroup splitGroup)
+ {
+-    QSet<int> notesToMove;
++    std::set<int> notesToMove;
+     if (splitPoint == 0 || splitPoint == notes.size()) {
+         // don't split chord, just move it to another voice
+         for (int i = 0; i != notes.size(); ++i) {
+@@ -935,7 +939,7 @@ bool doVoiceSeparation(
+         const VoiceSplit bestSplit = findBestSplit(it, chords, possibleSplits, splitPoint);
+         changed = true;
+ 
+-        const QSet<int> notesToMove = findNotesToMove(notes, splitPoint, bestSplit.group);
++        const std::set<int> notesToMove = findNotesToMove(notes, splitPoint, bestSplit.group);
+         const bool splitDone = splitChordToVoice(
+             it, notesToMove, bestSplit.voice, chords, tuplets,
+             insertedTuplets, maxChordLength);
+@@ -979,7 +983,7 @@ int averagePitchOfChords(
+         }
+     }
+ 
+-    return qRound(sumPitch * 1.0 / noteCounter);
++    return int(std::lround(sumPitch * 1.0 / noteCounter));
+ }
+ 
+ void sortVoicesByPitch(const std::map<int, std::vector<
+diff --git a/src/importexport/midi/internal/midiimport/importmidi_voice.h b/src/importexport/midi/internal/midiimport/importmidi_voice.h
+index ac0d463..80683f8 100644
+--- a/src/importexport/midi/internal/midiimport/importmidi_voice.h
++++ b/src/importexport/midi/internal/midiimport/importmidi_voice.h
+@@ -43,7 +43,7 @@ size_t toIntVoiceCount(MidiOperations::VoiceCount value);
+ int voiceLimit();
+ bool separateVoices(std::multimap<int, MTrack>& tracks, const engraving::TimeSigMap* sigmap);
+ 
+-bool splitChordToVoice(std::multimap<ReducedFraction, MidiChord>::iterator& chordIt, const QSet<int>& notesToMove, int newVoice,
++bool splitChordToVoice(std::multimap<ReducedFraction, MidiChord>::iterator& chordIt, const std::set<int>& notesToMove, int newVoice,
+                        std::multimap<ReducedFraction, MidiChord>& chords, std::multimap<ReducedFraction, MidiTuplet::TupletData>& tuplets,
+                        std::multimap<ReducedFraction, std::multimap<ReducedFraction, MidiTuplet::TupletData>::iterator>& insertedTuplets,
+                        const ReducedFraction& maxChordLength, bool allowParallelTuplets = false);
+diff --git a/src/importexport/midi/internal/midishared/midifile.cpp b/src/importexport/midi/internal/midishared/midifile.cpp
+index 3053db9..a879ec5 100644
+--- a/src/importexport/midi/internal/midishared/midifile.cpp
++++ b/src/importexport/midi/internal/midishared/midifile.cpp
+@@ -22,7 +22,9 @@
+ 
+ #include "midifile.h"
+ 
++#include <algorithm>
+ #include <cmath>
++#include <cstring>
+ 
+ #include "containers.h"
+ 
+@@ -200,6 +202,7 @@ bool MidiFile::read(QIODevice* in)
+     fp = in;
+     _tracks.clear();
+     curPos    = 0;
++    m_readError.clear();
+ 
+     // === Read header_chunk = "MThd" + <header_length> + <format> + <n> + <division>
+     //
+@@ -228,12 +231,17 @@ bool MidiFile::read(QIODevice* in)
+ 
+     read(tmp, 4);
+     int len = readLong();
++    if (!m_readError.empty()) {
++        return false;
++    }
+     if (memcmp(tmp, "MThd", 4) || len < 6) {
+-        throw(std::string("bad midifile: MThd expected"));
++        setReadError(std::string("bad midifile: MThd expected"));
++        return false;
+     }
+ 
+     if (len > 6) {
+-        throw(std::string("unsupported MIDI header data size: ") + std::to_string(len) + " instead of 6");
++        setReadError(std::string("unsupported MIDI header data size: ") + std::to_string(len) + " instead of 6");
++        return false;
+     }
+ 
+     _format     = readShort();
+@@ -286,7 +294,8 @@ bool MidiFile::read(QIODevice* in)
+         }
+         break;
+     default:
+-        throw(std::string("midi file format ") + std::to_string(_format) + " not implemented");
++        setReadError(std::string("midi file format ") + std::to_string(_format) + " not implemented");
++        return false;
+ 
+         // Prevent "unreachable code" warning
+         // return false;
+@@ -303,8 +312,12 @@ bool MidiFile::readTrack()
+ {
+     char tmp[4];
+     read(tmp, 4);
++    if (!m_readError.empty()) {
++        return true;
++    }
+     if (memcmp(tmp, "MTrk", 4)) {
+-        throw(std::string("bad midifile: MTrk expected"));
++        setReadError(std::string("bad midifile: MTrk expected"));
++        return true;
+     }
+     int len       = readLong();         // len
+     qint64 endPos = curPos + len;
+@@ -322,6 +335,9 @@ bool MidiFile::readTrack()
+         if (!readEvent(&event)) {
+             return true;
+         }
++        if (!m_readError.empty()) {
++            return true;
++        }
+ 
+         // check for end of track:
+         if ((event.type() == ME_META) && (event.metaType() == META_EOT)) {
+@@ -349,7 +365,17 @@ void MidiFile::read(void* p, qint64 len)
+     curPos += len;
+     qint64 rv = static_cast<qint64>(fp->read(static_cast<uint8_t*>(p), len));
+     if (rv != len) {
+-        throw(std::string("bad midifile: unexpected EOF"));
++        // what was not read reads as zeros, and the read stops at the end of the event (readTrack)
++        const qint64 done = std::max<qint64>(rv, 0);
++        memset(static_cast<uint8_t*>(p) + done, 0, static_cast<size_t>(len - done));
++        setReadError(std::string("bad midifile: unexpected EOF"));
++    }
++}
++
++void MidiFile::setReadError(const std::string& error)
++{
++    if (m_readError.empty()) {
++        m_readError = error;
+     }
+ }
+ 
+diff --git a/src/importexport/midi/internal/midishared/midifile.h b/src/importexport/midi/internal/midishared/midifile.h
+index da70ac6..6eccd50 100644
+--- a/src/importexport/midi/internal/midishared/midifile.h
++++ b/src/importexport/midi/internal/midishared/midifile.h
+@@ -23,6 +23,7 @@
+ 
+ #include <vector>
+ #include <cstdint>
++#include <string>
+ 
+ #include "global/io/iodevice.h"
+ 
+@@ -76,6 +77,10 @@ class MidiFile
+     int sstatus;                 ///< running status (not reset after meta or sysex events)
+     int click;                   ///< current tick position in file
+     qint64 curPos;               ///< current file byte position
++    // Light version: the first read error, which the desktop throws (the engine has no C++ exceptions)
++    std::string m_readError;
++
++    void setReadError(const std::string& error);
+ 
+     void writeEvent(const MidiEvent& event);
+ 
+@@ -102,6 +107,8 @@ protected:
+ public:
+     MidiFile();
+     bool read(QIODevice*);
++    //! Light version: the error read() stopped at, the text the desktop throws; empty when the file was read
++    const std::string& readError() const { return m_readError; }
+     bool write(QIODevice*);
+ 
+     std::vector<MidiTrack>& tracks() { return _tracks; }
+diff --git a/src/importexport/midi/internal/notationmidireader.cpp b/src/importexport/midi/internal/notationmidireader.cpp
+index e5a9201..45cc3a3 100644
+--- a/src/importexport/midi/internal/notationmidireader.cpp
++++ b/src/importexport/midi/internal/notationmidireader.cpp
+@@ -28,11 +28,11 @@ using namespace mu::iex::midi;
+ using namespace mu::engraving;
+ 
+ namespace mu::iex::midi {
+-extern Err importMidi(MasterScore*, const QString& name);
++extern Err importMidi(MasterScore*, const muse::String& name);
+ }
+ 
+ muse::Ret NotationMidiReader::read(MasterScore* score, const muse::io::path_t& path, const Options&)
+ {
+-    Err err = importMidi(score, path.toQString());
++    Err err = importMidi(score, path.toString());
+     return make_ret(err, path);
+ }

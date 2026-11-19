@@ -1,11 +1,12 @@
-// Opens the files of MuseScore's importer tests and compares each with the .mscx its test expects (items L4, L4f).
-//   node tools/leve/check-imports.mjs [musicxml|guitarpro|mei|tabledit ...] [--test-options] [--out <dir>] [--direct]
+// Opens the files of MuseScore's importer tests and compares each with the .mscx its test expects (items L4, L4f, L4a).
+//   node tools/leve/check-imports.mjs [musicxml|guitarpro|mei|tabledit|midi ...] [--test-options] [--out <dir>] [--direct]
 // For each source with a reference: the engine imports it as the app does (leve_open), saves a .mscz and opens it
 // again (as compare-musicxml.mjs --imports; --direct skips the save), and exports MusicXML; it opens the reference
 // and exports MusicXML; the two are compared line by line (compare-musicxml.mjs). The tests import with their own
 // settings, so a difference is not by itself a fault of the engine (docs/LEVE-REGISTRO.md, L4f, has the causes).
 // --test-options undoes what the tests set differently from the app: MusicXML's "Infer text type" on, and each Guitar
-// Pro reference given gp-style.mss, the style the app's reader loads and the test does not. --out writes both
+// Pro reference given gp-style.mss, the style the app's reader loads and the test does not, and each MIDI file the
+// import operations its test sets (midiTestOperations: simplify durations, voices, staff split...). --out writes both
 // exports of each file that differs (<name>.engine.xml, <name>.ref.xml).
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -28,11 +29,42 @@ export function referencePairs(format) {
       else if (format === 'guitarpro' && /\.(gp|gpx|gp3|gp4|gp5|gtp|ptb)$/i.test(name)) reference = `${path}-ref.mscx`;
       else if (format === 'mei' && /\.mei$/i.test(name)) reference = path.replace(/\.mei$/i, '.mscx');
       else if (format === 'tabledit' && /\.tef$/i.test(name)) reference = path.replace(/\.tef$/i, '.mscx');
+      else if (format === 'midi' && /\.mid$/i.test(name)) reference = path.replace(/\.mid$/i, '-ref.mscx');
       if (reference && existsSync(reference)) pairs.push([path, reference]);
     }
   };
   walk(join(cacheDir, `ms/src/importexport/${format}/tests`));
   return pairs;
+}
+
+/**
+ * The MIDI import operations each of MuseScore's MIDI tests sets (src/importexport/midi/tests/midiimport_tests.cpp),
+ * by the file's name without .mid, in the engine's form (leve_set_midi_test_operations): "name=value" in the order
+ * the test sets them, with "!" for setDefaultValue(value, false). Read from the test's code: its helpers
+ * (dontSimplify, noTempoText...) and the lines each test adds before calling one.
+ */
+export function midiTestOperations() {
+  const source = readFileSync(join(cacheDir, 'ms/src/importexport/midi/tests/midiimport_tests.cpp'), 'utf8');
+  const enums = { Q_4: 0, Q_8: 1, Q_16: 2, Q_32: 3, Q_64: 4, Q_128: 5, Q_256: 6, Q_512: 7, Q_1024: 8, V_1: 0, V_2: 1, V_3: 2, V_4: 3, NONE: 0, SWING: 1, SHUFFLE: 2 };
+  const setsIn = (code, simplify) =>
+    [...code.matchAll(/trackOpers\.(\w+)\.setDefaultValue\(([^,)]+)(?:,\s*(true|false))?\)/g)].map(([, name, value, redefine]) => {
+      const v = value.trim();
+      const number = v === 'true' ? 1 : v === 'false' ? 0 : v === 'simplify' ? (simplify ? 1 : 0) : enums[v.split('::').pop()];
+      if (number === undefined) throw new Error(`midiimport_tests.cpp: unknown value ${v}`);
+      return `${name}=${number}${redefine === 'false' ? '!' : ''}`;
+    });
+  const helpers = {};
+  for (const [, name, body] of source.matchAll(/void (\w+)\(const char\* file(?:, bool simplify = false)?\)\s*\{([\s\S]*?)\n {4}\}/g)) helpers[name] = body;
+  const result = {};
+  for (const [, body] of source.matchAll(/TEST_F\(MidiImportTests, \w+\) \{([\s\S]*?)\n\}/g)) {
+    const call = /\b(dontSimplify|noTempoText|staffSplit|simplification|voiceSeparation|importThenCompareWithRef)\((?:"([^"]+)"|midiFile\.toStdString\(\)\.c_str\(\))(, true)?\)/.exec(body);
+    if (!call) continue;
+    const file = call[2] ?? /midiFile\(u?"([^"]+)"\)/.exec(body)[1];
+    const own = setsIn(body.slice(0, call.index));
+    const helper = call[1] === 'importThenCompareWithRef' ? [] : setsIn(helpers[call[1]], Boolean(call[3]));
+    result[file] = [...own, ...helper].join(',');
+  }
+  return result;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -46,8 +78,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (args.includes('--test-options')) leve.setInferTextType(true);
     return leve;
   };
-  for (const format of formats.length ? formats : ['musicxml', 'guitarpro', 'mei', 'tabledit']) {
+  for (const format of formats.length ? formats : ['musicxml', 'guitarpro', 'mei', 'tabledit', 'midi']) {
     const pairs = referencePairs(format);
+    const midiOperations = format === 'midi' && args.includes('--test-options') ? midiTestOperations() : null;
     const gpStyle = format === 'guitarpro' && args.includes('--test-options')
       ? readFileSync(join(cacheDir, 'res/engraving/styles/gp-style.mss'), 'utf8').match(/<Style>[\s\S]*<\/Style>/)[0]
       : '';
@@ -57,6 +90,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const [source, reference] of pairs) {
       const name = basename(source);
       try {
+        // Each MIDI test sets its own import operations; a file no test imports (the ones with an .xml) gets none.
+        if (midiOperations) leve.call('leve_set_midi_test_operations', null, ['string'], [midiOperations[name.replace(/\.mid$/i, '')] ?? '']);
         leve.open(source);
         if (!args.includes('--direct')) leve.saveAndReopen();
         const mine = leve.musicXml();

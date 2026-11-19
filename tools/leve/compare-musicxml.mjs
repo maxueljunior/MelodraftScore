@@ -9,8 +9,9 @@
 // does the same (the save drops what an import sets without marking it as changed from the style, such as
 // a text's alignment; --direct skips the save):
 //   node tools/leve/compare-musicxml.mjs --imports      # the MusicXML sources kept in tests/fixtures
-// --letter gives imported scores Letter paper, as the desktop app does in the US (--imports always does).
-import { readFileSync, writeFileSync } from 'node:fs';
+//   node tools/leve/compare-musicxml.mjs --midi         # MIDI files, without the save (as the app's -o; midiPairs)
+// --letter gives imported scores Letter paper, as the desktop app does in the US (--imports and --midi always do).
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startEngine } from './engine.mjs';
@@ -33,6 +34,23 @@ export const IMPORT_PAIRS = [
   ['tests/fixtures/search-fixture.musicxml', 'tests/fixtures/search-fixture.roundtrip.musicxml'],
   ['tests/fixtures/rich-fixture.source.musicxml', 'tests/fixtures/rich-fixture.export.musicxml'],
 ].map((pair) => pair.map((file) => resolve(root, file)));
+
+/** MIDI files with the MusicXML the desktop app (4.7.6, its default import options, Letter paper) exported from
+ *  each with `MuseScore4.exe -o <file>.musicxml <file>`, which imports and exports without saving (item L4a): the
+ *  references are tests/fixtures/midi-import/<file>.musicxml, the files MuseScore's MIDI tests (in .cache/leve/ms,
+ *  from tools/leve/setup.sh) and two of tests/fixtures. */
+export function midiPairs() {
+  const folders = [
+    resolve(root, '.cache/leve/ms/src/importexport/midi/tests/midiimport_data'),
+    resolve(root, 'tests/fixtures/open-formats'),
+    resolve(root, 'tests/fixtures/import-options'),
+  ];
+  return readdirSync(resolve(root, 'tests/fixtures/midi-import')).filter((name) => name.endsWith('.musicxml')).map((name) => {
+    const source = name.replace(/\.musicxml$/, '');
+    const folder = folders.find((dir) => existsSync(resolve(dir, source)));
+    return [folder ? resolve(folder, source) : source, resolve(root, 'tests/fixtures/midi-import', name)];
+  });
+}
 
 const NUMBER = /-?\d+(?:\.\d+)?/g;
 /** The date of the export and the platform it ran on are not part of the score. */
@@ -77,17 +95,20 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ? FIXTURE_PAIRS
     : args.includes('--imports')
       ? IMPORT_PAIRS
-      : [args.filter((a) => !a.startsWith('--')).slice(0, 2)];
+      : args.includes('--midi')
+        ? midiPairs()
+        : [args.filter((a) => !a.startsWith('--')).slice(0, 2)];
   if (pairs[0].length < 2) {
-    console.error('usage: node compare-musicxml.mjs <score> <reference.musicxml> | --fixtures | --imports');
+    console.error('usage: node compare-musicxml.mjs <score> <reference.musicxml> | --fixtures | --imports | --midi');
     process.exit(1);
   }
 
-  const leve = await startEngine({ quiet: true, letter: args.includes('--imports') || args.includes('--letter') });
+  const midi = args.includes('--midi');
+  const leve = await startEngine({ quiet: true, letter: args.includes('--imports') || midi || args.includes('--letter') });
   let failed = 0;
   for (const [score, reference] of pairs) {
     leve.open(score);
-    if (!/\.msc[zx]$/i.test(score) && !args.includes('--direct')) leve.saveAndReopen();
+    if (!/\.msc[zx]$/i.test(score) && !args.includes('--direct') && !midi) leve.saveAndReopen();
     const xml = leve.musicXml();
     if (out) writeFileSync(out, xml);
     const r = compareMusicXml(xml, readFileSync(reference, 'utf8'));

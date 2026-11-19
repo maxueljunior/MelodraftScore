@@ -10,6 +10,8 @@ const TRIUMPH = 'tests/fixtures/canvas/triumph.mscz';
 const SECOND = 'tests/fixtures/playback/repeats.mscz';
 const MUSICXML = 'tests/fixtures/search-fixture.musicxml';
 const MUSICXML_PAGES = 4;
+const MIDI = 'tests/fixtures/open-formats/human_tempo.mid';
+const MIDI_PAGES = 1;
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
 // A browser already on the machine, when Playwright's own download is not there (as in tools/leve/render.mjs).
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
@@ -139,14 +141,30 @@ test.describe('light version', () => {
     ]);
 
     // A format MuseScore opens and the engine does not yet: the page says so, by name.
-    const bytes = [...readFileSync('tests/fixtures/open-formats/human_tempo.mid')];
-    await page.evaluate((data) => {
+    await page.evaluate(() => {
       const transfer = new DataTransfer();
-      transfer.items.add(new File([new Uint8Array(data)], 'human_tempo.mid'));
+      transfer.items.add(new File([new Uint8Array([0])], 'score.cap'));
       document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
-    }, bytes);
-    await expect(page.locator('#toast')).toHaveText('Ainda não é possível abrir human_tempo.mid: o Notavia ainda não abre arquivos MIDI.');
+    });
+    await expect(page.locator('#toast')).toHaveText('Ainda não é possível abrir score.cap: o Notavia ainda não abre arquivos Capella.');
     await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES));
+  });
+
+  test('opens a MIDI file with MuseScore\'s importer, which comes in the MIDI part', async ({ page }) => {
+    await withFileInput(page);
+    await start(page);
+    expect(await page.locator('#file').getAttribute('accept')).toContain('.mid');
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Abrir outra…' }).click();
+    await (await chooser).setFiles(MIDI);
+    // The engine's page count for this file (node tools/leve/render.mjs), with the app's import options.
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MIDI_PAGES), { timeout: 60_000 });
+    await expect(page.getByRole('img', { name: `Página 1 de ${MIDI_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    expect(await inkOf(page, 0)).toBeGreaterThan(0.01);
+    // The importer is in the MIDI part (item L4a), with the export, downloaded before the engine needed it.
+    const stats = await engineStats(page);
+    expect(stats.engineParts).toEqual(['midi']);
+    expect(stats.lateParts).toEqual([]);
   });
 
   test('Home keeps the recent scores in the browser, and opens one again with a click', async ({ page }) => {
@@ -867,11 +885,12 @@ test.describe('light version', () => {
     const [open] = await asked();
     expect(open).toMatchObject({ kind: 'open', id: 'notavia-open', startIn: 'documents', excludeAcceptAllOption: true });
     expect(open.types!.map((type) => type.description)).toEqual([
-      'Todos os arquivos suportados', 'Arquivos do MuseScore', 'Arquivos MusicXML', 'Arquivos Guitar Pro', 'Arquivos Power Tab Editor (experimental)',
-      'Arquivos MEI', 'Arquivos TablEdit (experimental)', 'Pastas do MuseScore não comprimidas (experimental)', 'Arquivos de desenvolvimento do MuseScore',
+      'Todos os arquivos suportados', 'Arquivos do MuseScore', 'Arquivos MusicXML', 'Arquivos MIDI', 'Arquivos Guitar Pro',
+      'Arquivos Power Tab Editor (experimental)', 'Arquivos MEI', 'Arquivos TablEdit (experimental)',
+      'Pastas do MuseScore não comprimidas (experimental)', 'Arquivos de desenvolvimento do MuseScore',
     ]);
     expect(open.types![1].accept).toEqual({ 'application/octet-stream': ['.mscz'] });
-    expect(Object.values(open.types![0].accept)[0]).toEqual(expect.arrayContaining(['.mscz', '.mxl', '.gp', '.tef', '.mscx', '.mscs']));
+    expect(Object.values(open.types![0].accept)[0]).toEqual(expect.arrayContaining(['.mscz', '.mxl', '.mid', '.kar', '.gp', '.tef', '.mscx', '.mscs']));
 
     // Save writes into the file opened, without asking where.
     await page.locator('#score').focus();
