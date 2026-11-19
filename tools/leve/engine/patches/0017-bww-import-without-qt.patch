@@ -1,0 +1,1440 @@
+Light version: MuseScore's Bagpipe Music Writer importer without Qt (item L4b2), with the same logic. QString,
+QStringList, QList and QVector become muse::String, muse::StringList and std::vector, QMap std::map (ASCII keys as
+std::string, so the tables stay as they are), and QFile muse::io::File. The patterns matched with
+QRegularExpression are plain code, each anchored to the whole word or line as before; \d and \s are ASCII only, as
+in Qt without Unicode properties. The file is decoded as QTextStream decodes it (with the MIDI import's UTF-8
+decoder, patch 0015) and cut into lines as QTextStream::readLine does; numbers out of the range of an int read as
+0, as QString::toInt reads them. Where the desktop app crashes on a null measure (a tempo and no notes), the engine
+gives up on the file instead.
+
+diff --git a/src/importexport/bww/internal/bww/importbww.cpp b/src/importexport/bww/internal/bww/importbww.cpp
+index 523a8f4..3fede2a 100644
+--- a/src/importexport/bww/internal/bww/importbww.cpp
++++ b/src/importexport/bww/internal/bww/importbww.cpp
+@@ -23,7 +23,11 @@
+ // TODO LVI 2011-10-30: determine how to report import errors.
+ // Currently all output (both debug and error reports) are done using LOGD.
+ 
+-#include <QFile>
++#include <map>
++#include <string>
++#include <vector>
++
++#include "global/io/file.h"
+ 
+ #include "lexer.h"
+ #include "writer.h"
+@@ -55,6 +59,12 @@
+ #include "log.h"
+ 
+ using namespace mu::engraving;
++using muse::String;
++
++namespace mu::iex::midi::MidiCharset {
++//! Light version: the MIDI import's UTF-8 decoder, which decodes as Qt does (patch 0015).
++muse::String fromUtf8AsQt(const char* text, size_t size, bool dropByteOrderMark);
++}
+ 
+ namespace Bww {
+ /**
+@@ -67,7 +77,7 @@ namespace Bww {
+ //   TODO: remove duplicate code
+ //---------------------------------------------------------
+ 
+-static void addText(mu::engraving::VBox*& vbx, mu::engraving::Score* s, QString strTxt, mu::engraving::TextStyleType stl)
++static void addText(mu::engraving::VBox*& vbx, mu::engraving::Score* s, String strTxt, mu::engraving::TextStyleType stl)
+ {
+     if (!strTxt.isEmpty()) {
+         if (vbx == 0) {
+@@ -135,27 +145,28 @@ public:
+     MsScWriter();
+     void beginMeasure(const Bww::MeasureBeginFlags mbf);
+     void endMeasure(const Bww::MeasureEndFlags mef);
+-    void header(const QString title, const QString type, const QString composer, const QString footer, const unsigned int temp);
+-    void note(const QString pitch, const QVector<Bww::BeamType> beamList, const QString type, const int dots, bool tieStart = false,
++    void header(const String title, const String type, const String composer, const String footer, const unsigned int temp);
++    void note(const String pitch, const std::vector<Bww::BeamType> beamList, const String type, const int dots, bool tieStart = false,
+               bool tieStop = false, StartStop triplet = StartStop::ST_NONE, bool grace = false);
+     void setScore(mu::engraving::Score* s) { score = s; }
+     void tsig(const int beats, const int beat);
+     void trailer();
++    bool noMeasureForTempo() const { return tempoWithoutMeasure; }
+ private:
+     void doTriplet(mu::engraving::Chord* cr, StartStop triplet = StartStop::ST_NONE);
+     static const int WHOLE_DUR = 64;                    ///< Whole note duration
+     struct StepAlterOct {                               ///< MusicXML step/alter/oct values
+-        QChar s;
++        char s;
+         int a;
+         int o;
+-        StepAlterOct(QChar step = QChar('C'), int alter = 0, int oct = 1)
++        StepAlterOct(char step = 'C', int alter = 0, int oct = 1)
+             : s(step), a(alter), o(oct) {}
+     };
+     mu::engraving::Score* score;                                       ///< The score
+     int beats;                                          ///< Number of beats
+     int beat;                                           ///< Beat type
+-    QMap<QString, StepAlterOct> stepAlterOctMap;        ///< Map bww pitch to step/alter/oct
+-    QMap<QString, QString> typeMap;                     ///< Map bww note types to MusicXML
++    std::map<std::string, StepAlterOct> stepAlterOctMap; ///< Map bww pitch to step/alter/oct (ASCII)
++    std::map<std::string, std::string> typeMap;         ///< Map bww note types to MusicXML (ASCII)
+     unsigned int measureNumber;                         ///< Current measure number
+     mu::engraving::Fraction tick;                                      ///< Current tick
+     mu::engraving::Measure* currentMeasure;                            ///< Current measure
+@@ -163,7 +174,8 @@ private:
+     mu::engraving::Volta* lastVolta;                                   ///< Current volta
+     unsigned int tempo;                                 ///< Tempo (0 = not specified)
+     unsigned int ending;                                ///< Current ending
+-    QList<mu::engraving::Chord*> currentGraceNotes;
++    std::vector<mu::engraving::Chord*> currentGraceNotes;
++    bool tempoWithoutMeasure = false;                   ///< Light version: a tempo, and no measure to put it in
+ };
+ 
+ /**
+@@ -319,8 +331,8 @@ void MsScWriter::endMeasure(const Bww::MeasureEndFlags mef)
+  Write a single note.
+  */
+ 
+-void MsScWriter::note(const QString pitch, const QVector<Bww::BeamType> beamList,
+-                      const QString type, const int dots,
++void MsScWriter::note(const String pitch, const std::vector<Bww::BeamType> beamList,
++                      const String type, const int dots,
+                       bool tieStart, bool /*TODO tieStop */,
+                       StartStop triplet,
+                       bool grace)
+@@ -331,12 +343,12 @@ void MsScWriter::note(const QString pitch, const QVector<Bww::BeamType> beamList
+            << "grace" << grace
+     ;
+ 
+-    if (!stepAlterOctMap.contains(pitch)
+-        || !typeMap.contains(type)) {
++    if (!stepAlterOctMap.count(pitch.toStdString())
++        || !typeMap.count(type.toStdString())) {
+         // TODO: error message
+         return;
+     }
+-    StepAlterOct sao = stepAlterOctMap.value(pitch);
++    StepAlterOct sao = stepAlterOctMap.at(pitch.toStdString());
+ 
+     int ticks = 4 * mu::engraving::Constants::DIVISION / type.toInt();
+     if (dots) {
+@@ -375,7 +387,7 @@ void MsScWriter::note(const QString pitch, const QVector<Bww::BeamType> beamList
+     // add note to chord
+     mu::engraving::Note* note = Factory::createNote(cr);
+     note->setTrack(0);
+-    xmlSetPitch(note, sao.s.toLatin1(), sao.a, sao.o);
++    xmlSetPitch(note, sao.s, sao.a, sao.o);
+     if (tieStart) {
+         mu::engraving::Tie* tie = new mu::engraving::Tie(score->dummy());
+         note->setTieFor(tie);
+@@ -387,7 +399,7 @@ void MsScWriter::note(const QString pitch, const QVector<Bww::BeamType> beamList
+     if (!grace) {
+         mu::engraving::Segment* s = currentMeasure->getSegment(mu::engraving::SegmentType::ChordRest, tick);
+         s->add(cr);
+-        if (!currentGraceNotes.isEmpty()) {
++        if (!currentGraceNotes.empty()) {
+             for (int i = currentGraceNotes.size() - 1; i >= 0; i--) {
+                 cr->add(currentGraceNotes.at(i));
+             }
+@@ -404,7 +416,7 @@ void MsScWriter::note(const QString pitch, const QVector<Bww::BeamType> beamList
+                << "nl:" << nl.toString()
+         ;
+     } else {
+-        currentGraceNotes.append(cr);
++        currentGraceNotes.push_back(cr);
+     }
+ }
+ 
+@@ -412,8 +424,8 @@ void MsScWriter::note(const QString pitch, const QVector<Bww::BeamType> beamList
+  Write the header.
+  */
+ 
+-void MsScWriter::header(const QString title, const QString type,
+-                        const QString composer, const QString footer,
++void MsScWriter::header(const String title, const String type,
++                        const String composer, const String footer,
+                         const unsigned int temp)
+ {
+     LOGD() << "MsScWriter::header()"
+@@ -487,6 +499,12 @@ void MsScWriter::trailer()
+     ;
+ 
+     if (tempo) {
++        // Light version: with no measure, setTempo would use a null measure, where the desktop app crashes;
++        // the engine, which would go on with memory it should not touch, gives up on the file instead.
++        if (!score->firstMeasure()) {
++            tempoWithoutMeasure = true;
++            return;
++        }
+         setTempo(score, tempo);
+     }
+ }
+@@ -537,29 +555,35 @@ namespace mu::iex::bww {
+ //   importBww
+ //---------------------------------------------------------
+ 
+-Err importBww(MasterScore* score, const QString& path)
++Err importBww(MasterScore* score, const String& path)
+ {
+-    LOGD("Score::importBww(%s)", qPrintable(path));
++    LOGD("Score::importBww(%s)", path.toStdString().c_str());
+ 
+-    QFile fp(path);
+-    if (!fp.exists()) {
++    if (!muse::io::File::exists(path)) {
+         return engraving::Err::FileNotFound;
+     }
+-    if (!fp.open(QIODevice::ReadOnly)) {
++    // Light version: the file is read whole and decoded as the QTextStream the lexer read it with decodes it (UTF-8,
++    // an invalid byte as U+FFFD, a byte order mark at the start dropped); the lexer cuts it into lines.
++    muse::ByteArray data;
++    if (!muse::io::File::readFile(path, data).success()) {
+         return engraving::Err::FileOpenError;
+     }
++    const String text = mu::iex::midi::MidiCharset::fromUtf8AsQt(data.constChar(), data.size(), true);
+ 
+     Part* part = new Part(score);
+     score->appendPart(part);
+     Staff* staff = Factory::createStaff(part);
+     score->appendStaff(staff);
+ 
+-    Bww::Lexer lex(&fp);
++    Bww::Lexer lex(text);
+     Bww::MsScWriter wrt;
+     wrt.setScore(score);
+     score->resetStyleValue(Sid::measureSpacing);
+     Bww::Parser p(lex, wrt);
+     p.parse();
++    if (wrt.noMeasureForTempo()) {
++        return engraving::Err::FileCriticallyCorrupted;
++    }
+ 
+     score->connectTies();
+     LOGD("Score::importBww() done");
+diff --git a/src/importexport/bww/internal/bww/lexer.cpp b/src/importexport/bww/internal/bww/lexer.cpp
+index 709bc35..a3e2108 100644
+--- a/src/importexport/bww/internal/bww/lexer.cpp
++++ b/src/importexport/bww/internal/bww/lexer.cpp
+@@ -28,19 +28,126 @@
+  http://forums.bobdunsire.com/forums/showthread.php?t=123219
+  */
+ 
+-#include <QRegularExpression>
+-
+ #include "lexer.h"
+ 
+ #include "log.h"
+ 
++using muse::String;
++using muse::StringList;
++
++// Light version: the patterns this file and parser.cpp matched with QRegularExpression, as plain code. Each was
++// anchored to the whole word (or line), so each is a list of words or a short pattern that needs no backtracking.
++namespace {
++bool isOneOf(const String& word, std::initializer_list<const char16_t*> words)
++{
++    for (const char16_t* w : words) {
++        if (word == w) {
++            return true;
++        }
++    }
++    return false;
++}
++
++//! "(1|2|4|8|16|32)" from position i to the end of the word.
++bool isNoteLengthFrom(const String& word, size_t i)
++{
++    return i <= word.size() && isOneOf(word.mid(i), { u"1", u"2", u"4", u"8", u"16", u"32" });
++}
++
++//! QString::trimmed (QChar::isSpace), then split at each run of "\s+", which without Unicode properties (not set by
++//! QRegularExpression by default) is ASCII white space only: space, \t, \n, \v, \f, \r. An empty line gives one
++//! empty word, as in Qt.
++StringList splitWords(const String& line)
++{
++    size_t begin = 0;
++    size_t end = line.size();
++    while (begin < end && muse::Char::isSpace(line.at(begin).unicode())) {
++        ++begin;
++    }
++    while (end > begin && muse::Char::isSpace(line.at(end - 1).unicode())) {
++        --end;
++    }
++    const auto isAsciiSpace = [](char16_t c) { return c == u' ' || (c >= 0x09 && c <= 0x0D); };
++    StringList words;
++    String word;
++    for (size_t i = begin; i < end; ++i) {
++        const char16_t c = line.at(i).unicode();
++        if (!isAsciiSpace(c)) {
++            word += c;
++        } else if (!word.isEmpty()) {
++            words.push_back(word);
++            word.clear();
++        }
++    }
++    words.push_back(word);
++    return words;
++}
++}
++
+ namespace Bww {
++//! "\d+" from position i: PCRE's \d without Unicode properties is an ASCII digit only.
++size_t asciiDigitsFrom(const String& word, size_t i)
++{
++    size_t n = 0;
++    while (i + n < word.size() && word.at(i + n).unicode() >= u'0' && word.at(i + n).unicode() <= u'9') {
++        ++n;
++    }
++    return n;
++}
++
++//! "(LG|LA|[B-F]|HG|HA)([lr]?)_(1|2|4|8|16|32)", the whole word, with its three groups (parser.cpp uses them).
++bool matchNote(const String& word, String* pitch, String* beam, String* type)
++{
++    size_t i = 0;
++    if (word.startsWith(u"LG") || word.startsWith(u"LA") || word.startsWith(u"HG") || word.startsWith(u"HA")) {
++        i = 2;
++    } else if (!word.isEmpty() && word.at(0).unicode() >= u'B' && word.at(0).unicode() <= u'F') {
++        i = 1;
++    } else {
++        return false;
++    }
++    const size_t pitchEnd = i;
++    if (i < word.size() && (word.at(i) == u'l' || word.at(i) == u'r')) {
++        ++i;
++    }
++    const size_t beamEnd = i;
++    if (i >= word.size() || word.at(i) != u'_' || !isNoteLengthFrom(word, i + 1)) {
++        return false;
++    }
++    if (pitch) {
++        *pitch = word.mid(0, pitchEnd);
++    }
++    if (beam) {
++        *beam = word.mid(pitchEnd, beamEnd - pitchEnd);
++    }
++    if (type) {
++        *type = word.mid(beamEnd + 1);
++    }
++    return true;
++}
++
++//! "(\d+)_(1|2|4|8|16|32)", the whole word, with its two groups.
++bool matchTimeSig(const String& word, String* beats, String* beat)
++{
++    const size_t digits = asciiDigitsFrom(word, 0);
++    if (digits == 0 || digits >= word.size() || word.at(digits) != u'_' || !isNoteLengthFrom(word, digits + 1)) {
++        return false;
++    }
++    if (beats) {
++        *beats = word.mid(0, digits);
++    }
++    if (beat) {
++        *beat = word.mid(digits + 1);
++    }
++    return true;
++}
++
+ /**
+-   Lexer constructor, \a inDevice is the input.
++   Lexer constructor, \a text is the input.
+    */
+ 
+-Lexer::Lexer(QIODevice* inDevice)
+-    : in(inDevice)
++Lexer::Lexer(const String& text)
++    : in(text)
+ {
+     LOGD() << "Lexer::Lexer() begin";
+ 
+@@ -343,6 +450,32 @@ Lexer::Lexer(QIODevice* inDevice)
+     LOGD() << "Lexer::Lexer() end";
+ }
+ 
++/**
++   Light version: QTextStream::readLine. The next line, up to a "\n" and without it, nor a "\r" just before it (or
++   a "\r" that ends the file, which Qt drops too); false at the end of the input, where readLine returns a null
++   string.
++   */
++
++bool Lexer::readLine()
++{
++    if (inPos >= in.size()) {
++        line.clear();
++        return false;
++    }
++    const size_t lineEnd = in.indexOf(u'\n', inPos);
++    if (lineEnd == muse::nidx) {
++        line = in.mid(inPos);
++        inPos = in.size();
++    } else {
++        line = in.mid(inPos, lineEnd - inPos);
++        inPos = lineEnd + 1;
++    }
++    if (!line.isEmpty() && line.at(line.size() - 1) == u'\r') {
++        line.chop(1);
++    }
++    return true;
++}
++
+ /**
+    Get the next symbol, update type and value.
+    */
+@@ -354,39 +487,38 @@ void Lexer::getSym()
+     // if unparsed words remaining, use these
+     if (list.size() > 0) {
+         categorizeWord(list.at(0));
+-        list.removeFirst();
++        list.erase(list.begin());
+         return;
+     }
+ 
+     // read the next non-empty line
+     do{
+-        line = in.readLine();
++        const bool read = readLine();
+         ++lineNumber;
+-        if (line.isNull()) {
++        if (!read) {
+             // end of file
+             LOGD() << "-> end of file";
+             type = NONE;
+-            value = "";
++            value = u"";
+             return;
+         }
+-    }while (line == "");
++    }while (line.isEmpty());
+ 
+     LOGD() << "getSym: read line" << line;
+-    QRegularExpression rHeaderIgnore("^Bagpipe Reader|^MIDINoteMappings|^FrequencyMappings"
+-                                     "|^InstrumentMappings|^GracenoteDurations|^FontSizes"
+-                                     "|^TuneFormat");
+-    QRegularExpression rTuneTempo("^TuneTempo");
+-    if (rHeaderIgnore.match(line).capturedStart() == 0) {
++    // "^Bagpipe Reader|^MIDINoteMappings|...": the line starts with one of these
++    if (line.startsWith(u"Bagpipe Reader") || line.startsWith(u"MIDINoteMappings") || line.startsWith(u"FrequencyMappings")
++        || line.startsWith(u"InstrumentMappings") || line.startsWith(u"GracenoteDurations") || line.startsWith(u"FontSizes")
++        || line.startsWith(u"TuneFormat")) {
+         type = COMMENT;
+-        value = "";
++        value = u"";
+         LOGD()
+             << "-> header ignore,"
+             << "type:" << symbolToString(type)
+             << "value:" << value
+         ;
+-        line = "";
++        line = u"";
+         return;
+-    } else if (rTuneTempo.match(line).capturedStart() == 0) {
++    } else if (line.startsWith(u"TuneTempo")) {
+         type = TEMPO;
+         value = line;
+         LOGD()
+@@ -394,9 +526,9 @@ void Lexer::getSym()
+             << "type:" << symbolToString(type)
+             << "value:" << value
+         ;
+-        line = "";
++        line = u"";
+         return;
+-    } else if (line.at(0) == '"') {
++    } else if (line.at(0) == u'"') {
+         type = STRING;
+         value = line;
+         LOGD()
+@@ -404,18 +536,18 @@ void Lexer::getSym()
+             << "type:" << symbolToString(type)
+             << "value:" << value
+         ;
+-        line = "";
++        line = u"";
+     } else {
+         // split line into space-separated words
+-        list = line.trimmed().split(QRegularExpression("\\s+"));
++        list = splitWords(line);
+         LOGD()
+             << "-> words"
+-            << list
++            << list.join(u" ")
+         ;
+         categorizeWord(list.at(0));
+-        list.removeFirst();
++        list.erase(list.begin());
+     }
+-    line = "";
++    line = u"";
+ }
+ 
+ /**
+@@ -431,7 +563,7 @@ Symbol Lexer::symType() const
+    Return the current symbols value.
+    */
+ 
+-QString Lexer::symValue() const
++String Lexer::symValue() const
+ {
+     return value;
+ }
+@@ -440,7 +572,7 @@ QString Lexer::symValue() const
+    Determine the symbol type for \a word.
+    */
+ 
+-void Lexer::categorizeWord(QString word)
++void Lexer::categorizeWord(String word)
+ {
+     LOGD() << "Lexer::categorizeWord(" << word << ")";
+ 
+@@ -448,44 +580,37 @@ void Lexer::categorizeWord(QString word)
+     type = NONE;
+     value = word;
+ 
+-    QRegularExpression rClef(QRegularExpression::anchoredPattern("&"));
+-    QRegularExpression rKey(QRegularExpression::anchoredPattern("sharp[cf]"));
+-    QRegularExpression rTSig(QRegularExpression::anchoredPattern("\\d+_(1|2|4|8|16|32)"));
+-    QRegularExpression rPart(QRegularExpression::anchoredPattern("I!''|I!|''!I|!I|'intro|[2-9]|'[12]|_'"));
+-    QRegularExpression rBar(QRegularExpression::anchoredPattern("!|!t|!!t"));
+-    QRegularExpression rNote(QRegularExpression::anchoredPattern("(LG|LA|[B-F]|HG|HA)[lr]?_(1|2|4|8|16|32)"));
+-    QRegularExpression rTie(QRegularExpression::anchoredPattern("\\^t[es]"));
+-    QRegularExpression rTriplet(QRegularExpression::anchoredPattern("\\^3[es]"));
+-    QRegularExpression rDot(QRegularExpression::anchoredPattern("'([hl][ag]|[b-f])"));
+-
+-    if (rClef.match(word).hasMatch()) {
++    // the patterns, each anchored to the whole word: "&", "sharp[cf]", "\d+_(1|2|4|8|16|32)",
++    // "I!''|I!|''!I|!I|'intro|[2-9]|'[12]|_'", "!|!t|!!t", the note, "\^t[es]", "\^3[es]", "'([hl][ag]|[b-f])"
++    if (word == u"&") {
+         type = CLEF;
+-    } else if (rKey.match(word).hasMatch()) {
++    } else if (isOneOf(word, { u"sharpc", u"sharpf" })) {
+         type = KEY;
+-    } else if (rTSig.match(word).hasMatch()) {
++    } else if (matchTimeSig(word, nullptr, nullptr)) {
+         type = TSIG;
+-    } else if (rPart.match(word).hasMatch()) {
++    } else if (isOneOf(word, { u"I!''", u"I!", u"''!I", u"!I", u"'intro", u"2", u"3", u"4", u"5", u"6", u"7", u"8", u"9",
++                               u"'1", u"'2", u"_'" })) {
+         type = PART;
+-    } else if (rBar.match(word).hasMatch()) {
++    } else if (isOneOf(word, { u"!", u"!t", u"!!t" })) {
+         type = BAR;
+-    } else if (rNote.match(word).hasMatch()) {
++    } else if (matchNote(word, nullptr, nullptr, nullptr)) {
+         type = NOTE;
+-    } else if (rTie.match(word).hasMatch()) {
++    } else if (isOneOf(word, { u"^te", u"^ts" })) {
+         type = TIE;
+-    } else if (rTriplet.match(word).hasMatch()) {
++    } else if (isOneOf(word, { u"^3e", u"^3s" })) {
+         type = TRIPLET;
+-    } else if (rDot.match(word).hasMatch()) {
++    } else if (isOneOf(word, { u"'ha", u"'hg", u"'la", u"'lg", u"'b", u"'c", u"'d", u"'e", u"'f" })) {
+         type = DOT;
+-    } else if (graceMap.contains(word)) {
++    } else if (graceMap.find(word.toStdString()) != graceMap.end()) {
+         type  = GRACE;
+-        value = graceMap.value(word);
++        value = String::fromStdString(graceMap.at(word.toStdString()));
+     } else {
+         type = UNKNOWN;
+     }
+ 
+     LOGD()
+-        << " type: " << qPrintable(symbolToString(type))
+-        << " value: '" << qPrintable(value) << "'"
++        << " type: " << symbolToString(type)
++        << " value: '" << value << "'"
+     ;
+ }
+ } // namespace Bww
+diff --git a/src/importexport/bww/internal/bww/lexer.h b/src/importexport/bww/internal/bww/lexer.h
+index 1f2d6ba..a974545 100644
+--- a/src/importexport/bww/internal/bww/lexer.h
++++ b/src/importexport/bww/internal/bww/lexer.h
+@@ -26,14 +26,12 @@
+  Definition of class Lexer
+  */
+ 
+-#include <QtCore/QMap>
+-#include <QtCore/QString>
+-#include <QtCore/QStringList>
+-#include <QtCore/QTextStream>
++#include <map>
++#include <string>
+ 
+-#include "symbols.h"
++#include "global/types/string.h"
+ 
+-class QIODevice;
++#include "symbols.h"
+ 
+ namespace Bww {
+ /**
+@@ -43,19 +41,27 @@ namespace Bww {
+ class Lexer
+ {
+ public:
+-    Lexer(QIODevice* inDevice);
++    // Light version: the whole file, decoded as QTextStream decodes it (importbww.cpp), instead of a QIODevice.
++    Lexer(const muse::String& text);
+     void getSym();
+     Symbol symType() const;
+-    QString symValue() const;
++    muse::String symValue() const;
+     int symLineNumber() const { return lineNumber; }
+ private:
+-    void categorizeWord(QString word);
+-    QTextStream in;                     ///< Input stream
+-    QString line;                       ///< The current line
++    void categorizeWord(muse::String word);
++    bool readLine();
++    muse::String in;                    ///< Input text
++    size_t inPos = 0;                   ///< Where the next line of the input starts
++    muse::String line;                  ///< The current line
+     int lineNumber = -1;                ///< The current line number (zero-based)
+-    QStringList list;                   ///< Unprocessed words
++    muse::StringList list;              ///< Unprocessed words
+     Symbol type = NONE;                 ///< Last symbol type
+-    QString value;                      ///< Last symbol value
+-    QMap<QString, QString> graceMap;    ///< Map bww embellishments to separate grace notes
++    muse::String value;                 ///< Last symbol value
++    std::map<std::string, std::string> graceMap; ///< Map bww embellishments to separate grace notes (ASCII)
+ };
++
++// Light version: the patterns the parser matched with QRegularExpression too (lexer.cpp).
++size_t asciiDigitsFrom(const muse::String& word, size_t i);
++bool matchNote(const muse::String& word, muse::String* pitch, muse::String* beam, muse::String* type);
++bool matchTimeSig(const muse::String& word, muse::String* beats, muse::String* beat);
+ }
+diff --git a/src/importexport/bww/internal/bww/parser.cpp b/src/importexport/bww/internal/bww/parser.cpp
+index 998ce96..baec7dd 100644
+--- a/src/importexport/bww/internal/bww/parser.cpp
++++ b/src/importexport/bww/internal/bww/parser.cpp
+@@ -27,16 +27,31 @@
+  uinterrupted sequences of notes.
+  */
+ 
+-#include <QMap>
+-#include <QRegularExpression>
+-#include <QStringList>
+-#include <QtDebug>
++#include <climits>
++#include <map>
+ 
+ #include "lexer.h"
+ #include "parser.h"
+ #include "writer.h"
+ #include "log.h"
+ 
++using muse::String;
++using muse::StringList;
++
++// Light version: QString::toInt of a run of ASCII digits (what the patterns below capture): 0 when the number does
++// not fit an int, as in Qt.
++static int digitsToInt(const String& digits)
++{
++    long long value = 0;
++    for (size_t i = 0; i < digits.size(); ++i) {
++        value = value * 10 + (digits.at(i).unicode() - u'0');
++        if (value > INT_MAX) {
++            return 0;
++        }
++    }
++    return int(value);
++}
++
+ // Duration of a whole measure in ticks
+ static constexpr int WHOLE_MEASURE_DURATION = 192;
+ 
+@@ -69,45 +84,45 @@ static bool isNonNote(Bww::Symbol sym)
+  Dump beams
+  */
+ 
+-static void dumpBeams(QList<Bww::MeasureDescription> const& measures)
++static void dumpBeams(std::vector<Bww::MeasureDescription> const& measures)
+ {
+     for (int j = 0; j < measures.size(); ++j) {
+-        QString beams;
+-        QString beamStates;
+-        QVector<QString> beamList(3);
++        String beams;
++        String beamStates;
++        std::vector<String> beamList(3);
+         for (int i = 0; i < measures.at(j).notes.size(); ++i) {
+-            QString beam = measures.at(j).notes.at(i).beam;
+-            if (beam == "") {
+-                beam = " ";
++            String beam = measures.at(j).notes.at(i).beam;
++            if (beam.isEmpty()) {
++                beam = u" ";
+             }
+ 
+             beams += beam;
+             switch (measures.at(j).notes.at(i).beamState) {
+-            case Bww::StartStop::ST_NONE:     beamStates += " ";
++            case Bww::StartStop::ST_NONE:     beamStates += u" ";
+                 break;
+-            case Bww::StartStop::ST_START:    beamStates += "[";
++            case Bww::StartStop::ST_START:    beamStates += u"[";
+                 break;
+-            case Bww::StartStop::ST_CONTINUE: beamStates += "_";
++            case Bww::StartStop::ST_CONTINUE: beamStates += u"_";
+                 break;
+-            case Bww::StartStop::ST_STOP:     beamStates += "]";
++            case Bww::StartStop::ST_STOP:     beamStates += u"]";
+                 break;
+-            default:               beamStates += " ";
++            default:               beamStates += u" ";
+             }
+             for (int k = 0; k < 3; k++) {
+                 switch (measures.at(j).notes.at(i).beamList.at(k)) {
+-                case Bww::BeamType::BM_NONE:          beamList[k] += " ";
++                case Bww::BeamType::BM_NONE:          beamList[k] += u" ";
+                     break;
+-                case Bww::BeamType::BM_BEGIN:         beamList[k] += "b";
++                case Bww::BeamType::BM_BEGIN:         beamList[k] += u"b";
+                     break;
+-                case Bww::BeamType::BM_CONTINUE:      beamList[k] += "c";
++                case Bww::BeamType::BM_CONTINUE:      beamList[k] += u"c";
+                     break;
+-                case Bww::BeamType::BM_END:           beamList[k] += "e";
++                case Bww::BeamType::BM_END:           beamList[k] += u"e";
+                     break;
+-                case Bww::BeamType::BM_FORWARD_HOOK:  beamList[k] += ">";
++                case Bww::BeamType::BM_FORWARD_HOOK:  beamList[k] += u">";
+                     break;
+-                case Bww::BeamType::BM_BACKWARD_HOOK: beamList[k] += "<";
++                case Bww::BeamType::BM_BACKWARD_HOOK: beamList[k] += u"<";
+                     break;
+-                default:                    beamList[k] += "?";
++                default:                    beamList[k] += u"?";
+                 }
+             }
+         }
+@@ -123,7 +138,7 @@ static void dumpBeams(QList<Bww::MeasureDescription> const& measures)
+  Dump measure contents
+  */
+ 
+-static void dumpMeasures(QList<Bww::MeasureDescription> const& measures)
++static void dumpMeasures(std::vector<Bww::MeasureDescription> const& measures)
+ {
+     LOGD() << "dumpMeasures #measures" << measures.size()
+     ;
+@@ -162,7 +177,7 @@ static void dumpMeasures(QList<Bww::MeasureDescription> const& measures)
+  Calculate measure durations
+  */
+ 
+-static void calculateMeasureDurations(QList<Bww::MeasureDescription>& measures)
++static void calculateMeasureDurations(std::vector<Bww::MeasureDescription>& measures)
+ {
+     for (int j = 0; j < measures.size(); ++j) {
+         int measureDuration = 0;
+@@ -199,27 +214,27 @@ static void calculateMeasureDurations(QList<Bww::MeasureDescription>& measures)
+  Determine time signature
+  */
+ 
+-static void determineTimesig(QList<Bww::MeasureDescription> const& measures, int& beats, int& beat)
++static void determineTimesig(std::vector<Bww::MeasureDescription> const& measures, int& beats, int& beat)
+ {
+-    QMap<int, int> map;
++    std::map<int, int> map;
+     for (int j = 0; j < measures.size(); ++j) {
+         int dur = measures[j].duration;
+-        if (map.contains(dur)) {
++        if (map.count(dur)) {
+             map[dur]++;
+         } else {
+-            map.insert(dur, 1);
++            map.insert({ dur, 1 });
+         }
+     }
+     // determine most common duration
+     int commonDur = 0;
+     int max = 0;
+-    QMap<int, int>::const_iterator i = map.constBegin();
+-    while (i != map.constEnd())
++    std::map<int, int>::const_iterator i = map.cbegin();
++    while (i != map.cend())
+     {
+-        LOGD() << "measureDurations:" << i.key() << i.value();
+-        if (i.value() > max) {
+-            commonDur = i.key();
+-            max = i.value();
++        LOGD() << "measureDurations:" << i->first << i->second;
++        if (i->second > max) {
++            commonDur = i->first;
++            max = i->second;
+         }
+         ++i;
+     }
+@@ -248,7 +263,7 @@ static void determineTimesig(QList<Bww::MeasureDescription> const& measures, int
+  Find irregular measures
+  */
+ 
+-static void findIrregularMeasures(QList<Bww::MeasureDescription>& measures, int beats, int beat)
++static void findIrregularMeasures(std::vector<Bww::MeasureDescription>& measures, int beats, int beat)
+ {
+     LOGD() << "findIrregularMeasures" << measures.size()
+            << "beats" << beats
+@@ -282,7 +297,7 @@ static void findIrregularMeasures(QList<Bww::MeasureDescription>& measures, int
+  Set mef.lastOfPart flag on last measure
+  */
+ 
+-static void setLastOfPart(QList<Bww::MeasureDescription>& measures)
++static void setLastOfPart(std::vector<Bww::MeasureDescription>& measures)
+ {
+     LOGD() << "dumpMeasures #measures" << measures.size()
+     ;
+@@ -297,7 +312,7 @@ static void setLastOfPart(QList<Bww::MeasureDescription>& measures)
+     measures[j].mef.lastOfPart = true;
+ }
+ 
+-static QString findNextNextNoteBeam(QList<Bww::MeasureDescription> const& measures, int measureNr, int noteNr)
++static String findNextNextNoteBeam(std::vector<Bww::MeasureDescription> const& measures, int measureNr, int noteNr)
+ {
+     for (int i = noteNr + 1; i < measures.at(measureNr).notes.size(); ++i) {
+         if (measures.at(measureNr).notes.at(i).grace) {
+@@ -306,16 +321,16 @@ static QString findNextNextNoteBeam(QList<Bww::MeasureDescription> const& measur
+         }
+         return measures.at(measureNr).notes.at(i).beam;
+     }
+-    return " "; // no next non-grace note found
++    return u" "; // no next non-grace note found
+ }
+ 
+-static int type2beams(QString type)
++static int type2beams(String type)
+ {
+-    if (type == "8") {
++    if (type == u"8") {
+         return 1;
+-    } else if (type == "16") {
++    } else if (type == u"16") {
+         return 2;
+-    } else if (type == "32") {
++    } else if (type == u"32") {
+         return 3;
+     } else {
+         return 0;
+@@ -408,7 +423,7 @@ static void calculateHigherBeamStates(Bww::MeasureDescription& m)
+  Then calculate the higher level beams.
+  */
+ 
+-static void determineBeamStates(QList<Bww::MeasureDescription>& measures)
++static void determineBeamStates(std::vector<Bww::MeasureDescription>& measures)
+ {
+     enum class State {
+         NONE, LEFT, RIGHT
+@@ -416,13 +431,13 @@ static void determineBeamStates(QList<Bww::MeasureDescription>& measures)
+     for (int j = 0; j < measures.size(); ++j) {
+         State state = State::NONE;
+         for (int i = 0; i < measures.at(j).notes.size(); ++i) {
+-            QString beam = measures.at(j).notes.at(i).beam;
++            String beam = measures.at(j).notes.at(i).beam;
+             // handle normal notes
+-            if (beam == "") {
++            if (beam.isEmpty()) {
+                 measures[j].notes[i].beamState = Bww::StartStop::ST_NONE;
+                 measures[j].notes[i].beamList[0] = Bww::BeamType::BM_NONE;
+                 state = State::NONE;
+-            } else if (beam == "r") {
++            } else if (beam == u"r") {
+                 if (state == State::NONE) {
+                     measures[j].notes[i].beamState = Bww::StartStop::ST_START;
+                     measures[j].notes[i].beamList[0] = Bww::BeamType::BM_BEGIN;
+@@ -433,13 +448,13 @@ static void determineBeamStates(QList<Bww::MeasureDescription>& measures)
+                 } else if (state == State::RIGHT) {
+                     // shouldn't happen TODO report (internal?) error
+                 }
+-            } else if (beam == "l") {
++            } else if (beam == u"l") {
+                 if (state == State::NONE) {
+                     // shouldn't happen TODO report error
+                 } else if (state == State::LEFT || state == State::RIGHT) {
+                     // if the beam does not end here (next note has beam "l")
+                     // then beamState is CONTINUE else STOP
+-                    if (findNextNextNoteBeam(measures, j, i) == "l") {
++                    if (findNextNextNoteBeam(measures, j, i) == u"l") {
+                         measures[j].notes[i].beamState = Bww::StartStop::ST_CONTINUE;
+                         measures[j].notes[i].beamList[0] = Bww::BeamType::BM_CONTINUE;
+                         state = State::RIGHT; // now in right part of beam
+@@ -451,11 +466,11 @@ static void determineBeamStates(QList<Bww::MeasureDescription>& measures)
+                 }
+             }
+             // handle grace notes
+-            else if (beam == "b") {
++            else if (beam == u"b") {
+                 measures[j].notes[i].beamList[0] = Bww::BeamType::BM_BEGIN;
+-            } else if (beam == "c") {
++            } else if (beam == u"c") {
+                 measures[j].notes[i].beamList[0] = Bww::BeamType::BM_CONTINUE;
+-            } else if (beam == "e") {
++            } else if (beam == u"e") {
+                 measures[j].notes[i].beamList[0] = Bww::BeamType::BM_END;
+             }
+         }
+@@ -514,7 +529,7 @@ void Parser::parse()
+ 
+     // read the actual music
+     if (lex.symType() != CLEF) {
+-        errorHandler("clef ('&') expected");
++        errorHandler(u"clef ('&') expected");
+     }
+     while (lex.symType() != NONE)
+     {
+@@ -523,7 +538,7 @@ void Parser::parse()
+         } else if (isNote(lex.symType())) {
+             parseSeqNotes();
+         } else if (lex.symType() == UNKNOWN) {
+-            errorHandler("unknown symbol '" + lex.symValue() + "'");
++            errorHandler(String(u"unknown symbol '") + lex.symValue() + u"'");
+             lex.getSym();
+         } else {
+             // others not implemented yet: silently ignored
+@@ -569,7 +584,7 @@ void Parser::parse()
+    Display error \a s.
+    */
+ 
+-void Parser::errorHandler(const QString& err)
++void Parser::errorHandler(const String& err)
+ {
+     LOGE() << err;
+ }
+@@ -580,8 +595,8 @@ void Parser::errorHandler(const QString& err)
+ 
+ void Parser::parseBar(Bww::MeasureEndFlags& mef)
+ {
+-    LOGD() << "Parser::parseBar() value:" << qPrintable(lex.symValue());
+-    if (lex.symValue() == "!!t") {
++    LOGD() << "Parser::parseBar() value:" << lex.symValue();
++    if (lex.symValue() == u"!!t") {
+         mef.doubleBarLine = true;
+     }
+     lex.getSym();
+@@ -593,14 +608,16 @@ void Parser::parseBar(Bww::MeasureEndFlags& mef)
+ 
+ void Parser::parseNote()
+ {
+-    LOGD() << "Parser::parseNote() value:" << qPrintable(lex.symValue());
+-
+-    QRegularExpression rNotes(QRegularExpression::anchoredPattern("(LG|LA|[B-F]|HG|HA)([lr]?)_(1|2|4|8|16|32)"));
+-    QRegularExpressionMatch rNotesMatch = rNotes.match(lex.symValue());
+-
+-    QStringList caps;
+-    if (rNotesMatch.hasMatch()) {
+-        caps = rNotesMatch.capturedTexts();
++    LOGD() << "Parser::parseNote() value:" << lex.symValue();
++
++    // Light version: the pattern "(LG|LA|[B-F]|HG|HA)([lr]?)_(1|2|4|8|16|32)" (lexer.cpp), with the whole match
++    // and the three groups, as QRegularExpressionMatch::capturedTexts gives them.
++    StringList caps;
++    String pitch;
++    String beam;
++    String noteType;
++    if (matchNote(lex.symValue(), &pitch, &beam, &noteType)) {
++        caps = { lex.symValue(), pitch, beam, noteType };
+         LOGD() << " match" << caps.size();
+         if (caps.size() == 4) {
+             LOGD()
+@@ -622,18 +639,18 @@ void Parser::parseNote()
+         inTriplet = true;
+     }
+     if (lex.symType() == DOT) {
+-        LOGD() << " dot" << qPrintable(lex.symValue());
++        LOGD() << " dot" << lex.symValue();
+         ++dots;
+         lex.getSym();
+     } else if (lex.symType() == TIE) {
+-        LOGD() << " tie" << qPrintable(lex.symValue());
+-        if (lex.symValue() == "^ts") {
++        LOGD() << " tie" << lex.symValue();
++        if (lex.symValue() == u"^ts") {
+             if (inTie) {
+-                errorHandler("tie start ('^ts') unexpected");
++                errorHandler(u"tie start ('^ts') unexpected");
+             }
+         } else {
+             if (!inTie) {
+-                errorHandler("tie end ('^te') unexpected");
++                errorHandler(u"tie end ('^te') unexpected");
+             } else {
+                 tieStop = true;
+                 inTie = false;
+@@ -641,14 +658,14 @@ void Parser::parseNote()
+             }
+         }
+     } else if (lex.symType() == TRIPLET) {
+-        LOGD() << " triplet" << qPrintable(lex.symValue());
+-        if (lex.symValue() == "^3s") {
++        LOGD() << " triplet" << lex.symValue();
++        if (lex.symValue() == u"^3s") {
+             if (inTriplet) {
+-                errorHandler("triplet start ('^3s') unexpected");
++                errorHandler(u"triplet start ('^3s') unexpected");
+             }
+         } else {
+             if (!inTriplet) {
+-                errorHandler("triplet end ('^3e') unexpected");
++                errorHandler(u"triplet end ('^3e') unexpected");
+             } else {
+                 tripletStop = true;
+             }
+@@ -670,10 +687,10 @@ void Parser::parseNote()
+     LOGD() << " triplet start" << tripletStart << " triplet stop" << tripletStop;
+     NoteDescription noteDesc(caps[1], caps[2], caps[3], dots, tieStart, tieStop, triplet);
+ 
+-    if (measures.isEmpty()) {
+-        errorHandler("cannot append note: no measure");
++    if (measures.empty()) {
++        errorHandler(u"cannot append note: no measure");
+     } else {
+-        measures.last().notes.append(noteDesc);
++        measures.back().notes.push_back(noteDesc);
+     }
+     tieStart = false;
+     tripletStart = false;
+@@ -687,22 +704,22 @@ void Parser::parseNote()
+    Determine beam for grace note \a index in a group of \a size grace notes.
+    */
+ 
+-static QString graceBeam(const int size, const int index)
++static String graceBeam(const int size, const int index)
+ {
+     if (size <= 1) {
+-        return " ";                           // no beam
++        return u" ";                          // no beam
+     }
+     if (index < 0) {
+-        return " ";                           // no beam (but should not happen)
++        return u" ";                          // no beam (but should not happen)
+     }
+     if (index == 0) {
+-        return "b";                           // begin
++        return u"b";                          // begin
+     } else if (index == (size - 1)) {
+-        return "e";                           // end
++        return u"e";                          // end
+     } else if (index >= size) {
+-        return " ";                           // no beam (but should not happen)
++        return u" ";                          // no beam (but should not happen)
+     } else {
+-        return "c";                           // continue
++        return u"c";                          // continue
+     }
+ }
+ 
+@@ -712,18 +729,18 @@ static QString graceBeam(const int size, const int index)
+ 
+ void Parser::parseGraces()
+ {
+-    LOGD() << "Parser::parseGraces() value:" << qPrintable(lex.symValue());
++    LOGD() << "Parser::parseGraces() value:" << lex.symValue();
+ 
+-    const QString c_type = "32";
++    const String c_type = u"32";
+     const int dots = 0;
+-    QStringList graces = lex.symValue().split(" ");
++    StringList graces = lex.symValue().split(u' ');
+     for (int i = 0; i < graces.size(); ++i) {
+-        const QString beam = graceBeam(graces.size(), i);
++        const String beam = graceBeam(graces.size(), i);
+         NoteDescription noteDesc(graces.at(i), beam, c_type, dots, false, false, StartStop::ST_NONE, true);
+-        if (measures.isEmpty()) {
+-            errorHandler("cannot append note: no measure");
++        if (measures.empty()) {
++            errorHandler(u"cannot append note: no measure");
+         } else {
+-            measures.last().notes.append(noteDesc);
++            measures.back().notes.push_back(noteDesc);
+         }
+     }
+     lex.getSym();
+@@ -735,16 +752,16 @@ void Parser::parseGraces()
+ 
+ void Parser::parsePart(Bww::MeasureBeginFlags& mbf, Bww::MeasureEndFlags& mef)
+ {
+-    LOGD() << "Parser::parsePart() value:" << qPrintable(lex.symValue());
+-    if (lex.symValue() == "I!''") {
++    LOGD() << "Parser::parsePart() value:" << lex.symValue();
++    if (lex.symValue() == u"I!''") {
+         mbf.repeatBegin = true;
+-    } else if (lex.symValue() == "'1") {
++    } else if (lex.symValue() == u"'1") {
+         mbf.endingFirst = true;
+-    } else if (lex.symValue() == "'2") {
++    } else if (lex.symValue() == u"'2") {
+         mbf.endingSecond = true;
+-    } else if (lex.symValue() == "''!I") {
++    } else if (lex.symValue() == u"''!I") {
+         mef.repeatEnd = true;
+-    } else if (lex.symValue() == "_'") {
++    } else if (lex.symValue() == u"_'") {
+         mef.endingEnd = true;
+     } else {
+         // other silently ignored
+@@ -758,7 +775,7 @@ void Parser::parsePart(Bww::MeasureBeginFlags& mbf, Bww::MeasureEndFlags& mef)
+ 
+ void Parser::parseSeqNonNotes()
+ {
+-    LOGD() << "Parser::parseSeqNonNotes() value:" << qPrintable(lex.symValue());
++    LOGD() << "Parser::parseSeqNonNotes() value:" << lex.symValue();
+     MeasureBeginFlags mbfl;
+     MeasureEndFlags mefl;
+     while (isNonNote(lex.symType()))
+@@ -778,14 +795,14 @@ void Parser::parseSeqNonNotes()
+         }
+     }
+     // First end the previous measure
+-    if (!measures.isEmpty()) {
+-        measures.last().mef = mefl;
++    if (!measures.empty()) {
++        measures.back().mef = mefl;
+     }
+     // Then start a new measure, if necessary
+     if (isNote(lex.symType())) {
+         MeasureDescription md;
+         md.mbf = mbfl;
+-        measures.append(md);
++        measures.push_back(md);
+     }
+ }
+ 
+@@ -797,7 +814,7 @@ void Parser::parseSeqNonNotes()
+ 
+ void Parser::parseSeqNotes()
+ {
+-    LOGD() << "Parser::parseSeqNotes() value:" << qPrintable(lex.symValue());
++    LOGD() << "Parser::parseSeqNotes() value:" << lex.symValue();
+     while (lex.symType() == GRACE || lex.symType() == NOTE || lex.symType() == TIE || lex.symType() == TRIPLET)
+     {
+         if (lex.symType() == GRACE) {
+@@ -805,25 +822,25 @@ void Parser::parseSeqNotes()
+         } else if (lex.symType() == NOTE) {
+             parseNote();
+         } else if (lex.symType() == TIE) {
+-            if (lex.symValue() == "^ts") {
++            if (lex.symValue() == u"^ts") {
+                 if (inTie) {
+-                    errorHandler("tie start ('^ts') unexpected");
++                    errorHandler(u"tie start ('^ts') unexpected");
+                 } else {
+                     tieStart = true;
+                 }
+             } else {
+-                errorHandler("tie end ('^te') unexpected");
++                errorHandler(u"tie end ('^te') unexpected");
+             }
+             lex.getSym();
+         } else if (lex.symType() == TRIPLET) {
+-            if (lex.symValue() == "^3s") {
++            if (lex.symValue() == u"^3s") {
+                 if (inTriplet) {
+-                    errorHandler("triplet start ('^3s') unexpected");
++                    errorHandler(u"triplet start ('^3s') unexpected");
+                 } else {
+                     tripletStart = true;
+                 }
+             } else {
+-                errorHandler("triplet end ('^3e') unexpected");
++                errorHandler(u"triplet end ('^3e') unexpected");
+             }
+             lex.getSym();
+         }
+@@ -837,24 +854,36 @@ void Parser::parseSeqNotes()
+ 
+ void Parser::parseString()
+ {
+-    LOGD() << "Parser::parseString() value:" << qPrintable(lex.symValue());
+-
+-    QRegularExpression rString(QRegularExpression::anchoredPattern("\\\"(.*)\\\",\\(([A-Z]),.*\\)"));
+-    QRegularExpressionMatch rStringMatch = rString.match(lex.symValue());
++    LOGD() << "Parser::parseString() value:" << lex.symValue();
++
++    // Light version: the pattern "\"(.*)\",\(([A-Z]),.*\)", anchored to the whole line: it starts with a quote and
++    // ends with ")", and the first group, greedy, ends at the last "\",(" with a capital letter and a comma after it
++    // that still leaves room for the ")". "." takes any character: a line has no "\n".
++    const String s = lex.symValue();
++    StringList caps;
++    const size_t n = s.size();
++    if (n >= 7 && s.at(0) == u'"' && s.at(n - 1) == u')') {
++        for (size_t p = n - 6; p >= 1; --p) {
++            if (s.at(p) == u'"' && s.at(p + 1) == u',' && s.at(p + 2) == u'('
++                && s.at(p + 3).unicode() >= u'A' && s.at(p + 3).unicode() <= u'Z' && s.at(p + 4) == u',') {
++                caps = { s, s.mid(1, p - 1), s.mid(p + 3, 1) };
++                break;
++            }
++        }
++    }
+ 
+-    if (rStringMatch.hasMatch()) {
+-        QStringList caps = rStringMatch.capturedTexts();
++    {
+         if (caps.size() == 3) {
+-            if (caps.at(2) == "T") {
++            if (caps.at(2) == u"T") {
+                 title = caps.at(1);
+             }
+-            if (caps.at(2) == "Y") {
++            if (caps.at(2) == u"Y") {
+                 type = caps.at(1);
+             }
+-            if (caps.at(2) == "M") {
++            if (caps.at(2) == u"M") {
+                 composer = caps.at(1);
+             }
+-            if (caps.at(2) == "F") {
++            if (caps.at(2) == u"F") {
+                 footer = caps.at(1);
+             }
+         }
+@@ -868,16 +897,13 @@ void Parser::parseString()
+ 
+ void Parser::parseTempo()
+ {
+-    LOGD() << "Parser::parseTempo() value:" << qPrintable(lex.symValue());
+-
+-    QRegularExpression rTempo(QRegularExpression::anchoredPattern("^TuneTempo,(\\d+)"));
+-    QRegularExpressionMatch rTempoMatch = rTempo.match(lex.symValue());
++    LOGD() << "Parser::parseTempo() value:" << lex.symValue();
+ 
+-    if (rTempoMatch.hasMatch()) {
+-        QStringList caps = rTempoMatch.capturedTexts();
+-        if (caps.size() == 2) {
+-            tempo = caps.at(1).toInt();
+-        }
++    // Light version: the pattern "^TuneTempo,(\d+)", anchored to the whole line.
++    const String s = lex.symValue();
++    const size_t start = 10; // "TuneTempo,"
++    if (s.startsWith(u"TuneTempo,") && s.size() > start && asciiDigitsFrom(s, start) == s.size() - start) {
++        tempo = digitsToInt(s.mid(start));
+     }
+     lex.getSym();
+ }
+@@ -888,16 +914,15 @@ void Parser::parseTempo()
+ 
+ void Parser::parseTSig()
+ {
+-    LOGD() << "Parser::parseTSig() value:" << qPrintable(lex.symValue());
+-
+-    QRegularExpression rTSig(QRegularExpression::anchoredPattern("(\\d+)_(1|2|4|8|16|32)"));
+-    QRegularExpressionMatch rTSigMatch = rTSig.match(lex.symValue());
+-
+-    if (rTSigMatch.hasMatch()) {
+-        QStringList caps = rTSigMatch.capturedTexts();
+-        if (caps.size() == 3) {
+-            beats = caps.at(1).toInt();
+-            beat  = caps.at(2).toInt();
++    LOGD() << "Parser::parseTSig() value:" << lex.symValue();
++
++    // Light version: the pattern "(\d+)_(1|2|4|8|16|32)" (lexer.cpp), with its two groups
++    String beatsText;
++    String beatText;
++    if (matchTimeSig(lex.symValue(), &beatsText, &beatText)) {
++        {
++            beats = digitsToInt(beatsText);
++            beat  = digitsToInt(beatText);
+             tsigFound = true;
+             wrt.tsig(beats, beat);
+         }
+diff --git a/src/importexport/bww/internal/bww/parser.h b/src/importexport/bww/internal/bww/parser.h
+index 84e36be..4ad72f5 100644
+--- a/src/importexport/bww/internal/bww/parser.h
++++ b/src/importexport/bww/internal/bww/parser.h
+@@ -28,9 +28,9 @@
+  Definition of class Parser
+  */
+ 
+-#include <QtCore/QList>
+-#include <QtCore/QString>
+-#include <QtCore/QVector>
++#include <vector>
++
++#include "global/types/string.h"
+ 
+ #include "writer.h"
+ 
+@@ -39,18 +39,18 @@ class Lexer;
+ 
+ struct NoteDescription
+ {
+-    QString pitch;
+-    QString beam;
+-    QString type;
++    muse::String pitch;
++    muse::String beam;
++    muse::String type;
+     int dots;
+     bool tieStart;
+     bool tieStop;
+     StartStop triplet;
+     bool grace;
+     StartStop beamState;
+-    QVector<BeamType> beamList;
+-    NoteDescription(const QString _pitch, const QString _beam,
+-                    const QString _type, const int _dots,
++    std::vector<BeamType> beamList;
++    NoteDescription(const muse::String _pitch, const muse::String _beam,
++                    const muse::String _type, const int _dots,
+                     bool _tieStart = false, bool _tieStop = false,
+                     StartStop _triplet = StartStop::ST_NONE,
+                     bool _grace = false)
+@@ -67,7 +67,7 @@ struct NoteDescription
+ struct MeasureDescription
+ {
+     MeasureBeginFlags mbf;
+-    QList<NoteDescription> notes;
++    std::vector<NoteDescription> notes;
+     MeasureEndFlags mef;
+     int duration;
+     MeasureDescription()
+@@ -85,7 +85,7 @@ public:
+     Parser(Lexer& l, Writer& w);
+     void parse();
+ private:
+-    void errorHandler(const QString& err);
++    void errorHandler(const muse::String& err);
+     void parseBar(Bww::MeasureEndFlags& mef);
+     void parseNote();
+     void parseGraces();
+@@ -97,10 +97,10 @@ private:
+     void parseTSig();
+     Lexer& lex;                         ///< The lexer
+     Writer& wrt;                        ///< The writer
+-    QString title;                      ///< Title read from the header
+-    QString type;                       ///< Type read from the header
+-    QString composer;                   ///< Composer read from the header
+-    QString footer;                     ///< Footer read from the header
++    muse::String title;                 ///< Title read from the header
++    muse::String type;                  ///< Type read from the header
++    muse::String composer;              ///< Composer read from the header
++    muse::String footer;                ///< Footer read from the header
+     int tempo;                          ///< Tune tempo read from the header
+     int beat;                           ///< Beat type, read from the clef line
+     int beats;                          ///< Number of beats, read from the clef line
+@@ -110,7 +110,7 @@ private:
+     bool inTie;                         ///< In a tie
+     bool tripletStart;                  ///< Triplet start pending
+     bool inTriplet;                     ///< In a triplet
+-    QList<MeasureDescription> measures; ///< Parsed measures
++    std::vector<MeasureDescription> measures; ///< Parsed measures
+     bool tsigFound;                     ///< A valid time signature was found
+ };
+ } // namespace Bww
+diff --git a/src/importexport/bww/internal/bww/symbols.cpp b/src/importexport/bww/internal/bww/symbols.cpp
+index f1aa846..e6277e5 100644
+--- a/src/importexport/bww/internal/bww/symbols.cpp
++++ b/src/importexport/bww/internal/bww/symbols.cpp
+@@ -24,8 +24,6 @@
+  Symbol type to text translation.
+  */
+ 
+-#include <QtCore/QString>
+-
+ #include "symbols.h"
+ 
+ namespace Bww {
+@@ -49,12 +47,12 @@ static constexpr const char* symTable[] =
+     "NONE"
+ };
+ 
+-QString symbolToString(Symbol s)
++muse::String symbolToString(Symbol s)
+ {
+     if (static_cast<size_t>(s) >= sizeof symTable) {
+-        return "INVALID";
++        return u"INVALID";
+     }
+ 
+-    return symTable[s];
++    return muse::String::fromAscii(symTable[s]);
+ }
+ } // namespace Bww
+diff --git a/src/importexport/bww/internal/bww/symbols.h b/src/importexport/bww/internal/bww/symbols.h
+index 37698fe..a018722 100644
+--- a/src/importexport/bww/internal/bww/symbols.h
++++ b/src/importexport/bww/internal/bww/symbols.h
+@@ -26,6 +26,8 @@
+  Definition of tokens types for bww lexer and parser
+  */
+ 
++#include "global/types/string.h"
++
+ namespace Bww {
+ enum Symbol : unsigned char
+ {
+@@ -55,5 +57,5 @@ enum class StartStop : unsigned char
+     ST_STOP
+ };
+ 
+-extern QString symbolToString(Symbol s);
++extern muse::String symbolToString(Symbol s);
+ }
+diff --git a/src/importexport/bww/internal/bww/writer.cpp b/src/importexport/bww/internal/bww/writer.cpp
+index 35bccc8..81a07b0 100644
+--- a/src/importexport/bww/internal/bww/writer.cpp
++++ b/src/importexport/bww/internal/bww/writer.cpp
+@@ -25,7 +25,5 @@
+  Output writer for BWW to MusicXML converter.
+  */
+ 
+-#include <QtCore/QtDebug>
+-
+ namespace Bww {
+ } // namespace Bww
+diff --git a/src/importexport/bww/internal/bww/writer.h b/src/importexport/bww/internal/bww/writer.h
+index 0668f7f..aad7a12 100644
+--- a/src/importexport/bww/internal/bww/writer.h
++++ b/src/importexport/bww/internal/bww/writer.h
+@@ -28,11 +28,11 @@
+  Definition of class Writer
+  */
+ 
+-#include <QtCore/QString>
++#include <vector>
+ 
+-#include "symbols.h"
++#include "global/types/string.h"
+ 
+-class QIODevice;
++#include "symbols.h"
+ 
+ namespace Bww {
+ static const int maxBeamLevel = 3;
+@@ -92,14 +92,16 @@ struct MeasureEndFlags {
+ class Writer
+ {
+ public:
+-    virtual void header(const QString title, const QString type, const QString composer, const QString footer, const unsigned int temp) = 0;
++    virtual void header(const muse::String title, const muse::String type, const muse::String composer, const muse::String footer,
++                        const unsigned int temp) = 0;
+     virtual void tsig(const int beats, const int beat) = 0;
+     virtual void trailer() = 0;
+     virtual void beginMeasure(const Bww::MeasureBeginFlags mbf) = 0;
+     virtual void endMeasure(const Bww::MeasureEndFlags mef) = 0;
+-    virtual void note(const QString pitch, const QVector<BeamType> beamList, const QString type, const int dots, bool tieStart = false,
++    virtual void note(const muse::String pitch, const std::vector<BeamType> beamList, const muse::String type, const int dots,
++                      bool tieStart = false,
+                       bool tieStop = false, StartStop triplet = StartStop::ST_NONE, bool grace = false) = 0;
+-    QString instrumentName() const { return "Bagpipe"; }
++    muse::String instrumentName() const { return u"Bagpipe"; }
+     int midiProgram() const { return 110; }
+ };
+ } // namespace Bww
+diff --git a/src/importexport/bww/internal/notationbwwreader.cpp b/src/importexport/bww/internal/notationbwwreader.cpp
+index 265fa0b..946634f 100644
+--- a/src/importexport/bww/internal/notationbwwreader.cpp
++++ b/src/importexport/bww/internal/notationbwwreader.cpp
+@@ -28,11 +28,11 @@ using namespace mu::iex::bww;
+ using namespace mu::engraving;
+ 
+ namespace mu::iex::bww {
+-extern Err importBww(MasterScore*, const QString& name);
++extern Err importBww(MasterScore*, const muse::String& name);
+ }
+ 
+ muse::Ret NotationBwwReader::read(MasterScore* score, const muse::io::path_t& path, const Options&)
+ {
+-    Err err = importBww(score, path.toQString());
++    Err err = importBww(score, path.toString());
+     return make_ret(err, path);
+ }

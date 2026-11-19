@@ -449,6 +449,7 @@ export const OPEN_SUFFIXES = [
   'mid', 'midi', 'kar',
   'mgu', 'sgu',
   'md',
+  'bmw', 'bww',
 ];
 
 /** What MuseScore Studio also opens and the engine does not yet (their importers still use Qt; docs/LEVE.md),
@@ -456,7 +457,6 @@ export const OPEN_SUFFIXES = [
 export const NOT_YET_FORMATS: Record<string, string> = {
   cap: 'Capella', capx: 'Capella',
   ove: 'Overture', scw: 'Overture',
-  bww: 'Bagpipe Music Writer', bmw: 'Bagpipe Music Writer',
   mnx: 'MNX', json: 'MNX',
 };
 

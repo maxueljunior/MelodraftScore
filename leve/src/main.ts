@@ -1425,6 +1425,7 @@ const OPEN_TYPES: [Parameters<typeof t>[0], string[]][] = [
   ['openMidi', ['mid', 'midi', 'kar']],
   ['openMuseData', ['md']],
   ['openBb', ['mgu', 'sgu']],
+  ['openBww', ['bmw', 'bww']],
   ['openGuitarPro', ['gtp', 'gp3', 'gp4', 'gp5', 'gpx', 'gp']],
   ['openPowerTab', ['ptb']],
   ['openMei', ['mei']],

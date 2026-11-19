@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4). Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -842,3 +842,18 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - MuseData que derruba o motor: como no app; o worker não recria o motor (item novo L4k). O título de um Band-in-a-Box vem por `String::fromUtf8`, que quebra com texto que não é UTF-8: fica no L4i.
 - `import-real.ps1 -Force` passa o `-f`. Os arquivos de teste (`test/md`, `bb/tests/data`) foram copiados do volume `leve-cache` para a cópia do Windows de `.cache/leve/ms`.
 - Build no Docker como no L3n (`--memory 3g --memory-swap 6g`, `JOBS=1`, a cópia LF do repositório com os arquivos do item), duas vezes (a segunda para a recusa acima), com o vigia de memória; `compare-engines.mjs` num contêiner com o volume. O motor de áudio foi religado e saiu igual (mesmo hash).
+
+## L4b2. Abrir Bagpipe Music Writer (2026-11-19)
+
+**Pronto.** O motor abre `.bww` e `.bmw` com o importador do próprio MuseScore, numa parte sua (`bww`), baixada só para abrir esses arquivos. O patch `0017-bww-import-without-qt.patch` troca o Qt pelos tipos do `muse::` e da biblioteca do C++, e as `QRegularExpression` por código simples, sem mudar a lógica. O Abrir lista "Arquivos Bagpipe Music Writer (experimental)", na ordem e com o nome do app (português do `.ts` do MuseScore).
+
+**Comparado.** Com o app real 4.7.6 (`import-real.ps1`): os 15 `.bww` dos testes do MuseScore (`bww/tests/data`; `test/bwwrefs` só tem as referências antigas deles) e 2 arquivos novos nas bordas do Qt (`tests/fixtures/open-formats/edge-*.bww`: fim de linha CRLF, um "\r" sozinho no fim, marca de ordem de bytes, um byte Latin-1 no título, um espaço sem quebra, linha só de espaços, zeros à esquerda, texto entre aspas guloso) saem **iguais linha a linha**, 17 de 17 (`compare-musicxml.mjs --bww`, referências em `tests/fixtures/bww-import/`). Um terceiro (`edge-tempo-no-notes.bww`, andamento e nenhuma nota) derruba o app (0xC0000005) e o motor recusa (decisão abaixo). `compare-engines.mjs` (no Docker) contra o motor do L4b: 2154 arquivos, todos os que abriam antes desenham igual (dessa vez nem os 3 de sempre diferiram); os 18 que diferem são os BWW novos, que só o motor novo abre, e cada um carrega só a parte `bww`. `npm run test:leve`: 39 (um novo, `testNoTimeSig2.bww` baixa só a parte `bww`).
+
+**Medido.** Motor com Brotli: 1.966.237 para 1.967.523 bytes (+1,3 KB: dados estáticos e inicializadores, L4h). Parte nova `bww`: 18.962 bytes com Brotli (115 KB sem). Com `triumph`: 5,44 MB baixados, de 164 a 169 MB logo depois de abrir e de 145 a 150 MB depois da coleta, em três medidas (antes 167 e 148). Abrir `testNoTimeSig2.bww`: 3,63 MB, com a parte.
+
+**Decisões.**
+- As `QRegularExpression` viraram código simples (`isOneOf`, `matchNote`, `matchTimeSig` em `lexer.cpp`), não `std::regex`: todas eram ancoradas à palavra ou à linha inteira, sem precisar voltar atrás, e assim a parte fica menor. `\d` e `\s` só ASCII, como no Qt sem `UseUnicodePropertiesOption`; o `trimmed` com o `QChar::isSpace` (`muse::Char::isSpace`; o `String::trimmed` do `muse` usa `std::isspace`, que não é o do Qt); o texto entre aspas com o primeiro grupo guloso.
+- As tabelas (ornamentos, alturas, durações) ficaram `std::map<std::string, ...>`, com chaves ASCII, para o patch não mexer nas suas 250 linhas.
+- O arquivo é decodificado como no L4b (`MidiCharset::fromUtf8AsQt`, com a marca de ordem de bytes tirada), e cortado em linhas como o `QTextStream::readLine`, que também tira um "\r" no fim do arquivo sem "\n" (o corte do MuseData do L4b não tira esse; só muda um arquivo que termina assim).
+- Andamento sem nenhum compasso (`setTempo` com compasso nulo): o app quebra; o motor seguiria escrevendo perto do endereço 0, então recusa o arquivo, como o L4b fez com o Band-in-a-Box.
+- Build no Docker como no L4b (`--memory 3g --memory-swap 6g`, `JOBS=2`, a cópia LF do repositório com os arquivos do item), com o vigia de memória; uma vez só. O motor de áudio foi religado e saiu igual (mesmo hash). Os arquivos de `bww` foram copiados do volume `leve-cache` para a cópia do Windows de `.cache/leve/ms`.

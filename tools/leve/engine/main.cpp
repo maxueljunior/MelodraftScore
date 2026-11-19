@@ -74,6 +74,7 @@
 #include "importexport/midi/internal/notationmidireader.h"
 #include "importexport/bb/internal/notationbbreader.h"
 #include "importexport/musedata/internal/musedatareader.h"
+#include "importexport/bww/internal/notationbwwreader.h"
 #include "braille/internal/braille.h"
 
 #include "leveapplication.h"
@@ -218,6 +219,7 @@ static void initReaders()
     reg({ "mid", "midi", "kar" }, std::make_shared<LeveMidiReader>());
     reg({ "mgu", "sgu" }, std::make_shared<mu::iex::bb::NotationBBReader>());
     reg({ "md" }, std::make_shared<mu::iex::musedata::MuseDataReader>());
+    reg({ "bmw", "bww" }, std::make_shared<mu::iex::bww::NotationBwwReader>());
 }
 
 //! The writers of the formats leve_export writes besides MuseScore's own, as each module registers them in the

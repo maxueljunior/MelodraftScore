@@ -146,6 +146,9 @@ target_link_libraries(leve_iex_midi PRIVATE engraving beatroot)
 add_subdirectory(${IEX}/bb bb)
 add_subdirectory(${IEX}/musedata musedata)
 target_link_libraries(iex_musedata PRIVATE leve_iex_midi)
+# Bagpipe Music Writer import (item L4b2): the same way (patch 0017), with the same UTF-8 decoder.
+add_subdirectory(${IEX}/bww bww)
+target_link_libraries(iex_bww PRIVATE leve_iex_midi)
 
 # Fonts: FreeType and HarfBuzz, the libraries Qt measures text with in the desktop app (levefontprovider.cpp).
 add_subdirectory(${MU_ROOT}/src/framework/draw/thirdparty/freetype freetype)
@@ -233,6 +236,7 @@ target_link_libraries(leve_engine
     leve_iex_midi
     iex_bb
     iex_musedata
+    iex_bww
     freetype
     harfbuzz
 )

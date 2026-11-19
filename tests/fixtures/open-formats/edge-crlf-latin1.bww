@@ -1,0 +1,12 @@
+Bagpipe Reader:1.0
+"Café Tune",(T,L,0,0,Times New Roman,16,700,0,0,18,0,0,0)
+
+"A "quoted",(Z,x) name",(M,R,0,0,Times New Roman,14,400,0,0,18,0,0,0)
+"Strathspey",(Y,C,0,0,Times New Roman,14,400,0,0,18,0,0,0)
+TuneTempo,0120
+   
+& sharpf sharpc 04_4 I!''
+gg LAr_8 'la Br_16 dbc Cl_8		D_4 E_4Â  F_4 !
+^3s HAr_8 HGr_8 HAl_8 ^3e tg Fl_4 ^ts E_2 ^te !
+'1 LA_2 grp D_2 _' !
+'2 E_1 _' ''!I

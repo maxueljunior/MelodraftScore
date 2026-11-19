@@ -75,6 +75,8 @@ export const PARTS = [
   // Band-in-a-Box and MuseData import (item L4b)
   { name: 'bb', objects: /\/iex_bb\.dir\// },
   { name: 'musedata', objects: /\/iex_musedata\.dir\// },
+  // Bagpipe Music Writer import (item L4b2)
+  { name: 'bww', objects: /\/iex_bww\.dir\// },
   { name: 'lrc', objects: /\/importexport\/lyricsexport\/internal\/lrcwriter\.cpp\.o$/, functions: /^leve::writeLrc\(/ },
   {
     name: 'braille',
@@ -136,6 +138,7 @@ const PART_WORK = {
   midi: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/importexport/midi/tests/midiimport_data/human_tempo.mid')) && writes(leve, 'mid', 1, 1),
   bb: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/importexport/bb/tests/data/chords.SGU')),
   musedata: (leve) => openAndDraw(leve, join(cacheDir, 'ms/test/md/mozart-k581.md')),
+  bww: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/importexport/bww/tests/data/testDoublings.bww')),
   lrc: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/importexport/lyricsexport/tests/data/lrc_enhanced_test1.mscx')) && writes(leve, 'lrc', 1, 0),
   braille: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/braille/tests/data/testVoices_Example_11.1.1.1_MBC2015.mscx')) && writes(leve, 'brf', 0, 0),
   playback: (leve) => {
