@@ -749,6 +749,14 @@ int leve_open(const char* path)
     }
     project->setupMasterScore(true);
 
+    //! NotationProject::doLoad reads the cloud info with std::map's operator[], which adds the tags a file has
+    //! not got, empty: so a saved file has them, as the desktop's (item L6n). An imported file does not
+    //! (doImport has no such step).
+    std::map<String, String>& metaTags = project->masterScore()->metaTags();
+    for (const char16_t* tag : { u"source", u"sourceRevisionId", u"audioComUrl" }) {
+        metaTags[String(tag)];
+    }
+
     //! NotationProject::doLoad: the audio settings (mixer, mute and solo), or the older files' mute and solo
     leve::playbackSetAudioSettings(reader.readAudioSettingsJsonFile(), &inOutData.settingsCompat);
     //! ... and each part's mute and solo (item L7)

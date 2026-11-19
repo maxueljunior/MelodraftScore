@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -564,3 +564,15 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 
 **Decisões.**
 - O nome da parte é o da aba (o da parte no motor), o mesmo que o PDF de uma parte usa no título desde o L7b.
+
+## L6n. As meta tags vazias que o app põe ao abrir (2026-11-18)
+
+**Pronto.** Ao abrir um `.mscz`, `.mscx`, `.mscs` ou `.mscz~` (e a pasta `.mscx`), o motor cria as meta tags `source`, `sourceRevisionId` e `audioComUrl` que o arquivo não tem, vazias, como o `NotationProject::doLoad` do app (que as lê com o `operator[]` do `std::map`): o arquivo salvo as tem, como o do app. Um arquivo importado de outro formato não as ganha (`doImport` não tem esse passo). Só `leve_open` em `main.cpp` mudou; `check-parts.mjs` deixou de tolerar a diferença.
+
+**Comparado.** `check-parts.mjs` (parte 6): os três fluxos refeitos com o motor dão agora os arquivos do app real 4.7.6 (`real-parts-openall.mscz`, `real-parts-dialog.mscz`, `real-parts-reset.mscz`) em cada entrada, também o arquivo principal, sem nenhuma diferença conhecida (só os `<eid>`); a parte 7 (desfazer e refazer) passa. `check-export.mjs` inteiro (no Docker) passa, com a pasta `folders/parts` igual nas 15 entradas ao `.mscz` do app. `compare-engines.mjs` (no Docker): 1983 arquivos, 1979 iguais e 4 diferentes só depois de abrir centenas (abertos sozinhos, iguais byte a byte). Que um arquivo importado não ganha as tags só seguiu o código.
+
+**Medido.** Motor 1.964.689 para 1.965.253 bytes com Brotli (+0,6 KB); as partes de 0,3 KB a menos a 15 bytes a mais. Com `triumph`: 5,42 MB baixados e 201 MB depois da coleta (L7c: 5,42 e 198, dentro da variação).
+
+**Decisões.**
+- As tags entram logo depois do `setupMasterScore`, antes do mixer: a ordem não muda o arquivo (o `std::map` grava por nome) nem o desenho.
+- O motor foi compilado no Docker, como no L7c (o diff do Windows aplicado numa cópia LF do repositório, `--memory 4g --memory-swap 6g`, `JOBS=2`, o Node 22 do volume no `PATH`).

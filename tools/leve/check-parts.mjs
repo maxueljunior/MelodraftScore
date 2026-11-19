@@ -276,10 +276,9 @@ function rowOf(name) {
   if (row < 0) throw new Error(`no row ${name}: ${JSON.stringify(rowsNow())}`);
   return row;
 }
-// What differs on its own, whatever the parts: each element's <eid> (random, also between two saves of the desktop),
-// the place of the thumbnail in META-INF/container.xml (L6a), and the two empty meta tags the desktop adds to a file
-// without them when it reads it (NotationProject::doLoad reads the cloud tags with std::map's operator[]: item L6n).
-const KNOWN_L6N = /^ *<metaTag name="(audioComUrl|sourceRevisionId)"><\/metaTag>\n/gm;
+// What differs on its own, whatever the parts: each element's <eid> (random, also between two saves of the desktop)
+// and the place of the thumbnail in META-INF/container.xml (L6a). The empty cloud meta tags the desktop adds to a file
+// without them when it opens it (NotationProject::doLoad) the engine adds too (item L6n).
 function normalized(entry, bytes) {
   let text = bytes.toString('utf8');
   if (entry.endsWith('.mscx')) text = text.replace(/<eid>[^<]*<\/eid>/g, '<eid/>');
@@ -290,19 +289,12 @@ function compareSaved(label, savedPath, realFile) {
   const mine = unzip(engine.FS.readFile(savedPath));
   const theirs = unzip(readFileSync(resolve(root, realFile)));
   const names = [...new Set([...Object.keys(mine), ...Object.keys(theirs)])].filter((e) => !e.startsWith('Thumbnails/')).sort();
-  let known = 0;
   const different = names.filter((e) => {
     if (!mine[e] || !theirs[e]) return true;
     if (Buffer.compare(mine[e], theirs[e]) === 0) return false;
     const a = normalized(e, mine[e]);
     const b = normalized(e, theirs[e]);
-    if (a === b) return false;
-    if (a.replace(KNOWN_L6N, '') === b.replace(KNOWN_L6N, '')) {
-      known += 1;
-      console.log(`    known (item L6n): ${e} without the desktop's empty audioComUrl and sourceRevisionId meta tags`);
-      return false;
-    }
-    return true;
+    return a !== b;
   });
   if (different.length) {
     for (const entry of different) {
@@ -310,7 +302,7 @@ function compareSaved(label, savedPath, realFile) {
       fail(`${label}: ${entry} differs from ${basename(realFile)} (${why})`);
     }
   } else {
-    console.log(`  ${label}: the ${names.length} entries the same as ${basename(realFile)}${known ? ` (${known} known)` : ''} (the <eid>s apart)`);
+    console.log(`  ${label}: the ${names.length} entries the same as ${basename(realFile)} (the <eid>s apart)`);
   }
 }
 console.log('making and editing parts (item L7a)');
