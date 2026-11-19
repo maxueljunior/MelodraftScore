@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -772,3 +772,16 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - Só as fontes (`.ttf` e `.otf`) são soltas. O resto que fica (2,5 a 2,9 MB: os `metadata.json` das fontes de música, o `glyphnames.json` e o `instruments.xml`, que cada abrir lê de novo) é pouco, dentro da variação entre medidas: não virou item.
 - `measure-app.mjs` passou a coletar também o lixo dos workers (o do motor está no mesmo processo, e a coleta da página não chega a ele). Com isso o "depois da coleta" de `triumph` cai cerca de 30 MB, antes e depois deste item; as medidas acima são todas com a coleta nova. Se o navegador de verdade coleta esse lixo do worker sozinho ficou para a fila (L3o).
 - Build no Docker como no L3i (`--memory 3g --memory-swap 6g`, `JOBS=1`, a cópia LF do repositório com o diff do item), com o vigia de memória; `compare-engines.mjs` num contêiner do Node com o volume `leve-cache`.
+
+## L3o. O lixo do worker do motor (2026-11-19)
+
+**Pronto.** O navegador coleta esse lixo sozinho: com `triumph` aberta e a página parada, o processo fica em 208 a 214 MB por 25 segundos e, 30 segundos depois da página 1, cai para 157 a 169 MB, no Chromium sem tela (três rodadas) e num Chrome de verdade, com janela (duas rodadas); forçar a coleta depois disso não tira mais nada (0 a 1 MB). O lixo não é dos JSON das páginas nem das fontes: são uns 27 MB de malloc que a compilação do motor em fluxo (`WebAssembly.instantiateStreaming`) deixa, já antes de abrir a partitura. Nenhum código do app mudou; `measure-app.mjs --idle=N` mede o processo depois de N segundos parado, antes da coleta forçada.
+
+**Medido.** `measure-app.mjs --idle=35 --breakdown`: 208 MB logo depois de abrir, 161 depois de 35 s parado, 161 depois da coleta forçada (malloc 70,4 MB). Com o motor pronto, antes de abrir: 144 MB, 112 depois da coleta do worker; compilando sem fluxo (só na sonda), 128 MB, com 11 MB de array buffer (o `leve_engine.wasm`) no lugar dos 27 MB de malloc. O que a página baixa não muda (5,43 MB). Detalhes em `docs/EVIDENCE.md`, seção 9, L3o.
+
+**Comparado.** Não se aplica: nada do app, do motor nem das exportações mudou. `npm run test:leve` passando.
+
+**Decisões.**
+- O "pronto" era ver se o Chrome coleta sozinho; ele coleta em 30 s: o item fecha sem mudar o worker (regra 8). O que sobra é o pico dos primeiros 30 s, que é justo o momento de mais memória (logo depois de abrir): foi para a fila como L3p, com a ideia a medir (compilar num worker de vida curta e passar o `WebAssembly.Module`, que mantém o fluxo).
+- Não troquei a compilação em fluxo pela compilação dos bytes: tira 16 MB do pico, mas deixa 11 MB de lixo do mesmo jeito e a compilação só começa depois de baixar o motor inteiro (mais lento na rede lenta). Soltar os bytes com `transfer(0)` não os libera (o `Response.arrayBuffer()` do navegador guarda a sua referência).
+- A primeira rodada no Chrome com janela subiu para 344 MB aos 120 s (55,8 MB de array buffers e o worker mais ocupado): algo chegou à janela, aberta na frente do resto da área de trabalho. A segunda rodada, conferindo que nada tocou (`data-play`), não repetiu: a medida usa a segunda.

@@ -21,6 +21,8 @@
 // memory-infra dump (malloc, PartitionAlloc, V8, Blink's heap, the compositor's tiles, canvases, Skia).
 // The page's process holds its workers too (the engine's): "after the garbage collection" collects the page's heap and
 // every worker's (item L3n; before it, only the page's, and the numbers were about 30 MB higher with triumph).
+// `--idle=N` (item L3o) also measures the page process after N seconds left idle, before any forced collection: what
+// the browser collects by itself (with triumph, the worker's 30 MB went within 30 seconds).
 import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -268,6 +270,12 @@ for (const score of scores) {
   const stats = await page.evaluate(() => window.leveStats());
   const jsHeapMB = await page.evaluate(() => (performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null));
   const processMB = await pageProcessMB(browser);
+  const idleSeconds = number('--idle', 0);
+  let idleMB = null;
+  if (idleSeconds > 0) {
+    await page.waitForTimeout(idleSeconds * 1000);
+    idleMB = await pageProcessMB(browser);
+  }
   const session = await page.context().newCDPSession(page);
   const workersCollected = await collectGarbage(browser, session);
   await page.waitForTimeout(1000);
@@ -392,6 +400,7 @@ for (const score of scores) {
       wasmHeapMB: Math.round(stats.wasmHeapBytes / 1e6),
       jsHeapMB,
       pageProcessPrivateMB: processMB,
+      ...(idleSeconds > 0 ? { [`after${idleSeconds}sIdleMB`]: idleMB } : {}),
       afterGarbageCollectionMB: settledMB,
       workersCollected,
       ...(breakdown ? { breakdownMB: breakdown } : {}),

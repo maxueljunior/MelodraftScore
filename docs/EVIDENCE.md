@@ -4341,3 +4341,25 @@ Downloaded 5.43 MB both ways. Exporting a PDF or an SVG of `triumph` downloads 0
 **Same results [run].** The PDF of `triumph` identical byte for byte to the one from before but for `/CreationDate` (two PDFs of the same build already differ only there); the SVG identical byte for byte. `compare-engines.mjs` against the engine from before: 2107 files, 2107 the same (2457 pages). `npm run test:leve` 35 of 35 (other formats, a font only a later score uses, parts, exports).
 
 **Still there.** Collecting the worker's garbage takes about 30 MB off the page process with `triumph`; whether a real Chrome left idle collects it by itself was not measured. Queued as L3o.
+
+### The engine worker's garbage, left idle (2026-11-19, item L3o)
+
+**Status: the browser collects it by itself. With `triumph` open and the page left alone, the page process stays at 208 to 214 MB for 25 seconds and is at 157 to 169 MB 30 seconds after the first page is drawn, in headless Chromium (Playwright's, three runs) and in a real Chrome with a window (Google Chrome, two runs); a forced collection after that takes nothing more off (0 to 1 MB). The garbage is not the pages' JSON nor the fonts: it is what the engine's streaming compilation leaves (`WebAssembly.instantiateStreaming`), about 27 MB of malloc, already there before any score is opened. No code changed; `measure-app.mjs --idle=N` measures it.**
+
+**Method [run].** Windows 11, 1280×900, `triumph.mscz`, `dist-leve/` served with Brotli. A probe (not kept) opened the score as `measure-app.mjs` does and, without forcing any collection, read at fixed times after the first page was drawn (plus 1.5 s): the private bytes (Get-Process), Chromium's memory-infra dump (malloc, PartitionAlloc, array buffers, V8 per isolate) and the worker's own heap (`Runtime.getHeapUsage` through the worker's target, which collects nothing). At the end it forced the worker's collection, then the page's, and read again.
+
+**Left idle [run], MB.**
+
+| | 0 s | 5 to 25 s | 30 s | 45 to 240 s | forced after |
+|---|---|---|---|---|---|
+| headless Chromium, private (3 runs at 0 to 45 s, 1 to 240 s) | 210 to 213 | 212 to 214 | 165 to 169 | 157 to 170 | 157 to 170 |
+| headless, malloc | 98.5 to 100.5 | 97.4 to 99.4 | 70.9 to 76.2 | 59.4 to 74.8 | 59.9 to 75.5 |
+| headless, worker's V8 heap (total) | 6.6 | 6.6 | 3.1 | 3.1 | 3.1 |
+| real Chrome, private (2 runs) | 208 | 208 | 157, 158 | 146 to 158 | 148 |
+| real Chrome, malloc | 89.6, 90 | 89 | 56.6, 58 | 51.5 to 61.2 | 46.5 |
+
+Both heaps go at the same moment, between 25 and 30 s: the worker's (6.6 to 3.1 MB, array buffers 14 to 2.5 to 2.9 MB) and the page's (used 8.7 to 3.2 MB). The first real-Chrome run jumped to 344 MB at 120 s with 55.8 MB of array buffers and a busier worker: something reached its window (it was in front of other work on the desktop); the second run, watched for that (`data-play` stayed "stopped"), did not. `measure-app.mjs --idle=35 --breakdown`: 208 MB at once, 161 after 35 s idle, 161 after the forced collection.
+
+**What the garbage is [run].** The worker's V8 heap is small (3.1 MB used, 2.7 after its collection), so the 27 MB are native memory a few small objects hold. Measured when the engine is ready, before any score: 144 MB, 112 after the worker's collection (malloc 67.7 to 39.8); opening `triumph` afterwards adds nothing the worker's collection takes back (175 to 173 MB). With the engine's loader changed by the probe to compile without streaming (`fetch`, then `WebAssembly.instantiate` of the bytes), the ready page has no collectable malloc (40.6 to 39.9) and instead 11.4 MB of array buffers (the 10.4 MB `leve_engine.wasm`), 128 MB against 144. So it is the streaming compilation's state (V8 keeps it behind a JavaScript object until that object is collected). Detaching the bytes after `instantiate` (`ArrayBuffer.prototype.transfer(0)`) did not free them: Blink's `Response.arrayBuffer()` keeps its own reference.
+
+**Still there.** For the first 25 to 30 seconds after the engine starts, the page holds those 27 MB more (and, without streaming, it would hold 11 MB): the highest the memory goes is right after opening. Queued as L3p.
