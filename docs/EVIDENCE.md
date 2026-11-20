@@ -4509,3 +4509,18 @@ A `<sym>` in a text, MusicXML's `text2syms` and MEI's `fromCode` no longer open 
 **Who still reads Bravura [run].** A fresh engine per file, `leve_wanted_files`, open and draw every page, files opened under `/res`. The 478 distinct files of `tests/fixtures` (463 open; `teleman.md`, which traps the engine, and `musedata-import/mozart-k581.md.musicxml`, over 4 minutes in both engines, left out): Bravura read by 327 before and 1 after (`note-head.ove.musicxml`, a notehead Leland lacks, not guessed); the table read by those same 327. The 64 MEI files of MuseScore's tests: 21 before (12 guessed, 9 not), 9 after, none guessed (8 of them waited before too; `pedal-01.mei` was guessed by its `<sym>`, `harp-01.mei` no longer reads it).
 
 **Sizes [run]** (`measure-app.mjs`, Brotli). `triumph`: 4.42 MB (the table added, 1 KB), 155 to 160 MB after opening and 138 to 143 MB after garbage collection over three runs (155 and 138 before, same machine). Without Bravura: `real-wizard.mscz` 3.00 to 2.62 MB, `bass.tef` 3.67 to 3.29 MB, `rich-fixture.source.musicxml` 3.15 to 2.77 MB; `score-03.mei`, which did not read it, 2.69 MB. Engine +2,992 bytes with Brotli (`leve_engine.js` +30).
+
+### Measure and page numbers' fonts only when shown (2026-11-20, item L2q)
+
+**Why they came [run].** An engine that printed the reason for each guessed file (not kept): in the 527 files of the L2p sweep, `Edwin-Italic.otf` was spare in 315 files, all from the measure numbers' text style (guessed whenever `showMeasureNumber`), and `Edwin-Bold.otf` in 210, all from the page numbers' (`$p` in the default footer); none from the parts. `BravuraText.otf` in 3 Guitar Pro files came from the guess's own reading: while probing, a font not downloaded yet (Leland Text) answered `inFont` false, so `TextFragment::resolveFallback` asked Bravura Text.
+
+**Spare and waited, per version of the guess [run].** Same sweep, fresh engine per file (spare = guessed and never read; waited = read with the engine waiting):
+
+| guess | Italic spare | Italic waited | Bold spare | Bold waited | Bravura Text spare |
+|---|---|---|---|---|---|
+| L2p | 315 | 0 | 210 | 0 | 3 |
+| least room (MuseScore's minimum widths) | 2 | 80 | 1 | 5 | 0 |
+| + tuplet numbers, frames' heights | 5 | 18 | 2 | 3 | 0 |
+| final (measure +2 sp or 4 sp per segment, header 6 sp, +2 sp per system) | 12 | 5 | 6 | 1 | 0 |
+
+**Sizes [run]** (`measure-app.mjs`, Brotli). `triumph` 4.43 MB, 158 to 159 MB after opening, 141 to 142 MB after garbage collection (two runs). `real-wizard.mscz` 2.63 MB (2.62). `real-hide-off.mscz` 2.62 to 2.55 MB, `testHello.bww.musicxml` 2.80 to 2.73 MB, `accent.gpx` 3.23 to 2.73 MB. `compare-engines.mjs` against the L2p engine: 2434 of 2435 the same; `copypastesymbollist-lyrics-ref.mscx` the same when opened alone.

@@ -63,7 +63,7 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L2q. Fontes adivinhadas e não lidas. [Opus]** Na varredura do L2p (527 arquivos): `Edwin-Italic.otf` em 315 e `Edwin-Bold.otf` em 210 (70 KB cada com Brotli), `BravuraText.otf` (500 KB) em 3 Guitar Pro. Ver se são das partes (`scoreList`) ou do que a leitura mede, e não baixar antes o que a partitura mostrada não desenha.
+- [ ] **L2r. A Edwin que a layout pede sem aviso. [Opus]** Na varredura do L2q, 6 de 527 arquivos esperam a Edwin Italic ou Bold (o intervalo de uma pausa de vários compassos, textos que a layout cria). Adivinhar no `leve_wanted_files` sem voltar a baixar sem uso.
 - [ ] **L4p. `musedata-import/mozart-k581.md.musicxml` não abre. [Opus]** O MusicXML que o app gravou: o motor passa de 4 minutos sem terminar (antes e depois do L2m). Ver onde ele para.
 - [ ] **L2n. A Leland em toda partitura. [Fable]** O construtor de `Score` carrega a Leland (63 KB com Brotli), também para outra fonte, como em `triumph`. Se nada medido com ela antes de o estilo chegar ficar, carregar só quando usada (patch; L2e).
 - [ ] **L2f. Fontes de texto menores. [Fable]** A `FreeSerif.ttf` é 1,42 MB dos 2,13 MB de `triumph` com Brotli (3,3 MB sem compressão). Ver se um subconjunto (só as letras e tabelas que a partitura usa, ou só as escritas latinas, com a fonte inteira baixada depois) mede igual no FreeType e no HarfBuzz; se não der para provar que mede igual, não fazer.

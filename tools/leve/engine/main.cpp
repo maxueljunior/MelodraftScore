@@ -48,6 +48,10 @@
 #include "engraving/dom/note.h"
 #include "engraving/dom/symbol.h"
 #include "engraving/dom/trill.h"
+#include "engraving/dom/tuplet.h"
+#include "engraving/dom/layoutbreak.h"
+#include "engraving/dom/box.h"
+#include "engraving/dom/text.h"
 #include "engraving/dom/vibrato.h"
 #include "engraving/types/symnames.h"
 #include "engraving/dom/instrtemplate.h"
@@ -927,6 +931,143 @@ int leve_open(const char* path)
     return 1;
 }
 
+//! Item L2q: about the width a measure takes in the layout, 2 spaces more than its minimum width (HorizontalSpacing::
+//! computeMinMeasureWidth, less for a measure shorter than its time signature) or, when more, 4 spaces for each of
+//! its chord and rest segments, as MuseScore spaces whole and quarter notes (more than it gives shorter ones). With
+//! multimeasure rests, a measure of rests may take none.
+static double measureWidthGuess(const Measure* m, const MStyle& style)
+{
+    double width = style.styleMM(Sid::minMeasureWidth).val();
+    if (m->ticks() < m->timesig()) {
+        width *= (m->ticks() / m->timesig()).toDouble();
+    }
+    int segments = 0;
+    bool chords = false;
+    for (const Segment* s = m->first(SegmentType::ChordRest); s; s = s->next(SegmentType::ChordRest)) {
+        ++segments;
+        for (const EngravingItem* e : s->elist()) {
+            chords = chords || (e && e->isChord());
+        }
+    }
+    if (!chords && style.styleB(Sid::createMultiMeasureRests)) {
+        return 0.0;
+    }
+    return 2.0 * style.spatium() + std::max(width, segments * 4.0 * style.spatium());
+}
+
+//! Item L2q: what the layout of `score` will show that its reading cannot tell: a measure number
+//! (Measure::showMeasureNumber) and a page past the first. From the breaks, the frames and the style, and from about
+//! the room the score takes: each measure its width (measureWidthGuess) after a header of 6 spaces (the clef, key
+//! and time signatures) in systems as wide as the page's printable width; each system its staves, the distances
+//! between them (Sid::staffDistance and minSystemDistance, or the spread ones when larger) and 2 spaces for stems
+//! and ledger lines, and the vertical frames their height, in pages as tall as the printable height. Only a guess,
+//! which errs to more: a font guessed and not used costs a download beside the others, a font missed waits for its
+//! own (the engine downloads it when it opens it).
+static void layoutGuess(const Score* score, bool& measureNumber, bool& secondPage)
+{
+    const MStyle& style = score->style();
+    const double sp = style.spatium();
+    const double systemWidth = style.styleD(Sid::pagePrintableWidth) * mu::engraving::DPI;
+    const double pageHeight = (style.styleD(Sid::pageHeight) - style.styleD(Sid::pageOddTopMargin)
+                               - style.styleD(Sid::pageOddBottomMargin)) * mu::engraving::DPI;
+    double staffHeights = 0.0;
+    int staves = 0;
+    for (const Staff* staff : score->staves()) {
+        if (!staff->show()) {
+            continue;
+        }
+        const double height = staff->staffHeight(Fraction(0, 1));
+        if (style.styleB(Sid::hideEmptyStaves)) {
+            //! Staves with nothing in them may be hidden: only the lowest counts
+            staffHeights = staves ? std::min(staffHeights, height) : height;
+            staves = 1;
+        } else {
+            staffHeights += height;
+            ++staves;
+        }
+    }
+    staffHeights += double(std::max(staves - 1, 0))
+                    * std::max(style.styleMM(Sid::staffDistance).val(), style.styleMM(Sid::minStaffSpread).val());
+    const double systemDistance = std::max(style.styleMM(Sid::minSystemDistance).val(), style.styleMM(Sid::minSystemSpread).val()) + 2.0 * sp;
+    const double header = 6.0 * sp;
+
+    const bool showAny = style.styleB(Sid::showMeasureNumber);
+    const bool showOne = style.styleB(Sid::showMeasureNumberOne);
+    const bool bySystem = style.styleB(Sid::measureNumberSystem);
+    const int interval = style.styleI(Sid::measureNumberInterval);
+    double x = 0.0;              // the width of the system so far
+    double y = 0.0;              // the height of the page so far
+    bool empty = true;           // nothing on the pages yet
+    bool newSystem = true;       // the next measure starts a system
+    bool newPage = false;        // ... and a page
+    int no = 0;                  // MeasureLayout::adjustMeasureNo
+    bool prevStarts = false;     // the measure before started a system
+    //! Something of `height` under what is on the page, `distance` below it
+    auto place = [&](double height, double distance) {
+        if (empty) {
+            y = height;
+        } else if (newPage || y + distance + height > pageHeight) {
+            secondPage = true;
+            y = height;
+        } else {
+            y += distance + height;
+        }
+        empty = newPage = false;
+    };
+    for (const MeasureBase* mb = score->first(); mb && !(measureNumber && secondPage); mb = mb->next()) {
+        if (mb->isMeasure()) {
+            const Measure* m = toMeasure(mb);
+            const double width = measureWidthGuess(m, style);
+            const bool starts = newSystem || x + width > systemWidth;
+            if (starts) {
+                place(staffHeights, systemDistance);
+                newSystem = false;
+                x = header;
+            }
+            x += width;
+
+            //! Measure::showMeasureNumber and showMeasureNumberInAutoMode, with the system's first measure guessed
+            const int number = no + m->noOffset();
+            const Measure* prev = m->prevMeasure();
+            switch (m->measureNumberMode()) {
+            case MeasureNumberMode::SHOW:
+                measureNumber = true;
+                break;
+            case MeasureNumberMode::HIDE:
+                break;
+            case MeasureNumberMode::AUTO:
+                if (!showAny || m->irregular()) {
+                    break;
+                }
+                if (m->isFirstInSection() || (prev && prev->irregular() && prev->isFirstInSection() && interval != 1)) {
+                    measureNumber = measureNumber || showOne;
+                } else if (bySystem) {
+                    measureNumber = measureNumber || starts || (prev && prev->irregular() && prevStarts);
+                } else {
+                    measureNumber = measureNumber || interval == 1 || (interval > 0 && ((number + 1) % interval) == (showOne ? 1 : 0));
+                }
+                break;
+            }
+            no = number + (m->irregular() ? 0 : 1);
+            const LayoutBreak* sectionBreak = m->sectionBreakElement();
+            if (sectionBreak && sectionBreak->startWithMeasureOne()) {
+                no = 0;
+            }
+            prevStarts = starts;
+        } else if (!mb->isHBox()) {
+            //! A vertical frame is a system of its own
+            place(mb->isVBox() ? toBox(mb)->boxHeight().val() * sp : 0.0, 0.0);
+            newSystem = true;
+        }
+        if (mb->pageBreak()) {
+            newSystem = true;
+            newPage = !empty;
+        } else if (mb->lineBreak() || mb->sectionBreak()) {
+            newSystem = true;
+        }
+    }
+}
+
 //! The data files that leve_open(path) will most likely read, as a JSON array of paths under /res, so the page
 //! can download them all at once before it opens the score (the engine waits for each file it opens).
 //! It reads the file a first time, as leve_open does but without laying it out and without opening any font
@@ -1167,7 +1308,14 @@ char* leve_wanted_files(const char* path)
         for (const Staff* staff : score->staves()) {
             addTablature(staff->staffType(Fraction(0, 1)));
         }
+        std::set<const Tuplet*> tuplets;
         score->scanElements([&](EngravingItem* item) {
+            if (item->isChordRest() || item->isNote()) {
+                const ChordRest* chordRest = item->isNote() ? toNote(item)->chord() : toChordRest(item);
+                for (const Tuplet* tuplet = chordRest ? chordRest->tuplet() : nullptr; tuplet; tuplet = tuplet->tuplet()) {
+                    tuplets.insert(tuplet);
+                }
+            }
             if (item->isTextBase()) {
                 const TextBase* text = toTextBase(item);
                 addText(style, text->xmlText(), text->family(), text->fontStyle(), text->hasSymbolScale());
@@ -1347,8 +1495,38 @@ char* leve_wanted_files(const char* path)
                 addText(style, line->endText(), line->endFontFamily(), line->endFontStyle(), symbolScale);
             }
         }
-        if (style.styleB(Sid::showMeasureNumber)) {
+        //! Item L2q: the measure numbers (Edwin Italic) and the page numbers (Edwin Bold) only when the layout will
+        //! show them; before, in 525 and 524 of 527 files, most with one system and one page.
+        bool measureNumber = false;
+        bool secondPage = false;
+        layoutGuess(score, measureNumber, secondPage);
+        if (measureNumber) {
             addTextStyle(style, TextStyleType::MEASURE_NUMBER);
+        }
+        //! The tuplets' numbers, which the layout makes (TupletLayout::createNumber)
+        std::set<std::pair<String, int> > tupletFonts;
+        for (const Tuplet* tuplet : tuplets) {
+            if (tuplet->score() != score || tuplet->numberType() == TupletNumberType::NO_TEXT) {
+                continue;
+            }
+            //! Its font properties are the number's (Tuplet::propertyDelegate), or the style's before it exists
+            const Text* text = tuplet->number();
+            const String family = text ? text->family() : tuplet->propertyDefault(Pid::FONT_FACE).value<String>();
+            const int fontStyle = text ? int(text->fontStyle()) : tuplet->propertyDefault(Pid::FONT_STYLE).toInt();
+            String number = String::number(tuplet->ratio().numerator());
+            if (tuplet->numberType() != TupletNumberType::SHOW_NUMBER) {
+                number += u":" + String::number(tuplet->ratio().denominator());
+            }
+            if (style.styleB(Sid::tupletUseSymbols)) {
+                String symbols;
+                for (size_t i = 0; i < number.size(); ++i) {
+                    symbols += u"<sym>tuplet" + (number.at(i) == u':' ? String(u"Colon") : String(number.at(i))) + u"</sym>";
+                }
+                number = symbols;
+            } else if (!tupletFonts.insert({ family, fontStyle }).second) {
+                continue;
+            }
+            addText(style, number, family, FontStyle(fontStyle), false);
         }
         for (const Part* part : score->parts()) {
             if (!part->longName().isEmpty()) {
@@ -1379,10 +1557,29 @@ char* leve_wanted_files(const char* path)
             bool copyright = false;
             for (Sid sid : { Sid::evenHeaderL, Sid::evenHeaderC, Sid::evenHeaderR, Sid::oddHeaderL, Sid::oddHeaderC, Sid::oddHeaderR,
                              Sid::evenFooterL, Sid::evenFooterC, Sid::evenFooterR, Sid::oddFooterL, Sid::oddFooterC, Sid::oddFooterR }) {
-                const String text = style.styleSt(sid).toLower();
-                pageNumber = pageNumber || text.contains(u"$p") || text.contains(u"$n");
-                copyright = copyright || text.contains(u"$c") || text.contains(u"$:copyright:");
+                const String text = style.styleSt(sid);
+                const bool header = sid == Sid::evenHeaderL || sid == Sid::evenHeaderC || sid == Sid::evenHeaderR || sid == Sid::oddHeaderL
+                                    || sid == Sid::oddHeaderC || sid == Sid::oddHeaderR;
+                //! Item L2q: a number on the pages past the first (HeaderFooterLayout::replaceTextMacros)
+                pageNumber = pageNumber || (secondPage && style.styleB(header ? Sid::showHeader : Sid::showFooter) && (text.contains(u"$p") || text.contains(u"$P") || text.contains(u"$n")
+                                                           || text.contains(u"$N")));
+                copyright = copyright || text.toLower().contains(u"$c") || text.contains(u"$:copyright:");
             }
+            //! ... and on the first, the header or footer it shows (layoutHeaderFooter): $P and $n always, $N with more pages
+            const bool odd = (1 + score->pageNumberOffset()) & 1;
+            auto firstPage = [&](Sid show, Sid onFirst, Sid oddEven, std::initializer_list<Sid> odds, std::initializer_list<Sid> evens) {
+                if (!style.styleB(show) || !style.styleB(onFirst)) {
+                    return;
+                }
+                for (Sid sid : (odd || !style.styleB(oddEven)) ? odds : evens) {
+                    const String text = style.styleSt(sid);
+                    pageNumber = pageNumber || text.contains(u"$P") || text.contains(u"$n") || (secondPage && text.contains(u"$N"));
+                }
+            };
+            firstPage(Sid::showHeader, Sid::headerFirstPage, Sid::headerOddEven, { Sid::oddHeaderL, Sid::oddHeaderC, Sid::oddHeaderR },
+                      { Sid::evenHeaderL, Sid::evenHeaderC, Sid::evenHeaderR });
+            firstPage(Sid::showFooter, Sid::footerFirstPage, Sid::footerOddEven, { Sid::oddFooterL, Sid::oddFooterC, Sid::oddFooterR },
+                      { Sid::evenFooterL, Sid::evenFooterC, Sid::evenFooterR });
             if (pageNumber) {
                 addTextStyle(style, TextStyleType::PAGE_NUMBER);
             }

@@ -37,6 +37,8 @@ const LACKING_SYMBOL = 'tests/fixtures/ove-import/note-head.ove.musicxml';
 // with Leland Text (item L2p).
 const SEGNO = 'tests/fixtures/mnx-import/jumps-dal-segno.json.musicxml';
 const CHORD_SYMBOLS = 'tests/fixtures/bb-import/chords.SGU.musicxml';
+// One page with an accent, from Guitar Pro (item L2q)
+const GUITAR_PRO_ACCENT = 'tests/fixtures/open-formats/accent.gpx';
 const OVE = 'tests/fixtures/open-formats/cond-bar-number.ove';
 const OVE_PAGES = 1;
 // MuseScore's own MNX test file (item L4c), and one with a property the MNX schema does not have (item 2e3d)
@@ -442,6 +444,26 @@ test.describe('light version', () => {
       for (const wanted of ['/res/engraving/styles/chords_std.xml', font]) {
         expect(resources.filter((r) => r.name.includes(wanted)).map((r) => r.initiatorType)).toEqual(['fetch']);
       }
+      expect(resources.filter((r) => r.name.includes('/res/') && r.initiatorType === 'xmlhttprequest').map((r) => r.name)).toEqual([]);
+    }
+  });
+
+  test('does not download the measure and page numbers\' fonts for a score of one system and one page', async ({ page }) => {
+    await withFileInput(page);
+    // Item L2q: the measure numbers (Edwin Italic) and the page numbers (Edwin Bold) only when the layout will show
+    // them, and no Bravura Text for what Leland Text has (the Guitar Pro reading asked it while probing). Nor any data
+    // file while the engine waited (a synchronous request).
+    for (const [file, spared] of [
+      [BWW, /\/res\/fonts\/edwin\/Edwin-(Italic|Bold)\.otf/],
+      [GUITAR_PRO_ACCENT, /\/res\/fonts\/bravura\/BravuraText\.otf/],
+    ] as const) {
+      await start(page);
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByRole('button', { name: 'Abrir outra…' }).click();
+      await (await chooser).setFiles(file);
+      await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+      const resources = (await engineStats(page)).resources;
+      expect(resources.filter((r) => spared.test(r.name)).map((r) => r.name)).toEqual([]);
       expect(resources.filter((r) => r.name.includes('/res/') && r.initiatorType === 'xmlhttprequest').map((r) => r.name)).toEqual([]);
     }
   });

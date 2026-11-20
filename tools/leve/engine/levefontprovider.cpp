@@ -594,7 +594,10 @@ bool LeveFontProvider::inFont(const Font& f, char32_t ucs4) const
 {
     Face* fc = face(f);
     if (!fc) {
-        return false;
+        //! Item L2q: while leve_wanted_files probes, a font not downloaded yet is taken as having the character, so
+        //! the reading does not ask the fallback font for it (TextFragment::resolveFallback): Guitar Pro's reading
+        //! asked Bravura Text (500 KB) for what Leland Text has. The guess finds the characters fonts lack by itself.
+        return m_probing;
     }
     unsigned int index = fc->glyphIndex(ucs4);
     if (index == 0) {

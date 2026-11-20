@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -1100,3 +1100,17 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - A cifra: o palpite segue `HarmonyLayout` só no que escolhe a fonte (a fonte de cada símbolo da lista de acordes), sem desenhar; o acidente de uma cifra Nashville, que depende da tonalidade, é tomado como o da cifra comum, e a cifra mostrada também com capotraste não entra.
 - Build no Docker como no L2o (`--memory 3g --memory-swap 6g`, `JOBS=2`, a cópia LF por `git -c core.autocrlf=false archive` e os arquivos do item, o vigia de memória em 350 e 1500 MB, num contêiner `leve-build`, que não parou nada), uma vez; o `split-engine.mjs` e o `sym-codes.mjs` no mesmo contêiner. O contêiner foi apagado no fim.
 - A mesma varredura achou fontes adivinhadas e não lidas (a `Edwin-Italic.otf` em 315 arquivos, a `Edwin-Bold.otf` em 210, a `BravuraText.otf` em 3 Guitar Pro), de antes deste item: item novo L2q.
+
+## L2q. As fontes adivinhadas que a página não desenha (2026-11-20)
+
+**Pronto.** Não vinham das partes nem da leitura: a `Edwin-Italic.otf` era a dos números de compasso e a `Edwin-Bold.otf` a dos números de página, que `leve_wanted_files` pedia sempre (visto com um motor que dizia o motivo de cada arquivo, só para medir). Agora só quando a layout vai mostrá-los (`layoutGuess`): pelas quebras, pelas molduras e pelo estilo (`Measure::showMeasureNumber`, os `$p`, `$P`, `$n` e `$N` do cabeçalho e do rodapé) e por uma conta do espaço (a largura de cada compasso, a altura de cada sistema). Os números de quiáltera, que a layout cria, passaram a ser adivinhados. A `BravuraText.otf` dos 3 Guitar Pro vinha da leitura do palpite: sem a Leland Text baixada, `inFont` dizia que o caractere faltava e a leitura perguntava à fonte de reserva; durante o palpite, uma fonte ainda não baixada conta como tendo o caractere. Teste de navegador novo (`testNoTimeSig2.bww` e `accent.gpx`).
+
+**Comparado.** Na varredura do L2p (527 arquivos, um motor novo por arquivo): baixadas sem uso, Edwin Italic de 315 para 12, Edwin Bold de 210 para 6, Bravura Text de 3 para 0; com o motor esperando, Edwin Italic de 0 para 5 (`multimeasure-rests.json.musicxml`, `wedge-2.ove.musicxml`, `breath-01`, `measure-02` e `pedal-01.mei`) e Edwin Bold de 0 para 1 (`edge-arial-narrow.capx`). Com a conta pelo espaço mínimo do MuseScore, esperavam 80 arquivos (18 com as quiálteras): a largura real é bem maior que a mínima, por isso a conta erra para mais. `compare-engines.mjs` (no Docker) contra o motor do L2p: 2435 arquivos, 2434 iguais (2787 páginas), 1 diferente (`copypastesymbollist-lyrics-ref.mscx`, com letra), igual byte a byte quando aberto sozinho nos dois motores. Não comparado com o protótipo: não muda o desenho. `npm test` (869) e `npm run test:leve` (51, um novo).
+
+**Medido.** `triumph`: 4,43 MB com Brotli, como antes (não usa a Edwin), 158 a 159 MB logo depois de abrir e 141 a 142 MB depois da coleta. `real-wizard.mscz`: 2,63 MB (antes 2,62; usa as duas Edwin). Com uma fonte a menos: `real-hide-off.mscz` de 2,62 para 2,55 MB, `testHello.bww.musicxml` de 2,80 para 2,73 MB, `accent.gpx` de 3,23 para 2,73 MB.
+
+**Decisões.**
+- A conta do espaço erra para mais, de propósito: uma fonte baixada sem uso vem junto com as outras; uma que falta faz o motor esperar um pedido só para ela. Cada compasso tem 2 espaços a mais que o mínimo, ou 4 por segmento de notas; cada sistema, 6 de cabeçalho; entre os sistemas, as distâncias do estilo e mais 2 espaços; cada moldura, a sua altura. As constantes foram ajustadas na varredura (`recorded.mscz`, `jump-01.mei`, `tempo.mscz`).
+- As partes (`scoreList`) continuam no palpite, com a mesma conta pelo estilo de cada uma: nenhuma fonte sem uso veio delas na varredura, e tirá-las faria a parte esperar ao abrir.
+- Os 6 arquivos que agora esperam ficam assim (o intervalo de uma pausa de vários compassos e textos que a layout cria): item novo L2r.
+- Build no Docker como no L2p (`--memory 3g --memory-swap 6g`, `JOBS=2`, a cópia LF, o vigia de memória em 350 e 1500 MB, contêiner `leve-build` apagado no fim): três builds do item e dois do motor que dizia o motivo (só para medir, não guardado).
