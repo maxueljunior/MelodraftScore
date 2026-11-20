@@ -299,20 +299,23 @@ test.describe('light version', () => {
       (await engineStats(page)).resources.filter((r) => r.name.includes('/res/codecs/')).map((r) => r.name.replace(/^.*\/res\/codecs\/|\?.*$/g, '')).sort();
     expect(await codecs()).toEqual(['gb18030-2.bin']);
 
-    // Preferences > Import: the character set, kept with OK, and the next import of the file reads it with Big5
+    // Preferences > Import: the character set, kept with OK, and the next import of the file reads it with Shift_JIS.
+    // Item L4m: the whole list of the desktop app, 135 names, and no line saying some are missing
     await page.getByRole('menuitem', { name: 'Editar' }).click();
     await page.getByRole('menuitem', { name: 'Preferências…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Preferências' });
     await dialog.getByRole('tab', { name: 'Importar' }).click();
     const charset = dialog.getByRole('combobox', { name: 'Conjunto de caracteres da importação de Overture' });
     await expect(charset).toHaveValue('GBK');
-    await charset.selectOption('Big5');
+    await expect(charset.locator('option')).toHaveCount(135);
+    await expect(dialog.getByText(/ainda não estão disponíveis/)).toHaveCount(0);
+    await charset.selectOption('Shift_JIS');
     await dialog.getByRole('button', { name: 'OK' }).click();
-    expect((await page.evaluate(() => JSON.parse(localStorage.getItem('leve.prefs.import') ?? '{}'))).overtureCharset).toBe('Big5');
-    await page.locator('#file').setInputFiles({ name: 'big5.ove', mimeType: 'application/octet-stream', buffer: readFileSync(OVE) });
-    await expect(page.getByRole('tab', { name: 'big5' })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
+    expect((await page.evaluate(() => JSON.parse(localStorage.getItem('leve.prefs.import') ?? '{}'))).overtureCharset).toBe('Shift_JIS');
+    await page.locator('#file').setInputFiles({ name: 'sjis.ove', mimeType: 'application/octet-stream', buffer: readFileSync(OVE) });
+    await expect(page.getByRole('tab', { name: 'sjis' })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
     await expect(page.getByRole('img', { name: `Página 1 de ${OVE_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
-    expect(await codecs()).toEqual(['big5.bin', 'big5hkscs.bin', 'gb18030-2.bin']);
+    expect(await codecs()).toEqual(['gb18030-2.bin', 'jisx0208.bin']);
   });
 
   test('Edit > Preferences > Import: kept in the browser with OK, dropped with Cancel, and used by the next import', async ({ page }) => {

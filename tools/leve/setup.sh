@@ -69,8 +69,8 @@ if [ ! -f "$L/deps/json/include/nlohmann/json.hpp" ]; then
   (cd "$L/deps" && tar xf json.tar.xz)
 fi
 
-# 5. The engine's data folder: fonts, styles, instruments, the codec tables of the Overture import (item L4b4).
-{ [ -d "$L/res/fonts" ] && [ -d "$L/res/mpe" ] && cmp -s "$ROOT/tools/leve/engine/codecs/big5.bin" "$L/res/codecs/big5.bin"; } || node "$ROOT/tools/leve/make-res.mjs" "$L/ms" "$L/res"
+# 5. The engine's data folder: fonts, styles, instruments, the codec tables of the Overture import (items L4b4, L4m).
+{ [ -d "$L/res/fonts" ] && [ -d "$L/res/mpe" ] && cmp -s "$ROOT/tools/leve/engine/codecs/big5.bin" "$L/res/codecs/big5.bin" && cmp -s "$ROOT/tools/leve/engine/codecs/simple.bin" "$L/res/codecs/simple.bin"; } || node "$ROOT/tools/leve/make-res.mjs" "$L/ms" "$L/res"
 
 [ "${1:-}" = "nobuild" ] && exit 0
 

@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 

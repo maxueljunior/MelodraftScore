@@ -6,8 +6,10 @@
 # With -Force, also -f ("ignore warnings reg. score being corrupted"): the score opens as in the app when the user
 # answers "open anyway" to its question about a corrupted file, as the engine always opens it (the converter, without
 # -f, gives up with exit code 1320).
-# Usage: powershell -File tools/leve/import-real.ps1 [-Force] <outDir> <file> [<file> ...]
-param([switch]$Force, [string]$Out, [Parameter(ValueFromRemainingArguments = $true)][string[]]$Files)
+# With -Charset <name>, the Overture import's character set of Preferences > Import (item L4m): the key Preferences
+# writes, added to MuseScore4.ini for this run only, as tools/engine-probe/keys/import-real.ps1 does for its cases.
+# Usage: powershell -File tools/leve/import-real.ps1 [-Force] [-Charset <name>] <outDir> <file> [<file> ...]
+param([switch]$Force, [string]$Charset = '', [string]$Out, [Parameter(ValueFromRemainingArguments = $true)][string[]]$Files)
 $ErrorActionPreference = 'Stop'
 $exe = 'C:\Program Files\MuseScore 4\bin\MuseScore4.exe'
 $ini = "$env:APPDATA\MuseScore\MuseScore4.ini"
@@ -16,6 +18,13 @@ $backup = Join-Path $Out 'MuseScore4.ini.backup'
 Copy-Item $ini $backup -Force
 $hash = (Get-FileHash $ini).Hash
 try {
+    if ($Charset) {
+        $lines = [Collections.Generic.List[string]](Get-Content $ini)
+        $lines.Add('')
+        $lines.Add('[import]')
+        $lines.Add("overture\charset=$Charset")
+        Set-Content $ini $lines -Encoding ascii
+    }
     foreach ($file in $Files) {
         # -LiteralPath: names such as "[ove3].bdat - beam.ove" (item L4b4) are not wildcards
         $source = (Resolve-Path -LiteralPath $file).Path

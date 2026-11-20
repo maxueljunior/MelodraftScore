@@ -39,7 +39,6 @@ const NOTES = {
     prefsBufferBrowser: 'Chosen by the browser',
     prefsMidiNotYet: 'MIDI devices are not available yet.',
     prefsMixerNotYet: 'Showing and hiding instruments in the Layout panel is not available yet.',
-    prefsCharsetsSome: 'Used for the texts of an Overture file. MuseScore Studio’s other character sets are not available yet.',
   },
   pt: {
     prefsImportLead: 'Estas configurações valem quando você abre um arquivo de outro programa, como MusicXML, MIDI ou MEI. Uma partitura já aberta fica como foi aberta.',
@@ -63,7 +62,6 @@ const NOTES = {
     prefsBufferBrowser: 'Escolhido pelo navegador',
     prefsMidiNotYet: 'Os dispositivos MIDI ainda não estão disponíveis.',
     prefsMixerNotYet: 'Mostrar e ocultar instrumentos no painel Layout ainda não está disponível.',
-    prefsCharsetsSome: 'Vale para os textos de um arquivo Overture. Os outros conjuntos de caracteres do MuseScore Studio ainda não estão disponíveis.',
   },
 } as const;
 const n = (key: keyof (typeof NOTES)['en'], ...args: string[]): string =>
@@ -209,7 +207,7 @@ function numberField(
   return { el, input };
 }
 
-/** Why a setting is switched off here: drawn under it, as the import page does for Overture and MNX. */
+/** Why a setting is switched off here: drawn under it, as the import page does for MNX. */
 function offNote(text: string): HTMLParagraphElement {
   const p = document.createElement('p');
   p.className = 'dlg-text prefs-off';
@@ -565,8 +563,8 @@ const importPage: Page = {
     fileRow.append(path, choose, picker);
     style.append(builtIn.label, useFile.label, fileRow);
 
-    // CharsetsSection: only Overture reads it (item L4b4). MuseScore lists every codec of Qt; here the ones the engine
-    // has (OVERTURE_CHARSETS), in the same order, and a line says the rest is not available yet.
+    // CharsetsSection: only Overture reads it (items L4b4, L4m). Every codec of Qt, by its names, sorted as MuseScore
+    // sorts them (OVERTURE_CHARSETS); the engine decodes each.
     const charsets = section(tr('charsets'));
     charsets.append(
       combo(
@@ -575,7 +573,6 @@ const importPage: Page = {
         draft.overtureCharset,
         (value) => (draft.overtureCharset = value),
       ),
-      offNote(n('prefsCharsetsSome')),
     );
 
     const musicXml = section(tr('musicXml'));

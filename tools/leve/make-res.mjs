@@ -40,7 +40,7 @@ for (const name of readdirSync(mpe).filter((file) => file.endsWith('.json'))) {
   files += 1;
   bytes += readFileSync(join(mpe, name)).length;
 }
-// The tables of Qt's Chinese codecs, for the Overture import's character set (item L4b4, tools/leve/qt-codec-tables.mjs).
+// The tables of Qt's codecs, for the Overture import's character set (items L4b4 and L4m, tools/leve/qt-codec-tables.mjs).
 const codecs = resolve(import.meta.dirname, 'engine/codecs');
 for (const name of readdirSync(codecs).filter((file) => file.endsWith('.bin'))) {
   mkdirSync(join(out, 'codecs'), { recursive: true });
