@@ -17,6 +17,7 @@ import {
   capOf,
   cssWeight,
   fontSizeOf,
+  qtGlyphPlaces,
   HIDDEN_BY_QT,
   joinOf,
   penDashes,
@@ -182,18 +183,20 @@ function textElement(state: DrawState, text: string, x: number, y: number, trans
 function glyphPath(state: DrawState, text: string, x: number, y: number, transform: string, cls: string, options: SvgOptions): string {
   const face = options.faceOf?.(state.font);
   if (!face) return '';
-  const size = fontSizeOf(state.font);
-  const s = size / face.font.info.upem;
+  // Sized and placed as Qt does (item L6q): the glyphs' places are in whole pixels, their outlines in font units.
+  const glyphs = shownGlyphs(text, face.font.shape(text));
+  const upem = face.font.info.upem;
+  const place = qtGlyphPlaces(state.font, upem, glyphs, face.font.advances(glyphs.map((g) => g.id)));
+  const size = place.size;
+  const s = size / upem;
   const style = synthesized(state.font, face.face);
   const k = style.italic ? SYNTHETIC_SLANT : 0;
   const parts: string[] = [];
-  let pen = 0;
-  for (const g of shownGlyphs(text, face.font.shape(text))) {
-    const ox = pen + g.dx;
-    const oy = g.dy;
-    pen += g.advance;
+  glyphs.forEach((g, gi) => {
+    const ox = place.x[gi];
+    const oy = place.y[gi];
     const o = face.font.outline(g.id);
-    const p = (gx: number, gy: number) => `${n(x + (ox + gx + k * (oy + gy)) * s)},${n(y - (oy + gy) * s)}`;
+    const p = (gx: number, gy: number) => `${n(x + ox + gx * s + k * (oy + gy * s))},${n(y - oy - gy * s)}`;
     for (let i = 0; i < o.length; ) {
       const op = o[i];
       if (op === 4) {
@@ -207,7 +210,7 @@ function glyphPath(state: DrawState, text: string, x: number, y: number, transfo
       parts.push(`${'MLQC'[op]}${coords.join(' ')}`);
       i += 1 + 2 * points;
     }
-  }
+  });
   if (!parts.length) return '';
   const bold = style.bold
     ? ` stroke="${state.pen.color.slice(0, 7).toLowerCase()}" stroke-width="${n(syntheticBoldStroke(size))}" stroke-linejoin="miter"`

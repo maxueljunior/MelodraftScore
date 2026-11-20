@@ -63,7 +63,6 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L6q. Letras 0,14% maiores no PDF e no SVG [Opus]**: em `text-rehearsal-lines.ove` (papel Carta), cada letra de "ABCDEFGH" sai 0,14% maior que no app: no SVG, o fim do texto 2,6 unidades além das 1323 do app; no PDF, 0,16 pt (L6p). Ver como o Qt escala a fonte ao exportar (tamanho arredondado?) e igualar, com `pdftotext -bbox` e o SVG do app.
 - [ ] **L4l. Capella com erro [Opus]**: o app avisa e abre o que leu; o motor recusa (L4b3).
 - [ ] **L2j. Fontes do Windows [Opus]** (Arial): em 3 Capella a altura dos textos difere (L4b3).
 - [ ] **L4k. Recriar o motor que um arquivo derrubou [Opus]** (dois MuseData, que o app também não abre): o `ScoreLoad` e a pilha não voltam.

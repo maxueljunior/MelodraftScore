@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -928,3 +928,16 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 **Decisões.**
 - Os glifos escondidos saem depois de moldar o texto inteiro, e não antes, como o Qt (`shapeTextWithHarfbuzzNG`: o primeiro glifo de cada grupo cujo caractere é escondido fica `dontPrint`; `QFontEngine::getGlyphPositions` o pula com o avanço): assim o "D" e o "E" de "D\rE" não ganham o kerning de um par, como no app e no motor (`levefontprovider.cpp`).
 - O texto do PDF (o `ToUnicode`) fica sem o "\r", porque o glifo dele não entra; a letra antes dele continua valendo só ela mesma.
+
+## L6q. Letras do tamanho do app no PDF e no SVG (2026-11-20)
+
+**Pronto.** O PDF e o SVG exportados dão ao texto o tamanho e as posições do Qt: o tamanho em pixels inteiros a 360 dpi (`QFontDatabasePrivate::load`: 233,33 vira 233, a causa dos 0,14%) e, numa fonte com a dica padrão, cada avanço em pixels inteiros (`QTextEngine` arredonda quando o DirectWrite está com dica total, `determineHinting`); as fontes de música (dica vertical) ficam com as frações. `draw.ts` tem `qtPixelSize` e `qtGlyphPlaces`, usadas por `pdf.ts` e pelo SVG em contornos. Teste novo: `tests/unit/leveQtGlyphPlaces.test.ts`.
+
+**Comparado.** Com o PDF e o SVG do app real 4.7.6 já gravados (os do L6p para `text-rehearsal-lines.ove`, em Carta; os do L6f para `real-lyrics`, `real-texts`, `rich-fixture` e `triumph`), sem regravar: no SVG, a página 1, as partes do contorno de cada texto; no PDF, as duas pontas de cada palavra (`pdftotext -bbox` do Poppler). "ABCDEFGH" termina em 141,73 pt como no app (antes 141,89), e o "H" do SVG a 0,00 unidade do app (antes 2,59). Nos cinco arquivos, a ponta direita das palavras fica a no máximo 0,001 pt do app (antes até 0,25 pt) fora de `triumph`, onde só sobram as diferenças de antes (o "Fast swing" e os grupos de símbolos), e os pontos do texto do SVG ficam a 0,01 a 0,05 unidade em média (antes 0,5 a 1,4), no pior 0,05 (antes até 4,8; `triumph`: 0,73). Em `rich-fixture`, duas palavras a mais casam com as do app. `npm test` (869) e `npm run test:leve` passam.
+
+**Medido.** Não se aplica (muda só o PDF e o SVG exportados).
+
+**Decisões.**
+- O arredondamento dos avanços segue o app gravado nesta máquina (tela a 100%): com a tela em outra escala, o Qt do app não arredondaria (`determineHinting`: sem dica acima de 16 px), e o PDF dele mudaria com a tela. Fica o resultado da tela a 100%, o mesmo das gravações.
+- O avanço é o da fonte arredondado mais o kerning do HarfBuzz em 26.6, e a soma arredondada, como o Qt (o avanço vem do DirectWrite, o kerning do HarfBuzz, o arredondamento do `QTextEngine`); o kerning não pôde ser conferido sozinho, porque estas palavras não têm um par com kerning que mude o pixel.
+- A tela (canvas), o PNG e o texto como texto do SVG da impressão ficam como estavam: o item é do PDF e do SVG, e o app desenha a tela em outro dispositivo.

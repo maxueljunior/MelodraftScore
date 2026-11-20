@@ -45,6 +45,8 @@ export interface DrawFont {
   weight: number;
   italic: boolean;
   type?: number;
+  /** QFont::HintingPreference: 0 default, 1 none, 2 vertical, 3 full. */
+  hinting?: number;
 }
 export interface DrawState {
   pen: DrawPen;
@@ -139,6 +141,41 @@ function tracePath(ctx: Context, elements: PathElement[]): void {
 export const cssWeight = (font: DrawFont): number => WEIGHTS[font.weight] ?? 400;
 /** The font's size in the units its text is drawn in (the canvas's pixels before the state's transform). */
 export const fontSizeOf = (font: DrawFont): number => font.pointSize * PX_PER_POINT;
+
+/** The font's size as the desktop's PDF and SVG have it (item L6q): Qt turns the point size into whole pixels at the
+ *  device's 360 dpi (QFontDatabasePrivate::load: to 1/100, then qRound), in the same units as fontSizeOf. */
+export const qtPixelSize = (font: DrawFont): number => Math.round(Math.floor(fontSizeOf(font) * 100 + 0.5) / 100);
+
+const fixed = (v: number): number => Math.round(v * 64) / 64; // QFixed, 26.6
+
+/** Where Qt puts each glyph of a shaped text, in the units of qtPixelSize, for the PDF and the SVG (item L6q). The
+ *  font engine (DirectWrite) gives the advances at the rounded size, HarfBuzz adds the kerning, and QTextEngine rounds
+ *  each advance and x offset to whole pixels when the engine has no subpixel positions: with full hinting, which a
+ *  font with the default hinting has on a screen at 100% (determineHinting), as the desktop's exports were made. A
+ *  font that asks for no or vertical hinting (the music fonts) keeps the fractions. `raw` is each glyph's own
+ *  advance in font units (hmtx), `advance` the shaped one with the kerning. */
+export function qtGlyphPlaces(
+  font: DrawFont,
+  upem: number,
+  glyphs: { advance: number; dx: number; dy: number }[],
+  raw: number[],
+): { size: number; x: number[]; y: number[] } {
+  const size = qtPixelSize(font);
+  const s = size / upem;
+  const whole = !font.hinting || font.hinting === 3;
+  const x: number[] = [];
+  const y: number[] = [];
+  let pen = 0;
+  glyphs.forEach((g, i) => {
+    const dx = fixed(g.dx * s);
+    x.push(pen + (whole ? Math.round(dx) : dx));
+    y.push(fixed(g.dy * s));
+    if (g.advance === 0) return;
+    const kerning = fixed((g.advance - raw[i]) * s);
+    pen += whole ? Math.round(Math.round(raw[i] * s) + kerning) : fixed(raw[i] * s) + kerning;
+  });
+  return { size, x, y };
+}
 
 function fontOf(font: DrawFont): string {
   const style = font.italic ? 'italic ' : '';

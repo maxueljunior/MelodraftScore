@@ -10,9 +10,9 @@
 //
 // Also imported by the Node tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
 import {
-  fontSizeOf,
   penDashes,
   penWidth,
+  qtGlyphPlaces,
   shownGlyphs,
   synthesized,
   syntheticBoldStroke,
@@ -237,19 +237,20 @@ export async function writePdf(
       if (!used.text.has(g.id)) used.text.set(g.id, value.slice(g.cluster, next));
     }
 
-    const size = fontSizeOf(state.font);
+    // Sized and placed as Qt does (item L6q): in whole pixels, the units of the glyph positions below.
     const upem = face.font.info.upem;
-    const s = size / upem;
+    const place = qtGlyphPlaces(state.font, upem, glyphs, glyphs.map((g) => used.widths.get(g.id)!));
+    const size = place.size;
+    if (!size) return;
     const style = synthesized(state.font, face.face);
     const k = style.italic ? SYNTHETIC_SLANT : 0;
     c.push(colour(state.pen.color, true));
     if (style.bold) c.push(`${colour(state.pen.color, false)} ${num(syntheticBoldStroke(size))} w 0 j [] 0 d 2 Tr`);
     else c.push('0 Tr');
     c.push(`BT /${used.name} 1 Tf`);
-    let pen0 = 0;
     let run: string[] | null = null;
     let runY = 0;
-    let natural = 0; // where the reader puts the next glyph of the run, in font units
+    let natural = 0; // where the reader puts the next glyph of the run
     let hex = '';
     const flush = () => {
       if (hex) run!.push(`<${hex}>`);
@@ -261,22 +262,21 @@ export async function writePdf(
       c.push(`[${run.join('')}] TJ`);
       run = null;
     };
-    for (const g of glyphs) {
-      const gx = pen0 + g.dx;
-      const gy = g.dy;
+    glyphs.forEach((g, i) => {
+      const gx = place.x[i];
+      const gy = place.y[i];
       if (!run || gy !== runY) {
         endRun();
         run = [];
         runY = gy;
-        c.push(`${num(size)} 0 ${num(k * size)} ${num(-size)} ${num(x + gx * s + k * gy * s)} ${num(y - gy * s)} Tm`);
+        c.push(`${num(size)} 0 ${num(k * size)} ${num(-size)} ${num(x + gx + k * gy)} ${num(y - gy)} Tm`);
       } else if (Math.abs(gx - natural) > 1e-6) {
         flush();
-        run.push(num(((natural - gx) * 1000) / upem));
+        run.push(num(((natural - gx) * 1000) / size));
       }
       hex += hex4(g.id);
-      natural = gx + used.widths.get(g.id)!;
-      pen0 += g.advance;
-    }
+      natural = gx + (used.widths.get(g.id)! * size) / upem;
+    });
     endRun();
     c.push('ET');
   };
