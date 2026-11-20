@@ -15,6 +15,7 @@
 //   node tools/leve/compare-musicxml.mjs --bww          # Bagpipe Music Writer files, the same way (item L4b2)
 //   node tools/leve/compare-musicxml.mjs --capella      # Capella files (.cap, .capx), the same way (item L4b3)
 //   node tools/leve/compare-musicxml.mjs --ove          # Overture files (.ove), the same way (item L4b4)
+//   node tools/leve/compare-musicxml.mjs --mnx          # MNX files (.mnx, .json), the same way (item L4c)
 // --letter gives imported scores Letter paper, as the desktop app does in the US (--imports and --midi always do).
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -61,6 +62,12 @@ export const IMPORT_FOLDERS = {
   capella: [resolve(root, '.cache/leve/ms/src/importexport/capella/tests/data'), resolve(root, 'tests/fixtures/open-formats')],
   // Most are in MuseScore's old test folder (test/testoves), four in the module's tests
   ove: ['bdat', 'ove3', 'structure'].map((dir) => resolve(root, '.cache/leve/ms/test/testoves', dir)).concat(resolve(root, '.cache/leve/ms/src/importexport/ove/tests/data')),
+  // The project files of the MNX test, and the W3C examples it reads from mnxdom (item L4c)
+  mnx: [
+    resolve(root, '.cache/leve/ms/src/importexport/mnx/tests/data/project_examples'),
+    resolve(root, '.cache/leve/deps/mnxdom/third_party/w3c-mnx/examples'),
+    resolve(root, 'tests/fixtures/open-formats'),
+  ],
 };
 
 export function importPairs(format, folders = IMPORT_FOLDERS[format]) {
@@ -116,15 +123,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       ? IMPORT_PAIRS
       : args.includes('--midi')
         ? midiPairs()
-        : ['bb', 'musedata', 'bww', 'capella', 'ove'].some((f) => args.includes(`--${f}`))
-          ? importPairs(['bb', 'musedata', 'bww', 'capella', 'ove'].find((f) => args.includes(`--${f}`)))
+        : ['bb', 'musedata', 'bww', 'capella', 'ove', 'mnx'].some((f) => args.includes(`--${f}`))
+          ? importPairs(['bb', 'musedata', 'bww', 'capella', 'ove', 'mnx'].find((f) => args.includes(`--${f}`)))
           : [args.filter((a) => !a.startsWith('--')).slice(0, 2)];
   if (pairs[0].length < 2) {
     console.error('usage: node compare-musicxml.mjs <score> <reference.musicxml> | --fixtures | --imports | --midi');
     process.exit(1);
   }
 
-  const midi = ['--midi', '--bb', '--musedata', '--bww', '--capella', '--ove'].some((a) => args.includes(a));
+  const midi = ['--midi', '--bb', '--musedata', '--bww', '--capella', '--ove', '--mnx'].some((a) => args.includes(a));
   const leve = await startEngine({ quiet: true, letter: args.includes('--imports') || midi || args.includes('--letter') });
   let failed = 0;
   for (const [score, reference] of pairs) {

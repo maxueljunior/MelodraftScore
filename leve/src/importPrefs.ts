@@ -16,10 +16,12 @@ export interface ImportPrefs {
   meiLayout: boolean;
   /** "Overture import character set": a codec's name (item L4b4). */
   overtureCharset: string;
+  /** MNX's "Require exact schema validation" (item L4c). */
+  mnxExactValidation: boolean;
 }
 
 /** The desktop app's defaults (musicxmlconfiguration.cpp, midiconfiguration.cpp, meiconfiguration.cpp,
- *  oveconfiguration.cpp, notationconfiguration.cpp). */
+ *  oveconfiguration.cpp, mnxconfiguration.cpp, notationconfiguration.cpp). */
 export const IMPORT_DEFAULTS: Readonly<ImportPrefs> = {
   style: null,
   musicXmlLayout: true,
@@ -30,6 +32,7 @@ export const IMPORT_DEFAULTS: Readonly<ImportPrefs> = {
   midiRoundTempo: true,
   meiLayout: true,
   overtureCharset: 'GBK',
+  mnxExactValidation: true,
 };
 
 /** The list of "Overture import character set", as the desktop app has it (items L4b4 and L4m): every name and alias
@@ -99,6 +102,7 @@ export function importOptions(prefs = loadImportPrefs()): ImportOptions {
       ['io/midi/roundTempo', on(prefs.midiRoundTempo)],
       ['import/mei/importMeiLayout', on(prefs.meiLayout)],
       ['import/overture/charset', prefs.overtureCharset],
+      ['import/mnx/requireExactSchemaValidation', on(prefs.mnxExactValidation)],
     ],
     style: prefs.style?.text,
   };

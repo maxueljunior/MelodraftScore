@@ -29,6 +29,10 @@ const CAP_FONTS = 'tests/fixtures/open-formats/edge-fonts.capx';
 const CAP_WINDOWS_FONTS = 'tests/fixtures/open-formats/edge-windows-fonts.capx';
 const OVE = 'tests/fixtures/open-formats/cond-bar-number.ove';
 const OVE_PAGES = 1;
+// MuseScore's own MNX test file (item L4c), and one with a property the MNX schema does not have (item 2e3d)
+const MNX = 'tests/fixtures/open-formats/tupletSimple.mnx';
+const MNX_PAGES = 1;
+const MNX_LOOSE = 'tests/fixtures/import-options/mnx-loose.mnx';
 // A MuseData file of MuseScore's tests where the desktop app crashes (a division by zero in BeamLayout::layout2), and
 // the engine breaks (items L4b and L4k).
 const MUSEDATA_CRASH = 'tests/fixtures/open-formats/teleman.md';
@@ -140,7 +144,7 @@ test.describe('light version', () => {
     await expectTriumph(page);
   });
 
-  test('opens a MusicXML file with MuseScore\'s importer, and says which formats do not open yet', async ({ page }) => {
+  test('opens a MusicXML file with MuseScore\'s importer, and says when a file is not a score', async ({ page }) => {
     await withFileInput(page);
     await start(page);
     expect(await page.locator('#file').getAttribute('accept')).toContain('.musicxml');
@@ -160,13 +164,13 @@ test.describe('light version', () => {
       'leve_engine.musicxml.wasm',
     ]);
 
-    // A format MuseScore opens and the engine does not yet: the page says so, by name.
+    // A file that is not a score: the page says so (every format MuseScore opens opens here since MNX, item L4c).
     await page.evaluate(() => {
       const transfer = new DataTransfer();
-      transfer.items.add(new File([new Uint8Array([0])], 'score.mnx'));
+      transfer.items.add(new File([new Uint8Array([0])], 'notes.txt'));
       document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
     });
-    await expect(page.locator('#toast')).toHaveText('Ainda não é possível abrir score.mnx: o Notavia ainda não abre arquivos MNX.');
+    await expect(page.locator('#toast')).toContainText('notes.txt não é um arquivo de partitura que o Notavia abre.');
     await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES));
   });
 
@@ -404,6 +408,49 @@ test.describe('light version', () => {
     expect(await codecs()).toEqual(['gb18030-2.bin', 'jisx0208.bin']);
   });
 
+  test("opens an MNX file with MuseScore's importer; one that is not valid MNX gets the desktop's window, or opens with exact validation off", async ({ page }) => {
+    await withFileInput(page);
+    await start(page);
+    expect(await page.locator('#file').getAttribute('accept')).toContain('.mnx');
+    expect(await page.locator('#file').getAttribute('accept')).toContain('.json');
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Abrir outra…' }).click();
+    await (await chooser).setFiles(MNX);
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MNX_PAGES), { timeout: 60_000 });
+    await expect(page.getByRole('img', { name: `Página 1 de ${MNX_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    expect(await inkOf(page, 0)).toBeGreaterThan(0.005);
+    // Item L4c: the importer, with mnxdom and the schema validator, is in the mnx part (the export's too), and only it
+    // is downloaded
+    const stats = await engineStats(page);
+    expect(stats.engineParts).toEqual(['mnx']);
+    expect(stats.lateParts).toEqual([]);
+
+    // A file with a property the MNX schema does not have: the desktop's window for a file it cannot read, with the
+    // reader's text (in English: MuseScore's .ts has no Portuguese for it), and the score shown stays
+    await page.locator('#file').setInputFiles(MNX_LOOSE);
+    const warning = page.getByRole('dialog', { name: 'Não foi possível ler o arquivo mnx-loose.mnx' });
+    await expect(warning).toBeVisible({ timeout: 60_000 });
+    await expect(warning).toContainText('File is not a valid MNX document.');
+    await warning.getByRole('button', { name: 'OK' }).click();
+    await expect(warning).toHaveCount(0);
+    await expect(page.getByRole('tab')).toHaveCount(1);
+    await expect(page.getByRole('img', { name: `Página 1 de ${MNX_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+
+    // Preferences > Import: "Require exact schema validation" off, kept with OK; then the same file opens, as in the app
+    await page.getByRole('menuitem', { name: 'Editar' }).click();
+    await page.getByRole('menuitem', { name: 'Preferências…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Preferências' });
+    await dialog.getByRole('tab', { name: 'Importar' }).click();
+    const exact = dialog.getByRole('checkbox', { name: /Require exact schema validation/ });
+    await expect(exact).toBeChecked();
+    await exact.uncheck();
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    expect((await page.evaluate(() => JSON.parse(localStorage.getItem('leve.prefs.import') ?? '{}'))).mnxExactValidation).toBe(false);
+    await page.locator('#file').setInputFiles(MNX_LOOSE);
+    await expect(page.getByRole('tab', { name: 'mnx-loose' })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+  });
+
   test('Edit > Preferences > Import: kept in the browser with OK, dropped with Cancel, and used by the next import', async ({ page }) => {
     await withFileInput(page);
     await start(page);
@@ -430,9 +477,10 @@ test.describe('light version', () => {
     await expect(dialog.getByRole('checkbox', { name: 'Inferir o tipo de texto com base no conteúdo, sempre que possível' })).not.toBeChecked();
     await expect(dialog.getByRole('combobox', { name: 'Shortest note' })).toHaveValue('120');
     await expect(dialog.getByRole('radio', { name: 'Estilo integrado' })).toBeChecked();
-    // MNX does not open yet: its setting is there, switched off; Overture's character set is GBK (item L4b4)
+    // Overture's character set is GBK (item L4b4); MNX's exact schema validation is on (item L4c)
     await expect(dialog.getByRole('combobox', { name: 'Conjunto de caracteres da importação de Overture' })).toHaveValue('GBK');
-    await expect(dialog.getByRole('checkbox', { name: /Require exact schema validation/ })).toBeDisabled();
+    await expect(dialog.getByRole('checkbox', { name: /Require exact schema validation/ })).toBeEnabled();
+    await expect(dialog.getByRole('checkbox', { name: /Require exact schema validation/ })).toBeChecked();
 
     // Cancel drops a change
     await layout.uncheck();

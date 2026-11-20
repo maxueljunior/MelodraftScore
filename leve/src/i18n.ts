@@ -239,6 +239,7 @@ const en = {
   openBb: 'BB files (experimental)',
   openBww: 'Bagpipe Music Writer files (experimental)',
   openCapella: 'Capella files',
+  openMnx: 'MNX files (experimental)',
   openOverture: 'Overture / Score Writer files (experimental)',
   openGuitarPro: 'Guitar Pro files',
   openPowerTab: 'Power Tab Editor files (experimental)',
@@ -513,6 +514,8 @@ const pt: Record<Key, string> = {
   openBb: 'Arquivos BB (experimental)',
   openBww: 'Arquivos Bagpipe Music Writer (experimental)',
   openCapella: 'Arquivos Capella',
+  // Without a translation in MuseScore's .ts: in English, as in the app
+  openMnx: 'MNX files (experimental)',
   openOverture: 'Arquivos Overture/Score Writer (experimental)',
   openGuitarPro: 'Arquivos Guitar Pro',
   openPowerTab: 'Arquivos Power Tab Editor (experimental)',

@@ -1,5 +1,5 @@
 // Preferences > Import against the real app (item L4e): each case of tools/engine-probe/keys/import-cases.json that
-// the engine opens (MusicXML, MIDI, MEI, Overture and the import style), imported by the engine with the case's settings
+// the engine opens (MusicXML, MIDI, MEI, Overture, MNX and the import style), imported by the engine with the case's settings
 // (leve_set_import_option, by the same keys the case writes to MuseScore4.ini) and by MuseScore Studio 4.7.6 with
 // them (tools/engine-probe/keys/import-real.ps1 <dir>, which writes <dir>/<case>/<file>.mscz). Both are exported to
 // MusicXML by the engine and compared line by line (compare-musicxml.mjs); the engine's import is saved and opened
@@ -42,8 +42,9 @@ const DEFAULTS = [
   ['io/midi/roundTempo', '1'],
   ['import/mei/importMeiLayout', '1'],
   ['import/overture/charset', 'GBK'],
+  ['import/mnx/requireExactSchemaValidation', '1'],
 ];
-const OPENS = /\.(xml|musicxml|mxl|mid|midi|kar|mei|ove)$/i;
+const OPENS = /\.(xml|musicxml|mxl|mid|midi|kar|mei|ove|mnx)$/i;
 
 const leve = await startEngine({ quiet: true, letter: true });
 const engineImport = (file, settings) => {
@@ -67,8 +68,16 @@ for (const [name, testCase] of Object.entries(cases)) {
   for (const file of testCase.files) {
     const real = join(dir, name, file.replace(/\.[^.]+$/, '.mscz'));
     if (!existsSync(real)) {
-      console.log(`${name} ${file}: no ${real}`);
-      failed += 1;
+      // The app wrote nothing: it refused the file (an MNX file that is not valid MNX with exact validation on, item
+      // L4c: exit code 1320 in import-real.ps1). Then the engine has to refuse it too.
+      let refused = false;
+      try {
+        engineImport(file, settings);
+      } catch (error) {
+        refused = /could not open/.test(error.message);
+      }
+      console.log(`${name} ${file}: no ${real}; the engine ${refused ? 'refuses it too' : 'opens it'}`);
+      if (!refused) failed += 1;
       continue;
     }
     const mine = engineImport(file, settings);

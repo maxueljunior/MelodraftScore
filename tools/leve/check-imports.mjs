@@ -1,5 +1,7 @@
-// Opens the files of MuseScore's importer tests and compares each with the .mscx its test expects (items L4, L4f, L4a).
-//   node tools/leve/check-imports.mjs [musicxml|guitarpro|mei|tabledit|midi ...] [--test-options] [--out <dir>] [--direct]
+// Opens the files of MuseScore's importer tests and compares each with the .mscx its test expects (items L4, L4f, L4a,
+// L4c).
+//   node tools/leve/check-imports.mjs [musicxml|guitarpro|mei|tabledit|midi|mnx ...] [--test-options] [--out <dir>]
+//     [--direct] [--roundtrip]
 // For each source with a reference: the engine imports it as the app does (leve_open), saves a .mscz and opens it
 // again (as compare-musicxml.mjs --imports; --direct skips the save), and exports MusicXML; it opens the reference
 // and exports MusicXML; the two are compared line by line (compare-musicxml.mjs). The tests import with their own
@@ -8,6 +10,10 @@
 // Pro reference given gp-style.mss, the style the app's reader loads and the test does not, and each MIDI file the
 // import operations its test sets (midiTestOperations: simplify durations, voices, staff split...). --out writes both
 // exports of each file that differs (<name>.engine.xml, <name>.ref.xml).
+// MNX (item L4c): the project files of its test and the W3C examples mnxdom brings (.cache/leve/deps/mnxdom), with
+// the .mscx the test expects of each. --roundtrip does the test's round trip too: the engine exports the imported
+// score to MNX (with the test's export settings), opens that file, and that is compared with the same reference
+// (the files the test does not round-trip, MNX_NO_ROUNDTRIP, are left out).
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,11 +36,32 @@ export function referencePairs(format) {
       else if (format === 'mei' && /\.mei$/i.test(name)) reference = path.replace(/\.mei$/i, '.mscx');
       else if (format === 'tabledit' && /\.tef$/i.test(name)) reference = path.replace(/\.tef$/i, '.mscx');
       else if (format === 'midi' && /\.mid$/i.test(name)) reference = path.replace(/\.mid$/i, '-ref.mscx');
+      else if (format === 'mnx' && /\.mnx$/i.test(name)) reference = path.replace(/\.mnx$/i, '_ref.mscx');
       if (reference && existsSync(reference)) pairs.push([path, reference]);
     }
   };
   walk(join(cacheDir, `ms/src/importexport/${format}/tests`));
+  if (format === 'mnx') {
+    // The W3C examples (mnx_tests.cpp: MNX_W3C_EXAMPLES_PATH), with their references in mscx_reference_examples
+    const examples = join(cacheDir, 'deps/mnxdom/third_party/w3c-mnx/examples');
+    for (const name of existsSync(examples) ? readdirSync(examples).sort() : []) {
+      const reference = join(cacheDir, 'ms/src/importexport/mnx/tests/data/mscx_reference_examples', name.replace(/\.json$/, '_ref.mscx'));
+      if (name.endsWith('.json') && existsSync(reference)) pairs.push([join(examples, name), reference]);
+    }
+  }
   return pairs;
+}
+
+/** What MuseScore's MNX test does not round-trip (mnx_tests.cpp, MNX_NO_ROUNDTRIP), by the file's name. */
+const MNX_NO_ROUNDTRIP = ['dynamics', 'clarinet38MissingTime', 'multimeasure-rests', 'organ-layout', 'ottavas'];
+
+/** The export settings MuseScore's MNX test sets for a file's round trip (exportBeamsEnabledForW3c,
+ *  exportRestPositionsEnabledForW3c; the project files keep the defaults), as leve_export's second option: bit 0
+ *  "Export beams", bit 1 "Export rest positions". */
+function mnxTestExportOptions(source) {
+  if (!source.endsWith('.json')) return 1;
+  const name = basename(source, '.json');
+  return (['dotted-notes', 'grace-note', 'rest-positions', 'tie-target-type'].includes(name) ? 0 : 1) | (name === 'rest-positions' ? 2 : 0);
 }
 
 /**
@@ -78,8 +105,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (args.includes('--test-options')) leve.setInferTextType(true);
     return leve;
   };
-  for (const format of formats.length ? formats : ['musicxml', 'guitarpro', 'mei', 'tabledit', 'midi']) {
-    const pairs = referencePairs(format);
+  for (const format of formats.length ? formats : ['musicxml', 'guitarpro', 'mei', 'tabledit', 'midi', 'mnx']) {
+    const roundTrip = format === 'mnx' && args.includes('--roundtrip');
+    const pairs = referencePairs(format).filter(([source]) => !roundTrip || !MNX_NO_ROUNDTRIP.includes(basename(source).replace(/\.(mnx|json)$/, '')));
     const midiOperations = format === 'midi' && args.includes('--test-options') ? midiTestOperations() : null;
     const gpStyle = format === 'guitarpro' && args.includes('--test-options')
       ? readFileSync(join(cacheDir, 'res/engraving/styles/gp-style.mss'), 'utf8').match(/<Style>[\s\S]*<\/Style>/)[0]
@@ -93,6 +121,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         // Each MIDI test sets its own import operations; a file no test imports (the ones with an .xml) gets none.
         if (midiOperations) leve.call('leve_set_midi_test_operations', null, ['string'], [midiOperations[name.replace(/\.mid$/i, '')] ?? '']);
         leve.open(source);
+        if (roundTrip) {
+          // The test's round trip: MNX with an indent of 2 (its dump(2)), opened again
+          const written = '/work/roundtrip.mnx';
+          if (leve.call('leve_export', 'number', ['string', 'string', 'number', 'number'], [written, 'mnx', 2, mnxTestExportOptions(source)]) !== 1) throw new Error('could not export MNX');
+          if (leve.call('leve_open', 'number', ['string'], [written]) !== 1) throw new Error('could not open the exported MNX');
+        }
         if (!args.includes('--direct')) leve.saveAndReopen();
         const mine = leve.musicXml();
         if (gpStyle) {
@@ -118,7 +152,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         leve = await start();
       }
     }
-    console.log(`${format}: ${pairs.length} with a reference, ${count.equal} equal, ${count.numbers} only numbers differ, ${count.other} other differences, ${count.failed} failed`);
+    console.log(`${format}${roundTrip ? ' (round trip)' : ''}: ${pairs.length} with a reference, ${count.equal} equal, ${count.numbers} only numbers differ, ${count.other} other differences, ${count.failed} failed`);
     for (const line of other) console.log(`  ${line}`);
   }
 }

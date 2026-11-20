@@ -19,7 +19,6 @@ const tr = (key: keyof typeof PREFERENCE_TEXTS): string => PREFERENCE_TEXTS[key]
 const NOTES = {
   en: {
     prefsImportLead: 'These settings are used when you open a file from another program, such as MusicXML, MIDI or MEI. A score already open stays as it was opened.',
-    prefsFormatNotYet: '%1 files do not open here yet, so this setting has no effect yet.',
     prefsNoFile: 'No file chosen',
     prefsChoose: 'Choose…',
     prefsNotKept: 'The browser did not keep the preferences (its storage for this site is full or turned off). Nothing was changed.',
@@ -42,7 +41,6 @@ const NOTES = {
   },
   pt: {
     prefsImportLead: 'Estas configurações valem quando você abre um arquivo de outro programa, como MusicXML, MIDI ou MEI. Uma partitura já aberta fica como foi aberta.',
-    prefsFormatNotYet: 'Arquivos %1 ainda não abrem aqui, então esta configuração ainda não tem efeito.',
     prefsNoFile: 'Nenhum arquivo escolhido',
     prefsChoose: 'Escolher…',
     prefsNotKept: 'O navegador não guardou as preferências (o espaço dele para este site está cheio ou desligado). Nada foi mudado.',
@@ -207,16 +205,13 @@ function numberField(
   return { el, input };
 }
 
-/** Why a setting is switched off here: drawn under it, as the import page does for MNX. */
+/** Why a setting is switched off here: drawn under it. */
 function offNote(text: string): HTMLParagraphElement {
   const p = document.createElement('p');
   p.className = 'dlg-text prefs-off';
   p.textContent = text;
   return p;
 }
-
-/** A setting of a format that does not open here yet: drawn as in MuseScore, switched off, with the reason. */
-const notYetNote = (format: string) => offNote(n('prefsFormatNotYet', format));
 
 /** A line at the top of a page saying when its settings take effect (PRODUCT.md: the app explains itself). */
 function lead(panel: HTMLElement, text: string): void {
@@ -597,10 +592,9 @@ const importPage: Page = {
     const mei = section(tr('mei'));
     mei.append(checkbox(tr('meiLayout'), draft.meiLayout, (on) => (draft.meiLayout = on)));
 
-    // MnxSection: MNX does not open yet (item L4c); on by default, with MuseScore's tooltip written out.
+    // MnxSection (item L4c): on by default, with MuseScore's tooltip written out.
     const mnx = section(tr('mnx'));
-    mnx.classList.add('prefs-disabled');
-    mnx.append(checkbox(tr('mnxExact'), true, undefined, tr('mnxExactTip')), notYetNote('MNX'));
+    mnx.append(checkbox(tr('mnxExact'), draft.mnxExactValidation, (on) => (draft.mnxExactValidation = on), tr('mnxExactTip')));
 
     panel.append(style, charsets, musicXml, midi, mei, mnx);
   },

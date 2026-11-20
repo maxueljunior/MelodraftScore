@@ -5,6 +5,11 @@ type Body<T extends EngineRequest['type']> = Omit<Extract<EngineRequest, { type:
 
 /** Whether a request failed because the engine broke on it, and the worker started a clean one (item L4k). */
 export const engineRestarted = (error: unknown): boolean => (error as { restarted?: boolean } | null)?.restarted === true;
+/** What the importer said when the engine did not open a file ('' when nothing), or undefined for any other error. */
+export const engineReadError = (error: unknown): string | undefined => {
+  const readError = (error as { readError?: unknown } | null)?.readError;
+  return typeof readError === 'string' ? readError : undefined;
+};
 
 export class EngineClient {
   private readonly worker = new Worker(new URL('./engine.worker.ts', import.meta.url), { type: 'module' });
@@ -37,7 +42,7 @@ export class EngineClient {
         this.onRestart?.();
         request.reject(Object.assign(new Error(data.error), { restarted: true }));
       } else {
-        request.reject(new Error(data.error));
+        request.reject(Object.assign(new Error(data.error), data.readError !== undefined ? { readError: data.readError } : {}));
       }
     };
     this.worker.onerror = (event) => {

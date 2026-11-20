@@ -89,36 +89,54 @@ target_include_directories(leve_iex_mei PRIVATE
 )
 target_link_libraries(leve_iex_mei PRIVATE engraving)
 
-# MNX export (item L6d): MuseScore's exporter and the mnxdom library its CMakeLists.txt fetches (the same commit),
-# with nlohmann's JSON 3.12.0 that mnxdom fetches; tools/leve/setup.sh downloads both into .cache/leve/deps.
-# Only mnxdom's object model is built, not its schema and semantic validation (the import's, item L4c).
+# MNX export and import (items L6d, L4c): MuseScore's exporter, importer and reader, and the mnxdom library its
+# CMakeLists.txt fetches (the same commit), with nlohmann's JSON 3.12.0 and the JSON schema validator that mnxdom
+# fetches (the import validates each file against the MNX schema mnxdom embeds); tools/leve/setup.sh downloads
+# them into .cache/leve/deps. The writer is levemnx.cpp (NotationMnxWriter::write without the notation module).
+# Not built: the module file and its configuration, which keep the settings in Qt's settings (leveimportconfiguration.h
+# has them).
+# C++ exceptions: the import validates and reports a broken file with them (NotationMnxReader catches what mnxdom,
+# nlohmann's JSON and the importer throw, and so does the writer), and the rest of the engine is built without them.
+# So this module alone is built with WebAssembly exceptions (-fwasm-exceptions, linked below), as the desktop app
+# runs it; what it throws is caught in it. Frames of the rest of the engine that an exception crosses on its way do
+# not run their destructors (in the WebAssembly engine, unwinding through them is defined).
 if (NOT LEVE_DEPS)
     get_filename_component(LEVE_DEPS ${MU_ROOT}/../deps ABSOLUTE)
 endif()
 muse_create_module(leve_iex_mnx)
+set(LEVE_JSV ${LEVE_DEPS}/json-schema-validator/src)
 target_sources(leve_iex_mnx PRIVATE
     ${IEX}/mnx/internal/export/mnxexportglobal.cpp
     ${IEX}/mnx/internal/export/mnxexportlayouts.cpp
     ${IEX}/mnx/internal/export/mnxexportparts.cpp
     ${IEX}/mnx/internal/export/mnxexportsequences.cpp
     ${IEX}/mnx/internal/export/mnxexporter.cpp
+    ${IEX}/mnx/internal/import/mnximporter.cpp
+    ${IEX}/mnx/internal/import/mnximportmarkings.cpp
+    ${IEX}/mnx/internal/import/mnximportpartmeasures.cpp
     ${IEX}/mnx/internal/shared/mnxtypesconv.cpp
+    ${IEX}/mnx/internal/notationmnxreader.cpp
     ${LEVE_DEPS}/mnxdom/src/EnumerationMaps.cpp
     ${LEVE_DEPS}/mnxdom/src/Implementations.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/levemnxschema.cpp
+    ${LEVE_DEPS}/mnxdom/src/validation/SchemaValidate.cpp
+    ${LEVE_DEPS}/mnxdom/src/validation/SemanticValidate.cpp
+    ${LEVE_JSV}/json-validator.cpp
+    ${LEVE_JSV}/json-uri.cpp
+    ${LEVE_JSV}/json-patch.cpp
+    ${LEVE_JSV}/json-schema-draft7.json.cpp
+    ${LEVE_JSV}/string-format-check.cpp
+    ${LEVE_JSV}/smtp-address-validator.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/levemnx.cpp
 )
-# The schema's "$id", which mnxdom's validation file would read from the schema it embeds (levemnxschema.cpp).
-set(LEVE_MNX_SCHEMA ${LEVE_DEPS}/mnxdom/third_party/w3c-mnx/mnx-schema.json)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${LEVE_MNX_SCHEMA})
-file(READ ${LEVE_MNX_SCHEMA} LEVE_MNX_SCHEMA_TEXT)
-string(JSON LEVE_MNX_SCHEMA_ID GET "${LEVE_MNX_SCHEMA_TEXT}" "$id")
-target_compile_definitions(leve_iex_mnx PRIVATE LEVE_MNX_SCHEMA_ID="${LEVE_MNX_SCHEMA_ID}")
 target_include_directories(leve_iex_mnx PRIVATE
     ${MU_ROOT}/src
     ${IEX}/mnx
     ${LEVE_DEPS}/mnxdom/src
+    ${LEVE_DEPS}/mnxdom/third_party/w3c-mnx
     ${LEVE_DEPS}/json/include
+    ${LEVE_JSV}
 )
+target_compile_options(leve_iex_mnx PRIVATE -fwasm-exceptions)
 target_link_libraries(leve_iex_mnx PRIVATE engraving)
 
 # MIDI import (item L4a): MuseScore's importer, with Qt's types swapped for muse:: and std types (patch 0015), and
@@ -169,6 +187,9 @@ target_link_libraries(leve_iex_ove PRIVATE engraving leve_iex_midi)
 
 # Fonts: FreeType and HarfBuzz, the libraries Qt measures text with in the desktop app (levefontprovider.cpp).
 add_subdirectory(${MU_ROOT}/src/framework/draw/thirdparty/freetype freetype)
+# FreeType reports errors with setjmp and longjmp. With WebAssembly exceptions in the engine (the MNX module, above)
+# Emscripten does them with WebAssembly exceptions too, and every file that calls setjmp must be built so.
+target_compile_options(freetype PRIVATE -sSUPPORT_LONGJMP=wasm)
 add_subdirectory(${HARFBUZZ_SRC} harfbuzz)
 
 set(DRAW_INTERNAL ${MU_ROOT}/src/framework/draw/internal)
@@ -269,8 +290,10 @@ set(LEVE_LINK_FLAGS
     "-sENVIRONMENT=web,worker,node"
     "-sFORCE_FILESYSTEM=1"
     "-sEXPORTED_RUNTIME_METHODS=FS,ENV,ccall,UTF8ToString,HEAPU8"
-    "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_wanted_files,_leve_page_count,_leve_page_json,_leve_page_svg_json,_leve_meta_tag,_leve_open_warnings,_leve_parts,_leve_view,_leve_parts_open,_leve_part_close,_leve_export_rows,_leve_export_notation,_leve_part_mixer,_leve_part_mixer_restore,_leve_parts_load,_leve_parts_open_rows,_leve_part_create,_leve_part_duplicate,_leve_part_rename,_leve_part_reset,_leve_part_remove,_leve_undo,_leve_parts_order,_leve_parts_names,_leve_export_musicxml,_leve_set_musicxml_infer_text_type,_leve_set_import_option,_leve_set_default_styles,_leve_set_midi_test_operations,_leve_save_mscz,_leve_export,_leve_font_file,_leve_font_data,_leve_font_data_size,_leve_play_init,_leve_play_start,_leve_play_command,_leve_play_export,_leve_play_export_abort,_leve_video_begin,_leve_video_end,_leve_play_reset,_leve_play_pump,_leve_play_state,_leve_play_files,_leve_play_dump,_leve_play_sounds,_leve_play_cursor,_leve_mixer,_leve_mixer_set,_leve_mixer_sound,_leve_mixer_sound_flags,_leve_mixer_fx,_leve_mixer_meters,_leve_mixer_settings,_leve_mixer_restore,_leve_free,_malloc,_free"
+    "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_wanted_files,_leve_page_count,_leve_page_json,_leve_page_svg_json,_leve_meta_tag,_leve_open_warnings,_leve_open_error,_leve_parts,_leve_view,_leve_parts_open,_leve_part_close,_leve_export_rows,_leve_export_notation,_leve_part_mixer,_leve_part_mixer_restore,_leve_parts_load,_leve_parts_open_rows,_leve_part_create,_leve_part_duplicate,_leve_part_rename,_leve_part_reset,_leve_part_remove,_leve_undo,_leve_parts_order,_leve_parts_names,_leve_export_musicxml,_leve_set_musicxml_infer_text_type,_leve_set_import_option,_leve_set_default_styles,_leve_set_midi_test_operations,_leve_save_mscz,_leve_export,_leve_font_file,_leve_font_data,_leve_font_data_size,_leve_play_init,_leve_play_start,_leve_play_command,_leve_play_export,_leve_play_export_abort,_leve_video_begin,_leve_video_end,_leve_play_reset,_leve_play_pump,_leve_play_state,_leve_play_files,_leve_play_dump,_leve_play_sounds,_leve_play_cursor,_leve_mixer,_leve_mixer_set,_leve_mixer_sound,_leve_mixer_sound_flags,_leve_mixer_fx,_leve_mixer_meters,_leve_mixer_settings,_leve_mixer_restore,_leve_free,_malloc,_free"
     "-sSTACK_SIZE=1048576"
+    # The MNX module's exceptions (item L4c): the C++ runtime that throws and catches them as WebAssembly exceptions.
+    "-fwasm-exceptions"
     # embind: MuseScore's web RPC channel hands its messages to the page with emscripten::val
     "-lembind"
     # The engine in parts (item L4d): tools/leve/split-engine.mjs splits leve_engine.wasm after the build, by the

@@ -6,7 +6,7 @@
 // place, switched off.
 import './style.css';
 import type { DrawPage } from './draw';
-import { EngineClient, engineRestarted } from './engineClient';
+import { EngineClient, engineReadError, engineRestarted } from './engineClient';
 import { addFont } from './fonts';
 import { ACTIONS, UNDO_TITLES } from './actionData';
 import { action, engineText, lang, plain, t, translate } from './i18n';
@@ -367,6 +367,18 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
       toast.textContent = '';
       const { ask } = await import('./dialog');
       await ask(text, t('readError'), [{ label: t('ok'), value: 'ok', primary: true }]);
+      return;
+    }
+    const readError = engineReadError(error);
+    if (readError !== undefined) {
+      // The importer did not open the file: the same window, with what it said (an MNX file that is not a valid MNX
+      // document, item L4c), or the window's default text when it said nothing.
+      const text = t('cannotRead', name);
+      setStatus(text);
+      toast.textContent = '';
+      if (inEngine) reopenCurrent();
+      const { ask } = await import('./dialog');
+      await ask(text, readError ? engineText(readError) : t('readError'), [{ label: t('ok'), value: 'ok', primary: true }]);
       return;
     }
     const text = t('openFailed', name, error instanceof Error ? error.message : String(error));
@@ -1461,6 +1473,7 @@ const OPEN_TYPES: [Parameters<typeof t>[0], string[]][] = [
   ['openMuseScore', ['mscz']],
   ['openMusicXml', ['mxl', 'musicxml', 'xml']],
   ['openMidi', ['mid', 'midi', 'kar']],
+  ['openMnx', ['mnx', 'json']],
   ['openMuseData', ['md']],
   ['openCapella', ['cap', 'capx']],
   ['openBb', ['mgu', 'sgu']],

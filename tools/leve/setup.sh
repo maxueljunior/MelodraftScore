@@ -56,8 +56,9 @@ if [ ! -f "$L/deps/harfbuzz/harfbuzz/CMakeLists.txt" ]; then
   (cd "$L/deps/harfbuzz" && cmake -E tar xf "$L/deps/muse_deps/harfbuzz/12.3.0/harfbuzz_src.7z")
 fi
 
-# 4b. The MNX export's libraries (item L6d), the versions MuseScore's src/importexport/mnx/CMakeLists.txt fetches:
-# mnxdom at its commit, and the nlohmann JSON release mnxdom fetches, checked by its hash.
+# 4b. The MNX export's and import's libraries (items L6d, L4c), the versions MuseScore's
+# src/importexport/mnx/CMakeLists.txt fetches: mnxdom at its commit, the nlohmann JSON release mnxdom fetches, checked
+# by its hash, and the schema validator.
 if [ ! -f "$L/deps/mnxdom/src/mnxdom.h" ]; then
   rm -rf "$L/deps/mnxdom"
   git clone https://github.com/rpatters1/mnxdom.git "$L/deps/mnxdom"
@@ -67,6 +68,12 @@ if [ ! -f "$L/deps/json/include/nlohmann/json.hpp" ]; then
   curl -fsSLo "$L/deps/json.tar.xz" https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
   echo "42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa  $L/deps/json.tar.xz" | sha256sum -c
   (cd "$L/deps" && tar xf json.tar.xz)
+fi
+# The MNX import's schema validator (item L4c): the JSON schema validator mnxdom's CMakeLists.txt fetches, at its commit.
+if [ ! -f "$L/deps/json-schema-validator/src/json-validator.cpp" ]; then
+  rm -rf "$L/deps/json-schema-validator"
+  git clone https://github.com/pboettch/json-schema-validator "$L/deps/json-schema-validator"
+  git -C "$L/deps/json-schema-validator" checkout 40af3ec39670e768fc3f01f935140af311d71024
 fi
 
 # 4c. Free fonts for Windows fonts the desktop app finds in Windows and can't bring (items L2j and L2k), each folder

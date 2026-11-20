@@ -96,7 +96,11 @@ export async function startEngine({ engineDir: dir = engineDir, resDir = join(ca
     open(scorePath) {
       const file = `/work/${basename(scorePath)}`;
       engine.FS.writeFile(file, readFileSync(scorePath));
-      if (call('leve_open', 'number', ['string'], [file]) !== 1) throw new Error(`could not open ${scorePath}`);
+      if (call('leve_open', 'number', ['string'], [file]) !== 1) {
+        // What the importer said (item L4c; an engine from before it has no leve_open_error)
+        const said = engine._leve_open_error ? text(call('leve_open_error', 'number')) : '';
+        throw new Error(`could not open ${scorePath}${said ? `: ${said}` : ''}`);
+      }
     },
     pageCount: () => call('leve_page_count', 'number'),
     pageJson: (index) => text(call('leve_page_json', 'number', ['number'], [index])),

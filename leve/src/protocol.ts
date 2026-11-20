@@ -452,7 +452,11 @@ export interface MetersEvent {
 /** `restarted`: the engine broke on the request (a WebAssembly trap, as the desktop app crashes on two MuseData files
  *  of MuseScore's tests) and the worker started a clean one in its place (item L4k): it has no score open, and the
  *  audio engine is no longer linked to it. */
-export type EngineResponse = { id: number; ok: true; result: unknown } | { id: number; ok: false; error: string; restarted?: true };
+/** `readError`: the engine did not open the file (leve_open gave 0), with what its importer said ('' when it said
+ *  nothing), for the desktop's window for a file it cannot read (item L4c). */
+export type EngineResponse =
+  | { id: number; ok: true; result: unknown }
+  | { id: number; ok: false; error: string; restarted?: true; readError?: string };
 
 /** The file suffixes the engine opens: MuseScore's own files and the importers in tools/leve/engine/main.cpp
  *  (initReaders), with the suffixes each MuseScore module registers. */
@@ -468,13 +472,12 @@ export const OPEN_SUFFIXES = [
   'bmw', 'bww',
   'cap', 'capx',
   'ove', 'scw',
+  'mnx', 'json',
 ];
 
 /** What MuseScore Studio also opens and the engine does not yet (their importers still use Qt; docs/LEVE.md),
- *  with the format's name, so the page can say which format it is. */
-export const NOT_YET_FORMATS: Record<string, string> = {
-  mnx: 'MNX', json: 'MNX',
-};
+ *  with the format's name, so the page can say which format it is. None since MNX (item L4c). */
+export const NOT_YET_FORMATS: Record<string, string> = {};
 
 /** A file name's suffix, in lower case ("score.MXL" gives "mxl"; "score.mscz~" gives "mscz~"). */
 export const suffixOf = (name: string): string => name.toLowerCase().match(/\.([a-z0-9]+~?)$/)?.[1] ?? '';

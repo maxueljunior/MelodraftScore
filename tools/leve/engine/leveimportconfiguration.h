@@ -5,14 +5,18 @@
  * export options.
  * The values are the desktop app's defaults, without Qt's settings store:
  * MEI from src/importexport/mei/internal/meiconfiguration.cpp, MIDI from src/importexport/midi/internal/
- * midiconfiguration.cpp, Overture from src/importexport/ove/internal/oveconfiguration.cpp. Guitar Pro uses upstream's own GuitarProConfiguration, which keeps no settings (both
+ * midiconfiguration.cpp, Overture from src/importexport/ove/internal/oveconfiguration.cpp, MNX from
+ * src/importexport/mnx/internal/mnxconfiguration.cpp. Guitar Pro uses upstream's own GuitarProConfiguration, which keeps no settings (both
  * options are off unless the command line sets them).
  */
 #pragma once
 
+#include <algorithm>
+
 #include "importexport/mei/imeiconfiguration.h"
 #include "importexport/midi/imidiconfiguration.h"
 #include "importexport/ove/ioveconfiguration.h"
+#include "importexport/mnx/imnxconfiguration.h"
 #include "engraving/types/constants.h"
 
 namespace leve {
@@ -83,5 +87,30 @@ public:
 private:
     muse::async::Channel<std::string> m_changed;
     std::string m_charset = "GBK";
+};
+
+//! MNX (item L4c). Preferences > Import's "Require exact schema validation" (on), which the reader reads: off, a file
+//! that does not validate against the MNX schema still opens when its document root is valid. The export's options
+//! come with each export (leve_export, levemnx.cpp); they are kept here only because the interface has them.
+class LeveMnxConfiguration : public mu::iex::mnxio::IMnxConfiguration
+{
+public:
+    int mnxIndentSpaces() const override { return m_indentSpaces; }
+    void setMnxIndentSpaces(int value) override { m_indentSpaces = std::clamp(value, -1, 8); }
+
+    bool mnxExportBeams() const override { return m_exportBeams; }
+    void setMnxExportBeams(bool value) override { m_exportBeams = value; }
+
+    bool mnxExportRestPositions() const override { return m_exportRestPositions; }
+    void setMnxExportRestPositions(bool value) override { m_exportRestPositions = value; }
+
+    bool mnxRequireExactSchemaValidation() const override { return m_requireExactSchemaValidation; }
+    void setMnxRequireExactSchemaValidation(bool value) override { m_requireExactSchemaValidation = value; }
+
+private:
+    int m_indentSpaces = 4;
+    bool m_exportBeams = true;
+    bool m_exportRestPositions = false;
+    bool m_requireExactSchemaValidation = true;
 };
 }

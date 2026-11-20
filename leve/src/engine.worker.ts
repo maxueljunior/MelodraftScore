@@ -149,6 +149,8 @@ const OPEN_PARTS: Record<string, string> = {
   capx: 'capella',
   ove: 'ove',
   scw: 'ove',
+  mnx: 'mnx',
+  json: 'mnx',
 };
 const WRITE_PARTS: Partial<Record<WriteFormat, string>> = { musicxml: 'musicxml', xml: 'musicxml', mxl: 'musicxml', mid: 'midi', mei: 'mei', mnx: 'mnx', lrc: 'lrc', brf: 'braille' };
 
@@ -438,9 +440,14 @@ async function startEngine(files: Map<string, Uint8Array>): Promise<Engine> {
 // a clean engine takes its place, from the code compiled at the start and with the data files already downloaded,
 // and the old one, its memory with it, is let go. The page opens its score again (as a tab that comes back does).
 
-/** Whether `error` came from the engine breaking, not from a request it refused. */
+/** Whether `error` came from the engine breaking, not from a request it refused. A C++ exception that nothing in the
+ *  engine caught (a WebAssembly exception, item L4c: only the MNX module catches them) left it half way too. */
 function engineBroke(error: unknown): boolean {
-  return error instanceof WebAssembly.RuntimeError || (error instanceof RangeError && /call stack/i.test(error.message));
+  return (
+    error instanceof WebAssembly.RuntimeError ||
+    (typeof WebAssembly.Exception === 'function' && error instanceof WebAssembly.Exception) ||
+    (error instanceof RangeError && /call stack/i.test(error.message))
+  );
 }
 
 /** The app's playback settings (playCommand "settings" and "soundfont-lowpass"), given again to a new engine. */
@@ -587,7 +594,11 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
   }
   const status = engine.ccall('leve_open', 'number', ['string'], [file]);
   if (status === -1) throw new Error(`.${suffix} files do not open yet`);
-  if (status !== 1) throw new Error(`could not open ${name}`);
+  if (status !== 1) {
+    // What the importer said, for the desktop's window for a file it cannot read (item L4c); '' for its default text.
+    const readError = text(engine.ccall('leve_open_error', 'number')) ?? '';
+    throw Object.assign(new Error(`could not open ${name}`), { readError });
+  }
   // The mixer changed while the score was open before: it comes back in place of the file's.
   if (mixer) engine.ccall('leve_mixer_restore', null, ['string'], [mixer]);
   const workTitle = text(engine.ccall('leve_meta_tag', 'number', ['string'], ['workTitle'])) ?? '';
@@ -1274,7 +1285,8 @@ async function handle(data: EngineRequest): Promise<void> {
       }
       reply({ id: data.id, ok: false, error: message, restarted: true });
     } else {
-      reply({ id: data.id, ok: false, error: message });
+      const readError = (error as { readError?: unknown } | null)?.readError;
+      reply({ id: data.id, ok: false, error: message, ...(typeof readError === 'string' ? { readError } : {}) });
     }
   } finally {
     releaseFonts();

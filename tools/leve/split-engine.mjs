@@ -37,12 +37,14 @@ const root = resolve(here, '../..');
 const buildDir = join(cacheDir, 'engine');
 export const splitDir = join(buildDir, 'split');
 const bin = join(cacheDir, 'emsdk/upstream/bin');
-/** The engine's WebAssembly features, as Emscripten 4.0.7 gives them to binaryen. */
+/** The engine's WebAssembly features, as Emscripten 4.0.7 gives them to binaryen (exceptions: the MNX module's and
+ *  FreeType's longjmp, item L4c). */
 const FEATURES = [
   '--mvp-features',
   '--enable-bulk-memory',
   '--enable-bulk-memory-opt',
   '--enable-call-indirect-overlong',
+  '--enable-exception-handling',
   '--enable-multivalue',
   '--enable-mutable-globals',
   '--enable-nontrapping-float-to-int',
@@ -64,7 +66,8 @@ export const PARTS = [
   { name: 'guitarpro', objects: /\/iex_guitarpro\.dir\// },
   { name: 'tabledit', objects: /\/iex_tabledit\.dir\// },
   { name: 'mei', objects: /\/leve_iex_mei\.dir\//, functions: /^(LeveMeiReader::read\(|leve::writeMei\()/ },
-  { name: 'mnx', objects: /\/leve_iex_mnx\.dir\//, functions: /^leve::writeMnx\(/ },
+  // MNX: the export and the import (item L4c), with mnxdom, nlohmann's JSON and the schema validator they share
+  { name: 'mnx', objects: /\/leve_iex_mnx\.dir\// },
   {
     name: 'midi',
     // The export, and the import (item L4a: the leve_iex_midi module, with beatroot)
@@ -138,7 +141,10 @@ const PART_WORK = {
   guitarpro: (leve) => openAndDraw(leve, join(root, 'tests/fixtures/open-formats/keysig.gp4')),
   tabledit: (leve) => openAndDraw(leve, join(root, 'tests/fixtures/open-formats/bass.tef')),
   mei: (leve) => openAndDraw(leve, join(root, 'tests/fixtures/open-formats/score-03.mei')) && writes(leve, 'mei', 1, 0),
-  mnx: (leve) => openAndDraw(leve, join(root, 'tests/fixtures/canvas/triumph.mscz')) && writes(leve, 'mnx', 4, 1),
+  mnx: (leve) =>
+    openAndDraw(leve, join(root, 'tests/fixtures/open-formats/tupletSimple.mnx')) &&
+    openAndDraw(leve, join(root, 'tests/fixtures/canvas/triumph.mscz')) &&
+    writes(leve, 'mnx', 4, 1),
   midi: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/importexport/midi/tests/midiimport_data/human_tempo.mid')) && writes(leve, 'mid', 1, 1),
   bb: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/importexport/bb/tests/data/chords.SGU')),
   musedata: (leve) => openAndDraw(leve, join(cacheDir, 'ms/test/md/mozart-k581.md')),

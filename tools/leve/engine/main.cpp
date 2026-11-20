@@ -69,7 +69,7 @@
 #include "importexport/mei/internal/meiimporter.h"
 #include "importexport/mei/internal/meiexporter.h"
 #include "importexport/lyricsexport/internal/lrcwriter.h"
-#include "importexport/mnx/internal/export/mnxexporter.h"
+#include "importexport/mnx/internal/notationmnxreader.h"
 #include "importexport/midi/internal/midiexport/exportmidi.h"
 #include "importexport/midi/internal/midiimport/importmidi_operations.h"
 #include "importexport/midi/internal/notationmidireader.h"
@@ -128,6 +128,7 @@ static std::shared_ptr<leve::LeveMusicXmlConfiguration> s_musicXmlConfiguration;
 static std::shared_ptr<leve::LeveMeiConfiguration> s_meiConfiguration;
 static std::shared_ptr<leve::LeveMidiConfiguration> s_midiConfiguration;
 static std::shared_ptr<leve::LeveOveConfiguration> s_oveConfiguration;
+static std::shared_ptr<leve::LeveMnxConfiguration> s_mnxConfiguration;
 //! Each music font's file, by its name in lower case (the style's musicalSymbolFont), for leve_wanted_files.
 static std::map<std::string, std::string> s_musicFonts;
 
@@ -226,6 +227,7 @@ static void initReaders()
     reg({ "bmw", "bww" }, std::make_shared<mu::iex::bww::NotationBwwReader>());
     reg({ "cap", "capx" }, std::make_shared<mu::iex::capella::CapellaReader>());
     reg({ "ove", "scw" }, std::make_shared<mu::iex::ove::OveReader>());
+    reg({ "mnx", "json" }, std::make_shared<mu::iex::mnxio::NotationMnxReader>(nullptr));
 }
 
 //! The writers of the formats leve_export writes besides MuseScore's own, as each module registers them in the
@@ -271,20 +273,8 @@ static bool writeMei(Score* score, const std::string&, io::IODevice* out, int op
     return true;
 }
 
-//! MNX's JSON (NotationMnxWriter::write): "JSON indent" (-1 for no line breaks), and "Export beams" (bit 0 of the
-//! second option) and "Export rest positions" (bit 1). The engine is built without C++ exceptions: where the
-//! desktop's writer catches one and reports the export as failed, the engine stops (mnxdom throws only on a broken
-//! document).
-static bool writeMnx(Score* score, const std::string&, io::IODevice* out, int option, int option2)
-{
-    mu::iex::mnxio::MnxExporter exporter(score, (option2 & 1) != 0, (option2 & 2) != 0);
-    if (!exporter.exportMnx()) {
-        return false;
-    }
-    const std::string json = option >= 0 ? exporter.mnxDocument().root()->dump(option) : exporter.mnxDocument().root()->dump();
-    out->write(ByteArray::fromRawData(json.data(), json.size()));
-    return true;
-}
+//! MNX's JSON (NotationMnxWriter::write), in levemnx.cpp: it is built with the MNX module's C++ exceptions (item L4c).
+bool writeMnx(Score* score, const std::string& format, io::IODevice* out, int option, int option2);
 
 //! The lyrics with their times (LRCWriter::write): "LRC enhanced format" (1 or 0).
 static bool writeLrc(Score* score, const std::string&, io::IODevice* out, int option, int)
@@ -735,6 +725,8 @@ int leve_init()
     ioc->registerExport<mu::iex::midi::IMidiImportExportConfiguration>(MODULE, s_midiConfiguration);
     s_oveConfiguration = std::make_shared<leve::LeveOveConfiguration>();
     ioc->registerExport<mu::iex::ove::IOveConfiguration>(MODULE, s_oveConfiguration);
+    s_mnxConfiguration = std::make_shared<leve::LeveMnxConfiguration>();
+    ioc->registerExport<mu::iex::mnxio::IMnxConfiguration>(MODULE, s_mnxConfiguration);
     initReaders();
     initWriters();
 
@@ -775,6 +767,10 @@ static void loadImportStyle(MasterScore* score)
     }
 }
 
+//! What the importer said when a file did not open (its Ret's text, as ProjectActionsController::
+//! warnProjectCannotBeOpened shows it), for leve_open_error; empty when it said nothing (item L4c).
+static std::string s_openError;
+
 //! A file in another format, with the importer the desktop app uses for its suffix.
 //! The steps are the desktop app's (NotationProject::doImport): the import style (none by default),
 //! the chord list, the importer, then EngravingProject::setupMasterScore, which lays the score out.
@@ -798,7 +794,8 @@ static int importScore(const io::path_t& filePath, const std::string& suffix)
     options[mu::project::INotationReader::OptionKey::ForceMode] = Val(true);
     //! Only the warnings of this reading (leve_wanted_files read the file once before)
     MessageBox::shownWarnings().clear();
-    if (!reader->second->read(score, filePath, options)) {
+    if (Ret ret = reader->second->read(score, filePath, options); !ret) {
+        s_openError = ret.text();
         return 0;
     }
     project->setupMasterScore(true);
@@ -849,6 +846,7 @@ int leve_open(const char* path)
     s_fontProvider->stopProbe();
     loadInstruments();
     MessageBox::shownWarnings().clear();
+    s_openError.clear();
 
     io::path_t filePath(path);
     std::string suffix = io::suffix(filePath);
@@ -1289,6 +1287,15 @@ char* leve_open_warnings()
         json += "{\"title\":" + jsonText(String::fromStdString(title)) + ",\"text\":" + jsonText(String::fromStdString(text)) + "}";
     }
     return copyText(json + "]");
+}
+
+//! When the last leve_open did not open its file (0): what the importer said, which the desktop app writes in its
+//! window for a file it cannot read (ProjectActionsController::warnProjectCannotBeOpened), such as MNX's "File is not
+//! a valid MNX document."; empty when it said nothing, where the app writes its default text (item L4c). In English,
+//! as the engine has no translations. Freed with leve_free.
+char* leve_open_error()
+{
+    return copyText(s_openError);
 }
 
 //! The open score's parts (items L7 and L7a), as JSON: {"view": the part shown (its index in "excerpts", or -1 for the
@@ -1765,7 +1772,7 @@ void leve_set_musicxml_infer_text_type(int on)
 //! Preferences > Import (item L4e), for the files imported after it: one setting by the desktop app's key
 //! (src/importexport/*/internal/*configuration.cpp, notationconfiguration.cpp), "1" or "0" for a check box, the
 //! ticks for "Shortest note", a file in the engine's files ("" for "Built-in style") for the import style, and a
-//! codec's name for the Overture character set (item L4b4).
+//! codec's name for the Overture character set (item L4b4), and MNX's "Require exact schema validation" (item L4c).
 //! Returns 1, or 0 for a key it does not know. The page gives every setting before each import.
 int leve_set_import_option(const char* key, const char* value)
 {
@@ -1790,6 +1797,8 @@ int leve_set_import_option(const char* key, const char* value)
         s_meiConfiguration->setMeiImportLayout(on);
     } else if (name == "import/overture/charset") {
         s_oveConfiguration->setImportOvertureCharset(text);
+    } else if (name == "import/mnx/requireExactSchemaValidation") {
+        s_mnxConfiguration->setMnxRequireExactSchemaValidation(on);
     } else {
         return 0;
     }

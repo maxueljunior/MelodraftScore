@@ -1,0 +1,23 @@
+Light version: the MNX import without Qt (item L4c). Its two messages passed as muse::String reach make_ret through
+QString in the desktop app; without Qt (NO_QT_SUPPORT) that overload does not exist, so the text is passed as
+std::string, the same text (as patch 0009 does for the export).
+
+diff --git a/src/importexport/mnx/internal/notationmnxreader.cpp b/src/importexport/mnx/internal/notationmnxreader.cpp
+--- a/src/importexport/mnx/internal/notationmnxreader.cpp
++++ b/src/importexport/mnx/internal/notationmnxreader.cpp
+@@ -59,13 +59,13 @@
+             if (!exactSchemaValidation && mnx::validation::hasValidDocumentRoot(doc)) {
+                 LOGW() << path << " has a valid document root; importing with exact schema validation disabled.";
+             } else {
+-                return make_ret(Ret::Code::NotSupported, TranslatableString("importexport/mnx", "File is not a valid MNX document.").str);
++                return make_ret(Ret::Code::NotSupported, TranslatableString("importexport/mnx", "File is not a valid MNX document.").str.toStdString());
+             }
+         }
+         LOGI() << "MNX import started: schema version=" << doc.mnx().version() << " path=" << path;
+         if (doc.global().measures().empty()) {
+             LOGE() << path << " contains no measures.";
+-            return make_ret(Ret::Code::NotSupported, TranslatableString("importexport/mnx", "File contains no measures.").str);
++            return make_ret(Ret::Code::NotSupported, TranslatableString("importexport/mnx", "File contains no measures.").str.toStdString());
+         }
+         MnxImporter importer(score, std::move(doc));
+         importer.importMnx();
