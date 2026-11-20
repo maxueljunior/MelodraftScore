@@ -1,12 +1,12 @@
 // Builds the engine's data folder (fonts, styles, instruments, articulation profiles) from MuseScore's Qt resource lists.
 // The desktop app compiles these files into itself as ":/..." paths; the light engine reads them as /res/...
-//   node tools/leve/make-res.mjs <MuseScore source> <output dir> <Liberation fonts dir>
+//   node tools/leve/make-res.mjs <MuseScore source> <output dir> <text fonts dir> [<text fonts dir> ...]
 import { copyFileSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 
-const [source, out, liberation] = process.argv.slice(2);
-if (!source || !out || !liberation) {
-  console.error('usage: node make-res.mjs <MuseScore source> <output dir> <Liberation fonts dir>');
+const [source, out, ...textFonts] = process.argv.slice(2);
+if (!source || !out || !textFonts.length) {
+  console.error('usage: node make-res.mjs <MuseScore source> <output dir> <text fonts dir> [<text fonts dir> ...]');
   process.exit(1);
 }
 
@@ -48,12 +48,15 @@ for (const name of readdirSync(codecs).filter((file) => file.endsWith('.bin'))) 
   files += 1;
   bytes += readFileSync(join(codecs, name)).length;
 }
-// Liberation Sans and Liberation Serif, for Arial and Times New Roman (item L2j; tools/leve/setup.sh downloads them),
-// with their licence (SIL OFL 1.1, in Debian's copyright file).
-mkdirSync(join(out, 'fonts/liberation'), { recursive: true });
-for (const name of readdirSync(liberation).filter((file) => /^LiberationS(ans|erif)-.*\.ttf$|^copyright$/.test(file))) {
-  copyFileSync(join(liberation, name), join(out, 'fonts/liberation', name));
-  files += 1;
-  bytes += readFileSync(join(liberation, name)).length;
+// The free fonts the engine uses for Windows fonts (items L2j and L2k; tools/leve/setup.sh downloads them), each
+// folder as it is, into fonts/<folder>: the font files and their licences (the page never downloads a licence).
+for (const dir of textFonts) {
+  const to = join(out, 'fonts', basename(dir));
+  mkdirSync(to, { recursive: true });
+  for (const name of readdirSync(dir)) {
+    copyFileSync(join(dir, name), join(to, name));
+    files += 1;
+    bytes += readFileSync(join(dir, name)).length;
+  }
 }
-console.log(`${files} files,${(bytes / 1e6).toFixed(1)} MB, in ${out}`);
+console.log(`${files} files, ${(bytes / 1e6).toFixed(1)} MB, in ${out}`);

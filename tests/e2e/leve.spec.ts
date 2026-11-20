@@ -23,6 +23,8 @@ const CAP_ERROR = 'tests/fixtures/open-formats/test1-extra-staff.cap';
 const CAP_ERROR_PAGES = 1;
 // Texts in Arial and in "Times New Roman, Arial" (items L4b3 and L2j).
 const CAP_FONTS = 'tests/fixtures/open-formats/edge-fonts.capx';
+// Texts in Segoe UI, Segoe UI Light, Courier New, Calibri and Cambria (item L2k).
+const CAP_WINDOWS_FONTS = 'tests/fixtures/open-formats/edge-windows-fonts.capx';
 const OVE = 'tests/fixtures/open-formats/cond-bar-number.ove';
 const OVE_PAGES = 1;
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
@@ -300,6 +302,37 @@ test.describe('light version', () => {
     expect(fonts).toEqual(['LiberationSans-Regular.ttf', 'LiberationSerif-Italic.ttf', 'LiberationSerif-Regular.ttf']);
     // The page draws it under the name the score asks for
     expect(await page.evaluate(() => [...document.fonts].some((f) => f.family.includes('Times New Roman, Arial') && f.style === 'italic'))).toBe(true);
+  });
+
+  test('measures and draws Segoe UI, Courier New, Calibri and Cambria with free fonts, downloaded only for the styles used', async ({ page }) => {
+    await withFileInput(page);
+    await start(page);
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Abrir outra…' }).click();
+    await (await chooser).setFiles(CAP_WINDOWS_FONTS);
+    await expect(page.getByRole('img', { name: /^Página 1 de/ })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    // Item L2k: Selawik for Segoe UI (regular, bold, Light; its italic imitated), Liberation Mono for Courier New,
+    // Carlito for Calibri and Caladea for Cambria. The layout also measures some texts without their bold.
+    const fonts = (await engineStats(page)).resources
+      .map((r) => r.name.replace(/\?.*$/, ''))
+      .filter((name) => /\/res\/fonts\/(selawik|crosextra|liberation)\//.test(name))
+      .map((name) => name.replace(/^.*\/res\/fonts\//, ''))
+      .sort();
+    expect(fonts).toEqual([
+      'crosextra/Caladea-Italic.ttf',
+      'crosextra/Caladea-Regular.ttf',
+      'crosextra/Carlito-Bold.ttf',
+      'crosextra/Carlito-Regular.ttf',
+      'liberation/LiberationMono-BoldItalic.ttf',
+      'liberation/LiberationMono-Italic.ttf',
+      'liberation/LiberationMono-Regular.ttf',
+      'selawik/selawk.ttf',
+      'selawik/selawkb.ttf',
+      'selawik/selawkl.ttf',
+    ]);
+    // Registered under the names the score asks for, for the texts of the page drawn (Cambria's are further on)
+    const families = await page.evaluate(() => [...document.fonts].map((f) => f.family.replace(/"/g, '')));
+    for (const family of ['Segoe UI', 'Segoe UI Light', 'Courier New', 'Calibri']) expect(families).toContain(family);
   });
 
   test('says "Import failed" for a Capella file with an error, and opens what was read, as the desktop app', async ({ page }) => {

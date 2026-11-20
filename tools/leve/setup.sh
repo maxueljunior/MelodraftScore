@@ -69,20 +69,42 @@ if [ ! -f "$L/deps/json/include/nlohmann/json.hpp" ]; then
   (cd "$L/deps" && tar xf json.tar.xz)
 fi
 
-# 4c. Liberation Sans and Liberation Serif (SIL OFL), which the engine uses for Arial and Times New Roman (item L2j),
-# from the Ubuntu archive (noble's fonts-liberation, checked by the hash in its package list).
-if [ ! -f "$L/deps/liberation/LiberationSerif-BoldItalic.ttf" ]; then
-  DEB="$L/deps/fonts-liberation_2.1.5-3_all.deb"
-  curl -fsSLo "$DEB" http://archive.ubuntu.com/ubuntu/pool/main/f/fonts-liberation/fonts-liberation_2.1.5-3_all.deb
-  echo "065c2ab1abc9108b17d401016dc594b79750904390f095845c93bb06e1153acc  $DEB" | sha256sum -c
-  rm -rf "$L/deps/liberation-deb" && dpkg-deb -x "$DEB" "$L/deps/liberation-deb"
-  mkdir -p "$L/deps/liberation"
-  cp "$L/deps/liberation-deb/usr/share/fonts/truetype/liberation/LiberationS"*.ttf \
-     "$L/deps/liberation-deb/usr/share/doc/fonts-liberation/copyright" "$L/deps/liberation/"
+# 4c. Free fonts for Windows fonts the desktop app finds in Windows and can't bring (items L2j and L2k), each folder
+# with its licence: Liberation Sans, Serif and Mono (SIL OFL) for Arial, Times New Roman and Courier New, and Carlito
+# (SIL OFL) and Caladea (SIL OFL) for Calibri and Cambria, from the Ubuntu archive (noble's packages, checked by the
+# hash in its package lists); Selawik (SIL OFL), Microsoft's free font for Segoe UI, from Microsoft's repository
+# (its only release, and the licence at its last commit, checked by their hashes).
+deb_fonts() { # <path in the archive> <sha256> <folder in the package> <fonts> <folder in deps> [<copyright suffix>]
+  local deb="$L/deps/$(basename "$1")" tmp="$L/deps/deb-tmp" to="$L/deps/$5"
+  curl -fsSLo "$deb" "http://archive.ubuntu.com/ubuntu/pool/$1"
+  echo "$2  $deb" | sha256sum -c
+  rm -rf "$tmp" && dpkg-deb -x "$deb" "$tmp" && mkdir -p "$to"
+  (cd "$tmp/usr/share/fonts/truetype/$3" && cp $4 "$to/")
+  cp "$tmp/usr/share/doc/$(basename "$1" | cut -d_ -f1)/copyright" "$to/copyright${6:+-$6}"
+  rm -rf "$tmp"
+}
+if [ ! -f "$L/deps/liberation/LiberationMono-BoldItalic.ttf" ]; then
+  deb_fonts main/f/fonts-liberation/fonts-liberation_2.1.5-3_all.deb \
+    065c2ab1abc9108b17d401016dc594b79750904390f095845c93bb06e1153acc liberation 'LiberationSans-* LiberationSerif-* LiberationMono-*' liberation
+fi
+if [ ! -f "$L/deps/crosextra/Caladea-BoldItalic.ttf" ]; then
+  deb_fonts universe/f/fonts-crosextra-carlito/fonts-crosextra-carlito_20230309-2_all.deb \
+    c238087a909a4f1d1c5c1a5e1ed42ab9cb522f09ea2715e8deab6ee2751b9a01 crosextra 'Carlito-*.ttf' crosextra carlito
+  deb_fonts universe/f/fonts-crosextra-caladea/fonts-crosextra-caladea_20200211-2_all.deb \
+    1a85651d71331a0e07dafa5d54e9aa54b445c29ae0dacb8c7cd224b1b7baaf82 crosextra 'Caladea-*.ttf' crosextra caladea
+fi
+if [ ! -f "$L/deps/selawik/selawkl.ttf" ]; then
+  curl -fsSLo "$L/deps/Selawik_Release.zip" https://github.com/microsoft/Selawik/releases/download/1.01/Selawik_Release.zip
+  echo "3f62c51e05e3b5a1e6241cf92a371f0be2ea1183aa87b30718bbd40832a8d423  $L/deps/Selawik_Release.zip" | sha256sum -c
+  mkdir -p "$L/deps/selawik"
+  unzip -o -j "$L/deps/Selawik_Release.zip" selawk.ttf selawkb.ttf selawkl.ttf -d "$L/deps/selawik"
+  curl -fsSLo "$L/deps/selawik/LICENSE.txt" \
+    https://raw.githubusercontent.com/microsoft/Selawik/89362e84731d1f5777fa078fd4d5ebbd339e4378/LICENSE.txt
+  echo "77b7c2506d4efb22e09c8ccf10159f4956eab3ef7c007fef95de136bcf45300c  $L/deps/selawik/LICENSE.txt" | sha256sum -c
 fi
 
 # 5. The engine's data folder: fonts, styles, instruments, the codec tables of the Overture import (items L4b4, L4m).
-{ [ -f "$L/res/fonts/liberation/LiberationSerif-BoldItalic.ttf" ] && [ -d "$L/res/mpe" ] && cmp -s "$ROOT/tools/leve/engine/codecs/big5.bin" "$L/res/codecs/big5.bin" && cmp -s "$ROOT/tools/leve/engine/codecs/simple.bin" "$L/res/codecs/simple.bin"; } || node "$ROOT/tools/leve/make-res.mjs" "$L/ms" "$L/res" "$L/deps/liberation"
+{ [ -f "$L/res/fonts/liberation/LiberationMono-BoldItalic.ttf" ] && [ -f "$L/res/fonts/crosextra/Caladea-BoldItalic.ttf" ] && [ -f "$L/res/fonts/selawik/selawkl.ttf" ] && [ -d "$L/res/mpe" ] && cmp -s "$ROOT/tools/leve/engine/codecs/big5.bin" "$L/res/codecs/big5.bin" && cmp -s "$ROOT/tools/leve/engine/codecs/simple.bin" "$L/res/codecs/simple.bin"; } || node "$ROOT/tools/leve/make-res.mjs" "$L/ms" "$L/res" "$L/deps/liberation" "$L/deps/crosextra" "$L/deps/selawik"
 
 [ "${1:-}" = "nobuild" ] && exit 0
 

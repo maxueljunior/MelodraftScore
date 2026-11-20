@@ -358,14 +358,27 @@ static void initFonts()
     //! can't bring, measured and drawn with Liberation Sans and Liberation Serif (SIL OFL, made with the same
     //! widths and line spacing; fontconfig's metric aliases, what the app finds on Linux). Downloaded only when
     //! a text asks for them.
-    const std::pair<const char16_t*, const char*> liberation[] = { { u"Arial", "Sans" }, { u"Times New Roman", "Serif" } };
-    for (const auto& [family, name] : liberation) {
-        const std::string file = std::string(":/fonts/liberation/Liberation") + name + "-";
-        fdb->addFont(FontDataKey(family, false, false), file + "Regular.ttf");
-        fdb->addFont(FontDataKey(family, false, true), file + "Italic.ttf");
-        fdb->addFont(FontDataKey(family, true, false), file + "Bold.ttf");
-        fdb->addFont(FontDataKey(family, true, true), file + "BoldItalic.ttf");
+    //! Item L2k: the same for Courier New (Liberation Mono), Calibri (Carlito) and Cambria (Caladea), fontconfig's
+    //! other metric aliases of Windows fonts, and Segoe UI, a Capella text's font when it names none, with
+    //! Selawik, Microsoft's free font with Segoe UI's widths and line spacing. Selawik has no italic: the italic
+    //! is imitated, as Qt does for a family without one. Checked against the desktop app with
+    //! tests/fixtures/open-formats/edge-windows-fonts.capx.
+    const char* const styles[] = { "Regular", "Italic", "Bold", "BoldItalic" };
+    const std::pair<const char16_t*, std::string> families[] = {
+        { u"Arial", "liberation/LiberationSans-" },
+        { u"Times New Roman", "liberation/LiberationSerif-" },
+        { u"Courier New", "liberation/LiberationMono-" },
+        { u"Calibri", "crosextra/Carlito-" },
+        { u"Cambria", "crosextra/Caladea-" },
+    };
+    for (const auto& [family, file] : families) {
+        for (int style = 0; style < 4; ++style) {
+            fdb->addFont(FontDataKey(family, style >= 2, style % 2 == 1), ":/fonts/" + file + styles[style] + ".ttf");
+        }
     }
+    fdb->addFont(FontDataKey(u"Segoe UI", false, false), ":/fonts/selawik/selawk.ttf");
+    fdb->addFont(FontDataKey(u"Segoe UI", true, false), ":/fonts/selawik/selawkb.ttf");
+    fdb->addFont(FontDataKey(u"Segoe UI Light", false, false), ":/fonts/selawik/selawkl.ttf");
 
     fdb->setDefaultFont(Font::Type::Unknown, FontDataKey(u"Edwin"));
     fdb->setDefaultFont(Font::Type::Text, FontDataKey(u"Edwin"));
