@@ -1,0 +1,46 @@
+Light version: muse::String::fromUtf8 without exceptions (item L4i). utf8::utf8to16 and utf8::utf8to32 throw at the
+first sequence that is not UTF-8, after writing what came before it; the desktop app's catch keeps that part (a MIDI
+title in Latin-1, "Can\xe7\xe3o", becomes "Can"). The engine has no C++ exceptions and stopped there. Now
+UtfCodec::utf8to16 and UtfCodec::utf8to32 convert the part before that sequence, which utf8::find_invalid finds with
+the same check, without throwing: the same text.
+
+diff --git a/src/framework/global/types/string.cpp b/src/framework/global/types/string.cpp
+--- a/src/framework/global/types/string.cpp
++++ b/src/framework/global/types/string.cpp
+@@ -284,8 +284,26 @@ UtfCodec::Encoding UtfCodec::xmlEncoding(const ByteArray& data)
+     return Encoding::Unknown;
+ }
+ 
++#ifdef NO_QT_SUPPORT
++// light engine: it has no C++ exceptions, and utf8::utf8to16 and utf8::utf8to32 throw at the first sequence that is
++// not UTF-8 (utf8::next), after writing what came before it, which the catch keeps. The part before that sequence
++// (utf8::find_invalid stops at the same one, with the same check), without throwing.
++static std::string_view validUtf8Start(std::string_view src)
++{
++    const char* begin = src.data();
++    const char* invalid = utf8::find_invalid(begin, begin + src.size());
++    if (invalid != begin + src.size()) {
++        LOGE() << "invalid utf-8 at " << (invalid - begin);
++    }
++    return src.substr(0, invalid - begin);
++}
++#endif
++
+ void UtfCodec::utf8to16(std::string_view src, std::u16string& dst)
+ {
++#ifdef NO_QT_SUPPORT
++    src = validUtf8Start(src);
++#endif
+     try {
+         utf8::utf8to16(src.begin(), src.end(), std::back_inserter(dst));
+     } catch (const std::exception& e) {
+@@ -349,6 +367,9 @@ void UtfCodec::utf16to8(std::u16string_view src, std::string& dst)
+ 
+ void UtfCodec::utf8to32(std::string_view src, std::u32string& dst)
+ {
++#ifdef NO_QT_SUPPORT
++    src = validUtf8Start(src);
++#endif
+     try {
+         utf8::utf8to32(src.begin(), src.end(), std::back_inserter(dst));
+     } catch (const std::exception& e) {

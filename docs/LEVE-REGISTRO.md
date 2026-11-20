@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -999,3 +999,17 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - Primeira tentativa sem trazer as fontes da memória do motor velho: cada queda baixava de novo 3,3 MB de fontes pelo XHR síncrono do worker, e o processo crescia uns 14 MB por queda, mesmo com o motor velho solto (no Node, sem XHR, não cresce). Com as fontes copiadas, não cresce. Ver se o caminho normal também deixa memória assim virou o L3q.
 - Um erro comum ao abrir (o motor recusa o arquivo) também fecha a partitura que o motor tinha aberta; antes a aba mostrada ficava sem partitura no motor (pelo código, não visto: as páginas ainda não desenhadas não viriam). Agora ela é reaberta do mesmo jeito. O aviso desse erro continua o curto de antes; a janela do app para ele ficou no L4o, junto com o download que falha dentro do motor.
 - `measure-app.mjs --crash=<arquivo>`: o identificador que o `waitForFunction` devolve é solto, pois segurava o canvas da página (3,3 MB por vez na medida).
+
+## L4i. Texto que não é UTF-8 (2026-11-20)
+
+**Pronto.** Um texto que não é UTF-8 não derruba mais o motor: o patch `0023-utf8-to-utf16-without-exceptions.patch` faz `UtfCodec::utf8to16` (o `muse::String::fromUtf8` e tudo o que passa por ele) e `UtfCodec::utf8to32` converterem só o começo válido, até a primeira sequência inválida (`utf8::find_invalid`), sem lançar exceção, como o `catch` do app deixa. Arquivo de teste novo: `tests/fixtures/open-formats/edge-latin1-title.mid` (título, subtítulo e compositor do MuseScore, metas 0x10 a 0x12, em Latin-1: "Canção de verão", "Subtítulo", "José Antônio"), que antes derrubava o motor (a janela "Não foi possível ler o arquivo", L4k) e agora abre.
+
+**Comparado.** Com o app real 4.7.6 (`import-real.ps1`, o `MuseScore4.ini` com o mesmo hash depois, sem `recent_files.json`, sem processo sobrando): o app fica com "Can", "Subt" e "Jos", e o motor dá o mesmo MusicXML, linha a linha (referência em `tests/fixtures/midi-import/`); `compare-musicxml.mjs --midi`: **101 de 101 iguais**. `compare-engines.mjs` (no Docker) contra o motor do L2k: 2356 arquivos, 2355 iguais; o que difere é o arquivo novo, que o motor de antes não abria (desta vez nem os de letra mudaram de ordem). `--fixtures`, `--imports`, `--bb`, `--musedata`, `--bww` (17), `--capella` (27 de 31) e `--ove` (154) como antes. O que o `utf8::utf8to16` do app faz seguiu o código do `utfcpp` do MuseScore (`checked.h`: `utf8::next` lança na primeira sequência inválida, e o que já foi escrito fica; `find_invalid` usa o mesmo `validate_next`). `npm test` (869) e `npm run test:leve` (45; o teste do MIDI abre também o arquivo novo, sem janela; o da exportação de PNG esperou 5 s pelos 3 downloads e falhou uma vez com tudo rodando, e passou sozinho).
+
+**Medido.** Motor com Brotli (qualidade 11, sem o método do `measure-app`): 1.980.939 para 1.981.839 bytes (+0,9 KB); parte `midi`: 138.264 para 138.456. Nada muda no que a página baixa para `triumph` além disso.
+
+**Decisões.**
+- Um patch novo, vizinho do 0020, em vez de estender o 0020: cada um diz o seu motivo, e o 0020 continua sendo só o do L4m.
+- O `utf8to32` entra junto: lança do mesmo jeito (`utf8::next`) e é a mesma linha.
+- O `xmlstreamwriter.cpp` também chama `utf8::next`, mas sobre o UTF-8 que o próprio `String::toUtf8` escreveu, sempre válido: não mexido.
+- Build no Docker como no L2k (`--memory 3g --memory-swap 6g`, `JOBS=1`, a cópia LF por `git archive` com o patch novo, o vigia de memória em 350 e 1500 MB, que não parou nada; com o ccache, cerca de 7 minutos); o `split-engine.mjs` rodou à parte com o Node 22 do volume. No Windows, `compare-musicxml.mjs --imports` e `--bb` terminam com uma asserção do libuv do Node 24 ao sair, depois de comparar todos os arquivos.

@@ -12,7 +12,9 @@ const MUSICXML = 'tests/fixtures/search-fixture.musicxml';
 const MUSICXML_PAGES = 4;
 const MIDI = 'tests/fixtures/open-formats/human_tempo.mid';
 const MIDI_PAGES = 1;
-const BB = 'tests/fixtures/open-formats/chords.SGU';
+// Title, subtitle and composer in Latin-1, not UTF-8: the app keeps the valid start of each ("Can"; item L4i).
+const MIDI_LATIN1 = 'tests/fixtures/open-formats/edge-latin1-title.mid';
+const BB ='tests/fixtures/open-formats/chords.SGU';
 const BB_PAGES = 2;
 const BWW = 'tests/fixtures/open-formats/testNoTimeSig2.bww';
 const BWW_PAGES = 1;
@@ -238,6 +240,13 @@ test.describe('light version', () => {
     const stats = await engineStats(page);
     expect(stats.engineParts).toEqual(['midi']);
     expect(stats.lateParts).toEqual([]);
+
+    // Item L4i: a title that is not UTF-8 no longer breaks the engine (before, the window for a file it cannot read)
+    await page.locator('#file').setInputFiles(MIDI_LATIN1);
+    await expect(page.getByRole('tab', { name: 'edge-latin1-title' })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect((await engineStats(page)).engineParts).toEqual(['midi']);
   });
 
   test('opens a Band-in-a-Box file with MuseScore\'s importer, which comes in a part of its own', async ({ page }) => {
