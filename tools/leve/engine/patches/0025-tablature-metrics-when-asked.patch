@@ -1,0 +1,209 @@
+Light version: the tablature metrics measured when a tablature asks for them (item L2e). Every StaffType measures
+its fret marks' font (FreeSans, "MuseScore Tab Sans") and its duration symbols' font (mscoreTab.ttf) when it is
+made, also the one of every normal staff, so every score opened those two files (677 KB with Brotli) for nothing.
+Now setFretMetrics and setDurationMetrics compute at once only what measures no font (from the style and the line
+distance of that moment, as before) and mark the rest pending; ensureFretMetrics and ensureDurationMetrics measure
+it the first time a getter (or operator==) asks. The font, its size, the fret marks and the onLines and useNumbers
+flags they read change only in the setters that mark the metrics pending again, so the values are the same.
+
+diff --git a/src/engraving/dom/stafftype.h b/src/engraving/dom/stafftype.h
+--- a/src/engraving/dom/stafftype.h
++++ b/src/engraving/dom/stafftype.h
+@@ -242,8 +242,8 @@ public:
+     double durationFontUserY() const { return m_durationFontUserY; }
+     double durationFontYOffset() const;
+     double durationGridYOffset() const { return m_durationGridYOffset; }
+-    double fretBoxH() const { return m_fretBoxH; }
+-    double deadFretBoxH() const { return m_deadFretBoxH; }
++    double fretBoxH() const { ensureFretMetrics(); return m_fretBoxH; }
++    double deadFretBoxH() const { ensureFretMetrics(); return m_deadFretBoxH; }
+     double fretBoxY() const;
+     double deadFretBoxY() const;
+ 
+@@ -321,6 +321,8 @@ private:
+     double defaultSpatium() const;
+     void  setDurationMetrics();
+     void  setFretMetrics();
++    void  ensureDurationMetrics() const;
++    void  ensureFretMetrics() const;
+ 
+     static bool readTabConfigFile(const String& fileName);
+ 
+@@ -373,20 +375,20 @@ private:
+     // TAB: internally managed variables
+     // Note: values in RASTER UNITS are independent from score scaling and
+     //    must be multiplied by magS() to be used in contexts using sp units
+-    double m_durationBoxH = 0.0;
+-    double m_durationBoxY = 0.0;            // the height and the y rect.coord. (relative to staff top line)
++    mutable double m_durationBoxH = 0.0;
++    mutable double m_durationBoxY = 0.0;    // the height and the y rect.coord. (relative to staff top line)
+                                             // of a box bounding all duration symbols (raster units) internally computed:
+                                             // depends upon _onString and the metrics of the duration font
+     muse::draw::Font m_durationFont;        // font used to draw dur. symbols; cached for efficiency
+     size_t m_durationFontIdx = 0;           // the index of current dur. font in dur. font array
+-    double m_durationYOffset = 0.0;         // the vertical offset to draw duration symbols with respect to the
++    mutable double m_durationYOffset = 0.0; // the vertical offset to draw duration symbols with respect to the
+     // string lines (raster units); internally computed: depends upon _onString and duration font
+     double m_durationGridYOffset = 0.0;     // the vertical offset to draw the bottom of duration grid with respect to the
+     // string lines (raster units); internally computed: depends upon _onstring and duration font
+-    double m_fretBoxH = 0.0;
+-    double m_fretBoxY = 0.0;                // the height and the y rect.coord. (relative to staff line)
+-    double m_deadFretBoxH = 0.0;
+-    double m_deadFretBoxY = 0.0;
++    mutable double m_fretBoxH = 0.0;
++    mutable double m_fretBoxY = 0.0;        // the height and the y rect.coord. (relative to staff line)
++    mutable double m_deadFretBoxH = 0.0;
++    mutable double m_deadFretBoxY = 0.0;
+     // of a box bounding all fret characters (raster units) internally computed:
+     // depends upon _onString, _useNumbers and the metrics of the fret font
+     bool m_fretUseTextStyle = false;
+@@ -394,11 +396,19 @@ private:
+     muse::draw::Font m_fretFont;                      // font used to draw fret marks; cached for efficiency
+     TablatureFretFont m_fretFontInfo;
+     size_t m_fretPresetIdx = 0;           // the index of current fret font in fret font array
+-    double m_fretYOffset = 0.0;             // the vertical offset to draw fret marks with respect to the string lines;
+-    double m_deadFretYOffset = 0.0;
++    mutable double m_fretYOffset = 0.0;     // the vertical offset to draw fret marks with respect to the string lines;
++    mutable double m_deadFretYOffset = 0.0;
+     // (raster units); internally computed: depends upon _onString, _useNumbers
+     // and the metrics of the fret font
+ 
++    // Light version (item L2e): the metrics above that measure a font are measured when a getter first asks for
++    // them, so a staff that is not a tablature never opens the tablature fonts; what does not measure a font is
++    // still computed when the setters call setDurationMetrics or setFretMetrics, from that moment's values.
++    mutable bool m_durationMetricsPending = false;
++    mutable bool m_fretMetricsPending = false;
++    double m_fretLineThickness = 0.0;       // half the staff line width (raster units), as setFretMetrics found it
++    double m_fretLineAdj = 0.0;             // half the line distance (raster units), as setFretMetrics found it
++
+     // the array of configured fonts
+     static std::vector<TablatureFretFont> m_fretFonts;
+     static std::vector<TablatureDurationFont> m_durationFonts;
+diff --git a/src/engraving/dom/stafftype.cpp b/src/engraving/dom/stafftype.cpp
+--- a/src/engraving/dom/stafftype.cpp
++++ b/src/engraving/dom/stafftype.cpp
+@@ -172,6 +172,12 @@ int StaffType::bottomLine() const
+ 
+ bool StaffType::operator==(const StaffType& st) const
+ {
++    // Light version (item L2e): the metrics compared below are measured first
++    ensureDurationMetrics();
++    ensureFretMetrics();
++    st.ensureDurationMetrics();
++    st.ensureFretMetrics();
++
+     bool equal = true;
+ 
+     equal &= (m_group == st.m_group);
+@@ -425,6 +431,20 @@ void StaffType::setFretPreset(const String& name)
+ 
+ void StaffType::setDurationMetrics()
+ {
++    // raise symbols by a default margin and, if marks are above lines, by half the line distance
++    // (converted from spatium units to raster units)
++    m_durationGridYOffset = (TAB_DEFAULT_DUR_YOFFS - (m_onLines ? 0.0 : lineDistance().val() * 0.5)) * defaultSpatium();
++    // Light version (item L2e): what measures the duration font waits for a getter (ensureDurationMetrics). What it
++    // reads (the font, its size and its symbols) changes only in the setters that call this function again.
++    m_durationMetricsPending = true;
++}
++
++void StaffType::ensureDurationMetrics() const
++{
++    if (!m_durationMetricsPending) {
++        return;
++    }
++    m_durationMetricsPending = false;
+ // FontMetrics returns results unreliably rounded to integral pixels;
+ // use a scaled up font and then scale computed values down
+     Font font(durationFont());
+@@ -432,9 +452,6 @@ void StaffType::setDurationMetrics()
+     FontMetrics fm(font);
+     String txt(m_durationFonts[m_durationFontIdx].displayValue, size_t(TabVal::NUM_OF));
+     RectF bb(fm.tightBoundingRect(txt));
+-    // raise symbols by a default margin and, if marks are above lines, by half the line distance
+-    // (converted from spatium units to raster units)
+-    m_durationGridYOffset = (TAB_DEFAULT_DUR_YOFFS - (m_onLines ? 0.0 : lineDistance().val() * 0.5)) * defaultSpatium();
+     // this is the bottomest point of any duration sign
+     m_durationYOffset = m_durationGridYOffset;
+     // move symbols so that the lowest margin 'sits' on the base line:
+@@ -447,6 +464,20 @@ void StaffType::setDurationMetrics()
+ 
+ void StaffType::setFretMetrics()
+ {
++    // Light version (item L2e): what does not measure the fret font is taken now, from this moment's style and line
++    // distance, as before; what measures it waits for a getter (ensureFretMetrics). What that reads (the font, the
++    // fret marks, m_useNumbers and m_onLines) changes only in the setters that call this function again.
++    m_fretLineThickness = style().styleS(Sid::staffLineWidth).val() * defaultSpatium() * 0.5;
++    m_fretLineAdj = lineDistance().val() * defaultSpatium() * 0.5;
++    m_fretMetricsPending = true;
++}
++
++void StaffType::ensureFretMetrics() const
++{
++    if (!m_fretMetricsPending) {
++        return;
++    }
++    m_fretMetricsPending = false;
+     FontMetrics fm(fretFont());
+     RectF bb;
+     // compute vertical displacement
+@@ -473,14 +504,12 @@ void StaffType::setFretMetrics()
+ 
+     // Calculate position for dead fret marks - these must be centred separately based on their glyph
+     RectF deadBb = fm.tightBoundingRect(m_fretFontInfo.xChar);
+-    double lineThickness = style().styleS(Sid::staffLineWidth).val() * defaultSpatium() * 0.5;
+-    m_deadFretYOffset = -deadBb.y() / 2.0 + lineThickness;
++    m_deadFretYOffset = -deadBb.y() / 2.0 + m_fretLineThickness;
+ 
+     // if on string, we are done; if between strings, raise by half line distance
+     if (!m_onLines) {
+-        double lineAdj = lineDistance().val() * defaultSpatium() * 0.5;
+-        m_fretYOffset -= lineAdj;
+-        m_deadFretYOffset -= lineAdj;
++        m_fretYOffset -= m_fretLineAdj;
++        m_deadFretYOffset -= m_fretLineAdj;
+     }
+ 
+     // from _fretYOffset, compute _fretBoxH and _fretBoxY
+@@ -525,6 +554,7 @@ double StaffType::durationBoxH() const
+     if (!m_genDurations && !m_stemless) {
+         return 0.0;
+     }
++    ensureDurationMetrics();
+     return m_durationBoxH;
+ }
+ 
+@@ -533,21 +563,25 @@ double StaffType::durationBoxY() const
+     if (!m_genDurations && !m_stemless) {
+         return 0.0;
+     }
++    ensureDurationMetrics();
+     return m_durationBoxY + m_durationFontUserY * defaultSpatium();
+ }
+ 
+ double StaffType::durationFontYOffset() const
+ {
++    ensureDurationMetrics();
+     return m_durationYOffset + m_durationFontUserY * defaultSpatium();
+ }
+ 
+ double StaffType::fretBoxY() const
+ {
++    ensureFretMetrics();
+     return m_fretBoxY + m_fretFontUserY * defaultSpatium();
+ }
+ 
+ double StaffType::deadFretBoxY() const
+ {
++    ensureFretMetrics();
+     return m_deadFretBoxY + m_fretFontUserY * defaultSpatium();
+ }
+ 
+@@ -563,6 +597,7 @@ double StaffType::fretMaskY() const
+ 
+ double StaffType::fretFontYOffset() const
+ {
++    ensureFretMetrics();
+     return m_fretYOffset + m_fretFontUserY * defaultSpatium();
+ }
+ 

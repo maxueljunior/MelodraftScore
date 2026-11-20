@@ -29,6 +29,8 @@ const CAP_FONTS = 'tests/fixtures/open-formats/edge-fonts.capx';
 const CAP_WINDOWS_FONTS = 'tests/fixtures/open-formats/edge-windows-fonts.capx';
 // Texts in Arial Narrow, regular, bold, italic and bold italic (item L2l).
 const CAP_ARIAL_NARROW = 'tests/fixtures/open-formats/edge-arial-narrow.capx';
+// A TablEdit file: a tablature, and a tempo marking with a note (item L2e).
+const TABLATURE = 'tests/fixtures/open-formats/bass.tef';
 const OVE = 'tests/fixtures/open-formats/cond-bar-number.ove';
 const OVE_PAGES = 1;
 // MuseScore's own MNX test file (item L4c), and one with a property the MNX schema does not have (item 2e3d)
@@ -115,6 +117,10 @@ test.describe('light version', () => {
     // while the engine waited.
     const waited = stats.resources.filter((r) => r.name.includes('/res/') && r.initiatorType === 'xmlhttprequest');
     expect(waited.map((r) => r.name)).toEqual([]);
+    // Item L2e: no tablature, so neither tablature font came, not even with the engine; nor the fallback music font,
+    // which no symbol of triumph needs
+    const spared = /\/res\/fonts\/((FreeSans|mscoreTab)\.ttf|bravura\/(Bravura\.otf|metadata\.json))/;
+    expect(stats.resources.filter((r) => spared.test(r.name)).map((r) => r.name)).toEqual([]);
 
     // Zoom redraws with more pixels; it doesn't stretch the old picture.
     const first = page.locator('canvas.page[data-index="0"]');
@@ -374,6 +380,24 @@ test.describe('light version', () => {
     ]);
     const families = await page.evaluate(() => [...document.fonts].map((f) => f.family.replace(/"/g, '')));
     expect(families).toContain('Arial Narrow');
+  });
+
+  test('downloads the tablature font and the fallback music font with the score that needs them', async ({ page }) => {
+    await withFileInput(page);
+    await start(page);
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Abrir outra…' }).click();
+    await (await chooser).setFiles(TABLATURE);
+    await expect(page.getByRole('img', { name: /^Página 1 de/ })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    // (a short score: one system on the page)
+    expect(await inkOf(page, 0)).toBeGreaterThan(0.002);
+    // Item L2e: the fret marks' font (FreeSans) and Bravura (asked for the note of the tempo marking) come with this
+    // score, not with the engine: guessed by leve_wanted_files and downloaded before the engine opens the score, not
+    // while it waits (a synchronous request)
+    const resources = (await engineStats(page)).resources;
+    for (const file of ['/res/fonts/FreeSans.ttf', '/res/fonts/bravura/Bravura.otf', '/res/fonts/bravura/metadata.json']) {
+      expect(resources.filter((r) => r.name.includes(file)).map((r) => r.initiatorType)).toEqual(['fetch']);
+    }
   });
 
   test('says "Import failed" for a Capella file with an error, and opens what was read, as the desktop app', async ({ page }) => {

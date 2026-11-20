@@ -1,0 +1,49 @@
+Light version: a composed glyph's bounding box measured when read (item L2e). EngravingFont::loadComposedGlyphs
+measures, in each music font, the ornaments it lacks as the sum of their strokes, and a stroke Leland lacks is
+measured in the fallback font: so loading Leland, which every Score's constructor does, loaded Bravura too (382 KB
+with Brotli). A composed glyph without a code stays not valid (Sym::isValid), so bbox() measures it in the fallback
+font and reads its own box only in the fallback font itself; that box is now measured there, the first time it is
+read, with the same strokes. With a code it is measured at once, as before, because isValid() depends on it.
+
+diff --git a/src/engraving/internal/engravingfont.h b/src/engraving/internal/engravingfont.h
+--- a/src/engraving/internal/engravingfont.h
++++ b/src/engraving/internal/engravingfont.h
+@@ -106,6 +106,7 @@ private:
+ 
+         std::map<SmuflAnchorId, PointF> smuflAnchors;
+         SymIdList subSymbolIds;
++        bool bboxPending = false; // Light version (item L2e): a composed glyph's bbox, measured when bbox() first reads it
+ 
+         bool isValid() const
+         {
+diff --git a/src/engraving/internal/engravingfont.cpp b/src/engraving/internal/engravingfont.cpp
+--- a/src/engraving/internal/engravingfont.cpp
++++ b/src/engraving/internal/engravingfont.cpp
+@@ -204,7 +204,14 @@ void EngravingFont::loadComposedGlyphs()
+         Sym& sym = this->sym(c.id);
+         if (!sym.isValid()) {
+             sym.subSymbolIds = c.subSymbolIds;
+-            sym.bbox = bbox(c.subSymbolIds, 1.0);
++            // Light version (item L2e): without a code (the usual case) the symbol stays not valid, so bbox() measures
++            // it in the fallback font and reads this one only in the fallback font itself. It is measured when read,
++            // so loading a font no longer loads the fallback font (Bravura) for the strokes it lacks.
++            if (sym.code != 0) {
++                sym.bbox = bbox(c.subSymbolIds, 1.0);
++            } else {
++                sym.bboxPending = true;
++            }
+         }
+     }
+ }
+@@ -919,6 +926,11 @@ RectF EngravingFont::bbox(SymId id, const SizeF& mag) const
+         return engravingFonts()->fallbackFont()->bbox(id, mag);
+     }
+ 
++    if (sym(id).bboxPending) {
++        Sym& composed = const_cast<EngravingFont*>(this)->sym(id);
++        composed.bboxPending = false;
++        composed.bbox = bbox(composed.subSymbolIds, 1.0);
++    }
+     RectF r = sym(id).bbox;
+     return r.scale(mag);
+ }

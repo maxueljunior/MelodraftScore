@@ -41,6 +41,7 @@
 #include "engraving/dom/part.h"
 #include "engraving/dom/staff.h"
 #include "engraving/dom/stafflines.h"
+#include "engraving/dom/stafftypechange.h"
 #include "engraving/dom/system.h"
 #include "engraving/dom/textbase.h"
 #include "engraving/dom/textlinebase.h"
@@ -59,6 +60,7 @@
 #include "engraving/rendering/iscorerenderer.h"
 #include "engraving/style/defaultstyle.h"
 #include "engraving/dom/stafftype.h"
+#include "engraving/types/symnames.h"
 
 #include "project/inotationreader.h"
 #include "importexport/musicxml/internal/export/exportmusicxml.h"
@@ -926,12 +928,33 @@ char* leve_wanted_files(const char* path)
             addPath(s_fontProvider->resolve(family, bold, italic, type).path.toStdString());
         }
     };
+    //! Item L2e: the fallback music font (Bravura) no longer comes with Leland (patch 0026), but a <sym> in a text
+    //! still asks it for the symbol's code when the text is laid out (TextBase::createBlocks), whatever the score's
+    //! music font: a dynamic, a tempo marking with a note, an instrument name with a flat.
+    auto addFallbackFont = [&addPath](const std::string& utf8) {
+        for (size_t at = utf8.find("<sym>"); at != std::string::npos; at = utf8.find("<sym>", at + 1)) {
+            const size_t from = at + 5;
+            const size_t to = utf8.find("</sym>", from);
+            if (to == std::string::npos) {
+                return;
+            }
+            const SymId id = SymNames::symIdByName(String::fromStdString(utf8.substr(from, to - from)));
+            if (id != SymId::noSym && id != SymId::space) {
+                const std::string font = s_musicFonts["bravura"];
+                addPath(font);
+                addPath(io::dirpath(font).toStdString() + "/metadata.json");
+                return;
+            }
+        }
+    };
     //! A text in MuseScore's text markup: its family and style, and the faces and styles inside it.
-    auto addText = [&add](const MStyle& style, const String& text, const String& family, FontStyle fontStyle, bool symbolScale) {
+    auto addText = [&add, &addFallbackFont](const MStyle& style, const String& text, const String& family, FontStyle fontStyle,
+                                            bool symbolScale) {
         const bool bold = fontStyle & FontStyle::Bold;
         const bool italic = fontStyle & FontStyle::Italic;
         std::vector<String> families = { family };
         const std::string utf8 = text.toStdString();
+        addFallbackFont(utf8);
         for (size_t at = utf8.find("<font face=\""); at != std::string::npos; at = utf8.find("<font face=\"", at + 1)) {
             const size_t from = at + 12;
             const size_t to = utf8.find('"', from);
@@ -1009,6 +1032,19 @@ char* leve_wanted_files(const char* path)
         addPath(file);
     }
 
+    //! Item L2e: the tablature fonts are opened when a tablature is laid out (patch 0025), no longer by every score:
+    //! the fret marks' font, and the duration symbols' when the tablature shows them (ChordLayout::layoutTablature).
+    auto addTablature = [&add](const StaffType* type) {
+        if (type && type->isTabStaff()) {
+            const Font& fret = type->fretFont();
+            add(fret.family().id(), fret.bold(), fret.italic(), Font::Type::Tablature);
+            if (type->genDurations()) {
+                const Font& duration = type->durationFont();
+                add(duration.family().id(), duration.bold(), duration.italic(), Font::Type::Tablature);
+            }
+        }
+    };
+
     for (Score* score : read ? master->scoreList() : std::list<Score*>()) {
         const MStyle& style = score->style();
         auto musicFont = s_musicFonts.find(muse::strings::toLower(style.styleSt(Sid::musicalSymbolFont).toStdString()));
@@ -1016,10 +1052,15 @@ char* leve_wanted_files(const char* path)
             addPath(musicFont->second);
             addPath(io::dirpath(musicFont->second).toStdString() + "/metadata.json");
         }
+        for (const Staff* staff : score->staves()) {
+            addTablature(staff->staffType(Fraction(0, 1)));
+        }
         score->scanElements([&](EngravingItem* item) {
             if (item->isTextBase()) {
                 const TextBase* text = toTextBase(item);
                 addText(style, text->xmlText(), text->family(), text->fontStyle(), text->hasSymbolScale());
+            } else if (item->isStaffTypeChange()) {
+                addTablature(toStaffTypeChange(item)->staffType());
             }
         });
         for (const auto& [tick, spanner] : score->spanner()) {
@@ -1045,6 +1086,11 @@ char* leve_wanted_files(const char* path)
                 addTextStyle(style, TextStyleType::INSTRUMENT_LONG);
                 break;
             }
+        }
+        //! The instrument names the layout makes (a flat in "Clarinet in B♭" is a <sym>)
+        for (const Part* part : score->parts()) {
+            addFallbackFont(part->longName().toStdString());
+            addFallbackFont(part->shortName().toStdString());
         }
         auto anyText = [&style](std::initializer_list<Sid> sids) {
             for (Sid sid : sids) {
