@@ -530,8 +530,9 @@ function close(): void {
 /** What opening any score reads: the instrument list, the score orders (leve_open) and the default text font,
  *  which leve_wanted_files opens first. And the fallback music font's symbol codes (item L2m, 1 KB with Brotli): what a <sym>
  *  in a text (most scores), MusicXML's import (text2syms) and MEI's ask Bravura for, which the engine reads from
- *  this table instead of the font, as it reads them, so before leve_wanted_files could tell. */
-const OPEN_FILES = ['engraving/instruments/instruments.xml', 'engraving/instruments/orders.xml', 'fonts/edwin/Edwin-Roman.otf', 'fonts/bravura/symcodes.txt'];
+ *  this table instead of the font, as it reads them, so before leve_wanted_files could tell. And the symbols each
+ *  music font has not got (item L2o), which leve_wanted_files reads to guess that the layout will open Bravura. */
+const OPEN_FILES = ['engraving/instruments/instruments.xml', 'engraving/instruments/orders.xml', 'fonts/edwin/Edwin-Roman.otf', 'fonts/bravura/symcodes.txt', 'fonts/fallbacksyms.txt'];
 
 /** The scores already read once to learn their data files, by name and size. */
 const probed = new Set<string>();

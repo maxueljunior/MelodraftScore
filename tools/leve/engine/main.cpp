@@ -32,7 +32,21 @@
 
 #include "engraving/engravingmodule.h"
 #include "engraving/engravingproject.h"
+#include "engraving/dom/accidental.h"
+#include "engraving/dom/arpeggio.h"
+#include "engraving/dom/articulation.h"
+#include "engraving/dom/breath.h"
+#include "engraving/dom/chord.h"
+#include "engraving/dom/chordline.h"
+#include "engraving/dom/clef.h"
 #include "engraving/dom/excerpt.h"
+#include "engraving/dom/fermata.h"
+#include "engraving/dom/glissando.h"
+#include "engraving/dom/note.h"
+#include "engraving/dom/symbol.h"
+#include "engraving/dom/trill.h"
+#include "engraving/dom/vibrato.h"
+#include "engraving/types/symnames.h"
 #include "engraving/dom/instrtemplate.h"
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/measure.h"
@@ -1028,13 +1042,69 @@ char* leve_wanted_files(const char* path)
         }
     };
 
+    //! Item L2o: the fallback music font (Bravura), which the layout opens when it measures or draws a symbol the
+    //! score's music font has not got (EngravingFont::useFallbackFont: the font and its metadata), or a character of
+    //! a text in musical symbols that the font has not got (TextFragment::resolveFallback: the font alone). Guessed
+    //! from what was read, against the table of the symbols each font has not got (leveengravingfonts.h): the
+    //! symbols of the noteheads, accidentals, articulations and ornaments, fermatas, breaths, clefs, symbols,
+    //! arpeggios, wavy chord lines and glissandos, trills and vibratos, and the <sym> of the texts drawn in the music font (dynamics,
+    //! the texts of pedal and ottava lines). Not the symbols the layout adds (tuplet numbers, for one), which the
+    //! engine still downloads when it opens the font.
+    bool fallbackMeasured = false;
+    bool fallbackText = false;
+
     for (Score* score : read ? master->scoreList() : std::list<Score*>()) {
         const MStyle& style = score->style();
-        auto musicFont = s_musicFonts.find(muse::strings::toLower(style.styleSt(Sid::musicalSymbolFont).toStdString()));
+        const std::string musicFontName = muse::strings::toLower(style.styleSt(Sid::musicalSymbolFont).toStdString());
+        auto musicFont = s_musicFonts.find(musicFontName);
         if (musicFont != s_musicFonts.end()) {
             addPath(musicFont->second);
             addPath(io::dirpath(musicFont->second).toStdString() + "/metadata.json");
+        } else {
+            //! EngravingFontsProvider::fontByName: a font it has not got is the fallback font
+            fallbackMeasured = true;
         }
+
+        //! Item L2o: a symbol the score's music font has not got, measured or drawn
+        auto checkSym = [&](SymId id) {
+            if (id != SymId::noSym && s_engravingFonts->lacks(musicFontName, id)) {
+                fallbackMeasured = true;
+            }
+        };
+        //! An articulation's or a fermata's symbol, and the one for the other side of the staff, which the layout
+        //! may put in its place (Articulation::setUp, the fermata's placement)
+        auto checkPlacedSym = [&](SymId id) {
+            checkSym(id);
+            static const std::pair<const char*, const char*> SIDES[] = { { "Above", "Below" }, { "Below", "Above" } };
+            std::string name(SymNames::nameForSymId(id).ascii());
+            for (const auto& [from, to] : SIDES) {
+                const size_t at = name.rfind(from);
+                if (at != std::string::npos) {
+                    checkSym(SymNames::symIdByName(String::fromStdString(name.replace(at, 5, to))));
+                    break;
+                }
+            }
+        };
+        //! The <sym> of a text drawn in this music font (TextFragment::font, hasSymbolScale)
+        auto checkTextSyms = [&](const String& xmlText, const std::string& fontName) {
+            const std::string utf8 = xmlText.toStdString();
+            for (size_t at = utf8.find("<sym>"); at != std::string::npos; at = utf8.find("<sym>", at + 1)) {
+                const size_t from = at + 5;
+                const size_t to = utf8.find("</sym>", from);
+                if (to == std::string::npos) {
+                    break;
+                }
+                const SymId id = SymNames::symIdByName(String::fromStdString(utf8.substr(from, to - from)));
+                if (id != SymId::noSym && s_engravingFonts->lacks(fontName, id)) {
+                    fallbackText = true;
+                }
+            }
+        };
+        //! Dynamics in their own font, when the style says so (TextFragment::font)
+        const std::string dynamicsFontName = style.styleB(Sid::dynamicsOverrideFont)
+                                             ? muse::strings::toLower(style.styleSt(Sid::dynamicsFont).toStdString())
+                                             : musicFontName;
+
         for (const Staff* staff : score->staves()) {
             addTablature(staff->staffType(Fraction(0, 1)));
         }
@@ -1042,15 +1112,147 @@ char* leve_wanted_files(const char* path)
             if (item->isTextBase()) {
                 const TextBase* text = toTextBase(item);
                 addText(style, text->xmlText(), text->family(), text->fontStyle(), text->hasSymbolScale());
+                if (text->hasSymbolScale()) {
+                    checkTextSyms(text->xmlText(), text->isDynamic() ? dynamicsFontName : musicFontName);
+                }
             } else if (item->isStaffTypeChange()) {
                 addTablature(toStaffTypeChange(item)->staffType());
             }
+
+            switch (item->type()) {
+            case ElementType::NOTE: {
+                //! Not on a tablature, which shows fret numbers (Note::noteHead, as ChordLayout asks it)
+                const Note* note = toNote(item);
+                if (note->chord() && note->staff() && !note->staffType()->isTabStaff()) {
+                    checkSym(note->noteHead());
+                }
+                //! A glissando from it, which an import may not have put in the score's spanners yet (MEI)
+                for (const Spanner* spanner : note->spannerFor()) {
+                    if (spanner->isGlissando() && toGlissando(spanner)->glissandoType() == GlissandoType::WAVY) {
+                        checkSym(SymId::wiggleGlissando);
+                    }
+                }
+            } break;
+            case ElementType::CHORDLINE:
+                //! TLayout::layoutChordLine: a wavy fall, doit, plop or scoop is a symbol
+                if (toChordLine(item)->isWavy()) {
+                    checkSym(toChordLine(item)->waveSym());
+                }
+                break;
+            case ElementType::ACCIDENTAL: {
+                //! TLayout::layoutAccidental: the symbol, and its brackets
+                const Accidental* accidental = toAccidental(item);
+                checkSym(accidental->symId());
+                switch (accidental->bracket()) {
+                case AccidentalBracket::PARENTHESIS:
+                    checkSym(SymId::accidentalParensLeft);
+                    checkSym(SymId::accidentalParensRight);
+                    break;
+                case AccidentalBracket::BRACKET:
+                    checkSym(SymId::accidentalBracketLeft);
+                    checkSym(SymId::accidentalBracketRight);
+                    break;
+                case AccidentalBracket::BRACE:
+                    checkSym(SymId::accidentalCombiningOpenCurlyBrace);
+                    checkSym(SymId::accidentalCombiningCloseCurlyBrace);
+                    break;
+                case AccidentalBracket::NONE:
+                    break;
+                }
+            } break;
+            case ElementType::ARTICULATION:
+            case ElementType::ORNAMENT:
+            case ElementType::TAPPING:
+                checkPlacedSym(toArticulation(item)->symId());
+                break;
+            case ElementType::FERMATA:
+                checkPlacedSym(toFermata(item)->symId());
+                break;
+            case ElementType::BREATH:
+                checkSym(toBreath(item)->symId());
+                break;
+            case ElementType::CLEF:
+                for (ClefType type : { toClef(item)->concertClef(), toClef(item)->transposingClef() }) {
+                    if (type > ClefType::INVALID && type < ClefType::MAX) {
+                        checkSym(ClefInfo::symId(type));
+                    }
+                }
+                break;
+            case ElementType::SYMBOL:
+                checkSym(toSymbol(item)->sym());
+                break;
+            case ElementType::ARPEGGIO:
+                //! TLayout::layoutArpeggio
+                switch (toArpeggio(item)->arpeggioType()) {
+                case ArpeggioType::UP:
+                case ArpeggioType::DOWN:
+                    checkSym(SymId::wiggleArpeggiatoUpArrow);
+                    [[fallthrough]];
+                case ArpeggioType::NORMAL:
+                    checkSym(SymId::wiggleArpeggiatoUp);
+                    break;
+                case ArpeggioType::UP_STRAIGHT:
+                    checkSym(SymId::arrowheadBlackUp);
+                    break;
+                case ArpeggioType::DOWN_STRAIGHT:
+                    checkSym(SymId::arrowheadBlackDown);
+                    break;
+                case ArpeggioType::BRACKET:
+                    break;
+                }
+                break;
+            default:
+                break;
+            }
         });
         for (const auto& [tick, spanner] : score->spanner()) {
+            //! Item L2o: the lines drawn with symbols (TDraw's glissando, TLayout::layoutTrillSegment and
+            //! layoutVibratoSegment), and the texts of pedal and ottava lines, in the music font (hasSymbolScale)
+            if (spanner->isGlissando() && toGlissando(spanner)->glissandoType() == GlissandoType::WAVY) {
+                checkSym(SymId::wiggleGlissando);
+            } else if (spanner->isTrill()) {
+                switch (toTrill(spanner)->trillType()) {
+                case TrillType::TRILL_LINE:
+                    checkSym(SymId::ornamentTrill);
+                    [[fallthrough]];
+                case TrillType::PRALLPRALL_LINE:
+                    checkSym(SymId::wiggleTrill);
+                    break;
+                case TrillType::UPPRALL_LINE:
+                case TrillType::DOWNPRALL_LINE:
+                    checkSym(toTrill(spanner)->trillType() == TrillType::UPPRALL_LINE ? SymId::ornamentBottomLeftConcaveStroke
+                             : SymId::ornamentLeftVerticalStroke);
+                    checkSym(SymId::ornamentZigZagLineNoRightEnd);
+                    checkSym(SymId::ornamentZigZagLineWithRightEnd);
+                    break;
+                }
+            } else if (spanner->isVibrato()) {
+                switch (toVibrato(spanner)->vibratoType()) {
+                case VibratoType::GUITAR_VIBRATO:
+                    checkSym(SymId::guitarVibratoStroke);
+                    break;
+                case VibratoType::GUITAR_VIBRATO_WIDE:
+                    checkSym(SymId::guitarWideVibratoStroke);
+                    break;
+                case VibratoType::VIBRATO_SAWTOOTH:
+                    checkSym(SymId::wiggleSawtooth);
+                    break;
+                case VibratoType::VIBRATO_SAWTOOTH_WIDE:
+                    checkSym(SymId::wiggleSawtoothWide);
+                    break;
+                default:
+                    break;
+                }
+            }
             if (!spanner->isTextLineBase()) {
                 continue;
             }
             const TextLineBase* line = toTextLineBase(spanner);
+            if (spanner->isPedal() || spanner->isOttava()) {
+                for (const String& text : { line->beginText(), line->continueText(), line->endText() }) {
+                    checkTextSyms(text, musicFontName);
+                }
+            }
             if (!line->beginText().isEmpty()) {
                 addText(style, line->beginText(), line->beginFontFamily(), line->beginFontStyle(), false);
             }
@@ -1103,6 +1305,13 @@ char* leve_wanted_files(const char* path)
             if (copyright) {
                 addTextStyle(style, TextStyleType::COPYRIGHT);
             }
+        }
+    }
+    if (fallbackMeasured || fallbackText) {
+        const std::string& bravura = s_musicFonts["bravura"];
+        addPath(bravura);
+        if (fallbackMeasured) {
+            addPath(io::dirpath(bravura).toStdString() + "/metadata.json");
         }
     }
 
@@ -2042,6 +2251,21 @@ static char* copyString(const std::string& text)
 char* leve_sym_codes_check()
 {
     return copyString(s_engravingFonts ? s_engravingFonts->checkSymCodes() : std::string("{}"));
+}
+
+//! Item L2o: writes at `path` the table of the symbols each music font but Bravura has not got, made from the fonts
+//! themselves, which it opens (leveengravingfonts.h); tools/leve/sym-codes.mjs puts it in res/. Returns 1 when written.
+int leve_fallback_syms_write(const char* path)
+{
+    return s_engravingFonts && s_engravingFonts->writeFallbackSyms(path) ? 1 : 0;
+}
+
+//! Item L2o: what that table answers against what each font answers, for every symbol, as JSON: {"table": true,
+//! "fonts": 7, "fontsMissing": 0, "fontsInTable": 7, "symbols": 3059, "lacking": ..., "differing": 0}. Opens every
+//! music font. The caller frees the result with leve_free.
+char* leve_fallback_syms_check()
+{
+    return copyString(s_engravingFonts ? s_engravingFonts->checkFallbackSyms() : std::string("{}"));
 }
 
 //! Playback (leveplayback.h). The page loads the audio engine (the web prototype's MuseAudio.js, in an

@@ -63,7 +63,7 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L2o. A Bravura que o desenho pede, adivinhada. [Opus]** Desde o L2m ela só vem para medir ou desenhar um símbolo que a fonte da partitura não tem, baixada com o motor esperando: 1 de 478 arquivos de `tests/fixtures` (`note-head.ove.musicxml`) e 9 de 64 MEI dos testes do MuseScore. Adivinhar em `leve_wanted_files`.
+- [ ] **L2p. Outros arquivos lidos com o motor esperando. [Opus]** Na varredura do L2o (527 arquivos, em Node): `BravuraText.otf` (1,2 MB) em 19, `gp-style.mss` em 6, `LelandText.otf` em 5, `chords_std.xml` em quase todos (lido no palpite). Conferir no navegador e adivinhar.
 - [ ] **L4p. `musedata-import/mozart-k581.md.musicxml` não abre. [Opus]** O MusicXML que o app gravou: o motor passa de 4 minutos sem terminar (antes e depois do L2m). Ver onde ele para.
 - [ ] **L2n. A Leland em toda partitura. [Fable]** O construtor de `Score` carrega a Leland (63 KB com Brotli), também para outra fonte, como em `triumph`. Se nada medido com ela antes de o estilo chegar ficar, carregar só quando usada (patch; L2e).
 - [ ] **L2f. Fontes de texto menores. [Fable]** A `FreeSerif.ttf` é 1,42 MB dos 2,13 MB de `triumph` com Brotli (3,3 MB sem compressão). Ver se um subconjunto (só as letras e tabelas que a partitura usa, ou só as escritas latinas, com a fonte inteira baixada depois) mede igual no FreeType e no HarfBuzz; se não der para provar que mede igual, não fazer.

@@ -145,7 +145,8 @@ ls -la leve_engine.js leve_engine.wasm
 node "$ROOT/tools/leve/split-engine.mjs"
 
 # 6c. The fallback music font's symbol codes (item L2m): the engine writes them from Bravura into res/, so a <sym> in a
-# text no longer downloads the font, and checks them against it, every symbol and every code. A few seconds.
+# text no longer downloads the font, and checks them against it, every symbol and every code. And the symbols each other
+# music font has not got (item L2o), for leve_wanted_files to guess that a score's layout opens Bravura. A few seconds.
 node "$ROOT/tools/leve/sym-codes.mjs"
 
 # 7. The audio engine (item L5): MuseAudio.js, as the web prototype builds it (tools/engine-probe/build-audio.sh).

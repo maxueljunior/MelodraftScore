@@ -7,11 +7,13 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include "global/io/file.h"
+#include "global/stringutils.h"
 #include "global/types/bytearray.h"
 
 #include "engraving/iengravingfont.h"
@@ -296,5 +298,164 @@ std::string LeveEngravingFontsProvider::checkSymCodes() const
     return "{\"table\": true, \"lines\": " + std::to_string(lines) + ", \"symbols\": " + std::to_string(SYMBOLS)
            + ", \"symbolsDiffering\": " + std::to_string(symbolsDiffering) + ", \"codes\": " + std::to_string(codes)
            + ", \"codesDiffering\": " + std::to_string(codesDiffering) + "}";
+}
+
+//! Item L2o: the table of the symbols each music font has not got, next to the fonts.
+static const char* const FALLBACK_SYMS_PATH = ":/fonts/fallbacksyms.txt";
+
+//! The table's text: a first line "symbols <count>", then one line for each music font but the fallback one:
+//! "<font's name in lower case>: <the numbers of the symbols it has not got, single or as from-to ranges>".
+//! Empty when it is not such a text, or is for another count of symbols (another build of MuseScore).
+static std::map<std::string, std::vector<bool> > readFallbackSyms(const muse::ByteArray& data)
+{
+    std::map<std::string, std::vector<bool> > fonts;
+    const std::string text(reinterpret_cast<const char*>(data.constData()), data.size());
+    bool counted = false;
+    size_t at = 0;
+    while (at < text.size()) {
+        size_t end = text.find('\n', at);
+        if (end == std::string::npos) {
+            end = text.size();
+        }
+        std::string line = text.substr(at, end - at);
+        at = end + 1;
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (line.empty() || line[0] == '#') {
+            continue;
+        }
+        if (!counted) {
+            if (line != "symbols " + std::to_string(SYMBOLS)) {
+                return {};
+            }
+            counted = true;
+            continue;
+        }
+        const size_t colon = line.find(':');
+        if (colon == std::string::npos || colon == 0) {
+            return {};
+        }
+        std::vector<bool>& lacking = fonts[line.substr(0, colon)];
+        lacking.assign(SYMBOLS, false);
+        const char* p = line.c_str() + colon + 1;
+        while (*p) {
+            if (*p == ' ') {
+                ++p;
+                continue;
+            }
+            char* next = nullptr;
+            const unsigned long from = std::strtoul(p, &next, 10);
+            if (next == p) {
+                return {};
+            }
+            p = next;
+            unsigned long to = from;
+            if (*p == '-') {
+                ++p;
+                to = std::strtoul(p, &next, 10);
+                if (next == p) {
+                    return {};
+                }
+                p = next;
+            }
+            if (to < from || to >= SYMBOLS) {
+                return {};
+            }
+            for (unsigned long id = from; id <= to; ++id) {
+                lacking[id] = true;
+            }
+        }
+    }
+    return fonts;
+}
+
+bool LeveEngravingFontsProvider::writeFallbackSyms(const std::string& path) const
+{
+    std::string text = "symbols " + std::to_string(SYMBOLS) + "\n";
+    text += "# The symbols each music font has not got (Sym::isValid), which it measures and draws with the fallback font, "
+            "Bravura (item L2o: tools/leve/sym-codes.mjs)\n";
+    text += "# font's name: symbol's number, or from-to\n";
+    for (const IEngravingFontPtr& listed : fonts()) {
+        if (isFallbackFont(listed.get())) {
+            continue;
+        }
+        const IEngravingFontPtr font = fontByName(listed->name()); // opened
+        if (!font) {
+            return false;
+        }
+        std::string line = muse::strings::toLower(font->name()) + ":";
+        size_t id = 0;
+        while (id < SYMBOLS) {
+            if (font->isValid(static_cast<SymId>(id))) {
+                ++id;
+                continue;
+            }
+            size_t to = id;
+            while (to + 1 < SYMBOLS && !font->isValid(static_cast<SymId>(to + 1))) {
+                ++to;
+            }
+            line += " " + std::to_string(id) + (to > id ? "-" + std::to_string(to) : std::string());
+            id = to + 1;
+        }
+        text += line + "\n";
+    }
+    std::FILE* out = std::fopen(path.c_str(), "wb");
+    if (!out) {
+        return false;
+    }
+    const bool written = std::fwrite(text.data(), 1, text.size(), out) == text.size();
+    return std::fclose(out) == 0 && written;
+}
+
+std::string LeveEngravingFontsProvider::checkFallbackSyms() const
+{
+    muse::io::File file(FALLBACK_SYMS_PATH);
+    if (!file.open(muse::io::IODevice::ReadOnly)) {
+        return "{\"table\": false}";
+    }
+    const std::map<std::string, std::vector<bool> > table = readFallbackSyms(file.readAll());
+    if (table.empty()) {
+        return "{\"table\": false}";
+    }
+    size_t fontsChecked = 0;
+    size_t fontsMissing = 0;
+    size_t lacking = 0;
+    size_t differing = 0;
+    for (const IEngravingFontPtr& listed : fonts()) {
+        if (isFallbackFont(listed.get())) {
+            continue;
+        }
+        const IEngravingFontPtr font = fontByName(listed->name());
+        auto it = table.find(muse::strings::toLower(font->name()));
+        if (it == table.end()) {
+            ++fontsMissing;
+            continue;
+        }
+        ++fontsChecked;
+        for (size_t i = 0; i < SYMBOLS; ++i) {
+            const SymId id = static_cast<SymId>(i);
+            const bool inTable = it->second[i];
+            lacking += inTable;
+            differing += inTable != !font->isValid(id) || inTable != lacks(it->first, id);
+        }
+    }
+    return "{\"table\": true, \"fonts\": " + std::to_string(fontsChecked) + ", \"fontsMissing\": " + std::to_string(fontsMissing)
+           + ", \"fontsInTable\": " + std::to_string(table.size()) + ", \"symbols\": " + std::to_string(SYMBOLS)
+           + ", \"lacking\": " + std::to_string(lacking) + ", \"differing\": " + std::to_string(differing) + "}";
+}
+
+bool LeveEngravingFontsProvider::lacks(const std::string& fontName, SymId id) const
+{
+    if (!m_fallbackSymsRead) {
+        m_fallbackSymsRead = true;
+        muse::io::File file(FALLBACK_SYMS_PATH);
+        if (file.open(muse::io::IODevice::ReadOnly)) {
+            m_fallbackSyms = readFallbackSyms(file.readAll());
+        }
+    }
+    auto it = m_fallbackSyms.find(fontName);
+    const size_t i = static_cast<size_t>(id);
+    return it != m_fallbackSyms.end() && i < it->second.size() && it->second[i];
 }
 }

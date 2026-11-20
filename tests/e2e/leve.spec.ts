@@ -31,6 +31,8 @@ const CAP_WINDOWS_FONTS = 'tests/fixtures/open-formats/edge-windows-fonts.capx';
 const CAP_ARIAL_NARROW = 'tests/fixtures/open-formats/edge-arial-narrow.capx';
 // A TablEdit file: a tablature, and a tempo marking with a note (item L2e).
 const TABLATURE = 'tests/fixtures/open-formats/bass.tef';
+// A notehead Leland has not got, measured and drawn with the fallback music font, Bravura (item L2o).
+const LACKING_SYMBOL = 'tests/fixtures/ove-import/note-head.ove.musicxml';
 const OVE = 'tests/fixtures/open-formats/cond-bar-number.ove';
 const OVE_PAGES = 1;
 // MuseScore's own MNX test file (item L4c), and one with a property the MNX schema does not have (item 2e3d)
@@ -396,11 +398,26 @@ test.describe('light version', () => {
     // Item L2m: the note of the tempo marking takes its code from the table of the fallback music font's symbol codes,
     // downloaded with what every score reads, and Bravura itself does not come.
     const resources = (await engineStats(page)).resources;
-    for (const file of ['/res/fonts/FreeSans.ttf', '/res/fonts/bravura/symcodes.txt']) {
+    for (const file of ['/res/fonts/FreeSans.ttf', '/res/fonts/bravura/symcodes.txt', '/res/fonts/fallbacksyms.txt']) {
       expect(resources.filter((r) => r.name.includes(file)).map((r) => r.initiatorType)).toEqual(['fetch']);
     }
     const fallback = /\/res\/fonts\/bravura\/(Bravura\.otf|metadata\.json)/;
     expect(resources.filter((r) => fallback.test(r.name)).map((r) => r.name)).toEqual([]);
+  });
+
+  test('downloads the fallback music font before opening a score with a symbol its music font has not got', async ({ page }) => {
+    await withFileInput(page);
+    await start(page);
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Abrir outra…' }).click();
+    await (await chooser).setFiles(LACKING_SYMBOL);
+    await expect(page.getByRole('img', { name: /^Página 1 de/ })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    // Item L2o: guessed by leve_wanted_files from the table of the symbols each music font has not got, and downloaded
+    // before the engine opens the score, not while it waits (a synchronous request).
+    const resources = (await engineStats(page)).resources;
+    for (const file of ['/res/fonts/bravura/Bravura.otf', '/res/fonts/bravura/metadata.json']) {
+      expect(resources.filter((r) => r.name.includes(file)).map((r) => r.initiatorType)).toEqual(['fetch']);
+    }
   });
 
   test('says "Import failed" for a Capella file with an error, and opens what was read, as the desktop app', async ({ page }) => {
