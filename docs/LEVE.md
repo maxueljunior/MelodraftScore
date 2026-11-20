@@ -87,7 +87,7 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 - [ ] **L7e. Voltar a uma aba sem refazer tudo [Fable]**: a aba que volta abre o arquivo do começo e refaz cada ação (`partOps`, L7c). Com notas, a lista cresce sem fim: antes de escrever notas, escolher outro jeito (várias partituras no motor?) sem perder o desfazer.
 - [ ] **L4o. Download que falha dentro do motor [Opus]**: o `loadNow` do worker (e o de uma parte) lança no meio de uma chamada ao motor, que fica pela metade como numa queda (L4k), mas não é recriado. Recriar também nesse caso. O erro comum ao abrir já vai para a janela do app (L4c), com o texto do importador em inglês: traduzir os de `engravingerrors.h` ("Bad format"…) pelo `.ts`, como o app.
 - [ ] **L3q. O XHR síncrono do worker guarda memória [Opus]**: no L4k, cada 3,3 MB de fontes baixados assim deixaram uns 14 MB no processo da página, mesmo depois da coleta. Ver se o caminho normal (`loadNow`) também deixa, e trocar pelo `loadAhead` onde der.
-- [ ] **L8. Fechar a primeira entrega (com o usuário):** mostrar ao usuário o que abre, toca e exporta, com as medidas, e perguntar a ordem da próxima fatia (escrever notas, paletas, inspetor e o resto).
+- [ ] **L8. Fechar a primeira entrega (com o usuário):** mostrar ao usuário o que abre, toca e exporta, com as medidas, e perguntar a ordem da próxima fatia (escrever notas, paletas, inspetor, as contas de 2026-11-20 e o resto).
 
 ## Decisões tomadas
 
@@ -100,6 +100,7 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 - 2026-11-19 (usuário): o app leve passa a usar a paleta nova do Notavia, "Cobalto e tangerina" (a mesma da landing, em `DESIGN.md`), no lugar do teal e amarelo (item L3l).
 - 2026-11-20 (usuário): a Arial Narrow usa a Liberation Sans Narrow, mesmo com a licença GPL-2 com exceção de fonte (o app já é GPL-3); as outras fontes seguem só com licenças livres como a SIL OFL (item L2l).
 - 2026-11-20 (usuário): os itens [Fable] rodam com o Opus 5.5 no esforço xhigh, e não com o Fable 5.2 (regra 9).
+- 2026-11-20 (usuário): contas opcionais. Sem conta, o app segue como hoje (convidado); com conta, as partituras ficam na nuvem, em qualquer aparelho, e o convidado que cria a conta leva o que já fez. Entrar sem senha: link por e-mail ou conta do Google. Compartilhar: link para ver e ouvir sem conta, fazer uma cópia, editar junto e página pública. Guardado no servidor próprio do usuário (perguntar os detalhes dele ao planejar). Entra depois do L8, como uma das próximas fatias.
 - 2026-11-17 (usuário): a interface é didática e se explica sozinha, sem mudar os nomes, os menus, os atalhos nem os fluxos do MuseScore (`PRODUCT.md`, "Light Version").
 
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item. Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
