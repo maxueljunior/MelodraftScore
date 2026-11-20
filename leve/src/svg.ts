@@ -17,9 +17,11 @@ import {
   capOf,
   cssWeight,
   fontSizeOf,
+  HIDDEN_BY_QT,
   joinOf,
   penDashes,
   penWidth,
+  shownGlyphs,
   synthesized,
   syntheticBoldStroke,
   SYNTHETIC_SLANT,
@@ -173,7 +175,7 @@ function textElement(state: DrawState, text: string, x: number, y: number, trans
   const family = font.family.replace(/'/g, '');
   return (
     `<text${transform} x="${n(x)}" y="${n(y)}" font-family="'${escapeXml(family)}'" font-size="${n(fontSizeOf(font))}"` +
-    ` font-weight="${cssWeight(font)}"${font.italic ? ' font-style="italic"' : ''}${fillOf(state.pen.color)}>${escapeXml(text)}</text>`
+    ` font-weight="${cssWeight(font)}"${font.italic ? ' font-style="italic"' : ''}${fillOf(state.pen.color)}>${escapeXml(text.replace(HIDDEN_BY_QT, ''))}</text>`
   );
 }
 
@@ -186,7 +188,7 @@ function glyphPath(state: DrawState, text: string, x: number, y: number, transfo
   const k = style.italic ? SYNTHETIC_SLANT : 0;
   const parts: string[] = [];
   let pen = 0;
-  for (const g of face.font.shape(text)) {
+  for (const g of shownGlyphs(text, face.font.shape(text))) {
     const ox = pen + g.dx;
     const oy = g.dy;
     pen += g.advance;

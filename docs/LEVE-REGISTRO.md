@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -916,3 +916,15 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - O hífen suave escondido sempre: o Qt só não o esconde numa fonte de símbolos (cmap (3,0)), e nenhuma fonte do motor é uma (conferido nos arquivos de `res/fonts`).
 - O PDF e o SVG ainda levam o "\r" (item novo L6p): o item pedia a medida, e o canvas era o que mostrava o texto mais largo que o quadro.
 - Build no Docker como no L4m (`--memory 3g --memory-swap 6g`, `JOBS=1`, a cópia LF), uma vez, com o vigia de memória (350 MB e 1500 MB); o Claude Code parou o `docker run` por falta de memória no Windows, e o contêiner terminou o build sozinho (com o ccache, cerca de 8 minutos). O `tail -F` de um monitor segurava o arquivo do vigia, que não conseguia escrever: não seguir o arquivo do vigia com `tail`.
+
+## L6p. Texto com "\r" no PDF e no SVG (2026-11-20)
+
+**Pronto.** O PDF e o SVG não desenham mais o "\r", o "\n", o form feed, o U+2028, o U+2029 nem o hífen suave de um texto, e não contam a largura deles, como o Qt. `draw.ts` tem agora `shownGlyphs`, usada por `pdf.ts` e pelo SVG com o texto em contornos; o SVG da impressão (texto como texto) tira os mesmos caracteres com a lista do canvas (`HIDDEN_BY_QT`, agora exportada). Teste novo: `tests/unit/leveHiddenText.test.ts`.
+
+**Comparado.** Com o PDF e o SVG do app real 4.7.6 (`MuseScore4.exe -o x.pdf` e `-o x.svg` de `text-rehearsal-lines.ove`; o `MuseScore4.ini` com o mesmo hash depois, sem arquivo de recentes), o motor com papel Carta, como o app: no PDF (`pdftotext -bbox`, o do Poppler do WinGet) o app tem a palavra "ABCDEFGH" em 53,19 a 141,73 pt; aqui antes eram "ABCD" e "EFGH", com 7 pt entre elas, e agora "ABCDEFGH" em 53,19 a 141,89 pt. As outras palavras seguem como antes (só faltam as três chinesas, L2d). No SVG, as 12 partes do contorno do texto: o "EFGH" estava 119 unidades (de 1/1200 pol.) à direita do app, e agora fica a 1,9 a 2,6 delas. Essa sobra cresce aos poucos desde o "A" (0,1 no A, 1,4 no D), com o "\r" ou sem ele: as letras saem 0,14% maiores que as do app (item novo L6q). `npm test` (865) e `npm run test:leve` passam.
+
+**Medido.** Não se aplica (muda só o PDF e o SVG exportados).
+
+**Decisões.**
+- Os glifos escondidos saem depois de moldar o texto inteiro, e não antes, como o Qt (`shapeTextWithHarfbuzzNG`: o primeiro glifo de cada grupo cujo caractere é escondido fica `dontPrint`; `QFontEngine::getGlyphPositions` o pula com o avanço): assim o "D" e o "E" de "D\rE" não ganham o kerning de um par, como no app e no motor (`levefontprovider.cpp`).
+- O texto do PDF (o `ToUnicode`) fica sem o "\r", porque o glifo dele não entra; a letra antes dele continua valendo só ela mesma.

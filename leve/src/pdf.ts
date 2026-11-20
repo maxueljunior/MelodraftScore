@@ -13,6 +13,7 @@ import {
   fontSizeOf,
   penDashes,
   penWidth,
+  shownGlyphs,
   synthesized,
   syntheticBoldStroke,
   SYNTHETIC_SLANT,
@@ -220,13 +221,14 @@ export async function writePdf(
   const text = (c: string[], state: DrawState, value: string, x: number, y: number): void => {
     const face = faceOf(state.font);
     if (!face || !value) return;
-    const glyphs = face.font.shape(value);
+    const shaped = face.font.shape(value);
+    const glyphs = shownGlyphs(value, shaped);
     if (!glyphs.length) return;
     const used = usedFont(face);
     const missing = glyphs.filter((g) => !used.widths.has(g.id)).map((g) => g.id);
     if (missing.length) face.font.advances(missing).forEach((w, i) => used.widths.set(missing[i], w));
-    // The text each glyph stands for: its cluster up to the next one.
-    const clusters = [...new Set(glyphs.map((g) => g.cluster))].sort((a, b) => a - b);
+    // The text each glyph stands for: its cluster up to the next one (a hidden one too, which is not in the text).
+    const clusters = [...new Set(shaped.map((g) => g.cluster))].sort((a, b) => a - b);
     const seen = new Set<number>();
     for (const g of glyphs) {
       if (seen.has(g.cluster)) continue;

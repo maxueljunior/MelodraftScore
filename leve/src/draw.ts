@@ -11,7 +11,21 @@ const UNIT = 1 / 1000;
 const PX_PER_POINT = CANVAS_DPI / 72;
 /** What Qt hides in a text (QTextEngine's applyVisibilityRules) and the engine measures as nothing (item L4n): line
  *  feed, form feed, carriage return, line and paragraph separators, soft hyphen. The canvas would draw a space. */
-const HIDDEN_BY_QT = /[\n\f\r\u2028\u2029\u00ad]/g;
+export const HIDDEN_BY_QT = /[\n\f\r\u2028\u2029\u00ad]/g;
+const HIDDEN_CHARACTER = /^[\n\f\r\u2028\u2029\u00ad]$/;
+
+/** The glyphs of a shaped text that Qt draws, for the PDF and the SVG (item L6p). Qt shapes the whole text and then
+ *  hides the first glyph of each cluster that starts with one of HIDDEN_BY_QT's characters (QTextEngine's
+ *  shapeTextWithHarfbuzzNG, dontPrint): it is not drawn and does not move the pen (QFontEngine::getGlyphPositions).
+ *  The engine measures it the same way (levefontprovider.cpp). `cluster` is the UTF-16 index in `text`. */
+export function shownGlyphs<G extends { cluster: number }>(text: string, glyphs: G[]): G[] {
+  let last = -1;
+  return glyphs.filter((g) => {
+    if (g.cluster === last) return true;
+    last = g.cluster;
+    return !HIDDEN_CHARACTER.test(text.charAt(g.cluster));
+  });
+}
 
 export interface DrawPen {
   style: number;
