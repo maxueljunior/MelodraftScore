@@ -116,6 +116,10 @@ export interface EngineStats {
    *  loaded each before it was needed). */
   engineParts: string[];
   lateParts: string[];
+  /** Engines that broke and were replaced (item L4k), and of them those whose memory the browser has not let go yet
+   *  (0 once collected). */
+  enginesReplaced: number;
+  brokenEnginesHeld: number;
 }
 
 /** What the engine writes (leve_export in tools/leve/engine/main.cpp): MuseScore's own files (an uncompressed
@@ -445,7 +449,10 @@ export interface MetersEvent {
   levels: Record<string, [left: number, right: number]>;
 }
 
-export type EngineResponse = { id: number; ok: true; result: unknown } | { id: number; ok: false; error: string };
+/** `restarted`: the engine broke on the request (a WebAssembly trap, as the desktop app crashes on two MuseData files
+ *  of MuseScore's tests) and the worker started a clean one in its place (item L4k): it has no score open, and the
+ *  audio engine is no longer linked to it. */
+export type EngineResponse = { id: number; ok: true; result: unknown } | { id: number; ok: false; error: string; restarted?: true };
 
 /** The file suffixes the engine opens: MuseScore's own files and the importers in tools/leve/engine/main.cpp
  *  (initReaders), with the suffixes each MuseScore module registers. */

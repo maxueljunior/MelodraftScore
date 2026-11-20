@@ -63,7 +63,6 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L4k. Recriar o motor que um arquivo derrubou [Opus]** (dois MuseData, que o app também não abre): o `ScoreLoad` e a pilha não voltam.
 - [ ] **L4i. Texto que não é UTF-8 [Opus]**: `muse::String::fromUtf8` lança exceção num texto inválido (`UtfCodec::utf8to16`), e o motor, sem exceções, quebra; o app fica com o começo válido e segue. Visto no L4a: os títulos de um MIDI (`META_TITLE`, `importmidi.cpp`) e outros importadores. Num patch, o mesmo resultado sem lançar (`utf8::find_invalid`; o `utf16to8` já não lança, patch 0020, L4m); conferir com `compare-engines.mjs`.
 - [ ] **L4c. Abrir MNX [Opus]** (`.mnx`, `.json`). O `mnxdom` já está no motor (L6d, exportar); a importação valida e avisa erros com exceções do C++, que o motor não tem: ver o custo de `-fwasm-exceptions`. Com ela, a ida e volta dos testes do MuseScore, e ligar a opção do MNX em Preferências > Importar (casos `mnx-*`).
 - [ ] **L2e. A FreeSans e a Bravura que toda partitura baixa. [Fable]** 663 KB com Brotli de `FreeSans.ttf` só servem às métricas de tablatura que todo `StaffType` calcula ao ser criado (`setFretMetrics`, também numa pauta normal); a Leland (e com ela a Bravura, 382 KB, reserva) é carregada pelo construtor de todo `Score`. Calcular essas métricas só quando uma tablatura as usa, num patch, sem mudar a música (`compare-engines.mjs`; `docs/EVIDENCE.md`, L2a).
@@ -88,6 +87,8 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 - [ ] **L6m. Onde o Exportar começa [Opus]**: no desktop e no protótipo, ao lado da partitura; aqui, na última pasta de exportação. Passar `score.handle ?? score.opened` como `startIn` (L6k).
 - [ ] **L6o. O texto do PDF como o do Qt [Opus]**: uma ligadura sai no texto do PDF como as letras que junta (o `pp` do Leland, o glifo de U+E52B, como dois U+E520); o Qt escreve o código que o `cmap` da fonte dá ao glifo (`QFontSubset::getReverseMap`, só o plano básico). Precisa do mapa inverso do `cmap` no `leve_hb` (hoje compilado com `HB_NO_FACE_COLLECT_UNICODES`). Conferir com `check-parts.mjs --real` (L2i).
 - [ ] **L7e. Voltar a uma aba sem refazer tudo [Fable]**: a aba que volta abre o arquivo do começo e refaz cada ação (`partOps`, L7c). Com notas, a lista cresce sem fim: antes de escrever notas, escolher outro jeito (várias partituras no motor?) sem perder o desfazer.
+- [ ] **L4o. Download que falha dentro do motor [Opus]**: o `loadNow` do worker (e o de uma parte) lança no meio de uma chamada ao motor, que fica pela metade como numa queda (L4k), mas não é recriado. Recriar também nesse caso, e o erro comum ao abrir na janela do app (hoje um aviso curto).
+- [ ] **L3q. O XHR síncrono do worker guarda memória [Opus]**: no L4k, cada 3,3 MB de fontes baixados assim deixaram uns 14 MB no processo da página, mesmo depois da coleta. Ver se o caminho normal (`loadNow`) também deixa, e trocar pelo `loadAhead` onde der.
 - [ ] **L8. Fechar a primeira entrega (com o usuário):** mostrar ao usuário o que abre, toca e exporta, com as medidas, e perguntar a ordem da próxima fatia (escrever notas, paletas, inspetor e o resto).
 
 ## Decisões tomadas

@@ -288,6 +288,13 @@ export class AudioOutput {
     return next;
   }
 
+  /** Stops the sound and lets the audio engine go (the engine it is linked to broke, item L4k). */
+  close(): void {
+    this.node?.disconnect();
+    this.node = null;
+    void this.context.close().catch(() => {});
+  }
+
   /** Before each "play": a context the browser suspended (a tab left in the background) plays again. */
   resume(): void {
     if (this.context.state !== 'running') void this.context.resume();

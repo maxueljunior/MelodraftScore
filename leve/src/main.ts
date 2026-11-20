@@ -6,7 +6,7 @@
 // place, switched off.
 import './style.css';
 import type { DrawPage } from './draw';
-import { EngineClient } from './engineClient';
+import { EngineClient, engineRestarted } from './engineClient';
 import { addFont } from './fonts';
 import { ACTIONS, UNDO_TITLES } from './actionData';
 import { action, engineText, lang, plain, t, translate } from './i18n';
@@ -358,11 +358,33 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     void putRecentFrom(score, file, modified);
   } catch (error) {
     desk.dataset.state = 'error';
+    if (inEngine && !scores.includes(inEngine)) inEngine = null;
+    if (engineRestarted(error)) {
+      // The engine broke on the file (the desktop app crashes on it): the desktop's window for a file it cannot read
+      // (ProjectActionsController::warnProjectCannotBeOpened), and the tab shown opens again in the new engine.
+      const text = t('cannotRead', name);
+      setStatus(text);
+      toast.textContent = '';
+      const { ask } = await import('./dialog');
+      await ask(text, t('readError'), [{ label: t('ok'), value: 'ok', primary: true }]);
+      return;
+    }
     const text = t('openFailed', name, error instanceof Error ? error.message : String(error));
     setStatus(text);
     tell(text);
-    if (inEngine && !scores.includes(inEngine)) inEngine = null;
+    // The engine closed the score it had open to read this file: the tab shown opens in it again.
+    if (inEngine) reopenCurrent();
   }
+}
+
+/** The engine no longer has the tab shown open (a file that did not open closed it, or the engine broke and a clean
+ *  one took its place, item L4k): it opens there again, as a tab that comes back, with its parts and its undo stack
+ *  (partOps), where it was scrolled. */
+function reopenCurrent(): void {
+  inEngine = null;
+  if (!current) return;
+  current.scroll = [desk.scrollLeft, desk.scrollTop];
+  void activate(current);
 }
 
 async function putRecentFrom(score: OpenScore, file: Blob, modified: number): Promise<void> {
@@ -847,6 +869,14 @@ function setSpeed(percent: number): void {
   void sendPlay('tempo', Math.min(300, Math.max(10, Math.round(percent))) / 100);
 }
 engine.onPlay = ({ state }) => showPlay(state);
+// The engine broke and a clean one took its place (item L4k): the audio engine, linked to the old one, goes (the next
+// Play starts a new one, with the sounds kept in the browser), and the tab shown opens again.
+engine.onRestart = () => {
+  audio?.close();
+  audio = null;
+  showPlay({ started: false, loaded: false, status: 'stopped' });
+  reopenCurrent();
+};
 playButton.addEventListener('click', () => void togglePlay());
 $('#rewind').addEventListener('click', () => COMMANDS.rewind.run());
 $('#loop').addEventListener('click', () => COMMANDS.loop.run());

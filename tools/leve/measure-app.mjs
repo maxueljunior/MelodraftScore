@@ -23,6 +23,8 @@
 // every worker's (item L3n; before it, only the page's, and the numbers were about 30 MB higher with triumph).
 // `--idle=N` (item L3o) also measures the page process after N seconds left idle, before any forced collection: what
 // the browser collects by itself (with triumph, the worker's 30 MB went within 30 seconds).
+// `--crash=<file>` (item L4k) then opens a file that breaks the engine, answers its window, and measures again once
+// the score is open in the clean engine that took the broken one's place.
 import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -281,9 +283,37 @@ for (const score of scores) {
   await page.waitForTimeout(1000);
   const settledMB = await pageProcessMB(browser);
   const breakdown = args.includes('--breakdown') ? await memoryBreakdown(browser, page) : null;
-
   const sum = (list) => list.reduce((total, s) => total + s.bytes, 0);
   const sent = server.sent.slice();
+  // Item L4k: a file that breaks the engine, opened after the score; its window answered, the score open again in the
+  // new engine, and the memory measured again (the broken engine's has to be gone).
+  const crashFile = args.find((a) => a.startsWith('--crash='))?.slice(8);
+  let crash = null;
+  if (crashFile) {
+    await page.locator('#file').setInputFiles(crashFile);
+    const dialog = page.locator('#ask-dlg');
+    await dialog.waitFor({ timeout: 120000 });
+    await dialog.locator('.btn.primary').click();
+    // (the handle let go: it would keep the page's canvas)
+    await (await appears('#score[data-state="shown"] canvas.page[data-drawn]', 120000)).dispose();
+    await page.waitForTimeout(1500);
+    const after = await page.evaluate(() => window.leveStats());
+    const crashMB = await pageProcessMB(browser);
+    await collectGarbage(browser, session);
+    await page.waitForTimeout(1000);
+    const collected = await page.evaluate(() => window.leveStats());
+    crash = {
+      downloadedMB: MB(sum(server.sent.slice(sent.length))),
+      dataFiles: server.sent.slice(sent.length).map((s) => basename(s.path)),
+      wasmHeapMB: Math.round(after.wasmHeapBytes / 1e6),
+      pageProcessPrivateMB: crashMB,
+      afterGarbageCollectionMB: await pageProcessMB(browser),
+      enginesReplaced: collected.enginesReplaced,
+      brokenEnginesHeld: collected.brokenEnginesHeld,
+      ...(args.includes('--breakdown') ? { breakdownMB: await memoryBreakdown(browser, page) } : {}),
+    };
+  }
+
   let play;
   if (args.includes('--play')) {
     if (cpu > 1) await session.send('Emulation.setCPUThrottlingRate', { rate: cpu });
@@ -406,6 +436,7 @@ for (const score of scores) {
       ...(breakdown ? { breakdownMB: breakdown } : {}),
       ...(play ? { play } : {}),
       ...(exported ? { export: exported } : {}),
+      ...(crash ? { crash } : {}),
     }),
   );
   await browser.close();

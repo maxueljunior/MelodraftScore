@@ -27,6 +27,9 @@ const CAP_FONTS = 'tests/fixtures/open-formats/edge-fonts.capx';
 const CAP_WINDOWS_FONTS = 'tests/fixtures/open-formats/edge-windows-fonts.capx';
 const OVE = 'tests/fixtures/open-formats/cond-bar-number.ove';
 const OVE_PAGES = 1;
+// A MuseData file of MuseScore's tests where the desktop app crashes (a division by zero in BeamLayout::layout2), and
+// the engine breaks (items L4b and L4k).
+const MUSEDATA_CRASH = 'tests/fixtures/open-formats/teleman.md';
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
 // A browser already on the machine, when Playwright's own download is not there (as in tools/leve/render.mjs).
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
@@ -663,6 +666,50 @@ test.describe('light version', () => {
     await page.getByRole('button', { name: 'Fechar triumph' }).click();
     await expect(tabs).toHaveCount(0);
     await expect(page.locator('#app')).toHaveAttribute('data-area', 'home');
+  });
+
+  test("a file that breaks the engine: the desktop's window, a clean engine, and the tabs open again", async ({ page }) => {
+    await start(page);
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expectTriumph(page);
+    await page.locator('#file').setInputFiles(SECOND);
+    await expect(page.getByRole('tab', { name: 'repeats' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('canvas.page[data-index="0"]')).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    // The audio engine linked to the engine that is going to break
+    await page.getByRole('button', { name: 'Tocar' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
+    await page.getByRole('button', { name: 'Pausar' }).click();
+    await expect(page.locator('body')).not.toHaveAttribute('data-play', 'running');
+    const heap = async () => (await page.evaluate(() => (window as unknown as { leveStats(): Promise<{ wasmHeapBytes: number }> }).leveStats())).wasmHeapBytes;
+    const heapBefore = await heap();
+
+    // Item L4k: the engine breaks on the file; the desktop's window for a file it cannot read, in MuseScore's Portuguese
+    await page.locator('#file').setInputFiles(MUSEDATA_CRASH);
+    const warning = page.getByRole('dialog', { name: 'Não foi possível ler o arquivo teleman.md' });
+    await expect(warning).toBeVisible({ timeout: 60_000 });
+    await expect(warning).toContainText('Ocorreu um erro ao ler este arquivo.');
+    await warning.getByRole('button', { name: 'OK' }).click();
+    await expect(warning).toHaveCount(0);
+    // No tab for it; the tab shown opens again in the new engine and draws
+    await expect(page.getByRole('tab')).toHaveCount(2);
+    await expect(page.getByRole('tab', { name: 'repeats' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
+    await expect(page.locator('canvas.page[data-index="0"]')).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    // A new engine: what the broken one had allocated went with it
+    expect(await heap()).toBeLessThanOrEqual(heapBefore);
+    // It plays again, with a new audio engine linked to the new engine
+    await page.getByRole('button', { name: 'Tocar' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
+    await expect.poll(() => page.evaluate(() => (window as unknown as { leveAudioPeak(): number }).leveAudioPeak()), { timeout: 20_000 }).toBeGreaterThan(0.005);
+    await page.getByRole('button', { name: 'Pausar' }).click();
+
+    // Another file opens, and the first tab comes back whole
+    await page.locator('#file').setInputFiles(BB);
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', String(BB_PAGES), { timeout: 60_000 });
+    await expect(page.getByRole('img', { name: `Página 1 de ${BB_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    await expect(page.getByRole('tab')).toHaveCount(3);
+    await page.getByRole('tab', { name: 'triumph' }).click();
+    await expectTriumph(page);
   });
 
   test('a menu opened with the keyboard: Alt, arrows, Enter and Esc', async ({ page }) => {

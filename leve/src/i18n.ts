@@ -130,6 +130,9 @@ const en = {
   ready: 'Ready.',
   opening: 'Opening %1…',
   openFailed: 'Could not open %1: %2',
+  // The desktop's window for a file it cannot read (ProjectActionsController::warnProjectCannotBeOpened), item L4k
+  cannotRead: 'Cannot read file %1',
+  readError: 'An error occurred while reading this file.',
   ok: 'OK',
   // The engine's warnings (MessageBox::warning, item L4l), in English: translated by engineText.
   importCapella: 'Import Capella',
@@ -405,6 +408,8 @@ const pt: Record<Key, string> = {
   ready: 'Pronto.',
   opening: 'Abrindo %1…',
   openFailed: 'Não foi possível abrir %1: %2',
+  cannotRead: 'Não foi possível ler o arquivo %1',
+  readError: 'Ocorreu um erro ao ler este arquivo.',
   ok: 'OK',
   importCapella: 'Importar Capella',
   importFailed: 'A importação falhou: %1',

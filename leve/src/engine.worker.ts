@@ -152,6 +152,7 @@ const OPEN_PARTS: Record<string, string> = {
 };
 const WRITE_PARTS: Partial<Record<WriteFormat, string>> = { musicxml: 'musicxml', xml: 'musicxml', mxl: 'musicxml', mid: 'midi', mei: 'mei', mnx: 'mnx', lrc: 'lrc', brf: 'braille' };
 
+/** Each part's compiled code, once downloaded: an engine started again (item L4k) loads it from here. */
 const partsCompiling: Record<string, Promise<WebAssembly.Module>> = {};
 
 /** Loads one of the engine's parts, if the engine has it and it is not loaded yet. A part that does not come is
@@ -161,7 +162,10 @@ async function loadPart(name: string | undefined): Promise<void> {
   try {
     const parts = engine.leveParts;
     if (parts.loaded[name]) return;
-    const module = await (partsCompiling[name] ??= compileApart(parts.url(name)).finally(() => delete partsCompiling[name]));
+    const module = await (partsCompiling[name] ??= compileApart(parts.url(name)).catch((error: unknown) => {
+      delete partsCompiling[name];
+      throw error;
+    }));
     parts.instantiate(name, module);
   } catch {
     // the engine asks for it again
@@ -308,8 +312,7 @@ const heldFonts = new Map<FsNode, string>();
 
 /** The bytes of a font file in the engine's memory, or null when the engine has not read it. A view of that memory:
  *  good only until the next call into the engine (its memory can grow and move). */
-function engineFont(file: string): Uint8Array | null {
-  const e = engine!;
+function engineFont(file: string, e: Engine = engine!): Uint8Array | null {
   const at = e.ccall('leve_font_data', 'number', ['string'], [file]) >>> 0;
   if (!at) return null;
   const size = e.ccall('leve_font_data_size', 'number', ['string'], [file]);
@@ -333,20 +336,36 @@ function releaseFonts(): void {
 const SCORE_STYLE = '/work/score-style.mss';
 const PART_STYLE = '/work/part-style.mss';
 
+/** What starting the engine again needs (item L4k): the engine's JavaScript, its compiled code and how the page
+ *  started it. */
+let createEngine: CreateEngine | null = null;
+let engineCode: Promise<WebAssembly.Module> | null = null;
+let startedWith: { log: boolean; scoreStyle?: string; partStyle?: string } = { log: false };
+
 async function init(pageBase: string, log = false, scoreStyle?: string, partStyle?: string): Promise<EngineResult['init']> {
   if (engine) return { ready: true, audio: manifest.audio ?? null, video: manifest.video ?? null };
   base = pageBase;
   manifest = await (await fetch(`${base}res/manifest.json`, { cache: 'no-cache' })).json();
   const v = manifest.engine;
   const engineUrl = `${base}engine/leve_engine.js?v=${v}`;
-  const locateFile = (path: string) => `${base}engine/${path}?v=${v}`;
   // The engine's code, its JavaScript and the files it reads to start come down together.
-  const compiled = compileApart(locateFile('leve_engine.wasm'));
-  compiled.catch(() => {}); // (seen below, through `failed`)
+  engineCode = compileApart(`${base}engine/leve_engine.wasm?v=${v}`);
+  engineCode.catch(() => {}); // (seen in startEngine)
   const [create, first] = await Promise.all([
     import(/* @vite-ignore */ engineUrl).then((m: { default: CreateEngine }) => m.default),
     Promise.all(manifest.start.map(async (file) => [file, new Uint8Array(await (await fetch(resUrl(file))).arrayBuffer())] as const)),
   ]);
+  createEngine = create;
+  startedWith = { log, scoreStyle, partStyle };
+  engine = await startEngine(new Map(first));
+  return { ready: true, audio: manifest.audio ?? null, video: manifest.video ?? null };
+}
+
+/** Makes an engine and starts it, with `files` (data files already downloaded, by their name) in its file system. */
+async function startEngine(files: Map<string, Uint8Array>): Promise<Engine> {
+  const v = manifest.engine;
+  const locateFile = (path: string) => `${base}engine/${path}?v=${v}`;
+  const { log, scoreStyle, partStyle } = startedWith;
   let failed!: (reason: unknown) => void;
   const failure = new Promise<never>((_, reject) => (failed = reject));
   const options: EngineOptions = {
@@ -356,7 +375,7 @@ async function init(pageBase: string, log = false, scoreStyle?: string, partStyl
     preRun: [(module) => (module.ENV.PAPERSIZE = usesLetter() ? 'letter' : 'a4')],
     instantiateWasm(imports, done) {
       const parts = () => options.leveParts!;
-      compiled
+      engineCode!
         .then((module) => WebAssembly.instantiate(module, withParts(imports, parts)).then((instance) => ({ module, instance })))
         .then(({ module, instance }) => {
           parts().exports = instance.exports;
@@ -365,7 +384,7 @@ async function init(pageBase: string, log = false, scoreStyle?: string, partStyl
       return {};
     },
   };
-  const e = await Promise.race([create(options), failure]);
+  const e = await Promise.race([createEngine!(options), failure]);
 
   const directories = new Set<string>();
   for (const [file, [size]] of Object.entries(manifest.files)) {
@@ -380,7 +399,7 @@ async function init(pageBase: string, log = false, scoreStyle?: string, partStyl
     node.usedBytes = size;
     missing.set(node, file);
   }
-  for (const [file, bytes] of first) put(e.FS.lookupPath(`/res/${file}`).node, bytes, file);
+  for (const [file, bytes] of files) if (file in manifest.files) put(e.FS.lookupPath(`/res/${file}`).node, bytes, file);
 
   const open = e.FS.open;
   e.FS.open = (path: unknown, ...rest: unknown[]) => {
@@ -410,8 +429,75 @@ async function init(pageBase: string, log = false, scoreStyle?: string, partStyl
       partStyle !== undefined ? PART_STYLE : '',
     ]);
   }
+  return e;
+}
+
+// --- An engine that broke (item L4k). A WebAssembly trap (a division by zero, where the desktop app crashes: two
+// MuseData files of MuseScore's tests, item L4b) or an abort leaves the engine half way: its stack pointer, the
+// statics it was changing (ScoreLoad's count) and what it had allocated stay as they were. So it is not used again:
+// a clean engine takes its place, from the code compiled at the start and with the data files already downloaded,
+// and the old one, its memory with it, is let go. The page opens its score again (as a tab that comes back does).
+
+/** Whether `error` came from the engine breaking, not from a request it refused. */
+function engineBroke(error: unknown): boolean {
+  return error instanceof WebAssembly.RuntimeError || (error instanceof RangeError && /call stack/i.test(error.message));
+}
+
+/** The app's playback settings (playCommand "settings" and "soundfont-lowpass"), given again to a new engine. */
+const appCommands = new Map<PlayCommand, number>();
+/** The memory of each engine that broke, to see that it is let go. */
+const brokenEngines: WeakRef<ArrayBufferLike>[] = [];
+/** The worker's end of the link to the audio engine (playInit). */
+let audioPort: MessagePort | null = null;
+
+async function restart(): Promise<void> {
+  const old = engine;
+  if (!old) return;
+  engine = null;
+  brokenEngines.push(new WeakRef(old.HEAPU8.buffer));
+  // The data files it had, for the new one, and the fonts it read into its own memory (a lookup in a map: it still
+  // answers that). What it did not have is downloaded when the new one opens it.
+  const files = new Map<string, Uint8Array>();
+  for (const file of Object.keys(manifest.files)) {
+    try {
+      const { node } = old.FS.lookupPath(`/res/${file}`);
+      if (!missing.has(node) && node.contents) {
+        files.set(file, node.contents.subarray(0, node.usedBytes));
+      } else if (FONT_FILE.test(file)) {
+        const bytes = engineFont(file, old);
+        if (bytes) files.set(file, bytes.slice());
+      }
+    } catch {
+      // not there: downloaded when opened
+    }
+  }
+  missing.clear();
+  heldFonts.clear();
+  loaded = 0;
+  opened = null;
+  exportNotation = -2;
+  // The audio engine keeps the old engine's tracks: the page starts a new one at the next Play.
+  playing = false;
+  if (audioPort) {
+    audioPort.onmessage = null;
+    audioPort.close();
+    audioPort = null;
+  }
+  scope.clearTimeout(playFlush);
+  playFlush = 0;
+  meterChanged.clear();
+  for (const done of exportsWaiting.values()) done('the engine stopped');
+  exportsWaiting.clear();
+  exportedFiles.clear();
+  videoOn = false;
+  for (const request of waitingPages.splice(0)) scope.postMessage({ id: request.id, ok: false, error: 'the engine stopped' } satisfies EngineResponse);
+  const e = await startEngine(files);
+  for (const [command, value] of appCommands) e.ccall('leve_play_command', null, ['string', 'number'], [command, value]);
   engine = e;
-  return { ready: true, audio: manifest.audio ?? null, video: manifest.video ?? null };
+  if (metersOn) {
+    await loadPart('playback');
+    e.ccall('leve_mixer_meters', null, ['number'], [1]);
+  }
 }
 
 function text(pointer: number): string | null {
@@ -859,6 +945,7 @@ async function playInit(port: MessagePort): Promise<{ ready: true }> {
   };
   e.ccall('leve_play_init', 'number');
   playing = true;
+  audioPort = port;
   // Only now: the audio engine's first message ("running") must find the engine listening.
   port.onmessage = ({ data }: MessageEvent<Uint8Array | ExportedAudio>) => {
     // An exported file (item L6c): the web prototype's audio engine sends its bytes on this port, just before its
@@ -974,8 +1061,10 @@ function videoEnd(): void {
 
 function playCommand(command: PlayCommand, value = 0): PlayState {
   if (!engine) throw new Error('the engine has not started');
-  if (!opened && command !== 'settings' && command !== 'soundfont-lowpass') throw new Error('no score is open');
+  const app = command === 'settings' || command === 'soundfont-lowpass';
+  if (!opened && !app) throw new Error('no score is open');
   engine.ccall('leve_play_command', null, ['string', 'number'], [command, value]);
+  if (app) appCommands.set(command, value);
   return playState();
 }
 
@@ -996,6 +1085,8 @@ function stats(): EngineStats {
     signalMessages,
     engineParts: engine ? Object.keys(engine.leveParts.loaded) : [],
     lateParts: engine ? engine.leveParts.late.slice() : [],
+    enginesReplaced: brokenEngines.length,
+    brokenEnginesHeld: brokenEngines.filter((memory) => memory.deref()).length,
   };
 }
 
@@ -1174,7 +1265,17 @@ async function handle(data: EngineRequest): Promise<void> {
         break;
     }
   } catch (error) {
-    reply({ id: data.id, ok: false, error: error instanceof Error ? error.message : String(error) });
+    const message = error instanceof Error ? error.message : String(error);
+    if (engineBroke(error) && engine) {
+      try {
+        await restart();
+      } catch (again) {
+        console.warn('the engine did not start again:', again);
+      }
+      reply({ id: data.id, ok: false, error: message, restarted: true });
+    } else {
+      reply({ id: data.id, ok: false, error: message });
+    }
   } finally {
     releaseFonts();
   }
