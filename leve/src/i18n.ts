@@ -130,6 +130,10 @@ const en = {
   ready: 'Ready.',
   opening: 'Opening %1…',
   openFailed: 'Could not open %1: %2',
+  ok: 'OK',
+  // The engine's warnings (MessageBox::warning, item L4l), in English: translated by engineText.
+  importCapella: 'Import Capella',
+  importFailed: 'Import failed: %1',
   engineFailed: 'The engine did not start: %1',
   notAScore: '%1 is not a score file Notavia opens. It opens MuseScore files (.mscz, .mscx), MusicXML (.musicxml, .xml, .mxl), Guitar Pro, MEI and TablEdit.',
   formatNotYet: '%1 cannot be opened yet: Notavia does not open %2 files yet.',
@@ -401,6 +405,9 @@ const pt: Record<Key, string> = {
   ready: 'Pronto.',
   opening: 'Abrindo %1…',
   openFailed: 'Não foi possível abrir %1: %2',
+  ok: 'OK',
+  importCapella: 'Importar Capella',
+  importFailed: 'A importação falhou: %1',
   engineFailed: 'O motor não iniciou: %1',
   notAScore: '%1 não é um arquivo de partitura que o Notavia abre. Ele abre arquivos do MuseScore (.mscz, .mscx), MusicXML (.musicxml, .xml, .mxl), Guitar Pro, MEI e TablEdit.',
   formatNotYet: 'Ainda não é possível abrir %1: o Notavia ainda não abre arquivos %2.',
@@ -553,6 +560,24 @@ const MESSAGES: Record<Lang, Record<Key, string>> = { en, pt };
 /** The message `key`, with %1, %2… replaced by `args`. */
 export function t(key: Key, ...args: (string | number)[]): string {
   return MESSAGES[lang][key].replace(/%(\d)/g, (_, n: string) => String(args[Number(n) - 1] ?? ''));
+}
+
+/** The engine's messages, in English as MuseScore's source has them, with their message key. */
+const ENGINE_TEXTS: Key[] = ['importCapella', 'importFailed'];
+
+/** A message of the engine in the app's language, as MuseScore's translation has it: the message whose English
+ *  matches, with what stands for %1 kept as it is (the importer's own error, which MuseScore does not translate).
+ *  Any other text stays in English. */
+export function engineText(text: string): string {
+  for (const key of ENGINE_TEXTS) {
+    const [before, after] = en[key].split('%1');
+    if (after === undefined) {
+      if (text === before) return t(key);
+    } else if (text.length >= before.length + after.length && text.startsWith(before) && text.endsWith(after)) {
+      return t(key, text.slice(before.length, text.length - after.length));
+    }
+  }
+  return text;
 }
 
 /** A MuseScore title without the & that marks the letter for the keyboard ("&Open…" is "Open…"). */

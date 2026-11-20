@@ -25,6 +25,7 @@ import {
   type MetersEvent,
   type MixerState,
   type OpenedScore,
+  type OpenWarning,
   type PageFont,
   type PageSize,
   type PartOp,
@@ -504,6 +505,8 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
   // The mixer changed while the score was open before: it comes back in place of the file's.
   if (mixer) engine.ccall('leve_mixer_restore', null, ['string'], [mixer]);
   const workTitle = text(engine.ccall('leve_meta_tag', 'number', ['string'], ['workTitle'])) ?? '';
+  // What the desktop app would have said in a window while it read the file (item L4l)
+  const warnings = JSON.parse(text(engine.ccall('leve_open_warnings', 'number')) ?? '[]') as OpenWarning[];
   opened = { file, pageCount: 0, firstPage: null, workTitle };
   const main = mainSizes();
   // The parts as the page left them (item L7): opened and closed again in the same order, their mute and solo, and
@@ -513,7 +516,7 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
     parts.mixer?.forEach((json, index) => json && engine!.ccall('leve_part_mixer_restore', null, ['number', 'string'], [index, json]));
     engine.ccall('leve_view', 'number', ['number'], [parts.view]);
   }
-  return { ...shown(), workTitle, mainSizes: main };
+  return { ...shown(), workTitle, mainSizes: main, warnings };
 }
 
 function partsState(): PartsState {

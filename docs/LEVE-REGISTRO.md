@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -941,3 +941,17 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - O arredondamento dos avanços segue o app gravado nesta máquina (tela a 100%): com a tela em outra escala, o Qt do app não arredondaria (`determineHinting`: sem dica acima de 16 px), e o PDF dele mudaria com a tela. Fica o resultado da tela a 100%, o mesmo das gravações.
 - O avanço é o da fonte arredondado mais o kerning do HarfBuzz em 26.6, e a soma arredondada, como o Qt (o avanço vem do DirectWrite, o kerning do HarfBuzz, o arredondamento do `QTextEngine`); o kerning não pôde ser conferido sozinho, porque estas palavras não têm um par com kerning que mude o pixel.
 - A tela (canvas), o PNG e o texto como texto do SVG da impressão ficam como estavam: o item é do PDF e do SVG, e o app desenha a tela em outro dispositivo.
+
+## L4l. Capella com erro (2026-11-20)
+
+**Pronto.** Um Capella com erro abre como no app: o importador volta a fazer o que o `catch` do app faz (`importCapella` avisa "Import failed: <erro>" e devolve sem erro; `importCapXml` segue sem aviso), e abre a partitura como o erro a deixou, vazia ou pela metade. O patch `0022-capella-import-failed-warns-and-opens.patch` faz isso e faz o `MessageBox::warning` do motor (sem janela, `ENGRAVING_NO_INTERACTIVE`) guardar os avisos; `leve_open_warnings` os entrega, e a página mostra cada um na janela de pergunta do app ("Importar Capella", "A importação falhou: bad file content", OK) antes de mostrar a partitura. Onde o app quebra (`Capella::unreadable`), o motor continua recusando.
+
+**Comparado.** Os 6 arquivos com erro (os 5 `test1-*` e `edge-truncated.cap`) agora abrem, cada um com uma página vazia: os 5 `test1-*` com o resultado que os testes do próprio MuseScore esperam (`capImport` dá `Err::NoError`, `capella_tests.cpp`). `edge-no-layouts.capx` continua recusado. O que o app mostra depois do OK só seguiu o código: com `-o`, o app espera a janela sem mostrá-la (nenhuma janela visível do processo para responder; o `MuseScore4.ini` voltou com o mesmo hash, sem recentes, sem processo sobrando). `compare-engines.mjs` (no Docker) contra o motor de antes: 2352 arquivos, 2346 iguais; os 6 que diferem são esses, que antes não abriam. `npm test` (869) e `npm run test:leve` (42; um novo: a janela, o OK e a partitura de `test1-extra-staff.cap`, copiado dos testes do MuseScore para `tests/fixtures/open-formats`). A janela conferida desenhada em 1600×1000, 820×1180 e 390×844, em português e inglês, com o foco no OK e sem rolagem lateral.
+
+**Medido.** Motor com Brotli: 1.993.404 para 1.993.598 bytes (+194); parte `capella`: 38.237 para 38.269. Com `triumph`: 5,45 MB baixados, 165 MB logo depois de abrir e 146 MB depois da coleta.
+
+**Decisões.**
+- O aviso passa pelo `MessageBox` do próprio MuseScore, e não por uma função nova no importador: o código do Capella fica igual ao do app, e qualquer outro aviso do `MessageBox` durante a leitura também chega à página (hoje só o do MIDI que não abre, que a página não mostra, porque a abertura falha).
+- O motor devolve o aviso em inglês, como o código; a página o traduz pelo texto (`engineText` em `i18n.ts`, com as traduções do `.ts` do MuseScore: "Importar Capella", "A importação falhou: %1"); o erro em si ("bad file content") fica em inglês, como no app, que não o traduz.
+- A janela vem antes da partitura, como no app (o aviso aparece durante a leitura); Esc e o X fazem o mesmo que OK, a única resposta. Uma aba que volta abre o arquivo de novo sem repetir o aviso.
+- Build no Docker como no L4n (`--memory 3g --memory-swap 6g`, `JOBS=1`, a cópia LF, o ccache do volume), uma vez, com o vigia de memória (350 MB e 1500 MB), que não parou nada.

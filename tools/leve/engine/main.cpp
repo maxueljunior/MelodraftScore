@@ -49,6 +49,7 @@
 #include "engraving/editing/undo.h"
 #include "engraving/style/textstyle.h"
 #include "engraving/infrastructure/localfileinfoprovider.h"
+#include "engraving/infrastructure/messagebox.h"
 #include "engraving/infrastructure/mscio.h"
 #include "engraving/infrastructure/mscreader.h"
 #include "engraving/infrastructure/mscwriter.h"
@@ -769,6 +770,8 @@ static int importScore(const io::path_t& filePath, const std::string& suffix)
     //! "Force mode", as the desktop does when the user accepts to open a file with problems.
     mu::project::INotationReader::Options options;
     options[mu::project::INotationReader::OptionKey::ForceMode] = Val(true);
+    //! Only the warnings of this reading (leve_wanted_files read the file once before)
+    MessageBox::shownWarnings().clear();
     if (!reader->second->read(score, filePath, options)) {
         return 0;
     }
@@ -819,6 +822,7 @@ int leve_open(const char* path)
     //! Never measure with the probe of leve_wanted_files on, even if that one stopped half way.
     s_fontProvider->stopProbe();
     loadInstruments();
+    MessageBox::shownWarnings().clear();
 
     io::path_t filePath(path);
     std::string suffix = io::suffix(filePath);
@@ -1243,6 +1247,22 @@ char* leve_meta_tag(const char* tag)
     char* out = static_cast<char*>(std::malloc(value.size() + 1));
     std::memcpy(out, value.c_str(), value.size() + 1);
     return out;
+}
+
+//! The warnings the desktop app shows in a window while it opens the score the last leve_open opened, in order, as
+//! JSON: [{"title", "text"}] (item L4l). The importers show them with MessageBox::warning, which the engine has
+//! without its window (patch 0022): a Capella file with an error says "Import failed: <error>", and the app opens
+//! what was read once the user answers OK. In English, as the engine has no translations. Freed with leve_free.
+char* leve_open_warnings()
+{
+    std::string json = "[";
+    for (const auto& [title, text] : MessageBox::shownWarnings()) {
+        if (json.size() > 1) {
+            json += ',';
+        }
+        json += "{\"title\":" + jsonText(String::fromStdString(title)) + ",\"text\":" + jsonText(String::fromStdString(text)) + "}";
+    }
+    return copyText(json + "]");
 }
 
 //! The open score's parts (items L7 and L7a), as JSON: {"view": the part shown (its index in "excerpts", or -1 for the

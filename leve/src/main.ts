@@ -9,7 +9,7 @@ import type { DrawPage } from './draw';
 import { EngineClient } from './engineClient';
 import { addFont } from './fonts';
 import { ACTIONS, UNDO_TITLES } from './actionData';
-import { action, lang, plain, t, translate } from './i18n';
+import { action, engineText, lang, plain, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
 import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, setBackText, type MenuItem, type MenuNode } from './menus';
 import {
@@ -319,6 +319,14 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     // Preferences > Import as they are now (item L4e); the tab keeps them, to open the file the same way again
     const prefs = importOptions();
     const opened = await engine.request('open', { name, bytes, folder: from?.files, import: prefs }, [bytes]);
+    // The windows the desktop app shows while it reads the file (a Capella file with an error says "Import failed",
+    // item L4l): the score opens once each one is answered, with what was read.
+    if (opened.warnings.length) {
+      const { ask } = await import('./dialog');
+      for (const { title, text } of opened.warnings) {
+        await ask(engineText(title), engineText(text), [{ label: t('ok'), value: 'ok', primary: true }]);
+      }
+    }
     const score: OpenScore = {
       id,
       name,

@@ -1,0 +1,97 @@
+Light version: a Capella file with an error opens as in the desktop app (item L4l). Where the desktop app catches
+the importer's error, importCapella says "Import failed: <error>" in a warning window and returns no error, so the
+app opens the score as the error left it, empty or half made; importCapXml does the same without a message. The
+engine did not open these files (patch 0018). Now it opens them, and MessageBox::warning, which the engine builds
+without the interactive part (ENGRAVING_NO_INTERACTIVE: it only logged the message and answered Ok), keeps the
+warnings it gets, so the engine passes them on to the page, which shows them. A file the desktop app crashes on
+(Capella::unreadable) is still not opened.
+
+diff --git a/src/engraving/infrastructure/messagebox.cpp b/src/engraving/infrastructure/messagebox.cpp
+index 3f01fbf..c9217ad 100644
+--- a/src/engraving/infrastructure/messagebox.cpp
++++ b/src/engraving/infrastructure/messagebox.cpp
+@@ -49,6 +49,15 @@ MessageBox::Button MessageBox::warning(const std::string& title, const std::stri
+ #else
+     UNUSED(buttons);
+     LOGW() << "interactive disabled, will be return Ok, message: " << title << " " << text;
++    shownWarnings().emplace_back(title, text);   // Light version: kept for the page
+     return MessageBox::Button::Ok;
+ #endif
+ }
++
++#ifdef ENGRAVING_NO_INTERACTIVE
++std::vector<std::pair<std::string, std::string> >& MessageBox::shownWarnings()
++{
++    static std::vector<std::pair<std::string, std::string> > warnings;
++    return warnings;
++}
++#endif
+diff --git a/src/engraving/infrastructure/messagebox.h b/src/engraving/infrastructure/messagebox.h
+index 4641219..6349232 100644
+--- a/src/engraving/infrastructure/messagebox.h
++++ b/src/engraving/infrastructure/messagebox.h
+@@ -24,6 +24,8 @@
+ 
+ #include <set>
+ #include <string>
++#include <utility>
++#include <vector>
+ 
+ #include "modularity/ioc.h"
+ 
+@@ -48,6 +50,12 @@ public:
+     };
+ 
+     Button warning(const std::string& title, const std::string& text, const std::set<Button>& buttons = { Ok, Cancel });
++
++#ifdef ENGRAVING_NO_INTERACTIVE
++    //! Light version: the warnings that would have been shown (title and text), in order, so that the engine can
++    //! pass them on to the page, which shows them as the desktop app does. The engine clears the list.
++    static std::vector<std::pair<std::string, std::string> >& shownWarnings();
++#endif
+ };
+ }
+ 
+diff --git a/src/importexport/capella/internal/capella.cpp b/src/importexport/capella/internal/capella.cpp
+index 9904504..04071d2 100644
+--- a/src/importexport/capella/internal/capella.cpp
++++ b/src/importexport/capella/internal/capella.cpp
+@@ -3012,11 +3012,15 @@ Err importCapella(MasterScore* score, const String& name)
+         return Err::FileCriticallyCorrupted;
+     }
+     if (cf.failed()) {
+-        // Light version: where the desktop app catches the error, it says "Import failed" in a window and goes on
+-        // with the score as the error left it, empty or half made, where it stops (it does not export it in
+-        // 2 minutes). The engine gives up on the file, and the page says that it could not open it.
+-        LOGE() << "Import Capella: Import failed: " << cf.error(cf.lastError()).toStdString();
+-        return Err::FileCriticallyCorrupted;
++        // Light version: the desktop app's catch. It says "Import failed" in a window (which the engine keeps for
++        // the page, MessageBox::shownWarnings) and goes on with the score as the error left it, empty or half made.
++        if (!MScore::noGui) {
++            MessageBox(score->iocContext()).warning(muse::trc("iex_capella", "Import Capella"),
++                                                    muse::mtrc("iex_capella", "Import failed: %1").arg(cf.error(cf.lastError())).toStdString(),
++                                                    { MessageBox::Ok });
++        }
++        // avoid another error message box
++        return Err::NoError;
+     }
+     return Err::NoError;
+ }
+diff --git a/src/importexport/capella/internal/capxml.cpp b/src/importexport/capella/internal/capxml.cpp
+index ed99f14..3493c40 100644
+--- a/src/importexport/capella/internal/capxml.cpp
++++ b/src/importexport/capella/internal/capxml.cpp
+@@ -1505,10 +1505,9 @@ Err importCapXml(MasterScore* score, const String& name)
+         return Err::FileCriticallyCorrupted;
+     }
+     if (cf.failed()) {
+-        // Light version: where the desktop app catches the error and goes on with the score half made, the
+-        // engine gives up on the file, as importCapella does
+-        LOGE() << "Import Capella: Import failed: " << cf.error(cf.lastError()).toStdString();
+-        return Err::FileCriticallyCorrupted;
++        // Light version: the desktop app's catch, which goes on with the score half made, without a message
++        // avoid another error message box
++        return Err::NoError;
+     }
+     return Err::NoError;
+ }

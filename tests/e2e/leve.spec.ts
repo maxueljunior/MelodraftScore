@@ -18,6 +18,9 @@ const BWW = 'tests/fixtures/open-formats/testNoTimeSig2.bww';
 const BWW_PAGES = 1;
 const CAP = 'tests/fixtures/open-formats/test8.cap';
 const CAP_PAGES = 1;
+// MuseScore's own test file: the second staff has no staff layout, so the import stops half way (item L4l).
+const CAP_ERROR = 'tests/fixtures/open-formats/test1-extra-staff.cap';
+const CAP_ERROR_PAGES = 1;
 const OVE = 'tests/fixtures/open-formats/cond-bar-number.ove';
 const OVE_PAGES = 1;
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
@@ -277,6 +280,24 @@ test.describe('light version', () => {
     const stats = await engineStats(page);
     expect(stats.engineParts).toEqual(['capella']);
     expect(stats.lateParts).toEqual([]);
+  });
+
+  test('says "Import failed" for a Capella file with an error, and opens what was read, as the desktop app', async ({ page }) => {
+    await withFileInput(page);
+    await start(page);
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Abrir outra…' }).click();
+    await (await chooser).setFiles(CAP_ERROR);
+    // Item L4l: the desktop's warning window (importCapella's catch), in MuseScore's Portuguese, before the score shows
+    const warning = page.getByRole('dialog', { name: 'Importar Capella' });
+    await expect(warning).toBeVisible({ timeout: 60_000 });
+    await expect(warning).toContainText('A importação falhou: bad file content');
+    await expect(page.locator('#score')).not.toHaveAttribute('data-pages', /.+/);
+    await warning.getByRole('button', { name: 'OK' }).click();
+    await expect(warning).toHaveCount(0);
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', String(CAP_ERROR_PAGES), { timeout: 60_000 });
+    await expect(page.getByRole('img', { name: `Página 1 de ${CAP_ERROR_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    await expect(page.getByRole('tab', { name: /test1-extra-staff/ })).toBeVisible();
   });
 
   test('opens an Overture file with MuseScore\'s importer, its texts decoded with the character set of Preferences', async ({ page }) => {

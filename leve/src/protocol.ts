@@ -25,6 +25,15 @@ export interface OpenedScore extends ShownNotation {
   workTitle: string;
   /** The score's own pages (a part may be shown at once: a score from before version 4 opens its parts). */
   mainSizes: PageSize[];
+  /** The warnings the desktop app shows in a window while it opens this file, in English (leve_open_warnings, item
+   *  L4l): a Capella file with an error says "Import failed: …", and the score opens with what was read. */
+  warnings: OpenWarning[];
+}
+
+/** A warning window of the desktop app (MessageBox::warning): its title and its text, with an OK button. */
+export interface OpenWarning {
+  title: string;
+  text: string;
 }
 
 /** The pages of the notation shown (the score's, or one of its parts': item L7), and the score's parts. */
