@@ -374,6 +374,32 @@ int LeveFontProvider::addSymbolFont(const String&, const io::path_t&)
     return 1;
 }
 
+//! QFont's splitIntoFamilies (Qt 6): "Times New Roman, Arial" is two families, tried in turn, each one trimmed
+//! (QChar::isSpace) and without the quotes around it. A text of a Capella file can name its font so (item L2j).
+static std::vector<String> splitIntoFamilies(const String& family)
+{
+    std::vector<String> families;
+    if (family.empty()) {
+        return families;
+    }
+    for (const String& part : family.split(Char(u','))) {
+        size_t begin = 0;
+        size_t end = part.size();
+        while (begin < end && part.at(begin).isSpace()) {
+            ++begin;
+        }
+        while (end > begin && part.at(end - 1).isSpace()) {
+            --end;
+        }
+        String name = part.mid(begin, end - begin);
+        if (name.size() >= 2 && ((name.startsWith(u'"') && name.endsWith(u'"')) || (name.startsWith(u'\'') && name.endsWith(u'\'')))) {
+            name = name.mid(1, name.size() - 2);
+        }
+        families.push_back(name);
+    }
+    return families;
+}
+
 //! Qt picks the family first and then the closest style in it, and imitates the bold or the italic the
 //! family doesn't have. Upstream's FontsDatabase falls to the default font as soon as the exact style is missing.
 LeveFontProvider::Resolved LeveFontProvider::resolve(const String& family, bool bold, bool italic, Font::Type type) const
@@ -387,11 +413,12 @@ LeveFontProvider::Resolved LeveFontProvider::resolve(const String& family, bool 
         return it->second;
     }
 
-    //! The family asked for, then the default family for this kind of text (FontsDatabase::setDefaultFont)
+    //! The families asked for, then the default family for this kind of text (FontsDatabase::setDefaultFont)
     Resolved resolved;
     const std::vector<std::pair<bool, bool> > styles = { { bold, italic }, { false, italic }, { bold, false }, { false, false } };
     const FontDataKey fallback = fontsDatabase()->actualFont(FontDataKey(family, bold, italic), type);
-    const std::vector<String> families = { family, fallback.family().id() };
+    std::vector<String> families = splitIntoFamilies(family);
+    families.push_back(fallback.family().id());
     bool found = false;
     for (size_t i = 0; i < families.size() && !found; ++i) {
         for (const auto& style : styles) {

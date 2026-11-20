@@ -63,7 +63,7 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L2j. Fontes do Windows [Opus]** (Arial): em 3 Capella a altura dos textos difere (L4b3).
+- [ ] **L2k. As outras fontes do Windows [Opus]**: a Segoe UI (fonte padrão de um texto Capella sem fonte), a Courier New e as outras ainda caem na Edwin; a Liberation (L2j) tem as larguras e o espaço entre linhas da Arial, mas letras um pouco mais baixas (`testText1.capx`: o subtítulo 1,56 décimo abaixo do app). Procurar uma fonte livre com as métricas de cada uma (a Selawik, para a Segoe UI) e conferir com o app.
 - [ ] **L4k. Recriar o motor que um arquivo derrubou [Opus]** (dois MuseData, que o app também não abre): o `ScoreLoad` e a pilha não voltam.
 - [ ] **L4i. Texto que não é UTF-8 [Opus]**: `muse::String::fromUtf8` lança exceção num texto inválido (`UtfCodec::utf8to16`), e o motor, sem exceções, quebra; o app fica com o começo válido e segue. Visto no L4a: os títulos de um MIDI (`META_TITLE`, `importmidi.cpp`) e outros importadores. Num patch, o mesmo resultado sem lançar (`utf8::find_invalid`; o `utf16to8` já não lança, patch 0020, L4m); conferir com `compare-engines.mjs`.
 - [ ] **L4c. Abrir MNX [Opus]** (`.mnx`, `.json`). O `mnxdom` já está no motor (L6d, exportar); a importação valida e avisa erros com exceções do C++, que o motor não tem: ver o custo de `-fwasm-exceptions`. Com ela, a ida e volta dos testes do MuseScore, e ligar a opção do MNX em Preferências > Importar (casos `mnx-*`).

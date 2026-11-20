@@ -21,6 +21,8 @@ const CAP_PAGES = 1;
 // MuseScore's own test file: the second staff has no staff layout, so the import stops half way (item L4l).
 const CAP_ERROR = 'tests/fixtures/open-formats/test1-extra-staff.cap';
 const CAP_ERROR_PAGES = 1;
+// Texts in Arial and in "Times New Roman, Arial" (items L4b3 and L2j).
+const CAP_FONTS = 'tests/fixtures/open-formats/edge-fonts.capx';
 const OVE = 'tests/fixtures/open-formats/cond-bar-number.ove';
 const OVE_PAGES = 1;
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
@@ -280,6 +282,24 @@ test.describe('light version', () => {
     const stats = await engineStats(page);
     expect(stats.engineParts).toEqual(['capella']);
     expect(stats.lateParts).toEqual([]);
+  });
+
+  test('measures and draws Arial and Times New Roman with Liberation Sans and Serif, downloaded only for the styles used', async ({ page }) => {
+    await withFileInput(page);
+    await start(page);
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Abrir outra…' }).click();
+    await (await chooser).setFiles(CAP_FONTS);
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    // Item L2j: "Small light" is in Arial, "Two faces" in italic "Times New Roman, Arial" (two families, the first found;
+    // the layout also measures that text's family without the italic). No bold file.
+    const fonts = (await engineStats(page)).resources
+      .filter((r) => r.name.includes('/res/fonts/liberation/'))
+      .map((r) => r.name.replace(/^.*\/res\/fonts\/liberation\/|\?.*$/g, ''))
+      .sort();
+    expect(fonts).toEqual(['LiberationSans-Regular.ttf', 'LiberationSerif-Italic.ttf', 'LiberationSerif-Regular.ttf']);
+    // The page draws it under the name the score asks for
+    expect(await page.evaluate(() => [...document.fonts].some((f) => f.family.includes('Times New Roman, Arial') && f.style === 'italic'))).toBe(true);
   });
 
   test('says "Import failed" for a Capella file with an error, and opens what was read, as the desktop app', async ({ page }) => {

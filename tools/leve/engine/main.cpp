@@ -354,6 +354,19 @@ static void initFonts()
     fdb->addFont(FontDataKey(u"MscoreBC"), ":/fonts/mscore-BC.ttf");
     fdb->addFont(FontDataKey(u"Campania"), ":/fonts/campania/Campania.otf");
 
+    //! Not in the desktop app, which finds these in Windows (item L2j): Arial and Times New Roman, which the app
+    //! can't bring, measured and drawn with Liberation Sans and Liberation Serif (SIL OFL, made with the same
+    //! widths and line spacing; fontconfig's metric aliases, what the app finds on Linux). Downloaded only when
+    //! a text asks for them.
+    const std::pair<const char16_t*, const char*> liberation[] = { { u"Arial", "Sans" }, { u"Times New Roman", "Serif" } };
+    for (const auto& [family, name] : liberation) {
+        const std::string file = std::string(":/fonts/liberation/Liberation") + name + "-";
+        fdb->addFont(FontDataKey(family, false, false), file + "Regular.ttf");
+        fdb->addFont(FontDataKey(family, false, true), file + "Italic.ttf");
+        fdb->addFont(FontDataKey(family, true, false), file + "Bold.ttf");
+        fdb->addFont(FontDataKey(family, true, true), file + "BoldItalic.ttf");
+    }
+
     fdb->setDefaultFont(Font::Type::Unknown, FontDataKey(u"Edwin"));
     fdb->setDefaultFont(Font::Type::Text, FontDataKey(u"Edwin"));
     fdb->setDefaultFont(Font::Type::Tablature, FontDataKey(u"FreeSerif"));

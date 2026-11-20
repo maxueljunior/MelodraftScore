@@ -69,8 +69,20 @@ if [ ! -f "$L/deps/json/include/nlohmann/json.hpp" ]; then
   (cd "$L/deps" && tar xf json.tar.xz)
 fi
 
+# 4c. Liberation Sans and Liberation Serif (SIL OFL), which the engine uses for Arial and Times New Roman (item L2j),
+# from the Ubuntu archive (noble's fonts-liberation, checked by the hash in its package list).
+if [ ! -f "$L/deps/liberation/LiberationSerif-BoldItalic.ttf" ]; then
+  DEB="$L/deps/fonts-liberation_2.1.5-3_all.deb"
+  curl -fsSLo "$DEB" http://archive.ubuntu.com/ubuntu/pool/main/f/fonts-liberation/fonts-liberation_2.1.5-3_all.deb
+  echo "065c2ab1abc9108b17d401016dc594b79750904390f095845c93bb06e1153acc  $DEB" | sha256sum -c
+  rm -rf "$L/deps/liberation-deb" && dpkg-deb -x "$DEB" "$L/deps/liberation-deb"
+  mkdir -p "$L/deps/liberation"
+  cp "$L/deps/liberation-deb/usr/share/fonts/truetype/liberation/LiberationS"*.ttf \
+     "$L/deps/liberation-deb/usr/share/doc/fonts-liberation/copyright" "$L/deps/liberation/"
+fi
+
 # 5. The engine's data folder: fonts, styles, instruments, the codec tables of the Overture import (items L4b4, L4m).
-{ [ -d "$L/res/fonts" ] && [ -d "$L/res/mpe" ] && cmp -s "$ROOT/tools/leve/engine/codecs/big5.bin" "$L/res/codecs/big5.bin" && cmp -s "$ROOT/tools/leve/engine/codecs/simple.bin" "$L/res/codecs/simple.bin"; } || node "$ROOT/tools/leve/make-res.mjs" "$L/ms" "$L/res"
+{ [ -f "$L/res/fonts/liberation/LiberationSerif-BoldItalic.ttf" ] && [ -d "$L/res/mpe" ] && cmp -s "$ROOT/tools/leve/engine/codecs/big5.bin" "$L/res/codecs/big5.bin" && cmp -s "$ROOT/tools/leve/engine/codecs/simple.bin" "$L/res/codecs/simple.bin"; } || node "$ROOT/tools/leve/make-res.mjs" "$L/ms" "$L/res" "$L/deps/liberation"
 
 [ "${1:-}" = "nobuild" ] && exit 0
 
