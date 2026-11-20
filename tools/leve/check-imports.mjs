@@ -135,7 +135,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           if (leve.call('leve_open', 'number', ['string'], ['/work/styled-ref.mscx']) !== 1) throw new Error('could not open the reference');
         } else leve.open(reference);
         const theirs = leve.musicXml();
-        const r = compareMusicXml(mine, theirs);
+        // A part without a name is "Part <its MNX id>" (MnxImporter), and the export gives the part a new EID as its id
+        // (random outside MuseScore's test mode, which counts them): in the round trip that generated name is left out.
+        const unnamed = (xml) => (roundTrip ? xml.replace(/(<(?:part-name|instrument-name)[^>]*>)Part [^<]*</g, '$1Part <') : xml);
+        const r = compareMusicXml(unnamed(mine), unnamed(theirs));
         if (!r.differing) count.equal += 1;
         else if (r.numericOnly === r.differing) count.numbers += 1;
         else {

@@ -81,13 +81,22 @@ for (const [name, testCase] of Object.entries(cases)) {
       continue;
     }
     const mine = engineImport(file, settings);
-    const byDefault = settings.length ? engineImport(file, []) : mine;
+    // With the defaults the file may not open at all (MNX's exact validation, item L4c): then the setting opens it.
+    let byDefault = mine;
+    if (settings.length) {
+      try {
+        byDefault = engineImport(file, []);
+      } catch (error) {
+        if (!/could not open/.test(error.message)) throw error;
+        byDefault = null;
+      }
+    }
     leve.open(real);
     const theirs = leve.musicXml();
     const r = compareMusicXml(mine, theirs);
-    const changed = compareMusicXml(byDefault, mine).differing;
+    const changed = byDefault === null ? 'opens a file the defaults refuse' : `changes ${compareMusicXml(byDefault, mine).differing} lines`;
     const verdict = !r.differing ? 'equal' : r.numericOnly === r.differing ? `${r.differing} lines differ only in numbers` : `${r.differing} of ${r.lines} lines differ`;
-    console.log(`${name} ${file}: ${verdict}${settings.length ? `; the setting changes ${changed} lines` : ''}`);
+    console.log(`${name} ${file}: ${verdict}${settings.length ? `; the setting ${changed}` : ''}`);
     if (r.differing) failed += 1;
   }
 }

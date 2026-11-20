@@ -418,7 +418,8 @@ test.describe('light version', () => {
     await (await chooser).setFiles(MNX);
     await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MNX_PAGES), { timeout: 60_000 });
     await expect(page.getByRole('img', { name: `Página 1 de ${MNX_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
-    expect(await inkOf(page, 0)).toBeGreaterThan(0.005);
+    // One system of a few measures: little ink (0.0023)
+    expect(await inkOf(page, 0)).toBeGreaterThan(0.001);
     // Item L4c: the importer, with mnxdom and the schema validator, is in the mnx part (the export's too), and only it
     // is downloaded
     const stats = await engineStats(page);
@@ -1423,14 +1424,14 @@ test.describe('light version', () => {
     const [open] = await asked();
     expect(open).toMatchObject({ kind: 'open', id: 'notavia-open', startIn: 'documents', excludeAcceptAllOption: true });
     expect(open.types!.map((type) => type.description)).toEqual([
-      'Todos os arquivos suportados', 'Arquivos do MuseScore', 'Arquivos MusicXML', 'Arquivos MIDI', 'Arquivos MuseData',
+      'Todos os arquivos suportados', 'Arquivos do MuseScore', 'Arquivos MusicXML', 'Arquivos MIDI', 'MNX files (experimental)', 'Arquivos MuseData',
       'Arquivos Capella', 'Arquivos BB (experimental)', 'Arquivos Overture/Score Writer (experimental)',
       'Arquivos Bagpipe Music Writer (experimental)', 'Arquivos Guitar Pro',
       'Arquivos Power Tab Editor (experimental)', 'Arquivos MEI', 'Arquivos TablEdit (experimental)',
       'Pastas do MuseScore não comprimidas (experimental)', 'Arquivos de desenvolvimento do MuseScore',
     ]);
     expect(open.types![1].accept).toEqual({ 'application/octet-stream': ['.mscz'] });
-    expect(Object.values(open.types![0].accept)[0]).toEqual(expect.arrayContaining(['.mscz', '.mxl', '.mid', '.kar', '.md', '.cap', '.capx', '.mgu', '.sgu', '.ove', '.scw', '.bmw', '.bww', '.gp', '.tef', '.mscx', '.mscs']));
+    expect(Object.values(open.types![0].accept)[0]).toEqual(expect.arrayContaining(['.mscz', '.mxl', '.mid', '.kar', '.mnx', '.json', '.md', '.cap', '.capx', '.mgu', '.sgu', '.ove', '.scw', '.bmw', '.bww', '.gp', '.tef', '.mscx', '.mscs']));
 
     // Save writes into the file opened, without asking where.
     await page.locator('#score').focus();
