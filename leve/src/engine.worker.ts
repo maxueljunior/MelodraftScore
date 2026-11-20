@@ -10,6 +10,7 @@
 // which files it will open (leve_wanted_files) and downloads those all at once.
 import { fontStylesOf, type DrawPage } from './draw';
 import { fontForBrowser } from './fonts';
+import { zipEntries } from './scoreVersion';
 import {
   OPEN_SUFFIXES,
   suffixOf,
@@ -534,6 +535,23 @@ function close(): void {
  *  music font has not got (item L2o), which leve_wanted_files reads to guess that the layout will open Bravura. */
 const OPEN_FILES = ['engraving/instruments/instruments.xml', 'engraving/instruments/orders.xml', 'fonts/edwin/Edwin-Roman.otf', 'fonts/bravura/symcodes.txt', 'fonts/fallbacksyms.txt'];
 
+/** Item L2p: what reading a score opens before leve_wanted_files can tell, since its own first reading opens it. The
+ *  default chord list, chords_std.xml (2 KB with Brotli: the style's chordDescriptionFile, Score::checkChordList):
+ *  an imported file is read with the default style, and a MuseScore file reads it when it has no chord list of its
+ *  own (chordlist.xml: MscLoader; triumph has one). And Guitar Pro's style (GuitarProReader::read, 0.5 KB). */
+const CHORD_LIST = 'engraving/styles/chords_std.xml';
+const READ_FIRST: Record<string, string[]> = Object.fromEntries(['gp', 'gpx', 'gp3', 'gp4', 'gp5', 'gtp', 'ptb'].map((suffix) => [suffix, ['engraving/styles/gp-style.mss']]));
+
+function readFirst(suffix: string, bytes: Uint8Array, folder: WrittenFile[]): string[] {
+  const OWN_CHORD_LIST = 'chordlist.xml';
+  let own = false;
+  if (suffix === 'mscz' || suffix === 'mscz~') own = zipEntries(bytes).some((entry) => entry.name === OWN_CHORD_LIST);
+  else if (suffix === 'mscx') own = folder.some((file) => file.path.replace(/^\.?\//, '') === OWN_CHORD_LIST);
+  // A single-file score (MscIoMode::XmlFile) has its files inside it, by name
+  else if (suffix === 'mscs') own = new TextDecoder().decode(bytes).includes(OWN_CHORD_LIST);
+  return [...(own ? [] : [CHORD_LIST]), ...(READ_FIRST[suffix] ?? [])];
+}
+
 /** The scores already read once to learn their data files, by name and size. */
 const probed = new Set<string>();
 
@@ -588,7 +606,7 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
   engine.FS.writeFile(file, new Uint8Array(bytes));
   // The engine waits for each data file it opens, one after the other. So the files are downloaded before,
   // all at once: first what every score reads (and the part that reads this format), then what this one will.
-  await Promise.all([loadAhead(OPEN_FILES), loadPart(OPEN_PARTS[suffix]), mixer ? loadPart('playback') : null]);
+  await Promise.all([loadAhead([...OPEN_FILES, ...readFirst(suffix, new Uint8Array(bytes), folder)]), loadPart(OPEN_PARTS[suffix]), mixer ? loadPart('playback') : null]);
   // Once per file: a tab that comes back opens its score again, with its files already here.
   const key = `${name}|${bytes.byteLength}`;
   if (!probed.has(key)) {

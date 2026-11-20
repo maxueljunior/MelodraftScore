@@ -1,7 +1,8 @@
 // The version of MuseScore's file format a score was saved in (item L6k of docs/LEVE.md). The desktop app treats a
 // score saved before MuseScore 4 as imported, and File > Save asks where instead of writing over it
 // (NotationProject::load: treatAsImported for mscVersion() < 400); the page reads the version from the file it
-// opened, without the engine. Part of saving.ts's download.
+// opened, without the engine. Part of saving.ts's download. The worker reads the names in a .mscz with it too
+// (item L2p).
 
 /** MasterScore::mscVersion of a score file: 302, 420, 470..., from the version of its root tag ("4.70": 4 × 100 +
  *  70, as MuseScore reads it); in a .mscz, of the .mscx at the top of the zip. 0 when it cannot be read. */
@@ -11,21 +12,42 @@ export async function mscVersionOf(bytes: Uint8Array, name: string): Promise<num
   return found ? Number(found[1]) * 100 + Number(found[2]) : 0;
 }
 
-/** The first .mscx at the top of a zip (where MuseScore writes the score's own file), unpacked; null if none. */
-async function mainOfZip(zip: Uint8Array): Promise<Uint8Array | null> {
+interface ZipEntry {
+  name: string;
+  /** How it is stored: 0 as it is, 8 deflated. */
+  method: number;
+  /** Its size in the zip. */
+  size: number;
+  /** Where its local header is. */
+  local: number;
+}
+
+/** The entries of a zip's central directory, in its order; none when it is not a zip. */
+export function zipEntries(zip: Uint8Array): ZipEntry[] {
   const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
   // The end of the central directory: its signature, searched from the end (after it, at most a comment).
   let end = zip.length - 22;
   while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end -= 1;
-  if (end < 0) return null;
+  if (end < 0) return [];
+  const entries: ZipEntry[] = [];
   let at = view.getUint32(end + 16, true);
   for (let left = view.getUint16(end + 10, true); left > 0 && at + 46 <= zip.length && view.getUint32(at, true) === 0x02014b50; left -= 1) {
-    const method = view.getUint16(at + 10, true);
-    const size = view.getUint32(at + 20, true);
     const nameLength = view.getUint16(at + 28, true);
-    const local = view.getUint32(at + 42, true);
-    const name = new TextDecoder().decode(zip.subarray(at + 46, at + 46 + nameLength));
+    entries.push({
+      name: new TextDecoder().decode(zip.subarray(at + 46, at + 46 + nameLength)),
+      method: view.getUint16(at + 10, true),
+      size: view.getUint32(at + 20, true),
+      local: view.getUint32(at + 42, true),
+    });
     at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+  }
+  return entries;
+}
+
+/** The first .mscx at the top of a zip (where MuseScore writes the score's own file), unpacked; null if none. */
+async function mainOfZip(zip: Uint8Array): Promise<Uint8Array | null> {
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  for (const { name, method, size, local } of zipEntries(zip)) {
     if (name.includes('/') || !/\.mscx$/i.test(name) || local + 30 > zip.length) continue;
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
     const data = zip.subarray(start, start + size);

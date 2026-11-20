@@ -15,6 +15,11 @@
  * (res/fonts/fallbacksyms.txt): what measuring or drawing a symbol asks the fallback font for (EngravingFont's
  * useFallbackFont, and TextFragment::resolveFallback for a text's character). leve_wanted_files reads it to guess,
  * before a score opens, that its layout will open Bravura.
+ *
+ * Item L2p: the same table says, for each music text font (Leland Text and the others, but Bravura Text), which
+ * symbols' codes it has not got: a <sym> in a text laid out at the symbol size (not a dynamic) is that code in the
+ * style's music text font, and one it has not got opens the fallback text font, Bravura Text (1.2 MB;
+ * TextFragment::resolveFallback). Leland Text, the default, has 127 characters: not the segno nor the coda.
  */
 #pragma once
 
@@ -49,8 +54,11 @@ public:
     //! What that table answers against what each font answers (EngravingFont::isValid), for every symbol: JSON.
     std::string checkFallbackSyms() const;
     //! Whether the music font of this name (in lower case) has not got the symbol, by the table alone: it opens no
-    //! font. False for the fallback font, for a name the table has not got, and when there is no table.
+    //! font. False for the fallback font, for a name the table has not got, and when there is no table. Item L2p: for
+    //! a music text font's family (in lower case, "leland text"), whether it has not got the symbol's code.
     bool lacks(const std::string& fontName, mu::engraving::SymId id) const;
+    //! Item L2p: the music text fonts the table is written for, by family (initFonts), the fallback one left out.
+    void setMusicTextFonts(const std::vector<std::string>& families) { m_musicTextFonts = families; }
 
 private:
     friend class LeveFallbackFont;
@@ -62,5 +70,6 @@ private:
     //! there is none.
     mutable bool m_fallbackSymsRead = false;
     mutable std::map<std::string, std::vector<bool> > m_fallbackSyms;
+    std::vector<std::string> m_musicTextFonts;
 };
 }

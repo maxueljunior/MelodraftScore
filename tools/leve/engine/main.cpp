@@ -40,8 +40,11 @@
 #include "engraving/dom/chordline.h"
 #include "engraving/dom/clef.h"
 #include "engraving/dom/excerpt.h"
+#include "engraving/dom/chordlist.h"
 #include "engraving/dom/fermata.h"
 #include "engraving/dom/glissando.h"
+#include "engraving/dom/harmony.h"
+#include "engraving/dom/pitchspelling.h"
 #include "engraving/dom/note.h"
 #include "engraving/dom/symbol.h"
 #include "engraving/dom/trill.h"
@@ -333,23 +336,30 @@ static void initFonts()
         s_engravingFonts->addInternalFont(name, key.family().id().toStdString(), filePath);
         s_musicFonts[muse::strings::toLower(name)] = filePath.toStdString();
     };
+    //! Item L2p: the music text fonts but the fallback one (Bravura Text), for the table of the codes each has not got
+    std::vector<std::string> musicTextFonts;
+    auto addMusicTextFont = [fdb, &musicTextFonts](const char16_t* family, const io::path_t& filePath) {
+        fdb->addFont(FontDataKey(family), filePath);
+        musicTextFonts.push_back(String(family).toStdString());
+    };
 
     addMusicFont("Bravura", FontDataKey(u"Bravura"), ":/fonts/bravura/Bravura.otf");
     fdb->addFont(FontDataKey(u"Bravura Text"), ":/fonts/bravura/BravuraText.otf");
     addMusicFont("Leland", FontDataKey(u"Leland"), ":/fonts/leland/Leland.otf");
-    fdb->addFont(FontDataKey(u"Leland Text"), ":/fonts/leland/LelandText.otf");
+    addMusicTextFont(u"Leland Text", ":/fonts/leland/LelandText.otf");
     addMusicFont("Emmentaler", FontDataKey(u"MScore"), ":/fonts/mscore/MScore.otf");
-    fdb->addFont(FontDataKey(u"MScore Text"), ":/fonts/mscore/MScoreText.otf");
+    addMusicTextFont(u"MScore Text", ":/fonts/mscore/MScoreText.otf");
     addMusicFont("Gonville", FontDataKey(u"Gootville"), ":/fonts/gootville/Gootville.otf");
-    fdb->addFont(FontDataKey(u"Gootville Text"), ":/fonts/gootville/GootvilleText.otf");
+    addMusicTextFont(u"Gootville Text", ":/fonts/gootville/GootvilleText.otf");
     addMusicFont("MuseJazz", FontDataKey(u"MuseJazz"), ":/fonts/musejazz/MuseJazz.otf");
-    fdb->addFont(FontDataKey(u"MuseJazz Text"), ":/fonts/musejazz/MuseJazzText.otf");
+    addMusicTextFont(u"MuseJazz Text", ":/fonts/musejazz/MuseJazzText.otf");
     addMusicFont("Petaluma", FontDataKey(u"Petaluma"), ":/fonts/petaluma/Petaluma.otf");
-    fdb->addFont(FontDataKey(u"Petaluma Text"), ":/fonts/petaluma/PetalumaText.otf");
+    addMusicTextFont(u"Petaluma Text", ":/fonts/petaluma/PetalumaText.otf");
     addMusicFont("Finale Maestro", FontDataKey(u"Finale Maestro"), ":/fonts/finalemaestro/FinaleMaestro.otf");
-    fdb->addFont(FontDataKey(u"Finale Maestro Text"), ":/fonts/finalemaestro/FinaleMaestroText.otf");
+    addMusicTextFont(u"Finale Maestro Text", ":/fonts/finalemaestro/FinaleMaestroText.otf");
     addMusicFont("Finale Broadway", FontDataKey(u"Finale Broadway"), ":/fonts/finalebroadway/FinaleBroadway.otf");
-    fdb->addFont(FontDataKey(u"Finale Broadway Text"), ":/fonts/finalebroadway/FinaleBroadwayText.otf");
+    addMusicTextFont(u"Finale Broadway Text", ":/fonts/finalebroadway/FinaleBroadwayText.otf");
+    s_engravingFonts->setMusicTextFonts(musicTextFonts);
 
     fdb->addFont(FontDataKey(u"FreeSerif"), ":/fonts/FreeSerif.ttf");
     fdb->addFont(FontDataKey(u"FreeSerif", true, false), ":/fonts/FreeSerifBold.ttf");
@@ -946,8 +956,13 @@ char* leve_wanted_files(const char* path)
     //! Item L2m: a <sym> in a text no longer asks for the fallback music font (Bravura), whose codes come from a table
     //! (leveengravingfonts.h); the font comes only as the score's music font, or when the layout measures or draws a
     //! symbol the score's music font has not got.
+    //! Item L2p: the fallback music text font (Bravura Text), which a text laid out at the symbol size opens when the
+    //! style's music text font has not got a <sym>'s code (TextFragment::resolveFallback): Leland Text, the default,
+    //! has not got the segno nor the coda.
+    bool fallbackSymbolText = false;
     //! A text in MuseScore's text markup: its family and style, and the faces and styles inside it.
-    auto addText = [&add](const MStyle& style, const String& text, const String& family, FontStyle fontStyle, bool symbolScale) {
+    auto addText = [&add, &fallbackSymbolText](const MStyle& style, const String& text, const String& family, FontStyle fontStyle,
+                                               bool symbolScale) {
         const bool bold = fontStyle & FontStyle::Bold;
         const bool italic = fontStyle & FontStyle::Italic;
         std::vector<String> families = { family };
@@ -977,7 +992,18 @@ char* leve_wanted_files(const char* path)
             }
         }
         if (!symbolScale && symbols) {
-            add(style.styleSt(Sid::musicalTextFont), false, false, Font::Type::MusicSymbolText);
+            const String textFont = style.styleSt(Sid::musicalTextFont);
+            add(textFont, false, false, Font::Type::MusicSymbolText);
+            const std::string textFontName = muse::strings::toLower(textFont.toStdString());
+            for (size_t at = utf8.find("<sym>"); at != std::string::npos && !fallbackSymbolText; at = utf8.find("<sym>", at + 1)) {
+                const size_t from = at + 5;
+                const size_t to = utf8.find("</sym>", from);
+                if (to == std::string::npos) {
+                    break;
+                }
+                const SymId id = SymNames::symIdByName(String::fromStdString(utf8.substr(from, to - from)));
+                fallbackSymbolText = id != SymId::noSym && s_engravingFonts->lacks(textFontName, id);
+            }
         }
     };
     auto addTextStyle = [&add](const MStyle& style, TextStyleType type) {
@@ -1052,6 +1078,39 @@ char* leve_wanted_files(const char* path)
     //! engine still downloads when it opens the font.
     bool fallbackMeasured = false;
     bool fallbackText = false;
+
+    //! Item L2p: whether a chord symbol draws a symbol of its chord list's <font family="ScoreText">, which is the
+    //! style's music text font (HarmonyLayout::render): the accidentals of its root and bass, the symbols its
+    //! extension sets (ChordDescription::renderList) and the bass's own (renderListBass, the slash). Standard and
+    //! Nashville chord symbols; the Nashville accidentals taken as the standard ones (they depend on the key).
+    auto inMusicText = [](const ChordList* list, const String& name) {
+        const ChordSymbol cs = list->symbol(name);
+        return cs.isValid() && cs.fontIdx >= 0 && static_cast<size_t>(cs.fontIdx) < list->fonts.size()
+               && list->fonts[cs.fontIdx].musicSymbolText;
+    };
+    auto setsMusicText = [&inMusicText](const ChordList* list, const std::vector<RenderActionPtr>& actions) {
+        for (const RenderActionPtr& action : actions) {
+            if (action->actionType() == RenderAction::RenderActionType::SET
+                && inMusicText(list, std::static_pointer_cast<RenderActionSet>(action)->text())) {
+                return true;
+            }
+        }
+        return false;
+    };
+    //! HarmonyLayout::renderActionAcc: the accidental's token, or else its symbol
+    auto accidentalInMusicText = [&](const ChordList* list, int tpc, NoteSpellingType spelling) {
+        if (!tpcIsValid(tpc)) {
+            return false;
+        }
+        String name;
+        String accidental;
+        tpc2name(tpc, spelling, NoteCaseType::AUTO, name, accidental);
+        if (accidental.isEmpty()) {
+            return false;
+        }
+        const ChordToken token = list->token(accidental, ChordTokenClass::ACCIDENTAL);
+        return token.isValid() ? setsMusicText(list, token.renderList) : inMusicText(list, accidental);
+    };
 
     for (Score* score : read ? master->scoreList() : std::list<Score*>()) {
         const MStyle& style = score->style();
@@ -1201,6 +1260,28 @@ char* leve_wanted_files(const char* path)
                     break;
                 }
                 break;
+            case ElementType::HARMONY: {
+                //! Item L2p: a chord symbol drawing a symbol in the music text font
+                Harmony* harmony = toHarmony(item);
+                if (harmony->harmonyType() == HarmonyType::ROMAN) {
+                    break;
+                }
+                const NoteSpellingType spelling = style.styleV(Sid::chordSymbolSpelling).value<NoteSpellingType>();
+                for (HarmonyInfo* info : harmony->chords()) {
+                    const ChordList* list = info->chordList();
+                    if (!list) {
+                        continue;
+                    }
+                    const ChordDescription* description = info->getDescription();
+                    const bool bass = tpcIsValid(info->bassTpc());
+                    if (accidentalInMusicText(list, info->rootTpc(), spelling) || accidentalInMusicText(list, info->bassTpc(), spelling)
+                        || (description && (setsMusicText(list, description->renderList) || setsMusicText(list, description->renderListStacked)))
+                        || (bass && setsMusicText(list, style.styleB(Sid::chordBassNoteStagger) ? list->renderListBassOffset : list->renderListBass))) {
+                        add(style.styleSt(Sid::musicalTextFont), false, false, Font::Type::MusicSymbolText);
+                        break;
+                    }
+                }
+            } break;
             default:
                 break;
             }
@@ -1248,19 +1329,22 @@ char* leve_wanted_files(const char* path)
                 continue;
             }
             const TextLineBase* line = toTextLineBase(spanner);
-            if (spanner->isPedal() || spanner->isOttava()) {
+            //! Item L2p: these lines' texts are at the symbol scale, in the music font (TextBase::hasSymbolScale), not
+            //! in the music text font
+            const bool symbolScale = spanner->isPedal() || spanner->isOttava();
+            if (symbolScale) {
                 for (const String& text : { line->beginText(), line->continueText(), line->endText() }) {
                     checkTextSyms(text, musicFontName);
                 }
             }
             if (!line->beginText().isEmpty()) {
-                addText(style, line->beginText(), line->beginFontFamily(), line->beginFontStyle(), false);
+                addText(style, line->beginText(), line->beginFontFamily(), line->beginFontStyle(), symbolScale);
             }
             if (!line->continueText().isEmpty()) {
-                addText(style, line->continueText(), line->continueFontFamily(), line->continueFontStyle(), false);
+                addText(style, line->continueText(), line->continueFontFamily(), line->continueFontStyle(), symbolScale);
             }
             if (!line->endText().isEmpty()) {
-                addText(style, line->endText(), line->endFontFamily(), line->endFontStyle(), false);
+                addText(style, line->endText(), line->endFontFamily(), line->endFontStyle(), symbolScale);
             }
         }
         if (style.styleB(Sid::showMeasureNumber)) {
@@ -1313,6 +1397,9 @@ char* leve_wanted_files(const char* path)
         if (fallbackMeasured) {
             addPath(io::dirpath(bravura).toStdString() + "/metadata.json");
         }
+    }
+    if (fallbackSymbolText) {
+        add(u"Bravura Text", false, false, Font::Type::MusicSymbolText);
     }
 
     std::string json = "[";
@@ -2261,8 +2348,8 @@ int leve_fallback_syms_write(const char* path)
 }
 
 //! Item L2o: what that table answers against what each font answers, for every symbol, as JSON: {"table": true,
-//! "fonts": 7, "fontsMissing": 0, "fontsInTable": 7, "symbols": 3059, "lacking": ..., "differing": 0}. Opens every
-//! music font. The caller frees the result with leve_free.
+//! "fonts": 14, "fontsMissing": 0, "fontsInTable": 14, "symbols": 3059, "lacking": ..., "differing": 0} (item L2p: the 7
+//! music fonts and the 7 music text fonts). Opens every music font. The caller frees the result with leve_free.
 char* leve_fallback_syms_check()
 {
     return copyString(s_engravingFonts ? s_engravingFonts->checkFallbackSyms() : std::string("{}"));

@@ -7,6 +7,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -15,6 +16,9 @@
 #include "global/io/file.h"
 #include "global/stringutils.h"
 #include "global/types/bytearray.h"
+
+#include "draw/fontmetrics.h"
+#include "draw/types/font.h"
 
 #include "engraving/iengravingfont.h"
 #include "engraving/infrastructure/smufl.h"
@@ -370,11 +374,43 @@ static std::map<std::string, std::vector<bool> > readFallbackSyms(const muse::By
     return fonts;
 }
 
+//! Item L2p: whether a music text font has not got a symbol's code, as a text asks it (TextBase::createBlocks: the
+//! fallback font's code, a space for SymId::space; TextFragment::font: the family as MusicSymbolText, without font
+//! merging), which opens the font.
+static bool textFontLacks(const IEngravingFontPtr& fallback, const std::string& family, SymId id)
+{
+    const char32_t code = id == SymId::space ? U' ' : fallback->symCode(id);
+    muse::draw::Font font(muse::String::fromStdString(family), muse::draw::Font::Type::MusicSymbolText);
+    font.setNoFontMerging(true);
+    return !muse::draw::FontMetrics(font).inFont(code);
+}
+
+//! One line of the table: the font's name and the numbers of the symbols it has not got, as from-to ranges.
+static std::string lackingLine(const std::string& name, const std::function<bool(SymId)>& lacking)
+{
+    std::string line = name + ":";
+    size_t id = 0;
+    while (id < SYMBOLS) {
+        if (!lacking(static_cast<SymId>(id))) {
+            ++id;
+            continue;
+        }
+        size_t to = id;
+        while (to + 1 < SYMBOLS && lacking(static_cast<SymId>(to + 1))) {
+            ++to;
+        }
+        line += " " + std::to_string(id) + (to > id ? "-" + std::to_string(to) : std::string());
+        id = to + 1;
+    }
+    return line + "\n";
+}
+
 bool LeveEngravingFontsProvider::writeFallbackSyms(const std::string& path) const
 {
     std::string text = "symbols " + std::to_string(SYMBOLS) + "\n";
     text += "# The symbols each music font has not got (Sym::isValid), which it measures and draws with the fallback font, "
             "Bravura (item L2o: tools/leve/sym-codes.mjs)\n";
+    text += "# And the symbols whose codes each music text font has not got, which a text draws with Bravura Text (item L2p)\n";
     text += "# font's name: symbol's number, or from-to\n";
     for (const IEngravingFontPtr& listed : fonts()) {
         if (isFallbackFont(listed.get())) {
@@ -384,21 +420,11 @@ bool LeveEngravingFontsProvider::writeFallbackSyms(const std::string& path) cons
         if (!font) {
             return false;
         }
-        std::string line = muse::strings::toLower(font->name()) + ":";
-        size_t id = 0;
-        while (id < SYMBOLS) {
-            if (font->isValid(static_cast<SymId>(id))) {
-                ++id;
-                continue;
-            }
-            size_t to = id;
-            while (to + 1 < SYMBOLS && !font->isValid(static_cast<SymId>(to + 1))) {
-                ++to;
-            }
-            line += " " + std::to_string(id) + (to > id ? "-" + std::to_string(to) : std::string());
-            id = to + 1;
-        }
-        text += line + "\n";
+        text += lackingLine(muse::strings::toLower(font->name()), [&font](SymId id) { return !font->isValid(id); });
+    }
+    const IEngravingFontPtr fallback = fallbackFont();
+    for (const std::string& family : m_musicTextFonts) {
+        text += lackingLine(muse::strings::toLower(family), [&](SymId id) { return textFontLacks(fallback, family, id); });
     }
     std::FILE* out = std::fopen(path.c_str(), "wb");
     if (!out) {
@@ -438,6 +464,22 @@ std::string LeveEngravingFontsProvider::checkFallbackSyms() const
             const bool inTable = it->second[i];
             lacking += inTable;
             differing += inTable != !font->isValid(id) || inTable != lacks(it->first, id);
+        }
+    }
+    //! Item L2p: the music text fonts, each code as a text asks it
+    const IEngravingFontPtr fallback = fallbackFont();
+    for (const std::string& family : m_musicTextFonts) {
+        auto it = table.find(muse::strings::toLower(family));
+        if (it == table.end()) {
+            ++fontsMissing;
+            continue;
+        }
+        ++fontsChecked;
+        for (size_t i = 0; i < SYMBOLS; ++i) {
+            const SymId id = static_cast<SymId>(i);
+            const bool inTable = it->second[i];
+            lacking += inTable;
+            differing += inTable != textFontLacks(fallback, family, id) || inTable != lacks(it->first, id);
         }
     }
     return "{\"table\": true, \"fonts\": " + std::to_string(fontsChecked) + ", \"fontsMissing\": " + std::to_string(fontsMissing)

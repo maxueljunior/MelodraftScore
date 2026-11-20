@@ -33,6 +33,10 @@ const CAP_ARIAL_NARROW = 'tests/fixtures/open-formats/edge-arial-narrow.capx';
 const TABLATURE = 'tests/fixtures/open-formats/bass.tef';
 // A notehead Leland has not got, measured and drawn with the fallback music font, Bravura (item L2o).
 const LACKING_SYMBOL = 'tests/fixtures/ove-import/note-head.ove.musicxml';
+// A segno (D.S.), which Leland Text has not got, drawn with Bravura Text; and chord symbols with accidentals, drawn
+// with Leland Text (item L2p).
+const SEGNO = 'tests/fixtures/mnx-import/jumps-dal-segno.json.musicxml';
+const CHORD_SYMBOLS = 'tests/fixtures/bb-import/chords.SGU.musicxml';
 const OVE = 'tests/fixtures/open-formats/cond-bar-number.ove';
 const OVE_PAGES = 1;
 // MuseScore's own MNX test file (item L4c), and one with a property the MNX schema does not have (item 2e3d)
@@ -120,8 +124,8 @@ test.describe('light version', () => {
     const waited = stats.resources.filter((r) => r.name.includes('/res/') && r.initiatorType === 'xmlhttprequest');
     expect(waited.map((r) => r.name)).toEqual([]);
     // Item L2e: no tablature, so neither tablature font came, not even with the engine; nor the fallback music font,
-    // which no symbol of triumph needs
-    const spared = /\/res\/fonts\/((FreeSans|mscoreTab)\.ttf|bravura\/(Bravura\.otf|metadata\.json))/;
+    // which no symbol of triumph needs; item L2p: nor the default chord list, since triumph has its own
+    const spared = /\/res\/(fonts\/((FreeSans|mscoreTab)\.ttf|bravura\/(Bravura\.otf|metadata\.json))|engraving\/styles\/chords_std\.xml)/;
     expect(stats.resources.filter((r) => spared.test(r.name)).map((r) => r.name)).toEqual([]);
 
     // Zoom redraws with more pixels; it doesn't stretch the old picture.
@@ -417,6 +421,28 @@ test.describe('light version', () => {
     const resources = (await engineStats(page)).resources;
     for (const file of ['/res/fonts/bravura/Bravura.otf', '/res/fonts/bravura/metadata.json']) {
       expect(resources.filter((r) => r.name.includes(file)).map((r) => r.initiatorType)).toEqual(['fetch']);
+    }
+  });
+
+  test('downloads before opening the chord list, and the music text fonts a score\'s symbols need', async ({ page }) => {
+    await withFileInput(page);
+    // Item L2p: the default chord list, which the guess's own reading opens, comes with what every score reads; the
+    // fallback music text font (Bravura Text, 1.2 MB) for a segno, and the music text font for chord symbols' accidentals,
+    // guessed by leve_wanted_files. None of the data files came while the engine waited (a synchronous request).
+    for (const [file, font] of [
+      [SEGNO, '/res/fonts/bravura/BravuraText.otf'],
+      [CHORD_SYMBOLS, '/res/fonts/leland/LelandText.otf'],
+    ]) {
+      await start(page);
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByRole('button', { name: 'Abrir outra…' }).click();
+      await (await chooser).setFiles(file);
+      await expect(page.getByRole('img', { name: /^Página 1 de/ })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+      const resources = (await engineStats(page)).resources;
+      for (const wanted of ['/res/engraving/styles/chords_std.xml', font]) {
+        expect(resources.filter((r) => r.name.includes(wanted)).map((r) => r.initiatorType)).toEqual(['fetch']);
+      }
+      expect(resources.filter((r) => r.name.includes('/res/') && r.initiatorType === 'xmlhttprequest').map((r) => r.name)).toEqual([]);
     }
   });
 
