@@ -382,7 +382,7 @@ test.describe('light version', () => {
     expect(families).toContain('Arial Narrow');
   });
 
-  test('downloads the tablature font and the fallback music font with the score that needs them', async ({ page }) => {
+  test('downloads the tablature font with the score that needs it, and the symbol codes without the fallback music font', async ({ page }) => {
     await withFileInput(page);
     await start(page);
     const chooser = page.waitForEvent('filechooser');
@@ -391,13 +391,16 @@ test.describe('light version', () => {
     await expect(page.getByRole('img', { name: /^Página 1 de/ })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
     // (a short score: one system on the page)
     expect(await inkOf(page, 0)).toBeGreaterThan(0.002);
-    // Item L2e: the fret marks' font (FreeSans) and Bravura (asked for the note of the tempo marking) come with this
-    // score, not with the engine: guessed by leve_wanted_files and downloaded before the engine opens the score, not
-    // while it waits (a synchronous request)
+    // Item L2e: the fret marks' font (FreeSans) comes with this score, not with the engine: guessed by
+    // leve_wanted_files and downloaded before the engine opens the score, not while it waits (a synchronous request).
+    // Item L2m: the note of the tempo marking takes its code from the table of the fallback music font's symbol codes,
+    // downloaded with what every score reads, and Bravura itself does not come.
     const resources = (await engineStats(page)).resources;
-    for (const file of ['/res/fonts/FreeSans.ttf', '/res/fonts/bravura/Bravura.otf', '/res/fonts/bravura/metadata.json']) {
+    for (const file of ['/res/fonts/FreeSans.ttf', '/res/fonts/bravura/symcodes.txt']) {
       expect(resources.filter((r) => r.name.includes(file)).map((r) => r.initiatorType)).toEqual(['fetch']);
     }
+    const fallback = /\/res\/fonts\/bravura\/(Bravura\.otf|metadata\.json)/;
+    expect(resources.filter((r) => fallback.test(r.name)).map((r) => r.name)).toEqual([]);
   });
 
   test('says "Import failed" for a Capella file with an error, and opens what was read, as the desktop app', async ({ page }) => {

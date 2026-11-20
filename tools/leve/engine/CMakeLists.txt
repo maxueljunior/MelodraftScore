@@ -206,6 +206,8 @@ add_executable(leve_engine
     leveimportconfiguration.h
     levefontprovider.cpp
     levefontprovider.h
+    leveengravingfonts.cpp
+    leveengravingfonts.h
     levearticulationprofiles.cpp
     levearticulationprofiles.h
     leveaudiosettings.cpp
@@ -290,7 +292,7 @@ set(LEVE_LINK_FLAGS
     "-sENVIRONMENT=web,worker,node"
     "-sFORCE_FILESYSTEM=1"
     "-sEXPORTED_RUNTIME_METHODS=FS,ENV,ccall,UTF8ToString,HEAPU8"
-    "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_wanted_files,_leve_page_count,_leve_page_json,_leve_page_svg_json,_leve_meta_tag,_leve_open_warnings,_leve_open_error,_leve_parts,_leve_view,_leve_parts_open,_leve_part_close,_leve_export_rows,_leve_export_notation,_leve_part_mixer,_leve_part_mixer_restore,_leve_parts_load,_leve_parts_open_rows,_leve_part_create,_leve_part_duplicate,_leve_part_rename,_leve_part_reset,_leve_part_remove,_leve_undo,_leve_parts_order,_leve_parts_names,_leve_export_musicxml,_leve_set_musicxml_infer_text_type,_leve_set_import_option,_leve_set_default_styles,_leve_set_midi_test_operations,_leve_save_mscz,_leve_export,_leve_font_file,_leve_font_data,_leve_font_data_size,_leve_play_init,_leve_play_start,_leve_play_command,_leve_play_export,_leve_play_export_abort,_leve_video_begin,_leve_video_end,_leve_play_reset,_leve_play_pump,_leve_play_state,_leve_play_files,_leve_play_dump,_leve_play_sounds,_leve_play_cursor,_leve_mixer,_leve_mixer_set,_leve_mixer_sound,_leve_mixer_sound_flags,_leve_mixer_fx,_leve_mixer_meters,_leve_mixer_settings,_leve_mixer_restore,_leve_free,_malloc,_free"
+    "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_wanted_files,_leve_page_count,_leve_page_json,_leve_page_svg_json,_leve_meta_tag,_leve_open_warnings,_leve_open_error,_leve_parts,_leve_view,_leve_parts_open,_leve_part_close,_leve_export_rows,_leve_export_notation,_leve_part_mixer,_leve_part_mixer_restore,_leve_parts_load,_leve_parts_open_rows,_leve_part_create,_leve_part_duplicate,_leve_part_rename,_leve_part_reset,_leve_part_remove,_leve_undo,_leve_parts_order,_leve_parts_names,_leve_export_musicxml,_leve_set_musicxml_infer_text_type,_leve_set_import_option,_leve_set_default_styles,_leve_set_midi_test_operations,_leve_save_mscz,_leve_export,_leve_font_file,_leve_font_data,_leve_font_data_size,_leve_sym_codes_write,_leve_sym_codes_check,_leve_play_init,_leve_play_start,_leve_play_command,_leve_play_export,_leve_play_export_abort,_leve_video_begin,_leve_video_end,_leve_play_reset,_leve_play_pump,_leve_play_state,_leve_play_files,_leve_play_dump,_leve_play_sounds,_leve_play_cursor,_leve_mixer,_leve_mixer_set,_leve_mixer_sound,_leve_mixer_sound_flags,_leve_mixer_fx,_leve_mixer_meters,_leve_mixer_settings,_leve_mixer_restore,_leve_free,_malloc,_free"
     "-sSTACK_SIZE=1048576"
     # The MNX module's exceptions (item L4c): the C++ runtime that throws and catches them as WebAssembly exceptions.
     "-fwasm-exceptions"

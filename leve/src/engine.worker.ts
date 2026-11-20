@@ -528,12 +528,10 @@ function close(): void {
 }
 
 /** What opening any score reads: the instrument list, the score orders (leve_open) and the default text font,
- *  which leve_wanted_files opens first. */
-const OPEN_FILES = ['engraving/instruments/instruments.xml', 'engraving/instruments/orders.xml', 'fonts/edwin/Edwin-Roman.otf'];
-/** The fallback music font no longer comes with the engine (item L2e), and MusicXML's import reads it while it reads
- *  a file with formatted texts, a title for one (text2syms), so before leve_wanted_files could tell. */
-const FALLBACK_FONT = ['fonts/bravura/Bravura.otf', 'fonts/bravura/metadata.json'];
-const OPEN_FILES_OF: Record<string, string[]> = { musicxml: FALLBACK_FONT, xml: FALLBACK_FONT, mxl: FALLBACK_FONT };
+ *  which leve_wanted_files opens first. And the fallback music font's symbol codes (item L2m, 1 KB with Brotli): what a <sym>
+ *  in a text (most scores), MusicXML's import (text2syms) and MEI's ask Bravura for, which the engine reads from
+ *  this table instead of the font, as it reads them, so before leve_wanted_files could tell. */
+const OPEN_FILES = ['engraving/instruments/instruments.xml', 'engraving/instruments/orders.xml', 'fonts/edwin/Edwin-Roman.otf', 'fonts/bravura/symcodes.txt'];
 
 /** The scores already read once to learn their data files, by name and size. */
 const probed = new Set<string>();
@@ -589,7 +587,7 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
   engine.FS.writeFile(file, new Uint8Array(bytes));
   // The engine waits for each data file it opens, one after the other. So the files are downloaded before,
   // all at once: first what every score reads (and the part that reads this format), then what this one will.
-  await Promise.all([loadAhead([...OPEN_FILES, ...(OPEN_FILES_OF[suffix] ?? [])]), loadPart(OPEN_PARTS[suffix]), mixer ? loadPart('playback') : null]);
+  await Promise.all([loadAhead(OPEN_FILES), loadPart(OPEN_PARTS[suffix]), mixer ? loadPart('playback') : null]);
   // Once per file: a tab that comes back opens its score again, with its files already here.
   const key = `${name}|${bytes.byteLength}`;
   if (!probed.has(key)) {

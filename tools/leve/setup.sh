@@ -144,6 +144,10 @@ ls -la leve_engine.js leve_engine.wasm
 # tools use). About two minutes; done again only when the build changed.
 node "$ROOT/tools/leve/split-engine.mjs"
 
+# 6c. The fallback music font's symbol codes (item L2m): the engine writes them from Bravura into res/, so a <sym> in a
+# text no longer downloads the font, and checks them against it, every symbol and every code. A few seconds.
+node "$ROOT/tools/leve/sym-codes.mjs"
+
 # 7. The audio engine (item L5): MuseAudio.js, as the web prototype builds it (tools/engine-probe/build-audio.sh).
 # It is MuseScore's own audio engine (src/web/audioengine: sequencer, mixer, FluidSynth, the export encoders),
 # a CMake project apart, without Qt. Built from a second copy of the v4.7.6 source with the prototype's overlay

@@ -63,7 +63,8 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L2m. A Bravura só pelo código do símbolo. [Fable]** Um `<sym>` num texto (dinâmica, andamento com nota) baixa a Bravura (382 KB com Brotli) só para `TextBase::createBlocks` saber o código do símbolo; a importação de MusicXML também (`text2syms`). Tirar o código de uma tabela feita da Bravura no `setup.sh`, se sair igual (`compare-engines.mjs`; L2e).
+- [ ] **L2o. A Bravura que o desenho pede, adivinhada. [Opus]** Desde o L2m ela só vem para medir ou desenhar um símbolo que a fonte da partitura não tem, baixada com o motor esperando: 1 de 478 arquivos de `tests/fixtures` (`note-head.ove.musicxml`) e 9 de 64 MEI dos testes do MuseScore. Adivinhar em `leve_wanted_files`.
+- [ ] **L4p. `musedata-import/mozart-k581.md.musicxml` não abre. [Opus]** O MusicXML que o app gravou: o motor passa de 4 minutos sem terminar (antes e depois do L2m). Ver onde ele para.
 - [ ] **L2n. A Leland em toda partitura. [Fable]** O construtor de `Score` carrega a Leland (63 KB com Brotli), também para outra fonte, como em `triumph`. Se nada medido com ela antes de o estilo chegar ficar, carregar só quando usada (patch; L2e).
 - [ ] **L2f. Fontes de texto menores. [Fable]** A `FreeSerif.ttf` é 1,42 MB dos 2,13 MB de `triumph` com Brotli (3,3 MB sem compressão). Ver se um subconjunto (só as letras e tabelas que a partitura usa, ou só as escritas latinas, com a fonte inteira baixada depois) mede igual no FreeType e no HarfBuzz; se não der para provar que mede igual, não fazer.
 - [ ] **L4g. Abrir `demos/Reunion.mscz`. [Opus]** Não abre (antes e depois do L2a): `ImageStore::add` chama uma função que não existe no motor (a partitura tem uma imagem em `Pictures/`). Ver o que falta registrar para as imagens e se o desenho delas chega à página.
@@ -92,12 +93,12 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 ## Decisões tomadas
 
-- 2026-11-15 (usuário): a versão leve tem de ter as mesmas funções do protótipo; mesmas funções com desenho próprio; primeira entrega é abrir, ver, tocar e exportar; o que pesa no protótipo são as quatro coisas (demora para abrir, memória, interface difícil de ajustar, caro de desenvolver); o trabalho roda sozinho com o Fable 5.2, e o usuário só é chamado quando a decisão for dele.
-- 2026-11-15 (usuário): os itens críticos com o Fable 5.2, os outros com o Opus 5.5 no esforço high (regra 9), porque o Fable custa caro; economizar sem perder qualidade (regra 8). Isto troca o "tudo com o Fable" da linha acima.
-- 2026-11-16 (usuário): a direção visual do app é a B, "Trilho", a mais próxima da arrumação do MuseScore. As outras duas (A, "Estante"; C, "Lombada") ficam guardadas em `.impeccable/mocks/leve/` só como registro.
-- 2026-11-16 (usuário): som mais leve primeiro (L5d e L5h à frente da fila; fonte de som menor, que muda o som, só se ele pedir). O acesso ao Fable 5.2 vai acabar: quando não houver, e só então, os itens [Fable] vão para o Opus 5.5 na melhor opção (xhigh; ver regra 9).
+- 2026-11-15 (usuário): a versão leve tem de ter as mesmas funções do protótipo; mesmas funções com desenho próprio; primeira entrega é abrir, ver, tocar e exportar; o que pesa no protótipo são as quatro coisas (demora para abrir, memória, interface difícil de ajustar, caro de desenvolver); o trabalho roda sozinho, e o usuário só é chamado quando a decisão for dele.
+- 2026-11-15 (usuário): economizar sem perder qualidade (regra 8); o modelo de cada item, na regra 9.
+- 2026-11-16 (usuário): a direção visual do app é a B, "Trilho", a mais próxima da arrumação do MuseScore. As outras duas (A e C) ficam em `.impeccable/mocks/leve/`, só como registro.
+- 2026-11-16 (usuário): som mais leve primeiro (L5d e L5h à frente da fila; fonte de som menor, que muda o som, só se ele pedir).
 
-- 2026-11-17 (usuário): o essencial é tudo o que o protótipo faz; nenhum item vai para depois do L8, que fecha a fila. O L2g e o L4d vão para a frente (cada formato novo já nasce baixado à parte); entra o L6i (memória depois de exportar áudio). Para caber no teto, a lista "Feitos" e as decisões técnicas de 2026-11-15 (o worker, sem Verovio, FreeType e HarfBuzz no motor, comandos de desenho) foram para `docs/LEVE-REGISTRO.md`, onde continuam valendo.
+- 2026-11-17 (usuário): o essencial é tudo o que o protótipo faz; nenhum item vai para depois do L8, que fecha a fila. A lista "Feitos" e as decisões técnicas de 2026-11-15 estão em `docs/LEVE-REGISTRO.md`, e valem.
 - 2026-11-19 (usuário): o app leve passa a usar a paleta nova do Notavia, "Cobalto e tangerina" (a mesma da landing, em `DESIGN.md`), no lugar do teal e amarelo (item L3l).
 - 2026-11-20 (usuário): a Arial Narrow usa a Liberation Sans Narrow, mesmo com a licença GPL-2 com exceção de fonte (o app já é GPL-3); as outras fontes seguem só com licenças livres como a SIL OFL (item L2l).
 - 2026-11-20 (usuário): os itens [Fable] rodam com o Opus 5.5 no esforço xhigh, e não com o Fable 5.2 (regra 9).

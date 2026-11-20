@@ -60,7 +60,6 @@
 #include "engraving/rendering/iscorerenderer.h"
 #include "engraving/style/defaultstyle.h"
 #include "engraving/dom/stafftype.h"
-#include "engraving/types/symnames.h"
 
 #include "project/inotationreader.h"
 #include "importexport/musicxml/internal/export/exportmusicxml.h"
@@ -85,6 +84,7 @@
 #include "leveapplication.h"
 #include "leveaudiosettings.h"
 #include "leveconfiguration.h"
+#include "leveengravingfonts.h"
 #include "levefontprovider.h"
 #include "leveimportconfiguration.h"
 #include "leveplayback.h"
@@ -98,7 +98,7 @@ using namespace mu::engraving;
 static const std::string MODULE = "leve";
 
 static std::shared_ptr<leve::LeveConfiguration> s_configuration;
-static std::shared_ptr<EngravingFontsProvider> s_engravingFonts;
+static std::shared_ptr<leve::LeveEngravingFontsProvider> s_engravingFonts;
 static std::shared_ptr<leve::LeveFontProvider> s_fontProvider;
 static EngravingModule* s_engravingModule = nullptr;
 static std::shared_ptr<EngravingProject> s_project;
@@ -740,7 +740,8 @@ int leve_init()
     ioc->registerExport<IFontProvider>(MODULE, s_fontProvider);
 
     s_configuration = std::make_shared<leve::LeveConfiguration>();
-    s_engravingFonts = std::make_shared<EngravingFontsProvider>(nullptr);
+    //! Item L2m: its fallback font gives the symbol codes from a table, without opening Bravura (leveengravingfonts.h)
+    s_engravingFonts = std::make_shared<leve::LeveEngravingFontsProvider>();
     ioc->registerExport<IEngravingConfiguration>(MODULE, s_configuration);
     ioc->registerExport<IEngravingFontsProvider>(MODULE, s_engravingFonts);
 
@@ -928,33 +929,15 @@ char* leve_wanted_files(const char* path)
             addPath(s_fontProvider->resolve(family, bold, italic, type).path.toStdString());
         }
     };
-    //! Item L2e: the fallback music font (Bravura) no longer comes with Leland (patch 0026), but a <sym> in a text
-    //! still asks it for the symbol's code when the text is laid out (TextBase::createBlocks), whatever the score's
-    //! music font: a dynamic, a tempo marking with a note, an instrument name with a flat.
-    auto addFallbackFont = [&addPath](const std::string& utf8) {
-        for (size_t at = utf8.find("<sym>"); at != std::string::npos; at = utf8.find("<sym>", at + 1)) {
-            const size_t from = at + 5;
-            const size_t to = utf8.find("</sym>", from);
-            if (to == std::string::npos) {
-                return;
-            }
-            const SymId id = SymNames::symIdByName(String::fromStdString(utf8.substr(from, to - from)));
-            if (id != SymId::noSym && id != SymId::space) {
-                const std::string font = s_musicFonts["bravura"];
-                addPath(font);
-                addPath(io::dirpath(font).toStdString() + "/metadata.json");
-                return;
-            }
-        }
-    };
+    //! Item L2m: a <sym> in a text no longer asks for the fallback music font (Bravura), whose codes come from a table
+    //! (leveengravingfonts.h); the font comes only as the score's music font, or when the layout measures or draws a
+    //! symbol the score's music font has not got.
     //! A text in MuseScore's text markup: its family and style, and the faces and styles inside it.
-    auto addText = [&add, &addFallbackFont](const MStyle& style, const String& text, const String& family, FontStyle fontStyle,
-                                            bool symbolScale) {
+    auto addText = [&add](const MStyle& style, const String& text, const String& family, FontStyle fontStyle, bool symbolScale) {
         const bool bold = fontStyle & FontStyle::Bold;
         const bool italic = fontStyle & FontStyle::Italic;
         std::vector<String> families = { family };
         const std::string utf8 = text.toStdString();
-        addFallbackFont(utf8);
         for (size_t at = utf8.find("<font face=\""); at != std::string::npos; at = utf8.find("<font face=\"", at + 1)) {
             const size_t from = at + 12;
             const size_t to = utf8.find('"', from);
@@ -1086,11 +1069,6 @@ char* leve_wanted_files(const char* path)
                 addTextStyle(style, TextStyleType::INSTRUMENT_LONG);
                 break;
             }
-        }
-        //! The instrument names the layout makes (a flat in "Clarinet in B♭" is a <sym>)
-        for (const Part* part : score->parts()) {
-            addFallbackFont(part->longName().toStdString());
-            addFallbackFont(part->shortName().toStdString());
         }
         auto anyText = [&style](std::initializer_list<Sid> sids) {
             for (Sid sid : sids) {
@@ -2044,11 +2022,26 @@ int leve_font_data_size(const char* file)
     return data ? static_cast<int>(data->size()) : 0;
 }
 
+//! Item L2m: writes at `path` the table of the fallback music font's symbol codes, made from the font itself, which
+//! it opens (leveengravingfonts.h). tools/leve/sym-codes.mjs puts it in res/ after each build. Returns 1 when written.
+int leve_sym_codes_write(const char* path)
+{
+    return s_engravingFonts && s_engravingFonts->writeSymCodes(path) ? 1 : 0;
+}
+
 static char* copyString(const std::string& text)
 {
     char* out = static_cast<char*>(std::malloc(text.size() + 1));
     std::memcpy(out, text.c_str(), text.size() + 1);
     return out;
+}
+
+//! Item L2m: what the table answers against what the font answers, for every symbol (its code and its text) and
+//! every code (its symbol), as JSON: {"table": true, "lines": 140, "symbols": 3059, "symbolsDiffering": 0, "codes":
+//! 1114115, "codesDiffering": 0}. Opens the font. The caller frees the result with leve_free.
+char* leve_sym_codes_check()
+{
+    return copyString(s_engravingFonts ? s_engravingFonts->checkSymCodes() : std::string("{}"));
 }
 
 //! Playback (leveplayback.h). The page loads the audio engine (the web prototype's MuseAudio.js, in an
