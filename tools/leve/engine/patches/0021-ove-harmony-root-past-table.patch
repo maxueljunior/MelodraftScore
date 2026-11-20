@@ -1,0 +1,52 @@
+Light version: the root and the bass of an Overture chord past the steps of step2tpc's table, as in the desktop app
+(item L4n). A guitar frame's root and bass are raw bytes (harmony-guitar-frame.ove has a root of 7), and step2tpc
+reads past the end of its table for them. The desktop app 4.7.6 on Windows reads what its binary has after the table
+(zeros there: C double flat, as its MusicXML export says); the engine read other memory (C flat). The importer now
+takes the app's 64 values after the table, and no pitch class past them.
+
+--- a/src/importexport/ove/internal/importove.cpp
++++ b/src/importexport/ove/internal/importove.cpp
+@@ -2142,6 +2142,28 @@
+     return nullptr;
+ }
+ 
++//! step2tpc for a chord's root or bass. A guitar frame's root and bass are raw bytes (a root of 7 is in
++//! harmony-guitar-frame.ove), and for a step past B step2tpc reads past the end of its table. The desktop app
++//! (4.7.6, Windows, where assert is off) then reads what follows the table in its binary: these are the 64 values
++//! after it there, with TPC_INVALID for the ones that are not a pitch class. The engine's memory has other values.
++static int oveStep2tpc(int step, AccidentalVal alter)
++{
++    static constexpr int TABLE = 7 * TPCS_PER_STEP;
++    static constexpr int X = Tpc::TPC_INVALID;
++    static const signed char afterTable[64] = {
++        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 4, 1, 5, 2, 6, 0, 0, 0, X, X, X, 0, X, X, X, 0, X, X, X,
++        0, X, X, 0, 0, X, X, 0, 0, X, X, 0, 0, X, X, 0, X, 0, X, 0, 0, X, X, 0, 0, X, X, X, 0, 0, 0, X,
++    };
++    const int i = (step * TPCS_PER_STEP) + (int(alter) - int(AccidentalVal::MIN));
++    if (i >= 0 && i < TABLE) {
++        return step2tpc(step, alter);
++    }
++    if (i >= TABLE && i < TABLE + 64) {
++        return afterTable[i - TABLE];
++    }
++    return Tpc::TPC_INVALID;
++}
++
+ void OveToMScore::convertHarmonies(Measure* measure, int part, int staff, int track)
+ {
+     ovebase::MeasureData* measureData = m_ove->getMeasureData(part, staff, measure->no());
+@@ -2160,12 +2182,12 @@
+ 
+         // TODO - does this need to be key-aware?
+         harmony->setTrack(track);
+-        info->setRootTpc(step2tpc(harmonyPtr->getRoot(), AccidentalVal(harmonyPtr->getAlterRoot())));
++        info->setRootTpc(oveStep2tpc(harmonyPtr->getRoot(), AccidentalVal(harmonyPtr->getAlterRoot())));
+         if (harmonyPtr->getBass() != ovebase::INVALID_NOTE
+             && (harmonyPtr->getBass() != harmonyPtr->getRoot()
+                 || (harmonyPtr->getBass() == harmonyPtr->getRoot()
+                     && harmonyPtr->getAlterBass() != harmonyPtr->getAlterRoot()))) {
+-            info->setBassTpc(step2tpc(harmonyPtr->getBass(), AccidentalVal(harmonyPtr->getAlterBass())));
++            info->setBassTpc(oveStep2tpc(harmonyPtr->getBass(), AccidentalVal(harmonyPtr->getAlterBass())));
+         }
+         const ChordDescription* d = harmonyFromXml(harmony, harmonyPtr->getHarmonyType());
+         if (d != 0) {

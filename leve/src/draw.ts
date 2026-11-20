@@ -9,6 +9,9 @@
 export const CANVAS_DPI = 360;
 const UNIT = 1 / 1000;
 const PX_PER_POINT = CANVAS_DPI / 72;
+/** What Qt hides in a text (QTextEngine's applyVisibilityRules) and the engine measures as nothing (item L4n): line
+ *  feed, form feed, carriage return, line and paragraph separators, soft hyphen. The canvas would draw a space. */
+const HIDDEN_BY_QT = /[\n\f\r\u2028\u2029\u00ad]/g;
 
 export interface DrawPen {
   style: number;
@@ -157,7 +160,7 @@ function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState
     ctx.fillStyle = state.pen.color;
     ctx.textBaseline = 'alphabetic';
     const [x, y] = item.point ?? item.rect ?? [0, 0];
-    ctx.fillText(item.text, x * UNIT, y * UNIT);
+    ctx.fillText(item.text.replace(HIDDEN_BY_QT, ''), x * UNIT, y * UNIT);
   }
 }
 

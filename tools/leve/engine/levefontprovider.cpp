@@ -128,7 +128,25 @@ struct ShapedGlyph {
     fixed_t advance = 0;
     fixed_t xOffset = 0;
     fixed_t yOffset = 0; // downwards
+    bool dontPrint = false; // QGlyphAttributes::dontPrint: not measured, nor counted in the width
 };
+
+//! QTextEngine's applyVisibilityRules: characters Qt hides after shaping. The soft hyphen is hidden only in a
+//! font that is not a symbol font (QFontEngine::symbol), and none of the engine's fonts is one (no (3,0) cmap).
+static bool isHiddenByQt(char32_t ucs4)
+{
+    switch (ucs4) {
+    case 0x000A: // line feed
+    case 0x000C: // form feed
+    case 0x000D: // carriage return
+    case 0x2028: // line separator
+    case 0x2029: // paragraph separator
+    case 0x00AD: // soft hyphen
+        return true;
+    default:
+        return false;
+    }
+}
 
 //! One file at one size and hint style: QFontEngineFT.
 struct LeveFontProvider::Face {
@@ -290,12 +308,19 @@ struct LeveFontProvider::Face {
         hb_glyph_info_t* infos = hb_buffer_get_glyph_infos(buffer, nullptr);
         hb_glyph_position_t* positions = hb_buffer_get_glyph_positions(buffer, nullptr);
         result.reserve(count);
+        unsigned int lastCluster = ~0u;
         for (unsigned int i = 0; i < count; ++i) {
             ShapedGlyph g;
             g.index = infos[i].codepoint;
             g.advance = positions[i].x_advance;
             g.xOffset = positions[i].x_offset;
             g.yOffset = -positions[i].y_offset;
+            //! QTextEngine::shapeTextWithHarfbuzzNG applies the visibility rules to the first glyph of each cluster
+            const unsigned int cluster = infos[i].cluster;
+            if (cluster != lastCluster) {
+                lastCluster = cluster;
+                g.dontPrint = cluster < ucs4.size() && isHiddenByQt(ucs4[cluster]);
+            }
             if (!designMetrics()) {
                 g.advance = fxRound(g.advance);
                 g.xOffset = fxRound(g.xOffset);
@@ -561,7 +586,9 @@ double LeveFontProvider::horizontalAdvance(const Font& f, const String& string) 
     }
     fixed_t width = 0;
     for (const ShapedGlyph& g : fc->shape(string)) {
-        width += g.advance;
+        if (!g.dontPrint) {
+            width += g.advance;
+        }
     }
     return toPx(width);
 }
@@ -588,12 +615,13 @@ struct TextBox {
 
 //! The loop shared by QFontEngineFT::boundingBox(glyphs) and QFontEngine::tightBoundingBox.
 //! Qt rounds each glyph's place up to a whole pixel before adding its width (x.ceil()), and so does this.
+//! "If shaping has found this should be ignored, ignore it": a glyph without advance or hidden, and its advance too.
 static TextBox textBox(LeveFontProvider::Face* fc, const std::vector<ShapedGlyph>& glyphs)
 {
     TextBox box;
     fixed_t xoff = 0;
     for (const ShapedGlyph& g : glyphs) {
-        if (g.advance == 0) {
+        if (g.advance == 0 || g.dontPrint) {
             continue;
         }
         const GlyphBox& gb = fc->glyph(g.index);
