@@ -1,12 +1,14 @@
-Light version: muse::String's UTF-16 to UTF-8 without exceptions (item L4m). utf8::utf16to8 throws at the first unit
-that is not UTF-16 (a lone surrogate), after writing what came before it; the desktop app's catch keeps that part.
-The engine has no C++ exceptions and stopped there (an Overture text read with UTF-16 or UTF-32 has lone surrogates).
-Now UtfCodec::utf16to8 and String::toUtf8 convert the part before that unit, without throwing: the same text.
+Light version: muse::String's UTF-16 and UTF-32 to UTF-8 without exceptions (item L4m). utf8::utf16to8 throws at the
+first unit that is not UTF-16 (a lone surrogate), and utf8::utf32to8 at the first code point that is not one (a
+surrogate, or past U+10FFFF), after writing what came before it; the desktop app's catch keeps that part. The engine
+has no C++ exceptions and stopped there (an Overture text read with UTF-16 or UTF-32 has lone surrogates, and
+TextBase::insert gives each character to String::fromUcs4). Now UtfCodec::utf16to8, UtfCodec::utf32to8 and
+String::toUtf8 convert the part before that unit, without throwing: the same text.
 
 diff --git a/src/framework/global/types/string.cpp b/src/framework/global/types/string.cpp
 --- a/src/framework/global/types/string.cpp
 +++ b/src/framework/global/types/string.cpp
-@@ -293,8 +293,38 @@
+@@ -293,8 +293,53 @@
      }
  }
  
@@ -35,6 +37,21 @@ diff --git a/src/framework/global/types/string.cpp b/src/framework/global/types/
 +    }
 +    return src.substr(0, i);
 +}
++
++// utf8::utf32to8 throws at the first code point that is not one (a surrogate, or past U+10FFFF), after writing what
++// came before it, which the catch keeps (TextBase::insert of a lone surrogate, as an Overture text read with UTF-16
++// has, gets an empty string). The part before that code point, without throwing.
++static std::u32string_view validUtf32Start(std::u32string_view src)
++{
++    size_t i = 0;
++    while (i < src.size() && src[i] <= 0x10FFFF && !(src[i] >= 0xD800 && src[i] <= 0xDFFF)) {
++        ++i;
++    }
++    if (i < src.size()) {
++        LOGE() << "invalid code point at " << i;
++    }
++    return src.substr(0, i);
++}
 +#endif
 +
  void UtfCodec::utf16to8(std::u16string_view src, std::string& dst)
@@ -45,7 +62,17 @@ diff --git a/src/framework/global/types/string.cpp b/src/framework/global/types/
      try {
          utf8::utf16to8(src.begin(), src.end(), std::back_inserter(dst));
      } catch (const std::exception& e) {
-@@ -645,6 +675,9 @@
+@@ -313,6 +358,9 @@
+ 
+ void UtfCodec::utf32to8(std::u32string_view src, std::string& dst)
+ {
++#ifdef NO_QT_SUPPORT
++    src = validUtf32Start(src);
++#endif
+     try {
+         utf8::utf32to8(src.begin(), src.end(), std::back_inserter(dst));
+     } catch (const std::exception& e) {
+@@ -645,6 +693,9 @@
  {
      ByteArray ba;
      std::u16string_view v(constStr());
