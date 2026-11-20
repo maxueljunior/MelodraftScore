@@ -1,0 +1,1126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
+<score-partwise version="4.0">
+  <identification>
+    <encoding>
+      <software>MuseScore Studio 4.7.6</software>
+      <encoding-date>2026-11-20</encoding-date>
+      <supports element="accidental" type="yes"/>
+      <supports element="beam" type="yes"/>
+      <supports element="print" attribute="new-page" type="yes" value="yes"/>
+      <supports element="print" attribute="new-system" type="yes" value="yes"/>
+      <supports element="stem" type="yes"/>
+      </encoding>
+    <miscellaneous>
+      <miscellaneous-field name="creationDate">2026-11-20</miscellaneous-field>
+      <miscellaneous-field name="platform">Microsoft Windows</miscellaneous-field>
+      </miscellaneous>
+    </identification>
+  <defaults>
+    <scaling>
+      <millimeters>7.04</millimeters>
+      <tenths>40</tenths>
+      </scaling>
+    <page-layout>
+      <page-height>1587.5</page-height>
+      <page-width>1226.7</page-width>
+      <page-margins type="even">
+        <left-margin>85.2273</left-margin>
+        <right-margin>85.2273</right-margin>
+        <top-margin>85.2273</top-margin>
+        <bottom-margin>85.2273</bottom-margin>
+        </page-margins>
+      <page-margins type="odd">
+        <left-margin>85.2273</left-margin>
+        <right-margin>85.2273</right-margin>
+        <top-margin>85.2273</top-margin>
+        <bottom-margin>85.2273</bottom-margin>
+        </page-margins>
+      </page-layout>
+    <appearance>
+      <line-width type="light barline">1.8</line-width>
+      <line-width type="heavy barline">5.5</line-width>
+      <line-width type="beam">5</line-width>
+      <line-width type="bracket">4.5</line-width>
+      <line-width type="dashes">1</line-width>
+      <line-width type="enclosure">1</line-width>
+      <line-width type="ending">1.1</line-width>
+      <line-width type="extend">1</line-width>
+      <line-width type="leger">1.6</line-width>
+      <line-width type="pedal">1.1</line-width>
+      <line-width type="octave shift">1.1</line-width>
+      <line-width type="slur middle">2.1</line-width>
+      <line-width type="slur tip">0.5</line-width>
+      <line-width type="staff">1.1</line-width>
+      <line-width type="stem">1</line-width>
+      <line-width type="tie middle">2.1</line-width>
+      <line-width type="tie tip">0.5</line-width>
+      <line-width type="tuplet bracket">1</line-width>
+      <line-width type="wedge">1.2</line-width>
+      <note-size type="cue">70</note-size>
+      <note-size type="grace">70</note-size>
+      <note-size type="grace-cue">49</note-size>
+      </appearance>
+    <music-font font-family="Leland"/>
+    <word-font font-family="Edwin" font-size="10"/>
+    <lyric-font font-family="Edwin" font-size="10"/>
+    </defaults>
+  <part-list>
+    <score-part id="P1">
+      <part-name print-object="no"></part-name>
+      <score-instrument id="P1-I1">
+        <instrument-name></instrument-name>
+        </score-instrument>
+      <midi-device id="P1-I1" port="1"></midi-device>
+      <midi-instrument id="P1-I1">
+        <midi-channel>1</midi-channel>
+        <midi-program>25</midi-program>
+        <volume>78.7402</volume>
+        <pan>0</pan>
+        </midi-instrument>
+      </score-part>
+    </part-list>
+  <part id="P1">
+    <measure number="1" width="285.76">
+      <print>
+        <system-layout>
+          <system-margins>
+            <left-margin>50</left-margin>
+            <right-margin>0</right-margin>
+            </system-margins>
+          <top-system-distance>502.09</top-system-distance>
+          </system-layout>
+        </print>
+      <attributes>
+        <divisions>1</divisions>
+        <key>
+          <fifths>0</fifths>
+          </key>
+        <clef>
+          <sign>G</sign>
+          <line>2</line>
+          </clef>
+        </attributes>
+      <direction placement="above">
+        <direction-type>
+          <words relative-y="10" font-family="Arial Narrow">Narrow regular 1</words>
+          </direction-type>
+        </direction>
+      <note default-x="58.1" default-y="-45">
+        <pitch>
+          <step>D</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="23.88" relative-y="10" font-family="Arial Narrow">Narrow regular 2</words>
+          </direction-type>
+        </direction>
+      <note default-x="114.57" default-y="-40">
+        <pitch>
+          <step>E</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="47.76" relative-y="10" font-family="Arial Narrow">Narrow regular 3</words>
+          </direction-type>
+        </direction>
+      <note default-x="171.03" default-y="-35">
+        <pitch>
+          <step>F</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="71.64" relative-y="10" font-family="Arial Narrow">Narrow regular 4</words>
+          </direction-type>
+        </direction>
+      <note default-x="227.5" default-y="-30">
+        <pitch>
+          <step>G</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      </measure>
+    <measure number="2" width="240.16">
+      <direction placement="above">
+        <direction-type>
+          <words default-y="95.53" relative-y="10" font-family="Arial Narrow">Narrow regular 5</words>
+          </direction-type>
+        </direction>
+      <note default-x="12.5" default-y="-25">
+        <pitch>
+          <step>A</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="119.41" relative-y="10" font-family="Arial Narrow">Narrow regular 6</words>
+          </direction-type>
+        </direction>
+      <note default-x="68.97" default-y="-20">
+        <pitch>
+          <step>B</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>down</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="143.29" relative-y="10" font-family="Arial Narrow">Narrow regular 7</words>
+          </direction-type>
+        </direction>
+      <note default-x="125.43" default-y="-15">
+        <pitch>
+          <step>C</step>
+          <octave>5</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>down</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="167.17" relative-y="10" font-family="Arial Narrow">Narrow regular 8</words>
+          </direction-type>
+        </direction>
+      <note default-x="181.9" default-y="-50">
+        <pitch>
+          <step>C</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      </measure>
+    <measure number="3" width="240.16">
+      <direction placement="above">
+        <direction-type>
+          <words default-y="191.05" relative-y="10" font-family="Arial Narrow">Narrow regular 9</words>
+          </direction-type>
+        </direction>
+      <note default-x="12.5" default-y="-45">
+        <pitch>
+          <step>D</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="214.93" relative-y="10" font-family="Arial Narrow">Narrow regular 10</words>
+          </direction-type>
+        </direction>
+      <note default-x="68.97" default-y="-40">
+        <pitch>
+          <step>E</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="238.82" relative-y="10" font-family="Arial Narrow">Narrow regular 11</words>
+          </direction-type>
+        </direction>
+      <note default-x="125.43" default-y="-35">
+        <pitch>
+          <step>F</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="262.7" relative-y="10" font-family="Arial Narrow">Narrow regular 12</words>
+          </direction-type>
+        </direction>
+      <note default-x="181.9" default-y="-30">
+        <pitch>
+          <step>G</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      </measure>
+    <measure number="4" width="240.16">
+      <direction placement="above">
+        <direction-type>
+          <words default-y="286.58" relative-y="10" font-family="Arial Narrow">Narrow regular 13</words>
+          </direction-type>
+        </direction>
+      <note default-x="12.5" default-y="-25">
+        <pitch>
+          <step>A</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="310.46" relative-y="10" font-family="Arial Narrow">Narrow regular 14</words>
+          </direction-type>
+        </direction>
+      <note default-x="68.97" default-y="-20">
+        <pitch>
+          <step>B</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>down</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="334.34" relative-y="10" font-family="Arial Narrow">Narrow regular 15</words>
+          </direction-type>
+        </direction>
+      <note default-x="125.43" default-y="-15">
+        <pitch>
+          <step>C</step>
+          <octave>5</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>down</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="358.22" relative-y="10" font-family="Arial Narrow">Narrow regular 16</words>
+          </direction-type>
+        </direction>
+      <note default-x="181.9" default-y="-50">
+        <pitch>
+          <step>C</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      </measure>
+    <measure number="5" width="298.26">
+      <print new-system="yes">
+        <system-layout>
+          <system-margins>
+            <left-margin>0</left-margin>
+            <right-margin>0</right-margin>
+            </system-margins>
+          <system-distance>342.84</system-distance>
+          </system-layout>
+        </print>
+      <direction placement="above">
+        <direction-type>
+          <words relative-y="10" font-weight="bold" font-family="Arial Narrow">Narrow bold 1</words>
+          </direction-type>
+        </direction>
+      <note default-x="58.1" default-y="-45">
+        <pitch>
+          <step>D</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="19.79" relative-y="10" font-weight="bold" font-family="Arial Narrow">Narrow bold 2</words>
+          </direction-type>
+        </direction>
+      <note default-x="117.69" default-y="-40">
+        <pitch>
+          <step>E</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="39.71" relative-y="10" font-weight="bold" font-family="Arial Narrow">Narrow bold 3</words>
+          </direction-type>
+        </direction>
+      <note default-x="177.28" default-y="-35">
+        <pitch>
+          <step>F</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="59.5" relative-y="10" font-weight="bold" font-family="Arial Narrow">Narrow bold 4</words>
+          </direction-type>
+        </direction>
+      <note default-x="236.87" default-y="-30">
+        <pitch>
+          <step>G</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      </measure>
+    <measure number="6" width="252.66">
+      <direction placement="above">
+        <direction-type>
+          <words default-y="79.41" relative-y="10" font-weight="bold" font-family="Arial Narrow">Narrow bold 5</words>
+          </direction-type>
+        </direction>
+      <note default-x="12.5" default-y="-25">
+        <pitch>
+          <step>A</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="99.32" relative-y="10" font-weight="bold" font-family="Arial Narrow">Narrow bold 6</words>
+          </direction-type>
+        </direction>
+      <note default-x="72.09" default-y="-20">
+        <pitch>
+          <step>B</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>down</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="119.12" relative-y="10" font-weight="bold" font-family="Arial Narrow">Narrow bold 7</words>
+          </direction-type>
+        </direction>
+      <note default-x="131.68" default-y="-15">
+        <pitch>
+          <step>C</step>
+          <octave>5</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>down</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="139.03" relative-y="10" font-weight="bold" font-family="Arial Narrow">Narrow bold 8</words>
+          </direction-type>
+        </direction>
+      <note default-x="191.27" default-y="-50">
+        <pitch>
+          <step>C</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      </measure>
+    <measure number="7" width="252.66">
+      <direction placement="above">
+        <direction-type>
+          <words default-y="158.94" relative-y="10" font-weight="bold" font-family="Arial Narrow">Narrow bold 9</words>
+          </direction-type>
+        </direction>
+      <note default-x="12.5" default-y="-45">
+        <pitch>
+          <step>D</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="178.86" relative-y="10" font-weight="bold" font-family="Arial Narrow">Narrow bold 10</words>
+          </direction-type>
+        </direction>
+      <note default-x="72.09" default-y="-40">
+        <pitch>
+          <step>E</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="198.65" relative-y="10" font-weight="bold" font-family="Arial Narrow">Narrow bold 11</words>
+          </direction-type>
+        </direction>
+      <note default-x="131.68" default-y="-35">
+        <pitch>
+          <step>F</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="218.44" relative-y="10" font-weight="bold" font-family="Arial Narrow">Narrow bold 12</words>
+          </direction-type>
+        </direction>
+      <note default-x="191.27" default-y="-30">
+        <pitch>
+          <step>G</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      </measure>
+    <measure number="8" width="252.66">
+      <direction placement="above">
+        <direction-type>
+          <words default-y="238.35" relative-y="10" font-weight="bold" font-family="Arial Narrow">Narrow bold 13</words>
+          </direction-type>
+        </direction>
+      <note default-x="12.5" default-y="-25">
+        <pitch>
+          <step>A</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="258.15" relative-y="10" font-weight="bold" font-family="Arial Narrow">Narrow bold 14</words>
+          </direction-type>
+        </direction>
+      <note default-x="72.09" default-y="-20">
+        <pitch>
+          <step>B</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>down</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="278.06" relative-y="10" font-weight="bold" font-family="Arial Narrow">Narrow bold 15</words>
+          </direction-type>
+        </direction>
+      <note default-x="131.68" default-y="-15">
+        <pitch>
+          <step>C</step>
+          <octave>5</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>down</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="297.97" relative-y="10" font-weight="bold" font-family="Arial Narrow">Narrow bold 16</words>
+          </direction-type>
+        </direction>
+      <note default-x="191.27" default-y="-50">
+        <pitch>
+          <step>C</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      </measure>
+    <measure number="9" width="298.26">
+      <print new-system="yes">
+        <system-layout>
+          <system-margins>
+            <left-margin>0</left-margin>
+            <right-margin>0</right-margin>
+            </system-margins>
+          <system-distance>342.84</system-distance>
+          </system-layout>
+        </print>
+      <direction placement="above">
+        <direction-type>
+          <words relative-y="10" font-style="italic" font-family="Arial Narrow">Narrow italic 1</words>
+          </direction-type>
+        </direction>
+      <note default-x="58.1" default-y="-45">
+        <pitch>
+          <step>D</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="19.79" relative-y="10" font-style="italic" font-family="Arial Narrow">Narrow italic 2</words>
+          </direction-type>
+        </direction>
+      <note default-x="117.69" default-y="-40">
+        <pitch>
+          <step>E</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="39.71" relative-y="10" font-style="italic" font-family="Arial Narrow">Narrow italic 3</words>
+          </direction-type>
+        </direction>
+      <note default-x="177.28" default-y="-35">
+        <pitch>
+          <step>F</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="59.5" relative-y="10" font-style="italic" font-family="Arial Narrow">Narrow italic 4</words>
+          </direction-type>
+        </direction>
+      <note default-x="236.87" default-y="-30">
+        <pitch>
+          <step>G</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      </measure>
+    <measure number="10" width="252.66">
+      <direction placement="above">
+        <direction-type>
+          <words default-y="79.41" relative-y="10" font-style="italic" font-family="Arial Narrow">Narrow italic 5</words>
+          </direction-type>
+        </direction>
+      <note default-x="12.5" default-y="-25">
+        <pitch>
+          <step>A</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="99.32" relative-y="10" font-style="italic" font-family="Arial Narrow">Narrow italic 6</words>
+          </direction-type>
+        </direction>
+      <note default-x="72.09" default-y="-20">
+        <pitch>
+          <step>B</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>down</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="119.12" relative-y="10" font-style="italic" font-family="Arial Narrow">Narrow italic 7</words>
+          </direction-type>
+        </direction>
+      <note default-x="131.68" default-y="-15">
+        <pitch>
+          <step>C</step>
+          <octave>5</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>down</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="139.03" relative-y="10" font-style="italic" font-family="Arial Narrow">Narrow italic 8</words>
+          </direction-type>
+        </direction>
+      <note default-x="191.27" default-y="-50">
+        <pitch>
+          <step>C</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      </measure>
+    <measure number="11" width="252.66">
+      <direction placement="above">
+        <direction-type>
+          <words default-y="158.94" relative-y="10" font-style="italic" font-family="Arial Narrow">Narrow italic 9</words>
+          </direction-type>
+        </direction>
+      <note default-x="12.5" default-y="-45">
+        <pitch>
+          <step>D</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="178.86" relative-y="10" font-style="italic" font-family="Arial Narrow">Narrow italic 10</words>
+          </direction-type>
+        </direction>
+      <note default-x="72.09" default-y="-40">
+        <pitch>
+          <step>E</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="198.65" relative-y="10" font-style="italic" font-family="Arial Narrow">Narrow italic 11</words>
+          </direction-type>
+        </direction>
+      <note default-x="131.68" default-y="-35">
+        <pitch>
+          <step>F</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="218.44" relative-y="10" font-style="italic" font-family="Arial Narrow">Narrow italic 12</words>
+          </direction-type>
+        </direction>
+      <note default-x="191.27" default-y="-30">
+        <pitch>
+          <step>G</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      </measure>
+    <measure number="12" width="252.66">
+      <direction placement="above">
+        <direction-type>
+          <words default-y="238.35" relative-y="10" font-style="italic" font-family="Arial Narrow">Narrow italic 13</words>
+          </direction-type>
+        </direction>
+      <note default-x="12.5" default-y="-25">
+        <pitch>
+          <step>A</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="258.15" relative-y="10" font-style="italic" font-family="Arial Narrow">Narrow italic 14</words>
+          </direction-type>
+        </direction>
+      <note default-x="72.09" default-y="-20">
+        <pitch>
+          <step>B</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>down</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="278.06" relative-y="10" font-style="italic" font-family="Arial Narrow">Narrow italic 15</words>
+          </direction-type>
+        </direction>
+      <note default-x="131.68" default-y="-15">
+        <pitch>
+          <step>C</step>
+          <octave>5</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>down</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="297.97" relative-y="10" font-style="italic" font-family="Arial Narrow">Narrow italic 16</words>
+          </direction-type>
+        </direction>
+      <note default-x="191.27" default-y="-50">
+        <pitch>
+          <step>C</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      </measure>
+    <measure number="13" width="295.96">
+      <print new-page="yes" page-number="2">
+        <system-layout>
+          <system-margins>
+            <left-margin>0</left-margin>
+            <right-margin>0</right-margin>
+            </system-margins>
+          <top-system-distance>348.28</top-system-distance>
+          </system-layout>
+        </print>
+      <direction placement="above">
+        <direction-type>
+          <words relative-y="10" font-weight="bold" font-style="italic" font-family="Arial Narrow">Narrow bold italic 1</words>
+          </direction-type>
+        </direction>
+      <note default-x="58.1" default-y="-45">
+        <pitch>
+          <step>D</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="19.79" relative-y="10" font-weight="bold" font-style="italic" font-family="Arial Narrow">Narrow bold italic 2</words>
+          </direction-type>
+        </direction>
+      <note default-x="117.12" default-y="-40">
+        <pitch>
+          <step>E</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="39.71" relative-y="10" font-weight="bold" font-style="italic" font-family="Arial Narrow">Narrow bold italic 3</words>
+          </direction-type>
+        </direction>
+      <note default-x="176.13" default-y="-35">
+        <pitch>
+          <step>F</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="59.5" relative-y="10" font-weight="bold" font-style="italic" font-family="Arial Narrow">Narrow bold italic 4</words>
+          </direction-type>
+        </direction>
+      <note default-x="235.15" default-y="-30">
+        <pitch>
+          <step>G</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      </measure>
+    <measure number="14" width="250.36">
+      <direction placement="above">
+        <direction-type>
+          <words default-y="79.41" relative-y="10" font-weight="bold" font-style="italic" font-family="Arial Narrow">Narrow bold italic 5</words>
+          </direction-type>
+        </direction>
+      <note default-x="12.5" default-y="-25">
+        <pitch>
+          <step>A</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="99.32" relative-y="10" font-weight="bold" font-style="italic" font-family="Arial Narrow">Narrow bold italic 6</words>
+          </direction-type>
+        </direction>
+      <note default-x="71.52" default-y="-20">
+        <pitch>
+          <step>B</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>down</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="119.12" relative-y="10" font-weight="bold" font-style="italic" font-family="Arial Narrow">Narrow bold italic 7</words>
+          </direction-type>
+        </direction>
+      <note default-x="130.53" default-y="-15">
+        <pitch>
+          <step>C</step>
+          <octave>5</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>down</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="139.03" relative-y="10" font-weight="bold" font-style="italic" font-family="Arial Narrow">Narrow bold italic 8</words>
+          </direction-type>
+        </direction>
+      <note default-x="189.55" default-y="-50">
+        <pitch>
+          <step>C</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      </measure>
+    <measure number="15" width="250.36">
+      <direction placement="above">
+        <direction-type>
+          <words default-y="158.94" relative-y="10" font-weight="bold" font-style="italic" font-family="Arial Narrow">Narrow bold italic 9</words>
+          </direction-type>
+        </direction>
+      <note default-x="12.5" default-y="-45">
+        <pitch>
+          <step>D</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="178.86" relative-y="10" font-weight="bold" font-style="italic" font-family="Arial Narrow">Narrow bold italic 10</words>
+          </direction-type>
+        </direction>
+      <note default-x="71.52" default-y="-40">
+        <pitch>
+          <step>E</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="198.65" relative-y="10" font-weight="bold" font-style="italic" font-family="Arial Narrow">Narrow bold italic 11</words>
+          </direction-type>
+        </direction>
+      <note default-x="130.53" default-y="-35">
+        <pitch>
+          <step>F</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="218.44" relative-y="10" font-weight="bold" font-style="italic" font-family="Arial Narrow">Narrow bold italic 12</words>
+          </direction-type>
+        </direction>
+      <note default-x="189.55" default-y="-30">
+        <pitch>
+          <step>G</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      </measure>
+    <measure number="16" width="259.56">
+      <direction placement="above">
+        <direction-type>
+          <words default-y="238.35" relative-y="10" font-weight="bold" font-style="italic" font-family="Arial Narrow">Narrow bold italic 13</words>
+          </direction-type>
+        </direction>
+      <note default-x="12.5" default-y="-25">
+        <pitch>
+          <step>A</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="258.15" relative-y="10" font-weight="bold" font-style="italic" font-family="Arial Narrow">Narrow bold italic 14</words>
+          </direction-type>
+        </direction>
+      <note default-x="71.52" default-y="-20">
+        <pitch>
+          <step>B</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>down</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="278.06" relative-y="10" font-weight="bold" font-style="italic" font-family="Arial Narrow">Narrow bold italic 15</words>
+          </direction-type>
+        </direction>
+      <note default-x="130.53" default-y="-15">
+        <pitch>
+          <step>C</step>
+          <octave>5</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>down</stem>
+        </note>
+      <direction placement="above">
+        <direction-type>
+          <words default-y="297.97" relative-y="10" font-weight="bold" font-style="italic" font-family="Arial Narrow">Narrow bold italic 16</words>
+          </direction-type>
+        </direction>
+      <note default-x="189.55" default-y="-50">
+        <pitch>
+          <step>C</step>
+          <octave>4</octave>
+          </pitch>
+        <duration>1</duration>
+        <voice>1</voice>
+        <type>quarter</type>
+        <stem>up</stem>
+        </note>
+      <barline location="right">
+        <bar-style>light-heavy</bar-style>
+        </barline>
+      </measure>
+    </part>
+  </score-partwise>

@@ -48,7 +48,7 @@ for (const name of readdirSync(codecs).filter((file) => file.endsWith('.bin'))) 
   files += 1;
   bytes += readFileSync(join(codecs, name)).length;
 }
-// The free fonts the engine uses for Windows fonts (items L2j and L2k; tools/leve/setup.sh downloads them), each
+// The free fonts the engine uses for Windows fonts (items L2j, L2k and L2l; tools/leve/setup.sh downloads them), each
 // folder as it is, into fonts/<folder>: the font files and their licences (the page never downloads a licence).
 for (const dir of textFonts) {
   const to = join(out, 'fonts', basename(dir));

@@ -353,9 +353,12 @@ static void initFonts()
     //! Selawik, Microsoft's free font with Segoe UI's widths and line spacing. Selawik has no italic: the italic
     //! is imitated, as Qt does for a family without one. Checked against the desktop app with
     //! tests/fixtures/open-formats/edge-windows-fonts.capx.
+    //! Item L2l: Arial Narrow with Liberation Sans Narrow (1.07, GPL-2 with a font exception; the user's decision),
+    //! checked with tests/fixtures/open-formats/edge-arial-narrow.capx.
     const char* const styles[] = { "Regular", "Italic", "Bold", "BoldItalic" };
     const std::pair<const char16_t*, std::string> families[] = {
         { u"Arial", "liberation/LiberationSans-" },
+        { u"Arial Narrow", "liberation-narrow/LiberationSansNarrow-" },
         { u"Times New Roman", "liberation/LiberationSerif-" },
         { u"Courier New", "liberation/LiberationMono-" },
         { u"Calibri", "crosextra/Carlito-" },

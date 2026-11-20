@@ -27,6 +27,8 @@ const CAP_ERROR_PAGES = 1;
 const CAP_FONTS = 'tests/fixtures/open-formats/edge-fonts.capx';
 // Texts in Segoe UI, Segoe UI Light, Courier New, Calibri and Cambria (item L2k).
 const CAP_WINDOWS_FONTS = 'tests/fixtures/open-formats/edge-windows-fonts.capx';
+// Texts in Arial Narrow, regular, bold, italic and bold italic (item L2l).
+const CAP_ARIAL_NARROW = 'tests/fixtures/open-formats/edge-arial-narrow.capx';
 const OVE = 'tests/fixtures/open-formats/cond-bar-number.ove';
 const OVE_PAGES = 1;
 // MuseScore's own MNX test file (item L4c), and one with a property the MNX schema does not have (item 2e3d)
@@ -349,6 +351,29 @@ test.describe('light version', () => {
     // Registered under the names the score asks for, for the texts of the page drawn (Cambria's are further on)
     const families = await page.evaluate(() => [...document.fonts].map((f) => f.family.replace(/"/g, '')));
     for (const family of ['Segoe UI', 'Segoe UI Light', 'Courier New', 'Calibri']) expect(families).toContain(family);
+  });
+
+  test('measures and draws Arial Narrow with Liberation Sans Narrow, downloaded only for the styles used', async ({ page }) => {
+    await withFileInput(page);
+    await start(page);
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Abrir outra…' }).click();
+    await (await chooser).setFiles(CAP_ARIAL_NARROW);
+    await expect(page.getByRole('img', { name: /^Página 1 de/ })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    // Item L2l: the four styles of Liberation Sans Narrow, and none of the other free fonts
+    const fonts = (await engineStats(page)).resources
+      .map((r) => r.name.replace(/\?.*$/, ''))
+      .filter((name) => /\/res\/fonts\/(selawik|crosextra|liberation|liberation-narrow)\//.test(name))
+      .map((name) => name.replace(/^.*\/res\/fonts\//, ''))
+      .sort();
+    expect(fonts).toEqual([
+      'liberation-narrow/LiberationSansNarrow-Bold.ttf',
+      'liberation-narrow/LiberationSansNarrow-BoldItalic.ttf',
+      'liberation-narrow/LiberationSansNarrow-Italic.ttf',
+      'liberation-narrow/LiberationSansNarrow-Regular.ttf',
+    ]);
+    const families = await page.evaluate(() => [...document.fonts].map((f) => f.family.replace(/"/g, '')));
+    expect(families).toContain('Arial Narrow');
   });
 
   test('says "Import failed" for a Capella file with an error, and opens what was read, as the desktop app', async ({ page }) => {

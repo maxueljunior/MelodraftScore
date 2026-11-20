@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -1028,3 +1028,16 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - `check-imports.mjs --roundtrip` deixa de fora o nome "Part <id>" de uma parte sem nome: a exportação dá à parte um EID novo como id, aleatório fora do modo de teste do MuseScore, que os conta.
 - Um teste da página esperava a mensagem "ainda não abre arquivos MNX": agora usa um `.txt`. O limite de tinta do teste novo é 0,001 (um sistema de poucos compassos, 0,0023).
 - O build (no Docker, como no L4i, `JOBS=1`, com o vigia de memória) foi o do commit "unfinished"; os arquivos do motor não mudaram depois dele, conferido pelas datas, e não foi recompilado.
+
+## L2l. Arial Narrow com a Liberation Sans Narrow (2026-11-20)
+
+**Pronto.** O motor mede e a página desenha a Arial Narrow com a Liberation Sans Narrow (a 1.07, a última que a tem; GPL-2 com exceção de fonte, decisão do usuário), registrada com o nome do Windows e baixada só no estilo que um texto pede. `setup.sh` baixa o `fonts-liberation` 1.07.4 do jammy (conferido pelo hash da lista de pacotes) e põe os 4 arquivos numa pasta própria, `res/fonts/liberation-narrow`, com a licença do pacote (`copyright`) e o texto da GPL-2 (`GPL-2.txt`, a cópia da FreeType no código do MuseScore); `main.cpp` registra a família. Arquivo de teste novo: `tests/fixtures/open-formats/edge-arial-narrow.capx` (4 sistemas, cada um com 16 textos num estilo da Arial Narrow, como o do L2k), com a referência do app em `tests/fixtures/capella-import/`.
+
+**Comparado.** Com o app real 4.7.6 (`import-real.ps1`; o `MuseScore4.ini` voltou com o mesmo hash), a maior diferença na altura dos 16 textos (décimos), antes (Edwin) e agora: regular 3,61 para **0**; negrito, itálico e negrito itálico 6,14/6,14/6,50 para **0,72**; no arquivo inteiro, até 0,85 (a distância entre sistemas). Com a própria Arial Narrow do Windows no lugar dos arquivos (só numa cópia de teste, não distribuída, e devolvidos depois), o arquivo sai igual ao do app, linha a linha. `compare-musicxml.mjs --capella`: os mesmos 27 iguais, agora de 32. `compare-engines.mjs` (no Docker) contra o motor do L4c: 2435 arquivos, 10 diferem: o arquivo novo e 9 de letra, que não pedem a Arial Narrow (a ordem das linhas, como no L2k e no L4c; não abertos sozinhos de novo). `npm test` (869) e `npm run test:leve` (47; um novo: `edge-arial-narrow.capx` baixa só os 4 arquivos da Liberation Sans Narrow, e a página registra a "Arial Narrow").
+
+**Medido.** Motor com Brotli: +335 bytes. Cada arquivo da Liberation Sans Narrow, com Brotli, 55 a 64 KB (110 a 132 KB sem), baixado só quando um texto pede a Arial Narrow naquele estilo. Com `triumph` (nenhum texto em Arial Narrow, e nenhum arquivo dela baixado): 5,48 MB baixados, 165 MB logo depois de abrir e 147 MB depois da coleta, como no L4c. `edge-arial-narrow.capx`: 3,93 MB, com os 4 arquivos (0,24 MB).
+
+**Decisões.**
+- Uma pasta à parte (`liberation-narrow`), e não junto da Liberation 2 do L2j: a licença é outra (a da 2 é a SIL OFL), e cada pasta leva a sua.
+- O texto da GPL-2 vai junto porque o `copyright` do pacote só aponta para `/usr/share/common-licenses/GPL-2`, que não vem no pacote; a cópia da FreeType no código do MuseScore 4.7.6 já é baixada pelo `setup.sh` e não muda.
+- Build no Docker como no L4c (`--memory 3g --memory-swap 6g`, `JOBS=2`, a cópia LF por `git archive` com os arquivos do item, o vigia de memória em 350 e 1500 MB, num contêiner `leve-build`, que não parou nada); o `split-engine.mjs` rodou à parte com o Node 22 do volume. Os parâmetros de `import-real.ps1` são `-Out` e `-Files` (com `-File` e posições, o primeiro vai para `-Charset`).

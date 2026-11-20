@@ -4473,3 +4473,11 @@ The engine opens `.mnx` and `.json` with MuseScore's reader and importer, schema
 **Engines [run].** `compare-engines.mjs` against the L4i engine: 2434 files, 2332 the same; 76 MNX files only the new engine opens, 18 refused by both now carry the importer's text in the error, 8 lyric files differ only in the order of the same lines (also between two openings in one engine).
 
 **Sizes [run].** Engine 1,981,839 to 2,002,732 bytes with Brotli (the exceptions alone: 2 KB; the rest is the MNX part's static data left in the engine). `mnx` part 58.7 to 167 KB. `triumph`: 5.48 MB downloaded, 167 to 170 MB after opening, 147 to 151 MB after garbage collection.
+
+### Arial Narrow (2026-11-20, item L2l)
+
+The engine measures, and the page draws, Arial Narrow with Liberation Sans Narrow 1.07 (jammy's `fonts-liberation` 1.07.4, the last release with it; GPL-2 with a font exception, the user's decision), registered under the Windows name, in `res/fonts/liberation-narrow` with the package's licence and the GPL-2 text, downloaded only per style a text asks for.
+
+**Against the desktop [run].** New fixture `tests/fixtures/open-formats/edge-arial-narrow.capx`: 4 systems, each with 16 texts in one style of Arial Narrow that push each other up (as `edge-windows-fonts.capx`); the desktop's export is the reference (`tests/fixtures/capella-import/`). Largest difference of the 16 `default-y` per style, in tenths, Edwin before and now: regular 3.61 to 0; bold, italic, bold italic 6.14 / 6.14 / 6.50 to 0.72; the whole file within 0.85 (a system distance). With the Windows Arial Narrow swapped into a local test copy of the data folder (not distributed, put back after), the file is equal to the desktop's line for line. `compare-musicxml.mjs --capella`: the same 27 equal, now of 32. `compare-engines.mjs` against the L4c engine: 2435 files, 10 differ: the new fixture and 9 lyric files that ask for no Arial Narrow (the usual line order).
+
+**Sizes [run].** Engine +335 bytes with Brotli. Each Liberation Sans Narrow file 55 to 64 KB with Brotli. `triumph`: 5.48 MB downloaded, 165 MB after opening, 147 MB after garbage collection, none of the new files. `edge-arial-narrow.capx`: 3.93 MB.

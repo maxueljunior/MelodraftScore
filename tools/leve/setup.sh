@@ -94,6 +94,14 @@ if [ ! -f "$L/deps/liberation/LiberationMono-BoldItalic.ttf" ]; then
   deb_fonts main/f/fonts-liberation/fonts-liberation_2.1.5-3_all.deb \
     065c2ab1abc9108b17d401016dc594b79750904390f095845c93bb06e1153acc liberation 'LiberationSans-* LiberationSerif-* LiberationMono-*' liberation
 fi
+# Liberation Sans Narrow, for Arial Narrow (item L2l, the user's decision of 2026-11-20): only in the 1.07 fonts
+# (jammy's fonts-liberation, checked by the hash in its package list), under the GPL-2 with a font exception, in a
+# folder of its own with that licence and the GPL-2's text (FreeType's copy, in MuseScore's source).
+if [ ! -f "$L/deps/liberation-narrow/GPL-2.txt" ]; then
+  deb_fonts main/f/fonts-liberation/fonts-liberation_1.07.4-11_all.deb \
+    d359cba9c3ac8a40fb57773881e20827845e9fab1b2d6fd25cde4b7bade7d57f liberation 'LiberationSansNarrow-*' liberation-narrow
+  cp "$L/ms/src/framework/draw/thirdparty/freetype/freetype-2.14.1/docs/GPLv2.TXT" "$L/deps/liberation-narrow/GPL-2.txt"
+fi
 if [ ! -f "$L/deps/crosextra/Caladea-BoldItalic.ttf" ]; then
   deb_fonts universe/f/fonts-crosextra-carlito/fonts-crosextra-carlito_20230309-2_all.deb \
     c238087a909a4f1d1c5c1a5e1ed42ab9cb522f09ea2715e8deab6ee2751b9a01 crosextra 'Carlito-*.ttf' crosextra carlito
@@ -111,7 +119,7 @@ if [ ! -f "$L/deps/selawik/selawkl.ttf" ]; then
 fi
 
 # 5. The engine's data folder: fonts, styles, instruments, the codec tables of the Overture import (items L4b4, L4m).
-{ [ -f "$L/res/fonts/liberation/LiberationMono-BoldItalic.ttf" ] && [ -f "$L/res/fonts/crosextra/Caladea-BoldItalic.ttf" ] && [ -f "$L/res/fonts/selawik/selawkl.ttf" ] && [ -d "$L/res/mpe" ] && cmp -s "$ROOT/tools/leve/engine/codecs/big5.bin" "$L/res/codecs/big5.bin" && cmp -s "$ROOT/tools/leve/engine/codecs/simple.bin" "$L/res/codecs/simple.bin"; } || node "$ROOT/tools/leve/make-res.mjs" "$L/ms" "$L/res" "$L/deps/liberation" "$L/deps/crosextra" "$L/deps/selawik"
+{ [ -f "$L/res/fonts/liberation/LiberationMono-BoldItalic.ttf" ] && [ -f "$L/res/fonts/crosextra/Caladea-BoldItalic.ttf" ] && [ -f "$L/res/fonts/selawik/selawkl.ttf" ] && [ -f "$L/res/fonts/liberation-narrow/GPL-2.txt" ] && [ -d "$L/res/mpe" ] && cmp -s "$ROOT/tools/leve/engine/codecs/big5.bin" "$L/res/codecs/big5.bin" && cmp -s "$ROOT/tools/leve/engine/codecs/simple.bin" "$L/res/codecs/simple.bin"; } || node "$ROOT/tools/leve/make-res.mjs" "$L/ms" "$L/res" "$L/deps/liberation" "$L/deps/crosextra" "$L/deps/selawik" "$L/deps/liberation-narrow"
 
 [ "${1:-}" = "nobuild" ] && exit 0
 
