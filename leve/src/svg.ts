@@ -17,6 +17,8 @@ import {
   capOf,
   cssWeight,
   fontSizeOf,
+  imageBytes,
+  imageType,
   qtGlyphPlaces,
   HIDDEN_BY_QT,
   joinOf,
@@ -155,6 +157,16 @@ export function svgElements(page: DrawPage, options: SvgOptions): string {
       const x = x0 * UNIT + dx;
       const y = y0 * UNIT + dy;
       out.push(options.text === 'text' ? textElement(state, item.text, x, y, transform) : glyphPath(state, item.text, x, y, transform, cls, options));
+    }
+    // An image (item L4g), as SvgPaintEngine::writeImage writes it: the file's own bytes (the desktop keeps a PNG's
+    // or a JPEG's when smaller than its PNG copy, and writes any other as a PNG; here every file stays its own).
+    for (const item of d.pixmaps ?? []) {
+      if (!item.data || !item.point) continue;
+      const [w, h] = item.pmSize;
+      out.push(
+        `<image${cls}${transform} x="${n(item.point[0] * UNIT + dx)}" y="${n(item.point[1] * UNIT + dy)}" width="${n(w)}" height="${n(h)}"` +
+          ` preserveAspectRatio="none" xlink:href="data:${imageType(imageBytes(item.data.slice(0, 16)))};base64,${item.data}"/>`,
+      );
     }
   };
   // The engine's own objects (the target, the page) are not elements: what they hold gets no class, or the class

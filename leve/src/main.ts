@@ -5,7 +5,7 @@
 // rewind, the cursor, the speed, the loop, the metronome and the playback settings). What the engine cannot do yet (edit, the other export formats) is shown in
 // place, switched off.
 import './style.css';
-import type { DrawPage } from './draw';
+import { loadImages, type DrawPage } from './draw';
 import { EngineClient, engineCancelled, engineReadError, engineRestarted } from './engineClient';
 import { addFont } from './fonts';
 import { ACTIONS, UNDO_TITLES } from './actionData';
@@ -153,7 +153,7 @@ function fontsReady(list: PageFont[]): Promise<unknown> {
 /** A page of the notation shown, or of the notation File > Export writes (`notation`: -1 the score itself, item L7b). */
 async function loadPage(index: number, notation?: number): Promise<DrawPage> {
   const { page, fonts: used } = await engine.request('page', { index, notation });
-  await fontsReady(used);
+  await Promise.all([fontsReady(used), loadImages(page)]);
   return page;
 }
 

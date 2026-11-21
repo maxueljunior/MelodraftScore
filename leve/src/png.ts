@@ -7,7 +7,7 @@
 // is drawn in tiles and written row by row, compressed by the browser's own zlib as it goes.
 //
 // Also imported by the Node tools in tools/leve/ (in Chromium, as draw.ts): only erasable TypeScript here.
-import { drawPage, type DrawPage } from './draw.ts';
+import { drawPage, loadImages, type DrawPage } from './draw.ts';
 
 export interface PngOptions {
   dpi: number;
@@ -62,6 +62,7 @@ const newCanvas = (w: number, h: number): Canvas2D => {
 
 /** One page as a PNG file. */
 export async function writePng(page: DrawPage, options: PngOptions): Promise<Uint8Array> {
+  await loadImages(page);
   const [width, height] = pngSize(page, options.dpi);
   const scale = options.dpi / 360;
   const tileWidth = Math.min(width, TILE_SIDE);

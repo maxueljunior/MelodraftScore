@@ -107,6 +107,7 @@
 #include "leveaudiosettings.h"
 #include "leveconfiguration.h"
 #include "leveengravingfonts.h"
+#include "leveimages.h"
 #include "levefontprovider.h"
 #include "leveimportconfiguration.h"
 #include "leveplayback.h"
@@ -767,6 +768,9 @@ int leve_init()
     s_fontProvider = std::make_shared<leve::LeveFontProvider>();
     ioc->registerExport<IFontsDatabase>(MODULE, new FontsDatabase());
     ioc->registerExport<IFontProvider>(MODULE, s_fontProvider);
+    //! Item L4g: a score's images (ImageStore names them by their MD4, Image draws them; leveimages.h)
+    ioc->registerExport<ICryptographicHash>(MODULE, new leve::LeveCryptographicHash());
+    ioc->registerExport<IImageProvider>(MODULE, new leve::LeveImageProvider());
 
     s_configuration = std::make_shared<leve::LeveConfiguration>();
     //! Item L2m: its fallback font gives the symbol codes from a table, without opening Bravura (leveengravingfonts.h)

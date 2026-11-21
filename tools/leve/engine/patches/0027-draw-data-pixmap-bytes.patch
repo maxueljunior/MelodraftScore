@@ -1,0 +1,43 @@
+Light version: the draw commands carry the bytes of each image (item L4g), in base64, so the page can draw it.
+The engine's Pixmap keeps the image file's own bytes (tools/leve/engine/leveimages.cpp); without them the commands
+only said the image's size.
+
+diff --git a/src/framework/draw/utils/drawdatajson.cpp b/src/framework/draw/utils/drawdatajson.cpp
+--- a/src/framework/draw/utils/drawdatajson.cpp
++++ b/src/framework/draw/utils/drawdatajson.cpp
+@@ -348,6 +348,24 @@
+     text.text = obj["text"].toString();
+ }
+ 
++//! Light version (L4g): base64, for an image's bytes in the draw commands.
++static std::string toBase64(const ByteArray& data)
++{
++    static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
++    const uint8_t* p = data.constData();
++    const size_t n = data.size();
++    std::string out;
++    out.reserve((n + 2) / 3 * 4);
++    for (size_t i = 0; i < n; i += 3) {
++        const uint32_t v = (uint32_t(p[i]) << 16) | (i + 1 < n ? uint32_t(p[i + 1]) << 8 : 0) | (i + 2 < n ? p[i + 2] : 0);
++        out += alphabet[(v >> 18) & 63];
++        out += alphabet[(v >> 12) & 63];
++        out += i + 1 < n ? alphabet[(v >> 6) & 63] : '=';
++        out += i + 2 < n ? alphabet[v & 63] : '=';
++    }
++    return out;
++}
++
+ static JsonObject toObj(const DrawPixmap& pm)
+ {
+     JsonObject o;
+@@ -358,6 +376,10 @@
+         o["offset"] = toArr(pm.offset);
+     }
+     o["pmSize"] = toArr(pm.pm.size());
++    //! Light version (L4g): the image's own bytes, so the page can draw it.
++    if (!pm.pm.isNull()) {
++        o["data"] = toBase64(pm.pm.data());
++    }
+     return o;
+ }
+ 

@@ -172,15 +172,15 @@ function writes(leve, format, option, option2) {
   return leve.call('leve_export', 'number', ['string', 'string', 'number', 'number'], [path, format, option, option2]) === 1 && leve.engine.FS.stat(path).size > 0;
 }
 
-/** The scores of the first screen's work: MuseScore files of all kinds and ages (1132), but for one that stops the
- *  engine (an image: item L4g). */
+/** The scores of the first screen's work: MuseScore files of all kinds and ages (1133; one with
+ *  an image since item L4g). */
 export function firstScreenScores() {
   const found = [];
   const walk = (dir) => {
     for (const name of readdirSync(dir).sort()) {
       const path = join(dir, name);
       if (statSync(path).isDirectory()) walk(path);
-      else if (/\.(mscz|mscx|mscs)$/.test(name) && !path.endsWith('/demos/Reunion.mscz')) found.push(path);
+      else if (/\.(mscz|mscx|mscs)$/.test(name)) found.push(path);
     }
   };
   walk(join(root, 'tests/fixtures'));

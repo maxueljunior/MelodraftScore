@@ -62,6 +62,17 @@ export interface DrawData {
   paths?: { mode: number; pen: DrawPen; brush: DrawBrush; path: { fillRule: number; elements: PathElement[] } }[];
   polygons?: { mode: number; polygon: [number, number][] }[];
   texts?: { text: string; point?: [number, number]; rect?: [number, number, number, number] }[];
+  pixmaps?: DrawPixmap[];
+}
+/** An image (item L4g): `pmSize` pixels from `point`, in the state's transform; `data` is the image file's own bytes
+ *  in base64 (PNG, JPEG, GIF, BMP or WebP), none for a file the engine could not read. ("rect" and "offset" are a
+ *  tiled pixmap's, which the engraving never draws.) */
+export interface DrawPixmap {
+  point?: [number, number];
+  rect?: [number, number, number, number];
+  offset?: [number, number];
+  pmSize: [number, number];
+  data?: string;
 }
 export interface DrawItem {
   a_name?: string;
@@ -182,7 +193,65 @@ function fontOf(font: DrawFont): string {
   return `${style}${cssWeight(font)} ${fontSizeOf(font)}px "${font.family}"`;
 }
 
-function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState>, base: DOMMatrix): void {
+// --- Images (item L4g)
+
+/** An image's file, from its base64 in the draw commands. */
+export function imageBytes(data: string): Uint8Array {
+  const text = atob(data);
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i += 1) bytes[i] = text.charCodeAt(i);
+  return bytes;
+}
+
+/** An image file's type, by its first bytes (the engine only gives the five a browser draws). */
+export function imageType(bytes: Uint8Array): string {
+  if (bytes[0] === 0x89 && bytes[1] === 0x50) return 'image/png';
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg';
+  if (bytes[0] === 0x47 && bytes[1] === 0x49) return 'image/gif';
+  if (bytes[0] === 0x42 && bytes[1] === 0x4d) return 'image/bmp';
+  return 'image/webp';
+}
+
+/** The images a page draws (each file once), as their base64. */
+export function imagesOf(page: DrawPage): string[] {
+  const found = new Set<string>();
+  const walk = (item: DrawItem) => {
+    for (const d of item.datas ?? []) for (const p of d.pixmaps ?? []) if (p.data) found.add(p.data);
+    for (const child of item.children ?? []) walk(child);
+  };
+  walk(page.item);
+  return [...found];
+}
+
+/** Each page's images, decoded by loadImages before the page is drawn (decoding is asynchronous, drawing is not). */
+const decodedImages = new WeakMap<DrawPage, Map<string, ImageBitmap>>();
+/** The last images decoded, so the pages that show the same image decode it once. */
+const recentImages = new Map<string, Promise<ImageBitmap | null>>();
+const RECENT_IMAGES = 16;
+
+/** Decodes the page's images, for drawPage. A file the browser can't decode is left out, as Qt draws nothing for one. */
+export async function loadImages(page: DrawPage): Promise<void> {
+  if (decodedImages.has(page)) return;
+  const images = new Map<string, ImageBitmap>();
+  for (const data of imagesOf(page)) {
+    let decoding = recentImages.get(data);
+    if (decoding) {
+      recentImages.delete(data);
+    } else if (typeof createImageBitmap === 'function') {
+      const bytes = imageBytes(data);
+      decoding = createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: imageType(bytes) })).catch(() => null);
+    } else {
+      decoding = Promise.resolve(null);
+    }
+    recentImages.set(data, decoding);
+    if (recentImages.size > RECENT_IMAGES) recentImages.delete(recentImages.keys().next().value!);
+    const image = await decoding;
+    if (image) images.set(data, image);
+  }
+  decodedImages.set(page, images);
+}
+
+function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState>, base: DOMMatrix, images?: Map<string, ImageBitmap>): void {
   const state = states[data.state];
   if (!state) return;
   const t = state.transform.map((v) => v * UNIT);
@@ -213,21 +282,30 @@ function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState
     const [x, y] = item.point ?? item.rect ?? [0, 0];
     ctx.fillText(item.text.replace(HIDDEN_BY_QT, ''), x * UNIT, y * UNIT);
   }
+
+  // An image: its pixels stretched over pmSize, as Qt's drawPixmap draws it (TDraw::draw(Image) gives the scale).
+  for (const item of data.pixmaps ?? []) {
+    const image = item.data && item.point ? images?.get(item.data) : undefined;
+    if (!image) continue;
+    const [x, y] = item.point!;
+    ctx.drawImage(image, x * UNIT, y * UNIT, item.pmSize[0], item.pmSize[1]);
+  }
 }
 
-function drawItem(ctx: Context, item: DrawItem, states: Record<number, DrawState>, base: DOMMatrix): void {
-  for (const data of item.datas ?? []) drawData(ctx, data, states, base);
-  for (const child of item.children ?? []) drawItem(ctx, child, states, base);
+function drawItem(ctx: Context, item: DrawItem, states: Record<number, DrawState>, base: DOMMatrix, images?: Map<string, ImageBitmap>): void {
+  for (const data of item.datas ?? []) drawData(ctx, data, states, base, images);
+  for (const child of item.children ?? []) drawItem(ctx, child, states, base, images);
 }
 
 /** Draws the page with `scale` canvas pixels per engine unit (1 gives 360 dpi). With `left` and `top`, the canvas
  *  holds only the piece of the page from that pixel on (a tile of an image too big for one canvas). With `scaleY`,
- *  another scale down than across (a video frame, whose painter rounds the page's width and height apart). */
+ *  another scale down than across (a video frame, whose painter rounds the page's width and height apart). The page's
+ *  images are drawn when loadImages has decoded them. */
 export function drawPage(ctx: Context, page: DrawPage, scale = 1, left = 0, top = 0, scaleY = scale): void {
   ctx.save();
   ctx.setTransform(scale, 0, 0, scaleY, -left, -top);
   const base = ctx.getTransform();
-  drawItem(ctx, page.item, page.states, base);
+  drawItem(ctx, page.item, page.states, base, decodedImages.get(page));
   ctx.restore();
 }
 

@@ -874,7 +874,11 @@ async function drawFiles(
       fontBytes: (file) => engineFont(file)?.slice() ?? e.FS.readFile(`/res/${file}`),
     },
     hb,
-    { name, title: workTitle, scoreName, transparent: options[0] === 1, grayscale: options[1] === 1 },
+    // The export dialog's options: PDF's are the resolution, the transparent background and grayscale; SVG's the
+    // transparent background and the masking compatibility (saving.ts, Choices).
+    format === 'pdf'
+      ? { name, title: workTitle, scoreName, transparent: options[1] === 1, grayscale: options[2] === 1 }
+      : { name, title: workTitle, scoreName, transparent: options[0] === 1 },
   );
   return { result: { files }, transfer: files.map((file) => file.bytes.buffer) };
 }

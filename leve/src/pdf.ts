@@ -10,6 +10,9 @@
 //
 // Also imported by the Node tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
 import {
+  imageBytes,
+  imagesOf,
+  imageType,
   penDashes,
   penWidth,
   qtGlyphPlaces,
@@ -48,6 +51,23 @@ export interface PdfOptions {
 export async function deflate(bytes: Uint8Array): Promise<Uint8Array> {
   const stream = new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new CompressionStream('deflate'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/** An image's pixels, 8-bit RGBA not premultiplied, by the browser's decoder; null where there is none (Node) or the
+ *  file does not decode. */
+export async function imagePixels(data: string): Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null> {
+  if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas === 'undefined') return null;
+  try {
+    const bytes = imageBytes(data);
+    const bitmap = await createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: imageType(bytes) }), { premultiplyAlpha: 'none' });
+    const { width, height } = bitmap;
+    const ctx = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return { width, height, rgba: ctx.getImageData(0, 0, width, height).data };
+  } catch {
+    return null;
+  }
 }
 
 const UNIT = 1 / 1000;
@@ -184,7 +204,43 @@ export async function writePdf(
   const resourcesId = out.allocate();
   const fonts = new Map<HbFont, UsedFont>();
   const alphas = new Map<string, string>();
+  /** Each image (item L4g), by its base64: its resource name and object, or null when it does not decode. */
+  const images = new Map<string, { name: string; id: number } | null>();
   const kids: number[] = [];
+
+  /** An image as an image XObject, its alpha (when not all opaque) as its soft mask: what QPdfEngine writes. */
+  const addImage = async (data: string): Promise<void> => {
+    const pixels = await imagePixels(data);
+    if (!pixels) {
+      images.set(data, null);
+      return;
+    }
+    const { width, height, rgba } = pixels;
+    const count = width * height;
+    const channels = options.grayscale ? 1 : 3;
+    const colour = new Uint8Array(count * channels);
+    const alpha = new Uint8Array(count);
+    let opaque = true;
+    for (let i = 0; i < count; i += 1) {
+      const r = rgba[i * 4];
+      const g = rgba[i * 4 + 1];
+      const b = rgba[i * 4 + 2];
+      if (options.grayscale) colour[i] = qGray(r, g, b);
+      else colour.set([r, g, b], i * 3);
+      alpha[i] = rgba[i * 4 + 3];
+      if (alpha[i] !== 255) opaque = false;
+    }
+    const head = `/Type/XObject/Subtype/Image/Width ${width}/Height ${height}/BitsPerComponent 8/Filter/FlateDecode`;
+    let mask = '';
+    if (!opaque) {
+      const maskId = out.allocate();
+      out.object(maskId, `<<${head}/ColorSpace/DeviceGray>>`, await compress(alpha));
+      mask = `/SMask ${maskId} 0 R`;
+    }
+    const id = out.allocate();
+    out.object(id, `<<${head}/ColorSpace/${options.grayscale ? 'DeviceGray' : 'DeviceRGB'}${mask}>>`, await compress(colour));
+    images.set(data, { name: `Im${images.size + 1}`, id });
+  };
 
   const colour = (color: string, fill: boolean): string => {
     const c = rgba(color);
@@ -325,6 +381,13 @@ export async function writePdf(
       const [x, y] = item.point ?? item.rect ?? [0, 0];
       text(c, state, item.text, x * UNIT, y * UNIT);
     }
+    // An image over pmSize from its point; the PDF draws one over the unit square, its first row at the top.
+    for (const item of d.pixmaps ?? []) {
+      const image = item.data && item.point ? images.get(item.data) : null;
+      if (!image) continue;
+      const [w, h] = item.pmSize;
+      c.push(`q ${num(w)} 0 0 ${num(-h)} ${num(item.point![0] * UNIT)} ${num(item.point![1] * UNIT + h)} cm /${image.name} Do Q`);
+    }
     c.push('Q');
   };
 
@@ -335,6 +398,7 @@ export async function writePdf(
 
   for (let index = 0; index < pageCount; index += 1) {
     const page = await pageAt(index);
+    for (const image of imagesOf(page)) if (!images.has(image)) await addImage(image);
     const [, , vw, vh] = page.a_viewport.map((v) => v * UNIT);
     const [w, h] = pageSizePoints(vw * POINTS_PER_UNIT, vh * POINTS_PER_UNIT);
     // The engine's units (1/360 inch, y down) to the PDF's points (y up), from the page's top.
@@ -408,7 +472,8 @@ export async function writePdf(
 
   const fontEntries = [...fonts.values()].map((f) => `/${f.name} ${f.objects.type0} 0 R`).join('');
   const alphaEntries = [...alphas].map(([key, name]) => `/${name}<</${key.replace(' ', ' ')}>>`).join('');
-  out.object(resourcesId, `<</Font<<${fontEntries}>>/ExtGState<<${alphaEntries}>>>>`);
+  const imageEntries = [...images.values()].map((image) => (image ? `/${image.name} ${image.id} 0 R` : '')).join('');
+  out.object(resourcesId, `<</Font<<${fontEntries}>>/ExtGState<<${alphaEntries}>>${imageEntries ? `/XObject<<${imageEntries}>>` : ''}>>`);
   out.object(pagesId, `<</Type/Pages/Kids[${kids.map((k) => `${k} 0 R`).join(' ')}]/Count ${kids.length}>>`);
   out.object(catalog, `<</Type/Catalog/Pages ${pagesId} 0 R>>`);
   const date = options.date ?? new Date();

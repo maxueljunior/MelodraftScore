@@ -2,6 +2,7 @@
 // (dist-leve/) itself, so it runs both with `npm run test:leve` and inside `npm run test:e2e`.
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
 import { chromium, expect, firefox, test, webkit, type Page } from '@playwright/test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { preview, type PreviewServer } from 'vite';
@@ -56,6 +57,8 @@ const MUSICXML_HANG = 'tests/fixtures/musedata-import/mozart-k581.md.musicxml';
 // Item L2f: a score of MuseScore 2 with its texts in FreeSerif, in Cyrillic, Greek, Hebrew and Devanagari and a Latin
 // letter the cut copy of FreeSerif does not cover (made from MuseScore's test compat206_data/frame_text2.mscx).
 const FREESERIF_SCRIPTS = 'tests/fixtures/text-fonts/freeserif-scripts.mscx';
+// Item L4g: MuseScore's demo with an image (Pictures/, a white PNG of 938×218 placed twice over measure 21).
+const REUNION = 'tests/fixtures/canvas/reunion.mscz';
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
 // A browser already on the machine, when Playwright's own download is not there (as in tools/leve/render.mjs).
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
@@ -1271,6 +1274,83 @@ test.describe('light version', () => {
     expect(printed.match(/\/Type\s*\/Page\b/g)).toHaveLength(3);
     expect(printed.match(/\/MediaBox\s*\[0 0 612 792\]/g)).toHaveLength(3);
     await page.context().close();
+  });
+
+  // Item L4g: the engine has the services a score's images need (MD4 names, the image's size), the draw commands
+  // carry the image file, and the page, the PDF, the PNG and the SVG draw it where the desktop does.
+  test('a score with an image: it opens, its image is drawn and exported, and the saved file keeps it', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles(REUNION);
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', '1', { timeout: 60_000 });
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    expect(await inkOf(page, 0)).toBeGreaterThan(0.02);
+
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    const go = dialog.getByRole('button', { name: 'Exportar…' });
+    // PDF: the image once, as the desktop's (an image XObject of 938×218; opaque, so without a soft mask).
+    await button.click();
+    const pdf = (await downloaded(page, () => go.click())).bytes.toString('latin1');
+    expect(pdf.match(/\/Subtype\/Image\/Width 938\/Height 218\/BitsPerComponent 8\/Filter\/FlateDecode\/ColorSpace\/DeviceRGB\//g)).toHaveLength(1);
+    expect(pdf).not.toContain('/SMask');
+    expect(pdf).toMatch(/\/XObject<<\/Im1 \d+ 0 R>>/);
+
+    // PNG at 120 dpi with a transparent background: the white image covers its two boxes (the desktop's SVG puts
+    // the first at 4881.89, 10242.5, 2829 × 657 in 1/1200 inch), where the page would be transparent without it.
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('png');
+    await dialog.getByLabel('Resolução:').fill('120');
+    await dialog.getByLabel('Resolução:').press('Tab');
+    await dialog.getByRole('checkbox', { name: 'Plano de fundo transparente' }).check();
+    const png = await downloaded(page, () => go.click());
+    expect(png.name).toBe('reunion-1.png');
+    const covered = await page.evaluate(async (base64) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+      ctx.drawImage(image, 0, 0);
+      const alpha = (x0: number, y0: number, x1: number, y1: number) => {
+        const { data } = ctx.getImageData(x0, y0, x1 - x0, y1 - y0);
+        let clear = 0;
+        for (let i = 3; i < data.length; i += 4) if (data[i] < 128) clear += 1;
+        return clear / (data.length / 4);
+      };
+      // Inside the first box (its edges left out), and as much just under it.
+      return { inside: alpha(491, 1027, 768, 1087), below: alpha(491, 1095, 768, 1155) };
+    }, png.bytes.toString('base64'));
+    expect(covered.inside).toBe(0);
+    expect(covered.below).toBeGreaterThan(0.5);
+    // The PDF's own "Transparent background" (it was taken for "Grayscale" before item L4g): no white page, colours kept.
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('pdf');
+    await dialog.getByRole('checkbox', { name: 'Plano de fundo transparente' }).check();
+    const clear = (await downloaded(page, () => go.click())).bytes.toString('latin1');
+    const contents = clear.indexOf(`\n${clear.match(/\/Contents (\d+) 0 R/)![1]} 0 obj\n`);
+    const from = clear.indexOf('stream\n', contents) + 7;
+    const length = Number(clear.slice(contents).match(/\/Length (\d+)>>/)![1]);
+    const content = inflateSync(Buffer.from(clear.slice(from, from + length), 'latin1')).toString();
+    expect(content).toMatch(/^0\.2 0 0 -0\.2 0 792 cm\nq /);
+    expect(clear).toContain('/ColorSpace/DeviceRGB');
+
+    // SVG: each image an <image> with the PNG file itself, at the desktop's size.
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => go.click())).bytes.toString('utf8');
+    const images = [...svg.matchAll(/<image class="Image" x="([\d.]+)" y="([\d.]+)" width="(\d+)" height="(\d+)" preserveAspectRatio="none" xlink:href="data:image\/png;base64,iVBORw0KGgo/g)];
+    expect(images.map((m) => [m[3], m[4]])).toEqual([['2829', '657'], ['1818', '429']]);
+    expect(Math.abs(Number(images[0][1]) - 4881.89)).toBeLessThan(1);
+    expect(Math.abs(Number(images[0][2]) - 10242.5)).toBeLessThan(1);
+
+    // The saved score keeps the image under its MD4 name, as the desktop's.
+    await page.locator('#score').focus();
+    const saved = unzipSync(new Uint8Array((await downloaded(page, () => page.keyboard.press('Control+S'))).bytes));
+    expect(Object.keys(saved).filter((name) => name.startsWith('Pictures/'))).toEqual(['Pictures/81b117335547a98751fd5bc61c677b86.']);
+    await context.close();
   });
 
   // Item L6c: the audio formats, written by the audio engine (offline, with the score's mixer), which comes only now.

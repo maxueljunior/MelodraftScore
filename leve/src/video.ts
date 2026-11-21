@@ -8,7 +8,7 @@
 //   - meanwhile the audio engine writes the AAC with 3 s of silence before and after (startAudioExport, the path of
 //     the audio export);
 //   - then "Made with MuseScore" from the writer's own clip, and the AAC put into the MP4 (addAudio).
-import { drawPage, type DrawPage } from './draw';
+import { drawPage, loadImages, type DrawPage } from './draw';
 import type { VideoOptions, VideoPlan, VideoResolution } from './protocol';
 
 /** The sizes VideoWriter::makeConfig gives the resolutions. */
@@ -226,6 +226,7 @@ export async function writeVideo(host: VideoHost, options: VideoOptions, progres
       let last = first;
       while (last + 1 < plan.frames.length && plan.frames[last + 1][0] === pageIndex) last += 1;
       const page = await host.page(pageIndex);
+      await loadImages(page);
       alive();
       // The frame: black, the page sheet in white (paintPageSheet), the page.
       ctx.setTransform(1, 0, 0, 1, 0, 0);

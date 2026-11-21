@@ -87,6 +87,7 @@ if (png) {
           }
         }
         const data = JSON.parse(json);
+        await loadImages(data);
         const canvas = document.getElementById('c');
         // The engine's unit is 1/360 inch; 1/3 of that gives a 120 dpi image.
         const scale = 1 / 3;

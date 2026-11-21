@@ -208,6 +208,8 @@ add_executable(leve_engine
     levefontprovider.h
     leveengravingfonts.cpp
     leveengravingfonts.h
+    leveimages.cpp
+    leveimages.h
     levearticulationprofiles.cpp
     levearticulationprofiles.h
     leveaudiosettings.cpp
