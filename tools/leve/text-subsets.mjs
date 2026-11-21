@@ -26,7 +26,11 @@
 // - FreeType's autohinter, which measures each script on glyphs of that script, does not hint the text fonts: they
 //   are hinted fully, with the font's own program. A face it would hint reads the whole font (Face::autohinted).
 // The coverage goes into the copy, in a table of its own ("LEVE": a version, the number of ranges, and each range's
-// first and last character, all big-endian), which FreeType, HarfBuzz and the browsers' font checkers ignore.
+// first and last character, all big-endian), which FreeType, HarfBuzz and the browsers' font checkers ignore. And, for
+// the copies that measure the same, next to them in coverage.txt (a line per copy: its file name, then each range in
+// hexadecimal as how far it starts after the one before and how many more characters it has, "0+52f d5 2dc" for 0-52f,
+// 605 and 8e2), which the engine's guess reads (leve_wanted_files, item L2t): a
+// score with a text the copy does not cover asks for the whole font, and not for the copy too, before the copy is read.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
@@ -494,14 +498,17 @@ if (isMain) {
     const to = join(resDir, subsetPath(file));
     mkdirSync(dirname(to), { recursive: true });
     writeFileSync(to, copy);
-    written.push([file, to]);
+    written.push([file, to, planned.covered]);
   }
   if (!sizesOnly && written.length) {
     // The engine measures every covered character with both files (leve_text_subset_check).
     const started = Date.now();
+    // What each copy covers, by the folder of the copies, for the engine's guess (item L2t): none until checked.
+    const lists = new Map(written.map(([, to]) => [join(dirname(to), 'coverage.txt'), []]));
+    for (const list of lists.keys()) rmSync(list, { force: true });
     const leve = await startEngine({ quiet: true });
     let failed = false;
-    for (const [file, to] of written) {
+    for (const [file, to, covered] of written) {
       const pointer = leve.call('leve_text_subset_check', 'number', ['string', 'string'], [`/res/${subsetPath(file)}`, `/res/${file}`]);
       const result = JSON.parse(leve.engine.UTF8ToString(pointer));
       leve.call('leve_free', null, ['number'], [pointer]);
@@ -511,8 +518,18 @@ if (isMain) {
         failed = true;
       } else {
         console.log(`${to}: the same as the whole font for ${result.characters} characters and ${result.pairs} pairs, ${result.measures} measures`);
+        // Each range as how far it starts after the one before, and how many more characters it has (0-52f, 605, 8e2:
+        // "0+52f d5 2dc"), which compresses better than the characters themselves (0.9 KB with Brotli, not 1.3).
+        let after = 0;
+        const ranges = covered.map(([first, last]) => {
+          const range = `${(first - after).toString(16)}${last > first ? `+${(last - first).toString(16)}` : ''}`;
+          after = last + 1;
+          return range;
+        });
+        lists.get(join(dirname(to), 'coverage.txt')).push(`${file.split('/').pop()} ${ranges.join(' ')}\n`);
       }
     }
+    for (const [list, lines] of lists) if (lines.length) writeFileSync(list, lines.join(''));
     console.log(`checked in ${((Date.now() - started) / 1000).toFixed(0)} s`);
     if (failed) process.exit(1);
   }

@@ -429,15 +429,17 @@ test.describe('light version', () => {
     await expect.poll(() => faces(page)).toBe(1);
     const ink = await inkOf(page, 0);
 
-    // The same score first in a new page: the engine has not read the copy yet, so the guess cannot tell, and the
-    // whole font comes while the engine waits (a synchronous request); it draws the same.
+    // The same score first in a new page: the engine has not read the copy, but the guess knows what it covers
+    // (fonts/cut/coverage.txt, item L2t), so only the whole font comes, before the score opens; it draws the same.
     const context = await browser.newContext({ locale: 'pt-BR' });
     const other = await context.newPage();
     await alone(other);
     await start(other);
     await other.locator('#file').setInputFiles(FREESERIF_SCRIPTS);
     await expect(other.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
-    expect(await freeSerif(other)).toEqual(['fonts/cut/FreeSerif.ttf fetch', 'fonts/FreeSerif.ttf xmlhttprequest']);
+    expect(await freeSerif(other)).toEqual(['fonts/FreeSerif.ttf fetch']);
+    const coverage = (await engineStats(other)).resources.filter((r) => r.name.includes('/res/fonts/cut/coverage.txt'));
+    expect(coverage.map((r) => r.initiatorType)).toEqual(['fetch']);
     expect(await faces(other)).toBe(1);
     expect(await inkOf(other, 0)).toBe(ink);
     await context.close();

@@ -76,9 +76,16 @@ public:
     //! the Latin, Greek and Cyrillic scripts (tools/leve/text-subsets.mjs) until a text needs the whole font.
     std::string fileToOpen(const std::string& path) const;
 
-    //! Item L2f: the file leve_wanted_files asks for a text in the font at `path`: the whole font when the engine has
-    //! read its cut copy and the text has a character the copy does not cover; else fileToOpen.
+    //! Item L2f: the file leve_wanted_files asks for a text in the font at `path`: the whole font when the copy does
+    //! not cover a character of the text (item L2t: known before the copy is read, from coverage.txt); else fileToOpen.
     std::string fileFor(const std::string& path, const std::u32string& text) const;
+
+    //! Item L2t: the fonts the last guess (leve_wanted_files) found a text for that their cut copy does not cover. The
+    //! engine reads these whole, without their copy, and the guess asks for them and not for the copy.
+    const std::set<std::string>& wholeWanted() const { return m_whole; }
+
+    //! Item L2t: where the cut copy of the font at `path` is (":/fonts/cut/FreeSerif.ttf"), or "" when it has none.
+    static std::string cutCopy(const std::string& path);
 
     //! Item L2f: a text a page draws: when its font's file is the cut copy and the text has a character the copy does
     //! not cover, the engine reads the whole font, which the page then draws with.
@@ -98,11 +105,16 @@ private:
     Face* faceFor(const muse::draw::Font& f, const std::u32string& text, int sizeFactor = 1) const;
     Face* faceFor(const muse::draw::Font& f, char32_t ucs4, int sizeFactor = 1) const;
     void openWhole(const std::string& path, File* file) const;
+    bool copyLacks(const std::string& path, const std::u32string& text) const;
 
     mutable std::map<std::string, Resolved> m_resolved;
     mutable std::map<std::string, std::unique_ptr<File> > m_files;
     mutable std::map<std::string, std::unique_ptr<Face> > m_faces;
     bool m_probing = false;
     mutable std::set<std::string> m_probed;
+    mutable std::set<std::string> m_whole;
+    //! Item L2t: what each cut copy covers, by the copy's path, read from coverage.txt next to the copies.
+    mutable std::map<std::string, std::vector<std::pair<char32_t, char32_t> > > m_coverage;
+    mutable std::set<std::string> m_coverageRead;
 };
 }

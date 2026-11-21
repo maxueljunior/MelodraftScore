@@ -1174,12 +1174,16 @@ static void layoutGuess(const Score* score, bool& measureNumber, bool& secondPag
 char* leve_wanted_files(const char* path)
 {
     std::set<std::string> files;
-    auto addPath = [&files](std::string file) {
+    auto underRes = [](std::string file) {
         if (file.rfind(":/", 0) == 0) {
             file = file.substr(2);
         } else if (file.rfind("/res/", 0) == 0) {
             file = file.substr(5);
         }
+        return file;
+    };
+    auto addPath = [&files, &underRes](const std::string& path) {
+        const std::string file = underRes(path);
         if (!file.empty()) {
             files.insert(file);
         }
@@ -1713,6 +1717,15 @@ char* leve_wanted_files(const char* path)
     }
     if (fallbackSymbolText) {
         add(u"Bravura Text", false, false, Font::Type::MusicSymbolText);
+    }
+    //! Item L2t: a font with a text its cut copy does not cover comes whole, without the copy, which the engine then
+    //! never reads (LeveFontProvider::openFile).
+    for (const std::string& whole : s_fontProvider->wholeWanted()) {
+        const std::string copy = leve::LeveFontProvider::cutCopy(whole);
+        if (!copy.empty()) {
+            files.erase(underRes(copy));
+            addPath(whole);
+        }
     }
 
     std::string json = "[";

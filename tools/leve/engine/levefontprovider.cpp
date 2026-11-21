@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <unordered_map>
 
 #include <ft2build.h>
@@ -90,6 +91,16 @@ static FT_Library ftLibrary()
 //! Item L2f: the table tools/leve/text-subsets.mjs puts in a copy of a font cut to the Latin, Greek and Cyrillic
 //! scripts: a version (1), the number of ranges, and each range's first and last character, all big-endian.
 static constexpr FT_ULong COVERAGE_TABLE = FT_MAKE_TAG('L', 'E', 'V', 'E');
+
+using Ranges = std::vector<std::pair<char32_t, char32_t> >;
+
+//! Whether `u` is in one of `ranges` (sorted, apart)
+static bool inRanges(const Ranges& ranges, char32_t u)
+{
+    auto it = std::upper_bound(ranges.begin(), ranges.end(), u,
+                               [](char32_t c, const std::pair<char32_t, char32_t>& range) { return c < range.first; });
+    return it != ranges.begin() && u <= std::prev(it)->second;
+}
 
 //! One font file: FreeType's and HarfBuzz's view of it, shared by every size.
 struct LeveFontProvider::File {
@@ -175,12 +186,7 @@ struct LeveFontProvider::File {
     //! Whether the file measures `u` as the whole font does
     bool covers(char32_t u) const
     {
-        if (covered.empty()) {
-            return true;
-        }
-        auto it = std::upper_bound(covered.begin(), covered.end(), u,
-                                   [](char32_t c, const std::pair<char32_t, char32_t>& range) { return c < range.first; });
-        return it != covered.begin() && u <= std::prev(it)->second;
+        return covered.empty() || inRanges(covered, u);
     }
 
     bool coversAll(const std::u32string& text) const
@@ -573,6 +579,7 @@ void LeveFontProvider::startProbe()
 {
     m_probing = true;
     m_probed.clear();
+    m_whole.clear();
 }
 
 std::set<std::string> LeveFontProvider::stopProbe()
@@ -593,11 +600,74 @@ static std::string cutCopyOf(const std::string& path)
     return io::File::exists(io::path_t(copy)) ? copy : std::string();
 }
 
+std::string LeveFontProvider::cutCopy(const std::string& path)
+{
+    return cutCopyOf(path);
+}
+
+//! Item L2t: whether a font's cut copy, not read yet, lacks a character of `text`, by what tools/leve/text-subsets.mjs
+//! writes next to the copies (fonts/cut/coverage.txt: a line per copy, its file name and then the ranges it covers, as
+//! the copy's own LEVE table has them, each in hexadecimal as how far it starts after the one before and how many more
+//! characters it has: "FreeSerif.ttf 0+52f d5 2dc …" for 0-52f, 605, 8e2 …). So the guess can ask for the whole font,
+//! and not for the copy too, before the copy is read. False when that file does not say.
+bool LeveFontProvider::copyLacks(const std::string& path, const std::u32string& text) const
+{
+    const size_t slash = path.rfind('/');
+    if (slash == std::string::npos || text.empty()) {
+        return false;
+    }
+    const std::string dir = path.substr(0, slash + 1) + "cut/";
+    if (m_coverageRead.insert(dir).second) {
+        const io::path_t listPath(dir + "coverage.txt");
+        io::File list(listPath);
+        if (io::File::exists(listPath) && list.open(io::IODevice::ReadOnly)) {
+            const ByteArray bytes = list.readAll();
+            const std::string text(reinterpret_cast<const char*>(bytes.constData()), bytes.size());
+            for (size_t at = 0; at < text.size();) {
+                const size_t end = std::min(text.find('\n', at), text.size());
+                const std::string line = text.substr(at, end - at);
+                at = end + 1;
+                const size_t space = line.find(' ');
+                if (space == std::string::npos || space == 0) {
+                    continue;
+                }
+                Ranges& ranges = m_coverage[dir + line.substr(0, space)];
+                unsigned long after = 0; // the character after the last range
+                for (const char* p = line.c_str() + space;;) {
+                    char* next = nullptr;
+                    const unsigned long first = after + std::strtoul(p, &next, 16);
+                    if (next == p) {
+                        break;
+                    }
+                    unsigned long last = first;
+                    if (*next == '+') {
+                        p = next + 1;
+                        last += std::strtoul(p, &next, 16);
+                    }
+                    ranges.emplace_back(static_cast<char32_t>(first), static_cast<char32_t>(last));
+                    after = last + 1;
+                    p = next;
+                }
+            }
+        }
+    }
+    auto it = m_coverage.find(dir + path.substr(slash + 1));
+    if (it == m_coverage.end() || it->second.empty()) {
+        return false;
+    }
+    const Ranges& ranges = it->second;
+    const bool lacks = !std::all_of(text.begin(), text.end(), [&ranges](char32_t u) { return inRanges(ranges, u); });
+    return lacks && !cutCopyOf(path).empty();
+}
+
 std::string LeveFontProvider::fileToOpen(const std::string& path) const
 {
     auto it = m_files.find(path);
     if (it != m_files.end()) {
         return it->second->path;
+    }
+    if (m_whole.count(path)) {
+        return path;
     }
     std::string copy = cutCopyOf(path);
     return copy.empty() ? path : copy;
@@ -608,6 +678,9 @@ std::string LeveFontProvider::fileFor(const std::string& path, const std::u32str
     auto it = m_files.find(path);
     if (it != m_files.end() && it->second->isCut() && !it->second->coversAll(text)) {
         return path;
+    }
+    if (it == m_files.end() && !m_whole.count(path) && copyLacks(path, text)) {
+        m_whole.insert(path);
     }
     return fileToOpen(path);
 }
@@ -624,13 +697,13 @@ const muse::ByteArray* LeveFontProvider::fileData(const std::string& path) const
 
 //! The file of the font at `path`, read once and kept for good. Item L2f: the copy cut to the Latin, Greek and
 //! Cyrillic scripts, when there is one; the whole font is read when a text has a character the copy does not cover
-//! (faceFor, textDrawn).
+//! (faceFor, textDrawn). Item L2t: the whole font at once when the guess found a text the copy does not cover.
 LeveFontProvider::File* LeveFontProvider::openFile(const std::string& path) const
 {
     std::unique_ptr<File>& file = m_files[path];
     if (!file) {
         file = std::make_unique<File>();
-        const std::string copy = cutCopyOf(path);
+        const std::string copy = m_whole.count(path) ? std::string() : cutCopyOf(path);
         if (copy.empty() || !file->load(copy) || !file->isCut()) {
             file->load(path);
             file->covered.clear();
@@ -677,10 +750,18 @@ LeveFontProvider::Face* LeveFontProvider::face(const Font& f, int sizeFactor) co
 
 //! The face for measuring `text`. Item L2f: when the file is the cut copy and the text has a character the copy does
 //! not cover, the whole font is read first, and from then on it measures every text of that file. While probing
-//! (leve_wanted_files) the whole font is only noted, to be downloaded ahead, and nothing is measured.
+//! (leve_wanted_files) the whole font is only noted, to be downloaded ahead, and nothing is measured. Item L2t: also
+//! for a font not read yet, by what its copy covers (copyLacks).
 LeveFontProvider::Face* LeveFontProvider::faceFor(const Font& f, const std::u32string& text, int sizeFactor) const
 {
     Face* fc = face(f, sizeFactor);
+    if (!fc && m_probing && f.type() != Font::Type::MusicSymbol) {
+        const std::string path = resolve(f.family().id(), f.bold(), f.italic(), f.type()).path.toStdString();
+        if (m_files.find(path) == m_files.end() && !m_whole.count(path) && copyLacks(path, text)) {
+            m_whole.insert(path);
+        }
+        return fc;
+    }
     if (!fc || !fc->file->isCut() || (!fc->autohinted() && fc->file->coversAll(text))) {
         return fc;
     }

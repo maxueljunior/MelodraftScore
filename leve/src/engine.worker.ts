@@ -545,8 +545,17 @@ function close(): void {
  *  which leve_wanted_files opens first. And the fallback music font's symbol codes (item L2m, 1 KB with Brotli): what a <sym>
  *  in a text (most scores), MusicXML's import (text2syms) and MEI's ask Bravura for, which the engine reads from
  *  this table instead of the font, as it reads them, so before leve_wanted_files could tell. And the symbols each
- *  music font has not got (item L2o), which leve_wanted_files reads to guess that the layout will open Bravura. */
-const OPEN_FILES = ['engraving/instruments/instruments.xml', 'engraving/instruments/orders.xml', 'fonts/edwin/Edwin-Roman.otf', 'fonts/bravura/symcodes.txt', 'fonts/fallbacksyms.txt'];
+ *  music font has not got (item L2o), which leve_wanted_files reads to guess that the layout will open Bravura. And what
+ *  each text font's copy cut to the Latin, Greek and Cyrillic scripts covers (item L2t, 0.9 KB with Brotli), which
+ *  leve_wanted_files reads to ask for the whole font, without the copy, for a text the copy does not cover. */
+const OPEN_FILES = [
+  'engraving/instruments/instruments.xml',
+  'engraving/instruments/orders.xml',
+  'fonts/edwin/Edwin-Roman.otf',
+  'fonts/bravura/symcodes.txt',
+  'fonts/fallbacksyms.txt',
+  'fonts/cut/coverage.txt',
+];
 
 /** Item L2p: what reading a score opens before leve_wanted_files can tell, since its own first reading opens it. The
  *  default chord list, chords_std.xml (2 KB with Brotli: the style's chordDescriptionFile, Score::checkChordList):
