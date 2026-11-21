@@ -11,8 +11,8 @@
 // Also imported by the Node tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
 import {
   imageBytes,
-  imagesOf,
   imageType,
+  isSvg,
   penDashes,
   penWidth,
   qtGlyphPlaces,
@@ -53,9 +53,30 @@ export async function deflate(bytes: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
+/** How a PDF gets an SVG image's pixels (item L4r). The engine worker sets it: a worker has no SVG decoder, so it asks
+ *  the page (RasterizeEvent). None in Node. */
+let svgRasterizer: ((bytes: Uint8Array, width: number, height: number) => Promise<Uint8ClampedArray | null>) | null = null;
+export function setSvgRasterizer(rasterize: typeof svgRasterizer): void {
+  svgRasterizer = rasterize;
+}
+
+const SVG_RASTER_MAX = 4096;
+/** The pixels an SVG image gets in a PDF, from its largest size on the page in the engine's units (1/1200 inch): 600
+ *  dpi, at most 4096 a side. The desktop writes the SVG's own paths there (item L4s). */
+export function svgRasterSize([w, h]: [number, number]): [number, number] {
+  const scale = Math.min(0.5, SVG_RASTER_MAX / Math.max(w, h, 1));
+  return [Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale))];
+}
+
 /** An image's pixels, 8-bit RGBA not premultiplied, by the browser's decoder; null where there is none (Node) or the
- *  file does not decode. */
-export async function imagePixels(data: string): Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null> {
+ *  file does not decode. An SVG is drawn at svgRasterSize of `size`. */
+export async function imagePixels(data: string, size?: [number, number]): Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null> {
+  if (isSvg(imageBytes(data.slice(0, 16)))) {
+    if (!svgRasterizer || !size) return null;
+    const [width, height] = svgRasterSize(size);
+    const rgba = await svgRasterizer(imageBytes(data), width, height).catch(() => null);
+    return rgba ? { width, height, rgba } : null;
+  }
   if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas === 'undefined') return null;
   try {
     const bytes = imageBytes(data);
@@ -209,8 +230,8 @@ export async function writePdf(
   const kids: number[] = [];
 
   /** An image as an image XObject, its alpha (when not all opaque) as its soft mask: what QPdfEngine writes. */
-  const addImage = async (data: string): Promise<void> => {
-    const pixels = await imagePixels(data);
+  const addImage = async (data: string, size: [number, number]): Promise<void> => {
+    const pixels = await imagePixels(data, size);
     if (!pixels) {
       images.set(data, null);
       return;
@@ -341,6 +362,8 @@ export async function writePdf(
     const state = states[d.state];
     if (!state) return;
     const t = state.transform.map((v) => v * UNIT);
+    // A scale of 0 draws nothing (the engine's scale to an image it could not decode, item L4r): a PDF reader warns of it.
+    if (t[0] * t[4] - t[1] * t[3] === 0) return;
     c.push(`q ${factor(t[0])} ${factor(t[1])} ${factor(t[3])} ${factor(t[4])} ${num(t[6])} ${num(t[7])} cm`);
     for (const item of d.paths ?? []) {
       const ops: string[] = [];
@@ -398,7 +421,7 @@ export async function writePdf(
 
   for (let index = 0; index < pageCount; index += 1) {
     const page = await pageAt(index);
-    for (const image of imagesOf(page)) if (!images.has(image)) await addImage(image);
+    for (const [image, size] of largestImages(page)) if (!images.has(image)) await addImage(image, size);
     const [, , vw, vh] = page.a_viewport.map((v) => v * UNIT);
     const [w, h] = pageSizePoints(vw * POINTS_PER_UNIT, vh * POINTS_PER_UNIT);
     // The engine's units (1/360 inch, y down) to the PDF's points (y up), from the page's top.
@@ -486,4 +509,21 @@ export async function writePdf(
     `<</Title<FEFF${utf16Hex(options.title)}>/Creator(MuseScore Studio Version: 4.7.6)/Producer(Notavia)/CreationDate(${stamp})>>`,
   );
   return out.finish(catalog, infoId);
+}
+
+/** The images a page draws, each file once with the largest size it is drawn at (pmSize, for an SVG's pixels). */
+function largestImages(page: DrawPage): Map<string, [number, number]> {
+  const found = new Map<string, [number, number]>();
+  const walk = (item: DrawItem): void => {
+    for (const d of item.datas ?? []) {
+      for (const p of d.pixmaps ?? []) {
+        if (!p.data) continue;
+        const old = found.get(p.data);
+        if (!old || p.pmSize[0] * p.pmSize[1] > old[0] * old[1]) found.set(p.data, p.pmSize);
+      }
+    }
+    for (const child of item.children ?? []) walk(child);
+  };
+  walk(page.item);
+  return found;
 }

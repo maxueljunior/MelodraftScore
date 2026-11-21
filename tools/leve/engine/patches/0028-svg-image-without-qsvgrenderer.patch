@@ -1,0 +1,75 @@
+Light version: an SVG image without QSvgRenderer (item L4r). Built with DRAW_NO_QSVGRENDER, SvgRenderer had no size
+and drew nothing; now tools/leve/engine/leveimages.cpp reads the size as QSvgHandler does, and render() draws the
+file as a pixmap over the rect, which the page draws (draw.ts).
+
+--- a/src/framework/draw/svgrenderer.h
++++ b/src/framework/draw/svgrenderer.h
+@@ -42,6 +42,9 @@
+ 
+ private:
+     QSvgRenderer* m_qSvgRenderer = nullptr;
++    //! Light version (L4r), without QSvgRenderer: the file for the page to draw, and its size as Qt reads it.
++    ByteArray m_data;
++    SizeF m_defaultSize;
+ };
+ }
+ 
+--- a/src/framework/draw/svgrenderer.cpp
++++ b/src/framework/draw/svgrenderer.cpp
+@@ -26,6 +26,17 @@
+ #include <QSvgRenderer>
+ 
+ #include "internal/qpainterprovider.h"
++#else
++#include <algorithm>
++#include <cmath>
++
++#include "types/pixmap.h"
++
++//! Light version (L4r): tools/leve/engine/leveimages.cpp reads the file as QSvgHandler does: the size, and the file
++//! for the page to draw, its root with the viewBox Qt maps to the rect and preserveAspectRatio="none".
++namespace leve {
++void readSvg(const muse::ByteArray& file, muse::ByteArray& drawn, muse::SizeF& size);
++}
+ #endif
+ 
+ #include "log.h"
+@@ -39,8 +50,7 @@
+ #ifndef DRAW_NO_QSVGRENDER
+     m_qSvgRenderer = new QSvgRenderer(data.toQByteArray());
+ #else
+-    NOT_SUPPORTED;
+-    UNUSED(data);
++    leve::readSvg(data, m_data, m_defaultSize);
+ #endif
+ }
+ 
+@@ -56,8 +66,7 @@
+ #ifndef DRAW_NO_QSVGRENDER
+     return SizeF::fromQSizeF(m_qSvgRenderer->defaultSize());
+ #else
+-    NOT_SUPPORTED;
+-    return SizeF();
++    return m_defaultSize;
+ #endif
+ }
+ 
+@@ -70,8 +79,15 @@
+         m_qSvgRenderer->render(qPaintProvider->qpainter(), rect.toQRectF());
+     }
+ #else
+-    NOT_SUPPORTED;
+-    UNUSED(painter);
+-    UNUSED(rect);
++    // The file over the rect, as a pixmap the page draws: whole pixels, scaled to the rect.
++    if (m_data.size() == 0 || rect.width() <= 0 || rect.height() <= 0) {
++        return;
++    }
++    const Size size(std::max(1, int(std::lround(rect.width()))), std::max(1, int(std::lround(rect.height()))));
++    painter->save();
++    painter->translate(rect.x(), rect.y());
++    painter->scale(rect.width() / size.width(), rect.height() / size.height());
++    painter->drawPixmap(PointF(0.0, 0.0), Pixmap(m_data, size));
++    painter->restore();
+ #endif
+ }

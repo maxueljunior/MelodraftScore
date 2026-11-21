@@ -1,0 +1,28 @@
+Light version: a transform that is not a number is written as 0 in the draw commands (item L4r), so the JSON reads.
+An image Qt cannot decode (a TIFF: the desktop has no TIFF plugin) has a null pixmap of size 0, and TDraw::draw(Image)
+scales by its size divided by the pixmap's (0/0, or n/0) before drawing it; the JSON then had "nan" or "inf". Qt
+draws nothing there, and the page draws nothing under a scale of 0.
+
+diff --git a/src/framework/draw/utils/drawdatajson.cpp b/src/framework/draw/utils/drawdatajson.cpp
+--- a/src/framework/draw/utils/drawdatajson.cpp
++++ b/src/framework/draw/utils/drawdatajson.cpp
+@@ -22,5 +22,7 @@
+ #include "drawdatajson.h"
+ 
++#include <cmath>
++
+ #include "global/serialization/json.h"
+ 
+ #include "log.h"
+@@ -121,9 +123,10 @@
+ 
+ //! The scale and rotation keep all their decimals (times 1000, as the rest): in whole thousandths an A4 page's scale,
+ //! 2976/9921 at 360 dpi, would be 0.299 and the page would be drawn 0.3% smaller.
++//! Light version (L4r): one that is not a number (the scale to an image's null pixmap) is 0, so the JSON reads.
+ static double rtod(double v)
+ {
+-    return v * 1000.0;
++    return std::isfinite(v) ? v * 1000.0 : 0.0;
+ }
+ 
+ static JsonArray toArr(const Transform& t)

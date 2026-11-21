@@ -65,7 +65,7 @@ export interface DrawData {
   pixmaps?: DrawPixmap[];
 }
 /** An image (item L4g): `pmSize` pixels from `point`, in the state's transform; `data` is the image file's own bytes
- *  in base64 (PNG, JPEG, GIF, BMP or WebP), none for a file the engine could not read. ("rect" and "offset" are a
+ *  in base64 (PNG, JPEG, GIF, BMP or WebP, or an SVG's text, item L4r), none for a file the engine could not read. ("rect" and "offset" are a
  *  tiled pixmap's, which the engraving never draws.) */
 export interface DrawPixmap {
   point?: [number, number];
@@ -203,8 +203,17 @@ export function imageBytes(data: string): Uint8Array {
   return bytes;
 }
 
-/** An image file's type, by its first bytes (the engine only gives the five a browser draws). */
+/** Whether an image file is an SVG (item L4r): the engine gives one as its text (an .svgz unzipped), so it starts
+ *  with "<", after a byte order mark or spaces. */
+export function isSvg(bytes: Uint8Array): boolean {
+  let at = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+  while (at < bytes.length && (bytes[at] === 0x20 || bytes[at] === 0x09 || bytes[at] === 0x0a || bytes[at] === 0x0d)) at += 1;
+  return bytes[at] === 0x3c;
+}
+
+/** An image file's type, by its first bytes (the engine only gives the five a browser draws, and SVG). */
 export function imageType(bytes: Uint8Array): string {
+  if (isSvg(bytes)) return 'image/svg+xml';
   if (bytes[0] === 0x89 && bytes[1] === 0x50) return 'image/png';
   if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg';
   if (bytes[0] === 0x47 && bytes[1] === 0x49) return 'image/gif';
@@ -223,26 +232,53 @@ export function imagesOf(page: DrawPage): string[] {
   return [...found];
 }
 
+/** A decoded image: a bitmap, or for an SVG an <img>, which the canvas draws as vectors at any zoom (item L4r). */
+type Decoded = ImageBitmap | HTMLImageElement;
 /** Each page's images, decoded by loadImages before the page is drawn (decoding is asynchronous, drawing is not). */
-const decodedImages = new WeakMap<DrawPage, Map<string, ImageBitmap>>();
+const decodedImages = new WeakMap<DrawPage, Map<string, Decoded>>();
 /** The last images decoded, so the pages that show the same image decode it once. */
-const recentImages = new Map<string, Promise<ImageBitmap | null>>();
+const recentImages = new Map<string, Promise<Decoded | null>>();
 const RECENT_IMAGES = 16;
+
+/** An image file decoded by the browser, or null where it can't (an SVG has no decoder in a worker, nor in
+ *  createImageBitmap: Chrome refuses it there). */
+async function decodeImage(bytes: Uint8Array): Promise<Decoded | null> {
+  if (isSvg(bytes)) {
+    if (typeof Image === 'undefined') return null;
+    const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/svg+xml' }));
+    const image = new Image();
+    image.src = url;
+    try {
+      await image.decode();
+      return image;
+    } catch {
+      return null;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  if (typeof createImageBitmap !== 'function') return null;
+  return createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: imageType(bytes) })).catch(() => null);
+}
+
+/** An SVG image drawn at `width` × `height` pixels, 8-bit RGBA not premultiplied (item L4r): what the engine worker
+ *  asks of the page for a PDF (RasterizeEvent). Null where the file does not decode. */
+export async function svgPixels(bytes: Uint8Array, width: number, height: number): Promise<Uint8ClampedArray | null> {
+  const image = await decodeImage(bytes);
+  if (!image || typeof OffscreenCanvas === 'undefined') return null;
+  const ctx = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(image, 0, 0, width, height);
+  return ctx.getImageData(0, 0, width, height).data;
+}
 
 /** Decodes the page's images, for drawPage. A file the browser can't decode is left out, as Qt draws nothing for one. */
 export async function loadImages(page: DrawPage): Promise<void> {
   if (decodedImages.has(page)) return;
-  const images = new Map<string, ImageBitmap>();
+  const images = new Map<string, Decoded>();
   for (const data of imagesOf(page)) {
     let decoding = recentImages.get(data);
-    if (decoding) {
-      recentImages.delete(data);
-    } else if (typeof createImageBitmap === 'function') {
-      const bytes = imageBytes(data);
-      decoding = createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: imageType(bytes) })).catch(() => null);
-    } else {
-      decoding = Promise.resolve(null);
-    }
+    if (decoding) recentImages.delete(data);
+    else decoding = decodeImage(imageBytes(data));
     recentImages.set(data, decoding);
     if (recentImages.size > RECENT_IMAGES) recentImages.delete(recentImages.keys().next().value!);
     const image = await decoding;
@@ -251,7 +287,7 @@ export async function loadImages(page: DrawPage): Promise<void> {
   decodedImages.set(page, images);
 }
 
-function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState>, base: DOMMatrix, images?: Map<string, ImageBitmap>): void {
+function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState>, base: DOMMatrix, images?: Map<string, Decoded>): void {
   const state = states[data.state];
   if (!state) return;
   const t = state.transform.map((v) => v * UNIT);
@@ -292,7 +328,7 @@ function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState
   }
 }
 
-function drawItem(ctx: Context, item: DrawItem, states: Record<number, DrawState>, base: DOMMatrix, images?: Map<string, ImageBitmap>): void {
+function drawItem(ctx: Context, item: DrawItem, states: Record<number, DrawState>, base: DOMMatrix, images?: Map<string, Decoded>): void {
   for (const data of item.datas ?? []) drawData(ctx, data, states, base, images);
   for (const child of item.children ?? []) drawItem(ctx, child, states, base, images);
 }

@@ -36,6 +36,8 @@ import {
   type PlayCommand,
   type PlayEvent,
   type PlayState,
+  type RasterizedMessage,
+  type RasterizeEvent,
   type ResManifest,
   type VideoPlan,
   type WriteFormat,
@@ -844,7 +846,8 @@ async function drawFiles(
   if (!manifest.fonts) throw new Error('the export of PDF and SVG is not built (tools/leve/setup.sh)');
   const e = engine;
   const workTitle = title ?? opened.workTitle;
-  const [{ exportPages }, { HarfBuzz }] = await Promise.all([import('./exportPages'), import('./hb')]);
+  const [{ exportPages }, { HarfBuzz }, { setSvgRasterizer }] = await Promise.all([import('./exportPages'), import('./hb'), import('./pdf')]);
+  setSvgRasterizer(rasterizeOnPage);
   const at = (path: string) => `${base}export/${path}?v=${manifest.fonts}`;
   harfBuzz ??= import(/* @vite-ignore */ at('leve_hb.mjs')).then((m: { default: import('./hb').CreateHarfBuzz }) => HarfBuzz.load(m.default, at));
   const hb = await harfBuzz.catch((error: unknown) => {
@@ -1149,9 +1152,28 @@ function stats(): EngineStats {
 }
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
+
+/** The SVG images a PDF has asked the page to draw (item L4r), by their RasterizeEvent's number. */
+const rasterizing = new Map<number, (rgba: Uint8ClampedArray | null) => void>();
+let nextRaster = 0;
+/** An SVG image's pixels, drawn by the page: a worker has no SVG decoder (pdf.ts, setSvgRasterizer). */
+function rasterizeOnPage(bytes: Uint8Array, width: number, height: number): Promise<Uint8ClampedArray | null> {
+  return new Promise((resolve) => {
+    const raster = nextRaster++;
+    rasterizing.set(raster, resolve);
+    scope.postMessage({ event: 'rasterize', raster, bytes, width, height } satisfies RasterizeEvent);
+  });
+}
+
 // One request at a time, in order: an "open" sent right after "init" waits for the engine to start.
 let queue = Promise.resolve();
-scope.onmessage = ({ data }: MessageEvent<EngineRequest>) => {
+scope.onmessage = ({ data }: MessageEvent<EngineRequest | RasterizedMessage>) => {
+  // The page's answer to a RasterizeEvent, for the request that is waiting for it.
+  if (data.type === 'rasterized') {
+    rasterizing.get(data.raster)?.(data.rgba);
+    rasterizing.delete(data.raster);
+    return;
+  }
   // Cancel in the audio export's progress cannot wait for the export it cancels.
   if (data.type === 'exportAudioAbort') {
     engine?.ccall('leve_play_export_abort', null);

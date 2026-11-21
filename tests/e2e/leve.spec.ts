@@ -59,6 +59,10 @@ const MUSICXML_HANG = 'tests/fixtures/musedata-import/mozart-k581.md.musicxml';
 const FREESERIF_SCRIPTS = 'tests/fixtures/text-fonts/freeserif-scripts.mscx';
 // Item L4g: MuseScore's demo with an image (Pictures/, a white PNG of 938×218 placed twice over measure 21).
 const REUNION = 'tests/fixtures/canvas/reunion.mscz';
+// Item L4r: made by hand from note-input/base.mscz (an SVG in mm with a viewBox, one in px without, and an .svgz; a
+// TIFF), and opened and exported with the desktop app.
+const SVG_IMAGES = 'tests/fixtures/canvas/svg-image.mscz';
+const TIFF_IMAGE = 'tests/fixtures/canvas/tiff-image.mscz';
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
 // A browser already on the machine, when Playwright's own download is not there (as in tools/leve/render.mjs).
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
@@ -1350,6 +1354,95 @@ test.describe('light version', () => {
     await page.locator('#score').focus();
     const saved = unzipSync(new Uint8Array((await downloaded(page, () => page.keyboard.press('Control+S'))).bytes));
     expect(Object.keys(saved).filter((name) => name.startsWith('Pictures/'))).toEqual(['Pictures/81b117335547a98751fd5bc61c677b86.']);
+    await context.close();
+  });
+
+  // Item L4r: an SVG image (and an .svgz) has its size as Qt reads it and is drawn by the page, stretched over its box
+  // as QSvgRenderer draws it; a TIFF, which the desktop app cannot decode (no TIFF plugin), is not drawn, as there.
+  // The fixtures' places and colours are the desktop's (MuseScore4.exe -r 120 -o in PNG and SVG).
+  test('a score with SVG images: drawn and exported where the desktop puts them; a TIFF image is not drawn, as there', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles(SVG_IMAGES);
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', '1', { timeout: 60_000 });
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    const go = dialog.getByRole('button', { name: 'Exportar…' });
+    // PNG at 120 dpi: the colours of each image at the desktop's places (the first stretched to 30 × 6 sp, the second
+    // without a viewBox stretched to 10 × 10 sp, the .svgz, and the first again at its own size, 141 × 53 px).
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('png');
+    await dialog.getByLabel('Resolução:').fill('120');
+    await dialog.getByLabel('Resolução:').press('Tab');
+    const png = await downloaded(page, () => go.click());
+    expect(png.name).toBe('svg-image-1.png');
+    const colours = await page.evaluate(async (base64) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+      ctx.drawImage(image, 0, 0);
+      const at = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, 3)];
+      return [at(133, 236), at(226, 251), at(306, 225), at(580, 230), at(640, 230), at(608, 252), at(707, 228), at(780, 240), at(372, 213)];
+    }, png.bytes.toString('base64'));
+    const expected = ['#ff8020', '#20a040', '#2050c0', '#d02020', '#20a040', '#202020', '#8020c0', '#20a040', '#ff8020'];
+    colours.forEach((rgb, i) => {
+      const want = [1, 3, 5].map((at) => parseInt(expected[i].slice(at, at + 2), 16));
+      expect(Math.max(...rgb.map((v, c) => Math.abs(v - want[c]))), `point ${i}`).toBeLessThan(12);
+    });
+
+    // SVG: each image an <image> with the SVG file, at the desktop's place and size (its paths' transforms).
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => go.click())).bytes.toString('utf8');
+    const images = [...svg.matchAll(/<image class="Image"([^>]*) x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" preserveAspectRatio="none" xlink:href="data:image\/svg\+xml;base64,/g)];
+    expect(images).toHaveLength(4);
+    const boxes = images.map((m) => {
+      const t = /matrix\(([^)]*)\)/.exec(m[1])?.[1].split(',').map(Number) ?? [1, 0, 0, 1, 0, 0];
+      const [x, y, w, h] = [m[2], m[3], m[4], m[5]].map(Number);
+      return [t[4] + t[0] * x, t[5] + t[3] * y, t[0] * w, t[3] * h];
+    });
+    const desktop = [[708.661, 2114.17, 2480.32, 496.06], [5669.29, 2114.17, 826.77, 826.77], [6909.45, 2114.17, 992.13, 330.71], [3685.04, 2114.17, 141, 53]];
+    for (const want of desktop) {
+      const near = boxes.some((box) => box.every((v, i) => Math.abs(v - want[i]) < 1));
+      expect(near, `${want} in ${JSON.stringify(boxes)}`).toBe(true);
+    }
+
+    // PDF: the three files as images (the desktop writes their paths; item L4s), drawn by the page for the worker.
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('pdf');
+    const pdf = (await downloaded(page, () => go.click())).bytes.toString('latin1');
+    expect(pdf.match(/\/Subtype\/Image\/Width \d+\/Height \d+/g)).toHaveLength(3);
+
+    // The saved score keeps the three files under their names.
+    await page.locator('#score').focus();
+    const saved = unzipSync(new Uint8Array((await downloaded(page, () => page.keyboard.press('Control+S'))).bytes));
+    expect(Object.keys(saved).filter((name) => name.startsWith('Pictures/')).sort()).toEqual([
+      'Pictures/087da85bb730965900da52db80084d1f.svg',
+      'Pictures/67b5683598a9cece7c2f410747057f7b.svg',
+      'Pictures/e64b7982887856714212785d6a0b75ac.svgz',
+    ]);
+
+    // TIFF: the desktop draws nothing in PNG and PDF, and its SVG has the empty image's box with a cross.
+    await page.locator('#file').setInputFiles(TIFF_IMAGE);
+    await expect(page).toHaveTitle(/tiff[- ]image/i, { timeout: 60_000 });
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('pdf');
+    expect((await downloaded(page, () => go.click())).bytes.toString('latin1')).not.toContain('/Subtype/Image');
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const tiffSvg = (await downloaded(page, () => go.click())).bytes.toString('utf8');
+    expect(tiffSvg).not.toContain('<image');
+    expect(tiffSvg.match(/<(path|polyline) class="Image"/g)).toHaveLength(3);
+    await page.locator('#score').focus();
+    const tiffSaved = unzipSync(new Uint8Array((await downloaded(page, () => page.keyboard.press('Control+S'))).bytes));
+    expect(Object.keys(tiffSaved).filter((name) => name.startsWith('Pictures/'))).toEqual(['Pictures/60482e6c8633014b7c3127163b4e3760.tif']);
     await context.close();
   });
 

@@ -5,8 +5,15 @@
  */
 #include "leveimages.h"
 
+#include <cctype>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <string>
+#include <vector>
+
+#include <zlib.h>
 
 using namespace muse;
 using namespace muse::draw;
@@ -190,5 +197,245 @@ IPaintProviderPtr LeveImageProvider::painterForImage(std::shared_ptr<Pixmap>)
 
 void LeveImageProvider::saveAsPng(std::shared_ptr<Pixmap>, io::IODevice*)
 {
+}
+
+// --- SVG images (item L4r)
+
+namespace {
+enum class SvgUnit { Px, Percent, Pt, Pc, Mm, Cm, In };
+
+//! QSvgHandler::parseLength: a number and its unit (none is px).
+double svgLength(std::string s, SvgUnit& unit)
+{
+    while (!s.empty() && std::isspace(uint8_t(s.back()))) {
+        s.pop_back();
+    }
+    size_t from = 0;
+    while (from < s.size() && std::isspace(uint8_t(s[from]))) {
+        ++from;
+    }
+    s = s.substr(from);
+    unit = SvgUnit::Px;
+    static const struct { const char* name; SvgUnit unit; } units[] = {
+        { "%", SvgUnit::Percent }, { "px", SvgUnit::Px }, { "pc", SvgUnit::Pc }, { "pt", SvgUnit::Pt },
+        { "mm", SvgUnit::Mm }, { "cm", SvgUnit::Cm }, { "in", SvgUnit::In },
+    };
+    for (const auto& u : units) {
+        const size_t n = std::strlen(u.name);
+        if (s.size() >= n && s.compare(s.size() - n, n, u.name) == 0) {
+            s.resize(s.size() - n);
+            unit = u.unit;
+            break;
+        }
+    }
+    return std::strtod(s.c_str(), nullptr);
+}
+
+//! QSvgHandler's convertToPixels, at its 90 dpi (pc is left as it is, as there).
+double svgPixels(double length, SvgUnit unit)
+{
+    switch (unit) {
+    case SvgUnit::Pt: return length * 1.25;
+    case SvgUnit::Mm: return length * 3.543307;
+    case SvgUnit::Cm: return length * 35.43307;
+    case SvgUnit::In: return length * 90;
+    default: return length;
+    }
+}
+
+//! QSvgHandler's parseViewBox: four numbers, apart by spaces or commas.
+bool svgViewBox(const std::string& s, double box[4])
+{
+    std::vector<std::string> parts;
+    std::string part;
+    for (char c : s) {
+        if (std::isspace(uint8_t(c)) || c == ',') {
+            if (!part.empty()) {
+                parts.push_back(part);
+            }
+            part.clear();
+        } else {
+            part += c;
+        }
+    }
+    if (!part.empty()) {
+        parts.push_back(part);
+    }
+    if (parts.size() != 4) {
+        return false;
+    }
+    for (int i = 0; i < 4; ++i) {
+        char* end = nullptr;
+        box[i] = std::strtod(parts[i].c_str(), &end);
+        if (end == parts[i].c_str() || *end) {
+            return false;
+        }
+    }
+    return true;
+}
+
+//! An .svgz file: gzip around the SVG, as Qt's QSvgTinyDocument::load reads it.
+ByteArray gunzip(const ByteArray& data)
+{
+    z_stream zs = {};
+    if (inflateInit2(&zs, 16 + MAX_WBITS) != Z_OK) {
+        return ByteArray();
+    }
+    std::string out;
+    zs.next_in = const_cast<Bytef*>(data.constData());
+    zs.avail_in = uInt(data.size());
+    char buffer[16384];
+    int status = Z_OK;
+    while (status == Z_OK) {
+        zs.next_out = reinterpret_cast<Bytef*>(buffer);
+        zs.avail_out = sizeof(buffer);
+        status = inflate(&zs, Z_NO_FLUSH);
+        out.append(buffer, sizeof(buffer) - zs.avail_out);
+    }
+    inflateEnd(&zs);
+    return status == Z_STREAM_END ? ByteArray(reinterpret_cast<const uint8_t*>(out.data()), out.size()) : ByteArray();
+}
+
+std::string svgNumber(double v)
+{
+    char text[32];
+    std::snprintf(text, sizeof(text), "%.10g", v);
+    return text;
+}
+}
+
+void readSvg(const ByteArray& file, ByteArray& drawn, SizeF& size)
+{
+    drawn = ByteArray();
+    size = SizeF();
+    const ByteArray svg = file.size() >= 2 && file.constData()[0] == 0x1f && file.constData()[1] == 0x8b ? gunzip(file) : file;
+    const std::string text(reinterpret_cast<const char*>(svg.constData()), svg.size());
+
+    // The root element: the first <svg, and its attributes up to the end of its start tag.
+    size_t root = 0;
+    for (;;) {
+        root = text.find("<svg", root);
+        if (root == std::string::npos) {
+            return;
+        }
+        const char next = root + 4 < text.size() ? text[root + 4] : '\0';
+        if (std::isspace(uint8_t(next)) || next == '>' || next == '/') {
+            break;
+        }
+        root += 4;
+    }
+    std::vector<std::pair<std::string, std::string> > attributes; // name, and the whole attribute as written
+    size_t at = root + 4;
+    size_t end = std::string::npos;
+    while (at < text.size()) {
+        while (at < text.size() && std::isspace(uint8_t(text[at]))) {
+            ++at;
+        }
+        if (at >= text.size()) {
+            return;
+        }
+        if (text[at] == '>' || text[at] == '/') {
+            end = at;
+            break;
+        }
+        const size_t nameStart = at;
+        while (at < text.size() && text[at] != '=' && !std::isspace(uint8_t(text[at])) && text[at] != '>') {
+            ++at;
+        }
+        const std::string name = text.substr(nameStart, at - nameStart);
+        while (at < text.size() && std::isspace(uint8_t(text[at]))) {
+            ++at;
+        }
+        if (at >= text.size() || text[at] != '=') {
+            return;
+        }
+        ++at;
+        while (at < text.size() && std::isspace(uint8_t(text[at]))) {
+            ++at;
+        }
+        if (at >= text.size() || (text[at] != '"' && text[at] != '\'')) {
+            return;
+        }
+        const size_t close = text.find(text[at], at + 1);
+        if (close == std::string::npos) {
+            return;
+        }
+        attributes.emplace_back(name, text.substr(nameStart, close + 1 - nameStart));
+        at = close + 1;
+    }
+    if (end == std::string::npos) {
+        return;
+    }
+    auto value = [&](const char* name) -> std::string {
+        for (const auto& [n, whole] : attributes) {
+            if (n == name) {
+                const size_t quote = whole.find_first_of("\"'");
+                return whole.substr(quote + 1, whole.size() - quote - 2);
+            }
+        }
+        return std::string();
+    };
+
+    // QSvgHandler's createSvgNode: width and height in pixels (whole ones for the size), and the viewBox, or one from
+    // the width and height. The unit of the height decides, for both, whether points are turned into pixels there.
+    SvgUnit unit = SvgUnit::Px;
+    double width = 0;
+    double height = 0;
+    int sizeWidth = -1;
+    int sizeHeight = -1;
+    bool widthPercent = false;
+    bool heightPercent = false;
+    const std::string widthText = value("width");
+    const std::string heightText = value("height");
+    if (!widthText.empty()) {
+        width = svgLength(widthText, unit);
+        if (unit != SvgUnit::Pt) {
+            width = svgPixels(width, unit);
+        }
+        sizeWidth = int(width);
+        widthPercent = unit == SvgUnit::Percent;
+    }
+    if (!heightText.empty()) {
+        height = svgLength(heightText, unit);
+        if (unit != SvgUnit::Pt) {
+            height = svgPixels(height, unit);
+        }
+        sizeHeight = int(height);
+        heightPercent = unit == SvgUnit::Percent;
+    }
+    double box[4] = { 0, 0, 0, 0 };
+    bool hasBox = svgViewBox(value("viewBox"), box);
+    if (!hasBox && width != 0 && height != 0) {
+        if (unit == SvgUnit::Pt) {
+            width = svgPixels(width, unit);
+            height = svgPixels(height, unit);
+        }
+        box[2] = width;
+        box[3] = height;
+        hasBox = true;
+    }
+    // QSvgTinyDocument::size. Without a viewBox Qt takes the drawing's bounds, which only drawing it gives: none here.
+    if (!hasBox) {
+        return;
+    }
+    if (sizeWidth <= 0 || sizeHeight <= 0) {
+        size = SizeF(std::lround(box[2]), std::lround(box[3]));
+    } else {
+        size = SizeF(widthPercent ? std::lround(0.01 * sizeWidth * box[2]) : sizeWidth,
+                     heightPercent ? std::lround(0.01 * sizeHeight * box[3]) : sizeHeight);
+    }
+
+    // The file the page draws: the root with that viewBox, the same width and height, and stretched to the rect as
+    // QSvgRenderer draws it (Qt::IgnoreAspectRatio).
+    std::string tag = "<svg";
+    for (const auto& [n, whole] : attributes) {
+        if (n != "width" && n != "height" && n != "viewBox" && n != "preserveAspectRatio") {
+            tag += ' ' + whole;
+        }
+    }
+    tag += " width=\"" + svgNumber(box[2]) + "\" height=\"" + svgNumber(box[3]) + "\" viewBox=\"" + svgNumber(box[0]) + ' '
+           + svgNumber(box[1]) + ' ' + svgNumber(box[2]) + ' ' + svgNumber(box[3]) + "\" preserveAspectRatio=\"none\"";
+    const std::string out = text.substr(0, root) + tag + text.substr(end);
+    drawn = ByteArray(reinterpret_cast<const uint8_t*>(out.data()), out.size());
 }
 }

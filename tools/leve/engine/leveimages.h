@@ -41,6 +41,13 @@ public:
     //! another file.
     static bool imageSize(const muse::ByteArray& data, int& width, int& height);
 };
+
+//! Item L4r: an SVG image (or .svgz) without QSvgRenderer, for muse::draw::SvgRenderer (patch 0028). `size` is what
+//! QSvgRenderer::defaultSize gives (QSvgHandler's units at 90 dpi, whole pixels); `drawn` is the file the draw
+//! commands carry for the page to draw: unzipped, its root with the viewBox Qt maps to the rect, that viewBox's width
+//! and height, and preserveAspectRatio="none" (QSvgRenderer stretches it, Qt::IgnoreAspectRatio). Both are empty for
+//! a file without a viewBox, width or height Qt reads (Qt then takes the drawing's bounds).
+void readSvg(const muse::ByteArray& file, muse::ByteArray& drawn, muse::SizeF& size);
 }
 
 #endif // LEVE_IMAGES_H

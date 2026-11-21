@@ -449,6 +449,23 @@ export interface MetersEvent {
   levels: Record<string, [left: number, right: number]>;
 }
 
+/** Sent by the worker while it writes a PDF with an SVG image (item L4r): a worker has no SVG decoder, so the page
+ *  draws the file at `width` × `height` pixels and answers with a RasterizedMessage of the same `raster`. */
+export interface RasterizeEvent {
+  event: 'rasterize';
+  raster: number;
+  bytes: Uint8Array;
+  width: number;
+  height: number;
+}
+/** The page's answer to a RasterizeEvent: the pixels, 8-bit RGBA not premultiplied, or null when the file did not
+ *  decode. Taken at once, not after the request the worker is busy with. */
+export interface RasterizedMessage {
+  type: 'rasterized';
+  raster: number;
+  rgba: Uint8ClampedArray | null;
+}
+
 /** `restarted`: the engine broke on the request (a WebAssembly trap, as the desktop app crashes on two MuseData files
  *  of MuseScore's tests) and the worker started a clean one in its place (item L4k): it has no score open, and the
  *  audio engine is no longer linked to it. */

@@ -1,5 +1,6 @@
 // The page's side of the engine worker: one promise per request.
-import type { EngineRequest, EngineResponse, EngineResult, ExportProgressEvent, MetersEvent, PlayEvent } from './protocol';
+import { svgPixels } from './draw';
+import type { EngineRequest, EngineResponse, EngineResult, ExportProgressEvent, MetersEvent, PlayEvent, RasterizedMessage, RasterizeEvent } from './protocol';
 
 type Body<T extends EngineRequest['type']> = Omit<Extract<EngineRequest, { type: T }>, 'id' | 'type'>;
 
@@ -44,10 +45,16 @@ export class EngineClient {
 
   private start(): Worker {
     const worker = new Worker(new URL('./engine.worker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = ({ data }: MessageEvent<EngineResponse | PlayEvent | MetersEvent | ExportProgressEvent>) => {
+    worker.onmessage = ({ data }: MessageEvent<EngineResponse | PlayEvent | MetersEvent | ExportProgressEvent | RasterizeEvent>) => {
       if (worker !== this.worker) return;
       if ('event' in data) {
-        if (data.event === 'meters') this.onMeters?.(data);
+        if (data.event === 'rasterize') {
+          // An SVG image of a PDF the worker writes (item L4r): only the page can decode it.
+          void svgPixels(data.bytes, data.width, data.height).catch(() => null).then((rgba) => {
+            const answer: RasterizedMessage = { type: 'rasterized', raster: data.raster, rgba };
+            worker.postMessage(answer, rgba ? [rgba.buffer] : []);
+          });
+        } else if (data.event === 'meters') this.onMeters?.(data);
         else if (data.event === 'exportProgress') this.onExportProgress?.(data);
         else this.onPlay?.(data);
         return;
