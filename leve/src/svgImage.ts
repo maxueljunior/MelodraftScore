@@ -4,10 +4,12 @@
 //
 // This reads the file the engine gives (leveimages.cpp: the root already with the viewBox Qt maps to the image's box)
 // as QSvgHandler does, for what SVG Tiny draws with shapes: <g>, <use>, <rect>, <circle>, <ellipse>, <line>,
-// <polyline>, <polygon> and <path>, with their transforms, colours, opacities and strokes, inherited down the tree.
+// <polyline>, <polygon> and <path>, with their transforms, colours, opacities and strokes, inherited down the tree;
+// linear and radial gradients (item L4u), and <style> sheets with type, class and id selectors. A clip path is not
+// applied, as the desktop app (Qt 6.10) draws the clipped shapes whole in its PDF, SVG and PNG.
 // Each shape becomes Qt's paths, in Qt's order (QT_SVG_DRAW_SHAPE: the fill without a pen, then the stroke without a
-// brush). A file with something else to draw (a gradient or pattern, text, an image, a CSS style sheet, a clip path,
-// a mask, a marker, a filter…) is not read: the export keeps the pixels (PDF) or the file (SVG) of item L4r.
+// brush). A file with something else to draw (a pattern, text, an image, a mask, a marker, a filter…) is not read: the
+// export keeps the pixels (PDF) or the file (SVG) of item L4r.
 //
 // Downloaded only when a page with an SVG image is exported (a dynamic import in pdf.ts). Also imported by the Node
 // tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
@@ -20,11 +22,24 @@ export type SvgPathElement = [number, number, number];
 export const SVG_CLOSE = 3;
 
 export interface SvgPaint {
-  /** #rrggbb */
+  /** #rrggbb; black for a gradient, as the desktop's SVG writes one. */
   color: string;
   /** 0 to 1: the colour's own, times fill-opacity or stroke-opacity, times each opacity around it (Qt's painter
-   *  opacity, per shape). */
+   *  opacity, per shape). For a gradient, only the opacities (the desktop's PDF does not use them there). */
   alpha: number;
+  /** A gradient (item L4u): the desktop's PDF paints it as a shading; its SVG writes it as black. */
+  gradient?: SvgGradient;
+}
+export interface SvgGradient {
+  radial: boolean;
+  /** Linear: x1, y1, x2, y2. Radial: fx, fy, cx, cy, r (the focal radius is 0). */
+  coords: number[];
+  /** Offset (0 to 1, increasing), #rrggbb and alpha (0 to 255, QColor's), as QGradient keeps them; [] for none. */
+  stops: [number, string, number][];
+  spread: 'pad' | 'reflect' | 'repeat';
+  /** The gradient's space to the shape's user space, as the desktop's PDF has it: gradientTransform for
+   *  userSpaceOnUse; for objectBoundingBox the path's bounding box alone (that PDF loses the gradientTransform). */
+  matrix: Matrix;
 }
 export interface SvgStroke extends SvgPaint {
   width: number;
@@ -63,13 +78,20 @@ export function readSvgImage(text: string): SvgImage | null {
     const box = numbers(root.attrs.viewBox ?? '');
     if (box.length !== 4 || !(box[2] > 0) || !(box[3] > 0)) return null;
     const ids = new Map<string, XmlNode>();
+    // QSvgHandler applies each style sheet to the elements that come after it, as it reads them.
+    const rules: CssRule[] = [];
     const index = (node: XmlNode): void => {
       if (node.attrs.id && !ids.has(node.attrs.id)) ids.set(node.attrs.id, node);
+      if (node.name === 'style') {
+        const type = node.attrs.type?.trim();
+        if (!type || type === 'text/css') rules.push(...parseCss(node.text ?? '', rules.length));
+      } else if (rules.length) node.css = cssOf(node, rules);
       node.children.forEach(index);
     };
     index(root);
     const shapes: SvgShape[] = [];
-    drawChildren(root, styleOf(root, ROOT_STYLE), IDENTITY, { ids, shapes, depth: 0 });
+    const drawing: Drawing = { ids, shapes, depth: 0 };
+    drawChildren(root, styleOf(root, ROOT_STYLE, drawing), IDENTITY, drawing);
     return { box: box as [number, number, number, number], shapes };
   } catch {
     return null;
@@ -83,6 +105,11 @@ interface XmlNode {
   name: string;
   attrs: Record<string, string>;
   children: XmlNode[];
+  parent?: XmlNode;
+  /** A <style>'s text. */
+  text?: string;
+  /** The declarations of the style sheets before it that select it, in their order (item L4u). */
+  css?: Map<string, string>;
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -105,13 +132,22 @@ function parseXml(text: string): XmlNode | null {
     if (i < 0) throw new Unsupported('unclosed markup');
     return i + s.length;
   };
+  // A <style>'s text and CDATA sections.
+  const styleText = (s: string): void => {
+    const open = stack[stack.length - 1]?.node;
+    if (open?.name === 'style') open.text = (open.text ?? '') + s;
+  };
   while (at < text.length) {
     const lt = text.indexOf('<', at);
     if (lt < 0) break;
+    if (lt > at && stack[stack.length - 1]?.node?.name === 'style') styleText(decode(text.slice(at, lt)));
     at = lt;
     if (text.startsWith('<!--', at)) at = end('-->', at + 4);
-    else if (text.startsWith('<![CDATA[', at)) at = end(']]>', at);
-    else if (text.startsWith('<?', at)) at = end('?>', at);
+    else if (text.startsWith('<![CDATA[', at)) {
+      const close = end(']]>', at);
+      styleText(text.slice(at + 9, close - 3));
+      at = close;
+    } else if (text.startsWith('<?', at)) at = end('?>', at);
     else if (text.startsWith('<!', at)) {
       // <!DOCTYPE …>, with an internal subset in brackets.
       const bracket = text.indexOf('[', at);
@@ -176,7 +212,7 @@ function parseXml(text: string): XmlNode | null {
           else if (attr.slice(c + 1) === 'href') attrs.href ??= value;
           else if (attr.startsWith('xml:')) attrs[attr] = value;
         }
-        node = { name: colon < 0 ? qname : qname.slice(colon + 1), attrs, children: [] };
+        node = { name: colon < 0 ? qname : qname.slice(colon + 1), attrs, children: [], parent: parent?.node ?? undefined };
         if (parent) parent.node!.children.push(node);
         else if (!root) root = node;
       }
@@ -189,8 +225,8 @@ function parseXml(text: string): XmlNode | null {
 
 // --- Style: SVG's properties, inherited as QSvgHandler applies them
 
-/** A paint: a colour, none (null) or the current colour. */
-type Paint = { r: number; g: number; b: number; a: number } | null | 'currentColor';
+/** A paint: a colour, none (null), the current colour or a gradient element. */
+type Paint = { r: number; g: number; b: number; a: number } | null | 'currentColor' | { server: XmlNode };
 interface Style {
   fill: Paint;
   fillOpacity: number;
@@ -226,13 +262,16 @@ const ROOT_STYLE: Style = {
   visible: true,
 };
 
-/** Properties that draw what this does not: the whole file is left to the pixels. */
-const UNSUPPORTED_PROPERTIES = ['clip-path', 'mask', 'filter', 'marker', 'marker-start', 'marker-mid', 'marker-end', 'vector-effect'];
+/** Properties that draw what this does not: the whole file is left to the pixels. (clip-path is not one: the desktop
+ *  app does not clip.) */
+const UNSUPPORTED_PROPERTIES = ['mask', 'filter', 'marker', 'marker-start', 'marker-mid', 'marker-end', 'vector-effect'];
 
-/** The element's properties: its attributes, then its style attribute's declarations over them. */
+/** The element's properties: its attributes, then the style sheets' declarations over them, then its style
+ *  attribute's (the order the desktop app follows). */
 function propertiesOf(node: XmlNode): Map<string, string> {
   const props = new Map<string, string>();
   for (const [name, value] of Object.entries(node.attrs)) props.set(name, value.trim());
+  for (const [name, value] of node.css ?? []) props.set(name, value);
   for (const declaration of (node.attrs.style ?? '').split(';')) {
     const colon = declaration.indexOf(':');
     if (colon < 0) continue;
@@ -241,7 +280,101 @@ function propertiesOf(node: XmlNode): Map<string, string> {
   return props;
 }
 
-function styleOf(node: XmlNode, parent: Style): Style {
+// --- CSS: the style sheets of <style> elements, as QCss selects (item L4u)
+
+/** One compound selector: a type (or none, or *), ids and classes, and how it joins the one to its left. */
+interface CssCompound {
+  type: string | null;
+  ids: string[];
+  classes: string[];
+  /** To the compound on the left: ' ' (an ancestor) or '>' (the parent). */
+  joint: ' ' | '>';
+}
+interface CssRule {
+  /** Left to right. */
+  compounds: CssCompound[];
+  specificity: number;
+  order: number;
+  declarations: [string, string][];
+}
+
+/** The rules of a style sheet. Selectors of types, classes and ids, joined by spaces or ">"; anything else (an
+ *  attribute or a pseudo-class, @media…, !important) leaves the file to the pixels. */
+function parseCss(text: string, order: number): CssRule[] {
+  const rules: CssRule[] = [];
+  const css = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--|-->/g, ' ');
+  const re = /([^{}]*)\{([^{}]*)\}/g;
+  let found: RegExpExecArray | null;
+  let last = 0;
+  while ((found = re.exec(css))) {
+    if (css.slice(last, found.index).trim()) throw new Unsupported('css');
+    last = re.lastIndex;
+    const head = found[1].trim();
+    if (head.startsWith('@') || /!important/i.test(found[2])) throw new Unsupported(`css ${head}`);
+    const declarations: [string, string][] = [];
+    for (const declaration of found[2].split(';')) {
+      const colon = declaration.indexOf(':');
+      if (colon < 0) {
+        if (declaration.trim()) throw new Unsupported('css declaration');
+        continue;
+      }
+      declarations.push([declaration.slice(0, colon).trim().toLowerCase(), declaration.slice(colon + 1).trim()]);
+    }
+    for (const selector of head.split(',')) {
+      const compounds: CssCompound[] = [];
+      let joint: ' ' | '>' = ' ';
+      for (const token of selector.trim().replace(/\s*>\s*/g, ' > ').split(/\s+/)) {
+        if (token === '>') {
+          if (!compounds.length) throw new Unsupported('css selector');
+          joint = '>';
+          continue;
+        }
+        const m = /^(\*|[A-Za-z_][\w-]*)?((?:[.#][A-Za-z_-][\w-]*)*)$/.exec(token);
+        if (!m || (!m[1] && !m[2])) throw new Unsupported(`css selector ${token}`);
+        const parts = m[2].match(/[.#][\w-]+/g) ?? [];
+        compounds.push({
+          type: m[1] && m[1] !== '*' ? m[1] : null,
+          ids: parts.filter((p) => p[0] === '#').map((p) => p.slice(1)),
+          classes: parts.filter((p) => p[0] === '.').map((p) => p.slice(1)),
+          joint,
+        });
+        joint = ' ';
+      }
+      if (!compounds.length || joint === '>') throw new Unsupported('css selector');
+      const count = (f: (c: CssCompound) => number) => compounds.reduce((sum, c) => sum + f(c), 0);
+      const specificity = count((c) => c.ids.length) * 0x10000 + count((c) => c.classes.length) * 0x100 + count((c) => (c.type ? 1 : 0));
+      rules.push({ compounds, specificity, order: order + rules.length, declarations });
+    }
+  }
+  if (css.slice(last).trim()) throw new Unsupported('css');
+  return rules;
+}
+
+function compoundMatches(c: CssCompound, node: XmlNode): boolean {
+  // A gradient's stop is matched only by its id and class (QSvgHandler's parseStopNode).
+  if (c.type !== null && (c.type !== node.name || node.name === 'stop')) return false;
+  if (c.ids.some((id) => node.attrs.id !== id)) return false;
+  const classes = (node.attrs.class ?? '').split(/\s+/);
+  return c.classes.every((cls) => classes.includes(cls));
+}
+
+function selectorMatches(compounds: CssCompound[], at: number, node: XmlNode): boolean {
+  if (!compoundMatches(compounds[at], node)) return false;
+  if (at === 0) return true;
+  if (compounds[at].joint === '>') return !!node.parent && selectorMatches(compounds, at - 1, node.parent);
+  for (let up = node.parent; up; up = up.parent) if (selectorMatches(compounds, at - 1, up)) return true;
+  return false;
+}
+
+/** The declarations that select the element, the less specific first, then in the sheets' order. */
+function cssOf(node: XmlNode, rules: CssRule[]): Map<string, string> | undefined {
+  const matching = rules.filter((rule) => selectorMatches(rule.compounds, rule.compounds.length - 1, node));
+  if (!matching.length) return undefined;
+  matching.sort((a, b) => a.specificity - b.specificity || a.order - b.order);
+  return new Map(matching.flatMap((rule) => rule.declarations));
+}
+
+function styleOf(node: XmlNode, parent: Style, drawing: Drawing): Style {
   const props = propertiesOf(node);
   const s: Style = { ...parent };
   for (const name of UNSUPPORTED_PROPERTIES) {
@@ -258,11 +391,11 @@ function styleOf(node: XmlNode, parent: Style): Style {
     if (c && c !== 'currentColor') s.color = c;
   }
   if ((v = get('fill')) !== undefined) {
-    const p = paintOf(v);
+    const p = paintOf(v, drawing);
     if (p !== undefined) s.fill = p;
   }
   if ((v = get('stroke')) !== undefined) {
-    const p = paintOf(v);
+    const p = paintOf(v, drawing);
     if (p !== undefined) s.stroke = p;
   }
   if ((v = get('fill-opacity')) !== undefined) s.fillOpacity = opacityOf(v, s.fillOpacity);
@@ -299,10 +432,16 @@ function opacityOf(value: string, fallback: number): number {
   return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : fallback;
 }
 
-/** A fill or stroke: undefined where Qt does not read it (the inherited one stays). */
-function paintOf(value: string): Paint | undefined {
+/** A fill or stroke: undefined where Qt does not read it (the inherited one stays). A gradient by its id, anywhere
+ *  in the file (QSvgHandler resolves them after reading it); any other paint server leaves the file to the pixels. */
+function paintOf(value: string, drawing: Drawing): Paint | undefined {
   if (value === 'none') return null;
-  if (value.startsWith('url(')) throw new Unsupported('paint server');
+  if (value.startsWith('url(')) {
+    const m = /^url\(\s*['"]?#([^'")\s]+)['"]?\s*\)$/.exec(value);
+    const server = m ? drawing.ids.get(m[1]) : undefined;
+    if (!server || (server.name !== 'linearGradient' && server.name !== 'radialGradient')) throw new Unsupported('paint server');
+    return { server };
+  }
   const c = colorOf(value, null);
   return c ?? undefined;
 }
@@ -421,7 +560,7 @@ interface Drawing {
 }
 
 /** Elements that only matter where something refers to them (a gradient's stops, a definition), or not at all. */
-const SILENT = new Set(['defs', 'title', 'desc', 'metadata', 'linearGradient', 'radialGradient', 'stop', 'animate', 'animateColor', 'animateMotion', 'animateTransform', 'set', 'font', 'font-face', 'missing-glyph', 'glyph', 'audio', 'video', 'handler', 'prefetch', 'discard']);
+const SILENT = new Set(['defs', 'title', 'desc', 'metadata', 'style', 'linearGradient', 'radialGradient', 'stop', 'animate', 'animateColor', 'animateMotion', 'animateTransform', 'set', 'font', 'font-face', 'missing-glyph', 'glyph', 'audio', 'video', 'handler', 'prefetch', 'discard']);
 
 function drawChildren(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing): void {
   for (const child of node.children) drawNode(child, style, matrix, drawing);
@@ -431,8 +570,8 @@ function drawNode(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, drawi
   if (SILENT.has(node.name)) return;
   const props = propertiesOf(node);
   if (props.get('display') === 'none') return;
-  const style = styleOf(node, parentStyle);
-  const matrix = multiply(parentMatrix, transformOf(node.attrs.transform));
+  const style = styleOf(node, parentStyle, drawing);
+  const matrix = multiply(parentMatrix, transformOf(props.get('transform')));
   const a = node.attrs;
   switch (node.name) {
     case 'g':
@@ -511,6 +650,10 @@ function drawNode(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, drawi
 function shape(elements: SvgPathElement[], evenOdd: boolean, style: Style, matrix: Matrix, drawing: Drawing): void {
   if (!style.visible || elements.length < 2) return;
   const paint = (p: Paint, opacity: number): SvgPaint | null => {
+    if (p && typeof p === 'object' && 'server' in p) {
+      const gradient = gradientOf(p.server, elements, drawing.ids);
+      return gradient ? { color: '#000000', alpha: opacity * style.opacity, gradient } : null;
+    }
     const c = p === 'currentColor' ? style.color : p;
     if (!c) return null;
     const alpha = c.a * opacity * style.opacity;
@@ -529,6 +672,133 @@ function shape(elements: SvgPathElement[], evenOdd: boolean, style: Style, matri
       stroke: { ...stroke, width: style.strokeWidth, cap: style.cap, join: style.join, miterLimit: style.miterLimit, dashes: style.dashes, dashOffset: style.dashOffset },
     });
   }
+}
+
+// --- Gradients, as QSvgHandler reads them and QPdfEngine paints them (item L4u)
+
+const FLT_EPSILON = 1.1920929e-7;
+
+/** QSvgHandler's convertToNumber: a percentage is a fraction, a unit is dropped, what does not read is 0. */
+function fractionOf(value: string | undefined, fallback: number): number {
+  if (value === undefined || value.trim() === '') return fallback;
+  const m = /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(%?)/.exec(value);
+  if (!m) return 0;
+  return m[2] ? Number(m[1]) / 100 : Number(m[1]);
+}
+
+/** The gradient a shape is painted with: its own coordinates, units and spread; the stops and the transform of the
+ *  first gradient with them along its href. */
+function gradientOf(node: XmlNode, elements: SvgPathElement[], ids: Map<string, XmlNode>): SvgGradient | null {
+  const a = node.attrs;
+  const radial = node.name === 'radialGradient';
+  let coords: number[];
+  if (radial) {
+    const cx = fractionOf(a.cx, 0.5);
+    const cy = fractionOf(a.cy, 0.5);
+    const r = fractionOf(a.r, 0.5);
+    // QSvgHandler makes no gradient of it: what the shape then gets is not known here.
+    if (!(r > 0)) throw new Unsupported('radius');
+    coords = [fractionOf(a.fx, cx), fractionOf(a.fy, cy), cx, cy, r];
+  } else {
+    coords = [fractionOf(a.x1, 0), fractionOf(a.y1, 0), fractionOf(a.x2, 1), fractionOf(a.y2, 0)];
+  }
+  let stopNodes: XmlNode[] = [];
+  let transform: string | undefined;
+  for (let at: XmlNode | undefined = node, depth = 0; at && depth < 32; depth += 1) {
+    if (at.name !== 'linearGradient' && at.name !== 'radialGradient') break;
+    if (!stopNodes.length) stopNodes = at.children.filter((child) => child.name === 'stop');
+    transform ??= at.attrs.gradientTransform;
+    if (stopNodes.length && transform !== undefined) break;
+    const href: string = at.attrs.href ?? '';
+    at = href.startsWith('#') ? ids.get(href.slice(1)) : undefined;
+  }
+  // QSvgHandler's parseStopNode: offsets clamped and made increasing.
+  const stops: [number, string, number][] = [];
+  for (const stop of stopNodes) {
+    const props = propertiesOf(stop);
+    const c = colorOf(props.get('stop-color') || '#000000', null);
+    if (!c || c === 'currentColor') throw new Unsupported('stop-color');
+    let alpha = Math.round(c.a * 255);
+    const opacity = props.get('stop-opacity');
+    if (opacity !== undefined && opacity !== '') {
+      const o = Number(opacity);
+      alpha = Math.round((Number.isFinite(o) ? Math.min(1, Math.max(0, o)) : 1) * 65535) >> 8;
+    }
+    let offset = Math.min(1, Math.max(0, fractionOf(props.get('offset'), 0)));
+    const last = stops[stops.length - 1];
+    if (last && offset <= last[0]) offset = last[0] + FLT_EPSILON;
+    if (offset > 1) {
+      if (stops.length === 1 || stops[stops.length - 2][0] < 1 - FLT_EPSILON) last[0] = 1 - FLT_EPSILON;
+      offset = 1;
+    }
+    const h = (n: number) => n.toString(16).padStart(2, '0');
+    const entry: [number, string, number] = [offset, `#${h(c.r)}${h(c.g)}${h(c.b)}`, alpha];
+    // QGradient::setColorAt: a stop at the same place is replaced.
+    if (last && last[0] === offset) stops[stops.length - 1] = entry;
+    else stops.push(entry);
+  }
+  const spreadValue = a.spreadMethod?.trim();
+  const spread = spreadValue === 'reflect' || spreadValue === 'repeat' ? spreadValue : 'pad';
+  let matrix: Matrix;
+  if (!a.gradientUnits || a.gradientUnits.trim() === 'objectBoundingBox') {
+    // QPainter's stretchGradientToUserSpace over QPainterPath::boundingRect.
+    const [x0, y0, x1, y1] = pathBounds(elements);
+    matrix = [x1 - x0, 0, 0, y1 - y0, x0, y0];
+  } else {
+    matrix = transformOf(transform);
+  }
+  return { radial, coords, stops, spread, matrix };
+}
+
+/** QPainterPath::boundingRect: the points, and each curve's extremes. */
+function pathBounds(elements: SvgPathElement[]): [number, number, number, number] {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  const add = (x: number, y: number) => {
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x);
+    y1 = Math.max(y1, y);
+  };
+  let px = 0;
+  let py = 0;
+  for (let i = 0; i < elements.length; i += 1) {
+    const [type, x, y] = elements[i];
+    if (type === 2) {
+      const [, bx, by] = elements[i + 1];
+      const [, ex, ey] = elements[i + 2];
+      for (const t of [...cubicExtremes(px, x, bx, ex), ...cubicExtremes(py, y, by, ey)]) {
+        const u = 1 - t;
+        add(u * u * u * px + 3 * u * u * t * x + 3 * u * t * t * bx + t * t * t * ex, u * u * u * py + 3 * u * u * t * y + 3 * u * t * t * by + t * t * t * ey);
+      }
+      add(ex, ey);
+      px = ex;
+      py = ey;
+      i += 2;
+    } else {
+      add(x, y);
+      px = x;
+      py = y;
+    }
+  }
+  return [x0, y0, x1, y1];
+}
+
+/** Where a cubic's coordinate turns, within (0, 1). */
+function cubicExtremes(p0: number, p1: number, p2: number, p3: number): number[] {
+  const a = -p0 + 3 * p1 - 3 * p2 + p3;
+  const b = 2 * (p0 - 2 * p1 + p2);
+  const c = p1 - p0;
+  const roots: number[] = [];
+  if (Math.abs(a) < 1e-12) {
+    if (Math.abs(b) > 1e-12) roots.push(-c / b);
+  } else {
+    const d = b * b - 4 * a * c;
+    if (d >= 0) roots.push((-b + Math.sqrt(d)) / (2 * a), (-b - Math.sqrt(d)) / (2 * a));
+  }
+  return roots.filter((t) => t > 0 && t < 1);
 }
 
 // --- Paths, as QPainterPath builds them

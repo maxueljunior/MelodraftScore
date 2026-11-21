@@ -32,9 +32,10 @@ import {
   type DrawPixmap,
   type DrawState,
   type FaceFile,
+  type Matrix,
 } from './draw.ts';
 import { fontTable, type HbFont } from './hb.ts';
-import type { SvgImage, SvgPathElement } from './svgImage.ts';
+import type { SvgGradient, SvgImage, SvgPathElement } from './svgImage.ts';
 
 /** A text's font: the file the engine measured it with, open in HarfBuzz. */
 export interface ExportFace {
@@ -148,6 +149,21 @@ function factor(x: number): string {
   return r === 0 ? '0' : String(r);
 }
 
+/** Nine decimals, as QPdf writes a number: a gradient's bounds and matrix. */
+function fine(x: number): string {
+  const s = x.toFixed(9).replace(/\.?0+$/, '');
+  return s === '-0' || s === '' ? '0' : s;
+}
+
+const invert = ([a, b, c, d, e, f]: number[]): number[] => {
+  const det = a * d - b * c;
+  return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
+};
+const apply = ([a, b, c, d, e, f]: number[], x: number, y: number): [number, number] => [a * x + c * y + e, b * x + d * y + f];
+
+/** QPdfEngine's resolution: a page in its pixels (QPageLayout::fullRectPixels). */
+const QT_PDF_DPI = 1200;
+
 interface Rgba {
   r: number;
   g: number;
@@ -247,6 +263,11 @@ export async function writePdf(
   const images = new Map<string, { name: string; id: number } | null>();
   /** Each SVG image (item L4s), by its base64: its shapes, or null for one written as pixels. */
   const svgImages = new Map<string, SvgImage | null>();
+  /** The SVG images' gradients (item L4u): each one's pattern, by its resource name. */
+  const patterns: [string, number][] = [];
+  /** The page being written: its base matrix (the engine's units to points) and its size in Qt's PDF pixels. */
+  let pageBase: Matrix = [1, 0, 0, 1, 0, 0];
+  let pagePixels: [number, number] = [0, 0];
   const kids: number[] = [];
 
   /** An image as an image XObject, its alpha (when not all opaque) as its soft mask: what QPdfEngine writes. */
@@ -291,13 +312,107 @@ export async function writePdf(
     } else {
       ops = `${num(c.r / 255)} ${num(c.g / 255)} ${num(c.b / 255)} ${fill ? 'rg' : 'RG'}`;
     }
-    if (c.a < 255) {
-      const key = `${fill ? 'ca' : 'CA'} ${num(c.a / 255)}`;
-      let name = alphas.get(key);
-      if (!name) alphas.set(key, (name = `A${alphas.size + 1}`));
-      ops += ` /${name} gs`;
-    }
+    if (c.a < 255) ops += ` ${alphaState(c.a, fill)}`;
     return ops;
+  };
+  /** An alpha (0 to 255) for filling or stroking, as a graphics state. */
+  const alphaState = (alpha: number, fill: boolean): string => {
+    const key = `${fill ? 'ca' : 'CA'} ${num(alpha / 255)}`;
+    let name = alphas.get(key);
+    if (!name) alphas.set(key, (name = `A${alphas.size + 1}`));
+    return `/${name} gs`;
+  };
+
+  /** A gradient as QPdfEngine paints one (item L4u): a shading pattern, its matrix the gradient's space to the page's
+   *  default one (`matrix`), its function a type 2 function for each pair of stops, stitched. The colour operators,
+   *  or null where it paints nothing. QPdfEngine's alpha: the stops' own when they all have the same, else none (its
+   *  soft mask then is the alpha of an opaque shading, which masks nothing); the opacities are not used. */
+  const gradientPaint = (g: SvgGradient, matrix: Matrix, stroke: boolean): string | null => {
+    // QSvgGradientStyle::brush: no stops is one of transparent black.
+    const stops = g.stops.length ? [...g.stops] : [[0, '#000000', 0] as [number, string, number]];
+    const alpha = stops[0][2];
+    const constant = stops.every((s) => s[2] === alpha);
+    if ((constant && alpha === 0) || matrix[0] * matrix[3] - matrix[1] * matrix[2] === 0) return null;
+    // createShadingFunction: the first colour from 0, the last up to 1.
+    if (stops[0][0] > 0) stops.unshift([0, stops[0][1], stops[0][2]]);
+    if (stops[stops.length - 1][0] < 1) stops.push([1, stops[stops.length - 1][1], stops[stops.length - 1][2]]);
+    // A spread over the periods that cover the page, as generateLinearGradientShader and
+    // generateRadialGradientShader find them: the page in pixels, mapped back by the matrix in points.
+    let from = 0;
+    let to = 1;
+    const coords = [...g.coords];
+    if (g.spread !== 'pad') {
+      const inv = invert(matrix);
+      const [pw, ph] = pagePixels;
+      const corners = [apply(inv, 0, 0), apply(inv, pw, 0), apply(inv, 0, ph), apply(inv, pw, ph)];
+      if (!g.radial) {
+        const [sx, sy, ex, ey] = g.coords;
+        const ox = ex - sx;
+        const oy = ey - sy;
+        const length = ox * ox + oy * oy;
+        if (length > 0) {
+          from = Infinity;
+          to = -Infinity;
+          for (const [x, y] of corners) {
+            const off = ((x - sx) * ox + (y - sy) * oy) / length;
+            from = Math.min(from, Math.floor(off));
+            to = Math.max(to, Math.ceil(off));
+          }
+          coords.splice(0, 4, sx + from * ox, sy + from * oy, sx + to * ox, sy + to * oy);
+        }
+      } else {
+        const [fx, fy, cx, cy, r] = g.coords;
+        const covers = (n: number) => corners.every(([x, y]) => (x - fx - n * (cx - fx)) ** 2 + (y - fy - n * (cy - fy)) ** 2 <= (n * r) ** 2);
+        while (!covers(to) && to < 1e6) to += 1;
+        coords.splice(2, 3, fx + to * (cx - fx), fy + to * (cy - fy), to * r);
+      }
+      if (!(to - from <= 1e5)) return null;
+    }
+    const colorOf = (hex: string) => {
+      const c = rgba(hex);
+      return options.grayscale ? fine(qGray(c.r, c.g, c.b) / 255) : `${fine(c.r / 255)} ${fine(c.g / 255)} ${fine(c.b / 255)}`;
+    };
+    const pairs: number[] = [];
+    for (let i = 0; i + 1 < stops.length; i += 1) {
+      const id = out.allocate();
+      out.object(id, `<</FunctionType 2/Domain[0 1]/N 1/C0[${colorOf(stops[i][1])}]/C1[${colorOf(stops[i + 1][1])}]>>`);
+      pairs.push(id);
+    }
+    let fn = pairs[0];
+    if (pairs.length > 1 || to - from > 1) {
+      // Each period's functions, the odd periods of a reflection backwards.
+      const functions: number[] = [];
+      const ends: number[] = [];
+      const encode: string[] = [];
+      const periods = to - from;
+      for (let k = from; k < to; k += 1) {
+        const back = g.spread === 'reflect' && k % 2 !== 0;
+        for (let j = 0; j < pairs.length; j += 1) {
+          const i = back ? pairs.length - 1 - j : j;
+          functions.push(pairs[i]);
+          ends.push((k - from + (back ? 1 - stops[i][0] : stops[i + 1][0])) / periods);
+          encode.push(back ? '1 0' : '0 1');
+        }
+      }
+      fn = out.allocate();
+      out.object(
+        fn,
+        `<</FunctionType 3/Domain[0 1]/Functions[${functions.map((f) => `${f} 0 R`).join(' ')}]` +
+          `/Bounds[${ends.slice(0, -1).map(fine).join(' ')}]/Encode[${encode.join(' ')}]>>`,
+      );
+    }
+    const shading = out.allocate();
+    out.object(
+      shading,
+      `<</ShadingType ${g.radial ? 3 : 2}/ColorSpace/${options.grayscale ? 'DeviceGray' : 'DeviceRGB'}/AntiAlias true` +
+        `${g.radial ? '/Domain[0 1]' : ''}/Coords[${(g.radial ? [coords[0], coords[1], 0, ...coords.slice(2)] : coords).map(fine).join(' ')}]` +
+        `/Extend[true true]/Function ${fn} 0 R>>`,
+    );
+    const pattern = out.allocate();
+    out.object(pattern, `<</Type/Pattern/PatternType 2/Shading ${shading} 0 R/Matrix[${matrix.map(fine).join(' ')}]>>`);
+    const name = `P${patterns.length + 1}`;
+    patterns.push([name, pattern]);
+    return `/Pattern ${stroke ? 'CS' : 'cs'} /${name} ${stroke ? 'SCN' : 'scn'}${constant && alpha < 255 ? ` ${alphaState(alpha, !stroke)}` : ''}`;
   };
   const pen = (p: DrawPen): string => {
     const dashes = penDashes(p);
@@ -308,23 +423,24 @@ export async function writePdf(
 
   /** An SVG image as its shapes (item L4s), as QSvgRenderer paints them on QPdfEngine: each in its own transform,
    *  the fill and then the stroke, its pen as QSvgStrokeStyle sets it. */
-  const svgImage = (c: string[], image: SvgImage, item: DrawPixmap): void => {
+  const svgImage = (c: string[], image: SvgImage, item: DrawPixmap, ctm: Matrix): void => {
     const [w, h] = item.pmSize;
     const box = boxMatrix(image.box, item.point![0] * UNIT, item.point![1] * UNIT, w, h);
     for (const shape of image.shapes) {
       const m = multiply(box, shape.matrix);
       if (m[0] * m[3] - m[1] * m[2] === 0) continue;
-      c.push(`q ${m.map(factor).join(' ')} cm`);
       const paint = shape.fill ?? shape.stroke!;
-      const color = paint.alpha < 1 ? `${paint.color}${Math.round(paint.alpha * 255).toString(16).padStart(2, '0')}` : paint.color;
-      if (shape.fill) c.push(colour(color, true));
-      else {
+      let ops: string | null;
+      if (paint.gradient) ops = gradientPaint(paint.gradient, multiply(multiply(ctm, m), paint.gradient.matrix), !shape.fill);
+      else ops = colour(paint.alpha < 1 ? `${paint.color}${Math.round(paint.alpha * 255).toString(16).padStart(2, '0')}` : paint.color, !!shape.fill);
+      if (ops === null) continue;
+      if (!shape.fill) {
         const k = shape.stroke!;
-        c.push(
-          `${colour(color, false)} ${factor(k.width)} w ${SVG_CAP[k.cap]} J ${SVG_JOIN[k.join]} j ${factor(k.miterLimit)} M` +
-            ` [${k.dashes.map(factor).join(' ')}] ${factor(k.dashOffset)} d`,
-        );
+        ops +=
+          ` ${factor(k.width)} w ${SVG_CAP[k.cap]} J ${SVG_JOIN[k.join]} j ${factor(k.miterLimit)} M` +
+          ` [${k.dashes.map(factor).join(' ')}] ${factor(k.dashOffset)} d`;
       }
+      c.push(`q ${m.map(factor).join(' ')} cm`, ops);
       c.push(svgPathOps(shape.elements), shape.fill ? (shape.evenOdd ? 'f*' : 'f') : 'S', 'Q');
     }
   };
@@ -451,7 +567,7 @@ export async function writePdf(
     for (const item of d.pixmaps ?? []) {
       const vector = item.data && item.point ? svgImages.get(item.data) : null;
       if (vector) {
-        svgImage(c, vector, item);
+        svgImage(c, vector, item, multiply(pageBase, [t[0], t[1], t[3], t[4], t[6], t[7]]));
         continue;
       }
       const image = item.data && item.point ? images.get(item.data) : null;
@@ -475,6 +591,8 @@ export async function writePdf(
     const [w, h] = pageSizePoints(vw * POINTS_PER_UNIT, vh * POINTS_PER_UNIT);
     // The engine's units (1/360 inch, y down) to the PDF's points (y up), from the page's top.
     const c: string[] = [`${num(POINTS_PER_UNIT)} 0 0 ${num(-POINTS_PER_UNIT)} 0 ${h} cm`];
+    pageBase = [POINTS_PER_UNIT, 0, 0, -POINTS_PER_UNIT, 0, h];
+    pagePixels = [Math.round((w * QT_PDF_DPI) / 72), Math.round((h * QT_PDF_DPI) / 72)];
     if (!options.transparent) c.push(`1 g 0 0 ${num(vw)} ${num(vh)} re f`);
     walk(c, page.item, page.states);
     const content = out.allocate();
@@ -545,7 +663,12 @@ export async function writePdf(
   const fontEntries = [...fonts.values()].map((f) => `/${f.name} ${f.objects.type0} 0 R`).join('');
   const alphaEntries = [...alphas].map(([key, name]) => `/${name}<</${key.replace(' ', ' ')}>>`).join('');
   const imageEntries = [...images.values()].map((image) => (image ? `/${image.name} ${image.id} 0 R` : '')).join('');
-  out.object(resourcesId, `<</Font<<${fontEntries}>>/ExtGState<<${alphaEntries}>>${imageEntries ? `/XObject<<${imageEntries}>>` : ''}>>`);
+  const patternEntries = patterns.map(([name, id]) => `/${name} ${id} 0 R`).join('');
+  out.object(
+    resourcesId,
+    `<</Font<<${fontEntries}>>/ExtGState<<${alphaEntries}>>${imageEntries ? `/XObject<<${imageEntries}>>` : ''}` +
+      `${patternEntries ? `/Pattern<<${patternEntries}>>` : ''}>>`,
+  );
   out.object(pagesId, `<</Type/Pages/Kids[${kids.map((k) => `${k} 0 R`).join(' ')}]/Count ${kids.length}>>`);
   out.object(catalog, `<</Type/Catalog/Pages ${pagesId} 0 R>>`);
   const date = options.date ?? new Date();

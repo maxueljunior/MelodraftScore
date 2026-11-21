@@ -63,6 +63,8 @@ const REUNION = 'tests/fixtures/canvas/reunion.mscz';
 // TIFF), and opened and exported with the desktop app.
 const SVG_IMAGES = 'tests/fixtures/canvas/svg-image.mscz';
 const TIFF_IMAGE = 'tests/fixtures/canvas/tiff-image.mscz';
+// Item L4u: the same way, four SVGs (gradients, a style sheet, clip paths, text), exported with the desktop app.
+const SVG_FEATURES = 'tests/fixtures/canvas/svg-features.mscz';
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
 // A browser already on the machine, when Playwright's own download is not there (as in tools/leve/render.mjs).
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
@@ -1446,6 +1448,44 @@ test.describe('light version', () => {
     await page.locator('#score').focus();
     const tiffSaved = unzipSync(new Uint8Array((await downloaded(page, () => page.keyboard.press('Control+S'))).bytes));
     expect(Object.keys(tiffSaved).filter((name) => name.startsWith('Pictures/'))).toEqual(['Pictures/60482e6c8633014b7c3127163b4e3760.tif']);
+    await context.close();
+  });
+
+  // Item L4u: gradients, a style sheet and clip paths as the desktop app exports them (MuseScore4.exe -r 120 -o): in
+  // the SVG the shapes with the style sheet's colours, a gradient as black and the clipped shapes whole; in the PDF a
+  // gradient as a shading pattern. The text is not read yet: its image stays the file (SVG) and pixels (PDF).
+  test('SVG images with gradients, a style sheet and clip paths: exported as the desktop exports them', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles(SVG_FEATURES);
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    const go = dialog.getByRole('button', { name: 'Exportar…' });
+
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => go.click())).bytes.toString('utf8');
+    const lines = svg.split('\n').filter((line) => /^<(path|image) class="Image"/.test(line));
+    expect(lines.filter((line) => line.startsWith('<path'))).toHaveLength(22);
+    expect(lines.filter((line) => line.startsWith('<image'))).toHaveLength(1);
+    // The desktop's: a gradient is black (no fill), its stroke black; the style sheet's colours; the clipped square whole.
+    expect(lines).toContain('<path class="Image" transform="matrix(6.61417,0,0,6.61417,708.66,2114.17)" fill-rule="evenodd" d="M5,5 L65,5 L65,45 L5,45 L5,5"/>');
+    expect(lines.filter((line) => line.includes(' fill="#ff8a1f" '))).toHaveLength(2);
+    expect(lines).toContain('<path class="Image" fill="#1f4fd1" transform="matrix(6.61417,0,0,6.61417,3685.04,2114.17)" fill-rule="evenodd" d="M0,0 L100,0 L100,100 L0,100 L0,0"/>');
+
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('pdf');
+    const pdf = (await downloaded(page, () => go.click())).bytes.toString('latin1');
+    expect(pdf.match(/\/PatternType 2/g)).toHaveLength(7);
+    expect(pdf.match(/\/ShadingType 3/g)).toHaveLength(3);
+    // Only the text's image is pixels (with its alpha as a second image).
+    expect(pdf.match(/\/Subtype\/Image/g)).toHaveLength(2);
     await context.close();
   });
 

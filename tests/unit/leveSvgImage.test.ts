@@ -48,10 +48,13 @@ describe('readSvgImage', () => {
   });
 
   it('leaves to the pixels what it does not draw', () => {
-    expect(readSvgImage(svgOf('<defs><linearGradient id="g"/></defs><rect width="1" height="1" fill="url(#g)"/>'))).toBeNull();
+    expect(readSvgImage(svgOf('<defs><pattern id="p"/></defs><rect width="1" height="1" fill="url(#p)"/>'))).toBeNull();
+    expect(readSvgImage(svgOf('<rect width="1" height="1" fill="url(#missing)"/>'))).toBeNull();
     expect(readSvgImage(svgOf('<text>a</text>'))).toBeNull();
-    expect(readSvgImage(svgOf('<style>rect{fill:red}</style><rect width="1" height="1"/>'))).toBeNull();
-    expect(readSvgImage(svgOf('<rect width="1" height="1" clip-path="url(#c)"/>'))).toBeNull();
+    expect(readSvgImage(svgOf('<style>rect[x]{fill:red}</style><rect width="1" height="1"/>'))).toBeNull();
+    expect(readSvgImage(svgOf('<style>rect:first-child{fill:red}</style><rect width="1" height="1"/>'))).toBeNull();
+    expect(readSvgImage(svgOf('<style>@media print{rect{fill:red}}</style><rect width="1" height="1"/>'))).toBeNull();
+    expect(readSvgImage(svgOf('<rect width="1" height="1" mask="url(#m)"/>'))).toBeNull();
     expect(readSvgImage(svgOf('<image href="a.png" width="1" height="1"/>'))).toBeNull();
     expect(readSvgImage('<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>')).toBeNull();
     expect(readSvgImage('not svg')).toBeNull();
@@ -95,6 +98,66 @@ describe('readSvgImage', () => {
     expect(image.shapes[0].matrix).toEqual([2, 0, 0, 2, 16, 28]);
     expect(image.shapes[0].fill!.color).toBe('#123456');
   });
+
+  // Item L4u, against the desktop app (its SVG, PDF and PNG of .cache/leve/l4u's fixtures).
+  it('applies style sheets as the desktop: after the attributes, before the style attribute, to what comes after', () => {
+    const image = readSvgImage(
+      svgOf(
+        '<rect class="late" width="1" height="1"/>' +
+          '<style><![CDATA[ rect { fill: blue } .warm { fill: #ff8a1f; stroke: black; stroke-width: 3 } #special { fill: green }' +
+          ' .thin { stroke: red; stroke-width: 1 } g.box > rect { fill: purple } .late { fill: lime } RECT.big { fill: teal } ]]></style>' +
+          '<rect class="warm" fill="red" width="1" height="1"/><rect id="special" class="warm" width="1" height="1"/>' +
+          '<rect class="warm thin" style="stroke-width: 6" width="1" height="1"/><g class="box"><rect width="1" height="1"/></g>' +
+          '<rect class="late" width="1" height="1"/><rect class="big" width="1" height="1"/>',
+      ),
+    )!;
+    expect(image.shapes.map((s) => (s.fill ? s.fill.color : `${s.stroke!.color} ${s.stroke!.width}`))).toEqual([
+      '#000000',
+      '#ff8a1f', '#000000 3',
+      '#008000', '#000000 3',
+      '#ff8a1f', '#ff0000 6',
+      '#800080',
+      '#00ff00',
+      '#0000ff',
+    ]);
+  });
+
+  it('draws a clipped shape whole, as the desktop app does', () => {
+    const image = readSvgImage(svgOf('<clipPath id="c"><circle r="5"/></clipPath><rect width="10" height="10" clip-path="url(#c)"/>'))!;
+    expect(image.shapes).toHaveLength(1);
+    expect(image.shapes[0].elements).toHaveLength(5);
+  });
+
+  it('reads gradients as QSvgHandler: stops along the href, fractions, the bounding box', () => {
+    const image = readSvgImage(
+      svgOf(
+        '<path d="M100 95 C100 50 140 50 140 95" fill="none" stroke="url(#later)" stroke-width="6"/>' +
+          '<rect x="10" y="20" width="40" height="30" fill="url(#pct)" fill-opacity="0.5"/>' +
+          '<circle cx="50" cy="50" r="10" fill="url(#rad)"/>' +
+          '<defs><linearGradient id="later" href="#base"/>' +
+          '<linearGradient id="base" gradientTransform="rotate(45)"><stop offset="0" stop-color="navy"/><stop offset="1" stop-color="cyan"/></linearGradient>' +
+          '<linearGradient id="pct" x2="50%" spreadMethod="reflect"><stop offset="0.6" style="stop-color: orange" stop-opacity="0.5"/>' +
+          '<stop offset="0.4" stop-color="red"/><stop offset="2" stop-color="blue"/></linearGradient>' +
+          '<radialGradient id="rad" gradientUnits="userSpaceOnUse" r="20%" fx="40" gradientTransform="translate(5 0)"><stop stop-color="white"/></radialGradient></defs>',
+        '0 0 200 100',
+      ),
+    )!;
+    const [arch, rect, circle] = image.shapes;
+    // The curve's tight bounding box (95 - 61.25 high), and no gradientTransform for objectBoundingBox (the desktop's PDF).
+    expect(arch.stroke!.color).toBe('#000000');
+    expect(arch.stroke!.gradient).toMatchObject({ radial: false, coords: [0, 0, 1, 0], spread: 'pad', stops: [[0, '#000080', 255], [1, '#00ffff', 255]] });
+    expect(arch.stroke!.gradient!.matrix).toEqual([40, 0, 0, 33.75, 100, 61.25]);
+    const g = rect.fill!.gradient!;
+    expect(rect.fill!.alpha).toBe(0.5);
+    expect(g.coords).toEqual([0, 0, 0.5, 0]);
+    expect(g.spread).toBe('reflect');
+    // Increasing: 0.4 after 0.6 moves just after it; 2 is 1.
+    expect(g.stops.map((s) => s[2])).toEqual([128, 255, 255]);
+    expect(g.stops[1][0]).toBeCloseTo(0.6 + 1.1920929e-7, 12);
+    expect(g.stops[2][0]).toBe(1);
+    expect(g.matrix).toEqual([40, 0, 0, 30, 10, 20]);
+    expect(circle.fill!.gradient).toMatchObject({ radial: true, coords: [40, 0.5, 0.5, 0.5, 0.2], matrix: [1, 0, 0, 1, 5, 0] });
+  });
 });
 
 describe('the exports', () => {
@@ -123,5 +186,44 @@ describe('the exports', () => {
     expect(pdf).toContain('5 5 m 395 5 l 395 145 l 5 145 l 5 5 l h\nS');
     expect(pdf).toContain('0 0 0 RG 10 w 0 J 0 j 4 M [] 0 d');
     expect(pdf).toContain('200 20 m 380 130 l 200 130 l 200 20 l h\nf\nQ');
+  });
+
+  // Item L4u: what the desktop's PDF writes for a gradient (.cache/leve/l4u/real), and its SVG's black.
+  it('write a gradient as the desktop: a shading in the PDF, black in the SVG', async () => {
+    const svg = svgOf(
+      '<linearGradient id="lin"><stop offset="0" stop-color="#1f4fd1"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.5"/><stop offset="1" stop-color="#ff8a1f"/></linearGradient>' +
+        '<linearGradient id="half"><stop offset="0" stop-color="red" stop-opacity="0.5"/><stop offset="1" stop-color="blue" stop-opacity="0.5"/></linearGradient>' +
+        '<linearGradient id="rep" x2="0.25" spreadMethod="reflect"><stop offset="0" stop-color="black"/><stop offset="1" stop-color="white"/></linearGradient>' +
+        '<radialGradient id="rad" fx="0.3"><stop offset="0.1" stop-color="yellow"/><stop offset="0.9" stop-color="green"/></radialGradient>' +
+        '<rect x="5" y="5" width="60" height="40" fill="url(#lin)" opacity="0.8"/><rect width="10" height="10" fill="url(#half)"/>' +
+        '<rect width="10" height="10" fill="url(#rep)"/><circle cx="50" cy="50" r="10" fill="url(#rad)" stroke="url(#lin)"/>',
+      '0 0 200 100',
+    );
+    const pdf = new TextDecoder('latin1').decode(
+      await writePdf(1, () => pageWith(svg), () => null, { title: 't', date: new Date(0) }, async (bytes) => bytes),
+    );
+    // The stops' colours in pairs, stitched at the middle stop; the opacity and the varying alpha not used.
+    expect(pdf).toContain('/FunctionType 2/Domain[0 1]/N 1/C0[0.121568627 0.309803922 0.819607843]/C1[1 1 1]');
+    expect(pdf).toMatch(/\/FunctionType 3\/Domain\[0 1\]\/Functions\[\d+ 0 R \d+ 0 R\]\/Bounds\[0.5\]\/Encode\[0 1 0 1\]/);
+    expect(pdf).toContain('/ShadingType 2/ColorSpace/DeviceRGB/AntiAlias true/Coords[0 0 1 0]/Extend[true true]');
+    expect(pdf).toMatch(/\/Type\/Pattern\/PatternType 2\/Shading \d+ 0 R\/Matrix\[/);
+    expect(pdf).toContain('/Pattern cs /P1 scn\n');
+    // The same alpha in every stop is the fill's alpha.
+    expect(pdf).toMatch(/\/Pattern cs \/P2 scn \/A\d gs/);
+    expect(pdf).toContain('<</ca 0.502>>');
+    // A reflection over the periods that cover the page, every other one backwards.
+    expect(pdf).toMatch(/\/Encode\[0 1 1 0 0 1 1 0 /);
+    // Radial: from the focal point, the first and last colours to 0 and 1.
+    expect(pdf).toContain('/ShadingType 3/ColorSpace/DeviceRGB/AntiAlias true/Domain[0 1]/Coords[0.3 0.5 0 0.5 0.5 0.5]');
+    expect(pdf).toContain('/Bounds[0.1 0.9]/Encode[0 1 0 1 0 1]');
+    // A stroke with a gradient.
+    expect(pdf).toMatch(/\/Pattern CS \/P5 SCN 1 w 0 J 0 j 4 M \[\] 0 d/);
+    expect(pdf).toMatch(/\/Pattern<<\/P1 \d+ 0 R\/P2 \d+ 0 R\/P3 \d+ 0 R\/P4 \d+ 0 R\/P5 \d+ 0 R>>/);
+
+    const page = pageWith(svg);
+    const out = writeSvg(page, { text: 'text', classes: true, svgImages: await svgImagesOf(page) });
+    const paths = out.split('\n').filter((l) => l.includes('matrix'));
+    expect(paths[0]).toMatch(/^<path class="" fill-opacity="0.8" transform/);
+    expect(paths[4]).toMatch(/^<path class="" fill="none" stroke="#000000" stroke-width/);
   });
 });
