@@ -149,6 +149,12 @@ node "$ROOT/tools/leve/split-engine.mjs"
 # music font has not got (item L2o), for leve_wanted_files to guess that a score's layout opens Bravura. A few seconds.
 node "$ROOT/tools/leve/sym-codes.mjs"
 
+# 6d. The text fonts cut to the Latin, Greek and Cyrillic scripts (item L2f): GNU FreeFont's, such as FreeSerif.ttf
+# (1.42 MB with Brotli) as fonts/cut/FreeSerif.ttf (0.25 MB), which the engine reads until a text has a character it
+# does not cover; then the engine checks that each measures as the whole font for every character it covers. Half a
+# minute.
+node "$ROOT/tools/leve/text-subsets.mjs"
+
 # 7. The audio engine (item L5): MuseAudio.js, as the web prototype builds it (tools/engine-probe/build-audio.sh).
 # It is MuseScore's own audio engine (src/web/audioengine: sequencer, mixer, FluidSynth, the export encoders),
 # a CMake project apart, without Qt. Built from a second copy of the v4.7.6 source with the prototype's overlay

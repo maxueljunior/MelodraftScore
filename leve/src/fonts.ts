@@ -61,15 +61,16 @@ export interface FontFile {
 }
 
 /** Registers a font under the family name the score asks for, from its copy for the browser (fontForBrowser). */
-export async function addFont(face: FontFile, prepared: Uint8Array, fontSet: FontFaceSet = document.fonts): Promise<void> {
+export async function addFont(face: FontFile, prepared: Uint8Array, fontSet: FontFaceSet = document.fonts): Promise<FontFace> {
   const loaded = await new FontFace(face.family, prepared as Uint8Array<ArrayBuffer>, {
     weight: face.bold ? '700' : '400',
     style: face.italic ? 'italic' : 'normal',
   }).load();
   fontSet.add(loaded);
+  return loaded;
 }
 
 /** Registers one font file under the family name the score asks for. */
-export function registerFont(face: FontFile, file: Uint8Array, fontSet: FontFaceSet = document.fonts): Promise<void> {
+export function registerFont(face: FontFile, file: Uint8Array, fontSet: FontFaceSet = document.fonts): Promise<FontFace> {
   return addFont(face, fontForBrowser(file), fontSet);
 }

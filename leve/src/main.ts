@@ -119,12 +119,31 @@ ready.then(
 
 /** Each font file is registered once, under the family the score asks for; drawing waits for it. */
 const fonts = new Map<string, Promise<void>>();
+/** Item L2f: the face registered for a font with a copy cut to the Latin, Greek and Cyrillic scripts (fonts/cut/…), by
+ *  family, style and the whole font's file, and the order it was asked in. The copy has empty glyphs for the characters
+ *  it does not cover, so it gives way to the whole font once the engine reads it, and never takes the place of a face
+ *  asked for after it (two loads can end in any order). */
+const cutOrWhole = new Map<string, { face: FontFace; order: number }>();
+let fontOrder = 0;
 function fontsReady(list: PageFont[]): Promise<unknown> {
   for (const font of list) {
     if (font.bytes && !fonts.has(font.key)) {
+      const slot = `${font.key.replace('|fonts/cut/', '|fonts/')}|${font.bold}|${font.italic}`;
+      const order = (fontOrder += 1);
       fonts.set(
         font.key,
-        addFont(font, font.bytes).catch((error: unknown) => console.warn(`font for "${font.family}" refused:`, error)),
+        addFont(font, font.bytes).then(
+          (face) => {
+            const held = cutOrWhole.get(slot);
+            if (held && held.order > order) {
+              document.fonts.delete(face);
+              return;
+            }
+            if (held) document.fonts.delete(held.face);
+            cutOrWhole.set(slot, { face, order });
+          },
+          (error: unknown) => console.warn(`font for "${font.family}" refused:`, error),
+        ),
       );
     }
   }

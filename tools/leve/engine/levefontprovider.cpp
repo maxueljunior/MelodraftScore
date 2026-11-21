@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <unordered_map>
 
 #include <ft2build.h>
@@ -86,21 +87,105 @@ static FT_Library ftLibrary()
     return library;
 }
 
+//! Item L2f: the table tools/leve/text-subsets.mjs puts in a copy of a font cut to the Latin, Greek and Cyrillic
+//! scripts: a version (1), the number of ranges, and each range's first and last character, all big-endian.
+static constexpr FT_ULong COVERAGE_TABLE = FT_MAKE_TAG('L', 'E', 'V', 'E');
+
 //! One font file: FreeType's and HarfBuzz's view of it, shared by every size.
 struct LeveFontProvider::File {
     ByteArray data;
     FT_Face face = nullptr;
     hb_face_t* hbFace = nullptr;
     int currentPixelSize = 0;
+    //! The file read: the font itself, or the copy of it cut to the Latin, Greek and Cyrillic scripts (item L2f).
+    std::string path;
+    //! The characters the cut copy measures as the font does, as ranges; empty when this is the font itself.
+    std::vector<std::pair<char32_t, char32_t> > covered;
+    //! The font has a hinting program of its own (fpgm or prep): FreeType hints it fully with it, not with its
+    //! autohinter (FT_Load_Glyph).
+    bool hintingProgram = false;
 
     ~File()
     {
+        release();
+    }
+
+    void release()
+    {
         if (hbFace) {
             hb_face_destroy(hbFace);
+            hbFace = nullptr;
         }
         if (face) {
             FT_Done_Face(face);
+            face = nullptr;
         }
+        currentPixelSize = 0;
+    }
+
+    //! Reads the file at `p` whole, for good. False when FreeType cannot read it.
+    bool load(const std::string& p)
+    {
+        release();
+        path = p;
+        covered.clear();
+        data = ByteArray();
+        const io::path_t filePath(p);
+        io::File source(filePath);
+        if (source.open(io::IODevice::ReadOnly)) {
+            data = source.readAll();
+        }
+        if (FT_New_Memory_Face(ftLibrary(), reinterpret_cast<const FT_Byte*>(data.constData()),
+                               static_cast<FT_Long>(data.size()), 0, &face) != 0) {
+            LOGE() << "cannot read the font file: " << p;
+            face = nullptr;
+            return false;
+        }
+        hb_blob_t* blob = hb_blob_create(reinterpret_cast<const char*>(data.constData()), static_cast<unsigned int>(data.size()),
+                                         HB_MEMORY_MODE_READONLY, nullptr, nullptr);
+        hbFace = hb_face_create(blob, 0);
+        hb_blob_destroy(blob);
+
+        FT_ULong program = 0;
+        FT_ULong preProgram = 0;
+        hintingProgram = (FT_Load_Sfnt_Table(face, FT_MAKE_TAG('f', 'p', 'g', 'm'), 0, nullptr, &program) == 0 && program > 0)
+                         || (FT_Load_Sfnt_Table(face, FT_MAKE_TAG('p', 'r', 'e', 'p'), 0, nullptr, &preProgram) == 0 && preProgram > 0);
+
+        FT_ULong length = 0;
+        if (FT_Load_Sfnt_Table(face, COVERAGE_TABLE, 0, nullptr, &length) == 0 && length >= 8) {
+            std::vector<FT_Byte> table(length);
+            if (FT_Load_Sfnt_Table(face, COVERAGE_TABLE, 0, table.data(), &length) == 0) {
+                auto u32 = [&table](size_t at) {
+                    return (char32_t(table[at]) << 24) | (char32_t(table[at + 1]) << 16) | (char32_t(table[at + 2]) << 8)
+                           | char32_t(table[at + 3]);
+                };
+                const size_t count = u32(4);
+                if (table[0] == 0 && table[1] == 1 && length >= 8 + 8 * count) {
+                    for (size_t i = 0; i < count; ++i) {
+                        covered.emplace_back(u32(8 + 8 * i), u32(12 + 8 * i));
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    bool isCut() const { return !covered.empty(); }
+
+    //! Whether the file measures `u` as the whole font does
+    bool covers(char32_t u) const
+    {
+        if (covered.empty()) {
+            return true;
+        }
+        auto it = std::upper_bound(covered.begin(), covered.end(), u,
+                                   [](char32_t c, const std::pair<char32_t, char32_t>& range) { return c < range.first; });
+        return it != covered.begin() && u <= std::prev(it)->second;
+    }
+
+    bool coversAll(const std::u32string& text) const
+    {
+        return std::all_of(text.begin(), text.end(), [this](char32_t u) { return covers(u); });
     }
 
     void setPixelSize(int px)
@@ -148,6 +233,8 @@ static bool isHiddenByQt(char32_t ucs4)
     }
 }
 
+static hb_position_t hbAdvance(hb_font_t*, void* fontData, hb_codepoint_t glyph, void*);
+
 //! One file at one size and hint style: QFontEngineFT.
 struct LeveFontProvider::Face {
     File* file = nullptr;
@@ -174,8 +261,43 @@ struct LeveFontProvider::Face {
         }
     }
 
+    //! hb_qt_font_get_for_engine: the font's own tables, Qt's advances, the size in 26.6 pixels. Made again, and
+    //! what was measured forgotten, when the file changes from the cut copy to the whole font (item L2f).
+    void open()
+    {
+        if (hbFont) {
+            hb_font_destroy(hbFont);
+        }
+        if (hbFuncs) {
+            hb_font_funcs_destroy(hbFuncs);
+        }
+        glyphs.clear();
+        outlines.clear();
+        hb_font_t* base = hb_font_create(file->hbFace);
+        hb_ot_font_set_funcs(base);
+        hb_font_set_scale(base, pixelSize * 64, pixelSize * 64);
+        hb_font_set_ppem(base, pixelSize, pixelSize);
+        hbFont = hb_font_create_sub_font(base);
+        hb_font_destroy(base);
+        hbFuncs = hb_font_funcs_create();
+        hb_font_funcs_set_glyph_h_advance_func(hbFuncs, hbAdvance, nullptr, nullptr);
+        hb_font_set_funcs(hbFont, hbFuncs, this, nullptr);
+
+        initLineMetrics();
+    }
+
     //! QFontEngineFT::supportsHorizontalSubPixelPositions and shouldUseDesignMetrics
     bool designMetrics() const { return hint != Hint::Full; }
+
+    //! Whether FreeType hints this face's glyphs with its own autohinter (FT_Load_Glyph): light hinting, or a font
+    //! without a hinting program, at the sizes Qt hints (glyph). The autohinter measures each script's zones on
+    //! glyphs of that script, which a copy cut to the Latin, Greek and Cyrillic scripts has not got (item L2f): such a face reads the
+    //! whole font. Only the music fonts ask for light hinting (EngravingFont); the text fonts hint fully, with the
+    //! font's own program.
+    bool autohinted() const
+    {
+        return hint != Hint::None && pixelSize <= OUTLINE_DRAWING_ABOVE_PX && (hint == Hint::Light || !file->hintingProgram);
+    }
 
     unsigned int glyphIndex(char32_t ucs4) const
     {
@@ -287,8 +409,12 @@ struct LeveFontProvider::Face {
     //! QTextEngine::shapeTextWithHarfbuzzNG for one run of text
     std::vector<ShapedGlyph> shape(const String& text)
     {
+        return shape(text.toStdU32String());
+    }
+
+    std::vector<ShapedGlyph> shape(const std::u32string& ucs4)
+    {
         std::vector<ShapedGlyph> result;
-        std::u32string ucs4 = text.toStdU32String();
         if (ucs4.empty()) {
             return result;
         }
@@ -455,13 +581,62 @@ std::set<std::string> LeveFontProvider::stopProbe()
     return std::move(m_probed);
 }
 
-const muse::ByteArray* LeveFontProvider::fileData(const std::string& path) const
+//! Item L2f: where the copy of a font cut to the Latin, Greek and Cyrillic scripts is (tools/leve/text-subsets.mjs):
+//! ":/fonts/FreeSerif.ttf" → ":/fonts/cut/FreeSerif.ttf". Empty when there is none.
+static std::string cutCopyOf(const std::string& path)
+{
+    const size_t slash = path.rfind('/');
+    if (slash == std::string::npos) {
+        return std::string();
+    }
+    std::string copy = path.substr(0, slash + 1) + "cut" + path.substr(slash);
+    return io::File::exists(io::path_t(copy)) ? copy : std::string();
+}
+
+std::string LeveFontProvider::fileToOpen(const std::string& path) const
 {
     auto it = m_files.find(path);
-    if (it == m_files.end() || !it->second->face) {
-        return nullptr;
+    if (it != m_files.end()) {
+        return it->second->path;
     }
-    return &it->second->data;
+    std::string copy = cutCopyOf(path);
+    return copy.empty() ? path : copy;
+}
+
+std::string LeveFontProvider::fileFor(const std::string& path, const std::u32string& text) const
+{
+    auto it = m_files.find(path);
+    if (it != m_files.end() && it->second->isCut() && !it->second->coversAll(text)) {
+        return path;
+    }
+    return fileToOpen(path);
+}
+
+const muse::ByteArray* LeveFontProvider::fileData(const std::string& path) const
+{
+    for (const auto& [_, file] : m_files) {
+        if (file->face && file->path == path) {
+            return &file->data;
+        }
+    }
+    return nullptr;
+}
+
+//! The file of the font at `path`, read once and kept for good. Item L2f: the copy cut to the Latin, Greek and
+//! Cyrillic scripts, when there is one; the whole font is read when a text has a character the copy does not cover
+//! (faceFor, textDrawn).
+LeveFontProvider::File* LeveFontProvider::openFile(const std::string& path) const
+{
+    std::unique_ptr<File>& file = m_files[path];
+    if (!file) {
+        file = std::make_unique<File>();
+        const std::string copy = cutCopyOf(path);
+        if (copy.empty() || !file->load(copy) || !file->isCut()) {
+            file->load(path);
+            file->covered.clear();
+        }
+    }
+    return file.get();
 }
 
 LeveFontProvider::Face* LeveFontProvider::face(const Font& f, int sizeFactor) const
@@ -479,55 +654,100 @@ LeveFontProvider::Face* LeveFontProvider::face(const Font& f, int sizeFactor) co
     }
 
     if (m_probing && f.type() != Font::Type::MusicSymbol && m_files.find(path) == m_files.end()) {
-        m_probed.insert(path);
+        m_probed.insert(fileToOpen(path));
         return nullptr;
     }
 
-    std::unique_ptr<File>& file = m_files[path];
-    if (!file) {
-        file = std::make_unique<File>();
-        io::File source(resolved.path);
-        if (source.open(io::IODevice::ReadOnly)) {
-            file->data = source.readAll();
-        }
-        if (FT_New_Memory_Face(ftLibrary(), reinterpret_cast<const FT_Byte*>(file->data.constData()),
-                               static_cast<FT_Long>(file->data.size()), 0, &file->face) != 0) {
-            LOGE() << "cannot read the font file: " << path;
-            file->face = nullptr;
-        } else {
-            hb_blob_t* blob = hb_blob_create(reinterpret_cast<const char*>(file->data.constData()),
-                                             static_cast<unsigned int>(file->data.size()),
-                                             HB_MEMORY_MODE_READONLY, nullptr, nullptr);
-            file->hbFace = hb_face_create(blob, 0);
-            hb_blob_destroy(blob);
-        }
-    }
+    File* file = openFile(path);
     if (!file->face) {
         return nullptr;
     }
 
     std::unique_ptr<Face> created = std::make_unique<Face>();
-    created->file = file.get();
+    created->file = file;
     created->pixelSize = pixelSize;
     created->hint = hint;
     created->oblique = oblique;
-
-    //! hb_qt_font_get_for_engine: the font's own tables, Qt's advances, the size in 26.6 pixels
-    hb_font_t* base = hb_font_create(file->hbFace);
-    hb_ot_font_set_funcs(base);
-    hb_font_set_scale(base, pixelSize * 64, pixelSize * 64);
-    hb_font_set_ppem(base, pixelSize, pixelSize);
-    created->hbFont = hb_font_create_sub_font(base);
-    hb_font_destroy(base);
-    created->hbFuncs = hb_font_funcs_create();
-    hb_font_funcs_set_glyph_h_advance_func(created->hbFuncs, hbAdvance, nullptr, nullptr);
-    hb_font_set_funcs(created->hbFont, created->hbFuncs, created.get(), nullptr);
-
-    created->initLineMetrics();
+    created->open();
 
     Face* result = created.get();
     m_faces[id] = std::move(created);
     return result;
+}
+
+//! The face for measuring `text`. Item L2f: when the file is the cut copy and the text has a character the copy does
+//! not cover, the whole font is read first, and from then on it measures every text of that file. While probing
+//! (leve_wanted_files) the whole font is only noted, to be downloaded ahead, and nothing is measured.
+LeveFontProvider::Face* LeveFontProvider::faceFor(const Font& f, const std::u32string& text, int sizeFactor) const
+{
+    Face* fc = face(f, sizeFactor);
+    if (!fc || !fc->file->isCut() || (!fc->autohinted() && fc->file->coversAll(text))) {
+        return fc;
+    }
+    for (const auto& [path, file] : m_files) {
+        if (file.get() != fc->file) {
+            continue;
+        }
+        if (m_probing) {
+            m_probed.insert(path);
+            return nullptr;
+        }
+        openWhole(path, file.get());
+        break;
+    }
+    return fc;
+}
+
+LeveFontProvider::Face* LeveFontProvider::faceFor(const Font& f, char32_t ucs4, int sizeFactor) const
+{
+    return faceFor(f, std::u32string(1, ucs4), sizeFactor);
+}
+
+//! Item L2f: reads the whole font in place of its cut copy, and makes every face of it again. What was measured
+//! with the copy stays measured: for the characters it covers, the copy measures as the whole font does
+//! (leve_text_subset_check, after each build).
+void LeveFontProvider::openWhole(const std::string& path, File* file) const
+{
+    File whole;
+    if (!whole.load(path)) {
+        LOGE() << "cannot read the whole font: " << path << "; measuring with its cut copy";
+        file->covered.clear();
+        return;
+    }
+    std::swap(file->data, whole.data);
+    std::swap(file->face, whole.face);
+    std::swap(file->hbFace, whole.hbFace);
+    std::swap(file->path, whole.path);
+    std::swap(file->hintingProgram, whole.hintingProgram);
+    file->covered.clear();
+    file->currentPixelSize = 0;
+    // `whole` now holds the copy, which goes when it does; each face of the file takes the whole font's tables.
+    for (const auto& [_, fc] : m_faces) {
+        if (fc->file == file) {
+            fc->open();
+        }
+    }
+}
+
+//! Item L2f: a text a page draws with the font `f` (leve_page_json). The copy cut to the Latin, Greek and Cyrillic
+//! scripts has empty glyphs for the characters it does not cover, so when the text has one the engine reads the whole
+//! font now, before the page asks which file to draw with (leve_font_file). The layout measures every text it draws,
+//! and so has read the whole font already: this only makes sure. A font the layout never read is read here, to know.
+void LeveFontProvider::textDrawn(const Font& f, const String& text) const
+{
+    if (m_probing || f.type() == Font::Type::MusicSymbol || text.isEmpty()) {
+        return;
+    }
+    const std::string path = resolve(f.family().id(), f.bold(), f.italic(), f.type()).path.toStdString();
+    if (m_files.find(path) == m_files.end() && cutCopyOf(path).empty()) {
+        return;
+    }
+    File* file = openFile(path);
+    if (file->face && file->isCut() && !file->coversAll(text.toStdU32String())) {
+        //! On stderr, so tools/leve/compare-engines.mjs counts it whatever the log level
+        std::fprintf(stderr, "a text drawn and not measured has a character the cut copy of %s does not cover\n", path.c_str());
+        openWhole(path, file);
+    }
 }
 
 double LeveFontProvider::lineSpacing(const Font& f) const
@@ -557,7 +777,7 @@ double LeveFontProvider::descent(const Font& f) const
 //! QFontEngineFT::xHeight
 double LeveFontProvider::xHeight(const Font& f) const
 {
-    Face* fc = face(f);
+    Face* fc = faceFor(f, U'x');
     if (!fc) {
         return 0.0;
     }
@@ -575,7 +795,7 @@ double LeveFontProvider::xHeight(const Font& f) const
 //! QFontProvider asks the whole-number QFontMetrics here; QFontEngineFT::capHeight
 double LeveFontProvider::capHeight(const Font& f) const
 {
-    Face* fc = face(f);
+    Face* fc = faceFor(f, U'H');
     if (!fc) {
         return 0.0;
     }
@@ -592,7 +812,7 @@ double LeveFontProvider::capHeight(const Font& f) const
 //! QFontProvider::inFont: the character has a glyph, and the glyph has a shape
 bool LeveFontProvider::inFont(const Font& f, char32_t ucs4) const
 {
-    Face* fc = face(f);
+    Face* fc = faceFor(f, ucs4);
     if (!fc) {
         //! Item L2q: while leve_wanted_files probes, a font not downloaded yet is taken as having the character, so
         //! the reading does not ask the fallback font for it (TextFragment::resolveFallback): Guitar Pro's reading
@@ -610,7 +830,7 @@ bool LeveFontProvider::inFont(const Font& f, char32_t ucs4) const
 //! QFontMetricsF::horizontalAdvance(QString): QTextEngine::width
 double LeveFontProvider::horizontalAdvance(const Font& f, const String& string) const
 {
-    Face* fc = face(f);
+    Face* fc = faceFor(f, string.toStdU32String());
     if (!fc) {
         return 0.0;
     }
@@ -629,7 +849,7 @@ double LeveFontProvider::horizontalAdvance(const Font& f, char32_t ucs4) const
     if (ucs4 > 0xFFFF) {
         return horizontalAdvance(f, String::fromUcs4(ucs4));
     }
-    Face* fc = face(f);
+    Face* fc = faceFor(f, ucs4);
     return fc ? toPx(fc->advance(fc->glyphIndex(ucs4))) : 0.0;
 }
 
@@ -675,7 +895,7 @@ static TextBox textBox(LeveFontProvider::Face* fc, const std::vector<ShapedGlyph
 //! QFontMetricsF::boundingRect(QString): QFontEngineFT::boundingBox(glyphs), at least one line high
 RectF LeveFontProvider::boundingRect(const Font& f, const String& string) const
 {
-    Face* fc = face(f);
+    Face* fc = faceFor(f, string.toStdU32String());
     if (!fc || string.isEmpty()) {
         return RectF();
     }
@@ -696,7 +916,7 @@ RectF LeveFontProvider::boundingRect(const Font& f, char32_t ucs4) const
 
     if (f.type() == Font::Type::MusicSymbol || f.type() == Font::Type::MusicSymbolText) {
         //! QFontProvider::boundingRect: the outline's own box, on a font four times larger
-        Face* fc = face(f, SYMBOL_UPSCALING);
+        Face* fc = faceFor(f, ucs4, SYMBOL_UPSCALING);
         if (!fc) {
             return RectF();
         }
@@ -706,7 +926,7 @@ RectF LeveFontProvider::boundingRect(const Font& f, char32_t ucs4) const
     }
 
     //! QFontMetricsF::boundingRect(QChar): QFontEngineFT::boundingBox(glyph)
-    Face* fc = face(f);
+    Face* fc = faceFor(f, ucs4);
     if (!fc) {
         return RectF();
     }
@@ -717,7 +937,7 @@ RectF LeveFontProvider::boundingRect(const Font& f, char32_t ucs4) const
 //! QFontMetricsF::tightBoundingRect: QFontEngine::tightBoundingBox
 RectF LeveFontProvider::tightBoundingRect(const Font& f, const String& string) const
 {
-    Face* fc = face(f);
+    Face* fc = faceFor(f, string.toStdU32String());
     if (!fc || string.isEmpty()) {
         return RectF();
     }
@@ -729,5 +949,131 @@ RectF LeveFontProvider::tightBoundingRect(const Font& f, const String& string) c
         return RectF();
     }
     return RectF(toPx(box.x), toPx(box.y), toPx(width), toPx(height));
+}
+
+//! Item L2f: measures with the cut copy of a font and with the whole font, as the layout measures, and counts what
+//! differs: for every covered character the whole font has (and one in seven of the covered ones it has not got,
+//! below U+30000), the glyph and its box and advances at sizes from 6 to 1000 pixels, with no hinting and with the
+//! font's own where FreeType hints (64 pixels and below; a face FreeType autohints reads the whole font, so it is not
+//! measured here: Face::autohinted), slanted or not, and the outline's box; the line metrics at each size; and,
+//! shaped, each character alone, and before and after each of the characters most texts have (ASCII, Latin-1, the
+//! combining marks, the quotes and dashes). The first differences found are listed. tools/leve/text-subsets.mjs runs it
+//! after each build.
+std::string LeveFontProvider::checkCut(const std::string& cutPath, const std::string& wholePath)
+{
+    File cut;
+    File whole;
+    if (!cut.load(cutPath) || !cut.isCut() || !whole.load(wholePath)) {
+        return "{\"cut\": false}";
+    }
+    std::vector<char32_t> chars;
+    size_t without = 0;
+    for (const auto& [first, last] : cut.covered) {
+        for (char32_t u = first; u <= last; ++u) {
+            if (FT_Get_Char_Index(whole.face, u) != 0 || (u < 0x30000 && ++without % 7 == 0)) {
+                chars.push_back(u);
+            }
+        }
+    }
+    std::vector<char32_t> partners;
+    for (char32_t u = 0x20; u < 0x0370; ++u) {
+        if ((u < 0x7F || u >= 0xA0) && (u < 0x0100 || u >= 0x0300) && FT_Get_Char_Index(whole.face, u) != 0) {
+            partners.push_back(u);
+        }
+    }
+    for (char32_t u : { 0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2026, 0x266D, 0x266F }) {
+        partners.push_back(u);
+    }
+
+    size_t measures = 0;
+    size_t differing = 0;
+    size_t pairs = 0;
+    std::string list;
+    auto check = [&](bool same, const char* what, const std::u32string& text, int px, Hint hint, bool oblique) {
+        ++measures;
+        if (!same && differing++ < 10) {
+            list += std::string(list.empty() ? "" : "; ") + what + " at " + std::to_string(px) + " px, hinting "
+                     + std::to_string(static_cast<int>(hint)) + (oblique ? ", slanted" : "") + ":";
+            for (char32_t u : text) {
+                char code[16];
+                std::snprintf(code, sizeof(code), " U+%04X", static_cast<unsigned>(u));
+                list += code;
+            }
+        }
+    };
+    auto faceOf = [](File& file, int px, Hint hint, bool oblique) {
+        auto fc = std::make_unique<Face>();
+        fc->file = &file;
+        fc->pixelSize = px;
+        fc->hint = hint;
+        fc->oblique = oblique;
+        fc->open();
+        return fc;
+    };
+    auto sameShape = [](const std::vector<ShapedGlyph>& a, const std::vector<ShapedGlyph>& b) {
+        return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const ShapedGlyph& x, const ShapedGlyph& y) {
+            return x.index == y.index && x.advance == y.advance && x.xOffset == y.xOffset && x.yOffset == y.yOffset
+                   && x.dontPrint == y.dontPrint;
+        });
+    };
+    auto sameRect = [](const RectF& a, const RectF& b) {
+        return a.x() == b.x() && a.y() == b.y() && a.width() == b.width() && a.height() == b.height();
+    };
+    auto measure = [&](int px, Hint hint, bool oblique, bool outlines, bool shapes) {
+        auto a = faceOf(cut, px, hint, oblique);
+        auto b = faceOf(whole, px, hint, oblique);
+        if (a->autohinted()) {
+            return;
+        }
+        check(a->ascent == b->ascent && a->descent == b->descent && a->leading == b->leading, "line metrics", U"", px, hint, oblique);
+        for (char32_t u : chars) {
+            const std::u32string text(1, u);
+            const unsigned int ia = a->glyphIndex(u);
+            const unsigned int ib = b->glyphIndex(u);
+            check(ia == ib, "glyph", text, px, hint, oblique);
+            const GlyphBox& ga = a->glyph(ia);
+            const GlyphBox& gb = b->glyph(ib);
+            check(ga.linearAdvance == gb.linearAdvance && ga.advancePx == gb.advancePx && ga.x == gb.x && ga.y == gb.y
+                  && ga.width == gb.width && ga.height == gb.height, "glyph box", text, px, hint, oblique);
+            if (outlines) {
+                check(sameRect(a->outlineBox(ia), b->outlineBox(ib)), "outline", text, px, hint, oblique);
+            }
+            if (shapes) {
+                check(sameShape(a->shape(text), b->shape(text)), "shaped", text, px, hint, oblique);
+            }
+        }
+        if (!shapes) {
+            return;
+        }
+        for (char32_t u : chars) {
+            for (char32_t v : partners) {
+                for (const std::u32string& text : { std::u32string { u, v }, std::u32string { v, u } }) {
+                    ++pairs;
+                    check(sameShape(a->shape(text), b->shape(text)), "shaped", text, px, hint, oblique);
+                }
+            }
+        }
+    };
+
+    for (int px : { 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56, 64 }) {
+        for (Hint hint : { Hint::None, Hint::Light, Hint::Full }) {
+            measure(px, hint, false, false, false);
+        }
+    }
+    for (int px : { 65, 83, 100, 133, 200, 250, 333, 500, 664, 1000 }) {
+        measure(px, Hint::Full, false, px == 664, false);
+    }
+    measure(166, Hint::None, false, true, true);
+    measure(166, Hint::Full, false, false, true);
+    measure(40, Hint::Full, true, false, false);
+    measure(166, Hint::Full, true, true, false);
+
+    std::string escaped;
+    for (char c : list) {
+        escaped += c == '"' || c == '\\' ? std::string("\\") + c : std::string(1, c);
+    }
+    return "{\"cut\": true, \"characters\": " + std::to_string(chars.size()) + ", \"pairs\": " + std::to_string(pairs)
+           + ", \"measures\": " + std::to_string(measures) + ", \"differing\": " + std::to_string(differing)
+           + ", \"differences\": \"" + escaped + "\"}";
 }
 }

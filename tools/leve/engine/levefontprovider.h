@@ -68,8 +68,24 @@ public:
 
     //! The bytes of a font file the engine has read (for good: the file stays for every size), or nullptr when
     //! it has not read it. `path` as the fonts database names it (":/fonts/FreeSerif.ttf"). So the worker keeps
-    //! no copy of its own of what is here (item L3n).
+    //! no copy of its own of what is here (item L3n). Item L2f: a font cut to the Latin, Greek and Cyrillic scripts
+    //! answers by the copy's path (":/fonts/cut/FreeSerif.ttf") until the engine reads the whole font.
     const muse::ByteArray* fileData(const std::string& path) const;
+
+    //! Item L2f: the file the engine reads, or will read, for the font at `path`: the font itself, or its copy cut to
+    //! the Latin, Greek and Cyrillic scripts (tools/leve/text-subsets.mjs) until a text needs the whole font.
+    std::string fileToOpen(const std::string& path) const;
+
+    //! Item L2f: the file leve_wanted_files asks for a text in the font at `path`: the whole font when the engine has
+    //! read its cut copy and the text has a character the copy does not cover; else fileToOpen.
+    std::string fileFor(const std::string& path, const std::u32string& text) const;
+
+    //! Item L2f: a text a page draws: when its font's file is the cut copy and the text has a character the copy does
+    //! not cover, the engine reads the whole font, which the page then draws with.
+    void textDrawn(const muse::draw::Font& f, const muse::String& text) const;
+
+    //! Item L2f: measures with the cut copy and with the whole font, and counts what differs (as JSON).
+    static std::string checkCut(const std::string& cutPath, const std::string& wholePath);
 
     struct File;
     struct Face;
@@ -77,7 +93,11 @@ public:
 private:
     muse::GlobalInject<muse::draw::IFontsDatabase> fontsDatabase;
 
+    File* openFile(const std::string& path) const;
     Face* face(const muse::draw::Font& f, int sizeFactor = 1) const;
+    Face* faceFor(const muse::draw::Font& f, const std::u32string& text, int sizeFactor = 1) const;
+    Face* faceFor(const muse::draw::Font& f, char32_t ucs4, int sizeFactor = 1) const;
+    void openWhole(const std::string& path, File* file) const;
 
     mutable std::map<std::string, Resolved> m_resolved;
     mutable std::map<std::string, std::unique_ptr<File> > m_files;

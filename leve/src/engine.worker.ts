@@ -332,11 +332,14 @@ function engineFont(file: string, e: Engine = engine!): Uint8Array | null {
   return e.HEAPU8.subarray(at, at + size);
 }
 
-/** Lets go of the worker's copy of each font file the engine has read (after every request). */
+/** Lets go of the worker's copy of each font file the engine has read (after every request). Item L2f: also of a
+ *  copy cut to the Latin, Greek and Cyrillic scripts (fonts/cut/…) the engine read and then gave up for the whole
+ *  font, which it has read in its place. */
 function releaseFonts(): void {
   if (!engine) return;
   for (const [node, file] of heldFonts) {
-    if (!engineHasFont(file)) continue;
+    const whole = file.replace('fonts/cut/', 'fonts/');
+    if (!engineHasFont(file) && (whole === file || !engineHasFont(whole))) continue;
     // As a file not downloaded yet: empty, with its real size.
     node.contents = new Uint8Array(0);
     missing.set(node, file);

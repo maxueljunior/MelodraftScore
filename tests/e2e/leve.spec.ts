@@ -53,6 +53,9 @@ const MNX_LOOSE = 'tests/fixtures/import-options/mnx-loose.mnx';
 const MUSEDATA_CRASH = 'tests/fixtures/open-formats/teleman.md';
 // A MusicXML file MuseScore's own importer loops on forever, as the desktop app does (items L4p and L4q).
 const MUSICXML_HANG = 'tests/fixtures/musedata-import/mozart-k581.md.musicxml';
+// Item L2f: a score of MuseScore 2 with its texts in FreeSerif, in Cyrillic, Greek, Hebrew and Devanagari and a Latin
+// letter the cut copy of FreeSerif does not cover (made from MuseScore's test compat206_data/frame_text2.mscx).
+const FREESERIF_SCRIPTS = 'tests/fixtures/text-fonts/freeserif-scripts.mscx';
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
 // A browser already on the machine, when Playwright's own download is not there (as in tools/leve/render.mjs).
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
@@ -395,6 +398,51 @@ test.describe('light version', () => {
     expect(families).toContain('Arial Narrow');
   });
 
+  test('measures FreeSerif with its copy cut to the Latin, Greek and Cyrillic scripts, and with the whole font once a text needs it', async ({ page, browser }) => {
+    test.setTimeout(180_000);
+    // No way to ask for a folder, as on a phone: the .mscx below opens alone, without asking for its folder (item L6e).
+    const alone = (target: Page) =>
+      target.addInitScript(() => {
+        delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+        delete (HTMLInputElement.prototype as unknown as Record<string, unknown>).webkitdirectory;
+      });
+    await alone(page);
+    await start(page);
+    const freeSerif = async (target: Page) =>
+      (await engineStats(target)).resources
+        .filter((r) => /\/res\/fonts\/(cut\/)?FreeSerif\.ttf/.test(r.name))
+        .map((r) => `${r.name.replace(/^.*\/res\/|\?.*$/g, '')} ${r.initiatorType}`);
+    const faces = (target: Page) =>
+      target.evaluate(() => [...document.fonts].filter((f) => f.family.replace(/"/g, '') === 'FreeSerif' && f.weight === '400' && f.style === 'normal').length);
+    // Item L2f: triumph's texts are in FreeSerif, all of them in the cut copy (0.25 MB with Brotli, the whole font 1.42),
+    // guessed and downloaded before it opened.
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expectTriumph(page);
+    expect(await freeSerif(page)).toEqual(['fonts/cut/FreeSerif.ttf fetch']);
+    expect(await faces(page)).toBe(1);
+    // A score with texts in Hebrew and Devanagari, which the copy does not cover: the guess, with the copy read, asks
+    // for the whole font, which comes before the score opens; the page draws with it, in place of the copy.
+    await page.locator('#file').setInputFiles(FREESERIF_SCRIPTS);
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', '1', { timeout: 60_000 });
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    expect(await freeSerif(page)).toEqual(['fonts/cut/FreeSerif.ttf fetch', 'fonts/FreeSerif.ttf fetch']);
+    await expect.poll(() => faces(page)).toBe(1);
+    const ink = await inkOf(page, 0);
+
+    // The same score first in a new page: the engine has not read the copy yet, so the guess cannot tell, and the
+    // whole font comes while the engine waits (a synchronous request); it draws the same.
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    const other = await context.newPage();
+    await alone(other);
+    await start(other);
+    await other.locator('#file').setInputFiles(FREESERIF_SCRIPTS);
+    await expect(other.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    expect(await freeSerif(other)).toEqual(['fonts/cut/FreeSerif.ttf fetch', 'fonts/FreeSerif.ttf xmlhttprequest']);
+    expect(await faces(other)).toBe(1);
+    expect(await inkOf(other, 0)).toBe(ink);
+    await context.close();
+  });
+
   test('downloads the tablature font with the score that needs it, and the symbol codes without the fallback music font', async ({ page }) => {
     await withFileInput(page);
     await start(page);
@@ -408,10 +456,12 @@ test.describe('light version', () => {
     // leve_wanted_files and downloaded before the engine opens the score, not while it waits (a synchronous request).
     // Item L2m: the note of the tempo marking takes its code from the table of the fallback music font's symbol codes,
     // downloaded with what every score reads, and Bravura itself does not come.
+    // Item L2f: FreeSans's copy cut to the Latin, Greek and Cyrillic scripts, and not the whole font.
     const resources = (await engineStats(page)).resources;
-    for (const file of ['/res/fonts/FreeSans.ttf', '/res/fonts/bravura/symcodes.txt', '/res/fonts/fallbacksyms.txt']) {
+    for (const file of ['/res/fonts/cut/FreeSans.ttf', '/res/fonts/bravura/symcodes.txt', '/res/fonts/fallbacksyms.txt']) {
       expect(resources.filter((r) => r.name.includes(file)).map((r) => r.initiatorType)).toEqual(['fetch']);
     }
+    expect(resources.filter((r) => r.name.includes('/res/fonts/FreeSans.ttf'))).toEqual([]);
     const fallback = /\/res\/fonts\/bravura\/(Bravura\.otf|metadata\.json)/;
     expect(resources.filter((r) => fallback.test(r.name)).map((r) => r.name)).toEqual([]);
   });

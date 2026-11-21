@@ -5,6 +5,9 @@
 // screen); `--imports`, every file of MuseScore's importer tests and of tests/fixtures/open-formats that the engine
 // opens; both when neither is given. Each engine opens them all, in the same order, and draws every page; the draw
 // commands of each page must be the same. With an engine in parts it also says which parts each file loaded.
+// Item L2f: an engine that reads a whole font in place of its copy cut to the Latin, Greek and Cyrillic scripts (res/fonts/cut), for a
+// text the copy does not cover, measures with the whole font from then on; so after each file where engine B did, both
+// runs start a new engine, and the next files are measured with the cut copy again.
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,18 +54,30 @@ const kindOf = (file) => {
   return { xml: 'musicxml', musicxml: 'musicxml', mxl: 'musicxml', mei: 'mei', tef: 'tabledit', mid: 'midi', midi: 'midi', kar: 'midi', mgu: 'bb', sgu: 'bb', md: 'musedata', bww: 'bww', bmw: 'bww', cap: 'capella', capx: 'capella', ove: 'ove', mnx: 'mnx', json: 'mnx' }[suffix] ?? 'guitarpro';
 };
 
+/** The fonts with a copy cut to the Latin, Greek and Cyrillic scripts (item L2f), by their path in res/. */
+const cutDir = join(cacheDir, 'res/fonts/cut');
+const cutFonts = existsSync(cutDir) ? readdirSync(cutDir).map((name) => `fonts/${name}`) : [];
+
 /** Opens each file and returns, per file, its pages' draw commands (or why it did not open) and the parts loaded.
- *  A new engine starts for each kind of file, so the parts each kind loads are its own. */
-async function drawAll(dir) {
+ *  A new engine starts for each kind of file, so the parts each kind loads are its own; and after each file in
+ *  `startAgainAfter`, or, without it, after each file for which the engine read a whole font with a cut copy (those
+ *  are returned in `readWhole`). */
+async function drawAll(dir, startAgainAfter = null) {
   const results = [];
+  const readWhole = new Set();
+  /** The files where a page drew a text its cut copy does not cover and the layout had not measured
+   *  (LeveFontProvider::textDrawn): there should be none. */
+  const drawnNotMeasured = new Set();
   let leve = null;
   let kind = null;
-  for (const file of files) {
-    if (kindOf(file) !== kind) {
+  for (const [i, file] of files.entries()) {
+    if (kindOf(file) !== kind || (startAgainAfter ?? readWhole).has(i - 1)) {
       kind = kindOf(file);
       leve = await startEngine({ engineDir: dir, quiet: true });
     }
     const before = new Set(Object.keys(leve.engine.leveParts?.loaded ?? {}));
+    const wholeBefore = cutFonts.filter((font) => leve.openedDataFiles.has(font));
+    const logBefore = leve.log.length;
     try {
       leve.open(file);
       const pages = [];
@@ -74,13 +89,15 @@ async function drawAll(dir) {
       if (!/could not open/.test(error.message ?? '')) leve = await startEngine({ engineDir: dir, quiet: true });
     }
     results.at(-1).parts = Object.keys(leve.engine.leveParts?.loaded ?? {}).filter((part) => !before.has(part));
+    if (cutFonts.some((font) => leve.openedDataFiles.has(font) && !wholeBefore.includes(font))) readWhole.add(i);
+    if (leve.log.slice(logBefore).some((line) => line.includes('a text drawn and not measured'))) drawnNotMeasured.add(i);
   }
-  return results;
+  return { results, readWhole, drawnNotMeasured };
 }
 
 const started = Date.now();
-const a = await drawAll(dirA);
-const b = await drawAll(dirB);
+const { results: b, readWhole, drawnNotMeasured } = await drawAll(dirB);
+const { results: a } = await drawAll(dirA, readWhole);
 let same = 0;
 let pages = 0;
 const different = [];
@@ -103,6 +120,12 @@ for (const [i, file] of files.entries()) {
 }
 console.log(`${files.length} files, ${same} the same (${pages} pages), ${different.length} different, in ${((Date.now() - started) / 1000).toFixed(0)} s`);
 console.log(`files that open in neither: ${a.filter((r, i) => r.error && b[i].error).length}`);
+if (cutFonts.length) {
+  console.log(`files for which engine B read a whole font with a cut copy (${cutFonts.join(', ')}), a new engine after each: ${readWhole.size}`);
+  for (const i of [...readWhole].slice(0, 20)) console.log(`  ${files[i].replace(cacheDir, '.cache/leve').replace(root, '.')}`);
+  console.log(`files where a page drew a text the cut copy does not cover and the layout had not measured: ${drawnNotMeasured.size}`);
+  for (const i of [...drawnNotMeasured].slice(0, 20)) console.log(`  ${files[i].replace(cacheDir, '.cache/leve').replace(root, '.')}`);
+}
 for (const [kind, loaded] of parts) console.log(`  ${kind} files (${files.filter((f) => kindOf(f) === kind).length}) loaded the parts: ${[...loaded].join(', ') || 'none'}`);
 for (const line of different) console.log(`  ${line.replace(cacheDir, '.cache/leve').replace(root, '.')}`);
 process.exitCode = different.length ? 1 : 0;

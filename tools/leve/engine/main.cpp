@@ -1184,9 +1184,12 @@ char* leve_wanted_files(const char* path)
             files.insert(file);
         }
     };
-    auto add = [&addPath](const String& family, bool bold, bool italic, Font::Type type) {
+    //! Item L2f: the copy of the font cut to the Latin, Greek and Cyrillic scripts, when it has one; or the whole font,
+    //! when the engine has read the copy and `text` has a character it does not cover.
+    auto add = [&addPath](const String& family, bool bold, bool italic, Font::Type type, const String& text = String()) {
         if (!family.isEmpty()) {
-            addPath(s_fontProvider->resolve(family, bold, italic, type).path.toStdString());
+            const std::string path = s_fontProvider->resolve(family, bold, italic, type).path.toStdString();
+            addPath(s_fontProvider->fileFor(path, text.toStdU32String()));
         }
     };
     //! Item L2m: a <sym> in a text no longer asks for the fallback music font (Bravura), whose codes come from a table
@@ -1219,12 +1222,12 @@ char* leve_wanted_files(const char* path)
                 symbols = true;
                 continue;
             }
-            add(f, bold, italic, Font::Type::Text);
+            add(f, bold, italic, Font::Type::Text, text);
             if (hasBold) {
-                add(f, true, italic, Font::Type::Text);
+                add(f, true, italic, Font::Type::Text, text);
             }
             if (hasItalic) {
-                add(f, bold, true, Font::Type::Text);
+                add(f, bold, true, Font::Type::Text, text);
             }
         }
         if (!symbolScale && symbols) {
@@ -1730,6 +1733,24 @@ int leve_page_count()
     return score ? static_cast<int>(score->npages()) : 0;
 }
 
+//! Item L2f: tells the font provider each text a page draws and its font (LeveFontProvider::textDrawn), so that a
+//! text the copy of a font cut to the Latin, Greek and Cyrillic scripts does not cover is drawn with the whole font.
+static void textsDrawn(const DrawData& data, const DrawData::Item& item)
+{
+    for (const DrawData::Data& d : item.datas) {
+        auto state = data.states.find(d.state);
+        if (state == data.states.end()) {
+            continue;
+        }
+        for (const DrawText& t : d.texts) {
+            s_fontProvider->textDrawn(state->second.font, t.text);
+        }
+    }
+    for (const DrawData::Item& child : item.chilren) {
+        textsDrawn(data, child);
+    }
+}
+
 //! One page's draw commands as JSON (UTF-8). The caller frees the result with leve_free.
 char* leve_page_json(int page)
 {
@@ -1757,6 +1778,7 @@ char* leve_page_json(int page)
         renderer->paintScore(&painter, score, opt);
     }
 
+    textsDrawn(*provider->drawData(), provider->drawData()->item);
     ByteArray json = DrawDataJson::toJson(provider->drawData(), false);
     char* out = static_cast<char*>(std::malloc(json.size() + 1));
     std::memcpy(out, json.constData(), json.size());
@@ -1889,6 +1911,7 @@ char* leve_page_svg_json(int page)
     MScore::pdfPrinting = wasPdfPrinting;
     MScore::svgPrinting = wasSvgPrinting;
 
+    textsDrawn(*provider->drawData(), provider->drawData()->item);
     ByteArray json = DrawDataJson::toJson(provider->drawData(), false);
     char* out = static_cast<char*>(std::malloc(json.size() + 1));
     std::memcpy(out, json.constData(), json.size());
@@ -2591,7 +2614,8 @@ int leve_save_mscz(const char* path)
 //! Which font file the engine measures a family and style with, as JSON: {"file": "fonts/edwin/Edwin-Bold.otf",
 //! "bold": true, "italic": false, "substituted": false}. "bold" and "italic" say what the file itself is, and
 //! "substituted" that the family doesn't exist and this is the default font. `type` is the font's "type" in
-//! the draw commands. The page draws with the same file.
+//! the draw commands. The page draws with the same file: item L2f, the copy cut to the Latin, Greek and Cyrillic scripts
+//! ("fonts/cut/FreeSerif.ttf") until the engine reads the whole font.
 //! The caller frees the result with leve_free.
 char* leve_font_file(const char* family, int bold, int italic, int type)
 {
@@ -2601,7 +2625,7 @@ char* leve_font_file(const char* family, int bold, int italic, int type)
 
     leve::LeveFontProvider::Resolved r = s_fontProvider->resolve(String::fromUtf8(family), bold != 0, italic != 0,
                                                                       static_cast<Font::Type>(type));
-    std::string file = r.path.toStdString();
+    std::string file = s_fontProvider->fileToOpen(r.path.toStdString());
     if (file.rfind(":/", 0) == 0) {
         file = file.substr(2);
     }
@@ -2663,6 +2687,15 @@ int leve_fallback_syms_write(const char* path)
 char* leve_fallback_syms_check()
 {
     return copyString(s_engravingFonts ? s_engravingFonts->checkFallbackSyms() : std::string("{}"));
+}
+
+//! Item L2f: the copy of a font cut to the Latin, Greek and Cyrillic scripts (`cutPath`, "/res/fonts/cut/FreeSerif.ttf")
+//! against the whole font (`wholePath`), measured as the layout measures, as JSON: {"cut": true, "characters": ...,
+//! "pairs": ..., "measures": ..., "differing": 0, "differences": ""}. tools/leve/text-subsets.mjs runs it after each build.
+//! The caller frees the result with leve_free.
+char* leve_text_subset_check(const char* cutPath, const char* wholePath)
+{
+    return copyString(leve::LeveFontProvider::checkCut(cutPath, wholePath));
 }
 
 //! Playback (leveplayback.h). The page loads the audio engine (the web prototype's MuseAudio.js, in an
