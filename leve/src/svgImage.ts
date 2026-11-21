@@ -75,6 +75,9 @@ export interface SvgGlyphRun {
   size: number;
   /** Each glyph's number, place from the baseline's start (y down) and the text it stands for. */
   glyphs: { id: number; x: number; y: number; text: string }[];
+  /** A bold or italic the font file has not, imitated as QPdfEngine does (item L4x): slanted by .3, and for bold the
+   *  glyphs drawn again `bold` units to the left (half the font engine's line thickness). */
+  synthetic?: { bold: number; italic: boolean };
 }
 export interface SvgImage {
   /** The root's viewBox: x, y, width, height. */
@@ -467,7 +470,7 @@ function styleOf(node: XmlNode, parent: Style, drawing: Drawing): Style {
   if ((v = get('font-weight')) !== undefined) s.weight = v === 'normal' ? 400 : v === 'bold' ? 700 : /^\d+$/.test(v) ? Number(v) : NaN;
   if ((v = get('font-style')) !== undefined) s.italic = v === 'italic' || v === 'oblique';
   if ((v = get('text-anchor')) !== undefined && (v === 'start' || v === 'middle' || v === 'end')) s.anchor = v;
-  if ((v = get('font')) !== undefined) s.size = NaN;
+  // The `font` shorthand is not read: Qt 6.10 has no such attribute, and its CSS handler turns the declaration into one.
   if (node.attrs['xml:space'] !== undefined) s.preserve = node.attrs['xml:space'] === 'preserve';
   return s;
 }
@@ -776,11 +779,164 @@ function glyphOutline(out: SvgPathElement[], o: Float32Array, s: number, gx: num
   }
 }
 
+/** FreeType's rounding multiplications (FT_MulFix, FT_MulDiv): to the nearest, half away from zero. */
+const ftRound = (v: number) => Math.sign(v) * Math.round(Math.abs(v));
+const mulFix = (a: number, b: number) => ftRound((a * b) / 65536);
+const mulDiv = (a: number, b: number, c: number) => (c === 0 ? 0x7fffffff : ftRound((a * b) / c));
+
+/** A glyph's outline (HarfBuzz's, in font units) with a bold or an italic its file has not, as Qt's FreeType engine
+ *  imitates them (QFontEngineFT::addGlyphsToPath, item L4x): at the unscaled size (font units in 26.6),
+ *  FT_GlyphSlot_Embolden (FT_Outline_EmboldenXY, by upem·0x0AAA/1024) and FT_GlyphSlot_Oblique (a shear of 0x0366A),
+ *  on the outline's own points (a TrueType contour's implied points left out, as FreeType has them); then the contours
+ *  back as QFreetypeFace::addGlyphToPath reads them. Returned in font units, the outline's format. */
+function syntheticOutline(o: Float32Array, upem: number, bold: boolean, italic: boolean): Float32Array {
+  type Point = { x: number; y: number; tag: 0 | 1 | 2 };
+  const contours: Point[][] = [];
+  let contour: Point[] = [];
+  const close = () => {
+    if (!contour.length) return;
+    const first = contour[0];
+    const last = contour[contour.length - 1];
+    if (contour.length > 1 && last.tag === 1 && last.x === first.x && last.y === first.y) contour.pop();
+    // An on-curve point halfway between two conic controls is one TrueType leaves implied.
+    const n = contour.length;
+    const implied = contour.map((p, i) => {
+      const a = contour[(i + n - 1) % n];
+      const b = contour[(i + 1) % n];
+      return p.tag === 1 && a.tag === 0 && b.tag === 0 && (a.x + b.x) / 2 === p.x && (a.y + b.y) / 2 === p.y;
+    });
+    const kept = contour.filter((_, i) => !implied[i]);
+    if (kept.length) contours.push(kept);
+    contour = [];
+  };
+  for (let i = 0; i < o.length; ) {
+    const op = o[i];
+    if (op === 4) {
+      close();
+      i += 1;
+      continue;
+    }
+    const n = op === 3 ? 3 : op === 2 ? 2 : 1;
+    if (op === 0) close();
+    for (let j = 0; j < n; j += 1) contour.push({ x: o[i + 1 + 2 * j] * 64, y: o[i + 2 + 2 * j] * 64, tag: j === n - 1 ? 1 : op === 2 ? 0 : 2 });
+    i += 1 + 2 * n;
+  }
+  close();
+  if (bold) {
+    const strength = Math.trunc(Math.trunc((upem * 0x0aaa) / 1024) / 2);
+    // FT_Outline_Get_Orientation: the polygon's area.
+    let area = 0;
+    for (const c of contours) for (let i = 0, prev = c[c.length - 1]; i < c.length; prev = c[i], i += 1) area += (c[i].y - prev.y) * (c[i].x + prev.x);
+    const truetype = area < 0;
+    if (area !== 0) {
+      for (const c of contours) {
+        const pts = c;
+        const last = pts.length - 1;
+        let inX = 0;
+        let inY = 0;
+        let lIn = 0;
+        let anchorX = 0;
+        let anchorY = 0;
+        let lAnchor = 0;
+        let i = last;
+        let j = 0;
+        let k = -1;
+        const norm = (x: number, y: number): [number, number, number] => {
+          const l = Math.hypot(x, y);
+          return l ? [Math.round((x / l) * 65536), Math.round((y / l) * 65536), Math.round(l)] : [0, 0, 0];
+        };
+        while (j !== i && i !== k) {
+          let outX: number;
+          let outY: number;
+          let lOut: number;
+          let skip = false;
+          if (j !== k) {
+            [outX, outY, lOut] = norm(pts[j].x - pts[i].x, pts[j].y - pts[i].y);
+            if (lOut === 0) skip = true;
+          } else {
+            outX = anchorX;
+            outY = anchorY;
+            lOut = lAnchor;
+          }
+          if (!skip) {
+            if (lIn !== 0) {
+              if (k < 0) {
+                k = i;
+                anchorX = inX;
+                anchorY = inY;
+                lAnchor = lIn;
+              }
+              let d = mulFix(inX, outX) + mulFix(inY, outY);
+              let sx = 0;
+              let sy = 0;
+              if (d > -0xf000) {
+                d += 0x10000;
+                sx = inY + outY;
+                sy = inX + outX;
+                if (truetype) sx = -sx;
+                else sy = -sy;
+                let q = mulFix(outX, inY) - mulFix(outY, inX);
+                if (truetype) q = -q;
+                const l = Math.min(lIn, lOut);
+                sx = mulFix(strength, q) <= mulFix(l, d) ? mulDiv(sx, strength, d) : mulDiv(sx, l, q);
+                sy = mulFix(strength, q) <= mulFix(l, d) ? mulDiv(sy, strength, d) : mulDiv(sy, l, q);
+              }
+              for (; i !== j; i = i < last ? i + 1 : 0) {
+                pts[i].x += strength + sx;
+                pts[i].y += strength + sy;
+              }
+            } else i = j;
+            inX = outX;
+            inY = outY;
+            lIn = lOut;
+          }
+          j = j < last ? j + 1 : 0;
+        }
+      }
+    }
+  }
+  if (italic) for (const c of contours) for (const p of c) p.x += mulFix(p.y, 0x0366a);
+  // QFreetypeFace::addGlyphToPath, in the outline's ops: 0 move, 1 line, 2 quadratic, 3 cubic, 4 close.
+  const out: number[] = [];
+  const mid = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, tag: 1 });
+  for (const c of contours) {
+    const last = c.length - 1;
+    let start = c[0];
+    let from = 1;
+    if (start.tag !== 1) {
+      start = c[last].tag === 1 ? c[last] : mid(c[last], c[0]);
+      from = 0;
+    }
+    const at = (...ps: Point[]) => ps.flatMap((p) => [p.x / 64, p.y / 64]);
+    out.push(0, ...at(start));
+    let pending: Point[] = [];
+    const to = (p: Point) => {
+      out.push(pending.length + 1, ...at(...pending, p));
+      pending = [];
+    };
+    for (let i = from; i <= last; i += 1) {
+      const p = c[i];
+      if (p.tag === 1) to(p);
+      else if (p.tag === 0 && pending.length === 1 && pending[0].tag === 0) {
+        to(mid(pending[0], p));
+        pending = [p];
+      } else if (p.tag === 2 && pending.length === 2) {
+        to(mid(pending[1], p));
+        pending = [p];
+      } else pending.push(p);
+    }
+    if (pending.length) to(start);
+    out.push(4);
+  }
+  return Float32Array.from(out);
+}
+
 /** QSvgText::draw for a <text> (not a textArea): its character data and <tspan>s as one line from (x, y), each piece
  *  its own format range (QSvgHandler's whitespace handling), laid out by QTextLayout: each glyph's advance in 1/64 of
  *  the size, its own (hmtx) as FreeType scales it and Qt cuts it, plus HarfBuzz's kerning, rounded; the line moved by
- *  text-anchor. Measured against the desktop app's exports (Qt 6.10.2): every advance the same. Each range is a filled path of its glyphs and, with a pen, a stroked one. A font the app
- *  leve has not got, or has not got in that style, or a character it has not, leaves the file to the pixels. */
+ *  text-anchor. Measured against the desktop app's exports (Qt 6.10.2): every advance the same. Each range is a filled path of its glyphs and, with a pen, a stroked one. A bold or italic
+ *  the file has not is imitated (item L4x); a font the app leve has not got, or a character it has not, leaves the
+ *  file to the pixels. */
 function drawText(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing): void {
   const faceOf = drawing.faceOf;
   if (!faceOf) throw new Unsupported('text');
@@ -788,13 +944,20 @@ function drawText(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing)
   const first = (value: string | undefined) => numbers(value ?? '')[0] ?? 0;
   const x = first(node.attrs.x);
   const y = first(node.attrs.y);
+  // A tspan in a tspan is no node to QSvgHandler: its characters go to the outer tspan, in the outer one's style.
+  const spanText = (span: XmlNode): string =>
+    (span.parts ?? [])
+      .map((p) => {
+        if (typeof p === 'string') return p;
+        if (p.name !== 'tspan') throw new Unsupported('an element in a tspan');
+        return spanText(p);
+      })
+      .join('');
   const chunks: { text: string; style: Style; tspan: boolean }[] = [];
   for (const part of node.parts ?? []) {
     if (typeof part === 'string') chunks.push({ text: part, style, tspan: false });
-    else if (part.name === 'tspan') {
-      if (part.parts?.some((p) => typeof p !== 'string')) throw new Unsupported('an element in a tspan');
-      chunks.push({ text: (part.parts ?? []).join(''), style: styleOf(part, style, drawing), tspan: true });
-    } else if (!SILENT.has(part.name)) throw new Unsupported(`<${part.name}> in a text`);
+    else if (part.name === 'tspan') chunks.push({ text: spanText(part), style: styleOf(part, style, drawing), tspan: true });
+    else if (!SILENT.has(part.name)) throw new Unsupported(`<${part.name}> in a text`);
   }
   // The paragraph and its ranges, as QSvgText::draw builds them.
   let paragraph = '';
@@ -828,7 +991,7 @@ function drawText(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing)
     if (s.family === null || s.size === null || !(s.size > 0) || !Number.isFinite(s.weight)) throw new Unsupported('a text without its font');
     const bold = s.weight > 550;
     const face = faceOf({ family: s.family, pointSize: s.size, weight: bold ? 75 : 50, italic: s.italic, type: 0 });
-    if (!face || face.face.substituted || face.face.bold !== bold || face.face.italic !== s.italic) throw new Unsupported(`the font ${s.family}`);
+    if (!face || face.face.substituted || (face.face.bold && !bold) || (face.face.italic && !s.italic)) throw new Unsupported(`the font ${s.family}`);
     const text = paragraph.slice(range.start, range.start + range.length);
     const start = pen;
     const glyphs = text ? shownGlyphs(text, face.font.shape(text)) : [];
@@ -837,6 +1000,15 @@ function drawText(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing)
     const k = (s.size * 64) / upem;
     // FreeType's scale (FT_DivFix) and linearHoriAdvance (FT_MulDiv, in 16.16), which Qt cuts to 26.6.
     const scale = Math.floor((Math.round(s.size * 64) * 65536 + Math.floor(upem / 2)) / upem);
+    // A bold or italic the file has not: QFontEngineFT imitates it (item L4x). Bold only from 700, under 64 pixels,
+    // for a file not fixed-pitch and not already heavy (calculateActualWeight); the advances stay the file's.
+    const m = face.metrics;
+    const italic = s.italic && !face.face.italic;
+    const synthBold = s.weight >= 700 && !face.face.bold;
+    if ((italic || synthBold) && !m) throw new Unsupported('an imitated style');
+    const embolden = synthBold && !m!.fixedPitch && m!.weightClass < 700 && s.size < 64;
+    // QPdfEngine draws a synthesized bold twice, whether the outline grows or not.
+    const synthetic = synthBold || italic ? { bold: synthBold ? Math.max(64, mulFix(m!.underlineThickness, scale)) / 128 : 0, italic } : undefined;
     const own = (advance: number) => Math.floor(Math.floor((advance * scale + 32) / 64) / 1024);
     const clusters = [...new Set(glyphs.map((g) => g.cluster)), text.length].sort((a, b) => a - b);
     const placed = glyphs.map((g, i) => {
@@ -848,20 +1020,21 @@ function drawText(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing)
       trailing = /^\s+$/.test(place.text) ? trailing + advance : 0;
       return place;
     });
-    return { range, face, start, glyphs: placed };
+    return { range, face, start, glyphs: placed, embolden, italic, synthetic };
   });
   const width = (pen - trailing) / 64;
   const x0 = x - (style.anchor === 'middle' ? width / 2 : style.anchor === 'end' ? width : 0);
-  for (const { range, face, start, glyphs } of laid) {
+  for (const { range, face, start, glyphs, embolden, italic, synthetic } of laid) {
     const s = range.style;
     const size = s.size!;
     const unit = size / face.font.info.upem;
     const elements: SvgPathElement[] = [];
     const places = glyphs.map((g) => ({ ...g, x: (g.x - start) / 64, y: g.y / 64 }));
-    for (const g of places) glyphOutline(elements, face.font.outline(g.id), unit, g.x, g.y);
+    const upem = face.font.info.upem;
+    for (const g of places) glyphOutline(elements, embolden || italic ? syntheticOutline(face.font.outline(g.id), upem, embolden, italic) : face.font.outline(g.id), unit, g.x, g.y);
     const rx = x0 + start / 64;
     const fill = textPaint(s.fill, s.fillOpacity, s);
-    if (fill) drawing.shapes.push({ elements, matrix: multiply(matrix, [1, 0, 0, 1, rx, y]), evenOdd: false, fill, text: { face, size, glyphs: places } });
+    if (fill) drawing.shapes.push({ elements, matrix: multiply(matrix, [1, 0, 0, 1, rx, y]), evenOdd: false, fill, text: { face, size, glyphs: places, synthetic } });
     const stroke = textPaint(s.stroke, s.strokeOpacity * s.fillOpacity, s);
     if (stroke && s.strokeWidth > 0 && elements.length) {
       drawing.shapes.push({

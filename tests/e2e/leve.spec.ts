@@ -67,6 +67,7 @@ const TIFF_IMAGE = 'tests/fixtures/canvas/tiff-image.mscz';
 const SVG_FEATURES = 'tests/fixtures/canvas/svg-features.mscz';
 // Item L4v: four SVGs with text (Edwin, Arial, tspans, text-anchor, a pen, a rotation; Times New Roman; Comic Sans MS).
 const SVG_TEXT = 'tests/fixtures/canvas/svg-text.mscz';
+const SVG_TEXT_STYLES = 'tests/fixtures/canvas/svg-text-styles.mscz';
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
 // A browser already on the machine, when Playwright's own download is not there (as in tools/leve/render.mjs).
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
@@ -1519,6 +1520,35 @@ test.describe('light version', () => {
     const textPdf = (await downloaded(page, () => go.click())).bytes.toString('latin1');
     expect(textPdf.match(/\/Subtype\/Image/g)).toHaveLength(2);
     expect(textPdf).toMatch(/\/BaseFont\/[A-Z]{6}\+LiberationSerif-BoldItalic\//);
+    await context.close();
+  });
+
+  // Item L4x: a tspan in a tspan, the font shorthand (not read) and a bold and an italic the font has not, imitated as
+  // the desktop's FreeType engine and PDF do; a textArea stays in pixels.
+  test('SVG images with text: nested tspans, the font shorthand and imitated bold and italic, as the desktop', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles(SVG_TEXT_STYLES);
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    const go = dialog.getByRole('button', { name: 'Exportar…' });
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => go.click())).bytes.toString('utf8').split('\n');
+    expect(svg.filter((line) => line.startsWith('<path class="Image"'))).toHaveLength(17);
+    expect(svg.filter((line) => line.startsWith('<image class="Image"'))).toHaveLength(1);
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('pdf');
+    const pdf = (await downloaded(page, () => go.click())).bytes.toString('latin1');
+    expect(pdf.match(/\/Subtype\/Image/g)).toHaveLength(2);
+    expect(pdf).toMatch(/\/BaseFont\/[A-Z]{6}\+FreeSans\//);
+    expect(pdf).toMatch(/\/BaseFont\/[A-Z]{6}\+MuseJazzText\//);
     await context.close();
   });
 

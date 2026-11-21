@@ -4650,3 +4650,23 @@ A score made like L4u's, `tests/fixtures/canvas/svg-text.mscz` (work files in `.
 The differences left are the Liberation fonts' outlines against Arial's and Times New Roman's (same advances); the desktop's own SVG and PDF differ by 46 / 9, 7 / 0 and 325 / 205 there. `svg-features.mscz`'s text image: SVG 601 / 189 → 67 / 17, PDF (Node) 37 / 8. In the browser (`tests/e2e/leve.spec.ts`): `svg-features` with no image left in the SVG or the PDF and Liberation Sans Bold embedded; `svg-text` with one `<image>` (Comic Sans MS) and Liberation Serif Bold Italic, downloaded by the worker when the export asks for it.
 
 **Sizes [run]** (Brotli). Engine unchanged. The reader 19.3 → 23.5 KB (7.5 → 8.7 KB), the PDF writer 14.2 → 14.6 KB (5.8 KB), both fetched only by an export of a page with an SVG image. `triumph` (`measure-app.mjs`): 3.06 MB, 144 MB after opening, 130 MB after garbage collection.
+
+### More text in SVG images: nested tspans, the font shorthand, imitated bold and italic (2026-11-21, item L4x)
+
+Scores made like L4v's (work files in `.cache/leve/l4x`): `svg-text2` with (1) `serif`, `sans-serif` bold, `monospace` italic and an Edwin text with `style="font: bold 30px Arial"`; (2) Edwin and FreeSerif with `tspan`s inside `tspan`s, three deep, with their own sizes, colours and styles; (3) FreeSans bold, italic and both, MuseJazz Text bold (files with only a regular style); (4) two `textArea`s with `tbreak`. `svg-text3`, kept as `tests/fixtures/canvas/svg-text-styles.mscz`: images 2 and 3, a third with the shorthand in a `<style>` class and in a `tspan`, FreeSans bold `oblique` with a nested `tspan` of normal weight, and the `textArea`s.
+
+**What the desktop does [run]** (`MuseScore4.exe -r 120 -o`, PDF, SVG and PNG; Qt 6.10.2 and its FreeType). The generic families are not Times New Roman, Arial and Courier New: `serif`, `sans-serif` and `monospace` all draw in Tahoma (`pdffonts`: Tahoma, Tahoma-Bold), the font Qt falls back to on Windows. The `font` shorthand is not read at all (QSvgAttributes has no such attribute; the CSS handler turns the declaration into one): the text keeps its `font-family` and `font-size`. A `tspan` inside a `tspan` is no node for QSvgHandler ("Could not add child element"), so its characters are appended to the outer `tspan`, in the outer one's style ("ma non troppo" all red at one size). A bold or italic the file has not is imitated, differently in the two formats: in the PDF (QPdfEngine::drawTextItem) italic is the text matrix `1 0 .3 -1 0 0 Tm` with each place moved by `.3 y`, and bold is the run written again under `/Span << /ActualText <> >> BDC`, half the engine's line thickness to the left (`FT_MulFix(underline_thickness, y_scale)`, at least one pixel: 0.5 at 18 and 20); in the SVG the outline comes from QFontEngineFT::addGlyphsToPath, which loads the glyph at the unscaled size (ppem = upem) and applies `FT_GlyphSlot_Embolden` (FT_Outline_EmboldenXY by `upem·0x0AAA/1024`: grown right and up) and `FT_GlyphSlot_Oblique` (a shear of 0x0366A, about 0.21), only for a weight of 700 and up, under 64 pixels, not fixed pitch and an OS/2 weight under 700. The advances are the file's in both. The `textArea`s are laid out and wrapped (QTextLayout, lines 1.1 apart, cut at the height).
+
+**Light version [run]** (`exportPages.ts` in Node). SVG paths: every imitated run has the desktop's elements, number for number; x within 1/64, y up to 6/64 off in FreeSans (TrueType) and exact in MuseJazz Text (CFF). The y difference is not the imitation: the desktop loads TrueType glyphs at ppem = upem with the hinting on (FT_LOAD_NO_BITMAP), and the v40 interpreter moves points in y only; it is the same as L4v's 3/64 in FreeSerif. Rendered at 120 dpi, per image, pixels over 40 of 255 / off an edge:
+
+| image | ink | PDF | SVG | before |
+|---|---|---|---|---|
+| nested `tspan`s (Edwin, FreeSerif) | 792 | 0 / 0 | 4 / 0 | pixels |
+| FreeSans bold, italic, both; MuseJazz Text bold | 1410 | 0 / 0 | 32 / 7 | pixels |
+| the shorthand, FreeSans bold oblique | 888 | 0 / 0 | 3 / 0 | pixels |
+| `textArea`: pixels and `<image>` (Chromium draws no `textArea`) | 1133 | in Node no pixels | 1263 / 1263 | the same |
+| generic families (Tahoma): pixels and `<image>` | 1264 | in Node no pixels | 2124 / 664 | the same |
+
+The desktop's own SVG and PDF differ by 1079 / 194 on the imitated image (the two shears and the double bold). L4v's `svg-text.mscz` gives the same numbers as before.
+
+**Sizes [run]** (Brotli). Engine unchanged. The reader 8.7 → 9.6 KB, the PDF writer 5.8 → 6.1 KB, both fetched only by an export of a page with an SVG image. `triumph` (`measure-app.mjs`): 3.06 MB, 143 MB after opening, 129 MB after garbage collection.

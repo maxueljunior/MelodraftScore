@@ -204,16 +204,51 @@ describe('readSvgImage', () => {
   it('leaves a text to the pixels when the app leve has not got its font, its style or a character', () => {
     for (const body of [
       '<text font-family="Comic Sans MS" font-size="10">a</text>',
-      '<text font-family="Edwin" font-size="10" font-style="italic">a</text>',
+      '<text font-family="Edwin" font-size="10" font-weight="bolder">a</text>',
       '<text font-family="Edwin" font-size="10">a中</text>',
       '<text font-size="10">a</text>',
       '<text font-family="Edwin">a</text>',
       '<text font-family="Edwin" font-size="10" fill="url(#g)">a<linearGradient id="g"/></text>',
-      '<text font-family="Edwin" font-size="10"><tspan><tspan>a</tspan></tspan></text>',
+      '<text font-family="Edwin" font-size="10"><tspan><g>a</g></tspan></text>',
     ]) {
       expect(readSvgImage(svgOf(body), fakeFaces), body).toBeNull();
     }
     expect(readSvgImage(svgOf('<text font-family="Edwin" font-size="10" xml:space="preserve"> a  b </text>'), fakeFaces)!.shapes[0].text!.glyphs).toHaveLength(6);
+  });
+
+  // Item L4x, against the desktop app's exports of .cache/leve/l4x's scores (tests/fixtures/canvas/svg-text-styles.mscz).
+  it('reads a tspan in a tspan as the outer one’s text, and not the font shorthand, as QSvgHandler', () => {
+    const image = readSvgImage(
+      svgOf('<text font-family="Edwin" font-size="18" style="font: bold 30px Arial">a <tspan fill="#c00000">b<tspan font-size="30" fill="blue">c</tspan>d</tspan></text>'),
+      fakeFaces,
+    )!;
+    expect(image.shapes.map((s) => [s.text!.glyphs.map((g) => g.text).join(''), s.text!.size, s.fill!.color, s.text!.face.face.bold])).toEqual([
+      ['a ', 18, '#000000', false],
+      ['bcd', 18, '#c00000', false],
+    ]);
+  });
+
+  it('imitates a bold or an italic the font has not, as the FreeType engine of the desktop app', () => {
+    const shapes = (body: string) => readSvgImage(svgOf(body), fakeFaces)!.shapes;
+    const box = (s: { elements: [number, number, number][] }) => {
+      const xs = s.elements.map((e) => e[1]);
+      const ys = s.elements.map((e) => e[2]);
+      return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map((v) => v * 64);
+    };
+    // The box of 10 to 490 by 0 to 500 at 10: grown by 1333/64 units right and up (FT_Outline_EmboldenXY at the
+    // unscaled size), the advances the file's; the PDF draws it again half a line (1 pixel, at the least) to the left.
+    const [bold] = shapes('<text font-family="Solo" font-size="10" font-weight="bold">a</text>');
+    expect(box(bold)).toEqual([6, 340, -347, 0]);
+    expect(bold.text!.synthetic).toEqual({ bold: 0.5, italic: false });
+    // Italic: slanted by 0x0366A from the baseline, the box's top 500 units moved by 106.3.
+    const [italic] = shapes('<text font-family="Edwin" font-size="10" font-style="italic">a</text>');
+    expect(italic.elements.slice(0, 4)).toEqual([[0, 6 / 64, 0], [1, 314 / 64, 0], [1, 382 / 64, -5], [1, 74 / 64, -5]]);
+    expect(italic.text!.synthetic).toEqual({ bold: 0, italic: true });
+    // Bold only from 700, and not from 64 pixels on (QFontEngineFT), though the PDF still draws it twice.
+    expect(shapes('<text font-family="Solo" font-size="10" font-weight="600">a</text>')[0].text!.synthetic).toBeUndefined();
+    const [big] = shapes('<text font-family="Solo" font-size="64" font-weight="bold">a</text>');
+    expect(box(big)).toEqual([41, 2007, -2048, 0]);
+    expect(big.text!.synthetic!.bold).toBe(205 / 128);
   });
 });
 
@@ -221,8 +256,10 @@ describe('readSvgImage', () => {
  *  -50; each glyph's outline a box of 10 to 490 by 0 to 500; Edwin in roman and bold only, and no CJK. */
 function fakeFaces(font: DrawFont): ExportFace | null {
   const bold = font.weight >= 75;
-  if (font.family !== 'Edwin' || font.italic) return { face: { file: 'fonts/edwin/Edwin-Roman.otf', bold: false, italic: false, substituted: font.family !== 'Edwin' }, font: fakeFont };
-  return { face: { file: `fonts/edwin/Edwin-${bold ? 'Bold' : 'Roman'}.otf`, bold, italic: false }, font: bold ? fakeBold : fakeFont };
+  const metrics = { underlineThickness: 50, fixedPitch: false, weightClass: 400 };
+  if (font.family === 'Solo') return { face: { file: 'fonts/solo.ttf', bold: false, italic: false }, font: fakeFont, metrics };
+  if (font.family !== 'Edwin' || font.italic) return { face: { file: 'fonts/edwin/Edwin-Roman.otf', bold: false, italic: false, substituted: font.family !== 'Edwin' }, font: fakeFont, metrics };
+  return { face: { file: `fonts/edwin/Edwin-${bold ? 'Bold' : 'Roman'}.otf`, bold, italic: false }, font: bold ? fakeBold : fakeFont, metrics };
 }
 const width = (c: string) => (c === ' ' ? 278 : 500);
 const fakeFont = {
@@ -329,5 +366,17 @@ describe('the exports', () => {
     // The glyphs' widths and text, for the reader and for copying.
     expect(pdf).toContain('/W[32[278] 65[500] 101[500] 110[500]]');
     expect(pdf).toContain('<0041><0041>');
+  });
+
+  // Item L4x: QPdfEngine's imitated italic (the text matrix slanted by .3, each place moved back along it) and bold
+  // (the glyphs again, half the line thickness to the left, with no text of their own).
+  it('write an imitated bold and italic in the PDF as the desktop', async () => {
+    const svg = svgOf('<text x="5" y="25" font-family="Solo" font-size="10" font-weight="bold" font-style="italic">ab</text>', '0 0 400 150');
+    const pdf = new TextDecoder('latin1').decode(
+      await writePdf(1, () => pageWith(svg), fakeFaces, { title: 't', date: new Date(0) }, async (bytes) => bytes),
+    );
+    expect(pdf).toContain(
+      'BT /F1 10 Tf 1 0 .3 -1 0 0 Tm 0 0 Td <0061> Tj 5 0 Td <0062> Tj 1 0 .3 -1 0 0 Tm /Span << /ActualText <> >> BDC -0.5 0 Td <0061> Tj 5 0 Td <0062> Tj EMC ET',
+    );
   });
 });

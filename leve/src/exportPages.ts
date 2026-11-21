@@ -5,7 +5,7 @@
 // Also imported by the Node tools (Node strips the types): only erasable TypeScript here.
 import type { DrawFont, DrawPage, FaceFile } from './draw.ts';
 import type { HarfBuzz, HbFont } from './hb.ts';
-import { svgImagesOf, writePdf, type ExportFace } from './pdf.ts';
+import { faceMetrics, svgImagesOf, writePdf, type ExportFace, type FaceMetrics } from './pdf.ts';
 import { writeSvg } from './svg.ts';
 import type { SvgImage } from './svgImage.ts';
 
@@ -38,7 +38,7 @@ export interface ExportedFile {
 
 /** The fonts of a score, each file opened once in HarfBuzz. */
 export function faces(source: PageSource, hb: HarfBuzz): { faceOf(font: DrawFont): ExportFace | null; close(): void } {
-  const files = new Map<string, HbFont>();
+  const files = new Map<string, { font: HbFont; metrics: FaceMetrics }>();
   const byStyle = new Map<string, ExportFace | null>();
   return {
     faceOf(font) {
@@ -47,18 +47,19 @@ export function faces(source: PageSource, hb: HarfBuzz): { faceOf(font: DrawFont
       let face = byStyle.get(key);
       if (face === undefined) {
         const file = source.faceFile(font.family, bold, Boolean(font.italic), font.type ?? 0);
-        let hbFont = file ? files.get(file.file) : undefined;
-        if (file && !hbFont) {
-          hbFont = hb.open(source.fontBytes(file.file));
-          files.set(file.file, hbFont);
+        let open = file ? files.get(file.file) : undefined;
+        if (file && !open) {
+          const bytes = source.fontBytes(file.file);
+          open = { font: hb.open(bytes), metrics: faceMetrics(bytes) };
+          files.set(file.file, open);
         }
-        face = file && hbFont ? { face: file, font: hbFont } : null;
+        face = file && open ? { face: file, font: open.font, metrics: open.metrics } : null;
         byStyle.set(key, face);
       }
       return face;
     },
     close() {
-      for (const font of files.values()) font.close();
+      for (const { font } of files.values()) font.close();
     },
   };
 }

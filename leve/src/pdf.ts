@@ -41,6 +41,25 @@ import type { SvgFaceOf, SvgGlyphRun, SvgGradient, SvgImage, SvgPathElement } fr
 export interface ExportFace {
   face: FaceFile;
   font: HbFont;
+  /** What Qt's FreeType engine reads to imitate a bold or an italic (item L4x): 'post' and 'OS/2'. */
+  metrics?: FaceMetrics;
+}
+export interface FaceMetrics {
+  underlineThickness: number;
+  fixedPitch: boolean;
+  weightClass: number;
+}
+
+/** A font file's FaceMetrics. */
+export function faceMetrics(bytes: Uint8Array): FaceMetrics {
+  const post = fontTable(bytes, 'post');
+  const os2 = fontTable(bytes, 'OS/2');
+  const view = (t: Uint8Array) => new DataView(t.buffer, t.byteOffset, t.byteLength);
+  return {
+    underlineThickness: post && post.length >= 16 ? view(post).getInt16(10) : 0,
+    fixedPitch: !!post && post.length >= 16 && view(post).getUint32(12) !== 0,
+    weightClass: os2 && os2.length >= 6 ? view(os2).getUint16(4) : 400,
+  };
 }
 
 export interface PdfOptions {
@@ -456,14 +475,27 @@ export async function writePdf(
     const used = usedFont(run.face);
     const missing = [...new Set(run.glyphs.map((g) => g.id))].filter((id) => !used.widths.has(id));
     if (missing.length) run.face.font.advances(missing).forEach((w, i) => used.widths.set(missing[i], w));
-    let ops = `0 Tr BT /${used.name} ${factor(run.size)} Tf 1 0 0 -1 0 0 Tm`;
-    let px = 0;
-    let py = 0;
-    for (const g of run.glyphs) {
-      if (!used.text.has(g.id) && g.text) used.text.set(g.id, g.text);
-      ops += ` ${factor(g.x - px)} ${factor(py - g.y)} Td <${hex4(g.id)}> Tj`;
-      px = g.x;
-      py = g.y;
+    // An imitated italic (item L4x): the text matrix slanted by .3, each place moved back along it; an imitated
+    // bold: the glyphs again, half a line's thickness to the left, with no text of their own.
+    const k = run.synthetic?.italic ? 0.3 : 0;
+    const tm = `1 0 ${k ? '.3' : '0'} -1 0 0 Tm`;
+    let ops = `0 Tr BT /${used.name} ${factor(run.size)} Tf ${tm}`;
+    const glyphs = (from: number): void => {
+      let px = from;
+      let py = 0;
+      for (const g of run.glyphs) {
+        const x = g.x + k * g.y;
+        ops += ` ${factor(x - px)} ${factor(py - g.y)} Td <${hex4(g.id)}> Tj`;
+        px = x;
+        py = g.y;
+      }
+    };
+    for (const g of run.glyphs) if (!used.text.has(g.id) && g.text) used.text.set(g.id, g.text);
+    glyphs(0);
+    if (run.synthetic?.bold) {
+      ops += ` ${tm} /Span << /ActualText <> >> BDC`;
+      glyphs(run.synthetic.bold);
+      ops += ' EMC';
     }
     return `${ops} ET`;
   };
