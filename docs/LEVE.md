@@ -63,7 +63,7 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L4p. `musedata-import/mozart-k581.md.musicxml` não abre. [Opus]** O MusicXML que o app gravou: o motor passa de 4 minutos sem terminar (antes e depois do L2m). Ver onde ele para.
+- [ ] **L4q. Abrir que nunca termina [Opus]**: um arquivo pode prender o motor para sempre, como no app real (L4p: `mozart-k581.md.musicxml`, laço sem fim no importador MusicXML), e o worker do motor nunca é encerrado: todas as abas param. Depois de alguns segundos, mostrar que está demorando, com Cancelar, que recria o worker (como numa queda, L4k) e reabre as outras abas.
 - [ ] **L2n. A Leland em toda partitura. [Fable]** O construtor de `Score` carrega a Leland (63 KB com Brotli), também para outra fonte, como em `triumph`. Se nada medido com ela antes de o estilo chegar ficar, carregar só quando usada (patch; L2e).
 - [ ] **L2f. Fontes de texto menores. [Fable]** A `FreeSerif.ttf` é 1,42 MB dos 2,13 MB de `triumph` com Brotli (3,3 MB sem compressão). Ver se um subconjunto (só as letras e tabelas que a partitura usa, ou só as escritas latinas, com a fonte inteira baixada depois) mede igual no FreeType e no HarfBuzz; se não der para provar que mede igual, não fazer.
 - [ ] **L4g. Abrir `demos/Reunion.mscz`. [Opus]** Não abre (antes e depois do L2a): `ImageStore::add` chama uma função que não existe no motor (a partitura tem uma imagem em `Pictures/`). Ver o que falta registrar para as imagens e se o desenho delas chega à página.

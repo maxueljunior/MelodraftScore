@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -1126,3 +1126,13 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - As constantes foram ajustadas na varredura com um motor que as lia de um arquivo (só para medir, não guardado; 28 combinações): segmento de 4 espaços, 6 com mínima ou mais; meio espaço por compasso; 2 por fórmula, armadura ou clave depois do primeiro compasso; 1,5 por respiração; 1 por barra de repetição; cabeçalho de 5; nomes com 0,45 em por letra. Trocar as constantes do L2q pelas coisas medidas de verdade tirou as sobras que só contar mais espaço traria (19 sem uso com as constantes antigas).
 - `edge-arial-narrow.capx` continua esperando a Edwin Bold: é o número da página 2, que aparece porque 16 textos empilhados por sistema empurram o terceiro sistema; adivinhar isso é simular a layout dos textos (regra 8 e o pedido do item), então fica como está, sem item novo.
 - Build no Docker como no L2q (`--memory 3g --memory-swap 6g`, `JOBS=2`, a cópia LF, o vigia de memória em 350 e 1500 MB, contêiner `leve-build` apagado no fim): um build de medida e o do item.
+
+## L4p. `mozart-k581.md.musicxml` não abre (2026-11-21)
+
+**Pronto.** Onde ele para: num laço sem fim do importador MusicXML do próprio MuseScore, e o app real 4.7.6 também trava nele. O arquivo (gravado pelo app a partir do MuseData) tem notas de `<duration>0</duration>` com `<type>measure</type>` e `<time-modification>` 3:2 (compasso 9). A duração calculada pelo tipo `measure` é inválida, então a nota fica com duração 0 (`MusicXmlNoteDuration::checkTiming`); a quiáltera termina vazia e `MusicXmlTupletState::missingTupletDuration(0)` chama `determineTupletFractionAndFullDuration` com 0, onde `while (fraction.numerator() % 2 == 0)` nunca sai (0 dividido por 2 é 0). Visto pausando o node pelo inspector três vezes em 60 s: sempre ali, chamado por `determineTupletAction` na primeira passada (`importmusicxmlpass1.cpp`, linha 3512).
+**Comparado.** Com o app real (`tools/leve/import-real.ps1 -Force -Out <pasta> -Files <arquivo>`): parado depois de 2 minutos, sem gravar nada, o `.ini` de volta com o mesmo hash. Mesmo código e mesmo resultado; não comparado com o protótipo. Nada de código mudou, então nem `compare-engines.mjs` nem os testes foram rodados.
+**Medido.** Não se aplica.
+
+**Decisões.**
+- Sem patch: o app real trava no mesmo laço, e um patch faria o motor abrir o que o app não abre (regra 3, seguir o código do MuseScore). O que falta é o app leve não ficar preso para sempre: o worker do motor nunca é encerrado, e todas as abas param. Virou o L4q.
+- `import-real.ps1` só recebe os arquivos com `-Files` quando há `-Out`: sem isso, o primeiro arquivo vai para `-Charset` (o primeiro parâmetro por posição). Não mudado (não é do item); anotado aqui.
