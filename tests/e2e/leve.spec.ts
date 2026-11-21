@@ -39,6 +39,9 @@ const SEGNO = 'tests/fixtures/mnx-import/jumps-dal-segno.json.musicxml';
 const CHORD_SYMBOLS = 'tests/fixtures/bb-import/chords.SGU.musicxml';
 // One page with an accent, from Guitar Pro (item L2q)
 const GUITAR_PRO_ACCENT = 'tests/fixtures/open-formats/accent.gpx';
+// A hairpin alone, and two parts with long names in 7 measures (item L2r)
+const HAIRPIN = 'tests/fixtures/ove-import/wedge-2.ove.musicxml';
+const NAMED_PARTS = 'tests/fixtures/mnx-import/multimeasure-rests.json.musicxml';
 const OVE = 'tests/fixtures/open-formats/cond-bar-number.ove';
 const OVE_PAGES = 1;
 // MuseScore's own MNX test file (item L4c), and one with a property the MNX schema does not have (item 2e3d)
@@ -464,6 +467,22 @@ test.describe('light version', () => {
       await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
       const resources = (await engineStats(page)).resources;
       expect(resources.filter((r) => spared.test(r.name)).map((r) => r.name)).toEqual([]);
+      expect(resources.filter((r) => r.name.includes('/res/') && r.initiatorType === 'xmlhttprequest').map((r) => r.name)).toEqual([]);
+    }
+  });
+
+  test('downloads ahead Edwin Italic for an empty hairpin text and for a measure number the names push to a second system', async ({ page }) => {
+    await withFileInput(page);
+    // Item L2r: a hairpin lays out its empty text in Edwin Italic; the long instrument names leave room for 6 of the
+    // 7 measures, so measure 7 starts a system with its number. Both guessed: no data file while the engine waited.
+    for (const file of [HAIRPIN, NAMED_PARTS]) {
+      await start(page);
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByRole('button', { name: 'Abrir outra…' }).click();
+      await (await chooser).setFiles(file);
+      await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+      const resources = (await engineStats(page)).resources;
+      expect(resources.filter((r) => /\/res\/fonts\/edwin\/Edwin-Italic\.otf/.test(r.name)).length).toBe(1);
       expect(resources.filter((r) => r.name.includes('/res/') && r.initiatorType === 'xmlhttprequest').map((r) => r.name)).toEqual([]);
     }
   });

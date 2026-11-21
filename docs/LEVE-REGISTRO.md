@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -1114,3 +1114,15 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - As partes (`scoreList`) continuam no palpite, com a mesma conta pelo estilo de cada uma: nenhuma fonte sem uso veio delas na varredura, e tirá-las faria a parte esperar ao abrir.
 - Os 6 arquivos que agora esperam ficam assim (o intervalo de uma pausa de vários compassos e textos que a layout cria): item novo L2r.
 - Build no Docker como no L2p (`--memory 3g --memory-swap 6g`, `JOBS=2`, a cópia LF, o vigia de memória em 350 e 1500 MB, contêiner `leve-build` apagado no fim): três builds do item e dois do motor que dizia o motivo (só para medir, não guardado).
+
+## L2r. A Edwin que a layout pede sem aviso (2026-11-21)
+
+**Pronto.** Dos 6 arquivos do L2q que esperavam uma Edwin, 5 agora a baixam antes de abrir, sem fonte nova sem uso. A conta do espaço (`measureWidthGuess` e `layoutGuess`) passou a contar os nomes dos instrumentos, as chaves e colchetes, o recuo do primeiro sistema, as barras de repetição, as mudanças de fórmula, armadura e clave, as respirações e as notas de mínima para cima; `leve_wanted_files` pede a fonte de toda linha com texto (um crescendo mede a Edwin Italic do seu texto vazio) e a do texto do glissando. Teste de navegador novo (`wedge-2.ove.musicxml` e `multimeasure-rests.json.musicxml`).
+**Comparado.** Na varredura do L2q (527 arquivos): Edwin Italic esperada de 5 para 0, sem uso 12, os mesmos arquivos; Edwin Bold 1 e 6, como antes; todo o resto igual. Em 209 arquivos fora da varredura (testes do MuseScore e demos), Italic esperada de 7 para 1, sem uso 2, como antes. `compare-engines.mjs` (no Docker) contra o motor do L2q: 2435 arquivos, todos iguais (2788 páginas). Não comparado com o protótipo: não muda o desenho. `npm test` (869) e `npm run test:leve` (52, um novo).
+
+**Medido.** Motor +1,6 KB com Brotli. `triumph`: 4,44 MB com Brotli (4,43), 157 a 159 MB logo depois de abrir e 140 a 143 MB depois da coleta. `real-wizard.mscz`: 2,63 MB. Com a Edwin Italic baixada antes: `wedge-2.ove.musicxml` 2,80 MB, `multimeasure-rests.json.musicxml` 2,71 MB.
+
+**Decisões.**
+- As constantes foram ajustadas na varredura com um motor que as lia de um arquivo (só para medir, não guardado; 28 combinações): segmento de 4 espaços, 6 com mínima ou mais; meio espaço por compasso; 2 por fórmula, armadura ou clave depois do primeiro compasso; 1,5 por respiração; 1 por barra de repetição; cabeçalho de 5; nomes com 0,45 em por letra. Trocar as constantes do L2q pelas coisas medidas de verdade tirou as sobras que só contar mais espaço traria (19 sem uso com as constantes antigas).
+- `edge-arial-narrow.capx` continua esperando a Edwin Bold: é o número da página 2, que aparece porque 16 textos empilhados por sistema empurram o terceiro sistema; adivinhar isso é simular a layout dos textos (regra 8 e o pedido do item), então fica como está, sem item novo.
+- Build no Docker como no L2q (`--memory 3g --memory-swap 6g`, `JOBS=2`, a cópia LF, o vigia de memória em 350 e 1500 MB, contêiner `leve-build` apagado no fim): um build de medida e o do item.

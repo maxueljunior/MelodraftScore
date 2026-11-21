@@ -35,6 +35,7 @@
 #include "engraving/dom/accidental.h"
 #include "engraving/dom/arpeggio.h"
 #include "engraving/dom/articulation.h"
+#include "engraving/dom/bracketItem.h"
 #include "engraving/dom/breath.h"
 #include "engraving/dom/chord.h"
 #include "engraving/dom/chordline.h"
@@ -931,20 +932,26 @@ int leve_open(const char* path)
     return 1;
 }
 
-//! Item L2q: about the width a measure takes in the layout, 2 spaces more than its minimum width (HorizontalSpacing::
-//! computeMinMeasureWidth, less for a measure shorter than its time signature) or, when more, 4 spaces for each of
-//! its chord and rest segments, as MuseScore spaces whole and quarter notes (more than it gives shorter ones). With
-//! multimeasure rests, a measure of rests may take none.
+//! Item L2q: about the width a measure takes in the layout, its minimum width (HorizontalSpacing::computeMinMeasureWidth,
+//! less for a measure shorter than its time signature) or, when more, 4 spaces for each of its chord and rest segments,
+//! as MuseScore spaces whole and quarter notes (more than it gives shorter ones). With multimeasure rests, a measure of
+//! rests may take none.
+//! Item L2r: and half a space more; 6 spaces for a segment of a half note or longer; 2 more for a time signature, key
+//! signature or clef after the first measure (with the courtesy one at the end of the system before); 1.5 for each
+//! breath or caesura; 1 for each repeat barline. Adjusted on the sweep, as L2q's constants.
 static double measureWidthGuess(const Measure* m, const MStyle& style)
 {
+    const double sp = style.spatium();
     double width = style.styleMM(Sid::minMeasureWidth).val();
     if (m->ticks() < m->timesig()) {
         width *= (m->ticks() / m->timesig()).toDouble();
     }
-    int segments = 0;
+    double segmentsWidth = 0.0;
     bool chords = false;
     for (const Segment* s = m->first(SegmentType::ChordRest); s; s = s->next(SegmentType::ChordRest)) {
-        ++segments;
+        const Segment* next = s->next(SegmentType::ChordRest);
+        const Fraction ticks = (next ? next->rtick() : m->ticks()) - s->rtick();
+        segmentsWidth += (ticks >= Fraction(1, 2) ? 6.0 : 4.0) * sp;
         for (const EngravingItem* e : s->elist()) {
             chords = chords || (e && e->isChord());
         }
@@ -952,14 +959,65 @@ static double measureWidthGuess(const Measure* m, const MStyle& style)
     if (!chords && style.styleB(Sid::createMultiMeasureRests)) {
         return 0.0;
     }
-    return 2.0 * style.spatium() + std::max(width, segments * 4.0 * style.spatium());
+    double extra = 0.5 * sp;
+    const bool first = !m->prevMeasure();
+    for (const Segment* s = m->first(); s; s = s->next()) {
+        if (!first && (s->segmentType() & (SegmentType::TimeSig | SegmentType::KeySig | SegmentType::Clef))) {
+            extra += 2.0 * sp;
+        } else if (s->segmentType() == SegmentType::Breath) {
+            extra += 1.5 * sp;
+        }
+    }
+    extra += (m->repeatStart() ? sp : 0.0) + (m->repeatEnd() ? sp : 0.0);
+    return std::max(width, segmentsWidth) + extra;
+}
+
+//! Item L2r: about the width of the instrument names a system shows (SystemLayout::instrumentNamesWidth): the longest
+//! line of the parts' long or short names, 0.45 em for each character (Edwin's are about 0.4 to 0.5 em), and the
+//! distance after them (Sid::instrumentNameOffset); 0 without names.
+static double namesWidthGuess(const Score* score, bool longNames)
+{
+    const MStyle& style = score->style();
+    double chars = 0.0;
+    for (const Part* part : score->parts()) {
+        if (!part->show()) {
+            continue;
+        }
+        const std::string name = (longNames ? part->longName() : part->shortName()).toStdString();
+        double line = 0.0;
+        bool tag = false;
+        for (const char c : name) {
+            if (c == '<') {
+                tag = true;
+            } else if (c == '>') {
+                tag = false;
+            } else if (c == '\n') {
+                chars = std::max(chars, line);
+                line = 0.0;
+            } else if (!tag && (static_cast<unsigned char>(c) & 0xC0) != 0x80) {
+                line += 1.0;   // a character, not the continuation of one in UTF-8
+            }
+        }
+        chars = std::max(chars, line);
+    }
+    if (chars == 0.0) {
+        return 0.0;
+    }
+    using mu::engraving::DPI;
+    using mu::engraving::PPI;
+    const double size = style.styleD(longNames ? Sid::longInstrumentFontSize : Sid::shortInstrumentFontSize);
+    const bool spatiumDependent = style.styleB(longNames ? Sid::longInstrumentFontSpatiumDependent
+                                               : Sid::shortInstrumentFontSpatiumDependent);
+    //! The point size in the engraving's units, scaled with the space as the text is (5 points at the default space)
+    const double em = size * DPI / PPI * (spatiumDependent ? style.spatium() / (5.0 * DPI / PPI) : 1.0);
+    return chars * 0.45 * em + style.styleMM(Sid::instrumentNameOffset).val();
 }
 
 //! Item L2q: what the layout of `score` will show that its reading cannot tell: a measure number
 //! (Measure::showMeasureNumber) and a page past the first. From the breaks, the frames and the style, and from about
-//! the room the score takes: each measure its width (measureWidthGuess) after a header of 6 spaces (the clef, key
-//! and time signatures) in systems as wide as the page's printable width; each system its staves, the distances
-//! between them (Sid::staffDistance and minSystemDistance, or the spread ones when larger) and 2 spaces for stems
+//! the room the score takes: each measure its width (measureWidthGuess) after a header of 5 spaces (the clef, key
+//! and time signatures; the names, brackets and indent counted apart since L2r) in systems as wide as the page's
+//! printable width; each system its staves, the distances between them (Sid::staffDistance and minSystemDistance, or the spread ones when larger) and 2 spaces for stems
 //! and ledger lines, and the vertical frames their height, in pages as tall as the printable height. Only a guess,
 //! which errs to more: a font guessed and not used costs a download beside the others, a font missed waits for its
 //! own (the engine downloads it when it opens it).
@@ -989,7 +1047,39 @@ static void layoutGuess(const Score* score, bool& measureNumber, bool& secondPag
     staffHeights += double(std::max(staves - 1, 0))
                     * std::max(style.styleMM(Sid::staffDistance).val(), style.styleMM(Sid::minStaffSpread).val());
     const double systemDistance = std::max(style.styleMM(Sid::minSystemDistance).val(), style.styleMM(Sid::minSystemSpread).val()) + 2.0 * sp;
-    const double header = 6.0 * sp;
+    //! Item L2r: before the header of each system, the brackets (SystemLayout::totalBracketOffset), the instrument
+    //! names, long or short as the style says for the first system and for the others, and the first system's indent
+    //! (SystemLayout::layoutSystem); a section break starts a first system again.
+    double brackets = 0.0;
+    {
+        std::vector<double> columns;
+        for (const Staff* staff : score->staves()) {
+            for (const BracketItem* bi : staff->brackets()) {
+                if (bi->bracketType() == BracketType::NO_BRACKET || !bi->visible()) {
+                    continue;
+                }
+                if (columns.size() <= bi->column()) {
+                    columns.resize(bi->column() + 1, 0.0);
+                }
+                const double w = bi->bracketType() == BracketType::BRACE
+                                 ? style.styleMM(Sid::akkoladeWidth).val() + style.styleMM(Sid::akkoladeBarDistance).val()
+                                 : style.styleMM(Sid::bracketWidth).val() + style.styleMM(Sid::bracketDistance).val();
+                columns[bi->column()] = std::max(columns[bi->column()], w);
+            }
+        }
+        for (double w : columns) {
+            brackets += w;
+        }
+    }
+    auto names = [&](InstrumentLabelVisibility v) {
+        return v == InstrumentLabelVisibility::HIDE ? 0.0 : namesWidthGuess(score, v == InstrumentLabelVisibility::LONG);
+    };
+    const double firstNames = names(style.styleV(Sid::firstSystemInstNameVisibility).value<InstrumentLabelVisibility>());
+    const double otherNames = names(style.styleV(Sid::subsSystemInstNameVisibility).value<InstrumentLabelVisibility>());
+    const double firstIndent = style.styleB(Sid::enableIndentationOnFirstSystem)
+                               ? style.styleMM(Sid::firstSystemIndentationValue).val() : 0.0;
+    const double header = 5.0 * sp + brackets;
+    bool firstSystem = true;
 
     const bool showAny = style.styleB(Sid::showMeasureNumber);
     const bool showOne = style.styleB(Sid::showMeasureNumberOne);
@@ -1018,11 +1108,13 @@ static void layoutGuess(const Score* score, bool& measureNumber, bool& secondPag
         if (mb->isMeasure()) {
             const Measure* m = toMeasure(mb);
             const double width = measureWidthGuess(m, style);
+            const double systemHeader = header + (firstSystem ? std::max(firstNames, firstIndent - brackets) : otherNames);
             const bool starts = newSystem || x + width > systemWidth;
             if (starts) {
                 place(staffHeights, systemDistance);
                 newSystem = false;
-                x = header;
+                x = systemHeader;
+                firstSystem = false;
             }
             x += width;
 
@@ -1064,6 +1156,9 @@ static void layoutGuess(const Score* score, bool& measureNumber, bool& secondPag
             newPage = !empty;
         } else if (mb->lineBreak() || mb->sectionBreak()) {
             newSystem = true;
+        }
+        if (mb->sectionBreak()) {
+            firstSystem = true;
         }
     }
 }
@@ -1304,6 +1399,17 @@ char* leve_wanted_files(const char* path)
         const std::string dynamicsFontName = style.styleB(Sid::dynamicsOverrideFont)
                                              ? muse::strings::toLower(style.styleSt(Sid::dynamicsFont).toStdString())
                                              : musicFontName;
+        //! A glissando's symbols (L2o) and, item L2r, its text's font, which TDraw measures when it shows the text
+        auto checkGlissando = [&](const Spanner* spanner) {
+            const Glissando* glissando = toGlissando(spanner);
+            if (glissando->glissandoType() == GlissandoType::WAVY) {
+                checkSym(SymId::wiggleGlissando);
+            }
+            if (glissando->showText()) {
+                add(glissando->fontFace(), glissando->fontStyle() & FontStyle::Bold, glissando->fontStyle() & FontStyle::Italic,
+                    Font::Type::Text);
+            }
+        };
 
         for (const Staff* staff : score->staves()) {
             addTablature(staff->staffType(Fraction(0, 1)));
@@ -1335,8 +1441,8 @@ char* leve_wanted_files(const char* path)
                 }
                 //! A glissando from it, which an import may not have put in the score's spanners yet (MEI)
                 for (const Spanner* spanner : note->spannerFor()) {
-                    if (spanner->isGlissando() && toGlissando(spanner)->glissandoType() == GlissandoType::WAVY) {
-                        checkSym(SymId::wiggleGlissando);
+                    if (spanner->isGlissando()) {
+                        checkGlissando(spanner);
                     }
                 }
             } break;
@@ -1437,8 +1543,8 @@ char* leve_wanted_files(const char* path)
         for (const auto& [tick, spanner] : score->spanner()) {
             //! Item L2o: the lines drawn with symbols (TDraw's glissando, TLayout::layoutTrillSegment and
             //! layoutVibratoSegment), and the texts of pedal and ottava lines, in the music font (hasSymbolScale)
-            if (spanner->isGlissando() && toGlissando(spanner)->glissandoType() == GlissandoType::WAVY) {
-                checkSym(SymId::wiggleGlissando);
+            if (spanner->isGlissando()) {
+                checkGlissando(spanner);
             } else if (spanner->isTrill()) {
                 switch (toTrill(spanner)->trillType()) {
                 case TrillType::TRILL_LINE:
@@ -1484,6 +1590,13 @@ char* leve_wanted_files(const char* path)
                 for (const String& text : { line->beginText(), line->continueText(), line->endText() }) {
                     checkTextSyms(text, musicFontName);
                 }
+            }
+            //! Item L2r: each segment lays out its texts even when empty (TLayout::layoutTextLineBaseSegment), and so measures
+            //! their fonts: a hairpin's, Edwin Italic in the default style
+            for (const auto& [family, fontStyle] : { std::pair { line->beginFontFamily(), line->beginFontStyle() },
+                                                     std::pair { line->continueFontFamily(), line->continueFontStyle() },
+                                                     std::pair { line->endFontFamily(), line->endFontStyle() } }) {
+                add(family, fontStyle & FontStyle::Bold, fontStyle & FontStyle::Italic, Font::Type::Text);
             }
             if (!line->beginText().isEmpty()) {
                 addText(style, line->beginText(), line->beginFontFamily(), line->beginFontStyle(), symbolScale);

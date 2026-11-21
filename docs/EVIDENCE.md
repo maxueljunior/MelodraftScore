@@ -4524,3 +4524,25 @@ A `<sym>` in a text, MusicXML's `text2syms` and MEI's `fromCode` no longer open 
 | final (measure +2 sp or 4 sp per segment, header 6 sp, +2 sp per system) | 12 | 5 | 6 | 1 | 0 |
 
 **Sizes [run]** (`measure-app.mjs`, Brotli). `triumph` 4.43 MB, 158 to 159 MB after opening, 141 to 142 MB after garbage collection (two runs). `real-wizard.mscz` 2.63 MB (2.62). `real-hide-off.mscz` 2.62 to 2.55 MB, `testHello.bww.musicxml` 2.80 to 2.73 MB, `accent.gpx` 3.23 to 2.73 MB. `compare-engines.mjs` against the L2p engine: 2434 of 2435 the same; `copypastesymbollist-lyrics-ref.mscx` the same when opened alone.
+
+### The Edwin the layout asks without warning (2026-11-21, item L2r)
+
+**Why they waited [run].** Traced with the build's symbol map (the first open of the font, fresh engine): in 4 of the 5 files waiting for `Edwin-Italic.otf` a measure number (`MeasureNumber`, from `SystemLayout::layoutSystemElements`) on a second system the guess did not see: long instrument names (`multimeasure-rests.json.musicxml`, `measure-02.mei`, `breath-01.mei`), the first system's indent, braces, repeat barlines, a time signature change, breath marks and half notes take room L2q's estimate left out. In `wedge-2.ove.musicxml`, a hairpin: `TLayout::layoutTextLineBaseSegment` lays out the segment's begin and end texts even when empty, so `TextBase::setFontStyle` measures the hairpin's font (Edwin Italic by default). `Edwin-Bold.otf` in `edge-arial-narrow.capx`: the page number of a second page, which 16 stacked texts per system push the third system onto; guessing it means laying out the texts' skyline, so it still waits.
+
+**How [source].** `measureWidthGuess`: 4 spaces per chord or rest segment, 6 when it lasts a half note or more; plus 0.5; 2 per time signature, key signature or clef after the first measure; 1.5 per breath; 1 per repeat barline (the 2 spaces of L2q dropped). `layoutGuess`: the header is 5 spaces plus the brackets (`totalBracketOffset`'s widths per column), and on each system the instrument names as `firstSystemInstNameVisibility` and `subsSystemInstNameVisibility` say (characters of the longest line × 0.45 em at the name's size, plus `instrumentNameOffset`), or on the first system the indent when larger; a section break starts a first system again. `leve_wanted_files` adds every text line's begin, continue and end fonts, text or not, and a glissando's font when it shows its text (`TDraw` measures it).
+
+**Spare and waited [run].** The L2q sweep (527 files, fresh engine per file), with a build that read the constants from a file (not kept), 28 settings tried:
+
+| guess | Italic spare | Italic waited | Bold spare | Bold waited |
+|---|---|---|---|---|
+| L2q | 12 | 5 | 6 | 1 |
+| + text lines' fonts | 12 | 4 | 6 | 1 |
+| + names at 0.5 em, L2q's constants | 17 | 3 | 6 | 1 |
+| everything, constants of L2q kept | 19 | 0 | 6 | 1 |
+| final | 12 (the same files) | 0 | 6 | 1 |
+
+Next settings to the final one (names 0.5 em, measure +1, half note +1.5 or +2.5, breath 1) give 12 or 13 spare and 0 or 1 waited. Every other file read and spared the same files. Held out (209 files not in the sweep: every 3rd MusicXML importer test, the demos, every 4th Guitar Pro test, every 8th engraving test): Italic waited 7 to 1 (4 by the text lines and the room, 2 by glissando texts; left `testNoteAttributes3.xml`, a measure number), spare 2 to 2; Bold 0 and 0.
+
+**Same pages [run].** `compare-engines.mjs` (Docker) against the L2q engine: 2435 files, all the same (2788 pages).
+
+**Sizes [run]** (`measure-app.mjs`, Brotli). Engine +1.6 KB. `triumph` 4.44 MB (4.43), 157 to 159 MB after opening, 140 to 143 MB after garbage collection. `real-wizard.mscz` 2.63 MB. Edwin Italic now downloaded ahead: `wedge-2.ove.musicxml` 2.80 MB, `multimeasure-rests.json.musicxml` 2.71 MB.
