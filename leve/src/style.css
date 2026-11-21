@@ -1056,6 +1056,52 @@ body.mnemonics .menubar u {
   opacity: 0;
   transform: translate(-50%, 8px);
 }
+/* Item L4q: an opening that takes long says so, with Cancel. A card slip like the dialogs, where the toast is, but
+   it stays and takes presses: the score's other tabs stay in view (no modal). The words over the moving band, Cancel
+   at the right. */
+.slow-open {
+  position: fixed;
+  left: 50%;
+  bottom: 48px;
+  z-index: 31;
+  width: min(480px, calc(100vw - 32px));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+  animation: slow-open-in 0.25s var(--ease);
+}
+.slow-open[hidden] {
+  display: none;
+}
+.slow-open-words {
+  grid-column: 1 / -1;
+}
+.slow-open-head {
+  margin: 0;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.slow-open-hint {
+  margin: 4px 0 0;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+.slow-open .dlg-progress {
+  align-self: center;
+}
+@keyframes slow-open-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
 
 /* Dialogs: File > Export, and the question before writing a score folder (saving.ts). A card slip like the menus,
    with the panel's header: the name over a 2px ink rule. */
@@ -1863,7 +1909,8 @@ body.mnemonics .menubar u {
   .tbl .c3 {
     display: none;
   }
-  .toast {
+  .toast,
+  .slow-open {
     bottom: 76px;
   }
 }
@@ -1874,6 +1921,9 @@ body.mnemonics .menubar u {
   .toast,
   .toast:empty {
     transform: translateX(-50%);
+  }
+  .slow-open {
+    animation: none;
   }
   .play:not([aria-disabled='true']):hover {
     transform: none;

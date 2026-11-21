@@ -219,6 +219,14 @@
       </div>
     </div>
     <p class="toast" id="toast" role="status" aria-live="polite"></p>
+    <section class="slow-open" id="slow-open" aria-labelledby="slow-open-text" hidden>
+      <div class="slow-open-words" role="alert">
+        <p class="slow-open-head" id="slow-open-text"></p>
+        <p class="slow-open-hint" data-t="slowOpenHint"></p>
+      </div>
+      <div class="dlg-progress" data-busy aria-hidden="true"><span></span></div>
+      <button class="btn" type="button" id="slow-open-cancel" data-t="cancel"></button>
+    </section>
     <p id="print-note" data-t="printNote"></p>
     <input id="file" type="file" hidden />
     <script type="module" src="./src/main.ts"></script>

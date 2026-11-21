@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -1136,3 +1136,16 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 **Decisões.**
 - Sem patch: o app real trava no mesmo laço, e um patch faria o motor abrir o que o app não abre (regra 3, seguir o código do MuseScore). O que falta é o app leve não ficar preso para sempre: o worker do motor nunca é encerrado, e todas as abas param. Virou o L4q.
 - `import-real.ps1` só recebe os arquivos com `-Files` quando há `-Out`: sem isso, o primeiro arquivo vai para `-Charset` (o primeiro parâmetro por posição). Não mudado (não é do item); anotado aqui.
+
+## L4q. Abrir que nunca termina (2026-11-20)
+
+**Pronto.** Quando um arquivo demora mais de 4 s para abrir, a página mostra, no lugar do aviso curto, um cartão que diz que está demorando ("Abrir … está demorando mais que o normal."), explica que uma partitura longa pode levar um minuto e que alguns arquivos nunca terminam de abrir, com a faixa que se move e Cancelar. Cancelar encerra o worker do motor (preso no laço do importador, ele não responde a nada) e cria outro no lugar (`EngineClient.replace`), com o mesmo início e os mesmos ajustes; a aba do arquivo não fica, a aba mostrada volta no motor novo com as partes e o desfazer (o caminho do L4k: `onRestart`, `reopenCurrent`, `partOps`), as outras quando escolhidas, e o próximo Tocar liga um motor de áudio novo. Sem janela de queda: só "A abertura de … foi cancelada." no aviso. A página nunca cancela sozinha. Só `leve/`.
+
+**Comparado.** O app real 4.7.6 trava no mesmo arquivo para sempre e não tem como cancelar (L4p); ele também não mostra progresso ao abrir (`ProjectActionsController` não tem): o cartão e os textos são do Notavia, e "Cancelar" é o do app. Não comparado com o protótipo. Teste novo em `tests/e2e/leve.spec.ts`: `triumph` e `repeats` abertos sem cartão, `mozart-k581.md.musicxml` mostra o cartão só depois de 3,5 s ou mais, ainda está lá 2 s depois, Cancelar, nenhuma janela, `repeats` volta desenhada, `triumph` volta inteira e um MusicXML abre no worker novo. `npm run test:leve` (53) e `npm test` (869) passam. Conferido desenhado em 1600×1000, 820×1180 e 390×844, em português e inglês.
+
+**Medido.** O código da página cresce 0,66 KB com Brotli (página, folha de estilo e `index.html`: 38,16 para 38,82 KB); o resto do que se baixa não muda. Depois de Cancelar com `triumph` aberta, o motor novo fica pronto em 0,22 a 0,25 s (o código, os dados e as fontes vêm do cache do navegador) e `triumph` volta desenhada em 0,6 a 1,1 s; memória do motor novo: 24,0 MB, a mesma depois de três cancelamentos seguidos (a do worker velho vai com ele).
+
+**Decisões.**
+- Trocar o worker, não recriar o motor dentro dele como no L4k: o worker preso numa chamada síncrona ao motor não recebe mensagens, então só `terminate()` o solta. O novo é iniciado pelo `EngineClient` com o último `init`, os ajustes de tocar do app (`settings`, `soundfont-lowpass`) e os medidores do mixer, guardados ao serem pedidos; os pedidos que esperavam falham como cancelados (`cancelled`, além de `restarted`), e quem os fazia não mostra erro.
+- Só o abrir de um arquivo novo é vigiado: é o único pedido que um arquivo pode prender (a aba que volta já abriu antes). 4 s, porque `triumph` abre em 0,7 s e o cartão não deve piscar; uma partitura longa que passa disso só ganha o cartão, e ele some sozinho quando ela abre.
+- Um cartão fixo no lugar do aviso curto, e não uma janela modal (craft floor da impeccable: nada a proteger, e as abas abertas continuam à vista); o texto em `role="alert"`, e o foco volta à partitura depois de Cancelar.

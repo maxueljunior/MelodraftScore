@@ -51,6 +51,8 @@ const MNX_LOOSE = 'tests/fixtures/import-options/mnx-loose.mnx';
 // A MuseData file of MuseScore's tests where the desktop app crashes (a division by zero in BeamLayout::layout2), and
 // the engine breaks (items L4b and L4k).
 const MUSEDATA_CRASH = 'tests/fixtures/open-formats/teleman.md';
+// A MusicXML file MuseScore's own importer loops on forever, as the desktop app does (items L4p and L4q).
+const MUSICXML_HANG = 'tests/fixtures/musedata-import/mozart-k581.md.musicxml';
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
 // A browser already on the machine, when Playwright's own download is not there (as in tools/leve/render.mjs).
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
@@ -904,6 +906,56 @@ test.describe('light version', () => {
     await expect(page.getByRole('tab')).toHaveCount(3);
     await page.getByRole('tab', { name: 'triumph' }).click();
     await expectTriumph(page);
+  });
+
+  test('a file that never finishes opening: "taking longer" after a few seconds, Cancel, a new worker, and the tabs open again', async ({ page }) => {
+    await start(page);
+    // Each time the slip shows
+    await page.evaluate(() => {
+      const slip = document.querySelector('#slow-open')!;
+      const shown = { count: 0 };
+      Object.assign(window, { slowShown: shown });
+      new MutationObserver(() => (shown.count += (slip as HTMLElement).hidden ? 0 : 1)).observe(slip, { attributes: true, attributeFilter: ['hidden'] });
+    });
+    const slowShown = () => page.evaluate(() => (window as unknown as { slowShown: { count: number } }).slowShown.count);
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expectTriumph(page);
+    await page.locator('#file').setInputFiles(SECOND);
+    await expect(page.getByRole('tab', { name: 'repeats' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('canvas.page[data-index="0"]')).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    // A score that opens quickly shows nothing
+    expect(await slowShown()).toBe(0);
+
+    // Item L4q: MuseScore's importer never finishes this file. Only after a few seconds, the slip with Cancel
+    const started = Date.now();
+    await page.locator('#file').setInputFiles(MUSICXML_HANG);
+    const slip = page.getByRole('region', { name: 'Abrir mozart-k581.md.musicxml está demorando mais que o normal.' });
+    await expect(slip).toBeVisible({ timeout: 30_000 });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(3_500);
+    await expect(slip).toContainText('alguns arquivos nunca terminam de abrir');
+    // Still held: the page does not cancel it by itself
+    await page.waitForTimeout(2_000);
+    await expect(slip).toBeVisible();
+    await slip.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(slip).toBeHidden();
+    await expect(page.locator('#toast')).toHaveText('A abertura de mozart-k581.md.musicxml foi cancelada.');
+    // No window (nothing broke), no tab for it; the tab shown opens again in the new worker and draws
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('tab')).toHaveCount(2);
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await expect(page.getByRole('tab', { name: 'repeats' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
+    await expect(page.locator('canvas.page[data-index="0"]')).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    expect(await slowShown()).toBe(1);
+
+    // The other tab comes back whole, and another MusicXML file opens in the new worker
+    await page.getByRole('tab', { name: 'triumph' }).click();
+    await expectTriumph(page);
+    await page.locator('#file').setInputFiles(MUSICXML);
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES), { timeout: 60_000 });
+    await expect(page.getByRole('img', { name: `Página 1 de ${MUSICXML_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    await expect(page.getByRole('tab')).toHaveCount(3);
+    expect(await slowShown()).toBe(1);
   });
 
   test('a menu opened with the keyboard: Alt, arrows, Enter and Esc', async ({ page }) => {

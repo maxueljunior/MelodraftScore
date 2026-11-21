@@ -133,6 +133,10 @@ const en = {
   // The desktop's window for a file it cannot read (ProjectActionsController::warnProjectCannotBeOpened), item L4k
   cannotRead: 'Cannot read file %1',
   readError: 'An error occurred while reading this file.',
+  // A file that takes long to open, with Cancel (item L4q): the desktop has no such window (it hangs as long as the file)
+  slowOpen: 'Opening %1 is taking longer than usual.',
+  slowOpenHint: 'A long score can take a minute, and some files never finish opening. Cancel stops it; your other scores stay as they were.',
+  openCancelled: 'Opening %1 was cancelled.',
   ok: 'OK',
   // The engine's warnings (MessageBox::warning, item L4l), in English: translated by engineText.
   importCapella: 'Import Capella',
@@ -411,6 +415,9 @@ const pt: Record<Key, string> = {
   openFailed: 'Não foi possível abrir %1: %2',
   cannotRead: 'Não foi possível ler o arquivo %1',
   readError: 'Ocorreu um erro ao ler este arquivo.',
+  slowOpen: 'Abrir %1 está demorando mais que o normal.',
+  slowOpenHint: 'Uma partitura longa pode levar um minuto, e alguns arquivos nunca terminam de abrir. Cancelar interrompe; as outras partituras ficam como estavam.',
+  openCancelled: 'A abertura de %1 foi cancelada.',
   ok: 'OK',
   importCapella: 'Importar Capella',
   importFailed: 'A importação falhou: %1',

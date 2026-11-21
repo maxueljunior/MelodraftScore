@@ -6,7 +6,7 @@
 // place, switched off.
 import './style.css';
 import type { DrawPage } from './draw';
-import { EngineClient, engineReadError, engineRestarted } from './engineClient';
+import { EngineClient, engineCancelled, engineReadError, engineRestarted } from './engineClient';
 import { addFont } from './fonts';
 import { ACTIONS, UNDO_TITLES } from './actionData';
 import { action, engineText, lang, plain, t, translate } from './i18n';
@@ -318,7 +318,7 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     if (inEngine && scores.includes(inEngine)) await keepMixer(inEngine);
     // Preferences > Import as they are now (item L4e); the tab keeps them, to open the file the same way again
     const prefs = importOptions();
-    const opened = await engine.request('open', { name, bytes, folder: from?.files, import: prefs }, [bytes]);
+    const opened = await watchOpening(engine.request('open', { name, bytes, folder: from?.files, import: prefs }, [bytes]), name);
     // The windows the desktop app shows while it reads the file (a Capella file with an error says "Import failed",
     // item L4l): the score opens once each one is answered, with what was read.
     if (opened.warnings.length) {
@@ -359,6 +359,14 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
   } catch (error) {
     desk.dataset.state = 'error';
     if (inEngine && !scores.includes(inEngine)) inEngine = null;
+    if (engineCancelled(error)) {
+      // Cancel stopped the engine's worker in the middle (item L4q): no tab for the file, and no window, since nothing
+      // broke. The tab shown opens again in the new worker (onRestart); the others when chosen.
+      const text = t('openCancelled', name);
+      setStatus(text);
+      tell(text);
+      return;
+    }
     if (engineRestarted(error)) {
       // The engine broke on the file (the desktop app crashes on it): the desktop's window for a file it cannot read
       // (ProjectActionsController::warnProjectCannotBeOpened), and the tab shown opens again in the new engine.
@@ -397,6 +405,50 @@ function reopenCurrent(): void {
   if (!current) return;
   current.scroll = [desk.scrollLeft, desk.scrollTop];
   void activate(current);
+}
+
+// --- An opening that takes long (item L4q). A file can hold the engine forever (MuseScore's own MusicXML importer
+// loops on one of its test files, as the desktop app does: item L4p), and while it runs the worker cannot be reached,
+// so no tab could draw or play. After a few seconds the page says so, with Cancel, which stops the worker and starts a
+// new one, as when the engine breaks (item L4k). A long score that only takes long is never cancelled by the page.
+
+/** How long an opening runs before the page says it is taking long: triumph opens in 0.7 s, a long score in a few. */
+const SLOW_OPEN_MS = 4000;
+const slowOpen = $('#slow-open');
+const slowOpenCancel = $<HTMLButtonElement>('#slow-open-cancel');
+
+/** Shows the "taking long" slip while `opening` (the engine opening `name`) runs past SLOW_OPEN_MS. */
+function watchOpening<T>(opening: Promise<T>, name: string): Promise<T> {
+  let running = true;
+  const timer = window.setTimeout(() => {
+    $('#slow-open-text').textContent = t('slowOpen', name);
+    slowOpen.hidden = false;
+  }, SLOW_OPEN_MS);
+  slowOpenCancel.onclick = () => {
+    if (!running) return;
+    // The slip goes at once; the request fails as cancelled, and openFile says so.
+    end();
+    // The focus was on Cancel, now hidden: back to the score, or the page's start
+    if (current) desk.focus({ preventScroll: true });
+    document.body.dataset.engine = 'starting';
+    engine.replace().then(
+      () => (document.body.dataset.engine = 'ready'),
+      (error: unknown) => {
+        document.body.dataset.engine = 'failed';
+        const text = t('engineFailed', error instanceof Error ? error.message : String(error));
+        setStatus(text);
+        tell(text);
+      },
+    );
+  };
+  const end = () => {
+    running = false;
+    window.clearTimeout(timer);
+    slowOpen.hidden = true;
+    slowOpenCancel.onclick = null;
+  };
+  opening.then(end, end);
+  return opening;
 }
 
 async function putRecentFrom(score: OpenScore, file: Blob, modified: number): Promise<void> {
@@ -492,6 +544,8 @@ function activate(score: OpenScore): Promise<void> {
   // A switch that failed does not stop the next ones (nor File > Parts' actions, which wait in the same line)
   switching = run.catch(() => {});
   return run.catch((error: unknown) => {
+    // A switch that waited behind an opening the user cancelled (item L4q): the tab shown opens again by itself.
+    if (engineCancelled(error)) return;
     tell(t('openFailed', score.name, error instanceof Error ? error.message : String(error)));
   });
 }
