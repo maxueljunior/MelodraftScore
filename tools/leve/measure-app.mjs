@@ -25,6 +25,7 @@
 // the browser collects by itself (with triumph, the worker's 30 MB went within 30 seconds).
 // `--crash=<file>` (item L4k) then opens a file that breaks the engine, answers its window, and measures again once
 // the score is open in the clean engine that took the broken one's place.
+// `--then=<file>` (item L2s) then opens that file too, in the same page, and says what opening it downloaded.
 import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -314,6 +315,25 @@ for (const score of scores) {
     };
   }
 
+  // Item L2s: a second score opened after it, in the same page: what that downloaded (a data file the engine already
+  // has, such as a font, must not come again).
+  const thenFile = args.find((a) => a.startsWith('--then='))?.slice(7);
+  let then = null;
+  if (thenFile) {
+    const before = server.sent.length;
+    await page.locator('#file').setInputFiles(thenFile);
+    await page.waitForFunction(() => document.querySelector('#score')?.dataset.state !== 'shown', null, { polling: 'raf', timeout: 10000 }).catch(() => {});
+    await (await appears('#score[data-state="shown"] canvas.page[data-drawn]', 300000)).dispose();
+    await page.waitForTimeout(1500);
+    const forThen = server.sent.slice(before);
+    then = {
+      score: basename(thenFile),
+      downloadedMB: MB(sum(forThen)),
+      dataFiles: forThen.filter((s) => s.path.startsWith('/res/')).map((s) => basename(s.path)),
+      pageProcessPrivateMB: await pageProcessMB(browser),
+    };
+  }
+
   let play;
   if (args.includes('--play')) {
     if (cpu > 1) await session.send('Emulation.setCPUThrottlingRate', { rate: cpu });
@@ -421,6 +441,7 @@ for (const score of scores) {
       // The engine's parts (item L4d) a score downloads besides the engine: its importer's.
       engineParts: engine.map((s) => basename(s.path)).filter((name) => /^leve_engine\.[a-z]+\.wasm$/.test(name)),
       dataAtStartMB: MB(sum(atStart)),
+      dataFilesAtStart: atStart.map((s) => basename(s.path)),
       dataForScoreMB: MB(sum(forScore)),
       dataFilesForScore: forScore.map((s) => basename(s.path)),
       readyS: Number((readyMs / 1000).toFixed(2)),
@@ -437,6 +458,7 @@ for (const score of scores) {
       ...(play ? { play } : {}),
       ...(exported ? { export: exported } : {}),
       ...(crash ? { crash } : {}),
+      ...(then ? { then } : {}),
     }),
   );
   await browser.close();

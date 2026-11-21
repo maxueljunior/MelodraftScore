@@ -285,6 +285,9 @@ async function loadAhead(files: string[]): Promise<void> {
       if (!(file in manifest.files)) return;
       const { node } = e.FS.lookupPath(`/res/${file}`);
       if (!missing.has(node)) return;
+      // A font the engine has read: its file stays empty here (releaseFonts), and the engine never opens it again
+      // (item L2s).
+      if (FONT_FILE.test(file) && engineHasFont(file, e)) return;
       // A file that does not come is downloaded again when the engine opens it.
       try {
         const response = await fetch(resUrl(file));
@@ -308,10 +311,17 @@ function put(node: FsNode, bytes: Uint8Array, file: string): void {
 // The fonts once only (item L3n). The engine reads a font file whole into its own memory, and keeps it there for
 // good (LeveFontProvider::face; with triumph, 6.9 MB of fonts, FreeSerif alone 3.3 MB). So once it has, the worker
 // lets go of its own copy in the file system: the page's copy and the exports' come from the engine's memory
-// (engineFont). Should anything open the file again, it is downloaded again, as a file never opened.
+// (engineFont). Should anything open the file again, it is downloaded again, as a file never opened; but the
+// downloads ahead skip it, since the engine itself never opens it again (item L2s).
 const FONT_FILE = /\.(?:ttf|otf)$/i;
 /** Font files whose bytes the worker's file system still holds. */
 const heldFonts = new Map<FsNode, string>();
+
+/** Whether the engine has read the font file `file` (LeveFontProvider keeps each file it read, and never opens it
+ *  again). */
+function engineHasFont(file: string, e: Engine = engine!): boolean {
+  return e.ccall('leve_font_data', 'number', ['string'], [file]) !== 0;
+}
 
 /** The bytes of a font file in the engine's memory, or null when the engine has not read it. A view of that memory:
  *  good only until the next call into the engine (its memory can grow and move). */
@@ -326,7 +336,7 @@ function engineFont(file: string, e: Engine = engine!): Uint8Array | null {
 function releaseFonts(): void {
   if (!engine) return;
   for (const [node, file] of heldFonts) {
-    if (!engine.ccall('leve_font_data', 'number', ['string'], [file])) continue;
+    if (!engineHasFont(file)) continue;
     // As a file not downloaded yet: empty, with its real size.
     node.contents = new Uint8Array(0);
     missing.set(node, file);

@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança). Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -1163,3 +1163,14 @@ Downloads iguais: 5,84 MB sem tocar, mais 10,34 MB ao tocar; motor 2,43 MB.
 - Sem item novo para medir os textos da leitura com a fonte do estilo: pouparia 63 KB só para as partituras com outra fonte (2 de 528 nos testes), teria de provar que o que a layout da leitura deixa em cada texto é sempre refeito (e manter a Leland nas letras 1.x e nas armaduras com `<pos>`), e baixar a fonte do estilo antes do palpite.
 - Build no Docker como no L2r (`--memory 3g --memory-swap 6g`, `JOBS=2`, a cópia LF por `git -c core.autocrlf=false archive`, o vigia de memória em 350 e 1500 MB, contêiner `leve-build`): o do patch e, no fim, o de `HEAD`, para o código no volume `leve-cache` voltar ao de antes. Recompilado do mesmo código, o motor não saiu igual byte a byte ao do L2r; por isso as partes do motor, no volume e no Windows, voltaram a ser a cópia guardada antes do item (o mesmo hash), e o build inteiro (`.cache/leve/engine/leve_engine.wasm`, com o mapa de símbolos) é o de `HEAD`.
 - A mesma medida achou outro desperdício: o worker solta a sua cópia de uma fonte depois que o motor a lê (`releaseFonts`, L3n), e `loadAhead`, que só olha o sistema de arquivos, baixa de novo a que o palpite ou `OPEN_FILES` pedem: a `Leland.otf` em toda partitura com a Leland, a `Edwin-Roman.otf` em cada partitura depois da primeira. Item novo L2s.
+
+## L2s. Fonte baixada duas vezes (2026-11-21)
+
+`loadAhead` não baixa mais uma fonte que o motor já leu: antes de baixar, o worker pergunta a `leve_font_data` (`engineHasFont`). O `LeveFontProvider` guarda cada arquivo que leu, pelo caminho, e nunca o abre de novo, então ninguém lê o arquivo vazio que `releaseFonts` deixa. Só TypeScript do worker; o motor não mudou. `measure-app.mjs` ganhou `--then=<arquivo>` (abre uma segunda partitura na mesma página e diz o que ela baixou) e `dataFilesAtStart`.
+
+**Medido** (`measure-app.mjs`, Brotli, antes → depois). `real-wizard.mscz`: 2,63 → 2,57 MB, a `Leland.otf` uma vez só (antes, na partida e de novo ao abrir). `real-keys.mscz` aberta depois de `real-wizard`: 0,29 → 0 MB (antes vinham de novo `Edwin-Roman`, `Edwin-Bold`, `Edwin-Italic`, `Leland` e `LelandText`). `real-wizard` depois de `triumph`: 0,29 → 0,16 MB (saem a `Edwin-Roman` e a `Leland`; ficam `chords_std.xml`, `Edwin-Bold`, `Edwin-Italic` e `LelandText`, que `triumph` não usa). `triumph`: 4,44 MB nos dois; antes 155 a 161 MB logo depois de abrir e 139 a 143 depois da coleta, depois 158 a 160 e 142 (o mesmo, dentro do ruído).
+
+**Comparado.** O desenho não muda: o motor mede e desenha com a cópia que já tinha, e a página recebe a fonte da memória do motor (`engineFont`), como antes. `npm run test:leve` e `npm test` passam.
+
+**Decisões.**
+- Pular só as fontes (`FONT_FILE`), as únicas que `releaseFonts` solta; o `loadNow` continua baixando um arquivo que alguém abra de novo, como seguro.
