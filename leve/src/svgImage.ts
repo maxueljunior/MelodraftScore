@@ -6,15 +6,20 @@
 // as QSvgHandler does, for what SVG Tiny draws with shapes: <g>, <use>, <rect>, <circle>, <ellipse>, <line>,
 // <polyline>, <polygon> and <path>, with their transforms, colours, opacities and strokes, inherited down the tree;
 // linear and radial gradients (item L4u), and <style> sheets with type, class and id selectors. A clip path is not
-// applied, as the desktop app (Qt 6.10) draws the clipped shapes whole in its PDF, SVG and PNG.
+// applied, as the desktop app (Qt 6.10) draws the clipped shapes whole in its PDF, SVG and PNG. <text> and <tspan>
+// (item L4v) in the fonts the engine has, laid out as QSvgText: their outlines, and their glyphs for the PDF.
 // Each shape becomes Qt's paths, in Qt's order (QT_SVG_DRAW_SHAPE: the fill without a pen, then the stroke without a
-// brush). A file with something else to draw (a pattern, text, an image, a mask, a marker, a filter…) is not read: the
-// export keeps the pixels (PDF) or the file (SVG) of item L4r.
+// brush). A file with something else to draw (a pattern, an image, a mask, a marker, a filter, a text in a font the
+// app leve has not…) is not read: the export keeps the pixels (PDF) or the file (SVG) of item L4r.
 //
 // Downloaded only when a page with an SVG image is exported (a dynamic import in pdf.ts). Also imported by the Node
 // tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
 
-import { multiply, type Matrix } from './draw.ts';
+import { multiply, shownGlyphs, type DrawFont, type Matrix } from './draw.ts';
+import type { ExportFace } from './pdf.ts';
+
+/** The font file of a text's family and style, open in HarfBuzz (exportPages.ts's faces). */
+export type SvgFaceOf = (font: DrawFont) => ExportFace | null;
 
 /** [type, x, y], as the engine's paths (draw.ts): 0 move, 1 line, 2 curve (followed by two more points); and 3, a
  *  polygon's close (Z), which a QPainterPath has not: its closeSubpath is a line back to the start. */
@@ -59,6 +64,17 @@ export interface SvgShape {
   evenOdd: boolean;
   fill?: SvgPaint;
   stroke?: SvgStroke;
+  /** A text's glyphs (item L4v), filled: the PDF writes them as text in their font, the SVG writes `elements` (their
+   *  outlines). The baseline's start is the shape's (0, 0). */
+  text?: SvgGlyphRun;
+  /** A text's outline, stroked (QTextLayout's text outline): the desktop's SVG writes it with fill-opacity="0". */
+  outline?: boolean;
+}
+export interface SvgGlyphRun {
+  face: ExportFace;
+  size: number;
+  /** Each glyph's number, place from the baseline's start (y down) and the text it stands for. */
+  glyphs: { id: number; x: number; y: number; text: string }[];
 }
 export interface SvgImage {
   /** The root's viewBox: x, y, width, height. */
@@ -70,8 +86,8 @@ class Unsupported extends Error {}
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
 
-/** The file's shapes, or null when it is not an SVG this reads (see the top of the file). */
-export function readSvgImage(text: string): SvgImage | null {
+/** The file's shapes, or null when it is not an SVG this reads (see the top of the file). A text needs `faceOf`. */
+export function readSvgImage(text: string, faceOf?: SvgFaceOf): SvgImage | null {
   try {
     const root = parseXml(text);
     if (!root || root.name !== 'svg') return null;
@@ -90,7 +106,7 @@ export function readSvgImage(text: string): SvgImage | null {
     };
     index(root);
     const shapes: SvgShape[] = [];
-    const drawing: Drawing = { ids, shapes, depth: 0 };
+    const drawing: Drawing = { ids, shapes, depth: 0, faceOf };
     drawChildren(root, styleOf(root, ROOT_STYLE, drawing), IDENTITY, drawing);
     return { box: box as [number, number, number, number], shapes };
   } catch {
@@ -108,6 +124,8 @@ interface XmlNode {
   parent?: XmlNode;
   /** A <style>'s text. */
   text?: string;
+  /** A <text>'s or <tspan>'s content, its character data and elements in their order (item L4v). */
+  parts?: (string | XmlNode)[];
   /** The declarations of the style sheets before it that select it, in their order (item L4u). */
   css?: Map<string, string>;
 }
@@ -132,15 +150,17 @@ function parseXml(text: string): XmlNode | null {
     if (i < 0) throw new Unsupported('unclosed markup');
     return i + s.length;
   };
-  // A <style>'s text and CDATA sections.
+  // A <style>'s or a text's character data, and CDATA sections.
+  const isText = (node: XmlNode | null | undefined): node is XmlNode => node?.name === 'text' || node?.name === 'tspan';
   const styleText = (s: string): void => {
     const open = stack[stack.length - 1]?.node;
     if (open?.name === 'style') open.text = (open.text ?? '') + s;
+    else if (isText(open)) (open.parts ??= []).push(s);
   };
   while (at < text.length) {
     const lt = text.indexOf('<', at);
     if (lt < 0) break;
-    if (lt > at && stack[stack.length - 1]?.node?.name === 'style') styleText(decode(text.slice(at, lt)));
+    if (lt > at && (stack[stack.length - 1]?.node?.name === 'style' || isText(stack[stack.length - 1]?.node))) styleText(decode(text.slice(at, lt)));
     at = lt;
     if (text.startsWith('<!--', at)) at = end('-->', at + 4);
     else if (text.startsWith('<![CDATA[', at)) {
@@ -213,8 +233,10 @@ function parseXml(text: string): XmlNode | null {
           else if (attr.startsWith('xml:')) attrs[attr] = value;
         }
         node = { name: colon < 0 ? qname : qname.slice(colon + 1), attrs, children: [], parent: parent?.node ?? undefined };
-        if (parent) parent.node!.children.push(node);
-        else if (!root) root = node;
+        if (parent) {
+          parent.node!.children.push(node);
+          if (isText(parent.node)) (parent.node.parts ??= []).push(node);
+        } else if (!root) root = node;
       }
       if (!selfClosing) stack.push({ name: qname, node, prefixes });
       else if (!parent && !root) return null;
@@ -243,6 +265,15 @@ interface Style {
   /** The opacities around, multiplied (Qt's painter opacity). */
   opacity: number;
   visible: boolean;
+  /** QSvgFontStyle's, for a text (item L4v): none where the file says nothing (the painter's font, not known here);
+   *  NaN for a size or weight Qt reads otherwise. */
+  family: string | null;
+  size: number | null;
+  weight: number;
+  italic: boolean;
+  anchor: 'start' | 'middle' | 'end';
+  /** xml:space="preserve". */
+  preserve: boolean;
 }
 /** QSvgTinyDocument's start: a black brush, no pen, and QSvgStrokeStyle's pen when one is set. */
 const ROOT_STYLE: Style = {
@@ -260,6 +291,12 @@ const ROOT_STYLE: Style = {
   color: { r: 0, g: 0, b: 0, a: 1 },
   opacity: 1,
   visible: true,
+  family: null,
+  size: null,
+  weight: 400,
+  italic: false,
+  anchor: 'start',
+  preserve: false,
 };
 
 /** Properties that draw what this does not: the whole file is left to the pixels. (clip-path is not one: the desktop
@@ -424,6 +461,14 @@ function styleOf(node: XmlNode, parent: Style, drawing: Drawing): Style {
   }
   if ((v = get('stroke-dashoffset')) !== undefined) s.dashOffset = lengthOf(v) ?? s.dashOffset;
   if ((v = get('visibility')) !== undefined) s.visible = v !== 'hidden' && v !== 'collapse';
+  // QSvgHandler's parseFont (item L4v). The size is parseLength's number, its unit not applied.
+  if ((v = get('font-family')) !== undefined) s.family = v[0] === "'" || v[0] === '"' ? v.slice(1, -1) : v;
+  if ((v = get('font-size')) !== undefined) s.size = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.test(v) ? parseFloat(v) : NaN;
+  if ((v = get('font-weight')) !== undefined) s.weight = v === 'normal' ? 400 : v === 'bold' ? 700 : /^\d+$/.test(v) ? Number(v) : NaN;
+  if ((v = get('font-style')) !== undefined) s.italic = v === 'italic' || v === 'oblique';
+  if ((v = get('text-anchor')) !== undefined && (v === 'start' || v === 'middle' || v === 'end')) s.anchor = v;
+  if ((v = get('font')) !== undefined) s.size = NaN;
+  if (node.attrs['xml:space'] !== undefined) s.preserve = node.attrs['xml:space'] === 'preserve';
   return s;
 }
 
@@ -557,6 +602,7 @@ interface Drawing {
   ids: Map<string, XmlNode>;
   shapes: SvgShape[];
   depth: number;
+  faceOf?: SvgFaceOf;
 }
 
 /** Elements that only matter where something refers to them (a gradient's stops, a definition), or not at all. */
@@ -636,6 +682,12 @@ function drawNode(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, drawi
     case 'path':
       shape(pathData(a.d ?? ''), style.evenOdd, style, matrix, drawing);
       return;
+    case 'text':
+      drawText(node, style, matrix, drawing);
+      return;
+    case 'tspan':
+      // Outside a text: not drawn.
+      return;
     default:
       // text, image, style, switch, a, symbol, svg, pattern, clipPath, mask, marker, filter, foreignObject…
       if (node.name === 'symbol' || node.name === 'pattern' || node.name === 'clipPath' || node.name === 'mask' || node.name === 'marker' || node.name === 'filter') {
@@ -671,6 +723,155 @@ function shape(elements: SvgPathElement[], evenOdd: boolean, style: Style, matri
       evenOdd,
       stroke: { ...stroke, width: style.strokeWidth, cap: style.cap, join: style.join, miterLimit: style.miterLimit, dashes: style.dashes, dashOffset: style.dashOffset },
     });
+  }
+}
+
+// --- Text, as QSvgText lays it out and draws it (item L4v)
+
+/** QChar::isSpace's characters, for QString::simplified. */
+const QT_SPACES = /[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/g;
+
+/** A text's own paint, or null for none; a gradient leaves the file to the pixels. */
+function textPaint(p: Paint, opacity: number, style: Style): SvgPaint | null {
+  if (p && typeof p === 'object' && 'server' in p) throw new Unsupported('a text painted with a gradient');
+  const c = p === 'currentColor' ? style.color : p;
+  if (!c) return null;
+  const alpha = c.a * opacity * style.opacity;
+  if (alpha <= 0) return null;
+  const h = (n: number) => n.toString(16).padStart(2, '0');
+  return { color: `#${h(c.r)}${h(c.g)}${h(c.b)}`, alpha };
+}
+
+/** A glyph's outline as QPainterPath has it from the font engine: each point at the size in 1/64 (QFixed), a
+ *  quadratic as a cubic, a contour closed by a line back to its start. */
+function glyphOutline(out: SvgPathElement[], o: Float32Array, s: number, gx: number, gy: number): void {
+  const at = (v: number) => Math.round(v * s * 64) / 64;
+  let sx = 0;
+  let sy = 0;
+  let cx = 0;
+  let cy = 0;
+  for (let i = 0; i < o.length; ) {
+    const op = o[i];
+    if (op === 4) {
+      if (cx !== sx || cy !== sy) out.push([1, sx, sy]);
+      cx = sx;
+      cy = sy;
+      i += 1;
+      continue;
+    }
+    const n = op === 3 ? 3 : op === 2 ? 2 : 1;
+    const p: [number, number][] = [];
+    for (let j = 0; j < n; j += 1) p.push([gx + at(o[i + 1 + 2 * j]), gy - at(o[i + 2 + 2 * j])]);
+    i += 1 + 2 * n;
+    if (op === 0) {
+      out.push([0, p[0][0], p[0][1]]);
+      sx = p[0][0];
+      sy = p[0][1];
+    } else if (op === 1) out.push([1, p[0][0], p[0][1]]);
+    else if (op === 2) {
+      const [[qx, qy], [ex, ey]] = p;
+      out.push([2, cx + (2 / 3) * (qx - cx), cy + (2 / 3) * (qy - cy)], [2, ex + (2 / 3) * (qx - ex), ey + (2 / 3) * (qy - ey)], [2, ex, ey]);
+    } else out.push([2, p[0][0], p[0][1]], [2, p[1][0], p[1][1]], [2, p[2][0], p[2][1]]);
+    [cx, cy] = p[n - 1];
+  }
+}
+
+/** QSvgText::draw for a <text> (not a textArea): its character data and <tspan>s as one line from (x, y), each piece
+ *  its own format range (QSvgHandler's whitespace handling), laid out by QTextLayout: each glyph's advance in 1/64 of
+ *  the size, its own (hmtx) as FreeType scales it and Qt cuts it, plus HarfBuzz's kerning, rounded; the line moved by
+ *  text-anchor. Measured against the desktop app's exports (Qt 6.10.2): every advance the same. Each range is a filled path of its glyphs and, with a pen, a stroked one. A font the app
+ *  leve has not got, or has not got in that style, or a character it has not, leaves the file to the pixels. */
+function drawText(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing): void {
+  const faceOf = drawing.faceOf;
+  if (!faceOf) throw new Unsupported('text');
+  if (!style.visible) return;
+  const first = (value: string | undefined) => numbers(value ?? '')[0] ?? 0;
+  const x = first(node.attrs.x);
+  const y = first(node.attrs.y);
+  const chunks: { text: string; style: Style; tspan: boolean }[] = [];
+  for (const part of node.parts ?? []) {
+    if (typeof part === 'string') chunks.push({ text: part, style, tspan: false });
+    else if (part.name === 'tspan') {
+      if (part.parts?.some((p) => typeof p !== 'string')) throw new Unsupported('an element in a tspan');
+      chunks.push({ text: (part.parts ?? []).join(''), style: styleOf(part, style, drawing), tspan: true });
+    } else if (!SILENT.has(part.name)) throw new Unsupported(`<${part.name}> in a text`);
+  }
+  // The paragraph and its ranges, as QSvgText::draw builds them.
+  let paragraph = '';
+  const ranges: { start: number; length: number; style: Style }[] = [];
+  let appendSpace = false;
+  for (const chunk of chunks) {
+    const plain = !chunk.style.preserve;
+    let text = chunk.text.replace(/[\t\n]/g, ' ');
+    const prependSpace = !appendSpace && !chunk.tspan && plain && paragraph !== '' && text.startsWith(' ');
+    if (appendSpace || prependSpace) paragraph += ' ';
+    let appendNext = !chunk.tspan && plain && text.endsWith(' ');
+    if (plain) {
+      text = text.replace(QT_SPACES, ' ').trim();
+      if (!text) appendNext = false;
+    }
+    const range = { start: paragraph.length, length: text.length, style: chunk.style };
+    if (appendSpace) ranges[ranges.length - 1].length += 1;
+    else if (prependSpace) {
+      range.start -= 1;
+      range.length += 1;
+    }
+    ranges.push(range);
+    appendSpace = appendNext;
+    paragraph += text;
+  }
+  // Each range's glyphs, in 1/64 of the units from the line's start.
+  let pen = 0;
+  let trailing = 0;
+  const laid = ranges.map((range) => {
+    const s = range.style;
+    if (s.family === null || s.size === null || !(s.size > 0) || !Number.isFinite(s.weight)) throw new Unsupported('a text without its font');
+    const bold = s.weight > 550;
+    const face = faceOf({ family: s.family, pointSize: s.size, weight: bold ? 75 : 50, italic: s.italic, type: 0 });
+    if (!face || face.face.substituted || face.face.bold !== bold || face.face.italic !== s.italic) throw new Unsupported(`the font ${s.family}`);
+    const text = paragraph.slice(range.start, range.start + range.length);
+    const start = pen;
+    const glyphs = text ? shownGlyphs(text, face.font.shape(text)) : [];
+    const raw = face.font.advances(glyphs.map((g) => g.id));
+    const upem = face.font.info.upem;
+    const k = (s.size * 64) / upem;
+    // FreeType's scale (FT_DivFix) and linearHoriAdvance (FT_MulDiv, in 16.16), which Qt cuts to 26.6.
+    const scale = Math.floor((Math.round(s.size * 64) * 65536 + Math.floor(upem / 2)) / upem);
+    const own = (advance: number) => Math.floor(Math.floor((advance * scale + 32) / 64) / 1024);
+    const clusters = [...new Set(glyphs.map((g) => g.cluster)), text.length].sort((a, b) => a - b);
+    const placed = glyphs.map((g, i) => {
+      if (g.id === 0) throw new Unsupported('a character the font has not');
+      const place = { id: g.id, x: pen + Math.round(g.dx * k), y: 0 - Math.round(g.dy * k), text: text.slice(g.cluster, clusters[clusters.indexOf(g.cluster) + 1]) };
+      const advance = g.advance ? own(raw[i]) + Math.round((g.advance - raw[i]) * k) : 0;
+      pen += advance;
+      // QTextLine::naturalTextWidth leaves out the spaces at the end.
+      trailing = /^\s+$/.test(place.text) ? trailing + advance : 0;
+      return place;
+    });
+    return { range, face, start, glyphs: placed };
+  });
+  const width = (pen - trailing) / 64;
+  const x0 = x - (style.anchor === 'middle' ? width / 2 : style.anchor === 'end' ? width : 0);
+  for (const { range, face, start, glyphs } of laid) {
+    const s = range.style;
+    const size = s.size!;
+    const unit = size / face.font.info.upem;
+    const elements: SvgPathElement[] = [];
+    const places = glyphs.map((g) => ({ ...g, x: (g.x - start) / 64, y: g.y / 64 }));
+    for (const g of places) glyphOutline(elements, face.font.outline(g.id), unit, g.x, g.y);
+    const rx = x0 + start / 64;
+    const fill = textPaint(s.fill, s.fillOpacity, s);
+    if (fill) drawing.shapes.push({ elements, matrix: multiply(matrix, [1, 0, 0, 1, rx, y]), evenOdd: false, fill, text: { face, size, glyphs: places } });
+    const stroke = textPaint(s.stroke, s.strokeOpacity * s.fillOpacity, s);
+    if (stroke && s.strokeWidth > 0 && elements.length) {
+      drawing.shapes.push({
+        elements: elements.map(([t, ex, ey]) => [t, ex + rx, ey + y]),
+        matrix,
+        evenOdd: false,
+        outline: true,
+        stroke: { ...stroke, width: s.strokeWidth, cap: s.cap, join: s.join, miterLimit: s.miterLimit, dashes: s.dashes, dashOffset: s.dashOffset },
+      });
+    }
   }
 }
 

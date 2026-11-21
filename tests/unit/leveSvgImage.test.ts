@@ -1,7 +1,9 @@
 // An SVG image as paths in the PDF and the SVG (item L4s of docs/LEVE.md): svgImage.ts reads the file as QSvgHandler
 // does, and the exports write its shapes as the desktop's QSvgRenderer paints them.
 import { describe, expect, it } from 'vitest';
-import type { DrawPage } from '../../leve/src/draw';
+import type { DrawFont, DrawPage } from '../../leve/src/draw';
+import type { HbFont } from '../../leve/src/hb';
+import type { ExportFace } from '../../leve/src/pdf';
 import { svgImagesOf, writePdf } from '../../leve/src/pdf';
 import { writeSvg } from '../../leve/src/svg';
 import { readSvgImage } from '../../leve/src/svgImage';
@@ -50,7 +52,8 @@ describe('readSvgImage', () => {
   it('leaves to the pixels what it does not draw', () => {
     expect(readSvgImage(svgOf('<defs><pattern id="p"/></defs><rect width="1" height="1" fill="url(#p)"/>'))).toBeNull();
     expect(readSvgImage(svgOf('<rect width="1" height="1" fill="url(#missing)"/>'))).toBeNull();
-    expect(readSvgImage(svgOf('<text>a</text>'))).toBeNull();
+    // A text, without fonts (item L4v).
+    expect(readSvgImage(svgOf('<text font-family="Edwin" font-size="10">a</text>'))).toBeNull();
     expect(readSvgImage(svgOf('<style>rect[x]{fill:red}</style><rect width="1" height="1"/>'))).toBeNull();
     expect(readSvgImage(svgOf('<style>rect:first-child{fill:red}</style><rect width="1" height="1"/>'))).toBeNull();
     expect(readSvgImage(svgOf('<style>@media print{rect{fill:red}}</style><rect width="1" height="1"/>'))).toBeNull();
@@ -158,7 +161,79 @@ describe('readSvgImage', () => {
     expect(g.matrix).toEqual([40, 0, 0, 30, 10, 20]);
     expect(circle.fill!.gradient).toMatchObject({ radial: true, coords: [40, 0.5, 0.5, 0.5, 0.2], matrix: [1, 0, 0, 1, 5, 0] });
   });
+
+  // Item L4v, against the desktop app's SVG and PDF of .cache/leve/l4v's fixture (tests/fixtures/canvas/svg-text.mscz).
+  it('lays a text out as QSvgText: its ranges, FreeType advances, the kerning, text-anchor; tspan x and y ignored', () => {
+    const image = readSvgImage(
+      svgOf(
+        '<text x="5" y="25" font-family="Edwin" font-size="18">Andante <tspan fill="#c00000" font-size="26">con</tspan> <tspan font-weight="bold">moto</tspan></text>' +
+          '<text x="100" y="60" text-anchor="middle" font-family="Edwin" font-size="16" opacity="0.5">AVe</text>' +
+          '<text x="10" y="90" font-family="Edwin" font-size="20" stroke="blue"><tspan x="70" y="0">e</tspan></text>',
+        '0 0 200 100',
+      ),
+      fakeFaces,
+    )!;
+    const texts = image.shapes.filter((s) => s.text);
+    // "Andante " (with the space before the tspan), "con", " " (the space between the tspans), "moto".
+    expect(texts.slice(0, 4).map((s) => [s.text!.glyphs.map((g) => g.text).join(''), s.text!.size, s.fill!.color, s.text!.face.face.bold])).toEqual([
+      ['Andante ', 18, '#000000', false],
+      ['con', 26, '#c00000', false],
+      [' ', 18, '#000000', false],
+      ['moto', 18, '#000000', true],
+    ]);
+    // 500 units at 18: FreeType's 8.99993, cut to 575/64 (the desktop's "e" in Edwin); a space of 278 is 5.
+    expect(texts[0].text!.glyphs.map((g) => g.x * 64)).toEqual([0, 575, 1150, 1725, 2300, 2875, 3450, 4025]);
+    expect(texts[0].matrix).toEqual([1, 0, 0, 1, 5, 25]);
+    expect(texts[1].matrix[4]).toBe(5 + (7 * 575 + 320) / 64);
+    // The space range draws no outline (the SVG writes nothing for it).
+    expect(texts[2].elements).toEqual([]);
+    // "AVe" centred: A's 500 at 16 (512/64) less a kerning of 50 (51.2/64, rounded), V, e; the opacity on the paint.
+    const centred = texts[4];
+    expect(centred.text!.glyphs.map((g) => g.x * 64)).toEqual([0, 461, 973]);
+    expect(centred.matrix[4]).toBe(100 - 1485 / 128);
+    expect(centred.fill!.alpha).toBe(0.5);
+    // The glyph's outline: its points at the size in 1/64, y down, from the baseline's start.
+    expect(texts[0].elements.slice(0, 5)).toEqual([[0, 12 / 64, 0], [1, 564 / 64, 0], [1, 564 / 64, -9], [1, 12 / 64, -9], [1, 12 / 64, 0]]);
+    // tspan x and y ignored; the pen's outline after the fill, in the text's own space.
+    const last = image.shapes.slice(-2);
+    expect(last[0].matrix).toEqual([1, 0, 0, 1, 10, 90]);
+    expect(last[1]).toMatchObject({ outline: true, matrix: [1, 0, 0, 1, 0, 0], stroke: { color: '#0000ff', width: 1 } });
+    expect(last[1].elements[0]).toEqual([0, 10 + 13 / 64, 90]);
+  });
+
+  it('leaves a text to the pixels when the app leve has not got its font, its style or a character', () => {
+    for (const body of [
+      '<text font-family="Comic Sans MS" font-size="10">a</text>',
+      '<text font-family="Edwin" font-size="10" font-style="italic">a</text>',
+      '<text font-family="Edwin" font-size="10">a中</text>',
+      '<text font-size="10">a</text>',
+      '<text font-family="Edwin">a</text>',
+      '<text font-family="Edwin" font-size="10" fill="url(#g)">a<linearGradient id="g"/></text>',
+      '<text font-family="Edwin" font-size="10"><tspan><tspan>a</tspan></tspan></text>',
+    ]) {
+      expect(readSvgImage(svgOf(body), fakeFaces), body).toBeNull();
+    }
+    expect(readSvgImage(svgOf('<text font-family="Edwin" font-size="10" xml:space="preserve"> a  b </text>'), fakeFaces)!.shapes[0].text!.glyphs).toHaveLength(6);
+  });
 });
+
+/** A font for the tests: every character its own glyph, 500 units wide (a space 278) in a 1000 em; "AV" kerned by
+ *  -50; each glyph's outline a box of 10 to 490 by 0 to 500; Edwin in roman and bold only, and no CJK. */
+function fakeFaces(font: DrawFont): ExportFace | null {
+  const bold = font.weight >= 75;
+  if (font.family !== 'Edwin' || font.italic) return { face: { file: 'fonts/edwin/Edwin-Roman.otf', bold: false, italic: false, substituted: font.family !== 'Edwin' }, font: fakeFont };
+  return { face: { file: `fonts/edwin/Edwin-${bold ? 'Bold' : 'Roman'}.otf`, bold, italic: false }, font: bold ? fakeBold : fakeFont };
+}
+const width = (c: string) => (c === ' ' ? 278 : 500);
+const fakeFont = {
+  info: { upem: 1000, glyphs: 100, name: 'Fake', ascent: 800, descent: -200, capHeight: 700, italicAngle: 0, bbox: [0, 0, 500, 500], cff: false },
+  subset: () => new Uint8Array([0]),
+  shape: (text: string) =>
+    [...text].map((c, i) => ({ id: c.charCodeAt(0) > 0x3000 ? 0 : c.charCodeAt(0), cluster: i, advance: width(c) - (c === 'A' && text[i + 1] === 'V' ? 50 : 0), dx: 0, dy: 0 })),
+  advances: (ids: number[]) => ids.map((id) => width(String.fromCharCode(id))),
+  outline: (id: number) => new Float32Array(id === 32 ? [] : [0, 10, 0, 1, 490, 0, 1, 490, 500, 1, 10, 500, 4]),
+} as unknown as HbFont;
+const fakeBold = { ...fakeFont } as HbFont;
 
 describe('the exports', () => {
   it('write the SVG image as paths in the SVG, with the box in the matrix', async () => {
@@ -225,5 +300,34 @@ describe('the exports', () => {
     const paths = out.split('\n').filter((l) => l.includes('matrix'));
     expect(paths[0]).toMatch(/^<path class="" fill-opacity="0.8" transform/);
     expect(paths[4]).toMatch(/^<path class="" fill="none" stroke="#000000" stroke-width/);
+  });
+
+  // Item L4v: as the desktop's SVG (a path of the range's outlines, none for a range of spaces, the pen's outline with
+  // fill-opacity="0") and PDF (the font at the text's size, flipped, each glyph moved from the one before).
+  it('write the text of an SVG image as the desktop: outlines in the SVG, the font in the PDF', async () => {
+    const svg = svgOf('<text x="5" y="25" font-family="Edwin" font-size="18" stroke="#00f">An <tspan fill="#c00000">e</tspan></text>', '0 0 400 150');
+    const page = pageWith(svg);
+    const out = writeSvg(page, { text: 'text', classes: true, svgImages: await svgImagesOf(page, undefined, fakeFaces) });
+    const paths = out.split('\n').filter((l) => l.includes('matrix'));
+    // The state's 2 and 1/360 inch to 1/1200: 20/3; the range's start (5 + 1470/64 for "e") in the matrix.
+    const pen = ' fill-opacity="0" stroke="#0000ff" stroke-width="1.00" stroke-linejoin="miter" stroke-miterlimit="4" transform="matrix(6.66667,0,0,6.66667,666.667,1333.33)"/>';
+    expect(paths.map((l) => l.replace(/ d="[^"]*"/, ''))).toEqual([
+      '<path class="" transform="matrix(6.66667,0,0,6.66667,700,1500)"/>',
+      `<path class=""${pen}`,
+      '<path class="" fill="#c00000" transform="matrix(6.66667,0,0,6.66667,853.125,1500)"/>',
+      `<path class=""${pen}`,
+    ]);
+    expect(paths[0]).toContain(' d="M0.1875,0 L8.8125,0 L8.8125,-9 L0.1875,-9 L0.1875,0 M9.17188,0 ');
+    expect(paths[1]).toContain(' d="M5.1875,25 L13.8125,25 ');
+    const pdf = new TextDecoder('latin1').decode(
+      await writePdf(1, () => pageWith(svg), fakeFaces, { title: 't', date: new Date(0) }, async (bytes) => bytes),
+    );
+    expect(pdf).not.toContain('/Subtype/Image');
+    expect(pdf).toContain('q 1 0 0 1 105 225 cm\n0 0 0 rg\n0 Tr BT /F1 18 Tf 1 0 0 -1 0 0 Tm 0 0 Td <0041> Tj 8.984375 0 Td <006e> Tj 8.984375 0 Td <0020> Tj ET\nQ');
+    expect(pdf).toContain('0 0 1 RG 1 w 0 J 0 j 4 M [] 0 d\n5.1875 25 m 13.8125 25 l 13.8125 16 l 5.1875 16 l 5.1875 25 l h ');
+    expect(pdf).toContain('q 1 0 0 1 127.96875 225 cm\n0.753 0 0 rg\n0 Tr BT /F1 18 Tf 1 0 0 -1 0 0 Tm 0 0 Td <0065> Tj ET');
+    // The glyphs' widths and text, for the reader and for copying.
+    expect(pdf).toContain('/W[32[278] 65[500] 101[500] 110[500]]');
+    expect(pdf).toContain('<0041><0041>');
   });
 });

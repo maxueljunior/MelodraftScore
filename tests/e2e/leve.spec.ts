@@ -65,6 +65,8 @@ const SVG_IMAGES = 'tests/fixtures/canvas/svg-image.mscz';
 const TIFF_IMAGE = 'tests/fixtures/canvas/tiff-image.mscz';
 // Item L4u: the same way, four SVGs (gradients, a style sheet, clip paths, text), exported with the desktop app.
 const SVG_FEATURES = 'tests/fixtures/canvas/svg-features.mscz';
+// Item L4v: four SVGs with text (Edwin, Arial, tspans, text-anchor, a pen, a rotation; Times New Roman; Comic Sans MS).
+const SVG_TEXT = 'tests/fixtures/canvas/svg-text.mscz';
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
 // A browser already on the machine, when Playwright's own download is not there (as in tools/leve/render.mjs).
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
@@ -1453,8 +1455,9 @@ test.describe('light version', () => {
 
   // Item L4u: gradients, a style sheet and clip paths as the desktop app exports them (MuseScore4.exe -r 120 -o): in
   // the SVG the shapes with the style sheet's colours, a gradient as black and the clipped shapes whole; in the PDF a
-  // gradient as a shading pattern. The text is not read yet: its image stays the file (SVG) and pixels (PDF).
-  test('SVG images with gradients, a style sheet and clip paths: exported as the desktop exports them', async ({ browser }) => {
+  // gradient as a shading pattern. Item L4v: the text in Edwin and Arial (Liberation Sans) as outlines (SVG) and in its
+  // fonts (PDF); with a font the app leve has not got (Comic Sans MS), the image stays the file (SVG) and pixels (PDF).
+  test('SVG images with gradients, a style sheet, clip paths and text: exported as the desktop exports them', async ({ browser }) => {
     const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
     await context.addInitScript(() => {
       delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
@@ -1472,11 +1475,14 @@ test.describe('light version', () => {
     await dialog.getByLabel('Formato:').selectOption('svg');
     const svg = (await downloaded(page, () => go.click())).bytes.toString('utf8');
     const lines = svg.split('\n').filter((line) => /^<(path|image) class="Image"/.test(line));
-    expect(lines.filter((line) => line.startsWith('<path'))).toHaveLength(22);
-    expect(lines.filter((line) => line.startsWith('<image'))).toHaveLength(1);
+    expect(lines.filter((line) => line.startsWith('<path'))).toHaveLength(24);
+    expect(lines.filter((line) => line.startsWith('<image'))).toHaveLength(0);
+    // The text's ranges where the desktop puts them ("Allegro" in Edwin at x 10, y 40 of the fourth image).
+    expect(lines.filter((line) => line.includes('matrix(6.61417,0,0,6.61417,5239.37,2378.74)') && line.includes(' fill="#1f4fd1" '))).toHaveLength(1);
     // The desktop's: a gradient is black (no fill), its stroke black; the style sheet's colours; the clipped square whole.
     expect(lines).toContain('<path class="Image" transform="matrix(6.61417,0,0,6.61417,708.66,2114.17)" fill-rule="evenodd" d="M5,5 L65,5 L65,45 L5,45 L5,5"/>');
-    expect(lines.filter((line) => line.includes(' fill="#ff8a1f" '))).toHaveLength(2);
+    // The style sheet's two, and the text "mf dolce".
+    expect(lines.filter((line) => line.includes(' fill="#ff8a1f" '))).toHaveLength(3);
     expect(lines).toContain('<path class="Image" fill="#1f4fd1" transform="matrix(6.61417,0,0,6.61417,3685.04,2114.17)" fill-rule="evenodd" d="M0,0 L100,0 L100,100 L0,100 L0,0"/>');
 
     await button.click();
@@ -1484,8 +1490,35 @@ test.describe('light version', () => {
     const pdf = (await downloaded(page, () => go.click())).bytes.toString('latin1');
     expect(pdf.match(/\/PatternType 2/g)).toHaveLength(7);
     expect(pdf.match(/\/ShadingType 3/g)).toHaveLength(3);
-    // Only the text's image is pixels (with its alpha as a second image).
-    expect(pdf.match(/\/Subtype\/Image/g)).toHaveLength(2);
+    // No pixels: the text in its fonts.
+    expect(pdf).not.toContain('/Subtype/Image');
+    expect(pdf).toMatch(/\/BaseFont\/[A-Z]{6}\+LiberationSans-Bold\//);
+    await context.close();
+  });
+
+  test('SVG images with text: Times New Roman as Liberation Serif, an unknown font left to the pixels', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles(SVG_TEXT);
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    const go = dialog.getByRole('button', { name: 'Exportar…' });
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const textSvg = (await downloaded(page, () => go.click())).bytes.toString('utf8').split('\n');
+    expect(textSvg.filter((line) => line.startsWith('<path class="Image"'))).toHaveLength(13);
+    expect(textSvg.filter((line) => line.startsWith('<image class="Image"'))).toHaveLength(1);
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('pdf');
+    const textPdf = (await downloaded(page, () => go.click())).bytes.toString('latin1');
+    expect(textPdf.match(/\/Subtype\/Image/g)).toHaveLength(2);
+    expect(textPdf).toMatch(/\/BaseFont\/[A-Z]{6}\+LiberationSerif-BoldItalic\//);
     await context.close();
   });
 

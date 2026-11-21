@@ -392,6 +392,8 @@ export interface FaceFile {
   file: string;
   bold: boolean;
   italic: boolean;
+  /** The family is not known: this is the default font (item L4v). */
+  substituted?: boolean;
 }
 
 /** What the browser imitates when a text asks for a style its font file has not (Chromium's synthetic bold and

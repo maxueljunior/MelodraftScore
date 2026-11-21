@@ -208,7 +208,8 @@ function g6(x: number): string {
 function svgImageElements(image: SvgImage, item: DrawPixmap, m: Matrix, cls: string): string[] {
   const [w, h] = item.pmSize;
   const box = multiply(m, boxMatrix(image.box, item.point![0] * UNIT, item.point![1] * UNIT, w, h));
-  return image.shapes.map((shape: SvgShape) => {
+  // A text's range with no outline (spaces): QPaintEngine::drawTextItem writes nothing.
+  return image.shapes.filter((shape) => shape.elements.length).map((shape: SvgShape) => {
     const t = multiply(box, shape.matrix);
     const moveOnly = Math.abs(t[0] - 1) < 5e-4 && Math.abs(t[3] - 1) < 5e-4 && t[1] === 0 && t[2] === 0;
     const dx = moveOnly ? t[4] : 0;
@@ -223,7 +224,7 @@ function svgImageElements(image: SvgImage, item: DrawPixmap, m: Matrix, cls: str
       // The width with two decimals at least, as SvgPaintEngine writes it ("10.00").
       const width = g6(k.width);
       style =
-        ` fill="none" stroke="${k.color}"${k.alpha < 1 ? ` stroke-opacity="${n(k.alpha)}"` : ''}` +
+        `${shape.outline ? ' fill-opacity="0"' : ' fill="none"'} stroke="${k.color}"${k.alpha < 1 ? ` stroke-opacity="${n(k.alpha)}"` : ''}` +
         ` stroke-width="${/\.\d\d/.test(width) ? width : k.width.toFixed(2)}"${k.cap === 'butt' ? '' : ` stroke-linecap="${k.cap}"`}` +
         (k.join === 'miter' ? ` stroke-linejoin="miter" stroke-miterlimit="${g6(k.miterLimit)}"` : ` stroke-linejoin="${k.join}"`) +
         (k.dashes.length ? ` stroke-dasharray="${k.dashes.map(g6).join(',')}"` : '') +

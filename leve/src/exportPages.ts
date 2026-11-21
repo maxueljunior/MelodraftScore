@@ -83,7 +83,7 @@ export async function exportPages(format: 'pdf' | 'svg', source: PageSource, hb:
       const scoreName = options.scoreName ?? options.name;
       const title = source.pageCount > 1 ? `${scoreName} (${i + 1})` : scoreName;
       const page = source.svgPage ? source.svgPage(i) : source.page(i);
-      await svgImagesOf(page, svgImages);
+      await svgImagesOf(page, svgImages, fonts.faceOf);
       const svg = writeSvg(page, {
         svgImages,
         text: 'paths',

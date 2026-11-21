@@ -35,7 +35,7 @@ import {
   type Matrix,
 } from './draw.ts';
 import { fontTable, type HbFont } from './hb.ts';
-import type { SvgGradient, SvgImage, SvgPathElement } from './svgImage.ts';
+import type { SvgFaceOf, SvgGlyphRun, SvgGradient, SvgImage, SvgPathElement } from './svgImage.ts';
 
 /** A text's font: the file the engine measured it with, open in HarfBuzz. */
 export interface ExportFace {
@@ -60,12 +60,13 @@ export async function deflate(bytes: Uint8Array): Promise<Uint8Array> {
 }
 
 /** An SVG image's shapes (item L4s), by its base64, for the page's SVG images not yet in `known`: null for one that
- *  svgImage.ts does not read (a gradient, text…). svgImage.ts is downloaded only for a page that has an SVG image. */
-export async function svgImagesOf(page: DrawPage, known = new Map<string, SvgImage | null>()): Promise<Map<string, SvgImage | null>> {
+ *  svgImage.ts does not read (a pattern, a text without `faceOf`…). svgImage.ts is downloaded only for a page that has
+ *  an SVG image. `faceOf` gives a text's font (item L4v). */
+export async function svgImagesOf(page: DrawPage, known = new Map<string, SvgImage | null>(), faceOf?: SvgFaceOf): Promise<Map<string, SvgImage | null>> {
   for (const data of imagesOf(page)) {
     if (known.has(data) || !isSvg(imageBytes(data.slice(0, 16)))) continue;
     const { readSvgImage } = await import('./svgImage.ts');
-    known.set(data, readSvgImage(new TextDecoder().decode(imageBytes(data))));
+    known.set(data, readSvgImage(new TextDecoder().decode(imageBytes(data)), faceOf));
   }
   return known;
 }
@@ -434,6 +435,10 @@ export async function writePdf(
       if (paint.gradient) ops = gradientPaint(paint.gradient, multiply(multiply(ctm, m), paint.gradient.matrix), !shape.fill);
       else ops = colour(paint.alpha < 1 ? `${paint.color}${Math.round(paint.alpha * 255).toString(16).padStart(2, '0')}` : paint.color, !!shape.fill);
       if (ops === null) continue;
+      if (shape.text) {
+        if (shape.text.glyphs.length) c.push(`q ${m.map(factor).join(' ')} cm`, ops, svgText(shape.text), 'Q');
+        continue;
+      }
       if (!shape.fill) {
         const k = shape.stroke!;
         ops +=
@@ -443,6 +448,24 @@ export async function writePdf(
       c.push(`q ${m.map(factor).join(' ')} cm`, ops);
       c.push(svgPathOps(shape.elements), shape.fill ? (shape.evenOdd ? 'f*' : 'f') : 'S', 'Q');
     }
+  };
+
+  /** An SVG image's text (item L4v), as QPdfEngine writes a QTextItem: its font at the text's size, flipped, and each
+   *  glyph moved to its place from the one before. */
+  const svgText = (run: SvgGlyphRun): string => {
+    const used = usedFont(run.face);
+    const missing = [...new Set(run.glyphs.map((g) => g.id))].filter((id) => !used.widths.has(id));
+    if (missing.length) run.face.font.advances(missing).forEach((w, i) => used.widths.set(missing[i], w));
+    let ops = `0 Tr BT /${used.name} ${factor(run.size)} Tf 1 0 0 -1 0 0 Tm`;
+    let px = 0;
+    let py = 0;
+    for (const g of run.glyphs) {
+      if (!used.text.has(g.id) && g.text) used.text.set(g.id, g.text);
+      ops += ` ${factor(g.x - px)} ${factor(py - g.y)} Td <${hex4(g.id)}> Tj`;
+      px = g.x;
+      py = g.y;
+    }
+    return `${ops} ET`;
   };
 
   const usedFont = (face: ExportFace): UsedFont => {
@@ -585,7 +608,7 @@ export async function writePdf(
 
   for (let index = 0; index < pageCount; index += 1) {
     const page = await pageAt(index);
-    await svgImagesOf(page, svgImages);
+    await svgImagesOf(page, svgImages, faceOf);
     for (const [image, size] of largestImages(page)) if (!images.has(image) && !svgImages.get(image)) await addImage(image, size);
     const [, , vw, vh] = page.a_viewport.map((v) => v * UNIT);
     const [w, h] = pageSizePoints(vw * POINTS_PER_UNIT, vh * POINTS_PER_UNIT);
