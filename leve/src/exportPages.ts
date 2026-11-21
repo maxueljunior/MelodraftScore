@@ -5,8 +5,9 @@
 // Also imported by the Node tools (Node strips the types): only erasable TypeScript here.
 import type { DrawFont, DrawPage, FaceFile } from './draw.ts';
 import type { HarfBuzz, HbFont } from './hb.ts';
-import { writePdf, type ExportFace } from './pdf.ts';
+import { svgImagesOf, writePdf, type ExportFace } from './pdf.ts';
 import { writeSvg } from './svg.ts';
+import type { SvgImage } from './svgImage.ts';
 
 /** What the engine gives: its pages, the font file it measured each style with, and the files' bytes. */
 export interface PageSource {
@@ -76,10 +77,15 @@ export async function exportPages(format: 'pdf' | 'svg', source: PageSource, hb:
     }
     const files: ExportedFile[] = [];
     const encoder = new TextEncoder();
+    // The SVG images' shapes (item L4s), read once for all the pages.
+    const svgImages = new Map<string, SvgImage | null>();
     for (let i = 0; i < source.pageCount; i += 1) {
       const scoreName = options.scoreName ?? options.name;
       const title = source.pageCount > 1 ? `${scoreName} (${i + 1})` : scoreName;
-      const svg = writeSvg(source.svgPage ? source.svgPage(i) : source.page(i), {
+      const page = source.svgPage ? source.svgPage(i) : source.page(i);
+      await svgImagesOf(page, svgImages);
+      const svg = writeSvg(page, {
+        svgImages,
         text: 'paths',
         faceOf: fonts.faceOf,
         title,

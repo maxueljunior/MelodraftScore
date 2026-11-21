@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -1237,3 +1237,17 @@ Uma imagem SVG (e .svgz) tem agora tamanho e desenho no motor sem o Qt. O patch 
 - Na tela, a imagem que não decodifica não tem a caixa com o X: a página é desenhada como impressão (`isPrinting`), como o resto do app; o X é marca do editor do desktop.
 - Um estado com escala 0 não vai para o PDF (o leitor reclamava de matriz não invertível).
 - Build no Docker como no L4g (`--memory 3g --memory-swap 6g`, `ninja -j 2`, a cópia LF por `git -c core.autocrlf=false archive`, o vigia de memória em 350 e 1500 MB), duas vezes (a segunda para o patch 0029). No primeiro, o `split-engine.mjs` parou no JSON da TIFF e o script seguiu (uma cadeia com `&&` não para o `set -e`): rodar cada passo do Node à parte, com o log num arquivo. O motor de antes ficou em `.cache/leve/engine/split-before-l4r`. O contêiner `leve-build` foi apagado no fim.
+
+## L4s. Uma imagem SVG em vetores no PDF e no SVG (2026-11-21)
+
+O PDF e o SVG exportados têm agora a imagem SVG em caminhos, como o app (o `QSvgRenderer` no pintor do PDF e do SVG), e não em pixels nem num `<image>`. `leve/src/svgImage.ts` lê o arquivo que o motor dá como o `QSvgHandler`: `g`, `use`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon` e `path` (todos os comandos, arcos como o `pathArc` do Qt), transformações, cores herdadas, opacidades, regras de preenchimento e traços. `pdf.ts` e `svg.ts` escrevem cada forma; `exportPages.ts` lê as imagens antes do SVG. O motor não mudou. Teste novo de unidade (`tests/unit/leveSvgImage.test.ts`) e o de navegador do L4r mudado: 14 caminhos com as matrizes do app, e o PDF sem imagem.
+
+**Comparado** (com o app real, `-r 120 -o` em SVG e PDF de `svg-image.mscz`; detalhes em `docs/EVIDENCE.md`, "SVG images as paths in PDF and SVG"). SVG: os 14 caminhos `class="Image"` iguais aos do app (cor, traço, regra, `d` e matriz; uma translação 708,66 contra 708,661), em outra ordem de imagens. A 120 dpi, na faixa das imagens: 0 pixels diferentes no PDF (antes 82, nas bordas) e 0 no SVG. O leitor contra o desenho do próprio Chromium em três arquivos com o que ele cobre: 0, 0 e 4 pixels fora das bordas (antisserrilhado de um círculo). As 147 cores com nome iguais às do Chromium. Não comparado: um SVG com o que o leitor não lê (fica como no L4r, item L4u).
+
+**Medido** (`measure-app.mjs`, Brotli). O motor não mudou. O leitor é um arquivo à parte (5,9 KB com Brotli), baixado só ao exportar PDF ou SVG de uma página com imagem SVG. `triumph`: 3,06 MB, 141 a 145 MB logo depois de abrir e 127 a 131 depois da coleta (três vezes; dentro da variação de antes). `svg-image`: 2,49 MB, 114 e 109 MB.
+
+**Decisões.**
+- Em TypeScript, e não no motor: um leitor de SVG em C++ (o do Qt tem milhares de linhas) pesaria mais e pediria um build; as formas do SVG Tiny cabem em 5,9 KB, baixados só quando usados. Funciona no worker (que não tem `DOMParser`: o leitor tem o seu XML) e no Node.
+- Igual ao Qt, e não ao navegador: o preenchimento e o traço são dois caminhos (`QT_SVG_DRAW_SHAPE`); a opacidade de um grupo multiplica a de cada forma (a opacidade do pintor), sem compor o grupo; o fecho é uma linha de volta ao início, sem `Z` no SVG (o canto do traço fica aberto, como no SVG do app) e com `h` no PDF onde o caminho termina onde começou (`QPdf::generatePath`). Retângulo, círculo e elipse com `fill-rule="evenodd"`, como o app escreve.
+- Um SVG com o que o leitor não lê (gradiente, padrão, texto, `<image>`, CSS, recorte, máscara, marcador, filtro, `symbol`) fica inteiro como no L4r (pixels no PDF, `<image>` no SVG), para não sair pior que antes: item L4u.
+- No SVG os números saem com 6 algarismos significativos, como o Qt (`matrix(6.20079,…)`, `102.614`), e a largura do traço com pelo menos 2 casas (`10.00`). A impressão (`print.ts`) segue com o `<image>`: o navegador imprime o SVG em vetores.

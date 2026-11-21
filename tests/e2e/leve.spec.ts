@@ -1396,28 +1396,31 @@ test.describe('light version', () => {
       expect(Math.max(...rgb.map((v, c) => Math.abs(v - want[c]))), `point ${i}`).toBeLessThan(12);
     });
 
-    // SVG: each image an <image> with the SVG file, at the desktop's place and size (its paths' transforms).
+    // SVG (item L4s): each image as its paths, the fill and then the stroke, as the desktop's QSvgRenderer paints them,
+    // each with the desktop's matrix (the image's box over the SVG's viewBox) and the same path.
     await button.click();
     await dialog.getByLabel('Formato:').selectOption('svg');
     const svg = (await downloaded(page, () => go.click())).bytes.toString('utf8');
-    const images = [...svg.matchAll(/<image class="Image"([^>]*) x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" preserveAspectRatio="none" xlink:href="data:image\/svg\+xml;base64,/g)];
-    expect(images).toHaveLength(4);
-    const boxes = images.map((m) => {
-      const t = /matrix\(([^)]*)\)/.exec(m[1])?.[1].split(',').map(Number) ?? [1, 0, 0, 1, 0, 0];
-      const [x, y, w, h] = [m[2], m[3], m[4], m[5]].map(Number);
-      return [t[4] + t[0] * x, t[5] + t[3] * y, t[0] * w, t[3] * h];
-    });
-    const desktop = [[708.661, 2114.17, 2480.32, 496.06], [5669.29, 2114.17, 826.77, 826.77], [6909.45, 2114.17, 992.13, 330.71], [3685.04, 2114.17, 141, 53]];
+    expect(svg).not.toContain('<image');
+    const paths = svg.split('\n').filter((line) => line.startsWith('<path class="Image"'));
+    expect(paths).toHaveLength(14);
+    expect(paths).toContain(
+      '<path class="Image" fill="none" stroke="#000000" stroke-width="10.00" stroke-linejoin="miter" stroke-miterlimit="4"' +
+        ' transform="matrix(0.3525,0,0,0.353333,3685.04,2114.17)" fill-rule="evenodd" d="M5,5 L395,5 L395,145 L5,145 L5,5"/>',
+    );
+    const matrices = [...new Set(paths.map((line) => /matrix\(([^)]*)\)/.exec(line)![1]))].map((m) => m.split(',').map(Number));
+    const desktop = [[6.20079, 0, 0, 3.30709, 708.661, 2114.17], [0.3525, 0, 0, 0.353333, 3685.04, 2114.17], [6.88976, 0, 0, 13.7795, 5669.29, 2114.17], [8.26772, 0, 0, 5.51181, 6909.45, 2114.17]];
+    expect(matrices).toHaveLength(4);
     for (const want of desktop) {
-      const near = boxes.some((box) => box.every((v, i) => Math.abs(v - want[i]) < 1));
-      expect(near, `${want} in ${JSON.stringify(boxes)}`).toBe(true);
+      const near = matrices.some((m) => m.every((v, i) => Math.abs(v - want[i]) < (i < 4 ? 1e-5 : 0.01)));
+      expect(near, `${want} in ${JSON.stringify(matrices)}`).toBe(true);
     }
 
-    // PDF: the three files as images (the desktop writes their paths; item L4s), drawn by the page for the worker.
+    // PDF (item L4s): the paths too, as the desktop writes them; no image.
     await button.click();
     await dialog.getByLabel('Formato:').selectOption('pdf');
     const pdf = (await downloaded(page, () => go.click())).bytes.toString('latin1');
-    expect(pdf.match(/\/Subtype\/Image\/Width \d+\/Height \d+/g)).toHaveLength(3);
+    expect(pdf).not.toContain('/Subtype/Image');
 
     // The saved score keeps the three files under their names.
     await page.locator('#score').focus();

@@ -10,9 +10,12 @@
 //
 // Also imported by the Node tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
 import {
+  boxMatrix,
   imageBytes,
+  imagesOf,
   imageType,
   isSvg,
+  multiply,
   penDashes,
   penWidth,
   qtGlyphPlaces,
@@ -26,10 +29,12 @@ import {
   type DrawItem,
   type DrawPage,
   type DrawPen,
+  type DrawPixmap,
   type DrawState,
   type FaceFile,
 } from './draw.ts';
 import { fontTable, type HbFont } from './hb.ts';
+import type { SvgImage, SvgPathElement } from './svgImage.ts';
 
 /** A text's font: the file the engine measured it with, open in HarfBuzz. */
 export interface ExportFace {
@@ -53,16 +58,27 @@ export async function deflate(bytes: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-/** How a PDF gets an SVG image's pixels (item L4r). The engine worker sets it: a worker has no SVG decoder, so it asks
- *  the page (RasterizeEvent). None in Node. */
+/** An SVG image's shapes (item L4s), by its base64, for the page's SVG images not yet in `known`: null for one that
+ *  svgImage.ts does not read (a gradient, text…). svgImage.ts is downloaded only for a page that has an SVG image. */
+export async function svgImagesOf(page: DrawPage, known = new Map<string, SvgImage | null>()): Promise<Map<string, SvgImage | null>> {
+  for (const data of imagesOf(page)) {
+    if (known.has(data) || !isSvg(imageBytes(data.slice(0, 16)))) continue;
+    const { readSvgImage } = await import('./svgImage.ts');
+    known.set(data, readSvgImage(new TextDecoder().decode(imageBytes(data))));
+  }
+  return known;
+}
+
+/** How a PDF gets the pixels of an SVG image that svgImage.ts does not read (item L4r). The engine worker sets it: a
+ *  worker has no SVG decoder, so it asks the page (RasterizeEvent). None in Node. */
 let svgRasterizer: ((bytes: Uint8Array, width: number, height: number) => Promise<Uint8ClampedArray | null>) | null = null;
 export function setSvgRasterizer(rasterize: typeof svgRasterizer): void {
   svgRasterizer = rasterize;
 }
 
 const SVG_RASTER_MAX = 4096;
-/** The pixels an SVG image gets in a PDF, from its largest size on the page in the engine's units (1/1200 inch): 600
- *  dpi, at most 4096 a side. The desktop writes the SVG's own paths there (item L4s). */
+/** The pixels an SVG image that svgImage.ts does not read gets in a PDF, from its largest size on the page in the
+ *  engine's units (1/1200 inch): 600 dpi, at most 4096 a side. The desktop writes the SVG's own paths there. */
 export function svgRasterSize([w, h]: [number, number]): [number, number] {
   const scale = Math.min(0.5, SVG_RASTER_MAX / Math.max(w, h, 1));
   return [Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale))];
@@ -103,6 +119,8 @@ const POLYLINE = 3;
 const ODD_EVEN = 0;
 const CAP = new Map([[0, 0], [16, 2], [32, 1]]);
 const JOIN = new Map([[0, 0], [64, 2], [128, 1]]);
+const SVG_CAP = { butt: 0, round: 1, square: 2 };
+const SVG_JOIN = { miter: 0, round: 1, bevel: 2 };
 
 /** Qt's standard page sizes in points (QPageSize), which a page within 3 points of one of them gets (FuzzyMatch). */
 const STANDARD_SIZES: [number, number][] = [
@@ -227,6 +245,8 @@ export async function writePdf(
   const alphas = new Map<string, string>();
   /** Each image (item L4g), by its base64: its resource name and object, or null when it does not decode. */
   const images = new Map<string, { name: string; id: number } | null>();
+  /** Each SVG image (item L4s), by its base64: its shapes, or null for one written as pixels. */
+  const svgImages = new Map<string, SvgImage | null>();
   const kids: number[] = [];
 
   /** An image as an image XObject, its alpha (when not all opaque) as its soft mask: what QPdfEngine writes. */
@@ -285,6 +305,29 @@ export async function writePdf(
   };
   const brushOn = (b: DrawBrush) => b.style !== 0;
   const penOn = (p: DrawPen) => p.style !== 0;
+
+  /** An SVG image as its shapes (item L4s), as QSvgRenderer paints them on QPdfEngine: each in its own transform,
+   *  the fill and then the stroke, its pen as QSvgStrokeStyle sets it. */
+  const svgImage = (c: string[], image: SvgImage, item: DrawPixmap): void => {
+    const [w, h] = item.pmSize;
+    const box = boxMatrix(image.box, item.point![0] * UNIT, item.point![1] * UNIT, w, h);
+    for (const shape of image.shapes) {
+      const m = multiply(box, shape.matrix);
+      if (m[0] * m[3] - m[1] * m[2] === 0) continue;
+      c.push(`q ${m.map(factor).join(' ')} cm`);
+      const paint = shape.fill ?? shape.stroke!;
+      const color = paint.alpha < 1 ? `${paint.color}${Math.round(paint.alpha * 255).toString(16).padStart(2, '0')}` : paint.color;
+      if (shape.fill) c.push(colour(color, true));
+      else {
+        const k = shape.stroke!;
+        c.push(
+          `${colour(color, false)} ${factor(k.width)} w ${SVG_CAP[k.cap]} J ${SVG_JOIN[k.join]} j ${factor(k.miterLimit)} M` +
+            ` [${k.dashes.map(factor).join(' ')}] ${factor(k.dashOffset)} d`,
+        );
+      }
+      c.push(svgPathOps(shape.elements), shape.fill ? (shape.evenOdd ? 'f*' : 'f') : 'S', 'Q');
+    }
+  };
 
   const usedFont = (face: ExportFace): UsedFont => {
     let used = fonts.get(face.font);
@@ -406,6 +449,11 @@ export async function writePdf(
     }
     // An image over pmSize from its point; the PDF draws one over the unit square, its first row at the top.
     for (const item of d.pixmaps ?? []) {
+      const vector = item.data && item.point ? svgImages.get(item.data) : null;
+      if (vector) {
+        svgImage(c, vector, item);
+        continue;
+      }
       const image = item.data && item.point ? images.get(item.data) : null;
       if (!image) continue;
       const [w, h] = item.pmSize;
@@ -421,7 +469,8 @@ export async function writePdf(
 
   for (let index = 0; index < pageCount; index += 1) {
     const page = await pageAt(index);
-    for (const [image, size] of largestImages(page)) if (!images.has(image)) await addImage(image, size);
+    await svgImagesOf(page, svgImages);
+    for (const [image, size] of largestImages(page)) if (!images.has(image) && !svgImages.get(image)) await addImage(image, size);
     const [, , vw, vh] = page.a_viewport.map((v) => v * UNIT);
     const [w, h] = pageSizePoints(vw * POINTS_PER_UNIT, vh * POINTS_PER_UNIT);
     // The engine's units (1/360 inch, y down) to the PDF's points (y up), from the page's top.
@@ -526,4 +575,46 @@ function largestImages(page: DrawPage): Map<string, [number, number]> {
   };
   walk(page.item);
   return found;
+}
+
+/** An SVG image's path in PDF operators, with QPdf::generatePath's close: "h" where a subpath ends where it began
+ *  (QPainterPath's closeSubpath is a line back to the start), and at a polygon's close. */
+function svgPathOps(elements: SvgPathElement[]): string {
+  const ops: string[] = [];
+  const p = (x: number, y: number) => `${factor(x)} ${factor(y)}`;
+  let open = false;
+  let sx = 0;
+  let sy = 0;
+  let lx = 0;
+  let ly = 0;
+  const closeIfBack = () => {
+    if (open && lx === sx && ly === sy) ops.push('h');
+    open = false;
+  };
+  for (let i = 0; i < elements.length; i += 1) {
+    const [type, x, y] = elements[i];
+    if (type === MOVE) {
+      closeIfBack();
+      ops.push(`${p(x, y)} m`);
+      sx = lx = x;
+      sy = ly = y;
+      open = true;
+    } else if (type === LINE) {
+      ops.push(`${p(x, y)} l`);
+      lx = x;
+      ly = y;
+    } else if (type === CURVE) {
+      const [, x2, y2] = elements[i + 1];
+      const [, x3, y3] = elements[i + 2];
+      ops.push(`${p(x, y)} ${p(x2, y2)} ${p(x3, y3)} c`);
+      lx = x3;
+      ly = y3;
+      i += 2;
+    } else if (open) {
+      ops.push('h');
+      open = false;
+    }
+  }
+  closeIfBack();
+  return ops.join(' ');
 }

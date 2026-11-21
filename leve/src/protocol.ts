@@ -449,8 +449,9 @@ export interface MetersEvent {
   levels: Record<string, [left: number, right: number]>;
 }
 
-/** Sent by the worker while it writes a PDF with an SVG image (item L4r): a worker has no SVG decoder, so the page
- *  draws the file at `width` × `height` pixels and answers with a RasterizedMessage of the same `raster`. */
+/** Sent by the worker while it writes a PDF with an SVG image that svgImage.ts does not read as paths (item L4r; a
+ *  gradient, text… item L4s): a worker has no SVG decoder, so the page draws the file at `width` × `height` pixels
+ *  and answers with a RasterizedMessage of the same `raster`. */
 export interface RasterizeEvent {
   event: 'rasterize';
   raster: number;

@@ -14,11 +14,13 @@
 //
 // Also imported by the Node tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
 import {
+  boxMatrix,
   capOf,
   cssWeight,
   fontSizeOf,
   imageBytes,
   imageType,
+  multiply,
   qtGlyphPlaces,
   HIDDEN_BY_QT,
   joinOf,
@@ -34,9 +36,12 @@ import {
   type DrawItem,
   type DrawPage,
   type DrawPen,
+  type DrawPixmap,
   type DrawState,
+  type Matrix,
 } from './draw.ts';
 import type { ExportFace } from './pdf.ts';
+import type { SvgImage, SvgPathElement, SvgShape } from './svgImage.ts';
 
 export interface SvgOptions {
   /** 'paths': text as glyph outlines (needs `faceOf`), as the desktop exports it; 'text': text elements. */
@@ -50,6 +55,9 @@ export interface SvgOptions {
   transparent?: boolean;
   /** Output units per inch: 1200 (the desktop's SVG) or 360 (the draw commands' own). */
   unitsPerInch?: number;
+  /** The SVG images' shapes (item L4s, pdf.ts's svgImagesOf), written as paths; an SVG image not here, or null in it,
+   *  is written as an <image> with its file. */
+  svgImages?: Map<string, SvgImage | null>;
 }
 
 const UNIT = 1 / 1000;
@@ -162,6 +170,11 @@ export function svgElements(page: DrawPage, options: SvgOptions): string {
     // or a JPEG's when smaller than its PNG copy, and writes any other as a PNG; here every file stays its own).
     for (const item of d.pixmaps ?? []) {
       if (!item.data || !item.point) continue;
+      const vector = options.svgImages?.get(item.data);
+      if (vector) {
+        out.push(...svgImageElements(vector, item, m as Matrix, cls));
+        continue;
+      }
       const [w, h] = item.pmSize;
       out.push(
         `<image${cls}${transform} x="${n(item.point[0] * UNIT + dx)}" y="${n(item.point[1] * UNIT + dy)}" width="${n(w)}" height="${n(h)}"` +
@@ -182,6 +195,60 @@ export function svgElements(page: DrawPage, options: SvgOptions): string {
 }
 
 const brushOn = (b: DrawBrush) => b.style !== 0;
+
+/** Six significant digits, as Qt writes a number (QString::number). */
+function g6(x: number): string {
+  const r = Number(x.toPrecision(6));
+  return r === 0 ? '0' : String(r);
+}
+
+/** An SVG image as its shapes (item L4s), as QSvgRenderer paints them on the desktop's SvgPaintEngine: a path each,
+ *  the fill and then the stroke, the image's box and the shape's own transform in its matrix (or, when that is only a
+ *  move, added to the coordinates). `m` is the state's matrix in the output's units. */
+function svgImageElements(image: SvgImage, item: DrawPixmap, m: Matrix, cls: string): string[] {
+  const [w, h] = item.pmSize;
+  const box = multiply(m, boxMatrix(image.box, item.point![0] * UNIT, item.point![1] * UNIT, w, h));
+  return image.shapes.map((shape: SvgShape) => {
+    const t = multiply(box, shape.matrix);
+    const moveOnly = Math.abs(t[0] - 1) < 5e-4 && Math.abs(t[3] - 1) < 5e-4 && t[1] === 0 && t[2] === 0;
+    const dx = moveOnly ? t[4] : 0;
+    const dy = moveOnly ? t[5] : 0;
+    const transform = moveOnly ? '' : ` transform="matrix(${t.map(g6).join(',')})"`;
+    const paint = shape.fill ?? shape.stroke!;
+    let style: string;
+    if (shape.fill) {
+      style = `${paint.color === '#000000' ? '' : ` fill="${paint.color}"`}${paint.alpha < 1 ? ` fill-opacity="${n(paint.alpha)}"` : ''}`;
+    } else {
+      const k = shape.stroke!;
+      // The width with two decimals at least, as SvgPaintEngine writes it ("10.00").
+      const width = g6(k.width);
+      style =
+        ` fill="none" stroke="${k.color}"${k.alpha < 1 ? ` stroke-opacity="${n(k.alpha)}"` : ''}` +
+        ` stroke-width="${/\.\d\d/.test(width) ? width : k.width.toFixed(2)}"${k.cap === 'butt' ? '' : ` stroke-linecap="${k.cap}"`}` +
+        (k.join === 'miter' ? ` stroke-linejoin="miter" stroke-miterlimit="${g6(k.miterLimit)}"` : ` stroke-linejoin="${k.join}"`) +
+        (k.dashes.length ? ` stroke-dasharray="${k.dashes.map(g6).join(',')}"` : '') +
+        (k.dashOffset ? ` stroke-dashoffset="${g6(k.dashOffset)}"` : '');
+    }
+    return `<path${cls}${style}${transform}${shape.evenOdd ? ' fill-rule="evenodd"' : ''} d="${svgPathData(shape.elements, dx, dy)}"/>`;
+  });
+}
+
+/** A path's d, as SvgPaintEngine writes a QPainterPath (a closeSubpath is the line back to the start, no Z); a
+ *  polygon's close is Z. */
+function svgPathData(elements: SvgPathElement[], dx: number, dy: number): string {
+  const parts: string[] = [];
+  const pt = (x: number, y: number) => `${g6(x + dx)},${g6(y + dy)}`;
+  for (let i = 0; i < elements.length; i += 1) {
+    const [type, x, y] = elements[i];
+    if (type === MOVE) parts.push(`M${pt(x, y)}`);
+    else if (type === LINE) parts.push(`L${pt(x, y)}`);
+    else if (type === CURVE) {
+      parts.push(`C${pt(x, y)} ${pt(elements[i + 1][1], elements[i + 1][2])} ${pt(elements[i + 2][1], elements[i + 2][2])}`);
+      i += 2;
+    } else parts.push('Z');
+  }
+  return parts.join(' ');
+}
 
 function textElement(state: DrawState, text: string, x: number, y: number, transform: string): string {
   const font = state.font;

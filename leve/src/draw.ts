@@ -195,6 +195,28 @@ function fontOf(font: DrawFont): string {
 
 // --- Images (item L4g)
 
+/** a, b, c, d, e, f: x' = a·x + c·y + e, y' = b·x + d·y + f (SVG's and QTransform's order). For an SVG image's shapes
+ *  in the PDF and the SVG (item L4s, svgImage.ts). */
+export type Matrix = [number, number, number, number, number, number];
+/** m after n: n first, then m. */
+export function multiply(m: Matrix, n: Matrix): Matrix {
+  return [
+    m[0] * n[0] + m[2] * n[1],
+    m[1] * n[0] + m[3] * n[1],
+    m[0] * n[2] + m[2] * n[3],
+    m[1] * n[2] + m[3] * n[3],
+    m[0] * n[4] + m[2] * n[5] + m[4],
+    m[1] * n[4] + m[3] * n[5] + m[5],
+  ];
+}
+/** From an SVG image's viewBox to a box of w × h from (x, y), stretched: QSvgTinyDocument::draw with the engine's
+ *  preserveAspectRatio="none" (leveimages.cpp). */
+export function boxMatrix([bx, by, bw, bh]: [number, number, number, number], x: number, y: number, w: number, h: number): Matrix {
+  const sx = w / bw;
+  const sy = h / bh;
+  return [sx, 0, 0, sy, x - bx * sx, y - by * sy];
+}
+
 /** An image's file, from its base64 in the draw commands. */
 export function imageBytes(data: string): Uint8Array {
   const text = atob(data);
@@ -262,7 +284,8 @@ async function decodeImage(bytes: Uint8Array): Promise<Decoded | null> {
 }
 
 /** An SVG image drawn at `width` × `height` pixels, 8-bit RGBA not premultiplied (item L4r): what the engine worker
- *  asks of the page for a PDF (RasterizeEvent). Null where the file does not decode. */
+ *  asks of the page for a PDF (RasterizeEvent), for an SVG that svgImage.ts does not read as paths (item L4s). Null
+ *  where the file does not decode. */
 export async function svgPixels(bytes: Uint8Array, width: number, height: number): Promise<Uint8ClampedArray | null> {
   const image = await decodeImage(bytes);
   if (!image || typeof OffscreenCanvas === 'undefined') return null;

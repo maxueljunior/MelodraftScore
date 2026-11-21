@@ -1,0 +1,792 @@
+// An SVG image's own drawing as paths (item L4s of docs/LEVE.md), for File > Export as PDF and SVG. The desktop
+// draws an SVG image there with QSvgRenderer on the PDF's and the SVG's painter, which write the image's shapes as
+// paths; the screen and the PNG draw it with the browser (draw.ts), as pixels are pixels.
+//
+// This reads the file the engine gives (leveimages.cpp: the root already with the viewBox Qt maps to the image's box)
+// as QSvgHandler does, for what SVG Tiny draws with shapes: <g>, <use>, <rect>, <circle>, <ellipse>, <line>,
+// <polyline>, <polygon> and <path>, with their transforms, colours, opacities and strokes, inherited down the tree.
+// Each shape becomes Qt's paths, in Qt's order (QT_SVG_DRAW_SHAPE: the fill without a pen, then the stroke without a
+// brush). A file with something else to draw (a gradient or pattern, text, an image, a CSS style sheet, a clip path,
+// a mask, a marker, a filter…) is not read: the export keeps the pixels (PDF) or the file (SVG) of item L4r.
+//
+// Downloaded only when a page with an SVG image is exported (a dynamic import in pdf.ts). Also imported by the Node
+// tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
+
+import { multiply, type Matrix } from './draw.ts';
+
+/** [type, x, y], as the engine's paths (draw.ts): 0 move, 1 line, 2 curve (followed by two more points); and 3, a
+ *  polygon's close (Z), which a QPainterPath has not: its closeSubpath is a line back to the start. */
+export type SvgPathElement = [number, number, number];
+export const SVG_CLOSE = 3;
+
+export interface SvgPaint {
+  /** #rrggbb */
+  color: string;
+  /** 0 to 1: the colour's own, times fill-opacity or stroke-opacity, times each opacity around it (Qt's painter
+   *  opacity, per shape). */
+  alpha: number;
+}
+export interface SvgStroke extends SvgPaint {
+  width: number;
+  cap: 'butt' | 'round' | 'square';
+  join: 'miter' | 'round' | 'bevel';
+  miterLimit: number;
+  /** In user units, an even count; [] for a solid line. */
+  dashes: number[];
+  dashOffset: number;
+}
+/** One shape painted once: filled (`fill`) or stroked (`stroke`). */
+export interface SvgShape {
+  elements: SvgPathElement[];
+  /** The shape's user space to the viewBox's. */
+  matrix: Matrix;
+  /** QPainterPath's fill rule: odd-even for a rect, circle or ellipse (drawRect, drawEllipse), else fill-rule's. */
+  evenOdd: boolean;
+  fill?: SvgPaint;
+  stroke?: SvgStroke;
+}
+export interface SvgImage {
+  /** The root's viewBox: x, y, width, height. */
+  box: [number, number, number, number];
+  shapes: SvgShape[];
+}
+
+class Unsupported extends Error {}
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
+
+/** The file's shapes, or null when it is not an SVG this reads (see the top of the file). */
+export function readSvgImage(text: string): SvgImage | null {
+  try {
+    const root = parseXml(text);
+    if (!root || root.name !== 'svg') return null;
+    const box = numbers(root.attrs.viewBox ?? '');
+    if (box.length !== 4 || !(box[2] > 0) || !(box[3] > 0)) return null;
+    const ids = new Map<string, XmlNode>();
+    const index = (node: XmlNode): void => {
+      if (node.attrs.id && !ids.has(node.attrs.id)) ids.set(node.attrs.id, node);
+      node.children.forEach(index);
+    };
+    index(root);
+    const shapes: SvgShape[] = [];
+    drawChildren(root, styleOf(root, ROOT_STYLE), IDENTITY, { ids, shapes, depth: 0 });
+    return { box: box as [number, number, number, number], shapes };
+  } catch {
+    return null;
+  }
+}
+
+// --- XML: elements and attributes, enough for an SVG file (no DTD: an entity it would define is not known)
+
+interface XmlNode {
+  /** The local name, for an element in SVG's namespace (or none); other elements are not kept. */
+  name: string;
+  attrs: Record<string, string>;
+  children: XmlNode[];
+}
+
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+function decode(value: string): string {
+  return value.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[A-Za-z][\w.-]*);/g, (_, name: string) => {
+    if (name[0] === '#') return String.fromCodePoint(name[1] === 'x' ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10));
+    const known = ENTITIES[name];
+    if (known === undefined) throw new Unsupported(`entity ${name}`);
+    return known;
+  });
+}
+
+function parseXml(text: string): XmlNode | null {
+  let at = 0;
+  let root: XmlNode | null = null;
+  // Each open element: its node (null for one outside SVG's namespace) and its prefixes.
+  const stack: { name: string; node: XmlNode | null; prefixes: Map<string, string> }[] = [];
+  const end = (s: string, from: number): number => {
+    const i = text.indexOf(s, from);
+    if (i < 0) throw new Unsupported('unclosed markup');
+    return i + s.length;
+  };
+  while (at < text.length) {
+    const lt = text.indexOf('<', at);
+    if (lt < 0) break;
+    at = lt;
+    if (text.startsWith('<!--', at)) at = end('-->', at + 4);
+    else if (text.startsWith('<![CDATA[', at)) at = end(']]>', at);
+    else if (text.startsWith('<?', at)) at = end('?>', at);
+    else if (text.startsWith('<!', at)) {
+      // <!DOCTYPE …>, with an internal subset in brackets.
+      const bracket = text.indexOf('[', at);
+      const close = text.indexOf('>', at);
+      at = bracket >= 0 && bracket < close ? end('>', end(']', bracket)) : end('>', at);
+    } else if (text[at + 1] === '/') {
+      const close = end('>', at);
+      const name = text.slice(at + 2, close - 1).trim();
+      const open = stack.pop();
+      if (!open || open.name !== name) throw new Unsupported('mismatched tag');
+      at = close;
+    } else {
+      at += 1;
+      const nameStart = at;
+      while (at < text.length && !/[\s/>]/.test(text[at])) at += 1;
+      const qname = text.slice(nameStart, at);
+      const raw: [string, string][] = [];
+      let selfClosing = false;
+      for (;;) {
+        while (at < text.length && /\s/.test(text[at])) at += 1;
+        if (at >= text.length) throw new Unsupported('unclosed tag');
+        if (text[at] === '>') {
+          at += 1;
+          break;
+        }
+        if (text.startsWith('/>', at)) {
+          at += 2;
+          selfClosing = true;
+          break;
+        }
+        const attrStart = at;
+        while (at < text.length && !/[\s=/>]/.test(text[at])) at += 1;
+        const attr = text.slice(attrStart, at);
+        while (/\s/.test(text[at] ?? '')) at += 1;
+        if (text[at] !== '=') throw new Unsupported('attribute without a value');
+        at += 1;
+        while (/\s/.test(text[at] ?? '')) at += 1;
+        const quote = text[at];
+        if (quote !== '"' && quote !== "'") throw new Unsupported('unquoted attribute');
+        const close = text.indexOf(quote, at + 1);
+        if (close < 0) throw new Unsupported('unclosed attribute');
+        raw.push([attr, decode(text.slice(at + 1, close))]);
+        at = close + 1;
+      }
+      const parent = stack[stack.length - 1];
+      const prefixes = new Map(parent?.prefixes ?? [['', ''], ['xml', 'xml']]);
+      for (const [attr, value] of raw) {
+        if (attr === 'xmlns') prefixes.set('', value);
+        else if (attr.startsWith('xmlns:')) prefixes.set(attr.slice(6), value);
+      }
+      const colon = qname.indexOf(':');
+      const space = prefixes.get(colon < 0 ? '' : qname.slice(0, colon));
+      const inSvg = (space === SVG_NS || space === '') && (!parent || parent.node !== null);
+      let node: XmlNode | null = null;
+      if (inSvg) {
+        const attrs: Record<string, string> = {};
+        for (const [attr, value] of raw) {
+          if (attr === 'xmlns' || attr.startsWith('xmlns:')) continue;
+          const c = attr.indexOf(':');
+          // href in XLink's namespace or none; other prefixed attributes (inkscape:…, sodipodi:…) are not SVG's.
+          if (c < 0) attrs[attr] = value;
+          else if (attr.slice(c + 1) === 'href') attrs.href ??= value;
+          else if (attr.startsWith('xml:')) attrs[attr] = value;
+        }
+        node = { name: colon < 0 ? qname : qname.slice(colon + 1), attrs, children: [] };
+        if (parent) parent.node!.children.push(node);
+        else if (!root) root = node;
+      }
+      if (!selfClosing) stack.push({ name: qname, node, prefixes });
+      else if (!parent && !root) return null;
+    }
+  }
+  return root;
+}
+
+// --- Style: SVG's properties, inherited as QSvgHandler applies them
+
+/** A paint: a colour, none (null) or the current colour. */
+type Paint = { r: number; g: number; b: number; a: number } | null | 'currentColor';
+interface Style {
+  fill: Paint;
+  fillOpacity: number;
+  evenOdd: boolean;
+  stroke: Paint;
+  strokeOpacity: number;
+  strokeWidth: number;
+  cap: SvgStroke['cap'];
+  join: SvgStroke['join'];
+  miterLimit: number;
+  dashes: number[];
+  dashOffset: number;
+  color: { r: number; g: number; b: number; a: number };
+  /** The opacities around, multiplied (Qt's painter opacity). */
+  opacity: number;
+  visible: boolean;
+}
+/** QSvgTinyDocument's start: a black brush, no pen, and QSvgStrokeStyle's pen when one is set. */
+const ROOT_STYLE: Style = {
+  fill: { r: 0, g: 0, b: 0, a: 1 },
+  fillOpacity: 1,
+  evenOdd: false,
+  stroke: null,
+  strokeOpacity: 1,
+  strokeWidth: 1,
+  cap: 'butt',
+  join: 'miter',
+  miterLimit: 4,
+  dashes: [],
+  dashOffset: 0,
+  color: { r: 0, g: 0, b: 0, a: 1 },
+  opacity: 1,
+  visible: true,
+};
+
+/** Properties that draw what this does not: the whole file is left to the pixels. */
+const UNSUPPORTED_PROPERTIES = ['clip-path', 'mask', 'filter', 'marker', 'marker-start', 'marker-mid', 'marker-end', 'vector-effect'];
+
+/** The element's properties: its attributes, then its style attribute's declarations over them. */
+function propertiesOf(node: XmlNode): Map<string, string> {
+  const props = new Map<string, string>();
+  for (const [name, value] of Object.entries(node.attrs)) props.set(name, value.trim());
+  for (const declaration of (node.attrs.style ?? '').split(';')) {
+    const colon = declaration.indexOf(':');
+    if (colon < 0) continue;
+    props.set(declaration.slice(0, colon).trim().toLowerCase(), declaration.slice(colon + 1).replace(/!important/i, '').trim());
+  }
+  return props;
+}
+
+function styleOf(node: XmlNode, parent: Style): Style {
+  const props = propertiesOf(node);
+  const s: Style = { ...parent };
+  for (const name of UNSUPPORTED_PROPERTIES) {
+    const value = props.get(name);
+    if (value && value !== 'none') throw new Unsupported(name);
+  }
+  const get = (name: string): string | undefined => {
+    const value = props.get(name);
+    return value === undefined || value === '' || value === 'inherit' ? undefined : value;
+  };
+  let v: string | undefined;
+  if ((v = get('color')) !== undefined) {
+    const c = colorOf(v, parent.color);
+    if (c && c !== 'currentColor') s.color = c;
+  }
+  if ((v = get('fill')) !== undefined) {
+    const p = paintOf(v);
+    if (p !== undefined) s.fill = p;
+  }
+  if ((v = get('stroke')) !== undefined) {
+    const p = paintOf(v);
+    if (p !== undefined) s.stroke = p;
+  }
+  if ((v = get('fill-opacity')) !== undefined) s.fillOpacity = opacityOf(v, s.fillOpacity);
+  if ((v = get('stroke-opacity')) !== undefined) s.strokeOpacity = opacityOf(v, s.strokeOpacity);
+  if ((v = get('opacity')) !== undefined) s.opacity = parent.opacity * opacityOf(v, 1);
+  if ((v = get('fill-rule')) !== undefined) s.evenOdd = v === 'evenodd';
+  if ((v = get('stroke-width')) !== undefined) {
+    const w = lengthOf(v);
+    if (w !== null && w >= 0) s.strokeWidth = w;
+  }
+  if ((v = get('stroke-linecap')) !== undefined && (v === 'butt' || v === 'round' || v === 'square')) s.cap = v;
+  if ((v = get('stroke-linejoin')) !== undefined && (v === 'miter' || v === 'round' || v === 'bevel')) s.join = v;
+  if ((v = get('stroke-miterlimit')) !== undefined) {
+    const m = Number(v);
+    if (m >= 1) s.miterLimit = m;
+  }
+  if ((v = get('stroke-dasharray')) !== undefined) {
+    if (v === 'none') s.dashes = [];
+    else {
+      const list = v.split(/[\s,]+/).filter(Boolean).map(lengthOf);
+      if (list.every((d) => d !== null && d >= 0)) {
+        const dashes = list as number[];
+        s.dashes = dashes.reduce((a, b) => a + b, 0) > 0 ? (dashes.length % 2 ? [...dashes, ...dashes] : dashes) : [];
+      }
+    }
+  }
+  if ((v = get('stroke-dashoffset')) !== undefined) s.dashOffset = lengthOf(v) ?? s.dashOffset;
+  if ((v = get('visibility')) !== undefined) s.visible = v !== 'hidden' && v !== 'collapse';
+  return s;
+}
+
+function opacityOf(value: string, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : fallback;
+}
+
+/** A fill or stroke: undefined where Qt does not read it (the inherited one stays). */
+function paintOf(value: string): Paint | undefined {
+  if (value === 'none') return null;
+  if (value.startsWith('url(')) throw new Unsupported('paint server');
+  const c = colorOf(value, null);
+  return c ?? undefined;
+}
+
+/** QColor's names: SVG's 147 keywords. */
+const NAMED =
+  'aliceblue:f0f8ff,antiquewhite:faebd7,aqua:00ffff,aquamarine:7fffd4,azure:f0ffff,beige:f5f5dc,bisque:ffe4c4,black:000000,' +
+  'blanchedalmond:ffebcd,blue:0000ff,blueviolet:8a2be2,brown:a52a2a,burlywood:deb887,cadetblue:5f9ea0,chartreuse:7fff00,' +
+  'chocolate:d2691e,coral:ff7f50,cornflowerblue:6495ed,cornsilk:fff8dc,crimson:dc143c,cyan:00ffff,darkblue:00008b,' +
+  'darkcyan:008b8b,darkgoldenrod:b8860b,darkgray:a9a9a9,darkgreen:006400,darkgrey:a9a9a9,darkkhaki:bdb76b,' +
+  'darkmagenta:8b008b,darkolivegreen:556b2f,darkorange:ff8c00,darkorchid:9932cc,darkred:8b0000,darksalmon:e9967a,' +
+  'darkseagreen:8fbc8f,darkslateblue:483d8b,darkslategray:2f4f4f,darkslategrey:2f4f4f,darkturquoise:00ced1,' +
+  'darkviolet:9400d3,deeppink:ff1493,deepskyblue:00bfff,dimgray:696969,dimgrey:696969,dodgerblue:1e90ff,' +
+  'firebrick:b22222,floralwhite:fffaf0,forestgreen:228b22,fuchsia:ff00ff,gainsboro:dcdcdc,ghostwhite:f8f8ff,gold:ffd700,' +
+  'goldenrod:daa520,gray:808080,grey:808080,green:008000,greenyellow:adff2f,honeydew:f0fff0,hotpink:ff69b4,' +
+  'indianred:cd5c5c,indigo:4b0082,ivory:fffff0,khaki:f0e68c,lavender:e6e6fa,lavenderblush:fff0f5,lawngreen:7cfc00,' +
+  'lemonchiffon:fffacd,lightblue:add8e6,lightcoral:f08080,lightcyan:e0ffff,lightgoldenrodyellow:fafad2,lightgray:d3d3d3,' +
+  'lightgreen:90ee90,lightgrey:d3d3d3,lightpink:ffb6c1,lightsalmon:ffa07a,lightseagreen:20b2aa,lightskyblue:87cefa,' +
+  'lightslategray:778899,lightslategrey:778899,lightsteelblue:b0c4de,lightyellow:ffffe0,lime:00ff00,limegreen:32cd32,' +
+  'linen:faf0e6,magenta:ff00ff,maroon:800000,mediumaquamarine:66cdaa,mediumblue:0000cd,mediumorchid:ba55d3,' +
+  'mediumpurple:9370db,mediumseagreen:3cb371,mediumslateblue:7b68ee,mediumspringgreen:00fa9a,mediumturquoise:48d1cc,' +
+  'mediumvioletred:c71585,midnightblue:191970,mintcream:f5fffa,mistyrose:ffe4e1,moccasin:ffe4b5,navajowhite:ffdead,' +
+  'navy:000080,oldlace:fdf5e6,olive:808000,olivedrab:6b8e23,orange:ffa500,orangered:ff4500,orchid:da70d6,' +
+  'palegoldenrod:eee8aa,palegreen:98fb98,paleturquoise:afeeee,palevioletred:db7093,papayawhip:ffefd5,peachpuff:ffdab9,' +
+  'peru:cd853f,pink:ffc0cb,plum:dda0dd,powderblue:b0e0e6,purple:800080,red:ff0000,rosybrown:bc8f8f,royalblue:4169e1,' +
+  'saddlebrown:8b4513,salmon:fa8072,sandybrown:f4a460,seagreen:2e8b57,seashell:fff5ee,sienna:a0522d,silver:c0c0c0,' +
+  'skyblue:87ceeb,slateblue:6a5acd,slategray:708090,slategrey:708090,snow:fffafa,springgreen:00ff7f,steelblue:4682b4,' +
+  'tan:d2b48c,teal:008080,thistle:d8bfd8,tomato:ff6347,turquoise:40e0d0,violet:ee82ee,wheat:f5deb3,white:ffffff,' +
+  'whitesmoke:f5f5f5,yellow:ffff00,yellowgreen:9acd32';
+let named: Map<string, string> | null = null;
+
+/** QSvgHandler's resolveColor: #rgb, #rrggbb, rgb() (numbers or percentages), currentColor, a name, transparent. */
+export function colorOf(value: string, current: Style['color'] | null): Style['color'] | 'currentColor' | null {
+  const v = value.trim();
+  const hex = (h: string) => ({ r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16), a: 1 });
+  if (/^#[0-9a-fA-F]{6}$/.test(v)) return hex(v.slice(1));
+  if (/^#[0-9a-fA-F]{3}$/.test(v)) return hex(v.slice(1).replace(/./g, (c) => c + c));
+  const rgb = /^rgba?\(([^)]*)\)$/i.exec(v);
+  if (rgb) {
+    const parts = rgb[1].split(/[\s,]+/).filter(Boolean);
+    if (parts.length < 3) return null;
+    const channel = (p: string) => {
+      const n = parseFloat(p);
+      return Math.min(255, Math.max(0, Math.round(p.endsWith('%') ? n * 2.55 : n)));
+    };
+    const a = parts.length > 3 ? Math.min(1, Math.max(0, parts[3].endsWith('%') ? parseFloat(parts[3]) / 100 : parseFloat(parts[3]))) : 1;
+    return { r: channel(parts[0]), g: channel(parts[1]), b: channel(parts[2]), a: Number.isFinite(a) ? a : 1 };
+  }
+  const lower = v.toLowerCase();
+  if (lower === 'currentcolor') return current ?? 'currentColor';
+  if (lower === 'transparent') return { r: 0, g: 0, b: 0, a: 0 };
+  named ??= new Map(NAMED.split(',').map((pair) => pair.split(':') as [string, string]));
+  const found = named.get(lower);
+  return found ? hex(found) : null;
+}
+
+const NUMBER = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g;
+function numbers(value: string): number[] {
+  return (value.match(NUMBER) ?? []).map(Number);
+}
+
+/** QSvgHandler's parseLength and convertToPixels, at its 90 dpi; null for what this does not read (a percentage, em). */
+function lengthOf(value: string): number | null {
+  const m = /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*([a-z%]*)\s*$/i.exec(value);
+  if (!m) return null;
+  const n = Number(m[1]);
+  switch (m[2].toLowerCase()) {
+    case '':
+    case 'px':
+    case 'pc':
+      return n;
+    case 'pt':
+      return n * 1.25;
+    case 'mm':
+      return n * 3.543307;
+    case 'cm':
+      return n * 35.43307;
+    case 'in':
+      return n * 90;
+    default:
+      throw new Unsupported(`length ${value}`);
+  }
+}
+const length = (node: XmlNode, name: string): number => (node.attrs[name] === undefined ? 0 : lengthOf(node.attrs[name]) ?? 0);
+
+/** QSvgHandler's parseTransformationMatrix: the list, the first one outermost. */
+function transformOf(value: string | undefined): Matrix {
+  let m: Matrix = IDENTITY;
+  if (!value) return m;
+  const re = /(matrix|translate|scale|rotate|skewX|skewY)\s*\(([^)]*)\)/g;
+  let found: RegExpExecArray | null;
+  while ((found = re.exec(value))) {
+    const a = numbers(found[2]);
+    let t: Matrix | null = null;
+    const rad = ((a[0] ?? 0) * Math.PI) / 180;
+    if (found[1] === 'matrix' && a.length === 6) t = a as Matrix;
+    else if (found[1] === 'translate' && a.length >= 1) t = [1, 0, 0, 1, a[0], a[1] ?? 0];
+    else if (found[1] === 'scale' && a.length >= 1) t = [a[0], 0, 0, a[1] ?? a[0], 0, 0];
+    else if (found[1] === 'rotate' && a.length >= 1) {
+      t = [Math.cos(rad), Math.sin(rad), -Math.sin(rad), Math.cos(rad), 0, 0];
+      if (a.length === 3) t = multiply(multiply([1, 0, 0, 1, a[1], a[2]], t), [1, 0, 0, 1, -a[1], -a[2]]);
+    } else if (found[1] === 'skewX' && a.length === 1) t = [1, 0, Math.tan(rad), 1, 0, 0];
+    else if (found[1] === 'skewY' && a.length === 1) t = [1, Math.tan(rad), 0, 1, 0, 0];
+    if (!t) return IDENTITY;
+    m = multiply(m, t);
+  }
+  return m;
+}
+
+// --- The tree, drawn as QSvgTinyDocument draws its nodes
+
+interface Drawing {
+  ids: Map<string, XmlNode>;
+  shapes: SvgShape[];
+  depth: number;
+}
+
+/** Elements that only matter where something refers to them (a gradient's stops, a definition), or not at all. */
+const SILENT = new Set(['defs', 'title', 'desc', 'metadata', 'linearGradient', 'radialGradient', 'stop', 'animate', 'animateColor', 'animateMotion', 'animateTransform', 'set', 'font', 'font-face', 'missing-glyph', 'glyph', 'audio', 'video', 'handler', 'prefetch', 'discard']);
+
+function drawChildren(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing): void {
+  for (const child of node.children) drawNode(child, style, matrix, drawing);
+}
+
+function drawNode(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, drawing: Drawing): void {
+  if (SILENT.has(node.name)) return;
+  const props = propertiesOf(node);
+  if (props.get('display') === 'none') return;
+  const style = styleOf(node, parentStyle);
+  const matrix = multiply(parentMatrix, transformOf(node.attrs.transform));
+  const a = node.attrs;
+  switch (node.name) {
+    case 'g':
+      drawChildren(node, style, matrix, drawing);
+      return;
+    case 'use': {
+      const id = (a.href ?? '').startsWith('#') ? a.href.slice(1) : null;
+      const target = id ? drawing.ids.get(id) : undefined;
+      if (!target || drawing.depth > 32) return;
+      if (target.name === 'symbol' || target.name === 'svg') throw new Unsupported('use of a viewport');
+      const moved = multiply(matrix, [1, 0, 0, 1, length(node, 'x'), length(node, 'y')]);
+      drawNode(target, style, moved, { ...drawing, depth: drawing.depth + 1 });
+      return;
+    }
+    case 'rect': {
+      const x = length(node, 'x');
+      const y = length(node, 'y');
+      const w = length(node, 'width');
+      const h = length(node, 'height');
+      if (!(w > 0) || !(h > 0)) return;
+      let rx = a.rx === undefined ? 0 : length(node, 'rx');
+      let ry = a.ry === undefined ? 0 : length(node, 'ry');
+      if (rx && !ry) ry = rx;
+      else if (ry && !rx) rx = ry;
+      rx = Math.min(Math.abs(rx), w / 2);
+      ry = Math.min(Math.abs(ry), h / 2);
+      shape(rx > 0 && ry > 0 ? roundedRect(x, y, w, h, rx, ry) : rectPath(x, y, w, h), true, style, matrix, drawing);
+      return;
+    }
+    case 'circle': {
+      const r = length(node, 'r');
+      if (r > 0) shape(ellipsePath(length(node, 'cx'), length(node, 'cy'), r, r), true, style, matrix, drawing);
+      return;
+    }
+    case 'ellipse': {
+      const rx = length(node, 'rx');
+      const ry = length(node, 'ry');
+      if (rx > 0 && ry > 0) shape(ellipsePath(length(node, 'cx'), length(node, 'cy'), rx, ry), true, style, matrix, drawing);
+      return;
+    }
+    case 'line': {
+      // QSvgLine: only a stroke.
+      const els: SvgPathElement[] = [[0, length(node, 'x1'), length(node, 'y1')], [1, length(node, 'x2'), length(node, 'y2')]];
+      shape(els, false, { ...style, fill: null }, matrix, drawing);
+      return;
+    }
+    case 'polyline':
+    case 'polygon': {
+      const p = numbers(a.points ?? '');
+      if (p.length < 4) return;
+      const open: SvgPathElement[] = [];
+      for (let i = 0; i + 1 < p.length; i += 2) open.push([i === 0 ? 0 : 1, p[i], p[i + 1]]);
+      const closed: SvgPathElement[] = [...open, [SVG_CLOSE, p[0], p[1]]];
+      if (node.name === 'polygon') shape(closed, style.evenOdd, style, matrix, drawing);
+      else {
+        // QSvgPolyline: the polygon filled, then the line stroked, not closed.
+        shape(closed, style.evenOdd, { ...style, stroke: null }, matrix, drawing);
+        shape(open, style.evenOdd, { ...style, fill: null }, matrix, drawing);
+      }
+      return;
+    }
+    case 'path':
+      shape(pathData(a.d ?? ''), style.evenOdd, style, matrix, drawing);
+      return;
+    default:
+      // text, image, style, switch, a, symbol, svg, pattern, clipPath, mask, marker, filter, foreignObject…
+      if (node.name === 'symbol' || node.name === 'pattern' || node.name === 'clipPath' || node.name === 'mask' || node.name === 'marker' || node.name === 'filter') {
+        // Not drawn where they are; what refers to them is not read.
+        return;
+      }
+      throw new Unsupported(`<${node.name}>`);
+  }
+}
+
+/** QT_SVG_DRAW_SHAPE: the fill with no pen, then, with a pen of some width, the stroke with no brush. */
+function shape(elements: SvgPathElement[], evenOdd: boolean, style: Style, matrix: Matrix, drawing: Drawing): void {
+  if (!style.visible || elements.length < 2) return;
+  const paint = (p: Paint, opacity: number): SvgPaint | null => {
+    const c = p === 'currentColor' ? style.color : p;
+    if (!c) return null;
+    const alpha = c.a * opacity * style.opacity;
+    if (alpha <= 0) return null;
+    const h = (n: number) => n.toString(16).padStart(2, '0');
+    return { color: `#${h(c.r)}${h(c.g)}${h(c.b)}`, alpha };
+  };
+  const fill = paint(style.fill, style.fillOpacity);
+  if (fill) drawing.shapes.push({ elements, matrix, evenOdd, fill });
+  const stroke = paint(style.stroke, style.strokeOpacity);
+  if (stroke && style.strokeWidth > 0) {
+    drawing.shapes.push({
+      elements,
+      matrix,
+      evenOdd,
+      stroke: { ...stroke, width: style.strokeWidth, cap: style.cap, join: style.join, miterLimit: style.miterLimit, dashes: style.dashes, dashOffset: style.dashOffset },
+    });
+  }
+}
+
+// --- Paths, as QPainterPath builds them
+
+/** QPainterPath::addRect: the four corners and back to the first. */
+function rectPath(x: number, y: number, w: number, h: number): SvgPathElement[] {
+  return [[0, x, y], [1, x + w, y], [1, x + w, y + h], [1, x, y + h], [1, x, y]];
+}
+
+/** QPainterPath's quarter of an ellipse: one curve (qt_curves_for_arc with Qt's constant). */
+const KAPPA = 0.5522847498;
+
+/** QPainterPath::addEllipse: from the right, down first (y down), in four curves. */
+function ellipsePath(cx: number, cy: number, rx: number, ry: number): SvgPathElement[] {
+  const kx = rx * KAPPA;
+  const ky = ry * KAPPA;
+  return [
+    [0, cx + rx, cy],
+    [2, cx + rx, cy + ky], [2, cx + kx, cy + ry], [2, cx, cy + ry],
+    [2, cx - kx, cy + ry], [2, cx - rx, cy + ky], [2, cx - rx, cy],
+    [2, cx - rx, cy - ky], [2, cx - kx, cy - ry], [2, cx, cy - ry],
+    [2, cx + kx, cy - ry], [2, cx + rx, cy - ky], [2, cx + rx, cy],
+  ];
+}
+
+/** QPainterPath::addRoundedRect: from the top left corner's left end, clockwise, each corner a quarter ellipse. */
+function roundedRect(x: number, y: number, w: number, h: number, rx: number, ry: number): SvgPathElement[] {
+  const kx = rx * KAPPA;
+  const ky = ry * KAPPA;
+  const r = x + w;
+  const b = y + h;
+  return [
+    [0, x, y + ry],
+    [2, x, y + ry - ky], [2, x + rx - kx, y], [2, x + rx, y],
+    [1, r - rx, y],
+    [2, r - rx + kx, y], [2, r, y + ry - ky], [2, r, y + ry],
+    [1, r, b - ry],
+    [2, r, b - ry + ky], [2, r - rx + kx, b], [2, r - rx, b],
+    [1, x + rx, b],
+    [2, x + rx - kx, b], [2, x, b - ry + ky], [2, x, b - ry],
+    [1, x, y + ry],
+  ];
+}
+
+/** QSvgHandler's parsePathDataFast: the path's commands as a QPainterPath; at an error, what came before it. */
+function pathData(d: string): SvgPathElement[] {
+  const out: SvgPathElement[] = [];
+  const tokens = d.match(/[MmLlHhVvCcSsQqTtAaZz]|[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g) ?? [];
+  let i = 0;
+  let x = 0;
+  let y = 0;
+  let x0 = 0;
+  let y0 = 0;
+  // The last curve's second control point, for S and T (Qt's ctrlPt), and the last command.
+  let cx = 0;
+  let cy = 0;
+  let last = '';
+  // QPainterPath: a line or curve after a close starts a new subpath where the close went.
+  let needMove = true;
+  const moveTo = (px: number, py: number) => {
+    if (out.length && out[out.length - 1][0] === 0) out.pop();
+    out.push([0, px, py]);
+    x0 = px;
+    y0 = py;
+    needMove = false;
+  };
+  const ensure = () => {
+    if (needMove) moveTo(x, y);
+  };
+  const lineTo = (px: number, py: number) => {
+    ensure();
+    out.push([1, px, py]);
+  };
+  const cubicTo = (ax: number, ay: number, bx: number, by: number, px: number, py: number) => {
+    ensure();
+    out.push([2, ax, ay], [2, bx, by], [2, px, py]);
+  };
+  const isNumber = (t: string | undefined) => t !== undefined && !/^[A-Za-z]$/.test(t);
+  let command = '';
+  while (i < tokens.length) {
+    if (!isNumber(tokens[i])) command = tokens[i++];
+    else if (!command) break;
+    const rel = command === command.toLowerCase();
+    const c = command.toUpperCase();
+    if (c === 'Z') {
+      if (!needMove && (x !== x0 || y !== y0)) out.push([1, x0, y0]);
+      x = x0;
+      y = y0;
+      needMove = true;
+      last = 'Z';
+      // Numbers right after a close are an error.
+      command = '';
+      continue;
+    }
+    const take = (n: number): number[] | null => {
+      if (tokens.length - i < n) return null;
+      const v = tokens.slice(i, i + n);
+      if (!v.every(isNumber)) return null;
+      i += n;
+      return v.map(Number);
+    };
+    let v: number[] | null;
+    if (c === 'A') {
+      // rx ry rotation large-arc sweep x y; the flags may be written without separators ("a1 1 0 00 1 1").
+      v = take(3);
+      if (!v) break;
+      const flags: number[] = [];
+      while (flags.length < 2 && i < tokens.length && isNumber(tokens[i])) {
+        const t = tokens[i];
+        if (/^[01]/.test(t) && !/^[01]\./.test(t) && t.length > 1 && !/[eE]/.test(t)) {
+          flags.push(Number(t[0]));
+          tokens[i] = t.slice(1);
+        } else {
+          flags.push(Number(t));
+          i += 1;
+        }
+      }
+      const end = take(2);
+      if (flags.length < 2 || !end) break;
+      const ex = rel ? x + end[0] : end[0];
+      const ey = rel ? y + end[1] : end[1];
+      ensure();
+      arc(out, v[0], v[1], v[2], flags[0], flags[1], ex, ey, x, y);
+      x = ex;
+      y = ey;
+      cx = x;
+      cy = y;
+      last = 'A';
+      continue;
+    }
+    const counts: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2 };
+    v = take(counts[c] ?? 0);
+    if (!v || counts[c] === undefined) break;
+    const ox = rel ? x : 0;
+    const oy = rel ? y : 0;
+    // After a close, from where it went.
+    if (c !== 'M') ensure();
+    switch (c) {
+      case 'M':
+        x = v[0] + ox;
+        y = v[1] + oy;
+        moveTo(x, y);
+        // Pairs after a move are lines.
+        command = rel ? 'l' : 'L';
+        cx = x;
+        cy = y;
+        last = 'M';
+        continue;
+      case 'L':
+        x = v[0] + ox;
+        y = v[1] + oy;
+        lineTo(x, y);
+        break;
+      case 'H':
+        x = v[0] + ox;
+        lineTo(x, y);
+        break;
+      case 'V':
+        y = v[0] + oy;
+        lineTo(x, y);
+        break;
+      case 'C':
+        cubicTo(v[0] + ox, v[1] + oy, v[2] + ox, v[3] + oy, v[4] + ox, v[5] + oy);
+        cx = v[2] + ox;
+        cy = v[3] + oy;
+        x = v[4] + ox;
+        y = v[5] + oy;
+        last = 'C';
+        continue;
+      case 'S': {
+        const [ax, ay] = last === 'C' || last === 'S' ? [2 * x - cx, 2 * y - cy] : [x, y];
+        cubicTo(ax, ay, v[0] + ox, v[1] + oy, v[2] + ox, v[3] + oy);
+        cx = v[0] + ox;
+        cy = v[1] + oy;
+        x = v[2] + ox;
+        y = v[3] + oy;
+        last = 'S';
+        continue;
+      }
+      case 'Q':
+      case 'T': {
+        const [qx, qy] = c === 'Q' ? [v[0] + ox, v[1] + oy] : last === 'Q' || last === 'T' ? [2 * x - cx, 2 * y - cy] : [x, y];
+        const ex = (c === 'Q' ? v[2] : v[0]) + ox;
+        const ey = (c === 'Q' ? v[3] : v[1]) + oy;
+        // QPainterPath::quadTo, as a cubic.
+        cubicTo(x + (2 / 3) * (qx - x), y + (2 / 3) * (qy - y), ex + (2 / 3) * (qx - ex), ey + (2 / 3) * (qy - ey), ex, ey);
+        cx = qx;
+        cy = qy;
+        x = ex;
+        y = ey;
+        last = c;
+        continue;
+      }
+    }
+    cx = x;
+    cy = y;
+    last = c;
+  }
+  // A path that is only a move draws nothing.
+  while (out.length && out[out.length - 1][0] === 0) out.pop();
+  return out;
+}
+
+/** QSvgHandler's pathArc and pathArcSegment (from XSVG): an arc as curves of at most a quarter turn each. */
+function arc(out: SvgPathElement[], rx: number, ry: number, rotation: number, large: number, sweep: number, x: number, y: number, curx: number, cury: number): void {
+  if (!rx || !ry) return;
+  rx = Math.abs(rx);
+  ry = Math.abs(ry);
+  const sinTh = Math.sin((rotation * Math.PI) / 180);
+  const cosTh = Math.cos((rotation * Math.PI) / 180);
+  const dx = (curx - x) / 2;
+  const dy = (cury - y) / 2;
+  const dx1 = cosTh * dx + sinTh * dy;
+  const dy1 = -sinTh * dx + cosTh * dy;
+  const check = (dx1 * dx1) / (rx * rx) + (dy1 * dy1) / (ry * ry);
+  if (check > 1) {
+    rx *= Math.sqrt(check);
+    ry *= Math.sqrt(check);
+  }
+  const a00 = cosTh / rx;
+  const a01 = sinTh / rx;
+  const a10 = -sinTh / ry;
+  const a11 = cosTh / ry;
+  const x0 = a00 * curx + a01 * cury;
+  const y0 = a10 * curx + a11 * cury;
+  const x1 = a00 * x + a01 * y;
+  const y1 = a10 * x + a11 * y;
+  const d = (x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0);
+  if (!d) return;
+  let sfactor = Math.sqrt(Math.max(0, 1 / d - 0.25));
+  if (sweep === large) sfactor = -sfactor;
+  const xc = 0.5 * (x0 + x1) - sfactor * (y1 - y0);
+  const yc = 0.5 * (y0 + y1) + sfactor * (x1 - x0);
+  const th0 = Math.atan2(y0 - yc, x0 - xc);
+  const th1 = Math.atan2(y1 - yc, x1 - xc);
+  let thArc = th1 - th0;
+  if (thArc < 0 && sweep) thArc += 2 * Math.PI;
+  else if (thArc > 0 && !sweep) thArc -= 2 * Math.PI;
+  const segments = Math.ceil(Math.abs(thArc / (Math.PI * 0.5 + 0.001)));
+  const b00 = cosTh * rx;
+  const b01 = -sinTh * ry;
+  const b10 = sinTh * rx;
+  const b11 = cosTh * ry;
+  for (let i = 0; i < segments; i += 1) {
+    const s0 = th0 + (i * thArc) / segments;
+    const s1 = th0 + ((i + 1) * thArc) / segments;
+    const half = 0.5 * (s1 - s0);
+    const t = ((8 / 3) * Math.sin(half * 0.5) * Math.sin(half * 0.5)) / Math.sin(half);
+    const p1x = xc + Math.cos(s0) - t * Math.sin(s0);
+    const p1y = yc + Math.sin(s0) + t * Math.cos(s0);
+    const p3x = xc + Math.cos(s1);
+    const p3y = yc + Math.sin(s1);
+    const p2x = p3x + t * Math.sin(s1);
+    const p2y = p3y - t * Math.cos(s1);
+    out.push(
+      [2, b00 * p1x + b01 * p1y, b10 * p1x + b11 * p1y],
+      [2, b00 * p2x + b01 * p2y, b10 * p2x + b11 * p2y],
+      [2, b00 * p3x + b01 * p3y, b10 * p3x + b11 * p3y],
+    );
+  }
+}
