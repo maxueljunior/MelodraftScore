@@ -3,6 +3,7 @@
 // does, gives glyph outlines, and cuts fonts down to the glyphs a PDF uses. Positions are in font units, y up.
 //
 // Also imported by the Node tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
+import type { DrawFont, FaceFile } from './draw.ts';
 
 export interface FontInfo {
   upem: number;
@@ -167,4 +168,81 @@ export function fontTable(font: Uint8Array, tag: string): Uint8Array | null {
     if (name === tag) return font.subarray(view.getUint32(record + 8), view.getUint32(record + 8) + view.getUint32(record + 12));
   }
   return null;
+}
+
+/** What Qt's FreeType engine reads from a font file besides the glyphs: to imitate a bold or an italic (item L4x),
+ *  'post' and 'OS/2'; for a textArea's lines (item L4y), the ascent and descent QFontEngine::initializeHeightMetrics
+ *  takes ('hhea', overridden by OS/2's typographic metrics), in font units, and hhea's smallest right side bearing (QFontEngine::minRightBearing). */
+export interface FaceMetrics {
+  underlineThickness: number;
+  fixedPitch: boolean;
+  weightClass: number;
+  ascent?: number;
+  descent?: number;
+  minRightBearing?: number;
+}
+
+/** A font file's FaceMetrics. */
+export function faceMetrics(bytes: Uint8Array): FaceMetrics {
+  const post = fontTable(bytes, 'post');
+  const os2 = fontTable(bytes, 'OS/2');
+  const hhea = fontTable(bytes, 'hhea');
+  const view = (t: Uint8Array) => new DataView(t.buffer, t.byteOffset, t.byteLength);
+  const metrics: FaceMetrics = {
+    underlineThickness: post && post.length >= 16 ? view(post).getInt16(10) : 0,
+    fixedPitch: !!post && post.length >= 16 && view(post).getUint32(12) !== 0,
+    weightClass: os2 && os2.length >= 6 ? view(os2).getUint16(4) : 400,
+  };
+  if (hhea && hhea.length >= 16) {
+    const v = view(hhea);
+    if (v.getInt16(4) !== 0 || v.getInt16(6) !== 0) [metrics.ascent, metrics.descent] = [v.getInt16(4), -v.getInt16(6)];
+    metrics.minRightBearing = v.getInt16(14);
+  }
+  // The typographic ones, as with QFont::PreferTypoLineMetrics: the desktop app's lines measure so in Edwin, FreeSerif,
+  // FreeSans, MuseJazz Text and Liberation Sans (item L4y), none of which sets USE_TYPO_METRICS.
+  if (os2 && os2.length >= 78) {
+    const v = view(os2);
+    if (v.getInt16(68) !== 0 || v.getInt16(70) !== 0) [metrics.ascent, metrics.descent] = [v.getInt16(68), -v.getInt16(70)];
+  }
+  return metrics;
+}
+
+/** A text's font: the file the engine measured it with (leve_font_file's answer), open in HarfBuzz. */
+export interface Face {
+  face: FaceFile;
+  font: HbFont;
+  metrics?: FaceMetrics;
+}
+
+/** The fonts of a score, each file opened once in HarfBuzz: `faceFile` is leve_font_file (bold is Qt's weight 75 or
+ *  more), `fontBytes` a file's bytes. */
+export function faces(
+  faceFile: (family: string, bold: boolean, italic: boolean, type: number) => FaceFile | null,
+  fontBytes: (file: string) => Uint8Array,
+  hb: HarfBuzz,
+): { faceOf(font: DrawFont): Face | null; close(): void } {
+  const files = new Map<string, { font: HbFont; metrics: FaceMetrics }>();
+  const byStyle = new Map<string, Face | null>();
+  return {
+    faceOf(font) {
+      const bold = font.weight >= 75;
+      const key = `${font.family}|${bold}|${Boolean(font.italic)}|${font.type ?? 0}`;
+      let face = byStyle.get(key);
+      if (face === undefined) {
+        const file = faceFile(font.family, bold, Boolean(font.italic), font.type ?? 0);
+        let open = file ? files.get(file.file) : undefined;
+        if (file && !open) {
+          const bytes = fontBytes(file.file);
+          open = { font: hb.open(bytes), metrics: faceMetrics(bytes) };
+          files.set(file.file, open);
+        }
+        face = file && open ? { face: file, font: open.font, metrics: open.metrics } : null;
+        byStyle.set(key, face);
+      }
+      return face;
+    },
+    close() {
+      for (const { font } of files.values()) font.close();
+    },
+  };
 }

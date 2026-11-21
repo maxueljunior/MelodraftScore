@@ -6,7 +6,7 @@ import type { HbFont } from '../../leve/src/hb';
 import type { ExportFace } from '../../leve/src/pdf';
 import { svgImagesOf, writePdf } from '../../leve/src/pdf';
 import { writeSvg } from '../../leve/src/svg';
-import { readSvgImage } from '../../leve/src/svgImage';
+import { readSvgImage, textAreasAsPaths } from '../../leve/src/svgImage';
 
 // tests/fixtures/canvas/svg-image.mscz's first picture, its root as the engine gives it (leveimages.cpp).
 const FIXTURE = `<?xml version="1.0" encoding="UTF-8"?>
@@ -250,13 +250,71 @@ describe('readSvgImage', () => {
     expect(box(big)).toEqual([41, 2007, -2048, 0]);
     expect(big.text!.synthetic!.bold).toBe(205 / 128);
   });
+
+  // Item L4y, against the desktop app's exports of .cache/leve/l4y's scores (tests/fixtures/canvas/svg-textarea.mscz).
+  // At 10 pixels the fake font's letters are 5 wide and a space 177/64; the line 8 up and 2 down, so 11 apart.
+  const area = (attrs: string, body: string) => readSvgImage(svgOf(`<textArea font-family="Edwin" font-size="10" ${attrs}>${body}</textArea>`), fakeFaces);
+  const linesOf = (image: ReturnType<typeof readSvgImage>) =>
+    image!.shapes.filter((s) => s.text).map((s) => [s.text!.glyphs.map((g) => g.text).join(''), s.matrix[4], s.matrix[5]]);
+
+  it('breaks a textArea into lines as QTextLayout: at spaces, a word wider than the line anywhere, 1.1 lines apart', () => {
+    // "aaaa bb" fits in 40 (32.77); "cccccccccc" (50) does not fit anywhere, so its line breaks inside it.
+    expect(linesOf(area('x="5" y="5" width="40" height="90"', 'aaaa bb cccccccccc d'))).toEqual([
+      ['aaaa bb', 5, 13],
+      ['cccccccc', 5, 24],
+      ['cc d', 5, 35],
+    ]);
+    // The spaces at the end of a line are not drawn; xml:space="preserve" keeps them all.
+    expect(linesOf(area('x="5" y="5" width="12" xml:space="preserve"', 'a   b'))).toEqual([
+      ['a', 5, 13],
+      ['b', 5, 24],
+    ]);
+    // Where QUnicodeTools breaks without a space: after ! before a letter, between ) and (; never at a quote.
+    expect(linesOf(area('width="16"', 'ab!cd')).map((l) => l[0])).toEqual(['ab!', 'cd']);
+    expect(linesOf(area('width="16"', '(a)(b)')).map((l) => l[0])).toEqual(['(a)', '(b)']);
+    // A hyphen, a slash or a character of another script has rules of its own: the file stays pixels.
+    for (const text of ['well-known', 'and/or', 'a中']) expect(area('width="40"', text), text).toBeNull();
+  });
+
+  it('starts a paragraph at each tbreak, an empty one a line of a space; aligns each line in the width', () => {
+    expect(linesOf(area('x="5" y="5" width="40"', 'a<tbreak/><tbreak/>b<tspan>c<tbreak/></tspan>'))).toEqual([
+      ['a', 5, 13],
+      ['b', 5, 35],
+      ['c', 10, 35],
+    ]);
+    // text-anchor: the line's natural width (no space at the end) from the middle or the end of the area, in 1/64.
+    expect(linesOf(area('x="5" width="40" text-anchor="middle"', 'aaaa bb ccc')).map((l) => l[1])).toEqual([25 - Math.trunc((32 + 49 / 64) * 32) / 64, 25 - 7.5]);
+    expect(linesOf(area('x="5" width="40" text-anchor="end"', 'aaaa bb ccc')).map((l) => l[1])).toEqual([45 - (32 + 49 / 64), 45 - 15]);
+  });
+
+  it('ends a textArea at the first line that passes its bottom, or overlays its lines when Qt’s clip is empty', () => {
+    // The third line's bottom (22 + 10) passes 30: the lines above it are drawn.
+    expect(linesOf(area('x="5" y="5" width="40" height="30"', 'aaaa bb cccccccccc d')).map((l) => l[0])).toEqual(['aaaa bb', 'cccccccc']);
+    // The first line is wider than the area (a letter is 5): the clip is empty, so every line is drawn, the ones never
+    // placed at the paragraph's start (the desktop app draws "WMW" so, one letter over the other).
+    expect(linesOf(area('x="5" y="5" width="4" height="40"', 'aaa'))).toEqual([
+      ['a', 5, 13],
+      ['a', 5, 13],
+      ['a', 5, 13],
+    ]);
+    // QFont's pixel size is an int: 14.7 is 14, in a text too.
+    expect(readSvgImage(svgOf('<text font-family="Edwin" font-size="14.7">a</text>'), fakeFaces)!.shapes[0].text!.size).toBe(14);
+  });
+
+  it('gives the browser the textAreas as paths, in their places, and leaves the rest of the file', () => {
+    const file = svgOf('<g opacity="0.5"><textArea x="5" y="5" width="40" font-family="Edwin" font-size="10" fill="#c00000">ab</textArea></g><rect width="1" height="1"/><textArea font-family="Comic Sans MS" font-size="10">x</textArea>');
+    const out = textAreasAsPaths(file, fakeFaces)!;
+    expect(out).toContain('<g opacity="0.5"><path transform="matrix(1 0 0 1 5 13)" d="M0.0938 0L4.9063 0L4.9063 -5L0.0938 -5L0.0938 0M5.0938 0');
+    expect(out).toContain(' fill="#c00000" fill-opacity="1" fill-rule="nonzero" stroke="none"/></g><rect width="1" height="1"/><textArea font-family="Comic Sans MS"');
+    expect(textAreasAsPaths(svgOf('<rect width="1" height="1"/>'), fakeFaces)).toBeNull();
+  });
 });
 
 /** A font for the tests: every character its own glyph, 500 units wide (a space 278) in a 1000 em; "AV" kerned by
  *  -50; each glyph's outline a box of 10 to 490 by 0 to 500; Edwin in roman and bold only, and no CJK. */
 function fakeFaces(font: DrawFont): ExportFace | null {
   const bold = font.weight >= 75;
-  const metrics = { underlineThickness: 50, fixedPitch: false, weightClass: 400 };
+  const metrics = { underlineThickness: 50, fixedPitch: false, weightClass: 400, ascent: 800, descent: 200, minRightBearing: 0 };
   if (font.family === 'Solo') return { face: { file: 'fonts/solo.ttf', bold: false, italic: false }, font: fakeFont, metrics };
   if (font.family !== 'Edwin' || font.italic) return { face: { file: 'fonts/edwin/Edwin-Roman.otf', bold: false, italic: false, substituted: font.family !== 'Edwin' }, font: fakeFont, metrics };
   return { face: { file: `fonts/edwin/Edwin-${bold ? 'Bold' : 'Roman'}.otf`, bold, italic: false }, font: bold ? fakeBold : fakeFont, metrics };

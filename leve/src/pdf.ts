@@ -31,36 +31,14 @@ import {
   type DrawPen,
   type DrawPixmap,
   type DrawState,
-  type FaceFile,
   type Matrix,
 } from './draw.ts';
-import { fontTable, type HbFont } from './hb.ts';
+import { fontTable, type Face, type HbFont } from './hb.ts';
 import type { SvgFaceOf, SvgGlyphRun, SvgGradient, SvgImage, SvgPathElement } from './svgImage.ts';
 
-/** A text's font: the file the engine measured it with, open in HarfBuzz. */
-export interface ExportFace {
-  face: FaceFile;
-  font: HbFont;
-  /** What Qt's FreeType engine reads to imitate a bold or an italic (item L4x): 'post' and 'OS/2'. */
-  metrics?: FaceMetrics;
-}
-export interface FaceMetrics {
-  underlineThickness: number;
-  fixedPitch: boolean;
-  weightClass: number;
-}
-
-/** A font file's FaceMetrics. */
-export function faceMetrics(bytes: Uint8Array): FaceMetrics {
-  const post = fontTable(bytes, 'post');
-  const os2 = fontTable(bytes, 'OS/2');
-  const view = (t: Uint8Array) => new DataView(t.buffer, t.byteOffset, t.byteLength);
-  return {
-    underlineThickness: post && post.length >= 16 ? view(post).getInt16(10) : 0,
-    fixedPitch: !!post && post.length >= 16 && view(post).getUint32(12) !== 0,
-    weightClass: os2 && os2.length >= 6 ? view(os2).getUint16(4) : 400,
-  };
-}
+/** A text's font: the file the engine measured it with, open in HarfBuzz (hb.ts's faces). */
+export type ExportFace = Face;
+export { faceMetrics, type FaceMetrics } from './hb.ts';
 
 export interface PdfOptions {
   /** The document's title (the desktop: the score's work title, or its name). */

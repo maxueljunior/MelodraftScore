@@ -68,6 +68,8 @@ const SVG_FEATURES = 'tests/fixtures/canvas/svg-features.mscz';
 // Item L4v: four SVGs with text (Edwin, Arial, tspans, text-anchor, a pen, a rotation; Times New Roman; Comic Sans MS).
 const SVG_TEXT = 'tests/fixtures/canvas/svg-text.mscz';
 const SVG_TEXT_STYLES = 'tests/fixtures/canvas/svg-text-styles.mscz';
+// Item L4y: four SVGs with textAreas, made the same way.
+const SVG_TEXTAREA = 'tests/fixtures/canvas/svg-textarea.mscz';
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
 // A browser already on the machine, when Playwright's own download is not there (as in tools/leve/render.mjs).
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
@@ -1524,7 +1526,7 @@ test.describe('light version', () => {
   });
 
   // Item L4x: a tspan in a tspan, the font shorthand (not read) and a bold and an italic the font has not, imitated as
-  // the desktop's FreeType engine and PDF do; a textArea stays in pixels.
+  // the desktop's FreeType engine and PDF do. Item L4y: the textArea too.
   test('SVG images with text: nested tspans, the font shorthand and imitated bold and italic, as the desktop', async ({ browser }) => {
     const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
     await context.addInitScript(() => {
@@ -1541,14 +1543,84 @@ test.describe('light version', () => {
     await button.click();
     await dialog.getByLabel('Formato:').selectOption('svg');
     const svg = (await downloaded(page, () => go.click())).bytes.toString('utf8').split('\n');
-    expect(svg.filter((line) => line.startsWith('<path class="Image"'))).toHaveLength(17);
-    expect(svg.filter((line) => line.startsWith('<image class="Image"'))).toHaveLength(1);
+    expect(svg.filter((line) => line.startsWith('<path class="Image"'))).toHaveLength(25);
+    expect(svg.filter((line) => line.startsWith('<image class="Image"'))).toHaveLength(0);
     await button.click();
     await dialog.getByLabel('Formato:').selectOption('pdf');
     const pdf = (await downloaded(page, () => go.click())).bytes.toString('latin1');
-    expect(pdf.match(/\/Subtype\/Image/g)).toHaveLength(2);
+    expect(pdf).not.toContain('/Subtype/Image');
     expect(pdf).toMatch(/\/BaseFont\/[A-Z]{6}\+FreeSans\//);
     expect(pdf).toMatch(/\/BaseFont\/[A-Z]{6}\+MuseJazzText\//);
+    await context.close();
+  });
+
+  // Item L4y: textAreas (a word wider than the line, spaces kept, tbreaks, text-anchor, a cut at the bottom, lines Qt
+  // draws one over the other) laid out as the desktop's QTextLayout: in the SVG and the PDF where the desktop puts each
+  // line (MuseScore4.exe -r 120 -o), and on the screen and in the PNG, where the browser would draw nothing.
+  test('SVG images with textAreas: lines broken and placed as the desktop, on the screen and in the exports', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles(SVG_TEXTAREA);
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    const go = dialog.getByRole('button', { name: 'Exportar…' });
+
+    // SVG: a path per line and format range, at the desktop's places (its numbers to the last digit but one).
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => go.click())).bytes.toString('utf8').split('\n');
+    const paths = svg.filter((line) => line.startsWith('<path class="Image"'));
+    expect(paths).toHaveLength(40);
+    expect(svg.filter((line) => line.startsWith('<image class="Image"'))).toHaveLength(0);
+    const places = paths.map((line) => /matrix\(([^)]*)\)/.exec(line)![1].split(',').map(Number).slice(4));
+    // "Super", "califr", "agilis", "tic" and "and a" (Edwin, 14), 1.1 lines apart; "big red" after a tbreak, aligned to
+    // the end; the last line of the cut area; Liberation Sans for Arial; the rotated one.
+    const desktop = [[741.732, 2215.45], [741.732, 2317.25], [741.732, 2419.15], [741.732, 2520.94], [741.732, 2622.84], [2507.51, 2391.86], [3718.11, 2323.04], [4379.53, 2466.89], [5210.91, 2530.66]];
+    for (const [x, y] of desktop) expect(places.some(([px, py]) => Math.abs(px - x) < 0.02 && Math.abs(py - y) < 0.02), `${x}, ${y}`).toBe(true);
+    // The three letters of "WMW" one over the other, where its first line is (Qt's clip is empty there).
+    expect(places.filter(([px, py]) => Math.abs(px - 5966.93) < 0.02 && Math.abs(py - 2253.07) < 0.02)).toHaveLength(3);
+
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('pdf');
+    const pdf = (await downloaded(page, () => go.click())).bytes.toString('latin1');
+    expect(pdf).not.toContain('/Subtype/Image');
+    expect(pdf).toMatch(/\/BaseFont\/[A-Z]{6}\+FreeSerif\//);
+
+    // PNG at 120 dpi (drawn as the screen draws): each image's dark pixels near the desktop's (216, 415, 398 and 453;
+    // the browser's antialiasing is not Qt's), and not the nothing a browser draws for a textArea.
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('png');
+    await dialog.getByLabel('Resolução:').fill('120');
+    await dialog.getByLabel('Resolução:').press('Tab');
+    const png = await downloaded(page, () => go.click());
+    const dark = await page.evaluate(async (base64) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, image.width, image.height);
+      ctx.drawImage(image, 0, 0);
+      const { data } = ctx.getImageData(0, 0, image.width, image.height);
+      return [0, 1, 2, 3].map((k) => {
+        const x0 = Math.floor((708.66 + k * 1488.19) / 10) - 4;
+        let n = 0;
+        for (let y = 207; y <= 283; y += 1)
+          for (let x = x0; x <= x0 + 140; x += 1) {
+            const p = (y * image.width + x) * 4;
+            if (Math.min(data[p], data[p + 1], data[p + 2]) < 128) n += 1;
+          }
+        return n;
+      });
+    }, png.bytes.toString('base64'));
+    [216, 415, 398, 453].forEach((desktop, i) => {
+      expect(dark[i], `image ${i}`).toBeGreaterThan(desktop * 0.6);
+      expect(dark[i], `image ${i}`).toBeLessThan(desktop * 1.6);
+    });
     await context.close();
   });
 

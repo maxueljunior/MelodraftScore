@@ -4670,3 +4670,24 @@ Scores made like L4v's (work files in `.cache/leve/l4x`): `svg-text2` with (1) `
 The desktop's own SVG and PDF differ by 1079 / 194 on the imitated image (the two shears and the double bold). L4v's `svg-text.mscz` gives the same numbers as before.
 
 **Sizes [run]** (Brotli). Engine unchanged. The reader 8.7 → 9.6 KB, the PDF writer 5.8 → 6.1 KB, both fetched only by an export of a page with an SVG image. `triumph` (`measure-app.mjs`): 3.06 MB, 143 MB after opening, 129 MB after garbage collection.
+
+### textArea in SVG images (2026-11-21, item L4y)
+
+Scores made like L4v's (work files in `.cache/leve/l4y`): `ta`, kept as `tests/fixtures/canvas/svg-textarea.mscz`, with (1) a word wider than its area (Edwin 14, width 40) and `xml:space="preserve"` with runs of spaces (FreeSerif 12); (2) `tbreak`s, an empty paragraph and a red `tspan` of another size, aligned to the end (FreeSans 11), and breaks without spaces (`Wow!Great`, `stop(ok)(now)`, Edwin 13, centred); (3) a cut at the height (FreeSerif 14, height 40) and `height="auto"` (Arial, so Liberation Sans here); (4) MuseJazz Text imitated bold with a stroke, a rotated group with opacity, and areas narrower than a letter (`WMW` in 6) or lower than a line (`two words` in 10). `tb`: (5) FreeSerif italic aligned to the end (negative right bearings), `font-size="14.7"` in a `text` and a `textArea`, ligatures, a `tbreak` inside a `tspan`, `width="auto"`, leading spaces kept; (6) Edwin italic centred, MuseJazz Text punctuation and quotes aligned to the end, three sizes in one paragraph and three `tbreak`s in a row.
+
+**What the desktop does [run]** (`MuseScore4.exe -r 120 -o`, PDF, SVG and PNG; Qt 6.10.2; read with QSvgText::draw_helper and QTextLine::layout_helper, qtbase 6.10.2). Each paragraph (up to a `tbreak`; an empty one gets a space in the last piece's font) is a QTextLayout with WrapAtWordBoundaryOrAnywhere: breaks at spaces and at QUnicodeTools' pair-table opportunities (`!G` and `)(` do break), the spaces at a line's end left out of its width, a word wider than the line broken at any letter (the line is laid out again with WrapAnywhere), and the last glyph's negative right bearing added (QFontEngineFT's bounding box, whole pixels: the rounded advance less the rounded-up right edge). Lines are 1.1 × the line height apart, the height the ascent and descent rounded up to a pixel, and those are OS/2's typographic metrics in all five fonts, though none sets USE_TYPO_METRICS (Edwin 737/263, FreeSerif and FreeSans 800/200, not their hhea 900 or Windows 900/300). The first line's top is at `y`; text-anchor moves each line by its natural width from the middle or the end of the area. The first line wider than the area or whose bottom passes the height stops the drawing with a clip at `y - 1` above it; when that clip is empty (the first line of a paragraph) every line of the paragraph is drawn, the ones never placed at the paragraph's start, one over the other (`WMW`, `two words`). The pixel size is an int: 14.7 draws as 14, in a `text` too. A `tbreak` inside a `tspan` does nothing.
+
+**Light version [run]** (`exportPages.ts` in Node; the PNG with the built app in Chromium). Every line and piece at the desktop's place (within 0.002 units, the SVG's 6 digits), with the same breaks. Rendered at 120 dpi, per image, pixels over 40 of 255 / off an edge:
+
+| image | ink | PDF | SVG | PNG (screen) |
+|---|---|---|---|---|
+| (1) word wider than the area, spaces kept | 653 | 0 / 0 | 1 / 1 | 282 / 26 |
+| (2) tbreaks, sizes, anchors, breaks without spaces | 1135 | 0 / 0 | 8 / 2 | 590 / 69 |
+| (3) cut at the height, no height, Liberation Sans | 813 | 7 / 1 | 22 / 1 | 402 / 40 |
+| (4) imitated bold and stroke, rotation, empty clips | 946 | 1 / 1 | 0 / 0 | 201 / 32 |
+| (5) right bearings, 14.7, ligatures, no width | 974 | 0 / 0 | 3 / 0 | — |
+| (6) italic, punctuation, mixed sizes | 1088 | 0 / 0 | 2 / 0 | — |
+
+Before, each of these was pixels in the PDF and an `<image>` in the SVG, which no browser draws (L4x's `textArea` image: 1281 and 1263 off an edge, now 0 and 0); the screen and the PNG drew nothing. The PNG's differences are antialiasing: the lines are where the desktop's are, and the browser's coverage of a path is darker than Qt's glyphs (the dark pixels of the four images: 277, 556, 310, 488 against 216, 415, 398, 453). L4v's and L4x's scores give the same numbers as before.
+
+**Sizes [run]** (Brotli). Engine unchanged. The engine worker, fetched at start, 8.50 → 8.82 KB; the reader 9.6 → 12.1 KB and `hb.ts` 0.9 → 1.2 KB (fetched by an export, or to draw a page with a `textArea`); the PDF writer 6.1 → 6.0 KB and `exportPages.ts` 2.9 → 2.7 KB (`faceMetrics` and `faces` moved to `hb.ts`). `triumph` (`measure-app.mjs`): 3.06 MB, 142 MB after opening, 128 MB after garbage collection. `svg-textarea.mscz`: 3.41 MB (HarfBuzz and the fonts included), 158 and 139 MB, page 1 drawn 1.25 s after opening.

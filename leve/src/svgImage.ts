@@ -7,12 +7,15 @@
 // <polyline>, <polygon> and <path>, with their transforms, colours, opacities and strokes, inherited down the tree;
 // linear and radial gradients (item L4u), and <style> sheets with type, class and id selectors. A clip path is not
 // applied, as the desktop app (Qt 6.10) draws the clipped shapes whole in its PDF, SVG and PNG. <text> and <tspan>
-// (item L4v) in the fonts the engine has, laid out as QSvgText: their outlines, and their glyphs for the PDF.
+// (item L4v) and <textArea> (item L4y) in the fonts the engine has, laid out as QSvgText: their outlines, and their
+// glyphs for the PDF. The browser draws no textArea: for the screen, the PNG and the video, textAreasAsPaths gives
+// the file with each one as paths.
 // Each shape becomes Qt's paths, in Qt's order (QT_SVG_DRAW_SHAPE: the fill without a pen, then the stroke without a
 // brush). A file with something else to draw (a pattern, an image, a mask, a marker, a filter, a text in a font the
 // app leve has not…) is not read: the export keeps the pixels (PDF) or the file (SVG) of item L4r.
 //
-// Downloaded only when a page with an SVG image is exported (a dynamic import in pdf.ts). Also imported by the Node
+// Downloaded only when a page with an SVG image is exported (a dynamic import in pdf.ts), or a page with a textArea
+// is drawn (engine.worker.ts). Also imported by the Node
 // tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
 
 import { multiply, shownGlyphs, type DrawFont, type Matrix } from './draw.ts';
@@ -92,29 +95,104 @@ const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
 /** The file's shapes, or null when it is not an SVG this reads (see the top of the file). A text needs `faceOf`. */
 export function readSvgImage(text: string, faceOf?: SvgFaceOf): SvgImage | null {
   try {
-    const root = parseXml(text);
-    if (!root || root.name !== 'svg') return null;
-    const box = numbers(root.attrs.viewBox ?? '');
-    if (box.length !== 4 || !(box[2] > 0) || !(box[3] > 0)) return null;
-    const ids = new Map<string, XmlNode>();
-    // QSvgHandler applies each style sheet to the elements that come after it, as it reads them.
-    const rules: CssRule[] = [];
-    const index = (node: XmlNode): void => {
-      if (node.attrs.id && !ids.has(node.attrs.id)) ids.set(node.attrs.id, node);
-      if (node.name === 'style') {
-        const type = node.attrs.type?.trim();
-        if (!type || type === 'text/css') rules.push(...parseCss(node.text ?? '', rules.length));
-      } else if (rules.length) node.css = cssOf(node, rules);
-      node.children.forEach(index);
-    };
-    index(root);
-    const shapes: SvgShape[] = [];
-    const drawing: Drawing = { ids, shapes, depth: 0, faceOf };
+    const read = readTree(text, faceOf);
+    if (!read) return null;
+    const { root, box, drawing } = read;
     drawChildren(root, styleOf(root, ROOT_STYLE, drawing), IDENTITY, drawing);
-    return { box: box as [number, number, number, number], shapes };
+    return { box, shapes: drawing.shapes };
   } catch {
     return null;
   }
+}
+
+/** The file's tree, its ids and each element's style sheet declarations, or null when it is not an SVG with a box. */
+function readTree(text: string, faceOf?: SvgFaceOf): { root: XmlNode; box: SvgImage['box']; drawing: Drawing } | null {
+  const root = parseXml(text);
+  if (!root || root.name !== 'svg') return null;
+  const box = numbers(root.attrs.viewBox ?? '');
+  if (box.length !== 4 || !(box[2] > 0) || !(box[3] > 0)) return null;
+  const ids = new Map<string, XmlNode>();
+  // QSvgHandler applies each style sheet to the elements that come after it, as it reads them.
+  const rules: CssRule[] = [];
+  const index = (node: XmlNode): void => {
+    if (node.attrs.id && !ids.has(node.attrs.id)) ids.set(node.attrs.id, node);
+    if (node.name === 'style') {
+      const type = node.attrs.type?.trim();
+      if (!type || type === 'text/css') rules.push(...parseCss(node.text ?? '', rules.length));
+    } else if (rules.length) node.css = cssOf(node, rules);
+    node.children.forEach(index);
+  };
+  index(root);
+  return { root, box: box as SvgImage['box'], drawing: { ids, shapes: [], depth: 0, faceOf } };
+}
+
+/** The file with each textArea that this lays out (item L4y) in its place as paths, for the browser, which does not
+ *  draw a textArea: the screen, the PNG and the video draw the image so, and the desktop app draws it there with
+ *  QSvgRenderer. Each path in the textArea's place, with its own paint (the opacities around it are the browser's);
+ *  the rest of the file as it is. Null when no textArea is laid out. */
+export function textAreasAsPaths(text: string, faceOf: SvgFaceOf): string | null {
+  try {
+    const read = readTree(text, faceOf);
+    if (!read) return null;
+    const { root, drawing } = read;
+    const pieces: [number, number, string][] = [];
+    const walk = (node: XmlNode, parent: Style): void => {
+      for (const child of node.children) {
+        if (SILENT.has(child.name)) continue;
+        try {
+          const props = propertiesOf(child);
+          if (props.get('display') === 'none') continue;
+          const style = styleOf(child, parent, drawing);
+          if (child.name === 'g' || child.name === 'a') walk(child, style);
+          else if (child.name === 'textArea' && child.span) {
+            const shapes: SvgShape[] = [];
+            drawTextArea(child, style, transformOf(props.get('transform')), { ...drawing, shapes });
+            pieces.push([...child.span, shapes.map((s) => browserPath(s, parent.opacity)).join('')]);
+          }
+        } catch (error) {
+          // What this does not read stays for the browser.
+          if (!(error instanceof Unsupported)) throw error;
+        }
+      }
+    };
+    walk(root, styleOf(root, ROOT_STYLE, drawing));
+    if (!pieces.length) return null;
+    let out = '';
+    let at = 0;
+    for (const [start, end, paths] of pieces) {
+      out += text.slice(at, start) + paths;
+      at = end;
+    }
+    return out + text.slice(at);
+  } catch {
+    return null;
+  }
+}
+
+/** A shape as an SVG path for the browser, every property its own (none inherited from around it); `opacity` the
+ *  opacities around it, which the browser applies itself. */
+function browserPath(s: SvgShape, opacity: number): string {
+  const n = (v: number) => String(Math.round(v * 1e4) / 1e4);
+  let d = '';
+  for (let i = 0; i < s.elements.length; i += 1) {
+    const [t, x, y] = s.elements[i];
+    if (t === 2) {
+      d += `C${s.elements
+        .slice(i, i + 3)
+        .map(([, a, b]) => `${n(a)} ${n(b)}`)
+        .join(' ')}`;
+      i += 2;
+    } else d += `${t === 0 ? 'M' : 'L'}${n(x)} ${n(y)}${t === SVG_CLOSE ? 'Z' : ''}`;
+  }
+  if (!d || !(opacity > 0)) return '';
+  const alpha = (paint: SvgPaint) => n(Math.min(1, paint.alpha / opacity));
+  const head = `<path transform="matrix(${s.matrix.map(n).join(' ')})" d="${d}"`;
+  if (s.fill) return `${head} fill="${s.fill.color}" fill-opacity="${alpha(s.fill)}" fill-rule="${s.evenOdd ? 'evenodd' : 'nonzero'}" stroke="none"/>`;
+  const k = s.stroke!;
+  return (
+    `${head} fill="none" stroke="${k.color}" stroke-opacity="${alpha(k)}" stroke-width="${n(k.width)}" stroke-linecap="${k.cap}" ` +
+    `stroke-linejoin="${k.join}" stroke-miterlimit="${n(k.miterLimit)}" stroke-dasharray="${k.dashes.length ? k.dashes.map(n).join(' ') : 'none'}" stroke-dashoffset="${n(k.dashOffset)}"/>`
+  );
 }
 
 // --- XML: elements and attributes, enough for an SVG file (no DTD: an entity it would define is not known)
@@ -131,6 +209,8 @@ interface XmlNode {
   parts?: (string | XmlNode)[];
   /** The declarations of the style sheets before it that select it, in their order (item L4u). */
   css?: Map<string, string>;
+  /** A textArea's place in the file: from its "<" to the end of its end tag (item L4y). */
+  span?: [number, number];
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -147,14 +227,14 @@ function parseXml(text: string): XmlNode | null {
   let at = 0;
   let root: XmlNode | null = null;
   // Each open element: its node (null for one outside SVG's namespace) and its prefixes.
-  const stack: { name: string; node: XmlNode | null; prefixes: Map<string, string> }[] = [];
+  const stack: { name: string; node: XmlNode | null; prefixes: Map<string, string>; start: number }[] = [];
   const end = (s: string, from: number): number => {
     const i = text.indexOf(s, from);
     if (i < 0) throw new Unsupported('unclosed markup');
     return i + s.length;
   };
   // A <style>'s or a text's character data, and CDATA sections.
-  const isText = (node: XmlNode | null | undefined): node is XmlNode => node?.name === 'text' || node?.name === 'tspan';
+  const isText = (node: XmlNode | null | undefined): node is XmlNode => node?.name === 'text' || node?.name === 'tspan' || node?.name === 'textArea';
   const styleText = (s: string): void => {
     const open = stack[stack.length - 1]?.node;
     if (open?.name === 'style') open.text = (open.text ?? '') + s;
@@ -181,6 +261,7 @@ function parseXml(text: string): XmlNode | null {
       const name = text.slice(at + 2, close - 1).trim();
       const open = stack.pop();
       if (!open || open.name !== name) throw new Unsupported('mismatched tag');
+      if (open.node?.name === 'textArea') open.node.span = [open.start, close];
       at = close;
     } else {
       at += 1;
@@ -240,8 +321,9 @@ function parseXml(text: string): XmlNode | null {
           parent.node!.children.push(node);
           if (isText(parent.node)) (parent.node.parts ??= []).push(node);
         } else if (!root) root = node;
+        if (selfClosing && node.name === 'textArea') node.span = [lt, at];
       }
-      if (!selfClosing) stack.push({ name: qname, node, prefixes });
+      if (!selfClosing) stack.push({ name: qname, node, prefixes, start: lt });
       else if (!parent && !root) return null;
     }
   }
@@ -609,7 +691,7 @@ interface Drawing {
 }
 
 /** Elements that only matter where something refers to them (a gradient's stops, a definition), or not at all. */
-const SILENT = new Set(['defs', 'title', 'desc', 'metadata', 'style', 'linearGradient', 'radialGradient', 'stop', 'animate', 'animateColor', 'animateMotion', 'animateTransform', 'set', 'font', 'font-face', 'missing-glyph', 'glyph', 'audio', 'video', 'handler', 'prefetch', 'discard']);
+const SILENT = new Set(['defs', 'title', 'desc', 'metadata', 'style', 'linearGradient', 'radialGradient', 'stop', 'animate', 'animateColor', 'animateMotion', 'animateTransform', 'set', 'font', 'font-face', 'missing-glyph', 'glyph', 'audio', 'video', 'handler', 'prefetch', 'discard', 'tbreak']);
 
 function drawChildren(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing): void {
   for (const child of node.children) drawNode(child, style, matrix, drawing);
@@ -687,6 +769,9 @@ function drawNode(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, drawi
       return;
     case 'text':
       drawText(node, style, matrix, drawing);
+      return;
+    case 'textArea':
+      drawTextArea(node, style, matrix, drawing);
       return;
     case 'tspan':
       // Outside a text: not drawn.
@@ -941,110 +1026,484 @@ function drawText(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing)
   const faceOf = drawing.faceOf;
   if (!faceOf) throw new Unsupported('text');
   if (!style.visible) return;
-  const first = (value: string | undefined) => numbers(value ?? '')[0] ?? 0;
-  const x = first(node.attrs.x);
-  const y = first(node.attrs.y);
-  // A tspan in a tspan is no node to QSvgHandler: its characters go to the outer tspan, in the outer one's style.
-  const spanText = (span: XmlNode): string =>
-    (span.parts ?? [])
-      .map((p) => {
-        if (typeof p === 'string') return p;
-        if (p.name !== 'tspan') throw new Unsupported('an element in a tspan');
-        return spanText(p);
-      })
-      .join('');
-  const chunks: { text: string; style: Style; tspan: boolean }[] = [];
-  for (const part of node.parts ?? []) {
-    if (typeof part === 'string') chunks.push({ text: part, style, tspan: false });
-    else if (part.name === 'tspan') chunks.push({ text: spanText(part), style: styleOf(part, style, drawing), tspan: true });
-    else if (!SILENT.has(part.name)) throw new Unsupported(`<${part.name}> in a text`);
-  }
-  // The paragraph and its ranges, as QSvgText::draw builds them.
-  let paragraph = '';
-  const ranges: { start: number; length: number; style: Style }[] = [];
-  let appendSpace = false;
-  for (const chunk of chunks) {
-    const plain = !chunk.style.preserve;
-    let text = chunk.text.replace(/[\t\n]/g, ' ');
-    const prependSpace = !appendSpace && !chunk.tspan && plain && paragraph !== '' && text.startsWith(' ');
-    if (appendSpace || prependSpace) paragraph += ' ';
-    let appendNext = !chunk.tspan && plain && text.endsWith(' ');
-    if (plain) {
-      text = text.replace(QT_SPACES, ' ').trim();
-      if (!text) appendNext = false;
-    }
-    const range = { start: paragraph.length, length: text.length, style: chunk.style };
-    if (appendSpace) ranges[ranges.length - 1].length += 1;
-    else if (prependSpace) {
-      range.start -= 1;
-      range.length += 1;
-    }
-    ranges.push(range);
-    appendSpace = appendNext;
-    paragraph += text;
-  }
+  const x = firstNumber(node.attrs.x);
+  const y = firstNumber(node.attrs.y);
+  const [{ text: paragraph, ranges }] = paragraphsOf(node, style, drawing);
   // Each range's glyphs, in 1/64 of the units from the line's start.
   let pen = 0;
   let trailing = 0;
   const laid = ranges.map((range) => {
-    const s = range.style;
-    if (s.family === null || s.size === null || !(s.size > 0) || !Number.isFinite(s.weight)) throw new Unsupported('a text without its font');
-    const bold = s.weight > 550;
-    const face = faceOf({ family: s.family, pointSize: s.size, weight: bold ? 75 : 50, italic: s.italic, type: 0 });
-    if (!face || face.face.substituted || (face.face.bold && !bold) || (face.face.italic && !s.italic)) throw new Unsupported(`the font ${s.family}`);
-    const text = paragraph.slice(range.start, range.start + range.length);
+    const run = shapeRun(paragraph.slice(range.start, range.start + range.length), range.style, faceOf);
     const start = pen;
-    const glyphs = text ? shownGlyphs(text, face.font.shape(text)) : [];
-    const raw = face.font.advances(glyphs.map((g) => g.id));
-    const upem = face.font.info.upem;
-    const k = (s.size * 64) / upem;
-    // FreeType's scale (FT_DivFix) and linearHoriAdvance (FT_MulDiv, in 16.16), which Qt cuts to 26.6.
-    const scale = Math.floor((Math.round(s.size * 64) * 65536 + Math.floor(upem / 2)) / upem);
-    // A bold or italic the file has not: QFontEngineFT imitates it (item L4x). Bold only from 700, under 64 pixels,
-    // for a file not fixed-pitch and not already heavy (calculateActualWeight); the advances stay the file's.
-    const m = face.metrics;
-    const italic = s.italic && !face.face.italic;
-    const synthBold = s.weight >= 700 && !face.face.bold;
-    if ((italic || synthBold) && !m) throw new Unsupported('an imitated style');
-    const embolden = synthBold && !m!.fixedPitch && m!.weightClass < 700 && s.size < 64;
-    // QPdfEngine draws a synthesized bold twice, whether the outline grows or not.
-    const synthetic = synthBold || italic ? { bold: synthBold ? Math.max(64, mulFix(m!.underlineThickness, scale)) / 128 : 0, italic } : undefined;
-    const own = (advance: number) => Math.floor(Math.floor((advance * scale + 32) / 64) / 1024);
-    const clusters = [...new Set(glyphs.map((g) => g.cluster)), text.length].sort((a, b) => a - b);
-    const placed = glyphs.map((g, i) => {
-      if (g.id === 0) throw new Unsupported('a character the font has not');
-      const place = { id: g.id, x: pen + Math.round(g.dx * k), y: 0 - Math.round(g.dy * k), text: text.slice(g.cluster, clusters[clusters.indexOf(g.cluster) + 1]) };
-      const advance = g.advance ? own(raw[i]) + Math.round((g.advance - raw[i]) * k) : 0;
-      pen += advance;
+    const placed = run.glyphs.map((g) => {
+      const place = { id: g.id, x: pen + g.dx, y: g.dy, text: g.text };
+      pen += g.advance;
       // QTextLine::naturalTextWidth leaves out the spaces at the end.
-      trailing = /^\s+$/.test(place.text) ? trailing + advance : 0;
+      trailing = /^\s+$/.test(place.text) ? trailing + g.advance : 0;
       return place;
     });
-    return { range, face, start, glyphs: placed, embolden, italic, synthetic };
+    return { style: range.style, run, start, glyphs: placed };
   });
   const width = (pen - trailing) / 64;
   const x0 = x - (style.anchor === 'middle' ? width / 2 : style.anchor === 'end' ? width : 0);
-  for (const { range, face, start, glyphs, embolden, italic, synthetic } of laid) {
-    const s = range.style;
-    const size = s.size!;
-    const unit = size / face.font.info.upem;
-    const elements: SvgPathElement[] = [];
+  for (const { style: s, run, start, glyphs } of laid) {
     const places = glyphs.map((g) => ({ ...g, x: (g.x - start) / 64, y: g.y / 64 }));
-    const upem = face.font.info.upem;
-    for (const g of places) glyphOutline(elements, embolden || italic ? syntheticOutline(face.font.outline(g.id), upem, embolden, italic) : face.font.outline(g.id), unit, g.x, g.y);
-    const rx = x0 + start / 64;
-    const fill = textPaint(s.fill, s.fillOpacity, s);
-    if (fill) drawing.shapes.push({ elements, matrix: multiply(matrix, [1, 0, 0, 1, rx, y]), evenOdd: false, fill, text: { face, size, glyphs: places, synthetic } });
-    const stroke = textPaint(s.stroke, s.strokeOpacity * s.fillOpacity, s);
-    if (stroke && s.strokeWidth > 0 && elements.length) {
-      drawing.shapes.push({
-        elements: elements.map(([t, ex, ey]) => [t, ex + rx, ey + y]),
-        matrix,
-        evenOdd: false,
-        outline: true,
-        stroke: { ...stroke, width: s.strokeWidth, cap: s.cap, join: s.join, miterLimit: s.miterLimit, dashes: s.dashes, dashOffset: s.dashOffset },
-      });
+    pushRun(drawing, matrix, s, run, places, x0 + start / 64, y);
+  }
+}
+
+/** One format range's glyphs as QTextLayout shapes them: each glyph's advance in 1/64 of the size, its own (hmtx) as
+ *  FreeType scales it and Qt cuts it, plus HarfBuzz's kerning, rounded; `dx` and `dy` its offset (1/64). */
+interface Run {
+  face: ExportFace;
+  size: number;
+  glyphs: { id: number; cluster: number; dx: number; dy: number; advance: number; raw: number; text: string }[];
+  /** FreeType's scale of the size (FT_DivFix, 16.16). */
+  scale: number;
+  embolden: boolean;
+  italic: boolean;
+  synthetic?: SvgGlyphRun['synthetic'];
+}
+
+function shapeRun(text: string, s: Style, faceOf: SvgFaceOf): Run {
+  if (s.family === null || s.size === null || !(s.size > 0) || !Number.isFinite(s.weight)) throw new Unsupported('a text without its font');
+  // QSvgText::draw sets the font's pixel size from its point size, an int: 14.7 is 14 (item L4y, measured).
+  const size = Math.trunc(s.size);
+  if (size < 1) throw new Unsupported('a text under a pixel');
+  const bold = s.weight > 550;
+  const face = faceOf({ family: s.family, pointSize: s.size, weight: bold ? 75 : 50, italic: s.italic, type: 0 });
+  if (!face || face.face.substituted || (face.face.bold && !bold) || (face.face.italic && !s.italic)) throw new Unsupported(`the font ${s.family}`);
+  const glyphs = text ? shownGlyphs(text, face.font.shape(text)) : [];
+  const raw = face.font.advances(glyphs.map((g) => g.id));
+  const upem = face.font.info.upem;
+  const k = (size * 64) / upem;
+  // FreeType's scale (FT_DivFix) and linearHoriAdvance (FT_MulDiv, in 16.16), which Qt cuts to 26.6.
+  const scale = Math.floor((size * 64 * 65536 + Math.floor(upem / 2)) / upem);
+  // A bold or italic the file has not: QFontEngineFT imitates it (item L4x). Bold only from 700, under 64 pixels,
+  // for a file not fixed-pitch and not already heavy (calculateActualWeight); the advances stay the file's.
+  const m = face.metrics;
+  const italic = s.italic && !face.face.italic;
+  const synthBold = s.weight >= 700 && !face.face.bold;
+  if ((italic || synthBold) && !m) throw new Unsupported('an imitated style');
+  const embolden = synthBold && !m!.fixedPitch && m!.weightClass < 700 && size < 64;
+  // QPdfEngine draws a synthesized bold twice, whether the outline grows or not.
+  const synthetic = synthBold || italic ? { bold: synthBold ? Math.max(64, mulFix(m!.underlineThickness, scale)) / 128 : 0, italic } : undefined;
+  const own = (advance: number) => Math.floor(Math.floor((advance * scale + 32) / 64) / 1024);
+  const clusters = [...new Set(glyphs.map((g) => g.cluster)), text.length].sort((a, b) => a - b);
+  return {
+    face,
+    size,
+    scale,
+    embolden,
+    italic,
+    synthetic,
+    glyphs: glyphs.map((g, i) => {
+      if (g.id === 0) throw new Unsupported('a character the font has not');
+      return {
+        id: g.id,
+        cluster: g.cluster,
+        dx: Math.round(g.dx * k),
+        dy: 0 - Math.round(g.dy * k),
+        advance: g.advance ? own(raw[i]) + Math.round((g.advance - raw[i]) * k) : 0,
+        raw: raw[i],
+        text: text.slice(g.cluster, clusters[clusters.indexOf(g.cluster) + 1]),
+      };
+    }),
+  };
+}
+
+/** A run's glyphs (`places`: from the run's start, in units) drawn from (rx, y): a filled path of their outlines and,
+ *  with a pen, a stroked one (QTextLayout's text outline), as QTextLine::draw paints a format range. */
+function pushRun(drawing: Drawing, matrix: Matrix, s: Style, run: Run, places: SvgGlyphRun['glyphs'], rx: number, y: number): void {
+  const { face, size, embolden, italic, synthetic } = run;
+  const upem = face.font.info.upem;
+  const elements: SvgPathElement[] = [];
+  for (const g of places) glyphOutline(elements, embolden || italic ? syntheticOutline(face.font.outline(g.id), upem, embolden, italic) : face.font.outline(g.id), size / upem, g.x, g.y);
+  const fill = textPaint(s.fill, s.fillOpacity, s);
+  if (fill) drawing.shapes.push({ elements, matrix: multiply(matrix, [1, 0, 0, 1, rx, y]), evenOdd: false, fill, text: { face, size, glyphs: places, synthetic } });
+  const stroke = textPaint(s.stroke, s.strokeOpacity * s.fillOpacity, s);
+  if (stroke && s.strokeWidth > 0 && elements.length) {
+    drawing.shapes.push({
+      elements: elements.map(([t, ex, ey]) => [t, ex + rx, ey + y]),
+      matrix,
+      evenOdd: false,
+      outline: true,
+      stroke: { ...stroke, width: s.strokeWidth, cap: s.cap, join: s.join, miterLimit: s.miterLimit, dashes: s.dashes, dashOffset: s.dashOffset },
+    });
+  }
+}
+
+const firstNumber = (value: string | undefined): number => numbers(value ?? '')[0] ?? 0;
+
+interface Paragraph {
+  text: string;
+  /** Its format ranges, one after the other: QTextLayout's items. */
+  ranges: { start: number; length: number; style: Style }[];
+}
+
+/** A text's or a textArea's paragraphs and format ranges, as QSvgText::draw builds them from its pieces (its
+ *  character data and <tspan>s; for a textArea, a new paragraph at each <tbreak>, item L4y). */
+function paragraphsOf(node: XmlNode, style: Style, drawing: Drawing, area = false): Paragraph[] {
+  // A tspan in a tspan is no node to QSvgHandler: its characters go to the outer tspan, in the outer one's style. A
+  // tbreak there is not a textArea's: Qt leaves it out.
+  const spanText = (span: XmlNode): string =>
+    (span.parts ?? [])
+      .map((p) => {
+        if (typeof p === 'string') return p;
+        if (p.name === 'tbreak') return '';
+        if (p.name !== 'tspan') throw new Unsupported('an element in a tspan');
+        return spanText(p);
+      })
+      .join('');
+  const paragraphs: Paragraph[] = [{ text: '', ranges: [] }];
+  // The font of the last piece (QSvgText::draw's `font`), for the space of an empty paragraph.
+  let font = style;
+  let appendSpace = false;
+  for (const part of node.parts ?? []) {
+    const paragraph = paragraphs[paragraphs.length - 1];
+    if (typeof part !== 'string' && part.name === 'tbreak') {
+      if (!area) continue;
+      if (paragraph.text === '') {
+        paragraph.ranges.push({ start: 0, length: 1, style: { ...font, fill: null, stroke: null } });
+        paragraph.text = ' ';
+      }
+      appendSpace = false;
+      paragraphs.push({ text: '', ranges: [] });
+      continue;
     }
+    if (typeof part !== 'string' && part.name !== 'tspan') {
+      if (SILENT.has(part.name)) continue;
+      throw new Unsupported(`<${part.name}> in a text`);
+    }
+    const tspan = typeof part !== 'string';
+    const chunk = tspan ? { text: spanText(part), style: styleOf(part, style, drawing) } : { text: part, style };
+    font = chunk.style;
+    const plain = !chunk.style.preserve;
+    let text = chunk.text.replace(/[\t\n]/g, ' ');
+    const prependSpace = !appendSpace && !tspan && plain && paragraph.text !== '' && text.startsWith(' ');
+    if (appendSpace || prependSpace) paragraph.text += ' ';
+    let appendNext = !tspan && plain && text.endsWith(' ');
+    if (plain) {
+      text = text.replace(QT_SPACES, ' ').trim();
+      if (!text) appendNext = false;
+    }
+    const range = { start: paragraph.text.length, length: text.length, style: chunk.style };
+    if (appendSpace) paragraph.ranges[paragraph.ranges.length - 1].length += 1;
+    else if (prependSpace) {
+      range.start -= 1;
+      range.length += 1;
+    }
+    paragraph.ranges.push(range);
+    appendSpace = appendNext;
+    paragraph.text += text;
+  }
+  return paragraphs;
+}
+
+// --- textArea, as QSvgText lays one out with QTextLayout (item L4y)
+
+/** The line breaking classes (UAX #14, as QUnicodeTools reads them) of the characters a textArea is laid out with
+ *  here: a space, letters of the Latin, Greek and Cyrillic scripts, digits and some punctuation. Another character
+ *  (a hyphen, a slash, a mark, CJK…) has rules of its own: the file is left to the pixels. */
+type LineClass = 'SP' | 'AL' | 'NU' | 'IS' | 'EX' | 'QU' | 'OP' | 'CP';
+function lineClass(c: string): LineClass | null {
+  if (c === ' ') return 'SP';
+  if (c >= '0' && c <= '9') return 'NU';
+  if ('.,:;'.includes(c)) return 'IS';
+  if (c === '!' || c === '?') return 'EX';
+  if (c === '"' || c === "'") return 'QU';
+  if (c === '(' || c === '[' || c === '{') return 'OP';
+  if (c === ')' || c === ']') return 'CP';
+  if ('#&*<=>@^_`~'.includes(c)) return 'AL';
+  if (c.charCodeAt(0) < 0x2000 && /^\p{L}$/u.test(c) && /\p{Script=Latin}|\p{Script=Greek}|\p{Script=Cyrillic}/u.test(c)) return 'AL';
+  return null;
+}
+/** Whether QUnicodeTools allows a line break between two characters that are not spaces (its pair table, for these
+ *  classes: after ! or ? before a letter, a digit or an opening bracket; after . , : ; or a closing bracket before an
+ *  opening one). Never next to a straight quote (LB19). */
+function breaksBetween(a: LineClass, b: LineClass): boolean {
+  if (a === 'QU' || b === 'QU') return false;
+  if (a === 'EX') return b === 'OP' || b === 'NU' || b === 'AL';
+  return (a === 'IS' || a === 'CP') && b === 'OP';
+}
+
+/** A format range of a paragraph, shaped: QTextEngine's item. Widths and heights in 1/64 (QFixed). */
+interface AreaItem {
+  start: number;
+  end: number;
+  style: Style;
+  run: Run;
+  /** Whether each glyph starts a cluster. */
+  clusterStart: boolean[];
+  /** The font engine's ascent and descent, and its smallest right bearing (0 or less). */
+  ascent: number;
+  descent: number;
+  minRightBearing: number;
+}
+interface AreaLine {
+  from: number;
+  length: number;
+  trailingSpaces: number;
+  /** naturalTextWidth: without the spaces at the end, with the last glyph's negative right bearing. */
+  textWidth: number;
+  ascent: number;
+  descent: number;
+  x: number;
+  y: number;
+}
+
+const RIGHT_BEARING_NOT_CALCULATED = 1;
+
+/** QFontEngineFT's right bearing of a glyph, in whole pixels as its bounding box has them (boundingBox, glyph metrics
+ *  only): the advance rounded less the outline's right edge rounded up, at the size, without hinting; with an imitated
+ *  bold or italic as FT_GlyphSlot_Embolden and the shear of its box (0x6000) change them. In 1/64, 0 or less. */
+function rightBearingOf(item: AreaItem, glyph: number): number {
+  const { run } = item;
+  const g = run.glyphs[glyph];
+  if (!g) return 0;
+  const o = run.face.font.outline(g.id);
+  let xMax = -Infinity;
+  let yMax = -Infinity;
+  let yMin = Infinity;
+  for (let i = 0; i < o.length; ) {
+    const n = o[i] === 4 ? 0 : o[i] === 3 ? 3 : o[i] === 2 ? 2 : 1;
+    for (let j = 0; j < n; j += 1) {
+      xMax = Math.max(xMax, o[i + 1 + 2 * j]);
+      yMax = Math.max(yMax, o[i + 2 + 2 * j]);
+      yMin = Math.min(yMin, o[i + 2 + 2 * j]);
+    }
+    i += 1 + 2 * n;
+  }
+  let advance = mulFix(g.raw, run.scale);
+  let right = xMax === -Infinity ? 0 : mulFix(xMax, run.scale);
+  if (run.embolden) {
+    const strength = Math.trunc(mulFix(run.face.font.info.upem, run.scale) / 24);
+    advance += strength;
+    right += strength;
+  }
+  if (run.italic && xMax !== -Infinity) {
+    const top = mulFix(yMax, run.scale) + (run.embolden ? Math.trunc(mulFix(run.face.font.info.upem, run.scale) / 24) : 0);
+    right = Math.max(right + mulFix(top, 0x6000), right + mulFix(mulFix(yMin, run.scale), 0x6000));
+  }
+  const bearing = ((advance + 32) >> 6) - ((right + 63) >> 6);
+  return Math.min(0, bearing * 64);
+}
+
+/** QTextLine::layout_helper for one line from `from`, in a width of `width` (1/64; Infinity for none), wrapping at
+ *  word boundaries or, when a word is wider than the line, anywhere (QTextOption::WrapAtWordBoundaryOrAnywhere). */
+function areaLine(text: string, items: AreaItem[], logClusters: number[], breakBefore: boolean[], from: number, width: number, anywhere: boolean): AreaLine {
+  const white = (i: number) => text[i] === ' ';
+  const line: AreaLine = { from, length: 0, trailingSpaces: 0, textWidth: 0, ascent: 0, descent: 0, x: 0, y: 0 };
+  const tmp = { length: 0, textWidth: 0, ascent: 0, descent: 0 };
+  const space = { length: 0, textWidth: 0 };
+  let rightBearing = RIGHT_BEARING_NOT_CALCULATED;
+  let previous = null as { item: AreaItem; glyph: number } | null;
+  let minimumRightBearing = 0;
+  let engine: Run | null = null;
+  let whiteSpaceOrObject = true;
+  let pos = from;
+  let end = 0;
+  let item = -1;
+  let newItem = items.findIndex((it) => it.start <= from && from < it.end);
+  const negativeRightBearing = () => (rightBearing === RIGHT_BEARING_NOT_CALCULATED ? 0 : -rightBearing);
+  const newWidth = () => line.textWidth + tmp.textWidth + space.textWidth + negativeRightBearing();
+  const checkFullOtherwiseExtend = (): boolean => {
+    if (line.length && newWidth() > width) return true;
+    line.ascent = Math.max(line.ascent, tmp.ascent);
+    line.descent = Math.max(line.descent, tmp.descent);
+    line.textWidth += tmp.textWidth + space.textWidth;
+    line.length += tmp.length + space.length;
+    tmp.textWidth = tmp.length = space.textWidth = space.length = 0;
+    return false;
+  };
+  const current = () => items[item];
+  const saveCurrentGlyph = () => {
+    previous = pos > 0 && logClusters[pos - 1] < current().run.glyphs.length ? { item: current(), glyph: logClusters[pos - 1] } : null;
+  };
+  const calculateRightBearing = () => {
+    if (pos > 0) rightBearing = rightBearingOf(current(), logClusters[pos - 1]);
+  };
+  const addNextCluster = (data: { length: number; textWidth: number }) => {
+    const it = current();
+    let glyph = logClusters[pos];
+    do {
+      pos += 1;
+      data.length += 1;
+    } while (pos < end && logClusters[pos] === glyph);
+    do {
+      data.textWidth += it.run.glyphs[glyph].advance;
+      glyph += 1;
+    } while (glyph < it.run.glyphs.length && !it.clusterStart[glyph]);
+  };
+  let found = false;
+  while (newItem >= 0 && newItem < items.length) {
+    rightBearing = RIGHT_BEARING_NOT_CALCULATED;
+    if (newItem !== item) {
+      item = newItem;
+      pos = Math.max(from, current().start);
+      end = current().end;
+      if (engine?.face !== current().run.face || engine.size !== current().run.size) {
+        engine = current().run;
+        minimumRightBearing = current().minRightBearing;
+      }
+    }
+    tmp.ascent = Math.max(tmp.ascent, current().ascent);
+    tmp.descent = Math.max(tmp.descent, current().descent);
+    if (white(pos)) {
+      if (pos > 0 && !white(pos - 1)) saveCurrentGlyph();
+      whiteSpaceOrObject = true;
+      while (pos < end && white(pos)) addNextCluster(space);
+    } else {
+      if (space.textWidth > width) {
+        found = true;
+        break;
+      }
+      whiteSpaceOrObject = false;
+      let wordEnd = false;
+      if (pos === 0 || !previous || !white(pos - 1)) saveCurrentGlyph();
+      do {
+        addNextCluster(tmp);
+        if (pos >= text.length || white(pos) || breakBefore[pos]) {
+          wordEnd = true;
+          break;
+        }
+        // Every character here is a grapheme of its own.
+        if (anywhere) break;
+      } while (pos < end);
+      if (wordEnd || anywhere) {
+        if (newWidth() - minimumRightBearing > width) calculateRightBearing();
+        if (checkFullOtherwiseExtend()) {
+          // The bearing of the glyph before the word that did not fit (the one just computed when there is none).
+          if (previous) rightBearing = rightBearingOf(previous.item, previous.glyph);
+          found = true;
+          break;
+        }
+      }
+      saveCurrentGlyph();
+    }
+    if (pos === end) newItem = item + 1;
+  }
+  if (!found) checkFullOtherwiseExtend();
+  if (rightBearing === RIGHT_BEARING_NOT_CALCULATED && !whiteSpaceOrObject) calculateRightBearing();
+  line.textWidth += negativeRightBearing();
+  if (line.length === 0) {
+    line.ascent = Math.max(line.ascent, tmp.ascent);
+    line.descent = Math.max(line.descent, tmp.descent);
+    line.textWidth += tmp.textWidth;
+    line.length += tmp.length;
+  }
+  if (!anywhere && line.textWidth > width) return areaLine(text, items, logClusters, breakBefore, from, width, true);
+  line.trailingSpaces = space.length;
+  return line;
+}
+
+/** QSvgText::draw for a textArea (item L4y): each paragraph (its pieces, up to a <tbreak>) laid out by QTextLayout in
+ *  lines of the area's width, a line 1.1 lines below the one before (the line's ascent and descent as the FreeType
+ *  engine has them, rounded up), the first with its top at y; text-anchor aligns each line in the width. The first
+ *  line that is wider than the area, or whose bottom passes its height, ends the drawing, with Qt's clip: the lines
+ *  above it in its paragraph are drawn, and, when that clip is empty (the first line of a paragraph, or no height),
+ *  every line of the paragraph, the ones never placed at its start. Measured against the desktop app's exports. */
+function drawTextArea(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing): void {
+  const faceOf = drawing.faceOf;
+  if (!faceOf) throw new Unsupported('text');
+  if (!style.visible) return;
+  const fixed = (v: number) => Math.trunc(v * 64);
+  const qtLength = (value: string | undefined) => {
+    const m = /^[+-]?\d*\.?\d*(?:[eE][+-]?\d+)?/.exec((value ?? '').trim().replace(/(%|px|pc|pt|mm|cm|in)$/, ''));
+    const n = m ? parseFloat(m[0]) : NaN;
+    return Number.isFinite(n) ? n : 0;
+  };
+  const w = qtLength(node.attrs.width);
+  const h = qtLength(node.attrs.height);
+  const x = firstNumber(node.attrs.x);
+  const py = firstNumber(node.attrs.y);
+  const px = x + (style.anchor === 'middle' ? w / 2 : style.anchor === 'end' ? w : 0);
+  const width = w !== 0 ? fixed(Math.max(0, w)) : Infinity;
+  let y = 0;
+  for (const paragraph of paragraphsOf(node, style, drawing, true)) {
+    const text = paragraph.text;
+    // An empty paragraph (only after the last tbreak) draws nothing, and nothing comes after it.
+    if (!text) continue;
+    const classes = [...text].map((c) => {
+      const cls = lineClass(c);
+      if (!cls) throw new Unsupported(`the character ${c} in a textArea`);
+      return cls;
+    });
+    const breakBefore = classes.map((c, i) => i > 0 && c !== 'SP' && classes[i - 1] !== 'SP' && breaksBetween(classes[i - 1], c));
+    const logClusters: number[] = [];
+    const items: AreaItem[] = paragraph.ranges
+      .filter((r) => r.length > 0)
+      .map((r) => {
+        const run = shapeRun(text.slice(r.start, r.start + r.length), r.style, faceOf);
+        const m = run.face.metrics;
+        if (m?.ascent === undefined || m.descent === undefined) throw new Unsupported('a font without its line metrics');
+        const px = run.size;
+        const upem = run.face.font.info.upem;
+        // Each character's cluster: the first glyph of the cluster it is in.
+        let glyph = 0;
+        for (let i = 0; i < r.length; i += 1) {
+          while (glyph + 1 < run.glyphs.length && run.glyphs[glyph + 1].cluster <= i) glyph += 1;
+          let first = glyph;
+          while (first > 0 && run.glyphs[first - 1].cluster === run.glyphs[glyph].cluster) first -= 1;
+          logClusters[r.start + i] = first;
+        }
+        return {
+          start: r.start,
+          end: r.start + r.length,
+          style: r.style,
+          run,
+          clusterStart: run.glyphs.map((g, i) => i === 0 || g.cluster !== run.glyphs[i - 1].cluster),
+          ascent: fixed((m.ascent * px) / upem),
+          descent: fixed((m.descent * px) / upem),
+          minRightBearing: Math.min(0, fixed((m.minRightBearing ?? 0) * (px / upem))),
+        };
+      });
+    const lines: AreaLine[] = [];
+    for (let from = 0; from < text.length; ) {
+      const line = areaLine(text, items, logClusters, breakBefore, from, width, false);
+      lines.push(line);
+      const next = line.from + line.length + line.trailingSpaces;
+      if (next <= from) throw new Unsupported('a line that does not move on');
+      from = next;
+    }
+    // The lines placed, until one is wider than the area or passes its bottom.
+    let cut = false;
+    let clip = h !== 0 ? h : 0;
+    for (const line of lines) {
+      const natural = line.textWidth / 64;
+      line.x = fixed(style.anchor === 'middle' ? -0.5 * natural : style.anchor === 'end' ? -natural : 0);
+      line.y = fixed(y);
+      const height = ((line.ascent + line.descent + 63) & -64) / 64;
+      if ((w !== 0 && natural > w) || (h !== 0 && y + height > h)) {
+        clip = h !== 0 ? y - 1 : 0;
+        cut = true;
+        break;
+      }
+      y += 1.1 * height;
+    }
+    // QTextLayout::draw with that clip: from the first line, up to the first one below it.
+    for (const line of lines) {
+      if (clip > 0 && line.y > fixed(clip)) break;
+      let pen = fixed(px) + line.x;
+      const baseline = (fixed(py) + line.y + line.ascent) / 64;
+      const lineEnd = line.from + line.length;
+      for (const it of items) {
+        const start = Math.max(line.from, it.start);
+        const stop = Math.min(lineEnd, it.end);
+        if (start >= stop) continue;
+        const first = logClusters[start];
+        const last = stop < it.end ? logClusters[stop] : it.run.glyphs.length;
+        let at = 0;
+        const places = it.run.glyphs.slice(first, last).map((g) => {
+          const place = { id: g.id, x: (at + g.dx) / 64, y: g.dy / 64, text: g.text };
+          at += g.advance;
+          return place;
+        });
+        pushRun(drawing, matrix, it.style, it.run, places, pen / 64, baseline);
+        pen += at;
+      }
+    }
+    if (cut) break;
   }
 }
 

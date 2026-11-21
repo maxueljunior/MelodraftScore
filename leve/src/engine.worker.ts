@@ -8,7 +8,7 @@
 // only this thread). So the engine reads exactly the files the open score needs, without any list kept by hand.
 // To spare the waits one after the other on a slow network, before opening a score the worker asks the engine
 // which files it will open (leve_wanted_files) and downloads those all at once.
-import { fontStylesOf, type DrawPage } from './draw';
+import { fontStylesOf, imageBytes, isSvg, type DrawItem, type DrawPage, type DrawPixmap, type FaceFile } from './draw';
 import { fontForBrowser } from './fonts';
 import { zipEntries } from './scoreVersion';
 import {
@@ -832,6 +832,81 @@ async function write(
 
 let harfBuzz: Promise<import('./hb').HarfBuzz> | null = null;
 
+function loadHarfBuzz(): Promise<import('./hb').HarfBuzz> {
+  const at = (path: string) => `${base}export/${path}?v=${manifest.fonts}`;
+  harfBuzz ??= Promise.all([import('./hb'), import(/* @vite-ignore */ at('leve_hb.mjs'))]).then(([{ HarfBuzz }, m]: [typeof import('./hb'), { default: import('./hb').CreateHarfBuzz }]) =>
+    HarfBuzz.load(m.default, at),
+  );
+  return harfBuzz.catch((error: unknown) => {
+    harfBuzz = null;
+    throw error;
+  });
+}
+
+/** leve_font_file: the file the engine measures a family and style with. */
+function engineFaceFile(family: string, bold: boolean, italic: boolean, type: number): FaceFile | null {
+  return JSON.parse(text(engine!.ccall('leve_font_file', 'number', ['string', 'number', 'number', 'number'], [family, bold ? 1 : 0, italic ? 1 : 0, type])) ?? 'null') as FaceFile | null;
+}
+
+/** A font file's bytes, from the engine's memory (item L3n). A file the engine never opened is read through FS.open,
+ *  so it is downloaded here. */
+function engineFontBytes(file: string): Uint8Array {
+  return engineFont(file)?.slice() ?? engine!.FS.readFile(`/res/${file}`);
+}
+
+// --- The textArea of an SVG image on the screen (item L4y): the browser does not draw one (it is SVG Tiny 1.2's), so
+// the page gets the image with each textArea laid out here, as the desktop app lays it out, as paths. svgImage.ts and
+// HarfBuzz are downloaded only for a page with such an image. Each image once (the last ones are kept).
+
+const areaImages = new Map<string, string>();
+const TEXT_AREA = /<(?:[\w.-]+:)?textArea[\s/>]/;
+const AREA_IMAGES = 32;
+
+async function withTextAreas(page: DrawPage): Promise<void> {
+  const pixmaps: DrawPixmap[] = [];
+  const walk = (item: DrawItem) => {
+    for (const d of item.datas ?? []) for (const p of d.pixmaps ?? []) if (p.data) pixmaps.push(p);
+    for (const child of item.children ?? []) walk(child);
+  };
+  walk(page.item);
+  for (const pixmap of pixmaps) {
+    const data = pixmap.data!;
+    let shown = areaImages.get(data);
+    if (shown === undefined) {
+      shown = data;
+      if (isSvg(imageBytes(data.slice(0, 16)))) {
+        const svg = new TextDecoder().decode(imageBytes(data));
+        const out = TEXT_AREA.test(svg) ? await textAreaImage(svg) : null;
+        if (out !== null) {
+          const bytes = new TextEncoder().encode(out);
+          let binary = '';
+          for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+          shown = btoa(binary);
+        }
+      }
+      areaImages.set(data, shown);
+      if (areaImages.size > AREA_IMAGES) areaImages.delete(areaImages.keys().next().value!);
+    }
+    pixmap.data = shown;
+  }
+}
+
+/** The file with its textAreas as paths; null where none is laid out. */
+async function textAreaImage(svg: string): Promise<string | null> {
+  if (!engine || !manifest.fonts) return null;
+  try {
+    const [hb, { textAreasAsPaths }, { faces }] = await Promise.all([loadHarfBuzz(), import('./svgImage'), import('./hb')]);
+    const fonts = faces(engineFaceFile, engineFontBytes, hb);
+    try {
+      return textAreasAsPaths(svg, fonts.faceOf);
+    } finally {
+      fonts.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
 /** `notations`: the notations drawn, one after the other (the score itself is -1; several only in one PDF,
  *  UnitType::MULTI_PART). `title`: the PDF's title, the work title by default; `scoreName`: the SVG's. */
 async function drawFiles(
@@ -846,14 +921,9 @@ async function drawFiles(
   if (!manifest.fonts) throw new Error('the export of PDF and SVG is not built (tools/leve/setup.sh)');
   const e = engine;
   const workTitle = title ?? opened.workTitle;
-  const [{ exportPages }, { HarfBuzz }, { setSvgRasterizer }] = await Promise.all([import('./exportPages'), import('./hb'), import('./pdf')]);
+  const [{ exportPages }, { setSvgRasterizer }] = await Promise.all([import('./exportPages'), import('./pdf')]);
   setSvgRasterizer(rasterizeOnPage);
-  const at = (path: string) => `${base}export/${path}?v=${manifest.fonts}`;
-  harfBuzz ??= import(/* @vite-ignore */ at('leve_hb.mjs')).then((m: { default: import('./hb').CreateHarfBuzz }) => HarfBuzz.load(m.default, at));
-  const hb = await harfBuzz.catch((error: unknown) => {
-    harfBuzz = null;
-    throw error;
-  });
+  const hb = await loadHarfBuzz();
   // The pages of the notations written, whichever is shown: each page is its notation's (PdfWriter::writeList puts
   // them one after the other). Nothing else runs meanwhile: the worker answers one request at a time.
   const pages: [notation: number, index: number][] = [];
@@ -868,13 +938,8 @@ async function drawFiles(
       page: (at) => withNotation(pages[at][0], () => JSON.parse(pageJson(pages[at][1])) as DrawPage),
       svgPage: (at) =>
         withNotation(pages[at][0], () => JSON.parse(text(e.ccall('leve_page_svg_json', 'number', ['number'], [pages[at][1]])) ?? 'null') as DrawPage),
-      faceFile: (family, bold, italic, type) =>
-        JSON.parse(
-          text(e.ccall('leve_font_file', 'number', ['string', 'number', 'number', 'number'], [family, bold ? 1 : 0, italic ? 1 : 0, type])) ?? 'null',
-        ),
-      // From the engine's memory (item L3n). A file the engine never opened is read through FS.open, so it is
-      // downloaded here.
-      fontBytes: (file) => engineFont(file)?.slice() ?? e.FS.readFile(`/res/${file}`),
+      faceFile: engineFaceFile,
+      fontBytes: engineFontBytes,
     },
     hb,
     // The export dialog's options: PDF's are the resolution, the transparent background and grayscale; SVG's the
@@ -887,7 +952,7 @@ async function drawFiles(
 }
 
 /** A page of the notation shown, or of the notation File > Export writes (`notation`). */
-function drawPage(index: number, notation?: number): { result: DrawnPage; transfer: Transferable[] } {
+async function drawPage(index: number, notation?: number): Promise<{ result: DrawnPage; transfer: Transferable[] }> {
   if (!engine || !opened) throw new Error('no score is open');
   const json =
     notation !== undefined ? withNotation(notation, () => pageJson(index)) : index === 0 && opened.firstPage ? opened.firstPage : pageJson(index);
@@ -927,6 +992,7 @@ function drawPage(index: number, notation?: number): { result: DrawnPage; transf
     }
     fonts.push(font);
   }
+  await withTextAreas(page);
   return { result: { page, fonts }, transfer };
 }
 
@@ -1157,7 +1223,11 @@ const scope = self as unknown as DedicatedWorkerGlobalScope;
 const rasterizing = new Map<number, (rgba: Uint8ClampedArray | null) => void>();
 let nextRaster = 0;
 /** An SVG image's pixels, drawn by the page: a worker has no SVG decoder (pdf.ts, setSvgRasterizer). */
-function rasterizeOnPage(bytes: Uint8Array, width: number, height: number): Promise<Uint8ClampedArray | null> {
+async function rasterizeOnPage(bytes: Uint8Array, width: number, height: number): Promise<Uint8ClampedArray | null> {
+  // A textArea, which the page would not draw, laid out here (item L4y).
+  const svg = new TextDecoder().decode(bytes);
+  const out = TEXT_AREA.test(svg) ? await textAreaImage(svg) : null;
+  if (out !== null) bytes = new TextEncoder().encode(out);
   return new Promise((resolve) => {
     const raster = nextRaster++;
     rasterizing.set(raster, resolve);
@@ -1202,7 +1272,7 @@ async function handle(data: EngineRequest): Promise<void> {
           waitingPages.push(data);
           break;
         }
-        const { result, transfer } = drawPage(data.index, data.notation);
+        const { result, transfer } = await drawPage(data.index, data.notation);
         reply({ id: data.id, ok: true, result }, transfer);
         break;
       }
@@ -1244,7 +1314,7 @@ async function handle(data: EngineRequest): Promise<void> {
         break;
       case 'videoPage': {
         if (!videoOn) throw new Error('no video is being made');
-        const { result, transfer } = drawPage(data.index);
+        const { result, transfer } = await drawPage(data.index);
         reply({ id: data.id, ok: true, result }, transfer);
         break;
       }
