@@ -1745,6 +1745,48 @@ test.describe('light version', () => {
       ['34', '34', '0.058360352 0 0 -0.058360352'],
     ]);
     for (const size of ['397/Height 265', '286/Height 286', '615/Height 298', '595/Height 476']) expect(pdf).toContain(`/Width ${size}`);
+
+    // Item L4w2: the PNG (the screen's drawing) as the desktop's PNG of the same file at 120 dpi
+    // (svg-effects-desktop.png): per image, the pixels more than 40 of 255 off, with none of the 3 × 3 around within 40
+    // (before: 42, 2347, 858, 0 and 973; now 4, 0, 28, 0 and 68).
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('png');
+    await dialog.getByLabel('Resolução:').fill('120');
+    await dialog.getByLabel('Resolução:').press('Tab');
+    const png = await downloaded(page, () => go.click());
+    const desktop = readFileSync('tests/fixtures/canvas/svg-effects-desktop.png');
+    const off = await page.evaluate(
+      async ([a, b]) => {
+        const pixels = async (base64: string) => {
+          const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+          const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, image.width, image.height);
+          ctx.drawImage(image, 0, 0);
+          return { w: image.width, data: ctx.getImageData(0, 0, image.width, image.height).data };
+        };
+        const A = await pixels(a);
+        const B = await pixels(b);
+        if (A.w !== B.w) return null;
+        const diff = (i: number, j: number) => Math.max(...[0, 1, 2].map((k) => Math.abs(A.data[i + k] - B.data[j + k])));
+        return [0, 1, 2, 3, 4].map((k) => {
+          const x = (708.66 + k * 1488.19) / 10;
+          let n = 0;
+          for (let py = 207; py <= 283; py += 1)
+            for (let px = Math.floor(x) - 4; px <= Math.ceil(x + 132.3) + 4; px += 1) {
+              const i = (py * A.w + px) * 4;
+              if (diff(i, i) <= 40) continue;
+              let near = 255;
+              for (let v = py - 1; v <= py + 1; v += 1) for (let u = px - 1; u <= px + 1; u += 1) near = Math.min(near, diff(i, (v * A.w + u) * 4));
+              if (near > 40) n += 1;
+            }
+          return n;
+        });
+      },
+      [desktop.toString('base64'), png.bytes.toString('base64')],
+    );
+    expect(off).not.toBeNull();
+    [20, 20, 80, 20, 150].forEach((most, i) => expect(off![i], `image ${i + 1}`).toBeLessThanOrEqual(most));
     await context.close();
   });
 

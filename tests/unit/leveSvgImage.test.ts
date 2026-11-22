@@ -7,7 +7,7 @@ import type { ExportFace } from '../../leve/src/pdf';
 import { svgImagesOf, writePdf } from '../../leve/src/pdf';
 import { charAttributes } from '../../leve/src/qtLineBreak';
 import { writeSvg } from '../../leve/src/svg';
-import { loadLineBreaks, readSvgImage, textAreasAsPaths } from '../../leve/src/svgImage';
+import { drawnAsQt, loadLineBreaks, readSvgImage, textAreasAsPaths } from '../../leve/src/svgImage';
 import { layerRect } from '../../leve/src/svgLayer';
 
 beforeAll(() => loadLineBreaks('<textArea/>'));
@@ -364,6 +364,38 @@ describe('readSvgImage', () => {
     const out = textAreasAsPaths(file, fakeFaces)!;
     expect(out).toContain('</defs><path transform="matrix(1 0 0 1 5 13)" d="M0.0938 0L4.9063 0L4.9063 -5L0.0938 -5L0.0938 0M5.0938 0');
     expect(out).toContain(' fill="#c00000" fill-opacity="1" fill-rule="nonzero" stroke="none"/><use href="#r"/>');
+  });
+
+  it('gives the browser markers, symbols, <image>s and patterns as Qt draws them, and takes out a filter Qt does not apply (item L4w2)', () => {
+    const marker = '<marker id="m" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L6 3L0 6z" fill="red"/></marker>';
+    const symbol = '<symbol id="s" viewBox="0 0 20 20"><rect width="30" height="10" fill="blue"/></symbol>';
+    const pattern = '<pattern id="p" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="3"/></pattern>';
+    const filter = '<filter id="f"><feTurbulence baseFrequency="0.05"/></filter><filter id="b"><feGaussianBlur stdDeviation="2"/></filter>';
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQImWNgAAIAAAUAAWJVMogAAAAASUVORK5CYII=';
+    const file = svgOf(
+      `<defs>${marker}${symbol}${pattern}${filter}</defs><g opacity="0.5"><path d="M0 0L10 0" stroke="black" stroke-width="2" marker-end="url(#m)"/></g>` +
+        `<use href="#s" x="5" y="5"/><image x="1" y="2" width="30" height="5" href="data:image/png;base64,${png}"/>` +
+        `<rect id="r" width="20" height="20" fill="url(#p)"/><rect width="5" height="5" filter="url(#f)"/><rect width="5" height="5" filter="url(#b)"/>`,
+    );
+    const out = drawnAsQt(file, undefined, [360, 360])!;
+    // The marker in the fill's pass (the pen's width 1) and in the stroke's (2), each under its viewport's clip; a
+    // shape with a marker and an opacity is a layer (its shapes in a group), the opacity around it the browser's.
+    expect(out).toContain('<g opacity="0.5"><g opacity="1"><path transform="matrix(1 0 0 1 0 0)" d="M0 0L10 0" fill="#000000" fill-opacity="1"');
+    expect(out).toMatch(/<path transform="matrix\(1 0 0 1 10 0\)" d="M0 0L6 3L0 6L0 0" fill="#ff0000"[^>]*clip-path="url\(#qt-\d+\)"\/>/);
+    expect(out).toMatch(/<path transform="matrix\(2 0 0 2 10 0\)" d="M0 0L6 3L0 6L0 0" fill="#ff0000"[^>]*clip-path="url\(#qt-\d+\)"\/>/);
+    // The symbol without a size: its viewBox's, clipped to it.
+    expect(out).toMatch(/<path transform="matrix\(1 0 0 1 5 5\)" d="M0 0L30 0L30 10L0 10L0 0" fill="#0000ff"[^>]*clip-path="url\(#qt-\d+\)"\/>/);
+    // The image stretched over its rectangle.
+    expect(out).toContain(`<image transform="matrix(1 0 0 1 0 0)" x="1" y="2" width="30" height="5" preserveAspectRatio="none" opacity="1" href="data:image/png;base64,${png}"/>`);
+    // The pattern's tile at 1200 dpi (100 viewBox units over 360 pixels at 360 dpi, an inch: 12 pixels a unit),
+    // from the user space's origin, in a group with the rect's id kept.
+    expect(out).toMatch(/<g id="r"><pattern id="qt-\d+" patternUnits="userSpaceOnUse" x="0" y="0" width="120" height="120" patternTransform="matrix\(0\.083333 0 0 0\.083333 0 0\)">/);
+    // The turbulence is not Qt's: its filter is taken out (its id from the copies in the tiles); the blur stays.
+    expect(out).not.toContain('id="f"');
+    expect(out).toContain('<filter id="b"><feGaussianBlur stdDeviation="2"/></filter></defs>');
+    expect(out).toContain('<rect width="5" height="5" filter="url(#f)"/><rect width="5" height="5" filter="url(#b)"/>');
+    // Nothing to change: null.
+    expect(drawnAsQt(svgOf('<rect width="1" height="1" filter="url(#b)"/><filter id="b"><feGaussianBlur stdDeviation="2"/></filter>'), undefined, [1, 1])).toBeNull();
   });
 });
 

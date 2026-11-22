@@ -10,7 +10,8 @@
 // (item L4v) and <textArea> (item L4y) in the fonts the engine has, laid out as QSvgText: their outlines, and their
 // glyphs for the PDF; a textArea's lines broken where QUnicodeTools allows (item L4z, qtLineBreak.ts). The browser
 // draws no textArea: for the screen, the PNG and the video, textAreasAsPaths gives the file with each one (and each
-// <use> of one) as paths.
+// <use> of one) as paths, and drawnAsQt (item L4w2) also the markers, symbols, <image>s, patterns and filters that
+// the browser draws otherwise than Qt.
 // Each shape becomes Qt's paths, in Qt's order (QT_SVG_DRAW_SHAPE: the fill without a pen, then the stroke without a
 // brush). Item L4w: markers (QSvgMarker: paths under a clip, in the fill's pass and again in the stroke's), symbols
 // through <use> (clipped to their viewBox), <image>s, and what the desktop draws as an image at the page's 1200 dpi
@@ -24,6 +25,7 @@
 
 import { multiply, shownGlyphs, type DrawFont, type Matrix } from './draw.ts';
 import type { ExportFace } from './pdf.ts';
+import { patternTile } from './svgLayer.ts';
 
 /** The font file of a text's family and style, open in HarfBuzz (exportPages.ts's faces). */
 export type SvgFaceOf = (font: DrawFont) => ExportFace | null;
@@ -184,20 +186,48 @@ function readTree(text: string, faceOf?: SvgFaceOf): { root: XmlNode; box: SvgIm
  *  QSvgRenderer. Each path in the textArea's place, with its own paint (the opacities around it are the browser's);
  *  the rest of the file as it is. Null when no textArea is laid out. */
 export function textAreasAsPaths(text: string, faceOf: SvgFaceOf): string | null {
+  return forTheBrowser(text, faceOf, null);
+}
+
+/** What the browser draws otherwise than the desktop's QSvgRenderer (item L4w2), for the screen, the PNG and the
+ *  video: the file with each element that has markers, each <use> of a symbol (or of what has one of these), each
+ *  <image> and each element filled with a pattern in its place as Qt draws it (paths, clips, images, the pattern's
+ *  tile as Qt makes it), each filter Qt does not apply taken out (the browser then draws the element without it, as
+ *  the CSS filter of a missing element), and each textArea as paths (textAreasAsPaths). `size` is the image's size
+ *  in the engine's units (draw.ts's pmSize): a pattern's tile is made at the PDF's 1200 dpi, as the export's. The
+ *  rest stays the browser's. Null when nothing changes. */
+export function drawnAsQt(text: string, faceOf: SvgFaceOf | undefined, size: [number, number]): string | null {
+  return forTheBrowser(text, faceOf, size);
+}
+
+function forTheBrowser(text: string, faceOf: SvgFaceOf | undefined, size: [number, number] | null): string | null {
   try {
     const read = readTree(text, faceOf);
     if (!read) return null;
-    const { root, drawing } = read;
+    const { root, box, drawing } = read;
     const pieces: [number, number, string][] = [];
-    const walk = (node: XmlNode, parent: Style): void => {
+    // A filter Qt does not apply goes, and its id from the copies of the file in the layers and the tiles too.
+    const ignored = size ? [...drawing.ids.values()].filter((node) => node.name === 'filter' && node.span && filterIgnored(node)) : [];
+    for (const node of ignored) {
+      pieces.push([...node.span!, '']);
+      delete node.attrs.id;
+    }
+    const writer: BrowserWriter = { count: 0, device: size ? [((1200 / 360) * size[0]) / box[2], 0, 0, ((1200 / 360) * size[1]) / box[3], 0, 0] : IDENTITY, prefix: uniquePrefix(text) };
+    const walk = (node: XmlNode, parent: Style, around: Matrix): void => {
       for (const child of node.children) {
         if (SILENT.has(child.name)) continue;
         try {
           const props = propertiesOf(child);
           if (props.get('display') === 'none') continue;
           const style = styleOf(child, parent, drawing);
-          if (child.name === 'g' || child.name === 'a') walk(child, style);
-          else if (child.name === 'textArea' && child.span) {
+          if (child.name === 'g' || child.name === 'a') {
+            drawing.chain.push(child);
+            try {
+              walk(child, style, multiply(around, transformOf(props.get('transform'))));
+            } finally {
+              drawing.chain.pop();
+            }
+          } else if (child.name === 'textArea' && child.span) {
             const shapes: SvgShape[] = [];
             drawTextArea(child, style, transformOf(props.get('transform')), { ...drawing, shapes });
             pieces.push([...child.span, shapes.map((s) => browserPath(s, parent.opacity)).join('')]);
@@ -206,9 +236,18 @@ export function textAreasAsPaths(text: string, faceOf: SvgFaceOf): string | null
             // style it gives, as QSvgUse draws it.
             const shapes: SvgShape[] = [];
             drawNode(child, parent, IDENTITY, { ...drawing, shapes });
-            // An image, a layer or a clip (item L4w) stays the browser's, with what it draws.
-            if (shapes.some((s) => s.image || s.layer || s.clip)) throw new Unsupported('use');
-            pieces.push([...child.span, shapes.map((s) => browserPath(s, parent.opacity)).join('')]);
+            if (size) pieces.push([...child.span, browserShapes(shapes, parent.opacity, around, writer)]);
+            else {
+              // An image, a layer or a clip (item L4w) stays the browser's, with what it draws.
+              if (shapes.some((s) => s.image || s.layer || s.clip)) throw new Unsupported('use');
+              pieces.push([...child.span, shapes.map((s) => browserPath(s, parent.opacity)).join('')]);
+            }
+          } else if (size && child.span && drawnOtherwise(child, props, drawing.ids, 0)) {
+            const shapes: SvgShape[] = [];
+            drawNode(child, parent, IDENTITY, { ...drawing, shapes });
+            const drawn = browserShapes(shapes, parent.opacity, around, writer);
+            // Its id kept, for a <use> of it that stays the browser's.
+            pieces.push([...child.span, child.attrs.id ? `<g id="${xmlEscape(child.attrs.id)}">${drawn}</g>` : drawn]);
           }
         } catch (error) {
           // What this does not read stays for the browser.
@@ -216,11 +255,13 @@ export function textAreasAsPaths(text: string, faceOf: SvgFaceOf): string | null
         }
       }
     };
-    walk(root, styleOf(root, ROOT_STYLE, drawing));
+    walk(root, styleOf(root, ROOT_STYLE, drawing), IDENTITY);
     if (!pieces.length) return null;
+    pieces.sort((a, b) => a[0] - b[0]);
     let out = '';
     let at = 0;
     for (const [start, end, paths] of pieces) {
+      if (start < at) continue;
       out += text.slice(at, start) + paths;
       at = end;
     }
@@ -228,6 +269,111 @@ export function textAreasAsPaths(text: string, faceOf: SvgFaceOf): string | null
   } catch {
     return null;
   }
+}
+
+/** Whether Qt draws the element otherwise than the browser (item L4w2): an <image> (stretched), an element with
+ *  markers (QSvgMarker), one filled with a pattern of its own (its tile from the user space's origin), a <use> of a
+ *  symbol or of something that is one of these. */
+function drawnOtherwise(node: XmlNode, props: Map<string, string>, ids: Map<string, XmlNode>, depth: number): boolean {
+  if (depth > 32) return false;
+  // A symbol is drawn only through a <use>.
+  if (node.name === 'image' || (node.name === 'symbol' && depth > 0)) return true;
+  if (node.name === 'use') {
+    const href = node.attrs.href ?? '';
+    const target = href.startsWith('#') ? ids.get(href.slice(1)) : undefined;
+    return !!target && target.name !== 'svg' && drawnOtherwise(target, propertiesOf(target), ids, depth + 1);
+  }
+  if ((node.name === 'path' || node.name === 'line' || node.name === 'polyline' || node.name === 'polygon') && requiresGroup(node, props)) return true;
+  const fill = urlId(props.get('fill'));
+  if (fill && ids.get(fill)?.name === 'pattern') return true;
+  if (depth === 0) return false;
+  return node.children.some((c) => !SILENT.has(c.name) && drawnOtherwise(c, propertiesOf(c), ids, depth + 1));
+}
+
+/** A filter with a primitive Qt 6.10 has not, which it does not apply (QSvgFilterContainer::supported). */
+function filterIgnored(filter: XmlNode): boolean {
+  return filter.children.some((c) => c.name.startsWith('fe') && !FILTER_PRIMITIVES.has(c.name));
+}
+
+/** What browserShapes needs across the file: the ids written so far, their prefix (none of the file's starts with it)
+ *  and the image's viewBox to the device's pixels, where a pattern's tile is made. */
+interface BrowserWriter {
+  count: number;
+  prefix: string;
+  device: Matrix;
+}
+
+function uniquePrefix(text: string): string {
+  let prefix = 'qt-';
+  while (text.includes(prefix)) prefix += 'x';
+  return prefix;
+}
+
+/** Shapes as SVG elements for the browser, as Qt draws them (item L4w2): each path in its own paint (browserPath), a
+ *  clip as a clipPath, an <image> stretched over its rectangle, a pattern's fill with the tile Qt makes, a layer's
+ *  shapes in a group with its opacity (a mask's or a filter's: the browser draws the element). `opacity` is the
+ *  opacities around them, which the browser applies itself; `around` their space to the image's viewBox. */
+function browserShapes(shapes: SvgShape[], opacity: number, around: Matrix, writer: BrowserWriter): string {
+  const n = (v: number) => String(Math.round(v * 1e6) / 1e6);
+  const matrix = (m: Matrix) => `matrix(${m.map(n).join(' ')})`;
+  const alphaOf = (a: number) => n(Math.min(1, a / opacity));
+  let out = '';
+  for (const s of shapes) {
+    if (!(opacity > 0)) break;
+    if (s.fill?.gradient || s.stroke?.gradient) throw new Unsupported('a gradient for the browser');
+    let clip = '';
+    if (s.clip) {
+      if (s.layer) throw new Unsupported('a clipped layer');
+      const id = `${writer.prefix}${(writer.count += 1)}`;
+      out += `<clipPath id="${id}" clipPathUnits="userSpaceOnUse"><path d="${browserD(s.clip)}" clip-rule="evenodd"/></clipPath>`;
+      clip = ` clip-path="url(#${id})"`;
+    }
+    if (s.layer) {
+      const layer = s.layer;
+      if (layer.kind === 'group') out += `<g opacity="${alphaOf(layer.alpha)}">${browserShapes(layer.fallback, layer.alpha, around, writer)}</g>`;
+      else out += `<g transform="${matrix(s.matrix)}" opacity="${alphaOf(layer.alpha)}">${layer.svg}</g>`;
+      continue;
+    }
+    if (s.image) {
+      const [x, y, w, h] = s.image.rect;
+      const type = s.image.data.startsWith('/9j/') ? 'jpeg' : s.image.data.startsWith('R0lG') ? 'gif' : s.image.data.startsWith('Qk') ? 'bmp' : 'png';
+      out +=
+        `<image transform="${matrix(s.matrix)}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="none"` +
+        ` opacity="${alphaOf(s.image.alpha)}"${clip} href="data:image/${type};base64,${s.image.data}"/>`;
+      continue;
+    }
+    const pattern = s.fill?.pattern;
+    if (pattern) {
+      const tile = patternTile(pattern, multiply(writer.device, multiply(around, multiply(s.matrix, invert(pattern.own)))));
+      if (!tile || !s.elements.length) continue;
+      const id = `${writer.prefix}${(writer.count += 1)}`;
+      out +=
+        `<pattern id="${id}" patternUnits="userSpaceOnUse" x="0" y="0" width="${tile.w}" height="${tile.h}" patternTransform="${matrix(tile.applied)}">` +
+        `<g transform="${matrix(tile.content)}">${pattern.svg}</g></pattern>` +
+        `<path transform="${matrix(s.matrix)}" d="${browserD(s.elements)}" fill="url(#${id})" fill-opacity="${alphaOf(s.fill!.alpha)}" fill-rule="${s.evenOdd ? 'evenodd' : 'nonzero'}" stroke="none"${clip}/>`;
+      continue;
+    }
+    const path = browserPath(s, opacity);
+    out += clip && path ? `${path.slice(0, -2)}${clip}/>` : path;
+  }
+  return out;
+}
+
+/** A path's d for the browser. */
+function browserD(elements: SvgPathElement[]): string {
+  const n = (v: number) => String(Math.round(v * 1e4) / 1e4);
+  let d = '';
+  for (let i = 0; i < elements.length; i += 1) {
+    const [t, x, y] = elements[i];
+    if (t === 2) {
+      d += `C${elements
+        .slice(i, i + 3)
+        .map(([, a, b]) => `${n(a)} ${n(b)}`)
+        .join(' ')}`;
+      i += 2;
+    } else d += `${t === 0 ? 'M' : 'L'}${n(x)} ${n(y)}${t === SVG_CLOSE ? 'Z' : ''}`;
+  }
+  return d;
 }
 
 /** Whether what a <use> refers to has a textArea, itself or through another <use>. */
@@ -243,17 +389,7 @@ function usesTextArea(use: XmlNode, ids: Map<string, XmlNode>, depth: number): b
  *  opacities around it, which the browser applies itself. */
 function browserPath(s: SvgShape, opacity: number): string {
   const n = (v: number) => String(Math.round(v * 1e4) / 1e4);
-  let d = '';
-  for (let i = 0; i < s.elements.length; i += 1) {
-    const [t, x, y] = s.elements[i];
-    if (t === 2) {
-      d += `C${s.elements
-        .slice(i, i + 3)
-        .map(([, a, b]) => `${n(a)} ${n(b)}`)
-        .join(' ')}`;
-      i += 2;
-    } else d += `${t === 0 ? 'M' : 'L'}${n(x)} ${n(y)}${t === SVG_CLOSE ? 'Z' : ''}`;
-  }
+  const d = browserD(s.elements);
   if (!d || !(opacity > 0)) return '';
   const alpha = (paint: SvgPaint) => n(Math.min(1, paint.alpha / opacity));
   const head = `<path transform="matrix(${s.matrix.map(n).join(' ')})" d="${d}"`;
@@ -279,7 +415,7 @@ interface XmlNode {
   parts?: (string | XmlNode)[];
   /** The declarations of the style sheets before it that select it, in their order (item L4u). */
   css?: Map<string, string>;
-  /** A textArea's or a <use>'s place in the file: from its "<" to the end of its end tag (items L4y, L4z). */
+  /** Its place in the file: from its "<" to the end of its end tag (items L4y, L4z, L4w2). */
   span?: [number, number];
 }
 
@@ -331,7 +467,7 @@ function parseXml(text: string): XmlNode | null {
       const name = text.slice(at + 2, close - 1).trim();
       const open = stack.pop();
       if (!open || open.name !== name) throw new Unsupported('mismatched tag');
-      if (open.node?.name === 'textArea' || open.node?.name === 'use') open.node.span = [open.start, close];
+      if (open.node) open.node.span = [open.start, close];
       at = close;
     } else {
       at += 1;
@@ -391,7 +527,7 @@ function parseXml(text: string): XmlNode | null {
           parent.node!.children.push(node);
           if (isText(parent.node)) (parent.node.parts ??= []).push(node);
         } else if (!root) root = node;
-        if (selfClosing && (node.name === 'textArea' || node.name === 'use')) node.span = [lt, at];
+        if (selfClosing) node.span = [lt, at];
       }
       if (!selfClosing) stack.push({ name: qname, node, prefixes, start: lt });
       else if (!parent && !root) return null;
@@ -1444,7 +1580,9 @@ function defsOf(drawing: Drawing): string {
  *  the element inside a group for each element around it, which gives it their style and no more. */
 function layerSvg(node: XmlNode, drawing: Drawing): string {
   // QSvgNode::draw paints the image with the painter's opacity: the element's and those around it are the image's.
-  let out = xmlOf(node, node.name, 'opacity:1;transform:none');
+  // A filter Qt does not apply (item L4w2) is not the browser's either.
+  const filter = drawing.ids.get(urlId(propertiesOf(node).get('filter')) ?? '');
+  let out = xmlOf(node, node.name, `opacity:1;transform:none${filter?.name === 'filter' && filterIgnored(filter) ? ';filter:none' : ''}`);
   for (const around of [drawing.root, ...drawing.chain].reverse()) {
     out = xmlOf(around, 'g', 'opacity:1;transform:none;mask:none;filter:none;clip-path:none', out);
   }

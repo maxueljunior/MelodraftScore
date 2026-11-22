@@ -854,12 +854,15 @@ function engineFontBytes(file: string): Uint8Array {
   return engineFont(file)?.slice() ?? engine!.FS.readFile(`/res/${file}`);
 }
 
-// --- The textArea of an SVG image on the screen (item L4y): the browser does not draw one (it is SVG Tiny 1.2's), so
-// the page gets the image with each textArea laid out here, as the desktop app lays it out, as paths. svgImage.ts and
-// HarfBuzz are downloaded only for a page with such an image. Each image once (the last ones are kept).
+// --- An SVG image on the screen as the desktop draws it (items L4y, L4w2): the browser draws no textArea (it is SVG
+// Tiny 1.2's), and draws markers, symbols, <image>s, patterns and filters otherwise than QSvgRenderer, so the page
+// gets the image with those as Qt draws them (svgImage.ts's drawnAsQt). svgImage.ts is downloaded only for a page
+// with such an image, and HarfBuzz only when it also has a text. Each image once (the last ones are kept).
 
 const areaImages = new Map<string, string>();
 const TEXT_AREA = /<(?:[\w.-]+:)?textArea[\s/>]/;
+const DRAWN_AS_QT = /<(?:[\w.-]+:)?(?:textArea|marker|symbol|image|pattern|filter)[\s/>]/;
+const TEXT = /<(?:[\w.-]+:)?text(?:Area)?[\s/>]/;
 const AREA_IMAGES = 32;
 
 async function withTextAreas(page: DrawPage): Promise<void> {
@@ -876,7 +879,7 @@ async function withTextAreas(page: DrawPage): Promise<void> {
       shown = data;
       if (isSvg(imageBytes(data.slice(0, 16)))) {
         const svg = new TextDecoder().decode(imageBytes(data));
-        const out = TEXT_AREA.test(svg) ? await textAreaImage(svg) : null;
+        const out = DRAWN_AS_QT.test(svg) ? await qtImage(svg, pixmap.pmSize) : null;
         if (out !== null) {
           const bytes = new TextEncoder().encode(out);
           let binary = '';
@@ -888,6 +891,27 @@ async function withTextAreas(page: DrawPage): Promise<void> {
       if (areaImages.size > AREA_IMAGES) areaImages.delete(areaImages.keys().next().value!);
     }
     pixmap.data = shown;
+  }
+}
+
+/** The file as the desktop draws it (drawnAsQt); null where nothing changes. */
+async function qtImage(svg: string, size: [number, number]): Promise<string | null> {
+  try {
+    if (TEXT.test(svg)) {
+      if (!engine || !manifest.fonts) return null;
+      const [hb, { drawnAsQt, loadLineBreaks }, { faces }] = await Promise.all([loadHarfBuzz(), import('./svgImage'), import('./hb')]);
+      await loadLineBreaks(svg);
+      const fonts = faces(engineFaceFile, engineFontBytes, hb);
+      try {
+        return drawnAsQt(svg, fonts.faceOf, size);
+      } finally {
+        fonts.close();
+      }
+    }
+    const { drawnAsQt } = await import('./svgImage');
+    return drawnAsQt(svg, undefined, size);
+  } catch {
+    return null;
   }
 }
 

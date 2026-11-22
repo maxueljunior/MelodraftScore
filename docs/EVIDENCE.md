@@ -4723,3 +4723,21 @@ Work files in `.cache/leve/l4w` (`make-svgs.mjs`, `app-export.mjs`), kept as `te
 Before, each image was the browser's drawing (pixels in the PDF, the file in an `<image>` in the SVG), which is what the PNG column still shows. The SVG has the desktop's 23 clip paths and its marker and symbol matrices (to its 6 digits); 15 `<image>`s as the desktop, the 7 of masks, filters and layers at its rectangles but one: the path with a marker, 5748, 2506, 520 × 142 against 5747, 2474, 536 × 207 (Qt measures the markers with the path's pen); the same for a layer with a `textArea` (L4z's file: 2216, 556 wide against 2060, 726). The PDF's 5 tiles have the desktop's sizes and matrices (`0.059231402 0 0 -0.059231402 42.5196 665.1498` against `42.5196719 665.149619`). The SVG still writes a polyline and a line as `<path>` (the desktop: `<polyline>`) and a polygon without `fill-rule="evenodd"`. L4z's scores, off an edge: `te` PDF 2, 0, 0 and SVG 1, 4, 1, its pattern file now read and its group of two an image (31 paths and 2 images, as the desktop); `td` PDF 0, 0 and SVG 10, 0 (its group of two now an image, at another rectangle than the desktop's, so resampled at another phase).
 
 **Sizes [run]** (Brotli). Engine unchanged. The reader 12.17 → 16.20 KB, the PDF writer with `svgLayer.ts` 5.96 → 7.54 KB, `exportPages.ts` 2.89 → 3.43 KB, all fetched only by an export of a page with an SVG image. `triumph` (`measure-app.mjs`): 3.06 MB, 142 MB after opening, 128 MB after garbage collection. `svg-effects.mscz`: 2.49 MB, 116 and 111 MB.
+
+### Markers, symbols, images, patterns and filters of SVG images on the screen (2026-11-21, item L4w2)
+
+Work files in `.cache/leve/l4w2` (`screen.mjs`: the built app exports the PNG at 120 dpi, the screen's drawing, against the desktop's `-r 120 -o` PNG of L4w and L4z). The engine worker gives the browser the file with the elements it draws otherwise than QSvgRenderer as Qt draws them (`drawnAsQt`): markers twice under their clips, symbols in their viewports, `<image>`s stretched, pattern fills with Qt's tile (`patternTile`, made at 1200 dpi), filters Qt does not apply removed.
+
+| score, image | before | after |
+|---|---|---|
+| `svg-effects` (1) markers | 42 | 4 |
+| (2) symbols and `<image>`s | 2347 | 0 |
+| (3) masks and filters (`feTurbulence`) | 858 | 28 |
+| (4) layers | 0 | 0 |
+| (5) patterns | 973 | 68 (13 with the tile at 120 dpi) |
+| L4z `td` (1), (2) | 120, 28 | 8, 28 |
+| L4z `te` (1)–(3) | 58, 7, 25 | 58, 7, 25 |
+
+Pixels over 40 of 255 off an edge, per image. Image 3's remaining pixels are in the blur and the shadow, which the browser still draws; image 5's come from the tile's resolution (Qt makes it at the drawing's, 120 dpi here: item L4w3).
+
+**Sizes [run]** (Brotli). Engine unchanged. The engine worker 8.83 → 8.95 KB; the reader 16.20 → 17.12 KB (now also fetched to draw a page with such an image); the PDF writer with `svgLayer.ts` 7.54 → 7.86 KB. `triumph`: 3.06 MB, 143 MB after opening, 129 MB after garbage collection. `svg-effects.mscz`: 2.51 MB, 122 and 115 MB.

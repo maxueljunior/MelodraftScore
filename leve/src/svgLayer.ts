@@ -5,8 +5,8 @@
 // of a page with an SVG image downloads.
 //
 // Also imported by the Node tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
-import type { Matrix } from './draw.ts';
-import type { SvgLayer } from './svgImage.ts';
+import { multiply, type Matrix } from './draw.ts';
+import type { SvgLayer, SvgPattern } from './svgImage.ts';
 
 /** QImageIOHandler::allocateImage's limit (QImageReader::allocationLimit, 256 MB): a bigger image is not drawn. */
 const IMAGE_LIMIT = 256 * 1024 * 1024;
@@ -52,6 +52,40 @@ export function layerRect(layer: SvgLayer, m: Matrix): [number, number, number, 
   }
   if (!(rect[2] > 0 && rect[3] > 0) || rect[2] * rect[3] * 4 > IMAGE_LIMIT) return null;
   return rect;
+}
+
+/** QSvgPattern's tile (patternImage) and the brush's transform (calculateAppliedTransform), from `t`, the painter's
+ *  transform where the brush is made (the element's parent's, to the device's pixels): the tile's size in pixels, the
+ *  content's matrix in the tile, and the tile's pixels to the element's user space. Null where Qt draws no tile. */
+export function patternTile(p: SvgPattern, t: Matrix): { w: number; h: number; content: Matrix; applied: Matrix } | null {
+  const [t11, t22] = [t[0], t[3]];
+  const T = p.transform;
+  const w = Math.ceil(p.rect[2] * t11 * T[0]);
+  const h = Math.ceil(p.rect[3] * t22 * T[3]);
+  if (!(w > 0 && h > 0) || w * h * 4 > IMAGE_LIMIT) return null;
+  let content: Matrix;
+  if (p.viewBox) {
+    // QPainter::setWindow(m_viewBox.toRect()).
+    const [vx, vy, vw, vh] = p.viewBox;
+    const x = Math.round(vx);
+    const y = Math.round(vy);
+    const ww = Math.round(vw + (vx - x) / 2);
+    const wh = Math.round(vh + (vy - y) / 2);
+    content = [w / ww, 0, 0, h / wh, (-x * w) / ww, (-y * h) / wh];
+  } else if (p.bounds) {
+    const [bx, by, bw, bh] = p.bounds;
+    const xs = [bx, bx + bw].flatMap((x) => [by, by + bh].map((y) => t[0] * x + t[2] * y + t[4]));
+    const ys = [bx, bx + bw].flatMap((x) => [by, by + bh].map((y) => t[1] * x + t[3] * y + t[5]));
+    content = [T[0] * (Math.max(...xs) - Math.min(...xs)), 0, 0, T[3] * (Math.max(...ys) - Math.min(...ys)), 0, 0];
+  } else content = [T[0] * t11, 0, 0, T[3] * t22, 0, 0];
+  if (!content.every(Number.isFinite)) return null;
+  // QSvgPattern::calculateAppliedTransform, as QTransform's operations: each one before what comes after it.
+  const finite = (v: number) => (Number.isFinite(v) ? v : 1);
+  let applied: Matrix = [finite(1 / t11), 0, 0, finite(1 / t22), 0, 0];
+  applied = multiply(applied, [(p.rect[2] * t11 * T[0]) / w, 0, 0, (p.rect[3] * t22 * T[3]) / h, 0, 0]);
+  applied = multiply(applied, [1, 0, 0, 1, p.translation[0] * t11, p.translation[1] * t22]);
+  applied = multiply(multiply(T, [1 / T[0], 0, 0, 1 / T[3], 0, 0]), applied);
+  return { w, h, content, applied };
 }
 
 /** The file the browser draws for a layer's image: `rect` of the page's pixels, `m` the layer's space to them. */

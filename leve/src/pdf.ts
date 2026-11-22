@@ -34,7 +34,7 @@ import {
 } from './draw.ts';
 import { fontTable, type Face, type HbFont } from './hb.ts';
 import type { SvgFaceOf, SvgGlyphRun, SvgGradient, SvgImage, SvgPathElement, SvgShape } from './svgImage.ts';
-import { layerFile, layerRect } from './svgLayer.ts';
+import { layerFile, layerRect, patternTile } from './svgLayer.ts';
 
 /** A text's font: the file the engine measured it with, open in HarfBuzz (hb.ts's faces). */
 export type ExportFace = Face;
@@ -494,37 +494,12 @@ export async function writePdf(
   ): void => {
     const p = paint.pattern!;
     // The painter's transform where the brush is made: the element's parent's.
-    const t = multiply(device, multiply(m, invert(p.own) as Matrix));
-    const [t11, t22] = [t[0], t[3]];
-    const T = p.transform;
-    const w = Math.ceil(p.rect[2] * t11 * T[0]);
-    const h = Math.ceil(p.rect[3] * t22 * T[3]);
-    if (!(w > 0 && h > 0) || w * h * 4 > 256 * 1024 * 1024) return;
-    let content: Matrix;
-    if (p.viewBox) {
-      // QPainter::setWindow(m_viewBox.toRect()).
-      const [vx, vy, vw, vh] = p.viewBox;
-      const x = Math.round(vx);
-      const y = Math.round(vy);
-      const ww = Math.round(vw + (vx - x) / 2);
-      const wh = Math.round(vh + (vy - y) / 2);
-      content = [w / ww, 0, 0, h / wh, (-x * w) / ww, (-y * h) / wh];
-    } else if (p.bounds) {
-      const [bx, by, bw, bh] = p.bounds;
-      const xs = [bx, bx + bw].flatMap((x) => [by, by + bh].map((y) => t[0] * x + t[2] * y + t[4]));
-      const ys = [bx, bx + bw].flatMap((x) => [by, by + bh].map((y) => t[1] * x + t[3] * y + t[5]));
-      content = [T[0] * (Math.max(...xs) - Math.min(...xs)), 0, 0, T[3] * (Math.max(...ys) - Math.min(...ys)), 0, 0];
-    } else content = [T[0] * t11, 0, 0, T[3] * t22, 0, 0];
-    if (!content.every(Number.isFinite)) return;
+    const tile = patternTile(p, multiply(device, multiply(m, invert(p.own) as Matrix)));
+    if (!tile) return;
+    const { w, h, content, applied } = tile;
     const file =
       `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">` +
       `<g transform="matrix(${content.join(' ')})">${p.svg}</g></svg>`;
-    // QSvgPattern::calculateAppliedTransform, as QTransform's operations: each one before what comes after it.
-    const finite = (v: number) => (Number.isFinite(v) ? v : 1);
-    let applied: Matrix = [finite(1 / t11), 0, 0, finite(1 / t22), 0, 0];
-    applied = multiply(applied, [(p.rect[2] * t11 * T[0]) / w, 0, 0, (p.rect[3] * t22 * T[3]) / h, 0, 0]);
-    applied = multiply(applied, [1, 0, 0, 1, p.translation[0] * t11, p.translation[1] * t22]);
-    applied = multiply(multiply(T, [1 / T[0], 0, 0, 1 / T[3], 0, 0]), applied);
     const matrix = multiply(ctm, multiply(m, applied));
     defer(c, async () => {
       const rgba = images.has(file) ? null : await rasterize(new TextEncoder().encode(file), w, h).catch(() => null);
