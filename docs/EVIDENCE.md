@@ -4787,3 +4787,19 @@ Work files in `.cache/leve/l4w5` (`svg/a.svg`–`e.svg`; `mkfx.mjs` puts them in
 Pixels over 40 of 255 off an edge, against `MuseScore4.exe -r 120 -o` and `-r 240 -o`; at 240 dpi no pixel is more than 37 off off an edge. The canvas at 100% against the PNG at 96 dpi: 0 differ. Unchanged: `svg-effects` 4, 0, 0, 0, 3; L4z `td` 8, 28; `te` 58, 7, 25. PDF and SVG exports unchanged.
 
 **Sizes [run]** (Brotli). Engine unchanged. The page (`index`) 29.72 KB; the worker 9.00 KB; the reader 17.61 → 18.23 KB; `svgFilter.ts` 2.06 → 3.43 KB, fetched only for an image with a filter. `triumph`: 3.06 MB, 145 MB after opening, 131 MB after garbage collection (within the usual spread). `svg-effects.mscz`: 2.52 MB, 128 and 118 MB. `svg-filters.mscz`: 2.52 MB, 141 and 126 MB.
+
+### The rest of the filters of SVG images drawn in pixels as Qt (2026-11-22, item L4w6)
+
+Work files in `.cache/leve/l4w6` (`svg/a.svg`–`e.svg`, `mkfx.mjs`, `screen.mjs`, `where.mjs` lists the differing pixels; `real.ps1` runs `MuseScore4.exe -r 120 -o` and `-r 240 -o`, keeping its settings, and its new logs were deleted). The fixture is `tests/fixtures/canvas/svg-filters-rest.mscz`, the desktop's PNG `svg-filters-rest-desktop.png`. The page now applies a mask after the filter (`QSvgMask::createMask` over the result's rectangle, the RGBA8888 image read as `QRgb`, so red and blue swap in the luminance), runs the primitives in a turned or flipped drawing (the region a polygon, the blur's copies through `restXr` with the nearest pixel, the second one antialiased), draws a `<use>` of what has a filter as a copy in its place, draws markers, patterns and `textArea`s inside a filtered element as Qt in the element's copy, and reads a flood of `currentColor` with `QSvgHandler`'s colour stack (the filter's and its ancestors' `color`, not the `feFlood`'s).
+
+| `svg-filters-rest`, image | before, 120 dpi | L4w6, 120 dpi | before, 240 dpi | L4w6, 240 dpi |
+|---|---|---|---|---|
+| (1) filter and mask (luminance, coloured, objectBoundingBox content, user-space rectangle) | 501 | 0 | 1829 | 1 |
+| (2) turned and flipped (shadow, flood + offset with a subregion, saturate + blur, a mirror) | 54 | 0 | 8 | 7 |
+| (3) `<use>` of a filtered element and of a group with two | 5 | 0 | 1 | 2 |
+| (4) markers and patterns inside a filtered element, and on it | 101 | 0 | 708 | 0 |
+| (5) floods of `currentColor`; a `textArea` in a filtered group | 348 | 63 | 996 | 28 |
+
+Pixels over 40 of 255 off an edge. In (5) the `textArea` alone, with no filter, gives 32 at 120 dpi and 105 at 240 (the browser's glyph antialiasing, items L4y, L4z, L2h); the floods give 0. At 240 dpi, the 7 of (2) are at the bottom tip of the turned blur (the desktop has green, 180 of 255, where the page has none), the 2 of (3) on the top of the two circles, the 1 of (1) on an edge. The canvas at 100% against the PNG at 96 dpi: 0 differ. Unchanged: `svg-filters` 0 in each image at 120 and 240 dpi; `svg-effects` 4, 0, 0, 0, 3; L4z `td` 8, 28; `te` 58, 7, 25. PDF and SVG exports unchanged (the L4w path was not touched).
+
+**Sizes [run]** (Brotli). Engine unchanged. The page (`index`) 29.72 → 29.77 KB; the worker 9.00 → 8.99 KB; the reader 18.23 → 18.92 KB; `svgFilter.ts` 3.43 → 4.28 KB, fetched only for an image with a filter. `triumph`: 3.06 MB, 146 MB after opening, 132 MB after garbage collection (within the usual spread). `svg-filters.mscz`: 2.52 MB, 139 and 127 MB. `svg-filters-rest.mscz`: 2.87 MB (with FreeSans and HarfBuzz for its `textArea`), 166 and 149 MB.

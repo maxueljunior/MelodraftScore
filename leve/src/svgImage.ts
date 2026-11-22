@@ -26,7 +26,7 @@
 import { multiply, shownGlyphs, type DrawFont, type Matrix } from './draw.ts';
 import type { ExportFace } from './pdf.ts';
 import { patternHead, patternTile, type PatternTileAt } from './svgLayer.ts';
-import type { FilterAt, FilterPrimitive, SubRegion } from './svgFilter.ts';
+import type { FilterAt, FilterMask, FilterPrimitive, SubRegion } from './svgFilter.ts';
 
 /** The font file of a text's family and style, open in HarfBuzz (exportPages.ts's faces). */
 export type SvgFaceOf = (font: DrawFont) => ExportFace | null;
@@ -211,7 +211,7 @@ function forTheBrowser(text: string, faceOf: SvgFaceOf | undefined, size: [numbe
     const read = readTree(text, faceOf);
     if (!read) return null;
     const { root, box, drawing } = read;
-    const pieces: [number, number, string][] = [];
+    const pieces: Piece[] = [];
     // A filter Qt does not apply goes, and its id from the copies of the file in the layers and the tiles too.
     const ignored = size ? [...drawing.ids.values()].filter((node) => node.name === 'filter' && node.span && filterIgnored(node)) : [];
     for (const node of ignored) {
@@ -220,55 +220,87 @@ function forTheBrowser(text: string, faceOf: SvgFaceOf | undefined, size: [numbe
     }
     const toPm: Matrix = size ? [size[0] / box[2], 0, 0, size[1] / box[3], 0, 0] : IDENTITY;
     const writer: BrowserWriter = { count: 0, toPm, prefix: uniquePrefix(text), tiles: [], filters: [] };
-    const walk = (node: XmlNode, parent: Style, around: Matrix): void => {
-      for (const child of node.children) {
-        if (SILENT.has(child.name)) continue;
-        try {
-          const props = propertiesOf(child);
-          if (props.get('display') === 'none') continue;
-          const filter = size && child.span ? qtFilterOf(child, props, parent, around, drawing, writer, text) : null;
-          if (filter) {
-            writer.filters.push(filter);
-            pieces.push([...child.span!, `<!--${filter.id}-->${text.slice(...child.span!)}<!--/${filter.id}-->`]);
-            continue;
+    // `out` takes the pieces; in a filtered element (`within`), what is inside it (item L4w6), no filter is the
+    // page's; in a <use>'s copy (`copies`, its depth), the element is not kept for others.
+    const visit = (child: XmlNode, parent: Style, around: Matrix, out: Piece[], within: boolean, copies: number): void => {
+      if (SILENT.has(child.name)) return;
+      try {
+        const props = propertiesOf(child);
+        if (props.get('display') === 'none') return;
+        const inside = (node: XmlNode, style: Style, at: Matrix): Piece[] => {
+          const sub: Piece[] = [];
+          drawing.chain.push(node);
+          try {
+            for (const c of node.children) visit(c, style, at, sub, true, copies);
+          } finally {
+            drawing.chain.pop();
           }
-          const style = styleOf(child, parent, drawing);
-          if (child.name === 'g' || child.name === 'a') {
+          return sub;
+        };
+        const filter = size && child.span && !within ? qtFilterOf(child, props, parent, around, drawing, writer, text, inside, copies === 0) : null;
+        if (filter) {
+          writer.filters.push(filter);
+          out.push([...child.span!, `<!--${filter.id}-->${text.slice(...child.span!)}<!--/${filter.id}-->`]);
+          return;
+        }
+        const style = styleOf(child, parent, drawing);
+        if (child.name === 'g' || child.name === 'a') {
+          drawing.chain.push(child);
+          try {
+            for (const c of child.children) visit(c, style, multiply(around, transformOf(props.get('transform'))), out, within, copies);
+          } finally {
+            drawing.chain.pop();
+          }
+        } else if (child.name === 'textArea' && child.span) {
+          const shapes: SvgShape[] = [];
+          drawTextArea(child, style, transformOf(props.get('transform')), { ...drawing, shapes });
+          out.push([...child.span, shapes.map((s) => browserPath(s, parent.opacity)).join('')]);
+        } else if (child.name === 'use' && child.span && usesTextArea(child, drawing.ids, 0)) {
+          // A <use> of a textArea (in <defs>, say), or of a group with one (item L4z): all it draws as paths, in the
+          // style it gives, as QSvgUse draws it.
+          const shapes: SvgShape[] = [];
+          drawNode(child, parent, IDENTITY, { ...drawing, shapes });
+          if (size) out.push([...child.span, browserShapes(shapes, parent.opacity, around, writer)]);
+          else {
+            // An image, a layer or a clip (item L4w) stays the browser's, with what it draws.
+            if (shapes.some((s) => s.image || s.layer || s.clip)) throw new Unsupported('use');
+            out.push([...child.span, shapes.map((s) => browserPath(s, parent.opacity)).join('')]);
+          }
+        } else if (size && child.name === 'use' && child.span && !within && copies < 8) {
+          // A <use> of what has a filter the page draws (item L4w6): a copy of it in the <use>'s place, as QSvgUse
+          // draws it there (its translation, then the element), each filter in it drawn as Qt.
+          const href = child.attrs.href ?? '';
+          const target = href.startsWith('#') ? drawing.ids.get(href.slice(1)) : undefined;
+          const count = writer.filters.length;
+          const sub: Piece[] = [];
+          const own = multiply(transformOf(props.get('transform')), [1, 0, 0, 1, length(child, 'x'), length(child, 'y')]);
+          if (target?.span && target.name !== 'svg' && target.name !== 'symbol' && hasFilter(target)) {
             drawing.chain.push(child);
             try {
-              walk(child, style, multiply(around, transformOf(props.get('transform'))));
+              visit(target, style, multiply(around, own), sub, false, copies + 1);
             } finally {
               drawing.chain.pop();
             }
-          } else if (child.name === 'textArea' && child.span) {
-            const shapes: SvgShape[] = [];
-            drawTextArea(child, style, transformOf(props.get('transform')), { ...drawing, shapes });
-            pieces.push([...child.span, shapes.map((s) => browserPath(s, parent.opacity)).join('')]);
-          } else if (child.name === 'use' && child.span && usesTextArea(child, drawing.ids, 0)) {
-            // A <use> of a textArea (in <defs>, say), or of a group with one (item L4z): all it draws as paths, in the
-            // style it gives, as QSvgUse draws it.
-            const shapes: SvgShape[] = [];
-            drawNode(child, parent, IDENTITY, { ...drawing, shapes });
-            if (size) pieces.push([...child.span, browserShapes(shapes, parent.opacity, around, writer)]);
-            else {
-              // An image, a layer or a clip (item L4w) stays the browser's, with what it draws.
-              if (shapes.some((s) => s.image || s.layer || s.clip)) throw new Unsupported('use');
-              pieces.push([...child.span, shapes.map((s) => browserPath(s, parent.opacity)).join('')]);
-            }
-          } else if (size && child.span && drawnOtherwise(child, props, drawing.ids, 0)) {
-            const shapes: SvgShape[] = [];
-            drawNode(child, parent, IDENTITY, { ...drawing, shapes });
-            const drawn = browserShapes(shapes, parent.opacity, around, writer);
-            // Its id kept, for a <use> of it that stays the browser's.
-            pieces.push([...child.span, child.attrs.id ? `<g id="${xmlEscape(child.attrs.id)}">${drawn}</g>` : drawn]);
           }
-        } catch (error) {
-          // What this does not read stays for the browser.
-          if (!(error instanceof Unsupported)) throw error;
-        }
+          if (writer.filters.length > count) {
+            const copy = withoutId(serialized(target!, sub));
+            out.push([...child.span, `<g transform="matrix(${own.join(' ')})">${xmlOf(child, 'g', 'transform:none', copy)}</g>`]);
+          } else if (drawnOtherwise(child, props, drawing.ids, 0)) drawnAsShapes(child, parent, around, out);
+        } else if (size && child.span && drawnOtherwise(child, props, drawing.ids, 0)) drawnAsShapes(child, parent, around, out);
+      } catch (error) {
+        // What this does not read stays for the browser.
+        if (!(error instanceof Unsupported)) throw error;
       }
     };
-    walk(root, styleOf(root, ROOT_STYLE, drawing), IDENTITY);
+    const drawnAsShapes = (child: XmlNode, parent: Style, around: Matrix, out: Piece[]): void => {
+      const shapes: SvgShape[] = [];
+      drawNode(child, parent, IDENTITY, { ...drawing, shapes });
+      const drawn = browserShapes(shapes, parent.opacity, around, writer);
+      // Its id kept, for a <use> of it that stays the browser's.
+      out.push([...child.span!, child.attrs.id ? `<g id="${xmlEscape(child.attrs.id)}">${drawn}</g>` : drawn]);
+    };
+    const rootStyle = styleOf(root, ROOT_STYLE, drawing);
+    for (const child of root.children) visit(child, rootStyle, IDENTITY, pieces, false, 0);
     if (!pieces.length) return null;
     tiles?.push(...writer.tiles);
     filters?.push(...writer.filters);
@@ -310,18 +342,61 @@ function filterIgnored(filter: XmlNode): boolean {
   return filter.children.some((c) => c.name.startsWith('fe') && !FILTER_PRIMITIVES.has(c.name));
 }
 
-/** An element with a filter the page draws as Qt (items L4w4 and L4w5, svgFilter.ts): one Qt draws through
- *  applyFilter (no mask), with a filter Qt applies, nothing in it the browser draws otherwise (drawnOtherwise, a
- *  textArea), and no <use> of it. Null for one that stays the browser's. */
-function qtFilterOf(node: XmlNode, props: Map<string, string>, parent: Style, around: Matrix, drawing: Drawing, writer: BrowserWriter, text: string): FilterAt | null {
-  if (!LAYERED.has(node.name) || urlId(props.get('mask'))) return null;
+/** A piece of the file for the browser: from, to, and the text in their place. */
+type Piece = [number, number, string];
+
+/** Whether the element, or one in it, has a filter. */
+function hasFilter(node: XmlNode): boolean {
+  return !!urlId(propertiesOf(node).get('filter')) || node.children.some((c) => !SILENT.has(c.name) && hasFilter(c));
+}
+
+/** The element as XML again, with `pieces` in the place of the elements in it they replace. */
+function serialized(node: XmlNode, pieces: Piece[]): string {
+  const byStart = new Map(pieces.map((p) => [p[0], p[2]]));
+  const write = (n: XmlNode): string => {
+    const piece = n.span ? byStart.get(n.span[0]) : undefined;
+    if (piece !== undefined) return piece;
+    if (n.parts || n.name === 'style') return xmlOf(n);
+    return xmlOf(n, n.name, '', n.children.map(write).join(''));
+  };
+  return write(node);
+}
+
+/** The element's text without the id of its first tag (a copy of it, item L4w6), after a comment before it. */
+function withoutId(xml: string): string {
+  const at = xml.startsWith('<!--') ? xml.indexOf('-->') + 3 : 0;
+  const tag = /^<[^\s/>]+(?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*\/?>/.exec(xml.slice(at))?.[0];
+  if (!tag) return xml;
+  return xml.slice(0, at) + tag.replace(/\s+id\s*=\s*(?:"[^"]*"|'[^']*')/, '') + xml.slice(at + tag.length);
+}
+
+/** An element with a filter the page draws as Qt (items L4w4 to L4w6, svgFilter.ts): one Qt draws through
+ *  applyFilter, with a filter Qt applies. What is in it that the browser draws otherwise (drawnOtherwise, a textArea)
+ *  goes as Qt draws it in the copy the browser draws (`inside` for a group's elements); its mask goes with it, which
+ *  the page applies after the filter, as Qt; and where a <use> the page does not copy may refer to it, it is `keep`.
+ *  Null for one that stays the browser's. */
+function qtFilterOf(
+  node: XmlNode,
+  props: Map<string, string>,
+  parent: Style,
+  around: Matrix,
+  drawing: Drawing,
+  writer: BrowserWriter,
+  text: string,
+  inside: (node: XmlNode, style: Style, around: Matrix) => Piece[],
+  keepable: boolean,
+): FilterAt | null {
+  if (!LAYERED.has(node.name)) return null;
   const filter = drawing.ids.get(urlId(props.get('filter')) ?? '');
   if (filter?.name !== 'filter' || filterIgnored(filter)) return null;
   const primitives = primitivesOf(filter);
-  if (!primitives || drawnOtherwise(node, props, drawing.ids, 1) || /<(?:[\w.-]+:)?textArea[\s/>]/.test(text.slice(...node.span!))) return null;
-  if (node.attrs.id && text.includes(`#${node.attrs.id}`)) return null;
+  if (!primitives) return null;
+  if (!drawing.faceOf && /<(?:[\w.-]+:)?textArea[\s/>]/.test(text.slice(...node.span!))) return null;
+  const maskNode = drawing.ids.get(urlId(props.get('mask')) ?? '');
+  let mask: FilterMask | undefined;
   const shapes: SvgShape[] = [];
   try {
+    if (maskNode?.name === 'mask' && maskMade(maskNode, drawing)) mask = filterMaskOf(maskNode, drawing);
     drawNode(node, parent, IDENTITY, { ...drawing, shapes });
   } catch (error) {
     if (error instanceof Unsupported) return null;
@@ -329,10 +404,26 @@ function qtFilterOf(node: XmlNode, props: Map<string, string>, parent: Style, ar
   }
   const layer = shapes.length === 1 ? shapes[0].layer : undefined;
   if (!layer || layer.kind !== 'filter' || !(layer.bounds[2] >= layer.bounds[0]) || !(parent.opacity > 0)) return null;
+  const own = transformOf(props.get('transform'));
+  let svg: string;
+  try {
+    if (node.name === 'g') {
+      // The group's elements as Qt draws them, with the opacities in it (its own and those around are the image's).
+      svg = layerSvg(node, drawing, true, inside(node, { ...styleOf(node, parent, drawing), opacity: 1 }, multiply(around, own)));
+    } else if (drawnOtherwise(node, props, drawing.ids, 0)) {
+      // The element drawn as Qt draws it, in its own space, without its opacities (the image's).
+      const drawn: SvgShape[] = [];
+      drawNode(node, parent, invert(own), { ...drawing, shapes: drawn, layering: node });
+      svg = layerSvg(node, drawing, true, `<g>${browserShapes(drawn, styleOf(node, parent, drawing).opacity, multiply(around, own), writer)}</g>`);
+    } else svg = layerSvg(node, drawing, true);
+  } catch (error) {
+    if (error instanceof Unsupported) return null;
+    throw error;
+  }
   const toParent = multiply(writer.toPm, around);
   return {
     id: `${writer.prefix}${(writer.count += 1)}`,
-    svg: layerSvg(node, drawing, true),
+    svg,
     region: layer.bounds,
     ...(layer.item ? { bounds: layer.item } : {}),
     ...((filter.attrs.primitiveUnits ?? '').includes('objectBoundingBox') ? { boxUnits: true } : {}),
@@ -340,7 +431,36 @@ function qtFilterOf(node: XmlNode, props: Map<string, string>, parent: Style, ar
     parent: toParent,
     opacity: Math.min(1, layer.alpha / parent.opacity),
     primitives,
+    ...(mask ? { mask } : {}),
+    ...(keepable && node.attrs.id && text.includes(`#${node.attrs.id}`) ? { keep: true } : {}),
   };
+}
+
+/** QSvgHandler's createMaskNode, for the page to apply the mask after a filter (item L4w6): its rectangle (from
+ *  -10%, -10%, 120%, 120%; a percentage in user space is of the viewBox), its content units and its content with the
+ *  style around it. Undefined for a mask with a mask of its own, which QSvgMask::createMask makes no image of. */
+function filterMaskOf(mask: XmlNode, drawing: Drawing): FilterMask | undefined {
+  const other = drawing.ids.get(urlId(propertiesOf(mask).get('mask')) ?? '');
+  if (other) {
+    if (other.name === 'mask' && maskMade(other, drawing)) return undefined;
+    throw new Unsupported('a mask with a mask');
+  }
+  const a = mask.attrs;
+  const user = (a.maskUnits ?? '').includes('userSpaceOnUse');
+  const [, , vw, vh] = numbers(drawing.root.attrs.viewBox ?? '');
+  const v: [number, number, number, number] = [-0.1, -0.1, 1.2, 1.2];
+  const box: [boolean, boolean, boolean, boolean] = [true, true, true, true];
+  ['x', 'y', 'width', 'height'].forEach((name, i) => {
+    const s = a[name];
+    if (!s) return;
+    const l = qtLength(s);
+    v[i] = l[1] === '%' ? (user ? (l[0] / 100) * (i % 2 ? vh : vw) : l[0] / 100) : qtPixels(l);
+    box[i] = !user;
+  });
+  // QSvgMask::createMask: the styles of the mask and those around it (applyStyleRecursive), not their transforms.
+  let out = mask.children.map((c) => xmlOf(c)).join('');
+  for (let around: XmlNode | undefined = mask; around; around = around.parent) out = xmlOf(around, 'g', 'transform:none;mask:none;filter:none;clip-path:none', out);
+  return { svg: defsOf(drawing) + out, v, box, content: (a.maskContentUnits ?? '').includes('objectBoundingBox') };
 }
 
 /** QSvgUtils::toDouble(str, &ok): the number at its start, and whether it is the whole string (an empty one is 0
@@ -377,9 +497,9 @@ function subRegionOf(a: Record<string, string>): SubRegion | undefined {
 }
 
 /** A filter's primitives as QSvgHandler reads them (createFeOffsetNode, createFeGaussianBlurNode, createFeMergeNode,
- *  createFeColorMatrixNode, createFeCompositeNode, createFeFloodNode and createFeBlendNode), or null for a flood of
- *  currentColor (the handler's colour at that point; the browser's). */
-function primitivesOf(filter: XmlNode): FilterPrimitive[] | null {
+ *  createFeColorMatrixNode, createFeCompositeNode, createFeFloodNode and createFeBlendNode); a flood of currentColor
+ *  takes the handler's colour at that point of the reading (handlerColor, item L4w6). */
+function primitivesOf(filter: XmlNode): FilterPrimitive[] {
   const number = (s: string) => {
     const m = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(s);
     return m ? Number(m[0]) : 0;
@@ -420,9 +540,7 @@ function primitivesOf(filter: XmlNode): FilterPrimitive[] | null {
       }) as [number, number, number, number];
       out.push({ type: 'composite', ...io, in2: a.in2 ?? '', op, k });
     } else if (c.name === 'feFlood') {
-      const color = floodColor(a['flood-color'], a['flood-opacity']);
-      if (!color) return null;
-      out.push({ type: 'flood', ...io, color });
+      out.push({ type: 'flood', ...io, color: floodColor(a['flood-color'], a['flood-opacity'], () => handlerColor(filter)) });
     } else if (c.name === 'feBlend') {
       const m = a.mode ?? '';
       const mode = (['multiply', 'screen', 'darken', 'lighten'] as const).find((name) => m.startsWith(name)) ?? 'normal';
@@ -432,29 +550,42 @@ function primitivesOf(filter: XmlNode): FilterPrimitive[] | null {
   return out;
 }
 
-/** createFeFloodNode's colour as QColor::rgba() gives it: constructColor (resolveColor, then setAlphaF of the
- *  opacity, 1 where it is not a number), or black with the opacity as a number (0 for none: a flood with neither is
- *  transparent, as Qt). Null for currentColor. */
-function floodColor(color: string | undefined, opacity: string | undefined): [number, number, number, number] | null {
-  const alphaOf = (op: number) => {
-    // QColor::setAlphaF (a float, to 16 bits with qRound) and alpha() (qt_div_257).
-    const a16 = Math.trunc(Math.fround(Math.fround(Math.fround(op) * 65535) + 0.5));
-    return (a16 - (a16 >> 8) + 0x80) >> 8;
-  };
-  const clamp = (n: number) => Math.min(1, Math.max(0, n));
+/** QColor::setAlphaF (a float, to 16 bits with qRound) and alpha() (qt_div_257). */
+function qtAlpha(op: number): number {
+  const a16 = Math.trunc(Math.fround(Math.fround(Math.fround(op) * 65535) + 0.5));
+  return (a16 - (a16 >> 8) + 0x80) >> 8;
+}
+
+/** constructColor: resolveColor of the colour (currentColor the handler's, `current`), then setAlphaF of the opacity
+ *  (1 where it is not a number). Null where the colour does not resolve. */
+function constructColor(color: string | undefined, opacity: string | undefined, current: () => [number, number, number, number]): [number, number, number, number] | null {
   const v = (color ?? '').trim();
   const c = v && !/^rgba/i.test(v) && v !== 'inherit' ? colorOf(v, null) : null;
-  if (c === 'currentColor') return null;
-  if (c) {
-    let a = Math.round(c.a * 255);
-    if (opacity) {
-      const [n, ok] = qtDouble(opacity);
-      a = alphaOf(ok ? clamp(n) : 1);
-    }
-    return [c.r, c.g, c.b, a];
+  if (!c) return null;
+  const out: [number, number, number, number] = c === 'currentColor' ? current() : [c.r, c.g, c.b, Math.round(c.a * 255)];
+  if (opacity) {
+    const [n, ok] = qtDouble(opacity);
+    out[3] = qtAlpha(ok ? Math.min(1, Math.max(0, n)) : 1);
   }
+  return out;
+}
+
+/** createFeFloodNode's colour as QColor::rgba() gives it: constructColor, or black with the opacity as a number (0
+ *  for none: a flood with neither is transparent, as Qt). */
+function floodColor(color: string | undefined, opacity: string | undefined, current: () => [number, number, number, number]): [number, number, number, number] {
+  const c = constructColor(color, opacity, current);
+  if (c) return c;
   const [n, ok] = qtDouble(opacity ?? '');
-  return [0, 0, 0, ok ? alphaOf(clamp(n)) : 255];
+  return [0, 0, 0, ok ? qtAlpha(Math.min(1, Math.max(0, n))) : 255];
+}
+
+/** QSvgHandler::currentColor where it reads the element's children (item L4w6): each element around them pushes
+ *  its `color` (and `color-opacity`) as parseColor reads it, one that does not resolve keeps the one before; black
+ *  at the start. A filter's primitives are read with the filter's. */
+function handlerColor(node: XmlNode | undefined): [number, number, number, number] {
+  if (!node) return [0, 0, 0, 255];
+  const props = propertiesOf(node);
+  return constructColor(props.get('color'), props.get('color-opacity'), () => handlerColor(node.parent)) ?? handlerColor(node.parent);
 }
 
 /** What browserShapes needs across the file: the ids written so far, their prefix (none of the file's starts with it),
@@ -1747,12 +1878,16 @@ function defsOf(drawing: Drawing): string {
 }
 
 /** A layer's element for the browser (SvgLayer's svg): the file's elements as definitions (what it refers to), then
- *  the element inside a group for each element around it, which gives it their style and no more. */
-function layerSvg(node: XmlNode, drawing: Drawing, noFilter = false): string {
+ *  the element inside a group for each element around it, which gives it their style and no more. With `element`,
+ *  the element in its place (its text), or the pieces that replace elements in it (item L4w6). */
+function layerSvg(node: XmlNode, drawing: Drawing, noFilter = false, element?: string | Piece[]): string {
   // QSvgNode::draw paints the image with the painter's opacity: the element's and those around it are the image's.
-  // A filter Qt does not apply (item L4w2) is not the browser's either, nor one the page applies (item L4w4).
+  // A filter Qt does not apply (item L4w2) is not the browser's either, nor one the page applies (item L4w4), nor
+  // the mask after it (item L4w6).
   const filter = drawing.ids.get(urlId(propertiesOf(node).get('filter')) ?? '');
-  let out = xmlOf(node, node.name, `opacity:1;transform:none${noFilter || (filter?.name === 'filter' && filterIgnored(filter)) ? ';filter:none' : ''}`);
+  const extra = `opacity:1;transform:none${noFilter ? ';filter:none;mask:none' : filter?.name === 'filter' && filterIgnored(filter) ? ';filter:none' : ''}`;
+  let out =
+    typeof element === 'string' ? element : element ? xmlOf(node, node.name, extra, node.children.map((c) => serialized(c, element)).join('')) : xmlOf(node, node.name, extra);
   for (const around of [drawing.root, ...drawing.chain].reverse()) {
     out = xmlOf(around, 'g', 'opacity:1;transform:none;mask:none;filter:none;clip-path:none', out);
   }

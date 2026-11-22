@@ -9,7 +9,9 @@
 // Qt's primitives on them, and puts the result in the file as an image on whole pixels. Item L4w5 added the other
 // primitives Qt has (feColorMatrix, feComposite, feFlood and feBlend, with their quirks: feBlend's multiply and screen
 // on 0 to 255, a hueRotate in floats, a flood with no colour transparent), a primitive's own subregion and
-// primitiveUnits="objectBoundingBox". Downloaded only for an SVG image with such a filter.
+// primitiveUnits="objectBoundingBox". Item L4w6 added the mask after a filter, a turned or flipped drawing, the
+// filtered element drawn through a <use> or with markers, patterns or a textArea inside, and a flood of currentColor.
+// Downloaded only for an SVG image with such a filter.
 import { multiply, type Matrix } from './draw.ts';
 
 type Rect = [number, number, number, number];
@@ -51,6 +53,21 @@ export interface FilterAt {
   /** The element's own opacity (the painter's, but for those of the groups around it, which the browser applies). */
   opacity: number;
   primitives: FilterPrimitive[];
+  /** The element's mask, which Qt applies to the filter's result (item L4w6). */
+  mask?: FilterMask;
+  /** A <use> the page does not draw refers to the element: it stays in the file, in a <defs> (item L4w6). */
+  keep?: boolean;
+}
+
+/** A mask as QSvgHandler's createMaskNode reads it (item L4w6). */
+export interface FilterMask {
+  /** Its content with the style of the mask and those around it (applyStyleRecursive), not their transforms. */
+  svg: string;
+  /** Its rectangle (x, y, width, height), and which of them are fractions of the element's bounds. */
+  v: Rect;
+  box: [boolean, boolean, boolean, boolean];
+  /** maskContentUnits="objectBoundingBox". */
+  content: boolean;
 }
 
 /** A QImage of Format_ARGB32_Premultiplied, as premultiplied RGBA, at (x, y) of the drawing's pixels. */
@@ -75,11 +92,60 @@ function toRect(l: number, t: number, r: number, b: number): [number, number, nu
   return [x, y, qRound(r - l + (l - x) / 2), qRound(b - t + (t - y) / 2)];
 }
 
-/** QTransform::mapRect, for a matrix without rotation: (l, t, r, b). */
-function mapRect(m: Matrix, [x0, y0, x1, y1]: [number, number, number, number]): [number, number, number, number] {
-  const xs = [m[0] * x0 + m[4], m[0] * x1 + m[4]];
-  const ys = [m[3] * y0 + m[5], m[3] * y1 + m[5]];
+/** A rectangle's corners (l, t, r, b) mapped by `m`, in order. */
+function corners(m: Matrix, [x0, y0, x1, y1]: Rect): [number, number][] {
+  return [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ].map(([x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
+}
+
+/** Whether `m` turns or shears (item L4w6): Qt's TxRotate and TxShear. */
+const turns = (m: Matrix) => m[1] !== 0 || m[2] !== 0;
+
+/** QTransform::mapRect: the bounds of the mapped rectangle, (l, t, r, b). */
+function mapRect(m: Matrix, r: Rect): Rect {
+  if (!turns(m)) {
+    const xs = [m[0] * r[0] + m[4], m[0] * r[2] + m[4]];
+    const ys = [m[3] * r[1] + m[5], m[3] * r[3] + m[5]];
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  }
+  const ps = corners(m, r);
+  const xs = ps.map((p) => p[0]);
+  const ys = ps.map((p) => p[1]);
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+/** The part of the pixel at (x, y) inside the convex polygon `poly`: the polygon clipped to the pixel, its area. */
+function coverage(poly: [number, number][], x: number, y: number): number {
+  let pts = poly;
+  const clip = (inside: (p: [number, number]) => boolean, cut: (a: [number, number], b: [number, number]) => [number, number]) => {
+    const out: [number, number][] = [];
+    for (let i = 0; i < pts.length; i += 1) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      if (inside(a)) {
+        out.push(a);
+        if (!inside(b)) out.push(cut(a, b));
+      } else if (inside(b)) out.push(cut(a, b));
+    }
+    pts = out;
+  };
+  const atX = (v: number) => (a: [number, number], b: [number, number]): [number, number] => [v, a[1] + ((b[1] - a[1]) * (v - a[0])) / (b[0] - a[0])];
+  const atY = (v: number) => (a: [number, number], b: [number, number]): [number, number] => [a[0] + ((b[0] - a[0]) * (v - a[1])) / (b[1] - a[1]), v];
+  clip((p) => p[0] >= x, atX(x));
+  if (pts.length) clip((p) => p[0] <= x + 1, atX(x + 1));
+  if (pts.length) clip((p) => p[1] >= y, atY(y));
+  if (pts.length) clip((p) => p[1] <= y + 1, atY(y + 1));
+  let area = 0;
+  for (let i = 0; i < pts.length; i += 1) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    area += a[0] * b[1] - b[0] * a[1];
+  }
+  return Math.min(1, Math.abs(area) / 2);
 }
 
 function blank([x, y, w, h]: [number, number, number, number]): Pixels | null {
@@ -215,13 +281,14 @@ export function colorMatrixOf(kind: 'matrix' | 'saturate' | 'hueRotate' | 'lumin
 }
 
 /** QSvgFeFilterPrimitive::clipToTransformedBounds: what lies outside the region (l, t, r, b) cleared, its edge's
- *  pixels by the part of them outside it (an antialiased fill in CompositionMode_SourceIn). */
-function clipTo(p: Pixels, [l, t, r, b]: [number, number, number, number]): void {
+ *  pixels by the part of them outside it (an antialiased fill in CompositionMode_SourceIn). With `poly`, the region
+ *  turned (item L4w6): the part of each pixel inside that polygon. */
+function clipTo(p: Pixels, [l, t, r, b]: [number, number, number, number], poly?: [number, number][]): void {
   const part = (a: number, lo: number, hi: number) => Math.max(0, Math.min(a + 1, hi) - Math.max(a, lo));
   for (let y = 0; y < p.h; y += 1) {
     const cy = part(p.y + y, t, b);
     for (let x = 0; x < p.w; x += 1) {
-      const inside = cy * part(p.x + x, l, r);
+      const inside = poly ? (cy > 0 && part(p.x + x, l, r) > 0 ? coverage(poly, p.x + x, p.y + y) : 0) : cy * part(p.x + x, l, r);
       if (inside >= 1) continue;
       const keep = 255 - Math.round((1 - inside) * 255);
       const j = (y * p.w + x) * 4;
@@ -331,6 +398,7 @@ export function qtFilter(source: Pixels, f: Pick<FilterAt, 'region' | 'primitive
 function primitive(p: FilterPrimitive, buffers: Map<string, Pixels>, d: Matrix, local: Rect, f: Pick<FilterAt, 'region' | 'bounds' | 'boxUnits'>): Pixels | null {
   const region = mapRect(d, local);
   const rect = toRect(...region);
+  const poly = turns(d) ? corners(d, local) : undefined;
   const b = f.bounds ?? f.region;
   const [itemW, itemH] = [b[2] - b[0], b[3] - b[1]];
   if (p.type === 'flood') {
@@ -338,7 +406,7 @@ function primitive(p: FilterPrimitive, buffers: Map<string, Pixels>, d: Matrix, 
     if (!out) return null;
     const c = premultiply(p.color);
     for (let i = 0; i < out.data.length; i += 4) out.data.set(c, i);
-    clipTo(out, region);
+    clipTo(out, region, poly);
     return out;
   }
   if (p.type === 'merge') {
@@ -346,7 +414,7 @@ function primitive(p: FilterPrimitive, buffers: Map<string, Pixels>, d: Matrix, 
     const out = blank(rect);
     if (!out) return null;
     for (const image of images) if (image) drawOver(out, image, image.x - out.x, image.y - out.y);
-    clipTo(out, region);
+    clipTo(out, region, poly);
     return out;
   }
   const source = buffers.get(p.in);
@@ -360,7 +428,7 @@ function primitive(p: FilterPrimitive, buffers: Map<string, Pixels>, d: Matrix, 
     const out = blank(rect);
     if (!out) return null;
     drawOver(out, source, source.x - out.x + ox, source.y - out.y + oy);
-    clipTo(out, region);
+    clipTo(out, region, poly);
     return out;
   }
   if (p.type === 'matrix') {
@@ -380,7 +448,7 @@ function primitive(p: FilterPrimitive, buffers: Map<string, Pixels>, d: Matrix, 
         out.data.set(premultiply([0, 1, 2, 3].map((row) => channel(r, g, b, a, row))), (y * out.w + x) * 4);
       }
     }
-    clipTo(out, region);
+    clipTo(out, region, poly);
     return out;
   }
   if (p.type === 'composite' || p.type === 'blend') {
@@ -416,7 +484,7 @@ function primitive(p: FilterPrimitive, buffers: Map<string, Pixels>, d: Matrix, 
         return [...[0, 1, 2].map((c) => Math.trunc(Math.min(a, Math.max(0, colour(s1[c], s2[c]))))), Math.trunc(a)];
       });
     }
-    clipTo(out, region);
+    clipTo(out, region, poly);
     return out;
   }
   if (p.sx === 0 && p.sy === 0) return source;
@@ -428,13 +496,43 @@ function primitive(p: FilterPrimitive, buffers: Map<string, Pixels>, d: Matrix, 
   // The pixels at the scale alone (the region's whole pixels without the translation), moved there by whole pixels.
   const temp = blank(toRect(...mapRect([scaleX, 0, 0, scaleY, 0, 0], local)));
   if (!temp) return null;
-  drawOver(temp, source, qRound(source.x - d[4] - temp.x), qRound(source.y - d[5] - temp.y));
+  // restXr: the scale's inverse, then the painter's transform; a translation alone unless the drawing turns or flips.
+  const rest: Matrix = [d[0] / scaleX, d[1] / scaleX, d[2] / scaleY, d[3] / scaleY, d[4], d[5]];
+  const moves = !turns(rest) && rest[0] === 1 && rest[3] === 1;
+  if (moves) drawOver(temp, source, qRound(source.x - d[4] - temp.x), qRound(source.y - d[5] - temp.y));
+  else drawTransformed(temp, source, invert(rest), false);
   boxBlur(temp, dx, dy);
   const out = blank(rect);
   if (!out) return null;
-  drawOver(out, temp, qRound(temp.x + d[4] - out.x), qRound(temp.y + d[5] - out.y));
-  clipTo(out, region);
+  if (moves) drawOver(out, temp, qRound(temp.x + d[4] - out.x), qRound(temp.y + d[5] - out.y));
+  else drawTransformed(out, temp, rest, true);
+  clipTo(out, region, poly);
   return out;
+}
+
+/** QPainter::drawImage of `src` (at its place) into `dst` (empty) through `m`, which turns or flips (item L4w6): as
+ *  Qt's raster engine without SmoothPixmapTransform, each pixel takes the source pixel under its centre (the nearest);
+ *  without antialiasing only the pixels whose centre falls in the image, with it each pixel by the part of it the
+ *  image covers. */
+function drawTransformed(dst: Pixels, src: Pixels, m: Matrix, antialiased: boolean): void {
+  const back = invert(m);
+  const poly = corners(m, [src.x, src.y, src.x + src.w, src.y + src.h]);
+  const [l, t, r, b] = mapRect(m, [src.x, src.y, src.x + src.w, src.y + src.h]);
+  for (let y = Math.max(0, Math.floor(t) - dst.y); y < Math.min(dst.h, Math.ceil(b) - dst.y); y += 1) {
+    for (let x = Math.max(0, Math.floor(l) - dst.x); x < Math.min(dst.w, Math.ceil(r) - dst.x); x += 1) {
+      const cx = dst.x + x + 0.5;
+      const cy = dst.y + y + 0.5;
+      const sx = Math.floor(back[0] * cx + back[2] * cy + back[4]) - src.x;
+      const sy = Math.floor(back[1] * cx + back[3] * cy + back[5]) - src.y;
+      let cover = 255;
+      if (antialiased) cover = Math.round(coverage(poly, dst.x + x, dst.y + y) * 255);
+      else if (sx < 0 || sy < 0 || sx >= src.w || sy >= src.h) continue;
+      if (cover === 0) continue;
+      const i = (Math.min(src.h - 1, Math.max(0, sy)) * src.w + Math.min(src.w - 1, Math.max(0, sx))) * 4;
+      const j = (y * dst.w + x) * 4;
+      for (let k = 0; k < 4; k += 1) dst.data[j + k] = cover === 255 ? src.data[i + k] : byteMul(src.data[i + k], cover);
+    }
+  }
 }
 
 function invert([a, b, c, d, e, f]: Matrix): Matrix {
@@ -444,9 +542,10 @@ function invert([a, b, c, d, e, f]: Matrix): Matrix {
 
 /** The file with each element of `filters` drawn as Qt draws it at `device`, the image's pixels at 360 dpi to the
  *  drawing's (the translation only to a fraction of a pixel: the result is the same a whole pixel away): its filter's
- *  result as an image on the drawing's whole pixels, in the element's place. An element in a rotated drawing, or one
- *  the browser does not draw alone, stays the browser's. */
-export async function filteredAt(text: string, filters: FilterAt[], device: Matrix): Promise<string> {
+ *  result (masked after it, item L4w6) as an image on the drawing's whole pixels, in the element's place. `retile`
+ *  writes the pattern tiles inside an element for the drawing (svgLayer.ts's tiledAt). An element the browser does
+ *  not draw alone stays the browser's. */
+export async function filteredAt(text: string, filters: FilterAt[], device: Matrix, retile?: (svg: string) => string): Promise<string> {
   for (const f of filters) {
     const open = `<!--${f.id}-->`;
     const close = `<!--/${f.id}-->`;
@@ -454,11 +553,12 @@ export async function filteredAt(text: string, filters: FilterAt[], device: Matr
     const end = start < 0 ? -1 : text.indexOf(close, start);
     if (end < 0) continue;
     const d = multiply(device, f.m);
-    if (!(d[0] > 0 && d[3] > 0) || Math.abs(d[1]) > 1e-9 * d[3] || Math.abs(d[2]) > 1e-9 * d[0]) continue;
+    if (!(Math.abs(d[0] * d[3] - d[1] * d[2]) > 0)) continue;
     const rect = toRect(...mapRect(d, f.region));
-    const source = await drawnAlone(f.svg, d, rect);
+    const source = await drawnAlone(retile ? retile(f.svg) : f.svg, d, rect);
     if (!source) continue;
     const out = qtFilter(source, f, d);
+    if (out && f.mask && !(await masked(out, f.mask, d))) continue;
     let image = '';
     if (out) {
       const png = await pngOf(out);
@@ -468,14 +568,50 @@ export async function filteredAt(text: string, filters: FilterAt[], device: Matr
         `<image transform="matrix(${invert(multiply(device, f.parent)).map(n).join(' ')})" x="${out.x}" y="${out.y}" width="${out.w}" height="${out.h}"` +
         ` preserveAspectRatio="none" opacity="${n(f.opacity)}" style="image-rendering:pixelated" href="data:image/png;base64,${png}"/>`;
     }
-    text = text.slice(0, start) + image + text.slice(end + close.length);
+    // An element a <use> the page does not draw refers to stays in the file for it, not drawn (item L4w6).
+    const kept = f.keep ? `<defs>${text.slice(start + open.length, end)}</defs>` : '';
+    text = text.slice(0, start) + image + kept + text.slice(end + close.length);
   }
   return text;
 }
 
+/** QSvgNode::draw's mask after a filter (QSvgMask::createMask and applyMaskToBuffer, item L4w6), on the filter's
+ *  result: the mask made over the result's rectangle, its "element" that rectangle in the element's space. The browser
+ *  draws the mask's content; Qt reads that image of Format_RGBA8888 as QRgb, so its red and blue change places in the
+ *  luminance; outside the mask's rectangle it is black; the result keeps (255 − the mask's alpha). False where the
+ *  browser does not draw the mask. */
+async function masked(out: Pixels, mask: FilterMask, d: Matrix): Promise<boolean> {
+  const [lx, ly, lr, lb] = mapRect(invert(d), [out.x, out.y, out.x + out.w, out.y + out.h]);
+  const [lw, lh] = [lr - lx, lb - ly];
+  const raw = await drawnAlone(mask.svg, mask.content ? multiply(d, [lw, 0, 0, lh, lx, ly]) : d, [out.x, out.y, out.w, out.h], false);
+  if (!raw) return false;
+  // QSvgRectF::resolveRelativeLengths of that rectangle.
+  const { v, box } = mask;
+  const x = box[0] ? lx + v[0] * lw : v[0];
+  const y = box[1] ? ly + v[1] * lh : v[1];
+  const clip: Rect = [x, y, x + (box[2] ? lw * v[2] : v[2]), y + (box[3] ? lh * v[3] : v[3])];
+  const region = mapRect(d, clip);
+  const poly = turns(d) ? corners(d, clip) : undefined;
+  const part = (a: number, lo: number, hi: number) => Math.max(0, Math.min(a + 1, hi) - Math.max(a, lo));
+  for (let py = 0; py < out.h; py += 1) {
+    for (let px = 0; px < out.w; px += 1) {
+      const j = (py * out.w + px) * 4;
+      const [r, g, b, a] = [raw.data[j], raw.data[j + 1], raw.data[j + 2], raw.data[j + 3]];
+      let alpha = Math.trunc(255 - ((b * 0.2125 + g * 0.7154 + r * 0.0721) * a) / 255);
+      const inside = poly ? coverage(poly, out.x + px, out.y + py) : part(out.y + py, region[1], region[3]) * part(out.x + px, region[0], region[2]);
+      if (inside < 1) {
+        const c = Math.round((1 - inside) * 255);
+        alpha = div255(255 * c + alpha * (255 - c));
+      }
+      for (let k = 0; k < 4; k += 1) out.data[j + k] = byteMul(out.data[j + k], 255 - alpha);
+    }
+  }
+  return true;
+}
+
 /** QSvgNode::drawIntoBuffer: the element alone drawn by the browser in `rect` of the drawing's pixels, `d` its space
- *  to them; premultiplied. Null where the browser does not draw it. */
-async function drawnAlone(svg: string, d: Matrix, rect: [number, number, number, number]): Promise<Pixels | null> {
+ *  to them; premultiplied (or as the canvas gives it). Null where the browser does not draw it. */
+async function drawnAlone(svg: string, d: Matrix, rect: [number, number, number, number], premultiplied = true): Promise<Pixels | null> {
   const pixels = blank(rect);
   if (!pixels || typeof Image === 'undefined' || typeof OffscreenCanvas === 'undefined') return null;
   const [x, y, w, h] = rect;
@@ -490,6 +626,7 @@ async function drawnAlone(svg: string, d: Matrix, rect: [number, number, number,
     const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!;
     ctx.drawImage(image, 0, 0, w, h);
     const rgba = ctx.getImageData(0, 0, w, h).data;
+    if (!premultiplied) return { ...pixels, data: rgba };
     const out = pixels.data;
     for (let i = 0; i < rgba.length; i += 4) {
       const a = rgba[i + 3];

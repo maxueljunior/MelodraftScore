@@ -403,8 +403,8 @@ describe('readSvgImage', () => {
     expect(out).not.toContain('id="f"');
     expect(out).toContain('<filter id="b"><feGaussianBlur stdDeviation="2"/></filter></defs>');
     expect(out).toMatch(/<rect width="5" height="5" filter="url\(#f\)"\/><!--qt-\d+--><rect width="5" height="5" filter="url\(#b\)"\/><!--\/qt-\d+-->/);
-    // Nothing to change: null (a flood of currentColor is the browser's).
-    expect(drawnAsQt(svgOf('<rect width="1" height="1" filter="url(#b)"/><filter id="b"><feFlood flood-color="currentColor"/></filter>'), undefined, [1, 1])).toBeNull();
+    // Nothing to change: null.
+    expect(drawnAsQt(svgOf('<rect width="1" height="1"/>'), undefined, [1, 1])).toBeNull();
   });
 
   it('marks a filter of offsets, blurs and merges for the page to draw as Qt (item L4w4)', () => {
@@ -435,7 +435,7 @@ describe('readSvgImage', () => {
     expect(f.parent).toEqual([2, 0, 0, 2, 0, 0]);
     expect(f.opacity).toBeCloseTo(0.4, 12);
     // The element alone, without its filter, its opacity and its transform.
-    expect(f.svg).toContain(';opacity:1;transform:none;filter:none"><rect x="10"');
+    expect(f.svg).toContain(';opacity:1;transform:none;filter:none;mask:none"><rect x="10"');
   });
 });
 
@@ -565,6 +565,106 @@ describe('qtFilter (QSvgFilterContainer::applyFilter, item L4w4)', () => {
     expect(at(moved, 3, 1)).toEqual([255, 0, 0, 255]);
     // Outside the filter's region: nothing.
     expect(qtFilter(source, { ...f, primitives: [{ type: 'flood', ...io, color: [0, 0, 0, 255], sub: { v: [20, 0, 2, 2], u: [1, 1, 1, 1] } }] }, id)).toBeNull();
+  });
+
+  it('runs on a turned or flipped drawing: the region turned, the blur through the scale alone (item L4w6)', () => {
+    // A quarter turn around the origin, then 20 pixels right: the region 0..10 × 0..4 is 16..20 × 0..10.
+    const turned: [number, number, number, number, number, number] = [0, 1, -1, 0, 20, 0];
+    const flood = qtFilter(filled(16, 0, 4, 10, [0, 0, 0, 0]), { region: [0, 0, 10, 4], primitives: [{ type: 'flood', ...io, color: [0, 0, 255, 255] }] }, turned)!;
+    expect([flood.x, flood.y, flood.w, flood.h]).toEqual([16, 0, 4, 10]);
+    expect(at(flood, 17, 5)).toEqual([0, 0, 255, 255]);
+    // An eighth turn: the corners of the bounds are outside the turned region (cleared), the middle inside.
+    const c = Math.SQRT1_2;
+    const eighth = qtFilter(filled(-1, 0, 16, 16, [0, 0, 0, 0]), { region: [0, 0, 10, 10], primitives: [{ type: 'flood', ...io, color: [0, 255, 0, 255] }] }, [c, c, -c, c, 7.07, 0])!;
+    expect(at(eighth, eighth.x, eighth.y)).toEqual([0, 0, 0, 0]);
+    expect(at(eighth, 7, 7)).toEqual([0, 255, 0, 255]);
+    // An offset of 2 units right goes 2 pixels down.
+    const dot = filled(16, 0, 4, 10, [0, 0, 0, 0]);
+    dot.data.set([255, 0, 0, 255], (2 * 4 + 1) * 4);
+    const moved = qtFilter(dot, { region: [0, 0, 10, 4], primitives: [{ type: 'offset', ...io, dx: 2, dy: 0 }] }, turned)!;
+    expect(at(moved, 17, 4)).toEqual([255, 0, 0, 255]);
+    // A blur flipped is the blur mirrored.
+    const bar = (x0: number) => {
+      const p = filled(0, 0, 20, 10, [0, 0, 0, 0]);
+      for (let y = 3; y < 7; y += 1) for (let x = x0; x < x0 + 3; x += 1) p.data.set([0, 0, 0, 255], (y * 20 + x) * 4);
+      return p;
+    };
+    const blur = { region: [0, 0, 20, 10] as [number, number, number, number], primitives: [{ type: 'blur' as const, ...io, sx: 1, sy: 1 }] };
+    const straight = qtFilter(bar(4), blur, id)!;
+    const flipped = qtFilter(bar(13), blur, [-1, 0, 0, 1, 20, 0])!;
+    for (const x of [2, 4, 6, 8]) expect(at(flipped, 19 - x, 5)).toEqual(at(straight, x, 5));
+  });
+});
+
+describe('the rest of the filters (item L4w6)', () => {
+  const shadow = '<filter id="s"><feOffset dx="2" dy="2"/></filter>';
+  it('reads a flood of currentColor as the colour QSvgHandler has at the filter', () => {
+    const file = svgOf(
+      `<g color="#102030"><defs><filter id="a"><feFlood flood-color="currentColor" color="#ff00ff"/></filter><filter id="b" color="#00ff00" color-opacity="0.5">` +
+        '<feFlood flood-color="currentColor"/><feFlood flood-color="currentColor" flood-opacity="0.25"/></filter></defs></g><defs><filter id="c"><feFlood flood-color="currentColor"/></filter></defs>' +
+        '<rect width="5" height="5" filter="url(#a)"/><rect width="5" height="5" filter="url(#b)"/><rect width="5" height="5" filter="url(#c)"/>',
+    );
+    const filters: FilterAt[] = [];
+    drawnAsQt(file, undefined, [100, 100], [], filters);
+    // The feFlood's own color is not read; the filter's is, with its color-opacity; none: black.
+    expect(filters.map((f) => f.primitives.map((p) => (p.type === 'flood' ? p.color : null)))).toEqual([[[16, 32, 48, 255]], [[0, 255, 0, 128], [0, 255, 0, 64]], [[0, 0, 0, 255]]]);
+  });
+
+  it('keeps the mask for after the filter, with its rectangle and units', () => {
+    const file = svgOf(
+      `<defs>${shadow}<mask id="m" maskContentUnits="objectBoundingBox"><rect width="0.5" height="1" fill="white"/></mask>` +
+        '<mask id="u" maskUnits="userSpaceOnUse" x="10" y="50%" width="30"><rect width="99" height="99" fill="white"/></mask><mask id="mm" mask="url(#m)"><rect width="9" height="9" fill="white"/></mask></defs>' +
+        '<rect width="20" height="10" filter="url(#s)" mask="url(#m)"/><rect width="20" height="10" filter="url(#s)" mask="url(#u)"/><rect width="20" height="10" filter="url(#s)" mask="url(#mm)"/>',
+      '0 0 200 100',
+    );
+    const filters: FilterAt[] = [];
+    drawnAsQt(file, undefined, [100, 100], [], filters);
+    expect(filters).toHaveLength(3);
+    const [m, u, mm] = filters.map((f) => f.mask);
+    expect(m).toMatchObject({ v: [-0.1, -0.1, 1.2, 1.2], box: [true, true, true, true], content: true });
+    // The mask's content with its style, not the browser's mask on the element.
+    expect(m!.svg).toMatch(/<g id="m" maskContentUnits="objectBoundingBox" style=";transform:none;mask:none;filter:none;clip-path:none"><rect width="0.5" height="1" fill="white"><\/rect><\/g>/);
+    expect(filters[0].svg).toContain(';opacity:1;transform:none;filter:none;mask:none"');
+    // In user space, a percentage of the viewBox; the height not given: 120% of the bounds.
+    expect(u).toMatchObject({ v: [10, 50, 30, 1.2], box: [false, false, false, true], content: false });
+    // A mask with a mask of its own makes no image: no mask.
+    expect(mm).toBeUndefined();
+  });
+
+  it('draws a <use> of a filtered element as a copy in its place, and keeps the element for the other <use>s', () => {
+    const file = svgOf(
+      `<defs>${shadow}<rect id="r" width="5" height="5" filter="url(#s)"/></defs><use href="#r" x="10" y="20" transform="scale(2)"/>` +
+        '<circle id="c" r="3" filter="url(#s)"/><use href="#c" x="7"/><mask id="k"><use href="#c"/></mask>',
+    );
+    const filters: FilterAt[] = [];
+    const out = drawnAsQt(file, undefined, [100, 100], [], filters)!;
+    expect(filters).toHaveLength(3);
+    // The copy: the <use>'s transform and translation, the element without its id, marked for the page.
+    expect(out).toMatch(/<g transform="matrix\(2 0 0 2 20 40\)"><g href="#r" x="10" y="20" transform="scale\(2\)" style=";transform:none"><!--qt-\d+--><rect width="5" height="5" filter="url\(#s\)"\/><!--\/qt-\d+--><\/g><\/g>/);
+    expect(filters[0].m).toEqual([2, 0, 0, 2, 20, 40]);
+    // The circle in its place is kept for the <use> in the mask; its copy is not.
+    expect(filters.map((f) => !!f.keep)).toEqual([false, true, false]);
+    expect(filters[2].m).toEqual([1, 0, 0, 1, 7, 0]);
+  });
+
+  it('gives the page the markers and patterns in a filtered element as Qt draws them', () => {
+    const marker = '<marker id="m" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L6 3L0 6z" fill="red"/></marker>';
+    const pattern = '<pattern id="p" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="3"/></pattern>';
+    const file = svgOf(
+      `<defs>${shadow}${marker}${pattern}</defs><g filter="url(#s)"><path d="M0 0L10 0" stroke="black" marker-end="url(#m)"/></g>` +
+        '<rect width="20" height="20" fill="url(#p)" filter="url(#s)"/>',
+    );
+    const filters: FilterAt[] = [];
+    const tiles: PatternTileAt[] = [];
+    const out = drawnAsQt(file, undefined, [360, 360], tiles, filters)!;
+    expect(filters).toHaveLength(2);
+    // The file keeps the elements (the browser's first drawing); the page's copies have them as Qt draws them.
+    expect(out).toContain('<path d="M0 0L10 0" stroke="black" marker-end="url(#m)"/>');
+    expect(filters[0].svg).toMatch(/<path transform="matrix\(1 0 0 1 10 0\)" d="M0 0L6 3L0 6L0 0" fill="#ff0000"[^>]*clip-path="url\(#qt-\d+\)"\/>/);
+    expect(filters[1].svg).toMatch(/<g><pattern id="qt-\d+" patternUnits="userSpaceOnUse"/);
+    // Its tile is made again at the drawing's resolution in the copy too.
+    expect(tiles).toHaveLength(1);
+    expect(tiledAt(filters[1].svg, tiles, [1 / 3, 0, 0, 1 / 3, 0, 0])).toContain('width="12" height="12"');
   });
 });
 

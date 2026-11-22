@@ -1820,8 +1820,15 @@ test.describe('light version', () => {
 
   // Item L4w5: feColorMatrix, feComposite, feFlood and feBlend, a primitive's own subregion and
   // primitiveUnits="objectBoundingBox" drawn in the drawing's pixels as Qt: the PNG at 120 dpi as the desktop's
-  // (svg-filters-desktop.png, MuseScore4.exe -r 120 -o), and the screen as the PNG at its dpi.
-  test('SVG images with the other filter primitives: drawn as the desktop', async ({ browser }) => {
+  // (svg-filters-desktop.png, MuseScore4.exe -r 120 -o), and the screen as the PNG at its dpi. Item L4w6: the same
+  // for a filter with a mask, in a turned or flipped drawing, through a <use>, with markers, patterns or a textArea
+  // inside, and a flood of currentColor (svg-filters-rest.mscz; its fifth image's textArea gives 32 pixels with no
+  // filter, the browser's antialiasing of the glyphs, item L2h, and 63 with the shadow, which doubles them).
+  for (const [score, desktop, limits] of [
+    ['svg-filters', 'svg-filters-desktop', [5, 5, 5, 5, 5]],
+    ['svg-filters-rest', 'svg-filters-rest-desktop', [5, 5, 5, 5, 80]],
+  ] as const)
+  test(`SVG images with the other filter primitives: drawn as the desktop (${score})`, async ({ browser }) => {
     const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
     await context.addInitScript(() => {
       delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
@@ -1829,7 +1836,7 @@ test.describe('light version', () => {
     });
     const page = await context.newPage();
     await start(page);
-    await page.locator('#file').setInputFiles('tests/fixtures/canvas/svg-filters.mscz');
+    await page.locator('#file').setInputFiles(`tests/fixtures/canvas/${score}.mscz`);
     const canvas = page.getByRole('img', { name: 'Página 1 de 1' });
     await expect(canvas).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
     const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
@@ -1872,10 +1879,10 @@ test.describe('light version', () => {
           return n;
         });
       },
-      [readFileSync('tests/fixtures/canvas/svg-filters-desktop.png').toString('base64'), await exportPng(120)],
+      [readFileSync(`tests/fixtures/canvas/${desktop}.png`).toString('base64'), await exportPng(120)],
     );
     expect(off).not.toBeNull();
-    off!.forEach((n, i) => expect(n, `image ${i + 1}`).toBeLessThanOrEqual(5));
+    off!.forEach((n, i) => expect(n, `image ${i + 1}`).toBeLessThanOrEqual(limits[i]));
 
     const dpi = Math.round(Number(await canvas.getAttribute('data-drawn')) * 360);
     const atScreen = await exportPng(dpi);

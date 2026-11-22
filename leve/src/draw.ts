@@ -366,8 +366,11 @@ export async function loadImages(page: DrawPage, scale?: number, scaleY = scale,
         if (!making) {
           making = (async () => {
             let text = new TextDecoder().decode(imageBytes(data));
-            if (tiles?.length) text = (await import('./svgLayer.ts')).tiledAt(text, tiles, linear);
-            if (filters?.length) text = await (await import('./svgFilter.ts')).filteredAt(text, filters, device);
+            const tiledAt = tiles?.length ? (await import('./svgLayer.ts')).tiledAt : null;
+            if (tiledAt) text = tiledAt(text, tiles!, linear);
+            // A filtered element's own copy has its tiles too (item L4w6).
+            const retile = tiledAt ? (svg: string) => tiledAt(svg, tiles!, linear) : undefined;
+            if (filters?.length) text = await (await import('./svgFilter.ts')).filteredAt(text, filters, device, retile);
             return decodeImage(new TextEncoder().encode(text));
           })();
           byKey.set(key, making);
