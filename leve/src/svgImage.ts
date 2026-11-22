@@ -12,8 +12,11 @@
 // draws no textArea: for the screen, the PNG and the video, textAreasAsPaths gives the file with each one (and each
 // <use> of one) as paths.
 // Each shape becomes Qt's paths, in Qt's order (QT_SVG_DRAW_SHAPE: the fill without a pen, then the stroke without a
-// brush). A file with something else to draw (a pattern, an image, a mask, a marker, a filter, a text in a font the
-// app leve has not…) is not read: the export keeps the pixels (PDF) or the file (SVG) of item L4r.
+// brush). Item L4w: markers (QSvgMarker: paths under a clip, in the fill's pass and again in the stroke's), symbols
+// through <use> (clipped to their viewBox), <image>s, and what the desktop draws as an image at the page's 1200 dpi
+// (a mask, a filter, an opacity over more than one shape): a layer, which the browser draws from the element alone.
+// A file with something else to draw (a pattern, a text in a font the app leve has not…) is not read: the export
+// keeps the pixels (PDF) or the file (SVG) of item L4r.
 //
 // Downloaded only when a page with an SVG image is exported (a dynamic import in pdf.ts), or a page with a textArea
 // is drawn (engine.worker.ts). Also imported by the Node
@@ -38,6 +41,28 @@ export interface SvgPaint {
   alpha: number;
   /** A gradient (item L4u): the desktop's PDF paints it as a shading; its SVG writes it as black. */
   gradient?: SvgGradient;
+  /** A pattern (item L4w), only a fill's: the desktop's PDF tiles an image of it (QSvgPattern::patternImage); its
+   *  SVG writes a transparent pixel (QPainter's emulation of a texture brush). */
+  pattern?: SvgPattern;
+}
+/** A pattern as QSvgPattern makes its tile, with what depends on the page's pixels left to the writer (pdf.ts). */
+export interface SvgPattern {
+  /** The tile's content for the browser, as a layer's (SvgLayer's svg): the pattern's children in its style. */
+  svg: string;
+  /** The pattern's rectangle against the element's bounds (m_rect.resolveRelativeLengths), and its translation
+   *  (translationRelativeToBoundingBox, which leaves out the bounds' corner). */
+  rect: [number, number, number, number];
+  translation: [number, number];
+  /** patternTransform. */
+  transform: Matrix;
+  /** The content's viewBox (then patternContentUnits does not count), or null. */
+  viewBox: [number, number, number, number] | null;
+  /** For patternContentUnits="objectBoundingBox", the element's bounds (the content is scaled by their size in
+   *  pixels); null for userSpaceOnUse (scaled by the painter's). */
+  bounds: [number, number, number, number] | null;
+  /** The element's own transform: Qt makes the tile with the painter's transform before it (the fill is applied
+   *  before the transform). */
+  own: Matrix;
 }
 export interface SvgGradient {
   radial: boolean;
@@ -73,7 +98,34 @@ export interface SvgShape {
   text?: SvgGlyphRun;
   /** A text's outline, stroked (QTextLayout's text outline): the desktop's SVG writes it with fill-opacity="0". */
   outline?: boolean;
+  /** A clip (item L4w): the viewport of the marker or the symbol the shape is drawn in (QPainter::setClipRect), as a
+   *  path in the shape's own space. */
+  clip?: SvgPathElement[];
+  /** An <image> of the file (item L4w): its file (base64) drawn over `rect` (x, y, width, height) in the shape's
+   *  space, with the painter's opacity `alpha`. No `elements`, `fill` nor `stroke`. */
+  image?: { data: string; rect: [number, number, number, number]; alpha: number };
+  /** What the desktop draws into an image of its own (item L4w). No `elements`, `fill` nor `stroke`. */
+  layer?: SvgLayer;
 }
+/** An element the desktop draws into an image at the page's resolution (1200 dpi) and then paints: one with a mask
+ *  (QSvgNode::drawWithMask) or a filter (applyFilter), or a group with an opacity and more than one shape, a symbol
+ *  with more than one, a shape with markers (requiresGroupRendering, a layer). Here the browser draws that image. */
+export interface SvgLayer {
+  /** The element alone, in the shape's user space: the file's definitions, then the element with the style it
+   *  inherits, its own transform and opacity left out (they are the shape's matrix and `alpha`). */
+  svg: string;
+  /** Its bounds in that space (x0, y0, x1, y1): Qt's internalBounds, or the filter's region, or the bounds with the
+   *  markers and strokes (decoratedInternalBounds) for a layer. */
+  bounds: [number, number, number, number];
+  /** How Qt makes the image's rectangle in pixels from them: a mask's QRectF::toAlignedRect, a filter's toRect, or a
+   *  layer's tenth more on each side (as ints) and toAlignedRect. */
+  kind: 'mask' | 'filter' | 'group';
+  /** The painter's opacity the image is painted with (the element's and those around it). */
+  alpha: number;
+  /** The shapes drawn without the image, where nothing can draw it (Node): a layer's, with their opacities. */
+  fallback: SvgShape[];
+}
+
 export interface SvgGlyphRun {
   face: ExportFace;
   size: number;
@@ -124,7 +176,7 @@ function readTree(text: string, faceOf?: SvgFaceOf): { root: XmlNode; box: SvgIm
     node.children.forEach(index);
   };
   index(root);
-  return { root, box: box as SvgImage['box'], drawing: { ids, shapes: [], depth: 0, faceOf } };
+  return { root, box: box as SvgImage['box'], drawing: { ids, shapes: [], depth: 0, faceOf, root, chain: [], inUse: false, cache: {} } };
 }
 
 /** The file with each textArea that this lays out (item L4y) in its place as paths, for the browser, which does not
@@ -154,6 +206,8 @@ export function textAreasAsPaths(text: string, faceOf: SvgFaceOf): string | null
             // style it gives, as QSvgUse draws it.
             const shapes: SvgShape[] = [];
             drawNode(child, parent, IDENTITY, { ...drawing, shapes });
+            // An image, a layer or a clip (item L4w) stays the browser's, with what it draws.
+            if (shapes.some((s) => s.image || s.layer || s.clip)) throw new Unsupported('use');
             pieces.push([...child.span, shapes.map((s) => browserPath(s, parent.opacity)).join('')]);
           }
         } catch (error) {
@@ -375,6 +429,9 @@ interface Style {
   anchor: 'start' | 'middle' | 'end';
   /** xml:space="preserve". */
   preserve: boolean;
+  /** Where a pattern fill was set (item L4w): QSvgFillStyle makes the brush there, with that element's bounds, the
+   *  painter's pen of its parent (half its width around the bounds) and the transform before its own. */
+  patternAt?: { node: XmlNode; own: Matrix; half: number };
 }
 /** QSvgTinyDocument's start: a black brush, no pen, and QSvgStrokeStyle's pen when one is set. */
 const ROOT_STYLE: Style = {
@@ -401,8 +458,9 @@ const ROOT_STYLE: Style = {
 };
 
 /** Properties that draw what this does not: the whole file is left to the pixels. (clip-path is not one: the desktop
- *  app does not clip.) */
-const UNSUPPORTED_PROPERTIES = ['mask', 'filter', 'marker', 'marker-start', 'marker-mid', 'marker-end', 'vector-effect'];
+ *  app does not clip; nor are mask, filter and the markers, item L4w, and the `marker` shorthand, which Qt does not
+ *  read.) */
+const UNSUPPORTED_PROPERTIES = ['vector-effect'];
 
 /** The element's properties: its attributes, then the style sheets' declarations over them, then its style
  *  attribute's (the order the desktop app follows). */
@@ -585,7 +643,7 @@ function paintOf(value: string, drawing: Drawing): Paint | undefined {
   if (value.startsWith('url(')) {
     const m = /^url\(\s*['"]?#([^'")\s]+)['"]?\s*\)$/.exec(value);
     const server = m ? drawing.ids.get(m[1]) : undefined;
-    if (!server || (server.name !== 'linearGradient' && server.name !== 'radialGradient')) throw new Unsupported('paint server');
+    if (!server || (server.name !== 'linearGradient' && server.name !== 'radialGradient' && server.name !== 'pattern')) throw new Unsupported('paint server');
     return { server };
   }
   const c = colorOf(value, null);
@@ -704,6 +762,17 @@ interface Drawing {
   shapes: SvgShape[];
   depth: number;
   faceOf?: SvgFaceOf;
+  root: XmlNode;
+  /** The elements being drawn, outermost first (item L4w): the style a layer's element inherits. */
+  chain: XmlNode[];
+  /** Within a <use> or a marker (QSvgExtraStates::inUse), where a symbol is drawn. */
+  inUse: boolean;
+  /** The element a layer is being drawn for, which is not a layer again. */
+  layering?: XmlNode;
+  /** The markers being drawn (QSvgMarker's m_recursing). */
+  markers?: Set<XmlNode>;
+  /** The file's definitions, as a layer's file has them, written once. */
+  cache?: { defs?: string };
 }
 
 /** Elements that only matter where something refers to them (a gradient's stops, a definition), or not at all. */
@@ -718,7 +787,28 @@ function drawNode(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, drawi
   const props = propertiesOf(node);
   if (props.get('display') === 'none') return;
   const style = styleOf(node, parentStyle, drawing);
-  const matrix = multiply(parentMatrix, transformOf(props.get('transform')));
+  const own = transformOf(props.get('transform'));
+  const matrix = multiply(parentMatrix, own);
+  if (style.fill !== parentStyle.fill && style.fill && typeof style.fill === 'object' && 'server' in style.fill && style.fill.server.name === 'pattern') {
+    style.patternAt = { node, own, half: parentStyle.stroke !== null && parentStyle.strokeWidth > 0 ? parentStyle.strokeWidth / 2 : 0 };
+  }
+  if (drawing.layering !== node) {
+    const layer = layerOf(node, props, style, matrix, drawing);
+    if (layer) {
+      drawing.shapes.push(layer);
+      return;
+    }
+  }
+  drawing.chain.push(node);
+  try {
+    drawElement(node, style, matrix, drawing);
+  } finally {
+    drawing.chain.pop();
+  }
+}
+
+/** An element, after its style and transform (QSvgNode::drawCommand, or fillThenStroke). */
+function drawElement(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing): void {
   const a = node.attrs;
   switch (node.name) {
     case 'g':
@@ -728,11 +818,36 @@ function drawNode(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, drawi
       const id = (a.href ?? '').startsWith('#') ? a.href.slice(1) : null;
       const target = id ? drawing.ids.get(id) : undefined;
       if (!target || drawing.depth > 32) return;
-      if (target.name === 'symbol' || target.name === 'svg') throw new Unsupported('use of a viewport');
+      if (target.name === 'svg') throw new Unsupported('use of a viewport');
       const moved = multiply(matrix, [1, 0, 0, 1, length(node, 'x'), length(node, 'y')]);
-      drawNode(target, style, moved, { ...drawing, depth: drawing.depth + 1 });
+      drawNode(target, style, moved, { ...drawing, depth: drawing.depth + 1, inUse: true });
       return;
     }
+    case 'symbol': {
+      // QSvgSymbol: drawn only through a <use> (item L4w), in its viewport, clipped to its viewBox.
+      if (!drawing.inUse) return;
+      const viewport = viewportOf(node, false, drawing);
+      if (!viewport) return;
+      const props = propertiesOf(node);
+      if (urlId(props.get('mask')) || urlId(props.get('filter'))) throw new Unsupported('a symbol with a mask or a filter');
+      const use = drawing.chain[drawing.chain.length - 2];
+      if (fuzzyOne(style.opacity) || !requiresGroup(node, props)) {
+        drawViewport(node, style, matrix, viewport, drawing);
+        return;
+      }
+      // A layer (QSvgNode::draw): the browser draws it from the <use>, in the <use>'s space.
+      if (use?.name !== 'use') throw new Unsupported('a symbol drawn as an image');
+      const useMatrix = multiply(matrix, invert(multiply([1, 0, 0, 1, length(use, 'x'), length(use, 'y')], transformOf(props.get('transform')))));
+      const sub: Drawing = { ...drawing, shapes: [] };
+      drawViewport(node, style, matrix, viewport, sub);
+      const chain = drawing.chain.slice(0, -2);
+      const svg = layerSvg(use, { ...drawing, chain });
+      drawing.shapes.push({ elements: [], matrix: useMatrix, evenOdd: false, layer: { svg, bounds: boundsOf(sub.shapes, useMatrix), kind: 'group', alpha: style.opacity, fallback: sub.shapes } });
+      return;
+    }
+    case 'image':
+      drawImage(node, style, matrix, drawing);
+      return;
     case 'rect': {
       const x = length(node, 'x');
       const y = length(node, 'y');
@@ -760,9 +875,11 @@ function drawNode(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, drawi
       return;
     }
     case 'line': {
-      // QSvgLine: only a stroke.
+      // QSvgLine: only a stroke, then the markers once, at the pen's width (none or not).
       const els: SvgPathElement[] = [[0, length(node, 'x1'), length(node, 'y1')], [1, length(node, 'x2'), length(node, 'y2')]];
       shape(els, false, { ...style, fill: null }, matrix, drawing);
+      const marks = markersOf(node, els);
+      if (marks.length && style.visible) drawMarkers(marks, style, matrix, style.strokeWidth, 1, drawing);
       return;
     }
     case 'polyline':
@@ -772,17 +889,23 @@ function drawNode(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, drawi
       const open: SvgPathElement[] = [];
       for (let i = 0; i + 1 < p.length; i += 2) open.push([i === 0 ? 0 : 1, p[i], p[i + 1]]);
       const closed: SvgPathElement[] = [...open, [SVG_CLOSE, p[0], p[1]]];
-      if (node.name === 'polygon') shape(closed, style.evenOdd, style, matrix, drawing);
+      const marks = markersOf(node, open);
+      if (node.name === 'polygon') shapeWithMarkers(closed, style.evenOdd, style, matrix, drawing, marks);
       else {
-        // QSvgPolyline: the polygon filled, then the line stroked, not closed.
+        // QSvgPolyline: the polygon filled, then the line stroked, not closed; the markers only with the stroke.
         shape(closed, style.evenOdd, { ...style, stroke: null }, matrix, drawing);
         shape(open, style.evenOdd, { ...style, fill: null }, matrix, drawing);
+        if (marks.length && style.visible && style.stroke !== null && style.strokeWidth > 0) {
+          drawMarkers(marks, style, matrix, style.strokeWidth, style.strokeOpacity, drawing);
+        }
       }
       return;
     }
-    case 'path':
-      shape(pathData(a.d ?? ''), style.evenOdd, style, matrix, drawing);
+    case 'path': {
+      const els = pathData(a.d ?? '');
+      shapeWithMarkers(els, style.evenOdd, style, matrix, drawing, els.length ? markersOf(node, els) : []);
       return;
+    }
     case 'text':
       drawText(node, style, matrix, drawing);
       return;
@@ -793,13 +916,546 @@ function drawNode(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, drawi
       // Outside a text: not drawn.
       return;
     default:
-      // text, image, style, switch, a, symbol, svg, pattern, clipPath, mask, marker, filter, foreignObject…
-      if (node.name === 'symbol' || node.name === 'pattern' || node.name === 'clipPath' || node.name === 'mask' || node.name === 'marker' || node.name === 'filter') {
-        // Not drawn where they are; what refers to them is not read.
+      // switch, a, svg, foreignObject…
+      if (node.name === 'pattern' || node.name === 'clipPath' || node.name === 'mask' || node.name === 'marker' || node.name === 'filter') {
+        // Not drawn where they are.
         return;
       }
       throw new Unsupported(`<${node.name}>`);
   }
+}
+
+/** QT_SVG_DRAW_SHAPE with markers (item L4w): with a brush, the fill and the markers (the pen is Qt::NoPen then,
+ *  whose width is 1), then with a pen the stroke and the markers again at its width. */
+function shapeWithMarkers(elements: SvgPathElement[], evenOdd: boolean, style: Style, matrix: Matrix, drawing: Drawing, marks: Mark[]): void {
+  if (!marks.length || !style.visible) {
+    shape(elements, evenOdd, style, matrix, drawing);
+    return;
+  }
+  if (style.fill !== null) {
+    shape(elements, evenOdd, { ...style, stroke: null }, matrix, drawing);
+    drawMarkers(marks, style, matrix, 1, style.fillOpacity, drawing);
+  }
+  if (style.stroke !== null && style.strokeWidth > 0) {
+    shape(elements, evenOdd, { ...style, fill: null }, matrix, drawing);
+    drawMarkers(marks, style, matrix, style.strokeWidth, style.strokeOpacity, drawing);
+  }
+}
+
+// --- Markers, symbols, images and layers (item L4w), as QSvgMarker, QSvgSymbol, QSvgImage and QSvgNode::draw
+
+/** A marker's place on a shape (QSvgMarker's PositionMarkerPair). */
+interface Mark {
+  x: number;
+  y: number;
+  /** QLineF::angle's degrees, counter-clockwise. */
+  angle: number;
+  id: string;
+  start?: boolean;
+}
+
+/** The id of url(#id), as QSvgHandler's getAttributeId reads it; null for none. */
+function urlId(value: string | undefined): string | null {
+  if (!value) return null;
+  let v = value.trim();
+  if (v.startsWith('url')) v = v.slice(3);
+  v = v.trim();
+  if (!v.startsWith('(')) return null;
+  v = v.slice(1).trim();
+  if (!v.startsWith('#')) return null;
+  const close = v.indexOf(')');
+  if (close < 0) return null;
+  return v.slice(1, close).trim() || null;
+}
+
+/** QLineF::angle. */
+function lineAngle(dx: number, dy: number): number {
+  const theta = (Math.atan2(-dy, dx) * 180) / Math.PI;
+  const normalized = theta < 0 ? theta + 360 : theta;
+  return Math.abs(normalized - 360) * 1e12 <= Math.min(Math.abs(normalized), 360) ? 0 : normalized;
+}
+
+/** QSvgMarker's markersForNode: where the markers of a <line>, <polyline>, <polygon> or <path> go, from its points
+ *  (a polygon's without its close). As Qt: a polyline's or polygon's middle markers are marker-start's, and its end
+ *  marker's angle is that of a line from the last point to itself (0). */
+function markersOf(node: XmlNode, els: SvgPathElement[]): Mark[] {
+  const props = propertiesOf(node);
+  const start = urlId(props.get('marker-start'));
+  const mid = urlId(props.get('marker-mid'));
+  const end = urlId(props.get('marker-end'));
+  if (!start && !mid && !end) return [];
+  const marks: Mark[] = [];
+  const meanAngle = (p0: number[], p1: number[], p2: number[]): number => {
+    let t1x = p1[0] - p0[0];
+    let t1y = p1[1] - p0[1];
+    let t2x = p2[0] - p1[0];
+    let t2y = p2[1] - p1[1];
+    const h1 = Math.hypot(t1x, t1y);
+    if (!(h1 > 0)) return 0;
+    t1x /= h1;
+    t1y /= h1;
+    const h2 = Math.hypot(t2x, t2y);
+    if (!(h2 > 0)) return 0;
+    t2x /= h2;
+    t2y /= h2;
+    return (-Math.atan2(t1y + t2y, t1x + t2x) / Math.PI) * 180;
+  };
+  if (node.name === 'line') {
+    const [[, x1, y1], [, x2, y2]] = els;
+    const angle = lineAngle(x2 - x1, y2 - y1);
+    if (start) marks.push({ x: x1, y: y1, angle, id: start, start: true });
+    if (end) marks.push({ x: x2, y: y2, angle, id: end });
+  } else if (node.name === 'polyline' || node.name === 'polygon') {
+    const p = els.map(([, x, y]) => [x, y]);
+    if (start && p.length > 1) marks.push({ x: p[0][0], y: p[0][1], angle: lineAngle(p[1][0] - p[0][0], p[1][1] - p[0][1]), id: start, start: true });
+    if (mid) for (let i = 1; i < p.length - 1; i += 1) if (start) marks.push({ x: p[i][0], y: p[i][1], angle: meanAngle(p[i - 1], p[i], p[i + 1]), id: start });
+    if (end && p.length > 1) marks.push({ x: p[p.length - 1][0], y: p[p.length - 1][1], angle: 0, id: end });
+  } else {
+    // QPainterPath's elements: a curve is CurveToElement then two CurveToDataElements.
+    const type: string[] = [];
+    for (let i = 0; i < els.length; i += 1) {
+      if (els[i][0] === 2) {
+        type.push('C', 'D', 'D');
+        i += 2;
+      } else type.push(els[i][0] === 0 ? 'M' : 'L');
+    }
+    const ends = pathEnds(els, type);
+    if (start && ends) marks.push({ x: ends[0][0], y: ends[0][1], angle: ends[0][2], id: start, start: true });
+    if (mid) {
+      for (let i = 1; i < els.length - 1; i += 1) {
+        if (type[i] === 'M' || type[i] === 'C') continue;
+        if ((type[i] === 'D' && type[i + 1] !== 'D') || type[i] === 'L') {
+          marks.push({ x: els[i][1], y: els[i][2], angle: meanAngle(els[i - 1].slice(1), els[i].slice(1), els[i + 1].slice(1)), id: mid });
+        }
+      }
+    }
+    if (end && ends) marks.push({ x: ends[1][0], y: ends[1][1], angle: ends[1][2], id: end });
+  }
+  return marks;
+}
+
+/** QPainterPath's pointAtPercent and angleAtPercent at 0 and 1 (uncached_bezierAtT): the first segment's start and
+ *  the last one's end that the length reaches, a line as a cubic of thirds. [x, y, angle] twice, or null. */
+function pathEnds(els: SvgPathElement[], type: string[]): [number[], number[]] | null {
+  const segments: { b: number[][]; length: number }[] = [];
+  for (let i = 1; i < els.length; i += 1) {
+    const a = els[i - 1];
+    if (type[i] === 'L') {
+      const dx = els[i][1] - a[1];
+      const dy = els[i][2] - a[2];
+      segments.push({ b: [[a[1], a[2]], [a[1] + dx / 3, a[2] + dy / 3], [a[1] + (2 * dx) / 3, a[2] + (2 * dy) / 3], [els[i][1], els[i][2]]], length: Math.hypot(dx, dy) });
+    } else if (type[i] === 'C' && i + 2 < els.length) {
+      const b = [[a[1], a[2]], [els[i][1], els[i][2]], [els[i + 1][1], els[i + 1][2]], [els[i + 2][1], els[i + 2][2]]];
+      const length = b.every((p) => p[0] === b[0][0] && p[1] === b[0][1]) ? 0 : 1;
+      segments.push({ b, length });
+      i += 2;
+    }
+  }
+  if (!segments.length) return null;
+  const slope = (t: number, a: number, b: number, c: number, d: number) => 3 * t * t * (d - 3 * c + 3 * b - a) + 6 * t * (c - 2 * b + a) + 3 * (b - a);
+  const at = (b: number[][], t: number): number[] => [
+    ...(t === 0 ? b[0] : b[3]),
+    lineAngle(slope(t, b[0][0], b[1][0], b[2][0], b[3][0]), slope(t, b[0][1], b[1][1], b[2][1], b[3][1])),
+  ];
+  const first = segments[0];
+  let last = segments[segments.length - 1];
+  for (let i = segments.length - 1; i >= 0; i -= 1) {
+    if (segments[i].length > 0) {
+      last = segments[i];
+      break;
+    }
+  }
+  return [first.length > 0 ? at(first.b, 0) : [...first.b[0], NaN], at(last.b, 1)];
+}
+
+/** QTransform::rotate, with its exact quarter turns. */
+function qtRotate(a: number): Matrix {
+  if (a === 0) return IDENTITY;
+  let sin: number;
+  let cos: number;
+  if (a === 90 || a === -270) [sin, cos] = [1, 0];
+  else if (a === 270 || a === -90) [sin, cos] = [-1, 0];
+  else if (a === 180) [sin, cos] = [0, -1];
+  else {
+    const r = (a * Math.PI) / 180;
+    sin = Math.sin(r);
+    cos = Math.cos(r);
+  }
+  return [cos, sin, -sin, cos, 0, 0];
+}
+
+/** A length as QSvgUtils::parseLength reads it: its number (as far as it goes) and its unit. */
+function qtLength(value: string | undefined): [number, string] {
+  const s = (value ?? '').trim();
+  if (!s) return [0, ''];
+  const unit = /(%|px|pc|pt|mm|cm|in)$/.exec(s)?.[1] ?? '';
+  const m = /^[+-]?\d*\.?\d*(?:[eE][+-]?\d+)?/.exec(s.slice(0, s.length - unit.length));
+  const n = m && m[0] && m[0] !== '-' && m[0] !== '+' && m[0] !== '.' ? parseFloat(m[0]) : 0;
+  return [Number.isFinite(n) ? n : 0, unit];
+}
+/** QSvgUtils::convertToPixels, at 90 dpi. */
+function qtPixels([n, unit]: [number, string]): number {
+  return unit === 'pt' ? n * 1.25 : unit === 'mm' ? n * 3.543307 : unit === 'cm' ? n * 35.43307 : unit === 'in' ? n * 90 : n;
+}
+/** A symbol's or marker's length: a point's not converted (parseSymbolLikeAttributes). */
+const symbolLength = (value: string | undefined) => {
+  const l = qtLength(value);
+  return l[1] === 'pt' ? l[0] : qtPixels(l);
+};
+
+interface Viewport {
+  rect: [number, number, number, number];
+  viewBox: [number, number, number, number];
+  ref: [number, number];
+  /** preserveAspectRatio's alignment ('min', 'mid' or 'max' in x and y), null for none. */
+  align: [string, string] | null;
+  slice: boolean;
+  hidden: boolean;
+  /** A marker's: markerUnits="strokeWidth". */
+  strokeUnits: boolean;
+}
+
+/** QSvgHandler's parseSymbolLikeAttributes: a symbol's or marker's viewport, or null where Qt makes no node. */
+function viewportOf(node: XmlNode, marker: boolean, drawing: Drawing): Viewport | null {
+  const a = node.attrs;
+  const w = symbolLength(marker ? a.markerWidth : a.width);
+  const h = symbolLength(marker ? a.markerHeight : a.height);
+  const rect: Viewport['rect'] = [symbolLength(a.x), symbolLength(a.y), w, h];
+  const ref: Viewport['ref'] = marker ? [symbolLength(a.refX), symbolLength(a.refY)] : [0, 0];
+  const parts = (a.viewBox ?? '').trim() ? a.viewBox.trim().split(/[\s,]+/) : [];
+  let viewBox: Viewport['viewBox'];
+  if (parts.length === 4) viewBox = parts.map((p) => qtLength(p)[0]) as Viewport['viewBox'];
+  else if (w > 0 && h > 0) viewBox = [0, 0, w, h];
+  else viewBox = numbers(drawing.root.attrs.viewBox ?? '') as Viewport['viewBox'];
+  if (viewBox[2] === 0 && viewBox[3] === 0) return null;
+  let align: Viewport['align'] = ['mid', 'mid'];
+  let slice = false;
+  for (const p of (a.preserveAspectRatio ?? '').split(' ')) {
+    if (p.startsWith('none')) align = null;
+    else if (align) {
+      if (p.startsWith('xMin')) align[0] = 'min';
+      else if (p.startsWith('xMax')) align[0] = 'max';
+      if (p.endsWith('YMin')) align[1] = 'min';
+      else if (p.endsWith('YMax')) align[1] = 'max';
+    }
+    if (p.endsWith('slice')) slice = true;
+  }
+  const overflow = a.overflow ?? '';
+  const hidden = !(overflow.endsWith('auto') || overflow.endsWith('visible') || overflow.endsWith('scroll'));
+  return { rect, viewBox, ref, align, slice, hidden, strokeUnits: marker && !(a.markerUnits ?? '').startsWith('userSpaceOnUse') };
+}
+
+/** QSvgSymbolLike::setPainterToRectAndAdjustment, then the children: each shape clipped to the viewBox (Qt replaces a
+ *  clip there, so a shape keeps an inner one). */
+function drawViewport(node: XmlNode, style: Style, matrix: Matrix, v: Viewport, drawing: Drawing): void {
+  const [rx, ry, rw, rh] = v.rect;
+  const [vx, vy, vw, vh] = v.viewBox;
+  let sx = rw > 0 && vw > 0 ? rw / vw : 1;
+  let sy = rh > 0 && vh > 0 ? rh / vh : 1;
+  let clip: SvgPathElement[] | null = null;
+  if (v.hidden && vw > 0 && vh > 0) {
+    const tx = -v.ref[0] * sx - rx - vx * sx;
+    const ty = -v.ref[1] * sy - ry - vy * sy;
+    clip = mapElements(rectPath(vx * sx + tx, vy * sy + ty, vw * sx, vh * sy), matrix);
+  }
+  let ox = 0;
+  let oy = 0;
+  if (Math.abs(sx - sy) * 1e12 > Math.min(Math.abs(sx), Math.abs(sy)) && v.align) {
+    sx = sy = v.slice ? Math.max(sx, sy) : Math.min(sx, sy);
+    const xo = sx * vw - rw;
+    const yo = sy * vh - rh;
+    if (v.align[0] === 'mid') ox -= xo / 2;
+    else if (v.align[0] === 'max') ox -= xo;
+    if (v.align[1] === 'mid') oy -= yo / 2;
+    else if (v.align[1] === 'max') oy -= yo;
+  }
+  const inner = multiply(matrix, [sx, 0, 0, sy, ox - v.ref[0] * sx, oy - v.ref[1] * sy]);
+  const sub: Drawing = { ...drawing, shapes: [] };
+  drawChildren(node, style, inner, sub);
+  for (const s of sub.shapes) {
+    if (clip && !s.clip) s.clip = mapElements(clip, invert(s.matrix));
+    drawing.shapes.push(s);
+  }
+}
+
+const BLACK = { r: 0, g: 0, b: 0, a: 1 };
+
+/** QSvgMarker::drawHelper: each marker at its place, turned by its orient, its viewport scaled by the pen's width
+ *  for markerUnits="strokeWidth", in the marker's own style over the painter's (a black fill, no stroke). `factor` is
+ *  the pass's opacity (fill-opacity or stroke-opacity, QT_SVG_DRAW_SHAPE's). */
+function drawMarkers(marks: Mark[], style: Style, matrix: Matrix, penWidth: number, factor: number, drawing: Drawing): void {
+  for (const mark of marks) {
+    const node = drawing.ids.get(mark.id);
+    if (!node || node.name !== 'marker' || drawing.markers?.has(node) || !Number.isFinite(mark.angle)) continue;
+    const props = propertiesOf(node);
+    if (props.get('display') === 'none') continue;
+    const viewport = viewportOf(node, true, drawing);
+    if (!viewport) continue;
+    if (viewport.strokeUnits) {
+      viewport.rect[2] *= penWidth;
+      viewport.rect[3] *= penWidth;
+    }
+    let m = multiply(matrix, [1, 0, 0, 1, mark.x, mark.y]);
+    const orient = (node.attrs.orient ?? '').trim();
+    if (orient.startsWith('auto')) {
+      m = multiply(m, qtRotate(-mark.angle));
+      if (mark.start && orient.startsWith('auto-start-reverse')) m = multiply(m, [-1, 0, 0, -1, 0, 0]);
+    } else {
+      const unit = /(turn|grad|rad)$/.exec(orient)?.[1];
+      const n = Number(unit ? orient.slice(0, -unit.length) : orient);
+      const value = Number.isFinite(n) && orient !== '' ? n : 0;
+      m = multiply(m, qtRotate(unit === 'turn' ? 360 * value : unit === 'rad' ? (180 / Math.PI) * value : value));
+    }
+    const base: Style = { ...style, fill: BLACK, stroke: null, strokeWidth: 1, cap: 'butt', join: 'miter', miterLimit: 4, opacity: style.opacity * factor };
+    const own = styleOf(node, base, drawing);
+    m = multiply(m, transformOf(props.get('transform')));
+    if (urlId(props.get('mask')) || urlId(props.get('filter')) || (!fuzzyOne(own.opacity) && requiresGroup(node, props))) {
+      throw new Unsupported('a marker drawn as an image');
+    }
+    drawing.chain.push(node);
+    try {
+      drawViewport(node, own, m, viewport, { ...drawing, inUse: true, markers: new Set([...(drawing.markers ?? []), node]) });
+    } finally {
+      drawing.chain.pop();
+    }
+  }
+}
+
+/** QSvgHandler's createImageNode and QSvgImage: a data URL's image over x, y, width, height, with the painter's
+ *  opacity. The app reads PNG, JPEG, GIF and BMP as the browser does; another file Qt does not draw, or draws as the
+ *  browser may not (an SVG, an icon, PBM…), leaves the file to the pixels. */
+function drawImage(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing): void {
+  const a = node.attrs;
+  const w = qtPixels(qtLength(a.width));
+  const h = qtPixels(qtLength(a.height));
+  const href = (a.href ?? '').trim();
+  if (!href || !(w > 0) || !(h > 0)) return;
+  const data = dataImage(href);
+  if (data === undefined) throw new Unsupported('an image the browser may draw otherwise');
+  if (data === null || !style.visible) return;
+  drawing.shapes.push({ elements: [], matrix, evenOdd: false, image: { data, rect: [qtLength(a.x)[0], qtLength(a.y)[0], w, h], alpha: style.opacity } });
+}
+
+/** A data URL's file in base64, for the formats both read; null for what Qt does not draw (a file elsewhere, no
+ *  image), undefined for one Qt reads and the browser may not draw the same. */
+function dataImage(href: string): string | null | undefined {
+  const m = /^data:([^,]*),([\s\S]*)$/.exec(href);
+  if (!m) return null;
+  let binary: string;
+  try {
+    binary = /;base64$/i.test(m[1].trim()) ? atob(m[2].replace(/\s+/g, '')) : m[2].replace(/%([0-9a-fA-F]{2})/g, (_, x: string) => String.fromCharCode(parseInt(x, 16)));
+  } catch {
+    return null;
+  }
+  if (/[^\x00-\xff]/.test(binary)) return null;
+  if (binary.startsWith('\x89PNG') || binary.startsWith('\xff\xd8\xff') || binary.startsWith('GIF8') || binary.startsWith('BM')) return btoa(binary);
+  if (/^\s*</.test(binary) || binary.startsWith('\x1f\x8b') || binary.startsWith('\0\0\x01\0') || /^P[1-6]\s/.test(binary) || /^#define|^\/\* XPM/.test(binary)) return undefined;
+  return null;
+}
+
+/** qFuzzyCompare(opacity, 1). */
+const fuzzyOne = (v: number) => Math.abs(v - 1) * 1e12 <= Math.min(Math.abs(v), 1);
+
+/** Elements QSvgHandler makes no node of: not counted in a group's children. */
+const NOT_NODES = new Set(['style', 'title', 'desc', 'metadata', 'linearGradient', 'radialGradient', 'stop', 'solidColor', 'font', 'font-face', 'missing-glyph', 'glyph', 'hkern', 'clipPath']);
+
+/** QSvgNode::requiresGroupRendering: a group or a symbol with more than one child, a shape with a marker. */
+function requiresGroup(node: XmlNode, props: Map<string, string>): boolean {
+  if (node.name === 'g' || node.name === 'symbol' || node.name === 'marker') return node.children.filter((c) => !NOT_NODES.has(c.name)).length > 1;
+  if (node.name === 'path' || node.name === 'line' || node.name === 'polyline' || node.name === 'polygon') {
+    return !!(urlId(props.get('marker-start')) || urlId(props.get('marker-mid')) || urlId(props.get('marker-end')));
+  }
+  return false;
+}
+
+/** The filter primitives Qt 6.10 draws: a filter with another one is not applied (QSvgFilterContainer::supported). */
+const FILTER_PRIMITIVES = new Set(['feMerge', 'feColorMatrix', 'feGaussianBlur', 'feOffset', 'feComposite', 'feFlood', 'feBlend']);
+
+/** Elements that draw as layers (QSvgNode::draw): not a symbol or a marker, read otherwise. */
+const LAYERED = new Set(['g', 'use', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'path', 'text', 'textArea', 'image']);
+
+/** QSvgNode::draw's images: a filter's (applyFilter, a mask after it), a mask's (drawWithMask), or a layer for an
+ *  opacity (requiresGroupRendering); null for an element drawn as shapes. */
+function layerOf(node: XmlNode, props: Map<string, string>, style: Style, matrix: Matrix, drawing: Drawing): SvgShape | null {
+  if (!LAYERED.has(node.name)) return null;
+  const target = (property: string): XmlNode | undefined => {
+    const id = urlId(props.get(property));
+    const found = id ? drawing.ids.get(id) : undefined;
+    return found?.name === property ? found : undefined;
+  };
+  const filter = target('filter');
+  const mask = target('mask');
+  let kind: SvgLayer['kind'];
+  if (filter && filter.children.every((c) => !c.name.startsWith('fe') || FILTER_PRIMITIVES.has(c.name))) kind = 'filter';
+  else if (mask && maskMade(mask, drawing)) kind = 'mask';
+  else if (!fuzzyOne(style.opacity) && requiresGroup(node, props)) kind = 'group';
+  else return null;
+  // The element drawn alone, for its bounds and (a layer's) the shapes where nothing draws the image.
+  const svg = layerSvg(node, drawing);
+  const sub: Drawing = { ...drawing, shapes: [], layering: node };
+  drawing.chain.push(node);
+  try {
+    drawElement(node, style, matrix, sub);
+  } finally {
+    drawing.chain.pop();
+  }
+  let bounds = boundsOf(sub.shapes, matrix);
+  if (kind === 'filter' && bounds[2] >= bounds[0]) bounds = filterRegion(filter!, bounds, drawing);
+  return { elements: [], matrix, evenOdd: false, layer: { svg, bounds, kind, alpha: style.opacity, fallback: kind === 'group' ? sub.shapes : [] } };
+}
+
+/** Whether QSvgHandler makes a mask node of it: its rectangle not empty (createMaskNode). */
+function maskMade(mask: XmlNode, drawing: Drawing): boolean {
+  const user = (mask.attrs.maskUnits ?? '').includes('userSpaceOnUse');
+  const [, , vw, vh] = numbers(drawing.root.attrs.viewBox ?? '');
+  const size = (value: string | undefined, whole: number): number => {
+    const l = qtLength(value);
+    if (!(value ?? '').trim()) return 1.2;
+    if (l[1] === '%') return user ? (l[0] / 100) * whole : l[0] / 100;
+    return qtPixels(l);
+  };
+  return size(mask.attrs.width, vw) > 0 && size(mask.attrs.height, vh) > 0;
+}
+
+/** QSvgFilterContainer::filterRegion of an element's bounds, with QSvgHandler's parseFilterBounds (as Qt: a
+ *  percentage of y, width or height marks x as a fraction; with filterUnits="objectBoundingBox", all are). */
+function filterRegion(filter: XmlNode, b: SvgLayer['bounds'], drawing: Drawing): SvgLayer['bounds'] {
+  const user = (filter.attrs.filterUnits ?? '').includes('userSpaceOnUse');
+  const [, , vw, vh] = numbers(drawing.root.attrs.viewBox ?? '');
+  const value = user ? [-0.1 * vw, -0.1 * vh, 1.2 * vw, 1.2 * vh] : [-0.1, -0.1, 1.2, 1.2];
+  const fraction = [!user, !user, !user, !user];
+  ['x', 'y', 'width', 'height'].forEach((name, i) => {
+    const s = (filter.attrs[name] ?? '').trim();
+    if (!s) return;
+    const l = qtLength(s);
+    let v = l[0];
+    if (l[1] !== 'pt') {
+      v = qtPixels(l);
+      fraction[i] = false;
+    }
+    if (l[1] === '%') {
+      v /= 100;
+      fraction[0] = true;
+    }
+    value[i] = v;
+  });
+  const [bx, by, bw, bh] = [b[0], b[1], b[2] - b[0], b[3] - b[1]];
+  const r = !user || fraction[0] ? bx + value[0] * bw : value[0];
+  const t = !user || fraction[1] ? by + value[1] * bh : value[1];
+  const w = !user || fraction[2] ? bw * value[2] : value[2];
+  const h = !user || fraction[3] ? bh * value[3] : value[3];
+  return [r, t, r + w, t + h];
+}
+
+/** The shapes' bounds in the space `matrix` maps to the viewBox's. */
+function boundsOf(shapes: SvgShape[], matrix: Matrix): SvgLayer['bounds'] {
+  const inverse = invert(matrix);
+  let bounds: SvgLayer['bounds'] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const s of shapes) {
+    const b = shapeBounds(s, multiply(inverse, s.matrix));
+    bounds = [Math.min(bounds[0], b[0]), Math.min(bounds[1], b[1]), Math.max(bounds[2], b[2]), Math.max(bounds[3], b[3])];
+  }
+  return bounds;
+}
+
+/** A shape's bounds in the space `m` maps it to: its path's (a stroke's half width more), an image's rectangle, a
+ *  layer's bounds. */
+function shapeBounds(s: SvgShape, m: Matrix): SvgLayer['bounds'] {
+  if (s.layer || s.image) {
+    const [x0, y0, x1, y1] = s.layer ? s.layer.bounds : [s.image!.rect[0], s.image!.rect[1], s.image!.rect[0] + s.image!.rect[2], s.image!.rect[1] + s.image!.rect[3]];
+    if (!(x1 >= x0)) return [Infinity, Infinity, -Infinity, -Infinity];
+    return pathBounds(mapElements([[0, x0, y0], [1, x1, y0], [1, x1, y1], [1, x0, y1]], m));
+  }
+  if (!s.elements.length) return [Infinity, Infinity, -Infinity, -Infinity];
+  const b = pathBounds(mapElements(s.elements, m));
+  const half = s.stroke && !s.outline ? (s.stroke.width / 2) * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) : 0;
+  return [b[0] - half, b[1] - half, b[2] + half, b[3] + half];
+}
+
+function mapElements(els: SvgPathElement[], m: Matrix): SvgPathElement[] {
+  return els.map(([t, x, y]) => [t, m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
+}
+
+function invert([a, b, c, d, e, f]: Matrix): Matrix {
+  const det = a * d - b * c;
+  return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
+}
+
+const xmlEscape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** An element as XML again: as `name`, its `style` attribute with `extra` after it, and `inner` for its content. */
+function xmlOf(node: XmlNode, name = node.name, extra = '', inner?: string): string {
+  let attrs = '';
+  for (const [k, v] of Object.entries(node.attrs)) if (!(extra && k === 'style')) attrs += ` ${k}="${xmlEscape(v)}"`;
+  if (extra) attrs += ` style="${xmlEscape(`${node.attrs.style ?? ''};${extra}`)}"`;
+  const body =
+    inner ??
+    (node.name === 'style'
+      ? xmlEscape(node.text ?? '')
+      : node.parts
+        ? node.parts.map((p) => (typeof p === 'string' ? xmlEscape(p) : xmlOf(p))).join('')
+        : node.children.map((c) => xmlOf(c)).join(''));
+  return `<${name}${attrs}>${body}</${name}>`;
+}
+
+/** QSvgHandler's createPatternNode and what QSvgPattern::patternImage takes from the element (its bounds, its
+ *  parent's transform), for the writer to make the tile at the page's pixels. */
+function patternOf(node: XmlNode, elements: SvgPathElement[], at: NonNullable<Style['patternAt']>, drawing: Drawing): SvgPattern {
+  const a = node.attrs;
+  const user = (a.patternUnits ?? '').includes('userSpaceOnUse');
+  const [, , vw, vh] = numbers(drawing.root.attrs.viewBox ?? '');
+  const length = (value: string | undefined, whole: number): number => {
+    if (!(value ?? '').trim()) return 0;
+    const l = qtLength(value);
+    if (l[1] === '%') return user ? (l[0] / 100) * whole : l[0] / 100;
+    return qtPixels(l);
+  };
+  const x = length(a.x, vw);
+  const y = length(a.y, vh);
+  const w = length(a.width, vw);
+  const h = length(a.height, vh);
+  // An empty rectangle makes no node: the fill is not resolved.
+  if (!(w > 0 && h > 0)) throw new Unsupported('an empty pattern');
+  const b = pathBounds(elements);
+  const [bx, by, bw, bh] = [b[0] - at.half, b[1] - at.half, b[2] - b[0] + 2 * at.half, b[3] - b[1] + 2 * at.half];
+  const box = (a.viewBox ?? '').trim() ? a.viewBox.trim().split(/[\s,]+/).map((v) => qtLength(v)[0]) : [];
+  let out = node.children.map((c) => xmlOf(c)).join('');
+  // QSvgPattern::renderPattern: the styles of the pattern and those around it (applyStyleRecursive), not their
+  // transforms (resetTransform).
+  for (let around: XmlNode | undefined = node; around; around = around.parent) out = xmlOf(around, 'g', 'transform:none;mask:none;filter:none;clip-path:none', out);
+  return {
+    svg: defsOf(drawing) + out,
+    rect: user ? [x, y, w, h] : [bx + x * bw, by + y * bh, w * bw, h * bh],
+    translation: user ? [x, y] : [x * bw, y * bh],
+    transform: transformOf(a.patternTransform),
+    viewBox: box.length === 4 && box[2] > 0 && box[3] > 0 ? (box as [number, number, number, number]) : null,
+    bounds: (a.patternContentUnits ?? '').includes('objectBoundingBox') ? [bx, by, bw, bh] : null,
+    own: at.own,
+  };
+}
+
+/** The file's elements as definitions, for what a layer or a tile refers to; written once. */
+function defsOf(drawing: Drawing): string {
+  drawing.cache ??= {};
+  return (drawing.cache.defs ??= `<defs>${drawing.root.children.map((c) => xmlOf(c)).join('')}</defs>`);
+}
+
+/** A layer's element for the browser (SvgLayer's svg): the file's elements as definitions (what it refers to), then
+ *  the element inside a group for each element around it, which gives it their style and no more. */
+function layerSvg(node: XmlNode, drawing: Drawing): string {
+  // QSvgNode::draw paints the image with the painter's opacity: the element's and those around it are the image's.
+  let out = xmlOf(node, node.name, 'opacity:1;transform:none');
+  for (const around of [drawing.root, ...drawing.chain].reverse()) {
+    out = xmlOf(around, 'g', 'opacity:1;transform:none;mask:none;filter:none;clip-path:none', out);
+  }
+  out = defsOf(drawing) + out;
+  // The browser draws no textArea: as for the screen, its lines as paths.
+  if (drawing.faceOf && /<textArea/.test(out)) {
+    const head = `<svg xmlns="${SVG_NS}" viewBox="${drawing.root.attrs.viewBox}">`;
+    const paths = textAreasAsPaths(`${head}${out}</svg>`, drawing.faceOf);
+    if (paths) out = paths.slice(head.length, -'</svg>'.length);
+  }
+  return out;
 }
 
 /** QT_SVG_DRAW_SHAPE: the fill with no pen, then, with a pen of some width, the stroke with no brush. */
@@ -807,6 +1463,12 @@ function shape(elements: SvgPathElement[], evenOdd: boolean, style: Style, matri
   if (!style.visible || elements.length < 2) return;
   const paint = (p: Paint, opacity: number): SvgPaint | null => {
     if (p && typeof p === 'object' && 'server' in p) {
+      if (p.server.name === 'pattern') {
+        // Only a fill's, set on the element drawn (a group's is made with the group's bounds).
+        const at = style.patternAt;
+        if (p !== style.fill || !at || at.node !== drawing.chain[drawing.chain.length - 1]) throw new Unsupported('pattern');
+        return { color: '#000000', alpha: opacity * style.opacity, pattern: patternOf(p.server, elements, at, drawing) };
+      }
       const gradient = gradientOf(p.server, elements, drawing.ids);
       return gradient ? { color: '#000000', alpha: opacity * style.opacity, gradient } : null;
     }

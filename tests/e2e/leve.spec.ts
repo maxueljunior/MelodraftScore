@@ -73,6 +73,7 @@ const SVG_TEXTAREA = 'tests/fixtures/canvas/svg-textarea.mscz';
 // Item L4z: three more (breaks at hyphens, slashes, % $ + | }; textAreas in <defs> drawn by <use>; one in a file with
 // a pattern, which stays an <image>).
 const SVG_TEXTAREA_BREAKS = 'tests/fixtures/canvas/svg-textarea-breaks.mscz';
+const SVG_EFFECTS = 'tests/fixtures/canvas/svg-effects.mscz';
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
 // A browser already on the machine, when Playwright's own download is not there (as in tools/leve/render.mjs).
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
@@ -1648,20 +1649,20 @@ test.describe('light version', () => {
     await dialog.getByLabel('Formato:').selectOption('svg');
     const svg = (await downloaded(page, () => go.click())).bytes.toString('utf8').split('\n');
     const paths = svg.filter((line) => line.startsWith('<path class="Image"'));
-    expect(paths).toHaveLength(29);
+    // The desktop's 31 (item L4w: the file with a pattern read, its group with an opacity an image).
+    expect(paths).toHaveLength(31);
     const places = paths.map((line) => /matrix\(([^)]*)\)/.exec(line)![1].split(',').map(Number).slice(4));
     // The six lines of the first textArea (FreeSerif 12: "well-known state-of-", "the-art and/or", …), those of the
     // centred one, and the first line of each <use>.
     const desktop = [[741.732, 2210.7], [741.732, 2297.92], [741.732, 2385.25], [741.732, 2472.58], [741.732, 2647.23], [1231.18, 2205.43], [1172.17, 2285.42], [2229.92, 2200.16], [2659.84, 2200.16], [2990.55, 2180.31]];
     for (const [x, y] of desktop) expect(places.some(([px, py]) => Math.abs(px - x) < 0.02 && Math.abs(py - y) < 0.02), `${x}, ${y}`).toBe(true);
-    // The file with a pattern stays an <image>, its textArea as paths in it.
+    // Item L4w: the file with a pattern is read (its five lines at the desktop's x 3718.11, the pattern's fill one
+    // transparent pixel), and the group with an opacity is an image (a layer), as the desktop's two <image>s.
+    for (const y of [2210.7, 2297.92, 2385.25, 2472.58, 2559.91]) expect(places.some(([px, py]) => Math.abs(px - 3718.11) < 0.02 && Math.abs(py - y) < 0.02), `${y}`).toBe(true);
     const images = svg.filter((line) => line.startsWith('<image class="Image"'));
-    expect(images).toHaveLength(1);
-    const file = Buffer.from(/base64,([^"]*)"/.exec(images[0])![1], 'base64').toString('utf8');
-    expect(file).not.toContain('<textArea');
-    expect(file).toContain('<pattern id="p"');
-    // Its five lines (the desktop's at x 3718.11).
-    expect(file.match(/<path transform="matrix/g)).toHaveLength(5);
+    expect(images).toHaveLength(2);
+    expect(images.filter((line) => line.includes(' width="1" height="1" '))).toHaveLength(1);
+    expect(images.filter((line) => line.includes(' opacity="0.6" ') && line.includes(' y="2492" ') && line.includes(' height="237" '))).toHaveLength(1);
 
     // PNG at 120 dpi: the dark pixels of each image near the desktop's (572, 245, 432).
     await button.click();
@@ -1691,6 +1692,59 @@ test.describe('light version', () => {
       expect(dark[i], `image ${i}`).toBeGreaterThan(desktop * 0.6);
       expect(dark[i], `image ${i}`).toBeLessThan(desktop * 1.6);
     });
+    await context.close();
+  });
+
+  // Item L4w: markers (paths under a clip, twice for a path with a fill and a stroke), symbols through <use>, an
+  // <image>, masks, filters, groups with an opacity (images at the desktop's 1200 dpi, drawn by the browser) and
+  // patterns (in the PDF a tiling of an image, in the SVG one transparent pixel), as the desktop's exports of the same
+  // file (MuseScore4.exe -r 120 -o).
+  test('SVG images with markers, symbols, images, masks, filters, opacities and patterns: exported as the desktop', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles(SVG_EFFECTS);
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    const go = dialog.getByRole('button', { name: 'Exportar…' });
+
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => go.click())).bytes.toString('utf8').split('\n');
+    expect(svg.filter((line) => line.includes('<clipPath'))).toHaveLength(23);
+    // The second marker of the first path, at twice the size (the stroke's pass).
+    expect(svg.filter((line) => line.startsWith('<path class="Image" fill="#ff0000" transform="matrix(13.2283,0,0,13.2283,1198.11,2206.77)" d="M0,0 L6,3 L0,6 L0,0" clip-path="url(#'))).toHaveLength(1);
+    const images = svg.filter((line) => line.startsWith('<image class="Image"'));
+    expect(images).toHaveLength(15);
+    // The desktop's rectangles of the masks, the filters and the layers (a layer with markers aside: its bounds are
+    // not Qt's), each a PNG.
+    for (const rect of ['3718 2147 397 265', '4181 2147 265 265', '4534 2137 286 286', '3669 2438 615 298', '5157 2108 595 476', '5175 2480 513 295', '6139 2121 317 317']) {
+      const [x, y, w, h] = rect.split(' ');
+      const line = images.find((l) => l.includes(` x="${x}" y="${y}" width="${w}" height="${h}" `));
+      expect(line, rect).toContain('xlink:href="data:image/png;base64,');
+      const png = Buffer.from(/base64,([^"]*)"/.exec(line!)![1], 'base64');
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([Number(w), Number(h)]);
+    }
+    expect(images.filter((line) => line.includes(' width="1" height="1" '))).toHaveLength(5);
+
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('pdf');
+    const pdf = (await downloaded(page, () => go.click())).bytes.toString('latin1');
+    // The patterns' tiles: their sizes and matrices are the desktop's.
+    const tiles = [...pdf.matchAll(/\/PatternType 1\/PaintType 1\/TilingType 1\/BBox\[0 0 (\d+) (\d+)\][^M]*\/Matrix\[([^\]]*)\]/g)].map((m) => [m[1], m[2], m[3].split(' ').slice(0, 4).join(' ')]);
+    expect(tiles).toEqual([
+      ['67', '67', '0.059231402 0 0 -0.059231402'],
+      ['100', '133', '0.059527559 0 0 -0.059676751'],
+      ['125', '125', '0.059666782 -0.021716933 -0.021716933 -0.059666782'],
+      ['265', '133', '0.059901946 0 0 -0.059676751'],
+      ['34', '34', '0.058360352 0 0 -0.058360352'],
+    ]);
+    for (const size of ['397/Height 265', '286/Height 286', '615/Height 298', '595/Height 476']) expect(pdf).toContain(`/Width ${size}`);
     await context.close();
   });
 

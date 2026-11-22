@@ -8,6 +8,7 @@ import { svgImagesOf, writePdf } from '../../leve/src/pdf';
 import { charAttributes } from '../../leve/src/qtLineBreak';
 import { writeSvg } from '../../leve/src/svg';
 import { loadLineBreaks, readSvgImage, textAreasAsPaths } from '../../leve/src/svgImage';
+import { layerRect } from '../../leve/src/svgLayer';
 
 beforeAll(() => loadLineBreaks('<textArea/>'));
 
@@ -84,13 +85,14 @@ describe('readSvgImage', () => {
     expect(readSvgImage(svgOf('<style>rect[x]{fill:red}</style><rect width="1" height="1"/>'))).toBeNull();
     expect(readSvgImage(svgOf('<style>rect:first-child{fill:red}</style><rect width="1" height="1"/>'))).toBeNull();
     expect(readSvgImage(svgOf('<style>@media print{rect{fill:red}}</style><rect width="1" height="1"/>'))).toBeNull();
-    expect(readSvgImage(svgOf('<rect width="1" height="1" mask="url(#m)"/>'))).toBeNull();
-    expect(readSvgImage(svgOf('<image href="a.png" width="1" height="1"/>'))).toBeNull();
+    expect(readSvgImage(svgOf('<foreignObject width="1" height="1"/>'))).toBeNull();
+    // An image Qt reads and the browser may draw otherwise (item L4w): an SVG, an icon.
+    expect(readSvgImage(svgOf('<image href="data:image/svg+xml,%3Csvg/%3E" width="1" height="1"/>'))).toBeNull();
     expect(readSvgImage('<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>')).toBeNull();
     expect(readSvgImage('not svg')).toBeNull();
   });
 
-  it('inherits paint and multiplies the opacities, per shape as Qt does', () => {
+  it('inherits paint and multiplies the opacities, per shape as Qt does (a group of several: a layer, item L4w)', () => {
     const image = readSvgImage(
       svgOf(
         '<g fill="red" opacity="0.5" stroke="blue" stroke-width="2"><g style="opacity:.5; fill-opacity: 0.8">' +
@@ -98,7 +100,12 @@ describe('readSvgImage', () => {
           '<rect width="1" height="1" display="none"/><rect width="1" height="1" visibility="hidden"/></g></g>',
       ),
     )!;
-    expect(image.shapes.map((s) => [s.fill?.color ?? s.stroke!.color, (s.fill ?? s.stroke)!.alpha])).toEqual([
+    // The inner group has more than one child and an opacity: the desktop draws it into an image (a layer), with
+    // its opacity, 0.25; its shapes are what Node writes, with their opacities.
+    expect(image.shapes).toHaveLength(1);
+    const layer = image.shapes[0].layer!;
+    expect([layer.kind, layer.alpha]).toEqual(['group', 0.25]);
+    expect(layer.fallback.map((s) => [s.fill?.color ?? s.stroke!.color, (s.fill ?? s.stroke)!.alpha])).toEqual([
       ['#ff0000', 0.2],
       ['#0000ff', 0.25],
       ['#00ff00', 0.2],
@@ -486,5 +493,95 @@ describe('the exports', () => {
     expect(pdf).toContain(
       'BT /F1 10 Tf 1 0 .3 -1 0 0 Tm 0 0 Td <0061> Tj 5 0 Td <0062> Tj 1 0 .3 -1 0 0 Tm /Span << /ActualText <> >> BDC -0.5 0 Td <0061> Tj 5 0 Td <0062> Tj EMC ET',
     );
+  });
+});
+
+// Item L4w: markers, symbols, <image>s, masks, filters, layers and patterns, against the desktop app's exports of
+// tests/fixtures/canvas/svg-effects.mscz (MuseScore4.exe -r 120 -o, Qt 6.10.2).
+describe('markers, symbols, images, layers and patterns (item L4w)', () => {
+  const box = (i: number): [number, number, number, number, number, number] => [6.61417, 0, 0, 6.61417, 708.661 + i * 1488.19, 2114.17];
+  const page = (m: number[], s: number[]) => [m[0] * s[0] + m[2] * s[1], m[1] * s[0] + m[3] * s[1], m[0] * s[2] + m[2] * s[3], m[1] * s[2] + m[3] * s[3], m[0] * s[4] + m[2] * s[5] + m[4], m[1] * s[4] + m[3] * s[5] + m[5]];
+  const close = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]) < 0.01);
+
+  it('draws a marker in the fill pass (a pen of 1) and again in the stroke pass, clipped to its viewport', () => {
+    const image = readSvgImage(
+      svgOf(
+        '<defs><marker id="a" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 z" fill="red"/></marker></defs>' +
+          '<path d="M10 20 L80 20" stroke="black" stroke-width="2" marker-end="url(#a)"/>',
+        '0 0 200 100',
+      ),
+    )!;
+    expect(image.shapes.map((s) => [s.fill?.color ?? null, s.stroke?.color ?? null, !!s.clip])).toEqual([
+      ['#000000', null, false],
+      ['#ff0000', null, true],
+      [null, '#000000', false],
+      ['#ff0000', null, true],
+    ]);
+    // The desktop's "matrix(6.61417,0,0,6.61417,1217.95,2226.61)" and "matrix(13.2283,0,0,13.2283,1198.11,2206.77)".
+    expect(close(page(box(0), image.shapes[1].matrix), [6.61417, 0, 0, 6.61417, 1217.95, 2226.61])).toBe(true);
+    expect(close(page(box(0), image.shapes[3].matrix), [13.2283, 0, 0, 13.2283, 1198.11, 2206.77])).toBe(true);
+    expect(image.shapes[1].clip).toEqual([[0, 0, 0], [1, 6, 0], [1, 6, 6], [1, 0, 6], [1, 0, 0]]);
+  });
+
+  it('places a polyline’s markers as Qt: the middle ones marker-start’s, the end one unturned, only with a stroke', () => {
+    const marks = (attrs: string) =>
+      readSvgImage(
+        svgOf(
+          '<defs><marker id="s" markerWidth="2" markerHeight="2" orient="auto"><rect width="1" height="1" fill="blue"/></marker>' +
+            '<marker id="m" markerWidth="2" markerHeight="2" orient="auto"><rect width="1" height="1" fill="red"/></marker></defs>' +
+            `<polyline points="0,0 10,10 20,0" fill="none" ${attrs} marker-start="url(#s)" marker-mid="url(#m)" marker-end="url(#s)"/>`,
+        ),
+      )!.shapes.filter((s) => s.clip);
+    const drawn = marks('stroke="black"');
+    expect(drawn.map((s) => s.fill!.color)).toEqual(['#0000ff', '#0000ff', '#0000ff']);
+    expect(drawn[2].matrix.map((v) => Math.round(v * 1e6) / 1e6)).toEqual([1, 0, 0, 1, 20, 0]);
+    expect(marks('')).toHaveLength(0);
+  });
+
+  it('draws a symbol through <use> in its viewport, clipped unless its overflow is visible; an <image> as its file', () => {
+    const png = btoa('\x89PNG\r\n\x1a\nrest');
+    const image = readSvgImage(
+      svgOf(
+        '<defs><symbol id="s" viewBox="0 0 40 20" preserveAspectRatio="xMinYMax slice" width="30" height="30"><rect width="10" height="10"/></symbol>' +
+          '<symbol id="f" overflow="visible"><rect width="10" height="10"/></symbol></defs>' +
+          `<use href="#s" x="60" y="5"/><use href="#f" x="110" y="10"/><image x="1" y="2" width="60" height="40" opacity="0.6" href="data:image/png;base64,${png}"/>`,
+        '0 0 200 100',
+      ),
+    )!;
+    // The desktop's "matrix(9.92126,0,0,9.92126,2593.7,2147.24)", clipped to "M0,0 L20,0 L20,20 L0,20".
+    expect(close(page(box(1), image.shapes[0].matrix), [9.92126, 0, 0, 9.92126, 2593.7, 2147.24])).toBe(true);
+    expect(image.shapes[0].clip!.map(([, x, y]) => [Math.round(x) + 0, Math.round(y) + 0])).toEqual([[0, 0], [20, 0], [20, 20], [0, 20], [0, 0]]);
+    expect(image.shapes[1].clip).toBeUndefined();
+    expect(image.shapes[2].image).toEqual({ data: png, rect: [1, 2, 60, 40], alpha: 0.6 });
+  });
+
+  it('makes a mask, a filter and a group with an opacity images of the desktop’s rectangles', () => {
+    const shapes = readSvgImage(
+      svgOf(
+        '<defs><mask id="m"><rect width="200" height="100" fill="white"/></mask><filter id="b"><feGaussianBlur stdDeviation="2"/></filter>' +
+          '<filter id="t"><feTurbulence baseFrequency="0.05"/></filter></defs>' +
+          '<rect x="5" y="5" width="60" height="40" fill="green" mask="url(#m)"/><circle cx="150" cy="25" r="18" filter="url(#b)"/>' +
+          '<g opacity="0.5"><rect x="5" y="5" width="50" height="40"/><rect x="30" y="25" width="50" height="40"/></g>' +
+          '<rect x="130" y="55" width="50" height="35" fill="teal" filter="url(#t)"/>',
+        '0 0 200 100',
+      ),
+    )!.shapes;
+    expect(shapes.map((s) => s.layer?.kind ?? s.fill!.color)).toEqual(['mask', 'filter', 'group', '#008080']);
+    expect(layerRect(shapes[0].layer!, page(box(2), shapes[0].matrix) as never)).toEqual([3718, 2147, 397, 265]);
+    expect(layerRect(shapes[1].layer!, page(box(2), shapes[1].matrix) as never)).toEqual([4534, 2137, 286, 286]);
+    expect(layerRect(shapes[2].layer!, page(box(3), shapes[2].matrix) as never)).toEqual([5157, 2108, 595, 476]);
+    expect(shapes[2].layer!.alpha).toBe(0.5);
+    // The browser draws the element alone, its opacity left to the image.
+    expect(shapes[2].layer!.svg).toContain('<g opacity="0.5" style=";opacity:1;transform:none"><rect x="5"');
+  });
+
+  it('writes a pattern’s fill in the SVG as the desktop: one transparent pixel', () => {
+    const svg = svgOf('<defs><pattern id="p" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="3"/></pattern></defs><rect x="5" y="5" width="40" height="40" fill="url(#p)"/>', '0 0 400 150');
+    const page1 = pageWith(svg);
+    const svgImages = new Map([[page1.item.datas![0].pixmaps![0].data!, readSvgImage(svg)]]);
+    const out = writeSvg(page1, { text: 'text', classes: true, svgImages });
+    expect(out).toMatch(/<image class="" transform="matrix\([^"]*\)" x="0" y="0" width="1" height="1" preserveAspectRatio="none" xlink:href="data:image\/png;base64,iVBORw0KGgo/);
+    const pattern = readSvgImage(svg)!.shapes[0].fill!.pattern!;
+    expect([pattern.rect, pattern.translation, pattern.viewBox, pattern.bounds]).toEqual([[0, 0, 10, 10], [0, 0], null, null]);
   });
 });

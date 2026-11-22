@@ -29,12 +29,12 @@ import {
   type DrawItem,
   type DrawPage,
   type DrawPen,
-  type DrawPixmap,
   type DrawState,
   type Matrix,
 } from './draw.ts';
 import { fontTable, type Face, type HbFont } from './hb.ts';
-import type { SvgFaceOf, SvgGlyphRun, SvgGradient, SvgImage, SvgPathElement } from './svgImage.ts';
+import type { SvgFaceOf, SvgGlyphRun, SvgGradient, SvgImage, SvgPathElement, SvgShape } from './svgImage.ts';
+import { layerFile, layerRect } from './svgLayer.ts';
 
 /** A text's font: the file the engine measured it with, open in HarfBuzz (hb.ts's faces). */
 export type ExportFace = Face;
@@ -75,6 +75,50 @@ export async function svgImagesOf(page: DrawPage, known = new Map<string, SvgIma
 let svgRasterizer: ((bytes: Uint8Array, width: number, height: number) => Promise<Uint8ClampedArray | null>) | null = null;
 export function setSvgRasterizer(rasterize: typeof svgRasterizer): void {
   svgRasterizer = rasterize;
+}
+/** The rasterizer setSvgRasterizer set, for the SVG's layers (item L4w, exportPages.ts); null in Node. */
+export function svgRasterizerOf(): typeof svgRasterizer {
+  return svgRasterizer;
+}
+
+let crcTable: Uint32Array | null = null;
+/** A PNG of 8-bit RGBA pixels, not premultiplied (an SVG's layer, item L4w, as SvgPaintEngine writes an image). */
+export async function pngBytes(rgba: Uint8ClampedArray, width: number, height: number, compress = deflate): Promise<Uint8Array> {
+  if (!crcTable) {
+    crcTable = new Uint32Array(256);
+    for (let n = 0; n < 256; n += 1) {
+      let c = n;
+      for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      crcTable[n] = c >>> 0;
+    }
+  }
+  const table = crcTable;
+  const rows = new Uint8Array((width * 4 + 1) * height);
+  for (let y = 0; y < height; y += 1) rows.set(rgba.subarray(y * width * 4, (y + 1) * width * 4), y * (width * 4 + 1) + 1);
+  const chunk = (type: string, data: Uint8Array): Uint8Array => {
+    const out = new Uint8Array(12 + data.length);
+    const view = new DataView(out.buffer);
+    view.setUint32(0, data.length);
+    for (let i = 0; i < 4; i += 1) out[4 + i] = type.charCodeAt(i);
+    out.set(data, 8);
+    let crc = 0xffffffff;
+    for (let i = 4; i < 8 + data.length; i += 1) crc = table[(crc ^ out[i]) & 0xff] ^ (crc >>> 8);
+    view.setUint32(8 + data.length, (crc ^ 0xffffffff) >>> 0);
+    return out;
+  };
+  const header = new Uint8Array(13);
+  const hv = new DataView(header.buffer);
+  hv.setUint32(0, width);
+  hv.setUint32(4, height);
+  header.set([8, 6, 0, 0, 0], 8);
+  const parts = [Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a), chunk('IHDR', header), chunk('IDAT', await compress(rows)), chunk('IEND', new Uint8Array(0))];
+  const png = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    png.set(p, at);
+    at += p.length;
+  }
+  return png;
 }
 
 const SVG_RASTER_MAX = 4096;
@@ -271,8 +315,8 @@ export async function writePdf(
   const kids: number[] = [];
 
   /** An image as an image XObject, its alpha (when not all opaque) as its soft mask: what QPdfEngine writes. */
-  const addImage = async (data: string, size: [number, number]): Promise<void> => {
-    const pixels = await imagePixels(data, size);
+  const addImage = async (data: string, size: [number, number], given?: { width: number; height: number; rgba: Uint8ClampedArray } | null): Promise<void> => {
+    const pixels = given !== undefined ? given : await imagePixels(data, size);
     if (!pixels) {
       images.set(data, null);
       return;
@@ -421,21 +465,144 @@ export async function writePdf(
   const brushOn = (b: DrawBrush) => b.style !== 0;
   const penOn = (p: DrawPen) => p.style !== 0;
 
+  /** What waits for pixels (item L4w): a layer's or an <image>'s place in a page's operators, filled in after the
+   *  page is walked. */
+  let pending: { at: number; c: string[]; ops: () => Promise<string> }[] = [];
+  const defer = (c: string[], ops: () => Promise<string>): void => {
+    pending.push({ at: c.length, c, ops });
+    c.push('');
+  };
+  /** An image of its own pixels (a layer's, item L4w), as addImage writes one; its name, or null. */
+  const pixelImage = async (key: string, width: number, height: number, rgba: Uint8ClampedArray | null): Promise<string | null> => {
+    if (!images.has(key)) await addImage(key, [width, height], rgba ? { width, height, rgba } : null);
+    return images.get(key)?.name ?? null;
+  };
+
+  /** A fill with a pattern (item L4w), as QPdfEngine paints a texture brush: a tiling pattern of an image, QSvgPattern's
+   *  tile (patternImage) at the page's pixels, drawn by the browser; its matrix the brush's transform (Qt's
+   *  appliedTransform) on the painter's. `m` is the shape's space to the state's, `ctm` the state's to the page's
+   *  points, `device` to the desktop's 1200 dpi pixels. */
+  const patternFill = (
+    c: string[],
+    shape: SvgShape,
+    paint: NonNullable<SvgShape['fill']>,
+    m: Matrix,
+    ctm: Matrix,
+    device: Matrix,
+    clip: string,
+    rasterize: NonNullable<typeof svgRasterizer>,
+  ): void => {
+    const p = paint.pattern!;
+    // The painter's transform where the brush is made: the element's parent's.
+    const t = multiply(device, multiply(m, invert(p.own) as Matrix));
+    const [t11, t22] = [t[0], t[3]];
+    const T = p.transform;
+    const w = Math.ceil(p.rect[2] * t11 * T[0]);
+    const h = Math.ceil(p.rect[3] * t22 * T[3]);
+    if (!(w > 0 && h > 0) || w * h * 4 > 256 * 1024 * 1024) return;
+    let content: Matrix;
+    if (p.viewBox) {
+      // QPainter::setWindow(m_viewBox.toRect()).
+      const [vx, vy, vw, vh] = p.viewBox;
+      const x = Math.round(vx);
+      const y = Math.round(vy);
+      const ww = Math.round(vw + (vx - x) / 2);
+      const wh = Math.round(vh + (vy - y) / 2);
+      content = [w / ww, 0, 0, h / wh, (-x * w) / ww, (-y * h) / wh];
+    } else if (p.bounds) {
+      const [bx, by, bw, bh] = p.bounds;
+      const xs = [bx, bx + bw].flatMap((x) => [by, by + bh].map((y) => t[0] * x + t[2] * y + t[4]));
+      const ys = [bx, bx + bw].flatMap((x) => [by, by + bh].map((y) => t[1] * x + t[3] * y + t[5]));
+      content = [T[0] * (Math.max(...xs) - Math.min(...xs)), 0, 0, T[3] * (Math.max(...ys) - Math.min(...ys)), 0, 0];
+    } else content = [T[0] * t11, 0, 0, T[3] * t22, 0, 0];
+    if (!content.every(Number.isFinite)) return;
+    const file =
+      `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">` +
+      `<g transform="matrix(${content.join(' ')})">${p.svg}</g></svg>`;
+    // QSvgPattern::calculateAppliedTransform, as QTransform's operations: each one before what comes after it.
+    const finite = (v: number) => (Number.isFinite(v) ? v : 1);
+    let applied: Matrix = [finite(1 / t11), 0, 0, finite(1 / t22), 0, 0];
+    applied = multiply(applied, [(p.rect[2] * t11 * T[0]) / w, 0, 0, (p.rect[3] * t22 * T[3]) / h, 0, 0]);
+    applied = multiply(applied, [1, 0, 0, 1, p.translation[0] * t11, p.translation[1] * t22]);
+    applied = multiply(multiply(T, [1 / T[0], 0, 0, 1 / T[3], 0, 0]), applied);
+    const matrix = multiply(ctm, multiply(m, applied));
+    defer(c, async () => {
+      const rgba = images.has(file) ? null : await rasterize(new TextEncoder().encode(file), w, h).catch(() => null);
+      const name = await pixelImage(file, w, h, rgba);
+      const image = images.get(file);
+      if (!name || !image) return '';
+      const id = out.allocate();
+      out.object(
+        id,
+        `<</Type/Pattern/PatternType 1/PaintType 1/TilingType 1/BBox[0 0 ${w} ${h}]/XStep ${w}/YStep ${h}` +
+          `/Matrix[${matrix.map(fine).join(' ')}]/Resources<</XObject<</${name} ${image.id} 0 R>>>>>>`,
+        new TextEncoder().encode(`${w} 0 0 ${-h} 0 ${h} cm /${name} Do`),
+      );
+      const pattern = `P${patterns.length + 1}`;
+      patterns.push([pattern, id]);
+      const alpha = paint.alpha < 1 ? ` ${alphaState(Math.round(paint.alpha * 255), true)}` : '';
+      return `q ${m.map(factor).join(' ')} cm${clip} /Pattern cs /${pattern} scn${alpha} ${svgPathOps(shape.elements)} ${shape.evenOdd ? 'f*' : 'f'} Q`;
+    });
+  };
+
   /** An SVG image as its shapes (item L4s), as QSvgRenderer paints them on QPdfEngine: each in its own transform,
-   *  the fill and then the stroke, its pen as QSvgStrokeStyle sets it. */
-  const svgImage = (c: string[], image: SvgImage, item: DrawPixmap, ctm: Matrix): void => {
-    const [w, h] = item.pmSize;
-    const box = boxMatrix(image.box, item.point![0] * UNIT, item.point![1] * UNIT, w, h);
-    for (const shape of image.shapes) {
+   *  the fill and then the stroke, its pen as QSvgStrokeStyle sets it. `box` is the image's viewBox to the state's
+   *  space, `state` the state's to the engine's units. A clip (item L4w) before the paint; an <image> and a layer are
+   *  images, the layer's drawn by the browser at the desktop's 1200 dpi (in Node, a layer's shapes as they are). */
+  const svgImage = (c: string[], shapes: SvgShape[], box: Matrix, state: Matrix): void => {
+    const ctm = multiply(pageBase, state);
+    // The state's space to the desktop's PDF pixels (1200 dpi, from the page's top).
+    const device = multiply([QT_PDF_DPI / 360, 0, 0, QT_PDF_DPI / 360, 0, 0], state);
+    for (const shape of shapes) {
       const m = multiply(box, shape.matrix);
       if (m[0] * m[3] - m[1] * m[2] === 0) continue;
+      const clip = shape.clip ? ` ${svgPathOps(shape.clip)} W* n` : '';
+      if (shape.layer) {
+        const layer = shape.layer;
+        const dm = multiply(device, m);
+        const rect = layerRect(layer, dm);
+        if (!rect) continue;
+        if (!svgRasterizer) {
+          if (layer.kind === 'group') svgImage(c, layer.fallback, box, state);
+          continue;
+        }
+        const file = layerFile(layer, dm, rect);
+        const rasterize = svgRasterizer;
+        defer(c, async () => {
+          const [x, y, w, h] = rect;
+          const rgba = images.has(file) ? null : await rasterize(new TextEncoder().encode(file), w, h).catch(() => null);
+          const name = await pixelImage(file, w, h, rgba);
+          if (!name) return '';
+          // The image over its pixels, from the shape's space: QPdfEngine::drawImage after resetTransform.
+          const place = multiply(invert(dm) as Matrix, [w, 0, 0, -h, x, y + h]);
+          const alpha = layer.alpha < 1 ? ` ${alphaState(Math.round(layer.alpha * 255), true)}` : '';
+          return `q ${m.map(factor).join(' ')} cm${clip}${alpha} ${place.map(factor).join(' ')} cm /${name} Do Q`;
+        });
+        continue;
+      }
+      if (shape.image) {
+        const { data, rect, alpha } = shape.image;
+        defer(c, async () => {
+          if (!images.has(data)) await addImage(data, [rect[2], rect[3]]);
+          const image = images.get(data);
+          if (!image) return '';
+          const a = alpha < 1 ? ` ${alphaState(Math.round(alpha * 255), true)}` : '';
+          return `q ${m.map(factor).join(' ')} cm${clip}${a} ${factor(rect[2])} 0 0 ${factor(-rect[3])} ${factor(rect[0])} ${factor(rect[1] + rect[3])} cm /${image.name} Do Q`;
+        });
+        continue;
+      }
+      if (!shape.elements.length) continue;
       const paint = shape.fill ?? shape.stroke!;
+      if (paint.pattern) {
+        if (svgRasterizer) patternFill(c, shape, paint, m, ctm, device, clip, svgRasterizer);
+        continue;
+      }
       let ops: string | null;
       if (paint.gradient) ops = gradientPaint(paint.gradient, multiply(multiply(ctm, m), paint.gradient.matrix), !shape.fill);
       else ops = colour(paint.alpha < 1 ? `${paint.color}${Math.round(paint.alpha * 255).toString(16).padStart(2, '0')}` : paint.color, !!shape.fill);
       if (ops === null) continue;
       if (shape.text) {
-        if (shape.text.glyphs.length) c.push(`q ${m.map(factor).join(' ')} cm`, ops, svgText(shape.text), 'Q');
+        if (shape.text.glyphs.length) c.push(`q ${m.map(factor).join(' ')} cm${clip}`, ops, svgText(shape.text), 'Q');
         continue;
       }
       if (!shape.fill) {
@@ -444,7 +611,7 @@ export async function writePdf(
           ` ${factor(k.width)} w ${SVG_CAP[k.cap]} J ${SVG_JOIN[k.join]} j ${factor(k.miterLimit)} M` +
           ` [${k.dashes.map(factor).join(' ')}] ${factor(k.dashOffset)} d`;
       }
-      c.push(`q ${m.map(factor).join(' ')} cm`, ops);
+      c.push(`q ${m.map(factor).join(' ')} cm${clip}`, ops);
       c.push(svgPathOps(shape.elements), shape.fill ? (shape.evenOdd ? 'f*' : 'f') : 'S', 'Q');
     }
   };
@@ -602,7 +769,8 @@ export async function writePdf(
     for (const item of d.pixmaps ?? []) {
       const vector = item.data && item.point ? svgImages.get(item.data) : null;
       if (vector) {
-        svgImage(c, vector, item, multiply(pageBase, [t[0], t[1], t[3], t[4], t[6], t[7]]));
+        const [w, h] = item.pmSize;
+        svgImage(c, vector.shapes, boxMatrix(vector.box, item.point![0] * UNIT, item.point![1] * UNIT, w, h), [t[0], t[1], t[3], t[4], t[6], t[7]]);
         continue;
       }
       const image = item.data && item.point ? images.get(item.data) : null;
@@ -630,6 +798,8 @@ export async function writePdf(
     pagePixels = [Math.round((w * QT_PDF_DPI) / 72), Math.round((h * QT_PDF_DPI) / 72)];
     if (!options.transparent) c.push(`1 g 0 0 ${num(vw)} ${num(vh)} re f`);
     walk(c, page.item, page.states);
+    for (const p of pending) p.c[p.at] = await p.ops();
+    pending = [];
     const content = out.allocate();
     out.object(content, '<</Filter/FlateDecode>>', await compress(new TextEncoder().encode(c.join('\n'))));
     const id = out.allocate();

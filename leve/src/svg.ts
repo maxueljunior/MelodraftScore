@@ -36,12 +36,12 @@ import {
   type DrawItem,
   type DrawPage,
   type DrawPen,
-  type DrawPixmap,
   type DrawState,
   type Matrix,
 } from './draw.ts';
 import type { ExportFace } from './pdf.ts';
 import type { SvgImage, SvgPathElement, SvgShape } from './svgImage.ts';
+import { layerFile, layerRect } from './svgLayer.ts';
 
 export interface SvgOptions {
   /** 'paths': text as glyph outlines (needs `faceOf`), as the desktop exports it; 'text': text elements. */
@@ -61,6 +61,12 @@ export interface SvgOptions {
   /** The file such an <image> gets in place of its own, by its base64 (exportPages.ts: its textAreas as paths, item
    *  L4z). */
   svgFiles?: Map<string, string>;
+  /** The SVG images' layers drawn (item L4w): each one's PNG in base64 (null where it was not drawn), by its file
+   *  (svgImage.ts's layerFile). Without it nothing draws them: a layer's shapes are written as they are. */
+  layers?: Map<string, string | null>;
+  /** Where a layer not yet in `layers` is asked for: its file and its size in pixels (exportPages.ts draws them, then
+   *  writes the SVG again). */
+  layerRequests?: Map<string, [number, number]>;
 }
 
 const UNIT = 1 / 1000;
@@ -175,7 +181,9 @@ export function svgElements(page: DrawPage, options: SvgOptions): string {
       if (!item.data || !item.point) continue;
       const vector = options.svgImages?.get(item.data);
       if (vector) {
-        out.push(...svgImageElements(vector, item, m as Matrix, cls));
+        const [w, h] = item.pmSize;
+        const box = multiply(m as Matrix, boxMatrix(vector.box, item.point[0] * UNIT, item.point[1] * UNIT, w, h));
+        out.push(...svgImageElements(vector.shapes, box, cls, options));
         continue;
       }
       const [w, h] = item.pmSize;
@@ -194,9 +202,16 @@ export function svgElements(page: DrawPage, options: SvgOptions): string {
     for (const d of item.datas ?? []) data(d, held);
     for (const child of item.children ?? []) walk(child, own);
   };
+  clipCount = 0;
   walk(page.item, null);
   return out.filter(Boolean).join('\n');
 }
+
+/** The clip paths written so far in the file (SvgPaintEngine's _curClipPathId). */
+let clipCount = 0;
+
+/** The desktop's PNG of one transparent pixel, which its SVG has for a pattern's fill (item L4w). */
+const TRANSPARENT_PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAC0lEQVQImWNgAAIAAAUAAWJVMogAAAAASUVORK5CYII=';
 
 const brushOn = (b: DrawBrush) => b.style !== 0;
 
@@ -208,17 +223,58 @@ function g6(x: number): string {
 
 /** An SVG image as its shapes (item L4s), as QSvgRenderer paints them on the desktop's SvgPaintEngine: a path each,
  *  the fill and then the stroke, the image's box and the shape's own transform in its matrix (or, when that is only a
- *  move, added to the coordinates). `m` is the state's matrix in the output's units. */
-function svgImageElements(image: SvgImage, item: DrawPixmap, m: Matrix, cls: string): string[] {
-  const [w, h] = item.pmSize;
-  const box = multiply(m, boxMatrix(image.box, item.point![0] * UNIT, item.point![1] * UNIT, w, h));
-  // A text's range with no outline (spaces): QPaintEngine::drawTextItem writes nothing.
-  return image.shapes.filter((shape) => shape.elements.length).map((shape: SvgShape) => {
+ *  move, added to the coordinates). `box` is the image's viewBox to the output's units (1200 dpi, the desktop's
+ *  pixels). A clip (item L4w) is a clipPath before the path; an image and a layer are <image>s, which SvgPaintEngine
+ *  writes with no clip. */
+function svgImageElements(shapes: SvgShape[], box: Matrix, cls: string, options: SvgOptions): string[] {
+  const out: string[] = [];
+  for (const shape of shapes) {
     const t = multiply(box, shape.matrix);
+    if (shape.layer) {
+      const rect = layerRect(shape.layer, t);
+      if (!rect) continue;
+      const file = layerFile(shape.layer, t, rect);
+      const png = options.layers?.get(file);
+      if (png) {
+        out.push(
+          `<image${cls}${shape.layer.alpha < 1 ? ` opacity="${g6(shape.layer.alpha)}"` : ''} x="${rect[0]}" y="${rect[1]}" width="${rect[2]}" height="${rect[3]}"` +
+            ` preserveAspectRatio="none" xlink:href="data:image/png;base64,${png}"/>`,
+        );
+      } else if (png === undefined && options.layerRequests) options.layerRequests.set(file, [rect[2], rect[3]]);
+      else if (!options.layers) out.push(...svgImageElements(shape.layer.fallback, box, cls, options));
+      continue;
+    }
     const moveOnly = Math.abs(t[0] - 1) < 5e-4 && Math.abs(t[3] - 1) < 5e-4 && t[1] === 0 && t[2] === 0;
     const dx = moveOnly ? t[4] : 0;
     const dy = moveOnly ? t[5] : 0;
     const transform = moveOnly ? '' : ` transform="matrix(${t.map(g6).join(',')})"`;
+    if (shape.image) {
+      // QSvgImage's drawImage: SvgPaintEngine::writeImage, the painter's opacity in its state. The desktop writes the
+      // decoded image as a PNG; here the file stays its own.
+      const { data, rect, alpha } = shape.image;
+      out.push(
+        `<image${cls}${alpha < 1 ? ` opacity="${g6(alpha)}"` : ''}${transform} x="${g6(rect[0] + dx)}" y="${g6(rect[1] + dy)}" width="${g6(rect[2])}" height="${g6(rect[3])}"` +
+          ` preserveAspectRatio="none" xlink:href="data:${imageType(imageBytes(data.slice(0, 16)))};base64,${data}"/>`,
+      );
+      continue;
+    }
+    // A text's range with no outline (spaces): QPaintEngine::drawTextItem writes nothing.
+    if (!shape.elements.length) continue;
+    if (shape.fill?.pattern) {
+      // A pattern's fill (item L4w): SvgPaintEngine has no texture brush, and QPainter's emulation gives it one
+      // transparent pixel to draw.
+      out.push(
+        `<image${cls}${shape.fill.alpha < 1 ? ` opacity="${g6(shape.fill.alpha)}"` : ''}${transform} x="${g6(dx)}" y="${g6(dy)}" width="1" height="1"` +
+          ` preserveAspectRatio="none" xlink:href="data:image/png;base64,${TRANSPARENT_PIXEL}"/>`,
+      );
+      continue;
+    }
+    let clip = '';
+    if (shape.clip) {
+      clipCount += 1;
+      out.push(`<defs> <clipPath id="${clipCount}"> <path d="${svgPathData(shape.clip, dx, dy)}" clip-rule="evenodd"/></clipPath></defs>`);
+      clip = ` clip-path="url(#${clipCount})"`;
+    }
     const paint = shape.fill ?? shape.stroke!;
     let style: string;
     if (shape.fill) {
@@ -234,8 +290,9 @@ function svgImageElements(image: SvgImage, item: DrawPixmap, m: Matrix, cls: str
         (k.dashes.length ? ` stroke-dasharray="${k.dashes.map(g6).join(',')}"` : '') +
         (k.dashOffset ? ` stroke-dashoffset="${g6(k.dashOffset)}"` : '');
     }
-    return `<path${cls}${style}${transform}${shape.evenOdd ? ' fill-rule="evenodd"' : ''} d="${svgPathData(shape.elements, dx, dy)}"/>`;
-  });
+    out.push(`<path${cls}${style}${transform}${shape.evenOdd ? ' fill-rule="evenodd"' : ''} d="${svgPathData(shape.elements, dx, dy)}"${clip}/>`);
+  }
+  return out;
 }
 
 /** A path's d, as SvgPaintEngine writes a QPainterPath (a closeSubpath is the line back to the start, no Z); a
