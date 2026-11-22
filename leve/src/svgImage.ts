@@ -8,8 +8,9 @@
 // linear and radial gradients (item L4u), and <style> sheets with type, class and id selectors. A clip path is not
 // applied, as the desktop app (Qt 6.10) draws the clipped shapes whole in its PDF, SVG and PNG. <text> and <tspan>
 // (item L4v) and <textArea> (item L4y) in the fonts the engine has, laid out as QSvgText: their outlines, and their
-// glyphs for the PDF. The browser draws no textArea: for the screen, the PNG and the video, textAreasAsPaths gives
-// the file with each one as paths.
+// glyphs for the PDF; a textArea's lines broken where QUnicodeTools allows (item L4z, qtLineBreak.ts). The browser
+// draws no textArea: for the screen, the PNG and the video, textAreasAsPaths gives the file with each one (and each
+// <use> of one) as paths.
 // Each shape becomes Qt's paths, in Qt's order (QT_SVG_DRAW_SHAPE: the fill without a pen, then the stroke without a
 // brush). A file with something else to draw (a pattern, an image, a mask, a marker, a filter, a text in a font the
 // app leve has not…) is not read: the export keeps the pixels (PDF) or the file (SVG) of item L4r.
@@ -148,6 +149,12 @@ export function textAreasAsPaths(text: string, faceOf: SvgFaceOf): string | null
             const shapes: SvgShape[] = [];
             drawTextArea(child, style, transformOf(props.get('transform')), { ...drawing, shapes });
             pieces.push([...child.span, shapes.map((s) => browserPath(s, parent.opacity)).join('')]);
+          } else if (child.name === 'use' && child.span && usesTextArea(child, drawing.ids, 0)) {
+            // A <use> of a textArea (in <defs>, say), or of a group with one (item L4z): all it draws as paths, in the
+            // style it gives, as QSvgUse draws it.
+            const shapes: SvgShape[] = [];
+            drawNode(child, parent, IDENTITY, { ...drawing, shapes });
+            pieces.push([...child.span, shapes.map((s) => browserPath(s, parent.opacity)).join('')]);
           }
         } catch (error) {
           // What this does not read stays for the browser.
@@ -167,6 +174,15 @@ export function textAreasAsPaths(text: string, faceOf: SvgFaceOf): string | null
   } catch {
     return null;
   }
+}
+
+/** Whether what a <use> refers to has a textArea, itself or through another <use>. */
+function usesTextArea(use: XmlNode, ids: Map<string, XmlNode>, depth: number): boolean {
+  const href = use.attrs.href ?? '';
+  const target = href.startsWith('#') ? ids.get(href.slice(1)) : undefined;
+  if (!target || depth > 32) return false;
+  const holds = (node: XmlNode): boolean => node.name === 'textArea' || (node.name === 'use' ? usesTextArea(node, ids, depth + 1) : node.children.some(holds));
+  return holds(target);
 }
 
 /** A shape as an SVG path for the browser, every property its own (none inherited from around it); `opacity` the
@@ -209,7 +225,7 @@ interface XmlNode {
   parts?: (string | XmlNode)[];
   /** The declarations of the style sheets before it that select it, in their order (item L4u). */
   css?: Map<string, string>;
-  /** A textArea's place in the file: from its "<" to the end of its end tag (item L4y). */
+  /** A textArea's or a <use>'s place in the file: from its "<" to the end of its end tag (items L4y, L4z). */
   span?: [number, number];
 }
 
@@ -261,7 +277,7 @@ function parseXml(text: string): XmlNode | null {
       const name = text.slice(at + 2, close - 1).trim();
       const open = stack.pop();
       if (!open || open.name !== name) throw new Unsupported('mismatched tag');
-      if (open.node?.name === 'textArea') open.node.span = [open.start, close];
+      if (open.node?.name === 'textArea' || open.node?.name === 'use') open.node.span = [open.start, close];
       at = close;
     } else {
       at += 1;
@@ -321,7 +337,7 @@ function parseXml(text: string): XmlNode | null {
           parent.node!.children.push(node);
           if (isText(parent.node)) (parent.node.parts ??= []).push(node);
         } else if (!root) root = node;
-        if (selfClosing && node.name === 'textArea') node.span = [lt, at];
+        if (selfClosing && (node.name === 'textArea' || node.name === 'use')) node.span = [lt, at];
       }
       if (!selfClosing) stack.push({ name: qname, node, prefixes, start: lt });
       else if (!parent && !root) return null;
@@ -1202,29 +1218,28 @@ function paragraphsOf(node: XmlNode, style: Style, drawing: Drawing, area = fals
 
 // --- textArea, as QSvgText lays one out with QTextLayout (item L4y)
 
-/** The line breaking classes (UAX #14, as QUnicodeTools reads them) of the characters a textArea is laid out with
- *  here: a space, letters of the Latin, Greek and Cyrillic scripts, digits and some punctuation. Another character
- *  (a hyphen, a slash, a mark, CJK…) has rules of its own: the file is left to the pixels. */
-type LineClass = 'SP' | 'AL' | 'NU' | 'IS' | 'EX' | 'QU' | 'OP' | 'CP';
-function lineClass(c: string): LineClass | null {
-  if (c === ' ') return 'SP';
-  if (c >= '0' && c <= '9') return 'NU';
-  if ('.,:;'.includes(c)) return 'IS';
-  if (c === '!' || c === '?') return 'EX';
-  if (c === '"' || c === "'") return 'QU';
-  if (c === '(' || c === '[' || c === '{') return 'OP';
-  if (c === ')' || c === ']') return 'CP';
-  if ('#&*<=>@^_`~'.includes(c)) return 'AL';
-  if (c.charCodeAt(0) < 0x2000 && /^\p{L}$/u.test(c) && /\p{Script=Latin}|\p{Script=Greek}|\p{Script=Cyrillic}/u.test(c)) return 'AL';
-  return null;
+/** QUnicodeTools as QTextEngine::attributes runs it (item L4z, qtLineBreak.ts with Qt's Unicode tables): downloaded
+ *  only for a file with a textArea, by loadLineBreaks; without it a textArea is left to the pixels. */
+let lineBreaks: typeof import('./qtLineBreak.ts') | null = null;
+const TEXT_AREA = /<(?:[\w.-]+:)?textArea[\s/>]/;
+/** Gets what a textArea in the file needs before readSvgImage or textAreasAsPaths read it. */
+export async function loadLineBreaks(text: string): Promise<void> {
+  if (!lineBreaks && TEXT_AREA.test(text)) lineBreaks = await import('./qtLineBreak.ts');
 }
-/** Whether QUnicodeTools allows a line break between two characters that are not spaces (its pair table, for these
- *  classes: after ! or ? before a letter, a digit or an opening bracket; after . , : ; or a closing bracket before an
- *  opening one). Never next to a straight quote (LB19). */
-function breaksBetween(a: LineClass, b: LineClass): boolean {
-  if (a === 'QU' || b === 'QU') return false;
-  if (a === 'EX') return b === 'OP' || b === 'NU' || b === 'AL';
-  return (a === 'IS' || a === 'CP') && b === 'OP';
+/** The characters breakable white space is not (a decomposition tag NoBreak: QTextLine::layout_helper). */
+const NO_BREAK = new Set([0xa0, 0xf0c, 0x2007, 0x2011, 0x202f]);
+/** A paragraph's QCharAttributes, with whiteSpace only where layout_helper breaks (not a NoBreak one) in `breakable`.
+ *  What Qt does otherwise is not here: a script it tailors (Indic, Thai, Tibetan, Myanmar, Khmer), a soft hyphen (its
+ *  width at a line's end), and a line or paragraph separator. */
+function attributesOf(text: string): import('./qtLineBreak.ts').CharAttributes & { breakable: Uint8Array } {
+  if (!lineBreaks) throw new Unsupported('a textArea before loadLineBreaks');
+  for (const ch of text) {
+    const c = ch.codePointAt(0)!;
+    if (c === 0xad || c === 0x85 || c === 0x2028 || c === 0x2029 || lineBreaks.tailoredScript(c)) throw new Unsupported(`the character ${ch} in a textArea`);
+  }
+  const a = lineBreaks.charAttributes(text);
+  const breakable = a.whiteSpace.map((w, i) => (w && !NO_BREAK.has(text.charCodeAt(i)) ? 1 : 0));
+  return { ...a, breakable };
 }
 
 /** A format range of a paragraph, shaped: QTextEngine's item. Widths and heights in 1/64 (QFixed). */
@@ -1291,11 +1306,13 @@ function rightBearingOf(item: AreaItem, glyph: number): number {
 
 /** QTextLine::layout_helper for one line from `from`, in a width of `width` (1/64; Infinity for none), wrapping at
  *  word boundaries or, when a word is wider than the line, anywhere (QTextOption::WrapAtWordBoundaryOrAnywhere). */
-function areaLine(text: string, items: AreaItem[], logClusters: number[], breakBefore: boolean[], from: number, width: number, anywhere: boolean): AreaLine {
-  const white = (i: number) => text[i] === ' ';
+function areaLine(text: string, items: AreaItem[], logClusters: number[], attrs: ReturnType<typeof attributesOf>, from: number, width: number, anywhere: boolean): AreaLine {
+  // Breakable white space (not a NoBreak one), and any white space (QCharAttributes::whiteSpace).
+  const white = (i: number) => attrs.breakable[i] === 1;
+  const space = (i: number) => attrs.whiteSpace[i] === 1;
   const line: AreaLine = { from, length: 0, trailingSpaces: 0, textWidth: 0, ascent: 0, descent: 0, x: 0, y: 0 };
   const tmp = { length: 0, textWidth: 0, ascent: 0, descent: 0 };
-  const space = { length: 0, textWidth: 0 };
+  const spaceData = { length: 0, textWidth: 0 };
   let rightBearing = RIGHT_BEARING_NOT_CALCULATED;
   let previous = null as { item: AreaItem; glyph: number } | null;
   let minimumRightBearing = 0;
@@ -1306,14 +1323,14 @@ function areaLine(text: string, items: AreaItem[], logClusters: number[], breakB
   let item = -1;
   let newItem = items.findIndex((it) => it.start <= from && from < it.end);
   const negativeRightBearing = () => (rightBearing === RIGHT_BEARING_NOT_CALCULATED ? 0 : -rightBearing);
-  const newWidth = () => line.textWidth + tmp.textWidth + space.textWidth + negativeRightBearing();
+  const newWidth = () => line.textWidth + tmp.textWidth + spaceData.textWidth + negativeRightBearing();
   const checkFullOtherwiseExtend = (): boolean => {
     if (line.length && newWidth() > width) return true;
     line.ascent = Math.max(line.ascent, tmp.ascent);
     line.descent = Math.max(line.descent, tmp.descent);
-    line.textWidth += tmp.textWidth + space.textWidth;
-    line.length += tmp.length + space.length;
-    tmp.textWidth = tmp.length = space.textWidth = space.length = 0;
+    line.textWidth += tmp.textWidth + spaceData.textWidth;
+    line.length += tmp.length + spaceData.length;
+    tmp.textWidth = tmp.length = spaceData.textWidth = spaceData.length = 0;
     return false;
   };
   const current = () => items[item];
@@ -1350,25 +1367,24 @@ function areaLine(text: string, items: AreaItem[], logClusters: number[], breakB
     tmp.ascent = Math.max(tmp.ascent, current().ascent);
     tmp.descent = Math.max(tmp.descent, current().descent);
     if (white(pos)) {
-      if (pos > 0 && !white(pos - 1)) saveCurrentGlyph();
+      if (pos > 0 && !space(pos - 1)) saveCurrentGlyph();
       whiteSpaceOrObject = true;
-      while (pos < end && white(pos)) addNextCluster(space);
+      while (pos < end && white(pos)) addNextCluster(spaceData);
     } else {
-      if (space.textWidth > width) {
+      if (spaceData.textWidth > width) {
         found = true;
         break;
       }
       whiteSpaceOrObject = false;
       let wordEnd = false;
-      if (pos === 0 || !previous || !white(pos - 1)) saveCurrentGlyph();
+      if (pos === 0 || !previous || !space(pos - 1)) saveCurrentGlyph();
       do {
         addNextCluster(tmp);
-        if (pos >= text.length || white(pos) || breakBefore[pos]) {
+        if (pos >= text.length || white(pos) || attrs.lineBreak[pos]) {
           wordEnd = true;
           break;
         }
-        // Every character here is a grapheme of its own.
-        if (anywhere) break;
+        if (anywhere && attrs.graphemeBoundary[pos]) break;
       } while (pos < end);
       if (wordEnd || anywhere) {
         if (newWidth() - minimumRightBearing > width) calculateRightBearing();
@@ -1392,8 +1408,8 @@ function areaLine(text: string, items: AreaItem[], logClusters: number[], breakB
     line.textWidth += tmp.textWidth;
     line.length += tmp.length;
   }
-  if (!anywhere && line.textWidth > width) return areaLine(text, items, logClusters, breakBefore, from, width, true);
-  line.trailingSpaces = space.length;
+  if (!anywhere && line.textWidth > width) return areaLine(text, items, logClusters, attrs, from, width, true);
+  line.trailingSpaces = spaceData.length;
   return line;
 }
 
@@ -1424,12 +1440,7 @@ function drawTextArea(node: XmlNode, style: Style, matrix: Matrix, drawing: Draw
     const text = paragraph.text;
     // An empty paragraph (only after the last tbreak) draws nothing, and nothing comes after it.
     if (!text) continue;
-    const classes = [...text].map((c) => {
-      const cls = lineClass(c);
-      if (!cls) throw new Unsupported(`the character ${c} in a textArea`);
-      return cls;
-    });
-    const breakBefore = classes.map((c, i) => i > 0 && c !== 'SP' && classes[i - 1] !== 'SP' && breaksBetween(classes[i - 1], c));
+    const attrs = attributesOf(text);
     const logClusters: number[] = [];
     const items: AreaItem[] = paragraph.ranges
       .filter((r) => r.length > 0)
@@ -1460,7 +1471,7 @@ function drawTextArea(node: XmlNode, style: Style, matrix: Matrix, drawing: Draw
       });
     const lines: AreaLine[] = [];
     for (let from = 0; from < text.length; ) {
-      const line = areaLine(text, items, logClusters, breakBefore, from, width, false);
+      const line = areaLine(text, items, logClusters, attrs, from, width, false);
       lines.push(line);
       const next = line.from + line.length + line.trailingSpaces;
       if (next <= from) throw new Unsupported('a line that does not move on');

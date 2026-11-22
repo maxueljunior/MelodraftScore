@@ -70,6 +70,9 @@ const SVG_TEXT = 'tests/fixtures/canvas/svg-text.mscz';
 const SVG_TEXT_STYLES = 'tests/fixtures/canvas/svg-text-styles.mscz';
 // Item L4y: four SVGs with textAreas, made the same way.
 const SVG_TEXTAREA = 'tests/fixtures/canvas/svg-textarea.mscz';
+// Item L4z: three more (breaks at hyphens, slashes, % $ + | }; textAreas in <defs> drawn by <use>; one in a file with
+// a pattern, which stays an <image>).
+const SVG_TEXTAREA_BREAKS = 'tests/fixtures/canvas/svg-textarea-breaks.mscz';
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
 // A browser already on the machine, when Playwright's own download is not there (as in tools/leve/render.mjs).
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
@@ -1618,6 +1621,73 @@ test.describe('light version', () => {
       });
     }, png.bytes.toString('base64'));
     [216, 415, 398, 453].forEach((desktop, i) => {
+      expect(dark[i], `image ${i}`).toBeGreaterThan(desktop * 0.6);
+      expect(dark[i], `image ${i}`).toBeLessThan(desktop * 1.6);
+    });
+    await context.close();
+  });
+
+  // Item L4z: the breaks QUnicodeTools allows without a space (after a hyphen or a slash, not inside "x-1", "50%" or
+  // "$40"), a textArea in <defs> drawn by <use>, and one in a file svgImage.ts does not read (a pattern), whose <image>
+  // in the SVG gets it as paths. Places and dark pixels from the desktop's exports (MuseScore4.exe -r 120 -o).
+  test('SVG images with textAreas: the breaks without spaces, <use> of a textArea, and the <image> of the SVG', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles(SVG_TEXTAREA_BREAKS);
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    const go = dialog.getByRole('button', { name: 'Exportar…' });
+
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => go.click())).bytes.toString('utf8').split('\n');
+    const paths = svg.filter((line) => line.startsWith('<path class="Image"'));
+    expect(paths).toHaveLength(29);
+    const places = paths.map((line) => /matrix\(([^)]*)\)/.exec(line)![1].split(',').map(Number).slice(4));
+    // The six lines of the first textArea (FreeSerif 12: "well-known state-of-", "the-art and/or", …), those of the
+    // centred one, and the first line of each <use>.
+    const desktop = [[741.732, 2210.7], [741.732, 2297.92], [741.732, 2385.25], [741.732, 2472.58], [741.732, 2647.23], [1231.18, 2205.43], [1172.17, 2285.42], [2229.92, 2200.16], [2659.84, 2200.16], [2990.55, 2180.31]];
+    for (const [x, y] of desktop) expect(places.some(([px, py]) => Math.abs(px - x) < 0.02 && Math.abs(py - y) < 0.02), `${x}, ${y}`).toBe(true);
+    // The file with a pattern stays an <image>, its textArea as paths in it.
+    const images = svg.filter((line) => line.startsWith('<image class="Image"'));
+    expect(images).toHaveLength(1);
+    const file = Buffer.from(/base64,([^"]*)"/.exec(images[0])![1], 'base64').toString('utf8');
+    expect(file).not.toContain('<textArea');
+    expect(file).toContain('<pattern id="p"');
+    // Its five lines (the desktop's at x 3718.11).
+    expect(file.match(/<path transform="matrix/g)).toHaveLength(5);
+
+    // PNG at 120 dpi: the dark pixels of each image near the desktop's (572, 245, 432).
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('png');
+    await dialog.getByLabel('Resolução:').fill('120');
+    await dialog.getByLabel('Resolução:').press('Tab');
+    const png = await downloaded(page, () => go.click());
+    const dark = await page.evaluate(async (base64) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, image.width, image.height);
+      ctx.drawImage(image, 0, 0);
+      const { data } = ctx.getImageData(0, 0, image.width, image.height);
+      return [0, 1, 2].map((k) => {
+        const x0 = Math.floor((708.66 + k * 1488.19) / 10) - 4;
+        let n = 0;
+        for (let y = 207; y <= 283; y += 1)
+          for (let x = x0; x <= x0 + 140; x += 1) {
+            const p = (y * image.width + x) * 4;
+            if (Math.min(data[p], data[p + 1], data[p + 2]) < 128) n += 1;
+          }
+        return n;
+      });
+    }, png.bytes.toString('base64'));
+    [572, 245, 432].forEach((desktop, i) => {
       expect(dark[i], `image ${i}`).toBeGreaterThan(desktop * 0.6);
       expect(dark[i], `image ${i}`).toBeLessThan(desktop * 1.6);
     });

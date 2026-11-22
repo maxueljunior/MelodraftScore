@@ -1,12 +1,39 @@
 // An SVG image as paths in the PDF and the SVG (item L4s of docs/LEVE.md): svgImage.ts reads the file as QSvgHandler
 // does, and the exports write its shapes as the desktop's QSvgRenderer paints them.
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { DrawFont, DrawPage } from '../../leve/src/draw';
 import type { HbFont } from '../../leve/src/hb';
 import type { ExportFace } from '../../leve/src/pdf';
 import { svgImagesOf, writePdf } from '../../leve/src/pdf';
+import { charAttributes } from '../../leve/src/qtLineBreak';
 import { writeSvg } from '../../leve/src/svg';
-import { readSvgImage, textAreasAsPaths } from '../../leve/src/svgImage';
+import { loadLineBreaks, readSvgImage, textAreasAsPaths } from '../../leve/src/svgImage';
+
+beforeAll(() => loadLineBreaks('<textArea/>'));
+
+describe('charAttributes (QUnicodeTools, item L4z)', () => {
+  /** The text with a | at each line break opportunity. */
+  const breaks = (text: string) => {
+    const a = charAttributes(text);
+    return [...text].map((c, i) => (a.lineBreak[i] ? '|' : '') + c).join('');
+  };
+  it('breaks as Qt 6.10 with its Unicode 16 tables', () => {
+    expect(breaks('well-known and/or 50% $5 x-1 -1')).toBe('well-|known |and/|or |50% |$5 |x-1 |-1');
+    expect(breaks('a+b|c}d{e (a)(b) Wow!Great')).toBe('a+b||c}|d{e |(a)|(b) |Wow!|Great');
+    expect(breaks('“quoted” it\'s "q"')).toBe('“quoted” |it\'s |"q"');
+    // Ideographs break between themselves, not before a closing mark (CL); Hangul as letters, so only at spaces here
+    // (Qt's HangulLineBreakTailoring).
+    expect(breaks('中文字。ab한국어 말')).toBe('中|文|字。|ab한국어 |말');
+    expect(breaks('a\u00a0b—c')).toBe('a\u00a0b|—|c');
+  });
+  it('keeps a letter and its combining marks one grapheme, and marks white space as QChar::isSpace', () => {
+    const a = charAttributes('e\u0301x \u00a0\u3000');
+    expect([...a.graphemeBoundary]).toEqual([1, 0, 1, 1, 1, 1, 1]);
+    // After a space, before the no-break space.
+    expect([...a.lineBreak.slice(0, 6)]).toEqual([0, 0, 0, 0, 1, 0]);
+    expect([...a.whiteSpace]).toEqual([0, 0, 0, 1, 1, 1, 0]);
+  });
+});
 
 // tests/fixtures/canvas/svg-image.mscz's first picture, its root as the engine gives it (leveimages.cpp).
 const FIXTURE = `<?xml version="1.0" encoding="UTF-8"?>
@@ -272,8 +299,24 @@ describe('readSvgImage', () => {
     // Where QUnicodeTools breaks without a space: after ! before a letter, between ) and (; never at a quote.
     expect(linesOf(area('width="16"', 'ab!cd')).map((l) => l[0])).toEqual(['ab!', 'cd']);
     expect(linesOf(area('width="16"', '(a)(b)')).map((l) => l[0])).toEqual(['(a)', '(b)']);
-    // A hyphen, a slash or a character of another script has rules of its own: the file stays pixels.
-    for (const text of ['well-known', 'and/or', 'a中']) expect(area('width="40"', text), text).toBeNull();
+  });
+
+  it('breaks a textArea as QUnicodeTools: after a hyphen or a slash, not inside a number or a grapheme (item L4z)', () => {
+    const lines = (width: number, text: string) => linesOf(area(`width="${width}"`, text)).map((l) => l[0]);
+    expect(lines(30, 'well-known')).toEqual(['well-', 'known']);
+    expect(lines(22, 'and/or')).toEqual(['and/', 'or']);
+    // No break in "x-1" or in "-12" after a space (LB25, LB20a), nor before % or after $ next to a number.
+    expect(lines(22, 'ab -12')).toEqual(['ab', '-12']);
+    expect(lines(17, '50% $40')).toEqual(['50%', '$40']);
+    // After | and } before a letter; not before }.
+    expect(lines(17, 'ab|cd')).toEqual(['ab|', 'cd']);
+    expect(lines(22, '{ab}cd')).toEqual(['{ab}', 'cd']);
+    // Broken anywhere only between graphemes: an e and its combining acute stay together.
+    expect(lines(12, 'e\u0301e\u0301e\u0301')).toEqual(['e\u0301', 'e\u0301', 'e\u0301']);
+    // A no-break space (kept by xml:space; QString::simplified makes it a space) joins: "aa bb" goes down whole.
+    expect(linesOf(area('width="30" xml:space="preserve"', 'x aa\u00a0bb')).map((l) => l[0])).toEqual(['x', 'aa\u00a0bb']);
+    // What Qt does otherwise stays pixels: a script it tailors (Thai), a soft hyphen, a character the font has not.
+    for (const text of ['a\u0e01', 'ab\u00adcd', 'a中']) expect(area('width="40"', text), text).toBeNull();
   });
 
   it('starts a paragraph at each tbreak, an empty one a line of a space; aligns each line in the width', () => {
@@ -307,6 +350,13 @@ describe('readSvgImage', () => {
     expect(out).toContain('<g opacity="0.5"><path transform="matrix(1 0 0 1 5 13)" d="M0.0938 0L4.9063 0L4.9063 -5L0.0938 -5L0.0938 0M5.0938 0');
     expect(out).toContain(' fill="#c00000" fill-opacity="1" fill-rule="nonzero" stroke="none"/></g><rect width="1" height="1"/><textArea font-family="Comic Sans MS"');
     expect(textAreasAsPaths(svgOf('<rect width="1" height="1"/>'), fakeFaces)).toBeNull();
+  });
+
+  it('gives the browser a <use> of a textArea as paths, in the style the <use> gives (item L4z)', () => {
+    const file = svgOf('<defs><textArea id="t" width="40" font-family="Edwin" font-size="10">ab</textArea></defs><use href="#t" x="5" y="5" fill="#c00000"/><use href="#r"/><rect id="r" width="1" height="1"/>');
+    const out = textAreasAsPaths(file, fakeFaces)!;
+    expect(out).toContain('</defs><path transform="matrix(1 0 0 1 5 13)" d="M0.0938 0L4.9063 0L4.9063 -5L0.0938 -5L0.0938 0M5.0938 0');
+    expect(out).toContain(' fill="#c00000" fill-opacity="1" fill-rule="nonzero" stroke="none"/><use href="#r"/>');
   });
 });
 

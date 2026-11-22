@@ -62,8 +62,10 @@ export async function deflate(bytes: Uint8Array): Promise<Uint8Array> {
 export async function svgImagesOf(page: DrawPage, known = new Map<string, SvgImage | null>(), faceOf?: SvgFaceOf): Promise<Map<string, SvgImage | null>> {
   for (const data of imagesOf(page)) {
     if (known.has(data) || !isSvg(imageBytes(data.slice(0, 16)))) continue;
-    const { readSvgImage } = await import('./svgImage.ts');
-    known.set(data, readSvgImage(new TextDecoder().decode(imageBytes(data)), faceOf));
+    const { readSvgImage, loadLineBreaks } = await import('./svgImage.ts');
+    const text = new TextDecoder().decode(imageBytes(data));
+    await loadLineBreaks(text);
+    known.set(data, readSvgImage(text, faceOf));
   }
   return known;
 }

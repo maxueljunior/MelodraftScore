@@ -58,6 +58,9 @@ export interface SvgOptions {
   /** The SVG images' shapes (item L4s, pdf.ts's svgImagesOf), written as paths; an SVG image not here, or null in it,
    *  is written as an <image> with its file. */
   svgImages?: Map<string, SvgImage | null>;
+  /** The file such an <image> gets in place of its own, by its base64 (exportPages.ts: its textAreas as paths, item
+   *  L4z). */
+  svgFiles?: Map<string, string>;
 }
 
 const UNIT = 1 / 1000;
@@ -176,9 +179,10 @@ export function svgElements(page: DrawPage, options: SvgOptions): string {
         continue;
       }
       const [w, h] = item.pmSize;
+      const file = options.svgFiles?.get(item.data) ?? item.data;
       out.push(
         `<image${cls}${transform} x="${n(item.point[0] * UNIT + dx)}" y="${n(item.point[1] * UNIT + dy)}" width="${n(w)}" height="${n(h)}"` +
-          ` preserveAspectRatio="none" xlink:href="data:${imageType(imageBytes(item.data.slice(0, 16)))};base64,${item.data}"/>`,
+          ` preserveAspectRatio="none" xlink:href="data:${imageType(imageBytes(file.slice(0, 16)))};base64,${file}"/>`,
       );
     }
   };

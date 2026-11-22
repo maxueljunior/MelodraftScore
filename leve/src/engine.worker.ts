@@ -895,7 +895,8 @@ async function withTextAreas(page: DrawPage): Promise<void> {
 async function textAreaImage(svg: string): Promise<string | null> {
   if (!engine || !manifest.fonts) return null;
   try {
-    const [hb, { textAreasAsPaths }, { faces }] = await Promise.all([loadHarfBuzz(), import('./svgImage'), import('./hb')]);
+    const [hb, { textAreasAsPaths, loadLineBreaks }, { faces }] = await Promise.all([loadHarfBuzz(), import('./svgImage'), import('./hb')]);
+    await loadLineBreaks(svg);
     const fonts = faces(engineFaceFile, engineFontBytes, hb);
     try {
       return textAreasAsPaths(svg, fonts.faceOf);

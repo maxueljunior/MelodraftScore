@@ -3,11 +3,11 @@
 // outlines and cuts the fonts. The Node tools in tools/leve/ call it the same way.
 //
 // Also imported by the Node tools (Node strips the types): only erasable TypeScript here.
-import type { DrawFont, DrawPage, FaceFile } from './draw.ts';
+import { imageBytes, imagesOf, type DrawFont, type DrawPage, type FaceFile } from './draw.ts';
 import { faces as openFaces, type HarfBuzz } from './hb.ts';
 import { svgImagesOf, writePdf, type ExportFace } from './pdf.ts';
 import { writeSvg } from './svg.ts';
-import type { SvgImage } from './svgImage.ts';
+import type { SvgFaceOf, SvgImage } from './svgImage.ts';
 
 /** What the engine gives: its pages, the font file it measured each style with, and the files' bytes. */
 export interface PageSource {
@@ -61,13 +61,16 @@ export async function exportPages(format: 'pdf' | 'svg', source: PageSource, hb:
     const encoder = new TextEncoder();
     // The SVG images' shapes (item L4s), read once for all the pages.
     const svgImages = new Map<string, SvgImage | null>();
+    const svgFiles = new Map<string, string>();
     for (let i = 0; i < source.pageCount; i += 1) {
       const scoreName = options.scoreName ?? options.name;
       const title = source.pageCount > 1 ? `${scoreName} (${i + 1})` : scoreName;
       const page = source.svgPage ? source.svgPage(i) : source.page(i);
       await svgImagesOf(page, svgImages, fonts.faceOf);
+      await svgFilesOf(page, svgImages, fonts.faceOf, svgFiles);
       const svg = writeSvg(page, {
         svgImages,
+        svgFiles,
         text: 'paths',
         faceOf: fonts.faceOf,
         title,
@@ -80,5 +83,25 @@ export async function exportPages(format: 'pdf' | 'svg', source: PageSource, hb:
     return files;
   } finally {
     fonts.close();
+  }
+}
+
+/** The file of each SVG image of the page that svgImage.ts does not read as paths, which the SVG writes as an <image>,
+ *  with its textAreas as paths (item L4z): a browser draws no textArea. By the image's base64, into `known`. */
+async function svgFilesOf(page: DrawPage, svgImages: Map<string, SvgImage | null>, faceOf: SvgFaceOf, known: Map<string, string>): Promise<void> {
+  for (const data of imagesOf(page)) {
+    if (known.has(data) || svgImages.get(data) !== null) continue;
+    const text = new TextDecoder().decode(imageBytes(data));
+    const { loadLineBreaks, textAreasAsPaths } = await import('./svgImage.ts');
+    await loadLineBreaks(text);
+    const out = textAreasAsPaths(text, faceOf);
+    if (out === null) {
+      known.set(data, data);
+      continue;
+    }
+    const bytes = new TextEncoder().encode(out);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    known.set(data, btoa(binary));
   }
 }
