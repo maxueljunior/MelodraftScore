@@ -5,7 +5,9 @@
  *
  * tools/leve/split-engine.mjs moves the code of each importer, exporter and of playback out of leve_engine.wasm
  * into a file of its own, leve_engine.<part>.wasm, with binaryen's wasm-split: the same linked program, with one
- * memory and the same static data, only its functions in more than one file. The engine reaches a part's functions
+ * memory and the same static data, only its functions in more than one file. The static data that only a part's code
+ * reaches is in the part's file (item L4h), as active data segments at the addresses the linker gave it: instantiating
+ * the part writes it into the engine's memory, before any of its functions can run. The engine reaches a part's functions
  * through a function table of the part's own, which the engine exports as "<part>.table" (wasm-split's: the engine's
  * own function table keeps, at a moved function's place, a function of the engine that calls on through it). Until
  * the part is loaded, that table holds placeholders, imported from "leve-part:<part>" and named by their index in

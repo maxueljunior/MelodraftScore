@@ -4803,3 +4803,23 @@ Work files in `.cache/leve/l4w6` (`svg/a.svg`–`e.svg`, `mkfx.mjs`, `screen.mjs
 Pixels over 40 of 255 off an edge. In (5) the `textArea` alone, with no filter, gives 32 at 120 dpi and 105 at 240 (the browser's glyph antialiasing, items L4y, L4z, L2h); the floods give 0. At 240 dpi, the 7 of (2) are at the bottom tip of the turned blur (the desktop has green, 180 of 255, where the page has none), the 2 of (3) on the top of the two circles, the 1 of (1) on an edge. The canvas at 100% against the PNG at 96 dpi: 0 differ. Unchanged: `svg-filters` 0 in each image at 120 and 240 dpi; `svg-effects` 4, 0, 0, 0, 3; L4z `td` 8, 28; `te` 58, 7, 25. PDF and SVG exports unchanged (the L4w path was not touched).
 
 **Sizes [run]** (Brotli). Engine unchanged. The page (`index`) 29.72 → 29.77 KB; the worker 9.00 → 8.99 KB; the reader 18.23 → 18.92 KB; `svgFilter.ts` 3.43 → 4.28 KB, fetched only for an image with a filter. `triumph`: 3.06 MB, 146 MB after opening, 132 MB after garbage collection (within the usual spread). `svg-filters.mscz`: 2.52 MB, 139 and 127 MB. `svg-filters-rest.mscz`: 2.87 MB (with FreeSans and HarfBuzz for its `textArea`), 166 and 149 MB.
+
+### The parts' static data in the parts (2026-11-22, item L4h)
+
+wasm-split moves functions only; the data stays at the linker's addresses in the one memory. `split-engine.mjs` (step 6, `moveData`) now reads the linker map (`-Wl,-Map=leve_engine.map`), cuts the linker's merged strings at each NUL, decodes every function of the engine and of each part for the addresses it names (`i32.const`, load and store offsets, globals), and every aligned word of the data that points at a piece; a piece only one part's code names (and no engine code, no other part, no data kept in the engine) goes into that part's file as active data segments, written into the engine's memory when the part is instantiated. Margins: an engine address within 16 bytes of a non-string piece keeps it; a data word keeps the piece ending at it too. The linked engine is unchanged (the relink with the map gave the same `.wasm`, byte for byte).
+
+| | before | L4h |
+|---|---|---|
+| engine data, Brotli (whole image 1.51 MB) | 327 KB | — |
+| data only the parts' objects hold, Brotli | 40 KB | — |
+| data only one part's code names (no margins), Brotli saved | 51 KB | — |
+| engine `.wasm`, Brotli q11 | 2,019,329 B | 1,974,374 B (−45.0 KB) |
+| engine `.wasm` | 10,723,949 B | 10,402,621 B |
+| playback / musicxml / mnx / mei / midi part, Brotli | 186 / 176 / 167 / 98 / 138 KB | 206 / 188 / 178 / 108 / 143 KB |
+| guitarpro / ove / capella / bww part, Brotli | 101 / 44 / 38 / 19 KB | 105 / 48 / 41 / 21 KB |
+| `triumph` downloaded | 3.06 MB | 3.02 MB |
+| `triumph` after opening / after GC | 146 / 132 MB | 142–145 / 128–131 MB |
+
+Startup code (static initializers, merged by wasm-opt into two large functions and `__wasm_call_ctors`): 61 KB, 7.8 KB with Brotli, mostly the engine's own; the parts' (MusicXML's global `std::regex`, the MNX validator's JSON schemas parsed with `_json`) need a source patch (item L4h2). The MNX schema (44 KB) stays: engine code names its address.
+
+Checks: `compare-engines.mjs` against `split-before-l4h`, 2449 files, 2449 the same (2802 pages), each kind loading only its part; the same with the engine's moved bytes filled with 0xa5: 2449 the same. Every split now runs the first screen (1149 scores) with the poisoned engine and compares each score's draw commands in a sorted order (lyrics lines change order between engines, L6h), plus each part's work on the poisoned engine. `check-playback.mjs` and `check-export.mjs` as before; `npm test` 912 (1 skipped), `test:leve` 64 of 64.

@@ -304,6 +304,9 @@ set(LEVE_LINK_FLAGS
     # functions' mangled names in leve_engine.js.symbols, and leveparts.js loads the parts.
     "--emit-symbol-map"
     "-Wl,--no-demangle"
+    # And the static data that only a part's code reaches goes into the part (item L4h): split-engine.mjs finds each
+    # piece of the data (each input section, with its address and size) in the linker's map.
+    "-Wl,-Map=leve_engine.map"
     "--pre-js ${CMAKE_CURRENT_SOURCE_DIR}/leveparts.js"
 )
 string(REPLACE ";" " " LEVE_LINK_FLAGS "${LEVE_LINK_FLAGS}")
