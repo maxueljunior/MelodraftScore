@@ -4771,3 +4771,19 @@ Work files in `.cache/leve/l4w4` (`screen.mjs` of L4w2; `video.mjs`: the MP4 exp
 Pixels over 40 of 255 off an edge, per image, PNG at 120 dpi against the desktop's; in image 3, pixels over 40 at all went from 86 to 2. The canvas at 100% against the PNG at 96 dpi: 0 differ. MP4 export of `svg-effects`: the filtered file is made for the frame's position (2 filters), and a frame shows the blur and shadow in place; not compared with a desktop video. PDF and SVG exports are unchanged (their layers take L4w's path).
 
 **Sizes [run]** (Brotli). Engine unchanged. The page (`index`) 29.58 → 29.75 KB; the worker 8.96 → 9.01 KB; the reader 17.14 → 17.61 KB; `svgFilter.ts` 2.06 KB, fetched only for an image with such a filter. `triumph`: 3.06 MB, 144 MB after opening, 129 MB after garbage collection. `svg-effects.mscz`: 2.52 MB, 128 and 118 MB.
+
+### The other filter primitives of SVG images drawn in pixels as Qt (2026-11-22, item L4w5)
+
+Work files in `.cache/leve/l4w5` (`svg/a.svg`–`e.svg`; `mkfx.mjs` puts them in a copy of `svg-effects.mscz`, each named by its MD4 as MuseScore's `ImageStore` looks it up, giving `tests/fixtures/canvas/svg-filters.mscz`; `screen.mjs` exports the light app's PNG at a dpi and counts per image band). The worker now reads `feColorMatrix`, `feComposite`, `feFlood` and `feBlend`, each primitive's `x`/`y`/`width`/`height` and `primitiveUnits`, as `QSvgHandler` does, and the page (`svgFilter.ts`) runs them as `qsvgfilter.cpp` of Qt 6.10.
+
+| `svg-filters`, image | browser's filters | L4w5, 120 dpi | browser's, 240 dpi | L4w5, 240 dpi |
+|---|---|---|---|---|
+| (1) colour matrices (matrix, saturate, hueRotate, luminanceToAlpha) | 1457 | 0 | 5726 | 0 |
+| (2) feComposite, the 7 operators | 460 | 0 | 2220 | 0 |
+| (3) feFlood + feBlend, 5 modes; a flood with no colour | 3448 | 0 | 13247 | 0 |
+| (4) subregions, objectBoundingBox | 166 | 0 | 635 | 0 |
+| (5) chained (coloured shadow, emboss, grey atop) | 2 | 0 | 0 | 0 |
+
+Pixels over 40 of 255 off an edge, against `MuseScore4.exe -r 120 -o` and `-r 240 -o`; at 240 dpi no pixel is more than 37 off off an edge. The canvas at 100% against the PNG at 96 dpi: 0 differ. Unchanged: `svg-effects` 4, 0, 0, 0, 3; L4z `td` 8, 28; `te` 58, 7, 25. PDF and SVG exports unchanged.
+
+**Sizes [run]** (Brotli). Engine unchanged. The page (`index`) 29.72 KB; the worker 9.00 KB; the reader 17.61 → 18.23 KB; `svgFilter.ts` 2.06 → 3.43 KB, fetched only for an image with a filter. `triumph`: 3.06 MB, 145 MB after opening, 131 MB after garbage collection (within the usual spread). `svg-effects.mscz`: 2.52 MB, 128 and 118 MB. `svg-filters.mscz`: 2.52 MB, 141 and 126 MB.

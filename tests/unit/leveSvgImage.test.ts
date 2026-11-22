@@ -9,7 +9,7 @@ import { charAttributes } from '../../leve/src/qtLineBreak';
 import { writeSvg } from '../../leve/src/svg';
 import { drawnAsQt, loadLineBreaks, readSvgImage, textAreasAsPaths } from '../../leve/src/svgImage';
 import { layerRect, tiledAt, type PatternTileAt } from '../../leve/src/svgLayer';
-import { qtFilter, type FilterAt, type Pixels } from '../../leve/src/svgFilter';
+import { colorMatrixOf, qtFilter, type FilterAt, type Pixels } from '../../leve/src/svgFilter';
 
 beforeAll(() => loadLineBreaks('<textArea/>'));
 
@@ -403,8 +403,8 @@ describe('readSvgImage', () => {
     expect(out).not.toContain('id="f"');
     expect(out).toContain('<filter id="b"><feGaussianBlur stdDeviation="2"/></filter></defs>');
     expect(out).toMatch(/<rect width="5" height="5" filter="url\(#f\)"\/><!--qt-\d+--><rect width="5" height="5" filter="url\(#b\)"\/><!--\/qt-\d+-->/);
-    // Nothing to change: null (a flood is the browser's).
-    expect(drawnAsQt(svgOf('<rect width="1" height="1" filter="url(#b)"/><filter id="b"><feFlood/></filter>'), undefined, [1, 1])).toBeNull();
+    // Nothing to change: null (a flood of currentColor is the browser's).
+    expect(drawnAsQt(svgOf('<rect width="1" height="1" filter="url(#b)"/><filter id="b"><feFlood flood-color="currentColor"/></filter>'), undefined, [1, 1])).toBeNull();
   });
 
   it('marks a filter of offsets, blurs and merges for the page to draw as Qt (item L4w4)', () => {
@@ -417,11 +417,12 @@ describe('readSvgImage', () => {
     );
     const filters: FilterAt[] = [];
     const out = drawnAsQt(file, undefined, [200, 200], [], filters)!;
-    // The offset with its own subregion stays the browser's.
-    expect(filters).toHaveLength(1);
+    // The offset with its own subregion is Qt's too (item L4w5).
+    expect(filters).toHaveLength(2);
+    expect(filters[1].primitives).toEqual([{ type: 'offset', in: '', result: '', dx: 1, dy: 0, sub: { v: [2, 0, 1, 1], u: [1, 0, 0, 0] } }]);
     const [f] = filters;
     expect(out).toContain(`<g opacity="0.5"><!--${f.id}--><g filter="url(#s)"`);
-    expect(out).toContain(`</g><!--/${f.id}--></g><rect width="5" height="5" filter="url(#t)"/>`);
+    expect(out).toContain(`</g><!--/${f.id}--></g><!--${filters[1].id}--><rect width="5" height="5" filter="url(#t)"/>`);
     expect(f.primitives).toEqual([
       { type: 'offset', in: 'SourceAlpha', result: 'o', dx: 3, dy: 3 },
       { type: 'blur', in: 'o', result: 'b', sx: 1.5, sy: 1.5 },
@@ -481,6 +482,89 @@ describe('qtFilter (QSvgFilterContainer::applyFilter, item L4w4)', () => {
     expect(at(alpha, 2, 2)).toEqual([0, 0, 0, 200]);
     // A missing input: nothing.
     expect(qtFilter(filled(0, 0, 6, 4, [0, 0, 0, 0]), { ...f, primitives: [{ type: 'blur', in: 'x', result: '', sx: 1, sy: 1 }] }, [1, 0, 0, 1, 0, 0])).toBeNull();
+  });
+
+  // Item L4w5.
+  const id: [number, number, number, number, number, number] = [1, 0, 0, 1, 0, 0];
+  const box: [number, number, number, number] = [0, 0, 4, 4];
+  const io = { in: '', result: '' };
+
+  it('reads feColorMatrix, feComposite, feFlood and feBlend as QSvgHandler does', () => {
+    const file = svgOf(
+      '<defs><filter id="f" primitiveUnits="objectBoundingBox"><feColorMatrix type="hueRotate"/><feColorMatrix values="1,0 0 0 0 x 0"/>' +
+        '<feComposite operator="arithmetic" k1="0.5" k3="y" in2="SourceAlpha"/><feComposite operator="inside"/><feFlood/><feFlood flood-color="red" flood-opacity="0.5" x="10%" y="2"/>' +
+        '<feFlood flood-color="nope" flood-opacity="0.25"/><feBlend mode="screen" in2="a"/><feBlend mode="hue"/></filter></defs><rect width="10" height="10" filter="url(#f)"/>',
+    );
+    const filters: FilterAt[] = [];
+    drawnAsQt(file, undefined, [100, 100], [], filters);
+    expect(filters).toHaveLength(1);
+    expect(filters[0].boxUnits).toBe(true);
+    expect(filters[0].bounds).toEqual([0, 0, 10, 10]);
+    expect(filters[0].primitives).toEqual([
+      { type: 'matrix', ...io, kind: 'hueRotate', values: null },
+      // "x" is not a number: left out, the rest moved up.
+      { type: 'matrix', ...io, kind: 'matrix', values: [1, 0, 0, 0, 0, 0] },
+      { type: 'composite', ...io, in2: 'SourceAlpha', op: 'arithmetic', k: [0.5, 0, 0, 0] },
+      { type: 'composite', ...io, in2: '', op: 'in', k: [0, 0, 0, 0] },
+      // No colour and no opacity: black with an alpha of 0 (QSvgUtils::toDouble of nothing is 0, and fine).
+      { type: 'flood', ...io, color: [0, 0, 0, 0] },
+      // A percentage marks x a fraction, as Qt.
+      { type: 'flood', ...io, color: [255, 0, 0, 128], sub: { v: [0.1, 2, 1, 1], u: [2, 1, 0, 0] } },
+      { type: 'flood', ...io, color: [0, 0, 0, 64] },
+      { type: 'blend', ...io, in2: 'a', mode: 'screen' },
+      { type: 'blend', ...io, in2: '', mode: 'normal' },
+    ]);
+  });
+
+  it('runs feColorMatrix on the unpremultiplied colours, cut to ints, and makes the types as Qt', () => {
+    const half = filled(0, 0, 4, 4, [100, 50, 0, 128]);
+    // Unpremultiplied (199, 100, 0, 128); the matrix swaps red and green and halves the alpha.
+    const values = [0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0.5, 0];
+    const out = qtFilter(half, { region: box, primitives: [{ type: 'matrix', ...io, kind: 'matrix', values }] }, id)!;
+    expect(at(out, 1, 1)).toEqual([25, 50, 0, 64]);
+    // luminanceToAlpha: the colours 0; the alpha from the unpremultiplied colours.
+    const lum = qtFilter(filled(0, 0, 4, 4, [255, 255, 255, 255]), { region: box, primitives: [{ type: 'matrix', ...io, kind: 'luminanceToAlpha', values: null }] }, id)!;
+    expect(at(lum, 1, 1)).toEqual([0, 0, 0, 255]);
+    // hueRotate without values turns by 1 degree (the identity's data[0]); its sums in floats.
+    expect(colorMatrixOf('hueRotate', [0])[0]).toBe(Math.fround(Math.fround(Math.fround(0.213) + Math.fround(0.787)) + 0));
+    expect(colorMatrixOf('saturate', null)[0]).toBe(Math.fround(0.213) + Math.fround(0.787));
+  });
+
+  it('composites as QPainter does, arithmetic per channel, and blends on 0 to 255', () => {
+    const red = filled(0, 0, 4, 4, [255, 0, 0, 255]);
+    const buffers = (op: 'over' | 'in' | 'out' | 'atop' | 'xor' | 'lighter' | 'arithmetic', k: [number, number, number, number] = [0, 0, 0, 0]) =>
+      at(qtFilter(red, { region: box, primitives: [{ type: 'flood', in: '', result: 'b', color: [0, 0, 255, 128] }, { type: 'composite', in: 'SourceGraphic', result: '', in2: 'b', op, k }] }, id)!, 1, 1);
+    expect(buffers('over')).toEqual([255, 0, 0, 255]);
+    expect(buffers('in')).toEqual([128, 0, 0, 128]);
+    expect(buffers('out')).toEqual([127, 0, 0, 127]);
+    expect(buffers('atop')).toEqual([128, 0, 0, 128]);
+    expect(buffers('xor')).toEqual([127, 0, 0, 127]);
+    expect(buffers('lighter')).toEqual([255, 0, 128, 255]);
+    // k2 = 0.5 of the first and k4 = 0.1: 127.5 + 25.5 = 153 for red, the rest 25 (cut), the alpha 153.
+    expect(buffers('arithmetic', [0, 0.5, 0, 0.1])).toEqual([153, 25, 25, 153]);
+    const blend = (mode: 'normal' | 'multiply' | 'screen' | 'darken' | 'lighten', color: [number, number, number, number]) =>
+      at(qtFilter(red, { region: box, primitives: [{ type: 'flood', in: '', result: 'b', color }, { type: 'blend', in: 'SourceGraphic', result: '', in2: 'b', mode }] }, id)!, 1, 1);
+    expect(blend('normal', [0, 0, 255, 128])).toEqual([255, 0, 0, 255]);
+    expect(blend('multiply', [0, 0, 255, 128])).toEqual([127, 0, 0, 255]);
+    // Screen on 0 to 255: red 128 + 255 − 128 · 255 is below 0 (in 0 to 1 it would be 1).
+    expect(blend('screen', [255, 0, 255, 128])).toEqual([0, 0, 128, 255]);
+    expect(blend('lighten', [0, 0, 255, 128])).toEqual([255, 0, 128, 255]);
+  });
+
+  it('clips each primitive to its own subregion, and reads objectBoundingBox units', () => {
+    const f = { region: [-1, -1, 9, 9] as [number, number, number, number], bounds: [0, 0, 8, 8] as [number, number, number, number] };
+    const source = filled(-1, -1, 10, 10, [0, 0, 0, 0]);
+    const flood = qtFilter(source, { ...f, primitives: [{ type: 'flood', ...io, color: [0, 255, 0, 255], sub: { v: [2, 3, 4, 2], u: [1, 1, 1, 1] } }] }, id)!;
+    expect([flood.x, flood.y, flood.w, flood.h]).toEqual([2, 3, 4, 2]);
+    // A fraction of the element's bounds, and the rest of the filter's region.
+    const part = qtFilter(source, { ...f, primitives: [{ type: 'flood', ...io, color: [0, 255, 0, 255], sub: { v: [0.5, 0, 1, 1], u: [2, 0, 0, 0] } }] }, id)!;
+    expect([part.x, part.y, part.w, part.h]).toEqual([4, -1, 5, 10]);
+    // primitiveUnits="objectBoundingBox": the offset in eighths of the element (0.3 · 8 = 2.4, cut to 2).
+    source.data.set([255, 0, 0, 255], (2 * 10 + 2) * 4);
+    const moved = qtFilter(source, { ...f, boxUnits: true, primitives: [{ type: 'offset', ...io, dx: 0.3, dy: 0 }] }, id)!;
+    expect(at(moved, 3, 1)).toEqual([255, 0, 0, 255]);
+    // Outside the filter's region: nothing.
+    expect(qtFilter(source, { ...f, primitives: [{ type: 'flood', ...io, color: [0, 0, 0, 255], sub: { v: [20, 0, 2, 2], u: [1, 1, 1, 1] } }] }, id)).toBeNull();
   });
 });
 

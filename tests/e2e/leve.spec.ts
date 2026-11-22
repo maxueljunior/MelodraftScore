@@ -1818,6 +1818,85 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L4w5: feColorMatrix, feComposite, feFlood and feBlend, a primitive's own subregion and
+  // primitiveUnits="objectBoundingBox" drawn in the drawing's pixels as Qt: the PNG at 120 dpi as the desktop's
+  // (svg-filters-desktop.png, MuseScore4.exe -r 120 -o), and the screen as the PNG at its dpi.
+  test('SVG images with the other filter primitives: drawn as the desktop', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/canvas/svg-filters.mscz');
+    const canvas = page.getByRole('img', { name: 'Página 1 de 1' });
+    await expect(canvas).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    const go = dialog.getByRole('button', { name: 'Exportar…' });
+    const exportPng = async (dpi: number) => {
+      await button.click();
+      await dialog.getByLabel('Formato:').selectOption('png');
+      await dialog.getByLabel('Resolução:').fill(String(dpi));
+      await dialog.getByLabel('Resolução:').press('Tab');
+      return (await downloaded(page, () => go.click())).bytes.toString('base64');
+    };
+    // Per image, the pixels more than 40 of 255 off with none of the 3 × 3 around within 40 (with the browser's
+    // filters: 1457, 460, 3448, 166 and 2; now 0 in each).
+    const off = await page.evaluate(
+      async ([a, b]) => {
+        const pixels = async (base64: string) => {
+          const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+          const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, image.width, image.height);
+          ctx.drawImage(image, 0, 0);
+          return { w: image.width, data: ctx.getImageData(0, 0, image.width, image.height).data };
+        };
+        const A = await pixels(a);
+        const B = await pixels(b);
+        if (A.w !== B.w) return null;
+        const diff = (i: number, j: number) => Math.max(...[0, 1, 2].map((k) => Math.abs(A.data[i + k] - B.data[j + k])));
+        return [0, 1, 2, 3, 4].map((k) => {
+          const x = (708.66 + k * 1488.19) / 10;
+          let n = 0;
+          for (let py = 207; py <= 283; py += 1)
+            for (let px = Math.floor(x) - 4; px <= Math.ceil(x + 132.3) + 4; px += 1) {
+              const i = (py * A.w + px) * 4;
+              if (diff(i, i) <= 40) continue;
+              let near = 255;
+              for (let v = py - 1; v <= py + 1; v += 1) for (let u = px - 1; u <= px + 1; u += 1) near = Math.min(near, diff(i, (v * A.w + u) * 4));
+              if (near > 40) n += 1;
+            }
+          return n;
+        });
+      },
+      [readFileSync('tests/fixtures/canvas/svg-filters-desktop.png').toString('base64'), await exportPng(120)],
+    );
+    expect(off).not.toBeNull();
+    off!.forEach((n, i) => expect(n, `image ${i + 1}`).toBeLessThanOrEqual(5));
+
+    const dpi = Math.round(Number(await canvas.getAttribute('data-drawn')) * 360);
+    const atScreen = await exportPng(dpi);
+    const differing = () =>
+      canvas.evaluate(async (c: HTMLCanvasElement, base64) => {
+        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+        if (image.width !== c.width || image.height !== c.height) return -1;
+        const ctx = new OffscreenCanvas(c.width, c.height).getContext('2d')!;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(image, 0, 0);
+        const a = ctx.getImageData(0, 0, c.width, c.height).data;
+        const b = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+        let n = 0;
+        for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n += 1;
+        return n;
+      }, atScreen);
+    await expect.poll(differing, { timeout: 10_000 }).toBe(0);
+    await context.close();
+  });
+
   // Item L6c: the audio formats, written by the audio engine (offline, with the score's mixer), which comes only now.
   test('File > Export of audio: WAV and MP3 with their settings, the sound got ready for it, the mixer in the file', async ({ browser }) => {
     test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');

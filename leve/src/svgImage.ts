@@ -26,7 +26,7 @@
 import { multiply, shownGlyphs, type DrawFont, type Matrix } from './draw.ts';
 import type { ExportFace } from './pdf.ts';
 import { patternHead, patternTile, type PatternTileAt } from './svgLayer.ts';
-import type { FilterAt, FilterPrimitive } from './svgFilter.ts';
+import type { FilterAt, FilterPrimitive, SubRegion } from './svgFilter.ts';
 
 /** The font file of a text's family and style, open in HarfBuzz (exportPages.ts's faces). */
 export type SvgFaceOf = (font: DrawFont) => ExportFace | null;
@@ -120,6 +120,8 @@ export interface SvgLayer {
   /** Its bounds in that space (x0, y0, x1, y1): Qt's internalBounds, or the filter's region, or the bounds with the
    *  markers and strokes (decoratedInternalBounds) for a layer. */
   bounds: [number, number, number, number];
+  /** The element's own bounds (internalBounds), for a filter's primitives (item L4w5). */
+  item?: [number, number, number, number];
   /** How Qt makes the image's rectangle in pixels from them: a mask's QRectF::toAlignedRect, a filter's toRect, or a
    *  layer's tenth more on each side (as ints) and toAlignedRect. */
   kind: 'mask' | 'filter' | 'group';
@@ -197,8 +199,8 @@ export function textAreasAsPaths(text: string, faceOf: SvgFaceOf): string | null
  *  the CSS filter of a missing element), and each textArea as paths (textAreasAsPaths). `size` is the image's size
  *  in the engine's units (draw.ts's pmSize): a pattern's tile is made at the PDF's 1200 dpi, and each one goes in
  *  `tiles`, for the page to make it at the resolution it draws at (item L4w3, svgLayer.ts's tiledAt). An element
- *  with a filter of feOffset, feGaussianBlur and feMerge stays, between two comments, and goes in `filters`, for the
- *  page to draw it as Qt at its pixels (item L4w4, svgFilter.ts's filteredAt). The rest stays the browser's. Null
+ *  with a filter Qt applies stays, between two comments, and goes in `filters`, for the page to draw it as Qt at its
+ *  pixels (items L4w4 and L4w5, svgFilter.ts's filteredAt). The rest stays the browser's. Null
  *  when nothing changes. */
 export function drawnAsQt(text: string, faceOf: SvgFaceOf | undefined, size: [number, number], tiles?: PatternTileAt[], filters?: FilterAt[]): string | null {
   return forTheBrowser(text, faceOf, size, tiles, filters);
@@ -308,13 +310,13 @@ function filterIgnored(filter: XmlNode): boolean {
   return filter.children.some((c) => c.name.startsWith('fe') && !FILTER_PRIMITIVES.has(c.name));
 }
 
-/** An element with a filter the page draws as Qt (item L4w4, svgFilter.ts): one Qt draws through applyFilter (no
- *  mask), with a filter of feOffset, feGaussianBlur and feMerge over the filter's region, nothing in it the browser
- *  draws otherwise (drawnOtherwise, a textArea), and no <use> of it. Null for one that stays the browser's. */
+/** An element with a filter the page draws as Qt (items L4w4 and L4w5, svgFilter.ts): one Qt draws through
+ *  applyFilter (no mask), with a filter Qt applies, nothing in it the browser draws otherwise (drawnOtherwise, a
+ *  textArea), and no <use> of it. Null for one that stays the browser's. */
 function qtFilterOf(node: XmlNode, props: Map<string, string>, parent: Style, around: Matrix, drawing: Drawing, writer: BrowserWriter, text: string): FilterAt | null {
   if (!LAYERED.has(node.name) || urlId(props.get('mask'))) return null;
   const filter = drawing.ids.get(urlId(props.get('filter')) ?? '');
-  if (filter?.name !== 'filter' || filterIgnored(filter) || (filter.attrs.primitiveUnits ?? '').includes('objectBoundingBox')) return null;
+  if (filter?.name !== 'filter' || filterIgnored(filter)) return null;
   const primitives = primitivesOf(filter);
   if (!primitives || drawnOtherwise(node, props, drawing.ids, 1) || /<(?:[\w.-]+:)?textArea[\s/>]/.test(text.slice(...node.span!))) return null;
   if (node.attrs.id && text.includes(`#${node.attrs.id}`)) return null;
@@ -332,6 +334,8 @@ function qtFilterOf(node: XmlNode, props: Map<string, string>, parent: Style, ar
     id: `${writer.prefix}${(writer.count += 1)}`,
     svg: layerSvg(node, drawing, true),
     region: layer.bounds,
+    ...(layer.item ? { bounds: layer.item } : {}),
+    ...((filter.attrs.primitiveUnits ?? '').includes('objectBoundingBox') ? { boxUnits: true } : {}),
     m: multiply(toParent, shapes[0].matrix),
     parent: toParent,
     opacity: Math.min(1, layer.alpha / parent.opacity),
@@ -339,8 +343,42 @@ function qtFilterOf(node: XmlNode, props: Map<string, string>, parent: Style, ar
   };
 }
 
-/** A filter's primitives as QSvgHandler reads them (createFeOffsetNode, createFeGaussianBlurNode, createFeMergeNode),
- *  or null with another primitive or one with its own subregion (x, y, width or height). */
+/** QSvgUtils::toDouble(str, &ok): the number at its start, and whether it is the whole string (an empty one is 0
+ *  and whole). */
+function qtDouble(s: string): [number, boolean] {
+  const m = /^[+-]?\d*\.?\d*(?:[eE][+-]?\d*)?/.exec(s)![0];
+  const n = parseFloat(m);
+  const v = Number.isFinite(n) ? n : 0;
+  return [/[eE]/.test(m) && !(Math.abs(Math.fround(v)) >= 1.1754943508222875e-38 && Math.abs(Math.fround(v)) < Infinity) ? 0 : v, m.length === s.length];
+}
+
+/** QSvgHandler's parseFilterBounds of a primitive (x, y, width and height, from 0, 0, 1 and 1 with no unit): a length
+ *  in user space, a percentage a fraction (which marks x as one, as Qt), a point left without one. */
+function subRegionOf(a: Record<string, string>): SubRegion | undefined {
+  const v: SubRegion['v'] = [0, 0, 1, 1];
+  const u: SubRegion['u'] = [0, 0, 0, 0];
+  let any = false;
+  ['x', 'y', 'width', 'height'].forEach((name, i) => {
+    const s = (a[name] ?? '').trim();
+    if (!s) return;
+    any = true;
+    const l = qtLength(s);
+    v[i] = l[0];
+    if (l[1] !== 'pt') {
+      v[i] = qtPixels(l);
+      u[i] = 1;
+    }
+    if (l[1] === '%') {
+      v[i] /= 100;
+      u[0] = 2;
+    }
+  });
+  return any ? { v, u } : undefined;
+}
+
+/** A filter's primitives as QSvgHandler reads them (createFeOffsetNode, createFeGaussianBlurNode, createFeMergeNode,
+ *  createFeColorMatrixNode, createFeCompositeNode, createFeFloodNode and createFeBlendNode), or null for a flood of
+ *  currentColor (the handler's colour at that point; the browser's). */
 function primitivesOf(filter: XmlNode): FilterPrimitive[] | null {
   const number = (s: string) => {
     const m = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(s);
@@ -350,8 +388,8 @@ function primitivesOf(filter: XmlNode): FilterPrimitive[] | null {
   for (const c of filter.children) {
     if (!c.name.startsWith('fe')) continue;
     const a = c.attrs;
-    if (['x', 'y', 'width', 'height'].some((k) => a[k])) return null;
-    const io = { in: a.in ?? '', result: a.result ?? '' };
+    const sub = subRegionOf(a);
+    const io = { in: a.in ?? '', result: a.result ?? '', ...(sub ? { sub } : {}) };
     if (c.name === 'feOffset') out.push({ type: 'offset', ...io, dx: a.dx ? symbolLength(a.dx) : 0, dy: a.dy ? symbolLength(a.dy) : 0 });
     else if (c.name === 'feGaussianBlur') {
       const s = a.stdDeviation ?? '';
@@ -360,9 +398,63 @@ function primitivesOf(filter: XmlNode): FilterPrimitive[] | null {
       const sy = s.includes(' ') ? Math.max(0, number(parts[parts.length - 1])) : sx;
       out.push({ type: 'blur', ...io, sx, sy });
     } else if (c.name === 'feMerge') out.push({ type: 'merge', ...io, inputs: c.children.filter((n) => n.name === 'feMergeNode').map((n) => n.attrs.in ?? '') });
-    else return null;
+    else if (c.name === 'feColorMatrix') {
+      const t = a.type ?? '';
+      const kind = t.startsWith('saturate') ? 'saturate' : t.startsWith('hueRotate') ? 'hueRotate' : t.startsWith('luminanceToAlpha') ? 'luminanceToAlpha' : 'matrix';
+      const values = a.values
+        ? a.values
+            .split(/[,\s]+/)
+            .filter(Boolean)
+            .slice(0, 20)
+            .map(qtDouble)
+            .filter(([, ok]) => ok)
+            .map(([n]) => n)
+        : null;
+      out.push({ type: 'matrix', ...io, kind, values });
+    } else if (c.name === 'feComposite') {
+      const o = a.operator ?? '';
+      const op = (['in', 'out', 'atop', 'xor', 'lighter', 'arithmetic'] as const).find((name) => o.startsWith(name)) ?? 'over';
+      const k = (['k1', 'k2', 'k3', 'k4'] as const).map((name) => {
+        const [n, ok] = qtDouble(a[name] ?? '');
+        return op === 'arithmetic' && ok ? n : 0;
+      }) as [number, number, number, number];
+      out.push({ type: 'composite', ...io, in2: a.in2 ?? '', op, k });
+    } else if (c.name === 'feFlood') {
+      const color = floodColor(a['flood-color'], a['flood-opacity']);
+      if (!color) return null;
+      out.push({ type: 'flood', ...io, color });
+    } else if (c.name === 'feBlend') {
+      const m = a.mode ?? '';
+      const mode = (['multiply', 'screen', 'darken', 'lighten'] as const).find((name) => m.startsWith(name)) ?? 'normal';
+      out.push({ type: 'blend', ...io, in2: a.in2 ?? '', mode });
+    }
   }
   return out;
+}
+
+/** createFeFloodNode's colour as QColor::rgba() gives it: constructColor (resolveColor, then setAlphaF of the
+ *  opacity, 1 where it is not a number), or black with the opacity as a number (0 for none: a flood with neither is
+ *  transparent, as Qt). Null for currentColor. */
+function floodColor(color: string | undefined, opacity: string | undefined): [number, number, number, number] | null {
+  const alphaOf = (op: number) => {
+    // QColor::setAlphaF (a float, to 16 bits with qRound) and alpha() (qt_div_257).
+    const a16 = Math.trunc(Math.fround(Math.fround(Math.fround(op) * 65535) + 0.5));
+    return (a16 - (a16 >> 8) + 0x80) >> 8;
+  };
+  const clamp = (n: number) => Math.min(1, Math.max(0, n));
+  const v = (color ?? '').trim();
+  const c = v && !/^rgba/i.test(v) && v !== 'inherit' ? colorOf(v, null) : null;
+  if (c === 'currentColor') return null;
+  if (c) {
+    let a = Math.round(c.a * 255);
+    if (opacity) {
+      const [n, ok] = qtDouble(opacity);
+      a = alphaOf(ok ? clamp(n) : 1);
+    }
+    return [c.r, c.g, c.b, a];
+  }
+  const [n, ok] = qtDouble(opacity ?? '');
+  return [0, 0, 0, ok ? alphaOf(clamp(n)) : 255];
 }
 
 /** What browserShapes needs across the file: the ids written so far, their prefix (none of the file's starts with it),
@@ -1513,9 +1605,9 @@ function layerOf(node: XmlNode, props: Map<string, string>, style: Style, matrix
   } finally {
     drawing.chain.pop();
   }
-  let bounds = boundsOf(sub.shapes, matrix);
-  if (kind === 'filter' && bounds[2] >= bounds[0]) bounds = filterRegion(filter!, bounds, drawing);
-  return { elements: [], matrix, evenOdd: false, layer: { svg, bounds, kind, alpha: style.opacity, fallback: kind === 'group' ? sub.shapes : [] } };
+  const item = boundsOf(sub.shapes, matrix);
+  const bounds = kind === 'filter' && item[2] >= item[0] ? filterRegion(filter!, item, drawing) : item;
+  return { elements: [], matrix, evenOdd: false, layer: { svg, bounds, item, kind, alpha: style.opacity, fallback: kind === 'group' ? sub.shapes : [] } };
 }
 
 /** Whether QSvgHandler makes a mask node of it: its rectangle not empty (createMaskNode). */

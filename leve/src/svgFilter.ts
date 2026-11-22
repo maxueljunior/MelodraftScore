@@ -4,16 +4,34 @@
 // the result at its whole pixels: feOffset moves by whole pixels (the offset cut to whole units, then each end
 // rounded), feGaussianBlur is three box blurs of d pixels on the pixels moved by whole pixels, and each result is
 // cleared outside the region. The browser blurs with a Gaussian and draws the filtered element resampled, so the
-// page does it here: the engine worker (svgImage.ts's drawnAsQt) marks each element with a filter of feOffset,
-// feGaussianBlur and feMerge and describes it (FilterAt); loadImages (draw.ts) has the browser draw the element alone
-// at the drawing's pixels, runs Qt's primitives on them, and puts the result in the file as an image on whole pixels.
-// Downloaded only for an SVG image with such a filter.
+// page does it here: the engine worker (svgImage.ts's drawnAsQt) marks each element with a filter Qt applies and
+// describes it (FilterAt); loadImages (draw.ts) has the browser draw the element alone at the drawing's pixels, runs
+// Qt's primitives on them, and puts the result in the file as an image on whole pixels. Item L4w5 added the other
+// primitives Qt has (feColorMatrix, feComposite, feFlood and feBlend, with their quirks: feBlend's multiply and screen
+// on 0 to 255, a hueRotate in floats, a flood with no colour transparent), a primitive's own subregion and
+// primitiveUnits="objectBoundingBox". Downloaded only for an SVG image with such a filter.
 import { multiply, type Matrix } from './draw.ts';
 
-export type FilterPrimitive =
-  | { type: 'offset'; in: string; result: string; dx: number; dy: number }
-  | { type: 'blur'; in: string; result: string; sx: number; sy: number }
-  | { type: 'merge'; in: string; result: string; inputs: string[] };
+type Rect = [number, number, number, number];
+
+/** A primitive's subregion as QSvgHandler's parseFilterBounds reads it: x, y, width and height, and how each is
+ *  resolved (0: the filter region's, its unit unknown; 1: in user space; 2: a fraction of the element's bounds). */
+export interface SubRegion {
+  v: Rect;
+  u: [number, number, number, number];
+}
+
+export type FilterPrimitive = { in: string; result: string; sub?: SubRegion } & (
+  | { type: 'offset'; dx: number; dy: number }
+  | { type: 'blur'; sx: number; sy: number }
+  | { type: 'merge'; inputs: string[] }
+  /** values: the numbers read (up to 20), or null without any (the identity, and data[0] = 1). */
+  | { type: 'matrix'; kind: 'matrix' | 'saturate' | 'hueRotate' | 'luminanceToAlpha'; values: number[] | null }
+  | { type: 'composite'; in2: string; op: 'over' | 'in' | 'out' | 'atop' | 'xor' | 'lighter' | 'arithmetic'; k: Rect }
+  /** The colour as QColor::rgba() gives it (not premultiplied). */
+  | { type: 'flood'; color: [number, number, number, number] }
+  | { type: 'blend'; in2: string; mode: 'normal' | 'multiply' | 'screen' | 'darken' | 'lighten' }
+);
 
 /** An element with a filter in an SVG image, for the page to draw as Qt (made by svgImage.ts's drawnAsQt). */
 export interface FilterAt {
@@ -23,6 +41,10 @@ export interface FilterAt {
   svg: string;
   /** The filter's region in that space (x0, y0, x1, y1). */
   region: [number, number, number, number];
+  /** The element's bounds in that space (Qt's internalBounds), for a subregion or primitiveUnits="objectBoundingBox". */
+  bounds?: Rect;
+  /** primitiveUnits="objectBoundingBox". */
+  boxUnits?: boolean;
   /** That space to the image's pixels at 360 dpi (draw.ts's pmSize), and the space of the element's parent to them. */
   m: Matrix;
   parent: Matrix;
@@ -65,11 +87,11 @@ function blank([x, y, w, h]: [number, number, number, number]): Pixels | null {
   return { x, y, w, h, data: new Uint8ClampedArray(w * h * 4) };
 }
 
-/** Qt's BYTE_MUL of one channel: c · a / 255, rounded. */
+/** Qt's BYTE_MUL of one channel (and qPremultiply's, and INTERPOLATE_PIXEL_255's of a sum): qt_div_255. */
 function byteMul(c: number, a: number): number {
-  const t = c * a + 0x80;
-  return (t + (t >> 8)) >> 8;
+  return div255(c * a);
 }
+const div255 = (t: number) => (t + (t >> 8) + 0x80) >> 8;
 
 /** QPainter::drawImage of `src` with its pixel (0, 0) at `dst`'s (dx, dy), source over (whole pixels). */
 function drawOver(dst: Pixels, src: Pixels, dx: number, dy: number): void {
@@ -88,6 +110,108 @@ function drawOver(dst: Pixels, src: Pixels, dx: number, dy: number): void {
       else if (a !== 0 || s[i] || s[i + 1] || s[i + 2]) for (let k = 0; k < 4; k += 1) d[j + k] = s[i + k] + byteMul(d[j + k], 255 - a);
     }
   }
+}
+
+/** QPainter::drawImage of `src` at `dst`'s (dx, dy) in a composition mode of feComposite (QSvgFeComposite::apply:
+ *  `dst` holds its first input), as qcompositionfunctions.cpp's 32-bit functions at full opacity. Only the pixels
+ *  under `src` change. */
+function composeOnto(dst: Pixels, src: Pixels, dx: number, dy: number, op: 'over' | 'in' | 'out' | 'atop' | 'xor' | 'lighter'): void {
+  const x0 = Math.max(0, dx);
+  const y0 = Math.max(0, dy);
+  const x1 = Math.min(dst.w, dx + src.w);
+  const y1 = Math.min(dst.h, dy + src.h);
+  const s = src.data;
+  const d = dst.data;
+  for (let y = y0; y < y1; y += 1) {
+    for (let x = x0; x < x1; x += 1) {
+      const i = ((y - dy) * src.w + (x - dx)) * 4;
+      const j = (y * dst.w + x) * 4;
+      const sa = s[i + 3];
+      const da = d[j + 3];
+      if (op === 'lighter') {
+        // CompositionMode_Lighten: lighten_op on each colour, mix_alpha on the alpha.
+        for (let k = 0; k < 3; k += 1) {
+          const sc = s[i + k];
+          const dc = d[j + k];
+          const temp = sc * (255 - da) + dc * (255 - sa);
+          d[j + k] = div255(Math.max(sc * da, dc * sa) + temp);
+        }
+        d[j + 3] = 255 - div255((255 - sa) * (255 - da));
+        continue;
+      }
+      for (let k = 0; k < 4; k += 1) {
+        const sc = s[i + k];
+        const dc = d[j + k];
+        if (op === 'over') d[j + k] = dc + byteMul(sc, 255 - da); // DestinationOver
+        else if (op === 'in') d[j + k] = byteMul(dc, sa); // DestinationIn
+        else if (op === 'out') d[j + k] = byteMul(dc, 255 - sa); // DestinationOut
+        else if (op === 'atop') d[j + k] = div255(dc * sa + sc * (255 - da)) & 0xff; // DestinationAtop
+        else d[j + k] = div255(sc * (255 - da) + dc * (255 - sa)) & 0xff; // Xor
+      }
+    }
+  }
+}
+
+/** Each pixel of `out` from the pixels of `a` and `b` at the same place of the drawing (transparent outside them). */
+function perPixel(out: Pixels, a: Pixels, b: Pixels | null, f: (p: number[], q: number[]) => number[]): void {
+  const pixel = (p: Pixels | null, x: number, y: number): number[] => {
+    if (!p) return [0, 0, 0, 0];
+    const u = x - p.x;
+    const v = y - p.y;
+    if (u < 0 || v < 0 || u >= p.w || v >= p.h) return [0, 0, 0, 0];
+    const i = (v * p.w + u) * 4;
+    return [p.data[i], p.data[i + 1], p.data[i + 2], p.data[i + 3]];
+  };
+  for (let y = 0; y < out.h; y += 1) {
+    for (let x = 0; x < out.w; x += 1) {
+      const r = f(pixel(a, out.x + x, out.y + y), pixel(b, out.x + x, out.y + y));
+      out.data.set(r, (y * out.w + x) * 4);
+    }
+  }
+}
+
+/** qPremultiply and qUnpremultiply (qt_inv_premul_factor, rounded to even with 0x8000). */
+function premultiply(c: number[]): number[] {
+  const a = c[3];
+  return [byteMul(c[0], a), byteMul(c[1], a), byteMul(c[2], a), a];
+}
+function unpremultiply(c: number[]): number[] {
+  const a = c[3];
+  if (a === 255) return c;
+  if (a === 0) return [0, 0, 0, 0];
+  const inv = Math.round(16711680 / a);
+  return [Math.floor((c[0] * inv + 0x8000) / 65536), Math.floor((c[1] * inv + 0x8000) / 65536), Math.floor((c[2] * inv + 0x8000) / 65536), a];
+}
+
+/** QSvgFeColorMatrix's matrix (row by row, 20 numbers), from QSvgHandler's values and the type, as Qt makes it:
+ *  saturate with float constants, hueRotate summed in floats (QMatrix3x3), luminanceToAlpha in doubles. */
+export function colorMatrixOf(kind: 'matrix' | 'saturate' | 'hueRotate' | 'luminanceToAlpha', values: number[] | null): number[] {
+  const m = new Array<number>(25).fill(0);
+  if (values) values.slice(0, 20).forEach((v, i) => (m[i] = v));
+  else for (let i = 0; i < 5; i += 1) m[i * 6] = 1;
+  const f = Math.fround;
+  if (kind === 'saturate') {
+    const s = Math.min(1, Math.max(0, m[0]));
+    m.fill(0);
+    [m[0], m[1], m[2]] = [f(0.213) + f(0.787) * s, f(0.715) - f(0.715) * s, f(0.072) - f(0.072) * s];
+    [m[5], m[6], m[7]] = [f(0.213) - f(0.213) * s, f(0.715) + f(0.285) * s, f(0.072) - f(0.072) * s];
+    [m[10], m[11], m[12]] = [f(0.213) - f(0.213) * s, f(0.715) - f(0.715) * s, f(0.072) + f(0.928) * s];
+    m[18] = 1;
+  } else if (kind === 'hueRotate') {
+    const angle = (m[0] / 180) * Math.PI;
+    const s = Math.sin(angle);
+    const c = Math.cos(angle);
+    const m1 = [0.213, 0.715, 0.072, 0.213, 0.715, 0.072, 0.213, 0.715, 0.072].map(f);
+    const m2 = [0.787 * c, -0.715 * c, -0.072 * c, -0.213 * c, 0.285 * c, -0.072 * c, -0.213 * c, -0.715 * c, 0.928 * c].map(f);
+    const m3 = [-0.213 * s, -0.715 * s, 0.928 * s, 0.143 * s, 0.14 * s, -0.283 * s, -0.787 * s, 0.715 * s, 0.072 * s].map(f);
+    m.fill(0);
+    for (let row = 0; row < 3; row += 1) for (let col = 0; col < 3; col += 1) m[col + row * 5] = f(f(m1[col + row * 3] + m2[col + row * 3]) + m3[col + row * 3]);
+    m[18] = 1;
+  } else if (kind === 'luminanceToAlpha') {
+    m.fill(0);
+    [m[15], m[16], m[17]] = [0.2125, 0.7154, 0.0721];
+  }
+  return m.slice(0, 20);
 }
 
 /** QSvgFeFilterPrimitive::clipToTransformedBounds: what lies outside the region (l, t, r, b) cleared, its edge's
@@ -155,20 +279,47 @@ function boxBlur(p: Pixels, dx: number, dy: number): void {
   }
 }
 
-/** QSvgFilterContainer::applyFilter with the primitives Qt 6.10 has for feOffset, feGaussianBlur and feMerge, each
- *  over the filter's region: `source` is the element drawn alone in the region's whole pixels (drawIntoBuffer), `d`
- *  the element's space to the drawing's pixels (no rotation). Null where Qt paints nothing. */
-export function qtFilter(source: Pixels, f: Pick<FilterAt, 'region' | 'primitives'>, d: Matrix): Pixels | null {
-  const region = mapRect(d, f.region);
-  const rect = toRect(...region);
+/** QSvgFeFilterPrimitive::localSubRegion: the primitive's subregion (x0, y0, x1, y1) in the element's space, within
+ *  the filter's region; null where it is empty (QRectF::intersected). */
+function subRegion(p: FilterPrimitive, f: Pick<FilterAt, 'region' | 'bounds' | 'boxUnits'>): Rect | null {
+  const [fx, fy, fr, fb] = f.region;
+  const filter = [fx, fy, fr - fx, fb - fy];
+  if (!p.sub) return f.region;
+  const b = f.bounds ?? f.region;
+  const item = [b[0], b[1], b[2] - b[0], b[3] - b[1]];
+  const { v, u } = p.sub;
+  // resolveRelativeLengths(itemBounds, primitiveUnits), then an unknown unit's from the filter's region.
+  const resolved = [0, 1, 2, 3].map((i) => {
+    if (u[i] === 0) return filter[i];
+    if (!f.boxUnits && u[i] !== 2) return v[i];
+    return i < 2 ? item[i] + v[i] * item[i + 2] : item[i] * v[i];
+  });
+  const span = (a: number, w: number) => (w < 0 ? [a + w, a] : [a, a + w]);
+  const [l1, r1] = span(resolved[0], resolved[2]);
+  const [t1, b1] = span(resolved[1], resolved[3]);
+  const [l2, r2] = span(filter[0], filter[2]);
+  const [t2, b2] = span(filter[1], filter[3]);
+  if (l1 === r1 || t1 === b1 || l2 === r2 || t2 === b2 || l1 >= r2 || l2 >= r1 || t1 >= b2 || t2 >= b1) return null;
+  const l = Math.max(l1, l2);
+  const t = Math.max(t1, t2);
+  return [l, t, l + (Math.min(r1, r2) - l), t + (Math.min(b1, b2) - t)];
+}
+
+/** QSvgFilterContainer::applyFilter with the primitives Qt 6.10 has (feOffset, feGaussianBlur, feMerge,
+ *  feColorMatrix, feComposite, feFlood and feBlend), each over its subregion: `source` is the element drawn alone in
+ *  the filter region's whole pixels (drawIntoBuffer), `d` the element's space to the drawing's pixels (no rotation).
+ *  Null where Qt paints nothing. */
+export function qtFilter(source: Pixels, f: Pick<FilterAt, 'region' | 'primitives' | 'bounds' | 'boxUnits'>, d: Matrix): Pixels | null {
   const buffers = new Map<string, Pixels>([
     ['', source],
     ['SourceGraphic', source],
   ]);
-  if (f.primitives.some((p) => p.in === 'SourceAlpha' || (p.type === 'merge' && p.inputs.includes('SourceAlpha')))) buffers.set('SourceAlpha', alphaOf(source));
+  const alpha = (p: FilterPrimitive) => p.in === 'SourceAlpha' || ((p.type === 'composite' || p.type === 'blend') && p.in2 === 'SourceAlpha') || (p.type === 'merge' && p.inputs.includes('SourceAlpha'));
+  if (f.primitives.some(alpha)) buffers.set('SourceAlpha', alphaOf(source));
   let result: Pixels | null = null;
   for (const p of f.primitives) {
-    result = primitive(p, buffers, d, f.region, region, rect);
+    const local = subRegion(p, f);
+    result = local ? primitive(p, buffers, d, local, f) : null;
     if (result) {
       buffers.set('', result);
       buffers.set(p.result, result);
@@ -177,14 +328,19 @@ export function qtFilter(source: Pixels, f: Pick<FilterAt, 'region' | 'primitive
   return result;
 }
 
-function primitive(
-  p: FilterPrimitive,
-  buffers: Map<string, Pixels>,
-  d: Matrix,
-  local: [number, number, number, number],
-  region: [number, number, number, number],
-  rect: [number, number, number, number],
-): Pixels | null {
+function primitive(p: FilterPrimitive, buffers: Map<string, Pixels>, d: Matrix, local: Rect, f: Pick<FilterAt, 'region' | 'bounds' | 'boxUnits'>): Pixels | null {
+  const region = mapRect(d, local);
+  const rect = toRect(...region);
+  const b = f.bounds ?? f.region;
+  const [itemW, itemH] = [b[2] - b[0], b[3] - b[1]];
+  if (p.type === 'flood') {
+    const out = blank(rect);
+    if (!out) return null;
+    const c = premultiply(p.color);
+    for (let i = 0; i < out.data.length; i += 4) out.data.set(c, i);
+    clipTo(out, region);
+    return out;
+  }
   if (p.type === 'merge') {
     const images = p.inputs.map((name) => buffers.get(name));
     const out = blank(rect);
@@ -196,9 +352,9 @@ function primitive(
   const source = buffers.get(p.in);
   if (!source) return null;
   if (p.type === 'offset') {
-    // QPoint(m_dx, m_dy): whole units; then mapped, each end rounded.
-    const ix = Math.trunc(p.dx);
-    const iy = Math.trunc(p.dy);
+    // QPoint(m_dx, m_dy): whole units (with objectBoundingBox, of the element's size); then mapped, each end rounded.
+    const ix = Math.trunc(f.boxUnits ? p.dx * itemW : p.dx);
+    const iy = Math.trunc(f.boxUnits ? p.dy * itemH : p.dy);
     const ox = qRound(d[0] * ix + d[2] * iy + d[4]) - qRound(d[4]);
     const oy = qRound(d[1] * ix + d[3] * iy + d[5]) - qRound(d[5]);
     const out = blank(rect);
@@ -207,12 +363,68 @@ function primitive(
     clipTo(out, region);
     return out;
   }
+  if (p.type === 'matrix') {
+    const out = blank(rect);
+    if (!out) return null;
+    const m = colorMatrixOf(p.kind, p.values);
+    const channel = (r: number, g: number, b: number, a: number, row: number) =>
+      Math.min(255, Math.max(0, Math.trunc(m[row * 5] * r + m[row * 5 + 1] * g + m[row * 5 + 2] * b + m[row * 5 + 3] * a + m[row * 5 + 4] * 255)));
+    for (let y = 0; y < out.h; y += 1) {
+      const sy = y + out.y - source.y;
+      if (sy < 0 || sy >= source.h) continue;
+      for (let x = 0; x < out.w; x += 1) {
+        const sx = x + out.x - source.x;
+        if (sx < 0 || sx >= source.w) continue;
+        const i = (sy * source.w + sx) * 4;
+        const [r, g, b, a] = unpremultiply([source.data[i], source.data[i + 1], source.data[i + 2], source.data[i + 3]]);
+        out.data.set(premultiply([0, 1, 2, 3].map((row) => channel(r, g, b, a, row))), (y * out.w + x) * 4);
+      }
+    }
+    clipTo(out, region);
+    return out;
+  }
+  if (p.type === 'composite' || p.type === 'blend') {
+    const second = buffers.get(p.in2);
+    if (!second) return null;
+    const out = blank(rect);
+    if (!out) return null;
+    if (p.type === 'composite' && p.op !== 'arithmetic') {
+      drawOver(out, source, source.x - out.x, source.y - out.y);
+      composeOnto(out, second, second.x - out.x, second.y - out.y, p.op);
+    } else if (p.type === 'composite') {
+      // QVector4D: the k in floats; each channel cut to an int, the alpha to 0–255 and the colours to 0–alpha.
+      const [k1, k2, k3, k4] = p.k.map(Math.fround);
+      perPixel(out, source, second, (s1, s2) => {
+        const v = [0, 1, 2, 3].map((c) => Math.trunc((k1 * s1[c] * s2[c]) / 255 + k2 * s1[c] + k3 * s2[c] + k4 * 255));
+        const a = Math.min(255, Math.max(0, v[3]));
+        return [Math.min(a, Math.max(0, v[0])), Math.min(a, Math.max(0, v[1])), Math.min(a, Math.max(0, v[2])), a];
+      });
+    } else {
+      // QSvgFeBlend::apply on the premultiplied channels (0 to 255, so multiply and screen as Qt has them).
+      const mode = p.mode;
+      perPixel(out, source, second, (s1, s2) => {
+        const a1 = s1[3] / 255;
+        const a2 = s2[3] / 255;
+        const a = Math.min(255, Math.max(0, 255 - (1 - a1) * (1 - a2) * 255));
+        const colour = (c1: number, c2: number) => {
+          if (mode === 'multiply') return (1 - a1) * c2 + (1 - a2) * c1 + c1 * c2;
+          if (mode === 'screen') return c2 + c1 - c1 * c2;
+          if (mode === 'darken') return Math.min((1 - a1) * c2 + c1, (1 - a2) * c1 + c2);
+          if (mode === 'lighten') return Math.max((1 - a1) * c2 + c1, (1 - a2) * c1 + c2);
+          return (1 - a1) * c2 + c1;
+        };
+        return [...[0, 1, 2].map((c) => Math.trunc(Math.min(a, Math.max(0, colour(s1[c], s2[c]))))), Math.trunc(a)];
+      });
+    }
+    clipTo(out, region);
+    return out;
+  }
   if (p.sx === 0 && p.sy === 0) return source;
   const scaleX = Math.hypot(d[0], d[2]);
   const scaleY = Math.hypot(d[1], d[3]);
   const sd = (3 * Math.SQRT1_2) / (2 / Math.sqrt(Math.PI));
-  const dx = Math.floor(scaleX * p.sx * sd + 0.5);
-  const dy = Math.floor(scaleY * p.sy * sd + 0.5);
+  const dx = Math.floor(scaleX * p.sx * (f.boxUnits ? itemW : 1) * sd + 0.5);
+  const dy = Math.floor(scaleY * p.sy * (f.boxUnits ? itemH : 1) * sd + 0.5);
   // The pixels at the scale alone (the region's whole pixels without the translation), moved there by whole pixels.
   const temp = blank(toRect(...mapRect([scaleX, 0, 0, scaleY, 0, 0], local)));
   if (!temp) return null;
