@@ -25,7 +25,7 @@
 
 import { multiply, shownGlyphs, type DrawFont, type Matrix } from './draw.ts';
 import type { ExportFace } from './pdf.ts';
-import { patternTile } from './svgLayer.ts';
+import { patternHead, patternTile, type PatternTileAt } from './svgLayer.ts';
 
 /** The font file of a text's family and style, open in HarfBuzz (exportPages.ts's faces). */
 export type SvgFaceOf = (font: DrawFont) => ExportFace | null;
@@ -194,13 +194,14 @@ export function textAreasAsPaths(text: string, faceOf: SvgFaceOf): string | null
  *  <image> and each element filled with a pattern in its place as Qt draws it (paths, clips, images, the pattern's
  *  tile as Qt makes it), each filter Qt does not apply taken out (the browser then draws the element without it, as
  *  the CSS filter of a missing element), and each textArea as paths (textAreasAsPaths). `size` is the image's size
- *  in the engine's units (draw.ts's pmSize): a pattern's tile is made at the PDF's 1200 dpi, as the export's. The
- *  rest stays the browser's. Null when nothing changes. */
-export function drawnAsQt(text: string, faceOf: SvgFaceOf | undefined, size: [number, number]): string | null {
-  return forTheBrowser(text, faceOf, size);
+ *  in the engine's units (draw.ts's pmSize): a pattern's tile is made at the PDF's 1200 dpi, and each one goes in
+ *  `tiles`, for the page to make it at the resolution it draws at (item L4w3, svgLayer.ts's tiledAt). The rest stays
+ *  the browser's. Null when nothing changes. */
+export function drawnAsQt(text: string, faceOf: SvgFaceOf | undefined, size: [number, number], tiles?: PatternTileAt[]): string | null {
+  return forTheBrowser(text, faceOf, size, tiles);
 }
 
-function forTheBrowser(text: string, faceOf: SvgFaceOf | undefined, size: [number, number] | null): string | null {
+function forTheBrowser(text: string, faceOf: SvgFaceOf | undefined, size: [number, number] | null, tiles?: PatternTileAt[]): string | null {
   try {
     const read = readTree(text, faceOf);
     if (!read) return null;
@@ -212,7 +213,8 @@ function forTheBrowser(text: string, faceOf: SvgFaceOf | undefined, size: [numbe
       pieces.push([...node.span!, '']);
       delete node.attrs.id;
     }
-    const writer: BrowserWriter = { count: 0, device: size ? [((1200 / 360) * size[0]) / box[2], 0, 0, ((1200 / 360) * size[1]) / box[3], 0, 0] : IDENTITY, prefix: uniquePrefix(text) };
+    const toPm: Matrix = size ? [size[0] / box[2], 0, 0, size[1] / box[3], 0, 0] : IDENTITY;
+    const writer: BrowserWriter = { count: 0, toPm, prefix: uniquePrefix(text), tiles: [] };
     const walk = (node: XmlNode, parent: Style, around: Matrix): void => {
       for (const child of node.children) {
         if (SILENT.has(child.name)) continue;
@@ -257,6 +259,7 @@ function forTheBrowser(text: string, faceOf: SvgFaceOf | undefined, size: [numbe
     };
     walk(root, styleOf(root, ROOT_STYLE, drawing), IDENTITY);
     if (!pieces.length) return null;
+    tiles?.push(...writer.tiles);
     pieces.sort((a, b) => a[0] - b[0]);
     let out = '';
     let at = 0;
@@ -295,13 +298,17 @@ function filterIgnored(filter: XmlNode): boolean {
   return filter.children.some((c) => c.name.startsWith('fe') && !FILTER_PRIMITIVES.has(c.name));
 }
 
-/** What browserShapes needs across the file: the ids written so far, their prefix (none of the file's starts with it)
- *  and the image's viewBox to the device's pixels, where a pattern's tile is made. */
+/** What browserShapes needs across the file: the ids written so far, their prefix (none of the file's starts with it),
+ *  the image's viewBox to its pixels at 360 dpi (pmSize; a pattern's tile is made at 1200 dpi) and the tiles made. */
 interface BrowserWriter {
   count: number;
   prefix: string;
-  device: Matrix;
+  toPm: Matrix;
+  tiles: PatternTileAt[];
 }
+
+/** The PDF's 1200 dpi, in pixels per pixel at 360 dpi. */
+const AT_1200_DPI: Matrix = [1200 / 360, 0, 0, 1200 / 360, 0, 0];
 
 function uniquePrefix(text: string): string {
   let prefix = 'qt-';
@@ -344,12 +351,14 @@ function browserShapes(shapes: SvgShape[], opacity: number, around: Matrix, writ
     }
     const pattern = s.fill?.pattern;
     if (pattern) {
-      const tile = patternTile(pattern, multiply(writer.device, multiply(around, multiply(s.matrix, invert(pattern.own)))));
+      const m = multiply(writer.toPm, multiply(around, multiply(s.matrix, invert(pattern.own))));
+      const tile = patternTile(pattern, multiply(AT_1200_DPI, m));
       if (!tile || !s.elements.length) continue;
       const id = `${writer.prefix}${(writer.count += 1)}`;
-      out +=
-        `<pattern id="${id}" patternUnits="userSpaceOnUse" x="0" y="0" width="${tile.w}" height="${tile.h}" patternTransform="${matrix(tile.applied)}">` +
-        `<g transform="${matrix(tile.content)}">${pattern.svg}</g></pattern>` +
+      const head = patternHead(id, tile);
+      const { rect, translation, transform, viewBox, bounds } = pattern;
+      writer.tiles.push({ head, id, m, pattern: { rect, translation, transform, viewBox, bounds } });
+      out += `<pattern ${head}${pattern.svg}</g></pattern>` +
         `<path transform="${matrix(s.matrix)}" d="${browserD(s.elements)}" fill="url(#${id})" fill-opacity="${alphaOf(s.fill!.alpha)}" fill-rule="${s.evenOdd ? 'evenodd' : 'nonzero'}" stroke="none"${clip}/>`;
       continue;
     }

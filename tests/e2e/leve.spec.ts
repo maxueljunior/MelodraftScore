@@ -1786,7 +1786,34 @@ test.describe('light version', () => {
       [desktop.toString('base64'), png.bytes.toString('base64')],
     );
     expect(off).not.toBeNull();
-    [20, 20, 80, 20, 150].forEach((most, i) => expect(off![i], `image ${i + 1}`).toBeLessThanOrEqual(most));
+    // Item L4w3: the pattern's tile made at the drawing's resolution, as the desktop (68 with it at 1200 dpi; now 3).
+    [20, 20, 80, 20, 20].forEach((most, i) => expect(off![i], `image ${i + 1}`).toBeLessThanOrEqual(most));
+
+    // Item L4w3: the screen draws the page again with the tiles made at its zoom, so the canvas is the PNG at its dpi
+    // (with the 1200 dpi tiles, 1613 pixels differ at 96 dpi).
+    const canvas = page.getByRole('img', { name: 'Página 1 de 1' });
+    const dpi = Number(await canvas.getAttribute('data-drawn')) * 360;
+    expect(Math.abs(dpi - Math.round(dpi))).toBeLessThan(1e-6);
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('png');
+    await dialog.getByLabel('Resolução:').fill(String(Math.round(dpi)));
+    await dialog.getByLabel('Resolução:').press('Tab');
+    const atScreen = (await downloaded(page, () => go.click())).bytes.toString('base64');
+    const differing = () =>
+      canvas.evaluate(async (c: HTMLCanvasElement, base64) => {
+        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+        if (image.width !== c.width || image.height !== c.height) return -1;
+        const ctx = new OffscreenCanvas(c.width, c.height).getContext('2d')!;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(image, 0, 0);
+        const a = ctx.getImageData(0, 0, c.width, c.height).data;
+        const b = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+        let n = 0;
+        for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n += 1;
+        return n;
+      }, atScreen);
+    await expect.poll(differing, { timeout: 10_000 }).toBe(0);
     await context.close();
   });
 

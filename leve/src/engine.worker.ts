@@ -9,6 +9,7 @@
 // To spare the waits one after the other on a slow network, before opening a score the worker asks the engine
 // which files it will open (leve_wanted_files) and downloads those all at once.
 import { fontStylesOf, imageBytes, isSvg, type DrawItem, type DrawPage, type DrawPixmap, type FaceFile } from './draw';
+import type { PatternTileAt } from './svgLayer';
 import { fontForBrowser } from './fonts';
 import { zipEntries } from './scoreVersion';
 import {
@@ -859,7 +860,7 @@ function engineFontBytes(file: string): Uint8Array {
 // gets the image with those as Qt draws them (svgImage.ts's drawnAsQt). svgImage.ts is downloaded only for a page
 // with such an image, and HarfBuzz only when it also has a text. Each image once (the last ones are kept).
 
-const areaImages = new Map<string, string>();
+const areaImages = new Map<string, { data: string; tiles?: PatternTileAt[] }>();
 const TEXT_AREA = /<(?:[\w.-]+:)?textArea[\s/>]/;
 const DRAWN_AS_QT = /<(?:[\w.-]+:)?(?:textArea|marker|symbol|image|pattern|filter)[\s/>]/;
 const TEXT = /<(?:[\w.-]+:)?text(?:Area)?[\s/>]/;
@@ -876,26 +877,29 @@ async function withTextAreas(page: DrawPage): Promise<void> {
     const data = pixmap.data!;
     let shown = areaImages.get(data);
     if (shown === undefined) {
-      shown = data;
+      shown = { data };
       if (isSvg(imageBytes(data.slice(0, 16)))) {
         const svg = new TextDecoder().decode(imageBytes(data));
-        const out = DRAWN_AS_QT.test(svg) ? await qtImage(svg, pixmap.pmSize) : null;
+        const tiles: PatternTileAt[] = [];
+        const out = DRAWN_AS_QT.test(svg) ? await qtImage(svg, pixmap.pmSize, tiles) : null;
         if (out !== null) {
           const bytes = new TextEncoder().encode(out);
           let binary = '';
           for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-          shown = btoa(binary);
+          shown = { data: btoa(binary), tiles: tiles.length ? tiles : undefined };
         }
       }
       areaImages.set(data, shown);
       if (areaImages.size > AREA_IMAGES) areaImages.delete(areaImages.keys().next().value!);
     }
-    pixmap.data = shown;
+    pixmap.data = shown.data;
+    // The pattern tiles, which the page makes again at the resolution it draws at (item L4w3).
+    if (shown.tiles) pixmap.tiles = shown.tiles;
   }
 }
 
-/** The file as the desktop draws it (drawnAsQt); null where nothing changes. */
-async function qtImage(svg: string, size: [number, number]): Promise<string | null> {
+/** The file as the desktop draws it (drawnAsQt), its pattern tiles in `tiles`; null where nothing changes. */
+async function qtImage(svg: string, size: [number, number], tiles: PatternTileAt[]): Promise<string | null> {
   try {
     if (TEXT.test(svg)) {
       if (!engine || !manifest.fonts) return null;
@@ -903,13 +907,13 @@ async function qtImage(svg: string, size: [number, number]): Promise<string | nu
       await loadLineBreaks(svg);
       const fonts = faces(engineFaceFile, engineFontBytes, hb);
       try {
-        return drawnAsQt(svg, fonts.faceOf, size);
+        return drawnAsQt(svg, fonts.faceOf, size, tiles);
       } finally {
         fonts.close();
       }
     }
     const { drawnAsQt } = await import('./svgImage');
-    return drawnAsQt(svg, undefined, size);
+    return drawnAsQt(svg, undefined, size, tiles);
   } catch {
     return null;
   }

@@ -4,7 +4,9 @@
 // (pen, brush, font, transform). Coordinates are multiplied by 1000 and are in units of 1/360 inch.
 //
 // This file is also imported by the Node tools in tools/leve/ (Node strips the types), so it only uses
-// TypeScript that can be erased: no enums, no namespaces, no imports.
+// TypeScript that can be erased: no enums, no namespaces, no imports (but types, and svgLayer.ts's tiles, downloaded
+// only for an SVG image with a pattern).
+import type { PatternTileAt } from './svgLayer.ts';
 
 export const CANVAS_DPI = 360;
 const UNIT = 1 / 1000;
@@ -73,6 +75,9 @@ export interface DrawPixmap {
   offset?: [number, number];
   pmSize: [number, number];
   data?: string;
+  /** An SVG image's pattern tiles, made in `data` at 1200 dpi, which the desktop makes at the drawing's resolution
+   *  (item L4w3: the engine worker's drawnAsQt): loadImages makes the file again for the scale it is given. */
+  tiles?: PatternTileAt[];
 }
 export interface DrawItem {
   a_name?: string;
@@ -294,23 +299,73 @@ export async function svgPixels(bytes: Uint8Array, width: number, height: number
   return ctx.getImageData(0, 0, width, height).data;
 }
 
-/** Decodes the page's images, for drawPage. A file the browser can't decode is left out, as Qt draws nothing for one. */
-export async function loadImages(page: DrawPage): Promise<void> {
-  if (decodedImages.has(page)) return;
-  const images = new Map<string, Decoded>();
-  for (const data of imagesOf(page)) {
-    let decoding = recentImages.get(data);
-    if (decoding) recentImages.delete(data);
-    else decoding = decodeImage(imageBytes(data));
-    recentImages.set(data, decoding);
-    if (recentImages.size > RECENT_IMAGES) recentImages.delete(recentImages.keys().next().value!);
-    const image = await decoding;
-    if (image) images.set(data, image);
-  }
-  decodedImages.set(page, images);
+/** An SVG image with pattern tiles made for one drawing's resolution (item L4w3), by its pixmap: the last one only.
+ *  `image` null where that file does not decode (the 1200 dpi one is drawn). */
+const tiledImages = new WeakMap<DrawPixmap, { key: string; image: Decoded | null }>();
+
+/** The drawing's pixels per pixel of an image at 360 dpi (pmSize), drawn in `state` at `sx` × `sy` canvas pixels per
+ *  engine unit: the painter's transform without its translation, where Qt makes a pattern's tile. */
+function pixmapLinear(state: DrawState, sx: number, sy: number): Matrix {
+  const t = state.transform;
+  return [sx * t[0] * UNIT, sy * t[1] * UNIT, sx * t[3] * UNIT, sy * t[4] * UNIT, 0, 0];
 }
 
-function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState>, base: DOMMatrix, images?: Map<string, Decoded>): void {
+/** Decodes the page's images, for drawPage. A file the browser can't decode is left out, as Qt draws nothing for one.
+ *  With `scale` (and `scaleY`), the scale drawPage is given: an SVG image with a pattern is also made with its tiles
+ *  at that resolution, as the desktop makes them (item L4w3). */
+export async function loadImages(page: DrawPage, scale?: number, scaleY = scale): Promise<void> {
+  if (!decodedImages.has(page)) {
+    const images = new Map<string, Decoded>();
+    for (const data of imagesOf(page)) {
+      let decoding = recentImages.get(data);
+      if (decoding) recentImages.delete(data);
+      else decoding = decodeImage(imageBytes(data));
+      recentImages.set(data, decoding);
+      if (recentImages.size > RECENT_IMAGES) recentImages.delete(recentImages.keys().next().value!);
+      const image = await decoding;
+      if (image) images.set(data, image);
+    }
+    decodedImages.set(page, images);
+  }
+  if (scale === undefined || scaleY === undefined) return;
+  // Each file once for each resolution (the same image drawn again on the page).
+  const made = new Map<string, Map<string, Promise<Decoded | null>>>();
+  const walk = async (item: DrawItem): Promise<void> => {
+    for (const d of item.datas ?? []) {
+      const state = page.states[d.state];
+      for (const p of d.pixmaps ?? []) {
+        if (!state || !p.data || !p.tiles?.length) continue;
+        const linear = pixmapLinear(state, scale, scaleY);
+        const key = linear.join(' ');
+        if (tiledImages.get(p)?.key === key) continue;
+        const data = p.data;
+        const tiles = p.tiles;
+        let byKey = made.get(data);
+        if (!byKey) made.set(data, (byKey = new Map()));
+        let making = byKey.get(key);
+        if (!making) {
+          making = import('./svgLayer.ts').then(({ tiledAt }) => {
+            const text = tiledAt(new TextDecoder().decode(imageBytes(data)), tiles, linear);
+            return decodeImage(new TextEncoder().encode(text));
+          });
+          byKey.set(key, making);
+        }
+        tiledImages.set(p, { key, image: await making.catch(() => null) });
+      }
+    }
+    for (const child of item.children ?? []) await walk(child);
+  };
+  await walk(page.item);
+}
+
+/** What drawData needs of drawPage: its scale, and whether an image was drawn without its tiles made at it. */
+interface View {
+  sx: number;
+  sy: number;
+  untiled: boolean;
+}
+
+function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState>, base: DOMMatrix, view: View, images?: Map<string, Decoded>): void {
   const state = states[data.state];
   if (!state) return;
   const t = state.transform.map((v) => v * UNIT);
@@ -344,28 +399,37 @@ function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState
 
   // An image: its pixels stretched over pmSize, as Qt's drawPixmap draws it (TDraw::draw(Image) gives the scale).
   for (const item of data.pixmaps ?? []) {
-    const image = item.data && item.point ? images?.get(item.data) : undefined;
+    let image = item.data && item.point ? images?.get(item.data) : undefined;
     if (!image) continue;
+    if (item.tiles?.length) {
+      // Its tiles at this resolution (item L4w3), or the 1200 dpi ones until loadImages makes them.
+      const tiled = tiledImages.get(item);
+      if (tiled?.key === pixmapLinear(state, view.sx, view.sy).join(' ')) image = tiled.image ?? image;
+      else view.untiled = true;
+    }
     const [x, y] = item.point!;
     ctx.drawImage(image, x * UNIT, y * UNIT, item.pmSize[0], item.pmSize[1]);
   }
 }
 
-function drawItem(ctx: Context, item: DrawItem, states: Record<number, DrawState>, base: DOMMatrix, images?: Map<string, Decoded>): void {
-  for (const data of item.datas ?? []) drawData(ctx, data, states, base, images);
-  for (const child of item.children ?? []) drawItem(ctx, child, states, base, images);
+function drawItem(ctx: Context, item: DrawItem, states: Record<number, DrawState>, base: DOMMatrix, view: View, images?: Map<string, Decoded>): void {
+  for (const data of item.datas ?? []) drawData(ctx, data, states, base, view, images);
+  for (const child of item.children ?? []) drawItem(ctx, child, states, base, view, images);
 }
 
 /** Draws the page with `scale` canvas pixels per engine unit (1 gives 360 dpi). With `left` and `top`, the canvas
  *  holds only the piece of the page from that pixel on (a tile of an image too big for one canvas). With `scaleY`,
  *  another scale down than across (a video frame, whose painter rounds the page's width and height apart). The page's
- *  images are drawn when loadImages has decoded them. */
-export function drawPage(ctx: Context, page: DrawPage, scale = 1, left = 0, top = 0, scaleY = scale): void {
+ *  images are drawn when loadImages has decoded them. False when an SVG image's pattern tiles were not made at this
+ *  scale (loadImages with it, then draw again); they are drawn at 1200 dpi. */
+export function drawPage(ctx: Context, page: DrawPage, scale = 1, left = 0, top = 0, scaleY = scale): boolean {
   ctx.save();
   ctx.setTransform(scale, 0, 0, scaleY, -left, -top);
   const base = ctx.getTransform();
-  drawItem(ctx, page.item, page.states, base, decodedImages.get(page));
+  const view: View = { sx: scale, sy: scaleY, untiled: false };
+  drawItem(ctx, page.item, page.states, base, view, decodedImages.get(page));
   ctx.restore();
+  return !view.untiled;
 }
 
 const BOLD = 75;

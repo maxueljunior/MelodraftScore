@@ -1,7 +1,7 @@
 // The score's pages, one canvas each, in a scrolling row or column (the stylesheet decides). Only the pages in view
 // and their neighbours are drawn; a page that scrolls far away gives its canvas memory back. Zooming redraws at
 // the new size.
-import { drawPage, type DrawPage } from './draw';
+import { drawPage, loadImages, type DrawPage } from './draw';
 import type { LoopMarker, PageSize, PlayCursor } from './protocol';
 
 /** CSS pixels per engine unit at 100%: the engine's unit is 1/360 inch, CSS has 96 pixels per inch. */
@@ -330,7 +330,12 @@ export class ScoreView {
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    drawPage(ctx, page, scale);
+    if (!drawPage(ctx, page, scale)) {
+      // An SVG image's pattern tiles made at this zoom (item L4w3), then the page drawn again with them.
+      void loadImages(page, scale).then(() => {
+        if (slot.drawnScale === scale && this.kept.get(slot.index) === page && slot.canvas === canvas) this.draw(slot, page);
+      });
+    }
     slot.drawnScale = scale;
     canvas.dataset.drawn = String(scale);
     this.onDrawn(slot.index, canvas);

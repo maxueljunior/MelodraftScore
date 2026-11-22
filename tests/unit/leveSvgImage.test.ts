@@ -8,7 +8,7 @@ import { svgImagesOf, writePdf } from '../../leve/src/pdf';
 import { charAttributes } from '../../leve/src/qtLineBreak';
 import { writeSvg } from '../../leve/src/svg';
 import { drawnAsQt, loadLineBreaks, readSvgImage, textAreasAsPaths } from '../../leve/src/svgImage';
-import { layerRect } from '../../leve/src/svgLayer';
+import { layerRect, tiledAt, type PatternTileAt } from '../../leve/src/svgLayer';
 
 beforeAll(() => loadLineBreaks('<textArea/>'));
 
@@ -377,7 +377,8 @@ describe('readSvgImage', () => {
         `<use href="#s" x="5" y="5"/><image x="1" y="2" width="30" height="5" href="data:image/png;base64,${png}"/>` +
         `<rect id="r" width="20" height="20" fill="url(#p)"/><rect width="5" height="5" filter="url(#f)"/><rect width="5" height="5" filter="url(#b)"/>`,
     );
-    const out = drawnAsQt(file, undefined, [360, 360])!;
+    const tiles: PatternTileAt[] = [];
+    const out = drawnAsQt(file, undefined, [360, 360], tiles)!;
     // The marker in the fill's pass (the pen's width 1) and in the stroke's (2), each under its viewport's clip; a
     // shape with a marker and an opacity is a layer (its shapes in a group), the opacity around it the browser's.
     expect(out).toContain('<g opacity="0.5"><g opacity="1"><path transform="matrix(1 0 0 1 0 0)" d="M0 0L10 0" fill="#000000" fill-opacity="1"');
@@ -390,6 +391,12 @@ describe('readSvgImage', () => {
     // The pattern's tile at 1200 dpi (100 viewBox units over 360 pixels at 360 dpi, an inch: 12 pixels a unit),
     // from the user space's origin, in a group with the rect's id kept.
     expect(out).toMatch(/<g id="r"><pattern id="qt-\d+" patternUnits="userSpaceOnUse" x="0" y="0" width="120" height="120" patternTransform="matrix\(0\.083333 0 0 0\.083333 0 0\)">/);
+    // Item L4w3: the page makes the tile again at the drawing's resolution: at 120 dpi (a third of the 360 dpi
+    // pixels), 1.2 pixels a unit; and none where it would not fit in memory.
+    expect(tiles).toHaveLength(1);
+    const at120 = tiledAt(out, tiles, [1 / 3, 0, 0, 1 / 3, 0, 0]);
+    expect(at120).toMatch(/<g id="r"><pattern id="qt-\d+" patternUnits="userSpaceOnUse" x="0" y="0" width="12" height="12" patternTransform="matrix\(0\.833333 0 0 0\.833333 0 0\)"><g transform="matrix\(1\.2 0 0 1\.2 0 0\)"><defs>/);
+    expect(tiledAt(out, tiles, [1e5, 0, 0, 1e5, 0, 0])).toMatch(/<pattern id="qt-\d+" width="0" height="0"><g><defs>/);
     // The turbulence is not Qt's: its filter is taken out (its id from the copies in the tiles); the blur stays.
     expect(out).not.toContain('id="f"');
     expect(out).toContain('<filter id="b"><feGaussianBlur stdDeviation="2"/></filter></defs>');

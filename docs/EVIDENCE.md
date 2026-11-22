@@ -4741,3 +4741,19 @@ Work files in `.cache/leve/l4w2` (`screen.mjs`: the built app exports the PNG at
 Pixels over 40 of 255 off an edge, per image. Image 3's remaining pixels are in the blur and the shadow, which the browser still draws; image 5's come from the tile's resolution (Qt makes it at the drawing's, 120 dpi here: item L4w3).
 
 **Sizes [run]** (Brotli). Engine unchanged. The engine worker 8.83 → 8.95 KB; the reader 16.20 → 17.12 KB (now also fetched to draw a page with such an image); the PDF writer with `svgLayer.ts` 7.54 → 7.86 KB. `triumph`: 3.06 MB, 143 MB after opening, 129 MB after garbage collection. `svg-effects.mscz`: 2.51 MB, 122 and 115 MB.
+
+### Pattern tiles of SVG images at the drawing's resolution (2026-11-22, item L4w3)
+
+Work files in `.cache/leve/l4w3` (`screen.mjs` of L4w2; `screencmp.mjs`: the page's canvas at 100% against the app's own PNG at 96 dpi; `where.mjs`: where the off pixels are). The worker still writes the file with 1200 dpi tiles and sends each tile's description (`DrawPixmap.tiles`); the page writes the file again for the scale it draws at (`loadImages(page, scale)`, `svgLayer.ts`'s `tiledAt`), and the screen redraws once it is decoded.
+
+| score, image | L4w2 | L4w3 |
+|---|---|---|
+| `svg-effects` (1)–(5) | 4, 0, 28, 0, 68 | 4, 0, 28, 0, 3 |
+| L4z `td` (1), (2) | 8, 28 | 8, 28 |
+| L4z `te` (1)–(3) | 58, 7, 25 | 58, 7, 25 |
+
+Pixels over 40 of 255 off an edge, per image, PNG at 120 dpi against the desktop's. The canvas at 100% against the PNG at 96 dpi: 0 pixels differ (1613 without the redraw).
+
+Image 3's 28 pixels lie on the bottom row and right column of the orange rectangle in the group with the drop shadow. In Qt 6.10's `qsvgfilter.cpp`, `QSvgFeOffset::apply` builds `QPoint(m_dx, m_dy)` and maps the point and the origin separately, each rounded: at 120 dpi the shadow moves 1 pixel across and 2 down (the browser: 1.98 and 1.98). With the file's `dx` changed by hand to one pixel, pixels over 40 drop from 86 to 38, those off an edge from 28 to 27. What is left is the edge's colour: the orange covers 0.64 of the edge pixel in the desktop's PNG and 0.82 here (the browser rasterizes the filtered element and resamples it at the page's position), and Qt blurs with three box blurs (`d` = 2) where the browser uses a Gaussian. Matching needs the filter drawn in pixels as Qt does (item L4w4).
+
+**Sizes [run]** (Brotli). Engine unchanged. The page (`index`) 29.22 → 29.58 KB; `svgLayer.ts` 0.82 → 1.10 KB (now also fetched to draw an image with a pattern); the worker 8.95 → 8.96 KB; the reader 17.12 → 17.14 KB. `triumph`: 3.06 MB, 143 MB after opening, 129 MB after garbage collection. `svg-effects.mscz`: 2.51 MB, 127 and 117 MB.

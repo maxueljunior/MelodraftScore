@@ -62,9 +62,9 @@ const newCanvas = (w: number, h: number): Canvas2D => {
 
 /** One page as a PNG file. */
 export async function writePng(page: DrawPage, options: PngOptions): Promise<Uint8Array> {
-  await loadImages(page);
   const [width, height] = pngSize(page, options.dpi);
   const scale = options.dpi / 360;
+  await loadImages(page, scale);
   const tileWidth = Math.min(width, TILE_SIDE);
   const band = Math.max(1, Math.min(height, Math.floor(TILE_PIXELS / tileWidth)));
 

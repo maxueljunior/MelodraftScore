@@ -226,7 +226,7 @@ export async function writeVideo(host: VideoHost, options: VideoOptions, progres
       let last = first;
       while (last + 1 < plan.frames.length && plan.frames[last + 1][0] === pageIndex) last += 1;
       const page = await host.page(pageIndex);
-      await loadImages(page);
+      await loadImages(page, kx, ky);
       alive();
       // The frame: black, the page sheet in white (paintPageSheet), the page.
       ctx.setTransform(1, 0, 0, 1, 0, 0);

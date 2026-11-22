@@ -2,7 +2,8 @@
 // resolution (1200 dpi, QSvgNode::draw) and then paints, an element with a mask or a filter or a group with an
 // opacity. svgImage.ts finds them; here, the image's rectangle in the page's pixels as Qt makes it, and the file the
 // browser draws in it, for the PDF (pdf.ts) and the SVG (svg.ts). Small, apart from svgImage.ts, which only an export
-// of a page with an SVG image downloads.
+// of a page with an SVG image downloads. Also a pattern's tile at the drawing's resolution, for the screen, the PNG
+// and the video (tiledAt, which draw.ts downloads only for an SVG image with a pattern).
 //
 // Also imported by the Node tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
 import { multiply, type Matrix } from './draw.ts';
@@ -86,6 +87,39 @@ export function patternTile(p: SvgPattern, t: Matrix): { w: number; h: number; c
   applied = multiply(applied, [1, 0, 0, 1, p.translation[0] * t11, p.translation[1] * t22]);
   applied = multiply(multiply(T, [1 / T[0], 0, 0, 1 / T[3], 0, 0]), applied);
   return { w, h, content, applied };
+}
+
+/** A pattern's tile in an SVG image for the browser (svgImage.ts's drawnAsQt, item L4w3): the desktop makes it at
+ *  the resolution of the drawing (QSvgPattern::patternImage with the painter's transform), so the file is written
+ *  for the PDF's 1200 dpi and the page writes the tile again for the resolution it draws at (draw.ts's loadImages,
+ *  tiledAt). `head` is the text written for 1200 dpi; `m` the pattern's space to the image's pixels at 360 dpi
+ *  (draw.ts's pmSize); `pattern` what patternTile reads. */
+export interface PatternTileAt {
+  head: string;
+  id: string;
+  m: Matrix;
+  pattern: Pick<SvgPattern, 'rect' | 'translation' | 'transform' | 'viewBox' | 'bounds'>;
+}
+
+/** The <pattern>'s attributes and its content's group, from its id to the group's tag: the tile `tile` (none draws
+ *  nothing: SVG's pattern of width 0). */
+export function patternHead(id: string, tile: ReturnType<typeof patternTile>): string {
+  if (!tile) return `id="${id}" width="0" height="0"><g>`;
+  const n = (v: number) => String(Math.round(v * 1e6) / 1e6);
+  const matrix = (m: Matrix) => `matrix(${m.map(n).join(' ')})`;
+  return `id="${id}" patternUnits="userSpaceOnUse" x="0" y="0" width="${tile.w}" height="${tile.h}" patternTransform="${matrix(tile.applied)}"><g transform="${matrix(tile.content)}">`;
+}
+
+/** The file with each pattern's tile made for `linear`, the drawing's pixels per pixel of the image at 360 dpi
+ *  (the painter's transform without its translation). */
+export function tiledAt(text: string, tiles: PatternTileAt[], linear: Matrix): string {
+  for (const t of tiles) {
+    const at = text.indexOf(t.head);
+    if (at < 0) continue;
+    const head = patternHead(t.id, patternTile(t.pattern as SvgPattern, multiply(linear, t.m)));
+    text = text.slice(0, at) + head + text.slice(at + t.head.length);
+  }
+  return text;
 }
 
 /** The file the browser draws for a layer's image: `rect` of the page's pixels, `m` the layer's space to them. */
