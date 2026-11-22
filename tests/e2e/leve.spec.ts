@@ -1787,10 +1787,11 @@ test.describe('light version', () => {
     );
     expect(off).not.toBeNull();
     // Item L4w3: the pattern's tile made at the drawing's resolution, as the desktop (68 with it at 1200 dpi; now 3).
-    [20, 20, 80, 20, 20].forEach((most, i) => expect(off![i], `image ${i + 1}`).toBeLessThanOrEqual(most));
+    // Item L4w4: the blur and the shadow drawn in the drawing's pixels as Qt (28 with the browser's filters; now 0).
+    [20, 20, 5, 20, 20].forEach((most, i) => expect(off![i], `image ${i + 1}`).toBeLessThanOrEqual(most));
 
     // Item L4w3: the screen draws the page again with the tiles made at its zoom, so the canvas is the PNG at its dpi
-    // (with the 1200 dpi tiles, 1613 pixels differ at 96 dpi).
+    // (with the 1200 dpi tiles, 1613 pixels differ at 96 dpi); item L4w4: and with the filters drawn as Qt there.
     const canvas = page.getByRole('img', { name: 'Página 1 de 1' });
     const dpi = Number(await canvas.getAttribute('data-drawn')) * 360;
     expect(Math.abs(dpi - Math.round(dpi))).toBeLessThan(1e-6);

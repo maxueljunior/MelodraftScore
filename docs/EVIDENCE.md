@@ -4757,3 +4757,17 @@ Pixels over 40 of 255 off an edge, per image, PNG at 120 dpi against the desktop
 Image 3's 28 pixels lie on the bottom row and right column of the orange rectangle in the group with the drop shadow. In Qt 6.10's `qsvgfilter.cpp`, `QSvgFeOffset::apply` builds `QPoint(m_dx, m_dy)` and maps the point and the origin separately, each rounded: at 120 dpi the shadow moves 1 pixel across and 2 down (the browser: 1.98 and 1.98). With the file's `dx` changed by hand to one pixel, pixels over 40 drop from 86 to 38, those off an edge from 28 to 27. What is left is the edge's colour: the orange covers 0.64 of the edge pixel in the desktop's PNG and 0.82 here (the browser rasterizes the filtered element and resamples it at the page's position), and Qt blurs with three box blurs (`d` = 2) where the browser uses a Gaussian. Matching needs the filter drawn in pixels as Qt does (item L4w4).
 
 **Sizes [run]** (Brotli). Engine unchanged. The page (`index`) 29.22 → 29.58 KB; `svgLayer.ts` 0.82 → 1.10 KB (now also fetched to draw an image with a pattern); the worker 8.95 → 8.96 KB; the reader 17.12 → 17.14 KB. `triumph`: 3.06 MB, 143 MB after opening, 129 MB after garbage collection. `svg-effects.mscz`: 2.51 MB, 127 and 117 MB.
+
+### Filters of SVG images drawn in pixels as Qt (2026-11-22, item L4w4)
+
+Work files in `.cache/leve/l4w4` (`screen.mjs` of L4w2; `video.mjs`: the MP4 export, counting the files made with Qt's filters while the frames are drawn). The worker leaves each element with a filter of `feOffset`, `feGaussianBlur` and `feMerge` between two comments and sends its description (`DrawPixmap.filters`); the page (`svgFilter.ts`) has the browser draw the element alone, without its filter, in the filter region's whole pixels (`QRectF::toRect` of the mapped region, as `drawIntoBuffer`), runs `qsvgfilter.cpp`'s primitives on those premultiplied pixels (the offset as `QPoint(m_dx, m_dy)` mapped end by end with `qRound`; the blur's `d` = floor(σ·3√(2π)/4 + 0.5), three box blurs from summed-area tables with Qt's clamping and truncating division, the copies in and out moved by rounded whole pixels; `clipToTransformedBounds` as an antialiased SourceIn; merges as source-over with `BYTE_MUL`), and puts the result back as a PNG `<image>` on whole device pixels. The file is made per scale and fraction of a pixel of the image's position.
+
+| score, image | L4w3 | L4w4 |
+|---|---|---|
+| `svg-effects` (1)–(5) | 4, 0, 28, 0, 3 | 4, 0, 0, 0, 3 |
+| L4z `td` (1), (2) | 8, 28 | 8, 28 |
+| L4z `te` (1)–(3) | 58, 7, 25 | 58, 7, 25 |
+
+Pixels over 40 of 255 off an edge, per image, PNG at 120 dpi against the desktop's; in image 3, pixels over 40 at all went from 86 to 2. The canvas at 100% against the PNG at 96 dpi: 0 differ. MP4 export of `svg-effects`: the filtered file is made for the frame's position (2 filters), and a frame shows the blur and shadow in place; not compared with a desktop video. PDF and SVG exports are unchanged (their layers take L4w's path).
+
+**Sizes [run]** (Brotli). Engine unchanged. The page (`index`) 29.58 → 29.75 KB; the worker 8.96 → 9.01 KB; the reader 17.14 → 17.61 KB; `svgFilter.ts` 2.06 KB, fetched only for an image with such a filter. `triumph`: 3.06 MB, 144 MB after opening, 129 MB after garbage collection. `svg-effects.mscz`: 2.52 MB, 128 and 118 MB.

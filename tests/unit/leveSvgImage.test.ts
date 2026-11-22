@@ -9,6 +9,7 @@ import { charAttributes } from '../../leve/src/qtLineBreak';
 import { writeSvg } from '../../leve/src/svg';
 import { drawnAsQt, loadLineBreaks, readSvgImage, textAreasAsPaths } from '../../leve/src/svgImage';
 import { layerRect, tiledAt, type PatternTileAt } from '../../leve/src/svgLayer';
+import { qtFilter, type FilterAt, type Pixels } from '../../leve/src/svgFilter';
 
 beforeAll(() => loadLineBreaks('<textArea/>'));
 
@@ -397,12 +398,89 @@ describe('readSvgImage', () => {
     const at120 = tiledAt(out, tiles, [1 / 3, 0, 0, 1 / 3, 0, 0]);
     expect(at120).toMatch(/<g id="r"><pattern id="qt-\d+" patternUnits="userSpaceOnUse" x="0" y="0" width="12" height="12" patternTransform="matrix\(0\.833333 0 0 0\.833333 0 0\)"><g transform="matrix\(1\.2 0 0 1\.2 0 0\)"><defs>/);
     expect(tiledAt(out, tiles, [1e5, 0, 0, 1e5, 0, 0])).toMatch(/<pattern id="qt-\d+" width="0" height="0"><g><defs>/);
-    // The turbulence is not Qt's: its filter is taken out (its id from the copies in the tiles); the blur stays.
+    // The turbulence is not Qt's: its filter is taken out (its id from the copies in the tiles); the blur stays, for
+    // the page to draw as Qt (item L4w4).
     expect(out).not.toContain('id="f"');
     expect(out).toContain('<filter id="b"><feGaussianBlur stdDeviation="2"/></filter></defs>');
-    expect(out).toContain('<rect width="5" height="5" filter="url(#f)"/><rect width="5" height="5" filter="url(#b)"/>');
-    // Nothing to change: null.
-    expect(drawnAsQt(svgOf('<rect width="1" height="1" filter="url(#b)"/><filter id="b"><feGaussianBlur stdDeviation="2"/></filter>'), undefined, [1, 1])).toBeNull();
+    expect(out).toMatch(/<rect width="5" height="5" filter="url\(#f\)"\/><!--qt-\d+--><rect width="5" height="5" filter="url\(#b\)"\/><!--\/qt-\d+-->/);
+    // Nothing to change: null (a flood is the browser's).
+    expect(drawnAsQt(svgOf('<rect width="1" height="1" filter="url(#b)"/><filter id="b"><feFlood/></filter>'), undefined, [1, 1])).toBeNull();
+  });
+
+  it('marks a filter of offsets, blurs and merges for the page to draw as Qt (item L4w4)', () => {
+    const shadow =
+      '<filter id="s" x="-20%" y="-20%" width="150%" height="150%"><feOffset in="SourceAlpha" dx="3" dy="3" result="o"/>' +
+      '<feGaussianBlur in="o" stdDeviation="1.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>';
+    const file = svgOf(
+      `<defs>${shadow}<filter id="t"><feOffset dx="1" x="2"/></filter></defs><g opacity="0.5"><g filter="url(#s)" opacity="0.4" transform="translate(1 2)">` +
+        '<rect x="10" y="55" width="40" height="30" fill="orange"/><circle cx="60" cy="70" r="12"/></g></g><rect width="5" height="5" filter="url(#t)"/>',
+    );
+    const filters: FilterAt[] = [];
+    const out = drawnAsQt(file, undefined, [200, 200], [], filters)!;
+    // The offset with its own subregion stays the browser's.
+    expect(filters).toHaveLength(1);
+    const [f] = filters;
+    expect(out).toContain(`<g opacity="0.5"><!--${f.id}--><g filter="url(#s)"`);
+    expect(out).toContain(`</g><!--/${f.id}--></g><rect width="5" height="5" filter="url(#t)"/>`);
+    expect(f.primitives).toEqual([
+      { type: 'offset', in: 'SourceAlpha', result: 'o', dx: 3, dy: 3 },
+      { type: 'blur', in: 'o', result: 'b', sx: 1.5, sy: 1.5 },
+      { type: 'merge', in: '', result: '', inputs: ['b', 'SourceGraphic'] },
+    ]);
+    // The region: from 20% of the group's bounds (10, 55 to 72, 85) before, 150% of them, in the group's own space,
+    // which its transform and the viewBox's 2 pixels a unit take to the image's.
+    f.region.forEach((v, i) => expect(v).toBeCloseTo([-2.4, 49, 90.6, 94][i], 9));
+    expect(f.m).toEqual([2, 0, 0, 2, 2, 4]);
+    expect(f.parent).toEqual([2, 0, 0, 2, 0, 0]);
+    expect(f.opacity).toBeCloseTo(0.4, 12);
+    // The element alone, without its filter, its opacity and its transform.
+    expect(f.svg).toContain(';opacity:1;transform:none;filter:none"><rect x="10"');
+  });
+});
+
+describe('qtFilter (QSvgFilterContainer::applyFilter, item L4w4)', () => {
+  const filled = (x: number, y: number, w: number, h: number, rgba: number[]): Pixels => {
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < data.length; i += 4) data.set(rgba, i);
+    return { x, y, w, h, data };
+  };
+  const at = (p: Pixels, x: number, y: number) => {
+    const i = ((y - p.y) * p.w + (x - p.x)) * 4;
+    return [...p.data.subarray(i, i + 4)];
+  };
+  const region: [number, number, number, number] = [0.3, 0.4, 20.3, 20.4];
+
+  it('moves by whole pixels (the offset cut to whole units, then each end rounded) and clears outside the region', () => {
+    const source = filled(1, 1, 20, 20, [0, 0, 0, 0]);
+    source.data.set([255, 0, 0, 255], (4 * 20 + 4) * 4);
+    const out = qtFilter(source, { region, primitives: [{ type: 'offset', in: '', result: '', dx: 2.7, dy: 1 }] }, [1, 0, 0, 1, 0, 0])!;
+    expect([out.x, out.y, out.w, out.h]).toEqual([0, 0, 20, 20]);
+    // From (5, 5): 2 units (2.7 cut), 1 unit.
+    expect(at(out, 7, 6)).toEqual([255, 0, 0, 255]);
+    // 3 units of 0.66 pixel from 0.51: 2.49 rounds to 2, 0.51 to 1, so 1 pixel (1.98 would be 2).
+    const moved = qtFilter({ ...source, y: 0 }, { region: [0, 0, 30, 30], primitives: [{ type: 'offset', in: '', result: '', dx: 3, dy: 0 }] }, [0.66, 0, 0, 0.66, 0.51, 0])!;
+    expect([moved.x, moved.y, moved.w, moved.h]).toEqual([1, 0, 20, 20]);
+    expect(at(moved, 6, 4)).toEqual([255, 0, 0, 255]);
+    expect(at(moved, 7, 4)).toEqual([0, 0, 0, 0]);
+    // The region's edge: the first column 0.7 inside, the last whole.
+    const merged = qtFilter(filled(0, 0, 20, 20, [0, 0, 255, 255]), { region, primitives: [{ type: 'merge', in: '', result: '', inputs: [''] }] }, [1, 0, 0, 1, 0, 0])!;
+    expect(at(merged, 10, 10)).toEqual([0, 0, 255, 255]);
+    expect(at(merged, 0, 10)).toEqual([0, 0, 178, 178]);
+    expect(at(merged, 19, 10)).toEqual([0, 0, 255, 255]);
+  });
+
+  it('blurs with three boxes of d pixels that leave out the first column and row, as Qt', () => {
+    // sigma 0.5 pixel: d = 1, a box of the pixel alone, which Qt's sums leave empty in the first column and row.
+    const f = { region: [0, 0, 6, 4] as [number, number, number, number], primitives: [{ type: 'blur' as const, in: '', result: '', sx: 0.5, sy: 0.5 }] };
+    const out = qtFilter(filled(0, 0, 6, 4, [255, 255, 255, 255]), f, [1, 0, 0, 1, 0, 0])!;
+    expect(at(out, 0, 2)).toEqual([0, 0, 0, 0]);
+    expect(at(out, 3, 0)).toEqual([0, 0, 0, 0]);
+    expect(at(out, 3, 2)).toEqual([255, 255, 255, 255]);
+    // SourceAlpha: black with the alpha.
+    const alpha = qtFilter(filled(0, 0, 6, 4, [200, 100, 50, 200]), { ...f, primitives: [{ type: 'offset', in: 'SourceAlpha', result: '', dx: 0, dy: 0 }] }, [1, 0, 0, 1, 0, 0])!;
+    expect(at(alpha, 2, 2)).toEqual([0, 0, 0, 200]);
+    // A missing input: nothing.
+    expect(qtFilter(filled(0, 0, 6, 4, [0, 0, 0, 0]), { ...f, primitives: [{ type: 'blur', in: 'x', result: '', sx: 1, sy: 1 }] }, [1, 0, 0, 1, 0, 0])).toBeNull();
   });
 });
 

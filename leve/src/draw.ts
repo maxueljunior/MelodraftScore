@@ -4,9 +4,10 @@
 // (pen, brush, font, transform). Coordinates are multiplied by 1000 and are in units of 1/360 inch.
 //
 // This file is also imported by the Node tools in tools/leve/ (Node strips the types), so it only uses
-// TypeScript that can be erased: no enums, no namespaces, no imports (but types, and svgLayer.ts's tiles, downloaded
-// only for an SVG image with a pattern).
+// TypeScript that can be erased: no enums, no namespaces, no imports (but types, and svgLayer.ts's tiles and
+// svgFilter.ts's filters, downloaded only for an SVG image with a pattern or a filter).
 import type { PatternTileAt } from './svgLayer.ts';
+import type { FilterAt } from './svgFilter.ts';
 
 export const CANVAS_DPI = 360;
 const UNIT = 1 / 1000;
@@ -78,6 +79,9 @@ export interface DrawPixmap {
   /** An SVG image's pattern tiles, made in `data` at 1200 dpi, which the desktop makes at the drawing's resolution
    *  (item L4w3: the engine worker's drawnAsQt): loadImages makes the file again for the scale it is given. */
   tiles?: PatternTileAt[];
+  /** An SVG image's filters that Qt draws in the drawing's whole pixels (item L4w4: the engine worker's drawnAsQt),
+   *  drawn by the browser in `data`: loadImages draws them as Qt for the scale and the place it is given. */
+  filters?: FilterAt[];
 }
 export interface DrawItem {
   a_name?: string;
@@ -299,8 +303,8 @@ export async function svgPixels(bytes: Uint8Array, width: number, height: number
   return ctx.getImageData(0, 0, width, height).data;
 }
 
-/** An SVG image with pattern tiles made for one drawing's resolution (item L4w3), by its pixmap: the last one only.
- *  `image` null where that file does not decode (the 1200 dpi one is drawn). */
+/** An SVG image with pattern tiles made for one drawing's resolution (item L4w3), or filters drawn for it (item L4w4),
+ *  by its pixmap: the last one only. `image` null where that file does not decode (the 1200 dpi one is drawn). */
 const tiledImages = new WeakMap<DrawPixmap, { key: string; image: Decoded | null }>();
 
 /** The drawing's pixels per pixel of an image at 360 dpi (pmSize), drawn in `state` at `sx` × `sy` canvas pixels per
@@ -310,10 +314,26 @@ function pixmapLinear(state: DrawState, sx: number, sy: number): Matrix {
   return [sx * t[0] * UNIT, sy * t[1] * UNIT, sx * t[3] * UNIT, sy * t[4] * UNIT, 0, 0];
 }
 
+/** Where an image's file made for a drawing (`left`, `top` its first pixel) is drawn: the painter's transform without
+ *  its translation for the tiles, and for the filters (which Qt makes on the drawing's whole pixels) also the
+ *  translation's fraction of a pixel (the file is the same a whole pixel away). `device` the image's pixels at 360 dpi
+ *  to the drawing's, with that fraction. */
+function madeFor(p: DrawPixmap, state: DrawState, sx: number, sy: number, left: number, top: number): { key: string; linear: Matrix; device: Matrix } {
+  const linear = pixmapLinear(state, sx, sy);
+  if (!p.filters?.length) return { key: linear.join(' '), linear, device: linear };
+  const t = state.transform.map((v) => v * UNIT);
+  const [x, y] = p.point ?? [0, 0];
+  const m = multiply([sx, 0, 0, sy, -left, -top], multiply([t[0], t[1], t[3], t[4], t[6], t[7]], [1, 0, 0, 1, x * UNIT, y * UNIT]));
+  const fraction = (v: number) => (Math.round((v - Math.floor(v)) * 1e6) / 1e6) % 1;
+  const device: Matrix = [m[0], m[1], m[2], m[3], fraction(m[4]), fraction(m[5])];
+  return { key: device.join(' '), linear, device };
+}
+
 /** Decodes the page's images, for drawPage. A file the browser can't decode is left out, as Qt draws nothing for one.
- *  With `scale` (and `scaleY`), the scale drawPage is given: an SVG image with a pattern is also made with its tiles
- *  at that resolution, as the desktop makes them (item L4w3). */
-export async function loadImages(page: DrawPage, scale?: number, scaleY = scale): Promise<void> {
+ *  With `scale` (and `scaleY`, `left` and `top`), what drawPage is given: an SVG image with a pattern is also made with
+ *  its tiles at that resolution, as the desktop makes them (item L4w3), and one with a filter with the filter drawn as
+ *  Qt draws it there (item L4w4). */
+export async function loadImages(page: DrawPage, scale?: number, scaleY = scale, left = 0, top = 0): Promise<void> {
   if (!decodedImages.has(page)) {
     const images = new Map<string, Decoded>();
     for (const data of imagesOf(page)) {
@@ -334,20 +354,22 @@ export async function loadImages(page: DrawPage, scale?: number, scaleY = scale)
     for (const d of item.datas ?? []) {
       const state = page.states[d.state];
       for (const p of d.pixmaps ?? []) {
-        if (!state || !p.data || !p.tiles?.length) continue;
-        const linear = pixmapLinear(state, scale, scaleY);
-        const key = linear.join(' ');
+        if (!state || !p.data || !(p.tiles?.length || p.filters?.length)) continue;
+        const { key, linear, device } = madeFor(p, state, scale, scaleY, left, top);
         if (tiledImages.get(p)?.key === key) continue;
         const data = p.data;
         const tiles = p.tiles;
+        const filters = p.filters;
         let byKey = made.get(data);
         if (!byKey) made.set(data, (byKey = new Map()));
         let making = byKey.get(key);
         if (!making) {
-          making = import('./svgLayer.ts').then(({ tiledAt }) => {
-            const text = tiledAt(new TextDecoder().decode(imageBytes(data)), tiles, linear);
+          making = (async () => {
+            let text = new TextDecoder().decode(imageBytes(data));
+            if (tiles?.length) text = (await import('./svgLayer.ts')).tiledAt(text, tiles, linear);
+            if (filters?.length) text = await (await import('./svgFilter.ts')).filteredAt(text, filters, device);
             return decodeImage(new TextEncoder().encode(text));
-          });
+          })();
           byKey.set(key, making);
         }
         tiledImages.set(p, { key, image: await making.catch(() => null) });
@@ -358,10 +380,13 @@ export async function loadImages(page: DrawPage, scale?: number, scaleY = scale)
   await walk(page.item);
 }
 
-/** What drawData needs of drawPage: its scale, and whether an image was drawn without its tiles made at it. */
+/** What drawData needs of drawPage: its scale and first pixel, and whether an image was drawn without its tiles or
+ *  filters made for it. */
 interface View {
   sx: number;
   sy: number;
+  left: number;
+  top: number;
   untiled: boolean;
 }
 
@@ -401,10 +426,11 @@ function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState
   for (const item of data.pixmaps ?? []) {
     let image = item.data && item.point ? images?.get(item.data) : undefined;
     if (!image) continue;
-    if (item.tiles?.length) {
-      // Its tiles at this resolution (item L4w3), or the 1200 dpi ones until loadImages makes them.
+    if (item.tiles?.length || item.filters?.length) {
+      // Its tiles at this resolution (item L4w3) and its filters drawn as Qt here (item L4w4), or the 1200 dpi tiles and
+      // the browser's filters until loadImages makes them.
       const tiled = tiledImages.get(item);
-      if (tiled?.key === pixmapLinear(state, view.sx, view.sy).join(' ')) image = tiled.image ?? image;
+      if (tiled?.key === madeFor(item, state, view.sx, view.sy, view.left, view.top).key) image = tiled.image ?? image;
       else view.untiled = true;
     }
     const [x, y] = item.point!;
@@ -420,13 +446,13 @@ function drawItem(ctx: Context, item: DrawItem, states: Record<number, DrawState
 /** Draws the page with `scale` canvas pixels per engine unit (1 gives 360 dpi). With `left` and `top`, the canvas
  *  holds only the piece of the page from that pixel on (a tile of an image too big for one canvas). With `scaleY`,
  *  another scale down than across (a video frame, whose painter rounds the page's width and height apart). The page's
- *  images are drawn when loadImages has decoded them. False when an SVG image's pattern tiles were not made at this
- *  scale (loadImages with it, then draw again); they are drawn at 1200 dpi. */
+ *  images are drawn when loadImages has decoded them. False when an SVG image's pattern tiles or filters were not made
+ *  for this scale and place (loadImages with them, then draw again); they are drawn at 1200 dpi and by the browser. */
 export function drawPage(ctx: Context, page: DrawPage, scale = 1, left = 0, top = 0, scaleY = scale): boolean {
   ctx.save();
   ctx.setTransform(scale, 0, 0, scaleY, -left, -top);
   const base = ctx.getTransform();
-  const view: View = { sx: scale, sy: scaleY, untiled: false };
+  const view: View = { sx: scale, sy: scaleY, left, top, untiled: false };
   drawItem(ctx, page.item, page.states, base, view, decodedImages.get(page));
   ctx.restore();
   return !view.untiled;

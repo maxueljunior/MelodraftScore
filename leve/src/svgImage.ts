@@ -26,6 +26,7 @@
 import { multiply, shownGlyphs, type DrawFont, type Matrix } from './draw.ts';
 import type { ExportFace } from './pdf.ts';
 import { patternHead, patternTile, type PatternTileAt } from './svgLayer.ts';
+import type { FilterAt, FilterPrimitive } from './svgFilter.ts';
 
 /** The font file of a text's family and style, open in HarfBuzz (exportPages.ts's faces). */
 export type SvgFaceOf = (font: DrawFont) => ExportFace | null;
@@ -195,13 +196,15 @@ export function textAreasAsPaths(text: string, faceOf: SvgFaceOf): string | null
  *  tile as Qt makes it), each filter Qt does not apply taken out (the browser then draws the element without it, as
  *  the CSS filter of a missing element), and each textArea as paths (textAreasAsPaths). `size` is the image's size
  *  in the engine's units (draw.ts's pmSize): a pattern's tile is made at the PDF's 1200 dpi, and each one goes in
- *  `tiles`, for the page to make it at the resolution it draws at (item L4w3, svgLayer.ts's tiledAt). The rest stays
- *  the browser's. Null when nothing changes. */
-export function drawnAsQt(text: string, faceOf: SvgFaceOf | undefined, size: [number, number], tiles?: PatternTileAt[]): string | null {
-  return forTheBrowser(text, faceOf, size, tiles);
+ *  `tiles`, for the page to make it at the resolution it draws at (item L4w3, svgLayer.ts's tiledAt). An element
+ *  with a filter of feOffset, feGaussianBlur and feMerge stays, between two comments, and goes in `filters`, for the
+ *  page to draw it as Qt at its pixels (item L4w4, svgFilter.ts's filteredAt). The rest stays the browser's. Null
+ *  when nothing changes. */
+export function drawnAsQt(text: string, faceOf: SvgFaceOf | undefined, size: [number, number], tiles?: PatternTileAt[], filters?: FilterAt[]): string | null {
+  return forTheBrowser(text, faceOf, size, tiles, filters);
 }
 
-function forTheBrowser(text: string, faceOf: SvgFaceOf | undefined, size: [number, number] | null, tiles?: PatternTileAt[]): string | null {
+function forTheBrowser(text: string, faceOf: SvgFaceOf | undefined, size: [number, number] | null, tiles?: PatternTileAt[], filters?: FilterAt[]): string | null {
   try {
     const read = readTree(text, faceOf);
     if (!read) return null;
@@ -214,13 +217,19 @@ function forTheBrowser(text: string, faceOf: SvgFaceOf | undefined, size: [numbe
       delete node.attrs.id;
     }
     const toPm: Matrix = size ? [size[0] / box[2], 0, 0, size[1] / box[3], 0, 0] : IDENTITY;
-    const writer: BrowserWriter = { count: 0, toPm, prefix: uniquePrefix(text), tiles: [] };
+    const writer: BrowserWriter = { count: 0, toPm, prefix: uniquePrefix(text), tiles: [], filters: [] };
     const walk = (node: XmlNode, parent: Style, around: Matrix): void => {
       for (const child of node.children) {
         if (SILENT.has(child.name)) continue;
         try {
           const props = propertiesOf(child);
           if (props.get('display') === 'none') continue;
+          const filter = size && child.span ? qtFilterOf(child, props, parent, around, drawing, writer, text) : null;
+          if (filter) {
+            writer.filters.push(filter);
+            pieces.push([...child.span!, `<!--${filter.id}-->${text.slice(...child.span!)}<!--/${filter.id}-->`]);
+            continue;
+          }
           const style = styleOf(child, parent, drawing);
           if (child.name === 'g' || child.name === 'a') {
             drawing.chain.push(child);
@@ -260,6 +269,7 @@ function forTheBrowser(text: string, faceOf: SvgFaceOf | undefined, size: [numbe
     walk(root, styleOf(root, ROOT_STYLE, drawing), IDENTITY);
     if (!pieces.length) return null;
     tiles?.push(...writer.tiles);
+    filters?.push(...writer.filters);
     pieces.sort((a, b) => a[0] - b[0]);
     let out = '';
     let at = 0;
@@ -298,13 +308,72 @@ function filterIgnored(filter: XmlNode): boolean {
   return filter.children.some((c) => c.name.startsWith('fe') && !FILTER_PRIMITIVES.has(c.name));
 }
 
+/** An element with a filter the page draws as Qt (item L4w4, svgFilter.ts): one Qt draws through applyFilter (no
+ *  mask), with a filter of feOffset, feGaussianBlur and feMerge over the filter's region, nothing in it the browser
+ *  draws otherwise (drawnOtherwise, a textArea), and no <use> of it. Null for one that stays the browser's. */
+function qtFilterOf(node: XmlNode, props: Map<string, string>, parent: Style, around: Matrix, drawing: Drawing, writer: BrowserWriter, text: string): FilterAt | null {
+  if (!LAYERED.has(node.name) || urlId(props.get('mask'))) return null;
+  const filter = drawing.ids.get(urlId(props.get('filter')) ?? '');
+  if (filter?.name !== 'filter' || filterIgnored(filter) || (filter.attrs.primitiveUnits ?? '').includes('objectBoundingBox')) return null;
+  const primitives = primitivesOf(filter);
+  if (!primitives || drawnOtherwise(node, props, drawing.ids, 1) || /<(?:[\w.-]+:)?textArea[\s/>]/.test(text.slice(...node.span!))) return null;
+  if (node.attrs.id && text.includes(`#${node.attrs.id}`)) return null;
+  const shapes: SvgShape[] = [];
+  try {
+    drawNode(node, parent, IDENTITY, { ...drawing, shapes });
+  } catch (error) {
+    if (error instanceof Unsupported) return null;
+    throw error;
+  }
+  const layer = shapes.length === 1 ? shapes[0].layer : undefined;
+  if (!layer || layer.kind !== 'filter' || !(layer.bounds[2] >= layer.bounds[0]) || !(parent.opacity > 0)) return null;
+  const toParent = multiply(writer.toPm, around);
+  return {
+    id: `${writer.prefix}${(writer.count += 1)}`,
+    svg: layerSvg(node, drawing, true),
+    region: layer.bounds,
+    m: multiply(toParent, shapes[0].matrix),
+    parent: toParent,
+    opacity: Math.min(1, layer.alpha / parent.opacity),
+    primitives,
+  };
+}
+
+/** A filter's primitives as QSvgHandler reads them (createFeOffsetNode, createFeGaussianBlurNode, createFeMergeNode),
+ *  or null with another primitive or one with its own subregion (x, y, width or height). */
+function primitivesOf(filter: XmlNode): FilterPrimitive[] | null {
+  const number = (s: string) => {
+    const m = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(s);
+    return m ? Number(m[0]) : 0;
+  };
+  const out: FilterPrimitive[] = [];
+  for (const c of filter.children) {
+    if (!c.name.startsWith('fe')) continue;
+    const a = c.attrs;
+    if (['x', 'y', 'width', 'height'].some((k) => a[k])) return null;
+    const io = { in: a.in ?? '', result: a.result ?? '' };
+    if (c.name === 'feOffset') out.push({ type: 'offset', ...io, dx: a.dx ? symbolLength(a.dx) : 0, dy: a.dy ? symbolLength(a.dy) : 0 });
+    else if (c.name === 'feGaussianBlur') {
+      const s = a.stdDeviation ?? '';
+      const parts = s.split(' ');
+      const sx = Math.max(0, number(parts[0]));
+      const sy = s.includes(' ') ? Math.max(0, number(parts[parts.length - 1])) : sx;
+      out.push({ type: 'blur', ...io, sx, sy });
+    } else if (c.name === 'feMerge') out.push({ type: 'merge', ...io, inputs: c.children.filter((n) => n.name === 'feMergeNode').map((n) => n.attrs.in ?? '') });
+    else return null;
+  }
+  return out;
+}
+
 /** What browserShapes needs across the file: the ids written so far, their prefix (none of the file's starts with it),
- *  the image's viewBox to its pixels at 360 dpi (pmSize; a pattern's tile is made at 1200 dpi) and the tiles made. */
+ *  the image's viewBox to its pixels at 360 dpi (pmSize; a pattern's tile is made at 1200 dpi), the tiles made and the
+ *  filters the page draws. */
 interface BrowserWriter {
   count: number;
   prefix: string;
   toPm: Matrix;
   tiles: PatternTileAt[];
+  filters: FilterAt[];
 }
 
 /** The PDF's 1200 dpi, in pixels per pixel at 360 dpi. */
@@ -1587,11 +1656,11 @@ function defsOf(drawing: Drawing): string {
 
 /** A layer's element for the browser (SvgLayer's svg): the file's elements as definitions (what it refers to), then
  *  the element inside a group for each element around it, which gives it their style and no more. */
-function layerSvg(node: XmlNode, drawing: Drawing): string {
+function layerSvg(node: XmlNode, drawing: Drawing, noFilter = false): string {
   // QSvgNode::draw paints the image with the painter's opacity: the element's and those around it are the image's.
-  // A filter Qt does not apply (item L4w2) is not the browser's either.
+  // A filter Qt does not apply (item L4w2) is not the browser's either, nor one the page applies (item L4w4).
   const filter = drawing.ids.get(urlId(propertiesOf(node).get('filter')) ?? '');
-  let out = xmlOf(node, node.name, `opacity:1;transform:none${filter?.name === 'filter' && filterIgnored(filter) ? ';filter:none' : ''}`);
+  let out = xmlOf(node, node.name, `opacity:1;transform:none${noFilter || (filter?.name === 'filter' && filterIgnored(filter)) ? ';filter:none' : ''}`);
   for (const around of [drawing.root, ...drawing.chain].reverse()) {
     out = xmlOf(around, 'g', 'opacity:1;transform:none;mask:none;filter:none;clip-path:none', out);
   }
