@@ -63,7 +63,6 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L4h2. O que as partes rodam ao iniciar o motor [Opus]**: os inicializadores delas rodam a cada início (o `std::regex` global do MusicXML, os esquemas JSON do validador do MNX), e o esquema do MNX (44 KB) fica no motor. Medir o tempo e a memória e, se valer, pôr em funções (patch). Ver L4h.
 - [ ] **L3d. Os outros idiomas do app. [Opus]** Hoje só inglês e português (`i18n.ts`, `menuData.ts`, `actionData.ts`). Pôr os da landing (espanhol, francês, alemão, japonês, chinês simplificado): os títulos do MuseScore dos `.ts` de `share/locale/` (estender `tools/leve/menus.mjs`), um arquivo por idioma baixado só por quem o usa, as mensagens do Notavia à mão; japonês e chinês sem espaçamento nas letras (`DESIGN.md`).
 - [ ] **L2c. Zoom de 800% e 1600%. [Opus]** A página vai até 400%: cada página é um canvas inteiro (até 16 milhões de pixels). Para ir além, desenhar só o pedaço à vista.
 - [ ] **L5e. O som e o cursor contra o app real [Opus]**: as notas e os inícios foram comparados com o MIDI do app real; o som que sai e a posição do cursor só seguiram o código. Quando houver gravações do app real (`MuseScore4.exe -o x.wav`) ou o protótipo rodando, comparar com `tools/engine-probe/compare-audio.mjs` e `compare-cursor.mjs`.

@@ -4866,3 +4866,16 @@ The texts in Edwin alone were already 0 to 1 wider than the prototype's (the eng
 | `triumph` engine heap | 20 MB | 24 MB |
 | `testHello.mxl` downloaded | 2.57 MB | 2.58 MB |
 | `fallback-fonts` downloaded / memory | — | 5.24 MB (DejaVu Sans 307 KB, Bravura 317 KB, whole FreeSerif 1.42 MB, whole FreeSans 663 KB) / 158 / 137 MB |
+
+### What the parts run when the engine starts (2026-11-23, item L4h2, no change)
+
+Measured in Node 24 on the whole engine (`.cache/leve/engine/leve_engine.wasm`, with a name section from `leve_engine.js.symbols`; the same code the split engine runs at start), timing `__wasm_call_ctors` and reading `sbrk_val` (0x17107c in the linker map) before and after it. To measure one initializer, the function it calls was replaced by one that returns the value (measurement only).
+
+| | first run in a process | later runs | heap (`sbrk`) |
+|---|---|---|---|
+| all static initializers | 70–75 ms wall (31 ms in their frames by `--cpu-prof`; the rest is V8 compiling each function at first call) | 5–10 ms | +1.43 MB (3.15 → 4.58 MB) |
+| without `MNX_VERSION` (mnxdom `BaseTypes.h`: `getMnxSchemaVersion()` parses the whole 44 KB MNX schema with nlohmann to read `$id`; used nowhere) | 66.5 ms mean of 6 (71.3 with it) | ~5 ms (~8 with it) | +1.376 MB (−57 KB of peak; the parsed schema is freed at once) |
+| also without `draft7_schema_builtin` (the validator's draft 7 metaschema, a global parsed with `_json`; used nowhere in the engine) | within the noise (~0.2 ms by profile) | — | +1.372 MB (−4 KB) |
+| the ornament tables of an engraving header (`excursions`, `baroque`, ...), built once in each translation unit that includes it, the engine's and the parts' | ~1 ms in all (profile) | ~0.35 ms | — |
+
+No initializer builds a `std::regex`: of the 466 `_GLOBAL__sub_I_*` functions in the engine's objects, none references `basic_regex` (MusicXML's expressions and the validator's format checks are function-local statics, built at first use). Kept in the engine only because of the two parses: 33 KB of nlohmann's parser (7.2 KB with Brotli), the MNX schema (3.7 KB) and the draft 7 text (0.7 KB), about 12 KB of the engine's 1,986 KB. Decision: no patch (a patch mechanism for mnxdom and json-schema-validator, a rebuild and the 2450-file comparison for 3–5 ms per start, 12 KB and 0.06 MB).

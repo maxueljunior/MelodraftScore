@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança). Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -1437,3 +1437,15 @@ Os filtros que ficavam com o navegador saem agora na tela, no PNG e no vídeo co
 - O `.notdef` é desenhado na tela com U+10FFFD, de uso privado: o Chromium não procura outra fonte para ele (L2b) e desenha o `.notdef` da própria fonte, como o Qt.
 - Os pedaços entram no JSON pelo `main.cpp`, depois do `DrawDataJson`, sem patch no MuseScore: uma página sem esses textos sai igual, byte a byte.
 - Do trabalho do agente anterior (parado no build, sem relatório), tudo ficou; este agente compilou, comparou com o protótipo e com o motor de antes, mediu, pôs `fallback.txt` no `OPEN_FILES` e escreveu o teste de navegador. Build no Docker como no L4h (`--memory 3g --memory-swap 6g`, `ninja -j 2`, a cópia LF por `git archive` com os arquivos do item, o vigia de memória em 350 e 1500 MB, contêiner apagado no fim). O motor de antes ficou em `.cache/leve/engine/split-before-l2d`.
+
+## L4h2. O que as partes rodam ao iniciar o motor (2026-11-23, fechado sem mudança)
+
+**Pronto.** Medido o que os inicializadores das partes custam a cada início do motor; o ganho de tirá-los é pequeno demais para um patch e um build, e nada mudou no motor. Não há `std::regex` global: nenhum dos 466 inicializadores do motor monta um (as expressões do MusicXML e as do validador do MNX são estáticas dentro de funções, montadas no primeiro uso). O que pesa é uma linha do mnxdom, `inline const int MNX_VERSION = getMnxSchemaVersion();` (`BaseTypes.h`, usada em lugar nenhum), que a cada início lê o esquema do MNX inteiro (44 KB) com o nlohmann só para tirar o `$id`; e o esquema "draft 7" do validador (`draft7_schema_builtin`, também sem uso no motor), lido a cada início.
+
+**Medido** (Node 24, o motor inteiro com os nomes do `leve_engine.js.symbols`, a mesma programação do motor em partes; a função trocada por uma que só devolve o valor, para medir sem ela). Todos os inicializadores: 70 a 75 ms na primeira vez (o V8 compila cada função no primeiro uso; o perfilador põe 31 ms nos inicializadores), 5 a 10 ms nas outras, e o heap do motor sobe 1,43 MB. O esquema do MNX: 4 a 5 ms na primeira vez (média de 6 de 71,3 para 66,5 ms; 3 ms pelo perfilador), 3 ms nas outras, e 57 KB a mais no pico do heap (liberado logo, e reaproveitado). O draft 7: 0,2 ms e 4 KB. As tabelas de ornamentos de um cabeçalho do engraving, montadas uma vez em cada arquivo que o inclui (do motor e das partes): 1 ms ao todo. Por causa deles, ficam no motor 33 KB do leitor de JSON do nlohmann (7,2 KB com Brotli), o esquema do MNX (3,7 KB) e o draft 7 (0,7 KB): uns 12 KB dos 1.986 KB do motor. Medidas em `docs/EVIDENCE.md`, seção 9.
+
+**Comparado.** Nada a comparar: o motor, a página e os dados não mudaram. `npm test` (917, 1 pulado).
+
+**Decisões.**
+- Não mudar (regra 8): tirar os dois daria de 3 a 5 ms por início do motor (a página 1 de `triumph` sai em 0,6 s), 12 KB a menos com Brotli (0,6% do motor; quem abre um MNX passa a baixá-los) e 0,06 MB; custaria um jeito novo de aplicar patches ao mnxdom e ao validador (baixados à parte do MuseScore, sem patches hoje), um build e a comparação dos 2450 arquivos. Se um item futuro precisar mudar o mnxdom de qualquer jeito, o mesmo patch pode apagar a linha do `MNX_VERSION` e fazer o draft 7 ser lido só quando usado.
+- As tabelas de ornamentos não são das partes (todo arquivo do engraving as monta) e custam 1 ms: sem item novo.
