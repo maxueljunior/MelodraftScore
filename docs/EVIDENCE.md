@@ -4907,3 +4907,32 @@ Memory (`measure-app.mjs --zoom=N`, viewport 1280×900, Windows, page process pr
 | after, 1600% | 173 MB | 142 MB | 1.50 M | 65 in 66 steps, 5.4 ms |
 
 The first draw of a zoom takes up to 44 ms (fonts at a new size). By Chromium's memory-infra after the collection, 100% against 1600%: canvases 6.6 against 4.7 MB, the compositor's tiles 20 against 32 MB and Blink's heap 5.8 against 15 MB (the 66 scrolls); the canvases no longer grow with the zoom. Seen drawn at 1600×1000, 820×1180 (2x) and 390×844 (3x), at 800% and 1600%.
+### The sound and the playback cursor against the desktop app (2026-11-23, item L5e)
+
+**Sound.** `tools/leve/check-sound-real.mjs` exports each score to WAV (44100 Hz, 32-bit float) with the installed MuseScore Studio 4.7.6 (`MuseScore4.exe -o x.wav`) and with the light version's export (the two engines in Node, `check-sound.mjs` with `export=wav`, blocks of 4096 as the app's export; L6c showed the export in the page's 128-frame blocks is the played sound, sample by sample). The desktop app used MS Basic: its log says `MuseSampler library not found` on every run (no Muse Sounds here), and its `MS Basic.sf3` is byte for byte the light version's. Results after the fix below (max difference of any sample; difference energy against the signal):
+
+| score | seconds | first difference | max difference | difference | `compare-audio.mjs` |
+|---|---|---|---|---|---|
+| tempo, repeats, chords, mixer, drums, real-hide-off | 11–17.7 | 3.22 s | 5.1e-7 – 1.3e-6 | −106.7 to −108.8 dB | envelope 1, level 0 dB, chroma 1 |
+| triumph | 163 | 3.22 s | 1.2e-6 | −106.0 dB | same |
+| Unclaimed_Gift (demo) | 91.75 | 3.22 s | 1.1e-6 | −106.2 dB | same |
+| Brassed_Up (demo; swing by a system text) | 48.8 | 0 s | 9.3e-6 | −106.4 dB | same |
+| testSwingTexts (MuseScore's MIDI export test) | 13 | 0 s | 2.9e-6 | −105.8 dB | same |
+| capo_mode_changes, capo_bend (MuseScore's capo tests) | 5 | 3.22 s | 2e-11, 1.7e-10 | −199, −179 dB | same |
+| Dynamic_Strings (demo) | 69.7 | 0 s | 0.23 | −24.3 dB | envelope 0.997, chroma min 0.47 |
+
+Every pair has the same number of samples. The first 3.22 s are identical bit for bit in most scores; after that, float rounding (WebAssembly against x64) leaves about −106 dB. Before the fix, Brassed_Up differed at −2.8 dB from 0.8 s on (same level and chroma, other timing), the two capo tests at +3 dB: the light engine never filled the staves' swing map (`Score::updateSwing`, which `MasterNotation::setMasterScore` calls) nor the capo map (`Score::updateCapo(true)`, in `NotationProject::doLoad` before the layout). Removing the swing text from Brassed_Up made it −106.5 dB with the old engine. Both calls are now in `leve_open` (and `updateSwing` in the import path, as `doImport` ends in `setMasterScore`). With the capo before the layout, `capo_save_open.mscx` draws its tab fret as "1" (before "2"), as the desktop's MusicXML export of it says (`<fret>1</fret>`); `compare-engines.mjs --musescore`: 1150 files, 1148 the same, that one and `adeste.mscx` (the same alone).
+
+Dynamic_Strings still differs: at each acciaccatura under `sfpp` (0, 3.3, 6.7, 8.4, 10.1, 11.8, 13.5 s) the desktop's grace note is loud in the first 60 ms (−2 to +6 dB per 10 ms) and the light version's is 20 to 40 dB softer; from 16 s on the two are at −106 dB. Without the grace notes, or with the compound dynamics made plain (sfpp → pp, fp → p), the two are at −106 dB. Item L5s.
+
+**Cursor.** The desktop app does not give its cursor, but `-o x.spos` (`PositionsWriter`) gives each chord/rest segment's page x, the top of its system's first staff and the system's height (pagePos × 12, i.e. 1/14400 inch at the default 1200 dpi) and its time with the repeats (`utick2utime`, rounded to ms); its cursor (`resolveCursorRectByTick`) is one space left of the segment at that time, 3 spaces above the staff and the system's height plus 6 spaces tall. `tools/leve/check-cursor.mjs` plays each score in Node as the page does (128-frame blocks; `check-sound.mjs` option `cursor` records `leve_play_state` after each block) and takes the cursor back to each segment's time along the least-squares line of the blocks up to the next segment. The `.spos` files are kept in `tests/fixtures/playback/real/`.
+
+| score | segments compared | x, worst | time, worst | page, top, height |
+|---|---|---|---|---|
+| tempo (three tempos) | 24 of 24 | −0.91 unit | −2.5 ms | equal (within the file's 1/12) |
+| repeats (D.C. al Fine) | 28 of 28 | −0.92 | −1.4 ms | equal |
+| chords, mixer, drums | 16, 16, 32 | −0.76 to −0.94 | −0.8 to −1.1 ms | equal |
+| real-hide-off | 4 of 16 (12 only in the hidden Flute, which the cursor skips) | −0.81 | −0.9 ms | equal |
+| triumph (several pages) | 423 of 423 | −1.04 | −2.5 ms | equal |
+
+A unit is 1/1200 inch. Both cursors drop the segment's fraction of a unit (`int x1`) and sit at the tick the time falls in (`secToTick`), so up to a unit and a tick behind is the same cursor; none is further off, none ahead.

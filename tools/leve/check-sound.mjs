@@ -39,13 +39,14 @@
 // played, sample by sample, with the score's mixer changed; with the app's blocks and reverb, the same length, level
 // and envelope; each format reads back in ffprobe and ffmpeg with its rate and length, the FLAC with the WAV's
 // samples. --block and --rate set the playback's block and sample rate (128 and 44100, as the page).
+// Item L5e: option cursor writes where the playback cursor is after each block, for tools/leve/check-cursor.mjs.
 // Item L7b: option exportpart=<name> exports that part of the score (made or not yet, by its name in File > Export)
 // instead of the score: its own mute and solo play. Run without scores: the Flute part of a score without parts is
 // the score's export with the other instrument muted in the mixer, sample by sample.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { appSourceDir, cacheDir, startEngine } from './engine.mjs';
@@ -77,7 +78,7 @@ const mode = option('--render', null);
 const LOWPASS_INIT = option('--lowpass', 'on') !== 'off';
 /** Another build of the light engine (a copy of .cache/leve/engine/split), to compare with what it played. */
 const ENGINE_DIR = option('--engine', null);
-const { groupsFor, place } = await import(join(appSourceDir, 'soundParts.ts'));
+const { groupsFor, place } = await import(pathToFileURL(join(appSourceDir, 'soundParts.ts')).href);
 
 /** A score's name for the report, with its options ("chords.mscz#loop"). */
 const labelOf = (score) => {
@@ -336,6 +337,9 @@ async function render(kind, scores) {
     const length = Math.min(seconds, (options.includes('loop') ? 2 * (total - 3) : total) + (options.includes('countin') ? 3 : 0) + 1);
     const blocks = playing ? Math.ceil((length * SAMPLE_RATE) / BLOCK) : 0;
     const out = new Float32Array(blocks * BLOCK * 2);
+    // Item L5e: with "cursor", where the playback cursor is after each block, as the page reads it (leve_play_state):
+    // [seconds the audio engine played, tick, page, x, y, w, h], the rectangle inside its page in 1/360 inch.
+    const cursor = options.includes('cursor') ? [] : null;
     for (let b = 0; b < blocks; b += 1) {
       for (const [at, option] of later) if (b === Math.round((at * SAMPLE_RATE) / BLOCK)) changeSound(option);
       for (const [at, option] of laterFx) if (b === Math.round((at * SAMPLE_RATE) / BLOCK)) changeFx(option);
@@ -346,7 +350,12 @@ async function render(kind, scores) {
         }
       }
       out.set(renderBlock(), b * BLOCK * 2);
+      if (cursor) {
+        const now = state();
+        if (now.cursor) cursor.push([now.secs, now.tick, now.cursor.page, now.cursor.x, now.cursor.y, now.cursor.w, now.cursor.h]);
+      }
     }
+    if (cursor) writeFileSync(join(WORK, `${kind}-${n}.cursor.json`), JSON.stringify(cursor));
     const played = state();
     if (playing) {
       command('stop');

@@ -839,6 +839,8 @@ static int importScore(const io::path_t& filePath, const std::string& suffix)
         return 0;
     }
     project->setupMasterScore(true);
+    //! MasterNotation::setMasterScore: the swing of the staff and system texts (item L5e)
+    score->updateSwing();
     score->setMetaTag(u"originalFormat", String::fromStdString(suffix));
     readPartsSoloMute(score, nullptr);
 
@@ -912,7 +914,12 @@ int leve_open(const char* path)
     if (!project->loadMscz(reader, &inOutData, true)) {
         return 0;
     }
+    //! NotationProject::doLoad: the capos, before the layout (the desktop lays the score out after it, here
+    //! setupMasterScore does). Without them a capo neither sounds nor changes the frets (item L5e).
+    project->masterScore()->updateCapo(/* ignoreNotationUpdate */ true);
     project->setupMasterScore(true);
+    //! MasterNotation::setMasterScore: the swing of the staff and system texts (item L5e)
+    project->masterScore()->updateSwing();
 
     //! NotationProject::doLoad reads the cloud info with std::map's operator[], which adds the tags a file has
     //! not got, empty: so a saved file has them, as the desktop's (item L6n). An imported file does not

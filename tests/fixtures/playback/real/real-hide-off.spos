@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<score>
+  <elements>
+    <element id="0" x="21519" y="25370" sx="1480.45" sy="3968.5" page="0">
+      </element>
+    <element id="1" x="43205" y="25370" sx="0" sy="3968.5" page="0">
+      </element>
+    <element id="2" x="43205" y="25370" sx="0" sy="3968.5" page="0">
+      </element>
+    <element id="3" x="43205" y="25370" sx="0" sy="3968.5" page="0">
+      </element>
+    <element id="4" x="44719" y="25370" sx="1480.45" sy="3968.5" page="0">
+      </element>
+    <element id="5" x="66404" y="25370" sx="0" sy="3968.5" page="0">
+      </element>
+    <element id="6" x="66404" y="25370" sx="0" sy="3968.5" page="0">
+      </element>
+    <element id="7" x="66404" y="25370" sx="0" sy="3968.5" page="0">
+      </element>
+    <element id="8" x="67918" y="25370" sx="1480.45" sy="3968.5" page="0">
+      </element>
+    <element id="9" x="89604" y="25370" sx="0" sy="3968.5" page="0">
+      </element>
+    <element id="10" x="89604" y="25370" sx="0" sy="3968.5" page="0">
+      </element>
+    <element id="11" x="89604" y="25370" sx="0" sy="3968.5" page="0">
+      </element>
+    <element id="12" x="91118" y="25370" sx="1480.45" sy="3968.5" page="0">
+      </element>
+    <element id="13" x="112804" y="25370" sx="0" sy="3968.5" page="0">
+      </element>
+    <element id="14" x="112804" y="25370" sx="0" sy="3968.5" page="0">
+      </element>
+    <element id="15" x="112804" y="25370" sx="0" sy="3968.5" page="0">
+      </element>
+    </elements>
+  <events>
+    <event elid="0" position="0">
+      </event>
+    <event elid="1" position="500">
+      </event>
+    <event elid="2" position="1000">
+      </event>
+    <event elid="3" position="1500">
+      </event>
+    <event elid="4" position="2000">
+      </event>
+    <event elid="5" position="2500">
+      </event>
+    <event elid="6" position="3000">
+      </event>
+    <event elid="7" position="3500">
+      </event>
+    <event elid="8" position="4000">
+      </event>
+    <event elid="9" position="4500">
+      </event>
+    <event elid="10" position="5000">
+      </event>
+    <event elid="11" position="5500">
+      </event>
+    <event elid="12" position="6000">
+      </event>
+    <event elid="13" position="6500">
+      </event>
+    <event elid="14" position="7000">
+      </event>
+    <event elid="15" position="7500">
+      </event>
+    </events>
+  </score>
