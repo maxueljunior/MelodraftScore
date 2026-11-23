@@ -1,0 +1,262 @@
+Light version: the audio engine's SharedHashMap (the mpe articulation maps of each note it receives) goes through its
+elements in the order of the Microsoft STL's std::unordered_map, as the desktop app on Windows, with the same class as
+the engine's patch 0030 (item L5t). The audio engine plays a note on the program of the first articulation of its map
+that the instrument maps to one (soundmapping.h, ChannelMap::resolveChannelForEvent): with libc++, a palm-muted note
+under "distortion" on an electric guitar took the other one's program than in the desktop app (tests/fixtures/
+playback/articulation-order.mscx, tools/leve/check-sound-real.mjs).
+
+diff --git a/src/framework/global/types/sharedhashmap.h b/src/framework/global/types/sharedhashmap.h
+index 6c12a3c..8659f8c 100644
+--- a/src/framework/global/types/sharedhashmap.h
++++ b/src/framework/global/types/sharedhashmap.h
+@@ -22,10 +22,241 @@
+ 
+ #pragma once
+ 
++#include <cstdint>
++#include <cstdlib>
++#include <initializer_list>
++#include <iterator>
++#include <list>
+ #include <memory>
+ #include <unordered_map>
++#include <utility>
+ 
+ namespace muse {
++//! Light version (item L5s): a std::unordered_map that is gone through in the order the Microsoft STL's goes, the
++//! desktop app's on Windows. MuseScore's playback depends on that order: ArticulationMap::calculateAverage takes the
++//! expression of its first articulation when none changes the dynamics, so a grace note under "sf" (Subito and
++//! Acciaccatura) took Subito's, a loud attack, on Windows, and Acciaccatura's, much softer, with libc++.
++//! The Microsoft STL keeps its elements in one list, each bucket's together: a new key goes after the last of its
++//! bucket, or at the end; growing (8 buckets, then 64 and 512 when the size passes them, then the next power of two)
++//! takes the list in its order and puts each element after the last one of its new bucket seen so far. Its std::hash
++//! of an integer or an enum is FNV-1a over the key's bytes, 64-bit on x64. A key is found by going through the list:
++//! these maps hold an articulation type each, a few, or about 90 in a profile.
++template<typename KeyType, typename ValType>
++class MsvcOrderHashMap
++{
++public:
++    using key_type = KeyType;
++    using mapped_type = ValType;
++    using value_type = std::pair<const KeyType, ValType>;
++    using size_type = size_t;
++    using List = std::list<value_type>;
++    using iterator = typename List::iterator;
++    using const_iterator = typename List::const_iterator;
++
++    MsvcOrderHashMap() = default;
++
++    explicit MsvcOrderHashMap(size_t buckets)
++        : m_buckets(powerOfTwo(buckets))
++    {
++    }
++
++    MsvcOrderHashMap(std::initializer_list<value_type> initList)
++    {
++        for (const value_type& pair : initList) {
++            insert(pair);
++        }
++    }
++
++    iterator begin() noexcept { return m_list.begin(); }
++    iterator end() noexcept { return m_list.end(); }
++    const_iterator begin() const noexcept { return m_list.cbegin(); }
++    const_iterator end() const noexcept { return m_list.cend(); }
++    const_iterator cbegin() const noexcept { return m_list.cbegin(); }
++    const_iterator cend() const noexcept { return m_list.cend(); }
++
++    bool empty() const noexcept { return m_list.empty(); }
++    size_t size() const noexcept { return m_list.size(); }
++
++    iterator find(const KeyType& key)
++    {
++        for (auto it = m_list.begin(); it != m_list.end(); ++it) {
++            if (it->first == key) {
++                return it;
++            }
++        }
++        return m_list.end();
++    }
++
++    const_iterator find(const KeyType& key) const
++    {
++        for (auto it = m_list.cbegin(); it != m_list.cend(); ++it) {
++            if (it->first == key) {
++                return it;
++            }
++        }
++        return m_list.cend();
++    }
++
++    ValType& at(const KeyType& key)
++    {
++        const iterator it = find(key);
++        if (it == m_list.end()) {
++            std::abort(); // std::out_of_range, in a build without exceptions
++        }
++        return it->second;
++    }
++
++    const ValType& at(const KeyType& key) const
++    {
++        const const_iterator it = find(key);
++        if (it == m_list.cend()) {
++            std::abort();
++        }
++        return it->second;
++    }
++
++    ValType& operator[](const KeyType& key)
++    {
++        const iterator it = find(key);
++        return it != m_list.end() ? it->second : insertNew(value_type(key, ValType()))->second;
++    }
++
++    std::pair<iterator, bool> insert(const value_type& pair)
++    {
++        const iterator it = find(pair.first);
++        return it != m_list.end() ? std::make_pair(it, false) : std::make_pair(insertNew(value_type(pair)), true);
++    }
++
++    std::pair<iterator, bool> insert(value_type&& pair)
++    {
++        const iterator it = find(pair.first);
++        return it != m_list.end() ? std::make_pair(it, false) : std::make_pair(insertNew(std::move(pair)), true);
++    }
++
++    template<typename InputIt>
++    void insert(InputIt first, InputIt last)
++    {
++        for (; first != last; ++first) {
++            insert(value_type(*first));
++        }
++    }
++
++    template<typename M>
++    std::pair<iterator, bool> insert_or_assign(const KeyType& key, M&& val)
++    {
++        const iterator it = find(key);
++        if (it != m_list.end()) {
++            it->second = std::forward<M>(val);
++            return { it, false };
++        }
++        return { insertNew(value_type(key, std::forward<M>(val))), true };
++    }
++
++    template<typename ... Args>
++    std::pair<iterator, bool> emplace(Args&& ... args)
++    {
++        return insert(value_type(std::forward<Args>(args)...));
++    }
++
++    void clear() noexcept
++    {
++        m_list.clear(); // the buckets stay as many
++    }
++
++    size_t erase(const KeyType& key)
++    {
++        const iterator it = find(key);
++        if (it == m_list.end()) {
++            return 0;
++        }
++        m_list.erase(it);
++        return 1;
++    }
++
++    iterator erase(const_iterator first, const_iterator last)
++    {
++        return m_list.erase(first, last);
++    }
++
++    bool operator==(const MsvcOrderHashMap& other) const
++    {
++        if (size() != other.size()) {
++            return false;
++        }
++        for (const value_type& pair : m_list) {
++            const const_iterator it = other.find(pair.first);
++            if (it == other.cend() || !(it->second == pair.second)) {
++                return false;
++            }
++        }
++        return true;
++    }
++
++private:
++    static constexpr size_t MIN_BUCKETS = 8;
++
++    static size_t powerOfTwo(size_t n)
++    {
++        size_t buckets = MIN_BUCKETS;
++        while (buckets < n) {
++            buckets *= 2;
++        }
++        return buckets;
++    }
++
++    size_t bucketOf(const KeyType& key) const
++    {
++        uint64_t hash = 14695981039346656037ULL;
++        const unsigned char* bytes = reinterpret_cast<const unsigned char*>(&key);
++        for (size_t i = 0; i < sizeof(KeyType); ++i) {
++            hash ^= bytes[i];
++            hash *= 1099511628211ULL;
++        }
++        return static_cast<size_t>(hash & (m_buckets - 1));
++    }
++
++    //! Where a new element of this bucket goes in `list`: after the last one of its bucket, or at the end
++    iterator placeFor(List& list, size_t bucket) const
++    {
++        iterator where = list.end();
++        for (auto it = list.begin(); it != list.end(); ++it) {
++            if (bucketOf(it->first) == bucket) {
++                where = std::next(it);
++            }
++        }
++        return where;
++    }
++
++    iterator insertNew(value_type&& pair)
++    {
++        const size_t newSize = m_list.size() + 1;
++        if (static_cast<float>(newSize) / static_cast<float>(m_buckets) > 1.0f) {
++            size_t buckets = m_buckets < 512 && m_buckets * 8 >= newSize ? m_buckets * 8 : powerOfTwo(newSize);
++            rehash(buckets);
++        }
++
++        List single;
++        single.push_back(std::move(pair));
++        const iterator inserted = single.begin();
++        m_list.splice(placeFor(m_list, bucketOf(inserted->first)), single);
++        return inserted;
++    }
++
++    void rehash(size_t buckets)
++    {
++        m_buckets = buckets;
++        List grouped;
++        while (!m_list.empty()) {
++            const iterator node = m_list.begin();
++            grouped.splice(placeFor(grouped, bucketOf(node->first)), m_list, node);
++        }
++        m_list.swap(grouped);
++    }
++
++    List m_list;
++    size_t m_buckets = MIN_BUCKETS;
++};
++
+ template<typename KeyType, typename ValType>
+ class SharedHashMap
+ {
+@@ -36,7 +267,7 @@ public:
+     using value_type = std::pair<const KeyType, ValType>;
+ 
+     using PairType = value_type;
+-    using Data = std::unordered_map<KeyType, ValType>;
++    using Data = MsvcOrderHashMap<KeyType, ValType>;
+     using DataPtr = std::shared_ptr<Data>;
+     typedef typename Data::iterator iterator;
+     typedef typename Data::const_iterator const_iterator;

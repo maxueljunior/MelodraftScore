@@ -4953,3 +4953,20 @@ Patch `0030-shared-hash-map-msvc-order.patch` makes `SharedHashMap`, which only 
 | the 12 of L5e | −105.8 to −199 dB | the same |
 
 Every pair the same length. Drawing unchanged: `compare-engines.mjs` against the engine before, 2451 files the same (2804 pages). The audio engine, relinked, is byte for byte the one before; it still goes through a note's articulations in libc++'s order (`FluidSequencer::addNoteEvent`: sustain and sostenuto pedals, pitch curves), which none of these scores reaches (item L5t).
+
+### The audio engine's articulation maps in the Microsoft STL's order (2026-11-23, item L5t)
+
+Patch `audio/0004-shared-hash-map-msvc-order.patch` puts the body of the engine's patch 0030 in the audio engine. Where the order of a note's articulations matters there:
+
+- `FluidSequencer::addNoteEvent` (sustain pedal, sostenuto, pitch curves): each articulation writes a different controller (CC64, CC66, pitch bend), and events of different controllers at the same timestamp sound the same in any order. Only two articulations on the same controller at the same time would depend on it: one key each for the pedals (`Pedal`, `LaissezVibrer`), so only two bend types on one note could.
+- `ChannelMap::resolveChannelForEvent` (`soundmapping.h`): a note plays on the program of the first articulation of its map that the instrument maps to a sound (electric guitar: JazzTone 26, PalmMute and Mute 28, Overdrive 29, Distortion 30, Harmonic 31; strings: pizzicato, mute, tremolo). This one changes the sound.
+
+The audio engine gets each note's map in the engine's order (MuseScore's RPC messages) and rebuilds it by inserting in that order; with the patch it goes through it as the desktop app does. `check-sound-real.mjs`, desktop app 4.7.6 against the light version (MS Basic in both):
+
+| score | before | after |
+|---|---|---|
+| articulation-order.mscx (electric guitar, P.M. and "dist." on the same notes) | +2.4 dB, max 0.09, from 0 s | −183.6 dB, max 4e-11 |
+| pedal-bend.mscx (pedal and bend on the same notes) | −177.4 dB | −177.4 dB |
+| the 13 of L5e and L5s | −105.8 to −198.9 dB | the same |
+
+Every pair the same length. In the light version, pedal-bend without its bend differs by +2 to +8 dB per quarter second, and without its pedal by −15 to −30 dB from the end of the notes on: both articulations act. `MuseAudio.js`: 3,829,578 → 3,828,406 bytes, with Brotli 1,119,835 → 1,120,392.
