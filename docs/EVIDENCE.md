@@ -4936,3 +4936,20 @@ Dynamic_Strings still differs: at each acciaccatura under `sfpp` (0, 3.3, 6.7, 8
 | triumph (several pages) | 423 of 423 | −1.04 | −2.5 ms | equal |
 
 A unit is 1/1200 inch. Both cursors drop the segment's fraction of a unit (`int x1`) and sit at the tick the time falls in (`secToTick`), so up to a unit and a tick behind is the same cursor; none is further off, none ahead.
+
+### A grace note under "sf": the order of MuseScore's articulation maps (2026-11-23, item L5s)
+
+The one score that still differed in L5e, `Dynamic_Strings`, reduced to one violin bar (`tests/fixtures/playback/grace-sfpp.mscx`) and its variants, exported by the desktop app and by the light version (`check-sound-real.mjs`, before the fix): acciaccatura under `sfpp` −10.6 dB, appoggiatura under `sfpp` −5.7 dB, acciaccatura under `sf` −24.7 dB, after a half rest −9.8 dB; under `fp` or `pp`, or `sfpp` without the grace note, −118 to −122 dB. The grace note was 7.5 dB softer in the light version for its whole 53 ms (a 1/64 at ♩ = 71), then the same. What `sf`, `sfp` and `sfpp` have and `fp` has not is an articulation: `AnnotationsMetaParser` gives the chord `Subito`, so the grace note's `ArticulationMap` holds Subito and Acciaccatura. In the strings profile neither changes the dynamics (both peak at 50%), and then `ArticulationMap::calculateAverage` takes the expression curve of `cbegin()`: Subito peaks at 10% of the note, a velocity fraction of (log10(5.75) + 1) / 2 = 0.88 under f; Acciaccatura at 50%, 0.53. `SharedHashMap` is a `std::unordered_map`: the Microsoft STL goes through it in the order the keys came (the same bucket's together), so Windows gets Subito, the first in; libc++ puts a key of an empty bucket first, so WebAssembly (the web prototype too, and, not checked, probably the desktop app on macOS) got Acciaccatura.
+
+Patch `0030-shared-hash-map-msvc-order.patch` makes `SharedHashMap`, which only `mpe` uses, keep the Microsoft STL's order: one list with each bucket's keys together, a new key after the last of its bucket or at the end, the bucket by its `std::hash` (FNV-1a over the key's bytes, 64-bit) with 8 buckets, then 64 and 512 when the size passes them, then the next power of two, the list regrouped in its order at each growth. After it:
+
+| score | before | after |
+|---|---|---|
+| Dynamic_Strings (demo) | −24.3 dB, max 0.23 | −106.0 dB, max 3.6e-6 |
+| grace-sfpp (acciaccatura, sfpp) | −10.6 dB | −122.2 dB |
+| appoggiatura, sfpp | −5.7 dB | −124.7 dB |
+| acciaccatura, sf | −24.7 dB | −118.4 dB |
+| half rest, then acciaccatura and sfpp | −9.8 dB | −162.9 dB |
+| the 12 of L5e | −105.8 to −199 dB | the same |
+
+Every pair the same length. Drawing unchanged: `compare-engines.mjs` against the engine before, 2451 files the same (2804 pages). The audio engine, relinked, is byte for byte the one before; it still goes through a note's articulations in libc++'s order (`FluidSequencer::addNoteEvent`: sustain and sostenuto pedals, pitch curves), which none of these scores reaches (item L5t).

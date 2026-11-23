@@ -10,7 +10,7 @@
 // both apps compute the same thing, and only the rounding of the floats differs (wasm against x64).
 // Also prints tools/engine-probe/compare-audio.mjs's view of each pair (loudness, envelope, pitch classes).
 // Without scores: the playback fixtures, triumph, MuseScore's test of swing given by staff and system texts, and its
-// test of a capo (both were not applied before item L5e).
+// test of a capo (both were not applied before item L5e), and a grace note under sfpp (item L5s).
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
@@ -35,6 +35,10 @@ const scores = args.length ? args.map((s) => resolve(s)) : [
   join(root, 'tests/fixtures/canvas/triumph.mscz'),
   join(cacheDir, 'ms/src/importexport/midi/tests/midiexport_data/testSwingTexts.mscx'),
   join(root, 'tests/fixtures/playback/capo_mode_changes.mscx'),
+  // Item L5s: a grace note under sfpp (Subito and Acciaccatura: the order of MuseScore's articulation maps), alone and
+  // in MuseScore's demo it was taken from
+  join(root, 'tests/fixtures/playback/grace-sfpp.mscx'),
+  join(cacheDir, 'ms/demos/Dynamic_Strings.mscx'),
 ];
 mkdirSync(OUT, { recursive: true });
 
