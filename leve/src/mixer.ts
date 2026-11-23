@@ -8,7 +8,7 @@
 import './mixer.css';
 import { button, makeDialog } from './dialog';
 import type { EngineClient } from './engineClient';
-import { lang, t } from './i18n';
+import { langTag, t } from './i18n';
 import { openMenu, type MenuNode } from './menus';
 import type { MixerChannel, MixerField, MixerSound, MixerState, PlayState } from './protocol';
 import type { SoundCategory, SoundFontIndex } from './soundParts';
@@ -258,7 +258,7 @@ function soundFlagsWarningOn(): boolean {
 const MORE_SOUNDS = 'https://www.musehub.com/muse-sounds?utm_medium=Referral&utm_source=mss&utm_campaign=MH_WW_REF_MSS_DESKTOP_ALL_261026_crosslink&utm_content=mixer_sounds';
 
 const number = (value: number, digits: number) =>
-  value.toLocaleString(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits }).replace('-', '−');
+  value.toLocaleString(langTag, { minimumFractionDigits: digits, maximumFractionDigits: digits }).replace('-', '−');
 
 /** The channel's title, as the desktop's mixer names it (PlaybackController: addTrack, resolveAuxTrackTitle). */
 function titleOf(channel: MixerChannel): string {

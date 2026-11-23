@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança). Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -1449,3 +1449,21 @@ Os filtros que ficavam com o navegador saem agora na tela, no PNG e no vídeo co
 **Decisões.**
 - Não mudar (regra 8): tirar os dois daria de 3 a 5 ms por início do motor (a página 1 de `triumph` sai em 0,6 s), 12 KB a menos com Brotli (0,6% do motor; quem abre um MNX passa a baixá-los) e 0,06 MB; custaria um jeito novo de aplicar patches ao mnxdom e ao validador (baixados à parte do MuseScore, sem patches hoje), um build e a comparação dos 2450 arquivos. Se um item futuro precisar mudar o mnxdom de qualquer jeito, o mesmo patch pode apagar a linha do `MNX_VERSION` e fazer o draft 7 ser lido só quando usado.
 - As tabelas de ornamentos não são das partes (todo arquivo do engraving as monta) e custam 1 ms: sem item novo.
+
+## L3d. Os outros idiomas do app (2026-11-23)
+
+**Pronto.** O app fala espanhol, francês, alemão, japonês e chinês simplificado, além de inglês e português: Preferências > Geral > Idioma lista os sete (os nomes do `languages.json`, por código, como o app), e "Padrão do sistema" pega o primeiro idioma do navegador que o app tem. Os títulos do MuseScore (menus, barras, Preferências, Desfazer/Refazer, Exportar e as 170 mensagens do app que são textos do MuseScore) vêm da tradução do próprio MuseScore (`musescore_<código>.ts`), escritos por `tools/leve/menus.mjs` em `leve/src/locales/<código>.data.ts`; as cerca de 100 mensagens do Notavia e as notas de Preferências foram traduzidas à mão em `leve/src/locales/<código>.ts`. Cada idioma é um arquivo só, baixado antes de a página começar e só por quem o usa. Japonês e chinês usam a gótica do sistema (como a landing, com a Yu Gothic Medium no Windows) e os rótulos em versalete ficam sem espaçamento entre as letras.
+
+**Medido** (`measure-app.mjs`, `triumph`, Brotli; `--locale=` novo). Inglês e português: 3,35 MB, 30 pedidos e 153,6 KB de app (antes 29 e 152,3 KB: o código novo de `i18n.ts`, a lista de idiomas e o arquivo de entrada `boot.ts`). Japonês e alemão: 3,36 MB, 31 pedidos, 162,5 KB de app (o arquivo do idioma, uns 9 KB). Memória com `triumph` aberta: 148 a 152 MB, 134 a 138 MB depois da coleta, nos quatro idiomas (como antes). Os arquivos dos idiomas: de 22 a 29 KB, de 9,6 a 10,4 KB com gzip.
+
+**Comparado.** Os textos do MuseScore saem da tradução dele, e `menus.mjs` confere cada mensagem contra o inglês de `i18n.ts` e o contexto do `.ts`. Visto desenhado em japonês e alemão, a 1600×1000, 820×1180 e 390×844: o início, a partitura aberta (barras e barra de status), o menu Arquivo e Preferências > Geral, sem texto saindo do lugar (capturas em `.cache/leve/l3d/`). Não comparado com o app real em cada idioma (não aberto).
+
+**Decisões.**
+- Sem `await` no topo de `i18n.ts`: com ele, o Vite dividia o primeiro download do app em mais 6 arquivos (+2,6 KB e +6 pedidos para todos). A entrada da página passou a ser `leve/src/boot.ts`, que espera o arquivo do idioma e então roda `main.ts`; `index.html` baixa `main.ts` junto com a entrada (`modulepreload`, plugin `leve-preload-app` em `leve/vite.config.ts`), sem espera a mais.
+- Os títulos dos menus dos outros idiomas vão na ordem dos de `menuData.ts` (uma lista, sem os separadores), e não por código: o mesmo código aparece com títulos diferentes (`insert-fretframe`).
+- O leitor dos `.ts` do `menus.mjs` perdia a mensagem logo depois de uma não traduzida (`<translation type="unfinished"/>`). Corrigido: em português, cinco textos passam a sair traduzidos, como no app ("Estilo usado para importar", "Nota mais curta", "Tela de boas-vindas", "Escolher o estilo padrão para partes", "Propriedades do pro&jeto"); o teste da página Importar foi acertado.
+- O título sem a letra de teclado segue o `QPlatformTheme::removeMnemonics` do Qt: em japonês e chinês, "(&F)" sai inteiro ("エクスポート…(&E)" no botão é "エクスポート"); nos menus fica "(F)" com a letra sublinhada, como no app.
+- "Padrão do sistema": o primeiro idioma do navegador que o app tem, pelo idioma sem o país (pt-PT dá português do Brasil, zh-TW dá chinês simplificado), como o L3g já fazia com o português; nenhum, inglês.
+- O link do manual usa o código do Qt (`bcp47Name`: `pt`, `ja`, `zh`), como `AppShellConfiguration::handbookUrl`; antes ia `pt_BR`.
+- Em francês, espaço que não quebra antes de : ; ? ! e », como na landing (`DESIGN.md`).
+- Onde o próprio MuseScore não traduz (mensagens sem tradução no `.ts`, "Aux send %1"), o texto fica em inglês, como no app e como já era em português.

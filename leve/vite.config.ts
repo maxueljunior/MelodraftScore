@@ -4,7 +4,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, type Plugin, type Rollup } from 'vite';
 import { AUDIO_FILES, HB_FILES, VIDEO_FILES, buildManifest, engineDir, engineFiles, hbDir, resDir, soundDir, videoDir } from '../tools/leve/manifest.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -94,10 +94,41 @@ function leveEngine(): Plugin {
   };
 }
 
+/** The page's entry (src/boot.ts) runs the app (src/main.ts) only once the texts of its language are here (item L3d):
+ *  index.html downloads the app and what it imports at the same time as the entry, so it costs no wait. */
+function preloadApp(): Plugin {
+  return {
+    name: 'leve-preload-app',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        const bundle = ctx.bundle;
+        if (!bundle) return;
+        const chunks = Object.values(bundle).filter((file): file is Rollup.OutputChunk => file.type === 'chunk');
+        const main = chunks.find((chunk) => chunk.facadeModuleId?.replace(/\\/g, '/').endsWith('/src/main.ts'));
+        if (!main) throw new Error('no chunk for src/main.ts');
+        const files = new Set<string>();
+        const add = (name: string) => {
+          if (files.has(name)) return;
+          files.add(name);
+          for (const imported of (bundle[name] as Rollup.OutputChunk).imports) add(imported);
+        };
+        add(main.fileName);
+        // The entry and what it imports are in the page already.
+        for (const entry of chunks.filter((chunk) => chunk.isEntry)) {
+          files.delete(entry.fileName);
+          for (const imported of entry.imports) files.delete(imported);
+        }
+        return [...files].map((file) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: `./${file}` }, injectTo: 'head' as const }));
+      },
+    },
+  };
+}
+
 export default defineConfig({
   root: here,
   base: './',
-  plugins: [leveEngine()],
+  plugins: [leveEngine(), preloadApp()],
   worker: { format: 'es' },
   server: { port: 5174 },
   preview: { port: 4174 },

@@ -26,6 +26,7 @@
 // `--crash=<file>` (item L4k) then opens a file that breaks the engine, answers its window, and measures again once
 // the score is open in the clean engine that took the broken one's place.
 // `--then=<file>` (item L2s) then opens that file too, in the same page, and says what opening it downloaded.
+// `--locale=<tag>` (item L3d) opens the page with the browser in that language (ja, de, pt-BR…; English otherwise).
 import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -43,6 +44,7 @@ const countBlocks = args.includes('--blocks');
 const playSeconds = number('--seconds', 5);
 const cpu = number('--cpu', 1);
 const audioCpu = number('--audio-cpu', 1);
+const locale = args.find((a) => a.startsWith('--locale='))?.slice('--locale='.length) ?? 'en-US';
 if (!scores.length) scores.push(join(root, 'tests/fixtures/canvas/triumph.mscz'));
 const dist = join(root, 'dist-leve');
 if (!existsSync(join(dist, 'index.html'))) {
@@ -245,7 +247,7 @@ const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browser
 for (const score of scores) {
   server.sent.length = 0;
   const browser = await chromium.launch({ executablePath, args: ['--enable-precise-memory-info'] });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, locale });
   const exportFormat = args.find((a) => a.startsWith('--export='))?.slice(9);
   if (exportFormat) await page.addInitScript(() => delete window.showSaveFilePicker);
   page.on('pageerror', (e) => console.error('[page error]', e.message));

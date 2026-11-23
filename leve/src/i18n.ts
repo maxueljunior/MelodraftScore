@@ -1,13 +1,82 @@
 // Every text of the app in one place. English is MuseScore Studio's own text; Portuguese (Brazil) uses the names
 // of MuseScore's Portuguese translation. The titles of MuseScore's actions (menus, toolbars) come from its source,
-// in actionData.ts and menuData.ts (tools/leve/menus.mjs); the rest is here. Portuguese for pt*, English otherwise.
+// in actionData.ts and menuData.ts (tools/leve/menus.mjs); the rest is here. The other languages (item L3d) are each
+// in a file of their own, downloaded before the page starts only by who uses it (locales/<code>.ts): MuseScore's own
+// translation of its texts (locales/<code>.data.ts, written by tools/leve/menus.mjs) and the app's messages by hand.
 import { ACTIONS } from './actionData';
 import { startLanguage } from './appPrefs';
+import type { MenuEntry } from './menuData';
+import type { NoteKey } from './preferencesDialog';
 
-export type Lang = 'en' | 'pt';
-/** The language of Preferences > General (item L3g) when the page loaded, or with "System default" the browser's. */
-export const lang: Lang =
-  startLanguage === 'pt_BR' ? 'pt' : startLanguage === 'en_US' ? 'en' : (navigator.languages?.[0] ?? navigator.language ?? 'en').toLowerCase().startsWith('pt') ? 'pt' : 'en';
+export type Lang = 'en' | 'pt' | 'es' | 'fr' | 'de' | 'ja' | 'zh';
+/** Each language by MuseScore's code (share/locale, Preferences > General) and its BCP 47 tag. */
+const CODES: Record<Lang, [string, string]> = {
+  en: ['en_US', 'en'],
+  pt: ['pt_BR', 'pt-BR'],
+  es: ['es', 'es'],
+  fr: ['fr', 'fr'],
+  de: ['de', 'de'],
+  ja: ['ja', 'ja'],
+  zh: ['zh_CN', 'zh-CN'],
+};
+/** With "System default", the first of the browser's languages the app has, as LanguagesService::effectiveLanguageCode
+ *  takes the first of the system's (with "zh" for zh_CN and "en" for en_US); a language the app has only in another
+ *  country's form (pt-PT, es-MX, zh-TW) gets that one (decision of items L3g and L3d), and English when none. */
+function systemLanguage(): Lang {
+  for (const tag of navigator.languages?.length ? navigator.languages : [navigator.language ?? 'en']) {
+    const base = tag.toLowerCase().split(/[-_]/)[0];
+    if (base in CODES) return base as Lang;
+  }
+  return 'en';
+}
+const chosen = (Object.keys(CODES) as Lang[]).find((l) => CODES[l][0] === startLanguage);
+
+/** The titles of MuseScore's texts in a language other than English and Portuguese (locales/<code>.data.ts). */
+export interface LocaleData {
+  /** The titles of menuData.ts's MENUS and then PLAYBACK_SETTINGS, in their order, separators left out. */
+  menus: string[];
+  /** By action code, as actionData.ts's ACTIONS. */
+  actions: Record<string, string>;
+  undo: { undo: string; redo: string; names: Record<string, string> };
+  /** preferencesData.ts: the pages by id, the texts by key, and SHORTEST_NOTES's in its order. */
+  prefs: { pages: Record<string, string>; texts: Record<string, string>; shortest: string[] };
+  /** File > Export's texts, by their English (msText). */
+  texts: Record<string, string>;
+}
+/** A language other than English and Portuguese: MuseScore's texts, and the app's messages and the Preferences
+ *  dialog's notes. */
+export interface Locale extends LocaleData {
+  messages: Record<MessageKey, string>;
+  notes: Record<NoteKey, string>;
+}
+const LOADERS: Record<Exclude<Lang, 'en' | 'pt'>, () => Promise<{ default: Locale }>> = {
+  es: () => import('./locales/es'),
+  fr: () => import('./locales/fr'),
+  de: () => import('./locales/de'),
+  ja: () => import('./locales/ja'),
+  zh: () => import('./locales/zh'),
+};
+
+/** The language of Preferences > General (item L3g) when the page loaded, or with "System default" the browser's.
+ *  English if the file of the language did not come. */
+export let lang: Lang = chosen ?? systemLanguage();
+/** The file of the language, when it is not English or Portuguese. */
+export let locale: Locale | null = null;
+/** The app's language as a BCP 47 tag (for <html lang>, dates and numbers). */
+export let langTag = CODES[lang][1];
+/** Done when the language's file has come (at once for English and Portuguese): boot.ts starts the app only then.
+ *  Not a top-level await, which would make the bundler split the app's first download into more files. */
+export const localeReady: Promise<void> =
+  lang === 'en' || lang === 'pt'
+    ? Promise.resolve()
+    : LOADERS[lang]().then(
+        (module) => void (locale = module.default),
+        (error: unknown) => {
+          console.error(`The ${CODES[lang][0]} texts did not come:`, error);
+          lang = 'en';
+          langTag = CODES.en[1];
+        },
+      );
 
 const en = {
   menus: 'Menus',
@@ -294,6 +363,7 @@ const en = {
   // Edit > Preferences (item L4e): the texts MuseScore's dialog has are in preferencesData.ts; these are the app's
 };
 type Key = keyof typeof en;
+export type MessageKey = Key;
 
 const pt: Record<Key, string> = {
   menus: 'Menus',
@@ -570,12 +640,38 @@ const pt: Record<Key, string> = {
   browserKey: 'Numa aba, o navegador fica com %1 para ele. Aqui o atalho funciona em tela cheia (%2, F11) ou com o Notavia instalado como app (o botão Instalar do navegador, na barra de endereço).',
 };
 
-const MESSAGES: Record<Lang, Record<Key, string>> = { en, pt };
-
 /** The message `key`, with %1, %2… replaced by `args`. */
 export function t(key: Key, ...args: (string | number)[]): string {
-  return MESSAGES[lang][key].replace(/%(\d)/g, (_, n: string) => String(args[Number(n) - 1] ?? ''));
+  return (locale?.messages ?? (lang === 'pt' ? pt : en))[key].replace(/%(\d)/g, (_, n: string) => String(args[Number(n) - 1] ?? ''));
 }
+
+/** A MuseScore text kept as its English and Portuguese (File > Export's), in the app's language. */
+export const msText = (english: string, portuguese = english): string =>
+  lang === 'pt' ? portuguese : (locale?.texts[english] ?? english);
+
+/** A text of preferencesData.ts or actionData.ts ({ en, pt }) in the app's language; `other` gives it in the others. */
+export const pick = (text: { en: string; pt: string }, other: (locale: Locale) => string | undefined): string =>
+  locale ? (other(locale) ?? text.en) : text[lang as 'en' | 'pt'];
+
+const menuTitles = new WeakMap<MenuEntry, string>();
+/** Gives menuData.ts's entries their titles in the app's language, when it has arrived. */
+export function localizeMenus(...lists: (MenuEntry | 0)[][]): void {
+  if (!locale) return;
+  let index = 0;
+  const walk = (list: (MenuEntry | 0)[]) => {
+    for (const entry of list) {
+      if (!entry) continue;
+      menuTitles.set(entry, locale!.menus[index++]);
+      if (Array.isArray(entry.sub)) walk(entry.sub);
+    }
+  };
+  lists.forEach(walk);
+}
+/** A menu entry's title in the app's language. */
+export const menuTitle = (entry: MenuEntry): string => (locale ? (menuTitles.get(entry) ?? entry.en) : entry[lang as 'en' | 'pt']);
+
+/** An action's title (with the & of its keyboard letter) in the app's language. */
+export const actionTitle = (code: string): string => pick(ACTIONS[code], (l) => l.actions[code]);
 
 /** The engine's messages, in English as MuseScore's source has them, with their message key. */
 const ENGINE_TEXTS: Key[] = ['importCapella', 'importFailed'];
@@ -595,19 +691,20 @@ export function engineText(text: string): string {
   return text;
 }
 
-/** A MuseScore title without the & that marks the letter for the keyboard ("&Open…" is "Open…"). */
-export const plain = (title: string): string => title.replace(/&(.)/g, '$1');
+/** A MuseScore title without the & that marks the letter for the keyboard ("&Open…" is "Open…"), as Qt's
+ *  QPlatformTheme::removeMnemonics: the Japanese and Chinese form, the letter in brackets after the title
+ *  ("開く…(&O)", "文件 (&F)"), goes with its brackets and the space before them. */
+export const plain = (title: string): string => title.replace(/\s*\(&[^&]\)/g, '').replace(/&(.)/g, '$1');
 
 /** A MuseScore action's title in the app's language, and its shortcut. */
 export function action(code: string): { title: string; shortcut?: string } {
-  const a = ACTIONS[code];
-  return { title: plain(a[lang]), shortcut: a.k };
+  return { title: plain(actionTitle(code)), shortcut: ACTIONS[code].k };
 }
 
 /** Fills the page's texts: data-t (text), data-t-label (aria-label), data-t-title (title) take a message key;
  *  data-a takes a MuseScore action code and sets aria-label to its title and title to "title (shortcut)". */
 export function translate(root: ParentNode): void {
-  document.documentElement.lang = lang === 'pt' ? 'pt-BR' : 'en';
+  document.documentElement.lang = langTag;
   for (const el of root.querySelectorAll<HTMLElement>('[data-t]')) el.textContent = t(el.dataset.t as Key);
   for (const el of root.querySelectorAll<HTMLElement>('[data-t-label]')) el.setAttribute('aria-label', t(el.dataset.tLabel as Key));
   for (const el of root.querySelectorAll<HTMLElement>('[data-t-title]')) el.title = t(el.dataset.tTitle as Key);

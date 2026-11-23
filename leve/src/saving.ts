@@ -3,7 +3,7 @@
 // the browser's own save dialog, and Save writes to the same file again later; elsewhere (Firefox, Safari) the file
 // is downloaded, and the page says so. The prototype made the same choice (docs/PARIDADE.md, items 2a, 2c and 2g).
 import { button, makeDialog } from './dialog';
-import { lang, t } from './i18n';
+import { msText, t } from './i18n';
 import { VIDEO_RESOLUTIONS, type AudioFormat, type ExportRow, type VideoOptions, type VideoResolution, type WriteFormat, type WrittenFile } from './protocol';
 import { mscVersionOf } from './scoreVersion';
 
@@ -223,7 +223,7 @@ const FORMATS: Format[] = [
   { id: 'mnx', en: 'MNX (experimental)', write: 'mnx', files: ['MNX files (experimental)', 'MNX files (experimental)', 'application/json'], settings: 'mnx' },
   { id: 'lrc', en: 'LRC file', write: 'lrc', files: ['LRC files', 'LRC files', 'text/plain'], settings: 'lrc' },
 ];
-const nameOf = (format: Format) => (lang === 'pt' && format.pt) || format.en;
+const nameOf = (format: Format) => msText(format.en, format.pt);
 
 /** The export dialog's choices. The desktop keeps them in its settings; here in this browser. MusicXML's "Layout"
  *  is kept as the desktop keeps it: whether to export the layout, and which breaks (0 all, 1 manual, 2 none). */
@@ -604,7 +604,7 @@ export async function openExport(host: ExportHost, opener: HTMLElement | null): 
       saveChoices(choices);
     });
     const span = document.createElement('span');
-    span.textContent = lang === 'pt' ? pt : en;
+    span.textContent = msText(en, pt);
     label.append(input, span);
     musicXml.append(label);
     return { input, isOn };
@@ -983,7 +983,7 @@ export async function openExport(host: ExportHost, opener: HTMLElement | null): 
         picked = 'download';
       }
     } else {
-      picked = !single ? 'download' : await pickFile(name, [{ description: lang === 'pt' ? pt : en, mime, suffix }], 'notavia-export');
+      picked = !single ? 'download' : await pickFile(name, [{ description: msText(en, pt), mime, suffix }], 'notavia-export');
     }
     if (picked === 'cancel') return; // as in the desktop app, the Export dialog stays open
     const sink = sinkOf(picked, mime);

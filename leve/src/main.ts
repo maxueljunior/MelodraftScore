@@ -3,13 +3,12 @@
 // scrolling, zoom and the page indicator, the menus (MuseScore's, from menuData.ts), the panels' rail, the toolbars
 // and the status bar, File > Save, Save as, Save a copy and Export (saving.ts), and playing (audio.ts: play, pause,
 // rewind, the cursor, the speed, the loop, the metronome and the playback settings). What the engine cannot do yet (edit, the other export formats) is shown in
-// place, switched off.
-import './style.css';
+// place, switched off. Started by boot.ts once the texts of the app's language are here.
 import { loadImages, type DrawPage } from './draw';
 import { EngineClient, engineCancelled, engineReadError, engineRestarted } from './engineClient';
 import { addFont } from './fonts';
 import { ACTIONS, UNDO_TITLES } from './actionData';
-import { action, engineText, lang, plain, t, translate } from './i18n';
+import { action, actionTitle, engineText, lang, langTag, localizeMenus, menuTitle, pick, plain, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
 import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, setBackText, type MenuItem, type MenuNode } from './menus';
 import {
@@ -698,9 +697,11 @@ function undoRedo(redo: boolean): void {
 function undoTitle(redo: boolean, name: string | null | undefined, done = false): string {
   const code = redo ? 'action://notation/redo' : 'action://notation/undo';
   if (!name) return action(code).title;
-  const translated = UNDO_TITLES.names[name]?.[lang] ?? name;
+  const known = UNDO_TITLES.names[name];
+  const translated = known ? pick(known, (l) => l.undo.names[name]) : name;
   if (done) return t(redo ? 'redone' : 'undone', translated);
-  return UNDO_TITLES[redo ? 'redo' : 'undo'][lang].replace('%1', translated);
+  const which = redo ? 'redo' : 'undo';
+  return pick(UNDO_TITLES[which], (l) => l.undo[which]).replace('%1', translated);
 }
 
 /** A tab of the score or of one of its parts (-1 for the score) chosen. */
@@ -866,7 +867,7 @@ async function doStartAudio(): Promise<boolean> {
       if (progress.step === 'soundFont') {
         // Only the sounds the score uses come: a few MB, so one decimal below 10.
         const digits = progress.total < 10e6 ? 1 : 0;
-        const mb = (bytes: number) => (bytes / 1e6).toLocaleString(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+        const mb = (bytes: number) => (bytes / 1e6).toLocaleString(langTag, { minimumFractionDigits: digits, maximumFractionDigits: digits });
         setStatus(t('audioDownloading', mb(progress.received), mb(progress.total)));
         audioStatus?.(t('audioDownloading', mb(progress.received), mb(progress.total)));
         // More sounds for a score opened later: the score's own line comes back once they are here.
@@ -1446,13 +1447,12 @@ const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 function formatModified(time: number): string {
   const date = new Date(time);
   const now = new Date();
-  const locale = lang === 'pt' ? 'pt-BR' : 'en';
-  const clock = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  const clock = date.toLocaleTimeString(langTag, { hour: '2-digit', minute: '2-digit' });
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((day(now) - day(date)) / 86_400_000);
   if (days === 0) return t('today', clock);
   if (days === 1) return t('yesterday', clock);
-  return date.toLocaleDateString(locale, date.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'long' } : { dateStyle: 'long' });
+  return date.toLocaleDateString(langTag, date.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'long' } : { dateStyle: 'long' });
 }
 
 async function renderRecent(): Promise<void> {
@@ -2030,7 +2030,7 @@ const COMMANDS: Record<string, Command> = {
     },
   },
   'online-handbook': {
-    run: () => window.open(`https://handbook.musescore.org/?tag=handbook&locale=${lang === 'pt' ? 'pt_BR' : 'en'}`, '_blank', 'noopener'),
+    run: () => window.open(`https://handbook.musescore.org/?tag=handbook&locale=${lang}`, '_blank', 'noopener'),
   },
   play: { ...needsScore, run: () => void togglePlay() },
   stop: { ...needsScore, run: () => void (audio && sendPlay('stop')) },
@@ -2054,11 +2054,11 @@ const COMMANDS: Record<string, Command> = {
 function shortcutNote(shortcut?: string): string | undefined {
   const kept = shortcut?.split(/;\s*/).find((s) => BROWSER_KEYS.test(s));
   if (!kept || document.fullscreenElement || appWindow.matches) return undefined;
-  return t('browserKey', kept, `${plain(t('menuView'))} > ${plain(ACTIONS.fullscreen[lang])}`);
+  return t('browserKey', kept, `${plain(t('menuView'))} > ${plain(actionTitle('fullscreen'))}`);
 }
 
 /** A command as a menu item, with MuseScore's title and shortcut. */
-const commandItem = (code: string): MenuItem => itemFor(code, ACTIONS[code][lang], ACTIONS[code].k);
+const commandItem = (code: string): MenuItem => itemFor(code, actionTitle(code), ACTIONS[code].k);
 
 function itemFor(code: string, label: string, shortcut?: string, checkable = false): MenuItem {
   const command = COMMANDS[code];
@@ -2081,7 +2081,7 @@ function toNodes(list: (MenuEntry | 0)[]): MenuNode[] {
 }
 
 function toNode(entry: MenuEntry): MenuItem {
-  const label = entry[lang];
+  const label = menuTitle(entry);
   if (entry.sub === 'recent') {
     return {
       label,
@@ -2106,6 +2106,7 @@ let menuData: MenuEntry[] | null = null;
 let playbackSettingsData: (MenuEntry | 0)[] | null = null;
 const menuDataReady = import('./menuData').then((m) => {
   playbackSettingsData = m.PLAYBACK_SETTINGS;
+  localizeMenus(m.MENUS, m.PLAYBACK_SETTINGS);
   return (menuData = m.MENUS);
 });
 const TOP = ['menuFile', 'menuEdit', 'menuView', 'menuAdd', 'menuFormat', 'menuTools', 'menuPlugins', 'menuHelp'] as const;

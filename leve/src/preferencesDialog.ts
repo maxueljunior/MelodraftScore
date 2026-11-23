@@ -8,14 +8,14 @@
 // dialog opens.
 import { APP_DEFAULTS, SETTINGS_STORES, loadAppPrefs, saveAppPrefs, startLanguage, startPartStyle, startScoreStyle, type AppPrefs, type ZoomType } from './appPrefs';
 import { ask, button, makeDialog } from './dialog';
-import { lang, t } from './i18n';
+import { lang, locale, pick, t } from './i18n';
 import { IMPORT_DEFAULTS, OVERTURE_CHARSETS, loadImportPrefs, saveImportPrefs, type ImportPrefs } from './importPrefs';
 import { LANGUAGES, PREFERENCE_PAGES, PREFERENCE_TEXTS, SHORTEST_NOTES } from './preferencesData';
 
-const tr = (key: keyof typeof PREFERENCE_TEXTS): string => PREFERENCE_TEXTS[key][lang];
+const tr = (key: keyof typeof PREFERENCE_TEXTS): string => pick(PREFERENCE_TEXTS[key], (l) => l.prefs.texts[key]);
 
 /** The dialog's own messages (Notavia's, not MuseScore's), here and not in i18n.ts so that they are downloaded only
- *  with the dialog. %1 is the first argument. */
+ *  with the dialog; in the other languages, in the language's file (locales/<code>.ts). %1 is the first argument. */
 const NOTES = {
   en: {
     prefsImportLead: 'These settings are used when you open a file from another program, such as MusicXML, MIDI or MEI. A score already open stays as it was opened.',
@@ -62,8 +62,9 @@ const NOTES = {
     prefsMixerNotYet: 'Mostrar e ocultar instrumentos no painel Layout ainda não está disponível.',
   },
 } as const;
-const n = (key: keyof (typeof NOTES)['en'], ...args: string[]): string =>
-  NOTES[lang][key].replace(/%(\d)/g, (_, i: string) => args[Number(i) - 1] ?? '');
+export type NoteKey = keyof (typeof NOTES)['en'];
+const n = (key: NoteKey, ...args: string[]): string =>
+  (locale?.notes ?? NOTES[lang as 'en' | 'pt'])[key].replace(/%(\d)/g, (_, i: string) => args[Number(i) - 1] ?? '');
 
 /** The page last opened (PreferencesModel's preferencesDialogLastOpenedPageId), while the app is open. */
 let lastPage = 'general';
@@ -582,7 +583,7 @@ const importPage: Page = {
     midi.append(
       combo(
         tr('shortestNote'),
-        SHORTEST_NOTES.map((note) => ({ value: String(note.value), text: note[lang] })),
+        SHORTEST_NOTES.map((note, index) => ({ value: String(note.value), text: pick(note, (l) => l.prefs.shortest[index]) })),
         String(draft.midiShortestNote),
         (value) => (draft.midiShortestNote = Number(value)),
       ),
@@ -640,7 +641,7 @@ export function showPreferences(opener: HTMLElement | null, host: PreferencesHos
   dialog.body.classList.add('prefs-body');
 
   const tabs = PREFERENCE_PAGES.map((page) => {
-    const tab = button(page[lang], 'prefs-tab');
+    const tab = button(pick(page, (l) => l.prefs.pages[page.id]), 'prefs-tab');
     tab.id = `prefs-tab-${page.id}`;
     tab.setAttribute('role', 'tab');
     const exists = !!PAGES[page.id];
@@ -650,7 +651,7 @@ export function showPreferences(opener: HTMLElement | null, host: PreferencesHos
     }
     tab.addEventListener('click', () => {
       if (!exists) {
-        note.textContent = t('notYetOf', page[lang]);
+        note.textContent = t('notYetOf', pick(page, (l) => l.prefs.pages[page.id]));
         return;
       }
       note.textContent = '';

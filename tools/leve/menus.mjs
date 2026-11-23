@@ -4,10 +4,12 @@
 // (or the title appmenumodel.cpp gives it), its Brazilian Portuguese title from share/locale/musescore_pt_BR.ts,
 // and its shortcut from src/app/configs/data/shortcuts.xml; and the same for the buttons of the toolbars, the
 // panels and the status bar (actionData.ts, which the page needs at once, while the menus come when first opened),
-// and the playback toolbar's settings menu. Needs the MuseScore source that tools/leve/setup.sh
+// and the playback toolbar's settings menu; and for each of the app's other languages (Spanish, French, German, Japanese
+// and Chinese, item L3d) leve/src/locales/<code>.data.ts, with all of these titles and the app's messages that are
+// MuseScore's texts in MuseScore's translation of it. Needs the MuseScore source that tools/leve/setup.sh
 // puts in .cache/leve/ms/.  Usage: node tools/leve/menus.mjs [--check]
 //   --check: only compare with the file written before, and fail if it differs.
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ms = '.cache/leve/ms';
@@ -111,16 +113,33 @@ const MENUS = [
   ]),
 ];
 
-// --- Brazilian Portuguese, from MuseScore's own translation.
-const ptText = readFileSync(join(ms, 'share/locale/musescore_pt_BR.ts'), 'utf8');
+// --- MuseScore's own translations: "context\0source" to the finished translation. A message without one (unfinished,
+// or a plural form) is left out, and the app shows its English, as Qt does.
 const entity = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
-const pt = new Map();
-for (const ctx of ptText.matchAll(/<context>\s*<name>([^<]*)<\/name>([\s\S]*?)<\/context>/g)) {
-  for (const msg of ctx[2].matchAll(/<message>[\s\S]*?<source>([\s\S]*?)<\/source>[\s\S]*?<translation([^>]*)>([\s\S]*?)<\/translation>/g)) {
-    if (/unfinished|obsolete|vanished/.test(msg[2]) || !msg[3].trim()) continue;
-    pt.set(`${entity(ctx[1])}\u0000${entity(msg[1])}`, entity(msg[3]));
+/** Every "context\0source" the translations have, translated or not. */
+const knownSources = new Set();
+function readTranslation(code) {
+  const text = readFileSync(join(ms, `share/locale/musescore_${code}.ts`), 'utf8');
+  const map = new Map();
+  for (const ctx of text.matchAll(/<context>\s*<name>([^<]*)<\/name>([\s\S]*?)<\/context>/g)) {
+    // Each message on its own: an unfinished one has an empty <translation type="unfinished"/>.
+    for (const msg of ctx[2].matchAll(/<message>([\s\S]*?)<\/message>/g)) {
+      const source = msg[1].match(/<source>([\s\S]*?)<\/source>/);
+      const tr = msg[1].match(/<translation([^>]*?)(?:\/>|>([\s\S]*?)<\/translation>)/);
+      if (source && !/obsolete|vanished/.test(tr?.[1] ?? '')) knownSources.add(`${entity(ctx[1])}\u0000${entity(source[1])}`);
+      if (!source || !tr || /unfinished|obsolete|vanished/.test(tr[1]) || !tr[2]?.trim()) continue;
+      map.set(`${entity(ctx[1])}\u0000${entity(source[1])}`, entity(tr[2]));
+    }
   }
+  return map;
 }
+// Brazilian Portuguese is written next to the English in each file; the other languages of the app (item L3d), by
+// their code in the app (i18n.ts) and MuseScore's, each in a file of its own (leve/src/locales/<code>.data.ts).
+const pt = readTranslation('pt_BR');
+const LOCALES = { es: 'es', fr: 'fr', de: 'de', ja: 'ja', zh: 'zh_CN' };
+const other = Object.fromEntries(Object.entries(LOCALES).map(([l, code]) => [l, readTranslation(code)]));
+/** A text in each of the other languages: { es: …, fr: … }. */
+const xOf = (ctx, en) => Object.fromEntries(Object.keys(LOCALES).map((l) => [l, other[l].get(`${ctx}\u0000${en}`) ?? en]));
 
 // --- Titles of the actions, from every *uiactions.cpp, in English and Portuguese. A title is a
 // TranslatableString("ctx", "text"), or a named one (noteC), or a named one with an argument (Add_X_to_chord.arg(noteC)).
@@ -128,6 +147,9 @@ const cString = String.raw`"((?:[^"\\]|\\.)*)"`;
 const unescape = (s) => s.replace(/\\(.)/g, '$1');
 const missing = [];
 const ptOf = (ctx, en) => pt.get(`${ctx}\u0000${en}`) ?? (missing.push(`${ctx}: ${en}`), en);
+/** A text in every language: en, pt, and x (the other languages). */
+const words = (ctx, en) => ({ en, pt: ptOf(ctx, en), x: xOf(ctx, en) });
+const mapX = (f) => Object.fromEntries(Object.keys(LOCALES).map((l) => [l, f(l)]));
 const titles = new Map();
 const checkable = new Set();
 const files = readdirSync(join(ms, 'src'), { recursive: true })
@@ -140,7 +162,7 @@ for (const file of files) {
   const strings = new Map(
     [...text.matchAll(new RegExp(String.raw`TranslatableString\s+(\w+)\s*=\s*TranslatableString\(\s*${cString}\s*,\s*${cString}`, 'g'))].map((m) => [
       m[1],
-      { en: unescape(m[3]), pt: ptOf(unescape(m[2]), unescape(m[3])) },
+      words(unescape(m[2]), unescape(m[3])),
     ]),
   );
   const starts = [...text.matchAll(new RegExp(String.raw`UiAction\(\s*(?:${cString}|(\w+)\s*,)`, 'g'))];
@@ -150,12 +172,15 @@ for (const file of files) {
     const body = text.slice(m.index + m[0].length, starts[i + 1]?.index ?? text.length);
     const found = [];
     const t = body.match(new RegExp(String.raw`TranslatableString\(\s*${cString}\s*,\s*${cString}`));
-    if (t) found.push([t.index, () => ({ en: unescape(t[2]), pt: ptOf(unescape(t[1]), unescape(t[2])) })]);
+    if (t) found.push([t.index, () => words(unescape(t[1]), unescape(t[2]))]);
     for (const w of body.matchAll(/\b(\w+)(?:\.arg\((\w+)\))?/g)) {
       const base = strings.get(w[1]);
       if (!base) continue;
       const arg = w[2] && strings.get(w[2]);
-      found.push([w.index, () => (arg ? { en: base.en.replace('%1', arg.en), pt: base.pt.replace('%1', arg.pt) } : base)]);
+      found.push([
+        w.index,
+        () => (arg ? { en: base.en.replace('%1', arg.en), pt: base.pt.replace('%1', arg.pt), x: mapX((l) => base.x[l].replace('%1', arg.x[l])) } : base),
+      ]);
       break;
     }
     found.sort((a, b) => a[0] - b[0]);
@@ -180,21 +205,26 @@ function build(node, inAppMenu = true) {
   if (node === '-') return 0;
   if (typeof node === 'string' || Array.isArray(node)) {
     const code = typeof node === 'string' ? node : node[0];
-    const title = typeof node === 'string' ? titles.get(code) : { en: node[2], pt: ptOf(node[1], node[2]) };
+    const title = typeof node === 'string' ? titles.get(code) : words(node[1], node[2]);
     if (!title) throw new Error(`no title for ${code}`);
     if (inAppMenu && !appMenu.includes(`"${code}"`) && code !== 'toggle-undo-history-panel') throw new Error(`${code} is not in appmenumodel.cpp`);
     const item = { c: code, en: title.en, pt: title.pt };
     if (checkable.has(code)) item.check = 1;
     const k = shortcuts.get(SHORTCUT_OF[code] ?? code);
     if (k) item.k = k;
+    menuX.set(item, title.x);
     return item;
   }
   const [ctx, en] = node.t;
   if (inAppMenu && !appMenu.includes(`"${en}"`)) throw new Error(`menu "${en}" is not in appmenumodel.cpp`);
-  const item = { c: node.id, en, pt: ptOf(ctx, en) };
+  const title = words(ctx, en);
+  const item = { c: node.id, en, pt: title.pt };
+  menuX.set(item, title.x);
   item.sub = node.items === 'recent' ? 'recent' : node.items.map((child) => build(child, inAppMenu));
   return item;
 }
+/** Each menu item's title in the other languages, kept out of menuData.ts. */
+const menuX = new Map();
 const data = MENUS.map((node) => build(node));
 
 // The playback toolbar's "Playback settings" menu, as PlaybackToolBarModel::updateActions builds it with the toolbar
@@ -219,6 +249,7 @@ const TOOLBAR = [
   'toggle-selection-filter', 'toggle-mixer', 'toggle-piano-keyboard', 'toggle-timeline', 'clear-recent', 'zoom100', 'fullscreen',
   'file-save', 'file-save-as', 'file-save-a-copy',
 ];
+const actionX = {};
 const actions = Object.fromEntries(
   TOOLBAR.map((code) => {
     const title = titles.get(code);
@@ -226,11 +257,15 @@ const actions = Object.fromEntries(
     const item = { en: title.en, pt: title.pt };
     const k = shortcuts.get(SHORTCUT_OF[code] ?? code);
     if (k) item.k = k;
+    actionX[code] = title.x;
     return [code, item];
   }),
 );
-actions['customize-toolbar'] = { en: 'Customize toolbar', pt: ptOf('notation', 'Customize toolbar') };
-actions['playback-settings'] = { en: 'Playback settings', pt: ptOf('action', 'Playback settings') };
+for (const [code, ctx, en] of [['customize-toolbar', 'notation', 'Customize toolbar'], ['playback-settings', 'action', 'Playback settings']]) {
+  const title = words(ctx, en);
+  actions[code] = { en, pt: title.pt };
+  actionX[code] = title.x;
+}
 
 // Edit > Undo and Redo with the name of the change, as AppMenuModel::updateUndoRedoItems titles them, and the names of
 // the changes the engine makes (the actionName of each undoable change, TranslatableString("undoableAction", …)).
@@ -247,6 +282,11 @@ const undoTitles = {
   redo: { en: 'Redo ‘%1’', pt: ptOf('action', 'Redo ‘%1’') },
   names: Object.fromEntries(UNDOABLE.map((name) => [name, { en: name, pt: ptOf('undoableAction', name) }])),
 };
+const undoX = mapX((l) => ({
+  undo: xOf('action', 'Undo ‘%1’')[l],
+  redo: xOf('action', 'Redo ‘%1’')[l],
+  names: Object.fromEntries(UNDOABLE.map((name) => [name, xOf('undoableAction', name)[l]])),
+}));
 const actionsText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // The titles (en, pt, with & before the letter that opens it from the keyboard) and shortcuts (k) of the actions
 // on the toolbars, the panels' rail and the status bar, and of the commands run by their shortcut.
@@ -265,11 +305,12 @@ export const UNDO_TITLES: {
 // page (ImportPreferencesPage.qml and its sections, ImportPreferencesModel), each checked against the source.
 const prefsDir = join(ms, 'src/preferences/qml/MuseScore/Preferences');
 const prefsModel = readFileSync(join(prefsDir, 'preferencesmodel.cpp'), 'utf8');
-const pages = [...prefsModel.matchAll(new RegExp(String.raw`makeItem\(${cString},\s*QT_TRANSLATE_NOOP\(${cString},\s*${cString}\)`, 'g'))].map((m) => ({
-  id: unescape(m[1]),
-  en: unescape(m[3]),
-  pt: ptOf(unescape(m[2]), unescape(m[3])),
-}));
+const pagesX = mapX(() => ({}));
+const pages = [...prefsModel.matchAll(new RegExp(String.raw`makeItem\(${cString},\s*QT_TRANSLATE_NOOP\(${cString},\s*${cString}\)`, 'g'))].map((m) => {
+  const title = words(unescape(m[2]), unescape(m[3]));
+  for (const l of Object.keys(LOCALES)) pagesX[l][unescape(m[1])] = title.x[l];
+  return { id: unescape(m[1]), en: title.en, pt: title.pt };
+});
 if (!pages.some((page) => page.id === 'import')) throw new Error('no Import page in preferencesmodel.cpp');
 const prefsSources = ['PreferencesDialog.qml', 'importpreferencesmodel.cpp', 'internal/PreferencesButtonsPanel.qml', 'internal/ImportStyleSection.qml',
   'internal/CharsetsSection.qml', 'internal/MusicXmlSection.qml', 'internal/MidiSection.qml', 'internal/MeiSection.qml', 'internal/MnxSection.qml',
@@ -368,32 +409,28 @@ const PREFS_TEXTS = {
 /** The app in English (US) shows MuseScore's en_US translation, which renames a few of the source's texts (the
  *  Audio & MIDI page's "Playback quality" is "Sound equalizer" there; the other pages' texts are the same in both).
  *  The Portuguese, without a translation, falls back to the source's text, as Qt does. */
-const enUsText = readFileSync(join(ms, 'share/locale/musescore_en_US.ts'), 'utf8');
-const enUs = new Map();
-for (const ctx of enUsText.matchAll(/<context>\s*<name>([^<]*)<\/name>([\s\S]*?)<\/context>/g)) {
-  for (const msg of ctx[2].matchAll(/<message>[\s\S]*?<source>([\s\S]*?)<\/source>[\s\S]*?<translation([^>]*)>([\s\S]*?)<\/translation>/g)) {
-    if (/unfinished|obsolete|vanished/.test(msg[2]) || !msg[3].trim()) continue;
-    enUs.set(`${entity(ctx[1])}\u0000${entity(msg[1])}`, entity(msg[3]));
-  }
-}
+const enUs = readTranslation('en_US');
 const cQuote = (s) => JSON.stringify(s).slice(1, -1);
+const prefsTextsX = mapX(() => ({}));
 const prefsTexts = Object.fromEntries(
   Object.entries(PREFS_TEXTS).map(([key, [ctx, en]]) => {
     if (!prefsSources.includes(`"${ctx}", "${cQuote(en)}"`) && !prefsSources.includes(`"${cQuote(en)}"`)) throw new Error(`"${en}" is not in the preferences' source`);
+    for (const [l, text] of Object.entries(xOf(ctx, en))) prefsTextsX[l][key] = text;
     return [key, { en: enUs.get(`${ctx}\u0000${en}`) ?? en, pt: ptOf(ctx, en) }];
   }),
 );
 const importModel = readFileSync(join(prefsDir, 'importpreferencesmodel.cpp'), 'utf8');
-const shortestNotes = [...importModel.matchAll(new RegExp(String.raw`qtrc\(${cString},\s*${cString}\)\s*\}\s*,\s*\{\s*"value",\s*division(?:\s*/\s*(\d+))?\s*\}`, 'g'))].map((m) => ({
-  value: 480 / Number(m[3] ?? 1),
-  en: unescape(m[2]),
-  pt: ptOf(unescape(m[1]), unescape(m[2])),
-}));
+const shortestX = mapX(() => []);
+const shortestNotes = [...importModel.matchAll(new RegExp(String.raw`qtrc\(${cString},\s*${cString}\)\s*\}\s*,\s*\{\s*"value",\s*division(?:\s*/\s*(\d+))?\s*\}`, 'g'))].map((m) => {
+  const title = words(unescape(m[1]), unescape(m[2]));
+  for (const l of Object.keys(LOCALES)) shortestX[l].push(title.x[l]);
+  return { value: 480 / Number(m[3] ?? 1), en: title.en, pt: title.pt };
+});
 if (shortestNotes.length !== 9) throw new Error(`importpreferencesmodel.cpp: ${shortestNotes.length} shortest notes, not 9`);
-// General > Language (item L3g): the languages the app has, by MuseScore's code, named as share/locale/languages.json
-// names them (GeneralPreferencesModel::languages sorts them by code).
+// General > Language (items L3g, L3d): the languages the app has, by MuseScore's code, named as share/locale/languages.json
+// names them, sorted by code as GeneralPreferencesModel::languages sorts them.
 const languageNames = JSON.parse(readFileSync(join(ms, 'share/locale/languages.json'), 'utf8'));
-const languages = ['en_US', 'pt_BR'].map((code) => {
+const languages = ['en_US', 'pt_BR', ...Object.values(LOCALES)].sort().map((code) => {
   if (!languageNames[code]) throw new Error(`no ${code} in languages.json`);
   return { code, name: languageNames[code] };
 });
@@ -410,6 +447,245 @@ export const SHORTEST_NOTES: { value: number; en: string; pt: string }[] = ${JSO
 export const LANGUAGES: { code: string; name: string }[] = ${JSON.stringify(languages)};
 `;
 const outPrefs = 'leve/src/preferencesData.ts';
+
+// The other languages (item L3d). The app's messages that are MuseScore's texts (i18n.ts, by its key: the context
+// and the English), checked against the English of i18n.ts; the other messages are the app's own, translated by
+// hand in leve/src/locales/<code>.ts.
+const MS_MESSAGES = {
+  menu: ['ui', 'Menu'],
+  menuFile: ['appshell/menu/file', '&File'],
+  menuEdit: ['appshell/menu/edit', '&Edit'],
+  menuView: ['appshell/menu/view', '&View'],
+  menuAdd: ['appshell/menu/add', '&Add'],
+  menuFormat: ['appshell/menu/format', 'F&ormat'],
+  menuTools: ['appshell/menu/tools', '&Tools'],
+  menuPlugins: ['appshell/menu/plugins', '&Plugins'],
+  menuHelp: ['appshell/menu/help', '&Help'],
+  home: ['appshell', 'Home'],
+  score: ['appshell', 'Score'],
+  publish: ['appshell', 'Publish'],
+  partsMenu: ['action', 'Parts…'],
+  partsTitle: ['notation', 'Parts'],
+  createNewPart: ['notation', 'Create new part'],
+  partName: ['notation', 'Name'],
+  openAll: ['global', 'Open all'],
+  openSelected: ['global', 'Open selected'],
+  partBaseName: ['notation', 'Part'],
+  partCopyWord: ['notation', '(copy)'],
+  duplicate: ['notation', 'Duplicate'],
+  rename: ['notation', 'Rename'],
+  reset: ['notation', 'Reset'],
+  delete: ['notation', 'Delete'],
+  resetPartAsk: ['notation', 'Are you sure you want to reset this part?'],
+  deletePartAsk: ['notation', 'Are you sure you want to delete this part?'],
+  yes: ['global', 'Yes'],
+  no: ['global', 'No'],
+  nameExists: ['notation', 'Name already exists'],
+  notSaved: ['notation', 'Not saved'],
+  saveBeforeClosing: ['project', 'Do you want to save changes to the score “%1” before closing?'],
+  changesLost: ['project', 'Your changes will be lost if you don’t save them.'],
+  dontSave: ['global', 'Don’t save'],
+  save: ['global', 'Save'],
+  playback: ['appshell', 'Playback controls'],
+  noteInput: ['appshell', 'Note input'],
+  tempo: ['engraving', 'Tempo'],
+  pause: ['action', 'Pause'],
+  speed: ['playback', 'Speed'],
+  speedReset: ['global', 'Reset'],
+  exportShort: ['action', 'Export'],
+  more: ['palette', 'More'],
+  palettes: ['appshell', 'Palettes'],
+  layout: ['appshell', 'Layout'],
+  properties: ['appshell', 'Properties'],
+  selectionFilter: ['appshell', 'Selection filter'],
+  mixer: ['appshell', 'Mixer'],
+  pianoKeyboard: ['appshell', 'Piano keyboard'],
+  timeline: ['appshell', 'Timeline'],
+  pageView: ['action', 'Page view'],
+  scores: ['appshell', 'Scores'],
+  plugins: ['appshell', 'Plugins'],
+  learn: ['appshell', 'Learn'],
+  homeNav: ['appshell', 'Home'],
+  search: ['ui', 'Search'],
+  newScore: ['project', 'New score'],
+  openOther: ['project', 'Open other…'],
+  name: ['project', 'Name'],
+  modified: ['project', 'Modified'],
+  cannotRead: ['project', 'Cannot read file %1'],
+  readError: ['project', 'An error occurred while reading this file.'],
+  ok: ['global', 'OK'],
+  importCapella: ['iex_capella', 'Import Capella'],
+  importFailed: ['iex_capella', 'Import failed: %1'],
+  exportTitle: ['project/export', 'Export'],
+  selectParts: ['project/export', 'Select parts to export'],
+  mainScore: ['project/export', 'Main score'],
+  unitPerPart: ['project/export', 'Each part to a separate file'],
+  unitMultiPart: ['project/export', 'All parts combined in one file'],
+  scoreAndPartsFile: ['project/export', 'Score_and_Parts'],
+  partsFile: ['project/export', 'Parts'],
+  selectAll: ['project/export', 'Select all'],
+  clearSelection: ['project/export', 'Clear selection'],
+  exportSettings: ['project/export', 'Export settings'],
+  formatLabel: ['project/export', 'Format:'],
+  fileTypeLabel: ['project/export', 'File type:'],
+  expandRepeats: ['project/export', 'Expand repeats'],
+  exportRpns: ['project/export', 'Export RPNs'],
+  meiLayout: ['project/export', 'Include page and system breaks'],
+  meiIds: ['project/export', 'Use MuseScore element IDs'],
+  lrcEnhanced: ['project/export', 'LRC enhanced format'],
+  jsonIndent: ['project/export', 'JSON indent:'],
+  noLineBreaks: ['project/export', 'No line breaks'],
+  mnxBeams: ['project/export', 'Export beams'],
+  mnxBeamsHint: ['project/export', 'Disable to let the importing app choose beam groupings.'],
+  mnxRests: ['project/export', 'Export rest positions'],
+  mnxRestsHint: ['project/export', 'Enable to export the staff line of every rest. Disable to let the importing app decide.'],
+  midiNote: ['project/export', 'Each selected part will be exported as a separate MIDI file.'],
+  resolution: ['project/export', 'Resolution:'],
+  dpi: ['global', 'dpi'],
+  transparentBg: ['project/export', 'Transparent background'],
+  grayscale: ['project/export', 'Grayscale'],
+  illustratorCompat: ['project/export', 'Masking compatibility (Adobe Illustrator only)'],
+  pagesNote: ['project/export', 'Each page of the selected parts will be exported as a separate %1 file.'],
+  sampleRate: ['project/export', 'Sample rate:'],
+  bitRate: ['project/export', 'Bit rate:'],
+  sampleFormat: ['project/export', 'Sample format:'],
+  hz: ['project/export', '%1 Hz'],
+  kbits: ['project/export', '%1 kBit/s'],
+  int16: ['project/export', '16-bit integer'],
+  int24: ['project/export', '24-bit integer'],
+  float32: ['project/export', '32-bit float'],
+  audioNote: ['project/export', 'Each selected part will be exported as a separate audio file.'],
+  videoResolution: ['project/export', 'Video resolution'],
+  usePageLayout: ['project/export', 'Use page layout'],
+  reflowVideo: ['project/export', 'Reflow to fit video resolution'],
+  videoNote: ['project/export', 'Each selected part will be exported as a separate video file.'],
+  exportingAudio: ['project/export', 'Exporting audio…'],
+  fileExists: ['project/export', 'File already exists'],
+  fileExistsAsk: ['project/export', 'A file already exists with the filename %1. Do you want to replace it?'],
+  replace: ['project/export', 'Replace'],
+  replaceAll: ['project/export', 'Replace all'],
+  skip: ['project/export', 'Skip'],
+  skipAll: ['project/export', 'Skip all'],
+  exportGo: ['project/export', 'Export…'],
+  exporting: ['project/export', 'Exporting…'],
+  cancel: ['global', 'Cancel'],
+  close: ['global', 'Close'],
+  museScoreFile: ['project', 'MuseScore file'],
+  museScoreFolder: ['project', 'Uncompressed MuseScore folder (experimental)'],
+  copySuffix: ['project/save', 'copy'],
+  openAllTypes: ['project', 'All supported files'],
+  openMuseScore: ['project', 'MuseScore files'],
+  openMusicXml: ['project', 'MusicXML files'],
+  openMidi: ['project', 'MIDI files'],
+  openMuseData: ['project', 'MuseData files'],
+  openBb: ['project', 'BB files (experimental)'],
+  openBww: ['project', 'Bagpipe Music Writer files (experimental)'],
+  openCapella: ['project', 'Capella files'],
+  openMnx: ['project', 'MNX files (experimental)'],
+  openOverture: ['project', 'Overture / Score Writer files (experimental)'],
+  openGuitarPro: ['project', 'Guitar Pro files'],
+  openPowerTab: ['project', 'Power Tab Editor files (experimental)'],
+  openMei: ['project', 'MEI files'],
+  openTablEdit: ['project', 'TablEdit files (experimental)'],
+  openFolders: ['project', 'Uncompressed MuseScore folders (experimental)'],
+  openDeveloper: ['project', 'MuseScore developer files'],
+  mxMute: ['playback', 'Mute'],
+  mxSolo: ['playback', 'Solo'],
+  mxVolume: ['playback', 'Volume'],
+  mxPan: ['playback', 'Pan'],
+  mxAuxSends: ['playback', 'Aux sends'],
+  mxMaster: ['playback', 'Master'],
+  mxMetronome: ['playback', 'Metronome'],
+  mxChords: ['playback', 'Chords'],
+  mxReverb: ['playback', 'Reverb'],
+  mxAux: ['playback', 'Aux %1'],
+  mxSound: ['playback', 'Sound'],
+  mxLabels: ['playback', 'Labels'],
+  mxFader: ['playback', 'Fader'],
+  mxMuteSolo: ['playback', 'Mute and solo'],
+  mxName: ['playback', 'Name'],
+  mxView: ['playback', 'View'],
+  mxPlaybackSetup: ['playback', 'Playback setup'],
+  mxChooseAuto: ['playback', 'Choose automatically'],
+  mxSoundFonts: ['playback', 'SoundFonts'],
+  mxMoreSounds: ['playback', 'Get more sounds'],
+  mxBank: ['playback', 'Bank %1'],
+  mxBankPreset: ['playback', 'Bank %1, preset %2'],
+  mxAudioFx: ['playback', 'Audio FX'],
+  mxNoFx: ['playback', 'No effect'],
+  mxMoreFx: ['playback', 'Get more effects'],
+  mxChangeSoundAsk: ['playback', 'Are you sure you want to change this sound?'],
+  mxChangeSoundText: ['playback', 'Sound flags on this instrument may be reset, but staff text will remain. This action can’t be undone.'],
+  mxChangeSound: ['playback', 'Change sound'],
+  dontShowAgain: ['global', 'Don’t show again'],
+  menuBack: ['global', 'Back'],
+};
+// The English of i18n.ts, to check the list above against.
+const i18nText = readFileSync('leve/src/i18n.ts', 'utf8');
+const i18nEn = Object.fromEntries(
+  [...i18nText.slice(i18nText.indexOf('const en = {'), i18nText.indexOf('\n};', i18nText.indexOf('const en = {'))).matchAll(/^\s+(\w+): '((?:[^'\\]|\\.)*)',\r?$/gm)].map((m) => [
+    m[1],
+    unescape(m[2]),
+  ]),
+);
+for (const [key, [ctx, en]] of Object.entries(MS_MESSAGES)) {
+  if (i18nEn[key] !== en) throw new Error(`i18n.ts: the English of ${key} is not "${en}"`);
+  if (!knownSources.has(`${ctx}\u0000${en}`)) throw new Error(`no "${en}" in the context ${ctx} of MuseScore's translations`);
+}
+// File > Export's formats and the file types of its save dialog (saving.ts, ExportDialogModel), and the MusicXML
+// layout's choices, by their English: [context, English, what follows it]. The MusicXML file types are the name with
+// "(*.suffix)" after it, as ExportDialogModel shows them.
+const EXPORT_TEXTS = [
+  ...['PDF file', 'PNG images', 'SVG images', 'MP3 audio', 'WAV audio', 'OGG audio', 'FLAC audio', 'AAC audio', 'MP4 video', 'MIDI file', 'MusicXML',
+    'Braille (basic bar-over-bar)', 'MEI', 'MNX (experimental)', 'LRC file', 'PDF files', 'MP3 audio files', 'WAV audio files', 'OGG audio files',
+    'FLAC audio files', 'AAC audio files', 'MIDI files', 'Compressed MusicXML files', 'Uncompressed MusicXML files', 'Braille files', 'MEI files',
+    'MNX files (experimental)', 'LRC files', 'All layout', 'System and page breaks', 'Manually added system and page breaks only',
+    'No system or page breaks'].map((en) => ['project/export', en, '']),
+  ['project/export', 'Compressed', ' (*.mxl)'],
+  ['project/export', 'Uncompressed', ' (*.musicxml)'],
+  ['project/export', 'Uncompressed (outdated)', ' (*.xml)'],
+];
+const exportSource = readFileSync(join(ms, 'src/project/qml/MuseScore/Project/internal/Export/exportdialogmodel.cpp'), 'utf8');
+for (const [ctx, en] of EXPORT_TEXTS) {
+  if (!exportSource.includes(`"${en}"`) || !knownSources.has(`${ctx}\u0000${en}`)) throw new Error(`"${en}" is not in exportdialogmodel.cpp`);
+}
+const LANGUAGE_NAMES = { es: 'Spanish', fr: 'French', de: 'German', ja: 'Japanese', zh: 'Chinese (Simplified)' };
+const localeTexts = Object.fromEntries(
+  Object.entries(LOCALES).map(([l, code]) => {
+    const tr = (ctx, en) => xOf(ctx, en)[l];
+    const menus = [];
+    const walk = (list) => {
+      for (const entry of list) {
+        if (!entry) continue;
+        menus.push(menuX.get(entry)[l]);
+        if (Array.isArray(entry.sub)) walk(entry.sub);
+      }
+    };
+    walk(data);
+    walk(playbackSettings);
+    const localeData = {
+      menus,
+      actions: Object.fromEntries(Object.entries(actionX).map(([code, x]) => [code, x[l]])),
+      undo: undoX[l],
+      prefs: { pages: pagesX[l], texts: prefsTextsX[l], shortest: shortestX[l] },
+      texts: Object.fromEntries(EXPORT_TEXTS.map(([ctx, en, after]) => [en + after, tr(ctx, en) + after])),
+    };
+    const messages = Object.fromEntries(Object.entries(MS_MESSAGES).map(([key, [ctx, en]]) => [key, tr(ctx, en)]));
+    return [
+      `leve/src/locales/${l}.data.ts`,
+      `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// ${LANGUAGE_NAMES[l]}: MuseScore's own translation (share/locale/musescore_${code}.ts) of the menus' titles (in the order of
+// menuData.ts, separators left out), the actions' (actionData.ts), Edit > Preferences' (preferencesData.ts), File > Export's
+// and the app's messages that are MuseScore's texts. A text it has not translated is in English, as in the app.
+import type { LocaleData, MessageKey } from '../i18n';
+
+export const DATA: LocaleData = ${JSON.stringify(localeData)};
+
+export const MESSAGES = ${JSON.stringify(messages)} satisfies Partial<Record<MessageKey, string>>;
+`,
+    ];
+  }),
+);
 
 const text = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // The app's menus as appmenumodel.cpp builds them. Each item: c (the action code, or the submenu's id), en and
@@ -430,15 +706,15 @@ export const MENUS: MenuEntry[] = ${JSON.stringify(data)};
 export const PLAYBACK_SETTINGS: (MenuEntry | 0)[] = ${JSON.stringify(playbackSettings)};
 `;
 
+const outputs = { [out]: text, [outActions]: actionsText, [outPrefs]: prefsText, ...localeTexts };
+// The files in Git may have Windows line ends.
+const same = (file, content) => existsSync(file) && readFileSync(file, 'utf8').replace(/\r\n/g, '\n') === content;
 if (process.argv.includes('--check')) {
-  if (readFileSync(out, 'utf8') !== text || readFileSync(outActions, 'utf8') !== actionsText || readFileSync(outPrefs, 'utf8') !== prefsText) {
-    throw new Error(`${out}, ${outActions} or ${outPrefs} is out of date: run node tools/leve/menus.mjs`);
-  }
-  console.log(`${out}, ${outActions} and ${outPrefs} are up to date`);
+  const stale = Object.entries(outputs).filter(([file, content]) => !same(file, content)).map(([file]) => file);
+  if (stale.length) throw new Error(`${stale.join(', ')} out of date: run node tools/leve/menus.mjs`);
+  console.log(`${Object.keys(outputs).join(', ')} are up to date`);
 } else {
-  writeFileSync(out, text);
-  writeFileSync(outActions, actionsText);
-  writeFileSync(outPrefs, prefsText);
+  for (const [file, content] of Object.entries(outputs)) writeFileSync(file, content);
   const count = (list) => list.reduce((n, e) => n + (e && Array.isArray(e.sub) ? 1 + count(e.sub) : e ? 1 : 0), 0);
   console.log(`${out}: ${count(data)} items, ${text.length} bytes`);
 }

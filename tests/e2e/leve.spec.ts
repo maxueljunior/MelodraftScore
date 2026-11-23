@@ -718,7 +718,7 @@ test.describe('light version', () => {
     const layout = dialog.getByRole('checkbox', { name: 'Importar layout', exact: true });
     await expect(layout).toBeChecked();
     await expect(dialog.getByRole('checkbox', { name: 'Inferir o tipo de texto com base no conteúdo, sempre que possível' })).not.toBeChecked();
-    await expect(dialog.getByRole('combobox', { name: 'Shortest note' })).toHaveValue('120');
+    await expect(dialog.getByRole('combobox', { name: 'Nota mais curta' })).toHaveValue('120');
     await expect(dialog.getByRole('radio', { name: 'Estilo integrado' })).toBeChecked();
     // Overture's character set is GBK (item L4b4); MNX's exact schema validation is on (item L4c)
     await expect(dialog.getByRole('combobox', { name: 'Conjunto de caracteres da importação de Overture' })).toHaveValue('GBK');
@@ -738,7 +738,7 @@ test.describe('light version', () => {
     await dialog.getByRole('button', { name: 'Escolher…' }).click();
     await (await chooser).setFiles('tests/fixtures/import-options/MuseJazz.mss');
     await expect(dialog.getByRole('textbox', { name: 'Usar arquivo de estilo' })).toHaveValue('MuseJazz.mss');
-    await dialog.getByRole('combobox', { name: 'Shortest note' }).selectOption({ label: 'fusa' });
+    await dialog.getByRole('combobox', { name: 'Nota mais curta' }).selectOption({ label: 'fusa' });
     await dialog.getByRole('button', { name: 'OK' }).click();
     await expect(dialog).toBeHidden();
     const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('leve.prefs.import') ?? '{}'));
@@ -759,7 +759,7 @@ test.describe('light version', () => {
     const question = page.getByRole('dialog', { name: 'Tem certeza que deseja redefinir as preferências?' });
     await question.getByRole('button', { name: 'Redefinir' }).click();
     await expect(dialog.getByRole('radio', { name: 'Estilo integrado' })).toBeChecked();
-    await expect(dialog.getByRole('combobox', { name: 'Shortest note' })).toHaveValue('120');
+    await expect(dialog.getByRole('combobox', { name: 'Nota mais curta' })).toHaveValue('120');
     expect(await page.evaluate(() => localStorage.getItem('leve.prefs.import'))).toBeNull();
   });
 
@@ -846,6 +846,54 @@ test.describe('light version', () => {
     await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
     await expect(page.getByRole('menuitem', { name: 'Edit', exact: true })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  });
+
+  // Item L3d: the other languages, each in a file of its own that only who uses it downloads: MuseScore's own titles
+  // (menus, actions, Preferences) and the app's messages by hand; Japanese and Chinese labels without letter spacing.
+  test('The other languages: Japanese from the browser, German from Preferences, each downloading only its own file', async ({ browser }) => {
+    const localeFiles = (requests: string[]) => requests.map((r) => /\/assets\/(es|fr|de|ja|zh)-[\w-]+\.js$/.exec(r)?.[1]).filter(Boolean);
+    const context = await browser.newContext({ locale: 'ja-JP' });
+    const requests: string[] = [];
+    context.on('request', (request) => requests.push(request.url()));
+    const page = await context.newPage();
+    await page.goto(url);
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await expect(page.locator('#status')).toHaveText('準備完了。');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+    expect(localeFiles(requests)).toEqual(['ja']);
+    // MuseScore's Japanese titles, with the letter of the keyboard in brackets as there
+    await page.getByRole('menuitem', { name: '編集(E)' }).click();
+    await expect(page.getByRole('menuitem', { name: '環境設定…(P)' })).toBeVisible();
+    await page.getByRole('menuitem', { name: '環境設定…(P)' }).click();
+    const dialog = page.getByRole('dialog', { name: '環境設定' });
+    await expect(dialog.getByRole('tab', { name: '一般' })).toBeVisible();
+    // The Latin Tracking Rule: the section titles (spaced capitals in Latin) without letter spacing
+    expect(await dialog.locator('.dlg-sec h3').first().evaluate((h) => getComputedStyle(h).letterSpacing)).toMatch(/^(normal|0px)$/);
+    const language = dialog.getByRole('combobox', { name: '言語' });
+    await expect(language.locator('option')).toHaveText(['システムデフォルト', 'Deutsch', 'English (US)', 'Español', 'Français', '日本語', 'Português brasileiro', '简体中文']);
+    await language.selectOption({ label: 'Deutsch' });
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await expect(page.locator('#status')).toHaveText('Bereit.');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+    await expect(page.getByRole('menuitem', { name: 'Datei', exact: true })).toBeVisible();
+    expect(localeFiles(requests)).toEqual(['ja', 'de']);
+    await context.close();
+  });
+
+  test('English and Portuguese download no language file', async ({ browser }) => {
+    for (const locale of ['pt-BR', 'en-US']) {
+      const context = await browser.newContext({ locale });
+      const requests: string[] = [];
+      context.on('request', (request) => requests.push(request.url()));
+      const page = await context.newPage();
+      await page.goto(url);
+      await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+      await expect(page.locator('#status')).toHaveText(locale === 'pt-BR' ? 'Pronto.' : 'Ready.');
+      expect(requests.filter((r) => /\/assets\/(es|fr|de|ja|zh)-[\w-]+\.js$/.test(r)), locale).toEqual([]);
+      await context.close();
+    }
   });
 
   // Item L3i: Preferences > Audio & MIDI. The filter's sound is proven by tools/leve/check-sound.mjs; here the page,
