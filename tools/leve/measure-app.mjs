@@ -14,6 +14,16 @@
 // Export dialog (the browser's save dialog taken away, so the file is downloaded), with the dialog's settings: what
 // exporting downloaded, how long from the click to the file, the file's size, the memory at its highest while it
 // exports (looked at every second) and after. `--keep=<dir>` keeps the exported file there.
+// `--headed` (item L5i) opens a browser with a window instead, which plays through the computer's real audio output
+// (Playwright starts headless Chromium with `--mute-audio`); `--channel=chrome` uses
+// the installed Chrome. `--control` (with `--blocks`) also plays a quiet sine from a worklet of its own, in another
+// audio context of the same page, from the click on Play to the end, timed by the same probe: blocks late in both
+// are the browser's or the machine's, blocks late only in the app's are the app's (it makes the app's first block
+// with sound a little slower: 3 ms against 2 here). `--cdp=<address>` measures in a browser already open, as a phone's
+// Chrome reached through USB (`adb forward tcp:9222 localabstract:chrome_devtools_remote`, then
+// `--cdp=http://localhost:9222`); the page is then served on `--port=N` (4174 by default), which the phone reaches as
+// its own localhost with `adb reverse tcp:4174 tcp:4174` (a page served from another address is not a secure context,
+// and has no AudioWorklet). The memory is not measured there.
 // `--cpu=N` slows the page's main thread N times (CDP; Chromium refuses it for workers and worklets), and
 // `--audio-cpu=N` slows the audio thread: frozen (N-1)/N of the time, 1 ms running at a time, through a freezer
 // cgroup (Linux with cgroup v1, as root; rough: the freezing itself makes blocks late).
@@ -42,9 +52,14 @@ const network = args.includes('--fast4g') ? FAST_4G : null;
 const scores = args.filter((a) => !a.startsWith('--'));
 const number = (name, fallback) => Number(args.find((a) => a.startsWith(`${name}=`))?.split('=')[1] ?? fallback);
 const countBlocks = args.includes('--blocks');
+const headed = args.includes('--headed');
+const control = countBlocks && args.includes('--control');
+const channel = args.find((a) => a.startsWith('--channel='))?.slice('--channel='.length);
+const cdp = args.find((a) => a.startsWith('--cdp='))?.slice('--cdp='.length);
 const playSeconds = number('--seconds', 5);
 const cpu = number('--cpu', 1);
 const audioCpu = number('--audio-cpu', 1);
+const audioSlow = number('--audio-slow', 1);
 const locale = args.find((a) => a.startsWith('--locale='))?.slice('--locale='.length) ?? 'en-US';
 if (!scores.length) scores.push(join(root, 'tests/fixtures/canvas/triumph.mscz'));
 // (LEVE_DIST: another build to measure, as one made from an older commit)
@@ -64,7 +79,7 @@ const privateMB = (pid) => {
 const windowsPrivateMB = (pid) =>
   Math.round(Number(execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${pid}).PrivateMemorySize64`], { encoding: 'utf8' })) / 1e6 / 1.048576);
 const pageProcessMB = async (browser) => {
-  if (process.platform !== 'linux' && process.platform !== 'win32') return null;
+  if (cdp || (process.platform !== 'linux' && process.platform !== 'win32')) return null;
   const system = await browser.newBrowserCDPSession();
   const { processInfo } = await system.send('SystemInfo.getProcessInfo');
   const of = process.platform === 'linux' ? privateMB : windowsPrivateMB;
@@ -171,16 +186,38 @@ async function watchTargets(page, onAudioLog) {
 // "late" is 20 ms or more ("lateTimes": how many times it began). "Slow" is a block that took 3 ms or more to make.
 // Headless Chromium in a virtual machine is late by itself (a worklet that only writes a sine: up to 61 ms behind,
 // docs/EVIDENCE.md, section 9, item L5h): compare runs, and trust "slow" and the samples decoded by notes more.
-const BLOCK_PROBE = `
+// "busyMs" (item L5i) adds up the time each block took (whole milliseconds, so right on average over many), and
+// "firstBlockMs" is the first block with sound's. `--audio-slow=N` (item L5i, any system) makes the worklet's own
+// work N times longer, as on a processor N times slower: after each block, a busy loop of N - 1 times what the block
+// took (in whole milliseconds, so right on average and rough on a single block); the times then include it.
+const blockProbe = (processor, tag) => `
 {
-  const process = MuseDriverProcessor.prototype.process;
-  const seen = { blocks: 0, slow: 0, worstBlockMs: 0, worstBlockAt: 0, late: 0, lateTimes: 0, worstBehindMs: 0 };
+  const process = ${processor}.prototype.process;
+  const seen = { blocks: 0, slow: 0, worstBlockMs: 0, worstBlockAt: 0, late: 0, lateTimes: 0, worstBehindMs: 0, busyMs: 0, firstBlockMs: null, sampleRate };
   let onTime = Infinity;
   let sounding = false;
   let wasLate = false;
-  MuseDriverProcessor.prototype.process = function (inputs, outputs, parameters) {
+  const slower = ${audioSlow};
+  let loopsPerMs = 0;
+  const spin = (loops) => {
+    let x = 0;
+    for (let i = 0; i < loops; i += 1) x = (x + i * 7) % 1000003;
+    globalThis.leveSpinSink = x;
+  };
+  ${processor}.prototype.process = function (inputs, outputs, parameters) {
+    if (slower > 1 && !loopsPerMs) {
+      // (before the first block: how many loops take a millisecond here)
+      const from = Date.now();
+      let chunks = 0;
+      while (Date.now() - from < 20) {
+        spin(10000);
+        chunks += 1;
+      }
+      loopsPerMs = (chunks * 10000) / (Date.now() - from);
+    }
     const start = Date.now();
     const result = process.call(this, inputs, outputs, parameters);
+    if (slower > 1) spin((Date.now() - start) * (slower - 1) * loopsPerMs);
     const end = Date.now();
     if (!sounding) {
       const out = outputs[0][0];
@@ -191,6 +228,8 @@ const BLOCK_PROBE = `
     if (gap < onTime) onTime = gap;
     const behind = gap - onTime;
     seen.blocks += 1;
+    seen.busyMs += end - start;
+    if (seen.firstBlockMs === null) seen.firstBlockMs = end - start;
     if (end - start >= 3) seen.slow += 1;
     if (end - start > seen.worstBlockMs) {
       seen.worstBlockMs = end - start;
@@ -202,10 +241,39 @@ const BLOCK_PROBE = `
     }
     wasLate = behind >= 20;
     if (behind > seen.worstBehindMs) seen.worstBehindMs = Math.round(behind * 10) / 10;
-    if (seen.blocks % 100 === 0) console.log('LEVE_BLOCKS ' + JSON.stringify(seen));
+    if (seen.blocks % 100 === 0) console.log('${tag} ' + JSON.stringify(seen));
     return result;
   };
 }`;
+const BLOCK_PROBE = blockProbe('MuseDriverProcessor', 'LEVE_BLOCKS');
+// `--control`: a worklet that only writes a quiet sine (440 Hz, -34 dBFS), with the same probe.
+const CONTROL_WORKLET = `
+class LeveSineProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.phase = 0;
+  }
+  process(inputs, outputs) {
+    const step = (2 * Math.PI * 440) / sampleRate;
+    const channels = outputs[0];
+    for (let i = 0; i < channels[0].length; i += 1) {
+      const value = 0.02 * Math.sin(this.phase);
+      this.phase += step;
+      for (const channel of channels) channel[i] = value;
+    }
+    if (this.phase > 2 * Math.PI * 1000) this.phase -= 2 * Math.PI * 1000;
+    return true;
+  }
+}
+registerProcessor('leve-sine', LeveSineProcessor);
+${blockProbe('LeveSineProcessor', 'LEVE_CONTROL')}`;
+/** What the probe's last line says, with the time the blocks took as a share of the audio they made. */
+const blockFigures = (line) => {
+  if (!line) return {};
+  const seen = JSON.parse(line);
+  const audioMs = (seen.blocks * 128 * 1000) / seen.sampleRate;
+  return { ...seen, busyPercent: audioMs ? Number(((seen.busyMs / audioMs) * 100).toFixed(1)) : null };
+};
 
 /** Slows the audio worklet's thread of this browser `rate` times: it runs 1 ms and is frozen `rate - 1` ms, by a
  *  process that only does that. Returns how to stop. */
@@ -243,13 +311,17 @@ function slowAudioThread(rate) {
 }
 const MB = (bytes) => Number((bytes / 1e6).toFixed(2));
 
-const server = await serve(dist, { compress });
+const server = await serve(dist, { compress, port: number('--port', cdp ? 4174 : 0) });
 const { chromium } = await import('playwright');
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
 for (const score of scores) {
   server.sent.length = 0;
-  const browser = await chromium.launch({ executablePath, args: ['--enable-precise-memory-info'] });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, locale });
+  const browser = cdp
+    ? await chromium.connectOverCDP(cdp)
+    : await chromium.launch({ executablePath: channel ? undefined : executablePath, channel, headless: !headed, args: ['--enable-precise-memory-info'] });
+  const page = cdp
+    ? await (browser.contexts()[0] ?? (await browser.newContext())).newPage()
+    : await browser.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, locale });
   const exportFormat = args.find((a) => a.startsWith('--export='))?.slice(9);
   if (exportFormat) await page.addInitScript(() => delete window.showSaveFilePicker);
   page.on('pageerror', (e) => console.error('[page error]', e.message));
@@ -270,7 +342,8 @@ for (const score of scores) {
   const readyMs = Date.now() - started;
   const beforeScore = server.sent.length;
   const opened = Date.now();
-  await page.locator('#file').setInputFiles(score);
+  // (a browser elsewhere gets the file's bytes: a path would be looked for on its own disk)
+  await page.locator('#file').setInputFiles(cdp ? { name: basename(score), mimeType: 'application/octet-stream', buffer: readFileSync(score) } : score);
   await appears('canvas.page[data-drawn]', 300000);
   const firstPageMs = Date.now() - opened;
   await page.waitForTimeout(1500); // the neighbouring pages
@@ -380,6 +453,20 @@ for (const score of scores) {
   if (args.includes('--play')) {
     if (cpu > 1) await session.send('Emulation.setCPUThrottlingRate', { rate: cpu });
     const stopSlowing = audioCpu > 1 ? slowAudioThread(audioCpu) : null;
+    if (control) {
+      // Made by the click on Play, as the app's: a browser lets sound start only from a click.
+      await page.evaluate((code) => {
+        const url = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+        const start = () => {
+          const context = new AudioContext();
+          window.leveControl = context;
+          void context.audioWorklet.addModule(url).then(() => {
+            new AudioWorkletNode(context, 'leve-sine', { numberOfInputs: 0, outputChannelCount: [2] }).connect(context.destination);
+          });
+        };
+        document.querySelector('#play').addEventListener('click', start, { once: true, capture: true });
+      }, CONTROL_WORKLET);
+    }
     const pressed = Date.now();
     await page.locator('#play').click();
     await page.locator('body[data-play="running"]').waitFor({ timeout: 600000 });
@@ -395,12 +482,16 @@ for (const score of scores) {
     const of = (test) => MB(sum(forPlay.filter((s) => test(s.path))));
     const audioThread = stopSlowing?.();
     if (cpu > 1) await session.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    if (control) await page.evaluate(() => window.leveControl.close());
     const blocks = countBlocks && {
       seconds: playSeconds,
+      browser: cdp ? 'connected' : headed ? 'headed' : 'headless',
       mainThreadSlowed: cpu,
       audioThreadSlowed: audioCpu > 1 ? (audioThread ? audioCpu : 'not found') : 1,
-      ...JSON.parse(audioLog.findLast((line) => line.startsWith('LEVE_BLOCKS '))?.slice(12) ?? '{}'),
+      audioWorkSlowed: audioSlow,
+      ...blockFigures(audioLog.findLast((line) => line.startsWith('LEVE_BLOCKS '))?.slice(12)),
       samplesDecodedByNotes: audioLog.filter((line) => line.includes('loaded by a note')).length,
+      ...(control ? { control: blockFigures(audioLog.findLast((line) => line.startsWith('LEVE_CONTROL '))?.slice(13)) } : {}),
     };
     const playing = await page.evaluate(() => window.leveStats());
     const playingMB = await pageProcessMB(browser);
@@ -504,6 +595,8 @@ for (const score of scores) {
       ...(then ? { then } : {}),
     }),
   );
+  // (a browser this script did not open is left open, without the page)
+  if (cdp) await page.close();
   await browser.close();
 }
 await server.close();

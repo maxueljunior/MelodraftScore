@@ -4970,3 +4970,25 @@ The audio engine gets each note's map in the engine's order (MuseScore's RPC mes
 | the 13 of L5e and L5s | −105.8 to −198.9 dB | the same |
 
 Every pair the same length. In the light version, pedal-bend without its bend differs by +2 to +8 dB per quarter second, and without its pedal by −15 to −30 dB from the end of the notes on: both articulations act. `MuseAudio.js`: 3,829,578 → 3,828,406 bytes, with Brotli 1,119,835 → 1,120,392.
+
+### Late audio blocks with a window and real audio output (2026-11-23, item L5i)
+
+No phone or tablet was at hand (no `adb`, no device), so this is the user's Windows PC (Ryzen 7 7735HS, 8 cores, Windows 11), the page from `dist-leve/` played through the real audio output: 48 kHz, `baseLatency` 10 ms, so a block of 128 frames is 2.67 ms and the browser asks for about 3.75 blocks at a time. `measure-app.mjs --play --blocks` gained `--headed` (a browser with a window: Playwright starts headless Chromium with `--mute-audio`), `--control` (a worklet that only writes a quiet sine, in a second audio context started by the same click on Play, timed by the same probe), `--audio-slow=N` (after each block, a busy loop of N − 1 times what the block took: the audio work N times longer, rough on a single block since the worklet's only clock is `Date.now()`), `busyMs`/`busyPercent` and `firstBlockMs`, and `--cdp=<address>` with `--port=N` (a browser already open, such as a phone's Chrome over USB; tried with this PC's Chrome 157 started with a debugging port: same figures). `--cpu=N` is CDP's, the page's main thread only. `triumph.mscz` from the start, 30 s of music (about 11,700 blocks), each row one run:
+
+| Slowed (main thread, audio work) | Control | Slow blocks (3 ms or more) | First block with sound | Late blocks (times) | Furthest behind | Audio thread busy | Control: late, furthest behind |
+|---|---|---|---|---|---|---|---|
+| 1, 1 | none | 2; 0 | 2; 2 ms | 0; 0 | 13.3; 15.3 ms | 8.8 %; 8.8 % | |
+| 1, 1 | sine, made by the click | 3; 1 | 3; 3 ms | 0; 0 | 13.3; 14.3 ms | 8.9 %; 9.0 % | 0, 14.7 ms; 0, 13.0 ms |
+| 1, 1 | sine, made before the click | 1; 1; 1 | 6; 5; 5 ms | 0; 0; 0 | 10.3 to 11.3 ms | 7.1 to 7.3 % | 0, 11.3 ms |
+| 4, 1 | sine, made before the click | 1; 1 | 5; 7 ms | 0; 0 | 11.3; 10.3 ms | 7.3; 7.4 % | 0; 0 |
+| 6, 1 | sine, made before the click | 1; 1 | 5; 6 ms | 0; 0 | 10.3; 11.7 ms | 7.5; 8.0 % | 0; 0 |
+| 4, 4 | none | 1666; 3383 | 15; 18 ms | 0; 0 | 16.0; 15.7 ms | 28.8; 34.4 % | |
+| 4, 4 | sine | 3283; 3534; 2942 | 22; 21; 16 ms | 0; 5908 (1); 0 | 15.7; 1096; 17.3 ms | 33.6; 40.7; 30.5 % | 0; 5954, 282 ms; 11796, 259 ms |
+| 6, 6 | none | 3576; 3417 | 24; 28 ms | 4 (4); 8124 (3) | 21.3; 53.3 ms | 49.1; 49.1 % | |
+| 6, 6 | sine | 3260; 3672; 3749 | 24; 28; 27 ms | 24 (13); 14 (9); 5882 (1091) | 25.0; 26.0; 49.0 ms | 51.5; 51.4; 53.5 % | 0 in the three |
+
+No sample was decoded by a note in any run. Headless here (no window, nothing slowed, one run): no late block, 18 ms furthest behind, first block 2 ms. What this shows: with a real output and nothing slowed, no block is late, in the app nor in the control; the 61 ms of L5h's headless runs were that machine's. Slowing the main thread 4 or 6 times changes nothing in the audio (it never waits for the page). The audio thread is busy 9 % of the time, and the slowest block is the first with sound (2 to 3 ms, against 2.67 ms of audio; the sine made before the click, in the same page, made it 5 to 7 ms, which is where L5h's 5 to 8 ms may have come from). With the audio work made 4 times longer, no block late in five runs but for one stall of the machine that also hit the control (1096 and 282 ms behind), and once the control alone was late (259 ms); 6 times longer, the app is late where the control is not, from the first block with sound on (24 to 28 ms, as the busy loop makes it). The busy loop is rough (a block read as 1 ms gets 5 ms more at 6 times, whatever it really took), so the line between 4 and 6 times is an estimate; a real slow device is item L5u.
+
+Tried and left: a lower "maximum processor state" (`powercfg`, `PROCTHROTTLEMAX` 5 %) did not slow this processor (a fixed loop took 840 ms at 100 % and at 5 %); the setting is back at 100 %.
+
+Replays: pausing, rewinding and playing again (a scratch script, three rounds), the first block with sound took 2, then 1 and 1 ms: the first start costs about 1 ms more than the next ones.

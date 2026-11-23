@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -1524,3 +1524,19 @@ O zoom vai de 5% a 1600%, com os passos do MuseScore (`possibleZoomPercentageLis
 - O motor de áudio recebe o mapa já na ordem do motor leve (as mensagens do MuseScore, `rpcpacker.h`) e o refaz inserindo nessa ordem; a classe do patch dá a mesma ordem do app ao refazer.
 - Build só do motor de áudio (o passo 7 de `setup.sh`) no Docker (`parity-wasm:1`, volume `leve-cache`, `--memory 3g --memory-swap 5g`, `JOBS=2`, a cópia LF feita com `git clone` mais o patch novo), com o vigia de memória. A primeira tentativa, com o `setup.sh` inteiro, religava o motor leve (a cópia muda a data dos arquivos) e o vigia a parou no link com 554 MB livres no Windows; o `leve_engine.wasm` do volume, que esse link deixou pela metade, voltou ao do Windows (o mesmo de antes), e o próximo `setup.sh` religa o motor sozinho (o mesmo código). Fora do `setup.sh`, o `zlib.py` do Emscripten da imagem precisa da linha `SUBDIR` (o passo 1 do `setup.sh`).
 - O motor de áudio de antes ficou em `.cache/leve/MuseAudio-before-l5t.js`, no volume.
+
+## L5i. Blocos de áudio atrasados num aparelho lento (2026-11-23)
+
+**Pronto, sem aparelho de verdade.** Não havia celular nem tablet ligado (nem `adb`), então a medida foi neste PC do usuário (Ryzen 7 7735HS), com o Chrome com janela e a saída de áudio de verdade (48 kHz, 10 ms; um bloco é 2,67 ms). `measure-app.mjs` ganhou `--headed`, `--control` (um worklet de senoide em outro contexto de áudio, criado pelo mesmo clique em Tocar, com o mesmo cronômetro), `--audio-slow=N` (o trabalho do worklet N vezes mais longo, por um laço depois de cada bloco), o tempo ocupado da linha do áudio, o primeiro bloco com som e `--cdp=<endereço>` com `--port=N` (medir num Chrome já aberto, como o de um celular pelo USB; testado com o Chrome deste PC). Nada no app nem no motor mudou.
+
+**Medido** (`triumph`, 30 s de música, cerca de 11 700 blocos por medida; tabela em `docs/EVIDENCE.md`, seção 9, L5i):
+- Sem desacelerar, com som de verdade: **nenhum bloco atrasado** em nenhuma medida, no app e no controle (no máximo 13 a 15 ms atrás, o que o navegador pede de uma vez). Os 61 ms do L5h eram da máquina virtual sem tela.
+- A linha do áudio fica ocupada 9% do tempo. O bloco mais lento é o primeiro com som: **2 a 3 ms** (o L5h viu 5 a 13 ms; aqui, um controle criado antes do clique, na mesma página, o leva a 5 a 7 ms). Tocando de novo depois de pausar, 1 ms.
+- A linha principal 4 ou 6 vezes mais lenta (`--cpu`) não muda nada no áudio.
+- O trabalho do áudio emulado 4 vezes mais lento: nenhum bloco atrasado em cinco medidas (fora uma parada da máquina, que atrasou também o controle); 6 vezes: atrasos só no app, desde o primeiro bloco com som (24 a 28 ms), com a linha 50% ocupada. A emulação é grosseira (relógio de 1 ms), então o limite entre 4 e 6 vezes é estimativa: o aparelho de verdade é o item novo L5u, com o usuário.
+
+**Decisões.**
+- Sem aparelho, fechar com a medida mais honesta possível aqui e deixar o celular para um item com o usuário (L5u, no fim da fila, perto do L8, para não parar a fila automática), com o passo a passo pronto (`--cdp`).
+- O controle é criado dentro do clique em Tocar, como o contexto do app: num celular, o navegador só deixa o som começar com um clique (e criado antes, na mesma página, atrasava o primeiro bloco do app).
+- Desacelerar o processador inteiro pela energia do Windows (`powercfg`, estado máximo do processador em 5%) não desacelerou este Ryzen (o mesmo laço em 840 ms); o valor voltou a 100%. Ficou a emulação no próprio worklet.
+- O primeiro bloco com som não foi mexido: são as notas do primeiro acorde começando (1 ms a mais só na primeira vez), e cabe num bloco neste PC; só um aparelho de verdade diz se precisa.
