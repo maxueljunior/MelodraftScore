@@ -184,6 +184,107 @@ test.describe('light version', () => {
     await expect.poll(() => first.evaluate((c: HTMLCanvasElement) => c.width)).toBeLessThan(before * 0.6);
   });
 
+  test('zooms to 800% and 1600%, drawing only the piece of the page in view', async ({ page }) => {
+    await withFileInput(page);
+    await start(page);
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expectTriumph(page);
+    // A region of the first system at 100%, in page pixels (the page drawn whole, one canvas pixel per CSS pixel)
+    const R = { x: 90, y: 150, w: 50, h: 30 };
+    const grey = (r: typeof R) =>
+      page.evaluate((r) => {
+        const piece = document.querySelector<HTMLCanvasElement>('canvas.piece[data-index="0"]');
+        const canvas = piece ?? document.querySelector<HTMLCanvasElement>('canvas.page[data-index="0"]')!;
+        const [x0, y0] = piece ? piece.dataset.rect!.split(' ').map(Number) : [0, 0];
+        return [...canvas.getContext('2d')!.getImageData(r.x - x0, r.y - y0, r.w, r.h).data.filter((_, i) => i % 4 === 0)];
+      }, r);
+    const base = await grey(R);
+    const zoom = page.locator('#zoom-level');
+    await page.locator('#score').focus();
+    await zoom.fill('400%');
+    await zoom.press('Enter');
+    // MuseScore's steps go on past 400%: 800% and 1600%, the last
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+=');
+    await expect(zoom).toHaveValue('800%');
+    await page.locator('#zoom-in').click();
+    await expect(zoom).toHaveValue('1600%');
+    await expect(page.locator('#zoom-in')).toBeDisabled();
+
+    for (const k of [16, 8]) {
+      if (k === 8) await page.locator('#zoom-out').click();
+      await expect(zoom).toHaveValue(`${k * 100}%`);
+      await page.locator('#score').evaluate((desk, { R, k }) => {
+        const first = document.querySelector<HTMLCanvasElement>('canvas.page[data-index="0"]')!;
+        desk.scrollLeft = first.offsetLeft + R.x * k - 40;
+        desk.scrollTop = first.offsetTop + R.y * k - 40;
+      }, { R, k });
+      // Only a piece around the view is drawn, on a canvas over the page; the page's own canvas holds no pixels.
+      const piece = page.locator('canvas.piece[data-index="0"]');
+      await expect
+        .poll(async () => {
+          const [x, y, w, h] = (await piece.getAttribute('data-rect'))!.split(' ').map(Number);
+          return x <= R.x * k && y <= R.y * k && x + w >= (R.x + R.w) * k && y + h >= (R.y + R.h) * k;
+        })
+        .toBe(true);
+      expect(await page.locator('canvas.page[data-index="0"]').evaluate((c: HTMLCanvasElement) => c.width)).toBe(0);
+      const view = await page.locator('#score').evaluate((d) => d.clientWidth * d.clientHeight);
+      expect(await piece.evaluate((c: HTMLCanvasElement) => c.width * c.height)).toBeLessThanOrEqual(view * 1.5 * 1.5 + 4000);
+      // The same drawing as at 100%: the piece averaged down k times matches the page drawn whole, in the same place
+      // (the ink's middle within half a pixel: the small text is hinted at 100%; against 200% it is 0.02 pixel).
+      const big = await grey({ x: R.x * k, y: R.y * k, w: R.w * k, h: R.h * k });
+      let diff = 0;
+      const ink = [0, 0, 0, 0, 0, 0];
+      for (let y = 0; y < R.h; y += 1) {
+        for (let x = 0; x < R.w; x += 1) {
+          let sum = 0;
+          for (let j = 0; j < k; j += 1) for (let i = 0; i < k; i += 1) sum += big[(y * k + j) * R.w * k + x * k + i];
+          const small = 255 - sum / (k * k);
+          const whole = 255 - base[y * R.w + x];
+          diff += Math.abs(small - whole);
+          ink[0] += whole * x;
+          ink[1] += whole * y;
+          ink[2] += whole;
+          ink[3] += small * x;
+          ink[4] += small * y;
+          ink[5] += small;
+        }
+      }
+      expect(diff / (R.w * R.h)).toBeLessThan(10);
+      expect(Math.abs(ink[3] / ink[5] - ink[0] / ink[2])).toBeLessThan(0.5);
+      expect(Math.abs(ink[4] / ink[5] - ink[1] / ink[2])).toBeLessThan(0.5);
+    }
+
+    // Scrolling draws the piece again where the view went, the same pixels where the two pieces meet: no jump.
+    const pieceNow = () =>
+      page.evaluate(() => {
+        const c = document.querySelector<HTMLCanvasElement>('canvas.piece[data-index="0"]')!;
+        return { rect: c.dataset.rect!.split(' ').map(Number), grey: [...c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.filter((_, i) => i % 4 === 0)] };
+      });
+    const before = await pieceNow();
+    await page.locator('#score').evaluate((d) => (d.scrollTop += d.clientHeight / 2));
+    await expect.poll(async () => (await page.locator('canvas.piece[data-index="0"]').getAttribute('data-rect')) !== before.rect.join(' ')).toBe(true);
+    const after = await pieceNow();
+    const [ax, ay, aw, ah] = before.rect;
+    const [bx, by, bw, bh] = after.rect;
+    let shared = 0;
+    let differ = 0;
+    for (let y = Math.max(ay, by); y < Math.min(ay + ah, by + bh); y += 1) {
+      for (let x = Math.max(ax, bx); x < Math.min(ax + aw, bx + bw); x += 1) {
+        shared += 1;
+        if (before.grey[(y - ay) * aw + (x - ax)] !== after.grey[(y - by) * bw + (x - bx)]) differ += 1;
+      }
+    }
+    expect(shared).toBeGreaterThan(100_000);
+    expect(differ / shared).toBeLessThan(0.002);
+
+    // Back to 100%, the page is drawn whole again and the piece goes.
+    await zoom.fill('100%');
+    await zoom.press('Enter');
+    await expect(page.locator('canvas.piece')).toHaveCount(0);
+    await expect.poll(() => page.locator('canvas.page[data-index="0"]').evaluate((c: HTMLCanvasElement) => c.width)).toBeGreaterThan(0);
+  });
+
   test('opens a file dropped on the page', async ({ page }) => {
     await start(page);
     const bytes = [...readFileSync(TRIUMPH)];

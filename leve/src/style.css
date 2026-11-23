@@ -731,6 +731,12 @@ input {
   background: #fff;
   box-shadow: 0 18px 40px rgb(13 17 32 / 20%), 0 2px 4px rgb(13 17 32 / 12%);
 }
+/* The piece of a page around the view, laid over the page when the page is too big to be drawn whole (item L2c) */
+.piece {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
 .page-chip {
   grid-area: desk;
   align-self: end;

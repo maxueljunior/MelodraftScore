@@ -1,26 +1,47 @@
-// The score's pages, one canvas each, in a scrolling row or column (the stylesheet decides). Only the pages in view
-// and their neighbours are drawn; a page that scrolls far away gives its canvas memory back. Zooming redraws at
-// the new size.
+// The score's pages in a scrolling row or column (the stylesheet decides). Only the pages in view and their
+// neighbours are drawn; a page that scrolls far away gives its pixels back. A page small enough is drawn whole on its
+// own canvas; a bigger one (from 400% on a computer, item L2c) only in the piece of it around the view, on a canvas laid
+// over the page, drawn again as the view scrolls past it. Zooming redraws at the new size.
 import { drawPage, loadImages, type DrawPage } from './draw';
 import type { LoopMarker, PageSize, PlayCursor } from './protocol';
 
 /** CSS pixels per engine unit at 100%: the engine's unit is 1/360 inch, CSS has 96 pixels per inch. */
 export const CSS_PX_PER_UNIT = 96 / 360;
-/** The most pixels one page's canvas may hold (64 MB of memory); past that the page is drawn a little coarser. */
-const MAX_CANVAS_PIXELS = 16_000_000;
+/** The most pixels a page drawn whole may take (16 MB of memory). A bigger page is drawn by pieces (item L2c). */
+const WHOLE_PAGE_PIXELS = 4_000_000;
+/** A piece reaches this share of the view past each side of it, so what scrolls in is drawn already; it is drawn
+ *  again once the view comes within half of that of its edge. */
+const PIECE_MARGIN = 0.25;
 /** How many pages' draw commands are kept, so scrolling back or zooming doesn't ask the engine again. */
 const KEPT_PAGES = 12;
 /** How many pages are asked from the engine at once. */
 const IN_FLIGHT = 2;
 
+/** A piece of a page, in canvas pixels from the page's corner: x, y, width, height. */
+type Rect = [number, number, number, number];
+
 interface Slot {
   index: number;
   size: PageSize;
+  /** The page's box (and its canvas when it is drawn whole). */
   canvas: HTMLCanvasElement;
+  /** The canvas over the page that holds the piece of it in view, when the page is drawn by pieces. */
+  piece: HTMLCanvasElement | null;
+  pieceRect: Rect | null;
   near: boolean;
   /** Canvas pixels per engine unit of what is drawn now, or 0 when nothing is. */
   drawnScale: number;
   loading: boolean;
+}
+
+/** What drawing took, for tools/leve/measure-app.mjs (item L2c). */
+export interface DrawStats {
+  draws: number;
+  pieces: number;
+  totalMs: number;
+  maxMs: number;
+  /** Canvas pixels the pages hold now. */
+  pixels: number;
 }
 
 export class ScoreView {
@@ -32,6 +53,9 @@ export class ScoreView {
   private scheduled = false;
   private generation = 0;
   private zoomValue = 1;
+  /** Some page is drawn by pieces: scrolling may have to draw again. */
+  private byPieces = false;
+  private readonly stats: DrawStats = { draws: 0, pieces: 0, totalMs: 0, maxMs: 0, pixels: 0 };
   /** The playback cursor: a bar over the page it is on, shown while the score plays. */
   private readonly cursorEl = document.createElement('div');
   private cursor: PlayCursor | null = null;
@@ -50,14 +74,15 @@ export class ScoreView {
 
   private readonly scroller: HTMLElement;
   private readonly load: (index: number) => Promise<DrawPage>;
-  private readonly onDrawn: (index: number, canvas: HTMLCanvasElement) => void;
+  private readonly onDrawn: (index: number, canvas: HTMLCanvasElement | null) => void;
 
   private readonly label: (index: number, count: number) => string;
 
+  /** `onDrawn` is given the page's canvas when it was drawn whole, null when a piece of it was. */
   constructor(
     scroller: HTMLElement,
     load: (index: number) => Promise<DrawPage>,
-    onDrawn: (index: number, canvas: HTMLCanvasElement) => void = () => {},
+    onDrawn: (index: number, canvas: HTMLCanvasElement | null) => void = () => {},
     label: (index: number, count: number) => string = (index, count) => `Page ${index + 1} of ${count}`,
   ) {
     this.scroller = scroller;
@@ -72,6 +97,11 @@ export class ScoreView {
     for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const) {
       scroller.addEventListener(type, () => (this.userScrolled = performance.now()), { passive: true });
     }
+    const moved = () => {
+      if (this.byPieces) this.schedule();
+    };
+    scroller.addEventListener('scroll', moved, { passive: true });
+    addEventListener('resize', moved);
     matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => this.redrawAll(), { once: true });
   }
 
@@ -81,6 +111,12 @@ export class ScoreView {
 
   get pageCount(): number {
     return this.slots.length;
+  }
+
+  drawStats(): DrawStats {
+    let pixels = 0;
+    for (const slot of this.slots) pixels += slot.canvas.width * slot.canvas.height + (slot.piece ? slot.piece.width * slot.piece.height : 0);
+    return { ...this.stats, pixels };
   }
 
   /** Shows a new score, with the size of each page; its pages are asked from `load` as they come into view. */
@@ -110,7 +146,7 @@ export class ScoreView {
       canvas.width = 0;
       canvas.height = 0;
       this.pages.append(canvas);
-      this.slots.push({ index, size, canvas, near: false, drawnScale: 0, loading: false });
+      this.slots.push({ index, size, canvas, piece: null, pieceRect: null, near: false, drawnScale: 0, loading: false });
       this.observer!.observe(canvas);
     });
     this.layout();
@@ -123,6 +159,7 @@ export class ScoreView {
     this.slots = [];
     this.kept.clear();
     this.inFlight = 0;
+    this.byPieces = false;
     this.pages.replaceChildren();
     this.cursor = null;
     this.cursorEl.hidden = true;
@@ -248,10 +285,64 @@ export class ScoreView {
     matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => this.redrawAll(), { once: true });
   }
 
-  private scaleOf(slot: Slot): number {
-    const scale = CSS_PX_PER_UNIT * this.zoomValue * devicePixelRatio;
-    const pixels = slot.size.width * slot.size.height * scale * scale;
-    return pixels > MAX_CANVAS_PIXELS ? scale * Math.sqrt(MAX_CANVAS_PIXELS / pixels) : scale;
+  /** Canvas pixels per engine unit at this zoom. */
+  private scale(): number {
+    return CSS_PX_PER_UNIT * this.zoomValue * devicePixelRatio;
+  }
+
+  private whole(slot: Slot, scale: number): boolean {
+    return slot.size.width * slot.size.height * scale * scale <= WHOLE_PAGE_PIXELS;
+  }
+
+  /** The piece of the page around the view, `margin` of the view past each side, in canvas pixels; null when the page
+   *  is that far out of the view. */
+  private pieceOf(slot: Slot, scale: number, margin: number): Rect | null {
+    const s = this.scroller;
+    const view = s.getBoundingClientRect();
+    const box = slot.canvas.getBoundingClientRect();
+    const ratio = devicePixelRatio;
+    const left = view.left + s.clientLeft - box.left - s.clientWidth * margin;
+    const top = view.top + s.clientTop - box.top - s.clientHeight * margin;
+    const x0 = Math.max(0, Math.floor(left * ratio));
+    const y0 = Math.max(0, Math.floor(top * ratio));
+    const x1 = Math.min(Math.ceil(slot.size.width * scale), Math.ceil((left + s.clientWidth * (1 + 2 * margin)) * ratio));
+    const y1 = Math.min(Math.ceil(slot.size.height * scale), Math.ceil((top + s.clientHeight * (1 + 2 * margin)) * ratio));
+    return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : null;
+  }
+
+  /** Whether the slot needs drawing (again) at `scale`. A page drawn by pieces is, when the view has come near the
+   *  edge of its piece; one that is near but far enough from the view gives its piece back. */
+  private stale(slot: Slot, scale: number): boolean {
+    if (this.whole(slot, scale)) return slot.drawnScale !== scale || slot.piece !== null;
+    // Two fingers stretch the pages (main.ts): their boxes are not where they will be; drawn once the fingers let go.
+    if (this.pages.style.transform) return false;
+    const needed = this.pieceOf(slot, scale, PIECE_MARGIN / 2);
+    if (!needed) {
+      if (slot.drawnScale) this.free(slot);
+      return false;
+    }
+    const r = slot.pieceRect;
+    if (slot.drawnScale !== scale || !r) return true;
+    const [x, y, w, h] = needed;
+    return x < r[0] || y < r[1] || x + w > r[0] + r[2] || y + h > r[1] + r[3];
+  }
+
+  /** The slot gives its pixels back. */
+  private free(slot: Slot): void {
+    slot.canvas.width = 0;
+    slot.canvas.height = 0;
+    this.freePiece(slot);
+    slot.drawnScale = 0;
+    delete slot.canvas.dataset.drawn;
+  }
+
+  private freePiece(slot: Slot): void {
+    if (!slot.piece) return;
+    slot.piece.width = 0;
+    slot.piece.height = 0;
+    slot.piece.remove();
+    slot.piece = null;
+    slot.pieceRect = null;
   }
 
   private schedule(): void {
@@ -266,12 +357,7 @@ export class ScoreView {
   private update(): void {
     // Pages far from the view give their pixels back.
     for (const slot of this.slots) {
-      if (!slot.near && slot.drawnScale) {
-        slot.canvas.width = 0;
-        slot.canvas.height = 0;
-        slot.drawnScale = 0;
-        delete slot.canvas.dataset.drawn;
-      }
+      if (!slot.near && slot.drawnScale) this.free(slot);
     }
     // Pages near the view are drawn, the ones nearest the middle first.
     const s = this.scroller;
@@ -279,9 +365,9 @@ export class ScoreView {
     const my = s.scrollTop + s.clientHeight / 2;
     const distance = (c: HTMLCanvasElement) =>
       Math.hypot(c.offsetLeft + c.offsetWidth / 2 - mx, c.offsetTop + c.offsetHeight / 2 - my);
-    const wanted = this.slots
-      .filter((slot) => slot.near && slot.drawnScale !== this.scaleOf(slot))
-      .sort((a, b) => distance(a.canvas) - distance(b.canvas));
+    const scale = this.scale();
+    this.byPieces = this.slots.some((slot) => slot.near && !this.whole(slot, scale));
+    const wanted = this.slots.filter((slot) => slot.near && this.stale(slot, scale)).sort((a, b) => distance(a.canvas) - distance(b.canvas));
     for (const slot of wanted) {
       const page = this.kept.get(slot.index);
       if (page) {
@@ -323,21 +409,63 @@ export class ScoreView {
     // Most recently used goes last, so it is the last to be dropped.
     this.kept.delete(slot.index);
     this.kept.set(slot.index, page);
-    const scale = this.scaleOf(slot);
-    const canvas = slot.canvas;
-    canvas.width = Math.round(slot.size.width * scale);
-    canvas.height = Math.round(slot.size.height * scale);
+    const scale = this.scale();
+    const started = performance.now();
+    let canvas: HTMLCanvasElement;
+    let left = 0;
+    let top = 0;
+    if (this.whole(slot, scale)) {
+      this.freePiece(slot);
+      canvas = slot.canvas;
+      canvas.width = Math.round(slot.size.width * scale);
+      canvas.height = Math.round(slot.size.height * scale);
+    } else {
+      // Item L2c: only the piece around the view, on a canvas over the page, at the page's own pixels (`left` and
+      // `top` whole canvas pixels from its corner), so a piece drawn again after a scroll matches the one before.
+      const rect = this.pieceOf(slot, scale, PIECE_MARGIN);
+      if (!rect) return;
+      slot.canvas.width = 0;
+      slot.canvas.height = 0;
+      if (!slot.piece) {
+        slot.piece = document.createElement('canvas');
+        slot.piece.className = 'piece';
+        slot.piece.setAttribute('aria-hidden', 'true');
+        slot.piece.dataset.index = String(slot.index);
+        // First in the row, so the cursor and the loop's markers (also laid over the pages) stay above it
+        this.pages.prepend(slot.piece);
+      }
+      canvas = slot.piece;
+      [left, top] = rect;
+      const ratio = devicePixelRatio;
+      const pages = this.pages.getBoundingClientRect();
+      const box = slot.canvas.getBoundingClientRect();
+      const style = canvas.style;
+      style.left = `${box.left - pages.left - this.pages.clientLeft + left / ratio}px`;
+      style.top = `${box.top - pages.top - this.pages.clientTop + top / ratio}px`;
+      style.width = `${rect[2] / ratio}px`;
+      style.height = `${rect[3] / ratio}px`;
+      canvas.width = rect[2];
+      canvas.height = rect[3];
+      canvas.dataset.rect = rect.join(' ');
+      slot.pieceRect = rect;
+    }
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (!drawPage(ctx, page, scale)) {
+    if (!drawPage(ctx, page, scale, left, top)) {
       // An SVG image's pattern tiles made at this zoom (item L4w3), then the page drawn again with them.
-      void loadImages(page, scale).then(() => {
-        if (slot.drawnScale === scale && this.kept.get(slot.index) === page && slot.canvas === canvas) this.draw(slot, page);
+      const rect = slot.pieceRect;
+      void loadImages(page, scale, scale, left, top).then(() => {
+        if (slot.drawnScale === scale && slot.pieceRect === rect && this.kept.get(slot.index) === page) this.draw(slot, page);
       });
     }
+    const ms = performance.now() - started;
+    this.stats.draws += 1;
+    if (canvas !== slot.canvas) this.stats.pieces += 1;
+    this.stats.totalMs += ms;
+    this.stats.maxMs = Math.max(this.stats.maxMs, ms);
     slot.drawnScale = scale;
-    canvas.dataset.drawn = String(scale);
-    this.onDrawn(slot.index, canvas);
+    slot.canvas.dataset.drawn = String(scale);
+    this.onDrawn(slot.index, canvas === slot.canvas ? canvas : null);
   }
 }

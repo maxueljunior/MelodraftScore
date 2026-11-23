@@ -26,7 +26,8 @@
 // `--crash=<file>` (item L4k) then opens a file that breaks the engine, answers its window, and measures again once
 // the score is open in the clean engine that took the broken one's place.
 // `--then=<file>` (item L2s) then opens that file too, in the same page, and says what opening it downloaded.
-// `--locale=<tag>` (item L3d) opens the page with the browser in that language (ja, de, pt-BR…; English otherwise).
+// `--locale=<tag>` (item L3d) opens the page with the browser in that language (ja, de, pt-BRâ€¦; English otherwise).
+// `--zoom=N` (item L2c) zooms to N% before measuring, and times the drawing while scrolling down the first page.
 import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -46,7 +47,8 @@ const cpu = number('--cpu', 1);
 const audioCpu = number('--audio-cpu', 1);
 const locale = args.find((a) => a.startsWith('--locale='))?.slice('--locale='.length) ?? 'en-US';
 if (!scores.length) scores.push(join(root, 'tests/fixtures/canvas/triumph.mscz'));
-const dist = join(root, 'dist-leve');
+// (LEVE_DIST: another build to measure, as one made from an older commit)
+const dist = process.env.LEVE_DIST ? resolve(process.env.LEVE_DIST) : join(root, 'dist-leve');
 if (!existsSync(join(dist, 'index.html'))) {
   console.error('no dist-leve/: run npm run build:leve first');
   process.exit(1);
@@ -272,6 +274,44 @@ for (const score of scores) {
   await appears('canvas.page[data-drawn]', 300000);
   const firstPageMs = Date.now() - opened;
   await page.waitForTimeout(1500); // the neighbouring pages
+  // Item L2c: `--zoom=N` measures at N% (through the zoom box), after scrolling down the first page a third of the
+  // view at a time: how long each piece took to draw, and the canvas pixels the pages hold.
+  const zoomPercent = number('--zoom', 0);
+  let zoomed = null;
+  if (zoomPercent) {
+    await page.locator('#zoom-level').fill(`${zoomPercent}%`);
+    await page.locator('#zoom-level').press('Enter');
+    await page.waitForTimeout(1500);
+    const atZoom = await page.evaluate(() => (window.leveDrawStats?.() ?? { pixels: null, draws: 0, totalMs: 0, maxMs: 0 }));
+    const steps = await page.evaluate(async () => {
+      const desk = document.querySelector('#score');
+      const first = document.querySelector('canvas.page');
+      const frame = () => new Promise((done) => requestAnimationFrame(() => done()));
+      desk.scrollTop = first.offsetTop;
+      desk.scrollLeft = first.offsetLeft;
+      await frame();
+      await frame();
+      const before = (window.leveDrawStats?.() ?? { pixels: null, draws: 0, totalMs: 0, maxMs: 0 });
+      let steps = 0;
+      while (desk.scrollTop + desk.clientHeight < first.offsetTop + first.offsetHeight && steps < 400) {
+        desk.scrollTop += desk.clientHeight / 3;
+        steps += 1;
+        await frame();
+        await frame();
+      }
+      const after = (window.leveDrawStats?.() ?? { pixels: null, draws: 0, totalMs: 0, maxMs: 0 });
+      return { steps, draws: after.draws - before.draws, ms: after.totalMs - before.totalMs, maxMs: after.maxMs };
+    });
+    zoomed = {
+      percent: zoomPercent,
+      pixelsAtZoom: atZoom.pixels,
+      scrollSteps: steps.steps,
+      redrawsWhileScrolling: steps.draws,
+      meanRedrawMs: steps.draws ? Number((steps.ms / steps.draws).toFixed(1)) : 0,
+      maxDrawMs: Number(steps.maxMs.toFixed(1)),
+      pixelsAfterScrolling: (await page.evaluate(() => (window.leveDrawStats?.() ?? { pixels: null, draws: 0, totalMs: 0, maxMs: 0 }))).pixels,
+    };
+  }
   const stats = await page.evaluate(() => window.leveStats());
   const jsHeapMB = await page.evaluate(() => (performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null));
   const processMB = await pageProcessMB(browser);
@@ -456,6 +496,7 @@ for (const score of scores) {
       ...(idleSeconds > 0 ? { [`after${idleSeconds}sIdleMB`]: idleMB } : {}),
       afterGarbageCollectionMB: settledMB,
       workersCollected,
+      ...(zoomed ? { zoom: zoomed } : {}),
       ...(breakdown ? { breakdownMB: breakdown } : {}),
       ...(play ? { play } : {}),
       ...(exported ? { export: exported } : {}),

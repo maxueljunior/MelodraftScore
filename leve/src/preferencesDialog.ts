@@ -275,8 +275,8 @@ const generalPage: Page = {
   },
 };
 
-/** The zoom a field allows here: MuseScore's 10 to 1600%, up to the page's 400% for now (item L2c). */
-const ZOOM_FIELD = { min: 10, max: 400, step: 10, unit: '%' };
+/** The zoom a field allows: MuseScore's 10 to 1600%. */
+const ZOOM_FIELD = { min: 10, max: 1600, step: 10, unit: '%' };
 
 /** Preferences > Canvas (CanvasPreferencesPage.qml): the zoom, the pages' scrolling and the selection. */
 const canvasPage: Page = {

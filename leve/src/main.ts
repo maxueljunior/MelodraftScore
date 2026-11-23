@@ -34,8 +34,9 @@ import type { PreferencesHost } from './preferencesDialog';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 
-/** MuseScore's zoom steps (notationviewinputcontroller.cpp), up to 400% for now (item L2c). */
-const ZOOMS = [5, 10, 15, 25, 50, 75, 100, 150, 200, 400];
+/** MuseScore's zoom steps (NotationConfiguration::possibleZoomPercentageList), the first and last its limits
+ *  (NotationViewInputController::setZoom). */
+const ZOOMS = [5, 10, 15, 25, 50, 75, 100, 150, 200, 400, 800, 1600];
 const MIN_ZOOM = ZOOMS[0];
 const MAX_ZOOM = ZOOMS[ZOOMS.length - 1];
 
@@ -218,7 +219,8 @@ const view = new ScoreView(
   loadPage,
   (index, canvas) => {
     if (desk.dataset.state === 'opening') desk.dataset.state = 'shown';
-    if (index === 0 && current && !current.thumbDone) makeThumb(current, canvas);
+    // (a page drawn by pieces, at a high zoom, gives no canvas: the thumbnail waits for one drawn whole)
+    if (index === 0 && canvas && current && !current.thumbDone) makeThumb(current, canvas);
     showPage();
   },
   (index, count) => t('pageLabel', index + 1, count),
@@ -2244,4 +2246,8 @@ setTimeout(() => void loadSaving(), 1500);
 
 // For the browser test and tools/leve/measure-app.mjs: what the worker downloaded, how much memory the engine has,
 // and the playback state.
-Object.assign(window, { leveStats: () => engine.request('stats', {}), levePlayState: () => engine.request('playState', {}) });
+Object.assign(window, {
+  leveStats: () => engine.request('stats', {}),
+  levePlayState: () => engine.request('playState', {}),
+  leveDrawStats: () => view.drawStats(),
+});

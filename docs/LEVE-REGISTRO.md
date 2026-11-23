@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -1467,3 +1467,18 @@ Os filtros que ficavam com o navegador saem agora na tela, no PNG e no vídeo co
 - O link do manual usa o código do Qt (`bcp47Name`: `pt`, `ja`, `zh`), como `AppShellConfiguration::handbookUrl`; antes ia `pt_BR`.
 - Em francês, espaço que não quebra antes de : ; ? ! e », como na landing (`DESIGN.md`).
 - Onde o próprio MuseScore não traduz (mensagens sem tradução no `.ts`, "Aux send %1"), o texto fica em inglês, como no app e como já era em português.
+
+## L2c. Zoom de 800% e 1600% (2026-11-23)
+
+O zoom vai de 5% a 1600%, com os passos do MuseScore (`possibleZoomPercentageList`: ..., 400, 800, 1600), pelos botões, Ctrl +/−, a caixa, Ctrl+roda, a pinça e Preferências > Tela (10 a 1600%). A página que passaria de 4 milhões de pixels (16 MB) não é mais um canvas inteiro: um canvas sobre ela guarda só o pedaço em volta da vista, desenhado de novo ao rolar (`leve/src/scoreView.ts`). `measure-app.mjs --zoom=N` mede nesse zoom e o redesenho ao rolar.
+
+**Medido** (`triumph`, Windows, logo depois / depois da coleta): antes, 151/135 MB a 100% e 202/187 MB a 400%; agora 148/133 a 100%, 156/136 a 400%, 162/138 a 800% e 173/142 a 1600%; os canvas ficam em 1,5 milhão de pixels em qualquer zoom. Redesenhar um pedaço ao rolar: 5 a 6 ms em média; o primeiro desenho de um zoom, até 44 ms. Baixado: 3,35 MB, igual. Detalhes em `docs/EVIDENCE.md`, seção 9.
+
+**Comparado.** O pedaço a 400% é igual, pixel a pixel, à página inteira a 400% de antes. A 1600% reduzido 8 vezes contra 200% (página inteira): o meio da tinta a 0,02 pixel; contra 100%, a 0,4 pixel (a dica de hinting do texto pequeno a 100%). Ao rolar, os dois pedaços se sobrepõem com 0,05% dos pixels diferentes, nenhum deslocado. Visto em 1600×1000, 820×1180 e 390×844. O protótipo não foi aberto: os passos seguiram o código do MuseScore.
+
+**Decisões.**
+- Página inteira até 4 milhões de pixels (até 200% numa tela 1x, como antes), pedaço acima disso; o pedaço vai um quarto da vista além de cada lado e é redesenhado quando a vista chega a um oitavo da borda dele. Assim o desenho até 200% não muda, e a 400% a memória caiu (antes cada página perto da vista tinha até 64 MB).
+- O pedaço fica num canvas à parte (`canvas.piece`), posto sobre a página; o `canvas.page` continua sendo a página (papel, tamanho, nome para leitor de tela), com 0 pixels enquanto o pedaço existe. O cursor e as marcas do laço ficam por cima.
+- Desenhado com o deslocamento em pixels inteiros da página (`drawPage` com `left` e `top`, como as imagens grandes do L6b), para o pedaço novo bater com o anterior ao rolar.
+- Durante a pinça, os pedaços esticam com a página e são redesenhados quando os dedos saem.
+- A miniatura do início espera uma página desenhada inteira (num zoom alto, ela sai quando o zoom baixar ou na próxima vez que abrir).

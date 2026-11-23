@@ -4879,3 +4879,31 @@ Measured in Node 24 on the whole engine (`.cache/leve/engine/leve_engine.wasm`, 
 | the ornament tables of an engraving header (`excursions`, `baroque`, ...), built once in each translation unit that includes it, the engine's and the parts' | ~1 ms in all (profile) | ~0.35 ms | — |
 
 No initializer builds a `std::regex`: of the 466 `_GLOBAL__sub_I_*` functions in the engine's objects, none references `basic_regex` (MusicXML's expressions and the validator's format checks are function-local statics, built at first use). Kept in the engine only because of the two parses: 33 KB of nlohmann's parser (7.2 KB with Brotli), the MNX schema (3.7 KB) and the draft 7 text (0.7 KB), about 12 KB of the engine's 1,986 KB. Decision: no patch (a patch mechanism for mnxdom and json-schema-validator, a rebuild and the 2450-file comparison for 3–5 ms per start, 12 KB and 0.06 MB).
+
+### Zoom to 800% and 1600%: only the piece of the page in view (2026-11-23, item L2c)
+
+MuseScore's zoom steps are `5, 10, 15, 25, 50, 75, 100, 150, 200, 400, 800, 1600` (`NotationConfiguration::possibleZoomPercentageList`), clamped to the first and the last (`NotationViewInputController::setZoom`). A page whose canvas would take more than 4 million pixels (16 MB; from 400% on a 1x screen, from 200% on a 2x one) is no longer one canvas: a canvas over the page holds the piece around the view (a quarter of the view past each side, cut to the page), drawn again when the view comes within an eighth of the view of its edge. The piece is drawn by the same `drawPage` with a whole-pixel offset (`left`, `top`), so it holds the page's own pixels.
+
+Compared in headless Chromium, 1600×1000, `triumph.mscz`, page 1, a 70×45 CSS-pixel region of the first system (chord symbol, beam, staff):
+
+| | mean difference (0–255) | ink's middle moved (pixels of the smaller drawing) |
+|---|---|---|
+| piece at 400% against the page drawn whole at 400% (a build with whole pages up to 16M pixels, as before L2c) | 0 (0 of 50,400 pixels differ) | 0, 0 |
+| 1600% averaged down 8× against 200% drawn whole | 2.34 | −0.02, 0.02 |
+| 1600% averaged down 16× against 100% drawn whole | 7.03 | 0.33, 0.41 |
+| 800% averaged down 8× against 100% drawn whole | 7.17 | 0.32, 0.30 |
+
+The difference against 100% is the small text's hinting at 100% (the chord symbol's glyphs); against 200% the positions agree within 0.02 pixel. Scrolling 300 px down at 1600% drew one new piece; where the two pieces overlap (1.75 million pixels), 878 pixels differ (0.05%, edges of large glyphs drawn as paths), none moved.
+
+Memory (`measure-app.mjs --zoom=N`, viewport 1280×900, Windows, page process private bytes, right after and after the garbage collection), and the drawing while scrolling down page 1 a third of the view at a time:
+
+| | after opening and zooming | after the collection | canvas pixels | redraws while scrolling, mean |
+|---|---|---|---|---|
+| before L2c, 100% | 151 MB | 135 MB | — | — |
+| before L2c, 400% (the most it allowed) | 202 MB | 187 MB | — | — |
+| after, 100% | 148 MB | 133 MB | 1.72 M | — |
+| after, 400% | 156 MB | 136 MB | 1.50 M | 14 in 15 steps, 5.5 ms |
+| after, 800% | 162 MB | 138 MB | 1.50 M | 31 in 32 steps, 6.1 ms |
+| after, 1600% | 173 MB | 142 MB | 1.50 M | 65 in 66 steps, 5.4 ms |
+
+The first draw of a zoom takes up to 44 ms (fonts at a new size). By Chromium's memory-infra after the collection, 100% against 1600%: canvases 6.6 against 4.7 MB, the compositor's tiles 20 against 32 MB and Blink's heap 5.8 against 15 MB (the 66 scrolls); the canvases no longer grow with the zoom. Seen drawn at 1600×1000, 820×1180 (2x) and 390×844 (3x), at 800% and 1600%.
