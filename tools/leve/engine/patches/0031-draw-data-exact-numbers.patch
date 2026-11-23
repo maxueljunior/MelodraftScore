@@ -1,0 +1,38 @@
+Light version: the draw commands can keep the decimals of their coordinates (item L6l), for the SVG export.
+DrawDataJson writes each coordinate in whole thousandths, cut toward zero (472.4409 becomes 472.440). The desktop's
+SVG writes six significant digits (472.441), so the light version's SVG export asks for the decimals while it writes a
+page's commands (leve_page_svg_json); the screen's and the PDF's commands stay as they were, byte for byte.
+
+diff --git a/src/framework/draw/utils/drawdatajson.cpp b/src/framework/draw/utils/drawdatajson.cpp
+--- a/src/framework/draw/utils/drawdatajson.cpp
++++ b/src/framework/draw/utils/drawdatajson.cpp
+@@ -30,8 +30,15 @@
+ using namespace muse;
+ using namespace muse::draw;
+ 
+-static int rtoi(double v)
++//! Light version (L6l): with exact numbers, the thousandths keep their decimals (six, as the JSON writes them), for
++//! the SVG export, whose six significant digits a whole thousandth cuts.
++bool DrawDataJson::exactNumbers = false;
++
++static double rtoi(double v)
+ {
++    if (DrawDataJson::exactNumbers) {
++        return std::isfinite(v) ? v * 1000.0 : 0.0;
++    }
+     return static_cast<int>(v * 1000.0);
+ }
+ 
+diff --git a/src/framework/draw/utils/drawdatajson.h b/src/framework/draw/utils/drawdatajson.h
+--- a/src/framework/draw/utils/drawdatajson.h
++++ b/src/framework/draw/utils/drawdatajson.h
+@@ -38,6 +38,9 @@
+     static ByteArray diffToJson(const Diff& diff);
+     static RetVal<Diff> diffFromJson(const ByteArray& json);
+ 
++    //! Light version (L6l): toJson keeps the decimals of the coordinates (whole thousandths otherwise)
++    static bool exactNumbers;
++
+ private:
+     static void toJson(JsonObject& root, const DrawDataPtr& data);
+     static void fromJson(const JsonObject& root, DrawDataPtr& data);

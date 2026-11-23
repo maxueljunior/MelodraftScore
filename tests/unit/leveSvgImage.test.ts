@@ -227,8 +227,9 @@ describe('readSvgImage', () => {
     expect(centred.text!.glyphs.map((g) => g.x * 64)).toEqual([0, 461, 973]);
     expect(centred.matrix[4]).toBe(100 - 1485 / 128);
     expect(centred.fill!.alpha).toBe(0.5);
-    // The glyph's outline: its points at the size in 1/64, y down, from the baseline's start.
-    expect(texts[0].elements.slice(0, 5)).toEqual([[0, 12 / 64, 0], [1, 564 / 64, 0], [1, 564 / 64, -9], [1, 12 / 64, -9], [1, 12 / 64, 0]]);
+    // The glyph's outline: its points at the size in 1/64 (FreeType's FT_MulFix by Qt's scale, item L6l), y down, from
+    // the baseline's start.
+    expect(texts[0].elements.slice(0, 5)).toEqual([[0, 12 / 64, 0], [1, 565 / 64, 0], [1, 565 / 64, -9], [1, 12 / 64, -9], [1, 12 / 64, 0]]);
     // tspan x and y ignored; the pen's outline after the fill, in the text's own space.
     const last = image.shapes.slice(-2);
     expect(last[0].matrix).toEqual([1, 0, 0, 1, 10, 90]);
@@ -273,11 +274,11 @@ describe('readSvgImage', () => {
     // The box of 10 to 490 by 0 to 500 at 10: grown by 1333/64 units right and up (FT_Outline_EmboldenXY at the
     // unscaled size), the advances the file's; the PDF draws it again half a line (1 pixel, at the least) to the left.
     const [bold] = shapes('<text font-family="Solo" font-size="10" font-weight="bold">a</text>');
-    expect(box(bold)).toEqual([6, 340, -347, 0]);
+    expect(box(bold)).toEqual([6, 340, -346, 0]);
     expect(bold.text!.synthetic).toEqual({ bold: 0.5, italic: false });
     // Italic: slanted by 0x0366A from the baseline, the box's top 500 units moved by 106.3.
     const [italic] = shapes('<text font-family="Edwin" font-size="10" font-style="italic">a</text>');
-    expect(italic.elements.slice(0, 4)).toEqual([[0, 6 / 64, 0], [1, 314 / 64, 0], [1, 382 / 64, -5], [1, 74 / 64, -5]]);
+    expect(italic.elements.slice(0, 4)).toEqual([[0, 6 / 64, 0], [1, 313 / 64, 0], [1, 381 / 64, -5], [1, 74 / 64, -5]]);
     expect(italic.text!.synthetic).toEqual({ bold: 0, italic: true });
     // Bold only from 700, and not from 64 pixels on (QFontEngineFT), though the PDF still draws it twice.
     expect(shapes('<text font-family="Solo" font-size="10" font-weight="600">a</text>')[0].text!.synthetic).toBeUndefined();
@@ -355,7 +356,7 @@ describe('readSvgImage', () => {
   it('gives the browser the textAreas as paths, in their places, and leaves the rest of the file', () => {
     const file = svgOf('<g opacity="0.5"><textArea x="5" y="5" width="40" font-family="Edwin" font-size="10" fill="#c00000">ab</textArea></g><rect width="1" height="1"/><textArea font-family="Comic Sans MS" font-size="10">x</textArea>');
     const out = textAreasAsPaths(file, fakeFaces)!;
-    expect(out).toContain('<g opacity="0.5"><path transform="matrix(1 0 0 1 5 13)" d="M0.0938 0L4.9063 0L4.9063 -5L0.0938 -5L0.0938 0M5.0938 0');
+    expect(out).toContain('<g opacity="0.5"><path transform="matrix(1 0 0 1 5 13)" d="M0.0938 0L4.8906 0L4.8906 -5L0.0938 -5L0.0938 0M5.0938 0');
     expect(out).toContain(' fill="#c00000" fill-opacity="1" fill-rule="nonzero" stroke="none"/></g><rect width="1" height="1"/><textArea font-family="Comic Sans MS"');
     expect(textAreasAsPaths(svgOf('<rect width="1" height="1"/>'), fakeFaces)).toBeNull();
   });
@@ -363,7 +364,7 @@ describe('readSvgImage', () => {
   it('gives the browser a <use> of a textArea as paths, in the style the <use> gives (item L4z)', () => {
     const file = svgOf('<defs><textArea id="t" width="40" font-family="Edwin" font-size="10">ab</textArea></defs><use href="#t" x="5" y="5" fill="#c00000"/><use href="#r"/><rect id="r" width="1" height="1"/>');
     const out = textAreasAsPaths(file, fakeFaces)!;
-    expect(out).toContain('</defs><path transform="matrix(1 0 0 1 5 13)" d="M0.0938 0L4.9063 0L4.9063 -5L0.0938 -5L0.0938 0M5.0938 0');
+    expect(out).toContain('</defs><path transform="matrix(1 0 0 1 5 13)" d="M0.0938 0L4.8906 0L4.8906 -5L0.0938 -5L0.0938 0M5.0938 0');
     expect(out).toContain(' fill="#c00000" fill-opacity="1" fill-rule="nonzero" stroke="none"/><use href="#r"/>');
   });
 
@@ -699,7 +700,7 @@ describe('the exports', () => {
     // 1/360 inch to 1/1200, the state's 2, and the box over 400 × 150 user units: 1/1200 inch per unit times 20/3.
     expect(paths[1]).toBe(
       '<path class="" fill="none" stroke="#000000" stroke-width="10.00" stroke-linejoin="miter" stroke-miterlimit="4"' +
-        ' transform="matrix(6.66667,0,0,6.66667,666.667,1333.33)" fill-rule="evenodd" d="M5,5 L395,5 L395,145 L5,145 L5,5"/>',
+        ' transform="matrix(6.66667,0,0,6.66667,666.667,1333.33)" fill-rule="evenodd" d="M5,5 L395,5 L395,145 L5,145 L5,5 "/>',
     );
     // Without the shapes, the file in an <image>, as before.
     expect(writeSvg(page, { text: 'text' })).toContain('<image');
@@ -752,7 +753,8 @@ describe('the exports', () => {
     const out = writeSvg(page, { text: 'text', classes: true, svgImages: await svgImagesOf(page) });
     const paths = out.split('\n').filter((l) => l.includes('matrix'));
     expect(paths[0]).toMatch(/^<path class="" fill-opacity="0.8" transform/);
-    expect(paths[4]).toMatch(/^<path class="" fill="none" stroke="#000000" stroke-width/);
+    // A width of 1 is SVG's own, which SvgPaintEngine leaves out (item L6l).
+    expect(paths[4]).toMatch(/^<path class="" fill="none" stroke="#000000" stroke-linejoin/);
   });
 
   // Item L4v: as the desktop's SVG (a path of the range's outlines, none for a range of spaces, the pen's outline with
@@ -763,21 +765,21 @@ describe('the exports', () => {
     const out = writeSvg(page, { text: 'text', classes: true, svgImages: await svgImagesOf(page, undefined, fakeFaces) });
     const paths = out.split('\n').filter((l) => l.includes('matrix'));
     // The state's 2 and 1/360 inch to 1/1200: 20/3; the range's start (5 + 1470/64 for "e") in the matrix.
-    const pen = ' fill-opacity="0" stroke="#0000ff" stroke-width="1.00" stroke-linejoin="miter" stroke-miterlimit="4" transform="matrix(6.66667,0,0,6.66667,666.667,1333.33)"/>';
+    const pen = ' fill-opacity="0" stroke="#0000ff" stroke-linejoin="miter" stroke-miterlimit="4" transform="matrix(6.66667,0,0,6.66667,666.667,1333.33)"/>';
     expect(paths.map((l) => l.replace(/ d="[^"]*"/, ''))).toEqual([
       '<path class="" transform="matrix(6.66667,0,0,6.66667,700,1500)"/>',
       `<path class=""${pen}`,
       '<path class="" fill="#c00000" transform="matrix(6.66667,0,0,6.66667,853.125,1500)"/>',
       `<path class=""${pen}`,
     ]);
-    expect(paths[0]).toContain(' d="M0.1875,0 L8.8125,0 L8.8125,-9 L0.1875,-9 L0.1875,0 M9.17188,0 ');
-    expect(paths[1]).toContain(' d="M5.1875,25 L13.8125,25 ');
+    expect(paths[0]).toContain(' d="M0.1875,0 L8.82813,0 L8.82813,-9 L0.1875,-9 L0.1875,0 M9.17188,0 ');
+    expect(paths[1]).toContain(' d="M5.1875,25 L13.8281,25 ');
     const pdf = new TextDecoder('latin1').decode(
       await writePdf(1, () => pageWith(svg), fakeFaces, { title: 't', date: new Date(0) }, async (bytes) => bytes),
     );
     expect(pdf).not.toContain('/Subtype/Image');
     expect(pdf).toContain('q 1 0 0 1 105 225 cm\n0 0 0 rg\n0 Tr BT /F1 18 Tf 1 0 0 -1 0 0 Tm 0 0 Td <0041> Tj 8.984375 0 Td <006e> Tj 8.984375 0 Td <0020> Tj ET\nQ');
-    expect(pdf).toContain('0 0 1 RG 1 w 0 J 0 j 4 M [] 0 d\n5.1875 25 m 13.8125 25 l 13.8125 16 l 5.1875 16 l 5.1875 25 l h ');
+    expect(pdf).toContain('0 0 1 RG 1 w 0 J 0 j 4 M [] 0 d\n5.1875 25 m 13.828125 25 l 13.828125 16 l 5.1875 16 l 5.1875 25 l h ');
     expect(pdf).toContain('q 1 0 0 1 127.96875 225 cm\n0.753 0 0 rg\n0 Tr BT /F1 18 Tf 1 0 0 -1 0 0 Tm 0 0 Td <0065> Tj ET');
     // The glyphs' widths and text, for the reader and for copying.
     expect(pdf).toContain('/W[32[278] 65[500] 101[500] 110[500]]');

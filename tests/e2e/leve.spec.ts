@@ -1541,7 +1541,7 @@ test.describe('light version', () => {
     await button.click();
     await dialog.getByLabel('Formato:').selectOption('svg');
     const svg = (await downloaded(page, () => go.click())).bytes.toString('utf8');
-    const images = [...svg.matchAll(/<image class="Image" x="([\d.]+)" y="([\d.]+)" width="(\d+)" height="(\d+)" preserveAspectRatio="none" xlink:href="data:image\/png;base64,iVBORw0KGgo/g)];
+    const images = [...svg.matchAll(/<image class="Image"[^>]* x="([\d.]+)" y="([\d.]+)" width="(\d+)" height="(\d+)" preserveAspectRatio="none" xlink:href="data:image\/png;base64,iVBORw0KGgo/g)];
     expect(images.map((m) => [m[3], m[4]])).toEqual([['2829', '657'], ['1818', '429']]);
     expect(Math.abs(Number(images[0][1]) - 4881.89)).toBeLessThan(1);
     expect(Math.abs(Number(images[0][2]) - 10242.5)).toBeLessThan(1);
@@ -1602,7 +1602,7 @@ test.describe('light version', () => {
     expect(paths).toHaveLength(14);
     expect(paths).toContain(
       '<path class="Image" fill="none" stroke="#000000" stroke-width="10.00" stroke-linejoin="miter" stroke-miterlimit="4"' +
-        ' transform="matrix(0.3525,0,0,0.353333,3685.04,2114.17)" fill-rule="evenodd" d="M5,5 L395,5 L395,145 L5,145 L5,5"/>',
+        ' transform="matrix(0.3525,0,0,0.353333,3685.04,2114.17)" fill-rule="evenodd" d="M5,5 L395,5 L395,145 L5,145 L5,5 "/>',
     );
     const matrices = [...new Set(paths.map((line) => /matrix\(([^)]*)\)/.exec(line)![1]))].map((m) => m.split(',').map(Number));
     const desktop = [[6.20079, 0, 0, 3.30709, 708.661, 2114.17], [0.3525, 0, 0, 0.353333, 3685.04, 2114.17], [6.88976, 0, 0, 13.7795, 5669.29, 2114.17], [8.26772, 0, 0, 5.51181, 6909.45, 2114.17]];
@@ -1672,10 +1672,10 @@ test.describe('light version', () => {
     // The text's ranges where the desktop puts them ("Allegro" in Edwin at x 10, y 40 of the fourth image).
     expect(lines.filter((line) => line.includes('matrix(6.61417,0,0,6.61417,5239.37,2378.74)') && line.includes(' fill="#1f4fd1" '))).toHaveLength(1);
     // The desktop's: a gradient is black (no fill), its stroke black; the style sheet's colours; the clipped square whole.
-    expect(lines).toContain('<path class="Image" transform="matrix(6.61417,0,0,6.61417,708.66,2114.17)" fill-rule="evenodd" d="M5,5 L65,5 L65,45 L5,45 L5,5"/>');
+    expect(lines).toContain('<path class="Image" transform="matrix(6.61417,0,0,6.61417,708.661,2114.17)" fill-rule="evenodd" d="M5,5 L65,5 L65,45 L5,45 L5,5 "/>');
     // The style sheet's two, and the text "mf dolce".
     expect(lines.filter((line) => line.includes(' fill="#ff8a1f" '))).toHaveLength(3);
-    expect(lines).toContain('<path class="Image" fill="#1f4fd1" transform="matrix(6.61417,0,0,6.61417,3685.04,2114.17)" fill-rule="evenodd" d="M0,0 L100,0 L100,100 L0,100 L0,0"/>');
+    expect(lines).toContain('<path class="Image" fill="#1f4fd1" transform="matrix(6.61417,0,0,6.61417,3685.04,2114.17)" fill-rule="evenodd" d="M0,0 L100,0 L100,100 L0,100 L0,0 "/>');
 
     await button.click();
     await dialog.getByLabel('Formato:').selectOption('pdf');
@@ -1903,7 +1903,7 @@ test.describe('light version', () => {
     const svg = (await downloaded(page, () => go.click())).bytes.toString('utf8').split('\n');
     expect(svg.filter((line) => line.includes('<clipPath'))).toHaveLength(23);
     // The second marker of the first path, at twice the size (the stroke's pass).
-    expect(svg.filter((line) => line.startsWith('<path class="Image" fill="#ff0000" transform="matrix(13.2283,0,0,13.2283,1198.11,2206.77)" d="M0,0 L6,3 L0,6 L0,0" clip-path="url(#'))).toHaveLength(1);
+    expect(svg.filter((line) => line.startsWith('<path class="Image" fill="#ff0000" transform="matrix(13.2283,0,0,13.2283,1198.11,2206.77)" d="M0,0 L6,3 L0,6 L0,0 " clip-path="url(#'))).toHaveLength(1);
     const images = svg.filter((line) => line.startsWith('<image class="Image"'));
     expect(images).toHaveLength(15);
     // The desktop's rectangles of the masks, the filters and the layers (a layer with markers aside: its bounds are

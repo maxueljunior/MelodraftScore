@@ -25,6 +25,7 @@
 
 import { multiply, shownGlyphs, type DrawFont, type Matrix } from './draw.ts';
 import type { ExportFace } from './pdf.ts';
+import { mulFix, qtGlyphOutline } from './qtOutline.ts';
 import { patternHead, patternTile, type PatternTileAt } from './svgLayer.ts';
 import type { FilterAt, FilterMask, FilterPrimitive, SubRegion } from './svgFilter.ts';
 
@@ -1951,192 +1952,6 @@ function textPaint(p: Paint, opacity: number, style: Style): SvgPaint | null {
   return { color: `#${h(c.r)}${h(c.g)}${h(c.b)}`, alpha };
 }
 
-/** A glyph's outline as QPainterPath has it from the font engine: each point at the size in 1/64 (QFixed), a
- *  quadratic as a cubic, a contour closed by a line back to its start. */
-function glyphOutline(out: SvgPathElement[], o: Float32Array, s: number, gx: number, gy: number): void {
-  const at = (v: number) => Math.round(v * s * 64) / 64;
-  let sx = 0;
-  let sy = 0;
-  let cx = 0;
-  let cy = 0;
-  for (let i = 0; i < o.length; ) {
-    const op = o[i];
-    if (op === 4) {
-      if (cx !== sx || cy !== sy) out.push([1, sx, sy]);
-      cx = sx;
-      cy = sy;
-      i += 1;
-      continue;
-    }
-    const n = op === 3 ? 3 : op === 2 ? 2 : 1;
-    const p: [number, number][] = [];
-    for (let j = 0; j < n; j += 1) p.push([gx + at(o[i + 1 + 2 * j]), gy - at(o[i + 2 + 2 * j])]);
-    i += 1 + 2 * n;
-    if (op === 0) {
-      out.push([0, p[0][0], p[0][1]]);
-      sx = p[0][0];
-      sy = p[0][1];
-    } else if (op === 1) out.push([1, p[0][0], p[0][1]]);
-    else if (op === 2) {
-      const [[qx, qy], [ex, ey]] = p;
-      out.push([2, cx + (2 / 3) * (qx - cx), cy + (2 / 3) * (qy - cy)], [2, ex + (2 / 3) * (qx - ex), ey + (2 / 3) * (qy - ey)], [2, ex, ey]);
-    } else out.push([2, p[0][0], p[0][1]], [2, p[1][0], p[1][1]], [2, p[2][0], p[2][1]]);
-    [cx, cy] = p[n - 1];
-  }
-}
-
-/** FreeType's rounding multiplications (FT_MulFix, FT_MulDiv): to the nearest, half away from zero. */
-const ftRound = (v: number) => Math.sign(v) * Math.round(Math.abs(v));
-const mulFix = (a: number, b: number) => ftRound((a * b) / 65536);
-const mulDiv = (a: number, b: number, c: number) => (c === 0 ? 0x7fffffff : ftRound((a * b) / c));
-
-/** A glyph's outline (HarfBuzz's, in font units) with a bold or an italic its file has not, as Qt's FreeType engine
- *  imitates them (QFontEngineFT::addGlyphsToPath, item L4x): at the unscaled size (font units in 26.6),
- *  FT_GlyphSlot_Embolden (FT_Outline_EmboldenXY, by upem·0x0AAA/1024) and FT_GlyphSlot_Oblique (a shear of 0x0366A),
- *  on the outline's own points (a TrueType contour's implied points left out, as FreeType has them); then the contours
- *  back as QFreetypeFace::addGlyphToPath reads them. Returned in font units, the outline's format. */
-function syntheticOutline(o: Float32Array, upem: number, bold: boolean, italic: boolean): Float32Array {
-  type Point = { x: number; y: number; tag: 0 | 1 | 2 };
-  const contours: Point[][] = [];
-  let contour: Point[] = [];
-  const close = () => {
-    if (!contour.length) return;
-    const first = contour[0];
-    const last = contour[contour.length - 1];
-    if (contour.length > 1 && last.tag === 1 && last.x === first.x && last.y === first.y) contour.pop();
-    // An on-curve point halfway between two conic controls is one TrueType leaves implied.
-    const n = contour.length;
-    const implied = contour.map((p, i) => {
-      const a = contour[(i + n - 1) % n];
-      const b = contour[(i + 1) % n];
-      return p.tag === 1 && a.tag === 0 && b.tag === 0 && (a.x + b.x) / 2 === p.x && (a.y + b.y) / 2 === p.y;
-    });
-    const kept = contour.filter((_, i) => !implied[i]);
-    if (kept.length) contours.push(kept);
-    contour = [];
-  };
-  for (let i = 0; i < o.length; ) {
-    const op = o[i];
-    if (op === 4) {
-      close();
-      i += 1;
-      continue;
-    }
-    const n = op === 3 ? 3 : op === 2 ? 2 : 1;
-    if (op === 0) close();
-    for (let j = 0; j < n; j += 1) contour.push({ x: o[i + 1 + 2 * j] * 64, y: o[i + 2 + 2 * j] * 64, tag: j === n - 1 ? 1 : op === 2 ? 0 : 2 });
-    i += 1 + 2 * n;
-  }
-  close();
-  if (bold) {
-    const strength = Math.trunc(Math.trunc((upem * 0x0aaa) / 1024) / 2);
-    // FT_Outline_Get_Orientation: the polygon's area.
-    let area = 0;
-    for (const c of contours) for (let i = 0, prev = c[c.length - 1]; i < c.length; prev = c[i], i += 1) area += (c[i].y - prev.y) * (c[i].x + prev.x);
-    const truetype = area < 0;
-    if (area !== 0) {
-      for (const c of contours) {
-        const pts = c;
-        const last = pts.length - 1;
-        let inX = 0;
-        let inY = 0;
-        let lIn = 0;
-        let anchorX = 0;
-        let anchorY = 0;
-        let lAnchor = 0;
-        let i = last;
-        let j = 0;
-        let k = -1;
-        const norm = (x: number, y: number): [number, number, number] => {
-          const l = Math.hypot(x, y);
-          return l ? [Math.round((x / l) * 65536), Math.round((y / l) * 65536), Math.round(l)] : [0, 0, 0];
-        };
-        while (j !== i && i !== k) {
-          let outX: number;
-          let outY: number;
-          let lOut: number;
-          let skip = false;
-          if (j !== k) {
-            [outX, outY, lOut] = norm(pts[j].x - pts[i].x, pts[j].y - pts[i].y);
-            if (lOut === 0) skip = true;
-          } else {
-            outX = anchorX;
-            outY = anchorY;
-            lOut = lAnchor;
-          }
-          if (!skip) {
-            if (lIn !== 0) {
-              if (k < 0) {
-                k = i;
-                anchorX = inX;
-                anchorY = inY;
-                lAnchor = lIn;
-              }
-              let d = mulFix(inX, outX) + mulFix(inY, outY);
-              let sx = 0;
-              let sy = 0;
-              if (d > -0xf000) {
-                d += 0x10000;
-                sx = inY + outY;
-                sy = inX + outX;
-                if (truetype) sx = -sx;
-                else sy = -sy;
-                let q = mulFix(outX, inY) - mulFix(outY, inX);
-                if (truetype) q = -q;
-                const l = Math.min(lIn, lOut);
-                sx = mulFix(strength, q) <= mulFix(l, d) ? mulDiv(sx, strength, d) : mulDiv(sx, l, q);
-                sy = mulFix(strength, q) <= mulFix(l, d) ? mulDiv(sy, strength, d) : mulDiv(sy, l, q);
-              }
-              for (; i !== j; i = i < last ? i + 1 : 0) {
-                pts[i].x += strength + sx;
-                pts[i].y += strength + sy;
-              }
-            } else i = j;
-            inX = outX;
-            inY = outY;
-            lIn = lOut;
-          }
-          j = j < last ? j + 1 : 0;
-        }
-      }
-    }
-  }
-  if (italic) for (const c of contours) for (const p of c) p.x += mulFix(p.y, 0x0366a);
-  // QFreetypeFace::addGlyphToPath, in the outline's ops: 0 move, 1 line, 2 quadratic, 3 cubic, 4 close.
-  const out: number[] = [];
-  const mid = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, tag: 1 });
-  for (const c of contours) {
-    const last = c.length - 1;
-    let start = c[0];
-    let from = 1;
-    if (start.tag !== 1) {
-      start = c[last].tag === 1 ? c[last] : mid(c[last], c[0]);
-      from = 0;
-    }
-    const at = (...ps: Point[]) => ps.flatMap((p) => [p.x / 64, p.y / 64]);
-    out.push(0, ...at(start));
-    let pending: Point[] = [];
-    const to = (p: Point) => {
-      out.push(pending.length + 1, ...at(...pending, p));
-      pending = [];
-    };
-    for (let i = from; i <= last; i += 1) {
-      const p = c[i];
-      if (p.tag === 1) to(p);
-      else if (p.tag === 0 && pending.length === 1 && pending[0].tag === 0) {
-        to(mid(pending[0], p));
-        pending = [p];
-      } else if (p.tag === 2 && pending.length === 2) {
-        to(mid(pending[1], p));
-        pending = [p];
-      } else pending.push(p);
-    }
-    if (pending.length) to(start);
-    out.push(4);
-  }
-  return Float32Array.from(out);
-}
-
 /** QSvgText::draw for a <text> (not a textArea): its character data and <tspan>s as one line from (x, y), each piece
  *  its own format range (QSvgHandler's whitespace handling), laid out by QTextLayout: each glyph's advance in 1/64 of
  *  the size, its own (hmtx) as FreeType scales it and Qt cuts it, plus HarfBuzz's kerning, rounded; the line moved by
@@ -2239,7 +2054,7 @@ function pushRun(drawing: Drawing, matrix: Matrix, s: Style, run: Run, places: S
   const { face, size, embolden, italic, synthetic } = run;
   const upem = face.font.info.upem;
   const elements: SvgPathElement[] = [];
-  for (const g of places) glyphOutline(elements, embolden || italic ? syntheticOutline(face.font.outline(g.id), upem, embolden, italic) : face.font.outline(g.id), size / upem, g.x, g.y);
+  for (const g of places) qtGlyphOutline(elements, face.font.outline(g.id), upem, size, g.x, g.y, embolden, italic);
   const fill = textPaint(s.fill, s.fillOpacity, s);
   if (fill) drawing.shapes.push({ elements, matrix: multiply(matrix, [1, 0, 0, 1, rx, y]), evenOdd: false, fill, text: { face, size, glyphs: places, synthetic } });
   const stroke = textPaint(s.stroke, s.strokeOpacity * s.fillOpacity, s);

@@ -1928,14 +1928,13 @@ char* leve_page_svg_json(int page)
 
     std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
     {
-        Painter painter(provider, "leve");
+        //! Named "svg" (the commands' a_name), in the desktop SVG's own units (item L6l): the engraving's 1200 dpi, the
+        //! viewport the page's box as SvgWriter's viewBox, so each transform is the desktop painter's.
+        Painter painter(provider, "svg");
         painter.setAntialiasing(true);
-        //! The viewport of leve_page_json (Paint::paintScore), so the commands are in the same units.
         const RectF pageRect = p->ldata()->bbox();
-        const SizeF size(pageRect.width() / mu::engraving::DPI, pageRect.height() / mu::engraving::DPI);
-        painter.setViewport(RectF(0.0, 0.0, std::lrint(size.width() * DrawData::CANVAS_DPI),
-                                  std::lrint(size.height() * DrawData::CANVAS_DPI)));
-        painter.setWindow(RectF(0.0, 0.0, std::lrint(size.width() * mu::engraving::DPI), std::lrint(size.height() * mu::engraving::DPI)));
+        painter.setViewport(RectF(0.0, 0.0, pageRect.width(), pageRect.height()));
+        painter.setWindow(RectF(0.0, 0.0, pageRect.width(), pageRect.height()));
 
         rendering::PaintOptions eopt;
         eopt.isPrinting = true;
@@ -2029,7 +2028,10 @@ char* leve_page_svg_json(int page)
     MScore::svgPrinting = wasSvgPrinting;
 
     textsDrawn(*provider->drawData(), provider->drawData()->item);
+    //! The coordinates with their decimals (patch 0031): the SVG writes six significant digits
+    DrawDataJson::exactNumbers = true;
     ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
+    DrawDataJson::exactNumbers = false;
     char* out = static_cast<char*>(std::malloc(json.size() + 1));
     std::memcpy(out, json.constData(), json.size());
     out[json.size()] = 0;

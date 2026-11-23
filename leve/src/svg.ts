@@ -25,11 +25,8 @@ import {
   HIDDEN_BY_QT,
   joinOf,
   penDashes,
-  penWidth,
   shownGlyphs,
   synthesized,
-  syntheticBoldStroke,
-  SYNTHETIC_SLANT,
   NOTDEF,
   textPieces,
   type DrawBrush,
@@ -43,7 +40,8 @@ import {
   type Matrix,
 } from './draw.ts';
 import type { ExportFace } from './pdf.ts';
-import type { SvgImage, SvgPathElement, SvgShape } from './svgImage.ts';
+import type { SvgImage, SvgShape } from './svgImage.ts';
+import { qtGlyphOutline, type OutlineElement } from './qtOutline.ts';
 import { layerFile, layerRect } from './svgLayer.ts';
 
 export interface SvgOptions {
@@ -79,46 +77,105 @@ const CURVE = 2;
 const FILL = 1;
 const STROKE = 0;
 const POLYLINE = 3;
-const ODD_EVEN = 0;
 
-/** At most two decimals. */
-function n(x: number): string {
-  const r = Math.round(x * 100) / 100;
-  return r === 0 ? '0' : String(r);
+/**
+ * A number as Qt's QTextStream writes it (and QString::number, QString::arg): six significant digits, no trailing
+ * zeros, an exponent of two digits at least below 1e-4 and from 1e6 (%g), and no minus on a zero (item L6l).
+ */
+export function qn(x: number): string {
+  if (x === 0 || !Number.isFinite(x)) return x === 0 ? '0' : String(x);
+  const [mantissa, exp] = x.toExponential(5).split('e');
+  const e = Number(exp);
+  const trim = (s: string) => (s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s);
+  if (e < -4 || e >= 6) return `${trim(mantissa)}e${e < 0 ? '-' : '+'}${String(Math.abs(e)).padStart(2, '0')}`;
+  const s = trim(x.toFixed(5 - e));
+  return s === '-0' ? '0' : s;
 }
 const escapeXml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** fill="…" and fill-opacity, as the desktop writes them: black is SVG's default and is left out. */
-function fillOf(color: string): string {
+/** A color's alpha as Qt has it (QColor::alphaF of an 8-bit alpha), written by QString::number. */
+const alphaOf = (color: string) => (color.length >= 9 ? parseInt(color.slice(7, 9), 16) / 255 : 1);
+
+/** SvgPaintEngine's qbrushToSvg: fill="none" for no brush; for a solid one, its color unless black and its opacity
+ *  unless 1. */
+function fillOf(color: string | null): string {
+  if (color === null) return ' fill="none"';
   const rgb = color.slice(0, 7).toLowerCase();
-  const alpha = color.length >= 9 ? parseInt(color.slice(7, 9), 16) / 255 : 1;
-  return `${rgb === '#000000' ? '' : ` fill="${rgb}"`}${alpha < 1 ? ` fill-opacity="${n(alpha)}"` : ''}`;
+  const alpha = alphaOf(color);
+  return `${rgb === '#000000' ? '' : ` fill="${rgb}"`}${alpha !== 1 ? ` fill-opacity="${qn(alpha)}"` : ''}`;
 }
+/** SvgPaintEngine's qpenToSvg for a pen that draws: the color (black too), the dashes and their offset, the width
+ *  with two decimals unless 1 (or 0), the cap unless flat, the join, and the miter limit (QPen's, 2). */
 function strokeOf(pen: DrawPen): string {
-  const rgb = pen.color.slice(0, 7).toLowerCase();
-  const alpha = pen.color.length >= 9 ? parseInt(pen.color.slice(7, 9), 16) / 255 : 1;
-  let s = ` stroke="${rgb}"${alpha < 1 ? ` stroke-opacity="${n(alpha)}"` : ''}`;
-  const width = penWidth(pen);
-  if (width !== 1) s += ` stroke-width="${n(width)}"`;
+  const alpha = alphaOf(pen.color);
+  let s = ` stroke="${pen.color.slice(0, 7).toLowerCase()}"${alpha !== 1 ? ` stroke-opacity="${qn(alpha)}"` : ''}`;
+  const dashes = penDashes(pen);
+  if (dashes.length) s += ` stroke-dasharray="${dashes.map(qn).join(',')}" stroke-dashoffset="0"`;
+  if (pen.width > 0 && pen.width !== 1) s += ` stroke-width="${pen.width.toFixed(2)}"`;
   const cap = capOf(pen);
   if (cap !== 'butt') s += ` stroke-linecap="${cap}"`;
   const join = joinOf(pen);
-  // The canvas's miter limit (10), not SVG's (4).
-  s += join === 'miter' ? ' stroke-linejoin="miter" stroke-miterlimit="10"' : ` stroke-linejoin="${join}"`;
-  const dashes = penDashes(pen);
-  if (dashes.length) s += ` stroke-dasharray="${dashes.map(n).join(',')}"`;
+  s += join === 'miter' ? ' stroke-linejoin="miter" stroke-miterlimit="2"' : ` stroke-linejoin="${join}"`;
   return s;
+}
+
+/** SvgPaintEngine::updateState's transform: none when the matrix only moves (its scale 1 to three decimals, and m12
+ *  equal to m21), whose move is then added to the coordinates; else its matrix. */
+function transformOf(m: Matrix): { transform: string; dx: number; dy: number } {
+  const unit = (v: number) => Math.floor(v * 1000 + 0.5) / 1000 === 1;
+  if (unit(m[0]) && unit(m[3]) && m[1] === m[2]) return { transform: '', dx: m[4], dy: m[5] };
+  return { transform: ` transform="matrix(${m.map(qn).join(',')})"`, dx: 0, dy: 0 };
+}
+
+/** QTransform::translate: the move put before the matrix, with Qt's own sums. */
+function translated(m: Matrix, x: number, y: number): Matrix {
+  if (m[1] === 0 && m[2] === 0) return [m[0], 0, 0, m[3], m[4] + x * m[0], m[5] + y * m[3]];
+  return [m[0], m[1], m[2], m[3], m[4] + x * m[0] + y * m[2], m[5] + y * m[3] + x * m[1]];
+}
+
+/** SvgPaintEngine::drawPathData: each element's coordinates with the move added, separated by spaces, and a space at
+ *  the end unless the path ends with a curve. A polygon's close (type 3) is QPainterPath::closeSubpath: a line back to
+ *  the start, unless it is there. */
+function pathData(elements: readonly (readonly number[])[], dx: number, dy: number, scale = 1): string {
+  let d = '';
+  const pt = (x: number, y: number) => `${qn(x * scale + dx)},${qn(y * scale + dy)}`;
+  let sx = 0;
+  let sy = 0;
+  let lx = 0;
+  let ly = 0;
+  for (let i = 0; i < elements.length; i += 1) {
+    const [type, x, y] = elements[i];
+    if (type === MOVE) {
+      d += `M${pt(x, y)}`;
+      [sx, sy] = [x, y];
+    } else if (type === LINE) d += `L${pt(x, y)}`;
+    else if (type === CURVE) {
+      d += `C${pt(x, y)} ${pt(elements[i + 1][1], elements[i + 1][2])} ${pt(elements[i + 2][1], elements[i + 2][2])}`;
+      i += 2;
+      [lx, ly] = [elements[i][1], elements[i][2]];
+      if (i === elements.length - 1) return d;
+      d += ' ';
+      continue;
+    } else {
+      if (lx !== sx || ly !== sy) d += `L${pt(sx, sy)} `;
+      [lx, ly] = [sx, sy];
+      continue;
+    }
+    [lx, ly] = [x, y];
+    d += ' ';
+  }
+  return d;
 }
 
 /** The page's elements, without the <svg> around them, in units of `unitsPerInch`. */
 export function svgElements(page: DrawPage, options: SvgOptions): string {
-  const f = (options.unitsPerInch ?? 1200) / 360;
+  const f = (options.unitsPerInch ?? 1200) / unitsOf(page);
   const out: string[] = [];
   const [, , vw, vh] = page.a_viewport.map((v) => v * UNIT * f);
   // The white page: SvgWriter's fillRect, drawn before any element, so its class is empty.
   const classes = options.classes ?? false;
   if (!options.transparent) {
-    out.push(`<path${classes ? ' class=""' : ''} fill="#ffffff" fill-rule="evenodd" d="M0,0 L${n(vw)},0 L${n(vw)},${n(vh)} L0,${n(vh)} L0,0"/>`);
+    out.push(`<path${classes ? ' class=""' : ''} fill="#ffffff" fill-rule="evenodd" d="M0,0 L${qn(vw)},0 L${qn(vw)},${qn(vh)} L0,${qn(vh)} L0,0 "/>`);
   }
 
   const data = (d: DrawData, name: string | null): void => {
@@ -127,83 +184,71 @@ export function svgElements(page: DrawPage, options: SvgOptions): string {
     const state = page.states[d.state];
     if (!state) return;
     const t = state.transform.map((v) => v * UNIT);
-    const m = [t[0] * f, t[1] * f, t[3] * f, t[4] * f, t[6] * f, t[7] * f];
-    // Only a move: added to the coordinates (SvgPaintEngine::updateState, to three decimals of the scale).
-    const moveOnly = Math.abs(m[0] - 1) < 5e-4 && Math.abs(m[3] - 1) < 5e-4 && m[1] === 0 && m[2] === 0;
-    const dx = moveOnly ? m[4] : 0;
-    const dy = moveOnly ? m[5] : 0;
-    const transform = moveOnly ? '' : ` transform="matrix(${m.map((v, i) => (i < 4 ? String(Math.round(v * 1e6) / 1e6) : n(v))).join(',')})"`;
-    const pt = (x: number, y: number) => `${n(x * UNIT + dx)},${n(y * UNIT + dy)}`;
+    const m: Matrix = f === 1 ? [t[0], t[1], t[3], t[4], t[6], t[7]] : [t[0] * f, t[1] * f, t[3] * f, t[4] * f, t[6] * f, t[7] * f];
+    const { transform, dx, dy } = transformOf(m);
+    const brush = (b: DrawBrush) => (b.style !== 0 ? b.color : null);
 
     for (const item of d.paths ?? []) {
       const fill = item.mode !== STROKE && item.brush.style !== 0;
       const stroke = item.mode !== FILL && item.pen.style !== 0;
       // The desktop's SVG keeps a path drawn with neither (a text's frame of "None"); the screen and print skip it.
       if (!fill && !stroke && !classes) continue;
-      const parts: string[] = [];
-      const els = item.path.elements;
-      for (let i = 0; i < els.length; i += 1) {
-        const [type, x, y] = els[i];
-        if (type === MOVE) parts.push(`M${pt(x, y)}`);
-        else if (type === LINE) parts.push(`L${pt(x, y)}`);
-        else if (type === CURVE) {
-          parts.push(`C${pt(x, y)} ${pt(els[i + 1][1], els[i + 1][2])} ${pt(els[i + 2][1], els[i + 2][2])}`);
-          i += 2;
-        }
-      }
       out.push(
-        `<path${cls}${fill ? fillOf(item.brush.color) : ' fill="none"'}${stroke ? strokeOf(item.pen) : ''}${transform}` +
-          `${(fill || classes) && item.path.fillRule === 0 ? ' fill-rule="evenodd"' : ''} d="${parts.join(' ')}"/>`,
+        `<path${cls}${fillOf(fill ? item.brush.color : null)}${stroke ? strokeOf(item.pen) : ''}${transform}` +
+          `${item.path.fillRule === 0 ? ' fill-rule="evenodd"' : ''} d="${pathData(item.path.elements, dx, dy, UNIT)}"/>`,
       );
     }
     for (const item of d.polygons ?? []) {
       if (!item.polygon.length) continue;
       const stroke = state.pen.style !== 0;
       if (item.mode === POLYLINE) {
-        if (stroke) out.push(`<polyline${cls} fill="none"${strokeOf(state.pen)}${transform} points="${item.polygon.map(([x, y]) => pt(x, y)).join(' ')}"/>`);
+        // SvgPaintEngine::drawPolygon: no brush, and a space before the end.
+        if (stroke) {
+          const points = item.polygon.map(([x, y]) => `${qn(x * UNIT + dx)},${qn(y * UNIT + dy)}`).join(' ');
+          out.push(`<polyline${cls} fill="none"${strokeOf(state.pen)}${transform} points="${points}" />`);
+        }
         continue;
       }
       const fill = brushOn(state.brush);
       if (!fill && !stroke) continue;
-      const d2 = item.polygon.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${pt(x, y)}`).join(' ');
-      out.push(
-        `<path${cls}${fill ? fillOf(state.brush.color) : ' fill="none"'}${stroke ? strokeOf(state.pen) : ''}${transform}` +
-          `${fill && item.mode === ODD_EVEN ? ' fill-rule="evenodd"' : ''} d="${d2} Z"/>`,
-      );
+      // A path of the points, closed (QPainterPath's fill rule, odd-even, whatever the polygon's).
+      const elements = [...item.polygon.map(([x, y], i) => [i === 0 ? MOVE : LINE, x, y]), [3, 0, 0]];
+      out.push(`<path${cls}${fillOf(brush(state.brush))}${stroke ? strokeOf(state.pen) : ''}${transform} fill-rule="evenodd" d="${pathData(elements, dx, dy, UNIT)}"/>`);
     }
     for (const item of d.texts ?? []) {
       if (!item.text) continue;
       const [x0, y0] = item.point ?? item.rect ?? [0, 0];
-      const x = x0 * UNIT + dx;
-      const y = y0 * UNIT + dy;
       if (options.text === 'text') {
-        out.push(textElement(state, item, x, y, transform));
+        out.push(textElement(state, item, x0 * UNIT + dx, y0 * UNIT + dy, transform));
         continue;
       }
-      // Item L2d: the pieces of a text from other fonts, a path each (the desktop's SvgPaintEngine gets one text item
-      // per font), one after the other
-      let pen = x;
+      // QPainter::drawText: no pen, no text; the x in 1/64 (QFixed::fromReal, cut). Item L2d: the pieces of a text
+      // from other fonts, a path each (the desktop's SvgPaintEngine gets one text item per font), one after the other.
+      if (state.pen.style === 0) continue;
+      let pen = Math.trunc(x0 * UNIT * 64) / 64;
       for (const piece of textPieces(item, state.font)) {
-        const glyphs = glyphPath({ ...state, font: piece.font }, piece.text, pen, y, transform, cls, options);
+        const glyphs = glyphPath({ ...state, font: piece.font }, piece.text, translated(m, pen, y0 * UNIT), cls, options);
         out.push(glyphs.path);
         pen += glyphs.advance;
       }
     }
-    // An image (item L4g), as SvgPaintEngine::writeImage writes it: the file's own bytes (the desktop keeps a PNG's
-    // or a JPEG's when smaller than its PNG copy, and writes any other as a PNG; here every file stays its own).
+    // An image (item L4g), as SvgPaintEngine::writeImage writes it: the state's brush and pen, then the file's own
+    // bytes (the desktop keeps a PNG's or a JPEG's when smaller than its PNG copy, and writes any other as a PNG; here
+    // every file stays its own).
     for (const item of d.pixmaps ?? []) {
       if (!item.data || !item.point) continue;
       const vector = options.svgImages?.get(item.data);
       if (vector) {
         const [w, h] = item.pmSize;
-        const box = multiply(m as Matrix, boxMatrix(vector.box, item.point[0] * UNIT, item.point[1] * UNIT, w, h));
+        const box = multiply(m, boxMatrix(vector.box, item.point[0] * UNIT, item.point[1] * UNIT, w, h));
         out.push(...svgImageElements(vector.shapes, box, cls, options));
         continue;
       }
       const [w, h] = item.pmSize;
       const file = options.svgFiles?.get(item.data) ?? item.data;
       out.push(
-        `<image${cls}${transform} x="${n(item.point[0] * UNIT + dx)}" y="${n(item.point[1] * UNIT + dy)}" width="${n(w)}" height="${n(h)}"` +
+        `<image${cls}${fillOf(brush(state.brush))}${state.pen.style !== 0 ? strokeOf(state.pen) : ''}${transform}` +
+          ` x="${qn(item.point[0] * UNIT + dx)}" y="${qn(item.point[1] * UNIT + dy)}" width="${qn(w)}" height="${qn(h)}"` +
           ` preserveAspectRatio="none" xlink:href="data:${imageType(imageBytes(file.slice(0, 16)))};base64,${file}"/>`,
       );
     }
@@ -229,11 +274,9 @@ const TRANSPARENT_PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACXBIW
 
 const brushOn = (b: DrawBrush) => b.style !== 0;
 
-/** Six significant digits, as Qt writes a number (QString::number). */
-function g6(x: number): string {
-  const r = Number(x.toPrecision(6));
-  return r === 0 ? '0' : String(r);
-}
+/** The units per inch of a page's draw commands: the engine's SVG commands (named "svg", item L6l) are in the
+ *  desktop SVG's own units (1200 dpi); the screen's in the canvas's (360 dpi). */
+const unitsOf = (page: DrawPage) => (page.a_name === 'svg' ? 1200 : 360);
 
 /** An SVG image as its shapes (item L4s), as QSvgRenderer paints them on the desktop's SvgPaintEngine: a path each,
  *  the fill and then the stroke, the image's box and the shape's own transform in its matrix (or, when that is only a
@@ -251,23 +294,20 @@ function svgImageElements(shapes: SvgShape[], box: Matrix, cls: string, options:
       const png = options.layers?.get(file);
       if (png) {
         out.push(
-          `<image${cls}${shape.layer.alpha < 1 ? ` opacity="${g6(shape.layer.alpha)}"` : ''} x="${rect[0]}" y="${rect[1]}" width="${rect[2]}" height="${rect[3]}"` +
+          `<image${cls}${shape.layer.alpha < 1 ? ` opacity="${qn(shape.layer.alpha)}"` : ''} x="${rect[0]}" y="${rect[1]}" width="${rect[2]}" height="${rect[3]}"` +
             ` preserveAspectRatio="none" xlink:href="data:image/png;base64,${png}"/>`,
         );
       } else if (png === undefined && options.layerRequests) options.layerRequests.set(file, [rect[2], rect[3]]);
       else if (!options.layers) out.push(...svgImageElements(shape.layer.fallback, box, cls, options));
       continue;
     }
-    const moveOnly = Math.abs(t[0] - 1) < 5e-4 && Math.abs(t[3] - 1) < 5e-4 && t[1] === 0 && t[2] === 0;
-    const dx = moveOnly ? t[4] : 0;
-    const dy = moveOnly ? t[5] : 0;
-    const transform = moveOnly ? '' : ` transform="matrix(${t.map(g6).join(',')})"`;
+    const { transform, dx, dy } = transformOf(t);
     if (shape.image) {
       // QSvgImage's drawImage: SvgPaintEngine::writeImage, the painter's opacity in its state. The desktop writes the
       // decoded image as a PNG; here the file stays its own.
       const { data, rect, alpha } = shape.image;
       out.push(
-        `<image${cls}${alpha < 1 ? ` opacity="${g6(alpha)}"` : ''}${transform} x="${g6(rect[0] + dx)}" y="${g6(rect[1] + dy)}" width="${g6(rect[2])}" height="${g6(rect[3])}"` +
+        `<image${cls}${alpha < 1 ? ` opacity="${qn(alpha)}"` : ''}${transform} x="${qn(rect[0] + dx)}" y="${qn(rect[1] + dy)}" width="${qn(rect[2])}" height="${qn(rect[3])}"` +
           ` preserveAspectRatio="none" xlink:href="data:${imageType(imageBytes(data.slice(0, 16)))};base64,${data}"/>`,
       );
       continue;
@@ -278,7 +318,7 @@ function svgImageElements(shapes: SvgShape[], box: Matrix, cls: string, options:
       // A pattern's fill (item L4w): SvgPaintEngine has no texture brush, and QPainter's emulation gives it one
       // transparent pixel to draw.
       out.push(
-        `<image${cls}${shape.fill.alpha < 1 ? ` opacity="${g6(shape.fill.alpha)}"` : ''}${transform} x="${g6(dx)}" y="${g6(dy)}" width="1" height="1"` +
+        `<image${cls}${shape.fill.alpha < 1 ? ` opacity="${qn(shape.fill.alpha)}"` : ''}${transform} x="${qn(dx)}" y="${qn(dy)}" width="1" height="1"` +
           ` preserveAspectRatio="none" xlink:href="data:image/png;base64,${TRANSPARENT_PIXEL}"/>`,
       );
       continue;
@@ -286,44 +326,26 @@ function svgImageElements(shapes: SvgShape[], box: Matrix, cls: string, options:
     let clip = '';
     if (shape.clip) {
       clipCount += 1;
-      out.push(`<defs> <clipPath id="${clipCount}"> <path d="${svgPathData(shape.clip, dx, dy)}" clip-rule="evenodd"/></clipPath></defs>`);
+      out.push(`<defs> <clipPath id="${clipCount}"> <path d="${pathData(shape.clip, dx, dy)}" clip-rule="evenodd"/></clipPath></defs>`);
       clip = ` clip-path="url(#${clipCount})"`;
     }
     const paint = shape.fill ?? shape.stroke!;
     let style: string;
     if (shape.fill) {
-      style = `${paint.color === '#000000' ? '' : ` fill="${paint.color}"`}${paint.alpha < 1 ? ` fill-opacity="${n(paint.alpha)}"` : ''}`;
+      style = `${paint.color === '#000000' ? '' : ` fill="${paint.color}"`}${paint.alpha < 1 ? ` fill-opacity="${qn(paint.alpha)}"` : ''}`;
     } else {
       const k = shape.stroke!;
-      // The width with two decimals at least, as SvgPaintEngine writes it ("10.00").
-      const width = g6(k.width);
+      // The width with two decimals (QTextStream's FixedNotation), as SvgPaintEngine writes it ("10.00").
       style =
-        `${shape.outline ? ' fill-opacity="0"' : ' fill="none"'} stroke="${k.color}"${k.alpha < 1 ? ` stroke-opacity="${n(k.alpha)}"` : ''}` +
-        ` stroke-width="${/\.\d\d/.test(width) ? width : k.width.toFixed(2)}"${k.cap === 'butt' ? '' : ` stroke-linecap="${k.cap}"`}` +
-        (k.join === 'miter' ? ` stroke-linejoin="miter" stroke-miterlimit="${g6(k.miterLimit)}"` : ` stroke-linejoin="${k.join}"`) +
-        (k.dashes.length ? ` stroke-dasharray="${k.dashes.map(g6).join(',')}"` : '') +
-        (k.dashOffset ? ` stroke-dashoffset="${g6(k.dashOffset)}"` : '');
+        `${shape.outline ? ' fill-opacity="0"' : ' fill="none"'} stroke="${k.color}"${k.alpha < 1 ? ` stroke-opacity="${qn(k.alpha)}"` : ''}` +
+        (k.dashes.length ? ` stroke-dasharray="${k.dashes.map(qn).join(',')}" stroke-dashoffset="${qn(k.dashOffset)}"` : '') +
+        (k.width > 0 && k.width !== 1 ? ` stroke-width="${k.width.toFixed(2)}"` : '') +
+        (k.cap === 'butt' ? '' : ` stroke-linecap="${k.cap}"`) +
+        (k.join === 'miter' ? ` stroke-linejoin="miter" stroke-miterlimit="${qn(k.miterLimit)}"` : ` stroke-linejoin="${k.join}"`);
     }
-    out.push(`<path${cls}${style}${transform}${shape.evenOdd ? ' fill-rule="evenodd"' : ''} d="${svgPathData(shape.elements, dx, dy)}"${clip}/>`);
+    out.push(`<path${cls}${style}${transform}${shape.evenOdd ? ' fill-rule="evenodd"' : ''} d="${pathData(shape.elements, dx, dy)}"${clip}/>`);
   }
   return out;
-}
-
-/** A path's d, as SvgPaintEngine writes a QPainterPath (a closeSubpath is the line back to the start, no Z); a
- *  polygon's close is Z. */
-function svgPathData(elements: SvgPathElement[], dx: number, dy: number): string {
-  const parts: string[] = [];
-  const pt = (x: number, y: number) => `${g6(x + dx)},${g6(y + dy)}`;
-  for (let i = 0; i < elements.length; i += 1) {
-    const [type, x, y] = elements[i];
-    if (type === MOVE) parts.push(`M${pt(x, y)}`);
-    else if (type === LINE) parts.push(`L${pt(x, y)}`);
-    else if (type === CURVE) {
-      parts.push(`C${pt(x, y)} ${pt(elements[i + 1][1], elements[i + 1][2])} ${pt(elements[i + 2][1], elements[i + 2][2])}`);
-      i += 2;
-    } else parts.push('Z');
-  }
-  return parts.join(' ');
 }
 
 function textElement(state: DrawState, item: DrawText, x: number, y: number, transform: string): string {
@@ -336,59 +358,46 @@ function textElement(state: DrawState, item: DrawText, x: number, y: number, tra
         .join('')
     : escapeXml(item.text.replace(HIDDEN_BY_QT, ''));
   return (
-    `<text${transform} x="${n(x)}" y="${n(y)}" font-family="${family(font)}" font-size="${n(fontSizeOf(font))}"` +
+    `<text${transform} x="${qn(x)}" y="${qn(y)}" font-family="${family(font)}" font-size="${qn(fontSizeOf(font))}"` +
     ` font-weight="${cssWeight(font)}"${font.italic ? ' font-style="italic"' : ''}${fillOf(state.pen.color)}>${content}</text>`
   );
 }
 
-/** A text's glyphs as one path, and its advance, where the next piece of the text starts (item L2d). */
-function glyphPath(state: DrawState, text: string, x: number, y: number, transform: string, cls: string, options: SvgOptions): { path: string; advance: number } {
+/**
+ * A text item's glyphs as one path, and its advance, where the next piece of the text starts (item L2d), as
+ * QPaintEngine::drawTextItem paints it on the desktop's SvgPaintEngine: the painter moved to the text's place
+ * (`matrix`), the glyphs' outlines as Qt's FreeType engine gives them (qtOutline.ts: in the size's 1/64, a bold or an
+ * italic the file has not imitated in the outline), filled with the pen's color (item L6l). Sized and placed as Qt
+ * does (item L6q).
+ */
+function glyphPath(state: DrawState, text: string, matrix: Matrix, cls: string, options: SvgOptions): { path: string; advance: number } {
   const face = options.faceOf?.(state.font);
   if (!face) return { path: '', advance: 0 };
-  // Sized and placed as Qt does (item L6q): the glyphs' places are in whole pixels, their outlines in font units.
   const glyphs = shownGlyphs(text, face.font.shape(text));
   const upem = face.font.info.upem;
   const place = qtGlyphPlaces(state.font, upem, glyphs, face.font.advances(glyphs.map((g) => g.id)));
   const size = place.size;
-  const s = size / upem;
   const style = synthesized(state.font, face.face);
-  const k = style.italic ? SYNTHETIC_SLANT : 0;
-  const parts: string[] = [];
-  glyphs.forEach((g, gi) => {
-    const ox = place.x[gi];
-    const oy = place.y[gi];
-    const o = face.font.outline(g.id);
-    const p = (gx: number, gy: number) => `${n(x + ox + gx * s + k * (oy + gy * s))},${n(y - oy - gy * s)}`;
-    for (let i = 0; i < o.length; ) {
-      const op = o[i];
-      if (op === 4) {
-        parts.push('Z');
-        i += 1;
-        continue;
-      }
-      const points = op === 3 ? 3 : op === 2 ? 2 : 1;
-      const coords: string[] = [];
-      for (let j = 0; j < points; j += 1) coords.push(p(o[i + 1 + 2 * j], o[i + 2 + 2 * j]));
-      parts.push(`${'MLQC'[op]}${coords.join(' ')}`);
-      i += 1 + 2 * points;
-    }
-  });
-  if (!parts.length) return { path: '', advance: place.advance };
-  const bold = style.bold
-    ? ` stroke="${state.pen.color.slice(0, 7).toLowerCase()}" stroke-width="${n(syntheticBoldStroke(size))}" stroke-linejoin="miter"`
-    : '';
-  return { path: `<path${cls}${fillOf(state.pen.color)}${bold}${transform} d="${parts.join(' ')}"/>`, advance: place.advance };
+  // QFontEngineFT emboldens from 700, under 64 pixels, a file not fixed-pitch and not already heavy.
+  const m = face.metrics;
+  const bold = style.bold && cssWeight(state.font) >= 700 && !!m && !m.fixedPitch && m.weightClass < 700 && size < 64;
+  const elements: OutlineElement[] = [];
+  glyphs.forEach((g, gi) => qtGlyphOutline(elements, face.font.outline(g.id), upem, size, place.x[gi], -place.y[gi], bold, style.italic));
+  if (!elements.length) return { path: '', advance: place.advance };
+  const { transform, dx, dy } = transformOf(matrix);
+  return { path: `<path${cls}${fillOf(state.pen.color)}${transform} d="${pathData(elements, dx, dy)}"/>`, advance: place.advance };
 }
 
 /** A whole SVG file of one page, as the desktop's export writes it. */
 export function writeSvg(page: DrawPage, options: SvgOptions): string {
-  const f = (options.unitsPerInch ?? 1200) / 360;
-  const [, , vw, vh] = page.a_viewport.map((v) => v * UNIT * f);
   const units = options.unitsPerInch ?? 1200;
-  const mm = (v: number) => n((v / units) * 25.4);
+  const f = units / unitsOf(page);
+  const [, , vw, vh] = page.a_viewport.map((v) => v * UNIT * f);
+  // SvgPaintEngine::begin: the viewBox's size over the engraving's dots per millimetre.
+  const mm = (v: number) => qn(v / (units / 25.4));
   return (
     '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n' +
-    `<svg width="${mm(vw)}mm" height="${mm(vh)}mm" viewBox="0 0 ${n(vw)} ${n(vh)}"\n` +
+    `<svg width="${mm(vw)}mm" height="${mm(vh)}mm" viewBox="0 0 ${qn(vw)} ${qn(vh)}"\n` +
     ' xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.2" baseProfile="full">\n' +
     (options.title ? `<title>${escapeXml(options.title)}</title>\n` : '') +
     (options.description ? `<desc>${escapeXml(options.description)}</desc>\n` : '') +
