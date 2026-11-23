@@ -6,6 +6,7 @@
 #include "levefontprovider.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -220,6 +221,7 @@ struct ShapedGlyph {
     fixed_t xOffset = 0;
     fixed_t yOffset = 0; // downwards
     bool dontPrint = false; // QGlyphAttributes::dontPrint: not measured, nor counted in the width
+    size_t cluster = 0; // HarfBuzz's cluster: the index of its first character in the text shaped
 };
 
 //! QTextEngine's applyVisibilityRules: characters Qt hides after shaping. The soft hyphen is hidden only in a
@@ -420,15 +422,36 @@ struct LeveFontProvider::Face {
 
     std::vector<ShapedGlyph> shape(const std::u32string& ucs4)
     {
-        std::vector<ShapedGlyph> result;
         if (ucs4.empty()) {
-            return result;
+            return std::vector<ShapedGlyph>();
         }
 
         hb_buffer_t* buffer = hb_buffer_create();
         hb_buffer_add_utf32(buffer, reinterpret_cast<const uint32_t*>(ucs4.data()), static_cast<int>(ucs4.size()), 0, -1);
         hb_buffer_guess_segment_properties(buffer);
+        return shaped(buffer, ucs4);
+    }
 
+    //! Item L2d: QTextEngine::shapeTextWithHarfbuzzNG for the piece of a script item that comes from this font: the whole
+    //! text as HarfBuzz's context, the item's script and direction, the default language.
+    std::vector<ShapedGlyph> shapeIn(const std::u32string& text, size_t from, size_t length, hb_script_t script, hb_direction_t direction)
+    {
+        hb_buffer_t* buffer = hb_buffer_create();
+        hb_buffer_add_utf32(buffer, reinterpret_cast<const uint32_t*>(text.data()), static_cast<int>(text.size()),
+                            static_cast<unsigned int>(from), static_cast<int>(length));
+        hb_segment_properties_t props = HB_SEGMENT_PROPERTIES_DEFAULT;
+        props.direction = direction;
+        props.script = script;
+        props.language = hb_language_get_default();
+        hb_buffer_set_segment_properties(buffer, &props);
+        return shaped(buffer, text);
+    }
+
+    //! Shapes `buffer` (which it destroys) and reads the glyphs as QTextEngine does; `ucs4` is the buffer's text, which the
+    //! glyphs' clusters index.
+    std::vector<ShapedGlyph> shaped(hb_buffer_t* buffer, const std::u32string& ucs4)
+    {
+        std::vector<ShapedGlyph> result;
         const hb_feature_t kerning = { HB_TAG('k', 'e', 'r', 'n'), 1, HB_FEATURE_GLOBAL_START, HB_FEATURE_GLOBAL_END };
         static const char* shapers[] = { "ot", "fallback", nullptr };
         hb_shape_full(hbFont, buffer, &kerning, 1, shapers);
@@ -449,6 +472,7 @@ struct LeveFontProvider::Face {
             g.yOffset = -positions[i].y_offset;
             //! QTextEngine::shapeTextWithHarfbuzzNG applies the visibility rules to the first glyph of each cluster
             const unsigned int cluster = infos[i].cluster;
+            g.cluster = cluster;
             if (cluster != lastCluster) {
                 lastCluster = cluster;
                 g.dontPrint = cluster < ucs4.size() && isHiddenByQt(ucs4[cluster]);
@@ -497,9 +521,6 @@ static hb_position_t hbAdvance(hb_font_t*, void* fontData, hb_codepoint_t glyph,
 {
     return static_cast<hb_position_t>(static_cast<LeveFontProvider::Face*>(fontData)->advance(glyph));
 }
-
-LeveFontProvider::LeveFontProvider() = default;
-LeveFontProvider::~LeveFontProvider() = default;
 
 int LeveFontProvider::addSymbolFont(const String&, const io::path_t&)
 {
@@ -715,10 +736,16 @@ LeveFontProvider::File* LeveFontProvider::openFile(const std::string& path) cons
 LeveFontProvider::Face* LeveFontProvider::face(const Font& f, int sizeFactor) const
 {
     Resolved resolved = resolve(f.family().id(), f.bold(), f.italic(), f.type());
-    const std::string path = resolved.path.toStdString();
+    return faceAt(resolved.path.toStdString(), resolved.italic, f, sizeFactor);
+}
+
+//! The face of the file at `path` (italic itself or not) at the size and hinting of `f`, slanted when `f` asks for an
+//! italic the file is not.
+LeveFontProvider::Face* LeveFontProvider::faceAt(const std::string& path, bool fileItalic, const Font& f, int sizeFactor) const
+{
     const int pixelSize = pixelSizeOf(f, sizeFactor);
     const Hint hint = hintOf(f);
-    const bool oblique = f.italic() && !resolved.italic;
+    const bool oblique = f.italic() && !fileItalic;
 
     std::string id = path + "|" + std::to_string(pixelSize) + "|" + std::to_string(static_cast<int>(hint)) + (oblique ? "|o" : "|");
     auto it = m_faces.find(id);
@@ -754,6 +781,13 @@ LeveFontProvider::Face* LeveFontProvider::face(const Font& f, int sizeFactor) co
 //! for a font not read yet, by what its copy covers (copyLacks).
 LeveFontProvider::Face* LeveFontProvider::faceFor(const Font& f, const std::u32string& text, int sizeFactor) const
 {
+    if (m_probing && f.type() != Font::Type::MusicSymbol && !f.noFontMerging()) {
+        //! Item L2d: the fonts the text falls back to, downloaded ahead
+        const Resolved r = resolve(f.family().id(), f.bold(), f.italic(), f.type());
+        for (const std::string& file : fallbackFilesOf(r.path.toStdString(), f.bold(), f.italic(), text)) {
+            m_probed.insert(file);
+        }
+    }
     Face* fc = face(f, sizeFactor);
     if (!fc && m_probing && f.type() != Font::Type::MusicSymbol) {
         const std::string path = resolve(f.family().id(), f.bold(), f.italic(), f.type()).path.toStdString();
@@ -824,11 +858,771 @@ void LeveFontProvider::textDrawn(const Font& f, const String& text) const
         return;
     }
     File* file = openFile(path);
-    if (file->face && file->isCut() && !file->coversAll(text.toStdU32String())) {
+    //! Item L2d: a character the font has not got is drawn with another font, or as the .notdef glyph, which the copy has
+    std::u32string had;
+    for (char32_t u : text.toStdU32String()) {
+        if (!file->face || FT_Get_Char_Index(file->face, u) != 0) {
+            had += u;
+        }
+    }
+    if (file->face && file->isCut() && !file->coversAll(had)) {
         //! On stderr, so tools/leve/compare-engines.mjs counts it whatever the log level
         std::fprintf(stderr, "a text drawn and not measured has a character the cut copy of %s does not cover\n", path.c_str());
         openWhole(path, file);
     }
+}
+
+// --- Item L2d: Qt's font merging, as the web prototype (MuseScore in WebAssembly, Qt 6.10.2) measures and draws a text
+// with characters its font has not got. Each such character comes from the first font of a list that has it
+// (QFontEngineMulti::stringToCMap); the list is every font of Qt's database that supports the writing system of the
+// text's script item, by family name (QPlatformFontDatabase::fallbacksForFamily), then DejaVu Sans
+// (QWasmFontDatabase::fallbacksForFamily). The fonts and what each has: fonts/fallback.txt (tools/leve/fallback-fonts.mjs).
+// A text its font has whole is measured as before, by the code above.
+
+namespace {
+//! QFontDatabase::WritingSystem
+constexpr int WS_ANY = 0;
+constexpr int WS_SIMPLIFIED_CHINESE = 25;
+constexpr int WS_JAPANESE = 27;
+
+//! QFontDatabase's writing system for a script (qt_writing_system_for_script, scriptForWritingSystem); Any for one
+//! it has not got
+int writingSystemOf(hb_script_t script)
+{
+    switch (script) {
+    case HB_SCRIPT_LATIN: return 1;
+    case HB_SCRIPT_GREEK: return 2;
+    case HB_SCRIPT_CYRILLIC: return 3;
+    case HB_SCRIPT_ARMENIAN: return 4;
+    case HB_SCRIPT_HEBREW: return 5;
+    case HB_SCRIPT_ARABIC: return 6;
+    case HB_SCRIPT_SYRIAC: return 7;
+    case HB_SCRIPT_THAANA: return 8;
+    case HB_SCRIPT_DEVANAGARI: return 9;
+    case HB_SCRIPT_BENGALI: return 10;
+    case HB_SCRIPT_GURMUKHI: return 11;
+    case HB_SCRIPT_GUJARATI: return 12;
+    case HB_SCRIPT_ORIYA: return 13;
+    case HB_SCRIPT_TAMIL: return 14;
+    case HB_SCRIPT_TELUGU: return 15;
+    case HB_SCRIPT_KANNADA: return 16;
+    case HB_SCRIPT_MALAYALAM: return 17;
+    case HB_SCRIPT_SINHALA: return 18;
+    case HB_SCRIPT_THAI: return 19;
+    case HB_SCRIPT_LAO: return 20;
+    case HB_SCRIPT_TIBETAN: return 21;
+    case HB_SCRIPT_MYANMAR: return 22;
+    case HB_SCRIPT_GEORGIAN: return 23;
+    case HB_SCRIPT_KHMER: return 24;
+    case HB_SCRIPT_HAN: return WS_SIMPLIFIED_CHINESE;
+    case HB_SCRIPT_HANGUL: return 28;
+    case HB_SCRIPT_OGHAM: return 31;
+    case HB_SCRIPT_RUNIC: return 32;
+    case HB_SCRIPT_NKO: return 33;
+    default: return WS_ANY;
+    }
+}
+
+//! QFontEngine::scriptRequiresOpenType: from Syriac to Sinhala in QChar::Script's order, Khmer and N'Ko
+bool requiresOpenType(hb_script_t script)
+{
+    switch (script) {
+    case HB_SCRIPT_SYRIAC:
+    case HB_SCRIPT_THAANA:
+    case HB_SCRIPT_DEVANAGARI:
+    case HB_SCRIPT_BENGALI:
+    case HB_SCRIPT_GURMUKHI:
+    case HB_SCRIPT_GUJARATI:
+    case HB_SCRIPT_ORIYA:
+    case HB_SCRIPT_TAMIL:
+    case HB_SCRIPT_TELUGU:
+    case HB_SCRIPT_KANNADA:
+    case HB_SCRIPT_MALAYALAM:
+    case HB_SCRIPT_SINHALA:
+    case HB_SCRIPT_KHMER:
+    case HB_SCRIPT_NKO:
+        return true;
+    default:
+        return false;
+    }
+}
+
+//! Qt's scripts up to Common (Unknown, Inherited, Common), which join the item around them (QUnicodeTools::initScripts)
+bool commonScript(hb_script_t script)
+{
+    return script == HB_SCRIPT_COMMON || script == HB_SCRIPT_INHERITED || script == HB_SCRIPT_UNKNOWN || script == HB_SCRIPT_INVALID;
+}
+
+//! The OpenType tags of a script (hb_ot_tags_from_script_and_language, as QFontEngine::supportsScript asks them)
+std::vector<hb_tag_t> scriptTags(hb_script_t script)
+{
+    unsigned int count = HB_OT_MAX_TAGS_PER_SCRIPT;
+    hb_tag_t tags[HB_OT_MAX_TAGS_PER_SCRIPT];
+    hb_ot_tags_from_script_and_language(script, HB_LANGUAGE_INVALID, &count, tags, nullptr, nullptr);
+    return std::vector<hb_tag_t>(tags, tags + count);
+}
+
+//! QFontEngine::isIgnorableChar (the emoji segmenter on): never taken from another font
+bool ignorable(char32_t u)
+{
+    return u == 0x2028 || u == 0x000A || u == 0x000D || u == 0x2029 || (u & 0xFFF0) == 0xFE00
+           || hb_unicode_general_category(hb_unicode_funcs_get_default(), u) == HB_UNICODE_GENERAL_CATEGORY_CONTROL;
+}
+
+//! glyph_metrics_t: x and y start at 100000 pixels, so the first glyph's are the least
+constexpr fixed_t METRICS_UNSET = 100000L * 64;
+
+struct Metrics {
+    fixed_t x = METRICS_UNSET;
+    fixed_t y = METRICS_UNSET;
+    fixed_t width = 0;
+    fixed_t height = 0;
+    fixed_t xoff = 0;
+};
+}
+
+//! One font of the prototype's font database (a line of fonts/fallback.txt).
+struct FallbackFont {
+    std::string path; // ":/fonts/dejavu/DejaVuSans.ttf"
+    std::string family;
+    bool bold = false;
+    bool italic = false;
+    int weight = 400;
+    uint64_t writingSystems = 0;
+    std::vector<hb_tag_t> gsubScripts;
+    Ranges chars;
+
+    //! QFontEngineFT::glyphIndex: a glyph in the character map, or the space for a no-break space and a tab
+    bool has(char32_t u) const
+    {
+        return inRanges(chars, u) || ((u == 0x00A0 || u == 0x0009) && inRanges(chars, U' '));
+    }
+
+    //! QFontEngine::supportsScript, for a script that requires OpenType: GSUB has the script
+    bool supports(hb_script_t script) const
+    {
+        for (hb_tag_t tag : scriptTags(script)) {
+            if (std::find(gsubScripts.begin(), gsubScripts.end(), tag) != gsubScripts.end()) {
+                return true;
+            }
+        }
+        return false;
+    }
+};
+
+struct LeveFontProvider::Fallbacks {
+    std::vector<FallbackFont> fonts;
+    //! The families as Qt's database keeps them (QFontDatabasePrivate::family: by name, case apart), each with its fonts in
+    //! the order Qt registered them, and the writing systems of all of them (QtFontFamily::writingSystems)
+    struct Family {
+        std::string name;
+        std::vector<const FallbackFont*> fonts;
+        uint64_t writingSystems = 0;
+    };
+    std::vector<Family> families;
+
+    const FallbackFont* byPath(const std::string& path) const
+    {
+        for (const FallbackFont& font : fonts) {
+            if (font.path == path) {
+                return &font;
+            }
+        }
+        return nullptr;
+    }
+
+    //! familySupportsWritingSystem: a Chinese text takes a Chinese or Japanese font
+    static bool supports(const Family& family, int ws)
+    {
+        if (ws >= WS_SIMPLIFIED_CHINESE && ws <= WS_JAPANESE) {
+            return (family.writingSystems >> WS_SIMPLIFIED_CHINESE) & 0x7;
+        }
+        return (family.writingSystems >> ws) & 1;
+    }
+
+    //! The font of a family Qt loads for a style (bestStyle: the weight's distance in tens, an italic not matched
+    //! weighing 0x1000), or nullptr when the database has not got the family.
+    const FallbackFont* styled(const std::string& family, bool bold, bool italic) const
+    {
+        for (const Family& f : families) {
+            if (f.name != family) {
+                continue;
+            }
+            const FallbackFont* best = nullptr;
+            int distance = 0xffff;
+            for (const FallbackFont* font : f.fonts) {
+                int d = std::abs(((bold ? 700 : 400) - font->weight) / 10);
+                if (font->italic != italic) {
+                    d += 0x1000;
+                }
+                if (d < distance) {
+                    best = font;
+                    distance = d;
+                }
+            }
+            return best;
+        }
+        return nullptr;
+    }
+
+    //! QFontDatabase's fallbacksForFamily: the families that support the writing system (every one for Any), those with
+    //! a font of the text's style first, each once per font; then DejaVu Sans when it was left out
+    std::vector<std::string> list(const std::string& family, bool italic, int ws) const
+    {
+        std::vector<std::string> preferred;
+        std::vector<std::string> others;
+        for (const Family& f : families) {
+            if (ws != WS_ANY && !supports(f, ws)) {
+                continue;
+            }
+            for (const FallbackFont* font : f.fonts) {
+                (font->italic == italic ? preferred : others).push_back(f.name);
+            }
+        }
+        preferred.insert(preferred.end(), others.begin(), others.end());
+        static const std::string dejaVu = "DejaVu Sans";
+        if (family != dejaVu && std::find(preferred.begin(), preferred.end(), dejaVu) != preferred.end()) {
+            return preferred;
+        }
+        if (family != dejaVu) {
+            preferred.push_back(dejaVu);
+        }
+        return preferred;
+    }
+};
+
+// Here, where Fallbacks is whole (the unique_ptr that holds it)
+LeveFontProvider::LeveFontProvider() = default;
+LeveFontProvider::~LeveFontProvider() = default;
+
+//! The prototype's fonts, from fonts/fallback.txt (tools/leve/fallback-fonts.mjs): a line per font file, tab-separated:
+//! its path in res/, its family, "b" and "i" when bold and italic, its weight, its writing systems as a hexadecimal mask,
+//! the scripts of its GSUB table, and its characters as coverage.txt has them. Read once; nullptr without the file.
+const LeveFontProvider::Fallbacks* LeveFontProvider::fallbacks() const
+{
+    if (m_fallbacksRead) {
+        return m_fallbacks.get();
+    }
+    m_fallbacksRead = true;
+    const io::path_t listPath(":/fonts/fallback.txt");
+    io::File list(listPath);
+    if (!io::File::exists(listPath) || !list.open(io::IODevice::ReadOnly)) {
+        LOGE() << "no list of the fonts to fall back to: " << listPath;
+        return nullptr;
+    }
+    const ByteArray bytes = list.readAll();
+    const std::string text(reinterpret_cast<const char*>(bytes.constData()), bytes.size());
+    auto fallbacks = std::make_unique<Fallbacks>();
+    for (size_t at = 0; at < text.size();) {
+        const size_t end = std::min(text.find('\n', at), text.size());
+        const std::string line = text.substr(at, end - at);
+        at = end + 1;
+        std::vector<std::string> fields;
+        for (size_t from = 0;;) {
+            const size_t tab = line.find('\t', from);
+            fields.push_back(line.substr(from, tab == std::string::npos ? std::string::npos : tab - from));
+            if (tab == std::string::npos) {
+                break;
+            }
+            from = tab + 1;
+        }
+        if (fields.size() != 7) {
+            continue;
+        }
+        FallbackFont font;
+        font.path = ":/" + fields[0];
+        font.family = fields[1];
+        font.bold = fields[2].find('b') != std::string::npos;
+        font.italic = fields[2].find('i') != std::string::npos;
+        font.weight = std::atoi(fields[3].c_str());
+        font.writingSystems = std::strtoull(fields[4].c_str(), nullptr, 16);
+        for (size_t from = 0; from + 4 <= fields[5].size(); from += 5) {
+            const std::string& t = fields[5];
+            font.gsubScripts.push_back(HB_TAG(t[from], t[from + 1], t[from + 2], t[from + 3]));
+        }
+        unsigned long after = 0;
+        for (const char* p = fields[6].c_str();;) {
+            char* next = nullptr;
+            const unsigned long first = after + std::strtoul(p, &next, 16);
+            if (next == p) {
+                break;
+            }
+            unsigned long last = first;
+            if (*next == '+') {
+                p = next + 1;
+                last += std::strtoul(p, &next, 16);
+            }
+            font.chars.emplace_back(static_cast<char32_t>(first), static_cast<char32_t>(last));
+            after = last + 1;
+            p = next;
+        }
+        fallbacks->fonts.push_back(std::move(font));
+    }
+    for (const FallbackFont& font : fallbacks->fonts) {
+        auto lower = [](std::string s) {
+            std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            return s;
+        };
+        auto it = std::find_if(fallbacks->families.begin(), fallbacks->families.end(),
+                               [&font](const Fallbacks::Family& f) { return f.name == font.family; });
+        if (it == fallbacks->families.end()) {
+            const std::string key = lower(font.family);
+            auto pos = std::find_if(fallbacks->families.begin(), fallbacks->families.end(),
+                                    [&](const Fallbacks::Family& f) { return lower(f.name) > key; });
+            it = fallbacks->families.insert(pos, Fallbacks::Family { font.family, {}, 0 });
+        }
+        it->fonts.push_back(&font);
+        it->writingSystems |= font.writingSystems;
+    }
+    m_fallbacks = std::move(fallbacks);
+    return m_fallbacks.get();
+}
+
+//! A text measured with Qt's font merging: its script items (QTextEngine::itemize), each made of the pieces that come
+//! from one font (QTextEngine::shapeText's itemBoundaries), each shaped by itself.
+struct LeveFontProvider::Merged {
+    struct Run {
+        Face* face = nullptr;
+        size_t from = 0; // the characters, as indices in the text
+        size_t to = 0;
+        std::vector<ShapedGlyph> glyphs;
+    };
+    std::vector<std::vector<Run> > items;
+    Face* own = nullptr; // the text's font
+};
+
+namespace {
+//! QFontEngineMulti's test for a character the font has not got: no glyph (a no-break space and a tab take the space's)
+//! and not one Qt never looks for elsewhere
+bool lacks(LeveFontProvider::Face* fc, char32_t u);
+
+//! QFontEngine::supportsScript for a font read
+bool faceSupports(LeveFontProvider::Face* fc, hb_script_t script);
+}
+
+//! Item L2d: when a text has a character of a script that needs OpenType, a font without that script in GSUB is not
+//! used for it at all, and when its font has not got a character, the text is measured with Qt's font merging (merge).
+bool LeveFontProvider::merge(const Font& f, const std::u32string& text, int sizeFactor, Merged& out) const
+{
+    if (text.empty() || f.noFontMerging() || m_probing) {
+        return false;
+    }
+    Face* own = face(f, sizeFactor);
+    if (!own) {
+        return false;
+    }
+    hb_unicode_funcs_t* unicode = hb_unicode_funcs_get_default();
+    bool needed = false;
+    for (char32_t u : text) {
+        if (lacks(own, u)
+            || (u >= 0x0700 && requiresOpenType(hb_unicode_script(unicode, u)) && !faceSupports(own, hb_unicode_script(unicode, u)))) {
+            needed = true;
+            break;
+        }
+    }
+    if (!needed) {
+        return false;
+    }
+    const Fallbacks* fb = fallbacks();
+    if (!fb) {
+        return false;
+    }
+
+    //! QUnicodeTools::initScripts: Common, Inherited and Unknown join the script around them, and a mark its base
+    std::vector<std::pair<size_t, hb_script_t> > items;
+    hb_script_t script = HB_SCRIPT_COMMON;
+    size_t start = 0;
+    for (size_t i = 0; i < text.size(); ++i) {
+        const hb_script_t next = hb_unicode_script(unicode, text[i]);
+        if (next == script || commonScript(next)) {
+            continue;
+        }
+        if (commonScript(script)) {
+            script = next;
+            continue;
+        }
+        const hb_unicode_general_category_t category = hb_unicode_general_category(unicode, text[i]);
+        if (category == HB_UNICODE_GENERAL_CATEGORY_NON_SPACING_MARK || category == HB_UNICODE_GENERAL_CATEGORY_SPACING_MARK
+            || category == HB_UNICODE_GENERAL_CATEGORY_ENCLOSING_MARK) {
+            continue;
+        }
+        items.emplace_back(start, script);
+        start = i;
+        script = next;
+    }
+    items.emplace_back(start, script);
+
+    const std::string family = f.family().id().toStdString();
+    const bool bold = f.bold();
+    const bool italic = f.italic();
+    std::map<const FallbackFont*, Face*> opened;
+    auto faceOf = [&](const FallbackFont* font) -> Face* {
+        auto it = opened.find(font);
+        if (it == opened.end()) {
+            it = opened.emplace(font, faceAt(font->path, font->italic, f, sizeFactor)).first;
+        }
+        return it->second;
+    };
+
+    out.own = own;
+    out.items.clear();
+    for (size_t k = 0; k < items.size(); ++k) {
+        const size_t from = items[k].first;
+        const size_t to = k + 1 < items.size() ? items[k + 1].first : text.size();
+        const hb_script_t itemScript = items[k].second;
+        //! QFontPrivate::engineForScript: Latin and the scripts before it take Common's font, whose list has every family
+        const hb_script_t engineScript = commonScript(itemScript) || itemScript == HB_SCRIPT_LATIN ? HB_SCRIPT_COMMON : itemScript;
+        const int ws = writingSystemOf(engineScript);
+
+        //! QFontDatabasePrivate::findFont: a font without the script that needs OpenType gives its place to the first
+        //! family of its list that has it (loadSingleEngine's supportsScript)
+        Face* primary = own;
+        std::string primaryFamily = family;
+        if (requiresOpenType(engineScript) && !faceSupports(own, engineScript)) {
+            for (const std::string& name : fb->list(family, italic, ws)) {
+                const FallbackFont* font = fb->styled(name, bold, italic);
+                if (font && font->supports(engineScript)) {
+                    if (Face* replacement = faceOf(font)) {
+                        primary = replacement;
+                        primaryFamily = name;
+                    }
+                    break;
+                }
+            }
+        }
+
+        //! QFontEngineMulti::stringToCMap: each character the font has not got from the first font of the list that has it
+        //! (each family's font for the style asked, QFontEngineMulti::loadEngine), a joiner after one from that one too
+        const std::vector<std::string> names = fb->list(primaryFamily, italic, ws);
+        std::vector<const FallbackFont*> list;
+        list.reserve(names.size());
+        for (const std::string& name : names) {
+            list.push_back(fb->styled(name, bold, italic));
+        }
+        std::vector<Face*> engines(to - from, primary);
+        int lastFallback = -1;
+        for (size_t i = from; i < to; ++i) {
+            const char32_t u = text[i];
+            if (lastFallback >= 0 && (u == 0x200D || u == 0x200C)) {
+                if (list[lastFallback]->has(u)) {
+                    engines[i - from] = faceOf(list[lastFallback]);
+                    continue;
+                }
+                lastFallback = -1;
+            } else {
+                lastFallback = -1;
+            }
+            if (!lacks(primary, u)) {
+                continue;
+            }
+            for (size_t x = 0; x < list.size(); ++x) {
+                if (list[x] && list[x]->has(u)) {
+                    if (Face* fallback = faceOf(list[x])) {
+                        engines[i - from] = fallback;
+                        lastFallback = static_cast<int>(x);
+                        break;
+                    }
+                }
+            }
+        }
+
+        //! QTextEngine::shapeTextWithHarfbuzzNG: each piece shaped by its font, the item's script and direction
+        const hb_direction_t direction = hb_script_get_horizontal_direction(itemScript) == HB_DIRECTION_RTL ? HB_DIRECTION_RTL
+                                         : HB_DIRECTION_LTR;
+        std::vector<Merged::Run> runs;
+        for (size_t i = from; i < to;) {
+            size_t j = i + 1;
+            while (j < to && engines[j - from] == engines[i - from]) {
+                ++j;
+            }
+            Merged::Run run;
+            run.face = engines[i - from];
+            run.from = i;
+            run.to = j;
+            readsWholeFor(run.face, text, i, j);
+            run.glyphs = run.face->shapeIn(text, i, j - i, itemScript, direction);
+            if (run.glyphs.empty()) {
+                //! "If Harfbuzz returns zero glyphs, we have to manually add a missing glyph"
+                ShapedGlyph missing;
+                missing.dontPrint = true;
+                run.glyphs.push_back(missing);
+            }
+            runs.push_back(std::move(run));
+            i = j;
+        }
+        out.items.push_back(std::move(runs));
+    }
+    return true;
+}
+
+namespace {
+bool lacks(LeveFontProvider::Face* fc, char32_t u)
+{
+    if (ignorable(u) || fc->glyphIndex(u) != 0) {
+        return false;
+    }
+    return !((u == 0x00A0 || u == 0x0009) && fc->glyphIndex(U' ') != 0);
+}
+
+bool faceSupports(LeveFontProvider::Face* fc, hb_script_t script)
+{
+    if (!requiresOpenType(script)) {
+        return true;
+    }
+    const std::vector<hb_tag_t> tags = scriptTags(script);
+    return hb_ot_layout_table_select_script(fc->file->hbFace, HB_OT_TAG_GSUB, static_cast<unsigned int>(tags.size()), tags.data(),
+                                            nullptr, nullptr);
+}
+
+//! QFontEngineFT::boundingBox(glyphs): at least the line's height, and each glyph's box from a whole pixel
+Metrics ftBoundingBox(LeveFontProvider::Face* fc, const std::vector<ShapedGlyph>& glyphs)
+{
+    Metrics m;
+    m.y = -fc->ascent;
+    m.height = fc->ascent + fc->descent;
+    fixed_t xmax = 0;
+    fixed_t ymax = 0;
+    for (const ShapedGlyph& g : glyphs) {
+        if (g.advance == 0 || g.dontPrint) {
+            continue;
+        }
+        const GlyphBox& gb = fc->glyph(g.index);
+        const fixed_t x = m.xoff + g.xOffset + fxFromPx(gb.x);
+        const fixed_t y = g.yOffset - fxFromPx(gb.y);
+        m.x = std::min(m.x, x);
+        m.y = std::min(m.y, y);
+        xmax = std::max(xmax, fxCeil(x) + fxFromPx(gb.width));
+        ymax = std::max(ymax, fxCeil(y) + fxFromPx(gb.height));
+        m.xoff += g.advance;
+    }
+    m.height = std::max(m.height, ymax - m.y);
+    m.width = xmax - m.x;
+    return m;
+}
+
+//! QFontEngineMulti::boundingBox(glyphs): each piece's box, joined as Qt joins them (the width is the last piece's, from
+//! where it starts)
+Metrics multiBoundingBox(const std::vector<LeveFontProvider::Merged::Run>& runs)
+{
+    Metrics overall;
+    for (const LeveFontProvider::Merged::Run& run : runs) {
+        const Metrics gm = ftBoundingBox(run.face, run.glyphs);
+        overall.x = std::min(overall.x, gm.x);
+        overall.y = std::min(overall.y, gm.y);
+        overall.width = overall.xoff + gm.width;
+        overall.height = std::max(overall.height + overall.y, gm.height + gm.y) - std::min(overall.y, gm.y);
+        overall.xoff += gm.xoff;
+    }
+    return overall;
+}
+
+//! QFontEngine::tightBoundingBox, each glyph's box from its own font (QFontEngineMulti::boundingBox(glyph))
+Metrics tightBoundingBox(const std::vector<LeveFontProvider::Merged::Run>& runs)
+{
+    Metrics overall;
+    fixed_t xmax = 0;
+    fixed_t ymax = 0;
+    for (const LeveFontProvider::Merged::Run& run : runs) {
+        for (const ShapedGlyph& g : run.glyphs) {
+            if (g.advance == 0 || g.dontPrint) {
+                continue;
+            }
+            const GlyphBox& gb = run.face->glyph(g.index);
+            const fixed_t x = overall.xoff + g.xOffset + fxFromPx(gb.x);
+            const fixed_t y = g.yOffset - fxFromPx(gb.y);
+            overall.x = std::min(overall.x, x);
+            overall.y = std::min(overall.y, y);
+            xmax = std::max(xmax, fxCeil(x) + fxFromPx(gb.width));
+            ymax = std::max(ymax, fxCeil(y) + fxFromPx(gb.height));
+            overall.xoff += g.advance;
+        }
+    }
+    overall.height = std::max(overall.height, ymax - overall.y);
+    overall.width = xmax - overall.x;
+    return overall;
+}
+
+//! QTextEngine::boundingBox and tightBoundingBox: the items' boxes, one after the other
+Metrics joined(const LeveFontProvider::Merged& merged, bool tight)
+{
+    Metrics gm;
+    for (const std::vector<LeveFontProvider::Merged::Run>& item : merged.items) {
+        const Metrics m = tight ? tightBoundingBox(item) : multiBoundingBox(item);
+        gm.x = std::min(gm.x, m.x + gm.xoff);
+        gm.y = std::min(gm.y, m.y);
+        gm.width = std::max(gm.width, m.width + gm.xoff);
+        gm.height = std::max(gm.height, m.height);
+        gm.xoff += m.xoff;
+    }
+    return gm;
+}
+}
+
+//! Item L2d: a font with a copy cut to the Latin, Greek and Cyrillic scripts reads the whole font before it measures a
+//! character of `text` from `from` to `to` that it has and the copy does not cover (faceFor's rule, for one piece).
+void LeveFontProvider::readsWholeFor(Face* fc, const std::u32string& text, size_t from, size_t to) const
+{
+    if (!fc->file->isCut()) {
+        return;
+    }
+    bool whole = fc->autohinted();
+    for (size_t i = from; i < to && !whole; ++i) {
+        whole = fc->glyphIndex(text[i]) != 0 && !fc->file->covers(text[i]);
+    }
+    if (!whole) {
+        return;
+    }
+    for (const auto& [path, file] : m_files) {
+        if (file.get() == fc->file) {
+            openWhole(path, file.get());
+            break;
+        }
+    }
+}
+
+//! Item L2d: the font a single character is measured with (QFontMetricsF::horizontalAdvance(QChar) and
+//! boundingRect(QChar): the font of the character's script, QFontEngineMulti::glyphIndex)
+LeveFontProvider::Face* LeveFontProvider::charFace(const Font& f, char32_t ucs4, int sizeFactor) const
+{
+    Merged merged;
+    if (merge(f, std::u32string(1, ucs4), sizeFactor, merged) && !merged.items.empty() && !merged.items.front().empty()) {
+        return merged.items.front().front().face;
+    }
+    return faceFor(f, ucs4, sizeFactor);
+}
+
+std::vector<LeveFontProvider::TextRun> LeveFontProvider::textRuns(const Font& f, const String& text) const
+{
+    std::vector<TextRun> runs;
+    const std::u32string ucs4 = text.toStdU32String();
+    Merged merged;
+    if (!merge(f, ucs4, 1, merged)) {
+        return runs;
+    }
+    // UTF-16 offsets of the characters
+    std::vector<size_t> utf16(ucs4.size() + 1, 0);
+    for (size_t i = 0; i < ucs4.size(); ++i) {
+        utf16[i + 1] = utf16[i] + (ucs4[i] > 0xFFFF ? 2 : 1);
+    }
+    auto fileOf = [this, &merged](Face* fc) {
+        if (fc == merged.own) {
+            return std::string();
+        }
+        for (const auto& [path, file] : m_files) {
+            if (file.get() == fc->file) {
+                return path.rfind(":/", 0) == 0 ? path.substr(2) : path;
+            }
+        }
+        return std::string();
+    };
+    for (const std::vector<Merged::Run>& item : merged.items) {
+        for (const Merged::Run& run : item) {
+            // The characters whose cluster has the .notdef glyph (a cluster: its first character up to the next
+            // cluster's, as indices in the text): no font has them, and they are drawn as that glyph
+            std::vector<bool> notdef(run.to - run.from, false);
+            std::vector<size_t> clusters;
+            for (const ShapedGlyph& g : run.glyphs) {
+                clusters.push_back(g.cluster);
+            }
+            std::sort(clusters.begin(), clusters.end());
+            clusters.erase(std::unique(clusters.begin(), clusters.end()), clusters.end());
+            for (const ShapedGlyph& g : run.glyphs) {
+                if (g.index != 0 || g.dontPrint || g.cluster < run.from || g.cluster >= run.to) {
+                    continue;
+                }
+                auto next = std::upper_bound(clusters.begin(), clusters.end(), g.cluster);
+                const size_t end = next == clusters.end() ? run.to : std::min(*next, run.to);
+                for (size_t c = g.cluster; c < end; ++c) {
+                    notdef[c - run.from] = true;
+                }
+            }
+            const std::string file = fileOf(run.face);
+            for (size_t i = run.from; i < run.to;) {
+                size_t j = i + 1;
+                while (j < run.to && notdef[j - run.from] == notdef[i - run.from]) {
+                    ++j;
+                }
+                TextRun piece;
+                piece.start = utf16[i];
+                piece.length = utf16[j] - utf16[i];
+                piece.file = file;
+                piece.notdef = notdef[i - run.from];
+                runs.push_back(piece);
+                i = j;
+            }
+        }
+    }
+    return runs;
+}
+
+std::set<std::string> LeveFontProvider::fallbackFiles(const std::string& path, bool bold, bool italic, const String& text) const
+{
+    return fallbackFilesOf(path, bold, italic, text.toStdU32String());
+}
+
+//! The guess (leve_wanted_files) of the fonts a text falls back to, by the character maps in fonts/fallback.txt: only for
+//! a text with a character beyond Latin Extended-B, whose font is one of the prototype's (the others' maps are not there).
+std::set<std::string> LeveFontProvider::fallbackFilesOf(const std::string& path, bool bold, bool italic, const std::u32string& text) const
+{
+    std::set<std::string> files;
+    if (std::none_of(text.begin(), text.end(), [](char32_t u) { return u >= 0x0250; })) {
+        return files;
+    }
+    const Fallbacks* fb = fallbacks();
+    if (!fb) {
+        return files;
+    }
+    files.insert(":/fonts/fallback.txt");
+    const FallbackFont* own = fb->byPath(path);
+    if (!own) {
+        return files;
+    }
+    hb_unicode_funcs_t* unicode = hb_unicode_funcs_get_default();
+    std::map<const FallbackFont*, std::u32string> taken;
+    for (char32_t u : text) {
+        const hb_script_t script = hb_unicode_script(unicode, u);
+        const hb_script_t engineScript = commonScript(script) || script == HB_SCRIPT_LATIN ? HB_SCRIPT_COMMON : script;
+        const int ws = writingSystemOf(engineScript);
+        const FallbackFont* primary = own;
+        if (requiresOpenType(engineScript) && !own->supports(engineScript)) {
+            for (const std::string& name : fb->list(own->family, italic, ws)) {
+                const FallbackFont* font = fb->styled(name, bold, italic);
+                if (font && font->supports(engineScript)) {
+                    primary = font;
+                    break;
+                }
+            }
+        }
+        if (ignorable(u) || primary->has(u)) {
+            taken[primary] += u;
+            continue;
+        }
+        for (const std::string& name : fb->list(primary->family, italic, ws)) {
+            const FallbackFont* font = fb->styled(name, bold, italic);
+            if (font && font->has(u)) {
+                taken[font] += u;
+                break;
+            }
+        }
+    }
+    for (const auto& [font, chars] : taken) {
+        if (font != own) {
+            files.insert(fileFor(font->path, chars));
+        }
+    }
+    return files;
+}
+
+bool LeveFontProvider::fallbackFileStyle(const std::string& path, bool& bold, bool& italic) const
+{
+    const Fallbacks* fb = fallbacks();
+    const FallbackFont* font = fb ? fb->byPath(":/" + path) : nullptr;
+    if (!font) {
+        return false;
+    }
+    bold = font->bold;
+    italic = font->italic;
+    return true;
 }
 
 double LeveFontProvider::lineSpacing(const Font& f) const
@@ -911,7 +1705,23 @@ bool LeveFontProvider::inFont(const Font& f, char32_t ucs4) const
 //! QFontMetricsF::horizontalAdvance(QString): QTextEngine::width
 double LeveFontProvider::horizontalAdvance(const Font& f, const String& string) const
 {
-    Face* fc = faceFor(f, string.toStdU32String());
+    const std::u32string ucs4 = string.toStdU32String();
+    Merged merged;
+    if (merge(f, ucs4, 1, merged)) {
+        //! QTextEngine::width: every glyph's advance but the hidden ones'
+        fixed_t width = 0;
+        for (const std::vector<Merged::Run>& item : merged.items) {
+            for (const Merged::Run& run : item) {
+                for (const ShapedGlyph& g : run.glyphs) {
+                    if (!g.dontPrint) {
+                        width += g.advance;
+                    }
+                }
+            }
+        }
+        return toPx(width);
+    }
+    Face* fc = faceFor(f, ucs4);
     if (!fc) {
         return 0.0;
     }
@@ -930,7 +1740,7 @@ double LeveFontProvider::horizontalAdvance(const Font& f, char32_t ucs4) const
     if (ucs4 > 0xFFFF) {
         return horizontalAdvance(f, String::fromUcs4(ucs4));
     }
-    Face* fc = faceFor(f, ucs4);
+    Face* fc = charFace(f, ucs4, 1);
     return fc ? toPx(fc->advance(fc->glyphIndex(ucs4))) : 0.0;
 }
 
@@ -976,7 +1786,16 @@ static TextBox textBox(LeveFontProvider::Face* fc, const std::vector<ShapedGlyph
 //! QFontMetricsF::boundingRect(QString): QFontEngineFT::boundingBox(glyphs), at least one line high
 RectF LeveFontProvider::boundingRect(const Font& f, const String& string) const
 {
-    Face* fc = faceFor(f, string.toStdU32String());
+    const std::u32string ucs4 = string.toStdU32String();
+    Merged merged;
+    if (merge(f, ucs4, 1, merged)) {
+        const Metrics gm = joined(merged, false);
+        if (gm.x == METRICS_UNSET) {
+            return RectF();
+        }
+        return RectF(toPx(gm.x), toPx(gm.y), toPx(gm.width), toPx(gm.height));
+    }
+    Face* fc = faceFor(f, ucs4);
     if (!fc || string.isEmpty()) {
         return RectF();
     }
@@ -1007,7 +1826,7 @@ RectF LeveFontProvider::boundingRect(const Font& f, char32_t ucs4) const
     }
 
     //! QFontMetricsF::boundingRect(QChar): QFontEngineFT::boundingBox(glyph)
-    Face* fc = faceFor(f, ucs4);
+    Face* fc = charFace(f, ucs4, 1);
     if (!fc) {
         return RectF();
     }
@@ -1018,7 +1837,17 @@ RectF LeveFontProvider::boundingRect(const Font& f, char32_t ucs4) const
 //! QFontMetricsF::tightBoundingRect: QFontEngine::tightBoundingBox
 RectF LeveFontProvider::tightBoundingRect(const Font& f, const String& string) const
 {
-    Face* fc = faceFor(f, string.toStdU32String());
+    const std::u32string ucs4 = string.toStdU32String();
+    Merged merged;
+    if (merge(f, ucs4, 1, merged)) {
+        const Metrics gm = joined(merged, true);
+        if (gm.x == METRICS_UNSET || gm.width <= 0 || gm.height <= 0) {
+            //! QFontProvider drops a rectangle that is not valid
+            return RectF();
+        }
+        return RectF(toPx(gm.x), toPx(gm.y), toPx(gm.width), toPx(gm.height));
+    }
+    Face* fc = faceFor(f, ucs4);
     if (!fc || string.isEmpty()) {
         return RectF();
     }

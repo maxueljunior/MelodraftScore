@@ -23,6 +23,7 @@ import {
   synthesized,
   syntheticBoldStroke,
   SYNTHETIC_SLANT,
+  textPieces,
   type DrawBrush,
   type DrawData,
   type DrawFont,
@@ -631,12 +632,13 @@ export async function writePdf(
     return used;
   };
 
-  const text = (c: string[], state: DrawState, value: string, x: number, y: number): void => {
+  /** Writes a text (or a piece of one, item L2d) and gives its advance, where the next piece starts. */
+  const text = (c: string[], state: DrawState, value: string, x: number, y: number): number => {
     const face = faceOf(state.font);
-    if (!face || !value) return;
+    if (!face || !value) return 0;
     const shaped = face.font.shape(value);
     const glyphs = shownGlyphs(value, shaped);
-    if (!glyphs.length) return;
+    if (!glyphs.length) return 0;
     const used = usedFont(face);
     const missing = glyphs.filter((g) => !used.widths.has(g.id)).map((g) => g.id);
     if (missing.length) face.font.advances(missing).forEach((w, i) => used.widths.set(missing[i], w));
@@ -654,7 +656,7 @@ export async function writePdf(
     const upem = face.font.info.upem;
     const place = qtGlyphPlaces(state.font, upem, glyphs, glyphs.map((g) => used.widths.get(g.id)!));
     const size = place.size;
-    if (!size) return;
+    if (!size) return 0;
     const style = synthesized(state.font, face.face);
     const k = style.italic ? SYNTHETIC_SLANT : 0;
     c.push(colour(state.pen.color, true));
@@ -692,6 +694,7 @@ export async function writePdf(
     });
     endRun();
     c.push('ET');
+    return place.advance;
   };
 
   const data = (c: string[], d: DrawData, states: Record<number, DrawState>): void => {
@@ -738,7 +741,9 @@ export async function writePdf(
     }
     for (const item of d.texts ?? []) {
       const [x, y] = item.point ?? item.rect ?? [0, 0];
-      text(c, state, item.text, x * UNIT, y * UNIT);
+      // Item L2d: the pieces of a text from other fonts, one after the other
+      let pen = x * UNIT;
+      for (const piece of textPieces(item, state.font)) pen += text(c, { ...state, font: piece.font }, piece.text, pen, y * UNIT);
     }
     // An image over pmSize from its point; the PDF draws one over the unit square, its first row at the top.
     for (const item of d.pixmaps ?? []) {

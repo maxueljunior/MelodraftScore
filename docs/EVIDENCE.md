@@ -3829,6 +3829,7 @@ Not measured or compared:
 - **What each app shows.** The real app on Windows [run, its own thumbnail in the file, `Thumbnails/thumbnail.png`, saved by MuseScore Studio 4.7.6]: a small icon of the system's symbol font (a bracket and a box), not a music symbol: it matches none of the six U+E178 glyphs of MuseScore's fonts, rendered side by side. The prototype [code, not run: there is no prototype build in this session]: Qt for WebAssembly falls back to DejaVu Sans only, which lacks U+E178 (checked in the file), so Qt draws glyph 0 of `FreeSerif`, its `.notdef`, a box with "?". The light version [run]: the engine shapes the text with HarfBuzz, gets glyph 0 and measures the `.notdef`'s advance; the page draws with `FreeSerif` and Chromium does no system fallback for private-use characters (a canvas test: U+E178 in a font that lacks it is drawn as that font's `.notdef` even with Unifont CSUR, which has U+E178, installed; U+4E2D in the same font falls back to a system font). So the page draws exactly the `.notdef` the engine measured: the same box as the prototype's.
 - **Decision:** keep it. A music symbol in its place would be invented (the real app does not show one either), and the Windows icon is a Microsoft font that changes from system to system.
 - **What is left (item L2d):** a character that is not private-use and that the text font lacks (Chinese, for instance). The prototype falls back to DejaVu Sans; the light engine measures the `.notdef` of the score's font; the browser draws the character with a system font of its own. Width and drawing then differ from the prototype. Found by reading the code and the canvas test above; not seen in a score yet.
+- **Corrected by item L2d (2026-11-23) [run]:** the prototype, run, draws this U+E178 with Bravura: Qt's fallback list is every family of its database for a character of no script (`QPlatformFontDatabase::fallbacksForFamily`), DejaVu Sans only added at the end, and Bravura is the first by name that has it. The light version now does the same.
 
 ### Opening the other formats (2026-11-16, item L4)
 
@@ -4823,3 +4824,45 @@ wasm-split moves functions only; the data stays at the linker's addresses in the
 Startup code (static initializers, merged by wasm-opt into two large functions and `__wasm_call_ctors`): 61 KB, 7.8 KB with Brotli, mostly the engine's own; the parts' (MusicXML's global `std::regex`, the MNX validator's JSON schemas parsed with `_json`) need a source patch (item L4h2). The MNX schema (44 KB) stays: engine code names its address.
 
 Checks: `compare-engines.mjs` against `split-before-l4h`, 2449 files, 2449 the same (2802 pages), each kind loading only its part; the same with the engine's moved bytes filled with 0xa5: 2449 the same. Every split now runs the first screen (1149 scores) with the poisoned engine and compares each score's draw commands in a sorted order (lyrics lines change order between engines, L6h), plus each part's work on the poisoned engine. `check-playback.mjs` and `check-export.mjs` as before; `npm test` 912 (1 skipped), `test:leve` 64 of 64.
+
+
+### Characters a text's font has not got: Qt's font merging, as the web prototype (2026-11-23, item L2d)
+
+The reference is the web prototype (MuseScore in WebAssembly, Qt 6.10.2), not the desktop app: the desktop takes such a character from a Windows font (Segoe UI Symbol for the 𝅘𝅥 of `part-all-parts.mscx`, L2i; a system icon for triumph's U+E178, L2b), which the web can't bring.
+
+**How the prototype does it [code, Qt 6.10.2 in `.cache/qt-src`, and run].** A text is cut into script items (`QTextEngine::itemize`); each item's font is a `QFontEngineMulti` whose list of fallbacks is every family of Qt's font database that supports the item's writing system (every family for Common and Latin), by name, the families with the text's style first (`QPlatformFontDatabase::fallbacksForFamily`), then "DejaVu Sans" (`QWasmFontDatabase::fallbacksForFamily`). A character the font has not got takes the first font of the list that has it (`QFontEngineMulti::stringToCMap`, each family's font for the asked style by `bestStyle`); none: glyph 0 of the text's font. Each piece is shaped by its own font with the whole text as HarfBuzz's context (`shapeTextWithHarfbuzzNG`), and the boxes are joined as `QFontEngineMulti::boundingBox` and `QTextEngine::boundingBox` join them. A script that needs OpenType (Devanagari...) in a font whose GSUB lacks it makes the first font of the list that has it the item's font (`loadSingleEngine`'s `supportsScript`). Qt's database in the prototype: DejaVu Sans Mono and DejaVu Sans (Qt's own, `src/3rdparty/wasm`, no local fonts asked), the fonts `EngravingModule::onInit` registers (Edwin's four, the eight music fonts and their text fonts, FreeSerif's four, FreeSans, MScoreTabulature, MScoreBC, Campania), the interface's icon font and the video title's Muse Sans. So triumph's U+E178 (Unknown script: every family) comes from Bravura, the first by name that has it, and not from DejaVu Sans as L2b read from the code alone.
+
+**What the light version does.** `levefontprovider.cpp` does the same with the same files (DejaVu from qtbase v6.10.2, the same bytes as the prototype's); what each font has (family as FreeType names it, style, weight, the writing systems of its OS/2 table as Qt reads them, its GSUB scripts, its characters) is in `res/fonts/fallback.txt` (`tools/leve/fallback-fonts.mjs`, 16.3 KB, 4.2 KB with Brotli), read only when a text needs it. `leve_page_json` gives each text with a piece from another font, or drawn as `.notdef`, its `runs` (UTF-16 start, length, font file or "" for its own, 1 for `.notdef`); a page without such text is byte for byte as before. The canvas, the PDF and the SVG draw the pieces one after the other, each with its file; a `.notdef` piece with U+10FFFD, which Chromium draws as the font's own `.notdef` (no system fallback for private-use characters, L2b). The guess (`leve_wanted_files`) asks for the fonts a text falls back to; the page downloads `fallback.txt` with what every score reads.
+
+**Against the prototype [run]** (`tools/engine-probe/serve.mjs` on `.cache/phase0/out/web`, the score loaded with `loadScoreData` and exported with `exportCurrent`). `tests/fixtures/text-fonts/fallback-fonts.mscx`, 16 framed staff texts; the frame's width is the engine's measure of the text; in SVG units (1/1200 inch), the light version minus the prototype:
+
+| text (font) | pieces | before | L2d |
+|---|---|---|---|
+| 中文 (Edwin) | `.notdef` | −0.07 | −0.07 |
+| Ab中文Cd (Edwin) | Edwin, `.notdef`, Edwin | +10.43 | +1.43 |
+| Ελλάδα, Привет (Edwin) | Edwin | +1.01, +1 | +1.01, +1 |
+| 𝅘𝅥 = 90 (Edwin) | Bravura, Edwin | +104 | −2 |
+| Tempo 𝅘𝅥 = 90 (Edwin) | Edwin, Bravura, Edwin | +104 | −2 |
+| नमस्ते (Edwin) | FreeSans (OpenType) | −238 | 0 |
+| שלום (Edwin) | DejaVu Sans | −225 | 0 |
+| U+E178 (Edwin) | Bravura | +41 | 0 |
+| 한국어 (Edwin) | `.notdef` | −0.07 | −0.07 |
+| **Ωmega 中** (Edwin Bold) | Edwin, `.notdef` | −0.43 | −0.43 |
+| *Привет* (Edwin Italic) | Edwin | 0 | 0 |
+| 中文 Ωmega (FreeSerif) | `.notdef`, FreeSerif | −5.86 | −1.86 |
+| → ★ ✓ (Edwin) | Edwin, DejaVu Sans | −179 | −1 |
+| سلام (Edwin) | DejaVu Sans | −211 | 0 |
+| ไทย (Edwin) | FreeSerif | −126 | −1 |
+
+The texts in Edwin alone were already 0 to 1 wider than the prototype's (the engine was fitted to the desktop app, L2i; new item L2u). Each glyph comes from the same font as the prototype's, side by side at 600 dpi. The piece after a fallback (" = 90" after the note) is within 0.7 of the prototype's place. The PDF (poppler's words): 43 of the prototype's 54 words in place within 0.10 pt; the other 11 differ only in the text a reader copies (Hebrew, Arabic and Devanagari as one word here, letter by letter in Qt's; the `.notdef` here takes the last character that fell on glyph 0, and Qt writes none: item L6o). `parts/part-all-parts.mscx` page 1: the tempo's note from Bravura within 0.1 of the prototype's, "= 100" within 1 (before: no note, "= 100" 34 units to the right and 26 lower). `triumph` page 1: the coda sign before "Interlude" is Bravura's glyph, in the same box as the prototype's within 0.01 (before: FreeSerif's `.notdef`).
+
+**Against the engine before [run]** (`compare-engines.mjs` in Docker, against `split-before-l2d`): 2450 files, 2349 the same (2665 pages), 101 different. 92 have a text with a character its font has not got: the 𝅘𝅥 of "𝅘𝅥 = 100" in 76 of MuseScore's engraving tests and in `tests/fixtures/parts/part-all-parts.mscx` (Bravura), a SMuFL character in a plain text of `Fugue_1`, `Reunion` (twice), `freeserif-latin.mscx` and the two `compat114_data/chord_symbol` files (Bravura), the coda of `triumph` (twice), CJK in `Dawn` and in an Overture test (`.notdef`), the Musical Symbols block in `testSpecialCharacters.xml` (MScore Text has none: Bravura), U+FFFD of `edge-crlf-latin1.bww` (Bravura Text, the first font that has it), a halfwidth katakana in `dotted-gliss.gp3` and U+A7B5 in `freeserif-scripts.mscx` (`.notdef`), and the fixture above. 53 of them only gained the `runs` (the same draw commands without them); the other 39 moved where the text's new box counts. The other 9 are lyrics files with no such text, the same opened alone in a new engine (4 byte for byte, 5 with the same commands in another order: the lyrics lines' order, which depends on memory, L6h). `check-pages.mjs` on the fixture: the PNG export equals the canvas; the PDF and SVG exports embed DejaVu Sans, FreeSans and Bravura.
+
+| | before | L2d |
+|---|---|---|
+| engine `.wasm`, Brotli q11 | 1,974,374 B | 1,986,316 B (+11.9 KB) |
+| `triumph` downloaded | 3.02 MB | 3.35 MB (Bravura 317 KB, `fallback.txt` 4 KB) |
+| `triumph` after opening / after GC | 141 / 127–128 MB | 147–153 / 133–138 MB |
+| `triumph` engine heap | 20 MB | 24 MB |
+| `testHello.mxl` downloaded | 2.57 MB | 2.58 MB |
+| `fallback-fonts` downloaded / memory | — | 5.24 MB (DejaVu Sans 307 KB, Bravura 317 KB, whole FreeSerif 1.42 MB, whole FreeSans 663 KB) / 158 / 137 MB |

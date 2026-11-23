@@ -57,6 +57,9 @@ const MUSICXML_HANG = 'tests/fixtures/musedata-import/mozart-k581.md.musicxml';
 // Item L2f: a score of MuseScore 2 with its texts in FreeSerif, in Cyrillic, Greek, Hebrew and Devanagari and a Latin
 // letter the cut copy of FreeSerif does not cover (made from MuseScore's test compat206_data/frame_text2.mscx).
 const FREESERIF_SCRIPTS = 'tests/fixtures/text-fonts/freeserif-scripts.mscx';
+// Item L2d: framed staff texts with characters their font has not got (Chinese, Hebrew, Arabic, Thai, Devanagari,
+// Korean, the note of a tempo, a private-use symbol), made by hand, and exported with the web prototype.
+const FALLBACK_FONTS = 'tests/fixtures/text-fonts/fallback-fonts.mscx';
 // Item L4g: MuseScore's demo with an image (Pictures/, a white PNG of 938×218 placed twice over measure 21).
 const REUNION = 'tests/fixtures/canvas/reunion.mscz';
 // Item L4r: made by hand from note-input/base.mscz (an SVG in mm with a viewBox, one in px without, and an .svgz; a
@@ -151,10 +154,16 @@ test.describe('light version', () => {
     // while the engine waited.
     const waited = stats.resources.filter((r) => r.name.includes('/res/') && r.initiatorType === 'xmlhttprequest');
     expect(waited.map((r) => r.name)).toEqual([]);
-    // Item L2e: no tablature, so neither tablature font came, not even with the engine; nor the fallback music font,
-    // which no symbol of triumph needs; item L2p: nor the default chord list, since triumph has its own
-    const spared = /\/res\/(fonts\/((FreeSans|mscoreTab)\.ttf|bravura\/(Bravura\.otf|metadata\.json))|engraving\/styles\/chords_std\.xml)/;
+    // Item L2e: no tablature, so neither tablature font came, not even with the engine; nor the fallback music font's
+    // symbol table, which no symbol of triumph needs; item L2p: nor the default chord list, since triumph has its own
+    const spared = /\/res\/(fonts\/((FreeSans|mscoreTab)\.ttf|bravura\/metadata\.json|dejavu\/)|engraving\/styles\/chords_std\.xml)/;
     expect(stats.resources.filter((r) => spared.test(r.name)).map((r) => r.name)).toEqual([]);
+    // Item L2d: the coda sign before "Interlude" is a character FreeSerif has not got (U+E178), which the prototype draws
+    // with Bravura, the first font of Qt's list that has it: Bravura comes with triumph, guessed with the list of what
+    // each font has (fonts/fallback.txt).
+    for (const file of ['/res/fonts/bravura/Bravura.otf', '/res/fonts/fallback.txt']) {
+      expect(stats.resources.filter((r) => r.name.includes(file)).map((r) => r.initiatorType)).toEqual(['fetch']);
+    }
 
     // Zoom redraws with more pixels; it doesn't stretch the old picture.
     const first = page.locator('canvas.page[data-index="0"]');
@@ -461,6 +470,31 @@ test.describe('light version', () => {
     expect(await faces(other)).toBe(1);
     expect(await inkOf(other, 0)).toBe(ink);
     await context.close();
+  });
+
+  test('measures and draws a character its text font has not got with the fallback font of the prototype, downloaded for that score', async ({ page }) => {
+    // The .mscx opens alone, without asking for its folder (item L6e).
+    await page.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+      delete (HTMLInputElement.prototype as unknown as Record<string, unknown>).webkitdirectory;
+    });
+    await start(page);
+    await page.locator('#file').setInputFiles(FALLBACK_FONTS);
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    // Item L2d: as the prototype (Qt's font merging), Hebrew, Arabic, the star and the check from DejaVu Sans, the Thai
+    // from FreeSerif, the Devanagari from FreeSans, the tempo's note and a private-use symbol from Bravura; all guessed
+    // with the list of what each font has (fonts/fallback.txt) and downloaded before the score opened, none while the
+    // engine waited (a synchronous request).
+    const resources = (await engineStats(page)).resources;
+    for (const file of ['/res/fonts/fallback.txt', '/res/fonts/dejavu/DejaVuSans.ttf', '/res/fonts/FreeSerif.ttf', '/res/fonts/FreeSans.ttf', '/res/fonts/bravura/Bravura.otf']) {
+      expect(resources.filter((r) => r.name.includes(file)).map((r) => r.initiatorType)).toEqual(['fetch']);
+    }
+    expect(resources.filter((r) => r.name.includes('/res/') && r.initiatorType === 'xmlhttprequest').map((r) => r.name)).toEqual([]);
+    expect(resources.filter((r) => r.name.includes('DejaVuSansMono')).map((r) => r.name)).toEqual([]);
+    // Each piece is drawn with the file the engine measured it with, registered under the file's name.
+    const families = await page.evaluate(() => [...document.fonts].map((f) => f.family.replace(/"/g, '')));
+    expect(families).toEqual(expect.arrayContaining(['fonts/dejavu/DejaVuSans.ttf', 'fonts/bravura/Bravura.otf', 'fonts/FreeSans.ttf']));
+    expect(await inkOf(page, 0)).toBeGreaterThan(0.01);
   });
 
   test('downloads the tablature font with the score that needs it, and the symbol codes without the fallback music font', async ({ page }) => {
@@ -1232,10 +1266,12 @@ test.describe('light version', () => {
     expect(text.startsWith('%PDF-1.4')).toBe(true);
     expect(text).toContain('/Count 3');
     expect(text.match(/\/MediaBox\[0 0 612 792\]/g)).toHaveLength(3);
-    // Each font embedded, cut to its glyphs, with the text it stands for.
-    expect(text.match(/\/FontFile[23] /g)?.length).toBe(5);
-    expect(text.match(/\/ToUnicode /g)?.length).toBe(5);
+    // Each font embedded, cut to its glyphs, with the text it stands for: also Bravura, for the coda sign FreeSerif has
+    // not got (item L2d).
+    expect(text.match(/\/FontFile[23] /g)?.length).toBe(6);
+    expect(text.match(/\/ToUnicode /g)?.length).toBe(6);
     expect(text).toMatch(/\/BaseFont\/[A-Z]{6}\+MuseJazzText/);
+    expect(text).toMatch(/\/BaseFont\/[A-Z]{6}\+Bravura/);
     expect(text).toContain('/Title<FEFF0074007200690075006d00700068>');
     expect(requested.filter((path) => path.includes('/export/')).sort()).toEqual(['/export/leve_hb.mjs', '/export/leve_hb.wasm']);
     await expect(page.locator('#toast')).toHaveText('triumph.pdf foi para os downloads.');

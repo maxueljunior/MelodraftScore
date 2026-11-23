@@ -10,7 +10,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { browserScript, cacheDir, startEngine } from './engine.mjs';
 import { fontStylesOf } from '../../leve/src/draw.ts';
 import { HarfBuzz } from '../../leve/src/hb.ts';
@@ -31,7 +31,7 @@ mkdirSync(outDir, { recursive: true });
 
 const resDir = join(cacheDir, 'res');
 const leve = await startEngine({ quiet: true });
-const { default: createHb } = await import(join(cacheDir, 'hb/leve_hb.mjs'));
+const { default: createHb } = await import(pathToFileURL(join(cacheDir, 'hb/leve_hb.mjs')).href);
 const hb = await HarfBuzz.load(createHb);
 
 const { chromium } = await import('playwright');

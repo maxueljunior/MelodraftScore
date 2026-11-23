@@ -30,6 +30,8 @@ import {
   synthesized,
   syntheticBoldStroke,
   SYNTHETIC_SLANT,
+  NOTDEF,
+  textPieces,
   type DrawBrush,
   type DrawData,
   type DrawFont,
@@ -37,6 +39,7 @@ import {
   type DrawPage,
   type DrawPen,
   type DrawState,
+  type DrawText,
   type Matrix,
 } from './draw.ts';
 import type { ExportFace } from './pdf.ts';
@@ -173,7 +176,18 @@ export function svgElements(page: DrawPage, options: SvgOptions): string {
       const [x0, y0] = item.point ?? item.rect ?? [0, 0];
       const x = x0 * UNIT + dx;
       const y = y0 * UNIT + dy;
-      out.push(options.text === 'text' ? textElement(state, item.text, x, y, transform) : glyphPath(state, item.text, x, y, transform, cls, options));
+      if (options.text === 'text') {
+        out.push(textElement(state, item, x, y, transform));
+        continue;
+      }
+      // Item L2d: the pieces of a text from other fonts, a path each (the desktop's SvgPaintEngine gets one text item
+      // per font), one after the other
+      let pen = x;
+      for (const piece of textPieces(item, state.font)) {
+        const glyphs = glyphPath({ ...state, font: piece.font }, piece.text, pen, y, transform, cls, options);
+        out.push(glyphs.path);
+        pen += glyphs.advance;
+      }
     }
     // An image (item L4g), as SvgPaintEngine::writeImage writes it: the file's own bytes (the desktop keeps a PNG's
     // or a JPEG's when smaller than its PNG copy, and writes any other as a PNG; here every file stays its own).
@@ -312,18 +326,25 @@ function svgPathData(elements: SvgPathElement[], dx: number, dy: number): string
   return parts.join(' ');
 }
 
-function textElement(state: DrawState, text: string, x: number, y: number, transform: string): string {
+function textElement(state: DrawState, item: DrawText, x: number, y: number, transform: string): string {
   const font = state.font;
-  const family = font.family.replace(/'/g, '');
+  const family = (f: DrawFont) => `'${escapeXml(f.family.replace(/'/g, ''))}'`;
+  // Item L2d: the pieces of a text from other fonts, each in its font, which the browser puts one after the other
+  const content = item.runs
+    ? textPieces(item, font)
+        .map((p) => `<tspan font-family="${family(p.font)}">${escapeXml(p.notdef ? NOTDEF.repeat([...p.text].length) : p.text.replace(HIDDEN_BY_QT, ''))}</tspan>`)
+        .join('')
+    : escapeXml(item.text.replace(HIDDEN_BY_QT, ''));
   return (
-    `<text${transform} x="${n(x)}" y="${n(y)}" font-family="'${escapeXml(family)}'" font-size="${n(fontSizeOf(font))}"` +
-    ` font-weight="${cssWeight(font)}"${font.italic ? ' font-style="italic"' : ''}${fillOf(state.pen.color)}>${escapeXml(text.replace(HIDDEN_BY_QT, ''))}</text>`
+    `<text${transform} x="${n(x)}" y="${n(y)}" font-family="${family(font)}" font-size="${n(fontSizeOf(font))}"` +
+    ` font-weight="${cssWeight(font)}"${font.italic ? ' font-style="italic"' : ''}${fillOf(state.pen.color)}>${content}</text>`
   );
 }
 
-function glyphPath(state: DrawState, text: string, x: number, y: number, transform: string, cls: string, options: SvgOptions): string {
+/** A text's glyphs as one path, and its advance, where the next piece of the text starts (item L2d). */
+function glyphPath(state: DrawState, text: string, x: number, y: number, transform: string, cls: string, options: SvgOptions): { path: string; advance: number } {
   const face = options.faceOf?.(state.font);
-  if (!face) return '';
+  if (!face) return { path: '', advance: 0 };
   // Sized and placed as Qt does (item L6q): the glyphs' places are in whole pixels, their outlines in font units.
   const glyphs = shownGlyphs(text, face.font.shape(text));
   const upem = face.font.info.upem;
@@ -352,11 +373,11 @@ function glyphPath(state: DrawState, text: string, x: number, y: number, transfo
       i += 1 + 2 * points;
     }
   });
-  if (!parts.length) return '';
+  if (!parts.length) return { path: '', advance: place.advance };
   const bold = style.bold
     ? ` stroke="${state.pen.color.slice(0, 7).toLowerCase()}" stroke-width="${n(syntheticBoldStroke(size))}" stroke-linejoin="miter"`
     : '';
-  return `<path${cls}${fillOf(state.pen.color)}${bold}${transform} d="${parts.join(' ')}"/>`;
+  return { path: `<path${cls}${fillOf(state.pen.color)}${bold}${transform} d="${parts.join(' ')}"/>`, advance: place.advance };
 }
 
 /** A whole SVG file of one page, as the desktop's export writes it. */

@@ -94,18 +94,50 @@ public:
     //! Item L2f: measures with the cut copy and with the whole font, and counts what differs (as JSON).
     static std::string checkCut(const std::string& cutPath, const std::string& wholePath);
 
+    //! Item L2d: a piece of a text that the web prototype draws with Qt's font merging (a character the text's font has not
+    //! got comes from another font): `length` UTF-16 units from `start`, drawn with the font file `file` ("fonts/dejavu/
+    //! DejaVuSans.ttf"), or with the text's own font when empty; `notdef`: no font has its characters, which are drawn as
+    //! that font's .notdef glyph.
+    struct TextRun {
+        size_t start = 0;
+        size_t length = 0;
+        std::string file;
+        bool notdef = false;
+    };
+
+    //! Item L2d: the pieces of a text drawn with font `f`, when its font has not got a character of it (Qt's font merging),
+    //! or none when the text is drawn with its font alone.
+    std::vector<TextRun> textRuns(const muse::draw::Font& f, const muse::String& text) const;
+
+    //! Item L2d: the font files a text in the font at `path` falls back to, by the character maps in fonts/fallback.txt,
+    //! without opening a font: for leve_wanted_files. Empty for a text its font has whole.
+    std::set<std::string> fallbackFiles(const std::string& path, bool bold, bool italic, const muse::String& text) const;
+
+    //! Item L2d: a fallback font file ("fonts/dejavu/DejaVuSans.ttf"): whether the file is bold and italic, as Qt reads it.
+    //! False when it is not one of the fonts the prototype falls back to.
+    bool fallbackFileStyle(const std::string& path, bool& bold, bool& italic) const;
+
     struct File;
     struct Face;
+    struct Fallbacks;
+    struct Merged;
 
 private:
     muse::GlobalInject<muse::draw::IFontsDatabase> fontsDatabase;
 
     File* openFile(const std::string& path) const;
     Face* face(const muse::draw::Font& f, int sizeFactor = 1) const;
+    Face* faceAt(const std::string& path, bool fileItalic, const muse::draw::Font& f, int sizeFactor) const;
     Face* faceFor(const muse::draw::Font& f, const std::u32string& text, int sizeFactor = 1) const;
     Face* faceFor(const muse::draw::Font& f, char32_t ucs4, int sizeFactor = 1) const;
     void openWhole(const std::string& path, File* file) const;
     bool copyLacks(const std::string& path, const std::u32string& text) const;
+
+    const Fallbacks* fallbacks() const;
+    std::set<std::string> fallbackFilesOf(const std::string& path, bool bold, bool italic, const std::u32string& text) const;
+    Face* charFace(const muse::draw::Font& f, char32_t ucs4, int sizeFactor) const;
+    bool merge(const muse::draw::Font& f, const std::u32string& text, int sizeFactor, Merged& out) const;
+    void readsWholeFor(Face* fc, const std::u32string& text, size_t from, size_t to) const;
 
     mutable std::map<std::string, Resolved> m_resolved;
     mutable std::map<std::string, std::unique_ptr<File> > m_files;
@@ -116,5 +148,8 @@ private:
     //! Item L2t: what each cut copy covers, by the copy's path, read from coverage.txt next to the copies.
     mutable std::map<std::string, std::vector<std::pair<char32_t, char32_t> > > m_coverage;
     mutable std::set<std::string> m_coverageRead;
+    //! Item L2d: the fonts the prototype falls back to (fonts/fallback.txt), read the first time a text needs one.
+    mutable std::unique_ptr<Fallbacks> m_fallbacks;
+    mutable bool m_fallbacksRead = false;
 };
 }

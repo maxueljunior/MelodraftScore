@@ -64,9 +64,38 @@ export interface DrawData {
   state: number;
   paths?: { mode: number; pen: DrawPen; brush: DrawBrush; path: { fillRule: number; elements: PathElement[] } }[];
   polygons?: { mode: number; polygon: [number, number][] }[];
-  texts?: { text: string; point?: [number, number]; rect?: [number, number, number, number] }[];
+  texts?: DrawText[];
   pixmaps?: DrawPixmap[];
 }
+/** A piece of a text drawn with another font (item L2d): UTF-16 units of the text from `start`, drawn with the font file
+ *  `file` ("fonts/dejavu/DejaVuSans.ttf"), or with the text's own font when "", and, with a fourth 1, as that font's
+ *  .notdef glyph (no font has its characters). The web prototype draws a character the text's font has not got with
+ *  the first font of Qt's list that has it (QFontEngineMulti): the engine measures it so and says which. */
+export type TextRun = [start: number, length: number, file: string, notdef?: number];
+export interface DrawText {
+  text: string;
+  point?: [number, number];
+  rect?: [number, number, number, number];
+  /** Only when a character comes from another font, or is drawn as the .notdef glyph (item L2d). */
+  runs?: TextRun[];
+}
+
+/** A text's pieces, each with its font (a font file as the family, item L2d) and its text: the whole text with its own
+ *  font when the engine gave no pieces. HarfBuzz shapes a .notdef piece's characters as the .notdef glyph by itself; the
+ *  canvas draws NOTDEF in their place. */
+export function textPieces(item: DrawText, font: DrawFont): { font: DrawFont; text: string; notdef: boolean }[] {
+  if (!item.runs?.length) return [{ font, text: item.text, notdef: false }];
+  return item.runs.map(([start, length, file, notdef]) => ({
+    font: file ? { ...font, family: file } : font,
+    text: item.text.slice(start, start + length),
+    notdef: Boolean(notdef),
+  }));
+}
+
+/** A character no font has (plane 16's last private one): the browser draws it as the font's .notdef glyph, and looks
+ *  for it in no font of the system (it does not for a private character, item L2b), as Qt draws a character no font
+ *  of its list has (item L2d). */
+export const NOTDEF = '\u{10FFFD}';
 /** An image (item L4g): `pmSize` pixels from `point`, in the state's transform; `data` is the image file's own bytes
  *  in base64 (PNG, JPEG, GIF, BMP or WebP, or an SVG's text, item L4r), none for a file the engine could not read. ("rect" and "offset" are a
  *  tiled pixmap's, which the engraving never draws.) */
@@ -179,7 +208,7 @@ export function qtGlyphPlaces(
   upem: number,
   glyphs: { advance: number; dx: number; dy: number }[],
   raw: number[],
-): { size: number; x: number[]; y: number[] } {
+): { size: number; x: number[]; y: number[]; advance: number } {
   const size = qtPixelSize(font);
   const s = size / upem;
   const whole = !font.hinting || font.hinting === 3;
@@ -194,7 +223,8 @@ export function qtGlyphPlaces(
     const kerning = fixed((g.advance - raw[i]) * s);
     pen += whole ? Math.round(Math.round(raw[i] * s) + kerning) : fixed(raw[i] * s) + kerning;
   });
-  return { size, x, y };
+  // where the next piece of the text starts (item L2d)
+  return { size, x, y, advance: pen };
 }
 
 function fontOf(font: DrawFont): string {
@@ -418,11 +448,23 @@ function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState
   }
 
   for (const item of data.texts ?? []) {
-    ctx.font = fontOf(state.font);
     ctx.fillStyle = state.pen.color;
     ctx.textBaseline = 'alphabetic';
     const [x, y] = item.point ?? item.rect ?? [0, 0];
-    ctx.fillText(item.text.replace(HIDDEN_BY_QT, ''), x * UNIT, y * UNIT);
+    if (!item.runs) {
+      ctx.font = fontOf(state.font);
+      ctx.fillText(item.text.replace(HIDDEN_BY_QT, ''), x * UNIT, y * UNIT);
+      continue;
+    }
+    // Item L2d: each piece with its font, one after the other, as Qt draws a text whose pieces come from several fonts
+    // (QPainter's drawTextItem for QFontEngineMulti)
+    let pen = x * UNIT;
+    for (const piece of textPieces(item, state.font)) {
+      const shown = piece.notdef ? NOTDEF.repeat([...piece.text].length) : piece.text.replace(HIDDEN_BY_QT, '');
+      ctx.font = fontOf(piece.font);
+      ctx.fillText(shown, pen, y * UNIT);
+      pen += ctx.measureText(shown).width;
+    }
   }
 
   // An image: its pixels stretched over pmSize, as Qt's drawPixmap draws it (TDraw::draw(Image) gives the scale).
@@ -470,13 +512,25 @@ export interface FontStyle {
   type: number;
 }
 
-/** Family and style of every font a page uses, for loading them before drawing. */
+/** Family and style of every font a page uses, for loading them before drawing: also, as a family, the font file a
+ *  piece of a text is drawn with (item L2d). */
 export function fontStylesOf(page: DrawPage): FontStyle[] {
   const styles = new Map<string, FontStyle>();
-  for (const { font } of Object.values(page.states)) {
+  const add = (font: DrawFont) => {
     const style = { family: font.family, bold: font.weight >= BOLD, italic: Boolean(font.italic), type: font.type ?? 0 };
     styles.set(JSON.stringify(style), style);
-  }
+  };
+  for (const { font } of Object.values(page.states)) add(font);
+  const walk = (item: DrawItem) => {
+    for (const d of item.datas ?? []) {
+      const state = page.states[d.state];
+      for (const text of d.texts ?? []) {
+        if (state && text.runs) for (const [, , file] of text.runs) if (file) add({ ...state.font, family: file });
+      }
+    }
+    for (const child of item.children ?? []) walk(child);
+  };
+  walk(page.item);
   return [...styles.values()];
 }
 

@@ -22,6 +22,7 @@
 #include "global/io/buffer.h"
 #include "global/io/file.h"
 #include "global/io/path.h"
+#include "global/serialization/json.h"
 #include "global/stringutils.h"
 
 #include "draw/bufferedpaintprovider.h"
@@ -1198,6 +1199,12 @@ char* leve_wanted_files(const char* path)
         if (!family.isEmpty()) {
             const std::string path = s_fontProvider->resolve(family, bold, italic, type).path.toStdString();
             addPath(s_fontProvider->fileFor(path, text.toStdU32String()));
+            //! Item L2d: the fonts the text falls back to for the characters its font has not got
+            if (type != Font::Type::MusicSymbol && type != Font::Type::MusicSymbolText) {
+                for (const std::string& file : s_fontProvider->fallbackFiles(path, bold, italic, text)) {
+                    addPath(file);
+                }
+            }
         }
     };
     //! Item L2m: a <sym> in a text no longer asks for the fallback music font (Bravura), whose codes come from a table
@@ -1768,6 +1775,92 @@ static void textsDrawn(const DrawData& data, const DrawData::Item& item)
     }
 }
 
+//! Item L2d: the pieces of each text a page draws with another font than its own, or as the .notdef glyph (Qt's font
+//! merging, LeveFontProvider::textRuns), in the order DrawDataJson writes the texts: each item's datas but the empty ones,
+//! each data's texts, then its children.
+static void textRunsOf(const DrawData& data, const DrawData::Item& item, std::vector<std::vector<leve::LeveFontProvider::TextRun> >& out)
+{
+    for (const DrawData::Data& d : item.datas) {
+        if (d.empty()) {
+            continue;
+        }
+        auto state = data.states.find(d.state);
+        for (const DrawText& t : d.texts) {
+            out.push_back(state == data.states.end() ? std::vector<leve::LeveFontProvider::TextRun>()
+                          : s_fontProvider->textRuns(state->second.font, t.text));
+        }
+    }
+    for (const DrawData::Item& child : item.chilren) {
+        textRunsOf(data, child, out);
+    }
+}
+
+//! Puts each text's pieces (textRunsOf) in its object as "runs": [[start, length, file], ...], UTF-16 units of the text
+//! drawn with the font file (its own font when ""), and a fourth 1 for a piece drawn as the .notdef glyph.
+static JsonObject withTextRuns(JsonObject item, const DrawData::Item& drawn,
+                               const std::vector<std::vector<leve::LeveFontProvider::TextRun> >& runs, size_t& at)
+{
+    JsonArray datas = item.value("datas").toArray();
+    size_t index = 0;
+    for (const DrawData::Data& d : drawn.datas) {
+        if (d.empty()) {
+            continue;
+        }
+        if (!d.texts.empty()) {
+            JsonObject data = datas.at(index).toObject();
+            JsonArray texts = data.value("texts").toArray();
+            bool changed = false;
+            for (size_t t = 0; t < d.texts.size(); ++t, ++at) {
+                if (runs[at].empty()) {
+                    continue;
+                }
+                JsonArray list;
+                for (const leve::LeveFontProvider::TextRun& run : runs[at]) {
+                    JsonArray piece;
+                    piece.append(JsonValue(static_cast<int>(run.start)));
+                    piece.append(JsonValue(static_cast<int>(run.length)));
+                    piece.append(JsonValue(run.file));
+                    if (run.notdef) {
+                        piece.append(JsonValue(1));
+                    }
+                    list.append(piece);
+                }
+                JsonObject text = texts.at(t).toObject();
+                text.set("runs", list);
+                texts.set(t, text);
+                changed = true;
+            }
+            if (changed) {
+                data.set("texts", texts);
+                datas.set(index, data);
+            }
+        }
+        ++index;
+    }
+    item.set("datas", datas);
+    JsonArray children = item.value("children").toArray();
+    for (size_t c = 0; c < drawn.chilren.size(); ++c) {
+        children.set(c, withTextRuns(children.at(c).toObject(), drawn.chilren[c], runs, at));
+    }
+    item.set("children", children);
+    return item;
+}
+
+//! Item L2d: a page's JSON with the pieces of its texts that another font draws (textRunsOf); the same JSON, untouched,
+//! when there are none.
+static ByteArray withTextRuns(const ByteArray& json, const DrawData& data)
+{
+    std::vector<std::vector<leve::LeveFontProvider::TextRun> > runs;
+    textRunsOf(data, data.item, runs);
+    if (std::all_of(runs.begin(), runs.end(), [](const auto& r) { return r.empty(); })) {
+        return json;
+    }
+    JsonObject root = JsonDocument::fromJson(json).rootObject();
+    size_t at = 0;
+    root.set("item", withTextRuns(root.value("item").toObject(), data.item, runs, at));
+    return JsonDocument(root).toJson(JsonDocument::Format::Compact);
+}
+
 //! One page's draw commands as JSON (UTF-8). The caller frees the result with leve_free.
 char* leve_page_json(int page)
 {
@@ -1796,7 +1889,7 @@ char* leve_page_json(int page)
     }
 
     textsDrawn(*provider->drawData(), provider->drawData()->item);
-    ByteArray json = DrawDataJson::toJson(provider->drawData(), false);
+    ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
     char* out = static_cast<char*>(std::malloc(json.size() + 1));
     std::memcpy(out, json.constData(), json.size());
     out[json.size()] = 0;
@@ -1929,7 +2022,7 @@ char* leve_page_svg_json(int page)
     MScore::svgPrinting = wasSvgPrinting;
 
     textsDrawn(*provider->drawData(), provider->drawData()->item);
-    ByteArray json = DrawDataJson::toJson(provider->drawData(), false);
+    ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
     char* out = static_cast<char*>(std::malloc(json.size() + 1));
     std::memcpy(out, json.constData(), json.size());
     out[json.size()] = 0;
@@ -2640,8 +2733,17 @@ char* leve_font_file(const char* family, int bold, int italic, int type)
         return nullptr;
     }
 
-    leve::LeveFontProvider::Resolved r = s_fontProvider->resolve(String::fromUtf8(family), bold != 0, italic != 0,
-                                                                      static_cast<Font::Type>(type));
+    leve::LeveFontProvider::Resolved r;
+    bool fileBold = false;
+    bool fileItalic = false;
+    if (std::string(family).rfind("fonts/", 0) == 0 && s_fontProvider->fallbackFileStyle(family, fileBold, fileItalic)) {
+        //! Item L2d: a piece of a text drawn with a font it falls back to ("runs" of leve_page_json) names its file
+        r.path = io::path_t(std::string(":/") + family);
+        r.bold = fileBold;
+        r.italic = fileItalic;
+    } else {
+        r = s_fontProvider->resolve(String::fromUtf8(family), bold != 0, italic != 0, static_cast<Font::Type>(type));
+    }
     std::string file = s_fontProvider->fileToOpen(r.path.toStdString());
     if (file.rfind(":/", 0) == 0) {
         file = file.substr(2);

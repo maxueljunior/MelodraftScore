@@ -551,7 +551,10 @@ function close(): void {
  *  this table instead of the font, as it reads them, so before leve_wanted_files could tell. And the symbols each
  *  music font has not got (item L2o), which leve_wanted_files reads to guess that the layout will open Bravura. And what
  *  each text font's copy cut to the Latin, Greek and Cyrillic scripts covers (item L2t, 0.9 KB with Brotli), which
- *  leve_wanted_files reads to ask for the whole font, without the copy, for a text the copy does not cover. */
+ *  leve_wanted_files reads to ask for the whole font, without the copy, for a text the copy does not cover. And what
+ *  each font of the prototype has (item L2d, fonts/fallback.txt, 4 KB with Brotli), which leve_wanted_files reads for a
+ *  text with a character beyond Latin Extended-B to ask for the fonts it falls back to (many scores have one: a dash,
+ *  a quote, a flat). */
 const OPEN_FILES = [
   'engraving/instruments/instruments.xml',
   'engraving/instruments/orders.xml',
@@ -559,6 +562,7 @@ const OPEN_FILES = [
   'fonts/bravura/symcodes.txt',
   'fonts/fallbacksyms.txt',
   'fonts/cut/coverage.txt',
+  'fonts/fallback.txt',
 ];
 
 /** Item L2p: what reading a score opens before leve_wanted_files can tell, since its own first reading opens it. The

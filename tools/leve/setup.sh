@@ -118,8 +118,31 @@ if [ ! -f "$L/deps/selawik/selawkl.ttf" ]; then
   echo "77b7c2506d4efb22e09c8ccf10159f4956eab3ef7c007fef95de136bcf45300c  $L/deps/selawik/LICENSE.txt" | sha256sum -c
 fi
 
+# 4d. The fonts the web prototype falls back to for a character a text's font has not got (item L2d), besides MuseScore's
+# own: DejaVu Sans and DejaVu Sans Mono, which Qt for WebAssembly brings (qtbase's src/3rdparty/wasm, under the
+# Bitstream Vera licence with DejaVu's changes in the public domain), from Qt's repository at v6.10.2 with their licence,
+# checked by their hashes; and the interface's icon font and the video title's font, which the prototype registers too,
+# from MuseScore's source. tools/leve/fallback-fonts.mjs lists them all.
+if [ ! -f "$L/deps/dejavu/DEJAVU-LICENSE" ]; then
+  mkdir -p "$L/deps/dejavu"
+  for file in DejaVuSans.ttf:7da195a74c55bef988d0d48f9508bd5d849425c1770dba5d7bfc6ce9ed848954 \
+              DejaVuSansMono.ttf:d8da0c65590df179c68d04aa9b5e457a9c53e3de0a9d850840f4cb8e38354afe \
+              DEJAVU-LICENSE:7a083b136e64d064794c3419751e5c7dd10d2f64c108fe5ba161eae5e5958a93; do
+    curl -fsSLo "$L/deps/dejavu/${file%%:*}" "https://raw.githubusercontent.com/qt/qtbase/v6.10.2/src/3rdparty/wasm/${file%%:*}"
+    echo "${file##*:}  $L/deps/dejavu/${file%%:*}" | sha256sum -c
+  done
+fi
+if [ ! -f "$L/deps/musesans/MuseSans-Medium.ttf" ]; then
+  mkdir -p "$L/deps/musescoreicon" "$L/deps/musesans"
+  cp "$L/ms/src/framework/ui/data/MusescoreIcon.ttf" "$L/deps/musescoreicon/"
+  cp "$L/ms/src/importexport/videoexport/internal/resources/MuseSans-Medium.ttf" "$L/deps/musesans/"
+fi
+
 # 5. The engine's data folder: fonts, styles, instruments, the codec tables of the Overture import (items L4b4, L4m).
-{ [ -f "$L/res/fonts/liberation/LiberationMono-BoldItalic.ttf" ] && [ -f "$L/res/fonts/crosextra/Caladea-BoldItalic.ttf" ] && [ -f "$L/res/fonts/selawik/selawkl.ttf" ] && [ -f "$L/res/fonts/liberation-narrow/GPL-2.txt" ] && [ -d "$L/res/mpe" ] && cmp -s "$ROOT/tools/leve/engine/codecs/big5.bin" "$L/res/codecs/big5.bin" && cmp -s "$ROOT/tools/leve/engine/codecs/simple.bin" "$L/res/codecs/simple.bin"; } || node "$ROOT/tools/leve/make-res.mjs" "$L/ms" "$L/res" "$L/deps/liberation" "$L/deps/crosextra" "$L/deps/selawik" "$L/deps/liberation-narrow"
+{ [ -f "$L/res/fonts/liberation/LiberationMono-BoldItalic.ttf" ] && [ -f "$L/res/fonts/crosextra/Caladea-BoldItalic.ttf" ] && [ -f "$L/res/fonts/selawik/selawkl.ttf" ] && [ -f "$L/res/fonts/liberation-narrow/GPL-2.txt" ] && [ -f "$L/res/fonts/dejavu/DEJAVU-LICENSE" ] && [ -f "$L/res/fonts/musesans/MuseSans-Medium.ttf" ] && [ -d "$L/res/mpe" ] && cmp -s "$ROOT/tools/leve/engine/codecs/big5.bin" "$L/res/codecs/big5.bin" && cmp -s "$ROOT/tools/leve/engine/codecs/simple.bin" "$L/res/codecs/simple.bin"; } || node "$ROOT/tools/leve/make-res.mjs" "$L/ms" "$L/res" "$L/deps/liberation" "$L/deps/crosextra" "$L/deps/selawik" "$L/deps/liberation-narrow" "$L/deps/dejavu" "$L/deps/musescoreicon" "$L/deps/musesans"
+# 5b. What the prototype's fonts have (item L2d): fonts/fallback.txt, which the engine reads for a character a text's
+# font has not got. A second.
+node "$ROOT/tools/leve/fallback-fonts.mjs" "$L/res"
 
 [ "${1:-}" = "nobuild" ] && exit 0
 
