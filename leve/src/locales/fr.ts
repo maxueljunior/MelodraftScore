@@ -107,7 +107,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   mxFailed: 'Le mélangeur n’a pas changé : %1',
   layoutNoScore: 'Ouvrez une partition pour voir ses instruments.',
   layoutNotInPart: '%1 n’est pas dans cette partie. Ajouter un instrument à une partie n’est pas encore disponible.',
-  layoutHint: 'L’œil affiche ou masque un instrument sur les pages de la partition ou de la partie affichée, et Annuler le fait revenir. Un instrument masqué est aussi rendu muet, sauf si Préférences > Audio et MIDI en décide autrement.',
+  layoutHint: 'L’œil affiche ou masque un instrument, ou l’une de ses portées (la flèche les affiche), sur les pages de la partition ou de la partie affichée, et Annuler le fait revenir. Un instrument masqué est aussi rendu muet, sauf si Préférences > Audio et MIDI en décide autrement.',
   playNoVisible: 'Tous les instruments sont masqués. Affichez-en un dans le panneau Disposition pour lire.',
   mxNoSounds: 'Impossible de lister les sons : cette copie de l’application n’a pas de son.',
   mxFxOn: '%1 : activé',

@@ -3043,6 +3043,58 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L5l2: the staves in the Layout panel. An instrument opens to its staves, each with its eye, and "Add staff";
+  // the score saved after both is the desktop's (tests/fixtures/layout/real-staff-hide.mscz, without the eids).
+  test('the Layout panel: an instrument opens to its staves; Add staff and a staff hidden are saved as the desktop saves them', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    await page.locator('#rail').getByRole('button', { name: 'Layout' }).click();
+    const panel = page.getByRole('complementary', { name: 'Layout' });
+    const flute = panel.getByRole('button', { name: 'Flute', exact: true });
+    await expect(flute).toHaveAttribute('aria-expanded', 'false');
+    await expect(flute).toHaveAttribute('title', 'Expandir');
+    await flute.click();
+    await expect(flute).toHaveAttribute('aria-expanded', 'true');
+    // The staff, by its clef's name in Portuguese (Staff::staffName), with its eye; the settings are off, and say why
+    const staves = panel.getByRole('button', { name: 'Clave de Sol, Visível' });
+    await expect(staves).toHaveCount(1);
+    await expect(staves).toHaveAttribute('title', 'Ocultar pauta');
+    await expect(panel.getByRole('button', { name: 'Configurações' }).first()).toHaveAttribute('aria-disabled', 'true');
+
+    // Add staff: a second treble staff, the score not saved; then its eye hides it
+    await panel.getByRole('button', { name: 'Adicionar pauta' }).click();
+    await expect(staves).toHaveCount(2);
+    await expect(page.getByRole('tab', { name: /mixer/ })).toHaveAccessibleName(/Não salvo/);
+    await staves.nth(1).click();
+    const hidden = panel.getByRole('button', { name: 'Clave de Sol, Ocultar' });
+    await expect(hidden).toHaveAttribute('title', 'Exibir pauta');
+    await expect(panel.getByRole('button', { name: 'Flute, Visível' })).toBeVisible();
+
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const clean = (files: Record<string, Uint8Array>, name: string) => strFromU8(files[name]).replace(/<eid>[^<]*<\/eid>/g, '');
+    const real = unzipSync(readFileSync('tests/fixtures/layout/real-staff-hide.mscz'));
+    expect(clean(unzipSync(readFileSync(await download.path())), 'mixer.mscx')).toBe(clean(real, 'real-add-copy.mscx'));
+
+    // Undo, twice: the staff shown, then gone
+    await page.keyboard.press('Control+Z');
+    await page.keyboard.press('Control+Z');
+    await expect(staves).toHaveCount(1);
+    // The Flute hidden, then its staff's eye: the Flute shown again (StaffTreeItem shows its instrument)
+    await panel.getByRole('button', { name: 'Flute, Visível' }).click();
+    await expect(panel.getByRole('button', { name: 'Clave de Sol, Ocultar' })).toBeVisible();
+    await panel.getByRole('button', { name: 'Clave de Sol, Ocultar' }).click();
+    await expect(panel.getByRole('button', { name: 'Flute, Visível' })).toBeVisible();
+    await expect(staves).toHaveCount(1);
+    await context.close();
+  });
+
   // Item L5v: once nothing played for a while, the audio engine goes (its WebAssembly memory comes back only so), and
   // the next Play links a new one, which goes on from where it paused, with the mixer, the speed and the loop.
   test('the audio engine goes once nothing plays for a while; the next Play goes on from the pause with the mixer, speed and loop', async ({ browser }) => {

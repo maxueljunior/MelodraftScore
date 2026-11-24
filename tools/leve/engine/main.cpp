@@ -70,6 +70,8 @@
 #include "engraving/dom/textbase.h"
 #include "engraving/dom/textlinebase.h"
 #include "engraving/dom/utils.h"
+#include "engraving/dom/factory.h"
+#include "engraving/editing/addremoveelement.h"
 #include "engraving/editing/editexcerpt.h"
 #include "engraving/editing/editpart.h"
 #include "engraving/editing/editstaff.h"
@@ -87,6 +89,7 @@
 #include "engraving/rendering/iscorerenderer.h"
 #include "engraving/style/defaultstyle.h"
 #include "engraving/dom/stafftype.h"
+#include "engraving/types/typesconv.h"
 
 #include "project/inotationreader.h"
 #include "importexport/musicxml/internal/export/exportmusicxml.h"
@@ -2559,6 +2562,10 @@ int leve_undo(int undo)
 //! in the score), in the score's order, or in a part in the part's order with the instruments it has not at the end
 //! (sortParts); "name" is the instrument's (nameAsPlainText, its blanks collapsed); "visible" whether the part has it
 //! shown (Part::show); "exists" whether the notation has it (in a part, an instrument it has not is shown hidden).
+//! "staves" (item L5l2, LayoutPanelTreeModel::buildMasterPartItem and StaffTreeItem::init): the instrument's staves in
+//! the score, each {"staff": its index in the score, "name": the English of Staff::staffName (the user name of its
+//! clef's transposing clef, translated by the page), "linked": whether it is linked to another staff of the score (the
+//! panel says "[LINK] <name>"), "visible": whether the notation shown has it shown (Staff::show)}.
 //! The caller frees the result with leve_free.
 char* leve_layout()
 {
@@ -2578,14 +2585,56 @@ char* leve_layout()
         for (const Part* masterPart : masterParts) {
             const Part* part = shown->partById(masterPart->id());
             const Part* named = part ? part : masterPart;
+            std::string staves;
+            for (const Staff* masterStaff : masterPart->staves()) {
+                const Staff* staff = shown->staffById(masterStaff->id());
+                const Staff* nameFrom = staff ? staff : masterStaff;
+                staves += std::string(staves.empty() ? "" : ", ") + "{\"staff\": " + std::to_string(masterStaff->idx())
+                          + ", \"name\": " + jsonText(TConv::userName(nameFrom->clefType(Fraction(0, 1)).transposingClef).str)
+                          + ", \"linked\": " + (masterStaff->isLinked() ? "true" : "false")
+                          + ", \"visible\": " + (staff && staff->show() ? "true" : "false") + "}";
+            }
             json += std::string(first ? "" : ", ") + "{\"part\": " + std::to_string(muse::indexOf(s_score->parts(), masterPart))
                     + ", \"name\": " + jsonText(named->instrument()->nameAsPlainText().simplified())
                     + ", \"visible\": " + (part && part->show() ? "true" : "false")
-                    + ", \"exists\": " + (part ? "true" : "false") + "}";
+                    + ", \"exists\": " + (part ? "true" : "false")
+                    + ", \"staves\": [" + staves + "]}";
             first = false;
         }
     }
     return copyText(json + "]}");
+}
+
+//! NotationParts::setStaffVisible in `score`: the staff shown or hidden (doSetStaffConfig with the staff's config, its
+//! visibility changed), in a change of its own, "Show staff" or "Hide staff". Returns whether it changed.
+static bool setStaffShown(Score* score, Staff* staff, bool show)
+{
+    const StaffType* staffType = staff->staffType(Fraction(0, 1));
+    if (!staffType || staff->visible() == show) {
+        return false;
+    }
+    const StaffType type = *staffType;
+    score->startCmd(show ? TranslatableString("undoableAction", "Show staff") : TranslatableString("undoableAction", "Hide staff"));
+    score->undo(new ChangeStaff(staff, show, staff->defaultClefType(), staff->userDist(), staff->cutaway(), staff->hideSystemBarLine(),
+                                staff->mergeMatchingRests(), staff->reflectTranspositionInLinkedTab()));
+    score->undo(new ChangeStaffType(staff, type));
+    if (show) {
+        EditSystemLocks::removeSystemLocksContainingMMRests(score);
+    }
+    score->endCmd();
+    return true;
+}
+
+//! NotationParts::setPartVisible in `score`: "Show instrument" or "Hide instrument" (EditPart::setPartVisible; shown
+//! again, EditSystemLocks::removeSystemLocksContainingMMRests).
+static void setPartShown(Score* score, Part* part, bool show)
+{
+    score->startCmd(show ? TranslatableString("undoableAction", "Show instrument") : TranslatableString("undoableAction", "Hide instrument"));
+    EditPart::setPartVisible(score, part, show);
+    if (show) {
+        EditSystemLocks::removeSystemLocksContainingMMRests(score);
+    }
+    score->endCmd();
 }
 
 //! The Layout panel's eye of an instrument (`part`: its index in the score) in the notation shown (item L5l):
@@ -2604,32 +2653,92 @@ int leve_part_visible(int part, int visible)
     if (!target || target->show() == show) {
         return 0;
     }
-    shown->startCmd(show ? TranslatableString("undoableAction", "Show instrument") : TranslatableString("undoableAction", "Hide instrument"));
-    EditPart::setPartVisible(shown, target, show);
-    if (show) {
-        EditSystemLocks::removeSystemLocksContainingMMRests(shown);
-    }
-    shown->endCmd();
+    setPartShown(shown, target, show);
     //! Then the instrument's staves, the panel's items under it (AbstractLayoutPanelTreeItem::setIsVisible sets its
     //! children, and each StaffTreeItem calls NotationParts::setStaffVisible): each staff not so already, in a change of
-    //! its own, "Hide staff" or "Show staff" (doSetStaffConfig with the staff's config, its visibility changed). So the
-    //! desktop saves <isStaffVisible>0</isStaffVisible> for a hidden instrument's staff, and its first Undo shows the
-    //! staff again.
+    //! its own, "Hide staff" or "Show staff". So the desktop saves <isStaffVisible>0</isStaffVisible> for a hidden
+    //! instrument's staff, and its first Undo shows the staff again.
     for (Staff* staff : target->staves()) {
-        const StaffType* staffType = staff->staffType(Fraction(0, 1));
-        if (!staffType || staff->visible() == show) {
+        setStaffShown(shown, staff, show);
+    }
+    return 1;
+}
+
+//! The Layout panel's eye of a staff (`staff`: its index in the score) in the notation shown (item L5l2,
+//! StaffTreeItem): shown while its instrument is hidden, the instrument is shown first, without its other staves
+//! (setIsVisible(true, false) on the instrument's item: its PartTreeItem::listenVisibilityChanged, "Show instrument");
+//! then NotationParts::setStaffVisible ("Show staff" or "Hide staff"). Returns 1 when the staff changed, plus 2 when
+//! its instrument was shown (the page then calls leve_play_part_changed), or 0 when nothing changed.
+int leve_staff_visible(int staff, int visible)
+{
+    Score* shown = s_viewPart && s_viewPart->excerptScore() ? s_viewPart->excerptScore() : s_score;
+    if (!s_score || !shown || staff < 0 || staff >= static_cast<int>(s_score->nstaves())) {
+        return 0;
+    }
+    Staff* target = shown->staffById(s_score->staff(static_cast<size_t>(staff))->id());
+    if (!target || !target->part()) {
+        return 0;
+    }
+    const bool show = visible != 0;
+    int changed = 0;
+    if (show && !target->part()->show()) {
+        setPartShown(shown, target->part(), true);
+        changed |= 2;
+    }
+    if (setStaffShown(shown, target, show)) {
+        changed |= 1;
+    }
+    return changed;
+}
+
+//! NotationParts::doAppendStaff: `staff` added after the last staff of `part`, in `score`, with the key signatures of
+//! that staff, and the braces, brackets and bar lines set again.
+static void appendStaff(Score* score, Staff* staff, Part* part, bool createRests)
+{
+    const staff_idx_t local = part->nstaves();
+    const KeyList keyList = *part->staff(local - 1)->keyList();
+    staff->setScore(score);
+    staff->setPart(part);
+    score->undoInsertStaff(staff, local, createRests);
+    const staff_idx_t global = staff->idx();
+    score->adjustKeySigs(global, global + 1, keyList);
+    score->updateBracesAndBarlines(part, local);
+    score->setBracketsAndBarlines();
+    part->instrument()->setClefType(local, staff->defaultClefType());
+}
+
+//! The Layout panel's "Add staff" under an instrument (`part`: its index in the score), item L5l2: StaffControlTreeItem::
+//! appendNewItem, in the score whichever notation is shown: a new staff with the instrument's clef for it, by
+//! MasterNotationParts::appendStaff, one undoable change "Add staff": the score's staff, and in each part that has the
+//! instrument a staff linked to it, its contents cloned (NotationParts::appendStaffLinkedToMaster). Returns 1.
+int leve_staff_add(int part)
+{
+    if (!s_score || part < 0 || part >= static_cast<int>(s_score->parts().size())) {
+        return 0;
+    }
+    Part* masterPart = s_score->parts()[static_cast<size_t>(part)];
+    if (!masterPart->nstaves()) {
+        return 0;
+    }
+    Staff* staff = Factory::createStaff(masterPart);
+    staff->setDefaultClefType(masterPart->instrument()->clefType(masterPart->nstaves()));
+
+    s_score->startCmd(TranslatableString("undoableAction", "Add staff"));
+    //! "will be generated later after adding to the score"
+    staff->setId(INVALID_ID);
+    appendStaff(s_score, staff, masterPart, true);
+    for (Excerpt* excerpt : s_notation) {
+        Score* score = excerpt->excerptScore();
+        Part* excerptPart = score ? score->partById(masterPart->id()) : nullptr;
+        if (!excerptPart || !excerptPart->nstaves()) {
             continue;
         }
-        const StaffType type = *staffType;
-        shown->startCmd(show ? TranslatableString("undoableAction", "Show staff") : TranslatableString("undoableAction", "Hide staff"));
-        shown->undo(new ChangeStaff(staff, show, staff->defaultClefType(), staff->userDist(), staff->cutaway(), staff->hideSystemBarLine(),
-                                    staff->mergeMatchingRests(), staff->reflectTranspositionInLinkedTab()));
-        shown->undo(new ChangeStaffType(staff, type));
-        if (show) {
-            EditSystemLocks::removeSystemLocksContainingMMRests(shown);
-        }
-        shown->endCmd();
+        Staff* excerptStaff = staff->clone();
+        appendStaff(score, excerptStaff, excerptPart, false);
+        score->undo(new Link(excerptStaff, staff));
+        Excerpt::cloneStaff2(staff, excerptStaff, Fraction(0, 1), score->endTick());
     }
+    s_score->endCmd();
     return 1;
 }
 

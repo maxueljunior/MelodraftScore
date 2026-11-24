@@ -106,7 +106,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   mxFailed: '混音器没有更改：%1',
   layoutNoScore: '打开乐谱以查看其乐器。',
   layoutNotInPart: '%1 不在此分谱中。向分谱添加乐器暂不可用。',
-  layoutHint: '眼睛按钮可在当前乐谱或分谱的页面上显示或隐藏乐器，撤销可将其恢复。隐藏的乐器也会被静音，除非在 偏好设置 > 音频与MIDI 中另行设置。',
+  layoutHint: '眼睛按钮可在当前乐谱或分谱的页面上显示或隐藏乐器或其谱表（箭头可展开列出），撤销可将其恢复。隐藏的乐器也会被静音，除非在 偏好设置 > 音频与MIDI 中另行设置。',
   playNoVisible: '所有乐器均已隐藏。请在“版面”面板中显示一个乐器以播放。',
   mxNoSounds: '无法列出声音：此应用副本没有声音。',
   mxFxOn: '%1：开启',

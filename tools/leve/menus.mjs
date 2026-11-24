@@ -269,7 +269,7 @@ for (const [code, ctx, en] of [['customize-toolbar', 'notation', 'Customize tool
 
 // Edit > Undo and Redo with the name of the change, as AppMenuModel::updateUndoRedoItems titles them, and the names of
 // the changes the engine makes (the actionName of each undoable change, TranslatableString("undoableAction", …)).
-const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrument', 'Show instrument', 'Hide staff', 'Show staff'];
+const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrument', 'Show instrument', 'Hide staff', 'Show staff', 'Add staff'];
 const notationSrc = ['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp'].map((file) => readFileSync(join(ms, 'src/notation/internal', file), 'utf8')).join('');
 for (const name of UNDOABLE) {
   if (!notationSrc.includes(`TranslatableString("undoableAction", "${name}")`)) throw new Error(`"${name}" is not an undoable action of the notation`);
@@ -627,6 +627,14 @@ const MS_MESSAGES = {
   layoutHidden: ['ui', 'Hidden'],
   hideInstrument: ['undoableAction', 'Hide instrument'],
   showInstrument: ['undoableAction', 'Show instrument'],
+  // Its staves (item L5l2): StaffControlTreeItem, StaffTreeItem, VisibilityControls.qml, LayoutPanelItemDelegate.qml
+  layoutAddStaff: ['layoutpanel', 'Add staff'],
+  layoutLinked: ['layoutpanel', '[LINK] %1'],
+  layoutSettings: ['layoutpanel', 'Settings'],
+  layoutExpand: ['global', 'Expand'],
+  layoutCollapse: ['global', 'Collapse'],
+  hideStaff: ['undoableAction', 'Hide staff'],
+  showStaff: ['undoableAction', 'Show staff'],
   menuBack: ['global', 'Back'],
 };
 // The English of i18n.ts, to check the list above against.
@@ -715,7 +723,24 @@ export const MENUS: MenuEntry[] = ${JSON.stringify(data)};
 export const PLAYBACK_SETTINGS: (MenuEntry | 0)[] = ${JSON.stringify(playbackSettings)};
 `;
 
-const outputs = { [out]: text, [outActions]: actionsText, [outPrefs]: prefsText, ...localeTexts };
+// The Layout panel's staff names (item L5l2): Staff::staffName is the user name of the staff's clef (TConv's
+// CLEF_TYPES, "engraving/cleftype"), which the engine gives in English; in every language, downloaded with the panel.
+const clefSource = readFileSync(join(ms, 'src/engraving/types/typesconv.cpp'), 'utf8');
+const clefTable = clefSource.slice(clefSource.indexOf('CLEF_TYPES = {'), clefSource.indexOf('};', clefSource.indexOf('CLEF_TYPES = {')));
+const clefNames = [...clefTable.matchAll(/TranslatableString\("engraving\/cleftype", "([^"]+)"\)/g)].map((m) => m[1]);
+if (clefNames.length < 30) throw new Error('the clef names of typesconv.cpp were not found');
+const layoutDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// The Layout panel's staff names (item L5l2): Staff::staffName, the user name of the staff's clef (TConv's CLEF_TYPES,
+// context "engraving/cleftype"), in English and in MuseScore's translation of each language, in the same order.
+export const CLEF_NAMES: Record<string, string[]> = ${JSON.stringify({
+  en: clefNames,
+  pt: clefNames.map((en) => ptOf('engraving/cleftype', en)),
+  ...mapX((l) => clefNames.map((en) => xOf('engraving/cleftype', en)[l])),
+})};
+`;
+const outLayout = 'leve/src/layoutData.ts';
+
+const outputs = { [out]: text, [outActions]: actionsText, [outPrefs]: prefsText, [outLayout]: layoutDataText, ...localeTexts };
 // The files in Git may have Windows line ends.
 const same = (file, content) => existsSync(file) && readFileSync(file, 'utf8').replace(/\r\n/g, '\n') === content;
 if (process.argv.includes('--check')) {

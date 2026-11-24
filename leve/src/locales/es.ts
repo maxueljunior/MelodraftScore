@@ -106,7 +106,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   mxFailed: 'El mezclador no cambió: %1',
   layoutNoScore: 'Abra una partitura para ver sus instrumentos.',
   layoutNotInPart: '%1 no está en esta parte. Añadir un instrumento a una parte aún no está disponible.',
-  layoutHint: 'El ojo muestra u oculta un instrumento en las páginas de la partitura o la parte que se ve, y Deshacer lo trae de vuelta. Un instrumento oculto también se silencia, salvo que Preferencias > Audio & MIDI diga otra cosa.',
+  layoutHint: 'El ojo muestra u oculta un instrumento, o uno de sus pentagramas (la flecha los muestra), en las páginas de la partitura o la parte que se ve, y Deshacer lo trae de vuelta. Un instrumento oculto también se silencia, salvo que Preferencias > Audio & MIDI diga otra cosa.',
   playNoVisible: 'Todos los instrumentos están ocultos. Muestre uno en el panel Diseño para reproducir.',
   mxNoSounds: 'No se pudieron listar los sonidos: esta copia de la aplicación no tiene sonido.',
   mxFxOn: '%1: activado',

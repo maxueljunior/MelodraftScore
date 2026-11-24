@@ -690,9 +690,14 @@ const partsAction = (score: OpenScore, op: PartOp, outsideStack?: (result: Shown
  *  shown, an undoable change; with Preferences > Audio & MIDI's option its tracks are muted or unmuted too
  *  (PlaybackController::onPartChanged), which marks the score not saved outside the undo stack, as the mixer does. */
 async function setPartVisible(part: number, visible: boolean): Promise<void> {
+  await layoutAction(['visible', part, visible]);
+}
+
+/** The Layout panel's other changes (item L5l2): a staff's eye (StaffTreeItem; shown while its instrument is hidden,
+ *  the instrument is shown too, with the same mute as its own eye) and "Add staff" under an instrument. */
+async function layoutAction(op: PartOp): Promise<void> {
   const score = current;
   if (!score) return;
-  const op: PartOp = ['visible', part, visible];
   await changeParts(score, () => engine.request('parts', { op, mute: appPrefs.muteHiddenInstruments }), op, (result) => {
     if (result.muted) score.mixerChanged = true;
     return !!result.muted;
@@ -1795,6 +1800,8 @@ function showLayout(): void {
         return true;
       },
       setVisible: setPartVisible,
+      setStaffVisible: (staff, visible, part) => layoutAction(['staffVisible', staff, visible, part]),
+      addStaff: (part) => layoutAction(['staffAdd', part]),
       tell,
     });
     panelBody.append(layout.el);

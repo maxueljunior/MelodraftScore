@@ -3,12 +3,15 @@
 // tools/leve/engine/main.cpp): the score's instruments in its order, or in a part the part's, with the score's other
 // instruments shown hidden. Each has its eye (VisibilityBox): showing or hiding the instrument is an undoable change
 // of the notation shown (NotationParts::setPartVisible), and may mute its tracks (PlaybackController::onPartChanged,
-// Preferences > Audio & MIDI). The control bar (LayoutControlPanel: Add, Move up, Move down, Remove), the staves under
-// each instrument, its settings and the system markings are not here yet: they are shown off, and say so.
+// Preferences > Audio & MIDI). An instrument the notation has opens (its arrow, VisibilityControls' expand button) to
+// its staves (item L5l2): each with its eye (StaffTreeItem) and, last, "Add staff" (StaffControlTreeItem). The control
+// bar (LayoutControlPanel: Add, Move up, Move down, Remove), the settings (InstrumentSettingsPopup, StaffSettingsPopup)
+// and the system markings are not here yet: they are shown off, and say so.
 import './layout.css';
 import type { EngineClient } from './engineClient';
-import { t } from './i18n';
-import type { LayoutState } from './protocol';
+import { lang, t } from './i18n';
+import { CLEF_NAMES } from './layoutData';
+import type { LayoutState, LayoutStaff } from './protocol';
 
 export interface LayoutHost {
   engine: EngineClient;
@@ -16,6 +19,10 @@ export interface LayoutHost {
   ready(): Promise<boolean>;
   /** The eye of the instrument `part` (its index in the score): shown or hidden in the notation shown. */
   setVisible(part: number, visible: boolean): Promise<void>;
+  /** The eye of the staff `staff` (its index in the score) of the instrument `part`. */
+  setStaffVisible(staff: number, visible: boolean, part: number): Promise<void>;
+  /** "Add staff" under the instrument `part`. */
+  addStaff(part: number): Promise<void>;
   tell(text: string): void;
 }
 
@@ -30,11 +37,21 @@ const ICONS = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
 
 const icon = (id: string) => `<svg class="i" aria-hidden="true"><use href="#${id}" /></svg>`;
 
+/** Staff::staffName in the app's language (its clef's user name, which the engine gives in English), and "[LINK] …"
+ *  before a staff linked to another (StaffTreeItem::init). */
+function staffTitle(staff: LayoutStaff): string {
+  const at = CLEF_NAMES.en.indexOf(staff.name);
+  const name = at < 0 ? staff.name : (CLEF_NAMES[lang] ?? CLEF_NAMES.en)[at];
+  return staff.linked ? t('layoutLinked', name) : name;
+}
+
 export class Layout {
   readonly el = document.createElement('div');
   private host: LayoutHost;
   private state: LayoutState = { parts: [] };
   private busy = false;
+  /** The instruments open to their staves, by their index in the score (the tree's expanded rows). */
+  private expanded = new Set<number>();
 
   constructor(host: LayoutHost) {
     this.host = host;
@@ -52,9 +69,41 @@ export class Layout {
     this.render();
   }
 
+  /** A control shown off, which says why when pressed. */
+  private off(button: HTMLButtonElement, label: string): HTMLButtonElement {
+    button.setAttribute('aria-disabled', 'true');
+    button.title = t('notYetOf', label);
+    button.addEventListener('click', () => this.host.tell(t('notYetOf', label)));
+    return button;
+  }
+
+  private button(className: string, label: string, iconId: string): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = className;
+    button.setAttribute('aria-label', label);
+    button.innerHTML = icon(iconId);
+    return button;
+  }
+
+  /** VisibilityBox: the accessible name "<title>, Visible" or "…, Hidden"; the tooltip, what a press does. */
+  private eye(title: string, visible: boolean, key: string, tip: string): HTMLButtonElement {
+    const eye = this.button('b ic ly-eye', `${title}, ${t(visible ? 'layoutVisible' : 'layoutHidden')}`, visible ? 'i-eye' : 'i-eye-off');
+    eye.dataset.ly = key;
+    eye.title = tip;
+    return eye;
+  }
+
+  /** The settings button (LayoutPanelItemDelegate's cog: InstrumentSettingsPopup, StaffSettingsPopup), not here yet. */
+  private settings(key: string): HTMLButtonElement {
+    const cog = this.off(this.button('b ic ly-cog', t('layoutSettings'), 'i-cog'), t('layoutSettings'));
+    cog.dataset.ly = key;
+    return cog;
+  }
+
   private render(): void {
-    // The eye that had the focus keeps it when the list is drawn again
-    const focused = (document.activeElement as HTMLElement | null)?.dataset.lyPart;
+    // The control that had the focus keeps it when the list is drawn again
+    const focused = (document.activeElement as HTMLElement | null)?.dataset.ly;
     this.el.replaceChildren();
     if (!this.state.parts.length) {
       const empty = document.createElement('p');
@@ -67,50 +116,98 @@ export class Layout {
     // LayoutControlPanel: "Add" and the selection's Move up, Move down and Remove, not here yet
     const bar = document.createElement('div');
     bar.className = 'ly-bar';
-    const off = (label: string, iconId: string, text?: string) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = text ? 'b ly-add' : 'b ic';
-      button.setAttribute('aria-disabled', 'true');
-      button.setAttribute('aria-label', label);
-      button.title = t('notYetOf', label);
-      button.innerHTML = icon(iconId);
-      if (text) button.append(text);
-      button.addEventListener('click', () => this.host.tell(t('notYetOf', label)));
-      return button;
-    };
     const add = t('layoutAdd');
-    bar.append(off(add, 'i-plus', add), off(t('layoutMoveUp'), 'i-up'), off(t('layoutMoveDown'), 'i-down'), off(t('layoutRemove'), 'i-del'));
+    const addButton = this.off(this.button('b ly-add', add, 'i-plus'), add);
+    addButton.append(add);
+    bar.append(
+      addButton,
+      this.off(this.button('b ic', t('layoutMoveUp'), 'i-up'), t('layoutMoveUp')),
+      this.off(this.button('b ic', t('layoutMoveDown'), 'i-down'), t('layoutMoveDown')),
+      this.off(this.button('b ic', t('layoutRemove'), 'i-del'), t('layoutRemove')),
+    );
     this.el.append(bar);
 
     const list = document.createElement('ul');
     list.className = 'ly-list';
     list.setAttribute('aria-label', t('layout'));
     for (const part of this.state.parts) {
-      const row = document.createElement('li');
+      const item = document.createElement('li');
+      item.className = 'ly-part';
+      const row = document.createElement('div');
       row.className = 'ly-row';
       row.classList.toggle('hidden', !part.visible);
-      const eye = document.createElement('button');
-      eye.type = 'button';
-      eye.className = 'b ic ly-eye';
-      eye.dataset.lyPart = String(part.part);
-      // VisibilityBox's accessible name: "<instrument>, Visible" or "…, Hidden"; the tooltip, what a press does
-      eye.setAttribute('aria-label', `${part.name}, ${t(part.visible ? 'layoutVisible' : 'layoutHidden')}`);
-      eye.innerHTML = icon(part.visible ? 'i-eye' : 'i-eye-off');
+      const key = `p${part.part}`;
+      const eye = this.eye(part.name, part.visible, key, '');
       if (part.exists) {
         eye.title = t(part.visible ? 'hideInstrument' : 'showInstrument');
-        eye.addEventListener('click', () => void this.toggle(part.part, !part.visible));
+        eye.addEventListener('click', () => void this.act(() => this.host.setVisible(part.part, !part.visible)));
       } else {
         // In a part, an instrument it has not: the desktop adds it to the part (PartTreeItem::createAndAddPart)
         eye.setAttribute('aria-disabled', 'true');
         eye.title = t('layoutNotInPart', part.name);
         eye.addEventListener('click', () => this.host.tell(t('layoutNotInPart', part.name)));
       }
-      const name = document.createElement('span');
-      name.className = 'ly-name';
-      name.textContent = part.name;
-      row.append(eye, name);
-      list.append(row);
+      row.append(eye);
+
+      const open = part.exists && this.expanded.has(part.part);
+      const staves = document.createElement('ul');
+      staves.className = 'ly-staves';
+      staves.id = `ly-staves-${part.part}`;
+      if (part.exists) {
+        // The instrument's name opens and closes its staves, with the arrow before it (VisibilityControls)
+        const disclosure = document.createElement('button');
+        disclosure.type = 'button';
+        disclosure.className = 'ly-disc';
+        disclosure.dataset.ly = `d${part.part}`;
+        disclosure.setAttribute('aria-expanded', String(open));
+        disclosure.setAttribute('aria-controls', staves.id);
+        disclosure.title = t(open ? 'layoutCollapse' : 'layoutExpand');
+        disclosure.innerHTML = icon('i-chevr');
+        const name = document.createElement('span');
+        name.className = 'ly-name';
+        name.textContent = part.name;
+        disclosure.append(name);
+        disclosure.addEventListener('click', () => {
+          if (this.expanded.has(part.part)) this.expanded.delete(part.part);
+          else this.expanded.add(part.part);
+          this.render();
+        });
+        row.append(disclosure, this.settings(`s${part.part}`));
+      } else {
+        const name = document.createElement('span');
+        name.className = 'ly-name ly-name-only';
+        name.textContent = part.name;
+        row.append(name);
+      }
+      item.append(row);
+
+      if (open) {
+        for (const staff of part.staves) {
+          const staffItem = document.createElement('li');
+          staffItem.className = 'ly-row ly-staff';
+          staffItem.classList.toggle('hidden', !staff.visible);
+          const title = staffTitle(staff);
+          const staffEye = this.eye(title, staff.visible, `t${staff.staff}`, t(staff.visible ? 'hideStaff' : 'showStaff'));
+          staffEye.addEventListener('click', () => void this.act(() => this.host.setStaffVisible(staff.staff, !staff.visible, part.part)));
+          const name = document.createElement('span');
+          name.className = 'ly-name';
+          name.textContent = title;
+          staffItem.append(staffEye, name, this.settings(`c${staff.staff}`));
+          staves.append(staffItem);
+        }
+        // LayoutPanelItemControl: "Add staff", the last row under the instrument
+        const addItem = document.createElement('li');
+        addItem.className = 'ly-staff ly-add-staff';
+        const addStaff = this.button('b ly-add-row', t('layoutAddStaff'), 'i-plus');
+        addStaff.removeAttribute('aria-label');
+        addStaff.dataset.ly = `a${part.part}`;
+        addStaff.append(t('layoutAddStaff'));
+        addStaff.addEventListener('click', () => void this.act(() => this.host.addStaff(part.part)));
+        addItem.append(addStaff);
+        staves.append(addItem);
+        item.append(staves);
+      }
+      list.append(item);
     }
     this.el.append(list);
 
@@ -119,14 +216,15 @@ export class Layout {
     hint.textContent = t('layoutHint');
     this.el.append(hint);
 
-    if (focused !== undefined) this.el.querySelector<HTMLElement>(`[data-ly-part="${focused}"]`)?.focus();
+    if (focused !== undefined) this.el.querySelector<HTMLElement>(`[data-ly="${focused}"]`)?.focus();
   }
 
-  private async toggle(part: number, visible: boolean): Promise<void> {
+  /** One change at a time: the engine's answer redraws the panel (refresh) before the next. */
+  private async act(change: () => Promise<void>): Promise<void> {
     if (this.busy) return;
     this.busy = true;
     try {
-      await this.host.setVisible(part, visible);
+      await change();
     } finally {
       this.busy = false;
     }

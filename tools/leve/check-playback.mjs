@@ -20,6 +20,8 @@
 //    shown, saved and opened again.
 // 7. The mixer's effects (item L5m): Muse Reverb on a track and on the master, written as the desktop writes the
 //    reverb it saved for aux 1; switched off and taken away; and a new sound takes the track's sound flags away.
+// 8. The Layout panel's eye of an instrument (item L5l) and 9. its staves (item L5l2: a staff's eye, "Add staff"):
+//    the files the desktop app saved after each, and the mute that follows.
 //   node tools/leve/check-playback.mjs
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -605,5 +607,68 @@ const moreChecks = [
 const wrongMore = moreChecks.filter(([, got, want]) => got !== want);
 for (const [name, got, want] of wrongMore) fail(`Layout panel: ${name}: ${got}, should be ${want}`);
 if (!wrongMore.length) console.log('Layout panel: "Hide instrument" and "Hide staff" on the undo stack; shown again unmutes; two Undos show it and keep the mute; with every instrument hidden, play is not allowed');
+
+// 9. Item L5l2: the staves in the Layout panel. The desktop's own files (tests/fixtures/layout), saved after: "Add staff"
+// under the Flute of mixer.mscz (real-staff-add); then the new staff's eye (real-staff-hide); in real-hide-on.mscz (the
+// Flute hidden), the eye of the Flute's staff, which shows the Flute too and unmutes it (real-staff-show); and in a score
+// with two parts, "Add staff" under the Flute (the part's staff linked to it) and the eye of the Piano's bass staff
+// (real-parts-staff-*). Every .mscx of the file saved is theirs, without the eids and the links' ids (both random).
+const clean = (xml) => withoutEids(xml).replace(/<linkedTo>[^<]*<\/linkedTo>/g, '<linkedTo/>');
+const sameFiles = (ours, real) => {
+  const names = (z) => Object.keys(z).filter((f) => f.endsWith('.mscx')).sort();
+  const main = (z) => names(z).find((f) => !f.includes('/'));
+  const wrong = names(real).filter((f) => clean(strFromU8(ours[f.includes('/') ? f : main(ours)] ?? new Uint8Array())) !== clean(strFromU8(real[f])));
+  return names(ours).length === names(real).length && !wrong.length ? 'same' : `different: ${wrong.join(', ') || 'the files'}`;
+};
+const layoutFile = (name) => unzipSync(readFileSync(join(root, 'tests/fixtures/layout', name)));
+const staffVisible = (staff, visible) => leve.call('leve_staff_visible', 'number', ['number', 'number'], [staff, visible ? 1 : 0]);
+const staffAdd = (part) => leve.call('leve_staff_add', 'number', ['number'], [part]);
+const stavesOf = (part) => rounded(layoutOf().parts[part].staves.map((s) => [s.staff, s.name, s.visible]));
+leve.open(join(root, 'tests/fixtures/playback/mixer.mscz'));
+const stavesBefore = stavesOf(0);
+const added = staffAdd(0);
+const addUndo = JSON.parse(text(leve.call('leve_parts', 'number'))).undo;
+const stavesAdded = stavesOf(0);
+const savedAdd = sameFiles(savedEntries('mixer.mscz'), layoutFile('real-staff-add.mscz'));
+const hidden = staffVisible(1, false);
+const savedHide = sameFiles(savedEntries('mixer.mscz'), layoutFile('real-staff-hide.mscz'));
+leve.call('leve_undo', 'number', ['number'], [1]);
+leve.call('leve_undo', 'number', ['number'], [1]);
+const undoneStaves = stavesOf(0);
+leve.open(join(root, 'tests/fixtures/audio-midi/real-hide-on.mscz'));
+const showValue = staffVisible(0, true);
+const showMuted = showValue & 2 ? leve.call('leve_play_part_changed', 'number', ['number', 'number'], [0, 1]) : 0;
+const showUndo = JSON.parse(text(leve.call('leve_parts', 'number'))).undo;
+const showEntries = savedEntries('mixer.mscz');
+const savedShow = sameFiles(showEntries, layoutFile('real-staff-show.mscz'));
+const showMute = fluteMute(strFromU8(showEntries['audiosettings.json'] ?? new Uint8Array()));
+leve.call('leve_undo', 'number', ['number'], [1]);
+const showUndoneOnce = [layoutOf().parts[0].visible, layoutOf().parts[0].staves[0].visible];
+leve.open(join(root, 'tests/fixtures/editor/real-parts-openall.mscz'));
+staffAdd(0);
+const savedPartsAdd = sameFiles(savedEntries('parts.mscz'), layoutFile('real-parts-staff-add.mscz'));
+leve.open(join(root, 'tests/fixtures/editor/real-parts-openall.mscz'));
+staffVisible(2, false);
+const savedPartsHide = sameFiles(savedEntries('parts.mscz'), layoutFile('real-parts-staff-hide.mscz'));
+const staffChecks = [
+  ["the Flute's staves", stavesBefore, rounded([[0, 'Treble clef', true]])],
+  ['Add staff: the answer and the undo name', rounded([added, addUndo]), rounded([1, 'Add staff'])],
+  ['Add staff: the staves', stavesAdded, rounded([[0, 'Treble clef', true], [1, 'Treble clef', true]])],
+  ['Add staff: saved', savedAdd, 'same'],
+  ["the new staff's eye: the answer", hidden, 1],
+  ["the new staff's eye: saved", savedHide, 'same'],
+  ['two Undos: the staff gone', undoneStaves, stavesBefore],
+  ["a hidden instrument's staff shown: the answer (the staff and the instrument) and the undo name", rounded([showValue, showUndo]), rounded([3, 'Show staff'])],
+  ["a hidden instrument's staff shown: unmuted", rounded([showMuted, showMute]), rounded([1, fluteMute(strFromU8(layoutFile('real-staff-show.mscz')['audiosettings.json']))])],
+  ["a hidden instrument's staff shown: saved", savedShow, 'same'],
+  ['one Undo: the instrument still shown, the staff hidden', rounded(showUndoneOnce), rounded([true, false])],
+  ['with parts, Add staff: saved', savedPartsAdd, 'same'],
+  ["with parts, the Piano's bass staff hidden: saved", savedPartsHide, 'same'],
+];
+const wrongStaves = staffChecks.filter(([, got, want]) => got !== want);
+for (const [name, got, want] of wrongStaves) fail(`Layout panel staves: ${name}: ${got}, should be ${want}`);
+if (!wrongStaves.length) {
+  console.log("Layout panel staves: Add staff, a staff's eye and a hidden instrument's staff shown save the desktop's files (with parts too, the part's staff linked), with the Flute unmuted as there");
+}
 
 process.exit(failed ? 1 : 0);

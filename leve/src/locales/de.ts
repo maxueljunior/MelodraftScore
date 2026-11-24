@@ -107,7 +107,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   mxFailed: 'Das Mischpult hat sich nicht geändert: %1',
   layoutNoScore: 'Öffnen Sie eine Partitur, um ihre Instrumente zu sehen.',
   layoutNotInPart: '%1 ist nicht in diesem Auszug. Ein Instrument zu einem Auszug hinzuzufügen ist noch nicht verfügbar.',
-  layoutHint: 'Das Auge blendet ein Instrument auf den Seiten der angezeigten Partitur oder des Auszugs ein oder aus, und Rückgängig holt es zurück. Ein ausgeblendetes Instrument wird auch stummgeschaltet, sofern Einstellungen > Audio & MIDI nichts anderes sagt.',
+  layoutHint: 'Das Auge blendet ein Instrument oder eines seiner Notensysteme (der Pfeil listet sie auf) auf den Seiten der angezeigten Partitur oder des Auszugs ein oder aus, und Rückgängig holt es zurück. Ein ausgeblendetes Instrument wird auch stummgeschaltet, sofern Einstellungen > Audio & MIDI nichts anderes sagt.',
   playNoVisible: 'Alle Instrumente sind ausgeblendet. Blenden Sie eines im Bedienfeld Layout ein, um abzuspielen.',
   mxNoSounds: 'Die Klänge konnten nicht aufgelistet werden: Diese Kopie der App hat keinen Klang.',
   mxFxOn: '%1: an',

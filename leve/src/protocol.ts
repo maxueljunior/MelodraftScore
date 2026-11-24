@@ -71,10 +71,14 @@ export interface PartsState {
  *  in the app's language), Duplicate (the row, and the word for a copy), Rename, Reset and Delete (the row); after a
  *  save, the tabs' order (`order`: each part's index in the file) and the names given to the parts not made yet.
  *  And Edit > Undo and Redo (item L7c). And the Layout panel's eye (item L5l): an instrument (its index in the score)
- *  shown or hidden in the notation shown; the mute that may follow is the mixer's, kept with it, not done again. */
+ *  shown or hidden in the notation shown; the mute that may follow is the mixer's, kept with it, not done again. And
+ *  its staves (item L5l2): a staff (its index in the score) shown or hidden, with its instrument's index for the mute
+ *  that may follow; and "Add staff" under an instrument (its index). */
 export type PartOp =
   | ['undo']
   | ['visible', number, boolean]
+  | ['staffVisible', number, boolean, number]
+  | ['staffAdd', number]
   | ['redo']
   | ['open', number[]]
   | ['close', number]
@@ -188,9 +192,17 @@ export interface PlayState {
 
 /** The Layout panel of the notation shown (leve_layout, item L5l): each instrument of the score (`part`: its index
  *  there), in the score's order (in a part, the part's), with its name, whether it is shown, and whether the notation
- *  has it (a part shows the score's other instruments hidden). */
+ *  has it (a part shows the score's other instruments hidden). And its staves (item L5l2): each staff's index in the
+ *  score, the English of its name (its clef's), whether it is linked to another staff and whether it is shown. */
 export interface LayoutState {
-  parts: { part: number; name: string; visible: boolean; exists: boolean }[];
+  parts: { part: number; name: string; visible: boolean; exists: boolean; staves: LayoutStaff[] }[];
+}
+
+export interface LayoutStaff {
+  staff: number;
+  name: string;
+  linked: boolean;
+  visible: boolean;
 }
 
 /** A loop marker (LoopMarker::paint), inside page `page` in engine units: a line `line` thick from (x, y) down by
@@ -295,7 +307,8 @@ export type EngineRequest =
   | { id: number; type: 'view'; excerpt: number }
   /** Each part's own mute and solo, to keep with the score's mixer (leve_part_mixer). */
   | { id: number; type: 'partsMixer' }
-  /** File > Parts (item L7a): one of its actions on the score's parts. For 'visible' (item L5l), `mute`: Preferences >
+  /** File > Parts (item L7a): one of its actions on the score's parts. For 'visible' (item L5l) and 'staffVisible'
+   *  (item L5l2: when it shows the instrument too), `mute`: Preferences >
    *  Audio & MIDI's "Toggle track mute by showing/hiding instruments" (PlaybackController::onPartChanged). */
   | { id: number; type: 'parts'; op: PartOp; mute?: boolean }
   /** The Layout panel's instruments (leve_layout, item L5l). */
