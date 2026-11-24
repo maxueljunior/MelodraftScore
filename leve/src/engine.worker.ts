@@ -849,6 +849,20 @@ function loadHarfBuzz(): Promise<import('./hb').HarfBuzz> {
   });
 }
 
+// FreeType (export/leve_ft.*, item L6l2): the glyphs' points as the desktop's SVG has them, downloaded only for SVG.
+let freeType: Promise<import('./ft').FreeType> | null = null;
+
+function loadFreeType(): Promise<import('./ft').FreeType> {
+  const at = (path: string) => `${base}export/${path}?v=${manifest.fonts}`;
+  freeType ??= Promise.all([import('./ft'), import(/* @vite-ignore */ at('leve_ft.mjs'))]).then(([{ FreeType }, m]: [typeof import('./ft'), { default: import('./ft').CreateFreeType }]) =>
+    FreeType.load(m.default, at),
+  );
+  return freeType.catch((error: unknown) => {
+    freeType = null;
+    throw error;
+  });
+}
+
 /** leve_font_file: the file the engine measures a family and style with. */
 function engineFaceFile(family: string, bold: boolean, italic: boolean, type: number): FaceFile | null {
   return JSON.parse(text(engine!.ccall('leve_font_file', 'number', ['string', 'number', 'number', 'number'], [family, bold ? 1 : 0, italic ? 1 : 0, type])) ?? 'null') as FaceFile | null;
@@ -961,7 +975,7 @@ async function drawFiles(
   const workTitle = title ?? opened.workTitle;
   const [{ exportPages }, { setSvgRasterizer }] = await Promise.all([import('./exportPages'), import('./pdf')]);
   setSvgRasterizer(rasterizeOnPage);
-  const hb = await loadHarfBuzz();
+  const [hb, ft] = await Promise.all([loadHarfBuzz(), format === 'svg' ? loadFreeType() : undefined]);
   // The pages of the notations written, whichever is shown: each page is its notation's (PdfWriter::writeList puts
   // them one after the other). Nothing else runs meanwhile: the worker answers one request at a time.
   const pages: [notation: number, index: number][] = [];
@@ -985,6 +999,7 @@ async function drawFiles(
     format === 'pdf'
       ? { name, title: workTitle, scoreName, transparent: options[1] === 1, grayscale: options[2] === 1 }
       : { name, title: workTitle, scoreName, transparent: options[0] === 1 },
+    ft,
   );
   return { result: { files }, transfer: files.map((file) => file.bytes.buffer) };
 }

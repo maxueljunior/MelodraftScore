@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l, L6l2. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -1555,3 +1555,16 @@ O zoom vai de 5% a 1600%, com os passos do MuseScore (`possibleZoomPercentageLis
 - Os pontos dos glifos seguem a conta do Qt (`FT_MulFix` pela escala do `scaleOutline`, que é arredondada), mesmo onde ela difere do arredondamento direto de antes: os testes de unidade mudaram nesses números (564/64 para 565/64, por exemplo). A imagem de texto de `svg-text` foi de 15 para 9 linhas diferentes com isso.
 - Igual ao app: a largura 1 não é escrita (é a do SVG), o polígono sem pincel nem caneta não sai, e o texto com a caneta "nenhuma" não sai (`QPainter::drawText`).
 - Build do motor no Docker (`parity-wasm:1`, volume `leve-cache`, `--memory 4g --memory-swap 6g`, `JOBS=2`, cópia LF feita com `git clone` mais os arquivos novos, vigia de memória), uma vez, com o ccache (uns 6 minutos); o `split-engine.mjs` com o Node 22 do volume. O motor de antes ficou em `.cache/leve/engine/split-before-l6l`.
+
+## L6l2. Os pontos dos glifos do SVG como os do app (2026-11-23)
+
+**Pronto.** File > Export > SVG tira agora os pontos de cada glifo do FreeType, como o app: `tools/leve/ft/leveft.c` (a face no tamanho do em, `FT_Load_Glyph` com `FT_LOAD_NO_BITMAP`, com hinting, e `FT_GlyphSlot_Embolden` e `FT_GlyphSlot_Oblique` quando o Qt imita o estilo), compilado à parte pelo `setup.sh` (passo 8b) em `export/leve_ft.*`, lido por `leve/src/ft.ts`; o `qtOutline.ts` escala os pontos como antes (`qtGlyphOutlineFt`). Vale para o texto da partitura e o de uma imagem SVG. No PDF e na tela, os contornos continuam os do HarfBuzz.
+
+**Comparado** com os SVGs do app real gravados no L6l (`check-svg.mjs --real .cache/leve/l6l/real`, 6 partituras, 8 páginas): **1842 de 2300 linhas** do app estão nos arquivos do app leve (antes 1433); nenhuma linha que já era igual deixou de ser. Dos glifos com `matrix(...)`, o contorno (`d`) é o do app em 52 de 57 (os 5 outros são imagens SVG, L4w8; antes 16 de 456). Das 458 que sobram, 262 são glifos com o contorno igual e o lugar a menos de 0,05 unidade (o x uns 0,003 menor em `real-*`: a posição, não o glifo), que foram para o L6l3 com as outras posições. `npm test` 917 passaram; `test:leve` 68 de 68 (o teste do Exportar confere que o FreeType só vem com o SVG).
+
+**Medido** (Brotli). `leve_ft.wasm` 134,6 KB e `leve_ft.mjs` 3,8 KB, baixados só ao exportar SVG (o PDF não baixa, conferido no teste de navegador). A primeira tela e a memória ao abrir não mudam: `triumph` baixa 3,35 MB e usa 150 MB logo depois de abrir e 136 depois da coleta (`measure-app.mjs`, dentro da variação de antes).
+
+**Decisões.**
+- O app no Windows desenha o texto com o FreeType do Qt (`src/app/configs/qt_win.conf`, que entra no app como `:/qt/etc/qt.conf`: `fontengine=freetype`), e não com o DirectWrite.
+- O FreeType é o 2.14.1 do código do MuseScore, a mesma versão do Qt 6.10.2 do app (`qt_attribution.json`), e o `ftoption.h` do Qt é igual ao do FreeType. Ficaram de fora só os módulos e as opções que não leem contorno (arquivos comprimidos, do Mac, glifos SVG, BDF, os rasterizadores); o hinting não foi mexido. O Qt liga o escurecimento de hastes do CFF (`no-stem-darkening` falso), e aqui também.
+- Um módulo próprio, e não dentro do HarfBuzz: o PDF não precisa dele. Os arquivos vão junto dos do HarfBuzz (`HB_FILES`, servidos como `export/`) e entram no mesmo hash do manifesto.

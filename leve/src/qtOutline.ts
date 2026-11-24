@@ -1,11 +1,13 @@
 // A glyph's outline as the desktop's Qt puts it in a QPainterPath (items L6l, L4v and L4x of docs/LEVE.md), for the
 // SVG and the PDF exports: the desktop (Qt 6.10 with FreeType) loads the glyph at the unscaled size, imitates a bold
 // or an italic the file has not (FT_GlyphSlot_Embolden, FT_GlyphSlot_Oblique), scales each point to the pixel size
-// with FreeType's rounding to 1/64 (scaleOutline) and reads the contours as QFreetypeFace::addGlyphToPath does. Here
-// the glyph comes from HarfBuzz (hb.ts), in font units, and goes back to FreeType's points first.
-// Not yet as the desktop: a TrueType glyph's hinting at the unscaled size, which moves some points (y up to 6/64).
+// with FreeType's rounding to 1/64 (scaleOutline) and reads the contours as QFreetypeFace::addGlyphToPath does.
+// For the SVG export the points come from FreeType itself (ft.ts, item L6l2), hinted at the unscaled size as the
+// desktop loads them. Elsewhere (an SVG image's text in the PDF and on the screen) the glyph comes from HarfBuzz
+// (hb.ts), in font units, and goes back to FreeType's points first, without the hinting (points up to 6/64 off).
 //
 // Also imported by the Node tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
+import type { FtGlyph } from './ft.ts';
 
 /** A path element as the draw commands have it: 0 move, 1 line, 2 curve (three in a row: two controls, the end). */
 export type OutlineElement = [number, number, number];
@@ -142,12 +144,35 @@ const same = (ax: number, ay: number, bx: number, by: number) =>
 /**
  * One glyph's outline (HarfBuzz's, in font units) into `out` as the desktop's QPainterPath has it: drawn at a font
  * of `size` whole pixels, its origin at (gx, gy) (y down); `bold` and `italic` are the ones the font engine imitates
- * (QFontEngineFT's embolden and obliquen).
+ * (QFontEngineFT's embolden and obliquen). Without the hinting: qtGlyphOutlineFt has it.
  */
 export function qtGlyphOutline(out: OutlineElement[], o: Float32Array, upem: number, size: number, gx: number, gy: number, bold = false, italic = false): void {
   const contours = contoursOf(o);
   if (bold) embolden(contours, upem);
   if (italic) for (const c of contours) for (const p of c) p.x += mulFix(p.y, 0x0366a);
+  pathOf(out, contours, upem, size, gx, gy);
+}
+
+/**
+ * The same with the glyph's points as the desktop's FreeType loads them (ft.ts: hinted at the size of the em, the
+ * bold and the italic already imitated), item L6l2. A glyph without an outline (null) adds nothing.
+ */
+export function qtGlyphOutlineFt(out: OutlineElement[], glyph: FtGlyph | null, upem: number, size: number, gx: number, gy: number): void {
+  if (!glyph) return;
+  const contours: Point[][] = [];
+  let from = 0;
+  for (const end of glyph.ends) {
+    const c: Point[] = [];
+    for (let i = from; i <= end; i += 1) c.push({ x: glyph.x[i], y: glyph.y[i], tag: glyph.tags[i] as Point['tag'] });
+    if (c.length) contours.push(c);
+    from = end + 1;
+  }
+  pathOf(out, contours, upem, size, gx, gy);
+}
+
+/** Points at the size of the em (26.6) into `out`: scaled to `size` pixels as QFreetypeFace::scaleOutline does, and
+ *  read as QFreetypeFace::addGlyphToPath does. */
+function pathOf(out: OutlineElement[], contours: Point[][], upem: number, size: number, gx: number, gy: number): void {
   // scaleOutline: QFreetypeFace's xsize is the pixel size in 26.6.
   const scale = mulDiv(size * 64, 1 << 10, upem);
   const factor = 1 / 64;

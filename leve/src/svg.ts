@@ -41,7 +41,7 @@ import {
 } from './draw.ts';
 import type { ExportFace } from './pdf.ts';
 import type { SvgImage, SvgShape } from './svgImage.ts';
-import { qtGlyphOutline, type OutlineElement } from './qtOutline.ts';
+import { qtGlyphOutline, qtGlyphOutlineFt, type OutlineElement } from './qtOutline.ts';
 import { layerFile, layerRect } from './svgLayer.ts';
 
 export interface SvgOptions {
@@ -367,8 +367,8 @@ function textElement(state: DrawState, item: DrawText, x: number, y: number, tra
  * A text item's glyphs as one path, and its advance, where the next piece of the text starts (item L2d), as
  * QPaintEngine::drawTextItem paints it on the desktop's SvgPaintEngine: the painter moved to the text's place
  * (`matrix`), the glyphs' outlines as Qt's FreeType engine gives them (qtOutline.ts: in the size's 1/64, a bold or an
- * italic the file has not imitated in the outline), filled with the pen's color (item L6l). Sized and placed as Qt
- * does (item L6q).
+ * italic the file has not imitated in the outline; hinted as the desktop loads them when the face is open in FreeType,
+ * item L6l2), filled with the pen's color (item L6l). Sized and placed as Qt does (item L6q).
  */
 function glyphPath(state: DrawState, text: string, matrix: Matrix, cls: string, options: SvgOptions): { path: string; advance: number } {
   const face = options.faceOf?.(state.font);
@@ -382,7 +382,12 @@ function glyphPath(state: DrawState, text: string, matrix: Matrix, cls: string, 
   const m = face.metrics;
   const bold = style.bold && cssWeight(state.font) >= 700 && !!m && !m.fixedPitch && m.weightClass < 700 && size < 64;
   const elements: OutlineElement[] = [];
-  glyphs.forEach((g, gi) => qtGlyphOutline(elements, face.font.outline(g.id), upem, size, place.x[gi], -place.y[gi], bold, style.italic));
+  const ft = face.ft;
+  glyphs.forEach((g, gi) =>
+    ft
+      ? qtGlyphOutlineFt(elements, ft.glyph(g.id, bold, style.italic), upem, size, place.x[gi], -place.y[gi])
+      : qtGlyphOutline(elements, face.font.outline(g.id), upem, size, place.x[gi], -place.y[gi], bold, style.italic),
+  );
   if (!elements.length) return { path: '', advance: place.advance };
   const { transform, dx, dy } = transformOf(matrix);
   return { path: `<path${cls}${fillOf(state.pen.color)}${transform} d="${pathData(elements, dx, dy)}"/>`, advance: place.advance };

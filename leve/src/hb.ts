@@ -4,6 +4,7 @@
 //
 // Also imported by the Node tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
 import type { DrawFont, FaceFile } from './draw.ts';
+import type { FreeType, FtFace } from './ft.ts';
 
 export interface FontInfo {
   upem: number;
@@ -212,16 +213,20 @@ export interface Face {
   face: FaceFile;
   font: HbFont;
   metrics?: FaceMetrics;
+  /** The same file open in FreeType (ft.ts), for the SVG export's outlines (item L6l2); null when FreeType could not
+   *  read it, missing when not asked for. */
+  ft?: FtFace | null;
 }
 
 /** The fonts of a score, each file opened once in HarfBuzz: `faceFile` is leve_font_file (bold is Qt's weight 75 or
- *  more), `fontBytes` a file's bytes. */
+ *  more), `fontBytes` a file's bytes; with `ft`, also in FreeType (the SVG export, item L6l2). */
 export function faces(
   faceFile: (family: string, bold: boolean, italic: boolean, type: number) => FaceFile | null,
   fontBytes: (file: string) => Uint8Array,
   hb: HarfBuzz,
+  ft?: FreeType,
 ): { faceOf(font: DrawFont): Face | null; close(): void } {
-  const files = new Map<string, { font: HbFont; metrics: FaceMetrics }>();
+  const files = new Map<string, { font: HbFont; metrics: FaceMetrics; ft?: FtFace | null }>();
   const byStyle = new Map<string, Face | null>();
   return {
     faceOf(font) {
@@ -233,16 +238,19 @@ export function faces(
         let open = file ? files.get(file.file) : undefined;
         if (file && !open) {
           const bytes = fontBytes(file.file);
-          open = { font: hb.open(bytes), metrics: faceMetrics(bytes) };
+          open = { font: hb.open(bytes), metrics: faceMetrics(bytes), ...(ft ? { ft: ft.open(bytes) } : {}) };
           files.set(file.file, open);
         }
-        face = file && open ? { face: file, font: open.font, metrics: open.metrics } : null;
+        face = file && open ? { face: file, font: open.font, metrics: open.metrics, ...(ft ? { ft: open.ft } : {}) } : null;
         byStyle.set(key, face);
       }
       return face;
     },
     close() {
-      for (const { font } of files.values()) font.close();
+      for (const { font, ft: open } of files.values()) {
+        font.close();
+        open?.close();
+      }
     },
   };
 }

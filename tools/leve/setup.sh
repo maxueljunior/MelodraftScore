@@ -234,6 +234,26 @@ if [ "$(cat "$L/hb/.key" 2>/dev/null)" != "$HB_KEY" ] || [ ! -f "$L/hb/leve_hb.w
 fi
 ls -la "$L/hb/leve_hb.mjs" "$L/hb/leve_hb.wasm"
 
+# 8b. FreeType on its own (item L6l2): tools/leve/ft/leveft.c, with MuseScore's copy of FreeType 2.14.1, the version
+# and options of the desktop app's Qt 6.10.2, and only the modules that read a TrueType or a CFF outline. File > Export
+# downloads it only to write an SVG (the glyphs' points as the desktop loads them, hinted). Seconds; built again when
+# the source or this line changes. Its files go next to HarfBuzz's (served as export/).
+FT_SRC="$L/ms/src/framework/draw/thirdparty/freetype/freetype-2.14.1"
+FT_FILES="base/ftbase.c base/ftinit.c base/ftsystem.c base/ftdebug.c base/ftsynth.c base/ftbitmap.c base/ftmm.c \
+autofit/autofit.c truetype/truetype.c cff/cff.c psaux/psaux.c pshinter/pshinter.c psnames/psnames.c sfnt/sfnt.c"
+FT_KEY="$( (cat "$ROOT"/tools/leve/ft/*; echo "$FT_FILES") | sha256sum | cut -d' ' -f1)"
+if [ "$(cat "$L/hb/.ft-key" 2>/dev/null)" != "$FT_KEY" ] || [ ! -f "$L/hb/leve_ft.wasm" ]; then
+  # shellcheck disable=SC2086
+  emcc -std=c11 -Oz -flto -DFT2_BUILD_LIBRARY '-DFT_CONFIG_MODULES_H=<leveftmodule.h>' '-DFT_CONFIG_OPTIONS_H=<leveftoption.h>' \
+    -I"$ROOT/tools/leve/ft" -I"$FT_SRC/include" $(for f in $FT_FILES; do echo "$FT_SRC/src/$f"; done) \
+    "$ROOT/tools/leve/ft/leveft.c" -o "$L/hb/leve_ft.mjs" \
+    -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sFILESYSTEM=0 \
+    -sMALLOC=emmalloc --no-entry -sEXPORTED_FUNCTIONS=_lf_open,_lf_close,_lf_glyph,_malloc,_free \
+    -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP32
+  echo "$FT_KEY" > "$L/hb/.ft-key"
+fi
+ls -la "$L/hb/leve_ft.mjs" "$L/hb/leve_ft.wasm"
+
 # 9. The video encoder on its own (item L6g): tools/leve/video/levevideo.cpp, MuseScore's VideoEncoder for FFmpeg 8,
 # linked with FFmpeg 8.1.3 and x264 (tools/leve/video/build-ffmpeg.sh, about ten minutes the first time), and the
 # video writer's two resources (the title's font and the "Made with MuseScore" clip). File > Export downloads them

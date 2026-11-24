@@ -63,8 +63,7 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L6l2. Os pontos dos glifos do SVG como os do app [Opus]**: 667 de 2300 linhas a 1/64 do app (Leland, CFF, e texto TrueType): o app carrega o glifo com hinting no tamanho sem escala; aqui vem do HarfBuzz (`qtOutline.ts`). Tentar o FreeType só ao exportar; `check-svg.mjs --real` (L6l).
-- [ ] **L6l3. O resto do SVG como o do app [Opus]**: posições a 0,005–0,2 unidade em barras, hastes, cifras, quiálteras e rodapé (162 linhas; `reunion`, quase todas): layout ou contas do SVG?; a ordem de mesmo empilhamento (`std::sort` da Microsoft, como o patch 0030); a caneta no `<image>` de uma imagem.
+- [ ] **L6l3. O resto do SVG como o do app [Opus]**: 435 de 2300 linhas fora das imagens (L6l2): 262 glifos com o contorno do app e o lugar a menos de 0,05 (x uns 0,003 menor em `real-*`), barras, hastes, cifras e quiálteras a até 0,25; `reunion`, quase todas: layout ou contas do SVG?; a ordem de mesmo empilhamento (`std::sort` da Microsoft, como o patch 0030); a caneta no `<image>` de uma imagem.
 - [ ] **L6i. Memória depois de exportar áudio [Opus]**: com `triumph` em WAV, a página fica em 540 MB logo depois e 447 MB depois da coleta (antes 196). Liberar o que a exportação guarda, medido com `measure-app.mjs --export=wav` (e `--export=mp4`: 362 MB depois de `triumph`).
 - [ ] **L6j. Vídeo MP4 mais rápido [Opus]**: 5 vezes mais lento que o app real (um thread, x264 sem assembly; L6g). Medir onde vai o tempo e tentar o SIMD do WebAssembly, sem mudar o vídeo (`compare-video.mjs`).
 - [ ] **L2h. Texto e símbolos mais grossos que no app real [Opus]**: visto no vídeo (L6g), nas mesmas posições. Ver se é a suavização do canvas e igualar à do Qt.

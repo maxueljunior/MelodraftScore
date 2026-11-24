@@ -1,7 +1,7 @@
 // Checks File > Export > SVG against the desktop app's file, byte for byte (item L6l): each score is exported by
 // exportPages.ts in Node, as the page exports it, and each page's file is compared with the desktop's
 // (`MuseScore4.exe -o <dir>/<name>.svg <score>`, which writes <name>-1.svg, <name>-2.svg…).
-//   node tools/leve/check-svg.mjs --real <dir> [score ...] [--out dir] [--show N]
+//   node tools/leve/check-svg.mjs --real <dir> [score ...] [--out dir] [--show N] [--no-ft]
 // Prints, per page, whether the files are equal and, if not, how many lines differ and the first ones (--show, 3
 // by default), cut where they part.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -9,6 +9,7 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { cacheDir, startEngine } from './engine.mjs';
 import { HarfBuzz } from '../../leve/src/hb.ts';
+import { FreeType } from '../../leve/src/ft.ts';
 import { exportPages } from '../../leve/src/exportPages.ts';
 
 const root = resolve(fileURLToPath(import.meta.url), '../../..');
@@ -32,6 +33,10 @@ const resDir = join(cacheDir, 'res');
 const leve = await startEngine({ quiet: true });
 const { default: createHb } = await import(pathToFileURL(join(cacheDir, 'hb/leve_hb.mjs')).href);
 const hb = await HarfBuzz.load(createHb);
+// FreeType for the glyphs' points, as the page loads it to export an SVG (item L6l2); --no-ft for HarfBuzz's.
+const noFt = args.includes('--no-ft');
+const { default: createFt } = await import(pathToFileURL(join(cacheDir, 'hb/leve_ft.mjs')).href);
+const ft = noFt ? undefined : await FreeType.load(createFt);
 
 /** Where two lines part, with some of what comes before. */
 function cut(a, b) {
@@ -57,7 +62,7 @@ for (const scorePath of scores) {
     faceFile: (family, bold, italic, type) => leve.fontFile({ family, bold, italic, type }),
     fontBytes: (file) => readFileSync(join(resDir, file)),
   };
-  const svgs = await exportPages('svg', source, hb, { name });
+  const svgs = await exportPages('svg', source, hb, { name }, ft);
   svgs.forEach((svg, i) => {
     const file = `${name}-${i + 1}.svg`;
     writeFileSync(join(outDir, file), svg.bytes);

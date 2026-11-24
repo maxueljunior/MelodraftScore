@@ -1460,6 +1460,13 @@ test.describe('light version', () => {
     expect(svg).toMatch(/^<path class="Note" /m);
     expect(svg.indexOf('class="StaffLines"')).toBeLessThan(svg.search(/class="(?!StaffLines|")/));
     expect(svg).not.toMatch(/^<(path|polyline)(?! class=)/m);
+    // FreeType comes only now, for the glyphs' points (item L6l2): the PDF did not download it.
+    expect(requested.filter((path) => path.includes('/export/')).sort()).toEqual([
+      '/export/leve_ft.mjs',
+      '/export/leve_ft.wasm',
+      '/export/leve_hb.mjs',
+      '/export/leve_hb.wasm',
+    ]);
 
     // File > Print: the browser prints only the score's pages, at the score's page size (Chromium's print to PDF).
     await page.evaluate(() => {

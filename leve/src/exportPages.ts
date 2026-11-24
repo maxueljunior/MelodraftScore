@@ -5,6 +5,7 @@
 // Also imported by the Node tools (Node strips the types): only erasable TypeScript here.
 import { imageBytes, imagesOf, type DrawFont, type DrawPage, type FaceFile } from './draw.ts';
 import { faces as openFaces, type HarfBuzz } from './hb.ts';
+import type { FreeType } from './ft.ts';
 import { pngBytes, svgImagesOf, svgRasterizerOf, writePdf, type ExportFace } from './pdf.ts';
 import { writeSvg, type SvgOptions } from './svg.ts';
 import type { SvgFaceOf, SvgImage } from './svgImage.ts';
@@ -36,18 +37,26 @@ export interface ExportedFile {
   bytes: Uint8Array;
 }
 
-/** The fonts of a score, each file opened once in HarfBuzz. */
-export function faces(source: PageSource, hb: HarfBuzz): { faceOf(font: DrawFont): ExportFace | null; close(): void } {
+/** The fonts of a score, each file opened once in HarfBuzz, and in FreeType with `ft`. */
+export function faces(source: PageSource, hb: HarfBuzz, ft?: FreeType): { faceOf(font: DrawFont): ExportFace | null; close(): void } {
   return openFaces(
     (family, bold, italic, type) => source.faceFile(family, bold, italic, type),
     (file) => source.fontBytes(file),
     hb,
+    ft,
   );
 }
 
-/** The desktop's names (ExportProjectScenario::completeExportPath): one PDF; an SVG per page, "-1", "-2"… added. */
-export async function exportPages(format: 'pdf' | 'svg', source: PageSource, hb: HarfBuzz, options: PageExportOptions): Promise<ExportedFile[]> {
-  const fonts = faces(source, hb);
+/** The desktop's names (ExportProjectScenario::completeExportPath): one PDF; an SVG per page, "-1", "-2"… added. An
+ *  SVG's glyphs take their points from FreeType (`ft`, item L6l2) when it is given, else from HarfBuzz. */
+export async function exportPages(
+  format: 'pdf' | 'svg',
+  source: PageSource,
+  hb: HarfBuzz,
+  options: PageExportOptions,
+  ft?: FreeType,
+): Promise<ExportedFile[]> {
+  const fonts = faces(source, hb, format === 'svg' ? ft : undefined);
   try {
     if (format === 'pdf') {
       const bytes = await writePdf(source.pageCount, (i) => source.page(i), fonts.faceOf, {

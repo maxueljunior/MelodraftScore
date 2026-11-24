@@ -1,6 +1,6 @@
 // The list of the engine's data files that the web page downloads from (leve/), with what to download first.
 //   manifest = { engine, parts: [names], files: { "fonts/FreeSerif.ttf": [size, hash], ... }, start: [paths],
-//                audio: { engine: hash, soundFont: [index path, hash] }, fonts: hash of export/leve_hb.* }
+//                audio: { engine: hash, soundFont: [index path, hash] }, fonts: hash of export/leve_hb.* and leve_ft.* }
 // `engine` and each `hash` are short content hashes, put in the address of each download so a browser never
 // mixes files from two builds. `start` is what the engine reads to start (leve_init), measured by starting it
 // in Node: the page downloads those before starting it, and every other file only when the engine opens it.
@@ -19,10 +19,11 @@ export const resDir = join(cacheDir, 'res');
 export const engineFiles = () => readdirSync(engineDir).filter((name) => /^leve_engine(\.[a-z]+)?\.(js|wasm)$/.test(name)).sort();
 /** The names of the engine's parts (leve_engine.<part>.wasm). */
 export const engineParts = () => engineFiles().map((name) => /^leve_engine\.([a-z]+)\.wasm$/.exec(name)?.[1]).filter(Boolean);
-/** HarfBuzz on its own (tools/leve/hb/levehb.cc), which File > Export downloads to write a PDF or an SVG (item L6b):
- *  the site serves this folder as export/. */
+/** HarfBuzz on its own (tools/leve/hb/levehb.cc), which File > Export downloads to write a PDF or an SVG (item L6b),
+ *  and FreeType on its own (tools/leve/ft/leveft.c), which it downloads only to write an SVG (item L6l2): the site
+ *  serves this folder as export/. */
 export const hbDir = join(cacheDir, 'hb');
-export const HB_FILES = ['leve_hb.mjs', 'leve_hb.wasm'];
+export const HB_FILES = ['leve_hb.mjs', 'leve_hb.wasm', 'leve_ft.mjs', 'leve_ft.wasm'];
 /** The video encoder (tools/leve/video/levevideo.cpp) and the video writer's two resources, which File > Export downloads
  *  only to write an MP4 video (item L6g): the site serves this folder as video/. */
 export const videoDir = join(cacheDir, 'video');

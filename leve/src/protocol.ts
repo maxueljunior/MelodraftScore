@@ -509,7 +509,8 @@ export interface ResManifest {
   start: string[];
   /** Missing when the audio engine was not built (tools/leve/setup.sh). */
   audio?: AudioFiles;
-  /** The hash of export/leve_hb.mjs and .wasm (HarfBuzz for PDF and SVG), when it was built. */
+  /** The hash of export/leve_hb.mjs and .wasm (HarfBuzz for PDF and SVG) and of export/leve_ft.mjs and .wasm
+   *  (FreeType for SVG, item L6l2), when they were built. */
   fonts?: string;
   /** The hash of video/ (the encoder, the title's font and the end clip of an MP4 video, item L6g), when built. */
   video?: string;

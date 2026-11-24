@@ -25,7 +25,7 @@
 
 import { multiply, shownGlyphs, type DrawFont, type Matrix } from './draw.ts';
 import type { ExportFace } from './pdf.ts';
-import { mulFix, qtGlyphOutline } from './qtOutline.ts';
+import { mulFix, qtGlyphOutline, qtGlyphOutlineFt } from './qtOutline.ts';
 import { patternHead, patternTile, type PatternTileAt } from './svgLayer.ts';
 import type { FilterAt, FilterMask, FilterPrimitive, SubRegion } from './svgFilter.ts';
 
@@ -2054,7 +2054,12 @@ function pushRun(drawing: Drawing, matrix: Matrix, s: Style, run: Run, places: S
   const { face, size, embolden, italic, synthetic } = run;
   const upem = face.font.info.upem;
   const elements: SvgPathElement[] = [];
-  for (const g of places) qtGlyphOutline(elements, face.font.outline(g.id), upem, size, g.x, g.y, embolden, italic);
+  // The SVG export's faces are also open in FreeType (item L6l2): the points as the desktop loads them.
+  const ft = face.ft;
+  for (const g of places) {
+    if (ft) qtGlyphOutlineFt(elements, ft.glyph(g.id, embolden, italic), upem, size, g.x, g.y);
+    else qtGlyphOutline(elements, face.font.outline(g.id), upem, size, g.x, g.y, embolden, italic);
+  }
   const fill = textPaint(s.fill, s.fillOpacity, s);
   if (fill) drawing.shapes.push({ elements, matrix: multiply(matrix, [1, 0, 0, 1, rx, y]), evenOdd: false, fill, text: { face, size, glyphs: places, synthetic } });
   const stroke = textPaint(s.stroke, s.strokeOpacity * s.fillOpacity, s);
