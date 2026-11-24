@@ -1,71 +1,127 @@
-FFmpeg's swscale with WebAssembly SIMD (wasm_simd128.h) by hand (Notavia, item L6j2 of docs/LEVE.md), for the
-routines of the RGBA to YUV 4:2:0 conversion of an MP4 video that took most of its time: the horizontal scaler of
-one tap (the width does not change), and the vertical scalers to 8 bits. Integer math that gives the same results
-as the C, so the video comes out the same, byte for byte; only when built with -msimd128. Applied by
-tools/leve/video/build-ffmpeg.sh.
+FFmpeg's swscale with WebAssembly SIMD (wasm_simd128.h) by hand (Notavia, items L6j2 and L6j3 of docs/LEVE.md), for
+the routines of the RGBA to YUV 4:2:0 conversion of an MP4 video that took most of its time: the horizontal scaler of
+one tap (the width does not change) and the vertical scalers to 8 bits (L6j2); the RGBA to Y and to half-width U and
+V (L6j3). Integer math that gives the same results as the C, so the video comes out the same, byte for byte; only
+when built with -msimd128. Applied by tools/leve/video/build-ffmpeg.sh.
 
---- a/libswscale/swscale.c
-+++ b/libswscale/swscale.c
-@@ -96,6 +96,43 @@
-     }
- }
+--- a/libswscale/input.c
++++ b/libswscale/input.c
+@@ -38,6 +38,76 @@
+  * for single-byte cases where the concept of endianness does not apply. */
+ #define IS_BE(ENDIAN_IDENTIFIER) IS_BE_ ## ENDIAN_IDENTIFIER
  
-+/* WebAssembly SIMD (wasm_simd128.h) for the horizontal scaler of an RGB source when the width does not change, the
-+ * filter of one tap, a tenth of the time of a video (Notavia, item L6j2). Integer math giving the same results as
-+ * the C below. */
++/* WebAssembly SIMD (wasm_simd128.h) for the RGBA (or BGRA) to Y and to half-width U and V of an MP4 video, a
++ * sixteenth of its time (Notavia, item L6j3). With the C's coefficients (r and b ones << 8, and g taken << 8), its
++ * sum is 256 * (c0 * byte0 + c1 * byte1 + c2 * byte2), on the bytes of a pixel, or of two added for half width: the
++ * dot products give that exactly when the coefficients fit 16 bits, and then the same unsigned wrap and shift. */
 +#if defined(__wasm_simd128__)
-+#define WASM_SIMD_SWSCALE 1
++#define WASM_SIMD_INPUT 1
 +#include <wasm_simd128.h>
-+/* wasm-simd-swscale begin */
-+static void hScale16To15_1_wasm(int16_t *dst, int dstW, const uint16_t *src, const int16_t *filter,
-+                                const int32_t *filterPos, int sh)
++/* wasm-simd-input begin */
++/* rgb16_32ToY_c_template, eight pixels at a time; returns how many were done */
++static int rgb32ToY_wasm(int16_t *dst, const uint8_t *src, int width, int c0, int c1, int c2, unsigned rnd, int sh)
 +{
-+    const v128_t step = wasm_i32x4_make(0, 1, 2, 3);
-+    const v128_t max = wasm_i32x4_splat((1 << 15) - 1);
++    const v128_t c = wasm_i16x8_make(c0, c1, c2, 0, c0, c1, c2, 0);
++    const v128_t vrnd = wasm_i32x4_splat(rnd);
 +    int i = 0;
-+    for (; i + 8 <= dstW; i += 8) {
-+        int pos = filterPos[i];
-+        v128_t s;
-+        /* the eight source pixels next to each other, as when the width does not change */
-+        if (wasm_i32x4_all_true(wasm_i32x4_eq(wasm_v128_load(filterPos + i), wasm_i32x4_add(wasm_i32x4_splat(pos), step))) &&
-+            wasm_i32x4_all_true(wasm_i32x4_eq(wasm_v128_load(filterPos + i + 4), wasm_i32x4_add(wasm_i32x4_splat(pos + 4), step))))
-+            s = wasm_v128_load(src + pos);
-+        else
-+            s = wasm_u16x8_make(src[filterPos[i]], src[filterPos[i + 1]], src[filterPos[i + 2]], src[filterPos[i + 3]],
-+                                src[filterPos[i + 4]], src[filterPos[i + 5]], src[filterPos[i + 6]], src[filterPos[i + 7]]);
-+        v128_t f = wasm_v128_load(filter + i);
-+        v128_t lo = wasm_i32x4_mul(wasm_u32x4_extend_low_u16x8(s), wasm_i32x4_extend_low_i16x8(f));
-+        v128_t hi = wasm_i32x4_mul(wasm_u32x4_extend_high_u16x8(s), wasm_i32x4_extend_high_i16x8(f));
-+        lo = wasm_i32x4_min(wasm_i32x4_shr(lo, sh), max);
-+        hi = wasm_i32x4_min(wasm_i32x4_shr(hi, sh), max);
++    for (; i + 8 <= width; i += 8) {
++        v128_t y[2];
++        for (int k = 0; k < 2; k++) {
++            v128_t px = wasm_v128_load(src + 4 * (i + 4 * k));
++            v128_t lo = wasm_i32x4_dot_i16x8(wasm_u16x8_extend_low_u8x16(px), c);
++            v128_t hi = wasm_i32x4_dot_i16x8(wasm_u16x8_extend_high_u8x16(px), c);
++            v128_t s  = wasm_i32x4_add(wasm_i32x4_shuffle(lo, hi, 0, 2, 4, 6), wasm_i32x4_shuffle(lo, hi, 1, 3, 5, 7));
++            y[k] = wasm_u32x4_shr(wasm_i32x4_add(wasm_i32x4_shl(s, 8), vrnd), sh);
++        }
 +        /* the low 16 bits of each, as the C's int16_t */
-+        wasm_v128_store(dst + i, wasm_i16x8_shuffle(lo, hi, 0, 2, 4, 6, 8, 10, 12, 14));
++        wasm_v128_store(dst + i, wasm_i16x8_shuffle(y[0], y[1], 0, 2, 4, 6, 8, 10, 12, 14));
 +    }
-+    for (; i < dstW; i++)
-+        dst[i] = FFMIN((src[filterPos[i]] * filter[i]) >> sh, (1 << 15) - 1);
++    return i;
 +}
-+/* wasm-simd-swscale end */
++
++/* the sums of the dot products of the pixels' bytes in lo and hi, each pixel in two lanes, shifted as the C's */
++static av_always_inline v128_t rgb32_dot_wasm(v128_t lo, v128_t hi, v128_t c, v128_t rnd, int sh)
++{
++    lo = wasm_i32x4_dot_i16x8(lo, c);
++    hi = wasm_i32x4_dot_i16x8(hi, c);
++    v128_t s = wasm_i32x4_add(wasm_i32x4_shuffle(lo, hi, 0, 2, 4, 6), wasm_i32x4_shuffle(lo, hi, 1, 3, 5, 7));
++    return wasm_u32x4_shr(wasm_i32x4_add(wasm_i32x4_shl(s, 8), rnd), sh);
++}
++
++/* rgb16_32ToUV_half_c_template, eight outputs (sixteen pixels) at a time: the bytes of each two pixels added, as the
++ * C's sums; returns how many were done */
++static int rgb32ToUV_half_wasm(int16_t *dstU, int16_t *dstV, const uint8_t *src, int width,
++                               int u0, int u1, int u2, int v0, int v1, int v2, unsigned rnd, int sh)
++{
++    const v128_t cu = wasm_i16x8_make(u0, u1, u2, 0, u0, u1, u2, 0);
++    const v128_t cv = wasm_i16x8_make(v0, v1, v2, 0, v0, v1, v2, 0);
++    const v128_t vrnd = wasm_i32x4_splat(rnd);
++    int i = 0;
++    for (; i + 8 <= width; i += 8) {
++        v128_t u[2], v[2];
++        for (int k = 0; k < 2; k++) {
++            v128_t p0 = wasm_v128_load(src + 8 * (i + 4 * k)), p1 = wasm_v128_load(src + 8 * (i + 4 * k) + 16);
++            v128_t e  = wasm_i32x4_shuffle(p0, p1, 0, 2, 4, 6), o = wasm_i32x4_shuffle(p0, p1, 1, 3, 5, 7);
++            v128_t lo = wasm_i16x8_add(wasm_u16x8_extend_low_u8x16(e), wasm_u16x8_extend_low_u8x16(o));
++            v128_t hi = wasm_i16x8_add(wasm_u16x8_extend_high_u8x16(e), wasm_u16x8_extend_high_u8x16(o));
++            u[k] = rgb32_dot_wasm(lo, hi, cu, vrnd, sh);
++            v[k] = rgb32_dot_wasm(lo, hi, cv, vrnd, sh);
++        }
++        wasm_v128_store(dstU + i, wasm_i16x8_shuffle(u[0], u[1], 0, 2, 4, 6, 8, 10, 12, 14));
++        wasm_v128_store(dstV + i, wasm_i16x8_shuffle(v[0], v[1], 0, 2, 4, 6, 8, 10, 12, 14));
++    }
++    return i;
++}
++
++/* RGBA or BGRA (the C's RGB32 and BGR32, without a shift), with coefficients that fit 16 bits */
++#define RGB32_WASM(origin, shp, c0, c1, c2) \
++    ((origin == AV_PIX_FMT_RGB32 || origin == AV_PIX_FMT_BGR32) && !(shp) && \
++     (c0) == (int16_t)(c0) && (c1) == (int16_t)(c1) && (c2) == (int16_t)(c2))
++/* wasm-simd-input end */
 +#endif
 +
- static void hScale16To15_c(SwsInternal *c, int16_t *dst, int dstW,
-                            const uint8_t *_src, const int16_t *filter,
-                            const int32_t *filterPos, int filterSize)
-@@ -111,6 +148,12 @@
-         sh = 16 - 1;
-     }
+ #define r ((origin == AV_PIX_FMT_BGR48BE || origin == AV_PIX_FMT_BGR48LE || origin == AV_PIX_FMT_BGRA64BE || origin == AV_PIX_FMT_BGRA64LE) ? b_r : r_b)
+ #define b ((origin == AV_PIX_FMT_BGR48BE || origin == AV_PIX_FMT_BGR48LE || origin == AV_PIX_FMT_BGRA64BE || origin == AV_PIX_FMT_BGRA64LE) ? r_b : b_r)
  
-+#ifdef WASM_SIMD_SWSCALE
-+    if (filterSize == 1) {
-+        hScale16To15_1_wasm(dst, dstW, src, filter, filterPos, sh);
-+        return;
-+    }
+@@ -273,9 +343,15 @@ static av_always_inline void rgb16_32ToY_c_template(int16_t *dst,
+ {
+     const int ry       = rgb2yuv[RY_IDX]<<rsh, gy = rgb2yuv[GY_IDX]<<gsh, by = rgb2yuv[BY_IDX]<<bsh;
+     const unsigned rnd = (32<<((S)-1)) + (1<<(S-7));
+-    int i;
++    int i = 0;
+ 
+-    for (i = 0; i < width; i++) {
++#ifdef WASM_SIMD_INPUT
++    /* the byte of r is the first with RGB32, the third with BGR32 */
++    if (RGB32_WASM(origin, shp, rgb2yuv[RY_IDX], rgb2yuv[GY_IDX], rgb2yuv[BY_IDX]))
++        i = rgb32ToY_wasm(dst, src, width, rgb2yuv[shr ? BY_IDX : RY_IDX], rgb2yuv[GY_IDX], rgb2yuv[shr ? RY_IDX : BY_IDX],
++                          rnd, (S)-6);
 +#endif
-     for (i = 0; i < dstW; i++) {
-         int j;
-         int srcPos = filterPos[i];
++    for (; i < width; i++) {
+         int px = input_pixel(i) >> shp;
+         int b  = (px & maskb) >> shb;
+         int g  = (px & maskg) >> shg;
+@@ -334,7 +410,16 @@ static av_always_inline void rgb16_32ToUV_half_c_template(int16_t *dstU,
+     maskr |= maskr << 1;
+     maskb |= maskb << 1;
+     maskg |= maskg << 1;
+-    for (i = 0; i < width; i++) {
++    i = 0;
++#ifdef WASM_SIMD_INPUT
++    if (RGB32_WASM(origin, shp, rgb2yuv[RU_IDX], rgb2yuv[GU_IDX], rgb2yuv[BU_IDX]) &&
++        RGB32_WASM(origin, shp, rgb2yuv[RV_IDX], rgb2yuv[GV_IDX], rgb2yuv[BV_IDX]))
++        i = rgb32ToUV_half_wasm(dstU, dstV, src, width,
++                                rgb2yuv[shr ? BU_IDX : RU_IDX], rgb2yuv[GU_IDX], rgb2yuv[shr ? RU_IDX : BU_IDX],
++                                rgb2yuv[shr ? BV_IDX : RV_IDX], rgb2yuv[GV_IDX], rgb2yuv[shr ? RV_IDX : BV_IDX],
++                                rnd, (S)-6+1);
++#endif
++    for (; i < width; i++) {
+         unsigned px0 = input_pixel(2 * i + 0) >> shp;
+         unsigned px1 = input_pixel(2 * i + 1) >> shp;
+         int b, r, g = (px0 & maskgx) + (px1 & maskgx);
 --- a/libswscale/output.c
 +++ b/libswscale/output.c
-@@ -465,12 +465,66 @@
+@@ -465,12 +465,66 @@ static void yuv2nv12cX_16BE_c(enum AVPixelFormat dstFormat, const uint8_t *chrDi
      yuv2nv12cX_16_c_template(1, chrDither, chrFilter, chrFilterSize, chrUSrc, chrVSrc, dest8, chrDstW, 16);
  }
  
@@ -134,7 +190,7 @@ tools/leve/video/build-ffmpeg.sh.
          int val = dither[(i + offset) & 7] << 12;
          int j;
          for (j=0; j<filterSize; j++) {
-@@ -485,8 +539,11 @@
+@@ -485,8 +539,11 @@ static void yuv2planeX_8_c(const int16_t *filter, int filterSize,
  static void yuv2plane1_8_c(const int16_t *src, uint8_t *dest, int dstW,
                             const uint8_t *dither, int offset)
  {
@@ -148,3 +204,62 @@ tools/leve/video/build-ffmpeg.sh.
          int val = (src[i] + dither[(i + offset) & 7]) >> 7;
          dest[i]= av_clip_uint8(val);
      }
+--- a/libswscale/swscale.c
++++ b/libswscale/swscale.c
+@@ -96,6 +96,43 @@ static void hScale16To19_c(SwsInternal *c, int16_t *_dst, int dstW,
+     }
+ }
+ 
++/* WebAssembly SIMD (wasm_simd128.h) for the horizontal scaler of an RGB source when the width does not change, the
++ * filter of one tap, a tenth of the time of a video (Notavia, item L6j2). Integer math giving the same results as
++ * the C below. */
++#if defined(__wasm_simd128__)
++#define WASM_SIMD_SWSCALE 1
++#include <wasm_simd128.h>
++/* wasm-simd-swscale begin */
++static void hScale16To15_1_wasm(int16_t *dst, int dstW, const uint16_t *src, const int16_t *filter,
++                                const int32_t *filterPos, int sh)
++{
++    const v128_t step = wasm_i32x4_make(0, 1, 2, 3);
++    const v128_t max = wasm_i32x4_splat((1 << 15) - 1);
++    int i = 0;
++    for (; i + 8 <= dstW; i += 8) {
++        int pos = filterPos[i];
++        v128_t s;
++        /* the eight source pixels next to each other, as when the width does not change */
++        if (wasm_i32x4_all_true(wasm_i32x4_eq(wasm_v128_load(filterPos + i), wasm_i32x4_add(wasm_i32x4_splat(pos), step))) &&
++            wasm_i32x4_all_true(wasm_i32x4_eq(wasm_v128_load(filterPos + i + 4), wasm_i32x4_add(wasm_i32x4_splat(pos + 4), step))))
++            s = wasm_v128_load(src + pos);
++        else
++            s = wasm_u16x8_make(src[filterPos[i]], src[filterPos[i + 1]], src[filterPos[i + 2]], src[filterPos[i + 3]],
++                                src[filterPos[i + 4]], src[filterPos[i + 5]], src[filterPos[i + 6]], src[filterPos[i + 7]]);
++        v128_t f = wasm_v128_load(filter + i);
++        v128_t lo = wasm_i32x4_mul(wasm_u32x4_extend_low_u16x8(s), wasm_i32x4_extend_low_i16x8(f));
++        v128_t hi = wasm_i32x4_mul(wasm_u32x4_extend_high_u16x8(s), wasm_i32x4_extend_high_i16x8(f));
++        lo = wasm_i32x4_min(wasm_i32x4_shr(lo, sh), max);
++        hi = wasm_i32x4_min(wasm_i32x4_shr(hi, sh), max);
++        /* the low 16 bits of each, as the C's int16_t */
++        wasm_v128_store(dst + i, wasm_i16x8_shuffle(lo, hi, 0, 2, 4, 6, 8, 10, 12, 14));
++    }
++    for (; i < dstW; i++)
++        dst[i] = FFMIN((src[filterPos[i]] * filter[i]) >> sh, (1 << 15) - 1);
++}
++/* wasm-simd-swscale end */
++#endif
++
+ static void hScale16To15_c(SwsInternal *c, int16_t *dst, int dstW,
+                            const uint8_t *_src, const int16_t *filter,
+                            const int32_t *filterPos, int filterSize)
+@@ -111,6 +148,12 @@ static void hScale16To15_c(SwsInternal *c, int16_t *dst, int dstW,
+         sh = 16 - 1;
+     }
+ 
++#ifdef WASM_SIMD_SWSCALE
++    if (filterSize == 1) {
++        hScale16To15_1_wasm(dst, dstW, src, filter, filterPos, sh);
++        return;
++    }
++#endif
+     for (i = 0; i < dstW; i++) {
+         int j;
+         int srcPos = filterPos[i];

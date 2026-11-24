@@ -5104,3 +5104,24 @@ Idle measures differ by ±6 MB between runs (malloc gives free spans back on its
 | page process: peak while exporting / after the collection | 709 / 316–318 MB | 708 / 315 MB |
 
 Profile after (self time, `--profiling-funcs`, `node --cpu-prof`): `hScale16To15_c` 5.8%, `x264_pixel_satd_16x16` 4.7, `hpel_filter` 4.7, `sub4x4_dct` 3.9, `x264_pixel_sad_x4_16x16` 3.9, `rgb32ToY_c` 3.5, `rgb32ToUV_half_c` 3.4, `x264_pixel_satd_8x8` 3.1, `get_ref` 3.0, `quant_4x4x4` 2.8, `mc_weight_w16` 2.8, `pixel_var_16x16` 2.6 (the Node harness's own file read about 5%). What is left is item L6j3.
+
+### L6j3: more of the MP4 encoder in WebAssembly SIMD by hand (2026-11-24)
+
+**What [code].** The same two patches in `tools/leve/video/patches/`. swscale: `rgb32ToY_c` and `rgb32ToUV_half_c` (RGB32 and BGR32 without a shift) with `i32x4.dot_i16x8`, when the coefficients fit 16 bits: the C's unsigned sum is 256 × (c0·byte0 + c1·byte1 + c2·byte2), the same modulo 2^32. x264: `pixel_var_*`, `sub4x4_dct`/`sub8x8_dct` (two 4x4 blocks per vector, columns first), `quant_4x4`/`quant_4x4x4` (the C's uint32 math in 32-bit lanes), `pixel_avg` (`u8x16.avgr`), `mc_weight`, `mc_copy` of width 16, and the SATD with the transpose by unpacks and the last butterfly replaced by `max` (|a+b| + |a−b| = 2·max(|a|,|b|); each 4x4 block's sum is even, so the halving is exact across blocks).
+
+**The same results [run].** `tools/leve/video/check-simd.sh` on the patched sources: the L6j2 checks, plus 2,400,000 checks of the variance, the transform, the quantization, the average and the weighted prediction (also in place), and 6000 rows of each RGBA conversion with the BT.601 coefficients and random ones up to ±32768, all equal. 48 frames of `triumph` encoded in Node: the same 458,586 bytes (sha256 `9cd804b2…0df2e9fb`). `triumph` exported by the page: **byte for byte the same MP4** (sha256 `1a78bf43…a46059`, 40.11 MB, as since L6g).
+
+| `triumph`, 1080p, this Windows machine | L6j2 | L6j3 |
+|---|---|---|
+| `measure-app.mjs --export=mp4`, click to file | 157 s | **132 s** (real app 111 s) |
+| encoder alone, 48 frames in Node, per frame (3 runs) | 36.1–38.0 ms | 29.9–33.6 ms |
+| encoder alone, 192 frames (the 48 repeated), per frame (2 runs) | 34.9–35.0 ms | 28.7–29.6 ms |
+| `sub4x4_dct` → `sub8x8_dct` (ms in 192 frames, profile) | 368 | 115 |
+| `mc_weight_w16` | 291 | 112 |
+| `quant_4x4x4` | 282 | 140 |
+| `rgb32ToY_c` / `rgb32ToUV_half_c` | 291 / 288 | 150 / 154 |
+| `pixel_var_16x16` | 179 | < 40 |
+| video module, wasm and mjs (Brotli) | 993,588 B | 994,780 B |
+| page process: peak while exporting / after the collection | 708 / 315 MB | 711 / 314 MB |
+
+With 48 frames, part of the time is still V8's baseline compiler (Liftoff), so the profile was taken with 192. Profile after (self time): `hScale16To15_c` 7.2%, `x264_8_encoder_encode` 6.7, `hpel_filter` 6.7, `sad_x4_16x16` 4.6, `satd_16x16` 4.2, `get_ref` 3.7, `sad_x3_16x16` 3.4, `yuv2planeX_8_c` 3.4, `satd_8x8` 2.4, `deblock_strength_c` 2.3, the RGBA conversions 2.3 each (now about memory bound). What is left is item L6j4.

@@ -1,6 +1,6 @@
-// The WebAssembly SIMD routines of item L6j2 (tools/leve/video/patches/) against the C they replace, on random inputs
-// and the extremes: they must give the same results, so the video comes out the same. Run by check-simd.sh, which
-// takes the SIMD code from the patched sources (between their "wasm-simd-* begin" and "end" lines) into *.inc.
+// The WebAssembly SIMD routines of items L6j2 and L6j3 (tools/leve/video/patches/) against the C they replace, on random
+// inputs and the extremes: they must give the same results, so the video comes out the same. Run by check-simd.sh,
+// which takes the SIMD code from the patched sources (between their "wasm-simd-* begin" and "end" lines) into *.inc.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,7 +10,10 @@
 #define ALWAYS_INLINE inline __attribute__((always_inline))
 #define av_always_inline ALWAYS_INLINE
 typedef uint8_t pixel;
+typedef int16_t dctcoef;
+typedef uint16_t udctcoef;
 #define FENC_STRIDE 16
+#define FDEC_STRIDE 32
 static inline int clip_u8(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
 #define x264_clip_pixel clip_u8
 #define av_clip_uint8 clip_u8
@@ -21,6 +24,9 @@ static inline int clip_u8(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
 #include "mc.inc"
 #include "swscale.inc"
 #include "output.inc"
+#include "dct.inc"
+#include "quant.inc"
+#include "input.inc"
 
 static uint32_t rs = 12345;
 static uint32_t rnd(void) { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; return rs; }
@@ -102,6 +108,85 @@ static void plane1_ref(const int16_t *src, uint8_t *dest, int dstW, const uint8_
     for (int i = 0; i < dstW; i++) {
         int val = (src[i] + dither[(i + offset) & 7]) >> 7;
         dest[i] = av_clip_uint8(val);
+    }
+}
+
+/* item L6j3 */
+static uint64_t var_ref(pixel *pix, intptr_t i_stride, int w, int h)
+{
+    uint32_t sum = 0, sqr = 0;
+    for (int y = 0; y < h; y++, pix += i_stride)
+        for (int x = 0; x < w; x++) { sum += pix[x]; sqr += pix[x] * pix[x]; }
+    return sum + ((uint64_t)sqr << 32);
+}
+static void sub4x4_dct_ref(dctcoef dct[16], pixel *pix1, pixel *pix2)
+{
+    dctcoef d[16], tmp[16];
+    for (int y = 0; y < 4; y++)
+        for (int x = 0; x < 4; x++) d[x + y * 4] = pix1[x + y * FENC_STRIDE] - pix2[x + y * FDEC_STRIDE];
+    for (int i = 0; i < 4; i++) {
+        int s03 = d[i*4+0] + d[i*4+3], s12 = d[i*4+1] + d[i*4+2], d03 = d[i*4+0] - d[i*4+3], d12 = d[i*4+1] - d[i*4+2];
+        tmp[0*4+i] = s03 + s12; tmp[1*4+i] = 2*d03 + d12; tmp[2*4+i] = s03 - s12; tmp[3*4+i] = d03 - 2*d12;
+    }
+    for (int i = 0; i < 4; i++) {
+        int s03 = tmp[i*4+0] + tmp[i*4+3], s12 = tmp[i*4+1] + tmp[i*4+2], d03 = tmp[i*4+0] - tmp[i*4+3], d12 = tmp[i*4+1] - tmp[i*4+2];
+        dct[i*4+0] = s03 + s12; dct[i*4+1] = 2*d03 + d12; dct[i*4+2] = s03 - s12; dct[i*4+3] = d03 - 2*d12;
+    }
+}
+#define QUANT_ONE(coef, mf, f) { \
+    if ((coef) > 0) (coef) = ((f) + (uint32_t)(coef)) * (mf) >> 16; \
+    else (coef) = -(int32_t)(((f) + (uint32_t)(-coef)) * (mf) >> 16); \
+    nz |= (coef); }
+static int quant_4x4_ref(dctcoef dct[16], udctcoef mf[16], udctcoef bias[16])
+{
+    int nz = 0;
+    for (int i = 0; i < 16; i++) QUANT_ONE(dct[i], mf[i], bias[i]);
+    return !!nz;
+}
+static void avg_ref(pixel *dst, intptr_t i_dst, pixel *src1, intptr_t i_src1, pixel *src2, intptr_t i_src2, int w, int h)
+{
+    for (int y = 0; y < h; y++, dst += i_dst, src1 += i_src1, src2 += i_src2)
+        for (int x = 0; x < w; x++) dst[x] = (src1[x] + src2[x] + 1) >> 1;
+}
+static void weight_ref(pixel *dst, intptr_t i_dst, pixel *src, intptr_t i_src, int scale, int denom, int offset, int w, int h)
+{
+    for (int y = 0; y < h; y++, dst += i_dst, src += i_src)
+        for (int x = 0; x < w; x++)
+            dst[x] = denom >= 1 ? x264_clip_pixel(((src[x] * scale + (1 << (denom - 1))) >> denom) + offset)
+                                : x264_clip_pixel(src[x] * scale + offset);
+}
+/* rgb16_32ToY_c_template and rgb16_32ToUV_half_c_template of RGB32 (bgr 0: r in the first byte) and BGR32 (bgr 1),
+ * as FFmpeg's RGB16_32FUNCS give them (S = RGB2YUV_SHIFT + 8 = 23), in unsigned math as the C's wraps */
+enum { RY, GY, BY, RU, GU, BU, RV, GV, BV };
+static void y_ref(int16_t *dst, const uint8_t *src, int width, int bgr, const int32_t *tab)
+{
+    const int shr = bgr ? 16 : 0, shb = bgr ? 0 : 16, maskr = bgr ? 0xFF0000 : 0xFF, maskb = bgr ? 0xFF : 0xFF0000;
+    const unsigned ry = (unsigned)tab[RY] << 8, gy = tab[GY], by = (unsigned)tab[BY] << 8;
+    const unsigned rnd = (32u << 22) + (1 << 16);
+    for (int i = 0; i < width; i++) {
+        uint32_t u; memcpy(&u, src + 4 * i, 4);
+        int px = u, b = (px & maskb) >> shb, g = px & 0xFF00, r = (px & maskr) >> shr;
+        dst[i] = (ry * r + gy * g + by * b + rnd) >> 17;
+    }
+}
+static void uv_half_ref(int16_t *dstU, int16_t *dstV, const uint8_t *src, int width, int bgr, const int32_t *tab)
+{
+    const int shr = bgr ? 16 : 0, shb = bgr ? 0 : 16;
+    int maskr = bgr ? 0xFF0000 : 0xFF, maskb = bgr ? 0xFF : 0xFF0000, maskg = 0xFF00;
+    const unsigned ru = (unsigned)tab[RU] << 8, gu = tab[GU], bu = (unsigned)tab[BU] << 8;
+    const unsigned rv = (unsigned)tab[RV] << 8, gv = tab[GV], bv = (unsigned)tab[BV] << 8;
+    const int maskgx = ~(maskr | maskb);
+    const unsigned rnd = (256u << 23) + (1 << 17);
+    maskr |= maskr << 1; maskb |= maskb << 1; maskg |= maskg << 1;
+    for (int i = 0; i < width; i++) {
+        uint32_t px0, px1; memcpy(&px0, src + 8 * i, 4); memcpy(&px1, src + 8 * i + 4, 4);
+        int b, r, g = (px0 & maskgx) + (px1 & maskgx);
+        int rb = px0 + px1 - g;
+        b = (rb & maskb) >> shb;
+        g = (g & maskg);
+        r = (rb & maskr) >> shr;
+        dstU[i] = (ru * r + gu * g + bu * b + rnd) >> 18;
+        dstV[i] = (rv * r + gv * g + bv * b + rnd) >> 18;
     }
 }
 
@@ -224,6 +309,88 @@ int main(void)
         free(d1); free(d2);
     }
     printf("yuv2planeX_8, yuv2plane1_8: 3000 rows each\n");
+
+    /* item L6j3: pixel_var, sub4x4_dct (one block and two side by side), quant_4x4, pixel_avg and mc_weight */
+    n = 0;
+    for (int t = 0; t < 100000; t++) {
+        int mode = t % 3;
+        for (int i = 0; i < 64 * 64; i++) { a[i] = rpix(mode); b[i] = rpix(mode == 2 ? 0 : mode); }
+        if (t % 7 == 0) memset(b, 255, sizeof b), memset(a, 0, sizeof a);
+        if (t % 11 == 0) memset(b, 0, sizeof b), memset(a, 255, sizeof a);
+        intptr_t s1 = 16 + rnd() % 48, s2 = 16 + rnd() % 48;
+        pixel *p1 = a + rnd() % 8, *p2 = b + rnd() % 8;
+        const int vs[3][2] = { {16, 16}, {8, 16}, {8, 8} };
+        for (int k = 0; k < 3; k++) {
+            uint64_t r = var_ref(p1, s1, vs[k][0], vs[k][1]), w = wasm_var(p1, s1, vs[k][0], vs[k][1]);
+            CHECK(r == w, "var %dx%d: %llx %llx\n", vs[k][0], vs[k][1], (unsigned long long)r, (unsigned long long)w);
+            n++;
+        }
+        dctcoef d1[2][16], d2[2][16];
+        sub4x4_dct_ref(d1[0], p1, p2);
+        sub4x4_dct_ref(d1[1], p1 + 4, p2 + 4);
+        memset(d2, 0x55, sizeof d2);
+        wasm_sub_dct(d2[0], d2[1], p1, p2, 1);
+        CHECK(!memcmp(d1, d2, sizeof d1), "sub_dct two blocks differs\n");
+        memset(d2, 0x55, sizeof d2);
+        wasm_sub_dct(d2[0], d2[0], p1, p2, 0);
+        CHECK(!memcmp(d1[0], d2[0], sizeof d1[0]) && d2[1][0] == 0x5555, "sub_dct one block differs\n");
+        n += 2;
+        dctcoef q1[16], q2[16];
+        udctcoef mf[16], bias[16];
+        for (int i = 0; i < 16; i++) {
+            q1[i] = t % 5 == 0 ? (int16_t)(rnd() % 2000) - 1000 : r16(mode);
+            mf[i] = t % 3 == 0 ? 1 + rnd() % 16384 : (uint16_t)rnd();
+            bias[i] = t % 3 == 0 ? rnd() % 1024 : (uint16_t)rnd();
+            if (t % 13 == 0) q1[i] = 0;
+        }
+        memcpy(q2, q1, sizeof q1);
+        int nr = quant_4x4_ref(q1, mf, bias), nw = wasm_quant_4x4(q2, mf, bias);
+        CHECK(nr == nw && !memcmp(q1, q2, sizeof q1), "quant_4x4 differs (nz %d %d)\n", nr, nw);
+        n++;
+        static pixel o1[64 * 64], o2[64 * 64];
+        const int ws[] = { 2, 4, 8, 12, 16, 20 };
+        for (int k = 0; k < 6; k++) {
+            int w = ws[k], h = 1 + rnd() % 16;
+            memset(o1, 9, sizeof o1); memset(o2, 9, sizeof o2);
+            avg_ref(o1, 64, p1, s1, p2, s2, w, h);
+            wasm_pixel_avg(o2, 64, p1, s1, p2, s2, w, h);
+            CHECK(!memcmp(o1, o2, sizeof o1), "pixel_avg %dx%d differs\n", w, h);
+            int scale = t % 4 == 0 ? (int)(rnd() % 256) - 128 : t % 4 == 1 ? (int)(rnd() % 4096) - 2048 : (int)(rnd() % 128);
+            int denom = rnd() % 8, offset = (int)(rnd() % 256) - 128;
+            weight_ref(o1, 64, p1, s1, scale, denom, offset, w, h);
+            wasm_mc_weight(o2, 64, p1, s1, scale, denom, offset, w, h);
+            CHECK(!memcmp(o1, o2, sizeof o1), "mc_weight %dx%d (%d %d %d) differs\n", w, h, scale, denom, offset);
+            /* in place, as after the average */
+            weight_ref(o1, 64, o1, 64, scale, denom, offset, w, h);
+            wasm_mc_weight(o2, 64, o2, 64, scale, denom, offset, w, h);
+            CHECK(!memcmp(o1, o2, sizeof o1), "mc_weight in place %dx%d differs\n", w, h);
+            n += 3;
+        }
+    }
+    printf("pixel_var, sub4x4_dct, quant_4x4, pixel_avg, mc_weight: %ld checks\n", n);
+
+    /* the RGBA to Y and to half-width U and V, with FFmpeg's BT.601 coefficients and random ones */
+    for (int t = 0; t < 6000; t++) {
+        int width = 1 + rnd() % 300, mode = t % 3, bgr = t & 1;
+        if (t < 4) width = 1920;
+        int32_t tab[9] = { 8414, 16519, 3208, -4865, -9528, 14392, 14392, -12061, -2332 };
+        if (t % 4 >= 2)
+            for (int i = 0; i < 9; i++) tab[i] = mode == 1 ? ((rnd() & 1) ? 32767 : -32768) : r16(0);
+        uint8_t *src = malloc(8 * width + 16);
+        for (int i = 0; i < 8 * width + 16; i++) src[i] = rpix(mode);
+        int16_t *d1 = malloc(4 * width), *d2 = malloc(4 * width), *e1 = malloc(2 * width), *e2 = malloc(2 * width);
+        y_ref(d1, src, 2 * width, bgr, tab);
+        int i = rgb32ToY_wasm(d2, src, 2 * width, tab[bgr ? BY : RY], tab[GY], tab[bgr ? RY : BY], (32u << 22) + (1 << 16), 17);
+        if (i < 2 * width) y_ref(d2 + i, src + 4 * i, 2 * width - i, bgr, tab);
+        CHECK(!memcmp(d1, d2, 4 * width), "rgb32ToY %d bgr %d differs\n", 2 * width, bgr);
+        uv_half_ref(d1, e1, src, width, bgr, tab);
+        i = rgb32ToUV_half_wasm(d2, e2, src, width, tab[bgr ? BU : RU], tab[GU], tab[bgr ? RU : BU],
+                                tab[bgr ? BV : RV], tab[GV], tab[bgr ? RV : BV], (256u << 23) + (1 << 17), 18);
+        if (i < width) uv_half_ref(d2 + i, e2 + i, src + 8 * i, width - i, bgr, tab);
+        CHECK(!memcmp(d1, d2, 2 * width) && !memcmp(e1, e2, 2 * width), "rgb32ToUV_half %d bgr %d differs\n", width, bgr);
+        free(src); free(d1); free(d2); free(e1); free(e2);
+    }
+    printf("rgb32ToY, rgb32ToUV_half: 6000 rows each\n");
     printf(fails ? "FAILED: %d\n" : "all equal\n", fails);
     return fails != 0;
 }

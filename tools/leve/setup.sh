@@ -258,7 +258,8 @@ ls -la "$L/hb/leve_ft.mjs" "$L/hb/leve_ft.wasm"
 # linked with FFmpeg 8.1.3 and x264 (tools/leve/video/build-ffmpeg.sh, about ten minutes the first time), and the
 # video writer's two resources (the title's font and the "Made with MuseScore" clip). File > Export downloads them
 # only to write an MP4 video. Built again when the source or this line changes. With WebAssembly SIMD since item L6j
-# (in its own folder, so that a build from before it is not taken), and its heaviest routines by hand since L6j2.
+# (in its own folder, so that a build from before it is not taken), and its heaviest routines by hand since L6j2
+# (more of them in L6j3).
 bash "$ROOT/tools/leve/video/build-ffmpeg.sh" "$L/ffmpeg-simd"
 FF="$L/ffmpeg-simd/prefix"
 VIDEO_OPTS="-O3 -msimd128 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=64MB \

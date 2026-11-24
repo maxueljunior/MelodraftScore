@@ -12,6 +12,8 @@
 # Item L6j2: the routines that took most of the time written by hand with WebAssembly SIMD (wasm_simd128.h), in the
 # patches of tools/leve/video/patches/ (x264's SAD, SATD and half-pixel filter; swscale's scalers of the RGBA to
 # YUV conversion): integer math giving the same results as the C, so the video is still the same, byte for byte.
+# Item L6j3: more of them the same way (x264's variance, 4x4 transform, quantization, average of two predictions,
+# weighted prediction and block copy; swscale's RGBA to Y and to half-width U and V).
 # The libraries are built again when this script or a patch changes (<dir>/prefix/.key).
 # Usage: bash tools/leve/video/build-ffmpeg.sh <dir>   (with Emscripten in the PATH; about ten minutes)
 set -eu
