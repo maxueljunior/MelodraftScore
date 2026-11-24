@@ -5292,3 +5292,33 @@ In the 19 texts of one script, full hinting gives the app's width and the light 
 The 14 texts in Edwin alone are the app's, frame and paths; the file has 142 of the app's 151 lines (103 before), and the other 9 are the two texts with a character Edwin has not got, which the app takes from Windows's fonts (Segoe UI Symbol) and the light engine from the prototype's list (L2d), the same before and after. The same box worked out outside the engine with HarfBuzz (`.cache/leve/l2u2/items.mjs`): "Ωmega" whole 584.33 × 199.33, in items 582.33 × 165.33. `edwin-frames.mscx` (L2u) is now the app's byte for byte (158 of 161 lines before); `freeserif-scripts.mscx` 8 → 10 of 14 lines ("Привет, мир — Ελληνικά" in two paths, as the app's). The SVGs of L6l and L6l4 are as they were: 2261 of 2300 lines, 4 pages equal; the three demos 3641 of 3641.
 
 **Against the engine before [run].** `compare-engines.mjs` in Docker: 2456 files, 2443 the same; of the 13 others, 9 are the same opened alone (the order of lyrics lines, by memory address, L6l4), `layout_elements_tab.mscx` has the same pieces in another order (the same cause), `freeserif-scripts.mscx` only gained the pieces of one text (its frame is the same), and the two scores above. The engine with Brotli (quality 11): 2,008,774 → 2,008,945 bytes.
+
+### L2u3: a text's other items, by bidi level and emoji sequence, drawn in the visual order (2026-11-24)
+
+**Cause [code, Qt 6.10.2].** Besides the script (L2u2), the `Itemizer` of `QTextEngine::itemize` ends an item where the bidi level changes (`QBidiAlgorithm`, the paragraph right to left when its first strong character is: `QFontMetricsF` lays a text out with `Qt::LayoutDirectionAuto`, and so does `QPainter::drawText` on a device that is not a widget, as `QPainter::begin` sets it), at an emoji sequence (the emoji segmenter gives its characters `Script_Emoji`, shaped as Common), where the flags change (a line separator) and on a tab, which is an item of its own. Each item is shaped in its level's direction, the boxes join in the text's order (`boundingBox`, `tightBoundingBox`), and `QPainter::drawText` draws the items in the visual order (`bidiReorder`), the glyphs of an item right to left in the text's order from the right (`QFontEngine::getGlyphPositions` with `RightToLeft`: the desktop's SVG path has them so). A tab never reaches Qt from a score: `TextBase::insert` makes it a space. The light engine now ports `QBidiAlgorithm` (`tools/leve/engine/levebidi.cpp`, with Qt's own Unicode 16.0 data written by `tools/leve/qt-bidi.mjs`) and runs the scanner Qt bundles (`emoji_presentation_scanner.c`, Google's emoji-segmenter 0.4.0, Apache-2.0); the page gets the pieces in the visual order with their direction, and the canvas, the PDF and the SVG draw each in it.
+
+**The port against Unicode's conformance files [run].** `BidiCharacterTest.txt` and `BidiTest.txt` as Qt's own test reads them (`tests/auto/other/qcomplextext`), built with `em++` and run in Node (`.cache/leve/l2u3/bidi-test.cpp`): 91,699 of 91,699 and 770,241 of 770,241 cases with the levels of every character not removed by X9 and the visual order (Qt's test checks the order only).
+
+**Against the desktop app [run].** `tests/fixtures/text-fonts/bidi-items.mscx`, 16 framed staff texts in FreeSerif (which the app and the light engine both have, with Hebrew and Arabic), page 1 as SVG: the app (`MuseScore4.exe -o`), the light engine before and after (`check-svg.mjs`). Frame width × height in units, and the glyph paths:
+
+| text | app | before | after |
+|---|---|---|---|
+| שלום 123 | 634.33 × 178.34, 2 paths | 648.33 × 181.34, 1 | the app's |
+| שלום 123 עולם | 1024.33 × 178.34, 3 | 1020.33 × 181.34, 1 | the app's |
+| سلام 123 | 586.34 × 208.34, 2 | 608.34 × 208.34, 1 | the app's |
+| سلام ١٢٣ عالم | 909.33 × 209.34, 3 | 913.33 × 209.34, 1 | the app's |
+| abc שלום def | 893.34 × 178.34, 3 | the app's frame, Hebrew's glyphs in the other order | the app's |
+| שלום abc עולם | 1000.33 × 178.34, 3 | the app's frame, the items in the text's order | the app's |
+| (שלום) | 472.34 × 208.34, 1 | the app's frame, the glyphs in the other order | the app's |
+| עולם (abc) 5 | 863.33 × 208.34, 4 | 864.33 × 208.34, 2 | the app's |
+| Tempo⇥120, a⇥b⇥c | 793.34 × 191.33, 347.33 × 158.33, 1 each | the app's (a space) | the app's |
+| Love ♥ it (no emoji sequence) | 671.34 × 162.38, 1 | the app's | the app's |
+| Hello עולם 2024! | 1164.34 × 178.40, 4 | 1184.34 × 181.40, 2 | the app's |
+| שלום, עולם! | 817.33 × 202.30, 1 | the app's frame, the glyphs in the other order | the app's |
+| Tea ☕ time | 885.34 × 202.33, 2 and an image | 794.34 × 170.34, 1 | 796.34 × 170.34, 3 |
+| Sun ☀️ up | 766.33 × 215.33, 2 and an image | 666.33 × 198.33, 1 | 671.33 × 165.34, 3 |
+| 1️⃣ one | 543.33 × 208.30, 1 and an image | 380.33 × 156.38, 1 | 398.33 × 154.38, 2 |
+
+The file has 140 of the app's 151 lines (112 before), 13 of the 16 texts the app's, frame and paths (3 before); the 11 other lines are the three emoji sequences, which the app draws with Windows's color font (Segoe UI Emoji, a color font being what `QFontDatabasePrivate::findFont` looks for first for `Script_Emoji`) as an image, and the frames and texts around them; the light engine follows the web prototype there, which has no color font and takes the text's own font (L2d). `edwin-frames.mscx` is still the app's byte for byte, `mixed-scripts.mscx` 142 of 151 lines, `freeserif-scripts.mscx` 10 → 11 of 14 ("שלום עולם" now the app's). The SVGs of L6l and L6l4 are as they were: 2261 of 2300 lines, 4 pages equal; the three demos 3641 of 3641.
+
+**Against the engine before [run].** `triumph.mscz`'s draw commands the same byte for byte (3 pages). `compare-engines.mjs` in Docker: 2457 files, 2445 the same; of the 12 others, 7 are the same opened alone and 2 have the same pieces in another order (`lyric-02.mei`, MNX's `lyrics-multi-line.json`): the order of lyrics lines, by memory address (L6l4); `fallback-fonts.mscx` and `freeserif-scripts.mscx` only gained pieces ("שלום", "سلام", "שלום עולם": one piece right to left), and `bidi-items.mscx` is the new score. The engine with Brotli (quality 11): 2,008,945 → 2,016,389 bytes (the data as runs of LEB128 distances: 3,435 bytes, against 6,480 as 32-bit numbers).

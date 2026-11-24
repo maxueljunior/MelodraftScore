@@ -63,6 +63,9 @@ const FALLBACK_FONTS = 'tests/fixtures/text-fonts/fallback-fonts.mscx';
 // Item L2u2: framed staff texts in Edwin of two scripts ("Ωmega", "Привет World", "ΓAΤo"…), two of them with a
 // character Edwin has not got, made by hand.
 const MIXED_SCRIPTS = 'tests/fixtures/text-fonts/mixed-scripts.mscx';
+// Item L2u3: framed staff texts in FreeSerif with Hebrew, Arabic and numbers ("שלום 123", "עולם (abc) 5"…), tabs and
+// emoji, made by hand.
+const BIDI_ITEMS = 'tests/fixtures/text-fonts/bidi-items.mscx';
 // Item L4g: MuseScore's demo with an image (Pictures/, a white PNG of 938×218 placed twice over measure 21).
 const REUNION = 'tests/fixtures/canvas/reunion.mscz';
 // Item L4r: made by hand from note-input/base.mscz (an SVG in mm with a viewBox, one in px without, and an .svgz; a
@@ -1796,6 +1799,48 @@ test.describe('light version', () => {
       ['1059.65 5437.46 1928.99 5633.8', 1], ['5371.16 3945.76 6561.49 4123.1', 2], ['5371.16 5456.48 6278.49 5624.81', 2],
       ['5371.16 9953.6 6747.49 10138.9', 2], ['1059.65 6961.19 1684.99 7123.52', 2],
     ]);
+    await context.close();
+  });
+
+  // Item L2u3: Qt also starts an item where the bidi level changes ("שלום 123" is "שלום " at level 1 and "123" at level
+  // 2) and at an emoji sequence, measures each by itself and draws them in the visual order (QTextEngine::bidiReorder),
+  // the glyphs of an item right to left in the text's order. The frames and the glyphs as the desktop's SVG.
+  test('a text right to left with numbers and Latin measured and drawn in its bidi items, as the desktop', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+      delete (HTMLInputElement.prototype as unknown as Record<string, unknown>).webkitdirectory;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles(BIDI_ITEMS);
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click())).bytes.toString('utf8').split('\n');
+    // Each staff text's frame (left, top, right, bottom), its glyph paths (one per item), in the order drawn
+    const frames: [string, string[]][] = [];
+    for (const line of svg.filter((l) => l.startsWith('<path class="StaffText"'))) {
+      const frame = /fill="none".* d="M([-\d.]+),([-\d.]+) L([-\d.]+),[-\d.]+ L[-\d.]+,([-\d.]+)/.exec(line);
+      if (frame) frames.push([frame.slice(1).join(' '), []]);
+      else frames[frames.length - 1][1].push(line);
+    }
+    // The desktop's, but for the three texts with an emoji sequence (the 6th, 8th and 13th drawn), which it draws with
+    // Windows's color emoji font. "שלום 123": 634.33 wide in two items (648.33 in one here before).
+    const desktop: [string, number][] = [
+      ['1655.87 938.334 2290.2 1116.67', 2], ['5669.27 938.334 6693.6 1116.67', 3], ['1059.65 2422.03 1645.99 2630.37', 2],
+      ['5371.16 2421.03 6280.49 2630.37', 3], ['1059.65 3941.76 1952.99 4120.1', 3], ['1059.65 9967.62 1730.99 10130', 1],
+      ['5371.16 6967.19 5718.49 7125.52', 1], ['1059.65 5425.46 1531.99 5633.8', 1], ['5371.16 3941.76 6371.49 4120.1', 3],
+      ['5371.16 5425.46 6234.49 5633.8', 4], ['1059.65 6944.18 1852.99 7135.51', 1], ['1828.87 11198.4 2646.2 11400.7', 1],
+      ['1059.65 11450.3 2223.99 11628.7', 4],
+    ];
+    expect(frames.filter((_, i) => ![5, 7, 12].includes(i)).map(([f, glyphs]) => [f, glyphs.length])).toEqual(desktop);
+    // "123" drawn on the left of "שלום ", whose glyphs start with the first letter's, on the right
+    expect(frames[0][1][0]).toContain(' d="M1703.09,996.969 ');
+    expect(frames[0][1][1]).toContain(' d="M2209.38,1010.83 ');
     await context.close();
   });
 

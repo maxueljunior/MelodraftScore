@@ -70,8 +70,10 @@ export interface DrawData {
 /** A piece of a text drawn with another font (item L2d): UTF-16 units of the text from `start`, drawn with the font file
  *  `file` ("fonts/dejavu/DejaVuSans.ttf"), or with the text's own font when "", and, with a fourth 1, as that font's
  *  .notdef glyph (no font has its characters). The web prototype draws a character the text's font has not got with
- *  the first font of Qt's list that has it (QFontEngineMulti): the engine measures it so and says which. */
-export type TextRun = [start: number, length: number, file: string, notdef?: number];
+ *  the first font of Qt's list that has it (QFontEngineMulti): the engine measures it so and says which. Item L2u3:
+ *  with a fifth 1, shaped right to left (an item at an odd bidi level); the pieces come in the order they are drawn
+ *  from the left (QPainter::drawText's visual order). */
+export type TextRun = [start: number, length: number, file: string, notdef?: number, rtl?: number];
 export interface DrawText {
   text: string;
   point?: [number, number];
@@ -80,20 +82,39 @@ export interface DrawText {
   x64?: number;
   rect?: [number, number, number, number];
   /** Only when a character comes from another font, or is drawn as the .notdef glyph (item L2d), or the text has more
-   *  than one script ("Ωmega": Qt draws "Ω" and "mega" each by itself, without kerning across, item L2u2). */
+   *  than one script ("Ωmega": Qt draws "Ω" and "mega" each by itself, without kerning across, item L2u2), bidi level
+   *  ("שלום 123": "123" is drawn left to right, on the left of "שלום ") or an emoji sequence (item L2u3). */
   runs?: TextRun[];
 }
 
-/** A text's pieces, each with its font (a font file as the family, item L2d) and its text: the whole text with its own
- *  font when the engine gave no pieces. HarfBuzz shapes a .notdef piece's characters as the .notdef glyph by itself; the
- *  canvas draws NOTDEF in their place. */
-export function textPieces(item: DrawText, font: DrawFont): { font: DrawFont; text: string; notdef: boolean }[] {
+/** A text's pieces, each with its font (a font file as the family, item L2d), its text and, when it is a piece of
+ *  the engine's, its direction (item L2u3): the whole text with its own font when the engine gave no pieces. HarfBuzz
+ *  shapes a .notdef piece's characters as the .notdef glyph by itself; the canvas draws NOTDEF in their place. */
+export function textPieces(
+  item: DrawText,
+  font: DrawFont,
+): { font: DrawFont; text: string; notdef: boolean; direction?: 'ltr' | 'rtl' }[] {
   if (!item.runs?.length) return [{ font, text: item.text, notdef: false }];
-  return item.runs.map(([start, length, file, notdef]) => ({
+  return item.runs.map(([start, length, file, notdef, rtl]) => ({
     font: file ? { ...font, family: file } : font,
     text: item.text.slice(start, start + length),
     notdef: Boolean(notdef),
+    direction: rtl ? 'rtl' : 'ltr',
   }));
+}
+
+/** Draws with the canvas in `direction` (item L2u3): a piece right to left in a paragraph right to left, so its
+ *  spaces and brackets are where Qt puts them, from the left all the same. */
+function withDirection<T>(ctx: Context, direction: 'ltr' | 'rtl' | undefined, draw: () => T): T {
+  if (direction !== 'rtl') return draw();
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'left';
+  try {
+    return draw();
+  } finally {
+    ctx.direction = 'inherit';
+    ctx.textAlign = 'start';
+  }
 }
 
 /** A character no font has (plane 16's last private one): the browser draws it as the font's .notdef glyph, and looks
@@ -501,7 +522,7 @@ function fillText(ctx: Context, item: DrawText, font: DrawFont): void {
   for (const piece of textPieces(item, font)) {
     const shown = piece.notdef ? NOTDEF.repeat([...piece.text].length) : piece.text.replace(HIDDEN_BY_QT, '');
     ctx.font = fontOf(piece.font);
-    ctx.fillText(shown, pen, y * UNIT);
+    withDirection(ctx, piece.direction, () => ctx.fillText(shown, pen, y * UNIT));
     pen += ctx.measureText(shown).width;
   }
 }
@@ -514,6 +535,8 @@ interface Piece {
   text: string;
   pen: number;
   across: boolean;
+  /** A piece of the engine's right to left (item L2u3), drawn whole. */
+  direction?: 'ltr' | 'rtl';
 }
 /** textGlyphs's pieces, by font and text; dropped with the screen's masks (a font registered again). */
 const textGlyphCache = new Map<string, Piece[]>();
@@ -540,7 +563,12 @@ function textGlyphs(ctx: Context, item: DrawText, font: DrawFont): Piece[] {
     const shown = run.notdef ? NOTDEF.repeat([...run.text].length) : run.text.replace(HIDDEN_BY_QT, '');
     if (!shown) continue;
     ctx.font = fontOf(run.font);
-    const units = RIGHT_TO_LEFT.test(shown) ? [shown] : graphemes ? Array.from(graphemes.segment(shown), (s) => s.segment) : [...shown];
+    const units =
+      run.direction === 'rtl' || RIGHT_TO_LEFT.test(shown)
+        ? [shown]
+        : graphemes
+          ? Array.from(graphemes.segment(shown), (s) => s.segment)
+          : [...shown];
     const groups = [units[0]];
     if (units.length > 1) {
       ctx.fontKerning = 'none';
@@ -582,7 +610,7 @@ function textGlyphs(ctx: Context, item: DrawText, font: DrawFont): Piece[] {
         pen += whole ? Math.round(advance(i - 1) + kerning) : advance(i - 1) + kerning;
       }
       before = at;
-      pieces.push({ font: run.font, text, pen: start + pen, across });
+      pieces.push(run.direction === 'rtl' ? { font: run.font, text, pen: start + pen, across, direction: 'rtl' } : { font: run.font, text, pen: start + pen, across });
     });
     start += pen + advance(alone.length - 1);
   }
@@ -602,7 +630,7 @@ function fillPieces(ctx: Context, pieces: Piece[], x: number, y: number, shifts:
   ctx.textBaseline = 'alphabetic';
   pieces.forEach((piece, i) => {
     ctx.font = fontOf(piece.font);
-    ctx.fillText(piece.text, x + piece.pen + shifts[i][0], y + shifts[i][1]);
+    withDirection(ctx, piece.direction, () => ctx.fillText(piece.text, x + piece.pen + shifts[i][0], y + shifts[i][1]));
   });
 }
 
@@ -611,11 +639,10 @@ function textBox(ctx: Context, item: DrawText, font: DrawFont): [number, number,
   const [x, y] = item.point ?? item.rect ?? [0, 0];
   let pen = x * UNIT;
   let box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
-  const pieces = item.runs ? textPieces(item, font) : [{ font, text: item.text, notdef: false }];
-  for (const piece of pieces) {
+  for (const piece of textPieces(item, font)) {
     const shown = piece.notdef ? NOTDEF.repeat([...piece.text].length) : piece.text.replace(HIDDEN_BY_QT, '');
     ctx.font = fontOf(piece.font);
-    const m = ctx.measureText(shown);
+    const m = withDirection(ctx, piece.direction, () => ctx.measureText(shown));
     box = [
       Math.min(box[0], pen - m.actualBoundingBoxLeft),
       Math.min(box[1], y * UNIT - m.actualBoundingBoxAscent),

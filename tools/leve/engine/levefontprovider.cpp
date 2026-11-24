@@ -26,6 +26,7 @@
 #include "global/io/file.h"
 #include "global/types/bytearray.h"
 
+#include "levebidi.h"
 #include "log.h"
 
 using namespace muse;
@@ -1422,8 +1423,8 @@ const LeveFontProvider::Fallbacks* LeveFontProvider::fallbacks() const
     return m_fallbacks.get();
 }
 
-//! A text measured as Qt measures it: its script items (QTextEngine::itemize), each made of the pieces that come from
-//! one font (QTextEngine::shapeText's itemBoundaries), each shaped by itself.
+//! A text measured as Qt measures it: its items (QTextEngine::itemize), each made of the pieces that come from one
+//! font (QTextEngine::shapeText's itemBoundaries), each shaped by itself.
 struct LeveFontProvider::Merged {
     struct Run {
         Face* face = nullptr;
@@ -1432,45 +1433,125 @@ struct LeveFontProvider::Merged {
         std::vector<ShapedGlyph> glyphs;
     };
     std::vector<std::vector<Run> > items;
+    std::vector<uint8_t> levels; // each item's bidi level
     Face* own = nullptr; // the text's font
 };
 
 namespace {
-//! QUnicodeTools::initScripts and the Itemizer's generateScriptItems: where each script item starts and its script.
-//! Common, Inherited and Unknown join the script around them (those before the first script, the one after them), and
-//! a mark its base. (Qt also starts an item where the bidi level changes, at a tab and at an emoji sequence: not here.)
-std::vector<std::pair<size_t, hb_script_t> > scriptItems(const std::u32string& text)
-{
-    hb_unicode_funcs_t* unicode = hb_unicode_funcs_get_default();
-    std::vector<std::pair<size_t, hb_script_t> > items;
-    hb_script_t script = HB_SCRIPT_COMMON;
+//! QFontDatabasePrivate::Script_Emoji, the script an emoji sequence's characters take (ISO 15924's Zsye, which no
+//! character has): its font is found as Common's, and HarfBuzz shapes it as Common
+constexpr hb_script_t EMOJI_SCRIPT = static_cast<hb_script_t>(HB_TAG('Z', 's', 'y', 'e'));
+
+//! One item of QTextEngine::itemize: where it starts, its script and its bidi level
+struct TextItem {
     size_t start = 0;
-    for (size_t i = 0; i < text.size(); ++i) {
-        const hb_script_t next = hb_unicode_script(unicode, text[i]);
-        if (next == script || commonScript(next)) {
-            continue;
-        }
-        if (commonScript(script)) {
-            script = next;
-            continue;
-        }
-        const hb_unicode_general_category_t category = hb_unicode_general_category(unicode, text[i]);
-        if (category == HB_UNICODE_GENERAL_CATEGORY_NON_SPACING_MARK || category == HB_UNICODE_GENERAL_CATEGORY_SPACING_MARK
-            || category == HB_UNICODE_GENERAL_CATEGORY_ENCLOSING_MARK) {
-            continue;
-        }
-        items.emplace_back(start, script);
-        start = i;
-        script = next;
+    hb_script_t script = HB_SCRIPT_COMMON;
+    uint8_t level = 0;
+};
+
+//! QTextEngine::itemize, for a text with no format (QFontMetricsF, and QPainter::drawText on a device that is not a
+//! widget: QPainter::begin sets Qt::LayoutDirectionAuto), as the Itemizer's generateScriptItems divides it: an item
+//! ends where the bidi level, the script or the flags change, or at 4096 UTF-16 units.
+//! - The level: QBidiAlgorithm (levebidi.cpp), the paragraph right to left when its first strong character is
+//!   (item L2u3: "שלום 123" is "שלום " at level 1 and "123" at level 2).
+//! - The script: QUnicodeTools::initScripts (Common, Inherited and Unknown join the script around them, those before
+//!   the first script the one after them, and a mark its base, item L2u2), then Script_Emoji for the characters of
+//!   an emoji sequence (the emoji segmenter, item L2u3); a "." stays in the item whatever its script.
+//! - The flags: a line separator's (U+2028) are LineOrParagraphSeparator. A tab would be an item of its own, as wide as
+//!   to the next tab stop, but no text reaches here with one: MuseScore makes it a space (TextBase::insert).
+std::vector<TextItem> textItems(const std::u32string& text)
+{
+    const size_t n = text.size();
+    std::vector<TextItem> items;
+    if (!n) {
+        return items;
     }
-    items.emplace_back(start, script);
+    // QUnicodeTools::initScripts: where each script starts
+    hb_unicode_funcs_t* unicode = hb_unicode_funcs_get_default();
+    std::vector<std::pair<size_t, hb_script_t> > scriptStarts;
+    {
+        hb_script_t script = HB_SCRIPT_COMMON;
+        size_t start = 0;
+        for (size_t i = 0; i < n; ++i) {
+            const hb_script_t next = hb_unicode_script(unicode, text[i]);
+            if (next == script || commonScript(next)) {
+                continue;
+            }
+            if (commonScript(script)) {
+                script = next;
+                continue;
+            }
+            const hb_unicode_general_category_t category = hb_unicode_general_category(unicode, text[i]);
+            if (category == HB_UNICODE_GENERAL_CATEGORY_NON_SPACING_MARK || category == HB_UNICODE_GENERAL_CATEGORY_SPACING_MARK
+                || category == HB_UNICODE_GENERAL_CATEGORY_ENCLOSING_MARK) {
+                continue;
+            }
+            scriptStarts.emplace_back(start, script);
+            start = i;
+            script = next;
+        }
+        scriptStarts.emplace_back(start, script);
+    }
+
+    char32_t highest = 0;
+    for (char32_t u : text) {
+        highest = std::max(highest, u);
+    }
+    // Every character that can be right to left, or start an isolate or an embedding, is from U+0590 on, and a line
+    // separator and every emoji sequence has one from U+203C on (below it only [0-9#*©®] are emoji, and in a sequence
+    // only with U+20E3 or U+FE0F): a text below U+0590 is in its script items
+    if (highest < 0x0590 && n < 4096) {
+        for (const auto& [start, script] : scriptStarts) {
+            items.push_back({ start, script, 0 });
+        }
+        return items;
+    }
+    std::vector<hb_script_t> scripts(n, HB_SCRIPT_COMMON);
+    for (size_t k = 0; k < scriptStarts.size(); ++k) {
+        const size_t to = k + 1 < scriptStarts.size() ? scriptStarts[k + 1].first : n;
+        std::fill(scripts.begin() + static_cast<std::ptrdiff_t>(scriptStarts[k].first), scripts.begin() + static_cast<std::ptrdiff_t>(to),
+                  scriptStarts[k].second);
+    }
+    std::vector<uint8_t> levels(n, 0);
+    if (highest >= 0x0590) {
+        bidi::levels(text, bidi::isRightToLeft(text.data(), n), levels);
+    }
+    if (highest >= 0x203C) {
+        const std::vector<bool> emoji = bidi::emojiSequences(text);
+        for (size_t i = 0; i < n; ++i) {
+            if (emoji[i]) {
+                scripts[i] = EMOJI_SCRIPT;
+            }
+        }
+    }
+    auto separator = [&text](size_t i) { return text[i] == 0x2028; };
+
+    size_t start = 0;
+    size_t units = text[0] > 0xFFFF ? 2 : 1; // UTF-16 units from `start` up to the character before `i`
+    for (size_t i = 1; i < n; ++i) {
+        if (levels[i] == levels[start] && separator(i) == separator(start) && (scripts[i] == scripts[start] || text[i] == U'.')
+            && units < 4096) {
+            units += text[i] > 0xFFFF ? 2 : 1;
+            continue;
+        }
+        items.push_back({ start, scripts[start], levels[start] });
+        start = i;
+        units = text[i] > 0xFFFF ? 2 : 1;
+    }
+    items.push_back({ start, scripts[start], levels[start] });
     return items;
 }
 
-//! The direction HarfBuzz shapes an item in: right to left for a script written so (Qt: the item's bidi level)
-hb_direction_t directionOf(hb_script_t script)
+//! The direction QTextEngine::shapeTextWithHarfbuzzNG shapes an item in: by its bidi level
+hb_direction_t directionOf(uint8_t level)
 {
-    return hb_script_get_horizontal_direction(script) == HB_DIRECTION_RTL ? HB_DIRECTION_RTL : HB_DIRECTION_LTR;
+    return level & 1 ? HB_DIRECTION_RTL : HB_DIRECTION_LTR;
+}
+
+//! The script it shapes an item with: Common for an emoji sequence (a script beyond QChar's)
+hb_script_t shapingScript(hb_script_t script)
+{
+    return script == EMOJI_SCRIPT ? HB_SCRIPT_COMMON : script;
 }
 }
 
@@ -1483,10 +1564,12 @@ bool lacks(LeveFontProvider::Face* fc, char32_t u);
 bool faceSupports(LeveFontProvider::Face* fc, hb_script_t script);
 }
 
-//! A text measured as Qt measures it, in its script items, when that is not the same as measuring it whole with its
-//! font: when it has more than one script item (item L2u2), or a character of a script that needs OpenType, which a
-//! font without that script in GSUB is not used for at all, or a character its font has not got, which comes from
-//! another font (Qt's font merging, item L2d). False when it is measured whole, as the text's one item.
+//! A text measured as Qt measures it, in its items, when that is not the same as measuring it whole with its font:
+//! when it has more than one item (of more than one script, item L2u2, or bidi level or with an emoji sequence, item
+//! L2u3), or one item HarfBuzz would shape in another direction than its level's, or a character of a script that
+//! needs OpenType, which a font without that script in GSUB is not used for at all, or a character its font has not
+//! got, which comes from another font (Qt's font merging, item L2d). False when it is measured whole, as the text's one
+//! item.
 bool LeveFontProvider::merge(const Font& f, const std::u32string& text, int sizeFactor, Merged& out) const
 {
     if (text.empty() || m_probing) {
@@ -1507,24 +1590,30 @@ bool LeveFontProvider::merge(const Font& f, const std::u32string& text, int size
             break;
         }
     }
-    const std::vector<std::pair<size_t, hb_script_t> > items = scriptItems(text);
+    const std::vector<TextItem> items = textItems(text);
     const Fallbacks* fb = needed ? fallbacks() : nullptr;
     if (!fb) {
-        if (items.size() < 2) {
+        //! One item, at the level of the direction HarfBuzz guesses from its script (the first character's that is not
+        //! Common, as initScripts gives the item), is the whole text shaped as before
+        if (items.size() < 2
+            && (items.empty() || directionOf(items[0].level)
+                == (hb_script_get_horizontal_direction(items[0].script) == HB_DIRECTION_RTL ? HB_DIRECTION_RTL : HB_DIRECTION_LTR))) {
             return false;
         }
-        //! Item L2u2: QTextEngine measures each script item by itself (shaped with its script, the whole text as context)
-        //! and joins the items' boxes (boundingBox, tightBoundingBox), even when the text's font has every character:
-        //! "Ωmega" is "Ω" (Greek) and "mega" (Latin), and its tight box is as high as the higher of the two.
+        //! Item L2u2: QTextEngine measures each item by itself (shaped with its script and its level's direction, the
+        //! whole text as context) and joins the items' boxes (boundingBox, tightBoundingBox), even when the text's font
+        //! has every character: "Ωmega" is "Ω" (Greek) and "mega" (Latin), and its tight box is as high as the higher
+        //! of the two.
         out.own = own;
         out.items.clear();
+        out.levels.clear();
         for (size_t k = 0; k < items.size(); ++k) {
             Merged::Run run;
             run.face = own;
-            run.from = items[k].first;
-            run.to = k + 1 < items.size() ? items[k + 1].first : text.size();
+            run.from = items[k].start;
+            run.to = k + 1 < items.size() ? items[k + 1].start : text.size();
             readsWholeFor(own, text, run.from, run.to);
-            run.glyphs = own->shapeIn(text, run.from, run.to - run.from, items[k].second, directionOf(items[k].second));
+            run.glyphs = own->shapeIn(text, run.from, run.to - run.from, shapingScript(items[k].script), directionOf(items[k].level));
             if (run.glyphs.empty()) {
                 //! "If Harfbuzz returns zero glyphs, we have to manually add a missing glyph"
                 ShapedGlyph missing;
@@ -1532,6 +1621,7 @@ bool LeveFontProvider::merge(const Font& f, const std::u32string& text, int size
                 run.glyphs.push_back(missing);
             }
             out.items.push_back({ std::move(run) });
+            out.levels.push_back(items[k].level);
         }
         return true;
     }
@@ -1550,12 +1640,16 @@ bool LeveFontProvider::merge(const Font& f, const std::u32string& text, int size
 
     out.own = own;
     out.items.clear();
+    out.levels.clear();
     for (size_t k = 0; k < items.size(); ++k) {
-        const size_t from = items[k].first;
-        const size_t to = k + 1 < items.size() ? items[k + 1].first : text.size();
-        const hb_script_t itemScript = items[k].second;
-        //! QFontPrivate::engineForScript: Latin and the scripts before it take Common's font, whose list has every family
-        const hb_script_t engineScript = commonScript(itemScript) || itemScript == HB_SCRIPT_LATIN ? HB_SCRIPT_COMMON : itemScript;
+        const size_t from = items[k].start;
+        const size_t to = k + 1 < items.size() ? items[k + 1].start : text.size();
+        const hb_script_t itemScript = items[k].script;
+        //! QFontPrivate::engineForScript: Latin and the scripts before it take Common's font, whose list has every family.
+        //! Item L2u3: an emoji sequence's (Script_Emoji) asks for a color font first, and the prototype has none: so the
+        //! text's own font, with the list of every family (QFontDatabasePrivate::findFont's last pass), as Common's.
+        const hb_script_t engineScript = commonScript(itemScript) || itemScript == HB_SCRIPT_LATIN || itemScript == EMOJI_SCRIPT
+                                         ? HB_SCRIPT_COMMON : itemScript;
         const int ws = writingSystemOf(engineScript);
 
         //! QFontDatabasePrivate::findFont: a font without the script that needs OpenType gives its place to the first
@@ -1610,8 +1704,8 @@ bool LeveFontProvider::merge(const Font& f, const std::u32string& text, int size
             }
         }
 
-        //! QTextEngine::shapeTextWithHarfbuzzNG: each piece shaped by its font, the item's script and direction
-        const hb_direction_t direction = directionOf(itemScript);
+        //! QTextEngine::shapeTextWithHarfbuzzNG: each piece shaped by its font, the item's script and its level's direction
+        const hb_direction_t direction = directionOf(items[k].level);
         std::vector<Merged::Run> runs;
         for (size_t i = from; i < to;) {
             size_t j = i + 1;
@@ -1623,7 +1717,7 @@ bool LeveFontProvider::merge(const Font& f, const std::u32string& text, int size
             run.from = i;
             run.to = j;
             readsWholeFor(run.face, text, i, j);
-            run.glyphs = run.face->shapeIn(text, i, j - i, itemScript, direction);
+            run.glyphs = run.face->shapeIn(text, i, j - i, shapingScript(itemScript), direction);
             if (run.glyphs.empty()) {
                 //! "If Harfbuzz returns zero glyphs, we have to manually add a missing glyph"
                 ShapedGlyph missing;
@@ -1634,6 +1728,7 @@ bool LeveFontProvider::merge(const Font& f, const std::u32string& text, int size
             i = j;
         }
         out.items.push_back(std::move(runs));
+        out.levels.push_back(items[k].level);
     }
     return true;
 }
@@ -1780,6 +1875,16 @@ std::vector<LeveFontProvider::TextRun> LeveFontProvider::textRuns(const Font& f,
     const std::u32string ucs4 = text.toStdU32String();
     Merged merged;
     if (!merge(f, ucs4, 1, merged)) {
+        //! Item L2u3: a text that is one item right to left ("(שלום)", "שלום, עולם!") is one piece of the text's own
+        //! font, so the page draws it right to left as Qt does, its glyphs in the text's order, and not in the direction
+        //! the canvas gives the text's end ("!" on the right)
+        const std::vector<TextItem> items = ucs4.empty() || m_probing ? std::vector<TextItem>() : textItems(ucs4);
+        if (items.size() == 1 && (items[0].level & 1)) {
+            TextRun piece;
+            piece.length = text.size();
+            piece.rtl = true;
+            runs.push_back(piece);
+        }
         return runs;
     }
     // UTF-16 offsets of the characters
@@ -1798,7 +1903,12 @@ std::vector<LeveFontProvider::TextRun> LeveFontProvider::textRuns(const Font& f,
         }
         return std::string();
     };
-    for (const std::vector<Merged::Run>& item : merged.items) {
+    //! Item L2u3: the items as QPainter::drawText draws them, from the left (QTextEngine::bidiReorder), and in an item
+    //! right to left its pieces from the right (QPainter::drawTextItem's loop for QFontEngineMulti)
+    for (int k : bidi::visualOrder(merged.levels)) {
+        const std::vector<Merged::Run>& item = merged.items[static_cast<size_t>(k)];
+        const bool rtl = merged.levels[static_cast<size_t>(k)] & 1;
+        const size_t first = runs.size();
         for (const Merged::Run& run : item) {
             // The characters whose cluster has the .notdef glyph (a cluster: its first character up to the next
             // cluster's, as indices in the text): no font has them, and they are drawn as that glyph
@@ -1830,9 +1940,13 @@ std::vector<LeveFontProvider::TextRun> LeveFontProvider::textRuns(const Font& f,
                 piece.length = utf16[j] - utf16[i];
                 piece.file = file;
                 piece.notdef = notdef[i - run.from];
+                piece.rtl = rtl;
                 runs.push_back(piece);
                 i = j;
             }
+        }
+        if (rtl) {
+            std::reverse(runs.begin() + static_cast<std::ptrdiff_t>(first), runs.end());
         }
     }
     return runs;

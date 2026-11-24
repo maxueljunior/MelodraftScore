@@ -1793,8 +1793,9 @@ static void textsDrawn(const DrawData& data, const DrawData::Item& item)
 }
 
 //! Item L2d: the pieces of each text a page draws with another font than its own, or as the .notdef glyph (Qt's font
-//! merging, LeveFontProvider::textRuns), or of more than one script (item L2u2), in the order DrawDataJson writes the texts: each item's datas but the empty ones,
-//! each data's texts, then its children.
+//! merging, LeveFontProvider::textRuns), or of more than one script (item L2u2), bidi level or with an emoji sequence
+//! (item L2u3), in the order DrawDataJson writes the texts: each item's datas but the empty ones, each data's texts,
+//! then its children.
 static void textRunsOf(const DrawData& data, const DrawData::Item& item, std::vector<std::vector<leve::LeveFontProvider::TextRun> >& out)
 {
     for (const DrawData::Data& d : item.datas) {
@@ -1813,7 +1814,8 @@ static void textRunsOf(const DrawData& data, const DrawData::Item& item, std::ve
 }
 
 //! Puts each text's pieces (textRunsOf) in its object as "runs": [[start, length, file], ...], UTF-16 units of the text
-//! drawn with the font file (its own font when ""), and a fourth 1 for a piece drawn as the .notdef glyph.
+//! drawn with the font file (its own font when ""), and a fourth 1 for a piece drawn as the .notdef glyph. Item L2u3: and
+//! a fifth 1 (the fourth then 0 or 1) for a piece shaped right to left; the pieces in the order they are drawn.
 static JsonObject withTextRuns(JsonObject item, const DrawData::Item& drawn,
                                const std::vector<std::vector<leve::LeveFontProvider::TextRun> >& runs, size_t& at)
 {
@@ -1837,7 +1839,10 @@ static JsonObject withTextRuns(JsonObject item, const DrawData::Item& drawn,
                     piece.append(JsonValue(static_cast<int>(run.start)));
                     piece.append(JsonValue(static_cast<int>(run.length)));
                     piece.append(JsonValue(run.file));
-                    if (run.notdef) {
+                    if (run.notdef || run.rtl) {
+                        piece.append(JsonValue(run.notdef ? 1 : 0));
+                    }
+                    if (run.rtl) {
                         piece.append(JsonValue(1));
                     }
                     list.append(piece);

@@ -229,7 +229,7 @@ export function svgElements(page: DrawPage, options: SvgOptions): string {
       // place off a multiple of 1/64 onto it.
       let pen = (item.x64 ?? Math.trunc(x0 * UNIT * 64)) / 64;
       for (const piece of textPieces(item, state.font)) {
-        const glyphs = glyphPath({ ...state, font: piece.font }, piece.text, translated(m, pen, y0 * UNIT), cls, options);
+        const glyphs = glyphPath({ ...state, font: piece.font }, piece.text, translated(m, pen, y0 * UNIT), cls, options, piece.direction);
         out.push(glyphs.path);
         pen += glyphs.advance;
       }
@@ -353,14 +353,19 @@ function svgImageElements(shapes: SvgShape[], box: Matrix, cls: string, options:
 function textElement(state: DrawState, item: DrawText, x: number, y: number, transform: string): string {
   const font = state.font;
   const family = (f: DrawFont) => `'${escapeXml(f.family.replace(/'/g, ''))}'`;
-  // Item L2d: the pieces of a text from other fonts, each in its font, which the browser puts one after the other
+  // Item L2d: the pieces of a text from other fonts, each in its font, which the browser puts one after the other. Item
+  // L2u3: in the order they are drawn from the left, each isolated in its direction (the browser reorders nothing).
   const content = item.runs
     ? textPieces(item, font)
-        .map((p) => `<tspan font-family="${family(p.font)}">${escapeXml(p.notdef ? NOTDEF.repeat([...p.text].length) : p.text.replace(HIDDEN_BY_QT, ''))}</tspan>`)
+        .map(
+          (p) =>
+            `<tspan font-family="${family(p.font)}" unicode-bidi="isolate" direction="${p.direction ?? 'ltr'}">` +
+            `${escapeXml(p.notdef ? NOTDEF.repeat([...p.text].length) : p.text.replace(HIDDEN_BY_QT, ''))}</tspan>`,
+        )
         .join('')
     : escapeXml(item.text.replace(HIDDEN_BY_QT, ''));
   return (
-    `<text${transform} x="${qn(x)}" y="${qn(y)}" font-family="${family(font)}" font-size="${qn(fontSizeOf(font))}"` +
+    `<text${transform}${item.runs ? ' unicode-bidi="bidi-override"' : ''} x="${qn(x)}" y="${qn(y)}" font-family="${family(font)}" font-size="${qn(fontSizeOf(font))}"` +
     ` font-weight="${cssWeight(font)}"${font.italic ? ' font-style="italic"' : ''}${fillOf(state.pen.color)}>${content}</text>`
   );
 }
@@ -372,10 +377,17 @@ function textElement(state: DrawState, item: DrawText, x: number, y: number, tra
  * italic the file has not imitated in the outline; hinted as the desktop loads them when the face is open in FreeType,
  * item L6l2), filled with the pen's color (item L6l). Sized and placed as Qt does (item L6q).
  */
-function glyphPath(state: DrawState, text: string, matrix: Matrix, cls: string, options: SvgOptions): { path: string; advance: number } {
+function glyphPath(
+  state: DrawState,
+  text: string,
+  matrix: Matrix,
+  cls: string,
+  options: SvgOptions,
+  direction?: 'ltr' | 'rtl',
+): { path: string; advance: number } {
   const face = options.faceOf?.(state.font);
   if (!face) return { path: '', advance: 0 };
-  const glyphs = shownGlyphs(text, face.font.shape(text));
+  const glyphs = shownGlyphs(text, face.font.shape(text, direction));
   const upem = face.font.info.upem;
   const place = qtGlyphPlaces(state.font, upem, glyphs, face.font.advances(glyphs.map((g) => g.id)));
   const size = place.size;
@@ -385,11 +397,14 @@ function glyphPath(state: DrawState, text: string, matrix: Matrix, cls: string, 
   const bold = style.bold && cssWeight(state.font) >= 700 && !!m && !m.fixedPitch && m.weightClass < 700 && size < 64;
   const elements: OutlineElement[] = [];
   const ft = face.ft;
-  glyphs.forEach((g, gi) =>
-    ft
-      ? qtGlyphOutlineFt(elements, ft.glyph(g.id, bold, style.italic), upem, size, place.x[gi], -place.y[gi])
-      : qtGlyphOutline(elements, face.font.outline(g.id), upem, size, place.x[gi], -place.y[gi], bold, style.italic),
-  );
+  // Item L2u3: a piece right to left goes in the path as Qt adds it (QFontEngine::getGlyphPositions with
+  // QTextItem::RightToLeft): its glyphs in the text's order, from the right, each in its place from the left.
+  const order = glyphs.map((_, i) => (direction === 'rtl' ? glyphs.length - 1 - i : i));
+  for (const gi of order) {
+    const g = glyphs[gi];
+    if (ft) qtGlyphOutlineFt(elements, ft.glyph(g.id, bold, style.italic), upem, size, place.x[gi], -place.y[gi]);
+    else qtGlyphOutline(elements, face.font.outline(g.id), upem, size, place.x[gi], -place.y[gi], bold, style.italic);
+  }
   if (!elements.length) return { path: '', advance: place.advance };
   const { transform, dx, dy } = transformOf(matrix);
   return { path: `<path${cls}${fillOf(state.pen.color)}${transform} d="${pathData(elements, dx, dy)}"/>`, advance: place.advance };

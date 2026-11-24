@@ -26,6 +26,15 @@ describe('textPieces', () => {
     expect(textPieces({ text: 'x', runs: [[0, 1, 'fonts/dejavu/DejaVuSans.ttf']] }, { ...edwin, weight: 75 })[0].font.weight).toBe(75);
   });
 
+  it('gives a piece of the engine its direction, in the order they are drawn from the left (item L2u3)', () => {
+    // "שלום 123": "שלום " at bidi level 1 and "123" at level 2, which Qt draws on the left
+    const pieces = textPieces({ text: 'שלום 123', runs: [[5, 3, ''], [0, 5, '', 0, 1]] }, edwin);
+    expect(pieces.map((p) => [p.text, p.direction, p.notdef])).toEqual([
+      ['123', 'ltr', false],
+      ['שלום ', 'rtl', false],
+    ]);
+  });
+
   it('draws a .notdef piece with a character no font has, which the browser draws as the .notdef glyph', () => {
     expect([...NOTDEF]).toHaveLength(1);
     expect(NOTDEF.codePointAt(0)).toBe(0x10fffd);

@@ -632,11 +632,12 @@ export async function writePdf(
     return used;
   };
 
-  /** Writes a text (or a piece of one, item L2d) and gives its advance, where the next piece starts. */
-  const text = (c: string[], state: DrawState, value: string, x: number, y: number): number => {
+  /** Writes a text (or a piece of one, item L2d, shaped in its direction, item L2u3) and gives its advance, where the
+   *  next piece starts. */
+  const text = (c: string[], state: DrawState, value: string, x: number, y: number, direction?: 'ltr' | 'rtl'): number => {
     const face = faceOf(state.font);
     if (!face || !value) return 0;
-    const shaped = face.font.shape(value);
+    const shaped = face.font.shape(value, direction);
     const glyphs = shownGlyphs(value, shaped);
     if (!glyphs.length) return 0;
     const used = usedFont(face);
@@ -677,7 +678,11 @@ export async function writePdf(
       c.push(`[${run.join('')}] TJ`);
       run = null;
     };
-    glyphs.forEach((g, i) => {
+    // Item L2u3: a piece right to left in the text's order, from the right, as Qt writes it (QFontEngine::
+    // getGlyphPositions with QTextItem::RightToLeft), each glyph in its place from the left
+    const order = glyphs.map((_, i) => (direction === 'rtl' ? glyphs.length - 1 - i : i));
+    order.forEach((i) => {
+      const g = glyphs[i];
       const gx = place.x[i];
       const gy = place.y[i];
       if (!run || gy !== runY) {
@@ -741,9 +746,11 @@ export async function writePdf(
     }
     for (const item of d.texts ?? []) {
       const [x, y] = item.point ?? item.rect ?? [0, 0];
-      // Item L2d: the pieces of a text from other fonts, one after the other
+      // Item L2d: the pieces of a text from other fonts, one after the other (item L2u3: in the order they are drawn)
       let pen = x * UNIT;
-      for (const piece of textPieces(item, state.font)) pen += text(c, { ...state, font: piece.font }, piece.text, pen, y * UNIT);
+      for (const piece of textPieces(item, state.font)) {
+        pen += text(c, { ...state, font: piece.font }, piece.text, pen, y * UNIT, piece.direction);
+      }
     }
     // An image over pmSize from its point; the PDF draws one over the unit square, its first row at the top.
     for (const item of d.pixmaps ?? []) {

@@ -156,10 +156,15 @@ EMSCRIPTEN_KEEPALIVE char* lh_info(Font* f)
 //! Shapes UTF-16 text with HarfBuzz's default features (kerning and the standard ligatures on, as the canvas and
 //! Qt draw text). Writes five numbers per glyph to `out`: glyph, cluster (a UTF-16 index), x advance, x offset,
 //! y offset. Returns the number of glyphs; when more than `capacity`, nothing is written and the caller asks again.
-EMSCRIPTEN_KEEPALIVE int lh_shape(Font* f, const uint16_t* text, int length, int32_t* out, int capacity)
+//! `direction`: HarfBuzz's guess from the text's script when 0; else hb_direction_t (item L2u3: a piece of a text in
+//! the direction of its bidi level, as Qt shapes it, the glyphs from the left).
+EMSCRIPTEN_KEEPALIVE int lh_shape(Font* f, const uint16_t* text, int length, int32_t* out, int capacity, int direction)
 {
     hb_buffer_t* buffer = hb_buffer_create();
     hb_buffer_add_utf16(buffer, text, length, 0, length);
+    if (direction) {
+        hb_buffer_set_direction(buffer, static_cast<hb_direction_t>(direction));
+    }
     hb_buffer_guess_segment_properties(buffer);
     hb_shape(f->font, buffer, nullptr, 0);
     unsigned count = hb_buffer_get_length(buffer);

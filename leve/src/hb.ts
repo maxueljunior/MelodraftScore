@@ -33,7 +33,7 @@ interface HbModule {
   _lh_open(data: number, length: number): number;
   _lh_close(font: number): void;
   _lh_info(font: number): number;
-  _lh_shape(font: number, text: number, length: number, out: number, capacity: number): number;
+  _lh_shape(font: number, text: number, length: number, out: number, capacity: number, direction: number): number;
   _lh_advances(font: number, glyphs: number, count: number, out: number): void;
   _lh_outline(font: number, glyph: number, length: number): number;
   _lh_subset(font: number, glyphs: number, count: number, length: number): number;
@@ -63,22 +63,27 @@ export class HbFont {
     hb._lh_free(info);
   }
 
-  /** The glyphs of `text` with HarfBuzz's default features (kerning and standard ligatures), as the canvas. */
-  shape(text: string): Glyph[] {
-    const known = this.shaped.get(text);
+  /** The glyphs of `text` with HarfBuzz's default features (kerning and standard ligatures), as the canvas, from the
+   *  left. In the direction HarfBuzz guesses from the text's script, or, for a piece of a text (item L2u3), in its
+   *  bidi level's: 'rtl' or 'ltr', as Qt shapes each item of a text. */
+  shape(text: string, direction?: 'ltr' | 'rtl'): Glyph[] {
+    const key = direction ? `${direction}\u0000${text}` : text;
+    const known = this.shaped.get(key);
     if (known) return known;
     const hb = this.hb;
+    // hb_direction_t: HB_DIRECTION_LTR 4, HB_DIRECTION_RTL 5; 0 to guess
+    const dir = direction === 'rtl' ? 5 : direction === 'ltr' ? 4 : 0;
     const input = hb._malloc(text.length * 2 + 2);
     const view = new Uint16Array(hb.HEAPU8.buffer, input, text.length);
     for (let i = 0; i < text.length; i += 1) view[i] = text.charCodeAt(i);
     let capacity = text.length + 8;
     let out = hb._malloc(capacity * 20);
-    let count = hb._lh_shape(this.ptr, input, text.length, out, capacity);
+    let count = hb._lh_shape(this.ptr, input, text.length, out, capacity, dir);
     if (count > capacity) {
       hb._free(out);
       capacity = count;
       out = hb._malloc(capacity * 20);
-      count = hb._lh_shape(this.ptr, input, text.length, out, capacity);
+      count = hb._lh_shape(this.ptr, input, text.length, out, capacity, dir);
     }
     const glyphs: Glyph[] = [];
     const h = hb.HEAP32;
@@ -88,7 +93,7 @@ export class HbFont {
     }
     hb._free(out);
     hb._free(input);
-    this.shaped.set(text, glyphs);
+    this.shaped.set(key, glyphs);
     return glyphs;
   }
 

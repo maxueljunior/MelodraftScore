@@ -97,17 +97,19 @@ public:
     //! Item L2d: a piece of a text that the web prototype draws with Qt's font merging (a character the text's font has not
     //! got comes from another font): `length` UTF-16 units from `start`, drawn with the font file `file` ("fonts/dejavu/
     //! DejaVuSans.ttf"), or with the text's own font when empty; `notdef`: no font has its characters, which are drawn as
-    //! that font's .notdef glyph.
+    //! that font's .notdef glyph. Item L2u3: `rtl`, shaped right to left (an item at an odd bidi level).
     struct TextRun {
         size_t start = 0;
         size_t length = 0;
         std::string file;
         bool notdef = false;
+        bool rtl = false;
     };
 
     //! Item L2d: the pieces of a text drawn with font `f`, when its font has not got a character of it (Qt's font merging),
     //! or none when the text is drawn with its font alone. Item L2u2: also a text of more than one script item, each
-    //! item a piece of its own (Qt draws each item by itself: no kerning across them).
+    //! item a piece of its own (Qt draws each item by itself: no kerning across them). Item L2u3: also of more than one
+    //! bidi level or with an emoji sequence, the pieces in the order they are drawn from the left (QPainter::drawText).
     std::vector<TextRun> textRuns(const muse::draw::Font& f, const muse::String& text) const;
 
     //! Item L2d: the font files a text in the font at `path` falls back to, by the character maps in fonts/fallback.txt,

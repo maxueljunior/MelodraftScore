@@ -206,6 +206,9 @@ add_executable(leve_engine
     leveimportconfiguration.h
     levefontprovider.cpp
     levefontprovider.h
+    levebidi.cpp
+    levebidi.h
+    levebididata.h
     leveengravingfonts.cpp
     leveengravingfonts.h
     leveimages.cpp
