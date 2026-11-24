@@ -1841,6 +1841,36 @@ test.describe('light version', () => {
     // "123" drawn on the left of "שלום ", whose glyphs start with the first letter's, on the right
     expect(frames[0][1][0]).toContain(' d="M1703.09,996.969 ');
     expect(frames[0][1][1]).toContain(' d="M2209.38,1010.83 ');
+    // Item L2u4: on the screen, "☀️" and "1️⃣" (with U+FE0F) in FreeSerif, as the SVG, and not from the browser's
+    // emoji font, wider than the engine measures: each text's ink ends where the SVG's does, at its frame.
+    const ends = await page.evaluate(
+      async ([svgText, boxes]) => {
+        const canvas = document.querySelector<HTMLCanvasElement>('canvas.page[data-index="0"]')!;
+        const { width: w, height: h } = canvas;
+        const image = new Image();
+        image.src = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svgText)))}`;
+        await image.decode();
+        const ctx = new OffscreenCanvas(w, h).getContext('2d')!;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(image, 0, 0, w, h);
+        const k = w / 10200;
+        const lastInk = (data: Uint8ClampedArray, bw: number, bh: number) => {
+          for (let x = bw - 1; x >= 0; x -= 1) for (let y = 0; y < bh; y += 1) if (data[(y * bw + x) * 4] < 160) return x;
+          return -1;
+        };
+        return boxes.map(([l, t, r, b]) => {
+          const [x0, y0, x1, y1] = [Math.floor(l * k), Math.ceil(t * k) + 2, Math.ceil(r * k) + 30, Math.floor(b * k) - 2];
+          const at = (c: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D) => x0 + lastInk(c.getImageData(x0, y0, x1 - x0, y1 - y0).data, x1 - x0, y1 - y0);
+          return { screen: at(canvas.getContext('2d')!), svg: at(ctx), frame: Math.round(r * k) };
+        });
+      },
+      [svg.join('\n'), [7, 12].map((i) => frames[i][0].split(' ').map(Number))] as const,
+    );
+    for (const end of ends) {
+      expect(Math.abs(end.screen - end.svg)).toBeLessThanOrEqual(1);
+      expect(Math.abs(end.screen - end.frame)).toBeLessThanOrEqual(1);
+    }
     await context.close();
   });
 

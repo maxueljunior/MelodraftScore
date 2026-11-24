@@ -16,6 +16,12 @@ const PX_PER_POINT = CANVAS_DPI / 72;
  *  feed, form feed, carriage return, line and paragraph separators, soft hyphen. The canvas would draw a space. */
 export const HIDDEN_BY_QT = /[\n\f\r\u2028\u2029\u00ad]/g;
 const HIDDEN_CHARACTER = /^[\n\f\r\u2028\u2029\u00ad]$/;
+/** What the canvas leaves out of a text: HIDDEN_BY_QT's characters and the emoji variation selector, U+FE0F (item
+ *  L2u4). With it the browser draws the character before from its color emoji font ("\u2600\ufe0f", "1\ufe0f\u20e3"), wider than the
+ *  engine measures; Qt (the web prototype) and the engine shape it with the text's own font, where it is a glyph of
+ *  no width (HarfBuzz, with a font that has no variant for it), as the PDF and the SVG draw it. */
+const HIDDEN_ON_CANVAS = /[\n\f\r\u2028\u2029\u00ad\ufe0f]/g;
+const shownOnCanvas = (text: string): string => text.replace(HIDDEN_ON_CANVAS, '');
 
 /** The glyphs of a shaped text that Qt draws, for the PDF and the SVG (item L6p). Qt shapes the whole text and then
  *  hides the first glyph of each cluster that starts with one of HIDDEN_BY_QT's characters (QTextEngine's
@@ -513,14 +519,14 @@ function fillText(ctx: Context, item: DrawText, font: DrawFont): void {
   const [x, y] = item.point ?? item.rect ?? [0, 0];
   if (!item.runs) {
     ctx.font = fontOf(font);
-    ctx.fillText(item.text.replace(HIDDEN_BY_QT, ''), x * UNIT, y * UNIT);
+    ctx.fillText(shownOnCanvas(item.text), x * UNIT, y * UNIT);
     return;
   }
   // Item L2d: each piece with its font, one after the other, as Qt draws a text whose pieces come from several fonts
   // (QPainter's drawTextItem for QFontEngineMulti)
   let pen = x * UNIT;
   for (const piece of textPieces(item, font)) {
-    const shown = piece.notdef ? NOTDEF.repeat([...piece.text].length) : piece.text.replace(HIDDEN_BY_QT, '');
+    const shown = piece.notdef ? NOTDEF.repeat([...piece.text].length) : shownOnCanvas(piece.text);
     ctx.font = fontOf(piece.font);
     withDirection(ctx, piece.direction, () => ctx.fillText(shown, pen, y * UNIT));
     pen += ctx.measureText(shown).width;
@@ -560,7 +566,7 @@ function textGlyphs(ctx: Context, item: DrawText, font: DrawFont): Piece[] {
   const pieces: Piece[] = [];
   let start = 0;
   for (const run of textPieces(item, font)) {
-    const shown = run.notdef ? NOTDEF.repeat([...run.text].length) : run.text.replace(HIDDEN_BY_QT, '');
+    const shown = run.notdef ? NOTDEF.repeat([...run.text].length) : shownOnCanvas(run.text);
     if (!shown) continue;
     ctx.font = fontOf(run.font);
     const units =
@@ -640,7 +646,7 @@ function textBox(ctx: Context, item: DrawText, font: DrawFont): [number, number,
   let pen = x * UNIT;
   let box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const piece of textPieces(item, font)) {
-    const shown = piece.notdef ? NOTDEF.repeat([...piece.text].length) : piece.text.replace(HIDDEN_BY_QT, '');
+    const shown = piece.notdef ? NOTDEF.repeat([...piece.text].length) : shownOnCanvas(piece.text);
     ctx.font = fontOf(piece.font);
     const m = withDirection(ctx, piece.direction, () => ctx.measureText(shown));
     box = [
@@ -681,7 +687,7 @@ function qtGlyphOrigin(x: number, y: number, font: DrawFont, across: boolean): [
 }
 
 /** Whether a text is drawn as one glyph from one font (a symbol, a single letter): then qtGlyphOrigin also holds across. */
-const oneGlyph = (item: DrawText): boolean => !item.runs && [...item.text.replace(HIDDEN_BY_QT, '')].length === 1;
+const oneGlyph = (item: DrawText): boolean => !item.runs && [...shownOnCanvas(item.text)].length === 1;
 /** Above this many pixels Chromium's Skia draws a glyph as a path (kSkSideTooBigForAtlas); up to it, from a mask it
  *  darkens at the edges (its text contrast and gamma), which Qt does not. */
 const SKIA_MAX_MASK_GLYPH = 256;

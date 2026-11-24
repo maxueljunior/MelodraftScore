@@ -5322,3 +5322,17 @@ The 14 texts in Edwin alone are the app's, frame and paths; the file has 142 of 
 The file has 140 of the app's 151 lines (112 before), 13 of the 16 texts the app's, frame and paths (3 before); the 11 other lines are the three emoji sequences, which the app draws with Windows's color font (Segoe UI Emoji, a color font being what `QFontDatabasePrivate::findFont` looks for first for `Script_Emoji`) as an image, and the frames and texts around them; the light engine follows the web prototype there, which has no color font and takes the text's own font (L2d). `edwin-frames.mscx` is still the app's byte for byte, `mixed-scripts.mscx` 142 of 151 lines, `freeserif-scripts.mscx` 10 → 11 of 14 ("שלום עולם" now the app's). The SVGs of L6l and L6l4 are as they were: 2261 of 2300 lines, 4 pages equal; the three demos 3641 of 3641.
 
 **Against the engine before [run].** `triumph.mscz`'s draw commands the same byte for byte (3 pages). `compare-engines.mjs` in Docker: 2457 files, 2445 the same; of the 12 others, 7 are the same opened alone and 2 have the same pieces in another order (`lyric-02.mei`, MNX's `lyrics-multi-line.json`): the order of lyrics lines, by memory address (L6l4); `fallback-fonts.mscx` and `freeserif-scripts.mscx` only gained pieces ("שלום", "سلام", "שלום עולם": one piece right to left), and `bidi-items.mscx` is the new score. The engine with Brotli (quality 11): 2,008,945 → 2,016,389 bytes (the data as runs of LEB128 distances: 3,435 bytes, against 6,480 as 32-bit numbers).
+
+### L2u4: an emoji with U+FE0F drawn on the screen with the text's font (2026-11-24)
+
+**Cause [run, Chromium of Playwright].** With the variation selector U+FE0F after it, Chrome draws a character from its color emoji font even when the text's font has it; without it, from the text's font. FreeSerif at 100 px, canvas `measureText`: "S☀️S" 243.105 (the emoji font), "S☀S" and "S☀︎S" (U+FE0E) 185.8; "S1️⃣S" 243.105, "S1⃣S" and "S1︎⃣S" 155.8, the width of "S1S" (U+20E3 is a mark of no width); "S☕S" 189.5 and "S♥S" 182.8 from FreeSerif already. The engine and the SVG and PDF shape the text with HarfBuzz and FreeSerif, which has no variant for U+FE0F: a glyph of no width, as Qt (the web prototype) does. The canvas now leaves U+FE0F out (`HIDDEN_ON_CANVAS` in `leve/src/draw.ts`).
+
+**Screen and PNG [run].** `bidi-items.mscx`; the last column with ink in each text's frame rows, against the engine's SVG rasterized at the same size:
+
+| | app's screen canvas (816 px wide) before → after | `render.mjs` PNG (1020 px) before → after | SVG (screen size / PNG size) |
+|---|---|---|---|
+| Sun ☀️ up | 71 → 67 | 90 → 84 | 67 / 84 |
+| 1️⃣ one | 52 → 45 | 66 → 56 | 45 / 56 |
+| Tea ☕ time | 72 → 72 | 90 → 90 | 72 / 90 |
+
+On the screen only those two texts' pixels changed (673 pixels in two boxes); the other 14 texts the same pixel for pixel. `triumph.mscz` on the screen the same pixel for pixel, 3 pages. The draw commands do not change.

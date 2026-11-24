@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l, L6l2, L6l3, L6l4, L6i, L5v, L5w, L6j, L6j2, L6j3, L6j4, L2h, L2h2, L2h3, L2h4, L2u (fechado sem mudar o motor), L2u2, L2u3. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l, L6l2, L6l3, L6l4, L6i, L5v, L5w, L6j, L6j2, L6j3, L6j4, L2h, L2h2, L2h3, L2h4, L2u (fechado sem mudar o motor), L2u2, L2u3, L2u4. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -1839,3 +1839,17 @@ De onde vinham os ~40 MB (com o Playwright, depois da coleta):
 - O texto abaixo de U+0590 (quase todos) não passa pelo algoritmo bidi nem pelo de emoji: os itens são os de escrita, como antes.
 - `emoji_presentation_scanner.c` é o arquivo do Qt (emoji-segmenter 0.4.0 do Google, Apache-2.0, compatível com a GPL-3.0), sem mudança.
 - Build no Docker como no L2u2 (`--memory 3g --memory-swap 6g`, `JOBS=1`, a cópia LF por `git -c core.autocrlf=false archive` com os arquivos do item, e o passo 8 do `setup.sh` para o `leve_hb`; o vigia em 100 e 700 MB, que não parou nada); três builds (o segundo para a ordem dos glifos e o pedaço do texto de um item só, o terceiro para os dados em LEB128). O motor de antes ficou em `.cache/leve/engine/split-before-l2u3`. Roteiros em `.cache/leve/l2u3/` (fora do Git): `make.mjs` (a partitura), `real-svg.ps1`, `texts.mjs` e `paths.mjs` (texto por texto), `bidi-test.cpp` e `bidi-test.sh` (a conformidade), `build.sh`, `cmp.sh`, `same.mjs`. Tabela em `docs/EVIDENCE.md`, seção 9, L2u3.
+
+## L2u4. Emoji com U+FE0F na tela (2026-11-24)
+
+**Pronto.** A tela (o canvas, e com ele o PNG, o vídeo e a impressão, que desenham pelo mesmo `draw.ts`) deixa de fora do texto o seletor de variação de emoji, U+FE0F (`HIDDEN_ON_CANVAS`). Com ele, o Chrome tira o caractere de antes da sua fonte de emoji colorida, mesmo quando a fonte do texto o tem; sem ele, "☀️" e "1️⃣" saem da FreeSerif, como o motor mede e como o SVG, o PDF e o protótipo desenham (no HarfBuzz, o U+FE0F numa fonte sem variante para ele é um glifo sem largura). Teste de navegador no do L2u3 (falha no build de antes: 4 px além da moldura).
+
+**Comparado.** A tela do app (o canvas da página, 1600×1000) antes e depois, com `bidi-items.mscx`: só mudaram os pixels de "Sun ☀️ up" e "1️⃣ one" (673 pixels, em duas caixas); os outros 14 textos, as pautas e as molduras iguais pixel a pixel. A última coluna com tinta de cada um contra o SVG do motor (`check-svg.mjs`, rasterizado do mesmo tamanho): antes 71 e 52 (o SVG: 67 e 45, a moldura), depois 67 e 45, os do SVG; "Tea ☕ time" 72 nos três. O mesmo no PNG do `render.mjs` (90 e 66 antes, 84 e 56 depois e no SVG). Os comandos de desenho não mudam. `triumph.mscz` na tela igual, pixel a pixel, nas 3 páginas. Não comparado com o protótipo rodando (sem o build dele): o protótipo desenha com o Qt e a FreeSerif, como o SVG do motor (L2u3). `npm test` 920 passaram (1 pulado); `test:leve` 71 de 71.
+
+**Medido.** JavaScript principal da página 26.836 → 26.881 bytes com Brotli (+45). A memória não muda.
+
+**Decisões.**
+- Tirar o U+FE0F só na tela, e não trocar pelo U+FE0E: os dois dão a mesma largura e o mesmo glifo no Chrome (medido: "S☀️S" 243,1 px com a fonte de emoji; "S☀S" e "S☀︎S" 185,8; "S1⃣S" e "S1︎⃣S" 155,8, o "S1S"), e tirar é o que o Qt faz com os outros invisíveis (`HIDDEN_BY_QT`). O SVG com texto (`textElement`) guarda o caractere.
+- Uma fonte com variante para o par (a tabela `cmap` de formato 14) daria outro glifo no motor; a tela desenharia o glifo comum. Nenhuma fonte do app tem: não tratado.
+- Os emoji sem U+FE0F (☕, ♥) já saíam da FreeSerif na tela: o Chrome só vai à fonte de emoji antes da fonte do texto com o seletor.
+- Não é trabalho de interface (o desenho da partitura): sem a impeccable. Roteiros em `.cache/leve/l2u4/` (fora do Git): `probe.mjs` (as larguras no Chrome), `capture.mjs` (a tela do app), `diff.mjs` e `crops.mjs`. Tabela em `docs/EVIDENCE.md`, seção 9, L2u4.

@@ -63,7 +63,6 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L2u4. Emoji com U+FE0F na tela [Opus]**: no canvas, "☀️" e "1️⃣" saem de uma fonte de emoji do navegador, mais largos que a medida do motor (FreeSerif), e o texto passa da moldura; o SVG e o PDF estão certos. Desenhar como o protótipo (L2u3).
 - [ ] **L5l. Emudecer o instrumento ocultado [Opus]**, com o painel de Instrumentos: `PlaybackController::onPartChanged` (`muteHiddenInstruments`), e a opção em Preferências > Áudio e MIDI.
 - [ ] **L3k. A saída de áudio [Opus]** em Preferências > Áudio e MIDI: escolher a saída do navegador (`setSinkId`), como o protótipo (item 2e4d de `docs/EVIDENCE.md`).
 - [ ] **L5r. Dispositivos MIDI [Opus]**: entrada e saída pelo Web MIDI, como o protótipo (`keys/midi-check.mjs`), e as linhas de Preferências > Áudio e MIDI.
