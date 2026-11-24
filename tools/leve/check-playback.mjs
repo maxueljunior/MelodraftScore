@@ -538,4 +538,72 @@ const wrongFlags = flagChecks.filter(([, got, want]) => got !== want);
 for (const [name, got, want] of wrongFlags) fail(`sound flags: ${name}: ${got}, should be ${want}`);
 if (!wrongFlags.length) console.log('sound flags: a new sound takes the 4 sound flags away (the same sound again does not), the 4 staff texts stay');
 
+// 8. Item L5l: the Layout panel's eye. The desktop's own files: mixer.mscz with the Flute hidden in the Layout panel and
+// saved, with "Toggle track mute by showing/hiding instruments" on (real-hide-on.mscz) and off (real-hide-off.mscz).
+// The score saved after leve_part_visible is theirs, the Flute's mute and solo as theirs, the Flute's track muted in
+// what is sent (PlaybackController::onPartChanged) or not; shown again, unmuted; Undo shows it but leaves the mute
+// (the desktop's undo does not call onPartChanged); with every instrument hidden, "play" is not allowed.
+const layoutOf = () => JSON.parse(text(leve.call('leve_layout', 'number')));
+const partVisible = (part, visible, mute) => {
+  const value = leve.call('leve_part_visible', 'number', ['number', 'number'], [part, visible ? 1 : 0]);
+  const muted = value ? leve.call('leve_play_part_changed', 'number', ['number', 'number'], [part, mute ? 1 : 0]) : 0;
+  return [value, muted];
+};
+const savedEntries = (name) => {
+  leve.call('leve_export', 'number', ['string', 'string', 'number', 'number'], [`/work/${name}`, 'mscz', 0, 0]);
+  return unzipSync(leve.engine.FS.readFile(`/work/${name}`));
+};
+const withoutEids = (xml) => xml.replace(/<eid>[^<]*<\/eid>/g, '');
+const fluteMute = (json) => JSON.parse(json || '{"tracks":[]}').tracks?.find((track) => track.instrumentId === 'flute')?.soloMuteState;
+for (const [mute, file] of [[true, 'real-hide-on.mscz'], [false, 'real-hide-off.mscz']]) {
+  const real = unzipSync(readFileSync(join(root, 'tests/fixtures/audio-midi', file)));
+  leve.open(join(root, 'tests/fixtures/playback/mixer.mscz'));
+  const before = layoutOf();
+  const result = partVisible(0, false, mute);
+  const after = layoutOf();
+  const sent = trackOf(dump(), 'flute').out;
+  const ours = savedEntries('mixer.mscz');
+  const checks = [
+    ['the panel before', rounded(before.parts.map((p) => [p.name, p.visible])), rounded([['Flute', true], ['Violoncello', true]])],
+    ['the panel after', rounded(after.parts.map((p) => p.visible)), rounded([false, true])],
+    ['the answer', rounded(result), rounded([1, mute ? 1 : 0])],
+    ['the Flute sent muted', sent.muted, mute],
+    ['mixer.mscx saved (without the eids)', withoutEids(strFromU8(ours['mixer.mscx'])) === withoutEids(strFromU8(real['mixer.mscx'])), true],
+    ["the Flute's mute and solo saved", rounded(fluteMute(strFromU8(ours['audiosettings.json'] ?? new Uint8Array()))), rounded(fluteMute(strFromU8(real['audiosettings.json'])))],
+  ];
+  const wrong = checks.filter(([, got, want]) => got !== want);
+  for (const [name, got, want] of wrong) fail(`Layout panel, option ${mute ? 'on' : 'off'}: ${name}: ${got}, should be ${want}`);
+  if (!wrong.length) {
+    console.log(`Layout panel, option ${mute ? 'on' : 'off'}: the Flute hidden; the score saved is ${file}'s (but the eids), the Flute ${mute ? 'muted' : 'not muted'} in what is sent and saved, as there`);
+  }
+}
+// Shown again (option on): unmuted. Hidden again, then Undo: shown, still muted. Both hidden: "play" not allowed.
+leve.open(join(root, 'tests/fixtures/playback/mixer.mscz'));
+partVisible(0, false, true);
+const parts = JSON.parse(text(leve.call('leve_parts', 'number')));
+partVisible(0, true, true);
+const shownAgain = trackOf(dump(), 'flute').out.muted;
+partVisible(0, false, true);
+// Two changes, as in the desktop: "Hide instrument", then "Hide staff" for its staff
+leve.call('leve_undo', 'number', ['number'], [1]);
+const undoneOnce = [layoutOf().parts[0].visible, JSON.parse(text(leve.call('leve_parts', 'number'))).undo];
+leve.call('leve_undo', 'number', ['number'], [1]);
+const afterUndo = [layoutOf().parts[0].visible, trackOf(dump(), 'flute').out.muted];
+partVisible(0, false, true);
+partVisible(1, false, true);
+const allHidden = JSON.parse(text(leve.call('leve_play_state', 'number'))).allowed;
+partVisible(1, true, true);
+const oneShown = JSON.parse(text(leve.call('leve_play_state', 'number'))).allowed;
+const moreChecks = [
+  ['the undo name', parts.undo, 'Hide staff'],
+  ['shown again, unmuted', shownAgain, false],
+  ['one Undo: the staff back, the instrument still hidden', rounded(undoneOnce), rounded([false, 'Hide instrument'])],
+  ['two Undos: shown, the mute kept', rounded(afterUndo), rounded([true, true])],
+  ['every instrument hidden: play allowed', allHidden, false],
+  ['one shown again: play allowed', oneShown, true],
+];
+const wrongMore = moreChecks.filter(([, got, want]) => got !== want);
+for (const [name, got, want] of wrongMore) fail(`Layout panel: ${name}: ${got}, should be ${want}`);
+if (!wrongMore.length) console.log('Layout panel: "Hide instrument" and "Hide staff" on the undo stack; shown again unmutes; two Undos show it and keep the mute; with every instrument hidden, play is not allowed');
+
 process.exit(failed ? 1 : 0);

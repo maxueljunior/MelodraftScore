@@ -105,6 +105,10 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   mxSendOn: '%1: Senden an',
   mxNoScore: 'Öffnen Sie eine Partitur, um ihr Mischpult zu sehen.',
   mxFailed: 'Das Mischpult hat sich nicht geändert: %1',
+  layoutNoScore: 'Öffnen Sie eine Partitur, um ihre Instrumente zu sehen.',
+  layoutNotInPart: '%1 ist nicht in diesem Auszug. Ein Instrument zu einem Auszug hinzuzufügen ist noch nicht verfügbar.',
+  layoutHint: 'Das Auge blendet ein Instrument auf den Seiten der angezeigten Partitur oder des Auszugs ein oder aus, und Rückgängig holt es zurück. Ein ausgeblendetes Instrument wird auch stummgeschaltet, sofern Einstellungen > Audio & MIDI nichts anderes sagt.',
+  playNoVisible: 'Alle Instrumente sind ausgeblendet. Blenden Sie eines im Bedienfeld Layout ein, um abzuspielen.',
   mxNoSounds: 'Die Klänge konnten nicht aufgelistet werden: Diese Kopie der App hat keinen Klang.',
   mxFxOn: '%1: an',
   browserKey: 'In einem Browser-Tab behält der Browser %1 für sich. Hier funktioniert es im Vollbild (%2, F11) oder mit Notavia als installierter App (die Schaltfläche Installieren des Browsers, in der Adressleiste).',
@@ -133,7 +137,7 @@ const locale: Locale = {
     prefsAudioOutput: 'Hier kommt der Klang aus der Standardausgabe des Systems, mit der Puffergröße, die der Browser wählt. Eine andere Ausgabe zu wählen ist noch nicht verfügbar.',
     prefsBufferBrowser: 'Vom Browser gewählt',
     prefsMidiNotYet: 'MIDI-Geräte sind noch nicht verfügbar.',
-    prefsMixerNotYet: 'Instrumente im Bedienfeld Layout ein- und auszublenden ist noch nicht verfügbar.',
+    prefsMuteHidden: 'Gilt, wenn Sie ein Instrument im Bedienfeld Layout aus- oder einblenden; eine Partitur öffnet sich mit dem Mischpult, wie es gespeichert wurde.',
   },
 };
 export default locale;

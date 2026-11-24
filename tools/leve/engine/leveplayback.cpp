@@ -270,6 +270,21 @@ leve::LeveAudioSettings& audioSettings()
 //! are on its pages (PlaybackCursor and LoopMarker paint on the current notation's view).
 const Score* s_viewScore = nullptr;
 
+//! Notation::hasVisibleParts: playing is allowed only when the notation shown has an instrument shown
+//! (PlaybackController::isPlayAllowed; item L5l)
+bool hasVisibleParts(const Score* score)
+{
+    if (!score) {
+        return false;
+    }
+    for (const Part* part : score->parts()) {
+        if (part->show()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 //! NotationPlayback::init, with the settings above
 void setupModel(PlaybackModel& model)
 {
@@ -660,6 +675,10 @@ public:
         load(score);
 
         if (command == "play") {
+            //! PlaybackController::togglePlay: not while the notation shown has no instrument shown
+            if (!hasVisibleParts(s_viewScore ? s_viewScore : score)) {
+                return;
+            }
             if (!m_loaded) {
                 m_playWhenLoaded = true;
                 return;
@@ -719,6 +738,8 @@ public:
             json += ", \"multiplier\": " + std::to_string(score->tempomap()->tempoMultiplier().val);
             //! On the pages of the notation shown (a part's, or the score's)
             const Score* shown = s_viewScore ? s_viewScore : score;
+            //! PlaybackController::isPlayAllowed (the play action is off without an instrument shown)
+            json += std::string(", \"allowed\": ") + (hasVisibleParts(shown) ? "true" : "false");
             if (mine && status == PlaybackStatus::Running) {
                 json += cursorJson(shown, tick);
             }
@@ -1095,6 +1116,15 @@ public:
     {
         if (m_model) {
             m_model->reload();
+        }
+    }
+
+    //! PlaybackController::pause, while it plays
+    void pause()
+    {
+        if (m_player && isPlaying()) {
+            m_player->pause();
+            leve_play_changed();
         }
     }
 
@@ -2583,6 +2613,41 @@ bool leve::playbackMixerSet(MasterScore* score, const std::string& channel, cons
     audioSettings().setTrackOutputParams(id, out);
     if (live) {
         live->mixerTrackChanged(id);
+    }
+    leve_play_changed();
+    return true;
+}
+
+bool leve::playbackPartChanged(MasterScore* score, const Score* shown, const Part* part, bool muteHidden)
+{
+    if (!score || !shown || !part) {
+        return false;
+    }
+    LevePlayback* live = s_playback && s_playback->hasScore(score) ? s_playback : nullptr;
+    //! if (!m_notation->hasVisibleParts()) pause();
+    if (live && !hasVisibleParts(shown)) {
+        live->pause();
+    }
+    if (!muteHidden) {
+        return false;
+    }
+    //! The notation shown's mute and solo (audioSettings follows setCurrentNotation): mute = !part->show()
+    PlaybackModel model(nullptr);
+    std::vector<InstrumentTrackId> tracks;
+    for (const InstrumentTrackId& trackId : part->instrumentTrackIdList()) {
+        tracks.push_back(trackId);
+    }
+    if (part->hasChordSymbol()) {
+        tracks.push_back(model.chordSymbolsTrackId(part->id()));
+    }
+    for (const InstrumentTrackId& trackId : tracks) {
+        leve::LeveAudioSettings::SoloMuteState state = audioSettings().trackSoloMuteState(trackId);
+        state.mute = !part->show();
+        audioSettings().setTrackSoloMuteState(trackId, state);
+    }
+    s_writeAudioSettings = true;
+    if (live) {
+        live->mixerSoloMuteChanged();
     }
     leve_play_changed();
     return true;

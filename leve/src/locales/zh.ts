@@ -104,6 +104,10 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   mxSendOn: '%1：发送已开启',
   mxNoScore: '打开乐谱以查看其混音器。',
   mxFailed: '混音器没有更改：%1',
+  layoutNoScore: '打开乐谱以查看其乐器。',
+  layoutNotInPart: '%1 不在此分谱中。向分谱添加乐器暂不可用。',
+  layoutHint: '眼睛按钮可在当前乐谱或分谱的页面上显示或隐藏乐器，撤销可将其恢复。隐藏的乐器也会被静音，除非在 偏好设置 > 音频与MIDI 中另行设置。',
+  playNoVisible: '所有乐器均已隐藏。请在“版面”面板中显示一个乐器以播放。',
   mxNoSounds: '无法列出声音：此应用副本没有声音。',
   mxFxOn: '%1：开启',
   browserKey: '在浏览器标签页中，浏览器会自己保留 %1。在这里，它可以在全屏模式（%2，F11）下使用，或者将 Notavia 安装为应用后使用（浏览器地址栏中的“安装”按钮）。',
@@ -132,7 +136,7 @@ const locale: Locale = {
     prefsAudioOutput: '在这里，声音从系统的默认输出发出，缓冲区大小由浏览器选择。选择其他输出暂不可用。',
     prefsBufferBrowser: '由浏览器选择',
     prefsMidiNotYet: 'MIDI 设备暂不可用。',
-    prefsMixerNotYet: '在“版面”面板中显示和隐藏乐器暂不可用。',
+    prefsMuteHidden: '在“版面”面板中隐藏或显示乐器时生效；乐谱打开时，混音器保持保存时的状态。',
   },
 };
 export default locale;

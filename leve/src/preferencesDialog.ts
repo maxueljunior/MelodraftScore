@@ -37,7 +37,7 @@ const NOTES = {
     prefsAudioOutput: 'Here the sound goes to the system’s default output, with the buffer size the browser chooses. Choosing another output is not available yet.',
     prefsBufferBrowser: 'Chosen by the browser',
     prefsMidiNotYet: 'MIDI devices are not available yet.',
-    prefsMixerNotYet: 'Showing and hiding instruments in the Layout panel is not available yet.',
+    prefsMuteHidden: 'It acts when you hide or show an instrument in the Layout panel; a score opens with its mixer as it was saved.',
   },
   pt: {
     prefsImportLead: 'Estas configurações valem quando você abre um arquivo de outro programa, como MusicXML, MIDI ou MEI. Uma partitura já aberta fica como foi aberta.',
@@ -59,7 +59,7 @@ const NOTES = {
     prefsAudioOutput: 'Aqui o som sai pela saída padrão do sistema, com o tamanho de buffer que o navegador escolhe. Escolher outra saída ainda não está disponível.',
     prefsBufferBrowser: 'Escolhido pelo navegador',
     prefsMidiNotYet: 'Os dispositivos MIDI ainda não estão disponíveis.',
-    prefsMixerNotYet: 'Mostrar e ocultar instrumentos no painel Layout ainda não está disponível.',
+    prefsMuteHidden: 'Vale quando você oculta ou exibe um instrumento no painel Layout; uma partitura abre com o mixer como foi salvo.',
   },
 } as const;
 export type NoteKey = keyof (typeof NOTES)['en'];
@@ -485,10 +485,12 @@ const audioMidiPage: Page = {
     const quality = section(tr('playbackQuality'));
     quality.append(checkbox(tr('warmerSound'), draft.app.useSoundFontLowPassFilter, (on) => (draft.app.useSoundFontLowPassFilter = on)));
 
-    // MixerSection: the option is on by default; hiding an instrument does not exist yet (item L5l)
+    // MixerSection: on by default; it mutes or unmutes an instrument's tracks when the Layout panel hides or shows it
+    // (PlaybackController::onPartChanged, item L5l), read when that happens
     const mixer = section(tr('mixer'));
-    mixer.classList.add('prefs-disabled');
-    mixer.append(checkbox(tr('muteHidden'), true), offNote(n('prefsMixerNotYet')));
+    mixer.append(
+      checkbox(tr('muteHidden'), draft.app.muteHiddenInstruments, (on) => (draft.app.muteHiddenInstruments = on), n('prefsMuteHidden')),
+    );
 
     panel.append(audio, midi, quality, mixer);
   },

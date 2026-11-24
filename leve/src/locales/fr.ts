@@ -105,6 +105,10 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   mxSendOn: '%1 : envoi activé',
   mxNoScore: 'Ouvrez une partition pour voir son mélangeur.',
   mxFailed: 'Le mélangeur n’a pas changé : %1',
+  layoutNoScore: 'Ouvrez une partition pour voir ses instruments.',
+  layoutNotInPart: '%1 n’est pas dans cette partie. Ajouter un instrument à une partie n’est pas encore disponible.',
+  layoutHint: 'L’œil affiche ou masque un instrument sur les pages de la partition ou de la partie affichée, et Annuler le fait revenir. Un instrument masqué est aussi rendu muet, sauf si Préférences > Audio et MIDI en décide autrement.',
+  playNoVisible: 'Tous les instruments sont masqués. Affichez-en un dans le panneau Disposition pour lire.',
   mxNoSounds: 'Impossible de lister les sons : cette copie de l’application n’a pas de son.',
   mxFxOn: '%1 : activé',
   browserKey: 'Dans un onglet, le navigateur garde %1 pour lui. Ici, le raccourci fonctionne en plein écran (%2, F11) ou avec Notavia installé comme application (le bouton Installer du navigateur, dans la barre d’adresse).',
@@ -130,7 +134,7 @@ const notes: Record<NoteKey, string> = {
   prefsAudioOutput: 'Ici, le son sort par la sortie par défaut du système, avec la taille de tampon que choisit le navigateur. Choisir une autre sortie n’est pas encore disponible.',
   prefsBufferBrowser: 'Choisie par le navigateur',
   prefsMidiNotYet: 'Les appareils MIDI ne sont pas encore disponibles.',
-  prefsMixerNotYet: 'Afficher et masquer des instruments dans le panneau Disposition n’est pas encore disponible.',
+  prefsMuteHidden: 'S’applique quand vous masquez ou affichez un instrument dans le panneau Disposition ; une partition s’ouvre avec son mélangeur tel qu’il a été enregistré.',
 };
 
 /** French typography (DESIGN.md): a no-break space before : ; ? ! and », and after «, so the mark never starts a line. */

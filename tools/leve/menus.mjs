@@ -269,8 +269,8 @@ for (const [code, ctx, en] of [['customize-toolbar', 'notation', 'Customize tool
 
 // Edit > Undo and Redo with the name of the change, as AppMenuModel::updateUndoRedoItems titles them, and the names of
 // the changes the engine makes (the actionName of each undoable change, TranslatableString("undoableAction", …)).
-const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part'];
-const notationSrc = readFileSync(join(ms, 'src/notation/internal/masternotation.cpp'), 'utf8') + readFileSync(join(ms, 'src/notation/internal/excerptnotation.cpp'), 'utf8');
+const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrument', 'Show instrument', 'Hide staff', 'Show staff'];
+const notationSrc = ['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp'].map((file) => readFileSync(join(ms, 'src/notation/internal', file), 'utf8')).join('');
 for (const name of UNDOABLE) {
   if (!notationSrc.includes(`TranslatableString("undoableAction", "${name}")`)) throw new Error(`"${name}" is not an undoable action of the notation`);
 }
@@ -618,6 +618,15 @@ const MS_MESSAGES = {
   mxChangeSoundText: ['playback', 'Sound flags on this instrument may be reset, but staff text will remain. This action can’t be undone.'],
   mxChangeSound: ['playback', 'Change sound'],
   dontShowAgain: ['global', 'Don’t show again'],
+  // The Layout panel (item L5l): LayoutControlPanel.qml, VisibilityBox.qml and NotationParts::setPartVisible
+  layoutAdd: ['layoutpanel', 'Add'],
+  layoutMoveUp: ['layoutpanel', 'Move selected instruments up'],
+  layoutMoveDown: ['layoutpanel', 'Move selected instruments down'],
+  layoutRemove: ['layoutpanel', 'Remove selected instruments'],
+  layoutVisible: ['ui', 'Visible'],
+  layoutHidden: ['ui', 'Hidden'],
+  hideInstrument: ['undoableAction', 'Hide instrument'],
+  showInstrument: ['undoableAction', 'Show instrument'],
   menuBack: ['global', 'Back'],
 };
 // The English of i18n.ts, to check the list above against.

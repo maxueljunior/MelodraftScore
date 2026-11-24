@@ -9,4 +9,4 @@ export const UNDO_TITLES: {
   undo: { en: string; pt: string };
   redo: { en: string; pt: string };
   names: Record<string, { en: string; pt: string }>;
-} = {"undo":{"en":"Undo ‘%1’","pt":"Desfazer ‘%1’"},"redo":{"en":"Redo ‘%1’","pt":"Refazer ‘%1’"},"names":{"Add/remove parts":{"en":"Add/remove parts","pt":"Adicionar/remover partes"},"Rename part":{"en":"Rename part","pt":"Renomear parte"},"Reset part":{"en":"Reset part","pt":"Redefinir parte"}}};
+} = {"undo":{"en":"Undo ‘%1’","pt":"Desfazer ‘%1’"},"redo":{"en":"Redo ‘%1’","pt":"Refazer ‘%1’"},"names":{"Add/remove parts":{"en":"Add/remove parts","pt":"Adicionar/remover partes"},"Rename part":{"en":"Rename part","pt":"Renomear parte"},"Reset part":{"en":"Reset part","pt":"Redefinir parte"},"Hide instrument":{"en":"Hide instrument","pt":"Ocultar instrumento"},"Show instrument":{"en":"Show instrument","pt":"Exibir instrumento"},"Hide staff":{"en":"Hide staff","pt":"Ocultar pauta"},"Show staff":{"en":"Show staff","pt":"Exibir pauta"}}};

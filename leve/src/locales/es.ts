@@ -104,6 +104,10 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   mxSendOn: '%1: envío activado',
   mxNoScore: 'Abra una partitura para ver su mezclador.',
   mxFailed: 'El mezclador no cambió: %1',
+  layoutNoScore: 'Abra una partitura para ver sus instrumentos.',
+  layoutNotInPart: '%1 no está en esta parte. Añadir un instrumento a una parte aún no está disponible.',
+  layoutHint: 'El ojo muestra u oculta un instrumento en las páginas de la partitura o la parte que se ve, y Deshacer lo trae de vuelta. Un instrumento oculto también se silencia, salvo que Preferencias > Audio & MIDI diga otra cosa.',
+  playNoVisible: 'Todos los instrumentos están ocultos. Muestre uno en el panel Diseño para reproducir.',
   mxNoSounds: 'No se pudieron listar los sonidos: esta copia de la aplicación no tiene sonido.',
   mxFxOn: '%1: activado',
   browserKey: 'En una pestaña, el navegador se queda con %1. Aquí funciona en pantalla completa (%2, F11) o con Notavia instalado como aplicación (el botón Instalar del navegador, en la barra de direcciones).',
@@ -132,7 +136,7 @@ const locale: Locale = {
     prefsAudioOutput: 'Aquí el sonido sale por la salida predeterminada del sistema, con el tamaño de búfer que elige el navegador. Elegir otra salida aún no está disponible.',
     prefsBufferBrowser: 'Elegido por el navegador',
     prefsMidiNotYet: 'Los dispositivos MIDI aún no están disponibles.',
-    prefsMixerNotYet: 'Mostrar y ocultar instrumentos en el panel Diseño aún no está disponible.',
+    prefsMuteHidden: 'Actúa cuando oculta o muestra un instrumento en el panel Diseño; una partitura se abre con su mezclador tal como se guardó.',
   },
 };
 export default locale;

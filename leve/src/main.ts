@@ -559,7 +559,7 @@ function activate(score: OpenScore): Promise<void> {
     setArea('score');
     // The transport shows this score's tempo and position (the engine holds one score at a time).
     void engine.request('playState', {}).then(showPlay, () => {});
-    if (panel === 'mixer') void mixer?.refresh();
+    refreshPanels();
   });
   // A switch that failed does not stop the next ones (nor File > Parts' actions, which wait in the same line)
   switching = run.catch(() => {});
@@ -611,9 +611,10 @@ function applyShown(score: OpenScore, result: ShownNotation, before: string, was
   renderTabs();
   showZoom();
   showPage();
-  // The cursor and the loop markers are on this notation's pages, and the mixer shows its mute and solo.
+  // The cursor and the loop markers are on this notation's pages, the mixer shows its mute and solo, and the Layout
+  // panel its instruments.
   void engine.request('playState', {}).then(showPlay, () => {});
-  if (panel === 'mixer') void mixer?.refresh();
+  refreshPanels();
 }
 
 /** Changes what the engine shows of `score` (it becomes the tab shown first), in turn with the tab switches. `op`
@@ -684,6 +685,19 @@ function changeParts<R extends ShownNotation>(
 /** One of File > Parts' actions (item L7a), or Edit > Undo or Redo (item L7c), done by the engine. */
 const partsAction = (score: OpenScore, op: PartOp, outsideStack?: (result: ShownNotation & { value: number }) => boolean) =>
   changeParts(score, () => engine.request('parts', { op }), op, outsideStack);
+
+/** The Layout panel's eye (item L5l): the instrument `part` (its index in the score) shown or hidden in the notation
+ *  shown, an undoable change; with Preferences > Audio & MIDI's option its tracks are muted or unmuted too
+ *  (PlaybackController::onPartChanged), which marks the score not saved outside the undo stack, as the mixer does. */
+async function setPartVisible(part: number, visible: boolean): Promise<void> {
+  const score = current;
+  if (!score) return;
+  const op: PartOp = ['visible', part, visible];
+  await changeParts(score, () => engine.request('parts', { op, mute: appPrefs.muteHiddenInstruments }), op, (result) => {
+    if (result.muted) score.mixerChanged = true;
+    return !!result.muted;
+  });
+}
 
 /** Edit > Undo and Redo (NotationActionController::undo, redo), of the score shown. */
 function undoRedo(redo: boolean): void {
@@ -889,6 +903,10 @@ function showPlay(state: PlayState): void {
   const label = running ? t('pause') : title;
   playButton.setAttribute('aria-label', label);
   playButton.title = shortcut ? `${label} (${shortcut})` : label;
+  // PlaybackController::isPlayAllowed: off while every instrument of the notation shown is hidden (item L5l)
+  const allowed = state.allowed !== false;
+  playButton.setAttribute('aria-disabled', String(!allowed));
+  if (!allowed) playButton.title = t('playNoVisible');
   $('#play-time').textContent = formatTime(state.secs ?? 0);
   $('#play-pos').textContent = `${state.measure ?? 1}.${state.beat ?? 1}`;
   $('#play-bpm').textContent = `= ${state.bpm ?? '–'}`;
@@ -977,6 +995,10 @@ async function doStartAudio(): Promise<boolean> {
 /** MuseScore's play action: plays, pauses, or goes on from where it paused. */
 async function togglePlay(): Promise<void> {
   if (!current || audioStarting) return;
+  if (lastPlay.allowed === false && lastPlay.status !== 'running') {
+    tell(t('playNoVisible'));
+    return;
+  }
   await holdingAudio(async () => {
     if (!audio && !(await startAudio())) return;
     audio!.resume();
@@ -1753,9 +1775,42 @@ let soundIndex: Promise<import('./soundParts').SoundFontIndex | null> | null = n
 const panelBody = $('#panel .p-body');
 const panelEmpty = $('#panel .p-body .empty');
 const panelMore = $<HTMLButtonElement>('#panel-more');
+// The Layout panel (layout.ts, item L5l), downloaded when it first opens, as the Mixer.
+let layout: import('./layout').Layout | null = null;
+let layoutLoading: Promise<void> | null = null;
+function showLayout(): void {
+  const open = panel === 'layout';
+  if (layout) layout.el.hidden = !open;
+  if (!open) return;
+  if (layout) {
+    void layout.refresh();
+    return;
+  }
+  layoutLoading ??= import('./layout').then(({ Layout }) => {
+    layout = new Layout({
+      engine,
+      ready: async () => {
+        if (!current) return false;
+        await currentInEngine();
+        return true;
+      },
+      setVisible: setPartVisible,
+      tell,
+    });
+    panelBody.append(layout.el);
+    showLayout();
+  });
+}
+
+/** The panel open shows what the engine now has (another score or notation, or a change of it). */
+function refreshPanels(): void {
+  if (panel === 'mixer') void mixer?.refresh();
+  if (panel === 'layout') void layout?.refresh();
+}
+
 function showMixer(): void {
   const open = panel === 'mixer';
-  panelEmpty.hidden = open;
+  panelEmpty.hidden = open || panel === 'layout';
   if (mixer) mixer.el.hidden = !open;
   mixer?.show(open && document.visibilityState === 'visible');
   panelMore.setAttribute('aria-disabled', String(!open));
@@ -1820,6 +1875,7 @@ function showPanel(): void {
   else delete app.dataset.panel;
   panelEl.hidden = !panel;
   showMixer();
+  showLayout();
   if (panel) {
     $('#panel-title').textContent = t(PANELS[panel]);
     panelEl.setAttribute('aria-label', t(PANELS[panel]));

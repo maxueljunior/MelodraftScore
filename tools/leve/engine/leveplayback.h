@@ -23,6 +23,7 @@
 
 namespace mu::engraving {
 class MasterScore;
+class Part;
 class Score;
 struct SettingsCompat;
 }
@@ -100,6 +101,12 @@ std::string playbackMixer(mu::engraving::MasterScore* score);
 //! "mute" or "solo" (1 or 0), "send<n>" (0 to 1) or "send<n>-on" (1 or 0). It is kept as the score's (and saved with
 //! it), and the audio engine gets it at once if the score's tracks are there. False for a channel the score has not.
 bool playbackMixerSet(mu::engraving::MasterScore* score, const std::string& channel, const std::string& field, double value);
+
+//! PlaybackController::onPartChanged, after the Layout panel showed or hid `part` of the notation shown (`shown`,
+//! the score's or a part's; item L5l): playing pauses when the notation has no instrument shown any more (and "play"
+//! is not allowed then); with `muteHidden`, each track of the part (and its chord symbols') gets mute = hidden in
+//! that notation's mute and solo, its solo as it was, and the audio engine gets it at once. True when it muted.
+bool playbackPartChanged(mu::engraving::MasterScore* score, const mu::engraving::Score* shown, const mu::engraving::Part* part, bool muteHidden);
 
 //! A track's new sound, chosen in the mixer (InputResourceItem): a preset of the SoundFont `font` (its bank, program
 //! and name), or with a bank below 0 the font's "Choose automatically". Kept as the score's; when the track is in the

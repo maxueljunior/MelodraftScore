@@ -71,6 +71,9 @@
 #include "engraving/dom/textlinebase.h"
 #include "engraving/dom/utils.h"
 #include "engraving/editing/editexcerpt.h"
+#include "engraving/editing/editpart.h"
+#include "engraving/editing/editstaff.h"
+#include "engraving/editing/editsystemlocks.h"
 #include "engraving/editing/undo.h"
 #include "engraving/style/textstyle.h"
 #include "engraving/infrastructure/localfileinfoprovider.h"
@@ -2549,6 +2552,101 @@ int leve_undo(int undo)
         showPart(nullptr);
     }
     return 1;
+}
+
+//! The Layout panel (item L5l, LayoutPanelTreeModel::load and PartTreeItem::init) of the notation shown, as JSON:
+//! {"parts": [{"part", "name", "visible", "exists"}]}: the score's instruments ("part": the index of the instrument
+//! in the score), in the score's order, or in a part in the part's order with the instruments it has not at the end
+//! (sortParts); "name" is the instrument's (nameAsPlainText, its blanks collapsed); "visible" whether the part has it
+//! shown (Part::show); "exists" whether the notation has it (in a part, an instrument it has not is shown hidden).
+//! The caller frees the result with leve_free.
+char* leve_layout()
+{
+    std::string json = "{\"parts\": [";
+    const Score* shown = s_viewPart && s_viewPart->excerptScore() ? s_viewPart->excerptScore() : s_score;
+    if (s_score && shown) {
+        std::vector<Part*> masterParts = s_score->parts();
+        if (shown != s_score) {
+            std::vector<ID> order;
+            for (const Part* part : shown->parts()) {
+                order.push_back(part->id());
+            }
+            auto rank = [&](const Part* part) { return std::distance(order.begin(), std::find(order.begin(), order.end(), part->id())); };
+            std::stable_sort(masterParts.begin(), masterParts.end(), [&](const Part* a, const Part* b) { return rank(a) < rank(b); });
+        }
+        bool first = true;
+        for (const Part* masterPart : masterParts) {
+            const Part* part = shown->partById(masterPart->id());
+            const Part* named = part ? part : masterPart;
+            json += std::string(first ? "" : ", ") + "{\"part\": " + std::to_string(muse::indexOf(s_score->parts(), masterPart))
+                    + ", \"name\": " + jsonText(named->instrument()->nameAsPlainText().simplified())
+                    + ", \"visible\": " + (part && part->show() ? "true" : "false")
+                    + ", \"exists\": " + (part ? "true" : "false") + "}";
+            first = false;
+        }
+    }
+    return copyText(json + "]}");
+}
+
+//! The Layout panel's eye of an instrument (`part`: its index in the score) in the notation shown (item L5l):
+//! PartTreeItem::listenVisibilityChanged and NotationParts::setPartVisible, an undoable change of that notation, "Hide
+//! instrument" or "Show instrument" (EditPart::setPartVisible; shown again, EditSystemLocks::
+//! removeSystemLocksContainingMMRests). Returns 1, or 0 when nothing changed (the part already so, or not in the part
+//! shown: adding an instrument to a part is not here yet). The page then calls leve_play_part_changed.
+int leve_part_visible(int part, int visible)
+{
+    Score* shown = s_viewPart && s_viewPart->excerptScore() ? s_viewPart->excerptScore() : s_score;
+    if (!s_score || !shown || part < 0 || part >= static_cast<int>(s_score->parts().size())) {
+        return 0;
+    }
+    Part* target = shown->partById(s_score->parts()[static_cast<size_t>(part)]->id());
+    const bool show = visible != 0;
+    if (!target || target->show() == show) {
+        return 0;
+    }
+    shown->startCmd(show ? TranslatableString("undoableAction", "Show instrument") : TranslatableString("undoableAction", "Hide instrument"));
+    EditPart::setPartVisible(shown, target, show);
+    if (show) {
+        EditSystemLocks::removeSystemLocksContainingMMRests(shown);
+    }
+    shown->endCmd();
+    //! Then the instrument's staves, the panel's items under it (AbstractLayoutPanelTreeItem::setIsVisible sets its
+    //! children, and each StaffTreeItem calls NotationParts::setStaffVisible): each staff not so already, in a change of
+    //! its own, "Hide staff" or "Show staff" (doSetStaffConfig with the staff's config, its visibility changed). So the
+    //! desktop saves <isStaffVisible>0</isStaffVisible> for a hidden instrument's staff, and its first Undo shows the
+    //! staff again.
+    for (Staff* staff : target->staves()) {
+        const StaffType* staffType = staff->staffType(Fraction(0, 1));
+        if (!staffType || staff->visible() == show) {
+            continue;
+        }
+        const StaffType type = *staffType;
+        shown->startCmd(show ? TranslatableString("undoableAction", "Show staff") : TranslatableString("undoableAction", "Hide staff"));
+        shown->undo(new ChangeStaff(staff, show, staff->defaultClefType(), staff->userDist(), staff->cutaway(), staff->hideSystemBarLine(),
+                                    staff->mergeMatchingRests(), staff->reflectTranspositionInLinkedTab()));
+        shown->undo(new ChangeStaffType(staff, type));
+        if (show) {
+            EditSystemLocks::removeSystemLocksContainingMMRests(shown);
+        }
+        shown->endCmd();
+    }
+    return 1;
+}
+
+//! PlaybackController::onPartChanged for the instrument `part` (its index in the score) whose eye leve_part_visible
+//! changed (item L5l): playing pauses when the notation shown has no instrument shown left, and with `muteHidden`
+//! (Preferences > Audio & MIDI, "Toggle track mute by showing/hiding instruments in the Layout panel") the part's
+//! tracks are muted when it is hidden and unmuted when it is shown, in that notation's mute and solo. Playback code:
+//! its own function, so that hiding calls into the playback part only when it is needed. Returns 1 when it muted or
+//! unmuted.
+int leve_play_part_changed(int part, int muteHidden)
+{
+    const Score* shown = s_viewPart && s_viewPart->excerptScore() ? s_viewPart->excerptScore() : s_score;
+    if (!s_score || !shown || part < 0 || part >= static_cast<int>(s_score->parts().size())) {
+        return 0;
+    }
+    const Part* target = shown->partById(s_score->parts()[static_cast<size_t>(part)]->id());
+    return target && leve::playbackPartChanged(s_score, shown, target, muteHidden != 0) ? 1 : 0;
 }
 
 //! After the score is opened again from the file just saved: the tabs' order as it was (`list`: for each part, in

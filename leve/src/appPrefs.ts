@@ -1,8 +1,9 @@
-// Edit > Preferences > General, Canvas, Score and Audio & MIDI (items L3g, L3h, L3j and L3i of docs/LEVE.md): the settings
+// Edit > Preferences > General, Canvas, Score and Audio & MIDI (items L3g, L3h, L3j, L3i and L5l of docs/LEVE.md): the settings
 // of those pages that the app uses, kept in this browser with the desktop's defaults (languagesconfiguration.cpp,
 // notationconfiguration.cpp, engravingconfiguration.cpp, audioconfiguration.cpp). The page reads them when they are
 // used: the language and the default styles when it loads, the default zoom when a score is first shown, the mouse
-// zoom precision at each Ctrl + wheel, the pages' orientation and the low-pass filter when OK keeps them.
+// zoom precision at each Ctrl + wheel, the pages' orientation and the low-pass filter when OK keeps them, and the
+// mute of a hidden instrument when the Layout panel hides or shows one.
 
 /** ZoomType (notationtypes.h): Percentage, PageWidth, WholePage, TwoPages. */
 export type ZoomType = 0 | 1 | 2 | 3;
@@ -26,6 +27,10 @@ export interface AppPrefs {
   /** synthesizer/useSoundFontLowPassFilter, Audio & MIDI > "Use warmer instrument sound" (audioconfiguration.cpp,
    *  on by default): the audio engine's low-pass filter on every MS Basic or SoundFont sound, at once (item L3i). */
   useSoundFontLowPassFilter: boolean;
+  /** playback/mixer/muteHiddenInstruments, Audio & MIDI > "Toggle track mute by showing/hiding instruments in the
+   *  Layout panel" (playbackconfiguration.cpp, on by default): hiding an instrument in the Layout panel mutes its
+   *  tracks, and showing it unmutes them (PlaybackController::onPartChanged, item L5l). */
+  muteHiddenInstruments: boolean;
 }
 
 export const APP_DEFAULTS: Readonly<AppPrefs> = {
@@ -37,6 +42,7 @@ export const APP_DEFAULTS: Readonly<AppPrefs> = {
   scoreStyle: null,
   partStyle: null,
   useSoundFontLowPassFilter: true,
+  muteHiddenInstruments: true,
 };
 
 const STORE = 'leve.prefs.app';
@@ -73,6 +79,7 @@ export function loadAppPrefs(): AppPrefs {
       prefs.partStyle = { name: kept.partStyle.name, text: kept.partStyle.text };
     }
     if (typeof kept.useSoundFontLowPassFilter === 'boolean') prefs.useSoundFontLowPassFilter = kept.useSoundFontLowPassFilter;
+    if (typeof kept.muteHiddenInstruments === 'boolean') prefs.muteHiddenInstruments = kept.muteHiddenInstruments;
   } catch {
     // no storage here: the defaults
   }

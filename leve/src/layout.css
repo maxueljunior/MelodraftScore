@@ -1,0 +1,59 @@
+/* The Layout panel (layout.ts), downloaded with it when the panel first opens. The tokens are style.css's. */
+.ly {
+  display: flex;
+  flex-direction: column;
+}
+/* LayoutControlPanel: "Add" at the left, the selection's moves and Remove at the right */
+.ly-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+}
+.ly-add {
+  margin-right: auto;
+  padding: 0 10px 0 6px;
+  font-weight: 700;
+}
+.ly-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ly-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: calc(var(--hit) + 6px);
+  border-bottom: 1px solid var(--rule);
+}
+.ly-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 750;
+  font-variation-settings: 'wdth' 90;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A hidden instrument: its name lighter, in the soft ink, next to the closed eye */
+.ly-row.hidden .ly-name {
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+.ly-row.hidden .ly-eye:not([aria-disabled='true'], :hover) {
+  color: var(--ink-soft);
+}
+.ly-hint {
+  margin-top: 12px;
+  color: var(--ink-soft);
+  line-height: 1.5;
+  max-width: 40ch;
+}
+@media (max-width: 1100px), (pointer: coarse) {
+  .ly-name {
+    font-size: 15px;
+  }
+}

@@ -104,6 +104,10 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   mxSendOn: '%1：センドオン',
   mxNoScore: 'ミキサーを見るにはスコアを開いてください。',
   mxFailed: 'ミキサーは変更されませんでした：%1',
+  layoutNoScore: '楽器を見るにはスコアを開いてください。',
+  layoutNotInPart: '%1 はこのパートにありません。パートへの楽器の追加はまだ利用できません。',
+  layoutHint: '目のボタンで、表示中のスコアまたはパートのページに楽器を表示・非表示にします。元に戻すで戻せます。非表示の楽器はミュートもされます（環境設定 > オーディオとMIDI で変えられます）。',
+  playNoVisible: 'すべての楽器が非表示です。再生するには、レイアウト パネルで楽器を表示してください。',
   mxNoSounds: 'サウンドを一覧にできませんでした：このアプリにはサウンドがありません。',
   mxFxOn: '%1：オン',
   browserKey: 'ブラウザーのタブでは、%1 はブラウザーが使います。ここでは全画面（%2、F11）または Notavia をアプリとしてインストールすると使えます（アドレスバーにあるブラウザーの「インストール」ボタン）。',
@@ -132,7 +136,7 @@ const locale: Locale = {
     prefsAudioOutput: 'ここでは、音はシステムのデフォルトの出力から、ブラウザーが選ぶバッファーサイズで出ます。ほかの出力の選択はまだ利用できません。',
     prefsBufferBrowser: 'ブラウザーが選択',
     prefsMidiNotYet: 'MIDI デバイスはまだ利用できません。',
-    prefsMixerNotYet: 'レイアウト パネルでの楽器の表示・非表示はまだ利用できません。',
+    prefsMuteHidden: 'レイアウト パネルで楽器を非表示または表示したときに働きます。スコアは保存されたときのミキサーで開きます。',
   },
 };
 export default locale;

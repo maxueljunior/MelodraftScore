@@ -1021,7 +1021,7 @@ test.describe('light version', () => {
       await dialog.getByRole('tab', { name: 'Áudio & MIDI' }).click();
       return dialog;
     };
-    // The desktop's defaults: the filter on; the output, the buffer, MIDI and the mixer's option switched off
+    // The desktop's defaults: the filter and the mixer's option on (item L5l); the output, the buffer and MIDI switched off
     let dialog = await openPrefs();
     const warmer = dialog.getByRole('checkbox', { name: 'Use warmer instrument sound (MS Basic/SoundFont only)' });
     await expect(warmer).toBeChecked();
@@ -1032,8 +1032,8 @@ test.describe('light version', () => {
     await expect(dialog.getByRole('combobox', { name: 'MIDI output' })).toHaveText('Sem dispositivo');
     const mute = dialog.getByRole('checkbox', { name: /^Alternar o silenciamento da faixa/ });
     await expect(mute).toBeChecked();
-    await expect(mute).toBeDisabled();
-    await expect(dialog.getByText('Mostrar e ocultar instrumentos no painel Layout ainda não está disponível.')).toBeVisible();
+    await expect(mute).toBeEnabled();
+    await expect(dialog.getByText('Vale quando você oculta ou exibe um instrumento no painel Layout; uma partitura abre com o mixer como foi salvo.')).toBeVisible();
     // Cancel drops the change
     await warmer.uncheck();
     await dialog.getByRole('button', { name: 'Cancelar' }).click();
@@ -2983,6 +2983,63 @@ test.describe('light version', () => {
     // The tab of the first score keeps its changed mixer while the engine has the other open.
     await page.getByRole('tab', { name: 'real-hide-off' }).click();
     await expect(panel.getByRole('slider', { name: 'Flute Volume' })).toHaveAttribute('aria-valuetext', '−58,0 dB');
+    await context.close();
+  });
+
+  // Item L5l: the Layout panel's eye. Hiding an instrument is an undoable change of the score (with its staff, as the
+  // desktop), mutes its tracks with Preferences > Audio & MIDI's option on, pauses when nothing is shown, and is saved.
+  test('the Layout panel: the eye hides an instrument and mutes it, Undo shows it, and the score is saved as the desktop saves it', async ({ browser }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /layout/.test(r.name)))).toBe(false);
+    await page.locator('#rail').getByRole('button', { name: 'Layout' }).click();
+    const panel = page.getByRole('complementary', { name: 'Layout' });
+    await expect(panel.getByRole('button', { name: 'Flute, Visível' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Violoncello, Visível' })).toHaveAttribute('title', 'Ocultar instrumento');
+    // The control bar is there, off, and says why
+    await expect(panel.getByRole('button', { name: 'Adicionar' })).toHaveAttribute('aria-disabled', 'true');
+
+    // Playing in a loop, the Flute hidden: its tracks muted (the Mixer shows it), the score not saved, Undo named
+    await page.getByRole('button', { name: 'Repetir a reprodução' }).click();
+    await playAndWait(page);
+    await panel.getByRole('button', { name: 'Flute, Visível' }).click();
+    await expect(panel.getByRole('button', { name: 'Flute, Ocultar' })).toHaveAttribute('title', 'Exibir instrumento');
+    await expect(page.getByRole('tab', { name: /mixer/ })).toHaveAccessibleName(/Não salvo/);
+    expect(await loudestOver(page, 1500)).toBeGreaterThan(0.002);
+    // Both hidden: playing pauses, and Play is off until one is shown again (PlaybackController::isPlayAllowed)
+    await panel.getByRole('button', { name: 'Violoncello, Visível' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'paused');
+    await expect(page.locator('#play')).toHaveAttribute('aria-disabled', 'true');
+    await panel.getByRole('button', { name: 'Violoncello, Ocultar' }).click();
+    await expect(page.locator('#play')).toHaveAttribute('aria-disabled', 'false');
+    await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
+    const mixer = page.getByRole('complementary', { name: 'Mixer' });
+    await expect(mixer.getByRole('button', { name: 'Flute Mudo' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(mixer.getByRole('button', { name: 'Violoncello Mudo' })).toHaveAttribute('aria-pressed', 'false');
+
+    // Saved: the Flute's part and staff hidden, and its mute, as the desktop's real-hide-on.mscz
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const saved = unzipSync(readFileSync(await download.path()));
+    const mscx = strFromU8(saved['mixer.mscx']);
+    expect(mscx).toContain('<isStaffVisible>0</isStaffVisible>');
+    expect(mscx.match(/<show>0<\/show>/g)?.length).toBe(1);
+    const flute = JSON.parse(strFromU8(saved['audiosettings.json'])).tracks.find((t: { instrumentId: string }) => t.instrumentId === 'flute');
+    expect(flute.soloMuteState).toEqual({ mute: true, solo: false });
+
+    // Undo, twice (the staff, then the instrument, as the desktop): the Cello shown last is hidden again
+    await page.keyboard.press('Control+Z');
+    await page.keyboard.press('Control+Z');
+    await page.locator('#rail').getByRole('button', { name: 'Layout' }).click();
+    await expect(panel.getByRole('button', { name: 'Violoncello, Ocultar' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Flute, Ocultar' })).toBeVisible();
     await context.close();
   });
 

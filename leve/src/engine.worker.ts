@@ -25,6 +25,7 @@ import {
   type ExportProgressEvent,
   type ExportRow,
   type ImportOptions,
+  type LayoutState,
   type MetersEvent,
   type MixerState,
   type OpenedScore,
@@ -707,6 +708,8 @@ function partOp(op: PartOp): number {
       return n('leve_parts_order', op[1].join(','));
     case 'names':
       return n('leve_parts_names', op[1].map(([part, name]) => `${part}\t${name}`).join('\n'));
+    case 'visible':
+      return n('leve_part_visible', op[1], op[2] ? 1 : 0);
   }
 }
 
@@ -1384,9 +1387,20 @@ async function handle(data: EngineRequest): Promise<void> {
       case 'parts': {
         if (!engine || !opened) throw new Error('no score is open');
         const value = partOp(data.op);
-        reply({ id: data.id, ok: true, result: { ...shown(), value } });
+        // The Layout panel's eye (item L5l): PlaybackController::onPartChanged, playback code, run only when it can do
+        // something (the mute asked for, or a score playing to pause), so hiding needs no download otherwise
+        let muted = false;
+        if (data.op[0] === 'visible' && value && (data.mute || playing)) {
+          await loadPart('playback');
+          muted = engine!.ccall('leve_play_part_changed', 'number', ['number', 'number'], [data.op[1], data.mute ? 1 : 0]) === 1;
+        }
+        reply({ id: data.id, ok: true, result: { ...shown(), value, muted } });
         break;
       }
+      case 'layout':
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_layout', 'number')) ?? '{"parts":[]}') as LayoutState });
+        break;
       case 'videoBegin':
         reply({ id: data.id, ok: true, result: videoBegin(data) });
         break;

@@ -70,9 +70,11 @@ export interface PartsState {
  *  (`load`: its rows sorted anew), opening its rows (their indices then), Create new part (the name it starts from,
  *  in the app's language), Duplicate (the row, and the word for a copy), Rename, Reset and Delete (the row); after a
  *  save, the tabs' order (`order`: each part's index in the file) and the names given to the parts not made yet.
- *  And Edit > Undo and Redo (item L7c). */
+ *  And Edit > Undo and Redo (item L7c). And the Layout panel's eye (item L5l): an instrument (its index in the score)
+ *  shown or hidden in the notation shown; the mute that may follow is the mixer's, kept with it, not done again. */
 export type PartOp =
   | ['undo']
+  | ['visible', number, boolean]
   | ['redo']
   | ['open', number[]]
   | ['close', number]
@@ -180,6 +182,15 @@ export interface PlayState {
   countIn?: boolean;
   repeats?: boolean;
   chordSymbols?: boolean;
+  /** Playing is allowed: the notation shown has an instrument shown (PlaybackController::isPlayAllowed, item L5l). */
+  allowed?: boolean;
+}
+
+/** The Layout panel of the notation shown (leve_layout, item L5l): each instrument of the score (`part`: its index
+ *  there), in the score's order (in a part, the part's), with its name, whether it is shown, and whether the notation
+ *  has it (a part shows the score's other instruments hidden). */
+export interface LayoutState {
+  parts: { part: number; name: string; visible: boolean; exists: boolean }[];
 }
 
 /** A loop marker (LoopMarker::paint), inside page `page` in engine units: a line `line` thick from (x, y) down by
@@ -284,8 +295,11 @@ export type EngineRequest =
   | { id: number; type: 'view'; excerpt: number }
   /** Each part's own mute and solo, to keep with the score's mixer (leve_part_mixer). */
   | { id: number; type: 'partsMixer' }
-  /** File > Parts (item L7a): one of its actions on the score's parts. */
-  | { id: number; type: 'parts'; op: PartOp }
+  /** File > Parts (item L7a): one of its actions on the score's parts. For 'visible' (item L5l), `mute`: Preferences >
+   *  Audio & MIDI's "Toggle track mute by showing/hiding instruments" (PlaybackController::onPartChanged). */
+  | { id: number; type: 'parts'; op: PartOp; mute?: boolean }
+  /** The Layout panel's instruments (leve_layout, item L5l). */
+  | { id: number; type: 'layout' }
   | { id: number; type: 'close' }
   | { id: number; type: 'stats' }
   /** Writes the open score. `name` is the file's name without the suffix (and the folder's, for "mscx").
@@ -362,7 +376,8 @@ export type EngineResult = {
   partsMixer: string[];
   /** `value`: the engine's answer (leve_part_create and leve_part_duplicate: the new row; leve_part_rename: 1 renamed
    *  in the score, 2 a part not made yet, 0 not renamed; the others 1, or 0 when nothing was done). */
-  parts: ShownNotation & { value: number };
+  parts: ShownNotation & { value: number; muted?: boolean };
+  layout: LayoutState;
   close: { closed: true };
   stats: EngineStats;
   write: { files: WrittenFile[] };
