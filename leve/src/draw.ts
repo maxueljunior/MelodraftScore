@@ -505,6 +505,106 @@ function fillText(ctx: Context, item: DrawText, font: DrawFont): void {
   }
 }
 
+/** A piece of a text that the canvas draws alone with the same glyphs the whole text has (item L2h4): its letters, its
+ *  font, where its first glyph starts from the text's start (in the text's units, kerning included), and whether it
+ *  is a glyph Qt places on its own (qtGlyphOrigin's `across`). */
+interface Piece {
+  font: DrawFont;
+  text: string;
+  pen: number;
+  across: boolean;
+}
+/** textGlyphs's pieces, by font and text; dropped with the screen's masks (a font registered again). */
+const textGlyphCache = new Map<string, Piece[]>();
+const TEXT_GLYPH_CACHE = 4096;
+/** Right to left, where the pieces' places would not follow the text's start. */
+const RIGHT_TO_LEFT = /[֐-ࣿיִ-﷿ﹰ-﻿\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
+let graphemes: { segment(text: string): Iterable<{ segment: string }> } | null = null;
+const textGlyphKey = (item: DrawText, font: DrawFont): string => `${fontOf(font)}\n${item.runs ? JSON.stringify(item.runs) : ''}\n${item.text}`;
+
+/** A text's glyphs, as far as the canvas can tell them apart, each with where it starts (item L2h4): Qt's raster
+ *  engine puts each glyph from its cache on its own pixel (QRasterPaintEngine::drawCachedGlyphs), so the canvas has
+ *  to draw each one alone. The pieces are the text's graphemes; two of them the font shapes together (a ligature,
+ *  Leland's "pp") are one piece: measured without kerning, the pair is not as wide as its two halves. Where a piece
+ *  starts is the width of the text up to its end, less its own: the kerning before it included, as HarfBuzz gives it
+ *  to the glyph before. A text right to left is one piece. */
+function textGlyphs(ctx: Context, item: DrawText, font: DrawFont): Piece[] {
+  const key = textGlyphKey(item, font);
+  const known = textGlyphCache.get(key);
+  if (known) return known;
+  graphemes ??= typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+  const pieces: Piece[] = [];
+  let start = 0;
+  for (const run of textPieces(item, font)) {
+    const shown = run.notdef ? NOTDEF.repeat([...run.text].length) : run.text.replace(HIDDEN_BY_QT, '');
+    if (!shown) continue;
+    ctx.font = fontOf(run.font);
+    const units = RIGHT_TO_LEFT.test(shown) ? [shown] : graphemes ? Array.from(graphemes.segment(shown), (s) => s.segment) : [...shown];
+    const groups = [units[0]];
+    if (units.length > 1) {
+      ctx.fontKerning = 'none';
+      const alone = units.map((u) => ctx.measureText(u));
+      for (let i = 1; i < units.length; i += 1) {
+        const [a, b] = [alone[i - 1], alone[i]];
+        const pair = ctx.measureText(units[i - 1] + units[i]);
+        // The pair's width and ink box are its two halves side by side (a ligature as wide as them, Leland's "mf",
+        // has another box). A space has no ink.
+        const boxes = [inkBox(a, 0), inkBox(b, a.width)].filter((box) => box !== null);
+        const box = inkBox(pair, 0);
+        const apart =
+          Math.abs(pair.width - a.width - b.width) <= 0.01 &&
+          (boxes.length
+            ? !!box && [0, 1, 2, 3].every((k) => Math.abs(box[k] - (k < 2 ? Math.min : Math.max)(...boxes.map((v) => v[k]))) <= 0.01)
+            : !box);
+        if (apart) groups.push(units[i]);
+        else groups[groups.length - 1] += units[i];
+      }
+      ctx.fontKerning = 'auto';
+    }
+    // One piece of several letters is the whole run, as before (item L2h3): only a glyph alone is placed across.
+    const across = groups.length > 1 || units.length === 1;
+    // The canvas's advances are the font's at fontSizeOf; Qt's are at its whole pixel size (qtPixelSize), each one
+    // rounded to a whole pixel with the default hinting, kerning apart, as qtGlyphPlaces (the desktop's SVG, item L6q).
+    // FreeType has them in 1/64 first, so a half pixel is rounded up (500 units at 133 pixels a 1000: 67).
+    const ratio = qtPixelSize(run.font) / fontSizeOf(run.font) || 1;
+    const whole = !run.font.hinting || run.font.hinting === 3;
+    const alone = groups.map((text) => ctx.measureText(text).width);
+    const advance = (i: number) => (whole ? Math.round(fixed(alone[i] * ratio)) : fixed(alone[i] * ratio));
+    let prefix = '';
+    let before = 0;
+    let pen = 0;
+    groups.forEach((text, i) => {
+      prefix += text;
+      const at = i ? ctx.measureText(prefix).width - alone[i] : 0;
+      if (i) {
+        const kerning = fixed((at - before - alone[i - 1]) * ratio);
+        pen += whole ? Math.round(advance(i - 1) + kerning) : advance(i - 1) + kerning;
+      }
+      before = at;
+      pieces.push({ font: run.font, text, pen: start + pen, across });
+    });
+    start += pen + advance(alone.length - 1);
+  }
+  if (textGlyphCache.size >= TEXT_GLYPH_CACHE) textGlyphCache.clear();
+  textGlyphCache.set(key, pieces);
+  return pieces;
+}
+
+/** A measured text's ink box from `x`: [left, top, right, bottom], or null with no ink (a space). */
+function inkBox(m: TextMetrics, x: number): [number, number, number, number] | null {
+  const box: [number, number, number, number] = [x - m.actualBoundingBoxLeft, -m.actualBoundingBoxAscent, x + m.actualBoundingBoxRight, m.actualBoundingBoxDescent];
+  return box[2] > box[0] && box[3] > box[1] ? box : null;
+}
+
+/** A text's pieces (textGlyphs), each drawn from `x` plus its pen, at `y`, moved by its shift (in the text's units). */
+function fillPieces(ctx: Context, pieces: Piece[], x: number, y: number, shifts: [number, number][]): void {
+  ctx.textBaseline = 'alphabetic';
+  pieces.forEach((piece, i) => {
+    ctx.font = fontOf(piece.font);
+    ctx.fillText(piece.text, x + piece.pen + shifts[i][0], y + shifts[i][1]);
+  });
+}
+
 /** The box a text's ink is in, in the units it is drawn in: [left, top, right, bottom]. */
 function textBox(ctx: Context, item: DrawText, font: DrawFont): [number, number, number, number] {
   const [x, y] = item.point ?? item.rect ?? [0, 0];
@@ -593,14 +693,15 @@ function glyphCanvasFor(ctx: Context, w: number, h: number): Context {
   return glyphCanvas;
 }
 
-/** The pixels of a text drawn in black on glyphCanvas (glyphCanvasFor first) with that transform, `w` × `h` of them. */
-function bigText(item: DrawText, font: DrawFont, a: number, b: number, c: number, d: number, e: number, f: number, w: number, h: number): Uint8ClampedArray {
+/** The pixels of a text drawn (`draw`) in black on glyphCanvas (glyphCanvasFor first) with that transform, `w` × `h`
+ *  of them. */
+function bigText(draw: (g: Context) => void, a: number, b: number, c: number, d: number, e: number, f: number, w: number, h: number): Uint8ClampedArray {
   const g = glyphCanvas!;
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, w, h);
   g.setTransform(a, b, c, d, e, f);
   g.fillStyle = '#000';
-  fillText(g, item, font);
+  draw(g);
   return g.getImageData(0, 0, w, h).data;
 }
 
@@ -634,21 +735,34 @@ function glyphsAsQt(ctx: Context, item: DrawText, state: DrawState): boolean {
   while (k > 1 && w * h * k * k > MAX_GLYPH_PIXELS) k -= 1;
   const kw = w * k;
   const kh = h * k;
-  // From the glyph cache: moved to where Qt starts it (less than a pixel, inside the box's margin); a turned text of
-  // several glyphs is not on one row of pixels, so it stays.
+  // From the glyph cache: each glyph moved to where Qt puts it (less than a pixel, inside the box's margin), item
+  // L2h4, also in a turned text (Qt maps each glyph's place, QFontEngine::getGlyphPositions).
   let dx = 0;
   let dy = 0;
-  if (em <= QT_MAX_CACHED_GLYPH && ((m.b === 0 && m.c === 0) || oneGlyph(item))) {
+  let draw = (g: Context) => fillText(g, item, state.font);
+  const det = m.a * m.d - m.b * m.c;
+  if (em <= QT_MAX_CACHED_GLYPH && det !== 0) {
     const [x, y] = item.point ?? item.rect ?? [0, 0];
     const ox = (m.a * x + m.c * y) * UNIT + m.e;
     const oy = (m.b * x + m.d * y) * UNIT + m.f;
-    const [sx, sy] = qtGlyphOrigin(ox, oy, state.font, oneGlyph(item));
-    dx = sx - ox;
-    dy = sy - oy;
+    const pieces = textGlyphs(ctx, item, state.font);
+    if (pieces.length > 1) {
+      // Each piece's move on the page, back in the text's own units.
+      const shifts = pieces.map((p): [number, number] => {
+        const [gx, gy] = [ox + m.a * p.pen, oy + m.b * p.pen];
+        const [sx, sy] = qtGlyphOrigin(gx, gy, state.font, p.across);
+        return [(m.d * (sx - gx) - m.c * (sy - gy)) / det, (m.a * (sy - gy) - m.b * (sx - gx)) / det];
+      });
+      draw = (g) => fillPieces(g, pieces, x * UNIT, y * UNIT, shifts);
+    } else if ((m.b === 0 && m.c === 0) || oneGlyph(item)) {
+      const [sx, sy] = qtGlyphOrigin(ox, oy, state.font, oneGlyph(item));
+      dx = sx - ox;
+      dy = sy - oy;
+    }
   }
 
   glyphCanvasFor(ctx, kw, kh);
-  const big = bigText(item, state.font, k * m.a, k * m.b, k * m.c, k * m.d, k * (m.e - left + dx), k * (m.f - top + dy), kw, kh);
+  const big = bigText(draw, k * m.a, k * m.b, k * m.c, k * m.d, k * (m.e - left + dx), k * (m.f - top + dy), kw, kh);
   // Each pixel's coverage, from 0 to 1.
   const coverage = new Float32Array(w * h);
   for (let y = 0; y < kh; y += 1) {
@@ -727,6 +841,7 @@ export function forgetTextMasks(): void {
   textMasks.clear();
   textMaskPixels = 0;
   maskQueue.clear();
+  textGlyphCache.clear();
 }
 
 /** Gives a mask's pixels back. */
@@ -783,33 +898,32 @@ function glyphsFromMask(ctx: Context, item: DrawText, state: DrawState, view: Vi
   const color = rgba(state.pen.color);
   if (!color) return false;
   if (color[3] === 0) return true;
-  const [x, y] = item.point ?? item.rect ?? [0, 0];
-  let ox = m.a * x * UNIT + m.e;
-  let oy = m.d * y * UNIT + m.f;
-  // From the glyph cache: where Qt starts it, in quarters across and whole pixels down (as glyphsAsQt).
-  if (em <= QT_MAX_CACHED_GLYPH) [ox, oy] = qtGlyphOrigin(ox, oy, state.font, oneGlyph(item));
-  let ix = Math.floor(ox);
-  let iy = Math.floor(oy);
-  let qx = Math.round((ox - ix) * SUBPIXEL);
-  let qy = Math.round((oy - iy) * SUBPIXEL);
-  if (qx === SUBPIXEL) [ix, qx] = [ix + 1, 0];
-  if (qy === SUBPIXEL) [iy, qy] = [iy + 1, 0];
-  const key = `${m.a} ${m.d} ${qx} ${qy} ${state.pen.color} ${fontOf(state.font)} ${item.runs ? JSON.stringify(item.runs) : ''}\n${item.text}`;
+  if (em <= QT_MAX_CACHED_GLYPH && !textGlyphCache.has(textGlyphKey(item, state.font)) && view.maskMs >= view.maskBudget) {
+    // Measuring the glyphs (textGlyphs) is part of making the mask: after the drawing, with the mask.
+    maskQueue.set(`${m.a} ${m.d} ${m.e} ${m.f} ${item.point ?? item.rect} ${state.pen.color}\n${textGlyphKey(item, state.font)}`, () => {
+      const { key, make } = maskPlace(ctx, item, state, m, em, color);
+      if (!textMasks.has(key)) make();
+    });
+    view.textsLeft = true;
+    return false;
+  }
+  const started = performance.now();
+  const { key, ix, iy, make } = maskPlace(ctx, item, state, m, em, color);
+  view.maskMs += performance.now() - started;
   let mask = textMasks.get(key);
   if (mask) {
     textMasks.delete(key);
     textMasks.set(key, mask);
   } else {
-    const make = () => keepMask(key, textMask(ctx, item, state, m.a, m.d, qx / SUBPIXEL, qy / SUBPIXEL, em, color));
     if (view.maskMs >= view.maskBudget) {
       // Made after the drawing (makeTextMasks); until then, the canvas's own text.
       maskQueue.set(key, make);
       view.textsLeft = true;
       return false;
     }
-    const started = performance.now();
+    const making = performance.now();
     mask = make();
-    view.maskMs += performance.now() - started;
+    view.maskMs += performance.now() - making;
   }
   if (mask.canvas) return false;
   if (mask.image) {
@@ -820,17 +934,67 @@ function glyphsFromMask(ctx: Context, item: DrawText, state: DrawState, view: Vi
   return true;
 }
 
+/** Where glyphsFromMask puts a text's mask (its whole pixel `ix`, `iy`), the mask's key, and how to make it. From the
+ *  glyph cache: where Qt starts it, in quarters across and whole pixels down (as glyphsAsQt); a text of several
+ *  glyphs, each glyph where Qt puts it, in quarters of a pixel from the text's first pixel (item L2h4). */
+function maskPlace(ctx: Context, item: DrawText, state: DrawState, m: DOMMatrix, em: number, color: number[]): { key: string; ix: number; iy: number; make: () => TextMask } {
+  const [x, y] = item.point ?? item.rect ?? [0, 0];
+  let ox = m.a * x * UNIT + m.e;
+  let oy = m.d * y * UNIT + m.f;
+  let pieces: Piece[] | null = null;
+  let places: number[] = [];
+  if (em <= QT_MAX_CACHED_GLYPH) {
+    pieces = textGlyphs(ctx, item, state.font);
+    if (pieces.length > 1) {
+      const start = Math.floor(ox);
+      places = pieces.map((p) => {
+        const at = ox + m.a * p.pen;
+        return Math.round((qtGlyphOrigin(at, oy, state.font, p.across)[0] - start) * SUBPIXEL) / SUBPIXEL;
+      });
+      ox = start;
+      oy = qtGlyphOrigin(ox, oy, state.font, false)[1];
+    } else {
+      pieces = null;
+      [ox, oy] = qtGlyphOrigin(ox, oy, state.font, oneGlyph(item));
+    }
+  }
+  let ix = Math.floor(ox);
+  let iy = Math.floor(oy);
+  let qx = Math.round((ox - ix) * SUBPIXEL);
+  let qy = Math.round((oy - iy) * SUBPIXEL);
+  if (qx === SUBPIXEL) [ix, qx] = [ix + 1, 0];
+  if (qy === SUBPIXEL) [iy, qy] = [iy + 1, 0];
+  const key = `${m.a} ${m.d} ${qx} ${qy} ${places.join(' ')} ${state.pen.color} ${fontOf(state.font)} ${item.runs ? JSON.stringify(item.runs) : ''}\n${item.text}`;
+  const make = () => keepMask(key, textMask(ctx, item, state, m.a, m.d, qx / SUBPIXEL, qy / SUBPIXEL, em, color, pieces, places));
+  return { key, ix, iy, make };
+}
+
 /** glyphsFromMask's mask of a text that starts `fx`, `fy` of a pixel into its pixel, `sx` and `sy` pixels per unit:
- *  each pixel the colour and alpha that give glyphsAsQt's pixel over white. */
-function textMask(ctx: Context, item: DrawText, state: DrawState, sx: number, sy: number, fx: number, fy: number, em: number, color: number[]): TextMask {
+ *  each pixel the colour and alpha that give glyphsAsQt's pixel over white. With `pieces`, each drawn alone from
+ *  its place in `places`, in pixels from the text's pixel (item L2h4). */
+function textMask(
+  ctx: Context,
+  item: DrawText,
+  state: DrawState,
+  sx: number,
+  sy: number,
+  fx: number,
+  fy: number,
+  em: number,
+  color: number[],
+  pieces: Piece[] | null,
+  places: number[],
+): TextMask {
   const g = glyphCanvasFor(ctx, 1, 1);
   const [x, y] = item.point ?? item.rect ?? [0, 0];
   const [x0, y0, x1, y1] = textBox(g, item, state.font);
   const none = { image: null, x: 0, y: 0, pixels: 0 };
   if (!(x1 > x0 && y1 > y0)) return none;
-  const left = Math.floor(sx * (x0 - x * UNIT) + fx) - 1;
+  // A piece is moved less than a pixel either way from where the text puts it.
+  const margin = pieces ? 2 : 1;
+  const left = Math.floor(sx * (x0 - x * UNIT) + fx) - margin;
   const top = Math.floor(sy * (y0 - y * UNIT) + fy) - 1;
-  const w = Math.ceil(sx * (x1 - x * UNIT) + fx) + 1 - left;
+  const w = Math.ceil(sx * (x1 - x * UNIT) + fx) + margin - left;
   const h = Math.ceil(sy * (y1 - y * UNIT) + fy) + 1 - top;
   // Only k times taller: Skia fills the outline when either side of a glyph is above 256 pixels
   // (SkStrikeSpec::ShouldDrawAsPath), so across it already gives the coverage, and k times fewer pixels to average.
@@ -838,7 +1002,10 @@ function textMask(ctx: Context, item: DrawText, state: DrawState, sx: number, sy
   if (w * h * k > MAX_GLYPH_PIXELS) return { ...none, canvas: true };
   const kh = h * k;
   glyphCanvasFor(ctx, w, kh);
-  const big = bigText(item, state.font, sx, 0, 0, k * sy, fx - left - sx * x * UNIT, k * (fy - top - sy * y * UNIT), w, kh);
+  const draw = pieces
+    ? (c: Context) => fillPieces(c, pieces, x * UNIT, y * UNIT, pieces.map((p, i): [number, number] => [(places[i] - fx) / sx - p.pen, 0]))
+    : (c: Context) => fillText(c, item, state.font);
+  const big = bigText(draw, sx, 0, 0, k * sy, fx - left - sx * x * UNIT, k * (fy - top - sy * y * UNIT), w, kh);
 
   const pixel = maskPixels(color, em <= QT_MAX_CACHED_GLYPH && !!faceFor(state.font)?.cff);
   const out = new ImageData(w, h);

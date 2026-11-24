@@ -5207,3 +5207,28 @@ Whole page against the desktop's `svg-effects-desktop.png` (120 dpi): screen 1.0
 Moving the first glyph across in a text of several glyphs made "Flute" 0.926; left to item L2h4 (each glyph's own place). Texts under ~2 pt: item L2h5.
 
 **Cost [run].** PNG page drawing unchanged (120 dpi 88/58/31 ms). Screen masks: fewer, y in whole pixels: `triumph` 96 dpi page 1 207 → 85, all made at once 25.5 → 15.1 ms; screen ink against the PNG unchanged (0.997–1.003). Main JavaScript Brotli 25,676 → 25,839 B. Page process after collection with `triumph` 140 MB. `triumph` MP4: sha256 `54c3d02b…0b486ce` (before `0a0f4b66…a23a10c5e6`), 109.8 s; not compared again with the real app's MP4.
+
+### L2h4: each glyph of a text where Qt puts it (2026-11-24)
+
+**Model [source].** `QRasterPaintEngine::drawTextItem` → `QFontEngine::getGlyphPositions` maps each glyph's pen position through the painter's matrix (QFixed), and `drawCachedGlyphs` puts each glyph at `qFloor(x)` (+ the quarter `subPixelPositionFor` gives, for HintLight/HintNone fonts) and `qRound(y)`. Advances: QFontEngineFT at the whole pixel size (`qtPixelSize`), hinted (HintFull: `round(advance in 26.6)`) or design metrics; the same as `qtGlyphPlaces` (the desktop SVG). draw.ts gets them from the canvas: graphemes, pairs the font shapes together kept as one piece (width or ink box of the pair measured with `fontKerning = 'none'`), pen = width up to the piece's end minus its own. Checked equal to HarfBuzz + `qtGlyphPlaces` for "Copyright © 2011 Outside Shore Music" (FreeSerif 133 px), "SVG Image" (Edwin 367 px), "Play interlude between solos" (MuseJazz Text 210 px), "AVATAR Wave To" (kerning), "office fluffy" (ligatures), Leland "pp", "mf", "ppp" + x.
+
+**Against the real app's PNG [run]** (the L2h3 PNGs of MuseScore 4.7.6; mean absolute difference over the real ink, pixels within 2 px of only that group; before → after):
+
+| | difference |
+|---|---|
+| `triumph` 120 dpi, FreeSerif 13.3 px (footer), pages 1–3 | 0.847–0.873 → 0.049–0.052 |
+| FreeSerif 22.9 px | 0.481 → 0.030 |
+| MuseJazz Text 17.1 / 20.0 / 21.0 px | 0.636 / 0.311 / 0.358 → 0.030 / 0.019 / 0.020 |
+| MuseJazz Text bold 22.9 px | 0.326–0.339 → 0.017–0.018 |
+| MuseJazz Text 15.2 px ("gliss.", turned) | 0.799 → 0.165 |
+| whole pages 1–3 | 0.046 / 0.017 / 0.089 → 0.028 / 0.008 / 0.012 |
+| `triumph` 300 dpi, FreeSerif 33.3 px | 0.605–0.624 → 0.042–0.044 |
+| "gliss." 38.1 px | 0.412 → 0.305 |
+| whole pages 1–3 | 0.048 / 0.044 / 0.068 → 0.041 / 0.039 / 0.036 |
+| `svg-effects` 120 dpi, Edwin 16.7 px ("Flute") | 0.489 → 0.031 |
+| Edwin 13.3 px ("11") | 0.677 → 0.033 |
+| Edwin 36.7 px ("SVG Image") | 0.254 → 0.070 |
+
+Ink ratios unchanged (0.98–1.02). "SVG Image": the "a" lands at x = 548.0 exactly, where the engine's three decimals cannot tell Qt's floor. Left (item L2h6): "gliss." turned, and the italic FreeSerif "3" of one glyph (0.508 at 120 dpi, 0.258 at 300), unchanged here.
+
+**Screen and cost [run].** Screen text against the PNG (mean difference): 96 dpi 9.81 → 8.42, 120 dpi 3.52 → 2.16, 300 dpi 3.18 → 2.09; masks on page 1 at 96 dpi 85 → 85, all at once 16.5 → 17.6 ms. Chrome, six views: wheel-zoom max frame gap 18–43 ms (two runs before) → 24–37 ms; first draw on opening 36–45 → 35–42 ms. Main JavaScript Brotli 25,839 → 26,709 B. `triumph` MP4: sha256 `31ff98c4…c47c440` (before `54c3d02b…0b486ce`), 123.9 s (the build before, same hour: 123.2 s).
