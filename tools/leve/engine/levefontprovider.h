@@ -106,7 +106,8 @@ public:
     };
 
     //! Item L2d: the pieces of a text drawn with font `f`, when its font has not got a character of it (Qt's font merging),
-    //! or none when the text is drawn with its font alone.
+    //! or none when the text is drawn with its font alone. Item L2u2: also a text of more than one script item, each
+    //! item a piece of its own (Qt draws each item by itself: no kerning across them).
     std::vector<TextRun> textRuns(const muse::draw::Font& f, const muse::String& text) const;
 
     //! Item L2d: the font files a text in the font at `path` falls back to, by the character maps in fonts/fallback.txt,

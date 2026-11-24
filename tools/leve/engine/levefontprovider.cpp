@@ -1422,8 +1422,8 @@ const LeveFontProvider::Fallbacks* LeveFontProvider::fallbacks() const
     return m_fallbacks.get();
 }
 
-//! A text measured with Qt's font merging: its script items (QTextEngine::itemize), each made of the pieces that come
-//! from one font (QTextEngine::shapeText's itemBoundaries), each shaped by itself.
+//! A text measured as Qt measures it: its script items (QTextEngine::itemize), each made of the pieces that come from
+//! one font (QTextEngine::shapeText's itemBoundaries), each shaped by itself.
 struct LeveFontProvider::Merged {
     struct Run {
         Face* face = nullptr;
@@ -1436,43 +1436,12 @@ struct LeveFontProvider::Merged {
 };
 
 namespace {
-//! QFontEngineMulti's test for a character the font has not got: no glyph (a no-break space and a tab take the space's)
-//! and not one Qt never looks for elsewhere
-bool lacks(LeveFontProvider::Face* fc, char32_t u);
-
-//! QFontEngine::supportsScript for a font read
-bool faceSupports(LeveFontProvider::Face* fc, hb_script_t script);
-}
-
-//! Item L2d: when a text has a character of a script that needs OpenType, a font without that script in GSUB is not
-//! used for it at all, and when its font has not got a character, the text is measured with Qt's font merging (merge).
-bool LeveFontProvider::merge(const Font& f, const std::u32string& text, int sizeFactor, Merged& out) const
+//! QUnicodeTools::initScripts and the Itemizer's generateScriptItems: where each script item starts and its script.
+//! Common, Inherited and Unknown join the script around them (those before the first script, the one after them), and
+//! a mark its base. (Qt also starts an item where the bidi level changes, at a tab and at an emoji sequence: not here.)
+std::vector<std::pair<size_t, hb_script_t> > scriptItems(const std::u32string& text)
 {
-    if (text.empty() || f.noFontMerging() || m_probing) {
-        return false;
-    }
-    Face* own = face(f, sizeFactor);
-    if (!own) {
-        return false;
-    }
     hb_unicode_funcs_t* unicode = hb_unicode_funcs_get_default();
-    bool needed = false;
-    for (char32_t u : text) {
-        if (lacks(own, u)
-            || (u >= 0x0700 && requiresOpenType(hb_unicode_script(unicode, u)) && !faceSupports(own, hb_unicode_script(unicode, u)))) {
-            needed = true;
-            break;
-        }
-    }
-    if (!needed) {
-        return false;
-    }
-    const Fallbacks* fb = fallbacks();
-    if (!fb) {
-        return false;
-    }
-
-    //! QUnicodeTools::initScripts: Common, Inherited and Unknown join the script around them, and a mark its base
     std::vector<std::pair<size_t, hb_script_t> > items;
     hb_script_t script = HB_SCRIPT_COMMON;
     size_t start = 0;
@@ -1495,6 +1464,77 @@ bool LeveFontProvider::merge(const Font& f, const std::u32string& text, int size
         script = next;
     }
     items.emplace_back(start, script);
+    return items;
+}
+
+//! The direction HarfBuzz shapes an item in: right to left for a script written so (Qt: the item's bidi level)
+hb_direction_t directionOf(hb_script_t script)
+{
+    return hb_script_get_horizontal_direction(script) == HB_DIRECTION_RTL ? HB_DIRECTION_RTL : HB_DIRECTION_LTR;
+}
+}
+
+namespace {
+//! QFontEngineMulti's test for a character the font has not got: no glyph (a no-break space and a tab take the space's)
+//! and not one Qt never looks for elsewhere
+bool lacks(LeveFontProvider::Face* fc, char32_t u);
+
+//! QFontEngine::supportsScript for a font read
+bool faceSupports(LeveFontProvider::Face* fc, hb_script_t script);
+}
+
+//! A text measured as Qt measures it, in its script items, when that is not the same as measuring it whole with its
+//! font: when it has more than one script item (item L2u2), or a character of a script that needs OpenType, which a
+//! font without that script in GSUB is not used for at all, or a character its font has not got, which comes from
+//! another font (Qt's font merging, item L2d). False when it is measured whole, as the text's one item.
+bool LeveFontProvider::merge(const Font& f, const std::u32string& text, int sizeFactor, Merged& out) const
+{
+    if (text.empty() || m_probing) {
+        return false;
+    }
+    Face* own = face(f, sizeFactor);
+    if (!own) {
+        return false;
+    }
+    hb_unicode_funcs_t* unicode = hb_unicode_funcs_get_default();
+    bool needed = false;
+    //! A font with QFont::NoFontMerging is a single engine: no other font, but the same script items
+    for (size_t i = 0; i < text.size() && !f.noFontMerging(); ++i) {
+        const char32_t u = text[i];
+        if (lacks(own, u)
+            || (u >= 0x0700 && requiresOpenType(hb_unicode_script(unicode, u)) && !faceSupports(own, hb_unicode_script(unicode, u)))) {
+            needed = true;
+            break;
+        }
+    }
+    const std::vector<std::pair<size_t, hb_script_t> > items = scriptItems(text);
+    const Fallbacks* fb = needed ? fallbacks() : nullptr;
+    if (!fb) {
+        if (items.size() < 2) {
+            return false;
+        }
+        //! Item L2u2: QTextEngine measures each script item by itself (shaped with its script, the whole text as context)
+        //! and joins the items' boxes (boundingBox, tightBoundingBox), even when the text's font has every character:
+        //! "Ωmega" is "Ω" (Greek) and "mega" (Latin), and its tight box is as high as the higher of the two.
+        out.own = own;
+        out.items.clear();
+        for (size_t k = 0; k < items.size(); ++k) {
+            Merged::Run run;
+            run.face = own;
+            run.from = items[k].first;
+            run.to = k + 1 < items.size() ? items[k + 1].first : text.size();
+            readsWholeFor(own, text, run.from, run.to);
+            run.glyphs = own->shapeIn(text, run.from, run.to - run.from, items[k].second, directionOf(items[k].second));
+            if (run.glyphs.empty()) {
+                //! "If Harfbuzz returns zero glyphs, we have to manually add a missing glyph"
+                ShapedGlyph missing;
+                missing.dontPrint = true;
+                run.glyphs.push_back(missing);
+            }
+            out.items.push_back({ std::move(run) });
+        }
+        return true;
+    }
 
     const std::string family = f.family().id().toStdString();
     const bool bold = f.bold();
@@ -1571,8 +1611,7 @@ bool LeveFontProvider::merge(const Font& f, const std::u32string& text, int size
         }
 
         //! QTextEngine::shapeTextWithHarfbuzzNG: each piece shaped by its font, the item's script and direction
-        const hb_direction_t direction = hb_script_get_horizontal_direction(itemScript) == HB_DIRECTION_RTL ? HB_DIRECTION_RTL
-                                         : HB_DIRECTION_LTR;
+        const hb_direction_t direction = directionOf(itemScript);
         std::vector<Merged::Run> runs;
         for (size_t i = from; i < to;) {
             size_t j = i + 1;

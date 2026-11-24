@@ -79,7 +79,8 @@ export interface DrawText {
    *  1/64 cut from the engine's whole number (QFixed::fromReal), which `point`'s decimals may have rounded. */
   x64?: number;
   rect?: [number, number, number, number];
-  /** Only when a character comes from another font, or is drawn as the .notdef glyph (item L2d). */
+  /** Only when a character comes from another font, or is drawn as the .notdef glyph (item L2d), or the text has more
+   *  than one script ("Ωmega": Qt draws "Ω" and "mega" each by itself, without kerning across, item L2u2). */
   runs?: TextRun[];
 }
 

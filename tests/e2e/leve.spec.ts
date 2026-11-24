@@ -60,6 +60,9 @@ const FREESERIF_SCRIPTS = 'tests/fixtures/text-fonts/freeserif-scripts.mscx';
 // Item L2d: framed staff texts with characters their font has not got (Chinese, Hebrew, Arabic, Thai, Devanagari,
 // Korean, the note of a tempo, a private-use symbol), made by hand, and exported with the web prototype.
 const FALLBACK_FONTS = 'tests/fixtures/text-fonts/fallback-fonts.mscx';
+// Item L2u2: framed staff texts in Edwin of two scripts ("Ωmega", "Привет World", "ΓAΤo"…), two of them with a
+// character Edwin has not got, made by hand.
+const MIXED_SCRIPTS = 'tests/fixtures/text-fonts/mixed-scripts.mscx';
 // Item L4g: MuseScore's demo with an image (Pictures/, a white PNG of 938×218 placed twice over measure 21).
 const REUNION = 'tests/fixtures/canvas/reunion.mscz';
 // Item L4r: made by hand from note-input/base.mscz (an SVG in mm with a viewBox, one in px without, and an .svgz; a
@@ -1753,6 +1756,46 @@ test.describe('light version', () => {
     expect(pdf).not.toContain('/Subtype/Image');
     expect(pdf).toMatch(/\/BaseFont\/[A-Z]{6}\+FreeSans\//);
     expect(pdf).toMatch(/\/BaseFont\/[A-Z]{6}\+MuseJazzText\//);
+    await context.close();
+  });
+
+  // Item L2u2: Qt measures a text of two scripts ("Ωmega": Greek, then Latin) in its script items, each by itself, and
+  // joins their boxes (QTextEngine::tightBoundingBox: the higher of the two, not down to the lower bottom), and draws
+  // each item by itself (no kerning across). The frames and the glyphs as the desktop's SVG (MuseScore4.exe -o).
+  test('a text of two scripts measured and drawn in its script items, as the desktop', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+      delete (HTMLInputElement.prototype as unknown as Record<string, unknown>).webkitdirectory;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles(MIXED_SCRIPTS);
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click())).bytes.toString('utf8').split('\n');
+    // Each staff text's frame (left, top, right, bottom) and how many paths its glyphs are in (one per script item),
+    // in the order drawn.
+    const frames: [string, number][] = [];
+    for (const line of svg.filter((l) => l.startsWith('<path class="StaffText"'))) {
+      const frame = /fill="none".* d="M([-\d.]+),([-\d.]+) L([-\d.]+),[-\d.]+ L[-\d.]+,([-\d.]+)/.exec(line);
+      if (frame) frames.push([frame.slice(1).join(' '), 0]);
+      else frames[frames.length - 1][1] += 1;
+    }
+    // The desktop's, the texts in Edwin alone (the last two have a character Edwin has not got, which the desktop
+    // takes from Windows's fonts): "Ωmega" first, 582.33 by 165.34 (it was 584.33 by 199.33 here, down to the "g"),
+    // and "ΓAΤo", 457.34 wide in four items (434.34 here before: the kerning of ΓA, AΤ and Τo).
+    expect(frames.slice(0, 14)).toEqual([
+      ['1655.87 951.334 2238.2 1116.67', 2], ['5669.27 929.321 6352.6 1128.65', 2], ['1059.65 2454.05 1668.99 2618.38', 2],
+      ['5371.16 2434.03 6502.49 2630.37', 2], ['1059.65 3935.75 2065.99 4132.08', 2], ['1059.65 8460.9 1516.99 8625.24', 4],
+      ['1059.65 9961.62 1623.99 10127', 2], ['5371.16 8459.9 6014.49 8625.24', 2], ['5371.16 6961.19 5719.49 7123.52', 3],
+      ['1059.65 5437.46 1928.99 5633.8', 1], ['5371.16 3945.76 6561.49 4123.1', 2], ['5371.16 5456.48 6278.49 5624.81', 2],
+      ['5371.16 9953.6 6747.49 10138.9', 2], ['1059.65 6961.19 1684.99 7123.52', 2],
+    ]);
     await context.close();
   });
 

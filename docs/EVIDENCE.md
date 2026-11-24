@@ -5263,3 +5263,32 @@ Ink ratios unchanged (0.98–1.02). "SVG Image": the "a" lands at x = 548.0 exac
 | Eight point (8 pt) | 729.33 | 730.33 | 729.33 | 730.33 | 729.33 |
 
 In the 19 texts of one script, full hinting gives the app's width and the light engine's, no hinting the prototype's, every one (0.01 is the SVG's rounding). The light engine stays fitted to the desktop app. "Ωmega" is two script items to Qt (Greek, then Latin), measured apart and joined by `QTextEngine::tightBoundingBox`, which takes the largest height and not the lowest bottom: the app's frame is 165.34 high, without the "g"'s descender, and the light engine's 199.33, 2 units wider (item L2u2; the light engine itemizes only a text that needs a fallback font, L2d).
+
+### L2u2: a text of two scripts in one font, measured and drawn in its script items (2026-11-24)
+
+**Cause [code, Qt 6.10.2].** `QFontMetricsF::tightBoundingRect`, `boundingRect` and `horizontalAdvance` lay a string out with `QStackTextEngine::itemize`: `QUnicodeTools::initScripts` gives each character a script (Common, Inherited and Unknown take the script around them) and the `Itemizer` starts an item where the script changes, whatever the font has. Each item is shaped by itself (`shapeTextWithHarfbuzzNG`, the item's script, the whole string as context, so no kerning across items), measured by its font engine (`tightBoundingBox`, `boundingBox`) and joined in `QTextEngine::tightBoundingBox`: `x = min`, `y = min`, `width = max(width, m.width + xoff)`, `height = max(height, m.height)`. The height is the tallest item's, not from the highest top to the lowest bottom: "Ωmega" is "Ω" (cap height, no descender) and "mega" (x-height and the "g"'s descender), and the box starts at the Ω's top and is only as high as "mega". `QPainter::drawText` draws each item by itself too: the desktop's SVG has one path per item. The light engine only split a text that needed a fallback font (L2d); now `LeveFontProvider::merge` splits every text of more than one script item, and the page draws its items one after the other (`runs` with the text's own font). Not done (item L2u3): the items Qt also starts at a bidi level change, a tab and an emoji sequence, and the visual order of a right-to-left paragraph's items.
+
+**Against the desktop app [run].** `tests/fixtures/text-fonts/mixed-scripts.mscx`, 16 framed staff texts in Edwin, page 1 as SVG: the app (`MuseScore4.exe -o`), the light engine before and after (`check-svg.mjs`). Frame width × height in units (1/1200 inch), and the paths the glyphs are in:
+
+| text | app | before | after |
+|---|---|---|---|
+| Ωmega | 582.33 × 165.34, 2 paths | 584.33 × 199.33, 1 | 582.33 × 165.34, 2 |
+| Alpha Ω | 683.33 × 199.33, 2 | 686.33 × 199.33, 1 | 683.33 × 199.33, 2 |
+| Δt = 5 s | 609.34 × 164.33, 2 | 614.34 × 167.33, 1 | 609.34 × 164.33, 2 |
+| Привет World | 1131.33 × 196.34, 2 | 1128.33 × 199.34, 1 | 1131.33 × 196.34, 2 |
+| Tempo Темп | 1006.34 × 196.33, 2 | 1006.34 × 196.33, 1 | 1006.34 × 196.33, 2 |
+| Ελλάδα Россия | 1190.33 × 177.34, 2 | 1190.33 × 177.34, 1 | 1190.33 × 177.34, 2 |
+| Tempo 120 (one item) | 869.34 × 196.34, 1 | 869.34 × 196.34, 1 | 869.34 × 196.34, 1 |
+| 120 Ωmega | 907.33 × 168.33, 2 | 894.33 × 199.34, 1 | 907.33 × 168.33, 2 |
+| Γamma | 625.34 × 162.33, 2 | 627.34 × 165.33, 1 | 625.34 × 162.33, 2 |
+| Tαu | 348.33 × 162.33, 3 | 343.33 × 165.33, 1 | 348.33 × 162.33, 3 |
+| ΓAΤo | 457.34 × 164.34, 4 | 434.34 × 167.34, 1 | 457.34 × 164.34, 4 |
+| **Ωmega** (bold) | 643.33 × 165.34, 2 | 646.33 × 199.33, 1 | 643.33 × 165.34, 2 |
+| *Ωmega* (italic) | 564.34 × 165.38, 2 | 574.34 × 199.30, 1 | 564.34 × 165.38, 2 |
+| Moscow (Москва) | 1376.33 × 185.30, 2 | 1376.33 × 185.30, 1 | 1376.33 × 185.30, 2 |
+| Ωmega 𝅘𝅥 = 90 (fallback) | 1067.34 × 193.40, 4 | 1057.34 × 222.40, 4 | 1057.34 × 222.40, 4 |
+| Привет ♩ World (fallback) | 1236.33 × 196.30, 3 | 1256.33 × 197.30, 3 | 1256.33 × 197.30, 3 |
+
+The 14 texts in Edwin alone are the app's, frame and paths; the file has 142 of the app's 151 lines (103 before), and the other 9 are the two texts with a character Edwin has not got, which the app takes from Windows's fonts (Segoe UI Symbol) and the light engine from the prototype's list (L2d), the same before and after. The same box worked out outside the engine with HarfBuzz (`.cache/leve/l2u2/items.mjs`): "Ωmega" whole 584.33 × 199.33, in items 582.33 × 165.33. `edwin-frames.mscx` (L2u) is now the app's byte for byte (158 of 161 lines before); `freeserif-scripts.mscx` 8 → 10 of 14 lines ("Привет, мир — Ελληνικά" in two paths, as the app's). The SVGs of L6l and L6l4 are as they were: 2261 of 2300 lines, 4 pages equal; the three demos 3641 of 3641.
+
+**Against the engine before [run].** `compare-engines.mjs` in Docker: 2456 files, 2443 the same; of the 13 others, 9 are the same opened alone (the order of lyrics lines, by memory address, L6l4), `layout_elements_tab.mscx` has the same pieces in another order (the same cause), `freeserif-scripts.mscx` only gained the pieces of one text (its frame is the same), and the two scores above. The engine with Brotli (quality 11): 2,008,774 → 2,008,945 bytes.

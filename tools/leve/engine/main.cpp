@@ -1793,7 +1793,7 @@ static void textsDrawn(const DrawData& data, const DrawData::Item& item)
 }
 
 //! Item L2d: the pieces of each text a page draws with another font than its own, or as the .notdef glyph (Qt's font
-//! merging, LeveFontProvider::textRuns), in the order DrawDataJson writes the texts: each item's datas but the empty ones,
+//! merging, LeveFontProvider::textRuns), or of more than one script (item L2u2), in the order DrawDataJson writes the texts: each item's datas but the empty ones,
 //! each data's texts, then its children.
 static void textRunsOf(const DrawData& data, const DrawData::Item& item, std::vector<std::vector<leve::LeveFontProvider::TextRun> >& out)
 {
