@@ -1,0 +1,59 @@
+Light version: the buffered painter saves and restores its state as QPainter does (item L6l3), which the desktop app
+draws with. BufferedPaintProvider::save and restore did nothing, and Painter::restore does not set its transform
+again: after save(), scale(), drawSymbol() and restore(), what came next was drawn still scaled (the lines of a
+repeat barline in a scaled staff were drawn 1.14 times as far from the barline's origin), and the pen set between
+save() and restore() stayed.
+
+diff --git a/src/framework/draw/bufferedpaintprovider.cpp b/src/framework/draw/bufferedpaintprovider.cpp
+--- a/src/framework/draw/bufferedpaintprovider.cpp
++++ b/src/framework/draw/bufferedpaintprovider.cpp
+@@ -248,12 +248,23 @@ const Brush& BufferedPaintProvider::brush() const
+     return currentState().brush;
+ }
+ 
++//! Light version: save and restore the pen, the brush, the font and the transform as QPainter does, which the desktop
++//! draws with: Painter::restore keeps its own transform and does not set it again here.
+ void BufferedPaintProvider::save()
+ {
++    m_savedStates.push_back(currentState());
+ }
+ 
+ void BufferedPaintProvider::restore()
+ {
++    if (m_savedStates.empty()) {
++        return;
++    }
++    const DrawData::State saved = m_savedStates.back();
++    m_savedStates.pop_back();
++    if (saved != currentState()) {
++        editableState() = saved;
++    }
+ }
+ 
+ double BufferedPaintProvider::deviceLogicalDpi() const
+@@ -369,4 +380,5 @@ void BufferedPaintProvider::clear()
+ {
+     m_buf = std::make_shared<DrawData>();
+     m_itemLevel = -1;
++    m_savedStates.clear();
+ }
+diff --git a/src/framework/draw/bufferedpaintprovider.h b/src/framework/draw/bufferedpaintprovider.h
+--- a/src/framework/draw/bufferedpaintprovider.h
++++ b/src/framework/draw/bufferedpaintprovider.h
+@@ -22,6 +22,8 @@
+ #ifndef MUSE_DRAW_BUFFEREDPAINTPROVIDER_H
+ #define MUSE_DRAW_BUFFEREDPAINTPROVIDER_H
+ 
++#include <vector>
++
+ #include "ipaintprovider.h"
+ #include "types/drawdata.h"
+ #include "types/pen.h"
+@@ -113,6 +115,7 @@ private:
+     bool m_stateIsUsed = false;
+     int m_currentStateNo = 0;
+     bool m_isActive = false;
++    std::vector<DrawData::State> m_savedStates; // light version: what save() kept, as QPainter keeps it
+     DrawObjectsLogger* m_drawObjectsLogger = nullptr;
+ };
+ }

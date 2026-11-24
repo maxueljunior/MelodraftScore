@@ -281,6 +281,7 @@ struct LeveFontProvider::Face {
         }
         glyphs.clear();
         outlines.clear();
+        qtBoxes.clear();
         hb_font_t* base = hb_font_create(file->hbFace);
         hb_ot_font_set_funcs(base);
         hb_font_set_scale(base, pixelSize * 64, pixelSize * 64);
@@ -514,6 +515,249 @@ struct LeveFontProvider::Face {
         }
         rect = RectF(toPx(box.xMin), -toPx(box.yMax), toPx(box.xMax - box.xMin), toPx(box.yMax - box.yMin));
         return rect;
+    }
+
+    //! Item L6l3: the box QFontProvider::boundingRect gives a music symbol, QPainterPath::addText's and then its
+    //! boundingRect. Qt puts the glyph in the path as QFontEngineFT::addGlyphsToPath does: loaded at the size of the
+    //! em (lockFace(Unscaled)) with FT_LOAD_NO_BITMAP, so hinted (with the CFF stem darkening Qt turns on), each point
+    //! scaled to the pixel size by QFreetypeFace::scaleOutline (FT_MulFix) and the contours read by addGlyphToPath; the
+    //! box takes each curve's extrema in floating point (QPainterPath::computeBoundingRect). The outline box above,
+    //! unhinted at the pixel size and in whole 1/64 pixels, was up to 1/256 of a unit off.
+    RectF qtPathBox(unsigned int index)
+    {
+        auto it = qtBoxes.find(index);
+        if (it != qtBoxes.end()) {
+            return it->second;
+        }
+        RectF& rect = qtBoxes[index];
+
+        //! A new QPainterPath starts with a move to (0, 0), which the glyph's first move takes the place of
+        std::vector<PathElement> path { { MOVE, 0.0, 0.0 } };
+        FT_Face ft = file->face;
+        file->setPixelSize(ft->units_per_EM);
+        if (FT_Load_Glyph(ft, index, FT_LOAD_NO_BITMAP) == 0 && ft->glyph->format == FT_GLYPH_FORMAT_OUTLINE) {
+            FT_GlyphSlot slot = ft->glyph;
+            if (oblique) {
+                FT_GlyphSlot_Oblique(slot);
+            }
+            const FT_Long scale = FT_MulDiv(static_cast<FT_Long>(pixelSize) * 64, 1 << 10, ft->units_per_EM);
+            addGlyphToPath(slot->outline, scale, path);
+        }
+        rect = pathBoundingRect(path);
+        return rect;
+    }
+
+    std::unordered_map<unsigned int, RectF> qtBoxes;
+
+private:
+    enum PathType {
+        MOVE, LINE, CURVE
+    };
+    struct PathElement {
+        PathType type;
+        double x;
+        double y;
+    };
+
+    //! QFreetypeFace::addGlyphToPath at the point (0, 0), with scaleOutline's scale, into QPainterPath's elements
+    //! (moveTo after a moveTo takes its place; what lineTo, cubicTo and closeSubpath leave out adds nothing to the box)
+    static void addGlyphToPath(const FT_Outline& outline, FT_Long scale, std::vector<PathElement>& path)
+    {
+        const double factor = 1.0 / 64.0;
+        auto point = [&](int i) {
+            return std::pair<double, double>(FT_MulFix(outline.points[i].x, scale) * factor,
+                                             -FT_MulFix(outline.points[i].y, scale) * factor);
+        };
+        auto moveTo = [&path](std::pair<double, double> p) {
+            if (path.back().type == MOVE) {
+                path.back().x = p.first;
+                path.back().y = p.second;
+            } else {
+                path.push_back({ MOVE, p.first, p.second });
+            }
+        };
+        auto lineTo = [&path](std::pair<double, double> p) { path.push_back({ LINE, p.first, p.second }); };
+        using P = std::pair<double, double>;
+        auto mid = [](P a, P b) { return P((a.first + b.first) / 2, (a.second + b.second) / 2); };
+        auto third = [](P a, P b) { return P((2 * a.first + b.first) / 3, (2 * a.second + b.second) / 3); };
+        auto cubicTo = [&path](P c1, P c2, P e) {
+            path.push_back({ CURVE, c1.first, c1.second });
+            path.push_back({ CURVE, c2.first, c2.second });
+            path.push_back({ CURVE, e.first, e.second });
+        };
+
+        int i = 0;
+        for (int j = 0; j < outline.n_contours; ++j) {
+            const int lastPoint = outline.contours[j];
+            P start = point(i);
+            if (!(outline.tags[i] & 1)) { // start point is not on curve
+                if (!(outline.tags[lastPoint] & 1)) { // end point is not on curve either
+                    start = mid(point(lastPoint), start);
+                } else {
+                    start = point(lastPoint);
+                }
+                --i; // to use original start point as control point below
+            }
+            moveTo(start);
+            P c[4];
+            c[0] = start;
+            int n = 1;
+            while (i < lastPoint) {
+                ++i;
+                c[n] = point(i);
+                ++n;
+                switch (outline.tags[i] & 3) {
+                case 2: // cubic bezier element
+                    if (n < 4) {
+                        continue;
+                    }
+                    c[3] = mid(c[3], c[2]);
+                    --i;
+                    break;
+                case 0: // quadratic bezier element
+                    if (n < 3) {
+                        continue;
+                    }
+                    c[3] = mid(c[1], c[2]);
+                    c[2] = third(c[1], c[3]);
+                    c[1] = third(c[1], c[0]);
+                    --i;
+                    break;
+                case 1:
+                case 3:
+                    if (n == 2) {
+                        lineTo(c[1]);
+                        c[0] = c[1];
+                        n = 1;
+                        continue;
+                    } else if (n == 3) {
+                        c[3] = c[2];
+                        c[2] = third(c[1], c[3]);
+                        c[1] = third(c[1], c[0]);
+                    }
+                    break;
+                }
+                cubicTo(c[1], c[2], c[3]);
+                c[0] = c[3];
+                n = 1;
+            }
+            if (n != 1) {
+                c[3] = start;
+                if (n == 2) {
+                    c[2] = third(c[1], c[3]);
+                    c[1] = third(c[1], c[0]);
+                }
+                cubicTo(c[1], c[2], c[3]);
+            }
+            ++i;
+        }
+    }
+
+    //! QPainterPath::computeBoundingRect, with qt_painterpath_bezier_extrema and QBezier::pointAt
+    static RectF pathBoundingRect(const std::vector<PathElement>& e)
+    {
+        double minx = e[0].x;
+        double maxx = e[0].x;
+        double miny = e[0].y;
+        double maxy = e[0].y;
+        auto fuzzyNull = [](double d) { return std::fabs(d) <= 0.000000000001; };
+        for (size_t i = 1; i < e.size(); ++i) {
+            if (e[i].type != CURVE) {
+                if (e[i].x > maxx) {
+                    maxx = e[i].x;
+                } else if (e[i].x < minx) {
+                    minx = e[i].x;
+                }
+                if (e[i].y > maxy) {
+                    maxy = e[i].y;
+                } else if (e[i].y < miny) {
+                    miny = e[i].y;
+                }
+                continue;
+            }
+            const double x1 = e[i - 1].x, y1 = e[i - 1].y, x2 = e[i].x, y2 = e[i].y;
+            const double x3 = e[i + 1].x, y3 = e[i + 1].y, x4 = e[i + 2].x, y4 = e[i + 2].y;
+            double bminx, bmaxx, bminy, bmaxy;
+            if (x1 < x4) {
+                bminx = x1;
+                bmaxx = x4;
+            } else {
+                bminx = x4;
+                bmaxx = x1;
+            }
+            if (y1 < y4) {
+                bminy = y1;
+                bmaxy = y4;
+            } else {
+                bminy = y4;
+                bmaxy = y1;
+            }
+            auto check = [&](double t) {
+                if (t >= 0 && t <= 1) {
+                    const double m_t = 1. - t;
+                    double a = x1 * m_t + x2 * t;
+                    double b = x2 * m_t + x3 * t;
+                    double c = x3 * m_t + x4 * t;
+                    a = a * m_t + b * t;
+                    b = b * m_t + c * t;
+                    const double px = a * m_t + b * t;
+                    a = y1 * m_t + y2 * t;
+                    b = y2 * m_t + y3 * t;
+                    c = y3 * m_t + y4 * t;
+                    a = a * m_t + b * t;
+                    b = b * m_t + c * t;
+                    const double py = a * m_t + b * t;
+                    if (px < bminx) {
+                        bminx = px;
+                    } else if (px > bmaxx) {
+                        bmaxx = px;
+                    }
+                    if (py < bminy) {
+                        bminy = py;
+                    } else if (py > bmaxy) {
+                        bmaxy = py;
+                    }
+                }
+            };
+            //! the x extrema (a root when the discriminant is 0 too), then the y ones (only above 0), as Qt has them
+            auto extrema = [&](double p1, double p2, double p3, double p4, bool zeroToo) {
+                const double a = 3 * (-p1 + 3 * p2 - 3 * p3 + p4);
+                const double b = 6 * (p1 - 2 * p2 + p3);
+                const double c = 3 * (-p1 + p2);
+                if (fuzzyNull(a)) {
+                    if (!fuzzyNull(b)) {
+                        check(-c / b);
+                    }
+                } else {
+                    const double d = b * b - 4 * a * c;
+                    if (zeroToo ? d >= 0 : d > 0) {
+                        const double temp = std::sqrt(d);
+                        const double rcp = 1 / (2 * a);
+                        check((-b + temp) * rcp);
+                        check((-b - temp) * rcp);
+                    }
+                }
+            };
+            extrema(x1, x2, x3, x4, true);
+            extrema(y1, y2, y3, y4, false);
+            //! the curve's box is a QRectF: its right and bottom are summed back from the width and height
+            const double right = bminx + (bmaxx - bminx);
+            const double bottom = bminy + (bmaxy - bminy);
+            if (bminx < minx) {
+                minx = bminx;
+            }
+            if (right > maxx) {
+                maxx = right;
+            }
+            if (bminy < miny) {
+                miny = bminy;
+            }
+            if (bottom > maxy) {
+                maxy = bottom;
+            }
+            i += 2;
+        }
+        return RectF(minx, miny, maxx - minx, maxy - miny);
     }
 };
 
@@ -1815,12 +2059,12 @@ RectF LeveFontProvider::boundingRect(const Font& f, char32_t ucs4) const
     }
 
     if (f.type() == Font::Type::MusicSymbol || f.type() == Font::Type::MusicSymbolText) {
-        //! QFontProvider::boundingRect: the outline's own box, on a font four times larger
+        //! QFontProvider::boundingRect: the outline's own box, on a font four times larger (QPainterPath's, item L6l3)
         Face* fc = faceFor(f, ucs4, SYMBOL_UPSCALING);
         if (!fc) {
             return RectF();
         }
-        RectF r = fc->outlineBox(fc->glyphIndex(ucs4));
+        RectF r = fc->qtPathBox(fc->glyphIndex(ucs4));
         const double k = 1.0 / SYMBOL_UPSCALING;
         return RectF(r.x() * k, r.y() * k, r.width() * k, r.height() * k);
     }

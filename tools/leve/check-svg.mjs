@@ -76,6 +76,8 @@ for (const scorePath of scores) {
     const light = Buffer.from(svg.bytes).toString('utf8');
     if (app === light) {
       pagesEqual += 1;
+      allLines += app.split('\n').length;
+      allSame += app.split('\n').length;
       console.log(`${file}: equal (${app.length} bytes)`);
       return;
     }

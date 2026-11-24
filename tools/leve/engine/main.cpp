@@ -1903,6 +1903,204 @@ char* leve_page_json(int page)
     return out;
 }
 
+//! std::sort as the Microsoft STL has it (item L6l3), the one the desktop app on Windows sorts with: introsort with
+//! Tukey's ninther, its own partition and insertion sort below 33 elements (stl/inc/algorithm: _Sort_unchecked).
+//! std::sort is not stable, and libc++'s leaves the elements the comparison finds equal in another order: SvgWriter's
+//! sort of the page's elements by elementLessThan writes those of the same stacking in this order.
+extern "C++" {
+namespace msvc {
+template<class T, class Pred>
+static void insertionSort(T* first, T* last, Pred pred)
+{
+    if (first == last) {
+        return;
+    }
+    for (T* mid = first; ++mid != last;) {
+        T* hole = mid;
+        T val = std::move(*mid);
+        if (pred(val, *first)) {
+            std::move_backward(first, mid, ++hole);
+            *first = std::move(val);
+        } else {
+            for (T* prev = hole; pred(val, *--prev); hole = prev) {
+                *hole = std::move(*prev);
+            }
+            *hole = std::move(val);
+        }
+    }
+}
+
+template<class T, class Pred>
+static void med3(T* first, T* mid, T* last, Pred pred)
+{
+    if (pred(*mid, *first)) {
+        std::swap(*mid, *first);
+    }
+    if (pred(*last, *mid)) {
+        std::swap(*last, *mid);
+        if (pred(*mid, *first)) {
+            std::swap(*mid, *first);
+        }
+    }
+}
+
+template<class T, class Pred>
+static void guessMedian(T* first, T* mid, T* last, Pred pred)
+{
+    const ptrdiff_t count = last - first;
+    if (40 < count) {
+        const ptrdiff_t step = (count + 1) >> 3;
+        const ptrdiff_t twoStep = step << 1;
+        med3(first, first + step, first + twoStep, pred);
+        med3(mid - step, mid, mid + step, pred);
+        med3(last - twoStep, last - step, last, pred);
+        med3(first + step, mid, last - step, pred);
+    } else {
+        med3(first, mid, last, pred);
+    }
+}
+
+template<class T, class Pred>
+static std::pair<T*, T*> partitionByMedianGuess(T* first, T* last, Pred pred)
+{
+    T* mid = first + ((last - first) >> 1);
+    guessMedian(first, mid, last - 1, pred);
+    T* pfirst = mid;
+    T* plast = pfirst + 1;
+    while (first < pfirst && !pred(*(pfirst - 1), *pfirst) && !pred(*pfirst, *(pfirst - 1))) {
+        --pfirst;
+    }
+    while (plast < last && !pred(*plast, *pfirst) && !pred(*pfirst, *plast)) {
+        ++plast;
+    }
+    T* gfirst = plast;
+    T* glast = pfirst;
+    for (;;) {
+        for (; gfirst < last; ++gfirst) {
+            if (pred(*pfirst, *gfirst)) {
+                continue;
+            } else if (pred(*gfirst, *pfirst)) {
+                break;
+            } else if (plast != gfirst) {
+                std::swap(*plast, *gfirst);
+                ++plast;
+            } else {
+                ++plast;
+            }
+        }
+        for (; first < glast; --glast) {
+            T* glastPrev = glast - 1;
+            if (pred(*glastPrev, *pfirst)) {
+                continue;
+            } else if (pred(*pfirst, *glastPrev)) {
+                break;
+            } else if (--pfirst != glastPrev) {
+                std::swap(*pfirst, *glastPrev);
+            }
+        }
+        if (glast == first && gfirst == last) {
+            return { pfirst, plast };
+        }
+        if (glast == first) {
+            if (plast != gfirst) {
+                std::swap(*pfirst, *plast);
+            }
+            ++plast;
+            std::swap(*pfirst, *gfirst);
+            ++pfirst;
+            ++gfirst;
+        } else if (gfirst == last) {
+            if (--glast != --pfirst) {
+                std::swap(*glast, *pfirst);
+            }
+            std::swap(*pfirst, *--plast);
+        } else {
+            std::swap(*gfirst, *--glast);
+            ++gfirst;
+        }
+    }
+}
+
+template<class T, class Pred>
+static void pushHeapByIndex(T* first, ptrdiff_t hole, ptrdiff_t top, T&& val, Pred pred)
+{
+    for (ptrdiff_t idx = (hole - 1) >> 1; top < hole && pred(*(first + idx), val); idx = (hole - 1) >> 1) {
+        *(first + hole) = std::move(*(first + idx));
+        hole = idx;
+    }
+    *(first + hole) = std::move(val);
+}
+
+template<class T, class Pred>
+static void popHeapHoleByIndex(T* first, ptrdiff_t hole, ptrdiff_t bottom, T&& val, Pred pred)
+{
+    const ptrdiff_t top = hole;
+    ptrdiff_t idx = hole;
+    const ptrdiff_t maxNonLeaf = (bottom - 1) >> 1;
+    while (idx < maxNonLeaf) {
+        idx = 2 * idx + 2;
+        if (pred(*(first + idx), *(first + (idx - 1)))) {
+            --idx;
+        }
+        *(first + hole) = std::move(*(first + idx));
+        hole = idx;
+    }
+    if (idx == maxNonLeaf && bottom % 2 == 0) {
+        *(first + hole) = std::move(*(first + (bottom - 1)));
+        hole = bottom - 1;
+    }
+    pushHeapByIndex(first, hole, top, std::move(val), pred);
+}
+
+template<class T, class Pred>
+static void heapSort(T* first, T* last, Pred pred)
+{
+    const ptrdiff_t bottom = last - first;
+    for (ptrdiff_t hole = bottom >> 1; hole > 0;) {
+        --hole;
+        T val = std::move(*(first + hole));
+        popHeapHoleByIndex(first, hole, bottom, std::move(val), pred);
+    }
+    for (; last - first >= 2; --last) {
+        T* end = last - 1;
+        T val = std::move(*end);
+        *end = std::move(*first);
+        popHeapHoleByIndex(first, 0, end - first, std::move(val), pred);
+    }
+}
+
+template<class T, class Pred>
+static void sortUnchecked(T* first, T* last, ptrdiff_t ideal, Pred pred)
+{
+    for (;;) {
+        if (last - first <= 32) {
+            insertionSort(first, last, pred);
+            return;
+        }
+        if (ideal <= 0) {
+            heapSort(first, last, pred);
+            return;
+        }
+        std::pair<T*, T*> mid = partitionByMedianGuess(first, last, pred);
+        ideal = (ideal >> 1) + (ideal >> 2);
+        if (mid.first - first < last - mid.second) {
+            sortUnchecked(first, mid.first, ideal, pred);
+            first = mid.second;
+        } else {
+            sortUnchecked(mid.second, last, ideal, pred);
+            last = mid.first;
+        }
+    }
+}
+
+template<class T, class Pred>
+static void sort(std::vector<T>& v, Pred pred)
+{
+    sortUnchecked(v.data(), v.data() + v.size(), static_cast<ptrdiff_t>(v.size()), pred);
+}
+}
+}
+
 //! One page's draw commands for File > Export > SVG (item L6f), as JSON (UTF-8), painted as the desktop's SvgWriter
 //! paints it (src/importexport/imagesexport/internal/svgwriter.cpp): the staff lines first, each staff's joined into
 //! one per system, then the page's other elements in their drawing order. Each element is an object of its own,
@@ -2014,7 +2212,7 @@ char* leve_page_svg_json(int page)
 
         // 3rd pass: the rest of the elements
         std::vector<EngravingItem*> elements = p->elements();
-        std::sort(elements.begin(), elements.end(), elementLessThan);
+        msvc::sort(elements, elementLessThan); // the order of those of the same stacking: the app's (item L6l3)
         for (const EngravingItem* element : elements) {
             if (!element->collectForDrawing() || element->ldata()->bbox().isEmpty() || element->isStaffLines()) {
                 continue;
