@@ -231,12 +231,18 @@ async function render(kind, scores) {
   // The page's worklet script, on a stand-in for the prototype's processor, around this audio engine.
   const worklet = { MuseAudio: audio, MuseDriverProcessor: class {}, replies: [] };
   vm.runInNewContext(
-    `MuseDriverProcessor.prototype.onMessageFromMain = () => {};\n${readFileSync(AUDIO_FILES['audio/sound-parts-worklet.js'], 'utf8')}`,
+    `MuseDriverProcessor.prototype.onMessageFromMain = () => {};\nMuseDriverProcessor.prototype.init = () => {};\n${readFileSync(AUDIO_FILES['audio/sound-parts-worklet.js'], 'utf8')}`,
     worklet,
   );
   const processor = new worklet.MuseDriverProcessor();
   processor.port = { postMessage: (message) => worklet.replies.push(message) };
   processor.debugLog = (message) => console.error(message);
+  // What the worklet script adds once the audio engine is made (item L6i: the exported file taken out of its file
+  // system), so the files exported here come the way they come in the page.
+  processor.IS_USED_WORKER = false;
+  const fsOpen = audio.FS.open;
+  processor.init({});
+  if (audio.FS.open === fsOpen) throw new Error('the worklet script did not take the exported files');
 
   const pointer = audio._malloc(BLOCK * 2 * 4);
   const renderBlock = () => {

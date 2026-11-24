@@ -2258,4 +2258,5 @@ Object.assign(window, {
   leveStats: () => engine.request('stats', {}),
   levePlayState: () => engine.request('playState', {}),
   leveDrawStats: () => view.drawStats(),
+  leveAudioHeap: () => audio?.heapBytes() ?? Promise.resolve(0),
 });

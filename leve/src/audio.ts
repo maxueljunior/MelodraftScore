@@ -34,6 +34,7 @@ type WorkletMessage =
   | { type: 'LOAD_SOUND_FONT'; requestId: number; url: string; path: string }
   | { type: 'SOUND_FONT_ADDED'; requestId: number; url: string; ok: number }
   | { type: 'LEVE_SOUND_FONT_PARTS_ADDED'; requestId: number; ok: number }
+  | { type: 'LEVE_HEAP'; bytes: number }
   | { type: 'debug'; msg: unknown }
   | { type: 'MIDI_OUT' };
 
@@ -149,6 +150,7 @@ export class AudioOutput {
   private adding: Promise<void> = Promise.resolve();
   private readonly partsAdded = new Map<number, (ok: boolean) => void>();
   private lastPartsRequest = 0;
+  private heapAsked: ((bytes: number) => void)[] = [];
   readonly ready: Promise<void>;
 
   /** The block the audio engine renders, as the prototype's driver reports it (audiodriver.js, outputSpec): the
@@ -240,6 +242,8 @@ export class AudioOutput {
         } else if (data.type === 'LEVE_SOUND_FONT_PARTS_ADDED') {
           this.partsAdded.get(data.requestId)?.(Boolean(data.ok));
           this.partsAdded.delete(data.requestId);
+        } else if (data.type === 'LEVE_HEAP') {
+          for (const resolve of this.heapAsked.splice(0)) resolve(data.bytes);
         }
       };
     });
@@ -286,6 +290,16 @@ export class AudioOutput {
     // A failure is the caller's; the next call tries again.
     this.adding = next.catch(() => {});
     return next;
+  }
+
+  /** The size of the audio engine's WebAssembly memory (for tools/leve/measure-app.mjs, item L6i). */
+  heapBytes(): Promise<number> {
+    const node = this.node;
+    if (!node) return Promise.resolve(0);
+    return new Promise((resolve) => {
+      this.heapAsked.push(resolve);
+      node.port.postMessage({ type: 'LEVE_HEAP' });
+    });
   }
 
   /** Stops the sound and lets the audio engine go (the engine it is linked to broke, item L4k). */

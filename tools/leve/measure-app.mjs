@@ -28,7 +28,10 @@
 // `--audio-cpu=N` slows the audio thread: frozen (N-1)/N of the time, 1 ms running at a time, through a freezer
 // cgroup (Linux with cgroup v1, as root; rough: the freezing itself makes blocks late).
 // `--breakdown` (item L3c) adds where the page process's memory goes after the garbage collection, by Chromium's
-// memory-infra dump (malloc, PartitionAlloc, V8, Blink's heap, the compositor's tiles, canvases, Skia).
+// memory-infra dump (malloc, PartitionAlloc, V8, Blink's heap, the compositor's tiles, canvases, Skia), and with
+// `--play` and `--export` also after playing and after exporting. Playing and exporting also say how big the audio
+// engine's WebAssembly memory is (`audioHeapMB`, item L6i: it never shrinks); the AudioWorklet's own garbage is not
+// collected by this script (no protocol reaches it), as it is not in a real browser until it runs short.
 // The page's process holds its workers too (the engine's): "after the garbage collection" collects the page's heap and
 // every worker's (item L3n; before it, only the page's, and the numbers were about 30 MB higher with triumph).
 // `--idle=N` (item L3o) also measures the page process after N seconds left idle, before any forced collection: what
@@ -507,8 +510,10 @@ for (const score of scores) {
       dataMB: of((path) => path.startsWith('/res/')),
       appKB: Number((sum(forPlay.filter((s) => s.path.startsWith('/assets/'))) / 1e3).toFixed(1)),
       wasmHeapMB: Math.round(playing.wasmHeapBytes / 1e6),
+      audioHeapMB: Math.round((await page.evaluate(() => window.leveAudioHeap())) / 1e6),
       pageProcessPrivateMB: playingMB,
       afterGarbageCollectionMB: await pageProcessMB(browser),
+      ...(args.includes('--breakdown') ? { breakdownMB: await memoryBreakdown(browser, page) } : {}),
       ...(blocks ? { blocks } : {}),
     };
   }
@@ -556,6 +561,10 @@ for (const score of scores) {
     await collectGarbage(browser, session);
     await page.waitForTimeout(1000);
     exported.afterGarbageCollectionMB = await pageProcessMB(browser);
+    // Where it stays (item L6i): the engine's memory and the audio engine's.
+    exported.wasmHeapMB = Math.round((await page.evaluate(() => window.leveStats())).wasmHeapBytes / 1e6);
+    exported.audioHeapMB = Math.round((await page.evaluate(() => window.leveAudioHeap())) / 1e6);
+    if (args.includes('--breakdown')) exported.breakdownMB = await memoryBreakdown(browser, page);
   }
   const app = sent.filter((s) => !s.path.startsWith('/engine/') && !s.path.startsWith('/res/'));
   const engine = sent.filter((s) => s.path.startsWith('/engine/'));

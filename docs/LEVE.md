@@ -63,7 +63,7 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L6i. Memória depois de exportar áudio [Opus]**: com `triumph` em WAV, a página fica em 540 MB logo depois e 447 MB depois da coleta (antes 196). Liberar o que a exportação guarda, medido com `measure-app.mjs --export=wav` (e `--export=mp4`: 362 MB depois de `triumph`).
+- [ ] **L5v. O motor de áudio parado fica na memória [Fable]**: depois do primeiro Tocar ou de exportar áudio, `triumph` fica em 316 a 334 MB depois da coleta (aberta, 136; o motor de áudio tem 75 a 91 MB de memória WebAssembly, que não encolhe, e a fonte de som 51 MB). Ver se dá para soltar o motor de áudio parado e religá-lo no próximo Tocar sem perder o mixer nem o estado (L6i).
 - [ ] **L6j. Vídeo MP4 mais rápido [Opus]**: 5 vezes mais lento que o app real (um thread, x264 sem assembly; L6g). Medir onde vai o tempo e tentar o SIMD do WebAssembly, sem mudar o vídeo (`compare-video.mjs`).
 - [ ] **L2h. Texto e símbolos mais grossos que no app real [Opus]**: visto no vídeo (L6g), nas mesmas posições. Ver se é a suavização do canvas e igualar à do Qt.
 - [ ] **L2u. Texto 1/1200 pol. mais largo que no protótipo [Opus]**: no L2d, a moldura de um texto só em Edwin saiu de 0 a 1 unidade mais larga que a do protótipo (o motor foi acertado pelo app do Windows, L2i). Ver se o Qt na web mede com outra dica de hinting e, se for, igualar ao protótipo.
