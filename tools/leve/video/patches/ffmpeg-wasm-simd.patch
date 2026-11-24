@@ -1,8 +1,9 @@
-FFmpeg's swscale with WebAssembly SIMD (wasm_simd128.h) by hand (Notavia, items L6j2 and L6j3 of docs/LEVE.md), for
+FFmpeg's swscale with WebAssembly SIMD (wasm_simd128.h) by hand (Notavia, items L6j2 to L6j4 of docs/LEVE.md), for
 the routines of the RGBA to YUV 4:2:0 conversion of an MP4 video that took most of its time: the horizontal scaler of
 one tap (the width does not change) and the vertical scalers to 8 bits (L6j2); the RGBA to Y and to half-width U and
-V (L6j3). Integer math that gives the same results as the C, so the video comes out the same, byte for byte; only
-when built with -msimd128. Applied by tools/leve/video/build-ffmpeg.sh.
+V (L6j3); the horizontal scaler of the same width in 16-bit lanes (L6j4). Integer math that gives the same results as
+the C, so the video comes out the same, byte for byte; only when built with -msimd128. Applied by
+tools/leve/video/build-ffmpeg.sh.
 
 --- a/libswscale/input.c
 +++ b/libswscale/input.c
@@ -206,7 +207,7 @@ when built with -msimd128. Applied by tools/leve/video/build-ffmpeg.sh.
      }
 --- a/libswscale/swscale.c
 +++ b/libswscale/swscale.c
-@@ -96,6 +96,43 @@ static void hScale16To19_c(SwsInternal *c, int16_t *_dst, int dstW,
+@@ -96,6 +96,57 @@ static void hScale16To19_c(SwsInternal *c, int16_t *_dst, int dstW,
      }
  }
  
@@ -223,6 +224,20 @@ when built with -msimd128. Applied by tools/leve/video/build-ffmpeg.sh.
 +    const v128_t step = wasm_i32x4_make(0, 1, 2, 3);
 +    const v128_t max = wasm_i32x4_splat((1 << 15) - 1);
 +    int i = 0;
++    if (sh == 13) {
++        /* item L6j4: an RGB source of the same width has 16384 at each pixel's own position, and then the result is
++         * FFMIN(src * 2, 32767), in 16-bit lanes (2 * FFMIN(src, 16384) is 32768 at most); checked eight at a time,
++         * and where it is not so, the loop below goes on */
++        const v128_t coef = wasm_i16x8_splat(16384), max16 = wasm_i16x8_splat(32767), four = wasm_i32x4_splat(4);
++        for (v128_t p = step; i + 8 <= dstW; i += 8, p = wasm_i32x4_add(p, wasm_i32x4_splat(8))) {
++            v128_t m = wasm_v128_and(wasm_i32x4_eq(wasm_v128_load(filterPos + i), p),
++                                     wasm_i32x4_eq(wasm_v128_load(filterPos + i + 4), wasm_i32x4_add(p, four)));
++            if (!wasm_i8x16_all_true(wasm_v128_and(m, wasm_i16x8_eq(wasm_v128_load(filter + i), coef))))
++                break;
++            v128_t s = wasm_u16x8_min(wasm_v128_load(src + i), coef);
++            wasm_v128_store(dst + i, wasm_u16x8_min(wasm_i16x8_shl(s, 1), max16));
++        }
++    }
 +    for (; i + 8 <= dstW; i += 8) {
 +        int pos = filterPos[i];
 +        v128_t s;
@@ -250,7 +265,7 @@ when built with -msimd128. Applied by tools/leve/video/build-ffmpeg.sh.
  static void hScale16To15_c(SwsInternal *c, int16_t *dst, int dstW,
                             const uint8_t *_src, const int16_t *filter,
                             const int32_t *filterPos, int filterSize)
-@@ -111,6 +148,12 @@ static void hScale16To15_c(SwsInternal *c, int16_t *dst, int dstW,
+@@ -111,6 +162,12 @@ static void hScale16To15_c(SwsInternal *c, int16_t *dst, int dstW,
          sh = 16 - 1;
      }
  

@@ -1,9 +1,10 @@
-x264 with WebAssembly SIMD (wasm_simd128.h) by hand (Notavia, items L6j2 and L6j3 of docs/LEVE.md), for the routines
+x264 with WebAssembly SIMD (wasm_simd128.h) by hand (Notavia, items L6j2 to L6j4 of docs/LEVE.md), for the routines
 that took most of the time of an MP4 video: the SAD (also of three and four references at once), the SATD and the
 half-pixel filter (L6j2); the variance, the 4x4 transform of the differences, the quantization of 4x4 blocks, the
-average of two predictions, the weighted prediction and the copy of a block (L6j3). Integer math that gives the same
-results as the C, so the video comes out the same, byte for byte; only when built with -msimd128 for 8-bit pixels.
-Applied by tools/leve/video/build-ffmpeg.sh.
+average of two predictions, the weighted prediction and the copy of a block (L6j3); the chroma's interleaving, the
+lookahead's half-size planes, the deblocking strength and the half-pixel filter's center by the dot product (L6j4).
+Integer math that gives the same results as the C, so the video comes out the same, byte for byte; only when built
+with -msimd128 for 8-bit pixels. Applied by tools/leve/video/build-ffmpeg.sh.
 
 --- a/common/dct.c
 +++ b/common/dct.c
@@ -98,14 +99,89 @@ Applied by tools/leve/video/build-ffmpeg.sh.
      sub4x4_dct( dct[0], &pix1[0], &pix2[0] );
      sub4x4_dct( dct[1], &pix1[4], &pix2[4] );
      sub4x4_dct( dct[2], &pix1[4*FENC_STRIDE+0], &pix2[4*FDEC_STRIDE+0] );
+--- a/common/deblock.c
++++ b/common/deblock.c
+@@ -274,10 +274,71 @@ static void deblock_h_chroma_422_intra_c( pixel *pix, intptr_t stride, int alpha
+     deblock_chroma_intra_c( pix, 2, 16, 2, stride, alpha, beta );
+ }
+ 
++/* WebAssembly SIMD (wasm_simd128.h) for the strength of the deblocking filter on the edges of a macroblock's 16 4x4
++ * blocks, all at once (Notavia, item L6j4), with the same results as the C below, so the video comes out the same. */
++#if defined(__wasm_simd128__)
++#define WASM_SIMD_DEBLOCK 1
++#include <wasm_simd128.h>
++/* wasm-simd-deblock begin */
++/* four rows of four bytes of a scan8 cache (8 bytes apart), as 16 bytes */
++static ALWAYS_INLINE v128_t wasm_scan8_rows( const void *p )
++{
++    const uint8_t *b = p;
++    v128_t v = wasm_v128_load32_zero( b );
++    v = wasm_v128_load32_lane( b + 8, v, 1 );
++    v = wasm_v128_load32_lane( b + 16, v, 2 );
++    return wasm_v128_load32_lane( b + 24, v, 3 );
++}
++
++/* -1 in the byte of each of the 16 blocks (from loc, in rows 8 apart) whose motion vector and its neighbor's (at
++ * locn) differ by at least limit's 4 across or mvy_limit up and down */
++static ALWAYS_INLINE v128_t wasm_mv_differ( int16_t (*mv)[2], int loc, int locn, v128_t limit )
++{
++    v128_t ne[4];
++    for( int r = 0; r < 4; r++ )
++    {
++        v128_t a = wasm_v128_load( mv[loc + 8*r] ), b = wasm_v128_load( mv[locn + 8*r] );
++        /* |a - b|, saturated at 32767, which the limits are under */
++        v128_t d = wasm_i16x8_max( wasm_i16x8_sub_sat( a, b ), wasm_i16x8_sub_sat( b, a ) );
++        ne[r] = wasm_i32x4_ne( wasm_i16x8_ge( d, limit ), wasm_i32x4_splat( 0 ) );
++    }
++    return wasm_i8x16_narrow_i16x8( wasm_i16x8_narrow_i32x4( ne[0], ne[1] ), wasm_i16x8_narrow_i32x4( ne[2], ne[3] ) );
++}
++
++static ALWAYS_INLINE void wasm_deblock_strength( uint8_t *nnz, int8_t *ref0, int8_t *ref1, int16_t (*mv0)[2],
++                                                 int16_t (*mv1)[2], uint8_t bs[2][8][4], int mvy_limit, int bframe )
++{
++    const int loc = X264_SCAN8_0;
++    const v128_t zero = wasm_i8x16_splat( 0 );
++    v128_t limit = wasm_i16x8_make( 4, mvy_limit, 4, mvy_limit, 4, mvy_limit, 4, mvy_limit );
++    v128_t nz = wasm_scan8_rows( nnz + loc ), r0 = wasm_scan8_rows( ref0 + loc );
++    for( int dir = 0; dir < 2; dir++ )
++    {
++        /* dir 0: the vertical edges, against the block on the left; dir 1: the horizontal ones, against the one above */
++        int locn = dir ? loc - 8 : loc - 1;
++        v128_t two = wasm_i8x16_ne( wasm_v128_or( nz, wasm_scan8_rows( nnz + locn ) ), zero );
++        v128_t one = wasm_v128_or( wasm_i8x16_ne( r0, wasm_scan8_rows( ref0 + locn ) ), wasm_mv_differ( mv0, loc, locn, limit ) );
++        if( bframe )
++            one = wasm_v128_or( one, wasm_v128_or( wasm_i8x16_ne( wasm_scan8_rows( ref1 + loc ), wasm_scan8_rows( ref1 + locn ) ),
++                                                   wasm_mv_differ( mv1, loc, locn, limit ) ) );
++        v128_t s = wasm_v128_bitselect( wasm_i8x16_splat( 2 ), wasm_v128_and( one, wasm_i8x16_splat( 1 ) ), two );
++        /* the bytes are the blocks row by row; bs[0][edge] is a column */
++        if( !dir )
++            s = wasm_i8x16_shuffle( s, s, 0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15 );
++        wasm_v128_store( bs[dir], s );
++    }
++}
++/* wasm-simd-deblock end */
++#endif
++
+ static void deblock_strength_c( uint8_t nnz[X264_SCAN8_SIZE], int8_t ref[2][X264_SCAN8_LUMA_SIZE],
+                                 int16_t mv[2][X264_SCAN8_LUMA_SIZE][2], uint8_t bs[2][8][4], int mvy_limit,
+                                 int bframe )
+ {
++#ifdef WASM_SIMD_DEBLOCK
++    wasm_deblock_strength( nnz, ref[0], ref[1], mv[0], mv[1], bs, mvy_limit, bframe );
++    return;
++#endif
+     for( int dir = 0; dir < 2; dir++ )
+     {
+         int s1 = dir ? 1 : 8;
 --- a/common/mc.c
 +++ b/common/mc.c
-@@ -45,11 +45,82 @@
+@@ -45,11 +45,153 @@
  #   include "loongarch/mc.h"
  #endif
  
 +/* WebAssembly SIMD (wasm_simd128.h) for the average of two predictions, the weighted prediction and the copy of a
-+ * block (Notavia, item L6j3). Integer math giving the same results as the C below, so the video comes out the same. */
++ * block (Notavia, item L6j3), and the chroma's interleaving and the lookahead's half-size planes (item L6j4). Integer
++ * math giving the same results as the C below, so the video comes out the same. */
 +#if defined(__wasm_simd128__) && BIT_DEPTH == 8
 +#define WASM_SIMD_MC_PRED 1
 +#include <wasm_simd128.h>
@@ -168,6 +244,76 @@ Applied by tools/leve/video/build-ffmpeg.sh.
 +                       : x264_clip_pixel( src[x] * scale + offset );
 +    }
 +}
++
++/* Item L6j4: a macroblock's chroma, rows of 8 U and 8 V pixels interleaved (NV12), split into the U and the V block
++ * side by side (V at dst + i_dst/2), and put back together */
++static ALWAYS_INLINE void wasm_load_deinterleave_chroma( pixel *dst, intptr_t i_dst, pixel *src, intptr_t i_src, int height )
++{
++    for( int y = 0; y < height; y++, dst += i_dst, src += i_src )
++    {
++        v128_t s = wasm_v128_load( src );
++        s = wasm_i8x16_shuffle( s, s, 0, 2, 4, 6, 8, 10, 12, 14, 1, 3, 5, 7, 9, 11, 13, 15 );
++        wasm_v128_store64_lane( dst, s, 0 );
++        wasm_v128_store64_lane( dst + i_dst / 2, s, 1 );
++    }
++}
++
++static ALWAYS_INLINE void wasm_store_interleave_chroma( pixel *dst, intptr_t i_dst, pixel *srcu, pixel *srcv, intptr_t i_src, int height )
++{
++    for( int y = 0; y < height; y++, dst += i_dst, srcu += i_src, srcv += i_src )
++        wasm_v128_store( dst, wasm_i8x16_shuffle( wasm_v128_load64_zero( srcu ), wasm_v128_load64_zero( srcv ),
++                                                  0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23 ) );
++}
++
++/* the rounding average of the even and the odd bytes of 32, as 16 bytes */
++static ALWAYS_INLINE v128_t wasm_avg_pairs( v128_t lo, v128_t hi )
++{
++    v128_t m = wasm_i16x8_splat( 0xff );
++    v128_t a = wasm_u16x8_avgr( wasm_v128_and( lo, m ), wasm_u16x8_shr( lo, 8 ) );
++    v128_t b = wasm_u16x8_avgr( wasm_v128_and( hi, m ), wasm_u16x8_shr( hi, 8 ) );
++    return wasm_u8x16_narrow_i16x8( a, b );
++}
++
++/* the half-size planes of the lookahead, 16 pixels at a time: the C's FILTER(a,b,c,d) is the rounding average of
++ * two rounding averages */
++static ALWAYS_INLINE void wasm_frame_init_lowres_core( pixel *src0, pixel *dst0, pixel *dsth, pixel *dstv, pixel *dstc,
++                                                       intptr_t src_stride, intptr_t dst_stride, int width, int height )
++{
++    for( int y = 0; y < height; y++ )
++    {
++        pixel *src1 = src0+src_stride;
++        pixel *src2 = src1+src_stride;
++        int x = 0;
++        for( ; x + 16 <= width; x += 16 )
++        {
++            pixel *p0 = src0 + 2*x, *p1 = src1 + 2*x, *p2 = src2 + 2*x;
++            v128_t b0 = wasm_v128_load( p1 ), b1 = wasm_v128_load( p1 + 16 );
++            v128_t b0s = wasm_v128_load( p1 + 1 ), b1s = wasm_v128_load( p1 + 17 );
++            wasm_v128_store( dst0 + x, wasm_avg_pairs( wasm_u8x16_avgr( wasm_v128_load( p0 ), b0 ),
++                                                       wasm_u8x16_avgr( wasm_v128_load( p0 + 16 ), b1 ) ) );
++            wasm_v128_store( dsth + x, wasm_avg_pairs( wasm_u8x16_avgr( wasm_v128_load( p0 + 1 ), b0s ),
++                                                       wasm_u8x16_avgr( wasm_v128_load( p0 + 17 ), b1s ) ) );
++            wasm_v128_store( dstv + x, wasm_avg_pairs( wasm_u8x16_avgr( b0, wasm_v128_load( p2 ) ),
++                                                       wasm_u8x16_avgr( b1, wasm_v128_load( p2 + 16 ) ) ) );
++            wasm_v128_store( dstc + x, wasm_avg_pairs( wasm_u8x16_avgr( b0s, wasm_v128_load( p2 + 1 ) ),
++                                                       wasm_u8x16_avgr( b1s, wasm_v128_load( p2 + 17 ) ) ) );
++        }
++        for( ; x < width; x++ )
++        {
++#define FILTER(a,b,c,d) ((((a+b+1)>>1)+((c+d+1)>>1)+1)>>1)
++            dst0[x] = FILTER(src0[2*x  ], src1[2*x  ], src0[2*x+1], src1[2*x+1]);
++            dsth[x] = FILTER(src0[2*x+1], src1[2*x+1], src0[2*x+2], src1[2*x+2]);
++            dstv[x] = FILTER(src1[2*x  ], src2[2*x  ], src1[2*x+1], src2[2*x+1]);
++            dstc[x] = FILTER(src1[2*x+1], src2[2*x+1], src1[2*x+2], src2[2*x+2]);
++#undef FILTER
++        }
++        src0 += src_stride*2;
++        dst0 += dst_stride;
++        dsth += dst_stride;
++        dstv += dst_stride;
++        dstc += dst_stride;
++    }
++}
 +/* wasm-simd-mc end */
 +#endif
 +
@@ -183,7 +329,7 @@ Applied by tools/leve/video/build-ffmpeg.sh.
      for( int y = 0; y < i_height; y++ )
      {
          for( int x = 0; x < i_width; x++ )
-@@ -64,6 +135,10 @@ static inline void pixel_avg_wxh( pixel *dst,  intptr_t i_dst,
+@@ -64,6 +206,10 @@ static inline void pixel_avg_wxh( pixel *dst,  intptr_t i_dst,
                                    pixel *src1, intptr_t i_src1,
                                    pixel *src2, intptr_t i_src2, int width, int height )
  {
@@ -194,7 +340,7 @@ Applied by tools/leve/video/build-ffmpeg.sh.
      for( int y = 0; y < height; y++ )
      {
          for( int x = 0; x < width; x++ )
-@@ -122,6 +197,10 @@ static void mc_weight( pixel *dst, intptr_t i_dst_stride, pixel *src, intptr_t i
+@@ -122,6 +268,10 @@ static void mc_weight( pixel *dst, intptr_t i_dst_stride, pixel *src, intptr_t i
      int offset = weight->i_offset * (1 << (BIT_DEPTH-8));
      int scale = weight->i_scale;
      int denom = weight->i_denom;
@@ -205,7 +351,7 @@ Applied by tools/leve/video/build-ffmpeg.sh.
      if( denom >= 1 )
      {
          for( int y = 0; y < i_height; y++, dst += i_dst_stride, src += i_src_stride )
-@@ -161,6 +240,14 @@ static weight_fn_t mc_weight_wtab[6] =
+@@ -161,6 +311,14 @@ static weight_fn_t mc_weight_wtab[6] =
  
  static void mc_copy( pixel *src, intptr_t i_src_stride, pixel *dst, intptr_t i_dst_stride, int i_width, int i_height )
  {
@@ -220,7 +366,7 @@ Applied by tools/leve/video/build-ffmpeg.sh.
      for( int y = 0; y < i_height; y++ )
      {
          memcpy( dst, src, i_width * SIZEOF_PIXEL );
-@@ -171,9 +258,95 @@ static void mc_copy( pixel *src, intptr_t i_src_stride, pixel *dst, intptr_t i_d
+@@ -171,9 +329,96 @@ static void mc_copy( pixel *src, intptr_t i_src_stride, pixel *dst, intptr_t i_d
  }
  
  #define TAPFILTER(pix, d) ((pix)[x-2*d] + (pix)[x+3*d] - 5*((pix)[x-d] + (pix)[x+2*d]) + 20*((pix)[x] + (pix)[x+d]))
@@ -245,11 +391,18 @@ Applied by tools/leve/video/build-ffmpeg.sh.
 +    wasm_v128_store64_lane( dst, wasm_u8x16_narrow_i16x8( v, v ), 0 );
 +}
 +
-+/* the same 6-tap filter on 32-bit lanes, for the center */
-+static ALWAYS_INLINE v128_t wasm_tap6_32( v128_t p0, v128_t p1, v128_t p2 )
++/* the same 6-tap filter for the center, p0 - 5*p1 + 20*p2 + 512 of eight 16-bit sums, on 32-bit lanes by the 16-bit
++ * dot product (item L6j4: two of them in place of the widening and two multiplications), and >> 10 */
++static ALWAYS_INLINE v128_t wasm_tap6_c( v128_t p0, v128_t p1, v128_t p2 )
 +{
-+    return wasm_i32x4_add( wasm_i32x4_sub( p0, wasm_i32x4_mul( p1, wasm_i32x4_splat( 5 ) ) ),
-+                           wasm_i32x4_mul( p2, wasm_i32x4_splat( 20 ) ) );
++    const v128_t k02 = wasm_i16x8_const( 1, 20, 1, 20, 1, 20, 1, 20 );
++    const v128_t k1 = wasm_i16x8_const( -5, 512, -5, 512, -5, 512, -5, 512 );
++    const v128_t one = wasm_i16x8_splat( 1 );
++    v128_t lo = wasm_i32x4_add( wasm_i32x4_dot_i16x8( wasm_i16x8_shuffle( p0, p2, 0, 8, 1, 9, 2, 10, 3, 11 ), k02 ),
++                                wasm_i32x4_dot_i16x8( wasm_i16x8_shuffle( p1, one, 0, 8, 1, 9, 2, 10, 3, 11 ), k1 ) );
++    v128_t hi = wasm_i32x4_add( wasm_i32x4_dot_i16x8( wasm_i16x8_shuffle( p0, p2, 4, 12, 5, 13, 6, 14, 7, 15 ), k02 ),
++                                wasm_i32x4_dot_i16x8( wasm_i16x8_shuffle( p1, one, 4, 12, 5, 13, 6, 14, 7, 15 ), k1 ) );
++    return wasm_i16x8_narrow_i32x4( wasm_i32x4_shr( lo, 10 ), wasm_i32x4_shr( hi, 10 ) );
 +}
 +
 +static void wasm_hpel_filter( pixel *dsth, pixel *dstv, pixel *dstc, pixel *src,
@@ -279,13 +432,7 @@ Applied by tools/leve/video/build-ffmpeg.sh.
 +            v128_t p0 = wasm_i16x8_add( wasm_v128_load( buf + x ), wasm_v128_load( buf + x + 5 ) );
 +            v128_t p1 = wasm_i16x8_add( wasm_v128_load( buf + x + 1 ), wasm_v128_load( buf + x + 4 ) );
 +            v128_t p2 = wasm_i16x8_add( wasm_v128_load( buf + x + 2 ), wasm_v128_load( buf + x + 3 ) );
-+            v128_t lo = wasm_tap6_32( wasm_i32x4_extend_low_i16x8( p0 ), wasm_i32x4_extend_low_i16x8( p1 ),
-+                                      wasm_i32x4_extend_low_i16x8( p2 ) );
-+            v128_t hi = wasm_tap6_32( wasm_i32x4_extend_high_i16x8( p0 ), wasm_i32x4_extend_high_i16x8( p1 ),
-+                                      wasm_i32x4_extend_high_i16x8( p2 ) );
-+            lo = wasm_i32x4_shr( wasm_i32x4_add( lo, wasm_i32x4_splat( 512 ) ), 10 );
-+            hi = wasm_i32x4_shr( wasm_i32x4_add( hi, wasm_i32x4_splat( 512 ) ), 10 );
-+            v128_t c = wasm_i16x8_narrow_i32x4( lo, hi );
++            v128_t c = wasm_tap6_c( p0, p1, p2 );
 +            wasm_v128_store64_lane( dstc + x, wasm_u8x16_narrow_i16x8( c, c ), 0 );
 +        }
 +        for( ; x < width; x++ )
@@ -316,6 +463,48 @@ Applied by tools/leve/video/build-ffmpeg.sh.
      const int pad = (BIT_DEPTH > 9) ? (-10 * PIXEL_MAX) : 0;
      for( int y = 0; y < height; y++ )
      {
+@@ -391,6 +636,10 @@ static void plane_copy_deinterleave_v210_c( pixel *dsty, intptr_t i_dsty,
+ 
+ static void store_interleave_chroma( pixel *dst, intptr_t i_dst, pixel *srcu, pixel *srcv, int height )
+ {
++#ifdef WASM_SIMD_MC_PRED
++    wasm_store_interleave_chroma( dst, i_dst, srcu, srcv, FDEC_STRIDE, height );
++    return;
++#endif
+     for( int y=0; y<height; y++, dst+=i_dst, srcu+=FDEC_STRIDE, srcv+=FDEC_STRIDE )
+         for( int x=0; x<8; x++ )
+         {
+@@ -401,11 +650,19 @@ static void store_interleave_chroma( pixel *dst, intptr_t i_dst, pixel *srcu, pi
+ 
+ static void load_deinterleave_chroma_fenc( pixel *dst, pixel *src, intptr_t i_src, int height )
+ {
++#ifdef WASM_SIMD_MC_PRED
++    wasm_load_deinterleave_chroma( dst, FENC_STRIDE, src, i_src, height );
++    return;
++#endif
+     x264_plane_copy_deinterleave_c( dst, FENC_STRIDE, dst+FENC_STRIDE/2, FENC_STRIDE, src, i_src, 8, height );
+ }
+ 
+ static void load_deinterleave_chroma_fdec( pixel *dst, pixel *src, intptr_t i_src, int height )
+ {
++#ifdef WASM_SIMD_MC_PRED
++    wasm_load_deinterleave_chroma( dst, FDEC_STRIDE, src, i_src, height );
++    return;
++#endif
+     x264_plane_copy_deinterleave_c( dst, FDEC_STRIDE, dst+FDEC_STRIDE/2, FDEC_STRIDE, src, i_src, 8, height );
+ }
+ 
+@@ -484,6 +741,10 @@ void x264_frame_init_lowres( x264_t *h, x264_frame_t *frame )
+ static void frame_init_lowres_core( pixel *src0, pixel *dst0, pixel *dsth, pixel *dstv, pixel *dstc,
+                                     intptr_t src_stride, intptr_t dst_stride, int width, int height )
+ {
++#ifdef WASM_SIMD_MC_PRED
++    wasm_frame_init_lowres_core( src0, dst0, dsth, dstv, dstc, src_stride, dst_stride, width, height );
++    return;
++#endif
+     for( int y = 0; y < height; y++ )
+     {
+         pixel *src1 = src0+src_stride;
 --- a/common/pixel.c
 +++ b/common/pixel.c
 @@ -49,9 +49,169 @@

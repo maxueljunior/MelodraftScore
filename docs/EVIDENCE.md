@@ -5125,3 +5125,21 @@ Profile after (self time, `--profiling-funcs`, `node --cpu-prof`): `hScale16To15
 | page process: peak while exporting / after the collection | 708 / 315 MB | 711 / 314 MB |
 
 With 48 frames, part of the time is still V8's baseline compiler (Liftoff), so the profile was taken with 192. Profile after (self time): `hScale16To15_c` 7.2%, `x264_8_encoder_encode` 6.7, `hpel_filter` 6.7, `sad_x4_16x16` 4.6, `satd_16x16` 4.2, `get_ref` 3.7, `sad_x3_16x16` 3.4, `yuv2planeX_8_c` 3.4, `satd_8x8` 2.4, `deblock_strength_c` 2.3, the RGBA conversions 2.3 each (now about memory bound). What is left is item L6j4.
+
+### L6j4: the rest of the MP4 encoder (2026-11-24)
+
+**What [code].** The same two patches. x264: `load_deinterleave_chroma_fenc`/`_fdec` (one byte shuffle per row), `store_interleave_chroma` (an unpack per row), `frame_init_lowres_core` (`u8x16.avgr` of the rows, then `u16x8.avgr` of the even and odd bytes: the C's FILTER is a rounding average of two rounding averages), `deblock_strength_c` (the 16 blocks at once; the motion vector difference with saturating subtractions, so `|a − b|` stays exact up to the limits), and `hpel_filter`'s center by two `i32x4.dot_i16x8` instead of widening and `i32x4.mul`. swscale: `hScale16To15_c` with 16384 at each pixel's own position and `sh` 13 (the RGB source of the same width) as `min(2·min(src, 16384), 32767)` in 16-bit lanes, checked eight at a time. `levevideo.cpp`: the frame's buffer from `av_frame_get_buffer`, so `avcodec_send_frame` takes a reference instead of copying (`image_copy_plane`).
+
+**The same results [run].** `check-simd.sh`: the earlier checks, plus 400,000 checks of the chroma (de)interleaving and the deblocking strength (with and without B slices, vectors at ±32768), 600 lowres planes, and the scaler rows with one pixel off the rule in the middle; all equal. 48 and 192 frames in Node: the same bytes (48: sha256 `9cd804b2…0df2e9fb`). `triumph` exported by the page: **byte for byte the same MP4** (sha256 `1a78bf43…a46059`, as since L6g).
+
+| `triumph`, 1080p, this Windows machine | L6j3 | L6j4 |
+|---|---|---|
+| `measure-app.mjs --export=mp4`, click to file (one run each, back to back) | 127.5 s | **115.6 s** (real app 111 s) |
+| encoder alone, 192 frames in Node, per frame (quiet machine) | 28.6–30.1 ms | 25.7–27.0 ms |
+| the same, a noisier hour, interleaved (4 runs each) | 29.4–34.7 ms | 27.2–30.0 ms |
+| `hScale16To15_c` / `deblock_strength_c` / `frame_init_lowres_core` (% of self time) | 7.5 / 2.5 / 1.5 | 4.6 / 0.9 / 0.9 |
+| `store_interleave_chroma` / `image_copy_plane` | 2.0 / 0.8 | 0.5 / gone |
+| video module, wasm and mjs (Brotli) | 994,780 B | 993,685 B |
+| page process: peak while exporting / after the collection | 706 / 315 MB | 706 / 316 MB |
+
+The first page export after the build measured 135.8 s with the machine busy; the pair in the table was run back to back. Profile after (self time): `x264_8_encoder_encode` 7.0% (Binaryen inlines the functions called once into it, x264's scalar analysis; compiling `encoder.c` with `-fno-inline` leaves it at 8%), `hpel_filter` 6.7, `get_ref` 4.7, `hScale16To15_c` 4.6, `satd_16x16` 4.6, `sad_x4_16x16` 4.1, `yuv2planeX_8_c` 3.9, `sad_x3_16x16` 3.5, `cabac_encode_decision_c` 3.0. No further item: each of these would give 1 or 2%.

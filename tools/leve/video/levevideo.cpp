@@ -6,7 +6,8 @@
  * src/framework/media/internal/ffmpeg/v8/videoencoder.cpp), with the same calls in the same order and the same
  * options, calling FFmpeg 8.1.3 and x264 linked in (the web prototype's build, tools/engine-probe/build-ffmpeg.sh)
  * instead of the user's DLLs. What differs: the frames come as RGBA from a canvas (the desktop gives a QImage in
- * BGRA; the conversion to YUV is the same swscale call), and the files are in this module's own file system.
+ * BGRA; the conversion to YUV is the same swscale call), the files are in this module's own file system, and the
+ * frame's buffer is FFmpeg's own, so that sending a frame does not copy it (item L6j4; the same video).
  *
  *   lv_open(path, width, height, fps, bitrate, gop)   VideoEncoder::open, "mp4"
  *   lv_frame(rgba)                                    VideoEncoder::encodeImage
@@ -223,11 +224,12 @@ EMSCRIPTEN_KEEPALIVE int lv_open(const char* fileName, int width, int height, in
     m_ffmpeg->ppicture->height = height;
     m_ffmpeg->ppicture->format = AV_PIX_FMT_YUV420P;
 
-    int size = av_image_get_buffer_size(AV_PIX_FMT_YUV420P, m_ffmpeg->width, m_ffmpeg->height, 1);
-    m_ffmpeg->picture_buf = new uint8_t[size];
-
-    av_image_fill_arrays(m_ffmpeg->ppicture->data, m_ffmpeg->ppicture->linesize, m_ffmpeg->picture_buf,
-                         AV_PIX_FMT_YUV420P, m_ffmpeg->width, m_ffmpeg->height, 1);
+    // The desktop points the frame at its own buffer (av_image_fill_arrays), and avcodec_send_frame then copies each
+    // frame; a buffer of FFmpeg's own is passed by reference, a copy less (item L6j4: the same video).
+    if (av_frame_get_buffer(m_ffmpeg->ppicture, 0) < 0) {
+        LOGE("failed allocate frame buffer");
+        return 0;
+    }
 
     if (avio_open(&m_ffmpeg->formatCtx->pb, fileName, AVIO_FLAG_WRITE) < 0) {
         LOGE("failed open file");
@@ -341,6 +343,9 @@ EMSCRIPTEN_KEEPALIVE int lv_frame(const uint8_t* rgba)
 
     const uint8_t* srcplanes[3] = { rgba, nullptr, nullptr };
     int srcstride[3] = { m_ffmpeg->width * 4, 0, 0 };
+    if (av_frame_make_writable(m_ffmpeg->ppicture) < 0) {
+        return 0;
+    }
     sws_scale(m_ffmpeg->img_convert_ctx, srcplanes, srcstride, 0, m_ffmpeg->height, m_ffmpeg->ppicture->data,
               m_ffmpeg->ppicture->linesize);
 
@@ -483,6 +488,9 @@ EMSCRIPTEN_KEEPALIVE int lv_clip(const uint8_t* data, int dataSize, int maxFrame
     bool done = false;
 
     auto encodeDecodedFrame = [&]() -> bool {
+        if (av_frame_make_writable(m_ffmpeg->ppicture) < 0) {
+            return false;
+        }
         sws_scale(decSwsCtx, decodedFrame->data, decodedFrame->linesize, 0, decodedFrame->height,
                   m_ffmpeg->ppicture->data, m_ffmpeg->ppicture->linesize);
 

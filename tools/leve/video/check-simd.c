@@ -1,4 +1,4 @@
-// The WebAssembly SIMD routines of items L6j2 and L6j3 (tools/leve/video/patches/) against the C they replace, on random
+// The WebAssembly SIMD routines of items L6j2, L6j3 and L6j4 (tools/leve/video/patches/) against the C they replace, on random
 // inputs and the extremes: they must give the same results, so the video comes out the same. Run by check-simd.sh,
 // which takes the SIMD code from the patched sources (between their "wasm-simd-* begin" and "end" lines) into *.inc.
 #include <stdint.h>
@@ -19,6 +19,7 @@ static inline int clip_u8(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
 #define av_clip_uint8 clip_u8
 #define FFMIN(a, b) ((a) > (b) ? (b) : (a))
 #define TAPFILTER(pix, d) ((pix)[x-2*d] + (pix)[x+3*d] - 5*((pix)[x-d] + (pix)[x+2*d]) + 20*((pix)[x] + (pix)[x+d]))
+#define X264_SCAN8_0 (4+1*8)
 
 #include "pixel.inc"
 #include "mc.inc"
@@ -27,6 +28,7 @@ static inline int clip_u8(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
 #include "dct.inc"
 #include "quant.inc"
 #include "input.inc"
+#include "deblock.inc"
 
 static uint32_t rs = 12345;
 static uint32_t rnd(void) { rs ^= rs << 13; rs ^= rs >> 17; rs ^= rs << 5; return rs; }
@@ -190,6 +192,50 @@ static void uv_half_ref(int16_t *dstU, int16_t *dstV, const uint8_t *src, int wi
     }
 }
 
+/* item L6j4 */
+static void deinterleave_ref(pixel *dsta, intptr_t i_dsta, pixel *dstb, intptr_t i_dstb, pixel *src, intptr_t i_src, int w, int h)
+{
+    for (int y = 0; y < h; y++, dsta += i_dsta, dstb += i_dstb, src += i_src)
+        for (int x = 0; x < w; x++) { dsta[x] = src[2 * x]; dstb[x] = src[2 * x + 1]; }
+}
+static void store_interleave_ref(pixel *dst, intptr_t i_dst, pixel *srcu, pixel *srcv, int h)
+{
+    for (int y = 0; y < h; y++, dst += i_dst, srcu += FDEC_STRIDE, srcv += FDEC_STRIDE)
+        for (int x = 0; x < 8; x++) { dst[2 * x] = srcu[x]; dst[2 * x + 1] = srcv[x]; }
+}
+static void lowres_ref(pixel *src0, pixel *dst0, pixel *dsth, pixel *dstv, pixel *dstc, intptr_t src_stride, intptr_t dst_stride, int width, int height)
+{
+    for (int y = 0; y < height; y++) {
+        pixel *src1 = src0 + src_stride, *src2 = src1 + src_stride;
+        for (int x = 0; x < width; x++) {
+#define FILTER(a,b,c,d) ((((a+b+1)>>1)+((c+d+1)>>1)+1)>>1)
+            dst0[x] = FILTER(src0[2*x  ], src1[2*x  ], src0[2*x+1], src1[2*x+1]);
+            dsth[x] = FILTER(src0[2*x+1], src1[2*x+1], src0[2*x+2], src1[2*x+2]);
+            dstv[x] = FILTER(src1[2*x  ], src2[2*x  ], src1[2*x+1], src2[2*x+1]);
+            dstc[x] = FILTER(src1[2*x+1], src2[2*x+1], src1[2*x+2], src2[2*x+2]);
+#undef FILTER
+        }
+        src0 += src_stride * 2; dst0 += dst_stride; dsth += dst_stride; dstv += dst_stride; dstc += dst_stride;
+    }
+}
+static void strength_ref(uint8_t nnz[48], int8_t ref[2][40], int16_t mv[2][40][2], uint8_t bs[2][8][4], int mvy_limit, int bframe)
+{
+    for (int dir = 0; dir < 2; dir++) {
+        int s1 = dir ? 1 : 8, s2 = dir ? 8 : 1;
+        for (int edge = 0; edge < 4; edge++)
+            for (int i = 0, loc = X264_SCAN8_0 + edge * s2; i < 4; i++, loc += s1) {
+                int locn = loc - s2;
+                if (nnz[loc] || nnz[locn]) bs[dir][edge][i] = 2;
+                else if (ref[0][loc] != ref[0][locn] || abs(mv[0][loc][0] - mv[0][locn][0]) >= 4 ||
+                         abs(mv[0][loc][1] - mv[0][locn][1]) >= mvy_limit ||
+                         (bframe && (ref[1][loc] != ref[1][locn] || abs(mv[1][loc][0] - mv[1][locn][0]) >= 4 ||
+                                     abs(mv[1][loc][1] - mv[1][locn][1]) >= mvy_limit)))
+                    bs[dir][edge][i] = 1;
+                else bs[dir][edge][i] = 0;
+            }
+    }
+}
+
 static int fails = 0;
 #define CHECK(cond, ...) do { if (!(cond)) { if (fails++ < 20) printf(__VA_ARGS__); } } while (0)
 
@@ -274,6 +320,9 @@ int main(void)
             filter[i] = t % 5 == 0 ? 16384 : r16(mode);
             pos[i] = t % 4 == 0 ? (int)(rnd() % (dstW + 16)) : t % 4 == 1 ? i + (int)(rnd() % 2) : i;
         }
+        /* item L6j4: the same width (16384 at each pixel's own position, sh 13) but for one pixel */
+        if (t % 40 == 35) filter[rnd() % dstW] = r16(mode);
+        if (t % 60 == 15) pos[rnd() % dstW] += 1;
         hscale_ref(d1, dstW, src, filter, pos, 1, sh);
         hScale16To15_1_wasm(d2, dstW, src, filter, pos, sh);
         CHECK(!memcmp(d1, d2, dstW * 2), "hScale16To15 %d sh %d differs\n", dstW, sh);
@@ -391,6 +440,61 @@ int main(void)
         free(src); free(d1); free(d2); free(e1); free(e2);
     }
     printf("rgb32ToY, rgb32ToUV_half: 6000 rows each\n");
+
+    /* item L6j4: the chroma's (de)interleaving, the lookahead's half-size planes and the deblocking strength */
+    n = 0;
+    for (int t = 0; t < 100000; t++) {
+        int mode = t % 3;
+        static pixel src[64 * 64], o1[64 * 64], o2[64 * 64];
+        for (int i = 0; i < 64 * 64; i++) src[i] = rpix(mode);
+        intptr_t s = 16 + rnd() % 48;
+        int h = (t & 1) ? 8 : 16;
+        pixel *p = src + rnd() % 8;
+        for (int k = 0; k < 2; k++) {
+            int stride = k ? FDEC_STRIDE : FENC_STRIDE;
+            memset(o1, 9, sizeof o1); memset(o2, 9, sizeof o2);
+            deinterleave_ref(o1, stride, o1 + stride / 2, stride, p, s, 8, h);
+            wasm_load_deinterleave_chroma(o2, stride, p, s, h);
+            CHECK(!memcmp(o1, o2, sizeof o1), "load_deinterleave_chroma stride %d height %d differs\n", stride, h);
+            n++;
+        }
+        memset(o1, 9, sizeof o1); memset(o2, 9, sizeof o2);
+        store_interleave_ref(o1 + 3, s, p, p + FDEC_STRIDE / 2, h / 2 + 1);
+        wasm_store_interleave_chroma(o2 + 3, s, p, p + FDEC_STRIDE / 2, FDEC_STRIDE, h / 2 + 1);
+        CHECK(!memcmp(o1, o2, sizeof o1), "store_interleave_chroma height %d differs\n", h / 2 + 1);
+        n++;
+
+        int8_t ref[2][40];
+        int16_t mv[2][40][2];
+        uint8_t nnz[48], b1[2][8][4], b2[2][8][4];
+        for (int i = 0; i < 48; i++) nnz[i] = (rnd() % 4) ? 0 : (mode == 1 ? 255 : rnd() & 255);
+        for (int l = 0; l < 2; l++)
+            for (int i = 0; i < 40; i++) {
+                ref[l][i] = (t % 5 == 0) ? (int8_t)rnd() : (rnd() % 6 ? 0 : (int)(rnd() % 3) - 2);
+                for (int c = 0; c < 2; c++)
+                    mv[l][i][c] = mode == 0 ? (int16_t)rnd() : mode == 1 ? ((rnd() & 1) ? 32767 : -32768) : (int16_t)(rnd() % 13) - 6;
+            }
+        int limit = (t & 2) ? 4 : 2, bframe = (t >> 2) & 1;
+        memset(b1, 7, sizeof b1); memset(b2, 7, sizeof b2);
+        strength_ref(nnz, ref, mv, b1, limit, bframe);
+        wasm_deblock_strength(nnz, ref[0], ref[1], mv[0], mv[1], b2, limit, bframe);
+        CHECK(!memcmp(b1, b2, sizeof b1), "deblock_strength (limit %d bframe %d) differs\n", limit, bframe);
+        n++;
+    }
+    printf("load_deinterleave_chroma, store_interleave_chroma, deblock_strength: %ld checks\n", n);
+    for (int t = 0; t < 600; t++) {
+        int width = 1 + rnd() % 100, height = 1 + rnd() % 5, mode = t % 3;
+        if (t < 3) width = 960 + 32, height = 3;
+        intptr_t ss = 2 * width + 40 + rnd() % 8, ds = width + 8;
+        pixel *src = malloc(ss * (2 * height + 2)), *o1 = malloc(4 * ds * height), *o2 = malloc(4 * ds * height);
+        for (int i = 0; i < ss * (2 * height + 2); i++) src[i] = rpix(mode);
+        memset(o1, 9, 4 * ds * height); memset(o2, 9, 4 * ds * height);
+        lowres_ref(src, o1, o1 + ds * height, o1 + 2 * ds * height, o1 + 3 * ds * height, ss, ds, width, height);
+        wasm_frame_init_lowres_core(src, o2, o2 + ds * height, o2 + 2 * ds * height, o2 + 3 * ds * height, ss, ds, width, height);
+        CHECK(!memcmp(o1, o2, 4 * ds * height), "frame_init_lowres_core %dx%d differs\n", width, height);
+        free(src); free(o1); free(o2);
+    }
+    printf("frame_init_lowres_core: 600 planes\n");
     printf(fails ? "FAILED: %d\n" : "all equal\n", fails);
     return fails != 0;
 }
