@@ -189,8 +189,11 @@ test.describe('light version', () => {
     await start(page);
     await page.locator('#file').setInputFiles(TRIUMPH);
     await expectTriumph(page);
-    // A region of the first system at 100%, in page pixels (the page drawn whole, one canvas pixel per CSS pixel)
+    // A region of the first system at 100%, in page pixels (the page drawn whole, one canvas pixel per CSS pixel): a
+    // text over a slur. The ink's middle is the text's, its first 14 rows (item L2h2: at 100% a small text's edges
+    // are lighter than at 1600%, as in Qt, and the slur's not).
     const R = { x: 90, y: 150, w: 50, h: 30 };
+    const TEXT_ROWS = 14;
     const grey = (r: typeof R) =>
       page.evaluate((r) => {
         const piece = document.querySelector<HTMLCanvasElement>('canvas.piece[data-index="0"]');
@@ -242,6 +245,7 @@ test.describe('light version', () => {
           const small = 255 - sum / (k * k);
           const whole = 255 - base[y * R.w + x];
           diff += Math.abs(small - whole);
+          if (y >= TEXT_ROWS) continue;
           ink[0] += whole * x;
           ink[1] += whole * y;
           ink[2] += whole;
@@ -2010,6 +2014,23 @@ test.describe('light version', () => {
         return n;
       }, atScreen);
     await expect.poll(differing, { timeout: 10_000 }).toBe(0);
+    // Item L2h2: elsewhere the screen blends the texts as the PNG too, from masks: the whole page has the PNG's ink
+    // (with the canvas's own text, 4% more).
+    const inkOff = () =>
+      canvas.evaluate(async (c: HTMLCanvasElement, base64) => {
+        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+        const ctx = new OffscreenCanvas(c.width, c.height).getContext('2d')!;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(image, 0, 0);
+        const ink = (d: Uint8ClampedArray) => {
+          let s = 0;
+          for (let i = 0; i < d.length; i += 4) s += 765 - d[i] - d[i + 1] - d[i + 2];
+          return s;
+        };
+        return Math.abs(ink(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data) / ink(ctx.getImageData(0, 0, c.width, c.height).data) - 1);
+      }, atScreen);
+    await expect.poll(inkOff, { timeout: 10_000 }).toBeLessThan(0.015);
     await context.close();
   });
 

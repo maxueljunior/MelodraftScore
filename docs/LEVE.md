@@ -63,7 +63,6 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L2h2. O texto da tela como o do PNG [Opus]**: o PNG e o vídeo misturam o texto como o Qt (L2h), a tela não (de 10 a 25% mais tinta em notas e textos pequenos). Custa de 12 para 108 ms por página a 96 dpi: achar um jeito barato.
 - [ ] **L2h3. O stem darkening do FreeType [Opus]**: o Qt o liga nas fontes CFF; sem ele, a Leland a 33 px sai 5% mais clara que no app (L2h). Pede o contorno dos glifos (`ft.ts`), não o texto do canvas.
 - [ ] **L2u. Texto 1/1200 pol. mais largo que no protótipo [Opus]**: no L2d, a moldura de um texto só em Edwin saiu de 0 a 1 unidade mais larga que a do protótipo (o motor foi acertado pelo app do Windows, L2i). Ver se o Qt na web mede com outra dica de hinting e, se for, igualar ao protótipo.
 - [ ] **L5l. Emudecer o instrumento ocultado [Opus]**, com o painel de Instrumentos: `PlaybackController::onPartChanged` (`muteHiddenInstruments`), e a opção em Preferências > Áudio e MIDI.

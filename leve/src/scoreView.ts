@@ -2,7 +2,7 @@
 // neighbours are drawn; a page that scrolls far away gives its pixels back. A page small enough is drawn whole on its
 // own canvas; a bigger one (from 400% on a computer, item L2c) only in the piece of it around the view, on a canvas laid
 // over the page, drawn again as the view scrolls past it. Zooming redraws at the new size.
-import { drawPage, loadImages, type DrawPage } from './draw';
+import { drawPage, loadImages, makeTextMasks, type DrawPage } from './draw';
 import type { LoopMarker, PageSize, PlayCursor } from './protocol';
 
 /** CSS pixels per engine unit at 100%: the engine's unit is 1/360 inch, CSS has 96 pixels per inch. */
@@ -16,6 +16,9 @@ const PIECE_MARGIN = 0.25;
 const KEPT_PAGES = 12;
 /** How many pages are asked from the engine at once. */
 const IN_FLIGHT = 2;
+/** The milliseconds a page's drawing may spend making its texts' masks (item L2h2): the rest are made between frames
+ *  and the page drawn again, so zooming and scrolling go as fast as with the canvas's own text. */
+const MASK_BUDGET_MS = 1;
 
 /** A piece of a page, in canvas pixels from the page's corner: x, y, width, height. */
 type Rect = [number, number, number, number];
@@ -405,7 +408,8 @@ export class ScoreView {
     }
   }
 
-  private draw(slot: Slot, page: DrawPage): void {
+  /** `again`: the second drawing, after what the first left (its images' tiles and its texts' masks) was made. */
+  private draw(slot: Slot, page: DrawPage, again = false): void {
     // Most recently used goes last, so it is the last to be dropped.
     this.kept.delete(slot.index);
     this.kept.set(slot.index, page);
@@ -452,11 +456,12 @@ export class ScoreView {
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (!drawPage(ctx, page, scale, left, top)) {
-      // An SVG image's pattern tiles made at this zoom (item L4w3), then the page drawn again with them.
+    if (!drawPage(ctx, page, scale, left, top, scale, false, again ? Infinity : MASK_BUDGET_MS)) {
+      // An SVG image's pattern tiles made at this zoom (item L4w3), and the texts' masks (item L2h2), then the page
+      // drawn again with them.
       const rect = slot.pieceRect;
-      void loadImages(page, scale, scale, left, top).then(() => {
-        if (slot.drawnScale === scale && slot.pieceRect === rect && this.kept.get(slot.index) === page) this.draw(slot, page);
+      void Promise.all([loadImages(page, scale, scale, left, top), makeTextMasks()]).then(() => {
+        if (slot.drawnScale === scale && slot.pieceRect === rect && this.kept.get(slot.index) === page) this.draw(slot, page, true);
       });
     }
     const ms = performance.now() - started;

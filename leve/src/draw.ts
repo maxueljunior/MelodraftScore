@@ -256,6 +256,8 @@ export function noteFace(family: string, bold: boolean, italic: boolean, file: U
     // a table out of the file: as a usual font
   }
   faces.set(faceKey(family, bold, italic), { cff: view.byteLength >= 4 && view.getUint32(0) === 0x4f54544f, noFakeBold: weightClass >= 700 || fixedPitch });
+  // A family may now be drawn from another file (a whole font after its cut copy, item L2f): the screen's masks again.
+  forgetTextMasks();
 }
 
 /** The file a text is drawn with, as the browser picks it: the style asked for, else the regular one. */
@@ -476,6 +478,11 @@ interface View {
   top: number;
   untiled: boolean;
   qtText: boolean;
+  /** The milliseconds the screen's drawing may spend making text masks, and has spent (item L2h2). */
+  maskBudget: number;
+  maskMs: number;
+  /** Some text was drawn by the canvas until its mask is made (makeTextMasks). */
+  textsLeft: boolean;
 }
 
 /** A text with its font at `x`, `y` (the canvas's own way). */
@@ -543,6 +550,39 @@ function rgba(color: string): [number, number, number, number] | null {
   return [v >> 16, (v >> 8) & 255, v & 255, m[2] ? parseInt(m[2], 16) : 255];
 }
 
+/** Each 8-bit value in linear light, with Qt's text gamma. */
+function linearTable(): Float32Array {
+  if (!toLinear) {
+    toLinear = new Float32Array(256);
+    for (let i = 0; i < 256; i += 1) toLinear[i] = Math.pow(i / 255, QT_TEXT_GAMMA);
+  }
+  return toLinear;
+}
+
+/** The canvas glyphsAsQt draws one text in, of the same kind as `ctx`'s (so it has the same fonts), and at least
+ *  `w` × `h`. */
+function glyphCanvasFor(ctx: Context, w: number, h: number): Context {
+  if (!glyphCanvas || glyphCanvas.canvas.width < w || glyphCanvas.canvas.height < h) {
+    const cw = Math.max(w, glyphCanvas?.canvas.width ?? 0, 512);
+    const ch = Math.max(h, glyphCanvas?.canvas.height ?? 0, 512);
+    const onPage = typeof HTMLCanvasElement !== 'undefined' && ctx.canvas instanceof HTMLCanvasElement;
+    const canvas = onPage ? Object.assign(document.createElement('canvas'), { width: cw, height: ch }) : new OffscreenCanvas(cw, ch);
+    glyphCanvas = canvas.getContext('2d', { willReadFrequently: true }) as Context;
+  }
+  return glyphCanvas;
+}
+
+/** The pixels of a text drawn in black on glyphCanvas (glyphCanvasFor first) with that transform, `w` × `h` of them. */
+function bigText(item: DrawText, font: DrawFont, a: number, b: number, c: number, d: number, e: number, f: number, w: number, h: number): Uint8ClampedArray {
+  const g = glyphCanvas!;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, w, h);
+  g.setTransform(a, b, c, d, e, f);
+  g.fillStyle = '#000';
+  fillText(g, item, font);
+  return g.getImageData(0, 0, w, h).data;
+}
+
 /** A text drawn as Qt's raster engine draws it in the desktop app's PNG and video (item L2h). Qt fills each glyph's
  *  outline: the canvas draws the text `k` times bigger, where Skia fills the outlines too, and each pixel's coverage
  *  is the mean of its k×k. A glyph of a CFF font up to 64 pixels comes from Qt's glyph cache and is blended into an
@@ -574,20 +614,8 @@ function glyphsAsQt(ctx: Context, item: DrawText, state: DrawState): boolean {
   const kw = w * k;
   const kh = h * k;
 
-  if (!glyphCanvas || glyphCanvas.canvas.width < kw || glyphCanvas.canvas.height < kh) {
-    const cw = Math.max(kw, glyphCanvas?.canvas.width ?? 0, 512);
-    const ch = Math.max(kh, glyphCanvas?.canvas.height ?? 0, 512);
-    const onPage = typeof HTMLCanvasElement !== 'undefined' && ctx.canvas instanceof HTMLCanvasElement;
-    const canvas = onPage ? Object.assign(document.createElement('canvas'), { width: cw, height: ch }) : new OffscreenCanvas(cw, ch);
-    glyphCanvas = canvas.getContext('2d', { willReadFrequently: true }) as Context;
-  }
-  const g = glyphCanvas;
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.clearRect(0, 0, kw, kh);
-  g.setTransform(k * m.a, k * m.b, k * m.c, k * m.d, k * (m.e - left), k * (m.f - top));
-  g.fillStyle = '#000';
-  fillText(g, item, state.font);
-  const big = g.getImageData(0, 0, kw, kh).data;
+  glyphCanvasFor(ctx, kw, kh);
+  const big = bigText(item, state.font, k * m.a, k * m.b, k * m.c, k * m.d, k * (m.e - left), k * (m.f - top), kw, kh);
   // Each pixel's coverage, from 0 to 1.
   const coverage = new Float32Array(w * h);
   for (let y = 0; y < kh; y += 1) {
@@ -598,11 +626,7 @@ function glyphsAsQt(ctx: Context, item: DrawText, state: DrawState): boolean {
 
   const image = ctx.getImageData(left, top, w, h);
   const d = image.data;
-  if (!toLinear) {
-    toLinear = new Float32Array(256);
-    for (let i = 0; i < 256; i += 1) toLinear[i] = Math.pow(i / 255, QT_TEXT_GAMMA);
-  }
-  const lin = toLinear;
+  const lin = linearTable();
   const back = (v: number) => Math.round(255 * Math.pow(v, 1 / QT_TEXT_GAMMA));
   const linear = em <= QT_MAX_CACHED_GLYPH && !!faceFor(state.font)?.cff;
   const [r, gr, b, a] = color;
@@ -636,6 +660,205 @@ function glyphsAsQt(ctx: Context, item: DrawText, state: DrawState): boolean {
   return true;
 }
 
+/** Where the screen puts a text's mask: in quarters of a pixel across and down (as Qt's glyph cache across). */
+const SUBPIXEL = 4;
+/** The most pixels the screen's text masks keep (8 MB; `triumph` at 100% takes 0.2 MB a page), the least used
+ *  dropped first. */
+const MASK_PIXELS = 2_000_000;
+/** A text's mask (textMask): its pixels from its whole pixel `x`, `y` from the text's start, or none with no ink. */
+interface TextMask {
+  /** An ImageBitmap, or a canvas where there is no OffscreenCanvas (WebKit before 16.4). */
+  image: ImageBitmap | HTMLCanvasElement | null;
+  x: number;
+  y: number;
+  pixels: number;
+  /** Too big to make: drawn as the canvas draws it. */
+  canvas?: boolean;
+}
+const textMasks = new Map<string, TextMask>();
+let textMaskPixels = 0;
+/** maskPixels's tables, by colour and blending. */
+const maskTables = new Map<string, Uint32Array>();
+
+/** The masks a drawing left to be made after it (glyphsFromMask), and the scale they are for. */
+const maskQueue = new Map<string, () => void>();
+let maskQueueScale = '';
+let makingMasks: Promise<void> | null = null;
+/** How long makeTextMasks works at a time before it lets the page take input and draw a frame. */
+const MASK_SLICE_MS = 4;
+
+/** Drops the screen's text masks (glyphsFromMask). */
+export function forgetTextMasks(): void {
+  for (const mask of textMasks.values()) dropImage(mask.image);
+  textMasks.clear();
+  textMaskPixels = 0;
+  maskQueue.clear();
+}
+
+/** Gives a mask's pixels back. */
+function dropImage(image: TextMask['image'] | undefined): void {
+  if (image && 'close' in image) image.close();
+}
+
+/** Keeps a mask just made, dropping the least used ones past MASK_PIXELS. */
+function keepMask(key: string, mask: TextMask): TextMask {
+  const before = textMasks.get(key);
+  if (before) {
+    dropImage(before.image);
+    textMaskPixels -= before.pixels;
+    textMasks.delete(key);
+  }
+  textMasks.set(key, mask);
+  textMaskPixels += mask.pixels;
+  for (const [old, kept] of textMasks) {
+    if (textMaskPixels <= MASK_PIXELS || old === key) break;
+    dropImage(kept.image);
+    textMaskPixels -= kept.pixels;
+    textMasks.delete(old);
+  }
+  return mask;
+}
+
+/** Makes the text masks the screen's drawings left (drawPage gave false), a few milliseconds at a time; then the page
+ *  drawn again has its texts as the PNG's. A drawing at another scale drops the ones not made yet. */
+export function makeTextMasks(): Promise<void> {
+  makingMasks ??= (async () => {
+    while (maskQueue.size) {
+      await new Promise((done) => setTimeout(done, 0));
+      const until = performance.now() + MASK_SLICE_MS;
+      for (const [key, make] of maskQueue) {
+        maskQueue.delete(key);
+        if (!textMasks.has(key)) make();
+        if (performance.now() > until) break;
+      }
+    }
+  })().finally(() => (makingMasks = null));
+  return makingMasks;
+}
+
+/** A text as glyphsAsQt draws it, for the screen (item L2h2): the same coverage, k times bigger and averaged, and the
+ *  same blending over white, made once per text, font, scale, colour and quarter pixel of its start (a note head is
+ *  the same mask wherever it is) and then only copied onto the page. Over anything not white, an ordinary blend of
+ *  that mask (glyphsAsQt reads the page back, which the screen's canvas makes slow). False where glyphsAsQt draws the
+ *  canvas's own text, or the text is turned. */
+function glyphsFromMask(ctx: Context, item: DrawText, state: DrawState, view: View): boolean {
+  const m = ctx.getTransform();
+  if (m.b !== 0 || m.c !== 0 || !(m.a > 0) || !(m.d > 0)) return false;
+  const em = fontSizeOf(state.font) * Math.sqrt(m.a * m.d);
+  if (!(em > 0) || em > SKIA_MAX_MASK_GLYPH) return false;
+  const color = rgba(state.pen.color);
+  if (!color) return false;
+  if (color[3] === 0) return true;
+  const [x, y] = item.point ?? item.rect ?? [0, 0];
+  const ox = m.a * x * UNIT + m.e;
+  const oy = m.d * y * UNIT + m.f;
+  let ix = Math.floor(ox);
+  let iy = Math.floor(oy);
+  let qx = Math.round((ox - ix) * SUBPIXEL);
+  let qy = Math.round((oy - iy) * SUBPIXEL);
+  if (qx === SUBPIXEL) [ix, qx] = [ix + 1, 0];
+  if (qy === SUBPIXEL) [iy, qy] = [iy + 1, 0];
+  const key = `${m.a} ${m.d} ${qx} ${qy} ${state.pen.color} ${fontOf(state.font)} ${item.runs ? JSON.stringify(item.runs) : ''}\n${item.text}`;
+  let mask = textMasks.get(key);
+  if (mask) {
+    textMasks.delete(key);
+    textMasks.set(key, mask);
+  } else {
+    const make = () => keepMask(key, textMask(ctx, item, state, m.a, m.d, qx / SUBPIXEL, qy / SUBPIXEL, em, color));
+    if (view.maskMs >= view.maskBudget) {
+      // Made after the drawing (makeTextMasks); until then, the canvas's own text.
+      maskQueue.set(key, make);
+      view.textsLeft = true;
+      return false;
+    }
+    const started = performance.now();
+    mask = make();
+    view.maskMs += performance.now() - started;
+  }
+  if (mask.canvas) return false;
+  if (mask.image) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(mask.image, ix + mask.x, iy + mask.y);
+    ctx.setTransform(m);
+  }
+  return true;
+}
+
+/** glyphsFromMask's mask of a text that starts `fx`, `fy` of a pixel into its pixel, `sx` and `sy` pixels per unit:
+ *  each pixel the colour and alpha that give glyphsAsQt's pixel over white. */
+function textMask(ctx: Context, item: DrawText, state: DrawState, sx: number, sy: number, fx: number, fy: number, em: number, color: number[]): TextMask {
+  const g = glyphCanvasFor(ctx, 1, 1);
+  const [x, y] = item.point ?? item.rect ?? [0, 0];
+  const [x0, y0, x1, y1] = textBox(g, item, state.font);
+  const none = { image: null, x: 0, y: 0, pixels: 0 };
+  if (!(x1 > x0 && y1 > y0)) return none;
+  const left = Math.floor(sx * (x0 - x * UNIT) + fx) - 1;
+  const top = Math.floor(sy * (y0 - y * UNIT) + fy) - 1;
+  const w = Math.ceil(sx * (x1 - x * UNIT) + fx) + 1 - left;
+  const h = Math.ceil(sy * (y1 - y * UNIT) + fy) + 1 - top;
+  // Only k times taller: Skia fills the outline when either side of a glyph is above 256 pixels
+  // (SkStrikeSpec::ShouldDrawAsPath), so across it already gives the coverage, and k times fewer pixels to average.
+  const k = Math.floor(SKIA_MAX_MASK_GLYPH / em) + 1;
+  if (w * h * k > MAX_GLYPH_PIXELS) return { ...none, canvas: true };
+  const kh = h * k;
+  glyphCanvasFor(ctx, w, kh);
+  const big = bigText(item, state.font, sx, 0, 0, k * sy, fx - left - sx * x * UNIT, k * (fy - top - sy * y * UNIT), w, kh);
+
+  const pixel = maskPixels(color, em <= QT_MAX_CACHED_GLYPH && !!faceFor(state.font)?.cff);
+  const out = new ImageData(w, h);
+  const d = new Uint32Array(out.data.buffer);
+  const whole = 255 * k;
+  let ink = false;
+  for (let row = 0; row < h; row += 1) {
+    for (let col = 0; col < w; col += 1) {
+      let sum = 0;
+      for (let v = row * k, at = (v * w + col) * 4 + 3; v < row * k + k; v += 1, at += w * 4) sum += big[at];
+      if (sum === 0) continue;
+      ink = true;
+      d[row * w + col] = pixel[Math.round((sum / whole) * 255)];
+    }
+  }
+  if (!ink) return none;
+  if (typeof OffscreenCanvas === 'undefined') {
+    const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    canvas.getContext('2d')!.putImageData(out, 0, 0);
+    return { image: canvas, x: left, y: top, pixels: w * h };
+  }
+  const canvas = new OffscreenCanvas(w, h);
+  canvas.getContext('2d')!.putImageData(out, 0, 0);
+  return { image: canvas.transferToImageBitmap(), x: left, y: top, pixels: w * h };
+}
+
+/** textMask's pixel for each coverage from 0 to 255 (as RGBA bytes in one number, the machine's order): the colour
+ *  and alpha that give glyphsAsQt's pixel over white, in linear light (`linear`) or as an ordinary blend. */
+function maskPixels(color: number[], linear: boolean): Uint32Array {
+  const key = `${color.join(' ')} ${linear}`;
+  let table = maskTables.get(key);
+  if (table) return table;
+  if (maskTables.size > 64) maskTables.clear();
+  table = new Uint32Array(256);
+  maskTables.set(key, table);
+  const bytes = new Uint8ClampedArray(table.buffer);
+  const lin = linearTable();
+  const back = (v: number) => Math.round(255 * Math.pow(v, 1 / QT_TEXT_GAMMA));
+  const [r, g, b, a] = color;
+  const sa = a / 255;
+  // The colour over white, as glyphsAsQt blends a colour not opaque before the coverage.
+  const over = [r, g, b].map((v) => Math.round(v * sa + 255 * (1 - sa)));
+  for (let c = 1; c < 256; c += 1) {
+    const i = c * 4;
+    if (!linear || c === 255) {
+      bytes.set([r, g, b, Math.round(c * sa)], i);
+      continue;
+    }
+    const f = c / 255;
+    const want = over.map((v) => back(lin[v] * f + (1 - f)));
+    const alpha = Math.max(...want.map((v) => 255 - v));
+    if (alpha > 0) bytes.set([...want.map((v) => Math.round(255 - ((255 - v) * 255) / alpha)), alpha], i);
+  }
+  return table;
+}
+
 function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState>, base: DOMMatrix, view: View, images?: Map<string, Decoded>): void {
   const state = states[data.state];
   if (!state) return;
@@ -661,7 +884,7 @@ function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState
   }
 
   for (const item of data.texts ?? []) {
-    if (view.qtText && glyphsAsQt(ctx, item, state)) continue;
+    if (view.qtText ? glyphsAsQt(ctx, item, state) : glyphsFromMask(ctx, item, state, view)) continue;
     ctx.fillStyle = state.pen.color;
     fillText(ctx, item, state.font);
   }
@@ -691,17 +914,22 @@ function drawItem(ctx: Context, item: DrawItem, states: Record<number, DrawState
  *  holds only the piece of the page from that pixel on (a tile of an image too big for one canvas). With `scaleY`,
  *  another scale down than across (a video frame, whose painter rounds the page's width and height apart). The page's
  *  images are drawn when loadImages has decoded them. False when an SVG image's pattern tiles or filters were not made
- *  for this scale and place (loadImages with them, then draw again); they are drawn at 1200 dpi and by the browser.
- *  With `qtText`, the texts are blended as the desktop's PNG and video blend them (item L2h, glyphsAsQt): it reads
- *  the canvas back, so a canvas made with willReadFrequently. */
-export function drawPage(ctx: Context, page: DrawPage, scale = 1, left = 0, top = 0, scaleY = scale, qtText = false): boolean {
+ *  for this scale and place (loadImages with them, then draw again); they are drawn at 1200 dpi and by the browser. *  With `qtText`, the texts are blended as the desktop's PNG and video blend them (item L2h, glyphsAsQt): it reads
+ *  the canvas back, so a canvas made with willReadFrequently. Without it, as the screen draws them (item L2h2,
+ *  glyphsFromMask), spending at most `maskBudget` milliseconds making masks: the texts left are drawn by the canvas
+ *  and drawPage gives false too (makeTextMasks, then draw again). */
+export function drawPage(ctx: Context, page: DrawPage, scale = 1, left = 0, top = 0, scaleY = scale, qtText = false, maskBudget = Infinity): boolean {
+  if (!qtText && maskQueueScale !== `${scale} ${scaleY}`) {
+    maskQueue.clear();
+    maskQueueScale = `${scale} ${scaleY}`;
+  }
   ctx.save();
   ctx.setTransform(scale, 0, 0, scaleY, -left, -top);
   const base = ctx.getTransform();
-  const view: View = { sx: scale, sy: scaleY, left, top, untiled: false, qtText };
+  const view: View = { sx: scale, sy: scaleY, left, top, untiled: false, qtText, maskBudget, maskMs: 0, textsLeft: false };
   drawItem(ctx, page.item, page.states, base, view, decodedImages.get(page));
   ctx.restore();
-  return !view.untiled;
+  return !view.untiled && !view.textsLeft;
 }
 
 const BOLD = 75;

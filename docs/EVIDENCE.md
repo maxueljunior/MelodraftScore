@@ -5166,3 +5166,20 @@ Mean absolute difference per pixel against the real one (over the real ink), `tr
 **Video [run].** `compare-video.mjs` against the real app's MP4 (made again, `real-export-video.ps1`), PSNR of the score frames: `triumph` 29.3 → **32.3 dB**, `real-hide-off` 43.1 → **44.1 dB**; title and end frames unchanged (39.7–40.2 and 62.1–63.7 dB). The `triumph` MP4 is no longer the one since L6g: sha256 `0a0f4b66…a23a10c5e6` (before `1a78bf43…a46059`); export 108.6 s.
 
 **Cost [run].** Warm, one page of `triumph` in Chromium: 96 dpi 12 → 108 ms, 120 dpi 17 → 99 ms, 300 dpi 65 → 140 ms. Main JavaScript with Brotli 23,164 → 24,521 B (+1.3 KB); the workers unchanged.
+
+### L2h2: the screen's text as the PNG's (2026-11-24)
+
+**Fix [code].** `draw.ts` `glyphsFromMask`: per text, font, scale, colour and quarter pixel of its start, a mask with `glyphsAsQt`'s coverage (drawn only k times taller: Skia fills the outline when either side of a glyph is above 256 px, `SkStrikeSpec::ShouldDrawAsPath`) and Qt's blending over white as colour and alpha; kept as an ImageBitmap (LRU, 2 M pixels) and copied onto the page. At most 1 ms of mask making per screen drawing; the rest made between frames (4 ms slices, `makeTextMasks`) and the page drawn again (`scoreView.ts`).
+
+**Ink [run].** Screen / the page's PNG (which matches the desktop's, L2h), texts only, by kind:
+
+| | symbols before | symbols after | texts before | texts after |
+|---|---|---|---|---|
+| `triumph` 96 dpi, pages 1–3 | 1.240–1.279 | 0.997–1.001 | 1.326–1.404 | 0.991–1.000 |
+| `triumph` 120 dpi | 1.216–1.242 | 0.999–1.002 | 1.194–1.254 | 0.998–1.003 |
+| `triumph` 192 dpi | 1.070–1.083 | 1.000 | 1.091–1.105 | 0.993–0.997 |
+| `svg-effects` 96 dpi | 1.288 | 0.993 | 1.276 | 1.015 |
+
+Whole page against the desktop's `svg-effects-desktop.png` (120 dpi): screen 1.043 → 1.011 (the PNG: 1.011).
+
+**Cost [run].** Chrome (Playwright, `channel: chrome`), `triumph`, views 1600×1000, 820×1180, 390×844 at devicePixelRatio 1 and 2; Ctrl+wheel 8 steps in and out, scrolling, 800% and 200%. Longest frame gap while zooming: 12–30 ms before, 13–36 ms after (one frame over 33 ms, at 1600×1000); scrolling and 800%: 6–12 → 6–18 ms. Mean page drawing (second drawings included): zoom 2.5–2.9 → 4.8–5.7 ms, 800% 0.8–1.1 → 1.4–1.9 ms. All masks of a page at once (headless Chromium, 96 dpi): 26 ms page 1, 12 ms page 2; with masks made: 3.8 vs 2.6 ms. Main JavaScript Brotli 24,521 → 25,676 B; the page process with `triumph` open and idle 138 → 141 MB.

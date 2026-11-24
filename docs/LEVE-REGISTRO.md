@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l, L6l2, L6l3, L6l4, L6i, L5v, L5w, L6j, L6j2, L6j3, L6j4, L2h. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l, L6l2, L6l3, L6l4, L6i, L5v, L5w, L6j, L6j2, L6j3, L6j4, L2h, L2h2. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -1747,3 +1747,18 @@ De onde vinham os ~40 MB (com o Playwright, depois da coleta):
 - Modelo do Qt tirado do código do Qt 6.10.2 (`qpaintengine_raster.cpp`, `qdrawhelper.cpp`, `qfontengine_ft.cpp`, `qguiapplication.cpp`) e confirmado pela medida: o gama só nas CFF (a FreeSerif bate com a cobertura simples, as CFF com o gama), e o limite de 64 pixels (a 300 dpi os símbolos de 94 px batem com a cobertura simples, os de 57 px com o gama).
 - Uma cor com transparência ou um fundo transparente (PNG com "Plano de fundo transparente") seguem o Qt: mistura comum onde o pixel não é opaco.
 - O texto da tela não muda o tamanho do download nem precisa do HarfBuzz: o canvas ainda molda e desenha o texto; só a mistura é feita à parte.
+
+## L2h2. O texto da tela como o do PNG (2026-11-24)
+
+**Pronto.** A tela mistura o texto como o PNG (L2h), sem ler a página de volta: `glyphsFromMask` em `draw.ts` faz uma máscara por texto, fonte, escala, cor e quarto de pixel do começo (a cobertura do `glyphsAsQt`, só k vezes mais alta, porque o Skia já preenche o contorno quando um lado do glifo passa de 256 pixels; e a mistura do Qt sobre branco como cor e alfa), guarda-a como ImageBitmap (até 2 milhões de pixels, a menos usada sai primeiro) e só a copia na página. Cada desenho da tela gasta no máximo 1 ms fazendo máscaras; o resto sai com o texto do canvas, é feito entre os quadros (4 ms por vez, `makeTextMasks`) e a página é desenhada de novo (`scoreView.ts`, como as imagens do L4w3).
+
+**Comparado.** A tinta da tela dividida pela do PNG da página (que bate com o app real, L2h), `triumph`, por página: a 96 dpi símbolos 1,24–1,28 → **0,997–1,001**, textos 1,33–1,40 → **0,991–1,000**; a 120 dpi 1,22–1,25 → 0,998–1,003; a 192 dpi (devicePixelRatio 2) 1,07–1,11 → 0,993–1,000. `svg-effects` a 96 dpi: símbolos 1,288 → 0,993, textos 1,276 → 1,015. Contra o PNG do app real (`svg-effects-desktop.png`, 120 dpi), a página inteira: tela 1,043 → **1,011**, igual à do PNG. Não é pixel a pixel (o quarto de pixel e a mistura sobre o que não é branco): os testes do L4w3 e do L4w6 continuam só na faixa das imagens, e o do L4w3 confere agora a tinta da página inteira contra o PNG (até 1,5%; antes, 4%).
+
+**Medido.** No Chrome, `triumph`, 1600×1000, 820×1180 e 390×844, cada um com devicePixelRatio 1 e 2: o maior intervalo entre quadros no zoom com Ctrl+roda foi de 12–30 ms antes e de 13–36 ms depois (só um quadro acima de 33 ms, em 1600×1000); na rolagem e a 800% (só o pedaço à vista), de 6–12 ms a 6–18 ms; o desenho médio de uma página, contando o segundo, de 2,5–2,9 para 4,8–5,7 ms no zoom e de 0,8–1,1 para 1,4–1,9 ms a 800%. Fazer todas as máscaras de uma página de uma vez custaria 26 ms (página 1 a 96 dpi; já desenhadas, 3,8 ms contra 2,6). JavaScript principal com Brotli 24.521 → 25.676 bytes (+1,2 KB); nada a mais baixado. Memória com `triumph` aberta, depois de ociosa: 138 → 141 MB (as máscaras de uma página a 100%: 0,2 MB; no máximo 8 MB).
+
+**Decisões.**
+- Fazer a máscara aos poucos, com o texto do canvas até ela ficar pronta, em vez de tudo no mesmo desenho: assim o zoom e a rolagem não ficam mais lentos; o texto clareia um instante depois de parar o zoom.
+- Texto girado (raro) e uma cor que não é `#RRGGBB(AA)` seguem com o texto do canvas; sobre o que não é branco, a máscara se mistura do jeito comum (no PNG, com o gama do Qt).
+- Uma fonte nova registrada (a fonte inteira depois da cópia cortada, L2f) apaga as máscaras.
+- No WebKit sem OffscreenCanvas, a máscara é um canvas.
+- O teste do zoom a 800% e 1600% compara o meio da tinta só no texto da região: a 100% a borda do texto pequeno da MuseJazz Text é mais clara que a 1600%, como no Qt, e a ligadura de baixo não muda.
