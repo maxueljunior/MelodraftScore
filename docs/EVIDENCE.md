@@ -5232,3 +5232,34 @@ Moving the first glyph across in a text of several glyphs made "Flute" 0.926; le
 Ink ratios unchanged (0.98–1.02). "SVG Image": the "a" lands at x = 548.0 exactly, where the engine's three decimals cannot tell Qt's floor. Left (item L2h6): "gliss." turned, and the italic FreeSerif "3" of one glyph (0.508 at 120 dpi, 0.258 at 300), unchanged here.
 
 **Screen and cost [run].** Screen text against the PNG (mean difference): 96 dpi 9.81 → 8.42, 120 dpi 3.52 → 2.16, 300 dpi 3.18 → 2.09; masks on page 1 at 96 dpi 85 → 85, all at once 16.5 → 17.6 ms. Chrome, six views: wheel-zoom max frame gap 18–43 ms (two runs before) → 24–37 ms; first draw on opening 36–45 → 35–42 ms. Main JavaScript Brotli 25,839 → 26,709 B. `triumph` MP4: sha256 `31ff98c4…c47c440` (before `54c3d02b…0b486ce`), 123.9 s (the build before, same hour: 123.2 s).
+
+### L2u: a text's width in the web prototype and in the desktop app: Qt's default hint style (2026-11-24, no change)
+
+**Cause [code, Qt 6.10.2 and MuseScore 4.7.6].** Both measure text with Qt's FreeType engine (`QFontEngineFT`; the desktop on Windows through `WindowsArguments = fontengine=freetype` in `src/app/configs/qt_win.conf`). A text font keeps `Font::Hinting::PreferDefaultHinting` (only `EngravingFont` asks for vertical hinting), which `QFontEngineFT::setQtDefaultHintStyle` turns into `ftInitialDefaultHintStyle`: `HintFull` under `Q_OS_WIN`, `HintNone` elsewhere, the web included (`QWasmFontDatabase` creates its engines through `QFreeTypeFontDatabase` and sets no style). With full hinting each advance is a whole pixel (`recalcAdvances`) and so is HarfBuzz's kerning; with none (`shouldUseDesignMetrics`) they keep their 1/64. At 1200 dpi a pixel is a unit (1/1200 inch), so a text's box differs by a unit or so, either way.
+
+**Against the app, the prototype and the light engine [run].** `tests/fixtures/text-fonts/edwin-frames.mscx`, 20 framed staff texts in Edwin, page 1 as SVG: the app (`MuseScore4.exe -o`), the prototype (`tools/engine-probe/serve.mjs` on `.cache/phase0/out/web`, `loadScoreData` and `exportCurrent`), the light engine (`check-svg.mjs`, whose file has 158 of the app's 161 lines). `node tools/leve/text-hinting.mjs app=… proto=… light=…` works each box out both ways outside the engine (HarfBuzz for glyphs, advances, kerning and outlines; the box as `QFontEngine::tightBoundingBox`). Frame widths in units:
+
+| text | full hinting | no hinting | app | prototype | light |
+|---|---|---|---|---|---|
+| Allegro | 598.33 | 597.33 | 598.33 | 597.33 | 598.33 |
+| Andante con moto | 1431.33 | 1431.33 | 1431.33 | 1431.33 | 1431.33 |
+| rit. | 268.33 | 269.33 | 268.34 | 269.34 | 268.34 |
+| Ελλάδα | 608.33 | 607.33 | 608.33 | 607.33 | 608.33 |
+| Привет | 626.33 | 625.33 | 626.34 | 625.34 | 626.34 |
+| Hello World | 946.33 | 944.33 | 946.33 | 944.33 | 946.33 |
+| Tempo I | 659.33 | 660.33 | 659.34 | 660.34 | 659.34 |
+| pizz. | 380.33 | 381.33 | 380.33 | 381.33 | 380.33 |
+| arco | 352.33 | 353.33 | 352.34 | 353.34 | 352.34 |
+| a tempo | 640.33 | 641.33 | 640.33 | 641.33 | 640.33 |
+| WAVE To | 773.33 | 773.33 | 773.34 | 773.34 | 773.34 |
+| minimum | 789.33 | 790.33 | 789.33 | 790.33 | 789.33 |
+| Moderato 1234567890 | 1741.33 | 1738.33 | 1741.34 | 1738.34 | 1741.34 |
+| Ωmega | 584.33 | 584.33 | 582.33 | 582.08 | 584.33 |
+| Largo | 481.33 | 481.33 | 481.34 | 481.34 | 481.34 |
+| mf espressivo | 1063.33 | 1064.33 | 1063.33 | 1064.33 | 1063.33 |
+| **Bold text** | 823.33 | 824.33 | 823.34 | 824.34 | 823.34 |
+| *Italic text* | 772.33 | 771.33 | 772.33 | 771.33 | 772.33 |
+| Fourteen (14 pt) | 1012.33 | 1012.33 | 1012.34 | 1012.34 | 1012.34 |
+| Eight point (8 pt) | 729.33 | 730.33 | 729.33 | 730.33 | 729.33 |
+
+In the 19 texts of one script, full hinting gives the app's width and the light engine's, no hinting the prototype's, every one (0.01 is the SVG's rounding). The light engine stays fitted to the desktop app. "Ωmega" is two script items to Qt (Greek, then Latin), measured apart and joined by `QTextEngine::tightBoundingBox`, which takes the largest height and not the lowest bottom: the app's frame is 165.34 high, without the "g"'s descender, and the light engine's 199.33, 2 units wider (item L2u2; the light engine itemizes only a text that needs a fallback font, L2d).

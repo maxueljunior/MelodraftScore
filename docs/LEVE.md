@@ -63,7 +63,7 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L2u. Texto 1/1200 pol. mais largo que no protótipo [Opus]**: no L2d, a moldura de um texto só em Edwin saiu de 0 a 1 unidade mais larga que a do protótipo (o motor foi acertado pelo app do Windows, L2i). Ver se o Qt na web mede com outra dica de hinting e, se for, igualar ao protótipo.
+- [ ] **L2u2. Texto de duas escritas sem fonte de reserva [Fable]**: o Qt mede cada escrita à parte ("Ωmega": grego, depois latim) e junta as caixas com a maior altura, não com o fundo mais baixo (`QTextEngine::tightBoundingBox`, `boundingBox`, `width`); o motor só divide o texto que precisa de outra fonte (`merge`, L2d). A moldura de "Ωmega" em `tests/fixtures/text-fonts/edwin-frames.mscx` sai 2 unidades mais larga e 34 mais alta que a do app (L2u). Conferir com `compare-engines.mjs`.
 - [ ] **L5l. Emudecer o instrumento ocultado [Opus]**, com o painel de Instrumentos: `PlaybackController::onPartChanged` (`muteHiddenInstruments`), e a opção em Preferências > Áudio e MIDI.
 - [ ] **L3k. A saída de áudio [Opus]** em Preferências > Áudio e MIDI: escolher a saída do navegador (`setSinkId`), como o protótipo (item 2e4d de `docs/EVIDENCE.md`).
 - [ ] **L5r. Dispositivos MIDI [Opus]**: entrada e saída pelo Web MIDI, como o protótipo (`keys/midi-check.mjs`), e as linhas de Preferências > Áudio e MIDI.

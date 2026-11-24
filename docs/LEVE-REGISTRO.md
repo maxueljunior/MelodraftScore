@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l, L6l2, L6l3, L6l4, L6i, L5v, L5w, L6j, L6j2, L6j3, L6j4, L2h, L2h2, L2h3, L2h4. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l, L6l2, L6l3, L6l4, L6i, L5v, L5w, L6j, L6j2, L6j3, L6j4, L2h, L2h2, L2h3, L2h4, L2u (fechado sem mudar o motor). Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -1792,3 +1792,16 @@ De onde vinham os ~40 MB (com o Playwright, depois da coleta):
 - A chave da máscara de um texto de vários glifos é o lugar de cada glifo, em quartos de pixel, a partir do pixel do começo.
 - O que sobrou vira o item L2h6: o "gliss." girado (0,17 e 0,31) e o "3" itálico da FreeSerif, de um glifo (0,51 e 0,26), que este item não muda.
 - Roteiros e medidas em `.cache/leve/l2h4/` (fora do Git): `ink.mjs`, `run.sh`, `summary.txt`, `cost.mjs`, `app.mjs`, `pens.mjs` e `hbpos.mjs` (as posições do canvas contra as do HarfBuzz). Tabela em `docs/EVIDENCE.md`, seção 9, L2h4.
+
+## L2u. Texto 1/1200 pol. mais largo que no protótipo (2026-11-24, fechado sem mudar o motor)
+
+**Pronto.** A causa é a dica de hinting padrão do Qt, e não do MuseScore: os dois medem o texto com o `QFontEngineFT` (o app do Windows por `fontengine=freetype`, `qt_win.conf`), mas a fonte de texto usa `PreferDefaultHinting`, e `ftInitialDefaultHintStyle` é `HintFull` no Windows e `HintNone` fora dele (o protótipo, Qt 6.10.2 na web). Com hinting completo cada avanço sai em pixel inteiro (1/1200 pol. a 1200 dpi); sem hinting, com 1/64 de pixel. O motor leve fica como está, igual ao app. Ferramenta nova `tools/leve/text-hinting.mjs` (a conta dos dois jeitos, fora do motor) e partitura nova `tests/fixtures/text-fonts/edwin-frames.mscx` (20 textos com moldura em Edwin).
+
+**Comparado.** Com o app real 4.7.6 (`MuseScore4.exe -o`, SVG), com o protótipo rodando (`.cache/phase0/out/web`, `exportCurrent`, SVG) e com o motor leve (`check-svg.mjs`), a largura da moldura dos 20 textos: nos 19 de uma escrita só, o motor leve é igual ao app em todos (até 0,01, o arredondamento do SVG), e o protótipo difere do app em 15 deles, de −3 a +1 unidade; a conta com hinting completo dá a largura do app nos 19, e sem hinting, a do protótipo nos 19. "Ελλάδα" e "Привет" de `fallback-fonts.mscx` (L2d, +1,01 e +1) são o mesmo caso. Sobra "Ωmega": o motor leve sai 2 unidades mais largo e 34 mais alto que o app (o Qt mede cada escrita à parte e junta as caixas, item novo L2u2). Tabela em `docs/EVIDENCE.md`, seção 9.
+
+**Medido.** Não se aplica: o motor e a página não mudaram.
+
+**Decisões.**
+- A referência é o app real, e não o protótipo: a diferença vem de uma escolha do Qt por sistema, não do MuseScore, e o motor leve já é igual ao app do Windows nas molduras e no SVG exportado (L6l a L6l4), que mudariam todos com o hinting do protótipo. Não é decisão do usuário: nada muda no que ele vê.
+- O app do Mac (CoreText) e o do Linux (o hinting do fontconfig) medem de outro jeito ainda; a referência continua sendo o app do Windows, como desde o L2i.
+- Sem hinting, o Qt também não arredonda a subida e a descida da fonte (`initLineMetrics`), então o espaço entre as linhas de um texto pode diferir do protótipo; não medido, pela mesma decisão.
