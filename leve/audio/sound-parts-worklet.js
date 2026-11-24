@@ -100,3 +100,15 @@
         };
     };
 }
+// Item L5v: the audio engine's WebAssembly, which the page took out of MuseAudio.js (leve/src/audio.ts, workletCode:
+// the browser keeps something of each worklet script as big as the script, after its AudioContext is closed) and sends
+// with INITIALIZE_DRIVER. MuseAudio.js's findWasmBinary gives it, when the init that follows starts the module.
+{
+    const init = MuseDriverProcessor.prototype.init;
+    MuseDriverProcessor.prototype.init = function (data) {
+        if (data.leveWasm) {
+            globalThis.leveWasmBinary = new Uint8Array(data.leveWasm.buffer, data.leveWasm.byteOffset, data.leveWasm.byteLength);
+        }
+        init.call(this, data);
+    };
+}

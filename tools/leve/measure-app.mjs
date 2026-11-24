@@ -34,6 +34,8 @@
 // collected by this script (no protocol reaches it), as it is not in a real browser until it runs short.
 // The page's process holds its workers too (the engine's): "after the garbage collection" collects the page's heap and
 // every worker's (item L3n; before it, only the page's, and the numbers were about 30 MB higher with triumph).
+// `--release` (item L5v, after `--play` or `--export`) then lets the audio engine go, as the page does once nothing
+// played for a while, measures the memory again, and presses Play: the time to the sound with a new audio engine.
 // `--idle=N` (item L3o) also measures the page process after N seconds left idle, before any forced collection: what
 // the browser collects by itself (with triumph, the worker's 30 MB went within 30 seconds).
 // `--crash=<file>` (item L4k) then opens a file that breaks the engine, answers its window, and measures again once
@@ -566,6 +568,43 @@ for (const score of scores) {
     exported.audioHeapMB = Math.round((await page.evaluate(() => window.leveAudioHeap())) / 1e6);
     if (args.includes('--breakdown')) exported.breakdownMB = await memoryBreakdown(browser, page);
   }
+  // Item L5v: `--release` (after `--play` or `--export`) then lets the audio engine go, as a minute without playing
+  // does (paused first, if it plays), and measures again after the garbage collection; then presses Play: how long
+  // the sound takes with a new audio engine (the sound font kept in the browser), what that downloaded, and the
+  // memory while it plays.
+  let released;
+  if (args.includes('--release')) {
+    if ((await page.locator('body').getAttribute('data-play')) === 'running') {
+      await page.locator('#play').click();
+      await page.locator('body[data-play="paused"]').waitFor({ timeout: 60000 });
+    }
+    const before = server.sent.length;
+    const went = await page.evaluate(() => window.leveReleaseAudio());
+    await page.waitForTimeout(1000);
+    released = { released: went, audioHeapMB: Math.round((await page.evaluate(() => window.leveAudioHeap())) / 1e6), pageProcessPrivateMB: await pageProcessMB(browser) };
+    await collectGarbage(browser, session);
+    await page.waitForTimeout(1000);
+    released.afterGarbageCollectionMB = await pageProcessMB(browser);
+    if (args.includes('--breakdown')) released.breakdownMB = await memoryBreakdown(browser, page);
+    const pressed = Date.now();
+    await page.locator('#play').click();
+    await page.locator('body[data-play="running"]').waitFor({ timeout: 600000 });
+    released.toRunningAgainS = Number(((Date.now() - pressed) / 1000).toFixed(2));
+    await page.evaluate(() => window.leveAudioPeak());
+    let peak = 0;
+    for (let i = 0; i < playSeconds * 2; i += 1) {
+      await page.waitForTimeout(500);
+      peak = Math.max(peak, await page.evaluate(() => window.leveAudioPeak()));
+    }
+    released.peakAgain = Number(peak.toFixed(3));
+    released.downloadedAgainMB = MB(sum(server.sent.slice(before)));
+    released.downloadedAgain = server.sent.slice(before).map((s) => basename(s.path));
+    released.audioHeapAgainMB = Math.round((await page.evaluate(() => window.leveAudioHeap())) / 1e6);
+    released.playingAgainMB = await pageProcessMB(browser);
+    await collectGarbage(browser, session);
+    await page.waitForTimeout(1000);
+    released.playingAgainAfterGarbageCollectionMB = await pageProcessMB(browser);
+  }
   const app = sent.filter((s) => !s.path.startsWith('/engine/') && !s.path.startsWith('/res/'));
   const engine = sent.filter((s) => s.path.startsWith('/engine/'));
   const atStart = sent.slice(0, beforeScore).filter((s) => s.path.startsWith('/res/'));
@@ -600,6 +639,7 @@ for (const score of scores) {
       ...(breakdown ? { breakdownMB: breakdown } : {}),
       ...(play ? { play } : {}),
       ...(exported ? { export: exported } : {}),
+      ...(released ? { release: released } : {}),
       ...(crash ? { crash } : {}),
       ...(then ? { then } : {}),
     }),

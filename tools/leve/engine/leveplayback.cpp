@@ -13,6 +13,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <vector>
 
 #include <emscripten.h>
 
@@ -439,10 +440,82 @@ void registerProfiles()
     }
 }
 
+//! Item L5v: the sides of the links to audio engines the page let go. Never destroyed: a WebRpcChannel's members go
+//! in an order in which its streams, going last, would write into the map of their handlers already gone.
+std::vector<std::shared_ptr<void> > s_retired;
+
 class LevePlayback : public async::Asyncable
 {
 public:
     void init()
+    {
+        registerProfiles();
+        link();
+    }
+
+    //! Item L5v: the page links a new audio engine after it let the last one go (release).
+    void relink()
+    {
+        if (!m_linked) {
+            link();
+        }
+    }
+
+    //! Item L5v: the page lets the audio engine go while nothing plays: its WebAssembly memory, which never shrinks,
+    //! goes back to the browser only with the module. The score's sequence goes with it, and so does this side of the
+    //! link (the RPC channel, Playback and the started state), which relink makes anew: a new audio engine numbers its
+    //! streams and its sequences from the start again, and an old receive stream with the same number would put the
+    //! new one out. What the next sequence is made of is kept, as for the first "play": the score's mixer
+    //! (audioSettings), its speed (the tempo map), the loop and the playback settings; and here where the playback
+    //! stood, from which the next "play" goes on (restorePosition).
+    void release()
+    {
+        if (!m_linked) {
+            return;
+        }
+        Resume resume = m_resume;
+        if (m_score && m_player) {
+            resume.score = m_score;
+            resume.paused = m_resumePaused || m_player->playbackStatus() != PlaybackStatus::Stopped;
+            resume.position = m_position;
+        }
+        m_playWhenStarted = nullptr;
+        m_exportScore = nullptr;
+        //! (what it sends goes to the old audio engine, which the page closes next)
+        resetCurrentSequence();
+        dropMeterStreams(true);
+        s_meterLast.clear();
+        m_resume = resume;
+
+        m_playback->inputParamsChanged().disconnect(this);
+        s_retired.push_back(m_playback);
+        s_retired.push_back(m_rpcChannel);
+        s_retired.push_back(m_startAudio);
+        modularity::ModulesIoC* ioc = modularity::globalIoc();
+        ioc->unregister<IRpcChannel>(MODULE);
+        ioc->unregister<IStartAudioController>(MODULE);
+        m_playback = nullptr;
+        m_rpcChannel = nullptr;
+        m_startAudio = nullptr;
+        m_isEngineRunning = false;
+        m_engineInitSent = false;
+        m_outputSpec = OutputSpec();
+        m_linked = false;
+        leve_play_changed();
+    }
+
+    //! The score closes (another opens, or none): its sequence goes, and where it stood.
+    void scoreClosing()
+    {
+        resetCurrentSequence();
+        m_resume = Resume();
+    }
+
+    //! Item L5v: whether `score`'s audio engine was let go and its sequence is not made again yet
+    bool resumes(const MasterScore* score) const { return score && !m_score && m_resume.score == score; }
+
+private:
+    void link()
     {
         modularity::ModulesIoC* ioc = modularity::globalIoc();
 
@@ -454,8 +527,6 @@ public:
 
         m_startAudio = std::make_shared<LeveStartAudio>();
         ioc->registerExport<IStartAudioController>(MODULE, m_startAudio);
-
-        registerProfiles();
 
         m_playback = std::make_shared<Playback>(nullptr);
         m_playback->init();
@@ -481,8 +552,10 @@ public:
             m_isEngineRunning = true;
             sendEngineInit();
         });
+        m_linked = true;
     }
 
+public:
     //! StartAudioController::startAudioProcessing, with the output the page's driver opened (WebAudioDriver::open)
     //! and the desktop app's default settings (AudioConfiguration::engineConfig).
     void start(double sampleRate, int samplesPerChannel)
@@ -505,6 +578,7 @@ public:
         ++m_generation;
         m_playWhenLoaded = false;
         m_playWhenStarted = nullptr;
+        m_resumePaused = false;
 
         if (m_player) {
             m_player->playbackPositionChanged().disconnect(this);
@@ -571,6 +645,11 @@ public:
         if (!score) {
             return;
         }
+        //! Item L5v: with its audio engine let go, what moves the position moves where the next "play" goes on from
+        if (resumes(score) && command != "play") {
+            resumeCommand(score, command, value);
+            return;
+        }
         if (!isAudioStarted()) {
             //! The audio engine has not answered yet that it started: "play" waits for it.
             if (command == "play") {
@@ -589,6 +668,11 @@ public:
         } else if (!m_player) {
             return;
         } else if (command == "stop") {
+            //! (paused before its audio engine was let go, the new player is stopped already: Clock::stop's seek to 0)
+            if (m_resumePaused) {
+                m_resumePaused = false;
+                seek(0.0);
+            }
             m_player->stop();
         } else if (command == "rewind") {
             //! PlaybackController::rewind
@@ -603,7 +687,12 @@ public:
     std::string state(MasterScore* score) const
     {
         const bool mine = m_score && m_score == score;
-        const PlaybackStatus status = mine && m_player ? m_player->playbackStatus() : PlaybackStatus::Stopped;
+        //! Item L5v: a score whose audio engine was let go shows where its playback stood
+        const bool resumed = resumes(score);
+        PlaybackStatus status = mine && m_player ? m_player->playbackStatus() : PlaybackStatus::Stopped;
+        if (status == PlaybackStatus::Stopped && ((mine && m_resumePaused) || (resumed && m_resume.paused))) {
+            status = PlaybackStatus::Paused;
+        }
 
         std::string json = "{\"started\": ";
         json += isAudioStarted() ? "true" : "false";
@@ -618,11 +707,11 @@ public:
         if (score) {
             //! As the desktop's playback toolbar shows them (PlaybackToolBarModel): measure and beat from 1,
             //! the tempo with the multiplier.
-            const int tick = mine ? m_currentTick : 0;
+            const int tick = mine ? m_currentTick : resumed ? secToTick(score, m_resume.position) : 0;
             const MeasureBeat beat = findBeat(score, tick);
             const int bpm = static_cast<int>(std::round(score->tempomap()->multipliedTempo(tick).toBPM().val));
-            json += ", \"secs\": " + std::to_string(mine ? m_position : 0.0);
-            json += ", \"total\": " + std::to_string(mine ? m_totalPlayTime : 0.0);
+            json += ", \"secs\": " + std::to_string(mine ? m_position : resumed ? m_resume.position : 0.0);
+            json += ", \"total\": " + std::to_string(mine ? m_totalPlayTime : resumed ? totalPlayTime(score) : 0.0);
             json += ", \"tick\": " + std::to_string(tick);
             json += ", \"measure\": " + std::to_string(beat.measureIndex + 1);
             json += ", \"beat\": " + std::to_string(static_cast<int>(beat.beat) + 1);
@@ -672,7 +761,12 @@ private:
         }
         m_engineInitSent = true;
 
-        m_rpcChannel->send(rpc::make_request(Method::EngineInit, RpcPacker::pack(m_outputSpec, engineConfig())), [this](const Msg&) {
+        //! (item L5v: an answer from an audio engine let go meanwhile is not this one's)
+        std::shared_ptr<LeveStartAudio> startAudio = m_startAudio;
+        m_rpcChannel->send(rpc::make_request(Method::EngineInit, RpcPacker::pack(m_outputSpec, engineConfig())), [this, startAudio](const Msg&) {
+            if (startAudio != m_startAudio) {
+                return;
+            }
             m_startAudio->setStarted();
             leve_play_changed();
             if (MasterScore* score = m_exportScore) {
@@ -710,12 +804,14 @@ private:
     }
 
     //! NotationPlayback::secToTick
-    int secToTick(double sec) const
+    static int secToTick(MasterScore* score, double sec)
     {
-        m_score->setExpandRepeats(s_settings.playRepeats);
-        int utick = m_score->utime2utick(sec);
-        return m_score->repeatList(s_settings.playRepeats).utick2tick(utick);
+        score->setExpandRepeats(s_settings.playRepeats);
+        int utick = score->utime2utick(sec);
+        return score->repeatList(s_settings.playRepeats).utick2tick(utick);
     }
+
+    int secToTick(double sec) const { return secToTick(m_score, sec); }
 
     //! NotationPlayback::playPositionTickByRawTick
     static int playPositionTickByRawTick(MasterScore* score, int tick)
@@ -725,14 +821,60 @@ private:
     }
 
     //! PlaybackController::playbackStartSecs
-    double playbackStartSecs() const
+    static double playbackStartSecs(MasterScore* score)
     {
-        const LoopBoundaries loop = loopBoundaries(m_score);
+        const LoopBoundaries loop = loopBoundaries(score);
         if (loop.enabled) {
             // Convert from raw ticks (visual tick != playback tick due to repeats etc)
-            return m_score->utick2utime(playPositionTickByRawTick(m_score, loop.loopInTick.ticks()));
+            return score->utick2utime(playPositionTickByRawTick(score, loop.loopInTick.ticks()));
         }
         return 0.0;
+    }
+
+    double playbackStartSecs() const { return playbackStartSecs(m_score); }
+
+    //! Item L5v: "stop", "rewind", "seek" and "tempo" for a score whose audio engine was let go, as command and
+    //! setTempoMultiplier do them, on where its playback stood (the status stays, as the player's does; "stop" is
+    //! Clock::stop's: stopped, at the start).
+    void resumeCommand(MasterScore* score, const std::string& command, double value)
+    {
+        const double total = totalPlayTime(score);
+        if (command == "stop") {
+            m_resume.paused = false;
+            m_resume.position = 0.0;
+        } else if (command == "rewind") {
+            m_resume.position = std::clamp(value, playbackStartSecs(score), total);
+        } else if (command == "seek") {
+            m_resume.position = std::clamp(value, 0.0, total);
+        } else if (command == "tempo") {
+            //! NotationPlayback::setTempoMultiplier, then PlaybackController::seekRawTick: the same tick, at its time now
+            const int tick = secToTick(score, m_resume.position);
+            if (score->tempomap()->setTempoMultiplier(value)) {
+                score->updateRepeatListTempo();
+            }
+            m_resume.position = score->utick2utime(playPositionTickByRawTick(score, tick));
+        } else {
+            return;
+        }
+        leve_play_changed();
+    }
+
+    //! Item L5v: the score's sequence is made again after its audio engine was let go: the player goes where the
+    //! playback stood, and a pause there stays a pause (the next "play" goes on from it, togglePlay).
+    void restorePosition()
+    {
+        const Resume resume = m_resume;
+        m_resume = Resume();
+        if (resume.score != m_score || !m_player) {
+            return;
+        }
+        m_resumePaused = resume.paused;
+        if (resume.position > 0.0) {
+            m_position = resume.position;
+            m_currentTick = secToTick(resume.position);
+            seek(resume.position);
+        }
+        leve_play_changed();
     }
 
     //! PlaybackController::setupNewCurrentSequence. The master output is the score's (audiosettings.json).
@@ -785,6 +927,7 @@ private:
     void onLoaded()
     {
         m_loaded = true;
+        restorePosition();
         leve_play_changed();
         if (m_exportWhenLoaded) {
             m_exportWhenLoaded = false;
@@ -1097,9 +1240,13 @@ private:
             }
         });
 
-        m_player->playbackStatusChanged().onReceive(this, [this](PlaybackStatus) {
+        m_player->playbackStatusChanged().onReceive(this, [this](PlaybackStatus status) {
             if (m_isExportingAudio) {
                 return;
+            }
+            //! (item L5v: the pause from before the audio engine was let go ends when the player moves)
+            if (status != PlaybackStatus::Stopped) {
+                m_resumePaused = false;
             }
             leve_play_changed();
         });
@@ -1123,10 +1270,13 @@ public:
 
         if (isPlaying()) {
             m_player->pause();
-        } else if (isPaused()) {
+        } else if (isPaused() || m_resumePaused) {
+            //! (item L5v: or paused before its audio engine was let go, at m_position, where restorePosition sent it)
+            const bool restored = !isPaused();
+            m_resumePaused = false;
             m_model->sendEventsForChangedTracks();
 
-            secs_t pos = m_player->playbackPosition();
+            secs_t pos = restored ? secs_t(m_position) : m_player->playbackPosition();
             if (pos == secs_t(m_totalPlayTime)) {
                 seek(playbackStartSecs());
             }
@@ -1646,9 +1796,22 @@ private:
     std::shared_ptr<WebRpcChannel> m_rpcChannel;
     std::shared_ptr<LeveStartAudio> m_startAudio;
     std::shared_ptr<Playback> m_playback;
+    //! Item L5v: this side of the link is there (link), or the audio engine was let go (release)
+    bool m_linked = false;
     bool m_isEngineRunning = false;
     bool m_engineInitSent = false;
     OutputSpec m_outputSpec;
+    //! Item L5v: where the playback of `score` stood when its audio engine was let go (release), until its sequence is
+    //! made again (restorePosition) or the score closes
+    struct Resume {
+        MasterScore* score = nullptr;
+        bool paused = false;
+        double position = 0.0;
+    };
+    Resume m_resume;
+    //! Item L5v: the player of the sequence made again stands where a pause left the playback (the player itself is
+    //! stopped): the next "play" goes on from there, as from the pause
+    bool m_resumePaused = false;
 
     MasterScore* m_score = nullptr;
     std::unique_ptr<PlaybackModel> m_model;
@@ -1770,10 +1933,20 @@ void leve::playbackSetAudioSettings(const ByteArray& json, const SettingsCompat*
 void leve::playbackInit()
 {
     if (s_playback) {
+        //! Item L5v: a new audio engine, after the page let the last one go
+        s_playback->relink();
         return;
     }
     s_playback = new LevePlayback();
     s_playback->init();
+}
+
+void leve::playbackRelease()
+{
+    if (s_playback) {
+        s_playback->release();
+        playbackPump();
+    }
 }
 
 bool leve::playbackInited()
@@ -1825,7 +1998,7 @@ void leve::playbackScoreClosing()
     s_loop = LoopState();
     s_viewScore = nullptr;
     if (s_playback) {
-        s_playback->resetCurrentSequence();
+        s_playback->scoreClosing();
         playbackPump();
     }
 }
@@ -1912,7 +2085,7 @@ void leve::playbackCommand(MasterScore* score, const std::string& command, doubl
         return;
     }
 
-    if (s_playback && (s_playback->isAudioStarted() || command != "tempo")) {
+    if (s_playback && (s_playback->isAudioStarted() || command != "tempo" || s_playback->resumes(score))) {
         s_playback->command(score, command, value);
         return;
     }

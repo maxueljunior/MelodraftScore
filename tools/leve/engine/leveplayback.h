@@ -29,9 +29,16 @@ struct SettingsCompat;
 
 namespace leve {
 class LeveAudioSettings;
-//! Makes the RPC channel and MuseScore's Playback. The page must have set Module.main_worker_rpcSend before.
+//! Makes the RPC channel and MuseScore's Playback. The page must have set Module.main_worker_rpcSend before. After
+//! playbackRelease, makes them anew for a new audio engine.
 void playbackInit();
 bool playbackInited();
+
+//! Item L5v: the page lets the audio engine go (nothing plays). The score's sequence and this side of the link go;
+//! the score's mixer, speed, loop and playback settings stay, and where the playback stood, from which the next
+//! "play" goes on once the page linked a new audio engine (playbackInit, then playbackStart). Meanwhile "stop",
+//! "rewind", "seek" and "tempo" move that position, and the state shows it.
+void playbackRelease();
 
 //! The audio driver is open, with this output: the audio engine is told to start (StartAudioController).
 void playbackStart(double sampleRate, int samplesPerChannel);

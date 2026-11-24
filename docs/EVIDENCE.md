@@ -5034,3 +5034,25 @@ Replays: pausing, rewinding and playing again (a scratch script, three rounds), 
 **Against the engine before [run].** `compare-engines.mjs .cache/leve/engine/split-before-l6l4` (Docker): 2454 files, 2362 the same, 92 different: 91 older than 4.70 (8 of 2.06, 76 of 3.0x, 7 of 4.00 to 4.60: the compat steps) and `copypastesymbollist-lyrics-ref.mscx` (4.70), equal when opened alone (address-ordered lyrics lines).
 
 **Weight [run].** `leve_engine.wasm` 1,987,146 to 1,991,787 bytes with Brotli (quality 11); `leve_engine.js` unchanged.
+
+### L5v: the audio engine let go while nothing plays (2026-11-24)
+
+**What changed [source].** The page closes the AudioContext (and so the AudioWorklet with MuseAudio.js, its WebAssembly memory, the sound font and the code) a minute after the playback stopped (10 s with the page hidden, at once with no score open), never while playing, exporting or with a playback command on its way. The engine (`leve_play_release`) drops the score's sequence and remakes its side of the RPC link at the next `leve_play_init` (a new audio engine numbers streams and sequences from the start again); it keeps the mixer, speed, loop, settings and the playback position, which the next sequence gets as at the first Play (`restorePosition`: a pause stays a pause and the next Play resumes there).
+
+**Same sound [run].** `check-sound.mjs`: an audio engine let go and linked again against a fresh audio engine given the same state before playing and started at the same position, sample by sample. `band` with the mixer changed before and while playing (volume, pan, master, mute, a send, a sound, Muse Reverb, an aux volume), let go at 3.000668 s: 306,382 samples (3.47 s), 0 differ; metronome, count-in, a solo and the speed set to 75% while let go (position 0.499144 s moved to 0.665278 s): 352,766 samples (4 s), 0 differ. The same reference without one of the changes differs in both. With the loop on, the new audio engine goes past the loop's end and round (position 2 s after 8.5 s from 1.5 s). `check-sound-real.mjs` 13 of 13 at -105.8 dB or below.
+
+**Memory and time [run].** `measure-app.mjs`, `triumph`, this Windows machine, headless Chromium, private bytes of the page process after the garbage collection:
+
+| run | open | after Play | let go | Play again | playing again |
+|---|---|---|---|---|---|
+| `--play --release` 1 | 139 | 315 (audio heap 75) | 180 | 0.87 s | 320 |
+| `--play --release` 2 | 136 | 311 | 177 | 0.87 s | 316 |
+| `--play --release` 3 | 135 | 312 | 178 | 0.88 s | 315 |
+| `--export=wav --release` 1 | 139 | 329 after the WAV (heap 91) | 179 | 0.87 s | 318 |
+| `--export=wav --release` 2 | 136 | 325 after the WAV | 177 | 0.86 s | 315 |
+
+Let go, the memory-infra breakdown: malloc 80.5–81.9 MB (open 72), PartitionAlloc 35–36.5 (open 10.3; array buffers 6.1–6.4, open 2), V8 7.5. With the sound font already in Cache Storage (a reload first): PartitionAlloc 10.6 open, 21 let go.
+
+Where the time goes (marks in the page, headed Chromium with the real audio output; ms from the click): first Play: AudioContext made 418–430 (its constructor opens the output), worklet module added 790–832, DRIVER_INITED 823–884, sound font added 867–922, running 1202–1255. Play after the audio engine was let go 20 s before: context 355–369, module 485–499, running 867–903; 3 s before: context 16, module 66, running 473. Play with the audio engine linked: running after 10–15.
+
+**Chromium keeps part of each closed AudioWorklet [run].** Release cycles (play 3 s, pause, let go), private MB let go: with the worklet script made at a new blob URL each time, 174, 189, 199, 208, 221, 232 (PartitionAlloc +9 MB a cycle); at one URL, 176, 186, 192, 194, 202, 209 (+4.5); at one URL and without the WebAssembly in the script (sent with INITIALIZE_DRIVER), 175, 180, 182, 186, 188, 189, 178, 175. A page alone making and closing AudioContexts with a worklet: MuseAudio.js started, +4.3 MB a cycle (100 to 130 in 8); MuseAudio.js only parsed, +4.5; a worklet of one line, +0.4.

@@ -3099,6 +3099,13 @@ void leve_play_reset()
     leve::playbackScoreClosing();
 }
 
+//! Item L5v: the page lets the audio engine go while nothing plays (leveplayback.h, playbackRelease); the next "play"
+//! comes after leve_play_init and leve_play_start with a new one.
+void leve_play_release()
+{
+    leve::playbackRelease();
+}
+
 void leve_play_pump()
 {
     leve::playbackPump();

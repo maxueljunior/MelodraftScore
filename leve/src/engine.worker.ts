@@ -503,6 +503,7 @@ async function restart(): Promise<void> {
   exportNotation = -2;
   // The audio engine keeps the old engine's tracks: the page starts a new one at the next Play.
   playing = false;
+  released = false;
   if (audioPort) {
     audioPort.onmessage = null;
     audioPort.close();
@@ -539,8 +540,9 @@ function pageJson(index: number): string {
 }
 
 function close(): void {
-  // What plays stops, and the score's tracks leave the audio engine.
-  if (playing) engine!.ccall('leve_play_reset', null);
+  // What plays stops, and the score's tracks leave the audio engine (or, the audio engine let go, where its playback
+  // stood is forgotten, item L5v).
+  if (playing || released) engine!.ccall('leve_play_reset', null);
   removeAll(SCORE_DIR);
   opened = null;
 }
@@ -1053,6 +1055,8 @@ async function drawPage(index: number, notation?: number): Promise<{ result: Dra
 // MuseScore's own RPC messages, over a MessagePort the page hands over at the first "play".
 
 let playing = false;
+/** Item L5v: the page let an audio engine go, and the engine keeps where the score's playback stood. */
+let released = false;
 let playFlush = 0;
 let lastFlush = 0;
 
@@ -1143,6 +1147,27 @@ async function playInit(port: MessagePort): Promise<{ ready: true }> {
     e.ccall('leve_play_pump', null);
   };
   return { ready: true };
+}
+
+/** Item L5v: the page lets the audio engine go (nothing plays), and closes its AudioContext after this answer. The
+ *  engine drops the score's sequence and its side of the link (what it sends meanwhile goes to the old audio engine,
+ *  before the port closes) and keeps the rest; the next Play links a new one (playInit, playStart). */
+function playRelease(): { released: boolean } {
+  if (!engine || !playing) return { released: false };
+  engine.ccall('leve_play_release', null);
+  playing = false;
+  released = true;
+  if (audioPort) {
+    audioPort.onmessage = null;
+    audioPort.close();
+    audioPort = null;
+  }
+  for (const done of exportsWaiting.values()) done('the audio engine was let go');
+  exportsWaiting.clear();
+  exportedFiles.clear();
+  meterChanged.clear();
+  meterLevels.clear();
+  return { released: true };
 }
 
 // --- File > Export of audio (item L6c): the audio engine renders the score offline, in the AudioWorklet, with the
@@ -1392,6 +1417,9 @@ async function handle(data: EngineRequest): Promise<void> {
       }
       case 'playInit':
         reply({ id: data.id, ok: true, result: await playInit(data.port) });
+        break;
+      case 'playRelease':
+        reply({ id: data.id, ok: true, result: playRelease() });
         break;
       case 'playStart':
         if (!engine || !playing) throw new Error('the audio engine is not linked');

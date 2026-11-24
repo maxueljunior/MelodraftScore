@@ -301,6 +301,10 @@ export type EngineRequest =
   | { id: number; type: 'playInit'; port: MessagePort }
   /** The page's audio output is open and the audio engine has the sound font. */
   | { id: number; type: 'playStart'; sampleRate: number; samplesPerChannel: number }
+  /** Item L5v: the page lets the audio engine go while nothing plays (it closes the AudioContext after the answer).
+   *  The engine keeps the score's mixer, speed, loop and settings, and where its playback stood; the next Play links a
+   *  new one ('playInit', 'playStart'). `released` is false when none was linked. */
+  | { id: number; type: 'playRelease' }
   | { id: number; type: 'playCommand'; command: PlayCommand; value?: number }
   /** File > Export of an audio format (leve_play_export): the audio engine renders the open score offline, with its
    *  mixer, and writes the file. `options` are [sample rate, sample format (0 for the lossy formats, 1 16-bit,
@@ -364,6 +368,7 @@ export type EngineResult = {
   write: { files: WrittenFile[] };
   playInit: { ready: true };
   playStart: { started: true };
+  playRelease: { released: boolean };
   playCommand: PlayState;
   exportAudio: { files: WrittenFile[] };
   exportAudioAbort: { aborted: true };

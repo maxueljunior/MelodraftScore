@@ -2839,6 +2839,79 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L5v: once nothing played for a while, the audio engine goes (its WebAssembly memory comes back only so), and
+  // the next Play links a new one, which goes on from where it paused, with the mixer, the speed and the loop.
+  test('the audio engine goes once nothing plays for a while; the next Play goes on from the pause with the mixer, speed and loop', async ({ browser }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    // A second and a half without playing, instead of a minute.
+    await context.addInitScript(() => Object.assign(window, { leveAudioIdleMs: 1500 }));
+    const page = await context.newPage();
+    await start(page);
+    await openShort(page, 'tests/fixtures/audio-midi/real-hide-off.mscz');
+    const heap = () => page.evaluate(() => (window as unknown as { leveAudioHeap(): Promise<number> }).leveAudioHeap());
+    const pieces = () => page.evaluate(() => performance.getEntriesByType('resource').filter((r) => /\/sound\/.*\.bin/.test(r.name)).length);
+    type Play = { status: string; secs: number; started: boolean; loop: boolean; multiplier: number };
+    const state = () => page.evaluate(() => (window as unknown as { levePlayState(): Promise<Play> }).levePlayState());
+    // Before the first Play: the cello muted in the Mixer, the speed at 150%, the loop on.
+    await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
+    const panel = page.getByRole('complementary', { name: 'Mixer' });
+    const fluteMute = panel.getByRole('region', { name: 'Flute' }).getByRole('button', { name: 'Flute Mudo' });
+    await panel.getByRole('region', { name: 'Violoncello' }).getByRole('button', { name: 'Violoncello Mudo' }).click();
+    await page.getByRole('button', { name: 'Andamento' }).click();
+    const speed = page.getByRole('spinbutton', { name: 'Velocidade' });
+    await speed.fill('150');
+    await speed.press('Enter');
+    await expect(page.locator('#play-pct')).toHaveText('150%');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Repetir a reprodução' }).click();
+
+    await playAndWait(page);
+    expect(await loudestOver(page, 1500)).toBeGreaterThan(0.002);
+    expect(await heap()).toBeGreaterThan(0);
+    const downloaded = await pieces();
+    await page.getByRole('button', { name: 'Pausar' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'paused');
+    const paused = await state();
+    const time = await page.locator('#play-time').textContent();
+    expect(paused.secs).toBeGreaterThan(1);
+
+    // A second and a half later the audio engine is gone, and the transport stays where it paused.
+    await expect.poll(heap, { timeout: 10_000 }).toBe(0);
+    expect(await state()).toMatchObject({ status: 'paused', started: false, secs: paused.secs, loop: true, multiplier: 1.5 });
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'paused');
+    await expect(page.locator('#play-time')).toHaveText(time!);
+    await expect(page.locator('#play-pct')).toHaveText('150%');
+    // Meanwhile the flute muted too, with no audio engine.
+    await fluteMute.click();
+    await expect(fluteMute).toHaveAttribute('aria-pressed', 'true');
+
+    // Play: a new audio engine, with the sound font kept in the browser (no piece of it downloaded again), going on
+    // from the pause with both tracks muted: silence.
+    await playAndWait(page);
+    expect(await heap()).toBeGreaterThan(0);
+    const resumed = await state();
+    expect(resumed.secs).toBeGreaterThan(paused.secs - 0.01);
+    expect(resumed.secs).toBeLessThan(paused.secs + 3);
+    expect(await pieces()).toBe(downloaded);
+    await page.waitForTimeout(1000);
+    expect(await loudestOver(page, 1500)).toBeLessThan(0.0005);
+    // The flute back: it sounds, at 150%, in the loop.
+    await fluteMute.click();
+    await page.waitForTimeout(500);
+    expect(await loudestOver(page, 1500)).toBeGreaterThan(0.002);
+    expect(await state()).toMatchObject({ status: 'running', loop: true, multiplier: 1.5 });
+
+    // Gone again while paused: Rewind goes back to the start without an audio engine, and Play starts there.
+    await page.getByRole('button', { name: 'Pausar' }).click();
+    await expect.poll(heap, { timeout: 10_000 }).toBe(0);
+    await page.getByRole('button', { name: 'Rebobinar' }).click();
+    await expect(page.locator('#play-time')).toHaveText('00:00.0');
+    await playAndWait(page);
+    expect((await state()).secs).toBeLessThan(2);
+    await context.close();
+  });
+
   // Item L7: File > Parts opens a part in a tab after its score's; on it the pages are the part's, and the mixer
   // (and so what plays) has the part's own mute and solo, from Excerpts/<name>/audiosettings.json.
   test('File > Parts: a part opens in its own tab, with its pages and its own mute and solo', async ({ browser }) => {

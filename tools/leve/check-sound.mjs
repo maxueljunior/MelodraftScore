@@ -162,33 +162,11 @@ async function render(kind, scores) {
     while (queue.length) queue.shift()();
   };
 
-  // The audio engine, as audio_worklet_processor.js starts it (the RPC port, then the module).
-  const fromAudio = [];
-  globalThis.mainPort = { postMessage: (message) => fromAudio.push(message) };
   // An exported file comes on the audio engine's RPC port (Module.mainPort), before the answer to SaveSoundTrack.
   const exportedFiles = new Map();
   const exportsDone = [];
   // The audio engine's log: a sample decoded by a note as it plays (item L5h) is a warning there.
   const log = [];
-  const audio = {
-    print: (line) => log.push(line),
-    printErr: (line) => log.push(line),
-    midiOut: [],
-    parityMidiOut: () => {},
-    main_worker_rpcListen: () => {},
-  };
-  audio.mainPort = {
-    postMessage: (message) => {
-      if (message?.type === 'PARITY_EXPORTED_AUDIO') queue.push(() => exportedFiles.set(message.path, message.ok ? new Uint8Array(message.buffer) : null));
-    },
-  };
-  audio.main_worker_rpcSend = (data) => {
-    const copy = new Uint8Array(data);
-    queue.push(() => {
-      engine.main_worker_rpcListen(copy);
-      call('leve_play_pump', null);
-    });
-  };
   engine.main_worker_rpcSend = (data) => {
     const copy = new Uint8Array(data);
     queue.push(() => audio.main_worker_rpcListen(copy));
@@ -198,20 +176,12 @@ async function render(kind, scores) {
   engine.onExportDone = (id, ok, message) => exportsDone.push({ id, ok, message });
   if (call('leve_play_init', 'number') !== 1) throw new Error('the light engine did not link');
   vm.runInThisContext(`${readFileSync(MUSE_AUDIO, 'utf8')}\nglobalThis.MuseAudio_entry = MuseAudio_entry;`);
-  await new Promise((resolve) => {
-    audio.onRuntimeInitialized = () => {
-      audio._Init(42);
-      resolve();
-    };
-    globalThis.MuseAudio_entry(audio);
-  });
 
   const fileOf = (score) => score.split('#')[0];
   const optionsOf = (score) => (score.split('#')[1] ?? '').split(',').filter(Boolean);
   const command = (name, value = 0) => call('leve_play_command', null, ['string', 'number'], [name, value]);
-  // The font: whole, or as the page builds it for the first score.
   leve.open(fileOf(scores[0]));
-  const have = new Set();
+  let have = new Set();
   /** The pieces of the font the open score needs that the audio engine does not have yet, as the page sends them. */
   const newPieces = (change) =>
     groupsFor(index, sounds().map((track) => (change && track.id === change.channel ? { ...track, sound: change.sound } : track)))
@@ -221,30 +191,71 @@ async function render(kind, scores) {
         const [file, , ranges] = index.groups[group];
         return { ranges, bytes: new Uint8Array(readFileSync(join(PARTS, file))).buffer };
       });
-  const font = kind === 'whole' ? new Uint8Array(readFileSync(FONT)) : new Uint8Array(index.size);
-  if (kind === 'parts') for (const { ranges, bytes } of newPieces()) place(font, ranges, new Uint8Array(bytes));
-  audio.ccall('addSoundFont', null, ['string'], [`https://notavia.invalid/sound/${index.file}`]);
-  const request = fromAudio.find((message) => message.type === 'LOAD_SOUND_FONT');
-  if (!request) throw new Error('the audio engine did not ask for the sound font');
-  audio.FS.writeFile(request.path, font, { canOwn: true });
-  audio._soundFontFileReady(request.requestId, 1);
-  // The page's worklet script, on a stand-in for the prototype's processor, around this audio engine.
-  const worklet = { MuseAudio: audio, MuseDriverProcessor: class {}, replies: [] };
-  vm.runInNewContext(
-    `MuseDriverProcessor.prototype.onMessageFromMain = () => {};\nMuseDriverProcessor.prototype.init = () => {};\n${readFileSync(AUDIO_FILES['audio/sound-parts-worklet.js'], 'utf8')}`,
-    worklet,
-  );
-  const processor = new worklet.MuseDriverProcessor();
-  processor.port = { postMessage: (message) => worklet.replies.push(message) };
-  processor.debugLog = (message) => console.error(message);
-  // What the worklet script adds once the audio engine is made (item L6i: the exported file taken out of its file
-  // system), so the files exported here come the way they come in the page.
-  processor.IS_USED_WORKER = false;
-  const fsOpen = audio.FS.open;
-  processor.init({});
-  if (audio.FS.open === fsOpen) throw new Error('the worklet script did not take the exported files');
 
-  const pointer = audio._malloc(BLOCK * 2 * 4);
+  // The audio engine, as audio_worklet_processor.js starts it (the RPC port, then the module), with the sound font:
+  // whole, or as the page builds it for the open score; and the page's worklet script around it. Made again after the
+  // page lets it go (item L5v: releaseat).
+  let audio;
+  let request;
+  let processor;
+  let pointer;
+  let worklet;
+  const startAudio = async () => {
+    const fromAudio = [];
+    globalThis.mainPort = { postMessage: (message) => fromAudio.push(message) };
+    const made = {
+      print: (line) => log.push(line),
+      printErr: (line) => log.push(line),
+      midiOut: [],
+      parityMidiOut: () => {},
+      main_worker_rpcListen: () => {},
+    };
+    made.mainPort = {
+      postMessage: (message) => {
+        if (message?.type === 'PARITY_EXPORTED_AUDIO') queue.push(() => exportedFiles.set(message.path, message.ok ? new Uint8Array(message.buffer) : null));
+      },
+    };
+    made.main_worker_rpcSend = (data) => {
+      const copy = new Uint8Array(data);
+      queue.push(() => {
+        engine.main_worker_rpcListen(copy);
+        call('leve_play_pump', null);
+      });
+    };
+    await new Promise((resolve) => {
+      made.onRuntimeInitialized = () => {
+        made._Init(42);
+        resolve();
+      };
+      globalThis.MuseAudio_entry(made);
+    });
+    audio = made;
+    have = new Set();
+    const font = kind === 'whole' ? new Uint8Array(readFileSync(FONT)) : new Uint8Array(index.size);
+    if (kind === 'parts') for (const { ranges, bytes } of newPieces()) place(font, ranges, new Uint8Array(bytes));
+    audio.ccall('addSoundFont', null, ['string'], [`https://notavia.invalid/sound/${index.file}`]);
+    request = fromAudio.find((message) => message.type === 'LOAD_SOUND_FONT');
+    if (!request) throw new Error('the audio engine did not ask for the sound font');
+    audio.FS.writeFile(request.path, font, { canOwn: true });
+    audio._soundFontFileReady(request.requestId, 1);
+    worklet = { MuseAudio: audio, MuseDriverProcessor: class {}, replies: [] };
+    vm.runInNewContext(
+      `MuseDriverProcessor.prototype.onMessageFromMain = () => {};\nMuseDriverProcessor.prototype.init = () => {};\n${readFileSync(AUDIO_FILES['audio/sound-parts-worklet.js'], 'utf8')}`,
+      worklet,
+    );
+    processor = new worklet.MuseDriverProcessor();
+    processor.port = { postMessage: (message) => worklet.replies.push(message) };
+    processor.debugLog = (message) => console.error(message);
+    // What the worklet script adds once the audio engine is made (item L6i: the exported file taken out of its file
+    // system), so the files exported here come the way they come in the page.
+    processor.IS_USED_WORKER = false;
+    const fsOpen = audio.FS.open;
+    processor.init({});
+    if (audio.FS.open === fsOpen) throw new Error('the worklet script did not take the exported files');
+    pointer = audio._malloc(BLOCK * 2 * 4);
+  };
+  await startAudio();
+
   const renderBlock = () => {
     audio._process(pointer, BLOCK);
     deliver();
@@ -305,7 +316,7 @@ async function render(kind, scores) {
   const mixerSet = (option) => {
     const [who, field, value] = option.split('/');
     const channels = JSON.parse(text(call('leve_mixer', 'number'))).channels;
-    const id = who === 'master' ? 'master' : channels.find((c) => c.id.endsWith(`:${who}`))?.id;
+    const id = who === 'master' ? 'master' : who.startsWith('aux') ? `aux:${who.slice(3)}` : channels.find((c) => c.id.endsWith(`:${who}`))?.id;
     if (!id || call('leve_mixer_set', 'number', ['string', 'string', 'number'], [id, field, Number(value)]) !== 1) throw new Error(`the mixer did not take ${option}`);
     deliver();
   };
@@ -330,6 +341,88 @@ async function render(kind, scores) {
     for (const option of options.filter((o) => o.startsWith('sound='))) changeSound(option.slice(6));
     for (const option of options.filter((o) => o.startsWith('fx='))) changeFx(option.slice(3));
     for (const option of options.filter((o) => o.startsWith('set='))) mixerSet(option.slice(4));
+    // Item L5v: releaseat=<seconds> plays, changes the mixer meanwhile (soundat=, fxat=, setat=<seconds>/<who>/<field>/<value>),
+    // pauses there, and lets the audio engine go as the page does (leve_play_release, its port closed); then the
+    // released state's commands (thentempo=<multiplier>), a new audio engine linked (leve_play_init, leve_play_start),
+    // and "play". startat=<seconds> is the reference: a fresh audio engine, with the same mixer set before playing
+    // (tempo=<multiplier> once the sequence is made), started at that position. Both write what sounded from the first
+    // sample that is not 0, for capture=<seconds> (4 by default; with the loop, past its end and round again).
+    const releaseAt = options.find((o) => o.startsWith('releaseat='));
+    const startAt = options.find((o) => o.startsWith('startat='));
+    if (releaseAt || startAt) {
+      const timed = (prefix) => options.filter((o) => o.startsWith(prefix)).map((o) => [Number(o.slice(prefix.length).split('/')[0]), o.slice(prefix.length).split('/').slice(1).join('/')]);
+      let capture = Number(options.find((o) => o.startsWith('capture='))?.slice(8) ?? 4);
+      let resumedAt = null;
+      let pausedAt = null;
+      if (releaseAt) {
+        const pauseBlock = Math.round((Number(releaseAt.slice(10)) * SAMPLE_RATE) / BLOCK);
+        command('play');
+        deliver();
+        for (let b = 0; b < pauseBlock; b += 1) {
+          for (const [at, option] of timed('soundat=')) if (b === Math.round((at * SAMPLE_RATE) / BLOCK)) changeSound(option);
+          for (const [at, option] of timed('fxat=')) if (b === Math.round((at * SAMPLE_RATE) / BLOCK)) changeFx(option);
+          for (const [at, option] of timed('setat=')) if (b === Math.round((at * SAMPLE_RATE) / BLOCK)) mixerSet(option);
+          renderBlock();
+        }
+        command('play');
+        for (let i = 0; i < 20; i += 1) renderBlock();
+        const paused = state();
+        if (paused.status !== 'paused') throw new Error(`not paused before letting the audio engine go: ${paused.status}`);
+        pausedAt = paused.secs;
+        call('leve_play_release', null);
+        // The page closes the old audio engine's port: what the engine sent it, and any answer, never arrive.
+        queue.length = 0;
+        const released = state();
+        if (released.status !== 'paused' || released.secs !== paused.secs || released.started) {
+          throw new Error(`let go, the state is not where it paused: ${JSON.stringify(released)}`);
+        }
+        for (const option of options.filter((o) => o.startsWith('thentempo='))) command('tempo', Number(option.slice(10)));
+        await startAudio();
+        if (call('leve_play_init', 'number') !== 1) throw new Error('the light engine did not link again');
+        call('leve_play_start', null, ['number', 'number'], [SAMPLE_RATE, BLOCK]);
+        waitFor(() => state().started);
+        resumedAt = state().secs;
+        if (options.includes('loop')) capture = state().total - 3 - resumedAt + 2;
+        command('play');
+      } else {
+        // The score's sequence first (the tempo needs it), then the position.
+        command('seek', 0);
+        deliver();
+        waitFor(() => state().loaded);
+        for (const option of options.filter((o) => o.startsWith('tempo='))) command('tempo', Number(option.slice(6)));
+        deliver();
+        const to = Number(startAt.slice(8));
+        command('seek', to);
+        // (there before "play": the count-in starts from the position the engine knows)
+        waitFor(() => Math.abs(state().secs - to) < 1e-6);
+        command('play');
+      }
+      deliver();
+      const blocks = Math.ceil((capture * SAMPLE_RATE) / BLOCK);
+      const out = new Float32Array(blocks * BLOCK * 2);
+      for (let b = 0; b < blocks; b += 1) out.set(renderBlock(), b * BLOCK * 2);
+      const played = state();
+      let first = 0;
+      while (first < out.length && out[first] === 0) first += 1;
+      writeFileSync(join(WORK, `${kind}-${n}.f32`), out.subarray(first - (first % 2)));
+      const lateSamples = log.filter((line) => line.includes('loaded by a note')).length;
+      log.length = 0;
+      report.push({
+        score: labelOf(score),
+        seconds: Number((capture).toFixed(1)),
+        silenceBefore: Number((first / 2 / SAMPLE_RATE).toFixed(3)),
+        status: played.status,
+        position: Number(played.secs.toFixed(2)),
+        loop: !!played.loop,
+        pausedAt,
+        resumedAt,
+        groups: have.size,
+        heapMB: Math.round(audio.HEAPU8.length / 1e6),
+        lateSamples,
+        exports: [],
+      });
+      continue;
+    }
     // With "exportonly", the score does not play: the export is the first thing the audio engine renders.
     const playing = !options.includes('exportonly');
     if (playing) command('play');
@@ -794,4 +887,71 @@ if (!args.length) {
     process.exit(1);
   }
   console.log('the audio export: what plays, sample by sample (without Muse Reverb, in the same blocks), with the score\'s mixer; a part with its own mute (item L7b); each format reads back with its rate and length, the FLAC with the WAV\'s samples');
+}
+
+// Item L5v: the audio engine let go and a new one linked. Only in the run without scores given. The page lets the
+// audio engine go once nothing played for a while; the engine keeps the score's mixer, speed, loop and settings, and
+// where the playback stood, and the next Play goes on from there with a new audio engine. That one must sound as a
+// fresh audio engine given the same state before playing, started at the same position: sample by sample, with the
+// mixer changed before and while playing (volume, pan, mute, a send, an aux channel, the master, an effect, a sound),
+// with the metronome, the count-in, a solo and the speed changed while let go; with the loop, round it again. And a
+// reference without one of the changes must differ (the comparison would see a change lost).
+if (!args.length) {
+  const bandFile = join(WORK, 'band.musicxml');
+  const chords = join(root, 'tests/fixtures/playback/chords.mscz');
+  const render = (score) =>
+    JSON.parse(execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--render', 'whole', score], { encoding: 'utf8', maxBuffer: 1 << 26 }).trim().split('\n').pop())
+      .scores[0];
+  const read = () => new Float32Array(readFileSync(join(WORK, 'whole-0.f32')).buffer.slice(0));
+  const before = 'set=flute/volume/-9,set=violoncello/balance/-0.6,set=master/volume/-2';
+  const cases = [
+    {
+      name: 'the mixer changed before and while playing',
+      released: `${bandFile}#${before},setat=1/drumset/mute/1,setat=1.2/flute/send0/0.6,soundat=1.5/violoncello/0/105,fxat=1.6/flute/0/reverb,setat=1.8/aux0/volume/-5,releaseat=3`,
+      fresh: `${bandFile}#${before},set=drumset/mute/1,set=flute/send0/0.6,sound=violoncello/0/105,fx=flute/0/reverb,set=aux0/volume/-5`,
+      // without the aux channel's volume: another sound
+      control: `${bandFile}#${before},set=drumset/mute/1,set=flute/send0/0.6,sound=violoncello/0/105,fx=flute/0/reverb`,
+    },
+    {
+      name: 'metronome, count-in, a solo, and the speed changed while let go',
+      released: `${bandFile}#metronome,countin,set=violoncello/solo/1,releaseat=2.5,thentempo=0.75`,
+      fresh: `${bandFile}#metronome,countin,set=violoncello/solo/1,tempo=0.75`,
+      control: `${bandFile}#metronome,countin,set=violoncello/solo/1`,
+    },
+  ];
+  const report = [];
+  const failures = [];
+  for (const { name, released, fresh, control } of cases) {
+    const run = render(released);
+    const after = read();
+    const freshRun = render(`${fresh},startat=${run.resumedAt},capture=4`);
+    const reference = read();
+    render(`${control},startat=${run.resumedAt},capture=4`);
+    const other = read();
+    const length = Math.min(after.length, reference.length);
+    let differ = 0;
+    let peak = 0;
+    for (let i = 0; i < length; i += 1) {
+      if (!Object.is(after[i], reference[i])) differ += 1;
+      peak = Math.max(peak, Math.abs(after[i]));
+    }
+    let controlDiffers = false;
+    for (let i = 0; i < Math.min(length, other.length) && !controlDiffers; i += 1) controlDiffers = !Object.is(after[i], other[i]);
+    const entry = { name, pausedAt: run.pausedAt, resumedAt: run.resumedAt, samples: length, seconds: Number((length / 2 / SAMPLE_RATE).toFixed(2)), differ, peak: Number(peak.toFixed(3)), controlDiffers, lateSamples: run.lateSamples + freshRun.lateSamples };
+    report.push(entry);
+    if (differ || length < 2 * SAMPLE_RATE * 3) failures.push(`${name}: ${differ} samples differ from a fresh audio engine (${entry.seconds} s compared)`);
+    if (peak < 0.005) failures.push(`${name}: silence after the new audio engine`);
+    if (!controlDiffers) failures.push(`${name}: the reference without a change sounds the same, the comparison proves nothing`);
+    if (entry.lateSamples) failures.push(`${name}: ${entry.lateSamples} samples decoded as their note started`);
+  }
+  // The loop: let go inside it, the new audio engine plays on past its end and round again.
+  const loop = render(`${chords}#loop,releaseat=1.5`);
+  report.push({ name: 'the loop', pausedAt: loop.pausedAt, resumedAt: loop.resumedAt, seconds: loop.seconds, status: loop.status, position: loop.position, loop: loop.loop });
+  if (!loop.loop || loop.status !== 'running' || !(loop.position < loop.resumedAt + loop.seconds - 1)) failures.push(`the loop: ${JSON.stringify(loop)}`);
+  console.log(JSON.stringify(report, null, 1));
+  if (failures.length) {
+    console.error(`the audio engine let go: ${failures.join('; ')}`);
+    process.exit(1);
+  }
+  console.log('the audio engine let go and linked again: the same sound as a fresh one with the same state, sample by sample, from where the playback stood; the loop goes round');
 }

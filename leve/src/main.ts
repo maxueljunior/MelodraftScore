@@ -793,6 +793,71 @@ let audioStart: Promise<boolean> | null = null;
 let audioStatus: ((text: string) => void) | null = null;
 /** What the engine said last about playing. */
 let lastPlay: PlayState = { started: false, loaded: false, status: 'stopped' };
+/** The audio output's block (Preferences > Audio & MIDI shows it), kept once the audio engine is let go. */
+let audioBlock: number | null = null;
+
+// Letting the audio engine go (item L5v). WebAssembly memory never shrinks: the audio engine's (75 to 91 MB with
+// triumph), with its code and the sound font's buffer, goes back to the browser only with the AudioContext that holds
+// them. So once nothing has played for a while, the audio engine goes; the engine keeps the score's mixer, speed, loop
+// and settings, and where the playback stood, and the next Play links a new one as the first Play does, with the
+// sound font kept in the browser: 0.5 to 0.9 s from the click to the sound with triumph (0.4 of it opening the audio
+// output, when it was closed long enough), against 1.3 s the first time and 0.01 s with the audio engine there.
+/** How long the audio engine stays once nothing plays: a minute with the page on screen, ten seconds hidden. */
+const AUDIO_IDLE_MS = 60_000;
+const AUDIO_IDLE_HIDDEN_MS = 10_000;
+let audioIdleTimer = 0;
+/** What needs the audio engine to stay meanwhile: a Play or another playback command on its way, an audio export. */
+let audioHolds = 0;
+/** The audio engine being let go: a new one waits for that. */
+let audioReleasing: Promise<void> | null = null;
+
+function audioIdle(): boolean {
+  return !!audio && !audioHolds && !audioStarting && lastPlay.status !== 'running';
+}
+
+/** Starts again the wait before the audio engine goes (none while it is needed). */
+function watchAudioIdle(): void {
+  clearTimeout(audioIdleTimer);
+  audioIdleTimer = 0;
+  if (!audioIdle()) return;
+  // (tests/e2e/leve.spec.ts sets a shorter wait)
+  const wait = (window as unknown as { leveAudioIdleMs?: number }).leveAudioIdleMs ?? (document.visibilityState === 'hidden' ? AUDIO_IDLE_HIDDEN_MS : AUDIO_IDLE_MS);
+  audioIdleTimer = window.setTimeout(() => void releaseAudio(), wait);
+}
+
+/** Lets the audio engine go now, if nothing needs it (`closing`: no score is open, so nothing plays). */
+async function releaseAudio(closing = false): Promise<boolean> {
+  clearTimeout(audioIdleTimer);
+  audioIdleTimer = 0;
+  const output = audio;
+  if (!output || audioHolds || audioStarting || (!closing && lastPlay.status === 'running')) return false;
+  audio = null;
+  audioReleasing = engine
+    .request('playRelease', {})
+    .then(
+      () => {},
+      () => {},
+    )
+    .finally(() => {
+      output.close();
+      audioReleasing = null;
+    });
+  await audioReleasing;
+  return true;
+}
+
+/** Runs `use` with the audio engine kept (none is let go meanwhile), then starts the wait again. */
+async function holdingAudio<T>(use: () => Promise<T>): Promise<T> {
+  audioHolds += 1;
+  clearTimeout(audioIdleTimer);
+  audioIdleTimer = 0;
+  try {
+    return await use();
+  } finally {
+    audioHolds -= 1;
+    watchAudioIdle();
+  }
+}
 
 /** 83.26 seconds is "01:23.2", as MuseScore's playback toolbar shows the time. */
 function formatTime(secs: number): string {
@@ -808,6 +873,13 @@ function showPlay(state: PlayState): void {
   if (panel === 'mixer' && (state.metronome !== lastPlay.metronome || state.countIn !== lastPlay.countIn)) void mixer?.refresh();
   lastPlay = state;
   const running = state.status === 'running';
+  // The wait before the audio engine goes starts when it stops playing (item L5v).
+  if (running) {
+    clearTimeout(audioIdleTimer);
+    audioIdleTimer = 0;
+  } else if (!audioIdleTimer) {
+    watchAudioIdle();
+  }
   $('#loop').setAttribute('aria-pressed', String(!!state.loop));
   $('#metronome').setAttribute('aria-pressed', String(!!state.metronome));
   view.setLoop(state.loopIn ?? null, state.loopOut ?? null);
@@ -832,10 +904,12 @@ function showPlay(state: PlayState): void {
 
 async function sendPlay(command: PlayCommand, value?: number): Promise<void> {
   try {
-    await currentInEngine();
-    // Any command can add the score's tracks to the audio engine: their sounds come first.
-    if (audio) await audio.ensureSounds();
-    showPlay(await engine.request('playCommand', { command, value }));
+    await holdingAudio(async () => {
+      await currentInEngine();
+      // Any command can add the score's tracks to the audio engine: their sounds come first.
+      if (audio) await audio.ensureSounds();
+      showPlay(await engine.request('playCommand', { command, value }));
+    });
   } catch (error) {
     tell(t('playFailed', error instanceof Error ? error.message : String(error)));
   }
@@ -863,6 +937,8 @@ async function doStartAudio(): Promise<boolean> {
   setStatus(t('audioPreparing'));
   const before = current;
   try {
+    // An audio engine being let go goes first (item L5v).
+    if (audioReleasing) await audioReleasing;
     // The sounds downloaded first are the open score's.
     const [{ AudioOutput }, { audio: files }] = await Promise.all([import('./audio'), ready, currentInEngine()]);
     const output = new AudioOutput(context, engine, new URL('.', document.baseURI).href, files, LOG, (progress) => {
@@ -881,7 +957,7 @@ async function doStartAudio(): Promise<boolean> {
     });
     await output.ready;
     audio = output;
-    Object.assign(window, { leveAudioPeak: () => output.peak() });
+    audioBlock = output.samplesPerChannel;
     if (current) showTitle(current);
     // The press asked to play the score that was open then.
     return current === before;
@@ -901,9 +977,11 @@ async function doStartAudio(): Promise<boolean> {
 /** MuseScore's play action: plays, pauses, or goes on from where it paused. */
 async function togglePlay(): Promise<void> {
   if (!current || audioStarting) return;
-  if (!audio && !(await startAudio())) return;
-  audio!.resume();
-  await sendPlay('play');
+  await holdingAudio(async () => {
+    if (!audio && !(await startAudio())) return;
+    audio!.resume();
+    await sendPlay('play');
+  });
 }
 
 /** A playback setting or the loop, MuseScore's toggle of the same name (PlaybackController). Needs no audio: nothing
@@ -935,7 +1013,7 @@ function togglePan(): void {
 /** Edit > Preferences (preferencesDialog.ts): OK kept the settings, or "Reset preferences" removed every setting the
  *  app keeps (SETTINGS_STORES), which is applied at once, as the desktop's settings tell the app when they change. */
 const preferencesHost: PreferencesHost = {
-  bufferSize: () => audio?.samplesPerChannel ?? null,
+  bufferSize: () => audio?.samplesPerChannel ?? audioBlock,
   applied(prefs) {
     appPrefs = prefs;
     showOrientation();
@@ -962,6 +1040,8 @@ engine.onPlay = ({ state }) => showPlay(state);
 engine.onRestart = () => {
   audio?.close();
   audio = null;
+  clearTimeout(audioIdleTimer);
+  audioIdleTimer = 0;
   showPlay({ started: false, loaded: false, status: 'stopped' });
   reopenCurrent();
 };
@@ -1147,7 +1227,17 @@ async function exportScore(): Promise<void> {
 
 /** File > Export of an audio format (item L6c): the audio engine renders the score offline with its mixer
  *  (AbstractAudioWriter). It needs the sound, which gets ready as at the first Play if it has not. */
-async function writeAudio(
+function writeAudio(
+  format: AudioFormat,
+  options: [number, number, number],
+  progress: import('./saving').ExportProgress,
+  target: import('./saving').ExportTarget,
+): Promise<WrittenFile[]> {
+  // The audio engine stays while it writes (item L5v).
+  return holdingAudio(() => doWriteAudio(format, options, progress, target));
+}
+
+async function doWriteAudio(
   format: AudioFormat,
   options: [number, number, number],
   progress: import('./saving').ExportProgress,
@@ -1185,7 +1275,17 @@ async function writeAudio(
 /** File > Export > MP4 video (item L6g, video.ts, downloaded the first time): the frames drawn here and encoded in a
  *  worker, the sound written by the audio engine as for the audio export (it gets ready first, as at the first Play).
  *  Null when cancelled, or when the sound did not start (the page said why). */
-async function writeVideo(
+function writeVideo(
+  options: import('./protocol').VideoOptions,
+  audioOptions: [number, number],
+  progress: import('./saving').ExportProgress,
+  target: import('./saving').ExportTarget,
+): Promise<WrittenFile[] | null> {
+  // The audio engine stays while it writes the sound (item L5v).
+  return holdingAudio(() => doWriteVideo(options, audioOptions, progress, target));
+}
+
+async function doWriteVideo(
   options: import('./protocol').VideoOptions,
   audioOptions: [number, number],
   progress: import('./saving').ExportProgress,
@@ -1294,7 +1394,8 @@ function dropScore(score: OpenScore): void {
     } else {
       view.clear();
       inEngine = null;
-      void engine.request('close', {});
+      // No score left: the audio engine goes at once (item L5v).
+      void engine.request('close', {}).finally(() => void releaseAudio(true));
       delete desk.dataset.pages;
       document.title = 'Notavia';
       setStatus(t('ready'));
@@ -1696,9 +1797,10 @@ function showMixer(): void {
           soundIndex = null;
           throw error;
         }),
-      beforeSound: async (channel, sound) => {
-        if (audio) await audio.ensureSounds({ channel, sound });
-      },
+      beforeSound: (channel, sound) =>
+        holdingAudio(async () => {
+          if (audio) await audio.ensureSounds({ channel, sound });
+        }),
     });
     panelBody.append(mixer.el);
     showMixer();
@@ -1707,7 +1809,11 @@ function showMixer(): void {
 
 // The meters are drawn only while the Mixer is open in a tab on screen.
 engine.onMeters = ({ levels }) => mixer?.meters(levels);
-document.addEventListener('visibilitychange', () => mixer?.show(panel === 'mixer' && document.visibilityState === 'visible'));
+document.addEventListener('visibilitychange', () => {
+  mixer?.show(panel === 'mixer' && document.visibilityState === 'visible');
+  // Hidden, the audio engine goes sooner (item L5v).
+  watchAudioIdle();
+});
 
 function showPanel(): void {
   if (panel) app.dataset.panel = panel;
@@ -2043,9 +2149,10 @@ const COMMANDS: Record<string, Command> = {
     run: () => window.open(`https://handbook.musescore.org/?tag=handbook&locale=${lang}`, '_blank', 'noopener'),
   },
   play: { ...needsScore, run: () => void togglePlay() },
-  stop: { ...needsScore, run: () => void (audio && sendPlay('stop')) },
-  // Before the first Play the score is at its start already.
-  rewind: { ...needsScore, run: () => void (audio && sendPlay('rewind', 0)) },
+  // Before the first Play the score is at its start already; with the audio engine let go (item L5v), the engine
+  // moves where the next Play goes on from.
+  stop: { ...needsScore, run: () => void ((audio || lastPlay.secs) && sendPlay('stop')) },
+  rewind: { ...needsScore, run: () => void ((audio || lastPlay.secs) && sendPlay('rewind', 0)) },
   loop: { ...needsScore, run: () => void toggle('loop'), checked: () => !!lastPlay.loop },
   metronome: { ...needsScore, run: () => void toggle('metronome'), checked: () => !!lastPlay.metronome },
   countin: { ...needsScore, run: () => void toggle('countin'), checked: () => playSettings.countIn },
@@ -2259,4 +2366,7 @@ Object.assign(window, {
   levePlayState: () => engine.request('playState', {}),
   leveDrawStats: () => view.drawStats(),
   leveAudioHeap: () => audio?.heapBytes() ?? Promise.resolve(0),
+  leveAudioPeak: () => audio?.peak() ?? 0,
+  // Item L5v: lets the audio engine go now, as a minute without playing does; true when it went.
+  leveReleaseAudio: () => releaseAudio(),
 });

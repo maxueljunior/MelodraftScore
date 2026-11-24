@@ -38,6 +38,50 @@ type WorkletMessage =
   | { type: 'debug'; msg: unknown }
   | { type: 'MIDI_OUT' };
 
+/** The audio engine's script for the worklet, and its WebAssembly, made once per page (item L5v). */
+let workletScript: Promise<{ url: string; wasm: Uint8Array | null }> | null = null;
+
+/** Where MuseAudio.js (an Emscripten build in one file) has its WebAssembly, in base64. */
+const WASM_IN_SCRIPT = 'function findWasmBinary(){return base64Decode("';
+
+/**
+ * The worklet's script: the prototype's scripts as one, as in the prototype (each calls what the one before
+ * defines), at an address of the page's own. Item L5v: the browser keeps something of each worklet script an
+ * AudioContext loaded, also once the context is closed, about as big as the script (Chromium: 4.5 MB for each audio
+ * engine let go and made again, with MuseAudio.js as it is; 0.4 MB for a script of a few lines), and keeps a script by
+ * its address for the page's life (a new address each time kept 9 MB more). So the address is the same each time,
+ * and the WebAssembly (3.7 of the script's 3.8 MB, in base64) is taken out of the script: the page sends it with
+ * INITIALIZE_DRIVER (sound-parts-worklet.js), and findWasmBinary gives it. The bytes are the same.
+ */
+function workletCode(base: string, version: string): Promise<{ url: string; wasm: Uint8Array | null }> {
+  workletScript ??= Promise.all(
+    ['audio/MuseAudio.js', 'audio/audio_worklet_processor.js', 'audio/sound-parts-worklet.js'].map(async (name) => {
+      const response = await fetch(`${base}${name}?v=${version}`);
+      if (!response.ok) throw new Error(`could not download ${name} (${response.status})`);
+      return response.text();
+    }),
+  ).then(
+    (texts) => {
+      let wasm: Uint8Array | null = null;
+      const at = texts[0].indexOf(WASM_IN_SCRIPT);
+      const end = at < 0 ? -1 : texts[0].indexOf('")}', at + WASM_IN_SCRIPT.length);
+      if (end > 0) {
+        const binary = atob(texts[0].slice(at + WASM_IN_SCRIPT.length, end));
+        wasm = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) wasm[i] = binary.charCodeAt(i);
+        texts[0] = `${texts[0].slice(0, at)}function findWasmBinary(){return globalThis.leveWasmBinary${texts[0].slice(end + 2)}`;
+      }
+      return { url: URL.createObjectURL(new Blob([texts.join('\n')], { type: 'application/javascript' })), wasm };
+    },
+    (error: unknown) => {
+      // the next press downloads them again
+      workletScript = null;
+      throw error;
+    },
+  );
+  return workletScript;
+}
+
 async function openCache(): Promise<Cache | null> {
   try {
     // Cache Storage exists only on HTTPS and localhost; elsewhere the browser's own cache keeps the pieces.
@@ -184,18 +228,7 @@ export class AudioOutput {
     const context = this.context;
     onProgress({ step: 'engine' });
     // Everything is downloaded before anything is linked: if the network fails here, the next press starts again.
-    // The scripts go to the worklet as one, as in the prototype: each calls what the one before defines.
-    const [texts, soundFont, tracks] = await Promise.all([
-      Promise.all(
-        ['audio/MuseAudio.js', 'audio/audio_worklet_processor.js', 'audio/sound-parts-worklet.js'].map(async (name) => {
-          const response = await fetch(`${base}${name}?v=${files.engine}`);
-          if (!response.ok) throw new Error(`could not download ${name} (${response.status})`);
-          return response.text();
-        }),
-      ),
-      SoundFont.load(base, files.soundFont),
-      engine.request('playSounds', {}),
-    ]);
+    const [code, soundFont, tracks] = await Promise.all([workletCode(base, files.engine), SoundFont.load(base, files.soundFont), engine.request('playSounds', {})]);
     this.soundFont = soundFont;
     // The font as one file of its size: the pieces this score needs at their places, the rest left empty (and
     // so, untouched, it takes no memory).
@@ -208,12 +241,7 @@ export class AudioOutput {
     onProgress({ step: 'starting' });
     // The audio engine names a sound font by its file name ("MS Basic"): the address it is told is never fetched.
     const fontUrl = `${base}sound/${encodeURIComponent(soundFont.index.file)}`;
-    const code = URL.createObjectURL(new Blob([texts.join('\n')], { type: 'application/javascript' }));
-    try {
-      await context.audioWorklet.addModule(code);
-    } finally {
-      URL.revokeObjectURL(code);
-    }
+    await context.audioWorklet.addModule(code.url);
     const node = new AudioWorkletNode(context, 'musedriver-processor', {
       numberOfInputs: 0,
       numberOfOutputs: 1,
@@ -251,7 +279,10 @@ export class AudioOutput {
     // One end of the port to the worklet, the other to the engine's worker.
     const channel = new MessageChannel();
     const linked = engine.request('playInit', { port: channel.port2 }, [channel.port2]);
-    node.port.postMessage({ type: 'INITIALIZE_DRIVER', config: { MUSE_MODULE_AUDIO_WORKER: 'OFF' }, rpcPort: channel.port1, options: {} }, [channel.port1]);
+    // (the audio engine's WebAssembly, copied: the page keeps it for the next audio engine, item L5v)
+    node.port.postMessage({ type: 'INITIALIZE_DRIVER', config: { MUSE_MODULE_AUDIO_WORKER: 'OFF' }, rpcPort: channel.port1, options: {}, leveWasm: code.wasm }, [
+      channel.port1,
+    ]);
     await Promise.all([linked, fontAdded]);
 
     // The audio engine starts only once it has the sound font: it then knows which sounds there are when the
@@ -302,10 +333,20 @@ export class AudioOutput {
     });
   }
 
-  /** Stops the sound and lets the audio engine go (the engine it is linked to broke, item L4k). */
+  /** Stops the sound and lets the audio engine go: the engine it is linked to broke (item L4k), or nothing played for a
+   *  while (item L5v). Closing the context ends its AudioWorklet, and with it the audio engine's WebAssembly memory
+   *  (which never shrinks) and the sound font's buffer. */
   close(): void {
-    this.node?.disconnect();
+    if (this.node) {
+      this.node.port.onmessage = null;
+      this.node.disconnect();
+    }
     this.node = null;
+    this.analyser?.disconnect();
+    this.analyser = null;
+    for (const resolve of this.heapAsked.splice(0)) resolve(0);
+    for (const done of this.partsAdded.values()) done(false);
+    this.partsAdded.clear();
     void this.context.close().catch(() => {});
   }
 
