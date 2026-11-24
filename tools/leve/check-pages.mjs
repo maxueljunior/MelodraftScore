@@ -138,14 +138,15 @@ for (const scorePath of scores) {
       async ({ json, dpi, svg, pdfPng, i, name }) => {
         const data = JSON.parse(json);
         const [w, h] = pngSize(data, dpi);
-        // The reference: the page's canvas code at this resolution (render.mjs at 120 dpi).
+        // The reference: the page's canvas code at this resolution (render.mjs at 120 dpi), with the texts as the PNG
+        // draws them (item L2h).
         const c = document.createElement('canvas');
         c.width = w;
         c.height = h;
-        const x = c.getContext('2d');
+        const x = c.getContext('2d', { willReadFrequently: true });
         x.fillStyle = '#fff';
         x.fillRect(0, 0, w, h);
-        drawPage(x, data, dpi / 360);
+        drawPage(x, data, dpi / 360, 0, 0, dpi / 360, true);
         const ref = x.getImageData(0, 0, w, h).data;
         const reference = c.toDataURL('image/png');
         const png = await writePng(data, { dpi });

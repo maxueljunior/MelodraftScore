@@ -1,7 +1,9 @@
 // Gives the browser the font files the engine measures text with, so both use the same font for each text.
 // The engine says which file a family and style use (leve_font_file); the page only registers it.
 //
-// Also imported by the Node tools in tools/leve/ (see draw.ts): only erasable TypeScript here.
+// Also imported by the Node tools in tools/leve/ (see draw.ts): only erasable TypeScript here. In Chromium the tools
+// load draw.ts before this file, as plain scripts that share one scope, so the import goes.
+import { noteFace } from './draw.ts';
 
 /**
  * Chromium refuses a font whose character table (cmap, format 4) doesn't end with the segment 0xFFFF-0xFFFF.
@@ -60,12 +62,14 @@ export interface FontFile {
   italic: boolean;
 }
 
-/** Registers a font under the family name the score asks for, from its copy for the browser (fontForBrowser). */
+/** Registers a font under the family name the score asks for, from its copy for the browser (fontForBrowser), and
+ *  tells draw.ts what it needs of the file (item L2h). */
 export async function addFont(face: FontFile, prepared: Uint8Array, fontSet: FontFaceSet = document.fonts): Promise<FontFace> {
   const loaded = await new FontFace(face.family, prepared as Uint8Array<ArrayBuffer>, {
     weight: face.bold ? '700' : '400',
     style: face.italic ? 'italic' : 'normal',
   }).load();
+  noteFace(face.family, face.bold, face.italic, prepared);
   fontSet.add(loaded);
   return loaded;
 }

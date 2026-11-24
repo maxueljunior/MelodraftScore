@@ -1,5 +1,6 @@
 // File > Export > PNG (item L6b of docs/LEVE.md): one image per page, drawn by the page's own canvas code
-// (draw.ts) with the fonts the screen uses, so it is the screen's drawing at another size.
+// (draw.ts) with the fonts the screen uses, so it is the screen's drawing at another size, but with the texts as the
+// desktop's raster engine blends them (item L2h: draw.ts's glyphsAsQt).
 //
 // As the desktop's PngWriter: the page's size at the chosen resolution (its default is 1200 dpi), white behind it
 // unless "Transparent background", the resolution written in the file (pHYs), colours to grey with Qt's qGray for
@@ -95,7 +96,7 @@ export async function writePng(page: DrawPage, options: PngOptions): Promise<Uin
         ctx.fillStyle = '#fff';
         ctx.fillRect(0, 0, w, bandHeight);
       }
-      drawPage(ctx, page, scale, left, top);
+      drawPage(ctx, page, scale, left, top, scale, true);
       const pixels = ctx.getImageData(0, 0, w, bandHeight).data;
       for (let y = 0; y < bandHeight; y += 1) rows.set(pixels.subarray(y * w * 4, (y + 1) * w * 4), y * stride + left * 4);
     }

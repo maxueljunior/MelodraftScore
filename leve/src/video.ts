@@ -80,7 +80,8 @@ const newCanvas = (width: number, height: number): CanvasRenderingContext2D => {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  return canvas.getContext('2d')!;
+  // Read back by draw.ts for each text (item L2h), and once per page.
+  return canvas.getContext('2d', { willReadFrequently: true })!;
 };
 
 let titleFont: Promise<void> | null = null;
@@ -234,7 +235,7 @@ export async function writeVideo(host: VideoHost, options: VideoOptions, progres
       ctx.fillRect(0, 0, width, height);
       ctx.fillStyle = '#fff';
       ctx.fillRect(mx * sx, my * sy, pageWidth * sx, pageHeight * sy);
-      drawPage(ctx, page, kx, -mx * sx, -my * sy, ky);
+      drawPage(ctx, page, kx, -mx * sx, -my * sy, ky, true);
       const cursors = new Float64Array((last - first + 1) * 4);
       for (let f = first; f <= last; f += 1) {
         const [, x, y, w, h] = plan.frames[f];

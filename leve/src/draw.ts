@@ -230,9 +230,60 @@ export function qtGlyphPlaces(
   return { size, x, y, advance: pen };
 }
 
+/** What the canvas draws with needs to know of each font file it was given (fonts.ts's addFont tells it, item L2h). */
+interface FaceInfo {
+  /** CFF outlines ("OTTO"): Qt's FreeType engine darkens their stems and blends them in linear light. */
+  cff: boolean;
+  /** OS/2's weight class 700 or more, or fixed pitch (post): Qt does not imitate a bold with these. */
+  noFakeBold: boolean;
+}
+const faces = new Map<string, FaceInfo>();
+const faceKey = (family: string, bold: boolean, italic: boolean): string => `${bold ? 'b' : ''}${italic ? 'i' : ''}|${family}`;
+
+/** Notes a font file the canvas is given, under the family and style it is registered as. */
+export function noteFace(family: string, bold: boolean, italic: boolean, file: Uint8Array): void {
+  const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
+  let weightClass = 400;
+  let fixedPitch = false;
+  try {
+    for (let i = 0, count = view.getUint16(4); i < count; i += 1) {
+      const tag = view.getUint32(12 + 16 * i);
+      const at = view.getUint32(12 + 16 * i + 8);
+      if (tag === 0x4f532f32) weightClass = view.getUint16(at + 4); // OS/2
+      if (tag === 0x706f7374) fixedPitch = view.getUint32(at + 12) !== 0; // post
+    }
+  } catch {
+    // a table out of the file: as a usual font
+  }
+  faces.set(faceKey(family, bold, italic), { cff: view.byteLength >= 4 && view.getUint32(0) === 0x4f54544f, noFakeBold: weightClass >= 700 || fixedPitch });
+}
+
+/** The file a text is drawn with, as the browser picks it: the style asked for, else the regular one. */
+function faceFor(font: DrawFont): FaceInfo | undefined {
+  const bold = cssWeight(font) >= 600;
+  return (
+    faces.get(faceKey(font.family, bold, font.italic)) ??
+    faces.get(faceKey(font.family, bold, false)) ??
+    faces.get(faceKey(font.family, false, font.italic)) ??
+    faces.get(faceKey(font.family, false, false))
+  );
+}
+
+/** The weight the canvas is asked for (item L2h). For a bold the file has not, the browser imitates one from 600 at
+ *  any size; Qt's FreeType engine from 700 only, under 64 pixels, and not with a file fixed-pitch or already heavy
+ *  (QFontEngineFT, as svg.ts): so a title in a font without a bold file is not made bold. A family not noted (not given
+ *  through fonts.ts) as before. */
+function drawnWeight(font: DrawFont): number {
+  const weight = cssWeight(font);
+  if (weight < 600 || faces.has(faceKey(font.family, true, false)) || faces.has(faceKey(font.family, true, true))) return weight;
+  const regular = faces.get(faceKey(font.family, false, font.italic)) ?? faces.get(faceKey(font.family, false, false));
+  if (!regular) return weight;
+  return weight >= 700 && qtPixelSize(font) < 64 && !regular.noFakeBold ? weight : 400;
+}
+
 function fontOf(font: DrawFont): string {
   const style = font.italic ? 'italic ' : '';
-  return `${style}${cssWeight(font)} ${fontSizeOf(font)}px "${font.family}"`;
+  return `${style}${drawnWeight(font)} ${fontSizeOf(font)}px "${font.family}"`;
 }
 
 // --- Images (item L4g)
@@ -416,14 +467,173 @@ export async function loadImages(page: DrawPage, scale?: number, scaleY = scale,
   await walk(page.item);
 }
 
-/** What drawData needs of drawPage: its scale and first pixel, and whether an image was drawn without its tiles or
- *  filters made for it. */
+/** What drawData needs of drawPage: its scale and first pixel, whether an image was drawn without its tiles or
+ *  filters made for it, and whether the texts are blended as Qt blends them (item L2h). */
 interface View {
   sx: number;
   sy: number;
   left: number;
   top: number;
   untiled: boolean;
+  qtText: boolean;
+}
+
+/** A text with its font at `x`, `y` (the canvas's own way). */
+function fillText(ctx: Context, item: DrawText, font: DrawFont): void {
+  ctx.textBaseline = 'alphabetic';
+  const [x, y] = item.point ?? item.rect ?? [0, 0];
+  if (!item.runs) {
+    ctx.font = fontOf(font);
+    ctx.fillText(item.text.replace(HIDDEN_BY_QT, ''), x * UNIT, y * UNIT);
+    return;
+  }
+  // Item L2d: each piece with its font, one after the other, as Qt draws a text whose pieces come from several fonts
+  // (QPainter's drawTextItem for QFontEngineMulti)
+  let pen = x * UNIT;
+  for (const piece of textPieces(item, font)) {
+    const shown = piece.notdef ? NOTDEF.repeat([...piece.text].length) : piece.text.replace(HIDDEN_BY_QT, '');
+    ctx.font = fontOf(piece.font);
+    ctx.fillText(shown, pen, y * UNIT);
+    pen += ctx.measureText(shown).width;
+  }
+}
+
+/** The box a text's ink is in, in the units it is drawn in: [left, top, right, bottom]. */
+function textBox(ctx: Context, item: DrawText, font: DrawFont): [number, number, number, number] {
+  const [x, y] = item.point ?? item.rect ?? [0, 0];
+  let pen = x * UNIT;
+  let box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  const pieces = item.runs ? textPieces(item, font) : [{ font, text: item.text, notdef: false }];
+  for (const piece of pieces) {
+    const shown = piece.notdef ? NOTDEF.repeat([...piece.text].length) : piece.text.replace(HIDDEN_BY_QT, '');
+    ctx.font = fontOf(piece.font);
+    const m = ctx.measureText(shown);
+    box = [
+      Math.min(box[0], pen - m.actualBoundingBoxLeft),
+      Math.min(box[1], y * UNIT - m.actualBoundingBoxAscent),
+      Math.max(box[2], pen + m.actualBoundingBoxRight),
+      Math.max(box[3], y * UNIT + m.actualBoundingBoxDescent),
+    ];
+    pen += m.width;
+  }
+  return box;
+}
+
+/** Qt draws a glyph up to 64 pixels from its glyph cache, and a bigger one as a path (QPaintEngineEx's
+ *  shouldDrawCachedGlyphs, QT_MAX_CACHED_GLYPH_SIZE). The desktop's fonts are in Qt's FreeType engine (svg.ts). */
+const QT_MAX_CACHED_GLYPH = 64;
+/** The gamma Qt blends a glyph from its cache with on Windows (colorProfileForA8Text: "hard-coded for Windows text
+ *  rendering"), for a font whose FreeType driver darkens its stems (CFF: QFontEngineFT::expectsGammaCorrectedBlending,
+ *  with the darkening Qt turns on in qt_getFreetype). */
+const QT_TEXT_GAMMA = 2.31;
+/** Above this many pixels Chromium's Skia draws a glyph as a path (kSkSideTooBigForAtlas); up to it, from a mask it
+ *  darkens at the edges (its text contrast and gamma), which Qt does not. */
+const SKIA_MAX_MASK_GLYPH = 256;
+/** The most pixels glyphsAsQt draws one text in, made bigger (64 MB). */
+const MAX_GLYPH_PIXELS = 16_000_000;
+let toLinear: Float32Array | null = null;
+/** A canvas for one text at a time (glyphsAsQt), of the same kind as the one drawn on, so it has the same fonts. */
+let glyphCanvas: Context | null = null;
+
+/** #RRGGBB or #RRGGBBAA as [r, g, b, a] from 0 to 255. */
+function rgba(color: string): [number, number, number, number] | null {
+  const m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(color);
+  if (!m) return null;
+  const v = parseInt(m[1], 16);
+  return [v >> 16, (v >> 8) & 255, v & 255, m[2] ? parseInt(m[2], 16) : 255];
+}
+
+/** A text drawn as Qt's raster engine draws it in the desktop app's PNG and video (item L2h). Qt fills each glyph's
+ *  outline: the canvas draws the text `k` times bigger, where Skia fills the outlines too, and each pixel's coverage
+ *  is the mean of its k×k. A glyph of a CFF font up to 64 pixels comes from Qt's glyph cache and is blended into an
+ *  opaque pixel in linear light (qt_alphamapblit_argb32's grayBlendPixel, with the 2.31 gamma), so its edges are
+ *  lighter (FreeType's stem darkening, which Qt turns on, makes them a little thicker: not done here); any other, a
+ *  pixel not opaque, or a whole coverage the usual way (blend_pixel). False where the canvas's own text is
+ *  already that (a glyph above 256 pixels) or the colour is not one the engine writes: then the canvas draws it. */
+function glyphsAsQt(ctx: Context, item: DrawText, state: DrawState): boolean {
+  const m = ctx.getTransform();
+  const em = fontSizeOf(state.font) * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+  if (!(em > 0) || em > SKIA_MAX_MASK_GLYPH) return false;
+  const color = rgba(state.pen.color);
+  if (!color) return false;
+  if (color[3] === 0) return true;
+  const [x0, y0, x1, y1] = textBox(ctx, item, state.font);
+  if (!(x1 > x0 && y1 > y0)) return true;
+  const xs = [x0, x1, x1, x0].map((x, i) => m.a * x + m.c * [y0, y0, y1, y1][i] + m.e);
+  const ys = [x0, x1, x1, x0].map((x, i) => m.b * x + m.d * [y0, y0, y1, y1][i] + m.f);
+  const left = Math.max(0, Math.floor(Math.min(...xs)) - 1);
+  const top = Math.max(0, Math.floor(Math.min(...ys)) - 1);
+  const right = Math.min(ctx.canvas.width, Math.ceil(Math.max(...xs)) + 1);
+  const bottom = Math.min(ctx.canvas.height, Math.ceil(Math.max(...ys)) + 1);
+  const w = right - left;
+  const h = bottom - top;
+  if (w <= 0 || h <= 0) return true;
+  // How much bigger, so the glyphs are above Skia's masks; less for a text too long for that (then a little darker).
+  let k = Math.floor(SKIA_MAX_MASK_GLYPH / em) + 1;
+  while (k > 1 && w * h * k * k > MAX_GLYPH_PIXELS) k -= 1;
+  const kw = w * k;
+  const kh = h * k;
+
+  if (!glyphCanvas || glyphCanvas.canvas.width < kw || glyphCanvas.canvas.height < kh) {
+    const cw = Math.max(kw, glyphCanvas?.canvas.width ?? 0, 512);
+    const ch = Math.max(kh, glyphCanvas?.canvas.height ?? 0, 512);
+    const onPage = typeof HTMLCanvasElement !== 'undefined' && ctx.canvas instanceof HTMLCanvasElement;
+    const canvas = onPage ? Object.assign(document.createElement('canvas'), { width: cw, height: ch }) : new OffscreenCanvas(cw, ch);
+    glyphCanvas = canvas.getContext('2d', { willReadFrequently: true }) as Context;
+  }
+  const g = glyphCanvas;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, kw, kh);
+  g.setTransform(k * m.a, k * m.b, k * m.c, k * m.d, k * (m.e - left), k * (m.f - top));
+  g.fillStyle = '#000';
+  fillText(g, item, state.font);
+  const big = g.getImageData(0, 0, kw, kh).data;
+  // Each pixel's coverage, from 0 to 1.
+  const coverage = new Float32Array(w * h);
+  for (let y = 0; y < kh; y += 1) {
+    const row = Math.floor(y / k) * w;
+    for (let x = 0, at = y * kw * 4 + 3; x < kw; x += 1, at += 4) if (big[at]) coverage[row + Math.floor(x / k)] += big[at];
+  }
+  const whole = 255 * k * k;
+
+  const image = ctx.getImageData(left, top, w, h);
+  const d = image.data;
+  if (!toLinear) {
+    toLinear = new Float32Array(256);
+    for (let i = 0; i < 256; i += 1) toLinear[i] = Math.pow(i / 255, QT_TEXT_GAMMA);
+  }
+  const lin = toLinear;
+  const back = (v: number) => Math.round(255 * Math.pow(v, 1 / QT_TEXT_GAMMA));
+  const linear = em <= QT_MAX_CACHED_GLYPH && !!faceFor(state.font)?.cff;
+  const [r, gr, b, a] = color;
+  const sa = a / 255;
+  for (let p = 0, i = 0; p < coverage.length; p += 1, i += 4) {
+    // Qt's coverage is 8 bits (an alpha map, or the rasterizer's spans).
+    const c = Math.round((coverage[p] / whole) * 255);
+    if (c === 0) continue;
+    const da = d[i + 3];
+    if (!linear || c === 255 || da < 255) {
+      // blend_pixel: source over, with the coverage as the alpha
+      const s = (c / 255) * sa;
+      const outA = s + (da / 255) * (1 - s);
+      const rest = ((da / 255) * (1 - s)) / outA;
+      d[i] = Math.round(r * (s / outA) + d[i] * rest);
+      d[i + 1] = Math.round(gr * (s / outA) + d[i + 1] * rest);
+      d[i + 2] = Math.round(b * (s / outA) + d[i + 2] * rest);
+      d[i + 3] = Math.round(outA * 255);
+      continue;
+    }
+    // A colour not opaque: first over the pixel whole, then that blended with the coverage (as Qt).
+    const sr = a === 255 ? r : r * sa + d[i] * (1 - sa);
+    const sg = a === 255 ? gr : gr * sa + d[i + 1] * (1 - sa);
+    const sb = a === 255 ? b : b * sa + d[i + 2] * (1 - sa);
+    const f = c / 255;
+    d[i] = back(lin[Math.round(sr)] * f + lin[d[i]] * (1 - f));
+    d[i + 1] = back(lin[Math.round(sg)] * f + lin[d[i + 1]] * (1 - f));
+    d[i + 2] = back(lin[Math.round(sb)] * f + lin[d[i + 2]] * (1 - f));
+  }
+  ctx.putImageData(image, left, top);
+  return true;
 }
 
 function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState>, base: DOMMatrix, view: View, images?: Map<string, Decoded>): void {
@@ -451,23 +661,9 @@ function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState
   }
 
   for (const item of data.texts ?? []) {
+    if (view.qtText && glyphsAsQt(ctx, item, state)) continue;
     ctx.fillStyle = state.pen.color;
-    ctx.textBaseline = 'alphabetic';
-    const [x, y] = item.point ?? item.rect ?? [0, 0];
-    if (!item.runs) {
-      ctx.font = fontOf(state.font);
-      ctx.fillText(item.text.replace(HIDDEN_BY_QT, ''), x * UNIT, y * UNIT);
-      continue;
-    }
-    // Item L2d: each piece with its font, one after the other, as Qt draws a text whose pieces come from several fonts
-    // (QPainter's drawTextItem for QFontEngineMulti)
-    let pen = x * UNIT;
-    for (const piece of textPieces(item, state.font)) {
-      const shown = piece.notdef ? NOTDEF.repeat([...piece.text].length) : piece.text.replace(HIDDEN_BY_QT, '');
-      ctx.font = fontOf(piece.font);
-      ctx.fillText(shown, pen, y * UNIT);
-      pen += ctx.measureText(shown).width;
-    }
+    fillText(ctx, item, state.font);
   }
 
   // An image: its pixels stretched over pmSize, as Qt's drawPixmap draws it (TDraw::draw(Image) gives the scale).
@@ -495,12 +691,14 @@ function drawItem(ctx: Context, item: DrawItem, states: Record<number, DrawState
  *  holds only the piece of the page from that pixel on (a tile of an image too big for one canvas). With `scaleY`,
  *  another scale down than across (a video frame, whose painter rounds the page's width and height apart). The page's
  *  images are drawn when loadImages has decoded them. False when an SVG image's pattern tiles or filters were not made
- *  for this scale and place (loadImages with them, then draw again); they are drawn at 1200 dpi and by the browser. */
-export function drawPage(ctx: Context, page: DrawPage, scale = 1, left = 0, top = 0, scaleY = scale): boolean {
+ *  for this scale and place (loadImages with them, then draw again); they are drawn at 1200 dpi and by the browser.
+ *  With `qtText`, the texts are blended as the desktop's PNG and video blend them (item L2h, glyphsAsQt): it reads
+ *  the canvas back, so a canvas made with willReadFrequently. */
+export function drawPage(ctx: Context, page: DrawPage, scale = 1, left = 0, top = 0, scaleY = scale, qtText = false): boolean {
   ctx.save();
   ctx.setTransform(scale, 0, 0, scaleY, -left, -top);
   const base = ctx.getTransform();
-  const view: View = { sx: scale, sy: scaleY, left, top, untiled: false };
+  const view: View = { sx: scale, sy: scaleY, left, top, untiled: false, qtText };
   drawItem(ctx, page.item, page.states, base, view, decodedImages.get(page));
   ctx.restore();
   return !view.untiled;

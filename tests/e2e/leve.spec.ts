@@ -2003,7 +2003,10 @@ test.describe('light version', () => {
         const a = ctx.getImageData(0, 0, c.width, c.height).data;
         const b = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
         let n = 0;
-        for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n += 1;
+        // The images' band only: the PNG blends the texts as the desktop's raster engine (item L2h), the screen not.
+        const from = Math.floor((200 * c.height) / 1320) * c.width * 4;
+        const to = Math.ceil((290 * c.height) / 1320) * c.width * 4;
+        for (let i = from; i < to; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n += 1;
         return n;
       }, atScreen);
     await expect.poll(differing, { timeout: 10_000 }).toBe(0);
@@ -2089,7 +2092,10 @@ test.describe('light version', () => {
         const a = ctx.getImageData(0, 0, c.width, c.height).data;
         const b = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
         let n = 0;
-        for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n += 1;
+        // The images' band only: the PNG blends the texts as the desktop's raster engine (item L2h), the screen not.
+        const from = Math.floor((200 * c.height) / 1320) * c.width * 4;
+        const to = Math.ceil((290 * c.height) / 1320) * c.width * 4;
+        for (let i = from; i < to; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n += 1;
         return n;
       }, atScreen);
     await expect.poll(differing, { timeout: 10_000 }).toBe(0);

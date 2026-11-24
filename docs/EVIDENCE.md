@@ -5143,3 +5143,26 @@ With 48 frames, part of the time is still V8's baseline compiler (Liftoff), so t
 | page process: peak while exporting / after the collection | 706 / 315 MB | 706 / 316 MB |
 
 The first page export after the build measured 135.8 s with the machine busy; the pair in the table was run back to back. Profile after (self time): `x264_8_encoder_encode` 7.0% (Binaryen inlines the functions called once into it, x264's scalar analysis; compiling `encoder.c` with `-fno-inline` leaves it at 8%), `hpel_filter` 6.7, `get_ref` 4.7, `hScale16To15_c` 4.6, `satd_16x16` 4.6, `sad_x4_16x16` 4.1, `yuv2planeX_8_c` 3.9, `sad_x3_16x16` 3.5, `cabac_encode_decision_c` 3.0. No further item: each of these would give 1 or 2%.
+
+### L2h: text and symbols as thick as the real app's (2026-11-24)
+
+**Cause [code + run].** The desktop's fonts are in Qt's FreeType engine (as the SVG export found, L6l). Qt 6.10 draws a glyph up to 64 device pixels from its glyph cache (`QPaintEngineEx::shouldDrawCachedGlyphs`) and a bigger one as a path. For a CFF font (`OTTO`: Leland, MScore, Edwin, MuseJazz Text) the engine turns on FreeType's stem darkening and asks for gamma-corrected blending (`QFontEngineFT::expectsGammaCorrectedBlending`), which on Windows is a hard-coded 2.31 gamma (`colorProfileForA8Text`, `grayBlendPixel`): the glyph's edges come out lighter. TrueType (FreeSerif) and anything above 64 px: plain coverage. Chromium's canvas draws text up to 256 px from masks it darkens at the edges (Skia's text contrast and gamma). And Chromium imitates a bold the file has not from 600 at any size; `QFontEngineFT` only from 700 under 64 px (the font's own pixel size at 360 dpi: practically never in a score), so "Triumph", "Head" and "Interlude" (MuseJazz Text, weight 75, no bold file) were bold here only.
+
+**Fix [code].** `draw.ts`: `drawnWeight` (the bold rule, for the screen too), and with `drawPage(..., qtText)` (PNG and video only) `glyphsAsQt`: each text drawn `k` times bigger (above Skia's 256 px, so as a filled outline) on a small canvas, the coverage averaged over k×k, and blended into the page as Qt does (gamma 2.31 for CFF up to 64 px into opaque pixels, plain otherwise).
+
+**Ink [run].** Real app: `MuseScore4.exe -o x.png -r 120|300 triumph.mscz`, and `tests/fixtures/canvas/svg-effects-desktop.png` (Leland and Edwin). The page's drawing at the same dpi; pixels within 2 px of only one kind of drawing (masks from the draw commands); ink = Σ(1 − gray), as a ratio to the real app's.
+
+| ink / real | lines | music symbols | texts | all |
+|---|---|---|---|---|
+| `triumph` 120 dpi, before | 1.000 | 1.221 | 1.252 | 1.093 |
+| `triumph` 120 dpi, after | 1.000 | **0.998** | **0.994** | **0.999** |
+| `triumph` 300 dpi, before | 1.004 | 1.028 | 1.115 | 1.030 |
+| `triumph` 300 dpi, after | 1.004 | **1.001** | **1.005** | **1.003** |
+| `svg-effects` 120 dpi, before | 0.999 | 1.108 | 1.189 | 1.043 |
+| `svg-effects` 120 dpi, after | 0.999 | 0.949 | 0.989 | 0.994 |
+
+Mean absolute difference per pixel against the real one (over the real ink), `triumph` 120 dpi: symbols 0.254 → 0.114, all 0.152 → 0.100; 300 dpi: symbols 0.056 → 0.007, all 0.080 → 0.054. Per font, after (120 dpi): MuseJazz Text 0.99–1.02 (bold 47 px: 1.434 → 1.003), MScore 0.99–1.00, FreeSerif 0.91–1.02, Edwin 0.96–0.99, Leland 33 px 0.949. Left: Leland and Edwin small sizes 1 to 5% light (FreeType's stem darkening, not imitated), and two texts in another font than the desktop's ("FreeSerifMscore", 1.19 at 300 dpi; a FreeSerif character drawn from Bravura, 1.42).
+
+**Video [run].** `compare-video.mjs` against the real app's MP4 (made again, `real-export-video.ps1`), PSNR of the score frames: `triumph` 29.3 → **32.3 dB**, `real-hide-off` 43.1 → **44.1 dB**; title and end frames unchanged (39.7–40.2 and 62.1–63.7 dB). The `triumph` MP4 is no longer the one since L6g: sha256 `0a0f4b66…a23a10c5e6` (before `1a78bf43…a46059`); export 108.6 s.
+
+**Cost [run].** Warm, one page of `triumph` in Chromium: 96 dpi 12 → 108 ms, 120 dpi 17 → 99 ms, 300 dpi 65 → 140 ms. Main JavaScript with Brotli 23,164 → 24,521 B (+1.3 KB); the workers unchanged.

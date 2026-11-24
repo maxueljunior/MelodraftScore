@@ -90,7 +90,7 @@ if (withBrowser) {
   const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json' };
   const roots = { '/engine/': engineDir, '/res/': resDir };
   // The page's own drawing code (leve/src/), with its types erased.
-  const scripts = { '/web/draw.js': browserScript('draw.ts'), '/web/fonts.js': browserScript('fonts.ts') };
+  const scripts = { '/web/draw.js': browserScript('draw.ts'), '/web/fonts.js': browserScript('fonts.ts').replace("from './draw.ts'", "from '/web/draw.js'") };
   let scoreBytes = null;
   const html = `<!doctype html><canvas id="c"></canvas><script type="module">
     import createLeveEngine from '/engine/leve_engine.js';
