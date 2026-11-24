@@ -38,11 +38,30 @@ type WorkletMessage =
   | { type: 'debug'; msg: unknown }
   | { type: 'MIDI_OUT' };
 
-/** The audio engine's script for the worklet, and its WebAssembly, made once per page (item L5v). */
-let workletScript: Promise<{ url: string; wasm: Uint8Array | null }> | null = null;
+/** The address of the audio engine's script for the worklet, made once per page (item L5v). */
+let workletScript: Promise<string> | null = null;
 
 /** Where MuseAudio.js (an Emscripten build in one file) has its WebAssembly, in base64. */
 const WASM_IN_SCRIPT = 'function findWasmBinary(){return base64Decode("';
+
+/** One of the audio engine's scripts. Its address has the scripts' hash, so the copy the browser keeps (on disk) is
+ *  never stale: `kept` takes it without asking the server (an audio engine made again, item L5w). */
+async function audioScript(base: string, version: string, name: string, kept = false): Promise<string> {
+  const response = await fetch(`${base}${name}?v=${version}`, kept ? { cache: 'force-cache' } : undefined);
+  if (!response.ok) throw new Error(`could not download ${name} (${response.status})`);
+  return response.text();
+}
+
+/** MuseAudio.js without its WebAssembly, and the WebAssembly's bytes (null if the script has it elsewhere). */
+function takeWasm(script: string): { script: string; wasm: Uint8Array | null } {
+  const at = script.indexOf(WASM_IN_SCRIPT);
+  const end = at < 0 ? -1 : script.indexOf('")}', at + WASM_IN_SCRIPT.length);
+  if (end < 0) return { script, wasm: null };
+  const binary = atob(script.slice(at + WASM_IN_SCRIPT.length, end));
+  const wasm = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) wasm[i] = binary.charCodeAt(i);
+  return { script: `${script.slice(0, at)}function findWasmBinary(){return globalThis.leveWasmBinary${script.slice(end + 2)}`, wasm };
+}
 
 /**
  * The worklet's script: the prototype's scripts as one, as in the prototype (each calls what the one before
@@ -51,27 +70,22 @@ const WASM_IN_SCRIPT = 'function findWasmBinary(){return base64Decode("';
  * engine let go and made again, with MuseAudio.js as it is; 0.4 MB for a script of a few lines), and keeps a script by
  * its address for the page's life (a new address each time kept 9 MB more). So the address is the same each time,
  * and the WebAssembly (3.7 of the script's 3.8 MB, in base64) is taken out of the script: the page sends it with
- * INITIALIZE_DRIVER (sound-parts-worklet.js), and findWasmBinary gives it. The bytes are the same.
+ * INITIALIZE_DRIVER (sound-parts-worklet.js), and findWasmBinary gives it. The bytes are the same. Item L5w: the page
+ * does not keep the WebAssembly (2.8 MB) while no audio engine runs; the next one takes MuseAudio.js again from the
+ * browser's own copy.
  */
-function workletCode(base: string, version: string): Promise<{ url: string; wasm: Uint8Array | null }> {
-  workletScript ??= Promise.all(
-    ['audio/MuseAudio.js', 'audio/audio_worklet_processor.js', 'audio/sound-parts-worklet.js'].map(async (name) => {
-      const response = await fetch(`${base}${name}?v=${version}`);
-      if (!response.ok) throw new Error(`could not download ${name} (${response.status})`);
-      return response.text();
-    }),
-  ).then(
+async function workletCode(base: string, version: string): Promise<{ url: string; wasm: Uint8Array | null }> {
+  if (workletScript) {
+    const [url, museAudio] = await Promise.all([workletScript, audioScript(base, version, 'audio/MuseAudio.js', true)]);
+    return { url, wasm: takeWasm(museAudio).wasm };
+  }
+  let wasm: Uint8Array | null = null;
+  workletScript = Promise.all(['audio/MuseAudio.js', 'audio/audio_worklet_processor.js', 'audio/sound-parts-worklet.js'].map((name) => audioScript(base, version, name))).then(
     (texts) => {
-      let wasm: Uint8Array | null = null;
-      const at = texts[0].indexOf(WASM_IN_SCRIPT);
-      const end = at < 0 ? -1 : texts[0].indexOf('")}', at + WASM_IN_SCRIPT.length);
-      if (end > 0) {
-        const binary = atob(texts[0].slice(at + WASM_IN_SCRIPT.length, end));
-        wasm = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i += 1) wasm[i] = binary.charCodeAt(i);
-        texts[0] = `${texts[0].slice(0, at)}function findWasmBinary(){return globalThis.leveWasmBinary${texts[0].slice(end + 2)}`;
-      }
-      return { url: URL.createObjectURL(new Blob([texts.join('\n')], { type: 'application/javascript' })), wasm };
+      const taken = takeWasm(texts[0]);
+      wasm = taken.wasm;
+      texts[0] = taken.script;
+      return URL.createObjectURL(new Blob([texts.join('\n')], { type: 'application/javascript' }));
     },
     (error: unknown) => {
       // the next press downloads them again
@@ -79,7 +93,7 @@ function workletCode(base: string, version: string): Promise<{ url: string; wasm
       throw error;
     },
   );
-  return workletScript;
+  return { url: await workletScript, wasm };
 }
 
 async function openCache(): Promise<Cache | null> {
@@ -279,9 +293,10 @@ export class AudioOutput {
     // One end of the port to the worklet, the other to the engine's worker.
     const channel = new MessageChannel();
     const linked = engine.request('playInit', { port: channel.port2 }, [channel.port2]);
-    // (the audio engine's WebAssembly, copied: the page keeps it for the next audio engine, item L5v)
+    // (the audio engine's WebAssembly, handed over: the page does not keep it, item L5w)
     node.port.postMessage({ type: 'INITIALIZE_DRIVER', config: { MUSE_MODULE_AUDIO_WORKER: 'OFF' }, rpcPort: channel.port1, options: {}, leveWasm: code.wasm }, [
       channel.port1,
+      ...(code.wasm ? [code.wasm.buffer] : []),
     ]);
     await Promise.all([linked, fontAdded]);
 

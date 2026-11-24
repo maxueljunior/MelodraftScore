@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l, L6l2, L6l3, L6l4, L6i, L5v. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l, L6l2, L6l3, L6l4, L6i, L5v, L5w. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -1642,3 +1642,32 @@ Baixado: a primeira tela igual (3,36 MB); o motor +1,5 KB com Brotli (2.007.318 
 - Preferências > Áudio e MIDI mostra o último tamanho de bloco quando o motor de áudio está solto.
 - Build do motor no Docker como no L6l3 (`parity-wasm:1`, volume `leve-cache`, `--memory 4g --memory-swap 6g`, `JOBS=2`, cópia LF com `git clone` mais os arquivos do item, vigia de memória), uma vez: uns 4 minutos com o ccache, e o `split-engine.mjs` com o Node 22 do volume. O motor de antes ficou em `.cache/leve/engine/split-before-l5v`.
 - Item novo L5w: o que ainda fica depois de soltar (177–180 MB contra 135–139 aberta).
+
+## L5w. O que fica depois de soltar o motor de áudio (2026-11-24)
+
+**Pronto.** Os ~40 MB que ficavam depois de soltar o motor de áudio (177 a 180 MB contra 135 a 139 aberta) eram, na maior parte, da medida: o Playwright liga o Network do DevTools na página e no worker, e esse agente guarda o corpo de cada resposta baixada (os pedaços da fonte de som, o `MuseAudio.js`), o que o navegador de um usuário não faz. Do que era da página, sobrava o WebAssembly do motor de áudio (2,7 MB), que a página guardava para o próximo motor de áudio: agora não guarda, e o próximo lê o `MuseAudio.js` de novo da cópia do navegador (`cache: 'force-cache'`: o endereço tem o hash; nada é baixado de novo e o tempo até o som é o mesmo), e os bytes vão para o worklet passados, não copiados. Ferramenta nova: `tools/leve/measure-release.mjs` mede a página pelo CDP, sem o Network; `measure-app.mjs --breakdown=detail` mostra cada alocador.
+
+**Comparado.** O som não muda (o `sound-parts-worklet.js` recebe os mesmos bytes): `check-sound.mjs` passa e `check-sound-real.mjs` dá 13 de 13 iguais ao app real; `npm test` 919 passaram; `test:leve` 69 de 69 (o teste do L5v solta e liga de novo o motor de áudio, agora com o WebAssembly lido de novo). Não há o que comparar no app real, que não solta o motor de áudio.
+
+**Medido** (`triumph`, neste Windows; detalhes em `docs/EVIDENCE.md`, seção 9, L5w). Nada muda no que a página baixa.
+
+| | Antes | Depois |
+|---|---|---|
+| `measure-app.mjs` (Playwright): solto, depois da coleta | 177 MB (ArrayBuffers 6,1) | 175 e 179 MB (ArrayBuffers 3,5; o agente do Network guarda o `MuseAudio.js` de novo) |
+| Sem o Network, aberta, depois da coleta | 129–135 MB | 132–141 MB |
+| Sem o Network, solto, depois da coleta | 139–158 MB | 137–144 MB |
+| Sem o Network, parada 45 a 60 s: aberta → solta | 126 → 136 a 142 MB | 140–143 → 138–140 MB (três vezes tocar e soltar: 143 → 140) |
+| Do clique ao som, depois de solto | 0,87 s | 0,86–0,87 s (baixa de novo só o `index.json`) |
+
+De onde vinham os ~40 MB (com o Playwright, depois da coleta):
+- **~22 MB: o agente do Network do DevTools** (partição `buffer` do PartitionAlloc, +18,7 MB de objetos). Pelo CDP sem o Network, +0,4 MB; com o Network ligado, como o Playwright faz, +18,3 a 24,5 MB, e solta parada 168 MB contra 142 aberta. É também a "primeira vez para o Cache Storage" do L5v: com a fonte já guardada, os pedaços vêm do Cache Storage, que não passa pelo Network, e só o `MuseAudio.js` fica no agente.
+- **2,7 MB: o WebAssembly do motor de áudio guardado pela página** (heap snapshot: `Uint8Array` ← `wasm` ← a promessa `workletScript` de `audio.ts`). Solto agora.
+- **3,1 MB do motor, no worker**: a parte de tocar compilada (1,8 MB, `WasmNativeModule`) e os cinco perfis de articulação no sistema de arquivos dele (1,35 MB). Ficam: o próximo Tocar os usa.
+- **~3 MB do Chromium por ter tocado uma vez** (`discardable` +1, `skia` +1, `shared_memory` +1): os mesmos depois de tocar por um AudioWorklet de uma linha (`--bare`), e não crescem a cada vez.
+- **O resto é folga dos alocadores**: o malloc +10 MB logo depois da coleta, dos quais +2,5 a 5 em objetos (sem caminho a partir do JavaScript) e o resto memória livre que o PartitionAlloc devolve sozinho (parada, o malloc fica abaixo do de aberta); o heap do Blink +1 a 1,5 MB em páginas (os objetos, no snapshot, os mesmos). Não é da página.
+
+**Decisões.**
+- A página não guarda o WebAssembly do motor de áudio enquanto não há motor de áudio: 2,7 MB a menos, contra ler 3,7 MB da cópia do navegador e decodificar o base64 a cada vez que o motor de áudio é ligado de novo (o tempo até o som não mudou). Sem cópia no navegador (um servidor que não deixa guardar), o `MuseAudio.js` é baixado de novo; o Cache Storage não foi usado para ele, para não guardar uma segunda cópia.
+- Os perfis de articulação e a parte de tocar ficam no worker: são do motor, e o próximo Tocar os usa.
+- `measure-app.mjs` continua com o Playwright (as medidas antigas seguem comparáveis entre si); a memória como a de um usuário se mede com `measure-release.mjs`. O L3q (14 MB do XHR síncrono, medidos com o Playwright, que liga o Network também no worker) passa a medir antes com ele.
+- O que fica do Chromium (~3 MB por ter tocado e a folga dos alocadores) não tem caminho na página: sem item novo.

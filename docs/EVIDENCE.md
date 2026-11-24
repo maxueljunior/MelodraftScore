@@ -5056,3 +5056,22 @@ Let go, the memory-infra breakdown: malloc 80.5–81.9 MB (open 72), PartitionAl
 Where the time goes (marks in the page, headed Chromium with the real audio output; ms from the click): first Play: AudioContext made 418–430 (its constructor opens the output), worklet module added 790–832, DRIVER_INITED 823–884, sound font added 867–922, running 1202–1255. Play after the audio engine was let go 20 s before: context 355–369, module 485–499, running 867–903; 3 s before: context 16, module 66, running 473. Play with the audio engine linked: running after 10–15.
 
 **Chromium keeps part of each closed AudioWorklet [run].** Release cycles (play 3 s, pause, let go), private MB let go: with the worklet script made at a new blob URL each time, 174, 189, 199, 208, 221, 232 (PartitionAlloc +9 MB a cycle); at one URL, 176, 186, 192, 194, 202, 209 (+4.5); at one URL and without the WebAssembly in the script (sent with INITIALIZE_DRIVER), 175, 180, 182, 186, 188, 189, 178, 175. A page alone making and closing AudioContexts with a worklet: MuseAudio.js started, +4.3 MB a cycle (100 to 130 in 8); MuseAudio.js only parsed, +4.5; a worklet of one line, +0.4.
+
+### L5w: what stays after the audio engine is let go (2026-11-24)
+
+**Most of it was the measuring [run].** `measure-app.mjs` drives the page with Playwright, which sends `Network.enable` (no buffer limits) to the page and to every worker; the DevTools network agent then keeps the body of each response the page fetches, in PartitionAlloc's `buffer` partition. `tools/leve/measure-release.mjs` (new) opens the same `dist-leve/` in Playwright's Chromium (`--headless=new`, its own profile) and drives it through raw CDP (Runtime.evaluate, DOM.setFileInputFiles, Input.dispatchMouseEvent), with no Network domain unless `--network`. `triumph`, page process private MB and memory-infra allocators after the garbage collection of the page and its workers:
+
+| run | open | open, 45 s idle | let go | let go, 45 s idle | `buffer` partition open → let go |
+|---|---|---|---|---|---|
+| before, Playwright (`measure-app.mjs --breakdown=detail`) | 136 | | 177 | | 7.1 → 25.8 |
+| before, raw CDP, with `Network.enable` | 138 | | 177 | | 7.7 → 26.2 |
+| before, raw CDP, no Network (6 runs) | 129–135 | 126–138 | 139–158 | 136–142 | 1.9 → 2.3 |
+| after, raw CDP, no Network (3 runs; one with 3 cycles) | 132–141 | 140–143 | 137–144 | 138–140 | 1.9 → 2.3–3.0 |
+| after, raw CDP, with `Network.enable` | 149 | 142 | 173 | 168 | 7.7 → 26.4 |
+| after, Playwright (2 runs) | 136–139 | | 175–179 | | |
+
+Idle measures differ by ±6 MB between runs (malloc gives free spans back on its own schedule; after the idle wait malloc is below the open figure). With the sound font already in Cache Storage the pieces do not go through the network layer, which is why L5v saw +10 instead of +25 in PartitionAlloc after a reload.
+
+**What was the page's [run].** Heap snapshots of the page and of the engine's worker, open and let go (`--snap`), diffed by node id: in the page, one new 2.74 MB `JSArrayBufferData` retained by `Uint8Array` ← `wasm` ← the resolved `workletScript` promise of `leve/src/audio.ts` (the audio engine's WebAssembly, kept since L5v for the next audio engine). Now `workletScript` keeps only the worklet script's blob URL, and a new audio engine takes `MuseAudio.js?v=<hash>` again with `cache: 'force-cache'` (the address is content-hashed) and decodes the WebAssembly again; the bytes are transferred to the worklet instead of copied. Array buffers let go: 5.8–5.9 MB before, 3.2 after (1.7 open). Play after let go: 0.86–0.87 s before and after; downloaded again only the sound font's `index.json` (10 KB).
+
+**What stays, and why [run].** In the worker: the engine's playback part compiled (`WasmNativeModule`, 1.77 MB) and five articulation profiles in its MEMFS (`general_{percussion,strings,winds,voice,keyboard}_articulations_profile.json`, 1.35 MB): the engine's, used by the next Play. Chromium's own, after the first sound: `discardable` +1 MB, `skia/sk_resource_cache` +1, `shared_memory` +1, the same after a page plays 5 s through an AudioContext with a one-line worklet and closes it (`--bare`), and not growing with more cycles. Allocator slack: malloc +10 MB right after the collection (+2.5 to 5 in allocated objects, not reachable from JavaScript), `blink_gc` +1 to 1.5 MB in heap pages with the same objects in the snapshot.

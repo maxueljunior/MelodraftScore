@@ -36,6 +36,10 @@
 // every worker's (item L3n; before it, only the page's, and the numbers were about 30 MB higher with triumph).
 // `--release` (item L5v, after `--play` or `--export`) then lets the audio engine go, as the page does once nothing
 // played for a while, measures the memory again, and presses Play: the time to the sound with a new audio engine.
+// Item L5w: Playwright turns on the DevTools Network domain in the page and its workers, and that domain's agent keeps
+// the body of every response fetched (PartitionAlloc's "buffer" partition): about 5 MB more than a user's browser with
+// triumph open, and 19 MB more after Play. measure-release.mjs drives the same page without it. `--breakdown=detail`
+// adds every allocator of 0.25 MB or more.
 // `--idle=N` (item L3o) also measures the page process after N seconds left idle, before any forced collection: what
 // the browser collects by itself (with triumph, the worker's 30 MB went within 30 seconds).
 // `--crash=<file>` (item L4k) then opens a file that breaks the engine, answers its window, and measures again once
@@ -105,6 +109,7 @@ const ALLOCATORS = {
   skia: 'skia',
   sharedMemory: 'shared_memory',
 };
+const detail = args.includes('--breakdown=detail');
 async function memoryBreakdown(browser, page) {
   const system = await browser.newBrowserCDPSession();
   const { processInfo } = await system.send('SystemInfo.getProcessInfo');
@@ -126,12 +131,13 @@ async function memoryBreakdown(browser, page) {
     const of = sizes.get(event.pid) ?? {};
     for (const [name, dump] of Object.entries(event.args?.dumps?.allocators ?? {})) {
       if (dump.attrs?.size) of[name] = parseInt(dump.attrs.size.value, 16);
+      if (detail && dump.attrs?.size && parseInt(dump.attrs.size.value, 16) >= 262144) (of.detail ??= {})[name] = Number((parseInt(dump.attrs.size.value, 16) / 1048576).toFixed(2));
     }
     sizes.set(event.pid, of);
   }
   const [rendererPid, of] = [...sizes].sort((a, b) => (b[1].malloc ?? 0) - (a[1].malloc ?? 0))[0] ?? [null, {}];
   const { nodes } = await (await page.context().newCDPSession(page)).send('Memory.getDOMCounters');
-  return { rendererPid, domNodes: nodes, ...Object.fromEntries(Object.entries(ALLOCATORS).map(([key, name]) => [key, Number(((of[name] ?? 0) / 1048576).toFixed(1))])) };
+  return { rendererPid, domNodes: nodes, ...(detail ? { detail: of.detail } : {}), ...Object.fromEntries(Object.entries(ALLOCATORS).map(([key, name]) => [key, Number(((of[name] ?? 0) / 1048576).toFixed(1))])) };
 }
 /** Collects the garbage in the page and in every worker (item L3n): the engine's worker is a heap of its own, in
  *  the same process, and the page's collection does not reach it. Workers are attached unflattened. */
@@ -403,7 +409,7 @@ for (const score of scores) {
   const workersCollected = await collectGarbage(browser, session);
   await page.waitForTimeout(1000);
   const settledMB = await pageProcessMB(browser);
-  const breakdown = args.includes('--breakdown') ? await memoryBreakdown(browser, page) : null;
+  const breakdown = args.some((a) => a.startsWith('--breakdown')) ? await memoryBreakdown(browser, page) : null;
   const sum = (list) => list.reduce((total, s) => total + s.bytes, 0);
   const sent = server.sent.slice();
   // Item L4k: a file that breaks the engine, opened after the score; its window answered, the score open again in the
@@ -431,7 +437,7 @@ for (const score of scores) {
       afterGarbageCollectionMB: await pageProcessMB(browser),
       enginesReplaced: collected.enginesReplaced,
       brokenEnginesHeld: collected.brokenEnginesHeld,
-      ...(args.includes('--breakdown') ? { breakdownMB: await memoryBreakdown(browser, page) } : {}),
+      ...(args.some((a) => a.startsWith('--breakdown')) ? { breakdownMB: await memoryBreakdown(browser, page) } : {}),
     };
   }
 
@@ -515,7 +521,7 @@ for (const score of scores) {
       audioHeapMB: Math.round((await page.evaluate(() => window.leveAudioHeap())) / 1e6),
       pageProcessPrivateMB: playingMB,
       afterGarbageCollectionMB: await pageProcessMB(browser),
-      ...(args.includes('--breakdown') ? { breakdownMB: await memoryBreakdown(browser, page) } : {}),
+      ...(args.some((a) => a.startsWith('--breakdown')) ? { breakdownMB: await memoryBreakdown(browser, page) } : {}),
       ...(blocks ? { blocks } : {}),
     };
   }
@@ -566,7 +572,7 @@ for (const score of scores) {
     // Where it stays (item L6i): the engine's memory and the audio engine's.
     exported.wasmHeapMB = Math.round((await page.evaluate(() => window.leveStats())).wasmHeapBytes / 1e6);
     exported.audioHeapMB = Math.round((await page.evaluate(() => window.leveAudioHeap())) / 1e6);
-    if (args.includes('--breakdown')) exported.breakdownMB = await memoryBreakdown(browser, page);
+    if (args.some((a) => a.startsWith('--breakdown'))) exported.breakdownMB = await memoryBreakdown(browser, page);
   }
   // Item L5v: `--release` (after `--play` or `--export`) then lets the audio engine go, as a minute without playing
   // does (paused first, if it plays), and measures again after the garbage collection; then presses Play: how long
@@ -585,7 +591,7 @@ for (const score of scores) {
     await collectGarbage(browser, session);
     await page.waitForTimeout(1000);
     released.afterGarbageCollectionMB = await pageProcessMB(browser);
-    if (args.includes('--breakdown')) released.breakdownMB = await memoryBreakdown(browser, page);
+    if (args.some((a) => a.startsWith('--breakdown'))) released.breakdownMB = await memoryBreakdown(browser, page);
     const pressed = Date.now();
     await page.locator('#play').click();
     await page.locator('body[data-play="running"]').waitFor({ timeout: 600000 });
