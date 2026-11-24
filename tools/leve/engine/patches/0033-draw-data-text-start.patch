@@ -1,0 +1,18 @@
+Light version: with exact numbers, a text drawn at a point also gets where QPainter::drawText starts it (item L6l4), for
+the SVG export. The desktop's QPainter::drawText starts the text at QFixed::fromReal(p.x()), the x times 64 cut toward
+zero from the whole double; the JSON writes the x with six decimals of thousandths, which loses the last bits: an
+arpeggio's symbol, drawn at x / mag, came a few units in the last place above a multiple of 1/64 there and exactly on
+it here, and was cut 1/64 apart.
+
+diff --git a/src/framework/draw/utils/drawdatajson.cpp b/src/framework/draw/utils/drawdatajson.cpp
+--- a/src/framework/draw/utils/drawdatajson.cpp
++++ b/src/framework/draw/utils/drawdatajson.cpp
+@@ -335,4 +335,8 @@ static JsonObject toObj(const DrawText& text)
+     JsonObject o;
+     if (text.mode == DrawText::Point) {
+         o["point"] = toArr(text.rect.topLeft());
++        //! Light version (L6l4): QPainter::drawText's start in 1/64 (QFixed::fromReal), from the whole double
++        if (DrawDataJson::exactNumbers) {
++            o["x64"] = static_cast<int>(text.rect.x() * 64.0);
++        }
+     } else {

@@ -11,6 +11,7 @@ import { cacheDir, startEngine } from './engine.mjs';
 import { HarfBuzz } from '../../leve/src/hb.ts';
 import { FreeType } from '../../leve/src/ft.ts';
 import { exportPages } from '../../leve/src/exportPages.ts';
+import { displayNameOf } from '../../leve/src/scoreVersion.ts';
 
 const root = resolve(fileURLToPath(import.meta.url), '../../..');
 const args = process.argv.slice(2);
@@ -62,7 +63,10 @@ for (const scorePath of scores) {
     faceFile: (family, bold, italic, type) => leve.fontFile({ family, bold, italic, type }),
     fontBytes: (file) => readFileSync(join(resDir, file)),
   };
-  const svgs = await exportPages('svg', source, hb, { name }, ft);
+  // The title: MasterScore::name(), "reunion.mscz" for a score saved before MuseScore 4 (item L6l4)
+  const file = basename(scorePath);
+  const scoreName = await displayNameOf(file, new Uint8Array(readFileSync(scorePath)), file);
+  const svgs = await exportPages('svg', source, hb, { name, scoreName }, ft);
   svgs.forEach((svg, i) => {
     const file = `${name}-${i + 1}.svg`;
     writeFileSync(join(outDir, file), svg.bytes);

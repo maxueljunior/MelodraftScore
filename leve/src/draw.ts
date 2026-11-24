@@ -75,6 +75,9 @@ export type TextRun = [start: number, length: number, file: string, notdef?: num
 export interface DrawText {
   text: string;
   point?: [number, number];
+  /** The SVG's commands only (patch 0033, item L6l4): where QPainter::drawText starts a text drawn at `point`, the x in
+   *  1/64 cut from the engine's whole number (QFixed::fromReal), which `point`'s decimals may have rounded. */
+  x64?: number;
   rect?: [number, number, number, number];
   /** Only when a character comes from another font, or is drawn as the .notdef glyph (item L2d). */
   runs?: TextRun[];

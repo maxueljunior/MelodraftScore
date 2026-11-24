@@ -12,6 +12,16 @@ export async function mscVersionOf(bytes: Uint8Array, name: string): Promise<num
   return found ? Number(found[1]) * 100 + Number(found[2]) : 0;
 }
 
+/** MasterScore::name() of the score opened as `name` (NotationProject::displayName, item L6l4), with `bytes` its file
+ *  now (`bytesName` that file's name): the name with its suffix while the score is taken as imported (another format,
+ *  a backup, or saved before MuseScore 4, until it is saved here: isNewlyCreated), or when it is not a .mscz. */
+export async function displayNameOf(name: string, bytes: Uint8Array, bytesName: string): Promise<string> {
+  const suffix = /\.([^./\\]+)$/.exec(name)?.[1].toLowerCase() ?? '';
+  const museScore = suffix === 'mscz' || suffix === 'mscx' || suffix === 'mscs';
+  if (!museScore || (await mscVersionOf(bytes, bytesName)) < 400) return name;
+  return suffix === 'mscz' ? name.slice(0, -suffix.length - 1) : name;
+}
+
 interface ZipEntry {
   name: string;
   /** How it is stored: 0 as it is, 8 deflated. */

@@ -324,6 +324,8 @@ export interface ExportHost {
   title(): string | null;
   /** Its work title (File > Project properties), empty when it has none. */
   workTitle(): string;
+  /** Its name in the SVG's titles and, without a work title, in the PDF's (MasterScore::name(), item L6l4). */
+  scoreName(): Promise<string>;
   /** "Select parts to export" (ExportDialogModel::init, item L7b): the score's parts and the ones not made yet, the
    *  score's own pages, and the notation shown (-1 the score itself, else its row's `notation`). */
   rows(): Promise<{ rows: ExportRow[]; mainPages: number; current: number }>;
@@ -969,9 +971,6 @@ export async function openExport(host: ExportHost, opener: HTMLElement | null): 
     const name = `${base}${unit === 'page' && single ? '-1' : ''}.${suffix}`;
     // completeExportPath, without the page and the suffix: a part of several adds its name
     const baseOf = (notation: number) => (isMain(notation) || one ? base : `${base}-${escapeFileName(entryOf(notation).name)}`);
-    // Notation::projectWorkTitle, and projectWorkTitleAndPartName for a part (the PDF's title)
-    const workTitle = host.workTitle() || title;
-    const titleOf = (notation: number) => (isMain(notation) ? workTitle : `${workTitle} - ${entryOf(notation).name}`);
     const [en, pt, mime] = format.files;
     // The save dialog first, while the click still counts: the browser opens it only right after one.
     let picked: Picked | { folder: FileSystemDirectoryHandle };
@@ -1051,6 +1050,11 @@ export async function openExport(host: ExportHost, opener: HTMLElement | null): 
                       ? [0, 0]
                       : [...choices.layout];
       const pageCounts = await host.begin(selected);
+      // Notation::projectWorkTitle, and projectWorkTitleAndPartName for a part (the PDF's title): the work title, else
+      // MasterScore::name(), which also titles the score's SVG
+      const scoreName = await host.scoreName();
+      const workTitle = host.workTitle() || scoreName;
+      const titleOf = (notation: number) => (isMain(notation) ? workTitle : `${workTitle} - ${entryOf(notation).name}`);
       if (unit === 'multi') {
         // PdfWriter::writeList: the parts one after the other in one file, titled as the first one's project
         await sink.write(await host.write('pdf', options, { name: base, notations: selected, title: workTitle }));
@@ -1058,7 +1062,7 @@ export async function openExport(host: ExportHost, opener: HTMLElement | null): 
         for (const [at, notation] of selected.entries()) {
           const target: ExportTarget = { name: baseOf(notation), notation, pages: pageCounts[at], title: titleOf(notation) };
           // SvgWriter titles each page with score->name(): a part's name
-          if (!isMain(notation)) target.scoreName = entryOf(notation).name;
+          target.scoreName = isMain(notation) ? scoreName : entryOf(notation).name;
           await sink.write(await host.write(write as WriteFormat | 'png', options, target));
         }
       }

@@ -225,7 +225,9 @@ export function svgElements(page: DrawPage, options: SvgOptions): string {
       // QPainter::drawText: no pen, no text; the x in 1/64 (QFixed::fromReal, cut). Item L2d: the pieces of a text
       // from other fonts, a path each (the desktop's SvgPaintEngine gets one text item per font), one after the other.
       if (state.pen.style === 0) continue;
-      let pen = Math.trunc(x0 * UNIT * 64) / 64;
+      // The engine's own cut when it gives it (item L6l4): the JSON's decimals can round an x a few units in the last
+      // place off a multiple of 1/64 onto it.
+      let pen = (item.x64 ?? Math.trunc(x0 * UNIT * 64)) / 64;
       for (const piece of textPieces(item, state.font)) {
         const glyphs = glyphPath({ ...state, font: piece.font }, piece.text, translated(m, pen, y0 * UNIT), cls, options);
         out.push(glyphs.path);

@@ -1105,6 +1105,13 @@ async function save(mode: 'save' | 'as' | 'copy'): Promise<boolean> {
   }
 }
 
+/** MasterScore::name() (NotationProject::displayName): "reunion.mscz" for a score saved before MuseScore 4, until it
+ *  is saved here (item L6l4). */
+async function scoreNameOf(score: OpenScore): Promise<string> {
+  const { displayNameOf } = await import('./scoreVersion');
+  return displayNameOf(score.name, new Uint8Array(score.bytes), score.bytesName);
+}
+
 async function exportScore(): Promise<void> {
   const focused = document.activeElement as HTMLElement | null;
   const opener = focused && focused !== document.body && !focused.closest('.pop') ? focused : desk;
@@ -1114,6 +1121,7 @@ async function exportScore(): Promise<void> {
     {
       title: () => score?.title ?? null,
       workTitle: () => score?.workTitle ?? '',
+      scoreName: async () => (score ? scoreNameOf(score) : ''),
       rows: async () => {
         const open = await currentInEngine();
         const { rows } = await engine.request('exportRows', {});
@@ -1243,7 +1251,7 @@ async function printScore(): Promise<void> {
     const { printPages } = await import('./print');
     // PrintProvider names the job projectWorkTitleAndPartName: the work title (else the score's name), and
     // " - <part>" when a part is shown, as the part's PDF (saving.ts).
-    const workTitle = score.workTitle || score.title;
+    const workTitle = score.workTitle || (await scoreNameOf(score));
     const part = score.parts.view >= 0 ? score.parts.excerpts[score.parts.view]?.name : undefined;
     await printPages(part === undefined ? workTitle : `${workTitle} - ${part}`, score.sizes, loadPage);
     setStatus(t('ready'));

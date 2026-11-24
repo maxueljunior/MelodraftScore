@@ -33,6 +33,7 @@
 
 #include "engraving/engravingmodule.h"
 #include "engraving/engravingproject.h"
+#include "engraving/compat/engravingcompat.h"
 #include "engraving/dom/accidental.h"
 #include "engraving/dom/arpeggio.h"
 #include "engraving/dom/articulation.h"
@@ -867,8 +868,8 @@ static void loadInstruments()
 //! Opens and lays out a score file. Returns 1 on success, 0 when the file could not be read, and -1 when
 //! the engine has no importer for the file's suffix.
 //! For .mscz, .mscx, .mscs and .mscz~ the steps are the desktop app's (NotationProject::doLoad): read the file,
-//! then EngravingProject::setupMasterScore, which connects ties, builds the spacing table and lays the score out.
-//! It does not apply the style migration the desktop offers for scores from before version 4.
+//! then EngravingProject::setupMasterScore, which connects ties and builds the spacing table, the compatibility
+//! fixes, and the layout. It does not apply the style migration the desktop offers for scores from before version 4.
 int leve_open(const char* path)
 {
     //! The playback of the score that goes away stops, and its tracks leave the audio engine.
@@ -914,10 +915,19 @@ int leve_open(const char* path)
     if (!project->loadMscz(reader, &inOutData, true)) {
         return 0;
     }
-    //! NotationProject::doLoad: the capos, before the layout (the desktop lays the score out after it, here
-    //! setupMasterScore does). Without them a capo neither sounds nor changes the frets (item L5e).
-    project->masterScore()->updateCapo(/* ignoreNotationUpdate */ true);
+    //! NotationProject::doLoad, in its order (item L6l4): setupMasterScore with the updates locked (so without a
+    //! layout), the fixes for files of older versions (EngravingCompat: a pedal's end and a dynamic's voice before
+    //! 4.4, a frame's padding before 4.6, texts and note parentheses before 4.7), the capos (without them a capo
+    //! neither sounds nor changes the frets, item L5e), the layout, and the fixes that need it.
+    MasterScore* masterScore = project->masterScore();
+    masterScore->lockUpdates(true);
     project->setupMasterScore(true);
+    compat::EngravingCompat::doPreLayoutCompatIfNeeded(masterScore);
+    masterScore->updateCapo(/* ignoreNotationUpdate */ true);
+    masterScore->lockUpdates(false);
+    masterScore->setLayoutAll();
+    masterScore->update();
+    compat::EngravingCompat::doPostLayoutCompatIfNeeded(masterScore);
     //! MasterNotation::setMasterScore: the swing of the staff and system texts (item L5e)
     project->masterScore()->updateSwing();
 
