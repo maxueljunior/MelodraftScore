@@ -63,7 +63,7 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L2h3. O stem darkening do FreeType [Opus]**: o Qt o liga nas fontes CFF; sem ele, a Leland a 33 px sai 5% mais clara que no app (L2h). Pede o contorno dos glifos (`ft.ts`), não o texto do canvas.
+- [ ] **L2h4. Cada glifo de um texto onde o Qt o põe [Opus]**: o Qt põe cada glifo do cache em pixel inteiro (nas fontes de música, em quartos de pixel); aqui só o primeiro de cada texto (L2h3). Nos textos de várias letras a diferença por pixel contra o app ainda é de 0,3 a 0,9 da tinta (nos de uma, 0,02). Pede a posição de cada glifo.
 - [ ] **L2u. Texto 1/1200 pol. mais largo que no protótipo [Opus]**: no L2d, a moldura de um texto só em Edwin saiu de 0 a 1 unidade mais larga que a do protótipo (o motor foi acertado pelo app do Windows, L2i). Ver se o Qt na web mede com outra dica de hinting e, se for, igualar ao protótipo.
 - [ ] **L5l. Emudecer o instrumento ocultado [Opus]**, com o painel de Instrumentos: `PlaybackController::onPartChanged` (`muteHiddenInstruments`), e a opção em Preferências > Áudio e MIDI.
 - [ ] **L3k. A saída de áudio [Opus]** em Preferências > Áudio e MIDI: escolher a saída do navegador (`setSinkId`), como o protótipo (item 2e4d de `docs/EVIDENCE.md`).
@@ -81,6 +81,7 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 - [ ] **L4t. Os outros formatos de imagem que o Qt do app lê [Opus]**: PBM, PGM, PPM, XBM e XPM (o Qt lê, o navegador não: hoje sem desenho; decodificadores pequenos, de 1 a 3 KB, baixados só com a imagem), o ICO (o Qt lê o primeiro ícone; o navegador escolhe outro) e o SVG sem `viewBox`, `width` nem `height` (o Qt mede o desenho). TIFF não: o app 4.7.6 no Windows não tem o plugin (L4r).
 - [ ] **L4w8. O resto da imagem SVG no SVG exportado [Opus]**: 38 linhas no L6l: o estado do `QSvgRenderer` no `<image>` das camadas, o ruído do Qt nos recortes (`1.42109e-14`) e o retângulo da camada de um caminho com marcadores ou de um `textArea` (L4w).
 - [ ] **L5u. Blocos de áudio num celular de verdade (com o usuário) [Opus]**: no PC, com som de verdade, nenhum bloco atrasado; com o trabalho do áudio 6 vezes mais lento (emulado, grosseiro), atrasos desde o primeiro bloco com som (L5i). O usuário liga um Android pelo USB (depuração USB ligada, Chrome aberto); o agente instala o `adb` (platform-tools), roda `adb forward tcp:9222 localabstract:chrome_devtools_remote`, `adb reverse tcp:4174 tcp:4174` e `node tools/leve/measure-app.mjs --play --blocks --control --seconds=40 --cdp=http://localhost:9222`.
+- [ ] **L2h5. O stem darkening dos textos de menos de 2 pontos [Opus]**: o FreeType do app engrossa o glifo CFF no tamanho do texto a 1200 dpi, e só abaixo de uns 2 pt isso muda o PNG (L2h3). Pede o contorno dos glifos (`ft.ts`).
 - [ ] **L8. Fechar a primeira entrega (com o usuário):** mostrar ao usuário o que abre, toca e exporta, com as medidas, e perguntar a ordem da próxima fatia (escrever notas, paletas, inspetor, as contas de 2026-11-20 e o resto).
 
 ## Decisões tomadas

@@ -5183,3 +5183,27 @@ Mean absolute difference per pixel against the real one (over the real ink), `tr
 Whole page against the desktop's `svg-effects-desktop.png` (120 dpi): screen 1.043 → 1.011 (the PNG: 1.011).
 
 **Cost [run].** Chrome (Playwright, `channel: chrome`), `triumph`, views 1600×1000, 820×1180, 390×844 at devicePixelRatio 1 and 2; Ctrl+wheel 8 steps in and out, scrolling, 800% and 200%. Longest frame gap while zooming: 12–30 ms before, 13–36 ms after (one frame over 33 ms, at 1600×1000); scrolling and 800%: 6–12 → 6–18 ms. Mean page drawing (second drawings included): zoom 2.5–2.9 → 4.8–5.7 ms, 800% 0.8–1.1 → 1.4–1.9 ms. All masks of a page at once (headless Chromium, 96 dpi): 26 ms page 1, 12 ms page 2; with masks made: 3.8 vs 2.6 ms. Main JavaScript Brotli 24,521 → 25,676 B; the page process with `triumph` open and idle 138 → 141 MB.
+
+### L2h3: FreeType's stem darkening, and where Qt puts a glyph (2026-11-24)
+
+**Cause [code + run].** Qt turns the CFF driver's stem darkening on (`qt_getFreetypeData`: `no-stem-darkening` false), but FreeType works the amount out at the face's own ppem (`cf2_computeDarkening`, `cf2_getPpemY`), and the desktop's painter sets the font at its point size at 1200 dpi (`Painter::applyFontSizeScaling`: pt × 1200 / deviceDpi, on a device of deviceDpi, so `fontDef.pixelSize` = pt × 1200 / 72; Leland always 333 px) and scales it down to the page with the painter's transform (`QFontEngineFT::loadGlyphFor`: `FT_Set_Transform`, and no hinting for a scaled glyph). With the default parameters (500,400,1000,400,1667,275,2333,275, to zero at 2.333 px) and a stem of 75 to 110 thousandths of the em, darkening is zero above about 2 pt. Real app, `FREETYPE_PROPERTIES=cff:darkening-parameters=500,0,1000,0,1667,0,2333,0` (none) against the default: `triumph` at 120 and 300 dpi and `svg-effects` at 120 dpi byte for byte the same PNG (`svg-effects` the same as `tests/fixtures/canvas/svg-effects-desktop.png`); with every y at 500 the PNG changes (the variable reaches Qt's FreeType); a copy of `triumph` with title and credits at 1–1.5 pt differs between default and none. What was left of L2h is where Qt's raster engine puts a cached glyph (`drawCachedGlyphs`): y rounded to a whole pixel (no vertical subpixel positions), x down to a whole pixel plus, for an engine with horizontal subpixel positions (hinting none or vertical: the music fonts), the quarter it is in (`subPixelPositionFor`); text fonts (default hinting, `HintFull` on Windows) get none. The gamma-blended edges move with it.
+
+**Fix [code].** `draw.ts` `qtGlyphOrigin`: in `glyphsAsQt` (PNG, video) and `glyphsFromMask` (screen), a text up to 64 px starts where Qt puts its first glyph: the y for every text on one row, the x only for a text of one glyph.
+
+**Ink [run].** Per font and size, pixels within 2 px of only that group, against the real PNG; ink ratio and mean absolute difference over the real ink, before → after:
+
+| | ink | difference |
+|---|---|---|
+| `svg-effects` 120 dpi, Leland 33.1 px | 0.949 → 1.008 | 0.167 → 0.023 |
+| Edwin 16.7 px ("Flute") | 0.962 → 0.995 | 0.640 → 0.489 |
+| Edwin 36.7 px | 0.991 → 0.998 | 0.264 → 0.254 |
+| `triumph` 120 dpi, MScore 37.8 px, pages 1–3 | 0.995–0.999 → 0.997–1.005 | 0.070–0.111 → 0.012–0.019 |
+| MScore 26.5 px | 0.937–0.986 → 0.996–0.997 | 0.199–0.279 → 0.022–0.025 |
+| MuseJazz Text 22.9 px | 1.004–1.006 → 0.997–0.998 | 0.37–0.39 → 0.018 |
+| FreeSerif 13.3 px (several glyphs) | 1.017–1.018 → same | 0.92 → 0.85 |
+| whole page 2 | 0.9997 → 0.9989 | 0.086 → 0.017 |
+| `triumph` 300 dpi, whole pages | 0.989–0.996 → same | 0.055–0.083 → 0.044–0.068 |
+
+Moving the first glyph across in a text of several glyphs made "Flute" 0.926; left to item L2h4 (each glyph's own place). Texts under ~2 pt: item L2h5.
+
+**Cost [run].** PNG page drawing unchanged (120 dpi 88/58/31 ms). Screen masks: fewer, y in whole pixels: `triumph` 96 dpi page 1 207 → 85, all made at once 25.5 → 15.1 ms; screen ink against the PNG unchanged (0.997–1.003). Main JavaScript Brotli 25,676 → 25,839 B. Page process after collection with `triumph` 140 MB. `triumph` MP4: sha256 `54c3d02b…0b486ce` (before `0a0f4b66…a23a10c5e6`), 109.8 s; not compared again with the real app's MP4.

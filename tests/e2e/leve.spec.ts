@@ -234,7 +234,9 @@ test.describe('light version', () => {
       const view = await page.locator('#score').evaluate((d) => d.clientWidth * d.clientHeight);
       expect(await piece.evaluate((c: HTMLCanvasElement) => c.width * c.height)).toBeLessThanOrEqual(view * 1.5 * 1.5 + 4000);
       // The same drawing as at 100%: the piece averaged down k times matches the page drawn whole, in the same place
-      // (the ink's middle within half a pixel: the small text is hinted at 100%; against 200% it is 0.02 pixel).
+      // (the ink's middle within half a pixel down and a pixel across: at 100% the small text is hinted, and starts
+      // where Qt's glyph cache puts it, down to a whole pixel across and the nearest one down, item L2h3; at 1600% Qt
+      // draws it as a path, where it falls).
       const big = await grey({ x: R.x * k, y: R.y * k, w: R.w * k, h: R.h * k });
       let diff = 0;
       const ink = [0, 0, 0, 0, 0, 0];
@@ -254,8 +256,8 @@ test.describe('light version', () => {
           ink[5] += small;
         }
       }
-      expect(diff / (R.w * R.h)).toBeLessThan(10);
-      expect(Math.abs(ink[3] / ink[5] - ink[0] / ink[2])).toBeLessThan(0.5);
+      expect(diff / (R.w * R.h)).toBeLessThan(14);
+      expect(Math.abs(ink[3] / ink[5] - ink[0] / ink[2])).toBeLessThan(1);
       expect(Math.abs(ink[4] / ink[5] - ink[1] / ink[2])).toBeLessThan(0.5);
     }
 

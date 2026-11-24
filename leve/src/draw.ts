@@ -531,8 +531,29 @@ function textBox(ctx: Context, item: DrawText, font: DrawFont): [number, number,
 const QT_MAX_CACHED_GLYPH = 64;
 /** The gamma Qt blends a glyph from its cache with on Windows (colorProfileForA8Text: "hard-coded for Windows text
  *  rendering"), for a font whose FreeType driver darkens its stems (CFF: QFontEngineFT::expectsGammaCorrectedBlending,
- *  with the darkening Qt turns on in qt_getFreetype). */
+ *  with the darkening Qt turns on in qt_getFreetype). The darkening itself adds nothing above about 2 points (item
+ *  L2h3): FreeType works it out at the font's own pixel size, which the desktop's painter makes the point size at 1200
+ *  dpi (Painter::applyFontSizeScaling), not at the size it lands on the page (the painter's scale, FT_Set_Transform). */
 const QT_TEXT_GAMMA = 2.31;
+
+/** Where Qt's raster engine puts a glyph from its cache (QRasterPaintEngine::drawCachedGlyphs, item L2h3), from where
+ *  it would start on the page, in pixels: down to the nearest whole pixel (no vertical subpixel positions), and across
+ *  down to a whole pixel plus, for a font with no or vertical hinting (QFontEngineFT::supportsHorizontalSubPixelPositions:
+ *  the music fonts), the quarter of a pixel it is in (QFontEngine::subPixelPositionFor). Qt places each glyph so: the
+ *  height holds for a whole text on one line; across only for a text of one glyph (`across`), as the rest of a text's
+ *  glyphs follow its first here (item L2h4). */
+function qtGlyphOrigin(x: number, y: number, font: DrawFont, across: boolean): [number, number] {
+  const fx = Math.round(x * 64) / 64; // QFixed, 26.6
+  let sx = fx;
+  if (across) {
+    sx = Math.floor(fx);
+    if ((font.hinting === 1 || font.hinting === 2) && fx !== 0) sx += Math.floor((fx - Math.floor(fx) + 1 / 64) * 4) / 4;
+  }
+  return [sx, Math.floor(Math.round(y * 64) / 64 + 0.5)];
+}
+
+/** Whether a text is drawn as one glyph from one font (a symbol, a single letter): then qtGlyphOrigin also holds across. */
+const oneGlyph = (item: DrawText): boolean => !item.runs && [...item.text.replace(HIDDEN_BY_QT, '')].length === 1;
 /** Above this many pixels Chromium's Skia draws a glyph as a path (kSkSideTooBigForAtlas); up to it, from a mask it
  *  darkens at the edges (its text contrast and gamma), which Qt does not. */
 const SKIA_MAX_MASK_GLYPH = 256;
@@ -587,8 +608,8 @@ function bigText(item: DrawText, font: DrawFont, a: number, b: number, c: number
  *  outline: the canvas draws the text `k` times bigger, where Skia fills the outlines too, and each pixel's coverage
  *  is the mean of its k×k. A glyph of a CFF font up to 64 pixels comes from Qt's glyph cache and is blended into an
  *  opaque pixel in linear light (qt_alphamapblit_argb32's grayBlendPixel, with the 2.31 gamma), so its edges are
- *  lighter (FreeType's stem darkening, which Qt turns on, makes them a little thicker: not done here); any other, a
- *  pixel not opaque, or a whole coverage the usual way (blend_pixel). False where the canvas's own text is
+ *  lighter; any other, a pixel not opaque, or a whole coverage the usual way (blend_pixel). A glyph from the cache
+ *  starts where Qt puts it (qtGlyphOrigin), which shifts the light edges. False where the canvas's own text is
  *  already that (a glyph above 256 pixels) or the colour is not one the engine writes: then the canvas draws it. */
 function glyphsAsQt(ctx: Context, item: DrawText, state: DrawState): boolean {
   const m = ctx.getTransform();
@@ -613,9 +634,21 @@ function glyphsAsQt(ctx: Context, item: DrawText, state: DrawState): boolean {
   while (k > 1 && w * h * k * k > MAX_GLYPH_PIXELS) k -= 1;
   const kw = w * k;
   const kh = h * k;
+  // From the glyph cache: moved to where Qt starts it (less than a pixel, inside the box's margin); a turned text of
+  // several glyphs is not on one row of pixels, so it stays.
+  let dx = 0;
+  let dy = 0;
+  if (em <= QT_MAX_CACHED_GLYPH && ((m.b === 0 && m.c === 0) || oneGlyph(item))) {
+    const [x, y] = item.point ?? item.rect ?? [0, 0];
+    const ox = (m.a * x + m.c * y) * UNIT + m.e;
+    const oy = (m.b * x + m.d * y) * UNIT + m.f;
+    const [sx, sy] = qtGlyphOrigin(ox, oy, state.font, oneGlyph(item));
+    dx = sx - ox;
+    dy = sy - oy;
+  }
 
   glyphCanvasFor(ctx, kw, kh);
-  const big = bigText(item, state.font, k * m.a, k * m.b, k * m.c, k * m.d, k * (m.e - left), k * (m.f - top), kw, kh);
+  const big = bigText(item, state.font, k * m.a, k * m.b, k * m.c, k * m.d, k * (m.e - left + dx), k * (m.f - top + dy), kw, kh);
   // Each pixel's coverage, from 0 to 1.
   const coverage = new Float32Array(w * h);
   for (let y = 0; y < kh; y += 1) {
@@ -660,7 +693,8 @@ function glyphsAsQt(ctx: Context, item: DrawText, state: DrawState): boolean {
   return true;
 }
 
-/** Where the screen puts a text's mask: in quarters of a pixel across and down (as Qt's glyph cache across). */
+/** Where the screen puts a text's mask: in quarters of a pixel across and down (a glyph from Qt's cache: in quarters
+ *  across, or whole pixels, and whole pixels down, qtGlyphOrigin). */
 const SUBPIXEL = 4;
 /** The most pixels the screen's text masks keep (8 MB; `triumph` at 100% takes 0.2 MB a page), the least used
  *  dropped first. */
@@ -750,8 +784,10 @@ function glyphsFromMask(ctx: Context, item: DrawText, state: DrawState, view: Vi
   if (!color) return false;
   if (color[3] === 0) return true;
   const [x, y] = item.point ?? item.rect ?? [0, 0];
-  const ox = m.a * x * UNIT + m.e;
-  const oy = m.d * y * UNIT + m.f;
+  let ox = m.a * x * UNIT + m.e;
+  let oy = m.d * y * UNIT + m.f;
+  // From the glyph cache: where Qt starts it, in quarters across and whole pixels down (as glyphsAsQt).
+  if (em <= QT_MAX_CACHED_GLYPH) [ox, oy] = qtGlyphOrigin(ox, oy, state.font, oneGlyph(item));
   let ix = Math.floor(ox);
   let iy = Math.floor(oy);
   let qx = Math.round((ox - ix) * SUBPIXEL);
