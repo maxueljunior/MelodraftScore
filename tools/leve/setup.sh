@@ -257,10 +257,11 @@ ls -la "$L/hb/leve_ft.mjs" "$L/hb/leve_ft.wasm"
 # 9. The video encoder on its own (item L6g): tools/leve/video/levevideo.cpp, MuseScore's VideoEncoder for FFmpeg 8,
 # linked with FFmpeg 8.1.3 and x264 (tools/leve/video/build-ffmpeg.sh, about ten minutes the first time), and the
 # video writer's two resources (the title's font and the "Made with MuseScore" clip). File > Export downloads them
-# only to write an MP4 video. Built again when the source or this line changes.
-bash "$ROOT/tools/leve/video/build-ffmpeg.sh" "$L/ffmpeg"
-FF="$L/ffmpeg/prefix"
-VIDEO_OPTS="-O3 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=64MB \
+# only to write an MP4 video. Built again when the source or this line changes. With WebAssembly SIMD since item L6j
+# (in its own folder, so that a build from before it is not taken).
+bash "$ROOT/tools/leve/video/build-ffmpeg.sh" "$L/ffmpeg-simd"
+FF="$L/ffmpeg-simd/prefix"
+VIDEO_OPTS="-O3 -msimd128 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=64MB \
 -sMAXIMUM_MEMORY=2GB -sSTACK_SIZE=1MB -sEXPORTED_FUNCTIONS=_lv_open,_lv_frame,_lv_clip,_lv_finish,_lv_add_audio,_lv_close,_malloc,_free \
 -sEXPORTED_RUNTIME_METHODS=FS,HEAPU8,ccall"
 VIDEO_KEY="$( (cat "$ROOT/tools/leve/video/levevideo.cpp"; echo "$VIDEO_OPTS") | sha256sum | cut -d' ' -f1)"

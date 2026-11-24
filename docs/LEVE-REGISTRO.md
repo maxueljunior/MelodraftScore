@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l, L6l2, L6l3, L6l4, L6i, L5v, L5w. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l, L6l2, L6l3, L6l4, L6i, L5v, L5w, L6j. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -1671,3 +1671,19 @@ De onde vinham os ~40 MB (com o Playwright, depois da coleta):
 - Os perfis de articulação e a parte de tocar ficam no worker: são do motor, e o próximo Tocar os usa.
 - `measure-app.mjs` continua com o Playwright (as medidas antigas seguem comparáveis entre si); a memória como a de um usuário se mede com `measure-release.mjs`. O L3q (14 MB do XHR síncrono, medidos com o Playwright, que liga o Network também no worker) passa a medir antes com ele.
 - O que fica do Chromium (~3 MB por ter tocado e a folga dos alocadores) não tem caminho na página: sem item novo.
+
+## L6j. Vídeo MP4 mais rápido (2026-11-24)
+
+**Pronto.** O FFmpeg e o x264 do vídeo agora são compilados com o SIMD do WebAssembly (`-msimd128`), e o x264 com os laços vetorizados pelo compilador (o `configure` dele desliga isso com `-fno-tree-vectorize`, uma proteção contra GCCs antigos; `build-ffmpeg.sh` tira a opção do `config.mak`). Exportar `triumph` em MP4 passou de **388 s para 278 s** (o app real: 111 s; era 3,5 vezes, agora 2,5), com o **MP4 igual byte a byte** ao de antes. `setup.sh` constrói as bibliotecas numa pasta nova (`.cache/leve/ffmpeg-simd`), para não pegar as de antes.
+
+**Onde vai o tempo** (`triumph`, 4056 quadros em 1080p). A página desenha cada página do vídeo uma vez, enquanto o worker codifica a anterior, e o AAC é feito ao mesmo tempo: o tempo é o do worker. Só o codificador (`lv_frame`), com 48 quadros de `triumph` no Node, levava 94 ms por quadro (4056 × 94 ms = 381 s dos 388): o RGBA para YUV do swscale 24% e o x264 o resto (SAD, SATD, o filtro de meio pixel, a busca de movimento). O desenho, o AAC, o clipe final e o MP4 somam uns 6 s. Com o SIMD, 67 ms por quadro; sem tirar o `-fno-tree-vectorize`, só 85 ms. O que sobra (as rotinas mais pesadas em SIMD à mão) é o item novo L6j2.
+
+**Comparado.** O MP4 de `triumph` exportado pela página antes e depois: **igual byte a byte** (o mesmo de antes e de depois do L6i), e os 48 quadros do teste no Node também. `npm test` 919 passaram; `test:leve` 69 de 69 (com o MP4 de `real-hide-off`). Não comparado de novo com o app real: o arquivo é o mesmo do L6g.
+
+**Medido** (`measure-app.mjs --export=mp4`, neste Windows; tabela em `docs/EVIDENCE.md`, seção 9, L6j). O codificador baixado ao exportar vai de 925 para 975 KB com Brotli (+49 KB; 3,49 para 4,01 MB sem); a primeira tela igual (3,36 MB). Memória: depois da coleta 316–318 MB, como antes; o pico durante a exportação 932 MB antes e 709 depois (uma medida de cada).
+
+**Decisões.**
+- Sem um x264 sem SIMD de reserva: exportar vídeo já precisa do `OffscreenCanvas` com 2D no worker, que chegou nos navegadores junto com o SIMD do WebAssembly ou depois (Safari 16.4, Firefox 105, Chrome 69 e 91). Um navegador que não tem SIMD também não teria o vídeo.
+- Continua num thread só (decisão do L6g: o app pode não ter isolamento de origem para o `SharedArrayBuffer`), e com as mesmas opções do x264: mudar qualquer uma muda o vídeo.
+- O `-ffast-math` que o `configure` do x264 põe ficou: com ele e a vetorização, o vídeo saiu igual byte a byte (as contas pesadas são inteiras).
+- Build no Docker (`parity-wasm:1`, volume `leve-cache`, `JOBS=2`): só o passo 9 do `setup.sh`, recortado dele, e a cópia para `.cache/leve/video` (o de antes ficou em `.cache/leve/video-before-l6j`). O motor de notação não foi recompilado.

@@ -63,7 +63,7 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L6j. Vídeo MP4 mais rápido [Opus]**: 5 vezes mais lento que o app real (um thread, x264 sem assembly; L6g). Medir onde vai o tempo e tentar o SIMD do WebAssembly, sem mudar o vídeo (`compare-video.mjs`).
+- [ ] **L6j2. Vídeo MP4: as rotinas mais pesadas em SIMD à mão [Opus]**: com o SIMD do compilador (L6j), `triumph` leva 278 s (o app real, 111 s); 97% é o codificador, 67 ms por quadro. Lá, `satd_8x4` 15%, `hpel_filter` 12% e `sad_16x16` 10% do x264, e o RGBA para YUV do swscale 24% (`hScale16To15_c` 11%). Escrevê-las com as funções de `wasm_simd128.h` (contas inteiras: o vídeo sai igual; provar byte a byte como no L6j).
 - [ ] **L2h. Texto e símbolos mais grossos que no app real [Opus]**: visto no vídeo (L6g), nas mesmas posições. Ver se é a suavização do canvas e igualar à do Qt.
 - [ ] **L2u. Texto 1/1200 pol. mais largo que no protótipo [Opus]**: no L2d, a moldura de um texto só em Edwin saiu de 0 a 1 unidade mais larga que a do protótipo (o motor foi acertado pelo app do Windows, L2i). Ver se o Qt na web mede com outra dica de hinting e, se for, igualar ao protótipo.
 - [ ] **L5l. Emudecer o instrumento ocultado [Opus]**, com o painel de Instrumentos: `PlaybackController::onPartChanged` (`muteHiddenInstruments`), e a opção em Preferências > Áudio e MIDI.

@@ -6,6 +6,9 @@
 # the video writer uses: the libx264 encoder and the mp4 muxer; the mov demuxer, the h264 decoder and parser (the
 # "Made with MuseScore" clip); the aac demuxer, parser and decoder and the aac_adtstoasc filter (the AAC the audio
 # engine writes, put into the MP4 as it comes); the file protocol, swscale and swresample. No threads, no assembly.
+# Item L6j: both with WebAssembly SIMD (-msimd128), and x264's C loops vectorized by the compiler (its configure
+# turns that off with -fno-tree-vectorize, a guard against old GCCs): encoding is 1.4 times as fast, and the video
+# comes out the same, byte for byte.
 # Usage: bash tools/leve/video/build-ffmpeg.sh <dir>   (with Emscripten in the PATH; about ten minutes)
 set -eu
 ROOT="$1"
@@ -13,6 +16,7 @@ JOBS="${JOBS:-4}"
 FFMPEG_TAG=n8.1.3
 X264_REF=b35605ace3ddf7c1a5d67a2eb553f034aef41d55 # the "stable" branch: core 165
 PREFIX="$ROOT/prefix"
+SIMD=-msimd128
 mkdir -p "$ROOT/src" "$PREFIX"
 if [ -f "$PREFIX/lib/libavformat.a" ] && [ -f "$PREFIX/lib/libx264.a" ]; then
     exit 0
@@ -26,7 +30,8 @@ if [ ! -f "$PREFIX/lib/libx264.a" ]; then
     cd "$ROOT/src/x264"
     git clean -qfdx
     emconfigure ./configure --prefix="$PREFIX" --host=i686-gnu --enable-static --disable-cli --disable-asm \
-        --disable-thread --disable-opencl --disable-interlaced --bit-depth=8 --chroma-format=420 --extra-cflags=-O3
+        --disable-thread --disable-opencl --disable-interlaced --bit-depth=8 --chroma-format=420 --extra-cflags="-O3 $SIMD"
+    sed -i 's/ -fno-tree-vectorize//' config.mak
     emmake make -j "$JOBS"
     emmake make install-lib-static
 fi
@@ -53,6 +58,6 @@ emconfigure ./configure --prefix="$PREFIX" --target-os=none --arch=x86_32 --enab
     --enable-bsf=aac_adtstoasc \
     --enable-protocol=file \
     --enable-swscale --enable-swresample \
-    --extra-cflags="-O3 -I$PREFIX/include" --extra-ldflags="-L$PREFIX/lib"
+    --extra-cflags="-O3 $SIMD -I$PREFIX/include" --extra-ldflags="-L$PREFIX/lib"
 emmake make -j "$JOBS"
 emmake make install
