@@ -5083,3 +5083,24 @@ Idle measures differ by ±6 MB between runs (malloc gives free spans back on its
 **SIMD [run].** FFmpeg and x264 compiled with `-msimd128`. x264's configure adds `-fno-tree-vectorize` (and `-ffast-math`); with it left in, 85 ms a frame; with it taken out of `config.mak`, so the compiler vectorizes x264's C loops, **67 ms a frame** (1.40 times as fast). Profile after: `x264_pixel_satd_8x4` 15.4%, `hpel_filter` 12.0, `hScale16To15_c` 11.2, `x264_pixel_sad_16x16` 10.5, `yuv2planeX_8_c` 5.2, `yuv2plane1_8_c` 3.5, `get_ref` 2.0, swscale in all 23.9%.
 
 **The same video [run].** The 48 frames encoded by the old and the new module: the same 475,131 bytes. `triumph` exported by the page before and after: **byte for byte the same MP4** (sha256 `1a78bf43…a46059`, 40.11 MB, the same as before and after L6i). `measure-app.mjs`: **388 s before, 278 s after** (2.5 times the real app's 111 s, from 3.5). The encoder module 3,486,219 to 4,008,858 bytes, with Brotli 925,359 to 974,710 (+49 KB, downloaded only to export a video); the first screen the same (3.36 MB). Peak of the page process while exporting 932 MB before, 709 after (one run each); 316–318 MB after the collection.
+
+### L6j2: the MP4 video's heaviest routines in WebAssembly SIMD by hand (2026-11-24)
+
+**What [code].** Two patches in `tools/leve/video/patches/`, applied by `build-ffmpeg.sh` (x264's after its configure, so that `version.sh` does not mark the version "M", which x264 writes into the video's SEI: with it the MP4 came out 1 byte longer). x264: the SAD of every size (and `sad_x3`/`sad_x4` reading fenc once), `satd_8x4` and the 8x8 to 16x16 SATDs made of it, and `hpel_filter`. swscale: `hScale16To15_c` with a filter of one tap (the RGB source's width does not change), `yuv2planeX_8_c` and `yuv2plane1_8_c`. Each one in the body of the C function, under `#if defined(__wasm_simd128__)`.
+
+**The same results [run].** `tools/leve/video/check-simd.sh` takes the SIMD code from the patched sources and checks it against the C on random inputs and the extremes: 5,400,000 SADs and SATDs, 300 planes of the half-pixel filter, 3000 rows of each scaler, all equal. 48 frames of `triumph` encoded in Node by the L6j module and by this one: the same 458,586 bytes (sha256 `9cd804b2…0df2e9fb`). `triumph` exported by the page: **byte for byte the same MP4** (sha256 `1a78bf43…a46059`, 40.11 MB, as since L6g).
+
+| `triumph`, 1080p, this Windows machine | L6j | L6j2 |
+|---|---|---|
+| `measure-app.mjs --export=mp4`, click to file | 278 s | **157 s** (real app 111 s) |
+| encoder alone, 48 frames in Node, per frame (3 runs) | 63.4–68.5 ms | 36.3–38.1 ms |
+| `satd` (ms per frame, profile) | 10.3 | 2.9 |
+| `hpel_filter` | 8.0 | 1.7 |
+| `hScale16To15_c` | 7.5 | 2.1 |
+| SAD (`sad_16x16`; then `sad_x4`/`sad_x3`) | 7.0 | 2.0 |
+| `yuv2planeX_8_c` | 3.5 | 0.8 |
+| `yuv2plane1_8_c` | 2.4 | 0.3 |
+| encoder module (Brotli) | 974,710 B | 975,909 B |
+| page process: peak while exporting / after the collection | 709 / 316–318 MB | 708 / 315 MB |
+
+Profile after (self time, `--profiling-funcs`, `node --cpu-prof`): `hScale16To15_c` 5.8%, `x264_pixel_satd_16x16` 4.7, `hpel_filter` 4.7, `sub4x4_dct` 3.9, `x264_pixel_sad_x4_16x16` 3.9, `rgb32ToY_c` 3.5, `rgb32ToUV_half_c` 3.4, `x264_pixel_satd_8x8` 3.1, `get_ref` 3.0, `quant_4x4x4` 2.8, `mc_weight_w16` 2.8, `pixel_var_16x16` 2.6 (the Node harness's own file read about 5%). What is left is item L6j3.

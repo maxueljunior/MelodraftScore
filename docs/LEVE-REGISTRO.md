@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l, L6l2, L6l3, L6l4, L6i, L5v, L5w, L6j. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l, L6l2, L6l3, L6l4, L6i, L5v, L5w, L6j, L6j2. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -1687,3 +1687,18 @@ De onde vinham os ~40 MB (com o Playwright, depois da coleta):
 - Continua num thread só (decisão do L6g: o app pode não ter isolamento de origem para o `SharedArrayBuffer`), e com as mesmas opções do x264: mudar qualquer uma muda o vídeo.
 - O `-ffast-math` que o `configure` do x264 põe ficou: com ele e a vetorização, o vídeo saiu igual byte a byte (as contas pesadas são inteiras).
 - Build no Docker (`parity-wasm:1`, volume `leve-cache`, `JOBS=2`): só o passo 9 do `setup.sh`, recortado dele, e a cópia para `.cache/leve/video` (o de antes ficou em `.cache/leve/video-before-l6j`). O motor de notação não foi recompilado.
+
+## L6j2. Vídeo MP4: as rotinas mais pesadas em SIMD à mão (2026-11-24)
+
+**Pronto.** As rotinas que mais pesavam no codificador agora são escritas à mão com o SIMD do WebAssembly (`wasm_simd128.h`), em dois patches guardados em `tools/leve/video/patches/` e aplicados por `build-ffmpeg.sh`: no x264, o SAD (também o de três e quatro referências de uma vez), o SATD e o filtro de meio pixel (`hpel_filter`); no swscale, a escala horizontal de um passo (a largura não muda) e as duas verticais para 8 bits. Contas inteiras, que dão o mesmo resultado do C. Exportar `triumph` em MP4 passou de **278 s para 157 s** (o app real: 111 s; era 2,5 vezes, agora 1,4), com o **MP4 igual byte a byte**.
+
+**Medido.** Só o codificador, 48 quadros de `triumph` no Node: de 64 a 68 ms por quadro para 36 a 38 (1,75 vez mais rápido). Perfil (o mesmo código, com `--profiling-funcs`), antes e depois, em ms por quadro: `satd` 10,3 para 2,9; `hpel_filter` 8,0 para 1,7; a escala horizontal (`hScale16To15_c`) 7,5 para 2,1; o SAD 7,0 para 2,0; `yuv2planeX_8_c` 3,5 para 0,8; `yuv2plane1_8_c` 2,4 para 0,3. O codificador baixado ao exportar: 974.710 para 975.909 bytes com Brotli (+1,2 KB; 4,01 para 4,04 MB sem); a primeira tela igual (3,36 MB). Memória: depois da coleta 315 MB, pico durante a exportação 708 MB (como no L6j). Tabela em `docs/EVIDENCE.md`, seção 9, L6j2.
+
+**Comparado.** Cada rotina contra o C que ela troca, em entradas aleatórias e nos extremos (0 e 255, -32768 e 32767): 5,4 milhões de SAD e SATD, 300 planos do filtro, 3000 linhas de cada escala, todas iguais (`tools/leve/video/check-simd.sh`, sobre as fontes já com os patches). Os 48 quadros no Node e o MP4 de `triumph` exportado pela página: **iguais byte a byte** aos de antes (sha256 `1a78bf43…a46059`, o mesmo desde o L6g). `npm test` 919 passaram; `test:leve` 69 de 69 (com o MP4 de `real-hide-off`). Não comparado de novo com o app real: o arquivo é o mesmo do L6g.
+
+**Decisões.**
+- O SIMD entra no corpo das próprias funções do C (`#if defined(__wasm_simd128__)`), não nas tabelas de funções (`x264_pixel_init`, `ff_sws_init_scale`): o x264 chama `x264_pixel_satd_8x4` e o SAD direto, de outras funções em C, que assim também ficam mais rápidas. Fora do WebAssembly o código é o de antes.
+- O patch do x264 é aplicado depois do `configure`: o `version.sh` dele põe um "M" na versão quando o código mudou, e o x264 escreve a versão dentro do vídeo; com o "M", o MP4 saía 1 byte maior. A versão escrita continua a do x264 de antes, e o vídeo é o mesmo que ele faria.
+- As bibliotecas são compiladas de novo quando `build-ffmpeg.sh` ou um patch muda (`prefix/.key`), e o módulo do vídeo também (`setup.sh` soma essa chave à dele). Build no Docker com `JOBS=1`, só o passo 9: 3 minutos.
+- A escala horizontal de um passo confere, de 8 em 8, se as posições são seguidas (a largura não muda) e então lê de uma vez; se não, lê uma a uma. O resultado é o do C nos dois casos.
+- Parou aqui pela regra 8: o que sobra no perfil (a conversão de RGBA para Y e UV, o SATD, a DCT e outras) virou o item L6j3, com os números.

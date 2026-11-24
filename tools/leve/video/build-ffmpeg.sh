@@ -9,6 +9,10 @@
 # Item L6j: both with WebAssembly SIMD (-msimd128), and x264's C loops vectorized by the compiler (its configure
 # turns that off with -fno-tree-vectorize, a guard against old GCCs): encoding is 1.4 times as fast, and the video
 # comes out the same, byte for byte.
+# Item L6j2: the routines that took most of the time written by hand with WebAssembly SIMD (wasm_simd128.h), in the
+# patches of tools/leve/video/patches/ (x264's SAD, SATD and half-pixel filter; swscale's scalers of the RGBA to
+# YUV conversion): integer math giving the same results as the C, so the video is still the same, byte for byte.
+# The libraries are built again when this script or a patch changes (<dir>/prefix/.key).
 # Usage: bash tools/leve/video/build-ffmpeg.sh <dir>   (with Emscripten in the PATH; about ten minutes)
 set -eu
 ROOT="$1"
@@ -17,13 +21,16 @@ FFMPEG_TAG=n8.1.3
 X264_REF=b35605ace3ddf7c1a5d67a2eb553f034aef41d55 # the "stable" branch: core 165
 PREFIX="$ROOT/prefix"
 SIMD=-msimd128
+PATCHES="$(cd "$(dirname "$0")" && pwd)/patches"
+KEY="$(cat "$0" "$PATCHES"/*.patch | tr -d '\r' | sha256sum | cut -d' ' -f1)"
 mkdir -p "$ROOT/src" "$PREFIX"
-if [ -f "$PREFIX/lib/libavformat.a" ] && [ -f "$PREFIX/lib/libx264.a" ]; then
+if [ -f "$PREFIX/lib/libavformat.a" ] && [ -f "$PREFIX/lib/libx264.a" ] && [ "$(cat "$PREFIX/.key" 2>/dev/null)" = "$KEY" ]; then
     exit 0
 fi
+rm -f "$PREFIX/.key" "$PREFIX"/lib/*.a
 
 [ -d "$ROOT/src/x264/.git" ] || git clone -q https://code.videolan.org/videolan/x264.git "$ROOT/src/x264"
-git -C "$ROOT/src/x264" checkout -q "$X264_REF"
+git -C "$ROOT/src/x264" checkout -q -f "$X264_REF"
 [ -d "$ROOT/src/ffmpeg/.git" ] || git clone -q --depth 1 --branch "$FFMPEG_TAG" https://github.com/FFmpeg/FFmpeg.git "$ROOT/src/ffmpeg"
 
 if [ ! -f "$PREFIX/lib/libx264.a" ]; then
@@ -32,6 +39,9 @@ if [ ! -f "$PREFIX/lib/libx264.a" ]; then
     emconfigure ./configure --prefix="$PREFIX" --host=i686-gnu --enable-static --disable-cli --disable-asm \
         --disable-thread --disable-opencl --disable-interlaced --bit-depth=8 --chroma-format=420 --extra-cflags="-O3 $SIMD"
     sed -i 's/ -fno-tree-vectorize//' config.mak
+    # After configure: its version.sh marks a changed source with an "M" in the version, which x264 writes into the
+    # video (the SEI), and the video would no longer be the same.
+    tr -d '\r' < "$PATCHES/x264-wasm-simd.patch" | git apply -
     emmake make -j "$JOBS"
     emmake make install-lib-static
 fi
@@ -39,7 +49,9 @@ fi
 # FFmpeg's configure finds x264 with pkg-config.
 command -v pkg-config > /dev/null || { apt-get update -qq && apt-get install -y -qq --no-install-recommends pkg-config > /dev/null; }
 cd "$ROOT/src/ffmpeg"
+git checkout -q -f
 git clean -qfdx
+tr -d '\r' < "$PATCHES/ffmpeg-wasm-simd.patch" | git apply -
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" EM_PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig"
 emconfigure ./configure --prefix="$PREFIX" --target-os=none --arch=x86_32 --enable-cross-compile \
     --cc=emcc --cxx=em++ --ar=emar --ranlib=emranlib --nm=emnm --objcc=emcc --dep-cc=emcc \
@@ -61,3 +73,4 @@ emconfigure ./configure --prefix="$PREFIX" --target-os=none --arch=x86_32 --enab
     --extra-cflags="-O3 $SIMD -I$PREFIX/include" --extra-ldflags="-L$PREFIX/lib"
 emmake make -j "$JOBS"
 emmake make install
+echo "$KEY" > "$PREFIX/.key"
