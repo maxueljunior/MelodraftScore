@@ -366,6 +366,18 @@ let createEngine: CreateEngine | null = null;
 let engineCode: Promise<WebAssembly.Module> | null = null;
 let startedWith: { log: boolean; scoreStyle?: string; partStyle?: string } = { log: false };
 
+/** The instruments' names in the app's language (item L5l11), as the page gave them with the Instruments dialog: kept,
+ *  so that an engine started again (item L4k) names the instruments of the actions it does again as the first did. */
+let instrumentTexts: string | null = null;
+const INSTRUMENT_TEXTS = '/work/instruments.txt';
+/** Gives the engine the instruments' names (leve_instruments_translate), through a file: too long for the stack. */
+function translateInstruments(e: Engine): void {
+  if (instrumentTexts === null) return;
+  e.FS.writeFile(INSTRUMENT_TEXTS, new TextEncoder().encode(instrumentTexts));
+  e.ccall('leve_instruments_translate', 'number', ['string'], [INSTRUMENT_TEXTS]);
+  e.FS.unlink(INSTRUMENT_TEXTS);
+}
+
 async function init(pageBase: string, log = false, scoreStyle?: string, partStyle?: string): Promise<EngineResult['init']> {
   if (engine) return { ready: true, audio: manifest.audio ?? null, video: manifest.video ?? null };
   base = pageBase;
@@ -442,6 +454,7 @@ async function startEngine(files: Map<string, Uint8Array>): Promise<Engine> {
 
   if (e.ccall('leve_init', 'number') !== 1) throw new Error('the engine did not start');
   e.FS.mkdirTree('/work');
+  translateInstruments(e);
   // The default styles, read once as the desktop reads them when it starts (DefaultStyle::init): every score opened
   // or imported after it starts from the style for full score (EngravingProject::create), and every part made from
   // the style for parts. Their fonts are downloaded when a score or a part first lays them out.
@@ -1465,6 +1478,10 @@ async function handle(data: EngineRequest): Promise<void> {
       }
       case 'instruments':
         if (!engine || !opened) throw new Error('no score is open');
+        if (data.texts !== undefined && data.texts !== instrumentTexts) {
+          instrumentTexts = data.texts;
+          translateInstruments(engine);
+        }
         reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_instruments', 'number')) ?? '{}') as InstrumentsCatalog });
         break;
       case 'videoBegin':

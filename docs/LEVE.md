@@ -63,7 +63,7 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L5l11. Os nomes dos instrumentos traduzidos [Opus]**: o diálogo (L5l6) mostra os nomes em inglês, e a partitura os recebe assim (o app em português salva "Flauta"). Traduzir no motor (`mtrc`, `instruments_xx.ts` baixado com o diálogo).
+- [ ] **L5l12. Importar com os nomes no idioma do app [Opus]**: o motor só recebe a tradução dos instrumentos ao abrir o diálogo (L5l11); antes, os importadores (MIDI, MusicXML…) usam os modelos em inglês. Dar a tradução antes de importar e comparar com o app em português.
 - [ ] **L5l8. O tipo de pauta comparado com o app [Opus]**: salvar no app real um violão em tablatura e uma bateria em percussão e comparar (o L5l4 só seguiu o código).
 - [ ] **L5l7. Arrastar no painel Layout [Opus]**: arrastar linhas (`moveRows`) e selecionar várias no toque (L5l3).
 - [ ] **L5l9. "Mais opções" do Layout [Opus]**: Expandir e Recolher tudo e a ordem dos instrumentos (`LayoutPanelContextMenuModel`, `instruments.xml` do L5l6).

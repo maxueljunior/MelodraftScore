@@ -23,7 +23,9 @@
 // 8. The Layout panel's eye of an instrument (item L5l) and 9. its staves (item L5l2: a staff's eye, "Add staff"):
 //    the files the desktop app saved after each, and the mute that follows. 10. Its Move up, Remove and the eye in a
 //    part of an instrument the part has not (item L5l3), with the same files. 11. Its settings (L5l4), 12. its system
-//    markings (L5l5) and 13. the Instruments dialog (L5l6: OK and Replace instrument), with the same files.
+//    markings (L5l5) and 13. the Instruments dialog (L5l6: OK and Replace instrument), with the same files. 14. The
+//    mixer's tracks without playing (L5l10). 15. The instruments' names in the app's language (L5l11): the dialog and
+//    the files of the desktop in Brazilian Portuguese.
 //   node tools/leve/check-playback.mjs
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -1014,7 +1016,7 @@ const dlgWant = {
 };
 const dialogChecks = [
   ["mixer.mscz's dialog: its order, the custom order, the score orders and the instruments", rounded([dialogData.current, dialogData.custom.id, dialogData.orders.length, dialogData.parts]), rounded([
-    { id: '', name: '', customized: true, groups: [], map: {} }, 'custom', 11,
+    { id: '', name: '', title: '', customized: true, groups: [], map: {} }, 'custom', 11,
     [{ part: 0, instrument: 'flute', name: 'Flute', soloist: false, sort: ['flutes', 'woodwinds', 10] }, { part: 1, instrument: 'violoncello', name: 'Violoncello', soloist: false, sort: ['orchestral-strings', 'strings', 6] }],
   ])],
   ['the templates, the groups and the genres', rounded([dialogData.templates.length, dialogData.count, dialogData.groups.length, dialogData.genres[0].id]), rounded([616, 644, 12, 'common'])],
@@ -1052,6 +1054,57 @@ const wrongTracks = trackChecks.filter(([, got, want]) => got !== want);
 for (const [name, got, want] of wrongTracks) fail(`mixer tracks: ${name}: ${got}, should be ${want}`);
 if (!wrongTracks.length) {
   console.log("mixer tracks: each track from the opening as the desktop's audio engine leaves it; an instrument removed and back with Undo comes back with the default parameters, as the desktop saves it; nothing marked not saved");
+}
+
+// 15. Item L5l11: the instruments' names in the app's language. The desktop in Brazilian Portuguese (MuseScore4.ini's
+// language=pt_BR), the runs of part 13 again (tests/fixtures/layout/real-pt-*): its dialog showed the families, the
+// orders and the instruments translated (its screenshots), and the score got the new instruments' names in Portuguese
+// ("Flauta 2", "Trompa em F", the order's families "Flautas"; Replace: "Clarinete em B♭"). The engine gets the page's
+// file of the language (leve/src/locales/instruments.pt.data.ts) as the page gives it, after the English runs above.
+const ptSource = readFileSync(join(root, 'leve/src/locales/instruments.pt.data.ts'), 'utf8');
+leve.engine.FS.writeFile('/work/instruments.txt', strToU8(JSON.parse(ptSource.slice(ptSource.indexOf('export default ') + 15, ptSource.lastIndexOf(';')))));
+const ptCount = leve.call('leve_instruments_translate', 'number', ['string'], ['/work/instruments.txt']);
+leve.open(join(root, mixerFile));
+const ptData = instrumentsOf();
+const ptTemplate = (id) => ptData.templates.find((templ) => templ.id === id);
+const ptRuns = [];
+const ptRun = (name, step, real) => {
+  leve.open(join(root, mixerFile));
+  const answer = step();
+  ptRuns.push([name, rounded([answer, layoutOf().parts.map((p) => p.name)]), sameFiles(savedEntries('mixer.mscz'), layoutFile(real))]);
+};
+ptRun('the Oboe and the Violin added', () => partsSet([[-1, 'violin'], [0, 'flute'], [1, 'violoncello'], [-1, 'oboe']], '', true), 'real-pt-dlg-add.mscz');
+ptRun('a second Flute', () => partsSet([[0, 'flute'], [1, 'violoncello'], [-1, 'flute']], '', true), 'real-pt-dlg-flute2.mscz');
+ptRun('Orchestra, the Horn in F and the Violoncello soloist', () => partsSet([[0, 'flute'], [-1, 'horn'], [1, 'violoncello', true]], 'orchestra', false), 'real-pt-dlg-orch.mscz');
+ptRun('the Flute replaced by the Clarinet in B♭', () => { const answer = leve.call('leve_instrument_replace', 'number', ['number', 'string'], [0, 'bb-clarinet']); partChanged(0); return answer; }, 'real-pt-replace.mscz');
+const ptWant = {
+  'the Oboe and the Violin added': [1, ['Violino', 'Flute', 'Violoncello', 'Oboé']],
+  'a second Flute': [1, ['Flute', 'Violoncello', 'Flauta 2']],
+  'Orchestra, the Horn in F and the Violoncello soloist': [1, ['Flute', 'Trompa em F', 'Violoncello']],
+  'the Flute replaced by the Clarinet in B♭': [1, ['Clarinete', 'Violoncello']],
+};
+const ptChecks = [
+  ['the translations read', ptCount > 1500, true],
+  // (Common has no marching percussion nor electronic instrument: the dialog showed the 10 others, in this order)
+  ['the genre Common and the families', rounded([ptData.genres[0].name, ptData.groups.map((g) => g.name)]), rounded(['Comum', [
+    'Madeiras', 'Palheta Livre', 'Metais', 'Percussão — Alturas Definidas', 'Percussão — Alturas Indefinidas', 'Percussão — Fanfarra', 'Percussão — Corpo',
+    'Vozes', 'Teclados', 'Eletrônico', 'Cordas Dedilhadas', 'Cordas Friccionadas',
+  ]])],
+  ['the orders', rounded(ptData.orders.map((o) => o.title)), rounded(['Orquestra', 'Coro', 'Banda Marcial', 'Big Band', 'Jazz Combo', 'Banda de Rock', 'Banda de Concerto',
+    'Banda de Metais', 'Conjuntos Madeira/Sopro', 'Conjuntos de Metais', 'Conjuntos de Corda'])],
+  ['names in the lists', rounded(['piccolo', 'flute', 'oboe', 'bb-clarinet', 'bb-bass-clarinet', 'soprano-saxophone', 'horn', 'tuba', 'violin', 'violins', 'contrabasses'].map((id) => ptTemplate(id)?.title)),
+    rounded(['Piccolo em C', 'Flauta', 'Oboé', 'Clarinete em B♭', 'Clarinete Baixo em B♭', 'Saxofone Soprano', 'Trompa em F', 'Tuba (não especificado)', 'Violino', 'Violinos (seção)', 'Contrabaixo (seção)'])],
+  ['descriptions (the violin\'s not translated, as there)', rounded([ptTemplate('horn').description, ptTemplate('violin').description, ptTemplate('bb-clarinet').description.slice(0, 54)]),
+    rounded(['Trompa em F. A trompa orquestral moderna mais comum.', 'Solo violin.', 'Clarinete soprano em B♭. Um dos clarinetes orquestrais'])],
+  ...ptRuns.flatMap(([name, got, saved]) => [
+    [`${name}: the answer and the instruments`, got, rounded(ptWant[name])],
+    [`${name}: saved`, saved, 'same'],
+  ]),
+];
+const wrongPt = ptChecks.filter(([, got, want]) => got !== want);
+for (const [name, got, want] of wrongPt) fail(`instruments in Portuguese: ${name}: ${got}, should be ${want}`);
+if (!wrongPt.length) {
+  console.log("instruments in Portuguese: the dialog's families, orders, instruments and descriptions as the desktop's, and the 4 runs save the desktop's files");
 }
 
 process.exit(failed ? 1 : 0);

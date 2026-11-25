@@ -5,7 +5,9 @@
 // order, ScoreOrder::instrumentSortingIndex, with the order's "(Customized)" copy when they leave it). Add > New
 // instrument opens it to add or remove instruments ("Add or remove instruments"); an instrument's "Replace instrument"
 // opens it to choose one ("Select instrument"). Its data come from the engine (leve_instruments); OK gives back what the
-// desktop's dialog gives (SelectInstrumentsScenario). Downloaded the first time it opens, with its stylesheet.
+// desktop's dialog gives (SelectInstrumentsScenario). Downloaded the first time it opens, with its stylesheet. The names
+// are in the app's language (item L5l11): the engine translates the catalog, and gives the name the UI gives each
+// template (formatInstrumentTitle, "title").
 import './instrumentsDialog.css';
 import { button, makeDialog } from './dialog';
 import { t } from './i18n';
@@ -37,14 +39,6 @@ interface ScoreItem {
   soloist: boolean;
   description: string;
   sort: InstrumentSort | null;
-}
-
-/** notationtypes.h's formatInstrumentTitle: "D Tin Whistle", "Horn in F", "Tenor Lute (7-course)", "Flute". */
-function title(track: string, trait: string, type: number): string {
-  if (type === 1) return `${trait} ${track}`;
-  if (type === 2) return `${track} in ${trait}`;
-  if (type === 3) return `${track} (${trait})`;
-  return track;
 }
 
 /** ScoreOrder::instrumentSortingIndex: the group of the order the instrument is sorted with (the soloists' for a
@@ -141,7 +135,7 @@ export function showInstrumentsDialog(
         byName.set(templ.track, list);
       }
       const next: Combined[] = [...byName].map(([track, list]) => ({
-        name: list.length === 1 ? title(track, list[0].trait, list[0].traitType) : track,
+        name: list.length === 1 ? list[0].title : track,
         templates: list,
         current: 0,
       }));
@@ -260,7 +254,7 @@ export function showInstrumentsDialog(
         insert(next, {
           id: templ.id,
           part: -1,
-          name: title(templ.track, templ.trait, templ.traitType),
+          name: templ.title,
           soloist: false,
           description: templ.description,
           sort: [templ.family, templ.group, templ.seq],
@@ -311,7 +305,7 @@ export function showInstrumentsDialog(
       render();
     };
     const orderName = (o: ScoreOrderData) => {
-      const name = o.id === 'custom' ? t('instCustom') : o.name;
+      const name = o.id === 'custom' ? t('instCustom') : o.title;
       return o.customized ? t('instCustomized', name) : name;
     };
 

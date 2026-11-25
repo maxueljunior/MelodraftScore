@@ -876,15 +876,90 @@ static int importScore(const io::path_t& filePath, const std::string& suffix)
 //! The instrument list and the score orders, as the desktop app loads them at start
 //! (InstrumentsRepository::load). Here at the first score, so starting the engine downloads neither.
 //! Importers look instruments up in it (a MusicXML "Flute" becomes MuseScore's flute).
+static bool s_instrumentsLoaded = false;
 static void loadInstruments()
 {
-    static bool instrumentsLoaded = false;
-    if (!instrumentsLoaded) {
-        instrumentsLoaded = true;
+    if (!s_instrumentsLoaded) {
+        s_instrumentsLoaded = true;
         clearInstrumentTemplates();
         loadInstrumentTemplates(":/engraving/instruments/instruments.xml");
         loadInstrumentTemplates(":/engraving/instruments/orders.xml");
     }
+}
+
+//! The app's language's translations of the instruments (item L5l11), by "context\x01disambiguation\x01source".
+static std::map<std::string, std::string> s_translations;
+
+//! muse::mtrc without Qt (patch 0034), as QTranslator finds a message in the app's .qm: the one with the disambiguation,
+//! or else the one without it; else the source. Only what leve_instruments_translate gave is translated: every other
+//! text of the engine stays in English, as the page translates it.
+static String translateText(const char* context, const char* key, const char* disambiguation, int)
+{
+    if (!s_translations.empty() && context && key) {
+        const std::string start = std::string(context) + '\x01';
+        auto found = s_translations.find(start + (disambiguation ? disambiguation : "") + '\x01' + key);
+        if (found == s_translations.end() && disambiguation && *disambiguation) {
+            found = s_translations.find(start + '\x01' + key);
+        }
+        if (found != s_translations.end()) {
+            return String::fromStdString(found->second);
+        }
+    }
+    return String::fromUtf8(key ? key : "");
+}
+
+//! The instruments' names in the app's language (item L5l11): the file `path` holds MuseScore's translation of them
+//! (instruments_<code>.ts and the formats of a new instrument's name, written by tools/leve/menus.mjs: lines
+//! "disambiguation\tsource\ttranslation" under "\x01context" lines, a line end in a text as \x02, a carriage return \x03
+//! and a tab \x04). As the desktop translates them while it reads instruments.xml and orders.xml at start, the list is
+//! read again with them when it was read already (it holds no score's instruments: a score keeps the names it has). Then
+//! the Instruments dialog's names (leve_instruments) and a new instrument's are in that language, as the desktop saves
+//! them. Returns how many translations it has.
+int leve_instruments_translate(const char* path)
+{
+    std::string text;
+    if (FILE* file = path ? std::fopen(path, "rb") : nullptr) {
+        char buffer[65536];
+        size_t n;
+        while ((n = std::fread(buffer, 1, sizeof(buffer), file)) > 0) {
+            text.append(buffer, n);
+        }
+        std::fclose(file);
+    }
+    auto unescape = [](std::string field) {
+        for (char& c : field) {
+            c = c == '\x02' ? '\n' : c == '\x03' ? '\r' : c == '\x04' ? '\t' : c;
+        }
+        return field;
+    };
+    s_translations.clear();
+    std::string context;
+    size_t start = 0;
+    while (start < text.size()) {
+        size_t end = text.find('\n', start);
+        if (end == std::string::npos) {
+            end = text.size();
+        }
+        const std::string line = text.substr(start, end - start);
+        start = end + 1;
+        if (!line.empty() && line[0] == '\x01') {
+            context = line.substr(1);
+            continue;
+        }
+        const size_t first = line.find('\t');
+        const size_t second = first == std::string::npos ? std::string::npos : line.find('\t', first + 1);
+        if (second == std::string::npos) {
+            continue;
+        }
+        s_translations[context + '\x01' + unescape(line.substr(0, first)) + '\x01' + unescape(line.substr(first + 1, second - first - 1))]
+            = unescape(line.substr(second + 1));
+    }
+    muse::setTranslator(translateText);
+    if (s_instrumentsLoaded) {
+        s_instrumentsLoaded = false;
+        loadInstruments();
+    }
+    return static_cast<int>(s_translations.size());
 }
 
 //! Opens and lays out a score file. Returns 1 on success, 0 when the file could not be read, and -1 when
@@ -3526,7 +3601,8 @@ int leve_system_visible(int staff, int group, int visible)
 // instrument's "Replace instrument" (the same dialog choosing one, "Select instrument").
 
 //! A score order's sorting data as JSON, for the page's port of ScoreOrder::instrumentSortingIndex: "groups" (each
-//! ScoreGroup's family and unsorted group), "map" (instrumentMap: an instrument id to the family it is sorted with).
+//! ScoreGroup's family and unsorted group), "map" (instrumentMap: an instrument id to the family it is sorted with);
+//! and "title", its name in the app's language (item L5l11).
 static std::string scoreOrderJson(const ScoreOrder& order)
 {
     std::string groups;
@@ -3538,6 +3614,7 @@ static std::string scoreOrderJson(const ScoreOrder& order)
         map += std::string(map.empty() ? "" : ", ") + jsonText(id) + ": " + jsonText(overwrite.id);
     }
     return std::string("{\"id\": ") + jsonText(order.id) + ", \"name\": " + jsonText(order.name.str)
+           + ", \"title\": " + jsonText(order.name.translated())
            + ", \"customized\": " + (order.customized ? "true" : "false")
            + ", \"groups\": [" + groups + "], \"map\": {" + map + "}}";
 }
@@ -3558,11 +3635,14 @@ static std::string sortingJson(const String& instrumentId)
 //! InstrumentsOnScoreListModel (the score's instruments and the score orders). As JSON: {"count": how many templates
 //! every group has (InstrumentIndex::templateCount), "genres": [{"id", "name"}], "groups": [{"id", "name"}],
 //! "templates": [{"id", "track" (trackName), "trait" (its name), "traitType" (0 unknown, 1 tuning, 2 transposition, 3
-//! course), "isDefault", "group", "genres": [ids], "seq" (sequenceOrder), "description", "family"}], "orders": each of
+//! course), "isDefault", "group", "genres": [ids], "seq" (sequenceOrder), "title" (the name the UI gives it,
+//! formatInstrumentTitle: "Horn in F"), "description", "family"}], "orders": each of
 //! instrumentOrders as scoreOrderJson, "custom": customOrder(), "current": the scoreOrder() of the notation shown (its
 //! "customized" whether the score's instruments are out of its order), "parts": the score's instruments, each {"part":
-//! its index in the score, "instrument": its id, "name": partName, "soloist", "sort": sortingJson}}. In English, as the
-//! engine has no translations. The caller frees the result with leve_free.
+//! its index in the score, "instrument": its id, "name": partName, "soloist", "sort": sortingJson}}. In English, or in
+//! the app's language once leve_instruments_translate gave its translations (item L5l11). The caller frees the result
+//! with leve_free.
+static String titleInUi(const String& name, const Trait& trait);
 char* leve_instruments()
 {
     loadInstruments();
@@ -3592,6 +3672,7 @@ char* leve_instruments()
                          + ", \"group\": " + jsonText(templ->groupId)
                          + ", \"genres\": [" + ofGenres + "]"
                          + ", \"seq\": " + std::to_string(templ->sequenceOrder)
+                         + ", \"title\": " + jsonText(titleInUi(templ->trackName, templ->trait))
                          + ", \"description\": " + jsonText(templ->description)
                          + ", \"family\": " + jsonText(templ->familyId()) + "}";
         }

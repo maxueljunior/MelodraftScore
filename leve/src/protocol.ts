@@ -293,7 +293,7 @@ export interface StaffSettings {
  *  (each with its track name, trait, group, genres, sequence order in its group, description and family), the score
  *  orders, the custom one, the score order of the notation shown and the score's instruments (each with what
  *  ScoreOrder::instrumentSortingIndex reads of it: its template's family, group and sequence order, or null). `count`:
- *  how many templates every group has. In English, as the engine has no translations. */
+ *  how many templates every group has. In the app's language once the page gave the engine its names (item L5l11). */
 export interface InstrumentsCatalog {
   count: number;
   genres: { id: string; name: string }[];
@@ -318,6 +318,8 @@ export interface InstrumentTemplateData {
   group: string;
   genres: string[];
   seq: number;
+  /** The name the UI gives it (formatInstrumentTitle: "Horn in F"), in the app's language. */
+  title: string;
   description: string;
   family: string;
 }
@@ -326,6 +328,8 @@ export interface InstrumentTemplateData {
 export interface ScoreOrderData {
   id: string;
   name: string;
+  /** Its name in the app's language (item L5l11). */
+  title: string;
   customized: boolean;
   groups: [family: string, unsorted: string][];
   map: Record<string, string>;
@@ -441,8 +445,9 @@ export type EngineRequest =
   | { id: number; type: 'layout' }
   /** The settings of an instrument or, with `staff`, of a staff (item L5l4), by its index in the score. */
   | { id: number; type: 'layoutSettings'; staff: boolean; index: number }
-  /** The Instruments dialog's data (leve_instruments, item L5l6). */
-  | { id: number; type: 'instruments' }
+  /** The Instruments dialog's data (leve_instruments, item L5l6); with `texts`, the instruments' names in the app's
+   *  language first (leve_instruments_translate, item L5l11: locales/instruments.<code>.data.ts). */
+  | { id: number; type: 'instruments'; texts?: string }
   | { id: number; type: 'close' }
   | { id: number; type: 'stats' }
   /** Writes the open score. `name` is the file's name without the suffix (and the folder's, for "mscx").

@@ -1,0 +1,50 @@
+Light version: translations without Qt (item L5l11). The desktop translates the instruments' names as it reads
+instruments.xml and orders.xml (mtrc, QCoreApplication::translate with the app's .qm files); without Qt, mtrc gave the
+key. Now a program can give a translator, which the light version sets when the Instruments dialog first opens, with
+the app's language's translations of the instruments (leve_instruments_translate).
+
+diff --git a/src/framework/global/translation.cpp b/src/framework/global/translation.cpp
+index aa473a5..dd85338 100644
+--- a/src/framework/global/translation.cpp
++++ b/src/framework/global/translation.cpp
+@@ -33,11 +33,24 @@
+ 
+ using namespace muse;
+ 
++#ifdef NO_QT_SUPPORT
++static Translator s_translator = nullptr;
++
++void muse::setTranslator(Translator translator)
++{
++    s_translator = translator;
++}
++
++#endif
++
+ static String translate(const char* context, const char* key, const char* disambiguation, int n)
+ {
+ #ifndef NO_QT_SUPPORT
+     return String::fromQString(QCoreApplication::translate(context, key, disambiguation, n));
+ #else
++    if (s_translator) {
++        return s_translator(context, key, disambiguation, n);
++    }
+     UNUSED(context);
+     UNUSED(disambiguation);
+     UNUSED(n);
+diff --git a/src/framework/global/translation.h b/src/framework/global/translation.h
+index f99be30..d607966 100644
+--- a/src/framework/global/translation.h
++++ b/src/framework/global/translation.h
+@@ -42,6 +42,11 @@ String mtrc(const char* context, const String& key, const String& disambiguation
+ QString qtrc(const char* context, const char* key, const char* disambiguation = nullptr, int n = -1);
+ QString qtrc(const char* context, const String& key, const char* disambiguation = nullptr, int n = -1);
+ QString qtrc(const char* context, const String& key, const String& disambiguation, int n = -1);
++#else
++//! Without Qt, there is no QCoreApplication::translate: a program can give its own translations here (the light
++//! version: the instruments' names, item L5l11). Without one, a text is its key.
++using Translator = String (*)(const char* context, const char* key, const char* disambiguation, int n);
++void setTranslator(Translator translator);
+ #endif
+ }
+ 

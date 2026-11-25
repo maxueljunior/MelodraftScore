@@ -892,7 +892,65 @@ export const SYSTEM_NAMES: Record<string, Record<string, string[]>> = ${JSON.str
 `;
 const outLayout = 'leve/src/layoutData.ts';
 
-const outputs = { [out]: text, [outActions]: actionsText, [outPrefs]: prefsText, [outLayout]: layoutDataText, ...localeTexts };
+// The instruments' names in each language (item L5l11), for the engine: the desktop translates them as it reads
+// instruments.xml and orders.xml (InstrumentTemplate::read's mtrc, contexts "engraving/instruments" and its group,
+// genre and family; ScoreOrder's names, "engraving/scoreorder"), from share/locale/instruments_<code>.ts, and names a new
+// instrument with notationtypes.h's and notationparts.cpp's formats (context "notation" of musescore_<code>.ts). English
+// too: en_US gives the Saxhorn its abbreviation. As Qt finds a translation (QTranslator: the message with the
+// disambiguation, or else the one without it, which lrelease makes of the first message translated with that source,
+// or of the one that has no disambiguation; an unfinished one is left out), each line is "disambiguation\tsource\t
+// translation" under its "\x01context" line, only where it changes the text: the one without a disambiguation where it
+// is not the source, and one with it where it differs from that (a line end in a text is \x02, as \x03 is a carriage
+// return and \x04 a tab: descriptions end with some in Spanish). One file for each language, downloaded with the
+// Instruments dialog (leve/src/locales/instruments.<code>.data.ts).
+const INSTRUMENT_CONTEXTS = ['engraving/instruments', 'engraving/instruments/group', 'engraving/instruments/genre', 'engraving/instruments/family', 'engraving/scoreorder'];
+const TITLE_FORMATS = ['%1 in %2', '%1 in %2 %3', '%1 %2', '%1 (%2)'];
+function translationLines(file, contexts, sources) {
+  const text = readFileSync(join(ms, `share/locale/${file}`), 'utf8');
+  const lines = [];
+  for (const ctx of text.matchAll(/<context>\s*<name>([^<]*)<\/name>([\s\S]*?)<\/context>/g)) {
+    const context = entity(ctx[1]);
+    if (!contexts.includes(context)) continue;
+    const exact = new Map();
+    const plain = new Map();
+    const messages = [];
+    for (const msg of ctx[2].matchAll(/<message>([\s\S]*?)<\/message>/g)) {
+      const source = entity(msg[1].match(/<source>([\s\S]*?)<\/source>/)[1]);
+      if (sources && !sources.includes(source)) continue;
+      const comment = entity(msg[1].match(/<comment>([\s\S]*?)<\/comment>/)?.[1] ?? '');
+      const tr = msg[1].match(/<translation([^>]*?)(?:\/>|>([\s\S]*?)<\/translation>)/);
+      messages.push([comment, source]);
+      if (!tr || /unfinished|obsolete|vanished/.test(tr[1]) || !tr[2]) continue;
+      const translation = entity(tr[2]);
+      exact.set(`${comment}\t${source}`, translation);
+      if (comment === '') plain.set(source, translation);
+      else if (!plain.has(source) && !exact.has(`\t${source}`)) plain.set(source, translation);
+    }
+    const body = [];
+    const line = (...fields) => body.push(fields.map((f) => f.replace(/\n/g, '\u0002').replace(/\r/g, '\u0003').replace(/\t/g, '\u0004')).join('\t'));
+    for (const [source, translation] of plain) if (translation !== source) line('', source, translation);
+    for (const [comment, source] of messages) {
+      const translation = exact.get(`${comment}\t${source}`);
+      if (comment && translation !== undefined && translation !== (plain.get(source) ?? source)) line(comment, source, translation);
+    }
+    if (body.length) lines.push(`\u0001${context}`, ...body);
+  }
+  return lines;
+}
+const INSTRUMENT_LANGUAGES = { en: 'en_US', pt: 'pt_BR', ...LOCALES };
+const instrumentTexts = Object.fromEntries(
+  Object.entries(INSTRUMENT_LANGUAGES).map(([l, code]) => [
+    `leve/src/locales/instruments.${l}.data.ts`,
+    `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// The instruments' names in ${l === 'en' ? 'English' : l === 'pt' ? 'Brazilian Portuguese' : LANGUAGE_NAMES[l]} for the engine (item L5l11): MuseScore's translation (share/locale/instruments_${code}.ts,
+// and the formats of a new instrument's name from musescore_${code}.ts), each line "disambiguation\\tsource\\ttranslation" under its
+// "\\x01context" line, only where it changes the text.
+export default ${JSON.stringify([...translationLines(`instruments_${code}.ts`, INSTRUMENT_CONTEXTS), ...translationLines(`musescore_${code}.ts`, ['notation'], TITLE_FORMATS)].join('\n'))};
+`,
+  ]),
+);
+
+const outputs = { [out]: text, [outActions]: actionsText, [outPrefs]: prefsText, [outLayout]: layoutDataText, ...localeTexts, ...instrumentTexts };
 // The files in Git may have Windows line ends.
 const same = (file, content) => existsSync(file) && readFileSync(file, 'utf8').replace(/\r\n/g, '\n') === content;
 if (process.argv.includes('--check')) {
