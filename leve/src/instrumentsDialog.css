@@ -201,7 +201,13 @@
   }
   .inst-add {
     width: 100%;
+    height: auto;
+    min-height: var(--hit);
+    padding: 6px 12px;
     gap: 8px;
+    flex: 1 1 auto;
+    white-space: normal;
+    text-align: left;
     font-weight: 700;
   }
   .inst-add span {

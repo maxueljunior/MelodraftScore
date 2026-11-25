@@ -3790,7 +3790,8 @@ int leve_parts_set(const char* json)
             ++partIdx;
             continue;
         }
-        const InstrumentTemplate& templ = *row.templ;
+        //! A copy, as the dialog's PartInstrument holds one (InstrumentTemplate::init leaves the MIDI articulations out)
+        const InstrumentTemplate templ(*row.templ);
         Instrument instrument = Instrument::fromTemplate(&templ);
         Part* part = new Part(s_score);
         part->setSoloist(row.soloist);
@@ -3878,10 +3879,13 @@ int leve_instrument_replace(int part, const char* id)
         return 0;
     }
     loadInstruments();
-    const InstrumentTemplate* templ = repositoryTemplate(String::fromUtf8(id));
-    if (!templ) {
+    const InstrumentTemplate* found = repositoryTemplate(String::fromUtf8(id));
+    if (!found) {
         return 0;
     }
+    //! A copy, as SelectInstrumentsScenario gives one (InstrumentTemplate::init leaves the MIDI articulations out)
+    const InstrumentTemplate copy(*found);
+    const InstrumentTemplate* templ = &copy;
     const Instrument newInstrument = Instrument::fromTemplate(templ);
     const StaffType* staffType = templ->staffTypePreset ? templ->staffTypePreset : StaffType::getDefaultPreset(templ->staffGroup);
     Part* target = s_score->parts()[static_cast<size_t>(part)];

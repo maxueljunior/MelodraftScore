@@ -22,7 +22,8 @@
 //    reverb it saved for aux 1; switched off and taken away; and a new sound takes the track's sound flags away.
 // 8. The Layout panel's eye of an instrument (item L5l) and 9. its staves (item L5l2: a staff's eye, "Add staff"):
 //    the files the desktop app saved after each, and the mute that follows. 10. Its Move up, Remove and the eye in a
-//    part of an instrument the part has not (item L5l3), with the same files.
+//    part of an instrument the part has not (item L5l3), with the same files. 11. Its settings (L5l4), 12. its system
+//    markings (L5l5) and 13. the Instruments dialog (L5l6: OK and Replace instrument), with the same files.
 //   node tools/leve/check-playback.mjs
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -901,6 +902,55 @@ const wrongSystem = systemChecks.filter(([, got, want]) => got !== want);
 for (const [name, got, want] of wrongSystem) fail(`Layout panel system markings: ${name}: ${got}, should be ${want}`);
 if (!wrongSystem.length) {
   console.log("Layout panel system markings: Add, moved down below the bottom staff and up again, up onto the top's, removed, passed by an instrument and hidden, with parts too, save the desktop's files");
+}
+
+// 13. Item L5l6: the Instruments dialog. The desktop's own files (tests/fixtures/layout), saved after its OK: in
+// mixer.mscz (its order none, so "(Customized)"), the Oboe and the Violin added (real-dlg-add), a second Flute added
+// ("Flute 2", real-dlg-flute2), the order Orchestra with the Horn in F added and the Violoncello made soloist
+// (real-dlg-orch), the Violoncello moved up in "Your score" (real-dlg-move); in the score with two parts, the Flute
+// taken off and the Oboe added (real-parts-dlg: the Flute's part goes); and the Flute's "Replace instrument" with the
+// Clarinet in B♭ (real-replace). The lists are what the dialog gave there (its screenshots); every .mscx is theirs
+// (without the eids and the links' ids).
+const instrumentsOf = () => JSON.parse(text(leve.call('leve_instruments', 'number')));
+const partsSet = (instruments, order, customized) =>
+  leve.call('leve_parts_set', 'number', ['string'], [JSON.stringify({ instruments: instruments.map(([part, instrument, soloist]) => ({ part, instrument, soloist: !!soloist })), order, customized })]);
+leve.open(join(root, mixerFile));
+const dialogData = instrumentsOf();
+const dlgRuns = [];
+const dlgRun = (name, fixture, saveAs, step, real) => {
+  leve.open(join(root, fixture));
+  const answer = step();
+  dlgRuns.push([name, rounded([answer, undoName(), layoutOf().parts.map((p) => p.name)]), sameFiles(savedEntries(saveAs), layoutFile(real))]);
+};
+dlgRun('the Oboe and the Violin added', mixerFile, 'mixer.mscz', () => partsSet([[-1, 'violin'], [0, 'flute'], [1, 'violoncello'], [-1, 'oboe']], '', true), 'real-dlg-add.mscz');
+dlgRun('a second Flute', mixerFile, 'mixer.mscz', () => partsSet([[0, 'flute'], [1, 'violoncello'], [-1, 'flute']], '', true), 'real-dlg-flute2.mscz');
+dlgRun('Orchestra, the Horn in F and the Violoncello soloist', mixerFile, 'mixer.mscz', () => partsSet([[0, 'flute'], [-1, 'horn'], [1, 'violoncello', true]], 'orchestra', false), 'real-dlg-orch.mscz');
+dlgRun('the Violoncello moved up', mixerFile, 'mixer.mscz', () => partsSet([[1, 'violoncello'], [0, 'flute']], '', true), 'real-dlg-move.mscz');
+dlgRun('with parts, the Flute off and the Oboe added', partsFile, 'parts.mscz', () => partsSet([[-1, 'oboe'], [1, 'piano']], 'orchestra', false), 'real-parts-dlg.mscz');
+dlgRun('the Flute replaced by the Clarinet in B♭', mixerFile, 'mixer.mscz', () => leve.call('leve_instrument_replace', 'number', ['number', 'string'], [0, 'bb-clarinet']), 'real-replace.mscz');
+const dlgWant = {
+  'the Oboe and the Violin added': [1, 'Add/remove instruments', ['Violin', 'Flute', 'Violoncello', 'Oboe']],
+  'a second Flute': [1, 'Add/remove instruments', ['Flute', 'Violoncello', 'Flute 2']],
+  'Orchestra, the Horn in F and the Violoncello soloist': [1, 'Add/remove instruments', ['Flute', 'Horn in F', 'Violoncello']],
+  'the Violoncello moved up': [1, 'Add/remove instruments', ['Violoncello', 'Flute']],
+  'with parts, the Flute off and the Oboe added': [1, 'Add/remove instruments', ['Oboe', 'Piano']],
+  'the Flute replaced by the Clarinet in B♭': [1, 'Replace instrument', ['Clarinet', 'Violoncello']],
+};
+const dialogChecks = [
+  ["mixer.mscz's dialog: its order, the custom order, the score orders and the instruments", rounded([dialogData.current, dialogData.custom.id, dialogData.orders.length, dialogData.parts]), rounded([
+    { id: '', name: '', customized: true, groups: [], map: {} }, 'custom', 11,
+    [{ part: 0, instrument: 'flute', name: 'Flute', soloist: false, sort: ['flutes', 'woodwinds', 10] }, { part: 1, instrument: 'violoncello', name: 'Violoncello', soloist: false, sort: ['orchestral-strings', 'strings', 6] }],
+  ])],
+  ['the templates, the groups and the genres', rounded([dialogData.templates.length, dialogData.count, dialogData.groups.length, dialogData.genres[0].id]), rounded([616, 644, 12, 'common'])],
+  ...dlgRuns.flatMap(([name, got, saved]) => [
+    [`${name}: the answer, the undo name and the instruments`, got, rounded(dlgWant[name])],
+    [`${name}: saved`, saved, 'same'],
+  ]),
+];
+const wrongDialog = dialogChecks.filter(([, got, want]) => got !== want);
+for (const [name, got, want] of wrongDialog) fail(`Instruments dialog: ${name}: ${got}, should be ${want}`);
+if (!wrongDialog.length) {
+  console.log("Instruments dialog: instruments added (two, a second of one, a transposing one), a soloist, another order, a move, one taken off with its part, and Replace instrument save the desktop's files");
 }
 
 process.exit(failed ? 1 : 0);

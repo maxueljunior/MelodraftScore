@@ -3,7 +3,7 @@
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
-import { chromium, expect, firefox, test, webkit, type Page } from '@playwright/test';
+import { chromium, expect, firefox, test, webkit, type Locator, type Page } from '@playwright/test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { preview, type PreviewServer } from 'vite';
 
@@ -3221,7 +3221,7 @@ test.describe('light version', () => {
     await expect(popup.getByLabel('Nome abreviado')).toHaveValue('Fl.');
     await popup.getByRole('radio', { name: 'Sempre ocultar' }).check();
     await expect(popup.getByRole('radio', { name: 'Sempre ocultar' })).toBeChecked();
-    await expect(popup.getByRole('button', { name: 'Substituir instrumento' })).toHaveAttribute('aria-disabled', 'true');
+    await expect(popup.getByRole('button', { name: 'Substituir instrumento' })).not.toHaveAttribute('aria-disabled', 'true');
     // Escape closes the settings, and the focus goes back to the cog; the panel stays
     await page.keyboard.press('Escape');
     await expect(popup).toBeHidden();
@@ -3294,11 +3294,11 @@ test.describe('light version', () => {
     await page.keyboard.press('Control+Z');
     await expect.poll(order).toEqual(['Andamento', 'Flute', 'Violoncello']);
 
-    // Add > System markings: on the Violoncello, the first instrument without; "New instrument" is not here yet
+    // Add > System markings: on the Violoncello, the first instrument without ("New instrument" is the Instruments dialog)
     const add = panel.getByRole('button', { name: 'Adicionar instrumentos ou marcações de sistema' });
     await add.click();
     const menu = page.getByRole('menu', { name: 'Adicionar instrumentos ou marcações de sistema' });
-    await expect(menu.getByRole('menuitem', { name: 'Novo instrumento' })).toHaveAttribute('aria-disabled', 'true');
+    await expect(menu.getByRole('menuitem', { name: 'Novo instrumento' })).not.toHaveAttribute('aria-disabled', 'true');
     await menu.getByRole('menuitem', { name: 'Marcações do sistema (andamento, marcações de ensaio etc.)' }).click();
     await expect.poll(order).toEqual(['Andamento', 'Flute', 'Andamento', 'Violoncello']);
     // Now one row for each instrument: no more
@@ -3323,6 +3323,94 @@ test.describe('light version', () => {
     await expect.poll(order).toEqual(['Andamento', 'Flute', 'Violoncello']);
     await page.keyboard.press('Control+Z');
     await expect.poll(order).toEqual(['Andamento', 'Flute', 'Violoncello', 'Andamento']);
+    await context.close();
+  });
+
+  // Item L5l6: the Instruments dialog. Add > New instrument: the Oboe, then the Violin of "Strings - Bowed", go into
+  // "Your score" where the desktop put them (its score order none, so "(Customized)"), and OK saves real-dlg-add.mscz;
+  // then the order Orchestra, the Horn in F and the Violoncello made soloist save real-dlg-orch.mscz; and the Flute's
+  // "Replace instrument" with the Clarinet in B♭ saves real-replace.mscz.
+  test('the Instruments dialog: instruments added, the order, a soloist and Replace instrument, saved as the desktop saves them', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    const main = (files: Record<string, Uint8Array>) =>
+      strFromU8(files[Object.keys(files).find((f) => f.endsWith('.mscx') && !f.includes('/'))!]).replace(/<eid>[^<]*<\/eid>/g, '');
+    const save = async () => {
+      await page.locator('#score').focus();
+      const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+      return unzipSync(readFileSync(await download.path()));
+    };
+    const real = (name: string) => unzipSync(readFileSync(`tests/fixtures/layout/${name}`));
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    await page.locator('#rail').getByRole('button', { name: 'Layout' }).click();
+    const panel = page.getByRole('complementary', { name: 'Layout' });
+    const order = () => panel.locator('.ly-list > li').evaluateAll((items) => items.map((li) => li.querySelector('.ly-name')?.textContent));
+    await expect.poll(order).toEqual(['Andamento', 'Flute', 'Violoncello']);
+    const openDialog = async () => {
+      await panel.getByRole('button', { name: 'Adicionar instrumentos ou marcações de sistema' }).click();
+      await page.getByRole('menu', { name: 'Adicionar instrumentos ou marcações de sistema' }).getByRole('menuitem', { name: 'Novo instrumento' }).click();
+      return page.getByRole('dialog', { name: 'Adicionar ou remover instrumentos' });
+    };
+    let dialog = await openDialog();
+    const lists = () => ({
+      families: dialog.getByRole('listbox', { name: 'Família' }),
+      instruments: dialog.getByRole('listbox', { name: 'Instrumentos' }),
+      score: dialog.getByRole('listbox', { name: 'Sua partitura' }),
+    });
+    const row = (list: Locator, name: string | RegExp) => list.locator('.inst-row', { has: page.locator('.inst-name', { hasText: name }) });
+    const names = (list: Locator) => list.locator('.inst-name').allTextContents();
+    // At first: Common, the first family, the score's instruments and its order, "(Customized)"
+    await expect(row(lists().families, 'Woodwinds')).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(() => names(lists().score)).toEqual(['Flute', 'Violoncello']);
+    await expect(dialog.getByRole('combobox', { name: 'Ordem:' })).toHaveValue(/\d+/);
+    expect(await dialog.getByRole('combobox', { name: 'Ordem:' }).locator('option:checked').textContent()).toBe('Ordem:  (Personalizado)');
+    const add = dialog.getByRole('button', { name: 'Adicionar instrumentos selecionados à partitura' });
+    await expect(add).toBeDisabled();
+    await row(lists().instruments, /^Oboe$/).click();
+    await expect(dialog.getByText('Standard concert oboe.')).toBeVisible();
+    await add.click();
+    await row(lists().families, 'Strings - Bowed').click();
+    await row(lists().instruments, /^Violin$/).dblclick();
+    await expect.poll(() => names(lists().score)).toEqual(['Violin', 'Flute', 'Violoncello', 'Oboe']);
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    await expect.poll(order).toEqual(['Andamento', 'Violin', 'Flute', 'Violoncello', 'Oboe']);
+    expect(main(await save())).toBe(main(real('real-dlg-add.mscz')));
+    await page.keyboard.press('Control+Z');
+    await expect.poll(order).toEqual(['Andamento', 'Flute', 'Violoncello']);
+
+    // The order Orchestra, the Horn in F of "Brass", and the Violoncello made soloist
+    dialog = await openDialog();
+    await dialog.getByRole('combobox', { name: 'Ordem:' }).selectOption({ label: 'Ordem: Orchestra' });
+    await row(lists().families, 'Brass').click();
+    await row(lists().instruments, /^Horn in F$/).click();
+    await add.click();
+    await expect.poll(() => names(lists().score)).toEqual(['Flute', 'Horn in F', 'Violoncello']);
+    await row(lists().score, 'Violoncello').click();
+    await dialog.getByRole('button', { name: 'Definir como solista' }).click();
+    await expect.poll(() => names(lists().score)).toEqual(['Flute', 'Horn in F', 'Solista: Violoncello']);
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect.poll(order).toEqual(['Andamento', 'Flute', 'Horn in F', 'Violoncello']);
+    expect(main(await save())).toBe(main(real('real-dlg-orch.mscz')));
+    await page.keyboard.press('Control+Z');
+    await expect.poll(order).toEqual(['Andamento', 'Flute', 'Violoncello']);
+
+    // The Flute's "Replace instrument": "Select instrument" on the Flute's family, OK once one is chosen
+    await panel.getByRole('button', { name: 'Configurações: Flute' }).click();
+    await page.getByRole('dialog', { name: 'Configurações: Flute' }).getByRole('button', { name: 'Substituir instrumento' }).click();
+    dialog = page.getByRole('dialog', { name: 'Selecionar instrumento' });
+    await expect(row(lists().families, 'Woodwinds')).toHaveAttribute('aria-selected', 'true');
+    await expect(dialog.getByRole('button', { name: 'OK' })).toBeDisabled();
+    await row(lists().instruments, /^Clarinet in B/).click();
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    await expect.poll(order).toEqual(['Andamento', 'Clarinet', 'Violoncello']);
+    expect(main(await save())).toBe(main(real('real-replace.mscz')));
     await context.close();
   });
 
