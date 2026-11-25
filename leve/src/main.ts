@@ -163,7 +163,12 @@ async function loadPage(index: number, notation?: number): Promise<DrawPage> {
 interface OpenScore {
   id: string;
   name: string;
+  /** The file's name without its suffix: the name the save dialogs suggest. */
   title: string;
+  /** The name shown for the score (NotationProject::displayName, item L5l15): on its tab, in the window's title and
+   *  in the question before closing it. With the suffix for an import, a file from before version 4 (until saved
+   *  here: isNewlyCreated) and an .mscx; without it for a .mscz of MuseScore 4. */
+  shown: string;
   /** The score's file and its name: the one opened, or after a save the saved .mscz (Save reads its version). */
   bytes: ArrayBuffer;
   bytesName: string;
@@ -366,6 +371,7 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
       id,
       name,
       title: titleOf(name),
+      shown: opened.displayName,
       bytes: kept,
       bytesName: name,
       source: { bytes: kept, name, folder: from?.files, import: prefs },
@@ -603,13 +609,13 @@ function activate(score: OpenScore): Promise<void> {
 function showWindowTitle(score: OpenScore): void {
   const part = partShown(score);
   const mark = score.needSave ? '*' : '';
-  document.title = part ? `${mark}${part} – ${score.title} – Notavia` : `${mark}${score.title} – Notavia`;
+  document.title = part ? `${mark}${part} – ${score.shown} – Notavia` : `${mark}${score.shown} – Notavia`;
 }
 
 function showTitle(score: OpenScore): void {
   const part = partShown(score);
   showWindowTitle(score);
-  $('#score-title').textContent = part ? t('partOf', part, score.title) : `${t('score')}: ${score.title}`;
+  $('#score-title').textContent = part ? t('partOf', part, score.shown) : `${t('score')}: ${score.shown}`;
   const name = part ? `${score.name} – ${part}` : score.name;
   setStatus(score.sizes.length === 1 ? `${name}: ${t('pageCount1')}` : `${name}: ${t('pagesCount', score.sizes.length)}`);
 }
@@ -1139,6 +1145,8 @@ function keep(score: OpenScore, name: string, bytes: Uint8Array, bytesName = nam
   // Saved somewhere: Save writes there now (score.handle or score.folder), no longer into the file opened.
   score.opened = undefined;
   score.title = titleOf(name);
+  // NotationProject::markAsSaved: no longer newly created, so only a .mscz loses its suffix (an .mscx folder keeps it)
+  score.shown = suffixOf(name) === 'mscz' ? titleOf(name) : name;
   score.bytes = bytes.slice().buffer;
   score.bytesName = bytesName;
   score.folderFiles = undefined;
@@ -1243,13 +1251,6 @@ async function save(mode: 'save' | 'as' | 'copy'): Promise<boolean> {
   }
 }
 
-/** MasterScore::name() (NotationProject::displayName): "reunion.mscz" for a score saved before MuseScore 4, until it
- *  is saved here (item L6l4). */
-async function scoreNameOf(score: OpenScore): Promise<string> {
-  const { displayNameOf } = await import('./scoreVersion');
-  return displayNameOf(score.name, new Uint8Array(score.bytes), score.bytesName);
-}
-
 async function exportScore(): Promise<void> {
   const focused = document.activeElement as HTMLElement | null;
   const opener = focused && focused !== document.body && !focused.closest('.pop') ? focused : desk;
@@ -1259,7 +1260,8 @@ async function exportScore(): Promise<void> {
     {
       title: () => score?.title ?? null,
       workTitle: () => score?.workTitle ?? '',
-      scoreName: async () => (score ? scoreNameOf(score) : ''),
+      // MasterScore::name() (NotationProject::displayName, item L6l4): "reunion.mscz" until saved here
+      scoreName: async () => score?.shown ?? '',
       rows: async () => {
         const open = await currentInEngine();
         const { rows } = await engine.request('exportRows', {});
@@ -1409,7 +1411,7 @@ async function printScore(): Promise<void> {
     const { printPages } = await import('./print');
     // PrintProvider names the job projectWorkTitleAndPartName: the work title (else the score's name), and
     // " - <part>" when a part is shown, as the part's PDF (saving.ts).
-    const workTitle = score.workTitle || (await scoreNameOf(score));
+    const workTitle = score.workTitle || score.shown;
     const part = score.parts.view >= 0 ? score.parts.excerpts[score.parts.view]?.name : undefined;
     await printPages(part === undefined ? workTitle : `${workTitle} - ${part}`, score.sizes, loadPage);
     setStatus(t('ready'));
@@ -1426,7 +1428,7 @@ async function closeScore(score: OpenScore | null = current): Promise<void> {
   if (!score || !scores.includes(score)) return;
   if (score.needSave) {
     const { ask } = await import('./dialog');
-    const answer = await ask(t('saveBeforeClosing', score.title), t('changesLost'), [
+    const answer = await ask(t('saveBeforeClosing', score.shown), t('changesLost'), [
       { label: t('dontSave'), value: 'dontSave' },
       { label: t('cancel'), value: 'cancel' },
       { label: t('save'), value: 'save', primary: true },
@@ -1483,13 +1485,13 @@ function renderTabs(): void {
       // A part's tab: its name, as the desktop's tab; which score it is of is in its title and for the screen reader.
       button.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-page"/></svg>';
       button.append(part);
-      button.title = t('partOf', part, score.title);
-      button.setAttribute('aria-label', t('partOf', part, score.title));
+      button.title = t('partOf', part, score.shown);
+      button.setAttribute('aria-label', t('partOf', part, score.shown));
     } else {
       // NotationSwitchButton: "*" before the name of a score not saved, and "Not saved" for the screen reader
-      button.textContent = score.needSave ? `*${score.title}` : score.title;
+      button.textContent = score.needSave ? `*${score.shown}` : score.shown;
       button.title = score.name;
-      if (score.needSave) button.setAttribute('aria-label', `${score.title} ${t('notSaved')}`);
+      if (score.needSave) button.setAttribute('aria-label', `${score.shown} ${t('notSaved')}`);
     }
     button.addEventListener('click', () => void showNotation(score, excerpt));
     const closeIt = () => (part ? void closePart(score, excerpt) : void closeScore(score));
@@ -1509,7 +1511,7 @@ function renderTabs(): void {
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'b';
-    const closeLabel = part ? t('closePart', part) : t('closeScore', score.title);
+    const closeLabel = part ? t('closePart', part) : t('closeScore', score.shown);
     close.setAttribute('aria-label', closeLabel);
     close.title = closeLabel;
     close.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-close"/></svg>';
@@ -1526,7 +1528,7 @@ function renderTabs(): void {
       ...score.parts.excerpts.flatMap((part, index) => (part.open ? [tabOf(score, index)] : [])),
     ]),
   );
-  const shownTitle = current ? `${current.needSave ? '*' : ''}${current.title}` : (scores[0]?.title ?? '');
+  const shownTitle = current ? `${current.needSave ? '*' : ''}${current.shown}` : (scores[0]?.shown ?? '');
   const shownName = current && partShown(current) ? t('partOf', partShown(current), shownTitle) : shownTitle;
   for (const sel of $$('[data-title-sel]')) {
     sel.querySelector('.title-name')!.textContent = shownName;
@@ -1543,7 +1545,7 @@ for (const sel of $$('[data-title-sel]')) {
     (): MenuNode[] => [
       ...scores.flatMap((score): MenuItem[] => [
         {
-          label: score.title.replace(/&/g, '&&'),
+          label: score.shown.replace(/&/g, '&&'),
           checked: score === current && score.parts.view === -1 && app.dataset.area === 'score',
           run: () => void showNotation(score, -1),
         },
@@ -1552,7 +1554,7 @@ for (const sel of $$('[data-title-sel]')) {
           part.open
             ? [
                 {
-                  label: t('partOf', part.name, score.title).replace(/&/g, '&&'),
+                  label: t('partOf', part.name, score.shown).replace(/&/g, '&&'),
                   checked: score === current && score.parts.view === index && app.dataset.area === 'score',
                   run: () => void showNotation(score, index),
                 },

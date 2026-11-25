@@ -2495,7 +2495,8 @@ test.describe('light version', () => {
     });
     expect(folder.names).toEqual(expect.arrayContaining(['META-INF', 'Pasta.mscx', 'score_style.mss']));
     expect(folder.leftover).toBe(false);
-    await expect(page.getByRole('tab', { name: 'Pasta' })).toHaveAttribute('aria-selected', 'true');
+    // An .mscx keeps its suffix (NotationProject::displayName, item L5l15)
+    await expect(page.getByRole('tab', { name: 'Pasta.mscx', exact: true })).toHaveAttribute('aria-selected', 'true');
   });
 
   test('Open of an .mscx asks for its folder, opens the score with its style and parts, and Save writes back into it', async ({ page }) => {
@@ -2540,7 +2541,7 @@ test.describe('light version', () => {
     await pick();
     await expect(page.locator('#score')).toHaveAttribute('data-pages', '1', { timeout: 60_000 });
     await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
-    await expect(page.getByRole('tab', { name: 'parts', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: 'parts.mscx', exact: true })).toHaveAttribute('aria-selected', 'true');
     expect(await page.evaluate(() => (window as unknown as { __asked: unknown[] }).__asked)).toEqual([
       { id: 'notavia-open', mode: 'read' },
       { id: 'notavia-open', mode: 'read' },
@@ -2700,7 +2701,7 @@ test.describe('light version', () => {
     ]);
     await setName('__folderName', 'parts');
     await page.keyboard.press('Control+o');
-    await expect(page.getByRole('tab', { name: 'parts', exact: true })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
+    await expect(page.getByRole('tab', { name: 'parts.mscx', exact: true })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
     expect((await asked())[1]).toEqual({ kind: 'folder', id: 'notavia-open', mode: 'read', startIn: 'parts.mscx' });
   });
 
@@ -2900,9 +2901,12 @@ test.describe('light version', () => {
   const openShort = async (page: Page, file: string | { name: string; mimeType: string; buffer: Buffer }) => {
     await page.locator('#file').setInputFiles(file);
     const name = typeof file === 'string' ? file.split('/').pop()! : file.name;
-    // An import, or a file without its score's <open>, opens not saved ("*", item L5l13)
-    const title = name.replace(/\.[^.]+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText(new RegExp(`^\\*?${title}$`), { timeout: 60_000 });
+    // An import, or a file without its score's <open>, opens not saved ("*", item L5l13), and the name of an import
+    // or of a file from before MuseScore 4 keeps its suffix (item L5l15)
+    const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const title = escape(name.replace(/\.[^.]+$/, ''));
+    const suffix = escape(/\.[^.]+$/.exec(name)?.[0] ?? '');
+    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText(new RegExp(`^\\*?${title}(${suffix})?$`), { timeout: 60_000 });
     await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
   };
   const playAndWait = async (page: Page) => {
@@ -3446,7 +3450,9 @@ test.describe('light version', () => {
     await expect(shownTab).toHaveText('mixer');
     await openShort(page, 'tests/fixtures/import-names/instrument_channels.mid');
     expect(namesFiles).toEqual(['pt']);
-    await expect(shownTab).toHaveText('*instrument_channels');
+    // NotationProject::displayName (item L5l15): an import shows its suffix, on the tab and in the window's title
+    await expect(shownTab).toHaveText('*instrument_channels.mid');
+    await expect(page).toHaveTitle('*instrument_channels.mid – Notavia');
     await page.locator('#rail').getByRole('button', { name: 'Layout' }).click();
     const panel = page.getByRole('complementary', { name: 'Layout' });
     await expect.poll(() => panel.locator('.ly-list > li .ly-name').allTextContents()).toEqual(expect.arrayContaining(['Violinos', 'Trompete', 'Trombone']));
@@ -3459,6 +3465,9 @@ test.describe('light version', () => {
     const real = unzipSync(readFileSync('tests/fixtures/import-names/real-pt-instrument_channels.mid.mscz'));
     expect(main(unzipSync(readFileSync(await download.path())))).toBe(main(real));
     expect(namesFiles).toEqual(['pt']);
+    // Saved as a .mscz, it is no longer newly created (markAsSaved): the suffix goes
+    await expect(shownTab).toHaveText('instrument_channels');
+    await expect(page).toHaveTitle('instrument_channels – Notavia');
     await context.close();
   });
 
@@ -3478,6 +3487,8 @@ test.describe('light version', () => {
     const page = await context.newPage();
     await start(page);
     await openShort(page, 'tests/fixtures/canvas/reunion.mscz');
+    // A file from before MuseScore 4 shows its suffix, as the desktop's tab showed it (item L5l15)
+    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('*reunion.mscz');
     expect(namesFiles).toEqual([]);
     await openShort(page, 'tests/fixtures/import-names/ms1-flute.mscz');
     expect(namesFiles).toEqual(['pt']);

@@ -34,6 +34,10 @@ export interface OpenedScore extends ShownNotation {
   /** Opening marked the score open, which the file had not (no <open>1</open>: an imported file, one from before
    *  version 4; leve_open_marked_open, item L5l13), which marks the desktop's score not saved (Notation::openChanged). */
   markedOpen?: boolean;
+  /** The name the desktop shows for the score (NotationProject::displayName, item L5l15): the file's name without
+   *  ".mscz" for a score of MuseScore 4, and with its suffix otherwise (an import, a file from before version 4, an
+   *  .mscx). */
+  displayName: string;
 }
 
 /** The answer to an 'open' with `askNames` for a file of MuseScore 1 (item L5l14): its instruments are looked up by

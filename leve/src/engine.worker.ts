@@ -12,7 +12,7 @@ import { fontStylesOf, imageBytes, isSvg, type DrawItem, type DrawPage, type Dra
 import type { PatternTileAt } from './svgLayer';
 import type { FilterAt } from './svgFilter';
 import { fontForBrowser } from './fonts';
-import { looksUpInstrumentsByName, zipEntries } from './scoreVersion';
+import { displayNameOf, looksUpInstrumentsByName, zipEntries } from './scoreVersion';
 import {
   OPEN_SUFFIXES,
   suffixOf,
@@ -679,6 +679,8 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
   const workTitle = text(engine.ccall('leve_meta_tag', 'number', ['string'], ['workTitle'])) ?? '';
   // What the desktop app would have said in a window while it read the file (item L4l)
   const warnings = JSON.parse(text(engine.ccall('leve_open_warnings', 'number')) ?? '[]') as OpenWarning[];
+  // The name the desktop shows on the tab (NotationProject::displayName, item L5l15): "reunion.mscz" for an import
+  const displayName = await displayNameOf(name, new Uint8Array(bytes), name);
   opened = { file, pageCount: 0, firstPage: null, workTitle };
   const main = mainSizes();
   // The parts as the page left them (item L7): opened and closed again in the same order, their mute and solo, and
@@ -691,7 +693,7 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
     parts.mixer?.forEach((json, index) => json && engine!.ccall('leve_part_mixer_restore', null, ['number', 'string'], [index, json]));
     engine.ccall('leve_view', 'number', ['number'], [parts.view]);
   }
-  return { ...shown(), workTitle, mainSizes: main, warnings, mixerChanged, markedOpen };
+  return { ...shown(), workTitle, mainSizes: main, warnings, mixerChanged, markedOpen, displayName };
 }
 
 function partsState(): PartsState {
