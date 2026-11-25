@@ -498,6 +498,10 @@ export type EngineRequest =
    *  new one ('playInit', 'playStart'). `released` is false when none was linked. */
   | { id: number; type: 'playRelease' }
   | { id: number; type: 'playCommand'; command: PlayCommand; value?: number }
+  /** A MIDI keyboard's messages (item L5r, midiDevices.ts): one 20 ms batch of MIDI 1.0 channel messages packed as
+   *  WinMM gives them (status | data1 << 8 | data2 << 16), for the sound preview (leve_play_midi_input). Heard only while
+   *  the audio engine runs and has the open score's tracks. */
+  | { id: number; type: 'midiInput'; messages: number[] }
   /** File > Export of an audio format (leve_play_export): the audio engine renders the open score offline, with its
    *  mixer, and writes the file. `options` are [sample rate, sample format (0 for the lossy formats, 1 16-bit,
    *  2 24-bit, 3 32-bit float), bit rate in kbit/s]. The audio must have started (the page's first Play does it).
@@ -568,6 +572,7 @@ export type EngineResult = {
   playStart: { started: true };
   playRelease: { released: boolean };
   playCommand: PlayState;
+  midiInput: PlayState;
   exportAudio: { files: WrittenFile[] };
   exportAudioAbort: { aborted: true };
   videoBegin: VideoPlan;

@@ -154,7 +154,11 @@ const notes: Record<NoteKey, string> = {
   prefsOutputNone: 'Ce navigateur joue toujours par la sortie par défaut du système. Choisir une autre sortie fonctionne dans Chrome et Edge.',
   prefsBufferNote: 'La taille de tampon est choisie par le navigateur.',
   prefsBufferBrowser: 'Choisie par le navigateur',
-  prefsMidiNotYet: 'Les appareils MIDI ne sont pas encore disponibles.',
+  prefsMidiLead: 'Les touches jouées sur l’entrée MIDI sonnent avec le premier instrument de la partition (la première touche démarre le son), et ce que joue la partition part aussi vers la sortie MIDI. La saisie de notes avec un clavier MIDI n’est pas encore disponible.',
+  prefsMidiAsk: 'Le navigateur demande l’autorisation avant qu’un site utilise des appareils MIDI : autorisez-la pour choisir les vôtres ici.',
+  prefsMidiDenied: 'Ce site n’est pas autorisé à utiliser des appareils MIDI. Vous pouvez l’autoriser dans les paramètres du site, depuis la barre d’adresse.',
+  prefsMidiNone: 'Ce navigateur ne donne pas accès aux appareils MIDI (Safari, aussi sur iPhone et iPad). Ils fonctionnent dans Chrome, Edge et Firefox.',
+  prefsMidiError: 'Le navigateur n’a pas pu ouvrir les appareils MIDI.',
   prefsMuteHidden: 'S’applique quand vous masquez ou affichez un instrument dans le panneau Disposition ; une partition s’ouvre avec son mélangeur tel qu’il a été enregistré.',
 };
 

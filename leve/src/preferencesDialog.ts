@@ -8,6 +8,7 @@
 // dialog opens.
 import { APP_DEFAULTS, SETTINGS_STORES, loadAppPrefs, saveAppPrefs, startLanguage, startPartStyle, startScoreStyle, type AppPrefs, type ZoomType } from './appPrefs';
 import { DEFAULT_OUTPUT, canChooseOutput, type AudioOutputs, type OutputDevice } from './audioOutputs';
+import { NONE_DEVICE, type MidiDevices } from './midiDevices';
 import { ask, button, makeDialog } from './dialog';
 import { lang, locale, pick, t } from './i18n';
 import { IMPORT_DEFAULTS, OVERTURE_CHARSETS, loadImportPrefs, saveImportPrefs, type ImportPrefs } from './importPrefs';
@@ -40,7 +41,11 @@ const NOTES = {
     prefsOutputNone: 'This browser always plays through the system’s default output. Choosing another output works in Chrome and Edge.',
     prefsBufferNote: 'The browser chooses the buffer size.',
     prefsBufferBrowser: 'Chosen by the browser',
-    prefsMidiNotYet: 'MIDI devices are not available yet.',
+    prefsMidiLead: 'The keys you play on the MIDI input sound with the score’s first instrument (the first key starts the sound), and what the score plays also goes to the MIDI output. Entering notes from a MIDI keyboard is not available yet.',
+    prefsMidiAsk: 'The browser asks before a site can use MIDI devices: allow it to choose yours here.',
+    prefsMidiDenied: 'This site is not allowed to use MIDI devices. You can allow it in the site’s settings, from the address bar.',
+    prefsMidiNone: 'This browser does not give sites MIDI devices (Safari, also on the iPhone and iPad). They work in Chrome, Edge and Firefox.',
+    prefsMidiError: 'The browser could not open the MIDI devices.',
     prefsMuteHidden: 'It acts when you hide or show an instrument in the Layout panel; a score opens with its mixer as it was saved.',
   },
   pt: {
@@ -65,7 +70,11 @@ const NOTES = {
     prefsOutputNone: 'Este navegador sempre toca pela saída padrão do sistema. Escolher outra saída funciona no Chrome e no Edge.',
     prefsBufferNote: 'O tamanho do buffer é escolhido pelo navegador.',
     prefsBufferBrowser: 'Escolhido pelo navegador',
-    prefsMidiNotYet: 'Os dispositivos MIDI ainda não estão disponíveis.',
+    prefsMidiLead: 'As teclas tocadas na entrada MIDI soam com o primeiro instrumento da partitura (a primeira tecla liga o som), e o que a partitura toca vai também para a saída MIDI. Escrever notas com um teclado MIDI ainda não está disponível.',
+    prefsMidiAsk: 'O navegador pede permissão antes de um site usar dispositivos MIDI: permita para escolher os seus aqui.',
+    prefsMidiDenied: 'Este site não tem permissão para usar dispositivos MIDI. Você pode dar a permissão nas configurações do site, pela barra de endereço.',
+    prefsMidiNone: 'Este navegador não dá dispositivos MIDI aos sites (o Safari, também no iPhone e no iPad). Eles funcionam no Chrome, no Edge e no Firefox.',
+    prefsMidiError: 'O navegador não conseguiu abrir os dispositivos MIDI.',
     prefsMuteHidden: 'Vale quando você oculta ou exibe um instrumento no painel Layout; uma partitura abre com o mixer como foi salvo.',
   },
 } as const;
@@ -91,6 +100,12 @@ export interface PreferencesHost {
   outputDevice(): OutputDevice | null;
   /** Plays to that output at once and keeps it; false when it could not be opened (the one before stays). */
   selectOutputDevice(device: OutputDevice | null): Promise<boolean>;
+  /** The browser's MIDI devices (Audio & MIDI's MIDI input and MIDI output, item L5r). */
+  midi: MidiDevices;
+  /** A MIDI device chosen in the box: connected at once, kept by OK, put back by Cancel. */
+  selectMidiDevice(kind: 'input' | 'output', id: string): void;
+  /** The dialog closed without OK. */
+  cancelled(): void;
   applied(app: AppPrefs): void;
   reset(): void;
 }
@@ -562,11 +577,63 @@ function audioDevice(host: PreferencesHost): HTMLElement {
   return wrap;
 }
 
+/**
+ * Audio & MIDI > MidiDevicesSection (item L5r): "MIDI input" and "MIDI output", each "No device" and then the browser's
+ * devices (midiDevices.ts), showing the device connected (the port's deviceID). A choice connects at once and goes in the
+ * draft, which OK keeps and Cancel drops (the desktop's settings transaction: inputDeviceSelected sets the setting, and
+ * MidiInputOutputController connects it). The browser asks before a site sees MIDI devices: the page asks when it opens,
+ * as the prototype does (its item 2e4a). Until the devices are there (not asked yet, refused, or no Web MIDI), the boxes
+ * have "No device" only, switched off, and a line says why.
+ */
+function midiDevices(draft: Draft, host: PreferencesHost): HTMLElement {
+  const midi = host.midi;
+  const sec = section(tr('midi'));
+  const rows = document.createElement('div');
+  const inputRow = combo(tr('midiInput'), [], NONE_DEVICE, (value) => {
+    draft.app.midiInputDevice = value;
+    host.selectMidiDevice('input', value);
+  });
+  const outputRow = combo(tr('midiOutput'), [], NONE_DEVICE, (value) => {
+    draft.app.midiOutputDevice = value;
+    host.selectMidiDevice('output', value);
+  });
+  for (const row of [inputRow, outputRow]) row.classList.add('prefs-wide');
+  const hint = document.createElement('p');
+  hint.className = 'dlg-text prefs-off prefs-hint';
+  hint.id = id('hint');
+  rows.append(inputRow, outputRow);
+  sec.append(rows, hint);
+
+  const fill = () => {
+    const granted = midi.state === 'granted';
+    rows.className = granted ? '' : 'prefs-disabled';
+    const lists: [HTMLLabelElement, { id: string; name: string }[], string][] = [
+      [inputRow, midi.inputList(), midi.inputDevice()],
+      [outputRow, midi.outputList(), midi.outputDevice()],
+    ];
+    for (const [row, list, current] of lists) {
+      const select = row.querySelector('select')!;
+      select.replaceChildren(new Option(tr('noDevice'), NONE_DEVICE), ...list.map((d) => new Option(d.name, d.id)));
+      select.value = list.some((d) => d.id === current) ? current : NONE_DEVICE;
+      select.disabled = !granted;
+      select.setAttribute('aria-describedby', hint.id);
+    }
+    hint.textContent = n(
+      midi.state === 'granted' ? 'prefsMidiLead' : midi.state === 'denied' ? 'prefsMidiDenied' : midi.state === 'unsupported' ? 'prefsMidiNone' : midi.state === 'error' ? 'prefsMidiError' : 'prefsMidiAsk',
+    );
+  };
+  // A device plugged in or out, a port connected, or the browser's answer, while the page is open
+  const stop = midi.onChange(() => (sec.isConnected ? fill() : stop()));
+  void midi.request().then(() => sec.isConnected && fill());
+  fill();
+  return sec;
+}
+
 /** Preferences > Audio & MIDI (AudioMidiPreferencesPage.qml), its sections in MuseScore's order. "Audio driver" is not
  *  drawn, as the desktop hides it when there is one driver (AudioApiSection.qml); "Sample rate" only shows on Linux,
  *  "Produce MIDI 2.0 output" only for a port that has it, and "Online sounds" only on Windows and macOS, for the Muse
- *  Sounds the web does not have. The output, the low-pass filter and the mixer's option work; the rest waits for its
- *  function, drawn switched off. */
+ *  Sounds the web does not have. The output, the MIDI devices, the low-pass filter and the mixer's option work; the
+ *  buffer size is the browser's, drawn switched off. */
 const audioMidiPage: Page = {
   build(panel, draft, host) {
     lead(panel, n('prefsAudioLead', tr('playbackQuality')));
@@ -580,11 +647,7 @@ const audioMidiPage: Page = {
     buffer.append(combo(tr('bufferSize'), [{ value: '', text: block ? String(block) : n('prefsBufferBrowser') }], ''), offNote(n('prefsBufferNote')));
     audio.append(audioDevice(host), buffer);
 
-    // MidiDevicesSection: each list starts with "No device", the desktop's choice when there is none
-    const midi = section(tr('midi'));
-    midi.classList.add('prefs-disabled');
-    const none = [{ value: '-1', text: tr('noDevice') }];
-    midi.append(combo(tr('midiInput'), none, '-1'), combo(tr('midiOutput'), none, '-1'), offNote(n('prefsMidiNotYet')));
+    const midi = midiDevices(draft, host);
 
     // PlaybackQualitySection: the low-pass filter, which the engine gets when OK keeps it (main.ts: sendLowPass)
     const quality = section(tr('playbackQuality'));
@@ -817,17 +880,21 @@ export function showPreferences(opener: HTMLElement | null, host: PreferencesHos
     });
   });
   const ok = button(tr('ok'), 'btn primary');
+  let kept = false;
   ok.addEventListener('click', () => {
     if (!saveImportPrefs(draft.import) || !saveAppPrefs(draft.app)) {
       note.textContent = n('prefsNotKept');
       return;
     }
+    kept = true;
     host.applied(draft.app);
     dialog.el.close();
   });
   dialog.foot.append(reset, dialog.cancel, ok);
 
   dialog.el.addEventListener('close', () => {
+    // Cancel, Esc or the cross: what was tried at once goes back (PreferencesModel's rollbackSettings)
+    if (!kept) host.cancelled();
     dialog.el.remove();
     opener?.focus();
   });

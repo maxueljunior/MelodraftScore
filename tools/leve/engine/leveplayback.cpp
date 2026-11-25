@@ -34,8 +34,13 @@
 #include "audio/main/internal/playback.h"
 #include "audio/engine/internal/synthesizers/fluidsynth/soundmapping.h"
 
+#include "engraving/compat/dummyelement.h"
+#include "engraving/dom/chord.h"
+#include "engraving/dom/factory.h"
+#include "engraving/dom/input.h"
 #include "engraving/dom/instrument.h"
 #include "engraving/dom/linkedobjects.h"
+#include "engraving/dom/note.h"
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/page.h"
@@ -612,6 +617,7 @@ public:
             it = it->first == "master" ? std::next(it) : s_meterLast.erase(it);
         }
 
+        dropPlayingNotes();
         m_currentTick = 0;
         m_position = 0.0;
         m_instrumentTrackIdMap.clear();
@@ -702,6 +708,172 @@ public:
             setTempoMultiplier(value);
         }
     }
+
+    //! Item L5r: the keys of a MIDI keyboard, NotationMidiInput::doProcessEvents as the desktop runs it outside note
+    //! input (the app has no note input nor selection yet): a sound preview of each key on the first staff's
+    //! instrument (makePreviewNote), with the key's velocity, held until the key is released (releasePlayingNotes), and
+    //! the modulation wheel, the sustain pedal and the pitch bend (triggerControllers). `messages` are MIDI 1.0 channel
+    //! messages packed as WinMM gives them (status | data1 << 8 | data2 << 16), those of one 20 ms batch (the desktop's
+    //! PROCESS_INTERVAL), in order. PlaybackController::playElements with "Play notes when editing" and "Play MIDI
+    //! input" at their defaults (on): the app has no Note input page yet. Only while the audio engine runs and has the
+    //! score's tracks; the keys before that are not heard, as no note is before the audio engine starts.
+    void midiInput(MasterScore* score, const std::vector<uint32_t>& messages)
+    {
+        if (!score || score->noStaves() || !isAudioStarted()) {
+            return;
+        }
+        //! (another score playing keeps playing: its tab is not the one shown)
+        if (m_score && m_score != score && m_player && m_player->playbackStatus() == PlaybackStatus::Running) {
+            return;
+        }
+        load(score);
+        if (!m_loaded || !m_model) {
+            return;
+        }
+
+        std::vector<const EngravingItem*> notesOn;
+        std::vector<int> notesOff;
+        //! ControllerEventMap: only the last of each kind (to prevent spam)
+        std::map<int, uint32_t> controllers;
+
+        for (const uint32_t message : messages) {
+            const int status = message & 0xF0;
+            const int data1 = (message >> 8) & 0x7F;
+            const int data2 = (message >> 16) & 0x7F;
+            if (status == 0xB0 || status == 0xE0) {
+                controllers[status] = message;
+                continue;
+            }
+            if (status != 0x90 && status != 0x80) {
+                continue;
+            }
+            const bool noteOff = status == 0x80 || data2 == 0;
+            if (!noteOff) {
+                Note* note = makePreviewNote(score, data1);
+                note->setUserVelocity(data2);
+                //! (a key pressed again before its release: the note before is let go, as the desktop's map forgets it)
+                auto it = m_playingNotes.find(note->pitch());
+                if (it != m_playingNotes.end()) {
+                    deletePreviewNote(it->second);
+                }
+                m_playingNotes[note->pitch()] = note;
+                notesOn.push_back(note);
+            } else {
+                notesOff.push_back(data1);
+            }
+        }
+
+        if (!controllers.empty()) {
+            triggerControllers(score, controllers);
+        }
+        if (!notesOn.empty()) {
+            //! makeNoteOnParams(true): note on only, the sound not flushed
+            m_model->triggerEventsForItems(notesOn, mpe::INFINITE_DURATION, false);
+        }
+        if (!notesOff.empty()) {
+            releasePlayingNotes(score, notesOff);
+        }
+        async::processMessages();
+    }
+
+private:
+    //! NotationMidiInput::makePreviewNote: a note of the pitch on the input state's staff (the first, with nothing
+    //! selected), in a chord of its own outside the score; MIDI input's written pitch at its default (on)
+    static Note* makePreviewNote(Score* score, int pitch)
+    {
+        const InputState& inputState = score->inputState();
+        Segment* seg = inputState.lastSegment() ? inputState.lastSegment() : score->dummy()->segment();
+        Chord* chord = Factory::createChord(seg);
+        chord->setParent(seg);
+        const ChordRest* cr = inputState.cr();
+        const staff_idx_t staffIdx = cr ? track2staff(cr->track()) : 0;
+        Note* note = Factory::createNote(chord);
+        note->setParent(chord);
+        note->setStaffIdx(staffIdx);
+        note->setNval(score->noteVal(pitch, staffIdx, true));
+        return note;
+    }
+
+    //! (the desktop deletes the note and leaves its chord; here the chord goes too)
+    static void deletePreviewNote(Note* note)
+    {
+        EngravingItem* chord = note->parentItem();
+        delete note;
+        delete chord;
+    }
+
+    //! NotationMidiInput::releasePlayingNotes: the notes of the keys released, note off only, then let go
+    void releasePlayingNotes(Score* score, const std::vector<int>& pitches)
+    {
+        std::vector<const EngravingItem*> notesOff;
+        std::vector<Note*> notesToDelete;
+        const staff_idx_t staffIdx = score->inputState().staffIdx();
+        for (const int pitch : pitches) {
+            const NoteVal nval = score->noteVal(pitch, staffIdx, true);
+            auto it = m_playingNotes.find(nval.pitch);
+            if (it == m_playingNotes.end()) {
+                continue;
+            }
+            Note* note = it->second;
+            note->setUserVelocity(0);
+            notesOff.push_back(note);
+            notesToDelete.push_back(note);
+            m_playingNotes.erase(it);
+        }
+        //! makeNoteOffParams: note off only (duration 0), the sound not flushed
+        m_model->triggerEventsForItems(notesOff, 0, false);
+        for (Note* note : notesToDelete) {
+            deletePreviewNote(note);
+        }
+    }
+
+    //! The keys held when the sequence goes: their notes go with it
+    void dropPlayingNotes()
+    {
+        for (auto& pair : m_playingNotes) {
+            deletePreviewNote(pair.second);
+        }
+        m_playingNotes.clear();
+    }
+
+    //! NotationMidiInput::triggerControllers and NotationPlayback::triggerControllers: the modulation wheel (CC 1),
+    //! the sustain pedal (CC 64) and the pitch bend, on the input state's track, to the instrument's off stream
+    void triggerControllers(Score* score, const std::map<int, uint32_t>& events)
+    {
+        const InputState& is = score->inputState();
+        mpe::ControllerChangeEventList list;
+        for (const auto& [status, message] : events) {
+            const int data1 = (message >> 8) & 0x7F;
+            const int data2 = (message >> 16) & 0x7F;
+            mpe::ControllerChangeEvent cc;
+            if (status == 0xE0) {
+                cc.type = mpe::ControllerChangeEvent::PitchBend;
+                cc.val = static_cast<float>((data2 << 7) | data1) / 16383.f;
+            } else {
+                cc.type = data1 == 1 ? mpe::ControllerChangeEvent::Modulation
+                          : data1 == 64 ? mpe::ControllerChangeEvent::SustainPedalOnOff : mpe::ControllerChangeEvent::Undefined;
+                cc.val = static_cast<float>(data2) / 127.f;
+            }
+            if (cc.type != mpe::ControllerChangeEvent::Undefined) {
+                cc.layerIdx = static_cast<mpe::layer_idx_t>(is.track());
+                list.push_back(cc);
+            }
+        }
+        if (list.empty()) {
+            return;
+        }
+        const Staff* staff = score->staff(is.staffIdx());
+        if (!staff) {
+            return;
+        }
+        const Part* part = staff->part();
+        const InstrumentTrackId trackId { part->id(), part->instrumentId(Fraction::fromTicks(is.tick().ticks())) };
+        const mpe::PlaybackEventsMap events2 { { 0, mpe::PlaybackEventList(list.begin(), list.end()) } };
+        mpe::PlaybackData& data = m_model->resolveTrackPlaybackData(trackId);
+        data.offStream.send(events2, {}, false);
+    }
+
+public:
 
     std::string state(MasterScore* score) const
     {
@@ -1876,6 +2048,9 @@ private:
     //! stopped): the next "play" goes on from there, as from the pause
     bool m_resumePaused = false;
 
+    //! Item L5r: NotationMidiInput's m_playingNotes for the sound preview, by pitch: the notes made for the keys held
+    std::map<int, Note*> m_playingNotes;
+
     MasterScore* m_score = nullptr;
     std::unique_ptr<PlaybackModel> m_model;
     //! Goes up when the sequence is dropped: an answer that comes later is for a score no longer open.
@@ -2160,6 +2335,13 @@ void leve::playbackCommand(MasterScore* score, const std::string& command, doubl
             score->updateRepeatListTempo();
         }
         leve_play_changed();
+    }
+}
+
+void leve::playbackMidiInput(MasterScore* score, const std::vector<uint32_t>& messages)
+{
+    if (s_playback) {
+        s_playback->midiInput(score, messages);
     }
 }
 

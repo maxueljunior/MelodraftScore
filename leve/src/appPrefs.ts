@@ -1,4 +1,4 @@
-// Edit > Preferences > General, Canvas, Score and Audio & MIDI (items L3g, L3h, L3j, L3i and L5l of docs/LEVE.md): the settings
+// Edit > Preferences > General, Canvas, Score and Audio & MIDI (items L3g, L3h, L3j, L3i, L5l and L5r of docs/LEVE.md): the settings
 // of those pages that the app uses, kept in this browser with the desktop's defaults (languagesconfiguration.cpp,
 // notationconfiguration.cpp, engravingconfiguration.cpp, audioconfiguration.cpp). The page reads them when they are
 // used: the language and the default styles when it loads, the default zoom when a score is first shown, the mouse
@@ -32,6 +32,11 @@ export interface AppPrefs {
    *  Layout panel" (playbackconfiguration.cpp, on by default): hiding an instrument in the Layout panel mutes its
    *  tracks, and showing it unmutes them (PlaybackController::onPartChanged, item L5l). */
   muteHiddenInstruments: boolean;
+  /** io/inputDeviceId and io/outputDeviceId, Audio & MIDI > "MIDI input" and "MIDI output" (midiconfiguration.cpp,
+   *  item L5r): a Web MIDI port's id; for the input "" (the first device) by default, for the output "-1" ("No
+   *  device"). midiDevices.ts connects them, as the desktop's MidiInputOutputController does. */
+  midiInputDevice: string;
+  midiOutputDevice: string;
 }
 
 export const APP_DEFAULTS: Readonly<AppPrefs> = {
@@ -44,6 +49,8 @@ export const APP_DEFAULTS: Readonly<AppPrefs> = {
   partStyle: null,
   useSoundFontLowPassFilter: true,
   muteHiddenInstruments: true,
+  midiInputDevice: '',
+  midiOutputDevice: '-1',
 };
 
 const STORE = 'leve.prefs.app';
@@ -83,6 +90,8 @@ export function loadAppPrefs(): AppPrefs {
     }
     if (typeof kept.useSoundFontLowPassFilter === 'boolean') prefs.useSoundFontLowPassFilter = kept.useSoundFontLowPassFilter;
     if (typeof kept.muteHiddenInstruments === 'boolean') prefs.muteHiddenInstruments = kept.muteHiddenInstruments;
+    if (typeof kept.midiInputDevice === 'string') prefs.midiInputDevice = kept.midiInputDevice;
+    if (typeof kept.midiOutputDevice === 'string') prefs.midiOutputDevice = kept.midiOutputDevice;
   } catch {
     // no storage here: the defaults
   }

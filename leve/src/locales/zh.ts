@@ -156,7 +156,11 @@ const locale: Locale = {
     prefsOutputNone: '此浏览器始终通过系统的默认输出播放。选择其他输出可在 Chrome 和 Edge 中使用。',
     prefsBufferNote: '缓冲区大小由浏览器选择。',
     prefsBufferBrowser: '由浏览器选择',
-    prefsMidiNotYet: 'MIDI 设备暂不可用。',
+    prefsMidiLead: '在 MIDI 输入上弹奏的琴键会用乐谱的第一个乐器发声（第一个琴键会启动声音），乐谱播放的内容也会发送到 MIDI 输出。暂不支持用 MIDI 键盘输入音符。',
+    prefsMidiAsk: '网站使用 MIDI 设备前，浏览器会请求许可：允许后即可在此选择您的设备。',
+    prefsMidiDenied: '此网站未获准使用 MIDI 设备。您可以通过地址栏在网站设置中允许。',
+    prefsMidiNone: '此浏览器不向网站提供 MIDI 设备（Safari，在 iPhone 和 iPad 上也是如此）。它们可在 Chrome、Edge 和 Firefox 中使用。',
+    prefsMidiError: '浏览器无法打开 MIDI 设备。',
     prefsMuteHidden: '在“版面”面板中隐藏或显示乐器时生效；乐谱打开时，混音器保持保存时的状态。',
   },
 };

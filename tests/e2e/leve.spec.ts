@@ -1022,7 +1022,7 @@ test.describe('light version', () => {
       return dialog;
     };
     // The desktop's defaults: the filter and the mixer's option on (item L5l), the output the system's default (item
-    // L3k, its own test); the buffer and MIDI switched off
+    // L3k, its own test); the buffer switched off, and MIDI until the browser gives the devices (item L5r, its own tests)
     let dialog = await openPrefs();
     const warmer = dialog.getByRole('checkbox', { name: 'Use warmer instrument sound (MS Basic/SoundFont only)' });
     await expect(warmer).toBeChecked();
@@ -4073,6 +4073,220 @@ test.describe('light version', () => {
     await expect(box).toBeDisabled();
     await expect(box).toHaveText('Padrão do sistema');
     await expect(box).toHaveAccessibleDescription('Este navegador sempre toca pela saída padrão do sistema. Escolher outra saída funciona no Chrome e no Edge.');
+    await context.close();
+  });
+
+  // Item L5r: the MIDI devices through Web MIDI, as the prototype (its keys/midi-check.mjs): a fake keyboard and a fake
+  // synthesizer in place of navigator.requestMIDIAccess, which keeps what is sent to it.
+  type FakeMidi = { asked: number; options: unknown; sent: number[][]; listened(): string[]; opened(): string[] };
+  const fakeMidiScript = ({ permission }: { permission: string }) => {
+    type Port = { id: string; name: string; manufacturer: string; type: string; state: string; connection: string; onmidimessage?: ((e: { data: Uint8Array }) => void) | null; open(): Promise<Port>; close(): Promise<Port>; send?(data: number[]): void };
+    const inputs = new Map<string, Port>();
+    const outputs = new Map<string, Port>();
+    const sent: number[][] = [];
+    let access: { inputs: Map<string, Port>; outputs: Map<string, Port>; sysexEnabled: boolean; onstatechange: ((e: { port: Port }) => void) | null } | null = null;
+    const port = (id: string, name: string, type: string): Port => ({
+      id, name, manufacturer: 'Test', type, state: 'connected', connection: 'closed', onmidimessage: null,
+      open() { this.connection = 'open'; return Promise.resolve(this); },
+      close() { this.connection = 'closed'; return Promise.resolve(this); },
+      ...(type === 'output' ? { send(data: number[]) { sent.push(Array.from(data)); } } : {}),
+    });
+    const fake = {
+      permission, asked: 0, options: null as unknown, sent,
+      add(kind: 'input' | 'output', id: string, name: string) {
+        const p = port(id, name, kind);
+        (kind === 'input' ? inputs : outputs).set(id, p);
+        access?.onstatechange?.({ port: p });
+      },
+      remove(kind: 'input' | 'output', id: string) {
+        const map = kind === 'input' ? inputs : outputs;
+        const p = map.get(id)!;
+        p.state = 'disconnected';
+        map.delete(id);
+        access?.onstatechange?.({ port: p });
+      },
+      key(id: string, bytes: number[]) {
+        inputs.get(id)?.onmidimessage?.({ data: new Uint8Array(bytes) });
+      },
+      listened: () => [...inputs.values()].filter((p) => p.onmidimessage).map((p) => p.id),
+      opened: () => [...outputs.values()].filter((p) => p.connection === 'open').map((p) => p.id),
+    };
+    inputs.set('kbd-1', port('kbd-1', 'Test Keyboard', 'input'));
+    outputs.set('synth-1', port('synth-1', 'Test Synth', 'output'));
+    outputs.set('gs-1', port('gs-1', 'Microsoft GS Wavetable Synth', 'output'));
+    Object.assign(window, { fakeMidi: fake });
+    Object.assign(navigator, {
+      requestMIDIAccess: (options: unknown) => {
+        fake.asked += 1;
+        fake.options = options;
+        fake.permission = 'granted';
+        access ??= { inputs, outputs, sysexEnabled: false, onstatechange: null };
+        return Promise.resolve(access);
+      },
+    });
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = (async (d: PermissionDescriptor) =>
+      d.name === ('midi' as PermissionName) ? ({ state: fake.permission } as PermissionStatus) : query(d)) as typeof navigator.permissions.query;
+  };
+
+  test('Preferences > Audio & MIDI > MIDI input and output: connected at start, chosen at once and kept by OK, a key heard on the first instrument and sent with what plays to the MIDI output', async ({ browser }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    await context.addInitScript(fakeMidiScript, { permission: 'granted' });
+    const page = await context.newPage();
+    const fake = () => page.evaluate(() => {
+      const f = (window as unknown as { fakeMidi: FakeMidi }).fakeMidi;
+      return { asked: f.asked, listened: f.listened(), opened: f.opened(), sent: f.sent.slice() };
+    });
+    const key = (bytes: number[]) => page.evaluate((b) => (window as unknown as { fakeMidi: { key(id: string, b: number[]): void } }).fakeMidi.key('kbd-1', b), bytes);
+    const clearSent = () => page.evaluate(() => ((window as unknown as { fakeMidi: FakeMidi }).fakeMidi.sent.length = 0));
+    const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('leve.prefs.app') ?? '{}') as { midiInputDevice?: string; midiOutputDevice?: string });
+    const peak = () => page.evaluate(() => (window as unknown as { leveAudioPeak(): number }).leveAudioPeak());
+    const noteOns = (sent: number[][], pitch?: number) => sent.filter((m) => (m[0] & 0xf0) === 0x90 && m[2] > 0 && (pitch === undefined || m[1] === pitch));
+    await start(page);
+    // The site has the permission: the keyboard is listened to from the start (the first device), and no output is
+    // opened ("No device" by default), as on the desktop
+    await expect.poll(async () => (await fake()).listened).toEqual(['kbd-1']);
+    expect((await fake()).opened).toEqual([]);
+    const openPrefs = async () => {
+      await page.getByRole('menuitem', { name: 'Editar' }).click();
+      await page.getByRole('menuitem', { name: 'Preferências…' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Preferências' });
+      await dialog.getByRole('tab', { name: 'Áudio & MIDI' }).click();
+      return dialog;
+    };
+    const optionsOf = (box: Locator) => box.locator('option').allTextContents();
+    let dialog = await openPrefs();
+    let input = dialog.getByRole('combobox', { name: 'Entrada MIDI' });
+    let output = dialog.getByRole('combobox', { name: 'MIDI output' });
+    await expect(input).toBeEnabled();
+    expect(await optionsOf(input)).toEqual(['Sem dispositivo', 'Test Keyboard']);
+    await expect(input).toHaveValue('kbd-1');
+    // The system's software synthesizer left out, as WinMidiOutPort leaves it out
+    expect(await optionsOf(output)).toEqual(['Sem dispositivo', 'Test Synth']);
+    await expect(output).toHaveValue('-1');
+    await expect(input).toHaveAccessibleDescription(/^As teclas tocadas na entrada MIDI soam com o primeiro instrumento da partitura/);
+    // Chosen: opened at once; Cancel closes it again and keeps nothing (the desktop's settings transaction)
+    await output.selectOption({ label: 'Test Synth' });
+    await expect.poll(async () => (await fake()).opened).toEqual(['synth-1']);
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect.poll(async () => (await fake()).opened).toEqual([]);
+    expect((await kept()).midiOutputDevice).toBeUndefined();
+    // Chosen again and OK: kept
+    dialog = await openPrefs();
+    await dialog.getByRole('combobox', { name: 'MIDI output' }).selectOption({ label: 'Test Synth' });
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    expect(await kept()).toMatchObject({ midiInputDevice: '', midiOutputDevice: 'synth-1' });
+    expect((await fake()).opened).toEqual(['synth-1']);
+
+    // A key with no audio engine starts it, as Play does; the keys after it are heard on the Flute (the first staff)
+    // and sent to the MIDI output on its channel, as the audio engine plays them
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    await key([0x90, 67, 100]);
+    await key([0x80, 67, 0]);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { leveAudioHeap(): Promise<number> }).leveAudioHeap()), { timeout: 90_000 }).toBeGreaterThan(0);
+    await expect(page.locator('#status')).not.toHaveText(/Preparando|Baixando|Iniciando/, { timeout: 90_000 });
+    await expect.poll(async () => {
+      await clearSent();
+      await key([0x90, 72, 100]);
+      await page.waitForTimeout(300);
+      return noteOns((await fake()).sent, 72).length;
+    }, { timeout: 30_000 }).toBeGreaterThan(0);
+    expect(noteOns((await fake()).sent, 72)[0][0]).toBe(0x90);
+    await expect.poll(peak, { timeout: 10_000 }).toBeGreaterThan(0.005);
+    // Released: its note off goes out too
+    await key([0x80, 72, 0]);
+    await expect.poll(async () => (await fake()).sent.some((m) => m[1] === 72 && ((m[0] & 0xf0) === 0x80 || ((m[0] & 0xf0) === 0x90 && m[2] === 0)))).toBe(true);
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'stopped');
+
+    // Playing: the notes go to the output, the Flute's on channel 1 and the Cello's on channel 2; stopped, all notes off
+    await clearSent();
+    await playAndWait(page);
+    await expect.poll(async () => new Set(noteOns((await fake()).sent).map((m) => m[0] & 0x0f)).size, { timeout: 20_000 }).toBe(2);
+    await page.getByRole('button', { name: 'Pausar' }).click();
+    await expect.poll(async () => (await fake()).sent.some((m) => m[0] === 0xb0 && m[1] === 123)).toBe(true);
+
+    // The synthesizer unplugged: closed, nothing sent; plugged in again, opened again (still the one chosen)
+    await page.evaluate(() => (window as unknown as { fakeMidi: { remove(k: string, id: string): void } }).fakeMidi.remove('output', 'synth-1'));
+    expect((await fake()).opened).toEqual([]);
+    await page.evaluate(() => (window as unknown as { fakeMidi: { add(k: string, id: string, n: string): void } }).fakeMidi.add('output', 'synth-1', 'Test Synth'));
+    await expect.poll(async () => (await fake()).opened).toEqual(['synth-1']);
+    // The keyboard unplugged: "No device", and it stays so when it comes back, as on the desktop
+    await page.evaluate(() => (window as unknown as { fakeMidi: { remove(k: string, id: string): void } }).fakeMidi.remove('input', 'kbd-1'));
+    await page.evaluate(() => (window as unknown as { fakeMidi: { add(k: string, id: string, n: string): void } }).fakeMidi.add('input', 'kbd-1', 'Test Keyboard'));
+    expect((await fake()).listened).toEqual([]);
+    dialog = await openPrefs();
+    input = dialog.getByRole('combobox', { name: 'Entrada MIDI' });
+    await expect(input).toHaveValue('-1');
+    await input.selectOption({ label: 'Test Keyboard' });
+    await expect.poll(async () => (await fake()).listened).toEqual(['kbd-1']);
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    expect(await kept()).toMatchObject({ midiInputDevice: 'kbd-1', midiOutputDevice: 'synth-1' });
+
+    // Kept after a reload: both connected at start; Reset preferences: the first input, and no output
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await expect.poll(async () => (await fake()).opened).toEqual(['synth-1']);
+    expect((await fake()).listened).toEqual(['kbd-1']);
+    dialog = await openPrefs();
+    await expect(dialog.getByRole('combobox', { name: 'MIDI output' })).toHaveValue('synth-1');
+    await dialog.getByRole('button', { name: 'Redefinir preferências' }).click();
+    await page.getByRole('dialog', { name: 'Tem certeza que deseja redefinir as preferências?' }).getByRole('button', { name: 'Redefinir' }).click();
+    output = dialog.getByRole('combobox', { name: 'MIDI output' });
+    await expect(output).toHaveValue('-1');
+    expect((await fake()).opened).toEqual([]);
+    expect((await fake()).listened).toEqual(['kbd-1']);
+    await context.close();
+  });
+
+  test('Preferences > Audio & MIDI > MIDI: asked only when the page opens; refused, or without Web MIDI, "No device" alone saying why', async ({ browser }) => {
+    // Not asked yet: nothing at start, then the page asks once, without sysex, and the keyboard is listened to
+    let context = await browser.newContext({ locale: 'pt-BR' });
+    await context.addInitScript(fakeMidiScript, { permission: 'prompt' });
+    let page = await context.newPage();
+    const fake = (p: Page) => p.evaluate(() => {
+      const f = (window as unknown as { fakeMidi: FakeMidi }).fakeMidi;
+      return { asked: f.asked, options: f.options, listened: f.listened() };
+    });
+    const openMidi = async (p: Page) => {
+      await p.getByRole('menuitem', { name: 'Editar' }).click();
+      await p.getByRole('menuitem', { name: 'Preferências…' }).click();
+      const dialog = p.getByRole('dialog', { name: 'Preferências' });
+      await dialog.getByRole('tab', { name: 'Áudio & MIDI' }).click();
+      return dialog;
+    };
+    await start(page);
+    expect(await fake(page)).toEqual({ asked: 0, options: null, listened: [] });
+    let dialog = await openMidi(page);
+    await expect(dialog.getByRole('combobox', { name: 'Entrada MIDI' })).toHaveValue('kbd-1');
+    expect(await fake(page)).toEqual({ asked: 1, options: { sysex: false }, listened: ['kbd-1'] });
+    await context.close();
+
+    // Refused: the boxes off, saying where to allow it
+    context = await browser.newContext({ locale: 'pt-BR' });
+    await context.addInitScript(() => {
+      Object.assign(navigator, { requestMIDIAccess: () => Promise.reject(new DOMException('refused', 'NotAllowedError')) });
+    });
+    page = await context.newPage();
+    await start(page);
+    dialog = await openMidi(page);
+    let input = dialog.getByRole('combobox', { name: 'Entrada MIDI' });
+    await expect(input).toHaveAccessibleDescription(/^Este site não tem permissão para usar dispositivos MIDI/);
+    await expect(input).toBeDisabled();
+    await expect(dialog.getByRole('combobox', { name: 'MIDI output' })).toHaveText('Sem dispositivo');
+    await context.close();
+
+    // No Web MIDI (Safari)
+    context = await browser.newContext({ locale: 'pt-BR' });
+    await context.addInitScript(() => {
+      delete (Navigator.prototype as unknown as Record<string, unknown>).requestMIDIAccess;
+    });
+    page = await context.newPage();
+    await start(page);
+    dialog = await openMidi(page);
+    input = dialog.getByRole('combobox', { name: 'Entrada MIDI' });
+    await expect(input).toBeDisabled();
+    await expect(input).toHaveAccessibleDescription(/^Este navegador não dá dispositivos MIDI aos sites/);
     await context.close();
   });
 

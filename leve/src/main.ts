@@ -33,6 +33,7 @@ import { importOptions } from './importPrefs';
 import { giveInstrumentTexts, importsWithNames } from './instrumentTexts';
 import type { PreferencesHost } from './preferencesDialog';
 import { AudioOutputs, canChooseOutput, keepOutput, keptOutput, setContextSink, sinkOf, type OutputDevice } from './audioOutputs';
+import { MidiDevices } from './midiDevices';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 
@@ -883,6 +884,50 @@ audioOutputs.onChange(() => {
 });
 if (outputDevice) void audioOutputs.watch();
 
+// Preferences > Audio & MIDI > MIDI input and MIDI output (item L5r, midiDevices.ts): the browser's MIDI devices,
+// connected as the desktop's MidiInputOutputController connects them. A keyboard's keys are heard on the first staff's
+// instrument while the audio engine runs (NotationMidiInput's sound preview: the app has no note input yet), and what
+// the audio engine plays also goes to the MIDI output chosen.
+/** The devices chosen in Preferences while it is open, before OK keeps them (the desktop's settings transaction:
+ *  connected at once, put back by Cancel). */
+let midiChosen: { input?: string; output?: string } = {};
+const midi = new MidiDevices(navigator, {
+  preferred: () => ({ input: midiChosen.input ?? appPrefs.midiInputDevice, output: midiChosen.output ?? appPrefs.midiOutputDevice }),
+  onInput: (messages) => midiInput(messages),
+  onOutputOpen: (open) => audio?.setMidiOutputOpen(open),
+  log: LOG ? (text) => console.log(text) : undefined,
+});
+void midi.start();
+/** The keys go to the engine one batch after the other. */
+let midiSending: Promise<void> = Promise.resolve();
+
+/** A keyboard's keys, one batch. With no audio engine, a key pressed starts it, as Play does (the browser lets the sound
+ *  start once the page was clicked or typed in); the keys before it is ready are not heard. Each batch starts again the
+ *  wait before the audio engine goes (item L5v). */
+function midiInput(messages: number[]): void {
+  if (!current) return;
+  if (!audio) {
+    const keyDown = messages.some((m) => (m & 0xf0) === 0x90 && (m >>> 16) & 0x7f);
+    const activated = (navigator as { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive ?? true;
+    if (keyDown && activated && !audioStarting) void holdingAudio(() => startAudio());
+    return;
+  }
+  midiSending = midiSending.then(async () => {
+    const output = audio;
+    if (!output || !current) return;
+    try {
+      await currentInEngine();
+      // The score's sounds first, before the audio engine has its tracks (as any playback command)
+      if (!lastPlay.loaded) await output.ensureSounds();
+      const state = await engine.request('midiInput', { messages });
+      if (state.loaded !== lastPlay.loaded || state.status !== lastPlay.status) showPlay(state);
+    } catch {
+      // a key not heard
+    }
+    watchAudioIdle();
+  });
+}
+
 // Letting the audio engine go (item L5v). WebAssembly memory never shrinks: the audio engine's (75 to 91 MB with
 // triumph), with its code and the sound font's buffer, goes back to the browser only with the AudioContext that holds
 // them. So once nothing has played for a while, the audio engine goes; the engine keeps the score's mixer, speed, loop
@@ -1040,6 +1085,7 @@ async function doStartAudio(): Promise<boolean> {
     if (audioReleasing) await audioReleasing;
     // The sounds downloaded first are the open score's.
     const [{ AudioOutput }, { audio: files }] = await Promise.all([import('./audio'), ready, currentInEngine()]);
+    const midiOut = { open: () => midi.outputOpen(), send: (messages: number[]) => void midi.send(messages) };
     const output = new AudioOutput(context, engine, new URL('.', document.baseURI).href, files, LOG, (progress) => {
       if (progress.step === 'soundFont') {
         // Only the sounds the score uses come: a few MB, so one decimal below 10.
@@ -1053,7 +1099,7 @@ async function doStartAudio(): Promise<boolean> {
         setStatus(t(progress.step === 'starting' ? 'audioStarting' : 'audioPreparing'));
         audioStatus?.(t(progress.step === 'starting' ? 'audioStarting' : 'audioPreparing'));
       }
-    });
+    }, midiOut);
     await output.ready;
     audio = output;
     audioBlock = output.samplesPerChannel;
@@ -1134,8 +1180,21 @@ const preferencesHost: PreferencesHost = {
     keepOutput(device);
     return true;
   },
+  // Audio & MIDI > MIDI input and MIDI output (item L5r): connected at once, kept by OK, put back by Cancel, as the
+  // desktop's settings transaction does (MidiInputOutputController connects a device when its setting changes)
+  midi,
+  selectMidiDevice(kind, id) {
+    midiChosen[kind] = id;
+    midi.choose(kind, id);
+  },
+  cancelled() {
+    if (midiChosen.input === undefined && midiChosen.output === undefined) return;
+    midiChosen = {};
+    midi.connectPreferred();
+  },
   applied(prefs) {
     appPrefs = prefs;
+    midiChosen = {};
     showOrientation();
     sendLowPass();
   },
@@ -1144,6 +1203,9 @@ const preferencesHost: PreferencesHost = {
     outputDevice = null;
     void playTo(null).catch(() => {});
     appPrefs = loadAppPrefs();
+    // [io] inputDeviceId and outputDeviceId back to their defaults: the first input, and no output
+    midiChosen = {};
+    midi.connectPreferred();
     showOrientation();
     sendLowPass();
     Object.assign(playSettings, PLAY_DEFAULTS);

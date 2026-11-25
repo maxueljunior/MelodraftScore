@@ -1551,6 +1551,12 @@ async function handle(data: EngineRequest): Promise<void> {
       case 'playCommand':
         reply({ id: data.id, ok: true, result: playCommand(data.command, data.value) });
         break;
+      case 'midiInput':
+        if (!engine || !opened) throw new Error('no score is open');
+        // (nothing to hear before the audio engine is linked, which loaded the playback code)
+        if (playing) engine.ccall('leve_play_midi_input', null, ['string'], [data.messages.map((m) => m >>> 0).join(',')]);
+        reply({ id: data.id, ok: true, result: playState() });
+        break;
       case 'exportAudio':
         // Started in turn, answered when the audio engine is done: the page's next requests do not wait for it.
         void exportAudio(data.format, data.name, data.options, data.silence, data.notation ?? -1).then(

@@ -157,7 +157,11 @@ const locale: Locale = {
     prefsOutputNone: 'Dieser Browser spielt immer über die Standardausgabe des Systems. Eine andere Ausgabe zu wählen geht in Chrome und Edge.',
     prefsBufferNote: 'Die Puffergröße wählt der Browser.',
     prefsBufferBrowser: 'Vom Browser gewählt',
-    prefsMidiNotYet: 'MIDI-Geräte sind noch nicht verfügbar.',
+    prefsMidiLead: 'Die Tasten, die Sie am MIDI-Eingang spielen, klingen mit dem ersten Instrument der Partitur (die erste Taste startet den Klang), und was die Partitur spielt, geht auch an den MIDI-Ausgang. Noten mit einem MIDI-Keyboard eingeben ist noch nicht verfügbar.',
+    prefsMidiAsk: 'Der Browser fragt, bevor eine Seite MIDI-Geräte verwenden darf: Erlauben Sie es, um Ihre hier zu wählen.',
+    prefsMidiDenied: 'Diese Seite darf keine MIDI-Geräte verwenden. Sie können es in den Website-Einstellungen über die Adressleiste erlauben.',
+    prefsMidiNone: 'Dieser Browser gibt Seiten keine MIDI-Geräte (Safari, auch auf iPhone und iPad). Sie funktionieren in Chrome, Edge und Firefox.',
+    prefsMidiError: 'Der Browser konnte die MIDI-Geräte nicht öffnen.',
     prefsMuteHidden: 'Gilt, wenn Sie ein Instrument im Bedienfeld Layout aus- oder einblenden; eine Partitur öffnet sich mit dem Mischpult, wie es gespeichert wurde.',
   },
 };

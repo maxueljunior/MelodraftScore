@@ -17,6 +17,7 @@
  */
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
@@ -153,6 +154,12 @@ void playbackRestoreAudioSettings(const muse::ByteArray& json);
 //! settings at once (value: 1 metronome, 2 count-in, 4 repeats, 8 chord symbols, added up). `score` is the open
 //! score.
 void playbackCommand(mu::engraving::MasterScore* score, const std::string& command, double value);
+
+//! Item L5r: the messages of a MIDI keyboard, one 20 ms batch of MIDI 1.0 channel messages packed as WinMM gives them
+//! (status | data1 << 8 | data2 << 16): NotationMidiInput's sound preview outside note input (each key heard on the
+//! first staff's instrument while it is held, and the modulation wheel, the sustain pedal and the pitch bend). Only
+//! while the audio engine runs; `score` is the open score.
+void playbackMidiInput(mu::engraving::MasterScore* score, const std::vector<uint32_t>& messages);
 
 //! Whether the page shows the mixer's meters (MixerChannelItem's VolumePressureMeter). While on, each channel's
 //! signal changes from the audio engine go to Module.onMeter(channel id, left dBFS, right dBFS); the first time

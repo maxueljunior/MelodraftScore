@@ -4631,6 +4631,24 @@ void leve_play_command(const char* command, double value)
     leve::playbackPump();
 }
 
+//! Item L5r: a MIDI keyboard's messages, one batch (leveplayback.h, playbackMidiInput): the packed messages in
+//! decimal, separated by commas.
+void leve_play_midi_input(const char* messages)
+{
+    std::vector<uint32_t> list;
+    for (const char* p = messages; p && *p;) {
+        char* end = nullptr;
+        const unsigned long value = std::strtoul(p, &end, 10);
+        if (end == p) {
+            break;
+        }
+        list.push_back(static_cast<uint32_t>(value));
+        p = *end == ',' ? end + 1 : end;
+    }
+    leve::playbackMidiInput(s_score, list);
+    leve::playbackPump();
+}
+
 //! File > Export of an audio format (leveplayback.h, playbackExportAudio). Returns the export's id, or 0. The video
 //! export (item L6g) asks for its AAC with seconds of silence before and after.
 int leve_play_export(const char* path, int type, int sampleRate, int sampleFormat, int bitRate, int block, double leadingSec,

@@ -156,7 +156,11 @@ const locale: Locale = {
     prefsOutputNone: 'このブラウザーは常にシステムのデフォルトの出力で再生します。ほかの出力の選択は Chrome と Edge で使えます。',
     prefsBufferNote: 'バッファーサイズはブラウザーが選びます。',
     prefsBufferBrowser: 'ブラウザーが選択',
-    prefsMidiNotYet: 'MIDI デバイスはまだ利用できません。',
+    prefsMidiLead: 'MIDI 入力で弾いた鍵盤は、スコアの最初の楽器の音で鳴ります (最初の鍵盤で音が開始します)。スコアの再生内容は MIDI 出力にも送られます。MIDI キーボードでの音符入力はまだ利用できません。',
+    prefsMidiAsk: 'サイトが MIDI デバイスを使う前に、ブラウザーが許可を求めます。許可すると、ここでデバイスを選べます。',
+    prefsMidiDenied: 'このサイトは MIDI デバイスの使用を許可されていません。アドレスバーからサイトの設定で許可できます。',
+    prefsMidiNone: 'このブラウザーはサイトに MIDI デバイスを提供しません (Safari、iPhone と iPad でも)。Chrome、Edge、Firefox で使えます。',
+    prefsMidiError: 'ブラウザーは MIDI デバイスを開けませんでした。',
     prefsMuteHidden: 'レイアウト パネルで楽器を非表示または表示したときに働きます。スコアは保存されたときのミキサーで開きます。',
   },
 };

@@ -37,7 +37,14 @@ type WorkletMessage =
   | { type: 'LEVE_SOUND_FONT_PARTS_ADDED'; requestId: number; ok: number }
   | { type: 'LEVE_HEAP'; bytes: number }
   | { type: 'debug'; msg: unknown }
-  | { type: 'MIDI_OUT' };
+  | { type: 'MIDI_OUT'; messages: number[] };
+
+/** Preferences > Audio & MIDI > MIDI output (item L5r, midiDevices.ts): whether an output is open, and where what the
+ *  audio engine plays goes (as the prototype's audiodriver.js and webmidi.js). */
+export interface MidiOutputLink {
+  open(): boolean;
+  send(messages: number[]): void;
+}
 
 /** The address of the audio engine's script for the worklet, made once per page (item L5v). */
 let workletScript: Promise<string> | null = null;
@@ -210,6 +217,7 @@ export class AudioOutput {
   private readonly partsAdded = new Map<number, (ok: boolean) => void>();
   private lastPartsRequest = 0;
   private heapAsked: ((bytes: number) => void)[] = [];
+  private readonly midi: MidiOutputLink | null;
   readonly ready: Promise<void>;
 
   /** The block the audio engine renders, as the prototype's driver reports it (audiodriver.js, outputSpec): the
@@ -228,8 +236,11 @@ export class AudioOutput {
     /** The audio engine's own log goes to the browser's console. */
     log: boolean,
     onProgress: (progress: AudioProgress) => void,
+    /** The MIDI output the audio engine also plays to, while one is open (item L5r). */
+    midi: MidiOutputLink | null = null,
   ) {
     this.context = context;
+    this.midi = midi;
     this.engine = engine;
     this.log = log;
     this.onProgress = onProgress;
@@ -266,7 +277,13 @@ export class AudioOutput {
 
     const fontAdded = new Promise<void>((resolve, reject) => {
       node.port.onmessage = ({ data }: MessageEvent<WorkletMessage>) => {
-        if (this.log && data.type !== 'MIDI_OUT') console.log('[audio]', data.type === 'debug' ? data.msg : data);
+        // What the audio engine played, for the MIDI output (FluidSynth::handleEvent through the prototype's
+        // webenginemidioutport.cpp): many a second while playing, so first and not logged
+        if (data.type === 'MIDI_OUT') {
+          this.midi?.send(data.messages);
+          return;
+        }
+        if (this.log) console.log('[audio]', data.type === 'debug' ? data.msg : data);
         if (data.type === 'DRIVER_INITED') {
           node.port.postMessage({ type: 'ADD_SOUND_FONT', url: fontUrl });
         } else if (data.type === 'LOAD_SOUND_FONT') {
@@ -299,6 +316,8 @@ export class AudioOutput {
       channel.port1,
       ...(code.wasm ? [code.wasm.buffer] : []),
     ]);
+    // An output opened before the audio engine was made (audio_worklet_processor.js tells the engine once it starts)
+    if (this.midi?.open()) node.port.postMessage({ type: 'MIDI_OUTPUT_CONNECTED', connected: true });
     await Promise.all([linked, fontAdded]);
 
     // The audio engine starts only once it has the sound font: it then knows which sounds there are when the
@@ -364,6 +383,12 @@ export class AudioOutput {
     for (const done of this.partsAdded.values()) done(false);
     this.partsAdded.clear();
     void this.context.close().catch(() => {});
+  }
+
+  /** A MIDI output was opened or closed (item L5r): the audio engine sends what it plays only while one is open
+   *  (webenginemidioutport.cpp, setMidiOutputConnected). */
+  setMidiOutputOpen(open: boolean): void {
+    this.node?.port.postMessage({ type: 'MIDI_OUTPUT_CONNECTED', connected: open });
   }
 
   /** Plays to an output, "" for the system's default (Preferences > Audio & MIDI > Audio device, item L3k). */
