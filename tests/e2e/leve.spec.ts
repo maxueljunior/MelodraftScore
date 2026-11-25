@@ -3186,6 +3186,155 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L5l7: dragging in the Layout panel. The row dragged moves in the list each time its centre enters another row
+  // that takes it, and the drop does on the score only the last of those moves, as the desktop's endActiveDrag: the
+  // Violoncello of real-sys-add.mscz dragged up past its system markings and then past the Flute is saved as the desktop
+  // saved it after the same drag (tests/fixtures/layout/real-drag-sys.mscz, a pen drag in the app); one row up is the
+  // arrow's move (real-move-up.mscz, which the desktop's drag of the Flute down also saves). On a touch screen the row
+  // is held first (a swipe scrolls), and "Select several" selects more than one row.
+  test('the Layout panel: rows dragged with the mouse and on a touch screen, saved as the desktop saves them; Select several', async ({ browser }) => {
+    const clean = (files: Record<string, Uint8Array>, name: string) => strFromU8(files[name]).replace(/<eid>[^<]*<\/eid>/g, '');
+    const save = async (page: Page, real: string, name: string) => {
+      await page.locator('#score').focus();
+      const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+      expect(clean(unzipSync(readFileSync(await download.path())), name)).toBe(clean(unzipSync(readFileSync(real)), name));
+    };
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    await page.locator('#rail').getByRole('button', { name: 'Layout' }).click();
+    const panel = page.getByRole('complementary', { name: 'Layout' });
+    const names = () => panel.locator('.ly-list .ly-name').allTextContents();
+    const undo = page.locator('[data-a="action://notation/undo"]');
+    const centre = async (name: string) => {
+      // The name of a row (the top system markings' is not a button)
+      const box = (await panel.locator('.ly-name').getByText(name, { exact: true }).first().boundingBox())!;
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const mouseDrag = async (name: string, to: string, dy: number, end = true) => {
+      const from = await centre(name);
+      const target = await centre(to);
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x, target.y + dy, { steps: 24 });
+      if (end) await page.mouse.up();
+    };
+    await expect.poll(names).toEqual(['Andamento', 'Flute', 'Violoncello']);
+    // No "Select several" with a mouse: Ctrl and Shift select more than one
+    await expect(panel.locator('[data-ly="multi"]')).toHaveCount(0);
+
+    // The Violoncello dragged up onto the Flute: the arrow's move, with its name in Undo; nothing is selected by it
+    await mouseDrag('Violoncello', 'Flute', 0, false);
+    await expect(panel.locator('.ly-dragging .ly-name')).toHaveText('Violoncello');
+    await expect.poll(names).toEqual(['Andamento', 'Violoncello', 'Flute']);
+    await page.mouse.up();
+    await expect(panel.locator('.ly-dragging')).toHaveCount(0);
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Mover instrumentos’');
+    await expect.poll(names).toEqual(['Andamento', 'Violoncello', 'Flute']);
+    await expect(panel.locator('.ly-sel[aria-pressed="true"]')).toHaveCount(0);
+    await save(page, 'tests/fixtures/layout/real-move-up.mscz', 'mixer.mscx');
+    await page.keyboard.press('Control+Z');
+    await expect.poll(names).toEqual(['Andamento', 'Flute', 'Violoncello']);
+
+    // The top system markings take no row (SystemObjectsLayerTreeItem::canAcceptDrop), and Escape puts the row back
+    await mouseDrag('Flute', 'Andamento', 0);
+    await expect.poll(names).toEqual(['Andamento', 'Flute', 'Violoncello']);
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer');
+    await mouseDrag('Flute', 'Violoncello', 0, false);
+    await expect.poll(names).toEqual(['Andamento', 'Violoncello', 'Flute']);
+    await page.keyboard.press('Escape');
+    await expect.poll(names).toEqual(['Andamento', 'Flute', 'Violoncello']);
+    await page.mouse.up();
+    await expect(panel).toBeVisible();
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer');
+
+    // A staff dragged among its instrument's staves: an instrument dragged closes to its row first
+    await openShort(page, 'tests/fixtures/editor/real-parts-openall.mscz');
+    await expect.poll(names).toEqual(['Andamento', 'Flute', 'Piano']);
+    await panel.locator('[data-ly="d1"]').click();
+    await expect.poll(names).toEqual(['Andamento', 'Flute', 'Piano', 'Clave de Sol', 'Clave de Fá']);
+    await mouseDrag('Clave de Fá', 'Clave de Sol', 0);
+    await expect.poll(names).toEqual(['Andamento', 'Flute', 'Piano', 'Clave de Fá', 'Clave de Sol']);
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Mover pautas’');
+    await save(page, 'tests/fixtures/layout/real-parts-staff-up.mscz', 'real-parts-openall.mscx');
+    await page.keyboard.press('Control+Z');
+    await expect.poll(names).toEqual(['Andamento', 'Flute', 'Piano', 'Clave de Sol', 'Clave de Fá']);
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer');
+    await mouseDrag('Piano', 'Flute', 0);
+    await expect.poll(names).toEqual(['Andamento', 'Piano', 'Flute']);
+    await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Mover instrumentos’');
+    await page.keyboard.press('Control+Z');
+    await expect.poll(names).toEqual(['Andamento', 'Flute', 'Piano']);
+
+    // Past the system markings and then the Flute: only the last move is done, as the desktop does it
+    await openShort(page, 'tests/fixtures/layout/real-sys-add.mscz');
+    await expect.poll(names).toEqual(['Andamento', 'Flute', 'Andamento', 'Violoncello']);
+    await mouseDrag('Violoncello', 'Flute', -4);
+    await expect.poll(names).toEqual(['Andamentos', 'Violoncello', 'Marcações de sistema', 'Flute']);
+    await save(page, 'tests/fixtures/layout/real-drag-sys.mscz', 'real-sys-add.mscx');
+    await context.close();
+
+    // On a touch screen (a tablet)
+    const touch = await browser.newContext({ locale: 'pt-BR', viewport: { width: 820, height: 1180 }, hasTouch: true });
+    const tablet = await touch.newPage();
+    await start(tablet);
+    await openShort(tablet, 'tests/fixtures/playback/mixer.mscz');
+    await tablet.locator('#rail').getByRole('button', { name: 'Layout' }).tap();
+    const tpanel = tablet.getByRole('complementary', { name: 'Layout' });
+    const tnames = () => tpanel.locator('.ly-list .ly-name').allTextContents();
+    await expect.poll(tnames).toEqual(['Andamento', 'Flute', 'Violoncello']);
+    const tname = (name: string) => tpanel.getByRole('button', { name, exact: true });
+
+    // "Select several": each tap adds a row or takes it away; off, a tap selects one row again
+    const multi = tpanel.getByRole('button', { name: 'Selecionar vários' });
+    await expect(multi).toHaveAttribute('aria-pressed', 'false');
+    await multi.tap();
+    await expect(multi).toHaveAttribute('aria-pressed', 'true');
+    await tname('Flute').tap();
+    await tname('Violoncello').tap();
+    await expect(tname('Flute')).toHaveAttribute('aria-pressed', 'true');
+    await expect(tname('Violoncello')).toHaveAttribute('aria-pressed', 'true');
+    await expect(tpanel.locator('[data-ly="rm"]')).not.toHaveAttribute('aria-disabled', 'true');
+    await tname('Flute').tap();
+    await expect(tname('Flute')).toHaveAttribute('aria-pressed', 'false');
+    await multi.tap();
+    await tname('Flute').tap();
+    await expect(tname('Flute')).toHaveAttribute('aria-pressed', 'true');
+    await expect(tname('Violoncello')).toHaveAttribute('aria-pressed', 'false');
+
+    const cdp = await touch.newCDPSession(tablet);
+    const tcentre = async (name: string) => {
+      const box = (await tname(name).boundingBox())!;
+      return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+    };
+    const touchDrag = async (name: string, to: string, hold: number) => {
+      const from = await tcentre(name);
+      const target = await tcentre(to);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+      await tablet.waitForTimeout(hold);
+      for (let i = 1; i <= 12; i++) {
+        const y = Math.round(from.y + ((target.y - from.y) * i) / 12);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x, y }] });
+        await tablet.waitForTimeout(16);
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    // A swipe without holding is not a drag
+    await touchDrag('Violoncello', 'Flute', 0);
+    await tablet.waitForTimeout(300);
+    await expect.poll(tnames).toEqual(['Andamento', 'Flute', 'Violoncello']);
+    // Held, the row lifts and is dragged
+    await touchDrag('Violoncello', 'Flute', 500);
+    await expect.poll(tnames).toEqual(['Andamento', 'Violoncello', 'Flute']);
+    await expect(tablet.locator('[data-a="action://notation/undo"]').first()).toHaveAttribute('aria-label', 'Desfazer ‘Mover instrumentos’');
+    await touch.close();
+  });
+
   // Item L5l4: the settings in the Layout panel. The cog of an instrument and of a staff opens their settings; each
   // change is an undoable change, and the scores saved are the desktop's (tests/fixtures/layout/real-inst-settings.mscz
   // and real-part-settings.mscz, without the eids and the links' ids); in a part, "Reset all formatting" asks first.

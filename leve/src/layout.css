@@ -136,6 +136,27 @@
 .ly-fixed {
   cursor: default;
 }
+/* Dragging a row (item L5l7): the rows are not text to select, nor a long press a call for the browser's menu; the
+   row dragged lifts off the list on the card's paper, as the desktop's delegate shows its shadow */
+.ly-row,
+.ly-part {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.ly-dragging {
+  position: relative;
+  z-index: 2;
+  background: var(--card);
+  box-shadow: 0 8px 18px rgb(13 17 32 / 20%), 0 1px 3px rgb(13 17 32 / 14%);
+}
+.ly-part.ly-dragging {
+  border-bottom-color: transparent;
+}
+.ly-drag-on,
+.ly-drag-on * {
+  cursor: grabbing;
+}
 .ly-hint + .ly-hint {
   margin-top: 8px;
 }

@@ -58,6 +58,7 @@ const ICONS = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
 <symbol id="i-down" viewBox="0 0 20 20"><path d="M10 4v11.5M5 10.5l5 5 5-5"/></symbol>
 <symbol id="i-del" viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M5.8 6l.9 10.5h6.6L14.2 6"/></symbol>
 <symbol id="i-dash" viewBox="0 0 20 20"><path d="M5 10h10"/></symbol>
+<symbol id="i-multi" viewBox="0 0 20 20"><path d="M3 5.8l1.7 1.7L8 4.2M3 13.8l1.7 1.7L8 12.2M11 6h6M11 14h6"/></symbol>
 </svg>`;
 
 /** The settings popup open (item L5l4): an instrument's or a staff's, by its index in the score, the data-ly key of
@@ -101,6 +102,11 @@ function layerTitle(groups: LayoutGroup[]): string {
 
 const icon = (id: string) => `<svg class="i" aria-hidden="true"><use href="#${id}" /></svg>`;
 
+/** A drag on a touch screen: how long a row is held still before it lifts, and how far the finger may move before
+ *  that (more is the list's scrolling). */
+const DRAG_HOLD = 300;
+const DRAG_SLOP = 8;
+
 /** Staff::staffName in the app's language (its clef's user name, which the engine gives in English), and "[LINK] …"
  *  before a staff linked to another (StaffTreeItem::init). */
 function staffTitle(staff: LayoutStaff): string {
@@ -137,6 +143,38 @@ interface SystemMove {
   place: number;
 }
 
+/** MoveParams: staves or instruments (indices in the score) put before `destination` (-1 for none), or after it; or
+ *  the system markings moved, by the row `layer` (its key) when that row is the one moved. */
+type MoveOp =
+  | { kind: 'staves' | 'parts'; list: number[]; destination: number; after: boolean }
+  | { kind: 'system'; move: SystemMove; layer?: string };
+
+/** A drag in the panel (item L5l7, LayoutPanelItemDelegate's drag and LayoutPanelTreeModel::startActiveDrag): the row
+ *  pressed (`key`), which follows the pointer; each row its centre enters moves it there in the list (moveRows), and
+ *  the drop does on the score only the last of those moves (endActiveDrag). With a mouse it starts once the pointer
+ *  has moved; on a touch screen, after the row is held still. */
+interface Drag {
+  key: string;
+  pointer: number;
+  mouse: boolean;
+  x: number;
+  y: number;
+  /** The pointer's height in the row pressed, from its top. */
+  grab: number;
+  active: boolean;
+  timer: number;
+  /** The root's rows (or the staves of the instrument whose staff is dragged) in the drag's order, by their keys. */
+  order: string[] | null;
+  /** The row the dragged row's centre is over (DropArea's entered), and the last move (m_activeDragMoveParams). */
+  over: string | null;
+  op: MoveOp | null;
+  /** The panel's scrolling box (scrolled when the pointer nears its top or bottom). */
+  scroller: HTMLElement | null;
+  frame: number;
+  /** On a touch screen, the element the touch began on. */
+  touched?: HTMLElement;
+}
+
 export class Layout {
   readonly el = document.createElement('div');
   private host: LayoutHost;
@@ -153,6 +191,23 @@ export class Layout {
   private open: OpenSettings | null = null;
   /** Whether the press on a cog started with its popup open. */
   private pressedOpen = false;
+  /** "Select several" (item L5l7): on a touch screen, where there is no Ctrl nor Shift, each press on a row adds it to
+   *  the selection or takes it away. Shown where a pointer is coarse. */
+  private multi = false;
+  private readonly coarse = matchMedia('(any-pointer: coarse)');
+  /** The drag going on (item L5l7), and whether a click must be swallowed (the one a drag's release makes). */
+  private drag: Drag | null = null;
+  private swallow = false;
+  private readonly noScroll = (event: TouchEvent) => {
+    if (this.drag?.active && event.cancelable) event.preventDefault();
+  };
+  private readonly escape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !this.drag?.active) return;
+    // Escape puts the row back, and does not close the panel
+    event.preventDefault();
+    event.stopPropagation();
+    this.endDrag(false);
+  };
 
   constructor(host: LayoutHost) {
     this.host = host;
@@ -189,6 +244,24 @@ export class Layout {
       event.preventDefault();
       void this.removeSelection();
     });
+    // Dragging a row (item L5l7)
+    this.el.addEventListener('pointerdown', (event) => this.pressRow(event));
+    this.el.addEventListener('pointermove', (event) => this.moveDrag(event));
+    this.el.addEventListener('pointerup', (event) => event.pointerId === this.drag?.pointer && this.endDrag(true, true));
+    this.el.addEventListener('pointercancel', (event) => event.pointerId === this.drag?.pointer && this.endDrag(false, true));
+    // A drag on a touch screen does not scroll the list, and its hold does not open the browser's menu
+    this.el.addEventListener('touchmove', this.noScroll, { passive: false });
+    this.el.addEventListener('contextmenu', (event) => this.drag && event.preventDefault());
+    // The click a drag's release makes is not a press on a row
+    this.el.addEventListener(
+      'click',
+      (event) => {
+        if (!this.swallow) return;
+        event.stopPropagation();
+        event.preventDefault();
+      },
+      true,
+    );
     // A click on the panel's empty space clears the selection (LayoutPanel's background MouseArea)
     this.el.addEventListener('click', (event) => {
       const target = event.target as HTMLElement;
@@ -198,6 +271,8 @@ export class Layout {
 
   /** Reads the instruments again from the engine (another score or part, or a change of the score). */
   async refresh(): Promise<void> {
+    // A change from elsewhere ends a drag going on, which puts its row back
+    if (this.drag) this.endDrag(false);
     try {
       this.hasScore = await this.host.ready();
       this.state = this.hasScore ? await this.host.engine.request('layout', {}) : { parts: [] };
@@ -224,8 +299,18 @@ export class Layout {
       rows.push({ key: `p${part.id}`, staff: false, parent: '', index: 0, count: 0, removable: part.exists, selectable: true, part });
       for (const layer of part.layers ?? []) if (layer.below) layerRow(part, layer);
     }
+    // During a drag of one of them, in the drag's order
+    const order = this.drag?.order;
+    if (order && !this.drag!.key.startsWith('s')) rows.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
     rows.forEach((row, index) => Object.assign(row, { index, count: rows.length }));
     return rows;
+  }
+
+  /** An instrument's staves, during a drag of one of them in the drag's order. */
+  private stavesOf(part: LayoutPart): LayoutStaff[] {
+    const order = this.drag?.order;
+    if (!order || !this.drag!.key.startsWith('s') || !part.staves.some((staff) => order.includes(`s${staff.id}`))) return part.staves;
+    return [...part.staves].sort((a, b) => order.indexOf(`s${a.id}`) - order.indexOf(`s${b.id}`));
   }
 
   /** Every row: the root's, and the staves of the open instruments. */
@@ -235,8 +320,9 @@ export class Layout {
       rows.push(row);
       const part = row.part;
       if (row.layer || !part.exists || !this.expanded.has(part.id)) continue;
-      part.staves.forEach((item, at) => {
-        rows.push({ key: `s${item.id}`, staff: true, parent: part.id, index: at, count: part.staves.length, removable: true, selectable: true, part, item });
+      const staves = this.stavesOf(part);
+      staves.forEach((item, at) => {
+        rows.push({ key: `s${item.id}`, staff: true, parent: part.id, index: at, count: staves.length, removable: true, selectable: true, part, item });
       });
     }
     return rows;
@@ -258,8 +344,9 @@ export class Layout {
     return this.state.parts.reduce((sum, part) => sum + part.staves.length, 0) - 1;
   }
 
-  /** ItemMultiSelectionModel::select: a row alone; with Ctrl (or ⌘) added or taken away; with Shift the rows from
-   *  the last one selected to it (of the same instrument, or instruments). null clears the selection. */
+  /** ItemMultiSelectionModel::select: a row alone; with Ctrl (or ⌘), or "Select several" on, added or taken away;
+   *  with Shift the rows from the last one selected to it (of the same instrument, or instruments). null clears the
+   *  selection. */
   private select(row: Row | null, event?: MouseEvent | KeyboardEvent): void {
     if (row && !row.selectable) return;
     if (!row) {
@@ -268,7 +355,8 @@ export class Layout {
       this.render();
       return;
     }
-    const ctrl = !!event && (event.ctrlKey || event.metaKey);
+    // On a touch screen, "Select several" (item L5l7) makes each press add or take away, as Ctrl does
+    const ctrl = this.multi || (!!event && (event.ctrlKey || event.metaKey));
     const shift = !!event && event.shiftKey && !ctrl;
     if (ctrl) {
       this.selected = this.selected.includes(row.key) ? this.selected.filter((key) => key !== row.key) : [...this.selected, row.key];
@@ -321,9 +409,7 @@ export class Layout {
     return '';
   }
 
-  /** moveSelectedRowsUp and moveSelectedRowsDown: moveRows to the row before the first or after the last, as
-   *  RootTreeItem::buildPartsMoveParams (the instruments the notation has, before the first one it has from there, or
-   *  after the last) and PartTreeItem::buildMoveParams (before a staff, or after the last one) give it. */
+  /** moveSelectedRowsUp and moveSelectedRowsDown: moveRows to the row before the first or after the last. */
   private async moveSelection(down: boolean): Promise<void> {
     const why = this.cannotMove(down);
     if (why) {
@@ -333,38 +419,45 @@ export class Layout {
     const rows = this.selection();
     const sourceRow = rows[0].index;
     const count = rows.length;
+    const op = this.moveParams(sourceRow, count, down ? sourceRow + count : sourceRow - 1, rows[0].staff ? rows[0].part : undefined);
+    // Without a drag the desktop moves the system markings even with no staff to go to (it removes them then:
+    // RootTreeItem::moveChildrenOnScore); instruments the part has not move only in the desktop's list, until it is
+    // drawn again: nothing changes here
+    if (!op || (op.kind === 'parts' && !this.validMove(op))) return;
+    await this.act(() => this.applyMove(op));
+  }
+
+  /** LayoutPanelTreeModel::moveRows' move on the tree as it is now (during a drag, as the drag left it): `count` rows
+   *  from `sourceRow` to `destinationChild`, among the root's rows, or among the staves of the instrument `staffParent`.
+   *  What it does on the score is RootTreeItem::buildMoveParams (a system markings' row moves itself; instruments that
+   *  only pass one, the instruments' order staying, move it instead; else buildPartsMoveParams: the instruments the
+   *  notation has, before the first one it has from there, or after the last) and PartTreeItem::buildMoveParams (before
+   *  a staff, or after the last one). null when the desktop builds nothing. */
+  private moveParams(sourceRow: number, count: number, destinationChild: number, staffParent?: LayoutPart): MoveOp | null {
     const sourceLast = sourceRow + count - 1;
-    const destinationChild = down ? sourceLast + 1 : sourceRow - 1;
     const destinationRow = sourceLast > destinationChild ? destinationChild : destinationChild + 1;
-    if (rows[0].staff) {
-      const staves = rows[0].part.staves;
+    if (staffParent) {
+      const staves = this.stavesOf(staffParent);
       // The instrument's rows end with "Add staff": a move onto it goes after the last staff
       const after = destinationRow === staves.length;
       const destination = staves[after ? destinationRow - 1 : destinationRow];
-      await this.act(() => this.host.move(true, rows.map((row) => row.item!.staff), destination.staff, after));
-      return;
+      if (!destination) return null;
+      const list = staves.slice(sourceRow, sourceRow + count).map((staff) => staff.staff);
+      return { kind: 'staves', list, destination: destination.staff, after };
     }
-    // RootTreeItem::buildMoveParams: a system markings' row moves itself; instruments that only pass one (the
-    // instruments' order stays) move it instead
     const root = this.rootRows();
+    const source = root[sourceRow];
+    if (!source) return null;
     let system: SystemMove | null | undefined;
-    if (rows[0].layer) {
+    if (source.layer) {
       system = this.systemMove(root, sourceRow, 1, destinationRow);
     } else if (!this.partsOrderChanges(root, sourceRow, count, destinationRow)) {
       const newRow = sourceRow > destinationRow ? destinationRow : destinationRow - 1;
       if (root[newRow]?.layer) system = this.systemMove(root, sourceRow, count, newRow);
     }
-    if (system !== undefined) {
-      if (!system) return;
-      const move = system;
-      // The row keeps its selection, now on the staff its system markings went to (SystemObjectsLayerTreeItem::setStaff)
-      const staves = this.state.parts.flatMap((part) => part.staves);
-      const to = staves.find((staff) => staff.staff === move.destination);
-      if (rows[0].layer && to) this.selected = [`y${to.id}`];
-      await this.act(() => this.host.change(['sysMove', move.source, move.destination, move.place]));
-      return;
-    }
-    const list = rows.filter((row) => row.part.exists).map((row) => row.part.part);
+    if (system !== undefined) return system && { kind: 'system', move: system, layer: source.layer ? source.key : undefined };
+    const down = destinationRow > sourceRow;
+    const list = root.slice(sourceRow, sourceRow + count).filter((row) => !row.layer && row.part.exists).map((row) => row.part.part);
     let at = destinationRow;
     let after = false;
     let destination: LayoutPart | undefined;
@@ -382,9 +475,27 @@ export class Layout {
         after = false;
       }
     } while (at >= 0 && at < root.length && !(at >= sourceRow && at < sourceRow + count));
-    // Instruments the part has not move only in the desktop's list, until it is drawn again: nothing changes here
-    if (!destination || !list.length) return;
-    await this.act(() => this.host.move(false, list, destination.part, after));
+    return { kind: 'parts', list, destination: destination?.part ?? -1, after };
+  }
+
+  /** MoveParams::isValid: something to move, and where (or below the bottom staff). */
+  private validMove(op: MoveOp): boolean {
+    if (op.kind === 'system') return op.move.destination >= 0 || op.move.place === 1;
+    return op.list.length > 0 && op.destination >= 0;
+  }
+
+  /** moveChildrenOnScore: the move done on the score, an undoable change of the notation shown. */
+  private async applyMove(op: MoveOp): Promise<void> {
+    if (op.kind !== 'system') {
+      await this.host.move(op.kind === 'staves', op.list, op.destination, op.after);
+      return;
+    }
+    const move = op.move;
+    // A system markings' row selected keeps its selection, now on the staff its system markings went to
+    // (SystemObjectsLayerTreeItem::setStaff)
+    const to = this.state.parts.flatMap((part) => part.staves).find((staff) => staff.staff === move.destination);
+    if (op.layer && to && this.selected.includes(op.layer)) this.selected = this.selected.map((key) => (key === op.layer ? `y${to.id}` : key));
+    await this.host.change(['sysMove', move.source, move.destination, move.place]);
   }
 
   /** RootTreeItem::partsOrderWillBeChanged: whether an instrument lies between the rows moved and where they go. */
@@ -923,8 +1034,20 @@ export class Layout {
         ];
       },
     );
+    bar.append(addButton);
+    if (this.coarse.matches || this.multi) {
+      const multi = this.button('b ic ly-multi', t('layoutMulti'), 'i-multi');
+      multi.dataset.ly = 'multi';
+      multi.title = t('layoutMultiTip');
+      multi.setAttribute('aria-pressed', String(this.multi));
+      multi.classList.toggle('on', this.multi);
+      multi.addEventListener('click', () => {
+        this.multi = !this.multi;
+        this.render();
+      });
+      bar.append(multi);
+    }
     bar.append(
-      addButton,
       this.barButton('up', label('layoutMoveUp'), 'i-up', this.cannotMove(false), () => void this.moveSelection(false)),
       this.barButton('down', label('layoutMoveDown'), 'i-down', this.cannotMove(true), () => void this.moveSelection(true)),
       this.barButton('rm', label('layoutRemove'), 'i-del', this.cannotRemove(), () => void this.removeSelection()),
@@ -947,6 +1070,7 @@ export class Layout {
       row.className = 'ly-row';
       row.classList.toggle('hidden', !part.visible);
       row.classList.toggle('selected', this.selected.includes(partRow.key));
+      row.dataset.row = partRow.key;
       const key = `p${part.part}`;
       const eye = this.eye(part.name, part.visible, key, '');
       if (part.exists) {
@@ -999,12 +1123,13 @@ export class Layout {
       item.append(row);
 
       if (open) {
-        for (const staff of part.staves) {
+        for (const staff of this.stavesOf(part)) {
           const staffRow = rowOf(`s${staff.id}`);
           const staffItem = document.createElement('li');
           staffItem.className = 'ly-row ly-staff';
           staffItem.classList.toggle('hidden', !staff.visible);
           staffItem.classList.toggle('selected', this.selected.includes(staffRow.key));
+          staffItem.dataset.row = staffRow.key;
           const title = staffTitle(staff);
           const staffEye = this.eye(title, staff.visible, `t${staff.staff}`, t(staff.visible ? 'hideStaff' : 'showStaff'));
           staffEye.addEventListener('click', () => void this.act(() => this.host.setStaffVisible(staff.staff, !staff.visible, part.part)));
@@ -1014,6 +1139,7 @@ export class Layout {
         // LayoutPanelItemControl: "Add staff", the last row under the instrument
         const addItem = document.createElement('li');
         addItem.className = 'ly-staff ly-add-staff';
+        addItem.dataset.row = `c${part.id}`;
         const addStaff = this.button('b ly-add-row', t('layoutAddStaff'), 'i-plus');
         addStaff.removeAttribute('aria-label');
         addStaff.dataset.ly = `a${part.part}`;
@@ -1048,6 +1174,7 @@ export class Layout {
     item.className = 'ly-row ly-layer';
     item.classList.toggle('hidden', !layer.groups.some((group) => group.visible));
     item.classList.toggle('selected', this.selected.includes(row.key));
+    item.dataset.row = row.key;
     const dash = document.createElement('span');
     dash.className = 'ly-dash';
     dash.innerHTML = icon('i-dash');
@@ -1093,6 +1220,216 @@ export class Layout {
       list.append(box);
     });
     this.group(this.heading('sysDisplayHere', 'ly-set-here'), list);
+  }
+
+  /** A press on a row that may become a drag (LayoutPanelItemDelegate's MouseArea, `Drag.active` only on a selectable
+   *  row): on its name or its empty space, not on its eye, arrow or cog. */
+  private pressRow(event: PointerEvent): void {
+    if (this.drag?.active || this.busy || event.button !== 0 || !event.isPrimary) return;
+    // A press that never became a drag, whose release was lost, gives way
+    if (this.drag) this.endDrag(false);
+    const target = event.target as HTMLElement;
+    const button = target.closest('button');
+    if (button && !button.classList.contains('ly-sel')) return;
+    const line = target.closest<HTMLElement>('[data-row]');
+    const row = line && this.rows().find((r) => r.key === line.dataset.row);
+    if (!line || !row?.selectable) return;
+    const mouse = event.pointerType === 'mouse';
+    const drag: Drag = {
+      key: row.key,
+      pointer: event.pointerId,
+      mouse,
+      x: event.clientX,
+      y: event.clientY,
+      grab: event.clientY - line.getBoundingClientRect().top,
+      active: false,
+      timer: 0,
+      order: null,
+      over: null,
+      op: null,
+      scroller: null,
+      frame: 0,
+    };
+    this.drag = drag;
+    // On a touch screen the row is held still first: a move before that is the list's scrolling
+    if (mouse) return;
+    drag.timer = window.setTimeout(() => this.startDrag(), DRAG_HOLD);
+    // The touch's events go to the element pressed even once the list is drawn again without it, so the drag stops
+    // the scrolling there too
+    target.addEventListener('touchmove', this.noScroll, { passive: false });
+    drag.touched = target;
+  }
+
+  private moveDrag(event: PointerEvent): void {
+    const drag = this.drag;
+    if (!drag || event.pointerId !== drag.pointer) return;
+    if (!drag.active) {
+      const far = Math.hypot(event.clientX - drag.x, event.clientY - drag.y);
+      if (!drag.mouse) {
+        if (far > DRAG_SLOP) this.endDrag(false);
+        return;
+      }
+      if (far < 4) return;
+      drag.y = event.clientY;
+      this.startDrag();
+      return;
+    }
+    drag.y = event.clientY;
+    this.followPointer();
+  }
+
+  /** startActiveDrag: the row lifts and follows the pointer; an instrument dragged closes to its row, as the
+   *  desktop's (its staves leave the selection). */
+  private startDrag(): void {
+    const drag = this.drag;
+    if (!drag || drag.active) return;
+    const row = this.rows().find((r) => r.key === drag.key);
+    if (!row || this.busy) {
+      this.drag = null;
+      return;
+    }
+    drag.active = true;
+    if (this.open) this.pop.hidePopover();
+    if (!row.staff && !row.layer && this.expanded.has(row.part.id)) {
+      this.expanded.delete(row.part.id);
+      this.selected = this.selected.filter((key) => !row.part.staves.some((staff) => key === `s${staff.id}`));
+    }
+    drag.order = row.staff ? this.stavesOf(row.part).map((staff) => `s${staff.id}`) : this.rootRows().map((r) => r.key);
+    drag.over = drag.key;
+    for (let box = this.el.parentElement; box; box = box.parentElement) {
+      if (/(auto|scroll)/.test(getComputedStyle(box).overflowY)) {
+        drag.scroller = box;
+        break;
+      }
+    }
+    try {
+      this.el.setPointerCapture(drag.pointer);
+    } catch {
+      // The pointer is already up: its release ends the drag
+    }
+    if (!drag.mouse) navigator.vibrate?.(10);
+    addEventListener('keydown', this.escape, true);
+    this.el.classList.add('ly-drag-on');
+    this.render();
+    this.placeDragged();
+    drag.frame = requestAnimationFrame(() => this.autoScroll());
+  }
+
+  /** The row dragged, drawn where the pointer holds it. */
+  private placeDragged(): void {
+    const drag = this.drag;
+    const line = drag?.active && this.el.querySelector<HTMLElement>(`[data-row="${drag.key}"]`);
+    if (!drag || !line) return;
+    const box = line.closest('li') ?? line;
+    box.classList.add('ly-dragging');
+    const shift = Number(box.dataset.shift ?? 0);
+    const next = drag.y - drag.grab - (line.getBoundingClientRect().top - shift);
+    box.dataset.shift = String(next);
+    box.style.transform = `translateY(${next}px)`;
+  }
+
+  /** The row follows the pointer; when its centre enters another row (DropArea's entered), it moves there if that row
+   *  takes it. */
+  private followPointer(): void {
+    const drag = this.drag;
+    if (!drag?.active) return;
+    this.placeDragged();
+    const line = this.el.querySelector<HTMLElement>(`[data-row="${drag.key}"]`);
+    if (!line) return;
+    const r = line.getBoundingClientRect();
+    const centre = r.top + r.height / 2;
+    let over: string | null = null;
+    for (const other of this.el.querySelectorAll<HTMLElement>('[data-row]')) {
+      if (other === line) continue;
+      const box = other.getBoundingClientRect();
+      if (centre >= box.top && centre < box.bottom) {
+        over = other.dataset.row ?? null;
+        break;
+      }
+    }
+    if (over === drag.over) return;
+    drag.over = over;
+    if (over) this.dropOn(over);
+  }
+
+  /** The dragged row entered the row `key`: if that row takes it (canAcceptDrop), moveRows of the dragged row alone to
+   *  there, on the list only (m_dragInProgress); its move on the score is kept for the drop, when it is valid. */
+  private dropOn(key: string): void {
+    const drag = this.drag!;
+    const rows = this.rows();
+    const dragged = rows.find((row) => row.key === drag.key);
+    const target = rows.find((row) => row.key === key);
+    if (!dragged || !target || !this.accepts(target, dragged)) return;
+    const op = this.moveParams(dragged.index, 1, target.index, dragged.staff ? dragged.part : undefined);
+    if (!op || !this.validMove(op)) return;
+    drag.op = op;
+    // AbstractLayoutPanelTreeItem::moveChildren: the dragged row now where the other was
+    const order = drag.order!;
+    order.splice(order.indexOf(drag.key), 1);
+    order.splice(target.index, 0, drag.key);
+    this.render();
+    this.placeDragged();
+  }
+
+  /** canAcceptDrop: a staff takes a staff of its instrument; an instrument, an instrument or a system markings' row
+   *  (PartTreeItem); a system markings' row, any row but a staff, unless it is the top one (SystemObjectsLayerTreeItem:
+   *  the desktop takes a staff there too, and then puts it among the instruments in its list, a case without sense
+   *  that stays off here). */
+  private accepts(target: Row, dragged: Row): boolean {
+    if (target.key === dragged.key) return false;
+    if (target.layer) return !target.layer.top && !dragged.staff;
+    if (!target.staff) return !dragged.staff;
+    return dragged.staff && dragged.parent === target.parent;
+  }
+
+  /** The list scrolls while the pointer is near its top or bottom, faster nearer the edge. */
+  private autoScroll(): void {
+    const drag = this.drag;
+    if (!drag?.active) return;
+    const box = drag.scroller;
+    if (box) {
+      const r = box.getBoundingClientRect();
+      const edge = 40;
+      const step = drag.y < r.top + edge ? -Math.ceil((r.top + edge - drag.y) / 4) : drag.y > r.bottom - edge ? Math.ceil((drag.y - r.bottom + edge) / 4) : 0;
+      const before = box.scrollTop;
+      if (step) box.scrollTop += step;
+      if (box.scrollTop !== before) this.followPointer();
+    }
+    drag.frame = requestAnimationFrame(() => this.autoScroll());
+  }
+
+  /** endActiveDrag: the drop does on the score the last move the drag made (only that one, as the desktop's), and
+   *  the list stays as the drag left it until the engine's answer draws it again; Escape or a cancelled touch puts
+   *  the row back. `released`: the pointer is up (else its release is still to come). */
+  private endDrag(drop: boolean, released = false): void {
+    const drag = this.drag;
+    if (!drag) return;
+    this.drag = null;
+    clearTimeout(drag.timer);
+    drag.touched?.removeEventListener('touchmove', this.noScroll);
+    cancelAnimationFrame(drag.frame);
+    if (!drag.active) return;
+    removeEventListener('keydown', this.escape, true);
+    // The click the release makes comes right after it, in the same task: only that one is swallowed
+    this.swallow = true;
+    const clear = () => setTimeout(() => (this.swallow = false), 0);
+    if (released) clear();
+    else addEventListener('pointerup', clear, { capture: true, once: true });
+    try {
+      this.el.releasePointerCapture(drag.pointer);
+    } catch {
+      // Already released
+    }
+    this.el.classList.remove('ly-drag-on');
+    const op = drop ? drag.op : null;
+    if (!op) {
+      this.render();
+      return;
+    }
+    const box = this.el.querySelector<HTMLElement>('.ly-dragging');
+    box?.classList.remove('ly-dragging');
+    box?.style.removeProperty('transform');
+    void this.act(() => this.applyMove(op)).then(() => this.refresh());
   }
 
   /** One change at a time: the engine's answer redraws the panel (refresh) before the next. */
