@@ -25,7 +25,8 @@
 //    part of an instrument the part has not (item L5l3), with the same files. 11. Its settings (L5l4), 12. its system
 //    markings (L5l5) and 13. the Instruments dialog (L5l6: OK and Replace instrument), with the same files. 14. The
 //    mixer's tracks without playing (L5l10). 15. The instruments' names in the app's language (L5l11): the dialog and
-//    the files of the desktop in Brazilian Portuguese.
+//    the files of the desktop in Brazilian Portuguese. 16. Imported files with those names (L5l12), against the
+//    desktop's in Brazilian Portuguese.
 //   node tools/leve/check-playback.mjs
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -1105,6 +1106,36 @@ const wrongPt = ptChecks.filter(([, got, want]) => got !== want);
 for (const [name, got, want] of wrongPt) fail(`instruments in Portuguese: ${name}: ${got}, should be ${want}`);
 if (!wrongPt.length) {
   console.log("instruments in Portuguese: the dialog's families, orders, instruments and descriptions as the desktop's, and the 4 runs save the desktop's files");
+}
+
+// 16. Item L5l12: importing with the instruments' names in the app's language. The desktop in Brazilian Portuguese
+// opened each file of tests/fixtures/import-names (File > Open) and saved it (Ctrl+S: real-pt-<file>.mscz;
+// tools/leve/import-names-real.ps1). Its MIDI import names the instruments by the templates, in Portuguese
+// ("Violinos (seção)", "Trompete", "Órgão"), and its MusicXML import, which matches a part's name with the templates'
+// names (searchTemplateForInstrNameList), finds other instruments in Portuguese (testInstrImport's "Eb Alto Clarinet"
+// is a C clarinet there, testFinaleInstr's parts pianos). The engine, with the table part 15 gave it (as the page now
+// gives it before an import), saves the desktop's files: every line of the .mscx but three that are not the import's
+// (the desktop's <open>1</open> of a score shown in a tab, item L5l13, the platform and the day it was made), and the
+// audiosettings.json. Without the table (English), they differ.
+const IMPORT_NAMES = ['testInstrImport.xml', 'testFinaleInstr.xml', 'instrument_channels.mid', 'instrument_grand.mid', 'instrument_3staff_organ.mid'];
+const notImport = (xml) => clean(xml).replace(/\n\s*<open>1<\/open>/, '').replace(/<metaTag name="(platform|creationDate)">[^<]*<\/metaTag>/g, '');
+const sameImport = (file) => {
+  leve.open(join(root, 'tests/fixtures/import-names', file));
+  const ours = savedEntries('import.mscz');
+  const real = unzipSync(readFileSync(join(root, 'tests/fixtures/import-names', `real-pt-${file}.mscz`)));
+  const main = (z) => strFromU8(z[Object.keys(z).find((f) => f.endsWith('.mscx') && !f.includes('/'))]);
+  const wrong = [notImport(main(ours)) === notImport(main(real)) ? '' : 'the .mscx', sameAudio(ours['audiosettings.json'], real['audiosettings.json']) ? '' : 'audiosettings.json'].filter(Boolean);
+  return wrong.length ? `different: ${wrong.join(', ')}` : 'same';
+};
+const importChecks = IMPORT_NAMES.map((file) => [`${file}: saved`, sameImport(file), 'same']);
+leve.engine.FS.writeFile('/work/instruments.txt', new Uint8Array());
+leve.call('leve_instruments_translate', 'number', ['string'], ['/work/instruments.txt']);
+importChecks.push(['instrument_channels.mid without the table: saved', sameImport('instrument_channels.mid').startsWith('different'), true]);
+importChecks.push(['testInstrImport.xml without the table: saved', sameImport('testInstrImport.xml').startsWith('different'), true]);
+const wrongImport = importChecks.filter(([, got, want]) => got !== want);
+for (const [name, got, want] of wrongImport) fail(`imported in Portuguese: ${name}: ${got}, should be ${want}`);
+if (!wrongImport.length) {
+  console.log(`imported in Portuguese: ${IMPORT_NAMES.length} files (MusicXML and MIDI) save the desktop's files with the Portuguese names, and differ without them`);
 }
 
 process.exit(failed ? 1 : 0);

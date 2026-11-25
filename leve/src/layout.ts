@@ -20,23 +20,10 @@ import './layout.css';
 import { ask } from './dialog';
 import type { EngineClient } from './engineClient';
 import { lang, t, type MessageKey } from './i18n';
+import { giveInstrumentTexts } from './instrumentTexts';
 import { CLEF_NAMES, REMOVE_ASK, STAFF_TYPE_NAMES, SYSTEM_NAMES } from './layoutData';
 import { menuButton } from './menus';
 import type { InstrumentSettings, LayoutGroup, LayoutLayer, LayoutPart, LayoutState, LayoutStaff, PartOp, StaffSettings } from './protocol';
-
-/** The instruments' names in each language, for the engine (item L5l11): downloaded when the Instruments dialog first
- *  opens, only the app's language. */
-const INSTRUMENT_TEXTS: Record<typeof lang, () => Promise<{ default: string }>> = {
-  en: () => import('./locales/instruments.en.data'),
-  pt: () => import('./locales/instruments.pt.data'),
-  es: () => import('./locales/instruments.es.data'),
-  fr: () => import('./locales/instruments.fr.data'),
-  de: () => import('./locales/instruments.de.data'),
-  ja: () => import('./locales/instruments.ja.data'),
-  zh: () => import('./locales/instruments.zh.data'),
-};
-/** Whether the engine has them (the worker keeps them, also for an engine started again). */
-let instrumentTextsGiven = false;
 
 export interface LayoutHost {
   engine: EngineClient;
@@ -499,10 +486,9 @@ export class Layout {
     const opener = part === undefined ? this.el.querySelector<HTMLElement>('[data-ly="add"]') : this.el.querySelector<HTMLElement>(`[data-ly="s${part}"]`);
     let catalog;
     try {
-      // The names in the app's language (item L5l11), the first time: the desktop reads them translated at start
-      const texts = instrumentTextsGiven ? undefined : (await INSTRUMENT_TEXTS[lang]()).default;
-      catalog = await this.host.engine.request('instruments', { texts });
-      instrumentTextsGiven = true;
+      // The names in the app's language (item L5l11), given once: the desktop reads them translated at start
+      await giveInstrumentTexts(this.host.engine);
+      catalog = await this.host.engine.request('instruments', {});
     } catch {
       return;
     }

@@ -445,9 +445,12 @@ export type EngineRequest =
   | { id: number; type: 'layout' }
   /** The settings of an instrument or, with `staff`, of a staff (item L5l4), by its index in the score. */
   | { id: number; type: 'layoutSettings'; staff: boolean; index: number }
-  /** The Instruments dialog's data (leve_instruments, item L5l6); with `texts`, the instruments' names in the app's
-   *  language first (leve_instruments_translate, item L5l11: locales/instruments.<code>.data.ts). */
-  | { id: number; type: 'instruments'; texts?: string }
+  /** The Instruments dialog's data (leve_instruments, item L5l6). */
+  | { id: number; type: 'instruments' }
+  /** The instruments' names in the app's language (leve_instruments_translate, items L5l11 and L5l12:
+   *  locales/instruments.<code>.data.ts), given before the Instruments dialog and before an import; the worker keeps
+   *  them. Answers how many translations the engine got (0 when it had them, or before it started: then when it starts). */
+  | { id: number; type: 'instrumentTexts'; texts: string }
   | { id: number; type: 'close' }
   | { id: number; type: 'stats' }
   /** Writes the open score. `name` is the file's name without the suffix (and the folder's, for "mscx").
@@ -529,6 +532,7 @@ export type EngineResult = {
   /** null when the notation shown has not the instrument or the staff. */
   layoutSettings: InstrumentSettings | StaffSettings | null;
   instruments: InstrumentsCatalog;
+  instrumentTexts: number;
   close: { closed: true };
   stats: EngineStats;
   write: { files: WrittenFile[] };

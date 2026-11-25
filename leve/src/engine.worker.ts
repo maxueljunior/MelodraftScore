@@ -366,16 +366,18 @@ let createEngine: CreateEngine | null = null;
 let engineCode: Promise<WebAssembly.Module> | null = null;
 let startedWith: { log: boolean; scoreStyle?: string; partStyle?: string } = { log: false };
 
-/** The instruments' names in the app's language (item L5l11), as the page gave them with the Instruments dialog: kept,
- *  so that an engine started again (item L4k) names the instruments of the actions it does again as the first did. */
+/** The instruments' names in the app's language (item L5l11), as the page gave them before the Instruments dialog or an
+ *  import (item L5l12): kept, so that an engine started again (item L4k) names the instruments of the actions it does
+ *  again, and of what it imports, as the first did. */
 let instrumentTexts: string | null = null;
 const INSTRUMENT_TEXTS = '/work/instruments.txt';
 /** Gives the engine the instruments' names (leve_instruments_translate), through a file: too long for the stack. */
-function translateInstruments(e: Engine): void {
-  if (instrumentTexts === null) return;
+function translateInstruments(e: Engine): number {
+  if (instrumentTexts === null) return 0;
   e.FS.writeFile(INSTRUMENT_TEXTS, new TextEncoder().encode(instrumentTexts));
-  e.ccall('leve_instruments_translate', 'number', ['string'], [INSTRUMENT_TEXTS]);
+  const count = e.ccall('leve_instruments_translate', 'number', ['string'], [INSTRUMENT_TEXTS]) as number;
   e.FS.unlink(INSTRUMENT_TEXTS);
+  return count;
 }
 
 async function init(pageBase: string, log = false, scoreStyle?: string, partStyle?: string): Promise<EngineResult['init']> {
@@ -1478,12 +1480,18 @@ async function handle(data: EngineRequest): Promise<void> {
       }
       case 'instruments':
         if (!engine || !opened) throw new Error('no score is open');
-        if (data.texts !== undefined && data.texts !== instrumentTexts) {
-          instrumentTexts = data.texts;
-          translateInstruments(engine);
-        }
         reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_instruments', 'number')) ?? '{}') as InstrumentsCatalog });
         break;
+      case 'instrumentTexts': {
+        // Kept, and given to the engine now or when it starts (item L5l12: before an import, which looks them up)
+        let count = 0;
+        if (data.texts !== instrumentTexts) {
+          instrumentTexts = data.texts;
+          if (engine) count = translateInstruments(engine);
+        }
+        reply({ id: data.id, ok: true, result: count });
+        break;
+      }
       case 'videoBegin':
         reply({ id: data.id, ok: true, result: videoBegin(data) });
         break;

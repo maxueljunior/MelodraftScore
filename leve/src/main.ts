@@ -30,6 +30,7 @@ import {
 import type { FileKind, OpenedFile } from './saving';
 import { loadAppPrefs, startPartStyle, startScoreStyle } from './appPrefs';
 import { importOptions } from './importPrefs';
+import { giveInstrumentTexts, importsWithNames } from './instrumentTexts';
 import type { PreferencesHost } from './preferencesDialog';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
@@ -331,10 +332,14 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
   setStatus(t('opening', name));
   tell(t('opening', name));
   desk.dataset.state = 'opening';
+  // An import looks the instruments up in the app's language, as the desktop's (item L5l12): their names are given to
+  // the engine first, downloaded while the file is read (without them, the English names)
+  const names = importsWithNames(suffix) ? giveInstrumentTexts(engine).catch(() => {}) : null;
   try {
     const bytes = await file.arrayBuffer();
     const kept = bytes.slice(0);
     await ready;
+    await names;
     if (inEngine && scores.includes(inEngine)) await keepMixer(inEngine);
     // Preferences > Import as they are now (item L4e); the tab keeps them, to open the file the same way again
     const prefs = importOptions();

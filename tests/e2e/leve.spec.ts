@@ -3422,6 +3422,42 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L5l12: an import gets the instruments' names in the app's language, as the desktop's. In Brazilian
+  // Portuguese, a MIDI file: the names' file is downloaded with it (not with a MuseScore file), the instruments get the
+  // Portuguese names of the templates, and the file saved is the one the desktop saved in Portuguese (but its
+  // <open> of a score shown in a tab, item L5l13, the platform and the date).
+  test('an import gets the instruments’ names in the app’s language, as the desktop saves them', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+    });
+    const namesFiles: string[] = [];
+    context.on('request', (request) => {
+      const code = /\/assets\/instruments\.(\w+)\.data-[\w-]+\.js$/.exec(request.url())?.[1];
+      if (code) namesFiles.push(code);
+    });
+    const page = await context.newPage();
+    await start(page);
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    expect(namesFiles).toEqual([]);
+    await openShort(page, 'tests/fixtures/import-names/instrument_channels.mid');
+    expect(namesFiles).toEqual(['pt']);
+    await page.locator('#rail').getByRole('button', { name: 'Layout' }).click();
+    const panel = page.getByRole('complementary', { name: 'Layout' });
+    await expect.poll(() => panel.locator('.ly-list > li .ly-name').allTextContents()).toEqual(expect.arrayContaining(['Violinos', 'Trompete', 'Trombone']));
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const main = (files: Record<string, Uint8Array>) =>
+      strFromU8(files[Object.keys(files).find((f) => f.endsWith('.mscx') && !f.includes('/'))!])
+        .replace(/<eid>[^<]*<\/eid>/g, '')
+        .replace(/\n\s*<open>1<\/open>/, '')
+        .replace(/<metaTag name="(platform|creationDate)">[^<]*<\/metaTag>/g, '');
+    const real = unzipSync(readFileSync('tests/fixtures/import-names/real-pt-instrument_channels.mid.mscz'));
+    expect(main(unzipSync(readFileSync(await download.path())))).toBe(main(real));
+    expect(namesFiles).toEqual(['pt']);
+    await context.close();
+  });
+
   // In a part: the instrument's name on the part, its staves hiding together or not, "Never hide" and a voice hidden
   // (the score saved is real-part-settings.mscz's); then "Reset all formatting", Yes, gives the score's instrument back.
   test('the Layout panel: in a part, the settings and Reset all formatting, saved as the desktop saves them', async ({ browser }) => {
