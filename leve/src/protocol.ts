@@ -31,6 +31,9 @@ export interface OpenedScore extends ShownNotation {
   /** Opening changed the mixer of a file that had one, as the desktop's audio engine does when it adds the tracks (a
    *  Muse Sounds sound became MS Basic: leve_open_mixer_changed, item L5q), which marks the score not saved. */
   mixerChanged?: boolean;
+  /** Opening marked the score open, which the file had not (no <open>1</open>: an imported file, one from before
+   *  version 4; leve_open_marked_open, item L5l13), which marks the desktop's score not saved (Notation::openChanged). */
+  markedOpen?: boolean;
 }
 
 /** A warning window of the desktop app (MessageBox::warning): its title and its text, with an OK button. */

@@ -63,8 +63,8 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L5l13. O `<open>1</open>` da partitura importada [Opus]**: o app o salva (a partitura numa aba); o motor não a marca aberta, e o arquivo sai sem ele (L5l12). E os de antes da 4.0.
 - [ ] **L5l14. Outros textos da importação no idioma do app [Opus]**: "Music by %1", "Words by %1" e "Free time" do Guitar Pro (`iex_guitarpro`), e o instrumento de um arquivo do MuseScore 1 achado pelo nome traduzido (`recognizeMusicXmlId`). Comparar com o app (`import-names-real.ps1`).
+- [ ] **L5l15. O nome na aba de um arquivo importado [Opus]**: o app mostra a extensão ("*reunion.mscz"; um `.mscz` da 4 não: `NotationProject::displayName`); aqui nunca (L5l13).
 - [ ] **L5l8. O tipo de pauta comparado com o app [Opus]**: salvar no app real um violão em tablatura e uma bateria em percussão e comparar (o L5l4 só seguiu o código).
 - [ ] **L5l7. Arrastar no painel Layout [Opus]**: arrastar linhas (`moveRows`) e selecionar várias no toque (L5l3).
 - [ ] **L5l9. "Mais opções" do Layout [Opus]**: Expandir e Recolher tudo e a ordem dos instrumentos (`LayoutPanelContextMenuModel`, `instruments.xml` do L5l6).

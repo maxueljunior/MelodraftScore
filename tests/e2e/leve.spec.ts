@@ -2900,7 +2900,9 @@ test.describe('light version', () => {
   const openShort = async (page: Page, file: string | { name: string; mimeType: string; buffer: Buffer }) => {
     await page.locator('#file').setInputFiles(file);
     const name = typeof file === 'string' ? file.split('/').pop()! : file.name;
-    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText(name.replace(/\.[^.]+$/, ''), { timeout: 60_000 });
+    // An import, or a file without its score's <open>, opens not saved ("*", item L5l13)
+    const title = name.replace(/\.[^.]+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText(new RegExp(`^\\*?${title}$`), { timeout: 60_000 });
     await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
   };
   const playAndWait = async (page: Page) => {
@@ -3424,8 +3426,8 @@ test.describe('light version', () => {
 
   // Item L5l12: an import gets the instruments' names in the app's language, as the desktop's. In Brazilian
   // Portuguese, a MIDI file: the names' file is downloaded with it (not with a MuseScore file), the instruments get the
-  // Portuguese names of the templates, and the file saved is the one the desktop saved in Portuguese (but its
-  // <open> of a score shown in a tab, item L5l13, the platform and the date).
+  // Portuguese names of the templates, and the file saved is the one the desktop saved in Portuguese (but the platform
+  // and the date; with the <open> of the score shown since item L5l13). The import is not saved, as there: "*" in its tab.
   test('an import gets the instruments’ names in the app’s language, as the desktop saves them', async ({ browser }) => {
     const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
     await context.addInitScript(() => {
@@ -3440,8 +3442,11 @@ test.describe('light version', () => {
     await start(page);
     await openShort(page, 'tests/fixtures/playback/mixer.mscz');
     expect(namesFiles).toEqual([]);
+    const shownTab = page.locator('[role="tab"][aria-selected="true"]');
+    await expect(shownTab).toHaveText('mixer');
     await openShort(page, 'tests/fixtures/import-names/instrument_channels.mid');
     expect(namesFiles).toEqual(['pt']);
+    await expect(shownTab).toHaveText('*instrument_channels');
     await page.locator('#rail').getByRole('button', { name: 'Layout' }).click();
     const panel = page.getByRole('complementary', { name: 'Layout' });
     await expect.poll(() => panel.locator('.ly-list > li .ly-name').allTextContents()).toEqual(expect.arrayContaining(['Violinos', 'Trompete', 'Trombone']));
@@ -3450,7 +3455,6 @@ test.describe('light version', () => {
     const main = (files: Record<string, Uint8Array>) =>
       strFromU8(files[Object.keys(files).find((f) => f.endsWith('.mscx') && !f.includes('/'))!])
         .replace(/<eid>[^<]*<\/eid>/g, '')
-        .replace(/\n\s*<open>1<\/open>/, '')
         .replace(/<metaTag name="(platform|creationDate)">[^<]*<\/metaTag>/g, '');
     const real = unzipSync(readFileSync('tests/fixtures/import-names/real-pt-instrument_channels.mid.mscz'));
     expect(main(unzipSync(readFileSync(await download.path())))).toBe(main(real));

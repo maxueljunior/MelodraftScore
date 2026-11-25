@@ -595,6 +595,19 @@ static void startParts()
 
 //! Whether opening the score changed the mixer of a file that had one (leve_open_mixer_changed, item L5q)
 static bool s_openMixerChanged = false;
+//! Whether opening the score marked it open (leve_open_marked_open, item L5l13)
+static bool s_openMarkedOpen = false;
+
+//! GlobalContext::setCurrentProject, after the desktop reads a file: the notation shown is the score's, which becomes
+//! open (doSetCurrentNotation, Notation::setIsOpen), so the saved file has its <open>1</open> and a change in a part
+//! lays the score out too (Score::update skips a score not open). A score not open before (an imported file, one from
+//! before version 4, a 4.x file saved without it) is then marked not saved: NotationProject listens already
+//! (Notation::openChanged, listenIfNeedSaveChanges).
+static void showScoreFirst()
+{
+    s_openMarkedOpen = !s_score->isOpen();
+    s_score->setIsOpen(true);
+}
 
 //! Item L5l10: the score's mixer gains the tracks the score gained and loses the ones it lost, as the desktop's audio
 //! engine, always on, leaves it (leve::playbackSyncTracks), after each change that can add or remove an instrument.
@@ -870,6 +883,7 @@ static int importScore(const io::path_t& filePath, const std::string& suffix)
     s_score = score;
     startParts();
     s_openMixerChanged = syncTracks(true);
+    showScoreFirst();
     return 1;
 }
 
@@ -980,6 +994,7 @@ int leve_open(const char* path)
     s_exportPart = nullptr;
     s_partFolders.clear();
     s_openMixerChanged = false;
+    s_openMarkedOpen = false;
     //! A score imported from another format has no mixer: the desktop's defaults (ProjectAudioSettings::makeDefault).
     leve::playbackSetAudioSettings(ByteArray(), nullptr);
 
@@ -1051,6 +1066,7 @@ int leve_open(const char* path)
     startParts();
     //! PlaybackController::setupSequenceTracks, as the desktop's audio engine adds the tracks (item L5l10)
     s_openMixerChanged = syncTracks(true);
+    showScoreFirst();
     return 1;
 }
 
@@ -4702,6 +4718,14 @@ char* leve_mixer_settings()
 int leve_open_mixer_changed()
 {
     return s_openMixerChanged ? 1 : 0;
+}
+
+//! After leve_open: 1 when opening marked the score open, which it was not in the file (no <open>1</open>: an imported
+//! file, one from before version 4, a 4.x file saved so), and which marks the desktop's score not saved (item L5l13:
+//! Notation::openChanged, listenIfNeedSaveChanges); else 0.
+int leve_open_marked_open()
+{
+    return s_openMarkedOpen ? 1 : 0;
 }
 
 //! After leve_open and the parts' changes done again (the page's partOps): the mixer kept by the page for this score,

@@ -1114,11 +1114,11 @@ if (!wrongPt.length) {
 // ("Violinos (seção)", "Trompete", "Órgão"), and its MusicXML import, which matches a part's name with the templates'
 // names (searchTemplateForInstrNameList), finds other instruments in Portuguese (testInstrImport's "Eb Alto Clarinet"
 // is a C clarinet there, testFinaleInstr's parts pianos). The engine, with the table part 15 gave it (as the page now
-// gives it before an import), saves the desktop's files: every line of the .mscx but three that are not the import's
-// (the desktop's <open>1</open> of a score shown in a tab, item L5l13, the platform and the day it was made), and the
+// gives it before an import), saves the desktop's files: every line of the .mscx but two that are not the import's
+// (the platform and the day it was made; the <open>1</open> of the score shown too since item L5l13), and the
 // audiosettings.json. Without the table (English), they differ.
 const IMPORT_NAMES = ['testInstrImport.xml', 'testFinaleInstr.xml', 'instrument_channels.mid', 'instrument_grand.mid', 'instrument_3staff_organ.mid'];
-const notImport = (xml) => clean(xml).replace(/\n\s*<open>1<\/open>/, '').replace(/<metaTag name="(platform|creationDate)">[^<]*<\/metaTag>/g, '');
+const notImport = (xml) => clean(xml).replace(/<metaTag name="(platform|creationDate)">[^<]*<\/metaTag>/g, '');
 const sameImport = (file) => {
   leve.open(join(root, 'tests/fixtures/import-names', file));
   const ours = savedEntries('import.mscz');
@@ -1136,6 +1136,30 @@ const wrongImport = importChecks.filter(([, got, want]) => got !== want);
 for (const [name, got, want] of wrongImport) fail(`imported in Portuguese: ${name}: ${got}, should be ${want}`);
 if (!wrongImport.length) {
   console.log(`imported in Portuguese: ${IMPORT_NAMES.length} files (MusicXML and MIDI) save the desktop's files with the Portuguese names, and differ without them`);
+}
+
+// 17. Item L5l13: the score shown is open (GlobalContext::setCurrentProject, Notation::setIsOpen), so the file saved
+// has its <open>1</open>, and a score the file had not open is marked not saved (Notation::openChanged). The desktop
+// opened tests/fixtures/open/no-open.mscz (mixer.mscz without its <open>) with "*" in its tab (mixer.mscz without it)
+// and saved real-no-open.mscz with Ctrl+S. Here also a file of MuseScore 3 and an import (part 16 compares its file).
+const markedOpen = () => leve.call('leve_open_marked_open', 'number');
+const scoreOpen = (z) => /\n\s*<open>1<\/open>/.test(strFromU8(z[Object.keys(z).find((f) => f.endsWith('.mscx') && !f.includes('/'))]));
+const openChecks = [];
+for (const [file, marked] of [['playback/mixer.mscz', 0], ['open/no-open.mscz', 1], ['canvas/reunion.mscz', 1], ['import-names/testInstrImport.xml', 1]]) {
+  leve.open(join(root, 'tests/fixtures', file));
+  openChecks.push([`${file} opened: marked open (not saved)`, markedOpen(), marked]);
+  const ours = savedEntries('open.mscz');
+  openChecks.push([`${file} saved: the score's <open>1</open>`, scoreOpen(ours), true]);
+  if (file === 'open/no-open.mscz') {
+    openChecks.push([`${file} saved: the desktop's file`, sameFiles(ours, unzipSync(readFileSync(join(root, 'tests/fixtures/open/real-no-open.mscz')))), 'same']);
+    leve.call('leve_open', 'number', ['string'], ['/work/open.mscz']);
+    openChecks.push([`${file} saved, opened again: marked open`, markedOpen(), 0]);
+  }
+}
+const wrongOpen = openChecks.filter(([, got, want]) => got !== want);
+for (const [name, got, want] of wrongOpen) fail(`the score open: ${name}: ${got}, should be ${want}`);
+if (!wrongOpen.length) {
+  console.log("the score open: saved with its <open>1</open>, as the desktop saves it; a file without it (4.x, MuseScore 3, an import) is marked not saved, the desktop's file not");
 }
 
 process.exit(failed ? 1 : 0);

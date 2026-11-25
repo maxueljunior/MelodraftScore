@@ -380,6 +380,12 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
       score.needSave = true;
       score.changedOutsideStack = true;
     }
+    // The score shown is marked open (GlobalContext::setCurrentProject, item L5l13): one the file had not open (an
+    // import, a file from before version 4) is not saved, outside the undo stack (Notation::openChanged)
+    if (opened.markedOpen) {
+      score.needSave = true;
+      score.changedOutsideStack = true;
+    }
     inEngine = score;
     scores.push(score);
     toast.textContent = '';

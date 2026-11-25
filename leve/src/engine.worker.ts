@@ -674,6 +674,8 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
   // Opening changed the mixer of a file that had one, as the desktop's audio engine does when it adds the tracks (a
   // Muse Sounds sound the web has not becomes MS Basic, item L5q): the score is not saved
   const mixerChanged = engine.ccall('leve_open_mixer_changed', 'number') === 1;
+  // The score shown first is marked open, as the desktop's (item L5l13): one the file had not open is not saved
+  const markedOpen = engine.ccall('leve_open_marked_open', 'number') === 1;
   const workTitle = text(engine.ccall('leve_meta_tag', 'number', ['string'], ['workTitle'])) ?? '';
   // What the desktop app would have said in a window while it read the file (item L4l)
   const warnings = JSON.parse(text(engine.ccall('leve_open_warnings', 'number')) ?? '[]') as OpenWarning[];
@@ -689,7 +691,7 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
     parts.mixer?.forEach((json, index) => json && engine!.ccall('leve_part_mixer_restore', null, ['number', 'string'], [index, json]));
     engine.ccall('leve_view', 'number', ['number'], [parts.view]);
   }
-  return { ...shown(), workTitle, mainSizes: main, warnings, mixerChanged };
+  return { ...shown(), workTitle, mainSizes: main, warnings, mixerChanged, markedOpen };
 }
 
 function partsState(): PartsState {
