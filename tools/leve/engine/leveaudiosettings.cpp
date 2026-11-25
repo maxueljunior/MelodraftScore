@@ -838,18 +838,17 @@ void LeveAudioSettings::noteTrack(const InstrumentTrackId& id)
     }
 }
 
-//! The tracks ProjectAudioSettings::write writes: there, each track in m_trackInputParamsMap, which in the desktop
-//! has every track of the score, since each one gets the parameters the audio engine applied when it is added (at
-//! the project's opening). Here a score that never played has none of those, so a track the mixer changed before
-//! that has only its output parameters or its mute and solo: it is written too, without "in" (as buildTrackObject
-//! leaves out what is missing), and reads back as the same track with the default sound. The desktop's map is an
-//! unordered_map, so its order is the standard library's; here it is the file's, then the order they came.
+//! The tracks ProjectAudioSettings::write writes: each track in m_trackInputParamsMap, which has every track of the
+//! score, since each one gets the parameters the audio engine applied when it is added (at the project's opening;
+//! here playbackSyncTracks, since item L5l10). A mute and solo of a track the score has not is not written: the one
+//! a file of MuseScore 1 gives before its instrument has an id (instrumentId "", read400::TRead::readProperties and
+//! applyCompat; item L5l16). The desktop's map is an unordered_map, so its order is the standard library's; here it
+//! is the file's, then the order they came.
 std::vector<InstrumentTrackId> LeveAudioSettings::writeTrackIds() const
 {
     std::vector<InstrumentTrackId> result;
     for (const InstrumentTrackId& id : m_trackOrder) {
-        if (muse::contains(m_trackInputParamsMap, id) || muse::contains(m_trackOutputParamsMap, id)
-            || muse::contains(m_trackSoloMuteStatesMap, id)) {
+        if (muse::contains(m_trackInputParamsMap, id)) {
             result.push_back(id);
         }
     }

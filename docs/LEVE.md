@@ -63,7 +63,6 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L5l16. O mixer de um arquivo do MuseScore 1 [Opus]**: o `audiosettings.json` salvo tem uma faixa a mais, com `instrumentId` vazio (o mudo e solo lidos antes do id do instrumento; `applyCompat`); o do app não (L5l14).
 - [ ] **L5l15. O nome na aba de um arquivo importado [Opus]**: o app mostra a extensão ("*reunion.mscz"; um `.mscz` da 4 não: `NotationProject::displayName`); aqui nunca (L5l13).
 - [ ] **L5l8. O tipo de pauta comparado com o app [Opus]**: salvar no app real um violão em tablatura e uma bateria em percussão e comparar (o L5l4 só seguiu o código).
 - [ ] **L5l7. Arrastar no painel Layout [Opus]**: arrastar linhas (`moveRows`) e selecionar várias no toque (L5l3).

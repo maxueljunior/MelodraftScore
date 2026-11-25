@@ -1174,10 +1174,9 @@ const OTHER_TEXTS = ['ms1-flute.mscz', 'ms1-guitar.mscx', 'tuplets2.gpx', 'dotte
 leve.engine.FS.writeFile('/work/instruments.txt', strToU8(JSON.parse(ptSource.slice(ptSource.indexOf('export default ') + 15, ptSource.lastIndexOf(';')))));
 leve.call('leve_instruments_translate', 'number', ['string'], ['/work/instruments.txt']);
 const { looksUpInstrumentsByName } = await import(pathToFileURL(join(root, 'leve/src/scoreVersion.ts')).href);
-// The audiosettings.json of a file of MuseScore 1 has a track more here, with the mute and solo of its instrument
-// before the id was known (instrumentId ""): item L5l16, not of the language. Its .mscx is the desktop's.
-const KNOWN = { 'ms1-flute.mscz': 'different: audiosettings.json', 'ms1-guitar.mscx': 'different: audiosettings.json' };
-const textChecks = OTHER_TEXTS.map((file) => [`${file}: saved`, sameImport(file), KNOWN[file] ?? 'same']);
+// A file of MuseScore 1 gives the mute and solo of its instrument before the id is known (instrumentId ""): the
+// desktop keeps it but writes only the score's tracks (ProjectAudioSettings::write, item L5l16).
+const textChecks = OTHER_TEXTS.map((file) => [`${file}: saved`, sameImport(file), 'same']);
 for (const [file, looks] of [['import-names/ms1-flute.mscz', true], ['import-names/ms1-guitar.mscx', true], ['canvas/reunion.mscz', false], ['canvas/triumph.mscz', false], ['playback/mixer.mscz', false]]) {
   textChecks.push([`${file}: looked up by name`, await looksUpInstrumentsByName(readFileSync(join(root, 'tests/fixtures', file)), file.split('/').pop()), looks]);
 }
@@ -1187,7 +1186,7 @@ for (const file of ['ms1-flute.mscz', 'ms1-guitar.mscx', 'dotted-gliss.gp']) tex
 const wrongTexts = textChecks.filter(([, got, want]) => got !== want);
 for (const [name, got, want] of wrongTexts) fail(`other texts in Portuguese: ${name}: ${got}, should be ${want}`);
 if (!wrongTexts.length) {
-  console.log(`other texts in Portuguese: ${OTHER_TEXTS.length} files (MuseScore 1 and Guitar Pro) save the desktop's files (MuseScore 1: the .mscx, L5l16), and differ without the table; the page asks for the table before the 2 of MuseScore 1 only`);
+  console.log(`other texts in Portuguese: ${OTHER_TEXTS.length} files (MuseScore 1 and Guitar Pro) save the desktop's files (the .mscx and the audiosettings.json), and differ without the table; the page asks for the table before the 2 of MuseScore 1 only`);
 }
 
 process.exit(failed ? 1 : 0);
