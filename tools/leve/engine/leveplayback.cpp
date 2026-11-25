@@ -2803,8 +2803,8 @@ bool leve::playbackMixerFx(MasterScore* score, const std::string& channel, const
 
 ByteArray leve::playbackAudioSettingsToWrite()
 {
-    //! A score imported from another format that never played and whose mixer was never changed has none (the
-    //! desktop makes them from the instruments; MuseScore makes them again when it opens the file).
+    //! Since item L5l10 every score has its tracks here from its opening (playbackSyncTracks), as in the desktop; only
+    //! a score with no track at all has none.
     if (!s_writeAudioSettings && !audioSettings().hasAnyAudioSettings()) {
         return ByteArray();
     }
@@ -2829,6 +2829,110 @@ void leve::playbackRestoreAudioSettings(const ByteArray& json)
 leve::LeveAudioSettings& leve::playbackAudioSettings()
 {
     return audioSettings();
+}
+
+//! The tracks the desktop's audio engine would have now (PlaybackController's m_instrumentTrackIdMap, item L5l10)
+static std::set<InstrumentTrackId> s_engineTracks;
+
+//! What the audio engine applies of the sound a track is added with (EventAudioSource::applyInputParams): that sound
+//! when a synthesizer resolves it (SynthResolver::resolveSynth; the web's audio engine has only FluidSynth, with the
+//! MS Basic SoundFont: FluidResolver::refresh lists the font, as "Choose automatically", and each of its presets, as
+//! "MS Basic\<bank>\<program>"), and else its default sound (resolveDefaultSynth: MS Basic chosen automatically,
+//! AudioEngineConfiguration's DEFAULT_AUDIO_RESOURCE_META), as for a Muse Sounds or VST sound (item L5q).
+static AudioInputParams appliedInputParams(const AudioInputParams& in)
+{
+    if (in.isValid() && in.type() == AudioSourceType::Fluid
+        && (in.resourceMeta.id == DEFAULT_SOUND_FONT_NAME || in.resourceMeta.id.rfind(DEFAULT_SOUND_FONT_NAME + "\\", 0) == 0)) {
+        return in;
+    }
+    AudioInputParams result;
+    result.resourceMeta = soundFontResourceMeta(DEFAULT_SOUND_FONT_NAME, -1, -1, "");
+    return result;
+}
+
+bool leve::playbackSyncTracks(const MasterScore* score, const std::vector<std::pair<const void*, const Score*> >& parts,
+                              bool opening)
+{
+    if (opening) {
+        s_engineTracks.clear();
+    }
+    if (!score) {
+        return false;
+    }
+    leve::LeveAudioSettings& settings = audioSettings();
+    PlaybackModel model(nullptr);
+    InstrumentTrackIdSet all;
+    const std::vector<MixerTrack> tracks = scoreTrackIds(score, &all);
+    auto inScore = [&tracks](const InstrumentTrackId& id) {
+        return std::any_of(tracks.begin(), tracks.end(), [&id](const MixerTrack& t) { return t.id == id; });
+    };
+
+    //! PlaybackModel::clearExpiredTracks, then PlaybackController::removeTrack
+    for (auto it = s_engineTracks.begin(); it != s_engineTracks.end();) {
+        if (inScore(*it)) {
+            ++it;
+            continue;
+        }
+        settings.removeTrack(*it);
+        it = s_engineTracks.erase(it);
+    }
+
+    //! setupSequenceTracks: projectHadNoAudioSettings, read before any track is added
+    const bool projectHadNoAudioSettings = opening && !settings.hasAnyAudioSettings();
+    //! ProjectAudioSettings's settingsChanged, which each setter sends only for what it changes
+    bool changed = false;
+
+    //! PlaybackController::addTrack, for each track the model has that the audio engine has not (PlaybackModel::load,
+    //! notifyAboutChanges), and doAddTrack's onResolve
+    for (const MixerTrack& track : tracks) {
+        const InstrumentTrackId& id = track.id;
+        if (muse::contains(s_engineTracks, id)) {
+            continue;
+        }
+        s_engineTracks.insert(id);
+
+        AudioParams params = trackParamsToAdd(model, settings, id);
+        params.in = appliedInputParams(params.in);
+
+        const bool trackNewlyAdded = projectHadNoAudioSettings || !settings.trackHasExistingOutputParams(id);
+        //! ProjectAudioSettings::setTrackInputParams and setTrackOutputParams (only these fields count as a change)
+        if (!settings.trackHasInputParams(id) || !(settings.trackInputParams(id) == params.in)) {
+            changed = true;
+            settings.setTrackInputParams(id, params.in);
+        }
+        const AudioOutputParams& before = settings.trackOutputParams(id);
+        if (!settings.trackHasExistingOutputParams(id) || !muse::RealIsEqual(before.volume, params.out.volume)
+            || !muse::RealIsEqual(before.balance, params.out.balance) || before.fxChain != params.out.fxChain
+            || before.auxSends != params.out.auxSends) {
+            changed = true;
+        }
+        settings.setTrackOutputParams(id, params.out);
+
+        //! onTrackNewlyAdded: in each part notation but the one shown, a track it has no mute and solo for is muted
+        //! when the part has not the track's instrument, or hides it
+        if (trackNewlyAdded) {
+            for (const auto& [key, partScore] : parts) {
+                if (!partScore || key == settings.currentNotation() || settings.partTrackSoloMuteStateExists(key, id)) {
+                    continue;
+                }
+                const Part* part = partScore->partById(id.partId);
+                settings.setPartTrackSoloMuteState(key, id, { !part || !part->show(), /*solo*/ false });
+            }
+        }
+    }
+
+    //! PlaybackController::addAuxTrack (ProjectAudioSettings::setAuxOutputParams)
+    if (opening) {
+        for (aux_channel_idx_t idx = 0; idx < AUX_CHANNEL_NUM; ++idx) {
+            const AudioOutputParams out = auxParamsToAdd(settings, idx);
+            if (!settings.containsAuxOutputParams(idx) || !(settings.auxOutputParams(idx) == out)) {
+                changed = true;
+                settings.setAuxOutputParams(idx, out);
+            }
+        }
+    }
+
+    return opening && changed && !projectHadNoAudioSettings;
 }
 
 void leve::playbackSetNotation(const void* part, const Score* view)

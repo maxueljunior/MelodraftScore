@@ -63,7 +63,6 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L5l10. As faixas que o app grava [Opus]**: o app salva no `audiosettings.json` a faixa de cada instrumento (MS Basic, envios 0,3), também dos novos (L5l6) e dos de volta com Desfazer (L5l3); aqui, só depois de tocar. Com o L5q.
 - [ ] **L5l11. Os nomes dos instrumentos traduzidos [Opus]**: o diálogo (L5l6) mostra os nomes em inglês, e a partitura os recebe assim (o app em português salva "Flauta"). Traduzir no motor (`mtrc`, `instruments_xx.ts` baixado com o diálogo).
 - [ ] **L5l8. O tipo de pauta comparado com o app [Opus]**: salvar no app real um violão em tablatura e uma bateria em percussão e comparar (o L5l4 só seguiu o código).
 - [ ] **L5l7. Arrastar no painel Layout [Opus]**: arrastar linhas (`moveRows`) e selecionar várias no toque (L5l3).
@@ -71,7 +70,6 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 - [ ] **L3k. A saída de áudio [Opus]** em Preferências > Áudio e MIDI: escolher a saída do navegador (`setSinkId`), como o protótipo (item 2e4d de `docs/EVIDENCE.md`).
 - [ ] **L5r. Dispositivos MIDI [Opus]**: entrada e saída pelo Web MIDI, como o protótipo (`keys/midi-check.mjs`), e as linhas de Preferências > Áudio e MIDI.
 - [ ] **L5j. Tocar com uma seleção [Opus]**, quando houver seleção: o laço a partir dela (`toggleLoopPlayback`), as marcas de laço fora da reprodução (`addLoopBoundary` com `SelectedNoteTick`; hoje só tocando), "Tocar a partir da seleção" e o mudo das faixas fora dela (`updateSoloMuteStates`).
-- [ ] **L5q. Muse Sounds que a web não tem [Opus]**: o app põe o MS Basic padrão ao abrir (`doAddTrack`) e marca "não salvo"; aqui, ao tocar. Igualar o timbre mostrado, o arquivo salvo e escolher "MS Basic", que lá não tira os sound flags (L5o).
 - [ ] **L3f. O painel Braille [Opus]** (Visualizar > Braille e a entrada em Braille): `notationbraille.cpp` e `brailleinput*.cpp` sem o Qt, com o liblouis (compila, L6h) e as tabelas baixadas ao abrir o painel (`en-ueb-g1.ctb` e as que inclui: 8 arquivos, 73 KB). `braillecode.cpp` monta 515 objetos ao iniciar (104 KB de código): só quando usados.
 - [ ] **L6m. Onde o Exportar começa [Opus]**: no desktop e no protótipo, ao lado da partitura; aqui, na última pasta de exportação. Passar `score.handle ?? score.opened` como `startIn` (L6k).
 - [ ] **L6o. O texto do PDF como o do Qt [Opus]**: uma ligadura sai no texto do PDF como as letras que junta (o `pp` do Leland, o glifo de U+E52B, como dois U+E520); o Qt escreve o código que o `cmap` da fonte dá ao glifo (`QFontSubset::getReverseMap`, só o plano básico). Precisa do mapa inverso do `cmap` no `leve_hb` (hoje compilado com `HB_NO_FACE_COLLECT_UNICODES`). Conferir com `check-parts.mjs --real` (L2i). Também o `.notdef`, que aqui sai como o último caractere que caiu nele, e o hebraico, o árabe e o devanágari, que o Qt escreve letra a letra (L2d).

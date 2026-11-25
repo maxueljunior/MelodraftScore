@@ -656,8 +656,9 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
     const readError = text(engine.ccall('leve_open_error', 'number')) ?? '';
     throw Object.assign(new Error(`could not open ${name}`), { readError });
   }
-  // The mixer changed while the score was open before: it comes back in place of the file's.
-  if (mixer) engine.ccall('leve_mixer_restore', null, ['string'], [mixer]);
+  // Opening changed the mixer of a file that had one, as the desktop's audio engine does when it adds the tracks (a
+  // Muse Sounds sound the web has not becomes MS Basic, item L5q): the score is not saved
+  const mixerChanged = engine.ccall('leve_open_mixer_changed', 'number') === 1;
   const workTitle = text(engine.ccall('leve_meta_tag', 'number', ['string'], ['workTitle'])) ?? '';
   // What the desktop app would have said in a window while it read the file (item L4l)
   const warnings = JSON.parse(text(engine.ccall('leve_open_warnings', 'number')) ?? '[]') as OpenWarning[];
@@ -665,12 +666,15 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
   const main = mainSizes();
   // The parts as the page left them (item L7): opened and closed again in the same order, their mute and solo, and
   // the one shown. A new score shows itself (a score from before version 4 opens with its parts' tabs open).
+  // The mixer changed while the score was open before comes back in place of the file's, after those changes (which
+  // add and remove the tracks of the instruments they add and remove, item L5l10), so it is the mixer as it was left.
+  if (parts) for (const op of parts.ops) partOp(op);
+  if (mixer) engine.ccall('leve_mixer_restore', null, ['string'], [mixer]);
   if (parts) {
-    for (const op of parts.ops) partOp(op);
     parts.mixer?.forEach((json, index) => json && engine!.ccall('leve_part_mixer_restore', null, ['number', 'string'], [index, json]));
     engine.ccall('leve_view', 'number', ['number'], [parts.view]);
   }
-  return { ...shown(), workTitle, mainSizes: main, warnings };
+  return { ...shown(), workTitle, mainSizes: main, warnings, mixerChanged };
 }
 
 function partsState(): PartsState {
@@ -1424,13 +1428,26 @@ async function handle(data: EngineRequest): Promise<void> {
         // something (the mute asked for, or a score playing to pause), so hiding needs no download otherwise
         // A staff's eye (item L5l2) that showed its instrument too (value 2 or 3) does the same for the instrument, and
         // so does an instrument added to the part shown (item L5l3: the notation's partList onItemAdded)
+        // The Instruments dialog's OK (item L5l10) does the same for each instrument it added to the score (onItemAdded:
+        // the dialog's list is the score's order, its new ones without a part), and "Replace instrument" for the one
+        // it replaced, and the instrument settings for a name changed (onItemChanged: NotationParts::setInstrumentName and
+        // setInstrumentAbbreviature notify the part changed)
         let muted = false;
         const op = data.op;
-        const changedPart =
-          (op[0] === 'visible' || op[0] === 'partAdd') && value ? op[1] : op[0] === 'staffVisible' && value & 2 ? op[3] : -1;
-        if (changedPart >= 0 && (data.mute || playing)) {
+        const changedParts = !value
+          ? []
+          : op[0] === 'visible' || op[0] === 'partAdd' || op[0] === 'instrumentReplace' || (op[0] === 'instrumentSet' && op[2] <= 1)
+            ? [op[1]]
+            : op[0] === 'staffVisible'
+              ? value & 2 ? [op[3]] : []
+              : op[0] === 'partsSet'
+                ? (JSON.parse(op[1]) as { instruments: { part: number }[] }).instruments.flatMap((item, index) => (item.part < 0 ? [index] : []))
+                : [];
+        if (changedParts.length && (data.mute || playing)) {
           await loadPart('playback');
-          muted = engine!.ccall('leve_play_part_changed', 'number', ['number', 'number'], [changedPart, data.mute ? 1 : 0]) === 1;
+          for (const part of changedParts) {
+            if (engine!.ccall('leve_play_part_changed', 'number', ['number', 'number'], [part, data.mute ? 1 : 0]) === 1) muted = true;
+          }
         }
         reply({ id: data.id, ok: true, result: { ...shown(), value, muted } });
         break;

@@ -593,6 +593,20 @@ static void startParts()
     loadRows();
 }
 
+//! Whether opening the score changed the mixer of a file that had one (leve_open_mixer_changed, item L5q)
+static bool s_openMixerChanged = false;
+
+//! Item L5l10: the score's mixer gains the tracks the score gained and loses the ones it lost, as the desktop's audio
+//! engine, always on, leaves it (leve::playbackSyncTracks), after each change that can add or remove an instrument.
+static bool syncTracks(bool opening = false)
+{
+    std::vector<std::pair<const void*, const Score*> > parts;
+    for (const Excerpt* excerpt : s_notation) {
+        parts.emplace_back(excerpt, excerpt->excerptScore());
+    }
+    return leve::playbackSyncTracks(s_score, parts, opening);
+}
+
 //! The notation of a part is open (Notation::isOpen): a part not made yet has none.
 static bool isPartOpen(const Excerpt* excerpt)
 {
@@ -855,6 +869,7 @@ static int importScore(const io::path_t& filePath, const std::string& suffix)
     s_project = project;
     s_score = score;
     startParts();
+    s_openMixerChanged = syncTracks(true);
     return 1;
 }
 
@@ -889,6 +904,7 @@ int leve_open(const char* path)
     s_exportScore = nullptr;
     s_exportPart = nullptr;
     s_partFolders.clear();
+    s_openMixerChanged = false;
     //! A score imported from another format has no mixer: the desktop's defaults (ProjectAudioSettings::makeDefault).
     leve::playbackSetAudioSettings(ByteArray(), nullptr);
 
@@ -958,6 +974,8 @@ int leve_open(const char* path)
     s_score = project->masterScore();
     s_openedFile = filePath;
     startParts();
+    //! PlaybackController::setupSequenceTracks, as the desktop's audio engine adds the tracks (item L5l10)
+    s_openMixerChanged = syncTracks(true);
     return 1;
 }
 
@@ -2552,6 +2570,7 @@ int leve_undo(int undo)
     Score* shown = s_viewPart && s_viewPart->excerptScore() ? s_viewPart->excerptScore() : s_score;
     shown->undoRedo(undo != 0, nullptr);
     updateExcerpts();
+    syncTracks();
     loadRows();
     if (s_viewPart && !muse::contains(s_notation, s_viewPart)) {
         showPart(nullptr);
@@ -3014,11 +3033,9 @@ int leve_layout_remove(int staves, const char* list)
             score->setBracketsAndBarlines();
         }
         s_score->endCmd();
-        for (const ID& id : ids) {
-            leve::playbackAudioSettings().removePartTracks(id);
-        }
     }
     updateExcerpts();
+    syncTracks();
     loadRows();
     if (s_viewPart && !muse::contains(s_notation, s_viewPart)) {
         showPart(nullptr);
@@ -3856,10 +3873,8 @@ int leve_parts_set(const char* json)
         score->setBracketsAndBarlines();
     }
     s_score->endCmd();
-    for (const ID& id : removedIds) {
-        leve::playbackAudioSettings().removePartTracks(id);
-    }
     updateExcerpts();
+    syncTracks();
     loadRows();
     if (s_viewPart && !muse::contains(s_notation, s_viewPart)) {
         showPart(nullptr);
@@ -3927,6 +3942,7 @@ int leve_instrument_replace(int part, const char* id)
     }
     s_score->endCmd();
     updateExcerpts();
+    syncTracks();
     loadRows();
     return 1;
 }
@@ -4599,7 +4615,16 @@ char* leve_mixer_settings()
     return copyString(std::string(json.constChar(), json.size()));
 }
 
-//! Right after leve_open: the mixer kept by the page for this score, in place of the file's.
+//! After leve_open: 1 when opening changed the mixer of a file that had one (item L5q: a sound the web's audio engine
+//! has not, such as a Muse Sounds one, became MS Basic; a track or an aux channel the file had not was added), which
+//! marks the desktop's score not saved (ProjectAudioSettings's settingsChanged); else 0.
+int leve_open_mixer_changed()
+{
+    return s_openMixerChanged ? 1 : 0;
+}
+
+//! After leve_open and the parts' changes done again (the page's partOps): the mixer kept by the page for this score,
+//! in place of the file's.
 void leve_mixer_restore(const char* json)
 {
     leve::playbackRestoreAudioSettings(ByteArray(json, std::strlen(json)));

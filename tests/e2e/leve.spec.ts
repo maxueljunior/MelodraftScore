@@ -4111,6 +4111,42 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L5q: a score whose cello the desktop saved with a Muse Sounds sound, which the web has not (nor the desktop
+  // without Muse Sounds): as the desktop's audio engine when the score opens, the cello is MS Basic at once (the Mixer
+  // shows it, before any playing) and the score is not saved ("*" on its tab), as the desktop showed it
+  // (docs/LEVE-REGISTRO.md, L5l10); saved, its audiosettings.json is the one the desktop saved.
+  test('a Muse Sounds sound the web has not is MS Basic from the opening, and the score is not saved', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    const files = unzipSync(readFileSync('tests/fixtures/audio-midi/real-hide-off.mscz'));
+    const settings = JSON.parse(strFromU8(files['audiosettings.json']));
+    const cello = settings.tracks.find((t: { instrumentId: string }) => t.instrumentId === 'violoncello');
+    cello.in.resourceMeta = { attributes: { museName: 'Cello', playbackSetupData: 'strings.cello' }, hasNativeEditorSupport: false, id: '123', type: 'muse_sampler_sound_pack', vendor: 'Muse' };
+    cello.out.auxSends = [{ active: true, signalAmount: 0.1 }, { active: true, signalAmount: 0 }];
+    files['audiosettings.json'] = strToU8(JSON.stringify(settings, null, 4));
+    await page.locator('#file').setInputFiles({ name: 'muse.mscz', mimeType: 'application/octet-stream', buffer: Buffer.from(zipSync(files)) });
+    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('*muse', { timeout: 60_000 });
+    await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
+    const panel = page.getByRole('complementary', { name: 'Mixer' });
+    await expect(panel.getByRole('region', { name: 'Violoncello' }).getByRole('button', { name: /^Violoncello Timbre/ })).toHaveText('MS Basic');
+    expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /\/(audio|sound)\//.test(r.name)))).toBe(false);
+    const download = page.waitForEvent('download');
+    await page.keyboard.press('Control+s');
+    const saved = unzipSync(readFileSync(await (await download).path()));
+    const sorted = (bytes: Uint8Array) => {
+      const json = JSON.parse(strFromU8(bytes));
+      json.tracks.sort((a: { instrumentId: string }, b: { instrumentId: string }) => (a.instrumentId < b.instrumentId ? -1 : 1));
+      return json;
+    };
+    expect(sorted(saved['audiosettings.json'])).toEqual(sorted(unzipSync(readFileSync('tests/fixtures/layout/real-muse.mscz'))['audiosettings.json']));
+    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('muse');
+    await context.close();
+  });
+
   // Item L5k: a track's sound, from the mixer's sound menu (InputResourceItem). The new sound's part of the sound font
   // is downloaded before the change reaches the audio engine; the sound is saved with the score.
   test("the Mixer panel: a track's sound changes before and while playing, and is saved with the score", async ({ browser }) => {

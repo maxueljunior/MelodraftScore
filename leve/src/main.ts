@@ -368,6 +368,13 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
       scroll: [0, 0],
       thumbDone: false,
     };
+    // Opening changed the file's mixer (a Muse Sounds sound became MS Basic, item L5q): not saved, outside the undo
+    // stack, as the desktop's ProjectAudioSettings marks it; the mixer goes with the tab like a changed one
+    if (opened.mixerChanged) {
+      score.mixerChanged = true;
+      score.needSave = true;
+      score.changedOutsideStack = true;
+    }
     inEngine = score;
     scores.push(score);
     toast.textContent = '';

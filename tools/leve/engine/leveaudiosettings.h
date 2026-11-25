@@ -63,8 +63,10 @@ public:
     //! PlaybackController::removeTrack (item L5l3): the track's parameters (ProjectAudioSettings::removeTrackParams)
     //! and its mute and solo in the score's and in each part's (removeTrackSoloMuteState) go.
     void removeTrack(const mu::engraving::InstrumentTrackId& id);
-    //! Every track of the instrument whose part id is `partId` goes so (the instrument removed from the score).
-    void removePartTracks(const muse::ID& partId);
+    //! Whether the track has a sound saved (m_trackInputParamsMap), and output parameters
+    //! (ProjectAudioSettings::trackHasExistingOutputParams)
+    bool trackHasInputParams(const mu::engraving::InstrumentTrackId& id) const;
+    bool trackHasExistingOutputParams(const mu::engraving::InstrumentTrackId& id) const;
     //! The mute and solo of a track in the notation shown (PlaybackController's m_notation->soloMuteState()): the
     //! score's (the master notation's, read and written with the rest of this file), or a part's (setCurrentNotation)
     const SoloMuteState& trackSoloMuteState(const mu::engraving::InstrumentTrackId& id) const;
@@ -98,6 +100,8 @@ public:
     bool readPart(PartKey part, const muse::ByteArray& json);
     //! NotationSoloMuteState::setTrackSoloMuteState on a part's (MasterNotation::initNotationSoloMuteState)
     void setPartTrackSoloMuteState(PartKey part, const mu::engraving::InstrumentTrackId& id, const SoloMuteState& state);
+    //! NotationSoloMuteState::trackSoloMuteStateExists on a part's (item L5l10)
+    bool partTrackSoloMuteStateExists(PartKey part, const mu::engraving::InstrumentTrackId& id) const;
     //! NotationSoloMuteState::write, the part's file. Empty for a part that has none.
     muse::ByteArray writePart(PartKey part) const;
     //! The notation shown, whose mute and solo trackSoloMuteState gives: a part, or nullptr for the score.

@@ -28,6 +28,9 @@ export interface OpenedScore extends ShownNotation {
   /** The warnings the desktop app shows in a window while it opens this file, in English (leve_open_warnings, item
    *  L4l): a Capella file with an error says "Import failed: …", and the score opens with what was read. */
   warnings: OpenWarning[];
+  /** Opening changed the mixer of a file that had one, as the desktop's audio engine does when it adds the tracks (a
+   *  Muse Sounds sound became MS Basic: leve_open_mixer_changed, item L5q), which marks the score not saved. */
+  mixerChanged?: boolean;
 }
 
 /** A warning window of the desktop app (MessageBox::warning): its title and its text, with an OK button. */

@@ -815,31 +815,20 @@ void LeveAudioSettings::removeTrack(const InstrumentTrackId& id)
     }
 }
 
-void LeveAudioSettings::removePartTracks(const muse::ID& partId)
+bool LeveAudioSettings::trackHasInputParams(const InstrumentTrackId& id) const
 {
-    std::vector<InstrumentTrackId> tracks;
-    auto collect = [&](const InstrumentTrackId& id) {
-        if (id.partId == partId && !muse::contains(tracks, id)) {
-            tracks.push_back(id);
-        }
-    };
-    for (const auto& pair : m_trackInputParamsMap) {
-        collect(pair.first);
-    }
-    for (const auto& pair : m_trackOutputParamsMap) {
-        collect(pair.first);
-    }
-    for (const auto& pair : m_trackSoloMuteStatesMap) {
-        collect(pair.first);
-    }
-    for (const auto& pair : m_parts) {
-        for (const InstrumentTrackId& id : pair.second.order) {
-            collect(id);
-        }
-    }
-    for (const InstrumentTrackId& id : tracks) {
-        removeTrack(id);
-    }
+    return muse::contains(m_trackInputParamsMap, id);
+}
+
+bool LeveAudioSettings::trackHasExistingOutputParams(const InstrumentTrackId& id) const
+{
+    return muse::contains(m_trackOutputParamsMap, id);
+}
+
+bool LeveAudioSettings::partTrackSoloMuteStateExists(PartKey part, const InstrumentTrackId& id) const
+{
+    auto it = m_parts.find(part);
+    return it != m_parts.end() && muse::contains(it->second.states, id);
 }
 
 void LeveAudioSettings::noteTrack(const InstrumentTrackId& id)

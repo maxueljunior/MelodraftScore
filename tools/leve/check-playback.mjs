@@ -153,6 +153,14 @@ const input = (meta, config = {}) => ({
   attributes: Object.fromEntries(Object.entries(meta?.attributes ?? {}).sort((a, b) => (a[0] < b[0] ? -1 : 1))),
   config: Object.keys(config).sort(),
 });
+// Item L5l10: the sound a track has from the opening, as the desktop's audio engine applies it when the score opens
+// (EventAudioSource::applyInputParams): the file's when the web's audio engine has it (MS Basic, or one of its
+// presets), else MS Basic chosen automatically.
+const DEFAULT_SOUND = { id: 'MS Basic', type: 'fluid_soundfont', vendor: 'Fluid', attributes: { playbackSetupData: 'last.last.last', soundFontName: 'MS Basic' } };
+const applied = (file) =>
+  file?.resourceMeta?.type === 'fluid_soundfont' && /^MS Basic(\\|$)/.test(file.resourceMeta.id ?? '')
+    ? input(file.resourceMeta, file.unitConfiguration)
+    : input(DEFAULT_SOUND);
 function expectedMixer(settings, tracks) {
   const saved = new Map((settings?.tracks ?? []).map((track) => [`${track.partId}:${track.instrumentId}`, track]));
   const isMetronome = (track) => track.instrument === 'metronome';
@@ -167,12 +175,12 @@ function expectedMixer(settings, tracks) {
     tracks: tracks.map((track) => {
       const file = saved.get(`${track.part}:${track.instrument}`);
       const out = output(file?.out);
-      if (isMetronome(track)) return { in: input(file?.in?.resourceMeta, file?.in?.unitConfiguration), out: { ...out, muted: true } };
+      if (isMetronome(track)) return { in: applied(file?.in), out: { ...out, muted: true } };
       if (!out.auxSends.length) out.auxSends = DEFAULT_SENDS;
       const solo = file?.soloMuteState?.solo ?? false;
       const forceMute = hasSolo && !solo;
       return {
-        in: input(file?.in?.resourceMeta, file?.in?.unitConfiguration),
+        in: applied(file?.in),
         out: { ...out, solo, forceMute, muted: (file?.soloMuteState?.mute ?? false) || forceMute },
       };
     }),
@@ -204,6 +212,18 @@ const settingsOf = (file) => {
   const entry = unzipSync(readFileSync(file))['audiosettings.json'];
   return entry ? JSON.parse(strFromU8(entry)) : null;
 };
+// Two audiosettings.json files with the same content (item L5l10): the desktop writes the tracks in the order of an
+// unordered_map (ProjectAudioSettings's m_trackInputParamsMap, NotationSoloMuteState's), so they are compared by their
+// part and instrument, each with its keys in order.
+const sortedKeys = (v) =>
+  Array.isArray(v) ? v.map(sortedKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortedKeys(v[k])])) : v;
+const audioContent = (bytes) => {
+  if (!bytes) return null;
+  const json = sortedKeys(JSON.parse(strFromU8(bytes)));
+  json.tracks?.sort((a, b) => (`${a.partId}:${a.instrumentId}` < `${b.partId}:${b.instrumentId}` ? -1 : 1));
+  return JSON.stringify(json);
+};
+const sameAudio = (ours, real) => audioContent(ours) === audioContent(real);
 
 leve.open(join(root, 'tests/fixtures/playback/mixer.musicxml'));
 checkMixer('mixer.musicxml (no audiosettings.json: the defaults)', null);
@@ -309,7 +329,9 @@ const mixerSet = (channel, field, value) => {
   if (leve.call('leve_mixer_set', 'number', ['string', 'string', 'number'], [channel, field, value]) !== 1) fail(`the mixer has no ${channel}`);
 };
 const mixerState = () => JSON.parse(text(leve.call('leve_mixer', 'number')));
-for (const file of ['audio-midi/real-hide-on.mscz', 'audio-midi/real-hide-off.mscz', 'playback/mixer.mscz']) {
+// (playback/mixer.mscz, whose file has no track, gains each one when it opens, as the desktop's audio engine adds them:
+// part 14, against the desktop's own files.)
+for (const file of ['audio-midi/real-hide-on.mscz', 'audio-midi/real-hide-off.mscz']) {
   const original = strFromU8(unzipSync(readFileSync(join(root, 'tests/fixtures', file)))['audiosettings.json']);
   if (`${qtJson(JSON.parse(original))}\n` !== original) {
     fail(`${file}: the Qt text written here is not the file's`);
@@ -382,20 +404,24 @@ leve.call('leve_mixer_restore', null, ['string'], [kept]);
 if (strip(dump()) !== strip(sentNow)) fail('mixer kept by the page: opened again, something else is sent');
 else console.log('mixer kept by the page while another score is open: given back, the same is sent');
 
-// An imported score: no audiosettings.json until the mixer changes; then the change, saved and opened again. A track
-// changed before playing has no sound saved ("in"): it reads back with the default sound, as before.
+// An imported score (item L5l10): saved, its audiosettings.json has each track as the desktop's audio engine leaves it
+// when it opens the score (projectHadNoAudioSettings: nothing marked not saved), the same as the desktop's for the
+// same two instruments in mixer.mscz (real-move-up, the tracks compared in any order); then a change, saved and
+// opened again.
 leve.open(join(root, 'tests/fixtures/playback/mixer.musicxml'));
+const importedChanged = leve.call('leve_open_mixer_changed', 'number');
 leve.call('leve_export', 'number', ['string', 'string', 'number', 'number'], ['/work/imported.mscz', 'mscz', 0, 0]);
-const untouched = unzipSync(leve.engine.FS.readFile('/work/imported.mscz'))['audiosettings.json'];
+const untouched = sameAudio(unzipSync(leve.engine.FS.readFile('/work/imported.mscz'))['audiosettings.json'],
+  unzipSync(readFileSync(join(root, 'tests/fixtures/layout/real-move-up.mscz')))['audiosettings.json']);
 mixerSet('track:1:flute', 'volume', -12);
 mixerSet('track:2:violoncello', 'mute', 1);
 leve.call('leve_export', 'number', ['string', 'string', 'number', 'number'], ['/work/imported.mscz', 'mscz', 0, 0]);
 const importedJson = JSON.parse(strFromU8(unzipSync(leve.engine.FS.readFile('/work/imported.mscz'))['audiosettings.json']));
 openBytes('imported.mscz', leve.engine.FS.readFile('/work/imported.mscz'));
 const importedSent = dump();
-if (untouched || trackOf(importedSent, 'flute').out.volume !== -12 || !trackOf(importedSent, 'violoncello').out.muted) {
-  fail(`imported score: ${untouched ? 'an audiosettings.json without a change' : 'the change did not come back'}`);
-} else console.log('imported score: no audiosettings.json until the mixer changes; the volume and the mute saved come back');
+if (!untouched || importedChanged !== 0 || trackOf(importedSent, 'flute').out.volume !== -12 || !trackOf(importedSent, 'violoncello').out.muted) {
+  fail(`imported score: ${!untouched ? "its audiosettings.json is not the desktop's" : importedChanged ? 'marked not saved' : 'the change did not come back'}`);
+} else console.log("imported score: its audiosettings.json is the desktop's, not marked not saved; the volume and the mute saved come back");
 checkMixer('the imported score saved with its mixer changed', importedJson);
 
 // The metronome's mute is the metronome (PlaybackController::setTrackSoloMuteState).
@@ -451,7 +477,11 @@ const soundChecks = [
   ['opened again', rounded(banjoReopened), rounded(banjo)],
   ['chosen automatically again', rounded(backToAutomatic), rounded(input(automatic))],
 ];
-// A Muse Sounds sound the desktop saved, with the reverb send at 10%: MS Basic gives it 30% again.
+// Item L5q: a Muse Sounds sound the desktop saved, with the reverb send at 10%, which the web's audio engine has not
+// (nor the desktop without Muse Sounds): from the opening it is MS Basic chosen automatically, as the desktop's
+// audio engine gives it when the score opens (doAddTrack), and the score is not saved; the sends stay. The file saved
+// is the one the desktop without Muse Sounds saved from the same file, opened and saved (real-muse.mscz). Another MS
+// Basic sound is then of the same kind, and the sends stay too.
 const museFile = structuredClone(desktopFile);
 const museCello = museFile.tracks.find((t) => t.instrumentId === 'violoncello');
 museCello.in.resourceMeta = { attributes: { museName: 'Cello', playbackSetupData: 'strings.cello' }, hasNativeEditorSupport: false, id: '123', type: 'muse_sampler_sound_pack', vendor: 'Muse' };
@@ -459,16 +489,25 @@ museCello.out.auxSends = [{ active: true, signalAmount: 0.1 }, { active: true, s
 const museMscz = unzipSync(readFileSync(join(root, 'tests/fixtures/audio-midi/real-hide-off.mscz')));
 museMscz['audiosettings.json'] = strToU8(JSON.stringify(museFile, null, 4));
 openBytes('muse.mscz', zipSync(museMscz));
+const museChanged = leve.call('leve_open_mixer_changed', 'number');
 const museShown = celloSound();
+leve.call('leve_export', 'number', ['string', 'string', 'number', 'number'], ['/work/muse-saved.mscz', 'mscz', 0, 0]);
+const museSaved = sameAudio(unzipSync(leve.engine.FS.readFile('/work/muse-saved.mscz'))['audiosettings.json'],
+  unzipSync(readFileSync(join(root, 'tests/fixtures/layout/real-muse.mscz')))['audiosettings.json']);
 mixerSound('track:2:violoncello', 0, 42);
 soundChecks.push(
-  ['a Muse Sounds sound shown', rounded(museShown), rounded({ id: '123', fluid: false, title: 'Cello', font: '', bank: -1, program: -1 })],
-  ['the aux sends after a Muse Sounds sound', rounded(trackOf(dump(), 'violoncello').out.auxSends), rounded([[0.3, true], [0.3, true]])],
+  ['a Muse Sounds sound the web has not, shown', rounded(museShown), rounded({ id: 'MS Basic', fluid: true, title: 'MS Basic', font: 'MS Basic', bank: -1, program: -1 })],
+  ['a Muse Sounds sound the web has not: not saved', museChanged, 1],
+  ["a Muse Sounds sound the web has not: saved as the desktop's", museSaved, true],
+  ['the aux sends after another MS Basic sound', rounded(trackOf(dump(), 'violoncello').out.auxSends), rounded([[0.1, true], [0, true]])],
 );
+// The file the desktop saved, opened: nothing changes.
+openBytes('muse-saved.mscz', leve.engine.FS.readFile('/work/muse-saved.mscz'));
+soundChecks.push(['the file saved, opened again: not marked', leve.call('leve_open_mixer_changed', 'number'), 0]);
 const wrongSound = soundChecks.filter(([, got, want]) => got !== want);
 for (const [name, got, want] of wrongSound) fail(`sound of a track: ${name}: ${got}, should be ${want}`);
 if (!wrongSound.length) {
-  console.log(`sound of a track: the cello a ${presetName(0, 105)} (FluidResolver's resource), sent, shown, saved and opened again; back to "Choose automatically" as the desktop saved it; from Muse Sounds to MS Basic, the sends at 30%`);
+  console.log(`sound of a track: the cello a ${presetName(0, 105)} (FluidResolver's resource), sent, shown, saved and opened again; back to "Choose automatically" as the desktop saved it; a Muse Sounds sound is MS Basic from the opening, not saved, saved as the desktop saves it, the sends kept`);
 }
 
 // 7. Item L5m: the effects. Each slot is an OutputResourceItem; a change sends the channel's chain with its blank
@@ -541,6 +580,24 @@ const flagChecks = [
 const wrongFlags = flagChecks.filter(([, got, want]) => got !== want);
 for (const [name, got, want] of wrongFlags) fail(`sound flags: ${name}: ${got}, should be ${want}`);
 if (!wrongFlags.length) console.log('sound flags: a new sound takes the 4 sound flags away (the same sound again does not), the 4 staff texts stay');
+// Item L5q: the same score with the violin's sound a Muse Sounds one: it is MS Basic from the opening and the flags
+// stay (the desktop does not take them away there, item L5o); "MS Basic" (Choose automatically) is then the same sound,
+// and they stay too, as in the desktop (onAudioResourceChanged returns early for the same resource).
+leve.open(join(root, 'tests/fixtures/playback/sound-flags.mscx'));
+leve.call('leve_export', 'number', ['string', 'string', 'number', 'number'], ['/work/flags-muse.mscz', 'mscz', 0, 0]);
+const flagsMuse = unzipSync(leve.engine.FS.readFile('/work/flags-muse.mscz'));
+const flagsMuseSettings = JSON.parse(strFromU8(flagsMuse['audiosettings.json']));
+const [, violinPart, violinInstrument] = violin.split(':');
+flagsMuseSettings.tracks.find((t) => t.partId === violinPart && t.instrumentId === violinInstrument).in.resourceMeta =
+  { attributes: { museName: 'Violin', playbackSetupData: 'strings.violin' }, hasNativeEditorSupport: false, id: '456', type: 'muse_sampler_sound_pack', vendor: 'Muse' };
+flagsMuse['audiosettings.json'] = strToU8(JSON.stringify(flagsMuseSettings, null, 4));
+openBytes('flags-muse.mscz', zipSync(flagsMuse));
+const museFlagsOpened = [leve.call('leve_open_mixer_changed', 'number'), hasFlags(), savedMscx().flags];
+mixerSound(violin, -1, -1);
+const museFlagsChosen = [hasFlags(), savedMscx().flags];
+if (rounded([museFlagsOpened, museFlagsChosen]) !== rounded([[1, true, 4], [true, 4]])) {
+  fail(`sound flags with a Muse Sounds sound: opened ${rounded(museFlagsOpened)}, MS Basic chosen ${rounded(museFlagsChosen)}`);
+} else console.log('sound flags with a Muse Sounds sound: MS Basic from the opening (not saved), the 4 flags kept, and kept when "MS Basic" is chosen');
 
 // 8. Item L5l: the Layout panel's eye. The desktop's own files: mixer.mscz with the Flute hidden in the Layout panel and
 // saved, with "Toggle track mute by showing/hiding instruments" on (real-hide-on.mscz) and off (real-hide-off.mscz).
@@ -616,10 +673,13 @@ if (!wrongMore.length) console.log('Layout panel: "Hide instrument" and "Hide st
 // with two parts, "Add staff" under the Flute (the part's staff linked to it) and the eye of the Piano's bass staff
 // (real-parts-staff-*). Every .mscx of the file saved is theirs, without the eids and the links' ids (both random).
 const clean = (xml) => withoutEids(xml).replace(/<linkedTo>[^<]*<\/linkedTo>/g, '<linkedTo/>');
+// Since item L5l10 also each audiosettings.json (the score's and each part's), against the desktop's in any track order.
 const sameFiles = (ours, real) => {
   const names = (z) => Object.keys(z).filter((f) => f.endsWith('.mscx')).sort();
   const main = (z) => names(z).find((f) => !f.includes('/'));
   const wrong = names(real).filter((f) => clean(strFromU8(ours[f.includes('/') ? f : main(ours)] ?? new Uint8Array())) !== clean(strFromU8(real[f])));
+  const audio = (z) => Object.keys(z).filter((f) => f.endsWith('audiosettings.json')).sort();
+  wrong.push(...[...new Set([...audio(real), ...audio(ours)])].filter((f) => !sameAudio(ours[f], real[f])));
   return names(ours).length === names(real).length && !wrong.length ? 'same' : `different: ${wrong.join(', ') || 'the files'}`;
 };
 const layoutFile = (name) => unzipSync(readFileSync(join(root, 'tests/fixtures/layout', name)));
@@ -632,8 +692,15 @@ const added = staffAdd(0);
 const addUndo = JSON.parse(text(leve.call('leve_parts', 'number'))).undo;
 const stavesAdded = stavesOf(0);
 const savedAdd = sameFiles(savedEntries('mixer.mscz'), layoutFile('real-staff-add.mscz'));
+// The desktop hid it in the file it had saved after "Add staff", opened again (each track then has a mute and solo:
+// NotationSoloMuteState::read)
+openBytes('staff-add.mscz', leve.engine.FS.readFile('/work/mixer.mscz'));
 const hidden = staffVisible(1, false);
 const savedHide = sameFiles(savedEntries('mixer.mscz'), layoutFile('real-staff-hide.mscz'));
+// The two Undos on one session: Add staff, then the new staff's eye
+leve.open(join(root, 'tests/fixtures/playback/mixer.mscz'));
+staffAdd(0);
+staffVisible(1, false);
 leve.call('leve_undo', 'number', ['number'], [1]);
 leve.call('leve_undo', 'number', ['number'], [1]);
 const undoneStaves = stavesOf(0);
@@ -766,7 +833,10 @@ const staffSet = (staff, field, value) => leve.call('leve_staff_set', 'number', 
 const layoutSettingsOf = (staff, index) => JSON.parse(text(leve.call(staff ? 'leve_staff_settings' : 'leve_instrument_settings', 'number', ['number'], [index])));
 leve.open(join(root, 'tests/fixtures/playback/mixer.mscz'));
 const instrumentBefore = layoutSettingsOf(false, 0);
-const instAnswers = [instrumentSet(0, 0, 'Flauta'), undoName(), instrumentSet(0, 1, 'Fl.'), undoName(), instrumentSet(0, 2, '1'), undoName(), instrumentSet(0, 2, '1')];
+// A name changed is the part changed (NotationParts::notifyAboutPartChanged): the page then calls
+// PlaybackController::onPartChanged, with Preferences > Audio & MIDI's option on (item L5l10)
+const named = (answer) => (leve.call('leve_play_part_changed', 'number', ['number', 'number'], [0, 1]), answer);
+const instAnswers = [named(instrumentSet(0, 0, 'Flauta')), undoName(), named(instrumentSet(0, 1, 'Fl.')), undoName(), instrumentSet(0, 2, '1'), undoName(), instrumentSet(0, 2, '1')];
 const instrumentAfter = layoutSettingsOf(false, 0);
 const savedInst = sameFiles(savedEntries('mixer.mscz'), layoutFile('real-inst-settings.mscz'));
 leve.call('leve_undo', 'number', ['number'], [1]);
@@ -912,8 +982,14 @@ if (!wrongSystem.length) {
 // Clarinet in B♭ (real-replace). The lists are what the dialog gave there (its screenshots); every .mscx is theirs
 // (without the eids and the links' ids).
 const instrumentsOf = () => JSON.parse(text(leve.call('leve_instruments', 'number')));
-const partsSet = (instruments, order, customized) =>
-  leve.call('leve_parts_set', 'number', ['string'], [JSON.stringify({ instruments: instruments.map(([part, instrument, soloist]) => ({ part, instrument, soloist: !!soloist })), order, customized })]);
+// Then, as the page does with Preferences > Audio & MIDI's option on (item L5l10), PlaybackController::onPartChanged
+// for each instrument added (the notation's partList onItemAdded): its track's mute and solo in the score, unmuted.
+const partChanged = (part) => leve.call('leve_play_part_changed', 'number', ['number', 'number'], [part, 1]);
+const partsSet = (instruments, order, customized) => {
+  const answer = leve.call('leve_parts_set', 'number', ['string'], [JSON.stringify({ instruments: instruments.map(([part, instrument, soloist]) => ({ part, instrument, soloist: !!soloist })), order, customized })]);
+  if (answer) instruments.forEach(([part], index) => part < 0 && partChanged(index));
+  return answer;
+};
 leve.open(join(root, mixerFile));
 const dialogData = instrumentsOf();
 const dlgRuns = [];
@@ -927,7 +1003,7 @@ dlgRun('a second Flute', mixerFile, 'mixer.mscz', () => partsSet([[0, 'flute'], 
 dlgRun('Orchestra, the Horn in F and the Violoncello soloist', mixerFile, 'mixer.mscz', () => partsSet([[0, 'flute'], [-1, 'horn'], [1, 'violoncello', true]], 'orchestra', false), 'real-dlg-orch.mscz');
 dlgRun('the Violoncello moved up', mixerFile, 'mixer.mscz', () => partsSet([[1, 'violoncello'], [0, 'flute']], '', true), 'real-dlg-move.mscz');
 dlgRun('with parts, the Flute off and the Oboe added', partsFile, 'parts.mscz', () => partsSet([[-1, 'oboe'], [1, 'piano']], 'orchestra', false), 'real-parts-dlg.mscz');
-dlgRun('the Flute replaced by the Clarinet in B♭', mixerFile, 'mixer.mscz', () => leve.call('leve_instrument_replace', 'number', ['number', 'string'], [0, 'bb-clarinet']), 'real-replace.mscz');
+dlgRun('the Flute replaced by the Clarinet in B♭', mixerFile, 'mixer.mscz', () => { const answer = leve.call('leve_instrument_replace', 'number', ['number', 'string'], [0, 'bb-clarinet']); partChanged(0); return answer; }, 'real-replace.mscz');
 const dlgWant = {
   'the Oboe and the Violin added': [1, 'Add/remove instruments', ['Violin', 'Flute', 'Violoncello', 'Oboe']],
   'a second Flute': [1, 'Add/remove instruments', ['Flute', 'Violoncello', 'Flute 2']],
@@ -951,6 +1027,31 @@ const wrongDialog = dialogChecks.filter(([, got, want]) => got !== want);
 for (const [name, got, want] of wrongDialog) fail(`Instruments dialog: ${name}: ${got}, should be ${want}`);
 if (!wrongDialog.length) {
   console.log("Instruments dialog: instruments added (two, a second of one, a transposing one), a soloist, another order, a move, one taken off with its part, and Replace instrument save the desktop's files");
+}
+
+// 14. Item L5l10: the tracks the desktop's audio engine, always on, leaves in the mixer, without playing here. Parts
+// 9 to 13 compare every audiosettings.json too (each track from the opening, the new instruments' with MS Basic and
+// the sends at 0.3, the parts' mute of a new instrument, the removed ones gone). Here the desktop's file of mixer.mscz
+// with the Flute removed in the Layout panel and put back with Edit > Undo (real-remove-undo): its track back with
+// the default parameters, without a mute and solo of its own; and opening a file whose mixer has every track changes
+// nothing (not marked not saved).
+leve.open(join(root, 'tests/fixtures/playback/mixer.mscz'));
+const plainOpenChanged = leve.call('leve_open_mixer_changed', 'number');
+mixerSet('track:1:flute', 'volume', -9);
+layoutRemove(false, [0]);
+leve.call('leve_undo', 'number', ['number'], [1]);
+const undoneRemove = sameFiles(savedEntries('mixer.mscz'), layoutFile('real-remove-undo.mscz'));
+leve.open(join(root, 'tests/fixtures/layout/real-remove-undo.mscz'));
+const fullOpenChanged = leve.call('leve_open_mixer_changed', 'number');
+const trackChecks = [
+  ['mixer.mscz (a mixer without tracks) opened: marked not saved', plainOpenChanged, 0],
+  ['the Flute removed and back with Undo (its volume changed before): saved', undoneRemove, 'same'],
+  ["the desktop's file opened: marked not saved", fullOpenChanged, 0],
+];
+const wrongTracks = trackChecks.filter(([, got, want]) => got !== want);
+for (const [name, got, want] of wrongTracks) fail(`mixer tracks: ${name}: ${got}, should be ${want}`);
+if (!wrongTracks.length) {
+  console.log("mixer tracks: each track from the opening as the desktop's audio engine leaves it; an instrument removed and back with Undo comes back with the default parameters, as the desktop saves it; nothing marked not saved");
 }
 
 process.exit(failed ? 1 : 0);

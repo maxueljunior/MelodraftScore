@@ -18,6 +18,8 @@
 #pragma once
 
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "global/types/bytearray.h"
 
@@ -51,6 +53,19 @@ void playbackSetAudioSettings(const muse::ByteArray& json, const mu::engraving::
 
 //! The open score's mixer, with each part's own mute and solo (item L7).
 LeveAudioSettings& playbackAudioSettings();
+
+//! Item L5l10: the tracks of the score's mixer as the desktop's audio engine leaves them, which there is always on
+//! (PlaybackController: setupSequenceTracks when the score opens, then addTrack and removeTrack each time
+//! NotationPlayback's model gains or loses a track: an instrument added, removed, replaced, or back with Undo). Each
+//! track the score gains gets the parameters doAddTrack sends, as the audio engine applies them (its sound when the web's
+//! audio engine has it, else MS Basic chosen automatically; the aux sends at 0.3), and the parts' mute of a new track
+//! (onTrackNewlyAdded: muted in a part that has not its instrument, or hides it); each track it loses goes; and when
+//! the score opens (`opening`), the two aux channels as addAuxTrack adds them. `parts` are the part notations
+//! (MasterNotation::excerpts: each one's key in playbackAudioSettings, and its score). With `opening`, true when that
+//! changed the mixer of a file that had one: the desktop then marks the score not saved (ProjectAudioSettings's
+//! settingsChanged), as for a Muse Sounds sound the web has not (item L5q).
+bool playbackSyncTracks(const mu::engraving::MasterScore* score,
+                        const std::vector<std::pair<const void*, const mu::engraving::Score*> >& parts, bool opening);
 
 //! The notation shown changed (PlaybackController::setNotation, item L7): a part's (its Excerpt as the key of its
 //! mute and solo in playbackAudioSettings, and its score) or the score's own (nullptr, nullptr). Its mute and solo
@@ -126,8 +141,7 @@ bool playbackMixerSoundFlags(mu::engraving::MasterScore* score, const std::strin
 bool playbackMixerFx(mu::engraving::MasterScore* score, const std::string& channel, const std::string& slots, int order,
                      const std::string& effect, int active);
 
-//! The audiosettings.json saved with the open score (ProjectAudioSettings::write), or nothing for a score imported
-//! from another format whose mixer neither played nor changed.
+//! The audiosettings.json saved with the open score (ProjectAudioSettings::write).
 muse::ByteArray playbackAudioSettingsToWrite();
 
 //! The mixer the page kept for a score it opens again (the engine holds one score at a time), in place of the file's.
