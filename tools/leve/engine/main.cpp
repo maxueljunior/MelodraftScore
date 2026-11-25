@@ -2333,7 +2333,8 @@ char* leve_parts()
     //! none: the item is off), its place ("index", UndoStack::currentIndex: it moves with every change, undo and
     //! redo), and whether it is back where the score was opened (UndoStack::isClean: NotationProject's needSave)
     const UndoStack* stack = s_score ? s_score->undoStack() : nullptr;
-    auto actionName = [](const UndoMacro* macro) { return macro ? jsonText(macro->actionName().str) : std::string("null"); };
+    //! The name with its arguments put in ("Hide voice 2", item L5l4): the engine has no translations, so the English.
+    auto actionName = [](const UndoMacro* macro) { return macro ? jsonText(macro->actionName().translated()) : std::string("null"); };
     json += ", \"undo\": " + actionName(stack ? stack->last() : nullptr) + ", \"redo\": "
             + actionName(stack ? stack->next() : nullptr) + ", \"index\": "
             + std::to_string(stack ? static_cast<int>(stack->currentIndex()) : 0) + ", \"clean\": "
@@ -2939,6 +2940,35 @@ int leve_layout_remove(int staves, const char* list)
     return 1;
 }
 
+//! NotationParts::doInsertPart in a part's score: `newPart` (a copy of the score's instrument, its staves the score's)
+//! goes in at `index` (AddPartToExcerpt), with its instruments, and each staff a new one linked to the score's, its
+//! contents cloned.
+static void insertPartIntoExcerpt(Score* score, Excerpt* excerpt, Part* newPart, size_t index)
+{
+    std::vector<Staff*> stavesCopy(newPart->staves());
+    newPart->clearStaves();
+    InstrumentList instrumentsCopy = newPart->instruments();
+    newPart->setInstruments({});
+    score->undo(new AddPartToExcerpt(excerpt, newPart, index));
+    for (auto it = instrumentsCopy.cbegin(); it != instrumentsCopy.cend(); ++it) {
+        newPart->setInstrument(new Instrument(*it->second), it->first);
+    }
+    const Fraction startTick = score->firstMeasure()->tick();
+    const Fraction endTick = score->lastMeasure()->endTick();
+    for (size_t staffIndex = 0; staffIndex < stavesCopy.size(); ++staffIndex) {
+        Staff* staff = stavesCopy[staffIndex];
+        Staff* staffCopy = Factory::createStaff(newPart);
+        staffCopy->setId(staff->id());
+        staffCopy->setScore(score);
+        staffCopy->setPart(newPart);
+        staffCopy->init(staff);
+        score->undoInsertStaff(staffCopy, staffIndex, false);
+        score->undo(new Link(staffCopy, staff));
+        Excerpt::cloneStaff2(staff, staffCopy, startTick, endTick);
+    }
+    score->remapBracketsAndBarlines();
+}
+
 //! In a part, the Layout panel's eye of an instrument the part has not (item L5l3, PartTreeItem::createAndAddPart):
 //! the score's instrument `part` (its index in the score) is copied into the part shown at `index` (the panel gives
 //! it: before the first instrument shown below it in the panel, resolveNewPartIndex), by NotationParts::insertPart,
@@ -2960,32 +2990,295 @@ int leve_part_add_to_view(int part, int index)
 
     score->startCmd(TranslatableString("undoableAction", "Add instrument"));
     EditSystemLocks::removeSystemLocksContainingMMRests(score);
-
-    //! NotationParts::doInsertPart
-    std::vector<Staff*> stavesCopy(newPart->staves());
-    newPart->clearStaves();
-    InstrumentList instrumentsCopy = newPart->instruments();
-    newPart->setInstruments({});
-    score->undo(new AddPartToExcerpt(excerpt, newPart, static_cast<size_t>(index)));
-    for (auto it = instrumentsCopy.cbegin(); it != instrumentsCopy.cend(); ++it) {
-        newPart->setInstrument(new Instrument(*it->second), it->first);
-    }
-    const Fraction startTick = score->firstMeasure()->tick();
-    const Fraction endTick = score->lastMeasure()->endTick();
-    for (size_t staffIndex = 0; staffIndex < stavesCopy.size(); ++staffIndex) {
-        Staff* staff = stavesCopy[staffIndex];
-        Staff* staffCopy = Factory::createStaff(newPart);
-        staffCopy->setId(staff->id());
-        staffCopy->setScore(score);
-        staffCopy->setPart(newPart);
-        staffCopy->init(staff);
-        score->undoInsertStaff(staffCopy, staffIndex, false);
-        score->undo(new Link(staffCopy, staff));
-        Excerpt::cloneStaff2(staff, staffCopy, startTick, endTick);
-    }
-    score->remapBracketsAndBarlines();
-
+    insertPartIntoExcerpt(score, excerpt, newPart, static_cast<size_t>(index));
     score->endCmd();
+    return 1;
+}
+
+//! The settings of an instrument (item L5l4, InstrumentSettingsModel::load) in the notation shown: `part` is its index
+//! in the score. As JSON: {"name", "abbreviation" (nameAsPlainText, abbreviatureAsPlainText), "hideWhenEmpty" (AutoOnOff:
+//! 0 Auto, 1 Always hide, 2 Never hide), "hideStavesWhenIndividuallyEmpty", "multipleStaves", "mainScore"}, or {} when
+//! the notation has not the instrument. The caller frees the result with leve_free.
+char* leve_instrument_settings(int part)
+{
+    Score* score = shownScore();
+    if (!s_score || !score || part < 0 || part >= static_cast<int>(s_score->parts().size())) {
+        return copyText("{}");
+    }
+    const Part* target = score->partById(s_score->parts()[static_cast<size_t>(part)]->id());
+    if (!target) {
+        return copyText("{}");
+    }
+    return copyText(std::string("{\"name\": ") + jsonText(target->instrument()->nameAsPlainText())
+                    + ", \"abbreviation\": " + jsonText(target->instrument()->abbreviatureAsPlainText())
+                    + ", \"hideWhenEmpty\": " + std::to_string(static_cast<int>(target->hideWhenEmpty()))
+                    + ", \"hideStavesWhenIndividuallyEmpty\": " + (target->hideStavesWhenIndividuallyEmpty() ? "true" : "false")
+                    + ", \"multipleStaves\": " + (target->nstaves() > 1 ? "true" : "false")
+                    + ", \"mainScore\": " + (score == s_score ? "true" : "false") + "}");
+}
+
+//! A field of the instrument settings (item L5l4, InstrumentSettingsModel) changed in the notation shown, each an undoable
+//! change of that notation: `field` 0, the name (NotationParts::setInstrumentName, "Set instrument name"); 1, the
+//! abbreviated name (setInstrumentAbbreviature, "Set abbreviated instrument name"); 2, "Hide empty staves" (`value` the
+//! AutoOnOff) and 3, "Only hide staves on a system if the entire instrument is empty" (`value` "1" when staves are
+//! hidden one by one), both "Change instrument settings" (Part::undoChangeProperty). Returns 1, or 0 when nothing changed.
+int leve_instrument_set(int part, int field, const char* value)
+{
+    Score* score = shownScore();
+    if (!s_score || !score || !value || part < 0 || part >= static_cast<int>(s_score->parts().size())) {
+        return 0;
+    }
+    Part* target = score->partById(s_score->parts()[static_cast<size_t>(part)]->id());
+    const Instrument* instrument = target ? target->instrument(Part::MAIN_INSTRUMENT_TICK) : nullptr;
+    if (!instrument) {
+        return 0;
+    }
+    const String text = String::fromUtf8(value);
+    switch (field) {
+    case 0: {
+        const StaffNameList names { StaffName(text, 0) };
+        if (target->instrument()->nameAsPlainText() == text || instrument->longNames() == names) {
+            return 0;
+        }
+        score->startCmd(TranslatableString("undoableAction", "Set instrument name"));
+        EditPart::setInstrumentName(score, target, Part::MAIN_INSTRUMENT_TICK, text);
+        score->endCmd();
+        return 1;
+    }
+    case 1:
+        if (target->instrument()->abbreviatureAsPlainText() == text || instrument->abbreviatureAsPlainText() == text) {
+            return 0;
+        }
+        score->startCmd(TranslatableString("undoableAction", "Set abbreviated instrument name"));
+        EditPart::setInstrumentAbbreviature(score, target, Part::MAIN_INSTRUMENT_TICK, text);
+        score->endCmd();
+        return 1;
+    case 2: {
+        const int hide = std::atoi(value);
+        if (hide < 0 || hide > 2 || static_cast<int>(target->hideWhenEmpty()) == hide) {
+            return 0;
+        }
+        score->startCmd(TranslatableString("undoableAction", "Change instrument settings"));
+        target->undoChangeProperty(Pid::HIDE_WHEN_EMPTY, PropertyValue(static_cast<AutoOnOff>(hide)));
+        score->endCmd();
+        return 1;
+    }
+    case 3: {
+        const bool individually = std::atoi(value) != 0;
+        if (target->hideStavesWhenIndividuallyEmpty() == individually) {
+            return 0;
+        }
+        score->startCmd(TranslatableString("undoableAction", "Change instrument settings"));
+        target->undoChangeProperty(Pid::HIDE_STAVES_WHEN_INDIVIDUALLY_EMPTY, PropertyValue(individually));
+        score->endCmd();
+        return 1;
+    }
+    default:
+        return 0;
+    }
+}
+
+//! In a part, the instrument settings' "Reset all formatting" (item L5l4, PartTreeItem::resetAllFormatting, after its
+//! question): the part's instrument `part` (its index in the score) is replaced by a copy of the score's, at its place
+//! (NotationParts::replacePart, one undoable change of the part, "Reset instrument formatting": Score::cmdRemovePart and
+//! doInsertPart). Returns 1, or 0 when the score is shown or the part has not the instrument.
+int leve_part_reset_formatting(int part)
+{
+    Score* score = shownScore();
+    Excerpt* excerpt = score ? score->excerpt() : nullptr;
+    if (!s_score || !score || score == s_score || !excerpt || part < 0 || part >= static_cast<int>(s_score->parts().size())) {
+        return 0;
+    }
+    const Part* masterPart = s_score->parts()[static_cast<size_t>(part)];
+    Part* old = score->partById(masterPart->id());
+    if (!old) {
+        return 0;
+    }
+    Part* newPart = masterPart->clone();
+    score->startCmd(TranslatableString("undoableAction", "Reset instrument formatting"));
+    const size_t index = muse::indexOf(score->parts(), old);
+    score->cmdRemovePart(old);
+    insertPartIntoExcerpt(score, excerpt, newPart, index);
+    score->endCmd();
+    return 1;
+}
+
+//! The settings of a staff (item L5l4, StaffSettingsModel::load) in the notation shown: `staff` is its index in the
+//! score. As JSON: {"type" (its StaffTypes at the start), "types" (the StaffTypes the dropdown offers, allStaffTypes: the
+//! standard ones, the percussion ones for an instrument with a drumset, the tablatures with no more lines than its
+//! fretted strings), "small", "cutaway", "hideWhenEmpty" (AutoOnOff), "showIfEntireSystemEmpty", "voices" (each voice
+//! visible in a part), "mainScore"}, or {} when the notation has not the staff. The caller frees the result with leve_free.
+char* leve_staff_settings(int staff)
+{
+    Score* score = shownScore();
+    if (!s_score || !score || staff < 0 || staff >= static_cast<int>(s_score->nstaves())) {
+        return copyText("{}");
+    }
+    const Staff* target = score->staffById(s_score->staff(static_cast<size_t>(staff))->id());
+    const StaffType* type = target ? target->staffType(Fraction(0, 1)) : nullptr;
+    if (!type || !target->part()) {
+        return copyText("{}");
+    }
+    int maxLines = 0;
+    bool percussion = false;
+    if (const Instrument* instrument = target->part()->instrument()) {
+        if (const StringData* stringData = instrument->stringData()) {
+            maxLines = stringData->frettedStrings();
+        }
+        percussion = instrument->useDrumset();
+    }
+    std::string types;
+    for (const StaffType& preset : StaffType::presets()) {
+        const bool allowed = preset.group() == StaffGroup::PERCUSSION ? percussion
+                             : preset.group() == StaffGroup::TAB ? preset.lines() <= maxLines : true;
+        if (allowed) {
+            types += std::string(types.empty() ? "" : ", ") + std::to_string(static_cast<int>(preset.type()));
+        }
+    }
+    std::string voices;
+    for (const bool voice : target->visibilityVoices()) {
+        voices += std::string(voices.empty() ? "" : ", ") + (voice ? "true" : "false");
+    }
+    return copyText(std::string("{\"type\": ") + std::to_string(static_cast<int>(type->type()))
+                    + ", \"types\": [" + types + "]"
+                    + ", \"small\": " + (type->isSmall() ? "true" : "false")
+                    + ", \"cutaway\": " + (target->cutaway() ? "true" : "false")
+                    + ", \"hideWhenEmpty\": " + std::to_string(static_cast<int>(target->hideWhenEmpty()))
+                    + ", \"showIfEntireSystemEmpty\": " + (target->showIfEntireSystemEmpty() ? "true" : "false")
+                    + ", \"voices\": [" + voices + "]"
+                    + ", \"mainScore\": " + (score == s_score ? "true" : "false") + "}");
+}
+
+//! NotationParts::setStaffConfig with the staff's own config, its small flag or its cutaway changed: one undoable
+//! change, "Edit staff properties" (doSetStaffConfig: ChangeStaff and ChangeStaffType).
+static int setStaffConfigFlag(Score* score, Staff* staff, bool small, bool cutaway)
+{
+    const StaffType* staffType = staff->staffType(Fraction(0, 1));
+    if (!staffType || (staffType->isSmall() == small && staff->cutaway() == cutaway)) {
+        return 0;
+    }
+    StaffType type = *staffType;
+    type.setSmall(small);
+    score->startCmd(TranslatableString("undoableAction", "Edit staff properties"));
+    score->undo(new ChangeStaff(staff, staff->visible(), staff->defaultClefType(), staff->userDist(), cutaway, staff->hideSystemBarLine(),
+                                staff->mergeMatchingRests(), staff->reflectTranspositionInLinkedTab()));
+    score->undo(new ChangeStaffType(staff, type));
+    score->endCmd();
+    return 1;
+}
+
+//! A field of the staff settings (item L5l4, StaffSettingsModel) changed in the notation shown, each an undoable change
+//! of that notation: `field` 0, "Staff type" (`value` a StaffTypes; NotationParts::setStaffType, "Set staff type"); 1,
+//! "Small staff", and 2, "Hide all measures that do not contain notation (cutaway)" (setStaffConfig, "Edit staff
+//! properties"); 3, "Hide empty staves" (`value` the AutoOnOff) and 4, "If the entire system is empty, show this
+//! staff", both "Change staff settings" (Staff::undoChangeProperty); 5 to 8, in a part, voice 1 to 4 visible or not
+//! (NotationParts::setVoiceVisible, "Show voice %1" or "Hide voice %1": Excerpt::setVoiceVisible, not for the last
+//! voice visible). Returns 1, or 0 when nothing changed.
+int leve_staff_set(int staff, int field, int value)
+{
+    Score* score = shownScore();
+    if (!s_score || !score || staff < 0 || staff >= static_cast<int>(s_score->nstaves())) {
+        return 0;
+    }
+    Staff* target = score->staffById(s_score->staff(static_cast<size_t>(staff))->id());
+    const StaffType* type = target ? target->staffType(Fraction(0, 1)) : nullptr;
+    if (!type) {
+        return 0;
+    }
+    switch (field) {
+    case 0: {
+        if (value < 0 || value >= static_cast<int>(StaffType::presets().size()) || static_cast<int>(type->type()) == value) {
+            return 0;
+        }
+        score->startCmd(TranslatableString("undoableAction", "Set staff type"));
+        EditPart::setStaffType(score, target, static_cast<StaffTypes>(value));
+        score->endCmd();
+        return 1;
+    }
+    case 1:
+        return setStaffConfigFlag(score, target, value != 0, target->cutaway());
+    case 2:
+        return setStaffConfigFlag(score, target, type->isSmall(), value != 0);
+    case 3:
+        if (value < 0 || value > 2 || static_cast<int>(target->hideWhenEmpty()) == value) {
+            return 0;
+        }
+        score->startCmd(TranslatableString("undoableAction", "Change staff settings"));
+        target->undoChangeProperty(Pid::HIDE_WHEN_EMPTY, PropertyValue(static_cast<AutoOnOff>(value)));
+        score->endCmd();
+        return 1;
+    case 4:
+        if (target->showIfEntireSystemEmpty() == (value != 0)) {
+            return 0;
+        }
+        score->startCmd(TranslatableString("undoableAction", "Change staff settings"));
+        target->undoChangeProperty(Pid::SHOW_IF_ENTIRE_SYSTEM_EMPTY, PropertyValue(value != 0));
+        score->endCmd();
+        return 1;
+    case 5:
+    case 6:
+    case 7:
+    case 8: {
+        const int voice = field - 5;
+        const bool visible = value != 0;
+        if (target->isVoiceVisible(static_cast<voice_idx_t>(voice)) == visible) {
+            return 0;
+        }
+        score->startCmd(visible ? TranslatableString("undoableAction", "Show voice %1").arg(voice + 1)
+                        : TranslatableString("undoableAction", "Hide voice %1").arg(voice + 1));
+        if (!EditPart::setVoiceVisible(score, target, voice, visible)) {
+            score->endCmd(true);
+            return 0;
+        }
+        score->endCmd();
+        return 1;
+    }
+    default:
+        return 0;
+    }
+}
+
+//! The staff settings' "Create a linked staff" (item L5l4, StaffSettingsModel::createLinkedStaff), on the score whichever
+//! notation is shown: a copy of the score's staff `staff` (its index in the score) is added after the last staff of its
+//! instrument, linked to it, by MasterNotationParts::appendLinkedStaff, one undoable change "Add linked staff": in the
+//! score, and in each part that has the instrument a copy linked to the part's staff (NotationParts::appendLinkedStaff:
+//! doAppendStaff without rests, then Excerpt::cloneStaff). Returns 1.
+int leve_staff_add_linked(int staff)
+{
+    if (!s_score || staff < 0 || staff >= static_cast<int>(s_score->nstaves())) {
+        return 0;
+    }
+    Staff* source = s_score->staff(static_cast<size_t>(staff));
+    Part* masterPart = source->part();
+    if (!masterPart) {
+        return 0;
+    }
+    const ID sourceId = source->id();
+    const ID partId = masterPart->id();
+    Staff* linked = source->clone();
+
+    s_score->startCmd(TranslatableString("undoableAction", "Add linked staff"));
+    //! "will be generated later after adding to the score"
+    linked->setId(INVALID_ID);
+    appendStaff(s_score, linked, masterPart, false);
+    //! "need to unlink before linking"
+    linked->setLinks(nullptr);
+    Excerpt::cloneStaff(source, linked);
+    for (Excerpt* excerpt : s_notation) {
+        Score* score = excerpt->excerptScore();
+        Staff* excerptSource = score ? score->staffById(sourceId) : nullptr;
+        Part* excerptPart = score ? score->partById(partId) : nullptr;
+        Staff* excerptStaff = linked->clone();
+        if (!excerptSource || !excerptPart) {
+            excerptStaff->unlink();
+            delete excerptStaff;
+            continue;
+        }
+        appendStaff(score, excerptStaff, excerptPart, false);
+        excerptStaff->setLinks(nullptr);
+        Excerpt::cloneStaff(excerptSource, excerptStaff);
+    }
+    s_score->endCmd();
     return 1;
 }
 

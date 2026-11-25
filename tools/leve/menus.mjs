@@ -270,8 +270,15 @@ for (const [code, ctx, en] of [['customize-toolbar', 'notation', 'Customize tool
 // Edit > Undo and Redo with the name of the change, as AppMenuModel::updateUndoRedoItems titles them, and the names of
 // the changes the engine makes (the actionName of each undoable change, TranslatableString("undoableAction", …)).
 const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrument', 'Show instrument', 'Hide staff', 'Show staff', 'Add staff',
-  'Move instruments', 'Move staves', 'Remove instruments', 'Remove staves', 'Add instrument'];
-const notationSrc = ['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp'].map((file) => readFileSync(join(ms, 'src/notation/internal', file), 'utf8')).join('');
+  'Move instruments', 'Move staves', 'Remove instruments', 'Remove staves', 'Add instrument',
+  // The Layout panel's settings (item L5l4): NotationParts, and the two settings models of the popups
+  'Set instrument name', 'Set abbreviated instrument name', 'Change instrument settings', 'Reset instrument formatting', 'Set staff type',
+  'Edit staff properties', 'Change staff settings', 'Show voice %1', 'Hide voice %1', 'Add linked staff'];
+const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
+const notationSrc = [
+  ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp'].map((file) => join('src/notation/internal', file)),
+  ...['instrumentsettingsmodel.cpp', 'staffsettingsmodel.cpp'].map((file) => join(settingsModels, file)),
+].map((file) => readFileSync(join(ms, file), 'utf8')).join('');
 for (const name of UNDOABLE) {
   if (!notationSrc.includes(`TranslatableString("undoableAction", "${name}")`)) throw new Error(`"${name}" is not an undoable action of the notation`);
 }
@@ -642,6 +649,30 @@ const MS_MESSAGES = {
   layoutRemoveStaves: ['layoutpanel', 'Remove selected staves'],
   layoutEmpty: ['layoutpanel', 'There are no instruments in your score. To choose some, press <b>Add</b>.'],
   addInstrument: ['undoableAction', 'Add instrument'],
+  // The settings (item L5l4): InstrumentSettingsPopup.qml, StaffSettingsPopup.qml and PartTreeItem::resetAllFormatting
+  isNameMain: ['layoutpanel/instrumentsettingspopup', 'Name on main score'],
+  isNamePart: ['layoutpanel/instrumentsettingspopup', 'Name on part score'],
+  isAbbreviation: ['layoutpanel/instrumentsettingspopup', 'Abbreviated name'],
+  isHideEmpty: ['layoutpanel/instrumentsettingspopup', 'Hide empty staves'],
+  isAuto: ['layoutpanel/instrumentsettingspopup', 'Auto'],
+  isAlwaysHide: ['layoutpanel/instrumentsettingspopup', 'Always hide'],
+  isNeverHide: ['layoutpanel/instrumentsettingspopup', 'Never hide'],
+  isHideTogether: ['layoutpanel/instrumentsettingspopup', 'Only hide staves on a system if the entire instrument is empty'],
+  isReplace: ['layoutpanel/instrumentsettingspopup', 'Replace instrument'],
+  isResetFormatting: ['layoutpanel/instrumentsettingspopup', 'Reset all formatting'],
+  ssType: ['layoutpanel/staffsettingspopup', 'Staff type'],
+  ssVoices: ['layoutpanel/staffsettingspopup', 'Voices visible in the score'],
+  ssSmall: ['layoutpanel/staffsettingspopup', 'Small staff'],
+  ssCutaway: ['layoutpanel/staffsettingspopup', 'Hide all measures that do not contain notation (cutaway)'],
+  ssHideEmpty: ['layoutpanel/staffsettingspopup', 'Hide empty staves'],
+  ssFollow: ['layoutpanel/staffsettingspopup', 'Follow instrument'],
+  ssAlwaysHide: ['layoutpanel/staffsettingspopup', 'Always hide'],
+  ssNeverHide: ['layoutpanel/staffsettingspopup', 'Never hide'],
+  ssShowIfEmpty: ['layoutpanel/staffsettingspopup', 'If the entire system is empty, show this staff'],
+  ssLinked: ['layoutpanel/staffsettingspopup', 'Create a linked staff'],
+  ssLinkedText: ['layoutpanel/staffsettingspopup', 'Linked staves contain identical notation (e.g. for guitar tablature)'],
+  resetFormattingAsk: ['layoutpanel', 'Are you sure you want to reset all formatting?'],
+  resetFormattingText: ['layoutpanel', 'This action can not be undone'],
   menuBack: ['global', 'Back'],
 };
 // The English of i18n.ts, to check the list above against.
@@ -757,6 +788,12 @@ const numerus = (ctx, en) => ({
   pt: numerusOf('pt_BR', ctx, en),
   ...Object.fromEntries(Object.entries(LOCALES).map(([l, code]) => [l, numerusOf(code, ctx, en)])),
 });
+// The staff types of the staff settings (item L5l4): StaffType::presets' names (StaffType::initStaffTypes, context
+// "engraving"), in the order of the StaffTypes the engine gives.
+const staffTypeSource = readFileSync(join(ms, 'src/engraving/dom/stafftype.cpp'), 'utf8');
+const presetsSource = staffTypeSource.slice(staffTypeSource.indexOf('m_presets = {'), staffTypeSource.indexOf('};', staffTypeSource.indexOf('m_presets = {')));
+const staffTypeNames = [...presetsSource.matchAll(/muse::mtrc\("engraving", "([^"]+)"\)/g)].map((m) => m[1]);
+if (staffTypeNames.length < 20) throw new Error('the staff types of stafftype.cpp were not found');
 const removeAsk = {
   title: numerus('layoutpanel', 'Are you sure you want to delete the selected instrument(s)?'),
   text: numerus('layoutpanel', 'This will remove the instrument(s) from the full score and all part scores.'),
@@ -773,6 +810,13 @@ export const CLEF_NAMES: Record<string, string[]> = ${JSON.stringify({
 /** The question before instruments are removed from a score with parts (item L5l3): its title and text, each a
  *  plural message in Qt's forms of each language (the first for one instrument). */
 export const REMOVE_ASK: { title: Record<string, string[]>; text: Record<string, string[]> } = ${JSON.stringify(removeAsk)};
+
+/** The staff types' names (item L5l4: StaffType::presets, context "engraving"), by their StaffTypes, in each language. */
+export const STAFF_TYPE_NAMES: Record<string, string[]> = ${JSON.stringify({
+  en: staffTypeNames,
+  pt: staffTypeNames.map((en) => ptOf('engraving', en)),
+  ...mapX((l) => staffTypeNames.map((en) => xOf('engraving', en)[l])),
+})};
 `;
 const outLayout = 'leve/src/layoutData.ts';
 

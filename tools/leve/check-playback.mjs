@@ -753,4 +753,65 @@ if (!wrongMoves.length) {
   console.log("Layout panel control bar: Move up (instruments, staves, in a part), Remove (instruments, staves, with parts) and an instrument added to a part save the desktop's files, with the mixer's tracks and mute as there");
 }
 
+// 11. Item L5l4: the Layout panel's settings. The desktop's own files (tests/fixtures/layout), saved after: in
+// mixer.mscz, the Flute's settings: the name "Flauta", the abbreviated name "Fl." and "Always hide"
+// (real-inst-settings); the settings of its staff: small, cutaway, "Always hide", "If the entire system is empty, show
+// this staff", then "Create a linked staff" (real-staff-settings); in the Piano's part of the score with two parts, the
+// Piano's settings: the name "Klavier", its staves hiding one by one, "Never hide", and voice 2 of its treble staff
+// hidden (real-part-settings); and there the name "Klavier", then "Reset all formatting", answered Yes
+// (real-part-reset). Every .mscx is theirs (without the eids and the links' ids).
+const instrumentSet = (part, field, value) => leve.call('leve_instrument_set', 'number', ['number', 'number', 'string'], [part, field, value]);
+const staffSet = (staff, field, value) => leve.call('leve_staff_set', 'number', ['number', 'number', 'number'], [staff, field, value]);
+const layoutSettingsOf = (staff, index) => JSON.parse(text(leve.call(staff ? 'leve_staff_settings' : 'leve_instrument_settings', 'number', ['number'], [index])));
+leve.open(join(root, 'tests/fixtures/playback/mixer.mscz'));
+const instrumentBefore = layoutSettingsOf(false, 0);
+const instAnswers = [instrumentSet(0, 0, 'Flauta'), undoName(), instrumentSet(0, 1, 'Fl.'), undoName(), instrumentSet(0, 2, '1'), undoName(), instrumentSet(0, 2, '1')];
+const instrumentAfter = layoutSettingsOf(false, 0);
+const savedInst = sameFiles(savedEntries('mixer.mscz'), layoutFile('real-inst-settings.mscz'));
+leve.call('leve_undo', 'number', ['number'], [1]);
+const instUndone = layoutSettingsOf(false, 0).hideWhenEmpty;
+leve.open(join(root, 'tests/fixtures/playback/mixer.mscz'));
+const staffBefore = layoutSettingsOf(true, 0);
+const staffAnswers = [staffSet(0, 1, 1), undoName(), staffSet(0, 2, 1), staffSet(0, 3, 1), undoName(), staffSet(0, 4, 1)];
+const staffAfter = layoutSettingsOf(true, 0);
+const linked = [leve.call('leve_staff_add_linked', 'number', ['number'], [0]), undoName()];
+const linkedStaves = stavesOf(0);
+const savedStaff = sameFiles(savedEntries('mixer.mscz'), layoutFile('real-staff-settings.mscz'));
+leve.open(join(root, 'tests/fixtures/editor/real-parts-openall.mscz'));
+leve.call('leve_view', 'number', ['number'], [1]);
+const partInstrument = layoutSettingsOf(false, 1);
+const partAnswers = [instrumentSet(1, 0, 'Klavier'), instrumentSet(1, 3, '1'), instrumentSet(1, 2, '2'), staffSet(1, 6, 0), undoName()];
+const partStaff = layoutSettingsOf(true, 1);
+const savedPart = sameFiles(savedEntries('parts.mscz'), layoutFile('real-part-settings.mscz'));
+const lastVoice = [staffSet(1, 5, 0), staffSet(1, 7, 0), staffSet(1, 8, 0)];
+leve.open(join(root, 'tests/fixtures/editor/real-parts-openall.mscz'));
+leve.call('leve_view', 'number', ['number'], [1]);
+instrumentSet(1, 0, 'Klavier');
+const reset = [leve.call('leve_part_reset_formatting', 'number', ['number'], [1]), undoName(), layoutSettingsOf(false, 1).name];
+const savedReset = sameFiles(savedEntries('parts.mscz'), layoutFile('real-part-reset.mscz'));
+const settingsChecks = [
+  ["the Flute's settings", rounded(instrumentBefore), rounded({ name: 'Flute', abbreviation: '', hideWhenEmpty: 0, hideStavesWhenIndividuallyEmpty: false, multipleStaves: false, mainScore: true })],
+  ['the answers and the undo names', rounded(instAnswers), rounded([1, 'Set instrument name', 1, 'Set abbreviated instrument name', 1, 'Change instrument settings', 0])],
+  ["the Flute's settings after", rounded([instrumentAfter.name, instrumentAfter.abbreviation, instrumentAfter.hideWhenEmpty]), rounded(['Flauta', 'Fl.', 1])],
+  ["the Flute's settings: saved", savedInst, 'same'],
+  ['one Undo: "Auto" again', instUndone, 0],
+  ["the Flute's staff settings", rounded(staffBefore), rounded({ type: 0, types: [0], small: false, cutaway: false, hideWhenEmpty: 0, showIfEntireSystemEmpty: false, voices: [true, true, true, true], mainScore: true })],
+  ['the answers and the undo names', rounded(staffAnswers), rounded([1, 'Edit staff properties', 1, 1, 'Change staff settings', 1])],
+  ["the Flute's staff settings after", rounded([staffAfter.small, staffAfter.cutaway, staffAfter.hideWhenEmpty, staffAfter.showIfEntireSystemEmpty]), rounded([true, true, 1, true])],
+  ['Create a linked staff: the answer, the undo name and the staves', rounded([...linked, JSON.parse(linkedStaves)]), rounded([1, 'Add linked staff', [[0, 'Treble clef', true], [1, 'Treble clef', true]]])],
+  ["the Flute's staff settings: saved", savedStaff, 'same'],
+  ["in the Piano's part: its settings", rounded([partInstrument.name, partInstrument.multipleStaves, partInstrument.mainScore]), rounded(['Piano', true, false])],
+  ["in the Piano's part: the answers and the last undo name", rounded(partAnswers), rounded([1, 1, 1, 1, 'Hide voice 2'])],
+  ["in the Piano's part: the treble staff's voices", rounded(partStaff.voices), rounded([true, false, true, true])],
+  ["in the Piano's part: saved", savedPart, 'same'],
+  ['the last voice shown stays', rounded(lastVoice), rounded([1, 1, 0])],
+  ["in the Piano's part, Reset all formatting: the answer, the undo name and the name", rounded(reset), rounded([1, 'Reset instrument formatting', 'Piano'])],
+  ["in the Piano's part, Reset all formatting: saved", savedReset, 'same'],
+];
+const wrongSettings = settingsChecks.filter(([, got, want]) => got !== want);
+for (const [name, got, want] of wrongSettings) fail(`Layout panel settings: ${name}: ${got}, should be ${want}`);
+if (!wrongSettings.length) {
+  console.log("Layout panel settings: an instrument's names and hiding, a staff's small, cutaway, hiding and linked staff, and in a part the name, the voices and Reset all formatting save the desktop's files");
+}
+
 process.exit(failed ? 1 : 0);

@@ -8,15 +8,16 @@
 // to its staves (item L5l2): each with its eye (StaffTreeItem) and, last, "Add staff" (StaffControlTreeItem). Rows are
 // selected as in the desktop's tree (ItemMultiSelectionModel: a click, Ctrl to add or take away, Shift for a range),
 // and the control bar (LayoutControlPanel, item L5l3) moves the selection up or down and removes it, with the
-// availability LayoutPanelTreeModel gives (updateRearrangementAvailability, updateRemovingAvailability). Not here yet,
-// shown off and saying so: Add (the Instruments dialog), the settings (InstrumentSettingsPopup, StaffSettingsPopup)
-// and the system markings.
+// availability LayoutPanelTreeModel gives (updateRearrangementAvailability, updateRemovingAvailability). The cog of an
+// instrument or a staff opens its settings (item L5l4: InstrumentSettingsPopup, StaffSettingsPopup), each change an
+// undoable change of the notation shown, as the desktop's. Not here yet, shown off and saying so: Add and "Replace
+// instrument" (the Instruments dialog) and the system markings.
 import './layout.css';
 import { ask } from './dialog';
 import type { EngineClient } from './engineClient';
-import { lang, t } from './i18n';
-import { CLEF_NAMES, REMOVE_ASK } from './layoutData';
-import type { LayoutPart, LayoutState, LayoutStaff } from './protocol';
+import { lang, t, type MessageKey } from './i18n';
+import { CLEF_NAMES, REMOVE_ASK, STAFF_TYPE_NAMES } from './layoutData';
+import type { InstrumentSettings, LayoutPart, LayoutState, LayoutStaff, PartOp, StaffSettings } from './protocol';
 
 export interface LayoutHost {
   engine: EngineClient;
@@ -35,6 +36,8 @@ export interface LayoutHost {
   remove(staves: boolean, list: number[]): Promise<void>;
   /** In a part, the instrument `part` (its index in the score) added to it at `index` among its instruments. */
   addToPart(part: number, index: number): Promise<void>;
+  /** A change of the settings (item L5l4): 'instrumentSet', 'partFormat', 'staffSet' or 'staffLinked'. */
+  change(op: PartOp): Promise<void>;
   /** Whether the score has parts (removing an instrument asks first then). */
   hasParts(): boolean;
   tell(text: string): void;
@@ -48,6 +51,16 @@ const ICONS = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
 <symbol id="i-down" viewBox="0 0 20 20"><path d="M10 4v11.5M5 10.5l5 5 5-5"/></symbol>
 <symbol id="i-del" viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M5.8 6l.9 10.5h6.6L14.2 6"/></symbol>
 </svg>`;
+
+/** The settings popup open (item L5l4): an instrument's or a staff's, by its index in the score, the data-ly key of
+ *  its cog, and its title. */
+interface OpenSettings {
+  staff: boolean;
+  index: number;
+  cog: string;
+  title: string;
+  settings: InstrumentSettings | StaffSettings;
+}
 
 const icon = (id: string) => `<svg class="i" aria-hidden="true"><use href="#${id}" /></svg>`;
 
@@ -90,13 +103,41 @@ export class Layout {
   /** The rows selected, by their keys ("p<id>", "s<id>"), in the order they were selected (the last one is where a
    *  Shift range starts, as QItemSelectionModel's last selected index). */
   private selected: string[] = [];
+  /** The settings popup (the browser's popover: Escape or a press outside closes it), and what it shows. */
+  private readonly pop = document.createElement('div');
+  private open: OpenSettings | null = null;
+  /** Whether the press on a cog started with its popup open. */
+  private pressedOpen = false;
 
   constructor(host: LayoutHost) {
     this.host = host;
     this.el.className = 'ly';
     if (!document.getElementById('i-eye')) document.body.insertAdjacentHTML('beforeend', ICONS);
+    this.pop.className = 'pop ly-set';
+    this.pop.popover = 'auto';
+    this.pop.setAttribute('role', 'dialog');
+    document.body.append(this.pop);
+    this.pop.addEventListener('toggle', (event) => {
+      if ((event as ToggleEvent).newState !== 'closed' || !this.open) return;
+      const cog = this.open.cog;
+      this.open = null;
+      // The focus goes back to the cog, unless it went elsewhere (a press outside)
+      const focus = document.activeElement;
+      const back = !focus || focus === document.body || this.pop.contains(focus);
+      // Not drawn again: the press outside that closed it may be on a row of the panel, whose click must land
+      const button = this.el.querySelector<HTMLElement>(`[data-ly="${cog}"]`);
+      button?.setAttribute('aria-expanded', 'false');
+      button?.classList.remove('on');
+      if (back) button?.focus();
+    });
     // LayoutControlPanel and LayoutPanelItemDelegate: Delete (and Backspace on a row) removes the selection
     this.el.addEventListener('keydown', (event) => {
+      // Escape with the settings open closes them only, not the panel (on a tablet or phone)
+      if (event.key === 'Escape' && this.open) {
+        this.pop.hidePopover();
+        event.stopPropagation();
+        return;
+      }
       const onRow = (event.target as HTMLElement).closest('.ly-sel');
       if (event.key !== 'Delete' && !(event.key === 'Backspace' && onRow)) return;
       if (!this.selected.length || (event.target as HTMLElement).closest('input, textarea')) return;
@@ -123,6 +164,8 @@ export class Layout {
     const known = new Set(this.rows().map((row) => row.key));
     this.selected = this.selected.filter((key) => known.has(key));
     this.render();
+    // The settings open show the change (an undo too), or close when their instrument or staff is gone
+    if (this.open) await this.loadSettings();
   }
 
   /** Every selectable row: the instruments, and the staves of the open ones. */
@@ -303,11 +346,317 @@ export class Layout {
     return eye;
   }
 
-  /** The settings button (LayoutPanelItemDelegate's cog: InstrumentSettingsPopup, StaffSettingsPopup), not here yet. */
-  private settings(key: string): HTMLButtonElement {
-    const cog = this.off(this.button('b ic ly-cog', t('layoutSettings'), 'i-cog'), t('layoutSettings'));
+  /** The settings button (LayoutPanelItemDelegate's cog): the instrument's or the staff's settings (item L5l4), under
+   *  it. Its name says whose they are. */
+  private settings(key: string, staff: boolean, index: number, title: string): HTMLButtonElement {
+    const cog = this.button('b ic ly-cog', `${t('layoutSettings')}: ${title}`, 'i-cog');
+    cog.title = t('layoutSettings');
     cog.dataset.ly = key;
+    cog.setAttribute('aria-haspopup', 'dialog');
+    const isOpen = this.open?.cog === key;
+    cog.setAttribute('aria-expanded', String(isOpen));
+    cog.classList.toggle('on', isOpen);
+    // A press on the cog of the popup open closes it (the browser closes it as a press outside), and does not open it
+    // again: whether it was open is known when the press starts
+    cog.addEventListener('pointerdown', () => (this.pressedOpen = this.open?.cog === key));
+    cog.addEventListener('click', (event) => {
+      if (event.detail !== 0 && this.pressedOpen) {
+        this.pressedOpen = false;
+        if (this.open) this.pop.hidePopover();
+        return;
+      }
+      void this.openSettings(staff, index, key, title, event.detail === 0);
+    });
     return cog;
+  }
+
+  /** Closes the settings popup (the panel closed). */
+  closeSettings(): void {
+    if (this.open) this.pop.hidePopover();
+  }
+
+  /** Opens the settings of an instrument or a staff under its cog (LayoutPanelItemDelegate::openPopup); from the
+   *  keyboard, with the focus on its first control (needActiveFirstItem). */
+  private async openSettings(staff: boolean, index: number, cog: string, title: string, keyboard: boolean): Promise<void> {
+    if (this.open) this.pop.hidePopover();
+    const settings = await this.request(staff, index);
+    if (!settings) return;
+    this.open = { staff, index, cog, title, settings };
+    this.pop.setAttribute('aria-label', `${t('layoutSettings')}: ${title}`);
+    this.fillSettings();
+    this.pop.showPopover();
+    this.placeSettings();
+    const button = this.el.querySelector<HTMLElement>(`[data-ly="${cog}"]`);
+    button?.setAttribute('aria-expanded', 'true');
+    button?.classList.add('on');
+    if (keyboard) {
+      const first = this.pop.querySelector<HTMLElement>('input, select:not(:disabled), button:not([aria-disabled="true"])');
+      first?.focus();
+      // The name selected, as the desktop's field opens
+      if (first instanceof HTMLInputElement && first.type === 'text') first.select();
+    }
+  }
+
+  private async request(staff: boolean, index: number): Promise<InstrumentSettings | StaffSettings | null> {
+    try {
+      if (!(await this.host.ready())) return null;
+      return await this.host.engine.request('layoutSettings', { staff, index });
+    } catch {
+      return null;
+    }
+  }
+
+  /** Reads the settings open again (after a change, or an undo), or closes them when the notation shown has not
+   *  their instrument or staff any more. */
+  private async loadSettings(): Promise<void> {
+    const open = this.open;
+    if (!open) return;
+    const settings = await this.request(open.staff, open.index);
+    if (this.open !== open) return;
+    if (!settings) {
+      this.pop.hidePopover();
+      return;
+    }
+    open.settings = settings;
+    this.fillSettings();
+  }
+
+  /** Under the cog, at its left edge, inside the window; above it when there is no room below. */
+  private placeSettings(): void {
+    const cog = this.open && this.el.querySelector<HTMLElement>(`[data-ly="${this.open.cog}"]`);
+    if (!cog) return;
+    const r = cog.getBoundingClientRect();
+    const width = this.pop.offsetWidth;
+    const height = this.pop.offsetHeight;
+    this.pop.style.left = `${Math.max(8, Math.min(r.left - 8, innerWidth - 8 - width))}px`;
+    const below = r.bottom + 6;
+    this.pop.style.top = `${below + height <= innerHeight - 8 ? below : Math.max(8, r.top - 6 - height)}px`;
+  }
+
+  /** A change made in the popup: done by the engine (which draws the pages and the panel again, and reads the
+   *  settings again); the control that had the focus keeps it. */
+  private async changeSettings(op: PartOp): Promise<void> {
+    await this.act(async () => {
+      await this.host.change(op);
+      await this.loadSettings();
+    });
+  }
+
+  /** The popup's content: InstrumentSettingsPopup or StaffSettingsPopup, with the values of the notation shown. */
+  private fillSettings(): void {
+    const open = this.open;
+    if (!open) return;
+    const focused = (document.activeElement as HTMLElement | null)?.dataset.set;
+    this.pop.replaceChildren();
+    if (open.staff) this.fillStaff(open.index, open.settings as StaffSettings);
+    else this.fillInstrument(open.index, open.settings as InstrumentSettings);
+    if (focused) this.pop.querySelector<HTMLElement>(`[data-set="${focused}"]`)?.focus();
+  }
+
+  /** A group of the popup: its controls, set apart from the group before by a hairline (SeparatorLine). */
+  private group(...children: (HTMLElement | null)[]): HTMLElement {
+    const group = document.createElement('div');
+    group.className = 'ly-set-group';
+    group.append(...children.filter((child): child is HTMLElement => !!child));
+    this.pop.append(group);
+    return group;
+  }
+
+  private heading(key: MessageKey, id?: string): HTMLElement {
+    const h = document.createElement('p');
+    h.className = 'ly-set-head';
+    h.textContent = t(key);
+    if (id) h.id = id;
+    return h;
+  }
+
+  /** A text field (TextInputField) with its title: the change is made when editing finishes (Enter, or the focus
+   *  leaving it), if the text changed. */
+  private textField(key: string, title: string, value: string, change: (value: string) => void): HTMLElement {
+    const label = document.createElement('label');
+    label.className = 'ly-set-field';
+    const span = document.createElement('span');
+    span.textContent = title;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = value;
+    input.dataset.set = key;
+    input.spellcheck = false;
+    const commit = () => {
+      if (input.value !== value) change(input.value);
+    };
+    input.addEventListener('change', commit);
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') commit();
+    });
+    label.append(span, input);
+    return label;
+  }
+
+  /** A checkbox; `why`, when it cannot be changed now. */
+  private check(key: string, text: string, checked: boolean, change: (on: boolean) => void, why = ''): HTMLLabelElement {
+    const label = document.createElement('label');
+    label.className = 'dlg-check ly-set-check';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = checked;
+    input.dataset.set = key;
+    if (why) {
+      input.disabled = true;
+      label.title = why;
+      label.classList.add('off');
+    } else {
+      input.addEventListener('change', () => change(input.checked));
+    }
+    const span = document.createElement('span');
+    span.textContent = text;
+    label.append(input, span);
+    return label;
+  }
+
+  /** "Hide empty staves" (a RadioButtonGroup of FlatRadioButtons): its three choices, by AutoOnOff. */
+  private hideEmpty(key: string, title: MessageKey, choices: MessageKey[], value: number, change: (value: number) => void): HTMLElement {
+    const group = document.createElement('div');
+    group.setAttribute('role', 'radiogroup');
+    const head = this.heading(title, `ly-set-${key}`);
+    group.setAttribute('aria-labelledby', head.id);
+    choices.forEach((choice, at) => {
+      const label = document.createElement('label');
+      label.className = 'dlg-check ly-set-check';
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = `ly-set-${key}`;
+      input.checked = at === value;
+      input.dataset.set = `${key}${at}`;
+      input.addEventListener('change', () => input.checked && change(at));
+      const span = document.createElement('span');
+      span.textContent = t(choice);
+      label.append(input, span);
+      group.append(label);
+    });
+    const wrap = document.createElement('div');
+    wrap.append(head, group);
+    return wrap;
+  }
+
+  /** A button of the popup, the width of it (FlatButton). */
+  private wideButton(key: string, text: string, run: () => void, why = ''): HTMLButtonElement {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn ly-set-btn';
+    b.dataset.set = key;
+    b.textContent = text;
+    if (why) {
+      b.setAttribute('aria-disabled', 'true');
+      b.title = why;
+    }
+    b.addEventListener('click', () => (why ? this.host.tell(why) : run()));
+    return b;
+  }
+
+  /** InstrumentSettingsPopup: the names (on the score, or on the part shown), "Hide empty staves", and "Replace
+   *  instrument" in the score (the Instruments dialog, not here yet) or "Reset all formatting" in a part. */
+  private fillInstrument(part: number, s: InstrumentSettings): void {
+    this.group(
+      this.textField('name', t(s.mainScore ? 'isNameMain' : 'isNamePart'), s.name, (value) => void this.changeSettings(['instrumentSet', part, 0, value])),
+      this.textField('abbr', t('isAbbreviation'), s.abbreviation, (value) => void this.changeSettings(['instrumentSet', part, 1, value])),
+    );
+    this.group(
+      this.hideEmpty('hide', 'isHideEmpty', ['isAuto', 'isAlwaysHide', 'isNeverHide'], s.hideWhenEmpty, (value) =>
+        void this.changeSettings(['instrumentSet', part, 2, String(value)]),
+      ),
+      // Checked when the staves hide together (Part::hideStavesWhenIndividuallyEmpty off), and not with "Never hide"
+      s.multipleStaves
+        ? this.check(
+            'together',
+            t('isHideTogether'),
+            !s.hideStavesWhenIndividuallyEmpty,
+            (on) => void this.changeSettings(['instrumentSet', part, 3, on ? '0' : '1']),
+            s.hideWhenEmpty === 2 ? t('isNeverHide') : '',
+          )
+        : null,
+    );
+    this.group(
+      s.mainScore
+        ? this.wideButton('replace', t('isReplace'), () => {}, t('notYetOf', t('isReplace')))
+        : this.wideButton('reset', t('isResetFormatting'), () => void this.resetFormatting(part)),
+    );
+  }
+
+  /** In a part, "Reset all formatting" (PartTreeItem::resetAllFormatting): the popup closes, the desktop's question,
+   *  and on Yes the part's instrument is the score's again. */
+  private async resetFormatting(part: number): Promise<void> {
+    this.pop.hidePopover();
+    // As the desktop shows it on Windows: Yes (the default), then No
+    const answer = await ask(t('resetFormattingAsk'), t('resetFormattingText'), [
+      { label: t('yes'), value: 'yes', primary: true },
+      { label: t('no'), value: 'no' },
+    ]);
+    if (answer === 'yes') await this.act(() => this.host.change(['partFormat', part]));
+  }
+
+  /** StaffSettingsPopup: the staff type, in a part the voices shown, small and cutaway, "Hide empty staves", and
+   *  "Create a linked staff". */
+  private fillStaff(staff: number, s: StaffSettings): void {
+    const names = STAFF_TYPE_NAMES[lang] ?? STAFF_TYPE_NAMES.en;
+    const type = document.createElement('select');
+    type.dataset.set = 'type';
+    type.setAttribute('aria-labelledby', 'ly-set-type');
+    for (const value of s.types) type.add(new Option(names[value] ?? STAFF_TYPE_NAMES.en[value], String(value), false, value === s.type));
+    if (s.types.length > 1) {
+      type.addEventListener('change', () => void this.changeSettings(['staffSet', staff, 0, Number(type.value)]));
+    } else {
+      // A dropdown with one choice is off (staffTypesDropdown.count > 1), and says why
+      type.disabled = true;
+      type.title = t('ssOneType');
+    }
+    this.group(this.heading('ssType', 'ly-set-type'), type);
+
+    if (!s.mainScore) {
+      const voices = document.createElement('div');
+      voices.className = 'ly-set-voices';
+      voices.setAttribute('role', 'group');
+      voices.setAttribute('aria-labelledby', 'ly-set-voices');
+      const shown = s.voices.filter(Boolean).length;
+      s.voices.forEach((visible, voice) =>
+        voices.append(
+          this.check(
+            `voice${voice}`,
+            String(voice + 1),
+            visible,
+            (on) => void this.changeSettings(['staffSet', staff, 5 + voice, on ? 1 : 0]),
+            visible && shown <= 1 ? t('ssOneVoice') : '',
+          ),
+        ),
+      );
+      const head = document.createElement('p');
+      head.id = 'ly-set-voices';
+      head.className = 'ly-set-label';
+      head.textContent = t('ssVoices');
+      this.group(head, voices);
+    }
+
+    this.group(
+      this.check('small', t('ssSmall'), s.small, (on) => void this.changeSettings(['staffSet', staff, 1, on ? 1 : 0])),
+      this.check('cutaway', t('ssCutaway'), s.cutaway, (on) => void this.changeSettings(['staffSet', staff, 2, on ? 1 : 0])),
+    );
+    this.group(
+      this.hideEmpty('shide', 'ssHideEmpty', ['ssFollow', 'ssAlwaysHide', 'ssNeverHide'], s.hideWhenEmpty, (value) =>
+        void this.changeSettings(['staffSet', staff, 3, value]),
+      ),
+      this.check('show', t('ssShowIfEmpty'), s.showIfEntireSystemEmpty, (on) => void this.changeSettings(['staffSet', staff, 4, on ? 1 : 0])),
+    );
+    const note = document.createElement('p');
+    note.className = 'ly-set-note';
+    note.textContent = t('ssLinkedText');
+    this.group(
+      this.wideButton('linked', t('ssLinked'), () => {
+        // The popup closes (root.close()) and the staff is added in the score and its parts
+        this.pop.hidePopover();
+        void this.act(() => this.host.change(['staffLinked', staff]));
+      }),
+      note,
+    );
   }
 
   /** The row's name, which selects it (LayoutPanelItemDelegate's click): a toggle pressed while selected. */
@@ -416,7 +765,7 @@ export class Layout {
           }
           this.render();
         });
-        row.append(disclosure, this.name(partRow, part.name, `n${part.part}`), this.settings(`s${part.part}`));
+        row.append(disclosure, this.name(partRow, part.name, `n${part.part}`), this.settings(`s${part.part}`, false, part.part, part.name));
       } else {
         const name = this.name(partRow, part.name, `n${part.part}`);
         name.classList.add('ly-name-only');
@@ -434,7 +783,7 @@ export class Layout {
           const title = staffTitle(staff);
           const staffEye = this.eye(title, staff.visible, `t${staff.staff}`, t(staff.visible ? 'hideStaff' : 'showStaff'));
           staffEye.addEventListener('click', () => void this.act(() => this.host.setStaffVisible(staff.staff, !staff.visible, part.part)));
-          staffItem.append(staffEye, this.name(staffRow, title, `m${staff.staff}`), this.settings(`c${staff.staff}`));
+          staffItem.append(staffEye, this.name(staffRow, title, `m${staff.staff}`), this.settings(`c${staff.staff}`, true, staff.staff, `${part.name}: ${title}`));
           staves.append(staffItem);
         }
         // LayoutPanelItemControl: "Add staff", the last row under the instrument

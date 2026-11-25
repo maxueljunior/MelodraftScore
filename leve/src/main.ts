@@ -718,8 +718,11 @@ function undoRedo(redo: boolean): void {
 function undoTitle(redo: boolean, name: string | null | undefined, done = false): string {
   const code = redo ? 'action://notation/redo' : 'action://notation/undo';
   if (!name) return action(code).title;
-  const known = UNDO_TITLES.names[name];
-  const translated = known ? pick(known, (l) => l.undo.names[name]) : name;
+  // A name with a number put in ("Hide voice 2", item L5l4) is translated as its message ("Hide voice %1")
+  const number = /\d+$/.exec(name)?.[0];
+  const generic = !UNDO_TITLES.names[name] && number ? name.slice(0, -number.length) + '%1' : name;
+  const known = UNDO_TITLES.names[generic];
+  const translated = known ? pick(known, (l) => l.undo.names[generic]).replace('%1', number ?? '') : name;
   if (done) return t(redo ? 'redone' : 'undone', translated);
   const which = redo ? 'redo' : 'undo';
   return pick(UNDO_TITLES[which], (l) => l.undo[which]).replace('%1', translated);
@@ -1786,7 +1789,10 @@ let layoutLoading: Promise<void> | null = null;
 function showLayout(): void {
   const open = panel === 'layout';
   if (layout) layout.el.hidden = !open;
-  if (!open) return;
+  if (!open) {
+    layout?.closeSettings();
+    return;
+  }
   if (layout) {
     void layout.refresh();
     return;
@@ -1805,6 +1811,7 @@ function showLayout(): void {
       move: (staves, list, destination, after) => layoutAction(['layoutMove', staves, list, destination, after]),
       remove: (staves, list) => layoutAction(['layoutRemove', staves, list]),
       addToPart: (part, index) => layoutAction(['partAdd', part, index]),
+      change: layoutAction,
       hasParts: () => !!current?.parts.excerpts.length,
       tell,
     });

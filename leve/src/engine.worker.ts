@@ -25,7 +25,9 @@ import {
   type ExportProgressEvent,
   type ExportRow,
   type ImportOptions,
+  type InstrumentSettings,
   type LayoutState,
+  type StaffSettings,
   type MetersEvent,
   type MixerState,
   type OpenedScore,
@@ -720,6 +722,14 @@ function partOp(op: PartOp): number {
       return n('leve_layout_remove', op[1] ? 1 : 0, op[2].join(','));
     case 'partAdd':
       return n('leve_part_add_to_view', op[1], op[2]);
+    case 'instrumentSet':
+      return n('leve_instrument_set', op[1], op[2], op[3]);
+    case 'partFormat':
+      return n('leve_part_reset_formatting', op[1]);
+    case 'staffSet':
+      return n('leve_staff_set', op[1], op[2], op[3]);
+    case 'staffLinked':
+      return n('leve_staff_add_linked', op[1]);
   }
 }
 
@@ -1416,6 +1426,13 @@ async function handle(data: EngineRequest): Promise<void> {
         if (!engine || !opened) throw new Error('no score is open');
         reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_layout', 'number')) ?? '{"parts":[]}') as LayoutState });
         break;
+      case 'layoutSettings': {
+        if (!engine || !opened) throw new Error('no score is open');
+        const fn = data.staff ? 'leve_staff_settings' : 'leve_instrument_settings';
+        const settings = JSON.parse(text(engine.ccall(fn, 'number', ['number'], [data.index])) ?? '{}') as InstrumentSettings | StaffSettings;
+        reply({ id: data.id, ok: true, result: 'mainScore' in settings ? settings : null });
+        break;
+      }
       case 'videoBegin':
         reply({ id: data.id, ok: true, result: videoBegin(data) });
         break;

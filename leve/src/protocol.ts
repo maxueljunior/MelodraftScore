@@ -76,9 +76,17 @@ export interface PartsState {
  *  that may follow; and "Add staff" under an instrument (its index). And its control bar (item L5l3): Move up and
  *  Move down (`layoutMove`: staves or instruments, their indices in the score, the instrument or staff they go before,
  *  or after it), Remove (`layoutRemove`: staves or instruments, their indices in the score); and in a part, the eye of
- *  an instrument the part has not (`partAdd`: its index in the score, and where it goes among the part's). */
+ *  an instrument the part has not (`partAdd`: its index in the score, and where it goes among the part's). And its
+ *  settings (item L5l4): a field of an instrument's (`instrumentSet`: its index in the score, the field of
+ *  leve_instrument_set and the value), in a part "Reset all formatting" (`partFormat`), a field of a staff's
+ *  (`staffSet`: its index in the score, the field of leve_staff_set and the value) and "Create a linked staff"
+ *  (`staffLinked`). */
 export type PartOp =
   | ['undo']
+  | ['instrumentSet', number, number, string]
+  | ['partFormat', number]
+  | ['staffSet', number, number, number]
+  | ['staffLinked', number]
   | ['layoutMove', boolean, number[], number, boolean]
   | ['layoutRemove', boolean, number[]]
   | ['partAdd', number, number]
@@ -222,6 +230,32 @@ export interface LayoutStaff {
   visible: boolean;
 }
 
+/** An instrument's settings in the notation shown (leve_instrument_settings, item L5l4: InstrumentSettingsModel):
+ *  its names, "Hide empty staves" (AutoOnOff: 0 Auto, 1 Always hide, 2 Never hide), whether its staves hide one by one,
+ *  whether it has more than one staff, and whether the notation shown is the score. */
+export interface InstrumentSettings {
+  name: string;
+  abbreviation: string;
+  hideWhenEmpty: number;
+  hideStavesWhenIndividuallyEmpty: boolean;
+  multipleStaves: boolean;
+  mainScore: boolean;
+}
+
+/** A staff's settings in the notation shown (leve_staff_settings, item L5l4: StaffSettingsModel): its staff type and
+ *  the ones it can have (StaffTypes), small, cutaway, "Hide empty staves" (0 Follow instrument), "If the entire system
+ *  is empty, show this staff", each voice visible (in a part), and whether the notation shown is the score. */
+export interface StaffSettings {
+  type: number;
+  types: number[];
+  small: boolean;
+  cutaway: boolean;
+  hideWhenEmpty: number;
+  showIfEntireSystemEmpty: boolean;
+  voices: boolean[];
+  mainScore: boolean;
+}
+
 /** A loop marker (LoopMarker::paint), inside page `page` in engine units: a line `line` thick from (x, y) down by
  *  `h`, with a triangle `size` tall at its top, pointing into the loop. */
 export interface LoopMarker {
@@ -330,6 +364,8 @@ export type EngineRequest =
   | { id: number; type: 'parts'; op: PartOp; mute?: boolean }
   /** The Layout panel's instruments (leve_layout, item L5l). */
   | { id: number; type: 'layout' }
+  /** The settings of an instrument or, with `staff`, of a staff (item L5l4), by its index in the score. */
+  | { id: number; type: 'layoutSettings'; staff: boolean; index: number }
   | { id: number; type: 'close' }
   | { id: number; type: 'stats' }
   /** Writes the open score. `name` is the file's name without the suffix (and the folder's, for "mscx").
@@ -408,6 +444,8 @@ export type EngineResult = {
    *  in the score, 2 a part not made yet, 0 not renamed; the others 1, or 0 when nothing was done). */
   parts: ShownNotation & { value: number; muted?: boolean };
   layout: LayoutState;
+  /** null when the notation shown has not the instrument or the staff. */
+  layoutSettings: InstrumentSettings | StaffSettings | null;
   close: { closed: true };
   stats: EngineStats;
   write: { files: WrittenFile[] };

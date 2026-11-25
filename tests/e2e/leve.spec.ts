@@ -3063,11 +3063,11 @@ test.describe('light version', () => {
     await flute.click();
     await expect(flute).toHaveAttribute('aria-expanded', 'true');
     await expect(flute).toHaveAccessibleName('Recolher');
-    // The staff, by its clef's name in Portuguese (Staff::staffName), with its eye; the settings are off, and say why
+    // The staff, by its clef's name in Portuguese (Staff::staffName), with its eye and its settings (item L5l4)
     const staves = panel.getByRole('button', { name: 'Clave de Sol, Visível' });
     await expect(staves).toHaveCount(1);
     await expect(staves).toHaveAttribute('title', 'Ocultar pauta');
-    await expect(panel.getByRole('button', { name: 'Configurações' }).first()).toHaveAttribute('aria-disabled', 'true');
+    await expect(panel.getByRole('button', { name: 'Configurações: Flute: Clave de Sol' })).toHaveAttribute('aria-haspopup', 'dialog');
 
     // Add staff: a second treble staff, the score not saved; then its eye hides it
     await panel.getByRole('button', { name: 'Adicionar pauta' }).click();
@@ -3177,6 +3177,131 @@ test.describe('light version', () => {
     await pianoEye.click();
     await expect(panel.getByRole('button', { name: 'Piano, Visível' })).toBeVisible();
     await expect(panel.locator('[data-ly="d1"]')).toBeVisible();
+    await context.close();
+  });
+
+  // Item L5l4: the settings in the Layout panel. The cog of an instrument and of a staff opens their settings; each
+  // change is an undoable change, and the scores saved are the desktop's (tests/fixtures/layout/real-inst-settings.mscz
+  // and real-part-settings.mscz, without the eids and the links' ids); in a part, "Reset all formatting" asks first.
+  test('the Layout panel: the settings of an instrument and of a staff, saved as the desktop saves them', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    const clean = (files: Record<string, Uint8Array>, name?: string) =>
+      strFromU8(files[name ?? Object.keys(files).find((f) => f.endsWith('.mscx') && !f.includes('/'))!])
+        .replace(/<eid>[^<]*<\/eid>/g, '')
+        .replace(/<linkedTo>[^<]*<\/linkedTo>/g, '<linkedTo/>');
+    const save = async () => {
+      await page.locator('#score').focus();
+      const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+      return unzipSync(readFileSync(await download.path()));
+    };
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    await page.locator('#rail').getByRole('button', { name: 'Layout' }).click();
+    const panel = page.getByRole('complementary', { name: 'Layout' });
+    const popup = page.getByRole('dialog', { name: 'Configurações: Flute' });
+
+    // The Flute's settings: its names, changed when the editing finishes (Enter), and "Always hide"; "Replace
+    // instrument" is the Instruments dialog, not here yet
+    const cog = panel.locator('[data-ly="s0"]');
+    await expect(cog).toHaveAccessibleName('Configurações: Flute');
+    await expect(cog).toHaveAttribute('aria-expanded', 'false');
+    await cog.click();
+    await expect(cog).toHaveAttribute('aria-expanded', 'true');
+    await popup.getByLabel('Nome na pauta principal').fill('Flauta');
+    await popup.getByLabel('Nome na pauta principal').press('Enter');
+    await expect(panel.getByRole('button', { name: 'Flauta', exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /mixer/ })).toHaveAccessibleName(/Não salvo/);
+    await popup.getByLabel('Nome abreviado').fill('Fl.');
+    await popup.getByLabel('Nome abreviado').press('Enter');
+    await expect(popup.getByLabel('Nome abreviado')).toHaveValue('Fl.');
+    await popup.getByRole('radio', { name: 'Sempre ocultar' }).check();
+    await expect(popup.getByRole('radio', { name: 'Sempre ocultar' })).toBeChecked();
+    await expect(popup.getByRole('button', { name: 'Substituir instrumento' })).toHaveAttribute('aria-disabled', 'true');
+    // Escape closes the settings, and the focus goes back to the cog; the panel stays
+    await page.keyboard.press('Escape');
+    await expect(popup).toBeHidden();
+    await expect(panel).toBeVisible();
+    let ours = await save();
+    expect(clean(ours)).toBe(clean(unzipSync(readFileSync('tests/fixtures/layout/real-inst-settings.mscz'))));
+    // Undo, with the settings open: "Auto" again, as the engine has it
+    await cog.click();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Z');
+    await expect(page.getByRole('dialog', { name: 'Configurações: Flauta' }).getByRole('radio', { name: 'Automático' })).toBeChecked();
+    // The cog again closes them
+    await cog.click();
+    await expect(page.getByRole('dialog', { name: 'Configurações: Flauta' })).toBeHidden();
+    await expect(cog).toHaveAttribute('aria-expanded', 'false');
+
+    // The staff's settings: one staff type (off, saying why), small and the others; "Create a linked staff" closes
+    // them and adds "[LIGAÇÃO] Clave de Sol"
+    await panel.locator('[data-ly="d0"]').click();
+    await panel.getByRole('button', { name: 'Configurações: Flauta: Clave de Sol' }).click();
+    const staffPopup = page.getByRole('dialog', { name: 'Configurações: Flauta: Clave de Sol' });
+    await expect(staffPopup.getByRole('combobox')).toBeDisabled();
+    await staffPopup.getByRole('checkbox', { name: 'Pauta pequena' }).check();
+    await expect(staffPopup.getByRole('checkbox', { name: 'Pauta pequena' })).toBeChecked();
+    await staffPopup.getByRole('button', { name: 'Criar uma pauta vinculada' }).click();
+    await expect(staffPopup).toBeHidden();
+    await expect(panel.getByRole('button', { name: '[LIGAÇÃO] Clave de Sol', exact: true })).toBeVisible();
+    await context.close();
+  });
+
+  // In a part: the instrument's name on the part, its staves hiding together or not, "Never hide" and a voice hidden
+  // (the score saved is real-part-settings.mscz's); then "Reset all formatting", Yes, gives the score's instrument back.
+  test('the Layout panel: in a part, the settings and Reset all formatting, saved as the desktop saves them', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    const clean = (files: Record<string, Uint8Array>, name: string) =>
+      strFromU8(files[name]).replace(/<eid>[^<]*<\/eid>/g, '').replace(/<linkedTo>[^<]*<\/linkedTo>/g, '<linkedTo/>');
+    await openShort(page, 'tests/fixtures/editor/real-parts-openall.mscz');
+    await page.locator('#rail').getByRole('button', { name: 'Layout' }).click();
+    const panel = page.getByRole('complementary', { name: 'Layout' });
+    await page.getByRole('tab', { name: /^Piano/ }).click();
+    await panel.getByRole('button', { name: 'Configurações: Piano', exact: true }).click();
+    const popup = page.getByRole('dialog', { name: 'Configurações: Piano' });
+    await popup.getByLabel('Nome na parte da partitura').fill('Klavier');
+    await popup.getByLabel('Nome na parte da partitura').press('Enter');
+    await expect(panel.getByRole('button', { name: 'Klavier', exact: true })).toBeVisible();
+    const together = popup.getByRole('checkbox', { name: /Ocultar pautas em um sistema/ });
+    await expect(together).toBeChecked();
+    await together.uncheck();
+    await expect(together).not.toBeChecked();
+    await popup.getByRole('radio', { name: 'Nunca ocultar' }).check();
+    // With "Never hide" the checkbox is off
+    await expect(together).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await panel.locator('[data-ly="d1"]').click();
+    await panel.getByRole('button', { name: 'Configurações: Klavier: Clave de Sol' }).click();
+    const staffPopup = page.getByRole('dialog', { name: 'Configurações: Klavier: Clave de Sol' });
+    await expect(staffPopup.getByText('Vozes visíveis na pauta')).toBeVisible();
+    await staffPopup.getByRole('checkbox', { name: '2', exact: true }).uncheck();
+    await expect(staffPopup.getByRole('checkbox', { name: '2', exact: true })).not.toBeChecked();
+    await page.keyboard.press('Escape');
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const ours = unzipSync(readFileSync(await download.path()));
+    const real = unzipSync(readFileSync('tests/fixtures/layout/real-part-settings.mscz'));
+    expect(clean(ours, 'real-parts-openall.mscx')).toBe(clean(real, 'real-parts-openall.mscx'));
+    expect(clean(ours, 'Excerpts/1_Piano/1_Piano.mscx')).toBe(clean(real, 'Excerpts/1_Piano/1_Piano.mscx'));
+
+    // Reset all formatting: the settings close, the desktop's question; Yes gives back the score's Piano
+    await panel.getByRole('button', { name: 'Configurações: Klavier', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Configurações: Klavier' }).getByRole('button', { name: 'Redefinir todas as formatações' }).click();
+    const question = page.getByRole('dialog', { name: 'Tem certeza que deseja redefinir todas as formatações?' });
+    await expect(question).toContainText('Esta ação não pode ser desfeita');
+    await question.getByRole('button', { name: 'Sim' }).click();
+    await expect(panel.getByRole('button', { name: 'Piano', exact: true })).toBeVisible();
     await context.close();
   });
 

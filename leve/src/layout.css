@@ -122,9 +122,104 @@
   line-height: 1.5;
   max-width: 40ch;
 }
+/* The settings of an instrument or a staff (item L5l4: InstrumentSettingsPopup, StaffSettingsPopup): a card under the
+   cog, its groups set apart by hairlines (SeparatorLine), at the desktop's width (240 px inside) */
+.pop.ly-set {
+  inset: auto;
+  margin: 0;
+  width: 272px;
+  min-width: 0;
+  max-width: calc(100vw - 16px);
+  padding: 4px 14px 14px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.ly-set-group {
+  display: grid;
+  gap: 6px;
+  padding: 10px 0 2px;
+}
+.ly-set-group + .ly-set-group {
+  margin-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+.ly-set-head {
+  font-weight: 750;
+  margin-bottom: 2px;
+}
+.ly-set-label {
+  color: var(--ink-soft);
+}
+.ly-set-field {
+  display: grid;
+  gap: 4px;
+}
+.ly-set-field + .ly-set-field {
+  margin-top: 4px;
+}
+.ly-set input[type='text'],
+.ly-set select {
+  width: 100%;
+  height: var(--hit);
+  padding: 0 8px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-variation-settings: inherit;
+}
+.ly-set input[type='text']::selection {
+  background: color-mix(in srgb, var(--jacket) 28%, transparent);
+}
+.ly-set select {
+  padding-right: 30px;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%230d1120' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 6px center / 18px;
+  appearance: none;
+  cursor: pointer;
+}
+.ly-set select:disabled {
+  color: var(--ink-soft);
+  background-color: var(--paper);
+  border-color: var(--rule);
+  cursor: default;
+}
+.ly-set-check {
+  min-height: 28px;
+  align-items: flex-start;
+  padding: 4px 0;
+  line-height: 1.35;
+}
+.ly-set-check input {
+  margin-top: 0;
+}
+.ly-set-check.off {
+  color: var(--ink-soft);
+  cursor: default;
+}
+/* The voices shown in a part: 1 to 4 in a row, as the desktop's */
+.ly-set-voices {
+  display: flex;
+  gap: 18px;
+}
+.ly-set-btn {
+  width: 100%;
+}
+.ly-set-note {
+  color: var(--ink-soft);
+  text-align: center;
+  font-size: 12px;
+}
 @media (max-width: 1100px), (pointer: coarse) {
   .ly-name {
     font-size: 15px;
+  }
+  .pop.ly-set {
+    font-size: 15px;
+    width: 300px;
+  }
+  .ly-set-check {
+    min-height: var(--hit);
   }
 }
 @media (prefers-reduced-motion: reduce) {
