@@ -3979,6 +3979,64 @@ int leve_parts_set(const char* json)
     return 1;
 }
 
+//! The Layout panel's "More options" > "Instrument ordering" (item L5l9, LayoutPanelContextMenuModel::
+//! loadInstrumentOrders), as JSON: {"orders": the repository's score orders, each as scoreOrderJson, "custom":
+//! customOrder(), "current": the score's scoreOrder() (its "customized" whether the instruments are out of it)}. In
+//! English, or in the app's language once leve_instruments_translate gave its translations. The caller frees the
+//! result with leve_free.
+char* leve_score_orders()
+{
+    if (!s_score) {
+        return copyText("{\"orders\": [], \"custom\": null, \"current\": null}");
+    }
+    loadInstruments();
+    std::string orders;
+    for (const ScoreOrder& order : instrumentOrders) {
+        orders += std::string(orders.empty() ? "" : ", ") + scoreOrderJson(order);
+    }
+    ScoreOrder custom;
+    custom.id = u"custom";
+    custom.name = TranslatableString("engraving/scoreorder", "Custom");
+    return copyText("{\"orders\": [" + orders + "], \"custom\": " + scoreOrderJson(custom) + ", \"current\": "
+                    + scoreOrderJson(s_score->scoreOrder()) + "}");
+}
+
+//! An order chosen in "Instrument ordering" (item L5l9, LayoutPanelContextMenuModel::setInstrumentsOrder and
+//! NotationParts::setScoreOrder): the repository's order `id`, or customOrder() for "custom", set on the score, one
+//! undoable change "Set score order": the order only (ChangeScoreOrder; the instruments are not sorted), then its
+//! brackets and bar lines (EditPart::setScoreOrder, then Score::setBracketsAndBarlines, with the score's order now).
+//! Nothing when the score has that order already (ScoreOrder's == compares the ids). Returns 1 when it changed, else 0.
+int leve_score_order_set(const char* id)
+{
+    if (!s_score || !id) {
+        return 0;
+    }
+    loadInstruments();
+    const String orderId = String::fromUtf8(id);
+    //! The menu's orders (m_orders): the repository's, then customOrder() when the repository has none with its id
+    ScoreOrder order;
+    bool found = false;
+    for (const ScoreOrder& known : instrumentOrders) {
+        if (!found && known.id == orderId) {
+            order = known;
+            found = true;
+        }
+    }
+    if (!found && orderId == u"custom") {
+        order.id = u"custom";
+        order.name = TranslatableString("engraving/scoreorder", "Custom");
+        found = true;
+    }
+    if (!found || s_score->scoreOrder() == order) {
+        return 0;
+    }
+    s_score->startCmd(TranslatableString("undoableAction", "Set score order"));
+    EditPart::setScoreOrder(s_score, order);
+    s_score->setBracketsAndBarlines();
+    s_score->endCmd();
+    return 1;
+}
+
 //! An instrument's "Replace instrument" (item L5l6, PartTreeItem::replaceInstrument and MasterNotationParts::
 //! replaceInstrument): the instrument `part` (its index in the score) becomes the template `id`'s, one undoable change
 //! "Replace instrument" of the score whichever notation is shown: in the score and in each part that has it

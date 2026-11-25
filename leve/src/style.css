@@ -1762,8 +1762,10 @@ body.mnemonics .menubar u {
   .d-only {
     display: none !important;
   }
-  /* The Mixer's options (which aux sends and channels show) stay reachable on a tablet and a phone. */
-  .app[data-panel='mixer'] #panel-more {
+  /* The Mixer's options (which aux sends and channels show) and the Layout panel's (instrument ordering, expand and
+     collapse all) stay reachable on a tablet and a phone. */
+  .app[data-panel='mixer'] #panel-more,
+  .app[data-panel='layout'] #panel-more {
     display: inline-flex !important;
   }
   .menu1,

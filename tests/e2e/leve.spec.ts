@@ -105,10 +105,10 @@ test.describe('light version', () => {
     await server?.close();
   });
 
-  async function start(page: Page): Promise<void> {
+  async function start(page: Page, ready = 'Pronto.'): Promise<void> {
     await page.goto(url);
     await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
-    await expect(page.locator('#status')).toHaveText('Pronto.');
+    await expect(page.locator('#status')).toHaveText(ready);
   }
 
   /** The page's file input, as in Firefox and Safari, which Playwright answers (its file chooser does not catch
@@ -3442,6 +3442,62 @@ test.describe('light version', () => {
     await page.locator('#score').focus();
     const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
     expect(clean(unzipSync(readFileSync(await download.path())))).toBe(clean(unzipSync(readFileSync('tests/fixtures/staff-type/real-tab.mscz'))));
+    await context.close();
+  });
+
+  // Item L5l9: the Layout panel's "More options" (LayoutPanelContextMenuModel), in English as the desktop's runs
+  // (.cache/leve/l5l9/runs.ps1): Collapse and Expand all instruments, and "Instrument ordering", whose orders for
+  // mixer.mscz (no order) end with the score's own "(Customized)" checked after an empty row, as the desktop's menu
+  // shows it; Orchestra sets the order only (real-order-orch.mscz), and the menu checks it then.
+  test('the Layout panel: More options expands and collapses all, and sets the instrument ordering as the desktop saves it', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'en-US', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page, 'Ready.');
+    const clean = (files: Record<string, Uint8Array>) =>
+      strFromU8(files[Object.keys(files).find((f) => f.endsWith('.mscx') && !f.includes('/'))!]).replace(/<eid>[^<]*<\/eid>/g, '');
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    await page.locator('#rail').getByRole('button', { name: 'Layout' }).click();
+    const panel = page.getByRole('complementary', { name: 'Layout' });
+    await expect(panel.locator('[data-ly="d0"]')).toHaveAttribute('aria-expanded', 'false');
+    const more = panel.getByRole('button', { name: 'More options' });
+    const menu = page.getByRole('menu', { name: 'More options' });
+    await more.click();
+    await expect(menu.getByRole('menuitem')).toHaveText(['Instrument ordering', 'Collapse all instruments', 'Expand all instruments']);
+    await menu.getByRole('menuitem', { name: 'Expand all instruments' }).click();
+    await expect(panel.locator('[data-ly="d0"]')).toHaveAttribute('aria-expanded', 'true');
+    await expect(panel.locator('[data-ly="d1"]')).toHaveAttribute('aria-expanded', 'true');
+    await expect(panel.getByRole('button', { name: 'Add staff' })).toHaveCount(2);
+    await more.click();
+    await menu.getByRole('menuitem', { name: 'Collapse all instruments' }).click();
+    await expect(panel.locator('[data-ly="d0"]')).toHaveAttribute('aria-expanded', 'false');
+    await expect(panel.getByRole('button', { name: 'Add staff' })).toHaveCount(0);
+
+    // Instrument ordering: the repository's orders, Custom, and the score's own (no name) customized and checked
+    await more.click();
+    await menu.getByRole('menuitem', { name: 'Instrument ordering' }).click();
+    const orders = page.getByRole('menu', { name: 'Instrument ordering' });
+    const names = [
+      'Orchestra', 'Choir', 'Marching Band', 'Big Band', 'Jazz Combo', 'Rock Band', 'Concert Band', 'Brass Band', 'Woodwind Ensemble',
+      'Brass Ensemble', 'String Ensemble', 'Custom', '(Customized)',
+    ];
+    await expect(orders.getByRole('menuitemcheckbox')).toHaveText(names);
+    await expect(orders.getByRole('menuitemcheckbox', { name: '(Customized)' })).toHaveAttribute('aria-checked', 'true');
+    await expect(orders.getByRole('separator')).toHaveCount(1);
+    await orders.getByRole('menuitemcheckbox', { name: 'Orchestra' }).click();
+    await expect(page.getByRole('tab', { name: /mixer/ })).toHaveAccessibleName(/Not saved/);
+    await more.click();
+    await menu.getByRole('menuitem', { name: 'Instrument ordering' }).click();
+    await expect(orders.getByRole('menuitemcheckbox', { name: 'Orchestra' })).toHaveAttribute('aria-checked', 'true');
+    await expect(orders.getByRole('menuitemcheckbox', { name: '(Customized)' })).toHaveAttribute('aria-checked', 'false');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    expect(clean(unzipSync(readFileSync(await download.path())))).toBe(clean(unzipSync(readFileSync('tests/fixtures/layout/real-order-orch.mscz'))));
     await context.close();
   });
 

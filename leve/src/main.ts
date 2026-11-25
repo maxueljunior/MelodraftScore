@@ -10,7 +10,7 @@ import { addFont } from './fonts';
 import { ACTIONS, UNDO_TITLES } from './actionData';
 import { action, actionTitle, engineText, lang, langTag, localizeMenus, menuTitle, pick, plain, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
-import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, setBackText, type MenuItem, type MenuNode } from './menus';
+import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, openMenu, setBackText, type MenuItem, type MenuNode } from './menus';
 import {
   NOT_YET_FORMATS,
   OPEN_SUFFIXES,
@@ -1816,6 +1816,8 @@ const panelMore = $<HTMLButtonElement>('#panel-more');
 // The Layout panel (layout.ts, item L5l), downloaded when it first opens, as the Mixer.
 let layout: import('./layout').Layout | null = null;
 let layoutLoading: Promise<void> | null = null;
+/** The notation the Layout panel last asked about (its "More options" is built again for another, item L5l9). */
+let notationShown: { score: OpenScore | null; view: number; serial: number } = { score: null, view: -1, serial: 0 };
 function showLayout(): void {
   const open = panel === 'layout';
   if (layout) layout.el.hidden = !open;
@@ -1843,6 +1845,14 @@ function showLayout(): void {
       addToPart: (part, index) => layoutAction(['partAdd', part, index]),
       change: layoutAction,
       hasParts: () => !!current?.parts.excerpts.length,
+      notation: () => {
+        if (!current) return null;
+        // A number that changes when another notation is shown (the desktop's currentNotationChanged)
+        if (notationShown.score !== current || notationShown.view !== current.parts.view) {
+          notationShown = { score: current, view: current.parts.view, serial: notationShown.serial + 1 };
+        }
+        return { serial: notationShown.serial, main: current.parts.view < 0 };
+      },
       tell,
     });
     panelBody.append(layout.el);
@@ -1861,7 +1871,7 @@ function showMixer(): void {
   panelEmpty.hidden = open || panel === 'layout';
   if (mixer) mixer.el.hidden = !open;
   mixer?.show(open && document.visibilityState === 'visible');
-  panelMore.setAttribute('aria-disabled', String(!open));
+  panelMore.setAttribute('aria-disabled', String(!open && panel !== 'layout'));
   if (!open) return;
   if (mixer) {
     void mixer.refresh();
@@ -1959,13 +1969,35 @@ panelEl.addEventListener('keydown', (event) => {
   $<HTMLButtonElement>('#panel-close').click();
   event.stopPropagation();
 });
-// "More options" of the panel: the Mixer's view menu; the other panels have none yet.
+// "More options" of the panel: the Mixer's view menu, and the Layout panel's (item L5l9: its orders' names are read
+// when it opens, so it opens once they come); the other panels have none yet.
+async function openLayoutMenu(focus: 'first' | 'last' | 'none'): Promise<void> {
+  if (!layout) return;
+  const nodes = await layout.menu();
+  if (panel !== 'layout') return;
+  openMenu(nodes, panelMore, { label: t('panelOptions'), focus });
+}
 panelMore.addEventListener(
   'click',
   (event) => {
     if (panel === 'mixer' && mixer) return;
     event.stopImmediatePropagation();
+    if (panel === 'layout' && layout) {
+      if (panelMore.getAttribute('aria-expanded') === 'true') closeMenus();
+      else void openLayoutMenu((event as PointerEvent).pointerType === 'mouse' ? 'none' : 'first');
+      return;
+    }
     tell(t('notYetOf', t('panelOptions')));
+  },
+  true,
+);
+panelMore.addEventListener(
+  'keydown',
+  (event) => {
+    if (panel !== 'layout' || !layout || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    void openLayoutMenu(event.key === 'ArrowDown' ? 'first' : 'last');
   },
   true,
 );

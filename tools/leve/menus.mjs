@@ -278,7 +278,9 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   'Add system markings', 'Remove system markings', 'Move system markings', 'Add system object layer below the bottom staff',
   'Remove system object layer below the bottom staff', 'Make system marking(s) visible', 'Make system marking(s) invisible',
   // The Instruments dialog (item L5l6): NotationParts::setParts and replaceInstrument
-  'Add/remove instruments', 'Replace instrument'];
+  'Add/remove instruments', 'Replace instrument',
+  // The Layout panel's "More options" > "Instrument ordering" (item L5l9): NotationParts::setScoreOrder
+  'Set score order'];
 const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
 const notationSrc = [
   ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp'].map((file) => join('src/notation/internal', file)),
@@ -712,6 +714,10 @@ const MS_MESSAGES = {
   instTraits: ['instruments', 'traits'],
   instCustomized: ['engraving/scoreorder', '%1 (Customized)'],
   instCustom: ['engraving/scoreorder', 'Custom'],
+  // The Layout panel's "More options" (item L5l9): layoutpanelcontextmenumodel.cpp
+  layoutOrdering: ['layoutpanel', 'Instrument ordering'],
+  layoutExpandAll: ['layoutpanel', 'Expand all instruments'],
+  layoutCollapseAll: ['layoutpanel', 'Collapse all instruments'],
   menuBack: ['global', 'Back'],
 };
 // The English of i18n.ts, to check the list above against.

@@ -27,6 +27,7 @@ import {
   type ImportOptions,
   type InstrumentSettings,
   type InstrumentsCatalog,
+  type ScoreOrders,
   type LayoutState,
   type StaffSettings,
   type MetersEvent,
@@ -766,6 +767,8 @@ function partOp(op: PartOp): number {
       return n('leve_parts_set', op[1]);
     case 'instrumentReplace':
       return n('leve_instrument_replace', op[1], op[2]);
+    case 'scoreOrder':
+      return n('leve_score_order_set', op[1]);
   }
 }
 
@@ -1491,6 +1494,10 @@ async function handle(data: EngineRequest): Promise<void> {
       case 'instruments':
         if (!engine || !opened) throw new Error('no score is open');
         reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_instruments', 'number')) ?? '{}') as InstrumentsCatalog });
+        break;
+      case 'scoreOrders':
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_score_orders', 'number')) ?? '{"orders":[]}') as ScoreOrders });
         break;
       case 'instrumentTexts': {
         // Kept, and given to the engine now or when it starts (item L5l12: before an import, which looks them up)

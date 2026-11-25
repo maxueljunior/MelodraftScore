@@ -1215,4 +1215,32 @@ if (!wrongStaffType.length) {
   console.log("staff type: a guitar's staff to tablature and a drum kit's to 1 line and to standard save the desktop's files, and an Undo takes them back");
 }
 
+// 20. Item L5l9: the Layout panel's "More options" > "Instrument ordering" (LayoutPanelContextMenuModel), against the
+// desktop's files (tests/fixtures/layout/real-order-*, saved with Ctrl+S after the order was chosen in its menu,
+// .cache/leve/l5l9/runs.ps1, in English): mixer.mscz, which has no order (the menu's "(Customized)" checked), to
+// Orchestra and to Choir; real-dlg-orch.mscz (Orchestra) to Marching Band and to Custom. Only the order changes (and
+// the brackets and bar lines): the instruments stay where they are, as the desktop's.
+const scoreOrders = () => JSON.parse(text(leve.call('leve_score_orders', 'number')));
+const orderSet = (id) => leve.call('leve_score_order_set', 'number', ['string'], [id]);
+const orderChecks = [];
+for (const [name, file, id, before] of [
+  ['orch', 'playback/mixer.mscz', 'orchestra', ['', true]],
+  ['choir', 'playback/mixer.mscz', 'choir', ['', true]],
+  ['marching', 'layout/real-dlg-orch.mscz', 'marching-band', ['orchestra', false]],
+  ['custom', 'layout/real-dlg-orch.mscz', 'custom', ['orchestra', false]],
+]) {
+  leve.open(join(root, 'tests/fixtures', file));
+  const first = scoreOrders();
+  orderChecks.push([`${name}: the orders and the score's`, rounded([first.orders.length, first.custom.id, first.current.id, first.current.customized]), rounded([11, 'custom', ...before])]);
+  orderChecks.push([`${name}: the answer, the undo name, the same order again`, rounded([orderSet(id), undoName(), orderSet(id)]), rounded([1, 'Set score order', 0])]);
+  orderChecks.push([`${name}: saved`, sameFiles(savedEntries(file.split('/').pop()), layoutFile(`real-order-${name}.mscz`)), 'same']);
+  leve.call('leve_undo', 'number', ['number'], [1]);
+  orderChecks.push([`${name}: undone`, scoreOrders().current.id, before[0]]);
+}
+const wrongOrder = orderChecks.filter(([, got, want]) => got !== want);
+for (const [name, got, want] of wrongOrder) fail(`instrument ordering: ${name}: ${got}, should be ${want}`);
+if (!wrongOrder.length) {
+  console.log("instrument ordering: a score's order set from the Layout panel's menu (Orchestra, Choir, Marching Band, Custom) saves the desktop's files, and an Undo takes it back");
+}
+
 process.exit(failed ? 1 : 0);

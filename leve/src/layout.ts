@@ -22,8 +22,18 @@ import type { EngineClient } from './engineClient';
 import { lang, t, type MessageKey } from './i18n';
 import { giveInstrumentTexts } from './instrumentTexts';
 import { CLEF_NAMES, REMOVE_ASK, STAFF_TYPE_NAMES, SYSTEM_NAMES } from './layoutData';
-import { menuButton } from './menus';
-import type { InstrumentSettings, LayoutGroup, LayoutLayer, LayoutPart, LayoutState, LayoutStaff, PartOp, StaffSettings } from './protocol';
+import { menuButton, type MenuNode } from './menus';
+import type {
+  InstrumentSettings,
+  LayoutGroup,
+  LayoutLayer,
+  LayoutPart,
+  LayoutState,
+  LayoutStaff,
+  PartOp,
+  ScoreOrderData,
+  StaffSettings,
+} from './protocol';
 
 export interface LayoutHost {
   engine: EngineClient;
@@ -47,6 +57,9 @@ export interface LayoutHost {
   change(op: PartOp): Promise<void>;
   /** Whether the score has parts (removing an instrument asks first then). */
   hasParts(): boolean;
+  /** The notation shown: a number that changes each time another one is shown (another tab, or the score or one of
+   *  its parts), and whether it is the score; null when none is shown. */
+  notation(): { serial: number; main: boolean } | null;
   tell(text: string): void;
 }
 
@@ -175,6 +188,17 @@ interface Drag {
   touched?: HTMLElement;
 }
 
+/** An item of "More options" > "Instrument ordering" (item L5l9, LayoutPanelContextMenuModel::
+ *  createInstrumentsOrderingItem): an order, its title its name (with "(Customized)" for the score's own copy), and
+ *  whether it is checked. */
+interface OrderItem {
+  order: ScoreOrderData;
+  checked: boolean;
+}
+
+/** A title's "&" is the menus' keyboard letter: a plain one is doubled. */
+const plain = (text: string) => text.replace(/&/g, '&&');
+
 export class Layout {
   readonly el = document.createElement('div');
   private host: LayoutHost;
@@ -198,6 +222,10 @@ export class Layout {
   /** The drag going on (item L5l7), and whether a click must be swallowed (the one a drag's release makes). */
   private drag: Drag | null = null;
   private swallow = false;
+  /** "More options" > "Instrument ordering" (item L5l9): built, as the desktop's menu model, when another notation is
+   *  shown (updateMenu), only for the score (buildMenu); its checks change when an order is set (updateOrderingMenu),
+   *  not with an undo. `serial` is the notation it was built for. */
+  private orderMenu: { serial: number; items: OrderItem[] } | null = null;
   private readonly noScroll = (event: TouchEvent) => {
     if (this.drag?.active && event.cancelable) event.preventDefault();
   };
@@ -280,6 +308,7 @@ export class Layout {
       this.hasScore = false;
       this.state = { parts: [] };
     }
+    if (this.hasScore) await this.buildOrderMenu();
     // What is no longer there leaves the selection (LayoutPanelTreeModel::load clears it on another notation)
     const known = new Set(this.rows().filter((row) => row.selectable).map((row) => row.key));
     this.selected = this.selected.filter((key) => known.has(key));
@@ -611,6 +640,107 @@ export class Layout {
     await this.act(() =>
       typeof choice === 'string' ? this.host.change(['instrumentReplace', part!, choice]) : this.host.change(['partsSet', JSON.stringify(choice)]),
     );
+    // MasterNotationParts::setParts sets the score order: the menu's checks follow (scoreOrderChanged)
+    if (typeof choice !== 'string') this.orderChanged(choice.order);
+  }
+
+  /** LayoutPanelContextMenuModel::updateMenu and loadInstrumentOrders, when another notation is shown: in the score,
+   *  the repository's orders, the custom one when they have not it, and the score's own when it is none of them (not
+   *  customized); each checked when it is the score's and the instruments follow it, else the score's own copy
+   *  "(Customized)" after it, checked. */
+  private async buildOrderMenu(): Promise<void> {
+    const notation = this.host.notation();
+    if (!notation) return;
+    if (this.orderMenu?.serial === notation.serial) return;
+    this.orderMenu = { serial: notation.serial, items: [] };
+    if (!notation.main) return;
+    let data;
+    try {
+      data = await this.host.engine.request('scoreOrders', {});
+    } catch {
+      this.orderMenu = null;
+      return;
+    }
+    const current = data.current;
+    if (!current) return;
+    const orders = [...data.orders];
+    if (data.custom && !orders.some((order) => order.id === data.custom!.id)) orders.push(data.custom);
+    if (!orders.some((order) => order.id === current.id)) orders.push({ ...current, customized: false });
+    const items: OrderItem[] = [];
+    for (const order of orders) {
+      items.push({ order, checked: !current.customized && current.id === order.id });
+      if (current.customized && current.id === order.id) items.push({ order: current, checked: true });
+    }
+    if (this.orderMenu?.serial === notation.serial) this.orderMenu.items = items;
+  }
+
+  /** updateOrderingMenu: an order set (by the menu or the Instruments dialog) checks the items with its id. */
+  private orderChanged(id: string): void {
+    for (const item of this.orderMenu?.items ?? []) item.checked = item.order.id === id;
+  }
+
+  /** The panel's "More options" (LayoutPanel's contextMenuModel, LayoutPanelContextMenuModel::buildMenu): in the score
+   *  "Instrument ordering", then "Collapse all instruments" and "Expand all instruments". The orders' names are read
+   *  when it opens, in the app's language (the instruments' translation, item L5l11, downloaded the first time). */
+  async menu(): Promise<MenuNode[]> {
+    const nodes: MenuNode[] = [];
+    if (this.hasScore) await this.buildOrderMenu();
+    const items = this.host.notation()?.main ? (this.orderMenu?.items ?? []) : [];
+    if (items.length) {
+      const titles = new Map<string, string>();
+      let currentId: string | null = null;
+      try {
+        // Without the translation (no network), the names stay in English, as an import's
+        await giveInstrumentTexts(this.host.engine).catch(() => {});
+        const data = await this.host.engine.request('scoreOrders', {});
+        for (const order of [...data.orders, data.custom, data.current]) if (order) titles.set(order.id, order.title);
+        currentId = data.current?.id ?? null;
+      } catch {
+        // The names the menu was built with
+      }
+      // ScoreOrder::getName: "%1 (Customized)" for the score's own copy
+      const name = (order: ScoreOrderData) => {
+        const title = order.id === 'custom' ? t('instCustom') : (titles.get(order.id) ?? order.title);
+        return (order.customized ? t('instCustomized', title) : title).trim();
+      };
+      nodes.push(
+        {
+          label: plain(t('layoutOrdering')),
+          // The score's own order without a name (a score saved with none) is an empty row, which the desktop's menu
+          // draws as a separator
+          sub: () =>
+            items.map((item): MenuNode => {
+              const label = name(item.order);
+              return label ? { label: plain(label), checked: item.checked, run: () => void this.setOrder(item.order.id, currentId) } : 'sep';
+            }),
+        },
+        'sep',
+      );
+    }
+    nodes.push(
+      { label: plain(t('layoutCollapseAll')), run: () => this.expandAll(false) },
+      { label: plain(t('layoutExpandAll')), run: () => this.expandAll(true) },
+    );
+    return nodes;
+  }
+
+  /** setInstrumentsOrder: the order set on the score (NotationParts::setScoreOrder: only its id and the brackets and
+   *  bar lines; nothing when the score has it already), then the items with its id checked. */
+  private async setOrder(id: string, currentId: string | null): Promise<void> {
+    if (id !== currentId) await this.act(() => this.host.change(['scoreOrder', id]));
+    this.orderChanged(id);
+  }
+
+  /** LayoutPanel's expandCollapseAll: every instrument that opens (the notation's) opened or closed; the staves no
+   *  longer listed leave the selection. */
+  private expandAll(expand: boolean): void {
+    for (const part of this.state.parts) {
+      if (!part.exists) continue;
+      if (expand) this.expanded.add(part.id);
+      else this.expanded.delete(part.id);
+    }
+    if (!expand) this.selected = this.selected.filter((key) => !key.startsWith('s'));
+    this.render();
   }
 
   private button(className: string, label: string, iconId: string): HTMLButtonElement {
@@ -1020,8 +1150,6 @@ export class Layout {
     addButton.setAttribute('aria-haspopup', 'menu');
     addButton.setAttribute('aria-expanded', 'false');
     addButton.append(add);
-    // A title's "&" is the menus' keyboard letter: a plain one is doubled
-    const plain = (text: string) => text.replace(/&/g, '&&');
     menuButton(
       addButton,
       () => t('layoutAddWhat'),

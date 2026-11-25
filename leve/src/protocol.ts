@@ -100,8 +100,10 @@ export interface PartsState {
  *  score), Remove (`sysRemove`: the staves' indices), a move (`sysMove`: the source staff, the destination staff or -1,
  *  and 1 below the bottom staff or 2 above it) and a group shown or hidden (`sysVisible`: the staff, the group, shown).
  *  And the Instruments dialog (item L5l6): its OK (`partsSet`: what leve_parts_set takes, as JSON) and an instrument's
- *  "Replace instrument" (`instrumentReplace`: its index in the score and the template's id). */
+ *  "Replace instrument" (`instrumentReplace`: its index in the score and the template's id). And the Layout panel's
+ *  "More options" > "Instrument ordering" (item L5l9: `scoreOrder`, the order's id, leve_score_order_set). */
 export type PartOp =
+  | ['scoreOrder', string]
   | ['undo']
   | ['instrumentSet', number, number, string]
   | ['partFormat', number]
@@ -318,6 +320,14 @@ export interface InstrumentsCatalog {
   parts: { part: number; instrument: string; name: string; soloist: boolean; sort: InstrumentSort | null }[];
 }
 
+/** The Layout panel's "Instrument ordering" (leve_score_orders, item L5l9): the repository's score orders, the custom
+ *  one and the score's own (its `customized` whether the instruments are out of it). */
+export interface ScoreOrders {
+  orders: ScoreOrderData[];
+  custom: ScoreOrderData | null;
+  current: ScoreOrderData | null;
+}
+
 /** What ScoreOrder::instrumentSortingIndex reads of an instrument's template: its family, group and sequence order. */
 export type InstrumentSort = [family: string, group: string, seq: number];
 
@@ -462,6 +472,8 @@ export type EngineRequest =
   | { id: number; type: 'layoutSettings'; staff: boolean; index: number }
   /** The Instruments dialog's data (leve_instruments, item L5l6). */
   | { id: number; type: 'instruments' }
+  /** The score orders of the Layout panel's "More options" (leve_score_orders, item L5l9). */
+  | { id: number; type: 'scoreOrders' }
   /** The instruments' names in the app's language (leve_instruments_translate, items L5l11 and L5l12:
    *  locales/instruments.<code>.data.ts), given before the Instruments dialog and before an import; the worker keeps
    *  them. Answers how many translations the engine got (0 when it had them, or before it started: then when it starts). */
@@ -547,6 +559,7 @@ export type EngineResult = {
   /** null when the notation shown has not the instrument or the staff. */
   layoutSettings: InstrumentSettings | StaffSettings | null;
   instruments: InstrumentsCatalog;
+  scoreOrders: ScoreOrders;
   instrumentTexts: number;
   close: { closed: true };
   stats: EngineStats;
