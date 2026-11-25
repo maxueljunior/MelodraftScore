@@ -3258,6 +3258,44 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L5l8: the staff type, compared with the desktop. In guitar-drums.mscz (an acoustic guitar and a drum kit), the
+  // guitar's staff offers the standard type and the tablatures of up to 6 strings, the drum kit's the standard and the
+  // percussion ones, as the desktop's dropdowns; the guitar's to "Tab. 6-cord. comum" saves real-tab.mscz.
+  test('the Layout panel: a staff type changed, saved as the desktop saves it', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    const clean = (files: Record<string, Uint8Array>) =>
+      strFromU8(files[Object.keys(files).find((f) => f.endsWith('.mscx') && !f.includes('/'))!]).replace(/<eid>[^<]*<\/eid>/g, '');
+    await openShort(page, 'tests/fixtures/staff-type/guitar-drums.mscz');
+    await page.locator('#rail').getByRole('button', { name: 'Layout' }).click();
+    const panel = page.getByRole('complementary', { name: 'Layout' });
+    const options = (popup: ReturnType<typeof page.getByRole>) =>
+      popup.getByRole('combobox').locator('option').evaluateAll((items) => items.map((o) => o.textContent));
+    await panel.locator('[data-ly="d1"]').click();
+    await panel.getByRole('button', { name: 'Configurações: Drum Kit: Clave de Fá' }).click();
+    const drums = page.getByRole('dialog', { name: 'Configurações: Drum Kit: Clave de Fá' });
+    await expect(drums.getByRole('combobox')).toHaveValue('4');
+    await expect.poll(() => options(drums)).toEqual(['Normal', 'Perc. 1 linha', 'Perc. 2 linhas', 'Perc. 3 linhas', 'Perc. 5 linhas']);
+    await page.keyboard.press('Escape');
+    await panel.locator('[data-ly="d0"]').click();
+    await panel.getByRole('button', { name: 'Configurações: Acoustic Guitar: Clave de Sol' }).click();
+    const guitar = page.getByRole('dialog', { name: 'Configurações: Acoustic Guitar: Clave de Sol' });
+    await expect.poll(() => options(guitar)).toHaveLength(15);
+    await guitar.getByRole('combobox').selectOption({ label: 'Tab. 6-cord. comum' });
+    await expect(page.getByRole('tab', { name: /guitar-drums/ })).toHaveAccessibleName(/Não salvo/);
+    await page.keyboard.press('Escape');
+    await expect(guitar).toBeHidden();
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    expect(clean(unzipSync(readFileSync(await download.path())))).toBe(clean(unzipSync(readFileSync('tests/fixtures/staff-type/real-tab.mscz'))));
+    await context.close();
+  });
+
   // Item L5l5: the system markings in the Layout panel. The top row ("Andamento", the score's tempo) is neither selected
   // nor moved; its cog hides its tempo (the score saved is real-sys-hide.mscz's); Add > System markings puts a row on
   // the Violoncello, which moves down below the bottom staff (real-sys-down.mscz) and is removed with Delete.

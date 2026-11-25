@@ -63,7 +63,6 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L5l8. O tipo de pauta comparado com o app [Opus]**: salvar no app real um violão em tablatura e uma bateria em percussão e comparar (o L5l4 só seguiu o código).
 - [ ] **L5l7. Arrastar no painel Layout [Opus]**: arrastar linhas (`moveRows`) e selecionar várias no toque (L5l3).
 - [ ] **L5l9. "Mais opções" do Layout [Opus]**: Expandir e Recolher tudo e a ordem dos instrumentos (`LayoutPanelContextMenuModel`, `instruments.xml` do L5l6).
 - [ ] **L3k. A saída de áudio [Opus]** em Preferências > Áudio e MIDI: escolher a saída do navegador (`setSinkId`), como o protótipo (item 2e4d de `docs/EVIDENCE.md`).

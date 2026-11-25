@@ -27,7 +27,8 @@
 //    mixer's tracks without playing (L5l10). 15. The instruments' names in the app's language (L5l11): the dialog and
 //    the files of the desktop in Brazilian Portuguese. 16. Imported files with those names (L5l12), against the
 //    desktop's in Brazilian Portuguese. 17. The score marked open (L5l13). 18. The other texts of reading a file in that
-//    language (L5l14): Guitar Pro's, and the instruments of a file of MuseScore 1.
+//    language (L5l14): Guitar Pro's, and the instruments of a file of MuseScore 1. 19. The staff type in the Layout
+//    panel (L5l8): a guitar to tablature and a drum kit to other types, against the desktop's files.
 //   node tools/leve/check-playback.mjs
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -1187,6 +1188,31 @@ const wrongTexts = textChecks.filter(([, got, want]) => got !== want);
 for (const [name, got, want] of wrongTexts) fail(`other texts in Portuguese: ${name}: ${got}, should be ${want}`);
 if (!wrongTexts.length) {
   console.log(`other texts in Portuguese: ${OTHER_TEXTS.length} files (MuseScore 1 and Guitar Pro) save the desktop's files (the .mscx and the audiosettings.json), and differ without the table; the page asks for the table before the 2 of MuseScore 1 only`);
+}
+
+// 19. Item L5l8: the staff type in the Layout panel's staff settings (L5l4), against the desktop's files
+// (tests/fixtures/staff-type, saved with Ctrl+S after the change in its StaffSettingsPopup, .cache/leve/l5l8/runs.ps1):
+// guitar-drums.mscz is mixer.mscz with the Flute replaced by the Acoustic Guitar and the Violoncello by the Drumset
+// (the notes kept); the guitar's staff to "Tab. 6-str. common" (real-tab: the frets and strings of its notes), and the
+// drum kit's from "Perc. 5 lines" to "Perc. 1 line" (real-perc1) and to "Standard" (real-percstd).
+const staffTypeChecks = [];
+for (const [name, staff, type, before, types] of [
+  ['tab', 0, 6, 0, [0, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]],
+  ['perc1', 1, 1, 4, [0, 1, 2, 3, 4]],
+  ['percstd', 1, 0, 4, [0, 1, 2, 3, 4]],
+]) {
+  leve.open(join(root, 'tests/fixtures/staff-type/guitar-drums.mscz'));
+  const first = layoutSettingsOf(true, staff);
+  staffTypeChecks.push([`${name}: the type and the types offered`, rounded([first.type, first.types]), rounded([before, types])]);
+  staffTypeChecks.push([`${name}: the answer and the undo name`, rounded([staffSet(staff, 0, type), undoName(), staffSet(staff, 0, type)]), rounded([1, 'Set staff type', 0])]);
+  staffTypeChecks.push([`${name}: saved`, sameFiles(savedEntries('guitar-drums.mscz'), unzipSync(readFileSync(join(root, `tests/fixtures/staff-type/real-${name}.mscz`)))), 'same']);
+  leve.call('leve_undo', 'number', ['number'], [1]);
+  staffTypeChecks.push([`${name}: undone`, layoutSettingsOf(true, staff).type, before]);
+}
+const wrongStaffType = staffTypeChecks.filter(([, got, want]) => got !== want);
+for (const [name, got, want] of wrongStaffType) fail(`staff type: ${name}: ${got}, should be ${want}`);
+if (!wrongStaffType.length) {
+  console.log("staff type: a guitar's staff to tablature and a drum kit's to 1 line and to standard save the desktop's files, and an Undo takes them back");
 }
 
 process.exit(failed ? 1 : 0);
