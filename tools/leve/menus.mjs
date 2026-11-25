@@ -273,11 +273,14 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   'Move instruments', 'Move staves', 'Remove instruments', 'Remove staves', 'Add instrument',
   // The Layout panel's settings (item L5l4): NotationParts, and the two settings models of the popups
   'Set instrument name', 'Set abbreviated instrument name', 'Change instrument settings', 'Reset instrument formatting', 'Set staff type',
-  'Edit staff properties', 'Change staff settings', 'Show voice %1', 'Hide voice %1', 'Add linked staff'];
+  'Edit staff properties', 'Change staff settings', 'Show voice %1', 'Hide voice %1', 'Add linked staff',
+  // The system markings (item L5l5): NotationParts, and the model of their popup
+  'Add system markings', 'Remove system markings', 'Move system markings', 'Add system object layer below the bottom staff',
+  'Remove system object layer below the bottom staff', 'Make system marking(s) visible', 'Make system marking(s) invisible'];
 const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
 const notationSrc = [
   ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp'].map((file) => join('src/notation/internal', file)),
-  ...['instrumentsettingsmodel.cpp', 'staffsettingsmodel.cpp'].map((file) => join(settingsModels, file)),
+  ...['instrumentsettingsmodel.cpp', 'staffsettingsmodel.cpp', 'systemobjectslayersettingsmodel.cpp'].map((file) => join(settingsModels, file)),
 ].map((file) => readFileSync(join(ms, file), 'utf8')).join('');
 for (const name of UNDOABLE) {
   if (!notationSrc.includes(`TranslatableString("undoableAction", "${name}")`)) throw new Error(`"${name}" is not an undoable action of the notation`);
@@ -673,6 +676,21 @@ const MS_MESSAGES = {
   ssLinkedText: ['layoutpanel/staffsettingspopup', 'Linked staves contain identical notation (e.g. for guitar tablature)'],
   resetFormattingAsk: ['layoutpanel', 'Are you sure you want to reset all formatting?'],
   resetFormattingText: ['layoutpanel', 'This action can not be undone'],
+  // The system markings (item L5l5): LayoutPanelAddButton.qml, LayoutControlPanel.qml, systemobjectslayertreeitem.cpp and
+  // SystemObjectsLayerSettingsPopup.qml
+  layoutAddWhat: ['layoutpanel', 'Add instruments or system markings'],
+  layoutNewInstrument: ['layoutpanel', 'New instrument'],
+  layoutAddSystem: ['layoutpanel', 'System markings (tempo, rehearsal marks, etc.)'],
+  layoutMoveUpSystem: ['layoutpanel', 'Move selected system markings up'],
+  layoutMoveDownSystem: ['layoutpanel', 'Move selected system markings down'],
+  layoutRemoveSystem: ['layoutpanel', 'Remove selected system markings'],
+  layoutSystem: ['layoutpanel', 'System markings'],
+  layoutSystemHidden: ['layoutpanel', 'System markings hidden'],
+  layoutListNext: ['layoutpanel', '%1, %2'],
+  layoutListLast: ['layoutpanel', '%1 & %2'],
+  sysDisplayHere: ['layoutpanel', 'Display at this position on the score'],
+  sysMakeVisible: ['undoableAction', 'Make system marking(s) visible'],
+  sysMakeInvisible: ['undoableAction', 'Make system marking(s) invisible'],
   menuBack: ['global', 'Back'],
 };
 // The English of i18n.ts, to check the list above against.
@@ -769,15 +787,21 @@ const clefNames = [...clefTable.matchAll(/TranslatableString\("engraving\/clefty
 if (clefNames.length < 30) throw new Error('the clef names of typesconv.cpp were not found');
 // The question before instruments are removed (item L5l3, LayoutPanelTreeModel::warnAboutRemovingInstrumentsIfNecessary):
 // plural messages (numerus), which the reader above leaves out; each language's forms, the English from en_US.
+const contextsOf = new Map();
 const numerusOf = (code, ctx, en) => {
-  const text = readFileSync(join(ms, `share/locale/musescore_${code}.ts`), 'utf8');
-  for (const c of text.matchAll(/<context>\s*<name>([^<]*)<\/name>([\s\S]*?)<\/context>/g)) {
+  if (!contextsOf.has(code)) {
+    const text = readFileSync(join(ms, `share/locale/musescore_${code}.ts`), 'utf8');
+    contextsOf.set(code, [...text.matchAll(/<context>\s*<name>([^<]*)<\/name>([\s\S]*?)<\/context>/g)]);
+  }
+  for (const c of contextsOf.get(code)) {
     if (entity(c[1]) !== ctx) continue;
     for (const msg of c[2].matchAll(/<message numerus="yes">([\s\S]*?)<\/message>/g)) {
       const source = msg[1].match(/<source>([\s\S]*?)<\/source>/);
       if (!source || entity(source[1]) !== en) continue;
       const forms = [...msg[1].matchAll(/<numerusform>([\s\S]*?)<\/numerusform>/g)].map((m) => entity(m[1]));
-      if (!forms.length || forms.some((f) => !f.trim())) throw new Error(`"${en}" has no translation in ${code}`);
+      if (!forms.length || forms.some((f) => !f.trim()) || /<translation type="(unfinished|vanished|obsolete)"/.test(msg[1])) {
+        throw new Error(`"${en}" has no translation in ${code}`);
+      }
       return forms;
     }
   }
@@ -794,6 +818,29 @@ const staffTypeSource = readFileSync(join(ms, 'src/engraving/dom/stafftype.cpp')
 const presetsSource = staffTypeSource.slice(staffTypeSource.indexOf('m_presets = {'), staffTypeSource.indexOf('};', staffTypeSource.indexOf('m_presets = {')));
 const staffTypeNames = [...presetsSource.matchAll(/muse::mtrc\("engraving", "([^"]+)"\)/g)].map((m) => m[1]);
 if (staffTypeNames.length < 20) throw new Error('the staff types of stafftype.cpp were not found');
+// The names of the kinds of system markings (item L5l5: TConv::userName and capitalizedUserName of each ElementType that
+// can be a system marking, the plural messages of context "engraving"), which the engine gives in English. A language
+// without a translation shows the English source, as Qt does.
+const SYSTEM_TYPES = ['TEMPO_TEXT', 'REHEARSAL_MARK', 'SYSTEM_TEXT', 'TRIPLET_FEEL', 'JUMP', 'MARKER', 'VOLTA', 'GRADUAL_TEMPO_CHANGE', 'TEXTLINE',
+  'PLAY_COUNT_TEXT', 'TIMESIG', 'MEASURE_NUMBER', 'SYSTEM_DIVIDER'];
+const systemSources = SYSTEM_TYPES.flatMap((type) => {
+  const m = clefSource.match(new RegExp(String.raw`Item\{ ElementType::${type}, "[^"]*",\s*TranslatableString\("engraving", "([^"]+)", nullptr, 1\),\s*TranslatableString\("engraving", "([^"]+)", nullptr, 1\) \}`));
+  if (!m) throw new Error(`no user names of ElementType::${type} in typesconv.cpp`);
+  return [m[1], m[2]];
+});
+const numerusOr = (code, ctx, en) => {
+  try {
+    return numerusOf(code, ctx, en);
+  } catch {
+    return [en];
+  }
+};
+const systemNames = Object.fromEntries(
+  systemSources.map((en) => [
+    en,
+    { en: numerusOf('en_US', 'engraving', en), pt: numerusOr('pt_BR', 'engraving', en), ...mapX((l) => numerusOr(LOCALES[l], 'engraving', en)) },
+  ]),
+);
 const removeAsk = {
   title: numerus('layoutpanel', 'Are you sure you want to delete the selected instrument(s)?'),
   text: numerus('layoutpanel', 'This will remove the instrument(s) from the full score and all part scores.'),
@@ -817,6 +864,10 @@ export const STAFF_TYPE_NAMES: Record<string, string[]> = ${JSON.stringify({
   pt: staffTypeNames.map((en) => ptOf('engraving', en)),
   ...mapX((l) => staffTypeNames.map((en) => xOf('engraving', en)[l])),
 })};
+
+/** The kinds of system markings' names (item L5l5: TConv::userName and capitalizedUserName), by their English source
+ *  ("Tempo(s)"), each a plural message in Qt's forms of each language. */
+export const SYSTEM_NAMES: Record<string, Record<string, string[]>> = ${JSON.stringify(systemNames)};
 `;
 const outLayout = 'leve/src/layoutData.ts';
 

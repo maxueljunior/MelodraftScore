@@ -80,13 +80,19 @@ export interface PartsState {
  *  settings (item L5l4): a field of an instrument's (`instrumentSet`: its index in the score, the field of
  *  leve_instrument_set and the value), in a part "Reset all formatting" (`partFormat`), a field of a staff's
  *  (`staffSet`: its index in the score, the field of leve_staff_set and the value) and "Create a linked staff"
- *  (`staffLinked`). */
+ *  (`staffLinked`). And the system markings (item L5l5): Add > System markings on a staff (`sysAdd`: its index in the
+ *  score), Remove (`sysRemove`: the staves' indices), a move (`sysMove`: the source staff, the destination staff or -1,
+ *  and 1 below the bottom staff or 2 above it) and a group shown or hidden (`sysVisible`: the staff, the group, shown). */
 export type PartOp =
   | ['undo']
   | ['instrumentSet', number, number, string]
   | ['partFormat', number]
   | ['staffSet', number, number, number]
   | ['staffLinked', number]
+  | ['sysAdd', number]
+  | ['sysRemove', number[]]
+  | ['sysMove', number, number, number]
+  | ['sysVisible', number, number, boolean]
   | ['layoutMove', boolean, number[], number, boolean]
   | ['layoutRemove', boolean, number[]]
   | ['partAdd', number, number]
@@ -208,7 +214,8 @@ export interface PlayState {
  *  there), in the score's order (in a part, the part's), with its name, whether it is shown, and whether the notation
  *  has it (a part shows the score's other instruments hidden). And its staves (item L5l2): each staff's index in the
  *  score, the English of its name (its clef's), whether it is linked to another staff and whether it is shown. `id`
- *  (item L5l3): the instrument's or the staff's id in the score, which stays when they move. */
+ *  (item L5l3): the instrument's or the staff's id in the score, which stays when they move. `layers` (item L5l5, only
+ *  in the score): the system markings' rows of its staves. */
 export interface LayoutState {
   parts: LayoutPart[];
 }
@@ -220,6 +227,25 @@ export interface LayoutPart {
   visible: boolean;
   exists: boolean;
   staves: LayoutStaff[];
+  layers: LayoutLayer[];
+}
+
+/** A system markings' row (leve_layout, item L5l5: SystemObjectsLayerTreeItem): its staff's index and id in the score,
+ *  whether it is listed after its instrument (below the bottom staff), whether it is the score's first staff, and its
+ *  groups: each kind's English names (TConv, plural messages), how many there are and whether they are shown. */
+export interface LayoutLayer {
+  staff: number;
+  id: string;
+  below: boolean;
+  top: boolean;
+  groups: LayoutGroup[];
+}
+
+export interface LayoutGroup {
+  title: string;
+  name: string;
+  n: number;
+  visible: boolean;
 }
 
 export interface LayoutStaff {

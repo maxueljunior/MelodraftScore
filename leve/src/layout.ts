@@ -10,14 +10,19 @@
 // and the control bar (LayoutControlPanel, item L5l3) moves the selection up or down and removes it, with the
 // availability LayoutPanelTreeModel gives (updateRearrangementAvailability, updateRemovingAvailability). The cog of an
 // instrument or a staff opens its settings (item L5l4: InstrumentSettingsPopup, StaffSettingsPopup), each change an
-// undoable change of the notation shown, as the desktop's. Not here yet, shown off and saying so: Add and "Replace
-// instrument" (the Instruments dialog) and the system markings.
+// undoable change of the notation shown, as the desktop's. In the score, the system markings' rows (item L5l5,
+// SystemObjectsLayerTreeItem: "Tempo", or the kinds of system markings on that staff) come above their instrument, or
+// below the last one: Add > System markings puts one more (LayoutPanelTreeModel::addSystemMarkings), the arrows move
+// them (RootTreeItem::buildSystemObjectsMoveParams, also when instruments move past one), Remove takes them away, and
+// their cog shows or hides each kind (SystemObjectsLayerSettingsPopup). Not here yet, shown off and saying so: Add >
+// New instrument and "Replace instrument" (the Instruments dialog).
 import './layout.css';
 import { ask } from './dialog';
 import type { EngineClient } from './engineClient';
 import { lang, t, type MessageKey } from './i18n';
-import { CLEF_NAMES, REMOVE_ASK, STAFF_TYPE_NAMES } from './layoutData';
-import type { InstrumentSettings, LayoutPart, LayoutState, LayoutStaff, PartOp, StaffSettings } from './protocol';
+import { CLEF_NAMES, REMOVE_ASK, STAFF_TYPE_NAMES, SYSTEM_NAMES } from './layoutData';
+import { menuButton } from './menus';
+import type { InstrumentSettings, LayoutGroup, LayoutLayer, LayoutPart, LayoutState, LayoutStaff, PartOp, StaffSettings } from './protocol';
 
 export interface LayoutHost {
   engine: EngineClient;
@@ -36,7 +41,8 @@ export interface LayoutHost {
   remove(staves: boolean, list: number[]): Promise<void>;
   /** In a part, the instrument `part` (its index in the score) added to it at `index` among its instruments. */
   addToPart(part: number, index: number): Promise<void>;
-  /** A change of the settings (item L5l4): 'instrumentSet', 'partFormat', 'staffSet' or 'staffLinked'. */
+  /** A change of the settings (item L5l4): 'instrumentSet', 'partFormat', 'staffSet' or 'staffLinked'; and of the
+   *  system markings (item L5l5): 'sysAdd', 'sysRemove', 'sysMove' or 'sysVisible'. */
   change(op: PartOp): Promise<void>;
   /** Whether the score has parts (removing an instrument asks first then). */
   hasParts(): boolean;
@@ -50,16 +56,46 @@ const ICONS = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
 <symbol id="i-up" viewBox="0 0 20 20"><path d="M10 16V4.5M5 9.5l5-5 5 5"/></symbol>
 <symbol id="i-down" viewBox="0 0 20 20"><path d="M10 4v11.5M5 10.5l5 5 5-5"/></symbol>
 <symbol id="i-del" viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M5.8 6l.9 10.5h6.6L14.2 6"/></symbol>
+<symbol id="i-dash" viewBox="0 0 20 20"><path d="M5 10h10"/></symbol>
 </svg>`;
 
 /** The settings popup open (item L5l4): an instrument's or a staff's, by its index in the score, the data-ly key of
- *  its cog, and its title. */
+ *  its cog, and its title; or (item L5l5) a system markings' row's, by its staff's id (`layer`), its groups the
+ *  panel's. */
 interface OpenSettings {
   staff: boolean;
   index: number;
   cog: string;
   title: string;
-  settings: InstrumentSettings | StaffSettings;
+  settings: InstrumentSettings | StaffSettings | LayoutLayer;
+  layer?: string;
+}
+
+/** A plural message of MuseScore's translations: Qt's form for `count` in the app's language (the first for one, and
+ *  in French and Brazilian Portuguese for none too). */
+function plural(forms: Record<string, string[]>, count: number): string {
+  const list = forms[lang] ?? forms.en;
+  const one = lang === 'fr' || lang === 'pt' ? count <= 1 : count === 1;
+  return list[one ? 0 : Math.min(1, list.length - 1)];
+}
+
+/** TConv's name of a kind of system markings (translated(n)): `source` is its English ("Tempo(s)"). */
+function systemName(source: string, n: number): string {
+  const forms = SYSTEM_NAMES[source];
+  return forms ? plural(forms, n) : source.replace('(s)', n === 1 ? '' : 's');
+}
+
+/** formatLayerTitle (SystemObjectsLayerTreeItem): "System markings" with none, "System markings hidden" with none
+ *  shown, or the kinds shown: the first capitalized, then "<list>, <next>" and "<list> & <last>". */
+function layerTitle(groups: LayoutGroup[]): string {
+  if (!groups.length) return t('layoutSystem');
+  const shown = groups.filter((group) => group.visible);
+  if (!shown.length) return t('layoutSystemHidden');
+  let title = systemName(shown[0].title, shown[0].n);
+  if (shown.length === 1) return title;
+  for (const group of shown.slice(1, -1)) title = t('layoutListNext', title, systemName(group.name, group.n));
+  const last = shown[shown.length - 1];
+  return t('layoutListLast', title, systemName(last.name, last.n));
 }
 
 const icon = (id: string) => `<svg class="i" aria-hidden="true"><use href="#${id}" /></svg>`;
@@ -72,7 +108,8 @@ function staffTitle(staff: LayoutStaff): string {
   return staff.linked ? t('layoutLinked', name) : name;
 }
 
-/** A selectable row of the tree: an instrument (its parent the tree's root) or a staff (its parent the instrument). */
+/** A row of the tree: an instrument or a system markings' row (`layer`, item L5l5), their parent the tree's root, or a
+ *  staff (its parent the instrument). */
 interface Row {
   key: string;
   staff: boolean;
@@ -80,16 +117,23 @@ interface Row {
   /** Its row among its parent's rows, and how many rows the parent has (without "Add staff"). */
   index: number;
   count: number;
-  /** AbstractLayoutPanelTreeItem::isRemovable: an instrument the notation has (PartTreeItem), or a staff. */
+  /** AbstractLayoutPanelTreeItem::isRemovable: an instrument the notation has (PartTreeItem), a staff, or a system
+   *  markings' row but the top one. */
   removable: boolean;
+  /** isSelectable: every row but the top system markings' (SystemObjectsLayerTreeItem::init). */
+  selectable: boolean;
+  /** The instrument, or the one whose staff has the system markings. */
   part: LayoutPart;
   item?: LayoutStaff;
+  layer?: LayoutLayer;
 }
 
-/** A plural message of MuseScore's translations: Qt's form for `count` (one, or the others) in the app's language. */
-function plural(forms: Record<string, string[]>, count: number): string {
-  const list = forms[lang] ?? forms.en;
-  return list[count === 1 ? 0 : Math.min(1, list.length - 1)];
+/** What moving a system markings' row does (RootTreeItem::buildSystemObjectsMoveParams): the system markings of the
+ *  staff `source` go to `destination` (-1 for none), then below the bottom staff (`place` 1) or above it (2). */
+interface SystemMove {
+  source: number;
+  destination: number;
+  place: number;
 }
 
 export class Layout {
@@ -161,24 +205,39 @@ export class Layout {
       this.state = { parts: [] };
     }
     // What is no longer there leaves the selection (LayoutPanelTreeModel::load clears it on another notation)
-    const known = new Set(this.rows().map((row) => row.key));
+    const known = new Set(this.rows().filter((row) => row.selectable).map((row) => row.key));
     this.selected = this.selected.filter((key) => known.has(key));
     this.render();
     // The settings open show the change (an undo too), or close when their instrument or staff is gone
     if (this.open) await this.loadSettings();
   }
 
-  /** Every selectable row: the instruments, and the staves of the open ones. */
+  /** The root's rows (LayoutPanelTreeModel::load): each instrument, with the system markings' rows of its staves above
+   *  it, or below it when they are below the bottom staff. */
+  private rootRows(): Row[] {
+    const rows: Row[] = [];
+    const layerRow = (part: LayoutPart, layer: LayoutLayer) =>
+      rows.push({ key: `y${layer.id}`, staff: false, parent: '', index: 0, count: 0, removable: !layer.top, selectable: !layer.top, part, layer });
+    for (const part of this.state.parts) {
+      for (const layer of part.layers ?? []) if (!layer.below) layerRow(part, layer);
+      rows.push({ key: `p${part.id}`, staff: false, parent: '', index: 0, count: 0, removable: part.exists, selectable: true, part });
+      for (const layer of part.layers ?? []) if (layer.below) layerRow(part, layer);
+    }
+    rows.forEach((row, index) => Object.assign(row, { index, count: rows.length }));
+    return rows;
+  }
+
+  /** Every row: the root's, and the staves of the open instruments. */
   private rows(): Row[] {
     const rows: Row[] = [];
-    const parts = this.state.parts;
-    parts.forEach((part, index) => {
-      rows.push({ key: `p${part.id}`, staff: false, parent: '', index, count: parts.length, removable: part.exists, part });
-      if (!part.exists || !this.expanded.has(part.id)) return;
+    for (const row of this.rootRows()) {
+      rows.push(row);
+      const part = row.part;
+      if (row.layer || !part.exists || !this.expanded.has(part.id)) continue;
       part.staves.forEach((item, at) => {
-        rows.push({ key: `s${item.id}`, staff: true, parent: part.id, index: at, count: part.staves.length, removable: true, part, item });
+        rows.push({ key: `s${item.id}`, staff: true, parent: part.id, index: at, count: part.staves.length, removable: true, selectable: true, part, item });
       });
-    });
+    }
     return rows;
   }
 
@@ -187,9 +246,21 @@ export class Layout {
     return this.rows().filter((row) => this.selected.includes(row.key));
   }
 
+  /** Whether the score is shown: only there are the system markings listed, the top staff's always
+   *  (LayoutPanelTreeModel::shouldShowSystemObjectLayers). */
+  private inScore(): boolean {
+    return this.state.parts.some((part) => (part.layers ?? []).length > 0);
+  }
+
+  /** The score's last staff (Staff::isLastOfScore), in the score, where every instrument is listed. */
+  private lastStaff(): number {
+    return this.state.parts.reduce((sum, part) => sum + part.staves.length, 0) - 1;
+  }
+
   /** ItemMultiSelectionModel::select: a row alone; with Ctrl (or ⌘) added or taken away; with Shift the rows from
    *  the last one selected to it (of the same instrument, or instruments). null clears the selection. */
   private select(row: Row | null, event?: MouseEvent | KeyboardEvent): void {
+    if (row && !row.selectable) return;
     if (!row) {
       if (!this.selected.length) return;
       this.selected = [];
@@ -205,7 +276,9 @@ export class Layout {
       const start = rows.find((r) => r.key === this.selected[this.selected.length - 1]);
       if (start && start.staff === row.staff && start.parent === row.parent) {
         const [from, to] = start.index < row.index ? [start.index, row.index] : [row.index, start.index];
-        const range = rows.filter((r) => r.staff === row.staff && r.parent === row.parent && r.index >= from && r.index <= to).map((r) => r.key);
+        const range = rows
+          .filter((r) => r.selectable && r.staff === row.staff && r.parent === row.parent && r.index >= from && r.index <= to)
+          .map((r) => r.key);
         this.selected = [...this.selected.filter((key) => !range.includes(key)), ...range.filter((key) => key !== row.key), row.key];
       } else {
         this.selected = [row.key];
@@ -217,15 +290,20 @@ export class Layout {
   }
 
   /** Why the selection cannot move up or down (updateRearrangementAvailability: rows next to each other, of one
-   *  kind; here of one instrument too; not above the first row nor below the last), or '' when it can. */
+   *  kind; here of one instrument too; not above the first row nor below the last; updateMovingUpAvailability: not
+   *  above the top system markings; and those move one row at a time), or '' when it can. */
   private cannotMove(down: boolean): string {
     const rows = this.selection();
     if (!rows.length) return t('layoutSelectFirst');
     const first = rows[0];
-    const together = rows.every((row, i) => row.staff === first.staff && row.parent === first.parent && row.index === first.index + i);
+    const together = rows.every(
+      (row, i) => row.staff === first.staff && !row.layer === !first.layer && row.parent === first.parent && row.index === first.index + i,
+    );
     if (!together) return t('layoutNotTogether');
+    if (first.layer && rows.length > 1) return t('layoutSysOne');
     const last = rows[rows.length - 1];
-    if (!down && first.index <= 0) return t('layoutAtTop');
+    const minRow = !first.staff && this.rootRows()[0]?.layer ? 1 : 0;
+    if (!down && first.index <= minRow) return t('layoutAtTop');
     if (down && last.index >= last.count - 1) return t('layoutAtBottom');
     return '';
   }
@@ -265,15 +343,34 @@ export class Layout {
       await this.act(() => this.host.move(true, rows.map((row) => row.item!.staff), destination.staff, after));
       return;
     }
-    const parts = this.state.parts;
+    // RootTreeItem::buildMoveParams: a system markings' row moves itself; instruments that only pass one (the
+    // instruments' order stays) move it instead
+    const root = this.rootRows();
+    let system: SystemMove | null | undefined;
+    if (rows[0].layer) {
+      system = this.systemMove(root, sourceRow, 1, destinationRow);
+    } else if (!this.partsOrderChanges(root, sourceRow, count, destinationRow)) {
+      const newRow = sourceRow > destinationRow ? destinationRow : destinationRow - 1;
+      if (root[newRow]?.layer) system = this.systemMove(root, sourceRow, count, newRow);
+    }
+    if (system !== undefined) {
+      if (!system) return;
+      const move = system;
+      // The row keeps its selection, now on the staff its system markings went to (SystemObjectsLayerTreeItem::setStaff)
+      const staves = this.state.parts.flatMap((part) => part.staves);
+      const to = staves.find((staff) => staff.staff === move.destination);
+      if (rows[0].layer && to) this.selected = [`y${to.id}`];
+      await this.act(() => this.host.change(['sysMove', move.source, move.destination, move.place]));
+      return;
+    }
     const list = rows.filter((row) => row.part.exists).map((row) => row.part.part);
     let at = destinationRow;
     let after = false;
     let destination: LayoutPart | undefined;
     do {
-      const item = parts[at];
-      if (item?.exists) {
-        destination = item;
+      const item = root[at];
+      if (item && !item.layer && item.part.exists) {
+        destination = item.part;
         break;
       }
       if (down) {
@@ -283,10 +380,48 @@ export class Layout {
         at++;
         after = false;
       }
-    } while (at >= 0 && at < parts.length && !(at >= sourceRow && at < sourceRow + count));
+    } while (at >= 0 && at < root.length && !(at >= sourceRow && at < sourceRow + count));
     // Instruments the part has not move only in the desktop's list, until it is drawn again: nothing changes here
     if (!destination || !list.length) return;
     await this.act(() => this.host.move(false, list, destination.part, after));
+  }
+
+  /** RootTreeItem::partsOrderWillBeChanged: whether an instrument lies between the rows moved and where they go. */
+  private partsOrderChanges(root: Row[], sourceRow: number, count: number, destinationRow: number): boolean {
+    const between = sourceRow > destinationRow ? root.slice(destinationRow, sourceRow) : root.slice(sourceRow + count, destinationRow);
+    return between.some((row) => !row.layer);
+  }
+
+  /** RootTreeItem::buildSystemObjectsMoveParams: a system markings' row moved to `destinationRow`, or instruments moved
+   *  past one (that row then the one whose system markings move). null when the desktop moves nothing on the score. */
+  private systemMove(root: Row[], sourceRow: number, count: number, destinationRow: number): SystemMove | null {
+    const src = root[sourceRow];
+    const dst = root[destinationRow];
+    if (!src) return null;
+    const last = this.lastStaff();
+    // Past the last row: the system markings go to the score's last staff, below it
+    if (src.layer && destinationRow >= root.length) return { source: src.layer.staff, destination: last, place: 1 };
+    if (!dst) return null;
+    // An instrument's first staff, or a system markings' row's staff
+    const staffOf = (row: Row | undefined) => (row ? (row.layer ? row.layer.staff : row.part.staves[0]?.staff) : undefined);
+    let layer: LayoutLayer | undefined;
+    let destination: number | undefined;
+    if (src.layer) {
+      layer = src.layer;
+      destination = staffOf(dst);
+    } else if (dst.layer) {
+      layer = dst.layer;
+      destination = sourceRow > destinationRow ? staffOf(root[sourceRow + count]) : staffOf(src);
+    }
+    if (!layer) return null;
+    const up = destinationRow < sourceRow;
+    let place = 0;
+    if (layer.below) {
+      if ((src.layer && up) || (!src.layer && destinationRow > sourceRow)) place = 2;
+    } else if (!src.layer && layer.staff === last && up) {
+      place = 1;
+    }
+    return { source: layer.staff, destination: destination ?? -1, place };
   }
 
   /** removeSelectedRows: removing instruments asks first when the score has parts
@@ -299,7 +434,10 @@ export class Layout {
     }
     const rows = this.selection();
     const staves = rows[0].staff;
-    if (!staves && this.host.hasParts()) {
+    const parts = staves ? [] : rows.filter((row) => !row.layer);
+    const layers = rows.filter((row) => row.layer).map((row) => row.layer!.id);
+    // needWarnOnRemoveRows: only when instruments are among the rows (the count is every row's, as the desktop's)
+    if (parts.length && this.host.hasParts()) {
       const answer = await ask(plural(REMOVE_ASK.title, rows.length), plural(REMOVE_ASK.text, rows.length), [
         { label: t('yes'), value: 'yes', primary: true },
         { label: t('no'), value: 'no' },
@@ -307,15 +445,34 @@ export class Layout {
       if (answer !== 'yes') return;
     }
     this.selected = [];
-    await this.act(() => this.host.remove(staves, rows.map((row) => (staves ? row.item!.staff : row.part.part))));
+    await this.act(async () => {
+      if (staves || parts.length) await this.host.remove(staves, (staves ? rows : parts).map((row) => (staves ? row.item!.staff : row.part.part)));
+      if (!layers.length) return;
+      // RootTreeItem::removeChildren: the instruments, then the system markings' rows, by their staves as they are now
+      const state: LayoutState = parts.length ? await this.host.engine.request('layout', {}) : this.state;
+      const list = state.parts.flatMap((part) => part.layers ?? []).filter((layer) => layers.includes(layer.id)).map((layer) => layer.staff);
+      if (list.length) await this.host.change(['sysRemove', list]);
+    });
   }
 
-  /** A control shown off, which says why when pressed. */
-  private off(button: HTMLButtonElement, label: string): HTMLButtonElement {
-    button.setAttribute('aria-disabled', 'true');
-    button.title = t('notYetOf', label);
-    button.addEventListener('click', () => this.host.tell(t('notYetOf', label)));
-    return button;
+  /** Why Add > System markings cannot add now (LayoutPanelTreeModel::updateIsAddingSystemMarkingsAvailable: only in
+   *  the score, and fewer system markings' rows than half the rows), or '' when it can. */
+  private cannotAddSystem(): string {
+    if (!this.inScore()) return t('layoutSysInPart');
+    const root = this.rootRows();
+    return root.filter((row) => row.layer).length < 0.5 * root.length ? '' : t('layoutSysEnough');
+  }
+
+  /** LayoutPanelTreeModel::addSystemMarkings on resolveNewSystemObjectStaff: the first staff of the first instrument
+   *  selected, or else listed, that has no system markings. */
+  private async addSystemMarkings(): Promise<void> {
+    const free = (row: Row) => !row.staff && !row.layer && !(row.part.layers ?? []).length && row.part.staves.length > 0;
+    // The selected rows in the order they were selected (selectedIndexes)
+    const rows = this.rows();
+    const selected = this.selected.map((key) => rows.find((row) => row.key === key)).filter((row): row is Row => !!row);
+    const chosen = selected.find(free) ?? this.rootRows().find(free);
+    if (!chosen) return;
+    await this.act(() => this.host.change(['sysAdd', chosen.part.staves[0].staff]));
   }
 
   private button(className: string, label: string, iconId: string): HTMLButtonElement {
@@ -348,10 +505,17 @@ export class Layout {
 
   /** The settings button (LayoutPanelItemDelegate's cog): the instrument's or the staff's settings (item L5l4), under
    *  it. Its name says whose they are. */
-  private settings(key: string, staff: boolean, index: number, title: string): HTMLButtonElement {
+  private settings(key: string, staff: boolean, index: number, title: string, layer?: LayoutLayer): HTMLButtonElement {
     const cog = this.button('b ic ly-cog', `${t('layoutSettings')}: ${title}`, 'i-cog');
     cog.title = t('layoutSettings');
     cog.dataset.ly = key;
+    // A system markings' row with none has its cog off (setSettingsEnabled), and says why
+    if (layer && !layer.groups.length) {
+      cog.setAttribute('aria-disabled', 'true');
+      cog.title = t('layoutSysNone');
+      cog.addEventListener('click', () => this.host.tell(t('layoutSysNone')));
+      return cog;
+    }
     cog.setAttribute('aria-haspopup', 'dialog');
     const isOpen = this.open?.cog === key;
     cog.setAttribute('aria-expanded', String(isOpen));
@@ -365,9 +529,14 @@ export class Layout {
         if (this.open) this.pop.hidePopover();
         return;
       }
-      void this.openSettings(staff, index, key, title, event.detail === 0);
+      void this.openSettings(staff, index, key, title, event.detail === 0, layer?.id);
     });
     return cog;
+  }
+
+  /** The system markings' row of the staff with that id, in the panel's state. */
+  private layerById(id: string): LayoutLayer | undefined {
+    return this.state.parts.flatMap((part) => part.layers ?? []).find((layer) => layer.id === id);
   }
 
   /** Closes the settings popup (the panel closed). */
@@ -377,11 +546,11 @@ export class Layout {
 
   /** Opens the settings of an instrument or a staff under its cog (LayoutPanelItemDelegate::openPopup); from the
    *  keyboard, with the focus on its first control (needActiveFirstItem). */
-  private async openSettings(staff: boolean, index: number, cog: string, title: string, keyboard: boolean): Promise<void> {
+  private async openSettings(staff: boolean, index: number, cog: string, title: string, keyboard: boolean, layer?: string): Promise<void> {
     if (this.open) this.pop.hidePopover();
-    const settings = await this.request(staff, index);
+    const settings = layer ? this.layerById(layer) : await this.request(staff, index);
     if (!settings) return;
-    this.open = { staff, index, cog, title, settings };
+    this.open = { staff, index, cog, title, settings, layer };
     this.pop.setAttribute('aria-label', `${t('layoutSettings')}: ${title}`);
     this.fillSettings();
     this.pop.showPopover();
@@ -411,7 +580,9 @@ export class Layout {
   private async loadSettings(): Promise<void> {
     const open = this.open;
     if (!open) return;
-    const settings = await this.request(open.staff, open.index);
+    // A system markings' row's: from the panel's state, read again before (refresh)
+    const layer = open.layer ? this.layerById(open.layer) : undefined;
+    const settings = open.layer ? (layer?.groups.length ? layer : null) : await this.request(open.staff, open.index);
     if (this.open !== open) return;
     if (!settings) {
       this.pop.hidePopover();
@@ -448,7 +619,8 @@ export class Layout {
     if (!open) return;
     const focused = (document.activeElement as HTMLElement | null)?.dataset.set;
     this.pop.replaceChildren();
-    if (open.staff) this.fillStaff(open.index, open.settings as StaffSettings);
+    if (open.layer) this.fillLayer(open.settings as LayoutLayer);
+    else if (open.staff) this.fillStaff(open.index, open.settings as StaffSettings);
     else this.fillInstrument(open.index, open.settings as InstrumentSettings);
     if (focused) this.pop.querySelector<HTMLElement>(`[data-set="${focused}"]`)?.focus();
   }
@@ -695,26 +867,52 @@ export class Layout {
     }
     const rows = this.rows();
     const rowOf = (key: string) => rows.find((row) => row.key === key)!;
-    const kind = this.selection()[0]?.staff;
+    // The control bar's names by the kind of the first row selected (LayoutControlPanel's selectedItemsType)
+    const first = this.selection()[0];
+    const kind = first?.staff ? 'Staves' : first?.layer ? 'System' : '';
+    const label = (base: 'layoutMoveUp' | 'layoutMoveDown' | 'layoutRemove') => t(`${base}${kind}` as MessageKey);
 
-    // LayoutControlPanel: "Add" (the Instruments dialog, not here yet) and the selection's Move up, Move down, Remove
+    // LayoutControlPanel: Add (LayoutPanelAddButton: a menu, "New instrument" being the Instruments dialog, not here
+    // yet, and "System markings") and the selection's Move up, Move down, Remove
     const bar = document.createElement('div');
     bar.className = 'ly-bar';
     const add = t('layoutAdd');
-    const addButton = this.off(this.button('b ly-add', add, 'i-plus'), add);
+    const addButton = this.button('b ly-add', t('layoutAddWhat'), 'i-plus');
+    addButton.dataset.ly = 'add';
+    addButton.setAttribute('aria-haspopup', 'menu');
+    addButton.setAttribute('aria-expanded', 'false');
     addButton.append(add);
+    // A title's "&" is the menus' keyboard letter: a plain one is doubled
+    const plain = (text: string) => text.replace(/&/g, '&&');
+    menuButton(
+      addButton,
+      () => t('layoutAddWhat'),
+      () => {
+        const why = this.cannotAddSystem();
+        return [
+          { label: plain(t('layoutNewInstrument')), disabled: true, hint: t('notYetOf', t('layoutNewInstrument')) },
+          'sep',
+          { label: plain(t('layoutAddSystem')), disabled: !!why, hint: why, run: () => void this.addSystemMarkings() },
+        ];
+      },
+    );
     bar.append(
       addButton,
-      this.barButton('up', t(kind ? 'layoutMoveUpStaves' : 'layoutMoveUp'), 'i-up', this.cannotMove(false), () => void this.moveSelection(false)),
-      this.barButton('down', t(kind ? 'layoutMoveDownStaves' : 'layoutMoveDown'), 'i-down', this.cannotMove(true), () => void this.moveSelection(true)),
-      this.barButton('rm', t(kind ? 'layoutRemoveStaves' : 'layoutRemove'), 'i-del', this.cannotRemove(), () => void this.removeSelection()),
+      this.barButton('up', label('layoutMoveUp'), 'i-up', this.cannotMove(false), () => void this.moveSelection(false)),
+      this.barButton('down', label('layoutMoveDown'), 'i-down', this.cannotMove(true), () => void this.moveSelection(true)),
+      this.barButton('rm', label('layoutRemove'), 'i-del', this.cannotRemove(), () => void this.removeSelection()),
     );
     this.el.append(bar);
 
     const list = document.createElement('ul');
     list.className = 'ly-list';
     list.setAttribute('aria-label', t('layout'));
-    for (const part of this.state.parts) {
+    for (const rootRow of this.rootRows()) {
+      if (rootRow.layer) {
+        list.append(this.layerItem(rootRow, rootRow.layer));
+        continue;
+      }
+      const part = rootRow.part;
       const partRow = rowOf(`p${part.id}`);
       const item = document.createElement('li');
       item.className = 'ly-part';
@@ -806,8 +1004,68 @@ export class Layout {
     hint.className = 'ly-hint';
     hint.textContent = t('layoutHint');
     this.el.append(hint);
+    if (this.inScore()) {
+      const sysHint = document.createElement('p');
+      sysHint.className = 'ly-hint';
+      sysHint.textContent = t('layoutSysHint');
+      this.el.append(sysHint);
+    }
 
     if (focused !== undefined) this.el.querySelector<HTMLElement>(`[data-ly="${focused}"]`)?.focus();
+  }
+
+  /** A system markings' row (SystemObjectsLayerTreeItem in LayoutPanelItemDelegate): a dash where an instrument has its
+   *  eye (showDashIcon), the kinds of system markings it has, which select it (but the top one's), and its cog. */
+  private layerItem(row: Row, layer: LayoutLayer): HTMLLIElement {
+    const item = document.createElement('li');
+    item.className = 'ly-row ly-layer';
+    item.classList.toggle('hidden', !layer.groups.some((group) => group.visible));
+    item.classList.toggle('selected', this.selected.includes(row.key));
+    const dash = document.createElement('span');
+    dash.className = 'ly-dash';
+    dash.innerHTML = icon('i-dash');
+    const title = layerTitle(layer.groups);
+    let name: HTMLElement;
+    if (row.selectable) {
+      name = this.name(row, title, `y${layer.staff}`);
+    } else {
+      // The top one is neither selected nor moved: its name says so
+      name = document.createElement('span');
+      name.className = 'ly-sel ly-fixed';
+      name.title = t('layoutSysTop');
+      const text = document.createElement('span');
+      text.className = 'ly-name';
+      text.textContent = title;
+      name.append(text);
+    }
+    item.append(dash, name, this.settings(`l${layer.staff}`, false, layer.staff, title, layer));
+    return item;
+  }
+
+  /** SystemObjectsLayerSettingsPopup: "Display at this position on the score", then each kind with its eye
+   *  (VisibilityBox), which shows or hides all of them on this staff. */
+  private fillLayer(layer: LayoutLayer): void {
+    const list = document.createElement('div');
+    list.className = 'ly-set-kinds';
+    list.setAttribute('role', 'group');
+    list.setAttribute('aria-labelledby', 'ly-set-here');
+    layer.groups.forEach((group, index) => {
+      const title = systemName(group.title, group.n);
+      const box = document.createElement('button');
+      box.type = 'button';
+      box.className = 'ly-set-kind';
+      box.dataset.set = `g${index}`;
+      box.setAttribute('aria-label', `${title}, ${t(group.visible ? 'layoutVisible' : 'layoutHidden')}`);
+      box.title = t(group.visible ? 'sysMakeInvisible' : 'sysMakeVisible');
+      box.classList.toggle('off', !group.visible);
+      box.innerHTML = icon(group.visible ? 'i-eye' : 'i-eye-off');
+      const text = document.createElement('span');
+      text.textContent = title;
+      box.append(text);
+      box.addEventListener('click', () => void this.changeSettings(['sysVisible', layer.staff, index, !group.visible]));
+      list.append(box);
+    });
+    this.group(this.heading('sysDisplayHere', 'ly-set-here'), list);
   }
 
   /** One change at a time: the engine's answer redraws the panel (refresh) before the next. */

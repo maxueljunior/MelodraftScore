@@ -730,6 +730,14 @@ function partOp(op: PartOp): number {
       return n('leve_staff_set', op[1], op[2], op[3]);
     case 'staffLinked':
       return n('leve_staff_add_linked', op[1]);
+    case 'sysAdd':
+      return n('leve_system_add', op[1]);
+    case 'sysRemove':
+      return n('leve_system_remove', op[1].join(','));
+    case 'sysMove':
+      return n('leve_system_move', op[1], op[2], op[3]);
+    case 'sysVisible':
+      return n('leve_system_visible', op[1], op[2], op[3] ? 1 : 0);
   }
 }
 

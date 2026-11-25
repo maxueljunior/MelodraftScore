@@ -3003,8 +3003,8 @@ test.describe('light version', () => {
     const panel = page.getByRole('complementary', { name: 'Layout' });
     await expect(panel.getByRole('button', { name: 'Flute, Visível' })).toBeVisible();
     await expect(panel.getByRole('button', { name: 'Violoncello, Visível' })).toHaveAttribute('title', 'Ocultar instrumento');
-    // The control bar is there, off, and says why
-    await expect(panel.getByRole('button', { name: 'Adicionar' })).toHaveAttribute('aria-disabled', 'true');
+    // The control bar is there: Add is a menu (item L5l5)
+    await expect(panel.getByRole('button', { name: 'Adicionar instrumentos ou marcações de sistema' })).toHaveAttribute('aria-haspopup', 'menu');
 
     // Playing in a loop, the Flute hidden: its tracks muted (the Mixer shows it), the score not saved, Undo named
     await page.getByRole('button', { name: 'Repetir a reprodução' }).click();
@@ -3249,6 +3249,80 @@ test.describe('light version', () => {
     await staffPopup.getByRole('button', { name: 'Criar uma pauta vinculada' }).click();
     await expect(staffPopup).toBeHidden();
     await expect(panel.getByRole('button', { name: '[LIGAÇÃO] Clave de Sol', exact: true })).toBeVisible();
+    await context.close();
+  });
+
+  // Item L5l5: the system markings in the Layout panel. The top row ("Andamento", the score's tempo) is neither selected
+  // nor moved; its cog hides its tempo (the score saved is real-sys-hide.mscz's); Add > System markings puts a row on
+  // the Violoncello, which moves down below the bottom staff (real-sys-down.mscz) and is removed with Delete.
+  test('the Layout panel: the system markings are added, moved, removed and hidden, saved as the desktop saves them', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    const main = (files: Record<string, Uint8Array>) =>
+      strFromU8(files[Object.keys(files).find((f) => f.endsWith('.mscx') && !f.includes('/'))!]).replace(/<eid>[^<]*<\/eid>/g, '');
+    const save = async () => {
+      await page.locator('#score').focus();
+      const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+      return unzipSync(readFileSync(await download.path()));
+    };
+    const real = (name: string) => unzipSync(readFileSync(`tests/fixtures/layout/${name}`));
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    await page.locator('#rail').getByRole('button', { name: 'Layout' }).click();
+    const panel = page.getByRole('complementary', { name: 'Layout' });
+    // The rows: the top system markings, then the instruments
+    const order = () => panel.locator('.ly-list > li').evaluateAll((items) => items.map((li) => li.querySelector('.ly-name')?.textContent));
+    await expect.poll(order).toEqual(['Andamento', 'Flute', 'Violoncello']);
+    const top = panel.locator('.ly-layer').first();
+    await expect(top.getByRole('button', { name: 'Andamento', exact: true })).toHaveCount(0);
+    await expect(top.locator('.ly-fixed')).toHaveAttribute('title', /ficam lá/);
+
+    // Its cog: "Display at this position on the score", the tempo with its eye; hidden, the row says so
+    await panel.getByRole('button', { name: 'Configurações: Andamento' }).click();
+    const popup = page.getByRole('dialog', { name: 'Configurações: Andamento' });
+    await expect(popup.getByText('Exibir nesta posição na partitura')).toBeVisible();
+    await popup.getByRole('button', { name: 'Andamento, Visível' }).click();
+    await expect(popup.getByRole('button', { name: 'Andamento, Ocultar' })).toHaveAttribute('title', 'Tornar marcação(ões) do sistema visíveis');
+    await expect.poll(order).toEqual(['Marcações de sistema escondidas', 'Flute', 'Violoncello']);
+    await expect(page.getByRole('tab', { name: /mixer/ })).toHaveAccessibleName(/Não salvo/);
+    await page.keyboard.press('Escape');
+    expect(main(await save())).toBe(main(real('real-sys-hide.mscz')));
+    await page.keyboard.press('Control+Z');
+    await expect.poll(order).toEqual(['Andamento', 'Flute', 'Violoncello']);
+
+    // Add > System markings: on the Violoncello, the first instrument without; "New instrument" is not here yet
+    const add = panel.getByRole('button', { name: 'Adicionar instrumentos ou marcações de sistema' });
+    await add.click();
+    const menu = page.getByRole('menu', { name: 'Adicionar instrumentos ou marcações de sistema' });
+    await expect(menu.getByRole('menuitem', { name: 'Novo instrumento' })).toHaveAttribute('aria-disabled', 'true');
+    await menu.getByRole('menuitem', { name: 'Marcações do sistema (andamento, marcações de ensaio etc.)' }).click();
+    await expect.poll(order).toEqual(['Andamento', 'Flute', 'Andamento', 'Violoncello']);
+    // Now one row for each instrument: no more
+    await add.click();
+    await expect(menu.getByRole('menuitem', { name: /Marcações do sistema/ })).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape');
+
+    // Selected and moved down, below the bottom staff: the arrows say what they move
+    const row = panel.getByRole('button', { name: 'Andamento', exact: true });
+    await row.click();
+    const down = panel.locator('[data-ly="down"]');
+    await expect(down).toHaveAccessibleName('Mover marcações do sistema selecionado para baixo');
+    await down.click();
+    await expect.poll(order).toEqual(['Andamento', 'Flute', 'Violoncello', 'Andamento']);
+    await expect(panel.getByRole('button', { name: 'Andamento', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(down).toHaveAttribute('aria-disabled', 'true');
+    expect(main(await save())).toBe(main(real('real-sys-down.mscz')));
+
+    // Removed with Delete; Undo brings it back
+    await panel.getByRole('button', { name: 'Andamento', exact: true }).click();
+    await page.keyboard.press('Delete');
+    await expect.poll(order).toEqual(['Andamento', 'Flute', 'Violoncello']);
+    await page.keyboard.press('Control+Z');
+    await expect.poll(order).toEqual(['Andamento', 'Flute', 'Violoncello', 'Andamento']);
     await context.close();
   });
 

@@ -814,4 +814,93 @@ if (!wrongSettings.length) {
   console.log("Layout panel settings: an instrument's names and hiding, a staff's small, cutaway, hiding and linked staff, and in a part the name, the voices and Reset all formatting save the desktop's files");
 }
 
+// 12. Item L5l5: the system markings in the Layout panel. The desktop's own files (tests/fixtures/layout), saved after:
+// in mixer.mscz, Add > System markings, which puts them on the Violoncello (real-sys-add); then that row moved down,
+// below the bottom staff (real-sys-down), and up again (real-sys-down-up); moved up onto the Flute's (real-sys-up);
+// removed (real-sys-remove); the Flute moved down past it (real-sys-flute-down); and the top row's Tempo hidden in its
+// settings (real-sys-hide); in the score with two parts, Add > System markings (on the Piano, real-parts-sys-add), then
+// that row moved up (real-parts-sys-up) or down below the bottom staff (real-parts-sys-down). The moves are what the
+// panel sends for those rows (layout.ts, RootTreeItem::buildSystemObjectsMoveParams). Every .mscx is theirs (without
+// the eids and the links' ids).
+const sysAdd = (staff) => leve.call('leve_system_add', 'number', ['number'], [staff]);
+const sysMove = (source, destination, place) => leve.call('leve_system_move', 'number', ['number', 'number', 'number'], [source, destination, place]);
+const sysRemove = (list) => leve.call('leve_system_remove', 'number', ['string'], [list.join(',')]);
+const sysVisible = (staff, group, visible) => leve.call('leve_system_visible', 'number', ['number', 'number', 'number'], [staff, group, visible ? 1 : 0]);
+const layersOf = () => rounded(layoutOf().parts.map((p) => p.layers.map((l) => [l.staff, l.below, l.top, l.groups.map((g) => [g.title, g.n, g.visible])])));
+const undoNames = () => {
+  const names = [];
+  while (leve.call('leve_undo', 'number', ['number'], [1])) names.push(JSON.parse(text(leve.call('leve_parts', 'number'))).redo);
+  return names;
+};
+const sysRuns = [];
+const sysRun = (name, fixture, saveAs, steps, real) => {
+  leve.open(join(root, fixture));
+  const answers = steps.map((step) => [step(), undoName()]);
+  const layers = layersOf();
+  const saved = sameFiles(savedEntries(saveAs), layoutFile(real));
+  sysRuns.push([name, answers, layers, saved]);
+};
+const mixerFile = 'tests/fixtures/playback/mixer.mscz';
+const partsFile = 'tests/fixtures/editor/real-parts-openall.mscz';
+leve.open(join(root, mixerFile));
+const sysBefore = layersOf();
+const inPartLayers = (() => {
+  leve.open(join(root, partsFile));
+  leve.call('leve_view', 'number', ['number'], [0]);
+  return layersOf();
+})();
+sysRun('Add', mixerFile, 'mixer.mscz', [() => sysAdd(1)], 'real-sys-add.mscz');
+sysRun('Add, then down', mixerFile, 'mixer.mscz', [() => sysAdd(1), () => sysMove(1, 1, 1)], 'real-sys-down.mscz');
+sysRun('Add, down, then up', mixerFile, 'mixer.mscz', [() => sysAdd(1), () => sysMove(1, 1, 1), () => sysMove(1, 1, 2)], 'real-sys-down-up.mscz');
+sysRun('Add, then up', mixerFile, 'mixer.mscz', [() => sysAdd(1), () => sysMove(1, 0, 0)], 'real-sys-up.mscz');
+sysRun('Add, then remove', mixerFile, 'mixer.mscz', [() => sysAdd(1), () => sysRemove([1])], 'real-sys-remove.mscz');
+sysRun('Add, then the Flute down', mixerFile, 'mixer.mscz', [() => sysAdd(1), () => sysMove(1, 0, 0)], 'real-sys-flute-down.mscz');
+sysRun('Tempo hidden', mixerFile, 'mixer.mscz', [() => sysVisible(0, 0, false)], 'real-sys-hide.mscz');
+sysRun('with parts, Add', partsFile, 'parts.mscz', [() => sysAdd(1)], 'real-parts-sys-add.mscz');
+sysRun('with parts, Add, then up', partsFile, 'parts.mscz', [() => sysAdd(1), () => sysMove(1, 0, 0)], 'real-parts-sys-up.mscz');
+sysRun('with parts, Add, then down', partsFile, 'parts.mscz', [() => sysAdd(1), () => sysMove(1, 2, 1)], 'real-parts-sys-down.mscz');
+const sysUndone = (() => {
+  leve.open(join(root, partsFile));
+  sysAdd(1);
+  sysMove(1, 2, 1);
+  return [undoNames(), JSON.parse(layersOf())];
+})();
+const tempo = ['Tempo(s)', 1, true];
+const sysWant = {
+  Add: [[[1, 'Add system markings']], [[[0, false, true, [tempo]]], [[1, false, false, [tempo]]]]],
+  'Add, then down': [[[1, 'Add system markings'], [1, 'Add system object layer below the bottom staff']], [[[0, false, true, [tempo]]], [[1, true, false, [tempo]]]]],
+  'Add, down, then up': [
+    [[1, 'Add system markings'], [1, 'Add system object layer below the bottom staff'], [1, 'Remove system object layer below the bottom staff']],
+    [[[0, false, true, [tempo]]], [[1, false, false, [tempo]]]],
+  ],
+  'Add, then up': [[[1, 'Add system markings'], [1, 'Move system markings']], [[[0, false, true, [tempo]]], []]],
+  'Add, then remove': [[[1, 'Add system markings'], [1, 'Remove system markings']], [[[0, false, true, [tempo]]], []]],
+  'Add, then the Flute down': [[[1, 'Add system markings'], [1, 'Move system markings']], [[[0, false, true, [tempo]]], []]],
+  'Tempo hidden': [[[1, 'Make system marking(s) invisible']], [[[0, false, true, [['Tempo(s)', 1, false]]]], []]],
+  'with parts, Add': [[[1, 'Add system markings']], [[[0, false, true, [tempo]]], [[1, false, false, [tempo]]]]],
+  'with parts, Add, then up': [[[1, 'Add system markings'], [1, 'Move system markings']], [[[0, false, true, [tempo]]], []]],
+  'with parts, Add, then down': [
+    [[1, 'Add system markings'], [1, 'Add system object layer below the bottom staff']],
+    [[[0, false, true, [tempo]]], [[2, true, false, [tempo]]]],
+  ],
+};
+const systemChecks = [
+  ['the rows of mixer.mscz', sysBefore, rounded([[[0, false, true, [tempo]]], []])],
+  ['in a part: none', inPartLayers, rounded([[], []])],
+  ...sysRuns.flatMap(([name, answers, layers, saved]) => [
+    [`${name}: the answers and the undo names`, rounded(answers), rounded(sysWant[name][0])],
+    [`${name}: the rows`, layers, rounded(sysWant[name][1])],
+    [`${name}: saved`, saved, 'same'],
+  ]),
+  ['with parts, Add and down undone: the undo names and the rows', rounded(sysUndone), rounded([
+    ['Add system object layer below the bottom staff', 'Move system markings', 'Add system markings'],
+    [[[0, false, true, [tempo]]], []],
+  ])],
+];
+const wrongSystem = systemChecks.filter(([, got, want]) => got !== want);
+for (const [name, got, want] of wrongSystem) fail(`Layout panel system markings: ${name}: ${got}, should be ${want}`);
+if (!wrongSystem.length) {
+  console.log("Layout panel system markings: Add, moved down below the bottom staff and up again, up onto the top's, removed, passed by an instrument and hidden, with parts too, save the desktop's files");
+}
+
 process.exit(failed ? 1 : 0);

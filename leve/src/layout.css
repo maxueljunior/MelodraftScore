@@ -80,7 +80,7 @@
 .ly-row {
   transition: background-color 0.15s;
 }
-.ly-row:has(.ly-sel:hover):not(.selected) {
+.ly-row:has(.ly-sel:not(.ly-fixed):hover):not(.selected) {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 .ly-row.selected {
@@ -115,6 +115,29 @@
 }
 .ly-row.hidden .ly-eye:not([aria-disabled='true'], :hover) {
   color: var(--ink-soft);
+}
+/* A system markings' row (item L5l5): a dash in the eye's place, its kinds in the regular weight, as the desktop
+   sets them apart from the instruments */
+.ly-layer {
+  border-bottom: 1px solid var(--rule);
+}
+.ly-dash {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--hit);
+  height: var(--hit);
+  color: var(--ink-soft);
+}
+.ly-layer .ly-name {
+  font-weight: 500;
+}
+.ly-fixed {
+  cursor: default;
+}
+.ly-hint + .ly-hint {
+  margin-top: 8px;
 }
 .ly-hint {
   margin-top: 12px;
@@ -205,6 +228,32 @@
 .ly-set-btn {
   width: 100%;
 }
+/* The system markings' kinds (SystemObjectsLayerSettingsPopup): each a row with its eye, which shows or hides it */
+.ly-set-kinds {
+  display: grid;
+  gap: 2px;
+}
+.ly-set-kind {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.ly-set-kind:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.ly-set-kind.off {
+  color: var(--ink-soft);
+}
 .ly-set-note {
   color: var(--ink-soft);
   text-align: center;
@@ -218,13 +267,15 @@
     font-size: 15px;
     width: 300px;
   }
-  .ly-set-check {
+  .ly-set-check,
+  .ly-set-kind {
     min-height: var(--hit);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .ly-disc .i,
-  .ly-row {
+  .ly-row,
+  .ly-set-kind {
     transition: none;
   }
 }

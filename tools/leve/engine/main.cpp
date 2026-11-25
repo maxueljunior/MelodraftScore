@@ -2558,6 +2558,69 @@ int leve_undo(int undo)
     return 1;
 }
 
+//! A group of system markings of one kind on a staff (item L5l5, layoutpanelutils.h's SystemObjectsGroup).
+struct SystemGroup {
+    ElementType type = ElementType::INVALID;
+    std::vector<EngravingItem*> items;
+    Staff* staff = nullptr;
+};
+
+//! collectSystemObjectGroups: the system markings on `staves`, by staff, in groups of one kind in the order they come
+//! (collectSystemObjects); with the measure numbers on the system markings' staves (the style), a group of them last
+//! on each staff, with no items.
+static std::map<const Staff*, std::vector<SystemGroup>> systemGroups(const std::vector<Staff*>& staves)
+{
+    std::map<const Staff*, std::vector<SystemGroup>> result;
+    if (staves.empty()) {
+        return result;
+    }
+    for (EngravingItem* obj : collectSystemObjects(staves.front()->score(), staves)) {
+        std::vector<SystemGroup>& groups = result[obj->staff()];
+        auto it = std::find_if(groups.begin(), groups.end(), [obj](const SystemGroup& group) { return group.type == obj->type(); });
+        if (it != groups.end()) {
+            it->items.push_back(obj);
+        } else {
+            groups.push_back(SystemGroup { obj->type(), { obj }, obj->staff() });
+        }
+    }
+    if (staves.front()->style().styleV(Sid::measureNumberPlacementMode).value<MeasureNumberPlacement>()
+        == MeasureNumberPlacement::ON_SYSTEM_OBJECT_STAVES) {
+        for (Staff* staff : staves) {
+            result[staff].push_back(SystemGroup { ElementType::MEASURE_NUMBER, {}, staff });
+        }
+    }
+    return result;
+}
+
+//! isSystemObjectsGroupVisible: the measure numbers when the staff shows them, another kind when one of them is visible.
+static bool systemGroupVisible(const SystemGroup& group)
+{
+    if (group.type == ElementType::MEASURE_NUMBER) {
+        return group.staff && group.staff->shouldShowMeasureNumbers();
+    }
+    for (const EngravingItem* item : group.items) {
+        if (item->visible()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+//! A staff's groups of system markings as JSON: [{"title": the English of TConv::capitalizedUserName ("Tempo(s)"),
+//! "name": of TConv::userName ("tempo(s)"), both plural messages the page translates for "n", how many items the group
+//! has (translatedSystemObjectsGroupName), "visible": systemGroupVisible}].
+static std::string systemGroupsJson(const std::vector<SystemGroup>& groups)
+{
+    std::string json;
+    for (const SystemGroup& group : groups) {
+        json += std::string(json.empty() ? "" : ", ") + "{\"title\": " + jsonText(TConv::capitalizedUserName(group.type).str)
+                + ", \"name\": " + jsonText(TConv::userName(group.type).str)
+                + ", \"n\": " + std::to_string(group.items.size())
+                + ", \"visible\": " + (systemGroupVisible(group) ? "true" : "false") + "}";
+    }
+    return "[" + json + "]";
+}
+
 //! The Layout panel (item L5l, LayoutPanelTreeModel::load and PartTreeItem::init) of the notation shown, as JSON:
 //! {"parts": [{"part", "name", "visible", "exists"}]}: the score's instruments ("part": the index of the instrument
 //! in the score), in the score's order, or in a part in the part's order with the instruments it has not at the end
@@ -2568,11 +2631,21 @@ int leve_undo(int undo)
 //! clef's transposing clef, translated by the page), "linked": whether it is linked to another staff of the score (the
 //! panel says "[LINK] <name>"), "visible": whether the notation shown has it shown (Staff::show)}.
 //! "id" (item L5l3): the instrument's or the staff's id, which stays when they move (the panel keeps its selection).
+//! "layers" (item L5l5, only when the score is shown: LayoutPanelTreeModel::shouldShowSystemObjectLayers): the system
+//! markings' rows of the instrument's staves (SystemObjectsLayerTreeItem), each {"staff": its staff's index, "id": the
+//! staff's id, "below": whether it is listed after the instrument (Staff::hasSystemObjectsBelowBottomStaff), "top":
+//! whether it is the score's first staff (that row is neither selectable nor removable), "groups": systemGroupsJson}.
 //! The caller frees the result with leve_free.
 char* leve_layout()
 {
     std::string json = "{\"parts\": [";
     const Score* shown = s_viewPart && s_viewPart->excerptScore() ? s_viewPart->excerptScore() : s_score;
+    std::vector<Staff*> systemStaves;
+    std::map<const Staff*, std::vector<SystemGroup>> groups;
+    if (s_score && shown == s_score) {
+        systemStaves = s_score->systemObjectStavesWithTopStaff();
+        groups = systemGroups(systemStaves);
+    }
     if (s_score && shown) {
         std::vector<Part*> masterParts = s_score->parts();
         if (shown != s_score) {
@@ -2597,12 +2670,24 @@ char* leve_layout()
                           + ", \"linked\": " + (masterStaff->isLinked() ? "true" : "false")
                           + ", \"visible\": " + (staff && staff->show() ? "true" : "false") + "}";
             }
+            std::string layers;
+            for (Staff* masterStaff : masterPart->staves()) {
+                if (!muse::contains(systemStaves, masterStaff)) {
+                    continue;
+                }
+                layers += std::string(layers.empty() ? "" : ", ") + "{\"staff\": " + std::to_string(masterStaff->idx())
+                          + ", \"id\": \"" + std::to_string(masterStaff->id().toUint64()) + "\""
+                          + ", \"below\": " + (masterStaff->hasSystemObjectsBelowBottomStaff() ? "true" : "false")
+                          + ", \"top\": " + (s_score->staff(0) == masterStaff ? "true" : "false")
+                          + ", \"groups\": " + systemGroupsJson(groups[masterStaff]) + "}";
+            }
             json += std::string(first ? "" : ", ") + "{\"part\": " + std::to_string(muse::indexOf(s_score->parts(), masterPart))
                     + ", \"id\": \"" + std::to_string(masterPart->id().toUint64()) + "\""
                     + ", \"name\": " + jsonText(named->instrument()->nameAsPlainText().simplified())
                     + ", \"visible\": " + (part && part->show() ? "true" : "false")
                     + ", \"exists\": " + (part ? "true" : "false")
-                    + ", \"staves\": [" + staves + "]}";
+                    + ", \"staves\": [" + staves + "]"
+                    + ", \"layers\": [" + layers + "]}";
             first = false;
         }
     }
@@ -3277,6 +3362,143 @@ int leve_staff_add_linked(int staff)
         appendStaff(score, excerptStaff, excerptPart, false);
         excerptStaff->setLinks(nullptr);
         Excerpt::cloneStaff(excerptSource, excerptStaff);
+    }
+    s_score->endCmd();
+    return 1;
+}
+
+//! The score's staff at `index`, or null.
+static Staff* scoreStaff(int index)
+{
+    return s_score && index >= 0 && index < static_cast<int>(s_score->nstaves()) ? s_score->staff(static_cast<size_t>(index)) : nullptr;
+}
+
+//! The Layout panel's Add > "System markings (tempo, rehearsal marks, etc.)" (item L5l5, LayoutPanelTreeModel::
+//! addSystemMarkings), in the score: the staff `staff` (the page chooses it, as resolveNewSystemObjectStaff: the first
+//! staff of the first instrument selected, or listed, without system markings) gets a copy of the system markings at
+//! the top, by MasterNotationParts::addSystemObjects, one undoable change "Add system markings" (EditPart::
+//! addSystemObjects). Returns 1, or 0 when the staff has them already.
+int leve_system_add(int staff)
+{
+    Staff* target = scoreStaff(staff);
+    if (!target || target->isSystemObjectStaff()) {
+        return 0;
+    }
+    s_score->startCmd(TranslatableString("undoableAction", "Add system markings"));
+    EditPart::addSystemObjects(s_score, { target });
+    s_score->endCmd();
+    return 1;
+}
+
+//! The Layout panel's Remove of system markings' rows (item L5l5, RootTreeItem::removeChildren), in the score: the
+//! system markings of the staves at `list` (indices in the score) by MasterNotationParts::removeSystemObjects, one
+//! undoable change "Remove system markings" (EditPart::removeSystemObjects). Returns 1, or 0 when there was none.
+int leve_system_remove(const char* list)
+{
+    if (!s_score) {
+        return 0;
+    }
+    const std::vector<Staff*> staves = stavesByIndex(s_score, list);
+    if (staves.empty()) {
+        return 0;
+    }
+    s_score->startCmd(TranslatableString("undoableAction", "Remove system markings"));
+    EditPart::removeSystemObjects(s_score, staves);
+    s_score->endCmd();
+    return 1;
+}
+
+//! MasterNotationParts::moveSystemObjectLayerBelowBottomStaff (`below`) or moveSystemObjectLayerAboveBottomStaff: the
+//! style's "system markings below the bottom staff", one undoable change; not with one staff.
+static void systemLayerBelow(bool below)
+{
+    if (s_score->nstaves() <= 1) {
+        return;
+    }
+    s_score->startCmd(below ? TranslatableString("undoableAction", "Add system object layer below the bottom staff")
+                            : TranslatableString("undoableAction", "Remove system object layer below the bottom staff"));
+    s_score->undoChangeStyleVal(Sid::systemObjectsBelowBottomStaff, below);
+    s_score->endCmd();
+}
+
+//! The Layout panel's Move up and Move down of a system markings' row, or of instruments past one (item L5l5,
+//! RootTreeItem::moveChildrenOnScore with the MoveParams of buildSystemObjectsMoveParams, which the page builds): the
+//! system markings of the staff `source` (an index in the score) go to the staff `destination` when it is another
+//! (MasterNotationParts::moveSystemObjects: "Move system markings", in the score and then in each part that has them),
+//! and then, with `place` 1, below the bottom staff, or with 2, above it (each its own undoable change). With no
+//! destination (-1), `place` 1 puts them below the bottom staff, and otherwise they are removed ("Remove system
+//! markings"), as the desktop does. Returns 1, or 0 when nothing was asked.
+int leve_system_move(int source, int destination, int place)
+{
+    Staff* sourceStaff = scoreStaff(source);
+    if (!sourceStaff) {
+        return 0;
+    }
+    if (destination < 0) {
+        if (place == 1) {
+            systemLayerBelow(true);
+        } else {
+            s_score->startCmd(TranslatableString("undoableAction", "Remove system markings"));
+            EditPart::removeSystemObjects(s_score, { sourceStaff });
+            s_score->endCmd();
+        }
+        return 1;
+    }
+    Staff* destinationStaff = scoreStaff(destination);
+    if (!destinationStaff) {
+        return 0;
+    }
+    if (sourceStaff != destinationStaff) {
+        const ID sourceId = sourceStaff->id();
+        const ID destinationId = destinationStaff->id();
+        s_score->startCmd(TranslatableString("undoableAction", "Move system markings"));
+        if (sourceStaff->isSystemObjectStaff()) {
+            EditPart::moveSystemObjects(s_score, sourceStaff, destinationStaff);
+        }
+        //! Each part notation's NotationParts::moveSystemObjects: its staves with those ids, when its source staff has
+        //! system markings there
+        for (Excerpt* excerpt : s_notation) {
+            Score* score = excerpt->excerptScore();
+            Staff* from = score ? score->staffById(sourceId) : nullptr;
+            Staff* to = score ? score->staffById(destinationId) : nullptr;
+            if (from && to && from->isSystemObjectStaff()) {
+                EditPart::moveSystemObjects(score, from, to);
+            }
+        }
+        s_score->endCmd();
+    }
+    if (place == 1) {
+        systemLayerBelow(true);
+    } else if (place == 2) {
+        systemLayerBelow(false);
+    }
+    return 1;
+}
+
+//! The system markings' settings (item L5l5, SystemObjectsLayerSettingsModel::setSystemObjectsGroupVisible): the group
+//! `group` (in the order of leve_layout's "groups") of the score's staff `staff` shown or hidden, one undoable change
+//! "Make system marking(s) visible" or "…invisible": the measure numbers by Staff::undoSetShowMeasureNumbers, another
+//! kind each of its items. Returns 1, or 0 when there is no such group.
+int leve_system_visible(int staff, int group, int visible)
+{
+    Staff* target = scoreStaff(staff);
+    if (!target || group < 0) {
+        return 0;
+    }
+    std::vector<SystemGroup> groups = systemGroups({ target })[target];
+    if (group >= static_cast<int>(groups.size())) {
+        return 0;
+    }
+    const SystemGroup& chosen = groups[static_cast<size_t>(group)];
+    const bool show = visible != 0;
+    s_score->startCmd(show ? TranslatableString("undoableAction", "Make system marking(s) visible")
+                           : TranslatableString("undoableAction", "Make system marking(s) invisible"));
+    if (chosen.type == ElementType::MEASURE_NUMBER) {
+        chosen.staff->undoSetShowMeasureNumbers(show);
+    } else {
+        for (EngravingItem* item : chosen.items) {
+            item->undoSetVisible(show);
+        }
     }
     s_score->endCmd();
     return 1;
