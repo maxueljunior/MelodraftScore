@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l, L6l2, L6l3, L6l4, L6i, L5v, L5w, L6j, L6j2, L6j3, L6j4, L2h, L2h2, L2h3, L2h4, L2u (fechado sem mudar o motor), L2u2, L2u3, L2u4, L5l, L5l2, L5l3, L5l4, L5l5, L5l6, L5l10 (com o L5q), L5l11, L5l12, L5l13, L5l14, L5l16, L5l15. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l, L6l2, L6l3, L6l4, L6i, L5v, L5w, L6j, L6j2, L6j3, L6j4, L2h, L2h2, L2h3, L2h4, L2u (fechado sem mudar o motor), L2u2, L2u3, L2u4, L5l, L5l2, L5l3, L5l4, L5l5, L5l6, L5l10 (com o L5q), L5l11, L5l12, L5l13, L5l14, L5l16, L5l15, L5l17. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -2050,3 +2050,15 @@ De onde vinham os ~40 MB (com o Playwright, depois da coleta):
 - Usado onde o app usa o `displayName` (a aba, a janela, a pergunta ao fechar) e nos outros lugares em que a página mostra o nome da partitura, para não haver dois nomes; o status embaixo segue com o nome do arquivo.
 - A tela inicial do app também mostra a extensão de todo arquivo que não é `.mscz` (`RecentScoresModel::makeItem`, sem olhar a versão), mas é outra lista: item novo L5l17.
 - Sem capturas novas da interface: só o texto muda, e a aba (220 px) e o seletor já cortam com reticências, com o nome inteiro no `title`. Testes: `npm test` 922 (1 pulado), `test:leve` 82 de 82.
+
+## L5l17. O nome nos recentes, como a tela inicial do app (2026-11-25)
+
+**Pronto.** A lista de partituras recentes do Início mostra o nome como a tela inicial do app (`RecentScoresModel::makeItem`): com a extensão em todo arquivo que não é `.mscz` ("instrument_channels.mid", "parts.mscx", "song.musicxml") e sem ela num `.mscz` de qualquer versão ("reunion", mesmo com "*reunion.mscz" na aba, L5l15). A extensão é a de `io::suffix` (depois do último ponto, em minúsculas: "Old.MSCZ" fica "Old"). A busca do Início procura nesse nome, como o filtro do app (`FilterValue` no papel `name`, `ScoresListView.qml`): ".mid" acha o MIDI e "mscz" não acha nada. Só a página mudou (`recentNameOf` em `leve/src/recent.ts`); o motor não.
+
+**Comparado.** Só seguiu o código do 4.7.6 (`makeItem`, `RecentFile::displayName`, `ScoresListView.qml`); o app real não foi aberto. O `displayNameOverride` só vem de uma partitura na nuvem (`makeRecentFile`), que aqui não há. Testes: unitário de `recentNameOf`; no navegador, o MIDI importado e `mixer.mscz` no Início ("instrument_channels.mid", "mixer") com a busca, e `reunion.mscz` como "reunion".
+
+**Medido.** Com Brotli (qualidade 11): `main` 27.522 → 27.585 bytes (+63). Não baixa nem guarda nada a mais.
+
+**Decisões.**
+- O menu Arquivo > Abrir recentes segue com o nome inteiro do arquivo, como já estava (o código do menu, em `appshell`, não está em `.cache/leve/ms/`); o item só pedia a tela inicial.
+- O `title` do nome no Início continua com o nome inteiro do arquivo. Sem capturas novas: só o texto muda (no máximo a extensão a mais), e a coluna já quebra um nome longo (`overflow-wrap: anywhere`), também no celular. Testes: `npm test` 924 (1 pulado), `test:leve` 82 de 82.

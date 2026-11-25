@@ -32,7 +32,7 @@ import { loadAppPrefs, startPartStyle, startScoreStyle } from './appPrefs';
 import { importOptions } from './importPrefs';
 import { giveInstrumentTexts, importsWithNames } from './instrumentTexts';
 import type { PreferencesHost } from './preferencesDialog';
-import { clearRecent, getRecent, listRecent, putRecent, recentId, updateRecent, type Recent } from './recent';
+import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 
 /** MuseScore's zoom steps (NotationConfiguration::possibleZoomPercentageList), the first and last its limits
@@ -1629,7 +1629,7 @@ function formatModified(time: number): string {
 async function renderRecent(): Promise<void> {
   recents = await listRecent();
   const query = fold($<HTMLInputElement>('#search').value.trim());
-  const shown = query ? recents.filter((r) => fold(r.name).includes(query)) : recents;
+  const shown = query ? recents.filter((r) => fold(recentNameOf(r.name)).includes(query)) : recents;
   for (const url of thumbUrls.splice(0)) URL.revokeObjectURL(url);
   const table = $('#recent');
   const body = table.querySelector('tbody')!;
@@ -1655,7 +1655,7 @@ async function renderRecent(): Promise<void> {
       const open = document.createElement('button');
       open.type = 'button';
       open.className = 'rec-name';
-      open.textContent = titleOf(entry.name);
+      open.textContent = recentNameOf(entry.name);
       open.title = entry.name;
       open.addEventListener('click', (event) => {
         event.stopPropagation();

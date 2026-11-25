@@ -3453,6 +3453,16 @@ test.describe('light version', () => {
     // NotationProject::displayName (item L5l15): an import shows its suffix, on the tab and in the window's title
     await expect(shownTab).toHaveText('*instrument_channels.mid');
     await expect(page).toHaveTitle('*instrument_channels.mid – Notavia');
+    // RecentScoresModel::makeItem (item L5l17): Home shows the suffix of every file that is not a .mscz, and searches it
+    await page.getByRole('button', { name: 'Notavia: início' }).click();
+    await expect(page.locator('#recent .rec-name')).toHaveText(['instrument_channels.mid', 'mixer']);
+    await page.locator('#search').fill('.mid');
+    await expect(page.locator('#recent .rec-name')).toHaveText(['instrument_channels.mid']);
+    await page.locator('#search').fill('mscz');
+    await expect(page.locator('#no-match')).toBeVisible();
+    await page.locator('#search').fill('');
+    await page.getByRole('navigation', { name: 'Áreas' }).getByRole('button', { name: 'Partitura' }).click();
+    await expect(page.locator('#app')).toHaveAttribute('data-area', 'score');
     await page.locator('#rail').getByRole('button', { name: 'Layout' }).click();
     const panel = page.getByRole('complementary', { name: 'Layout' });
     await expect.poll(() => panel.locator('.ly-list > li .ly-name').allTextContents()).toEqual(expect.arrayContaining(['Violinos', 'Trompete', 'Trombone']));
@@ -3489,6 +3499,9 @@ test.describe('light version', () => {
     await openShort(page, 'tests/fixtures/canvas/reunion.mscz');
     // A file from before MuseScore 4 shows its suffix, as the desktop's tab showed it (item L5l15)
     await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('*reunion.mscz');
+    // but Home drops the suffix of every .mscz, of any version (RecentScoresModel::makeItem, item L5l17)
+    await page.getByRole('button', { name: 'Notavia: início' }).click();
+    await expect(page.locator('#recent .rec-name')).toHaveText(['reunion']);
     expect(namesFiles).toEqual([]);
     await openShort(page, 'tests/fixtures/import-names/ms1-flute.mscz');
     expect(namesFiles).toEqual(['pt']);

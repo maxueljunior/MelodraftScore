@@ -51,6 +51,15 @@ function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRe
   );
 }
 
+/** The name Home shows for an entry, as the desktop's start screen (RecentScoresModel::makeItem, item L5l17): the file's
+ *  name with its suffix, but for a .mscz of any version (io::suffix, in lower case), shown without it. Unlike the tab
+ *  (NotationProject::displayName, item L5l15), a .mscz from before MuseScore 4 loses its suffix here too. The search
+ *  looks in this name, as the desktop's filter on the same role. */
+export function recentNameOf(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot >= 0 && name.slice(dot + 1).toLowerCase() === 'mscz' ? name.slice(0, dot) : name;
+}
+
 export const recentId = (file: File): string => `${file.name}\u0000${file.size}\u0000${file.lastModified}`;
 
 /** The recent scores, the last opened first. */
