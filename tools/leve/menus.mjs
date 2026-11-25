@@ -276,7 +276,9 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   'Edit staff properties', 'Change staff settings', 'Show voice %1', 'Hide voice %1', 'Add linked staff',
   // The system markings (item L5l5): NotationParts, and the model of their popup
   'Add system markings', 'Remove system markings', 'Move system markings', 'Add system object layer below the bottom staff',
-  'Remove system object layer below the bottom staff', 'Make system marking(s) visible', 'Make system marking(s) invisible'];
+  'Remove system object layer below the bottom staff', 'Make system marking(s) visible', 'Make system marking(s) invisible',
+  // The Instruments dialog (item L5l6): NotationParts::setParts and replaceInstrument
+  'Add/remove instruments', 'Replace instrument'];
 const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
 const notationSrc = [
   ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp'].map((file) => join('src/notation/internal', file)),
@@ -691,6 +693,25 @@ const MS_MESSAGES = {
   sysDisplayHere: ['layoutpanel', 'Display at this position on the score'],
   sysMakeVisible: ['undoableAction', 'Make system marking(s) visible'],
   sysMakeInvisible: ['undoableAction', 'Make system marking(s) invisible'],
+  // The Instruments dialog (item L5l6): ChooseInstrumentsPage.qml, its views and models, and ScoreOrder::getName
+  instAddRemove: ['instruments', 'Add or remove instruments'],
+  instSelect: ['instruments', 'Select instrument'],
+  instFamily: ['instruments', 'Family'],
+  instInstruments: ['instruments', 'Instruments'],
+  instYourScore: ['instruments', 'Your score'],
+  instOrder: ['instruments', 'Order:'],
+  instAddSelected: ['instruments', 'Add selected instruments to score'],
+  instMoveUp: ['instruments', 'Move selected instruments up'],
+  instMoveDown: ['instruments', 'Move selected instruments down'],
+  instRemove: ['instruments', 'Remove selected instruments from score'],
+  instSoloist: ['instruments', 'Soloist:'],
+  instMakeSoloist: ['instruments', 'Make soloist'],
+  instUndoSoloist: ['instruments', 'Undo soloist'],
+  instChoose: ['instruments', 'Choose your instruments by adding them to this list'],
+  instAll: ['instruments', 'All instruments'],
+  instTraits: ['instruments', 'traits'],
+  instCustomized: ['engraving/scoreorder', '%1 (Customized)'],
+  instCustom: ['engraving/scoreorder', 'Custom'],
   menuBack: ['global', 'Back'],
 };
 // The English of i18n.ts, to check the list above against.

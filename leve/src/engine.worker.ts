@@ -26,6 +26,7 @@ import {
   type ExportRow,
   type ImportOptions,
   type InstrumentSettings,
+  type InstrumentsCatalog,
   type LayoutState,
   type StaffSettings,
   type MetersEvent,
@@ -738,6 +739,10 @@ function partOp(op: PartOp): number {
       return n('leve_system_move', op[1], op[2], op[3]);
     case 'sysVisible':
       return n('leve_system_visible', op[1], op[2], op[3] ? 1 : 0);
+    case 'partsSet':
+      return n('leve_parts_set', op[1]);
+    case 'instrumentReplace':
+      return n('leve_instrument_replace', op[1], op[2]);
   }
 }
 
@@ -1441,6 +1446,10 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: 'mainScore' in settings ? settings : null });
         break;
       }
+      case 'instruments':
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({ id: data.id, ok: true, result: JSON.parse(text(engine.ccall('leve_instruments', 'number')) ?? '{}') as InstrumentsCatalog });
+        break;
       case 'videoBegin':
         reply({ id: data.id, ok: true, result: videoBegin(data) });
         break;

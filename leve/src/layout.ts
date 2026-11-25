@@ -14,8 +14,8 @@
 // SystemObjectsLayerTreeItem: "Tempo", or the kinds of system markings on that staff) come above their instrument, or
 // below the last one: Add > System markings puts one more (LayoutPanelTreeModel::addSystemMarkings), the arrows move
 // them (RootTreeItem::buildSystemObjectsMoveParams, also when instruments move past one), Remove takes them away, and
-// their cog shows or hides each kind (SystemObjectsLayerSettingsPopup). Not here yet, shown off and saying so: Add >
-// New instrument and "Replace instrument" (the Instruments dialog).
+// their cog shows or hides each kind (SystemObjectsLayerSettingsPopup). Add > New instrument and an instrument's
+// "Replace instrument" open the Instruments dialog (item L5l6, instrumentsDialog.ts, downloaded when it first opens).
 import './layout.css';
 import { ask } from './dialog';
 import type { EngineClient } from './engineClient';
@@ -475,6 +475,30 @@ export class Layout {
     await this.act(() => this.host.change(['sysAdd', chosen.part.staves[0].staff]));
   }
 
+  /** The Instruments dialog (item L5l6): Add > New instrument (InstrumentsActionsController::selectInstruments: OK sets
+   *  the score's instruments, MasterNotationParts::setParts), or with `part` (its index in the score) its "Replace
+   *  instrument" (PartTreeItem::replaceInstrument: the settings close, then the dialog chooses one). */
+  private async openInstruments(part?: number): Promise<void> {
+    if (this.busy) return;
+    this.pop.hidePopover();
+    if (!(await this.host.ready())) return;
+    const opener = part === undefined ? this.el.querySelector<HTMLElement>('[data-ly="add"]') : this.el.querySelector<HTMLElement>(`[data-ly="s${part}"]`);
+    let catalog;
+    try {
+      catalog = await this.host.engine.request('instruments', {});
+    } catch {
+      return;
+    }
+    const { showInstrumentsDialog } = await import('./instrumentsDialog');
+    const replaced = part === undefined ? undefined : catalog.parts.find((p) => p.part === part);
+    if (part !== undefined && !replaced) return;
+    const choice = await showInstrumentsDialog(catalog, opener, replaced && { instrument: replaced.instrument, name: replaced.name });
+    if (choice === null) return;
+    await this.act(() =>
+      typeof choice === 'string' ? this.host.change(['instrumentReplace', part!, choice]) : this.host.change(['partsSet', JSON.stringify(choice)]),
+    );
+  }
+
   private button(className: string, label: string, iconId: string): HTMLButtonElement {
     const button = document.createElement('button');
     button.type = 'button';
@@ -727,7 +751,7 @@ export class Layout {
   }
 
   /** InstrumentSettingsPopup: the names (on the score, or on the part shown), "Hide empty staves", and "Replace
-   *  instrument" in the score (the Instruments dialog, not here yet) or "Reset all formatting" in a part. */
+   *  instrument" in the score (the Instruments dialog) or "Reset all formatting" in a part. */
   private fillInstrument(part: number, s: InstrumentSettings): void {
     this.group(
       this.textField('name', t(s.mainScore ? 'isNameMain' : 'isNamePart'), s.name, (value) => void this.changeSettings(['instrumentSet', part, 0, value])),
@@ -750,7 +774,7 @@ export class Layout {
     );
     this.group(
       s.mainScore
-        ? this.wideButton('replace', t('isReplace'), () => {}, t('notYetOf', t('isReplace')))
+        ? this.wideButton('replace', t('isReplace'), () => void this.openInstruments(part))
         : this.wideButton('reset', t('isResetFormatting'), () => void this.resetFormatting(part)),
     );
   }
@@ -872,8 +896,8 @@ export class Layout {
     const kind = first?.staff ? 'Staves' : first?.layer ? 'System' : '';
     const label = (base: 'layoutMoveUp' | 'layoutMoveDown' | 'layoutRemove') => t(`${base}${kind}` as MessageKey);
 
-    // LayoutControlPanel: Add (LayoutPanelAddButton: a menu, "New instrument" being the Instruments dialog, not here
-    // yet, and "System markings") and the selection's Move up, Move down, Remove
+    // LayoutControlPanel: Add (LayoutPanelAddButton: a menu, "New instrument" being the Instruments dialog, and "System
+    // markings") and the selection's Move up, Move down, Remove
     const bar = document.createElement('div');
     bar.className = 'ly-bar';
     const add = t('layoutAdd');
@@ -890,7 +914,7 @@ export class Layout {
       () => {
         const why = this.cannotAddSystem();
         return [
-          { label: plain(t('layoutNewInstrument')), disabled: true, hint: t('notYetOf', t('layoutNewInstrument')) },
+          { label: plain(t('layoutNewInstrument')), run: () => void this.openInstruments() },
           'sep',
           { label: plain(t('layoutAddSystem')), disabled: !!why, hint: why, run: () => void this.addSystemMarkings() },
         ];

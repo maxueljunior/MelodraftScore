@@ -76,6 +76,7 @@
 #include "engraving/editing/editpart.h"
 #include "engraving/editing/editstaff.h"
 #include "engraving/editing/editsystemlocks.h"
+#include "engraving/editing/transpose.h"
 #include "engraving/editing/undo.h"
 #include "engraving/style/textstyle.h"
 #include "engraving/infrastructure/localfileinfoprovider.h"
@@ -3501,6 +3502,428 @@ int leve_system_visible(int staff, int group, int visible)
         }
     }
     s_score->endCmd();
+    return 1;
+}
+
+// --- The Instruments dialog (item L5l6): Add > New instrument (InstrumentsDialog, "Add or remove instruments") and an
+// instrument's "Replace instrument" (the same dialog choosing one, "Select instrument").
+
+//! A score order's sorting data as JSON, for the page's port of ScoreOrder::instrumentSortingIndex: "groups" (each
+//! ScoreGroup's family and unsorted group), "map" (instrumentMap: an instrument id to the family it is sorted with).
+static std::string scoreOrderJson(const ScoreOrder& order)
+{
+    std::string groups;
+    for (const ScoreGroup& group : order.groups) {
+        groups += std::string(groups.empty() ? "" : ", ") + "[" + jsonText(group.family) + ", " + jsonText(group.unsorted) + "]";
+    }
+    std::string map;
+    for (const auto& [id, overwrite] : order.instrumentMap) {
+        map += std::string(map.empty() ? "" : ", ") + jsonText(id) + ": " + jsonText(overwrite.id);
+    }
+    return std::string("{\"id\": ") + jsonText(order.id) + ", \"name\": " + jsonText(order.name.str)
+           + ", \"customized\": " + (order.customized ? "true" : "false")
+           + ", \"groups\": [" + groups + "], \"map\": {" + map + "}}";
+}
+
+//! What ScoreOrder::instrumentSortingIndex reads of an instrument (searchTemplateIndexForId: the first template with
+//! that id, in every group): [its family id, its group id, its sequence order], or null when there is none (index 0).
+static std::string sortingJson(const String& instrumentId)
+{
+    const InstrumentTemplate* templ = searchTemplateIndexForId(instrumentId).instrTemplate;
+    if (!templ) {
+        return "null";
+    }
+    return "[" + jsonText(templ->familyId()) + ", " + jsonText(templ->groupId) + ", " + std::to_string(templ->sequenceOrder) + "]";
+}
+
+//! The Instruments dialog's data (item L5l6), as the desktop's models read it: InstrumentListModel (the repository's
+//! genres, groups and templates: InstrumentsRepository::load keeps the templates with a track name and a long name) and
+//! InstrumentsOnScoreListModel (the score's instruments and the score orders). As JSON: {"count": how many templates
+//! every group has (InstrumentIndex::templateCount), "genres": [{"id", "name"}], "groups": [{"id", "name"}],
+//! "templates": [{"id", "track" (trackName), "trait" (its name), "traitType" (0 unknown, 1 tuning, 2 transposition, 3
+//! course), "isDefault", "group", "genres": [ids], "seq" (sequenceOrder), "description", "family"}], "orders": each of
+//! instrumentOrders as scoreOrderJson, "custom": customOrder(), "current": the scoreOrder() of the notation shown (its
+//! "customized" whether the score's instruments are out of its order), "parts": the score's instruments, each {"part":
+//! its index in the score, "instrument": its id, "name": partName, "soloist", "sort": sortingJson}}. In English, as the
+//! engine has no translations. The caller frees the result with leve_free.
+char* leve_instruments()
+{
+    loadInstruments();
+    std::string genres;
+    for (const InstrumentGenre* genre : instrumentGenres) {
+        genres += std::string(genres.empty() ? "" : ", ") + "{\"id\": " + jsonText(genre->id) + ", \"name\": " + jsonText(genre->name) + "}";
+    }
+    std::string groups;
+    std::string templates;
+    size_t count = 0;
+    for (const InstrumentGroup* group : instrumentGroups) {
+        groups += std::string(groups.empty() ? "" : ", ") + "{\"id\": " + jsonText(group->id) + ", \"name\": " + jsonText(group->name) + "}";
+        count += group->instrumentTemplates.size();
+        for (const InstrumentTemplate* templ : group->instrumentTemplates) {
+            if (templ->trackName.isEmpty() || templ->longNames.empty()) {
+                continue;
+            }
+            std::string ofGenres;
+            for (const InstrumentGenre* genre : templ->genres) {
+                ofGenres += std::string(ofGenres.empty() ? "" : ", ") + jsonText(genre->id);
+            }
+            templates += std::string(templates.empty() ? "" : ",\n") + "{\"id\": " + jsonText(templ->id)
+                         + ", \"track\": " + jsonText(templ->trackName)
+                         + ", \"trait\": " + jsonText(templ->trait.name)
+                         + ", \"traitType\": " + std::to_string(static_cast<int>(templ->trait.type))
+                         + ", \"isDefault\": " + (templ->trait.isDefault ? "true" : "false")
+                         + ", \"group\": " + jsonText(templ->groupId)
+                         + ", \"genres\": [" + ofGenres + "]"
+                         + ", \"seq\": " + std::to_string(templ->sequenceOrder)
+                         + ", \"description\": " + jsonText(templ->description)
+                         + ", \"family\": " + jsonText(templ->familyId()) + "}";
+        }
+    }
+    std::string orders;
+    for (const ScoreOrder& order : instrumentOrders) {
+        orders += std::string(orders.empty() ? "" : ", ") + scoreOrderJson(order);
+    }
+    //! customOrder() (notationtypes.h)
+    ScoreOrder custom;
+    custom.id = u"custom";
+    custom.name = TranslatableString("engraving/scoreorder", "Custom");
+    std::string parts;
+    std::string current = "null";
+    if (s_score) {
+        const Score* shown = shownScore();
+        current = scoreOrderJson(shown->scoreOrder());
+        for (const Part* part : s_score->parts()) {
+            parts += std::string(parts.empty() ? "" : ", ") + "{\"part\": " + std::to_string(muse::indexOf(s_score->parts(), part))
+                     + ", \"instrument\": " + jsonText(part->instrument()->id())
+                     + ", \"name\": " + jsonText(part->partName())
+                     + ", \"soloist\": " + (part->soloist() ? "true" : "false")
+                     + ", \"sort\": " + sortingJson(part->instrument()->id()) + "}";
+        }
+    }
+    return copyText("{\"count\": " + std::to_string(count) + ", \"genres\": [" + genres + "], \"groups\": [" + groups
+                    + "], \"templates\": [" + templates + "], \"orders\": [" + orders + "], \"custom\": " + scoreOrderJson(custom)
+                    + ", \"current\": " + current + ", \"parts\": [" + parts + "]}");
+}
+
+//! The repository's template for an id (InstrumentsRepository::instrumentTemplate: only those with a track name and a
+//! long name), or nullptr.
+static const InstrumentTemplate* repositoryTemplate(const String& id)
+{
+    const InstrumentTemplate* found = nullptr;
+    for (const InstrumentGroup* group : instrumentGroups) {
+        for (const InstrumentTemplate* templ : group->instrumentTemplates) {
+            //! The map's insert_or_assign: the last one with the id
+            if (templ->id == id && !templ->trackName.isEmpty() && !templ->longNames.empty()) {
+                found = templ;
+            }
+        }
+    }
+    return found;
+}
+
+//! notationparts.cpp's formatInstrumentTitleOnScore: the name with its transposition ("Horn in F") unless the trait is
+//! hidden on the score, and a number when the score has several ("Flute 2").
+static String titleOnScore(const String& name, const Trait& trait, int number)
+{
+    const bool transposition = trait.type == TraitType::Transposition && !trait.isHiddenOnScore;
+    if (number == 0) {
+        return transposition ? muse::mtrc("notation", "%1 in %2", "Transposing instrument displayed in the score").arg(name, trait.name)
+               : name;
+    }
+    const String n = String::number(number);
+    if (transposition) {
+        return muse::mtrc("notation", "%1 in %2 %3", "One of several transposing instruments displayed in the score").arg(name, trait.name, n);
+    }
+    return muse::mtrc("notation", "%1 %2", "One of several instruments displayed in the score").arg(name, n);
+}
+
+//! notationtypes.h's formatInstrumentTitle, the UI's: "D Tin Whistle", "Horn in C alto", "Tenor Lute (7-course)".
+static String titleInUi(const String& name, const Trait& trait)
+{
+    switch (trait.type) {
+    case TraitType::Tuning:
+        return muse::mtrc("notation", "%1 %2", "Tuned instrument displayed in the UI").arg(trait.name, name);
+    case TraitType::Transposition:
+        return muse::mtrc("notation", "%1 in %2", "Transposing instrument displayed in the UI").arg(name, trait.name);
+    case TraitType::Course:
+        return muse::mtrc("notation", "%1 (%2)", "String instrument displayed in the UI").arg(name, trait.name);
+    case TraitType::Unknown:
+        break;
+    }
+    return name;
+}
+
+//! One row of the dialog's "Your score" (PartInstrument): an instrument of the score (`existing`, its part) or a new one
+//! from the template `templ` (nullptr for an id the repository has not: InstrumentsRepository's dummy).
+struct DialogInstrument {
+    bool existing = false;
+    Part* part = nullptr;
+    bool soloist = false;
+    const InstrumentTemplate* templ = nullptr;
+};
+
+//! NotationParts::appendStaves and initStaff: the template's staves in the new part, each with the template's staff
+//! type (or the standard one), lines, bracket, bar line span and clef, with rests, and the key signatures of `keyList`.
+static void appendTemplateStaves(Score* score, Part* part, const InstrumentTemplate& templ, const KeyList& keyList)
+{
+    for (staff_idx_t staffIndex = 0; staffIndex < templ.staffCount; ++staffIndex) {
+        Staff* staff = Factory::createStaff(part);
+        const StaffType* staffType = templ.staffTypePreset ? templ.staffTypePreset : StaffType::preset(StaffTypes::STANDARD);
+        StaffType* stt = staff->setStaffType(Fraction(0, 1), *staffType);
+        if (staffIndex >= MAX_STAVES) {
+            stt->setSmall(false);
+        } else {
+            stt->setSmall(templ.smallStaff[staffIndex]);
+            stt->setLines(templ.staffLines[staffIndex]);
+            staff->setBracketType(0, templ.bracket[staffIndex]);
+            staff->setBracketSpan(0, templ.bracketSpan[staffIndex]);
+            staff->setBarLineSpan(templ.barlineSpan[staffIndex]);
+        }
+        staff->setDefaultClefType(templ.clefType(staffIndex));
+        score->undoInsertStaff(staff, staffIndex, true);
+    }
+    if (!part->nstaves()) {
+        return;
+    }
+    const staff_idx_t first = part->staff(0)->idx();
+    score->adjustKeySigs(first, first + part->nstaves(), keyList);
+}
+
+//! NotationParts::sortParts: the score's staves in the order of `list` (an existing instrument's part, or the new one
+//! at that row's index in the score), one SortStaves.
+static void sortDialogParts(Score* score, const std::vector<DialogInstrument>& list)
+{
+    std::vector<staff_idx_t> staffMapping;
+    size_t partIndex = 0;
+    for (const DialogInstrument& row : list) {
+        Part* part = row.existing ? row.part : (partIndex < score->parts().size() ? score->parts()[partIndex] : nullptr);
+        if (part) {
+            for (Staff* staff : part->staves()) {
+                staffMapping.push_back(muse::indexOf(score->staves(), staff));
+            }
+        }
+        ++partIndex;
+    }
+    score->undo(new SortStaves(score, staffMapping));
+}
+
+//! The dialog's OK (item L5l6, InstrumentsActionsController::selectInstruments and MasterNotationParts::setParts), on
+//! the score whichever notation is shown, one undoable change "Add/remove instruments". `json` is what the dialog
+//! gives (InstrumentsOnScoreListModel::instruments and currentOrder): {"instruments": [{"part": the index in the score
+//! of an instrument the score has, or -1 for a new one, "instrument": its id (the template's for a new one), "soloist"}],
+//! "order": the score order's id, "customized"}. As the desktop: the score order set (EditPart::setScoreOrder: the
+//! repository's order with that id, or an empty one), the instruments not in the list removed (a part made from one
+//! deleted, MasterNotationParts::onPartsRemoved), the new ones inserted (NotationParts::insertNewParts: the template's
+//! instrument, named "<name> <n>" when the score has several, its staves with the key signatures the score had), the
+//! soloists set, the staves sorted, the brackets and bar lines; then in each part, the instruments gone removed and the
+//! staves sorted. Then the parts left (MasterNotation::updateExcerpts) and each removed instrument's tracks leave the
+//! mixer. Returns 1, or 0 when the list could not be read.
+int leve_parts_set(const char* json)
+{
+    if (!s_score || !json) {
+        return 0;
+    }
+    loadInstruments();
+    const JsonObject root = JsonDocument::fromJson(ByteArray(json)).rootObject();
+    const JsonArray rows = root.value("instruments").toArray();
+    if (!rows.size()) {
+        return 0;
+    }
+    std::vector<DialogInstrument> list;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        const JsonObject row = rows.at(i).toObject();
+        DialogInstrument item;
+        const int index = row.value("part").toInt();
+        item.existing = index >= 0;
+        if (item.existing) {
+            if (index >= static_cast<int>(s_score->parts().size())) {
+                return 0;
+            }
+            item.part = s_score->parts()[static_cast<size_t>(index)];
+        }
+        item.soloist = row.value("soloist").toBool();
+        item.templ = repositoryTemplate(String::fromStdString(row.value("instrument").toStdString()));
+        if (!item.existing && !item.templ) {
+            return 0;
+        }
+        list.push_back(item);
+    }
+    //! SelectInstrumentsScenario: the repository's order with that id (a dummy for another), and its "customized"
+    ScoreOrder order;
+    const String orderId = String::fromStdString(root.value("order").toStdString());
+    for (const ScoreOrder& known : instrumentOrders) {
+        if (known.id == orderId) {
+            order = known;
+        }
+    }
+    order.customized = root.value("customized").toBool();
+
+    const KeyList keyList = s_score->keyList();
+    s_score->startCmd(TranslatableString("undoableAction", "Add/remove instruments"));
+    EditPart::setScoreOrder(s_score, order);
+
+    //! removeMissingParts and MasterNotationParts::onPartsRemoved
+    std::vector<Part*> removed;
+    for (Part* part : s_score->parts()) {
+        if (std::none_of(list.begin(), list.end(), [part](const DialogInstrument& row) { return row.existing && row.part == part; })) {
+            removed.push_back(part);
+        }
+    }
+    std::vector<ID> removedIds;
+    for (const Part* part : removed) {
+        removedIds.push_back(part->id());
+    }
+    if (!removed.empty()) {
+        EditPart::removeParts(s_score, removed);
+        const std::vector<Excerpt*> excerpts = s_score->excerpts();
+        for (Excerpt* excerpt : excerpts) {
+            if (excerpt->initialPartId().isValid() && muse::contains(removedIds, excerpt->initialPartId())) {
+                s_score->deleteExcerpt(excerpt);
+            }
+        }
+    }
+
+    //! insertNewParts
+    size_t partIdx = 0;
+    for (DialogInstrument& row : list) {
+        if (row.existing) {
+            ++partIdx;
+            continue;
+        }
+        const InstrumentTemplate& templ = *row.templ;
+        Instrument instrument = Instrument::fromTemplate(&templ);
+        Part* part = new Part(s_score);
+        part->setSoloist(row.soloist);
+        part->setInstrument(instrument);
+        //! resolveNewInstrumentNumber: the score's instruments with this id (the new ones put in already counting), or
+        //! when none, 1 when the list has several
+        int number = 0;
+        for (const Part* other : s_score->parts()) {
+            if (other->instrument()->id() == templ.id) {
+                ++number;
+            }
+        }
+        if (number > 0) {
+            ++number;
+        } else {
+            for (const DialogInstrument& other : list) {
+                const String id = other.templ ? other.templ->id : String();
+                if (id == templ.id) {
+                    ++number;
+                }
+            }
+            number = number > 1 ? 1 : 0;
+        }
+        const StaffNameList& longNames = instrument.longNames();
+        const StaffNameList& shortNames = instrument.shortNames();
+        const String longName = titleOnScore(!longNames.empty() ? longNames.front().name() : String(), instrument.trait(), number);
+        const String shortName = titleOnScore(!shortNames.empty() ? shortNames.front().name() : String(), instrument.trait(), number);
+        part->setPartName(longName);
+        part->setLongName(longName);
+        part->setShortName(shortName);
+        s_score->undoInsertPart(part, partIdx);
+        appendTemplateStaves(s_score, part, templ, keyList);
+        row.part = part;
+        ++partIdx;
+    }
+
+    //! updateSoloist, sortParts, setBracketsAndBarlines
+    for (const DialogInstrument& row : list) {
+        if (row.existing && row.soloist != row.part->soloist()) {
+            s_score->undo(new SetSoloist(row.part, row.soloist));
+        }
+    }
+    sortDialogParts(s_score, list);
+    s_score->setBracketsAndBarlines();
+
+    //! Each part notation the master notation had: the instruments gone, its staves sorted as its parts are
+    for (Excerpt* excerpt : s_notation) {
+        Score* score = excerpt->excerptScore();
+        if (!score) {
+            continue;
+        }
+        std::vector<Part*> gone;
+        for (Part* part : score->parts()) {
+            if (muse::contains(removedIds, part->id())) {
+                gone.push_back(part);
+            }
+        }
+        if (!gone.empty()) {
+            EditPart::removeParts(score, gone);
+        }
+        sortPartsAsTheyAre(score);
+        score->setBracketsAndBarlines();
+    }
+    s_score->endCmd();
+    for (const ID& id : removedIds) {
+        leve::playbackAudioSettings().removePartTracks(id);
+    }
+    updateExcerpts();
+    loadRows();
+    if (s_viewPart && !muse::contains(s_notation, s_viewPart)) {
+        showPart(nullptr);
+    }
+    return 1;
+}
+
+//! An instrument's "Replace instrument" (item L5l6, PartTreeItem::replaceInstrument and MasterNotationParts::
+//! replaceInstrument): the instrument `part` (its index in the score) becomes the template `id`'s, one undoable change
+//! "Replace instrument" of the score whichever notation is shown: in the score and in each part that has it
+//! (EditPart::replacePartInstrument, named as the UI names the template, with the template's staff type or its staff
+//! group's), the notes transposed for the new transposition, and the part made from it renamed after it. Returns 1, or
+//! 0 when there is no such instrument or template.
+int leve_instrument_replace(int part, const char* id)
+{
+    if (!s_score || !id || part < 0 || part >= static_cast<int>(s_score->parts().size())) {
+        return 0;
+    }
+    loadInstruments();
+    const InstrumentTemplate* templ = repositoryTemplate(String::fromUtf8(id));
+    if (!templ) {
+        return 0;
+    }
+    const Instrument newInstrument = Instrument::fromTemplate(templ);
+    const StaffType* staffType = templ->staffTypePreset ? templ->staffTypePreset : StaffType::getDefaultPreset(templ->staffGroup);
+    Part* target = s_score->parts()[static_cast<size_t>(part)];
+    const String instrumentId = target->instrumentId();
+    const ID partId = target->id();
+    const Interval oldTranspose = target->instrument()->transpose();
+    const String newName = titleInUi(newInstrument.trackName(), newInstrument.trait());
+
+    s_score->startCmd(TranslatableString("undoableAction", "Replace instrument"));
+    auto replaceIn = [&](Score* score, Part* p) {
+        //! isMainInstrumentForPart: the key's instrument is the part's
+        if (instrumentId == p->instrumentId()) {
+            EditPart::replacePartInstrument(score, p, newInstrument, staffType, newName);
+        } else {
+            EditPart::replaceInstrumentAtTick(score, p, Part::MAIN_INSTRUMENT_TICK, newInstrument);
+        }
+    };
+    replaceIn(s_score, target);
+    for (Excerpt* excerpt : s_notation) {
+        Score* score = excerpt->excerptScore();
+        Part* excerptPart = score ? score->partById(partId) : nullptr;
+        if (excerptPart) {
+            replaceIn(score, excerptPart);
+        }
+    }
+    Transpose::transpositionChanged(s_score, target, Part::MAIN_INSTRUMENT_TICK, oldTranspose);
+    for (Excerpt* excerpt : s_score->masterScore()->excerpts()) {
+        if (excerpt->initialPartId() == partId) {
+            StringList names;
+            for (const Excerpt* other : s_score->masterScore()->excerpts()) {
+                names.push_back(other->name().toLower());
+            }
+            const String title = formatUniqueExcerptName(target->partName(), names);
+            if (excerpt->excerptScore()) {
+                excerpt->excerptScore()->undo(new ChangeExcerptTitle(excerpt, title));
+            }
+            break;
+        }
+    }
+    s_score->endCmd();
+    updateExcerpts();
+    loadRows();
     return 1;
 }
 

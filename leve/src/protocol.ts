@@ -82,7 +82,9 @@ export interface PartsState {
  *  (`staffSet`: its index in the score, the field of leve_staff_set and the value) and "Create a linked staff"
  *  (`staffLinked`). And the system markings (item L5l5): Add > System markings on a staff (`sysAdd`: its index in the
  *  score), Remove (`sysRemove`: the staves' indices), a move (`sysMove`: the source staff, the destination staff or -1,
- *  and 1 below the bottom staff or 2 above it) and a group shown or hidden (`sysVisible`: the staff, the group, shown). */
+ *  and 1 below the bottom staff or 2 above it) and a group shown or hidden (`sysVisible`: the staff, the group, shown).
+ *  And the Instruments dialog (item L5l6): its OK (`partsSet`: what leve_parts_set takes, as JSON) and an instrument's
+ *  "Replace instrument" (`instrumentReplace`: its index in the score and the template's id). */
 export type PartOp =
   | ['undo']
   | ['instrumentSet', number, number, string]
@@ -93,6 +95,8 @@ export type PartOp =
   | ['sysRemove', number[]]
   | ['sysMove', number, number, number]
   | ['sysVisible', number, number, boolean]
+  | ['partsSet', string]
+  | ['instrumentReplace', number, string]
   | ['layoutMove', boolean, number[], number, boolean]
   | ['layoutRemove', boolean, number[]]
   | ['partAdd', number, number]
@@ -282,6 +286,48 @@ export interface StaffSettings {
   mainScore: boolean;
 }
 
+/** The Instruments dialog's data (leve_instruments, item L5l6): the repository's genres, groups and instrument templates
+ *  (each with its track name, trait, group, genres, sequence order in its group, description and family), the score
+ *  orders, the custom one, the score order of the notation shown and the score's instruments (each with what
+ *  ScoreOrder::instrumentSortingIndex reads of it: its template's family, group and sequence order, or null). `count`:
+ *  how many templates every group has. In English, as the engine has no translations. */
+export interface InstrumentsCatalog {
+  count: number;
+  genres: { id: string; name: string }[];
+  groups: { id: string; name: string }[];
+  templates: InstrumentTemplateData[];
+  orders: ScoreOrderData[];
+  custom: ScoreOrderData;
+  current: ScoreOrderData | null;
+  parts: { part: number; instrument: string; name: string; soloist: boolean; sort: InstrumentSort | null }[];
+}
+
+/** What ScoreOrder::instrumentSortingIndex reads of an instrument's template: its family, group and sequence order. */
+export type InstrumentSort = [family: string, group: string, seq: number];
+
+export interface InstrumentTemplateData {
+  id: string;
+  track: string;
+  trait: string;
+  /** TraitType: 0 unknown, 1 tuning, 2 transposition, 3 course. */
+  traitType: number;
+  isDefault: boolean;
+  group: string;
+  genres: string[];
+  seq: number;
+  description: string;
+  family: string;
+}
+
+/** A score order (ScoreOrder): its groups (each ScoreGroup's family and unsorted group) and instrumentMap. */
+export interface ScoreOrderData {
+  id: string;
+  name: string;
+  customized: boolean;
+  groups: [family: string, unsorted: string][];
+  map: Record<string, string>;
+}
+
 /** A loop marker (LoopMarker::paint), inside page `page` in engine units: a line `line` thick from (x, y) down by
  *  `h`, with a triangle `size` tall at its top, pointing into the loop. */
 export interface LoopMarker {
@@ -392,6 +438,8 @@ export type EngineRequest =
   | { id: number; type: 'layout' }
   /** The settings of an instrument or, with `staff`, of a staff (item L5l4), by its index in the score. */
   | { id: number; type: 'layoutSettings'; staff: boolean; index: number }
+  /** The Instruments dialog's data (leve_instruments, item L5l6). */
+  | { id: number; type: 'instruments' }
   | { id: number; type: 'close' }
   | { id: number; type: 'stats' }
   /** Writes the open score. `name` is the file's name without the suffix (and the folder's, for "mscx").
@@ -472,6 +520,7 @@ export type EngineResult = {
   layout: LayoutState;
   /** null when the notation shown has not the instrument or the staff. */
   layoutSettings: InstrumentSettings | StaffSettings | null;
+  instruments: InstrumentsCatalog;
   close: { closed: true };
   stats: EngineStats;
   write: { files: WrittenFile[] };

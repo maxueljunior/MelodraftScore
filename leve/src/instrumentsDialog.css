@@ -1,0 +1,218 @@
+/* The Instruments dialog (instrumentsDialog.ts, item L5l6), downloaded with it. The tokens and the dialog frame are
+   style.css's (.dlg). The desktop's four columns: families, instruments, the arrow, your score and its moves. */
+#inst-dlg {
+  width: min(1040px, calc(100vw - 32px));
+}
+#inst-dlg.single {
+  width: min(680px, calc(100vw - 32px));
+}
+.inst-help {
+  margin: 0 0 14px;
+}
+.inst-cols {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.8fr) minmax(200px, 1fr) auto minmax(220px, 1.15fr) auto;
+  gap: 0 12px;
+  height: min(440px, calc(100dvh - 250px));
+  min-height: 260px;
+}
+#inst-dlg.single .inst-cols {
+  grid-template-columns: minmax(150px, 0.8fr) minmax(220px, 1.2fr);
+}
+.inst-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+.inst-col h3 {
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variation-settings: 'wdth' 112;
+}
+.inst-col select {
+  flex: none;
+}
+.inst-group-box {
+  display: none;
+}
+.inst-search {
+  flex: none;
+  height: var(--hit);
+  width: 100%;
+  padding: 0 10px 0 34px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%233c4256' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='8.5' cy='8.5' r='5'/%3E%3Cpath d='M12.3 12.3 16.5 16.5'/%3E%3C/svg%3E") no-repeat 9px center / 18px;
+  color: var(--ink);
+  font: inherit;
+  font-variation-settings: inherit;
+}
+.inst-search::placeholder {
+  color: var(--ink-soft);
+}
+/* A list: white inside the ink frame, as the dialog's fields; rows the panel's selection (the cover's cobalt, light) */
+.inst-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  background: #fff;
+}
+.inst-list[hidden] {
+  display: none;
+}
+.inst-list.none::after {
+  content: attr(data-none);
+  display: block;
+  padding: 12px 10px;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+.inst-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--hit);
+  padding: 0 4px 0 10px;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s;
+}
+.inst-row:hover:not([aria-selected='true']) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.inst-row[aria-selected='true'] {
+  background: color-mix(in srgb, var(--jacket) 16%, transparent);
+  color: var(--jacket-deep);
+}
+.inst-row:focus-visible {
+  outline: 2px solid var(--jacket);
+  outline-offset: -2px;
+}
+.inst-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.dlg .inst-traits {
+  flex: none;
+  width: auto;
+  max-width: 9em;
+  height: calc(var(--hit) - 6px);
+  padding-left: 8px;
+}
+.inst-solo {
+  height: calc(var(--hit) - 6px);
+  padding: 0 10px;
+  font-size: 12px;
+}
+/* The arrow between the lists, in the middle of their height */
+.inst-arrow,
+.inst-moves {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+.inst-add span {
+  display: none;
+}
+.inst-add,
+.inst-moves .b,
+.inst-order .b {
+  border: 1px solid var(--rule);
+}
+.b:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.b:disabled:hover {
+  background: none;
+  color: inherit;
+}
+.inst-order {
+  display: flex;
+  gap: 6px;
+}
+.inst-order select {
+  flex: 1;
+  min-width: 0;
+}
+.inst-empty {
+  flex: 1;
+  margin: 0;
+  padding: 12px 10px;
+  border: 1px dashed var(--rule);
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+.inst-empty[hidden] {
+  display: none;
+}
+.inst-desc {
+  min-height: 1.4em;
+}
+/* Tablet: the columns narrower */
+@media (max-width: 1100px) {
+  .inst-cols {
+    grid-template-columns: minmax(130px, 0.75fr) minmax(170px, 1fr) auto minmax(180px, 1.1fr) auto;
+    gap: 0 8px;
+    height: min(520px, calc(100dvh - 260px));
+  }
+}
+/* Phone: one column, the families a menu, the arrow a full button, the moves beside Remove */
+@media (max-width: 760px) {
+  #inst-dlg,
+  #inst-dlg.single {
+    width: 100vw;
+    max-height: 100dvh;
+    height: 100dvh;
+    border: 0;
+  }
+  .inst-cols,
+  #inst-dlg.single .inst-cols {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    height: auto;
+  }
+  .inst-group-box {
+    display: block;
+  }
+  .inst-groups {
+    display: none;
+  }
+  .inst-col .inst-list {
+    flex: none;
+    height: 34dvh;
+  }
+  .inst-arrow {
+    flex-direction: row;
+  }
+  .inst-add {
+    width: 100%;
+    gap: 8px;
+    font-weight: 700;
+  }
+  .inst-add span {
+    display: inline;
+  }
+  .inst-moves {
+    flex-direction: row;
+    justify-content: flex-end;
+    margin-top: -8px;
+  }
+  .inst-empty {
+    flex: none;
+  }
+}
