@@ -32,6 +32,7 @@ import { loadAppPrefs, startPartStyle, startScoreStyle } from './appPrefs';
 import { importOptions } from './importPrefs';
 import { giveInstrumentTexts, importsWithNames } from './instrumentTexts';
 import type { PreferencesHost } from './preferencesDialog';
+import { AudioOutputs, canChooseOutput, keepOutput, keptOutput, setContextSink, sinkOf, type OutputDevice } from './audioOutputs';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 
@@ -852,6 +853,36 @@ let lastPlay: PlayState = { started: false, loaded: false, status: 'stopped' };
 /** The audio output's block (Preferences > Audio & MIDI shows it), kept once the audio engine is let go. */
 let audioBlock: number | null = null;
 
+// Preferences > Audio & MIDI > Audio device (item L3k, audioOutputs.ts): the output the sound goes to, null for the
+// system's default. Each new audio context is made to play to it (the first Play, and each one after the audio engine
+// was let go); chosen while the sound plays, it goes there at once.
+const audioOutputs = new AudioOutputs(navigator);
+let outputDevice: OutputDevice | null = canChooseOutput() ? keptOutput() : null;
+/** The audio context being made by doStartAudio, before `audio` has it. */
+let startingContext: AudioContext | null = null;
+
+/** Plays every audio context there is now to `device`. */
+function playTo(device: OutputDevice | null): Promise<unknown> {
+  const sink = sinkOf(device);
+  return Promise.all([audio?.setSink(sink), startingContext && setContextSink(startingContext, sink)]);
+}
+
+/** The output chosen could not be opened, or is gone: back to the system's default, which is kept, as the desktop's
+ *  AudioDriverController does (handleOutputDeviceChange). */
+function outputGone(): void {
+  outputDevice = null;
+  keepOutput(null);
+  void playTo(null).catch(() => {});
+  audioOutputs.notify();
+}
+
+// An output unplugged: the browser's list, once it names the outputs, no longer has it. The list is followed from the
+// start when an output was kept, and otherwise from when Preferences > Audio & MIDI is first opened.
+audioOutputs.onChange(() => {
+  if (outputDevice && audioOutputs.list().length && !audioOutputs.has(outputDevice.id)) outputGone();
+});
+if (outputDevice) void audioOutputs.watch();
+
 // Letting the audio engine go (item L5v). WebAssembly memory never shrinks: the audio engine's (75 to 91 MB with
 // triumph), with its code and the sound font's buffer, goes back to the browser only with the AudioContext that holds
 // them. So once nothing has played for a while, the audio engine goes; the engine keeps the score's mixer, speed, loop
@@ -992,6 +1023,14 @@ async function doStartAudio(): Promise<boolean> {
   }
   const context = new Context();
   void context.resume();
+  // To the output chosen (item L3k); one the browser can't open any more sends the sound to the default.
+  startingContext = context;
+  if (outputDevice) {
+    const device = outputDevice;
+    setContextSink(context, sinkOf(device)).catch(() => {
+      if (outputDevice === device) outputGone();
+    });
+  }
   audioStarting = true;
   playButton.setAttribute('aria-busy', 'true');
   setStatus(t('audioPreparing'));
@@ -1029,6 +1068,7 @@ async function doStartAudio(): Promise<boolean> {
     tell(text);
     return false;
   } finally {
+    if (startingContext === context) startingContext = null;
     audioStarting = false;
     playButton.removeAttribute('aria-busy');
   }
@@ -1078,12 +1118,31 @@ function togglePan(): void {
  *  app keeps (SETTINGS_STORES), which is applied at once, as the desktop's settings tell the app when they change. */
 const preferencesHost: PreferencesHost = {
   bufferSize: () => audio?.samplesPerChannel ?? audioBlock,
+  outputs: audioOutputs,
+  outputDevice: () => outputDevice,
+  // CommonAudioApiConfigurationModel::deviceSelected: at once, with or without OK, and kept, as the desktop's driver
+  // controller keeps it; an output that can't be opened leaves the one before.
+  async selectOutputDevice(device) {
+    if (device && !(canChooseOutput() && audioOutputs.has(device.id))) return false;
+    try {
+      await playTo(device);
+    } catch {
+      await playTo(outputDevice).catch(() => {});
+      return false;
+    }
+    outputDevice = device;
+    keepOutput(device);
+    return true;
+  },
   applied(prefs) {
     appPrefs = prefs;
     showOrientation();
     sendLowPass();
   },
   reset() {
+    // [io] outputDevice back to the system's default (its store is already removed, SETTINGS_STORES)
+    outputDevice = null;
+    void playTo(null).catch(() => {});
     appPrefs = loadAppPrefs();
     showOrientation();
     sendLowPass();

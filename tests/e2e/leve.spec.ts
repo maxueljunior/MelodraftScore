@@ -1021,12 +1021,13 @@ test.describe('light version', () => {
       await dialog.getByRole('tab', { name: 'Áudio & MIDI' }).click();
       return dialog;
     };
-    // The desktop's defaults: the filter and the mixer's option on (item L5l); the output, the buffer and MIDI switched off
+    // The desktop's defaults: the filter and the mixer's option on (item L5l), the output the system's default (item
+    // L3k, its own test); the buffer and MIDI switched off
     let dialog = await openPrefs();
     const warmer = dialog.getByRole('checkbox', { name: 'Use warmer instrument sound (MS Basic/SoundFont only)' });
     await expect(warmer).toBeChecked();
-    await expect(dialog.getByRole('combobox', { name: 'Audio device' })).toBeDisabled();
-    await expect(dialog.getByRole('combobox', { name: 'Audio device' })).toHaveText('Padrão do sistema');
+    await expect(dialog.getByRole('combobox', { name: 'Audio device' })).toHaveValue('default');
+    await expect(dialog.getByRole('combobox', { name: 'Buffer size' })).toBeDisabled();
     await expect(dialog.getByRole('combobox', { name: 'Buffer size' })).toHaveText('Escolhido pelo navegador');
     await expect(dialog.getByRole('combobox', { name: 'Entrada MIDI' })).toBeDisabled();
     await expect(dialog.getByRole('combobox', { name: 'MIDI output' })).toHaveText('Sem dispositivo');
@@ -3910,6 +3911,168 @@ test.describe('light version', () => {
     await expect(page.locator('#play-time')).toHaveText('00:00.0');
     await playAndWait(page);
     expect((await state()).secs).toBeLessThan(2);
+    await context.close();
+  });
+
+  // Item L3k: Preferences > Audio & MIDI > Audio device, as the prototype (item 2e4d) with its fake device list: the
+  // browser's devices, the microphone permission and setSinkId are made up here (a real second output is not on the
+  // machine that runs the tests), and every setSinkId is recorded.
+  test('Preferences > Audio & MIDI > Audio device: the microphone asked when the box opens, the output chosen plays at once, also after the audio engine was let go, and an output unplugged goes back to the default', async ({ browser }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    await context.addInitScript(() => {
+      // (only in the page)
+      if (!navigator.mediaDevices) return;
+      type Fake = { devices: { kind: string; deviceId: string; label: string }[]; permission: string; asked: number; sinks: string[]; refuse: string[] };
+      const fake: Fake = {
+        devices: [
+          { kind: 'audiooutput', deviceId: 'default', label: 'Padrão - Alto-falantes (Realtek(R) Audio)' },
+          { kind: 'audiooutput', deviceId: 'a1', label: 'Alto-falantes (Realtek(R) Audio)' },
+          { kind: 'audiooutput', deviceId: 'h1', label: 'Fones de ouvido (USB)' },
+        ],
+        permission: 'prompt',
+        asked: 0,
+        sinks: [],
+        refuse: [],
+      };
+      const changes = new EventTarget();
+      Object.assign(window, { leveAudioIdleMs: 1500, fakeAudio: fake, fakeDeviceChange: () => changes.dispatchEvent(new Event('devicechange')) });
+      const media = navigator.mediaDevices;
+      media.enumerateDevices = async () =>
+        (fake.permission === 'granted' ? fake.devices : [{ kind: 'audiooutput', deviceId: '', label: '' }]) as MediaDeviceInfo[];
+      media.getUserMedia = async () => {
+        fake.asked += 1;
+        fake.permission = 'granted';
+        return { getTracks: () => [{ stop() {} }] } as unknown as MediaStream;
+      };
+      media.addEventListener = ((type: string, listener: EventListener) => changes.addEventListener(type, listener)) as typeof media.addEventListener;
+      const query = navigator.permissions.query.bind(navigator.permissions);
+      navigator.permissions.query = (async (descriptor: PermissionDescriptor) =>
+        descriptor.name === ('microphone' as PermissionName) ? ({ state: fake.permission, addEventListener() {} } as unknown as PermissionStatus) : query(descriptor)) as typeof navigator.permissions.query;
+      const sinkOf = new WeakMap<AudioContext, string>();
+      Object.defineProperty(AudioContext.prototype, 'sinkId', { configurable: true, get(this: AudioContext) { return sinkOf.get(this) ?? ''; } });
+      Object.defineProperty(AudioContext.prototype, 'setSinkId', {
+        configurable: true,
+        value(this: AudioContext, id: string) {
+          if (fake.refuse.includes(id)) return Promise.reject(new DOMException('not found', 'NotFoundError'));
+          fake.sinks.push(id);
+          sinkOf.set(this, id);
+          return Promise.resolve();
+        },
+      });
+    });
+    const page = await context.newPage();
+    const fake = () => page.evaluate(() => (window as unknown as { fakeAudio: { asked: number; sinks: string[]; permission: string } }).fakeAudio);
+    const kept = () => page.evaluate(() => localStorage.getItem('leve.audio.outputDevice'));
+    const heap = () => page.evaluate(() => (window as unknown as { leveAudioHeap(): Promise<number> }).leveAudioHeap());
+    await start(page);
+    const openPrefs = async () => {
+      await page.getByRole('menuitem', { name: 'Editar' }).click();
+      await page.getByRole('menuitem', { name: 'Preferências…' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Preferências' });
+      await dialog.getByRole('tab', { name: 'Áudio & MIDI' }).click();
+      return dialog;
+    };
+    const optionsOf = (box: Locator) => box.locator('option').allTextContents();
+
+    // Without the permission: "System default" alone, saying why; nothing asked yet
+    let dialog = await openPrefs();
+    let box = dialog.getByRole('combobox', { name: 'Audio device' });
+    await expect(box).toBeEnabled();
+    expect(await optionsOf(box)).toEqual(['Padrão do sistema']);
+    await expect(box).toHaveAccessibleDescription(/O navegador só mostra os nomes das saídas a um site com permissão para usar o microfone/);
+    expect((await fake()).asked).toBe(0);
+    // Opening the box asks once; the outputs come, without Chrome's "Default - …" entry
+    await box.click();
+    await expect.poll(async () => optionsOf(box)).toEqual(['Padrão do sistema', 'Alto-falantes (Realtek(R) Audio)', 'Fones de ouvido (USB)']);
+    expect((await fake()).asked).toBe(1);
+    await expect(box).toHaveAccessibleDescription('');
+    await page.keyboard.press('Escape').catch(() => {});
+    // Chosen with no sound running: kept at once, also after Cancel (the desktop's controller keeps it)
+    await box.selectOption({ label: 'Fones de ouvido (USB)' });
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    expect(JSON.parse((await kept())!)).toEqual({ id: 'h1', name: 'Fones de ouvido (USB)' });
+    expect((await fake()).sinks).toEqual([]);
+
+    // The first Play: the new audio context plays to it
+    await openShort(page, 'tests/fixtures/audio-midi/real-hide-off.mscz');
+    await playAndWait(page);
+    expect((await fake()).sinks).toEqual(['h1']);
+    // Changed while it plays: at once, to the default ("") and back
+    dialog = await openPrefs();
+    box = dialog.getByRole('combobox', { name: 'Audio device' });
+    await expect(box).toHaveValue('h1');
+    await box.selectOption({ label: 'Padrão do sistema' });
+    await expect.poll(async () => (await fake()).sinks).toEqual(['h1', '']);
+    expect(await kept()).toBeNull();
+    await box.selectOption({ label: 'Fones de ouvido (USB)' });
+    await expect.poll(async () => (await fake()).sinks).toEqual(['h1', '', 'h1']);
+    // An output the browser can't open: the desktop's message, and the one before stays
+    await page.evaluate(() => (window as unknown as { fakeAudio: { refuse: string[] } }).fakeAudio.refuse.push('a1'));
+    await box.selectOption({ label: 'Alto-falantes (Realtek(R) Audio)' });
+    const error = page.getByRole('dialog', { name: 'Não foi possível abrir o driver deste dispositivo.' });
+    await error.getByRole('button', { name: 'OK' }).click();
+    await expect(box).toHaveValue('h1');
+    expect(JSON.parse((await kept())!).id).toBe('h1');
+    await dialog.getByRole('button', { name: 'OK' }).click();
+
+    // Paused, the audio engine goes; the next Play's new audio context plays to the output kept
+    await page.getByRole('button', { name: 'Pausar' }).click();
+    await expect.poll(heap, { timeout: 10_000 }).toBe(0);
+    await playAndWait(page);
+    expect((await fake()).sinks).toEqual(['h1', '', 'h1', 'h1']);
+
+    // The headphones unplugged while it plays: back to the default, which is kept (nothing written), and the open box shows it
+    dialog = await openPrefs();
+    box = dialog.getByRole('combobox', { name: 'Audio device' });
+    await page.evaluate(() => {
+      const w = window as unknown as { fakeAudio: { devices: { deviceId: string }[] }; fakeDeviceChange(): void };
+      w.fakeAudio.devices = w.fakeAudio.devices.filter((d) => d.deviceId !== 'h1');
+      w.fakeDeviceChange();
+    });
+    await expect.poll(async () => (await fake()).sinks).toEqual(['h1', '', 'h1', 'h1', '']);
+    expect(await kept()).toBeNull();
+    await expect(box).toHaveValue('default');
+    expect(await optionsOf(box)).toEqual(['Padrão do sistema', 'Alto-falantes (Realtek(R) Audio)']);
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'running');
+
+    // Kept after a reload, and Reset preferences puts the default back
+    await page.evaluate(() => ((window as unknown as { fakeAudio: { refuse: string[] } }).fakeAudio.refuse = []));
+    await box.selectOption({ label: 'Alto-falantes (Realtek(R) Audio)' });
+    await expect.poll(async () => (await fake()).sinks.at(-1)).toBe('a1');
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    dialog = await openPrefs();
+    box = dialog.getByRole('combobox', { name: 'Audio device' });
+    await expect(box).toHaveValue('a1');
+    await dialog.getByRole('button', { name: 'Redefinir preferências' }).click();
+    await page.getByRole('dialog', { name: 'Tem certeza que deseja redefinir as preferências?' }).getByRole('button', { name: 'Redefinir' }).click();
+    await expect(dialog.getByRole('combobox', { name: 'Audio device' })).toHaveValue('default');
+    expect(await kept()).toBeNull();
+    await context.close();
+  });
+
+  // A browser without setSinkId (Firefox, Safari): "System default" alone, switched off, saying so; nothing asked.
+  test('Preferences > Audio & MIDI > Audio device in a browser that cannot choose the output', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    await context.addInitScript(() => {
+      if (!navigator.mediaDevices) return;
+      delete (AudioContext.prototype as unknown as Record<string, unknown>).setSinkId;
+      navigator.mediaDevices.getUserMedia = () => {
+        throw new Error('asked');
+      };
+    });
+    const page = await context.newPage();
+    await start(page);
+    await page.getByRole('menuitem', { name: 'Editar' }).click();
+    await page.getByRole('menuitem', { name: 'Preferências…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Preferências' });
+    await dialog.getByRole('tab', { name: 'Áudio & MIDI' }).click();
+    const box = dialog.getByRole('combobox', { name: 'Audio device' });
+    await expect(box).toBeDisabled();
+    await expect(box).toHaveText('Padrão do sistema');
+    await expect(box).toHaveAccessibleDescription('Este navegador sempre toca pela saída padrão do sistema. Escolher outra saída funciona no Chrome e no Edge.');
     await context.close();
   });
 

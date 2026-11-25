@@ -336,7 +336,9 @@ const prefsSources = ['PreferencesDialog.qml', 'importpreferencesmodel.cpp', 'in
   'internal/DefaultStyleSection.qml',
   // Audio & MIDI (item L3i), with the device lists' first entries (the Windows drivers')
   'internal/AudioApiSection.qml', 'internal/CommonAudioApiConfiguration.qml', 'internal/MidiDevicesSection.qml',
-  'internal/PlaybackQualitySection.qml', 'internal/MixerSection.qml']
+  'internal/PlaybackQualitySection.qml', 'internal/MixerSection.qml',
+  // the Audio device's error (item L3k)
+  'commonaudioapiconfigurationmodel.cpp']
   .map((file) => readFileSync(join(prefsDir, file), 'utf8'))
   .join('\n')
   .concat(prefsModel, readFileSync(join(ms, 'src/framework/global/internal/interactive.cpp'), 'utf8'), readFileSync(join(ms, 'src/notation/notationtypes.h'), 'utf8'),
@@ -412,6 +414,7 @@ const PREFS_TEXTS = {
   audio: ['preferences', 'Audio'],
   audioDevice: ['preferences', 'Audio device'],
   audioSystemDefault: ['audio', 'System default'],
+  driverNotOpened: ['appshell/preferences', 'The driver for this device could not be opened.'],
   bufferSize: ['preferences', 'Buffer size'],
   midiInput: ['preferences', 'MIDI input'],
   midiOutput: ['preferences', 'MIDI output'],

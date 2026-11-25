@@ -4,6 +4,7 @@
 // used: the language and the default styles when it loads, the default zoom when a score is first shown, the mouse
 // zoom precision at each Ctrl + wheel, the pages' orientation and the low-pass filter when OK keeps them, and the
 // mute of a hidden instrument when the Layout panel hides or shows one.
+import { OUTPUT_STORE } from './audioOutputs';
 
 /** ZoomType (notationtypes.h): Percentage, PageWidth, WholePage, TwoPages. */
 export type ZoomType = 0 | 1 | 2 | 3;
@@ -48,12 +49,14 @@ export const APP_DEFAULTS: Readonly<AppPrefs> = {
 const STORE = 'leve.prefs.app';
 
 /** Everything the app keeps in the browser as the desktop keeps its settings, which "Reset preferences" removes
- *  (Settings::reset): Preferences > Import (importPrefs.ts), this file's settings, the playback settings (main.ts),
+ *  (Settings::reset): Preferences > Import (importPrefs.ts), this file's settings, the audio output (audioOutputs.ts),
+ *  the playback settings (main.ts),
  *  the Export dialog's choices (saving.ts), what the Mixer shows and its sound flags warning (mixer.ts). Not the
  *  recent scores nor the sound fonts, which the desktop keeps elsewhere. */
 export const SETTINGS_STORES = [
   'leve.prefs.import',
   STORE,
+  OUTPUT_STORE,
   'notavia-playback',
   'leve.export',
   'notavia-mixer',

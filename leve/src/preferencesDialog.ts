@@ -7,6 +7,7 @@
 // for everything the app keeps as the desktop keeps its settings (SETTINGS_STORES). Downloaded the first time the
 // dialog opens.
 import { APP_DEFAULTS, SETTINGS_STORES, loadAppPrefs, saveAppPrefs, startLanguage, startPartStyle, startScoreStyle, type AppPrefs, type ZoomType } from './appPrefs';
+import { DEFAULT_OUTPUT, canChooseOutput, type AudioOutputs, type OutputDevice } from './audioOutputs';
 import { ask, button, makeDialog } from './dialog';
 import { lang, locale, pick, t } from './i18n';
 import { IMPORT_DEFAULTS, OVERTURE_CHARSETS, loadImportPrefs, saveImportPrefs, type ImportPrefs } from './importPrefs';
@@ -34,7 +35,10 @@ const NOTES = {
     prefsStyleReload: 'Load the page again to use the new style. MuseScore Studio also reads the default styles only when it starts.',
     prefsClear: 'Clear',
     prefsAudioLead: '“%1” works at once, also while a score plays, and in the audio you export.',
-    prefsAudioOutput: 'Here the sound goes to the system’s default output, with the buffer size the browser chooses. Choosing another output is not available yet.',
+    prefsOutputAsk: 'The browser names its outputs only to a site allowed to use the microphone, so it asks when you open the list. Nothing is recorded.',
+    prefsOutputDenied: 'The browser names its outputs only to a site allowed to use the microphone, and this site is not. You can allow it in the site’s settings, from the address bar; nothing is recorded.',
+    prefsOutputNone: 'This browser always plays through the system’s default output. Choosing another output works in Chrome and Edge.',
+    prefsBufferNote: 'The browser chooses the buffer size.',
     prefsBufferBrowser: 'Chosen by the browser',
     prefsMidiNotYet: 'MIDI devices are not available yet.',
     prefsMuteHidden: 'It acts when you hide or show an instrument in the Layout panel; a score opens with its mixer as it was saved.',
@@ -56,7 +60,10 @@ const NOTES = {
     prefsStyleReload: 'Recarregue a página para usar o novo estilo. O MuseScore Studio também só lê os estilos padrão ao iniciar.',
     prefsClear: 'Limpar',
     prefsAudioLead: '“%1” vale na hora, também com uma partitura tocando, e no áudio que você exporta.',
-    prefsAudioOutput: 'Aqui o som sai pela saída padrão do sistema, com o tamanho de buffer que o navegador escolhe. Escolher outra saída ainda não está disponível.',
+    prefsOutputAsk: 'O navegador só mostra os nomes das saídas a um site com permissão para usar o microfone, por isso ele pede quando você abre a lista. Nada é gravado.',
+    prefsOutputDenied: 'O navegador só mostra os nomes das saídas a um site com permissão para usar o microfone, e este site não tem. Você pode dar a permissão nas configurações do site, pela barra de endereço; nada é gravado.',
+    prefsOutputNone: 'Este navegador sempre toca pela saída padrão do sistema. Escolher outra saída funciona no Chrome e no Edge.',
+    prefsBufferNote: 'O tamanho do buffer é escolhido pelo navegador.',
     prefsBufferBrowser: 'Escolhido pelo navegador',
     prefsMidiNotYet: 'Os dispositivos MIDI ainda não estão disponíveis.',
     prefsMuteHidden: 'Vale quando você oculta ou exibe um instrumento no painel Layout; uma partitura abre com o mixer como foi salvo.',
@@ -79,6 +86,11 @@ interface Draft {
 export interface PreferencesHost {
   /** The audio's block once the sound has started (Audio & MIDI's buffer size), null before. */
   bufferSize(): number | null;
+  /** The browser's audio outputs (Audio & MIDI's Audio device), and the one the sound goes to, null for the default. */
+  outputs: AudioOutputs;
+  outputDevice(): OutputDevice | null;
+  /** Plays to that output at once and keeps it; false when it could not be opened (the one before stays). */
+  selectOutputDevice(device: OutputDevice | null): Promise<boolean>;
   applied(app: AppPrefs): void;
   reset(): void;
 }
@@ -456,24 +468,117 @@ const scorePage: Page = {
   },
 };
 
+/**
+ * Audio & MIDI > "Audio device" (CommonAudioApiConfiguration.qml, item L3k): "System default" and the browser's
+ * outputs by their names (audioOutputs.ts). A choice plays at once and is kept, with or without OK, as on the desktop
+ * (CommonAudioApiConfigurationModel::deviceSelected); one that can't be opened says so, with the desktop's message, and
+ * the one before stays. The browser names the outputs only to a site allowed to use the microphone: opening the box
+ * asks for it first, as the prototype does (its item 7g), and opens the box again with the outputs once the browser
+ * lets it (showPicker). Where the sound can't go to a chosen output (Firefox, Safari), the box is "System default"
+ * alone, switched off, saying so.
+ */
+function audioDevice(host: PreferencesHost): HTMLElement {
+  const outputs = host.outputs;
+  const choose = canChooseOutput();
+  const wrap = document.createElement('div');
+  const row = combo(tr('audioDevice'), [], DEFAULT_OUTPUT, choose ? () => void chosen() : undefined);
+  row.classList.add('prefs-wide');
+  const select = row.querySelector('select')!;
+  const hint = document.createElement('p');
+  hint.className = 'dlg-text prefs-off prefs-hint';
+  hint.id = id('hint');
+  select.setAttribute('aria-describedby', hint.id);
+  wrap.append(row, hint);
+  if (!choose) wrap.className = 'prefs-disabled';
+  let asking = false;
+
+  const fill = () => {
+    const current = host.outputDevice();
+    const list = outputs.list();
+    // The output kept, by its kept name, while the browser does not name the outputs
+    if (current && !list.some((d) => d.id === current.id)) list.push(current);
+    select.replaceChildren(new Option(tr('audioSystemDefault'), DEFAULT_OUTPUT), ...list.map((d) => new Option(d.name, d.id)));
+    select.value = current?.id ?? DEFAULT_OUTPUT;
+    hint.textContent = !choose
+      ? n('prefsOutputNone')
+      : outputs.list().length
+        ? ''
+        : outputs.permission === 'denied'
+          ? n('prefsOutputDenied')
+          : outputs.willAsk()
+            ? n('prefsOutputAsk')
+            : '';
+  };
+
+  async function chosen(): Promise<void> {
+    const value = select.value;
+    const device = value === DEFAULT_OUTPUT ? null : (outputs.list().find((d) => d.id === value) ?? host.outputDevice());
+    if (!(await host.selectOutputDevice(device))) {
+      await ask(tr('driverNotOpened'), '', [{ label: tr('ok'), value: 'ok', primary: true }]);
+      select.focus();
+    }
+    fill();
+  }
+
+  if (choose) {
+    // Opening the box while the outputs have no names: the browser's question first, and the box after it
+    const opening = (event: Event) => {
+      if (asking) {
+        event.preventDefault();
+        return;
+      }
+      if (!outputs.willAsk()) return;
+      event.preventDefault();
+      asking = true;
+      select.setAttribute('aria-busy', 'true');
+      void outputs.request().then(() => {
+        asking = false;
+        select.removeAttribute('aria-busy');
+        fill();
+        if (!select.isConnected) return;
+        select.focus();
+        // The browser opens it only within a few seconds of the click (its user activation)
+        if (outputs.list().length) {
+          try {
+            select.showPicker();
+          } catch {
+            // opened by the next click
+          }
+        }
+      });
+    };
+    select.addEventListener('pointerdown', (event) => event.button === 0 && opening(event));
+    select.addEventListener('mousedown', (event) => event.button === 0 && opening(event));
+    select.addEventListener('keydown', (event) => {
+      if (event.key === ' ' || event.key === 'Enter' || event.key === 'F4' || (event.altKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp'))) {
+        opening(event);
+      }
+    });
+    // A device plugged in or out, or the permission given, while the page is open
+    const stop = outputs.onChange(() => (select.isConnected ? fill() : stop()));
+    void outputs.watch().then(() => select.isConnected && fill());
+  }
+  fill();
+  return wrap;
+}
+
 /** Preferences > Audio & MIDI (AudioMidiPreferencesPage.qml), its sections in MuseScore's order. "Audio driver" is not
  *  drawn, as the desktop hides it when there is one driver (AudioApiSection.qml); "Sample rate" only shows on Linux,
  *  "Produce MIDI 2.0 output" only for a port that has it, and "Online sounds" only on Windows and macOS, for the Muse
- *  Sounds the web does not have. The low-pass filter works; the rest waits for its function, drawn switched off. */
+ *  Sounds the web does not have. The output, the low-pass filter and the mixer's option work; the rest waits for its
+ *  function, drawn switched off. */
 const audioMidiPage: Page = {
   build(panel, draft, host) {
     lead(panel, n('prefsAudioLead', tr('playbackQuality')));
 
-    // AudioApiSection, CommonAudioApiConfiguration: the output device's list starts with "System default", the one
-    // output here; the buffer size is the browser's (the prototype's driver shows it the same way)
+    // AudioApiSection, CommonAudioApiConfiguration: the output device (item L3k), and the buffer size, the browser's
+    // (the prototype's driver shows it the same way)
     const audio = section(tr('audio'));
-    audio.classList.add('prefs-disabled');
     const block = host.bufferSize();
-    audio.append(
-      combo(tr('audioDevice'), [{ value: 'default', text: tr('audioSystemDefault') }], 'default'),
-      combo(tr('bufferSize'), [{ value: '', text: block ? String(block) : n('prefsBufferBrowser') }], ''),
-      offNote(n('prefsAudioOutput')),
-    );
+    const buffer = document.createElement('div');
+    buffer.className = 'prefs-disabled';
+    buffer.append(combo(tr('bufferSize'), [{ value: '', text: block ? String(block) : n('prefsBufferBrowser') }], ''), offNote(n('prefsBufferNote')));
+    audio.append(audioDevice(host), buffer);
 
     // MidiDevicesSection: each list starts with "No device", the desktop's choice when there is none
     const midi = section(tr('midi'));

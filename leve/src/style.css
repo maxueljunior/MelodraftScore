@@ -1587,6 +1587,15 @@ body.mnemonics .menubar u {
 .prefs-off {
   margin-top: 4px;
 }
+/* Item L3k: the Audio device box takes more room for an output's long name; why it has no outputs yet, gone once it
+   has them */
+.dlg .prefs-combo.prefs-wide select {
+  flex: 1 1 15em;
+  max-width: 24em;
+}
+.prefs-hint:empty {
+  display: none;
+}
 /* Item L3g: the language's choice, its "Restart required", a number beside a choice (the default zoom's
    percentage), a number with its title (ComboBoxWithTitle's layout), and the parts drawn switched off */
 .dlg .prefs-select {

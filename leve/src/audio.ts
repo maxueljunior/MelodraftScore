@@ -10,6 +10,7 @@
 // pieces another score adds.
 import type { EngineClient } from './engineClient';
 import type { AudioFiles } from './protocol';
+import { setContextSink } from './audioOutputs';
 import { groupsFor, loadIndex, place, type SoundFontIndex, type TrackSounds } from './soundParts';
 
 /** What the page is told while the sound gets ready: the step, and for the sound font how much has come. */
@@ -363,6 +364,11 @@ export class AudioOutput {
     for (const done of this.partsAdded.values()) done(false);
     this.partsAdded.clear();
     void this.context.close().catch(() => {});
+  }
+
+  /** Plays to an output, "" for the system's default (Preferences > Audio & MIDI > Audio device, item L3k). */
+  setSink(sink: string): Promise<void> {
+    return setContextSink(this.context, sink);
   }
 
   /** Before each "play": a context the browser suspended (a tab left in the background) plays again. */
