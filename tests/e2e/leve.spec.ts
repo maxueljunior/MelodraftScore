@@ -3462,6 +3462,37 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L5l14: a file of MuseScore 1 looks its instruments up by their names, in the app's language, as the desktop
+  // does (recognizeMusicXmlId): the names' file is downloaded before it (not before a file of MuseScore 3), and the
+  // Flute, not found among the Portuguese names, is saved as the desktop saved it in Portuguese ("winds").
+  test('a file of MuseScore 1 looks its instruments up in the app’s language, as the desktop saves it', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+    });
+    const namesFiles: string[] = [];
+    context.on('request', (request) => {
+      const code = /\/assets\/instruments\.(\w+)\.data-[\w-]+\.js$/.exec(request.url())?.[1];
+      if (code) namesFiles.push(code);
+    });
+    const page = await context.newPage();
+    await start(page);
+    await openShort(page, 'tests/fixtures/canvas/reunion.mscz');
+    expect(namesFiles).toEqual([]);
+    await openShort(page, 'tests/fixtures/import-names/ms1-flute.mscz');
+    expect(namesFiles).toEqual(['pt']);
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const main = (files: Record<string, Uint8Array>) =>
+      strFromU8(files[Object.keys(files).find((f) => f.endsWith('.mscx') && !f.includes('/'))!])
+        .replace(/<eid>[^<]*<\/eid>/g, '')
+        .replace(/<metaTag name="(platform|creationDate)">[^<]*<\/metaTag>/g, '');
+    const saved = main(unzipSync(readFileSync(await download.path())));
+    expect(saved).toContain('<instrumentId>wind.group</instrumentId>');
+    expect(saved).toBe(main(unzipSync(readFileSync('tests/fixtures/import-names/real-pt-ms1-flute.mscz.mscz'))));
+    await context.close();
+  });
+
   // In a part: the instrument's name on the part, its staves hiding together or not, "Never hide" and a voice hidden
   // (the score saved is real-part-settings.mscz's); then "Reset all formatting", Yes, gives the score's instrument back.
   test('the Layout panel: in a part, the settings and Reset all formatting, saved as the desktop saves them', async ({ browser }) => {

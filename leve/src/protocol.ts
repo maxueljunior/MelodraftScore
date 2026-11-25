@@ -36,6 +36,12 @@ export interface OpenedScore extends ShownNotation {
   markedOpen?: boolean;
 }
 
+/** The answer to an 'open' with `askNames` for a file of MuseScore 1 (item L5l14): its instruments are looked up by
+ *  their names, in the app's language, so the page gives the names (instrumentTexts) and sends the file again. */
+export interface NeedsNames {
+  needsNames: true;
+}
+
 /** A warning window of the desktop app (MessageBox::warning): its title and its text, with an OK button. */
 export interface OpenWarning {
   title: string;
@@ -423,7 +429,9 @@ export type EngineRequest =
    *  which the engine reads next to it, as MuseScore's DirReader does (item L6e). */
   /** `parts`: the parts as the page kept them, put back once the score is open (item L7). `import`: Preferences >
    *  Import as they were when the file was first opened (item L4e), so a tab that comes back imports it the same. */
-  | { id: number; type: 'open'; name: string; bytes: ArrayBuffer; mixer?: string; folder?: WrittenFile[]; parts?: PartsKept; import?: ImportOptions }
+  /** `askNames`: answer NeedsNames, without opening, when reading the file would look its instruments up by their
+   *  names and the page has not given them yet (item L5l14). */
+  | { id: number; type: 'open'; name: string; bytes: ArrayBuffer; mixer?: string; folder?: WrittenFile[]; parts?: PartsKept; import?: ImportOptions; askNames?: boolean }
   /** A page of the notation shown, or of the notation File > Export writes (`notation`: -1 the score itself, or an
    *  ExportRow's; item L7b). */
   | { id: number; type: 'page'; index: number; notation?: number }
@@ -520,7 +528,7 @@ export type EngineRequest =
 
 export type EngineResult = {
   init: { ready: true; audio: AudioFiles | null; video: string | null };
-  open: OpenedScore;
+  open: OpenedScore | NeedsNames;
   page: DrawnPage;
   exportRows: { rows: ExportRow[] };
   exportBegin: { pageCounts: number[] };

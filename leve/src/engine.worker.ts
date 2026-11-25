@@ -12,7 +12,7 @@ import { fontStylesOf, imageBytes, isSvg, type DrawItem, type DrawPage, type Dra
 import type { PatternTileAt } from './svgLayer';
 import type { FilterAt } from './svgFilter';
 import { fontForBrowser } from './fonts';
-import { zipEntries } from './scoreVersion';
+import { looksUpInstrumentsByName, zipEntries } from './scoreVersion';
 import {
   OPEN_SUFFIXES,
   suffixOf,
@@ -1400,6 +1400,12 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: await init(data.base, data.log, data.scoreStyle, data.partStyle) });
         break;
       case 'open':
+        // A file of MuseScore 1 looks its instruments up by their names, in the app's language (item L5l14): the page
+        // gives them first, and sends the file again
+        if (data.askNames && instrumentTexts === null && (await looksUpInstrumentsByName(new Uint8Array(data.bytes), data.name.replace(/~$/, '')))) {
+          reply({ id: data.id, ok: true, result: { needsNames: true } });
+          break;
+        }
         reply({ id: data.id, ok: true, result: await openScore(data.name, data.bytes, data.mixer, data.folder, data.parts, data.import) });
         break;
       case 'page': {

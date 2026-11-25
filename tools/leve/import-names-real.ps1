@@ -4,13 +4,17 @@
 # converter (MuseScore4.exe -o) does not do: it saves the names in English with any language (it loads no
 # translation). One fresh run of the app per file (tools/engine-probe/keys/play-real.ps1, which backs up the settings
 # and the recent files and puts them back), keys only, with a screenshot after opening and after saving. The welcome
-# screen is off, and a first save goes straight to the system's file dialog. For tools/leve/check-playback.mjs (part 16).
+# screen is off, and a first save goes straight to the system's file dialog. For tools/leve/check-playback.mjs (part 16;
+# part 18: Guitar Pro files and files of MuseScore 1, item L5l14).
 # Usage: powershell -File tools/leve/import-names-real.ps1 <outDir> <file>,<file>,... [pt_BR]
 param([string]$Out, [string]$List, [string]$lang = 'pt_BR')
 $ErrorActionPreference = 'Stop'
 $ini = @('[General]', "language=$lang",
          '[application]', 'welcomeDialogShowOnStartup=false', 'welcomeDialogLastShownVersion=99.0.0', 'checkForUpdate=false',
-         '[project]', 'shouldAskSaveLocationType=false', 'lastUsedSaveLocationType=1')
+         '[project]', 'shouldAskSaveLocationType=false', 'lastUsedSaveLocationType=1',
+         # A file of MuseScore 1 (item L5l14) opens without the migration window and without migrating, as the light
+         # version opens it (ProjectMigrator: the answer "do not apply" kept, ProjectConfiguration::migrationOptions)
+         'migration="[{\"migrationType\":\"Pre_3_6\",\"options\":{\"appVersion\":470,\"isApplyMigration\":false,\"isAskAgain\":false,\"isApplyLeland\":false,\"isApplyEdwin\":false,\"isRemapPercussion\":false}}]"')
 $dir = Join-Path $Out $lang
 New-Item -ItemType Directory -Force $dir | Out-Null
 foreach ($file in ($List -split ',')) {

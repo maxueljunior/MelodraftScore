@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { displayNameOf, mscVersionOf } from '../../leve/src/scoreVersion';
+import { displayNameOf, looksUpInstrumentsByName, mscVersionOf } from '../../leve/src/scoreVersion';
 
 const withVersion = (file: string, version: string, level: 0 | 6 = 6) => {
   const entries = unzipSync(readFileSync(file));
@@ -26,6 +26,21 @@ describe('mscVersionOf', () => {
     expect(await mscVersionOf(readFileSync('tests/fixtures/folders/parts/parts.mscx'), 'parts.mscx')).toBe(470);
     expect(await mscVersionOf(new TextEncoder().encode('not a score'), 'x.mscz')).toBe(0);
     expect(await mscVersionOf(zipSync({ 'Excerpts/a/a.mscx': strToU8('<museScore version="4.70">') }), 'x.mscz')).toBe(0);
+  });
+});
+
+describe('looksUpInstrumentsByName', () => {
+  // Item L5l14: an instrument without a MusicXML id gets the one of the template with its names, in the app's language
+  it('says yes for a file of MuseScore 1, zipped or not', async () => {
+    expect(await looksUpInstrumentsByName(readFileSync('tests/fixtures/import-names/ms1-flute.mscz'), 'ms1-flute.mscz')).toBe(true);
+    expect(await looksUpInstrumentsByName(readFileSync('tests/fixtures/import-names/ms1-guitar.mscx'), 'ms1-guitar.mscx')).toBe(true);
+  });
+
+  it('says no for files of MuseScore 3 and 4, whose instruments have their ids, and for what is not a score', async () => {
+    expect(await looksUpInstrumentsByName(readFileSync('tests/fixtures/canvas/reunion.mscz'), 'reunion.mscz')).toBe(false);
+    expect(await looksUpInstrumentsByName(readFileSync('tests/fixtures/canvas/triumph.mscz'), 'triumph.mscz')).toBe(false);
+    expect(await looksUpInstrumentsByName(withVersion('tests/fixtures/playback/repeats.mscz', '3.02'), 'old.mscz')).toBe(false);
+    expect(await looksUpInstrumentsByName(new TextEncoder().encode('not a score'), 'x.mscz')).toBe(false);
   });
 });
 

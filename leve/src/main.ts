@@ -343,7 +343,17 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     if (inEngine && scores.includes(inEngine)) await keepMixer(inEngine);
     // Preferences > Import as they are now (item L4e); the tab keeps them, to open the file the same way again
     const prefs = importOptions();
-    const opened = await watchOpening(engine.request('open', { name, bytes, folder: from?.files, import: prefs }, [bytes]), name);
+    const send = (data: ArrayBuffer, askNames: boolean) =>
+      watchOpening(engine.request('open', { name, bytes: data, folder: from?.files, import: prefs, askNames }, [data]), name);
+    // A file of MuseScore 1 looks its instruments up by their names too (item L5l14): the worker says so, and the file
+    // goes again after them (without them, if they did not come)
+    let got = await send(bytes, names === null);
+    if ('needsNames' in got) {
+      await giveInstrumentTexts(engine).catch(() => {});
+      got = await send(kept.slice(0), false);
+    }
+    if ('needsNames' in got) throw new Error(`could not open ${name}`);
+    const opened = got;
     // The windows the desktop app shows while it reads the file (a Capella file with an error says "Import failed",
     // item L4l): the score opens once each one is answered, with what was read.
     if (opened.warnings.length) {

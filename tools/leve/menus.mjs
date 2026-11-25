@@ -902,9 +902,12 @@ const outLayout = 'leve/src/layoutData.ts';
 // translation" under its "\x01context" line, only where it changes the text: the one without a disambiguation where it
 // is not the source, and one with it where it differs from that (a line end in a text is \x02, as \x03 is a carriage
 // return and \x04 a tab: descriptions end with some in Spanish). One file for each language, downloaded with the
-// Instruments dialog (leve/src/locales/instruments.<code>.data.ts).
+// Instruments dialog (leve/src/locales/instruments.<code>.data.ts). With them, the texts an import writes in the score
+// (item L5l14): Guitar Pro's "Music by %1", "Words by %1" and "Free time" (gpconverter.cpp and importgtp.cpp, context
+// "iex_guitarpro" of musescore_<code>.ts).
 const INSTRUMENT_CONTEXTS = ['engraving/instruments', 'engraving/instruments/group', 'engraving/instruments/genre', 'engraving/instruments/family', 'engraving/scoreorder'];
 const TITLE_FORMATS = ['%1 in %2', '%1 in %2 %3', '%1 %2', '%1 (%2)'];
+const GUITAR_PRO_TEXTS = ['Music by %1', 'Words by %1', 'Free time'];
 function translationLines(file, contexts, sources) {
   const text = readFileSync(join(ms, `share/locale/${file}`), 'utf8');
   const lines = [];
@@ -943,9 +946,9 @@ const instrumentTexts = Object.fromEntries(
     `leve/src/locales/instruments.${l}.data.ts`,
     `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // The instruments' names in ${l === 'en' ? 'English' : l === 'pt' ? 'Brazilian Portuguese' : LANGUAGE_NAMES[l]} for the engine (item L5l11): MuseScore's translation (share/locale/instruments_${code}.ts,
-// and the formats of a new instrument's name from musescore_${code}.ts), each line "disambiguation\\tsource\\ttranslation" under its
-// "\\x01context" line, only where it changes the text.
-export default ${JSON.stringify([...translationLines(`instruments_${code}.ts`, INSTRUMENT_CONTEXTS), ...translationLines(`musescore_${code}.ts`, ['notation'], TITLE_FORMATS)].join('\n'))};
+// and the formats of a new instrument's name and Guitar Pro's texts from musescore_${code}.ts, item L5l14), each line
+// "disambiguation\\tsource\\ttranslation" under its "\\x01context" line, only where it changes the text.
+export default ${JSON.stringify([...translationLines(`instruments_${code}.ts`, INSTRUMENT_CONTEXTS), ...translationLines(`musescore_${code}.ts`, ['notation'], TITLE_FORMATS), ...translationLines(`musescore_${code}.ts`, ['iex_guitarpro'], GUITAR_PRO_TEXTS)].join('\n'))};
 `,
   ]),
 );
