@@ -73,9 +73,15 @@ export interface PartsState {
  *  And Edit > Undo and Redo (item L7c). And the Layout panel's eye (item L5l): an instrument (its index in the score)
  *  shown or hidden in the notation shown; the mute that may follow is the mixer's, kept with it, not done again. And
  *  its staves (item L5l2): a staff (its index in the score) shown or hidden, with its instrument's index for the mute
- *  that may follow; and "Add staff" under an instrument (its index). */
+ *  that may follow; and "Add staff" under an instrument (its index). And its control bar (item L5l3): Move up and
+ *  Move down (`layoutMove`: staves or instruments, their indices in the score, the instrument or staff they go before,
+ *  or after it), Remove (`layoutRemove`: staves or instruments, their indices in the score); and in a part, the eye of
+ *  an instrument the part has not (`partAdd`: its index in the score, and where it goes among the part's). */
 export type PartOp =
   | ['undo']
+  | ['layoutMove', boolean, number[], number, boolean]
+  | ['layoutRemove', boolean, number[]]
+  | ['partAdd', number, number]
   | ['visible', number, boolean]
   | ['staffVisible', number, boolean, number]
   | ['staffAdd', number]
@@ -193,13 +199,24 @@ export interface PlayState {
 /** The Layout panel of the notation shown (leve_layout, item L5l): each instrument of the score (`part`: its index
  *  there), in the score's order (in a part, the part's), with its name, whether it is shown, and whether the notation
  *  has it (a part shows the score's other instruments hidden). And its staves (item L5l2): each staff's index in the
- *  score, the English of its name (its clef's), whether it is linked to another staff and whether it is shown. */
+ *  score, the English of its name (its clef's), whether it is linked to another staff and whether it is shown. `id`
+ *  (item L5l3): the instrument's or the staff's id in the score, which stays when they move. */
 export interface LayoutState {
-  parts: { part: number; name: string; visible: boolean; exists: boolean; staves: LayoutStaff[] }[];
+  parts: LayoutPart[];
+}
+
+export interface LayoutPart {
+  part: number;
+  id: string;
+  name: string;
+  visible: boolean;
+  exists: boolean;
+  staves: LayoutStaff[];
 }
 
 export interface LayoutStaff {
   staff: number;
+  id: string;
   name: string;
   linked: boolean;
   visible: boolean;
@@ -307,8 +324,8 @@ export type EngineRequest =
   | { id: number; type: 'view'; excerpt: number }
   /** Each part's own mute and solo, to keep with the score's mixer (leve_part_mixer). */
   | { id: number; type: 'partsMixer' }
-  /** File > Parts (item L7a): one of its actions on the score's parts. For 'visible' (item L5l) and 'staffVisible'
-   *  (item L5l2: when it shows the instrument too), `mute`: Preferences >
+  /** File > Parts (item L7a): one of its actions on the score's parts. For 'visible' (item L5l), 'staffVisible'
+   *  (item L5l2: when it shows the instrument too) and 'partAdd' (item L5l3), `mute`: Preferences >
    *  Audio & MIDI's "Toggle track mute by showing/hiding instruments" (PlaybackController::onPartChanged). */
   | { id: number; type: 'parts'; op: PartOp; mute?: boolean }
   /** The Layout panel's instruments (leve_layout, item L5l). */

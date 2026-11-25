@@ -2566,6 +2566,7 @@ int leve_undo(int undo)
 //! the score, each {"staff": its index in the score, "name": the English of Staff::staffName (the user name of its
 //! clef's transposing clef, translated by the page), "linked": whether it is linked to another staff of the score (the
 //! panel says "[LINK] <name>"), "visible": whether the notation shown has it shown (Staff::show)}.
+//! "id" (item L5l3): the instrument's or the staff's id, which stays when they move (the panel keeps its selection).
 //! The caller frees the result with leve_free.
 char* leve_layout()
 {
@@ -2590,11 +2591,13 @@ char* leve_layout()
                 const Staff* staff = shown->staffById(masterStaff->id());
                 const Staff* nameFrom = staff ? staff : masterStaff;
                 staves += std::string(staves.empty() ? "" : ", ") + "{\"staff\": " + std::to_string(masterStaff->idx())
+                      + ", \"id\": \"" + std::to_string(masterStaff->id().toUint64()) + "\""
                           + ", \"name\": " + jsonText(TConv::userName(nameFrom->clefType(Fraction(0, 1)).transposingClef).str)
                           + ", \"linked\": " + (masterStaff->isLinked() ? "true" : "false")
                           + ", \"visible\": " + (staff && staff->show() ? "true" : "false") + "}";
             }
             json += std::string(first ? "" : ", ") + "{\"part\": " + std::to_string(muse::indexOf(s_score->parts(), masterPart))
+                    + ", \"id\": \"" + std::to_string(masterPart->id().toUint64()) + "\""
                     + ", \"name\": " + jsonText(named->instrument()->nameAsPlainText().simplified())
                     + ", \"visible\": " + (part && part->show() ? "true" : "false")
                     + ", \"exists\": " + (part ? "true" : "false")
@@ -2739,6 +2742,250 @@ int leve_staff_add(int part)
         Excerpt::cloneStaff2(staff, excerptStaff, Fraction(0, 1), score->endTick());
     }
     s_score->endCmd();
+    return 1;
+}
+
+//! The notation shown: a part's score, or the score itself.
+static Score* shownScore()
+{
+    return s_viewPart && s_viewPart->excerptScore() ? s_viewPart->excerptScore() : s_score;
+}
+
+//! The parts of `score` that are the score's instruments at the indices of `list` (as "0,2"), in `score`'s order
+//! (NotationParts::parts). Each part of a part score has the id of the score's instrument it was made from.
+static std::vector<Part*> partsByIndex(const Score* score, const char* list)
+{
+    std::vector<ID> ids;
+    for (const int index : numbers(list)) {
+        if (index >= 0 && index < static_cast<int>(s_score->parts().size())) {
+            ids.push_back(s_score->parts()[static_cast<size_t>(index)]->id());
+        }
+    }
+    std::vector<Part*> parts;
+    for (Part* part : score->parts()) {
+        if (muse::contains(ids, part->id())) {
+            parts.push_back(part);
+        }
+    }
+    return parts;
+}
+
+//! The staves of `score` that are the score's staves at the indices of `list`, in `score`'s order
+//! (NotationParts::staves).
+static std::vector<Staff*> stavesByIndex(const Score* score, const char* list)
+{
+    std::vector<ID> ids;
+    for (const int index : numbers(list)) {
+        if (index >= 0 && index < static_cast<int>(s_score->nstaves())) {
+            ids.push_back(s_score->staff(static_cast<size_t>(index))->id());
+        }
+    }
+    std::vector<Staff*> staves;
+    for (Staff* staff : score->staves()) {
+        if (muse::contains(ids, staff->id())) {
+            staves.push_back(staff);
+        }
+    }
+    return staves;
+}
+
+//! NotationParts::sortParts with the score's own parts, each an existing one: the staves sorted by the parts' order,
+//! one SortStaves (NotationParts::removeParts does it after the parts are gone).
+static void sortPartsAsTheyAre(Score* score)
+{
+    std::vector<staff_idx_t> staffMapping;
+    for (const Part* part : score->parts()) {
+        for (Staff* staff : part->staves()) {
+            staffMapping.push_back(muse::indexOf(score->staves(), staff));
+        }
+    }
+    score->undo(new SortStaves(score, staffMapping));
+}
+
+//! The Layout panel's Move up and Move down (item L5l3), as the panel's rows give them (RootTreeItem::
+//! buildPartsMoveParams, PartTreeItem::buildMoveParams): in the notation shown, the instruments at `list` (indices in
+//! the score) go before the instrument `destination`, or after it with `after` (NotationParts::moveParts: "Move
+//! instruments", EditPart::moveParts); with `staves`, the staves at `list` (indices in the score) before or after the
+//! staff `destination`, all of one instrument (NotationParts::moveStaves: "Move staves", EditPart::moveStaves). One
+//! undoable change of that notation. Returns 1, or 0 when nothing moved.
+int leve_layout_move(int staves, const char* list, int destination, int after)
+{
+    Score* score = shownScore();
+    if (!s_score || !score || destination < 0) {
+        return 0;
+    }
+    if (staves) {
+        if (destination >= static_cast<int>(s_score->nstaves())) {
+            return 0;
+        }
+        Staff* destinationStaff = score->staffById(s_score->staff(static_cast<size_t>(destination))->id());
+        const std::vector<Staff*> sources = stavesByIndex(score, list);
+        if (!destinationStaff || sources.empty()) {
+            return 0;
+        }
+        for (const Staff* staff : sources) {
+            //! "All staves must have the same part!"
+            if (staff->part() != destinationStaff->part()) {
+                return 0;
+            }
+        }
+        score->startCmd(TranslatableString("undoableAction", "Move staves"));
+        EditPart::moveStaves(score, sources, destinationStaff, after != 0);
+        score->endCmd();
+        return 1;
+    }
+    if (destination >= static_cast<int>(s_score->parts().size())) {
+        return 0;
+    }
+    Part* destinationPart = score->partById(s_score->parts()[static_cast<size_t>(destination)]->id());
+    const std::vector<Part*> sources = partsByIndex(score, list);
+    if (!destinationPart || sources.empty()) {
+        return 0;
+    }
+    score->startCmd(TranslatableString("undoableAction", "Move instruments"));
+    EditPart::moveParts(score, sources, destinationPart, after != 0);
+    score->endCmd();
+    return 1;
+}
+
+//! The Layout panel's Remove (item L5l3), always on the score, whichever notation is shown (RootTreeItem::
+//! removeChildren and PartTreeItem::removeChildren use the master notation): the instruments at `list` (indices in
+//! the score) by MasterNotationParts::removeParts, one undoable change "Remove instruments": from the score
+//! (EditPart::removeParts; each part made from one of them is deleted, onPartsRemoved; the staves sorted, sortParts),
+//! then from each part that has them; or with `staves` the staves at `list` by MasterNotationParts::removeStaves,
+//! "Remove staves", from the score and from each part. Then, as the desktop's listeners: the parts left
+//! (MasterNotation::updateExcerpts; the score shown when the part shown was deleted), and each track of a removed
+//! instrument leaves the mixer (PlaybackController::removeTrack, from the playback model's trackRemoved; here also
+//! when the score has not played). Returns 1, or 0 when nothing was removed.
+int leve_layout_remove(int staves, const char* list)
+{
+    if (!s_score) {
+        return 0;
+    }
+    if (staves) {
+        const std::vector<Staff*> masterStaves = stavesByIndex(s_score, list);
+        if (masterStaves.empty()) {
+            return 0;
+        }
+        std::vector<ID> ids;
+        for (const Staff* staff : masterStaves) {
+            ids.push_back(staff->id());
+        }
+        s_score->startCmd(TranslatableString("undoableAction", "Remove staves"));
+        EditPart::removeStaves(s_score, masterStaves);
+        for (Excerpt* excerpt : s_notation) {
+            Score* score = excerpt->excerptScore();
+            if (!score) {
+                continue;
+            }
+            std::vector<Staff*> excerptStaves;
+            for (Staff* staff : score->staves()) {
+                if (muse::contains(ids, staff->id())) {
+                    excerptStaves.push_back(staff);
+                }
+            }
+            EditPart::removeStaves(score, excerptStaves);
+        }
+        s_score->endCmd();
+    } else {
+        const std::vector<Part*> masterParts = partsByIndex(s_score, list);
+        if (masterParts.empty()) {
+            return 0;
+        }
+        std::vector<ID> ids;
+        for (const Part* part : masterParts) {
+            ids.push_back(part->id());
+        }
+        s_score->startCmd(TranslatableString("undoableAction", "Remove instruments"));
+        EditPart::removeParts(s_score, masterParts);
+        //! MasterNotationParts::onPartsRemoved: a part made from a removed instrument is deleted
+        const std::vector<Excerpt*> excerpts = s_score->excerpts();
+        for (Excerpt* excerpt : excerpts) {
+            if (excerpt->initialPartId().isValid() && muse::contains(ids, excerpt->initialPartId())) {
+                s_score->deleteExcerpt(excerpt);
+            }
+        }
+        sortPartsAsTheyAre(s_score);
+        s_score->setBracketsAndBarlines();
+        //! Each part notation the master notation had (its m_excerpts), the deleted ones too
+        for (Excerpt* excerpt : s_notation) {
+            Score* score = excerpt->excerptScore();
+            if (!score) {
+                continue;
+            }
+            std::vector<Part*> excerptParts;
+            for (Part* part : score->parts()) {
+                if (muse::contains(ids, part->id())) {
+                    excerptParts.push_back(part);
+                }
+            }
+            if (excerptParts.empty()) {
+                continue;
+            }
+            EditPart::removeParts(score, excerptParts);
+            sortPartsAsTheyAre(score);
+            score->setBracketsAndBarlines();
+        }
+        s_score->endCmd();
+        for (const ID& id : ids) {
+            leve::playbackAudioSettings().removePartTracks(id);
+        }
+    }
+    updateExcerpts();
+    loadRows();
+    if (s_viewPart && !muse::contains(s_notation, s_viewPart)) {
+        showPart(nullptr);
+    }
+    return 1;
+}
+
+//! In a part, the Layout panel's eye of an instrument the part has not (item L5l3, PartTreeItem::createAndAddPart):
+//! the score's instrument `part` (its index in the score) is copied into the part shown at `index` (the panel gives
+//! it: before the first instrument shown below it in the panel, resolveNewPartIndex), by NotationParts::insertPart,
+//! one undoable change of the part, "Add instrument" (doInsertPart: AddPartToExcerpt, and each staff linked to the
+//! score's, its contents cloned). The page then calls leve_play_part_changed, as for a part added to the notation
+//! (PlaybackController's partList onItemAdded). Returns 1, or 0 when the score is shown or the part has it already.
+int leve_part_add_to_view(int part, int index)
+{
+    Score* score = shownScore();
+    Excerpt* excerpt = score ? score->excerpt() : nullptr;
+    if (!s_score || !score || score == s_score || !excerpt || part < 0 || part >= static_cast<int>(s_score->parts().size()) || index < 0) {
+        return 0;
+    }
+    const Part* masterPart = s_score->parts()[static_cast<size_t>(part)];
+    if (score->partById(masterPart->id())) {
+        return 0;
+    }
+    Part* newPart = masterPart->clone();
+
+    score->startCmd(TranslatableString("undoableAction", "Add instrument"));
+    EditSystemLocks::removeSystemLocksContainingMMRests(score);
+
+    //! NotationParts::doInsertPart
+    std::vector<Staff*> stavesCopy(newPart->staves());
+    newPart->clearStaves();
+    InstrumentList instrumentsCopy = newPart->instruments();
+    newPart->setInstruments({});
+    score->undo(new AddPartToExcerpt(excerpt, newPart, static_cast<size_t>(index)));
+    for (auto it = instrumentsCopy.cbegin(); it != instrumentsCopy.cend(); ++it) {
+        newPart->setInstrument(new Instrument(*it->second), it->first);
+    }
+    const Fraction startTick = score->firstMeasure()->tick();
+    const Fraction endTick = score->lastMeasure()->endTick();
+    for (size_t staffIndex = 0; staffIndex < stavesCopy.size(); ++staffIndex) {
+        Staff* staff = stavesCopy[staffIndex];
+        Staff* staffCopy = Factory::createStaff(newPart);
+        staffCopy->setId(staff->id());
+        staffCopy->setScore(score);
+        staffCopy->setPart(newPart);
+        staffCopy->init(staff);
+        score->undoInsertStaff(staffCopy, staffIndex, false);
+        score->undo(new Link(staffCopy, staff));
+        Excerpt::cloneStaff2(staff, staffCopy, startTick, endTick);
+    }
+    score->remapBracketsAndBarlines();
+
+    score->endCmd();
     return 1;
 }
 

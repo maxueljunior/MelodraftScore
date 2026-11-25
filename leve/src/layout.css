@@ -42,34 +42,52 @@
   text-overflow: ellipsis;
   text-align: left;
 }
-.ly-name-only {
-  padding-left: 30px;
-}
-/* The instrument's name opens its staves: the whole name is the target, the arrow turns down when open */
-.ly-disc {
+/* The row's name selects it (item L5l3): the whole name is the target, pressed while the row is selected */
+.ly-sel {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
   min-height: var(--hit);
-  padding: 0 6px 0 2px;
+  padding: 0 6px;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
   cursor: pointer;
-  transition: background-color 0.15s;
+  text-align: left;
+}
+.ly-name-only {
+  padding-left: calc(var(--hit) + 8px);
+}
+/* The arrow opens the instrument's staves, turned down when open; it stays light, the eye's companion */
+.ly-disc[aria-expanded='true'],
+.ly-disc[aria-expanded='true']:not(:hover) {
+  background: none;
+  color: inherit;
 }
 .ly-disc:hover {
-  background: var(--paper);
+  background: var(--ink);
+  color: var(--card);
 }
 .ly-disc .i {
-  flex: none;
   transition: transform 0.2s var(--ease);
 }
 .ly-disc[aria-expanded='true'] .i {
   transform: rotate(90deg);
+}
+/* A selected row: the cover's cobalt, lightly, under the whole row (LayoutPanelItemDelegate's selected background) */
+.ly-row {
+  transition: background-color 0.15s;
+}
+.ly-row:has(.ly-sel:hover):not(.selected) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.ly-row.selected {
+  background: color-mix(in srgb, var(--jacket) 16%, transparent);
+}
+.ly-row.selected .ly-name {
+  color: var(--jacket-deep);
 }
 /* The staves under an open instrument, on the desk's paper, set in from the instrument's eye */
 .ly-staves {
@@ -81,7 +99,6 @@
 }
 .ly-staff .ly-name {
   font-weight: 500;
-  padding-left: 6px;
 }
 .ly-add-staff {
   display: flex;
@@ -111,7 +128,8 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ly-disc .i {
+  .ly-disc .i,
+  .ly-row {
     transition: none;
   }
 }

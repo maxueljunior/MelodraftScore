@@ -269,7 +269,8 @@ for (const [code, ctx, en] of [['customize-toolbar', 'notation', 'Customize tool
 
 // Edit > Undo and Redo with the name of the change, as AppMenuModel::updateUndoRedoItems titles them, and the names of
 // the changes the engine makes (the actionName of each undoable change, TranslatableString("undoableAction", …)).
-const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrument', 'Show instrument', 'Hide staff', 'Show staff', 'Add staff'];
+const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrument', 'Show instrument', 'Hide staff', 'Show staff', 'Add staff',
+  'Move instruments', 'Move staves', 'Remove instruments', 'Remove staves', 'Add instrument'];
 const notationSrc = ['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp'].map((file) => readFileSync(join(ms, 'src/notation/internal', file), 'utf8')).join('');
 for (const name of UNDOABLE) {
   if (!notationSrc.includes(`TranslatableString("undoableAction", "${name}")`)) throw new Error(`"${name}" is not an undoable action of the notation`);
@@ -635,6 +636,12 @@ const MS_MESSAGES = {
   layoutCollapse: ['global', 'Collapse'],
   hideStaff: ['undoableAction', 'Hide staff'],
   showStaff: ['undoableAction', 'Show staff'],
+  // Its control bar and the eye in a part (item L5l3): LayoutControlPanel.qml, LayoutPanel.qml, NotationParts::insertPart
+  layoutMoveUpStaves: ['layoutpanel', 'Move selected staves up'],
+  layoutMoveDownStaves: ['layoutpanel', 'Move selected staves down'],
+  layoutRemoveStaves: ['layoutpanel', 'Remove selected staves'],
+  layoutEmpty: ['layoutpanel', 'There are no instruments in your score. To choose some, press <b>Add</b>.'],
+  addInstrument: ['undoableAction', 'Add instrument'],
   menuBack: ['global', 'Back'],
 };
 // The English of i18n.ts, to check the list above against.
@@ -729,6 +736,31 @@ const clefSource = readFileSync(join(ms, 'src/engraving/types/typesconv.cpp'), '
 const clefTable = clefSource.slice(clefSource.indexOf('CLEF_TYPES = {'), clefSource.indexOf('};', clefSource.indexOf('CLEF_TYPES = {')));
 const clefNames = [...clefTable.matchAll(/TranslatableString\("engraving\/cleftype", "([^"]+)"\)/g)].map((m) => m[1]);
 if (clefNames.length < 30) throw new Error('the clef names of typesconv.cpp were not found');
+// The question before instruments are removed (item L5l3, LayoutPanelTreeModel::warnAboutRemovingInstrumentsIfNecessary):
+// plural messages (numerus), which the reader above leaves out; each language's forms, the English from en_US.
+const numerusOf = (code, ctx, en) => {
+  const text = readFileSync(join(ms, `share/locale/musescore_${code}.ts`), 'utf8');
+  for (const c of text.matchAll(/<context>\s*<name>([^<]*)<\/name>([\s\S]*?)<\/context>/g)) {
+    if (entity(c[1]) !== ctx) continue;
+    for (const msg of c[2].matchAll(/<message numerus="yes">([\s\S]*?)<\/message>/g)) {
+      const source = msg[1].match(/<source>([\s\S]*?)<\/source>/);
+      if (!source || entity(source[1]) !== en) continue;
+      const forms = [...msg[1].matchAll(/<numerusform>([\s\S]*?)<\/numerusform>/g)].map((m) => entity(m[1]));
+      if (!forms.length || forms.some((f) => !f.trim())) throw new Error(`"${en}" has no translation in ${code}`);
+      return forms;
+    }
+  }
+  throw new Error(`no plural "${en}" in the context ${ctx} of musescore_${code}.ts`);
+};
+const numerus = (ctx, en) => ({
+  en: numerusOf('en_US', ctx, en),
+  pt: numerusOf('pt_BR', ctx, en),
+  ...Object.fromEntries(Object.entries(LOCALES).map(([l, code]) => [l, numerusOf(code, ctx, en)])),
+});
+const removeAsk = {
+  title: numerus('layoutpanel', 'Are you sure you want to delete the selected instrument(s)?'),
+  text: numerus('layoutpanel', 'This will remove the instrument(s) from the full score and all part scores.'),
+};
 const layoutDataText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
 // The Layout panel's staff names (item L5l2): Staff::staffName, the user name of the staff's clef (TConv's CLEF_TYPES,
 // context "engraving/cleftype"), in English and in MuseScore's translation of each language, in the same order.
@@ -737,6 +769,10 @@ export const CLEF_NAMES: Record<string, string[]> = ${JSON.stringify({
   pt: clefNames.map((en) => ptOf('engraving/cleftype', en)),
   ...mapX((l) => clefNames.map((en) => xOf('engraving/cleftype', en)[l])),
 })};
+
+/** The question before instruments are removed from a score with parts (item L5l3): its title and text, each a
+ *  plural message in Qt's forms of each language (the first for one instrument). */
+export const REMOVE_ASK: { title: Record<string, string[]>; text: Record<string, string[]> } = ${JSON.stringify(removeAsk)};
 `;
 const outLayout = 'leve/src/layoutData.ts';
 

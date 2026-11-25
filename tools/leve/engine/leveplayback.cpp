@@ -929,9 +929,33 @@ private:
             addAuxTrack(idx);
         }
 
+        //! The tracks of an instrument added to the score or removed from it later (item L5l3), as PlaybackController
+        //! subscribes to NotationPlayback's trackAdded and trackRemoved (here the model's own: the model is this
+        //! score's, made again with the next sequence)
+        m_model->trackAdded().onReceive(this, [this](const InstrumentTrackId& instrumentTrackId) {
+            addTrack(instrumentTrackId, false);
+        });
+        m_model->trackRemoved().onReceive(this, [this](const InstrumentTrackId& instrumentTrackId) {
+            removeTrack(instrumentTrackId);
+        });
+
         if (m_loadingTrackCount == 0) {
             onLoaded();
         }
+    }
+
+    //! PlaybackController::removeTrack: the track leaves the audio engine and the score's mixer (its parameters, and
+    //! its mute and solo in the score's and in each part's)
+    void removeTrack(const InstrumentTrackId& instrumentTrackId)
+    {
+        auto search = m_instrumentTrackIdMap.find(instrumentTrackId);
+        if (search == m_instrumentTrackIdMap.end()) {
+            return;
+        }
+        m_playback->removeTrack(m_currentSequenceId, search->second);
+        audioSettings().removeTrack(instrumentTrackId);
+        m_instrumentTrackIdMap.erase(search);
+        leve_play_changed();
     }
 
     void onAddFinished(uint64_t generation)
@@ -960,11 +984,12 @@ private:
         }
     }
 
-    //! PlaybackController::addTrack: the track's name
-    void addTrack(const InstrumentTrackId& instrumentTrackId)
+    //! PlaybackController::addTrack: the track's name. `loading`: one of the tracks the sequence starts with, which
+    //! the score waits for before it plays (a track added later, item L5l3, is not)
+    void addTrack(const InstrumentTrackId& instrumentTrackId, bool loading = true)
     {
         if (m_model->metronomeTrackId() == instrumentTrackId) {
-            doAddTrack(instrumentTrackId, "Metronome");
+            doAddTrack(instrumentTrackId, "Metronome", loading);
             return;
         }
 
@@ -974,24 +999,24 @@ private:
         }
 
         if (m_model->isChordSymbolsTrack(instrumentTrackId)) {
-            doAddTrack(instrumentTrackId, "Chords." + part->partName().toStdString());
+            doAddTrack(instrumentTrackId, "Chords." + part->partName().toStdString(), loading);
             return;
         }
 
         if (instrumentTrackId.instrumentId == part->instrument()->id()) {
-            doAddTrack(instrumentTrackId, part->partName().toStdString());
+            doAddTrack(instrumentTrackId, part->partName().toStdString(), loading);
             return;
         }
 
         const Instrument* instrument = part->instrumentById(instrumentTrackId.instrumentId);
         if (instrument != nullptr) {
-            doAddTrack(instrumentTrackId, "(" + instrument->trackName().toStdString() + ")");
+            doAddTrack(instrumentTrackId, "(" + instrument->trackName().toStdString() + ")", loading);
         }
     }
 
     //! PlaybackController::doAddTrack: the track goes to the audio engine with the score's mixer
     //! (trackParamsToAdd), and what the audio engine applied is kept as the score's, as the desktop does.
-    void doAddTrack(const InstrumentTrackId& instrumentTrackId, const std::string& title)
+    void doAddTrack(const InstrumentTrackId& instrumentTrackId, const std::string& title, bool loading)
     {
         if (!instrumentTrackId.isValid()) {
             return;
@@ -1007,7 +1032,7 @@ private:
         const uint64_t generation = m_generation;
 
         m_playback->addTrack(m_currentSequenceId, title, std::move(playbackData), std::move(params))
-        .onResolve(this, [this, generation, instrumentTrackId](const TrackId trackId, const AudioParams& appliedParams) {
+        .onResolve(this, [this, generation, instrumentTrackId, loading](const TrackId trackId, const AudioParams& appliedParams) {
             if (generation != m_generation) {
                 return;
             }
@@ -1019,14 +1044,22 @@ private:
             updateSoloMuteStates();
             updateMeters();
 
-            onAddFinished(generation);
+            if (loading) {
+                onAddFinished(generation);
+            } else {
+                leve_play_changed();
+            }
         })
-        .onReject(this, [this, generation](int code, const std::string& msg) {
+        .onReject(this, [this, generation, loading](int code, const std::string& msg) {
             LOGE() << "can't add a new track, code: [" << code << "] " << msg;
-            onAddFinished(generation);
+            if (loading) {
+                onAddFinished(generation);
+            }
         });
 
-        m_loadingTrackCount++;
+        if (loading) {
+            m_loadingTrackCount++;
+        }
     }
 
     //! PlaybackController::addAuxTrack

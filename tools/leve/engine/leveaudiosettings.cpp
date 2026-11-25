@@ -804,6 +804,44 @@ void LeveAudioSettings::setAuxSoloMuteState(aux_channel_idx_t index, const SoloM
     m_auxSoloMuteStatesMap.insert_or_assign(index, state);
 }
 
+void LeveAudioSettings::removeTrack(const InstrumentTrackId& id)
+{
+    m_trackInputParamsMap.erase(id);
+    m_trackOutputParamsMap.erase(id);
+    m_trackSoloMuteStatesMap.erase(id);
+    for (auto& pair : m_parts) {
+        pair.second.states.erase(id);
+        pair.second.order.erase(std::remove(pair.second.order.begin(), pair.second.order.end(), id), pair.second.order.end());
+    }
+}
+
+void LeveAudioSettings::removePartTracks(const muse::ID& partId)
+{
+    std::vector<InstrumentTrackId> tracks;
+    auto collect = [&](const InstrumentTrackId& id) {
+        if (id.partId == partId && !muse::contains(tracks, id)) {
+            tracks.push_back(id);
+        }
+    };
+    for (const auto& pair : m_trackInputParamsMap) {
+        collect(pair.first);
+    }
+    for (const auto& pair : m_trackOutputParamsMap) {
+        collect(pair.first);
+    }
+    for (const auto& pair : m_trackSoloMuteStatesMap) {
+        collect(pair.first);
+    }
+    for (const auto& pair : m_parts) {
+        for (const InstrumentTrackId& id : pair.second.order) {
+            collect(id);
+        }
+    }
+    for (const InstrumentTrackId& id : tracks) {
+        removeTrack(id);
+    }
+}
+
 void LeveAudioSettings::noteTrack(const InstrumentTrackId& id)
 {
     if (std::find(m_trackOrder.begin(), m_trackOrder.end(), id) == m_trackOrder.end()) {

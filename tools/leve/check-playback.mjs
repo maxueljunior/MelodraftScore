@@ -21,7 +21,8 @@
 // 7. The mixer's effects (item L5m): Muse Reverb on a track and on the master, written as the desktop writes the
 //    reverb it saved for aux 1; switched off and taken away; and a new sound takes the track's sound flags away.
 // 8. The Layout panel's eye of an instrument (item L5l) and 9. its staves (item L5l2: a staff's eye, "Add staff"):
-//    the files the desktop app saved after each, and the mute that follows.
+//    the files the desktop app saved after each, and the mute that follows. 10. Its Move up, Remove and the eye in a
+//    part of an instrument the part has not (item L5l3), with the same files.
 //   node tools/leve/check-playback.mjs
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -669,6 +670,87 @@ const wrongStaves = staffChecks.filter(([, got, want]) => got !== want);
 for (const [name, got, want] of wrongStaves) fail(`Layout panel staves: ${name}: ${got}, should be ${want}`);
 if (!wrongStaves.length) {
   console.log("Layout panel staves: Add staff, a staff's eye and a hidden instrument's staff shown save the desktop's files (with parts too, the part's staff linked), with the Flute unmuted as there");
+}
+
+// 10. Item L5l3: the Layout panel's Move up, Move down and Remove, and the eye in a part of an instrument it has not.
+// The desktop's own files (tests/fixtures/layout), saved after: in mixer.mscz, the Violoncello moved up (real-move-up)
+// and the Flute removed (real-remove); in the score with two parts, the Piano's bass staff moved up
+// (real-parts-staff-up), its treble staff removed (real-parts-staff-remove) and the Flute removed, which deletes the
+// Flute's part (real-parts-remove); in the Flute's part, the Piano's eye (real-part-add), then the Piano moved up there
+// (real-part-move). Every .mscx is theirs (without the eids and the links' ids); the tracks of a removed instrument
+// leave the mixer of the score and of each part, and the Piano added to the Flute's part is unmuted there, as there.
+const layoutMove = (staves, list, destination, after) =>
+  leve.call('leve_layout_move', 'number', ['number', 'string', 'number', 'number'], [staves ? 1 : 0, list.join(','), destination, after ? 1 : 0]);
+const layoutRemove = (staves, list) => leve.call('leve_layout_remove', 'number', ['number', 'string'], [staves ? 1 : 0, list.join(',')]);
+const undoName = () => JSON.parse(text(leve.call('leve_parts', 'number'))).undo;
+const trackIds = (entries, file) =>
+  rounded((JSON.parse(strFromU8(entries[file] ?? new Uint8Array()) || '{"tracks":[]}').tracks ?? []).map((track) => `${track.partId}:${track.instrumentId}`).sort());
+const partTracks = (entries) => Object.keys(entries).filter((f) => f.endsWith('audiosettings.json')).sort().map((f) => `${f.replace(/^Excerpts\/\d+_/, '')} ${trackIds(entries, f)}`).join('; ');
+const pianoMuteIn = (entries, folder) => rounded(JSON.parse(strFromU8(entries[`Excerpts/${folder}/audiosettings.json`])).tracks.find((track) => track.instrumentId === 'piano')?.soloMuteState);
+leve.open(join(root, 'tests/fixtures/playback/mixer.mscz'));
+const movedUp = layoutMove(false, [1], 0, false);
+const moveUndo = undoName();
+const movedOrder = layoutOf().parts.map((p) => p.name);
+const savedMoveUp = sameFiles(savedEntries('mixer.mscz'), layoutFile('real-move-up.mscz'));
+leve.call('leve_undo', 'number', ['number'], [1]);
+const moveUndone = rounded(layoutOf().parts.map((p) => p.name));
+leve.open(join(root, 'tests/fixtures/playback/mixer.mscz'));
+const removed = layoutRemove(false, [0]);
+const removeUndo = undoName();
+const removedLeft = layoutOf().parts.map((p) => p.name);
+const savedRemove = sameFiles(savedEntries('mixer.mscz'), layoutFile('real-remove.mscz'));
+leve.call('leve_undo', 'number', ['number'], [1]);
+const removeUndone = rounded(layoutOf().parts.map((p) => p.name));
+leve.open(join(root, 'tests/fixtures/editor/real-parts-openall.mscz'));
+const staffMoved = layoutMove(true, [2], 1, false);
+const staffMoveUndo = undoName();
+const savedStaffUp = sameFiles(savedEntries('parts.mscz'), layoutFile('real-parts-staff-up.mscz'));
+leve.open(join(root, 'tests/fixtures/editor/real-parts-openall.mscz'));
+const staffRemoved = layoutRemove(true, [1]);
+const staffRemoveUndo = undoName();
+const savedStaffRemove = sameFiles(savedEntries('parts.mscz'), layoutFile('real-parts-staff-remove.mscz'));
+leve.open(join(root, 'tests/fixtures/editor/real-parts-openall.mscz'));
+leve.call('leve_view', 'number', ['number'], [0]);
+layoutRemove(false, [0]);
+const partsAfterRemove = JSON.parse(text(leve.call('leve_parts', 'number')));
+const removeEntries = savedEntries('parts.mscz');
+const savedPartsRemove = sameFiles(removeEntries, layoutFile('real-parts-remove.mscz'));
+const removeTracks = partTracks(removeEntries);
+leve.open(join(root, 'tests/fixtures/editor/real-parts-openall.mscz'));
+leve.call('leve_view', 'number', ['number'], [0]);
+const inPart = rounded(layoutOf().parts.map((p) => [p.name, p.exists]));
+const addedToPart = leve.call('leve_part_add_to_view', 'number', ['number', 'number'], [1, 1]);
+const addUnmuted = leve.call('leve_play_part_changed', 'number', ['number', 'number'], [1, 1]);
+const addToPartUndo = undoName();
+const addEntries = savedEntries('parts.mscz');
+const savedPartAdd = sameFiles(addEntries, layoutFile('real-part-add.mscz'));
+const addMute = pianoMuteIn(addEntries, '0_Flute');
+const partMoved = layoutMove(false, [1], 0, false);
+const savedPartMove = sameFiles(savedEntries('parts.mscz'), layoutFile('real-part-move.mscz'));
+const moveChecks = [
+  ['Move up: the answer, the undo name and the order', rounded([movedUp, moveUndo, movedOrder]), rounded([1, 'Move instruments', ['Violoncello', 'Flute']])],
+  ['Move up: saved', savedMoveUp, 'same'],
+  ['Move up undone', moveUndone, rounded(['Flute', 'Violoncello'])],
+  ['Remove: the answer, the undo name and what is left', rounded([removed, removeUndo, removedLeft]), rounded([1, 'Remove instruments', ['Violoncello']])],
+  ['Remove: saved', savedRemove, 'same'],
+  ['Remove undone', removeUndone, rounded(['Flute', 'Violoncello'])],
+  ["the Piano's bass staff moved up: the answer and the undo name", rounded([staffMoved, staffMoveUndo]), rounded([1, 'Move staves'])],
+  ["the Piano's bass staff moved up: saved", savedStaffUp, 'same'],
+  ["the Piano's treble staff removed: the answer and the undo name", rounded([staffRemoved, staffRemoveUndo]), rounded([1, 'Remove staves'])],
+  ["the Piano's treble staff removed: saved", savedStaffRemove, 'same'],
+  ["the Flute removed from the score with parts, its part shown: the parts left and the part shown", rounded([partsAfterRemove.excerpts.map((e) => e.name), partsAfterRemove.view]), rounded([['Piano'], -1])],
+  ['the Flute removed from the score with parts: saved', savedPartsRemove, 'same'],
+  ["the Flute removed: the mixer's tracks", removeTracks, partTracks(layoutFile('real-parts-remove.mscz'))],
+  ["in the Flute's part: the panel", inPart, rounded([['Flute', true], ['Piano', false]])],
+  ["the Piano's eye in the Flute's part: the answers and the undo name", rounded([addedToPart, addUnmuted, addToPartUndo]), rounded([1, 1, 'Add instrument'])],
+  ["the Piano's eye in the Flute's part: saved", savedPartAdd, 'same'],
+  ["the Piano's eye in the Flute's part: its mute there", addMute, pianoMuteIn(layoutFile('real-part-add.mscz'), '0_Flute')],
+  ["then the Piano moved up in the Flute's part: saved", rounded([partMoved, savedPartMove]), rounded([1, 'same'])],
+];
+const wrongMoves = moveChecks.filter(([, got, want]) => got !== want);
+for (const [name, got, want] of wrongMoves) fail(`Layout panel control bar: ${name}: ${got}, should be ${want}`);
+if (!wrongMoves.length) {
+  console.log("Layout panel control bar: Move up (instruments, staves, in a part), Remove (instruments, staves, with parts) and an instrument added to a part save the desktop's files, with the mixer's tracks and mute as there");
 }
 
 process.exit(failed ? 1 : 0);

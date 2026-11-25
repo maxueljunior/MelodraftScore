@@ -3056,11 +3056,13 @@ test.describe('light version', () => {
     await openShort(page, 'tests/fixtures/playback/mixer.mscz');
     await page.locator('#rail').getByRole('button', { name: 'Layout' }).click();
     const panel = page.getByRole('complementary', { name: 'Layout' });
-    const flute = panel.getByRole('button', { name: 'Flute', exact: true });
+    // The arrow before the Flute's name (VisibilityControls' expand button; the name selects the row, item L5l3)
+    const flute = panel.locator('[data-ly="d0"]');
     await expect(flute).toHaveAttribute('aria-expanded', 'false');
-    await expect(flute).toHaveAttribute('title', 'Expandir');
+    await expect(flute).toHaveAccessibleName('Expandir');
     await flute.click();
     await expect(flute).toHaveAttribute('aria-expanded', 'true');
+    await expect(flute).toHaveAccessibleName('Recolher');
     // The staff, by its clef's name in Portuguese (Staff::staffName), with its eye; the settings are off, and say why
     const staves = panel.getByRole('button', { name: 'Clave de Sol, Visível' });
     await expect(staves).toHaveCount(1);
@@ -3092,6 +3094,116 @@ test.describe('light version', () => {
     await panel.getByRole('button', { name: 'Clave de Sol, Ocultar' }).click();
     await expect(panel.getByRole('button', { name: 'Flute, Visível' })).toBeVisible();
     await expect(staves).toHaveCount(1);
+    await context.close();
+  });
+
+  // Item L5l3: the Layout panel's control bar and the eye in a part. Rows are selected by their names; the arrows move
+  // the selection (instruments, or staves of one instrument) and Remove (or Delete) removes it, asking first for
+  // instruments of a score with parts; the score saved after removing the Flute is the desktop's
+  // (tests/fixtures/layout/real-parts-remove.mscz); in a part, the eye of an instrument it has not adds it.
+  test('the Layout panel: the selection moves up and is removed, as the desktop saves it; in a part, an instrument it has not is added', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await openShort(page, 'tests/fixtures/editor/real-parts-openall.mscz');
+    await page.locator('#rail').getByRole('button', { name: 'Layout' }).click();
+    const panel = page.getByRole('complementary', { name: 'Layout' });
+    const names = () => panel.locator('.ly-part > .ly-row .ly-name').allTextContents();
+    const up = panel.locator('[data-ly="up"]');
+    const down = panel.locator('[data-ly="down"]');
+    const remove = panel.locator('[data-ly="rm"]');
+    // Nothing selected: the arrows and Remove are off
+    for (const button of [up, down, remove]) await expect(button).toHaveAttribute('aria-disabled', 'true');
+
+    // The Piano selected (its name, pressed) and moved up; Undo puts it back
+    const piano = panel.getByRole('button', { name: 'Piano', exact: true });
+    await piano.click();
+    await expect(piano).toHaveAttribute('aria-pressed', 'true');
+    await expect(down).toHaveAttribute('aria-disabled', 'true');
+    await expect(up).toHaveAccessibleName('Mover instrumentos selecionados para cima');
+    await up.click();
+    await expect.poll(names).toEqual(['Piano', 'Flute']);
+    await expect(panel.getByRole('button', { name: 'Piano', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(up).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Control+Z');
+    await expect.poll(names).toEqual(['Flute', 'Piano']);
+
+    // The Piano's bass staff selected and moved up, then removed with Delete
+    await panel.locator('[data-ly="d1"]').click();
+    await panel.getByRole('button', { name: 'Clave de Fá', exact: true }).click();
+    await expect(up).toHaveAccessibleName('Mover as pautas selecionadas para cima');
+    await up.click();
+    const staves = () => panel.locator('.ly-staff .ly-name').allTextContents();
+    await expect.poll(staves).toEqual(['Clave de Fá', 'Clave de Sol']);
+    await page.keyboard.press('Delete');
+    await expect.poll(staves).toEqual(['Clave de Sol']);
+    // The last staff left cannot go
+    await panel.getByRole('button', { name: 'Clave de Sol', exact: true }).click();
+    await expect(remove).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Control+Z');
+    await page.keyboard.press('Control+Z');
+    await expect.poll(staves).toEqual(['Clave de Sol', 'Clave de Fá']);
+
+    // The Flute removed: the score has parts, so the app asks first; No keeps it, Yes removes it and its part
+    await panel.getByRole('button', { name: 'Flute', exact: true }).click();
+    await remove.click();
+    const question = page.getByRole('dialog', { name: 'Tem certeza de que deseja excluir o instrumento selecionado?' });
+    await expect(question).toContainText('Isso removerá o instrumento da partitura completa e de todas as partituras parciais.');
+    await question.getByRole('button', { name: 'Não' }).click();
+    await expect.poll(names).toEqual(['Flute', 'Piano']);
+    await remove.click();
+    await question.getByRole('button', { name: 'Sim' }).click();
+    await expect.poll(names).toEqual(['Piano']);
+    await expect(page.getByRole('tab', { name: /^Flute/ })).toHaveCount(0);
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const clean = (files: Record<string, Uint8Array>, name: string) =>
+      strFromU8(files[name]).replace(/<eid>[^<]*<\/eid>/g, '').replace(/<linkedTo>[^<]*<\/linkedTo>/g, '<linkedTo/>');
+    const ours = unzipSync(readFileSync(await download.path()));
+    const real = unzipSync(readFileSync('tests/fixtures/layout/real-parts-remove.mscz'));
+    expect(clean(ours, 'real-parts-openall.mscx')).toBe(clean(real, 'real-parts-openall.mscx'));
+    expect(clean(ours, 'Excerpts/0_Piano/0_Piano.mscx')).toBe(clean(real, 'Excerpts/0_Piano/0_Piano.mscx'));
+    await page.keyboard.press('Control+Z');
+    await expect.poll(names).toEqual(['Flute', 'Piano']);
+
+    // In the Flute's part, the Piano is listed hidden; its eye adds it to the part
+    await page.getByRole('tab', { name: /^Flute/ }).click();
+    const pianoEye = panel.getByRole('button', { name: 'Piano, Ocultar' });
+    await expect(pianoEye).toHaveAttribute('title', 'Adicionar instrumento');
+    await pianoEye.click();
+    await expect(panel.getByRole('button', { name: 'Piano, Visível' })).toBeVisible();
+    await expect(panel.locator('[data-ly="d1"]')).toBeVisible();
+    await context.close();
+  });
+
+  // Item L5l3: an instrument removed while the score plays leaves the audio engine and the mixer (PlaybackController's
+  // removeTrack, on the playback model's trackRemoved); the other goes on playing, and Undo brings its track back.
+  test('the Layout panel: an instrument removed while playing leaves the mixer, and the other plays on', async ({ browser }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    const page = await context.newPage();
+    await start(page);
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    await page.getByRole('button', { name: 'Repetir a reprodução' }).click();
+    await playAndWait(page);
+    await page.locator('#rail').getByRole('button', { name: 'Layout' }).click();
+    const panel = page.getByRole('complementary', { name: 'Layout' });
+    await panel.getByRole('button', { name: 'Flute', exact: true }).click();
+    await panel.locator('[data-ly="rm"]').click();
+    await expect(panel.getByRole('button', { name: 'Flute, Visível' })).toHaveCount(0);
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'running');
+    expect(await loudestOver(page, 1500)).toBeGreaterThan(0.002);
+    await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
+    const mixer = page.getByRole('complementary', { name: 'Mixer' });
+    await expect(mixer.getByRole('button', { name: 'Violoncello Mudo' })).toBeVisible();
+    await expect(mixer.getByRole('button', { name: 'Flute Mudo' })).toHaveCount(0);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Z');
+    await expect(mixer.getByRole('button', { name: 'Flute Mudo' })).toBeVisible();
     await context.close();
   });
 

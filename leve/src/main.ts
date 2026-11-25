@@ -1802,6 +1802,10 @@ function showLayout(): void {
       setVisible: setPartVisible,
       setStaffVisible: (staff, visible, part) => layoutAction(['staffVisible', staff, visible, part]),
       addStaff: (part) => layoutAction(['staffAdd', part]),
+      move: (staves, list, destination, after) => layoutAction(['layoutMove', staves, list, destination, after]),
+      remove: (staves, list) => layoutAction(['layoutRemove', staves, list]),
+      addToPart: (part, index) => layoutAction(['partAdd', part, index]),
+      hasParts: () => !!current?.parts.excerpts.length,
       tell,
     });
     panelBody.append(layout.el);

@@ -60,6 +60,11 @@ public:
     const muse::audio::AudioOutputParams& trackOutputParams(const mu::engraving::InstrumentTrackId& id) const;
     void setTrackOutputParams(const mu::engraving::InstrumentTrackId& id, const muse::audio::AudioOutputParams& params);
 
+    //! PlaybackController::removeTrack (item L5l3): the track's parameters (ProjectAudioSettings::removeTrackParams)
+    //! and its mute and solo in the score's and in each part's (removeTrackSoloMuteState) go.
+    void removeTrack(const mu::engraving::InstrumentTrackId& id);
+    //! Every track of the instrument whose part id is `partId` goes so (the instrument removed from the score).
+    void removePartTracks(const muse::ID& partId);
     //! The mute and solo of a track in the notation shown (PlaybackController's m_notation->soloMuteState()): the
     //! score's (the master notation's, read and written with the rest of this file), or a part's (setCurrentNotation)
     const SoloMuteState& trackSoloMuteState(const mu::engraving::InstrumentTrackId& id) const;

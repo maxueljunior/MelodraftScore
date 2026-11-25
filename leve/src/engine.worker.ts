@@ -714,6 +714,12 @@ function partOp(op: PartOp): number {
       return n('leve_staff_visible', op[1], op[2] ? 1 : 0);
     case 'staffAdd':
       return n('leve_staff_add', op[1]);
+    case 'layoutMove':
+      return n('leve_layout_move', op[1] ? 1 : 0, op[2].join(','), op[3], op[4] ? 1 : 0);
+    case 'layoutRemove':
+      return n('leve_layout_remove', op[1] ? 1 : 0, op[2].join(','));
+    case 'partAdd':
+      return n('leve_part_add_to_view', op[1], op[2]);
   }
 }
 
@@ -1393,9 +1399,12 @@ async function handle(data: EngineRequest): Promise<void> {
         const value = partOp(data.op);
         // The Layout panel's eye (item L5l): PlaybackController::onPartChanged, playback code, run only when it can do
         // something (the mute asked for, or a score playing to pause), so hiding needs no download otherwise
-        // A staff's eye (item L5l2) that showed its instrument too (value 2 or 3) does the same for the instrument
+        // A staff's eye (item L5l2) that showed its instrument too (value 2 or 3) does the same for the instrument, and
+        // so does an instrument added to the part shown (item L5l3: the notation's partList onItemAdded)
         let muted = false;
-        const changedPart = data.op[0] === 'visible' && value ? data.op[1] : data.op[0] === 'staffVisible' && value & 2 ? data.op[3] : -1;
+        const op = data.op;
+        const changedPart =
+          (op[0] === 'visible' || op[0] === 'partAdd') && value ? op[1] : op[0] === 'staffVisible' && value & 2 ? op[3] : -1;
         if (changedPart >= 0 && (data.mute || playing)) {
           await loadPart('playback');
           muted = engine!.ccall('leve_play_part_changed', 'number', ['number', 'number'], [changedPart, data.mute ? 1 : 0]) === 1;
