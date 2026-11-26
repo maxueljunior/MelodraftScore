@@ -725,6 +725,16 @@ input {
   right: 0;
   clip-path: polygon(100% 0, 0 50%, 100% 100%);
 }
+/* The range selected (item L5j, NotationInteraction::drawSelectionRange): an outline in the selection color of voice 1,
+   the color the engine draws the selected elements in, over a fill of that color at alpha 10 of 255. scoreView.ts sets
+   its width and corners. */
+.sel-range {
+  position: absolute;
+  box-sizing: border-box;
+  border: 3px solid #0065bf;
+  background: rgb(0 101 191 / 4%);
+  pointer-events: none;
+}
 .page {
   display: block;
   flex: none;

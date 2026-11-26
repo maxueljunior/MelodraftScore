@@ -6,6 +6,7 @@
 #include "leveplayback.h"
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -61,6 +62,7 @@
 
 #include "levearticulationprofiles.h"
 #include "leveaudiosettings.h"
+#include "leveselection.h"
 
 using namespace muse;
 using namespace muse::audio;
@@ -356,14 +358,61 @@ AudioParams trackParamsToAdd(const PlaybackModel& model, const leve::LeveAudioSe
     return { std::move(inParams), std::move(outParams) };
 }
 
-//! PlaybackController::updateSoloMuteStates, without a range selection (there is no selection yet): the
-//! output parameters each added track gets once it is in the audio engine.
+//! The score whose selection the playback follows (PlaybackController::selection: the current notation's): the part
+//! shown, or the score itself
+const Score* selectionScore(const MasterScore* score)
+{
+    return s_viewScore ? s_viewScore : score;
+}
+
+//! PlaybackController::instrumentTrackIdSetForRangePlayback (item L5j): the tracks of the parts a range selection
+//! has (NotationSelectionRange::selectedParts), from the instrument at its start on, and their chord symbols'
+InstrumentTrackIdSet instrumentTrackIdSetForRangePlayback(const PlaybackModel& model, const Score* score)
+{
+    InstrumentTrackIdSet result;
+    if (!score || !score->selection().isRange()) {
+        return result;
+    }
+    const Selection& selection = score->selection();
+    std::vector<const Part*> selectedParts;
+    for (staff_idx_t i = selection.staffStart(); i < selection.staffEnd(); ++i) {
+        const Staff* staff = score->staff(i);
+        if (staff && staff->part()) {
+            selectedParts.push_back(staff->part());
+        }
+    }
+    const Fraction startTick = selection.tickStart();
+    const int startTicks = startTick.ticks();
+
+    for (const Part* part : selectedParts) {
+        if (const Instrument* startInstrument = part->instrument(startTick)) {
+            result.insert({ part->id(), startInstrument->id() });
+        }
+
+        for (auto [tick, instrument] : part->instruments()) {
+            if (tick > startTicks) {
+                result.insert({ part->id(), instrument->id() });
+            }
+        }
+
+        if (part->hasChordSymbol()) {
+            result.insert(model.chordSymbolsTrackId(part->id()));
+        }
+    }
+
+    return result;
+}
+
+//! PlaybackController::updateSoloMuteStates: the output parameters each added track gets once it is in the audio
+//! engine. With a range selected in `rangeScore` (null while an audio export runs), the tracks outside it are
+//! force-muted (item L5j).
 //! `existingTrackIdSet` is the model's (PlaybackModel::existingTrackIdSet); the mixer, before the model is made,
 //! gives the same tracks from the score's parts (scoreTrackIds).
 std::map<InstrumentTrackId, AudioOutputParams> soloMuteOutputParams(const PlaybackModel& model,
                                                                     const leve::LeveAudioSettings& settings,
                                                                     const std::set<InstrumentTrackId>& addedTracks,
-                                                                    const InstrumentTrackIdSet& existingTrackIdSet)
+                                                                    const InstrumentTrackIdSet& existingTrackIdSet,
+                                                                    const Score* rangeScore)
 {
     bool hasSolo = false;
 
@@ -376,6 +425,9 @@ std::map<InstrumentTrackId, AudioOutputParams> soloMuteOutputParams(const Playba
             break;
         }
     }
+
+    const InstrumentTrackIdSet allowedInstrumentTrackIdSet = instrumentTrackIdSetForRangePlayback(model, rangeScore);
+    const bool isRangePlaybackMode = rangeScore && rangeScore->selection().isRange() && !allowedInstrumentTrackIdSet.empty();
 
     std::map<InstrumentTrackId, AudioOutputParams> result;
     for (const InstrumentTrackId& instrumentTrackId : existingTrackIdSet) {
@@ -394,6 +446,10 @@ std::map<InstrumentTrackId, AudioOutputParams> soloMuteOutputParams(const Playba
         bool shouldForceMute = hasSolo && !soloMuteState.solo;
         if (model.isChordSymbolsTrack(instrumentTrackId) && !shouldForceMute) {
             shouldForceMute = !s_settings.playChordSymbols;
+        }
+
+        if (isRangePlaybackMode && !shouldForceMute) {
+            shouldForceMute = !muse::contains(allowedInstrumentTrackIdSet, instrumentTrackId);
         }
 
         // 3. Update params for playback / mixer
@@ -918,6 +974,8 @@ public:
             //! AbstractNotationPaintView::updateLoopMarkers: the markers show while the loop is on.
             const LoopBoundaries loop = loopBoundaries(score);
             if (loop.enabled) {
+                //! (and its ticks, for the tools: item L5j)
+                json += ", \"loopTicks\": [" + std::to_string(loop.loopInTick.ticks()) + ", " + std::to_string(loop.loopOutTick.ticks()) + "]";
                 json += ", \"loopIn\": " + loopMarkerJson(shown, LoopBoundaryType::LoopIn, loop.loopInTick);
                 json += ", \"loopOut\": " + loopMarkerJson(shown, LoopBoundaryType::LoopOut, loop.loopOutTick);
             }
@@ -1145,6 +1203,8 @@ private:
     {
         m_loaded = true;
         restorePosition();
+        //! Item L5j: what the selection did before the sequence was made (a click on a note before the first Play)
+        selectionChanged(leve::selectionTakeNews());
         leve_play_changed();
         if (m_exportWhenLoaded) {
             m_exportWhenLoaded = false;
@@ -1273,7 +1333,8 @@ private:
             added.insert(pair.first);
         }
 
-        for (auto& [instrumentTrackId, params] : soloMuteOutputParams(*m_model, audioSettings(), added, m_model->existingTrackIdSet())) {
+        for (auto& [instrumentTrackId, params] : soloMuteOutputParams(*m_model, audioSettings(), added, m_model->existingTrackIdSet(),
+                                                                                  m_isExportingAudio ? nullptr : selectionScore(m_score))) {
             m_playback->setOutputParams(m_currentSequenceId, m_instrumentTrackIdMap.at(instrumentTrackId), std::move(params));
         }
 
@@ -1299,7 +1360,8 @@ public:
             m_playback->setOutputParams(m_currentSequenceId, it->second, trackOutputParams(*m_model, audioSettings(), instrumentTrackId));
             return;
         }
-        auto params = soloMuteOutputParams(*m_model, audioSettings(), { instrumentTrackId }, m_model->existingTrackIdSet());
+        auto params = soloMuteOutputParams(*m_model, audioSettings(), { instrumentTrackId }, m_model->existingTrackIdSet(),
+                                           m_isExportingAudio ? nullptr : selectionScore(m_score));
         auto found = params.find(instrumentTrackId);
         if (found != params.end()) {
             m_playback->setOutputParams(m_currentSequenceId, it->second, std::move(found->second));
@@ -1602,6 +1664,52 @@ public:
 
         if (playing) {
             resume();
+        }
+        leve_play_changed();
+    }
+
+public:
+    //! Item L5j: PlaybackController::onSelectionChanged (a range resets the player's loop, and a range that goes sets
+    //! it again; the mute outside the range, updateSoloMuteStates) and the click's seek (seekElement,
+    //! seekRangeSelection), as the selection news tell them
+    void selectionChanged(const leve::SelectionNews& news)
+    {
+        if (!news.any || !m_player || !m_model || m_currentSequenceId == -1) {
+            return;
+        }
+        if (news.isRange) {
+            m_player->resetLoop();
+            updateSoloMuteStates();
+        } else if (news.wasRange) {
+            updateLoop();
+            updateSoloMuteStates();
+        }
+        if (news.seekTick >= 0) {
+            seekRawTick(news.seekTick);
+        }
+        leve_play_changed();
+    }
+
+    //! PlaybackController::seekRawTick
+    void seekRawTick(int tick)
+    {
+        if (m_currentTick == tick) {
+            return;
+        }
+        seek(m_score->utick2utime(playPositionTickByRawTick(m_score, tick)));
+    }
+
+    bool isLoaded() const { return m_loaded; }
+
+    //! The rest of PlaybackController::playFromSelection, once the sequence is there: from `startTick` (a raw tick)
+    void playFrom(int startTick)
+    {
+        seek(m_score->utick2utime(playPositionTickByRawTick(m_score, startTick)));
+
+        if (isPaused()) {
+            resume();
+        } else if (!isPlaying()) {
+            play();
         }
         leve_play_changed();
     }
@@ -2279,23 +2387,41 @@ static bool settingsCommand(MasterScore* score, const std::string& command, doub
         }
         LevePlayback* live = s_playback && s_playback->hasScore(score) ? s_playback : nullptr;
         if (command == "loop") {
-            //! PlaybackController::toggleLoopPlayback, with no selection (there is none yet)
+            //! PlaybackController::toggleLoopPlayback: from the selection of the notation shown (item L5j), else the
+            //! whole score
+            const Selection& selection = selectionScore(score)->selection();
             if (isLoopEnabled(score)) {
                 if (live) {
                     live->disableLoop();
                 } else {
                     setLoopBoundariesEnabled(score, false);
                 }
-            } else if (!loopBoundaries(score).isNull()) {
+            } else if (!loopBoundaries(score).isNull() && !selection.isRange()) {
                 setLoopBoundariesEnabled(score, true);
             } else {
-                addLoopBoundary(score, LoopBoundaryType::LoopIn, BoundaryTick::FirstScoreTick);
-                addLoopBoundary(score, LoopBoundaryType::LoopOut, BoundaryTick::LastScoreTick);
+                int loopInTick = 0;
+                int loopOutTick = 0;
+
+                if (!selection.isNone()) {
+                    loopInTick = selection.tickStart().ticks();
+                    loopOutTick = selection.tickEnd().ticks();
+                }
+
+                if (loopInTick <= 0) {
+                    loopInTick = BoundaryTick::FirstScoreTick;
+                }
+
+                if (loopOutTick <= 0) {
+                    loopOutTick = BoundaryTick::LastScoreTick;
+                }
+
+                addLoopBoundary(score, LoopBoundaryType::LoopIn, loopInTick);
+                addLoopBoundary(score, LoopBoundaryType::LoopOut, loopOutTick);
                 setLoopBoundariesEnabled(score, true);
             }
         } else {
-            //! PlaybackController::addLoopBoundary: at the playing position, or else at the selection (with none, the
-            //! score's start, as Score::pos gives it)
+            //! PlaybackController::addLoopBoundary: at the playing position, or else at the selection (NotationPlayback's
+            //! own score's: Score::pos, the score's start with none)
             const LoopBoundaryType type = command == "loop-in" ? LoopBoundaryType::LoopIn : LoopBoundaryType::LoopOut;
             addLoopBoundary(score, type, live && live->isPlaying() ? live->currentTick() : BoundaryTick::SelectedNoteTick);
             setLoopBoundariesEnabled(score, true);
@@ -2317,9 +2443,55 @@ static bool settingsCommand(MasterScore* score, const std::string& command, doub
     return true;
 }
 
+//! PlaybackController::playFromSelection's start (item L5j): the first tick of the selection of the notation shown, or
+//! the element the last click hit, inside the loop when it is on (a raw tick)
+static int playFromSelectionTick(MasterScore* score)
+{
+    int startTick = 0;
+
+    const Selection& selection = selectionScore(score)->selection();
+    if (!selection.isNone()) {
+        startTick = INT_MAX;
+        for (const EngravingItem* item : selection.elements()) {
+            startTick = std::min(startTick, item->tick().ticks());
+        }
+    } else {
+        // Selection is none - fall back to last element hit...
+        if (leve::selectionLastHitTick() >= 0) {
+            startTick = leve::selectionLastHitTick();
+        }
+    }
+
+    const LoopBoundaries loop = loopBoundaries(score);
+    if (loop.enabled) {
+        if (startTick < loop.loopInTick.ticks() || startTick > loop.loopOutTick.ticks()) {
+            startTick = loop.loopInTick.ticks();
+        }
+    }
+    return startTick;
+}
+
 void leve::playbackCommand(MasterScore* score, const std::string& command, double value)
 {
     if (settingsCommand(score, command, value)) {
+        return;
+    }
+
+    //! "play-from-selection" (Shift+Space): with the score's sequence there, at once; else the start waits for it
+    //! (the selection news), and the score plays as "play" does
+    if (command == "play-from-selection") {
+        if (!score) {
+            return;
+        }
+        const int startTick = playFromSelectionTick(score);
+        if (s_playback && s_playback->hasScore(score) && s_playback->isLoaded() && s_playback->isAudioStarted()) {
+            s_playback->playFrom(startTick);
+            return;
+        }
+        leve::selectionTellSeek(startTick);
+        if (s_playback) {
+            s_playback->command(score, "play", 0.0);
+        }
         return;
     }
 
@@ -2335,6 +2507,13 @@ void leve::playbackCommand(MasterScore* score, const std::string& command, doubl
             score->updateRepeatListTempo();
         }
         leve_play_changed();
+    }
+}
+
+void leve::playbackSelectionChanged(MasterScore* score)
+{
+    if (s_playback && s_playback->hasScore(score) && s_playback->isLoaded()) {
+        s_playback->selectionChanged(leve::selectionTakeNews());
     }
 }
 
@@ -2397,13 +2576,14 @@ static std::vector<MixerTrack> scoreTrackIds(const MasterScore* score, Instrumen
 //! What a channel of the mixer shows (MixerChannelItem: loadOutputParams, loadSoloMuteState): the parameters the
 //! track has, or is added to the audio engine with (trackParamsToAdd), with its mute and solo as
 //! updateSoloMuteStates gives them; the metronome's mute is whether it sounds (trackOutputParams).
-static AudioOutputParams mixerTrackOutput(const PlaybackModel& model, const InstrumentTrackIdSet& all, const InstrumentTrackId& id)
+static AudioOutputParams mixerTrackOutput(const MasterScore* score, const PlaybackModel& model, const InstrumentTrackIdSet& all,
+                                          const InstrumentTrackId& id)
 {
     AudioOutputParams out = trackParamsToAdd(model, audioSettings(), id).out;
     if (id == model.metronomeTrackId()) {
         return out;
     }
-    auto params = soloMuteOutputParams(model, audioSettings(), { id }, all);
+    auto params = soloMuteOutputParams(model, audioSettings(), { id }, all, selectionScore(score));
     auto found = params.find(id);
     if (found != params.end()) {
         out.solo = found->second.solo;
@@ -2528,7 +2708,7 @@ std::string leve::playbackMixer(MasterScore* score)
         first = false;
         json += "{\"id\": " + jsonString("track:" + track.id.partId.toStdString() + ":" + track.id.instrumentId.toStdString())
                 + ", \"kind\": \"" + track.kind + "\", \"name\": " + jsonString(track.name) + ", "
-                + mixerParamsJson(mixerTrackOutput(model, all, track.id))
+                + mixerParamsJson(mixerTrackOutput(score, model, all, track.id))
                 + ", \"sound\": " + mixerSoundJson(mixerTrackInput(track.id)) + "}";
     }
     for (aux_channel_idx_t idx = 0; idx < AUX_CHANNEL_NUM; ++idx) {
@@ -2559,7 +2739,7 @@ std::string leve::playbackMixer(MasterScore* score)
 static void mixerSoloMute(MasterScore* score, const PlaybackModel& model, const InstrumentTrackIdSet& all,
                           const InstrumentTrackId& id, bool isSolo, bool value)
 {
-    const AudioOutputParams shown = mixerTrackOutput(model, all, id);
+    const AudioOutputParams shown = mixerTrackOutput(score, model, all, id);
     leve::LeveAudioSettings::SoloMuteState state { shown.muted, shown.solo };
 
     auto setTrackSoloMuteState = [&](const leve::LeveAudioSettings::SoloMuteState& s) {
@@ -3180,7 +3360,7 @@ std::string leve::playbackDump(MasterScore* score)
         sent.emplace(trackId, std::move(params));
         added.insert(trackId);
     }
-    for (auto& [trackId, out] : soloMuteOutputParams(model, settings, added, model.existingTrackIdSet())) {
+    for (auto& [trackId, out] : soloMuteOutputParams(model, settings, added, model.existingTrackIdSet(), selectionScore(score))) {
         sent[trackId].out = std::move(out);
     }
 

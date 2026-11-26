@@ -16,6 +16,7 @@ import {
   OPEN_SUFFIXES,
   suffixOf,
   type AudioFormat,
+  type EngineRequest,
   type ImportOptions,
   type PageFont,
   type PageSize,
@@ -23,6 +24,7 @@ import {
   type PartsState,
   type PlayCommand,
   type PlayState,
+  type SelectionState,
   type ShownNotation,
   type WriteFormat,
   type WrittenFile,
@@ -160,6 +162,14 @@ async function loadPage(index: number, notation?: number): Promise<DrawPage> {
   return page;
 }
 
+/** A page's selected elements, drawn in their selection colors over it (item L5j); null when it has none. */
+async function loadSelectionPage(index: number): Promise<DrawPage | null> {
+  const drawn = await engine.request('selectionPage', { index });
+  if (!drawn) return null;
+  await Promise.all([fontsReady(drawn.fonts), loadImages(drawn.page)]);
+  return drawn.page;
+}
+
 // --- The open scores
 
 interface OpenScore {
@@ -232,6 +242,7 @@ const view = new ScoreView(
     showPage();
   },
   (index, count) => t('pageLabel', index + 1, count),
+  loadSelectionPage,
 );
 view.follow = playSettings.pan;
 
@@ -584,6 +595,7 @@ function activate(score: OpenScore): Promise<void> {
       score.zoom = firstZoom(score.sizes[0]);
     }
     view.show(score.sizes, score.zoom);
+    refreshSelection();
     desk.dataset.pages = String(score.sizes.length);
     desk.dataset.state = 'opening';
     desk.scrollLeft = score.scroll[0];
@@ -639,6 +651,7 @@ function applyShown(score: OpenScore, result: ShownNotation, before: string, was
   score.scroll = kept?.scroll ?? [0, 0];
   if (score !== current) return;
   view.show(score.sizes, score.zoom);
+  refreshSelection();
   desk.dataset.pages = String(score.sizes.length);
   desk.dataset.state = 'opening';
   desk.scrollLeft = score.scroll[0];
@@ -1131,6 +1144,16 @@ async function togglePlay(): Promise<void> {
     if (!audio && !(await startAudio())) return;
     audio!.resume();
     await sendPlay('play');
+  });
+}
+
+/** MuseScore's "Play from selection" (Shift+Space, item L5j): from the first selected element, or the last one clicked. */
+async function playFromSelection(): Promise<void> {
+  if (!current || audioStarting) return;
+  await holdingAudio(async () => {
+    if (!audio && !(await startAudio())) return;
+    audio!.resume();
+    await sendPlay('play-from-selection');
   });
 }
 
@@ -2237,6 +2260,74 @@ const endTouch = (event: PointerEvent) => {
 desk.addEventListener('pointerup', endTouch);
 desk.addEventListener('pointercancel', endTouch);
 
+// --- The selection (item L5j): a click (or a tap) on a page selects what it hits, as in MuseScore: Shift+click makes
+// a range up to it, Ctrl+click adds it (or cycles through elements on top of each other); a click on nothing clears
+// the selection, and so does Escape. While the score plays, a click only moves the playback there.
+
+let selectionShown: SelectionState | null = null;
+let selectionQueue: Promise<unknown> = Promise.resolve();
+
+function applySelection(result: { selection: SelectionState; play: PlayState | null }): void {
+  selectionShown = result.selection;
+  view.setSelection(result.selection);
+  if (result.play) showPlay(result.play);
+  // The mixer shows the tracks muted outside a range (PlaybackController::updateSoloMuteStates)
+  if (panel === 'mixer') void mixer?.refresh();
+}
+
+/** One selection request at a time, in order, for the score shown when it was asked. */
+function selectRequest<T extends 'select' | 'selectClear' | 'selection'>(type: T, body: Omit<Extract<EngineRequest, { type: T }>, 'id' | 'type'>): Promise<void> {
+  const score = current;
+  const run = selectionQueue.then(async () => {
+    if (!score || score !== current) return;
+    await currentInEngine();
+    const result = await engine.request(type, body as never);
+    if (score === current) applySelection(result as { selection: SelectionState; play: PlayState | null });
+  });
+  selectionQueue = run.catch(() => {});
+  return run.catch((error: unknown) => console.error('selection:', error));
+}
+
+/** The notation shown changed (another tab, a part, a change of the layout): its selection, as it is. */
+function refreshSelection(): void {
+  selectionShown = null;
+  void selectRequest('selection', {});
+}
+
+/** NotationConfiguration::selectionProximity (6 screen pixels by default), half of it each side of the point
+  (NotationViewInputController::hitWidth). A finger gets twice as much. */
+const SELECTION_PROXIMITY = 6;
+let pressed: { id: number; x: number; y: number; moved: boolean; touch: boolean } | null = null;
+desk.addEventListener('pointerdown', (event) => {
+  if (!event.isPrimary || event.button !== 0 || !current || app.dataset.area !== 'score') {
+    pressed = null;
+    return;
+  }
+  pressed = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, touch: event.pointerType === 'touch' };
+});
+desk.addEventListener('pointermove', (event) => {
+  if (!pressed || event.pointerId !== pressed.id) return;
+  if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > (pressed.touch ? 10 : 4)) pressed.moved = true;
+});
+desk.addEventListener('pointercancel', () => (pressed = null));
+desk.addEventListener('pointerup', (event) => {
+  const press = pressed;
+  pressed = null;
+  // A click only: not a drag, a scroll or two fingers zooming, and on the pages (not on the scroll bars)
+  if (!press || event.pointerId !== press.id || press.moved || pinch || touches.size > 0 || !current) return;
+  if (!(event.target as HTMLElement).closest?.('.pages')) return;
+  const modifiers = (event.shiftKey ? 1 : 0) | (event.ctrlKey || event.metaKey ? 2 : 0);
+  const at = view.pointAt(event.clientX, event.clientY);
+  if (!at) {
+    // Between the pages: a click on nothing (the selection goes, without Shift or Ctrl)
+    if (modifiers !== 1 && modifiers !== 2 && selectionShown && !selectionShown.none) void selectRequest('selectClear', {});
+    return;
+  }
+  const proximity = SELECTION_PROXIMITY * (press.touch ? 2 : 1);
+  const width = (proximity * 0.5) / (CSS_PX_PER_UNIT * view.zoom);
+  void selectRequest('select', { page: at.page, x: at.x, y: at.y, width, modifiers, playing: lastPlay.status === 'running' });
+});
+
 let pageFrame = 0;
 function showPage(): void {
   cancelAnimationFrame(pageFrame);
@@ -2339,10 +2430,6 @@ interface Command {
   label?: () => string;
 }
 const needsScore ={ enabled: () => !!current && app.dataset.area === 'score', why: () => t('noScoreOpen') };
-const whilePlaying = {
-  enabled: () => needsScore.enabled() && lastPlay.status === 'running',
-  why: () => (needsScore.enabled() ? t('loopMarkWhilePlaying') : t('noScoreOpen')),
-};
 /** Edit > Undo and Redo: on while the score shown has a change to undo or redo (NotationActionController). */
 const undoCommand = (redo: boolean): Command => ({
   enabled: () => needsScore.enabled() && !!(redo ? current?.parts.redo : current?.parts.undo),
@@ -2406,6 +2493,7 @@ const COMMANDS: Record<string, Command> = {
     run: () => window.open(`https://handbook.musescore.org/?tag=handbook&locale=${lang}`, '_blank', 'noopener'),
   },
   play: { ...needsScore, run: () => void togglePlay() },
+  'play-from-selection': { ...needsScore, run: () => void playFromSelection() },
   // Before the first Play the score is at its start already; with the audio engine let go (item L5v), the engine
   // moves where the next Play goes on from.
   stop: { ...needsScore, run: () => void ((audio || lastPlay.secs) && sendPlay('stop')) },
@@ -2416,9 +2504,9 @@ const COMMANDS: Record<string, Command> = {
   repeat: { ...needsScore, run: () => void toggle('repeat'), checked: () => playSettings.repeats },
   'play-chord-symbols': { ...needsScore, run: () => void toggle('play-chord-symbols'), checked: () => playSettings.chordSymbols },
   pan: { run: togglePan, checked: () => playSettings.pan },
-  // At the playing position. Otherwise MuseScore puts them at the selection, and there is none yet.
-  'loop-in': { ...whilePlaying, run: () => void toggle('loop-in') },
-  'loop-out': { ...whilePlaying, run: () => void toggle('loop-out') },
+  // At the playing position, or else at the selection (item L5j)
+  'loop-in': { ...needsScore, run: () => void toggle('loop-in') },
+  'loop-out': { ...needsScore, run: () => void toggle('loop-out') },
   zoomin: { ...needsScore, run: () => stepZoom(1) },
   zoomout: { ...needsScore, run: () => stepZoom(-1) },
   zoom100: { ...needsScore, run: () => setZoom(100) },
@@ -2568,6 +2656,12 @@ document.addEventListener('keydown', (event) => {
   }
   if (event.key === 'Escape' && narrow.matches && panel && app.dataset.area === 'score') {
     $<HTMLButtonElement>('#panel-close').click();
+    return;
+  }
+  // The "escape" action (NotationActionController::resetState): with a selection, it goes (item L5j)
+  if (event.key === 'Escape' && !typing && selectionShown && !selectionShown.none && current && app.dataset.area === 'score') {
+    event.preventDefault();
+    void selectRequest('selectClear', {});
     return;
   }
   const shortcut = shortcutOf(event);

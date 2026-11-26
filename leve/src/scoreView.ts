@@ -3,7 +3,7 @@
 // own canvas; a bigger one (from 400% on a computer, item L2c) only in the piece of it around the view, on a canvas laid
 // over the page, drawn again as the view scrolls past it. Zooming redraws at the new size.
 import { drawPage, loadImages, makeTextMasks, type DrawPage } from './draw';
-import type { LoopMarker, PageSize, PlayCursor } from './protocol';
+import type { LoopMarker, PageSize, PlayCursor, SelectionState } from './protocol';
 
 /** CSS pixels per engine unit at 100%: the engine's unit is 1/360 inch, CSS has 96 pixels per inch. */
 export const CSS_PX_PER_UNIT = 96 / 360;
@@ -74,21 +74,32 @@ export class ScoreView {
     return el;
   });
   private loop: (LoopMarker | null)[] = [null, null];
+  /** The selection (item L5j): the pages with selected elements, drawn again over each page in their selection colors
+   *  (null for a page that turned out to have none), and the range's outline, laid over the pages. */
+  private selection: SelectionState | null = null;
+  private readonly overlays = new Map<number, DrawPage | null>();
+  private readonly overlayLoading = new Set<number>();
+  private selectionGeneration = 0;
+  private rangeEls: HTMLElement[] = [];
 
   private readonly scroller: HTMLElement;
   private readonly load: (index: number) => Promise<DrawPage>;
   private readonly onDrawn: (index: number, canvas: HTMLCanvasElement | null) => void;
 
   private readonly label: (index: number, count: number) => string;
+  private readonly loadSelection: (index: number) => Promise<DrawPage | null>;
 
-  /** `onDrawn` is given the page's canvas when it was drawn whole, null when a piece of it was. */
+  /** `onDrawn` is given the page's canvas when it was drawn whole, null when a piece of it was. `loadSelection` gives
+   *  a page's selected elements drawn in their selection colors (item L5j). */
   constructor(
     scroller: HTMLElement,
     load: (index: number) => Promise<DrawPage>,
     onDrawn: (index: number, canvas: HTMLCanvasElement | null) => void = () => {},
     label: (index: number, count: number) => string = (index, count) => `Page ${index + 1} of ${count}`,
+    loadSelection: (index: number) => Promise<DrawPage | null> = () => Promise.resolve(null),
   ) {
     this.scroller = scroller;
+    this.loadSelection = loadSelection;
     this.label = label;
     this.load = load;
     this.onDrawn = onDrawn;
@@ -168,6 +179,72 @@ export class ScoreView {
     this.cursorEl.hidden = true;
     this.loop = [null, null];
     for (const el of this.loopEls) el.hidden = true;
+    this.selection = null;
+    this.overlays.clear();
+    this.overlayLoading.clear();
+    this.selectionGeneration += 1;
+    for (const el of this.rangeEls) el.remove();
+    this.rangeEls = [];
+  }
+
+  /** The selection changed (item L5j): the pages it was or is on are drawn again with it, and the range's outline moves. */
+  setSelection(selection: SelectionState | null): void {
+    const before = new Set(this.selection?.pages ?? []);
+    this.selection = selection && !selection.none ? selection : null;
+    this.selectionGeneration += 1;
+    for (const index of [...before, ...(this.selection?.pages ?? [])]) {
+      this.overlays.delete(index);
+      this.overlayLoading.delete(index);
+      const slot = this.slots[index];
+      if (slot?.drawnScale) slot.drawnScale = 0;
+    }
+    this.placeRange();
+    this.schedule();
+  }
+
+  /** The page under a point of the screen, and the point in the page's units (those of its draw commands), or null
+   *  between the pages. */
+  pointAt(clientX: number, clientY: number): { page: number; x: number; y: number } | null {
+    const scale = CSS_PX_PER_UNIT * this.zoomValue;
+    for (const slot of this.slots) {
+      const r = slot.canvas.getBoundingClientRect();
+      if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) continue;
+      return { page: slot.index, x: (clientX - r.left) / scale, y: (clientY - r.top) / scale };
+    }
+    return null;
+  }
+
+  /** NotationInteraction::drawSelectionRange: a rounded outline in the selection color, 3 screen pixels or 0.2 spatium
+   *  wide, over a fill of the same color at alpha 10. */
+  private placeRange(): void {
+    const rects = this.selection?.rects ?? [];
+    while (this.rangeEls.length > rects.length) this.rangeEls.pop()!.remove();
+    while (this.rangeEls.length < rects.length) {
+      const el = document.createElement('div');
+      el.className = 'sel-range';
+      this.rangeEls.push(el);
+    }
+    const scale = CSS_PX_PER_UNIT * this.zoomValue;
+    const pen = Math.max(3, (this.selection?.pen ?? 0) * scale);
+    rects.forEach(([page, x, y, w, h], i) => {
+      const el = this.rangeEls[i];
+      const slot = this.slots[page];
+      if (!slot) {
+        el.hidden = true;
+        return;
+      }
+      if (el.parentElement !== this.pages) this.pages.append(el);
+      const style = el.style;
+      // The outline is centered on the rectangle's edge, as a stroked path is.
+      style.left = `${slot.canvas.offsetLeft + x * scale - pen / 2}px`;
+      style.top = `${slot.canvas.offsetTop + y * scale - pen / 2}px`;
+      style.width = `${w * scale + pen}px`;
+      style.height = `${h * scale + pen}px`;
+      style.borderWidth = `${pen}px`;
+      // addRoundedRect(rect, 4, 4): 4 of the score's units (1/1200 inch)
+      style.borderRadius = `${(4 * 360) / 1200 * scale + pen / 2}px`;
+      el.hidden = false;
+    });
   }
 
   /** Shows the loop's markers (LoopMarker), or hides them with nulls. */
@@ -273,6 +350,7 @@ export class ScoreView {
     }
     this.placeCursor();
     this.placeLoop();
+    this.placeRange();
   }
 
   /** The engine laid the score out again (as after a video export, item L6g): each page is asked for again. */
@@ -373,7 +451,10 @@ export class ScoreView {
     const wanted = this.slots.filter((slot) => slot.near && this.stale(slot, scale)).sort((a, b) => distance(a.canvas) - distance(b.canvas));
     for (const slot of wanted) {
       const page = this.kept.get(slot.index);
-      if (page) {
+      if (page && this.selection?.pages.includes(slot.index) && !this.overlays.has(slot.index)) {
+        // Drawn once its selection is here too: until then the page keeps what it showed.
+        if (!this.overlayLoading.has(slot.index)) this.fetchOverlay(slot.index);
+      } else if (page) {
         this.draw(slot, page);
       } else if (!slot.loading && this.inFlight < IN_FLIGHT) {
         this.fetch(slot);
@@ -395,6 +476,23 @@ export class ScoreView {
         if (generation !== this.generation) return;
         slot.loading = false;
         this.inFlight -= 1;
+        this.schedule();
+      });
+  }
+
+  private fetchOverlay(index: number): void {
+    const generation = this.generation;
+    const selectionGeneration = this.selectionGeneration;
+    this.overlayLoading.add(index);
+    this.loadSelection(index)
+      .catch((error: unknown) => {
+        console.error(`selection on page ${index + 1}:`, error);
+        return null;
+      })
+      .then((overlay) => {
+        if (generation !== this.generation || selectionGeneration !== this.selectionGeneration) return;
+        this.overlayLoading.delete(index);
+        this.overlays.set(index, overlay);
         this.schedule();
       });
   }
@@ -456,11 +554,15 @@ export class ScoreView {
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (!drawPage(ctx, page, scale, left, top, scale, false, again ? Infinity : MASK_BUDGET_MS)) {
+    // The selected elements drawn again over the page, in their selection colors (item L5j)
+    const overlay = this.selection?.pages.includes(slot.index) ? this.overlays.get(slot.index) : null;
+    const drawn = drawPage(ctx, page, scale, left, top, scale, false, again ? Infinity : MASK_BUDGET_MS);
+    const overlayDrawn = !overlay || drawPage(ctx, overlay, scale, left, top, scale, false, again ? Infinity : MASK_BUDGET_MS);
+    if (!drawn || !overlayDrawn) {
       // An SVG image's pattern tiles made at this zoom (item L4w3), and the texts' masks (item L2h2), then the page
       // drawn again with them.
       const rect = slot.pieceRect;
-      void Promise.all([loadImages(page, scale, scale, left, top), makeTextMasks()]).then(() => {
+      void Promise.all([loadImages(page, scale, scale, left, top), ...(overlay ? [loadImages(overlay, scale, scale, left, top)] : []), makeTextMasks()]).then(() => {
         if (slot.drawnScale === scale && slot.pieceRect === rect && this.kept.get(slot.index) === page) this.draw(slot, page, true);
       });
     }

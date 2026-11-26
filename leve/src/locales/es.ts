@@ -37,7 +37,6 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   panelOptions: 'Más opciones',
   notYet: 'Aún no disponible',
   notYetOf: '%1: aún no disponible',
-  loopMarkWhilePlaying: 'Por ahora solo mientras suena la partitura (aún no hay selección)',
   panelEmpty: 'Aún no disponible. Por ahora esta versión abre y muestra partituras; escribir llegará después.',
   zoom: 'Zoom',
   zoomBox: 'Porcentaje de zoom',

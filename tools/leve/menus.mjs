@@ -242,7 +242,7 @@ const playbackSettings = [
 // The actions the toolbars, the panels' rail and the status bar show, and the commands the page runs by their
 // shortcut (File > Save, Save as, Save a copy), by the code MuseScore gives them.
 const TOOLBAR = [
-  'play', 'rewind', 'loop', 'metronome', 'action://notation/undo', 'action://notation/redo', 'print', 'file-export', 'file-new',
+  'play', 'play-from-selection', 'rewind', 'loop', 'metronome', 'action://notation/undo', 'action://notation/redo', 'print', 'file-export', 'file-new',
   'file-open', 'file-close', 'note-input', 'pad-note-16', 'pad-note-8', 'pad-note-4', 'pad-note-2', 'pad-note-1', 'pad-dot',
   'pad-rest', 'sharp', 'flat', 'nat', 'tie', 'add-slur', 'add-sforzato', 'add-tenuto', 'add-marcato', 'triplet',
   'voice-1', 'voice-2', 'voice-3', 'voice-4', 'zoomin', 'zoomout', 'toggle-palettes', 'toggle-instruments', 'inspector',

@@ -28,6 +28,7 @@ import {
   type InstrumentSettings,
   type InstrumentsCatalog,
   type ScoreOrders,
+  type SelectionState,
   type LayoutState,
   type StaffSettings,
   type MetersEvent,
@@ -1074,13 +1075,20 @@ async function drawPage(index: number, notation?: number): Promise<{ result: Dra
   const json =
     notation !== undefined ? withNotation(notation, () => pageJson(index)) : index === 0 && opened.firstPage ? opened.firstPage : pageJson(index);
   if (index === 0 && notation === undefined) opened.firstPage = null;
+  return drawnFrom(json);
+}
+
+/** A page's draw commands (or the selection's over it, item L5j) with the fonts they use: those the page has not had
+ *  yet with their bytes. */
+async function drawnFrom(json: string): Promise<{ result: DrawnPage; transfer: Transferable[] }> {
+  const e = engine!;
   const page = JSON.parse(json) as DrawPage;
   const fonts: PageFont[] = [];
   const transfer: Transferable[] = [];
   for (const style of fontStylesOf(page)) {
     const used = JSON.parse(
       text(
-        engine.ccall('leve_font_file', 'number', ['string', 'number', 'number', 'number'], [
+        e.ccall('leve_font_file', 'number', ['string', 'number', 'number', 'number'], [
           style.family,
           style.bold ? 1 : 0,
           style.italic ? 1 : 0,
@@ -1098,7 +1106,7 @@ async function drawPage(index: number, notation?: number): Promise<{ result: Dra
       // from the file system, downloaded here.
       let bytes = engineFont(used.file);
       if (!bytes) {
-        const { node } = engine.FS.lookupPath(`/res/${used.file}`);
+        const { node } = e.FS.lookupPath(`/res/${used.file}`);
         const file = missing.get(node);
         if (file) loadNow(node, file);
         bytes = node.contents!.subarray(0, node.usedBytes);
@@ -1111,6 +1119,20 @@ async function drawPage(index: number, notation?: number): Promise<{ result: Dra
   }
   await withTextAreas(page);
   return { result: { page, fonts }, transfer };
+}
+
+// --- The selection (item L5j): a click on a page selects what it hits (leve_select). The playback hears of it
+// (leve_play_selection) once its code is downloaded; before, the engine keeps it for the first Play.
+
+function selectionOf(json: string | null): SelectionState {
+  return JSON.parse(json ?? '{"none":true,"range":false,"count":0,"changed":false,"pages":[],"rects":[],"pen":0}') as SelectionState;
+}
+
+function selectionReply(json: string | null): EngineResult['select'] {
+  const selection = selectionOf(json);
+  if (!engine!.leveParts.loaded.playback) return { selection, play: null };
+  engine!.ccall('leve_play_selection', null);
+  return { selection, play: playState() };
 }
 
 // --- Playback. The audio engine (MuseAudio.js) runs in the page's AudioWorklet; the engine here talks to it with
@@ -1574,6 +1596,44 @@ async function handle(data: EngineRequest): Promise<void> {
         if (!engine) throw new Error('the engine has not started');
         reply({ id: data.id, ok: true, result: playState() });
         break;
+      case 'select':
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({
+          id: data.id,
+          ok: true,
+          result: selectionReply(
+            text(
+              engine.ccall('leve_select', 'number', ['number', 'number', 'number', 'number', 'number', 'number'], [
+                data.page,
+                data.x,
+                data.y,
+                data.width,
+                data.modifiers,
+                data.playing ? 1 : 0,
+              ]),
+            ),
+          ),
+        });
+        break;
+      case 'selectClear':
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({ id: data.id, ok: true, result: selectionReply(text(engine.ccall('leve_select_clear', 'number'))) });
+        break;
+      case 'selection':
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({ id: data.id, ok: true, result: selectionReply(text(engine.ccall('leve_selection', 'number'))) });
+        break;
+      case 'selectionPage': {
+        if (!engine || !opened) throw new Error('no score is open');
+        const json = text(engine.ccall('leve_selection_page_json', 'number', ['number'], [data.index]));
+        if (json === null) {
+          reply({ id: data.id, ok: true, result: null });
+          break;
+        }
+        const { result, transfer } = await drawnFrom(json);
+        reply({ id: data.id, ok: true, result }, transfer);
+        break;
+      }
       case 'mixer':
         if (!engine || !opened) throw new Error('no score is open');
         reply({ id: data.id, ok: true, result: mixerState() });

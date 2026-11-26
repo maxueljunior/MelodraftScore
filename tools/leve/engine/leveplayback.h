@@ -12,8 +12,9 @@
  * What is written here is what in the desktop app lives in modules that need Qt: PlaybackController
  * (src/playback), NotationPlayback (src/notation) and PlaybackCursor (src/notationscene). Each function names the
  * one it follows. The mixer's saved state (audiosettings.json) is read and written by leveaudiosettings.cpp; the
- * mixer panel's side of MixerPanelModel and MixerChannelItem is here (playbackMixer). Not here yet
- * (docs/LEVE.md): what needs a selection (looping or playing from it).
+ * mixer panel's side of MixerPanelModel and MixerChannelItem is here (playbackMixer). What follows the selection
+ * (item L5j: the loop from it, playing from it, the mute outside a range) reads the selection the page made
+ * (leveselection.cpp).
  */
 #pragma once
 
@@ -148,12 +149,16 @@ muse::ByteArray playbackAudioSettingsToWrite();
 //! The mixer the page kept for a score it opens again (the engine holds one score at a time), in place of the file's.
 void playbackRestoreAudioSettings(const muse::ByteArray& json);
 
-//! "play" (MuseScore's play action: play, pause, or resume), "stop", "rewind", "seek" (value in seconds) and
+//! "play" (MuseScore's play action: play, pause, or resume), "play-from-selection" (item L5j), "stop", "rewind", "seek" (value in seconds) and
 //! "tempo" (value is the multiplier: 1 is 100%). The toggles of PlaybackController, which need no audio: "loop",
 //! "loop-in", "loop-out", "metronome", "countin", "repeat" and "play-chord-symbols"; and "settings", the four
 //! settings at once (value: 1 metronome, 2 count-in, 4 repeats, 8 chord symbols, added up). `score` is the open
 //! score.
 void playbackCommand(mu::engraving::MasterScore* score, const std::string& command, double value);
+
+//! Item L5j: the selection changed (PlaybackController::onSelectionChanged, and the seek of a click): the score's
+//! sequence hears of it now if it is made, else when it is (leveselection.h, SelectionNews).
+void playbackSelectionChanged(mu::engraving::MasterScore* score);
 
 //! Item L5r: the messages of a MIDI keyboard, one 20 ms batch of MIDI 1.0 channel messages packed as WinMM gives them
 //! (status | data1 << 8 | data2 << 16): NotationMidiInput's sound preview outside note input (each key heard on the

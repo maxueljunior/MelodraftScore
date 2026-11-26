@@ -1243,4 +1243,47 @@ if (!wrongOrder.length) {
   console.log("instrument ordering: a score's order set from the Layout panel's menu (Orchestra, Choir, Marching Band, Custom) saves the desktop's files, and an Undo takes it back");
 }
 
+// 21. Item L5j: playing with a selection, against what MuseScore's code makes of it (PlaybackController and
+// NotationPlayback; the selection made by the same clicks as the desktop's view: leve_select_measure goes through
+// NotationViewInputController's click on the measure's empty part, or with 4 on its first note). mixer.mscz: a flute and
+// a cello, four bars of 4/4 (1920 ticks each). A range on the flute's bars 2 and 3 (a click, then Shift+click):
+// updateSoloMuteStates force-mutes the cello and leaves the flute (instrumentTrackIdSetForRangePlayback);
+// toggleLoopPlayback loops from the range's start to its end; Escape (clearSelection) takes the mute away. Out of
+// playback, "Set loop marker left" goes to the selected note (addLoopBoundary with SelectedNoteTick: Score::pos, the
+// chord's tick), and the right marker, before it, then goes to the score's end (addLoopIn).
+const selectMeasure = (measure, staff, modifiers = 0) => JSON.parse(text(leve.call('leve_select_measure', 'number', ['number', 'number', 'number'], [measure, staff, modifiers])));
+const playState = () => JSON.parse(text(leve.call('leve_play_state', 'number')));
+const muteOf = (d, name) => {
+  const track = d.tracks.find((t) => t.instrument.includes(name));
+  return track ? [track.out.muted, track.out.forceMute] : null;
+};
+const selectionChecks = [];
+leve.open(join(root, 'tests/fixtures/playback/mixer.mscz'));
+selectionChecks.push(['nothing selected: flute and cello', rounded([muteOf(dump(), 'flute'), muteOf(dump(), 'violoncello')]), rounded([[false, false], [false, false]])]);
+const one = selectMeasure(1, 0);
+selectionChecks.push(['a click on bar 2: a range, on page 1', rounded([one.range, one.changed, one.pages, one.rects.length]), rounded([true, true, [0], 1])]);
+const two = selectMeasure(2, 0, 1);
+selectionChecks.push(['Shift+click on bar 3: the range grows', rounded([two.range, two.changed, two.rects.length]), rounded([true, true, 1])]);
+const ranged = dump();
+selectionChecks.push(['range on the flute: flute, cello (muted, force-muted)', rounded([muteOf(ranged, 'flute'), muteOf(ranged, 'violoncello')]), rounded([[false, false], [true, true]])]);
+command('loop');
+selectionChecks.push(['loop from the range', rounded([playState().loop, playState().loopTicks]), rounded([true, [1920, 5760]])]);
+command('loop');
+selectionChecks.push(['loop off again', rounded([playState().loop]), rounded([false])]);
+const cleared = JSON.parse(text(leve.call('leve_select_clear', 'number')));
+selectionChecks.push(['Escape: nothing selected, nobody muted', rounded([cleared.none, cleared.changed, muteOf(dump(), 'violoncello')]), rounded([true, true, [false, false]])]);
+command('loop');
+selectionChecks.push(['loop with the old markers, no range: the same', rounded([playState().loopTicks]), rounded([[1920, 5760]])]);
+command('loop');
+leve.open(join(root, 'tests/fixtures/playback/mixer.mscz'));
+const note = selectMeasure(1, 0, 4);
+selectionChecks.push(['a click on the first note of bar 2: one element, no range', rounded([note.range, note.count]), rounded([false, 1])]);
+command('loop-in');
+selectionChecks.push(['loop marker left at the selected note', rounded([playState().loop, playState().loopTicks]), rounded([true, [1920, 7680]])]);
+const wrongSelection = selectionChecks.filter(([, got, want]) => got !== want);
+for (const [name, got, want] of wrongSelection) fail(`selection: ${name}: ${got}, should be ${want}`);
+if (!wrongSelection.length) {
+  console.log('selection: a range mutes the tracks outside it, the loop goes from the range, Escape takes it away, and the left marker goes to the selected note, as MuseScore\'s code does');
+}
+
 process.exit(failed ? 1 : 0);

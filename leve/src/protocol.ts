@@ -223,6 +223,8 @@ export interface PlayState {
   loop?: boolean;
   loopIn?: LoopMarker | null;
   loopOut?: LoopMarker | null;
+  /** The loop's start and end ticks, while it is on (item L5j). */
+  loopTicks?: [number, number];
   /** The playback settings (NotationConfiguration): the metronome, the count-in, repeats and chord symbols. */
   metronome?: boolean;
   countIn?: boolean;
@@ -412,6 +414,7 @@ export interface VideoPlan {
  *  0 off). The toggles and the settings need no audio, and no score for "settings" and "soundfont-lowpass". */
 export type PlayCommand =
   | 'play'
+  | 'play-from-selection'
   | 'stop'
   | 'rewind'
   | 'seek'
@@ -431,6 +434,20 @@ export type PlayCommand =
 export interface ImportOptions {
   options: [string, string][];
   style?: string;
+}
+
+/** The selection in the notation shown (item L5j, leve_select): what the view draws of it. `pages`: the pages with a
+ *  selected element or a piece of the range (each drawn again with 'selectionPage'); `rects`: the range's area,
+ *  [page, x, y, w, h] in the units of the page's draw commands; `pen`: the least width of the range's outline in the
+ *  same units (the desktop's is 3 screen pixels, or 0.2 spatium when wider). */
+export interface SelectionState {
+  none: boolean;
+  range: boolean;
+  count: number;
+  changed: boolean;
+  pages: number[];
+  rects: [page: number, x: number, y: number, w: number, h: number][];
+  pen: number;
 }
 
 export type EngineRequest =
@@ -529,6 +546,15 @@ export type EngineRequest =
   /** The sounds the open score's tracks can ask the audio engine for (soundParts.ts). Needs no audio. */
   | { id: number; type: 'playSounds' }
   | { id: number; type: 'playState' }
+  /** A left click on a page (item L5j, leve_select): x, y and the hit width in the units of the page's draw commands;
+   *  `modifiers` 1 Shift, 2 Ctrl; `playing`: the score plays, and the click only moves the playback. */
+  | { id: number; type: 'select'; page: number; x: number; y: number; width: number; modifiers: number; playing: boolean }
+  /** The "escape" action with a selection (leve_select_clear). */
+  | { id: number; type: 'selectClear' }
+  /** The selection as it is (after the view changed). */
+  | { id: number; type: 'selection' }
+  /** The selected elements of a page, drawn in their selection colors (leve_selection_page_json); null when it has none. */
+  | { id: number; type: 'selectionPage'; index: number }
   /** The mixer panel's channels (leve_mixer). Needs no audio. */
   | { id: number; type: 'mixer' }
   /** A change made in the mixer panel (leve_mixer_set): the channel's id, the field and its value. */
@@ -580,6 +606,12 @@ export type EngineResult = {
   videoEnd: { ended: true };
   playSounds: TrackSounds[];
   playState: PlayState;
+  /** `play`: the playback state, when the playback code is there to hear of the selection (it moved, or the mute
+   *  changed); null before the first Play. */
+  select: { selection: SelectionState; play: PlayState | null };
+  selectClear: { selection: SelectionState; play: PlayState | null };
+  selection: { selection: SelectionState; play: PlayState | null };
+  selectionPage: DrawnPage | null;
   mixer: MixerState;
   mixerSet: { mixer: MixerState; play: PlayState };
   mixerSound: { mixer: MixerState; play: PlayState };

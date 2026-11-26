@@ -37,7 +37,6 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   panelOptions: '更多选项',
   notYet: '暂不可用',
   notYetOf: '%1：暂不可用',
-  loopMarkWhilePlaying: '目前仅在乐谱播放时可用（还没有选择功能）',
   panelEmpty: '暂不可用。目前此版本可以打开和显示乐谱；编写功能稍后推出。',
   zoom: '缩放',
   zoomBox: '缩放百分比',

@@ -5184,6 +5184,108 @@ test.describe('light version', () => {
     expect((await playState(page)).status).toBe('running');
   });
 
+  // Item L5j: the selection, as MuseScore's view makes it, and playing with it. mixer.mscz: a flute and a cello, four
+  // bars of 4/4 on one system. The flute's staff and bar lines are found in the page's pixels.
+  test('the selection: a click selects a bar, Shift+click a range, the loop and "Play from selection" use it, Escape clears it', async ({ page }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    await start(page);
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    const sheet = page.locator('canvas.page').first();
+    /** The first staff's lines (y) and the bar lines across it (x), in CSS pixels of the page, and the blue pixels. */
+    const look = () =>
+      sheet.evaluate((canvas: HTMLCanvasElement) => {
+        const ctx = canvas.getContext('2d')!;
+        const { width, height } = canvas;
+        const data = ctx.getImageData(0, 0, width, height).data;
+        const dark = (x: number, y: number) => {
+          const i = (y * width + x) * 4;
+          return data[i] + data[i + 1] + data[i + 2] < 660;
+        };
+        let blue = 0;
+        for (let i = 0; i < data.length; i += 4) if (data[i + 2] > 150 && data[i] < 60 && data[i + 1] < 140) blue++;
+        const rows: number[] = [];
+        for (let y = 0; y < height; y++) {
+          let count = 0;
+          for (let x = 0; x < width; x += 2) if (dark(x, y)) count++;
+          if (count > width * 0.6 / 2) rows.push(y);
+        }
+        // Rows next to each other are one line
+        const lines: number[] = [];
+        for (const y of rows) if (!lines.length || y - lines[lines.length - 1] > 2) lines.push(y);
+        const staff = lines.slice(0, 5);
+        const cello = lines.slice(5, 10);
+        const bars: number[] = [];
+        for (let x = 0; x < width; x++) {
+          let all = true;
+          for (let y = staff[0]; y <= staff[4]; y++) if (!dark(x, y)) { all = false; break; }
+          // A bar line is far from the last one: the clef's spine, next to the system's start, and the final bar
+          // line's thick stroke are not one
+          if (all && (!bars.length || x - bars[bars.length - 1] > width / 20)) bars.push(x);
+        }
+        const css = canvas.getBoundingClientRect().width / width;
+        return { staff: staff.map((y) => y * css), cello: cello.map((y) => y * css), bars: bars.map((x) => x * css), blue };
+      });
+    const before = await look();
+    expect(before.staff).toHaveLength(5);
+    expect(before.bars.length).toBeGreaterThanOrEqual(4);
+    expect(before.blue).toBe(0);
+    const box = (await sheet.boundingBox())!;
+    // The cello's top space: each of its bars has a whole note at its start, and nothing on the right
+    expect(before.cello).toHaveLength(5);
+    const middle = box.y + (before.cello[0] + before.cello[1]) / 2;
+    /** A click on the empty part of bar `n` (from 1) of the cello's staff. */
+    const bar = (n: number) => box.x + before.bars[n - 1] + (before.bars[n] - before.bars[n - 1]) * 0.75;
+    const ranges = page.locator('.sel-range');
+
+    // A click on bar 2: the bar is selected (a range, outlined) and its note drawn in the selection color.
+    await page.mouse.click(bar(2), middle);
+    await expect(ranges.locator('visible=true')).toHaveCount(1);
+    await expect.poll(async () => (await look()).blue, { timeout: 10_000 }).toBeGreaterThan(5);
+    const one = (await ranges.first().boundingBox())!;
+    // Shift+click on bar 3: the range goes to its end.
+    await page.keyboard.down('Shift');
+    await page.mouse.click(bar(3), middle);
+    await page.keyboard.up('Shift');
+    await expect.poll(async () => (await ranges.first().boundingBox())!.width, { timeout: 10_000 }).toBeGreaterThan(one.width * 1.5);
+    const range = (await ranges.first().boundingBox())!;
+    expect(range.x).toBeLessThan(box.x + before.bars[1] + 2);
+    expect(range.x + range.width).toBeGreaterThan(box.x + before.bars[3] - 4);
+
+    // The loop goes from the range's start to its end (toggleLoopPlayback), before anything plays.
+    const loop = page.getByRole('button', { name: 'Repetir a reprodução' });
+    await loop.click();
+    const markers = page.locator('.loop-mark');
+    await expect(markers.locator('visible=true')).toHaveCount(2);
+    const [first, last] = [(await markers.nth(0).boundingBox())!, (await markers.nth(1).boundingBox())!];
+    expect(first.x).toBeGreaterThan(box.x + before.bars[1]);
+    expect(first.x).toBeLessThan(box.x + before.bars[2]);
+    expect(last.x).toBeGreaterThan(box.x + before.bars[2]);
+    expect(last.x).toBeLessThan(box.x + before.bars[3] + 4);
+    await loop.click();
+    await expect(markers.locator('visible=true')).toHaveCount(0);
+
+    // "Play from selection" (Shift+Space): from bar 2.
+    await page.keyboard.press('Shift+Space');
+    await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
+    const started = (await playState(page)) as unknown as { measure: number; status: string };
+    expect(started.measure).toBeGreaterThanOrEqual(2);
+    expect(started.measure).toBeLessThanOrEqual(3);
+    await page.getByRole('button', { name: 'Pausar' }).click();
+    await expect(page.locator('body')).not.toHaveAttribute('data-play', 'running');
+
+    // Escape: nothing selected, nothing blue.
+    await page.locator('#score').focus();
+    await page.keyboard.press('Escape');
+    await expect(ranges.locator('visible=true')).toHaveCount(0);
+    await expect.poll(async () => (await look()).blue, { timeout: 10_000 }).toBe(0);
+
+    // A click on bar 4, then Play: it plays from there (the click moved the playback, seekElement).
+    await page.mouse.click(bar(4), middle);
+    await expect(ranges.locator('visible=true')).toHaveCount(1);
+    await playAndWait(page);
+    expect(((await playState(page)) as unknown as { measure: number }).measure).toBe(4);
+  });
+
   test('the metronome and the count-in sound over rests, with nothing more downloaded', async ({ page }) => {
     test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);

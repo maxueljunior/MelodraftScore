@@ -62,6 +62,7 @@
 #include "engraving/dom/measure.h"
 #include "engraving/dom/mscore.h"
 #include "engraving/dom/page.h"
+#include "engraving/dom/segment.h"
 #include "engraving/dom/part.h"
 #include "engraving/dom/staff.h"
 #include "engraving/dom/stafflines.h"
@@ -120,6 +121,7 @@
 #include "levefontprovider.h"
 #include "leveimportconfiguration.h"
 #include "leveplayback.h"
+#include "leveselection.h"
 #include "levemusicxmlconfiguration.h"
 #include "posixfilesystem.h"
 
@@ -985,6 +987,8 @@ int leve_open(const char* path)
 {
     //! The playback of the score that goes away stops, and its tracks leave the audio engine.
     leve::playbackScoreClosing();
+    //! and what the playback had not heard of its selection goes (item L5j)
+    leve::selectionForget();
     dropParts();
     s_score = nullptr;
     s_project = nullptr;
@@ -2367,6 +2371,181 @@ char* leve_page_svg_json(int page)
     return out;
 }
 
+// --- The selection (item L5j): a click on a page selects what it hits, as the desktop's view does (leveselection.cpp).
+// The selection is the notation shown's (each part has its own, as each desktop notation has its interaction).
+
+//! The page a selected element is drawn on, or null
+static const Page* pageOf(const EngravingItem* item)
+{
+    const EngravingItem* page = item ? item->findAncestor(ElementType::PAGE) : nullptr;
+    return page ? toPage(page) : nullptr;
+}
+
+//! The selection of the notation shown, as JSON: {"none", "range", "count", "pages": the pages with a selected
+//! element or a piece of the range, "rects": [[page, x, y, w, h], ...] the range's area (NotationSelectionRange::
+//! boundingArea), "pen": the least width of its outline (NotationInteraction::drawSelectionRange: 0.2 spatium)}, in
+//! the units of leve_page_json. The playback hears of a change of kind (leve::selectionTell).
+static std::string selectionJson(leve::SelectionClick click)
+{
+    const Score* score = drawnScore();
+    if (!score) {
+        return "{\"none\": true, \"range\": false, \"count\": 0, \"pages\": [], \"rects\": [], \"pen\": 0}";
+    }
+    const Selection& selection = score->selection();
+    leve::selectionTell(click, selection.isRange());
+
+    std::set<int> pages;
+    for (const EngravingItem* item : selection.elements()) {
+        if (const Page* page = pageOf(item)) {
+            pages.insert(static_cast<int>(page->pageNumber()));
+        }
+    }
+    const double scale = DrawData::CANVAS_DPI / mu::engraving::DPI;
+    std::string rects;
+    for (const RectF& rect : leve::selectionRangeArea(score)) {
+        //! the page the rectangle is on: its top left corner's
+        for (const Page* page : score->pages()) {
+            const RectF box = page->ldata()->bbox().translated(page->pos());
+            if (!box.contains(rect.topLeft())) {
+                continue;
+            }
+            const int index = static_cast<int>(page->pageNumber());
+            pages.insert(index);
+            rects += std::string(rects.empty() ? "" : ", ") + "[" + std::to_string(index) + ", "
+                     + std::to_string((rect.x() - page->pos().x()) * scale) + ", " + std::to_string((rect.y() - page->pos().y()) * scale)
+                     + ", " + std::to_string(rect.width() * scale) + ", " + std::to_string(rect.height() * scale) + "]";
+            break;
+        }
+    }
+    double pen = 0.0;
+    if (selection.isRange()) {
+        Measure* start = nullptr;
+        Measure* end = nullptr;
+        selection.measureRange(&start, &end);
+        if (start) {
+            pen = 0.20 * start->spatium() * scale;
+        }
+    }
+    std::string pageList;
+    for (int page : pages) {
+        pageList += std::string(pageList.empty() ? "" : ", ") + std::to_string(page);
+    }
+    return std::string("{\"none\": ") + (selection.isNone() ? "true" : "false") + ", \"range\": " + (selection.isRange() ? "true" : "false")
+           + ", \"count\": " + std::to_string(selection.elements().size()) + ", \"changed\": " + (click.changed ? "true" : "false")
+           + ", \"pages\": [" + pageList + "], \"rects\": [" + rects + "], \"pen\": " + std::to_string(pen) + "}";
+}
+
+//! A left click on page `page` at (x, y), in the units of leve_page_json, `width` the hit width in the same units
+//! (NotationViewInputController::hitWidth), `modifiers` 1 Shift, 2 Ctrl; `playing` while the score plays (the click
+//! only moves the playback). Returns the selection as selectionJson gives it. The caller frees it with leve_free.
+char* leve_select(int page, double x, double y, double width, int modifiers, int playing)
+{
+    Score* score = drawnScore();
+    if (!score || page < 0 || page >= static_cast<int>(score->npages())) {
+        return nullptr;
+    }
+    const Page* p = score->pages().at(page);
+    const double scale = mu::engraving::DPI / DrawData::CANVAS_DPI;
+    const PointF pos = p->pos() + PointF(x * scale, y * scale);
+    return copyText(selectionJson(leve::selectionClick(score, pos, width * scale, modifiers, playing != 0)));
+}
+
+//! For the tools: the same click on the measure `measure` (from 0) of the staff `staff` of the notation shown, as a
+//! click on the empty part of the staff hits it; with 4 added to `modifiers`, on the measure's first note or rest of
+//! that staff (a chord's top note)
+char* leve_select_measure(int measure, int staff, int modifiers)
+{
+    Score* score = drawnScore();
+    Measure* m = score ? score->crMeasure(measure) : nullptr;
+    if (!m || staff < 0 || staff >= static_cast<int>(score->nstaves())) {
+        return nullptr;
+    }
+    EngravingItem* hit = m;
+    if (modifiers & 4) {
+        Segment* segment = m->first(SegmentType::ChordRest);
+        EngravingItem* e = segment ? segment->element(static_cast<track_idx_t>(staff) * VOICES) : nullptr;
+        if (e && e->isChord()) {
+            e = toChord(e)->upNote();
+        }
+        if (e) {
+            hit = e;
+        }
+        modifiers &= ~4;
+    }
+    return copyText(selectionJson(leve::selectionClickOn(score, hit, static_cast<size_t>(staff), modifiers, m->canvasPos())));
+}
+
+//! The "escape" action with a selection (NotationInteraction::clearSelection). Returns the selection.
+char* leve_select_clear()
+{
+    leve::SelectionClick click;
+    Score* score = drawnScore();
+    if (score) {
+        click.wasRange = score->selection().isRange();
+        click.changed = leve::selectionClear(score);
+    }
+    return copyText(selectionJson(click));
+}
+
+//! The selection of the notation shown, as it is (after an undo, or another notation shown)
+char* leve_selection()
+{
+    leve::SelectionClick click;
+    return copyText(selectionJson(click));
+}
+
+//! The selected elements of page `page`, drawn in their selection color as the desktop's view draws them
+//! (EngravingItem::curColor out of printing), in the units and the form of leve_page_json: the page draws them over
+//! itself. Null when the page has none. The caller frees the result with leve_free.
+char* leve_selection_page_json(int page)
+{
+    Score* score = drawnScore();
+    if (!score || page < 0 || page >= static_cast<int>(score->npages())) {
+        return nullptr;
+    }
+    Page* p = score->pages().at(page);
+    std::vector<EngravingItem*> items;
+    for (EngravingItem* item : p->items(p->ldata()->bbox())) {
+        if (item->selected() && item->isInteractionAvailable()) {
+            items.push_back(item);
+        }
+    }
+    if (items.empty()) {
+        return nullptr;
+    }
+    //! Paint::paintItems' order
+    std::sort(items.begin(), items.end(), elementLessThan);
+
+    std::shared_ptr<rendering::IScoreRenderer> renderer
+        = modularity::globalIoc()->resolve<rendering::IScoreRenderer>(MODULE);
+    std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
+    const bool wasPrinting = score->printing();
+    score->setPrinting(false);
+    {
+        //! As Paint::paintScore sets the painter up for leve_page_json (isSetViewport, one page)
+        Painter painter(provider, "leve");
+        painter.setAntialiasing(true);
+        const SizeF size = p->ldata()->bbox().size() / mu::engraving::DPI;
+        painter.setViewport(RectF(0.0, 0.0, std::lrint(size.width() * DrawData::CANVAS_DPI), std::lrint(size.height() * DrawData::CANVAS_DPI)));
+        painter.setWindow(RectF(0.0, 0.0, std::lrint(size.width() * mu::engraving::DPI), std::lrint(size.height() * mu::engraving::DPI)));
+        painter.beginObject("page_" + std::to_string(page));
+        rendering::PaintOptions opt;
+        opt.isPrinting = false;
+        for (const EngravingItem* item : items) {
+            renderer->paintItem(painter, item, opt);
+        }
+        painter.endObject();
+    }
+    score->setPrinting(wasPrinting);
+
+    textsDrawn(*provider->drawData(), provider->drawData()->item);
+    ByteArray json = withTextRuns(DrawDataJson::toJson(provider->drawData(), false), *provider->drawData());
+    char* out = static_cast<char*>(std::malloc(json.size() + 1));
+    std::memcpy(out, json.constData(), json.size());
+    out[json.size()] = 0;
+    return out;
+}
+
 //! A tag of the score's information (File > Project properties), such as workTitle, in UTF-8; empty when it has
 //! none. The caller frees the result with leve_free.
 char* leve_meta_tag(const char* tag)
@@ -3005,12 +3184,22 @@ static void sortPartsAsTheyAre(Score* score)
 //! instruments", EditPart::moveParts); with `staves`, the staves at `list` (indices in the score) before or after the
 //! staff `destination`, all of one instrument (NotationParts::moveStaves: "Move staves", EditPart::moveStaves). One
 //! undoable change of that notation. Returns 1, or 0 when nothing moved.
+//! NotationParts::endInteractionWithScore (item L5j): setParts, removeParts, removeStaves, moveParts and moveStaves
+//! clear the selection of the notation shown first.
+static void endInteractionWithScore()
+{
+    if (Score* score = shownScore()) {
+        leve::selectionClear(score);
+    }
+}
+
 int leve_layout_move(int staves, const char* list, int destination, int after)
 {
     Score* score = shownScore();
     if (!s_score || !score || destination < 0) {
         return 0;
     }
+    endInteractionWithScore();
     if (staves) {
         if (destination >= static_cast<int>(s_score->nstaves())) {
             return 0;
@@ -3059,6 +3248,7 @@ int leve_layout_remove(int staves, const char* list)
     if (!s_score) {
         return 0;
     }
+    endInteractionWithScore();
     if (staves) {
         const std::vector<Staff*> masterStaves = stavesByIndex(s_score, list);
         if (masterStaves.empty()) {
@@ -3837,6 +4027,7 @@ int leve_parts_set(const char* json)
     if (!s_score || !json) {
         return 0;
     }
+    endInteractionWithScore();
     loadInstruments();
     const JsonObject root = JsonDocument::fromJson(ByteArray(json)).rootObject();
     const JsonArray rows = root.value("instruments").toArray();
@@ -4633,6 +4824,14 @@ void leve_play_command(const char* command, double value)
 
 //! Item L5r: a MIDI keyboard's messages, one batch (leveplayback.h, playbackMidiInput): the packed messages in
 //! decimal, separated by commas.
+//! Item L5j: the selection changed (leve_select, leve_select_clear, leve_selection): the score's sequence hears of it
+//! (leveplayback.h, playbackSelectionChanged). The page calls it once the playback code is downloaded; before, the
+//! sequence hears of it when it is made.
+void leve_play_selection()
+{
+    leve::playbackSelectionChanged(s_score);
+}
+
 void leve_play_midi_input(const char* messages)
 {
     std::vector<uint32_t> list;

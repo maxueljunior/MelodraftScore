@@ -37,7 +37,6 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   panelOptions: 'その他のオプション',
   notYet: 'まだ利用できません',
   notYetOf: '%1：まだ利用できません',
-  loopMarkWhilePlaying: '今のところスコアの再生中のみ（まだ選択がありません）',
   panelEmpty: 'まだ利用できません。今のところ、このバージョンはスコアを開いて表示します。書き込みは今後対応します。',
   zoom: 'ズーム',
   zoomBox: 'ズーム率',
