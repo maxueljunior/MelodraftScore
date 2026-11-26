@@ -138,8 +138,9 @@ if [ ! -f "$L/deps/musesans/MuseSans-Medium.ttf" ]; then
   cp "$L/ms/src/importexport/videoexport/internal/resources/MuseSans-Medium.ttf" "$L/deps/musesans/"
 fi
 
-# 5. The engine's data folder: fonts, styles, instruments, the codec tables of the Overture import (items L4b4, L4m).
-{ [ -f "$L/res/fonts/liberation/LiberationMono-BoldItalic.ttf" ] && [ -f "$L/res/fonts/crosextra/Caladea-BoldItalic.ttf" ] && [ -f "$L/res/fonts/selawik/selawkl.ttf" ] && [ -f "$L/res/fonts/liberation-narrow/GPL-2.txt" ] && [ -f "$L/res/fonts/dejavu/DEJAVU-LICENSE" ] && [ -f "$L/res/fonts/musesans/MuseSans-Medium.ttf" ] && [ -d "$L/res/mpe" ] && cmp -s "$ROOT/tools/leve/engine/codecs/big5.bin" "$L/res/codecs/big5.bin" && cmp -s "$ROOT/tools/leve/engine/codecs/simple.bin" "$L/res/codecs/simple.bin"; } || node "$ROOT/tools/leve/make-res.mjs" "$L/ms" "$L/res" "$L/deps/liberation" "$L/deps/crosextra" "$L/deps/selawik" "$L/deps/liberation-narrow" "$L/deps/dejavu" "$L/deps/musescoreicon" "$L/deps/musesans"
+# 5. The engine's data folder: fonts, styles, instruments, the codec tables of the Overture import (items L4b4, L4m),
+# the Braille panel's liblouis tables (item L3f).
+{ [ -f "$L/res/fonts/liberation/LiberationMono-BoldItalic.ttf" ] && [ -f "$L/res/fonts/crosextra/Caladea-BoldItalic.ttf" ] && [ -f "$L/res/fonts/selawik/selawkl.ttf" ] && [ -f "$L/res/fonts/liberation-narrow/GPL-2.txt" ] && [ -f "$L/res/fonts/dejavu/DEJAVU-LICENSE" ] && [ -f "$L/res/fonts/musesans/MuseSans-Medium.ttf" ] && [ -d "$L/res/mpe" ] && [ -f "$L/res/braille/en-ueb-g1.ctb" ] && cmp -s "$ROOT/tools/leve/engine/codecs/big5.bin" "$L/res/codecs/big5.bin" && cmp -s "$ROOT/tools/leve/engine/codecs/simple.bin" "$L/res/codecs/simple.bin"; } || node "$ROOT/tools/leve/make-res.mjs" "$L/ms" "$L/res" "$L/deps/liberation" "$L/deps/crosextra" "$L/deps/selawik" "$L/deps/liberation-narrow" "$L/deps/dejavu" "$L/deps/musescoreicon" "$L/deps/musesans"
 # 5b. What the prototype's fonts have (item L2d): fonts/fallback.txt, which the engine reads for a character a text's
 # font has not got. A second.
 node "$ROOT/tools/leve/fallback-fonts.mjs" "$L/res"

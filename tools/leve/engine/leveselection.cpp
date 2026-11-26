@@ -1173,6 +1173,48 @@ bool leve::selectionAction(Score* score, const std::string& code, SelectionClick
     return true;
 }
 
+bool leve::selectionMove(Score* score, const std::string& what, bool left, SelectionClick& out)
+{
+    if (!score) {
+        return false;
+    }
+    out.wasRange = score->selection().isRange();
+    const SelectionBefore before(score->selection());
+    const EngravingItem* show = nullptr;
+    if (what == "chord" || what == "measure") {
+        show = moveSelection(score, left, what.c_str());
+    } else if (what == "element") {
+        show = moveElementSelection(score, left);
+    } else if (what == "first" || what == "last") {
+        if (EngravingItem* element = what == "first" ? score->firstElement(true) : score->lastElement()) {
+            selectItems(score, { element }, SelectType::SINGLE, element->staffIdx());
+            show = element;
+        }
+    } else {
+        return false;
+    }
+    out.changed = before.changed(score->selection());
+    score->setSelectionChanged(false);
+    score->setPlayChord(false);
+    score->setPlayNote(false);
+    s_play = out.play = nullptr;
+    out.show = show;
+    out.isRange = score->selection().isRange();
+    return true;
+}
+
+void leve::selectionSelect(Score* score, EngravingItem* element, const EngravingItem* play, SelectionClick& out)
+{
+    out.wasRange = score->selection().isRange();
+    const SelectionBefore before(score->selection());
+    selectItems(score, { element }, SelectType::REPLACE);
+    out.changed = before.changed(score->selection());
+    score->setSelectionChanged(false);
+    //! (PlaybackController::playElements hears only what isPlayable)
+    s_play = out.play = play && play->isPlayable() ? play : nullptr;
+    out.isRange = score->selection().isRange();
+}
+
 leve::SelectionClick leve::selectionDoubleClick(Score* score, const PointF& pos, double width, int modifiers)
 {
     SelectionClick out;

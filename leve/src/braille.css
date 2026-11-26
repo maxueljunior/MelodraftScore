@@ -1,0 +1,100 @@
+/* The Braille panel (braille.ts), downloaded with it when the panel first opens. The tokens are style.css's. */
+.br {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 100%;
+}
+/* The mode, as the desktop names the text area: a lit mark and the name */
+.br-mode {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-variation-settings: 'wdth' 110;
+  color: var(--ink-soft);
+}
+html:is(:lang(ja), :lang(zh)) .br-mode {
+  letter-spacing: 0;
+}
+.br-led {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--jacket);
+  box-shadow: 0 0 0 3px rgb(31 62 158 / 18%);
+}
+/* The braille, on a sheet: the text area over a copy of its text that marks the current item. Both share the box, the
+   type and the wrapping, so the mark sits under the cells the cursor reads; the copy gives the sheet its height, and a
+   long measure scrolls with the panel. A braille cell has no break of its own (the blank, U+2800, is a character), so
+   a long line breaks anywhere. */
+.br-sheet {
+  position: relative;
+  background: #fff;
+  border: 1px solid var(--ink);
+  box-shadow: 0 2px 6px rgb(13 17 32 / 10%);
+}
+.br-text,
+.br-mirror {
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  font-family: 'Segoe UI Symbol', 'Apple Braille', 'Noto Sans Symbols 2', 'DejaVu Sans', sans-serif;
+  font-size: 30px;
+  line-height: 1.55;
+  letter-spacing: 0.04em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  tab-size: 4;
+  overflow: hidden;
+}
+.br-mirror {
+  position: relative;
+  min-height: 136px;
+  color: transparent;
+  pointer-events: none;
+}
+.br-mirror mark {
+  color: transparent;
+  background: rgb(31 62 158 / 14%);
+  box-shadow: inset 0 -3px 0 var(--jacket);
+  border-radius: 2px;
+}
+.br-text {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  resize: none;
+  background: transparent;
+  color: var(--ink);
+  caret-color: var(--jacket);
+  outline: none;
+}
+.br-text::selection {
+  background: var(--sticker);
+  color: var(--ink);
+}
+.br-sheet:focus-within {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.br-state {
+  color: var(--ink-soft);
+  line-height: 1.5;
+}
+.br-state[hidden] {
+  display: none;
+}
+.br-loading .br-sheet {
+  opacity: 0.45;
+}
+.br-hint {
+  color: var(--ink-soft);
+  line-height: 1.5;
+  max-width: 40ch;
+}

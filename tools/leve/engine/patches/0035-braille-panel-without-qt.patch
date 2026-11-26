@@ -1,0 +1,173 @@
+Light version: the Braille panel (item L3f) without Qt, with what the panel's functions in braille.cpp call.
+braillecode.h and braillecode.cpp: each of the 515 braille codes is a constant, its tag and dots as std::string_view,
+with nothing built when the program starts (each was an object built then, with its braille from translate2Braille,
+and put in a list nothing reads); the braille and the number of cells are made from the dots when asked for, by
+braille() and num_cells(), which brailleinput.cpp and brailleinputparser.cpp (the six-key input, not in the light
+engine yet) read as fields. braille.cpp and braillecode.cpp: where a code's dots go to translate2Braille, they are
+made a std::string. louis.cpp: QString becomes muse::String (the same UTF-16 lengths and the same split at the
+braille blank).
+
+diff --git a/src/braille/internal/braille.cpp b/src/braille/internal/braille.cpp
+index 58d30ec..ca4083a 100644
+--- a/src/braille/internal/braille.cpp
++++ b/src/braille/internal/braille.cpp
+@@ -1439,7 +1439,7 @@ void Braille::brailleMeasureItems(BrailleEngravingItemList* beiz, Measure* measu
+ */
+             resetOctave(staffCount);
+ 
+-            String in_accord = String::fromStdString(translate2Braille(Braille_FullMeasureAccord.code));
++            String in_accord = String::fromStdString(translate2Braille(std::string(Braille_FullMeasureAccord.code)));
+             BrailleEngravingItem bei = BrailleEngravingItem(BEIType::VoiceInAccord, NULL, in_accord);
+             beiz->insert(MAX_LIVE_BRAILLE_LENGTH, bei);
+ 
+@@ -1516,7 +1516,7 @@ void Braille::brailleMeasureLyrics(BrailleEngravingItemList* beiz, Measure* meas
+         if (lyrics[i].isEmpty()) {
+             lyrics[i].clear();
+         } else {
+-            String braille = String::fromStdString(translate2Braille(Braille_LyricLineIndicator.code));
++            String braille = String::fromStdString(translate2Braille(std::string(Braille_LyricLineIndicator.code)));
+             BrailleEngravingItem bei = BrailleEngravingItem(BEIType::LineIndicator, NULL, braille);
+             lyrics[i].insert(0, bei);
+             beiz->join(&lyrics[i], true, false);
+diff --git a/src/braille/internal/braillecode.cpp b/src/braille/internal/braillecode.cpp
+index 044eaae..3082378 100644
+--- a/src/braille/internal/braillecode.cpp
++++ b/src/braille/internal/braillecode.cpp
+@@ -28,27 +28,19 @@
+ #include "log.h"
+ 
+ namespace mu::engraving {
+-std::vector<braille_code*> master_braille_code_list;
+-
+-braille_code::braille_code(std::string t, std::string c)
++std::string braille_code::braille() const
+ {
+-    tag = t;
+-    code = c;
+-    braille = translate2Braille(code);
+-    num_cells = static_cast<int>(braille.length());
+-    master_braille_code_list.push_back(this);
++    return translate2Braille(std::string(code));
+ }
+ 
+-braille_code::~braille_code()
++int braille_code::num_cells() const
+ {
+-    tag.clear();
+-    code.clear();
+-    braille.clear();
++    return static_cast<int>(braille().length());
+ }
+ 
+ void braille_code::print()
+ {
+-    LOGD() << " Braille code " << tag << " " << code << " " << braille << " " << num_cells;
++    LOGD() << " Braille code " << std::string(tag) << " " << std::string(code) << " " << braille() << " " << num_cells();
+ }
+ 
+ braille_code Braille_CapIndicator = braille_code("CapIndicator", "6");
+@@ -982,13 +974,13 @@ std::string intToBrailleUpperNumbers(std::string txt, bool indicator)
+ {
+     std::string braille = "";
+     if (indicator) {
+-        braille.append(translate2Braille(Braille_NumIndicator.code));
++        braille.append(translate2Braille(std::string(Braille_NumIndicator.code)));
+     }
+ 
+     for (size_t i=0; i < txt.length(); i++) {
+         char c = txt.at(i);
+         if (c - '0' <= 9) {
+-            braille.append(translate2Braille(Braille_UpperNumbers[c - '0']->code));
++            braille.append(translate2Braille(std::string(Braille_UpperNumbers[c - '0']->code)));
+         }
+     }
+     return braille;
+diff --git a/src/braille/internal/braillecode.h b/src/braille/internal/braillecode.h
+index 3eb4c1e..c704d78 100644
+--- a/src/braille/internal/braillecode.h
++++ b/src/braille/internal/braillecode.h
+@@ -24,18 +24,21 @@
+ #define MU_BRAILLE_BRAILLEDOTS_H
+ 
+ #include <string>
++#include <string_view>
+ 
+ namespace mu::engraving {
++//! Light version: each code below is a constant, with nothing to build when the program starts (the 515 codes were
++//! built then, with the braille of each); the braille is made from the dots when asked for.
+ class braille_code
+ {
+ public:
+-    braille_code(std::string t, std::string c);
+-    ~braille_code();
++    constexpr braille_code(std::string_view t, std::string_view c)
++        : tag(t), code(c) {}
+     void print();
+-    std::string tag;
+-    std::string code;
+-    std::string braille;
+-    int num_cells;
++    std::string braille() const;
++    int num_cells() const;
++    std::string_view tag;
++    std::string_view code;
+ };
+ 
+ //In the table below, things added by Haipeng are indicated as this:
+diff --git a/src/braille/internal/louis.cpp b/src/braille/internal/louis.cpp
+index 1ae563d..ec8272b 100644
+--- a/src/braille/internal/louis.cpp
++++ b/src/braille/internal/louis.cpp
+@@ -27,7 +27,7 @@
+ #include <string.h>
+ #include <vector>
+ 
+-#include <QString>
++#include "types/string.h"
+ 
+ #include "braille/thirdparty/liblouis/liblouis/internal.h"
+ #include "braille/thirdparty/liblouis/liblouis/liblouis.h"
+@@ -271,9 +271,9 @@ std::vector<std::string> split_string(std::string txt, int width)
+ {
+     std::vector<std::string> lines;
+ 
+-    QString str = QString::fromStdString(txt);
++    muse::String str = muse::String::fromStdString(txt);
+ 
+-    int len = str.length();
++    int len = static_cast<int>(str.size());
+ 
+     if (len <= width) {
+         lines.push_back(txt);
+@@ -283,8 +283,8 @@ std::vector<std::string> split_string(std::string txt, int width)
+     while (len > width) {
+         int idx = width - 1;
+         for (; idx >= 0; idx--) {
+-            QString ch = str.left(idx).right(1);
+-            if (ch == "⠀") {
++            muse::String ch = idx > 0 ? str.mid(static_cast<size_t>(idx) - 1, 1) : muse::String();
++            if (ch == muse::String(u"⠀")) {
+                 break;
+             }
+         }
+@@ -292,10 +292,10 @@ std::vector<std::string> split_string(std::string txt, int width)
+             idx = width;
+         }
+ 
+-        QString line = str.left(idx);
++        muse::String line = str.left(static_cast<size_t>(idx));
+ 
+-        str = str.right(len - idx);
+-        len = str.length();
++        str = str.mid(static_cast<size_t>(idx));
++        len = static_cast<int>(str.size());
+         lines.push_back(line.toStdString());
+     }
+     if (len > 0) {
+@@ -343,5 +343,5 @@ std::string braille_multi_line_translate(const char* table_name, std::string txt
+ int get_braille_text_length(const char* table_name, std::string txt)
+ {
+     std::string buffer = braille_translate(table_name, txt);
+-    return QString::fromStdString(txt).length();
++    return static_cast<int>(muse::String::fromStdString(txt).size());
+ }

@@ -129,6 +129,13 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   mxNoSounds: 'Die Klänge konnten nicht aufgelistet werden: Diese Kopie der App hat keinen Klang.',
   mxFxOn: '%1: an',
   browserKey: 'In einem Browser-Tab behält der Browser %1 für sich. Hier funktioniert es im Vollbild (%2, F11) oder mit Notavia als installierter App (die Schaltfläche Installieren des Browsers, in der Adressleiste).',
+  // The Braille panel (braille.ts, item L3f): MuseScore's "Braille" and "Navigation mode" (braille/view)
+  braille: 'Braille',
+  brNavigation: 'Navigationsmodus',
+  brHint: 'Der ausgewählte Takt in Braille. Bewegen Sie den Cursor darin, um auszuwählen, was darunter liegt; Strg+Links und Strg+Rechts gehen zu einem anderen Takt, Alt+Links und Alt+Rechts Element für Element.',
+  brLoading: 'Braille wird vorbereitet…',
+  brFailed: 'Das Braille-Panel wurde nicht geöffnet: %1',
+  brInputLater: 'Sechs-Tasten Eingabemodus: noch nicht verfügbar. Er kommt mit der Noteneingabe.',
 };
 
 const locale: Locale = {

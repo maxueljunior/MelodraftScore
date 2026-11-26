@@ -129,6 +129,13 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   mxNoSounds: 'Impossible de lister les sons : cette copie de l’application n’a pas de son.',
   mxFxOn: '%1 : activé',
   browserKey: 'Dans un onglet, le navigateur garde %1 pour lui. Ici, le raccourci fonctionne en plein écran (%2, F11) ou avec Notavia installé comme application (le bouton Installer du navigateur, dans la barre d’adresse).',
+  // The Braille panel (braille.ts, item L3f): MuseScore's "Braille" and "Navigation mode" (braille/view)
+  braille: 'Braille',
+  brNavigation: 'Mode navigation',
+  brHint: 'La mesure sélectionnée en braille. Déplacez le curseur dans le texte pour sélectionner ce qui s’y trouve ; Ctrl+Gauche et Ctrl+Droite passent à une autre mesure, Alt+Gauche et Alt+Droite élément par élément.',
+  brLoading: 'Préparation du braille…',
+  brFailed: 'Le panneau Braille ne s’est pas ouvert : %1',
+  brInputLater: 'Saisie des notes par Six touches : pas encore disponible. Elle viendra avec la saisie des notes.',
 };
 
 const notes: Record<NoteKey, string> = {

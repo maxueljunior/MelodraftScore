@@ -3,6 +3,7 @@
 //   node tools/leve/make-res.mjs <MuseScore source> <output dir> <text fonts dir> [<text fonts dir> ...]
 import { copyFileSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { copyBrailleTables } from './braille-tables.mjs';
 
 const [source, out, ...textFonts] = process.argv.slice(2);
 if (!source || !out || !textFonts.length) {
@@ -47,6 +48,12 @@ for (const name of readdirSync(codecs).filter((file) => file.endsWith('.bin'))) 
   copyFileSync(join(codecs, name), join(out, 'codecs', name));
   files += 1;
   bytes += readFileSync(join(codecs, name)).length;
+}
+// The liblouis tables of the Braille panel (item L3f, tools/leve/braille-tables.mjs), into braille/.
+{
+  const copied = copyBrailleTables(source, out);
+  files += copied.files;
+  bytes += copied.bytes;
 }
 // The free fonts the engine uses for Windows fonts (items L2j, L2k and L2l; tools/leve/setup.sh downloads them), and the
 // fonts the web prototype falls back to that MuseScore's engraving resources have not got (item L2d: DejaVu Sans and

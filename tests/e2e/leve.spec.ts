@@ -5479,6 +5479,64 @@ test.describe('light version', () => {
     await expect(status).toHaveText(partSelection!);
   });
 
+  // Item L3f: View > Braille: the welcome, then the selected measure in braille, following the selection; the cursor
+  // moved in the text selects what it is on; Ctrl+Right goes to the next measure. The panel's code (the engine's braille
+  // part) and liblouis's tables come only when it opens, all before the engine needs them.
+  test('the Braille panel: the selected measure in braille, its cursor selecting in the score, downloaded when it opens', async ({ page }) => {
+    await start(page);
+    const status = page.locator('#status');
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    const tables = async () => (await engineStats(page)).resources.filter((r) => r.name.includes('/res/braille/')).length;
+    expect((await engineStats(page)).engineParts).not.toContain('braille');
+    expect(await tables()).toBe(0);
+
+    // A note selected before the panel opens: the desktop's panel does nothing while closed, so it opens on the welcome
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Nota; Altura: G5');
+    await page.locator('#rail [data-panel="braille"]').click();
+    const area = page.locator('.br-text');
+    await expect(area).toHaveValue(/^[⠀-⣿ ]+$/, { timeout: 30_000 });
+    await expect(page.locator('.br-mode')).toHaveText('Modo de navegação');
+    const welcome = await area.inputValue();
+    const stats = await engineStats(page);
+    expect(stats.engineParts).toContain('braille');
+    expect(stats.lateParts).toEqual([]);
+    expect(await tables()).toBeGreaterThan(10);
+
+    // The selection moves: the panel shows its measure, the current item marked
+    await page.locator('#score').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Compasso: 1; Batida: 2');
+    await expect(area).not.toHaveValue(welcome);
+    const measure1 = await area.inputValue();
+    expect(measure1).toMatch(/[⠁-⣿]/);
+    await expect(page.locator('.br-mirror mark')).toHaveCount(1);
+    const marked = await page.locator('.br-mirror mark').textContent();
+    expect(measure1).toContain(marked!);
+
+    // In the text, reached from the keyboard: its cursor at the current item; the arrows move it, and what it comes to
+    // is selected in the score (here the bar's first element, before the note)
+    await area.focus();
+    const before = await status.textContent();
+    for (let i = 0; i < 12 && (await status.textContent()) === before; i += 1) await page.keyboard.press('ArrowLeft');
+    await expect(status).not.toHaveText(before!);
+    await expect(status).toHaveText(/Compasso( exibido)?: 1;.*Pauta 1/);
+    await expect(area).toHaveValue(measure1);
+
+    // Ctrl+Right: the next measure, and its braille
+    await page.keyboard.press('Control+ArrowRight');
+    await expect(status).toContainText('Compasso: 2');
+    await expect(area).not.toHaveValue(measure1);
+    // The keys are the panel's: the text never changes, and the six-key input says it comes with note input
+    const measure2 = await area.inputValue();
+    await page.keyboard.type('fdsa');
+    await expect(area).toHaveValue(measure2);
+    await page.keyboard.press('n');
+    await expect(page.locator('#toast')).toContainText('Modo de entrada de seis teclas: ainda não disponível');
+  });
+
   test('the metronome and the count-in sound over rests, with nothing more downloaded', async ({ page }) => {
     test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);

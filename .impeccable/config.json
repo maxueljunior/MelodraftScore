@@ -46,6 +46,12 @@
         ],
         "createdAt": "2026-11-19T13:08:07.388Z",
         "reason": "User (2026-11-17, docs/LANDING.md and DESIGN.md Colors): paper #eeeae0 is the pinned Sleeve Paper of the Cobalt and tangerine palette, deliberately cream; the app takes it in L3l (user's request of 2026-11-19, docs/LEVE.md)"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "segoe ui symbol",
+        "createdAt": "2026-11-26T06:41:30.516Z",
+        "reason": "agent L3f: Unicode braille cells (U+2800-28FF) need a system font that has them; Archivo has none"
       }
     ]
   }

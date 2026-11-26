@@ -66,6 +66,16 @@ bool selectionClear(mu::engraving::Score* score);
 //! plays, the arrows move the playback instead: the page sends them there.)
 bool selectionAction(mu::engraving::Score* score, const std::string& code, SelectionClick& out);
 
+//! Item L3f: NotationInteraction's moves as the Braille panel calls them (NotationBraille::setKeys), without an action's
+//! seek nor sound: moveSelection by "chord" or "measure" (Score::move) and by "element" (moveElementSelection), and
+//! "first" and "last" (selectFirstElement(), frames too, and selectLastElement). False for another `what`.
+bool selectionMove(mu::engraving::Score* score, const std::string& what, bool left, SelectionClick& out);
+
+//! Item L3f: NotationInteraction::select({ element }), as the Braille panel selects what its cursor is on, with `play`
+//! the element to hear (or null)
+void selectionSelect(mu::engraving::Score* score, mu::engraving::EngravingItem* element, const mu::engraving::EngravingItem* play,
+                     SelectionClick& out);
+
 //! Item L5j2: a double click at `pos` (NotationViewInputController::mouseDoubleClickEvent, without text editing nor
 //! note input): on a note its whole chord, on a fret diagram it with its chord symbol.
 SelectionClick selectionDoubleClick(mu::engraving::Score* score, const muse::PointF& pos, double width, int modifiers);

@@ -128,6 +128,13 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   mxNoSounds: 'サウンドを一覧にできませんでした：このアプリにはサウンドがありません。',
   mxFxOn: '%1：オン',
   browserKey: 'ブラウザーのタブでは、%1 はブラウザーが使います。ここでは全画面（%2、F11）または Notavia をアプリとしてインストールすると使えます（アドレスバーにあるブラウザーの「インストール」ボタン）。',
+  // The Braille panel (braille.ts, item L3f): MuseScore's "Braille" and "Navigation mode" (braille/view)
+  braille: '点字',
+  brNavigation: 'ナビゲーションモード',
+  brHint: '選択した小節の点字です。カーソルを動かすと、その位置の要素が選択されます。Ctrl+← と Ctrl+→ で別の小節へ、Alt+← と Alt+→ で要素ごとに移動します。',
+  brLoading: '点字を準備しています…',
+  brFailed: '点字パネルを開けませんでした: %1',
+  brInputLater: '6キー入力モード: まだ使えません。音符入力と一緒に追加されます。',
 };
 
 const locale: Locale = {

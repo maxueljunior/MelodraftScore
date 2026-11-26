@@ -123,6 +123,7 @@
 #include "leveimportconfiguration.h"
 #include "leveplayback.h"
 #include "leveselection.h"
+#include "levebraille.h"
 #include "levemusicxmlconfiguration.h"
 #include "posixfilesystem.h"
 
@@ -2675,6 +2676,67 @@ int leve_selection_restore(const char* saved)
         }
     }
     return any ? 1 : 0;
+}
+
+// --- The Braille panel (item L3f, levebraille.cpp), in the engine's braille part, downloaded when the panel opens.
+
+static std::string brailleJson(const leve::BrailleText& braille)
+{
+    return "{\"text\": " + jsonText(String::fromStdString(braille.text)) + ", \"start\": " + std::to_string(braille.start)
+           + ", \"end\": " + std::to_string(braille.end) + "}";
+}
+
+//! The panel's text and, when the selection was asked to change, the selection as selectionJson gives it
+static std::string brailleReply(bool selected, const leve::SelectionClick& click)
+{
+    return "{\"braille\": " + brailleJson(leve::brailleText()) + ", \"selection\": " + (selected ? selectionJson(click) : "null") + "}";
+}
+
+//! Starts the panel (NotationBraille::init): liblouis reads its tables in `tablesDir`, and translates the lyrics and
+//! texts with `table`, the preference "Braille table for lyrics" as the desktop keeps it. Returns the panel's text as
+//! leve_braille does. The caller frees it with leve_free.
+char* leve_braille_init(const char* tablesDir, const char* table)
+{
+    leve::brailleInit(tablesDir ? tablesDir : "", table ? table : "");
+    return copyText(brailleJson(leve::brailleText()));
+}
+
+//! The panel's text, {"text", "start", "end"} (leve::BrailleText), after `change`: 0 the selection changed, 1 the
+//! notation changed (an edit, an undo), 2 another notation is shown or the score opened again, 3 none (the panel opened).
+//! An element's text (accessibleInfo) is in the app's language, as the status bar's.
+char* leve_braille(int change)
+{
+    const leve::BrailleChange changes[] = { leve::BrailleChange::Selection, leve::BrailleChange::Notation, leve::BrailleChange::Other,
+                                            leve::BrailleChange::Show };
+    if (change < 0 || change > 3) {
+        return nullptr;
+    }
+    s_statusScope = true;
+    const leve::BrailleText braille = leve::brailleUpdate(drawnScore(), changes[change]);
+    s_statusScope = false;
+    return copyText(brailleJson(braille));
+}
+
+//! The cursor moved to `pos` in the panel's text (leve::brailleCursor). Returns {"braille", "selection"}: the panel's
+//! text, and the selection when one was asked for (with "play" when the page is to make the element heard), or null.
+char* leve_braille_cursor(int pos)
+{
+    leve::SelectionClick click;
+    s_statusScope = true;
+    const bool selected = leve::brailleCursor(drawnScore(), pos, click);
+    s_statusScope = false;
+    return copyText(brailleReply(selected, click));
+}
+
+//! Keys pressed together in the panel, as it joins them ("Ctrl+Left", leve::brailleKeys). Returns {"braille",
+//! "selection"} as leve_braille_cursor, or null for keys that do nothing.
+char* leve_braille_keys(const char* keys)
+{
+    leve::SelectionClick click;
+    s_statusScope = true;
+    const bool moved = keys && leve::brailleKeys(drawnScore(), keys, click);
+    s_statusScope = false;
+    return moved ? copyText(brailleReply(true, click)) : nullptr;
 }
 
 //! The selected elements of page `page`, drawn in their selection color as the desktop's view draws them

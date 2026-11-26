@@ -466,6 +466,13 @@ const en = {
   instNone: 'No instrument is called “%1”.',
   menuBack: 'Back',
   browserKey: 'In a browser tab the browser keeps %1 for itself. It works here in full screen (%2, F11) or with Notavia installed as an app (the browser’s Install button, in the address bar).',
+  // The Braille panel (braille.ts, item L3f): MuseScore's "Braille" and "Navigation mode" (braille/view)
+  braille: 'Braille',
+  brNavigation: 'Navigation mode',
+  brHint: 'The selected measure in braille. Move the cursor through it to select what it is on; Ctrl+Left and Ctrl+Right go to another measure, Alt+Left and Alt+Right element by element.',
+  brLoading: 'Getting the braille ready…',
+  brFailed: 'The Braille panel did not open: %1',
+  brInputLater: 'Six-key input mode: not available yet. It comes with note input.',
   // Edit > Preferences (item L4e): the texts MuseScore's dialog has are in preferencesData.ts; these are the app's
 };
 type Key = keyof typeof en;
@@ -843,6 +850,13 @@ const pt: Record<Key, string> = {
   instNone: 'Nenhum instrumento se chama “%1”.',
   menuBack: 'Voltar',
   browserKey: 'Numa aba, o navegador fica com %1 para ele. Aqui o atalho funciona em tela cheia (%2, F11) ou com o Notavia instalado como app (o botão Instalar do navegador, na barra de endereço).',
+  // The Braille panel (braille.ts, item L3f): MuseScore's "Braille" and "Navigation mode" (braille/view)
+  braille: 'Braille',
+  brNavigation: 'Modo de navegação',
+  brHint: 'O compasso selecionado em braille. Mova o cursor por ele para selecionar o que estiver sob o cursor; Ctrl+Esquerda e Ctrl+Direita vão a outro compasso, Alt+Esquerda e Alt+Direita, elemento por elemento.',
+  brLoading: 'Preparando o braille…',
+  brFailed: 'O painel Braille não abriu: %1',
+  brInputLater: 'Modo de entrada de seis teclas: ainda não disponível. Vem com a inserção de notas.',
 };
 
 /** The message `key`, with %1, %2… replaced by `args`. */

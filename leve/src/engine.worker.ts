@@ -41,6 +41,7 @@ import {
   type PartsKept,
   type PartsState,
   type ShownNotation,
+  type BrailleText,
   type PlayCommand,
   type PlayEvent,
   type PlayState,
@@ -535,6 +536,7 @@ async function restart(): Promise<void> {
   loaded = 0;
   opened = null;
   exportNotation = -2;
+  brailleStarted = false;
   // The audio engine keeps the old engine's tracks: the page starts a new one at the next Play.
   playing = false;
   released = false;
@@ -1144,10 +1146,32 @@ function selectionOf(json: string | null): SelectionState {
 }
 
 function selectionReply(json: string | null): EngineResult['select'] {
-  const selection = selectionOf(json);
+  return brailleSelection(selectionOf(json));
+}
+
+/** The reply to a request that changed the selection: the selection, and the playback state once the playback hears
+ *  of it. */
+function brailleSelection(selection: SelectionState): EngineResult['select'] {
   if (!engine!.leveParts.loaded.playback) return { selection, play: null };
   engine!.ccall('leve_play_selection', null);
   return { selection, play: playState() };
+}
+
+// --- The Braille panel (item L3f): its code is the engine's braille part, and liblouis reads its tables, data files in
+// res/braille. Both are downloaded when the panel first opens, all at once.
+
+/** The panel started in this engine (an engine started again starts it again, with the welcome). */
+let brailleStarted = false;
+
+async function brailleReady(table: string): Promise<Engine> {
+  if (!engine) throw new Error('the engine has not started');
+  if (!brailleStarted) {
+    const tables = Object.keys(manifest.files).filter((file) => file.startsWith('braille/'));
+    await Promise.all([loadPart('braille'), loadAhead(tables)]);
+    text(engine.ccall('leve_braille_init', 'number', ['string', 'string'], ['/res/braille', table]));
+    brailleStarted = true;
+  }
+  return engine;
 }
 
 // --- Playback. The audio engine (MuseAudio.js) runs in the page's AudioWorklet; the engine here talks to it with
@@ -1695,6 +1719,27 @@ async function handle(data: EngineRequest): Promise<void> {
         }
         reply({ id: data.id, ok: true, result: null });
         break;
+      case 'braille': {
+        const e = await brailleReady(data.table);
+        reply({ id: data.id, ok: true, result: JSON.parse(text(e.ccall('leve_braille', 'number', ['number'], [data.change])) ?? 'null') as BrailleText });
+        break;
+      }
+      case 'brailleCursor': {
+        if (!engine || !brailleStarted) throw new Error('the Braille panel has not started');
+        const json = JSON.parse(text(engine.ccall('leve_braille_cursor', 'number', ['number'], [data.pos])) ?? 'null') as {
+          braille: BrailleText;
+          selection: SelectionState | null;
+        };
+        reply({ id: data.id, ok: true, result: { braille: json.braille, selection: json.selection ? brailleSelection(json.selection) : null } });
+        break;
+      }
+      case 'brailleKeys': {
+        if (!engine || !brailleStarted) throw new Error('the Braille panel has not started');
+        const json = text(engine.ccall('leve_braille_keys', 'number', ['string'], [data.keys]));
+        const parsed = json === null ? null : (JSON.parse(json) as { braille: BrailleText; selection: SelectionState });
+        reply({ id: data.id, ok: true, result: parsed && { braille: parsed.braille, selection: brailleSelection(parsed.selection) } });
+        break;
+      }
       case 'playElement':
         if (!engine || !opened) throw new Error('no score is open');
         // (nothing to hear before the audio engine is linked, which loaded the playback code)

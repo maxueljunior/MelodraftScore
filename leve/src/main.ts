@@ -1969,7 +1969,7 @@ document.addEventListener('drop', (event) => {
 
 // --- Panels
 
-const PANELS: Record<string, 'palettes' | 'layout' | 'properties' | 'selectionFilter' | 'mixer' | 'pianoKeyboard' | 'timeline'> = {
+const PANELS: Record<string, 'palettes' | 'layout' | 'properties' | 'selectionFilter' | 'mixer' | 'pianoKeyboard' | 'timeline' | 'braille'> = {
   palettes: 'palettes',
   layout: 'layout',
   properties: 'properties',
@@ -1977,6 +1977,7 @@ const PANELS: Record<string, 'palettes' | 'layout' | 'properties' | 'selectionFi
   mixer: 'mixer',
   piano: 'pianoKeyboard',
   timeline: 'timeline',
+  braille: 'braille',
 };
 /** MuseScore opens the palettes at first; on a tablet or phone the panel would cover the score, so none is open. */
 let panel: string | null = narrow.matches ? null : 'palettes';
@@ -2023,12 +2024,8 @@ function showLayout(): void {
       change: layoutAction,
       hasParts: () => !!current?.parts.excerpts.length,
       notation: () => {
-        if (!current) return null;
-        // A number that changes when another notation is shown (the desktop's currentNotationChanged)
-        if (notationShown.score !== current || notationShown.view !== current.parts.view) {
-          notationShown = { score: current, view: current.parts.view, serial: notationShown.serial + 1 };
-        }
-        return { serial: notationShown.serial, main: current.parts.view < 0 };
+        const serial = shownNotationSerial();
+        return serial === null || !current ? null : { serial, main: current.parts.view < 0 };
       },
       tell,
     });
@@ -2037,15 +2034,61 @@ function showLayout(): void {
   });
 }
 
+/** A number that changes each time another notation is shown (the desktop's currentNotationChanged), or null when
+ *  none is shown. */
+function shownNotationSerial(): number | null {
+  if (!current) return null;
+  if (notationShown.score !== current || notationShown.view !== current.parts.view) {
+    notationShown = { score: current, view: current.parts.view, serial: notationShown.serial + 1 };
+  }
+  return notationShown.serial;
+}
+
 /** The panel open shows what the engine now has (another score or notation, or a change of it). */
 function refreshPanels(): void {
   if (panel === 'mixer') void mixer?.refresh();
   if (panel === 'layout') void layout?.refresh();
+  if (panel === 'braille') braille?.notationChanged();
+}
+
+// The Braille panel (braille.ts, item L3f), downloaded when it first opens, with the engine's braille part and the
+// liblouis tables.
+let braille: import('./braille').Braille | null = null;
+let brailleLoading: Promise<void> | null = null;
+/** "Unified English uncontracted braille [en-ueb-g1.ctb]": the default of Preferences > Braille's table for lyrics
+ *  (BrailleConfiguration), which the app has no page for yet. */
+const BRAILLE_TABLE = 'Unified English uncontracted braille [en-ueb-g1.ctb]';
+function showBraille(): void {
+  const open = panel === 'braille';
+  if (braille) braille.el.hidden = !open;
+  if (!open) return;
+  if (braille) {
+    braille.open();
+    return;
+  }
+  brailleLoading ??= import('./braille').then(({ Braille }) => {
+    braille = new Braille({
+      engine,
+      ready: async () => {
+        if (!current) return false;
+        await currentInEngine();
+        return true;
+      },
+      notation: shownNotationSerial,
+      selected: (result) => {
+        if (current) applySelection(result, true);
+      },
+      table: () => BRAILLE_TABLE,
+      tell,
+    });
+    panelBody.append(braille.el);
+    showBraille();
+  });
 }
 
 function showMixer(): void {
   const open = panel === 'mixer';
-  panelEmpty.hidden = open || panel === 'layout';
+  panelEmpty.hidden = open || panel === 'layout' || panel === 'braille';
   if (mixer) mixer.el.hidden = !open;
   mixer?.show(open && document.visibilityState === 'visible');
   panelMore.setAttribute('aria-disabled', String(!open && panel !== 'layout'));
@@ -2111,6 +2154,7 @@ function showPanel(): void {
   panelEl.hidden = !panel;
   showMixer();
   showLayout();
+  showBraille();
   if (panel) {
     $('#panel-title').textContent = t(PANELS[panel]);
     panelEl.setAttribute('aria-label', t(PANELS[panel]));
@@ -2304,13 +2348,16 @@ let selectionInfo = '';
 
 type SelectionReply = { selection: SelectionState; play: PlayState | null };
 
-function applySelection(result: SelectionReply): void {
+function applySelection(result: SelectionReply, fromBraille = false): void {
   const selection = result.selection;
   selectionShown = selection;
   view.setSelection(selection);
   if (result.play) showPlay(result.play);
   // The mixer shows the tracks muted outside a range (PlaybackController::updateSoloMuteStates)
   if (panel === 'mixer') void mixer?.refresh();
+  // The Braille panel follows the selection (item L3f: NotationBraille::doBraille, on selectionChanged); a change the
+  // panel itself made came back with its text already
+  if (panel === 'braille' && selection.changed && !fromBraille) braille?.selectionChanged();
   // Item L5j2: the selection said in the status bar, as the desktop's (NotationStatusBarModel's accessibilityInfo); the
   // line keeps what it said before until there is a selection to say
   if (selection.info !== selectionInfo) {
@@ -2759,6 +2806,7 @@ const COMMANDS: Record<string, Command> = {
   'toggle-mixer': panelCommand('mixer'),
   'toggle-piano-keyboard': panelCommand('piano'),
   'toggle-timeline': panelCommand('timeline'),
+  'toggle-braille-panel': panelCommand('braille'),
   'toggle-transport': barCommand('no-tp'),
   'toggle-noteinput': barCommand('no-note'),
   'toggle-statusbar': barCommand('no-stat'),

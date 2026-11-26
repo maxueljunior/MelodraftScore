@@ -470,6 +470,18 @@ export interface SelectionState {
   info: string;
 }
 
+/** Item L3f: what the Braille panel shows (NotationBraille's brailleInfo): the selected measure in braille, and where
+ *  the current item is in it (`start` and `end`, in UTF-16 units, -1 before any). */
+export interface BrailleText {
+  text: string;
+  start: number;
+  end: number;
+}
+
+/** Item L3f: why the Braille panel looks at the score again (leve_braille): 0 the selection changed, 1 the notation
+ *  changed (an edit, an undo), 2 another notation is shown or the score opened again, 3 nothing (the panel opened). */
+export type BrailleChange = 0 | 1 | 2 | 3;
+
 export type EngineRequest =
   /** `log`: the engine's own log goes to the browser's console (the page's address ends in #log). `scoreStyle` and
    *  `partStyle`: Preferences > Score's "Style for full score" and "Style for parts" as the page was loaded with
@@ -591,6 +603,13 @@ export type EngineRequest =
   | { id: number; type: 'statusTexts'; texts: string }
   /** Item L5j2: the element the last click or action chose, heard (leve_play_element), with the audio engine there. */
   | { id: number; type: 'playElement' }
+  /** Item L3f: the Braille panel's text after `change` (leve_braille). The first downloads the braille part and the
+   *  liblouis tables (res/braille), and starts the panel with `table`, the preference "Braille table for lyrics". */
+  | { id: number; type: 'braille'; change: BrailleChange; table: string }
+  /** Item L3f: the cursor moved to `pos` in the panel's text (leve_braille_cursor). */
+  | { id: number; type: 'brailleCursor'; pos: number }
+  /** Item L3f: keys pressed together in the panel, joined as it joins them ("Ctrl+Left", leve_braille_keys). */
+  | { id: number; type: 'brailleKeys'; keys: string }
   /** The mixer panel's channels (leve_mixer). Needs no audio. */
   | { id: number; type: 'mixer' }
   /** A change made in the mixer panel (leve_mixer_set): the channel's id, the field and its value. */
@@ -655,6 +674,11 @@ export type EngineResult = {
   selectionRestore: boolean;
   statusTexts: null;
   playElement: null;
+  braille: BrailleText;
+  /** `selection`: when the cursor was on an element, which is selected, as 'select' answers; else null. */
+  brailleCursor: { braille: BrailleText; selection: { selection: SelectionState; play: PlayState | null } | null };
+  /** null for keys that do nothing (in navigation mode, only the moves do something). */
+  brailleKeys: { braille: BrailleText; selection: { selection: SelectionState; play: PlayState | null } } | null;
   mixer: MixerState;
   mixerSet: { mixer: MixerState; play: PlayState };
   mixerSound: { mixer: MixerState; play: PlayState };

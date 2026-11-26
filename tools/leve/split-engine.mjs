@@ -88,10 +88,13 @@ export const PARTS = [
   // Overture import (item L4b4), with levetextcodec.cpp (its tables are data files, res/codecs)
   { name: 'ove', objects: /\/leve_iex_ove\.dir\// },
   { name: 'lrc', objects: /\/importexport\/lyricsexport\/internal\/lrcwriter\.cpp\.o$/, functions: /^leve::writeLrc\(/ },
+  // The Braille export (item L6h) and the Braille panel (item L3f): braille.cpp's panel functions, the braille codes,
+  // liblouis and its wrapper, and the panel's code (levebraille.cpp). One part: the panel's code calls braille.cpp's,
+  // and a function of a part that another part calls goes back to the engine (see 4 above).
   {
     name: 'braille',
-    objects: /\/braille\/internal\/braille\.cpp\.o$/,
-    functions: /^leve::writeBraille\(/,
+    objects: /\/braille\/internal\/(braille|braillecode|louis)\.cpp\.o$|\/leve_liblouis\.dir\/|\/leve_engine\.dir\/levebraille\.cpp\.o$/,
+    functions: /^(leve::writeBraille\(|leve_braille(_|$))/,
   },
   {
     name: 'playback',
@@ -173,7 +176,21 @@ const PART_WORK = {
     openAndDraw(leve, join(cacheDir, 'ms/src/importexport/capella/tests/data/testTuplet2.capx')),
   ove: (leve) => openAndDraw(leve, join(root, 'tests/fixtures/open-formats/cond-bar-number.ove')),
   lrc: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/importexport/lyricsexport/tests/data/lrc_enhanced_test1.mscx')) && writes(leve, 'lrc', 1, 0),
-  braille: (leve) => openAndDraw(leve, join(cacheDir, 'ms/src/braille/tests/data/testVoices_Example_11.1.1.1_MBC2015.mscx')) && writes(leve, 'brf', 0, 0),
+  braille: (leve) => {
+    if (!openAndDraw(leve, join(cacheDir, 'ms/src/braille/tests/data/testVoices_Example_11.1.1.1_MBC2015.mscx')) || !writes(leve, 'brf', 0, 0)) return false;
+    // The panel (item L3f): started, a measure's first note selected, and its braille shown
+    const text = (pointer) => {
+      const value = pointer ? leve.engine.UTF8ToString(pointer) : '';
+      if (pointer) leve.call('leve_free', null, ['number'], [pointer]);
+      return value;
+    };
+    const table = 'Unified English uncontracted braille [en-ueb-g1.ctb]';
+    const welcome = JSON.parse(text(leve.call('leve_braille_init', 'number', ['string', 'string'], ['/res/braille', table])));
+    text(leve.call('leve_select_measure', 'number', ['number', 'number', 'number'], [0, 0, 4]));
+    const shown = JSON.parse(text(leve.call('leve_braille', 'number', ['number'], [0])));
+    const braille = /[⠀-⣿]/;
+    return braille.test(welcome.text) && braille.test(shown.text) && shown.text !== welcome.text && shown.end > shown.start;
+  },
   playback: (leve) => {
     if (!openAndDraw(leve, join(root, 'tests/fixtures/playback/tempo.mscz'))) return false;
     const pointer = leve.call('leve_play_dump', 'number');
