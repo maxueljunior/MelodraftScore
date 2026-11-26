@@ -6,17 +6,30 @@
 #include "leveselection.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
 #include <set>
+#include <sstream>
 
+#include "translation.h"
+
+#include "engraving/dom/chord.h"
 #include "engraving/dom/engravingitem.h"
+#include "engraving/dom/fret.h"
+#include "engraving/dom/harmony.h"
 #include "engraving/dom/measure.h"
+#include "engraving/dom/navigate.h"
 #include "engraving/dom/note.h"
 #include "engraving/dom/notedot.h"
 #include "engraving/dom/page.h"
+#include "engraving/dom/part.h"
+#include "engraving/dom/rest.h"
 #include "engraving/dom/score.h"
 #include "engraving/dom/segment.h"
 #include "engraving/dom/select.h"
 #include "engraving/dom/soundflag.h"
+#include "engraving/dom/spanner.h"
 #include "engraving/dom/staff.h"
 #include "engraving/dom/stafflines.h"
 #include "engraving/dom/system.h"
@@ -27,6 +40,8 @@ using namespace mu::engraving;
 namespace {
 //! NotationSelection::onElementHit, as a tick
 int s_lastHitTick = -1;
+//! Item L5j2: the element the last click or action is to make heard (selectionToPlay)
+const EngravingItem* s_play = nullptr;
 
 //! NotationInteraction::elementIsLess
 bool elementIsLess(const EngravingItem* e1, const EngravingItem* e2)
@@ -552,6 +567,7 @@ leve::SelectionClick leve::selectionClick(Score* score, const PointF& pos, doubl
         SelectionClick out;
         out.wasRange = out.isRange = score->selection().isRange();
         out.seekTick = hit ? hit->tick().ticks() : -1;
+        s_play = nullptr;
         return out;
     }
 
@@ -593,6 +609,11 @@ leve::SelectionClick leve::selectionClick(Score* score, const PointF& pos, doubl
             if (!elements.empty() && !score->selection().isRange()) {
                 out.seekTick = elements.back()->tick().ticks();
             }
+            //! handleLeftClick: the element hit, heard when selected (item L5j2)
+            if (hit->selected() && hit->isPlayable()) {
+                out.play = hit;
+            }
+            s_play = out.play;
             out.isRange = score->selection().isRange();
             return out;
         }
@@ -666,6 +687,12 @@ leve::SelectionClick leve::selectionClickOn(Score* score, EngravingItem* hit, si
         }
     }
 
+    //! handleLeftClick (item L5j2): the element hit, heard when it is selected (PlaybackController::playElements)
+    if (hit && hit->selected() && hit->isPlayable()) {
+        out.play = hit;
+    }
+    s_play = out.play;
+
     //! mouseReleaseEvent, the click ending where it started: with neither Ctrl nor Shift alone, a click on nothing
     //! clears the selection; then handleLeftClickRelease (no modifier): the selection made on release
     if (modifiers != Ctrl && modifiers != Shift && !hit) {
@@ -684,6 +711,7 @@ leve::SelectionClick leve::selectionClickOn(Score* score, EngravingItem* hit, si
 
 bool leve::selectionClear(Score* score)
 {
+    s_play = nullptr;
     if (!score || score->selection().isNone()) {
         return false;
     }
@@ -714,6 +742,7 @@ void leve::selectionTell(const SelectionClick& click, bool isRange)
     s_news.isRange = isRange;
     if (click.seekTick >= 0) {
         s_news.seekTick = click.seekTick;
+        s_news.seekUnlessLoop = click.seekUnlessLoop;
     }
     s_toldRange = isRange;
 }
@@ -725,6 +754,7 @@ void leve::selectionTellSeek(int tick)
     }
     s_news.any = true;
     s_news.seekTick = tick;
+    s_news.seekUnlessLoop = false;
 }
 
 leve::SelectionNews leve::selectionTakeNews()
@@ -737,6 +767,623 @@ leve::SelectionNews leve::selectionTakeNews()
 void leve::selectionForget()
 {
     s_lastHitTick = -1;
+    s_play = nullptr;
     s_news = SelectionNews();
     s_toldRange = false;
+}
+
+// --- Item L5j2: the rest of the selection: the keyboard's actions, the double click, the lasso, the element heard,
+// the status bar's text, and the selection kept while the engine opens another score.
+
+namespace {
+//! NotationInteraction::select from an action (no Ctrl on the keyboard: NotationInteraction::doSelect's Ctrl+click
+//! toggle is the mouse's)
+void selectItems(Score* score, const std::vector<EngravingItem*>& elements, SelectType type, staff_idx_t staffIndex = 0)
+{
+    doSelect(score, elements, type, staffIndex, false);
+}
+
+//! NotationInteraction::moveElementSelection (Alt+Right and Alt+Left; the arrows when nothing is selected)
+const EngravingItem* moveElementSelection(Score* score, bool left)
+{
+    EngravingItem* el = score->selection().element();
+    if (!el && !score->selection().elements().empty()) {
+        el = score->selection().elements().back();
+    }
+
+    const bool isHorizontalLayout = score->isLayoutMode(LayoutMode::LINE) || score->isLayoutMode(LayoutMode::HORIZONTAL_FIXED);
+
+    // VBoxes are not included in horizontal layouts - skip over them (and their contents) when moving selections...
+    const auto nextNonVBox = [score, left](EngravingItem* currElem) -> EngravingItem* {
+        if (!currElem) {
+            return nullptr;
+        }
+        while (const EngravingItem* vBox = currElem->findAncestor(ElementType::VBOX)) {
+            currElem = left ? toMeasureBase(vBox)->prevMM() : toMeasureBase(vBox)->nextMM();
+            if (currElem && currElem->isMeasure()) {
+                const ChordRest* cr = score->selection().currentCR();
+                const staff_idx_t si = cr ? cr->staffIdx() : 0;
+                Measure* mb = toMeasure(currElem);
+                currElem = left ? mb->prevElementStaff(si, currElem) : mb->nextElementStaff(si, currElem);
+            }
+            if (!currElem) {
+                break;
+            }
+        }
+        return currElem;
+    };
+
+    EngravingItem* toEl = nullptr;
+    if (el) {
+        toEl = left ? score->prevElement() : score->nextElement();
+        if (isHorizontalLayout) {
+            toEl = nextNonVBox(toEl);
+        }
+    } else {
+        // Nothing currently selected (e.g. because user pressed Esc or clicked on
+        // an empty region of the page). Try to restore previous selection.
+        if (ChordRest* cr = score->selection().currentCR()) {
+            el = cr->isChord() ? toChord(cr)->upNote() : toEngravingItem(cr);
+        }
+        if (el) {
+            toEl = el; // Restoring previous selection.
+        } else {
+            toEl = left ? score->lastElement() : score->firstElement();
+            if (isHorizontalLayout) {
+                toEl = nextNonVBox(toEl);
+            }
+        }
+    }
+
+    if (!toEl) {
+        return nullptr;
+    }
+    selectItems(score, { toEl }, SelectType::REPLACE);
+    return toEl;
+}
+
+//! NotationInteraction::moveSelection for chords and measures (Score::move); the item to show
+const EngravingItem* moveSelection(Score* score, bool left, const char* type)
+{
+    return score->move(String(left ? u"prev-" : u"next-") + String::fromAscii(type));
+}
+
+//! NotationInteraction's activeCr
+ChordRest* activeCr(Score* score)
+{
+    ChordRest* cr = score->selection().activeCR();
+    if (!cr) {
+        cr = score->selection().lastChordRest();
+        if (!cr && score->noteEntryMode()) {
+            cr = score->inputState().cr();
+        }
+    }
+    return cr;
+}
+
+//! NotationInteraction::addToSelection (Shift and the arrows); the item to show
+const EngravingItem* addToSelection(Score* score, char direction, bool measure, bool track)
+{
+    ChordRest* cr = activeCr(score);
+    if (!cr) {
+        return nullptr;
+    }
+    ChordRest* el = nullptr;
+    if (track) {
+        el = direction == 'u' ? score->upStaff(cr) : score->downStaff(cr);
+    } else if (measure) {
+        el = direction == 'r' ? score->nextMeasure(cr, true, true) : score->prevMeasure(cr, true);
+    } else {
+        ChordRestNavigateOptions options;
+        options.skipGrace = true;
+        el = direction == 'r' ? nextChordRest(cr, options) : prevChordRest(cr, options);
+    }
+    if (!el) {
+        return nullptr;
+    }
+    selectItems(score, { el }, SelectType::RANGE, el->staffIdx());
+    return el;
+}
+
+//! NotationInteraction::expandSelection (Shift+Home and Shift+End, with Ctrl to the score's ends)
+void expandSelection(Score* score, bool begin, bool wholeScore)
+{
+    ChordRest* cr = activeCr(score);
+    if (!cr) {
+        return;
+    }
+    ChordRest* el = nullptr;
+    Measure* measure = nullptr;
+    if (wholeScore) {
+        measure = begin ? score->firstMeasureMM() : score->lastMeasureMM();
+    } else if (System* system = cr->segment()->measure()->system()) {
+        measure = begin ? system->firstMeasure() : system->lastMeasure();
+    }
+    if (measure) {
+        el = begin ? measure->first()->nextChordRest(cr->track()) : measure->last()->nextChordRest(cr->track(), true);
+    }
+    if (el) {
+        selectItems(score, { el }, SelectType::RANGE, el->staffIdx());
+    }
+}
+
+//! A shortest decimal text for a beat, as QString::arg(double) writes it (QLocale::FloatingPointShortest)
+String shortestNumber(double value)
+{
+    char buffer[40];
+    for (int precision = 1; precision <= 17; ++precision) {
+        std::snprintf(buffer, sizeof(buffer), "%.*g", precision, value);
+        if (std::strtod(buffer, nullptr) == value) {
+            break;
+        }
+    }
+    return String::fromAscii(buffer);
+}
+
+//! NotationAccessibility::rangeAccessibilityInfo
+String rangeAccessibilityInfo(const Score* score)
+{
+    const Selection& selection = score->selection();
+    const Segment* endSegment = selection.endSegment();
+    if (!endSegment) {
+        endSegment = score->lastSegment();
+    } else {
+        endSegment = endSegment->prev1MM();
+    }
+    if (!selection.startSegment() || !endSegment) {
+        return String();
+    }
+
+    EngravingItem::BarBeat startBarbeat = selection.startSegment()->barbeat();
+    String start = mtrc("engraving", "Start measure: %1").arg(String::number(startBarbeat.bar));
+    if (startBarbeat.displayedBar != startBarbeat.bar) {
+        start += String(u"; ") + mtrc("engraving", "Start displayed measure: %1").arg(startBarbeat.displayedBar);
+    }
+    start += String(u"; ") + mtrc("engraving", "Start beat: %1").arg(shortestNumber(startBarbeat.beat));
+
+    EngravingItem::BarBeat endBarbeat = endSegment->barbeat();
+    String end = mtrc("engraving", "End measure: %1").arg(String::number(endBarbeat.bar));
+    if (endBarbeat.displayedBar != endBarbeat.bar) {
+        end += String(u"; ") + mtrc("engraving", "End displayed measure: %1").arg(endBarbeat.displayedBar);
+    }
+    end += String(u"; ") + mtrc("engraving", "End beat: %1").arg(shortestNumber(endBarbeat.beat));
+
+    return mtrc("notation", "Range selection; %1; %2").arg(start, end);
+}
+
+//! NotationAccessibility::singleElementAccessibilityInfo
+String singleElementAccessibilityInfo(const Score* score)
+{
+    const EngravingItem* element = score->selection().element();
+    if (!element) {
+        return String();
+    }
+
+    String accessibilityInfo = element->accessibleInfo();
+    String barsAndBeats = element->formatBarsAndBeats();
+
+    if (!barsAndBeats.isEmpty()) {
+        accessibilityInfo += String(u"; ") + barsAndBeats;
+    }
+
+    if (element->hasStaff()) {
+        String staff = mtrc("notation", "Staff %1").arg(String::number(static_cast<int>(element->staffIdx()) + 1));
+
+        String staffName = element->staff()->part()->longName(element->tick());
+        if (staffName.isEmpty()) {
+            staffName = element->staff()->partName();
+        }
+
+        if (staffName.isEmpty()) {
+            accessibilityInfo = String(u"%1; %2").arg(accessibilityInfo, staff);
+        } else {
+            accessibilityInfo = String(u"%1; %2 (%3)").arg(accessibilityInfo, staff, staffName);
+        }
+    }
+
+    return accessibilityInfo;
+}
+
+//! A segment as text, to be found again in the score opened anew: its measure's place among the score's measures and
+//! frames (a multimeasure rest's by its first measure, with "m"), and its place in that measure
+std::string segmentKey(const Score* score, const Segment* segment)
+{
+    if (!segment) {
+        return "-";
+    }
+    const Measure* measure = segment->measure();
+    const bool mm = measure->isMMRest();
+    const Measure* inChain = mm ? measure->mmRestFirst() : measure;
+    int measureIndex = 0;
+    const MeasureBase* mb = score->first();
+    for (; mb && mb != inChain; mb = mb->next()) {
+        ++measureIndex;
+    }
+    if (!mb) {
+        return "-";
+    }
+    int segmentIndex = 0;
+    for (const Segment* s = measure->first(); s && s != segment; s = s->next()) {
+        ++segmentIndex;
+    }
+    return std::to_string(measureIndex) + (mm ? "m" : "") + ":" + std::to_string(segmentIndex);
+}
+
+Segment* segmentOf(Score* score, const std::string& key)
+{
+    const size_t colon = key.find(':');
+    if (colon == std::string::npos) {
+        return nullptr;
+    }
+    const bool mm = colon > 0 && key[colon - 1] == 'm';
+    int measureIndex = std::atoi(key.substr(0, colon).c_str());
+    int segmentIndex = std::atoi(key.substr(colon + 1).c_str());
+    MeasureBase* mb = score->first();
+    for (; mb && measureIndex > 0; mb = mb->next()) {
+        --measureIndex;
+    }
+    if (!mb || !mb->isMeasure()) {
+        return nullptr;
+    }
+    Measure* measure = toMeasure(mb);
+    if (mm) {
+        measure = measure->mmRest();
+        if (!measure) {
+            return nullptr;
+        }
+    }
+    Segment* s = measure->first();
+    for (; s && segmentIndex > 0; s = s->next()) {
+        --segmentIndex;
+    }
+    return s;
+}
+}
+
+bool leve::selectionAction(Score* score, const std::string& code, SelectionClick& out)
+{
+    if (!score) {
+        return false;
+    }
+    out.wasRange = score->selection().isRange();
+    const SelectionBefore before(score->selection());
+
+    //! What the action does after it: seekSelectedElement, and playSelectedElement (with the chord: playChord)
+    bool seek = true;
+    int play = 0; //! 0 nothing, 1 the element, 2 its chord
+    const EngravingItem* show = nullptr;
+    const bool hasSelection = !score->selection().isNone();
+
+    const bool right = code == "notation-move-right" || code == "notation-move-right-quickly";
+    const bool left = code == "notation-move-left" || code == "notation-move-left-quickly";
+    if (right || left) {
+        //! NotationActionController::move, Right and Left (not while playing: the page moves the playback then)
+        const bool quickly = code.size() > 8 && code.compare(code.size() - 8, 8, "-quickly") == 0;
+        if (score->selection().isNone() && score->selection().currentCR()) {
+            // Try to restore the previous selection...
+            show = moveElementSelection(score, left);
+            play = 2;
+        } else {
+            const EngravingItem* selected = score->selection().element();
+            if (selected && selected->isTextBase()) {
+                //! interaction->nudge: an edit (not in the app yet)
+                seek = false;
+            } else {
+                if (score->selection().isNone()) {
+                    //! selectFirstElement(false)
+                    if (EngravingItem* first = score->firstElement(false)) {
+                        selectItems(score, { first }, SelectType::SINGLE, first->staffIdx());
+                    }
+                }
+                show = moveSelection(score, left, quickly ? "measure" : "chord");
+                play = 2;
+            }
+        }
+    } else if (code == "up-chord" || code == "down-chord") {
+        //! NotationActionController::moveWithinChord (enabled with a selection)
+        if (!hasSelection) {
+            return true;
+        }
+        EngravingItem* current = score->selection().element();
+        if (current && (current->isNote() || current->isRest())) {
+            EngravingItem* chordElem = code == "up-chord" ? score->upAlt(current) : score->downAlt(current);
+            if (chordElem && chordElem != current) {
+                selectItems(score, { chordElem }, SelectType::SINGLE, chordElem->staffIdx());
+                show = chordElem;
+            }
+        }
+        play = 1;
+    } else if (code == "top-chord" || code == "bottom-chord") {
+        //! NotationActionController::selectTopOrBottomOfChord (enabled with a selection)
+        if (!hasSelection) {
+            return true;
+        }
+        EngravingItem* current = score->selection().element();
+        if (current && current->isNote()) {
+            EngravingItem* target = code == "top-chord" ? score->upAltCtrl(toNote(current)) : score->downAltCtrl(toNote(current));
+            if (target && target != current) {
+                selectItems(score, { target }, SelectType::SINGLE);
+                show = target;
+            }
+        }
+        play = 1;
+    } else if (code == "first-element" || code == "last-element") {
+        //! NotationInteraction::selectFirstElement(false) and selectLastElement, playing the chord
+        if (EngravingItem* element = code == "first-element" ? score->firstElement(false) : score->lastElement()) {
+            selectItems(score, { element }, SelectType::SINGLE, element->staffIdx());
+            show = element;
+        }
+        play = 2;
+    } else if (code == "next-element" || code == "prev-element") {
+        //! registerMoveSelectionAction (EngravingItem, PlayNote)
+        show = moveElementSelection(score, code == "prev-element");
+        play = 1;
+    } else if (code == "next-segment-element" || code == "prev-segment-element") {
+        //! NotationInteraction::moveSegmentSelection (PlayNote)
+        const bool toLeft = code == "prev-segment-element";
+        EngravingItem* e = score->selection().element();
+        if (!e && !score->selection().elements().empty()) {
+            e = toLeft ? score->selection().elements().front() : score->selection().elements().back();
+        }
+        if (!e || (e = toLeft ? e->prevSegmentElement() : e->nextSegmentElement()) == nullptr) {
+            e = toLeft ? score->firstElement() : score->lastElement();
+        }
+        if (e) {
+            selectItems(score, { e }, SelectType::SINGLE);
+            show = e;
+        }
+        play = 1;
+    } else if (code == "select-next-chord" || code == "select-prev-chord") {
+        show = addToSelection(score, code == "select-next-chord" ? 'r' : 'l', false, false);
+    } else if (code == "select-next-measure" || code == "select-prev-measure") {
+        show = addToSelection(score, code == "select-next-measure" ? 'r' : 'l', true, false);
+    } else if (code == "select-staff-above" || code == "select-staff-below") {
+        show = addToSelection(score, code == "select-staff-above" ? 'u' : 'd', false, true);
+    } else if (code == "select-begin-line" || code == "select-end-line") {
+        expandSelection(score, code == "select-begin-line", false);
+    } else if (code == "select-begin-score" || code == "select-end-score") {
+        expandSelection(score, code == "select-begin-score", true);
+    } else if (code == "notation-select-all") {
+        score->cmdSelectAll();
+    } else if (code == "notation-select-section") {
+        score->cmdSelectSection();
+    } else {
+        return false;
+    }
+
+    out.changed = before.changed(score->selection());
+    score->setSelectionChanged(false);
+    score->setPlayChord(false);
+    score->setPlayNote(false);
+
+    const EngravingItem* selected = score->selection().element();
+    if (seek && selected) {
+        out.seekTick = selected->tick().ticks();
+        out.seekUnlessLoop = true;
+    }
+    out.play = nullptr;
+    if (play && selected) {
+        //! (PlaybackController::playElements hears only what isPlayable)
+        const EngravingItem* element = play == 2 ? selected->elementBase() : selected;
+        out.play = element && element->isPlayable() ? element : nullptr;
+    }
+    s_play = out.play;
+    out.show = show;
+    out.isRange = score->selection().isRange();
+    return true;
+}
+
+leve::SelectionClick leve::selectionDoubleClick(Score* score, const PointF& pos, double width, int modifiers)
+{
+    SelectionClick out;
+    out.wasRange = out.isRange = score->selection().isRange();
+    s_play = nullptr;
+
+    EngravingItem* hit = hitElement(score, pos, width);
+    if (!hit) {
+        return out;
+    }
+
+    //! (a text's editing, the instrument name's and a measure's note input are not in the app yet)
+    bool supported = true;
+    SelectType selectType = SelectType::REPLACE;
+    if (modifiers == Ctrl) {
+        selectType = SelectType::ADD;
+    } else if (modifiers != 0) {
+        supported = false;
+    }
+
+    const SelectionBefore before(score->selection());
+    if (supported && hit->isNote() && toNote(hit)->chord()) {
+        const std::vector<Note*>& notes = toNote(hit)->chord()->notes();
+        if (selectType == SelectType::ADD && std::all_of(notes.begin(), notes.end(), [](Note* n) { return n->selected(); })) {
+            for (Note* n : notes) {
+                n->score()->deselect(n);
+            }
+        } else {
+            doSelect(score, std::vector<EngravingItem*>(notes.begin(), notes.end()), selectType, 0, modifiers == Ctrl);
+        }
+    } else if (supported && hit->isFretDiagram()) {
+        if (Harmony* harmony = toFretDiagram(hit)->harmony()) {
+            doSelect(score, { hit, toEngravingItem(harmony) }, selectType, 0, modifiers == Ctrl);
+        }
+    }
+    out.changed = before.changed(score->selection());
+    score->setSelectionChanged(false);
+    out.isRange = score->selection().isRange();
+    return out;
+}
+
+bool leve::selectionLasso(Score* score, const RectF& rect, bool start, bool end, double width, SelectionClick& out)
+{
+    out.wasRange = score->selection().isRange();
+    s_play = nullptr;
+    //! NotationViewInputController::mouseMoveEvent: the lasso is for a drag with Shift that started on nothing
+    if (start && hitElement(score, rect.topLeft(), width)) {
+        out.isRange = out.wasRange;
+        return false;
+    }
+    const SelectionBefore before(score->selection());
+    //! NotationInteraction::doDragLasso, and endLasso on release
+    score->lassoSelect(rect.normalized());
+    if (end) {
+        score->lassoSelectEnd();
+    }
+    out.changed = before.changed(score->selection());
+    score->setSelectionChanged(false);
+    out.isRange = score->selection().isRange();
+    return true;
+}
+
+const EngravingItem* leve::selectionToPlay(const Score* score)
+{
+    const EngravingItem* wanted = s_play;
+    s_play = nullptr;
+    if (!score || !wanted) {
+        return nullptr;
+    }
+    for (const EngravingItem* e : score->selection().elements()) {
+        if (e == wanted || (e->isNote() && toNote(e)->chord() == wanted)) {
+            return wanted;
+        }
+    }
+    return nullptr;
+}
+
+std::string leve::selectionInfo(const Score* score)
+{
+    if (!score) {
+        return std::string();
+    }
+    const Selection& selection = score->selection();
+    String info;
+    if (selection.isSingle()) {
+        info = singleElementAccessibilityInfo(score);
+    } else if (selection.isRange()) {
+        info = rangeAccessibilityInfo(score);
+    } else if (selection.isList()) {
+        info = mtrc("notation", "List selection");
+    }
+    // Simplify whitespace and remove newlines
+    return info.simplified().toStdString();
+}
+
+RectF leve::selectionShowRect(const Score* score, const EngravingItem* el)
+{
+    //! NotationInteraction::showItem: the element's measure, with 3 spaces around it
+    if (!score || !el) {
+        return RectF();
+    }
+    const MeasureBase* m = nullptr;
+    if (el->isNote()) {
+        m = toNote(el)->chord()->measure();
+    } else if (el->isRest()) {
+        m = toRest(el)->measure();
+    } else if (el->isChord()) {
+        m = toChord(el)->measure();
+    } else if (el->isSegment()) {
+        m = toSegment(el)->measure();
+    } else if (el->isLyrics()) {
+        m = el->findMeasure();
+    } else if ((el->isHarmony() || el->isFiguredBass()) && el->parent() && el->parent()->isSegment()) {
+        m = toSegment(el->parent())->measure();
+    } else if (el->isHarmony() && el->parent() && el->parent()->isFretDiagram() && el->parent()->parent()
+               && el->parent()->parent()->isSegment()) {
+        m = toSegment(el->parent()->parent())->measure();
+    } else if (el->isMeasureBase()) {
+        m = toMeasureBase(el);
+    } else if (el->isSpannerSegment()) {
+        const EngravingItem* se = toSpannerSegment(el)->spanner()->startElement();
+        m = se ? se->findMeasure() : nullptr;
+    } else if (el->isSpanner()) {
+        const EngravingItem* se = toSpanner(el)->startElement();
+        m = se ? se->findMeasure() : nullptr;
+    } else {
+        const EngravingObject* e = el->parent();
+        while (e && !e->isMeasureBase()) {
+            e = e->parent();
+        }
+        if (!e) {
+            return RectF();
+        }
+        m = toMeasureBase(e);
+    }
+    if (!m || !m->system()) {
+        return RectF();
+    }
+    const double border = score->style().spatium() * 3;
+    return m->canvasBoundingRect().adjusted(-border, -border, border, border);
+}
+
+std::string leve::selectionSave(Score* score)
+{
+    if (!score) {
+        return std::string();
+    }
+    const Selection& selection = score->selection();
+    if (selection.isNone()) {
+        return std::string();
+    }
+    if (selection.isRange()) {
+        return "R " + segmentKey(score, selection.startSegment()) + " " + segmentKey(score, selection.endSegment()) + " "
+               + std::to_string(selection.staffStart()) + " " + std::to_string(selection.staffEnd());
+    }
+    std::set<const EngravingItem*> selected(selection.elements().begin(), selection.elements().end());
+    std::string out = "L";
+    int index = 0;
+    score->scanElements([&](EngravingItem* e) {
+        if (selected.erase(e)) {
+            out += " " + std::to_string(index);
+        }
+        ++index;
+    });
+    return out;
+}
+
+bool leve::selectionRestore(Score* score, const std::string& saved)
+{
+    if (!score || saved.size() < 2) {
+        return false;
+    }
+    std::istringstream in(saved.substr(2));
+    if (saved[0] == 'R') {
+        std::string startKey;
+        std::string endKey;
+        size_t staffStart = 0;
+        size_t staffEnd = 0;
+        in >> startKey >> endKey >> staffStart >> staffEnd;
+        Segment* start = segmentOf(score, startKey);
+        Segment* end = endKey == "-" ? nullptr : segmentOf(score, endKey);
+        if (!start || staffEnd <= staffStart || staffEnd > score->nstaves()) {
+            return false;
+        }
+        score->deselectAll();
+        Selection& selection = score->selection();
+        selection.setRange(start, end, staffStart, staffEnd);
+        if (!selection.isRange()) {
+            selection.setState(SelState::RANGE);
+        }
+        selection.updateSelectedElements();
+        score->setSelectionChanged(false);
+        return true;
+    }
+    std::set<int> wanted;
+    for (int index = 0; in >> index;) {
+        wanted.insert(index);
+    }
+    std::vector<EngravingItem*> elements;
+    int index = 0;
+    score->scanElements([&](EngravingItem* e) {
+        if (wanted.erase(index)) {
+            elements.push_back(e);
+        }
+        ++index;
+    });
+    if (elements.empty()) {
+        return false;
+    }
+    score->deselectAll();
+    score->select(elements, SelectType::ADD, 0);
+    score->setSelectionChanged(false);
+    return true;
 }

@@ -26,6 +26,7 @@
 #include "global/types/bytearray.h"
 
 namespace mu::engraving {
+class EngravingItem;
 class MasterScore;
 class Part;
 class Score;
@@ -165,6 +166,11 @@ void playbackSelectionChanged(mu::engraving::MasterScore* score);
 //! first staff's instrument while it is held, and the modulation wheel, the sustain pedal and the pitch bend). Only
 //! while the audio engine runs; `score` is the open score.
 void playbackMidiInput(mu::engraving::MasterScore* score, const std::vector<uint32_t>& messages);
+
+//! Item L5j2: PlaybackController::playElements for one element (the note clicked, the chord moved to), with the
+//! desktop's defaults ("Play chord when editing" and "Play chord symbol when editing" on, 500 ms): its events go to its
+//! instrument's off stream. Only while the audio engine runs; `score` is the open score.
+void playbackPlayElement(mu::engraving::MasterScore* score, const mu::engraving::EngravingItem* element);
 
 //! Whether the page shows the mixer's meters (MixerChannelItem's VolumePressureMeter). While on, each channel's
 //! signal changes from the audio engine go to Module.onMeter(channel id, left dBFS, right dBFS); the first time

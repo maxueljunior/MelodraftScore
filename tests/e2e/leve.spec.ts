@@ -5286,6 +5286,124 @@ test.describe('light version', () => {
     expect(((await playState(page)) as unknown as { measure: number }).measure).toBe(4);
   });
 
+  // Item L5j2: the rest of the selection, in mixer.mscz (a flute and a cello, four bars of 4/4 on one system): the
+  // keys of NotationActionController, the selection said in the status bar (in Portuguese, MuseScore's translation),
+  // Shift and a drag, the note heard, and the selection kept while another tab is shown.
+  test('the rest of the selection: the arrows and Shift with them, Ctrl+A, the status bar, Shift and a drag, a tab that comes back, the note heard', async ({ page }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    await start(page);
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    const status = page.locator('#status');
+    const ranges = page.locator('.sel-range');
+    await page.locator('#score').focus();
+
+    // Ctrl+Home: the first element; Right: the next chord; Ctrl+Right: the next bar's, said as the desktop says it
+    await page.keyboard.press('Control+Home');
+    await expect(status).toContainText('Compasso: 1');
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Nota; Altura: G5');
+    await page.keyboard.press('Control+ArrowRight');
+    await expect(status).toHaveText('Nota; Altura: G5; Duração: Semínima; Voz: 1; Compasso: 2; Batida: 1; Pauta 1 (Flute)');
+    // Shift+Right: a range to the next chord
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect(status).toHaveText('Seleção de tessitura; Compasso inicial: 2; Batida inicial: 1; Compasso final: 2; Batida final: 2');
+    await expect(ranges.locator('visible=true')).toHaveCount(1);
+    const small = (await ranges.first().boundingBox())!;
+    // Ctrl+Shift+Right: to the bar's end
+    await page.keyboard.press('Control+Shift+ArrowRight');
+    await expect(status).toContainText('Compasso final: 2; Batida final: 4');
+    // Ctrl+A (Edit > Select all): the whole score, both staves
+    await page.keyboard.press('Control+a');
+    await expect(status).toContainText('Compasso inicial: 1; Batida inicial: 1');
+    await expect.poll(async () => (await ranges.first().boundingBox())!.width).toBeGreaterThan(small.width * 4);
+    const all = (await ranges.first().boundingBox())!;
+    expect(all.height).toBeGreaterThan(small.height * 1.5);
+    // Escape: nothing selected, and the status bar says nothing more
+    await page.keyboard.press('Escape');
+    await expect(ranges.locator('visible=true')).toHaveCount(0);
+    await expect(status).toHaveText('');
+    // The keys are the score's: in the zoom box Ctrl+A selects its text, not the score
+    await page.locator('#zoom-level').focus();
+    await page.keyboard.press('Control+a');
+    await expect(ranges.locator('visible=true')).toHaveCount(0);
+
+    // On a touch screen: a tap on the empty part of bar 2 of the cello (a whole note at the bar's start) selects the
+    // bar; a finger held on bar 3 is Shift+click, the range up to there
+    const touch = async (x: number, y: number, holdMs: number) => {
+      await page.evaluate(
+        async ({ x, y, holdMs }) => {
+          const target = document.elementFromPoint(x, y)!;
+          const init = { pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX: x, clientY: y, bubbles: true };
+          target.dispatchEvent(new PointerEvent('pointerdown', init));
+          await new Promise((done) => setTimeout(done, holdMs));
+          target.dispatchEvent(new PointerEvent('pointerup', { ...init, buttons: 0 }));
+        },
+        { x, y, holdMs },
+      );
+    };
+    const staffMiddle = all.y + all.height - small.height / 2;
+    await touch(small.x + small.width * 1.6, staffMiddle, 50);
+    await expect(status).toHaveText(/^Seleção de tessitura; Compasso inicial: 2; Batida inicial: 1; Compasso final: 2;/);
+    await page.waitForTimeout(600);
+    await touch(small.x + small.width * 3.6, staffMiddle, 700);
+    // (the range's end is bar 3's end bar line, which the desktop says as bar 4, shown as 3: NotationAccessibility)
+    await expect(status).toContainText('Compasso inicial: 2; Batida inicial: 1; Compasso final: 4; Fim do compasso exibido: 3');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Escape');
+    await expect(ranges.locator('visible=true')).toHaveCount(0);
+
+    // Shift and a drag from the margin above the system (on nothing) to below it, across bars 2 and 3: the lasso
+    // selects what is inside it, and on release a range of its notes and rests (Score::lassoSelectEnd)
+    const top = all.y - 12;
+    const bottom = all.y + all.height + 12;
+    // (just after bar 2's bar line, where the range of its first beats began)
+    const x1 = small.x + 2;
+    const x2 = all.x + all.width * 0.7;
+    await page.keyboard.down('Shift');
+    await page.mouse.move(x1, top);
+    await page.mouse.down();
+    await page.mouse.move((x1 + x2) / 2, (top + bottom) / 2, { steps: 4 });
+    await page.mouse.move(x2, bottom, { steps: 4 });
+    await expect(page.locator('.sel-lasso')).toBeVisible();
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    await expect(page.locator('.sel-lasso')).toBeHidden();
+    await expect(status).toContainText('Seleção de tessitura; Compasso inicial: 2');
+    await expect(ranges.locator('visible=true')).toHaveCount(1);
+    const lassoed = (await ranges.first().boundingBox())!;
+    expect(lassoed.height).toBeGreaterThan(small.height * 1.5);
+
+    // Another tab, then back: the range is there again (the engine opened the score anew)
+    await openShort(page, 'tests/fixtures/playback/tempo.mscz');
+    await expect(ranges.locator('visible=true')).toHaveCount(0);
+    await page.getByRole('tab', { name: 'mixer' }).click();
+    await expect(ranges.locator('visible=true')).toHaveCount(1, { timeout: 30_000 });
+    await expect(status).toContainText('Seleção de tessitura; Compasso inicial: 2');
+    const back = (await ranges.first().boundingBox())!;
+    expect(Math.abs(back.width - lassoed.width)).toBeLessThan(2);
+
+    // With the audio engine there, the chord the arrows go to is heard (playElements), and not with "Hear playback
+    // when editing" off
+    await playAndWait(page);
+    await page.getByRole('button', { name: 'Pausar' }).click();
+    await expect(page.locator('body')).not.toHaveAttribute('data-play', 'running');
+    await page.locator('#score').focus();
+    const heard = async () => ((await page.evaluate(() => (window as unknown as { leveStats(): Promise<{ elementsHeard: number }> }).leveStats())) as { elementsHeard: number }).elementsHeard;
+    // (the first arrow of this test started the audio engine already: the elements heard since are counted)
+    const before = await heard();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(heard).toBe(before + 1);
+    await page.keyboard.press('Control+ArrowRight');
+    await expect.poll(heard).toBe(before + 2);
+    await page.locator('#play-settings').click();
+    await page.getByRole('menuitemcheckbox', { name: 'Ouvir reprodução durante edição' }).click();
+    await page.locator('#score').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Compasso: 2; Batida: 2');
+    expect(await heard()).toBe(before + 2);
+  });
+
   test('the metronome and the count-in sound over rests, with nothing more downloaded', async ({ page }) => {
     test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);

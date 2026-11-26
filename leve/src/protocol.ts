@@ -160,6 +160,8 @@ export interface EngineStats {
   /** Messages that came from the audio engine, and of them those of the mixer's signal streams (the meters). */
   audioMessages: number;
   signalMessages: number;
+  /** The selected elements the page asked to hear with the audio engine there (item L5j2). */
+  elementsHeard: number;
   /** The engine's parts loaded so far (item L4d), and those the engine had to wait for (none, when the worker
    *  loaded each before it was needed). */
   engineParts: string[];
@@ -418,6 +420,8 @@ export type PlayCommand =
   | 'stop'
   | 'rewind'
   | 'seek'
+  /** Item L5j2: Right and Left while playing (value 1, -1; with Ctrl 2, -2): to the next or the previous beat or measure. */
+  | 'seek-beat'
   | 'tempo'
   | 'loop'
   | 'loop-in'
@@ -448,6 +452,12 @@ export interface SelectionState {
   pages: number[];
   rects: [page: number, x: number, y: number, w: number, h: number][];
   pen: number;
+  /** Item L5j2: the element clicked or moved to is to be heard ('playElement', PlaybackController::playElements). */
+  play: boolean;
+  /** Item L5j2: where the view goes to show it (NotationInteraction::showItem), in the same units, or null. */
+  show: [page: number, x: number, y: number, w: number, h: number] | null;
+  /** Item L5j2: the status bar's text for the selection (NotationAccessibility), '' without one. */
+  info: string;
 }
 
 export type EngineRequest =
@@ -555,6 +565,20 @@ export type EngineRequest =
   | { id: number; type: 'selection' }
   /** The selected elements of a page, drawn in their selection colors (leve_selection_page_json); null when it has none. */
   | { id: number; type: 'selectionPage'; index: number }
+  /** Item L5j2: a selection action by its MuseScore code (the arrows, Shift and the arrows, Ctrl+A...: leve_select_action). */
+  | { id: number; type: 'selectAction'; code: string }
+  /** Item L5j2: a double click, as 'select' takes a click (leve_select_double). */
+  | { id: number; type: 'selectDouble'; page: number; x: number; y: number; width: number; modifiers: number }
+  /** Item L5j2: Shift and a drag on a page, from (x1, y1) to (x2, y2) (leve_select_lasso): `start` on its first step,
+   *  `end` on release. Answers null when it started on an element (no lasso). */
+  | { id: number; type: 'selectLasso'; page: number; x1: number; y1: number; x2: number; y2: number; width: number; start: boolean; end: boolean }
+  /** Item L5j2: the selection as text, kept when the engine opens another score, and given back when this one opens again. */
+  | { id: number; type: 'selectionSave' }
+  | { id: number; type: 'selectionRestore'; saved: string }
+  /** Item L5j2: the status bar's texts in the app's language (locales/status.<code>.data.ts); the worker keeps them. */
+  | { id: number; type: 'statusTexts'; texts: string }
+  /** Item L5j2: the element the last click or action chose, heard (leve_play_element), with the audio engine there. */
+  | { id: number; type: 'playElement' }
   /** The mixer panel's channels (leve_mixer). Needs no audio. */
   | { id: number; type: 'mixer' }
   /** A change made in the mixer panel (leve_mixer_set): the channel's id, the field and its value. */
@@ -612,6 +636,13 @@ export type EngineResult = {
   selectClear: { selection: SelectionState; play: PlayState | null };
   selection: { selection: SelectionState; play: PlayState | null };
   selectionPage: DrawnPage | null;
+  selectAction: { selection: SelectionState; play: PlayState | null };
+  selectDouble: { selection: SelectionState; play: PlayState | null };
+  selectLasso: { selection: SelectionState; play: PlayState | null } | null;
+  selectionSave: string;
+  selectionRestore: boolean;
+  statusTexts: null;
+  playElement: null;
   mixer: MixerState;
   mixerSet: { mixer: MixerState; play: PlayState };
   mixerSound: { mixer: MixerState; play: PlayState };

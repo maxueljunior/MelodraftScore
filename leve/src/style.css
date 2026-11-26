@@ -735,6 +735,19 @@ input {
   background: rgb(0 101 191 / 4%);
   pointer-events: none;
 }
+/* The lasso of Shift and a drag (item L5j2, TDraw::draw(Lasso)): 2 screen pixels in the selection color, the lasso
+   color's fill (#00323200, transparent). */
+.sel-lasso {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #0065bf;
+  pointer-events: none;
+}
+/* A finger held on a page makes a range (item L5j2): not the browser's callout nor a text selection */
+.pages {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
 .page {
   display: block;
   flex: none;

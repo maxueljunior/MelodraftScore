@@ -17,9 +17,9 @@ export const engineReadError = (error: unknown): string | undefined => {
 
 /** The requests a new worker needs again to be like the one it replaces (item L4q), by what they set: how the page
  *  started the engine, the app's playback settings, the mixer's meters and the instruments' names in the app's
- *  language (item L5l12). The last of each is kept. */
+ *  language (item L5l12), and the status bar's texts (item L5j2). The last of each is kept. */
 function settingOf(request: EngineRequest): string | null {
-  if (request.type === 'init' || request.type === 'mixerMeters' || request.type === 'instrumentTexts') return request.type;
+  if (request.type === 'init' || request.type === 'mixerMeters' || request.type === 'instrumentTexts' || request.type === 'statusTexts') return request.type;
   if (request.type === 'playCommand' && (request.command === 'settings' || request.command === 'soundfont-lowpass')) return `play:${request.command}`;
   return null;
 }

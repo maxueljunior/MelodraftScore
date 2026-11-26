@@ -248,6 +248,12 @@ const TOOLBAR = [
   'voice-1', 'voice-2', 'voice-3', 'voice-4', 'zoomin', 'zoomout', 'toggle-palettes', 'toggle-instruments', 'inspector',
   'toggle-selection-filter', 'toggle-mixer', 'toggle-piano-keyboard', 'toggle-timeline', 'clear-recent', 'zoom100', 'fullscreen',
   'file-save', 'file-save-as', 'file-save-a-copy',
+  // The selection's keys (item L5j2: NotationActionController)
+  'notation-move-right', 'notation-move-left', 'notation-move-right-quickly', 'notation-move-left-quickly', 'up-chord',
+  'down-chord', 'top-chord', 'bottom-chord', 'first-element', 'last-element', 'next-element', 'prev-element',
+  'next-segment-element', 'prev-segment-element', 'select-next-chord', 'select-prev-chord', 'select-next-measure',
+  'select-prev-measure', 'select-staff-above', 'select-staff-below', 'select-begin-line', 'select-end-line',
+  'select-begin-score', 'select-end-score', 'notation-select-all',
 ];
 const actionX = {};
 const actions = Object.fromEntries(
@@ -917,7 +923,9 @@ const outLayout = 'leve/src/layoutData.ts';
 const INSTRUMENT_CONTEXTS = ['engraving/instruments', 'engraving/instruments/group', 'engraving/instruments/genre', 'engraving/instruments/family', 'engraving/scoreorder'];
 const TITLE_FORMATS = ['%1 in %2', '%1 in %2 %3', '%1 %2', '%1 (%2)'];
 const GUITAR_PRO_TEXTS = ['Music by %1', 'Words by %1', 'Free time'];
-function translationLines(file, contexts, sources) {
+// With `numerus` (item L5j2), the messages with plural forms too: their forms joined by \x05, in Qt's order for the
+// language (the first is the one for 1).
+function translationLines(file, contexts, sources, numerus = false) {
   const text = readFileSync(join(ms, `share/locale/${file}`), 'utf8');
   const lines = [];
   for (const ctx of text.matchAll(/<context>\s*<name>([^<]*)<\/name>([\s\S]*?)<\/context>/g)) {
@@ -926,14 +934,16 @@ function translationLines(file, contexts, sources) {
     const exact = new Map();
     const plain = new Map();
     const messages = [];
-    for (const msg of ctx[2].matchAll(/<message>([\s\S]*?)<\/message>/g)) {
+    for (const msg of ctx[2].matchAll(numerus ? /<message(?: numerus="yes")?>([\s\S]*?)<\/message>/g : /<message>([\s\S]*?)<\/message>/g)) {
       const source = entity(msg[1].match(/<source>([\s\S]*?)<\/source>/)[1]);
       if (sources && !sources.includes(source)) continue;
       const comment = entity(msg[1].match(/<comment>([\s\S]*?)<\/comment>/)?.[1] ?? '');
       const tr = msg[1].match(/<translation([^>]*?)(?:\/>|>([\s\S]*?)<\/translation>)/);
       messages.push([comment, source]);
       if (!tr || /unfinished|obsolete|vanished/.test(tr[1]) || !tr[2]) continue;
-      const translation = entity(tr[2]);
+      const forms = [...tr[2].matchAll(/<numerusform>([\s\S]*?)<\/numerusform>/g)].map((form) => entity(form[1]));
+      if (forms.length && forms.some((form) => !form)) continue;
+      const translation = forms.length ? forms.join('\u0005') : entity(tr[2]);
       exact.set(`${comment}\t${source}`, translation);
       if (comment === '') plain.set(source, translation);
       else if (!plain.has(source) && !exact.has(`\t${source}`)) plain.set(source, translation);
@@ -962,7 +972,31 @@ export default ${JSON.stringify([...translationLines(`instruments_${code}.ts`, I
   ]),
 );
 
-const outputs = { [out]: text, [outActions]: actionsText, [outPrefs]: prefsText, [outLayout]: layoutDataText, ...localeTexts, ...instrumentTexts };
+// The status bar's texts in each language but English (item L5j2), for the engine: what it writes to say the selection
+// (NotationAccessibility: the engraving's accessibleInfo and formatBarsAndBeats, with their element, duration, pitch,
+// symbol and other names, all in the contexts "engraving" and "engraving/..." of musescore_<code>.ts, but the property
+// names and the instruments' and score orders' own files; and NotationAccessibility's own texts, context "notation"),
+// in the form of the instruments' file (translationLines), downloaded at the first selection
+// (leve/src/locales/status.<code>.data.ts), with the texts that have plural forms ("Barline(s)").
+const STATUS_NOTATION_TEXTS = ['Staff %1', 'Range selection; %1; %2', 'List selection'];
+function statusContexts(code) {
+  const text = readFileSync(join(ms, `share/locale/musescore_${code}.ts`), 'utf8');
+  const names = [...text.matchAll(/<context>\s*<name>([^<]*)<\/name>/g)].map((m) => entity(m[1]));
+  return names.filter((name) => (name === 'engraving' || name.startsWith('engraving/')) && !/^engraving\/(propertyName|instruments|scoreorder)/.test(name));
+}
+const statusTexts = Object.fromEntries(
+  Object.entries({ pt: 'pt_BR', ...LOCALES }).map(([l, code]) => [
+    `leve/src/locales/status.${l}.data.ts`,
+    `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// The status bar's texts in ${l === 'pt' ? 'Brazilian Portuguese' : LANGUAGE_NAMES[l]} for the engine (item L5j2): MuseScore's translation of what it writes
+// to say the selection (share/locale/musescore_${code}.ts, the engraving's contexts and NotationAccessibility's texts),
+// each line "disambiguation\\tsource\\ttranslation" under its "\\x01context" line, only where it changes the text.
+export default ${JSON.stringify([...translationLines(`musescore_${code}.ts`, statusContexts(code), undefined, true), ...translationLines(`musescore_${code}.ts`, ['notation'], STATUS_NOTATION_TEXTS)].join('\n'))};
+`,
+  ]),
+);
+
+const outputs = { [out]: text, [outActions]: actionsText, [outPrefs]: prefsText, [outLayout]: layoutDataText, ...localeTexts, ...instrumentTexts, ...statusTexts };
 // The files in Git may have Windows line ends.
 const same = (file, content) => existsSync(file) && readFileSync(file, 'utf8').replace(/\r\n/g, '\n') === content;
 if (process.argv.includes('--check')) {

@@ -382,6 +382,18 @@ function translateInstruments(e: Engine): number {
   return count;
 }
 
+/** The status bar's texts in the app's language (item L5j2: locales/status.<code>.data.ts), as the page gave them at
+ *  the first selection: kept, so that an engine started again says the selection in that language too. */
+let statusTexts: string | null = null;
+const STATUS_TEXTS = '/work/status.txt';
+function translateStatus(e: Engine): number {
+  if (statusTexts === null) return 0;
+  e.FS.writeFile(STATUS_TEXTS, new TextEncoder().encode(statusTexts));
+  const count = e.ccall('leve_status_translate', 'number', ['string'], [STATUS_TEXTS]) as number;
+  e.FS.unlink(STATUS_TEXTS);
+  return count;
+}
+
 async function init(pageBase: string, log = false, scoreStyle?: string, partStyle?: string): Promise<EngineResult['init']> {
   if (engine) return { ready: true, audio: manifest.audio ?? null, video: manifest.video ?? null };
   base = pageBase;
@@ -459,6 +471,7 @@ async function startEngine(files: Map<string, Uint8Array>): Promise<Engine> {
   if (e.ccall('leve_init', 'number') !== 1) throw new Error('the engine did not start');
   e.FS.mkdirTree('/work');
   translateInstruments(e);
+  translateStatus(e);
   // The default styles, read once as the desktop reads them when it starts (DefaultStyle::init): every score opened
   // or imported after it starts from the style for full score (EngravingProject::create), and every part made from
   // the style for parts. Their fonts are downloaded when a score or a part first lays them out.
@@ -1125,7 +1138,9 @@ async function drawnFrom(json: string): Promise<{ result: DrawnPage; transfer: T
 // (leve_play_selection) once its code is downloaded; before, the engine keeps it for the first Play.
 
 function selectionOf(json: string | null): SelectionState {
-  return JSON.parse(json ?? '{"none":true,"range":false,"count":0,"changed":false,"pages":[],"rects":[],"pen":0}') as SelectionState;
+  return JSON.parse(
+    json ?? '{"none":true,"range":false,"count":0,"changed":false,"pages":[],"rects":[],"pen":0,"play":false,"show":null,"info":""}',
+  ) as SelectionState;
 }
 
 function selectionReply(json: string | null): EngineResult['select'] {
@@ -1166,6 +1181,8 @@ function schedulePlayEvent(): void {
 // audio block at most) go to the page at most once per screen frame, only the channels that changed since.
 let metersOn = false;
 let audioMessages = 0;
+/** The elements heard with the audio engine there (item L5j2: 'playElement'), for the browser test. */
+let elementsHeard = 0;
 let signalMessages = 0;
 const meterLevels = new Map<string, [number, number]>();
 const meterChanged = new Set<string>();
@@ -1372,6 +1389,7 @@ function stats(): EngineStats {
     })),
     audioMessages,
     signalMessages,
+    elementsHeard,
     engineParts: engine ? Object.keys(engine.leveParts.loaded) : [],
     lateParts: engine ? engine.leveParts.late.slice() : [],
     enginesReplaced: brokenEngines.length,
@@ -1622,6 +1640,73 @@ async function handle(data: EngineRequest): Promise<void> {
       case 'selection':
         if (!engine || !opened) throw new Error('no score is open');
         reply({ id: data.id, ok: true, result: selectionReply(text(engine.ccall('leve_selection', 'number'))) });
+        break;
+      case 'selectAction': {
+        if (!engine || !opened) throw new Error('no score is open');
+        const json = text(engine.ccall('leve_select_action', 'number', ['string'], [data.code]));
+        if (json === null) throw new Error(`no selection action ${data.code}`);
+        reply({ id: data.id, ok: true, result: selectionReply(json) });
+        break;
+      }
+      case 'selectDouble':
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({
+          id: data.id,
+          ok: true,
+          result: selectionReply(
+            text(
+              engine.ccall('leve_select_double', 'number', ['number', 'number', 'number', 'number', 'number'], [
+                data.page,
+                data.x,
+                data.y,
+                data.width,
+                data.modifiers,
+              ]),
+            ),
+          ),
+        });
+        break;
+      case 'selectLasso': {
+        if (!engine || !opened) throw new Error('no score is open');
+        const json = text(
+          engine.ccall('leve_select_lasso', 'number', ['number', 'number', 'number', 'number', 'number', 'number', 'number', 'number'], [
+            data.page,
+            data.x1,
+            data.y1,
+            data.x2,
+            data.y2,
+            data.width,
+            data.start ? 1 : 0,
+            data.end ? 1 : 0,
+          ]),
+        );
+        // null: the drag started on an element, and is no lasso
+        reply({ id: data.id, ok: true, result: json === null ? null : selectionReply(json) });
+        break;
+      }
+      case 'selectionSave':
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({ id: data.id, ok: true, result: text(engine.ccall('leve_selection_save', 'number')) ?? '' });
+        break;
+      case 'selectionRestore':
+        if (!engine || !opened) throw new Error('no score is open');
+        reply({ id: data.id, ok: true, result: engine.ccall('leve_selection_restore', 'number', ['string'], [data.saved]) === 1 });
+        break;
+      case 'statusTexts':
+        if (data.texts !== statusTexts) {
+          statusTexts = data.texts;
+          if (engine) translateStatus(engine);
+        }
+        reply({ id: data.id, ok: true, result: null });
+        break;
+      case 'playElement':
+        if (!engine || !opened) throw new Error('no score is open');
+        // (nothing to hear before the audio engine is linked, which loaded the playback code)
+        if (playing) {
+          engine.ccall('leve_play_element', null);
+          elementsHeard += 1;
+        }
+        reply({ id: data.id, ok: true, result: null });
         break;
       case 'selectionPage': {
         if (!engine || !opened) throw new Error('no score is open');

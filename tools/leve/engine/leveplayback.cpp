@@ -48,6 +48,7 @@
 #include "engraving/dom/part.h"
 #include "engraving/dom/repeatlist.h"
 #include "engraving/dom/segment.h"
+#include "engraving/dom/sig.h"
 #include "engraving/dom/soundflag.h"
 #include "engraving/dom/staff.h"
 #include "engraving/dom/stafftext.h"
@@ -762,6 +763,9 @@ public:
             seek(std::clamp(value, 0.0, m_totalPlayTime));
         } else if (command == "tempo") {
             setTempoMultiplier(value);
+        } else if (command == "seek-beat") {
+            //! Item L5j2: Right and Left while playing (1 and -1), with Ctrl (2 and -2)
+            seekBeat(value > 0 ? 1 : -1, std::abs(value) > 1.5);
         }
     }
 
@@ -830,6 +834,66 @@ public:
             releasePlayingNotes(score, notesOff);
         }
         async::processMessages();
+    }
+
+    //! Item L5j2: PlaybackController::playElements for one element, with "Play notes when editing" on (the page asks
+    //! only then), "Play chord when editing" and "Play chord symbol when editing" at their defaults (on) and the
+    //! default duration of a note heard (NotationConfiguration::notePlayDurationMilliseconds, 500), the sound flushed
+    //! (PlayParams). Only while the audio engine runs and has the score's tracks, as the MIDI keys (midiInput).
+    void playElement(MasterScore* score, const EngravingItem* element)
+    {
+        if (!score || !element || !isAudioStarted() || !element->isPlayable()) {
+            return;
+        }
+        //! (another score playing keeps playing: its tab is not the one shown)
+        if (m_score && m_score != score && m_player && m_player->playbackStatus() == PlaybackStatus::Running) {
+            return;
+        }
+        load(score);
+        if (!m_loaded || !m_model) {
+            return;
+        }
+        constexpr mpe::duration_t duration = 500 * 1000;
+        m_model->triggerEventsForItems({ element }, duration, true);
+        async::processMessages();
+    }
+
+    //! Item L5j2: NotationActionController::move's Right and Left while the score plays: the playback goes to the next
+    //! or the previous beat (`step` 1 or -1), or with `quickly` to the next or the previous measure's start
+    //! (PlaybackController::seekBeat and beatToSecs)
+    void seekBeat(int step, bool quickly)
+    {
+        if (!m_score) {
+            return;
+        }
+        const MeasureBeat beat = findBeat(m_score, m_currentTick);
+        int targetBeatIdx = static_cast<int>(beat.beat);
+        int targetMeasureIdx = beat.measureIndex;
+        if (quickly) {
+            targetBeatIdx = 0;
+            targetMeasureIdx += step;
+            if (targetMeasureIdx > beat.maxMeasureIndex) {
+                targetMeasureIdx = beat.maxMeasureIndex;
+            } else if (targetMeasureIdx < 0) {
+                targetMeasureIdx = 0;
+            }
+        } else {
+            targetBeatIdx += step;
+            if (targetBeatIdx > beat.maxBeatIndex) {
+                targetBeatIdx = 0;
+                targetMeasureIdx += 1;
+            } else if (targetBeatIdx < 0) {
+                targetMeasureIdx -= 1;
+
+                // Set target beat to max beat of previous bar
+                TimeSigMap* timeSigMap = m_score->sigmap();
+                int targetBarStartTick = timeSigMap->bar2tick(targetMeasureIdx, 0);
+                targetBeatIdx = timeSigMap->timesig(Fraction::fromTicks(targetBarStartTick)).timesig().numerator() - 1;
+            }
+        }
+        const int rawTick = m_score->sigmap()->bar2tick(targetMeasureIdx, targetBeatIdx);
+        seek(m_score->utick2utime(playPositionTickByRawTick(m_score, rawTick)));
+        leve_play_changed();
     }
 
 private:
@@ -1684,7 +1748,8 @@ public:
             updateLoop();
             updateSoloMuteStates();
         }
-        if (news.seekTick >= 0) {
+        //! (an action's seek, seekSelectedElement, is not done while the loop is on: item L5j2)
+        if (news.seekTick >= 0 && !(news.seekUnlessLoop && isLoopEnabled(m_score))) {
             seekRawTick(news.seekTick);
         }
         leve_play_changed();
@@ -2521,6 +2586,13 @@ void leve::playbackMidiInput(MasterScore* score, const std::vector<uint32_t>& me
 {
     if (s_playback) {
         s_playback->midiInput(score, messages);
+    }
+}
+
+void leve::playbackPlayElement(MasterScore* score, const EngravingItem* element)
+{
+    if (s_playback) {
+        s_playback->playElement(score, element);
     }
 }
 

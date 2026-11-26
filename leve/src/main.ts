@@ -8,6 +8,7 @@ import { loadImages, type DrawPage } from './draw';
 import { EngineClient, engineCancelled, engineReadError, engineRestarted } from './engineClient';
 import { addFont } from './fonts';
 import { ACTIONS, UNDO_TITLES } from './actionData';
+import { loadStatusTexts } from './statusTexts';
 import { action, actionTitle, engineText, lang, langTag, localizeMenus, menuTitle, pick, plain, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
 import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, openMenu, setBackText, type MenuItem, type MenuNode } from './menus';
@@ -67,7 +68,11 @@ function tell(text: string): void {
 }
 onDisabledItem(tell);
 setBackText(t('menuBack'));
-const setStatus = (text: string) => (statusLine.textContent = text);
+const setStatus = (text: string) => {
+  statusLine.textContent = text;
+  // The whole line on hover, when it is cut (a selection's text is long: item L5j2)
+  statusLine.title = text;
+};
 
 // --- The engine
 
@@ -92,11 +97,13 @@ interface PlaySettings {
   countIn: boolean;
   repeats: boolean;
   chordSymbols: boolean;
-  /** "Pan score automatically": the view follows the cursor. */
+  /** "Pan score automatically": the view follows the cursor (and goes to what a selection action selects). */
   pan: boolean;
+  /** "Hear playback when editing" (PlaybackConfiguration::playNotesWhenEditing, item L5j2): the note clicked is heard. */
+  hearWhenEditing: boolean;
 }
 const PLAY_STORE = 'notavia-playback';
-const PLAY_DEFAULTS: Readonly<PlaySettings> = { metronome: false, countIn: false, repeats: true, chordSymbols: true, pan: true };
+const PLAY_DEFAULTS: Readonly<PlaySettings> = { metronome: false, countIn: false, repeats: true, chordSymbols: true, pan: true, hearWhenEditing: true };
 const playSettings: PlaySettings = { ...PLAY_DEFAULTS };
 try {
   const kept = JSON.parse(localStorage.getItem(PLAY_STORE) ?? '{}') as Partial<PlaySettings>;
@@ -226,6 +233,8 @@ interface OpenScore {
   changedOutsideStack?: boolean;
   /** File > Export's parts selected when it last closed (ExportInfo::notations, item L7b), by name ('' the score). */
   exportSelection?: string[];
+  /** The selection of the notation shown when the engine opened another score (item L5j2: leve_selection_save). */
+  selection?: string;
 }
 const scores: OpenScore[] = [];
 let current: OpenScore | null = null;
@@ -358,7 +367,11 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     const kept = bytes.slice(0);
     await ready;
     await names;
-    if (inEngine && scores.includes(inEngine)) await keepMixer(inEngine);
+    if (inEngine && scores.includes(inEngine)) {
+      const before = inEngine;
+      await keepMixer(before);
+      before.selection = (await engine.request('selectionSave', {}).catch(() => '')) || undefined;
+    }
     // Preferences > Import as they are now (item L4e); the tab keeps them, to open the file the same way again
     const prefs = importOptions();
     const send = (data: ArrayBuffer, askNames: boolean) =>
@@ -555,7 +568,11 @@ function makeThumb(score: OpenScore, page: HTMLCanvasElement): void {
  *  with that score first, if it changed. */
 async function openInEngine(score: OpenScore): Promise<void> {
   const before = inEngine;
-  if (before && before !== score && scores.includes(before)) await keepMixer(before);
+  if (before && before !== score && scores.includes(before)) {
+    await keepMixer(before);
+    // Its selection too (item L5j2), put back when it opens again
+    before.selection = (await engine.request('selectionSave', {}).catch(() => '')) || undefined;
+  }
   await engine.request('open', {
     name: score.source.name,
     bytes: score.source.bytes.slice(0),
@@ -567,6 +584,9 @@ async function openInEngine(score: OpenScore): Promise<void> {
     parts: { ops: score.partOps, view: score.parts.view, mixer: score.partsMixer },
   });
   inEngine = score;
+  // The selection it had when the engine opened another score (item L5j2): the score opens again the same way, so
+  // the same elements are found in the same places
+  if (score.selection) await engine.request('selectionRestore', { saved: score.selection }).catch(() => false);
 }
 
 /** The mixer of the score the engine has open, kept when it changed: the engine holds one score at a time. */
@@ -624,6 +644,12 @@ function showWindowTitle(score: OpenScore): void {
   const part = partShown(score);
   const mark = score.needSave ? '*' : '';
   document.title = part ? `${mark}${part} – ${score.shown} – Notavia` : `${mark}${score.shown} – Notavia`;
+}
+
+/** The status bar as it was before the sound got ready: the score's line, or the selection's (item L5j2). */
+function showTitleAgain(score: OpenScore): void {
+  showTitle(score);
+  if (selectionInfo) setStatus(selectionInfo);
 }
 
 function showTitle(score: OpenScore): void {
@@ -1107,7 +1133,7 @@ async function doStartAudio(): Promise<boolean> {
         setStatus(t('audioDownloading', mb(progress.received), mb(progress.total)));
         audioStatus?.(t('audioDownloading', mb(progress.received), mb(progress.total)));
         // More sounds for a score opened later: the score's own line comes back once they are here.
-        if (audio && progress.received === progress.total && current) showTitle(current);
+        if (audio && progress.received === progress.total && current) showTitleAgain(current);
       } else {
         setStatus(t(progress.step === 'starting' ? 'audioStarting' : 'audioPreparing'));
         audioStatus?.(t(progress.step === 'starting' ? 'audioStarting' : 'audioPreparing'));
@@ -1116,7 +1142,7 @@ async function doStartAudio(): Promise<boolean> {
     await output.ready;
     audio = output;
     audioBlock = output.samplesPerChannel;
-    if (current) showTitle(current);
+    if (current) showTitleAgain(current);
     // The press asked to play the score that was open then.
     return current === before;
   } catch (error) {
@@ -1180,6 +1206,12 @@ function savePlaySettings(): void {
 function togglePan(): void {
   playSettings.pan = !playSettings.pan;
   view.follow = playSettings.pan;
+  savePlaySettings();
+}
+
+/** Playback settings > "Hear playback when editing" (PlaybackController::toggleHearPlaybackWhenEditing, item L5j2). */
+function toggleHearWhenEditing(): void {
+  playSettings.hearWhenEditing = !playSettings.hearWhenEditing;
   savePlaySettings();
 }
 
@@ -2266,66 +2298,257 @@ desk.addEventListener('pointercancel', endTouch);
 
 let selectionShown: SelectionState | null = null;
 let selectionQueue: Promise<unknown> = Promise.resolve();
+/** The status bar's text for the selection last shown (item L5j2). */
+let selectionInfo = '';
 
-function applySelection(result: { selection: SelectionState; play: PlayState | null }): void {
-  selectionShown = result.selection;
-  view.setSelection(result.selection);
+type SelectionReply = { selection: SelectionState; play: PlayState | null };
+
+function applySelection(result: SelectionReply): void {
+  const selection = result.selection;
+  selectionShown = selection;
+  view.setSelection(selection);
   if (result.play) showPlay(result.play);
   // The mixer shows the tracks muted outside a range (PlaybackController::updateSoloMuteStates)
   if (panel === 'mixer') void mixer?.refresh();
+  // Item L5j2: the selection said in the status bar, as the desktop's (NotationStatusBarModel's accessibilityInfo); the
+  // line keeps what it said before until there is a selection to say
+  if (selection.info !== selectionInfo) {
+    if (selection.info || statusLine.textContent === selectionInfo) setStatus(selection.info);
+    selectionInfo = selection.info;
+  }
+  // NotationInteraction::showItem, when "Pan score automatically" is on (NotationConfiguration::isAutomaticallyPanEnabled)
+  if (selection.show && playSettings.pan) view.showRect(...selection.show);
+  if (selection.play) hearSelected();
 }
 
-/** One selection request at a time, in order, for the score shown when it was asked. */
-function selectRequest<T extends 'select' | 'selectClear' | 'selection'>(type: T, body: Omit<Extract<EngineRequest, { type: T }>, 'id' | 'type'>): Promise<void> {
+/** One selection request at a time, in order, for the score shown when it was asked. Gives the reply, or null when
+ *  the score changed meanwhile (or the request failed). */
+function selectRequest<T extends 'select' | 'selectClear' | 'selection' | 'selectAction' | 'selectDouble' | 'selectLasso'>(
+  type: T,
+  body: Omit<Extract<EngineRequest, { type: T }>, 'id' | 'type'>,
+): Promise<SelectionReply | null> {
   const score = current;
   const run = selectionQueue.then(async () => {
-    if (!score || score !== current) return;
+    if (!score || score !== current) return null;
+    // (the first time, the status bar's texts in the app's language go first)
+    await giveStatusTexts();
     await currentInEngine();
-    const result = await engine.request(type, body as never);
-    if (score === current) applySelection(result as { selection: SelectionState; play: PlayState | null });
+    const result = (await engine.request(type, body as never)) as SelectionReply | null;
+    if (result && score === current) applySelection(result);
+    return score === current ? result : null;
   });
   selectionQueue = run.catch(() => {});
-  return run.catch((error: unknown) => console.error('selection:', error));
+  return run.catch((error: unknown) => {
+    console.error('selection:', error);
+    return null;
+  });
 }
 
 /** The notation shown changed (another tab, a part, a change of the layout): its selection, as it is. */
 function refreshSelection(): void {
   selectionShown = null;
+  // (the status bar shows the notation's line now: its selection's text goes over it)
+  selectionInfo = '';
   void selectRequest('selection', {});
+}
+
+/** The status bar's texts in the app's language (item L5j2), downloaded at the first selection: the engine writes the
+ *  selection's text with MuseScore's translation of the engraving's texts (locales/status.<code>.data.ts). */
+let statusTextsGiven: Promise<void> | null = null;
+function giveStatusTexts(): Promise<void> {
+  statusTextsGiven ??= loadStatusTexts().then(
+    (texts) => (texts === null ? undefined : engine.request('statusTexts', { texts }).then(() => {})),
+    () => {
+      // the file did not come: the engine's English, and the next selection tries again
+      statusTextsGiven = null;
+    },
+  );
+  return statusTextsGiven;
+}
+
+/** PlaybackController::playElements, for the element the last click or selection action chose (item L5j2), with
+ *  "Hear playback when editing" on. With no audio engine, the click starts it, as a MIDI key does (item L5r): the
+ *  sounds come first, and that click is not heard. */
+function hearSelected(): void {
+  if (!playSettings.hearWhenEditing || !current) return;
+  if (!audio) {
+    const activated = (navigator as { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive ?? true;
+    if (activated && !audioStarting) void holdingAudio(() => startAudio());
+    return;
+  }
+  void holdingAudio(async () => {
+    const output = audio;
+    if (!output || !current) return;
+    try {
+      await currentInEngine();
+      if (!lastPlay.loaded) await output.ensureSounds();
+      await engine.request('playElement', {});
+    } catch {
+      // not heard
+    }
+  });
+}
+
+/** A selection action of the keyboard (item L5j2), by its MuseScore code. While the score plays, Right and Left (with
+ *  Ctrl or not) move the playback by a beat or a measure (NotationActionController::move). */
+function selectAction(code: string): void {
+  if (!current) return;
+  if (lastPlay.status === 'running' && /^notation-move-(right|left)/.test(code)) {
+    const step = code.includes('right') ? 1 : -1;
+    void sendPlay('seek-beat', code.endsWith('-quickly') ? 2 * step : step);
+    return;
+  }
+  void selectRequest('selectAction', { code });
 }
 
 /** NotationConfiguration::selectionProximity (6 screen pixels by default), half of it each side of the point
   (NotationViewInputController::hitWidth). A finger gets twice as much. */
 const SELECTION_PROXIMITY = 6;
-let pressed: { id: number; x: number; y: number; moved: boolean; touch: boolean } | null = null;
+const hitWidth = (touch: boolean) => (SELECTION_PROXIMITY * (touch ? 2 : 1) * 0.5) / (CSS_PX_PER_UNIT * view.zoom);
+/** A second click this soon and this near is a double click (Windows' default, which QApplication::doubleClickInterval
+ *  reads), item L5j2. */
+const DOUBLE_CLICK_MS = 500;
+/** A finger held still this long is Shift+click on a touch screen: a range up to there (item L5j2). */
+const LONG_PRESS_MS = 500;
+interface Press {
+  id: number;
+  x: number;
+  y: number;
+  moved: boolean;
+  touch: boolean;
+  /** Shift and a drag that started on nothing (NotationInteraction::doDragLasso): 'maybe' until it moves */
+  lasso: 'maybe' | 'on' | 'no' | null;
+  /** The point it started at, on its page */
+  at: { page: number; x: number; y: number } | null;
+  /** The finger was held: its range was made */
+  held: boolean;
+  /** The lasso's first step went to the engine */
+  lassoSent: boolean;
+  timer: number;
+}
+let pressed: Press | null = null;
+let lastClick: { time: number; x: number; y: number; at: { page: number; x: number; y: number }; touch: boolean } | null = null;
+let lastPointerTouch = false;
+/** The lasso's request on its way, and the rectangle to send after it (one at a time, the last one wins). */
+let lassoSending = false;
+let lassoNext: { page: number; x1: number; y1: number; x2: number; y2: number; end: boolean } | null = null;
+
+function sendLasso(rect: { page: number; x1: number; y1: number; x2: number; y2: number; end: boolean }, start = false): void {
+  if (lassoSending && !start) {
+    lassoNext = rect;
+    return;
+  }
+  lassoSending = true;
+  const press = pressed;
+  void selectRequest('selectLasso', { ...rect, width: hitWidth(false), start }).then((result) => {
+    lassoSending = false;
+    // It started on an element: the desktop would drag that element instead, which the app does not do yet
+    if (start && result === null && press?.lasso === 'on') {
+      press.lasso = 'no';
+      view.setLasso(null);
+      lassoNext = null;
+      return;
+    }
+    const next = lassoNext;
+    lassoNext = null;
+    if (next) sendLasso(next);
+  });
+}
+
 desk.addEventListener('pointerdown', (event) => {
+  lastPointerTouch = event.pointerType === 'touch';
+  if (pressed) clearTimeout(pressed.timer);
   if (!event.isPrimary || event.button !== 0 || !current || app.dataset.area !== 'score') {
     pressed = null;
     return;
   }
-  pressed = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, touch: event.pointerType === 'touch' };
+  const touch = event.pointerType === 'touch';
+  const onPage = (event.target as HTMLElement).closest?.('.pages') ? view.pointAt(event.clientX, event.clientY) : null;
+  const press: Press = {
+    id: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    moved: false,
+    touch,
+    lasso: event.shiftKey && !touch && onPage ? 'maybe' : null,
+    at: onPage,
+    held: false,
+    lassoSent: false,
+    timer: 0,
+  };
+  pressed = press;
+  if (touch && onPage) {
+    press.timer = window.setTimeout(() => {
+      if (pressed !== press || press.moved || pinch || touches.size > 1) return;
+      press.held = true;
+      navigator.vibrate?.(10);
+      void selectRequest('select', { ...onPage, width: hitWidth(true), modifiers: 1, playing: lastPlay.status === 'running' });
+    }, LONG_PRESS_MS);
+  }
 });
 desk.addEventListener('pointermove', (event) => {
-  if (!pressed || event.pointerId !== pressed.id) return;
-  if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > (pressed.touch ? 10 : 4)) pressed.moved = true;
+  const press = pressed;
+  if (!press || event.pointerId !== press.id) return;
+  if (!press.moved && Math.hypot(event.clientX - press.x, event.clientY - press.y) > (press.touch ? 10 : 4)) {
+    press.moved = true;
+    clearTimeout(press.timer);
+    if (press.lasso === 'maybe' && press.at && lastPlay.status !== 'running') {
+      press.lasso = 'on';
+      desk.setPointerCapture(event.pointerId);
+    } else if (press.lasso === 'maybe') {
+      press.lasso = 'no';
+    }
+  }
+  if (press.lasso !== 'on' || !press.at) return;
+  const to = view.pointOnPage(press.at.page, event.clientX, event.clientY);
+  view.setLasso({ page: press.at.page, x1: press.at.x, y1: press.at.y, x2: to.x, y2: to.y });
+  const first = !press.lassoSent;
+  press.lassoSent = true;
+  sendLasso({ page: press.at.page, x1: press.at.x, y1: press.at.y, x2: to.x, y2: to.y, end: false }, first);
 });
-desk.addEventListener('pointercancel', () => (pressed = null));
+desk.addEventListener('pointercancel', () => {
+  if (pressed) clearTimeout(pressed.timer);
+  if (pressed?.lasso === 'on') view.setLasso(null);
+  pressed = null;
+});
+// The browser's menu of a finger held: the hold makes a range instead
+desk.addEventListener('contextmenu', (event) => {
+  if (lastPointerTouch && (event.target as HTMLElement).closest?.('.pages')) event.preventDefault();
+});
 desk.addEventListener('pointerup', (event) => {
   const press = pressed;
   pressed = null;
-  // A click only: not a drag, a scroll or two fingers zooming, and on the pages (not on the scroll bars)
-  if (!press || event.pointerId !== press.id || press.moved || pinch || touches.size > 0 || !current) return;
+  if (press) clearTimeout(press.timer);
+  if (press?.lasso === 'on' && event.pointerId === press.id && press.at) {
+    // The lasso's end (NotationInteraction::endLasso): a range when it holds notes or rests
+    view.setLasso(null);
+    const to = view.pointOnPage(press.at.page, event.clientX, event.clientY);
+    sendLasso({ page: press.at.page, x1: press.at.x, y1: press.at.y, x2: to.x, y2: to.y, end: true });
+    return;
+  }
+  // A click only: not a drag, a scroll or two fingers zooming, a finger held, and on the pages (not on the scroll bars)
+  if (!press || event.pointerId !== press.id || press.moved || press.held || pinch || touches.size > 0 || !current) return;
   if (!(event.target as HTMLElement).closest?.('.pages')) return;
   const modifiers = (event.shiftKey ? 1 : 0) | (event.ctrlKey || event.metaKey ? 2 : 0);
   const at = view.pointAt(event.clientX, event.clientY);
   if (!at) {
+    lastClick = null;
     // Between the pages: a click on nothing (the selection goes, without Shift or Ctrl)
     if (modifiers !== 1 && modifiers !== 2 && selectionShown && !selectionShown.none) void selectRequest('selectClear', {});
     return;
   }
-  const proximity = SELECTION_PROXIMITY * (press.touch ? 2 : 1);
-  const width = (proximity * 0.5) / (CSS_PX_PER_UNIT * view.zoom);
-  void selectRequest('select', { page: at.page, x: at.x, y: at.y, width, modifiers, playing: lastPlay.status === 'running' });
+  // The second click of a double click is the double click (NotationViewInputController::mouseDoubleClickEvent), on
+  // what the first one hit
+  const now = performance.now();
+  const near = press.touch ? 16 : 5;
+  if (lastClick && now - lastClick.time < DOUBLE_CLICK_MS && Math.hypot(event.clientX - lastClick.x, event.clientY - lastClick.y) < near) {
+    const first = lastClick;
+    lastClick = null;
+    void selectRequest('selectDouble', { ...first.at, width: hitWidth(first.touch), modifiers });
+    return;
+  }
+  lastClick = { time: now, x: event.clientX, y: event.clientY, at, touch: press.touch };
+  void selectRequest('select', { ...at, width: hitWidth(press.touch), modifiers, playing: lastPlay.status === 'running' });
 });
 
 let pageFrame = 0;
@@ -2428,6 +2651,8 @@ interface Command {
   checked?: () => boolean;
   /** The title, when it changes (Undo and Redo name the change). */
   label?: () => string;
+  /** A notation shortcut (item L5j2): its key works with the score in focus (UiCtxProjectFocused), not in a panel. */
+  notation?: true;
 }
 const needsScore ={ enabled: () => !!current && app.dataset.area === 'score', why: () => t('noScoreOpen') };
 /** Edit > Undo and Redo: on while the score shown has a change to undo or redo (NotationActionController). */
@@ -2436,6 +2661,13 @@ const undoCommand = (redo: boolean): Command => ({
   why: () => (needsScore.enabled() ? t(redo ? 'nothingToRedo' : 'nothingToUndo') : t('noScoreOpen')),
   run: () => undoRedo(redo),
   label: () => undoTitle(redo, needsScore.enabled() ? (redo ? current?.parts.redo : current?.parts.undo) : null),
+});
+/** A selection action (item L5j2: NotationActionController), by its code. */
+const selectCommand = (code: string): Command => ({ ...needsScore, run: () => selectAction(code), notation: true });
+/** The ones enabled only with a selection (NotationActionController::hasSelection; in no menu). */
+const withSelection = (code: string): Command => ({
+  ...selectCommand(code),
+  enabled: () => needsScore.enabled() && !!selectionShown && !selectionShown.none,
 });
 const panelCommand = (name: string): Command => ({ ...needsScore, run: () => togglePanel(name, true), checked: () => panel === name });
 const barCommand = (flag: string): Command => ({ ...needsScore, run: () => app.classList.toggle(flag), checked: () => !app.classList.contains(flag) });
@@ -2494,6 +2726,34 @@ const COMMANDS: Record<string, Command> = {
   },
   play: { ...needsScore, run: () => void togglePlay() },
   'play-from-selection': { ...needsScore, run: () => void playFromSelection() },
+  // The selection's actions and their keys (item L5j2: NotationActionController); Edit > Select all and Select section
+  ...Object.fromEntries(
+    [
+      'notation-move-right',
+      'notation-move-left',
+      'notation-move-right-quickly',
+      'notation-move-left-quickly',
+      'first-element',
+      'last-element',
+      'next-element',
+      'prev-element',
+      'next-segment-element',
+      'prev-segment-element',
+      'select-next-chord',
+      'select-prev-chord',
+      'select-next-measure',
+      'select-prev-measure',
+      'select-staff-above',
+      'select-staff-below',
+      'select-begin-line',
+      'select-end-line',
+      'select-begin-score',
+      'select-end-score',
+      'notation-select-all',
+      'notation-select-section',
+    ].map((code) => [code, selectCommand(code)]),
+  ),
+  ...Object.fromEntries(['up-chord', 'down-chord', 'top-chord', 'bottom-chord'].map((code) => [code, withSelection(code)])),
   // Before the first Play the score is at its start already; with the audio engine let go (item L5v), the engine
   // moves where the next Play goes on from.
   stop: { ...needsScore, run: () => void ((audio || lastPlay.secs) && sendPlay('stop')) },
@@ -2504,6 +2764,7 @@ const COMMANDS: Record<string, Command> = {
   repeat: { ...needsScore, run: () => void toggle('repeat'), checked: () => playSettings.repeats },
   'play-chord-symbols': { ...needsScore, run: () => void toggle('play-chord-symbols'), checked: () => playSettings.chordSymbols },
   pan: { run: togglePan, checked: () => playSettings.pan },
+  'toggle-hear-playback-when-editing': { run: toggleHearWhenEditing, checked: () => playSettings.hearWhenEditing },
   // At the playing position, or else at the selection (item L5j)
   'loop-in': { ...needsScore, run: () => void toggle('loop-in') },
   'loop-out': { ...needsScore, run: () => void toggle('loop-out') },
@@ -2626,8 +2887,20 @@ for (const code of Object.keys(COMMANDS)) {
   if (shortcut) SHORTCUTS[shortcut] = code;
 }
 
+/** The browser's names of keys that Qt's key sequences (shortcuts.xml) name otherwise (item L5j2: the arrows). */
+const QT_KEYS: Record<string, string> = {
+  ArrowRight: 'Right',
+  ArrowLeft: 'Left',
+  ArrowUp: 'Up',
+  ArrowDown: 'Down',
+  PageUp: 'PgUp',
+  PageDown: 'PgDown',
+  Delete: 'Del',
+  Insert: 'Ins',
+};
+
 function shortcutOf(event: KeyboardEvent): string {
-  const key = event.key === ' ' ? 'Space' : event.key.length === 1 ? event.key.toUpperCase() : event.key;
+  const key = event.key === ' ' ? 'Space' : event.key.length === 1 ? event.key.toUpperCase() : (QT_KEYS[event.key] ?? event.key);
   const parts: string[] = [];
   if (event.ctrlKey || event.metaKey) parts.push('Ctrl');
   if (event.altKey) parts.push('Alt');
@@ -2674,6 +2947,8 @@ document.addEventListener('keydown', (event) => {
   // Space on a button or a tab presses it; it plays from anywhere else, as in MuseScore with the score in focus.
   if (shortcut === 'Space' && (event.target as HTMLElement).closest?.('button, a, select, summary, [role="tab"], [role="menuitem"]')) return;
   const command = COMMANDS[code];
+  // A notation shortcut works with the score in focus (item L5j2), not in a panel, a toolbar or a text box
+  if (command.notation && !(event.target === document.body || desk.contains(event.target as Node))) return;
   if (command.enabled && !command.enabled()) return;
   event.preventDefault();
   closeMenus();

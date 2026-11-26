@@ -909,29 +909,55 @@ static std::map<std::string, std::string> s_translations;
 //! muse::mtrc without Qt (patch 0034), as QTranslator finds a message in the app's .qm: the one with the disambiguation,
 //! or else the one without it; else the source. Only what leve_instruments_translate gave is translated: every other
 //! text of the engine stays in English, as the page translates it.
-static String translateText(const char* context, const char* key, const char* disambiguation, int)
+//! Item L5j2: the status bar's texts in the app's language (the engraving's own and NotationAccessibility's), by the
+//! same keys, used only while the engine writes the selection's text (s_statusScope): every other text of the engine
+//! stays as it was.
+static std::map<std::string, std::string> s_statusTranslations;
+static bool s_statusScope = false;
+
+static const std::string* findTranslation(const std::map<std::string, std::string>& translations, const char* context, const char* key,
+                                          const char* disambiguation)
 {
-    if (!s_translations.empty() && context && key) {
-        const std::string start = std::string(context) + '\x01';
-        auto found = s_translations.find(start + (disambiguation ? disambiguation : "") + '\x01' + key);
-        if (found == s_translations.end() && disambiguation && *disambiguation) {
-            found = s_translations.find(start + '\x01' + key);
+    const std::string start = std::string(context) + '\x01';
+    auto found = translations.find(start + (disambiguation ? disambiguation : "") + '\x01' + key);
+    if (found == translations.end() && disambiguation && *disambiguation) {
+        found = translations.find(start + '\x01' + key);
+    }
+    return found != translations.end() ? &found->second : nullptr;
+}
+
+//! A translation with plural forms (item L5j2: they are joined by \x05, the one for 1 first): the one for `n`, as
+//! QTranslator picks it in the languages the app has (one form, or one for 1 and one for the others)
+static String pluralForm(const std::string& forms, int n)
+{
+    const size_t split = forms.find('\x05');
+    if (split == std::string::npos) {
+        return String::fromStdString(forms);
+    }
+    if (n == 1 || n < 0) {
+        return String::fromStdString(forms.substr(0, split));
+    }
+    const size_t next = forms.find('\x05', split + 1);
+    return String::fromStdString(forms.substr(split + 1, next == std::string::npos ? std::string::npos : next - split - 1));
+}
+
+static String translateText(const char* context, const char* key, const char* disambiguation, int n)
+{
+    if (s_statusScope && !s_statusTranslations.empty() && context && key) {
+        if (const std::string* found = findTranslation(s_statusTranslations, context, key, disambiguation)) {
+            return pluralForm(*found, n);
         }
-        if (found != s_translations.end()) {
-            return String::fromStdString(found->second);
+    }
+    if (!s_translations.empty() && context && key) {
+        if (const std::string* found = findTranslation(s_translations, context, key, disambiguation)) {
+            return String::fromStdString(*found);
         }
     }
     return String::fromUtf8(key ? key : "");
 }
 
-//! The instruments' names in the app's language (item L5l11): the file `path` holds MuseScore's translation of them
-//! (instruments_<code>.ts and the formats of a new instrument's name, written by tools/leve/menus.mjs: lines
-//! "disambiguation\tsource\ttranslation" under "\x01context" lines, a line end in a text as \x02, a carriage return \x03
-//! and a tab \x04). As the desktop translates them while it reads instruments.xml and orders.xml at start, the list is
-//! read again with them when it was read already (it holds no score's instruments: a score keeps the names it has). Then
-//! the Instruments dialog's names (leve_instruments) and a new instrument's are in that language, as the desktop saves
-//! them. Returns how many translations it has.
-int leve_instruments_translate(const char* path)
+//! Reads a file of translations as tools/leve/menus.mjs writes them (see leve_instruments_translate) into `out`
+static void readTranslations(const char* path, std::map<std::string, std::string>& out)
 {
     std::string text;
     if (FILE* file = path ? std::fopen(path, "rb") : nullptr) {
@@ -948,7 +974,7 @@ int leve_instruments_translate(const char* path)
         }
         return field;
     };
-    s_translations.clear();
+    out.clear();
     std::string context;
     size_t start = 0;
     while (start < text.size()) {
@@ -967,9 +993,30 @@ int leve_instruments_translate(const char* path)
         if (second == std::string::npos) {
             continue;
         }
-        s_translations[context + '\x01' + unescape(line.substr(0, first)) + '\x01' + unescape(line.substr(first + 1, second - first - 1))]
+        out[context + '\x01' + unescape(line.substr(0, first)) + '\x01' + unescape(line.substr(first + 1, second - first - 1))]
             = unescape(line.substr(second + 1));
     }
+}
+
+//! Item L5j2: the status bar's texts in the app's language (tools/leve/menus.mjs: locales/status.<code>.data.ts, in the
+//! form leve_instruments_translate reads), for the selection's text. Returns how many translations it has.
+int leve_status_translate(const char* path)
+{
+    readTranslations(path, s_statusTranslations);
+    muse::setTranslator(translateText);
+    return static_cast<int>(s_statusTranslations.size());
+}
+
+//! The instruments' names in the app's language (item L5l11): the file `path` holds MuseScore's translation of them
+//! (instruments_<code>.ts and the formats of a new instrument's name, written by tools/leve/menus.mjs: lines
+//! "disambiguation\tsource\ttranslation" under "\x01context" lines, a line end in a text as \x02, a carriage return \x03
+//! and a tab \x04). As the desktop translates them while it reads instruments.xml and orders.xml at start, the list is
+//! read again with them when it was read already (it holds no score's instruments: a score keeps the names it has). Then
+//! the Instruments dialog's names (leve_instruments) and a new instrument's are in that language, as the desktop saves
+//! them. Returns how many translations it has.
+int leve_instruments_translate(const char* path)
+{
+    readTranslations(path, s_translations);
     muse::setTranslator(translateText);
     if (s_instrumentsLoaded) {
         s_instrumentsLoaded = false;
@@ -2430,9 +2477,29 @@ static std::string selectionJson(leve::SelectionClick click)
     for (int page : pages) {
         pageList += std::string(pageList.empty() ? "" : ", ") + std::to_string(page);
     }
+    //! Item L5j2: where the view goes to show an element (NotationInteraction::showItem), the page its rectangle's
+    //! middle is on
+    std::string show = "null";
+    const RectF showRect = leve::selectionShowRect(score, click.show);
+    if (!showRect.isEmpty()) {
+        for (const Page* page : score->pages()) {
+            if (!page->ldata()->bbox().translated(page->pos()).contains(showRect.center())) {
+                continue;
+            }
+            show = "[" + std::to_string(page->pageNumber()) + ", " + std::to_string((showRect.x() - page->pos().x()) * scale) + ", "
+                   + std::to_string((showRect.y() - page->pos().y()) * scale) + ", " + std::to_string(showRect.width() * scale) + ", "
+                   + std::to_string(showRect.height() * scale) + "]";
+            break;
+        }
+    }
+    //! Item L5j2: the status bar's text (NotationAccessibility), in the app's language when the page gave it
+    s_statusScope = true;
+    const std::string info = leve::selectionInfo(score);
+    s_statusScope = false;
     return std::string("{\"none\": ") + (selection.isNone() ? "true" : "false") + ", \"range\": " + (selection.isRange() ? "true" : "false")
            + ", \"count\": " + std::to_string(selection.elements().size()) + ", \"changed\": " + (click.changed ? "true" : "false")
-           + ", \"pages\": [" + pageList + "], \"rects\": [" + rects + "], \"pen\": " + std::to_string(pen) + "}";
+           + ", \"pages\": [" + pageList + "], \"rects\": [" + rects + "], \"pen\": " + std::to_string(pen) + ", \"play\": "
+           + (click.play ? "true" : "false") + ", \"show\": " + show + ", \"info\": " + jsonText(String::fromStdString(info)) + "}";
 }
 
 //! A left click on page `page` at (x, y), in the units of leve_page_json, `width` the hit width in the same units
@@ -2492,6 +2559,64 @@ char* leve_selection()
 {
     leve::SelectionClick click;
     return copyText(selectionJson(click));
+}
+
+//! Item L5j2: a selection action by its code, as the keyboard runs it (leve::selectionAction). Returns the selection,
+//! with "play" when the page is to make the element heard (leve_play_element) and "show" where the view goes; null
+//! for a code it does not know.
+char* leve_select_action(const char* code)
+{
+    Score* score = drawnScore();
+    leve::SelectionClick click;
+    if (!score || !code || !leve::selectionAction(score, code, click)) {
+        return nullptr;
+    }
+    return copyText(selectionJson(click));
+}
+
+//! Item L5j2: a double click on page `page` at (x, y), as leve_select takes a click (leve::selectionDoubleClick)
+char* leve_select_double(int page, double x, double y, double width, int modifiers)
+{
+    Score* score = drawnScore();
+    if (!score || page < 0 || page >= static_cast<int>(score->npages())) {
+        return nullptr;
+    }
+    const Page* p = score->pages().at(page);
+    const double scale = mu::engraving::DPI / DrawData::CANVAS_DPI;
+    const PointF pos = p->pos() + PointF(x * scale, y * scale);
+    return copyText(selectionJson(leve::selectionDoubleClick(score, pos, width * scale, modifiers)));
+}
+
+//! Item L5j2: Shift and a drag on page `page`, from (x1, y1) to (x2, y2) in the units of leve_page_json
+//! (leve::selectionLasso): `start` on its first step (null when it started on an element: no lasso), `end` on release.
+char* leve_select_lasso(int page, double x1, double y1, double x2, double y2, double width, int start, int end)
+{
+    Score* score = drawnScore();
+    if (!score || page < 0 || page >= static_cast<int>(score->npages())) {
+        return nullptr;
+    }
+    const Page* p = score->pages().at(page);
+    const double scale = mu::engraving::DPI / DrawData::CANVAS_DPI;
+    RectF rect;
+    rect.setCoords(p->pos().x() + x1 * scale, p->pos().y() + y1 * scale, p->pos().x() + x2 * scale, p->pos().y() + y2 * scale);
+    leve::SelectionClick click;
+    if (!leve::selectionLasso(score, rect, start != 0, end != 0, width * scale, click)) {
+        return nullptr;
+    }
+    return copyText(selectionJson(click));
+}
+
+//! Item L5j2: the selection of the notation shown as text, for the page to give back when the score opens again
+//! (leve_selection_restore); "" without one. The caller frees it with leve_free.
+char* leve_selection_save()
+{
+    return copyText(leve::selectionSave(drawnScore()));
+}
+
+//! Item L5j2: the selection leve_selection_save gave, put back once the score opened again the same way. 1 when done.
+int leve_selection_restore(const char* saved)
+{
+    return saved && leve::selectionRestore(drawnScore(), saved) ? 1 : 0;
 }
 
 //! The selected elements of page `page`, drawn in their selection color as the desktop's view draws them
@@ -4830,6 +4955,14 @@ void leve_play_command(const char* command, double value)
 void leve_play_selection()
 {
     leve::playbackSelectionChanged(s_score);
+}
+
+//! Item L5j2: the element the last click or selection action chose, heard while it is still selected
+//! (leveplayback.h, playbackPlayElement). The page asks only with "Hear playback when editing" on.
+void leve_play_element()
+{
+    leve::playbackPlayElement(s_score, leve::selectionToPlay(drawnScore()));
+    leve::playbackPump();
 }
 
 void leve_play_midi_input(const char* messages)

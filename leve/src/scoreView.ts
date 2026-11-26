@@ -81,6 +81,9 @@ export class ScoreView {
   private readonly overlayLoading = new Set<number>();
   private selectionGeneration = 0;
   private rangeEls: HTMLElement[] = [];
+  /** The lasso (item L5j2), laid over its page. */
+  private readonly lassoEl = Object.assign(document.createElement('div'), { className: 'sel-lasso', hidden: true });
+  private lasso: { page: number; x1: number; y1: number; x2: number; y2: number } | null = null;
 
   private readonly scroller: HTMLElement;
   private readonly load: (index: number) => Promise<DrawPage>;
@@ -185,6 +188,8 @@ export class ScoreView {
     this.selectionGeneration += 1;
     for (const el of this.rangeEls) el.remove();
     this.rangeEls = [];
+    this.lasso = null;
+    this.lassoEl.hidden = true;
   }
 
   /** The selection changed (item L5j): the pages it was or is on are drawn again with it, and the range's outline moves. */
@@ -212,6 +217,57 @@ export class ScoreView {
       return { page: slot.index, x: (clientX - r.left) / scale, y: (clientY - r.top) / scale };
     }
     return null;
+  }
+
+  /** A point of the screen in page `page`'s units, kept inside the page (item L5j2: the lasso stays on its page). */
+  pointOnPage(page: number, clientX: number, clientY: number): { x: number; y: number } {
+    const slot = this.slots[page];
+    if (!slot) return { x: 0, y: 0 };
+    const scale = CSS_PX_PER_UNIT * this.zoomValue;
+    const r = slot.canvas.getBoundingClientRect();
+    const clamp = (value: number, max: number) => Math.min(Math.max(value, 0), max);
+    return { x: clamp((clientX - r.left) / scale, r.width / scale), y: clamp((clientY - r.top) / scale, r.height / scale) };
+  }
+
+  /** The lasso of Shift and a drag (item L5j2, TDraw::draw(Lasso)): a rectangle 2 screen pixels wide in the
+   *  selection color, with the lasso color's fill (transparent); null hides it. In the page's units. */
+  setLasso(lasso: { page: number; x1: number; y1: number; x2: number; y2: number } | null): void {
+    this.lasso = lasso;
+    this.placeLasso();
+  }
+
+  private placeLasso(): void {
+    const lasso = this.lasso;
+    const slot = lasso ? this.slots[lasso.page] : undefined;
+    if (!lasso || !slot) {
+      this.lassoEl.hidden = true;
+      return;
+    }
+    if (this.lassoEl.parentElement !== this.pages) this.pages.append(this.lassoEl);
+    const scale = CSS_PX_PER_UNIT * this.zoomValue;
+    const style = this.lassoEl.style;
+    style.left = `${slot.canvas.offsetLeft + Math.min(lasso.x1, lasso.x2) * scale}px`;
+    style.top = `${slot.canvas.offsetTop + Math.min(lasso.y1, lasso.y2) * scale}px`;
+    style.width = `${Math.abs(lasso.x2 - lasso.x1) * scale}px`;
+    style.height = `${Math.abs(lasso.y2 - lasso.y1) * scale}px`;
+    this.lassoEl.hidden = false;
+  }
+
+  /** NotationInteraction::showItem (item L5j2): scrolls as little as it takes to show the rectangle (page units),
+   *  its top left corner first when it does not fit. */
+  showRect(page: number, x: number, y: number, w: number, h: number): void {
+    const slot = this.slots[page];
+    if (!slot) return;
+    const scale = CSS_PX_PER_UNIT * this.zoomValue;
+    const s = this.scroller;
+    const left = slot.canvas.offsetLeft + x * scale;
+    const top = slot.canvas.offsetTop + y * scale;
+    const right = left + w * scale;
+    const bottom = top + h * scale;
+    if (right > s.scrollLeft + s.clientWidth) s.scrollLeft = right - s.clientWidth;
+    if (left < s.scrollLeft) s.scrollLeft = left;
+    if (bottom > s.scrollTop + s.clientHeight) s.scrollTop = bottom - s.clientHeight;
+    if (top < s.scrollTop) s.scrollTop = top;
   }
 
   /** NotationInteraction::drawSelectionRange: a rounded outline in the selection color, 3 screen pixels or 0.2 spatium
