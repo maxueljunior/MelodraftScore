@@ -135,7 +135,10 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   brHint: 'Der ausgewählte Takt in Braille. Bewegen Sie den Cursor darin, um auszuwählen, was darunter liegt; Strg+Links und Strg+Rechts gehen zu einem anderen Takt, Alt+Links und Alt+Rechts Element für Element.',
   brLoading: 'Braille wird vorbereitet…',
   brFailed: 'Das Braille-Panel wurde nicht geöffnet: %1',
-  brInputLater: 'Sechs-Tasten Eingabemodus: noch nicht verfügbar. Er kommt mit der Noteneingabe.',
+  // Item L3f2: MuseScore's "Six-key input mode" and "Tuplet %1" (braille/view and braille/notation), and the mode's hint
+  brInput: 'Sechs-Tasten Eingabemodus',
+  brInputHint: 'Sechs-Tasten-Eingabe: F, D, S und J, K, L sind die Punkte 1, 2, 3 und 4, 5, 6 einer Braillezelle; drücken Sie die Punkte einer Zelle zusammen, und die Note, Pause oder das Intervall, das sie schreibt, wird in die Partitur eingegeben. Leertaste mit F, D oder S wählt die Gruppe der Notenwerte; Plus und Minus verdoppeln und halbieren den Notenwert; Entf löscht. N geht zurück zur Navigation.',
+  brTuplet: 'N-Tole %1',
 };
 
 const locale: Locale = {

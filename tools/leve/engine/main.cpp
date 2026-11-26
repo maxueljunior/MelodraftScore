@@ -124,6 +124,7 @@
 #include "leveplayback.h"
 #include "leveselection.h"
 #include "levebraille.h"
+#include "levenoteinput.h"
 #include "levemusicxmlconfiguration.h"
 #include "posixfilesystem.h"
 
@@ -2498,10 +2499,20 @@ static std::string selectionJson(leve::SelectionClick click)
     s_statusScope = true;
     const std::string info = leve::selectionInfo(score);
     s_statusScope = false;
+    //! Item L3f2: the note input cursor (NoteInputCursor::paint), [page, x, y, w, h, voice], or null out of note input
+    std::string input = "null";
+    const leve::NoteInputCursor cursor = leve::noteInputCursor(score);
+    if (cursor.page && !cursor.rect.isEmpty()) {
+        input = "[" + std::to_string(cursor.page->pageNumber()) + ", " + std::to_string(cursor.rect.x() * scale) + ", "
+                + std::to_string(cursor.rect.y() * scale) + ", " + std::to_string(cursor.rect.width() * scale) + ", "
+                + std::to_string(cursor.rect.height() * scale) + ", " + std::to_string(cursor.voice) + ", "
+                + std::to_string(cursor.line * scale) + "]";
+    }
     return std::string("{\"none\": ") + (selection.isNone() ? "true" : "false") + ", \"range\": " + (selection.isRange() ? "true" : "false")
            + ", \"count\": " + std::to_string(selection.elements().size()) + ", \"changed\": " + (click.changed ? "true" : "false")
            + ", \"pages\": [" + pageList + "], \"rects\": [" + rects + "], \"pen\": " + std::to_string(pen) + ", \"play\": "
-           + (click.play ? "true" : "false") + ", \"show\": " + show + ", \"info\": " + jsonText(String::fromStdString(info)) + "}";
+           + (click.play ? "true" : "false") + ", \"show\": " + show + ", \"info\": " + jsonText(String::fromStdString(info))
+           + ", \"input\": " + input + "}";
 }
 
 //! A left click on page `page` at (x, y), in the units of leve_page_json, `width` the hit width in the same units
@@ -2516,6 +2527,11 @@ char* leve_select(int page, double x, double y, double width, int modifiers, int
     const Page* p = score->pages().at(page);
     const double scale = mu::engraving::DPI / DrawData::CANVAS_DPI;
     const PointF pos = p->pos() + PointF(x * scale, y * scale);
+    //! Item L3f2: a click on the page in note input puts a note there in the desktop (NotationNoteInput::putNote), which
+    //! the app has not got: it ends the note input, and selects
+    if (!playing) {
+        leve::noteInputEnd(score);
+    }
     return copyText(selectionJson(leve::selectionClick(score, pos, width * scale, modifiers, playing != 0)));
 }
 
@@ -2544,12 +2560,16 @@ char* leve_select_measure(int measure, int staff, int modifiers)
     return copyText(selectionJson(leve::selectionClickOn(score, hit, static_cast<size_t>(staff), modifiers, m->canvasPos())));
 }
 
-//! The "escape" action with a selection (NotationInteraction::clearSelection). Returns the selection.
+//! The "escape" action with a selection (NotationInteraction::clearSelection). Returns the selection. Item L3f2: in
+//! note input, it ends the note input instead (NotationActionController::resetState), as does a click on nothing.
 char* leve_select_clear()
 {
     leve::SelectionClick click;
     Score* score = drawnScore();
-    if (score) {
+    if (score && leve::noteInputMode(score)) {
+        click.isRange = click.wasRange = score->selection().isRange();
+        leve::noteInputEnd(score);
+    } else if (score) {
         click.wasRange = score->selection().isRange();
         click.changed = leve::selectionClear(score);
     }
@@ -2586,6 +2606,7 @@ char* leve_select_double(int page, double x, double y, double width, int modifie
     const Page* p = score->pages().at(page);
     const double scale = mu::engraving::DPI / DrawData::CANVAS_DPI;
     const PointF pos = p->pos() + PointF(x * scale, y * scale);
+    leve::noteInputEnd(score);
     return copyText(selectionJson(leve::selectionDoubleClick(score, pos, width * scale, modifiers)));
 }
 
@@ -2627,6 +2648,7 @@ char* leve_select_lasso(const char* rects, double width, int start, int end)
     if (!leve::selectionLasso(score, pages, startPoint, start != 0, end != 0, width * scale, click)) {
         return nullptr;
     }
+    leve::noteInputEnd(score);
     return copyText(selectionJson(click));
 }
 
@@ -2683,7 +2705,7 @@ int leve_selection_restore(const char* saved)
 static std::string brailleJson(const leve::BrailleText& braille)
 {
     return "{\"text\": " + jsonText(String::fromStdString(braille.text)) + ", \"start\": " + std::to_string(braille.start)
-           + ", \"end\": " + std::to_string(braille.end) + "}";
+           + ", \"end\": " + std::to_string(braille.end) + ", \"mode\": " + std::to_string(braille.mode) + "}";
 }
 
 //! The panel's text and, when the selection was asked to change, the selection as selectionJson gives it
@@ -2728,15 +2750,80 @@ char* leve_braille_cursor(int pos)
     return copyText(brailleReply(selected, click));
 }
 
+//! Item L3f2: where the score's undo stack is: an edit, an undo and a redo each move it
+static std::pair<size_t, const void*> undoPlace()
+{
+    const UndoStack* stack = s_score ? s_score->undoStack() : nullptr;
+    return stack ? std::make_pair(stack->currentIndex(), static_cast<const void*>(stack->last())) : std::make_pair(size_t(0), nullptr);
+}
+
 //! Keys pressed together in the panel, as it joins them ("Ctrl+Left", leve::brailleKeys). Returns {"braille",
-//! "selection"} as leve_braille_cursor, or null for keys that do nothing.
+//! "selection"} as leve_braille_cursor, or null for keys that do nothing. Item L3f2: with "announce" (what the screen
+//! reader is told: "input", "navigation", "tuplet <n>" or ""), and "edited" when the keys changed the score; then
+//! "saved" is what the panel and the note input kept before them (leve::brailleSave), for the page to do them again
+//! when the engine opens the score again (leve_braille_replay).
 char* leve_braille_keys(const char* keys)
 {
-    leve::SelectionClick click;
+    Score* score = drawnScore();
+    if (!score || !keys) {
+        return nullptr;
+    }
+    leve::BrailleKeysOut out;
+    //! (only Delete and the six-key input mode change the score)
+    const std::string seq(keys);
+    const bool mayEdit = seq == "Delete" || leve::noteInputMode(score);
+    const std::string saved = mayEdit ? leve::brailleSave(score) : std::string();
+    const auto before = undoPlace();
     s_statusScope = true;
-    const bool moved = keys && leve::brailleKeys(drawnScore(), keys, click);
+    const bool done = leve::brailleKeys(score, seq, out);
     s_statusScope = false;
-    return moved ? copyText(brailleReply(true, click)) : nullptr;
+    if (!done) {
+        return nullptr;
+    }
+    const bool edited = mayEdit && undoPlace() != before;
+    std::string reply = brailleReply(out.selected, out.click);
+    reply.pop_back();
+    reply += ", \"announce\": " + jsonText(String::fromStdString(out.announce)) + ", \"edited\": " + (edited ? "true" : "false");
+    if (edited) {
+        reply += ", \"saved\": " + jsonText(String::fromStdString(saved));
+    }
+    return copyText(reply + "}");
+}
+
+//! Item L3f2: keys of the Braille panel that changed the score, done again in the score opened anew the same way (its
+//! changes before them done again): `saved` is what leve_braille_keys gave with them. Returns 1, 0 when it could not.
+int leve_braille_replay(const char* saved, const char* keys)
+{
+    Score* score = drawnScore();
+    if (!score || !saved || !keys) {
+        return 0;
+    }
+    //! (the panel shows what it showed: the elements of the score opened again are forgotten, BrailleChange::Other)
+    const leve::BrailleText shown = leve::brailleText();
+    bool done = false;
+    if (leve::brailleRestore(score, saved)) {
+        leve::BrailleKeysOut out;
+        leve::brailleKeys(score, keys, out);
+        done = true;
+    }
+    leve::brailleSetText(shown);
+    leve::brailleUpdate(score, leve::BrailleChange::Other);
+    return done ? 1 : 0;
+}
+
+//! Item L3f2: the note input of each notation of the score ended (NotationNoteInput::endNoteInput), as after the
+//! Braille panel's keys were done again: a score that opens again is not in note input
+void leve_note_input_end_all()
+{
+    if (!s_score) {
+        return;
+    }
+    leve::noteInputEnd(s_score);
+    for (Excerpt* excerpt : s_score->excerpts()) {
+        if (excerpt->excerptScore()) {
+            leve::noteInputEnd(excerpt->excerptScore());
+        }
+    }
 }
 
 //! The selected elements of page `page`, drawn in their selection color as the desktop's view draws them

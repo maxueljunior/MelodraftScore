@@ -135,7 +135,10 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   brHint: 'La mesure sélectionnée en braille. Déplacez le curseur dans le texte pour sélectionner ce qui s’y trouve ; Ctrl+Gauche et Ctrl+Droite passent à une autre mesure, Alt+Gauche et Alt+Droite élément par élément.',
   brLoading: 'Préparation du braille…',
   brFailed: 'Le panneau Braille ne s’est pas ouvert : %1',
-  brInputLater: 'Saisie des notes par Six touches : pas encore disponible. Elle viendra avec la saisie des notes.',
+  // Item L3f2: MuseScore's "Six-key input mode" and "Tuplet %1" (braille/view and braille/notation), and the mode's hint
+  brInput: 'Saisie des notes par Six touches',
+  brInputHint: 'Saisie par six touches : F, D, S et J, K, L sont les points 1, 2, 3 et 4, 5, 6 d’une cellule braille ; appuyez ensemble sur les points d’une cellule, et la note, le silence ou l’intervalle qu’elle écrit est saisi dans la partition. Espace avec F, D ou S choisit le groupe de durées ; Plus et Moins doublent et divisent par deux la durée ; Suppr supprime. N revient à la navigation.',
+  brTuplet: 'Division irrégulière %1',
 };
 
 const notes: Record<NoteKey, string> = {

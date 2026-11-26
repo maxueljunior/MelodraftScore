@@ -6,30 +6,34 @@
  * desktop's services around it: what it does with the selection is written here, each function naming the one it
  * follows. The braille itself is MuseScore's (Braille::convertMeasure and convertItem in braille.cpp), and the text's
  * translation is liblouis's (louis.cpp), with its tables read from the engine's data files.
+ * Item L3f2: the six-key input (N), MuseScore's BrailleInputState and its parser (brailleinput.cpp and
+ * brailleinputparser.cpp, without Qt by patch 0036), with the note input it calls (levenoteinput.cpp).
  * This code and liblouis are in the engine's braille part, downloaded when the panel opens.
  */
 #pragma once
 
 #include <string>
 
+#include "leveselection.h"
+
 namespace mu::engraving {
 class Score;
 }
 
 namespace leve {
-struct SelectionClick;
-
 //! NotationBraille::init: liblouis reads its tables from `tablesDir`; the panel shows the welcome until a selection;
 //! the lyrics and texts are translated with `table`, the preference "Braille table for lyrics" as the desktop keeps it
 //! (e.g. "Unified English uncontracted braille [en-ueb-g1.ctb]", BrailleConfiguration).
 void brailleInit(const std::string& tablesDir, const std::string& table);
 
 //! What the panel shows (NotationBraille's brailleInfo, currentItemPositionStart and currentItemPositionEnd): the text,
-//! and where the current item is in it, in UTF-16 units as the desktop's text area counts (-1 before any)
+//! and where the current item is in it, in UTF-16 units as the desktop's text area counts (-1 before any). Item L3f2:
+//! and its mode (BrailleMode: 1 navigation, 2 the six-key input, with the green cursor: NotationBraille::setMode).
 struct BrailleText {
     std::string text;
     int start = -1;
     int end = -1;
+    int mode = 1;
 };
 
 //! Why the panel looks at the score again
@@ -54,11 +58,32 @@ BrailleText brailleUpdate(mu::engraving::Score* score, BrailleChange change);
 //! selection (brailleUpdate). True when the selection was asked to change.
 bool brailleCursor(mu::engraving::Score* score, int pos, SelectionClick& out);
 
-//! NotationBraille::setKeys in navigation mode, `keys` as the panel joins the keys pressed together ("Ctrl+Left"):
-//! the moves (Ctrl or Alt with an arrow, the arrows, Ctrl+Home and Ctrl+End), then the panel follows the selection.
-//! False for keys that do nothing in navigation mode (Delete and N need editing and the note input, not in the app yet).
-bool brailleKeys(mu::engraving::Score* score, const std::string& keys, SelectionClick& out);
+//! What keys pressed in the panel did
+struct BrailleKeysOut {
+    //! The selection's change, what to hear and to show, as a click's
+    SelectionClick click;
+    //! The selection may have changed: the page looks at it again
+    bool selected = false;
+    //! What the desktop says to the screen reader (accessibilityController()->announce): "input" (Six-key input mode),
+    //! "navigation" (Navigation mode), "tuplet <n>" (Tuplet %1), or empty
+    std::string announce;
+};
+
+//! NotationBraille::setKeys, `keys` as the panel joins the keys pressed together ("Ctrl+Left"): the moves (Ctrl or Alt
+//! with an arrow, Ctrl+Home and Ctrl+End); Delete; N, the six-key input mode on and off, with the note input; and in
+//! that mode the six keys (F, D, S, J, K, L: the dots 1 to 6), Space and Space with F, D, S or S+D+J+K, Plus and
+//! Minus. Then the panel follows the selection. False for keys that do nothing.
+bool brailleKeys(mu::engraving::Score* score, const std::string& keys, BrailleKeysOut& out);
+
+//! Item L3f2: all the panel and the note input keep between keys, as text: the selection, the panel's current element
+//! and measure, its mode, the score's input state and the six-key input's (elements by their places, as selectionSave
+//! keeps them). Given back by brailleRestore in the score opened anew the same way, the same keys do the same again:
+//! the page keeps it with the keys that changed the score, to do them again when the engine opens the score again.
+std::string brailleSave(mu::engraving::Score* score);
+bool brailleRestore(mu::engraving::Score* score, const std::string& saved);
 
 //! The panel's text as it is
 BrailleText brailleText();
+//! Item L3f2: the panel's text put back as it was (its mode follows the note input), after keys done again
+void brailleSetText(const BrailleText& text);
 }

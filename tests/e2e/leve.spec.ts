@@ -5529,12 +5529,79 @@ test.describe('light version', () => {
     await page.keyboard.press('Control+ArrowRight');
     await expect(status).toContainText('Compasso: 2');
     await expect(area).not.toHaveValue(measure1);
-    // The keys are the panel's: the text never changes, and the six-key input says it comes with note input
+    // The keys are the panel's: the text never changes
     const measure2 = await area.inputValue();
     await page.keyboard.type('fdsa');
     await expect(area).toHaveValue(measure2);
+  });
+
+  // Item L3f2: the six-key input. N turns it on with the note input (the mode's name, the green cursor, the note input
+  // cursor on the score); an octave mark (dot 5) and a quarter C (dots 1, 4, 5, 6 pressed together) enter C4, which the
+  // tab marks not saved; Delete deletes it; the note entered again stays when the tab comes back (the keys done again on
+  // the score opened anew), out of note input; N in the panel and Escape on the score end the note input.
+  test('the Braille panel\'s six-key input: N, the dots pressed together enter notes, Delete, kept when the tab comes back', async ({ page }) => {
+    await start(page);
+    const status = page.locator('#status');
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Nota; Altura: G5');
+    await page.locator('#rail [data-panel="braille"]').click();
+    const area = page.locator('.br-text');
+    await expect(area).toHaveValue(/^[⠀-⣿ ]+$/, { timeout: 30_000 });
+    const cursor = page.locator('.input-cursor');
+    await expect(cursor).toBeHidden();
+
+    await area.focus();
     await page.keyboard.press('n');
-    await expect(page.locator('#toast')).toContainText('Modo de entrada de seis teclas: ainda não disponível');
+    await expect(page.locator('.br-mode')).toHaveText('Modo de entrada de seis teclas');
+    await expect(page.locator('.br')).toHaveClass(/br-input/);
+    await expect(page.locator('#toast')).toContainText('Modo de entrada de seis teclas');
+    await expect(area).toHaveAttribute('aria-label', 'Braille: Modo de entrada de seis teclas');
+    await expect(cursor).toBeVisible();
+    const tab = page.getByRole('tab', { name: /mixer/ });
+    await expect(tab).not.toContainText('*');
+
+    // The octave mark, then the four dots of a quarter C together: C4 entered where the input was, and selected
+    const cell = async (...keys: string[]) => {
+      for (const key of keys) await page.keyboard.down(key);
+      for (const key of [...keys].reverse()) await page.keyboard.up(key);
+    };
+    await cell('k');
+    await cell('f', 'j', 'k', 'l');
+    await expect(status).toContainText('Altura: C4');
+    await expect(status).toContainText('Semínima');
+    await expect(tab).toContainText('*');
+    await expect(cursor).toBeVisible();
+    await expect(area).toHaveValue(/[⠁-⣿]/);
+
+    // Delete: the note goes (a rest in its place)
+    await page.keyboard.press('Delete');
+    await expect(status).toContainText('Pausa');
+    // Entered again, then the panel back to navigation: no note input cursor
+    await cell('k');
+    await cell('f', 'j', 'k', 'l');
+    await expect(status).toContainText('Altura: C4');
+    await page.keyboard.press('n');
+    await expect(page.locator('.br-mode')).toHaveText('Modo de navegação');
+    await expect(cursor).toBeHidden();
+
+    // Another tab, then back: the score opened anew with the keys done again has the note, and is out of note input
+    await openShort(page, 'tests/fixtures/playback/tempo.mscz');
+    await page.getByRole('tab', { name: /mixer/ }).click();
+    await expect(status).toContainText('Altura: C4', { timeout: 30_000 });
+    await expect(page.getByRole('tab', { name: /mixer/ })).toContainText('*');
+    await expect(cursor).toBeHidden();
+
+    // The note input on again, then Escape on the score ends it
+    await area.focus();
+    await page.keyboard.press('n');
+    await expect(cursor).toBeVisible();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Escape');
+    await expect(cursor).toBeHidden();
+    await expect(status).toContainText('Altura: C4');
   });
 
   test('the metronome and the count-in sound over rests, with nothing more downloaded', async ({ page }) => {

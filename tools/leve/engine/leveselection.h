@@ -20,6 +20,7 @@ namespace mu::engraving {
 class EngravingItem;
 class Page;
 class Score;
+class Segment;
 }
 
 namespace leve {
@@ -110,6 +111,17 @@ std::string selectionInfo(const mu::engraving::Score* score);
 //! range by its segments and staves, a list by the elements' places in the score (Score::scanElements).
 std::string selectionSave(mu::engraving::Score* score);
 bool selectionRestore(mu::engraving::Score* score, const std::string& saved);
+
+//! Item L3f2: as selectionSave keeps the selection, a segment as text (by its measure's place and its place in it, "-"
+//! for none) and an element by its place among the score's elements (Score::scanElements, -1 for none), to be found
+//! again in the score opened anew the same way
+std::string selectionSegmentKey(const mu::engraving::Score* score, const mu::engraving::Segment* segment);
+mu::engraving::Segment* selectionSegmentOf(mu::engraving::Score* score, const std::string& key);
+int selectionElementIndex(mu::engraving::Score* score, const mu::engraving::EngravingItem* element);
+mu::engraving::EngravingItem* selectionElementAt(mu::engraving::Score* score, int index);
+
+//! Item L3f2: `element` is to be heard (PlaybackController::playElements), as a click's (`out.play`, selectionToPlay)
+void selectionHear(const mu::engraving::EngravingItem* element, SelectionClick& out);
 
 //! NotationSelectionRange::boundingArea: the range's rectangles, in the score's canvas units (empty without a range)
 std::vector<muse::RectF> selectionRangeArea(const mu::engraving::Score* score);

@@ -1399,6 +1399,52 @@ std::string leve::selectionSave(Score* score)
     return out;
 }
 
+std::string leve::selectionSegmentKey(const Score* score, const Segment* segment)
+{
+    return segmentKey(score, segment);
+}
+
+Segment* leve::selectionSegmentOf(Score* score, const std::string& key)
+{
+    return key == "-" ? nullptr : segmentOf(score, key);
+}
+
+int leve::selectionElementIndex(Score* score, const EngravingItem* element)
+{
+    int found = -1;
+    int index = 0;
+    if (element) {
+        score->scanElements([&](EngravingItem* e) {
+            if (e == element && found < 0) {
+                found = index;
+            }
+            ++index;
+        });
+    }
+    return found;
+}
+
+EngravingItem* leve::selectionElementAt(Score* score, int index)
+{
+    EngravingItem* found = nullptr;
+    int at = 0;
+    if (index >= 0) {
+        score->scanElements([&](EngravingItem* e) {
+            if (at == index) {
+                found = e;
+            }
+            ++at;
+        });
+    }
+    return found;
+}
+
+void leve::selectionHear(const EngravingItem* element, SelectionClick& out)
+{
+    //! (PlaybackController::playElements hears only what isPlayable)
+    s_play = out.play = element && element->isPlayable() ? element : nullptr;
+}
+
 bool leve::selectionRestore(Score* score, const std::string& saved)
 {
     if (!score || saved.size() < 2) {

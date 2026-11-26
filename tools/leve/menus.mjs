@@ -286,10 +286,19 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // The Instruments dialog (item L5l6): NotationParts::setParts and replaceInstrument
   'Add/remove instruments', 'Replace instrument',
   // The Layout panel's "More options" > "Instrument ordering" (item L5l9): NotationParts::setScoreOrder
-  'Set score order'];
+  'Set score order',
+  // The Braille panel's six-key input and Delete (item L3f2): NotationNoteInput, NotationInteraction, NotationBraille
+  // and the engraving's Score::cmdEnterRest
+  'Enter note', 'Add note to chord', 'Enter rest', 'Add tuplet', 'Double note input duration', 'Halve note input duration',
+  'Change pitch', 'Change vertical position', 'Increase duration', 'Decrease duration', 'Delete', 'Add tie', 'Add slur',
+  'Add long slur'];
 const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
 const notationSrc = [
-  ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp'].map((file) => join('src/notation/internal', file)),
+  ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp', 'notationnoteinput.cpp', 'notationinteraction.cpp'].map((file) =>
+    join('src/notation/internal', file),
+  ),
+  'src/braille/internal/notationbraille.cpp',
+  'src/engraving/editing/edit.cpp',
   ...['instrumentsettingsmodel.cpp', 'staffsettingsmodel.cpp', 'systemobjectslayersettingsmodel.cpp'].map((file) => join(settingsModels, file)),
 ].map((file) => readFileSync(join(ms, file), 'utf8')).join('');
 for (const name of UNDOABLE) {

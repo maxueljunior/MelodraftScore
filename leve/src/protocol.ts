@@ -101,7 +101,9 @@ export interface PartsState {
  *  and 1 below the bottom staff or 2 above it) and a group shown or hidden (`sysVisible`: the staff, the group, shown).
  *  And the Instruments dialog (item L5l6): its OK (`partsSet`: what leve_parts_set takes, as JSON) and an instrument's
  *  "Replace instrument" (`instrumentReplace`: its index in the score and the template's id). And the Layout panel's
- *  "More options" > "Instrument ordering" (item L5l9: `scoreOrder`, the order's id, leve_score_order_set). */
+ *  "More options" > "Instrument ordering" (item L5l9: `scoreOrder`, the order's id, leve_score_order_set). And the
+ *  Braille panel's keys that changed the score (item L3f2: `braille`, what the panel and the note input kept before
+ *  them, and the keys, leve_braille_replay). */
 export type PartOp =
   | ['scoreOrder', string]
   | ['undo']
@@ -133,7 +135,8 @@ export type PartOp =
   | ['reset', number]
   | ['remove', number]
   | ['order', number[]]
-  | ['names', [number, string][]];
+  | ['names', [number, string][]]
+  | ['braille', string, string];
 
 /** A score's parts as the page keeps them while the engine has another score open. `mixer`: each part's own mute and
  *  solo after the mixer changed, by its index once the ops are replayed. */
@@ -468,6 +471,9 @@ export interface SelectionState {
   show: [page: number, x: number, y: number, w: number, h: number] | null;
   /** Item L5j2: the status bar's text for the selection (NotationAccessibility), '' without one. */
   info: string;
+  /** Item L3f2: the note input cursor (NoteInputCursor::paint), in the same units, with the input's voice (its
+   *  selection color fills it) and the width of its left line; null out of note input. */
+  input?: [page: number, x: number, y: number, w: number, h: number, voice: number, line: number] | null;
 }
 
 /** Item L3f: what the Braille panel shows (NotationBraille's brailleInfo): the selected measure in braille, and where
@@ -476,6 +482,8 @@ export interface BrailleText {
   text: string;
   start: number;
   end: number;
+  /** Item L3f2: the panel's mode (BrailleMode): 1 navigation, 2 the six-key input (the note input on). */
+  mode: 1 | 2;
 }
 
 /** Item L3f: why the Braille panel looks at the score again (leve_braille): 0 the selection changed, 1 the notation
@@ -678,7 +686,15 @@ export type EngineResult = {
   /** `selection`: when the cursor was on an element, which is selected, as 'select' answers; else null. */
   brailleCursor: { braille: BrailleText; selection: { selection: SelectionState; play: PlayState | null } | null };
   /** null for keys that do nothing (in navigation mode, only the moves do something). */
-  brailleKeys: { braille: BrailleText; selection: { selection: SelectionState; play: PlayState | null } } | null;
+  /** Item L3f2: `announce`, what the screen reader is told ('input', 'navigation', 'tuplet <n>' or ''); `edit`, when
+   *  the keys changed the score: the op to keep (done again when the engine opens the score again) and the notation
+   *  as it is now. */
+  brailleKeys: {
+    braille: BrailleText;
+    selection: { selection: SelectionState; play: PlayState | null };
+    announce: string;
+    edit: { op: PartOp; shown: ShownNotation } | null;
+  } | null;
   mixer: MixerState;
   mixerSet: { mixer: MixerState; play: PlayState };
   mixerSound: { mixer: MixerState; play: PlayState };

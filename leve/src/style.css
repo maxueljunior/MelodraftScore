@@ -735,6 +735,28 @@ input {
   background: rgb(0 101 191 / 4%);
   pointer-events: none;
 }
+/* The note input cursor (item L3f2, NoteInputCursor::paint): the selection color of the input's voice (the engraving's
+   default voice colors) over the cursor's rectangle at alpha 50 of 255, and in full on its left line. scoreView.ts sets
+   the line's width. */
+.input-cursor {
+  position: absolute;
+  box-sizing: border-box;
+  border-left: 3px solid #0065bf;
+  background: rgb(0 101 191 / 19.6%);
+  pointer-events: none;
+}
+.input-cursor[data-voice='2'] {
+  border-left-color: #007f00;
+  background: rgb(0 127 0 / 19.6%);
+}
+.input-cursor[data-voice='3'] {
+  border-left-color: #c53f00;
+  background: rgb(197 63 0 / 19.6%);
+}
+.input-cursor[data-voice='4'] {
+  border-left-color: #c31989;
+  background: rgb(195 25 137 / 19.6%);
+}
 /* The lasso of Shift and a drag (item L5j2, TDraw::draw(Lasso)): 2 screen pixels in the selection color, the lasso
    color's fill (#00323200, transparent). */
 .sel-lasso {

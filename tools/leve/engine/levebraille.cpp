@@ -1,27 +1,44 @@
 /*
  * SPDX-License-Identifier: GPL-3.0-only
  *
- * The Braille panel (item L3f). See levebraille.h.
+ * The Braille panel (items L3f and L3f2). See levebraille.h.
  */
 #include "levebraille.h"
 
 #include <algorithm>
+#include <sstream>
 #include <vector>
 
 #include "engraving/dom/chord.h"
 #include "engraving/dom/engravingitem.h"
+#include "engraving/dom/factory.h"
+#include "engraving/dom/input.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/note.h"
+#include "engraving/dom/pitchspelling.h"
 #include "engraving/dom/score.h"
+#include "engraving/dom/segment.h"
 #include "engraving/dom/select.h"
+#include "engraving/dom/slur.h"
+#include "engraving/dom/staff.h"
+#include "engraving/dom/system.h"
+#include "engraving/dom/tie.h"
 
 #include "braille/internal/braille.h"
+#include "braille/internal/braillecode.h"
+#include "braille/internal/brailleinput.h"
+#include "braille/internal/brailleinputparser.h"
 #include "braille/internal/louis.h"
 
+#include "log.h"
+
 #include "leveselection.h"
+#include "levenoteinput.h"
 
 using namespace muse;
 using namespace mu::engraving;
+using mu::notation::NoteName;
+using mu::braille::BrailleMode;
 
 namespace {
 //! NotationBraille's state (one panel, as the desktop has one NotationBraille for its window). Pointers, so that the
@@ -35,6 +52,11 @@ std::string* s_info = nullptr;
 int s_cursorPosition = 0;
 int s_start = -1;
 int s_end = -1;
+//! Item L3f2: the mode (BrailleModel::load: navigation), and the six-key input's state (NotationBraille::brailleInput)
+BrailleMode s_mode = BrailleMode::Navigation;
+BrailleInputState* s_input = nullptr;
+//! Preferences > Braille's "Direction of intervals" (BrailleConfiguration: Auto by default; its page is item L3f3)
+mu::braille::BrailleIntervalDirection s_intervalDirection = mu::braille::BrailleIntervalDirection::Auto;
 
 BrailleEngravingItemList* list()
 {
@@ -42,6 +64,16 @@ BrailleEngravingItemList* list()
         s_list = new BrailleEngravingItemList();
     }
     return s_list;
+}
+
+BrailleInputState* brailleInput()
+{
+    if (!s_input) {
+        s_input = new BrailleInputState();
+        //! (left unset there until a duration is set: its value is read only for a note group the keys never choose)
+        s_input->setCurrentDuration(DurationType::V_INVALID);
+    }
+    return s_input;
 }
 
 void setBrailleInfo(const std::string& info)
@@ -66,6 +98,12 @@ void forgetElements()
     s_currentMeasure = nullptr;
     s_currentItem = nullptr;
     s_listScore = nullptr;
+    //! (and the six-key input's notes, which were that score's)
+    if (s_input) {
+        s_input->clearTie();
+        s_input->clearSlur();
+        s_input->clearLongSlur();
+    }
 }
 
 //! NotationBraille::updateTableForLyricsFromPreferences
@@ -111,6 +149,12 @@ void doBraille(Score* score, bool force)
         m = e->findMeasure();
     }
     if (!e) {
+        //! Item L3f2: an edit (or an undo) may have deleted what the panel was on, which the desktop's pointers would
+        //! still point to: forgotten
+        if (force) {
+            s_currentItem = nullptr;
+            s_currentMeasure = nullptr;
+        }
         return;
     }
     //! setCurrentEngravingItem(e, false)
@@ -143,12 +187,545 @@ void doBraille(Score* score, bool force)
         }
     }
 }
+
+//! The note input's stateChanged, as NotationBraille::init listens to it: the six-key input mode while the score is in
+//! note input, the navigation otherwise (the desktop follows each change of the note input; the panel looks before
+//! it does anything)
+void followNoteInput(const Score* score)
+{
+    const bool input = leve::noteInputMode(score);
+    if (input && s_mode == BrailleMode::Navigation) {
+        s_mode = BrailleMode::BrailleInput;
+    } else if (!input && s_mode == BrailleMode::BrailleInput) {
+        s_mode = BrailleMode::Navigation;
+    }
+}
+
+bool isNavigationMode()
+{
+    return s_mode == BrailleMode::Navigation;
+}
+
+bool isBrailleInputMode()
+{
+    return s_mode == BrailleMode::BrailleInput;
+}
+
+//! After each undoable change, as the desktop's listeners: notationChanged (the position to 0, and doBraille(true)),
+//! which also follows the selection the change made
+void notationChanged(Score* score)
+{
+    setCurrentItemPosition(0, 0);
+    doBraille(score, true);
+}
+
+//! NotationBraille::currentIntervalDirection
+IntervalDirection currentIntervalDirection()
+{
+    switch (s_intervalDirection) {
+    case mu::braille::BrailleIntervalDirection::Up:
+        return IntervalDirection::Up;
+    case mu::braille::BrailleIntervalDirection::Down:
+        return IntervalDirection::Down;
+    case mu::braille::BrailleIntervalDirection::Auto:
+        break;
+    }
+    if (EngravingItem* element = s_currentItem) {
+        if (Staff* staff = element->staff()) {
+            ClefType clef = staff->clef(element->tick());
+            if (clef >= ClefType::G && clef <= ClefType::C3) {
+                return IntervalDirection::Down;
+            }
+            return IntervalDirection::Up;
+        }
+    }
+    return IntervalDirection::Down;
+}
+
+//! NotationBraille::setInputNoteDuration
+void setInputNoteDuration(Score* score, TDuration d)
+{
+    InputState& inputState = score->inputState();
+    inputState.setDuration(d);
+    score->setInputState(inputState);
+    brailleInput()->setCurrentDuration(d.type());
+}
+
+//! NotationBraille::setTupletDuration
+void setTupletDuration(Score* score, int tuplet, TDuration d)
+{
+    brailleInput()->setCurrentDuration(d.type());
+
+    switch (tuplet) {
+    case 2:
+        d = d.shiftRetainDots(-1, false);
+        d = d.shiftRetainDots(-1, true);
+        break;
+    case 3:
+        d = d.shiftRetainDots(-1, false);
+        break;
+    case 5: case 6: case 7:
+        d = d.shiftRetainDots(-2, false);
+        break;
+    case 8:
+        d = d.shiftRetainDots(-2, false);
+        d = d.shiftRetainDots(-1, true);
+        break;
+    case 9:
+        d = d.shiftRetainDots(-3, false);
+        break;
+    }
+    InputState& inputState = score->inputState();
+    inputState.setDuration(d);
+    score->setInputState(inputState);
+}
+
+//! notationbraille.cpp's makeTupletOption: the ratio
+Fraction tupletRatio(int num)
+{
+    switch (num) {
+    case 2:
+        return Fraction(2, 3);
+    case 3:
+        return Fraction(3, 2);
+    case 5:
+        return Fraction(5, 4);
+    case 6:
+        return Fraction(6, 4);
+    case 7:
+        return Fraction(7, 4);
+    case 8:
+        return Fraction(8, 6);
+    case 9:
+        return Fraction(9, 8);
+    default:
+        return Fraction(-1, -1);
+    }
+}
+
+//! notationbraille.cpp's matchPattern: the same keys, in any order
+bool matchPattern(const std::string& sequence, const std::string& pattern)
+{
+    const auto split = [](const std::string& text) {
+        std::vector<std::string> parts;
+        size_t from = 0;
+        for (size_t plus = text.find('+'); plus != std::string::npos; plus = text.find('+', from)) {
+            parts.push_back(text.substr(from, plus - from));
+            from = plus + 1;
+        }
+        parts.push_back(text.substr(from));
+        std::sort(parts.begin(), parts.end());
+        return parts;
+    };
+    return split(sequence) == split(pattern);
+}
+
+//! NotationBraille::addTie
+bool addTie(Score* score)
+{
+    if (!brailleInput()->tieStartNote()) {
+        return false;
+    }
+
+    if (!s_currentItem || !s_currentItem->isNote()) {
+        return false;
+    }
+
+    score->startCmd(TranslatableString("undoableAction", "Add tie"));
+    Note* note = toNote(s_currentItem);
+
+    Tie* tie = Factory::createTie(score->dummy());
+    tie->setStartNote(brailleInput()->tieStartNote());
+    tie->setEndNote(note);
+    tie->setTrack(brailleInput()->tieStartNote()->track());
+    tie->setTick(brailleInput()->tieStartNote()->chord()->segment()->tick());
+    tie->setTicks(note->chord()->segment()->tick() - brailleInput()->tieStartNote()->chord()->segment()->tick());
+    score->undoAddElement(tie);
+    score->endCmd();
+    notationChanged(score);
+    return true;
+}
+
+//! NotationBraille::addSlur and addLongSlur, which differ only by their start note and name
+bool addSlur(Score* score, Note* note1, const TranslatableString& name)
+{
+    if (note1 != NULL && s_currentItem != NULL && s_currentItem->isNote()) {
+        Note* note2 = toNote(s_currentItem);
+
+        if (note1->parent()->isChordRest() && note2->parent()->isChordRest()) {
+            ChordRest* firstChordRest = toChordRest(note1->parent());
+            ChordRest* secondChordRest = toChordRest(note2->parent());
+
+            score->startCmd(name);
+
+            Slur* slur = Factory::createSlur(firstChordRest->measure()->system());
+            slur->setScore(firstChordRest->score());
+            slur->setTick(firstChordRest->tick());
+            slur->setTick2(secondChordRest->tick());
+            slur->setTrack(firstChordRest->track());
+            if (secondChordRest->staff()->part() == firstChordRest->staff()->part()
+                && !secondChordRest->staff()->isLinked(firstChordRest->staff())) {
+                slur->setTrack2(secondChordRest->track());
+            } else {
+                slur->setTrack2(firstChordRest->track());
+            }
+            slur->setStartElement(firstChordRest);
+            slur->setEndElement(secondChordRest);
+
+            firstChordRest->score()->undoAddElement(slur);
+            SlurSegment* ss = new SlurSegment(firstChordRest->score()->dummy()->system());
+            ss->setSpannerSegmentType(SpannerSegmentType::SINGLE);
+            if (firstChordRest == secondChordRest) {
+                ss->setSlurOffset(Grip::END, PointF(3.0 * firstChordRest->spatium(), 0.0));
+            }
+            slur->add(ss);
+
+            score->endCmd();
+            notationChanged(score);
+            doBraille(score, true);
+            return true;
+        }
+        return false;
+    } else {
+        return false;
+    }
+}
+
+//! NotationBraille::setVoice
+bool setVoice(Score* score, bool new_voice)
+{
+    if (s_currentItem == NULL || s_currentMeasure == NULL) {
+        return false;
+    }
+
+    staff_idx_t staff = s_currentItem->staffIdx();
+
+    if (new_voice) {
+        int voices = 0;
+        for (size_t i = 1; i < VOICES; ++i) {
+            if (s_currentMeasure->hasVoice(staff * VOICES + i)) {
+                voices++;
+            }
+        }
+        if (voices >= 3) {
+            return false;
+        }
+
+        score->inputState().moveInputPos(s_currentMeasure->segments().firstCRSegment());
+        leve::noteInputSetVoice(score, voices + 1);
+        return true;
+    } else {
+        Segment* segment = score->inputState().segment();
+        if (!segment) {
+            //! (the desktop reads it as it is: there is one in note input)
+            return false;
+        }
+        Measure* measure = segment->measure();
+        if (!measure->hasVoice(staff + 1) && segment->tick() == measure->tick()) {
+            leve::noteInputSetVoice(score, 0);
+        }
+        return false;
+    }
+}
+
+//! The octave marks after a note or an interval (setKeys): the note moved by octaves to the one the braille gave
+void moveToAddedOctave(Score* score, bool chordBase)
+{
+    BrailleInputState* in = brailleInput();
+    if (in->addedOctave() == -1) {
+        return;
+    }
+    if (in->addedOctave() < in->octave()) {
+        for (int i = in->addedOctave(); i < in->octave(); i++) {
+            leve::noteInputMovePitch(score, false, UpDownMode::OCTAVE);
+            notationChanged(score);
+        }
+    } else if (in->addedOctave() > in->octave()) {
+        for (int i = in->octave(); i < in->addedOctave(); i++) {
+            leve::noteInputMovePitch(score, true, UpDownMode::OCTAVE);
+            notationChanged(score);
+        }
+    }
+    in->setOctave(in->addedOctave(), chordBase);
+}
+
+//! NotationNoteInput::addNote with its listeners: the change (notationChanged), then noteAdded (NotationBraille::init:
+//! the octave of the note added)
+void addNote(Score* score, int note, bool currentChord)
+{
+    NoteInputParams params;
+    if (!score->resolveNoteInputParams(note, /*addFlag*/ currentChord, params)) {
+        return;
+    }
+    leve::noteInputAddNote(score, params, currentChord);
+    notationChanged(score);
+    if (s_currentItem && s_currentItem->isNote()) {
+        brailleInput()->setOctave(toNote(s_currentItem)->octave());
+    }
+}
+
+//! NotationBraille::toggleMode, with the "note-input" action it dispatches (NotationActionController::toggleNoteInput)
+//! and its announcement
+void toggleMode(Score* score, leve::BrailleKeysOut& out)
+{
+    s_mode = isBrailleInputMode() ? BrailleMode::Navigation : BrailleMode::BrailleInput;
+    if (leve::noteInputMode(score)) {
+        leve::noteInputEnd(score);
+    } else if (leve::noteInputStart(score)) {
+        //! (the selection where the note input starts: NotationBraille's selectionChanged)
+        doBraille(score, false);
+        out.click.show = score->inputState().cr();
+    }
+    followNoteInput(score);
+    out.announce = leve::noteInputMode(score) ? "input" : "navigation";
+}
+
+//! NotationBraille::setKeys in the six-key input mode, for keys that are not a command: the dots go into the buffer, and
+//! what the braille in it makes is entered
+void brailleInputKeys(Score* score, const std::string& sequence, leve::BrailleKeysOut& out)
+{
+    BrailleInputState* in = brailleInput();
+    std::string pattern = parseBrailleKeyInput(sequence);
+    if (!pattern.empty()) {
+        in->insertToBuffer(pattern);
+    } else {
+        in->insertToBuffer(sequence);
+    }
+    std::string braille = translate2Braille(in->buffer());
+    BieRecognize(braille, in->tupletIndicator());
+
+    NoteName prevNoteName = NoteName::C;
+    int prevNoteOctave = -1; // unknown octave
+
+    if (const Segment* seg = score->inputState().segment()) {
+        const track_idx_t track = score->inputState().track();
+        Chord* prevChord = nullptr;
+
+        for (Segment* s = seg->prev1(SegmentType::ChordRest); s; s = s->prev1(SegmentType::ChordRest)) {
+            EngravingItem* e = s->element(track);
+            if (e && e->isChord()) {
+                prevChord = toChord(e);
+                break;
+            }
+        }
+
+        if (prevChord) {
+            Note* rootNote = (currentIntervalDirection() == IntervalDirection::Up) ? prevChord->downNote() : prevChord->upNote();
+            String pitchName;
+            String accidental; // needed for tpc2name
+            tpc2name(rootNote->tpc(), NoteSpellingType::STANDARD, NoteCaseType::UPPER, pitchName, accidental);
+            size_t inote = String("CDEFGAB").indexOf(pitchName.at(0));
+            IF_ASSERT_FAILED(inote <= 6) {
+            } else {
+                prevNoteName = static_cast<NoteName>(inote);
+                prevNoteOctave = rootNote->octave();
+            }
+        }
+    }
+
+    in->setNoteName(prevNoteName, true);
+    in->setOctave(prevNoteOctave, true);
+
+    BieSequencePatternType type = in->parseBraille(currentIntervalDirection());
+    switch (type) {
+    case BieSequencePatternType::Note: {
+        if (in->accidental() != AccidentalType::NONE) {
+            leve::noteInputSetAccidental(score, in->accidental());
+        }
+
+        setVoice(score, in->accord());
+
+        if (in->tupletNumber() != -1
+            && in->tupletDuration().type() != DurationType::V_INVALID) {
+            TDuration duration = in->tupletDuration();
+            int tuplet = in->tupletNumber();
+            setTupletDuration(score, tuplet, duration);
+            leve::noteInputAddTuplet(score, tupletRatio(in->tupletNumber()));
+            notationChanged(score);
+            in->clearTuplet();
+        }
+
+        DurationType d = in->getCloseDuration();
+        TDuration duration = TDuration(d);
+        setInputNoteDuration(score, duration);
+
+        const int note = static_cast<int>(in->noteName());
+        NoteInputParams params;
+        if (!score->resolveNoteInputParams(note, /*addFlag*/ false, params)) {
+            return;
+        }
+
+        addNote(score, note, false);
+        moveToAddedOctave(score, true);
+
+        if (in->longSlurStart()) {
+            if (in->longSlurStartNote() == NULL) {
+                if (s_currentItem != NULL && s_currentItem->isNote()) {
+                    Note* currentNote = toNote(s_currentItem);
+                    in->setLongSlurStartNote(currentNote);
+                }
+            }
+        }
+
+        if (in->tieStartNote() != NULL) {
+            addTie(score);
+            in->clearTie();
+        }
+
+        if (in->slurStartNote() != NULL) {
+            addSlur(score, in->slurStartNote(), TranslatableString("undoableAction", "Add slur"));
+            in->clearSlur();
+        }
+
+        //! playbackController()->playElements({ currentEngravingItem() })
+        leve::selectionHear(s_currentItem, out.click);
+        in->reset();
+        break;
+    }
+    case BieSequencePatternType::Rest: {
+        DurationType d = in->getCloseDuration();
+        TDuration duration = TDuration(d);
+        if (in->dots() > 0) {
+            duration.setDots(in->dots());
+        }
+        setInputNoteDuration(score, duration);
+        leve::noteInputPutRest(score, duration);
+        notationChanged(score);
+        in->reset();
+        break;
+    }
+    case BieSequencePatternType::Interval: {
+        if (in->accidental() != AccidentalType::NONE) {
+            leve::noteInputSetAccidental(score, in->accidental());
+        }
+
+        const int note = static_cast<int>(in->noteName());
+        NoteInputParams params;
+        if (!score->resolveNoteInputParams(note, /*addFlag*/ true, params)) {
+            return;
+        }
+
+        addNote(score, note, true);
+        moveToAddedOctave(score, false);
+        leve::selectionHear(s_currentItem, out.click);
+        in->reset();
+        break;
+    }
+    case BieSequencePatternType::Tuplet: case BieSequencePatternType::Tuplet3: {
+        //! accessibilityController()->announce("Tuplet %1")
+        out.announce = "tuplet " + std::to_string(in->tupletNumber());
+        break;
+    }
+    case BieSequencePatternType::Tie: {
+        if (in->tie()) {
+            if (s_currentItem != NULL && s_currentItem->isNote()) {
+                Note* note = toNote(s_currentItem);
+                in->setTieStartNote(note);
+            }
+        }
+        in->reset();
+        break;
+    }
+    case BieSequencePatternType::NoteSlur: {
+        if (in->noteSlur()) {
+            if (in->slurStartNote() == NULL) {
+                if (s_currentItem != NULL && s_currentItem->isNote()) {
+                    Note* note = toNote(s_currentItem);
+                    in->setSlurStartNote(note);
+                }
+            }
+        }
+        in->reset();
+        break;
+    }
+    case BieSequencePatternType::LongSlurStop: {
+        if (in->longSlurStop()) {
+            if (in->longSlurStartNote() != NULL) {
+                addSlur(score, in->longSlurStartNote(), TranslatableString("undoableAction", "Add long slur"));
+                in->clearLongSlur();
+            }
+        }
+        in->reset();
+        break;
+    }
+    case BieSequencePatternType::Dot: {
+        if (in->dots() > 0) {
+            leve::noteInputIncDecDuration(score, -in->dots(), true);
+            notationChanged(score);
+        }
+        in->reset();
+        break;
+    }
+    default: {
+        // TODO
+    }
+    }
+}
+
+// --- What the six-key input keeps between keys, as text (brailleSave): an element by its place in the score
+
+std::string elementKey(Score* score, const EngravingItem* e)
+{
+    if (!e) {
+        return "-";
+    }
+    if (e->isChord()) {
+        const int index = leve::selectionElementIndex(score, toChord(e)->upNote());
+        return index < 0 ? "-" : "C" + std::to_string(index);
+    }
+    if (e->isMeasureBase()) {
+        int index = 0;
+        for (const MeasureBase* mb = score->first(); mb; mb = mb->next(), ++index) {
+            if (mb == e) {
+                return "M" + std::to_string(index);
+            }
+        }
+        return "-";
+    }
+    const int index = leve::selectionElementIndex(score, e);
+    return index < 0 ? "-" : "E" + std::to_string(index);
+}
+
+EngravingItem* elementOf(Score* score, const std::string& key)
+{
+    if (key.size() < 2) {
+        return nullptr;
+    }
+    const int index = std::atoi(key.c_str() + 1);
+    if (key[0] == 'M') {
+        int at = 0;
+        for (MeasureBase* mb = score->first(); mb; mb = mb->next(), ++at) {
+            if (at == index) {
+                return mb;
+            }
+        }
+        return nullptr;
+    }
+    EngravingItem* e = leve::selectionElementAt(score, index);
+    if (key[0] == 'C') {
+        return e && e->isNote() ? toNote(e)->chord() : nullptr;
+    }
+    return e;
+}
+
+Note* noteOf(Score* score, const std::string& key)
+{
+    EngravingItem* e = elementOf(score, key);
+    return e && e->isNote() ? toNote(e) : nullptr;
+}
+
+//! The text of a value with no spaces (the buffer): "-" for empty
+std::string word(const std::string& text)
+{
+    return text.empty() ? "-" : text;
+}
 }
 
 void leve::brailleInit(const std::string& tablesDir, const std::string& table)
 {
     //! NotationBraille::init (the panel in navigation mode, with no item yet)
     setCurrentItemPosition(-1, -1);
+    s_mode = BrailleMode::Navigation;
     setTablesDir(tablesDir.c_str());
     initTables(tablesDir);
     setBrailleInfo(braille_translate(table_for_literature.c_str(), "Welcome to MuseScore Studio!"));
@@ -160,6 +737,7 @@ leve::BrailleText leve::brailleUpdate(Score* score, BrailleChange change)
     if (change == BrailleChange::Other || (s_listScore && s_listScore != score)) {
         forgetElements();
     }
+    followNoteInput(score);
     if (score && (change == BrailleChange::Selection || change == BrailleChange::Notation)) {
         if (change == BrailleChange::Notation) {
             //! notationChanged
@@ -172,8 +750,9 @@ leve::BrailleText leve::brailleUpdate(Score* score, BrailleChange change)
 
 bool leve::brailleCursor(Score* score, int pos, SelectionClick& out)
 {
-    //! NotationBraille::setCursorPosition (always in navigation mode: the six-key input needs the note input)
-    if (!score || s_cursorPosition == pos || pos == 0) {
+    followNoteInput(score);
+    //! NotationBraille::setCursorPosition: only in navigation mode
+    if (!score || !isNavigationMode() || s_cursorPosition == pos || pos == 0) {
         return false;
     }
     s_cursorPosition = pos;
@@ -200,52 +779,321 @@ bool leve::brailleCursor(Score* score, int pos, SelectionClick& out)
     return true;
 }
 
-namespace {
-//! notationbraille.cpp's matchPattern: the same keys, in any order
-bool matchPattern(const std::string& sequence, const std::string& pattern)
-{
-    const auto split = [](const std::string& text) {
-        std::vector<std::string> parts;
-        size_t from = 0;
-        for (size_t plus = text.find('+'); plus != std::string::npos; plus = text.find('+', from)) {
-            parts.push_back(text.substr(from, plus - from));
-            from = plus + 1;
-        }
-        parts.push_back(text.substr(from));
-        std::sort(parts.begin(), parts.end());
-        return parts;
-    };
-    return split(sequence) == split(pattern);
-}
-}
-
-bool leve::brailleKeys(Score* score, const std::string& seq, SelectionClick& out)
+bool leve::brailleKeys(Score* score, const std::string& seq, BrailleKeysOut& out)
 {
     if (!score) {
-        return false;
-    }
-    bool moved = false;
-    if (seq == "Left" || seq == "Right") {
-        moved = selectionMove(score, "chord", seq == "Left", out);
-    } else if (matchPattern(seq, "Ctrl+Left") || matchPattern(seq, "Ctrl+Right")) {
-        moved = selectionMove(score, "measure", matchPattern(seq, "Ctrl+Left"), out);
-    } else if (matchPattern(seq, "Alt+Left") || matchPattern(seq, "Alt+Right")) {
-        moved = selectionMove(score, "element", matchPattern(seq, "Alt+Left"), out);
-    } else if (matchPattern(seq, "Ctrl+End")) {
-        moved = selectionMove(score, "last", false, out);
-    } else if (matchPattern(seq, "Ctrl+Home")) {
-        moved = selectionMove(score, "first", false, out);
-    }
-    if (!moved) {
         return false;
     }
     if (s_listScore && s_listScore != score) {
         forgetElements();
     }
-    if (out.changed) {
-        doBraille(score, false);
+    followNoteInput(score);
+    SelectionClick& click = out.click;
+    bool moved = false;
+    bool done = true;
+    if (seq == "Left" || seq == "Right") {
+        moved = selectionMove(score, "chord", seq == "Left", click);
+    } else if (matchPattern(seq, "Ctrl+Left") || matchPattern(seq, "Ctrl+Right")) {
+        moved = selectionMove(score, "measure", matchPattern(seq, "Ctrl+Left"), click);
+    } else if (matchPattern(seq, "Alt+Left") || matchPattern(seq, "Alt+Right")) {
+        moved = selectionMove(score, "element", matchPattern(seq, "Alt+Left"), click);
+    } else if (matchPattern(seq, "Ctrl+End")) {
+        moved = selectionMove(score, "last", false, click);
+    } else if (matchPattern(seq, "Ctrl+Home")) {
+        moved = selectionMove(score, "first", false, click);
+    } else if (seq == "Delete") {
+        if (s_currentItem) {
+            noteInputDeleteSelection(score);
+            notationChanged(score);
+            if (!brailleInput()->intervals().empty()) {
+                brailleInput()->removeLastInterval();
+            }
+        }
+    } else if (seq == "N") {
+        toggleMode(score, out);
+        brailleInput()->initialize();
+    } else if (seq == "Plus") {
+        if (isBrailleInputMode()) {
+            noteInputDoubleDuration(score, false);
+            notationChanged(score);
+        }
+    } else if (seq == "Minus") {
+        if (isBrailleInputMode()) {
+            noteInputDoubleDuration(score, true);
+            notationChanged(score);
+        }
+    } else if (matchPattern(seq, "Space+F") && isBrailleInputMode()) {
+        brailleInput()->setNoteGroup(NoteGroup::Group1);
+        brailleInput()->resetBuffer();
+    } else if (matchPattern(seq, "Space+D") && isBrailleInputMode()) {
+        brailleInput()->setNoteGroup(NoteGroup::Group2);
+        brailleInput()->resetBuffer();
+    } else if (matchPattern(seq, "Space+S") && isBrailleInputMode()) {
+        brailleInput()->setNoteGroup(NoteGroup::Group3);
+        brailleInput()->resetBuffer();
+    } else if (matchPattern(seq, "Space+S+D+J+K") && isBrailleInputMode()) {
+        brailleInput()->setTupletIndicator(true);
+        brailleInput()->resetBuffer();
+    } else if (seq == "Space") {
+        brailleInput()->reset();
+    } else if (isBrailleInputMode() && !seq.empty()) {
+        brailleInputKeys(score, seq, out);
+    } else {
+        done = false;
+    }
+    if (moved) {
+        //! The selection changed: doBraille (selectionChanged)
+        if (click.changed) {
+            doBraille(score, false);
+        }
+        out.selected = true;
+        return true;
+    }
+    if (!done) {
+        return false;
+    }
+    //! (the note input follows the score's: Delete or an undo may have ended it, as there)
+    followNoteInput(score);
+    out.selected = true;
+    click.changed = true;
+    click.isRange = score->selection().isRange();
+    return true;
+}
+
+std::string leve::brailleSave(Score* score)
+{
+    if (!score) {
+        return std::string();
+    }
+    std::ostringstream out;
+    //! The selection, the panel's current element and measure, its mode
+    out << "S " << selectionSave(score) << "\n";
+    out << "P " << elementKey(score, s_currentItem) << " " << elementKey(score, s_currentMeasure) << " " << static_cast<int>(s_mode)
+        << "\n";
+    //! The score's input state
+    const InputState& is = score->inputState();
+    out << "I " << (is.noteEntryMode() ? 1 : 0) << " " << static_cast<int>(is.noteEntryMethod()) << " "
+        << static_cast<long long>(is.prevTrack() == muse::nidx ? -1 : static_cast<long long>(is.prevTrack())) << " "
+        << static_cast<long long>(is.track() == muse::nidx ? -1 : static_cast<long long>(is.track())) << " " << is.drumNote() << " "
+        << is.string() << " " << selectionSegmentKey(score, is.segment()) << " " << selectionSegmentKey(score, is.lastSegment()) << " "
+        << static_cast<int>(is.duration().type()) << " " << is.duration().dots() << " " << (is.rest() ? 1 : 0) << " "
+        << static_cast<int>(is.noteType()) << " " << static_cast<int>(is.beamMode()) << " " << static_cast<int>(is.accidentalType())
+        << " " << is.articulationIds().size();
+    for (SymId id : is.articulationIds()) {
+        out << " " << static_cast<int>(id);
+    }
+    out << " " << is.notes().size();
+    for (const NoteVal& v : is.notes()) {
+        out << " " << v.pitch << " " << v.velocityOverride << " " << v.tpc1 << " " << v.tpc2 << " " << v.fret << " " << v.string << " "
+            << static_cast<int>(v.headGroup);
+    }
+    out << "\n";
+    //! The six-key input's state (BrailleInputState)
+    BrailleInputState* in = brailleInput();
+    out << "B " << static_cast<int>(in->accidental()) << " " << static_cast<int>(in->noteName()) << " "
+        << static_cast<int>(in->chordBaseNoteName()) << " " << static_cast<int>(in->articulation()) << " " << in->octave() << " "
+        << in->chordBaseNoteOctave() << " " << in->addedOctave() << " " << in->dots() << " " << in->voice() << " "
+        << static_cast<int>(in->currentDuration()) << " " << static_cast<int>(in->noteGroup()) << " " << in->noteDurations().size();
+    for (DurationType d : in->noteDurations()) {
+        out << " " << static_cast<int>(d);
+    }
+    out << " " << in->intervals().size();
+    for (int i : in->intervals()) {
+        out << " " << i;
+    }
+    out << " " << (in->tie() ? 1 : 0) << " " << elementKey(score, in->tieStartNote()) << " " << (in->noteSlur() ? 1 : 0) << " "
+        << (in->longSlurStart() ? 1 : 0) << " " << (in->longSlurStop() ? 1 : 0) << " " << elementKey(score, in->slurStartNote()) << " "
+        << elementKey(score, in->longSlurStartNote()) << " " << (in->accord() ? 1 : 0) << " " << in->tupletNumber() << " "
+        << static_cast<int>(in->tupletDuration().type()) << " " << in->tupletDuration().dots() << " " << (in->tupletIndicator() ? 1 : 0)
+        << " " << word(in->buffer()) << "\n";
+    return out.str();
+}
+
+bool leve::brailleRestore(Score* score, const std::string& saved)
+{
+    if (!score) {
+        return false;
+    }
+    std::istringstream lines(saved);
+    std::string line;
+    //! The selection
+    if (!std::getline(lines, line) || line.rfind("S ", 0) != 0) {
+        return false;
+    }
+    const std::string selection = line.substr(2);
+    if (selection.empty()) {
+        score->deselectAll();
+        score->setSelectionChanged(false);
+    } else {
+        selectionRestore(score, selection);
+    }
+    s_listScore = score;
+    //! The panel's current element and measure, and its mode
+    std::string current;
+    std::string measure;
+    int mode = 1;
+    if (!std::getline(lines, line) || line.rfind("P ", 0) != 0) {
+        return false;
+    }
+    std::istringstream p(line.substr(2));
+    p >> current >> measure >> mode;
+    s_currentItem = elementOf(score, current);
+    EngravingItem* m = elementOf(score, measure);
+    s_currentMeasure = m && m->isMeasure() ? toMeasure(m) : nullptr;
+    s_mode = static_cast<BrailleMode>(mode);
+    //! The input state
+    if (!std::getline(lines, line) || line.rfind("I ", 0) != 0) {
+        return false;
+    }
+    {
+        std::istringstream i(line.substr(2));
+        int entry = 0;
+        int method = 0;
+        long long prevTrack = 0;
+        long long track = 0;
+        int drumNote = -1;
+        int string = 0;
+        std::string segment;
+        std::string lastSegment;
+        int durationType = 0;
+        int dots = 0;
+        int rest = 0;
+        int noteType = 0;
+        int beamMode = 0;
+        int accidental = 0;
+        size_t count = 0;
+        i >> entry >> method >> prevTrack >> track >> drumNote >> string >> segment >> lastSegment >> durationType >> dots >> rest
+        >> noteType >> beamMode >> accidental >> count;
+        std::set<SymId> articulations;
+        for (size_t k = 0; k < count; ++k) {
+            int id = 0;
+            i >> id;
+            articulations.insert(static_cast<SymId>(id));
+        }
+        i >> count;
+        NoteValList notes;
+        for (size_t k = 0; k < count; ++k) {
+            NoteVal v;
+            int headGroup = 0;
+            i >> v.pitch >> v.velocityOverride >> v.tpc1 >> v.tpc2 >> v.fret >> v.string >> headGroup;
+            v.headGroup = static_cast<NoteHeadGroup>(headGroup);
+            notes.push_back(v);
+        }
+        InputState& is = score->inputState();
+        is.setNoteEntryMode(entry != 0);
+        is.setNoteEntryMethod(static_cast<NoteEntryMethod>(method));
+        is.setTrack(prevTrack < 0 ? muse::nidx : static_cast<track_idx_t>(prevTrack));
+        is.setTrack(track < 0 ? muse::nidx : static_cast<track_idx_t>(track));
+        is.setDrumNote(drumNote);
+        is.setString(string);
+        is.setSegment(selectionSegmentOf(score, segment));
+        is.setLastSegment(selectionSegmentOf(score, lastSegment));
+        TDuration duration(static_cast<DurationType>(durationType));
+        duration.setDots(dots);
+        is.setDuration(duration);
+        is.setRest(rest != 0);
+        is.setNoteType(static_cast<NoteType>(noteType));
+        is.setBeamMode(static_cast<BeamMode>(beamMode));
+        is.setAccidentalType(static_cast<AccidentalType>(accidental));
+        is.setArticulationIds(articulations);
+        is.setNotes(notes);
+        //! (the input's slur is the slur action's, which the app has not got)
+        is.setSlur(nullptr);
+    }
+    //! The six-key input's state
+    if (!std::getline(lines, line) || line.rfind("B ", 0) != 0) {
+        return false;
+    }
+    {
+        std::istringstream b(line.substr(2));
+        int accidental = 0;
+        int noteName = 0;
+        int baseName = 0;
+        int articulation = 0;
+        int octave = 0;
+        int baseOctave = 0;
+        int addedOctave = 0;
+        int dots = 0;
+        voice_idx_t voice = 0;
+        int currentDuration = 0;
+        int group = 0;
+        size_t count = 0;
+        b >> accidental >> noteName >> baseName >> articulation >> octave >> baseOctave >> addedOctave >> dots >> voice >> currentDuration
+        >> group >> count;
+        std::vector<DurationType> durations;
+        for (size_t k = 0; k < count; ++k) {
+            int d = 0;
+            b >> d;
+            durations.push_back(static_cast<DurationType>(d));
+        }
+        b >> count;
+        std::vector<int> intervals;
+        for (size_t k = 0; k < count; ++k) {
+            int interval = 0;
+            b >> interval;
+            intervals.push_back(interval);
+        }
+        int tie = 0;
+        std::string tieStart;
+        int noteSlur = 0;
+        int longStart = 0;
+        int longStop = 0;
+        std::string slurStart;
+        std::string longSlurStart;
+        int accord = 0;
+        int tupletNumber = -1;
+        int tupletType = 0;
+        int tupletDots = 0;
+        int tupletIndicator = 0;
+        std::string buffer;
+        b >> tie >> tieStart >> noteSlur >> longStart >> longStop >> slurStart >> longSlurStart >> accord >> tupletNumber >> tupletType
+        >> tupletDots >> tupletIndicator >> buffer;
+
+        BrailleInputState* in = brailleInput();
+        in->initialize();
+        in->reset();
+        in->setAccidental(static_cast<AccidentalType>(accidental));
+        in->setNoteName(static_cast<NoteName>(baseName), true);
+        in->setNoteName(static_cast<NoteName>(noteName), false);
+        in->setArticulation(static_cast<SymId>(articulation));
+        in->setOctave(baseOctave, true);
+        in->setOctave(octave, false);
+        in->setAddedOctave(addedOctave);
+        in->setDots(dots);
+        in->setVoice(voice);
+        in->setCurrentDuration(static_cast<DurationType>(currentDuration));
+        in->setNoteDurations(durations);
+        for (int interval : intervals) {
+            in->addInterval(interval);
+        }
+        in->setTie(tie != 0);
+        in->setTieStartNote(noteOf(score, tieStart));
+        in->setNoteSlur(noteSlur != 0);
+        in->setLongSlurStart(longStart != 0);
+        in->setLongSlurStop(longStop != 0);
+        in->setSlurStartNote(noteOf(score, slurStart));
+        in->setLongSlurStartNote(noteOf(score, longSlurStart));
+        in->setAccord(accord != 0);
+        in->setTupletNumber(tupletNumber);
+        //! (setTupletDuration changes what it is given by the note group, which comes after)
+        in->setNoteGroup(NoteGroup::Group1);
+        TDuration tupletDuration(static_cast<DurationType>(tupletType));
+        tupletDuration.setDots(tupletDots);
+        in->setTupletDuration(tupletDuration);
+        in->setNoteGroup(static_cast<NoteGroup>(group));
+        in->setTupletIndicator(tupletIndicator != 0);
+        in->resetBuffer();
+        if (buffer != "-") {
+            in->insertToBuffer(buffer);
+        }
     }
     return true;
+}
+
+void leve::brailleSetText(const BrailleText& text)
+{
+    setBrailleInfo(text.text);
+    setCurrentItemPosition(text.start, text.end);
 }
 
 leve::BrailleText leve::brailleText()
@@ -254,5 +1102,6 @@ leve::BrailleText leve::brailleText()
     out.text = s_info ? *s_info : std::string();
     out.start = s_start;
     out.end = s_end;
+    out.mode = static_cast<int>(s_mode);
     return out;
 }

@@ -4,11 +4,13 @@
 // and keys pressed in it go to the engine joined as the desktop's view joins them ("Ctrl+Left"): in navigation mode
 // the moves. The text area is the desktop's (an editable text whose keys are all taken: the text never changes), so a
 // screen reader reads it and its cursor as there; the current item is also marked behind it, for who sees the panel.
-// The six-key input mode (N) needs the note input, which the app has not got yet.
+// Item L3f2: N turns the six-key input mode on and off, with the note input (the cursor goes green, as the desktop's):
+// F, D, S and J, K, L are the dots 1, 2, 3 and 4, 5, 6 of a braille cell, pressed together, and what they write is
+// entered in the score; Delete deletes the selection.
 import './braille.css';
 import type { EngineClient } from './engineClient';
-import { action, t } from './i18n';
-import type { BrailleChange, BrailleText, PlayState, SelectionState } from './protocol';
+import { t } from './i18n';
+import type { BrailleChange, BrailleText, PartOp, PlayState, SelectionState, ShownNotation } from './protocol';
 
 export interface BrailleHost {
   engine: EngineClient;
@@ -18,6 +20,9 @@ export interface BrailleHost {
   notation(): number | null;
   /** A reply that changed the selection, for the page to show (and hear) as a click's. */
   selected(reply: { selection: SelectionState; play: PlayState | null }): void;
+  /** Item L3f2: keys changed the score: the op to keep (done again when the engine opens the score again), and the
+   *  notation as it is now, to draw again. */
+  edited(edit: { op: PartOp; shown: ShownNotation }): void;
   /** The preference "Braille table for lyrics" (Preferences > Braille), as the desktop keeps it. */
   table(): string;
   tell(text: string): void;
@@ -60,7 +65,8 @@ export class Braille {
   private readonly area: HTMLTextAreaElement;
   private readonly mirror: HTMLElement;
   private readonly state: HTMLElement;
-  private shown: BrailleText = { text: '', start: -1, end: -1 };
+  private shown: BrailleText = { text: '', start: -1, end: -1, mode: 1 };
+  private mode: 1 | 2 = 1;
   private started: Promise<boolean> | null = null;
   private notationSeen: number | null = null;
   /** The last cursor position told to the engine (NotationBraille::setCursorPosition keeps its own). */
@@ -83,10 +89,7 @@ export class Braille {
     this.area = this.el.querySelector('.br-text')!;
     this.mirror = this.el.querySelector('.br-mirror')!;
     this.state = this.el.querySelector('.br-state')!;
-    this.el.querySelector('.br-mode-name')!.textContent = t('brNavigation');
-    this.el.querySelector('.br-hint')!.textContent = t('brHint');
-    // The desktop's text area is named by the mode (BrailleView's NavigationControl)
-    this.area.setAttribute('aria-label', `${t('braille')}: ${t('brNavigation')}`);
+    this.showMode(1);
     this.area.addEventListener('keydown', (event) => this.keyDown(event));
     this.area.addEventListener('keyup', (event) => this.keyUp(event));
     // The panel reached from the keyboard (Tab): its cursor goes to the current item's end (BrailleView's
@@ -186,11 +189,23 @@ export class Braille {
     this.el.classList.toggle('br-loading', text === t('brLoading'));
   }
 
+  /** The mode (item L3f2): its name over the text, which also names the text area (BrailleView's NavigationControl),
+   *  its hint, and the cursor's color (NotationBraille::setMode: green in the six-key input mode). */
+  private showMode(mode: 1 | 2): void {
+    this.mode = mode;
+    const name = t(mode === 2 ? 'brInput' : 'brNavigation');
+    this.el.classList.toggle('br-input', mode === 2);
+    this.el.querySelector('.br-mode-name')!.textContent = name;
+    this.el.querySelector('.br-hint')!.textContent = t(mode === 2 ? 'brInputHint' : 'brHint');
+    this.area.setAttribute('aria-label', `${t('braille')}: ${name}`);
+  }
+
   /** The engine's text: the text area's, with the current item marked; when the item moved and the text area has the
    *  focus, its cursor goes to the item's end (BrailleView's onCurrentItemChanged). */
   private show(text: BrailleText): void {
     const before = this.shown;
     this.shown = text;
+    if (text.mode !== this.mode) this.showMode(text.mode);
     if (this.area.value !== text.text) {
       this.area.value = text.text;
       // (a new text puts the cursor at its start, as Qt's text area does)
@@ -266,21 +281,18 @@ export class Braille {
   }
 
   private sendKeys(keys: string): void {
-    // The six-key input (N) and Delete need the note input and editing, not in the app yet
-    if (keys === 'N') {
-      this.host.tell(t('brInputLater'));
-      return;
-    }
-    if (keys === 'Delete') {
-      this.host.tell(t('notYetOf', action('action://notation/delete').title));
-      return;
-    }
     void this.run(async () => {
       if (!(await this.host.ready())) return;
       const result = await this.host.engine.request('brailleKeys', { keys });
       if (!result) return;
+      // The score drawn again first, then its selection over it
+      if (result.edit) this.host.edited(result.edit);
       this.show(result.braille);
       this.host.selected(result.selection);
+      // What the desktop says to the screen reader (accessibilityController()->announce)
+      const announce = result.announce;
+      if (announce === 'input' || announce === 'navigation') this.host.tell(t(announce === 'input' ? 'brInput' : 'brNavigation'));
+      else if (announce.startsWith('tuplet ')) this.host.tell(t('brTuplet', announce.slice(7)));
     }).catch(() => {});
   }
 }

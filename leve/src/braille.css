@@ -75,6 +75,21 @@ html:is(:lang(ja), :lang(zh)) .br-mode {
   caret-color: var(--jacket);
   outline: none;
 }
+/* The six-key input mode (item L3f2): the desktop's cursor goes green (NotationBraille::setMode), and so do the mode's
+   mark and name here */
+.br-input .br-led {
+  background: var(--input-green);
+  box-shadow: 0 0 0 3px rgb(23 105 58 / 20%);
+}
+.br-input .br-mode {
+  color: var(--input-green);
+}
+.br-input .br-text {
+  caret-color: var(--input-green);
+}
+.br {
+  --input-green: #17693a;
+}
 .br-text::selection {
   background: var(--sticker);
   color: var(--ink);

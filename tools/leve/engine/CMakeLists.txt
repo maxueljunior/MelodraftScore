@@ -249,6 +249,8 @@ add_executable(leve_engine
     leveselection.h
     levebraille.cpp
     levebraille.h
+    levenoteinput.cpp
+    levenoteinput.h
 
     ${DRAW_INTERNAL}/fontsdatabase.cpp
 
@@ -269,9 +271,12 @@ add_executable(leve_engine
     # Braille export (leve_export): Braille::write, with QString swapped for muse::String (patch 0011). And the Braille
     # panel (item L3f, levebraille.cpp): the panel's functions in braille.cpp, the braille codes (braillecode.cpp, made
     # constants by patch 0035: they were 515 objects built at start) and liblouis's wrapper (louis.cpp, without Qt by
-    # the same patch). All in the engine's braille part (split-engine.mjs).
+    # the same patch). All in the engine's braille part (split-engine.mjs). And the panel's six-key input (item L3f2):
+    # its state and its parser, without Qt by patch 0036, with the note input it calls (levenoteinput.cpp).
     ${MU_ROOT}/src/braille/internal/braille.cpp
     ${MU_ROOT}/src/braille/internal/braillecode.cpp
+    ${MU_ROOT}/src/braille/internal/brailleinput.cpp
+    ${MU_ROOT}/src/braille/internal/brailleinputparser.cpp
     ${MU_ROOT}/src/braille/internal/louis.cpp
 
     # Playback (leveplayback.cpp): the app's side of MuseScore's audio module, as it is. Playback and Player send
@@ -292,6 +297,8 @@ target_include_directories(leve_engine PRIVATE
     ${MU_ROOT}/src/framework/audio
     ${MU_ROOT}/src/engraving
     ${MU_ROOT}/src/engraving/infrastructure
+    # (brailleinput.h includes the module's brailletypes.h by its name)
+    ${MU_ROOT}/src/braille
     ${FREETYPE_INCLUDE_DIRS}
     ${HARFBUZZ_SRC}/harfbuzz/src
     ${IEX}/mei
@@ -331,7 +338,7 @@ set(LEVE_LINK_FLAGS
     "-sENVIRONMENT=web,worker,node"
     "-sFORCE_FILESYSTEM=1"
     "-sEXPORTED_RUNTIME_METHODS=FS,ENV,ccall,UTF8ToString,HEAPU8"
-    "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_wanted_files,_leve_page_count,_leve_page_json,_leve_page_svg_json,_leve_meta_tag,_leve_open_warnings,_leve_open_error,_leve_parts,_leve_view,_leve_parts_open,_leve_part_close,_leve_export_rows,_leve_export_notation,_leve_part_mixer,_leve_part_mixer_restore,_leve_parts_load,_leve_parts_open_rows,_leve_part_create,_leve_part_duplicate,_leve_part_rename,_leve_part_reset,_leve_part_remove,_leve_undo,_leve_select,_leve_select_measure,_leve_select_clear,_leve_selection,_leve_selection_page_json,_leve_select_action,_leve_select_double,_leve_select_lasso,_leve_selection_save,_leve_selection_restore,_leve_braille_init,_leve_braille,_leve_braille_cursor,_leve_braille_keys,_leve_status_translate,_leve_layout,_leve_part_visible,_leve_staff_visible,_leve_staff_add,_leve_layout_move,_leve_layout_remove,_leve_part_add_to_view,_leve_instrument_settings,_leve_instrument_set,_leve_part_reset_formatting,_leve_staff_settings,_leve_staff_set,_leve_staff_add_linked,_leve_system_add,_leve_system_remove,_leve_system_move,_leve_system_visible,_leve_instruments,_leve_parts_set,_leve_instrument_replace,_leve_score_orders,_leve_score_order_set,_leve_instruments_translate,_leve_play_part_changed,_leve_parts_order,_leve_parts_names,_leve_export_musicxml,_leve_set_musicxml_infer_text_type,_leve_set_import_option,_leve_set_default_styles,_leve_set_midi_test_operations,_leve_save_mscz,_leve_export,_leve_font_file,_leve_font_data,_leve_font_data_size,_leve_sym_codes_write,_leve_sym_codes_check,_leve_fallback_syms_write,_leve_fallback_syms_check,_leve_text_subset_check,_leve_play_init,_leve_play_start,_leve_play_command,_leve_play_midi_input,_leve_play_selection,_leve_play_element,_leve_play_export,_leve_play_export_abort,_leve_video_begin,_leve_video_end,_leve_play_reset,_leve_play_release,_leve_play_pump,_leve_play_state,_leve_play_files,_leve_play_dump,_leve_play_sounds,_leve_play_cursor,_leve_mixer,_leve_mixer_set,_leve_mixer_sound,_leve_mixer_sound_flags,_leve_mixer_fx,_leve_mixer_meters,_leve_mixer_settings,_leve_mixer_restore,_leve_open_mixer_changed,_leve_open_marked_open,_leve_free,_malloc,_free"
+    "-sEXPORTED_FUNCTIONS=_main,_leve_init,_leve_open,_leve_wanted_files,_leve_page_count,_leve_page_json,_leve_page_svg_json,_leve_meta_tag,_leve_open_warnings,_leve_open_error,_leve_parts,_leve_view,_leve_parts_open,_leve_part_close,_leve_export_rows,_leve_export_notation,_leve_part_mixer,_leve_part_mixer_restore,_leve_parts_load,_leve_parts_open_rows,_leve_part_create,_leve_part_duplicate,_leve_part_rename,_leve_part_reset,_leve_part_remove,_leve_undo,_leve_select,_leve_select_measure,_leve_select_clear,_leve_selection,_leve_selection_page_json,_leve_select_action,_leve_select_double,_leve_select_lasso,_leve_selection_save,_leve_selection_restore,_leve_braille_init,_leve_braille,_leve_braille_cursor,_leve_braille_keys,_leve_braille_replay,_leve_note_input_end_all,_leve_status_translate,_leve_layout,_leve_part_visible,_leve_staff_visible,_leve_staff_add,_leve_layout_move,_leve_layout_remove,_leve_part_add_to_view,_leve_instrument_settings,_leve_instrument_set,_leve_part_reset_formatting,_leve_staff_settings,_leve_staff_set,_leve_staff_add_linked,_leve_system_add,_leve_system_remove,_leve_system_move,_leve_system_visible,_leve_instruments,_leve_parts_set,_leve_instrument_replace,_leve_score_orders,_leve_score_order_set,_leve_instruments_translate,_leve_play_part_changed,_leve_parts_order,_leve_parts_names,_leve_export_musicxml,_leve_set_musicxml_infer_text_type,_leve_set_import_option,_leve_set_default_styles,_leve_set_midi_test_operations,_leve_save_mscz,_leve_export,_leve_font_file,_leve_font_data,_leve_font_data_size,_leve_sym_codes_write,_leve_sym_codes_check,_leve_fallback_syms_write,_leve_fallback_syms_check,_leve_text_subset_check,_leve_play_init,_leve_play_start,_leve_play_command,_leve_play_midi_input,_leve_play_selection,_leve_play_element,_leve_play_export,_leve_play_export_abort,_leve_video_begin,_leve_video_end,_leve_play_reset,_leve_play_release,_leve_play_pump,_leve_play_state,_leve_play_files,_leve_play_dump,_leve_play_sounds,_leve_play_cursor,_leve_mixer,_leve_mixer_set,_leve_mixer_sound,_leve_mixer_sound_flags,_leve_mixer_fx,_leve_mixer_meters,_leve_mixer_settings,_leve_mixer_restore,_leve_open_mixer_changed,_leve_open_marked_open,_leve_free,_malloc,_free"
     "-sSTACK_SIZE=1048576"
     # The MNX module's exceptions (item L4c): the C++ runtime that throws and catches them as WebAssembly exceptions.
     "-fwasm-exceptions"

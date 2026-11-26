@@ -134,7 +134,10 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   brHint: '選択した小節の点字です。カーソルを動かすと、その位置の要素が選択されます。Ctrl+← と Ctrl+→ で別の小節へ、Alt+← と Alt+→ で要素ごとに移動します。',
   brLoading: '点字を準備しています…',
   brFailed: '点字パネルを開けませんでした: %1',
-  brInputLater: '6キー入力モード: まだ使えません。音符入力と一緒に追加されます。',
+  // Item L3f2: MuseScore's "Six-key input mode" and "Tuplet %1" (braille/view and braille/notation), and the mode's hint
+  brInput: '6キー入力モード',
+  brInputHint: '6キー入力: F、D、S と J、K、L が点字セルの点 1、2、3 と 4、5、6 です。セルの点を同時に押すと、そのセルが表す音符、休符、音程がスコアに入力されます。Space と F、D、S で音価のグループを選び、Plus と Minus で音価を倍と半分にし、Delete で削除します。N でナビゲーションに戻ります。',
+  brTuplet: '%1 連符',
 };
 
 const locale: Locale = {

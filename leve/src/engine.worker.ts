@@ -704,7 +704,12 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
   // the one shown. A new score shows itself (a score from before version 4 opens with its parts' tabs open).
   // The mixer changed while the score was open before comes back in place of the file's, after those changes (which
   // add and remove the tracks of the instruments they add and remove, item L5l10), so it is the mixer as it was left.
+  // The Braille panel's keys that changed the score (item L3f2) are done again by its part, with its tables (for the
+  // braille the panel makes as it goes); then no notation is in note input, as a score just opened
+  const braille = parts?.ops.some((op) => op[0] === 'braille');
+  if (braille) await brailleReady(brailleTable);
   if (parts) for (const op of parts.ops) partOp(op);
+  if (braille) engine.ccall('leve_note_input_end_all', null);
   if (mixer) engine.ccall('leve_mixer_restore', null, ['string'], [mixer]);
   if (parts) {
     parts.mixer?.forEach((json, index) => json && engine!.ccall('leve_part_mixer_restore', null, ['number', 'string'], [index, json]));
@@ -785,6 +790,8 @@ function partOp(op: PartOp): number {
       return n('leve_instrument_replace', op[1], op[2]);
     case 'scoreOrder':
       return n('leve_score_order_set', op[1]);
+    case 'braille':
+      return n('leve_braille_replay', op[1], op[2]);
   }
 }
 
@@ -1162,10 +1169,14 @@ function brailleSelection(selection: SelectionState): EngineResult['select'] {
 
 /** The panel started in this engine (an engine started again starts it again, with the welcome). */
 let brailleStarted = false;
+/** The table the panel last started with (the default of Preferences > Braille before it opens): a score opened again
+ *  with the panel's keys done again starts it with this one (item L3f2). */
+let brailleTable = 'Unified English uncontracted braille [en-ueb-g1.ctb]';
 
 async function brailleReady(table: string): Promise<Engine> {
   if (!engine) throw new Error('the engine has not started');
   if (!brailleStarted) {
+    brailleTable = table;
     const tables = Object.keys(manifest.files).filter((file) => file.startsWith('braille/'));
     await Promise.all([loadPart('braille'), loadAhead(tables)]);
     text(engine.ccall('leve_braille_init', 'number', ['string', 'string'], ['/res/braille', table]));
@@ -1736,8 +1747,18 @@ async function handle(data: EngineRequest): Promise<void> {
       case 'brailleKeys': {
         if (!engine || !brailleStarted) throw new Error('the Braille panel has not started');
         const json = text(engine.ccall('leve_braille_keys', 'number', ['string'], [data.keys]));
-        const parsed = json === null ? null : (JSON.parse(json) as { braille: BrailleText; selection: SelectionState });
-        reply({ id: data.id, ok: true, result: parsed && { braille: parsed.braille, selection: brailleSelection(parsed.selection) } });
+        const parsed =
+          json === null
+            ? null
+            : (JSON.parse(json) as { braille: BrailleText; selection: SelectionState; announce: string; edited: boolean; saved?: string });
+        // Item L3f2: keys that changed the score are kept to be done again (with what the panel kept before them), and
+        // the notation is drawn again
+        const edit = parsed?.edited && parsed.saved !== undefined ? { op: ['braille', parsed.saved, data.keys] as PartOp, shown: shown() } : null;
+        reply({
+          id: data.id,
+          ok: true,
+          result: parsed && { braille: parsed.braille, selection: brailleSelection(parsed.selection), announce: parsed.announce, edit },
+        });
         break;
       }
       case 'playElement':

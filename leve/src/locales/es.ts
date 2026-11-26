@@ -134,7 +134,10 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   brHint: 'El compás seleccionado en braille. Mueva el cursor por él para seleccionar lo que tenga debajo; Ctrl+Izquierda y Ctrl+Derecha van a otro compás, Alt+Izquierda y Alt+Derecha, elemento por elemento.',
   brLoading: 'Preparando el braille…',
   brFailed: 'El panel Braille no se abrió: %1',
-  brInputLater: 'Modo de entrada de seis teclas: aún no disponible. Llegará con la entrada de notas.',
+  // Item L3f2: MuseScore's "Six-key input mode" and "Tuplet %1" (braille/view and braille/notation), and the mode's hint
+  brInput: 'Modo de entrada de seis teclas',
+  brInputHint: 'Entrada de seis teclas: F, D, S y J, K, L son los puntos 1, 2, 3 y 4, 5, 6 de una celda braille; pulse juntos los puntos de una celda, y la nota, el silencio o el intervalo que escribe se introduce en la partitura. Espacio con F, D o S elige el grupo de duraciones; Más y Menos duplican y reducen a la mitad la duración; Supr elimina. N vuelve a la navegación.',
+  brTuplet: 'Valor irregular %1',
 };
 
 const locale: Locale = {

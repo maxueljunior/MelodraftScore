@@ -55,6 +55,10 @@ const FEATURES = [
   '--enable-sign-ext',
 ];
 
+/** The size (bytes of code) up to which a function in the table of a part without virtual functions stays in the
+ *  engine (`noVirtuals`, see 4 below): an accessor's. */
+const SHORT_IN_TABLE = 24;
+
 /**
  * The parts, by the object files whose functions are theirs (paths in the engine's build folder) and by the names
  * (demangled) of the engine's own functions that are theirs. The page asks for a part by its name
@@ -89,12 +93,16 @@ export const PARTS = [
   { name: 'ove', objects: /\/leve_iex_ove\.dir\// },
   { name: 'lrc', objects: /\/importexport\/lyricsexport\/internal\/lrcwriter\.cpp\.o$/, functions: /^leve::writeLrc\(/ },
   // The Braille export (item L6h) and the Braille panel (item L3f): braille.cpp's panel functions, the braille codes,
-  // liblouis and its wrapper, and the panel's code (levebraille.cpp). One part: the panel's code calls braille.cpp's,
-  // and a function of a part that another part calls goes back to the engine (see 4 above).
+  // liblouis and its wrapper, and the panel's code (levebraille.cpp), with its six-key input (item L3f2: its state and
+  // parser, and the note input only it calls, levenoteinput.cpp, by 3 above). One part: the panel's code calls
+  // braille.cpp's, and a function of a part that another part calls goes back to the engine (see 4 above).
   {
     name: 'braille',
-    objects: /\/braille\/internal\/(braille|braillecode|louis)\.cpp\.o$|\/leve_liblouis\.dir\/|\/leve_engine\.dir\/levebraille\.cpp\.o$/,
+    objects:
+      /\/braille\/internal\/(braille|braillecode|brailleinput|brailleinputparser|louis)\.cpp\.o$|\/leve_liblouis\.dir\/|\/leve_engine\.dir\/levebraille\.cpp\.o$/,
     functions: /^(leve::writeBraille\(|leve_braille(_|$))/,
+    // (item L3f2: its code has no virtual functions; see 4 below)
+    noVirtuals: true,
   },
   {
     name: 'playback',
@@ -189,7 +197,21 @@ const PART_WORK = {
     text(leve.call('leve_select_measure', 'number', ['number', 'number', 'number'], [0, 0, 4]));
     const shown = JSON.parse(text(leve.call('leve_braille', 'number', ['number'], [0])));
     const braille = /[⠀-⣿]/;
-    return braille.test(welcome.text) && braille.test(shown.text) && shown.text !== welcome.text && shown.end > shown.start;
+    // The six-key input (item L3f2): N, then the octave mark (dot 5) and a quarter C (dots 1, 4, 5 and 6) enter a note
+    const keys = (seq) => JSON.parse(text(leve.call('leve_braille_keys', 'number', ['string'], [seq])) || 'null');
+    const input = keys('N');
+    keys('K');
+    const note = keys('F+J+K+L');
+    const back = keys('N');
+    return (
+      braille.test(welcome.text) &&
+      braille.test(shown.text) &&
+      shown.text !== welcome.text &&
+      shown.end > shown.start &&
+      input?.braille.mode === 2 &&
+      note?.edited === true &&
+      back?.braille.mode === 1
+    );
   },
   playback: (leve) => {
     if (!openAndDraw(leve, join(root, 'tests/fixtures/playback/tempo.mscz'))) return false;
@@ -884,6 +906,17 @@ async function main() {
   // the first screen's), through the table (a virtual function), or from JavaScript. Destructors of static arrays
   // (__cxx_global_array_dtor) never run: the engine never exits.
   const neverRuns = (i) => /^__cxx_global_array_dtor/.test(readable[i] ?? '');
+  // And first (item L3f2): in a part whose code has no virtual functions (`noVirtuals`), a short function in the table
+  // is there as a virtual function of the engine or of another part merged with it, called through the table under
+  // the part's name (the Overture import called BrailleInputState::setArticulation so, as one of its classes' virtual
+  // setters with the same code): it goes back.
+  const noVirtuals = new Set(PARTS.filter((part) => part.noVirtuals).map((part) => part.name));
+  for (let i = 0; i < count; i += 1) {
+    if (noVirtuals.has(owner[i]) && inTable.has(i) && wasm.bodies[i] <= SHORT_IN_TABLE) {
+      owner[i] = null;
+      rule[i] = null;
+    }
+  }
   for (let changed = true; changed; ) {
     changed = false;
     for (let i = 0; i < count; i += 1) {

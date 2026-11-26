@@ -77,10 +77,13 @@ export class ScoreView {
   /** The selection (item L5j): the pages with selected elements, drawn again over each page in their selection colors
    *  (null for a page that turned out to have none), and the range's outline, laid over the pages. */
   private selection: SelectionState | null = null;
+  private input: SelectionState['input'] = null;
   private readonly overlays = new Map<number, DrawPage | null>();
   private readonly overlayLoading = new Set<number>();
   private selectionGeneration = 0;
   private rangeEls: HTMLElement[] = [];
+  /** The note input cursor (item L3f2: NoteInputCursor::paint), laid over the page it is on. */
+  private readonly inputEl = Object.assign(document.createElement('div'), { className: 'input-cursor', hidden: true });
   /** The lasso (item L5j2), laid over the pages, in the units of the page where it started (item L5j3). */
   private readonly lassoEl = Object.assign(document.createElement('div'), { className: 'sel-lasso', hidden: true });
   private lasso: { page: number; x1: number; y1: number; x2: number; y2: number } | null = null;
@@ -188,6 +191,8 @@ export class ScoreView {
     this.selectionGeneration += 1;
     for (const el of this.rangeEls) el.remove();
     this.rangeEls = [];
+    this.input = null;
+    this.inputEl.hidden = true;
     this.lasso = null;
     this.lassoEl.hidden = true;
   }
@@ -197,6 +202,8 @@ export class ScoreView {
     const before = new Set(this.selection?.pages ?? []);
     this.selection = selection && !selection.none ? selection : null;
     this.selectionGeneration += 1;
+    this.input = selection?.input ?? null;
+    this.placeInput();
     for (const index of [...before, ...(this.selection?.pages ?? [])]) {
       this.overlays.delete(index);
       this.overlayLoading.delete(index);
@@ -329,6 +336,28 @@ export class ScoreView {
     });
   }
 
+  /** NoteInputCursor::paint (item L3f2): the cursor's rectangle filled in the selection color of the input's voice at
+   *  the cursor's opacity (50 of 255), with a line of that color on its left (the color is style.css's, by voice). */
+  private placeInput(): void {
+    const input = this.input;
+    const slot = input ? this.slots[input[0]] : undefined;
+    if (!input || !slot) {
+      this.inputEl.hidden = true;
+      return;
+    }
+    const [, x, y, w, h, voice, line] = input;
+    if (this.inputEl.parentElement !== this.pages) this.pages.append(this.inputEl);
+    const scale = CSS_PX_PER_UNIT * this.zoomValue;
+    const style = this.inputEl.style;
+    style.left = `${slot.canvas.offsetLeft + x * scale}px`;
+    style.top = `${slot.canvas.offsetTop + y * scale}px`;
+    style.width = `${w * scale}px`;
+    style.height = `${h * scale}px`;
+    style.borderLeftWidth = `${Math.max(1, line * scale)}px`;
+    this.inputEl.dataset.voice = String(voice + 1);
+    this.inputEl.hidden = false;
+  }
+
   /** Shows the loop's markers (LoopMarker), or hides them with nulls. */
   setLoop(loopIn: LoopMarker | null, loopOut: LoopMarker | null): void {
     this.loop = [loopIn, loopOut];
@@ -433,11 +462,16 @@ export class ScoreView {
     this.placeCursor();
     this.placeLoop();
     this.placeRange();
+    this.placeInput();
   }
 
   /** The engine laid the score out again (as after a video export, item L6g): each page is asked for again. */
   reload(): void {
     this.kept.clear();
+    // (the selection drawn over each page was of the layout before: item L3f2)
+    this.overlays.clear();
+    this.overlayLoading.clear();
+    this.selectionGeneration += 1;
     for (const slot of this.slots) slot.drawnScale = 0;
     this.schedule();
   }

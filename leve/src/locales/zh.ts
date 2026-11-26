@@ -134,7 +134,10 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   brHint: '所选小节的盲文。在其中移动光标即可选中光标所在的元素；Ctrl+左 和 Ctrl+右 转到其他小节，Alt+左 和 Alt+右 逐个元素移动。',
   brLoading: '正在准备盲文…',
   brFailed: '盲文面板未能打开：%1',
-  brInputLater: '六键输入模式：尚不可用，将随音符输入一起提供。',
+  // Item L3f2: MuseScore's "Six-key input mode" and "Tuplet %1" (braille/view and braille/notation), and the mode's hint
+  brInput: '六键输入模式',
+  brInputHint: '六键输入：F、D、S 和 J、K、L 是盲文单元的点 1、2、3 和 4、5、6；同时按下一个单元的点，它所写的音符、休止符或音程就会输入到乐谱中。空格加 F、D 或 S 选择时值组；Plus 和 Minus 将时值加倍和减半；Delete 删除。N 返回导航。',
+  brTuplet: '连音 %1',
 };
 
 const locale: Locale = {

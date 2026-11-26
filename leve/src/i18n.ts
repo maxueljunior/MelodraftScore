@@ -472,7 +472,10 @@ const en = {
   brHint: 'The selected measure in braille. Move the cursor through it to select what it is on; Ctrl+Left and Ctrl+Right go to another measure, Alt+Left and Alt+Right element by element.',
   brLoading: 'Getting the braille ready…',
   brFailed: 'The Braille panel did not open: %1',
-  brInputLater: 'Six-key input mode: not available yet. It comes with note input.',
+  // Item L3f2: MuseScore's "Six-key input mode" and "Tuplet %1" (braille/view and braille/notation), and the mode's hint
+  brInput: 'Six-key input mode',
+  brInputHint: 'Six-key input: F, D, S and J, K, L are the dots 1, 2, 3 and 4, 5, 6 of a braille cell; press a cell’s dots together, and the note, rest or interval it writes is entered in the score. Space with F, D or S chooses the group of durations; Plus and Minus double and halve the duration; Delete deletes. N goes back to navigation.',
+  brTuplet: 'Tuplet %1',
   // Edit > Preferences (item L4e): the texts MuseScore's dialog has are in preferencesData.ts; these are the app's
 };
 type Key = keyof typeof en;
@@ -856,7 +859,10 @@ const pt: Record<Key, string> = {
   brHint: 'O compasso selecionado em braille. Mova o cursor por ele para selecionar o que estiver sob o cursor; Ctrl+Esquerda e Ctrl+Direita vão a outro compasso, Alt+Esquerda e Alt+Direita, elemento por elemento.',
   brLoading: 'Preparando o braille…',
   brFailed: 'O painel Braille não abriu: %1',
-  brInputLater: 'Modo de entrada de seis teclas: ainda não disponível. Vem com a inserção de notas.',
+  // Item L3f2: MuseScore's "Six-key input mode" and "Tuplet %1" (braille/view and braille/notation), and the mode's hint
+  brInput: 'Modo de entrada de seis teclas',
+  brInputHint: 'Entrada de seis teclas: F, D, S e J, K, L são os pontos 1, 2, 3 e 4, 5, 6 de uma cela braille; aperte juntos os pontos de uma cela, e a nota, a pausa ou o intervalo que ela escreve entra na partitura. Espaço com F, D ou S escolhe o grupo de durações; Mais e Menos dobram e reduzem à metade a duração; Delete exclui. N volta à navegação.',
+  brTuplet: 'Quiáltera %1',
 };
 
 /** The message `key`, with %1, %2… replaced by `args`. */

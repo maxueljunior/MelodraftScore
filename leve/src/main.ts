@@ -780,6 +780,25 @@ async function layoutAction(op: PartOp): Promise<void> {
   });
 }
 
+/** Item L3f2: the notation shown was changed (by the Braille panel's keys): `op` is kept to be done again when the
+ *  engine opens the score again, the score is marked not saved as a change of the undo stack marks it, and its pages
+ *  are drawn again (where they are, when they are as many and as large as before). */
+function notationEdited(score: OpenScore, op: PartOp, result: ShownNotation): void {
+  score.partOps.push(op);
+  if (result.parts.index !== score.parts.index) score.needSave = !result.parts.clean || !!score.changedOutsideStack;
+  const same =
+    result.pageSizes.length === score.sizes.length &&
+    result.pageSizes.every((size, i) => size.width === score.sizes[i].width && size.height === score.sizes[i].height);
+  if (!same || score !== current) {
+    applyShown(score, result, partShown(score), score === current && app.dataset.area === 'score');
+    return;
+  }
+  score.parts = result.parts;
+  view.reload();
+  showTitle(score);
+  renderTabs();
+}
+
 /** Edit > Undo and Redo (NotationActionController::undo, redo), of the score shown. */
 function undoRedo(redo: boolean): void {
   const score = current;
@@ -2078,6 +2097,9 @@ function showBraille(): void {
       selected: (result) => {
         if (current) applySelection(result, true);
       },
+      edited: (edit) => {
+        if (current) notationEdited(current, edit.op, edit.shown);
+      },
       table: () => BRAILLE_TABLE,
       tell,
     });
@@ -3027,7 +3049,8 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   // The "escape" action (NotationActionController::resetState): with a selection, it goes (item L5j)
-  if (event.key === 'Escape' && !typing && selectionShown && !selectionShown.none && current && app.dataset.area === 'score') {
+  // (in note input, it ends the note input: item L3f2)
+  if (event.key === 'Escape' && !typing && selectionShown && (!selectionShown.none || selectionShown.input) && current && app.dataset.area === 'score') {
     event.preventDefault();
     void selectRequest('selectClear', {});
     return;
