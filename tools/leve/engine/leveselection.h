@@ -18,6 +18,7 @@
 
 namespace mu::engraving {
 class EngravingItem;
+class Page;
 class Score;
 }
 
@@ -69,11 +70,20 @@ bool selectionAction(mu::engraving::Score* score, const std::string& code, Selec
 //! note input): on a note its whole chord, on a fret diagram it with its chord symbol.
 SelectionClick selectionDoubleClick(mu::engraving::Score* score, const muse::PointF& pos, double width, int modifiers);
 
+//! The lasso on one page, in the page's own units (Page::items)
+struct LassoPage {
+    mu::engraving::Page* page = nullptr;
+    muse::RectF rect;
+};
+
 //! Item L5j2: Shift and a drag that started on nothing (NotationInteraction::doDragLasso and endLasso): the elements
-//! wholly inside `rect` (canvas units), then with `end` a range when they hold notes or rests (Score::lassoSelectEnd).
-//! With `start`, the drag's first step: false (nothing done) when `rect`'s first corner hits an element, which the
-//! desktop would drag instead.
-bool selectionLasso(mu::engraving::Score* score, const muse::RectF& rect, bool start, bool end, double width, SelectionClick& out);
+//! wholly inside the lasso, then with `end` a range when they hold notes or rests (Score::lassoSelectEnd). Item L5j3:
+//! the lasso goes from one page to another, as Score::lassoSelect takes one rectangle of the canvas to each page it
+//! covers; the view lays the pages out its own way, so `pages` gives it on each page (in the score's page order).
+//! With `start`, the drag's first step: false (nothing done) when `startPoint` (canvas units) hits an element, which
+//! the desktop would drag instead.
+bool selectionLasso(mu::engraving::Score* score, const std::vector<LassoPage>& pages, const muse::PointF& startPoint, bool start,
+                    bool end, double width, SelectionClick& out);
 
 //! Item L5j2: what NotationInteraction::showItem asks the view to show for `el`: its measure with 3 spaces around it,
 //! in canvas units (empty when it has none)

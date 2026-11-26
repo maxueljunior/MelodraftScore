@@ -5404,6 +5404,81 @@ test.describe('light version', () => {
     expect(await heard()).toBe(before + 2);
   });
 
+  // Item L5j3: the first element heard once the audio engine it started is ready, the lasso from one page to another,
+  // and the selection of each part open put back when its score's tab comes back
+  test('what was left of the selection: the first note heard, the lasso across pages, the parts\' selections when the tab comes back', async ({ page }) => {
+    test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    await start(page);
+    const status = page.locator('#status');
+    const ranges = page.locator('.sel-range');
+    const heard = async () => ((await page.evaluate(() => (window as unknown as { leveStats(): Promise<{ elementsHeard: number }> }).leveStats())) as { elementsHeard: number }).elementsHeard;
+
+    // No audio engine yet: the first note the arrows go to starts it, and is heard once it is ready
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Nota; Altura: G5');
+    await expect.poll(heard, { timeout: 30_000 }).toBe(1);
+
+    // A score with two parts open: a selection in the score, and one in the Piano part
+    await openShort(page, 'tests/fixtures/folders/real/parts-from-folder.mscz');
+    const scoreTab = page.getByRole('tab', { name: /^parts-from-folder( Não salvo)?$/ });
+    const pianoTab = page.getByRole('tab', { name: 'Piano (parte de parts-from-folder)' });
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('Control+ArrowRight');
+    await page.keyboard.press('Control+ArrowRight');
+    await expect(status).toContainText('Compasso: 3');
+    const scoreSelection = await status.textContent();
+
+    // The Piano part: a selection of its own
+    await pianoTab.click();
+    await expect(pianoTab).toHaveAttribute('aria-selected', 'true');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+End');
+    await expect(status).toContainText('Pauta 2 (Piano)');
+    const partSelection = await status.textContent();
+    expect(partSelection).not.toBe(scoreSelection);
+
+    // Another score, three pages side by side: Shift and a drag from the bottom margin of page 1 to the top of page 2
+    // selects on both pages (Score::lassoSelect takes the rectangle to each page it covers), and the range goes on
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('triumph', { timeout: 60_000 });
+    await page.locator('#zoom-level').fill('35');
+    await page.locator('#zoom-level').press('Enter');
+    await expect(page.locator('#zoom-level')).toHaveValue('35%');
+    const box = async (index: number) => (await page.locator(`canvas.page[data-index="${index}"]`).boundingBox())!;
+    const [one, two] = [await box(0), await box(1)];
+    expect(two.x).toBeGreaterThan(one.x + one.width);
+    expect(two.x + two.width * 0.4).toBeLessThan(page.viewportSize()!.width);
+    const from = { x: one.x + one.width * 0.75, y: one.y + one.height * 0.985 };
+    const to = { x: two.x + two.width * 0.4, y: two.y + two.height * 0.02 };
+    await page.keyboard.down('Shift');
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 4 });
+    await page.mouse.move(to.x, to.y, { steps: 4 });
+    const lasso = (await page.locator('.sel-lasso').boundingBox())!;
+    expect(lasso.x + lasso.width).toBeGreaterThan(two.x + two.width * 0.35);
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    await expect(page.locator('.sel-lasso')).toBeHidden();
+    await expect(status).toContainText('Seleção de tessitura;');
+    const outline = async () => {
+      const boxes = await ranges.locator('visible=true').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect));
+      return { one: boxes.some((b) => b.right <= one.x + one.width + 1), two: boxes.some((b) => b.left >= two.x - 1) };
+    };
+    await expect.poll(outline).toEqual({ one: true, two: true });
+
+    // Back to the first score: its selection, and the Piano part's when its tab shows (the engine opened it anew)
+    await scoreTab.click();
+    await expect(status).toHaveText(scoreSelection!, { timeout: 30_000 });
+    await pianoTab.click();
+    await expect(pianoTab).toHaveAttribute('aria-selected', 'true');
+    await expect(status).toHaveText(partSelection!);
+  });
+
   test('the metronome and the count-in sound over rests, with nothing more downloaded', async ({ page }) => {
     test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);

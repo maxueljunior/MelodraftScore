@@ -13,6 +13,7 @@
 #include <cstring>
 #include <map>
 #include <set>
+#include <sstream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -2587,36 +2588,93 @@ char* leve_select_double(int page, double x, double y, double width, int modifie
     return copyText(selectionJson(leve::selectionDoubleClick(score, pos, width * scale, modifiers)));
 }
 
-//! Item L5j2: Shift and a drag on page `page`, from (x1, y1) to (x2, y2) in the units of leve_page_json
-//! (leve::selectionLasso): `start` on its first step (null when it started on an element: no lasso), `end` on release.
-char* leve_select_lasso(int page, double x1, double y1, double x2, double y2, double width, int start, int end)
+//! Item L5j2: Shift and a drag (leve::selectionLasso): `start` on its first step (null when it started on an element:
+//! no lasso), `end` on release. Item L5j3: `rects` is where the drag started, "page x y", then the lasso on each page
+//! it covers, in the page order, as groups "page x1 y1 x2 y2" (the view lays the pages out its own way), all in the
+//! units of leve_page_json.
+char* leve_select_lasso(const char* rects, double width, int start, int end)
 {
     Score* score = drawnScore();
-    if (!score || page < 0 || page >= static_cast<int>(score->npages())) {
+    if (!score || !rects) {
         return nullptr;
     }
-    const Page* p = score->pages().at(page);
     const double scale = mu::engraving::DPI / DrawData::CANVAS_DPI;
-    RectF rect;
-    rect.setCoords(p->pos().x() + x1 * scale, p->pos().y() + y1 * scale, p->pos().x() + x2 * scale, p->pos().y() + y2 * scale);
+    std::vector<leve::LassoPage> pages;
+    PointF startPoint;
+    std::istringstream in(rects);
+    int page = 0;
+    double x = 0;
+    double y = 0;
+    if (!(in >> page >> x >> y) || page < 0 || page >= static_cast<int>(score->npages())) {
+        return nullptr;
+    }
+    startPoint = score->pages().at(page)->pos() + PointF(x * scale, y * scale);
+    double x1 = 0;
+    double y1 = 0;
+    double x2 = 0;
+    double y2 = 0;
+    while (in >> page >> x1 >> y1 >> x2 >> y2) {
+        if (page < 0 || page >= static_cast<int>(score->npages())) {
+            return nullptr;
+        }
+        leve::LassoPage on;
+        on.page = score->pages().at(page);
+        on.rect.setCoords(x1 * scale, y1 * scale, x2 * scale, y2 * scale);
+        pages.push_back(on);
+    }
     leve::SelectionClick click;
-    if (!leve::selectionLasso(score, rect, start != 0, end != 0, width * scale, click)) {
+    if (!leve::selectionLasso(score, pages, startPoint, start != 0, end != 0, width * scale, click)) {
         return nullptr;
     }
     return copyText(selectionJson(click));
 }
 
-//! Item L5j2: the selection of the notation shown as text, for the page to give back when the score opens again
-//! (leve_selection_restore); "" without one. The caller frees it with leve_free.
+//! Item L5j2: the selection as text, for the page to give back when the score opens again (leve_selection_restore);
+//! "" without one. The caller frees it with leve_free. Item L5j3: of each notation, not only the one shown (the score
+//! and each of its parts made, as the desktop keeps a selection in each open notation): a line "<notation> <saved>"
+//! for each one with a selection, the notation -1 for the score and otherwise its place in leve_parts' "excerpts".
 char* leve_selection_save()
 {
-    return copyText(leve::selectionSave(drawnScore()));
+    std::string out;
+    const auto add = [&out](int index, Score* score) {
+        const std::string one = leve::selectionSave(score);
+        if (!one.empty()) {
+            out += std::to_string(index) + " " + one + "\n";
+        }
+    };
+    if (s_score) {
+        add(-1, s_score);
+        for (size_t i = 0; i < s_notation.size(); ++i) {
+            if (s_notation[i]->excerptScore()) {
+                add(static_cast<int>(i), s_notation[i]->excerptScore());
+            }
+        }
+    }
+    return copyText(out);
 }
 
-//! Item L5j2: the selection leve_selection_save gave, put back once the score opened again the same way. 1 when done.
+//! Item L5j2: the selections leve_selection_save gave, put back once the score opened again the same way (its parts
+//! too, item L5j3). 1 when one was.
 int leve_selection_restore(const char* saved)
 {
-    return saved && leve::selectionRestore(drawnScore(), saved) ? 1 : 0;
+    if (!saved || !s_score) {
+        return 0;
+    }
+    bool any = false;
+    std::istringstream lines(saved);
+    for (std::string line; std::getline(lines, line);) {
+        const size_t space = line.find(' ');
+        if (space == std::string::npos) {
+            continue;
+        }
+        const int index = std::atoi(line.substr(0, space).c_str());
+        Score* score = index < 0 ? static_cast<Score*>(s_score)
+                       : index < static_cast<int>(s_notation.size()) ? s_notation[index]->excerptScore() : nullptr;
+        if (score && leve::selectionRestore(score, line.substr(space + 1))) {
+            any = true;
+        }
+    }
+    return any ? 1 : 0;
 }
 
 //! The selected elements of page `page`, drawn in their selection color as the desktop's view draws them

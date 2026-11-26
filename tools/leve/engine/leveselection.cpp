@@ -1214,18 +1214,35 @@ leve::SelectionClick leve::selectionDoubleClick(Score* score, const PointF& pos,
     return out;
 }
 
-bool leve::selectionLasso(Score* score, const RectF& rect, bool start, bool end, double width, SelectionClick& out)
+bool leve::selectionLasso(Score* score, const std::vector<LassoPage>& pages, const PointF& startPoint, bool start, bool end,
+                          double width, SelectionClick& out)
 {
     out.wasRange = score->selection().isRange();
     s_play = nullptr;
     //! NotationViewInputController::mouseMoveEvent: the lasso is for a drag with Shift that started on nothing
-    if (start && hitElement(score, rect.topLeft(), width)) {
+    if (start && hitElement(score, startPoint, width)) {
         out.isRange = out.wasRange;
         return false;
     }
     const SelectionBefore before(score->selection());
-    //! NotationInteraction::doDragLasso, and endLasso on release
-    score->lassoSelect(rect.normalized());
+    //! NotationInteraction::doDragLasso (Score::lassoSelect, with the lasso on each page it covers), and endLasso on
+    //! release
+    score->select(static_cast<EngravingItem*>(nullptr), SelectType::SINGLE, 0);
+    for (const LassoPage& on : pages) {
+        if (!on.page) {
+            continue;
+        }
+        const RectF frr(on.rect.normalized());
+        std::vector<EngravingItem*> itemsToSelect;
+        for (EngravingItem* item : on.page->items(frr)) {
+            if (frr.contains(item->pageBoundingRect())) {
+                if (!item->isMeasure() && item->selectable()) {
+                    itemsToSelect.push_back(item);
+                }
+            }
+        }
+        score->select(itemsToSelect, SelectType::ADD, 0);
+    }
     if (end) {
         score->lassoSelectEnd();
     }

@@ -19,6 +19,7 @@ import {
   type AudioFormat,
   type EngineRequest,
   type ImportOptions,
+  type LassoRect,
   type PageFont,
   type PageSize,
   type PartOp,
@@ -2366,27 +2367,50 @@ function giveStatusTexts(): Promise<void> {
   return statusTextsGiven;
 }
 
+/** How long after its click an element may still be heard, when the audio engine had to start first (item L5j3). */
+const HEAR_LATE_MS = 3000;
+/** An element waits to be heard until the audio engine is ready (item L5j3): one wait, for the last one chosen. */
+let hearWaiting = false;
+let hearAsked = 0;
+
 /** PlaybackController::playElements, for the element the last click or selection action chose (item L5j2), with
- *  "Hear playback when editing" on. With no audio engine, the click starts it, as a MIDI key does (item L5r): the
- *  sounds come first, and that click is not heard. */
+ *  "Hear playback when editing" on. With no audio engine, the click starts it, as a MIDI key does (item L5r), and the
+ *  element is heard once it and the score's sounds are ready (item L5j3): if it is still the one to hear (the engine
+ *  forgets it at the next click or action, or once heard) and it is not too late. */
 function hearSelected(): void {
   if (!playSettings.hearWhenEditing || !current) return;
+  const asked = performance.now();
+  const score = current;
   if (!audio) {
     const activated = (navigator as { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive ?? true;
-    if (activated && !audioStarting) void holdingAudio(() => startAudio());
+    if (!activated) return;
+    hearAsked = asked;
+    if (hearWaiting) return;
+    hearWaiting = true;
+    void holdingAudio(async () => {
+      try {
+        if (!(await startAudio())) return;
+      } finally {
+        hearWaiting = false;
+      }
+      await hearNow(score, hearAsked);
+    });
     return;
   }
-  void holdingAudio(async () => {
-    const output = audio;
-    if (!output || !current) return;
-    try {
-      await currentInEngine();
-      if (!lastPlay.loaded) await output.ensureSounds();
-      await engine.request('playElement', {});
-    } catch {
-      // not heard
-    }
-  });
+  void holdingAudio(() => hearNow(score, asked));
+}
+
+async function hearNow(score: OpenScore, asked: number): Promise<void> {
+  const output = audio;
+  if (!output || score !== current) return;
+  try {
+    await currentInEngine();
+    if (!lastPlay.loaded) await output.ensureSounds();
+    if (score !== current || performance.now() - asked > HEAR_LATE_MS) return;
+    await engine.request('playElement', {});
+  } catch {
+    // not heard
+  }
 }
 
 /** A selection action of the keyboard (item L5j2), by its MuseScore code. While the score plays, Right and Left (with
@@ -2424,23 +2448,26 @@ interface Press {
   held: boolean;
   /** The lasso's first step went to the engine */
   lassoSent: boolean;
+  /** Where the pointer was last (item L5j3: the lasso follows a scroll too) */
+  last: { x: number; y: number };
   timer: number;
 }
 let pressed: Press | null = null;
 let lastClick: { time: number; x: number; y: number; at: { page: number; x: number; y: number }; touch: boolean } | null = null;
 let lastPointerTouch = false;
-/** The lasso's request on its way, and the rectangle to send after it (one at a time, the last one wins). */
+/** The lasso's request on its way, and the one to send after it (one at a time, the last one wins). */
+type LassoStep = { at: { page: number; x: number; y: number }; rects: LassoRect[]; end: boolean };
 let lassoSending = false;
-let lassoNext: { page: number; x1: number; y1: number; x2: number; y2: number; end: boolean } | null = null;
+let lassoNext: LassoStep | null = null;
 
-function sendLasso(rect: { page: number; x1: number; y1: number; x2: number; y2: number; end: boolean }, start = false): void {
+function sendLasso(step: LassoStep, start = false): void {
   if (lassoSending && !start) {
-    lassoNext = rect;
+    lassoNext = step;
     return;
   }
   lassoSending = true;
   const press = pressed;
-  void selectRequest('selectLasso', { ...rect, width: hitWidth(false), start }).then((result) => {
+  void selectRequest('selectLasso', { ...step, width: hitWidth(false), start }).then((result) => {
     lassoSending = false;
     // It started on an element: the desktop would drag that element instead, which the app does not do yet
     if (start && result === null && press?.lasso === 'on') {
@@ -2474,6 +2501,7 @@ desk.addEventListener('pointerdown', (event) => {
     at: onPage,
     held: false,
     lassoSent: false,
+    last: { x: event.clientX, y: event.clientY },
     timer: 0,
   };
   pressed = press;
@@ -2499,13 +2527,31 @@ desk.addEventListener('pointermove', (event) => {
       press.lasso = 'no';
     }
   }
-  if (press.lasso !== 'on' || !press.at) return;
-  const to = view.pointOnPage(press.at.page, event.clientX, event.clientY);
-  view.setLasso({ page: press.at.page, x1: press.at.x, y1: press.at.y, x2: to.x, y2: to.y });
+  press.last = { x: event.clientX, y: event.clientY };
+  moveLasso(press);
+});
+
+/** The lasso up to where the pointer is (item L5j2), in the units of the page where it started, and on each page it
+ *  covers (item L5j3). */
+function lassoTo(press: Press, end: boolean): { lasso: LassoRect; step: LassoStep } | null {
+  if (press.lasso !== 'on' || !press.at) return null;
+  const to = view.pointOnPage(press.at.page, press.last.x, press.last.y);
+  const lasso = { page: press.at.page, x1: press.at.x, y1: press.at.y, x2: to.x, y2: to.y };
+  return { lasso, step: { at: press.at, rects: view.lassoRects(lasso), end } };
+}
+
+function moveLasso(press: Press): void {
+  const got = lassoTo(press, false);
+  if (!got) return;
+  view.setLasso(got.lasso);
   const first = !press.lassoSent;
   press.lassoSent = true;
-  sendLasso({ page: press.at.page, x1: press.at.x, y1: press.at.y, x2: to.x, y2: to.y, end: false }, first);
-});
+  sendLasso(got.step, first);
+}
+// A scroll while the lasso is drawn (the wheel, with the button held) takes it on to the pages scrolled to
+desk.addEventListener('scroll', () => {
+  if (pressed?.lasso === 'on') moveLasso(pressed);
+}, { passive: true });
 desk.addEventListener('pointercancel', () => {
   if (pressed) clearTimeout(pressed.timer);
   if (pressed?.lasso === 'on') view.setLasso(null);
@@ -2522,8 +2568,9 @@ desk.addEventListener('pointerup', (event) => {
   if (press?.lasso === 'on' && event.pointerId === press.id && press.at) {
     // The lasso's end (NotationInteraction::endLasso): a range when it holds notes or rests
     view.setLasso(null);
-    const to = view.pointOnPage(press.at.page, event.clientX, event.clientY);
-    sendLasso({ page: press.at.page, x1: press.at.x, y1: press.at.y, x2: to.x, y2: to.y, end: true });
+    press.last = { x: event.clientX, y: event.clientY };
+    const got = lassoTo(press, true);
+    if (got) sendLasso(got.step);
     return;
   }
   // A click only: not a drag, a scroll or two fingers zooming, a finger held, and on the pages (not on the scroll bars)

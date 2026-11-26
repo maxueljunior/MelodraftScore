@@ -440,6 +440,16 @@ export interface ImportOptions {
   style?: string;
 }
 
+/** The lasso of Shift and a drag on one page (item L5j3), from (x1, y1) to (x2, y2) in the units of the page's draw
+ *  commands (not kept inside the page). */
+export interface LassoRect {
+  page: number;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
 /** The selection in the notation shown (item L5j, leve_select): what the view draws of it. `pages`: the pages with a
  *  selected element or a piece of the range (each drawn again with 'selectionPage'); `rects`: the range's area,
  *  [page, x, y, w, h] in the units of the page's draw commands; `pen`: the least width of the range's outline in the
@@ -569,10 +579,12 @@ export type EngineRequest =
   | { id: number; type: 'selectAction'; code: string }
   /** Item L5j2: a double click, as 'select' takes a click (leve_select_double). */
   | { id: number; type: 'selectDouble'; page: number; x: number; y: number; width: number; modifiers: number }
-  /** Item L5j2: Shift and a drag on a page, from (x1, y1) to (x2, y2) (leve_select_lasso): `start` on its first step,
-   *  `end` on release. Answers null when it started on an element (no lasso). */
-  | { id: number; type: 'selectLasso'; page: number; x1: number; y1: number; x2: number; y2: number; width: number; start: boolean; end: boolean }
-  /** Item L5j2: the selection as text, kept when the engine opens another score, and given back when this one opens again. */
+  /** Item L5j2: Shift and a drag (leve_select_lasso): `start` on its first step, `end` on release. Answers null when
+   *  it started on an element (no lasso). Item L5j3: `rects` is the lasso on each page it covers, in the page order and
+   *  each in its page's units, and `at` where the drag started. */
+  | { id: number; type: 'selectLasso'; at: { page: number; x: number; y: number }; rects: LassoRect[]; width: number; start: boolean; end: boolean }
+  /** Item L5j2: the selection as text, kept when the engine opens another score, and given back when this one opens
+   *  again; of each of its notations, the score and its parts (item L5j3). */
   | { id: number; type: 'selectionSave' }
   | { id: number; type: 'selectionRestore'; saved: string }
   /** Item L5j2: the status bar's texts in the app's language (locales/status.<code>.data.ts); the worker keeps them. */

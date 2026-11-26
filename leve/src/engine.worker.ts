@@ -1669,12 +1669,8 @@ async function handle(data: EngineRequest): Promise<void> {
       case 'selectLasso': {
         if (!engine || !opened) throw new Error('no score is open');
         const json = text(
-          engine.ccall('leve_select_lasso', 'number', ['number', 'number', 'number', 'number', 'number', 'number', 'number', 'number'], [
-            data.page,
-            data.x1,
-            data.y1,
-            data.x2,
-            data.y2,
+          engine.ccall('leve_select_lasso', 'number', ['string', 'number', 'number', 'number'], [
+            [`${data.at.page} ${data.at.x} ${data.at.y}`, ...data.rects.map((r) => `${r.page} ${r.x1} ${r.y1} ${r.x2} ${r.y2}`)].join(' '),
             data.width,
             data.start ? 1 : 0,
             data.end ? 1 : 0,

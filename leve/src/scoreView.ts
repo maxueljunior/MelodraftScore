@@ -3,7 +3,7 @@
 // own canvas; a bigger one (from 400% on a computer, item L2c) only in the piece of it around the view, on a canvas laid
 // over the page, drawn again as the view scrolls past it. Zooming redraws at the new size.
 import { drawPage, loadImages, makeTextMasks, type DrawPage } from './draw';
-import type { LoopMarker, PageSize, PlayCursor, SelectionState } from './protocol';
+import type { LassoRect, LoopMarker, PageSize, PlayCursor, SelectionState } from './protocol';
 
 /** CSS pixels per engine unit at 100%: the engine's unit is 1/360 inch, CSS has 96 pixels per inch. */
 export const CSS_PX_PER_UNIT = 96 / 360;
@@ -81,7 +81,7 @@ export class ScoreView {
   private readonly overlayLoading = new Set<number>();
   private selectionGeneration = 0;
   private rangeEls: HTMLElement[] = [];
-  /** The lasso (item L5j2), laid over its page. */
+  /** The lasso (item L5j2), laid over the pages, in the units of the page where it started (item L5j3). */
   private readonly lassoEl = Object.assign(document.createElement('div'), { className: 'sel-lasso', hidden: true });
   private lasso: { page: number; x1: number; y1: number; x2: number; y2: number } | null = null;
 
@@ -219,18 +219,44 @@ export class ScoreView {
     return null;
   }
 
-  /** A point of the screen in page `page`'s units, kept inside the page (item L5j2: the lasso stays on its page). */
+  /** A point of the screen in page `page`'s units, also past the page's edges (item L5j3: the lasso goes from one page
+   *  to another), kept inside the pages' area. */
   pointOnPage(page: number, clientX: number, clientY: number): { x: number; y: number } {
     const slot = this.slots[page];
     if (!slot) return { x: 0, y: 0 };
     const scale = CSS_PX_PER_UNIT * this.zoomValue;
     const r = slot.canvas.getBoundingClientRect();
-    const clamp = (value: number, max: number) => Math.min(Math.max(value, 0), max);
-    return { x: clamp((clientX - r.left) / scale, r.width / scale), y: clamp((clientY - r.top) / scale, r.height / scale) };
+    const area = this.pages.getBoundingClientRect();
+    const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+    return { x: (clamp(clientX, area.left, area.right) - r.left) / scale, y: (clamp(clientY, area.top, area.bottom) - r.top) / scale };
+  }
+
+  /** The lasso (in the units of page `lasso.page`) on each page it covers, in each page's units, in the page order.
+   *  Score::lassoSelect takes one rectangle of the canvas to each page it covers (item L5j3); the pages are laid out
+   *  here, so this view is the canvas. */
+  lassoRects(lasso: LassoRect): LassoRect[] {
+    const from = this.slots[lasso.page];
+    if (!from) return [];
+    const scale = CSS_PX_PER_UNIT * this.zoomValue;
+    const f = from.canvas.getBoundingClientRect();
+    const left = f.left + Math.min(lasso.x1, lasso.x2) * scale;
+    const right = f.left + Math.max(lasso.x1, lasso.x2) * scale;
+    const top = f.top + Math.min(lasso.y1, lasso.y2) * scale;
+    const bottom = f.top + Math.max(lasso.y1, lasso.y2) * scale;
+    const rects: LassoRect[] = [];
+    for (const slot of this.slots) {
+      const r = slot.canvas.getBoundingClientRect();
+      if (r.right < left || r.left > right || r.bottom < top || r.top > bottom) continue;
+      const dx = (f.left - r.left) / scale;
+      const dy = (f.top - r.top) / scale;
+      rects.push({ page: slot.index, x1: lasso.x1 + dx, y1: lasso.y1 + dy, x2: lasso.x2 + dx, y2: lasso.y2 + dy });
+    }
+    return rects;
   }
 
   /** The lasso of Shift and a drag (item L5j2, TDraw::draw(Lasso)): a rectangle 2 screen pixels wide in the
-   *  selection color, with the lasso color's fill (transparent); null hides it. In the page's units. */
+   *  selection color, with the lasso color's fill (transparent); null hides it. In the units of page `lasso.page`,
+   *  where it started; it reaches over the other pages (item L5j3). */
   setLasso(lasso: { page: number; x1: number; y1: number; x2: number; y2: number } | null): void {
     this.lasso = lasso;
     this.placeLasso();
