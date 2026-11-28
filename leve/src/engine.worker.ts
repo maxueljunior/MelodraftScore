@@ -1935,6 +1935,16 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: JSON.parse(text(e.ccall('leve_braille', 'number', ['number'], [data.change])) ?? 'null') as BrailleText });
         break;
       }
+      case 'brailleState':
+        // Item L7g: only once the panel started (its part is there); a score it never saw is in no note input of its
+        reply({ id: data.id, ok: true, result: engine && opened && brailleStarted ? (text(engine.ccall('leve_braille_state', 'number')) ?? '') : '' });
+        break;
+      case 'brailleResume': {
+        if (!engine || !opened) throw new Error('no score is open');
+        const e = await brailleReady(braillePrefs);
+        reply({ id: data.id, ok: true, result: e.ccall('leve_braille_resume', 'number', ['string'], [data.saved]) === 1 });
+        break;
+      }
       case 'braillePreferences':
         // Kept for when the panel starts; the panel started hears of it now
         if (engine && brailleStarted) await brailleReady(data.prefs);

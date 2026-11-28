@@ -2864,6 +2864,23 @@ int leve_braille_replay(const char* saved, const char* keys)
     return done ? 1 : 0;
 }
 
+//! Item L7g: what the panel and the note input of the notation shown keep (leve::brailleSave), while it is in note
+//! input; "" when it is not. The page keeps it when the engine opens another score, for when the engine lets this one
+//! go and opens it again (leve_braille_resume).
+char* leve_braille_state()
+{
+    Score* score = drawnScore();
+    return copyText(score && leve::noteInputMode(score) ? leve::brailleSave(score) : std::string());
+}
+
+//! Item L7g: the notation shown, opened again with its changes done again, back in the note input it was in, with the
+//! panel and the six-key input as they were (`saved`: leve_braille_state). Returns 1, 0 when it could not.
+int leve_braille_resume(const char* saved)
+{
+    Score* score = drawnScore();
+    return score && saved && leve::brailleResume(score, saved) ? 1 : 0;
+}
+
 //! Item L3f2: the note input of each notation of the score ended (NotationNoteInput::endNoteInput), as after the
 //! Braille panel's keys were done again: a score that opens again is not in note input
 void leve_note_input_end_all()

@@ -1209,6 +1209,16 @@ bool leve::brailleRestore(Score* score, const std::string& saved)
     return true;
 }
 
+bool leve::brailleResume(Score* score, const std::string& saved)
+{
+    if (!brailleRestore(score, saved)) {
+        return false;
+    }
+    notationChanged(score);
+    s_back = true;
+    return true;
+}
+
 void leve::brailleSetText(const BrailleText& text)
 {
     setBrailleInfo(text.text);

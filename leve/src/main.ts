@@ -246,6 +246,9 @@ interface OpenScore {
   exportPlace?: FileSystemHandle;
   /** The selection of the notation shown when the engine opened another score (item L5j2: leve_selection_save). */
   selection?: string;
+  /** Item L7g: its note input then, with the Braille panel's six-key input (leve_braille_state; none when it was not in
+   *  note input): the score the engine lets go comes back in it, as the one the engine keeps does (item L7f). */
+  noteInput?: string;
 }
 const scores: OpenScore[] = [];
 let current: OpenScore | null = null;
@@ -281,16 +284,18 @@ function parkingOpen(): void {
   engineOpen = 0;
 }
 /** The engine lets go the scores it keeps that were shown longest ago (a key of no tab first) while it holds more than
- *  ENGINE_SCORES, or has more than ENGINE_BUDGET_MB allocated; never the one open. `coming`: before it opens that one
- *  more (and the one open now is kept then). */
-async function fitEngine(coming?: OpenScore): Promise<void> {
+ *  ENGINE_SCORES, or has more than ENGINE_BUDGET_MB allocated; never the one open. Before it opens `coming` (and the
+ *  one open now is kept then). Item L7g: only then, and not after a score opened or came back: what the engine let go
+ *  makes room for what it reads next, but its memory never shrinks, so letting a score go at a switch only makes its
+ *  tab read it again (with goldberg and a small score, every switch read goldberg again, 3 to 5 s here). */
+async function fitEngine(coming: OpenScore): Promise<void> {
   const usedOf = (key: number) => scores.find((score) => score.key === key)?.used ?? -1;
   // (the browser test sets a budget of its own)
   const budget = (window as unknown as { leveEngineBudgetMB?: number }).leveEngineBudgetMB ?? ENGINE_BUDGET_MB;
   for (;;) {
-    const held = new Set([...engineKept, ...(engineOpen ? [engineOpen] : []), ...(coming ? [coming.key] : [])]);
+    const held = new Set([...engineKept, ...(engineOpen ? [engineOpen] : []), coming.key]);
     if (held.size <= ENGINE_SCORES && engineUsedMB <= budget) return;
-    const oldest = [...engineKept].filter((key) => key !== coming?.key).sort((a, b) => usedOf(a) - usedOf(b))[0];
+    const oldest = [...engineKept].filter((key) => key !== coming.key).sort((a, b) => usedOf(a) - usedOf(b))[0];
     if (oldest === undefined) return;
     heldByEngine((await engine.request('drop', { key: oldest })).held);
   }
@@ -423,10 +428,7 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     await ready;
     await names;
     const before = inEngineScore();
-    if (before) {
-      await keepMixer(before);
-      before.selection = (await engine.request('selectionSave', {}).catch(() => '')) || undefined;
-    }
+    if (before) await keepLeaving(before);
     // Preferences > Import as they are now (item L4e); the tab keeps them, to open the file the same way again
     const prefs = importOptions();
     // Item L7e: the engine keeps the score open before (ENGINE_SCORES)
@@ -446,7 +448,6 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     if ('needsNames' in got) throw new Error(`could not open ${name}`);
     const opened = got;
     heldByEngine(opened.held);
-    await fitEngine();
     // The windows the desktop app shows while it reads the file (a Capella file with an error says "Import failed",
     // item L4l): the score opens once each one is answered, with what was read.
     if (opened.warnings.length) {
@@ -630,11 +631,10 @@ function makeThumb(score: OpenScore, page: HTMLCanvasElement): void {
  *  first, for when that one has to be opened again (the engine let it go). */
 async function openInEngine(score: OpenScore): Promise<void> {
   const before = inEngineScore();
-  if (before && before !== score) {
-    await keepMixer(before);
-    // Its selection too (item L5j2), put back when it opens again
-    before.selection = (await engine.request('selectionSave', {}).catch(() => '')) || undefined;
-  }
+  if (before && before !== score) await keepLeaving(before);
+  // (item L7g: the note input kept goes with its use: one taken later is the score's as it is then)
+  const noteInput = score.noteInput;
+  score.noteInput = undefined;
   if (engineKept.has(score.key)) {
     parkingOpen();
     const back = await engine.request('use', { key: score.key });
@@ -642,7 +642,6 @@ async function openInEngine(score: OpenScore): Promise<void> {
       heldByEngine(back.held);
       score.sizes = back.pageSizes;
       score.parts = back.parts;
-      await fitEngine();
       return;
     }
     // (the engine had it not: it started again meanwhile)
@@ -665,7 +664,16 @@ async function openInEngine(score: OpenScore): Promise<void> {
   // The selection it had when the engine opened another score (item L5j2): the score opens again the same way, so
   // the same elements are found in the same places
   if (score.selection) await engine.request('selectionRestore', { saved: score.selection }).catch(() => false);
-  await fitEngine();
+  // And its note input, with the Braille panel's six-key input (item L7g), as a score the engine kept comes back
+  if (noteInput) await engine.request('brailleResume', { saved: noteInput }).catch(() => false);
+}
+
+/** What the page keeps of the score the engine has open when another opens or comes back, for when the engine lets
+ *  that score go and opens it again (item L7e): its mixer, its selection (item L5j2) and its note input (item L7g). */
+async function keepLeaving(score: OpenScore): Promise<void> {
+  await keepMixer(score);
+  score.selection = (await engine.request('selectionSave', {}).catch(() => '')) || undefined;
+  score.noteInput = (await engine.request('brailleState', {}).catch(() => '')) || undefined;
 }
 
 /** The mixer of the score the engine has open, kept when it changed: for when the engine lets that score go and opens

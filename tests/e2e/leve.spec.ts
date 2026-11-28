@@ -4881,7 +4881,7 @@ test.describe('light version', () => {
 
   // Item L7e: the engine holds 4 scores at most (ENGINE_SCORES), and only while what it has allocated is in its budget
   // (ENGINE_BUDGET_MB, here set lower): past them, the one shown longest ago is let go, and its tab comes back opened
-  // from its file again.
+  // from its file again. Item L7g: the budget is looked at before a score is read, not at a switch.
   test('the engine keeps 4 scores at most, within its memory budget; a score let go opens again when its tab comes back', async ({ page }) => {
     await start(page);
     const files = ['tests/fixtures/editor/real-wizard.mscz', SECOND, 'tests/fixtures/playback/tempo.mscz', 'tests/fixtures/playback/mixer.mscz'];
@@ -4899,15 +4899,18 @@ test.describe('light version', () => {
     await page.getByRole('tab', { name: 'tempo' }).click();
     await expect(page.getByRole('tab', { name: 'tempo' })).toHaveAttribute('aria-selected', 'true');
     expect(await heldScores(page)).toEqual({ scoresRead: 6, scoresKept: 3 });
-    // A budget of 1 MB: each score kept goes as soon as another is shown
+    // A budget of 1 MB: a switch lets nothing go (the engine's memory never shrinks); each score kept goes before
+    // another is read, and only the one shown then is kept
     await page.evaluate(() => Object.assign(window, { leveEngineBudgetMB: 1 }));
     await page.getByRole('tab', { name: 'mixer' }).click();
     await expect(page.getByRole('tab', { name: 'mixer' })).toHaveAttribute('aria-selected', 'true');
-    await expect.poll(() => heldScores(page)).toEqual({ scoresRead: 6, scoresKept: 0 });
+    expect(await heldScores(page)).toEqual({ scoresRead: 6, scoresKept: 3 });
+    await openShort(page, 'tests/fixtures/playback/drums.mscz');
+    await expect.poll(() => heldScores(page)).toEqual({ scoresRead: 7, scoresKept: 1 });
     await page.getByRole('tab', { name: 'tempo' }).click();
     await expect(page.getByRole('tab', { name: 'tempo' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
-    await expect.poll(() => heldScores(page)).toEqual({ scoresRead: 7, scoresKept: 0 });
+    await expect.poll(() => heldScores(page)).toEqual({ scoresRead: 8, scoresKept: 1 });
   });
 
   // Item L3h: Preferences > Score's "Style for parts", read when the page loads, as the desktop reads it when it
@@ -5808,89 +5811,102 @@ test.describe('light version', () => {
   // C4 and a tie waiting for its next note; another tab, which has its own panel (no note input, then its own); back:
   // still in note input, the cursor and the panel where they were, and the next C4 is tied to the first, as in the
   // same keys without the switch (another page): the same pages and the same file (but the random IDs of the elements).
-  test('a tab that comes back keeps its note input: the cursor, the panel, the tie waiting, the next note as without the switch', async ({ page }) => {
-    const write = async (p: Page, away: boolean): Promise<Dump> => {
-      await start(p);
-      const status = p.locator('#status');
-      const cursor = p.locator('.input-cursor');
-      const area = p.locator('.br-text');
-      const mode = p.locator('.br-mode');
-      const cell = async (...keys: string[]) => {
-        for (const key of keys) await p.keyboard.down(key);
-        for (const key of [...keys].reverse()) await p.keyboard.up(key);
-      };
-      await openShort(p, 'tests/fixtures/playback/mixer.mscz');
+  // Item L7g: `dropped`, the engine lets the score go before it comes back (leveDropKept): it opens again from its file
+  // with its keys done again, and back in that note input.
+  const writeTied = async (p: Page, away: '' | 'kept' | 'dropped'): Promise<Dump> => {
+    await start(p);
+    const status = p.locator('#status');
+    const cursor = p.locator('.input-cursor');
+    const area = p.locator('.br-text');
+    const mode = p.locator('.br-mode');
+    const cell = async (...keys: string[]) => {
+      for (const key of keys) await p.keyboard.down(key);
+      for (const key of [...keys].reverse()) await p.keyboard.up(key);
+    };
+    await openShort(p, 'tests/fixtures/playback/mixer.mscz');
+    await p.locator('#score').focus();
+    await p.keyboard.press('Control+Home');
+    await p.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Nota; Altura: G5');
+    await p.locator('#rail [data-panel="braille"]').click();
+    await expect(area).toHaveValue(/^[⠀-⣿ ]+$/, { timeout: 30_000 });
+    await area.focus();
+    await p.keyboard.press('n');
+    await expect(mode).toHaveText('Modo de entrada de seis teclas');
+    // The octave mark and a quarter C, then the tie (dot 4, then dots 1 and 4): it waits for the next note
+    await cell('k');
+    await cell('f', 'j', 'k', 'l');
+    await expect(status).toContainText('Altura: C4');
+    await cell('j');
+    await cell('f', 'j');
+    await expect(cursor).toBeVisible();
+    // (the tie changes nothing to see: its keys are given time to reach the engine)
+    await p.waitForTimeout(500);
+    if (away) {
+      const tab = p.getByRole('tab', { name: /mixer/ });
+      const at = await cursor.getAttribute('style');
+      const text = await area.inputValue();
+      const { scoresRead } = await heldScores(p);
+      // Another tab: its own panel, in navigation, and no note input; then its own note input
+      await openShort(p, 'tests/fixtures/playback/tempo.mscz');
+      const other = p.getByRole('tab', { name: /tempo/ });
+      await expect(mode).toHaveText('Modo de navegação');
+      await expect(cursor).toBeHidden();
       await p.locator('#score').focus();
       await p.keyboard.press('Control+Home');
-      await p.keyboard.press('ArrowRight');
-      await expect(status).toContainText('Nota; Altura: G5');
-      await p.locator('#rail [data-panel="braille"]').click();
-      await expect(area).toHaveValue(/^[⠀-⣿ ]+$/, { timeout: 30_000 });
       await area.focus();
       await p.keyboard.press('n');
       await expect(mode).toHaveText('Modo de entrada de seis teclas');
-      // The octave mark and a quarter C, then the tie (dot 4, then dots 1 and 4): it waits for the next note
-      await cell('k');
-      await cell('f', 'j', 'k', 'l');
-      await expect(status).toContainText('Altura: C4');
-      await cell('j');
-      await cell('f', 'j');
       await expect(cursor).toBeVisible();
-      // (the tie changes nothing to see: its keys are given time to reach the engine)
-      await p.waitForTimeout(500);
-      if (away) {
-        const tab = p.getByRole('tab', { name: /mixer/ });
-        const at = await cursor.getAttribute('style');
-        const text = await area.inputValue();
-        const { scoresRead } = await heldScores(p);
-        // Another tab: its own panel, in navigation, and no note input; then its own note input
-        await openShort(p, 'tests/fixtures/playback/tempo.mscz');
-        const other = p.getByRole('tab', { name: /tempo/ });
-        await expect(mode).toHaveText('Modo de navegação');
-        await expect(cursor).toBeHidden();
-        await p.locator('#score').focus();
-        await p.keyboard.press('Control+Home');
-        await area.focus();
-        await p.keyboard.press('n');
-        await expect(mode).toHaveText('Modo de entrada de seis teclas');
-        await expect(cursor).toBeVisible();
-        const otherAt = await cursor.getAttribute('style');
-        // Back: the score the engine kept, in note input, the cursor where it was, the panel's text as it was
-        await tab.click();
-        await expect(tab).toHaveAttribute('aria-selected', 'true');
-        await expect(mode).toHaveText('Modo de entrada de seis teclas');
-        await expect(cursor).toBeVisible();
-        await expect(cursor).toHaveAttribute('style', at!);
-        await expect(area).toHaveValue(text);
-        expect(await heldScores(p)).toEqual({ scoresRead: scoresRead + 1, scoresKept: 1 });
-        // And the other tab's note input is its own
-        await other.click();
-        await expect(other).toHaveAttribute('aria-selected', 'true');
-        await expect(mode).toHaveText('Modo de entrada de seis teclas');
-        await expect(cursor).toHaveAttribute('style', otherAt!);
-        await p.locator('#score').focus();
-        await p.keyboard.press('Escape');
-        await expect(cursor).toBeHidden();
-        await tab.click();
-        await expect(tab).toHaveAttribute('aria-selected', 'true');
-        await expect(mode).toHaveText('Modo de entrada de seis teclas');
-        await expect(cursor).toHaveAttribute('style', at!);
+      const otherAt = await cursor.getAttribute('style');
+      if (away === 'dropped') {
+        await p.evaluate(() => (window as unknown as { leveDropKept(): Promise<void> }).leveDropKept());
+        expect(await heldScores(p)).toEqual({ scoresRead: scoresRead + 1, scoresKept: 0 });
       }
-      // The next C4, tied to the first (the input cursor moves past it)
-      await area.focus();
-      const before = await cursor.getAttribute('style');
-      await cell('f', 'j', 'k', 'l');
-      await expect(cursor).not.toHaveAttribute('style', before!);
-      await expect(status).toContainText('Altura: C4');
-      await expect(p.getByRole('tab', { name: /mixer/ })).toContainText('*');
-      return dumpOf(p);
-    };
-    const control = await write(await page.context().newPage(), false);
-    expect(Object.values(control.files).some((text) => text.includes('<Tie'))).toBe(true);
-    const after = await write(page, true);
-    expect(after.shown).toEqual(control.shown);
-    expect(scoreOf(after)).toEqual(scoreOf(control));
-  });
+      // Back: the score the engine kept (or opened again), in note input, the cursor where it was, the panel's text as
+      // it was
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
+      await expect(mode).toHaveText('Modo de entrada de seis teclas');
+      await expect(cursor).toBeVisible();
+      await expect(cursor).toHaveAttribute('style', at!);
+      await expect(area).toHaveValue(text);
+      expect(await heldScores(p)).toEqual({ scoresRead: scoresRead + (away === 'dropped' ? 2 : 1), scoresKept: 1 });
+      // And the other tab's note input is its own
+      await other.click();
+      await expect(other).toHaveAttribute('aria-selected', 'true');
+      await expect(mode).toHaveText('Modo de entrada de seis teclas');
+      await expect(cursor).toHaveAttribute('style', otherAt!);
+      await p.locator('#score').focus();
+      await p.keyboard.press('Escape');
+      await expect(cursor).toBeHidden();
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
+      await expect(mode).toHaveText('Modo de entrada de seis teclas');
+      await expect(cursor).toHaveAttribute('style', at!);
+    }
+    // The next C4, tied to the first (the input cursor moves past it)
+    await area.focus();
+    const before = await cursor.getAttribute('style');
+    await cell('f', 'j', 'k', 'l');
+    await expect(cursor).not.toHaveAttribute('style', before!);
+    await expect(status).toContainText('Altura: C4');
+    await expect(p.getByRole('tab', { name: /mixer/ })).toContainText('*');
+    return dumpOf(p);
+  };
+  for (const away of ['kept', 'dropped'] as const) {
+    const name =
+      away === 'kept'
+        ? 'a tab that comes back keeps its note input: the cursor, the panel, the tie waiting, the next note as without the switch'
+        : 'a tab the engine let go comes back in its note input too: the cursor, the panel, the tie waiting, the next note';
+    test(name, async ({ page }) => {
+      const control = await writeTied(await page.context().newPage(), '');
+      expect(Object.values(control.files).some((text) => text.includes('<Tie'))).toBe(true);
+      const after = await writeTied(page, away);
+      expect(after.shown).toEqual(control.shown);
+      expect(scoreOf(after)).toEqual(scoreOf(control));
+    });
+  }
 
   // Item L3f3: Preferences > Braille. "Show braille panel" is View > Braille's state, and the advanced options are off
   // while it is off; the table for lyrics chosen is downloaded with what it includes (and no other), and the panel's

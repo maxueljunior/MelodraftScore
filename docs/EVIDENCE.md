@@ -5393,3 +5393,29 @@ The way before grows with the changes (about 1.2 ms a note here, on this PC); a 
 One tab is the same within the noise (malloc ±10 MB); each more triumph kept, 3 to 5 MB. In Node (`.cache/leve/l7e/kept-cost.mjs`), the engine's memory after each opening of the same file, the ones before kept: `triumph` (3 pages) 22.9, 27.5, 27.5, 33.0, 39.6, 39.6 MB; `goldberg` (119 pages) 118.6, 246.1, 354.5, 425.4 MB: about 100 MB for each goldberg kept. What the engine has allocated (`leve_heap_used_kb`, malloc's in-use bytes; second build): `triumph` 13.5 MB open alone, then 16.4, 19.4, 22.3, 25.2, 28.1 (2.9 MB each kept); `goldberg` 110.4, 209.4, 308.4. Hence a budget besides the count of 4: the engine keeps scores while it has at most 128 MB allocated (goldberg open and a small score kept fit; two goldbergs do not), and never lets go the one shown.
 
 **Size [run].** With Brotli (quality 11, as `serve.mjs`): the engine without its parts 2,113,158 → 2,116,795 bytes (+3.6 KB: the code that keeps and gives back a score's mixer, which the engine now calls directly, left the `playback` part), `leve_engine.js` 24,549 → 24,573, the `playback` part 176,122 → 174,487, `braille` 90,874 → 90,945; the page's `main` 33,115 → 33,588, the worker 11,890 → 12,259, `index` 15,253 → 15,294. The first screen's work (now with a score kept, resumed and dropped) calls 5333 functions (5327 before), and the engine in parts runs it loading no part.
+
+### L7g: the tab the engine let go (2026-11-28)
+
+**Where the time goes [run].** A CPU profile in Node of `triumph.mscz` opened again with 1000 notes' Braille keys done again (`leve_braille_replay`): 86% in the replay, 70% of it in each key's layout (`Score::endCmd` → `doLayoutRange`), and in that the text measures (`LeveFontProvider::tightBoundingRect` 17%, `horizontalAdvance` 9%: the headers and footers of every page, the chord symbols, the same texts at every key). The engine now keeps each measure by the font's every field and the text (8192 texts at most for each of the three, forgotten when a font is read whole, `openWhole`).
+
+**The same drawing [run].** `tools/leve/compare-engines.mjs`, the L7f engine against the new one, in the container: 2519 files, 2512 the same (2865 pages), 7 different, all with lyrics' melisma lines. Each alone in a new engine (`.cache/leve/l7g/order-check.mjs`): 5 the same, and `lyric-02.mei` and `copypastesymbollist-lyrics-ref.mscx` the same commands in another order (the lyrics lines are in a `std::set` of pointers, `Score::m_unmanagedSpanners`, so their order follows the heap's addresses). In Node, `triumph` with 200 and 1000 notes, opened again with the keys done again: the pages and the `.mscz` entries (but `<eid>`) the same byte for byte with both engines, and the same as before the score was let go.
+
+**Time [run].** The PC was busy with another program for part of the runs (up to 3 times slower; L7e, with it idle, gave 1.5 s for 1000 notes). Node (`.cache/leve/l7g/replay-time2.mjs`), only the keys done again, pairs run in turn:
+
+| notes in `triumph` | before | after |
+|---|---|---|
+| 200 | 1203–1516, 583–735 ms | 575–804, 461–545 ms |
+| 1000 | 1723–2499, 2707–5477 ms | 1331–1419, 3073–4548 ms |
+
+The lowest of each: 21% (200) and 23% (1000) less; writing the notes, 17 to 32% less. In the browser (`tools/leve/measure-switch.mjs`, headless Chromium, `dist-leve/` with Brotli; the other tab `tempo.mscz`), from the click to the first page drawn:
+
+| score, notes | before: kept | before: let go | after: kept | after: let go |
+|---|---|---|---|---|
+| `triumph`, 200 (4 runs) | 112–153 ms | 966–1591 ms | 107–160 ms | 651–1513 ms |
+| `triumph`, 1000 (2 runs) | 133–151 ms | 3850–4651 ms | 111–142 ms | 1140–2417 ms |
+| `triumph`, 1 | 139–153 ms | 261–286 ms | 165–173 ms | 233–270 ms |
+| `goldberg`, 20 | 3077–4920 ms (let go at each switch) | 3076–4864 ms | 114–128 ms | 5188–5259 ms |
+
+**The budget [run].** With `goldberg` (119 pages) and a small score in another tab, the engine had more than 128 MB allocated, so each switch let `goldberg` go and its tab read it again. The engine's memory never shrinks, so that gave nothing back: `measure-release.mjs goldberg.mscz --also=tempo.mscz --cycles=0` (the first tab shown again), the page's process 250 MB open and 242 idle with the old rule, 249 and 241 with the new one, the engine 118.6 MB in both. The budget is now looked at only before the engine reads a score. With `triumph` alone: 144 → 141 MB open, 142 idle, the engine 22.9 MB in both. Opening `goldberg` in Node, 4.4–5.7 s before and 3.4–6.2 s after (noise), 107,103 → 107,186 KB allocated.
+
+**Size [run].** With Brotli (quality 11): the engine without its parts 2,116,732 → 2,118,138 bytes, `leve_engine.js` 24,557 → 24,599, the `braille` part 91,159 → 91,323; the worker 12,286 → 12,322, `main` 33,694 → 33,674, `index` 15,265 → 15,259.

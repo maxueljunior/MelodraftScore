@@ -105,6 +105,12 @@ bool brailleKeys(mu::engraving::Score* score, const std::string& keys, BrailleKe
 std::string brailleSave(mu::engraving::Score* score);
 bool brailleRestore(mu::engraving::Score* score, const std::string& saved);
 
+//! Item L7g: a score opened again with its changes done again (the engine had let it go), back in the note input it
+//! was in when another score opened, with the panel and the six-key input as then (brailleSave gave `saved`): the
+//! panel on the element the selection has, as after the last key (notationChanged), and the next BrailleChange::Other
+//! keeps them, as after brailleBack.
+bool brailleResume(mu::engraving::Score* score, const std::string& saved);
+
 //! The panel's text as it is
 BrailleText brailleText();
 //! Item L3f2: the panel's text put back as it was (its mode follows the note input), after keys done again

@@ -16,6 +16,7 @@
 #include <set>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "draw/ifontprovider.h"
@@ -141,6 +142,18 @@ private:
     Face* charFace(const muse::draw::Font& f, char32_t ucs4, int sizeFactor) const;
     bool merge(const muse::draw::Font& f, const std::u32string& text, int sizeFactor, Merged& out) const;
     void readsWholeFor(Face* fc, const std::u32string& text, size_t from, size_t to) const;
+
+    double measureAdvance(const muse::draw::Font& f, const muse::String& string) const;
+    muse::RectF measureBoundingRect(const muse::draw::Font& f, const muse::String& string) const;
+    muse::RectF measureTightBoundingRect(const muse::draw::Font& f, const muse::String& string) const;
+
+    //! Item L7g: what horizontalAdvance, boundingRect and tightBoundingRect gave for a text in a font, by the font's
+    //! every field and the text (measureKey): the layout measures the same texts again at each edit (the header and
+    //! footer of each page, the chord symbols), and a measure depends only on them (the files a font reads are read
+    //! once, for good, and a font's cut copy measures as the whole font). Not while probing, which measures nothing.
+    mutable std::unordered_map<std::u16string, double> m_advances;
+    mutable std::unordered_map<std::u16string, muse::RectF> m_boundingRects;
+    mutable std::unordered_map<std::u16string, muse::RectF> m_tightRects;
 
     mutable std::map<std::string, Resolved> m_resolved;
     mutable std::map<std::string, std::unique_ptr<File> > m_files;

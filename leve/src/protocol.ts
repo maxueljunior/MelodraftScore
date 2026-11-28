@@ -651,6 +651,11 @@ export type EngineRequest =
    *  L3f4: `view`, where the note input starts without a selection (ScoreView.noteInputView), and `errors`, what the
    *  page shows of the edits' errors (editErrors.ts, errorsState). */
   | { id: number; type: 'brailleKeys'; keys: string; view: string; errors: string }
+  /** Item L7g: the note input of the notation shown as text (leve_braille_state), kept when the engine opens another
+   *  score: '' when it is not in note input (or the panel never started). */
+  | { id: number; type: 'brailleState' }
+  /** Item L7g: the score opened again (the engine let it go) back in that note input (leve_braille_resume). */
+  | { id: number; type: 'brailleResume'; saved: string }
   /** The mixer panel's channels (leve_mixer). Needs no audio. */
   | { id: number; type: 'mixer' }
   /** A change made in the mixer panel (leve_mixer_set): the channel's id, the field and its value. */
@@ -719,6 +724,8 @@ export type EngineResult = {
   playElement: null;
   braille: BrailleText;
   braillePreferences: null;
+  brailleState: string;
+  brailleResume: boolean;
   /** `selection`: when the cursor was on an element, which is selected, as 'select' answers; else null. */
   brailleCursor: { braille: BrailleText; selection: { selection: SelectionState; play: PlayState | null } | null };
   /** null for keys that do nothing (in navigation mode, only the moves do something). */

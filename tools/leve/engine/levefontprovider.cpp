@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <unordered_map>
 
 #include <ft2build.h>
@@ -1068,6 +1069,10 @@ LeveFontProvider::Face* LeveFontProvider::faceFor(const Font& f, char32_t ucs4, 
 //! (leve_text_subset_check, after each build).
 void LeveFontProvider::openWhole(const std::string& path, File* file) const
 {
+    //! Item L7g: what was measured before is measured again, as it was before the measures were kept
+    m_advances.clear();
+    m_boundingRects.clear();
+    m_tightRects.clear();
     File whole;
     if (!whole.load(path)) {
         LOGE() << "cannot read the whole font: " << path << "; measuring with its cut copy";
@@ -2099,8 +2104,67 @@ bool LeveFontProvider::inFont(const Font& f, char32_t ucs4) const
     return box.width > 0 && box.height > 0;
 }
 
-//! QFontMetricsF::horizontalAdvance(QString): QTextEngine::width
+//! Item L7g: a font, by each of its fields, and a text, for the measures kept (m_advances and the others). The family
+//! as it is written (resolve tells the files by it), and the text's UTF-16 as it is.
+static std::u16string measureKey(const Font& f, const String& string)
+{
+    std::u16string key = f.family().id().toStdU16String();
+    key += u'\0';
+    const auto put = [&key](const void* value, size_t size) {
+        char16_t units[8] = {};
+        std::memcpy(units, value, size);
+        key.append(units, (size + 1) / 2);
+    };
+    const double pointSize = f.pointSizeF();
+    const int numbers[] = { static_cast<int>(f.type()), f.pixelSize(), static_cast<int>(f.weight()), static_cast<int>(f.hinting()),
+                            (f.bold() ? 1 : 0) | (f.italic() ? 2 : 0) | (f.underline() ? 4 : 0) | (f.strike() ? 8 : 0)
+                            | (f.noFontMerging() ? 16 : 0) | (Font::g_disableFontMerging ? 32 : 0) };
+    put(&pointSize, sizeof(pointSize));
+    for (const int number : numbers) {
+        put(&number, sizeof(number));
+    }
+    key += string.toStdU16String();
+    return key;
+}
+
+//! Item L7g: the measure kept for `key`, or `measure()` kept. At most so many texts, for the memory: past them, they
+//! are measured again.
+template<typename T, typename Measure>
+static T remembered(std::unordered_map<std::u16string, T>& kept, bool probing, const Font& f, const String& string, Measure measure)
+{
+    if (probing) {
+        return measure();
+    }
+    std::u16string key = measureKey(f, string);
+    auto it = kept.find(key);
+    if (it != kept.end()) {
+        return it->second;
+    }
+    const T value = measure();
+    if (kept.size() >= 8192) {
+        kept.clear();
+    }
+    kept.emplace(std::move(key), value);
+    return value;
+}
+
 double LeveFontProvider::horizontalAdvance(const Font& f, const String& string) const
+{
+    return remembered(m_advances, m_probing, f, string, [&]() { return measureAdvance(f, string); });
+}
+
+RectF LeveFontProvider::boundingRect(const Font& f, const String& string) const
+{
+    return remembered(m_boundingRects, m_probing, f, string, [&]() { return measureBoundingRect(f, string); });
+}
+
+RectF LeveFontProvider::tightBoundingRect(const Font& f, const String& string) const
+{
+    return remembered(m_tightRects, m_probing, f, string, [&]() { return measureTightBoundingRect(f, string); });
+}
+
+//! QFontMetricsF::horizontalAdvance(QString): QTextEngine::width
+double LeveFontProvider::measureAdvance(const Font& f, const String& string) const
 {
     const std::u32string ucs4 = string.toStdU32String();
     Merged merged;
@@ -2181,7 +2245,7 @@ static TextBox textBox(LeveFontProvider::Face* fc, const std::vector<ShapedGlyph
 }
 
 //! QFontMetricsF::boundingRect(QString): QFontEngineFT::boundingBox(glyphs), at least one line high
-RectF LeveFontProvider::boundingRect(const Font& f, const String& string) const
+RectF LeveFontProvider::measureBoundingRect(const Font& f, const String& string) const
 {
     const std::u32string ucs4 = string.toStdU32String();
     Merged merged;
@@ -2232,7 +2296,7 @@ RectF LeveFontProvider::boundingRect(const Font& f, char32_t ucs4) const
 }
 
 //! QFontMetricsF::tightBoundingRect: QFontEngine::tightBoundingBox
-RectF LeveFontProvider::tightBoundingRect(const Font& f, const String& string) const
+RectF LeveFontProvider::measureTightBoundingRect(const Font& f, const String& string) const
 {
     const std::u32string ucs4 = string.toStdU32String();
     Merged merged;
