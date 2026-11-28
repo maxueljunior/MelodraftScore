@@ -235,6 +235,9 @@ interface OpenScore {
   changedOutsideStack?: boolean;
   /** File > Export's parts selected when it last closed (ExportInfo::notations, item L7b), by name ('' the score). */
   exportSelection?: string[];
+  /** Where File > Export last wrote for this score: the file chosen, or the folder (ExportDialogModel::m_exportPath,
+   *  kept in ExportInfo; item L6m). Its next Export starts there. */
+  exportPlace?: FileSystemHandle;
   /** The selection of the notation shown when the engine opened another score (item L5j2: leve_selection_save). */
   selection?: string;
 }
@@ -1456,6 +1459,16 @@ async function save(mode: 'save' | 'as' | 'copy'): Promise<boolean> {
   }
 }
 
+/** Where File > Export's dialog starts (item L6m): where this score's last export went (ExportDialogModel's
+ *  m_exportPath), else next to the score (ProjectConfiguration::defaultSavingFilePath: the folder of the file saved
+ *  here or opened, an import's too). Not next to an .mscx: the desktop starts beside the score's folder, which the
+ *  page can't reach, and the folder's other files open with the score. Else where the browser last exported (the
+ *  dialog's id). */
+function exportStart(score: OpenScore): FileSystemHandle | undefined {
+  const opened = score.opened && !/\.mscx$/i.test(score.opened.handle.name) ? score.opened.handle : undefined;
+  return score.exportPlace ?? score.handle ?? opened;
+}
+
 async function exportScore(): Promise<void> {
   const focused = document.activeElement as HTMLElement | null;
   const opener = focused && focused !== document.body && !focused.closest('.pop') ? focused : desk;
@@ -1475,6 +1488,10 @@ async function exportScore(): Promise<void> {
       savedSelection: () => score?.exportSelection ?? [],
       keepSelection: (names) => {
         if (score) score.exportSelection = names;
+      },
+      startIn: () => (score ? exportStart(score) : undefined),
+      keepPlace: (place) => {
+        if (score) score.exportPlace = place;
       },
       begin: async (notations) => {
         await currentInEngine();

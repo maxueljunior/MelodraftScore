@@ -2645,6 +2645,27 @@ test.describe('light version', () => {
     expect(open.types![1].accept).toEqual({ 'application/octet-stream': ['.mscz'] });
     expect(Object.values(open.types![0].accept)[0]).toEqual(expect.arrayContaining(['.mscz', '.mxl', '.mid', '.kar', '.mnx', '.json', '.md', '.cap', '.capx', '.mgu', '.sgu', '.ove', '.scw', '.bmw', '.bww', '.gp', '.tef', '.mscx', '.mscs']));
 
+    // File > Export starts next to the score, as the desktop's (defaultSavingFilePath), then where this score's last
+    // export went (ExportDialogModel's m_exportPath), a file or the folder of several (item L6m).
+    const exportButton = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const exportDialog = page.getByRole('dialog', { name: 'Exportar' });
+    const exportAs = async (format: string, toast: string) => {
+      await exportButton.click();
+      await exportDialog.getByLabel('Formato:').selectOption(format);
+      await exportDialog.getByRole('button', { name: 'Exportar…' }).click();
+      await expect(page.locator('#toast')).toHaveText(toast, { timeout: 60_000 });
+      await clearToast();
+    };
+    await exportAs('pdf', 'Exportado: triumph.pdf.');
+    expect(await asked()).toMatchObject([{ kind: 'save', id: 'notavia-export', suggestedName: 'triumph.pdf', startIn: 'triumph.mscz' }]);
+    await exportAs('pdf', 'Exportado: triumph.pdf.');
+    expect(await asked()).toMatchObject([{ kind: 'save', id: 'notavia-export', startIn: 'triumph.pdf' }]);
+    await setName('__folderName', 'other');
+    await exportAs('svg', '3 arquivos exportados em other.');
+    expect(await asked()).toEqual([{ kind: 'folder', id: 'notavia-export', mode: 'readwrite', startIn: 'triumph.pdf' }]);
+    await exportAs('pdf', 'Exportado: triumph.pdf.');
+    expect(await asked()).toMatchObject([{ kind: 'save', startIn: 'other' }]);
+
     // Save writes into the file opened, without asking where.
     await page.locator('#score').focus();
     await page.keyboard.press('Control+S');
@@ -5639,10 +5660,12 @@ test.describe('light version', () => {
     expect(await downloaded('en-ueb-g1.ctb')).toBe(true);
     expect(await downloaded('de-g2.ctb')).toBe(false);
 
-    // The first measure with the default table
+    // The first measure with the default table (the welcome shown until the panel converts it)
+    const welcome = await area.inputValue();
     await page.locator('#score').focus();
     await page.keyboard.press('Control+Home');
     await expect(status).toContainText('Compasso: 1');
+    await expect(area).not.toHaveValue(welcome);
     await expect(area).toHaveValue(/[⠁-⣿]/);
     const before = await area.inputValue();
 

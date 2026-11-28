@@ -333,6 +333,10 @@ export interface ExportHost {
    *  the score itself), in the order they were selected; and keeping them. */
   savedSelection(): string[];
   keepSelection(names: string[]): void;
+  /** Where the dialog asking where to export starts (item L6m: the last export of this score, else next to it), and
+   *  keeping where the export went. */
+  startIn(): FileSystemHandle | undefined;
+  keepPlace(place: FileSystemHandle | undefined): void;
   /** Makes the notations about to be written ready (a part not made yet is made for the export, a closed one laid
    *  out), and answers each one's pages. */
   begin(notations: number[]): Promise<number[]>;
@@ -973,23 +977,29 @@ export async function openExport(host: ExportHost, opener: HTMLElement | null): 
     const baseOf = (notation: number) => (isMain(notation) || one ? base : `${base}-${escapeFileName(entryOf(notation).name)}`);
     const [en, pt, mime] = format.files;
     // The save dialog first, while the click still counts: the browser opens it only right after one.
+    // It starts where this score's last export went, else next to the score (askExportPath's defaultPath, item L6m).
+    const startIn = host.startIn();
     let picked: Picked | { folder: FileSystemDirectoryHandle };
     if (!single && canPickFolder()) {
       try {
-        picked = { folder: await pickers.showDirectoryPicker!({ id: 'notavia-export', mode: 'readwrite' }) };
+        picked = { folder: await pickers.showDirectoryPicker!({ id: 'notavia-export', mode: 'readwrite', ...(startIn ? { startIn } : {}) }) };
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') return;
         picked = 'download';
       }
     } else {
-      picked = !single ? 'download' : await pickFile(name, [{ description: msText(en, pt), mime, suffix }], 'notavia-export');
+      picked = !single ? 'download' : await pickFile(name, [{ description: msText(en, pt), mime, suffix }], 'notavia-export', startIn);
     }
     if (picked === 'cancel') return; // as in the desktop app, the Export dialog stays open
+    // ExportDialogModel keeps the path chosen (m_exportPath) before it writes.
+    if (picked !== 'download') host.keepPlace('folder' in picked ? picked.folder : picked.handle);
     const sink = sinkOf(picked, mime);
-    /** On Cancel or an error the desktop removes the file it had started; here the empty one the save dialog made. */
+    /** On Cancel or an error the desktop removes the file it had started; here the empty one the save dialog made,
+     *  and the next export starts where this one did (the browser can't start next to a removed file). */
     const dropPicked = async () => {
       if (picked !== 'download' && !('folder' in picked)) {
         await (picked.handle as unknown as { remove?(): Promise<void> }).remove?.().catch(() => {});
+        host.keepPlace(startIn);
       }
     };
 
