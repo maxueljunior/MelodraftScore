@@ -832,7 +832,12 @@ async function openScore(
   // braille the panel makes as it goes); then no notation is in note input, as a score just opened
   const braille = parts?.ops.some((op) => op[0] === 'braille');
   if (braille) await brailleReady(braillePrefs);
-  if (parts) for (const op of parts.ops) partOp(op);
+  if (parts && !replayOps(parts.ops, true)) {
+    // Item L7i: a key done again with one layout did not change the score as when it was pressed (the one layout may
+    // have made another undo stack): the score is opened again and the keys done again each with its layout, as before
+    if (engine.ccall('leve_open', 'number', ['string'], [file]) !== 1) throw new Error(`could not open ${name}`);
+    replayOps(parts.ops, false);
+  }
   if (braille) engine.ccall('leve_note_input_end_all', null);
   if (mixer) engine.ccall('leve_mixer_restore', null, ['string'], [mixer]);
   if (parts) {
@@ -846,8 +851,35 @@ function partsState(): PartsState {
   return JSON.parse(text(engine!.ccall('leve_parts', 'number')) ?? '{"view":-1,"excerpts":[],"dialog":[],"potential":[]}') as PartsState;
 }
 
-/** One thing done to the parts (PartOp), by the engine's functions (tools/leve/engine/main.cpp). Returns its answer. */
-function partOp(op: PartOp): number {
+/** The things done to a score opened again, in order (PartOp). Item L7i: with `oneLayout`, each sequence of the Braille
+ *  panel's keys is done with one layout at its end (leve_braille_replay with mode 1, and 2 for a key that went on from
+ *  the one before it, "chained"; leve_braille_replay_end): false when a key did not change the score as when pressed,
+ *  and then the page does them all again, each key with its layout (mode 0). */
+function replayOps(ops: PartOp[], oneLayout: boolean): boolean {
+  const e = engine!;
+  let keys = false;
+  let asPressed = true;
+  try {
+    ops.forEach((op, index) => {
+      if (op[0] !== 'braille') {
+        if (keys) asPressed = e.ccall('leve_braille_replay_end', 'number') === 1 && asPressed;
+        keys = false;
+        partOp(op);
+        return;
+      }
+      const mode = !oneLayout ? 0 : keys && op[3] === 1 && ops[index - 1]?.[0] === 'braille' ? 2 : 1;
+      partOp(op, mode);
+      keys = oneLayout;
+    });
+  } finally {
+    if (keys) asPressed = e.ccall('leve_braille_replay_end', 'number') === 1 && asPressed;
+  }
+  return asPressed;
+}
+
+/** One thing done to the parts (PartOp), by the engine's functions (tools/leve/engine/main.cpp). Returns its answer.
+ *  `brailleMode`: how a Braille panel's key is done again (leve_braille_replay, item L7i): 0 with its own layout. */
+function partOp(op: PartOp, brailleMode = 0): number {
   const e = engine!;
   const n = (name: string, ...args: (number | string)[]) =>
     e.ccall(name, 'number', args.map((arg) => (typeof arg === 'number' ? 'number' : 'string')), args) as number;
@@ -915,7 +947,7 @@ function partOp(op: PartOp): number {
     case 'scoreOrder':
       return n('leve_score_order_set', op[1]);
     case 'braille':
-      return n('leve_braille_replay', op[1], op[2]);
+      return n('leve_braille_replay', op[1], op[2], brailleMode);
   }
 }
 
@@ -1972,11 +2004,15 @@ async function handle(data: EngineRequest): Promise<void> {
                 announce: string;
                 edited: boolean;
                 saved?: string;
+                chained?: boolean;
                 errors: string[];
               });
         // Item L3f2: keys that changed the score are kept to be done again (with what the panel kept before them), and
-        // the notation is drawn again
-        const edit = parsed?.edited && parsed.saved !== undefined ? { op: ['braille', parsed.saved, data.keys] as PartOp, shown: shown() } : null;
+        // the notation is drawn again. Item L7i: marked 1 when they go on from the keys before them (`chained`), which
+        // are then done again with them with one layout
+        const op: PartOp | null =
+          parsed?.edited && parsed.saved !== undefined ? (parsed.chained ? ['braille', parsed.saved, data.keys, 1] : ['braille', parsed.saved, data.keys]) : null;
+        const edit = op ? { op, shown: shown() } : null;
         reply({
           id: data.id,
           ok: true,

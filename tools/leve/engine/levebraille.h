@@ -115,4 +115,29 @@ bool brailleResume(mu::engraving::Score* score, const std::string& saved);
 BrailleText brailleText();
 //! Item L3f2: the panel's text put back as it was (its mode follows the note input), after keys done again
 void brailleSetText(const BrailleText& text);
+
+//! Item L3f2: keys that changed the score (`keys`), done again in the score opened anew the same way, its changes before
+//! them done again: what the panel and the note input kept before them (`saved`, brailleSave) put back, the keys, and
+//! the panel's text and interval direction as before them, its elements forgotten (BrailleChange::Other). Item L7i: how,
+//! by `mode`:
+//! - ReplayMode::Alone, each key laid out as it was pressed, with all of that (as before the item);
+//! - ReplayMode::Put, the first key of a sequence done again with one layout (or one after something else changed what
+//!   the keys keep): what they kept put back, and the layout waits (patch 0037: leveLayoutDeferred);
+//! - ReplayMode::GoOn, keys that go on from the ones before (the page marked them: what they kept is what the keys
+//!   before left, leve_braille_keys's "chained"): nothing put back, the elements and the text kept, and the layout waits.
+//! Before what reads the layout in the middle (what is put back, by the elements' places, which count the elements the
+//! layout makes; a slur, made on its measure's system; a range selection) the layout is done; brailleReplayEnd does it
+//! at the end, and puts the text and the interval direction back. A key that makes more than one change (octave moves,
+//! a tie, a slur, a tuplet, Delete), a note or rest past the barline and a dot are laid out as pressed, each change
+//! with its layout. GoOn after keys that were not done, or with a range selected, is Put. True when the keys were done.
+enum class ReplayMode {
+    Alone,
+    Put,
+    GoOn,
+};
+bool brailleReplay(mu::engraving::Score* score, const std::string& saved, const std::string& keys, ReplayMode mode);
+//! Item L7i: the end of keys done again with one layout: the layout done, and the panel's text and interval direction
+//! put back. False when one of them did not change the undo stack, as each did when pressed (or was not done): then the
+//! one layout may have made another undo stack, and the page does them again with ReplayMode::Alone.
+bool brailleReplayEnd();
 }

@@ -5419,3 +5419,38 @@ The lowest of each: 21% (200) and 23% (1000) less; writing the notes, 17 to 32% 
 **The budget [run].** With `goldberg` (119 pages) and a small score in another tab, the engine had more than 128 MB allocated, so each switch let `goldberg` go and its tab read it again. The engine's memory never shrinks, so that gave nothing back: `measure-release.mjs goldberg.mscz --also=tempo.mscz --cycles=0` (the first tab shown again), the page's process 250 MB open and 242 idle with the old rule, 249 and 241 with the new one, the engine 118.6 MB in both. The budget is now looked at only before the engine reads a score. With `triumph` alone: 144 → 141 MB open, 142 idle, the engine 22.9 MB in both. Opening `goldberg` in Node, 4.4–5.7 s before and 3.4–6.2 s after (noise), 107,103 → 107,186 KB allocated.
 
 **Size [run].** With Brotli (quality 11): the engine without its parts 2,116,732 → 2,118,138 bytes, `leve_engine.js` 24,557 → 24,599, the `braille` part 91,159 → 91,323; the worker 12,286 → 12,322, `main` 33,694 → 33,674, `index` 15,265 → 15,259.
+
+### L7i: the Braille panel's keys done again with one layout (2026-11-28)
+
+**What reads the layout in the middle [read].** Followed in MuseScore 4.7.6's code, each found again by a run that failed without its rule: (1) what the keys kept is put back by the elements' places in `Score::scanElements`, which counts what the layout makes (the system headers, the measure numbers, the systems' spanner segments): the layout is done before a key that is put back; (2) `NotationBraille::addSlur` makes the slur on `measure()->system()`; (3) a range selection's elements are made again after each layout (`Score::update` → `Selection::updateSelectedElements`); (4) N (`resolveNoteInputStartPosition`: `page->items`, `staffYpage`) and the moves; (5) the order of a chord's notes, sorted by the layout (`ModifyDom::cmdUpdateNotes` → `Chord::sortNotes`), which `upNote`/`downNote` read (an interval's base, the next note's octave): without it, a third and a fifth above C4 came out as D3; (6) `Score::deleteItem` joins a voice's rests by the segments' lengths, which the layout counts. Also, the layout changes the score through the undo stack in the command it lays out: the accidentals and the notes' lines (`cmdUpdateNotes`), so it is done in each command still (patch 0037); and the multimeasure rests, a tablature's parentheses, a drum set's noteheads and a melisma whose end went, so a score with one of those does not wait.
+
+**Laid out as pressed [run].** Keys with more than one change (the octave moves after a note or an interval, a tie, a slur, a tuplet, Delete), a note or rest past the barline and a dot: laid out once, `mixed` in `triumph` came out with a slur missing on page 2 and the measures spaced otherwise (the octave moves), and `mixed-nointerval` with 44 of 615 undo states drawn in another order (the same commands; a half note and a whole note past the barline, one after the other). A range that reaches a spanner (`Score::doLayoutRange` widens it to the last one it overlaps) is laid out as it comes, and the range kept never reaches one.
+
+**The same, byte for byte [run].** `.cache/leve/l7i/check-defer.mjs`: the keys pressed with the new engine (as the page does, keeping "chained"), done again by the L7g engine key by key and by the new one with one layout; the pages, the `.mscz` entries (but `<eid>`) and the same after each Undo back to the start and each Redo back to the end:
+
+| score, sequence | keys done again (chained) | states | the same | L7g → new (ms) |
+|---|---|---|---|---|
+| `triumph`, 200 quarters (`l7g`) | 200 (199) | 403 | 403 | 535 → 152 |
+| `triumph`, 1000 quarters (`l7g`) | 1000 (999) | 2003 | 2003 | 1169 → 263 |
+| `triumph`, `mixed` (ties, slurs, long slurs, intervals, rests, dots, octave marks, accidentals, halves and wholes past the barline, so past system and page breaks; Left/Right, N twice, Undo and Redo, Delete) | 242 (140) | 735 | 735 | 1070 → 911 |
+| `triumph`, `mixed` without intervals | 212 (110) | 615 | 615 | 990 → 858 |
+| `triumph`, quarters and wholes | 80 (79) | 163 | 163 | 319 → 282 |
+| `triumph`, quarters and halves | 120 (119) | 243 | 243 | 383 → 225 |
+| `reunion.mscz` (4 staves, slurs), `mixed` | 121 (70) | 339 | 339 | 915 → 903 |
+| `Brassed_Up.mscx` (8 staves), `mixed` | 122 (71) | 361 | 361 | 1126 → 1053 |
+| `Dynamic_Strings.mscx` (multimeasure rests: no wait), `mixed` | 72 (41) | 203 | 203 | 672 → 669 |
+
+In every `triumph` sequence, `Brassed_Up` and `Dynamic_Strings`, also the same as pressed. In `reunion`, both engines give another drawing and `.mscz` than pressed (the L7g engine presses the same keys and saves the same as the new one; item L7k), and the new one says a key did not change the undo stack, so the worker does them again key by key.
+
+**Time [run].** Node (`.cache/leve/l7i/timing.sh`), only the keys done again, 3 rounds each, the two engines in turn twice: 200 quarters in `triumph` 329–527 ms → 52–153 ms, 1000 quarters 956–1288 → 116–270 ms, `mixed` 796–1057 → 689–962 ms (most of its keys make more than one change, laid out as pressed: item L7j). In the browser (`tools/leve/measure-switch.mjs`, headless Chromium, `dist-leve/` with Brotli, the other tab `tempo.mscz`), from the click to the first page drawn, two runs each:
+
+| `triumph`, notes | before: kept | before: let go | after: kept | after: let go |
+|---|---|---|---|---|
+| 200 | 109–124 ms | 481–553 ms | 107–126 ms | 206–236 ms |
+| 1000 | 106–122 ms | 1113–1242 ms | 112–126 ms | 257–313 ms |
+
+Writing the notes took the same (200: 10.2–10.3 s; 1000: 50.2–50.3 s), with the state after each key now kept as text too.
+
+**The same drawing [run].** `tools/leve/compare-engines.mjs`, the L7g engine against the new one, in the container: 2519 files, 2519 the same (2872 pages).
+
+**Size [run].** With Brotli (quality 11): the engine without its parts 2,118,138 → 2,120,070 bytes, `leve_engine.js` 24,599 → 24,602, the `braille` part 91,323 → 92,378, the `playback` part 174,561 → 174,153; the worker 12,322 → 12,450.

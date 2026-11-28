@@ -14,8 +14,12 @@
 #include "engraving/dom/engravingitem.h"
 #include "engraving/dom/factory.h"
 #include "engraving/dom/input.h"
+#include "engraving/dom/instrument.h"
+#include "engraving/dom/lyrics.h"
+#include "engraving/dom/masterscore.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/note.h"
+#include "engraving/dom/part.h"
 #include "engraving/dom/pitchspelling.h"
 #include "engraving/dom/score.h"
 #include "engraving/dom/segment.h"
@@ -24,6 +28,8 @@
 #include "engraving/dom/staff.h"
 #include "engraving/dom/system.h"
 #include "engraving/dom/tie.h"
+#include "engraving/editing/undo.h"
+#include "engraving/style/style.h"
 
 #include "braille/internal/braille.h"
 #include "braille/internal/braillecode.h"
@@ -40,6 +46,12 @@ using namespace muse;
 using namespace mu::engraving;
 using mu::notation::NoteName;
 using mu::braille::BrailleMode;
+
+namespace mu::engraving {
+//! Item L7i: the layout of the keys done again, kept until leveLayoutFlush (patch 0037, Score::update in cmd.cpp)
+extern bool leveLayoutDeferred;
+void leveLayoutFlush();
+}
 
 namespace {
 //! NotationBraille's state (one panel, as the desktop has one NotationBraille for its window). Pointers, so that the
@@ -109,6 +121,42 @@ std::map<int, KeptPanel>* s_keptPanels = nullptr;
 //! The panel came back with its score (brailleBack): the next BrailleChange::Other keeps its elements
 bool s_back = false;
 
+//! Item L7i: keys being done again with one layout (leve::brailleReplay): the score, the panel's text and interval
+//! direction from before them, put back after them (the end of each key's own replay, waiting while the next key goes
+//! on from it), and whether each key was done and changed the undo stack. A pointer, as the others.
+struct Replaying {
+    const Score* score = nullptr;
+    leve::BrailleText shown;
+    int direction = 0;
+    //! The end of the last key's replay is to be done (the text, the direction, the elements forgotten)
+    bool ending = false;
+    //! The last key was done (a key that goes on from one that was not is put back)
+    bool lastDone = false;
+    //! Every key was done and changed the undo stack, as when it was pressed
+    bool asPressed = true;
+    //! The layout of these keys waits (layoutMayWait), but for the rest of a key that laid out as pressed
+    bool defers = false;
+};
+Replaying* s_replaying = nullptr;
+
+//! Item L7i: the layout the keys done again kept is done now, before what reads it
+void layoutNow()
+{
+    if (leveLayoutDeferred) {
+        leveLayoutFlush();
+    }
+}
+
+//! Item L7i: what is left of the key done again is laid out as it was pressed, each change with its layout: what it
+//! did so far is laid out now, and the layout waits again from the next key. For a key that makes more than one change
+//! (the octave moves after a note or an interval, a tie, a slur, a tuplet, Delete): laid out once, the changes after
+//! the first came out otherwise than each laid out (a slur missing on another page, the measures spaced otherwise).
+void layoutAsPressed()
+{
+    layoutNow();
+    leveLayoutDeferred = false;
+}
+
 //! The list's elements are another score's, or of a score opened again: forgotten, the text kept
 void forgetElements()
 {
@@ -143,6 +191,10 @@ void updateTableForLyricsFromPreferences(const std::string& preference)
 void doBraille(Score* score, bool force)
 {
     const Selection& selection = score->selection();
+    //! (item L7i: a range selection's elements are updated after each layout)
+    if (selection.isRange()) {
+        layoutNow();
+    }
     EngravingItem* e = nullptr;
     Measure* m = nullptr;
 
@@ -350,6 +402,8 @@ bool addTie(Score* score)
         return false;
     }
 
+    //! (item L7i: a second change of the key)
+    layoutAsPressed();
     score->startCmd(TranslatableString("undoableAction", "Add tie"));
     Note* note = toNote(s_currentItem);
 
@@ -375,6 +429,9 @@ bool addSlur(Score* score, Note* note1, const TranslatableString& name)
             ChordRest* firstChordRest = toChordRest(note1->parent());
             ChordRest* secondChordRest = toChordRest(note2->parent());
 
+            //! (item L7i: the slur is made on its measure's system, which the layout gives; and it is a second change of
+            //! the key, or of a key that changes nothing else)
+            layoutAsPressed();
             score->startCmd(name);
 
             Slur* slur = Factory::createSlur(firstChordRest->measure()->system());
@@ -407,6 +464,17 @@ bool addSlur(Score* score, Note* note1, const TranslatableString& name)
         return false;
     } else {
         return false;
+    }
+}
+
+//! Item L7i: the note or rest the input state would enter goes past its measure's barline (it is split, and a note's
+//! parts tied): laid out as pressed (laid out with the keys before it, the order of some drawing came out otherwise)
+void layoutAsPressedAcrossBarline(Score* score)
+{
+    const InputState& is = score->inputState();
+    const Segment* segment = is.segment();
+    if (segment && segment->measure() && segment->tick() + is.duration().fraction() > segment->measure()->endTick()) {
+        layoutAsPressed();
     }
 }
 
@@ -454,6 +522,10 @@ void moveToAddedOctave(Score* score, bool chordBase)
     if (in->addedOctave() == -1) {
         return;
     }
+    //! (item L7i: the moves are changes after the note's)
+    if (in->addedOctave() != in->octave()) {
+        layoutAsPressed();
+    }
     if (in->addedOctave() < in->octave()) {
         for (int i = in->addedOctave(); i < in->octave(); i++) {
             leve::noteInputMovePitch(score, false, UpDownMode::OCTAVE);
@@ -487,6 +559,8 @@ void addNote(Score* score, int note, bool currentChord)
 //! and its announcement
 void toggleMode(Score* score, leve::BrailleKeysOut& out)
 {
+    //! (item L7i: where the note input starts is read from the pages)
+    layoutNow();
     s_mode = isBrailleInputMode() ? BrailleMode::Navigation : BrailleMode::BrailleInput;
     if (leve::noteInputMode(score)) {
         leve::noteInputEnd(score);
@@ -556,6 +630,8 @@ void brailleInputKeys(Score* score, const std::string& sequence, leve::BrailleKe
 
         if (in->tupletNumber() != -1
             && in->tupletDuration().type() != DurationType::V_INVALID) {
+            //! (item L7i: the tuplet and the note in it, two changes)
+            layoutAsPressed();
             TDuration duration = in->tupletDuration();
             int tuplet = in->tupletNumber();
             setTupletDuration(score, tuplet, duration);
@@ -574,6 +650,7 @@ void brailleInputKeys(Score* score, const std::string& sequence, leve::BrailleKe
             return;
         }
 
+        layoutAsPressedAcrossBarline(score);
         addNote(score, note, false);
         moveToAddedOctave(score, true);
 
@@ -608,6 +685,7 @@ void brailleInputKeys(Score* score, const std::string& sequence, leve::BrailleKe
             duration.setDots(in->dots());
         }
         setInputNoteDuration(score, duration);
+        layoutAsPressedAcrossBarline(score);
         leve::noteInputPutRest(score, duration);
         notationChanged(score);
         in->reset();
@@ -669,6 +747,8 @@ void brailleInputKeys(Score* score, const std::string& sequence, leve::BrailleKe
     }
     case BieSequencePatternType::Dot: {
         if (in->dots() > 0) {
+            //! (item L7i: a longer note may go past the barline)
+            layoutAsPressed();
             leve::noteInputIncDecDuration(score, -in->dots(), true);
             notationChanged(score);
         }
@@ -906,6 +986,14 @@ bool leve::brailleKeys(Score* score, const std::string& seq, BrailleKeysOut& out
     SelectionClick& click = out.click;
     bool moved = false;
     bool done = true;
+    //! (item L7i: the moves change nothing, and are never done again; but they are not done on a layout kept. Delete
+    //! deletes what is selected, which may be what the layout made, as a slur's segment, and joins the rests of a
+    //! voice by the segments' lengths, which the layout counts: Score::deleteItem)
+    if (seq == "Delete") {
+        layoutAsPressed();
+    } else if (seq == "Left" || seq == "Right" || seq.find("Ctrl+") != std::string::npos || seq.find("Alt+") != std::string::npos) {
+        layoutNow();
+    }
     if (seq == "Left" || seq == "Right") {
         moved = selectionMove(score, "chord", seq == "Left", click);
     } else if (matchPattern(seq, "Ctrl+Left") || matchPattern(seq, "Ctrl+Right")) {
@@ -1233,4 +1321,137 @@ leve::BrailleText leve::brailleText()
     out.end = s_end;
     out.mode = static_cast<int>(s_mode);
     return out;
+}
+
+namespace {
+//! The end of a key's replay (item L3f2): the panel shows what it showed (the elements of the score opened again are
+//! forgotten, BrailleChange::Other), and the interval direction is the preference's again
+void replayEnding(Score* score, const leve::BrailleText& shown, int direction)
+{
+    leve::brailleSetIntervalDirection(direction);
+    leve::brailleSetText(shown);
+    leve::brailleUpdate(score, leve::BrailleChange::Other);
+}
+
+//! Item L7i: whether the layout of keys done again can wait for their end. The layout also changes the score through
+//! the undo stack (in the command that laid it out, as each key did when pressed): the accidentals and the notes' lines
+//! of each measure (ModifyDom::cmdUpdateNotes), which come out the same whenever they are done; but also the
+//! multimeasure rests (MeasureLayout::createMMRest), the parentheses of a tablature's tied notes
+//! (ChordLayout::createParenGroups), the noteheads of a drum set (SegmentLayout) and the length of a lyric's melisma
+//! whose end went (LyricsLayout), which could come out otherwise after one layout. So not in a score laid out with
+//! one of those (the score, and its parts open).
+bool layoutMayWait(Score* score)
+{
+    MasterScore* master = score->masterScore();
+    for (Score* s : master->scoreList()) {
+        if (s != score && !s->isOpen() && master->scoreList().size() > 1) {
+            continue;
+        }
+        if (s->style().styleB(Sid::createMultiMeasureRests)) {
+            return false;
+        }
+        for (Measure* m = s->firstMeasure(); m; m = m->nextMeasure()) {
+            for (const Staff* staff : s->staves()) {
+                if (staff->isTabStaff(m->tick()) || staff->part()->instrument(m->tick())->useDrumset()) {
+                    return false;
+                }
+            }
+        }
+        for (Segment* seg = s->firstSegment(SegmentType::ChordRest); seg; seg = seg->next1(SegmentType::ChordRest)) {
+            for (EngravingItem* e : seg->elist()) {
+                if (e && e->isChordRest()) {
+                    for (const Lyrics* lyrics : toChordRest(e)->lyrics()) {
+                        if (lyrics->ticks().isNotZero()) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return true;
+}
+
+//! The keys pressed again, as when pressed, without the errors (item L3f4: they were shown then)
+void replayKeys(Score* score, const std::string& keys)
+{
+    leve::BrailleKeysOut out;
+    leve::errorsBegin(std::string(), {});
+    leve::brailleKeys(score, keys, out);
+    leve::errorsTake();
+}
+}
+
+bool leve::brailleReplay(Score* score, const std::string& saved, const std::string& keys, ReplayMode mode)
+{
+    if (!score) {
+        return false;
+    }
+    if (mode == ReplayMode::Alone) {
+        brailleReplayEnd();
+        //! (item L3f3: the keys are done again with the interval direction they were pressed with, then the preference's)
+        const BrailleText shown = brailleText();
+        const int direction = brailleIntervalDirection();
+        bool done = false;
+        if (brailleRestore(score, saved)) {
+            replayKeys(score, keys);
+            done = true;
+        }
+        replayEnding(score, shown, direction);
+        return done;
+    }
+
+    if (!s_replaying) {
+        s_replaying = new Replaying();
+    }
+    if (s_replaying->score && s_replaying->score != score) {
+        brailleReplayEnd();
+    }
+    Replaying& r = *s_replaying;
+    if (!r.score) {
+        r = Replaying();
+        r.score = score;
+        r.shown = brailleText();
+        r.direction = brailleIntervalDirection();
+        r.defers = layoutMayWait(score);
+    }
+    //! Going on needs the state the key before left: done, and no range selected (its elements follow the layout)
+    const bool goOn = mode == ReplayMode::GoOn && r.ending && r.lastDone && !score->selection().isRange();
+    bool done = true;
+    if (!goOn) {
+        //! What is put back names the elements by their places, which count the elements the layout makes
+        layoutNow();
+        if (r.ending) {
+            replayEnding(score, r.shown, r.direction);
+            r.ending = false;
+        }
+        done = brailleRestore(score, saved);
+    }
+    const size_t before = score->undoStack()->currentIndex();
+    if (done) {
+        leveLayoutDeferred = r.defers;
+        replayKeys(score, keys);
+    }
+    r.ending = true;
+    r.lastDone = done;
+    if (!done || score->undoStack()->currentIndex() == before) {
+        r.asPressed = false;
+    }
+    return done;
+}
+
+bool leve::brailleReplayEnd()
+{
+    if (!s_replaying || !s_replaying->score) {
+        return true;
+    }
+    Replaying& r = *s_replaying;
+    leveLayoutFlush();
+    leveLayoutDeferred = false;
+    if (r.ending) {
+        replayEnding(const_cast<Score*>(r.score), r.shown, r.direction);
+    }
+    const bool asPressed = r.asPressed;
+    r = Replaying();
+    return asPressed;
 }

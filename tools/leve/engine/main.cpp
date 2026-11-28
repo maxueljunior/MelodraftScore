@@ -1034,8 +1034,12 @@ int leve_instruments_translate(const char* path)
 //! For .mscz, .mscx, .mscs and .mscz~ the steps are the desktop app's (NotationProject::doLoad): read the file,
 //! then EngravingProject::setupMasterScore, which connects ties and builds the spacing table, the compatibility
 //! fixes, and the layout. It does not apply the style migration the desktop offers for scores from before version 4.
+static void brailleChainForget();
+
 int leve_open(const char* path)
 {
+    //! (item L7i: keys pressed after it go on from no keys before)
+    brailleChainForget();
     //! The playback of the score that goes away stops, and its tracks leave the audio engine.
     leve::playbackScoreClosing();
     //! and what the playback had not heard of its selection goes (item L5j)
@@ -2769,17 +2773,38 @@ static std::pair<size_t, const void*> undoPlace()
     return stack ? std::make_pair(stack->currentIndex(), static_cast<const void*>(stack->last())) : std::make_pair(size_t(0), nullptr);
 }
 
+//! Item L7i: what the last keys that changed the score left: their notation, where the undo stack was after them and
+//! what the panel and the note input kept then (leve::brailleSave). Keys that find it so go on from them when done
+//! again (leve_braille_keys's "chained"). Forgotten when the engine opens, keeps or lets go of a score.
+struct BrailleChain {
+    const Score* score = nullptr;
+    std::pair<size_t, const void*> place { 0, nullptr };
+    std::string after;
+};
+static BrailleChain* s_brailleChain = nullptr;
+
+static void brailleChainForget()
+{
+    if (s_brailleChain) {
+        *s_brailleChain = BrailleChain();
+    }
+}
+
 //! Keys pressed together in the panel, as it joins them ("Ctrl+Left", leve::brailleKeys). Returns {"braille",
 //! "selection"} as leve_braille_cursor, or null for keys that do nothing. Item L3f2: with "announce" (what the screen
 //! reader is told: "input", "navigation", "tuplet <n>" or ""), and "edited" when the keys changed the score; then
 //! "saved" is what the panel and the note input kept before them (leve::brailleSave), for the page to do them again
-//! when the engine opens the score again (leve_braille_replay).
+//! when the engine opens the score again (leve_braille_replay). Item L7i: and "chained" when that is what the keys
+//! that changed the score before them left (nothing changed the score, the selection, the panel or the note input
+//! in between): done again after them, they go on from there.
 //! Item L3f4: `view` is the view where the note input starts without a selection ("<page> <x> <y> <w> <h>", the part
 //! of the view on the page the desktop would choose, in that page's units, as leve_select_lasso takes them; "" for
 //! none, leve::NoteInputView), and `errors` what the page shows of the edits' errors ("<the dialog open, or ->
 //! <the errors not to show again>…", MScore::errorToString's names). The reply has "errors": the ones to show now.
 char* leve_braille_keys(const char* keys, const char* view, const char* errors)
 {
+    //! (item L7i: no keys are being done again now; were they, their layout is done first)
+    leve::brailleReplayEnd();
     Score* score = drawnScore();
     if (!score || !keys) {
         return nullptr;
@@ -2833,35 +2858,40 @@ char* leve_braille_keys(const char* keys, const char* view, const char* errors)
              + ", \"errors\": [" + shown + "]";
     if (edited) {
         reply += ", \"saved\": " + jsonText(String::fromStdString(saved));
+        if (!s_brailleChain) {
+            s_brailleChain = new BrailleChain();
+        }
+        if (s_brailleChain->score == score && s_brailleChain->place == before && s_brailleChain->after == saved) {
+            reply += ", \"chained\": true";
+        }
+        s_brailleChain->score = score;
+        s_brailleChain->place = undoPlace();
+        s_brailleChain->after = leve::brailleSave(score);
     }
     return copyText(reply + "}");
 }
 
 //! Item L3f2: keys of the Braille panel that changed the score, done again in the score opened anew the same way (its
 //! changes before them done again): `saved` is what leve_braille_keys gave with them. Returns 1, 0 when it could not.
-int leve_braille_replay(const char* saved, const char* keys)
+//! Item L7i: `mode` 0 lays out each key, as each was pressed; 1 and 2 do a sequence of keys with one layout, at
+//! leve_braille_replay_end: 1 for its first key (or one that was not "chained"), 2 for a key leve_braille_keys said was
+//! "chained" to the one before it (leve::ReplayMode).
+int leve_braille_replay(const char* saved, const char* keys, int mode)
 {
     Score* score = drawnScore();
     if (!score || !saved || !keys) {
         return 0;
     }
-    //! (the panel shows what it showed: the elements of the score opened again are forgotten, BrailleChange::Other)
-    const leve::BrailleText shown = leve::brailleText();
-    //! (item L3f3: the keys are done again with the interval direction they were pressed with, then the preference's)
-    const int direction = leve::brailleIntervalDirection();
-    bool done = false;
-    if (leve::brailleRestore(score, saved)) {
-        leve::BrailleKeysOut out;
-        //! (item L3f4: the errors were shown when the keys were pressed)
-        leve::errorsBegin(std::string(), {});
-        leve::brailleKeys(score, keys, out);
-        leve::errorsTake();
-        done = true;
-    }
-    leve::brailleSetIntervalDirection(direction);
-    leve::brailleSetText(shown);
-    leve::brailleUpdate(score, leve::BrailleChange::Other);
-    return done ? 1 : 0;
+    const leve::ReplayMode modes[] = { leve::ReplayMode::Alone, leve::ReplayMode::Put, leve::ReplayMode::GoOn };
+    return leve::brailleReplay(score, saved, keys, modes[mode == 1 || mode == 2 ? mode : 0]) ? 1 : 0;
+}
+
+//! Item L7i: the end of keys done again with one layout (leve_braille_replay with mode 1 or 2): the layout done.
+//! Returns 1, or 0 when a key did not change the undo stack as when it was pressed: the page opens the score again and
+//! does them again with mode 0.
+int leve_braille_replay_end()
+{
+    return leve::brailleReplayEnd() ? 1 : 0;
 }
 
 //! Item L7g: what the panel and the note input of the notation shown keep (leve::brailleSave), while it is in note
@@ -2952,6 +2982,7 @@ int leve_score_park(int key)
     if (!s_score || s_kept.count(key)) {
         return 0;
     }
+    brailleChainForget();
     leve::selectionForget();
     KeptScore& kept = s_kept[key];
     kept.playback = leve::playbackKeep();
@@ -2986,6 +3017,7 @@ int leve_score_resume(int key)
     if (s_score || it == s_kept.end()) {
         return 0;
     }
+    brailleChainForget();
     KeptScore& kept = it->second;
     s_project = std::move(kept.project);
     s_score = kept.score;
@@ -3008,6 +3040,7 @@ int leve_score_drop(int key)
     if (it == s_kept.end()) {
         return 0;
     }
+    brailleChainForget();
     KeptScore& kept = it->second;
     for (Excerpt* excerpt : kept.potential) {
         if (!kept.score || !muse::contains(kept.score->excerpts(), excerpt)) {

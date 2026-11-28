@@ -1,0 +1,173 @@
+Light version (item L7i): the Braille panel's keys done again with one layout. While the engine does them again,
+one after another (leveLayoutDeferred, set by tools/leve/engine/levebraille.cpp), Score::update keeps the range it
+would lay out and the scores it would lay it out in, instead of laying them out; leveLayoutFlush() lays out what was
+kept, once, and updates the range selections as update() does after a layout. What the layout changes through the
+undo stack, in the command it lays out, is still done in each command: ModifyDom::cmdUpdateNotes (the accidentals,
+the notes' lines and their order in each chord) of the measures the command changed and the ones next to them, as
+the layout does it for each measure it lays out. A range that reaches a spanner (Score::doLayoutRange widens the
+range to it) is laid out as it comes, and the range kept never reaches one. Nothing changes while the flag is off.
+
+diff --git a/src/engraving/editing/cmd.cpp b/src/engraving/editing/cmd.cpp
+--- a/src/engraving/editing/cmd.cpp
++++ b/src/engraving/editing/cmd.cpp
+@@ -84,6 +84,9 @@
+ #include "../dom/tuplet.h"
+ #include "../dom/utils.h"
+ 
++#include "../rendering/score/layoutcontext.h"
++#include "../rendering/score/modifydom.h"
++
+ #include "editchord.h"
+ #include "editnote.h"
+ #include "editproperty.h"
+@@ -460,6 +463,131 @@ void CmdState::dump()
+ 
+ #endif
+ 
++//---------------------------------------------------------
++//   The light version (item L7i): while its engine does the Braille panel's keys again, one after another, update()
++//   keeps the range it would lay out and the scores it would lay it out in, instead of laying them out, and
++//   leveLayoutFlush() lays out what was kept, once (tools/leve/engine/levebraille.cpp says when). What the layout
++//   changes in the score through the undo stack, in the command it lays out, is done in each command still: the
++//   accidentals, the notes' lines and their order in each chord (ModifyDom::cmdUpdateNotes, which the layout does
++//   for each measure it lays out), of the measures the command changed and the ones next to them.
++//---------------------------------------------------------
++
++bool leveLayoutDeferred = false;
++
++namespace {
++struct LeveKeptLayout {
++    MasterScore* masterScore = nullptr;
++    Fraction startTick { -1, 1 };
++    Fraction endTick { -1, 1 };
++    std::set<Score*> scores;
++};
++LeveKeptLayout* s_leveKept = nullptr;
++}
++
++void leveLayoutFlush()
++{
++    if (!s_leveKept || !s_leveKept->masterScore) {
++        return;
++    }
++    const LeveKeptLayout kept = *s_leveKept;
++    *s_leveKept = LeveKeptLayout();
++    for (Score* s : kept.masterScore->scoreList()) {
++        if (kept.scores.count(s)) {
++            s->doLayoutRange(kept.startTick, kept.endTick);
++        }
++    }
++    for (Score* score : kept.masterScore->scoreList()) {
++        Selection& sel = score->selection();
++        if (sel.isRange() && !sel.isLocked()) {
++            sel.updateSelectedElements();
++        }
++    }
++}
++
++//! Whether the layout of [startTick, endTick] in the score reaches a spanner (Score::doLayoutRange widens its range to
++//! the last visible spanner it overlaps)
++static bool leveReachesSpanner(Score* s, const Fraction& startTick, const Fraction& endTick)
++{
++    for (auto interval : s->spannerMap().findOverlapping(startTick.ticks(), endTick.ticks())) {
++        if (interval.value->staff()->visible()) {
++            return true;
++        }
++    }
++    return false;
++}
++
++static bool leveLayoutKeep(Score* score, MasterScore* ms, const CmdState& cs, bool layoutAllParts)
++{
++    if (!leveLayoutDeferred || (cs.layoutFlags & LayoutFlag::REBUILD_MIDI_MAPPING)
++        || cs.startTick() < Fraction(0, 1) || cs.endTick() < Fraction(0, 1)) {
++        return false;
++    }
++    std::vector<Score*> scores;
++    for (Score* s : ms->scoreList()) {
++        if (s != score && !s->isOpen() && ms->scoreList().size() > 1 && !layoutAllParts) {
++            continue;
++        }
++        scores.push_back(s);
++    }
++    // A range the layout would widen to a spanner's is laid out as it comes (after the range kept); and the range kept
++    // is laid out before one that with it would reach a spanner: the range kept never reaches one, so the one layout
++    // lays out what the layouts of each change would, and no more
++    for (Score* s : scores) {
++        if (leveReachesSpanner(s, cs.startTick(), cs.endTick())) {
++            return false;
++        }
++    }
++    if (!s_leveKept) {
++        s_leveKept = new LeveKeptLayout();
++    }
++    if (s_leveKept->masterScore != ms) {
++        leveLayoutFlush();
++        s_leveKept->masterScore = ms;
++    }
++    if (s_leveKept->startTick >= Fraction(0, 1)) {
++        const Fraction startTick = std::min(s_leveKept->startTick, cs.startTick());
++        const Fraction endTick = std::max(s_leveKept->endTick, cs.endTick());
++        bool reaches = false;
++        for (Score* s : ms->scoreList()) {
++            if ((s_leveKept->scores.count(s) || muse::contains(scores, s)) && leveReachesSpanner(s, startTick, endTick)) {
++                reaches = true;
++            }
++        }
++        if (reaches) {
++            leveLayoutFlush();
++            s_leveKept->masterScore = ms;
++        }
++    }
++    LeveKeptLayout& kept = *s_leveKept;
++    if (kept.startTick < Fraction(0, 1) || cs.startTick() < kept.startTick) {
++        kept.startTick = cs.startTick();
++    }
++    if (kept.endTick < Fraction(0, 1) || cs.endTick() > kept.endTick) {
++        kept.endTick = cs.endTick();
++    }
++    for (Score* s : scores) {
++        kept.scores.insert(s);
++        Measure* first = s->tick2measure(cs.startTick());
++        Measure* last = s->tick2measure(cs.endTick());
++        if (!first || !last) {
++            continue;
++        }
++        first = first->prevMeasure() ? first->prevMeasure() : first;
++        last = last->nextMeasure() ? last->nextMeasure() : last;
++        // (as the layout does it: with what it changes kept out of the range to lay out)
++        rendering::score::LayoutContext ctx(s);
++        ms->cmdState().lock();
++        for (Measure* m = first; m; m = m->nextMeasure()) {
++            rendering::score::ModifyDom::cmdUpdateNotes(m, ctx.dom());
++            if (m == last) {
++                break;
++            }
++        }
++        ms->cmdState().unlock();
++    }
++    return true;
++}
++
+ //---------------------------------------------------------
+ //   update
+ //    layout & update
+@@ -480,11 +608,14 @@ void Score::update(bool resetCmdState, bool layoutAllParts)
+         ms->deletePostponed();
+ 
+         if (cs.layoutRange()) {
+-            for (Score* s : ms->scoreList()) {
+-                if (s != this && !s->isOpen() && ms->scoreList().size() > 1 && !layoutAllParts) {
+-                    continue;
++            if (!leveLayoutKeep(this, ms, cs, layoutAllParts)) {
++                leveLayoutFlush();
++                for (Score* s : ms->scoreList()) {
++                    if (s != this && !s->isOpen() && ms->scoreList().size() > 1 && !layoutAllParts) {
++                        continue;
++                    }
++                    s->doLayoutRange(cs.startTick(), cs.endTick());
+                 }
+-                s->doLayoutRange(cs.startTick(), cs.endTick());
+             }
+             updateAll = true;
+         }

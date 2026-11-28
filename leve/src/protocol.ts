@@ -103,7 +103,8 @@ export interface PartsState {
  *  "Replace instrument" (`instrumentReplace`: its index in the score and the template's id). And the Layout panel's
  *  "More options" > "Instrument ordering" (item L5l9: `scoreOrder`, the order's id, leve_score_order_set). And the
  *  Braille panel's keys that changed the score (item L3f2: `braille`, what the panel and the note input kept before
- *  them, and the keys, leve_braille_replay). */
+ *  them, and the keys, leve_braille_replay; item L7i: and 1 when what they kept is what the keys right before them in
+ *  the list left, which are then done again with them with one layout). */
 export type PartOp =
   | ['scoreOrder', string]
   | ['undo']
@@ -136,7 +137,7 @@ export type PartOp =
   | ['remove', number]
   | ['order', number[]]
   | ['names', [number, string][]]
-  | ['braille', string, string];
+  | ['braille', string, string, 1?];
 
 /** Item L7e: the scores the engine holds, by the page's keys: the one open (0 for none, or one opened without a key)
  *  and the ones it keeps besides; and what the engine has allocated now, in MB (leve_heap_used_kb). */
