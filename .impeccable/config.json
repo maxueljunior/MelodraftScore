@@ -52,6 +52,16 @@
         "value": "segoe ui symbol",
         "createdAt": "2026-11-26T06:41:30.516Z",
         "reason": "agent L3f: Unicode braille cells (U+2800-28FF) need a system font that has them; Archivo has none"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "dist-leve/assets/index-*.css",
+          "leve/src/style.css"
+        ],
+        "createdAt": "2026-11-28T14:28:18.781Z",
+        "reason": "Agent (side-tab review, 2026-11-28): the only hit is .input-cursor, the note input cursor of item L3f2 (docs/LEVE-REGISTRO.md), drawn as MuseScore's NoteInputCursor::paint: the voice color at alpha 50 over the cursor rectangle plus a full-color left line 0.14 sp wide (levenoteinput.cpp; scoreView.ts sets the width, the 3px is a default). It is MuseScore's cursor on the score, not a card"
       }
     ]
   }

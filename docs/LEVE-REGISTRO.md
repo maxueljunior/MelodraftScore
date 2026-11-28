@@ -2292,3 +2292,7 @@ De onde vinham os ~40 MB (com o Playwright, depois da coleta):
 - Sem lugar nenhum, não passa `startIn: 'documents'` (o desktop iria à pasta Partituras): Salvar como (L6k) também não passa, e o `id` já lembra a última pasta.
 - O teste de Preferências > Braille (L3f3) falhou 4 vezes em 7 rodadas com este item (passou 3 de 3 sem ele; este item não mexe no Braille): lia o texto do painel antes de o compasso ser convertido, ainda com as boas-vindas, e passava ou não pelo tempo. Agora espera o texto mudar: 4 de 4.
 - Testes: `npm test` 936 (1 pulado), `build:leve` sem erros, `test:leve` 96 de 96.
+
+## Revisão do aviso side-tab (2026-11-28)
+
+O aviso `side-tab` do detector da impeccable no CSS gerado vinha de uma regra só: `.input-cursor` (`leve/src/style.css`, `border-left: 3px solid #0065bf`), o cursor da entrada de notas do L3f2, que aparece na partitura com N no painel Braille. Não é um cartão: é o `NoteInputCursor::paint` do MuseScore, a cor da voz a 50 de 255 sobre o retângulo e uma linha cheia à esquerda de 0,14 sp (`levenoteinput.cpp`; o `scoreView.ts` põe a largura, os 3px são só o padrão). Por isso ficou como está, e o aviso foi calado só para essa regra em `leve/src/style.css` e em `dist-leve/assets/index-*.css` (`impeccable hooks ignore-value side-tab "*" --file`, com o motivo). Capturas em 1600×1000, 820×1180 e 390×844 em `.cache/leve/sidetab/` (fora do Git). Testes: `npm test` 936 (1 pulado), `build:leve` sem o aviso, `test:leve` 96 de 96.
