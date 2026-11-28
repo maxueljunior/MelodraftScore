@@ -5679,6 +5679,85 @@ test.describe('light version', () => {
     await dialog.getByRole('button', { name: 'Cancelar' }).click();
   });
 
+  // Item L3f4: without a selection, N starts the note input at the first note of the view (resolveNoteInputStartPosition:
+  // page 2 of triumph at the view's top left, its measure 38), not at the score's; and what an edit could not do is shown
+  // (checkAndShowError): Delete on the first key signature gives MuseScore's dialog, with "Don't show this message again",
+  // kept, and forgotten by "Reset preferences".
+  test('the Braille panel: the note input starts in the view, and an edit\'s error is shown', async ({ page }) => {
+    await withFileInput(page);
+    await start(page);
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expectTriumph(page);
+    const status = page.locator('#status');
+    await page.locator('#rail [data-panel="braille"]').click();
+    const area = page.locator('.br-text');
+    await expect(area).toHaveValue(/^[⠀-⣿ ]+$/, { timeout: 30_000 });
+    await page.locator('#score').evaluate((desk) => {
+      const second = document.querySelector<HTMLCanvasElement>('canvas.page[data-index="1"]')!;
+      desk.scrollLeft = second.offsetLeft;
+      desk.scrollTop = second.offsetTop;
+    });
+    await area.focus();
+    await page.keyboard.press('n');
+    await expect(page.locator('.br-mode')).toHaveText('Modo de entrada de seis teclas');
+    await expect(status).toContainText('Compasso: 38; Batida: 1; Pauta 1');
+    await page.keyboard.press('n');
+    await expect(page.locator('.br-mode')).toHaveText('Modo de navegação');
+
+    // The first key signature, reached in the panel, cannot be deleted: the dialog, with OK focused
+    const toKeySig = async () => {
+      await page.keyboard.press('Control+Home');
+      await expect(status).toHaveText('Quadro vertical');
+      // (the title frame and its texts, the first clef, then the key signature: one element at a time, each one shown
+      // before the next)
+      for (let i = 0; i < 10 && !/Armadura/.test((await status.textContent()) ?? ''); i += 1) {
+        const before = await status.textContent();
+        await page.keyboard.press('Alt+ArrowRight');
+        await expect(status).not.toHaveText(before!);
+      }
+      await expect(status).toContainText('Armadura');
+    };
+    await toKeySig();
+    await page.keyboard.press('Delete');
+    const dialog = page.getByRole('alertdialog', { name: 'Esta armadura de clave não pode ser excluída' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Por favor, substitua-o por um sinal de armadura de clave das paletas.');
+    const again = dialog.getByRole('checkbox', { name: 'Não mostre esta mensagem novamente' });
+    await expect(again).not.toBeChecked();
+    await expect(dialog.getByRole('button', { name: 'OK' })).toBeFocused();
+    // Nothing deleted (the tab not marked), and the selection on the note there, as Score::cmdDeleteSelection leaves it
+    await expect(page.getByRole('tab', { name: /triumph/ })).not.toContainText('*');
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect(area).toBeFocused();
+    await expect(status).toContainText('Nota');
+
+    // Again, with "Don't show this message again": kept, and the next time no dialog
+    await toKeySig();
+    await page.keyboard.press('Delete');
+    await expect(dialog).toBeVisible();
+    await again.check();
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    // (kept by the dialog's close event, which comes after it is hidden)
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('leve.prefs.mscoreErrors'))).toBe('["CANNOT_REMOVE_KEY_SIG"]');
+    await area.focus();
+    await toKeySig();
+    await page.keyboard.press('Delete');
+    await expect(status).toContainText('Nota');
+    // (a dialog would come with the reply that moved the selection)
+    await page.waitForTimeout(500);
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+
+    // "Reset preferences" forgets it
+    await page.getByRole('menuitem', { name: 'Editar' }).click();
+    await page.getByRole('menuitem', { name: 'Preferências…' }).click();
+    const prefs = page.getByRole('dialog', { name: 'Preferências' });
+    await prefs.getByRole('button', { name: 'Redefinir preferências' }).click();
+    await page.getByRole('dialog', { name: 'Tem certeza que deseja redefinir as preferências?' }).getByRole('button', { name: 'Redefinir' }).click();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('leve.prefs.mscoreErrors'))).toBeNull();
+  });
+
   test('the metronome and the count-in sound over rests, with nothing more downloaded', async ({ page }) => {
     test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);

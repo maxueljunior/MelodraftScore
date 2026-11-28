@@ -1199,6 +1199,7 @@ body.mnemonics .menubar u {
   background: rgb(13 17 32 / 42%);
 }
 #ask-dlg,
+#error-dlg,
 #progress-dlg {
   width: min(460px, calc(100vw - 32px));
 }
@@ -1405,9 +1406,14 @@ body.mnemonics .menubar u {
   line-height: 1.45;
   color: var(--ink-soft);
 }
-#ask-dlg .dlg-text {
+#ask-dlg .dlg-text,
+#error-dlg .dlg-text {
   margin: 0;
   color: var(--ink);
+}
+/* Item L3f4: an edit's error, its message over "Don't show this message again" */
+#error-dlg .dlg-text + .dlg-check {
+  margin-top: 12px;
 }
 /* File > Parts (item L7): the parts in a list of checkboxes under the Name header, with Create new part beside it */
 #parts-dlg {
@@ -1764,6 +1770,7 @@ body.mnemonics .menubar u {
 @media (max-width: 600px) {
   .dlg,
   #ask-dlg,
+  #error-dlg,
   #progress-dlg,
   #parts-dlg {
     width: 100vw;
@@ -1775,6 +1782,7 @@ body.mnemonics .menubar u {
   /* A short question or a progress: a sheet at the bottom, as tall as it needs (a modal dialog is fixed with
      inset 0, where "auto" would stretch it to the whole screen) */
   #ask-dlg,
+  #error-dlg,
   #progress-dlg {
     height: fit-content;
     margin: auto 0 0;

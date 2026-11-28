@@ -619,8 +619,10 @@ export type EngineRequest =
   | { id: number; type: 'braillePreferences'; prefs: BraillePrefs }
   /** Item L3f: the cursor moved to `pos` in the panel's text (leve_braille_cursor). */
   | { id: number; type: 'brailleCursor'; pos: number }
-  /** Item L3f: keys pressed together in the panel, joined as it joins them ("Ctrl+Left", leve_braille_keys). */
-  | { id: number; type: 'brailleKeys'; keys: string }
+  /** Item L3f: keys pressed together in the panel, joined as it joins them ("Ctrl+Left", leve_braille_keys). Item
+   *  L3f4: `view`, where the note input starts without a selection (ScoreView.noteInputView), and `errors`, what the
+   *  page shows of the edits' errors (editErrors.ts, errorsState). */
+  | { id: number; type: 'brailleKeys'; keys: string; view: string; errors: string }
   /** The mixer panel's channels (leve_mixer). Needs no audio. */
   | { id: number; type: 'mixer' }
   /** A change made in the mixer panel (leve_mixer_set): the channel's id, the field and its value. */
@@ -698,6 +700,8 @@ export type EngineResult = {
     selection: { selection: SelectionState; play: PlayState | null };
     announce: string;
     edit: { op: PartOp; shown: ShownNotation } | null;
+    /** Item L3f4: the errors to show, by MScore::errorToString's names (editErrors.ts) */
+    errors: string[];
   } | null;
   mixer: MixerState;
   mixerSet: { mixer: MixerState; play: PlayState };

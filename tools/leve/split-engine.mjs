@@ -198,7 +198,7 @@ const PART_WORK = {
     const shown = JSON.parse(text(leve.call('leve_braille', 'number', ['number'], [0])));
     const braille = /[⠀-⣿]/;
     // The six-key input (item L3f2): N, then the octave mark (dot 5) and a quarter C (dots 1, 4, 5 and 6) enter a note
-    const keys = (seq) => JSON.parse(text(leve.call('leve_braille_keys', 'number', ['string'], [seq])) || 'null');
+    const keys = (seq) => JSON.parse(text(leve.call('leve_braille_keys', 'number', ['string', 'string', 'string'], [seq, '', '-'])) || 'null');
     const input = keys('N');
     keys('K');
     const note = keys('F+J+K+L');

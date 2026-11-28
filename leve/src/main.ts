@@ -2109,6 +2109,7 @@ function showBraille(): void {
         if (current) notationEdited(current, edit.op, edit.shown);
       },
       prefs: braillePrefs,
+      view: () => view.noteInputView(),
       tell,
     });
     panelBody.append(braille.el);

@@ -69,7 +69,8 @@ const STORE = 'leve.prefs.app';
 /** Everything the app keeps in the browser as the desktop keeps its settings, which "Reset preferences" removes
  *  (Settings::reset): Preferences > Import (importPrefs.ts), this file's settings, the audio output (audioOutputs.ts),
  *  the playback settings (main.ts),
- *  the Export dialog's choices (saving.ts), what the Mixer shows and its sound flags warning (mixer.ts). Not the
+ *  the Export dialog's choices (saving.ts), what the Mixer shows and its sound flags warning (mixer.ts), the edits'
+ *  errors not to show again (editErrors.ts, ERRORS_STORE). Not the
  *  recent scores nor the sound fonts, which the desktop keeps elsewhere. */
 export const SETTINGS_STORES = [
   'leve.prefs.import',
@@ -79,6 +80,7 @@ export const SETTINGS_STORES = [
   'leve.export',
   'notavia-mixer',
   'notavia-sound-flags-warning',
+  'leve.prefs.mscoreErrors',
 ];
 
 /** The settings as kept, or the defaults (also when the browser keeps nothing for this site). */

@@ -12,6 +12,7 @@
 #include "engraving/dom/input.h"
 #include "engraving/dom/masterscore.h"
 #include "engraving/dom/measure.h"
+#include "engraving/dom/mscore.h"
 #include "engraving/dom/note.h"
 #include "engraving/dom/page.h"
 #include "engraving/dom/part.h"
@@ -37,11 +38,103 @@ void updateInputState(Score* score)
     score->inputState().update(score->selection());
 }
 
-//! NotationNoteInput::resolveNoteInputStartPosition. Without a selection the desktop starts at the first note or rest
-//! of the page in its view (m_getViewRectFunc); the engine has no view, so it goes on as the desktop does without one.
+//! The view (noteInputSetView), as m_getViewRectFunc gives it
+leve::NoteInputView& view()
+{
+    static leve::NoteInputView s_view;
+    return s_view;
+}
+
+//! NotationNoteInput::resolveNoteInputStartPosition. Item L3f4: without a selection, the first note or rest of voice 1
+//! of the page in the view (the page finds the page and the part of the view on it, noteInputSetView).
 EngravingItem* resolveNoteInputStartPosition(Score* score)
 {
-    EngravingItem* el = score->selection().element();
+    ChordRest* topLeftChordRest = nullptr;
+
+    const leve::NoteInputView& viewOnPage = view();
+    if (score->selection().isNone() && viewOnPage.page) {
+        // no selection
+        // choose page in current view (favor top left quadrant if possible)
+        // select first (top/left) chordrest of that page in current view
+        // or, CR at last selected position if that is in view
+        Page* page = viewOnPage.page;
+
+        if (page) {
+            double tlY = 0.0;
+            Fraction tlTick = Fraction(0, 1);
+            //! (the page gives `intersect` already in the page's units)
+            const RectF intersect = viewOnPage.rect;
+            std::vector<EngravingItem*> el = page->items(intersect);
+
+            const ChordRest* lastSelected = score->selection().currentCR();
+
+            if (lastSelected && lastSelected->voice()) {
+                // if last selected CR was not in voice 1,
+                // find CR in voice 1 instead
+                track_idx_t track = trackZeroVoice(lastSelected->track());
+                const Segment* s = lastSelected->segment();
+                if (s) {
+                    lastSelected = s->nextChordRest(track, true);
+                }
+            }
+
+            for (EngravingItem* e : el) {
+                // loop through visible elements
+                // looking for the CR in voice 1 with earliest tick and highest staff position
+                // but stop if we find the last selected CR
+                ElementType et = e->type();
+                if (et == ElementType::NOTE || et == ElementType::REST) {
+                    if (e->voice()) {
+                        continue;
+                    }
+                    ChordRest* cr;
+                    if (et == ElementType::NOTE) {
+                        cr = toChordRest(e->parent());
+                        if (!cr) {
+                            continue;
+                        }
+                    } else {
+                        cr = toChordRest(e);
+                    }
+                    if (cr == lastSelected) {
+                        topLeftChordRest = cr;
+                        break;
+                    }
+                    // compare ticks rather than x position
+                    // to make sure we favor earlier rather than later systems
+                    // even though later system might have note farther to left
+                    Fraction crTick = Fraction(0, 1);
+                    if (cr->segment()) {
+                        crTick = cr->segment()->tick();
+                    } else {
+                        continue;
+                    }
+                    // compare staff Y position rather than note Y position
+                    // to be sure we do not reject earliest note
+                    // just because it is lower in pitch than subsequent notes
+                    double crY = 0.0;
+                    if (cr->measure() && cr->measure()->system()) {
+                        crY = cr->measure()->system()->staffYpage(cr->staffIdx());
+                    } else {
+                        continue;
+                    }
+                    if (topLeftChordRest) {
+                        if (crTick <= tlTick && crY <= tlY) {
+                            topLeftChordRest = cr;
+                            tlTick = crTick;
+                            tlY = crY;
+                        }
+                    } else {
+                        topLeftChordRest = cr;
+                        tlTick = crTick;
+                        tlY = crY;
+                    }
+                }
+            }
+        }
+    }
+
+    EngravingItem* el = topLeftChordRest ? topLeftChordRest : score->selection().element();
     if (!el) {
         el = score->selection().firstChordRest();
     }
@@ -81,6 +174,20 @@ EngravingItem* resolveNoteInputStartPosition(Score* score)
     return el;
 }
 
+//! MScoreErrorsController's state as the engine keeps it (item L3f4): the error of the dialog open
+//! (m_currentDialogError, by its name), the errors whose "Don't show this message again" was checked
+//! (NotationConfiguration::needToShowMScoreError false), and the errors to show, in order
+struct Errors {
+    std::string dialogOpen;
+    std::set<std::string> hidden;
+    std::vector<std::string> toShow;
+};
+Errors& errors()
+{
+    static Errors s_errors;
+    return s_errors;
+}
+
 //! NotationNoteInput::startEdit and apply (NotationUndoStack::prepareChanges and commitChanges)
 void startEdit(Score* score, const TranslatableString& actionName)
 {
@@ -91,6 +198,47 @@ void apply(Score* score)
 {
     score->endCmd();
 }
+}
+
+void leve::noteInputSetView(const NoteInputView& v)
+{
+    view() = v;
+}
+
+void leve::checkAndShowError()
+{
+    //! MScoreErrorsController::checkAndShowMScoreError
+    MsError err = MScore::_error;
+    Errors& state = errors();
+    if (err == MsError::MS_NO_ERROR || MScore::errorToString(err) == state.dialogOpen) {
+        return;
+    }
+
+    MScore::setError(MsError::MS_NO_ERROR); // reset
+
+    const std::string name = MScore::errorToString(err);
+    if (state.hidden.count(name)) {
+        return;
+    }
+
+    //! (the title and the message are the page's: the dialog is)
+    state.dialogOpen = name;
+    state.toShow.push_back(name);
+}
+
+void leve::errorsBegin(const std::string& dialogOpen, const std::set<std::string>& hidden)
+{
+    Errors& state = errors();
+    state.dialogOpen = dialogOpen;
+    state.hidden = hidden;
+    state.toShow.clear();
+}
+
+std::vector<std::string> leve::errorsTake()
+{
+    std::vector<std::string> shown;
+    shown.swap(errors().toShow);
+    return shown;
 }
 
 bool leve::noteInputMode(const Score* score)
@@ -167,11 +315,15 @@ void leve::noteInputAddNote(Score* score, const NoteInputParams& params, bool cu
               : TranslatableString("undoableAction", "Enter note"));
     score->cmdAddPitch(params, currentChord, false);
     apply(score);
+
+    checkAndShowError();
 }
 
 void leve::noteInputSetAccidental(Score* score, AccidentalType type)
 {
     score->toggleAccidental(type);
+
+    checkAndShowError();
 }
 
 void leve::noteInputSetVoice(Score* score, voice_idx_t voice)
@@ -209,6 +361,8 @@ void leve::noteInputDoubleDuration(Score* score, bool halve)
         score->cmdPadNoteIncreaseTAB();
     }
     apply(score);
+
+    checkAndShowError();
 }
 
 void leve::noteInputPutRest(Score* score, const TDuration& duration)
@@ -251,6 +405,8 @@ void leve::noteInputDeleteSelection(Score* score)
     }
     startEdit(score, TranslatableString("undoableAction", "Delete"));
     score->cmdDeleteSelection();
+
+    checkAndShowError();
     apply(score);
 }
 

@@ -2773,11 +2773,39 @@ static std::pair<size_t, const void*> undoPlace()
 //! reader is told: "input", "navigation", "tuplet <n>" or ""), and "edited" when the keys changed the score; then
 //! "saved" is what the panel and the note input kept before them (leve::brailleSave), for the page to do them again
 //! when the engine opens the score again (leve_braille_replay).
-char* leve_braille_keys(const char* keys)
+//! Item L3f4: `view` is the view where the note input starts without a selection ("<page> <x> <y> <w> <h>", the part
+//! of the view on the page the desktop would choose, in that page's units, as leve_select_lasso takes them; "" for
+//! none, leve::NoteInputView), and `errors` what the page shows of the edits' errors ("<the dialog open, or ->
+//! <the errors not to show again>…", MScore::errorToString's names). The reply has "errors": the ones to show now.
+char* leve_braille_keys(const char* keys, const char* view, const char* errors)
 {
     Score* score = drawnScore();
     if (!score || !keys) {
         return nullptr;
+    }
+    leve::NoteInputView onPage;
+    {
+        std::istringstream in(view ? view : "");
+        int page = -1;
+        double x = 0;
+        double y = 0;
+        double w = 0;
+        double h = 0;
+        if (in >> page >> x >> y >> w >> h && page >= 0 && page < static_cast<int>(score->npages())) {
+            const double scale = mu::engraving::DPI / DrawData::CANVAS_DPI;
+            onPage.page = score->pages().at(page);
+            onPage.rect = RectF(x * scale, y * scale, w * scale, h * scale);
+        }
+    }
+    {
+        std::istringstream in(errors ? errors : "");
+        std::string open;
+        in >> open;
+        std::set<std::string> hidden;
+        for (std::string name; in >> name;) {
+            hidden.insert(name);
+        }
+        leve::errorsBegin(open == "-" ? std::string() : open, hidden);
     }
     leve::BrailleKeysOut out;
     //! (only Delete and the six-key input mode change the score)
@@ -2786,15 +2814,22 @@ char* leve_braille_keys(const char* keys)
     const std::string saved = mayEdit ? leve::brailleSave(score) : std::string();
     const auto before = undoPlace();
     s_statusScope = true;
+    leve::noteInputSetView(onPage);
     const bool done = leve::brailleKeys(score, seq, out);
+    leve::noteInputSetView({});
     s_statusScope = false;
+    std::string shown;
+    for (const std::string& name : leve::errorsTake()) {
+        shown += (shown.empty() ? "" : ", ") + jsonText(String::fromStdString(name));
+    }
     if (!done) {
         return nullptr;
     }
     const bool edited = mayEdit && undoPlace() != before;
     std::string reply = brailleReply(out.selected, out.click);
     reply.pop_back();
-    reply += ", \"announce\": " + jsonText(String::fromStdString(out.announce)) + ", \"edited\": " + (edited ? "true" : "false");
+    reply += ", \"announce\": " + jsonText(String::fromStdString(out.announce)) + ", \"edited\": " + (edited ? "true" : "false")
+             + ", \"errors\": [" + shown + "]";
     if (edited) {
         reply += ", \"saved\": " + jsonText(String::fromStdString(saved));
     }
@@ -2816,7 +2851,10 @@ int leve_braille_replay(const char* saved, const char* keys)
     bool done = false;
     if (leve::brailleRestore(score, saved)) {
         leve::BrailleKeysOut out;
+        //! (item L3f4: the errors were shown when the keys were pressed)
+        leve::errorsBegin(std::string(), {});
         leve::brailleKeys(score, keys, out);
+        leve::errorsTake();
         done = true;
     }
     leve::brailleSetIntervalDirection(direction);

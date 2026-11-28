@@ -1023,7 +1023,59 @@ export default ${JSON.stringify([...translationLines(`musescore_${code}.ts`, sta
   ]),
 );
 
-const outputs = { [out]: text, [outActions]: actionsText, [outPrefs]: prefsText, [outLayout]: layoutDataText, ...localeTexts, ...instrumentTexts, ...statusTexts };
+// The edits' errors (item L3f4): the title and message of each MsError as MScoreErrorsController::checkAndShowMScoreError
+// shows them (by MScore::errorToString's name), with the dialog's "Don't show this message again" and OK
+// (StandardDialogPanel.qml, Interactive), in every language, downloaded with the first error shown (leve/src/errorData.ts).
+const outErrors = 'leve/src/errorData.ts';
+const errorsSource = readFileSync(join(ms, 'src/notation/internal/mscoreerrorscontroller.cpp'), 'utf8').replace(/"\s*\n\s*"/g, '');
+const errorNames = new Set([...readFileSync(join(ms, 'src/engraving/dom/mscore.cpp'), 'utf8').matchAll(/case MsError::(\w+): return "(\w+)";/g)].map((m) => {
+  if (m[1] !== m[2]) throw new Error(`MScore::errorToString gives ${m[2]} for ${m[1]}`);
+  return m[1];
+}));
+const inLanguages = (ctx, en) => {
+  const { pt: inPt, x } = words(ctx, en);
+  return { en, pt: inPt, ...x };
+};
+const errorTexts = {};
+for (const m of errorsSource.matchAll(/case MsError::(\w+):((?:(?!case MsError::)[\s\S])*?)break;/g)) {
+  if (!errorNames.has(m[1])) throw new Error(`no ${m[1]} in MScore::errorToString`);
+  const text = (field) => {
+    const found = m[2].match(new RegExp(String.raw`${field} = muse::trc\("notation", ${cString}\);`));
+    return found ? inLanguages('notation', unescape(found[1])) : null;
+  };
+  const title = text('title');
+  if (!title) throw new Error(`no title for ${m[1]} in mscoreerrorscontroller.cpp`);
+  const message = text('message');
+  errorTexts[m[1]] = message ? { title, message } : { title };
+}
+if (Object.keys(errorTexts).length !== errorNames.size - 1) throw new Error('mscoreerrorscontroller.cpp has not got a text for every MsError');
+const standardDialog = readFileSync(join(ms, 'src/framework/ui/qml/Muse/Ui/Dialogs/StandardDialogPanel.qml'), 'utf8');
+if (!standardDialog.includes('qsTrc("global", "Don’t show this message again")')) throw new Error('no "Don’t show this message again" in StandardDialogPanel.qml');
+const errorsText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
+// The edits' errors (item L3f4): each MsError's title and message as MScoreErrorsController::checkAndShowMScoreError
+// shows them (src/notation/internal/mscoreerrorscontroller.cpp), by MScore::errorToString's name, and the info dialog's
+// "Don't show this message again" and OK, in every language of the app (MuseScore's own translation; a text it has not
+// translated is in English, as in the app).
+type InLanguages = { en: string; pt: string; es: string; fr: string; de: string; ja: string; zh: string };
+
+export const ERROR_TEXTS: Record<string, { title: InLanguages; message?: InLanguages }> = ${JSON.stringify(errorTexts)};
+
+export const DIALOG_TEXTS: { dontShowAgain: InLanguages; ok: InLanguages } = ${JSON.stringify({
+  dontShowAgain: inLanguages('global', 'Don’t show this message again'),
+  ok: inLanguages('global', 'OK'),
+})};
+`;
+
+const outputs = {
+  [out]: text,
+  [outActions]: actionsText,
+  [outPrefs]: prefsText,
+  [outLayout]: layoutDataText,
+  [outErrors]: errorsText,
+  ...localeTexts,
+  ...instrumentTexts,
+  ...statusTexts,
+};
 // The files in Git may have Windows line ends.
 const same = (file, content) => existsSync(file) && readFileSync(file, 'utf8').replace(/\r\n/g, '\n') === content;
 if (process.argv.includes('--check')) {

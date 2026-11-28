@@ -6,8 +6,10 @@
 // screen reader reads it and its cursor as there; the current item is also marked behind it, for who sees the panel.
 // Item L3f2: N turns the six-key input mode on and off, with the note input (the cursor goes green, as the desktop's):
 // F, D, S and J, K, L are the dots 1, 2, 3 and 4, 5, 6 of a braille cell, pressed together, and what they write is
-// entered in the score; Delete deletes the selection.
+// entered in the score; Delete deletes the selection. Item L3f4: without a selection, the note input starts at the
+// first note or rest of the view, and what an edit could not do is shown (editErrors.ts).
 import './braille.css';
+import { errorsState, showErrors } from './editErrors';
 import type { EngineClient } from './engineClient';
 import { t } from './i18n';
 import type { BrailleChange, BraillePrefs, BrailleText, PartOp, PlayState, SelectionState, ShownNotation } from './protocol';
@@ -25,6 +27,8 @@ export interface BrailleHost {
   edited(edit: { op: PartOp; shown: ShownNotation }): void;
   /** Preferences > Braille (item L3f3): "Braille table for lyrics", as the desktop keeps it, and "Interval direction". */
   prefs(): BraillePrefs;
+  /** Item L3f4: where the note input starts without a selection (ScoreView.noteInputView). */
+  view(): string;
   tell(text: string): void;
 }
 
@@ -292,7 +296,7 @@ export class Braille {
   private sendKeys(keys: string): void {
     void this.run(async () => {
       if (!(await this.host.ready())) return;
-      const result = await this.host.engine.request('brailleKeys', { keys });
+      const result = await this.host.engine.request('brailleKeys', { keys, view: this.host.view(), errors: errorsState() });
       if (!result) return;
       // The score drawn again first, then its selection over it
       if (result.edit) this.host.edited(result.edit);
@@ -302,6 +306,8 @@ export class Braille {
       const announce = result.announce;
       if (announce === 'input' || announce === 'navigation') this.host.tell(t(announce === 'input' ? 'brInput' : 'brNavigation'));
       else if (announce.startsWith('tuplet ')) this.host.tell(t('brTuplet', announce.slice(7)));
+      // Item L3f4: what the edits could not do (NotationInteraction::checkAndShowError)
+      showErrors(result.errors);
     }).catch(() => {});
   }
 }

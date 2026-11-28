@@ -261,6 +261,42 @@ export class ScoreView {
     return rects;
   }
 
+  /** Where the note input starts without a selection (item L3f4), as NotationNoteInput::resolveNoteInputStartPosition
+   *  takes the view (m_getViewRectFunc): the page at the first of its five points of the view that is on one (the
+   *  middle of the view's top left quarter, the top left, bottom left, top right and bottom right corners; Score::
+   *  searchPage), and the part of the view on that page, in the page's units: "<page> <x> <y> <w> <h>", or "" when no
+   *  point is on a page. The view is the scroller's area without its scroll bars; the pages are laid out here, so this
+   *  view is the desktop's canvas. */
+  noteInputView(): string {
+    const s = this.scroller;
+    const box = s.getBoundingClientRect();
+    const left = box.left + s.clientLeft;
+    const top = box.top + s.clientTop;
+    const right = left + s.clientWidth;
+    const bottom = top + s.clientHeight;
+    if (right <= left || bottom <= top) return '';
+    const points: [number, number][] = [
+      [left + (right - left) * 0.25, top + (bottom - top) * 0.25],
+      [left, top],
+      [left, bottom],
+      [right, top],
+      [right, bottom],
+    ];
+    for (const [x, y] of points) {
+      for (const slot of this.slots) {
+        const r = slot.canvas.getBoundingClientRect();
+        if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+        const scale = CSS_PX_PER_UNIT * this.zoomValue;
+        const x1 = Math.max(left, r.left);
+        const y1 = Math.max(top, r.top);
+        const x2 = Math.min(right, r.right);
+        const y2 = Math.min(bottom, r.bottom);
+        return [slot.index, (x1 - r.left) / scale, (y1 - r.top) / scale, (x2 - x1) / scale, (y2 - y1) / scale].join(' ');
+      }
+    }
+    return '';
+  }
+
   /** The lasso of Shift and a drag (item L5j2, TDraw::draw(Lasso)): a rectangle 2 screen pixels wide in the
    *  selection color, with the lasso color's fill (transparent); null hides it. In the units of page `lasso.page`,
    *  where it started; it reaches over the other pages (item L5j3). */

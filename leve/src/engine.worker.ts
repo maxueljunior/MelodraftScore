@@ -1827,18 +1827,31 @@ async function handle(data: EngineRequest): Promise<void> {
       }
       case 'brailleKeys': {
         if (!engine || !brailleStarted) throw new Error('the Braille panel has not started');
-        const json = text(engine.ccall('leve_braille_keys', 'number', ['string'], [data.keys]));
+        const json = text(engine.ccall('leve_braille_keys', 'number', ['string', 'string', 'string'], [data.keys, data.view, data.errors]));
         const parsed =
           json === null
             ? null
-            : (JSON.parse(json) as { braille: BrailleText; selection: SelectionState; announce: string; edited: boolean; saved?: string });
+            : (JSON.parse(json) as {
+                braille: BrailleText;
+                selection: SelectionState;
+                announce: string;
+                edited: boolean;
+                saved?: string;
+                errors: string[];
+              });
         // Item L3f2: keys that changed the score are kept to be done again (with what the panel kept before them), and
         // the notation is drawn again
         const edit = parsed?.edited && parsed.saved !== undefined ? { op: ['braille', parsed.saved, data.keys] as PartOp, shown: shown() } : null;
         reply({
           id: data.id,
           ok: true,
-          result: parsed && { braille: parsed.braille, selection: brailleSelection(parsed.selection), announce: parsed.announce, edit },
+          result: parsed && {
+            braille: parsed.braille,
+            selection: brailleSelection(parsed.selection),
+            announce: parsed.announce,
+            edit,
+            errors: parsed.errors,
+          },
         });
         break;
       }

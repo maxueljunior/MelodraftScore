@@ -9,6 +9,10 @@
  */
 #pragma once
 
+#include <set>
+#include <string>
+#include <vector>
+
 #include "engraving/dom/durationtype.h"
 #include "engraving/types/fraction.h"
 #include "engraving/types/types.h"
@@ -28,10 +32,32 @@ namespace leve {
 //! NotationNoteInput::isNoteInputMode
 bool noteInputMode(const mu::engraving::Score* score);
 
+//! Item L3f4: the view, as NotationNoteInput's m_getViewRectFunc gives it to resolveNoteInputStartPosition: the page
+//! the desktop's searchPage finds at the first of its five points of the view (the middle of the view's top left
+//! quarter, then its corners) and the part of the view on that page, in the page's own units (`view & pageRect`,
+//! translated by the page's position). The page lays out the pages, so it finds them: no page when none of the points
+//! is on one. Set by the caller of the keys that may start the note input (leve_braille_keys), empty after.
+struct NoteInputView {
+    mu::engraving::Page* page = nullptr;
+    muse::RectF rect;
+};
+void noteInputSetView(const NoteInputView& view);
+
 //! NotationNoteInput::startNoteInput(BY_NOTE_NAME, false), the default method (NotationActionController::toggleNoteInput):
-//! where it starts selected, the input state from the selection (updateInputState), a quarter when it has no duration.
-//! False when there is nowhere to start.
+//! where it starts selected (item L3f4: without a selection, the first note or rest of voice 1 in the view, as
+//! resolveNoteInputStartPosition chooses it), the input state from the selection (updateInputState), a quarter when it
+//! has no duration. False when there is nowhere to start.
 bool noteInputStart(mu::engraving::Score* score);
+
+//! Item L3f4: NotationInteraction::checkAndShowError, where the note input and the deleting call it (addNote,
+//! setAccidental, double and halve the duration, deleteSelection): MScoreErrorsController::checkAndShowMScoreError's
+//! part that is the engine's. The error MScore::_error holds, unless none or the one of the dialog open, is reset and,
+//! unless "Don't show this message again" was checked for it, given to the page to show (MScore::errorToString's name),
+//! and is then the dialog open. The page says what it shows and hides (errorsBegin) before the keys, and takes the
+//! errors to show after them (errorsTake).
+void checkAndShowError();
+void errorsBegin(const std::string& dialogOpen, const std::set<std::string>& hidden);
+std::vector<std::string> errorsTake();
 
 //! NotationNoteInput::endNoteInput(false): the input state from the selection again (updateInputState)
 void noteInputEnd(mu::engraving::Score* score);
