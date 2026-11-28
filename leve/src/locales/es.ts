@@ -171,6 +171,8 @@ const locale: Locale = {
     prefsMidiNone: 'Este navegador no ofrece dispositivos MIDI a los sitios (Safari, también en el iPhone y el iPad). Funcionan en Chrome, Edge y Firefox.',
     prefsMidiError: 'El navegador no pudo abrir los dispositivos MIDI.',
     prefsMuteHidden: 'Actúa cuando oculta o muestra un instrumento en el panel Diseño; una partitura se abre con su mezclador tal como se guardó.',
+    prefsBrailleLead: 'La tabla traduce la letra y los textos que muestra el panel Braille, a partir del próximo compás que muestre. La dirección de los intervalos es cómo la entrada de seis teclas lee los intervalos de un acorde: «Automáticamente» sigue la clave (hacia abajo en las claves de sol y en las de do hasta la de contralto; hacia arriba en las demás, como las de fa y de tenor).',
+    prefsBrailleOff: 'Estas opciones son del panel Braille: muéstrelo para cambiarlas.',
   },
 };
 export default locale;

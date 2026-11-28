@@ -26,6 +26,15 @@ namespace leve {
 //! (e.g. "Unified English uncontracted braille [en-ueb-g1.ctb]", BrailleConfiguration).
 void brailleInit(const std::string& tablesDir, const std::string& table);
 
+//! Item L3f3: Preferences > Braille changed. "Braille table for lyrics" (as brailleInit takes it): the lyrics and texts
+//! the panel converts from now on are translated with it, when liblouis can read it (updateTableForLyricsFromPreferences;
+//! the text shown stays). "Interval direction": 0 Auto (by the clef), 1 Up, 2 Down (BrailleIntervalDirection), which
+//! the six-key input reads for the intervals it enters; brailleSave keeps it with the keys, and brailleRestore puts it
+//! back.
+void brailleSetTable(const std::string& table);
+int brailleIntervalDirection();
+void brailleSetIntervalDirection(int direction);
+
 //! What the panel shows (NotationBraille's brailleInfo, currentItemPositionStart and currentItemPositionEnd): the text,
 //! and where the current item is in it, in UTF-16 units as the desktop's text area counts (-1 before any). Item L3f2:
 //! and its mode (BrailleMode: 1 navigation, 2 the six-key input, with the green cursor: NotationBraille::setMode).

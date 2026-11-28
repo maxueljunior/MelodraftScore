@@ -5604,6 +5604,81 @@ test.describe('light version', () => {
     await expect(status).toContainText('Altura: C4');
   });
 
+  // Item L3f3: Preferences > Braille. "Show braille panel" is View > Braille's state, and the advanced options are off
+  // while it is off; the table for lyrics chosen is downloaded with what it includes (and no other), and the panel's
+  // text changes at the next measure it converts, as on the desktop; the choices are kept for the next visit.
+  test('Preferences > Braille: the table for lyrics, downloaded alone, and the interval direction, kept', async ({ page }) => {
+    await start(page);
+    const status = page.locator('#status');
+    await openShort(page, 'tests/fixtures/braille/lyrics-tables.mscz');
+    const downloaded = async (name: string) => (await engineStats(page)).resources.some((r) => r.name.includes(`/res/braille/${name}?`));
+    const openPrefs = async () => {
+      await page.getByRole('menuitem', { name: 'Editar' }).click();
+      await page.getByRole('menuitem', { name: 'Preferências…' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Preferências' });
+      await dialog.getByRole('tab', { name: 'Braille' }).click();
+      return dialog;
+    };
+    let dialog = await openPrefs();
+    const show = dialog.getByRole('checkbox', { name: 'Exibir painel braille' });
+    const table = dialog.getByRole('combobox', { name: 'Braille table for lyrics' });
+    const direction = dialog.getByRole('combobox', { name: 'Interval direction' });
+    await expect(show).not.toBeChecked();
+    await expect(table).toBeDisabled();
+    await expect(direction).toBeDisabled();
+    await expect(table).toHaveValue('Unified English uncontracted braille [en-ueb-g1.ctb]');
+    await expect(table.locator('option')).toHaveCount(201);
+    await expect(direction.locator('option')).toHaveText(['Automático', 'Acima', 'Embaixo']);
+    // Shown with OK: the Braille panel opens
+    await show.check();
+    await expect(table).toBeEnabled();
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    const area = page.locator('.br-text');
+    await expect(area).toHaveValue(/^[⠀-⣿ ]+$/, { timeout: 30_000 });
+    expect(await downloaded('en-ueb-g1.ctb')).toBe(true);
+    expect(await downloaded('de-g2.ctb')).toBe(false);
+
+    // The first measure with the default table
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await expect(status).toContainText('Compasso: 1');
+    await expect(area).toHaveValue(/[⠁-⣿]/);
+    const before = await area.inputValue();
+
+    // German contracted, Up: only de-g2.ctb and what it includes come; the text shown stays
+    dialog = await openPrefs();
+    await expect(show).toBeChecked();
+    await table.selectOption('German contracted braille [de-g2.ctb]');
+    await direction.selectOption('1');
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect.poll(() => downloaded('de-g2.ctb'), { timeout: 30_000 }).toBe(true);
+    expect(await downloaded('zh-tw.ctb')).toBe(false);
+    await expect(area).toHaveValue(before);
+    // The next measure, and back: the lyrics with the new table
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+ArrowRight');
+    await expect(status).toContainText('Compasso: 2');
+    await page.keyboard.press('Control+ArrowLeft');
+    await expect(status).toContainText('Compasso: 1');
+    await expect(area).not.toHaveValue(before);
+    const kept = JSON.parse((await page.evaluate(() => localStorage.getItem('leve.prefs.app'))) ?? '{}');
+    expect([kept.brailleTable, kept.brailleIntervalDirection]).toEqual(['German contracted braille [de-g2.ctb]', 1]);
+
+    // Hidden from the page: the panel closes; loaded again, the choices are there
+    dialog = await openPrefs();
+    await show.uncheck();
+    await expect(direction).toBeDisabled();
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(area).toBeHidden();
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    dialog = await openPrefs();
+    await expect(table).toHaveValue('German contracted braille [de-g2.ctb]');
+    await expect(direction).toHaveValue('1');
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  });
+
   test('the metronome and the count-in sound over rests, with nothing more downloaded', async ({ page }) => {
     test.skip(!existsSync('dist-leve/audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     await start(page);

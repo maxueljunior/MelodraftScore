@@ -171,6 +171,8 @@ const locale: Locale = {
     prefsMidiNone: '此浏览器不向网站提供 MIDI 设备（Safari，在 iPhone 和 iPad 上也是如此）。它们可在 Chrome、Edge 和 Firefox 中使用。',
     prefsMidiError: '浏览器无法打开 MIDI 设备。',
     prefsMuteHidden: '在“版面”面板中隐藏或显示乐器时生效；乐谱打开时，混音器保持保存时的状态。',
+    prefsBrailleLead: '点字表用于翻译盲文面板显示的歌词和文本，从它显示的下一个小节开始生效。音程方向决定六键输入如何读取和弦的音程：“自动”跟随谱号（高音谱号和直到中音谱号的C谱号向下；其他谱号向上，如低音谱号和次中音谱号）。',
+    prefsBrailleOff: '这些选项属于盲文面板：显示该面板后即可更改。',
   },
 };
 export default locale;

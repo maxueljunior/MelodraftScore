@@ -10,7 +10,7 @@
 import './braille.css';
 import type { EngineClient } from './engineClient';
 import { t } from './i18n';
-import type { BrailleChange, BrailleText, PartOp, PlayState, SelectionState, ShownNotation } from './protocol';
+import type { BrailleChange, BraillePrefs, BrailleText, PartOp, PlayState, SelectionState, ShownNotation } from './protocol';
 
 export interface BrailleHost {
   engine: EngineClient;
@@ -23,8 +23,8 @@ export interface BrailleHost {
   /** Item L3f2: keys changed the score: the op to keep (done again when the engine opens the score again), and the
    *  notation as it is now, to draw again. */
   edited(edit: { op: PartOp; shown: ShownNotation }): void;
-  /** The preference "Braille table for lyrics" (Preferences > Braille), as the desktop keeps it. */
-  table(): string;
+  /** Preferences > Braille (item L3f3): "Braille table for lyrics", as the desktop keeps it, and "Interval direction". */
+  prefs(): BraillePrefs;
   tell(text: string): void;
 }
 
@@ -158,6 +158,15 @@ export class Braille {
     });
   }
 
+  /** Item L3f3: Preferences > Braille changed. The panel started hears of it in its turn (the keys after it read the
+   *  new direction); the text shown stays until the panel converts a measure again, as on the desktop. */
+  preferencesChanged(): void {
+    if (!this.started) return;
+    void this.started.then(async (ok) => {
+      if (ok) await this.run(() => this.host.engine.request('braillePreferences', { prefs: this.host.prefs() })).catch(() => {});
+    });
+  }
+
   /** One request at a time, in order, with the score of the tab shown in the engine. */
   private run<T>(work: () => Promise<T>): Promise<T> {
     const done = this.queue.then(work);
@@ -171,7 +180,7 @@ export class Braille {
     return this.run(async () => {
       if (!(await this.host.ready())) return false;
       try {
-        const text = await this.host.engine.request('braille', { change, table: this.host.table() });
+        const text = await this.host.engine.request('braille', { change, prefs: this.host.prefs() });
         this.setState('');
         this.show(text);
         return true;

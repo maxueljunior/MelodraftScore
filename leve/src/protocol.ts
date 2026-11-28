@@ -612,8 +612,11 @@ export type EngineRequest =
   /** Item L5j2: the element the last click or action chose, heard (leve_play_element), with the audio engine there. */
   | { id: number; type: 'playElement' }
   /** Item L3f: the Braille panel's text after `change` (leve_braille). The first downloads the braille part and the
-   *  liblouis tables (res/braille), and starts the panel with `table`, the preference "Braille table for lyrics". */
-  | { id: number; type: 'braille'; change: BrailleChange; table: string }
+   *  liblouis tables (res/braille), and starts the panel with `prefs`, Preferences > Braille (item L3f3). */
+  | { id: number; type: 'braille'; change: BrailleChange; prefs: BraillePrefs }
+  /** Item L3f3: Preferences > Braille changed (leve_braille_preferences), for the panel once started: the table's
+   *  tables are downloaded first. The text shown stays, as on the desktop. */
+  | { id: number; type: 'braillePreferences'; prefs: BraillePrefs }
   /** Item L3f: the cursor moved to `pos` in the panel's text (leve_braille_cursor). */
   | { id: number; type: 'brailleCursor'; pos: number }
   /** Item L3f: keys pressed together in the panel, joined as it joins them ("Ctrl+Left", leve_braille_keys). */
@@ -683,6 +686,7 @@ export type EngineResult = {
   statusTexts: null;
   playElement: null;
   braille: BrailleText;
+  braillePreferences: null;
   /** `selection`: when the cursor was on an element, which is selected, as 'select' answers; else null. */
   brailleCursor: { braille: BrailleText; selection: { selection: SelectionState; play: PlayState | null } | null };
   /** null for keys that do nothing (in navigation mode, only the moves do something). */
@@ -837,4 +841,21 @@ export interface ResManifest {
   fonts?: string;
   /** The hash of video/ (the encoder, the title's font and the end clip of an MP4 video, item L6g), when built. */
   video?: string;
+  /** The hash of res/braille.json (item L3f3), the list of the liblouis tables in res/braille, not in `files`. */
+  braille?: string;
+}
+
+/** res/braille.json (tools/leve/braille-tables.mjs, item L3f3): the liblouis tables, as `files` in ResManifest, and
+ *  the tables each includes, by name. */
+export interface BrailleIndex {
+  files: Record<string, [size: number, hash: string]>;
+  includes: Record<string, string[]>;
+}
+
+/** Preferences > Braille (BrailleConfiguration, item L3f3): "Braille table for lyrics", as the desktop keeps it
+ *  ("Unified English uncontracted braille [en-ueb-g1.ctb]"), and "Interval direction" (BrailleIntervalDirection:
+ *  0 Auto, by the clef; 1 Up; 2 Down). */
+export interface BraillePrefs {
+  table: string;
+  direction: 0 | 1 | 2;
 }

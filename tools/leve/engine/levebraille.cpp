@@ -55,7 +55,7 @@ int s_end = -1;
 //! Item L3f2: the mode (BrailleModel::load: navigation), and the six-key input's state (NotationBraille::brailleInput)
 BrailleMode s_mode = BrailleMode::Navigation;
 BrailleInputState* s_input = nullptr;
-//! Preferences > Braille's "Direction of intervals" (BrailleConfiguration: Auto by default; its page is item L3f3)
+//! Preferences > Braille's "Interval direction" (BrailleConfiguration: Auto by default; the page sets it, item L3f3)
 mu::braille::BrailleIntervalDirection s_intervalDirection = mu::braille::BrailleIntervalDirection::Auto;
 
 BrailleEngravingItemList* list()
@@ -732,6 +732,25 @@ void leve::brailleInit(const std::string& tablesDir, const std::string& table)
     updateTableForLyricsFromPreferences(table);
 }
 
+void leve::brailleSetTable(const std::string& table)
+{
+    //! brailleTableChanged: updateTableForLyricsFromPreferences (the text shown stays until the panel converts again)
+    updateTableForLyricsFromPreferences(table);
+}
+
+int leve::brailleIntervalDirection()
+{
+    return static_cast<int>(s_intervalDirection);
+}
+
+void leve::brailleSetIntervalDirection(int direction)
+{
+    //! intervalDirectionChanged: NotationBraille::setIntervalDirection (Auto, Up or Down; anything else is Auto)
+    s_intervalDirection = direction == 1 ? mu::braille::BrailleIntervalDirection::Up
+                          : direction == 2 ? mu::braille::BrailleIntervalDirection::Down
+                          : mu::braille::BrailleIntervalDirection::Auto;
+}
+
 leve::BrailleText leve::brailleUpdate(Score* score, BrailleChange change)
 {
     if (change == BrailleChange::Other || (s_listScore && s_listScore != score)) {
@@ -866,10 +885,11 @@ std::string leve::brailleSave(Score* score)
         return std::string();
     }
     std::ostringstream out;
-    //! The selection, the panel's current element and measure, its mode
+    //! The selection, the panel's current element and measure, its mode, and (item L3f3) the direction of intervals,
+    //! which the keys read
     out << "S " << selectionSave(score) << "\n";
     out << "P " << elementKey(score, s_currentItem) << " " << elementKey(score, s_currentMeasure) << " " << static_cast<int>(s_mode)
-        << "\n";
+        << " " << static_cast<int>(s_intervalDirection) << "\n";
     //! The score's input state
     const InputState& is = score->inputState();
     out << "I " << (is.noteEntryMode() ? 1 : 0) << " " << static_cast<int>(is.noteEntryMethod()) << " "
@@ -932,15 +952,18 @@ bool leve::brailleRestore(Score* score, const std::string& saved)
     std::string current;
     std::string measure;
     int mode = 1;
+    //! (kept before item L3f3 without it: Auto, the only one there was)
+    int direction = 0;
     if (!std::getline(lines, line) || line.rfind("P ", 0) != 0) {
         return false;
     }
     std::istringstream p(line.substr(2));
-    p >> current >> measure >> mode;
+    p >> current >> measure >> mode >> direction;
     s_currentItem = elementOf(score, current);
     EngravingItem* m = elementOf(score, measure);
     s_currentMeasure = m && m->isMeasure() ? toMeasure(m) : nullptr;
     s_mode = static_cast<BrailleMode>(mode);
+    leve::brailleSetIntervalDirection(direction);
     //! The input state
     if (!std::getline(lines, line) || line.rfind("I ", 0) != 0) {
         return false;

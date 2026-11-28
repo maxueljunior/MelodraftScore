@@ -171,6 +171,8 @@ const locale: Locale = {
     prefsMidiNone: 'このブラウザーはサイトに MIDI デバイスを提供しません (Safari、iPhone と iPad でも)。Chrome、Edge、Firefox で使えます。',
     prefsMidiError: 'ブラウザーは MIDI デバイスを開けませんでした。',
     prefsMuteHidden: 'レイアウト パネルで楽器を非表示または表示したときに働きます。スコアは保存されたときのミキサーで開きます。',
+    prefsBrailleLead: 'テーブルは、点字パネルが表示する歌詞とテキストを、次に表示する小節から翻訳します。音程の方向は、6キー入力が和音の音程を読む向きです。「自動」は音部記号に従います（ト音記号とアルト記号までのハ音記号では下向き、ヘ音記号やテノール記号などそのほかでは上向き）。',
+    prefsBrailleOff: 'これらのオプションは点字パネルのものです。変更するにはパネルを表示してください。',
   },
 };
 export default locale;

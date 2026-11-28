@@ -41,6 +41,8 @@ import {
   type PartsKept,
   type PartsState,
   type ShownNotation,
+  type BrailleIndex,
+  type BraillePrefs,
   type BrailleText,
   type PlayCommand,
   type PlayEvent,
@@ -414,6 +416,24 @@ async function init(pageBase: string, log = false, scoreStyle?: string, partStyl
   return { ready: true, audio: manifest.audio ?? null, video: manifest.video ?? null };
 }
 
+/** Puts `files` (data files, by their name in res/) in the engine's file system, empty and not downloaded yet: the
+ *  engine sees their sizes, and each is downloaded when the engine opens it. */
+function addDataFiles(e: Engine, files: ResManifest['files']): void {
+  const directories = new Set<string>();
+  for (const [file, [size]] of Object.entries(files)) {
+    const path = `/res/${file}`;
+    const dir = path.slice(0, path.lastIndexOf('/'));
+    if (!directories.has(dir)) {
+      e.FS.mkdirTree(dir);
+      directories.add(dir);
+    }
+    e.FS.writeFile(path, new Uint8Array(0));
+    const { node } = e.FS.lookupPath(path);
+    node.usedBytes = size;
+    missing.set(node, file);
+  }
+}
+
 /** Makes an engine and starts it, with `files` (data files already downloaded, by their name) in its file system. */
 async function startEngine(files: Map<string, Uint8Array>): Promise<Engine> {
   const v = manifest.engine;
@@ -439,19 +459,7 @@ async function startEngine(files: Map<string, Uint8Array>): Promise<Engine> {
   };
   const e = await Promise.race([createEngine!(options), failure]);
 
-  const directories = new Set<string>();
-  for (const [file, [size]] of Object.entries(manifest.files)) {
-    const path = `/res/${file}`;
-    const dir = path.slice(0, path.lastIndexOf('/'));
-    if (!directories.has(dir)) {
-      e.FS.mkdirTree(dir);
-      directories.add(dir);
-    }
-    e.FS.writeFile(path, new Uint8Array(0));
-    const { node } = e.FS.lookupPath(path);
-    node.usedBytes = size;
-    missing.set(node, file);
-  }
+  addDataFiles(e, manifest.files);
   for (const [file, bytes] of files) if (file in manifest.files) put(e.FS.lookupPath(`/res/${file}`).node, bytes, file);
 
   const open = e.FS.open;
@@ -537,6 +545,7 @@ async function restart(): Promise<void> {
   opened = null;
   exportNotation = -2;
   brailleStarted = false;
+  brailleApplied = null;
   // The audio engine keeps the old engine's tracks: the page starts a new one at the next Play.
   playing = false;
   released = false;
@@ -707,7 +716,7 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
   // The Braille panel's keys that changed the score (item L3f2) are done again by its part, with its tables (for the
   // braille the panel makes as it goes); then no notation is in note input, as a score just opened
   const braille = parts?.ops.some((op) => op[0] === 'braille');
-  if (braille) await brailleReady(brailleTable);
+  if (braille) await brailleReady(braillePrefs);
   if (parts) for (const op of parts.ops) partOp(op);
   if (braille) engine.ccall('leve_note_input_end_all', null);
   if (mixer) engine.ccall('leve_mixer_restore', null, ['string'], [mixer]);
@@ -1165,24 +1174,90 @@ function brailleSelection(selection: SelectionState): EngineResult['select'] {
 }
 
 // --- The Braille panel (item L3f): its code is the engine's braille part, and liblouis reads its tables, data files in
-// res/braille. Both are downloaded when the panel first opens, all at once.
+// res/braille. Both are downloaded when the panel first opens, all at once. Item L3f3: res/braille has every table
+// Preferences > Braille offers, listed apart (res/braille.json, downloaded then too); only the ones the panel reads and
+// the one chosen for lyrics come, with the tables they include.
 
 /** The panel started in this engine (an engine started again starts it again, with the welcome). */
 let brailleStarted = false;
-/** The table the panel last started with (the default of Preferences > Braille before it opens): a score opened again
- *  with the panel's keys done again starts it with this one (item L3f2). */
-let brailleTable = 'Unified English uncontracted braille [en-ueb-g1.ctb]';
+/** Preferences > Braille as the page last gave them (the desktop's defaults before): a score opened again with the
+ *  panel's keys done again starts the panel with these (item L3f2). */
+let braillePrefs: BraillePrefs = { table: 'Unified English uncontracted braille [en-ueb-g1.ctb]', direction: 0 };
+/** What the panel started in this engine has, null before. */
+let brailleApplied: BraillePrefs | null = null;
+let brailleIndex: Promise<BrailleIndex> | null = null;
+/** One start or change of the panel at a time. */
+let brailleWork: Promise<unknown> = Promise.resolve();
 
-async function brailleReady(table: string): Promise<Engine> {
-  if (!engine) throw new Error('the engine has not started');
-  if (!brailleStarted) {
-    brailleTable = table;
-    const tables = Object.keys(manifest.files).filter((file) => file.startsWith('braille/'));
-    await Promise.all([loadPart('braille'), loadAhead(tables)]);
-    text(engine.ccall('leve_braille_init', 'number', ['string', 'string'], ['/res/braille', table]));
-    brailleStarted = true;
+/** The tables the panel always reads (braille-tables.mjs, BRAILLE_TABLES, without the default for lyrics). */
+const BRAILLE_BASE = ['unicode.dis', 'en-us-g2.ctb', 'ascii-to-unicode.dis'];
+/** The file of a choice for lyrics ("… [en-ueb-g1.ctb]": en-ueb-g1.ctb), as updateTableForLyricsFromPreferences reads it. */
+const tableFile = (choice: string): string => /\[([^\]]+)\]/.exec(choice)?.[1] ?? '';
+
+/** The tables `names` and those they include, as data files ("braille/<name>"). */
+function brailleTables(names: string[], index: BrailleIndex): string[] {
+  const files = new Set<string>();
+  const add = (name: string) => {
+    const file = `braille/${name}`;
+    if (!name || files.has(file) || !(file in index.files)) return;
+    files.add(file);
+    for (const included of index.includes[name] ?? []) add(included);
+  };
+  names.forEach(add);
+  return [...files];
+}
+
+/** res/braille.json, its tables put in the engine's file system (and kept in the list of data files, for an engine
+ *  started again). */
+async function brailleTableIndex(e: Engine): Promise<BrailleIndex> {
+  brailleIndex ??= fetch(`${base}res/braille.json?v=${manifest.braille ?? ''}`).then((response) => {
+    if (!response.ok) throw new Error(`could not download res/braille.json (${response.status})`);
+    return response.json() as Promise<BrailleIndex>;
+  });
+  let index: BrailleIndex;
+  try {
+    index = await brailleIndex;
+  } catch (error) {
+    brailleIndex = null;
+    throw error;
   }
-  return engine;
+  const added = Object.fromEntries(Object.entries(index.files).filter(([file]) => !(file in manifest.files)));
+  if (Object.keys(added).length) {
+    Object.assign(manifest.files, added);
+    if (e === engine) addDataFiles(e, added);
+  }
+  return index;
+}
+
+function brailleReady(prefs: BraillePrefs): Promise<Engine> {
+  const run = brailleWork.then(() => brailleStart(prefs));
+  brailleWork = run.catch(() => {});
+  return run;
+}
+
+async function brailleStart(prefs: BraillePrefs): Promise<Engine> {
+  const e = engine;
+  if (!e) throw new Error('the engine has not started');
+  braillePrefs = prefs;
+  const index = await brailleTableIndex(e);
+  if (!brailleStarted || !brailleApplied) {
+    const tables = brailleTables([...BRAILLE_BASE, tableFile(prefs.table)], index);
+    await Promise.all([loadPart('braille'), loadAhead(tables)]);
+    if (e !== engine) throw new Error('the engine stopped');
+    text(e.ccall('leve_braille_init', 'number', ['string', 'string'], ['/res/braille', prefs.table]));
+    brailleStarted = true;
+    brailleApplied = { table: prefs.table, direction: 0 };
+  }
+  // Preferences > Braille changed (brailleTableChanged, intervalDirectionChanged): the new table's tables first
+  const applied = brailleApplied;
+  if (prefs.table !== applied.table || prefs.direction !== applied.direction) {
+    const table = prefs.table !== applied.table ? prefs.table : '';
+    if (table) await loadAhead(brailleTables([tableFile(table)], index));
+    if (e !== engine) throw new Error('the engine stopped');
+    e.ccall('leve_braille_preferences', null, ['string', 'number'], [table, prefs.direction]);
+    brailleApplied = { ...prefs };
+  }
+  return e;
 }
 
 // --- Playback. The audio engine (MuseAudio.js) runs in the page's AudioWorklet; the engine here talks to it with
@@ -1731,10 +1806,16 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: null });
         break;
       case 'braille': {
-        const e = await brailleReady(data.table);
+        const e = await brailleReady(data.prefs);
         reply({ id: data.id, ok: true, result: JSON.parse(text(e.ccall('leve_braille', 'number', ['number'], [data.change])) ?? 'null') as BrailleText });
         break;
       }
+      case 'braillePreferences':
+        // Kept for when the panel starts; the panel started hears of it now
+        if (engine && brailleStarted) await brailleReady(data.prefs);
+        else braillePrefs = data.prefs;
+        reply({ id: data.id, ok: true, result: null });
+        break;
       case 'brailleCursor': {
         if (!engine || !brailleStarted) throw new Error('the Braille panel has not started');
         const json = JSON.parse(text(engine.ccall('leve_braille_cursor', 'number', ['number'], [data.pos])) ?? 'null') as {

@@ -172,6 +172,8 @@ const locale: Locale = {
     prefsMidiNone: 'Dieser Browser gibt Seiten keine MIDI-Geräte (Safari, auch auf iPhone und iPad). Sie funktionieren in Chrome, Edge und Firefox.',
     prefsMidiError: 'Der Browser konnte die MIDI-Geräte nicht öffnen.',
     prefsMuteHidden: 'Gilt, wenn Sie ein Instrument im Bedienfeld Layout aus- oder einblenden; eine Partitur öffnet sich mit dem Mischpult, wie es gespeichert wurde.',
+    prefsBrailleLead: 'Die Tabelle übersetzt die Liedtexte und Texte, die das Braille-Bedienfeld zeigt, ab dem nächsten Takt, den es zeigt. Die Intervallrichtung bestimmt, wie die Sechs-Tasten-Eingabe die Intervalle eines Akkords liest: „Autom.“ folgt dem Schlüssel (abwärts in den Violinschlüsseln und den C-Schlüsseln bis zum Altschlüssel; aufwärts in den anderen, etwa Bass- und Tenorschlüssel).',
+    prefsBrailleOff: 'Diese Optionen gehören zum Braille-Bedienfeld: Blenden Sie es ein, um sie zu ändern.',
   },
 };
 export default locale;

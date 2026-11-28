@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin, type Rollup } from 'vite';
-import { AUDIO_FILES, HB_FILES, VIDEO_FILES, buildManifest, engineDir, engineFiles, hbDir, resDir, soundDir, videoDir } from '../tools/leve/manifest.mjs';
+import { AUDIO_FILES, HB_FILES, VIDEO_FILES, buildBrailleIndex, buildManifest, engineDir, engineFiles, hbDir, resDir, soundDir, videoDir } from '../tools/leve/manifest.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -39,6 +39,11 @@ function leveEngine(): Plugin {
             (m) => response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(m)),
             (error: Error) => response.writeHead(500).end(error.message),
           );
+          return;
+        }
+        // The liblouis tables' list (item L3f3), which the Braille panel downloads.
+        if (path === '/res/braille.json') {
+          response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(buildBrailleIndex()));
           return;
         }
         // The audio engine (what playing downloads).
@@ -84,6 +89,7 @@ function leveEngine(): Plugin {
       }
       cpSync(resDir, join(out, 'res'), { recursive: true });
       writeFileSync(join(out, 'res', 'manifest.json'), JSON.stringify(m));
+      writeFileSync(join(out, 'res', 'braille.json'), JSON.stringify(buildBrailleIndex()));
       for (const [name, file] of Object.entries(AUDIO_FILES as Record<string, string>)) {
         if (!existsSync(file)) continue;
         mkdirSync(dirname(join(out, name)), { recursive: true });

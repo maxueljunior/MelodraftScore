@@ -2723,6 +2723,17 @@ char* leve_braille_init(const char* tablesDir, const char* table)
     return copyText(brailleJson(leve::brailleText()));
 }
 
+//! Item L3f3: Preferences > Braille, for the panel started: `table` the "Braille table for lyrics" (as leve_braille_init
+//! takes it; empty keeps the one before) and `direction` the "Interval direction" (0 Auto, 1 Up, 2 Down), as the
+//! desktop's NotationBraille hears of each change. The text shown stays as it is.
+void leve_braille_preferences(const char* table, int direction)
+{
+    if (table && *table) {
+        leve::brailleSetTable(table);
+    }
+    leve::brailleSetIntervalDirection(direction);
+}
+
 //! The panel's text, {"text", "start", "end"} (leve::BrailleText), after `change`: 0 the selection changed, 1 the
 //! notation changed (an edit, an undo), 2 another notation is shown or the score opened again, 3 none (the panel opened).
 //! An element's text (accessibleInfo) is in the app's language, as the status bar's.
@@ -2800,12 +2811,15 @@ int leve_braille_replay(const char* saved, const char* keys)
     }
     //! (the panel shows what it showed: the elements of the score opened again are forgotten, BrailleChange::Other)
     const leve::BrailleText shown = leve::brailleText();
+    //! (item L3f3: the keys are done again with the interval direction they were pressed with, then the preference's)
+    const int direction = leve::brailleIntervalDirection();
     bool done = false;
     if (leve::brailleRestore(score, saved)) {
         leve::BrailleKeysOut out;
         leve::brailleKeys(score, keys, out);
         done = true;
     }
+    leve::brailleSetIntervalDirection(direction);
     leve::brailleSetText(shown);
     leve::brailleUpdate(score, leve::BrailleChange::Other);
     return done ? 1 : 0;

@@ -1,9 +1,11 @@
-// Edit > Preferences > General, Canvas, Score and Audio & MIDI (items L3g, L3h, L3j, L3i, L5l and L5r of docs/LEVE.md): the settings
-// of those pages that the app uses, kept in this browser with the desktop's defaults (languagesconfiguration.cpp,
-// notationconfiguration.cpp, engravingconfiguration.cpp, audioconfiguration.cpp). The page reads them when they are
+// Edit > Preferences > General, Canvas, Score, Audio & MIDI and Braille (items L3g, L3h, L3j, L3i, L5l, L5r and L3f3 of
+// docs/LEVE.md): the settings of those pages that the app uses, kept in this browser with the desktop's defaults
+// (languagesconfiguration.cpp, notationconfiguration.cpp, engravingconfiguration.cpp, audioconfiguration.cpp,
+// brailleconfiguration.cpp). The page reads them when they are
 // used: the language and the default styles when it loads, the default zoom when a score is first shown, the mouse
 // zoom precision at each Ctrl + wheel, the pages' orientation and the low-pass filter when OK keeps them, and the
-// mute of a hidden instrument when the Layout panel hides or shows one.
+// mute of a hidden instrument when the Layout panel hides or shows one, and Braille's when the Braille panel starts
+// or OK keeps them.
 import { OUTPUT_STORE } from './audioOutputs';
 
 /** ZoomType (notationtypes.h): Percentage, PageWidth, WholePage, TwoPages. */
@@ -37,6 +39,13 @@ export interface AppPrefs {
    *  device"). midiDevices.ts connects them, as the desktop's MidiInputOutputController does. */
   midiInputDevice: string;
   midiOutputDevice: string;
+  /** score/braille/table, Braille > "Braille table for lyrics" (brailleconfiguration.cpp, item L3f3): one of
+   *  BrailleConfiguration::brailleTableList (BRAILLE_TABLES, preferencesData.ts), with which the Braille panel
+   *  translates the lyrics and texts it shows. */
+  brailleTable: string;
+  /** score/braille/intervalDirection, Braille > "Interval direction" (BrailleIntervalDirection): 0 Auto (by the clef),
+   *  1 Up, 2 Down, how the six-key input reads the intervals it enters. */
+  brailleIntervalDirection: 0 | 1 | 2;
 }
 
 export const APP_DEFAULTS: Readonly<AppPrefs> = {
@@ -51,6 +60,8 @@ export const APP_DEFAULTS: Readonly<AppPrefs> = {
   muteHiddenInstruments: true,
   midiInputDevice: '',
   midiOutputDevice: '-1',
+  brailleTable: 'Unified English uncontracted braille [en-ueb-g1.ctb]',
+  brailleIntervalDirection: 0,
 };
 
 const STORE = 'leve.prefs.app';
@@ -92,6 +103,8 @@ export function loadAppPrefs(): AppPrefs {
     if (typeof kept.muteHiddenInstruments === 'boolean') prefs.muteHiddenInstruments = kept.muteHiddenInstruments;
     if (typeof kept.midiInputDevice === 'string') prefs.midiInputDevice = kept.midiInputDevice;
     if (typeof kept.midiOutputDevice === 'string') prefs.midiOutputDevice = kept.midiOutputDevice;
+    if (typeof kept.brailleTable === 'string' && /\[[^\]]+\]/.test(kept.brailleTable)) prefs.brailleTable = kept.brailleTable;
+    if ([0, 1, 2].includes(kept.brailleIntervalDirection as number)) prefs.brailleIntervalDirection = kept.brailleIntervalDirection!;
   } catch {
     // no storage here: the defaults
   }

@@ -17,6 +17,7 @@ import {
   OPEN_SUFFIXES,
   suffixOf,
   type AudioFormat,
+  type BraillePrefs,
   type EngineRequest,
   type ImportOptions,
   type LassoRect,
@@ -1267,11 +1268,16 @@ const preferencesHost: PreferencesHost = {
     midiChosen = {};
     midi.connectPreferred();
   },
-  applied(prefs) {
+  // Braille > "Show braille panel" (item L3f3): the desktop's setting that View > Braille also turns on and off
+  braillePanel: () => panel === 'braille',
+  applied(prefs, braillePanel) {
+    const brailleChanged = prefs.brailleTable !== appPrefs.brailleTable || prefs.brailleIntervalDirection !== appPrefs.brailleIntervalDirection;
     appPrefs = prefs;
     midiChosen = {};
     showOrientation();
     sendLowPass();
+    if (brailleChanged) braille?.preferencesChanged();
+    if (braillePanel !== (panel === 'braille')) setPanel(braillePanel ? 'braille' : null);
   },
   reset() {
     // [io] outputDevice back to the system's default (its store is already removed, SETTINGS_STORES)
@@ -1287,6 +1293,9 @@ const preferencesHost: PreferencesHost = {
     view.follow = playSettings.pan;
     void engine.request('playCommand', { command: 'settings', value: settingsFlags() }).then((state) => current && showPlay(state), () => {});
     mixer?.resetView();
+    // score/braille/*: the table and the direction back to their defaults, and the panel, off by default, closed
+    braille?.preferencesChanged();
+    if (panel === 'braille') setPanel(null);
   },
 };
 
@@ -2074,9 +2083,8 @@ function refreshPanels(): void {
 // liblouis tables.
 let braille: import('./braille').Braille | null = null;
 let brailleLoading: Promise<void> | null = null;
-/** "Unified English uncontracted braille [en-ueb-g1.ctb]": the default of Preferences > Braille's table for lyrics
- *  (BrailleConfiguration), which the app has no page for yet. */
-const BRAILLE_TABLE = 'Unified English uncontracted braille [en-ueb-g1.ctb]';
+/** Preferences > Braille (item L3f3), as OK keeps them. */
+const braillePrefs = (): BraillePrefs => ({ table: appPrefs.brailleTable, direction: appPrefs.brailleIntervalDirection });
 function showBraille(): void {
   const open = panel === 'braille';
   if (braille) braille.el.hidden = !open;
@@ -2100,7 +2108,7 @@ function showBraille(): void {
       edited: (edit) => {
         if (current) notationEdited(current, edit.op, edit.shown);
       },
-      table: () => BRAILLE_TABLE,
+      prefs: braillePrefs,
       tell,
     });
     panelBody.append(braille.el);

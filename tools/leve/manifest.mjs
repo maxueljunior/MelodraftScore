@@ -5,13 +5,15 @@
 // mixes files from two builds. `start` is what the engine reads to start (leve_init), measured by starting it
 // in Node: the page downloads those before starting it, and every other file only when the engine opens it.
 // `parts` are the engine's parts (leve_engine.<part>.wasm, tools/leve/split-engine.mjs, item L4d), which the page
-// downloads only for what needs them.
+// downloads only for what needs them. `braille` is the hash of res/braille.json, the list of the liblouis tables in
+// res/braille/, which are not in `files` (item L3f3).
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cacheDir, engineDir, startEngine } from './engine.mjs';
 import { soundFontParts } from './sound-parts.mjs';
+import { brailleIndex } from './braille-tables.mjs';
 
 export { engineDir };
 export const resDir = join(cacheDir, 'res');
@@ -55,16 +57,21 @@ export function listFiles(dir, base = dir) {
   });
 }
 
+/** res/braille.json (item L3f3, braille-tables.mjs): the liblouis tables, listed apart from res/manifest.json, which
+ *  the first screen downloads; the Braille panel downloads this list when it opens. */
+export const buildBrailleIndex = () => brailleIndex(resDir, hashOf);
+
 export async function buildManifest() {
   const files = {};
   for (const file of listFiles(resDir).sort()) {
+    if (file.startsWith('braille/')) continue;
     const bytes = readFileSync(join(resDir, file));
     files[file] = [bytes.length, hashOf(bytes)];
   }
   const engine = hashOf(Buffer.concat(engineFiles().map((name) => readFileSync(join(engineDir, name)))));
   const leve = await startEngine({ quiet: true });
   const start = [...leve.openedDataFiles].filter((file) => file in files).sort();
-  const manifest = { engine, parts: engineParts(), files, start };
+  const manifest = { engine, parts: engineParts(), files, start, braille: hashOf(JSON.stringify(buildBrailleIndex())) };
   // What exporting a PDF or an SVG downloads, when it is built.
   if (HB_FILES.every((name) => existsSync(join(hbDir, name)))) {
     manifest.fonts = hashOf(Buffer.concat(HB_FILES.map((name) => readFileSync(join(hbDir, name)))));

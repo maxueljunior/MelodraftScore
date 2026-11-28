@@ -169,6 +169,8 @@ const notes: Record<NoteKey, string> = {
   prefsMidiNone: 'Ce navigateur ne donne pas accès aux appareils MIDI (Safari, aussi sur iPhone et iPad). Ils fonctionnent dans Chrome, Edge et Firefox.',
   prefsMidiError: 'Le navigateur n’a pas pu ouvrir les appareils MIDI.',
   prefsMuteHidden: 'S’applique quand vous masquez ou affichez un instrument dans le panneau Disposition ; une partition s’ouvre avec son mélangeur tel qu’il a été enregistré.',
+  prefsBrailleLead: 'La table traduit les paroles et les textes que montre le panneau Braille, à partir de la prochaine mesure qu’il montre. La direction des intervalles est la façon dont la saisie à six touches lit les intervalles d’un accord : « Automatique » suit la clé (vers le bas dans les clés de sol et les clés d’ut jusqu’à la clé d’ut troisième ; vers le haut dans les autres, comme les clés de fa et d’ut quatrième).',
+  prefsBrailleOff: 'Ces options sont celles du panneau Braille : affichez-le pour les modifier.',
 };
 
 /** French typography (DESIGN.md): a no-break space before : ; ? ! and », and after «, so the mark never starts a line. */

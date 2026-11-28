@@ -1,6 +1,6 @@
 // Edit > Preferences (items L4e, L3g, L3h, L3j and L3i of docs/LEVE.md): MuseScore Studio's PreferencesDialog
 // (PreferencesDialog.qml, PreferencesModel), in the app's dialog style. The pages are listed in MuseScore's order; each
-// page whose functions exist here is a function in PAGES below (General, Canvas, Score, Audio & MIDI, Video, Import), and the others
+// page whose functions exist here is a function in PAGES below (General, Canvas, Score, Audio & MIDI, Video, Import, Braille), and the others
 // stay in the list, switched off, saying so. Inside a page, a section whose function does not exist yet is drawn switched off, with the reason.
 // The settings change a copy, OK keeps it (PreferencesModel::apply) and Cancel, Esc or the cross drop it
 // (rollbackSettings); "Reset preferences" asks first and puts the defaults back at once, as resetFactorySettings does,
@@ -12,7 +12,7 @@ import { NONE_DEVICE, type MidiDevices } from './midiDevices';
 import { ask, button, makeDialog } from './dialog';
 import { lang, locale, pick, t } from './i18n';
 import { IMPORT_DEFAULTS, OVERTURE_CHARSETS, loadImportPrefs, saveImportPrefs, type ImportPrefs } from './importPrefs';
-import { LANGUAGES, PREFERENCE_PAGES, PREFERENCE_TEXTS, SHORTEST_NOTES } from './preferencesData';
+import { BRAILLE_TABLES, LANGUAGES, PREFERENCE_PAGES, PREFERENCE_TEXTS, SHORTEST_NOTES } from './preferencesData';
 
 const tr = (key: keyof typeof PREFERENCE_TEXTS): string => pick(PREFERENCE_TEXTS[key], (l) => l.prefs.texts[key]);
 
@@ -47,6 +47,8 @@ const NOTES = {
     prefsMidiNone: 'This browser does not give sites MIDI devices (Safari, also on the iPhone and iPad). They work in Chrome, Edge and Firefox.',
     prefsMidiError: 'The browser could not open the MIDI devices.',
     prefsMuteHidden: 'It acts when you hide or show an instrument in the Layout panel; a score opens with its mixer as it was saved.',
+    prefsBrailleLead: 'The table translates the lyrics and texts the Braille panel shows, from the next measure it shows. The interval direction is how the six-key input reads the intervals of a chord: “Auto” follows the clef (down in the treble clefs and in the C clefs up to alto; up in the others, such as bass and tenor).',
+    prefsBrailleOff: 'These options work with the Braille panel: show it to change them.',
   },
   pt: {
     prefsImportLead: 'Estas configurações valem quando você abre um arquivo de outro programa, como MusicXML, MIDI ou MEI. Uma partitura já aberta fica como foi aberta.',
@@ -76,6 +78,8 @@ const NOTES = {
     prefsMidiNone: 'Este navegador não dá dispositivos MIDI aos sites (o Safari, também no iPhone e no iPad). Eles funcionam no Chrome, no Edge e no Firefox.',
     prefsMidiError: 'O navegador não conseguiu abrir os dispositivos MIDI.',
     prefsMuteHidden: 'Vale quando você oculta ou exibe um instrumento no painel Layout; uma partitura abre com o mixer como foi salvo.',
+    prefsBrailleLead: 'A tabela traduz a letra e os textos que o painel Braille mostra, a partir do próximo compasso que ele mostrar. A direção dos intervalos é como a entrada de seis teclas lê os intervalos de um acorde: “Automático” segue a clave (para baixo nas claves de sol e nas de dó até a de contralto; para cima nas outras, como as de fá e de tenor).',
+    prefsBrailleOff: 'Estas opções são do painel Braille: mostre o painel para mudá-las.',
   },
 } as const;
 export type NoteKey = keyof (typeof NOTES)['en'];
@@ -89,6 +93,8 @@ let lastPage = 'general';
 interface Draft {
   import: ImportPrefs;
   app: AppPrefs;
+  /** Braille > "Show braille panel" (score/braille/status): the panel shown, as View > Braille shows it. */
+  braillePanel: boolean;
 }
 
 /** What the app does when the settings change: OK kept them, or "Reset preferences" removed them all. */
@@ -106,7 +112,10 @@ export interface PreferencesHost {
   selectMidiDevice(kind: 'input' | 'output', id: string): void;
   /** The dialog closed without OK. */
   cancelled(): void;
-  applied(app: AppPrefs): void;
+  /** Whether the Braille panel is shown (Braille > "Show braille panel", item L3f3). */
+  braillePanel(): boolean;
+  /** OK kept the settings; `braillePanel`, the Braille panel to show or not. */
+  applied(app: AppPrefs, braillePanel: boolean): void;
   reset(): void;
 }
 
@@ -771,6 +780,49 @@ const importPage: Page = {
   },
 };
 
+/** Preferences > Braille (BraillePreferencesPage.qml, item L3f3): BrailleSection's "Show braille panel" (the setting
+ *  View > Braille also turns on and off), and BrailleAdvancedSection's table for lyrics and interval direction, which
+ *  the desktop switches off while the panel is not shown (enabled: braillePanelEnabled). The tables' names are
+ *  BrailleConfiguration's, in English there too. */
+const braillePage: Page = {
+  build(panel, draft) {
+    lead(panel, n('prefsBrailleLead'));
+    const enable = section(tr('brailleEnable'));
+    const advanced = section(tr('brailleAdvanced'));
+    const table = combo(
+      tr('brailleTable'),
+      BRAILLE_TABLES.map((name) => ({ value: name, text: name })),
+      draft.app.brailleTable,
+      (value) => (draft.app.brailleTable = value),
+    );
+    // (the names are long: the box takes more room, as the Audio device's)
+    table.classList.add('prefs-wide');
+    const directions = [
+      { value: '0', text: tr('brailleAuto') },
+      { value: '1', text: tr('brailleUp') },
+      { value: '2', text: tr('brailleDown') },
+    ];
+    const direction = combo(tr('brailleDirection'), directions, String(draft.app.brailleIntervalDirection), (value) => {
+      draft.app.brailleIntervalDirection = Number(value) as 0 | 1 | 2;
+    });
+    const off = offNote(n('prefsBrailleOff'));
+    const enabled = (on: boolean) => {
+      for (const select of advanced.querySelectorAll('select')) select.disabled = !on;
+      advanced.classList.toggle('prefs-disabled', !on);
+      off.hidden = on;
+    };
+    enable.append(
+      checkbox(tr('showBraillePanel'), draft.braillePanel, (on) => {
+        draft.braillePanel = on;
+        enabled(on);
+      }),
+    );
+    advanced.append(table, direction, off);
+    enabled(draft.braillePanel);
+    panel.append(enable, advanced);
+  },
+};
+
 /** The pages that exist here, by PreferencesModel's id. The others wait for their functions: docs/LEVE-REGISTRO.md,
  *  item L3g, says which. */
 const PAGES: Record<string, Page> = {
@@ -780,13 +832,14 @@ const PAGES: Record<string, Page> = {
   'audio-midi': audioMidiPage,
   video: videoPage,
   import: importPage,
+  braille: braillePage,
 };
 
 /** Opens Edit > Preferences. The keyboard goes back to `opener` when it closes; `host` applies what changed. */
 export function showPreferences(opener: HTMLElement | null, host: PreferencesHost): void {
   if (document.getElementById('prefs-dlg')) return;
   const dialog = makeDialog('prefs-dlg', tr('title'));
-  let draft: Draft = { import: loadImportPrefs(), app: loadAppPrefs() };
+  let draft: Draft = { import: loadImportPrefs(), app: loadAppPrefs(), braillePanel: host.braillePanel() };
   if (!PAGES[lastPage]) lastPage = 'general';
 
   const layout = document.createElement('div');
@@ -874,7 +927,7 @@ export function showPreferences(opener: HTMLElement | null, host: PreferencesHos
           // no storage here: nothing was kept
         }
       }
-      draft = { import: { ...IMPORT_DEFAULTS }, app: { ...APP_DEFAULTS } };
+      draft = { import: { ...IMPORT_DEFAULTS }, app: { ...APP_DEFAULTS }, braillePanel: false };
       host.reset();
       show(lastPage);
     });
@@ -887,7 +940,7 @@ export function showPreferences(opener: HTMLElement | null, host: PreferencesHos
       return;
     }
     kept = true;
-    host.applied(draft.app);
+    host.applied(draft.app, draft.braillePanel);
     dialog.el.close();
   });
   dialog.foot.append(reset, dialog.cancel, ok);

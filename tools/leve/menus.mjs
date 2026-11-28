@@ -11,6 +11,7 @@
 //   --check: only compare with the file written before, and fail if it differs.
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { brailleTableList } from './braille-tables.mjs';
 
 const ms = '.cache/leve/ms';
 const out = 'leve/src/menuData.ts';
@@ -353,7 +354,9 @@ const prefsSources = ['PreferencesDialog.qml', 'importpreferencesmodel.cpp', 'in
   'internal/AudioApiSection.qml', 'internal/CommonAudioApiConfiguration.qml', 'internal/MidiDevicesSection.qml',
   'internal/PlaybackQualitySection.qml', 'internal/MixerSection.qml',
   // the Audio device's error (item L3k)
-  'commonaudioapiconfigurationmodel.cpp']
+  'commonaudioapiconfigurationmodel.cpp',
+  // Braille (item L3f3)
+  'internal/BrailleSection.qml', 'internal/BrailleAdvancedSection.qml', 'braillepreferencesmodel.cpp']
   .map((file) => readFileSync(join(prefsDir, file), 'utf8'))
   .join('\n')
   .concat(prefsModel, readFileSync(join(ms, 'src/framework/global/internal/interactive.cpp'), 'utf8'), readFileSync(join(ms, 'src/notation/notationtypes.h'), 'utf8'),
@@ -438,6 +441,15 @@ const PREFS_TEXTS = {
   warmerSound: ['preferences', 'Use warmer instrument sound (MS Basic/SoundFont only)'],
   mixer: ['preferences', 'Mixer'],
   muteHidden: ['preferences', 'Toggle track mute by showing/hiding instruments in the Layout panel'],
+  // Braille (BraillePreferencesPage.qml, BrailleSection.qml, BrailleAdvancedSection.qml, braillepreferencesmodel.cpp)
+  brailleEnable: ['preferences', 'Enable/disable'],
+  showBraillePanel: ['preferences', 'Show braille panel'],
+  brailleAdvanced: ['preferences', 'Advanced options'],
+  brailleTable: ['preferences', 'Braille table for lyrics'],
+  brailleDirection: ['preferences', 'Interval direction'],
+  brailleAuto: ['preferences', 'Auto'],
+  brailleUp: ['preferences', 'Up'],
+  brailleDown: ['preferences', 'Down'],
 };
 /** The app in English (US) shows MuseScore's en_US translation, which renames a few of the source's texts (the
  *  Audio & MIDI page's "Playback quality" is "Sound equalizer" there; the other pages' texts are the same in both).
@@ -467,10 +479,14 @@ const languages = ['en_US', 'pt_BR', ...Object.values(LOCALES)].sort().map((code
   if (!languageNames[code]) throw new Error(`no ${code} in languages.json`);
   return { code, name: languageNames[code] };
 });
+// Braille > "Braille table for lyrics" (item L3f3): BrailleConfiguration::brailleTableList, in its order (the desktop
+// shows them untranslated)
+const brailleTables = brailleTableList(ms);
 const prefsText = `// Written by tools/leve/menus.mjs from the MuseScore Studio 4.7.6 source; do not edit by hand.
-// Edit > Preferences (items L4e, L3g and L3h): the pages in PreferencesModel's order (id, en, pt), the texts of the dialog
-// and of its pages, the import page's "Shortest note" choices (value in ticks, a quarter is 480), and the languages
-// the app has (their names as languages.json gives them, each in its own language).
+// Edit > Preferences (items L4e, L3g, L3h and L3f3): the pages in PreferencesModel's order (id, en, pt), the texts of the
+// dialog and of its pages, the import page's "Shortest note" choices (value in ticks, a quarter is 480), the languages
+// the app has (their names as languages.json gives them, each in its own language), and the Braille page's tables for
+// lyrics (BrailleConfiguration::brailleTableList, untranslated as there).
 export const PREFERENCE_PAGES: { id: string; en: string; pt: string }[] = ${JSON.stringify(pages)};
 
 export const PREFERENCE_TEXTS: Record<${Object.keys(PREFS_TEXTS).map((key) => `'${key}'`).join(' | ')}, { en: string; pt: string }> = ${JSON.stringify(prefsTexts)};
@@ -478,6 +494,8 @@ export const PREFERENCE_TEXTS: Record<${Object.keys(PREFS_TEXTS).map((key) => `'
 export const SHORTEST_NOTES: { value: number; en: string; pt: string }[] = ${JSON.stringify(shortestNotes)};
 
 export const LANGUAGES: { code: string; name: string }[] = ${JSON.stringify(languages)};
+
+export const BRAILLE_TABLES: string[] = ${JSON.stringify(brailleTables)};
 `;
 const outPrefs = 'leve/src/preferencesData.ts';
 
