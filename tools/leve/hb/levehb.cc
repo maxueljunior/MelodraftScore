@@ -240,6 +240,31 @@ EMSCRIPTEN_KEEPALIVE char* lh_subset(Font* f, const uint32_t* glyphs, int count,
     return out;
 }
 
+//! The text of each of `count` glyphs in a PDF's ToUnicode, as Qt's PDF writer gives it (item L6o): the first
+//! character of the Basic Multilingual Plane the font's cmap gives that glyph (QFontSubset::getReverseMap, with
+//! QFontEngineFT::glyphIndex, which gives a tab and a no-break space the space's glyph when the font has none for
+//! them), 0 when none does (a ligature of its own, a half form; Qt writes nothing for it). Into `out`. The .notdef
+//! is not looked up: Qt writes U+0000 for it, as the caller does.
+EMSCRIPTEN_KEEPALIVE void lh_unicodes(Font* f, const uint32_t* glyphs, int count, uint32_t* out)
+{
+    const unsigned total = hb_face_get_glyph_count(f->face);
+    std::vector<uint32_t> first(total, 0);
+    hb_codepoint_t space = 0;
+    hb_font_get_nominal_glyph(f->font, 0x20, &space);
+    for (uint32_t uc = 0; uc < 0x10000; ++uc) {
+        hb_codepoint_t glyph = 0;
+        if (!hb_font_get_nominal_glyph(f->font, uc, &glyph) || !glyph) {
+            glyph = (uc == 0x09 || uc == 0xA0) ? space : 0;
+        }
+        if (glyph && glyph < total && !first[glyph]) {
+            first[glyph] = uc;
+        }
+    }
+    for (int i = 0; i < count; ++i) {
+        out[i] = glyphs[i] && glyphs[i] < total ? first[glyphs[i]] : 0;
+    }
+}
+
 EMSCRIPTEN_KEEPALIVE void lh_free(void* p)
 {
     std::free(p);

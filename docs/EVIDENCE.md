@@ -5336,3 +5336,25 @@ The file has 140 of the app's 151 lines (112 before), 13 of the 16 texts the app
 | Tea ☕ time | 72 → 72 | 90 → 90 | 72 / 90 |
 
 On the screen only those two texts' pixels changed (673 pixels in two boxes); the other 14 texts the same pixel for pixel. `triumph.mscz` on the screen the same pixel for pixel, 3 pages. The draw commands do not change.
+
+### L6o: the PDF's text as Qt's (2026-11-28)
+
+**What the desktop does [source].** `QFontSubset::createToUnicodeMap` (Qt 6.10.2, `qfontsubset.cpp`) writes each glyph of a font's subset as the first character of U+0000 to U+FFFF whose `glyphIndex` is that glyph (`getReverseMap`), not the text it was shaped from; `QFontEngineFT::glyphIndex` gives a tab and a no-break space the space's glyph when the cmap has none for them, so a drawn space copies as U+0009. The `.notdef` (subset place 0, added first) is the fixed range `<0000> <0000> <0000>`. A glyph no BMP character reaches gets no entry, and its code is its place in the subset (1, 2…).
+
+**Against the real app [run].** `MuseScore4.exe -o` (PDF) and `--score-parts-pdf` (4.7.6, Windows; `MuseScore4.ini` the same hash after, no recent-files file made), poppler 25.07 `pdftotext -bbox`, words in place (`pdf-words.mjs`), before → after:
+
+| score | before | after | left |
+|---|---|---|---|
+| `parts/part-all-parts.mscx` score / Alto / Tenor | 121/122, 68/69, 53/53 | **122/122, 69/69, 53/53** (no word only here) | "= 100" 1.6 pt off (L2d) |
+| `text-fonts/freeserif-scripts.mscx` (Hebrew, Devanagari, ffi) | 15/20 | **19/20** | ꞵ: FreeSerif has not got it, the desktop takes a Windows font |
+| `text-fonts/bidi-items.mscx` (Hebrew, Arabic in FreeSerif) | 103/119 | **116/119** | 3 words moved by emoji widths (Segoe UI Emoji, L2u3) |
+| `text-fonts/fallback-fonts.mscx` | 47/57 | 50/57 | CJK, Korean and U+E178 from Windows fonts (L2d) |
+| `text-fonts/notdef.mscx` (new: U+0378 and U+0379 in Edwin and FreeSerif) | 6/12 | **12/12** | |
+| `text-fonts/freeserif-latin.mscx` | 35/44 | 39/44 | non-BMP music signs from Windows fonts (L2d) |
+| `mixed-scripts.mscx`, `edwin-frames.mscx` | 62/62 (63 here), 71/71 | 62/62 (62 here), 71/71 | |
+
+What changed in the copied text: Leland's pp ligature U+E520 U+E520 → U+E52B; ffi U+0066 U+0066 U+0069 → U+FB03; é from e + U+0301 → U+00E9; an Arabic letter in a joined form → its presentation form (سلام → U+FEB3 U+FEFC U+0645: the lam-alef ligature one character, the isolated meem the letter itself); Devanagari नमस्ते → "नम ते" (the half form of स has no character); a parenthesis mirrored in right-to-left text → the character of the glyph drawn; the `.notdef` → U+0000 (poppler splits the word there, as in the desktop's); a glyph reached only beyond U+FFFF (the tempo's note from Bravura, 𝄪) → nothing. Each font's ToUnicode in `part-all-parts.mscx` holds the same characters as the desktop's (Edwin-Roman 19, Leland 8, Edwin-Italic 8, Edwin-Bold 4 with U+0009 for the space).
+
+**A glyph without a character [run].** Here a glyph's code is its number in the font (as Chromium's writer), and poppler reads a code without an entry as the character of that number: the Bravura note (glyph 3395) came out as U+0D43. Such glyphs now get U+0000, which poppler reads as the desktop's small codes (nothing).
+
+**Size and time [run].** `leve_hb.wasm` 214,541 → 214,970 bytes with Brotli (quality 11), `leve_hb.mjs` 3,427 → 3,445, the `pdf` chunk 7,263 → 7,189 and the `hb` chunk 1,267 → 1,282; all downloaded only to export PDF or SVG. The map takes 3 to 6 ms per font (65,536 cmap lookups, in Node). `HB_NO_FACE_COLLECT_UNICODES` stays: the lookups are `hb_font_get_nominal_glyph`, as Qt's are `glyphIndex`.

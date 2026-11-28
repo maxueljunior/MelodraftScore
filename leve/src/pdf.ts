@@ -6,7 +6,8 @@
 // document's. Without Qt, this writes the PDF itself. Text is shaped with HarfBuzz as the canvas shapes it (hb.ts),
 // placed glyph by glyph, and each font goes in as a CID font with its own glyph numbers (TrueType outlines as
 // FontFile2, CFF ones as FontFile3/CIDFontType0C), with a ToUnicode table so the text can be selected and copied:
-// what Chromium's own PDF writer does with HarfBuzz's subsetter.
+// what Chromium's own PDF writer does with HarfBuzz's subsetter. The ToUnicode is Qt's (item L6o): each glyph the
+// character the font's cmap gives it, and not the text it was shaped from.
 //
 // Also imported by the Node tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
 import {
@@ -231,15 +232,33 @@ function utf16Hex(text: string): string {
 }
 const pdfName = (name: string) => name.replace(/[^A-Za-z0-9_.-]/g, '') || 'Font';
 
-/** One embedded font: its resource name and the glyphs used, with the text each stands for. */
+/** One embedded font: its resource name and the glyphs used. */
 interface UsedFont {
   name: string;
   face: ExportFace;
   /** Glyph → its advance in font units (hmtx), what the PDF reader advances by. */
   widths: Map<number, number>;
-  /** Glyph → the text it stands for (ToUnicode). */
-  text: Map<number, string>;
   objects: { type0: number };
+}
+
+/** A font's ToUnicode CMap as QFontSubset::createToUnicodeMap gives the text (item L6o): each glyph the character
+ *  `unicodes` found for it in the font's cmap (QFontSubset::getReverseMap: the first of the Basic Multilingual Plane),
+ *  so a ligature with a character of its own copies as that character (the pp of Leland as U+E52B, ffi as U+FB03),
+ *  an Arabic letter as its presentation form, and a glyph without one (a half form of Devanagari, a character beyond
+ *  U+FFFF) as nothing; the .notdef as U+0000, as Qt's first range. Qt writes no entry for a glyph without one, but
+ *  its codes are the glyph's place in the subset (1, 2…), which a reader without an entry reads as a control
+ *  character, that is, nothing; these codes are the font's glyph numbers, which poppler would read as the character
+ *  of that number (the Bravura note of "𝅘𝅥 = 100", glyph 3395, as U+0D43), so they get U+0000 too. */
+export function toUnicodeCmap(ids: number[], unicodes: number[]): string {
+  const pairs = ids.map((g, i): [number, number] => [g, g === 0 ? 0 : unicodes[i]]);
+  let cmap =
+    '/CIDInit/ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo<</Registry(Adobe)/Ordering(UCS)/Supplement 0>>def\n' +
+    '/CMapName/Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000><FFFF>\nendcodespacerange\n';
+  for (let i = 0; i < pairs.length; i += 100) {
+    const chunk = pairs.slice(i, i + 100);
+    cmap += `${chunk.length} beginbfchar\n${chunk.map(([g, u]) => `<${hex4(g)}><${hex4(u)}>`).join('\n')}\nendbfchar\n`;
+  }
+  return `${cmap}endcmap\nCMapName currentdict/CMap defineresource pop\nend\nend\n`;
 }
 
 class Writer {
@@ -613,7 +632,6 @@ export async function writePdf(
         py = g.y;
       }
     };
-    for (const g of run.glyphs) if (!used.text.has(g.id) && g.text) used.text.set(g.id, g.text);
     glyphs(0);
     if (run.synthetic?.bold) {
       ops += ` ${tm} /Span << /ActualText <> >> BDC`;
@@ -626,7 +644,7 @@ export async function writePdf(
   const usedFont = (face: ExportFace): UsedFont => {
     let used = fonts.get(face.font);
     if (!used) {
-      used = { name: `F${fonts.size + 1}`, face, widths: new Map(), text: new Map(), objects: { type0: out.allocate() } };
+      used = { name: `F${fonts.size + 1}`, face, widths: new Map(), objects: { type0: out.allocate() } };
       fonts.set(face.font, used);
     }
     return used;
@@ -643,15 +661,6 @@ export async function writePdf(
     const used = usedFont(face);
     const missing = glyphs.filter((g) => !used.widths.has(g.id)).map((g) => g.id);
     if (missing.length) face.font.advances(missing).forEach((w, i) => used.widths.set(missing[i], w));
-    // The text each glyph stands for: its cluster up to the next one (a hidden one too, which is not in the text).
-    const clusters = [...new Set(shaped.map((g) => g.cluster))].sort((a, b) => a - b);
-    const seen = new Set<number>();
-    for (const g of glyphs) {
-      if (seen.has(g.cluster)) continue;
-      seen.add(g.cluster);
-      const next = clusters.find((cl) => cl > g.cluster) ?? value.length;
-      if (!used.text.has(g.id)) used.text.set(g.id, value.slice(g.cluster, next));
-    }
 
     // Sized and placed as Qt does (item L6q): in whole pixels, the units of the glyph positions below.
     const upem = face.font.info.upem;
@@ -836,15 +845,7 @@ export async function writePdf(
         `/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>/FontDescriptor ${descriptorId} 0 R/W[${widths}]` +
         `${info.cff ? '' : '/CIDToGIDMap/Identity'}>>`,
     );
-    const mapped = ids.filter((g) => used.text.get(g));
-    let cmap =
-      '/CIDInit/ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo<</Registry(Adobe)/Ordering(UCS)/Supplement 0>>def\n' +
-      '/CMapName/Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000><FFFF>\nendcodespacerange\n';
-    for (let i = 0; i < mapped.length; i += 100) {
-      const chunk = mapped.slice(i, i + 100);
-      cmap += `${chunk.length} beginbfchar\n${chunk.map((g) => `<${hex4(g)}><${utf16Hex(used.text.get(g)!)}>`).join('\n')}\nendbfchar\n`;
-    }
-    cmap += 'endcmap\nCMapName currentdict/CMap defineresource pop\nend\nend\n';
+    const cmap = toUnicodeCmap(ids, font.unicodes(ids));
     out.object(unicodeId, '<</Filter/FlateDecode>>', await compress(new TextEncoder().encode(cmap)));
     out.object(
       used.objects.type0,

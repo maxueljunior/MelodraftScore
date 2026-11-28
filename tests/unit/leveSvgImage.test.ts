@@ -685,6 +685,8 @@ const fakeFont = {
   shape: (text: string) =>
     [...text].map((c, i) => ({ id: c.charCodeAt(0) > 0x3000 ? 0 : c.charCodeAt(0), cluster: i, advance: width(c) - (c === 'A' && text[i + 1] === 'V' ? 50 : 0), dx: 0, dy: 0 })),
   advances: (ids: number[]) => ids.map((id) => width(String.fromCharCode(id))),
+  // Its cmap: each character's glyph is its code (item L6o)
+  unicodes: (ids: number[]) => ids,
   outline: (id: number) => new Float32Array(id === 32 ? [] : [0, 10, 0, 1, 490, 0, 1, 490, 500, 1, 10, 500, 4]),
 } as unknown as HbFont;
 const fakeBold = { ...fakeFont } as HbFont;

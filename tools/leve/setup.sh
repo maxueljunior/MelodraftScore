@@ -229,7 +229,7 @@ if [ "$(cat "$L/hb/.key" 2>/dev/null)" != "$HB_KEY" ] || [ ! -f "$L/hb/leve_hb.w
     "$HB_SRC/harfbuzz-subset.cc" "$ROOT/tools/leve/hb/levehb.cc" -o "$L/hb/leve_hb.mjs" \
     -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sFILESYSTEM=0 \
     -sMALLOC=emmalloc --no-entry \
-    -sEXPORTED_FUNCTIONS=_lh_open,_lh_close,_lh_info,_lh_shape,_lh_advances,_lh_outline,_lh_subset,_lh_free,_malloc,_free \
+    -sEXPORTED_FUNCTIONS=_lh_open,_lh_close,_lh_info,_lh_shape,_lh_advances,_lh_outline,_lh_subset,_lh_unicodes,_lh_free,_malloc,_free \
     -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP32,HEAPU32,HEAPF32,UTF8ToString
   echo "$HB_KEY" > "$L/hb/.key"
 fi

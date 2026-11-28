@@ -37,6 +37,7 @@ interface HbModule {
   _lh_advances(font: number, glyphs: number, count: number, out: number): void;
   _lh_outline(font: number, glyph: number, length: number): number;
   _lh_subset(font: number, glyphs: number, count: number, length: number): number;
+  _lh_unicodes(font: number, glyphs: number, count: number, out: number): void;
   _lh_free(pointer: number): void;
   _malloc(size: number): number;
   _free(pointer: number): void;
@@ -137,6 +138,20 @@ export class HbFont {
     if (data) hb._lh_free(data);
     hb._free(input);
     hb._free(length);
+    return result;
+  }
+
+  /** The character of each glyph in a PDF's ToUnicode, as Qt writes it (item L6o): the first one of the Basic
+   *  Multilingual Plane the font's cmap gives it, 0 for none (and for the .notdef). */
+  unicodes(ids: number[]): number[] {
+    const hb = this.hb;
+    const input = hb._malloc(ids.length * 4 + 4);
+    const out = hb._malloc(ids.length * 4 + 4);
+    hb.HEAPU32.set(ids, input / 4);
+    hb._lh_unicodes(this.ptr, input, ids.length, out);
+    const result = Array.from(hb.HEAPU32.subarray(out / 4, out / 4 + ids.length));
+    hb._free(input);
+    hb._free(out);
     return result;
   }
 
