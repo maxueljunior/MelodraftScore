@@ -208,6 +208,14 @@ const PART_WORK = {
     const input = keys('N');
     keys('K');
     const note = keys('F+J+K+L');
+    // Item L7f: the score kept with its panel, in note input, and back: still in note input, and a D is entered
+    leve.call('leve_score_park', 'number', ['number'], [7]);
+    leve.call('leve_braille_keep', null, ['number'], [7]);
+    leve.call('leve_score_resume', 'number', ['number'], [7]);
+    leve.call('leve_braille_back', null, ['number'], [7]);
+    const kept = JSON.parse(text(leve.call('leve_braille', 'number', ['number'], [2])));
+    const next = keys('F+K+L');
+    leve.call('leve_braille_drop', null, ['number'], [7]);
     const back = keys('N');
     return (
       braille.test(welcome.text) &&
@@ -216,6 +224,8 @@ const PART_WORK = {
       shown.end > shown.start &&
       input?.braille.mode === 2 &&
       note?.edited === true &&
+      kept.mode === 2 &&
+      next?.edited === true &&
       back?.braille.mode === 1
     );
   },

@@ -181,6 +181,8 @@ export class Braille {
   private request(change: BrailleChange): Promise<boolean> {
     const first = !this.shown.text && change === 3;
     if (first) this.setState(t('brLoading'));
+    // Another notation: its panel has its own cursor (item L7f: a tab's score comes back with its own panel)
+    if (change === 2) this.cursorSent = -1;
     return this.run(async () => {
       if (!(await this.host.ready())) return false;
       try {

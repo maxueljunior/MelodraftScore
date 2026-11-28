@@ -2886,6 +2886,24 @@ void leve_braille_forget()
     leve::brailleForget();
 }
 
+//! Item L7f: the Braille panel and six-key input of the score kept under `key` (leve::brailleKeep, brailleBack and
+//! brailleDrop): put aside with it, after leve_score_park; put back after leve_score_resume; let go with it, before
+//! leve_score_drop. Only once the panel started (the braille part is there): no note input before.
+void leve_braille_keep(int key)
+{
+    leve::brailleKeep(key);
+}
+
+void leve_braille_back(int key)
+{
+    leve::brailleBack(key);
+}
+
+void leve_braille_drop(int key)
+{
+    leve::brailleDrop(key);
+}
+
 // --- Item L7e: more than one score open in the engine. The page shows one tab at a time; the engine keeps the scores
 // of the other tabs as they are (each its project, with its undo stack, parts, selections, mixer and loop), so a tab
 // that comes back is the same score, with nothing read again nor done again. The page names each score by a key; a
@@ -2908,16 +2926,15 @@ std::map<int, KeptScore> s_kept;
 }
 
 //! The open score is kept under `key`, as it is, and no score is open after it. As when another score opens, what plays
-//! stops (its sequence goes) and what the playback had not heard of its selection goes; and as in a score opened again
-//! (item L3f2), no notation of it stays in note input: the Braille panel's six-key input is one for the app. Its file
-//! stays where it was opened from (the page moves it aside, and back with it). Returns 1; 0 with no score open or a
-//! key kept already.
+//! stops (its sequence goes) and what the playback had not heard of its selection goes. Item L7f: each notation of it
+//! stays in note input or out of it, with its input state, as each desktop window keeps its own (the Braille panel's
+//! six-key input goes aside with it: leve_braille_keep). Its file stays where it was opened from (the page moves it
+//! aside, and back with it). Returns 1; 0 with no score open or a key kept already.
 int leve_score_park(int key)
 {
     if (!s_score || s_kept.count(key)) {
         return 0;
     }
-    leve_note_input_end_all();
     leve::selectionForget();
     KeptScore& kept = s_kept[key];
     kept.playback = leve::playbackKeep();

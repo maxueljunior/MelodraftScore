@@ -66,6 +66,16 @@ BrailleText brailleUpdate(mu::engraving::Score* score, BrailleChange change);
 //! score go: a score made later where that one was is another.
 void brailleForget();
 
+//! Item L7f: each score kept open (leve_score_park) keeps its panel and its six-key input, as each desktop window has
+//! its own NotationBraille: brailleKeep, as its score is kept under `key`, puts aside the panel's elements, its mode,
+//! its text and the six-key input's state (BrailleInputState, with the tie and slurs waiting for their next note), and
+//! the panel goes on as for a score opened anew (its text kept, no elements, navigation, a new six-key input);
+//! brailleBack, as the score comes back, puts them back as they were (the next BrailleChange::Other keeps them: the
+//! elements are that score's); brailleDrop lets them go with the score. Nothing kept under `key`: nothing done.
+void brailleKeep(int key);
+void brailleBack(int key);
+void brailleDrop(int key);
+
 //! NotationBraille::setCursorPosition in navigation mode: the cursor moved to `pos` in the text; on an element, it is
 //! selected (a chord's top note) and, when another than before, heard (`out.play`). Then the panel follows the
 //! selection (brailleUpdate). True when the selection was asked to change.

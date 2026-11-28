@@ -5786,8 +5786,8 @@ test.describe('light version', () => {
     await expect(page.locator('.br-mode')).toHaveText('Modo de navegação');
     await expect(cursor).toBeHidden();
 
-    // Another tab, then back: the score the engine kept (item L7e) has the note, and is out of note input, as one opened
-    // anew with the keys done again
+    // Another tab, then back: the score the engine kept (item L7e) has the note, and is out of note input, as it was
+    // left (item L7f)
     await openShort(page, 'tests/fixtures/playback/tempo.mscz');
     await page.getByRole('tab', { name: /mixer/ }).click();
     await expect(status).toContainText('Altura: C4', { timeout: 30_000 });
@@ -5802,6 +5802,94 @@ test.describe('light version', () => {
     await page.keyboard.press('Escape');
     await expect(cursor).toBeHidden();
     await expect(status).toContainText('Altura: C4');
+  });
+
+  // Item L7f: each tab keeps its note input, as each desktop window keeps its own. In mixer.mscz: N, the octave mark,
+  // C4 and a tie waiting for its next note; another tab, which has its own panel (no note input, then its own); back:
+  // still in note input, the cursor and the panel where they were, and the next C4 is tied to the first, as in the
+  // same keys without the switch (another page): the same pages and the same file (but the random IDs of the elements).
+  test('a tab that comes back keeps its note input: the cursor, the panel, the tie waiting, the next note as without the switch', async ({ page }) => {
+    const write = async (p: Page, away: boolean): Promise<Dump> => {
+      await start(p);
+      const status = p.locator('#status');
+      const cursor = p.locator('.input-cursor');
+      const area = p.locator('.br-text');
+      const mode = p.locator('.br-mode');
+      const cell = async (...keys: string[]) => {
+        for (const key of keys) await p.keyboard.down(key);
+        for (const key of [...keys].reverse()) await p.keyboard.up(key);
+      };
+      await openShort(p, 'tests/fixtures/playback/mixer.mscz');
+      await p.locator('#score').focus();
+      await p.keyboard.press('Control+Home');
+      await p.keyboard.press('ArrowRight');
+      await expect(status).toContainText('Nota; Altura: G5');
+      await p.locator('#rail [data-panel="braille"]').click();
+      await expect(area).toHaveValue(/^[⠀-⣿ ]+$/, { timeout: 30_000 });
+      await area.focus();
+      await p.keyboard.press('n');
+      await expect(mode).toHaveText('Modo de entrada de seis teclas');
+      // The octave mark and a quarter C, then the tie (dot 4, then dots 1 and 4): it waits for the next note
+      await cell('k');
+      await cell('f', 'j', 'k', 'l');
+      await expect(status).toContainText('Altura: C4');
+      await cell('j');
+      await cell('f', 'j');
+      await expect(cursor).toBeVisible();
+      // (the tie changes nothing to see: its keys are given time to reach the engine)
+      await p.waitForTimeout(500);
+      if (away) {
+        const tab = p.getByRole('tab', { name: /mixer/ });
+        const at = await cursor.getAttribute('style');
+        const text = await area.inputValue();
+        const { scoresRead } = await heldScores(p);
+        // Another tab: its own panel, in navigation, and no note input; then its own note input
+        await openShort(p, 'tests/fixtures/playback/tempo.mscz');
+        const other = p.getByRole('tab', { name: /tempo/ });
+        await expect(mode).toHaveText('Modo de navegação');
+        await expect(cursor).toBeHidden();
+        await p.locator('#score').focus();
+        await p.keyboard.press('Control+Home');
+        await area.focus();
+        await p.keyboard.press('n');
+        await expect(mode).toHaveText('Modo de entrada de seis teclas');
+        await expect(cursor).toBeVisible();
+        const otherAt = await cursor.getAttribute('style');
+        // Back: the score the engine kept, in note input, the cursor where it was, the panel's text as it was
+        await tab.click();
+        await expect(tab).toHaveAttribute('aria-selected', 'true');
+        await expect(mode).toHaveText('Modo de entrada de seis teclas');
+        await expect(cursor).toBeVisible();
+        await expect(cursor).toHaveAttribute('style', at!);
+        await expect(area).toHaveValue(text);
+        expect(await heldScores(p)).toEqual({ scoresRead: scoresRead + 1, scoresKept: 1 });
+        // And the other tab's note input is its own
+        await other.click();
+        await expect(other).toHaveAttribute('aria-selected', 'true');
+        await expect(mode).toHaveText('Modo de entrada de seis teclas');
+        await expect(cursor).toHaveAttribute('style', otherAt!);
+        await p.locator('#score').focus();
+        await p.keyboard.press('Escape');
+        await expect(cursor).toBeHidden();
+        await tab.click();
+        await expect(tab).toHaveAttribute('aria-selected', 'true');
+        await expect(mode).toHaveText('Modo de entrada de seis teclas');
+        await expect(cursor).toHaveAttribute('style', at!);
+      }
+      // The next C4, tied to the first (the input cursor moves past it)
+      await area.focus();
+      const before = await cursor.getAttribute('style');
+      await cell('f', 'j', 'k', 'l');
+      await expect(cursor).not.toHaveAttribute('style', before!);
+      await expect(status).toContainText('Altura: C4');
+      await expect(p.getByRole('tab', { name: /mixer/ })).toContainText('*');
+      return dumpOf(p);
+    };
+    const control = await write(await page.context().newPage(), false);
+    expect(Object.values(control.files).some((text) => text.includes('<Tie'))).toBe(true);
+    const after = await write(page, true);
+    expect(after.shown).toEqual(control.shown);
+    expect(scoreOf(after)).toEqual(scoreOf(control));
   });
 
   // Item L3f3: Preferences > Braille. "Show braille panel" is View > Braille's state, and the advanced options are off

@@ -6,6 +6,7 @@
 #include "levebraille.h"
 
 #include <algorithm>
+#include <map>
 #include <sstream>
 #include <vector>
 
@@ -91,9 +92,27 @@ void setCurrentItemPosition(int start, int end)
     s_end = end;
 }
 
+//! Item L7f: the panel of each score kept (brailleKeep), by the score's key. A pointer, as the others.
+struct KeptPanel {
+    BrailleEngravingItemList* list = nullptr;
+    Measure* currentMeasure = nullptr;
+    EngravingItem* currentItem = nullptr;
+    const Score* listScore = nullptr;
+    std::string info;
+    int cursorPosition = 0;
+    int start = -1;
+    int end = -1;
+    BrailleMode mode = BrailleMode::Navigation;
+    BrailleInputState* input = nullptr;
+};
+std::map<int, KeptPanel>* s_keptPanels = nullptr;
+//! The panel came back with its score (brailleBack): the next BrailleChange::Other keeps its elements
+bool s_back = false;
+
 //! The list's elements are another score's, or of a score opened again: forgotten, the text kept
 void forgetElements()
 {
+    s_back = false;
     list()->setBrailleStr(list()->brailleStr());
     s_currentMeasure = nullptr;
     s_currentItem = nullptr;
@@ -753,7 +772,10 @@ void leve::brailleSetIntervalDirection(int direction)
 
 leve::BrailleText leve::brailleUpdate(Score* score, BrailleChange change)
 {
-    if (change == BrailleChange::Other || (s_listScore && s_listScore != score)) {
+    //! (item L7f: unless the panel just came back with this score, brailleBack)
+    const bool back = s_back;
+    s_back = false;
+    if ((change == BrailleChange::Other && !back) || (s_listScore && s_listScore != score)) {
         forgetElements();
     }
     followNoteInput(score);
@@ -770,6 +792,75 @@ leve::BrailleText leve::brailleUpdate(Score* score, BrailleChange change)
 void leve::brailleForget()
 {
     forgetElements();
+}
+
+void leve::brailleKeep(int key)
+{
+    if (!s_keptPanels) {
+        s_keptPanels = new std::map<int, KeptPanel>();
+    }
+    brailleDrop(key);
+    KeptPanel& kept = (*s_keptPanels)[key];
+    kept.list = list();
+    kept.currentMeasure = s_currentMeasure;
+    kept.currentItem = s_currentItem;
+    kept.listScore = s_listScore;
+    kept.info = s_info ? *s_info : std::string();
+    kept.cursorPosition = s_cursorPosition;
+    kept.start = s_start;
+    kept.end = s_end;
+    kept.mode = s_mode;
+    kept.input = s_input;
+    //! The panel goes on as for a score opened anew: the text it shows stays (BrailleChange::Other), with no elements,
+    //! in navigation mode (BrailleModel::load), with a six-key input of its own (a desktop window's new NotationBraille)
+    s_list = nullptr;
+    list()->setBrailleStr(kept.list->brailleStr());
+    s_currentMeasure = nullptr;
+    s_currentItem = nullptr;
+    s_listScore = nullptr;
+    s_mode = BrailleMode::Navigation;
+    s_input = nullptr;
+    s_back = false;
+}
+
+void leve::brailleBack(int key)
+{
+    if (!s_keptPanels) {
+        return;
+    }
+    auto it = s_keptPanels->find(key);
+    if (it == s_keptPanels->end()) {
+        return;
+    }
+    KeptPanel& kept = it->second;
+    delete s_list;
+    s_list = kept.list;
+    s_currentMeasure = kept.currentMeasure;
+    s_currentItem = kept.currentItem;
+    s_listScore = kept.listScore;
+    setBrailleInfo(kept.info);
+    s_cursorPosition = kept.cursorPosition;
+    s_start = kept.start;
+    s_end = kept.end;
+    s_mode = kept.mode;
+    delete s_input;
+    s_input = kept.input;
+    s_keptPanels->erase(it);
+    s_back = true;
+}
+
+void leve::brailleDrop(int key)
+{
+    if (!s_keptPanels) {
+        return;
+    }
+    auto it = s_keptPanels->find(key);
+    if (it == s_keptPanels->end()) {
+        return;
+    }
+    delete it->second.list;
+    delete it->second.input;
+    s_keptPanels->erase(it);
 }
 
 bool leve::brailleCursor(Score* score, int pos, SelectionClick& out)

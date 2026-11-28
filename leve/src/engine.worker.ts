@@ -621,6 +621,8 @@ const KEPT_DIR = '/work/kept';
 function park(): void {
   const e = engine!;
   if (opened && opened.key && e.ccall('leve_score_park', 'number', ['number'], [opened.key]) === 1) {
+    // Its Braille panel and six-key input with it, in note input or not (item L7f), once the panel started
+    if (e.leveParts.loaded.braille) e.ccall('leve_braille_keep', null, ['number'], [opened.key]);
     e.FS.mkdirTree(KEPT_DIR);
     removeAll(`${KEPT_DIR}/${opened.key}`);
     if (exists(SCORE_DIR)) e.FS.rename(SCORE_DIR, `${KEPT_DIR}/${opened.key}`);
@@ -656,9 +658,12 @@ function useScore(key: number): (ShownNotation & HeldScores) | null {
   park();
   keptScores.delete(key);
   if (engine.ccall('leve_score_resume', 'number', ['number'], [key]) !== 1) {
+    if (engine.leveParts.loaded.braille) engine.ccall('leve_braille_drop', null, ['number'], [key]);
     removeAll(`${KEPT_DIR}/${key}`);
     return null;
   }
+  // Its Braille panel as it was, and its note input where it was (item L7f)
+  if (engine.leveParts.loaded.braille) engine.ccall('leve_braille_back', null, ['number'], [key]);
   removeAll(SCORE_DIR);
   if (exists(`${KEPT_DIR}/${key}`)) engine.FS.rename(`${KEPT_DIR}/${key}`, SCORE_DIR);
   opened = state;
@@ -672,7 +677,11 @@ function dropScore(key: number): void {
   if (opened?.key === key) park();
   if (!keptScores.has(key)) return;
   // The Braille panel forgets the elements it has (they may be this score's), once it started (item L3f)
-  if (e.leveParts.loaded.braille) e.ccall('leve_braille_forget', null);
+  // (and the panel kept with it, item L7f)
+  if (e.leveParts.loaded.braille) {
+    e.ccall('leve_braille_forget', null);
+    e.ccall('leve_braille_drop', null, ['number'], [key]);
+  }
   e.ccall('leve_score_drop', 'number', ['number'], [key]);
   removeAll(`${KEPT_DIR}/${key}`);
   keptScores.delete(key);
