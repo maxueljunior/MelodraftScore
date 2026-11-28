@@ -19,6 +19,7 @@ import {
   type AudioFormat,
   type BraillePrefs,
   type EngineRequest,
+  type HeldScores,
   type ImportOptions,
   type LassoRect,
   type PageFont,
@@ -183,6 +184,10 @@ async function loadSelectionPage(index: number): Promise<DrawPage | null> {
 
 interface OpenScore {
   id: string;
+  /** Item L7e: the engine's name for the score, by which it keeps it open while another tab is shown. */
+  key: number;
+  /** When it was last shown (a count): the engine lets go first the score shown longest ago (ENGINE_SCORES). */
+  used: number;
   name: string;
   /** The file's name without its suffix: the name the save dialogs suggest. */
   title: string;
@@ -193,9 +198,10 @@ interface OpenScore {
   /** The score's file and its name: the one opened, or after a save the saved .mscz (Save reads its version). */
   bytes: ArrayBuffer;
   bytesName: string;
-  /** What the engine opens again when the tab comes back (it holds one score at a time): the file first opened (its
-   *  bytes, name and, for an .mscx, its folder's files), also after a save, with `partOps` done on it again in order.
-   *  So the undo stack comes back whole, and with the desktop's clean state, where the score was opened (item L7c). */
+  /** What the engine opens again when the tab comes back and the engine has not kept it (item L7e: past ENGINE_SCORES,
+   *  or after the engine broke): the file first opened (its bytes, name and, for an .mscx, its folder's files), also
+   *  after a save, with `partOps` done on it again in order. So the undo stack comes back whole, and with the desktop's
+   *  clean state, where the score was opened (item L7c). */
   source: { bytes: ArrayBuffer; name: string; folder?: WrittenFile[]; import?: ImportOptions };
   /** Where File > Save writes again: the file chosen in the browser's save dialog, or the score's uncompressed
    *  folder (saved or opened here) and its main file's name. Neither before the first save (and never where the
@@ -243,8 +249,52 @@ interface OpenScore {
 }
 const scores: OpenScore[] = [];
 let current: OpenScore | null = null;
+
+// --- Item L7e: the engine keeps the scores of the tabs open (each with its undo stack, parts, selections and mixer),
+// and the one shown is the one it has open: a tab that comes back is the same score, with nothing read nor done again.
+// Past ENGINE_SCORES, or ENGINE_BUDGET_MB, it lets go the one shown longest ago, which opens again from its file with
+// its changes done again (`source`, `partOps`), as every tab did before.
+
+/** How many scores the engine holds at most, the one shown with them. */
+const ENGINE_SCORES = 4;
+/** And what it may have allocated, all in all, before it lets go the ones kept (the one shown never): a kept triumph
+ *  costs about 3 MB, a kept goldberg (119 pages) about 100, and the engine's memory never shrinks. */
+const ENGINE_BUDGET_MB = 128;
+/** The scores the engine holds, by their keys, as the worker last said (HeldScores): the one open, and the others. */
+let engineOpen = 0;
+const engineKept = new Set<number>();
+let engineUsedMB = 0;
+let nextKey = 1;
+let shownCount = 0;
+function heldByEngine(held: HeldScores['held']): void {
+  engineOpen = held.open;
+  engineKept.clear();
+  for (const key of held.kept) engineKept.add(key);
+  engineUsedMB = held.usedMB;
+}
 /** The score the engine has open now. */
-let inEngine: OpenScore | null = null;
+const inEngineScore = (): OpenScore | null => (engineOpen ? (scores.find((score) => score.key === engineOpen) ?? null) : null);
+/** The worker keeps the score open, if any, when another opens or comes back: so the page counts on it as it asks,
+ *  in case the request fails (the worker's answer says it again). */
+function parkingOpen(): void {
+  if (engineOpen) engineKept.add(engineOpen);
+  engineOpen = 0;
+}
+/** The engine lets go the scores it keeps that were shown longest ago (a key of no tab first) while it holds more than
+ *  ENGINE_SCORES, or has more than ENGINE_BUDGET_MB allocated; never the one open. `coming`: before it opens that one
+ *  more (and the one open now is kept then). */
+async function fitEngine(coming?: OpenScore): Promise<void> {
+  const usedOf = (key: number) => scores.find((score) => score.key === key)?.used ?? -1;
+  // (the browser test sets a budget of its own)
+  const budget = (window as unknown as { leveEngineBudgetMB?: number }).leveEngineBudgetMB ?? ENGINE_BUDGET_MB;
+  for (;;) {
+    const held = new Set([...engineKept, ...(engineOpen ? [engineOpen] : []), ...(coming ? [coming.key] : [])]);
+    if (held.size <= ENGINE_SCORES && engineUsedMB <= budget) return;
+    const oldest = [...engineKept].filter((key) => key !== coming?.key).sort((a, b) => usedOf(a) - usedOf(b))[0];
+    if (oldest === undefined) return;
+    heldByEngine((await engine.request('drop', { key: oldest })).held);
+  }
+}
 
 const view = new ScoreView(
   desk,
@@ -372,15 +422,20 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     const kept = bytes.slice(0);
     await ready;
     await names;
-    if (inEngine && scores.includes(inEngine)) {
-      const before = inEngine;
+    const before = inEngineScore();
+    if (before) {
       await keepMixer(before);
       before.selection = (await engine.request('selectionSave', {}).catch(() => '')) || undefined;
     }
     // Preferences > Import as they are now (item L4e); the tab keeps them, to open the file the same way again
     const prefs = importOptions();
-    const send = (data: ArrayBuffer, askNames: boolean) =>
-      watchOpening(engine.request('open', { name, bytes: data, folder: from?.files, import: prefs, askNames }, [data]), name);
+    // Item L7e: the engine keeps the score open before (ENGINE_SCORES)
+    const key = nextKey++;
+    await fitEngine({ key } as OpenScore);
+    const send = (data: ArrayBuffer, askNames: boolean) => {
+      parkingOpen();
+      return watchOpening(engine.request('open', { name, bytes: data, folder: from?.files, import: prefs, askNames, key }, [data]), name);
+    };
     // A file of MuseScore 1 looks its instruments up by their names too (item L5l14): the worker says so, and the file
     // goes again after them (without them, if they did not come)
     let got = await send(bytes, names === null);
@@ -390,6 +445,8 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     }
     if ('needsNames' in got) throw new Error(`could not open ${name}`);
     const opened = got;
+    heldByEngine(opened.held);
+    await fitEngine();
     // The windows the desktop app shows while it reads the file (a Capella file with an error says "Import failed",
     // item L4l): the score opens once each one is answered, with what was read.
     if (opened.warnings.length) {
@@ -400,6 +457,8 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     }
     const score: OpenScore = {
       id,
+      key,
+      used: 0,
       name,
       title: titleOf(name),
       shown: opened.displayName,
@@ -433,7 +492,6 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
       score.needSave = true;
       score.changedOutsideStack = true;
     }
-    inEngine = score;
     scores.push(score);
     toast.textContent = '';
     await activate(score);
@@ -443,7 +501,6 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     void putRecentFrom(score, file, modified);
   } catch (error) {
     desk.dataset.state = 'error';
-    if (inEngine && !scores.includes(inEngine)) inEngine = null;
     if (engineCancelled(error)) {
       // Cancel stopped the engine's worker in the middle (item L4q): no tab for the file, and no window, since nothing
       // broke. The tab shown opens again in the new worker (onRestart); the others when chosen.
@@ -469,7 +526,7 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
       const text = t('cannotRead', name);
       setStatus(text);
       toast.textContent = '';
-      if (inEngine) reopenCurrent();
+      if (current) reopenCurrent();
       const { ask } = await import('./dialog');
       await ask(text, readError ? engineText(readError) : t('readError'), [{ label: t('ok'), value: 'ok', primary: true }]);
       return;
@@ -477,16 +534,15 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     const text = t('openFailed', name, error instanceof Error ? error.message : String(error));
     setStatus(text);
     tell(text);
-    // The engine closed the score it had open to read this file: the tab shown opens in it again.
-    if (inEngine) reopenCurrent();
+    // The engine put the score it had open aside to read this file (item L7e): the tab shown comes back.
+    if (current) reopenCurrent();
   }
 }
 
-/** The engine no longer has the tab shown open (a file that did not open closed it, or the engine broke and a clean
- *  one took its place, item L4k): it opens there again, as a tab that comes back, with its parts and its undo stack
- *  (partOps), where it was scrolled. */
+/** The engine no longer has the tab shown open (it put it aside to read a file that did not open, item L7e, or the
+ *  engine broke and a clean one took its place, item L4k): it comes back, from the scores the engine kept, or opened
+ *  again with its parts and its undo stack (partOps), where it was scrolled. */
 function reopenCurrent(): void {
-  inEngine = null;
   if (!current) return;
   current.scroll = [desk.scrollLeft, desk.scrollTop];
   void activate(current);
@@ -569,16 +625,32 @@ function makeThumb(score: OpenScore, page: HTMLCanvasElement): void {
   }, 'image/png');
 }
 
-/** Opens a tab's score in the engine again (it holds one score at a time). The mixer of the score it had open goes
- *  with that score first, if it changed. */
+/** Makes a tab's score the one the engine has open: the same score, if the engine kept it (item L7e), or else opened
+ *  again from its file, with everything done since. The mixer and the selection of the score it had open are kept
+ *  first, for when that one has to be opened again (the engine let it go). */
 async function openInEngine(score: OpenScore): Promise<void> {
-  const before = inEngine;
-  if (before && before !== score && scores.includes(before)) {
+  const before = inEngineScore();
+  if (before && before !== score) {
     await keepMixer(before);
     // Its selection too (item L5j2), put back when it opens again
     before.selection = (await engine.request('selectionSave', {}).catch(() => '')) || undefined;
   }
-  await engine.request('open', {
+  if (engineKept.has(score.key)) {
+    parkingOpen();
+    const back = await engine.request('use', { key: score.key });
+    if (back) {
+      heldByEngine(back.held);
+      score.sizes = back.pageSizes;
+      score.parts = back.parts;
+      await fitEngine();
+      return;
+    }
+    // (the engine had it not: it started again meanwhile)
+    engineKept.delete(score.key);
+  }
+  await fitEngine(score);
+  parkingOpen();
+  const opened = await engine.request('open', {
     name: score.source.name,
     bytes: score.source.bytes.slice(0),
     mixer: score.mixer,
@@ -587,14 +659,17 @@ async function openInEngine(score: OpenScore): Promise<void> {
     // Its parts as they were: opened, closed, their mute and solo, and the one shown (item L7), with what was undone
     // and redone (item L7c).
     parts: { ops: score.partOps, view: score.parts.view, mixer: score.partsMixer },
+    key: score.key,
   });
-  inEngine = score;
+  if (!('needsNames' in opened)) heldByEngine(opened.held);
   // The selection it had when the engine opened another score (item L5j2): the score opens again the same way, so
   // the same elements are found in the same places
   if (score.selection) await engine.request('selectionRestore', { saved: score.selection }).catch(() => false);
+  await fitEngine();
 }
 
-/** The mixer of the score the engine has open, kept when it changed: the engine holds one score at a time. */
+/** The mixer of the score the engine has open, kept when it changed: for when the engine lets that score go and opens
+ *  it again (item L7e). */
 async function keepMixer(score: OpenScore): Promise<void> {
   if (!score.mixerChanged) return;
   score.mixer = (await engine.request('mixerSettings', {})) || undefined;
@@ -609,11 +684,12 @@ function activate(score: OpenScore): Promise<void> {
   const run = switching.then(async () => {
     if (wanted !== score || !scores.includes(score)) return;
     if (current && current !== score) current.scroll = [desk.scrollLeft, desk.scrollTop];
-    if (inEngine !== score) {
+    if (inEngineScore() !== score) {
       desk.dataset.state = 'opening';
       await openInEngine(score);
     }
     current = score;
+    score.used = ++shownCount;
     if (!score.zoom) {
       // The score area shown first, so the default zoom fits the view as it will be
       app.dataset.area = 'score';
@@ -713,11 +789,12 @@ function changeParts<R extends ShownNotation>(
   const run = switching.then(async () => {
     if (!scores.includes(score)) return;
     const wasShown = current === score && app.dataset.area === 'score';
-    const wasInEngine = inEngine === score;
-    if (current !== score || inEngine !== score) {
+    const wasInEngine = inEngineScore() === score;
+    if (current !== score || !wasInEngine) {
       if (current && current !== score) current.scroll = [desk.scrollLeft, desk.scrollTop];
-      if (inEngine !== score) await openInEngine(score);
+      if (!wasInEngine) await openInEngine(score);
       current = score;
+      score.used = ++shownCount;
     }
     let before = partShown(score);
     const stackBefore = score.parts.index;
@@ -896,7 +973,7 @@ async function currentInEngine(): Promise<OpenScore> {
   await switching;
   const score = current;
   if (!score) throw new Error(t('noScoreOpen'));
-  if (inEngine !== score) await openInEngine(score);
+  if (inEngineScore() !== score) await openInEngine(score);
   return score;
 }
 
@@ -1310,6 +1387,8 @@ engine.onPlay = ({ state }) => showPlay(state);
 // The engine broke and a clean one took its place (item L4k): the audio engine, linked to the old one, goes (the next
 // Play starts a new one, with the sounds kept in the browser), and the tab shown opens again.
 engine.onRestart = () => {
+  // (the new engine holds no score: each tab opens again in it when it comes back)
+  heldByEngine({ open: 0, kept: [], usedMB: 0 });
   audio?.close();
   audio = null;
   clearTimeout(audioIdleTimer);
@@ -1345,9 +1424,10 @@ const saveKinds = (canPickFolder: () => boolean): FileKind[] => [
 ];
 
 /** After File > Save or Save as, the score is the saved file, as in the desktop app: its name, and the file Save
- *  writes again. `modified`: when the saved file was last changed on the device, if the page knows. The engine still
- *  opens the file first opened when the tab comes back, with everything done since (`source`, `partOps` and the
- *  mixer): so Undo goes on past the save, as in the desktop, whose undo stack a save keeps (item L7c). */
+ *  writes again. `modified`: when the saved file was last changed on the device, if the page knows. The engine keeps
+ *  the score as it is (item L7e); one it let go still opens from the file first opened, with everything done since
+ *  (`source`, `partOps` and the mixer): so Undo goes on past the save, as in the desktop, whose undo stack a save keeps
+ *  (item L7c). */
 function keep(score: OpenScore, name: string, bytes: Uint8Array, bytesName = name, modified = Date.now()): void {
   score.name = name;
   // Saved somewhere: Save writes there now (score.handle or score.folder), no longer into the file opened.
@@ -1668,6 +1748,10 @@ async function closeScore(score: OpenScore | null = current): Promise<void> {
 function dropScore(score: OpenScore): void {
   const at = scores.indexOf(score);
   scores.splice(at, 1);
+  // Item L7e: the engine lets it go now (kept, or the one open), before another tab comes
+  if (scores.length && (engineOpen === score.key || engineKept.has(score.key))) {
+    void engine.request('drop', { key: score.key }).then((held) => heldByEngine(held.held), () => {});
+  }
   if (score === current) {
     current = null;
     const next = scores[Math.min(at, scores.length - 1)];
@@ -1675,8 +1759,8 @@ function dropScore(score: OpenScore): void {
       void activate(next).then(() => $<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus());
     } else {
       view.clear();
-      inEngine = null;
-      // No score left: the audio engine goes at once (item L5v).
+      heldByEngine({ open: 0, kept: [], usedMB: 0 });
+      // No score left: the audio engine goes at once (item L5v), and every score the engine held.
       void engine.request('close', {}).finally(() => void releaseAudio(true));
       delete desk.dataset.pages;
       document.title = 'Notavia';
@@ -2154,6 +2238,7 @@ function showMixer(): void {
         return true;
       },
       changed: (play) => {
+        const inEngine = inEngineScore();
         if (inEngine) {
           inEngine.mixerChanged = true;
           // ProjectAudioSettings::settingsChanged and the mute and solo mark the desktop's score not saved, outside
@@ -3139,4 +3224,24 @@ Object.assign(window, {
   leveAudioPeak: () => audio?.peak() ?? 0,
   // Item L5v: lets the audio engine go now, as a minute without playing does; true when it went.
   leveReleaseAudio: () => releaseAudio(),
+  // Item L7e: the tab shown as the engine has it: each page's draw commands, of the notation shown and of the score
+  // itself, and the .mscz Save writes (base64), to compare a tab that comes back with itself before.
+  leveDump: async () => {
+    const score = await currentInEngine();
+    const shown: string[] = [];
+    for (let index = 0; index < score.sizes.length; index += 1) shown.push(JSON.stringify((await engine.request('page', { index })).page));
+    const [count] = (await engine.request('exportBegin', { notations: [-1] })).pageCounts;
+    const main: string[] = [];
+    for (let index = 0; index < count; index += 1) main.push(JSON.stringify((await engine.request('page', { index, notation: -1 })).page));
+    const [file] = (await engine.request('write', { format: 'mscz', name: 'dump' })).files;
+    let mscz = '';
+    for (let at = 0; at < file.bytes.length; at += 0x8000) mscz += String.fromCharCode(...file.bytes.subarray(at, at + 0x8000));
+    return { shown, main, mscz: btoa(mscz) };
+  },
+  // Item L7e: the engine lets go every score it keeps besides the one shown, which then open again from their files
+  // with their changes done again when their tabs come back, as before (the browser test compares the two ways).
+  leveDropKept: async () => {
+    await switching;
+    for (const key of [...engineKept]) heldByEngine((await engine.request('drop', { key })).held);
+  },
 });

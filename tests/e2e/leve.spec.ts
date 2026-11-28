@@ -120,6 +120,28 @@ test.describe('light version', () => {
 
   type Stats = { resources: { name: string; initiatorType: string }[]; engineParts: string[]; lateParts: string[] };
   const engineStats = (page: Page) => page.evaluate(() => (window as unknown as { leveStats(): Promise<Stats> }).leveStats());
+  /** Item L7e: the scores the engine has read from their files, and the ones it keeps besides the one shown. */
+  const heldScores = (page: Page) =>
+    page.evaluate(async () => {
+      const stats = await (window as unknown as { leveStats(): Promise<{ scoresRead: number; scoresKept: number }> }).leveStats();
+      return { scoresRead: stats.scoresRead, scoresKept: stats.scoresKept };
+    });
+  /** Item L7e: the tab shown as the engine has it (window.leveDump): the draw commands of each page of the notation
+   *  shown and of the score itself, and each file of the .mscz Save writes. */
+  type Dump = { shown: string[]; main: string[]; files: Record<string, string> };
+  const dumpOf = async (page: Page): Promise<Dump> => {
+    const { shown, main, mscz } = await page.evaluate(() =>
+      (window as unknown as { leveDump(): Promise<{ shown: string[]; main: string[]; mscz: string }> }).leveDump(),
+    );
+    const files = unzipSync(new Uint8Array(Buffer.from(mscz, 'base64')));
+    return { shown, main, files: Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, Buffer.from(bytes).toString('latin1')])) };
+  };
+  /** The same, without the element IDs a file saved has (random for each element made: another one made again by the
+   *  same change has another), nor the pages of the notation shown. */
+  const scoreOf = (dump: Dump) => ({
+    main: dump.main,
+    files: Object.fromEntries(Object.entries(dump.files).map(([name, text]) => [name, text.replace(/<eid>[^<]*<\/eid>/g, '')])),
+  });
 
   /** Share of the canvas's pixels that are not white. */
   const inkOf = (page: Page, index: number) =>
@@ -1110,10 +1132,11 @@ test.describe('light version', () => {
     await expect(page.locator('#score')).not.toHaveAttribute('data-pages', '3');
     await expect(page.locator('canvas.page[data-index="0"]')).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
 
-    // Back to the first: the engine opens it again and draws the same pages.
+    // Back to the first: the engine kept it (item L7e), and draws the same pages without reading it again.
     await page.getByRole('tab', { name: 'triumph' }).click();
     await expect(page.getByRole('tab', { name: 'triumph' })).toHaveAttribute('aria-selected', 'true');
     await expectTriumph(page);
+    expect(await heldScores(page)).toEqual({ scoresRead: 2, scoresKept: 1 });
 
     // The keyboard moves between tabs (arrows) and opens one (Enter).
     await page.getByRole('tab', { name: 'triumph' }).focus();
@@ -1125,6 +1148,8 @@ test.describe('light version', () => {
     await page.getByRole('button', { name: 'Fechar repeats' }).click();
     await expect(tabs).toHaveCount(1);
     await expectTriumph(page);
+    // The tab closed is let go
+    expect(await heldScores(page)).toEqual({ scoresRead: 2, scoresKept: 0 });
     await page.getByRole('button', { name: 'Fechar triumph' }).click();
     await expect(tabs).toHaveCount(0);
     await expect(page.locator('#app')).toHaveAttribute('data-area', 'home');
@@ -4699,7 +4724,7 @@ test.describe('light version', () => {
     await expect(partTab).toHaveCount(1);
     await expect(scoreTab).toHaveAttribute('aria-selected', 'true');
 
-    // Another score, and back: the engine opens the file again and does it all again, the undo stack too
+    // Another score, and back: the engine kept the score (item L7e), with its undo stack
     await openShort(page, SECOND);
     await scoreTab.click();
     await expect(scoreTab).toHaveAttribute('aria-selected', 'true');
@@ -4730,6 +4755,159 @@ test.describe('light version', () => {
     await expect(page.locator('.tab.part')).toHaveCount(0);
     await expect(scoreTab).toHaveText('real-wizard');
     await context.close();
+  });
+
+  // Item L7e: the engine keeps the scores of the tabs open, so a tab that comes back is the same score. Undo twice and
+  // Redo twice, a dump of the tab before each and after the last (its pages and its saved file).
+  const undoCycle = async (page: Page): Promise<Dump[]> => {
+    const dumps = [await dumpOf(page)];
+    for (const key of ['Control+Z', 'Control+Z', 'Control+Shift+Z', 'Control+Shift+Z']) {
+      await page.locator('#score').focus();
+      await page.keyboard.press(key);
+      dumps.push(await dumpOf(page));
+    }
+    return dumps;
+  };
+  /** Before the switch the cycle runs twice (the second from where the first ended, as the one after the switch
+   *  starts); after it, again; then the engine lets the score go (as past ENGINE_SCORES), and the tab that comes back
+   *  is opened from its file with its changes done again, the way before; and the cycle again. */
+  async function compareComingBack(page: Page, tab: Locator, away: Locator): Promise<void> {
+    await undoCycle(page);
+    const control = await undoCycle(page);
+    // (pages and a file to compare, and an Undo that changes them)
+    expect(control[0].shown.length).toBeGreaterThan(0);
+    expect(control[0].main.length).toBeGreaterThan(0);
+    expect(Object.keys(control[0].files).filter((name) => name.endsWith('.mscx')).length).toBeGreaterThan(0);
+    expect(control[1].files).not.toEqual(control[0].files);
+    expect(control[2].files).not.toEqual(control[1].files);
+    const status = await page.locator('#status').textContent();
+    const { scoresRead } = await heldScores(page);
+    await away.click();
+    await expect(away).toHaveAttribute('aria-selected', 'true');
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    // Not read again: the same score, its pages and its file the same, byte for byte, and its selection
+    expect(await heldScores(page)).toEqual({ scoresRead, scoresKept: 2 });
+    await expect(page.locator('#status')).toHaveText(status ?? '');
+    const after = await undoCycle(page);
+    expect(after[0]).toEqual(control[4]);
+    expect(after).toEqual(control);
+
+    await away.click();
+    await expect(away).toHaveAttribute('aria-selected', 'true');
+    await page.evaluate(() => (window as unknown as { leveDropKept(): Promise<void> }).leveDropKept());
+    expect(await heldScores(page)).toEqual({ scoresRead, scoresKept: 0 });
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    expect((await heldScores(page)).scoresRead).toBe(scoresRead + 1);
+    const replayed = await undoCycle(page);
+    // The same drawing, and the same file but for the IDs of the elements the changes made again
+    expect(replayed.map((dump) => dump.shown)).toEqual(after.map((dump) => dump.shown));
+    expect(replayed.map(scoreOf)).toEqual(after.map(scoreOf));
+  }
+
+  test('a tab that comes back with its parts changed is the score the engine kept: pages, file, Undo and Redo', async ({ page }) => {
+    await start(page);
+    await openShort(page, 'tests/fixtures/editor/real-wizard.mscz');
+    const scoreTab = page.locator('.tab:not(.part) [role="tab"]').first();
+    // Flute duplicated, the copy renamed and opened in its tab (two changes on the undo stack, one outside it)
+    await page.getByRole('button', { name: 'Partes…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Partes' });
+    await dialog.getByRole('button', { name: 'Ações da parte Flute' }).click();
+    await dialog.getByRole('menu', { name: 'Ações da parte Flute' }).getByRole('menuitem', { name: 'Duplicar' }).click();
+    await expect(dialog.getByRole('textbox', { name: 'Nome da parte' })).toHaveValue('Flute (copiar)');
+    await page.keyboard.type('Flauta 2');
+    await page.keyboard.press('Enter');
+    await expect(dialog.locator('.dlg-part b')).toHaveText(['Flute', 'Flauta 2', 'Piano']);
+    await dialog.getByRole('checkbox', { name: /Flauta 2/ }).check();
+    await dialog.getByRole('button', { name: 'Abrir selecionada' }).click();
+    const partTab = page.getByRole('tab', { name: 'Flauta 2 (parte de real-wizard)' });
+    await expect(partTab).toHaveAttribute('aria-selected', 'true');
+    // Two other tabs
+    await openShort(page, SECOND);
+    await openShort(page, 'tests/fixtures/playback/tempo.mscz');
+    // The part shown when its tab comes back
+    await partTab.click();
+    await expect(partTab).toHaveAttribute('aria-selected', 'true');
+    const part = await dumpOf(page);
+    await page.getByRole('tab', { name: 'repeats' }).click();
+    await partTab.click();
+    await expect(partTab).toHaveAttribute('aria-selected', 'true');
+    expect(await dumpOf(page)).toEqual(part);
+    // The score shown, with Undo and Redo
+    await scoreTab.click();
+    await expect(scoreTab).toHaveAttribute('aria-selected', 'true');
+    await compareComingBack(page, scoreTab, page.getByRole('tab', { name: 'repeats' }));
+  });
+
+  test('a tab that comes back with notes written in Braille is the score the engine kept: pages, file, Undo, Redo, selection', async ({ page }) => {
+    await start(page);
+    const status = page.locator('#status');
+    await openShort(page, 'tests/fixtures/playback/mixer.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Nota; Altura: G5');
+    await page.locator('#rail [data-panel="braille"]').click();
+    const area = page.locator('.br-text');
+    await expect(area).toHaveValue(/^[⠀-⣿ ]+$/, { timeout: 30_000 });
+    await area.focus();
+    await page.keyboard.press('n');
+    await expect(page.locator('.br-mode')).toHaveText('Modo de entrada de seis teclas');
+    const cell = async (...keys: string[]) => {
+      for (const key of keys) await page.keyboard.down(key);
+      for (const key of [...keys].reverse()) await page.keyboard.up(key);
+    };
+    // The octave mark, then C, D, E and F, quarters
+    await cell('k');
+    for (const [keys, pitch] of [
+      [['f', 'j', 'k', 'l'], 'C4'],
+      [['f', 'k', 'l'], 'D4'],
+      [['f', 'd', 'j', 'l'], 'E4'],
+      [['f', 'd', 'j', 'k', 'l'], 'F4'],
+    ] as const) {
+      await cell(...keys);
+      await expect(status).toContainText(`Altura: ${pitch}`);
+    }
+    await page.keyboard.press('n');
+    await expect(page.locator('.br-mode')).toHaveText('Modo de navegação');
+    const tab = page.getByRole('tab', { name: /mixer/ });
+    await openShort(page, SECOND);
+    await openShort(page, 'tests/fixtures/playback/tempo.mscz');
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await compareComingBack(page, tab, page.getByRole('tab', { name: 'repeats' }));
+  });
+
+  // Item L7e: the engine holds 4 scores at most (ENGINE_SCORES), and only while what it has allocated is in its budget
+  // (ENGINE_BUDGET_MB, here set lower): past them, the one shown longest ago is let go, and its tab comes back opened
+  // from its file again.
+  test('the engine keeps 4 scores at most, within its memory budget; a score let go opens again when its tab comes back', async ({ page }) => {
+    await start(page);
+    const files = ['tests/fixtures/editor/real-wizard.mscz', SECOND, 'tests/fixtures/playback/tempo.mscz', 'tests/fixtures/playback/mixer.mscz'];
+    for (const file of files) await openShort(page, file);
+    expect(await heldScores(page)).toEqual({ scoresRead: 4, scoresKept: 3 });
+    // A fifth: the first goes
+    await openShort(page, 'tests/fixtures/playback/metronome.mscz');
+    expect(await heldScores(page)).toEqual({ scoresRead: 5, scoresKept: 3 });
+    const first = page.getByRole('tab', { name: 'real-wizard' });
+    await first.click();
+    await expect(first).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+    // Opened again from its file; then the second goes, shown longest ago
+    expect(await heldScores(page)).toEqual({ scoresRead: 6, scoresKept: 3 });
+    await page.getByRole('tab', { name: 'tempo' }).click();
+    await expect(page.getByRole('tab', { name: 'tempo' })).toHaveAttribute('aria-selected', 'true');
+    expect(await heldScores(page)).toEqual({ scoresRead: 6, scoresKept: 3 });
+    // A budget of 1 MB: each score kept goes as soon as another is shown
+    await page.evaluate(() => Object.assign(window, { leveEngineBudgetMB: 1 }));
+    await page.getByRole('tab', { name: 'mixer' }).click();
+    await expect(page.getByRole('tab', { name: 'mixer' })).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(() => heldScores(page)).toEqual({ scoresRead: 6, scoresKept: 0 });
+    await page.getByRole('tab', { name: 'tempo' }).click();
+    await expect(page.getByRole('tab', { name: 'tempo' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+    await expect.poll(() => heldScores(page)).toEqual({ scoresRead: 7, scoresKept: 0 });
   });
 
   // Item L3h: Preferences > Score's "Style for parts", read when the page loads, as the desktop reads it when it
@@ -5558,8 +5736,8 @@ test.describe('light version', () => {
 
   // Item L3f2: the six-key input. N turns it on with the note input (the mode's name, the green cursor, the note input
   // cursor on the score); an octave mark (dot 5) and a quarter C (dots 1, 4, 5, 6 pressed together) enter C4, which the
-  // tab marks not saved; Delete deletes it; the note entered again stays when the tab comes back (the keys done again on
-  // the score opened anew), out of note input; N in the panel and Escape on the score end the note input.
+  // tab marks not saved; Delete deletes it; the note entered again stays when the tab comes back, out of note input; N in
+  // the panel and Escape on the score end the note input.
   test('the Braille panel\'s six-key input: N, the dots pressed together enter notes, Delete, kept when the tab comes back', async ({ page }) => {
     await start(page);
     const status = page.locator('#status');
@@ -5608,7 +5786,8 @@ test.describe('light version', () => {
     await expect(page.locator('.br-mode')).toHaveText('Modo de navegação');
     await expect(cursor).toBeHidden();
 
-    // Another tab, then back: the score opened anew with the keys done again has the note, and is out of note input
+    // Another tab, then back: the score the engine kept (item L7e) has the note, and is out of note input, as one opened
+    // anew with the keys done again
     await openShort(page, 'tests/fixtures/playback/tempo.mscz');
     await page.getByRole('tab', { name: /mixer/ }).click();
     await expect(status).toContainText('Altura: C4', { timeout: 30_000 });

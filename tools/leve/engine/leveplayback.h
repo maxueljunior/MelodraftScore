@@ -19,6 +19,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -107,6 +108,17 @@ void playbackAbortExport();
 
 //! The engine is about to open another score (or none): the sequence and its tracks go.
 void playbackScoreClosing();
+
+//! Item L7e: what the playback holds of a score the engine keeps open while another is shown (main.cpp,
+//! leve_score_park): its mixer (audiosettings.json and each part's mute and solo, with the notation shown), whether
+//! that is written when it is saved, its loop being on, the part shown and the tracks the desktop's audio engine would
+//! have. Nothing of the audio itself.
+struct PlaybackKept;
+//! The open score's, taken away (none is left): what plays stops and its sequence goes first, as when another score
+//! opens (playbackScoreClosing).
+std::shared_ptr<PlaybackKept> playbackKeep();
+//! Given back, for the same score open again (leve_score_resume).
+void playbackPutBack(const std::shared_ptr<PlaybackKept>& kept);
 
 //! The mixer panel (MixerPanelModel), which needs no audio: its channels as JSON, {"channels": [{"id", "kind",
 //! "volume" (dB), "balance" (-1 to 1), "muted", "solo", "forceMute", "sends": [[amount 0 to 1, active]]}]}, in the

@@ -138,6 +138,9 @@ export function firstScreenWork(leve, scorePath, drawn) {
       text(call('leve_font_file', 'number', ['string', 'number', 'number', 'number'], [style.family, style.bold ? 1 : 0, style.italic ? 1 : 0, style.type]));
     }
   }
+  // Item L7e: the score kept while another tab is shown, and shown again (a tab switch waits for no part).
+  call('leve_score_park', 'number', ['number'], [1]);
+  call('leve_score_resume', 'number', ['number'], [1]);
   // The transport's settings and loop, and the speed, before any Play (main.ts: toggle, setSpeed).
   for (const [command, value] of [['settings', 4 + 8], ['metronome', 0], ['countin', 0], ['repeat', 0], ['play-chord-symbols', 0], ['loop', 0], ['loop-in', 0], ['loop-out', 0], ['loop', 0], ['tempo', 1.5], ['tempo', 1], ['settings', 4 + 8]]) {
     call('leve_play_command', null, ['string', 'number'], [command, value]);
@@ -147,6 +150,9 @@ export function firstScreenWork(leve, scorePath, drawn) {
   engine.FS.mkdirTree('/work/out/folder');
   call('leve_export', 'number', ['string', 'string', 'number', 'number'], ['/work/out/saved.mscz', 'mscz', 0, 0]);
   call('leve_export', 'number', ['string', 'string', 'number', 'number'], ['/work/out/folder/folder.mscx', 'mscx', 0, 0]);
+  // Item L7e: and its tab closed while another is shown
+  call('leve_score_park', 'number', ['number'], [2]);
+  call('leve_score_drop', 'number', ['number'], [2]);
   return true;
 }
 

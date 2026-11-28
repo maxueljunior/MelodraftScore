@@ -767,6 +767,11 @@ leve::BrailleText leve::brailleUpdate(Score* score, BrailleChange change)
     return brailleText();
 }
 
+void leve::brailleForget()
+{
+    forgetElements();
+}
+
 bool leve::brailleCursor(Score* score, int pos, SelectionClick& out)
 {
     followNoteInput(score);

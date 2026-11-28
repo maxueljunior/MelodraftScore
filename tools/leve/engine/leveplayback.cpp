@@ -3379,6 +3379,45 @@ void leve::playbackSetNotation(const void* part, const Score* view)
     }
 }
 
+struct leve::PlaybackKept {
+    std::shared_ptr<LeveAudioSettings> audioSettings;
+    bool writeAudioSettings = false;
+    const MasterScore* loopScore = nullptr;
+    bool loopEnabled = false;
+    const Score* viewScore = nullptr;
+    std::set<InstrumentTrackId> engineTracks;
+};
+
+std::shared_ptr<leve::PlaybackKept> leve::playbackKeep()
+{
+    auto kept = std::make_shared<PlaybackKept>();
+    //! (playbackScoreClosing forgets the loop and the part shown; the mixer stays the score's while its sequence goes)
+    kept->loopScore = s_loop.score;
+    kept->loopEnabled = s_loop.enabled;
+    kept->viewScore = s_viewScore;
+    playbackScoreClosing();
+    kept->audioSettings = std::move(s_audioSettings);
+    s_audioSettings = nullptr;
+    kept->writeAudioSettings = s_writeAudioSettings;
+    s_writeAudioSettings = false;
+    kept->engineTracks = std::move(s_engineTracks);
+    s_engineTracks.clear();
+    return kept;
+}
+
+void leve::playbackPutBack(const std::shared_ptr<PlaybackKept>& kept)
+{
+    if (!kept) {
+        return;
+    }
+    s_audioSettings = kept->audioSettings;
+    s_writeAudioSettings = kept->writeAudioSettings;
+    s_loop.score = kept->loopScore;
+    s_loop.enabled = kept->loopEnabled;
+    s_viewScore = kept->viewScore;
+    s_engineTracks = kept->engineTracks;
+}
+
 void leve::playbackMeters(bool on)
 {
     s_metersOn = on;

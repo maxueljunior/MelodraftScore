@@ -5358,3 +5358,38 @@ What changed in the copied text: Leland's pp ligature U+E520 U+E520 → U+E52B; 
 **A glyph without a character [run].** Here a glyph's code is its number in the font (as Chromium's writer), and poppler reads a code without an entry as the character of that number: the Bravura note (glyph 3395) came out as U+0D43. Such glyphs now get U+0000, which poppler reads as the desktop's small codes (nothing).
 
 **Size and time [run].** `leve_hb.wasm` 214,541 → 214,970 bytes with Brotli (quality 11), `leve_hb.mjs` 3,427 → 3,445, the `pdf` chunk 7,263 → 7,189 and the `hb` chunk 1,267 → 1,282; all downloaded only to export PDF or SVG. The map takes 3 to 6 ms per font (65,536 cmap lookups, in Node). `HB_NO_FACE_COLLECT_UNICODES` stays: the lookups are `hb_font_get_nominal_glyph`, as Qt's are `glyphIndex`.
+
+### L7e: a tab that comes back is the score the engine kept (2026-11-28)
+
+**Kept and shown again, in Node [run].** `.cache/leve/l7e/check-kept.mjs` (outside Git), with the new engine, in the container with the full MuseScore tree: each of the first screen's 1219 MuseScore files (tests/fixtures, the demos, the engraving tests) opened, its pages' draw commands and the entries of the `.mscz` it saves taken; then kept (`leve_score_park`), `triumph.mscz` opened, drawn and kept, the first resumed (`leve_score_resume`) and `triumph` dropped (`leve_score_drop`): **1219 of 1219 the same, byte for byte** (every page, every entry of the file), none failed. On Windows, with the partial tree, 223 of 223.
+
+**In the browser [run].** `tests/e2e/leve.spec.ts`, three tabs each (the score, `repeats.mscz`, `tempo.mscz`), `window.leveDump()` = the draw commands of each page of the notation shown and of the score itself, and each entry of the `.mscz` Save writes:
+
+| score | changes | after the switch | Undo, Undo, Redo, Redo after it | opened again from the file with the changes done again |
+|---|---|---|---|---|
+| `editor/real-wizard.mscz` | Flute duplicated, renamed "Flauta 2", opened in its tab; the part shown, then the score | the same (part and score), not read again | the same as the same cycle before the switch, at each step | pages the same; files the same but for the `<eid>` of the elements made again (random, `EID::newUnique`) |
+| `playback/mixer.mscz` | four quarters (C4, D4, E4, F4) by the Braille panel's six-key input | the same, not read again; the status bar's selection the same | the same | pages the same; files the same but for `<eid>` |
+
+A third test: with five tabs the engine holds four, the first opened is let go and is read again when its tab comes back (then the next oldest goes); with a budget of 1 MB (`window.leveEngineBudgetMB`) every kept score goes at the switch. The times and the process's memory below were measured with the first build; the second only added `leve_heap_used_kb` and the budget, which four triumphs (22 MB allocated) do not reach.
+
+**Time to come back [run].** `.cache/leve/l7e/switch-time.mjs` (outside Git): `dist-leve/` served with Brotli in headless Chromium, 1600×1000; the score's first note selected, N in the Braille panel, the octave mark, then C4 and D4 quarters in turn (each waited for in the status bar); `tempo.mscz` opened in a second tab; then three times: that tab, 0.5 s, and the first tab clicked, timed to its first page drawn (`#score[data-state=shown]`). "Let go": the engine drops it first (`leveDropKept`), so it opens from its file with the changes done again.
+
+| score, notes | before L7e (`dist-before`) | after: kept | after: let go (the way before) |
+|---|---|---|---|
+| `mixer.mscz`, 200 | | 112, 119, 114 ms | 337, 322, 302 ms |
+| `triumph.mscz`, 200 | 616, 626, 568 ms | 112, 115, 115 ms | 649, 593, 586 ms |
+| `triumph.mscz`, 1000 | 1570, 1484, 1533 ms | 119, 125, 121 ms | 1547, 1462, 1538 ms |
+
+The way before grows with the changes (about 1.2 ms a note here, on this PC); a kept score is drawn as it is.
+
+**Memory [run].** `tools/leve/measure-release.mjs` (no Network domain; `--also` new), `triumph.mscz` and copies of it under other names in the other tabs, the first tab shown again, then 30 s idle; the page's process (private MB, after the collection) and the engine's WebAssembly memory (`engineHeapMB`, which never shrinks):
+
+| tabs | before: open, idle, later | before: engine | after: open, idle, later | after: engine |
+|---|---|---|---|---|
+| 1 | 141, 141, 136 MB | 22.9 MB | 147, 147, 140 MB | 22.9 MB |
+| 2 | 150, 142, 138 MB | 22.9 MB | 154, 154, 146 MB | 27.5 MB |
+| 4 | 155, 147, 143 MB | 22.9 MB | 161, 161, 151 MB | 33.0 MB |
+
+One tab is the same within the noise (malloc ±10 MB); each more triumph kept, 3 to 5 MB. In Node (`.cache/leve/l7e/kept-cost.mjs`), the engine's memory after each opening of the same file, the ones before kept: `triumph` (3 pages) 22.9, 27.5, 27.5, 33.0, 39.6, 39.6 MB; `goldberg` (119 pages) 118.6, 246.1, 354.5, 425.4 MB: about 100 MB for each goldberg kept. What the engine has allocated (`leve_heap_used_kb`, malloc's in-use bytes; second build): `triumph` 13.5 MB open alone, then 16.4, 19.4, 22.3, 25.2, 28.1 (2.9 MB each kept); `goldberg` 110.4, 209.4, 308.4. Hence a budget besides the count of 4: the engine keeps scores while it has at most 128 MB allocated (goldberg open and a small score kept fit; two goldbergs do not), and never lets go the one shown.
+
+**Size [run].** With Brotli (quality 11, as `serve.mjs`): the engine without its parts 2,113,158 → 2,116,795 bytes (+3.6 KB: the code that keeps and gives back a score's mixer, which the engine now calls directly, left the `playback` part), `leve_engine.js` 24,549 → 24,573, the `playback` part 176,122 → 174,487, `braille` 90,874 → 90,945; the page's `main` 33,115 → 33,588, the worker 11,890 → 12,259, `index` 15,253 → 15,294. The first screen's work (now with a score kept, resumed and dropped) calls 5333 functions (5327 before), and the engine in parts runs it loading no part.

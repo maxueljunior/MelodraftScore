@@ -138,6 +138,12 @@ export type PartOp =
   | ['names', [number, string][]]
   | ['braille', string, string];
 
+/** Item L7e: the scores the engine holds, by the page's keys: the one open (0 for none, or one opened without a key)
+ *  and the ones it keeps besides; and what the engine has allocated now, in MB (leve_heap_used_kb). */
+export interface HeldScores {
+  held: { open: number; kept: number[]; usedMB: number };
+}
+
 /** A score's parts as the page keeps them while the engine has another score open. `mixer`: each part's own mute and
  *  solo after the mixer changed, by its index once the ops are replayed. */
 export interface PartsKept {
@@ -173,6 +179,10 @@ export interface EngineStats {
    *  (0 once collected). */
   enginesReplaced: number;
   brokenEnginesHeld: number;
+  /** Item L7e: the scores this engine has read from their files (each opening, also a tab opened again with its
+   *  changes done again), and the ones it keeps open besides the one shown. */
+  scoresRead: number;
+  scoresKept: number;
 }
 
 /** What the engine writes (leve_export in tools/leve/engine/main.cpp): MuseScore's own files (an uncompressed
@@ -502,7 +512,25 @@ export type EngineRequest =
    *  Import as they were when the file was first opened (item L4e), so a tab that comes back imports it the same. */
   /** `askNames`: answer NeedsNames, without opening, when reading the file would look its instruments up by their
    *  names and the page has not given them yet (item L5l14). */
-  | { id: number; type: 'open'; name: string; bytes: ArrayBuffer; mixer?: string; folder?: WrittenFile[]; parts?: PartsKept; import?: ImportOptions; askNames?: boolean }
+  /** `key` (item L7e): the page's name for the score, by which the engine keeps it while another tab is shown. The
+   *  score open before is kept so, under its own key (one opened without a key is closed, as before). */
+  | {
+      id: number;
+      type: 'open';
+      name: string;
+      bytes: ArrayBuffer;
+      mixer?: string;
+      folder?: WrittenFile[];
+      parts?: PartsKept;
+      import?: ImportOptions;
+      askNames?: boolean;
+      key?: number;
+    }
+  /** Item L7e: the score the engine kept under `key` is the one open again, as it was (the one open before is kept
+   *  under its key). Answers null when the engine has it not (it started again): the page opens it again. */
+  | { id: number; type: 'use'; key: number }
+  /** Item L7e: the engine lets the score `key` go (kept, or the one open: then none is). */
+  | { id: number; type: 'drop'; key: number }
   /** A page of the notation shown, or of the notation File > Export writes (`notation`: -1 the score itself, or an
    *  ExportRow's; item L7b). */
   | { id: number; type: 'page'; index: number; notation?: number }
@@ -642,7 +670,9 @@ export type EngineRequest =
 
 export type EngineResult = {
   init: { ready: true; audio: AudioFiles | null; video: string | null };
-  open: OpenedScore | NeedsNames;
+  open: (OpenedScore & HeldScores) | NeedsNames;
+  use: (ShownNotation & HeldScores) | null;
+  drop: HeldScores;
   page: DrawnPage;
   exportRows: { rows: ExportRow[] };
   exportBegin: { pageCounts: number[] };

@@ -24,6 +24,7 @@ import {
   type AudioFormat,
   type ExportProgressEvent,
   type ExportRow,
+  type HeldScores,
   type ImportOptions,
   type InstrumentSettings,
   type InstrumentsCatalog,
@@ -72,6 +73,7 @@ interface Engine {
     stat(path: string): { mode: number };
     isDir(mode: number): boolean;
     rmdir(path: string): void;
+    rename(from: string, to: string): void;
   };
   ccall(name: string, returnType: string | null, argTypes?: string[], args?: unknown[]): number;
   UTF8ToString(pointer: number): string;
@@ -128,7 +130,20 @@ const missing = new Map<FsNode, string>();
 let loaded = 0;
 /** Fonts already sent to the page, which keeps them registered. */
 const sentFonts = new Set<string>();
-let opened: { file: string; pageCount: number; firstPage: string | null; workTitle: string } | null = null;
+/** The score open in the engine. `key`: the page's name for it (item L7e), 0 for one opened without (the tools). */
+interface Opened {
+  key: number;
+  file: string;
+  pageCount: number;
+  firstPage: string | null;
+  workTitle: string;
+}
+let opened: Opened | null = null;
+/** Item L7e: the scores the engine keeps open besides that one, by their keys (leve_score_park), each with its files
+ *  moved from SCORE_DIR to a folder of its own in KEPT_DIR. */
+const keptScores = new Map<number, Opened>();
+/** The scores read from their files in this worker (each opening, also a tab opened again with its changes). */
+let scoresRead = 0;
 
 const resUrl = (file: string) => `${base}res/${file}?v=${manifest.files[file][1]}`;
 
@@ -543,6 +558,8 @@ async function restart(): Promise<void> {
   heldFonts.clear();
   loaded = 0;
   opened = null;
+  // (and the scores it kept: the page opens each one again when its tab comes back)
+  keptScores.clear();
   exportNotation = -2;
   brailleStarted = false;
   brailleApplied = null;
@@ -590,6 +607,83 @@ function close(): void {
   if (playing || released) engine!.ccall('leve_play_reset', null);
   removeAll(SCORE_DIR);
   opened = null;
+}
+
+// --- Item L7e: more than one score open in the engine (leve_score_park, leve_score_resume, leve_score_drop in
+// tools/leve/engine/main.cpp). The score open is kept under its key when another opens or comes back, with its files
+// moved aside: each score opens from SCORE_DIR, as before (its file's path is in the score, a header's $F), and is back
+// there while it is the one open, so that saving reads its own file (writeProjectExtras).
+
+/** Where the scores kept have their files, each in a folder named by its key. */
+const KEPT_DIR = '/work/kept';
+
+/** The score open is kept (one opened without a key is closed, as before). */
+function park(): void {
+  const e = engine!;
+  if (opened && opened.key && e.ccall('leve_score_park', 'number', ['number'], [opened.key]) === 1) {
+    e.FS.mkdirTree(KEPT_DIR);
+    removeAll(`${KEPT_DIR}/${opened.key}`);
+    if (exists(SCORE_DIR)) e.FS.rename(SCORE_DIR, `${KEPT_DIR}/${opened.key}`);
+    keptScores.set(opened.key, opened);
+    opened = null;
+    return;
+  }
+  close();
+}
+
+const exists = (path: string) => {
+  try {
+    engine!.FS.stat(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** The scores the engine holds, for the page, and what it has allocated. */
+const held = (): HeldScores['held'] => ({
+  open: opened?.key ?? 0,
+  kept: [...keptScores.keys()],
+  usedMB: engine ? engine.ccall('leve_heap_used_kb', 'number') / 1024 : 0,
+});
+
+/** The score kept under `key` is the open one again (the one open is kept), or null when it is not kept. */
+function useScore(key: number): (ShownNotation & HeldScores) | null {
+  if (!engine) throw new Error('the engine has not started');
+  if (opened?.key === key) return { ...shown(), held: held() };
+  const state = keptScores.get(key);
+  if (!state) return null;
+  park();
+  keptScores.delete(key);
+  if (engine.ccall('leve_score_resume', 'number', ['number'], [key]) !== 1) {
+    removeAll(`${KEPT_DIR}/${key}`);
+    return null;
+  }
+  removeAll(SCORE_DIR);
+  if (exists(`${KEPT_DIR}/${key}`)) engine.FS.rename(`${KEPT_DIR}/${key}`, SCORE_DIR);
+  opened = state;
+  return { ...shown(), held: held() };
+}
+
+/** The engine lets the score `key` go: one kept, or the one open (then none is). */
+function dropScore(key: number): void {
+  const e = engine;
+  if (!e || !key) return;
+  if (opened?.key === key) park();
+  if (!keptScores.has(key)) return;
+  // The Braille panel forgets the elements it has (they may be this score's), once it started (item L3f)
+  if (e.leveParts.loaded.braille) e.ccall('leve_braille_forget', null);
+  e.ccall('leve_score_drop', 'number', ['number'], [key]);
+  removeAll(`${KEPT_DIR}/${key}`);
+  keptScores.delete(key);
+}
+
+/** No score left: the engine lets them all go. */
+function closeAll(): void {
+  if (!engine) return;
+  if (opened?.key) dropScore(opened.key);
+  else close();
+  for (const key of [...keptScores.keys()]) dropScore(key);
 }
 
 /** What opening any score reads: the instrument list, the score orders (leve_open) and the default text font,
@@ -659,9 +753,20 @@ function setImportOptions(prefs: ImportOptions): void {
   engine!.ccall('leve_set_import_option', 'number', ['string', 'string'], ['import/style/styleFile', prefs.style !== undefined ? IMPORT_STYLE : '']);
 }
 
-async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folder: WrittenFile[] = [], parts?: PartsKept, prefs?: ImportOptions): Promise<OpenedScore> {
+async function openScore(
+  name: string,
+  bytes: ArrayBuffer,
+  mixer?: string,
+  folder: WrittenFile[] = [],
+  parts?: PartsKept,
+  prefs?: ImportOptions,
+  key = 0,
+): Promise<OpenedScore & HeldScores> {
   if (!engine) throw new Error('the engine has not started');
-  close();
+  // The score open is kept under its key (item L7e); a copy of this one the engine still keeps goes
+  park();
+  if (key) dropScore(key);
+  removeAll(SCORE_DIR);
   if (prefs) setImportOptions(prefs);
   const suffix = suffixOf(name);
   if (!OPEN_SUFFIXES.includes(suffix)) throw new Error(`.${suffix} files do not open yet`);
@@ -685,11 +790,12 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
   // all at once: first what every score reads (and the part that reads this format), then what this one will.
   await Promise.all([loadAhead([...OPEN_FILES, ...readFirst(suffix, new Uint8Array(bytes), folder)]), loadPart(OPEN_PARTS[suffix]), mixer ? loadPart('playback') : null]);
   // Once per file: a tab that comes back opens its score again, with its files already here.
-  const key = `${name}|${bytes.byteLength}`;
-  if (!probed.has(key)) {
-    probed.add(key);
+  const probeKey = `${name}|${bytes.byteLength}`;
+  if (!probed.has(probeKey)) {
+    probed.add(probeKey);
     await loadAhead(wantedFiles(file));
   }
+  scoresRead += 1;
   const status = engine.ccall('leve_open', 'number', ['string'], [file]);
   if (status === -1) throw new Error(`.${suffix} files do not open yet`);
   if (status !== 1) {
@@ -707,7 +813,7 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
   const warnings = JSON.parse(text(engine.ccall('leve_open_warnings', 'number')) ?? '[]') as OpenWarning[];
   // The name the desktop shows on the tab (NotationProject::displayName, item L5l15): "reunion.mscz" for an import
   const displayName = await displayNameOf(name, new Uint8Array(bytes), name);
-  opened = { file, pageCount: 0, firstPage: null, workTitle };
+  opened = { key, file, pageCount: 0, firstPage: null, workTitle };
   const main = mainSizes();
   // The parts as the page left them (item L7): opened and closed again in the same order, their mute and solo, and
   // the one shown. A new score shows itself (a score from before version 4 opens with its parts' tabs open).
@@ -724,7 +830,7 @@ async function openScore(name: string, bytes: ArrayBuffer, mixer?: string, folde
     parts.mixer?.forEach((json, index) => json && engine!.ccall('leve_part_mixer_restore', null, ['number', 'string'], [index, json]));
     engine.ccall('leve_view', 'number', ['number'], [parts.view]);
   }
-  return { ...shown(), workTitle, mainSizes: main, warnings, mixerChanged, markedOpen, displayName };
+  return { ...shown(), workTitle, mainSizes: main, warnings, mixerChanged, markedOpen, displayName, held: held() };
 }
 
 function partsState(): PartsState {
@@ -1504,6 +1610,8 @@ function stats(): EngineStats {
     lateParts: engine ? engine.leveParts.late.slice() : [],
     enginesReplaced: brokenEngines.length,
     brokenEnginesHeld: brokenEngines.filter((memory) => memory.deref()).length,
+    scoresRead,
+    scoresKept: keptScores.size,
   };
 }
 
@@ -1561,7 +1669,14 @@ async function handle(data: EngineRequest): Promise<void> {
           reply({ id: data.id, ok: true, result: { needsNames: true } });
           break;
         }
-        reply({ id: data.id, ok: true, result: await openScore(data.name, data.bytes, data.mixer, data.folder, data.parts, data.import) });
+        reply({ id: data.id, ok: true, result: await openScore(data.name, data.bytes, data.mixer, data.folder, data.parts, data.import, data.key) });
+        break;
+      case 'use':
+        reply({ id: data.id, ok: true, result: useScore(data.key) });
+        break;
+      case 'drop':
+        dropScore(data.key);
+        reply({ id: data.id, ok: true, result: { held: held() } });
         break;
       case 'page': {
         if (videoOn) {
@@ -1673,7 +1788,8 @@ async function handle(data: EngineRequest): Promise<void> {
         reply({ id: data.id, ok: true, result: { ended: true } });
         break;
       case 'close':
-        close();
+        // No tab left: every score the engine holds goes (item L7e)
+        closeAll();
         reply({ id: data.id, ok: true, result: { closed: true } });
         break;
       case 'stats':

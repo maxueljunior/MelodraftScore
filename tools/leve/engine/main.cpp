@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <malloc.h>
 #include <map>
 #include <set>
 #include <sstream>
@@ -2876,6 +2877,121 @@ void leve_note_input_end_all()
             leve::noteInputEnd(excerpt->excerptScore());
         }
     }
+}
+
+//! Item L7e: the panel's elements forgotten, its text kept, before the engine lets a score go (leve::brailleForget).
+//! Only once the panel started (the braille part is there).
+void leve_braille_forget()
+{
+    leve::brailleForget();
+}
+
+// --- Item L7e: more than one score open in the engine. The page shows one tab at a time; the engine keeps the scores
+// of the other tabs as they are (each its project, with its undo stack, parts, selections, mixer and loop), so a tab
+// that comes back is the same score, with nothing read again nor done again. The page names each score by a key; a
+// score it lets go (a tab closed, or past its limit) opens again from its file with its changes done again, as before.
+
+namespace {
+//! What the engine holds of an open score, which the globals above hold while it is the one open
+struct KeptScore {
+    std::shared_ptr<EngravingProject> project;
+    MasterScore* score = nullptr;
+    Excerpt* viewPart = nullptr;
+    std::map<const Excerpt*, String> partFolders;
+    std::vector<Excerpt*> notation;
+    std::vector<Excerpt*> potential;
+    std::vector<Excerpt*> rows;
+    io::path_t openedFile;
+    std::shared_ptr<leve::PlaybackKept> playback;
+};
+std::map<int, KeptScore> s_kept;
+}
+
+//! The open score is kept under `key`, as it is, and no score is open after it. As when another score opens, what plays
+//! stops (its sequence goes) and what the playback had not heard of its selection goes; and as in a score opened again
+//! (item L3f2), no notation of it stays in note input: the Braille panel's six-key input is one for the app. Its file
+//! stays where it was opened from (the page moves it aside, and back with it). Returns 1; 0 with no score open or a
+//! key kept already.
+int leve_score_park(int key)
+{
+    if (!s_score || s_kept.count(key)) {
+        return 0;
+    }
+    leve_note_input_end_all();
+    leve::selectionForget();
+    KeptScore& kept = s_kept[key];
+    kept.playback = leve::playbackKeep();
+    kept.project = std::move(s_project);
+    s_project = nullptr;
+    kept.score = s_score;
+    s_score = nullptr;
+    kept.viewPart = s_viewPart;
+    s_viewPart = nullptr;
+    kept.partFolders = std::move(s_partFolders);
+    s_partFolders.clear();
+    kept.notation = std::move(s_notation);
+    s_notation.clear();
+    kept.potential = std::move(s_potential);
+    s_potential.clear();
+    kept.rows = std::move(s_rows);
+    s_rows.clear();
+    kept.openedFile = s_openedFile;
+    s_openedFile = io::path_t();
+    s_exportScore = nullptr;
+    s_exportPart = nullptr;
+    s_openMixerChanged = false;
+    s_openMarkedOpen = false;
+    return 1;
+}
+
+//! The score kept under `key` is the open one again, as it was kept. Returns 1; 0 when a score is open (keep it first)
+//! or none is kept under `key`.
+int leve_score_resume(int key)
+{
+    auto it = s_kept.find(key);
+    if (s_score || it == s_kept.end()) {
+        return 0;
+    }
+    KeptScore& kept = it->second;
+    s_project = std::move(kept.project);
+    s_score = kept.score;
+    s_viewPart = kept.viewPart;
+    s_partFolders = std::move(kept.partFolders);
+    s_notation = std::move(kept.notation);
+    s_potential = std::move(kept.potential);
+    s_rows = std::move(kept.rows);
+    s_openedFile = kept.openedFile;
+    leve::playbackPutBack(kept.playback);
+    s_kept.erase(it);
+    return 1;
+}
+
+//! The score kept under `key` goes, with its parts not made yet, as leve_open lets the open score go. Returns 1; 0 when
+//! none is kept under `key`.
+int leve_score_drop(int key)
+{
+    auto it = s_kept.find(key);
+    if (it == s_kept.end()) {
+        return 0;
+    }
+    KeptScore& kept = it->second;
+    for (Excerpt* excerpt : kept.potential) {
+        if (!kept.score || !muse::contains(kept.score->excerpts(), excerpt)) {
+            delete excerpt;
+        }
+    }
+    kept.potential.clear();
+    kept.score = nullptr;
+    kept.project = nullptr;
+    s_kept.erase(it);
+    return 1;
+}
+
+//! Item L7e: what the engine has allocated now, in KB (malloc's in-use bytes): the page keeps scores while it is low.
+//! (The WebAssembly memory itself only grows; what is let go is used again.)
+int leve_heap_used_kb()
+{
+    return static_cast<int>(mallinfo().uordblks / 1024);
 }
 
 //! The selected elements of page `page`, drawn in their selection color as the desktop's view draws them

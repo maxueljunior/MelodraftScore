@@ -62,6 +62,10 @@ enum class BrailleChange {
 //! The panel's text after `change` in `score`
 BrailleText brailleUpdate(mu::engraving::Score* score, BrailleChange change);
 
+//! Item L7e: the panel's elements forgotten, its text kept (as BrailleChange::Other does), before the engine lets a
+//! score go: a score made later where that one was is another.
+void brailleForget();
+
 //! NotationBraille::setCursorPosition in navigation mode: the cursor moved to `pos` in the text; on an element, it is
 //! selected (a chord's top note) and, when another than before, heard (`out.play`). Then the panel follows the
 //! selection (brailleUpdate). True when the selection was asked to change.

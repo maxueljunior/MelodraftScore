@@ -1,5 +1,6 @@
 // Item L5w: the page's memory as a user's browser has it, open and after the audio engine is let go (item L5v).
-//   node tools/leve/measure-release.mjs [score.mscz] [--cycles=N] [--idle=S] [--network] [--bare=N] [--all] [--snap=<prefix>]
+//   node tools/leve/measure-release.mjs [score.mscz] [--also=<score>,...] [--cycles=N] [--idle=S] [--network] [--bare=N] [--all] [--snap=<prefix>]
+// `--also` (item L7e) opens more scores, each in its tab, after the first, and shows the first one again before measuring.
 // measure-app.mjs drives the page with Playwright, which turns on the DevTools Network domain in the page and in every
 // worker; that domain's agent then keeps the body of each response the page fetches (in PartitionAlloc's "buffer"
 // partition), which a user's browser never does: with triumph, about 5 MB open and 19 MB more after Play (the sound
@@ -170,6 +171,8 @@ async function measure(label) {
   const [pid, of] = [...sizes].sort((a, b) => (b[1].malloc ?? 0) - (a[1].malloc ?? 0))[0];
   const toMB = (bytes) => Number(((bytes ?? 0) / 1048576).toFixed(1));
   const line = { label, privateMB: privateMB(pid), ...Object.fromEntries(Object.entries(ALLOCATORS).map(([key, name]) => [key, toMB(of[name])])) };
+  // The engine's WebAssembly memory (it never shrinks: its peak)
+  line.engineHeapMB = toMB(await evaluate('window.leveStats().then((stats) => stats.wasmHeapBytes)'));
   if (args.includes('--all')) line.all = Object.fromEntries(Object.entries(of).filter(([, size]) => size >= 262144).map(([name, size]) => [name, toMB(size)]));
   console.log(JSON.stringify(line));
 }
@@ -190,6 +193,16 @@ const { root: documentNode } = await send('DOM.getDocument', {}, pageSession);
 const { nodeId } = await send('DOM.querySelector', { nodeId: documentNode.nodeId, selector: '#file' }, pageSession);
 await send('DOM.setFileInputFiles', { nodeId, files: [resolve(score)] }, pageSession);
 await waitFor(`!!document.querySelector('canvas.page[data-drawn]')`);
+// Item L7e: `--also=<score>,<score>...` opens these too, each in its tab, and shows the first one again
+const also = option('--also', '').split(',').filter(Boolean);
+for (const [i, other] of also.entries()) {
+  await send('DOM.setFileInputFiles', { nodeId, files: [resolve(other)] }, pageSession);
+  await waitFor(`document.querySelectorAll('.tablist [role="tab"]').length === ${i + 2} && document.querySelector('#score').dataset.state === 'shown'`);
+}
+if (also.length) {
+  await click('.tablist [role="tab"]');
+  await waitFor(`document.querySelector('.tablist [role="tab"]').getAttribute('aria-selected') === 'true' && document.querySelector('#score').dataset.state === 'shown'`);
+}
 await sleep(1500);
 await measure('open');
 await sleep(idleSeconds * 1000);
