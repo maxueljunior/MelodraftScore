@@ -1,0 +1,180 @@
+Light version (item L7m): the instruments a score's parts were given are deleted when the score goes, if nothing
+deleted them. Nothing deletes a part's instruments (Part has no destructor, InstrumentList holds raw pointers, and the
+desktop leaves them): each score opened and let go left two Instrument objects per part, with their channels and MIDI
+articulations (Part's constructor makes one, which reading the file replaces, and the one read): 2.6 KB per opening of
+reunion.mscz in the engine, which lives as long as the page. Each Instrument now has a number when made (a list of the
+ones alive); InstrumentList keeps each instrument it was given with that number (leveHeld), and EngravingProject,
+after deleting the score (the undo stack, whose commands delete the instruments they hold, the instrument changes,
+the parts), deletes the ones of the score's and its parts' parts still alive with the same number. Nothing else holds
+them then: an instrument a command or an instrument change deleted is not alive, and an address used again by another
+instrument has another number. And Instrument::clearChannels, which the readers call on a new instrument to take
+its default channel out, deletes the channels it takes out (it left them: one per instrument read). The score, its
+drawing and its files are the same.
+
+diff --git a/src/engraving/dom/instrument.h b/src/engraving/dom/instrument.h
+--- a/src/engraving/dom/instrument.h
++++ b/src/engraving/dom/instrument.h
+@@ -22,6 +22,9 @@
+ 
+ #pragma once
+ 
++#include <cstdint>
++#include <set>
++#include <utility>
+ #include <vector>
+ 
+ #include "global/containers.h"
+@@ -344,7 +347,9 @@ public:
+     const std::vector<InstrChannel*>& channel() const { return m_channel; }
+     void appendChannel(InstrChannel* c) { m_channel.push_back(c); }
+     void removeChannel(InstrChannel* c) { muse::remove(m_channel, c); }
+-    void clearChannels() { m_channel.clear(); }
++    // Light version (item L7m): the channels are the instrument's (~Instrument deletes them); the readers call it on a
++    // new instrument, before anything else holds its default channel
++    void clearChannels() { muse::DeleteAll(m_channel); m_channel.clear(); }
+ 
+     void setMidiActions(const std::vector<NamedEventList>& l) { m_midiActions = l; }
+     void setArticulation(const std::vector<MidiArticulation>& l) { m_articulation = l; }
+@@ -446,6 +451,13 @@ public:
+     void setInstrument(Instrument*, int tick);
+     bool contains(const String& instrumentId) const;
+ 
++    // Light version (item L7m): each instrument this list was given, with the number it was made with (an address
++    // can be used again by another instrument). Nothing deletes a part's instruments; EngravingProject deletes the
++    // ones still there with that number when its score has gone (leveDeleteLeft).
++    std::set<std::pair<Instrument*, uint64_t> > leveHeld;
++    static uint64_t leveSerial(const Instrument* instrument);
++    static void leveDeleteLeft(const std::set<std::pair<Instrument*, uint64_t> >& instruments);
++
+ private:
+ 
+     static Instrument defaultInstrument;
+diff --git a/src/engraving/dom/instrument.cpp b/src/engraving/dom/instrument.cpp
+--- a/src/engraving/dom/instrument.cpp
++++ b/src/engraving/dom/instrument.cpp
+@@ -22,6 +22,8 @@
+ 
+ #include "instrument.h"
+ 
++#include <unordered_map>
++
+ #include "drumset.h"
+ #include "instrtemplate.h"
+ #include "masterscore.h"
+@@ -39,6 +41,24 @@ const char* InstrChannel::DEFAULT_NAME = "normal";
+ const char* InstrChannel::HARMONY_NAME = "harmony";
+ const char* InstrChannel::PALM_MUTE_NAME = "palmmute";
+ 
++// Light version (item L7m): the instruments alive, each with the number it was made with (InstrumentList::leveHeld)
++static std::unordered_map<const Instrument*, uint64_t>& leveAliveInstruments()
++{
++    static auto* alive = new std::unordered_map<const Instrument*, uint64_t>();
++    return *alive;
++}
++
++static void leveInstrumentMade(const Instrument* instrument)
++{
++    static uint64_t serial = 0;
++    leveAliveInstruments()[instrument] = ++serial;
++}
++
++static void leveInstrumentDeleted(const Instrument* instrument)
++{
++    leveAliveInstruments().erase(instrument);
++}
++
+ Instrument InstrumentList::defaultInstrument;
+ 
+ //---------------------------------------------------------
+@@ -56,6 +76,7 @@ bool MidiArticulation::operator==(const MidiArticulation& i) const
+ 
+ Instrument::Instrument(String id)
+ {
++    leveInstrumentMade(this);
+     m_id = id;
+     InstrChannel* a = new InstrChannel;
+     a->setName(String::fromUtf8(InstrChannel::DEFAULT_NAME));
+@@ -72,6 +93,7 @@ Instrument::Instrument(String id)
+ 
+ Instrument::Instrument(const Instrument& i)
+ {
++    leveInstrumentMade(this);
+     m_id           = i.m_id;
+     m_soundId      = i.m_soundId;
+     m_longNames    = i.m_longNames;
+@@ -138,6 +160,7 @@ void Instrument::operator=(const Instrument& i)
+ 
+ Instrument::~Instrument()
+ {
++    leveInstrumentDeleted(this);
+     muse::DeleteAll(m_channel);
+     delete m_drumset;
+     m_drumset = nullptr;
+@@ -1102,6 +1125,30 @@ void InstrumentList::setInstrument(Instrument* instr, int tick)
+     if (!insert({ tick, instr }).second) {
+         (*this)[tick] = instr;
+     }
++    // Light version (item L7m)
++    if (instr && instr != &defaultInstrument) {
++        leveHeld.insert({ instr, leveSerial(instr) });
++    }
++}
++
++uint64_t InstrumentList::leveSerial(const Instrument* instrument)
++{
++    auto it = leveAliveInstruments().find(instrument);
++    return it == leveAliveInstruments().end() ? 0 : it->second;
++}
++
++//! Light version (item L7m): the instruments of `instruments` that are still the ones a list was given (alive, and
++//! with that number) are deleted. EngravingProject calls it when its score and all it held have gone (the undo stack,
++//! the instrument changes, the parts): a part never deletes its instruments (the desktop leaves them), and an undo
++//! command or an instrument change that deletes its own did so before. Each score opened and let go left two
++//! instruments per part (the one Part's constructor makes, which reading the file replaces, and the one read).
++void InstrumentList::leveDeleteLeft(const std::set<std::pair<Instrument*, uint64_t> >& instruments)
++{
++    for (const auto& [instrument, serial] : instruments) {
++        if (instrument && instrument != &defaultInstrument && serial && leveSerial(instrument) == serial) {
++            delete instrument;
++        }
++    }
+ }
+ 
+ bool InstrumentList::contains(const String& instrumentId) const
+diff --git a/src/engraving/engravingproject.cpp b/src/engraving/engravingproject.cpp
+--- a/src/engraving/engravingproject.cpp
++++ b/src/engraving/engravingproject.cpp
+@@ -29,6 +29,8 @@
+ #include "style/defaultstyle.h"
+ #include "dom/masterscore.h"
+ #include "dom/part.h"
++#include "dom/excerpt.h"
++#include "dom/instrument.h"
+ 
+ #include "log.h"
+ 
+@@ -64,7 +66,24 @@ EngravingProject::EngravingProject(const modularity::ContextPtr& iocCtx)
+ 
+ EngravingProject::~EngravingProject()
+ {
++    // Light version (item L7m): the instruments the score's parts and its parts' parts were given, deleted when the
++    // score has gone if nothing deleted them (InstrumentList::leveDeleteLeft)
++    std::set<std::pair<Instrument*, uint64_t> > instruments;
++    if (m_masterScore) {
++        auto held = [&instruments](const Score* score) {
++            for (const Part* part : score->parts()) {
++                instruments.insert(part->instruments().leveHeld.cbegin(), part->instruments().leveHeld.cend());
++            }
++        };
++        held(m_masterScore);
++        for (const Excerpt* excerpt : m_masterScore->excerpts()) {
++            if (excerpt->excerptScore()) {
++                held(excerpt->excerptScore());
++            }
++        }
++    }
+     delete m_masterScore;
++    InstrumentList::leveDeleteLeft(instruments);
+ 
+     muse::ObjectAllocator::unused();
+ 
