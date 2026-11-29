@@ -1,0 +1,93 @@
+Light version (item L7m3): the last of what a score let go still left in the engine after L7m2. The desktop 4.7.6
+leaves them all; the score, its drawing and its files are the same.
+- RepeatList::~RepeatList deleted its repeat segments but not the RepeatListElements of the last
+  collectRepeatListElements (which the next call deletes): two lists per master score, 11 elements with
+  triumph.mscz (0.34 KB per opening). It deletes them too, and with them the clones of the voltas (which the
+  score's dummy deleted at the end).
+- A part's linked copy of a slur the Braille input made (NotationBraille::addSlur makes it on its measure's
+  system) keeps the main score's system as its parent: EngravingObject's copy constructor copies the parent, and
+  setScore moves only a dummy's or a score's child. The part's score goes first (~MasterScore deletes its
+  excerpts before ~Score deletes its systems), and the system, deleted after it, moves the slur to the dummy of a
+  score gone: the slur was left (8 of them, 2.3 KB, with L7l's 118 keys in real-parts-edit.mscz). ~Score moves
+  a spanner of its own whose parent is another score's element to its own dummy, as a spanner read from a file,
+  and it is deleted with it.
+- The MusicXML import (MusicXmlParserPass2::measure) left each MusicXmlDelayedDirectionElement it made, once its
+  element was in the score (about 0.1 KB per file opened with rich-fixture.source.musicxml): deleted then.
+
+diff --git a/src/engraving/dom/repeatlist.cpp b/src/engraving/dom/repeatlist.cpp
+--- a/src/engraving/dom/repeatlist.cpp
++++ b/src/engraving/dom/repeatlist.cpp
+@@ -165,15 +165,6 @@
+ }
+ 
+ //---------------------------------------------------------
+-//   ~RepeatList
+-//---------------------------------------------------------
+-
+-RepeatList::~RepeatList()
+-{
+-    muse::DeleteAll(*this);
+-}
+-
+-//---------------------------------------------------------
+ //   ticks
+ //---------------------------------------------------------
+ 
+@@ -437,6 +428,21 @@
+     void addToRepeatCount(int add) { repeatCount += add; }
+ };
+ 
++//---------------------------------------------------------
++//   ~RepeatList
++//    Light version (item L7m3): after RepeatListElement, which it now deletes too
++//---------------------------------------------------------
++
++RepeatList::~RepeatList()
++{
++    muse::DeleteAll(*this);
++    // Light version (item L7m3): the elements of the last collectRepeatListElements, which the next one deleted, were
++    // left (two lists per master score; with the clones of the voltas, which the score's dummy deleted)
++    for (const RepeatListElementList& srle : m_rlElements) {
++        muse::DeleteAll(srle);
++    }
++}
++
+ ///---------------------------------------------------------
+ /// \brief Collects all RepeatListElementType elements in the score
+ /// \details Those are the only type of elements that actually influence playback order
+diff --git a/src/engraving/dom/score.cpp b/src/engraving/dom/score.cpp
+--- a/src/engraving/dom/score.cpp
++++ b/src/engraving/dom/score.cpp
+@@ -249,6 +249,19 @@
+ {
+     Score::validScores.erase(this);
+ 
++    // Light version (item L7m3): a spanner of this score whose parent is another score's element was left. The linked
++    // copy, in a part, of a slur the Braille input makes on its measure's system (NotationBraille::addSlur) keeps that
++    // system, of the main score, as its parent (EngravingObject's copy constructor; setScore moves only a dummy's or a
++    // score's child), and the main score's system, deleted after this score, moves it to the dummy of a score gone. It
++    // goes to this score's dummy, as a spanner read from a file, and is deleted with it (parent(): the copy's parent was
++    // not set explicitly, so explicitParent() is null).
++    for (auto& [tick, spanner] : m_spanner.map()) {
++        EngravingObject* parent = spanner->parent();
++        if (parent && parent->score() != this && spanner->score() == this && m_rootItem && dummy()) {
++            spanner->moveToDummy();
++        }
++    }
++
+     for (MuseScoreView* v : m_viewer) {
+         v->removeScore();
+     }
+diff --git a/src/importexport/musicxml/internal/import/importmusicxmlpass2.cpp b/src/importexport/musicxml/internal/import/importmusicxmlpass2.cpp
+--- a/src/importexport/musicxml/internal/import/importmusicxmlpass2.cpp
++++ b/src/importexport/musicxml/internal/import/importmusicxmlpass2.cpp
+@@ -2985,6 +2985,9 @@
+               );
+     for (MusicXmlDelayedDirectionElement* direction : delayedDirections) {
+         addElemOffset(direction->element(), direction->track(), direction->placement(), direction->measure(), direction->tick());
++        // Light version (item L7m3): the direction was left (about 0.1 KB per MusicXML file opened); its element is
++        // the score's now
++        delete direction;
+     }
+ 
+     // TODO:
