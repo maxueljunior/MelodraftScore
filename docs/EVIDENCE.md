@@ -5595,3 +5595,54 @@ In `real-lyrics` the melisma lines are kept in a set of pointers (`m_unmanagedSp
 **Time [run].** Node (`.cache/leve/l7j/timing.sh`), only the keys done again with one layout, 3 rounds each, the L7l engine and the new one in turn, twice: `triumph` 200 quarters 55–169 ms → 249–440 ms, 1000 quarters 110–283 → 303–510 (its measures have eighths: laid out as pressed now), `mixed` 675–986 → 756–1015, quarters and wholes 145–282 → 128–299; `real-parts-edit` (its Flute part open, with multimeasure rests, where the L7l engine did not wait) 200 quarters 312–543 → 42–112, `mixed` 257–513 → 251–482, `mmrest-main` 227–439 → 214–417. In the browser (`tools/leve/measure-switch.mjs`, headless Chromium, `dist-leve/` with Brotli and the same with the L7l engine in `engine/`, two runs each, from the click to the first page drawn), `triumph` let go: 200 notes 206–224 ms → 391–452, 1000 notes 261–298 → 448–476; kept 108–122 → 107–125 (the same); writing the notes the same (10.2–10.5 s and 50.2–50.4 s), and the engine's memory (28 and 40 MB). (`measure-switch.mjs` takes the second tab as the other score's, and `real-parts-edit` opens with its part's tab: that one in Node only.)
 
 **Size [run].** With Brotli (quality 11): the engine without its parts 2,120,794 → 2,121,567 bytes, `leve_engine.js` 24,602 (the same), the `braille` part 93,207 → 94,168, the `playback` part 174,293 → 174,432; the worker unchanged.
+
+### L7n: the Braille keys near beams done again with one layout (2026-11-29)
+
+**Where a stem's `beamCorrection` changes [read].** It is written in one place, `BeamLayout::createBeamSegment` (beamlayout.cpp 1282, and 1302 for French-style beams): for every chord with a stem under a level-0 beam segment, `_up * beamWidth / 2` (half the beam's width, on the stem's side). `TLayout::layoutStem` adds it to the stem's bounding box (tlayout.cpp 5212). Nothing resets it: `Stem::LayoutData` has no `reset`, no other code writes it, and a clone starts with none (the `EngravingItem` copy constructor does not copy `m_layoutData`). So a stem keeps the value of the last layout that put it under a beam: out of its beam, or taken out of the score and kept by the undo stack, it keeps it, and comes back with it. The layout also takes stems away and makes new ones (`ModifyDom::createStems`: `Chord::removeStem`, `createStem`), and a new stem has none. The bounding box orders the page's elements (L7j) and enters the chord's shape, which places what goes around it: without the rule below, `barlines` had a triplet's number and bracket placed otherwise, not only drawn in another order.
+
+**The criterion [read, run].** Patch 0039 sets `leveBeamCorrectionChanged` when `BeamLayout` writes another value than the stem had, and when `ModifyDom::createStems` takes away a stem (or a stem linked to it) that had one. `leve_braille_keys` clears it before the keys and reads it after, and says `"beamsKept"`; the worker keeps it in the op (`['braille', saved, keys, chained, beamsKept]`). Done again with one layout, a key that kept every value waits near beams too (no `beamsAround`), and one that changed a value is laid out as pressed, each change with its layout, from its start (`ReplayBeams::Changed`); an op without the mark (kept by an engine before) is done as in L7j. Why that is enough: every layout the waiting leaves out was, when the keys were pressed, a layout that changed no stem's value; a stem a skipped key makes starts with none, as it does when the layout done later makes it. Every layout done is of a state the keys' own layouts laid out too (after a change: at the end, before what reads the layout, or a key laid out as pressed). By induction, before each layout done every stem, in the score and in the undo stack, has the value it had there when pressed, so that layout writes the same values; stems in its range that no skipped key changed are in measures that did not change since their last layout, and are written again with the same value. Undo and Redo then start from the same values.
+
+**What else the layouts in between leave [run].** Without the rule (every key marked kept, `.cache/leve/l7n/check.mjs --kept=all`), `barlines` first came out with another undo stack (745 states against 771). The first action that differed (`bisect3.mjs`, also with L7j's diagnostic engine resetting `beamCorrection`, `--off=300`): a half C after an octave mark, which is put back (not chained), went to another place. `segmentKey` (leveselection.cpp) named the input's segment by its place among all the measure's segments, and the layout disables a system's header and trailer segments when the measure no longer starts or ends a system, and keeps them (`MeasureLayout::removeSystemHeader`, `removeSystemTrailer`): pressed, measure 51 had started a system in a layout in between, and kept two disabled segments (`51:3` against `51:1`). Now an enabled segment is named among the enabled ones, marked `e` (`Score::scanElements` skips the disabled ones too); a disabled one, and a key an engine before kept, by its place among all, as before. With that, `barlines` without the rule keeps the undo stack (771 states), and 319 states differ, also in contents; its last state is the one L7j's diagnostic engine gives pressing the keys with `beamCorrection` reset for stems without a beam (`3566b52ee252`): the rest is `beamCorrection`. Without the rule, also `mixed` 200 of 735 states otherwise (12 in contents), `mixed-nointerval` 44 of 615 (order only), `triumph` with 200 quarters none.
+
+**The same, byte for byte [run].** `.cache/leve/l7n/final-checks.sh` (L7j's, with the new engine): the keys pressed with the new engine and with the L7j engine, done again key by key and with one layout, each walked (every Undo back to the start, every Redo back to the end), byte for byte, the pages (and an open part's), the `.mscz` entries but `<eid>` and `<linkedTo>`, every state:
+
+| score, sequence | keys that edited (chained) | marked kept (chained) | states | the four the same |
+|---|---|---|---|---|
+| `triumph`, 200 quarters | 200 (199) | 194 (194) | 403 | yes |
+| `triumph`, 1000 quarters | 1000 (999) | 994 (994) | 2003 | yes |
+| `triumph`, `mixed` | 242 (140) | 180 (98) | 735 | yes |
+| `triumph`, `mixed` without intervals | 212 (110) | 118 (50) | 615 | yes |
+| `triumph`, quarters and wholes | 80 (79) | 74 (74) | 163 | yes |
+| `triumph`, quarters and halves | 120 (119) | 116 (116) | 243 | yes |
+| `reunion.mscz`, `mixed` | 121 (70) | 75 (41) | 341 | yes |
+| `Brassed_Up.mscx`, `mixed` | 122 (71) | 82 (45) | 361 | yes |
+| `Dynamic_Strings.mscx`, `mixed` | 72 (41) | 51 (26) | 203 | yes |
+| `Unclaimed_Gift.mscx`, `mixed` | 122 (70) | 87 (52) | 363 | yes |
+| `reunion.mscz`, `mixed` without intervals | 106 (55) | 82 (42) | 281 | yes |
+| `reunion.mscz`, 200 quarters | 200 (199) | 198 (197) | 403 | yes |
+| `triumph`, `classes` | 311 (210) | 244 (173) | 841 | yes |
+| `triumph`, `barlines` | 277 (207) | 147 (109) | 771 | yes |
+| `triumph`, `tuplets` | 136 (75) | 6 (4) | 441 | yes |
+| `triumph`, `deletes` | 421 (380) | 378 (338) | 1101 | yes |
+| `real-parts-edit.mscz` (Flute open), `mixed` on the score | 72 (41) | 60 (32) | 203 | yes |
+| the same, on the part shown | 72 (41) | 60 (32) | 203 | yes |
+| `mmrest-main`, `mixed` | 72 (41) | 60 (32) | 203 | yes |
+| `real-parts-edit.mscz`, 200 quarters | 200 (199) | 200 (199) | 403 | yes |
+| `real-parts-edit.mscz`, `dotbar` | 126 (118) | 123 (115) | 265 | yes |
+| `real-lyrics.mscz`, on the staff with melismas | 72 (41) | 60 (32) | 203 | all but the start (all undone): another order, as in L7j |
+| `real-lyrics.mscz`, on the staff below it | 72 (41) | 62 (33) | 203 | yes |
+| `testTabs.mscx`, on a tablature | 26 (7) | 26 (7) | 61 | yes |
+| `testTabs.mscx`, on the guitar | 47 (26) | 43 (22) | 137 | yes |
+| `guitar_bends.mscx`, on the guitar with a tablature linked | 47 (26) | 28 (15) | 125 | yes |
+| `guitar_bends.mscx`, on the other guitar | 47 (26) | 29 (15) | 125 | yes |
+| `guitar-drums.mscz`, on the guitar | 47 (26) | 23 (13) | 131 | yes |
+
+And `triumph` with 200 quarters and an octave mark before every third (`l7g-oct`: 67 of them put back what they kept): 403 of 403 the same. A browser test (`tests/e2e/leve.spec.ts`, "the Braille keys near beams that kept every beamCorrection") writes in `triumph` twelve quarters over its eighths, four eighths, a quarter and a dot, lets the tab go and brings it back: the same pages and file.
+
+The keys pressed with the L7j engine (no mark, the segments by their place among all), done again with one layout by the new engine (`.cache/leve/l7n/compat.sh`): the same as pressed in every state of `triumph` 200 quarters (403), `mixed` (735), `barlines` (771), `reunion` `mixed` (341) and `real-parts-edit` with its part open (203). (Without the `e`, the L7j engine stopped doing the new engine's keys again: `table index is out of bounds`.)
+
+**The same drawing [run].** `tools/leve/compare-engines.mjs`, the L7j engine against the new one, in the container: 2519 files, 2516 the same (2869 pages); the 3 others have lyrics with melismas (`copypastesymbollist-lyrics.mscx`, `copypastesymbollist-lyrics-ref.mscx`, `lyrics_multiverses.mscx`), and each opened alone in a new engine (`.cache/leve/l7n/pages-diff.mjs`, twice) comes out the same with both: the melisma lines in a set of pointers (L7g), whose order follows the addresses of what the engine opened before.
+
+**Time [run].** Node (`.cache/leve/l7n/timing.sh`), only the keys done again with one layout, 3 rounds each, the L7j engine (with the keys pressed with it) and the new one in turn, twice: `triumph` 200 quarters 285–486 ms → 74–216 (L7i, before L7j's rule: 55–169), 1000 quarters 357–588 → 142–342 (110–283), `mixed` 863–1244 → 563–942, `mixed` without intervals 766–1141 → 651–932, `barlines` 710–1031 → 534–825, quarters and wholes 140–301 → 70–187, `real-parts-edit` with its part open 255–466 → 169–375, `mmrest-main` 217–440 → 153–346, `reunion` 200 quarters 606–824 → 554–761, `real-parts-edit` 200 quarters (nothing near beams) 39–108 → 41–116. In the browser (`tools/leve/measure-switch.mjs`, headless Chromium, `dist-leve/` and `.cache/leve/l7n/dist-before` with the L7j engine, in turn, from the click to the first page drawn), `triumph` let go: 200 notes 391–429 ms → 239–255 (two runs each; writing 10.2 s), 1000 notes 452–483 → 273–313 (the first run; writing 50.3 s); with the PC busy with another program (writing 1000 notes in 54 to 158 s), 519–1501 → 427–831, the new one lower each time. Kept: 109–124 ms in both.
+
+**Size [run].** With Brotli (quality 11): the engine without its parts 2,121,567 → 2,120,575 bytes, `leve_engine.js` 24,602 (the same), the `braille` part 94,168 → 94,241, the `playback` part 174,432 → 174,525; the worker 12,450 → 12,472.

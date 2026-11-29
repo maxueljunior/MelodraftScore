@@ -985,7 +985,13 @@ String singleElementAccessibilityInfo(const Score* score)
 }
 
 //! A segment as text, to be found again in the score opened anew: its measure's place among the score's measures and
-//! frames (a multimeasure rest's by its first measure, with "m"), and its place in that measure
+//! frames (a multimeasure rest's by its first measure, with "m"), and its place in that measure. Item L7n: among the
+//! measure's segments that are enabled. The layout makes a system's header and trailer segments in a measure (clef,
+//! key signature, courtesy signatures) and, when the measure no longer starts or ends a system, disables them and keeps
+//! them (MeasureLayout::removeSystemHeader and removeSystemTrailer): a measure keeps the disabled ones of every layout it
+//! went through, and keys done again with one layout (item L7i) leave out the layouts in between. The enabled ones are
+//! the layout's of the score as it is. So an enabled segment is by its place among the enabled ones ("e"), and a
+//! disabled one by its place among all, as before the item (and so a key an engine before kept is read as it was).
 std::string segmentKey(const Score* score, const Segment* segment)
 {
     if (!segment) {
@@ -1002,11 +1008,14 @@ std::string segmentKey(const Score* score, const Segment* segment)
     if (!mb) {
         return "-";
     }
+    const bool all = !segment->enabled();
     int segmentIndex = 0;
     for (const Segment* s = measure->first(); s && s != segment; s = s->next()) {
-        ++segmentIndex;
+        if (all || s->enabled()) {
+            ++segmentIndex;
+        }
     }
-    return std::to_string(measureIndex) + (mm ? "m" : "") + ":" + std::to_string(segmentIndex);
+    return std::to_string(measureIndex) + (mm ? "m" : "") + ":" + (all ? "" : "e") + std::to_string(segmentIndex);
 }
 
 Segment* segmentOf(Score* score, const std::string& key)
@@ -1016,8 +1025,9 @@ Segment* segmentOf(Score* score, const std::string& key)
         return nullptr;
     }
     const bool mm = colon > 0 && key[colon - 1] == 'm';
+    const bool all = !(colon + 1 < key.size() && key[colon + 1] == 'e');
     int measureIndex = std::atoi(key.substr(0, colon).c_str());
-    int segmentIndex = std::atoi(key.substr(colon + 1).c_str());
+    int segmentIndex = std::atoi(key.substr(colon + (all ? 1 : 2)).c_str());
     MeasureBase* mb = score->first();
     for (; mb && measureIndex > 0; mb = mb->next()) {
         --measureIndex;
@@ -1033,8 +1043,15 @@ Segment* segmentOf(Score* score, const std::string& key)
         }
     }
     Segment* s = measure->first();
-    for (; s && segmentIndex > 0; s = s->next()) {
+    while (s && !all && !s->enabled()) {
+        s = s->next();
+    }
+    for (; s && segmentIndex > 0;) {
         --segmentIndex;
+        s = s->next();
+        while (s && !all && !s->enabled()) {
+            s = s->next();
+        }
     }
     return s;
 }

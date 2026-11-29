@@ -51,6 +51,8 @@ namespace mu::engraving {
 //! Item L7i: the layout of the keys done again, kept until leveLayoutFlush (patch 0037, Score::update in cmd.cpp)
 extern bool leveLayoutDeferred;
 void leveLayoutFlush();
+//! Item L7n: a layout changed a stem's beamCorrection (patch 0039, BeamLayout and ModifyDom::createStems)
+extern bool leveBeamCorrectionChanged;
 }
 
 namespace {
@@ -139,6 +141,8 @@ struct Replaying {
     //! Item L7j: the staff the last key wrote on, and whether the layout of a key on it can wait (staffMayWait)
     const Staff* staff = nullptr;
     bool staffWaits = true;
+    //! Item L7n: the key being done again changed no stem's beamCorrection as it was pressed (beamsKept)
+    bool beamsKept = false;
 };
 Replaying* s_replaying = nullptr;
 
@@ -159,6 +163,19 @@ void layoutAsPressed()
     leveLayoutDeferred = false;
 }
 
+//! Item L7n: whether the key being done again changed no stem's beamCorrection when it was pressed (leve_braille_keys's
+//! "beamsKept": no layout of it wrote another value, nor took away a stem that had one, patch 0039). Then its layout
+//! waits near beams too (not beamsAround), and a key that changed one is laid out as pressed from its start
+//! (brailleReplay): each layout the waiting leaves out had left every stem's beamCorrection as it was, and a stem the
+//! key makes has none, as one made at the layout done later; so each layout done (of a state the keys' own layouts laid
+//! out too: after a key or a change, before what reads the layout) finds every stem, in the score and in the undo stack,
+//! with the beamCorrection it had there when the keys were pressed, and makes the same. The beams themselves are the
+//! layout's, made again by it.
+bool keyKeptBeams()
+{
+    return s_replaying && s_replaying->beamsKept;
+}
+
 //! Item L7j: a note or rest with a flag or a beam (shorter than a quarter), or a chord with grace notes
 bool beamable(const ChordRest* cr)
 {
@@ -171,7 +188,8 @@ bool beamable(const ChordRest* cr)
 //! bounding boxes order the page's elements as they are drawn (Page::items, BspTree, Paint::paintItems). A stem that
 //! leaves its beam keeps it, and one that Undo brings back keeps what it had. Laid out once with the keys around it, a
 //! key that changes a beam leaves out the beams of the layouts in between, and stems keep another beamCorrection: the
-//! same drawing in another order (barlines, 293 of 771 states, with the engine before too). So it is laid out as pressed.
+//! same drawing in another order (barlines, 293 of 771 states, with the engine before too). So it is laid out as pressed
+//! (item L7n: unless it changed no stem's beamCorrection when pressed, keyKeptBeams).
 bool beamsAround(const Staff* staff, const Fraction& start, const Fraction& end)
 {
     if (!staff) {
@@ -531,7 +549,8 @@ void layoutAsPressedNearBeams(Score* score)
 {
     const InputState& is = score->inputState();
     const Segment* segment = is.segment();
-    if (!segment) {
+    //! (item L7n: not when the key changed no stem's beamCorrection as pressed)
+    if (!segment || keyKeptBeams()) {
         return;
     }
     const Fraction start = segment->tick();
@@ -716,10 +735,11 @@ void brailleInputKeys(Score* score, const std::string& sequence, leve::BrailleKe
             TDuration duration = in->tupletDuration();
             int tuplet = in->tupletNumber();
             setTupletDuration(score, tuplet, duration);
-            //! (laid out as pressed when its notes have a flag or a beam, or a beam is around, beamsAround)
+            //! (laid out as pressed when its notes have a flag or a beam, or a beam is around, beamsAround; item L7n: but
+            //! not when the key changed no stem's beamCorrection as pressed)
             const InputState& is = score->inputState();
-            if (!is.segment() || duration.hooks() > 0
-                || beamsAround(is.staff(), is.segment()->tick(), is.segment()->tick() + is.duration().fraction())) {
+            if (!keyKeptBeams() && (!is.segment() || duration.hooks() > 0
+                                    || beamsAround(is.staff(), is.segment()->tick(), is.segment()->tick() + is.duration().fraction()))) {
                 layoutAsPressed();
             }
             leve::noteInputAddTuplet(score, tupletRatio(in->tupletNumber()));
@@ -789,8 +809,9 @@ void brailleInputKeys(Score* score, const std::string& sequence, leve::BrailleKe
             return;
         }
 
-        //! (item L7j: a note added to a chord with a beam, or near one, changes the beam: laid out as pressed)
-        if (beamsAt(s_currentItem && s_currentItem->isNote() ? toNote(s_currentItem)->chord() : nullptr)) {
+        //! (item L7j: a note added to a chord with a beam, or near one, changes the beam: laid out as pressed; item L7n:
+        //! but not when the key changed no stem's beamCorrection as pressed)
+        if (!keyKeptBeams() && beamsAt(s_currentItem && s_currentItem->isNote() ? toNote(s_currentItem)->chord() : nullptr)) {
             layoutAsPressed();
         }
         addNote(score, note, true);
@@ -839,8 +860,9 @@ void brailleInputKeys(Score* score, const std::string& sequence, leve::BrailleKe
     case BieSequencePatternType::Dot: {
         if (in->dots() > 0) {
             //! (item L7i: a longer note may go past the barline. Item L7j: laid out as pressed only when it does, in a
-            //! part shorter than a quarter, or it may change a beam)
-            if (dotLaidOutAsPressed(score, in->dots())) {
+            //! part shorter than a quarter, or it may change a beam. Item L7n: not when the key changed no stem's
+            //! beamCorrection as pressed)
+            if (!keyKeptBeams() && dotLaidOutAsPressed(score, in->dots())) {
                 layoutAsPressed();
             }
             leve::noteInputIncDecDuration(score, -in->dots(), true);
@@ -1174,11 +1196,12 @@ bool leve::brailleKeys(Score* score, const std::string& seq, BrailleKeysOut& out
     //! (item L7i: the moves change nothing, and are never done again; but they are not done on a layout kept. Delete
     //! deletes what is selected, which may be what the layout made, as a slur's segment, and joins the rests of a
     //! voice by the segments' lengths, which the layout counts: Score::deleteItem. Item L7j: so the layout is done
-    //! before it, and then waits again; but a beam it may change is laid out as pressed, beamsAround)
+    //! before it, and then waits again; but a beam it may change is laid out as pressed, beamsAround. Item L7n: not when
+    //! the key changed no stem's beamCorrection as pressed)
     if (seq == "Delete") {
         const EngravingItem* e = score->selection().element();
         const ChordRest* cr = e && e->isNote() ? toNote(e)->chord() : e && e->isChordRest() ? toChordRest(e) : nullptr;
-        if (beamsAt(cr)) {
+        if (!keyKeptBeams() && beamsAt(cr)) {
             layoutAsPressed();
         } else {
             layoutNow();
@@ -1596,7 +1619,7 @@ void replayKeys(Score* score, const std::string& keys)
 }
 }
 
-bool leve::brailleReplay(Score* score, const std::string& saved, const std::string& keys, ReplayMode mode)
+bool leve::brailleReplay(Score* score, const std::string& saved, const std::string& keys, ReplayMode mode, ReplayBeams beams)
 {
     if (!score) {
         return false;
@@ -1649,11 +1672,16 @@ bool leve::brailleReplay(Score* score, const std::string& saved, const std::stri
             r.staff = staff;
             r.staffWaits = staffMayWait(staff);
         }
-        if (!r.staffWaits) {
+        //! Item L7n: a key that changed a stem's beamCorrection when pressed is laid out as pressed, from its start (and
+        //! one that changed none waits, keyKeptBeams); a key kept before the item (Unknown) as in L7j, by beamsAround
+        const bool changedBeams = beams == ReplayBeams::Changed;
+        if (!r.staffWaits || changedBeams) {
             layoutNow();
         }
-        leveLayoutDeferred = r.defers && r.staffWaits;
+        leveLayoutDeferred = r.defers && r.staffWaits && !changedBeams;
+        r.beamsKept = beams == ReplayBeams::Kept;
         replayKeys(score, keys);
+        r.beamsKept = false;
     }
     r.ending = true;
     r.lastDone = done;
@@ -1677,4 +1705,14 @@ bool leve::brailleReplayEnd()
     const bool asPressed = r.asPressed;
     r = Replaying();
     return asPressed;
+}
+
+void leve::brailleBeamsWatch()
+{
+    leveBeamCorrectionChanged = false;
+}
+
+bool leve::brailleBeamsKept()
+{
+    return !leveBeamCorrectionChanged;
 }

@@ -6114,6 +6114,63 @@ test.describe('light version', () => {
     expect(scoreOf(after)).toEqual(scoreOf(before));
   });
 
+  // Item L7n: done again with one layout, the keys near beams wait too when, pressed, they changed no stem's
+  // beamCorrection (the engine's "beamsKept"): in triumph, whose measures have eighths, quarters written over them from
+  // the first measure (the beams left keep their stems' side); and, laid out as pressed, eighths (their stems get a
+  // beam) and a dot. The tab let go comes back with the same pages and file as before it went.
+  test('the Braille keys near beams that kept every beamCorrection, done again with one layout: the tab let go comes back the same', async ({ page }) => {
+    await start(page);
+    const status = page.locator('#status');
+    const area = page.locator('.br-text');
+    const mode = page.locator('.br-mode');
+    const cell = async (...keys: string[]) => {
+      for (const key of keys) await page.keyboard.down(key);
+      for (const key of [...keys].reverse()) await page.keyboard.up(key);
+    };
+    // (three pages: not openShort)
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expect(page.getByRole('tab', { name: 'triumph' })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await page.locator('#rail [data-panel="braille"]').click();
+    await expect(area).toHaveValue(/^[⠀-⣿ ]+$/, { timeout: 30_000 });
+    await area.focus();
+    const untouched = await dumpOf(page);
+    await page.keyboard.press('n');
+    await expect(mode).toHaveText('Modo de entrada de seis teclas');
+    // (F D S J K L are the dots 1 to 6) The octave mark 4 (dot 5), then quarters C and D in turn (1 4 5 6, 1 5 6)
+    await cell('k');
+    for (let i = 0; i < 12; i += 1) {
+      await cell(...(i % 2 ? ['f', 'k', 'l'] : ['f', 'j', 'k', 'l']));
+      await expect(status).toContainText(i % 2 ? 'D4' : 'C4');
+    }
+    // Eighths E, F, G, A (1 2 4, 1 2 4 5, 1 2 5, 2 4), then a quarter B (2 4 5 6) and a dot (3)
+    for (const [keys, name] of [[['f', 'd', 'j'], 'E4'], [['f', 'd', 'j', 'k'], 'F4'], [['f', 'd', 'k'], 'G4'], [['d', 'j'], 'A4'], [['d', 'j', 'k', 'l'], 'B4']] as const) {
+      await cell(...keys);
+      await expect(status).toContainText(name);
+    }
+    await cell('s');
+    await page.waitForTimeout(500);
+    const before = await dumpOf(page);
+    expect(before.shown).not.toEqual(untouched.shown);
+    const tab = page.getByRole('tab', { name: /triumph/ });
+    const { scoresRead } = await heldScores(page);
+    await openShort(page, 'tests/fixtures/playback/tempo.mscz');
+    await expect(mode).toHaveText('Modo de navegação');
+    await page.evaluate(() => (window as unknown as { leveDropKept(): Promise<void> }).leveDropKept());
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(mode).toHaveText('Modo de entrada de seis teclas', { timeout: 60_000 });
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    // (read again from its file, with its keys done again)
+    expect(await heldScores(page)).toEqual({ scoresRead: scoresRead + 2, scoresKept: 1 });
+    const after = await dumpOf(page);
+    expect(after.shown).toEqual(before.shown);
+    expect(scoreOf(after)).toEqual(scoreOf(before));
+  });
+
   // Item L3f3: Preferences > Braille. "Show braille panel" is View > Braille's state, and the advanced options are off
   // while it is off; the table for lyrics chosen is downloaded with what it includes (and no other), and the panel's
   // text changes at the next measure it converts, as on the desktop; the choices are kept for the next visit.

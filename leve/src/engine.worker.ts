@@ -854,7 +854,8 @@ function partsState(): PartsState {
 /** The things done to a score opened again, in order (PartOp). Item L7i: with `oneLayout`, each sequence of the Braille
  *  panel's keys is done with one layout at its end (leve_braille_replay with mode 1, and 2 for a key that went on from
  *  the one before it, "chained"; leve_braille_replay_end): false when a key did not change the score as when pressed,
- *  and then the page does them all again, each key with its layout (mode 0). */
+ *  and then the page does them all again, each key with its layout (mode 0). Item L7n: a key marked "beamsKept" (1)
+ *  waits near beams too, and one marked 0 is laid out as pressed. */
 function replayOps(ops: PartOp[], oneLayout: boolean): boolean {
   const e = engine!;
   let keys = false;
@@ -947,7 +948,7 @@ function partOp(op: PartOp, brailleMode = 0): number {
     case 'scoreOrder':
       return n('leve_score_order_set', op[1]);
     case 'braille':
-      return n('leve_braille_replay', op[1], op[2], brailleMode);
+      return n('leve_braille_replay', op[1], op[2], brailleMode, op[4] ?? -1);
   }
 }
 
@@ -2005,13 +2006,22 @@ async function handle(data: EngineRequest): Promise<void> {
                 edited: boolean;
                 saved?: string;
                 chained?: boolean;
+                beamsKept?: boolean;
                 errors: string[];
               });
         // Item L3f2: keys that changed the score are kept to be done again (with what the panel kept before them), and
         // the notation is drawn again. Item L7i: marked 1 when they go on from the keys before them (`chained`), which
-        // are then done again with them with one layout
+        // are then done again with them with one layout. Item L7n: and then 1 when their layout changed no stem's
+        // beamCorrection, 0 when it changed one (`beamsKept`): done again, their layout waits near beams too, or is
+        // done as pressed
         const op: PartOp | null =
-          parsed?.edited && parsed.saved !== undefined ? (parsed.chained ? ['braille', parsed.saved, data.keys, 1] : ['braille', parsed.saved, data.keys]) : null;
+          parsed?.edited && parsed.saved !== undefined
+            ? parsed.beamsKept !== undefined
+              ? ['braille', parsed.saved, data.keys, parsed.chained ? 1 : 0, parsed.beamsKept ? 1 : 0]
+              : parsed.chained
+                ? ['braille', parsed.saved, data.keys, 1]
+                : ['braille', parsed.saved, data.keys]
+            : null;
         const edit = op ? { op, shown: shown() } : null;
         reply({
           id: data.id,

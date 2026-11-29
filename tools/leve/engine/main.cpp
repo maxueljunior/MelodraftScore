@@ -2796,7 +2796,9 @@ static void brailleChainForget()
 //! "saved" is what the panel and the note input kept before them (leve::brailleSave), for the page to do them again
 //! when the engine opens the score again (leve_braille_replay). Item L7i: and "chained" when that is what the keys
 //! that changed the score before them left (nothing changed the score, the selection, the panel or the note input
-//! in between): done again after them, they go on from there.
+//! in between): done again after them, they go on from there. Item L7n: and "beamsKept", true when their layouts
+//! changed no stem's beamCorrection (leve::brailleBeamsKept): done again with one layout, they wait near beams too;
+//! false, they are laid out as pressed.
 //! Item L3f4: `view` is the view where the note input starts without a selection ("<page> <x> <y> <w> <h>", the part
 //! of the view on the page the desktop would choose, in that page's units, as leve_select_lasso takes them; "" for
 //! none, leve::NoteInputView), and `errors` what the page shows of the edits' errors ("<the dialog open, or ->
@@ -2841,7 +2843,9 @@ char* leve_braille_keys(const char* keys, const char* view, const char* errors)
     const auto before = undoPlace();
     s_statusScope = true;
     leve::noteInputSetView(onPage);
+    leve::brailleBeamsWatch();
     const bool done = leve::brailleKeys(score, seq, out);
+    const bool beamsKept = leve::brailleBeamsKept();
     leve::noteInputSetView({});
     s_statusScope = false;
     std::string shown;
@@ -2864,6 +2868,7 @@ char* leve_braille_keys(const char* keys, const char* view, const char* errors)
         if (s_brailleChain->score == score && s_brailleChain->place == before && s_brailleChain->after == saved) {
             reply += ", \"chained\": true";
         }
+        reply += std::string(", \"beamsKept\": ") + (beamsKept ? "true" : "false");
         s_brailleChain->score = score;
         s_brailleChain->place = undoPlace();
         s_brailleChain->after = leve::brailleSave(score);
@@ -2875,15 +2880,18 @@ char* leve_braille_keys(const char* keys, const char* view, const char* errors)
 //! changes before them done again): `saved` is what leve_braille_keys gave with them. Returns 1, 0 when it could not.
 //! Item L7i: `mode` 0 lays out each key, as each was pressed; 1 and 2 do a sequence of keys with one layout, at
 //! leve_braille_replay_end: 1 for its first key (or one that was not "chained"), 2 for a key leve_braille_keys said was
-//! "chained" to the one before it (leve::ReplayMode).
-int leve_braille_replay(const char* saved, const char* keys, int mode)
+//! "chained" to the one before it (leve::ReplayMode). Item L7n: `beamsKept` as leve_braille_keys said, 1 true and 0
+//! false, or -1 for keys kept by an engine before the item (leve::ReplayBeams).
+int leve_braille_replay(const char* saved, const char* keys, int mode, int beamsKept)
 {
     Score* score = drawnScore();
     if (!score || !saved || !keys) {
         return 0;
     }
     const leve::ReplayMode modes[] = { leve::ReplayMode::Alone, leve::ReplayMode::Put, leve::ReplayMode::GoOn };
-    return leve::brailleReplay(score, saved, keys, modes[mode == 1 || mode == 2 ? mode : 0]) ? 1 : 0;
+    const leve::ReplayBeams beams
+        = beamsKept == 1 ? leve::ReplayBeams::Kept : beamsKept == 0 ? leve::ReplayBeams::Changed : leve::ReplayBeams::Unknown;
+    return leve::brailleReplay(score, saved, keys, modes[mode == 1 || mode == 2 ? mode : 0], beams) ? 1 : 0;
 }
 
 //! Item L7i: the end of keys done again with one layout (leve_braille_replay with mode 1 or 2): the layout done.

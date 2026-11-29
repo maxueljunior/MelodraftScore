@@ -133,14 +133,28 @@ void brailleSetText(const BrailleText& text);
 //! (a note or rest with a flag or a beam, or one around it: a stem keeps the beamCorrection of the layouts it went
 //! through), and the keys on a drum set or a staff with a melisma (or one linked to them); and no key waits in a score
 //! with a tablature. GoOn after keys that were not done, or with a range selected, is Put. True when the keys were done.
+//! Item L7n: `beams`, what the keys did to the stems' beamCorrection when they were pressed (brailleBeamsKept): Kept,
+//! none changed, and their layout waits near beams too; Changed, they are laid out as pressed, each change with its
+//! layout, from their start; Unknown (kept by an engine before the item), as in L7j.
 enum class ReplayMode {
     Alone,
     Put,
     GoOn,
 };
-bool brailleReplay(mu::engraving::Score* score, const std::string& saved, const std::string& keys, ReplayMode mode);
+enum class ReplayBeams {
+    Unknown,
+    Changed,
+    Kept,
+};
+bool brailleReplay(mu::engraving::Score* score, const std::string& saved, const std::string& keys, ReplayMode mode,
+                   ReplayBeams beams = ReplayBeams::Unknown);
 //! Item L7i: the end of keys done again with one layout: the layout done, and the panel's text and interval direction
 //! put back. False when one of them did not change the undo stack, as each did when pressed (or was not done): then the
 //! one layout may have made another undo stack, and the page does them again with ReplayMode::Alone.
 bool brailleReplayEnd();
+
+//! Item L7n: brailleBeamsKept says whether the layouts since brailleBeamsWatch kept every stem's beamCorrection: none
+//! wrote another value, nor took away a stem that had one (patch 0039)
+void brailleBeamsWatch();
+bool brailleBeamsKept();
 }

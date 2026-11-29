@@ -1,0 +1,98 @@
+Light version (item L7n): whether a layout changed a stem's beamCorrection. BeamLayout sets each stem's
+beamCorrection (half the beam's width, on the side the stem goes), which TLayout::layoutStem adds to the stem's
+bounding box and nothing resets: a stem out of its beam keeps it, and the bounding boxes order the page's elements as
+they are drawn. The light engine does the Braille panel's keys again with one layout (patch 0037), and a key that
+changed a beamCorrection as it was pressed is laid out as pressed there; leveBeamCorrectionChanged says which ones did:
+BeamLayout sets it when it writes another value than the stem had, and ModifyDom::createStems when it takes away a
+stem (or a linked one) with a beamCorrection, as the stem made again in its place has none. Nothing else changes.
+
+diff --git a/src/engraving/rendering/score/beamlayout.cpp b/src/engraving/rendering/score/beamlayout.cpp
+--- a/src/engraving/rendering/score/beamlayout.cpp
++++ b/src/engraving/rendering/score/beamlayout.cpp
+@@ -56,6 +56,22 @@
+ using namespace mu::engraving;
+ using namespace mu::engraving::rendering::score;
+ 
++namespace mu::engraving {
++//! Light version (item L7n): set when the layout changes a stem's beamCorrection, which no layout puts back. The light
++//! engine clears it before a key of its Braille panel and reads it after (tools/leve/engine/levebraille.cpp): a key whose
++//! layout changed none is done again with the layout waiting, near beams too. ModifyDom::createStems also sets it.
++bool leveBeamCorrectionChanged = false;
++}
++
++static void leveSetBeamCorrection(Stem* stem, double beamCorrection)
++{
++    double& kept = stem->mutldata()->beamCorrection;
++    if (kept != beamCorrection) {
++        leveBeamCorrectionChanged = true;
++    }
++    kept = beamCorrection;
++}
++
+ void BeamLayout::layout(Beam* item, const LayoutContext& ctx)
+ {
+     TRACEFUNC;
+@@ -1279,7 +1295,7 @@
+             BeamTremoloLayout::extendStem(item->ldata(), chord, 0.0);
+             // HACK: extend the bounding box of the stem (NOT the stem itself) by half beam width.
+             // This way the bbox of the stem covers also the beam position. Hugely helps with all the collision checks.
+-            chord->stem()->mutldata()->beamCorrection = _up * item->beamWidth() / 2;
++            leveSetBeamCorrection(chord->stem(), _up * item->beamWidth() / 2);
+         } else {
+             bool isStartOrEnd = cr == startCr || cr == endCr;
+             int visualStemLengthAdjustmentSteps = computeStemLengthAdjustmentSteps(cr, isStartOrEnd, b->above, frenchStyleBeams,
+@@ -1299,9 +1315,9 @@
+                     int bboxStemLengthAdjustmentSteps = computeStemLengthAdjustmentSteps(cr, isStartOrEnd, b->above,
+                                                                                          /*frenchStyleBeams*/ false,
+                                                                                          level, beamsAbove, beamsBelow);
+-                    chord->stem()->mutldata()->beamCorrection = _up * item->beamWidth() / 2 + _up * grow
+-                                                                * (bboxStemLengthAdjustmentSteps - visualStemLengthAdjustmentSteps)
+-                                                                * item->beamDist();
++                    leveSetBeamCorrection(chord->stem(), _up * item->beamWidth() / 2 + _up * grow
++                                          * (bboxStemLengthAdjustmentSteps - visualStemLengthAdjustmentSteps)
++                                          * item->beamDist());
+                 }
+                 BeamTremoloLayout::extendStem(item->ldata(), chord, visualStemLengthAdjustment);
+             }
+diff --git a/src/engraving/rendering/score/modifydom.cpp b/src/engraving/rendering/score/modifydom.cpp
+--- a/src/engraving/rendering/score/modifydom.cpp
++++ b/src/engraving/rendering/score/modifydom.cpp
+@@ -34,11 +34,30 @@
+ #include "dom/hook.h"
+ #include "dom/part.h"
+ #include "dom/score.h"
++#include "dom/stem.h"
+ #include "editing/addremoveelement.h"
+ #include "rendering/score/chordlayout.h"
+ 
+ using namespace mu::engraving::rendering::score;
+ 
++namespace mu::engraving {
++//! Light version (item L7n): beamlayout.cpp
++extern bool leveBeamCorrectionChanged;
++}
++
++//! Light version (item L7n): a stem the layout takes away with a beamCorrection (its own, or a linked stem's) counts as
++//! a change of it: the stem made again in its place has none
++static void leveStemTakenAway(const mu::engraving::Chord* chord)
++{
++    if (const mu::engraving::Stem* stem = chord->stem()) {
++        for (const mu::engraving::EngravingObject* linked : stem->linkList()) {
++            if (static_cast<const mu::engraving::Stem*>(linked)->ldata()->beamCorrection != 0.0) {
++                mu::engraving::leveBeamCorrectionChanged = true;
++            }
++        }
++    }
++}
++
+ void ModifyDom::setCrossMeasure(const Measure* measure, LayoutContext& ctx)
+ {
+     bool crossMeasure = ctx.conf().styleB(Sid::crossMeasureValues);
+@@ -157,6 +176,7 @@
+ 
+                 auto createStems = [](Chord* chord) {
+                     if (!chord->shouldHaveStem()) {
++                        leveStemTakenAway(chord);
+                         chord->removeStem();
+                         return;
+                     }

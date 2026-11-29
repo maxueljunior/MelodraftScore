@@ -113,8 +113,10 @@ std::string selectionSave(mu::engraving::Score* score);
 bool selectionRestore(mu::engraving::Score* score, const std::string& saved);
 
 //! Item L3f2: as selectionSave keeps the selection, a segment as text (by its measure's place and its place in it, "-"
-//! for none) and an element by its place among the score's elements (Score::scanElements, -1 for none), to be found
-//! again in the score opened anew the same way
+//! for none; item L7n: an enabled one among the enabled segments, "e", as Score::scanElements skips the disabled
+//! ones) and an element by
+//! its place among the score's elements (Score::scanElements, -1 for none), to be found again in the score opened anew
+//! the same way
 std::string selectionSegmentKey(const mu::engraving::Score* score, const mu::engraving::Segment* segment);
 mu::engraving::Segment* selectionSegmentOf(mu::engraving::Score* score, const std::string& key);
 int selectionElementIndex(mu::engraving::Score* score, const mu::engraving::EngravingItem* element);
