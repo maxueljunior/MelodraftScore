@@ -1,0 +1,362 @@
+Light version (item L7m2): what a score let go still left in the engine after L7m, each deleted when nothing holds
+it any more. The desktop 4.7.6 leaves them all; the score, its drawing and its files are the same.
+- A part's Duplicate (ExcerptNotation::clone) clones the part's score (Score::clone), and initExcerpt then makes the
+  copy a new score and leaves the clone (465 KB with real-parts-edit.mscz), with the excerpt and the AddExcerpt that
+  Score::clone made and nothing deletes. The excerpt and the command are deleted at once (neither holds anything then);
+  the clone, whose staves stay linked to the score's as in the desktop, is deleted with the master score, after its
+  undo stack and before its excerpts (leveDeleteOrphanScores).
+- A part deleted (Reset all formatting removes the old part; a command's cleanup deletes it) left its instruments, which
+  L7m only deleted for the parts still in a score: Part::~Part keeps them by its master score (a key only), and
+  EngravingProject deletes them with the others (InstrumentList::leveKeep, leveTake).
+- Measure::removeMStaff takes an MStaff out without deleting it: RemoveMStaff and InsertMStaff delete the one out of
+  its measure when they go, but not its lines, number, range text and spacers (the measure's children, which it or the
+  score's dummy deletes).
+- System::removeStaff took a SysStaff out without deleting it: deleted, but not its instrument names (the system's
+  children).
+- Instrument::fromTemplate left the default channel of the instrument it makes (one per instrument a MIDI file, a
+  replaced instrument... gets).
+
+diff --git a/src/engraving/dom/excerpt.cpp b/src/engraving/dom/excerpt.cpp
+--- a/src/engraving/dom/excerpt.cpp
++++ b/src/engraving/dom/excerpt.cpp
+@@ -22,6 +22,8 @@
+ 
+ #include "excerpt.h"
+ 
++#include <unordered_map>
++
+ #include "containers.h"
+ 
+ #include "../editing/addremoveelement.h"
+@@ -544,6 +546,34 @@ void MasterScore::deleteExcerpt(Excerpt* excerpt)
+     undo(new RemoveExcerpt(excerpt));
+ }
+ 
++namespace mu::engraving {
++void leveDeleteOrphanScores(MasterScore* master);
++}
++
++// Light version (item L7m2): the scores left by their excerpts (MasterScore::initExcerpt), by master score
++static std::unordered_map<const MasterScore*, std::vector<Score*> >& leveOrphanScores()
++{
++    static auto* orphans = new std::unordered_map<const MasterScore*, std::vector<Score*> >();
++    return *orphans;
++}
++
++//! Light version (item L7m2): ~MasterScore calls it after deleting its undo stack, before its parts, as for the scores of
++//! its excerpts. The desktop leaves them: each Duplicate of a part made left a laid out copy of the part (465 KB with
++//! real-parts-edit). Each stays as the desktop has it until then (its staves linked to the score's).
++void mu::engraving::leveDeleteOrphanScores(MasterScore* master)
++{
++    auto it = leveOrphanScores().find(master);
++    if (it == leveOrphanScores().end()) {
++        return;
++    }
++    std::vector<Score*> scores = std::move(it->second);
++    leveOrphanScores().erase(it);
++    for (Score* score : scores) {
++        score->setExcerpt(nullptr);
++        delete score;
++    }
++}
++
+ void MasterScore::initAndAddExcerpt(Excerpt* excerpt, bool fakeUndo)
+ {
+     initExcerpt(excerpt);
+@@ -551,6 +581,8 @@ void MasterScore::initAndAddExcerpt(Excerpt* excerpt, bool fakeUndo)
+     auto excerptCmd = new AddExcerpt(excerpt);
+     if (fakeUndo) {
+         excerptCmd->redo(nullptr);
++        // Light version (item L7m2): nothing held it (Score::clone); it deletes nothing (it is not undone)
++        delete excerptCmd;
+     } else {
+         excerpt->excerptScore()->undo(excerptCmd);
+     }
+@@ -563,6 +595,11 @@ void MasterScore::initExcerpt(Excerpt* excerpt)
+         return;
+     }
+ 
++    // Light version (item L7m2): a score the excerpt had (the copy of a part, ExcerptNotation::clone, has its part's
++    // score cloned, Score::clone) is left by the new one; it is deleted when the master score goes (leveDeleteOrphanScores)
++    if (excerpt->excerptScore()) {
++        leveOrphanScores()[this].push_back(excerpt->excerptScore());
++    }
+     Score* score = new Score(masterScore());
+     excerpt->setExcerptScore(score);
+     score->style().set(Sid::createMultiMeasureRests, true);
+diff --git a/src/engraving/dom/instrument.cpp b/src/engraving/dom/instrument.cpp
+--- a/src/engraving/dom/instrument.cpp
++++ b/src/engraving/dom/instrument.cpp
+@@ -1151,6 +1151,31 @@ void InstrumentList::leveDeleteLeft(const std::set<std::pair<Instrument*, uint64
+     }
+ }
+ 
++// Light version (item L7m2): InstrumentList::leveKeep
++static std::unordered_map<const void*, std::set<std::pair<Instrument*, uint64_t> > >& leveKeptByMaster()
++{
++    static auto* kept = new std::unordered_map<const void*, std::set<std::pair<Instrument*, uint64_t> > >();
++    return *kept;
++}
++
++void InstrumentList::leveKeep(const void* master, const std::set<std::pair<Instrument*, uint64_t> >& instruments)
++{
++    if (master && !instruments.empty()) {
++        leveKeptByMaster()[master].insert(instruments.cbegin(), instruments.cend());
++    }
++}
++
++std::set<std::pair<Instrument*, uint64_t> > InstrumentList::leveTake(const void* master)
++{
++    std::set<std::pair<Instrument*, uint64_t> > instruments;
++    auto it = leveKeptByMaster().find(master);
++    if (it != leveKeptByMaster().end()) {
++        instruments = std::move(it->second);
++        leveKeptByMaster().erase(it);
++    }
++    return instruments;
++}
++
+ bool InstrumentList::contains(const String& instrumentId) const
+ {
+     for (const auto& pair : *this) {
+@@ -1256,6 +1281,8 @@ Instrument Instrument::fromTemplate(const InstrumentTemplate* templ)
+ 
+     instrument.setMidiActions(templ->midiActions);
+     instrument.setArticulation(templ->midiArticulations);
++    // Light version (item L7m2): the default channel the constructor made is deleted (it was left: one per call)
++    muse::DeleteAll(instrument.m_channel);
+     instrument.m_channel.clear();
+ 
+     for (const InstrChannel& c : templ->channel) {
+diff --git a/src/engraving/dom/instrument.h b/src/engraving/dom/instrument.h
+--- a/src/engraving/dom/instrument.h
++++ b/src/engraving/dom/instrument.h
+@@ -457,6 +457,10 @@ public:
+     std::set<std::pair<Instrument*, uint64_t> > leveHeld;
+     static uint64_t leveSerial(const Instrument* instrument);
+     static void leveDeleteLeft(const std::set<std::pair<Instrument*, uint64_t> >& instruments);
++    // Light version (item L7m2): the instruments of the parts deleted, by their master score (a key only), until
++    // EngravingProject takes them when its score has gone
++    static void leveKeep(const void* master, const std::set<std::pair<Instrument*, uint64_t> >& instruments);
++    static std::set<std::pair<Instrument*, uint64_t> > leveTake(const void* master);
+ 
+ private:
+ 
+diff --git a/src/engraving/dom/masterscore.cpp b/src/engraving/dom/masterscore.cpp
+--- a/src/engraving/dom/masterscore.cpp
++++ b/src/engraving/dom/masterscore.cpp
+@@ -57,6 +57,11 @@ using namespace mu;
+ using namespace muse::io;
+ using namespace mu::engraving;
+ 
++namespace mu::engraving {
++// Light version (item L7m2): excerpt.cpp
++void leveDeleteOrphanScores(MasterScore* master);
++}
++
+ //---------------------------------------------------------
+ //   MasterScore
+ //---------------------------------------------------------
+@@ -112,6 +117,8 @@ MasterScore::~MasterScore()
+     delete m_sigmap;
+     delete m_tempomap;
+     delete m_undoStack;
++    // Light version (item L7m2): the scores its excerpts left, as their scores (after the undo stack, before the parts)
++    leveDeleteOrphanScores(this);
+     delete m_automationController;
+     muse::DeleteAll(m_excerpts);
+ }
+diff --git a/src/engraving/dom/part.cpp b/src/engraving/dom/part.cpp
+--- a/src/engraving/dom/part.cpp
++++ b/src/engraving/dom/part.cpp
+@@ -58,6 +58,16 @@ Part::Part(Score* s)
+     m_soloist = false;
+     m_instruments.setInstrument(new Instrument, -1);     // default instrument
+     m_preferSharpFlat = PreferSharpFlat::AUTO;
++    // Light version (item L7m2)
++    m_leveMaster = s ? s->masterScore() : nullptr;
++}
++
++//! Light version (item L7m2): nothing deletes a part's instruments, and the same ones can be another part's (Part::clone
++//! copies the list) or an instrument change's; they are deleted when the project goes, with the master score's
++//! (EngravingProject). A part a command deleted (a part's Reset all formatting removes the old one) left its own.
++Part::~Part()
++{
++    InstrumentList::leveKeep(m_leveMaster, m_instruments.leveHeld);
+ }
+ 
+ //---------------------------------------------------------
+diff --git a/src/engraving/dom/part.h b/src/engraving/dom/part.h
+--- a/src/engraving/dom/part.h
++++ b/src/engraving/dom/part.h
+@@ -67,6 +67,9 @@ public:
+     static const int DEFAULT_COLOR = 0x3399ff;
+ 
+     Part(Score* score = nullptr);
++    // Light version (item L7m2): the instruments this part was given wait, with its master score's, for the project to
++    // go (InstrumentList::leveKeep)
++    ~Part() override;
+     void initFromInstrTemplate(const InstrumentTemplate*);
+ 
+     const muse::ID& id() const;
+@@ -219,5 +222,8 @@ private:
+     PreferSharpFlat m_preferSharpFlat = PreferSharpFlat::AUTO;
+ 
+     std::map<int, StringTunings*> m_stringTunings;
++
++    // Light version (item L7m2): the master score of the score this part was made for, only as a key (a copy keeps it)
++    const void* m_leveMaster = nullptr;
+ };
+ }
+diff --git a/src/engraving/dom/score.cpp b/src/engraving/dom/score.cpp
+--- a/src/engraving/dom/score.cpp
++++ b/src/engraving/dom/score.cpp
+@@ -337,7 +337,12 @@ Score* Score::clone()
+     masterScore()->initAndAddExcerpt(excerpt, true);
+     masterScore()->removeExcerpt(excerpt);
+ 
+-    return excerpt->excerptScore();
++    // Light version (item L7m2): the excerpt made only to make the score is deleted without it (it was left); the
++    // copy of the part takes the score (Excerpt's copy constructor)
++    Score* copy = excerpt->excerptScore();
++    excerpt->setExcerptScore(nullptr);
++    delete excerpt;
++    return copy;
+ }
+ 
+ Score* Score::paletteScore()
+diff --git a/src/engraving/dom/system.cpp b/src/engraving/dom/system.cpp
+--- a/src/engraving/dom/system.cpp
++++ b/src/engraving/dom/system.cpp
+@@ -243,7 +243,17 @@ SysStaff* System::insertStaff(int idx)
+ 
+ void System::removeStaff(int idx)
+ {
++    // Light version (item L7m2): the SysStaff taken out is deleted (it was left), but not its instrument names: they
++    // are the system's children (EngravingObject), which the system, or the score's dummy after it, deletes
++    SysStaff* staff = m_staves[idx];
+     m_staves.erase(m_staves.begin() + idx);
++    for (InstrumentName* name : staff->instrumentNames) {
++        if (name->sysStaff() == staff) {
++            name->setSysStaff(nullptr);
++        }
++    }
++    staff->instrumentNames.clear();
++    delete staff;
+ }
+ 
+ //---------------------------------------------------------
+diff --git a/src/engraving/editing/editstaff.cpp b/src/engraving/editing/editstaff.cpp
+--- a/src/engraving/editing/editstaff.cpp
++++ b/src/engraving/editing/editstaff.cpp
+@@ -137,6 +137,20 @@ void RemoveSystemObjectStaff::redo(EditData*)
+ //   InsertMStaff
+ //---------------------------------------------------------
+ 
++//! Light version (item L7m2): an MStaff out of its measure when its command goes is deleted, but not its staff lines,
++//! measure number, range text and spacers: they are the measure's children (EngravingObject), which the measure, or the
++//! score's dummy after it, deletes. Nothing deleted it (Measure::removeMStaff only takes it out): each Reset all
++//! formatting of a part left one for each measure.
++static void leveDeleteMStaff(MStaff* mstaff)
++{
++    mstaff->setMeasureNumber(nullptr);
++    mstaff->setMMRangeText(nullptr);
++    mstaff->setLines(nullptr);
++    mstaff->setVspacerUp(nullptr);
++    mstaff->setVspacerDown(nullptr);
++    delete mstaff;
++}
++
+ InsertMStaff::InsertMStaff(Measure* m, MStaff* ms, staff_idx_t i)
+ {
+     measure = m;
+@@ -144,14 +158,23 @@ InsertMStaff::InsertMStaff(Measure* m, MStaff* ms, staff_idx_t i)
+     idx     = i;
+ }
+ 
++InsertMStaff::~InsertMStaff()
++{
++    if (m_leveOut) {
++        leveDeleteMStaff(mstaff);
++    }
++}
++
+ void InsertMStaff::undo(EditData*)
+ {
+     measure->removeMStaff(mstaff, idx);
++    m_leveOut = true;
+ }
+ 
+ void InsertMStaff::redo(EditData*)
+ {
+     measure->insertMStaff(mstaff, idx);
++    m_leveOut = false;
+ }
+ 
+ //---------------------------------------------------------
+@@ -165,14 +188,23 @@ RemoveMStaff::RemoveMStaff(Measure* m, MStaff* ms, int i)
+     idx     = i;
+ }
+ 
++RemoveMStaff::~RemoveMStaff()
++{
++    if (m_leveOut) {
++        leveDeleteMStaff(mstaff);
++    }
++}
++
+ void RemoveMStaff::undo(EditData*)
+ {
+     measure->insertMStaff(mstaff, idx);
++    m_leveOut = false;
+ }
+ 
+ void RemoveMStaff::redo(EditData*)
+ {
+     measure->removeMStaff(mstaff, idx);
++    m_leveOut = true;
+ }
+ 
+ //---------------------------------------------------------
+diff --git a/src/engraving/editing/editstaff.h b/src/engraving/editing/editstaff.h
+--- a/src/engraving/editing/editstaff.h
++++ b/src/engraving/editing/editstaff.h
+@@ -105,9 +105,11 @@ class InsertMStaff : public UndoCommand
+     Measure* measure = nullptr;
+     MStaff* mstaff = nullptr;
+     staff_idx_t idx = muse::nidx;
++    bool m_leveOut = true; // Light version (item L7m2): mstaff is out of the measure
+ 
+ public:
+     InsertMStaff(Measure*, MStaff*, staff_idx_t);
++    ~InsertMStaff() override;
+     void undo(EditData*) override;
+     void redo(EditData*) override;
+ 
+@@ -123,9 +125,11 @@ class RemoveMStaff : public UndoCommand
+     Measure* measure = nullptr;
+     MStaff* mstaff = nullptr;
+     int idx = 0;
++    bool m_leveOut = false; // Light version (item L7m2): mstaff is out of the measure
+ 
+ public:
+     RemoveMStaff(Measure*, MStaff*, int);
++    ~RemoveMStaff() override;
+     void undo(EditData*) override;
+     void redo(EditData*) override;
+ 
+diff --git a/src/engraving/engravingproject.cpp b/src/engraving/engravingproject.cpp
+--- a/src/engraving/engravingproject.cpp
++++ b/src/engraving/engravingproject.cpp
+@@ -82,7 +82,11 @@ EngravingProject::~EngravingProject()
+             }
+         }
+     }
++    // Light version (item L7m2): and the ones of the parts deleted (by the score, by its commands: Part::~Part)
++    const void* master = m_masterScore;
+     delete m_masterScore;
++    const std::set<std::pair<Instrument*, uint64_t> > kept = InstrumentList::leveTake(master);
++    instruments.insert(kept.cbegin(), kept.cend());
+     InstrumentList::leveDeleteLeft(instruments);
+ 
+     muse::ObjectAllocator::unused();
