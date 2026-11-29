@@ -137,10 +137,12 @@ test.describe('light version', () => {
     return { shown, main, files: Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, Buffer.from(bytes).toString('latin1')])) };
   };
   /** The same, without the element IDs a file saved has (random for each element made: another one made again by the
-   *  same change has another), nor the pages of the notation shown. */
+   *  same change has another; item L7j: a part's <linkedTo> is one too), nor the pages of the notation shown. */
   const scoreOf = (dump: Dump) => ({
     main: dump.main,
-    files: Object.fromEntries(Object.entries(dump.files).map(([name, text]) => [name, text.replace(/<eid>[^<]*<\/eid>/g, '')])),
+    files: Object.fromEntries(
+      Object.entries(dump.files).map(([name, text]) => [name, text.replace(/<eid>[^<]*<\/eid>/g, '').replace(/<linkedTo>[^<]*<\/linkedTo>/g, '')]),
+    ),
   });
 
   /** Share of the canvas's pixels that are not white. */
@@ -6044,6 +6046,72 @@ test.describe('light version', () => {
     expect(after.shown).toEqual(before.shown);
     expect(scoreOf(after)).toEqual(scoreOf(before));
     expect(await replaced()).toBe(0);
+  });
+
+  // Item L7j: more of the Braille panel's keys are done again with one layout when the tab let go comes back: a note
+  // with octave moves after it, a tie, a whole note past the barline, a dot that takes a half past it, Delete; and,
+  // laid out as pressed, a tuplet of eighths (they have beams). In a score of rests (with parts whose multimeasure rests
+  // are laid out too). The tab comes back with the same pages and file as before it went.
+  test('the Braille keys of more than one change, done again with one layout: the tab let go comes back the same', async ({ page }) => {
+    await start(page);
+    const area = page.locator('.br-text');
+    const mode = page.locator('.br-mode');
+    const cell = async (...keys: string[]) => {
+      for (const key of keys) await page.keyboard.down(key);
+      for (const key of [...keys].reverse()) await page.keyboard.up(key);
+    };
+    const count = (dump: Dump, re: RegExp) => Object.values(dump.files).reduce((n, text) => n + (text.match(re) ?? []).length, 0);
+    await openShort(page, 'tests/fixtures/editor/real-parts-edit.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await page.locator('#rail [data-panel="braille"]').click();
+    await expect(area).toHaveValue(/^[⠀-⣿ ]+$/, { timeout: 30_000 });
+    await area.focus();
+    const untouched = await dumpOf(page);
+    await page.keyboard.press('n');
+    await expect(mode).toHaveText('Modo de entrada de seis teclas');
+    // (F D S J K L are the dots 1 to 6) The octave mark 5 (dots 4 6) and a quarter C (1 4 5 6): moved by octaves
+    await cell('j', 'l');
+    await cell('f', 'j', 'k', 'l');
+    // The tie (dots 4, then 1 4) to another quarter C
+    await cell('j');
+    await cell('f', 'j');
+    await cell('f', 'j', 'k', 'l');
+    // A whole D (1 3 5 6) on beat 3: past the barline in two halves; a half E (1 2 3 4) and a dot (3): past it too
+    await cell('f', 's', 'k', 'l');
+    await cell('f', 'd', 's', 'j');
+    await cell('s');
+    // A quarter F (1 2 4 5 6) and Delete, then a quarter G (1 2 5 6)
+    await cell('f', 'd', 'j', 'k', 'l');
+    await page.keyboard.press('Delete');
+    await cell('f', 'd', 'k', 'l');
+    // A triplet (dots 2 3, Space) of eighths C, D, E (1 4 5, 1 5, 1 2 4)
+    await cell('d', 's');
+    await page.keyboard.press('Space');
+    await cell('f', 'j', 'k');
+    await cell('f', 'k');
+    await cell('f', 'd', 'j');
+    await page.waitForTimeout(500);
+    const before = await dumpOf(page);
+    // (the keys made what they say)
+    expect(count(before, /<Tuplet>/g)).toBeGreaterThan(count(untouched, /<Tuplet>/g));
+    expect(count(before, /<dots>1<\/dots>/g)).toBeGreaterThan(count(untouched, /<dots>1<\/dots>/g));
+    expect(count(before, /<Spanner type="Tie">/g)).toBeGreaterThan(count(untouched, /<Spanner type="Tie">/g));
+    const tab = page.getByRole('tab', { name: /^real-parts-edit/ });
+    const { scoresRead } = await heldScores(page);
+    await openShort(page, 'tests/fixtures/playback/tempo.mscz');
+    await expect(mode).toHaveText('Modo de navegação');
+    await page.evaluate(() => (window as unknown as { leveDropKept(): Promise<void> }).leveDropKept());
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(mode).toHaveText('Modo de entrada de seis teclas', { timeout: 60_000 });
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    // (read again from its file, with its keys done again)
+    expect(await heldScores(page)).toEqual({ scoresRead: scoresRead + 2, scoresKept: 1 });
+    const after = await dumpOf(page);
+    expect(after.shown).toEqual(before.shown);
+    expect(scoreOf(after)).toEqual(scoreOf(before));
   });
 
   // Item L3f3: Preferences > Braille. "Show braille panel" is View > Braille's state, and the advanced options are off

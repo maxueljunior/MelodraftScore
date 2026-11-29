@@ -136,6 +136,9 @@ struct Replaying {
     bool asPressed = true;
     //! The layout of these keys waits (layoutMayWait), but for the rest of a key that laid out as pressed
     bool defers = false;
+    //! Item L7j: the staff the last key wrote on, and whether the layout of a key on it can wait (staffMayWait)
+    const Staff* staff = nullptr;
+    bool staffWaits = true;
 };
 Replaying* s_replaying = nullptr;
 
@@ -148,13 +151,66 @@ void layoutNow()
 }
 
 //! Item L7i: what is left of the key done again is laid out as it was pressed, each change with its layout: what it
-//! did so far is laid out now, and the layout waits again from the next key. For a key that makes more than one change
-//! (the octave moves after a note or an interval, a tie, a slur, a tuplet, Delete): laid out once, the changes after
-//! the first came out otherwise than each laid out (a slur missing on another page, the measures spaced otherwise).
+//! did so far is laid out now, and the layout waits again from the next key. Item L7j: for a key that may change a beam
+//! (beamsAround).
 void layoutAsPressed()
 {
     layoutNow();
     leveLayoutDeferred = false;
+}
+
+//! Item L7j: a note or rest with a flag or a beam (shorter than a quarter), or a chord with grace notes
+bool beamable(const ChordRest* cr)
+{
+    return cr->durationType().hooks() > 0 || (cr->isChord() && !toChord(cr)->graceNotes().empty());
+}
+
+//! Item L7j: whether `staff`, or a staff linked to it, has one (beamable) in the measures from `start` to `end` or the
+//! ones next to them. The beams are the layout's: BeamLayout makes them and sets each stem's beamCorrection, which no
+//! layout puts back (beamlayout.cpp; Stem::LayoutData); TLayout::layoutStem adds it to the stem's bounding box, and the
+//! bounding boxes order the page's elements as they are drawn (Page::items, BspTree, Paint::paintItems). A stem that
+//! leaves its beam keeps it, and one that Undo brings back keeps what it had. Laid out once with the keys around it, a
+//! key that changes a beam leaves out the beams of the layouts in between, and stems keep another beamCorrection: the
+//! same drawing in another order (barlines, 293 of 771 states, with the engine before too). So it is laid out as pressed.
+bool beamsAround(const Staff* staff, const Fraction& start, const Fraction& end)
+{
+    if (!staff) {
+        return true;
+    }
+    for (const Staff* s : staff->staffList()) {
+        const Score* sc = s->score();
+        const Measure* first = sc->tick2measure(start);
+        const Measure* last = sc->tick2measure(end > start ? end : start);
+        if (!last) {
+            last = sc->lastMeasure();
+        }
+        if (!first || !last) {
+            return true;
+        }
+        first = first->prevMeasure() ? first->prevMeasure() : first;
+        last = last->nextMeasure() ? last->nextMeasure() : last;
+        const track_idx_t firstTrack = s->idx() * VOICES;
+        for (const Measure* m = first; m; m = m->nextMeasure()) {
+            for (const Segment* seg = m->first(SegmentType::ChordRest); seg; seg = seg->next(SegmentType::ChordRest)) {
+                for (track_idx_t track = firstTrack; track < firstTrack + VOICES; ++track) {
+                    const EngravingItem* e = seg->element(track);
+                    if (e && e->isChordRest() && beamable(toChordRest(e))) {
+                        return true;
+                    }
+                }
+            }
+            if (m == last) {
+                break;
+            }
+        }
+    }
+    return false;
+}
+
+//! Item L7j: whether a change of `cr` (Delete, an interval added to it) may change a beam
+bool beamsAt(const ChordRest* cr)
+{
+    return !cr || beamable(cr) || beamsAround(cr->staff(), cr->tick(), cr->tick() + cr->ticks());
 }
 
 //! The list's elements are another score's, or of a score opened again: forgotten, the text kept
@@ -402,8 +458,8 @@ bool addTie(Score* score)
         return false;
     }
 
-    //! (item L7i: a second change of the key)
-    layoutAsPressed();
+    //! (item L7j: a second change of the key, which reads nothing the layout makes: the notes' chords and segments, and
+    //! Score::undoAddElement finds the linked chords by their segments, findLinkedChord)
     score->startCmd(TranslatableString("undoableAction", "Add tie"));
     Note* note = toNote(s_currentItem);
 
@@ -429,9 +485,9 @@ bool addSlur(Score* score, Note* note1, const TranslatableString& name)
             ChordRest* firstChordRest = toChordRest(note1->parent());
             ChordRest* secondChordRest = toChordRest(note2->parent());
 
-            //! (item L7i: the slur is made on its measure's system, which the layout gives; and it is a second change of
-            //! the key, or of a key that changes nothing else)
-            layoutAsPressed();
+            //! (item L7i: the slur is made on its measure's system, which the layout gives. Item L7j: then the layout
+            //! waits again, as after the other changes; the slur's own is done as it comes, as it reaches a spanner)
+            layoutNow();
             score->startCmd(name);
 
             Slur* slur = Factory::createSlur(firstChordRest->measure()->system());
@@ -467,15 +523,42 @@ bool addSlur(Score* score, Note* note1, const TranslatableString& name)
     }
 }
 
-//! Item L7i: the note or rest the input state would enter goes past its measure's barline (it is split, and a note's
-//! parts tied): laid out as pressed (laid out with the keys before it, the order of some drawing came out otherwise)
-void layoutAsPressedAcrossBarline(Score* score)
+//! Item L7j: the note or rest the input state would enter, laid out as pressed when it may change a beam: it has a flag
+//! or a beam, or one is around it (beamsAround). (Item L7i laid out as pressed one past the barline, which is split, a
+//! note's parts tied: with one layout, the stems' beamCorrection came out otherwise when a part is shorter than a quarter,
+//! and the beams around it, which the next key's beamsAround sees.)
+void layoutAsPressedNearBeams(Score* score)
 {
     const InputState& is = score->inputState();
     const Segment* segment = is.segment();
-    if (segment && segment->measure() && segment->tick() + is.duration().fraction() > segment->measure()->endTick()) {
+    if (!segment) {
+        return;
+    }
+    const Fraction start = segment->tick();
+    if (is.duration().hooks() > 0 || beamsAround(is.staff(), start, start + is.duration().fraction())) {
         layoutAsPressed();
     }
+}
+
+//! Item L7j: whether the dots, making the note or rest selected longer as Score::cmdIncDecDuration does
+//! (TDuration::shiftRetainDots), may change a beam; one in a tuplet, or a measure rest, as one
+bool dotLaidOutAsPressed(Score* score, int dots)
+{
+    for (ChordRest* cr : score->getSelectedChordRests()) {
+        TDuration duration = cr->durationType();
+        if (cr->tuplet() || duration == DurationType::V_MEASURE) {
+            return true;
+        }
+        const TDuration longer = duration.shiftRetainDots(-dots, true);
+        if (!longer.isValid()) {
+            continue;
+        }
+        const Fraction end = cr->tick() + longer.fraction();
+        if (beamable(cr) || longer.hooks() > 0 || beamsAround(cr->staff(), cr->tick(), end)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 //! NotationBraille::setVoice
@@ -522,10 +605,8 @@ void moveToAddedOctave(Score* score, bool chordBase)
     if (in->addedOctave() == -1) {
         return;
     }
-    //! (item L7i: the moves are changes after the note's)
-    if (in->addedOctave() != in->octave()) {
-        layoutAsPressed();
-    }
+    //! (item L7j: changes after the note's, which read nothing the layout makes: Score::upDown changes the pitch by
+    //! octaves; the order of the chord's notes, which the next key reads, is made in each change, patch 0037)
     if (in->addedOctave() < in->octave()) {
         for (int i = in->addedOctave(); i < in->octave(); i++) {
             leve::noteInputMovePitch(score, false, UpDownMode::OCTAVE);
@@ -630,11 +711,17 @@ void brailleInputKeys(Score* score, const std::string& sequence, leve::BrailleKe
 
         if (in->tupletNumber() != -1
             && in->tupletDuration().type() != DurationType::V_INVALID) {
-            //! (item L7i: the tuplet and the note in it, two changes)
-            layoutAsPressed();
+            //! (item L7j: the tuplet and the note in it, two changes, which read nothing the layout makes: the input's
+            //! chord or rest and its length, Score::changeCRlen and addTuplet)
             TDuration duration = in->tupletDuration();
             int tuplet = in->tupletNumber();
             setTupletDuration(score, tuplet, duration);
+            //! (laid out as pressed when its notes have a flag or a beam, or a beam is around, beamsAround)
+            const InputState& is = score->inputState();
+            if (!is.segment() || duration.hooks() > 0
+                || beamsAround(is.staff(), is.segment()->tick(), is.segment()->tick() + is.duration().fraction())) {
+                layoutAsPressed();
+            }
             leve::noteInputAddTuplet(score, tupletRatio(in->tupletNumber()));
             notationChanged(score);
             in->clearTuplet();
@@ -650,7 +737,7 @@ void brailleInputKeys(Score* score, const std::string& sequence, leve::BrailleKe
             return;
         }
 
-        layoutAsPressedAcrossBarline(score);
+        layoutAsPressedNearBeams(score);
         addNote(score, note, false);
         moveToAddedOctave(score, true);
 
@@ -685,7 +772,7 @@ void brailleInputKeys(Score* score, const std::string& sequence, leve::BrailleKe
             duration.setDots(in->dots());
         }
         setInputNoteDuration(score, duration);
-        layoutAsPressedAcrossBarline(score);
+        layoutAsPressedNearBeams(score);
         leve::noteInputPutRest(score, duration);
         notationChanged(score);
         in->reset();
@@ -702,6 +789,10 @@ void brailleInputKeys(Score* score, const std::string& sequence, leve::BrailleKe
             return;
         }
 
+        //! (item L7j: a note added to a chord with a beam, or near one, changes the beam: laid out as pressed)
+        if (beamsAt(s_currentItem && s_currentItem->isNote() ? toNote(s_currentItem)->chord() : nullptr)) {
+            layoutAsPressed();
+        }
         addNote(score, note, true);
         moveToAddedOctave(score, false);
         leve::selectionHear(s_currentItem, out.click);
@@ -747,8 +838,11 @@ void brailleInputKeys(Score* score, const std::string& sequence, leve::BrailleKe
     }
     case BieSequencePatternType::Dot: {
         if (in->dots() > 0) {
-            //! (item L7i: a longer note may go past the barline)
-            layoutAsPressed();
+            //! (item L7i: a longer note may go past the barline. Item L7j: laid out as pressed only when it does, in a
+            //! part shorter than a quarter, or it may change a beam)
+            if (dotLaidOutAsPressed(score, in->dots())) {
+                layoutAsPressed();
+            }
             leve::noteInputIncDecDuration(score, -in->dots(), true);
             notationChanged(score);
         }
@@ -1079,9 +1173,16 @@ bool leve::brailleKeys(Score* score, const std::string& seq, BrailleKeysOut& out
     bool done = true;
     //! (item L7i: the moves change nothing, and are never done again; but they are not done on a layout kept. Delete
     //! deletes what is selected, which may be what the layout made, as a slur's segment, and joins the rests of a
-    //! voice by the segments' lengths, which the layout counts: Score::deleteItem)
+    //! voice by the segments' lengths, which the layout counts: Score::deleteItem. Item L7j: so the layout is done
+    //! before it, and then waits again; but a beam it may change is laid out as pressed, beamsAround)
     if (seq == "Delete") {
-        layoutAsPressed();
+        const EngravingItem* e = score->selection().element();
+        const ChordRest* cr = e && e->isNote() ? toNote(e)->chord() : e && e->isChordRest() ? toChordRest(e) : nullptr;
+        if (beamsAt(cr)) {
+            layoutAsPressed();
+        } else {
+            layoutNow();
+        }
     } else if (seq == "Left" || seq == "Right" || seq.find("Ctrl+") != std::string::npos || seq.find("Alt+") != std::string::npos) {
         layoutNow();
     }
@@ -1431,6 +1532,10 @@ void replayEnding(Score* score, const leve::BrailleText& shown, int direction)
 //! (ChordLayout::createParenGroups), the noteheads of a drum set (SegmentLayout) and the length of a lyric's melisma
 //! whose end went (LyricsLayout), which could come out otherwise after one layout. So not in a score laid out with
 //! one of those (the score, and its parts open).
+//! Item L7j: the multimeasure rests come out the same (MeasureLayout::createMMRest makes them from the measures as they
+//! are, whichever layout does it), and the drum sets' noteheads and the melismas change only where the keys write
+//! (staffMayWait). Not the tablature's parentheses: createParenGroups takes away and adds them again through the undo
+//! stack at each layout of their measure, whatever the key changed, so one layout leaves another undo stack.
 bool layoutMayWait(Score* score)
 {
     MasterScore* master = score->masterScore();
@@ -1438,18 +1543,36 @@ bool layoutMayWait(Score* score)
         if (s != score && !s->isOpen() && master->scoreList().size() > 1) {
             continue;
         }
-        if (s->style().styleB(Sid::createMultiMeasureRests)) {
-            return false;
-        }
         for (Measure* m = s->firstMeasure(); m; m = m->nextMeasure()) {
             for (const Staff* staff : s->staves()) {
-                if (staff->isTabStaff(m->tick()) || staff->part()->instrument(m->tick())->useDrumset()) {
+                if (staff->isTabStaff(m->tick())) {
                     return false;
                 }
             }
         }
-        for (Segment* seg = s->firstSegment(SegmentType::ChordRest); seg; seg = seg->next1(SegmentType::ChordRest)) {
-            for (EngravingItem* e : seg->elist()) {
+    }
+    return true;
+}
+
+//! Item L7j: whether the layout of a key that writes on `staff` can wait: not on a drum set, whose noteheads the layout
+//! sets through the undo stack (SegmentLayout's layoutDrumset), nor on a staff with a melisma, whose length the layout
+//! sets when its end went (LyricsLayout::layout); nor when a staff linked to it is one (the keys write on those too)
+bool staffMayWait(const Staff* staff)
+{
+    if (!staff) {
+        return true;
+    }
+    for (const Staff* s : staff->staffList()) {
+        const Score* sc = s->score();
+        for (const Measure* m = sc->firstMeasure(); m; m = m->nextMeasure()) {
+            if (s->part()->instrument(m->tick())->useDrumset()) {
+                return false;
+            }
+        }
+        const track_idx_t first = s->idx() * VOICES;
+        for (const Segment* seg = sc->firstSegment(SegmentType::ChordRest); seg; seg = seg->next1(SegmentType::ChordRest)) {
+            for (track_idx_t track = first; track < first + VOICES; ++track) {
+                const EngravingItem* e = seg->element(track);
                 if (e && e->isChordRest()) {
                     for (const Lyrics* lyrics : toChordRest(e)->lyrics()) {
                         if (lyrics->ticks().isNotZero()) {
@@ -1520,7 +1643,16 @@ bool leve::brailleReplay(Score* score, const std::string& saved, const std::stri
     }
     const size_t before = score->undoStack()->currentIndex();
     if (done) {
-        leveLayoutDeferred = r.defers;
+        //! Item L7j: the staff the key writes on (the note input's), and the ones linked to it
+        const Staff* staff = score->inputState().staff();
+        if (staff != r.staff) {
+            r.staff = staff;
+            r.staffWaits = staffMayWait(staff);
+        }
+        if (!r.staffWaits) {
+            layoutNow();
+        }
+        leveLayoutDeferred = r.defers && r.staffWaits;
         replayKeys(score, keys);
     }
     r.ending = true;

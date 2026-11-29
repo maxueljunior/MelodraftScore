@@ -127,9 +127,12 @@ void brailleSetText(const BrailleText& text);
 //!   before left, leve_braille_keys's "chained"): nothing put back, the elements and the text kept, and the layout waits.
 //! Before what reads the layout in the middle (what is put back, by the elements' places, which count the elements the
 //! layout makes; a slur, made on its measure's system; a range selection) the layout is done; brailleReplayEnd does it
-//! at the end, and puts the text and the interval direction back. A key that makes more than one change (octave moves,
-//! a tie, a slur, a tuplet, Delete), a note or rest past the barline and a dot are laid out as pressed, each change
-//! with its layout. GoOn after keys that were not done, or with a range selected, is Put. True when the keys were done.
+//! at the end, and puts the text and the interval direction back. Item L7j: the keys of more than one change (octave
+//! moves, a tie, a tuplet, Delete, a slur after its layout), the notes and rests past the barline and the dots wait too,
+//! in scores with multimeasure rests too; laid out as pressed, each change with its layout: a key that may change a beam
+//! (a note or rest with a flag or a beam, or one around it: a stem keeps the beamCorrection of the layouts it went
+//! through), and the keys on a drum set or a staff with a melisma (or one linked to them); and no key waits in a score
+//! with a tablature. GoOn after keys that were not done, or with a range selected, is Put. True when the keys were done.
 enum class ReplayMode {
     Alone,
     Put,

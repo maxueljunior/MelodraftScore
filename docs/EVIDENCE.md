@@ -5536,3 +5536,62 @@ A browser test (`tests/e2e/leve.spec.ts`, "a tie to a note written over at the e
 **Memory [run].** `leve_heap_used_kb` after the keys of `reunion` and the score dropped, 30 times in one engine: 12,443 → 12,519 KB (2.6 KB each time); `reunion` with 200 quarters (no tie) 12,442 → 12,518; no keys 12,439 → 12,515; the L7k engine, 200 quarters and no keys, the same numbers. The fix keeps nothing; the 2.6 KB each score opened and let go leaves is older (item L7m).
 
 **Size [run].** With Brotli (quality 11): the engine without its parts 2,119,807 → 2,120,794 bytes, `leve_engine.js` 24,602, the `braille` part 93,207 and the `playback` part 174,293 (the same); the worker unchanged.
+
+### L7j: more of the Braille keys done again with one layout (2026-11-29)
+
+**How it was found [run].** Diagnostic engines, never shipped (`.cache/leve/engine/diag-l7j` to `diag4-l7j`): each class of keys deferred, then each rule of the new engine turned off, by a number written to `/work/l7j-off` (`diag3`, `diag4`), and, for the build only, two switches in MuseScore's code (`.cache/leve/l7j/diag-ms.sh`: no `ModifyDom::cmdUpdateNotes` in each change kept by patch 0037; `TLayout::layoutStem` forgetting a stem's `beamCorrection` when its chord has no beam). `.cache/leve/l7j/check.mjs` is L7k's with parts opened (`--part`) and shown (`--view`), the staff to start on (`--staff`), the switches (`--defer`, `--off`), `<linkedTo>` taken out of the files with `<eid>` (it is an element ID too: random), and new sequences (`classes`, `barlines`, `tuplets`, `deletes`, `dotbar`); `diverge.mjs prefix|bisect` finds the first action whose state, done again with one layout, differs.
+
+**What reads the layout in the middle, class by class [read, run].**
+
+- Octave moves after a note or an interval: `Score::upDown` (OCTAVE) changes the pitch, reading nothing the layout makes. The next key reads the chord's notes in order (`upNote`/`downNote`, the interval's base), which `ModifyDom::cmdUpdateNotes` sorts: patch 0037 does it in each change kept. Without it (switch 16), `mixed` came out with another undo stack in all 735 states (the worker would do the keys again one by one), and `classes` stopped the engine.
+- A tie: `NotationBraille::addTie` reads the notes' chords and segments, and `Score::undoAddElement` finds the linked chords by their segments (`findLinkedChord`): nothing the layout makes.
+- A slur: `addSlur` makes it on `measure()->system()`, as L7i found: the layout is done before it, and then waits again (its own layout is done as it comes: its range reaches a spanner). Without the layout before it (switch 1), `mixed` stopped the engine.
+- A tuplet: `Score::changeCRlen` and `addTuplet` read the input's chord or rest and its length: nothing. (Its notes are mostly eighths: see the beams.)
+- Delete: `Score::deleteItem` joins a voice's rests by the segments' lengths, which `MeasureLayout` computes (`Measure::computeTicks`): the layout is done before it, then waits. Without it (switches 2 and 256), `deletes` drew 18 of 1101 states in another order.
+- Notes and rests past the barline and dots: nothing beyond the beams (below).
+- Multimeasure rests: `MeasureLayout::createMMRest` makes them from the measures as they are, whichever layout does it. Deferred, the same in a part opened (`real-parts-edit`, the keys on the score and on the part shown), a score with them (`mmrest-main`, `real-parts-edit` with the style on) and `Dynamic_Strings`.
+- A drum set's noteheads (`SegmentLayout`'s `layoutDrumset`: `undoChangeProperty(HEAD_GROUP)`, nothing when it is the same) and a melisma whose end went (`LyricsLayout`: `LYRIC_TICKS`) change only on their staff: keys on another staff wait (`guitar-drums` on the guitar; `real-lyrics` on staff 2: the same). On the staff with the melisma, deferred (switch 64), another undo stack (93 changes against 101), so a key on a drum set or a staff with a melisma, or one linked to it, is laid out as pressed.
+- Tablature: `ChordLayout::createParenGroups` takes away and adds again, through the undo stack, the generated parentheses of tied notes at each layout of their measure, whatever the key changed. Deferred (switch 128), `guitar_bends` with the keys on the other guitar came out with 34 of 125 states otherwise; no key waits in a score with a tablature (item L7o).
+
+**The beams [read, run].** `BeamLayout` sets each stem's `beamCorrection` (beamlayout.cpp, 1282 and 1302); `Stem::LayoutData` keeps it and nothing resets it, and `TLayout::layoutStem` adds it to the stem's bounding box. The page's elements come from its BSP tree by their bounding boxes (`Page::items`) and are sorted by z and track only (`Paint::paintItems`, `elementLessThan`, `std::sort`), so a stem's bounding box changes the order of the ones drawn alike. A stem that leaves its beam keeps the value, and Undo brings an element back with the layout data it had. Done again with one layout, the layouts in between are left out, and a stem beamed only in between keeps another value: the same drawing, in another order. Shown with the diagnostic switch that forgets it (in the keys pressed and done again): `mixed-nointerval` with the notes past the barline deferred, 44 of 615 states otherwise → the same; `barlines` with L7j's other rules, 293 of 771 → the same. And with the L7l engine, `barlines` done again key by key is the same as pressed, and with one layout 293 of 771 states are drawn in another order (the same contents, the files the same; first after its 76th action, a half A past the barline in eighths). So a key that may change a beam is laid out as pressed: its note or rest has a flag, or its staff (or one linked to it) has a note or rest with a flag, or a grace note, in the measures it changes or the ones next to them (`beamsAround`; for Delete and an interval, the chord they change; for a dot, the note made longer; for a tuplet, its notes). Without it (switch 256), `barlines` 293 states otherwise, `mixed-nointerval` with the barline deferred 44. With it, laying out as pressed the notes past the barline in a part shorter than a quarter, or a dot that makes one (rules tried before it), changes nothing in any sequence: they were left out.
+
+**The same, byte for byte [run].** `.cache/leve/l7j/final-checks.sh`: the keys pressed with the new engine and with the L7l engine, done again key by key and with one layout (the new engine), byte for byte, the pages (and a part's, when one is opened), the `.mscz` entries (but `<eid>` and `<linkedTo>`) and each state after Undo back to the start and Redo back to the end:
+
+| score, sequence | keys done again (chained) | states | the four the same |
+|---|---|---|---|
+| `triumph`, 200 quarters | 200 (199) | 403 | yes |
+| `triumph`, 1000 quarters | 1000 (999) | 2003 | yes |
+| `triumph`, `mixed` | 246 (140) | 735 | yes |
+| `triumph`, `mixed` without intervals | 216 (110) | 615 | yes |
+| `triumph`, quarters and wholes | 80 (79) | 163 | yes |
+| `triumph`, quarters and halves | 120 (119) | 243 | yes |
+| `reunion.mscz`, `mixed` | 123 (70) | 341 | yes |
+| `Brassed_Up.mscx`, `mixed` | 124 (71) | 361 | yes |
+| `Dynamic_Strings.mscx` (multimeasure rests), `mixed` | 72 (41) | 203 | yes |
+| `Unclaimed_Gift.mscx`, `mixed` | 124 (70) | 363 | yes |
+| `reunion.mscz`, `mixed` without intervals | 108 (55) | 281 | yes |
+| `reunion.mscz`, 200 quarters | 200 (199) | 403 | yes |
+| `triumph`, `classes` (octave marks after notes and intervals, ties, slurs, long slurs, a triplet, Delete, notes and rests past the barline, dots and double dots, Undo and Redo) | 320 (210) | 841 | yes |
+| `triumph`, `barlines` | 283 (207) | 771 | yes |
+| `triumph`, `tuplets` | 136 (75) | 441 | yes |
+| `triumph`, `deletes` | 421 (380) | 1101 | yes |
+| `real-parts-edit.mscz` (the Flute part open, with multimeasure rests), `mixed` on the score | 72 (41) | 203 | yes |
+| the same, on the part shown | 72 (41) | 203 | yes |
+| the same with multimeasure rests in the score too (`mmrest-main`) | 72 (41) | 203 | yes |
+| `real-parts-edit.mscz`, 200 quarters on the score | 200 (199) | 403 | yes |
+| `real-parts-edit.mscz`, `dotbar` (dots past the barline in a quarter and an eighth, and in quarters) | 126 (118) | 265 | yes |
+| `real-lyrics.mscz`, on the staff with melismas | 72 (41) | 203 | all but the start (all undone): another order, between the two pressings too |
+| `real-lyrics.mscz`, on the staff below it | 72 (41) | 203 | yes |
+| `testTabs.mscx`, on a tablature | 26 (7) | 61 | yes |
+| `testTabs.mscx`, on the guitar (tablatures elsewhere) | 47 (26) | 137 | yes |
+| `guitar_bends.mscx` (a guitar with a tablature linked), on it | 47 (26) | 125 | yes |
+| `guitar_bends.mscx`, on the other guitar | 47 (26) | 125 | yes |
+| `guitar-drums.mscz`, on the guitar (a drum set below) | 47 (26) | 131 | yes |
+
+In `real-lyrics` the melisma lines are kept in a set of pointers (`m_unmanagedSpanners`, as in L7g): the keys pressed with the new engine and with the L7l engine differ the same way, so it is not the keys done again. A browser test (`tests/e2e/leve.spec.ts`, "the Braille keys of more than one change") presses in `real-parts-edit` a note with octave moves, a tie, a whole note and a dotted half past the barline, Delete and a triplet of eighths, lets the tab go and brings it back: the same pages and file (`scoreOf` now leaves out `<linkedTo>` too).
+
+**The same drawing [run].** `tools/leve/compare-engines.mjs`, the L7l engine against the new one, in the container: 2519 files, 2519 the same (2872 pages).
+
+**Time [run].** Node (`.cache/leve/l7j/timing.sh`), only the keys done again with one layout, 3 rounds each, the L7l engine and the new one in turn, twice: `triumph` 200 quarters 55–169 ms → 249–440 ms, 1000 quarters 110–283 → 303–510 (its measures have eighths: laid out as pressed now), `mixed` 675–986 → 756–1015, quarters and wholes 145–282 → 128–299; `real-parts-edit` (its Flute part open, with multimeasure rests, where the L7l engine did not wait) 200 quarters 312–543 → 42–112, `mixed` 257–513 → 251–482, `mmrest-main` 227–439 → 214–417. In the browser (`tools/leve/measure-switch.mjs`, headless Chromium, `dist-leve/` with Brotli and the same with the L7l engine in `engine/`, two runs each, from the click to the first page drawn), `triumph` let go: 200 notes 206–224 ms → 391–452, 1000 notes 261–298 → 448–476; kept 108–122 → 107–125 (the same); writing the notes the same (10.2–10.5 s and 50.2–50.4 s), and the engine's memory (28 and 40 MB). (`measure-switch.mjs` takes the second tab as the other score's, and `real-parts-edit` opens with its part's tab: that one in Node only.)
+
+**Size [run].** With Brotli (quality 11): the engine without its parts 2,120,794 → 2,121,567 bytes, `leve_engine.js` 24,602 (the same), the `braille` part 93,207 → 94,168, the `playback` part 174,293 → 174,432; the worker unchanged.
