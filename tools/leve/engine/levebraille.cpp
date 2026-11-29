@@ -763,6 +763,94 @@ void brailleInputKeys(Score* score, const std::string& sequence, leve::BrailleKe
 
 // --- What the six-key input keeps between keys, as text (brailleSave): an element by its place in the score
 
+//! The RemoveElement commands of an undo command and of the commands in it, in order
+void removalsOf(const UndoCommand* command, std::vector<const UndoCommand*>& out)
+{
+    if (command->type() == CommandType::RemoveElement) {
+        out.push_back(command);
+    }
+    for (const UndoCommand* child : command->commands()) {
+        removalsOf(child, out);
+    }
+}
+
+//! Item L7k: an element the panel or the six-key input holds that a key after took out of the score. The desktop's
+//! NotationBraille holds them as pointers (BrailleInputState's tie, slur and long slur start notes, its current
+//! element), and goes on using them: a long slur's start note whose chord the note input then wrote over (at the end
+//! of the score the input stays on the last chord, and each note replaces it: Score::makeGap, removeChordRest) still
+//! starts the slur that addLongSlur makes when the slur ends. Such an element has no place in the score; it is kept by
+//! the undo stack, in the RemoveElement that took it out (or that took out its chord): "U<the undo macro, counted back
+//! from the last one done>.<that RemoveElement among the macro's>.<the note's place among its chord's notes, or -1 for
+//! the element itself>", or "-" when no command took it out.
+std::string removedKey(Score* score, const EngravingItem* e)
+{
+    const UndoStack* stack = score->undoStack();
+    const EngravingItem* chord = e->isNote() ? toNote(e)->chord() : nullptr;
+    for (size_t back = 0; stack && back < stack->currentIndex(); ++back) {
+        const UndoMacro* macro = stack->lastAtIndex(stack->currentIndex() - back);
+        if (!macro) {
+            break;
+        }
+        std::vector<const UndoCommand*> removals;
+        removalsOf(macro, removals);
+        //! (the last one, should a command put it back and another take it out again in one macro)
+        for (size_t i = removals.size(); i-- > 0;) {
+            int note = -2;
+            if (removals[i]->isFiltered(UndoCommand::Filter::RemoveElement, e)) {
+                note = -1;
+            } else if (chord && removals[i]->isFiltered(UndoCommand::Filter::RemoveElement, chord)) {
+                const std::vector<Note*>& notes = toChord(chord)->notes();
+                const auto it = std::find(notes.begin(), notes.end(), e);
+                note = it == notes.end() ? -2 : static_cast<int>(it - notes.begin());
+            }
+            if (note > -2) {
+                return "U" + std::to_string(back) + "." + std::to_string(i) + "." + std::to_string(note);
+            }
+        }
+    }
+    return "-";
+}
+
+//! The element removedKey named, from the undo stack (nullptr when it has no such command)
+EngravingItem* removedOf(Score* score, const std::string& key)
+{
+    long long back = -1;
+    long long i = -1;
+    int note = -2;
+    char dot1 = 0;
+    char dot2 = 0;
+    std::istringstream in(key.substr(1));
+    if (!(in >> back >> dot1 >> i >> dot2 >> note) || dot1 != '.' || dot2 != '.' || back < 0 || i < 0 || note < -1) {
+        return nullptr;
+    }
+    const UndoStack* stack = score->undoStack();
+    if (!stack || static_cast<size_t>(back) >= stack->currentIndex()) {
+        return nullptr;
+    }
+    const UndoMacro* macro = stack->lastAtIndex(stack->currentIndex() - static_cast<size_t>(back));
+    if (!macro) {
+        return nullptr;
+    }
+    std::vector<const UndoCommand*> removals;
+    removalsOf(macro, removals);
+    if (static_cast<size_t>(i) >= removals.size()) {
+        return nullptr;
+    }
+    //! (RemoveElement::objectItems: the element last, compoundObjects)
+    const std::vector<EngravingObject*> objects = removals[i]->objectItems();
+    EngravingObject* removed = objects.empty() ? nullptr : objects.back();
+    if (!removed || !removed->isEngravingItem()) {
+        return nullptr;
+    }
+    if (note == -1) {
+        return toEngravingItem(removed);
+    }
+    if (!removed->isChord() || static_cast<size_t>(note) >= toChord(removed)->notes().size()) {
+        return nullptr;
+    }
+    return toChord(removed)->notes().at(note);
+}
+
 std::string elementKey(Score* score, const EngravingItem* e)
 {
     if (!e) {
@@ -770,7 +858,7 @@ std::string elementKey(Score* score, const EngravingItem* e)
     }
     if (e->isChord()) {
         const int index = leve::selectionElementIndex(score, toChord(e)->upNote());
-        return index < 0 ? "-" : "C" + std::to_string(index);
+        return index < 0 ? removedKey(score, e) : "C" + std::to_string(index);
     }
     if (e->isMeasureBase()) {
         int index = 0;
@@ -782,13 +870,16 @@ std::string elementKey(Score* score, const EngravingItem* e)
         return "-";
     }
     const int index = leve::selectionElementIndex(score, e);
-    return index < 0 ? "-" : "E" + std::to_string(index);
+    return index < 0 ? removedKey(score, e) : "E" + std::to_string(index);
 }
 
 EngravingItem* elementOf(Score* score, const std::string& key)
 {
     if (key.size() < 2) {
         return nullptr;
+    }
+    if (key[0] == 'U') {
+        return removedOf(score, key);
     }
     const int index = std::atoi(key.c_str() + 1);
     if (key[0] == 'M') {

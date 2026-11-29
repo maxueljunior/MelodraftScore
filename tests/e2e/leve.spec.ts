@@ -5908,6 +5908,76 @@ test.describe('light version', () => {
     });
   }
 
+  // Item L7k: at the end of the score the note input stays on the last chord, and each note writes over it. A long
+  // slur started on a note written over this way still starts at it when it ends, as on the desktop (NotationBraille
+  // keeps the note, which the undo stack keeps alive): the slur's start is not in the score, and the file has only its
+  // end. The tab the engine let go comes back with its keys done again: the same pages and file as without the switch.
+  const writeOverSlurStart = async (p: Page, dropped: boolean): Promise<{ before: Dump; after: Dump }> => {
+    await start(p);
+    const status = p.locator('#status');
+    const area = p.locator('.br-text');
+    const mode = p.locator('.br-mode');
+    const cell = async (...keys: string[]) => {
+      for (const key of keys) await p.keyboard.down(key);
+      for (const key of [...keys].reverse()) await p.keyboard.up(key);
+    };
+    await openShort(p, 'tests/fixtures/canvas/reunion.mscz');
+    // The last measure: the final barline, and the element before it
+    await p.locator('#score').focus();
+    await p.keyboard.press('Control+End');
+    await expect(status).toContainText('Compasso: 24');
+    await p.keyboard.press('Alt+ArrowLeft');
+    await expect(status).toContainText('Compasso: 23');
+    await p.locator('#rail [data-panel="braille"]').click();
+    await expect(area).toHaveValue(/^[⠀-⣿ ]+$/, { timeout: 30_000 });
+    await area.focus();
+    await p.keyboard.press('n');
+    await expect(mode).toHaveText('Modo de entrada de seis teclas');
+    // Eight eighths, C to C (dots 1 4 5, 1 5, 1 2 4, 1 2 4 5, 1 2 5, 2 4, 2 4 5): past the end of the score, where the
+    // input stays on the last one
+    for (const keys of [['f', 'j', 'k'], ['f', 'k'], ['f', 'd', 'j'], ['f', 'd', 'j', 'k'], ['f', 'd', 'k'], ['d', 'j'], ['d', 'j', 'k'], ['f', 'j', 'k']]) {
+      await cell(...keys);
+    }
+    await expect(status).toContainText(/Altura: C[♯♭]?\d/);
+    // The long slur's start (dots 5 6, then 1 2) and an eighth G, which starts it; an eighth A over the G
+    await cell('k', 'l');
+    await cell('f', 'd');
+    await cell('f', 'd', 'k');
+    await expect(status).toContainText(/Altura: G[♯♭]?\d/);
+    await cell('d', 'j');
+    await expect(status).toContainText(/Altura: A[♯♭]?\d/);
+    const before = await dumpOf(p);
+    // The long slur's end (dots 4 5, then 2 3)
+    await cell('j', 'k');
+    await cell('d', 's');
+    // (the slur changes the page: its keys are given time to reach the engine)
+    await p.waitForTimeout(500);
+    if (dropped) {
+      const tab = p.getByRole('tab', { name: /reunion/ });
+      const { scoresRead } = await heldScores(p);
+      await openShort(p, 'tests/fixtures/playback/tempo.mscz');
+      await expect(mode).toHaveText('Modo de navegação');
+      await p.evaluate(() => (window as unknown as { leveDropKept(): Promise<void> }).leveDropKept());
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
+      await expect(mode).toHaveText('Modo de entrada de seis teclas', { timeout: 60_000 });
+      await expect(p.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+      // (read again from its file, with its keys done again)
+      expect(await heldScores(p)).toEqual({ scoresRead: scoresRead + 2, scoresKept: 1 });
+    }
+    return { before, after: await dumpOf(p) };
+  };
+  test('a long slur started on a note written over at the end of the score: the tab let go comes back with it', async ({ page }) => {
+    const control = await writeOverSlurStart(await page.context().newPage(), false);
+    // The slur's end only: one more slur in the file, and no more slur starts
+    const count = (dump: Dump, re: RegExp) => Object.values(dump.files).reduce((n, text) => n + (text.match(re) ?? []).length, 0);
+    expect(count(control.after, /<Spanner type="Slur">/g)).toBe(count(control.before, /<Spanner type="Slur">/g) + 1);
+    expect(count(control.after, /<Slur>/g)).toBe(count(control.before, /<Slur>/g));
+    const { after } = await writeOverSlurStart(page, true);
+    expect(after.shown).toEqual(control.after.shown);
+    expect(scoreOf(after)).toEqual(scoreOf(control.after));
+  });
+
   // Item L3f3: Preferences > Braille. "Show braille panel" is View > Braille's state, and the advanced options are off
   // while it is off; the table for lyrics chosen is downloaded with what it includes (and no other), and the panel's
   // text changes at the next measure it converts, as on the desktop; the choices are kept for the next visit.

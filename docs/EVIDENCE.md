@@ -5454,3 +5454,36 @@ Writing the notes took the same (200: 10.2–10.3 s; 1000: 50.2–50.3 s), with 
 **The same drawing [run].** `tools/leve/compare-engines.mjs`, the L7g engine against the new one, in the container: 2519 files, 2519 the same (2872 pages).
 
 **Size [run].** With Brotli (quality 11): the engine without its parts 2,118,138 → 2,120,070 bytes, `leve_engine.js` 24,599 → 24,602, the `braille` part 91,323 → 92,378, the `playback` part 174,561 → 174,153; the worker 12,322 → 12,450.
+
+### L7k: the Braille keys done again give the keys as pressed in `reunion` too (2026-11-28)
+
+**The cause [run, read].** `.cache/leve/l7k/diverge.mjs` keeps the state (the pages and the `.mscz` entries, but `<eid>`) after each key that changed the score as pressed, and compares it with the state after each key done again (each with its own layout). In `reunion.mscz` with `mixed` (200): the first state that differs is after the 106th of 123 actions done again (the 170th key of the sequence, dots 2 3 after dots 4 5: the end of the fourth round's long slur). The input is at the end of the score there (measure 24, segment 3, from the 98th action to the 107th): it stays on the last chord, and each note writes over it (`Score::makeGap` → `Score::removeChordRest` → `doUndoRemoveElement`, the chord kept alive in the undo stack's `RemoveElement`). The long slur started on the note the 103rd action wrote, which the 104th wrote over. MuseScore's `NotationBraille` keeps the long slur's start as a pointer (`BrailleInputState::_long_slur_start_note`, set in `setKeys` and used by `addLongSlur` with no look at whether it is still in the score), so the 106th action makes a slur from the chord taken out to the current one: as pressed, the last chord of staff 1 (pitch 73) gets `<Spanner type="Slur"><prev><location></location></prev></Spanner>`, a zero-length slur's end with no start written. `leve::brailleSave` named each element by its place in `Score::scanElements`, and one not in the score as `-`: done again, the key had no start note, made no slur and did not change the undo stack (L7i's worker then did every key again one by one, with the same result). From there, that slur is the only difference (the final `.mscx`: those 6 lines).
+
+**The fix [run].** An element the panel or the six-key input holds that is not in the score is named by the undo command that took it out: `U<the macro, counted back from the last one done>.<that RemoveElement among the macro's, UndoCommand::isFiltered(Filter::RemoveElement, …)>.<the note's place in the chord taken out, or -1>` (`removedKey`, `removedOf` in `tools/leve/engine/levebraille.cpp`), and comes back as the same element (`RemoveElement::objectItems`, the element last). In `reunion` the 105th and 106th actions now keep `U0.0.0` and `U1.0.0` for it.
+
+**The same, byte for byte [run].** `.cache/leve/l7k/check.mjs` (L7i's `check-defer.mjs`, the keys as pressed walked too): the keys pressed, done again key by key (mode 0) and with one layout (L7i, modes 1 and 2); the pages, the `.mscz` entries (but `<eid>`), and each state after Undo back to the start and Redo back to the end:
+
+| score, sequence | keys done again (chained) | states | L7i engine: done again = pressed | new: pressed = key by key = one layout |
+|---|---|---|---|---|
+| `triumph`, 200 quarters | 200 (199) | 403 | yes | yes |
+| `triumph`, 1000 quarters | 1000 (999) | 2003 | yes | yes |
+| `triumph`, `mixed` | 246 (140) | 735 | yes | yes |
+| `triumph`, `mixed` without intervals | 216 (110) | 615 | yes | yes |
+| `triumph`, quarters and wholes | 80 (79) | 163 | yes | yes |
+| `triumph`, quarters and halves | 120 (119) | 243 | yes | yes |
+| `reunion.mscz`, `mixed` | 123 (70) | 341 | no: 339 states, all differ | yes |
+| `Brassed_Up.mscx`, `mixed` | 124 (71) | 361 | yes | yes |
+| `Dynamic_Strings.mscx`, `mixed` | 72 (41) | 203 | yes | yes |
+| `Unclaimed_Gift.mscx`, `mixed` (new) | 124 (70) | 363 | yes | yes |
+| `reunion.mscz`, `mixed` without intervals (new) | 108 (55) | 281 | no: 279 states, all differ | yes |
+| `reunion.mscz`, 200 quarters (new) | 200 (199) | 403 | yes | yes |
+
+The keys as pressed give the same states with both engines in all 12. A browser test (`tests/e2e/leve.spec.ts`, "a long slur started on a note written over at the end of the score") presses the case in `reunion` (the last measure, eight eighths past the end, the long slur's start, two eighths written over, its end), lets the tab go and brings it back: the same pages and file as without the switch; with the L7i engine in `dist-leve/engine/`, the pages differ.
+
+**Found [run].** After `reunion`'s `mixed` keys, opening the score again (the one before deleted) stops the engine (`RuntimeError: null function or function signature mismatch`), with the L7i engine too and with the keys only pressed: after 161 keys, not after 160 (`.cache/leve/l7k/reopen.mjs`, `bisect.mjs`). The 160th key writes a note over the one a tie waits on, and `NotationBraille::addTie` ties the note taken out to the new one; the 161st writes over that new one too. Item L7l.
+
+**The same drawing [run].** `tools/leve/compare-engines.mjs`, the L7i engine against the new one, in the container: 2519 files, 2519 the same (2872 pages).
+
+**Time [run].** `tools/leve/measure-switch.mjs`, `triumph`, headless Chromium, `dist-leve/` with Brotli, two runs each, from the click to the first page drawn: let go, 200 notes 218–233 ms (L7i: 206–236), 1000 notes 260–300 ms (257–313); kept 108–122 ms (107–126); writing 200 and 1000 notes 10.2–10.3 s and 50.2–50.4 s (the same). Node, writing 1000 quarters (the L7i engine, then the new, twice): 1409, 1426 → 1380, 1398 ms.
+
+**Size [run].** With Brotli (quality 11): the engine without its parts 2,120,070 → 2,119,807 bytes, `leve_engine.js` 24,602 (the same), the `braille` part 92,378 → 93,207, the `playback` part 174,153 → 174,293; the worker unchanged.

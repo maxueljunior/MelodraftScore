@@ -63,7 +63,7 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L7k. `reunion`: teclas refeitas não dão o apertado [Fable]**: em `reunion.mscz` (`check-defer.mjs` do L7i, `mixed`), refeitas (também no L7g) dão outro desenho e `.mscz`. Achar o que `brailleSave` não guarda.
+- [ ] **L7l. Ligadura de valor de uma nota escrita por cima derruba o motor [Fable]**: no fim da partitura, `addTie` (como no desktop) liga a nota que a seguinte substituiu; depois, apagar a partitura (soltar, fechar) quebra o motor (`null function`; já no L7i). `reunion`, `mixed`: `.cache/leve/l7k/reopen.mjs`, 161 teclas (160 não).
 - [ ] **L7j. Mais teclas do Braille com um layout só [Fable]**: o L7i adia só as teclas de uma mudança que não passa da barra; as outras saíam com outro desenho. E não adia com pausas de vários compassos, tablatura, bateria ou melisma.
 - [ ] **L4o. Download que falha dentro do motor [Opus]**: o `loadNow` do worker (e o de uma parte) lança no meio de uma chamada ao motor, que fica pela metade como numa queda (L4k), mas não é recriado. Recriar também nesse caso. O erro comum ao abrir já vai para a janela do app (L4c), com o texto do importador em inglês: traduzir os de `engravingerrors.h` ("Bad format"…) pelo `.ts`, como o app.
 - [ ] **L3q. O XHR síncrono do worker guarda memória [Opus]**: no L4k, cada 3,3 MB de fontes baixados assim deixaram uns 14 MB no processo da página, mesmo depois da coleta. Medir sem o Network do DevTools (`measure-release.mjs`, L5w), ver se o `loadNow` também deixa e trocar pelo `loadAhead` onde der.
