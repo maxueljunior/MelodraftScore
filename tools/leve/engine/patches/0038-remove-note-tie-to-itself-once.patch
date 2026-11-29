@@ -1,0 +1,29 @@
+Light version (item L7l): a tie from a note to itself is removed once when the note is removed. The Braille panel's
+tie at the end of the score makes one, as in the desktop: the note input writes each note over the last chord, the
+panel keeps the tie's start note as a pointer (BrailleInputState::_tie_start_note), and NotationBraille::addTie's
+Score::undoAddElement looks the start note's chord up by its segment (findLinkedChord), which now holds the chord
+written over it: the tie starts and ends on the new note (tieFor and tieBack the same tie). Writing another note over
+that one, removeNote gave the tie to two RemoveElement commands (tieFor, then tieBack); the second does nothing to the
+score, but each deletes the tie when the undo stack goes (~UndoStack, RemoveElement::cleanup), and deleting the score
+then freed it twice ("null function" in the engine). The score, Undo and Redo are the same: the second command's
+redo and undo did again what the first had done.
+
+diff --git a/src/engraving/editing/addremoveelement.cpp b/src/engraving/editing/addremoveelement.cpp
+--- a/src/engraving/editing/addremoveelement.cpp
++++ b/src/engraving/editing/addremoveelement.cpp
+@@ -205,10 +205,13 @@
+     Score* score = note->score();
+     Tie* tieFor = note->tieFor();
+     Tie* tieBack = note->tieBack();
+-    if (tieFor && tieFor->endNote()) {
++    const bool tieForRemoved = tieFor && tieFor->endNote();
++    if (tieForRemoved) {
+         score->doUndoRemoveElement(tieFor);
+     }
+-    if (tieBack) {
++    // Light version (item L7l): a tie from the note to itself (tieFor is tieBack) was removed above, and is removed
++    // once: each RemoveElement deletes its element when the undo stack goes
++    if (tieBack && !(tieForRemoved && tieBack == tieFor)) {
+         if (tieBack->tieJumpPoints() && tieBack->tieJumpPoints()->size() > 1) {
+             Tie::changeTieType(tieBack);
+         } else {

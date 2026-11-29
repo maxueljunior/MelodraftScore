@@ -5978,6 +5978,74 @@ test.describe('light version', () => {
     expect(scoreOf(after)).toEqual(scoreOf(control.after));
   });
 
+  // Item L7l: a tie (dots 4, then 1 4) to a note written over the last chord at the end of the score starts and ends
+  // on the new note, as on the desktop (addTie's Score::undoAddElement finds the start note's chord by its segment,
+  // which holds the new chord). Another note written over that one gave the tie to two undo commands, each of which
+  // deleted it when the score went: letting the score go broke the engine. Now it does not, and the tab comes back
+  // with its keys done again: the same pages and file as before it went.
+  test('a tie to a note written over at the end of the score: letting the score go keeps the engine', async ({ page }) => {
+    await start(page);
+    const status = page.locator('#status');
+    const area = page.locator('.br-text');
+    const mode = page.locator('.br-mode');
+    const cell = async (...keys: string[]) => {
+      for (const key of keys) await page.keyboard.down(key);
+      for (const key of [...keys].reverse()) await page.keyboard.up(key);
+    };
+    const count = (dump: Dump, re: RegExp) => Object.values(dump.files).reduce((n, text) => n + (text.match(re) ?? []).length, 0);
+    const replaced = () => page.evaluate(async () => (await (window as unknown as { leveStats(): Promise<{ enginesReplaced: number }> }).leveStats()).enginesReplaced);
+    await openShort(page, 'tests/fixtures/canvas/reunion.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+End');
+    await expect(status).toContainText('Compasso: 24');
+    await page.keyboard.press('Alt+ArrowLeft');
+    await expect(status).toContainText('Compasso: 23');
+    await page.locator('#rail [data-panel="braille"]').click();
+    await expect(area).toHaveValue(/^[⠀-⣿ ]+$/, { timeout: 30_000 });
+    await area.focus();
+    await page.keyboard.press('n');
+    await expect(mode).toHaveText('Modo de entrada de seis teclas');
+    // Eight eighths, C to C, past the end of the score (as L7k's test), where the input stays on the last one
+    for (const keys of [['f', 'j', 'k'], ['f', 'k'], ['f', 'd', 'j'], ['f', 'd', 'j', 'k'], ['f', 'd', 'k'], ['d', 'j'], ['d', 'j', 'k'], ['f', 'j', 'k']]) {
+      await cell(...keys);
+    }
+    await expect(status).toContainText(/Altura: C[♯♭]?\d/);
+    // A quarter G (dots 1 2 5 6), the tie, and a quarter G written over it: tied from itself to itself
+    await cell('f', 'd', 'k', 'l');
+    await expect(status).toContainText(/Altura: G[♯♭]?\d/);
+    const untied = await dumpOf(page);
+    await cell('j');
+    await cell('f', 'j');
+    await cell('f', 'd', 'k', 'l');
+    await page.waitForTimeout(500);
+    const tied = await dumpOf(page);
+    expect(count(tied, /<Tie>/g)).toBe(count(untied, /<Tie>/g) + 1);
+    expect(count(tied, /<Spanner type="Tie">/g)).toBe(count(untied, /<Spanner type="Tie">/g) + 2);
+    // A quarter C (dots 1 4 5 6) written over the tied G: the tie goes with it
+    await cell('f', 'j', 'k', 'l');
+    await expect(status).toContainText(/Altura: C[♯♭]?\d/);
+    await page.waitForTimeout(500);
+    const before = await dumpOf(page);
+    expect(count(before, /<Tie>/g)).toBe(count(untied, /<Tie>/g));
+    // The score let go (another tab opened, the engine lets the kept one go), then back
+    const tab = page.getByRole('tab', { name: /reunion/ });
+    const { scoresRead } = await heldScores(page);
+    await openShort(page, 'tests/fixtures/playback/tempo.mscz');
+    await expect(mode).toHaveText('Modo de navegação');
+    await page.evaluate(() => (window as unknown as { leveDropKept(): Promise<void> }).leveDropKept());
+    expect(await replaced()).toBe(0);
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(mode).toHaveText('Modo de entrada de seis teclas', { timeout: 60_000 });
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+    // (read again from its file, with its keys done again)
+    expect(await heldScores(page)).toEqual({ scoresRead: scoresRead + 2, scoresKept: 1 });
+    const after = await dumpOf(page);
+    expect(after.shown).toEqual(before.shown);
+    expect(scoreOf(after)).toEqual(scoreOf(before));
+    expect(await replaced()).toBe(0);
+  });
+
   // Item L3f3: Preferences > Braille. "Show braille panel" is View > Braille's state, and the advanced options are off
   // while it is off; the table for lyrics chosen is downloaded with what it includes (and no other), and the panel's
   // text changes at the next measure it converts, as on the desktop; the choices are kept for the next visit.

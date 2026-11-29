@@ -5487,3 +5487,52 @@ The keys as pressed give the same states with both engines in all 12. A browser 
 **Time [run].** `tools/leve/measure-switch.mjs`, `triumph`, headless Chromium, `dist-leve/` with Brotli, two runs each, from the click to the first page drawn: let go, 200 notes 218–233 ms (L7i: 206–236), 1000 notes 260–300 ms (257–313); kept 108–122 ms (107–126); writing 200 and 1000 notes 10.2–10.3 s and 50.2–50.4 s (the same). Node, writing 1000 quarters (the L7i engine, then the new, twice): 1409, 1426 → 1380, 1398 ms.
 
 **Size [run].** With Brotli (quality 11): the engine without its parts 2,120,070 → 2,119,807 bytes, `leve_engine.js` 24,602 (the same), the `braille` part 92,378 → 93,207, the `playback` part 174,153 → 174,293; the worker unchanged.
+
+### L7l: a tie to a note written over no longer stops the engine when the score goes (2026-11-28)
+
+**The cause [run, read].** In `reunion.mscz` with `mixed`, the 157th key writes a quarter G at the end of the score, where the note input stays on the last chord and each note writes over it (L7k); the 158th and 159th (dots 4, then 1 4) start a tie, which the panel keeps as a pointer to that G (`BrailleInputState::_tie_start_note`). The 160th writes another G over it (the first G's chord taken out, kept alive by its `RemoveElement`), and `NotationBraille::addTie` makes the tie with `Score::undoAddElement`, whose tie branch finds the start note's chord in the linked staff by its segment (`findLinkedChord`, `edit.cpp`), for the staff itself too: the segment holds the new chord, and `findNote` the new G (the same pitch). So the tie starts and ends on the new note: saved, that note has `<Spanner type="Tie"><Tie/><next><location></location></next></Spanner>` and `<Spanner type="Tie"><prev><location></location></prev></Spanner>`. The 161st writes a C over that G: `removeNote` (`addremoveelement.cpp`) reads the note's `tieFor` and `tieBack`, the same tie, and calls `doUndoRemoveElement` for each, so the macro has two `RemoveElement` of it (the second's redo and undo do again what the first did). When the score is deleted, `~MasterScore` deletes the undo stack first, `~UndoStack` calls `cleanup(true)` on each macro done, and each `RemoveElement::cleanup` deletes its element: the tie is deleted twice, and the second virtual destructor call reads freed memory (`RuntimeError: null function or function signature mismatch`, in `RemoveElement::cleanup` ← `UndoCommand::cleanup` ← `MasterScore::~MasterScore` ← `EngravingProject::~EngravingProject` ← `leve_open`). After 160 keys the tie is in the score, its parent the new G, and `~Note` deletes it once.
+
+Shown by a debug build apart (`.cache/leve/l7l/diag.patch`: `fprintf` in `Note::add` for a tie, `~Note`, `removeNote`, the `RemoveElement` constructor and `cleanup`; the whole engine, not split, never in the final engine), 161 keys then the score opened again:
+
+```
+L7L Note 0x11b4d30 add tie 0x11afcd0 end 0x11b4d30
+L7L RemoveElement 0x11af830 Chord
+L7L removeNote 0x11b4d30 tieFor 0x11afcd0 tieBack 0x11afcd0
+L7L RemoveElement 0x11afcd0 Tie
+L7L RemoveElement 0x11afcd0 Tie
+...
+L7L RemoveElement::cleanup deletes 0x11afcd0
+L7L RemoveElement::cleanup deletes 0x11afcd0
+RuntimeError: null function or function signature mismatch
+```
+
+With 160 keys: `L7L ~Note 0x11b4d30 deletes its tieFor 0x11afcd0`, once. The desktop 4.7.6 runs the same code (`NotationBraille::addTie`, `Score::undoAddElement`, `removeNote`, `~UndoStack`), so closing a score in this state deletes the tie twice there too (undefined behaviour; not tried in the installed app: driving its Braille panel is not cheap) [read].
+
+**The fix [run].** Patch `0038-remove-note-tie-to-itself-once.patch`: `removeNote` leaves out `tieBack` when it is the `tieFor` it has just removed. One `RemoveElement` owns the tie; the score after the key, and after each Undo and Redo, is the same.
+
+**After it [run].** `.cache/leve/l7l/reopen.mjs` (the keys pressed as L7k's `check.mjs` records them, then the score dropped as when a tab closes, `leve_score_park` and `leve_score_drop`, or opened again, `leve_open`; then `triumph` opened, each page drawn and saved): L7k's 12 sequences, both ways: with the L7k engine the two of `reunion` with `mixed` and `mixed` without intervals stop the engine both ways, the other 10 do not; with the new engine none does, `reunion` with `mixed` to its end (198 keys) included, and `triumph` after each gives the same 3 pages (513,744 bytes of draw commands) and the same 102,229-byte `.mscz`. A tie to another pitch over the note at the end (the new chord has no note of the start's pitch) does not stop either engine.
+
+**Nothing else changes [run].** L7k's `check.mjs`: the keys pressed with the new engine, pressed with the L7k engine, done again key by key and with one layout (the new engine), byte for byte, the pages, the `.mscz` entries (but `<eid>`) and each state after Undo back to the start and Redo back to the end:
+
+| score, sequence | keys done again (chained) | states | pressed: new = L7k engine | new: pressed = key by key = one layout |
+|---|---|---|---|---|
+| `triumph`, 200 quarters | 200 (199) | 403 | yes | yes |
+| `triumph`, 1000 quarters | 1000 (999) | 2003 | yes | yes |
+| `triumph`, `mixed` | 246 (140) | 735 | yes | yes |
+| `triumph`, `mixed` without intervals | 216 (110) | 615 | yes | yes |
+| `triumph`, quarters and wholes | 80 (79) | 163 | yes | yes |
+| `triumph`, quarters and halves | 120 (119) | 243 | yes | yes |
+| `reunion.mscz`, `mixed` | 123 (70) | 341 | yes | yes |
+| `Brassed_Up.mscx`, `mixed` | 124 (71) | 361 | yes | yes |
+| `Dynamic_Strings.mscx`, `mixed` | 72 (41) | 203 | yes | yes |
+| `Unclaimed_Gift.mscx`, `mixed` | 124 (70) | 363 | yes | yes |
+| `reunion.mscz`, `mixed` without intervals | 108 (55) | 281 | yes | yes |
+| `reunion.mscz`, 200 quarters | 200 (199) | 403 | yes | yes |
+
+A browser test (`tests/e2e/leve.spec.ts`, "a tie to a note written over at the end of the score") presses the case in `reunion` (the last measure, eight eighths past the end, a quarter G, the tie, a G over it: one more `<Tie>` and two more `<Spanner type="Tie">` in the file; a C over that G: the tie gone), opens another tab, lets the score go (`leveDropKept`), and brings it back: no engine replaced, the same pages and file as before it went. With the L7k engine in `dist-leve/engine/` it fails at letting the score go (`function signature mismatch`).
+
+`tools/leve/compare-engines.mjs`, the L7k engine against the new one, in the container: 2519 files, 2519 the same (2872 pages).
+
+**Memory [run].** `leve_heap_used_kb` after the keys of `reunion` and the score dropped, 30 times in one engine: 12,443 → 12,519 KB (2.6 KB each time); `reunion` with 200 quarters (no tie) 12,442 → 12,518; no keys 12,439 → 12,515; the L7k engine, 200 quarters and no keys, the same numbers. The fix keeps nothing; the 2.6 KB each score opened and let go leaves is older (item L7m).
+
+**Size [run].** With Brotli (quality 11): the engine without its parts 2,119,807 → 2,120,794 bytes, `leve_engine.js` 24,602, the `braille` part 93,207 and the `playback` part 174,293 (the same); the worker unchanged.
