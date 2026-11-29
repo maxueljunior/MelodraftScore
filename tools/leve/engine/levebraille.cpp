@@ -6,6 +6,7 @@
 #include "levebraille.h"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <sstream>
 #include <vector>
@@ -53,6 +54,9 @@ extern bool leveLayoutDeferred;
 void leveLayoutFlush();
 //! Item L7n: a layout changed a stem's beamCorrection (patch 0039, BeamLayout and ModifyDom::createStems)
 extern bool leveBeamCorrectionChanged;
+//! Item L7o: a layout wrote in the score what no later layout puts back (patch 0040: a note's parentheses property,
+//! ChordLayout::createParenGroups; the ghost and visible of a guitar bend's or dive's notes, and the chord laid out again)
+extern bool leveLayoutWroteScore;
 }
 
 namespace {
@@ -136,8 +140,10 @@ struct Replaying {
     bool lastDone = false;
     //! Every key was done and changed the undo stack, as when it was pressed
     bool asPressed = true;
-    //! The layout of these keys waits (layoutMayWait), but for the rest of a key that laid out as pressed
-    bool defers = false;
+    //! Item L7o: the score, or a part of it open, has a tablature (layoutRulesOf): a key kept before the item does not
+    //! wait (ReplayScore::Unknown); and no key waits when a note smaller than its staff has a symbol there
+    bool tablature = false;
+    bool noneWaits = false;
     //! Item L7j: the staff the last key wrote on, and whether the layout of a key on it can wait (staffMayWait)
     const Staff* staff = nullptr;
     bool staffWaits = true;
@@ -145,6 +151,8 @@ struct Replaying {
     bool beamsKept = false;
 };
 Replaying* s_replaying = nullptr;
+//! Item L7o: the layout of the last key done again waited (leve::brailleReplayWaited)
+bool s_lastKeyWaited = false;
 
 //! Item L7i: the layout the keys done again kept is done now, before what reads it
 void layoutNow()
@@ -1559,8 +1567,47 @@ void replayEnding(Score* score, const leve::BrailleText& shown, int direction)
 //! are, whichever layout does it), and the drum sets' noteheads and the melismas change only where the keys write
 //! (staffMayWait). Not the tablature's parentheses: createParenGroups takes away and adds them again through the undo
 //! stack at each layout of their measure, whatever the key changed, so one layout leaves another undo stack.
-bool layoutMayWait(Score* score)
+//! Item L7o: what createParenGroups writes through the undo stack is a note's parentheses property, once (the parentheses
+//! themselves are made again, outside it, at each layout), and a guitar bend's or dive's layout writes the ghost and
+//! visible of its notes and lays a chord out again: each key says whether its layouts wrote any of that when pressed
+//! (patch 0040, leve_braille_keys's "scoreKept"), and one that wrote is laid out as pressed (brailleReplay). Whether
+//! the score, or a part of it open, has a tablature (`tablature`) is also for the keys kept before the item, which wait
+//! in none. (A tied fret shown in parentheses at the start of a system, Sid::tabParenthesizeTiedFret: Note::shouldHideFret
+//! reads, as the chord is laid out, whether its measure starts a system, from the layout before; but each chord at the
+//! start of a measure tied back is laid out again with its tie once its system is made, ChordLayout's layoutTieBack
+//! calls, so nothing of it follows the layouts in between: done again with one layout, seven sequences in that style
+//! came out as pressed.) And `smallSymbols`, in a score with a tablature: a symbol on a note smaller than its staff (a
+//! grace note, a small or cue note). ChordLayout::layoutNote2 gives the symbol the note's size and lays it out, and
+//! TLayout::layoutSymbol, when the symbol was not laid out since its measure's layout data were reset
+//! (PassResetLayoutData), gives it the staff's size: so it is drawn at the note's size when its chord was laid out twice
+//! in a layout (a tablature's tie and a guitar bend lay their chords out again), and at the staff's when once, and the
+//! layouts in between decide (in guitar_bends, done again with one layout, 26 of 125 states with the parentheses
+//! symbols of its pre-bend at another size; with its tablature made a standard staff, the same in its 125 states with
+//! the engine before the item). No key waits there.
+struct LayoutRules {
+    bool tablature = false;
+    bool smallSymbols = false;
+};
+bool smallSymbolsIn(const Chord* chord)
 {
+    for (const Note* note : chord->notes()) {
+        const double staffMag = note->staff() ? note->staff()->staffMag(note->tick()) : 1.0;
+        for (const EngravingItem* e : note->el()) {
+            if (e->isSymbol() && std::abs(note->mag() - staffMag) > 1e-9) {
+                return true;
+            }
+        }
+    }
+    for (const Chord* grace : chord->graceNotes()) {
+        if (smallSymbolsIn(grace)) {
+            return true;
+        }
+    }
+    return false;
+}
+LayoutRules layoutRulesOf(Score* score)
+{
+    LayoutRules out;
     MasterScore* master = score->masterScore();
     for (Score* s : master->scoreList()) {
         if (s != score && !s->isOpen() && master->scoreList().size() > 1) {
@@ -1569,12 +1616,41 @@ bool layoutMayWait(Score* score)
         for (Measure* m = s->firstMeasure(); m; m = m->nextMeasure()) {
             for (const Staff* staff : s->staves()) {
                 if (staff->isTabStaff(m->tick())) {
-                    return false;
+                    out.tablature = true;
                 }
             }
         }
     }
-    return true;
+    if (!out.tablature) {
+        return out;
+    }
+    for (Score* s : master->scoreList()) {
+        if (s != score && !s->isOpen() && master->scoreList().size() > 1) {
+            continue;
+        }
+        for (const Segment* seg = s->firstSegment(SegmentType::ChordRest); seg && !out.smallSymbols;
+             seg = seg->next1(SegmentType::ChordRest)) {
+            for (const EngravingItem* e : seg->elist()) {
+                if (e && e->isChord() && smallSymbolsIn(toChord(e))) {
+                    out.smallSymbols = true;
+                    break;
+                }
+            }
+        }
+    }
+    return out;
+}
+
+//! Item L7o: what the layouts done since the last look wrote in the score (leveLayoutWroteScore), looked at after the
+//! layouts that waited: those are of keys whose layouts wrote nothing when pressed (or of keys kept before the item, in a
+//! score with no tablature), so one that writes makes another score than the keys pressed, and the keys are not as
+//! pressed (brailleReplayEnd false: the page does them again key by key)
+void watchWrites(bool waited)
+{
+    if (waited && leveLayoutWroteScore && s_replaying) {
+        s_replaying->asPressed = false;
+    }
+    leveLayoutWroteScore = false;
 }
 
 //! Item L7j: whether the layout of a key that writes on `staff` can wait: not on a drum set, whose noteheads the layout
@@ -1619,8 +1695,10 @@ void replayKeys(Score* score, const std::string& keys)
 }
 }
 
-bool leve::brailleReplay(Score* score, const std::string& saved, const std::string& keys, ReplayMode mode, ReplayBeams beams)
+bool leve::brailleReplay(Score* score, const std::string& saved, const std::string& keys, ReplayMode mode, ReplayBeams beams,
+                         ReplayScore written)
 {
+    s_lastKeyWaited = false;
     if (!score) {
         return false;
     }
@@ -1650,7 +1728,10 @@ bool leve::brailleReplay(Score* score, const std::string& saved, const std::stri
         r.score = score;
         r.shown = brailleText();
         r.direction = brailleIntervalDirection();
-        r.defers = layoutMayWait(score);
+        const LayoutRules rules = layoutRulesOf(score);
+        r.tablature = rules.tablature;
+        r.noneWaits = rules.smallSymbols;
+        leveLayoutWroteScore = false;
     }
     //! Going on needs the state the key before left: done, and no range selected (its elements follow the layout)
     const bool goOn = mode == ReplayMode::GoOn && r.ending && r.lastDone && !score->selection().isRange();
@@ -1673,15 +1754,27 @@ bool leve::brailleReplay(Score* score, const std::string& saved, const std::stri
             r.staffWaits = staffMayWait(staff);
         }
         //! Item L7n: a key that changed a stem's beamCorrection when pressed is laid out as pressed, from its start (and
-        //! one that changed none waits, keyKeptBeams); a key kept before the item (Unknown) as in L7j, by beamsAround
-        const bool changedBeams = beams == ReplayBeams::Changed;
-        if (!r.staffWaits || changedBeams) {
+        //! one that changed none waits, keyKeptBeams); a key kept before the item (Unknown) as in L7j, by beamsAround.
+        //! Item L7o: and so is a key whose layouts wrote in the score when pressed (ReplayScore::Changed), or, kept before
+        //! the item (Unknown), one in a score with a tablature, as in L7j; and every key in a score with a tablature and a
+        //! symbol on a small note (layoutRulesOf)
+        const bool asPressed = beams == ReplayBeams::Changed || written == ReplayScore::Changed
+                               || (written == ReplayScore::Unknown && r.tablature) || r.noneWaits;
+        if (!r.staffWaits || asPressed) {
             layoutNow();
         }
-        leveLayoutDeferred = r.defers && r.staffWaits && !changedBeams;
+        leveLayoutDeferred = r.staffWaits && !asPressed;
+        //! Item L7o: the layouts that waited, done until now (before what is put back, and here), wrote nothing when the
+        //! keys were pressed; nor did this key's, if it waits
+        watchWrites(true);
+        const bool waits = leveLayoutDeferred;
+        s_lastKeyWaited = waits;
         r.beamsKept = beams == ReplayBeams::Kept;
         replayKeys(score, keys);
         r.beamsKept = false;
+        watchWrites(waits);
+    } else {
+        watchWrites(true);
     }
     r.ending = true;
     r.lastDone = done;
@@ -1699,12 +1792,19 @@ bool leve::brailleReplayEnd()
     Replaying& r = *s_replaying;
     leveLayoutFlush();
     leveLayoutDeferred = false;
+    //! (item L7o: the layout that waited for the last keys, done now)
+    watchWrites(true);
     if (r.ending) {
         replayEnding(const_cast<Score*>(r.score), r.shown, r.direction);
     }
     const bool asPressed = r.asPressed;
     r = Replaying();
     return asPressed;
+}
+
+bool leve::brailleReplayWaited()
+{
+    return s_lastKeyWaited;
 }
 
 void leve::brailleBeamsWatch()
@@ -1715,4 +1815,14 @@ void leve::brailleBeamsWatch()
 bool leve::brailleBeamsKept()
 {
     return !leveBeamCorrectionChanged;
+}
+
+void leve::brailleScoreWatch()
+{
+    leveLayoutWroteScore = false;
+}
+
+bool leve::brailleScoreKept()
+{
+    return !leveLayoutWroteScore;
 }

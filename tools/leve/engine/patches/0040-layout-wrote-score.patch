@@ -1,0 +1,158 @@
+Light version (item L7o): whether a layout wrote in the score what no later layout puts back. The light engine does
+the Braille panel's keys again with one layout (patch 0037), and a layout that writes such a thing makes the score
+depend on which states were laid out: ChordLayout::createParenGroups sets a note's parentheses property through the
+undo stack, once (the generated parentheses are made again, outside it, at each layout), at the first layout that finds
+the note tied back on a tablature or ghost; GuitarBendLayout and GuitarDiveLayout make notes ghost, shown or hidden
+directly, and lay a chord out again with its symbols as they were. leveLayoutWroteScore says when one of those writes
+another value (or the chord is laid out again); the light engine lays out as pressed a key whose layouts set it, and
+does the keys again key by key when a layout that waited sets it. Nothing else changes.
+
+diff --git a/src/engraving/rendering/score/chordlayout.cpp b/src/engraving/rendering/score/chordlayout.cpp
+--- a/src/engraving/rendering/score/chordlayout.cpp
++++ b/src/engraving/rendering/score/chordlayout.cpp
+@@ -77,6 +77,16 @@
+ using namespace mu::engraving;
+ using namespace mu::engraving::rendering::score;
+ 
++namespace mu::engraving {
++//! Light version (item L7o): set when a layout writes in the score what no later layout puts back, so that the score
++//! depends on which states were laid out: a note's parentheses (createParenGroups, through the undo stack), the ghost
++//! and visible of a guitar bend's or dive's notes, and the chord such a bend or dive lays out again with its symbols as
++//! they were (guitarbendlayout.cpp, guitardivelayout.cpp). The light engine clears it before a key of its Braille
++//! panel and reads it after (tools/leve/engine/levebraille.cpp): a key whose layouts wrote nothing is done again with
++//! the layout waiting, and one written in a layout that waited makes the keys be done again each with its layout.
++bool leveLayoutWroteScore = false;
++}
++
+ static constexpr double STAFFTYPE_TAB_DEFAULTDOTDIST_X = 0.75;
+ 
+ void ChordLayout::layout(Chord* item, LayoutContext& ctx)
+@@ -3238,6 +3248,10 @@
+                 }
+             }
+             addParens.push_back(note);
++            // (light version, item L7o: the property is set once, and nothing takes it away)
++            if (note->getProperty(Pid::HAS_PARENTHESES) != PropertyValue(ParenthesesMode::BOTH)) {
++                leveLayoutWroteScore = true;
++            }
+             note->undoChangeProperty(Pid::HAS_PARENTHESES, ParenthesesMode::BOTH);
+         } else if (parenGenerated) {
+             removeParens.push_back(note);
+diff --git a/src/engraving/rendering/score/guitarbendlayout.cpp b/src/engraving/rendering/score/guitarbendlayout.cpp
+--- a/src/engraving/rendering/score/guitarbendlayout.cpp
++++ b/src/engraving/rendering/score/guitarbendlayout.cpp
+@@ -38,6 +38,20 @@
+ using namespace muse::draw;
+ using namespace mu::engraving::rendering::score;
+ 
++namespace mu::engraving {
++//! Light version (item L7o): chordlayout.cpp
++extern bool leveLayoutWroteScore;
++}
++
++//! Light version (item L7o): a note shown or hidden by a bend's layout, which no later layout puts back
++static void leveBendSetVisible(Note* note, bool visible)
++{
++    if (note->visible() != visible) {
++        leveLayoutWroteScore = true;
++    }
++    note->setVisible(visible);
++}
++
+ void GuitarBendLayout::updateSegmentsAndLayout(SLine* item, LayoutContext& ctx, System* system)
+ {
+     Note* startNote = toNote(item->startElement());
+@@ -114,6 +128,7 @@
+ 
+     if ((bend->bendType() == GuitarBendType::PRE_BEND || bend->bendType() == GuitarBendType::PRE_DIVE)
+         && !startNote->parenthesisInfo()) {
++        leveLayoutWroteScore = true;
+         startNote->setGhost(true);
+         startNote->mutldata()->reset();
+         TLayout::layoutChord(startNote->chord(), ctx);
+@@ -522,6 +537,7 @@
+             : arrow << PointF(0, -arrowHeight) << PointF(arrowWidth * .5, 0.0) << PointF(-arrowWidth * .5, 0.0); // arrow-up
+ 
+     if (bend->isReleaseBend() && !endNote->ghost()) {
++        leveLayoutWroteScore = true;
+         endNote->setGhost(true);
+         endNote->mutldata()->reset();
+         TLayout::layoutChord(endNote->chord(), ctx);
+@@ -529,20 +545,20 @@
+ 
+     if (startOnEndNote(bend)) {
+         if (!startNote->overrideBendVisibilityRules()) {
+-            startNote->setVisible(false);
++            leveBendSetVisible(startNote, false);
+         }
+         if (!endNote->overrideBendVisibilityRules()) {
+-            endNote->setVisible(true);
++            leveBendSetVisible(endNote, true);
+         }
+     } else if (bend->bendType() != GuitarBendType::SLIGHT_BEND
+                && (!style.styleB(Sid::showFretOnFullBendRelease) || !bend->isFullRelease())) {
+         if (bend->bendType() == GuitarBendType::GRACE_NOTE_BEND || bend->bendType() == GuitarBendType::PRE_BEND) {
+             if (!startNote->overrideBendVisibilityRules()) {
+-                startNote->setVisible(true);
++                leveBendSetVisible(startNote, true);
+             }
+         }
+         if (!endNote->overrideBendVisibilityRules()) {
+-            endNote->setVisible(false);
++            leveBendSetVisible(endNote, false);
+         }
+     }
+ 
+diff --git a/src/engraving/rendering/score/guitardivelayout.cpp b/src/engraving/rendering/score/guitardivelayout.cpp
+--- a/src/engraving/rendering/score/guitardivelayout.cpp
++++ b/src/engraving/rendering/score/guitardivelayout.cpp
+@@ -36,6 +36,20 @@
+ using namespace muse::draw;
+ using namespace mu::engraving::rendering::score;
+ 
++namespace mu::engraving {
++//! Light version (item L7o): chordlayout.cpp
++extern bool leveLayoutWroteScore;
++}
++
++//! Light version (item L7o): a note shown or hidden by a dive's layout, which no later layout puts back
++static void leveDiveSetVisible(Note* note, bool visible)
++{
++    if (note->visible() != visible) {
++        leveLayoutWroteScore = true;
++    }
++    note->setVisible(visible);
++}
++
+ void GuitarDiveLayout::updateDiveSequences(const std::vector<GuitarBend*>& bends, const LayoutContext& ctx)
+ {
+     std::vector<GuitarBend*> dives;
+@@ -130,15 +144,17 @@
+         bool alignToGrace = ctx.conf().styleB(Sid::alignPreBendAndPreDiveToGraceNote);
+         for (Note* note : startChord->notes()) {
+             if (!note->overrideBendVisibilityRules()) {
+-                note->setVisible(alignToGrace);
++                leveDiveSetVisible(note, alignToGrace);
+             }
+         }
+         for (Note* note : endChord->notes()) {
+             if (!note->overrideBendVisibilityRules()) {
+-                note->setVisible(!alignToGrace);
++                leveDiveSetVisible(note, !alignToGrace);
+             }
+         }
+     } else if (bend->isFullReleaseDive() || item->isEndType()) {
++        // (light version, item L7o: the end chord laid out again, its symbols as they were)
++        leveLayoutWroteScore = true;
+         for (Note* note : endChord->notes()) {
+             if (!note->overrideBendVisibilityRules()) {
+                 note->setVisible(true);
+@@ -150,7 +166,7 @@
+     } else if (!bend->isFullReleaseDive() || !ctx.conf().styleB(Sid::showFretOnFullBendRelease)) {
+         for (Note* note : endChord->notes()) {
+             if (!note->overrideBendVisibilityRules()) {
+-                note->setVisible(false);
++                leveDiveSetVisible(note, false);
+             }
+         }
+     }

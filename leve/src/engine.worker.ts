@@ -144,6 +144,10 @@ let opened: Opened | null = null;
 const keptScores = new Map<number, Opened>();
 /** The scores read from their files in this worker (each opening, also a tab opened again with its changes). */
 let scoresRead = 0;
+/** Item L7o: the times the Braille keys done again with one layout did not come out as pressed, and the score was
+ *  opened again and the keys done again key by key (item L7i); and the keys done again whose layout waited. */
+let keysDoneAgainAlone = 0;
+let keysWaited = 0;
 
 const resUrl = (file: string) => `${base}res/${file}?v=${manifest.files[file][1]}`;
 
@@ -836,6 +840,7 @@ async function openScore(
     // Item L7i: a key done again with one layout did not change the score as when it was pressed (the one layout may
     // have made another undo stack): the score is opened again and the keys done again each with its layout, as before
     if (engine.ccall('leve_open', 'number', ['string'], [file]) !== 1) throw new Error(`could not open ${name}`);
+    keysDoneAgainAlone += 1;
     replayOps(parts.ops, false);
   }
   if (braille) engine.ccall('leve_note_input_end_all', null);
@@ -855,7 +860,8 @@ function partsState(): PartsState {
  *  panel's keys is done with one layout at its end (leve_braille_replay with mode 1, and 2 for a key that went on from
  *  the one before it, "chained"; leve_braille_replay_end): false when a key did not change the score as when pressed,
  *  and then the page does them all again, each key with its layout (mode 0). Item L7n: a key marked "beamsKept" (1)
- *  waits near beams too, and one marked 0 is laid out as pressed. */
+ *  waits near beams too, and one marked 0 is laid out as pressed. Item L7o: the same with "scoreKept", in a score with
+ *  a tablature; and false also when a layout that waited wrote in the score. */
 function replayOps(ops: PartOp[], oneLayout: boolean): boolean {
   const e = engine!;
   let keys = false;
@@ -869,7 +875,8 @@ function replayOps(ops: PartOp[], oneLayout: boolean): boolean {
         return;
       }
       const mode = !oneLayout ? 0 : keys && op[3] === 1 && ops[index - 1]?.[0] === 'braille' ? 2 : 1;
-      partOp(op, mode);
+      // (item L7o: 2 when the key's layout waited)
+      if (partOp(op, mode) === 2) keysWaited += 1;
       keys = oneLayout;
     });
   } finally {
@@ -948,7 +955,7 @@ function partOp(op: PartOp, brailleMode = 0): number {
     case 'scoreOrder':
       return n('leve_score_order_set', op[1]);
     case 'braille':
-      return n('leve_braille_replay', op[1], op[2], brailleMode, op[4] ?? -1);
+      return n('leve_braille_replay', op[1], op[2], brailleMode, op[4] ?? -1, op[5] ?? -1);
   }
 }
 
@@ -1654,6 +1661,8 @@ function stats(): EngineStats {
     brokenEnginesHeld: brokenEngines.filter((memory) => memory.deref()).length,
     scoresRead,
     scoresKept: keptScores.size,
+    keysDoneAgainAlone,
+    keysWaited,
   };
 }
 
@@ -2007,20 +2016,24 @@ async function handle(data: EngineRequest): Promise<void> {
                 saved?: string;
                 chained?: boolean;
                 beamsKept?: boolean;
+                scoreKept?: boolean;
                 errors: string[];
               });
         // Item L3f2: keys that changed the score are kept to be done again (with what the panel kept before them), and
         // the notation is drawn again. Item L7i: marked 1 when they go on from the keys before them (`chained`), which
         // are then done again with them with one layout. Item L7n: and then 1 when their layout changed no stem's
         // beamCorrection, 0 when it changed one (`beamsKept`): done again, their layout waits near beams too, or is
-        // done as pressed
+        // done as pressed. Item L7o: and 1 when their layout wrote nothing in the score that no layout puts back, 0
+        // when it wrote (`scoreKept`): the same, in a score with a tablature
         const op: PartOp | null =
           parsed?.edited && parsed.saved !== undefined
-            ? parsed.beamsKept !== undefined
-              ? ['braille', parsed.saved, data.keys, parsed.chained ? 1 : 0, parsed.beamsKept ? 1 : 0]
-              : parsed.chained
-                ? ['braille', parsed.saved, data.keys, 1]
-                : ['braille', parsed.saved, data.keys]
+            ? parsed.scoreKept !== undefined
+              ? ['braille', parsed.saved, data.keys, parsed.chained ? 1 : 0, parsed.beamsKept ? 1 : 0, parsed.scoreKept ? 1 : 0]
+              : parsed.beamsKept !== undefined
+                ? ['braille', parsed.saved, data.keys, parsed.chained ? 1 : 0, parsed.beamsKept ? 1 : 0]
+                : parsed.chained
+                  ? ['braille', parsed.saved, data.keys, 1]
+                  : ['braille', parsed.saved, data.keys]
             : null;
         const edit = op ? { op, shown: shown() } : null;
         reply({

@@ -106,7 +106,9 @@ export interface PartsState {
  *  them, and the keys, leve_braille_replay; item L7i: and 1 when what they kept is what the keys right before them in
  *  the list left, which are then done again with them with one layout; item L7n: and then 1 when their layout changed
  *  no stem's beamCorrection, leve_braille_keys's "beamsKept", so that done again it waits near beams too, 0 when it
- *  changed one, laid out as pressed). */
+ *  changed one, laid out as pressed; item L7o: and then 1 when their layout wrote nothing in the score that no layout
+ *  puts back, leve_braille_keys's "scoreKept", so that done again it waits in a score with a tablature too, 0 when it
+ *  wrote, laid out as pressed). */
 export type PartOp =
   | ['scoreOrder', string]
   | ['undo']
@@ -139,7 +141,7 @@ export type PartOp =
   | ['remove', number]
   | ['order', number[]]
   | ['names', [number, string][]]
-  | ['braille', string, string, (0 | 1)?, (0 | 1)?];
+  | ['braille', string, string, (0 | 1)?, (0 | 1)?, (0 | 1)?];
 
 /** Item L7e: the scores the engine holds, by the page's keys: the one open (0 for none, or one opened without a key)
  *  and the ones it keeps besides; and what the engine has allocated now, in MB (leve_heap_used_kb). */
@@ -186,6 +188,11 @@ export interface EngineStats {
    *  changes done again), and the ones it keeps open besides the one shown. */
   scoresRead: number;
   scoresKept: number;
+  /** Item L7o: the times the Braille keys of a score opened again, done again with one layout, did not come out as
+   *  pressed, and were done again key by key in the score opened anew (item L7i); and the keys done again whose
+   *  layout waited (leve_braille_replay's 2). */
+  keysDoneAgainAlone: number;
+  keysWaited: number;
 }
 
 /** What the engine writes (leve_export in tools/leve/engine/main.cpp): MuseScore's own files (an uncompressed

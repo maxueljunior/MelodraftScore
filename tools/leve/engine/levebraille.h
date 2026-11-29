@@ -132,10 +132,16 @@ void brailleSetText(const BrailleText& text);
 //! in scores with multimeasure rests too; laid out as pressed, each change with its layout: a key that may change a beam
 //! (a note or rest with a flag or a beam, or one around it: a stem keeps the beamCorrection of the layouts it went
 //! through), and the keys on a drum set or a staff with a melisma (or one linked to them); and no key waits in a score
-//! with a tablature. GoOn after keys that were not done, or with a range selected, is Put. True when the keys were done.
+//! with a tablature (item L7o: but by `written`, below). GoOn after keys that were not done, or with a range selected, is
+//! Put. True when the keys were done.
 //! Item L7n: `beams`, what the keys did to the stems' beamCorrection when they were pressed (brailleBeamsKept): Kept,
 //! none changed, and their layout waits near beams too; Changed, they are laid out as pressed, each change with its
 //! layout, from their start; Unknown (kept by an engine before the item), as in L7j.
+//! Item L7o: `written`, what the keys' layouts wrote in the score when they were pressed (brailleScoreKept): Kept,
+//! nothing, and their layout waits in a score with a tablature too; Changed, they are laid out as pressed, from their
+//! start; Unknown (kept by an engine before the item), as before: no key waits in a score with a tablature. A layout
+//! that waited and writes in the score makes brailleReplayEnd false. And no key waits in a score with a tablature and a
+//! symbol on a note smaller than its staff (levebraille.cpp, layoutRulesOf).
 enum class ReplayMode {
     Alone,
     Put,
@@ -146,15 +152,28 @@ enum class ReplayBeams {
     Changed,
     Kept,
 };
+enum class ReplayScore {
+    Unknown,
+    Changed,
+    Kept,
+};
 bool brailleReplay(mu::engraving::Score* score, const std::string& saved, const std::string& keys, ReplayMode mode,
-                   ReplayBeams beams = ReplayBeams::Unknown);
+                   ReplayBeams beams = ReplayBeams::Unknown, ReplayScore written = ReplayScore::Unknown);
 //! Item L7i: the end of keys done again with one layout: the layout done, and the panel's text and interval direction
 //! put back. False when one of them did not change the undo stack, as each did when pressed (or was not done): then the
 //! one layout may have made another undo stack, and the page does them again with ReplayMode::Alone.
 bool brailleReplayEnd();
+//! Item L7o: whether the layout of the last key brailleReplay did waited (for brailleReplayEnd, or for what reads the
+//! layout in the middle)
+bool brailleReplayWaited();
 
 //! Item L7n: brailleBeamsKept says whether the layouts since brailleBeamsWatch kept every stem's beamCorrection: none
 //! wrote another value, nor took away a stem that had one (patch 0039)
 void brailleBeamsWatch();
 bool brailleBeamsKept();
+//! Item L7o: brailleScoreKept says whether the layouts since brailleScoreWatch wrote nothing in the score that no later
+//! layout puts back (patch 0040: a note's parentheses property; a guitar bend's or dive's notes made ghost, shown or
+//! hidden, and its chord laid out again)
+void brailleScoreWatch();
+bool brailleScoreKept();
 }

@@ -6171,6 +6171,66 @@ test.describe('light version', () => {
     expect(scoreOf(after)).toEqual(scoreOf(before));
   });
 
+  // Item L7o: in a score with a tablature, the Braille keys done again with one layout wait too when, pressed, their
+  // layouts wrote nothing in the score that no layout puts back (the engine's "scoreKept"), and the others are laid
+  // out as pressed. On the guitar tablature of real-tab: quarters C and D over its notes, a whole note on beat 4 and
+  // quarters after it. The tab let go comes back with the same pages and file, with one layout (the keys not done again
+  // key by key, and their layouts waiting: with the engine before the item, none waits).
+  test('the Braille keys on a tablature, done again with one layout: the tab let go comes back the same', async ({ page }) => {
+    await start(page);
+    const area = page.locator('.br-text');
+    const mode = page.locator('.br-mode');
+    const cell = async (...keys: string[]) => {
+      for (const key of keys) await page.keyboard.down(key);
+      for (const key of [...keys].reverse()) await page.keyboard.up(key);
+    };
+    const replays = () =>
+      page.evaluate(async () => {
+        const stats = await (window as unknown as { leveStats(): Promise<{ keysDoneAgainAlone: number; keysWaited: number }> }).leveStats();
+        return { alone: stats.keysDoneAgainAlone, waited: stats.keysWaited };
+      });
+    await openShort(page, 'tests/fixtures/staff-type/real-tab.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await page.locator('#rail [data-panel="braille"]').click();
+    await expect(area).toHaveValue(/^[⠀-⣿ ]+$/, { timeout: 30_000 });
+    await area.focus();
+    const untouched = await dumpOf(page);
+    await page.keyboard.press('n');
+    await expect(mode).toHaveText('Modo de entrada de seis teclas');
+    // (F D S J K L are the dots 1 to 6) The octave mark 4 (dot 5), seven quarters C and D in turn (1 4 5 6, 1 5 6)
+    await cell('k');
+    for (let i = 0; i < 7; i += 1) await cell(...(i % 2 ? ['f', 'k', 'l'] : ['f', 'j', 'k', 'l']));
+    // A whole E (1 2 3 4 6) on beat 4, and quarters C and D
+    await cell('f', 'd', 's', 'j', 'l');
+    await cell('f', 'j', 'k', 'l');
+    await cell('f', 'k', 'l');
+    await page.waitForTimeout(500);
+    const before = await dumpOf(page);
+    expect(scoreOf(before)).not.toEqual(scoreOf(untouched));
+    const tab = page.getByRole('tab', { name: /^real-tab/ });
+    const { scoresRead } = await heldScores(page);
+    const replaysBefore = await replays();
+    await openShort(page, 'tests/fixtures/playback/tempo.mscz');
+    await expect(mode).toHaveText('Modo de navegação');
+    await page.evaluate(() => (window as unknown as { leveDropKept(): Promise<void> }).leveDropKept());
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(mode).toHaveText('Modo de entrada de seis teclas', { timeout: 60_000 });
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    // (read again from its file, with its keys done again with one layout)
+    expect(await heldScores(page)).toEqual({ scoresRead: scoresRead + 2, scoresKept: 1 });
+    // (not done again key by key, and the layout of most keys waited: the engine before the item waited in no score
+    // with a tablature)
+    const replaysAfter = await replays();
+    expect(replaysAfter.alone).toBe(replaysBefore.alone);
+    expect(replaysAfter.waited - replaysBefore.waited).toBeGreaterThanOrEqual(4);
+    const after = await dumpOf(page);
+    expect(after.shown).toEqual(before.shown);
+    expect(scoreOf(after)).toEqual(scoreOf(before));
+  });
+
   // Item L3f3: Preferences > Braille. "Show braille panel" is View > Braille's state, and the advanced options are off
   // while it is off; the table for lyrics chosen is downloaded with what it includes (and no other), and the panel's
   // text changes at the next measure it converts, as on the desktop; the choices are kept for the next visit.

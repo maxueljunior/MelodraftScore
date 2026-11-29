@@ -5646,3 +5646,69 @@ The keys pressed with the L7j engine (no mark, the segments by their place among
 **Time [run].** Node (`.cache/leve/l7n/timing.sh`), only the keys done again with one layout, 3 rounds each, the L7j engine (with the keys pressed with it) and the new one in turn, twice: `triumph` 200 quarters 285–486 ms → 74–216 (L7i, before L7j's rule: 55–169), 1000 quarters 357–588 → 142–342 (110–283), `mixed` 863–1244 → 563–942, `mixed` without intervals 766–1141 → 651–932, `barlines` 710–1031 → 534–825, quarters and wholes 140–301 → 70–187, `real-parts-edit` with its part open 255–466 → 169–375, `mmrest-main` 217–440 → 153–346, `reunion` 200 quarters 606–824 → 554–761, `real-parts-edit` 200 quarters (nothing near beams) 39–108 → 41–116. In the browser (`tools/leve/measure-switch.mjs`, headless Chromium, `dist-leve/` and `.cache/leve/l7n/dist-before` with the L7j engine, in turn, from the click to the first page drawn), `triumph` let go: 200 notes 391–429 ms → 239–255 (two runs each; writing 10.2 s), 1000 notes 452–483 → 273–313 (the first run; writing 50.3 s); with the PC busy with another program (writing 1000 notes in 54 to 158 s), 519–1501 → 427–831, the new one lower each time. Kept: 109–124 ms in both.
 
 **Size [run].** With Brotli (quality 11): the engine without its parts 2,121,567 → 2,120,575 bytes, `leve_engine.js` 24,602 (the same), the `braille` part 94,168 → 94,241, the `playback` part 174,432 → 174,525; the worker 12,450 → 12,472.
+
+### L7o: the Braille keys on a tablature done again with one layout (2026-11-29)
+
+**What a layout writes in the score [read].** L7j left every key of a score with a tablature laid out as pressed, saying `ChordLayout::createParenGroups` takes away and adds again, through the undo stack, a tied note's parentheses at each layout. Read again: the parentheses it makes are generated ones, made and taken away outside the undo stack (`EditChord::doAddNoteParentheses`, `doRemoveAllNoteParentheses`, `doRemoveSingleNoteParenthesis` with a generated parenthesis), at each layout; what goes through the undo stack is `note->undoChangeProperty(Pid::HAS_PARENTHESES, BOTH)` for a note whose layout wants parentheses (`ChordLayout::layoutNote2`: a tablature's tied note when the style shows a tied fret otherwise than with its tie, a bend's continuation, a ghost note), which changes something only the first time (nothing in the layout sets it back) and is propagated to the linked notes (not across staves for a ghost note, `EngravingItem::propertyPropagation`). Pressed, it goes in the key's command; laid out once with other keys, in another command, or in none (`UndoStack::pushAndPerform` with no command open: done, not kept), and Undo and Redo then differ. The guitar bends' and dives' layouts also write in the score, directly: `GuitarBendLayout::layoutAngularBend` makes a pre-bend's start note ghost and lays its chord out again (when it has no parentheses yet), `layoutBendTabStaff` makes a release bend's end note ghost and lays its chord out again, and shows or hides the start and end notes; `GuitarDiveLayout::layoutDiveTabStaff` shows or hides a dive's notes, and for a full release or an end segment makes the end chord's notes ghost and lays it out again.
+
+**The criterion [read, run].** Patch 0040 sets `leveLayoutWroteScore` when one of those writes another value than the score had (the parentheses property, ghost, visible; and always for the two ghost-and-lay-out-again of a bend and for the dive's end chord). `leve_braille_keys` clears it before the keys and says `"scoreKept"` after; the worker keeps it in the op (`['braille', saved, keys, chained, beamsKept, scoreKept]`). Done again with one layout, a key that wrote nothing waits in a score with a tablature too, and one that wrote is laid out as pressed from its start; an op without the mark (an engine before) is laid out as pressed in a score with a tablature, as in L7j. As in L7n, by induction: each layout left out wrote nothing when pressed, so before each layout done the score has what it had there. And each layout that waited is watched: one that writes makes `leve_braille_replay_end` false, and the worker does the keys again key by key (a net under the rule). Any write counts, not only one whose value stays at the end of the layout: in `guitar_bends` the bends' layout hides and shows the same note again at each layout, and all 47 keys of `mixed` on its other guitar are marked.
+
+**A rule for what the layouts in between leave [read, run].** In a score with a tablature and a symbol on a note smaller than its staff, no key waits: `layoutNote2` gives the symbol the note's size and lays it out, and `TLayout::layoutSymbol`, when the symbol was not laid out since its layout data were reset, gives it the staff's size and returns early after; so the symbol is drawn at the note's size when its chord was laid out twice in a layout (a tablature's tie and the bends lay chords out again) and at the staff's when once, and the layouts in between decide. In `guitar_bends`, a pre-bend's grace note keeps its parentheses as two symbols (`noteheadParenthesisLeft`, `Right`, from an older file). Without a tablature it does not happen: `guitar_bends` with its tablature made a standard staff (`.cache/leve/l7o/guitar_bends-notab.mscx`), done again with one layout by the L7n engine, came out the same in its 125 states, on two staves.
+
+**Each rule switched off [run].** A diagnostic engine, never shipped (`.cache/leve/engine/diag2-l7o`: `.cache/leve/l7o/diagsrc/levebraille.cpp` reads `/work/l7o-off`; `.cache/leve/l7o/diag-runs.sh`, `diag-runs2.sh`), the keys pressed with it and done again with one layout, each walked and compared with the keys pressed:
+
+| score, sequence | rule off | states that differ | the net |
+|---|---|---|---|
+| `testTabs` + 30 measures, tied fret in parentheses at a measure's start (`.cache/leve/l7o/mkscores.mjs`), `barlines` on a tablature (2 of 28 keys wrote) | the mark (every key waits) | 8 of 59 | catches it: the same |
+| `guitar_linked` + 30 measures, the same style, `barlines` on the guitar (19 of 59 wrote) | the mark | none | catches it |
+| `guitar_bends`, `mixed` on the guitar with the tablature linked | the small symbols | 26 of 125 | does not see it |
+| `guitar_bends`, 200 quarters | the small symbols | 17 of 401 | does not see it |
+| `guitar_bends`, `mixed` on the other guitar (all 47 keys wrote) | both | 32 of 125 (L7j: 34) | catches it: the same |
+| `testTabs` and `guitar_linked` + 30 measures, tied fret in parentheses at a system's start: `barlines` on a tablature, on the guitar and on its tablature, `wholes`, `halves`, `mixed` on the guitar (7 sequences) | the system start's | none | – |
+
+The earlier agent's work had one more rule, no key waiting in a tablature whose tied fret is put in parentheses at a system's start: `Note::shouldHideFret` reads the system of the layout before as the chord is laid out (`layoutNote2`: "the system of each note is not decided yet"). But a chord at a measure's start tied back is laid out again with its tie once its system is made (`ChordLayout` calls `SlurTieLayout::layoutTieBack` for it, which lays the chord out again on a tablature; `SystemLayout` too, for a tie from the system before), so nothing of it follows the layouts in between, and the 7 sequences came out the same without the rule. It was taken out.
+
+**The same, byte for byte [run].** `.cache/leve/l7o/final-checks.sh` (L7n's, with a fifth run): the keys pressed with the new engine and with the L7n engine, done again key by key and with one layout (as the worker: done again key by key when `leve_braille_replay_end` is false), and the keys pressed with the L7n engine done again with one layout by the new one, each walked (every Undo back to the start, every Redo back to the end), byte for byte, the pages (and an open part's), the `.mscz` entries but `<eid>` and `<linkedTo>`, every state. The five the same in the 24 sequences of L7n without a tablature (L7j's and `l7g-oct`), but the start of `real-lyrics` on the melisma staff, in another order as before; that run was with the first final engine, which had the system start's rule (it does not reach a score without a tablature), and 6 of them again with the final engine (`triumph` 200 quarters, `mixed`, `barlines`, `reunion`, `real-parts-edit` with its part open, `real-lyrics` on the staff below). The keys that waited there are L7n's "kept" (`mixed` 180 of 242, `barlines` 147 of 277). And these, with the final engine:
+
+| score, sequence | keys that edited (chained) | wrote | states | waited | the five the same |
+|---|---|---|---|---|---|
+| `testTabs.mscx`, `mixed` on a tablature | 26 (7) | 0 | 61 | 26 | yes |
+| `testTabs.mscx`, `mixed` on the guitar | 47 (26) | 0 | 137 | 43 | yes |
+| `guitar_bends.mscx`, `mixed` on the guitar with a tablature linked | 47 (26) | 6 | 125 | 0 | yes |
+| the same, on the other guitar | 47 (26) | 47 | 125 | 0 | yes |
+| the same, on the tablature | 25 (6) | 12 | 59 | 0 | yes |
+| the same, 200 quarters | 200 (199) | 5 | 401 | 0 | yes |
+| the same, `barlines` | 121 (71) | 3 | 357 | 0 | yes |
+| `guitar-drums.mscz`, `mixed` on the guitar | 47 (26) | 0 | 131 | 23 | yes |
+| `real-tab.mscz`, `mixed` on its guitar's tablature | 27 (8) | 0 | 69 | 23 | yes |
+| the same, `barlines` | 52 (12) | 0 | 123 | 51 | yes |
+| the same, 200 quarters | 200 (199) | 0 | 401 | 200 | yes |
+| TablEdit `guitar_linked.mscx`, `mixed` on the guitar | 46 (25) | 0 | 119 | 12 | yes |
+| the same, `barlines` on the tablature | 33 (2) | 0 | 83 | 33 | yes |
+| TablEdit `tie_1.mscx`, `barlines` | 121 (71) | 0 | 293 | 120 | yes |
+| MusicXML `testGuitarBends.mscx`, `mixed` | 25 (6) | 0 | 59 | 25 | yes |
+| `capo_bend.mscx`, `mixed` | 46 (25) | 0 | 127 | 10 | yes |
+| Guitar Pro `bends_combinations`, `mixed` | 46 (25) | 0 | 171 | 42 | yes |
+| the same, `barlines` on the tablature | 53 (10) | 0 | 109 | 52 | yes |
+| Guitar Pro `tied_prebend+bend`, `mixed` | 46 (25) | 0 | 171 | 43 | yes |
+| Guitar Pro `high-pitch`, `mixed` | 46 (25) | 0 | 115 | 12 | yes |
+| Guitar Pro `prebend` (no tablature), `mixed` | 46 (25) | 2 | 121 | 10 | yes |
+| Guitar Pro `bend_release` (no tablature), `mixed` | 46 (25) | 0 | 121 | 12 | yes |
+| Guitar Pro `ghost-note` (no tablature), `mixed` | 46 (25) | 0 | 121 | 12 | yes |
+| Guitar Pro `bend` (no tablature), `mixed` | 47 (26) | 2 | 131 | 21 | yes |
+| `testTabs` + 30 measures, tied fret in parentheses at a measure's start, `barlines` on a tablature | 28 (8) | 2 | 59 | 26 | yes |
+| the same at a system's start | 28 (8) | 2 | 59 | 26 | yes |
+| `guitar_linked` + 30 measures, at a measure's start, `barlines` on the tablature | 22 (7) | 1 | 49 | 21 | yes |
+| the same, on the guitar | 59 (48) | 19 | 145 | 39 | yes |
+| `guitar_linked` + 30 measures, at a system's start, `barlines` on the tablature | 22 (7) | 0 | 49 | 22 | yes |
+| the same, on the guitar | 59 (48) | 1 | 145 | 54 | yes |
+| the same, `wholes` on the guitar | 80 (79) | 1 | 161 | 79 | yes |
+| `guitar_bends` with its tablature a standard staff, `mixed` on the other guitar | 47 (26) | 0 | 125 | 29 | yes |
+
+"Wrote": the keys whose layouts wrote in the score when pressed (`"scoreKept"` false), laid out as pressed. With the keys pressed by the new engine the net never did the keys again; with the L7n engine's keys (no mark), it did in `prebend` and `bend` (no tablature: a pre-bend on a standard staff makes its start note ghost, `layoutAngularBend`), and they came out the same. A browser test (`tests/e2e/leve.spec.ts`, "the Braille keys on a tablature, done again with one layout") writes on `real-tab`'s tablature seven quarters, a whole note on beat 4 and two quarters, lets the tab go and brings it back: the same pages and file, nothing done again key by key, and at least 4 keys waited (`leve_braille_replay` gives 2 then, and the worker counts them in `leveStats().keysWaited`; with the L7n engine in the new page, the test fails there: none waited). On that tablature the tie keys and a whole note past the barline make no tie, with the L7n engine too.
+
+**The same drawing [run].** `tools/leve/compare-engines.mjs`, the L7n engine against the new one, in the container: 2519 files, 2516 the same (2869 pages); the 3 others are L7n's lyrics with melismas, and each opened alone (`.cache/leve/l7o/pages-diff.sh`, twice) comes out the same with both.
+
+**Time [run].** Node (`.cache/leve/l7o/timing.sh`), only the keys done again with one layout, 3 rounds each (the first does more), the L7n engine (with the keys pressed with it) and the new one in turn, twice: `real-tab` 200 quarters on the tablature 178–382 ms → 71–135, `barlines` 57–233 → 48–199, `mixed` 52–243 → 50–269; `testTabs` on a tablature 55–258 → 50–236, on the guitar 105–311 → 76–232; `guitar_linked` + 30 measures (tied fret at a measure's start) on the guitar 144–341 → 107–303; TablEdit `guitar_linked` 60–248 → 60–242; `guitar-drums` 71–211 → 68–215; `guitar_bends` 200 quarters (none waits) 195–390 → 200–404; `triumph` 200 quarters 67–199 → 68–216 and `mixed` 543–805 → 505–778 (the same). In the browser (headless Chromium, `dist-leve/` and `.cache/leve/l7o/dist-before` with the L7n engine, in turn, twice, from the click to the first page drawn), `real-tab` let go with notes written on its tablature (`.cache/leve/l7o/switch-tab.mjs`: `measure-switch.mjs` waiting for each note by the status bar changing, as on a tablature it names the note at the input, not the C or D written): 200 notes 273–333 ms → 175–184 (writing 6.7 s), 1000 notes 966–1086 → 339–356 (33.4 s); kept 107–121 ms in both; `triumph` 200 notes (`measure-switch.mjs`) 227–257 → 226–254. The engine's memory the same (19 and 28 MB).
+
+**Size [run].** With Brotli (quality 11): the engine without its parts 2,120,575 → 2,120,672 bytes, `leve_engine.js` 24,602 (the same), the `braille` part 94,241 → 94,483, the `playback` part 174,525 → 174,587; the worker 12,472 → 12,508.
