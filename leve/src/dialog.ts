@@ -38,10 +38,65 @@ export function makeDialog(id: string, title: string) {
   return { el, body, foot, cancel };
 }
 
+/** A window's details (IInteractive::Text::detailedText, item L4o2), as the desktop's StandardDialog and
+ *  ErrorDetailsView: hidden at first, shown and hidden again by the toggle, the details' lines in a box that scrolls,
+ *  and Copy, which puts them in the clipboard and says so. */
+function addDetails(dialog: ReturnType<typeof makeDialog>, details: string): void {
+  const region = document.createElement('div');
+  region.className = 'dlg-details';
+  region.id = 'ask-dlg-details';
+  region.hidden = true;
+  const lines = document.createElement('ul');
+  lines.className = 'dlg-lines';
+  for (const line of details.split('\n')) {
+    const li = document.createElement('li');
+    li.textContent = line;
+    lines.append(li);
+  }
+  const row = document.createElement('div');
+  row.className = 'dlg-copy';
+  const copy = button(t('copyDetails'), 'btn');
+  const copied = document.createElement('span');
+  copied.className = 'dlg-copied';
+  copied.setAttribute('role', 'status');
+  copy.addEventListener('click', () => {
+    copied.replaceChildren();
+    navigator.clipboard?.writeText(details).then(
+      () => {
+        copied.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-check"/></svg>';
+        copied.append(t('detailsCopied'));
+      },
+      () => {},
+    );
+  });
+  row.append(copy, copied);
+  region.append(lines, row);
+  dialog.body.append(region);
+
+  const toggle = button('', 'btn dlg-left dlg-toggle');
+  toggle.setAttribute('aria-controls', region.id);
+  const show = (open: boolean) => {
+    region.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-chev"/></svg>';
+    toggle.append(t(open ? 'hideDetails' : 'showDetails'));
+    if (!open) copied.replaceChildren();
+  };
+  show(false);
+  toggle.addEventListener('click', () => show(region.hidden === true));
+  dialog.foot.prepend(toggle);
+}
+
 /** A question in the app's style (the desktop's IInteractive::question and warning): its title, a line of text, and
- *  its buttons, from left to right; the one marked `primary` has the focus. Gives the button chosen, or null for Esc
- *  and the close cross. Opened over any dialog already open. */
-export function ask<T extends string>(title: string, text: string, buttons: { label: string; value: T; primary?: boolean }[]): Promise<T | null> {
+ *  its buttons, from left to right; the one marked `primary` has the focus. With `details`, the window's details,
+ *  behind Show details (item L4o2). Gives the button chosen, or null for Esc and the close cross. Opened over any
+ *  dialog already open. */
+export function ask<T extends string>(
+  title: string,
+  text: string,
+  buttons: { label: string; value: T; primary?: boolean }[],
+  details?: string,
+): Promise<T | null> {
   return new Promise((resolve) => {
     const dialog = makeDialog('ask-dlg', title);
     if (text) {
@@ -49,9 +104,9 @@ export function ask<T extends string>(title: string, text: string, buttons: { la
       p.className = 'dlg-text';
       p.textContent = text;
       dialog.body.append(p);
-    } else {
-      dialog.body.remove();
     }
+    if (details) addDetails(dialog, details);
+    if (!text && !details) dialog.body.remove();
     let chosen: T | null = null;
     let focus: HTMLButtonElement | null = null;
     for (const { label, value, primary } of buttons) {

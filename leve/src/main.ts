@@ -9,7 +9,7 @@ import { EngineClient, engineCancelled, engineDownloadFailed, engineReadError, e
 import { addFont } from './fonts';
 import { ACTIONS, UNDO_TITLES } from './actionData';
 import { loadStatusTexts } from './statusTexts';
-import { action, actionTitle, cannotReadText, engineText, lang, langTag, localizeMenus, menuTitle, pick, plain, t, translate } from './i18n';
+import { action, actionTitle, cannotReadText, criticallyCorrupted, engineText, lang, langTag, localizeMenus, menuTitle, pick, plain, supportForumUrl, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
 import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, openMenu, setBackText, type MenuItem, type MenuNode } from './menus';
 import {
@@ -529,6 +529,27 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
       return;
     }
     const readError = engineReadError(error);
+    if (readError !== undefined && criticallyCorrupted(readError)) {
+      // The importer says the file is critically corrupted (MEI, and Capella where the desktop crashes): the desktop's
+      // window for it (warnProjectCriticallyCorrupted, item L4o2), with what it said in the details, Cancel and Get
+      // help, which opens MuseScore's support forum.
+      const text = t('corruptedTitle', name);
+      setStatus(text);
+      toast.textContent = '';
+      if (current) reopenCurrent();
+      const { ask } = await import('./dialog');
+      const help = await ask(
+        text,
+        t('corruptedHelp'),
+        [
+          { label: t('cancel'), value: 'cancel' },
+          { label: t('getHelp'), value: 'help', primary: true },
+        ],
+        cannotReadText(readError),
+      );
+      if (help === 'help') window.open(supportForumUrl(), '_blank', 'noopener');
+      return;
+    }
     if (readError !== undefined) {
       // The importer did not open the file: the same window, with what it said (an MNX file that is not a valid MNX
       // document, item L4c), or the window's default text when it said nothing.

@@ -1415,6 +1415,57 @@ body.mnemonics .menubar u {
 #error-dlg .dlg-text + .dlg-check {
   margin-top: 12px;
 }
+/* Item L4o2: a window's details, behind Show details (the desktop's StandardDialog): its lines in a box that scrolls,
+   striped as the desktop's list, and Copy with what it did beside it */
+.dlg-details {
+  margin-top: 16px;
+}
+.dlg-lines {
+  max-height: 132px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--rule);
+}
+.dlg-lines li {
+  padding: 6px 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.dlg-lines li:nth-child(odd) {
+  background: var(--paper);
+}
+.dlg-copy {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+.dlg-copied {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+.dlg-copied .i {
+  color: var(--jacket);
+}
+.dlg-toggle .i {
+  margin-left: -4px;
+  transition: transform 0.2s var(--ease);
+}
+.dlg-toggle[aria-expanded='true'] .i {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dlg-toggle .i {
+    transition: none;
+  }
+}
 /* File > Parts (item L7): the parts in a list of checkboxes under the Name header, with Create new part beside it */
 #parts-dlg {
   width: min(560px, calc(100vw - 32px));
@@ -1805,6 +1856,10 @@ body.mnemonics .menubar u {
   }
   .dlg-foot .btn {
     flex: 1 1 0;
+  }
+  /* Show details on its own row, over the window's answers (item L4o2) */
+  .dlg-foot .dlg-toggle {
+    flex-basis: 100%;
   }
 }
 

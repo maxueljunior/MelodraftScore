@@ -30,6 +30,7 @@ const CAP_FONTS = 'tests/fixtures/open-formats/edge-fonts.capx';
 const CAP_WINDOWS_FONTS = 'tests/fixtures/open-formats/edge-windows-fonts.capx';
 // Texts in Arial Narrow, regular, bold, italic and bold italic (item L2l).
 const CAP_ARIAL_NARROW = 'tests/fixtures/open-formats/edge-arial-narrow.capx';
+const CAP_NO_LAYOUTS = 'tests/fixtures/open-formats/edge-no-layouts.capx';
 // A TablEdit file: a tablature, and a tempo marking with a note (item L2e).
 const TABLATURE = 'tests/fixtures/open-formats/bass.tef';
 // A notehead Leland has not got, measured and drawn with the fallback music font, Bravura (item L2o).
@@ -1257,14 +1258,62 @@ test.describe('light version', () => {
     await expect(warning).toBeVisible({ timeout: 60_000 });
     await expect(warning.locator('.dlg-text')).toHaveText('Formato incorreto');
     await warning.getByRole('button', { name: 'OK' }).click();
-    // and an MEI file it cannot read, with the file's name where the importer says its path (the app's window for
-    // this error is another one: item L4o2)
-    await page.locator('#file').setInputFiles({ name: 'bad.mei', mimeType: 'application/xml', buffer: Buffer.from('not MEI') });
-    const corrupted = page.getByRole('dialog', { name: 'Não foi possível ler o arquivo bad.mei' });
-    await expect(corrupted).toBeVisible({ timeout: 60_000 });
-    await expect(corrupted.locator('.dlg-text')).toHaveText('O arquivo "bad.mei" está critiamente corrompido e não pode ser processado.');
-    await corrupted.getByRole('button', { name: 'OK' }).click();
     expect(await replaced()).toBe(2);
+    await expectTriumph(page);
+  });
+
+  test('a file an importer says is critically corrupted: the app\'s own window, with the details and Get help', async ({ page }) => {
+    await start(page);
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expectTriumph(page);
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    const forum: string[] = [];
+    await page.context().route('https://musescore.org/**', (route) => {
+      forum.push(route.request().url());
+      return route.fulfill({ body: 'forum' });
+    });
+
+    // Item L4o2: an MEI file the importer cannot read (Err::FileCriticallyCorrupted) gives the desktop's
+    // warnProjectCriticallyCorrupted, in MuseScore's Portuguese: the importer's text in the details, with the file's
+    // name where it says its path
+    await page.locator('#file').setInputFiles({ name: 'bad.mei', mimeType: 'application/xml', buffer: Buffer.from('not MEI') });
+    const mei = page.getByRole('dialog', { name: 'O arquivo "bad.mei" está corrompido e não pode ser aberto' });
+    await expect(mei).toBeVisible({ timeout: 60_000 });
+    await expect(mei.locator('.dlg-text')).toHaveText('Peça ajuda com esse problema em MuseScore.org.');
+    // Get help has the focus; the details are hidden until asked for
+    await expect(mei.getByRole('button', { name: 'Obter ajuda' })).toBeFocused();
+    const details = mei.locator('.dlg-lines');
+    await expect(details).toBeHidden();
+    const toggle = mei.getByRole('button', { name: 'Exibir detalhes' });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.click();
+    await expect(details).toBeVisible();
+    await expect(details).toHaveText('O arquivo "bad.mei" está critiamente corrompido e não pode ser processado.');
+    await expect(mei.getByRole('button', { name: 'Ocultar detalhes' })).toHaveAttribute('aria-expanded', 'true');
+    // Copy puts them in the clipboard and says so
+    await mei.getByRole('button', { name: 'Copiar' }).click();
+    await expect(mei.getByRole('status')).toHaveText('Detalhes do erro foram copiados para a área de transferência.');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('O arquivo "bad.mei" está critiamente corrompido e não pode ser processado.');
+    await mei.getByRole('button', { name: 'Ocultar detalhes' }).click();
+    await expect(details).toBeHidden();
+    // Get help opens MuseScore's forum (not in English: the forum's first page) in a new page
+    const opened = page.context().waitForEvent('page');
+    await mei.getByRole('button', { name: 'Obter ajuda' }).click();
+    await (await opened).close();
+    await expect(mei).toHaveCount(0);
+    expect(forum).toEqual(['https://musescore.org/forum']);
+
+    // A Capella file with a staff and no staff layout (the desktop crashes on it, the engine refuses it as critically
+    // corrupted): the same window; Cancel closes it, and nothing opens
+    await page.locator('#file').setInputFiles(CAP_NO_LAYOUTS);
+    const cap = page.getByRole('dialog', { name: 'O arquivo "edge-no-layouts.capx" está corrompido e não pode ser aberto' });
+    await expect(cap).toBeVisible({ timeout: 60_000 });
+    await cap.getByRole('button', { name: 'Exibir detalhes' }).click();
+    await expect(cap.locator('.dlg-lines')).toHaveText('O arquivo "edge-no-layouts.capx" está critiamente corrompido e não pode ser processado.');
+    await cap.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(cap).toHaveCount(0);
+    expect(forum).toHaveLength(1);
+    await expect(page.getByRole('tab')).toHaveCount(1);
     await expectTriumph(page);
   });
 

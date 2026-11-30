@@ -211,6 +211,15 @@ const en = {
   errOld300: 'This file was last saved in a development version of 3.0.',
   errCorrupted: 'File “%1” is corrupted.',
   errCriticallyCorrupted: 'File “%1” is critically corrupted and cannot be processed.',
+  // The desktop's window for a file critically corrupted (warnProjectCriticallyCorrupted), item L4o2
+  corruptedTitle: 'File “%1” is corrupted and cannot be opened',
+  corruptedHelp: 'Get help for this issue on MuseScore.org.',
+  getHelp: 'Get help',
+  // The details of a window (StandardDialog's toggle and ErrorDetailsView), item L4o2
+  showDetails: 'Show details',
+  hideDetails: 'Hide details',
+  copyDetails: 'Copy',
+  detailsCopied: 'Error details have been copied to the clipboard.',
   // A download the engine waited for that failed (item L4o): the desktop has nothing to download
   downloadFailed: 'Could not open %1: a file it needs did not download. Check the connection and try again.',
   // A file that takes long to open, with Cancel (item L4q): the desktop has no such window (it hangs as long as the file)
@@ -620,6 +629,13 @@ const pt: Record<Key, string> = {
   errOld300: 'Este arquivo foi salvo pela última vez em uma versão de desenvolvimento 3.0.',
   errCorrupted: 'O arquivo "%1" está corrompido.',
   errCriticallyCorrupted: 'O arquivo "%1" está critiamente corrompido e não pode ser processado.',
+  corruptedTitle: 'O arquivo "%1" está corrompido e não pode ser aberto',
+  corruptedHelp: 'Peça ajuda com esse problema em MuseScore.org.',
+  getHelp: 'Obter ajuda',
+  showDetails: 'Exibir detalhes',
+  hideDetails: 'Ocultar detalhes',
+  copyDetails: 'Copiar',
+  detailsCopied: 'Detalhes do erro foram copiados para a área de transferência.',
   downloadFailed: 'Não foi possível abrir %1: um arquivo de que ele precisa não foi baixado. Confira a conexão e tente de novo.',
   slowOpen: 'Abrir %1 está demorando mais que o normal.',
   slowOpenHint: 'Uma partitura longa pode levar um minuto, e alguns arquivos nunca terminam de abrir. Cancelar interrompe; as outras partituras ficam como estavam.',
@@ -932,6 +948,18 @@ export function cannotReadText(readError: string): string {
   if (readError === 'File open error') return t('openErrorBody');
   return engineText(readError);
 }
+
+/** Whether what the importer said is engravingerrors.h's text for Err::FileCriticallyCorrupted (the MEI importer's,
+ *  and the Capella importer's where the desktop crashes): the desktop opens another window for it,
+ *  warnProjectCriticallyCorrupted (item L4o2). */
+export function criticallyCorrupted(readError: string): boolean {
+  const [before, after] = en.errCriticallyCorrupted.split('%1');
+  return readError.length >= before.length + after.length && readError.startsWith(before) && readError.endsWith(after);
+}
+
+/** ProjectConfiguration::supportForumUrl: in English the support forum, in another language the forum's first page,
+ *  where the support forum is linked at the top (item L4o2). */
+export const supportForumUrl = (): string => (lang.startsWith('en') ? 'https://musescore.org/forum/6' : 'https://musescore.org/forum');
 
 /** A message of the engine in the app's language, as MuseScore's translation has it: the message whose English
  *  matches, with what stands for %1 kept as it is (the importer's own error, which MuseScore does not translate).
