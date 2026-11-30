@@ -59,6 +59,17 @@
 #include "engraving/dom/box.h"
 #include "engraving/dom/text.h"
 #include "engraving/dom/vibrato.h"
+#include "engraving/dom/drumset.h"
+#include "engraving/dom/dynamic.h"
+#include "engraving/dom/fret.h"
+#include "engraving/dom/guitarbend.h"
+#include "engraving/dom/instrument.h"
+#include "engraving/dom/keysig.h"
+#include "engraving/dom/lyrics.h"
+#include "engraving/dom/ornament.h"
+#include "engraving/dom/tapping.h"
+#include "engraving/dom/tie.h"
+#include "engraving/dom/timesig.h"
 #include "engraving/types/symnames.h"
 #include "engraving/dom/instrtemplate.h"
 #include "engraving/dom/masterscore.h"
@@ -1151,6 +1162,23 @@ int leve_open(const char* path)
 //! Item L2r: and half a space more; 6 spaces for a segment of a half note or longer; 2 more for a time signature, key
 //! signature or clef after the first measure (with the courtesy one at the end of the system before); 1.5 for each
 //! breath or caesura; 1 for each repeat barline. Adjusted on the sweep, as L2q's constants.
+//! Item L3q3: the most accidentals the key signatures of the score's shown staves have at `tick` (0 for an open or
+//! custom key)
+static int keyAccidentals(const Measure* m, const Fraction& tick)
+{
+    int most = 0;
+    for (const Staff* staff : m->score()->staves()) {
+        if (!staff->show()) {
+            continue;
+        }
+        const int key = int(staff->key(tick));
+        if (key >= int(Key::MIN) && key <= int(Key::MAX)) {
+            most = std::max(most, std::abs(key));
+        }
+    }
+    return most;
+}
+
 static double measureWidthGuess(const Measure* m, const MStyle& style)
 {
     const double sp = style.spatium();
@@ -1160,13 +1188,24 @@ static double measureWidthGuess(const Measure* m, const MStyle& style)
     }
     double segmentsWidth = 0.0;
     bool chords = false;
+    //! Item L3q3: a lyric widens its note's segment to its own width and the distance after it (the lyrics' shapes
+    //! in HorizontalSpacing), each character 0.45 em as the names
+    const double lyricsEm = style.styleD(Sid::lyricsOddFontSize) * mu::engraving::DPI / mu::engraving::PPI
+                            * (style.styleB(Sid::lyricsOddFontSpatiumDependent) ? sp / (5.0 * mu::engraving::DPI / mu::engraving::PPI) : 1.0);
     for (const Segment* s = m->first(SegmentType::ChordRest); s; s = s->next(SegmentType::ChordRest)) {
         const Segment* next = s->next(SegmentType::ChordRest);
         const Fraction ticks = (next ? next->rtick() : m->ticks()) - s->rtick();
-        segmentsWidth += (ticks >= Fraction(1, 2) ? 6.0 : 4.0) * sp;
+        double segmentWidth = (ticks >= Fraction(1, 2) ? 6.0 : 4.0) * sp;
         for (const EngravingItem* e : s->elist()) {
             chords = chords || (e && e->isChord());
+            if (e && e->isChordRest()) {
+                for (const Lyrics* lyric : toChordRest(e)->lyrics()) {
+                    segmentWidth = std::max(segmentWidth, double(lyric->plainText().size()) * 0.45 * lyricsEm
+                                            + style.styleMM(Sid::lyricsMinDistance).val());
+                }
+            }
         }
+        segmentsWidth += segmentWidth;
     }
     if (!chords && style.styleB(Sid::createMultiMeasureRests)) {
         return 0.0;
@@ -1176,7 +1215,17 @@ static double measureWidthGuess(const Measure* m, const MStyle& style)
     for (const Segment* s = m->first(); s; s = s->next()) {
         if (!first && (s->segmentType() & (SegmentType::TimeSig | SegmentType::KeySig | SegmentType::Clef))) {
             extra += 2.0 * sp;
+            //! Item L3q3: a key signature of more than one accidental, a space for each other one (the naturals
+            //! of the key before, for a change to none)
+            if (s->segmentType() == SegmentType::KeySig) {
+                const int now = keyAccidentals(m, m->tick());
+                const int before = now ? 0 : keyAccidentals(m, m->prevMeasure()->tick());
+                extra += std::max(0, std::max(now, before) - 1) * sp;
+            }
         } else if (s->segmentType() == SegmentType::Breath) {
+            extra += 1.5 * sp;
+        } else if (s->segmentType() == SegmentType::BarLine) {
+            //! Item L3q3: a barline inside the measure
             extra += 1.5 * sp;
         }
     }
@@ -1386,7 +1435,8 @@ static void layoutGuess(const Score* score, bool& measureNumber, bool& secondPag
                 endSystem();
                 place(staffHeights, systemDistance);
                 newSystem = false;
-                x = systemHeader;
+                //! Item L3q3: and its key signature, a space for each accidental past the first
+                x = systemHeader + std::max(0, keyAccidentals(m, m->tick()) - 1) * sp;
                 firstSystem = false;
             }
             stackTexts(m, x, width);
@@ -1420,7 +1470,10 @@ static void layoutGuess(const Score* score, bool& measureNumber, bool& secondPag
                 no = 0;
             }
             prevStarts = starts;
-        } else if (!mb->isHBox()) {
+        } else if (mb->isHBox()) {
+            //! Item L3q3: a horizontal frame takes its width in the system
+            x += toBox(mb)->boxWidth().val() * sp;
+        } else {
             //! A vertical frame is a system of its own
             endSystem();
             place(mb->isVBox() ? toBox(mb)->boxHeight().val() * sp : 0.0, 0.0);
@@ -1628,7 +1681,9 @@ char* leve_wanted_files(const char* path)
     //! symbols of the noteheads, accidentals, articulations and ornaments, fermatas, breaths, clefs, symbols,
     //! arpeggios, wavy chord lines and glissandos, trills and vibratos, and the <sym> of the texts drawn in the music font (dynamics,
     //! the texts of pedal and ottava lines). Not the symbols the layout adds (tuplet numbers, for one), which the
-    //! engine still downloads when it opens the font.
+    //! engine still downloads when it opens the font. Item L3q3: also some the layout adds or changes: a drum's head,
+    //! a scoop, a tapping's dot or plus, a time signature's, a trill's ornament, a dynamic's optical center, a tie's
+    //! end on a tablature.
     bool fallbackMeasured = false;
     bool fallbackText = false;
 
@@ -1681,6 +1736,46 @@ char* leve_wanted_files(const char* path)
         auto checkSym = [&](SymId id) {
             if (id != SymId::noSym && s_engravingFonts->lacks(musicFontName, id)) {
                 fallbackMeasured = true;
+            }
+        };
+        //! Item L3q3: a symbol the layout measures even when it is none (SymId::noSym, which no music font but the
+        //! fallback one "has", EngravingFont::useFallbackFont): a trill's ornament made by the MusicXML import, a dynamic
+        //! of no standard type, a note on a tablature (its cachedNoteheadSym)
+        auto checkAnySym = [&](SymId id) {
+            if (s_engravingFonts->lacks(musicFontName, id)) {
+                fallbackMeasured = true;
+            }
+        };
+        //! Item L3q3: a tie's end on a tablature, where the layout asks the note's head (none there) for its optical
+        //! center (SlurTieLayout::layoutTieFor and computeDefaultStartOrEndPoint, noteOpticalCenterForTie): unless the
+        //! tie is not laid out (tieSegmentShouldBeSkipped) or goes inside a fret mark it shows (calculateIsInside)
+        auto checkTabTie = [&](const Tie* tie) {
+            const Note* start = tie->startNote();
+            if (!start || !tie->staff() || style.styleV(Sid::tabShowTiedFret).value<ShowTiedFret>() == ShowTiedFret::NONE
+                || start->isContinuationOfBend()) {
+                return;
+            }
+            const StaffType* st = tie->staff()->staffType(start->tick());
+            if (!st || !st->isTabStaff()) {
+                return;
+            }
+            bool inside = false;
+            if (tie->tiePlacement() != TiePlacement::AUTO) {
+                inside = tie->tiePlacement() == TiePlacement::INSIDE;
+            } else {
+                const Chord* startChord = start->chord();
+                const Chord* endChord = tie->endNote() ? tie->endNote()->chord() : nullptr;
+                const bool startSingle = startChord && startChord->notes().size() <= 1;
+                const bool endSingle = endChord && endChord->notes().size() <= 1;
+                const bool single = startChord && endChord ? startSingle && endSingle : startSingle || endSingle;
+                inside = style.styleV(single ? Sid::tiePlacementSingleNote : Sid::tiePlacementChord).value<TiePlacement>()
+                         == TiePlacement::INSIDE;
+            }
+            for (const Note* note : std::initializer_list<const Note*> { start, tie->endNote() }) {
+                if (note && note->headGroup() != NoteHeadGroup::HEAD_SLASH && (!inside || note->shouldHideFret())
+                    && note->staffType() && note->staffType()->isTabStaff()) {
+                    checkAnySym(SymId::noSym);
+                }
             }
         };
         //! An articulation's or a fermata's symbol, and the one for the other side of the staff, which the layout
@@ -1752,14 +1847,43 @@ char* leve_wanted_files(const char* path)
             switch (item->type()) {
             case ElementType::NOTE: {
                 //! Not on a tablature, which shows fret numbers (Note::noteHead, as ChordLayout asks it)
-                const Note* note = toNote(item);
+                Note* note = toNote(item);
                 if (note->chord() && note->staff() && !note->staffType()->isTabStaff()) {
+                    //! Item L3q3: the head the layout gives it first (this score is thrown away): a drum's from the
+                    //! drumset (SegmentLayout::layoutChordDrumset), a dead note's cross, a harmonic's diamond
+                    //! (TLayout::layoutNote)
+                    const Instrument* instrument = note->part() ? note->part()->instrument(note->tick()) : nullptr;
+                    const Drumset* drumset = instrument && instrument->useDrumset() ? instrument->drumset() : nullptr;
+                    if (drumset && drumset->isValid(note->pitch()) && !note->fixed()) {
+                        note->setHeadGroup(drumset->noteHead(note->pitch()));
+                    }
+                    if (note->deadNote()) {
+                        note->setHeadGroup(NoteHeadGroup::HEAD_CROSS);
+                    } else if (note->harmonic()) {
+                        note->setHeadGroup(NoteHeadGroup::HEAD_DIAMOND);
+                    }
                     checkSym(note->noteHead());
+                }
+                //! Item L3q3: its tie, on a tablature
+                if (note->tieFor()) {
+                    checkTabTie(note->tieFor());
                 }
                 //! A glissando from it, which an import may not have put in the score's spanners yet (MEI)
                 for (const Spanner* spanner : note->spannerFor()) {
                     if (spanner->isGlissando()) {
                         checkGlissando(spanner);
+                    } else if (spanner->isGuitarBend()) {
+                        //! Item L3q3: a scoop's symbol (GuitarDiveLayout::layoutScoop) and the vibrato of a dip's
+                        //! hold line (GuitarBendLayout)
+                        const GuitarBend* bend = toGuitarBend(spanner);
+                        if (bend->bendType() == GuitarBendType::SCOOP) {
+                            checkSym(SymId::guitarVibratoBarScoop);
+                        }
+                        if (bend->dipVibratoType() == VibratoType::GUITAR_VIBRATO) {
+                            checkSym(SymId::guitarVibratoStroke);
+                        } else if (bend->dipVibratoType() == VibratoType::GUITAR_VIBRATO_WIDE) {
+                            checkSym(SymId::guitarWideVibratoStroke);
+                        }
                     }
                 }
             } break;
@@ -1792,9 +1916,93 @@ char* leve_wanted_files(const char* path)
             } break;
             case ElementType::ARTICULATION:
             case ElementType::ORNAMENT:
-            case ElementType::TAPPING:
                 checkPlacedSym(toArticulation(item)->symId());
                 break;
+            case ElementType::TAPPING: {
+                //! Item L3q3: a tapping's symbol is the style's (TappingLayout::layoutTapping): a dot for the left hand,
+                //! a plus for the right
+                const Tapping* tapping = toTapping(item);
+                const bool tab = tapping->staffType() && tapping->staffType()->isTabStaff();
+                if (tapping->hand() == TappingHand::LEFT) {
+                    const LHTappingSymbol sym = style.styleV(tab ? Sid::lhTappingSymbolTab : Sid::lhTappingSymbolNormalStave)
+                                                .value<LHTappingSymbol>();
+                    if (sym == LHTappingSymbol::DOT && tapping->lhShowItems() != LHTappingShowItems::HALF_SLUR) {
+                        checkSym(SymId::windClosedHole);
+                    }
+                } else if (tapping->hand() == TappingHand::RIGHT
+                           && style.styleV(tab ? Sid::rhTappingSymbolTab : Sid::rhTappingSymbolNormalStave)
+                           .value<RHTappingSymbol>() == RHTappingSymbol::PLUS) {
+                    checkSym(SymId::pluckedLeftHandPizzicato);
+                }
+            } break;
+            case ElementType::FRET_DIAGRAM: {
+                //! Item L3q3: a fret diagram's fret number and fingering, in the style's fonts (TLayout::layoutFretDiagram)
+                const FretDiagram* fret = toFretDiagram(item);
+                if (fret->fretOffset() > 0) {
+                    const Font font = fret->fretNumFont();
+                    add(font.family().id(), font.bold(), font.italic(), Font::Type::Text, String::number(fret->fretOffset() + 1));
+                }
+                if (fret->showFingering()) {
+                    for (int finger : fret->fingering()) {
+                        if (finger != 0) {
+                            const Font font = fret->fingeringFont();
+                            add(font.family().id(), font.bold(), font.italic(), Font::Type::Text, u"12345");
+                            break;
+                        }
+                    }
+                }
+            } break;
+            case ElementType::DYNAMIC: {
+                //! Item L3q3: a dynamic centered on its note takes the optical center of its type's symbol, in the
+                //! score's music font (DynamicsLayout::doLayoutDynamic): none for a dynamic of no standard type
+                const Dynamic* dynamic = toDynamic(item);
+                const StaffType* st = dynamic->staffType();
+                if (dynamic->segment() && dynamic->centerOnNotehead() && !dynamic->anchorToEndOfPrevious()
+                    && !(st && st->isHiddenElementOnTab(Sid::dynamicsShowTabCommon, Sid::dynamicsShowTabSimple))) {
+                    checkAnySym(TConv::symId(dynamic->dynamicType()));
+                }
+            } break;
+            case ElementType::TIMESIG: {
+                //! Item L3q3: a time signature's symbols (TLayout::layoutTimeSig, TDraw: its large parentheses), on a
+                //! staff that shows it
+                const TimeSig* ts = toTimeSig(item);
+                const StaffType* st = ts->staff() ? ts->staff()->staffType(ts->tick()) : nullptr;
+                if (st && !st->genTimesig()) {
+                    break;
+                }
+                const TimeSigStyle tsStyle = ts->timeSigStyle();
+                const bool large = tsStyle == TimeSigStyle::LARGE;
+                const bool narrow = tsStyle == TimeSigStyle::NARROW;
+                switch (ts->timeSigType()) {
+                case TimeSigType::FOUR_FOUR:
+                    checkSym(large ? SymId::timeSigCommonLarge : narrow ? SymId::timeSigCommonNarrow : SymId::timeSigCommon);
+                    break;
+                case TimeSigType::ALLA_BREVE:
+                    checkSym(large ? SymId::timeSigCutCommonLarge : narrow ? SymId::timeSigCutCommonNarrow : SymId::timeSigCutCommon);
+                    break;
+                case TimeSigType::CUT_BACH:
+                    checkSym(large ? SymId::timeSigCut2Large : narrow ? SymId::timeSigCut2Narrow : SymId::timeSigCut2);
+                    break;
+                case TimeSigType::CUT_TRIPLE:
+                    checkSym(large ? SymId::timeSigCut3Large : narrow ? SymId::timeSigCut3Narrow : SymId::timeSigCut3);
+                    break;
+                default: {
+                    const bool strings = !ts->numeratorString().isEmpty();
+                    const String n = strings ? ts->numeratorString() : String::number(ts->sig().numerator());
+                    const String d = strings ? ts->denominatorString()
+                                     : ts->denominatorString().isEmpty() ? String::number(ts->sig().denominator()) : ts->denominatorString();
+                    for (const String& s : { n, d }) {
+                        for (SymId id : timeSigSymIdsFromString(s, tsStyle)) {
+                            checkSym(id);
+                        }
+                    }
+                    if (ts->largeParentheses()) {
+                        checkSym(SymId::timeSigParensLeft);
+                        checkSym(SymId::timeSigParensRight);
+                    }
+                } break;
+                }
+            } break;
             case ElementType::FERMATA:
                 checkPlacedSym(toFermata(item)->symId());
                 break;
@@ -1863,6 +2071,16 @@ char* leve_wanted_files(const char* path)
             if (spanner->isGlissando()) {
                 checkGlissando(spanner);
             } else if (spanner->isTrill()) {
+                //! Item L3q3: its ornament, which the layout measures (TLayout::layoutTrillSegment, layoutOrnament):
+                //! none when the MusicXML import made it, and its accidentals
+                if (const Ornament* ornament = toTrill(spanner)->ornament()) {
+                    checkAnySym(ornament->symId());
+                    for (const Accidental* accidental : ornament->accidentalsAboveAndBelow()) {
+                        if (accidental) {
+                            checkSym(accidental->symId());
+                        }
+                    }
+                }
                 switch (toTrill(spanner)->trillType()) {
                 case TrillType::TRILL_LINE:
                     checkSym(SymId::ornamentTrill);
