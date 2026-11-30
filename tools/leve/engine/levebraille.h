@@ -142,6 +142,12 @@ void brailleSetText(const BrailleText& text);
 //! start; Unknown (kept by an engine before the item), as before: no key waits in a score with a tablature. A layout
 //! that waited and writes in the score makes brailleReplayEnd false. And no key waits in a score with a tablature and a
 //! symbol on a note smaller than its staff (levebraille.cpp, layoutRulesOf).
+//! Item L7p: KeptAtEnd, the layouts left nothing written at their ends, nor a symbol on a note at another size
+//! (brailleScoreKept now), and their layout waits in any score; the layout of the keys that waited puts the sizes back.
+//! Kept (an engine before the item, which counted any write and no size) and Unknown do not wait in a score with a
+//! symbol on a note smaller than its staff, or a note tied or bent back on a tablature to another pitch, whose fretting
+//! each layout writes in the undo stack. `layouts`, those of the keys as pressed when one of them wrote such a fretting
+//! (brailleLayouts): the commands of keys that wait write what those layouts wrote there.
 enum class ReplayMode {
     Alone,
     Put,
@@ -156,9 +162,11 @@ enum class ReplayScore {
     Unknown,
     Changed,
     Kept,
+    KeptAtEnd,
 };
 bool brailleReplay(mu::engraving::Score* score, const std::string& saved, const std::string& keys, ReplayMode mode,
-                   ReplayBeams beams = ReplayBeams::Unknown, ReplayScore written = ReplayScore::Unknown);
+                   ReplayBeams beams = ReplayBeams::Unknown, ReplayScore written = ReplayScore::Unknown,
+                   const std::string& layouts = std::string());
 //! Item L7i: the end of keys done again with one layout: the layout done, and the panel's text and interval direction
 //! put back. False when one of them did not change the undo stack, as each did when pressed (or was not done): then the
 //! one layout may have made another undo stack, and the page does them again with ReplayMode::Alone.
@@ -173,7 +181,13 @@ void brailleBeamsWatch();
 bool brailleBeamsKept();
 //! Item L7o: brailleScoreKept says whether the layouts since brailleScoreWatch wrote nothing in the score that no later
 //! layout puts back (patch 0040: a note's parentheses property; a guitar bend's or dive's notes made ghost, shown or
-//! hidden, and its chord laid out again)
+//! hidden, and its chord laid out again). Item L7p: counted at the end of each layout, with the size of each symbol on
+//! a note (patch 0044): a note hidden and shown again in one layout is not written. And brailleLayouts, the layouts
+//! since brailleScoreWatch (the score, the first measure each laid out and how many: "<score>:<first>+<measures>,..."),
+//! when one wrote in the undo stack the fretting of a note tied or bent back on a tablature to another pitch; "" when
+//! none did, and "-" when one did and the measures a layout laid out were not one after another (then the keys are laid
+//! out as pressed)
 void brailleScoreWatch();
 bool brailleScoreKept();
+std::string brailleLayouts();
 }

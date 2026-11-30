@@ -9,11 +9,13 @@
 #include <cmath>
 #include <map>
 #include <sstream>
+#include <string>
 #include <vector>
 
 #include "engraving/dom/chord.h"
 #include "engraving/dom/engravingitem.h"
 #include "engraving/dom/factory.h"
+#include "engraving/dom/guitarbend.h"
 #include "engraving/dom/input.h"
 #include "engraving/dom/instrument.h"
 #include "engraving/dom/lyrics.h"
@@ -56,7 +58,15 @@ void leveLayoutFlush();
 extern bool leveBeamCorrectionChanged;
 //! Item L7o: a layout wrote in the score what no later layout puts back (patch 0040: a note's parentheses property,
 //! ChordLayout::createParenGroups; the ghost and visible of a guitar bend's or dive's notes, and the chord laid out again)
+//! Item L7p: what a layout left written at its end (patch 0044: the ghost and visible of those notes as at the layout's
+//! start, and the size of each symbol on a note; in the layout of what waited, leveLayoutFlush, the sizes put back)
 extern bool leveLayoutWroteScore;
+//! Item L7p: the layouts of the keys pressed, recorded when one wrote in the undo stack the fretting of a note tied or
+//! bent back on a tablature (patch 0044, cmd.cpp), and done again by the commands of a key whose layout waits
+void leveLayoutRecordBegin();
+std::string leveLayoutRecordEnd();
+void leveLayoutReplayBegin(const std::string& records);
+bool leveLayoutReplayEnd();
 }
 
 namespace {
@@ -141,9 +151,12 @@ struct Replaying {
     //! Every key was done and changed the undo stack, as when it was pressed
     bool asPressed = true;
     //! Item L7o: the score, or a part of it open, has a tablature (layoutRulesOf): a key kept before the item does not
-    //! wait (ReplayScore::Unknown); and no key waits when a note smaller than its staff has a symbol there
+    //! wait (ReplayScore::Unknown). Item L7p: or a symbol on a note smaller than its staff, or a note tied or bent back
+    //! on a tablature to another pitch: nor does a key kept before the item (Unknown, and Kept, whose sizes and
+    //! frettings were not counted)
     bool tablature = false;
-    bool noneWaits = false;
+    bool smallSymbols = false;
+    bool frettings = false;
     //! Item L7j: the staff the last key wrote on, and whether the layout of a key on it can wait (staffMayWait)
     const Staff* staff = nullptr;
     bool staffWaits = true;
@@ -1584,10 +1597,47 @@ void replayEnding(Score* score, const leve::BrailleText& shown, int direction)
 //! layouts in between decide (in guitar_bends, done again with one layout, 26 of 125 states with the parentheses
 //! symbols of its pre-bend at another size; with its tablature made a standard staff, the same in its 125 states with
 //! the engine before the item). No key waits there.
+//! Item L7p: what a layout writes is counted at its end (patch 0044: the bends' layout hides and shows again the same
+//! note in one layout, which marked every key of guitar_bends' other guitar), and a symbol's size is counted with it:
+//! a key whose layouts left a symbol on a note at another size is laid out as pressed (ReplayScore::Changed),
+//! and the layout of the keys that waited puts each size back as it was before it (leveLayoutFlush). By induction, as
+//! in L7n: each layout left out left every size as it was, so the sizes after the keys pressed are the ones before
+//! them. And what most of L7o's 26 states were: each layout writes in the undo stack the fretting of each note tied or
+//! bent back on a tablature to another pitch, in every measure it lays out (layoutTablature gives a bend's end note
+//! its start note's fretting, and the next layout's cmdUpdateNotes frets it anew through the undo stack), and undone
+//! those commands leave the note unfretted, to be fretted again with the notes of its chord (in guitar_bends, after an
+//! Undo, a B3 on string 2, fret 4, as in the file, came out on the open string 1). So each key whose layouts wrote one
+//! has them recorded (leve_braille_keys's "layouts", patch 0044), and done again, its commands write them in the
+//! measures its layouts laid out; the layout of what waited does not keep its own. So the keys wait with small symbols
+//! and guitar bends too; a key kept before the item (Unknown, or Kept, whose layouts' sizes and frettings were not
+//! counted) does not wait in a score with a symbol on a small note (`smallSymbols`, in any score now) or such a note
+//! (`frettings`).
 struct LayoutRules {
     bool tablature = false;
     bool smallSymbols = false;
+    bool frettings = false;
 };
+//! A note whose fretting each layout writes in the undo stack (patch 0044): tied or bent back, on a tablature, to a note
+//! of another pitch (ChordLayout::layoutTablature gives it that note's fretting, Note::updateFrettingForTiesAndBends)
+bool fretsAnew(const Note* note)
+{
+    const Note* back = note->tieBack() ? note->tieBack()->startNote() : note->bendBack() ? note->bendBack()->startNote() : nullptr;
+    return back && back->pitch() != note->pitch() && note->staff() && note->staff()->isTabStaff(note->tick());
+}
+bool fretsAnewIn(const Chord* chord)
+{
+    for (const Note* note : chord->notes()) {
+        if (fretsAnew(note)) {
+            return true;
+        }
+    }
+    for (const Chord* grace : chord->graceNotes()) {
+        if (fretsAnewIn(grace)) {
+            return true;
+        }
+    }
+    return false;
+}
 bool smallSymbolsIn(const Chord* chord)
 {
     for (const Note* note : chord->notes()) {
@@ -1621,19 +1671,16 @@ LayoutRules layoutRulesOf(Score* score)
             }
         }
     }
-    if (!out.tablature) {
-        return out;
-    }
     for (Score* s : master->scoreList()) {
         if (s != score && !s->isOpen() && master->scoreList().size() > 1) {
             continue;
         }
-        for (const Segment* seg = s->firstSegment(SegmentType::ChordRest); seg && !out.smallSymbols;
+        for (const Segment* seg = s->firstSegment(SegmentType::ChordRest); seg && !(out.smallSymbols && out.frettings);
              seg = seg->next1(SegmentType::ChordRest)) {
             for (const EngravingItem* e : seg->elist()) {
-                if (e && e->isChord() && smallSymbolsIn(toChord(e))) {
-                    out.smallSymbols = true;
-                    break;
+                if (e && e->isChord()) {
+                    out.smallSymbols = out.smallSymbols || smallSymbolsIn(toChord(e));
+                    out.frettings = out.frettings || fretsAnewIn(toChord(e));
                 }
             }
         }
@@ -1696,7 +1743,7 @@ void replayKeys(Score* score, const std::string& keys)
 }
 
 bool leve::brailleReplay(Score* score, const std::string& saved, const std::string& keys, ReplayMode mode, ReplayBeams beams,
-                         ReplayScore written)
+                         ReplayScore written, const std::string& layouts)
 {
     s_lastKeyWaited = false;
     if (!score) {
@@ -1730,7 +1777,8 @@ bool leve::brailleReplay(Score* score, const std::string& saved, const std::stri
         r.direction = brailleIntervalDirection();
         const LayoutRules rules = layoutRulesOf(score);
         r.tablature = rules.tablature;
-        r.noneWaits = rules.smallSymbols;
+        r.smallSymbols = rules.smallSymbols;
+        r.frettings = rules.frettings;
         leveLayoutWroteScore = false;
     }
     //! Going on needs the state the key before left: done, and no range selected (its elements follow the layout)
@@ -1756,10 +1804,13 @@ bool leve::brailleReplay(Score* score, const std::string& saved, const std::stri
         //! Item L7n: a key that changed a stem's beamCorrection when pressed is laid out as pressed, from its start (and
         //! one that changed none waits, keyKeptBeams); a key kept before the item (Unknown) as in L7j, by beamsAround.
         //! Item L7o: and so is a key whose layouts wrote in the score when pressed (ReplayScore::Changed), or, kept before
-        //! the item (Unknown), one in a score with a tablature, as in L7j; and every key in a score with a tablature and a
-        //! symbol on a small note (layoutRulesOf)
+        //! the item (Unknown), one in a score with a tablature, as in L7j.
+        //! Item L7p: the keys wait with a symbol on a small note too (KeptAtEnd: their layouts left every size as it
+        //! was), and by guitar bends on a tablature (their layouts' frettings written by their commands, `layouts`);
+        //! one kept before the item (Unknown, Kept) does not wait in a score with either (layoutRulesOf)
         const bool asPressed = beams == ReplayBeams::Changed || written == ReplayScore::Changed
-                               || (written == ReplayScore::Unknown && r.tablature) || r.noneWaits;
+                               || (written == ReplayScore::Unknown && (r.tablature || r.smallSymbols))
+                               || (written == ReplayScore::Kept && (r.smallSymbols || r.frettings));
         if (!r.staffWaits || asPressed) {
             layoutNow();
         }
@@ -1770,7 +1821,13 @@ bool leve::brailleReplay(Score* score, const std::string& saved, const std::stri
         const bool waits = leveLayoutDeferred;
         s_lastKeyWaited = waits;
         r.beamsKept = beams == ReplayBeams::Kept;
+        //! Item L7p: the layouts the key's commands wait for, as recorded when it was pressed (patch 0044); not as
+        //! recorded, or a command that waits writing a fretting none recorded, and the keys are not as pressed
+        leveLayoutReplayBegin(waits ? layouts : std::string());
         replayKeys(score, keys);
+        if (!leveLayoutReplayEnd()) {
+            r.asPressed = false;
+        }
         r.beamsKept = false;
         watchWrites(waits);
     } else {
@@ -1820,9 +1877,16 @@ bool leve::brailleBeamsKept()
 void leve::brailleScoreWatch()
 {
     leveLayoutWroteScore = false;
+    //! (item L7p)
+    leveLayoutRecordBegin();
 }
 
 bool leve::brailleScoreKept()
 {
     return !leveLayoutWroteScore;
+}
+
+std::string leve::brailleLayouts()
+{
+    return leveLayoutRecordEnd();
 }

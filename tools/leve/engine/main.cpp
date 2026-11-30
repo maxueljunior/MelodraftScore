@@ -2801,6 +2801,11 @@ static void brailleChainForget()
 //! false, they are laid out as pressed. Item L7o: and "scoreKept", true when their layouts wrote nothing in the score
 //! that no later layout puts back (leve::brailleScoreKept: a note's parentheses property, a guitar bend's or dive's
 //! notes): done again with one layout, they wait in a score with a tablature too; false, they are laid out as pressed.
+//! Item L7p: "layoutsKept" in its place, the same counted at the end of each layout and with the size of each symbol
+//! on a note (patch 0044): true, they wait with small symbols too. And "layouts" when their layouts wrote in the undo
+//! stack the fretting of a note tied or bent back on a tablature (leve::brailleLayouts): done again, the commands that
+//! wait write it as those layouts did (and a layout that laid out measures not one after another makes "layoutsKept"
+//! false).
 //! Item L3f4: `view` is the view where the note input starts without a selection ("<page> <x> <y> <w> <h>", the part
 //! of the view on the page the desktop would choose, in that page's units, as leve_select_lasso takes them; "" for
 //! none, leve::NoteInputView), and `errors` what the page shows of the edits' errors ("<the dialog open, or ->
@@ -2849,7 +2854,8 @@ char* leve_braille_keys(const char* keys, const char* view, const char* errors)
     leve::brailleScoreWatch();
     const bool done = leve::brailleKeys(score, seq, out);
     const bool beamsKept = leve::brailleBeamsKept();
-    const bool scoreKept = leve::brailleScoreKept();
+    const std::string layouts = leve::brailleLayouts();
+    const bool scoreKept = leve::brailleScoreKept() && layouts != "-";
     leve::noteInputSetView({});
     s_statusScope = false;
     std::string shown;
@@ -2873,7 +2879,10 @@ char* leve_braille_keys(const char* keys, const char* view, const char* errors)
             reply += ", \"chained\": true";
         }
         reply += std::string(", \"beamsKept\": ") + (beamsKept ? "true" : "false");
-        reply += std::string(", \"scoreKept\": ") + (scoreKept ? "true" : "false");
+        reply += std::string(", \"layoutsKept\": ") + (scoreKept ? "true" : "false");
+        if (scoreKept && !layouts.empty()) {
+            reply += ", \"layouts\": " + jsonText(String::fromStdString(layouts));
+        }
         s_brailleChain->score = score;
         s_brailleChain->place = undoPlace();
         s_brailleChain->after = leve::brailleSave(score);
@@ -2888,8 +2897,9 @@ char* leve_braille_keys(const char* keys, const char* view, const char* errors)
 //! "chained" to the one before it (leve::ReplayMode). Item L7n: `beamsKept` as leve_braille_keys said, 1 true and 0
 //! false, or -1 for keys kept by an engine before the item (leve::ReplayBeams). Item L7o: `scoreKept` the same, with
 //! leve_braille_keys's "scoreKept" (leve::ReplayScore); and 2 in place of 1 when the key's layout waited (with mode 1
-//! or 2: leve::brailleReplayWaited).
-int leve_braille_replay(const char* saved, const char* keys, int mode, int beamsKept, int scoreKept)
+//! or 2: leve::brailleReplayWaited). Item L7p: `scoreKept` 2 for its "layoutsKept" true, and 0 false; `layouts` its
+//! "layouts" ("" or null for none).
+int leve_braille_replay(const char* saved, const char* keys, int mode, int beamsKept, int scoreKept, const char* layouts)
 {
     Score* score = drawnScore();
     if (!score || !saved || !keys) {
@@ -2899,8 +2909,10 @@ int leve_braille_replay(const char* saved, const char* keys, int mode, int beams
     const leve::ReplayBeams beams
         = beamsKept == 1 ? leve::ReplayBeams::Kept : beamsKept == 0 ? leve::ReplayBeams::Changed : leve::ReplayBeams::Unknown;
     const leve::ReplayScore written
-        = scoreKept == 1 ? leve::ReplayScore::Kept : scoreKept == 0 ? leve::ReplayScore::Changed : leve::ReplayScore::Unknown;
-    if (!leve::brailleReplay(score, saved, keys, modes[mode == 1 || mode == 2 ? mode : 0], beams, written)) {
+        = scoreKept == 2 ? leve::ReplayScore::KeptAtEnd : scoreKept == 1 ? leve::ReplayScore::Kept
+          : scoreKept == 0 ? leve::ReplayScore::Changed : leve::ReplayScore::Unknown;
+    if (!leve::brailleReplay(score, saved, keys, modes[mode == 1 || mode == 2 ? mode : 0], beams, written,
+                             layouts ? std::string(layouts) : std::string())) {
         return 0;
     }
     return leve::brailleReplayWaited() ? 2 : 1;

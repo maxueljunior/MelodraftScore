@@ -6231,6 +6231,65 @@ test.describe('light version', () => {
     expect(scoreOf(after)).toEqual(scoreOf(before));
   });
 
+  // Item L7p: by guitar bends and a symbol on a small note, the Braille keys done again with one layout wait too: what
+  // a layout writes in the score is counted at its end (the bends' layout hides and shows again the same note), with
+  // the size of each symbol on a note, and the layout of what waited puts the sizes back; and the frettings each layout
+  // writes in the undo stack for the notes bent back on the tablature, written by the commands as the layouts recorded
+  // when the keys were pressed wrote them. In guitar_bends (a guitar with its tablature linked, bends, and a pre-bend's
+  // grace note whose parentheses are two symbols), quarters C and D on the guitar. The tab let go comes back with the
+  // same pages and file, with one layout (the keys not done again key by key, and their layouts waiting: with the
+  // engine before the item, none waits there).
+  test('the Braille keys by guitar bends and small symbols, done again with one layout: the tab let go comes back the same', async ({ page }) => {
+    await start(page);
+    const area = page.locator('.br-text');
+    const mode = page.locator('.br-mode');
+    const cell = async (...keys: string[]) => {
+      for (const key of keys) await page.keyboard.down(key);
+      for (const key of [...keys].reverse()) await page.keyboard.up(key);
+    };
+    const replays = () =>
+      page.evaluate(async () => {
+        const stats = await (window as unknown as { leveStats(): Promise<{ keysDoneAgainAlone: number; keysWaited: number }> }).leveStats();
+        return { alone: stats.keysDoneAgainAlone, waited: stats.keysWaited };
+      });
+    await openShort(page, 'tests/fixtures/staff-type/guitar-bends.mscz');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await page.locator('#rail [data-panel="braille"]').click();
+    await expect(area).toHaveValue(/^[⠀-⣿ ]+$/, { timeout: 30_000 });
+    await area.focus();
+    const untouched = await dumpOf(page);
+    await page.keyboard.press('n');
+    await expect(mode).toHaveText('Modo de entrada de seis teclas');
+    // (F D S J K L are the dots 1 to 6) The octave mark 4 (dot 5), then twelve quarters C and D in turn (1 4 5 6, 1 5 6)
+    await cell('k');
+    for (let i = 0; i < 12; i += 1) await cell(...(i % 2 ? ['f', 'k', 'l'] : ['f', 'j', 'k', 'l']));
+    await page.waitForTimeout(500);
+    const before = await dumpOf(page);
+    expect(scoreOf(before)).not.toEqual(scoreOf(untouched));
+    const tab = page.getByRole('tab', { name: /^guitar-bends/ });
+    const { scoresRead } = await heldScores(page);
+    const replaysBefore = await replays();
+    await openShort(page, 'tests/fixtures/playback/tempo.mscz');
+    await expect(mode).toHaveText('Modo de navegação');
+    await page.evaluate(() => (window as unknown as { leveDropKept(): Promise<void> }).leveDropKept());
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(mode).toHaveText('Modo de entrada de seis teclas', { timeout: 60_000 });
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    // (read again from its file, with its keys done again with one layout)
+    expect(await heldScores(page)).toEqual({ scoresRead: scoresRead + 2, scoresKept: 1 });
+    // (not done again key by key, and the layout of most keys waited: the engine before the item waited in no score
+    // with a tablature and a symbol on a small note)
+    const replaysAfter = await replays();
+    expect(replaysAfter.alone).toBe(replaysBefore.alone);
+    expect(replaysAfter.waited - replaysBefore.waited).toBeGreaterThanOrEqual(6);
+    const after = await dumpOf(page);
+    expect(after.shown).toEqual(before.shown);
+    expect(scoreOf(after)).toEqual(scoreOf(before));
+  });
+
   // Item L3f3: Preferences > Braille. "Show braille panel" is View > Braille's state, and the advanced options are off
   // while it is off; the table for lyrics chosen is downloaded with what it includes (and no other), and the panel's
   // text changes at the next measure it converts, as on the desktop; the choices are kept for the next visit.

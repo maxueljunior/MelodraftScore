@@ -108,7 +108,10 @@ export interface PartsState {
  *  no stem's beamCorrection, leve_braille_keys's "beamsKept", so that done again it waits near beams too, 0 when it
  *  changed one, laid out as pressed; item L7o: and then 1 when their layout wrote nothing in the score that no layout
  *  puts back, leve_braille_keys's "scoreKept", so that done again it waits in a score with a tablature too, 0 when it
- *  wrote, laid out as pressed). */
+ *  wrote, laid out as pressed; item L7p: 2 in place of 1 for its "layoutsKept", what each layout left written at its
+ *  end and the sizes of the symbols on notes as before it, so that it waits with small symbols too; and then its
+ *  "layouts", the layouts it went through when they wrote in the undo stack the fretting of a note tied or bent back on
+ *  a tablature, which its commands write when it waits). */
 export type PartOp =
   | ['scoreOrder', string]
   | ['undo']
@@ -141,7 +144,7 @@ export type PartOp =
   | ['remove', number]
   | ['order', number[]]
   | ['names', [number, string][]]
-  | ['braille', string, string, (0 | 1)?, (0 | 1)?, (0 | 1)?];
+  | ['braille', string, string, (0 | 1)?, (0 | 1)?, (0 | 1 | 2)?, string?];
 
 /** Item L7e: the scores the engine holds, by the page's keys: the one open (0 for none, or one opened without a key)
  *  and the ones it keeps besides; and what the engine has allocated now, in MB (leve_heap_used_kb). */

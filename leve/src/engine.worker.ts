@@ -861,7 +861,9 @@ function partsState(): PartsState {
  *  the one before it, "chained"; leve_braille_replay_end): false when a key did not change the score as when pressed,
  *  and then the page does them all again, each key with its layout (mode 0). Item L7n: a key marked "beamsKept" (1)
  *  waits near beams too, and one marked 0 is laid out as pressed. Item L7o: the same with "scoreKept", in a score with
- *  a tablature; and false also when a layout that waited wrote in the score. */
+ *  a tablature; and false also when a layout that waited wrote in the score. Item L7p: and with "layoutsKept" (2), by
+ *  guitar bends and small symbols too, the frettings its layouts wrote in the undo stack written by its commands (its
+ *  "layouts"). */
 function replayOps(ops: PartOp[], oneLayout: boolean): boolean {
   const e = engine!;
   let keys = false;
@@ -955,7 +957,7 @@ function partOp(op: PartOp, brailleMode = 0): number {
     case 'scoreOrder':
       return n('leve_score_order_set', op[1]);
     case 'braille':
-      return n('leve_braille_replay', op[1], op[2], brailleMode, op[4] ?? -1, op[5] ?? -1);
+      return n('leve_braille_replay', op[1], op[2], brailleMode, op[4] ?? -1, op[5] ?? -1, op[6] ?? '');
   }
 }
 
@@ -2017,6 +2019,8 @@ async function handle(data: EngineRequest): Promise<void> {
                 chained?: boolean;
                 beamsKept?: boolean;
                 scoreKept?: boolean;
+                layoutsKept?: boolean;
+                layouts?: string;
                 errors: string[];
               });
         // Item L3f2: keys that changed the score are kept to be done again (with what the panel kept before them), and
@@ -2024,11 +2028,17 @@ async function handle(data: EngineRequest): Promise<void> {
         // are then done again with them with one layout. Item L7n: and then 1 when their layout changed no stem's
         // beamCorrection, 0 when it changed one (`beamsKept`): done again, their layout waits near beams too, or is
         // done as pressed. Item L7o: and 1 when their layout wrote nothing in the score that no layout puts back, 0
-        // when it wrote (`scoreKept`): the same, in a score with a tablature
+        // when it wrote (`scoreKept`): the same, in a score with a tablature. Item L7p: 2 in place of 1 when what each
+        // layout left written at its end, and the size of each symbol on a note, is as before it (`layoutsKept`): the
+        // same, with small symbols too; and then the layouts it went through, when they wrote in the undo stack the
+        // fretting of a note tied or bent back on a tablature (`layouts`): done again, its commands write them
+        const kept = parsed?.layoutsKept !== undefined ? (parsed.layoutsKept ? 2 : 0) : parsed?.scoreKept !== undefined ? (parsed.scoreKept ? 1 : 0) : undefined;
         const op: PartOp | null =
           parsed?.edited && parsed.saved !== undefined
-            ? parsed.scoreKept !== undefined
-              ? ['braille', parsed.saved, data.keys, parsed.chained ? 1 : 0, parsed.beamsKept ? 1 : 0, parsed.scoreKept ? 1 : 0]
+            ? kept !== undefined
+              ? parsed.layouts
+                ? ['braille', parsed.saved, data.keys, parsed.chained ? 1 : 0, parsed.beamsKept ? 1 : 0, kept, parsed.layouts]
+                : ['braille', parsed.saved, data.keys, parsed.chained ? 1 : 0, parsed.beamsKept ? 1 : 0, kept]
               : parsed.beamsKept !== undefined
                 ? ['braille', parsed.saved, data.keys, parsed.chained ? 1 : 0, parsed.beamsKept ? 1 : 0]
                 : parsed.chained
