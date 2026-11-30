@@ -13,7 +13,8 @@
  * and the page decodes them (draw.ts). scaled() keeps the bytes and takes the size: the page draws them at that size,
  * as Qt draws its scaled copy. A file whose size it can't read (a format the page can't draw either) gives a null
  * Pixmap, as Qt's does for a file it can't decode. The thumbnail's painter is not here: the engine writes back the
- * thumbnail of the file opened (writeProjectExtras in main.cpp).
+ * thumbnail of the file opened (writeProjectExtras in main.cpp). The formats a browser does not draw as Qt does (ICO,
+ * XPM, PBM, PGM, PPM, XBM; item L4t) are read here only for their size, and decoded by leve/src/qtImage.ts.
  */
 #ifndef LEVE_IMAGES_H
 #define LEVE_IMAGES_H
@@ -37,8 +38,9 @@ public:
     muse::draw::IPaintProviderPtr painterForImage(std::shared_ptr<muse::draw::Pixmap> pixmap) override;
     void saveAsPng(std::shared_ptr<muse::draw::Pixmap> px, muse::io::IODevice* device) override;
 
-    //! The width and height in pixels of a PNG, JPEG, GIF, BMP or WebP file, the formats a browser draws; false for
-    //! another file.
+    //! The width and height in pixels of a PNG, JPEG, GIF or BMP file, the formats a browser draws, and (item L4t) of
+    //! an ICO (its first icon), XPM, PBM, PGM, PPM or XBM file, which the page decodes as the desktop's Qt does; false
+    //! for another file, and for one Qt does not read (a WebP or a TIFF: the desktop app has no plugin for them).
     static bool imageSize(const muse::ByteArray& data, int& width, int& height);
 };
 

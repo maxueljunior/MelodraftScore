@@ -5,7 +5,9 @@
  */
 #include "leveimages.h"
 
+#include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -98,8 +100,332 @@ ByteArray LeveCryptographicHash::hash(const ByteArray& data, Algorithm) const
 static uint32_t be16(const uint8_t* p) { return (uint32_t(p[0]) << 8) | p[1]; }
 static uint32_t be32(const uint8_t* p) { return (be16(p) << 16) | be16(p + 2); }
 static uint32_t le16(const uint8_t* p) { return uint32_t(p[0]) | (uint32_t(p[1]) << 8); }
-static uint32_t le24(const uint8_t* p) { return le16(p) | (uint32_t(p[2]) << 16); }
 static uint32_t le32(const uint8_t* p) { return le16(p) | (le16(p + 2) << 16); }
+
+// --- Item L4t: the size of an image in the formats Qt's own handlers read, and whether they read it (a file they
+// refuse gives a null image, which draws nothing). leve/src/qtImage.ts decodes them the same way.
+
+//! qicohandler.cpp: ICOReader::canRead, then iconAt(0), the first icon (QImageReader reads image 0).
+static bool icoSize(const uint8_t* p, size_t n, int& width, int& height)
+{
+    if (n < 22 || le16(p) != 0 || (le16(p + 2) != 1 && le16(p + 2) != 2)) {
+        return false;
+    }
+    const bool cursor = le16(p + 2) == 2;
+    const uint8_t* entry = p + 6;
+    if (entry[3] != 0 || (le16(entry + 4) > 1 && !cursor) || (le16(entry + 6) > 32 && !cursor) || le32(entry + 8) < 40) {
+        return false;
+    }
+    if (le16(p + 4) == 0) {
+        return true; // no icon: an ICO, which gives no image
+    }
+    const uint32_t bytes = le32(entry + 8);
+    const uint32_t offset = le32(entry + 12);
+    if (offset > n || bytes > n - offset) {
+        return true;
+    }
+    const uint8_t* image = p + offset;
+    if (std::memcmp(image, "\x89PNG\r\n\x1a\n", 8) == 0) {
+        // A PNG icon, read by Qt's PNG reader. (Its bytes are 40 or more: canRead.)
+        if (std::memcmp(image + 12, "IHDR", 4) == 0) {
+            width = int(be32(image + 16));
+            height = int(be32(image + 20));
+        }
+        return true;
+    }
+    const int nbits = le16(image + 14) ? int(le16(image + 14)) : int(le16(entry + 6));
+    int depth = 0;
+    switch (nbits) {
+    case 32: case 24: depth = 32; break;
+    case 8: case 4: depth = 8; break;
+    case 1: depth = 1; break;
+    default: return true; // also 16 bits: findColorInfo leaves no image
+    }
+    const uint32_t colors = depth == 32 ? 0 : (le32(image + 32) ? le32(image + 32) : 1u << nbits);
+    if (colors > 256) {
+        return true;
+    }
+    const int w = entry[0] ? entry[0] : int(int32_t(le32(image + 4)));
+    const int h = entry[1] ? entry[1] : int(int32_t(le32(image + 8))) / 2;
+    if (w <= 0 || h <= 0 || w > 256 || h > 256) {
+        return true;
+    }
+    // What the reader reads after the header: the colour table, the pixels' rows, and the mask's, bottom up.
+    const bool mono = nbits == 1 && colors == 2;
+    const uint64_t row = nbits == 1 ? (mono ? uint64_t((w + 31) / 32) * 4 : uint64_t((w + 3) & ~3))
+                         : nbits == 4 ? uint64_t((w + 7) / 8) * 4
+                         : nbits == 8 ? uint64_t((w + 3) & ~3)
+                         : uint64_t((uint64_t(w) * nbits + 31) / 32) * 4;
+    const uint64_t mask = nbits == 32 ? 0 : uint64_t((w + 31) / 32) * 4 * h;
+    if (40 + uint64_t(colors) * 4 + row * h + mask > n - offset) {
+        return true;
+    }
+    width = w;
+    height = h;
+    return true;
+}
+
+//! qxpmhandler.cpp: QXpmHandler::canRead ("/* XPM"), read_xpm_header and the strings read_xpm_body reads, each colour
+//! with a c, g, g4 or m key and a value.
+static bool xpmSize(const uint8_t* p, size_t n, int& width, int& height)
+{
+    if (n < 6 || std::memcmp(p, "/* XPM", 6) != 0) {
+        return false;
+    }
+    size_t at = 0;
+    // read_xpm_string: skip to a quote, read to the next.
+    auto next = [&](std::string& s) {
+        const uint8_t* open = static_cast<const uint8_t*>(std::memchr(p + at, '"', n - at));
+        if (!open) {
+            return false;
+        }
+        const size_t from = size_t(open - p) + 1;
+        const uint8_t* close = static_cast<const uint8_t*>(std::memchr(p + from, '"', n - from));
+        if (!close) {
+            return false;
+        }
+        s.assign(reinterpret_cast<const char*>(p + from), size_t(close - p) - from);
+        at = size_t(close - p) + 1;
+        return true;
+    };
+    std::string s;
+    int w = 0, h = 0, ncols = 0, cpp = 0;
+    if (!next(s) || std::sscanf(s.c_str(), "%d %d %d %d", &w, &h, &ncols, &cpp) < 4) {
+        return true;
+    }
+    if (w <= 0 || w > 32767 || h <= 0 || h > 32767 || ncols <= 0 || ncols > 64 * 64 * 64 * 64 || cpp <= 0 || cpp > 15) {
+        return true;
+    }
+    for (int i = 0; i < ncols; ++i) {
+        if (!next(s)) {
+            return true;
+        }
+        std::vector<std::string> tokens;
+        std::string token;
+        for (size_t k = std::min(s.size(), size_t(cpp)); k <= s.size(); ++k) {
+            const char c = k < s.size() ? s[k] : ' ';
+            if (std::isspace(uint8_t(c))) {
+                if (!token.empty()) {
+                    tokens.push_back(token);
+                }
+                token.clear();
+            } else {
+                token += char(std::tolower(uint8_t(c)));
+            }
+        }
+        size_t key = tokens.size();
+        for (const char* name : { "c", "g", "g4", "m" }) {
+            for (size_t k = 0; k < tokens.size() && key == tokens.size(); ++k) {
+                if (tokens[k] == name) {
+                    key = k;
+                }
+            }
+            if (key < tokens.size()) {
+                break;
+            }
+        }
+        const auto isKey = [](const std::string& t) { return t == "c" || t == "g" || t == "g4" || t == "m" || t == "s"; };
+        if (key + 1 >= tokens.size() || isKey(tokens[key + 1])) {
+            return true; // no colour key, or no value after it
+        }
+    }
+    for (int y = 0; y < h; ++y) {
+        if (!next(s)) {
+            return true;
+        }
+    }
+    width = w;
+    height = h;
+    return true;
+}
+
+//! qppmhandler.cpp: read_pbm_int.
+static int pnmInt(const uint8_t* p, size_t n, size_t& at, bool& ok, int maxDigits = -1)
+{
+    int val = -1;
+    bool overflow = false;
+    const auto discardLine = [&]() {
+        while (at < n && p[at++] != '\n') {
+        }
+    };
+    for (;;) {
+        if (at >= n) {
+            break;
+        }
+        const char c = char(p[at++]);
+        const bool digit = c >= '0' && c <= '9';
+        if (val != -1) {
+            if (digit) {
+                const int v = c - '0';
+                if (val <= (INT32_MAX - v) / 10) {
+                    val = 10 * val + v;
+                } else {
+                    overflow = true;
+                }
+                if (maxDigits > 0 && --maxDigits == 0) {
+                    break;
+                }
+                continue;
+            }
+            if (c == '#') {
+                discardLine();
+            }
+            break;
+        }
+        if (digit) {
+            val = c - '0';
+        } else if (c == ' ' || (c >= '\t' && c <= '\r')) {
+            continue;
+        } else if (c == '#') {
+            discardLine();
+        } else {
+            break;
+        }
+        if (maxDigits > 0 && --maxDigits == 0) {
+            break;
+        }
+    }
+    if (val < 0) {
+        ok = false;
+    }
+    return overflow ? -1 : val;
+}
+
+//! qppmhandler.cpp: QPpmHandler::canRead ("P1" to "P6"), read_pbm_header, and as much data as read_pbm_body reads.
+static bool pnmSize(const uint8_t* p, size_t n, int& width, int& height)
+{
+    if (n < 2 || p[0] != 'P' || p[1] < '1' || p[1] > '6') {
+        return false;
+    }
+    if (n < 3 || !(p[2] == ' ' || (p[2] >= '\t' && p[2] <= '\r'))) {
+        return true;
+    }
+    const char type = char(p[1]);
+    size_t at = 3;
+    bool ok = true;
+    const int w = pnmInt(p, n, at, ok);
+    const int h = pnmInt(p, n, at, ok);
+    const int mcc = type == '1' || type == '4' ? 1 : pnmInt(p, n, at, ok);
+    if (!ok || w <= 0 || w > 32767 || h <= 0 || h > 32767 || mcc <= 0 || mcc > 0xffff) {
+        return true;
+    }
+    if (type >= '4') {
+        const uint64_t row = type == '4' ? uint64_t(w + 7) / 8 : type == '5' ? uint64_t(w) * (mcc > 255 ? 2 : 1)
+                             : uint64_t(w) * (mcc < 256 ? 3 : 6);
+        if (row * h > n - at) {
+            return true;
+        }
+    } else {
+        const uint64_t count = uint64_t(w) * h * (type == '3' ? 3 : 1);
+        for (uint64_t i = 0; i < count && ok; ++i) {
+            pnmInt(p, n, at, ok, type == '1' ? 1 : -1);
+        }
+        if (!ok) {
+            return true;
+        }
+    }
+    width = w;
+    height = h;
+    return true;
+}
+
+//! qxbmhandler.cpp: QXbmHandler::canRead, which reads the whole image (read_xbm_header and read_xbm_body), each line
+//! as QIODevice::readLine reads it into 300 bytes.
+static bool xbmSize(const uint8_t* p, size_t n, int& width, int& height)
+{
+    const int buflen = 300;
+    size_t at = 0;
+    std::string line;
+    auto readLine = [&]() -> long {
+        if (at >= n) {
+            return -1;
+        }
+        const size_t from = at;
+        while (at < n && at - from < size_t(buflen - 1)) {
+            if (p[at++] == '\n') {
+                break;
+            }
+        }
+        line.assign(reinterpret_cast<const char*>(p + from), at - from);
+        return long(at - from);
+    };
+    long total = 0;
+    long read = 0;
+    do {
+        read = readLine();
+        if (read <= 0 || read >= buflen - 1) {
+            return false;
+        }
+        total += read;
+        if (total >= 4096) {
+            return false;
+        }
+    } while (line[0] != '#');
+    // "#define <name> <number>", the number as QByteArray::toInt reads it (spaces around it allowed).
+    auto define = [&](long len) -> int {
+        const std::string s = line.substr(0, size_t(std::max(0L, len)));
+        if (s.compare(0, 7, "#define") != 0) {
+            return 0;
+        }
+        size_t i = 7;
+        while (i < s.size() && (s[i] == ' ' || s[i] == '\t')) {
+            ++i;
+        }
+        while (i < s.size() && (std::isalnum(uint8_t(s[i])) || s[i] == '_' || s[i] == '.')) {
+            ++i;
+        }
+        while (i < s.size() && (s[i] == ' ' || s[i] == '\t')) {
+            ++i;
+        }
+        const std::string number = s.substr(i, s.find('\0', i) == std::string::npos ? std::string::npos : s.find('\0', i) - i);
+        char* end = nullptr;
+        errno = 0;
+        const long v = std::strtol(number.c_str(), &end, 10);
+        if (end == number.c_str() || errno || v > INT32_MAX || v < INT32_MIN) {
+            return 0;
+        }
+        while (*end == ' ' || (*end >= '\t' && *end <= '\r')) {
+            ++end;
+        }
+        return *end ? 0 : int(v);
+    };
+    const int w = define(read - 1);
+    read = readLine();
+    if (read <= 0) {
+        return false;
+    }
+    const int h = define(read - 1);
+    if (w <= 0 || w > 32767 || h <= 0 || h > 32767) {
+        return false;
+    }
+    // The body: the first line with "0x", then each byte's two hex digits until the image is full or the file ends.
+    size_t hex = std::string::npos;
+    do {
+        if (readLine() <= 0) {
+            return false;
+        }
+        hex = line.find("0x");
+    } while (hex == std::string::npos);
+    const auto fromHex = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; };
+    const long bytes = long((w + 7) / 8) * h;
+    for (long done = 0; done < bytes;) {
+        if (hex != std::string::npos && hex + 3 < line.size()) {
+            if (fromHex(line[hex + 2]) < 0 || fromHex(line[hex + 3]) < 0) {
+                return false;
+            }
+            ++done;
+            hex = line.find("0x", hex + 2);
+        } else {
+            if (readLine() <= 0) {
+                break;
+            }
+            hex = line.find("0x");
+        }
+    }
+    width = w;
+    height = h;
+    return true;
+}
 
 bool LeveImageProvider::imageSize(const ByteArray& data, int& width, int& height)
 {
@@ -151,18 +477,11 @@ bool LeveImageProvider::imageSize(const ByteArray& data, int& width, int& height
             }
             at += 2 + length;
         }
-    } else if (n >= 30 && std::memcmp(p, "RIFF", 4) == 0 && std::memcmp(p + 8, "WEBP", 4) == 0) {
-        if (std::memcmp(p + 12, "VP8 ", 4) == 0) {
-            width = int(le16(p + 26) & 0x3FFF);
-            height = int(le16(p + 28) & 0x3FFF);
-        } else if (std::memcmp(p + 12, "VP8L", 4) == 0) {
-            const uint8_t* b = p + 21;
-            width = 1 + int(((b[1] & 0x3F) << 8) | b[0]);
-            height = 1 + int(((b[3] & 0xF) << 10) | (b[2] << 2) | ((b[1] & 0xC0) >> 6));
-        } else if (std::memcmp(p + 12, "VP8X", 4) == 0) {
-            width = 1 + int(le24(p + 24));
-            height = 1 + int(le24(p + 27));
-        }
+    } else if (!icoSize(p, n, width, height) && !xpmSize(p, n, width, height) && !pnmSize(p, n, width, height)) {
+        // Item L4t: the formats the desktop's Qt reads besides those (its qico plugin, then its own XPM, PBM/PGM/PPM
+        // and XBM handlers, in QImageReader's order), which the page decodes as Qt does (qtImage.ts). Not WebP nor
+        // TIFF: the desktop app 4.7.6 has no plugin for either (only qgif, qico, qjpeg and qsvg), so it draws neither.
+        xbmSize(p, n, width, height);
     }
     return width > 0 && height > 0;
 }

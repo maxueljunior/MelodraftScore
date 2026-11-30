@@ -356,14 +356,24 @@ export function isSvg(bytes: Uint8Array): boolean {
   return bytes[at] === 0x3c;
 }
 
-/** An image file's type, by its first bytes (the engine only gives the five a browser draws, and SVG). */
+/** The type imageType gives an image only Qt reads (item L4t). */
+const QT_IMAGE = 'image/x-qt';
+
+/** An image file's type, by its first bytes (the engine only gives the four a browser draws as the desktop does, SVG,
+ *  and those only the desktop's Qt reads as it does, QT_IMAGE). */
 export function imageType(bytes: Uint8Array): string {
   if (isSvg(bytes)) return 'image/svg+xml';
   if (bytes[0] === 0x89 && bytes[1] === 0x50) return 'image/png';
   if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg';
   if (bytes[0] === 0x47 && bytes[1] === 0x49) return 'image/gif';
   if (bytes[0] === 0x42 && bytes[1] === 0x4d) return 'image/bmp';
-  return 'image/webp';
+  return QT_IMAGE;
+}
+
+/** Whether an image file is one the browser does not read, or reads otherwise than the desktop's Qt (item L4t): an
+ *  ICO (its first icon), XPM, PBM, PGM, PPM or XBM file, which qtImage.ts decodes. */
+export function isQtImage(bytes: Uint8Array): boolean {
+  return imageType(bytes) === QT_IMAGE;
 }
 
 /** The images a page draws (each file once), as their base64. */
@@ -1138,7 +1148,12 @@ function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState
       else view.untiled = true;
     }
     const [x, y] = item.point!;
+    // A raster image to the nearest pixel (item L4t), as the desktop draws it: QPixmap::scaled's FastTransformation on
+    // the screen (QImageProvider::scaled), and no SmoothPixmapTransform when printing. An SVG image stays vectors.
+    const raster = typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap;
+    if (raster) ctx.imageSmoothingEnabled = false;
     ctx.drawImage(image, x * UNIT, y * UNIT, item.pmSize[0], item.pmSize[1]);
+    if (raster) ctx.imageSmoothingEnabled = true;
   }
 }
 

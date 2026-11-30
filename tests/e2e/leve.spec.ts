@@ -1866,6 +1866,78 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L4t: the images only the desktop's Qt reads (PBM, PGM and PPM in ASCII and raw, XBM, XPM, and four ICOs, of
+  // which Qt takes the first icon and a browser the largest), each at its own size and then stretched, decoded as Qt
+  // decodes them (qtImage.ts, downloaded only now) and drawn to the nearest pixel as the desktop draws them. The colours
+  // are the desktop's (MuseScore4.exe -r 120 -o in PNG), at the centre of a pixel of each stretched image.
+  test('a score with images only Qt reads: decoded and drawn as the desktop does', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    const decoders: string[] = [];
+    page.on('request', (request) => {
+      if (/qtImage|qtXpmColors/.test(request.url())) decoders.push(request.url());
+    });
+    await start(page);
+    expect(decoders).toEqual([]);
+    await page.locator('#file').setInputFiles('tests/fixtures/canvas/qt-images.mscz');
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    expect(decoders).toHaveLength(2);
+
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    const go = dialog.getByRole('button', { name: 'Exportar…' });
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('png');
+    await dialog.getByLabel('Resolução:').fill('120');
+    await dialog.getByLabel('Resolução:').press('Tab');
+    const png = await downloaded(page, () => go.click());
+    // Three pixels of each of the 13 stretched images: the first, the middle one and one at the far corner.
+    const points = [
+      [73, 354], [122, 384], [167, 404], [189, 354], [236, 380], [283, 396], [305, 355], [355, 392], [398, 417], [421, 355],
+      [470, 392], [514, 417], [537, 356], [587, 405], [628, 438], [653, 356], [703, 405], [744, 438], [767, 354], [817, 389],
+      [862, 413], [73, 512], [123, 561], [166, 598], [189, 512], [239, 561], [282, 598], [304, 511], [354, 561], [399, 600],
+      [421, 512], [470, 561], [514, 598], [537, 512], [583, 558], [629, 598], [652, 511], [701, 551], [746, 580],
+    ];
+    const desktop = [
+      '000000', 'ffffff', 'ffffff', '000000', '000000', 'ffffff', '000000', 'aaaaaa', 'dddddd', '000000', 'c2c2c2', '5e5e5e',
+      '000000', '8a8a99', 'fce50a', '000000', '757e3c', 'd6d2b8', '000000', 'ffffff', 'ffffff', 'ffffff', '7f7f7f', 'ffffff',
+      'ffffff', '28d887', 'ffffff', 'd7d7d7', '93b69c', 'fa7f62', 'ffffff', '000000', 'ffffff', 'ffffff', 'bc444b', '037d96',
+      'd7d7d7', '9a9f97', 'fbf6f3',
+    ];
+    const colours = await page.evaluate(
+      async ({ base64, points }) => {
+        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+        const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+        ctx.drawImage(image, 0, 0);
+        return points.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, 3)]);
+      },
+      { base64: png.bytes.toString('base64'), points },
+    );
+    colours.forEach((rgb, i) => {
+      const want = [0, 2, 4].map((at) => parseInt(desktop[i].slice(at, at + 2), 16));
+      expect(Math.max(...rgb.map((v, c) => Math.abs(v - want[c]))), `point ${i}: ${rgb} for #${desktop[i]}`).toBeLessThan(12);
+    });
+
+    // SVG: each image a PNG, where the desktop puts it, at the desktop's size (the first at its own, 20 × 12 px).
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => go.click())).bytes.toString('utf8');
+    const images = svg.match(/<image [^>]*>/g) ?? [];
+    expect(images).toHaveLength(26);
+    expect(images.every((image) => image.includes('xlink:href="data:image/png;base64,'))).toBe(true);
+    expect(svg).toContain('x="708.661" y="2114.17" width="20" height="12"');
+    expect(svg).toContain('x="5338.58" y="5090.55" width="992" height="992"');
+    // PDF: the pictures.
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('pdf');
+    expect((await downloaded(page, () => go.click())).bytes.toString('latin1').match(/\/Subtype\/Image/g)?.length).toBeGreaterThanOrEqual(13);
+    await context.close();
+  });
+
   // Item L4u: gradients, a style sheet and clip paths as the desktop app exports them (MuseScore4.exe -r 120 -o): in
   // the SVG the shapes with the style sheet's colours, a gradient as black and the clipped shapes whole; in the PDF a
   // gradient as a shading pattern. Item L4v: the text in Edwin and Arial (Liberation Sans) as outlines (SVG) and in its

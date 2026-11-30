@@ -8,7 +8,7 @@
 // only this thread). So the engine reads exactly the files the open score needs, without any list kept by hand.
 // To spare the waits one after the other on a slow network, before opening a score the worker asks the engine
 // which files it will open (leve_wanted_files) and downloads those all at once.
-import { fontStylesOf, imageBytes, isSvg, type DrawItem, type DrawPage, type DrawPixmap, type FaceFile } from './draw';
+import { fontStylesOf, imageBytes, isQtImage, isSvg, type DrawItem, type DrawPage, type DrawPixmap, type FaceFile } from './draw';
 import type { PatternTileAt } from './svgLayer';
 import type { SvgFaceOf } from './svgImage';
 import type { FilterAt } from './svgFilter';
@@ -1218,7 +1218,8 @@ function engineFontBytes(file: string): Uint8Array {
 // Tiny 1.2's), and draws markers, symbols, <image>s, patterns, filters and masks (L4w7) otherwise than QSvgRenderer,
 // so the page gets the image with those as Qt draws them (svgImage.ts's drawnAsQt), and a <text> as paths in the
 // app's fonts (items L4z3, L4z5). svgImage.ts is downloaded only for a page with such an image, and HarfBuzz and the
-// fonts only when it has a text. Each image once (the last ones are kept).
+// fonts only when it has a text. Each image once (the last ones are kept). An image only Qt reads (item L4t) goes to
+// the page as a PNG of what Qt decodes.
 
 const areaImages = new Map<string, { data: string; tiles?: PatternTileAt[]; filters?: FilterAt[] }>();
 const DRAWN_AS_QT = /<(?:[\w.-]+:)?(?:textArea|marker|symbol|image|pattern|filter|mask)[\s/>]/;
@@ -1238,7 +1239,15 @@ async function withTextAreas(page: DrawPage): Promise<void> {
     let shown = areaImages.get(data);
     if (shown === undefined) {
       shown = { data };
-      if (isSvg(imageBytes(data.slice(0, 16)))) {
+      if (isQtImage(imageBytes(data.slice(0, 16)))) {
+        // An image only Qt reads (item L4t): the page gets a PNG of it, as qtImage.ts decodes it (downloaded only now).
+        const png = await (await import('./qtImage')).qtImagePng(imageBytes(data)).catch(() => null);
+        if (png) {
+          let binary = '';
+          for (let i = 0; i < png.length; i += 0x8000) binary += String.fromCharCode(...png.subarray(i, i + 0x8000));
+          shown = { data: btoa(binary) };
+        }
+      } else if (isSvg(imageBytes(data.slice(0, 16)))) {
         const svg = new TextDecoder().decode(imageBytes(data));
         const tiles: PatternTileAt[] = [];
         const filters: FilterAt[] = [];

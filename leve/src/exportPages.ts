@@ -3,10 +3,11 @@
 // outlines and cuts the fonts. The Node tools in tools/leve/ call it the same way.
 //
 // Also imported by the Node tools (Node strips the types): only erasable TypeScript here.
-import { imageBytes, imagesOf, type DrawFont, type DrawPage, type FaceFile } from './draw.ts';
+import { imageBytes, imagesOf, isQtImage, type DrawFont, type DrawPage, type FaceFile } from './draw.ts';
 import { faces as openFaces, type HarfBuzz } from './hb.ts';
 import type { FreeType } from './ft.ts';
-import { pngBytes, svgImagesOf, svgRasterizerOf, writePdf, type ExportFace } from './pdf.ts';
+import { svgImagesOf, svgRasterizerOf, writePdf, type ExportFace } from './pdf.ts';
+import { pngBytes } from './pngBytes.ts';
 import { writeSvg, type SvgOptions } from './svg.ts';
 import type { SvgFaceOf, SvgImage } from './svgImage.ts';
 
@@ -109,10 +110,18 @@ export async function exportPages(
 }
 
 /** The file of each SVG image of the page that svgImage.ts does not read as paths, which the SVG writes as an <image>,
- *  with its textAreas as paths (item L4z): a browser draws no textArea. By the image's base64, into `known`. */
+ *  with its textAreas as paths (item L4z): a browser draws no textArea. And a PNG for each image only Qt reads (item
+ *  L4t). By the image's base64, into `known`. */
 async function svgFilesOf(page: DrawPage, svgImages: Map<string, SvgImage | null>, faceOf: SvgFaceOf, known: Map<string, string>): Promise<void> {
   for (const data of imagesOf(page)) {
-    if (known.has(data) || svgImages.get(data) !== null) continue;
+    if (known.has(data)) continue;
+    // An image only Qt reads (item L4t): a PNG of it, as SvgPaintEngine writes any image that is not a PNG or a JPEG.
+    if (isQtImage(imageBytes(data.slice(0, 16)))) {
+      const png = await (await import('./qtImage.ts')).qtImagePng(imageBytes(data));
+      known.set(data, png ? base64(png) : data);
+      continue;
+    }
+    if (svgImages.get(data) !== null) continue;
     const text = new TextDecoder().decode(imageBytes(data));
     const { loadLineBreaks, textAreasAsPaths } = await import('./svgImage.ts');
     await loadLineBreaks(text);

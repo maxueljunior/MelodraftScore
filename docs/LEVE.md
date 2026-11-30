@@ -63,7 +63,7 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L4t. Os outros formatos de imagem que o Qt do app lê [Opus]**: PBM, PGM, PPM, XBM e XPM (o navegador não lê: hoje sem desenho; decodificadores de 1 a 3 KB, baixados com a imagem), o ICO (o Qt lê o primeiro ícone; o navegador escolhe outro) e o SVG sem `viewBox`, `width` nem `height` (o Qt mede o desenho). TIFF não: o app 4.7.6 no Windows não tem o plugin (L4r).
+- [ ] **L4t2. O SVG sem `viewBox`, `width` nem `height` [Opus]**: o Qt mede o desenho (`QSvgTinyDocument::size`, os limites das formas); hoje o motor não dá tamanho e a imagem some (`readSvg` em `leveimages.cpp`). O motor precisa do tamanho ao paginar, antes da página ler o SVG (L4r, L4t).
 - [ ] **L4w8. O resto da imagem SVG no SVG exportado [Opus]**: 38 linhas no L6l: o estado do `QSvgRenderer` no `<image>` das camadas, o ruído do Qt nos recortes (`1.42109e-14`) e o retângulo da camada de um caminho com marcadores ou de um `textArea` (L4w).
 - [ ] **L4w9. A imagem SVG sem recorte no `viewBox` [Opus]**: o Qt não recorta a imagem SVG no `viewBox` (`QSvgTinyDocument::draw`), o navegador sim, e o que passa da borda some (`mk.mscz` do L4w7: 457 pixels a 120 dpi, 1462 a 240; 6 dos 7 do desfoque girado). Tela, PNG, vídeo e PDF.
 - [ ] **L2h5. O stem darkening dos textos de menos de 2 pontos [Opus]**: o FreeType do app engrossa o glifo CFF no tamanho do texto a 1200 dpi, e só abaixo de uns 2 pt isso muda o PNG (L2h3). Pede o contorno dos glifos (`ft.ts`).

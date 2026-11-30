@@ -15,6 +15,7 @@ import {
   imageBytes,
   imagesOf,
   imageType,
+  isQtImage,
   isSvg,
   multiply,
   penDashes,
@@ -83,45 +84,6 @@ export function svgRasterizerOf(): typeof svgRasterizer {
   return svgRasterizer;
 }
 
-let crcTable: Uint32Array | null = null;
-/** A PNG of 8-bit RGBA pixels, not premultiplied (an SVG's layer, item L4w, as SvgPaintEngine writes an image). */
-export async function pngBytes(rgba: Uint8ClampedArray, width: number, height: number, compress = deflate): Promise<Uint8Array> {
-  if (!crcTable) {
-    crcTable = new Uint32Array(256);
-    for (let n = 0; n < 256; n += 1) {
-      let c = n;
-      for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-      crcTable[n] = c >>> 0;
-    }
-  }
-  const table = crcTable;
-  const rows = new Uint8Array((width * 4 + 1) * height);
-  for (let y = 0; y < height; y += 1) rows.set(rgba.subarray(y * width * 4, (y + 1) * width * 4), y * (width * 4 + 1) + 1);
-  const chunk = (type: string, data: Uint8Array): Uint8Array => {
-    const out = new Uint8Array(12 + data.length);
-    const view = new DataView(out.buffer);
-    view.setUint32(0, data.length);
-    for (let i = 0; i < 4; i += 1) out[4 + i] = type.charCodeAt(i);
-    out.set(data, 8);
-    let crc = 0xffffffff;
-    for (let i = 4; i < 8 + data.length; i += 1) crc = table[(crc ^ out[i]) & 0xff] ^ (crc >>> 8);
-    view.setUint32(8 + data.length, (crc ^ 0xffffffff) >>> 0);
-    return out;
-  };
-  const header = new Uint8Array(13);
-  const hv = new DataView(header.buffer);
-  hv.setUint32(0, width);
-  hv.setUint32(4, height);
-  header.set([8, 6, 0, 0, 0], 8);
-  const parts = [Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a), chunk('IHDR', header), chunk('IDAT', await compress(rows)), chunk('IEND', new Uint8Array(0))];
-  const png = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let at = 0;
-  for (const p of parts) {
-    png.set(p, at);
-    at += p.length;
-  }
-  return png;
-}
 
 const SVG_RASTER_MAX = 4096;
 /** The pixels an SVG image that svgImage.ts does not read gets in a PDF, from its largest size on the page in the
@@ -132,17 +94,24 @@ export function svgRasterSize([w, h]: [number, number]): [number, number] {
 }
 
 /** An image's pixels, 8-bit RGBA not premultiplied, by the browser's decoder; null where there is none (Node) or the
- *  file does not decode. An SVG is drawn at svgRasterSize of `size`. */
+ *  file does not decode. An SVG is drawn at svgRasterSize of `size`. An image only Qt reads (item L4t) is decoded by
+ *  qtImage.ts, downloaded only then. */
 export async function imagePixels(data: string, size?: [number, number]): Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null> {
-  if (isSvg(imageBytes(data.slice(0, 16)))) {
+  const head = imageBytes(data.slice(0, 16));
+  if (isSvg(head)) {
     if (!svgRasterizer || !size) return null;
     const [width, height] = svgRasterSize(size);
     const rgba = await svgRasterizer(imageBytes(data), width, height).catch(() => null);
     return rgba ? { width, height, rgba } : null;
   }
+  let bytes = imageBytes(data);
+  if (isQtImage(head)) {
+    const qt = await (await import('./qtImage.ts')).decodeQtImage(bytes);
+    if (!qt || !('png' in qt)) return qt;
+    bytes = qt.png;
+  }
   if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas === 'undefined') return null;
   try {
-    const bytes = imageBytes(data);
     const bitmap = await createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: imageType(bytes) }), { premultiplyAlpha: 'none' });
     const { width, height } = bitmap;
     const ctx = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!;
