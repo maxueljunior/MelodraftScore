@@ -1,0 +1,156 @@
+Light version (item L7m5): the drumset each reader and importer made and left in the engine. The desktop 4.7.6 leaves
+them too; the score, its drawing and its files are the same.
+- Instrument::setDrumset keeps a copy of the drumset it is given (new Drumset(*ds)). The readers of the .mscz formats
+  (1.14, 2.06, 4.00, 4.10, 4.60, so every version) gave it a new Drumset(*smDrumset) for <useDrumset>1, and for the
+  first <Drum> or <percussionPanelColumns> of an instrument with none, and nothing deleted it: 8712 bytes per drum
+  instrument (or instrument change) per opening (real-tab.mscz, one; testMidiPort.mscx, 149). They now give it
+  smDrumset itself, which it copies the same.
+- The MusicXML, MNX and Overture importers build a drumset, give it to setDrumset and leave it (with its 256 names:
+  about 17 KB per percussion part per opening). They now delete it after.
+
+diff --git a/src/engraving/rw/read114/read114.cpp b/src/engraving/rw/read114/read114.cpp
+index d4433c1..934bfef 100644
+--- a/src/engraving/rw/read114/read114.cpp
++++ b/src/engraving/rw/read114/read114.cpp
+@@ -2480,7 +2480,7 @@ static void readInstrument(Instrument* i, Part* p, XmlReader& e, ReadContext& ct
+             // if we see one of this tags, a custom drumset will
+             // be created
+             if (!i->drumset()) {
+-                i->setDrumset(new Drumset(*smDrumset));
++                i->setDrumset(smDrumset);
+             }
+             if (!customDrumset) {
+                 i->drumset()->clear();
+diff --git a/src/engraving/rw/read206/read206.cpp b/src/engraving/rw/read206/read206.cpp
+index df16796..5badf4b 100644
+--- a/src/engraving/rw/read206/read206.cpp
++++ b/src/engraving/rw/read206/read206.cpp
+@@ -711,7 +711,7 @@ static void readInstrument206(Instrument* i, Part* p, XmlReader& e, ReadContext&
+             // if we see one of this tags, a custom drumset will
+             // be created
+             if (!i->drumset()) {
+-                i->setDrumset(new Drumset(*smDrumset));
++                i->setDrumset(smDrumset);
+             }
+             if (!customDrumset) {
+                 i->drumset()->clear();
+diff --git a/src/engraving/rw/read400/tread.cpp b/src/engraving/rw/read400/tread.cpp
+index 9c4c0ef..a1cdb53 100644
+--- a/src/engraving/rw/read400/tread.cpp
++++ b/src/engraving/rw/read400/tread.cpp
+@@ -850,12 +850,12 @@ bool TRead::readProperties(Instrument* item, XmlReader& e, ReadContext& ctx, Par
+     } else if (tag == "useDrumset") {
+         item->setUseDrumset(e.readInt());
+         if (item->useDrumset()) {
+-            item->setDrumset(new Drumset(*smDrumset));
++            item->setDrumset(smDrumset);
+         }
+     } else if (tag == "Drum") {
+         // if we see one of these tags, a custom drumset will be created
+         if (!item->drumset()) {
+-            item->setDrumset(new Drumset(*smDrumset));
++            item->setDrumset(smDrumset);
+         }
+         if (!(*customDrumset)) {
+             const_cast<Drumset*>(item->drumset())->clear();
+@@ -865,7 +865,7 @@ bool TRead::readProperties(Instrument* item, XmlReader& e, ReadContext& ctx, Par
+     } else if (tag == "percussionPanelColumns") {
+         // if we see one of these tags, a custom drumset will be created
+         if (!item->drumset()) {
+-            item->setDrumset(new Drumset(*smDrumset));
++            item->setDrumset(smDrumset);
+         }
+         if (!(*customDrumset)) {
+             const_cast<Drumset*>(item->drumset())->clear();
+diff --git a/src/engraving/rw/read410/tread.cpp b/src/engraving/rw/read410/tread.cpp
+index e421170..dec5b5c 100644
+--- a/src/engraving/rw/read410/tread.cpp
++++ b/src/engraving/rw/read410/tread.cpp
+@@ -1054,12 +1054,12 @@ bool TRead::readProperties(Instrument* item, XmlReader& e, ReadContext& ctx, Par
+     } else if (tag == "useDrumset") {
+         item->setUseDrumset(e.readInt());
+         if (item->useDrumset()) {
+-            item->setDrumset(new Drumset(*smDrumset));
++            item->setDrumset(smDrumset);
+         }
+     } else if (tag == "Drum") {
+         // if we see one of these tags, a custom drumset will be created
+         if (!item->drumset()) {
+-            item->setDrumset(new Drumset(*smDrumset));
++            item->setDrumset(smDrumset);
+         }
+         if (!(*customDrumset)) {
+             const_cast<Drumset*>(item->drumset())->clear();
+@@ -1069,7 +1069,7 @@ bool TRead::readProperties(Instrument* item, XmlReader& e, ReadContext& ctx, Par
+     } else if (tag == "percussionPanelColumns") {
+         // if we see one of these tags, a custom drumset will be created
+         if (!item->drumset()) {
+-            item->setDrumset(new Drumset(*smDrumset));
++            item->setDrumset(smDrumset);
+         }
+         if (!(*customDrumset)) {
+             const_cast<Drumset*>(item->drumset())->clear();
+diff --git a/src/engraving/rw/read460/tread.cpp b/src/engraving/rw/read460/tread.cpp
+index 27c7a8e..ef64457 100644
+--- a/src/engraving/rw/read460/tread.cpp
++++ b/src/engraving/rw/read460/tread.cpp
+@@ -1010,12 +1010,12 @@ bool TRead::readProperties(Instrument* item, XmlReader& e, ReadContext& ctx, Par
+     } else if (tag == "useDrumset") {
+         item->setUseDrumset(e.readInt());
+         if (item->useDrumset()) {
+-            item->setDrumset(new Drumset(*smDrumset));
++            item->setDrumset(smDrumset);
+         }
+     } else if (tag == "Drum") {
+         // if we see one of this tags, a custom drumset will be created
+         if (!item->drumset()) {
+-            item->setDrumset(new Drumset(*smDrumset));
++            item->setDrumset(smDrumset);
+         }
+         if (!(*customDrumset)) {
+             const_cast<Drumset*>(item->drumset())->clear();
+@@ -1025,7 +1025,7 @@ bool TRead::readProperties(Instrument* item, XmlReader& e, ReadContext& ctx, Par
+     } else if (tag == "percussionPanelColumns") {
+         // if we see one of these tags, a custom drumset will be created
+         if (!item->drumset()) {
+-            item->setDrumset(new Drumset(*smDrumset));
++            item->setDrumset(smDrumset);
+         }
+         if (!(*customDrumset)) {
+             const_cast<Drumset*>(item->drumset())->clear();
+diff --git a/src/importexport/mnx/internal/import/mnximporter.cpp b/src/importexport/mnx/internal/import/mnximporter.cpp
+index 07c3d78..c6ee477 100644
+--- a/src/importexport/mnx/internal/import/mnximporter.cpp
++++ b/src/importexport/mnx/internal/import/mnximporter.cpp
+@@ -204,6 +204,7 @@ static void loadInstrument(mnx::Document& doc, Part* part, mnx::Part& mnxPart, I
+         Drumset* drumset = createDrumset(mnxPart, doc, kitComponentToMidi);
+         if (drumset) {
+             instrument->setDrumset(drumset);
++            delete drumset; // leve: setDrumset keeps a copy
+             instrument->channel(0)->setBank(128);
+         }
+     } else {
+diff --git a/src/importexport/musicxml/internal/import/importmusicxmlpass2.cpp b/src/importexport/musicxml/internal/import/importmusicxmlpass2.cpp
+index 9805ee4..a8e1911 100644
+--- a/src/importexport/musicxml/internal/import/importmusicxmlpass2.cpp
++++ b/src/importexport/musicxml/internal/import/importmusicxmlpass2.cpp
+@@ -2418,6 +2418,7 @@ void MusicXmlParserPass2::part()
+         // Note: part has been read, staff type already set based on clef type and staff-details
+         // but may be incorrect for a percussion staff that does not use a percussion clef
+         setStaffTypePercussion(part, drumset);
++        delete drumset; // leve: setDrumset keeps a copy
+     }
+ 
+     bool showPart = false;
+diff --git a/src/importexport/ove/internal/importove.cpp b/src/importexport/ove/internal/importove.cpp
+index aded60f..53b1c87 100644
+--- a/src/importexport/ove/internal/importove.cpp
++++ b/src/importexport/ove/internal/importove.cpp
+@@ -704,6 +704,7 @@ void OveToMScore::convertTrackHeader(ovebase::Track* track, Part* part)
+         part->setMidiProgram(0);
+         part->instrument()->setDrumset(smDrumset);
+         part->instrument()->setDrumset(drumset);
++        delete drumset; // leve: setDrumset keeps a copy
+     }
+ }
+ 
