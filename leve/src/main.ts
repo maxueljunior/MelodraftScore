@@ -5,11 +5,11 @@
 // rewind, the cursor, the speed, the loop, the metronome and the playback settings). What the engine cannot do yet (edit, the other export formats) is shown in
 // place, switched off. Started by boot.ts once the texts of the app's language are here.
 import { loadImages, type DrawPage } from './draw';
-import { EngineClient, engineCancelled, engineReadError, engineRestarted } from './engineClient';
+import { EngineClient, engineCancelled, engineDownloadFailed, engineReadError, engineRestarted } from './engineClient';
 import { addFont } from './fonts';
 import { ACTIONS, UNDO_TITLES } from './actionData';
 import { loadStatusTexts } from './statusTexts';
-import { action, actionTitle, engineText, lang, langTag, localizeMenus, menuTitle, pick, plain, t, translate } from './i18n';
+import { action, actionTitle, cannotReadText, engineText, lang, langTag, localizeMenus, menuTitle, pick, plain, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
 import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, openMenu, setBackText, type MenuItem, type MenuNode } from './menus';
 import {
@@ -510,6 +510,14 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
       tell(text);
       return;
     }
+    if (engineRestarted(error) && engineDownloadFailed(error)) {
+      // A download the engine waited for failed (item L4o): a clean engine took its place, and the tab shown opens again
+      // in it (onRestart). Not the window for a file that cannot be read: the file may open once the download comes.
+      const text = t('downloadFailed', name);
+      setStatus(text);
+      tell(text);
+      return;
+    }
     if (engineRestarted(error)) {
       // The engine broke on the file (the desktop app crashes on it): the desktop's window for a file it cannot read
       // (ProjectActionsController::warnProjectCannotBeOpened), and the tab shown opens again in the new engine.
@@ -529,7 +537,7 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
       toast.textContent = '';
       if (current) reopenCurrent();
       const { ask } = await import('./dialog');
-      await ask(text, readError ? engineText(readError) : t('readError'), [{ label: t('ok'), value: 'ok', primary: true }]);
+      await ask(text, cannotReadText(readError), [{ label: t('ok'), value: 'ok', primary: true }]);
       return;
     }
     const text = t('openFailed', name, error instanceof Error ? error.message : String(error));
@@ -629,6 +637,9 @@ function makeThumb(score: OpenScore, page: HTMLCanvasElement): void {
 /** Makes a tab's score the one the engine has open: the same score, if the engine kept it (item L7e), or else opened
  *  again from its file, with everything done since. The mixer and the selection of the score it had open are kept
  *  first, for when that one has to be opened again (the engine let it go). */
+/** The tab whose score the engine is opening again from its file (openInEngine). */
+let openingAgain: OpenScore | null = null;
+
 async function openInEngine(score: OpenScore): Promise<void> {
   const before = inEngineScore();
   if (before && before !== score) await keepLeaving(before);
@@ -649,17 +660,20 @@ async function openInEngine(score: OpenScore): Promise<void> {
   }
   await fitEngine(score);
   parkingOpen();
-  const opened = await engine.request('open', {
-    name: score.source.name,
-    bytes: score.source.bytes.slice(0),
-    mixer: score.mixer,
-    folder: score.source.folder,
-    import: score.source.import,
-    // Its parts as they were: opened, closed, their mute and solo, and the one shown (item L7), with what was undone
-    // and redone (item L7c).
-    parts: { ops: score.partOps, view: score.parts.view, mixer: score.partsMixer },
-    key: score.key,
-  });
+  openingAgain = score;
+  const opened = await engine
+    .request('open', {
+      name: score.source.name,
+      bytes: score.source.bytes.slice(0),
+      mixer: score.mixer,
+      folder: score.source.folder,
+      import: score.source.import,
+      // Its parts as they were: opened, closed, their mute and solo, and the one shown (item L7), with what was undone
+      // and redone (item L7c).
+      parts: { ops: score.partOps, view: score.parts.view, mixer: score.partsMixer },
+      key: score.key,
+    })
+    .finally(() => (openingAgain = null));
   if (!('needsNames' in opened)) heldByEngine(opened.held);
   // The selection it had when the engine opened another score (item L5j2): the score opens again the same way, so
   // the same elements are found in the same places
@@ -1402,7 +1416,9 @@ engine.onRestart = () => {
   clearTimeout(audioIdleTimer);
   audioIdleTimer = 0;
   showPlay({ started: false, loaded: false, status: 'stopped' });
-  reopenCurrent();
+  // Not when it broke opening the tab shown again (item L4o: a download that failed would fail again, and again): that
+  // tab opens again when chosen.
+  if (!openingAgain || openingAgain !== current) reopenCurrent();
 };
 playButton.addEventListener('click', () => void togglePlay());
 $('#rewind').addEventListener('click', () => COMMANDS.rewind.run());

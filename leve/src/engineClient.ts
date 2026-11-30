@@ -7,6 +7,8 @@ type Body<T extends EngineRequest['type']> = Omit<Extract<EngineRequest, { type:
 /** Whether a request failed because the engine broke on it, and the worker started a clean one (item L4k), or because
  *  the user cancelled it and a new worker took the old one's place (item L4q). */
 export const engineRestarted = (error: unknown): boolean => (error as { restarted?: boolean } | null)?.restarted === true;
+/** Whether the engine broke on a request because a download it waited for failed (item L4o). */
+export const engineDownloadFailed = (error: unknown): boolean => (error as { download?: boolean } | null)?.download === true;
 /** Whether a request failed because the user cancelled it: the worker was stopped in the middle (item L4q). */
 export const engineCancelled = (error: unknown): boolean => (error as { cancelled?: boolean } | null)?.cancelled === true;
 /** What the importer said when the engine did not open a file ('' when nothing), or undefined for any other error. */
@@ -67,7 +69,7 @@ export class EngineClient {
         request.resolve(data.result);
       } else if (data.restarted) {
         this.onRestart?.();
-        request.reject(Object.assign(new Error(data.error), { restarted: true }));
+        request.reject(Object.assign(new Error(data.error), { restarted: true }, data.download ? { download: true } : {}));
       } else {
         request.reject(Object.assign(new Error(data.error), data.readError !== undefined ? { readError: data.readError } : {}));
       }

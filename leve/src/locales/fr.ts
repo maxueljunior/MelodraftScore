@@ -65,6 +65,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   slowOpen: 'L’ouverture de %1 prend plus de temps que d’habitude.',
   slowOpenHint: 'Une longue partition peut prendre une minute, et certains fichiers ne finissent jamais de s’ouvrir. Annuler l’arrête ; vos autres partitions restent comme elles étaient.',
   openCancelled: 'L’ouverture de %1 a été annulée.',
+  downloadFailed: 'Impossible d’ouvrir %1 : un fichier nécessaire n’a pas été téléchargé. Vérifiez la connexion et réessayez.',
   engineFailed: 'Le moteur n’a pas démarré : %1',
   notAScore: '%1 n’est pas un fichier de partition que Notavia ouvre. Il ouvre les fichiers MuseScore (.mscz, .mscx), MusicXML (.musicxml, .xml, .mxl), Guitar Pro, MEI et TablEdit.',
   formatNotYet: '%1 ne peut pas encore être ouvert : Notavia n’ouvre pas encore les fichiers %2.',

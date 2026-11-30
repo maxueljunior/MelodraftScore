@@ -1201,6 +1201,73 @@ test.describe('light version', () => {
     await expectTriumph(page);
   });
 
+  test('a download that fails inside the engine: a clean engine, the tab shown opens again, and the file opens once it comes', async ({ page }) => {
+    await start(page);
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expectTriumph(page);
+    const replaced = async () => (await page.evaluate(() => (window as unknown as { leveStats(): Promise<{ enginesReplaced: number }> }).leveStats())).enginesReplaced;
+    const toast = page.locator('#toast');
+    const failed = (name: string) => `Não foi possível abrir ${name}: um arquivo de que ele precisa não foi baixado. Confira a conexão e tente de novo.`;
+
+    // Item L4o: the part that reads MusicXML does not come, neither ahead nor when the engine, in the middle of opening
+    // the file, calls into it and waits for it
+    const part = '**/engine/leve_engine.musicxml.wasm*';
+    await page.context().route(part, (route) => route.abort());
+    await page.locator('#file').setInputFiles(MUSICXML);
+    await expect(toast).toHaveText(failed('search-fixture.musicxml'), { timeout: 60_000 });
+    // Not the window for a file that cannot be read; a clean engine, no tab for the file, and the tab shown opens
+    // again in the new engine
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await replaced()).toBe(1);
+    await expect(page.getByRole('tab')).toHaveCount(1);
+    await expect.poll(() => heldScores(page), { timeout: 60_000 }).toEqual({ scoresRead: 3, scoresKept: 0 });
+    await expectTriumph(page);
+
+    // The part comes now: the file opens
+    await page.context().unroute(part);
+    await page.locator('#file').setInputFiles(MUSICXML);
+    await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES), { timeout: 60_000 });
+    await expect(page.getByRole('img', { name: `Página 1 de ${MUSICXML_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    await expect(page.getByRole('tab')).toHaveCount(2);
+
+    // A data file the engine opens while laying the score out (the fonts of Arial Narrow, item L2l) does not come
+    const fonts = '**/res/fonts/liberation-narrow/**';
+    await page.context().route(fonts, (route) => route.abort());
+    await toast.evaluate((element) => (element.textContent = ''));
+    await page.locator('#file').setInputFiles(CAP_ARIAL_NARROW);
+    await expect(toast).toHaveText(failed('edge-arial-narrow.capx'), { timeout: 60_000 });
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await replaced()).toBe(2);
+    await expect(page.getByRole('tab')).toHaveCount(2);
+    await expect(page.getByRole('tab', { name: 'search-fixture' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
+    await expect(page.getByRole('img', { name: `Página 1 de ${MUSICXML_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    await page.context().unroute(fonts);
+    await page.locator('#file').setInputFiles(CAP_ARIAL_NARROW);
+    await expect(page.getByRole('tab')).toHaveCount(3);
+    await expect(page.getByRole('img', { name: /^Página 1 de/ })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    // and the first tab comes back whole
+    await page.getByRole('tab', { name: 'triumph' }).click();
+    await expectTriumph(page);
+
+    // What an importer says when it does not open a file (engravingerrors.h), in MuseScore's Portuguese, as the app:
+    // a Guitar Pro file with no known header is "Bad format"
+    await page.locator('#file').setInputFiles({ name: 'bad.gp5', mimeType: 'application/octet-stream', buffer: Buffer.from('not a Guitar Pro file') });
+    const warning = page.getByRole('dialog', { name: 'Não foi possível ler o arquivo bad.gp5' });
+    await expect(warning).toBeVisible({ timeout: 60_000 });
+    await expect(warning.locator('.dlg-text')).toHaveText('Formato incorreto');
+    await warning.getByRole('button', { name: 'OK' }).click();
+    // and an MEI file it cannot read, with the file's name where the importer says its path (the app's window for
+    // this error is another one: item L4o2)
+    await page.locator('#file').setInputFiles({ name: 'bad.mei', mimeType: 'application/xml', buffer: Buffer.from('not MEI') });
+    const corrupted = page.getByRole('dialog', { name: 'Não foi possível ler o arquivo bad.mei' });
+    await expect(corrupted).toBeVisible({ timeout: 60_000 });
+    await expect(corrupted.locator('.dlg-text')).toHaveText('O arquivo "bad.mei" está critiamente corrompido e não pode ser processado.');
+    await corrupted.getByRole('button', { name: 'OK' }).click();
+    expect(await replaced()).toBe(2);
+    await expectTriumph(page);
+  });
+
   test('a file that never finishes opening: "taking longer" after a few seconds, Cancel, a new worker, and the tabs open again', async ({ page }) => {
     await start(page);
     // Each time the slip shows

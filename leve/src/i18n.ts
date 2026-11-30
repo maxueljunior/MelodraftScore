@@ -201,6 +201,18 @@ const en = {
   // The desktop's window for a file it cannot read (ProjectActionsController::warnProjectCannotBeOpened), item L4k
   cannotRead: 'Cannot read file %1',
   readError: 'An error occurred while reading this file.',
+  // ... its texts for a file not found and for one that did not open (Err::FileNotFound and FileOpenError), item L4o
+  notFoundBody: 'This file does not exist or cannot be accessed at the moment.',
+  openErrorBody: 'This file could not be opened. Please make sure that MuseScore Studio has permission to read this file.',
+  // The importers' errors (engravingerrors.h, make_ret), in English: translated by engineText (item L4o).
+  errUnknown: 'Unknown error',
+  errBadFormat: 'Bad format',
+  errUnknownType: 'Unknown filetype',
+  errOld300: 'This file was last saved in a development version of 3.0.',
+  errCorrupted: 'File “%1” is corrupted.',
+  errCriticallyCorrupted: 'File “%1” is critically corrupted and cannot be processed.',
+  // A download the engine waited for that failed (item L4o): the desktop has nothing to download
+  downloadFailed: 'Could not open %1: a file it needs did not download. Check the connection and try again.',
   // A file that takes long to open, with Cancel (item L4q): the desktop has no such window (it hangs as long as the file)
   slowOpen: 'Opening %1 is taking longer than usual.',
   slowOpenHint: 'A long score can take a minute, and some files never finish opening. Cancel stops it; your other scores stay as they were.',
@@ -600,6 +612,15 @@ const pt: Record<Key, string> = {
   openFailed: 'Não foi possível abrir %1: %2',
   cannotRead: 'Não foi possível ler o arquivo %1',
   readError: 'Ocorreu um erro ao ler este arquivo.',
+  notFoundBody: 'Este arquivo não existe ou não pode ser acessado no momento.',
+  openErrorBody: 'Este arquivo não pôde ser aberto. Certifique-se de que o MuseScore Studio tenha permissão para ler este arquivo.',
+  errUnknown: 'Erro desconhecido',
+  errBadFormat: 'Formato incorreto',
+  errUnknownType: 'Tipo de arquivo desconhecido',
+  errOld300: 'Este arquivo foi salvo pela última vez em uma versão de desenvolvimento 3.0.',
+  errCorrupted: 'O arquivo "%1" está corrompido.',
+  errCriticallyCorrupted: 'O arquivo "%1" está critiamente corrompido e não pode ser processado.',
+  downloadFailed: 'Não foi possível abrir %1: um arquivo de que ele precisa não foi baixado. Confira a conexão e tente de novo.',
   slowOpen: 'Abrir %1 está demorando mais que o normal.',
   slowOpenHint: 'Uma partitura longa pode levar um minuto, e alguns arquivos nunca terminam de abrir. Cancelar interrompe; as outras partituras ficam como estavam.',
   openCancelled: 'A abertura de %1 foi cancelada.',
@@ -899,7 +920,18 @@ export const menuTitle = (entry: MenuEntry): string => (locale ? (menuTitles.get
 export const actionTitle = (code: string): string => pick(ACTIONS[code], (l) => l.actions[code]);
 
 /** The engine's messages, in English as MuseScore's source has them, with their message key. */
-const ENGINE_TEXTS: Key[] = ['importCapella', 'importFailed'];
+const ENGINE_TEXTS: Key[] = ['importCapella', 'importFailed', 'errUnknown', 'errBadFormat', 'errUnknownType', 'errOld300', 'errCorrupted', 'errCriticallyCorrupted'];
+
+/** The text of the desktop's window for a file it cannot read (ProjectActionsController::warnProjectCannotBeOpened),
+ *  from what the importer said (`readError`, item L4c): its own text for a file not found or that did not open (the
+ *  Err codes engravingerrors.h's make_ret says so, by their English), what the importer said in the app's language
+ *  (item L4o), or its default text when it said nothing. */
+export function cannotReadText(readError: string): string {
+  if (!readError) return t('readError');
+  if (/^File “.*” not found$/s.test(readError)) return t('notFoundBody');
+  if (readError === 'File open error') return t('openErrorBody');
+  return engineText(readError);
+}
 
 /** A message of the engine in the app's language, as MuseScore's translation has it: the message whose English
  *  matches, with what stands for %1 kept as it is (the importer's own error, which MuseScore does not translate).

@@ -64,6 +64,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   slowOpen: '%1 を開くのにいつもより時間がかかっています。',
   slowOpenHint: '長いスコアは1分かかることがあり、開き終わらないファイルもあります。「キャンセル」で中止できます。ほかのスコアはそのままです。',
   openCancelled: '%1 を開くのをキャンセルしました。',
+  downloadFailed: '%1 を開けませんでした：必要なファイルをダウンロードできませんでした。接続を確認して、もう一度お試しください。',
   engineFailed: 'エンジンを開始できませんでした：%1',
   notAScore: '%1 は Notavia で開けるスコアファイルではありません。開けるのは MuseScore ファイル（.mscz、.mscx）、MusicXML（.musicxml、.xml、.mxl）、Guitar Pro、MEI、TablEdit です。',
   formatNotYet: '%1 はまだ開けません：Notavia はまだ %2 ファイルを開けません。',

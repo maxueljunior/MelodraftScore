@@ -290,7 +290,12 @@ function withParts(imports: WebAssembly.Imports, parts: () => LeveParts): WebAss
           get:
             (_, index) =>
             (...args: unknown[]) => {
-              parts().loadNow(name, String(index));
+              try {
+                parts().loadNow(name, String(index));
+              } catch {
+                // (item L4o: the engine is half way through the call that needs the part)
+                throw new DownloadInEngine(`could not download the engine's part ${name}`);
+              }
               return (parts().exports![`${name}.table`] as WebAssembly.Table).get(Number(index))(...args);
             },
         },
@@ -299,14 +304,34 @@ function withParts(imports: WebAssembly.Imports, parts: () => LeveParts): WebAss
   });
 }
 
+/** Item L4o: a download the engine waited for that did not come (a data file it opened, or one of its parts). It is
+ *  thrown from inside a call into the engine, which it leaves half way, as a break does (item L4k): so the engine is
+ *  started again. */
+class DownloadInEngine extends Error {}
+
+/** Set while the worker itself reads a data file (engineFontBytes): a download that fails then leaves the engine as
+ *  it was. */
+let readingHere = 0;
+
 /** Downloads a data file the engine is opening, while it waits. */
 function loadNow(node: FsNode, file: string): void {
-  const request = new XMLHttpRequest();
-  request.open('GET', resUrl(file), false);
-  request.responseType = 'arraybuffer';
-  request.send();
-  if (request.status !== 200) throw new Error(`could not download ${file} (${request.status})`);
-  put(node, new Uint8Array(request.response as ArrayBuffer), file);
+  let bytes: Uint8Array | null = null;
+  let status = 0;
+  try {
+    const request = new XMLHttpRequest();
+    request.open('GET', resUrl(file), false);
+    request.responseType = 'arraybuffer';
+    request.send();
+    status = request.status;
+    if (status === 200) bytes = new Uint8Array(request.response as ArrayBuffer);
+  } catch {
+    // no answer (the network): as one that failed
+  }
+  if (!bytes) {
+    const message = `could not download ${file} (${status})`;
+    throw readingHere ? new Error(message) : new DownloadInEngine(message);
+  }
+  put(node, bytes, file);
 }
 
 /** Downloads, all at once, the data files in `files` the engine does not have yet, while it waits for none of them. */
@@ -521,9 +546,11 @@ async function startEngine(files: Map<string, Uint8Array>): Promise<Engine> {
 // and the old one, its memory with it, is let go. The page opens its score again (as a tab that comes back does).
 
 /** Whether `error` came from the engine breaking, not from a request it refused. A C++ exception that nothing in the
- *  engine caught (a WebAssembly exception, item L4c: only the MNX module catches them) left it half way too. */
+ *  engine caught (a WebAssembly exception, item L4c: only the MNX module catches them) left it half way too, and so
+ *  did a download it waited for that failed (item L4o). */
 function engineBroke(error: unknown): boolean {
   return (
+    error instanceof DownloadInEngine ||
     error instanceof WebAssembly.RuntimeError ||
     (typeof WebAssembly.Exception === 'function' && error instanceof WebAssembly.Exception) ||
     (error instanceof RangeError && /call stack/i.test(error.message))
@@ -583,14 +610,26 @@ async function restart(): Promise<void> {
   exportedFiles.clear();
   videoOn = false;
   for (const request of waitingPages.splice(0)) scope.postMessage({ id: request.id, ok: false, error: 'the engine stopped' } satisfies EngineResponse);
-  const e = await startEngine(files);
-  for (const [command, value] of appCommands) e.ccall('leve_play_command', null, ['string', 'number'], [command, value]);
-  engine = e;
-  if (metersOn) {
-    await loadPart('playback');
-    e.ccall('leve_mixer_meters', null, ['number'], [1]);
-  }
+  const start = async () => {
+    missing.clear();
+    heldFonts.clear();
+    loaded = 0;
+    const e = await startEngine(files);
+    for (const [command, value] of appCommands) e.ccall('leve_play_command', null, ['string', 'number'], [command, value]);
+    engine = e;
+    startAgain = null;
+    if (metersOn) {
+      await loadPart('playback');
+      e.ccall('leve_mixer_meters', null, ['number'], [1]);
+    }
+  };
+  startAgain = start;
+  await start();
 }
+
+/** Item L4o: a new engine that did not start (a download it waited for failed too, the network gone): the next
+ *  request starts it again, with the same files. */
+let startAgain: (() => Promise<void>) | null = null;
 
 function text(pointer: number): string | null {
   if (!engine || !pointer) return null;
@@ -813,7 +852,8 @@ async function openScore(
   if (status === -1) throw new Error(`.${suffix} files do not open yet`);
   if (status !== 1) {
     // What the importer said, for the desktop's window for a file it cannot read (item L4c); '' for its default text.
-    const readError = text(engine.ccall('leve_open_error', 'number')) ?? '';
+    // (item L4o: with the file's name where it says the engine's path, as the desktop says the user's path)
+    const readError = (text(engine.ccall('leve_open_error', 'number')) ?? '').split(file).join(name);
     throw Object.assign(new Error(`could not open ${name}`), { readError });
   }
   // Opening changed the mixer of a file that had one, as the desktop's audio engine does when it adds the tracks (a
@@ -1124,7 +1164,14 @@ function engineFaceFile(family: string, bold: boolean, italic: boolean, type: nu
 /** A font file's bytes, from the engine's memory (item L3n). A file the engine never opened is read through FS.open,
  *  so it is downloaded here. */
 function engineFontBytes(file: string): Uint8Array {
-  return engineFont(file)?.slice() ?? engine!.FS.readFile(`/res/${file}`);
+  const bytes = engineFont(file)?.slice();
+  if (bytes) return bytes;
+  readingHere += 1;
+  try {
+    return engine!.FS.readFile(`/res/${file}`);
+  } finally {
+    readingHere -= 1;
+  }
 }
 
 // --- An SVG image on the screen as the desktop draws it (items L4y, L4w2): the browser draws no textArea (it is SVG
@@ -1710,6 +1757,7 @@ const PLAYBACK_REQUESTS = new Set<EngineRequest['type']>(['videoBegin', 'playSou
 async function handle(data: EngineRequest): Promise<void> {
   const reply = (response: EngineResponse, transfer: Transferable[] = []) => scope.postMessage(response, transfer);
   try {
+    if (!engine && startAgain && data.type !== 'init') await startAgain();
     if (PLAYBACK_REQUESTS.has(data.type)) await loadPart('playback');
     switch (data.type) {
       case 'init':
@@ -2136,7 +2184,7 @@ async function handle(data: EngineRequest): Promise<void> {
       } catch (again) {
         console.warn('the engine did not start again:', again);
       }
-      reply({ id: data.id, ok: false, error: message, restarted: true });
+      reply({ id: data.id, ok: false, error: message, restarted: true, ...(error instanceof DownloadInEngine ? { download: true as const } : {}) });
     } else {
       const readError = (error as { readError?: unknown } | null)?.readError;
       reply({ id: data.id, ok: false, error: message, ...(typeof readError === 'string' ? { readError } : {}) });
