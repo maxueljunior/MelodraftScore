@@ -407,21 +407,26 @@ describe('readSvgImage', () => {
     expect(out).toContain(' fill="#c00000" fill-opacity="1" fill-rule="nonzero" stroke="none"/><use href="#r"/>');
   });
 
-  it('gives the browser a <text> with a run in a whole font as paths, and leaves one the cut copy covers (item L4z3)', () => {
-    // The whole font for a Devanagari run, as hb.ts's fileOf gives it in place of a copy cut to the Latin scripts.
-    const cut = (font: DrawFont, text?: string): ExportFace | null => {
-      const face = fakeFaces(font);
-      return face && text && /\p{Script=Devanagari}/u.test(text) ? { ...face, face: { ...face.face, uncut: true } } : face;
-    };
-    const file = svgOf('<text x="5" y="20" font-family="Edwin" font-size="10" fill="#c00000">क ab</text><text x="5" y="40" font-family="Edwin" font-size="10">ab</text>');
-    for (const out of [textAreasAsPaths(file, cut)!, drawnAsQt(file, cut, [100, 100])!]) {
-      // Two items (Devanagari, then Latin), each a path; the Latin text stays the browser's.
+  it('gives the browser each <text> as paths, a Latin one too, and leaves one in a font the app has not (items L4z3, L4z5)', () => {
+    const file = svgOf(
+      '<text x="5" y="20" font-family="Edwin" font-size="10" fill="#c00000">क ab</text><text x="5" y="40" font-family="Edwin" font-size="10">a<tspan fill="#00c000">b</tspan></text>' +
+        '<text font-family="Comic Sans MS" font-size="10">x</text><defs><text id="t" font-family="Edwin" font-size="10">a</text></defs><use href="#t" x="5" y="60"/>',
+    );
+    for (const out of [textAreasAsPaths(file, fakeFaces)!, drawnAsQt(file, fakeFaces, [100, 100])!]) {
+      // Two items (Devanagari, then Latin), each a path.
       expect(out).not.toContain('क');
       expect(out).toContain('<path transform="matrix(1 0 0 1 5 20)" d="M0.0938 0L4.8906 0L4.8906 -5L0.0938 -5L0.0938 0');
       expect(out).toContain(' fill="#c00000" fill-opacity="1" fill-rule="nonzero" stroke="none"/><path transform="matrix(1 0 0 1 12.7656 20)"');
-      expect(out).toContain('<text x="5" y="40" font-family="Edwin" font-size="10">ab</text>');
+      // The Latin text and its tspan, each run a path in its colour, on one line (the browser would put the tspan's
+      // run where its own font ends the first).
+      expect(out).toContain('<path transform="matrix(1 0 0 1 5 40)" d="M0.0938 0L4.8906 0L4.8906 -5L0.0938 -5L0.0938 0" fill="#000000"');
+      expect(out).toMatch(/<path transform="matrix\(1 0 0 1 10 40\)" d="[^"]+" fill="#00c000"/);
+      expect(out).not.toContain('<text x="5" y="40"');
+      // A <use> of a <text>, as paths in the <use>'s place.
+      expect(out).toContain('<path transform="matrix(1 0 0 1 5 60)"');
+      expect(out).toContain('<text font-family="Comic Sans MS" font-size="10">x</text>');
     }
-    expect(textAreasAsPaths(svgOf('<text font-family="Edwin" font-size="10">ab क</text>'), fakeFaces)).toBeNull();
+    expect(textAreasAsPaths(svgOf('<text font-family="Comic Sans MS" font-size="10">x</text>'), fakeFaces)).toBeNull();
   });
 
   it('gives the browser markers, symbols, <image>s and patterns as Qt draws them, and takes out a filter Qt does not apply (item L4w2)', () => {

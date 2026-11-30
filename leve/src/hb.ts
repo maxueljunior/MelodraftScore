@@ -288,7 +288,7 @@ export function faces(
     }
     if (!file || !text || !file.file.includes('fonts/cut/')) return file;
     const coverage = opened(file.file).coverage;
-    return coverage && !covered(coverage, text) ? { ...file, file: file.file.replace('fonts/cut/', 'fonts/'), uncut: true } : file;
+    return coverage && !covered(coverage, text) ? { ...file, file: file.file.replace('fonts/cut/', 'fonts/') } : file;
   };
   return {
     fileOf,

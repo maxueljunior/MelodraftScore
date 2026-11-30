@@ -11,7 +11,7 @@
 // glyphs for the PDF; a textArea's lines broken where QUnicodeTools allows (item L4z, qtLineBreak.ts). The browser
 // draws no textArea: for the screen, the PNG and the video, textAreasAsPaths gives the file with each one (and each
 // <use> of one) as paths, and drawnAsQt (item L4w2) also the markers, symbols, <image>s, patterns and filters that
-// the browser draws otherwise than Qt. A <text> in a whole font that the browser has not goes as paths too (L4z3).
+// the browser draws otherwise than Qt. Each <text> goes as paths too, in the app's font, not the browser's (L4z3, L4z5).
 // Each shape becomes Qt's paths, in Qt's order (QT_SVG_DRAW_SHAPE: the fill without a pen, then the stroke without a
 // brush). Item L4w: markers (QSvgMarker: paths under a clip, in the fill's pass and again in the stroke's), symbols
 // through <use> (clipped to their viewBox), <image>s, and what the desktop draws as an image at the page's 1200 dpi
@@ -20,10 +20,10 @@
 // keeps the pixels (PDF) or the file (SVG) of item L4r.
 //
 // Downloaded only when a page with an SVG image is exported (a dynamic import in pdf.ts), or a page with a textArea
-// is drawn (engine.worker.ts). Also imported by the Node
+// or a <text> is drawn (engine.worker.ts). Also imported by the Node
 // tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
 
-import { multiply, OUTSIDE_CUT, shownGlyphs, type DrawFont, type Matrix } from './draw.ts';
+import { multiply, shownGlyphs, type DrawFont, type Matrix } from './draw.ts';
 import type { ExportFace } from './pdf.ts';
 import { mulFix, qtGlyphOutline, qtGlyphOutlineFt } from './qtOutline.ts';
 import { patternHead, patternTile, type PatternTileAt } from './svgLayer.ts';
@@ -189,8 +189,8 @@ function readTree(text: string, faceOf?: SvgFaceOf): { root: XmlNode; box: SvgIm
 /** The file with each textArea that this lays out (item L4y) in its place as paths, for the browser, which does not
  *  draw a textArea: the screen, the PNG and the video draw the image so, and the desktop app draws it there with
  *  QSvgRenderer. Each path in the textArea's place, with its own paint (the opacities around it are the browser's);
- *  so too each <text> with a run in a whole font (outsideCut, item L4z3); the rest of the file as it is. Null when
- *  nothing is laid out. */
+ *  so too each <text> (and each <use> of one), which the browser would draw in fonts of its own (items L4z3, L4z5):
+ *  one this does not read stays the browser's. The rest of the file as it is. Null when nothing is laid out. */
 export function textAreasAsPaths(text: string, faceOf: SvgFaceOf): string | null {
   return forTheBrowser(text, faceOf, null);
 }
@@ -255,7 +255,7 @@ function forTheBrowser(text: string, faceOf: SvgFaceOf | undefined, size: [numbe
           } finally {
             drawing.chain.pop();
           }
-        } else if ((child.name === 'textArea' || (child.name === 'text' && outsideCut(child, style, drawing))) && child.span) {
+        } else if ((child.name === 'textArea' || child.name === 'text') && child.span) {
           const shapes: SvgShape[] = [];
           (child.name === 'text' ? drawText : drawTextArea)(child, style, transformOf(props.get('transform')), { ...drawing, shapes });
           out.push([...child.span, shapes.map((s) => browserPath(s, parent.opacity)).join('')]);
@@ -683,26 +683,12 @@ function browserD(elements: SvgPathElement[]): string {
   return d;
 }
 
-/** Whether a <text> has a run that the copy of its font cut to some scripts (L2f) does not cover, which the whole font
- *  draws (item L4z2): the browser would draw it in a font of its own (item L4z3), so it goes as paths, as a textArea.
- *  Only for a text with a character outside the copies' scripts (OUTSIDE_CUT), so a Latin one opens no font here. */
-function outsideCut(node: XmlNode, style: Style, drawing: Drawing): boolean {
-  const faceOf = drawing.faceOf;
-  if (!faceOf || !style.visible) return false;
-  const [{ text, ranges }] = paragraphsOf(node, style, drawing);
-  if (!OUTSIDE_CUT.test(text)) return false;
-  return itemsOf(text, ranges).some((r) => {
-    const font = fontOf(r.style);
-    return !!font && !!faceOf(font, text.slice(r.start, r.start + r.length))?.face.uncut;
-  });
-}
-
-/** Whether what a <use> refers to has a textArea, itself or through another <use>. */
+/** Whether what a <use> refers to has a textArea or a <text> (item L4z5), itself or through another <use>. */
 function usesTextArea(use: XmlNode, ids: Map<string, XmlNode>, depth: number): boolean {
   const href = use.attrs.href ?? '';
   const target = href.startsWith('#') ? ids.get(href.slice(1)) : undefined;
   if (!target || depth > 32) return false;
-  const holds = (node: XmlNode): boolean => node.name === 'textArea' || (node.name === 'use' ? usesTextArea(node, ids, depth + 1) : node.children.some(holds));
+  const holds = (node: XmlNode): boolean => node.name === 'textArea' || node.name === 'text' || (node.name === 'use' ? usesTextArea(node, ids, depth + 1) : node.children.some(holds));
   return holds(target);
 }
 
@@ -1962,8 +1948,8 @@ function layerSvg(node: XmlNode, drawing: Drawing, noFilter = false, element?: s
     out = xmlOf(around, 'g', 'opacity:1;transform:none;mask:none;filter:none;clip-path:none', out);
   }
   out = defsOf(drawing) + out;
-  // The browser draws no textArea: as for the screen, its lines as paths.
-  if (drawing.faceOf && /<textArea/.test(out)) {
+  // The browser draws no textArea, and a <text> in fonts of its own: as for the screen, as paths (item L4z5).
+  if (drawing.faceOf && /<text/.test(out)) {
     const head = `<svg xmlns="${SVG_NS}" viewBox="${drawing.root.attrs.viewBox}">`;
     const paths = textAreasAsPaths(`${head}${out}</svg>`, drawing.faceOf);
     if (paths) out = paths.slice(head.length, -'</svg>'.length);

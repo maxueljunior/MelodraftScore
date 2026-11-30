@@ -1932,6 +1932,35 @@ test.describe('light version', () => {
     const textPdf = (await downloaded(page, () => go.click())).bytes.toString('latin1');
     expect(textPdf.match(/\/Subtype\/Image/g)).toHaveLength(2);
     expect(textPdf).toMatch(/\/BaseFont\/[A-Z]{6}\+LiberationSerif-BoldItalic\//);
+    // Item L4z5: the <text>s on screen and in the PNG as paths in the app's fonts. "Tempo Irit." of the second image,
+    // its tspan on the same line: the browser put "rit." on a line of its own, below "Fine al Coda" (26 pixels there,
+    // and 90 against the desktop's 133 where the whole line is; with min channel under 200).
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('png');
+    await dialog.getByLabel('Resolução:').fill('120');
+    await dialog.getByLabel('Resolução:').press('Tab');
+    const png = await downloaded(page, () => go.click());
+    const [line, alone] = await page.evaluate(async (base64) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, image.width, image.height);
+      ctx.drawImage(image, 0, 0);
+      const { data } = ctx.getImageData(0, 0, image.width, image.height);
+      const count = (x0: number, x1: number, y0: number, y1: number) => {
+        let n = 0;
+        for (let y = y0; y <= y1; y += 1)
+          for (let x = x0; x <= x1; x += 1) {
+            const p = (y * image.width + x) * 4;
+            if (Math.min(data[p], data[p + 1], data[p + 2]) < 200) n += 1;
+          }
+        return n;
+      };
+      return [count(222, 275, 260, 276), count(300, 345, 262, 276)];
+    }, png.bytes.toString('base64'));
+    expect(alone).toBe(0);
+    expect(line).toBeGreaterThan(133 * 0.75);
+    expect(line).toBeLessThan(133 * 1.25);
     await context.close();
   });
 
