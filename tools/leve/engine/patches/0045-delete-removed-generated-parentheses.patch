@@ -1,0 +1,109 @@
+Light version (item L7m4): what each layout of a chord with generated parentheses left in the engine. The desktop
+4.7.6 leaves them too; the score, its drawing and its files are the same.
+- ChordLayout::createParenGroups takes out, at each layout, the group of generated parentheses of each note that has
+  them (a tied or bent note on a tablature) and makes a new one. EditChord::doRemoveAllNoteParentheses takes the
+  NoteParenthesisInfo out of the chord without deleting it ("don't delete as it may still be used in Inspector"),
+  and nothing else does: one more per such note per layout (about 0.9 KB per opening with the Braille keys of
+  `mixed` in guitar_bends.mscx). The chord now keeps each one taken out and deletes it in ~Chord (none of them still
+  in the chord, each once), without its parentheses (~NoteParenthesisInfo deletes them): they stay the chord's
+  children, as before, moved to the score's dummy and deleted with it.
+
+diff --git a/src/engraving/dom/chord.cpp b/src/engraving/dom/chord.cpp
+index d04e871..66cf612 100644
+--- a/src/engraving/dom/chord.cpp
++++ b/src/engraving/dom/chord.cpp
+@@ -23,6 +23,7 @@
+ #include "chord.h"
+ 
+ #include <cmath>
++#include <unordered_map>
+ #include <vector>
+ 
+ #include "containers.h"
+@@ -78,6 +79,18 @@ using namespace mu;
+ using namespace mu::engraving;
+ 
+ namespace mu::engraving {
++// leve: the groups of generated parentheses that EditChord::doRemoveAllNoteParentheses takes out of a chord, which
++// upstream deletes nowhere (each layout of a chord with generated parentheses left one): kept by chord, and deleted
++// in ~Chord without their parentheses, which stay the chord's children as before (moved to the dummy, deleted with
++// the score)
++static std::unordered_map<const Chord*, std::vector<NoteParenthesisInfo*> > s_leveRemovedParenInfos;
++static bool s_leveLeaveParens = false;
++
++void leveKeepRemovedNoteParenthesisInfo(const Chord* chord, NoteParenthesisInfo* noteParenInfo)
++{
++    s_leveRemovedParenInfos[chord].push_back(noteParenInfo);
++}
++
+ NoteParenthesisInfo::NoteParenthesisInfo (Parenthesis* lParen, Parenthesis* rParen, std::vector<Note*> nList)
+     : m_leftParen(lParen), m_rightParen(rParen), m_notes(nList)
+ {
+@@ -86,6 +99,9 @@ NoteParenthesisInfo::NoteParenthesisInfo (Parenthesis* lParen, Parenthesis* rPar
+ 
+ NoteParenthesisInfo::~NoteParenthesisInfo()
+ {
++    if (s_leveLeaveParens) {
++        return;
++    }
+     delete m_leftParen;
+     delete m_rightParen;
+ }
+@@ -475,6 +491,23 @@ Chord::~Chord()
+     muse::DeleteAll(m_ledgerLines);
+     muse::DeleteAll(m_graceNotes);
+     muse::DeleteAll(m_notes);
++
++    // leve: the groups taken out (none of them back in the chord, each once), without their parentheses
++    auto removed = s_leveRemovedParenInfos.find(this);
++    if (removed != s_leveRemovedParenInfos.end()) {
++        std::vector<NoteParenthesisInfo*> infos = std::move(removed->second);
++        s_leveRemovedParenInfos.erase(removed);
++        std::sort(infos.begin(), infos.end());
++        infos.erase(std::unique(infos.begin(), infos.end()), infos.end());
++        s_leveLeaveParens = true;
++        for (NoteParenthesisInfo* info : infos) {
++            if (std::find(m_noteParens.begin(), m_noteParens.end(), info) == m_noteParens.end()) {
++                delete info;
++            }
++        }
++        s_leveLeaveParens = false;
++    }
++
+     muse::DeleteAll(m_noteParens);
+ }
+ 
+diff --git a/src/engraving/editing/editchord.cpp b/src/engraving/editing/editchord.cpp
+index 913bb11..c4fe9a2 100644
+--- a/src/engraving/editing/editchord.cpp
++++ b/src/engraving/editing/editchord.cpp
+@@ -34,6 +34,11 @@
+ 
+ using namespace mu::engraving;
+ 
++namespace mu::engraving {
++// leve: in chord.cpp
++void leveKeepRemovedNoteParenthesisInfo(const Chord* chord, NoteParenthesisInfo* noteParenInfo);
++}
++
+ void EditChord::addChordParentheses(Chord* chord, std::vector<Note*> notes, bool addToLinked, bool generated)
+ {
+     if (notes.empty()) {
+@@ -258,11 +263,16 @@ void EditChord::doRemoveSingleNoteParenthesis(Chord* chord, Note* note, Parenthe
+ void EditChord::doRemoveAllNoteParentheses(Chord* chord, Parenthesis* leftParen)
+ {
+     if (leftParen->generated()) {
+-        const NoteParenthesisInfo* noteParenInfo = chord->findNoteParenthesisInfo(leftParen);
++        NoteParenthesisInfo* noteParenInfo = chord->findNoteParenthesisInfo(leftParen);
+ 
+         chord->removeNoteParenthesisInfo(noteParenInfo);
+         //! HACK: don't delete as it may still be used in Inspector - see Score::doUndoRemoveElement
+         // delete noteParenInfo
++        // leve: nor leave it to nothing (each layout of a chord with generated parentheses made one more): the chord
++        // keeps it and deletes it when deleted, without its parentheses
++        if (noteParenInfo) {
++            leveKeepRemovedNoteParenthesisInfo(chord, noteParenInfo);
++        }
+ 
+         chord->triggerLayout();
+     } else {
