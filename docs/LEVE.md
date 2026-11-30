@@ -63,7 +63,6 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L7m6. O que Overture e Capella deixam no motor [Opus]**: abertos de novo, 155 dos 158 `.ove` deixam de 7 a 50 KB por vez (943 KB somados) e 40 dos 43 Capella de 7 a 73 KB (351 KB); os outros formatos, 0 (L7m5, `.cache/leve/l7m5/leakscan.mjs`). Achar com `.cache/leve/l7m4/heapwalk.mjs` e corrigir.
 - [ ] **L4o. Download que falha dentro do motor [Opus]**: o `loadNow` do worker (e o de uma parte) lança no meio de uma chamada ao motor, que fica pela metade como numa queda (L4k), mas não é recriado. Recriar também nesse caso. O erro comum ao abrir já vai para a janela do app (L4c), com o texto do importador em inglês: traduzir os de `engravingerrors.h` ("Bad format"…) pelo `.ts`, como o app.
 - [ ] **L3q. O XHR síncrono do worker guarda memória [Opus]**: no L4k, cada 3,3 MB de fontes baixados assim deixaram uns 14 MB no processo da página, mesmo depois da coleta. Medir sem o Network do DevTools (`measure-release.mjs`, L5w), ver se o `loadNow` também deixa e trocar pelo `loadAhead` onde der.
 - [ ] **L4w7. As sobras dos filtros e a máscara colorida [Opus]**: a 240 dpi, 7 pixels na ponta do desfoque girado de `svg-filters-rest` e 2 nos círculos do `<use>`; e a máscara sem filtro, do navegador (o Qt troca vermelho e azul na luminância; não medido). Ver L4w6.

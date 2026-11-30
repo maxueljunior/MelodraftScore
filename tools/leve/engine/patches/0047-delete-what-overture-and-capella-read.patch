@@ -1,0 +1,260 @@
+Light version: what the Overture and Capella importers read is deleted after the import (item L7m6). Opened again,
+a .ove file left 7 to 50 KB in the engine each time and a Capella file 7 to 73 KB; the desktop app 4.7.6 leaves the
+same. OveSerialize made each chunk of the file (a track, a page, a line, a staff, a measure, its conduct and each
+of its BDAT blocks) with new SizeChunk() and deleted none: each read now keeps them in an OwnedChunks and deletes
+them when it ends (the parsers copy what they read from them; nothing keeps a chunk). Capella deleted nothing it
+read: the systems, staves, voices and staff layouts, and every object (notes, rests, clefs, keys, meters, barlines,
+the drawing objects, the gallery's and the background chord). Each CapellaObj is now kept by its Capella when it
+is made (and given up if deleted before, as the tuplets' brackets in capxml.cpp are), and ~Capella deletes them,
+the systems with their staves and voices and the staff layouts; CapellaObj gets a virtual destructor, so that each
+object is deleted as what it is. The gallery's names (readString) are deleted, and in a .capx file a staff not put
+in its system (no staff layout) or put over another is deleted.
+
+diff --git a/src/importexport/capella/internal/capella.cpp b/src/importexport/capella/internal/capella.cpp
+--- a/src/importexport/capella/internal/capella.cpp
++++ b/src/importexport/capella/internal/capella.cpp
+@@ -1521,6 +1521,49 @@
+     delete[] author;
+     delete[] keywords;
+     delete[] comment;
++
++    // Light version: what the file read made, which nothing uses after the import (convertCapella copies what it
++    // reads): the systems, their staves and voices, the staff layouts, and each object made with this Capella
++    // (the voices' notes, rests, clefs, keys, meters and barlines, the drawing objects, the gallery's and the
++    // background chord). A staff or a voice is in one list only.
++    for (CapSystem* s : systems) {
++        for (CapStaff* staff : s->staves) {
++            deleteCapStaff(staff);
++        }
++        delete s;
++    }
++    for (CapStaffLayout* sl : _staffLayouts) {
++        delete sl;
++    }
++    std::vector<CapellaObj*> objects;
++    objects.swap(m_objects);
++    for (CapellaObj* o : objects) {
++        delete o;
++    }
++}
++
++CapellaObj::CapellaObj(Capella* c)
++{
++    cap = c;
++    if (cap) {
++        cap->own(this);
++    }
++}
++
++CapellaObj::~CapellaObj()
++{
++    if (cap) {
++        cap->disown(this);
++    }
++}
++
++void Capella::disown(CapellaObj* o)
++{
++    // from the end: what is deleted before is a bracket just read
++    auto it = std::find(m_objects.rbegin(), m_objects.rend(), o);
++    if (it != m_objects.rend()) {
++        m_objects.erase(std::next(it).base());
++    }
+ }
+ 
+ //---------------------------------------------------------
+@@ -2957,7 +3000,7 @@
+     }
+     for (unsigned int i = 0; i < n && !failed(); ++i) {   // Light version: stops at an error
+         /*char* s =*/
+-        readString();                       // Namen der Galerie-Objekte
++        delete[] readString();              // Namen der Galerie-Objekte (Light version: deleted, as nothing uses them)
+         // CAPELLA_TRACE("Galerie: <%s>", s);
+     }
+ 
+diff --git a/src/importexport/capella/internal/capella.h b/src/importexport/capella/internal/capella.h
+--- a/src/importexport/capella/internal/capella.h
++++ b/src/importexport/capella/internal/capella.h
+@@ -68,7 +68,10 @@
+     Capella* cap;
+ 
+ public:
+-    CapellaObj(Capella* c) { cap = c; }
++    //! Light version: each object made with a Capella is kept by it, and deleted with it (Capella::~Capella):
++    //! the desktop app deletes none of them, leaving all that a file read made after each import
++    CapellaObj(Capella* c);
++    virtual ~CapellaObj();
+ };
+ 
+ //---------------------------------------------------------
+@@ -241,6 +244,17 @@
+     std::vector<CapVoice*> voices;
+ };
+ 
++//! Light version: deletes a staff and its voices (not their objects, which the Capella deletes)
++inline void deleteCapStaff(CapStaff* staff)
++{
++    if (staff) {
++        for (CapVoice* v : staff->voices) {
++            delete v;
++        }
++        delete staff;
++    }
++}
++
+ //---------------------------------------------------------
+ //   struct CapStaffLayout
+ //---------------------------------------------------------
+@@ -810,8 +824,13 @@
+     //! Light version: a file the desktop app crashes on (it uses a staff that is not there); the engine
+     //! gives up on it instead of going on with memory it should not touch
+     bool unreadable = false;
++    //! Light version: what Capella::~Capella deletes: the objects made with it (CapellaObj), in the order they
++    //! were made, but those deleted before (the tuplets' brackets)
++    void own(CapellaObj* o) { m_objects.push_back(o); }
++    void disown(CapellaObj* o);
+ private:
+     Error m_error = Error::CAP_NO_ERROR;
++    std::vector<CapellaObj*> m_objects;
+ public:
+ 
+     unsigned char readByte();
+diff --git a/src/importexport/capella/internal/capxml.cpp b/src/importexport/capella/internal/capxml.cpp
+--- a/src/importexport/capella/internal/capxml.cpp
++++ b/src/importexport/capella/internal/capxml.cpp
+@@ -1039,8 +1039,10 @@
+         // crashes. The engine gives up on the file.
+         LOGE() << "Capella: a staff without a staff layout, which the desktop app does not open";
+         unreadable = true;
++        deleteCapStaff(staff);   // Light version: in no list (its objects are deleted with the Capella)
+         return;
+     }
++    deleteCapStaff(system->staves[staff->iLayout]);   // Light version: a staff read before for the same layout
+     system->staves[staff->iLayout] = staff;
+ }
+ 
+diff --git a/src/importexport/ove/internal/ove.cpp b/src/importexport/ove/internal/ove.cpp
+--- a/src/importexport/ove/internal/ove.cpp
++++ b/src/importexport/ove/internal/ove.cpp
+@@ -10580,8 +10580,34 @@
+     return ovscParse.parse();
+ }
+ 
++// Light version: the chunks one of the reads below makes, deleted when it ends. The parsers read them through a
++// StreamHandle and copy what they read; nothing keeps a chunk. The desktop app deletes none of them, leaving the
++// whole file's data (and more) after each import.
++namespace {
++class OwnedChunks
++{
++public:
++    ~OwnedChunks()
++    {
++        for (SizeChunk* chunk : m_chunks) {
++            delete chunk;
++        }
++    }
++
++    SizeChunk* make()
++    {
++        m_chunks.push_back(new SizeChunk());
++        return m_chunks.back();
++    }
++
++private:
++    std::vector<SizeChunk*> m_chunks;
++};
++}
++
+ bool OveSerialize::readTracksData()
+ {
++    OwnedChunks owned;
+     GroupChunk trackGroupChunk;
+ 
+     if (!readGroupChunk(&trackGroupChunk)) {
+@@ -10592,7 +10618,7 @@
+     unsigned short trackCount = trackGroupChunk.getCountBlock()->toCount();
+ 
+     for (i = 0; i < trackCount; ++i) {
+-        SizeChunk* trackChunk = new SizeChunk();
++        SizeChunk* trackChunk = owned.make();
+ 
+         if (m_ove->getIsVersion4()) {
+             if (!readChunkName(trackChunk, Chunk::TrackName)) {
+@@ -10619,6 +10645,7 @@
+ 
+ bool OveSerialize::readPagesData()
+ {
++    OwnedChunks owned;
+     GroupChunk pageGroupChunk;
+ 
+     if (!readGroupChunk(&pageGroupChunk)) {
+@@ -10630,7 +10657,7 @@
+     PageGroupParse parse(m_ove);
+ 
+     for (i = 0; i < pageCount; ++i) {
+-        SizeChunk* pageChunk = new SizeChunk();
++        SizeChunk* pageChunk = owned.make();
+ 
+         if (!readChunkName(pageChunk, Chunk::PageName)) {
+             return false;
+@@ -10651,6 +10678,7 @@
+ 
+ bool OveSerialize::readLinesData()
+ {
++    OwnedChunks owned;
+     GroupChunk lineGroupChunk;
+     if (!readGroupChunk(&lineGroupChunk)) {
+         return false;
+@@ -10663,7 +10691,7 @@
+     std::vector<SizeChunk*> staffChunks;
+ 
+     for (i = 0; i < lineCount; ++i) {
+-        SizeChunk* lineChunk = new SizeChunk();
++        SizeChunk* lineChunk = owned.make();
+ 
+         if (!readChunkName(lineChunk, Chunk::LineName)) {
+             return false;
+@@ -10678,7 +10706,7 @@
+         unsigned int staffCount = getter.getStaffCount(lineChunk);
+ 
+         for (j = 0; j < staffCount; ++j) {
+-            SizeChunk* staffChunk = new SizeChunk();
++            SizeChunk* staffChunk = owned.make();
+ 
+             if (!readChunkName(staffChunk, Chunk::StaffName)) {
+                 return false;
+@@ -10712,6 +10740,7 @@
+ 
+ bool OveSerialize::readBarsData()
+ {
++    OwnedChunks owned;
+     GroupChunk barGroupChunk;
+     if (!readGroupChunk(&barGroupChunk)) {
+         return false;
+@@ -10728,7 +10757,7 @@
+ 
+     // read chunks
+     for (i = 0; i < measCount; ++i) {
+-        SizeChunk* measureChunkPtr = new SizeChunk();
++        SizeChunk* measureChunkPtr = owned.make();
+ 
+         if (!readChunkName(measureChunkPtr, Chunk::MeasureName)) {
+             return false;
+@@ -10741,7 +10770,7 @@
+     }
+ 
+     for (i = 0; i < measCount; ++i) {
+-        SizeChunk* conductChunkPtr = new SizeChunk();
++        SizeChunk* conductChunkPtr = owned.make();
+ 
+         if (!readChunkName(conductChunkPtr, Chunk::ConductName)) {
+             return false;
+@@ -10756,7 +10785,7 @@
+ 
+     int bdatCount = m_ove->getTrackCount() * measCount;
+     for (i = 0; i < bdatCount; ++i) {
+-        SizeChunk* batChunkPtr = new SizeChunk();
++        SizeChunk* batChunkPtr = owned.make();
+ 
+         if (!readChunkName(batChunkPtr, Chunk::BdatName)) {
+             return false;
