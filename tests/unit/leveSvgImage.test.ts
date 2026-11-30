@@ -11,7 +11,8 @@ import { drawnAsQt, loadLineBreaks, readSvgImage, textAreasAsPaths } from '../..
 import { layerRect, tiledAt, type PatternTileAt } from '../../leve/src/svgLayer';
 import { colorMatrixOf, qtFilter, type FilterAt, type Pixels } from '../../leve/src/svgFilter';
 
-beforeAll(() => loadLineBreaks('<textArea/>'));
+// With an Indic character written by number, so the Indic forms come too (item L4z4).
+beforeAll(() => loadLineBreaks('<textArea>&#x915;</textArea>'));
 
 describe('charAttributes (QUnicodeTools, item L4z)', () => {
   /** The text with a | at each line break opportunity. */
@@ -350,14 +351,20 @@ describe('readSvgImage', () => {
     expect(area('width="40" xml:space="preserve"', 'a\u2028<tbreak/>b')).toBeNull();
   });
 
-  it('lays out Thai and Indic textAreas, an item per script, but not an Indic one broken anywhere (item L4z2)', () => {
+  it('lays out Thai and Indic textAreas, an item per script (item L4z2), an Indic word broken at its syllables (L4z4)', () => {
     // Latin and Thai: two items (two runs) on one line; Thai untailored, as the desktop app without libthai.
     expect(linesOf(area('width="40"', 'a\u0e01')).map((l) => l[0])).toEqual(['a', '\u0e01']);
     expect(linesOf(area('width="40"', '\u0915\u0916')).map((l) => l[0])).toEqual(['\u0915\u0916']);
-    // Devanagari wider than the line breaks at its syllables (indicAttributes), and Myanmar's tailoring also moves
-    // the line breaks: pixels.
-    expect(area('width="8"', '\u0915\u0916\u0917')).toBeNull();
+    // Wider than the line, Devanagari breaks between syllables (indicAttributes): \u0915\u094d\u0937, \u0924\u094d\u0930\u093f, \u092f; not after \u0924\u094d.
+    const lines = (width: number, text: string) => linesOf(area(`width="${width}"`, text)).map((l) => l[0]);
+    expect(lines(27, '\u0915\u094d\u0937\u0924\u094d\u0930\u093f\u092f')).toEqual(['\u0915\u094d\u0937', '\u0924\u094d\u0930\u093f\u092f']);
+    // Bengali's own rules, by the item's script: vowel A, halant, ya is one syllable.
+    expect(lines(22, '\u0995\u0985\u09cd\u09af\u09be')).toEqual(['\u0995', '\u0985\u09cd\u09af\u09be']);
+    // A syllable ends at its item: a tspan inside it lets the line break there.
+    expect(lines(12, '\u0915\u094d<tspan>\u0937</tspan>')).toEqual(['\u0915\u094d', '\u0937']);
+    // Myanmar's tailoring also moves the line breaks, and Tibetan's syllables are not here: pixels.
     expect(area('width="40"', '\u1000')).toBeNull();
+    expect(area('width="8"', '\u0f40\u0f41\u0f42')).toBeNull();
   });
 
   it('starts a paragraph at each tbreak, an empty one a line of a space; aligns each line in the width', () => {

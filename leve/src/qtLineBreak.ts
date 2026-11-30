@@ -62,9 +62,6 @@ const lbOf = (key: number) => key & 63;
 const gbOf = (key: number) => (key >> 6) & 15;
 const eastAsian = (key: number) => (key & 1024) !== 0;
 const catOf = (key: number) => (key >> 11) & 7;
-/** Whether a script QUnicodeTools tailors (Tailored::getCharAttributes: Indic, Tibetan, Myanmar, Khmer; Thai only
- *  with libthai, which the desktop app has not, item L4z2). */
-export const tailoredScript = (c: number): boolean => (keyOf(c) & 16384) !== 0;
 const lineBreakClass = (c: number) => lbOf(keyOf(c));
 
 // LB::breakTable (rows and columns OP to VF): P ProhibitedBreak, D DirectBreak, I IndirectBreak, C
@@ -175,7 +172,8 @@ export interface CharAttributes {
 }
 
 /** QUnicodeTools::initCharAttributes as QTextEngine::attributes calls it: grapheme breaks, line breaks (with the
- *  Hangul tailoring) and white space. The tailoring of some scripts (tailoredScript) is not here. */
+ *  Hangul tailoring) and white space. The tailoring by each item's script (Tailored::getCharAttributes) is not here:
+ *  the Indic one is indicAttributes, which svgImage.ts calls on each item; the others it leaves to the pixels. */
 export function charAttributes(text: string): CharAttributes {
   const len = text.length;
   const a: CharAttributes = {
@@ -503,3 +501,105 @@ function lineBreaks(text: string, a: CharAttributes): void {
   lineBreak[0] = mandatoryBreak[0] = 0;
   lineBreak[len] = mandatoryBreak[len] = 1;
 }
+
+// --- Tailored::indicAttributes (item L4z4)
+
+// Tailored::Form.
+const F_INVALID = 0, F_CONSONANT = 1, F_NUKTA = 2, F_HALANT = 3, F_MATRA = 4, F_VOWEL_MARK = 5, F_STRESS_MARK = 6;
+const F_INDEPENDENT_VOWEL = 7, F_LENGTH_MARK = 8, F_CONTROL = 9, F_OTHER = 10;
+const ZWJ_CHAR = 0x200d;
+
+/** Tailored::form of a UTF-16 code unit, from indicForms (qtIndicData.ts). */
+function indicForm(forms: string, uc: number): number {
+  if (uc < 0x900 || uc > 0xdff) {
+    if (uc === DOTTED_CIRCLE) return F_CONSONANT;
+    if (uc === 0x200c || uc === ZWJ_CHAR) return F_CONTROL;
+    return F_OTHER;
+  }
+  return forms.charCodeAt(uc - 0x900) - 48;
+}
+
+/** indic_nextSyllableBoundary: where the syllable at `start` ends, before `end`. Syllables are
+ *  (Consonant Nukta? Halant)* Consonant Matra? VowelMark? StressMark?, (Consonant Nukta? Halant)* Consonant Halant, and
+ *  IndependentVowel VowelMark? StressMark?; anything else is a syllable of one code unit. */
+function indicNextSyllableBoundary(forms: string, script: string, s: string, start: number, end: number): number {
+  const uc = (k: number) => s.charCodeAt(start + k);
+  let pos = 0;
+  let state = indicForm(forms, uc(pos));
+  pos += 1;
+  if (state !== F_CONSONANT && state !== F_INDEPENDENT_VOWEL) return pos + start;
+  while (pos < end - start) {
+    let newState = indicForm(forms, uc(pos));
+    let next = false;
+    switch (newState) {
+      case F_CONTROL:
+        newState = state;
+        if (state === F_HALANT && uc(pos) === ZWJ_CHAR) break;
+        // Bengali and Kannada: a ZWJ after ra (yaphala without reph).
+        if (state === F_CONSONANT && script === 'Bengali' && uc(pos - 1) === 0x09b0 && uc(pos) === ZWJ_CHAR) break;
+        if (state === F_CONSONANT && script === 'Kannada' && uc(pos - 1) === 0x0cb0 && uc(pos) === ZWJ_CHAR) break;
+        // The control character is the last of the syllable.
+        return pos + 1 + start;
+      case F_CONSONANT:
+        if (state === F_HALANT && (script !== 'Sinhala' || uc(pos - 1) === ZWJ_CHAR)) break;
+        return pos + start;
+      case F_HALANT:
+        if (state === F_NUKTA || state === F_CONSONANT) break;
+        // Bengali: Vowel A or E, Halant, Ya.
+        if (script === 'Bengali' && pos === 1 && (uc(0) === 0x0985 || uc(0) === 0x098f)) break;
+        // Sinhala and Malayalam: the Halant of a matra, keeping the state on Matra.
+        if ((script === 'Sinhala' && state === F_MATRA) || (script === 'Malayalam' && state === F_MATRA && uc(pos - 1) === 0x0d41)) {
+          next = true;
+          break;
+        }
+        return pos + start;
+      case F_NUKTA:
+        if (state === F_CONSONANT) break;
+        return pos + start;
+      case F_STRESS_MARK:
+      case F_VOWEL_MARK:
+      case F_MATRA:
+        if (newState === F_STRESS_MARK && state === F_VOWEL_MARK) break;
+        if (newState !== F_MATRA && (state === F_MATRA || state === F_LENGTH_MARK || state === F_INDEPENDENT_VOWEL)) break;
+        if (state === F_CONSONANT || state === F_NUKTA) break;
+        if (state === F_MATRA) break;
+        if (script === 'Bengali' && uc(pos) === 0x9be && uc(pos - 1) === 0x985) break;
+        if (script === 'Tamil' && state === F_MATRA) {
+          if (uc(pos - 1) === 0x0bc6 && (uc(pos) === 0xbbe || uc(pos) === 0xbd7)) break;
+          if (uc(pos - 1) === 0x0bc7 && uc(pos) === 0xbbe) break;
+        }
+        return pos + start;
+      case F_LENGTH_MARK:
+        if (state === F_MATRA) break;
+        return pos + start;
+      case F_INDEPENDENT_VOWEL:
+      case F_INVALID:
+      case F_OTHER:
+      default:
+        return pos + start;
+    }
+    if (!next) state = newState;
+    pos += 1;
+  }
+  return pos + start;
+}
+
+/** Tailored::indicAttributes on one of QTextEngine's items (`from`, `len`) of an Indic script (its Unicode name:
+ *  Devanagari to Sinhala): the grapheme boundaries are the syllables'. `forms` is INDIC_FORMS (qtIndicData.ts). */
+export function indicAttributes(forms: string, script: string, text: string, from: number, len: number, a: CharAttributes): void {
+  const end = from + len;
+  let i = 0;
+  while (i < len) {
+    let boundary = indicNextSyllableBoundary(forms, script, text, from + i, end) - from;
+    a.graphemeBoundary[from + i] = 1;
+    if (boundary > len - 1) boundary = len;
+    i += 1;
+    while (i < boundary) {
+      a.graphemeBoundary[from + i] = 0;
+      i += 1;
+    }
+  }
+}
+
+/** The scripts Tailored::charAttributeFunction gives indicAttributes. */
+export const INDIC_SCRIPTS = new Set(['Devanagari', 'Bengali', 'Gurmukhi', 'Gujarati', 'Oriya', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Sinhala']);

@@ -7,11 +7,13 @@
 //   bit 10     East Asian width F, W or H
 //   bits 11-13 the general category, as far as getLineBreaks asks: 1 Pi, 2 Pf, 3 Mn or Mc, 4 Cn, 5 Zs, Zl or Zp
 //   bit 14     a script whose characters QUnicodeTools tailors (Tailored::charAttributeFunction: Indic, Tibetan,
-//              Myanmar, Khmer; Thai only with libthai)
+//              Myanmar, Khmer; Thai only with libthai); not read since item L4z4, which tailors by the item's script
+// and leve/src/qtIndicData.ts: Tailored::indicForms of qunicodetools.cpp, the form of each code point from U+0900 to
+// U+0DFF that indicAttributes reads to find a syllable (item L4z4), one character each ('0' + the Form).
 // Qt's files are LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only, the tables Unicode-3.0;
 // here under GPL-3.0. The source: .cache/qt-src/qtbase-everywhere-src-6.10.2.tar.xz (tools/engine-probe/
 // fetch-qt-source.sh), or https://raw.githubusercontent.com/qt/qtbase/v6.10.2/src/corelib/text/qunicodetables.cpp.
-//   node tools/leve/qt-linebreak.mjs [qunicodetables.cpp] [--check]
+//   node tools/leve/qt-linebreak.mjs [qunicodetables.cpp qunicodetools.cpp] [--check]
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,14 +22,15 @@ import { join } from 'node:path';
 const args = process.argv.slice(2);
 const check = args.includes('--check');
 const out = 'leve/src/qtLineBreakData.ts';
-let file = args.find((a) => !a.startsWith('--'));
-if (!file) {
-  const member = 'qtbase-everywhere-src-6.10.2/src/corelib/text/qunicodetables.cpp';
+const indicOut = 'leve/src/qtIndicData.ts';
+let [file, toolsFile] = args.filter((a) => !a.startsWith('--'));
+if (!file || !toolsFile) {
+  const members = ['qunicodetables.cpp', 'qunicodetools.cpp'].map((n) => `qtbase-everywhere-src-6.10.2/src/corelib/text/${n}`);
   const tarball = '.cache/qt-src/qtbase-everywhere-src-6.10.2.tar.xz';
-  if (!existsSync(tarball)) throw new Error(`no ${tarball}: run tools/engine-probe/fetch-qt-source.sh, or pass qunicodetables.cpp`);
+  if (!existsSync(tarball)) throw new Error(`no ${tarball}: run tools/engine-probe/fetch-qt-source.sh, or pass qunicodetables.cpp and qunicodetools.cpp`);
   const dir = mkdtempSync(join(tmpdir(), 'qt-lb-'));
-  execFileSync('tar', ['-xJf', tarball, '-C', dir, member]);
-  file = join(dir, member);
+  execFileSync('tar', ['-xJf', tarball, '-C', dir, ...members]);
+  [file, toolsFile] = members.map((m) => join(dir, m));
 }
 const source = readFileSync(file, 'utf8');
 
@@ -100,14 +103,38 @@ export const KEYS = [${keys.join(',')}];
  *  one of ${JSON.stringify(HIGH)}, the last as a base 32 digit. */
 export const RUNS = ${JSON.stringify(text)};
 `;
-if (check) {
-  // A checkout with CRLF line ends is the same file.
-  if (readFileSync(out, 'utf8').split(String.fromCharCode(13)).join('') !== ts) {
-    console.error(`${out} is not up to date`);
-    process.exit(1);
+// Tailored::indicForms, by the names of its enum Form.
+const FORMS = ['Invalid', 'Consonant', 'Nukta', 'Halant', 'Matra', 'VowelMark', 'StressMark', 'IndependentVowel', 'LengthMark', 'Control', 'Other'];
+const tools = readFileSync(toolsFile, 'utf8');
+const formsAt = tools.indexOf('indicForms[0xe00-0x900] = {');
+if (formsAt < 0) throw new Error('no indicForms');
+const formsBody = tools.slice(tools.indexOf('{', formsAt) + 1, tools.indexOf('};', formsAt)).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+const forms = formsBody.match(/\w+/g).map((name) => {
+  // UnknownForm = Invalid.
+  const v = name === 'UnknownForm' ? 0 : FORMS.indexOf(name);
+  if (v < 0) throw new Error(`indicForms: ${name}`);
+  return v;
+});
+if (forms.length !== 0xe00 - 0x900) throw new Error(`indicForms: ${forms.length} forms`);
+const indicTs = `// Written by tools/leve/qt-linebreak.mjs from Qt 6.10.2's src/corelib/text/qunicodetools.cpp: Tailored::indicForms,
+// the form of each code point from U+0900 to U+0DFF, for the syllables of indicAttributes (item L4z4 of docs/LEVE.md).
+// Downloaded only with Indic text in a textArea. Do not edit.
+// SPDX-License-Identifier: GPL-3.0-only (Qt: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only)
+
+/** One character a code point: '0' + its Form (${FORMS.map((f, i) => `${i} ${f}`).join(', ')}). */
+export const INDIC_FORMS = ${JSON.stringify(forms.map((v) => String.fromCharCode(48 + v)).join(''))};
+`;
+
+for (const [path, text, what] of [[out, ts, `${runs.length} runs, ${keys.length} keys`], [indicOut, indicTs, `${forms.length} forms`]]) {
+  if (check) {
+    // A checkout with CRLF line ends is the same file.
+    if (!existsSync(path) || readFileSync(path, 'utf8').split(String.fromCharCode(13)).join('') !== text) {
+      console.error(`${path} is not up to date`);
+      process.exit(1);
+    }
+    console.log(`${path} is up to date`);
+  } else {
+    writeFileSync(path, text);
+    console.log(`${path}: ${what}, ${text.length} bytes`);
   }
-  console.log(`${out} is up to date`);
-} else {
-  writeFileSync(out, ts);
-  console.log(`${out}: ${runs.length} runs, ${keys.length} keys, ${ts.length} bytes`);
 }

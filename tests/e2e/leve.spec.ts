@@ -85,6 +85,7 @@ const SVG_TEXTAREA = 'tests/fixtures/canvas/svg-textarea.mscz';
 const SVG_TEXTAREA_BREAKS = 'tests/fixtures/canvas/svg-textarea-breaks.mscz';
 // Item L4z2: five more (soft hyphens, line and paragraph separators, Thai and Indic scripts).
 const SVG_TEXTAREA_SCRIPTS = 'tests/fixtures/canvas/svg-textarea-scripts.mscz';
+const SVG_TEXTAREA_INDIC = 'tests/fixtures/canvas/svg-textarea-indic.mscz';
 const SVG_EFFECTS = 'tests/fixtures/canvas/svg-effects.mscz';
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
 // A browser already on the machine, when Playwright's own download is not there (as in tools/leve/render.mjs).
@@ -2283,6 +2284,64 @@ test.describe('light version', () => {
     expect(dark[5], 'Thai <text>').toBeLessThan(46 * 1.25);
     expect(dark[6], 'Devanagari <text>').toBeGreaterThan(66 * 0.75);
     expect(dark[6], 'Devanagari <text>').toBeLessThan(66 * 1.25);
+    await context.close();
+  });
+
+  // Item L4z4: Indic words wider than their textAreas, broken at their syllables as QUnicodeTools' indicAttributes
+  // (Devanagari, Bengali, Gurmukhi, Gujarati, Oriya, Tamil, Malayalam, Sinhala; a tspan inside a word, a bold one, a
+  // centred one). Before, these images were left in pixels. Places and dark pixels from MuseScore4.exe -r 120 -o.
+  test('SVG images with Indic words wider than their textAreas: broken at the syllables, as the desktop', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles(SVG_TEXTAREA_INDIC);
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    const go = dialog.getByRole('button', { name: 'Exportar…' });
+
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => go.click())).bytes.toString('utf8').split('\n');
+    expect(svg.filter((line) => line.startsWith('<image class="Image"'))).toHaveLength(0);
+    const places = svg.filter((line) => line.startsWith('<path class="Image"')).map((line) => /matrix\(([^)]*)\)/.exec(line)![1].split(',').map(Number).slice(4));
+    // Each path (a line, or an item of one) where the desktop's is: so the same lines.
+    const desktop = [[741.73, 2221.24], [741.73, 2323.04], [741.73, 2424.94], [1171.65, 2210.7], [1171.65, 2297.92], [1568.5, 2210.7], [1568.5, 2297.92], [1568.5, 2385.25], [1795.66, 2210.7], [2229.92, 2215.97], [2229.92, 2310.53], [2229.92, 2405.09], [2659.84, 2215.97], [2659.84, 2310.53], [2659.84, 2405.09], [3056.69, 2215.97], [3056.69, 2310.53], [3056.69, 2405.09], [3718.11, 2215.97], [3718.11, 2310.53], [3718.11, 2405.09], [3718.11, 2499.66], [4148.03, 2215.97], [4148.03, 2310.53], [4148.03, 2405.09], [4544.88, 2215.97], [4544.88, 2310.53], [4544.88, 2405.09], [4544.88, 2499.66], [5206.3, 2215.97], [5206.3, 2310.53], [5206.3, 2405.09], [5636.22, 2210.7], [5636.22, 2297.92], [5636.22, 2385.25], [5828.34, 2210.7], [6033.07, 2215.97], [6033.07, 2310.53], [6033.07, 2405.09], [6697.8, 2323.04], [6720.53, 2221.24], [7124.41, 2215.97], [7124.41, 2310.53], [7124.41, 2405.09], [7521.26, 2210.7], [7521.26, 2297.92], [7521.26, 2385.25]];
+    expect(places).toHaveLength(desktop.length);
+    for (const [x, y] of desktop) expect(places.some(([px, py]) => Math.abs(px - x) < 0.02 && Math.abs(py - y) < 0.02), `${x}, ${y}`).toBe(true);
+
+    // PNG at 120 dpi: the dark pixels of each image near the desktop's (in pixels, the browser drew no textArea).
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('png');
+    await dialog.getByLabel('Resolução:').fill('120');
+    await dialog.getByLabel('Resolução:').press('Tab');
+    const png = await downloaded(page, () => go.click());
+    const dark = await page.evaluate(async (base64) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, image.width, image.height);
+      ctx.drawImage(image, 0, 0);
+      const { data } = ctx.getImageData(0, 0, image.width, image.height);
+      return [0, 1, 2, 3, 4].map((k) => {
+        const x0 = Math.floor((708.66 + k * 1488.19) / 10) - 4;
+        let n = 0;
+        for (let y = 207; y <= 283; y += 1)
+          for (let x = x0; x <= x0 + 140; x += 1) {
+            const p = (y * image.width + x) * 4;
+            if (Math.min(data[p], data[p + 1], data[p + 2]) < 128) n += 1;
+          }
+        return n;
+      });
+    }, png.bytes.toString('base64'));
+    [544, 455, 374, 364, 552].forEach((desktop, i) => {
+      expect(dark[i], `image ${i}`).toBeGreaterThan(desktop * 0.8);
+      expect(dark[i], `image ${i}`).toBeLessThan(desktop * 1.25);
+    });
     await context.close();
   });
 

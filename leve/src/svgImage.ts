@@ -2238,24 +2238,47 @@ function paragraphsOf(node: XmlNode, style: Style, drawing: Drawing, area = fals
 /** QUnicodeTools as QTextEngine::attributes runs it (item L4z, qtLineBreak.ts with Qt's Unicode tables): downloaded
  *  only for a file with a textArea, by loadLineBreaks; without it a textArea is left to the pixels. */
 let lineBreaks: typeof import('./qtLineBreak.ts') | null = null;
+/** Tailored::indicForms (qtIndicData.ts, item L4z4): downloaded only for a file with a textArea and a character from
+ *  U+0900 to U+0DFF (Devanagari to Sinhala), written or by number. */
+let indicForms: string | null = null;
 const TEXT_AREA = /<(?:[\w.-]+:)?textArea[\s/>]/;
+const INDIC_RANGE = /[\u0900-\u0dff]/;
+const hasIndic = (text: string): boolean =>
+  INDIC_RANGE.test(text) ||
+  [...text.matchAll(/&#(x[0-9a-f]+|\d+);/gi)].some((m) => {
+    const c = m[1][0] === 'x' || m[1][0] === 'X' ? parseInt(m[1].slice(1), 16) : parseInt(m[1], 10);
+    return c >= 0x900 && c <= 0xdff;
+  });
 /** Gets what a textArea in the file needs before readSvgImage or textAreasAsPaths read it. */
 export async function loadLineBreaks(text: string): Promise<void> {
-  if (!lineBreaks && TEXT_AREA.test(text)) lineBreaks = await import('./qtLineBreak.ts');
+  if (!TEXT_AREA.test(text)) return;
+  if (!lineBreaks) lineBreaks = await import('./qtLineBreak.ts');
+  if (!indicForms && hasIndic(text)) indicForms = (await import('./qtIndicData.ts')).INDIC_FORMS;
 }
 /** The characters breakable white space is not (a decomposition tag NoBreak: QTextLine::layout_helper). */
 const NO_BREAK = new Set([0xa0, 0xf0c, 0x2007, 0x2011, 0x202f]);
-/** A paragraph's QCharAttributes, with whiteSpace only where layout_helper breaks (not a NoBreak one) in `breakable`,
- *  and whether it has a character of a script QUnicodeTools tailors (`tailored`). The tailoring itself is not here:
- *  the Indic, Tibetan and Khmer one only moves the grapheme boundaries, which a line broken anywhere reads (areaLine
- *  leaves that to the pixels); the Myanmar one also the line breaks, so Myanmar is left to them (and no font of the
- *  app leve has it). Thai is not tailored without libthai, which the desktop app has not (item L4z2). */
-function attributesOf(text: string): import('./qtLineBreak.ts').CharAttributes & { breakable: Uint8Array; tailored: boolean } {
+/** A paragraph's QCharAttributes as QTextEngine::attributes gives them for its items, with whiteSpace only where
+ *  layout_helper breaks (not a NoBreak one) in `breakable`, and whether an item has a script whose tailoring is not
+ *  here (`tailored`). QUnicodeTools tailors an item by its script (Tailored::charAttributeFunction): the Indic one
+ *  (Devanagari to Sinhala) puts the grapheme boundaries at the syllables (indicAttributes, item L4z4); the Tibetan
+ *  and Khmer ones also move only them, which a line broken anywhere reads (areaLine leaves that to the pixels); the
+ *  Myanmar one also the line breaks, so Myanmar is left to them (and no font of the app leve has it). Thai is not
+ *  tailored without libthai, which the desktop app has not (item L4z2). */
+function attributesOf(text: string, items: Paragraph['ranges']): import('./qtLineBreak.ts').CharAttributes & { breakable: Uint8Array; tailored: boolean } {
   if (!lineBreaks) throw new Unsupported('a textArea before loadLineBreaks');
   if (/\p{Script=Myanmar}/u.test(text)) throw new Unsupported('Myanmar in a textArea');
-  let tailored = false;
-  for (const ch of text) if (lineBreaks.tailoredScript(ch.codePointAt(0)!)) tailored = true;
   const a = lineBreaks.charAttributes(text);
+  let tailored = false;
+  const runs = scriptRuns(text);
+  for (const item of items) {
+    let run = 0;
+    while (run + 1 < runs.length && runs[run + 1].at <= item.start) run += 1;
+    const script = runs[run].script;
+    if (script === 'Tibetan' || script === 'Khmer') tailored = true;
+    if (!lineBreaks.INDIC_SCRIPTS.has(script)) continue;
+    if (!indicForms) throw new Unsupported('Indic text before loadLineBreaks');
+    lineBreaks.indicAttributes(indicForms, script, text, item.start, item.length, a);
+  }
   const breakable = a.whiteSpace.map((w, i) => (w && !NO_BREAK.has(text.charCodeAt(i)) ? 1 : 0));
   return { ...a, breakable, tailored };
 }
@@ -2270,10 +2293,12 @@ const SCRIPT_NAMES = [
 const SCRIPT_OF = new RegExp(SCRIPT_NAMES.map((s) => `(\\p{Script=${s}})`).join('|'), 'u');
 const NO_SCRIPT = /^[\p{Script=Common}\p{Script=Inherited}\p{Script=Unknown}]/u;
 const MARK = /^\p{M}/u;
-/** Where each script run of a paragraph starts: a Common, Inherited or unknown character takes the script before it
- *  (the first ones, the next script), and a mark stays with its base, whatever its own script. */
-function scriptStarts(text: string): number[] {
+/** Where each script run of a paragraph starts, and its script (QUnicodeTools::initScripts): a Common, Inherited or
+ *  unknown character takes the script before it (the first ones, the next script; all of them, 'Common'), and a mark
+ *  stays with its base, whatever its own script. */
+function scriptRuns(text: string): { at: number; script: string }[] {
   const starts = [0];
+  const scripts: number[] = [];
   let script = -1;
   for (let i = 0; i < text.length; ) {
     const ch = String.fromCodePoint(text.codePointAt(i)!);
@@ -2284,18 +2309,21 @@ function scriptStarts(text: string): number[] {
       if (script === -1) script = s;
       else if (s !== script && !MARK.test(ch)) {
         starts.push(i);
+        scripts.push(script);
         script = s;
       }
     }
     i += ch.length;
   }
-  return starts;
+  scripts.push(script);
+  // A script is its group in SCRIPT_OF, from 1.
+  return starts.map((at, k) => ({ at, script: scripts[k] === -1 ? 'Common' : SCRIPT_NAMES[scripts[k] - 1] }));
 }
 
 /** A paragraph's format ranges cut into QTextEngine's items (QTextEngine::itemize): where the script changes, and at
  *  `cuts`. Qt shapes and draws each item on its own (item L4z2). */
 function itemsOf(text: string, ranges: Paragraph['ranges'], cuts = new Set<number>()): Paragraph['ranges'] {
-  for (const at of scriptStarts(text)) cuts.add(at);
+  for (const { at } of scriptRuns(text)) cuts.add(at);
   const sorted = [...cuts].sort((a, b) => a - b);
   return ranges.flatMap((r) => {
     const at = [r.start, ...sorted.filter((c) => c > r.start && c < r.start + r.length), r.start + r.length];
@@ -2370,7 +2398,8 @@ function rightBearingOf(item: AreaItem, glyph: number): number {
 /** QTextLine::layout_helper for one line from `from`, in a width of `width` (1/64; Infinity for none), wrapping at
  *  word boundaries or, when a word is wider than the line, anywhere (QTextOption::WrapAtWordBoundaryOrAnywhere). */
 function areaLine(text: string, items: AreaItem[], logClusters: number[], attrs: ReturnType<typeof attributesOf>, from: number, width: number, anywhere: boolean): AreaLine {
-  // Broken anywhere, a tailored script breaks at its syllables (QUnicodeTools' indicAttributes…), not here.
+  // Broken anywhere, Tibetan and Khmer break at their syllables (QUnicodeTools' tibetanAttributes, khmerAttributes),
+  // not here.
   if (anywhere && attrs.tailored) throw new Unsupported('a tailored script broken anywhere');
   // Breakable white space (not a NoBreak one), and any white space (QCharAttributes::whiteSpace).
   const white = (i: number) => attrs.breakable[i] === 1;
@@ -2540,12 +2569,12 @@ function drawTextArea(node: XmlNode, style: Style, matrix: Matrix, drawing: Draw
     // A paragraph that ends with a line separator has one more line, empty, in the height of the layout's own font
     // (QTextLayout::createLine, setDefaultHeight): unknown here, so the paragraphs after it would be misplaced.
     if (text.endsWith('\u2028') && paragraphs.slice(index + 1).some((p) => p.text)) throw new Unsupported('a line separator before a tbreak');
-    const attrs = attributesOf(text);
     const logClusters: number[] = [];
     // The items, also cut around each run of line separators.
     const cuts = new Set<number>();
     for (let i = 1; i < text.length; i += 1) if ((text.charCodeAt(i) === 0x2028) !== (text.charCodeAt(i - 1) === 0x2028)) cuts.add(i);
     const pieces = itemsOf(text, paragraph.ranges.filter((r) => r.length > 0), cuts);
+    const attrs = attributesOf(text, pieces);
     const items: AreaItem[] = pieces.map((r) => {
       const run = shapeRun(text.slice(r.start, r.start + r.length), r.style, faceOf, true);
       const m = run.face.metrics;
