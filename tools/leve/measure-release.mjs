@@ -1,5 +1,5 @@
 // Item L5w: the page's memory as a user's browser has it, open and after the audio engine is let go (item L5v).
-//   node tools/leve/measure-release.mjs [score.mscz] [--also=<score>,...] [--cycles=N] [--idle=S] [--network] [--bare=N] [--all] [--snap=<prefix>]
+//   node tools/leve/measure-release.mjs [score.mscz] [--also=<score>,...] [--cycles=N] [--idle=S] [--network] [--bare=N] [--all] [--snap=<prefix>] [--xhr=N,<file>] [--fetch=N,<file>]
 // `--also` (item L7e) opens more scores, each in its tab, after the first, and shows the first one again before measuring.
 // measure-app.mjs drives the page with Playwright, which turns on the DevTools Network domain in the page and in every
 // worker; that domain's agent then keeps the body of each response the page fetches (in PartitionAlloc's "buffer"
@@ -208,6 +208,43 @@ await measure('open');
 await sleep(idleSeconds * 1000);
 await measure('open-idle');
 if (snap) await heapSnapshots(`${snap}-open`);
+// Item L3q: what the engine's worker downloaded while the engine waited (a synchronous XMLHttpRequest: the worker's
+// loadNow and the parts' placeholders)
+console.log(JSON.stringify({ waitedFor: await evaluate(`window.leveStats().then((s) => s.resources.filter((r) => r.initiatorType === 'xmlhttprequest').map((r) => [r.name.replace(/^.*\\/(res|engine)\\//, '$1/').replace(/\\?.*/, ''), r.decodedBodySize]))`) }));
+// `--xhr=N,<file>` / `--fetch=N,<file>` (item L3q): the engine's worker downloads the data file <file> (fonts/FreeSerif.ttf
+// by default, 3.3 MB) N times, as loadNow does (a synchronous XMLHttpRequest) or as loadAhead does (fetch), and lets the
+// bytes go; then the page is measured again, and after S seconds idle.
+for (const how of ['xhr', 'fetch']) {
+  const [times, file = 'fonts/FreeSerif.ttf'] = option(`--${how}`, '').split(',');
+  if (!Number(times)) continue;
+  const engineWorker = [...workers].find(([, type]) => type === 'worker')?.[0];
+  const { result } = await send('Runtime.evaluate', {
+    awaitPromise: true,
+    returnByValue: true,
+    expression: `(async () => {
+      const base = new URL('../', location.href.replace(/\\/assets\\/.*$/, '/assets/')).href;
+      const manifest = await (await fetch(base + 'res/manifest.json')).json();
+      const url = base + 'res/${file}?v=' + manifest.files['${file}'][1];
+      let bytes = 0;
+      for (let i = 0; i < ${Number(times)}; i += 1) {
+        if ('${how}' === 'xhr') {
+          const request = new XMLHttpRequest();
+          request.open('GET', url, false);
+          request.responseType = 'arraybuffer';
+          request.send();
+          bytes += new Uint8Array(request.response).length;
+        } else {
+          bytes += new Uint8Array(await (await fetch(url)).arrayBuffer()).length;
+        }
+      }
+      return bytes;
+    })()`,
+  }, engineWorker);
+  console.log(JSON.stringify({ [how]: Number(times), file, bytes: result.value }));
+  await measure(`${how}${times}`);
+  await sleep(idleSeconds * 1000);
+  await measure(`${how}${times}-idle`);
+}
 const BARE = "class Bare extends AudioWorkletProcessor { process(i, o) { for (const c of o[0]) for (let k = 0; k < c.length; k += 1) c[k] = 0.01 * Math.sin(currentFrame + k); return true; } } registerProcessor('bare', Bare);";
 for (let i = 1; i <= bare; i += 1) {
   await evaluate(`(async () => {

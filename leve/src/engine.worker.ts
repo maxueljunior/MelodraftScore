@@ -10,6 +10,7 @@
 // which files it will open (leve_wanted_files) and downloads those all at once.
 import { fontStylesOf, imageBytes, isSvg, type DrawItem, type DrawPage, type DrawPixmap, type FaceFile } from './draw';
 import type { PatternTileAt } from './svgLayer';
+import type { SvgFaceOf } from './svgImage';
 import type { FilterAt } from './svgFilter';
 import { fontForBrowser } from './fonts';
 import { displayNameOf, looksUpInstrumentsByName, zipEntries } from './scoreVersion';
@@ -1222,20 +1223,71 @@ async function withTextAreas(page: DrawPage): Promise<void> {
   }
 }
 
+/** Item L3q: runs `draw` with the faces of an SVG image's texts. A font file not here yet gets no face in that run,
+ *  and is noted; if any was, they are downloaded all at once, and `draw` runs again. Else each would come in the run,
+ *  one after the other, while the worker waits (loadNow, which stays for a file the download ahead did not bring). */
+async function withImageFaces<T>(draw: (faceOf: SvgFaceOf) => T): Promise<T> {
+  const [hb, { faces }] = await Promise.all([loadHarfBuzz(), import('./hb')]);
+  const notHere = (file: string) => {
+    if (engineHasFont(file)) return false;
+    try {
+      return missing.has(engine!.FS.lookupPath(`/res/${file}`).node);
+    } catch {
+      return false;
+    }
+  };
+  const wanted = new Set<string>();
+  const fonts = faces(engineFaceFile, engineFontBytes, hb);
+  try {
+    let drawn: { value: T } | null = null;
+    let failed: unknown = null;
+    try {
+      drawn = {
+        value: draw((font) => {
+          // (as faces does: bold is Qt's weight 75 or more)
+          const file = engineFaceFile(font.family, font.weight >= 75, Boolean(font.italic), font.type ?? 0)?.file;
+          if (file && notHere(file)) {
+            wanted.add(file);
+            return null;
+          }
+          return fonts.faceOf(font);
+        }),
+      };
+    } catch (error) {
+      failed = error;
+    }
+    if (!wanted.size) {
+      if (drawn) return drawn.value;
+      throw failed;
+    }
+    await loadAhead([...wanted]);
+  } finally {
+    fonts.close();
+  }
+  const again = faces(engineFaceFile, engineFontBytes, hb);
+  try {
+    return draw(again.faceOf);
+  } finally {
+    again.close();
+  }
+}
+
 /** The file as the desktop draws it (drawnAsQt), its pattern tiles in `tiles` and the filters the page draws in
  *  `filters`; null where nothing changes. */
 async function qtImage(svg: string, size: [number, number], tiles: PatternTileAt[], filters: FilterAt[]): Promise<string | null> {
   try {
     if (TEXT.test(svg)) {
       if (!engine || !manifest.fonts) return null;
-      const [hb, { drawnAsQt, loadLineBreaks }, { faces }] = await Promise.all([loadHarfBuzz(), import('./svgImage'), import('./hb')]);
+      const { drawnAsQt, loadLineBreaks } = await import('./svgImage');
       await loadLineBreaks(svg);
-      const fonts = faces(engineFaceFile, engineFontBytes, hb);
-      try {
-        return drawnAsQt(svg, fonts.faceOf, size, tiles, filters);
-      } finally {
-        fonts.close();
-      }
+      // (each run with its own tiles and filters: a run done again leaves none of the first's)
+      const run = await withImageFaces((faceOf) => {
+        const at = { tiles: [] as PatternTileAt[], filters: [] as FilterAt[] };
+        return { out: drawnAsQt(svg, faceOf, size, at.tiles, at.filters), ...at };
+      });
+      tiles.push(...run.tiles);
+      filters.push(...run.filters);
+      return run.out;
     }
     const { drawnAsQt } = await import('./svgImage');
     return drawnAsQt(svg, undefined, size, tiles, filters);
@@ -1248,14 +1300,9 @@ async function qtImage(svg: string, size: [number, number], tiles: PatternTileAt
 async function textAreaImage(svg: string): Promise<string | null> {
   if (!engine || !manifest.fonts) return null;
   try {
-    const [hb, { textAreasAsPaths, loadLineBreaks }, { faces }] = await Promise.all([loadHarfBuzz(), import('./svgImage'), import('./hb')]);
+    const { textAreasAsPaths, loadLineBreaks } = await import('./svgImage');
     await loadLineBreaks(svg);
-    const fonts = faces(engineFaceFile, engineFontBytes, hb);
-    try {
-      return textAreasAsPaths(svg, fonts.faceOf);
-    } finally {
-      fonts.close();
-    }
+    return await withImageFaces((faceOf) => textAreasAsPaths(svg, faceOf));
   } catch {
     return null;
   }
@@ -1340,12 +1387,13 @@ async function drawnFrom(json: string): Promise<{ result: DrawnPage; transfer: T
     if (!sentFonts.has(key)) {
       // The page's copy, made once, straight from the engine's memory (items L3m and L3n: each copy of FreeSerif is
       // 3.3 MB, and the allocator keeps the room of a freed one for a while). A file the engine never opened comes
-      // from the file system, downloaded here.
+      // from the file system, downloaded here without waiting (item L3q: the engine is not in a call, so one that does
+      // not come fails this page only, and does not start the engine again as a download it waited for does, L4o).
       let bytes = engineFont(used.file);
       if (!bytes) {
+        await loadAhead([used.file]);
         const { node } = e.FS.lookupPath(`/res/${used.file}`);
-        const file = missing.get(node);
-        if (file) loadNow(node, file);
+        if (missing.has(node)) throw new Error(`could not download ${used.file}`);
         bytes = node.contents!.subarray(0, node.usedBytes);
       }
       font.bytes = fontForBrowser(bytes);

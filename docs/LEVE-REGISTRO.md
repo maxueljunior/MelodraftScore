@@ -4,7 +4,7 @@ O que cada item de `docs/LEVE.md` entregou, com as medidas e as decisões que to
 
 ## Feitos
 
-L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l, L6l2, L6l3, L6l4, L6i, L5v, L5w, L6j, L6j2, L6j3, L6j4, L2h, L2h2, L2h3, L2h4, L2u (fechado sem mudar o motor), L2u2, L2u3, L2u4, L5l, L5l2, L5l3, L5l4, L5l5, L5l6, L5l10 (com o L5q), L5l11, L5l12, L5l13, L5l14, L5l16, L5l15, L5l17, L5l8, L5l7, L5l9, L3k, L5r, L5j, L5j2, L5j3, L3f (o painel que lê e navega; a entrada em Braille virou L3f2 e as Preferências > Braille, L3f3), L3f2 (a entrada de seis teclas; os avisos e o começo sem seleção viraram L3f4). L3f3, L3f4, L6m, L6o, L7e, L7f, L7g, L7i, L7k, L7l, L7j, L7n, L7o, L7m, L7m2, L7m3, L7p, L7m4, L7m5, L7m6, L4o, L4o2, L4o3. Cada item novo feito entra no fim desta lista.
+L0, L1, L2, L3a, L3b, L4, L2b, L6a, L2a, L5, L5b, L5d, L5g, L5h, L5c, L5f, L5k, L5m, L5n, L5p, L5o, L6b, L6c, L6d, L2g, L4d, L6h, L6g, L6e, L6f, L6k, L7, L7a, L7b, L7c, L7d, L6n, L2i, L4f, L4a, L4e, L3g, L3h, L3i, L3e, L3c, L3l, L3m, L3n, L3o, L3p, L3j, L4j, L4b (Band-in-a-Box e MuseData; os outros três importadores viraram L4b2 a L4b4), L4b2, L4b3, L4b4, L4m, L4n, L6p, L6q, L4l, L2j, L2k, L4k, L4i, L4c, L2l, L2e, L2m, L2o, L2p, L2q, L2r, L4p, L4q, L2n (fechado sem mudança), L2s, L2f, L2t, L4g, L4r, L4s, L4u, L4v, L4x, L4y, L4z, L4w, L4w2, L4w3, L4w4, L4w5, L4w6, L4h, L2d, L4h2 (fechado sem mudança), L3d, L2c, L5e, L5s, L5t, L5i, L6l, L6l2, L6l3, L6l4, L6i, L5v, L5w, L6j, L6j2, L6j3, L6j4, L2h, L2h2, L2h3, L2h4, L2u (fechado sem mudar o motor), L2u2, L2u3, L2u4, L5l, L5l2, L5l3, L5l4, L5l5, L5l6, L5l10 (com o L5q), L5l11, L5l12, L5l13, L5l14, L5l16, L5l15, L5l17, L5l8, L5l7, L5l9, L3k, L5r, L5j, L5j2, L5j3, L3f (o painel que lê e navega; a entrada em Braille virou L3f2 e as Preferências > Braille, L3f3), L3f2 (a entrada de seis teclas; os avisos e o começo sem seleção viraram L3f4). L3f3, L3f4, L6m, L6o, L7e, L7f, L7g, L7i, L7k, L7l, L7j, L7n, L7o, L7m, L7m2, L7m3, L7p, L7m4, L7m5, L7m6, L4o, L4o2, L4o3, L3q. Cada item novo feito entra no fim desta lista.
 
 ## Decisões de base (2026-11-15, movidas de `docs/LEVE.md` em 2026-11-17; continuam valendo)
 
@@ -2646,3 +2646,27 @@ O aviso `side-tab` do detector da impeccable no CSS gerado vinha de uma regra s�
 - Fica como estava (decisões do L4 e do L4o): o motor abre o `.mscz` sempre no modo forçado, então o "arquivo corrompido, abrir mesmo assim?" (`FileCorrupted`, da conferência depois de ler) e os avisos de versão não aparecem.
 - Build no Docker como no L7m6 (`parity-wasm:1`, volume `leve-cache`, `--memory 3g --memory-swap 6g`, `JOBS=4`, o `repo.tar` de `git -c core.autocrlf=false archive`, vigia de memória), uma vez; `compare-engines.mjs`, o `alone.mjs` do L7m e `menus.mjs --check` em contêineres com o volume; nenhum contêiner sobrou. O motor de antes ficou em `.cache/leve/engine/split-before-l4o3`; roteiros, arquivos e capturas em `.cache/leve/l4o3/` (fora do Git).
 - Testes: `npm test` 939 (1 pulado), `build:leve` sem erros, `test:leve` 109 de 109 (inteiro, os 10 últimos que o L4o2 não rodou entre eles), `menus.mjs --check` em dia.
+
+## L3q. O XHR síncrono do worker não guarda memória (2026-11-30)
+
+**Pronto.** Medido sem o Network do DevTools (`measure-release.mjs`), o download síncrono do worker não deixa nada: os ~14 MB por 3,3 MB de fontes que o L4k viu eram do agente do Network que o Playwright liga, e o `fetch` deixa o mesmo com ele ligado. O `loadNow` (o motor esperando um arquivo) também não deixa. Onde dava, o download passou a ser sem esperar e de uma vez: as fontes dos textos de uma imagem SVG (a passada de desenho anota as que faltam, elas são baixadas juntas pelo `loadAhead` e o desenho é refeito, só se faltou alguma) e a fonte que a página pede e o motor nunca abriu (`drawnFrom`: antes, o download que falhasse ali recriava o motor, L4o; agora só aquela página falha). `measure-release.mjs` ganhou `--xhr=N,<arquivo>` e `--fetch=N,<arquivo>` (o worker do motor baixa o arquivo N vezes e o solta) e mostra o que o motor esperou (`waitedFor`).
+
+**Comparado.** O desenho na tela, pelo hash do canvas, igual antes e depois em `svg-textarea`, `svg-text`, `svg-text-styles`, `svg-textarea-breaks` e `svg-features`; os downloads esperados nelas eram 4, 0, 1, 2 e 0, e agora 0 em todas. Os testes de navegador das imagens SVG (as exportações SVG, PDF e PNG com as posições do app) e o do L4o (a parte `musicxml` e as fontes da Liberation Sans Narrow recusadas) passam. Nada a comparar no app real (é o download da página).
+
+**Medido** (processo da página depois da coleta, neste Windows, `--cycles=0`). O que a página baixa só muda no worker: 12.725 → 12.884 bytes com Brotli (qualidade 11).
+
+| `triumph` aberta | Sem o Network | Com o Network (`--network`, como o Playwright) |
+|---|---|---|
+| Parada 30 s | 141 MB (`buffer` 2,1) | 154 MB (`buffer` 7,9) |
+| Depois de 4 × `FreeSerif.ttf` (13,2 MB) pelo XHR síncrono, parada | 136 MB (`buffer` 2,1) | 165 MB (`buffer` 24,7) |
+| Depois de 4 × `FreeSerif.ttf` pelo `fetch`, parada (aberta: 147 e 152) | 140 MB (`buffer` 2,0) | 165 MB (`buffer` 24,7) |
+
+- O que o motor espera ao abrir (`waitedFor`): `triumph`, `svg-text` e `edge-fonts.capx`, nada; `edge-arial-narrow.capx`, a `Edwin-Bold.otf` (121 KB); `reunion.mscz` (MuseScore 3), seis arquivos, um depois do outro (1,6 MB: `legacy-style-defaults-v3.mss`, `chords_legacy.xml`, `MScore.otf` e `Bravura.otf` com os `metadata.json`); `svg-textarea`, quatro fontes (1,7 MB) antes e nenhuma depois.
+- `triumph` com o worker novo: 143 a 145 MB aberta, 139 MB parada (antes 141 a 147 e 136 a 140: a variação entre medidas). `svg-textarea`: 150 MB antes, 151 depois.
+
+**Decisões.**
+- O `loadNow` fica onde o motor espera dentro de uma chamada (o `FS.open` e a parte pelo marcador): o motor é síncrono, e o download que falha ali continua recriando o motor (L4o). Fica também nas fontes que o worker lê de modo síncrono nas exportações (`engineFontBytes`), que falham sem recriar (`readingHere`); depois do desenho da página elas já estão no worker.
+- A primeira passada das imagens SVG é a própria passada de desenho, com uma face vazia para a fonte que falta: sem fonte faltando, nada é feito duas vezes. Uma fonte que só a segunda passada pedisse ainda viria pelo `loadNow`.
+- Item novo L3q2: os arquivos que o palpite (`leve_wanted_files`) não vê e o motor espera um a um, como os seis de `reunion` (pede um build do motor). A parte que um marcador baixa (`readBinary` e `new WebAssembly.Module`, síncronos) não foi medida: o worker baixa as partes antes (`loadPart`), e nenhuma veio tarde nas medidas.
+- Roteiros e registros das medidas no rascunho da sessão (fora do Git).
+- Testes: `npm test` 939 (1 pulado), `build:leve` sem erros, `test:leve` 109 de 109 (`--workers=2`).
