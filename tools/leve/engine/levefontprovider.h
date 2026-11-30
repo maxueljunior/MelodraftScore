@@ -12,6 +12,7 @@
  */
 #pragma once
 
+#include <functional>
 #include <map>
 #include <set>
 #include <memory>
@@ -63,8 +64,10 @@ public:
     //! Between these two calls, a text font file that was not opened before is not opened: the file is noted
     //! and the font measures nothing. For leve_wanted_files, which reads a score once only to learn the files
     //! its reading opens, and then throws that score away. Music fonts are still opened, because the engine
-    //! keeps their measures for good (EngravingFont::ensureLoad).
-    void startProbe();
+    //! keeps their measures for good (EngravingFont::ensureLoad). Item L3q2: but not a music font file `musicReady`
+    //! says the page has not downloaded yet (a text drawn in the music font, as a dynamic, measures it as a text, and
+    //! nothing keeps that while probing): it is noted as a text font is.
+    void startProbe(std::function<bool(const std::string&)> musicReady = nullptr);
     std::set<std::string> stopProbe();
 
     //! The bytes of a font file the engine has read (for good: the file stays for every size), or nullptr when
@@ -159,6 +162,7 @@ private:
     mutable std::map<std::string, std::unique_ptr<File> > m_files;
     mutable std::map<std::string, std::unique_ptr<Face> > m_faces;
     bool m_probing = false;
+    std::function<bool(const std::string&)> m_musicReady;
     mutable std::set<std::string> m_probed;
     mutable std::set<std::string> m_whole;
     //! Item L2t: what each cut copy covers, by the copy's path, read from coverage.txt next to the copies.

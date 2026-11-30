@@ -6,12 +6,21 @@
  */
 #pragma once
 
+#include <functional>
+#include <string>
+
 #include "global/io/ifilesystem.h"
 
 namespace leve {
 class PosixFileSystem : public muse::io::IFileSystem
 {
 public:
+    //! Item L3q2: while set, a data file (under /res) that `gate` refuses, by its path under /res, is not read: it
+    //! fails as a file not there. leve_wanted_files sets it while it reads a score a first time, so that the files the
+    //! page has not downloaded yet are noted and downloaded together, and not one after the other while the engine
+    //! waits. Empty: every file is read.
+    static void setReadGate(std::function<bool(const std::string&)> gate);
+
     muse::Ret exists(const muse::io::path_t& path) const override;
     muse::Ret remove(const muse::io::path_t& path, bool onlyIfEmpty = false) override;
     muse::Ret clear(const muse::io::path_t& path) override;

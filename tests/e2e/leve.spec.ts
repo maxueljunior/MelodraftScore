@@ -731,6 +731,40 @@ test.describe('light version', () => {
     }
   });
 
+  test('downloads ahead what reading a MuseScore 3 score opens, and the page number stacked texts push to a second page', async ({ page }) => {
+    await withFileInput(page);
+    // Item L3q2: a score from MuseScore 3 reads its version's default style, the legacy chord list and its music font
+    // (Emmentaler, with its metadata), and its dynamics the fallback one: the guess's first reading notes them without
+    // reading them, and they come all at once before it reads the score again. And the page number (Edwin Bold) of
+    // edge-arial-narrow.capx, whose texts stacked over each system push the fourth one to a second page. Before, the
+    // engine waited for each of them. No data file came while it waited (a synchronous request).
+    for (const [file, wanted] of [
+      [
+        REUNION,
+        [
+          'engraving/styles/legacy-style-defaults-v3.mss',
+          'engraving/styles/chords_legacy.xml',
+          'fonts/mscore/MScore.otf',
+          'fonts/mscore/metadata.json',
+          'fonts/bravura/Bravura.otf',
+          'fonts/bravura/metadata.json',
+        ],
+      ],
+      [CAP_ARIAL_NARROW, ['fonts/edwin/Edwin-Bold.otf']],
+    ] as const) {
+      await start(page);
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByRole('button', { name: 'Abrir outra…' }).click();
+      await (await chooser).setFiles(file);
+      await expect(page.getByRole('img', { name: /^Página 1 de/ })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+      const resources = (await engineStats(page)).resources;
+      for (const one of wanted) {
+        expect(resources.filter((r) => r.name.includes(`/res/${one}?`)).map((r) => r.initiatorType)).toEqual(['fetch']);
+      }
+      expect(resources.filter((r) => r.name.includes('/res/') && r.initiatorType === 'xmlhttprequest').map((r) => r.name)).toEqual([]);
+    }
+  });
+
   test('says "Import failed" for a Capella file with an error, and opens what was read, as the desktop app', async ({ page }) => {
     await withFileInput(page);
     await start(page);

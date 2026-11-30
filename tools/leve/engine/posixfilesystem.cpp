@@ -183,9 +183,20 @@ RetVal<ByteArray> PosixFileSystem::readFile(const path_t& filePath) const
     return rv;
 }
 
+static std::function<bool(const std::string&)> s_readGate;
+
+void PosixFileSystem::setReadGate(std::function<bool(const std::string&)> gate)
+{
+    s_readGate = std::move(gate);
+}
+
 Ret PosixFileSystem::readFile(const path_t& filePath, ByteArray& data) const
 {
-    FILE* f = ::fopen(real(filePath).c_str(), "rb");
+    const std::string p = real(filePath);
+    if (s_readGate && p.rfind("/res/", 0) == 0 && !s_readGate(p.substr(5))) {
+        return make_ret(Err::FSNotExist);
+    }
+    FILE* f = ::fopen(p.c_str(), "rb");
     if (!f) {
         return make_ret(Err::FSNotExist);
     }

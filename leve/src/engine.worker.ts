@@ -93,6 +93,9 @@ interface Engine {
   onExportDone?: (id: number, ok: number, message: string) => void;
   /** The engine's parts (tools/leve/engine/leveparts.js, item L4d). */
   leveParts: LeveParts;
+  /** Asked by the engine (item L3q2): whether the data file at `file` (its path under res/) is here already. While it
+   *  reads a score a first time (leve_wanted_files), it reads none that is not: it notes them instead. */
+  leveResReady?: (file: string) => boolean;
 }
 interface LeveParts {
   load(name: string): Promise<void>;
@@ -506,6 +509,14 @@ async function startEngine(files: Map<string, Uint8Array>): Promise<Engine> {
 
   addDataFiles(e, manifest.files);
   for (const [file, bytes] of files) if (file in manifest.files) put(e.FS.lookupPath(`/res/${file}`).node, bytes, file);
+  e.leveResReady = (file) => {
+    if (!(file in manifest.files)) return true;
+    try {
+      return !missing.has(e.FS.lookupPath(`/res/${file}`).node);
+    } catch {
+      return true;
+    }
+  };
 
   const open = e.FS.open;
   e.FS.open = (path: unknown, ...rest: unknown[]) => {
@@ -762,9 +773,14 @@ const OPEN_FILES = [
 /** Item L2p: what reading a score opens before leve_wanted_files can tell, since its own first reading opens it. The
  *  default chord list, chords_std.xml (2 KB with Brotli: the style's chordDescriptionFile, Score::checkChordList):
  *  an imported file is read with the default style, and a MuseScore file reads it when it has no chord list of its
- *  own (chordlist.xml: MscLoader; triumph has one). And Guitar Pro's style (GuitarProReader::read, 0.5 KB). */
+ *  own (chordlist.xml: MscLoader; triumph has one). And Guitar Pro's style (GuitarProReader::read, 0.5 KB). Item
+ *  L3q2: and Overture's table of the GB18030 characters (43 KB), which reading every .ove of the sweep opened, with
+ *  the default character set of Preferences > Import (GBK). */
 const CHORD_LIST = 'engraving/styles/chords_std.xml';
-const READ_FIRST: Record<string, string[]> = Object.fromEntries(['gp', 'gpx', 'gp3', 'gp4', 'gp5', 'gtp', 'ptb'].map((suffix) => [suffix, ['engraving/styles/gp-style.mss']]));
+const READ_FIRST: Record<string, string[]> = {
+  ...Object.fromEntries(['gp', 'gpx', 'gp3', 'gp4', 'gp5', 'gtp', 'ptb'].map((suffix) => [suffix, ['engraving/styles/gp-style.mss']])),
+  ove: ['codecs/gb18030-2.bin'],
+};
 
 function readFirst(suffix: string, bytes: Uint8Array, folder: WrittenFile[]): string[] {
   const OWN_CHORD_LIST = 'chordlist.xml';
@@ -779,13 +795,34 @@ function readFirst(suffix: string, bytes: Uint8Array, folder: WrittenFile[]): st
 /** The scores already read once to learn their data files, by name and size. */
 const probed = new Set<string>();
 
-/** The data files opening `file` will most likely read, by reading it a first time (leve_wanted_files). */
-function wantedFiles(file: string): string[] {
+/** The data files opening `file` will most likely read, by reading it a first time (leve_wanted_files); and (item
+ *  L3q2) those that reading opens itself and that are not here yet (leve_wanted_missed), which it did not read. */
+function wantedFiles(file: string): { files: string[]; missed: string[] } {
   try {
-    return JSON.parse(text(engine!.ccall('leve_wanted_files', 'number', ['string'], [file])) ?? '[]') as string[];
+    const files = JSON.parse(text(engine!.ccall('leve_wanted_files', 'number', ['string'], [file])) ?? '[]') as string[];
+    const missed = JSON.parse(text(engine!.ccall('leve_wanted_missed', 'number')) ?? '[]') as string[];
+    return { files, missed };
   } catch {
     // Only a guess: without it, the engine downloads each file when it opens it.
-    return [];
+    return { files: [], missed: [] };
+  }
+}
+
+/** Item L3q2: how many times a score is read to learn its files, at most. A score from MuseScore 3 reads a style of
+ *  that version's defaults, a chord list and its music font (reunion.mscz: and the fallback one, for its dynamics),
+ *  which the first reading notes, all together; the second reads them and makes the guess. */
+const WANTED_READINGS = 3;
+
+/** Downloads, all at once, the data files opening `file` will most likely read: the files its first reading noted
+ *  (it did not have them) come first, and it is read again with them, until it notes none. */
+async function loadWanted(file: string): Promise<void> {
+  for (let reading = 1; ; reading += 1) {
+    const { files, missed } = wantedFiles(file);
+    if (!missed.length || reading === WANTED_READINGS) {
+      await loadAhead([...missed, ...files]);
+      return;
+    }
+    await loadAhead(missed);
   }
 }
 
@@ -846,7 +883,7 @@ async function openScore(
   const probeKey = `${name}|${bytes.byteLength}`;
   if (!probed.has(probeKey)) {
     probed.add(probeKey);
-    await loadAhead(wantedFiles(file));
+    await loadWanted(file);
   }
   scoresRead += 1;
   const status = engine.ccall('leve_open', 'number', ['string'], [file]);

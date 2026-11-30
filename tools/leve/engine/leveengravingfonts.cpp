@@ -221,6 +221,82 @@ private:
     mutable std::unique_ptr<SymCodes> m_table;
 };
 
+//! Item L3q2: a music font while leve_wanted_files reads a score a first time without its files: it opens nothing. As
+//! EngravingFont, a symbol it has not got (by the table, LeveEngravingFontsProvider::lacks) goes to the fallback font;
+//! the others measure nothing (the reading only has to go on: what it measures is thrown away with the score). The
+//! fallback font's own has every symbol.
+class LeveProbeFont : public IEngravingFont
+{
+public:
+    LeveProbeFont(const LeveEngravingFontsProvider* provider, const std::string& name, const std::string& family,
+                  const std::string& lowerName)
+        : m_provider(provider), m_name(name), m_family(family), m_lowerName(lowerName) {}
+
+    const std::string& name() const override { return m_name; }
+    const std::string& family() const override { return m_family; }
+    std::unordered_map<Sid, PropertyValue> engravingDefaults() const override { return {}; }
+
+    bool isValid(SymId id) const override { return !lacks(id); }
+    char32_t symCode(SymId id) const override { return lacks(id) ? fallback()->symCode(id) : Smufl::smuflCode(id); }
+    SymId fromCode(char32_t code) const override { return fallback()->fromCode(code); }
+    muse::String toString(SymId id) const override { return muse::String::fromUcs4(symCode(id)); }
+
+    RectF bbox(SymId id, double mag) const override { return bbox(id, SizeF(mag, mag)); }
+    RectF bbox(SymId id, const SizeF& mag) const override { return lacks(id) ? fallback()->bbox(id, mag) : RectF(); }
+    RectF bbox(const SymIdList& ids, double mag) const override { return bbox(ids, SizeF(mag, mag)); }
+    RectF bbox(const SymIdList& ids, const SizeF& mag) const override
+    {
+        RectF r;
+        PointF pos;
+        for (SymId id : ids) {
+            r.unite(bbox(id, mag).translated(pos));
+            pos.rx() += advance(id, mag.width());
+        }
+        return r;
+    }
+    Shape shape(const SymIdList& ids, double mag) const override { return shape(ids, SizeF(mag, mag)); }
+    Shape shape(const SymIdList& ids, const SizeF& mag) const override
+    {
+        Shape sh;
+        PointF pos;
+        for (SymId id : ids) {
+            sh.add(Shape(bbox(id, mag)).translate(pos));
+            pos.rx() += advance(id, mag.width());
+        }
+        return sh;
+    }
+    Shape shapeWithCutouts(SymId id, double mag) override { return shapeWithCutouts(id, SizeF(mag, mag)); }
+    Shape shapeWithCutouts(SymId id, const SizeF& mag) override
+    {
+        return lacks(id) ? fallback()->shapeWithCutouts(id, mag) : Shape(RectF());
+    }
+
+    double width(SymId id, double mag) const override { return bbox(id, mag).width(); }
+    double width(const SymIdList& ids, double mag) const override { return bbox(ids, mag).width(); }
+    double height(SymId id, double mag) const override { return bbox(id, mag).height(); }
+    double advance(SymId id, double mag) const override { return lacks(id) ? fallback()->advance(id, mag) : 0.0; }
+
+    PointF smuflAnchor(SymId symId, SmuflAnchorId anchorId, double mag) const override
+    {
+        return lacks(symId) ? fallback()->smuflAnchor(symId, anchorId, mag) : PointF();
+    }
+
+    //! (the reading draws nothing)
+    void draw(SymId, muse::draw::Painter*, double, const PointF&, const double = 0) const override {}
+    void draw(SymId, muse::draw::Painter*, const SizeF&, const PointF&, const double = 0) const override {}
+    void draw(const SymIdList&, muse::draw::Painter*, double, const PointF&, const double = 0) const override {}
+    void draw(const SymIdList&, muse::draw::Painter*, const SizeF&, const PointF&, const double = 0) const override {}
+
+private:
+    bool lacks(SymId id) const { return m_provider->lacks(m_lowerName, id); }
+    IEngravingFontPtr fallback() const { return m_provider->fallbackFont(); }
+
+    const LeveEngravingFontsProvider* m_provider = nullptr;
+    std::string m_name;
+    std::string m_family;
+    std::string m_lowerName;
+};
+
 LeveEngravingFontsProvider::LeveEngravingFontsProvider()
     : EngravingFontsProvider(nullptr), m_fallbackFont(std::make_shared<LeveFallbackFont>(this))
 {
@@ -233,7 +309,83 @@ IEngravingFontPtr LeveEngravingFontsProvider::fallbackFont() const
 
 IEngravingFontPtr LeveEngravingFontsProvider::openedFallbackFont() const
 {
+    if (IEngravingFontPtr font = probeFont(m_fallbackName)) {
+        return font;
+    }
     return EngravingFontsProvider::fallbackFont();
+}
+
+void LeveEngravingFontsProvider::addInternalFont(const std::string& name, const std::string& family, const muse::io::path_t& filePath)
+{
+    m_internal[muse::strings::toLower(name)] = { name, family, filePath.toStdString() };
+    EngravingFontsProvider::addInternalFont(name, family, filePath);
+}
+
+void LeveEngravingFontsProvider::setFallbackFont(const std::string& name)
+{
+    m_fallbackName = name;
+    EngravingFontsProvider::setFallbackFont(name);
+}
+
+IEngravingFontPtr LeveEngravingFontsProvider::fontByName(const std::string& name) const
+{
+    if (IEngravingFontPtr font = probeFont(name)) {
+        return font;
+    }
+    return EngravingFontsProvider::fontByName(name);
+}
+
+bool LeveEngravingFontsProvider::isFallbackFont(const IEngravingFont* f) const
+{
+    auto it = m_probeFonts.find(muse::strings::toLower(m_fallbackName));
+    return (it != m_probeFonts.end() && it->second.get() == f) || EngravingFontsProvider::isFallbackFont(f);
+}
+
+void LeveEngravingFontsProvider::startProbe(std::function<bool(const std::string&)> ready)
+{
+    m_probeReady = std::move(ready);
+    m_probeFonts.clear();
+    m_probeMissed.clear();
+}
+
+std::set<std::string> LeveEngravingFontsProvider::stopProbe()
+{
+    m_probeReady = nullptr;
+    m_probeFonts.clear();
+    std::set<std::string> missed;
+    missed.swap(m_probeMissed);
+    return missed;
+}
+
+IEngravingFontPtr LeveEngravingFontsProvider::probeFont(const std::string& name) const
+{
+    if (!m_probeReady) {
+        return nullptr;
+    }
+    //! A name it has not got is the fallback font (EngravingFontsProvider::fontByName)
+    std::string key = muse::strings::toLower(name);
+    auto it = m_internal.find(key);
+    if (it == m_internal.end()) {
+        key = muse::strings::toLower(m_fallbackName);
+        it = m_internal.find(key);
+        if (it == m_internal.end()) {
+            return nullptr;
+        }
+    }
+    auto made = m_probeFonts.find(key);
+    if (made != m_probeFonts.end()) {
+        return made->second;
+    }
+    //! The files EngravingFont::ensureLoad reads (EngravingFontsProvider::addInternalFont)
+    const std::string metadata = muse::io::dirpath(muse::io::path_t(it->second.path)).toStdString() + "/metadata.json";
+    if (m_probeReady(it->second.path) && m_probeReady(metadata)) {
+        return nullptr;
+    }
+    m_probeMissed.insert(it->second.path);
+    m_probeMissed.insert(metadata);
+    std::shared_ptr<LeveProbeFont> font = std::make_shared<LeveProbeFont>(this, it->second.name, it->second.family, key);
+    m_probeFonts[key] = font;
+    return font;
 }
 
 bool LeveEngravingFontsProvider::writeSymCodes(const std::string& path) const

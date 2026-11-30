@@ -23,8 +23,10 @@
  */
 #pragma once
 
+#include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -32,6 +34,7 @@
 
 namespace leve {
 class LeveFallbackFont;
+class LeveProbeFont;
 
 //! MuseScore's EngravingFontsProvider, but the fallback font it hands out answers symCode, fromCode and toString from
 //! the table (res/fonts/bravura/symcodes.txt) and opens the font only for anything else. The engine sets Bravura as
@@ -60,10 +63,42 @@ public:
     //! Item L2p: the music text fonts the table is written for, by family (initFonts), the fallback one left out.
     void setMusicTextFonts(const std::vector<std::string>& families) { m_musicTextFonts = families; }
 
+    //! Item L3q2: while leve_wanted_files reads a score a first time, a music font whose files (the font and its
+    //! metadata.json, by their path as given to addInternalFont) `ready` says the page has not downloaded yet is not
+    //! loaded: loading it would wait for each file, one after the other, and a font loaded without its files would stay
+    //! so. fontByName and the fallback font hand out in its place a font that opens nothing (LeveProbeFont): the symbols
+    //! the table says it has not got go to the fallback font, as EngravingFont sends them, and the others measure
+    //! nothing. stopProbe ends it and returns those fonts' files, to be downloaded before the score is read again.
+    void startProbe(std::function<bool(const std::string&)> ready);
+    std::set<std::string> stopProbe();
+
+    void addInternalFont(const std::string& name, const std::string& family, const muse::io::path_t& filePath) override;
+    void setFallbackFont(const std::string& name) override;
+    mu::engraving::IEngravingFontPtr fontByName(const std::string& name) const override;
+    bool isFallbackFont(const mu::engraving::IEngravingFont* f) const override;
+
 private:
     friend class LeveFallbackFont;
-    //! The fallback font itself, opened (EngravingFontsProvider::fallbackFont).
+    friend class LeveProbeFont;
+    //! The fallback font itself, opened (EngravingFontsProvider::fallbackFont); while probing, without its files, the
+    //! font that opens nothing in its place.
     mu::engraving::IEngravingFontPtr openedFallbackFont() const;
+    //! Item L3q2: while probing, the font that opens nothing in place of the music font `name` (any case; a name it has
+    //! not got is the fallback font, as EngravingFontsProvider::fontByName), when its files are not downloaded yet; null
+    //! otherwise.
+    mu::engraving::IEngravingFontPtr probeFont(const std::string& name) const;
+
+    //! Item L3q2: each music font's name, family and file, by its name in lower case (addInternalFont)
+    struct Internal {
+        std::string name;
+        std::string family;
+        std::string path;
+    };
+    std::map<std::string, Internal> m_internal;
+    std::string m_fallbackName;
+    std::function<bool(const std::string&)> m_probeReady;
+    mutable std::map<std::string, std::shared_ptr<LeveProbeFont> > m_probeFonts;
+    mutable std::set<std::string> m_probeMissed;
 
     std::shared_ptr<LeveFallbackFont> m_fallbackFont;
     //! Item L2o: the table of the symbols each font has not got, by font name, read when first asked; empty when

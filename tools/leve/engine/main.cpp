@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <emscripten.h>
 #include <malloc.h>
 #include <map>
 #include <set>
@@ -1301,10 +1302,12 @@ static void layoutGuess(const Score* score, bool& measureNumber, bool& secondPag
     bool empty = true;           // nothing on the pages yet
     bool newSystem = true;       // the next measure starts a system
     bool newPage = false;        // ... and a page
+    bool firstOnPage = false;    // the system is the first of its page
     int no = 0;                  // MeasureLayout::adjustMeasureNo
     bool prevStarts = false;     // the measure before started a system
     //! Something of `height` under what is on the page, `distance` below it
     auto place = [&](double height, double distance) {
+        firstOnPage = empty || newPage || y + distance + height > pageHeight;
         if (empty) {
             y = height;
         } else if (newPage || y + distance + height > pageHeight) {
@@ -1315,6 +1318,64 @@ static void layoutGuess(const Score* score, bool& measureNumber, bool& secondPag
         }
         empty = newPage = false;
     };
+    //! Item L3q2: the texts above a staff that autoplace stacks, each over the ones before it that it would overlap
+    //! (autoplaceSegmentElement, against the skyline): edge-arial-narrow.capx has 16 in a staircase over each system,
+    //! which push the fourth system to a second page. Each text from its place in the measure, as wide as its
+    //! characters (0.45 em each, as the names), each row 1.1 em high; only the rows past the first count, which the
+    //! distances above leave room for. The system's rows, by staff: its texts' left and right ends, and their tops.
+    struct Stacked {
+        double left;
+        double right;
+        double top;
+    };
+    std::map<staff_idx_t, std::vector<Stacked> > stacked;
+    auto stackTexts = [&](const Measure* m, double measureX, double width) {
+        for (const Segment* s = m->first(); s; s = s->next()) {
+            for (const EngravingItem* e : s->annotations()) {
+                if (!e || !e->isTextBase() || !e->autoplace() || !e->placeAbove()
+                    || !(e->isStaffText() || e->isSystemText() || e->isExpression() || e->isTempoText() || e->isRehearsalMark())) {
+                    continue;
+                }
+                const TextBase* text = toTextBase(e);
+                const double em = text->size() * mu::engraving::DPI / mu::engraving::PPI
+                                  * (text->sizeIsSpatiumDependent() ? sp / (5.0 * mu::engraving::DPI / mu::engraving::PPI) : 1.0);
+                const double left = measureX + width * (s->rtick() / m->ticks()).toDouble();
+                const double right = left + double(text->plainText().size()) * 0.45 * em;
+                std::vector<Stacked>& rows = stacked[e->staffIdx()];
+                double top = 0.0;
+                for (const Stacked& r : rows) {
+                    if (r.left < right && left < r.right) {
+                        top = std::max(top, r.top);
+                    }
+                }
+                rows.push_back({ left, right, top + 1.1 * em });
+            }
+        }
+    };
+    //! The system ended: its stacked texts push it down, to the next page when it is not the first of its own
+    auto endSystem = [&]() {
+        double height = 0.0;
+        for (const auto& [staff, rows] : stacked) {
+            double top = 0.0;
+            double row = 0.0;
+            for (const Stacked& r : rows) {
+                top = std::max(top, r.top);
+                row = row > 0.0 ? std::min(row, r.top) : r.top;
+            }
+            height += top - row;
+        }
+        stacked.clear();
+        if (height <= 0.0) {
+            return;
+        }
+        if (y + height > pageHeight && !firstOnPage) {
+            secondPage = true;
+            y = staffHeights + height;
+            firstOnPage = true;
+        } else {
+            y += height;
+        }
+    };
     for (const MeasureBase* mb = score->first(); mb && !(measureNumber && secondPage); mb = mb->next()) {
         if (mb->isMeasure()) {
             const Measure* m = toMeasure(mb);
@@ -1322,11 +1383,13 @@ static void layoutGuess(const Score* score, bool& measureNumber, bool& secondPag
             const double systemHeader = header + (firstSystem ? std::max(firstNames, firstIndent - brackets) : otherNames);
             const bool starts = newSystem || x + width > systemWidth;
             if (starts) {
+                endSystem();
                 place(staffHeights, systemDistance);
                 newSystem = false;
                 x = systemHeader;
                 firstSystem = false;
             }
+            stackTexts(m, x, width);
             x += width;
 
             //! Measure::showMeasureNumber and showMeasureNumberInAutoMode, with the system's first measure guessed
@@ -1359,6 +1422,7 @@ static void layoutGuess(const Score* score, bool& measureNumber, bool& secondPag
             prevStarts = starts;
         } else if (!mb->isHBox()) {
             //! A vertical frame is a system of its own
+            endSystem();
             place(mb->isVBox() ? toBox(mb)->boxHeight().val() * sp : 0.0, 0.0);
             newSystem = true;
         }
@@ -1372,10 +1436,26 @@ static void layoutGuess(const Score* score, bool& measureNumber, bool& secondPag
             firstSystem = true;
         }
     }
+    endSystem();
 }
+
+//! Item L3q2: whether the page has the data file `file` (its path under /res) already, so that opening it waits for
+//! nothing: Module.leveResReady, which the page's worker sets. Without it (the tools in Node) every file is here.
+EM_JS(int, leve_res_ready, (const char* file), {
+    return !Module.leveResReady || Module.leveResReady(UTF8ToString(file)) ? 1 : 0;
+});
+
+//! Item L3q2: the data files the last leve_wanted_files did not read because the page had not downloaded them yet.
+static std::set<std::string> s_wantedMissed;
 
 //! The data files that leve_open(path) will most likely read, as a JSON array of paths under /res, so the page
 //! can download them all at once before it opens the score (the engine waits for each file it opens).
+//! Item L3q2: what the reading itself opens, the page may not have yet: a style file (the defaults of the version the
+//! score was written with, ReadStyleHook::setupDefaultStyle; a chord list, Score::checkChordList) and a music font
+//! with its metadata (the style's, which Read302 asks for; the fallback one, for a symbol it has not got). Those are
+//! not read (PosixFileSystem::setReadGate, LeveEngravingFontsProvider::startProbe) but noted (leve_wanted_missed),
+//! and the reading goes on without them: the page downloads them together and asks again, and then the guess is the
+//! score's. Before, the engine waited for each of them, one after the other (reunion.mscz, from MuseScore 3: six).
 //! It reads the file a first time, as leve_open does but without laying it out and without opening any font
 //! file it does not have yet (LeveFontProvider::startProbe): the text fonts the reading measures are noted.
 //! Then, from what was read, the files the layout opens: the music font of the style (with its metadata), the
@@ -1495,7 +1575,20 @@ char* leve_wanted_files(const char* path)
         edwin.setPointSizeF(10);
         FontMetrics::capHeight(edwin);
     }
-    s_fontProvider->startProbe();
+    //! Item L3q2: the style files and the music fonts the page has not got yet are noted, not read
+    auto musicReady = [&underRes](const std::string& path) {
+        return s_fontProvider->fileData(path) != nullptr || leve_res_ready(underRes(path).c_str()) == 1;
+    };
+    s_fontProvider->startProbe(musicReady);
+    s_wantedMissed.clear();
+    leve::PosixFileSystem::setReadGate([](const std::string& file) {
+        if (file.rfind("engraving/styles/", 0) != 0 || leve_res_ready(file.c_str()) == 1) {
+            return true;
+        }
+        s_wantedMissed.insert(file);
+        return false;
+    });
+    s_engravingFonts->startProbe(musicReady);
     bool read = false;
     if (isMuseScoreFile(suffix)) {
         MscReader::Params params;
@@ -1944,6 +2037,10 @@ char* leve_wanted_files(const char* path)
             addPath(whole);
         }
     }
+    leve::PosixFileSystem::setReadGate(nullptr);
+    for (const std::string& file : s_engravingFonts->stopProbe()) {
+        s_wantedMissed.insert(underRes(file));
+    }
 
     std::string json = "[";
     for (const std::string& file : files) {
@@ -1953,6 +2050,19 @@ char* leve_wanted_files(const char* path)
     char* out = static_cast<char*>(std::malloc(json.size() + 1));
     std::memcpy(out, json.c_str(), json.size() + 1);
     return out;
+}
+
+//! Item L3q2: the data files the last leve_wanted_files did not read because the page had not got them (its
+//! Module.leveResReady said so), as a JSON array of paths under /res: when there is any, the guess was made without
+//! them, and the page downloads them and asks again. The caller frees the result with leve_free.
+char* leve_wanted_missed()
+{
+    std::string json = "[";
+    for (const std::string& file : s_wantedMissed) {
+        json += (json.size() > 1 ? ", \"" : "\"") + file + "\"";
+    }
+    json += "]";
+    return copyText(json);
 }
 
 //! The pages of the notation shown (the score's, or a part's: leve_view), or of the notation chosen for File > Export

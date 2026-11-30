@@ -842,9 +842,10 @@ LeveFontProvider::Resolved LeveFontProvider::resolve(const String& family, bool 
     return resolved;
 }
 
-void LeveFontProvider::startProbe()
+void LeveFontProvider::startProbe(std::function<bool(const std::string&)> musicReady)
 {
     m_probing = true;
+    m_musicReady = std::move(musicReady);
     m_probed.clear();
     m_whole.clear();
 }
@@ -852,6 +853,7 @@ void LeveFontProvider::startProbe()
 std::set<std::string> LeveFontProvider::stopProbe()
 {
     m_probing = false;
+    m_musicReady = nullptr;
     return std::move(m_probed);
 }
 
@@ -999,7 +1001,8 @@ LeveFontProvider::Face* LeveFontProvider::faceAt(const std::string& path, bool f
         return it->second.get();
     }
 
-    if (m_probing && f.type() != Font::Type::MusicSymbol && m_files.find(path) == m_files.end()) {
+    if (m_probing && m_files.find(path) == m_files.end()
+        && (f.type() != Font::Type::MusicSymbol || (m_musicReady && !m_musicReady(path)))) {
         m_probed.insert(fileToOpen(path));
         return nullptr;
     }
