@@ -1207,7 +1207,13 @@ export interface FaceFile {
   italic: boolean;
   /** The family is not known: this is the default font (item L4v). */
   substituted?: boolean;
+  /** The whole font, in place of a copy cut to some scripts that does not cover a text (hb.ts's fileOf, item L4z2). */
+  uncut?: boolean;
 }
+
+/** A character outside the scripts of the font copies cut to them (L2f, tools/leve/text-subsets.mjs's COVERAGE): an
+ *  SVG image's text with one may need a whole font, which the browser has not (item L4z3, svgImage.ts). */
+export const OUTSIDE_CUT = /[^\0-ԯḀ-῿ -⃏℀-↏♩-♯ﬀ-ﬆ￰-￿\u{1d100}-\u{1d1ff}]/u;
 
 /** What the browser imitates when a text asks for a style its font file has not (Chromium's synthetic bold and
  *  italic, measured on its canvas): the outline grows by a stroke of 1/32 of the size, and slants by 1/4. */

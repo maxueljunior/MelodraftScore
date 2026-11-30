@@ -2256,22 +2256,33 @@ test.describe('light version', () => {
       ctx.fillRect(0, 0, image.width, image.height);
       ctx.drawImage(image, 0, 0);
       const { data } = ctx.getImageData(0, 0, image.width, image.height);
-      return [0, 1, 2, 3, 4].map((k) => {
-        const x0 = Math.floor((708.66 + k * 1488.19) / 10) - 4;
+      const count = (x0: number, x1: number, y0: number, y1: number) => {
         let n = 0;
-        for (let y = 207; y <= 283; y += 1)
-          for (let x = x0; x <= x0 + 140; x += 1) {
+        for (let y = y0; y <= y1; y += 1)
+          for (let x = x0; x <= x1; x += 1) {
             const p = (y * image.width + x) * 4;
             if (Math.min(data[p], data[p + 1], data[p + 2]) < 128) n += 1;
           }
         return n;
+      };
+      const images = [0, 1, 2, 3, 4].map((k) => {
+        const x0 = Math.floor((708.66 + k * 1488.19) / 10) - 4;
+        return count(x0, x0 + 140, 207, 283);
       });
+      // Item L4z3: the Thai <text>'s row, and the Devanagari and Latin one's, of the first image.
+      return [...images, count(117, 161, 229, 245), count(117, 161, 246, 260)];
     }, png.bytes.toString('base64'));
     // (before, the browser drew none of the textAreas: a few dozen pixels, the <text>s', in the first image only)
     [486, 260, 372, 226, 203].forEach((desktop, i) => {
       expect(dark[i], `image ${i}`).toBeGreaterThan(desktop * 0.8);
       expect(dark[i], `image ${i}`).toBeLessThan(desktop * 1.25);
     });
+    // Item L4z3: the <text>s in the whole FreeSerif and FreeSans, as paths (before, the browser's own fonts: 89 and 42
+    // dark pixels against the desktop's 46 and 66).
+    expect(dark[5], 'Thai <text>').toBeGreaterThan(46 * 0.8);
+    expect(dark[5], 'Thai <text>').toBeLessThan(46 * 1.25);
+    expect(dark[6], 'Devanagari <text>').toBeGreaterThan(66 * 0.75);
+    expect(dark[6], 'Devanagari <text>').toBeLessThan(66 * 1.25);
     await context.close();
   });
 

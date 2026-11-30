@@ -8,7 +8,7 @@
 // only this thread). So the engine reads exactly the files the open score needs, without any list kept by hand.
 // To spare the waits one after the other on a slow network, before opening a score the worker asks the engine
 // which files it will open (leve_wanted_files) and downloads those all at once.
-import { fontStylesOf, imageBytes, isSvg, type DrawItem, type DrawPage, type DrawPixmap, type FaceFile } from './draw';
+import { fontStylesOf, imageBytes, isSvg, OUTSIDE_CUT, type DrawItem, type DrawPage, type DrawPixmap, type FaceFile } from './draw';
 import type { PatternTileAt } from './svgLayer';
 import type { SvgFaceOf } from './svgImage';
 import type { FilterAt } from './svgFilter';
@@ -1223,6 +1223,8 @@ const areaImages = new Map<string, { data: string; tiles?: PatternTileAt[]; filt
 const TEXT_AREA = /<(?:[\w.-]+:)?textArea[\s/>]/;
 const DRAWN_AS_QT = /<(?:[\w.-]+:)?(?:textArea|marker|symbol|image|pattern|filter|mask)[\s/>]/;
 const TEXT = /<(?:[\w.-]+:)?text(?:Area)?[\s/>]/;
+/** A text that may need a whole font, which the browser has not (item L4z3): drawn here as paths. */
+const wholeFontText = (svg: string): boolean => TEXT.test(svg) && (OUTSIDE_CUT.test(svg) || svg.includes('&#'));
 const AREA_IMAGES = 32;
 
 async function withTextAreas(page: DrawPage): Promise<void> {
@@ -1241,7 +1243,7 @@ async function withTextAreas(page: DrawPage): Promise<void> {
         const svg = new TextDecoder().decode(imageBytes(data));
         const tiles: PatternTileAt[] = [];
         const filters: FilterAt[] = [];
-        const out = DRAWN_AS_QT.test(svg) ? await qtImage(svg, pixmap.pmSize, tiles, filters) : null;
+        const out = DRAWN_AS_QT.test(svg) || wholeFontText(svg) ? await qtImage(svg, pixmap.pmSize, tiles, filters) : null;
         if (out !== null) {
           const bytes = new TextEncoder().encode(out);
           let binary = '';
@@ -1815,9 +1817,9 @@ const rasterizing = new Map<number, (rgba: Uint8ClampedArray | null) => void>();
 let nextRaster = 0;
 /** An SVG image's pixels, drawn by the page: a worker has no SVG decoder (pdf.ts, setSvgRasterizer). */
 async function rasterizeOnPage(bytes: Uint8Array, width: number, height: number): Promise<Uint8ClampedArray | null> {
-  // A textArea, which the page would not draw, laid out here (item L4y).
+  // A textArea, which the page would not draw, laid out here (item L4y), and a text in a whole font (item L4z3).
   const svg = new TextDecoder().decode(bytes);
-  const out = TEXT_AREA.test(svg) ? await textAreaImage(svg) : null;
+  const out = TEXT_AREA.test(svg) || wholeFontText(svg) ? await textAreaImage(svg) : null;
   if (out !== null) bytes = new TextEncoder().encode(out);
   return new Promise((resolve) => {
     const raster = nextRaster++;
