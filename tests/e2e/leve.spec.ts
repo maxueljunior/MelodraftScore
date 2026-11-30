@@ -2358,10 +2358,14 @@ test.describe('light version', () => {
   // (svg-filters-desktop.png, MuseScore4.exe -r 120 -o), and the screen as the PNG at its dpi. Item L4w6: the same
   // for a filter with a mask, in a turned or flipped drawing, through a <use>, with markers, patterns or a textArea
   // inside, and a flood of currentColor (svg-filters-rest.mscz; its fifth image's textArea gives 32 pixels with no
-  // filter, the browser's antialiasing of the glyphs, item L2h, and 63 with the shadow, which doubles them).
-  for (const [score, desktop, limits] of [
-    ['svg-filters', 'svg-filters-desktop', [5, 5, 5, 5, 5]],
-    ['svg-filters-rest', 'svg-filters-rest-desktop', [5, 5, 5, 5, 80]],
+  // filter, the browser's antialiasing of the glyphs, item L2h, and 63 with the shadow, which doubles them). Item
+  // L4w7: masks of colours, with no filter, as Qt reads them, red and blue swapped (svg-masks.mscz, pixels 12 apart:
+  // with the browser's luminance 3161, 3709, 39, 3235 and 2772; now 0, 5, 39, 1 and 0; the third image is L4w6's
+  // masks after a filter, which stay under 40).
+  for (const [score, desktop, limits, apart] of [
+    ['svg-filters', 'svg-filters-desktop', [5, 5, 5, 5, 5], 40],
+    ['svg-filters-rest', 'svg-filters-rest-desktop', [5, 5, 5, 5, 80], 40],
+    ['svg-masks', 'svg-masks-desktop', [5, 10, 50, 5, 5], 12],
   ] as const)
   test(`SVG images with the other filter primitives: drawn as the desktop (${score})`, async ({ browser }) => {
     const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
@@ -2384,10 +2388,10 @@ test.describe('light version', () => {
       await dialog.getByLabel('Resolução:').press('Tab');
       return (await downloaded(page, () => go.click())).bytes.toString('base64');
     };
-    // Per image, the pixels more than 40 of 255 off with none of the 3 × 3 around within 40 (with the browser's
-    // filters: 1457, 460, 3448, 166 and 2; now 0 in each).
+    // Per image, the pixels more than `apart` (40, or 12) of 255 off with none of the 3 × 3 around within it (with
+    // the browser's filters: 1457, 460, 3448, 166 and 2; now 0 in each).
     const off = await page.evaluate(
-      async ([a, b]) => {
+      async ([a, b, apart]) => {
         const pixels = async (base64: string) => {
           const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
           const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
@@ -2406,15 +2410,15 @@ test.describe('light version', () => {
           for (let py = 207; py <= 283; py += 1)
             for (let px = Math.floor(x) - 4; px <= Math.ceil(x + 132.3) + 4; px += 1) {
               const i = (py * A.w + px) * 4;
-              if (diff(i, i) <= 40) continue;
+              if (diff(i, i) <= apart) continue;
               let near = 255;
               for (let v = py - 1; v <= py + 1; v += 1) for (let u = px - 1; u <= px + 1; u += 1) near = Math.min(near, diff(i, (v * A.w + u) * 4));
-              if (near > 40) n += 1;
+              if (near > apart) n += 1;
             }
           return n;
         });
       },
-      [readFileSync(`tests/fixtures/canvas/${desktop}.png`).toString('base64'), await exportPng(120)],
+      [readFileSync(`tests/fixtures/canvas/${desktop}.png`).toString('base64'), await exportPng(120), apart] as const,
     );
     expect(off).not.toBeNull();
     off!.forEach((n, i) => expect(n, `image ${i + 1}`).toBeLessThanOrEqual(limits[i]));

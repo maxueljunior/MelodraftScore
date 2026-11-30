@@ -1215,13 +1215,13 @@ function engineFontBytes(file: string): Uint8Array {
 }
 
 // --- An SVG image on the screen as the desktop draws it (items L4y, L4w2): the browser draws no textArea (it is SVG
-// Tiny 1.2's), and draws markers, symbols, <image>s, patterns and filters otherwise than QSvgRenderer, so the page
-// gets the image with those as Qt draws them (svgImage.ts's drawnAsQt). svgImage.ts is downloaded only for a page
-// with such an image, and HarfBuzz only when it also has a text. Each image once (the last ones are kept).
+// Tiny 1.2's), and draws markers, symbols, <image>s, patterns, filters and masks (L4w7) otherwise than QSvgRenderer,
+// so the page gets the image with those as Qt draws them (svgImage.ts's drawnAsQt). svgImage.ts is downloaded only
+// for a page with such an image, and HarfBuzz only when it also has a text. Each image once (the last ones are kept).
 
 const areaImages = new Map<string, { data: string; tiles?: PatternTileAt[]; filters?: FilterAt[] }>();
 const TEXT_AREA = /<(?:[\w.-]+:)?textArea[\s/>]/;
-const DRAWN_AS_QT = /<(?:[\w.-]+:)?(?:textArea|marker|symbol|image|pattern|filter)[\s/>]/;
+const DRAWN_AS_QT = /<(?:[\w.-]+:)?(?:textArea|marker|symbol|image|pattern|filter|mask)[\s/>]/;
 const TEXT = /<(?:[\w.-]+:)?text(?:Area)?[\s/>]/;
 const AREA_IMAGES = 32;
 

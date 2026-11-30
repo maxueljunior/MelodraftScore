@@ -201,7 +201,8 @@ export function textAreasAsPaths(text: string, faceOf: SvgFaceOf): string | null
  *  in the engine's units (draw.ts's pmSize): a pattern's tile is made at the PDF's 1200 dpi, and each one goes in
  *  `tiles`, for the page to make it at the resolution it draws at (item L4w3, svgLayer.ts's tiledAt). An element
  *  with a filter Qt applies stays, between two comments, and goes in `filters`, for the page to draw it as Qt at its
- *  pixels (items L4w4 and L4w5, svgFilter.ts's filteredAt). The rest stays the browser's. Null
+ *  pixels (items L4w4 and L4w5, svgFilter.ts's filteredAt). Each mask's content goes through a filter that swaps
+ *  red and blue, as Qt reads it (item L4w7, maskPieces). The rest stays the browser's. Null
  *  when nothing changes. */
 export function drawnAsQt(text: string, faceOf: SvgFaceOf | undefined, size: [number, number], tiles?: PatternTileAt[], filters?: FilterAt[]): string | null {
   return forTheBrowser(text, faceOf, size, tiles, filters);
@@ -302,6 +303,8 @@ function forTheBrowser(text: string, faceOf: SvgFaceOf | undefined, size: [numbe
     };
     const rootStyle = styleOf(root, ROOT_STYLE, drawing);
     for (const child of root.children) visit(child, rootStyle, IDENTITY, pieces, false, 0);
+    // Each mask's red and blue as Qt reads them (item L4w7).
+    if (size) pieces.push(...maskPieces(text, drawing));
     if (!pieces.length) return null;
     tiles?.push(...writer.tiles);
     filters?.push(...writer.filters);
@@ -1872,10 +1875,60 @@ function patternOf(node: XmlNode, elements: SvgPathElement[], at: NonNullable<St
   };
 }
 
-/** The file's elements as definitions, for what a layer or a tile refers to; written once. */
+/** The file's elements as definitions, for what a layer or a tile refers to, each mask's content through the filter
+ *  that swaps red and blue (item L4w7, maskPieces); written once. */
 function defsOf(drawing: Drawing): string {
   drawing.cache ??= {};
-  return (drawing.cache.defs ??= `<defs>${drawing.root.children.map((c) => xmlOf(c)).join('')}</defs>`);
+  if (drawing.cache.defs !== undefined) return drawing.cache.defs;
+  const id = swapId(drawing);
+  let masks = false;
+  const write = (n: XmlNode): string => {
+    if (n.parts || n.name === 'style') return xmlOf(n);
+    const inner = n.children.map(write).join('');
+    if (n.name !== 'mask') return xmlOf(n, n.name, '', inner);
+    masks = true;
+    return xmlOf(n, 'mask', '', `<g filter="url(#${id})">${inner}</g>`);
+  };
+  const body = drawing.root.children.map(write).join('');
+  return (drawing.cache.defs = `<defs>${body}${masks ? swapFilter(id) : ''}</defs>`);
+}
+
+/** The id of the filter that swaps a mask's red and blue: one the file has not. */
+function swapId(drawing: Drawing): string {
+  let id = 'qt-rb';
+  while (drawing.ids.has(id)) id += 'x';
+  return id;
+}
+
+/** A filter that swaps red and blue, exactly (in sRGB), over any region (`p` the prefix of SVG's namespace). */
+function swapFilter(id: string, p = ''): string {
+  return (
+    `<${p}filter id="${id}" filterUnits="userSpaceOnUse" x="-1e6" y="-1e6" width="2e6" height="2e6" color-interpolation-filters="sRGB">` +
+    `<${p}feColorMatrix type="matrix" values="0 0 1 0 0 0 1 0 0 0 1 0 0 0 0 0 0 0 1 0"/></${p}filter>`
+  );
+}
+
+/** QSvgMask::createMask draws the mask's content into an image of Format_RGBA8888 and applyMaskToBuffer reads its
+ *  pixels as QRgb, so Qt takes red for blue and blue for red in the luminance (0.2125 of blue, 0.0721 of red; the
+ *  app confirmed it, item L4w7): the pieces that put each mask's content through a filter that swaps them, for the
+ *  browser. A self-closing mask has no content. */
+function maskPieces(text: string, drawing: Drawing): Piece[] {
+  const out: Piece[] = [];
+  const id = swapId(drawing);
+  let first = true;
+  for (const node of new Set(drawing.ids.values())) {
+    if (node.name !== 'mask' || !node.span) continue;
+    const [start, end] = node.span;
+    const tag = /^<([\w.-]+:)?mask(?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*>/.exec(text.slice(start, end));
+    if (!tag) continue;
+    const open = start + tag[0].length;
+    const close = text.lastIndexOf('</', end - 1);
+    if (close < open) continue;
+    const p = tag[1] ?? '';
+    out.push([open, open, `<${p}g filter="url(#${id})">`], [close, close, `</${p}g>${first ? swapFilter(id, p) : ''}`]);
+    first = false;
+  }
+  return out;
 }
 
 /** A layer's element for the browser (SvgLayer's svg): the file's elements as definitions (what it refers to), then

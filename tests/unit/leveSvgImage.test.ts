@@ -438,6 +438,24 @@ describe('readSvgImage', () => {
     // The element alone, without its filter, its opacity and its transform.
     expect(f.svg).toContain(';opacity:1;transform:none;filter:none;mask:none"><rect x="10"');
   });
+
+  it("puts each mask's content through a filter that swaps red and blue, as Qt reads the mask (item L4w7)", () => {
+    const file = svgOf(
+      '<defs><mask id="m"><rect width="9" height="9" fill="red"/></mask><mask id="e"/></defs>' +
+        '<s:mask xmlns:s="http://www.w3.org/2000/svg" id="n"><rect width="9" height="9" fill="blue"/></s:mask>' +
+        '<rect width="5" height="5" mask="url(#m)"/>',
+    );
+    const out = drawnAsQt(file, undefined, [100, 100])!;
+    expect(out).toContain(
+      '<mask id="m"><g filter="url(#qt-rb)"><rect width="9" height="9" fill="red"/></g><filter id="qt-rb" filterUnits="userSpaceOnUse"' +
+        ' x="-1e6" y="-1e6" width="2e6" height="2e6" color-interpolation-filters="sRGB"><feColorMatrix type="matrix"' +
+        ' values="0 0 1 0 0 0 1 0 0 0 1 0 0 0 0 0 0 0 1 0"/></filter></mask><mask id="e"/>',
+    );
+    // In the namespace's prefix, and the filter once.
+    expect(out).toContain('<s:mask xmlns:s="http://www.w3.org/2000/svg" id="n"><s:g filter="url(#qt-rb)"><rect width="9" height="9" fill="blue"/></s:g></s:mask>');
+    // An id the file has already: another.
+    expect(drawnAsQt(svgOf('<mask id="qt-rb"><rect width="1" height="1"/></mask>'), undefined, [1, 1])).toContain('<g filter="url(#qt-rbx)">');
+  });
 });
 
 describe('qtFilter (QSvgFilterContainer::applyFilter, item L4w4)', () => {
