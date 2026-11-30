@@ -238,29 +238,66 @@ export interface Face {
   ft?: FtFace | null;
 }
 
+/** Item L2f: the characters a copy cut to some scripts covers (its 'LEVE' table: a version, the number of ranges, and
+ *  each range's first and last character), or null for a whole font. */
+export function cutCoverage(bytes: Uint8Array): [number, number][] | null {
+  const table = fontTable(bytes, 'LEVE');
+  if (!table || table.length < 8) return null;
+  const v = new DataView(table.buffer, table.byteOffset, table.byteLength);
+  const ranges: [number, number][] = [];
+  for (let i = 0, n = v.getUint32(4); i < n && 16 + 8 * i <= table.length; i += 1) ranges.push([v.getUint32(8 + 8 * i), v.getUint32(12 + 8 * i)]);
+  return ranges;
+}
+
+const covered = (ranges: [number, number][], text: string): boolean => {
+  for (const ch of text) {
+    const c = ch.codePointAt(0)!;
+    if (!ranges.some(([first, last]) => first <= c && c <= last)) return false;
+  }
+  return true;
+};
+
 /** The fonts of a score, each file opened once in HarfBuzz: `faceFile` is leve_font_file (bold is Qt's weight 75 or
- *  more), `fontBytes` a file's bytes; with `ft`, also in FreeType (the SVG export, item L6l2). */
+ *  more), `fontBytes` a file's bytes; with `ft`, also in FreeType (the SVG export, item L6l2). With a text (an SVG
+ *  image's, item L4z2), a copy cut to some scripts (fonts/cut/…) that does not cover it gives the whole font in its
+ *  place, as the engine reads a score's texts (L2f): the copy has the other glyphs' numbers, without their outlines. */
 export function faces(
   faceFile: (family: string, bold: boolean, italic: boolean, type: number) => FaceFile | null,
   fontBytes: (file: string) => Uint8Array,
   hb: HarfBuzz,
   ft?: FreeType,
-): { faceOf(font: DrawFont): Face | null; close(): void } {
-  const files = new Map<string, { font: HbFont; metrics: FaceMetrics; ft?: FtFace | null }>();
+): { faceOf(font: DrawFont, text?: string): Face | null; fileOf(font: DrawFont, text?: string): FaceFile | null; close(): void } {
+  const files = new Map<string, { font: HbFont; metrics: FaceMetrics; ft?: FtFace | null; coverage: [number, number][] | null }>();
   const byStyle = new Map<string, Face | null>();
+  const fileByStyle = new Map<string, FaceFile | null>();
+  const opened = (file: string) => {
+    let open = files.get(file);
+    if (!open) {
+      const bytes = fontBytes(file);
+      open = { font: hb.open(bytes), metrics: faceMetrics(bytes), ...(ft ? { ft: ft.open(bytes) } : {}), coverage: cutCoverage(bytes) };
+      files.set(file, open);
+    }
+    return open;
+  };
+  const fileOf = (font: DrawFont, text?: string): FaceFile | null => {
+    const style = `${font.family}|${font.weight >= 75}|${Boolean(font.italic)}|${font.type ?? 0}`;
+    let file = fileByStyle.get(style);
+    if (file === undefined) {
+      file = faceFile(font.family, font.weight >= 75, Boolean(font.italic), font.type ?? 0);
+      fileByStyle.set(style, file);
+    }
+    if (!file || !text || !file.file.includes('fonts/cut/')) return file;
+    const coverage = opened(file.file).coverage;
+    return coverage && !covered(coverage, text) ? { ...file, file: file.file.replace('fonts/cut/', 'fonts/') } : file;
+  };
   return {
-    faceOf(font) {
-      const bold = font.weight >= 75;
-      const key = `${font.family}|${bold}|${Boolean(font.italic)}|${font.type ?? 0}`;
+    fileOf,
+    faceOf(font, text) {
+      const file = fileOf(font, text);
+      const key = `${font.family}|${font.weight >= 75}|${Boolean(font.italic)}|${font.type ?? 0}|${file?.file}`;
       let face = byStyle.get(key);
       if (face === undefined) {
-        const file = faceFile(font.family, bold, Boolean(font.italic), font.type ?? 0);
-        let open = file ? files.get(file.file) : undefined;
-        if (file && !open) {
-          const bytes = fontBytes(file.file);
-          open = { font: hb.open(bytes), metrics: faceMetrics(bytes), ...(ft ? { ft: ft.open(bytes) } : {}) };
-          files.set(file.file, open);
-        }
+        const open = file ? opened(file.file) : undefined;
         face = file && open ? { face: file, font: open.font, metrics: open.metrics, ...(ft ? { ft: open.ft } : {}) } : null;
         byStyle.set(key, face);
       }

@@ -38,7 +38,7 @@ export interface ExportedFile {
 }
 
 /** The fonts of a score, each file opened once in HarfBuzz, and in FreeType with `ft`. */
-export function faces(source: PageSource, hb: HarfBuzz, ft?: FreeType): { faceOf(font: DrawFont): ExportFace | null; close(): void } {
+export function faces(source: PageSource, hb: HarfBuzz, ft?: FreeType): { faceOf(font: DrawFont, text?: string): ExportFace | null; close(): void } {
   return openFaces(
     (family, bold, italic, type) => source.faceFile(family, bold, italic, type),
     (file) => source.fontBytes(file),

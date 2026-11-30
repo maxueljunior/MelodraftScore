@@ -29,8 +29,9 @@ import { mulFix, qtGlyphOutline, qtGlyphOutlineFt } from './qtOutline.ts';
 import { patternHead, patternTile, type PatternTileAt } from './svgLayer.ts';
 import type { FilterAt, FilterMask, FilterPrimitive, SubRegion } from './svgFilter.ts';
 
-/** The font file of a text's family and style, open in HarfBuzz (exportPages.ts's faces). */
-export type SvgFaceOf = (font: DrawFont) => ExportFace | null;
+/** The font file of a text's family and style, open in HarfBuzz (exportPages.ts's faces); with `text`, the whole font
+ *  in place of a copy cut to some scripts that does not cover it (item L4z2, as the engine reads it, L2f). */
+export type SvgFaceOf = (font: DrawFont, text?: string) => ExportFace | null;
 
 /** [type, x, y], as the engine's paths (draw.ts): 0 move, 1 line, 2 curve (followed by two more points); and 3, a
  *  polygon's close (Z), which a QPainterPath has not: its closeSubpath is a line back to the start. */
@@ -2021,7 +2022,7 @@ function drawText(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing)
   // Each range's glyphs, in 1/64 of the units from the line's start.
   let pen = 0;
   let trailing = 0;
-  const laid = ranges.map((range) => {
+  const laid = itemsOf(paragraph, ranges).map((range) => {
     const run = shapeRun(paragraph.slice(range.start, range.start + range.length), range.style, faceOf);
     const start = pen;
     const placed = run.glyphs.map((g) => {
@@ -2046,7 +2047,9 @@ function drawText(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing)
 interface Run {
   face: ExportFace;
   size: number;
-  glyphs: { id: number; cluster: number; dx: number; dy: number; advance: number; raw: number; text: string }[];
+  /** `dontPrint`: what Qt hides (applyVisibilityRules), kept only in a textArea's runs: a soft hyphen as the font's
+   *  hyphen, shown at a line's end, and a line or paragraph separator. */
+  glyphs: { id: number; cluster: number; dx: number; dy: number; advance: number; raw: number; text: string; dontPrint: boolean }[];
   /** FreeType's scale of the size (FT_DivFix, 16.16). */
   scale: number;
   embolden: boolean;
@@ -2054,15 +2057,27 @@ interface Run {
   synthetic?: SvgGlyphRun['synthetic'];
 }
 
-function shapeRun(text: string, s: Style, faceOf: SvgFaceOf): Run {
+/** What QTextEngine's applyVisibilityRules hides, as draw.ts's HIDDEN_BY_QT. */
+const QT_HIDDEN = /^[\n\f\r\u2028\u2029\u00ad]$/;
+
+/** `area`: a textArea's run, which keeps the glyphs Qt hides (dontPrint), as QTextLayout lays them out (item L4z2). */
+function shapeRun(text: string, s: Style, faceOf: SvgFaceOf, area = false): Run {
   if (s.family === null || s.size === null || !(s.size > 0) || !Number.isFinite(s.weight)) throw new Unsupported('a text without its font');
   // QSvgText::draw sets the font's pixel size from its point size, an int: 14.7 is 14 (item L4y, measured).
   const size = Math.trunc(s.size);
   if (size < 1) throw new Unsupported('a text under a pixel');
   const bold = s.weight > 550;
-  const face = faceOf({ family: s.family, pointSize: s.size, weight: bold ? 75 : 50, italic: s.italic, type: 0 });
+  const face = faceOf({ family: s.family, pointSize: s.size, weight: bold ? 75 : 50, italic: s.italic, type: 0 }, text);
   if (!face || face.face.substituted || (face.face.bold && !bold) || (face.face.italic && !s.italic)) throw new Unsupported(`the font ${s.family}`);
-  const glyphs = text ? shownGlyphs(text, face.font.shape(text)) : [];
+  const shaped = text ? face.font.shape(text) : [];
+  const glyphs = (area ? shaped : shownGlyphs(text, shaped)).map((g, i, all) => {
+    const hidden = (i === 0 || all[i - 1].cluster !== g.cluster) && QT_HIDDEN.test(text.charAt(g.cluster));
+    if (!hidden || text.charCodeAt(g.cluster) !== 0xad) return { ...g, dontPrint: hidden, soft: false };
+    // A soft hyphen is the font's U+002D, or U+2010, with that glyph's own advance (recalcAdvances, no kerning).
+    const hyphen = ['-', '\u2010'].map((c) => face.font.shape(c)[0]?.id ?? 0).find((id) => id !== 0);
+    if (!hyphen) throw new Unsupported('a soft hyphen without a hyphen');
+    return { ...g, id: hyphen, dontPrint: true, soft: true };
+  });
   const raw = face.font.advances(glyphs.map((g) => g.id));
   const upem = face.font.info.upem;
   const k = (size * 64) / upem;
@@ -2087,15 +2102,17 @@ function shapeRun(text: string, s: Style, faceOf: SvgFaceOf): Run {
     italic,
     synthetic,
     glyphs: glyphs.map((g, i) => {
-      if (g.id === 0) throw new Unsupported('a character the font has not');
+      // (a separator the font has not is never drawn: Qt keeps no glyph for it either)
+      if (g.id === 0 && !(g.dontPrint && !g.soft)) throw new Unsupported('a character the font has not');
       return {
         id: g.id,
         cluster: g.cluster,
         dx: Math.round(g.dx * k),
         dy: 0 - Math.round(g.dy * k),
-        advance: g.advance ? own(raw[i]) + Math.round((g.advance - raw[i]) * k) : 0,
+        advance: g.soft ? own(raw[i]) : g.advance ? own(raw[i]) + Math.round((g.advance - raw[i]) * k) : 0,
         raw: raw[i],
         text: text.slice(g.cluster, clusters[clusters.indexOf(g.cluster) + 1]),
+        dontPrint: g.dontPrint,
       };
     }),
   };
@@ -2206,18 +2223,62 @@ export async function loadLineBreaks(text: string): Promise<void> {
 }
 /** The characters breakable white space is not (a decomposition tag NoBreak: QTextLine::layout_helper). */
 const NO_BREAK = new Set([0xa0, 0xf0c, 0x2007, 0x2011, 0x202f]);
-/** A paragraph's QCharAttributes, with whiteSpace only where layout_helper breaks (not a NoBreak one) in `breakable`.
- *  What Qt does otherwise is not here: a script it tailors (Indic, Thai, Tibetan, Myanmar, Khmer), a soft hyphen (its
- *  width at a line's end), and a line or paragraph separator. */
-function attributesOf(text: string): import('./qtLineBreak.ts').CharAttributes & { breakable: Uint8Array } {
+/** A paragraph's QCharAttributes, with whiteSpace only where layout_helper breaks (not a NoBreak one) in `breakable`,
+ *  and whether it has a character of a script QUnicodeTools tailors (`tailored`). The tailoring itself is not here:
+ *  the Indic, Tibetan and Khmer one only moves the grapheme boundaries, which a line broken anywhere reads (areaLine
+ *  leaves that to the pixels); the Myanmar one also the line breaks, so Myanmar is left to them (and no font of the
+ *  app leve has it). Thai is not tailored without libthai, which the desktop app has not (item L4z2). */
+function attributesOf(text: string): import('./qtLineBreak.ts').CharAttributes & { breakable: Uint8Array; tailored: boolean } {
   if (!lineBreaks) throw new Unsupported('a textArea before loadLineBreaks');
-  for (const ch of text) {
-    const c = ch.codePointAt(0)!;
-    if (c === 0xad || c === 0x85 || c === 0x2028 || c === 0x2029 || lineBreaks.tailoredScript(c)) throw new Unsupported(`the character ${ch} in a textArea`);
-  }
+  if (/\p{Script=Myanmar}/u.test(text)) throw new Unsupported('Myanmar in a textArea');
+  let tailored = false;
+  for (const ch of text) if (lineBreaks.tailoredScript(ch.codePointAt(0)!)) tailored = true;
   const a = lineBreaks.charAttributes(text);
   const breakable = a.whiteSpace.map((w, i) => (w && !NO_BREAK.has(text.charCodeAt(i)) ? 1 : 0));
-  return { ...a, breakable };
+  return { ...a, breakable, tailored };
+}
+
+/** The scripts QTextEngine's items split at (QUnicodeTools::initScripts), as far as a font of the app leve can have
+ *  them; a character of another (not Common or Inherited) leaves the textArea to the pixels. */
+const SCRIPT_NAMES = [
+  'Latin', 'Greek', 'Cyrillic', 'Armenian', 'Hebrew', 'Arabic', 'Syriac', 'Thaana', 'Devanagari', 'Bengali', 'Gurmukhi', 'Gujarati', 'Oriya', 'Tamil',
+  'Telugu', 'Kannada', 'Malayalam', 'Sinhala', 'Thai', 'Lao', 'Tibetan', 'Georgian', 'Hangul', 'Ethiopic', 'Cherokee', 'Canadian_Aboriginal', 'Ogham',
+  'Runic', 'Khmer', 'Mongolian', 'Hiragana', 'Katakana', 'Bopomofo', 'Han', 'Yi', 'Coptic', 'Braille', 'Tifinagh', 'Nko', 'Vai',
+];
+const SCRIPT_OF = new RegExp(SCRIPT_NAMES.map((s) => `(\\p{Script=${s}})`).join('|'), 'u');
+const NO_SCRIPT = /^[\p{Script=Common}\p{Script=Inherited}\p{Script=Unknown}]/u;
+const MARK = /^\p{M}/u;
+/** Where each script run of a paragraph starts: a Common, Inherited or unknown character takes the script before it
+ *  (the first ones, the next script), and a mark stays with its base, whatever its own script. */
+function scriptStarts(text: string): number[] {
+  const starts = [0];
+  let script = -1;
+  for (let i = 0; i < text.length; ) {
+    const ch = String.fromCodePoint(text.codePointAt(i)!);
+    if (!NO_SCRIPT.test(ch)) {
+      const m = SCRIPT_OF.exec(ch);
+      if (!m) throw new Unsupported(`the script of ${ch}`);
+      const s = m.findIndex((g, k) => k > 0 && g !== undefined);
+      if (script === -1) script = s;
+      else if (s !== script && !MARK.test(ch)) {
+        starts.push(i);
+        script = s;
+      }
+    }
+    i += ch.length;
+  }
+  return starts;
+}
+
+/** A paragraph's format ranges cut into QTextEngine's items (QTextEngine::itemize): where the script changes, and at
+ *  `cuts`. Qt shapes and draws each item on its own (item L4z2). */
+function itemsOf(text: string, ranges: Paragraph['ranges'], cuts = new Set<number>()): Paragraph['ranges'] {
+  for (const at of scriptStarts(text)) cuts.add(at);
+  const sorted = [...cuts].sort((a, b) => a - b);
+  return ranges.flatMap((r) => {
+    const at = [r.start, ...sorted.filter((c) => c > r.start && c < r.start + r.length), r.start + r.length];
+    return at.slice(1).map((end, k) => ({ start: at[k], length: end - at[k], style: r.style }));
+  });
 }
 
 /** A format range of a paragraph, shaped: QTextEngine's item. Widths and heights in 1/64 (QFixed). */
@@ -2232,6 +2293,8 @@ interface AreaItem {
   ascent: number;
   descent: number;
   minRightBearing: number;
+  /** A run of line separators (U+2028): QScriptAnalysis::LineOrParagraphSeparator, an item of its own. */
+  separator: boolean;
 }
 interface AreaLine {
   from: number;
@@ -2285,6 +2348,8 @@ function rightBearingOf(item: AreaItem, glyph: number): number {
 /** QTextLine::layout_helper for one line from `from`, in a width of `width` (1/64; Infinity for none), wrapping at
  *  word boundaries or, when a word is wider than the line, anywhere (QTextOption::WrapAtWordBoundaryOrAnywhere). */
 function areaLine(text: string, items: AreaItem[], logClusters: number[], attrs: ReturnType<typeof attributesOf>, from: number, width: number, anywhere: boolean): AreaLine {
+  // Broken anywhere, a tailored script breaks at its syllables (QUnicodeTools' indicAttributes…), not here.
+  if (anywhere && attrs.tailored) throw new Unsupported('a tailored script broken anywhere');
   // Breakable white space (not a NoBreak one), and any white space (QCharAttributes::whiteSpace).
   const white = (i: number) => attrs.breakable[i] === 1;
   const space = (i: number) => attrs.whiteSpace[i] === 1;
@@ -2300,15 +2365,23 @@ function areaLine(text: string, items: AreaItem[], logClusters: number[], attrs:
   let end = 0;
   let item = -1;
   let newItem = items.findIndex((it) => it.start <= from && from < it.end);
+  // A soft hyphen's width where the line may end after it (item L4z2): taken into the width once its word is in.
+  let currentSoftHyphenWidth = 0;
+  let commitedSoftHyphenWidth = 0;
   const negativeRightBearing = () => (rightBearing === RIGHT_BEARING_NOT_CALCULATED ? 0 : -rightBearing);
-  const newWidth = () => line.textWidth + tmp.textWidth + spaceData.textWidth + negativeRightBearing();
+  const newWidth = () => line.textWidth + tmp.textWidth + spaceData.textWidth + (line.textWidth > 0 ? currentSoftHyphenWidth : 0) + negativeRightBearing();
   const checkFullOtherwiseExtend = (): boolean => {
     if (line.length && newWidth() > width) return true;
+    const oldTextWidth = line.textWidth;
     line.ascent = Math.max(line.ascent, tmp.ascent);
     line.descent = Math.max(line.descent, tmp.descent);
     line.textWidth += tmp.textWidth + spaceData.textWidth;
     line.length += tmp.length + spaceData.length;
     tmp.textWidth = tmp.length = spaceData.textWidth = spaceData.length = 0;
+    if (oldTextWidth !== line.textWidth || currentSoftHyphenWidth > 0) {
+      commitedSoftHyphenWidth = currentSoftHyphenWidth;
+      currentSoftHyphenWidth = 0;
+    }
     return false;
   };
   const current = () => items[item];
@@ -2326,7 +2399,7 @@ function areaLine(text: string, items: AreaItem[], logClusters: number[], attrs:
       data.length += 1;
     } while (pos < end && logClusters[pos] === glyph);
     do {
-      data.textWidth += it.run.glyphs[glyph].advance;
+      if (!it.run.glyphs[glyph].dontPrint) data.textWidth += it.run.glyphs[glyph].advance;
       glyph += 1;
     } while (glyph < it.run.glyphs.length && !it.clusterStart[glyph]);
   };
@@ -2344,6 +2417,21 @@ function areaLine(text: string, items: AreaItem[], logClusters: number[], attrs:
     }
     tmp.ascent = Math.max(tmp.ascent, current().ascent);
     tmp.descent = Math.max(tmp.descent, current().descent);
+    if (current().separator) {
+      // A line separator ends the line: the word before it goes in unmeasured, then the separator (item L4z2).
+      whiteSpaceOrObject = true;
+      // A line of nothing but the separator takes the height of the layout's own font (setDefaultHeight): the
+      // desktop app's, which this does not know.
+      if (!line.length && !tmp.length) throw new Unsupported('a line of only a line separator');
+      tmp.length += 1;
+      if (previous && previous.item.run.glyphs[previous.glyph].id > 0) rightBearing = rightBearingOf(previous.item, previous.glyph);
+      line.ascent = Math.max(line.ascent, tmp.ascent);
+      line.descent = Math.max(line.descent, tmp.descent);
+      line.textWidth += tmp.textWidth;
+      line.length += tmp.length;
+      found = true;
+      break;
+    }
     if (white(pos)) {
       if (pos > 0 && !space(pos - 1)) saveCurrentGlyph();
       whiteSpaceOrObject = true;
@@ -2364,11 +2452,16 @@ function areaLine(text: string, items: AreaItem[], logClusters: number[], attrs:
         }
         if (anywhere && attrs.graphemeBoundary[pos]) break;
       } while (pos < end);
+      // A word that ends at a soft hyphen: the line may end there, with the hyphen shown.
+      if (pos > 0 && pos <= end && (pos === end || attrs.lineBreak[pos]) && text.charCodeAt(pos - 1) === 0xad) {
+        currentSoftHyphenWidth = current().run.glyphs[logClusters[pos - 1]].advance;
+      }
       if (wordEnd || anywhere) {
         if (newWidth() - minimumRightBearing > width) calculateRightBearing();
         if (checkFullOtherwiseExtend()) {
           // The bearing of the glyph before the word that did not fit (the one just computed when there is none).
           if (previous) rightBearing = rightBearingOf(previous.item, previous.glyph);
+          line.textWidth += commitedSoftHyphenWidth;
           found = true;
           break;
         }
@@ -2377,7 +2470,10 @@ function areaLine(text: string, items: AreaItem[], logClusters: number[], attrs:
     }
     if (pos === end) newItem = item + 1;
   }
-  if (!found) checkFullOtherwiseExtend();
+  if (!found) {
+    checkFullOtherwiseExtend();
+    line.textWidth += commitedSoftHyphenWidth;
+  }
   if (rightBearing === RIGHT_BEARING_NOT_CALCULATED && !whiteSpaceOrObject) calculateRightBearing();
   line.textWidth += negativeRightBearing();
   if (line.length === 0) {
@@ -2414,39 +2510,46 @@ function drawTextArea(node: XmlNode, style: Style, matrix: Matrix, drawing: Draw
   const px = x + (style.anchor === 'middle' ? w / 2 : style.anchor === 'end' ? w : 0);
   const width = w !== 0 ? fixed(Math.max(0, w)) : Infinity;
   let y = 0;
-  for (const paragraph of paragraphsOf(node, style, drawing, true)) {
+  const paragraphs = paragraphsOf(node, style, drawing, true);
+  for (const [index, paragraph] of paragraphs.entries()) {
     const text = paragraph.text;
     // An empty paragraph (only after the last tbreak) draws nothing, and nothing comes after it.
     if (!text) continue;
+    // A paragraph that ends with a line separator has one more line, empty, in the height of the layout's own font
+    // (QTextLayout::createLine, setDefaultHeight): unknown here, so the paragraphs after it would be misplaced.
+    if (text.endsWith('\u2028') && paragraphs.slice(index + 1).some((p) => p.text)) throw new Unsupported('a line separator before a tbreak');
     const attrs = attributesOf(text);
     const logClusters: number[] = [];
-    const items: AreaItem[] = paragraph.ranges
-      .filter((r) => r.length > 0)
-      .map((r) => {
-        const run = shapeRun(text.slice(r.start, r.start + r.length), r.style, faceOf);
-        const m = run.face.metrics;
-        if (m?.ascent === undefined || m.descent === undefined) throw new Unsupported('a font without its line metrics');
-        const px = run.size;
-        const upem = run.face.font.info.upem;
-        // Each character's cluster: the first glyph of the cluster it is in.
-        let glyph = 0;
-        for (let i = 0; i < r.length; i += 1) {
-          while (glyph + 1 < run.glyphs.length && run.glyphs[glyph + 1].cluster <= i) glyph += 1;
-          let first = glyph;
-          while (first > 0 && run.glyphs[first - 1].cluster === run.glyphs[glyph].cluster) first -= 1;
-          logClusters[r.start + i] = first;
-        }
-        return {
-          start: r.start,
-          end: r.start + r.length,
-          style: r.style,
-          run,
-          clusterStart: run.glyphs.map((g, i) => i === 0 || g.cluster !== run.glyphs[i - 1].cluster),
-          ascent: fixed((m.ascent * px) / upem),
-          descent: fixed((m.descent * px) / upem),
-          minRightBearing: Math.min(0, fixed((m.minRightBearing ?? 0) * (px / upem))),
-        };
-      });
+    // The items, also cut around each run of line separators.
+    const cuts = new Set<number>();
+    for (let i = 1; i < text.length; i += 1) if ((text.charCodeAt(i) === 0x2028) !== (text.charCodeAt(i - 1) === 0x2028)) cuts.add(i);
+    const pieces = itemsOf(text, paragraph.ranges.filter((r) => r.length > 0), cuts);
+    const items: AreaItem[] = pieces.map((r) => {
+      const run = shapeRun(text.slice(r.start, r.start + r.length), r.style, faceOf, true);
+      const m = run.face.metrics;
+      if (m?.ascent === undefined || m.descent === undefined) throw new Unsupported('a font without its line metrics');
+      const px = run.size;
+      const upem = run.face.font.info.upem;
+      // Each character's cluster: the first glyph of the cluster it is in.
+      let glyph = 0;
+      for (let i = 0; i < r.length; i += 1) {
+        while (glyph + 1 < run.glyphs.length && run.glyphs[glyph + 1].cluster <= i) glyph += 1;
+        let first = glyph;
+        while (first > 0 && run.glyphs[first - 1].cluster === run.glyphs[glyph].cluster) first -= 1;
+        logClusters[r.start + i] = first;
+      }
+      return {
+        start: r.start,
+        end: r.start + r.length,
+        style: r.style,
+        run,
+        clusterStart: run.glyphs.map((g, i) => i === 0 || g.cluster !== run.glyphs[i - 1].cluster),
+        ascent: fixed((m.ascent * px) / upem),
+        descent: fixed((m.descent * px) / upem),
+        minRightBearing: Math.min(0, fixed((m.minRightBearing ?? 0) * (px / upem))),
+        separator: text.charCodeAt(r.start) === 0x2028,
+      };
+    });
     const lines: AreaLine[] = [];
     for (let from = 0; from < text.length; ) {
       const line = areaLine(text, items, logClusters, attrs, from, width, false);
@@ -2479,16 +2582,20 @@ function drawTextArea(node: XmlNode, style: Style, matrix: Matrix, drawing: Draw
       for (const it of items) {
         const start = Math.max(line.from, it.start);
         const stop = Math.min(lineEnd, it.end);
-        if (start >= stop) continue;
+        if (start >= stop || it.separator) continue;
         const first = logClusters[start];
         const last = stop < it.end ? logClusters[stop] : it.run.glyphs.length;
+        // What Qt hides is not drawn and does not move the pen, but a soft hyphen that ends the line is shown
+        // (QTextLineItemIterator::next: the last glyph of the line's last item).
+        const softEnd = it.end >= lineEnd && text.charCodeAt(lineEnd - 1) === 0xad;
         let at = 0;
-        const places = it.run.glyphs.slice(first, last).map((g) => {
-          const place = { id: g.id, x: (at + g.dx) / 64, y: g.dy / 64, text: g.text };
+        const places: SvgGlyphRun['glyphs'] = [];
+        it.run.glyphs.slice(first, last).forEach((g, k, all) => {
+          if (g.dontPrint && !(softEnd && k === all.length - 1)) return;
+          places.push({ id: g.id, x: (at + g.dx) / 64, y: g.dy / 64, text: g.text });
           at += g.advance;
-          return place;
         });
-        pushRun(drawing, matrix, it.style, it.run, places, pen / 64, baseline);
+        if (places.length) pushRun(drawing, matrix, it.style, it.run, places, pen / 64, baseline);
         pen += at;
       }
     }

@@ -1280,14 +1280,20 @@ async function withImageFaces<T>(draw: (faceOf: SvgFaceOf) => T): Promise<T> {
     let failed: unknown = null;
     try {
       drawn = {
-        value: draw((font) => {
+        value: draw((font, text) => {
           // (as faces does: bold is Qt's weight 75 or more)
           const file = engineFaceFile(font.family, font.weight >= 75, Boolean(font.italic), font.type ?? 0)?.file;
           if (file && notHere(file)) {
             wanted.add(file);
             return null;
           }
-          return fonts.faceOf(font);
+          // Item L4z2: the whole font, for a text its cut copy does not cover.
+          const whole = fonts.fileOf(font, text)?.file;
+          if (whole && whole !== file && notHere(whole)) {
+            wanted.add(whole);
+            return null;
+          }
+          return fonts.faceOf(font, text);
         }),
       };
     } catch (error) {
@@ -1303,7 +1309,7 @@ async function withImageFaces<T>(draw: (faceOf: SvgFaceOf) => T): Promise<T> {
   }
   const again = faces(engineFaceFile, engineFontBytes, hb);
   try {
-    return draw(again.faceOf);
+    return draw((font, text) => again.faceOf(font, text));
   } finally {
     again.close();
   }

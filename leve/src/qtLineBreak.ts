@@ -62,7 +62,8 @@ const lbOf = (key: number) => key & 63;
 const gbOf = (key: number) => (key >> 6) & 15;
 const eastAsian = (key: number) => (key & 1024) !== 0;
 const catOf = (key: number) => (key >> 11) & 7;
-/** Whether a script QUnicodeTools tailors (Tailored::getCharAttributes: Indic, Thai, Tibetan, Myanmar, Khmer). */
+/** Whether a script QUnicodeTools tailors (Tailored::getCharAttributes: Indic, Tibetan, Myanmar, Khmer; Thai only
+ *  with libthai, which the desktop app has not, item L4z2). */
 export const tailoredScript = (c: number): boolean => (keyOf(c) & 16384) !== 0;
 const lineBreakClass = (c: number) => lbOf(keyOf(c));
 

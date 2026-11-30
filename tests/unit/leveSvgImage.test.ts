@@ -324,8 +324,40 @@ describe('readSvgImage', () => {
     expect(lines(12, 'e\u0301e\u0301e\u0301')).toEqual(['e\u0301', 'e\u0301', 'e\u0301']);
     // A no-break space (kept by xml:space; QString::simplified makes it a space) joins: "aa bb" goes down whole.
     expect(linesOf(area('width="30" xml:space="preserve"', 'x aa\u00a0bb')).map((l) => l[0])).toEqual(['x', 'aa\u00a0bb']);
-    // What Qt does otherwise stays pixels: a script it tailors (Thai), a soft hyphen, a character the font has not.
-    for (const text of ['a\u0e01', 'ab\u00adcd', 'a中']) expect(area('width="40"', text), text).toBeNull();
+    // A character the font has not stays pixels.
+    expect(area('width="40"', 'a中')).toBeNull();
+  });
+
+  it('shows a soft hyphen where a line ends at it, counted in the line’s width (item L4z2)', () => {
+    // "abc" and the hyphen (5 each) end the first line: text-anchor end puts it at 27 - 20; "def" at 27 - 15.
+    expect(linesOf(area('x="5" width="22" text-anchor="end"', 'abc\u00addef'))).toEqual([
+      ['abc\u00ad', 7, 8],
+      ['def', 12, 19],
+    ]);
+    // Inside a line, hidden: no glyph, no width.
+    expect(linesOf(area('x="5" width="40" text-anchor="end"', 'abc\u00addef'))).toEqual([['abcdef', 15, 8]]);
+  });
+
+  it('breaks a textArea at a line separator, and takes a paragraph separator as a space of no width (item L4z2)', () => {
+    const lines = (width: number, text: string) => linesOf(area(`width="${width}" xml:space="preserve"`, text)).map((l) => l[0]);
+    expect(lines(40, 'ab\u2028cd ef')).toEqual(['ab', 'cd ef']);
+    expect(lines(40, 'ab\u2029cd')).toEqual(['abcd']);
+    expect(lines(12, 'ab\u2029cd')).toEqual(['ab', 'cd']);
+    // Without xml:space they are spaces (QString::simplified).
+    expect(linesOf(area('width="40"', 'ab\u2028cd')).map((l) => l[0])).toEqual(['ab cd']);
+    // A line of only a separator, or a separator before a tbreak, takes the height of the desktop app's own font.
+    expect(area('width="40" xml:space="preserve"', 'a\u2028\u2028b')).toBeNull();
+    expect(area('width="40" xml:space="preserve"', 'a\u2028<tbreak/>b')).toBeNull();
+  });
+
+  it('lays out Thai and Indic textAreas, an item per script, but not an Indic one broken anywhere (item L4z2)', () => {
+    // Latin and Thai: two items (two runs) on one line; Thai untailored, as the desktop app without libthai.
+    expect(linesOf(area('width="40"', 'a\u0e01')).map((l) => l[0])).toEqual(['a', '\u0e01']);
+    expect(linesOf(area('width="40"', '\u0915\u0916')).map((l) => l[0])).toEqual(['\u0915\u0916']);
+    // Devanagari wider than the line breaks at its syllables (indicAttributes), and Myanmar's tailoring also moves
+    // the line breaks: pixels.
+    expect(area('width="8"', '\u0915\u0916\u0917')).toBeNull();
+    expect(area('width="40"', '\u1000')).toBeNull();
   });
 
   it('starts a paragraph at each tbreak, an empty one a line of a space; aligns each line in the width', () => {

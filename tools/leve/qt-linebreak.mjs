@@ -6,8 +6,8 @@
 //   bits 6-9   the grapheme break class (QUnicodeTables::GraphemeBreakClass)
 //   bit 10     East Asian width F, W or H
 //   bits 11-13 the general category, as far as getLineBreaks asks: 1 Pi, 2 Pf, 3 Mn or Mc, 4 Cn, 5 Zs, Zl or Zp
-//   bit 14     a script whose characters QUnicodeTools tailors (Tailored::charAttributeFunction: Indic, Thai,
-//              Tibetan, Myanmar, Khmer)
+//   bit 14     a script whose characters QUnicodeTools tailors (Tailored::charAttributeFunction: Indic, Tibetan,
+//              Myanmar, Khmer; Thai only with libthai)
 // Qt's files are LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only, the tables Unicode-3.0;
 // here under GPL-3.0. The source: .cache/qt-src/qtbase-everywhere-src-6.10.2.tar.xz (tools/engine-probe/
 // fetch-qt-source.sh), or https://raw.githubusercontent.com/qt/qtbase/v6.10.2/src/corelib/text/qunicodetables.cpp.
@@ -47,7 +47,9 @@ if (props.some((p) => p.length !== 18)) throw new Error('a Properties row withou
 const prop = (c) => props[c < 0x11000 ? trie[trie[c >> 5] + (c & 0x1f)] : trie[trie[((c - 0x11000) >> 8) + 0x880] + (c & 0xff)]];
 
 const EAW_F = 1, EAW_H = 2, EAW_W = 5;
-const TAILORED = new Set([11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 33]);
+// QChar::Script: Devanagari (11) to Sinhala (20) indicAttributes, Tibetan (23), Myanmar (24), Khmer (32). Not Thai
+// (21): thaiAttributes needs libthai, which the desktop app has not (item L4z2), so Qt breaks it untailored.
+const TAILORED = new Set([11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 23, 24, 32]);
 const keyOf = (c) => {
   const p = prop(c);
   const [category, , , , , , , , eaw, , , gb, , lb, , , script] = p;

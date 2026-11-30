@@ -83,6 +83,8 @@ const SVG_TEXTAREA = 'tests/fixtures/canvas/svg-textarea.mscz';
 // Item L4z: three more (breaks at hyphens, slashes, % $ + | }; textAreas in <defs> drawn by <use>; one in a file with
 // a pattern, which stays an <image>).
 const SVG_TEXTAREA_BREAKS = 'tests/fixtures/canvas/svg-textarea-breaks.mscz';
+// Item L4z2: five more (soft hyphens, line and paragraph separators, Thai and Indic scripts).
+const SVG_TEXTAREA_SCRIPTS = 'tests/fixtures/canvas/svg-textarea-scripts.mscz';
 const SVG_EFFECTS = 'tests/fixtures/canvas/svg-effects.mscz';
 const ENGINE_BUILT = existsSync('.cache/leve/engine/leve_engine.wasm');
 // A browser already on the machine, when Playwright's own download is not there (as in tools/leve/render.mjs).
@@ -2206,6 +2208,69 @@ test.describe('light version', () => {
     [572, 245, 432].forEach((desktop, i) => {
       expect(dark[i], `image ${i}`).toBeGreaterThan(desktop * 0.6);
       expect(dark[i], `image ${i}`).toBeLessThan(desktop * 1.6);
+    });
+    await context.close();
+  });
+
+  // Item L4z2: soft hyphens (shown where a line ends at one), line and paragraph separators, Thai, Devanagari,
+  // Bengali, Tamil and Sinhala in textAreas (the whole FreeSerif or FreeSans, which their cut copies do not cover),
+  // and Devanagari and Thai <text>s. Places and dark pixels from the desktop's exports (MuseScore4.exe -r 120 -o).
+  test('SVG images with soft hyphens, separators and Indic and Thai textAreas: exported as the desktop', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles(SVG_TEXTAREA_SCRIPTS);
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    const go = dialog.getByRole('button', { name: 'Exportar…' });
+
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => go.click())).bytes.toString('utf8').split('\n');
+    const paths = svg.filter((line) => line.startsWith('<path class="Image"'));
+    // The desktop's 60 paths (a path per item of a line: a script or a format range), and no image left in pixels.
+    expect(paths).toHaveLength(60);
+    expect(svg.filter((line) => line.startsWith('<image class="Image"'))).toHaveLength(0);
+    const places = paths.map((line) => /matrix\(([^)]*)\)/.exec(line)![1].split(',').map(Number).slice(4));
+    // Each line's start: "αβγ abcd" and its Greek and Latin items, the bold "hyphen-", the Devanagari <text>, "onetwo"
+    // (U+2029 joins), Devanagari broken at a soft hyphen, the centred Thai, the line separators, "-" alone (the
+    // desktop's own oddity), "w-", "hyphen-" before a tbreak.
+    const desktop = [[741.73, 2210.7], [887.55, 2210.7], [1634.65, 2297.92], [1171.65, 2246.46], [2795.43, 2205.43], [3718.11, 2323.04], [4182.45, 2215.97], [4207.04, 2405.09], [5206.3, 2647.23], [6219.4, 2345.67], [6694.49, 2297.92], [6859.84, 2297.92], [7124.41, 2297.92]];
+    for (const [x, y] of desktop) expect(places.some(([px, py]) => Math.abs(px - x) < 0.02 && Math.abs(py - y) < 0.02), `${x}, ${y}`).toBe(true);
+
+    // PNG at 120 dpi: the dark pixels of each image near the desktop's.
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('png');
+    await dialog.getByLabel('Resolução:').fill('120');
+    await dialog.getByLabel('Resolução:').press('Tab');
+    const png = await downloaded(page, () => go.click());
+    const dark = await page.evaluate(async (base64) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, image.width, image.height);
+      ctx.drawImage(image, 0, 0);
+      const { data } = ctx.getImageData(0, 0, image.width, image.height);
+      return [0, 1, 2, 3, 4].map((k) => {
+        const x0 = Math.floor((708.66 + k * 1488.19) / 10) - 4;
+        let n = 0;
+        for (let y = 207; y <= 283; y += 1)
+          for (let x = x0; x <= x0 + 140; x += 1) {
+            const p = (y * image.width + x) * 4;
+            if (Math.min(data[p], data[p + 1], data[p + 2]) < 128) n += 1;
+          }
+        return n;
+      });
+    }, png.bytes.toString('base64'));
+    // (before, the browser drew none of the textAreas: a few dozen pixels, the <text>s', in the first image only)
+    [486, 260, 372, 226, 203].forEach((desktop, i) => {
+      expect(dark[i], `image ${i}`).toBeGreaterThan(desktop * 0.8);
+      expect(dark[i], `image ${i}`).toBeLessThan(desktop * 1.25);
     });
     await context.close();
   });
