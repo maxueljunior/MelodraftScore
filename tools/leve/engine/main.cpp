@@ -18,6 +18,7 @@
 #include <sstream>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "global/containers.h"
@@ -1187,6 +1188,9 @@ static double measureWidthGuess(const Measure* m, const MStyle& style)
         width *= (m->ticks() / m->timesig()).toDouble();
     }
     double segmentsWidth = 0.0;
+    //! Item L3q4: before a long first note, the distance from the barline (Sid::barNoteDistance), which the 4 spaces
+    //! of a short note already cover
+    double lead = 0.0;
     bool chords = false;
     //! Item L3q3: a lyric widens its note's segment to its own width and the distance after it (the lyrics' shapes
     //! in HorizontalSpacing), each character 0.45 em as the names
@@ -1196,6 +1200,18 @@ static double measureWidthGuess(const Measure* m, const MStyle& style)
         const Segment* next = s->next(SegmentType::ChordRest);
         const Fraction ticks = (next ? next->rtick() : m->ticks()) - s->rtick();
         double segmentWidth = (ticks >= Fraction(1, 2) ? 6.0 : 4.0) * sp;
+        //! Item L3q4: a long note at least the room HorizontalSpacing gives its duration (chordRestSegmentNaturalWidth:
+        //! 3.5 spaces for a quarter, times Sid::measureSpacing for each doubling), 7.9 spaces for a whole: the whole
+        //! rests of barlineTypesOriginal.mnx made a second system the guess did not see, nor its measure number
+        if (ticks >= Fraction(1, 2)) {
+            const double stretch = std::clamp(m->userStretch(), 0.1, 10.0)
+                                   * std::pow(style.styleD(Sid::measureSpacing), std::log2((ticks / Fraction(1, 4)).toDouble()));
+            const double density = style.styleD(Sid::spacingDensity);
+            segmentWidth = std::max(segmentWidth, 3.5 * sp * stretch / (density > 0.0 ? density : 1.0));
+            if (s == m->first(SegmentType::ChordRest)) {
+                lead = style.styleMM(Sid::barNoteDistance).val();
+            }
+        }
         for (const EngravingItem* e : s->elist()) {
             chords = chords || (e && e->isChord());
             if (e && e->isChordRest()) {
@@ -1230,7 +1246,7 @@ static double measureWidthGuess(const Measure* m, const MStyle& style)
         }
     }
     extra += (m->repeatStart() ? sp : 0.0) + (m->repeatEnd() ? sp : 0.0);
-    return std::max(width, segmentsWidth) + extra;
+    return std::max(width, lead + segmentsWidth) + extra;
 }
 
 //! Item L2r: about the width of the instrument names a system shows (SystemLayout::instrumentNamesWidth): the longest
@@ -1553,36 +1569,76 @@ char* leve_wanted_files(const char* path)
     //! style's music text font has not got a <sym>'s code (TextFragment::resolveFallback): Leland Text, the default,
     //! has not got the segno nor the coda.
     bool fallbackSymbolText = false;
-    //! A text in MuseScore's text markup: its family and style, and the faces and styles inside it.
-    auto addText = [&add, &fallbackSymbolText](const MStyle& style, const String& text, const String& family, FontStyle fontStyle,
-                                               bool symbolScale) {
-        const bool bold = fontStyle & FontStyle::Bold;
-        const bool italic = fontStyle & FontStyle::Italic;
-        std::vector<String> families = { family };
-        const std::string utf8 = text.toStdString();
-        for (size_t at = utf8.find("<font face=\""); at != std::string::npos; at = utf8.find("<font face=\"", at + 1)) {
-            const size_t from = at + 12;
-            const size_t to = utf8.find('"', from);
-            if (to != std::string::npos) {
-                families.push_back(String::fromStdString(utf8.substr(from, to - from)));
+    //! Item L3q4: a character of a text's <font face="ScoreText"> (written as a character, not as a <sym>) that the
+    //! music font or music text font `fontName` has not got, by the symbol the fallback font has at that code
+    //! (TextFragment::resolveFallback asks the font for each character)
+    auto scoreTextLacks = [](const std::u32string& chars, const std::string& fontName) {
+        const IEngravingFontPtr fallback = s_engravingFonts->fallbackFont();
+        for (char32_t c : chars) {
+            const SymId id = fallback->fromCode(c);
+            if (id != SymId::noSym && s_engravingFonts->lacks(fontName, id)) {
+                return true;
             }
         }
-        const bool hasBold = utf8.find("<b>") != std::string::npos;
-        const bool hasItalic = utf8.find("<i>") != std::string::npos;
+        return false;
+    };
+    //! A text in MuseScore's text markup: its family and style, and, item L3q4, the font of each run of characters, as
+    //! TextBase::createBlocks and prepareFormat make them (<b> and </b>, <i> and </i>, <font face>; a <sym> is in
+    //! ScoreText). Before, each face with each style the text had anywhere: "<b></b><i>m</i>" in a bold style asked
+    //! for Bold Italic, which nothing draws.
+    auto addText = [&add, &fallbackSymbolText, &scoreTextLacks](const MStyle& style, const String& text, const String& family,
+                                                                FontStyle fontStyle, bool symbolScale) {
+        const bool bold = fontStyle & FontStyle::Bold;
+        const bool italic = fontStyle & FontStyle::Italic;
+        const std::string utf8 = text.toStdString();
+        add(family, bold, italic, Font::Type::Text, text);
+        std::map<std::tuple<std::string, bool, bool>, std::string> runs;
+        {
+            std::string face = family.toStdString();
+            bool b = bold;
+            bool i = italic;
+            bool inSym = false;
+            for (size_t k = 0; k < utf8.size();) {
+                if (utf8[k] == '<') {
+                    const size_t end = utf8.find('>', k);
+                    if (end == std::string::npos) {
+                        break;
+                    }
+                    const std::string tag = utf8.substr(k + 1, end - k - 1);
+                    if (tag == "b" || tag == "/b") {
+                        b = tag == "b";
+                    } else if (tag == "i" || tag == "/i") {
+                        i = tag == "i";
+                    } else if (tag == "sym" || tag == "/sym") {
+                        inSym = tag == "sym";
+                    } else if (tag.rfind("font face=\"", 0) == 0) {
+                        const size_t to = tag.find('"', 11);
+                        face = tag.substr(11, to == std::string::npos ? std::string::npos : to - 11);
+                    }
+                    k = end + 1;
+                    continue;
+                }
+                size_t len = 1;
+                while (k + len < utf8.size() && (static_cast<unsigned char>(utf8[k + len]) & 0xC0) == 0x80) {
+                    ++len;
+                }
+                if (!inSym) {
+                    runs[{ face, b, i }] += utf8.substr(k, len);
+                }
+                k += len;
+            }
+        }
         bool symbols = utf8.find("<sym>") != std::string::npos;
-        for (const String& f : families) {
+        std::u32string scoreText;
+        for (const auto& [key, chars] : runs) {
+            const auto& [face, b, i] = key;
             //! Symbols written as characters in the music text font (TextFragment::font)
-            if (f == u"ScoreText") {
+            if (face == "ScoreText") {
                 symbols = true;
+                scoreText += String::fromStdString(chars).toStdU32String();
                 continue;
             }
-            add(f, bold, italic, Font::Type::Text, text);
-            if (hasBold) {
-                add(f, true, italic, Font::Type::Text, text);
-            }
-            if (hasItalic) {
-                add(f, bold, true, Font::Type::Text, text);
-            }
+            add(String::fromStdString(face), b, i, Font::Type::Text, String::fromStdString(chars));
         }
         if (!symbolScale && symbols) {
             const String textFont = style.styleSt(Sid::musicalTextFont);
@@ -1597,6 +1653,7 @@ char* leve_wanted_files(const char* path)
                 const SymId id = SymNames::symIdByName(String::fromStdString(utf8.substr(from, to - from)));
                 fallbackSymbolText = id != SymId::noSym && s_engravingFonts->lacks(textFontName, id);
             }
+            fallbackSymbolText = fallbackSymbolText || scoreTextLacks(scoreText, textFontName);
         }
     };
     auto addTextStyle = [&add](const MStyle& style, TextStyleType type) {
@@ -1805,6 +1862,22 @@ char* leve_wanted_files(const char* path)
                 if (id != SymId::noSym && s_engravingFonts->lacks(fontName, id)) {
                     fallbackText = true;
                 }
+            }
+            //! Item L3q4: and its characters in ScoreText, up to the next face
+            for (size_t at = utf8.find("<font face=\"ScoreText\""); at != std::string::npos && !fallbackText;
+                 at = utf8.find("<font face=\"ScoreText\"", at + 1)) {
+                const size_t from = utf8.find('>', at);
+                const size_t to = from == std::string::npos ? from : utf8.find("<font face=", from);
+                std::string chars;
+                bool tag = false;
+                for (size_t k = from == std::string::npos ? utf8.size() : from + 1; k < std::min(to, utf8.size()); ++k) {
+                    if (utf8[k] == '<' || utf8[k] == '>') {
+                        tag = utf8[k] == '<';
+                    } else if (!tag) {
+                        chars += utf8[k];
+                    }
+                }
+                fallbackText = scoreTextLacks(String::fromStdString(chars).toStdU32String(), fontName);
             }
         };
         //! Dynamics in their own font, when the style says so (TextFragment::font)

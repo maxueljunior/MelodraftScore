@@ -1982,11 +1982,18 @@ std::set<std::string> LeveFontProvider::fallbackFilesOf(const std::string& path,
     if (!own) {
         return files;
     }
-    hb_unicode_funcs_t* unicode = hb_unicode_funcs_get_default();
+    //! Item L3q4: each character in the script of its item, as the layout finds its font (a Common character takes the
+    //! script around it: the "♩" of "Привет ♩ World" is Cyrillic's, whose list has DejaVu Sans first)
+    const std::vector<TextItem> items = textItems(text);
     std::map<const FallbackFont*, std::u32string> taken;
-    for (char32_t u : text) {
-        const hb_script_t script = hb_unicode_script(unicode, u);
-        const hb_script_t engineScript = commonScript(script) || script == HB_SCRIPT_LATIN ? HB_SCRIPT_COMMON : script;
+    for (size_t k = 0, at = 0; at < text.size(); ++at) {
+        while (k + 1 < items.size() && items[k + 1].start <= at) {
+            ++k;
+        }
+        const char32_t u = text[at];
+        const hb_script_t script = items.empty() ? HB_SCRIPT_COMMON : items[k].script;
+        const hb_script_t engineScript = commonScript(script) || script == HB_SCRIPT_LATIN || script == EMOJI_SCRIPT
+                                         ? HB_SCRIPT_COMMON : script;
         const int ws = writingSystemOf(engineScript);
         const FallbackFont* primary = own;
         if (requiresOpenType(engineScript) && !own->supports(engineScript)) {
