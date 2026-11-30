@@ -852,11 +852,12 @@ export interface RasterizedMessage {
  *  of MuseScore's tests) and the worker started a clean one in its place (item L4k): it has no score open, and the
  *  audio engine is no longer linked to it. With `download`, what broke it was a download it waited for that failed
  *  (item L4o). */
-/** `readError`: the engine did not open the file (leve_open gave 0), with what its importer said ('' when it said
- *  nothing), for the desktop's window for a file it cannot read (item L4c). */
+/** `readError`: the engine did not open the file (leve_open gave 0), with what its importer or the reader of .mscz files
+ *  said ('' when it said nothing), for the desktop's window for a file it cannot read (item L4c); `readCode`, the code
+ *  it said that with (engravingerrors.h's Err, by which the desktop picks the window, item L4o3). */
 export type EngineResponse =
   | { id: number; ok: true; result: unknown }
-  | { id: number; ok: false; error: string; restarted?: true; download?: true; readError?: string };
+  | { id: number; ok: false; error: string; restarted?: true; download?: true; readError?: string; readCode?: number };
 
 /** The file suffixes the engine opens: MuseScore's own files and the importers in tools/leve/engine/main.cpp
  *  (initReaders), with the suffixes each MuseScore module registers. */

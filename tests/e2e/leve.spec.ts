@@ -1313,6 +1313,27 @@ test.describe('light version', () => {
     await cap.getByRole('button', { name: 'Cancelar' }).click();
     await expect(cap).toHaveCount(0);
     expect(forum).toHaveLength(1);
+
+    // Item L4o3: a MuseScore file whose XML does not read. The reader of .mscz files says Err::FileCriticallyCorrupted
+    // with the XML's error (MscLoader::readMasterScore), which the desktop 4.7.6 also says for these files: the same
+    // window, with that error, untranslated, in the details. triumph.mscz with its score file cut in half, and a .mscz
+    // that is not a zip (no score file in it)
+    const cut = unzipSync(readFileSync(TRIUMPH));
+    cut['triumph.mscx'] = cut['triumph.mscx'].slice(0, cut['triumph.mscx'].length >> 1);
+    for (const [name, buffer, said] of [
+      ['cut.mscz', Buffer.from(zipSync(cut)), 'Start-end tags mismatch'],
+      ['not-a-zip.mscz', Buffer.from('not a score'), 'empty document'],
+    ] as const) {
+      await page.locator('#file').setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
+      const shown = page.getByRole('dialog', { name: `O arquivo "${name}" está corrompido e não pode ser aberto` });
+      await expect(shown).toBeVisible({ timeout: 60_000 });
+      await expect(shown.locator('.dlg-text')).toHaveText('Peça ajuda com esse problema em MuseScore.org.');
+      await shown.getByRole('button', { name: 'Exibir detalhes' }).click();
+      await expect(shown.locator('.dlg-lines')).toHaveText(said);
+      await shown.getByRole('button', { name: 'Cancelar' }).click();
+      await expect(shown).toHaveCount(0);
+    }
+    expect(forum).toHaveLength(1);
     await expect(page.getByRole('tab')).toHaveCount(1);
     await expectTriumph(page);
   });

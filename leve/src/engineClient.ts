@@ -11,11 +11,13 @@ export const engineRestarted = (error: unknown): boolean => (error as { restarte
 export const engineDownloadFailed = (error: unknown): boolean => (error as { download?: boolean } | null)?.download === true;
 /** Whether a request failed because the user cancelled it: the worker was stopped in the middle (item L4q). */
 export const engineCancelled = (error: unknown): boolean => (error as { cancelled?: boolean } | null)?.cancelled === true;
-/** What the importer said when the engine did not open a file ('' when nothing), or undefined for any other error. */
-export const engineReadError = (error: unknown): string | undefined => {
-  const readError = (error as { readError?: unknown } | null)?.readError;
-  return typeof readError === 'string' ? readError : undefined;
+/** What the importer or the reader of .mscz files said when the engine did not open a file ('' when nothing), and its
+ *  code (engravingerrors.h's Err, item L4o3), or undefined for any other error. */
+export const engineReadError = (error: unknown): ReadError | undefined => {
+  const { readError, readCode } = (error ?? {}) as { readError?: unknown; readCode?: unknown };
+  return typeof readError === 'string' ? { text: readError, code: typeof readCode === 'number' ? readCode : 0 } : undefined;
 };
+export type ReadError = { text: string; code: number };
 
 /** The requests a new worker needs again to be like the one it replaces (item L4q), by what they set: how the page
  *  started the engine, the app's playback settings, the mixer's meters and the instruments' names in the app's
@@ -71,7 +73,7 @@ export class EngineClient {
         this.onRestart?.();
         request.reject(Object.assign(new Error(data.error), { restarted: true }, data.download ? { download: true } : {}));
       } else {
-        request.reject(Object.assign(new Error(data.error), data.readError !== undefined ? { readError: data.readError } : {}));
+        request.reject(Object.assign(new Error(data.error), data.readError !== undefined ? { readError: data.readError, readCode: data.readCode ?? 0 } : {}));
       }
     };
     worker.onerror = (event) => {

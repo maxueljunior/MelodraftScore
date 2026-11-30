@@ -530,9 +530,9 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
     }
     const readError = engineReadError(error);
     if (readError !== undefined && criticallyCorrupted(readError)) {
-      // The importer says the file is critically corrupted (MEI, and Capella where the desktop crashes): the desktop's
-      // window for it (warnProjectCriticallyCorrupted, item L4o2), with what it said in the details, Cancel and Get
-      // help, which opens MuseScore's support forum.
+      // The importer says the file is critically corrupted (MEI, and Capella where the desktop crashes), or the reader of
+      // .mscz files does (its XML does not read, item L4o3): the desktop's window for it (warnProjectCriticallyCorrupted,
+      // item L4o2), with what it said in the details, Cancel and Get help, which opens MuseScore's support forum.
       const text = t('corruptedTitle', name);
       setStatus(text);
       toast.textContent = '';
@@ -545,7 +545,8 @@ async function openFile(file: Blob, name: string, id: string, modified: number, 
           { label: t('cancel'), value: 'cancel' },
           { label: t('getHelp'), value: 'help', primary: true },
         ],
-        cannotReadText(readError),
+        // As the desktop, what it said as it is (an XML error, which MuseScore does not translate), or translated
+        engineText(readError.text),
       );
       if (help === 'help') window.open(supportForumUrl(), '_blank', 'noopener');
       return;

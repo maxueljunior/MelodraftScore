@@ -63,7 +63,6 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L4o3. O que o leitor do `.mscz` diz ao não abrir [Opus]**: o motor só passa à página o texto dos importadores (`s_openError`); quando `loadMscz` falha (um `.mscx` com o XML quebrado: no app, `FileCriticallyCorrupted` com o erro do XML, a janela do L4o2), a página mostra o texto padrão. Passar o código e o texto e conferir com o app.
 - [ ] **L3q. O XHR síncrono do worker guarda memória [Opus]**: no L4k, cada 3,3 MB de fontes baixados assim deixaram uns 14 MB no processo da página, mesmo depois da coleta. Medir sem o Network do DevTools (`measure-release.mjs`, L5w), ver se o `loadNow` também deixa e trocar pelo `loadAhead` onde der.
 - [ ] **L4w7. As sobras dos filtros e a máscara colorida [Opus]**: a 240 dpi, 7 pixels na ponta do desfoque girado de `svg-filters-rest` e 2 nos círculos do `<use>`; e a máscara sem filtro, do navegador (o Qt troca vermelho e azul na luminância; não medido). Ver L4w6.
 - [ ] **L4z2. O resto do `textArea` [Opus]**: as escritas que o `QUnicodeTools` ajusta à parte (índicas, tailandês, tibetano, birmanês, khmer), o hífen suave (U+00AD) e os separadores de linha e de parágrafo deixam a imagem em pixels (L4z). CJK depende de uma fonte que o tenha (L2d).

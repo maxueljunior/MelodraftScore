@@ -854,7 +854,9 @@ async function openScore(
     // What the importer said, for the desktop's window for a file it cannot read (item L4c); '' for its default text.
     // (item L4o: with the file's name where it says the engine's path, as the desktop says the user's path)
     const readError = (text(engine.ccall('leve_open_error', 'number')) ?? '').split(file).join(name);
-    throw Object.assign(new Error(`could not open ${name}`), { readError });
+    // ... and its code, by which the desktop picks its window (item L4o3)
+    const readCode = engine.ccall('leve_open_error_code', 'number') as number;
+    throw Object.assign(new Error(`could not open ${name}`), { readError, readCode });
   }
   // Opening changed the mixer of a file that had one, as the desktop's audio engine does when it adds the tracks (a
   // Muse Sounds sound the web has not becomes MS Basic, item L5q): the score is not saved
@@ -2186,8 +2188,8 @@ async function handle(data: EngineRequest): Promise<void> {
       }
       reply({ id: data.id, ok: false, error: message, restarted: true, ...(error instanceof DownloadInEngine ? { download: true as const } : {}) });
     } else {
-      const readError = (error as { readError?: unknown } | null)?.readError;
-      reply({ id: data.id, ok: false, error: message, ...(typeof readError === 'string' ? { readError } : {}) });
+      const { readError, readCode } = (error ?? {}) as { readError?: unknown; readCode?: unknown };
+      reply({ id: data.id, ok: false, error: message, ...(typeof readError === 'string' ? { readError, readCode: typeof readCode === 'number' ? readCode : 0 } : {}) });
     }
   } finally {
     releaseFonts();

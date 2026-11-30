@@ -938,24 +938,28 @@ export const actionTitle = (code: string): string => pick(ACTIONS[code], (l) => 
 /** The engine's messages, in English as MuseScore's source has them, with their message key. */
 const ENGINE_TEXTS: Key[] = ['importCapella', 'importFailed', 'errUnknown', 'errBadFormat', 'errUnknownType', 'errOld300', 'errCorrupted', 'errCriticallyCorrupted'];
 
+/** engravingerrors.h's Err codes the desktop picks its window by (ProjectActionsController::shouldRetryLoadAfterError
+ *  and warnProjectCannotBeOpened), item L4o3. */
+const Err = { FileNotFound: 2002, FileOpenError: 2003, FileCriticallyCorrupted: 2010 } as const;
+
+/** What the engine said when it did not open a file: the importer's or the .mscz reader's text, and its code. */
+type ReadError = { text: string; code: number };
+
 /** The text of the desktop's window for a file it cannot read (ProjectActionsController::warnProjectCannotBeOpened),
- *  from what the importer said (`readError`, item L4c): its own text for a file not found or that did not open (the
- *  Err codes engravingerrors.h's make_ret says so, by their English), what the importer said in the app's language
- *  (item L4o), or its default text when it said nothing. */
-export function cannotReadText(readError: string): string {
-  if (!readError) return t('readError');
-  if (/^File “.*” not found$/s.test(readError)) return t('notFoundBody');
-  if (readError === 'File open error') return t('openErrorBody');
-  return engineText(readError);
+ *  from what the importer said (`readError`, item L4c): its own text for a file not found or that did not open (by the
+ *  code, item L4o3), what the importer said in the app's language (item L4o), or its default text when it said nothing. */
+export function cannotReadText({ text, code }: ReadError): string {
+  if (code === Err.FileNotFound) return t('notFoundBody');
+  if (code === Err.FileOpenError) return t('openErrorBody');
+  if (!text) return t('readError');
+  return engineText(text);
 }
 
-/** Whether what the importer said is engravingerrors.h's text for Err::FileCriticallyCorrupted (the MEI importer's,
- *  and the Capella importer's where the desktop crashes): the desktop opens another window for it,
- *  warnProjectCriticallyCorrupted (item L4o2). */
-export function criticallyCorrupted(readError: string): boolean {
-  const [before, after] = en.errCriticallyCorrupted.split('%1');
-  return readError.length >= before.length + after.length && readError.startsWith(before) && readError.endsWith(after);
-}
+/** Whether the engine said Err::FileCriticallyCorrupted: the MEI importer, the Capella importer where the desktop
+ *  crashes (item L4o2), and the reader of .mscz files, for a file whose XML does not read (MscLoader::readMasterScore,
+ *  with the XML's error as the text, item L4o3). The desktop opens another window for it,
+ *  warnProjectCriticallyCorrupted, with that text in the details. */
+export const criticallyCorrupted = ({ code }: ReadError): boolean => code === Err.FileCriticallyCorrupted;
 
 /** ProjectConfiguration::supportForumUrl: in English the support forum, in another language the forum's first page,
  *  where the support forum is linked at the top (item L4o2). */

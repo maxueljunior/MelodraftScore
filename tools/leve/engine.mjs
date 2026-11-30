@@ -99,7 +99,9 @@ export async function startEngine({ engineDir: dir = engineDir, resDir = join(ca
       if (call('leve_open', 'number', ['string'], [file]) !== 1) {
         // What the importer said (item L4c; an engine from before it has no leve_open_error)
         const said = engine._leve_open_error ? text(call('leve_open_error', 'number')) : '';
-        throw new Error(`could not open ${scorePath}${said ? `: ${said}` : ''}`);
+        // ... and its code (item L4o3: engravingerrors.h's Err)
+        const code = engine._leve_open_error_code ? call('leve_open_error_code', 'number') : 0;
+        throw Object.assign(new Error(`could not open ${scorePath}${code ? ` [${code}]` : ''}${said ? `: ${said}` : ''}`), { code, said });
       }
     },
     pageCount: () => call('leve_page_count', 'number'),

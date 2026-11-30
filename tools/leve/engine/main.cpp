@@ -851,6 +851,16 @@ static void loadImportStyle(MasterScore* score)
 //! What the importer said when a file did not open (its Ret's text, as ProjectActionsController::
 //! warnProjectCannotBeOpened shows it), for leve_open_error; empty when it said nothing (item L4c).
 static std::string s_openError;
+//! ... and its code (engravingerrors.h's Err, or Ret::Code), for leve_open_error_code: the desktop picks its window by
+//! it (ProjectActionsController::shouldRetryLoadAfterError), and the reader of .mscz files says Err::FileCriticallyCorrupted
+//! with the XML's own error as the text (MscLoader::readMasterScore), item L4o3. 0 when the file opened.
+static int s_openErrorCode = 0;
+
+static void setOpenError(const Ret& ret)
+{
+    s_openError = ret.text();
+    s_openErrorCode = ret.code();
+}
 
 //! A file in another format, with the importer the desktop app uses for its suffix.
 //! The steps are the desktop app's (NotationProject::doImport): the import style (none by default),
@@ -876,7 +886,7 @@ static int importScore(const io::path_t& filePath, const std::string& suffix)
     //! Only the warnings of this reading (leve_wanted_files read the file once before)
     MessageBox::shownWarnings().clear();
     if (Ret ret = reader->second->read(score, filePath, options); !ret) {
-        s_openError = ret.text();
+        setOpenError(ret);
         return 0;
     }
     project->setupMasterScore(true);
@@ -1062,6 +1072,7 @@ int leve_open(const char* path)
     loadInstruments();
     MessageBox::shownWarnings().clear();
     s_openError.clear();
+    s_openErrorCode = 0;
 
     io::path_t filePath(path);
     std::string suffix = io::suffix(filePath);
@@ -1076,15 +1087,18 @@ int leve_open(const char* path)
     params.filePath = filePath;
     params.mode = mscIoModeBySuffix(suffix);
 
+    //! What the reader says when it does not open, for the desktop's window (NotationProject::doLoad returns it, item L4o3)
     MscReader reader(params);
-    if (!reader.open()) {
+    if (Ret ret = reader.open(); !ret) {
+        setOpenError(ret);
         return 0;
     }
 
     //! As the desktop does when the user accepts to open a file with problems: the last argument
     //! of both calls lets a newer or damaged file open anyway.
     rw::ReadInOutData inOutData;
-    if (!project->loadMscz(reader, &inOutData, true)) {
+    if (Ret ret = project->loadMscz(reader, &inOutData, true); !ret) {
+        setOpenError(ret);
         return 0;
     }
     //! NotationProject::doLoad, in its order (item L6l4): setupMasterScore with the updates locked (so without a
@@ -3178,6 +3192,13 @@ char* leve_open_warnings()
 char* leve_open_error()
 {
     return copyText(s_openError);
+}
+
+//! ... and the code it said that with (item L4o3): engravingerrors.h's Err (2002 FileNotFound, 2003 FileOpenError,
+//! 2010 FileCriticallyCorrupted...) or Ret::Code (1, an unknown error); 0 when the last leve_open opened its file.
+int leve_open_error_code()
+{
+    return s_openErrorCode;
 }
 
 //! The open score's parts (items L7 and L7a), as JSON: {"view": the part shown (its index in "excerpts", or -1 for the
