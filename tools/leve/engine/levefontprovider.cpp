@@ -106,6 +106,17 @@ static bool inRanges(const Ranges& ranges, char32_t u)
     return it != ranges.begin() && u <= std::prev(it)->second;
 }
 
+//! Item L2k3: one simple glyph of Segoe UI's glyph for a character (the glyph itself, or one component of a composite):
+//! the box of its points and its offset, in units of the em.
+struct SegoeInk {
+    long xMin = 0;
+    long yMin = 0;
+    long xMax = 0;
+    long yMax = 0;
+    long dx = 0;
+    long dy = 0;
+};
+
 //! One font file: FreeType's and HarfBuzz's view of it, shared by every size.
 struct LeveFontProvider::File {
     ByteArray data;
@@ -123,6 +134,9 @@ struct LeveFontProvider::File {
     //! of characters (the first one in the high 32 bits), how much HarfBuzz moves the second one in Segoe UI, in units
     //! of the em (2048, Selawik's and Segoe UI's). Empty for any other file.
     std::unordered_map<uint64_t, int> segoeKerning;
+    //! Item L2k3: Segoe UI's ink, from the same table: for each glyph of this file of Selawik that is a character's own
+    //! (its cmap's), the parts of that character's glyph in Segoe UI, where Selawik's glyph has another box (segoeInkBox).
+    std::unordered_map<unsigned int, std::vector<SegoeInk> > segoeInk;
 
     ~File()
     {
@@ -253,7 +267,9 @@ static hb_position_t hbAdvance(hb_font_t*, void* fontData, hb_codepoint_t glyph,
 //! Item L2k2: Selawik's files stand for Segoe UI's (item L2k), with Segoe UI's advances but no kerning. The desktop app
 //! shapes a text in Segoe UI with HarfBuzz (QTextEngine::shapeTextWithHarfbuzzNG), which kerns pairs such as "AV" and
 //! "To" with Segoe UI's GPOS table; the engine adds those pairs from a table of numbers made from Segoe UI by
-//! tools/leve/segoe-kerning.mjs (item L4t7), next to Selawik's files. The page reads the same file (draw.ts).
+//! tools/leve/segoe-kerning.mjs (item L4t7), next to Selawik's files. The page reads the same file (draw.ts). Item L2k3:
+//! the same file has Segoe UI's ink, the boxes Qt measures a text by (QFontEngineFT::loadGlyph's metrics), which are not
+//! Selawik's ("R" 3 pixels narrower at 167 pixels): the engine reads them too (segoeInkBox).
 static const char* const SELAWIK_DIR = ":/fonts/selawik/";
 static const char* const SEGOE_KERNING_PATH = ":/fonts/selawik/segoe-kerning.txt";
 
@@ -266,9 +282,12 @@ std::string LeveFontProvider::kerningFileOf(const std::string& path)
 
 //! The pairs of the file of Selawik at `fontPath` from the table (its "font <file>" part: a line per right class, the
 //! characters' codes in hexadecimal; a line per left class, its codes and, after ":", each right class it kerns by its
-//! number, "13=-140"). Nothing for another font, or when the table cannot be read.
-static void readSegoeKerning(const std::string& fontPath, std::unordered_map<uint64_t, int>& pairs)
+//! number, "13=-140"), and item L2k3's ink (a line per character, "box", its code and its parts apart by ";", each the
+//! box of a simple glyph's points and, when not 0 0, its offset: "box c0 22 0 1298 1434 ; 82 1218 471 1546 287 348"),
+//! by the glyph `file`'s cmap gives the character. Nothing for another font, or when the table cannot be read.
+static void readSegoeTable(const std::string& fontPath, LeveFontProvider::File& file)
 {
+    std::unordered_map<uint64_t, int>& pairs = file.segoeKerning;
     const std::string tablePath = LeveFontProvider::kerningFileOf(fontPath);
     if (tablePath.empty()) {
         return;
@@ -300,9 +319,42 @@ static void readSegoeKerning(const std::string& fontPath, std::unordered_map<uin
     };
     for (size_t at = 0; at < text.size();) {
         const size_t lineEnd = std::min(text.find('\n', at), text.size());
-        const std::string line = text.substr(at, lineEnd - at);
+        std::string line = text.substr(at, lineEnd - at);
         at = lineEnd + 1;
-        if (line.rfind("font ", 0) == 0) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (mine && line.rfind("box ", 0) == 0 && file.face) {
+            const char* p = line.c_str() + 4;
+            const char* end = line.c_str() + line.size();
+            char* next = nullptr;
+            const unsigned long code = std::strtoul(p, &next, 16);
+            const FT_UInt glyph = next != p ? FT_Get_Char_Index(file.face, code) : 0;
+            if (glyph == 0) {
+                continue;
+            }
+            std::vector<SegoeInk> parts;
+            for (p = next; p < end;) {
+                long v[6] = {};
+                int n = 0;
+                for (; n < 6; ++n) {
+                    const long value = std::strtol(p, &next, 10);
+                    if (next == p) {
+                        break;
+                    }
+                    v[n] = value;
+                    p = next;
+                }
+                if (n != 4 && n != 6) {
+                    break;
+                }
+                parts.push_back(SegoeInk { v[0], v[1], v[2], v[3], v[4], v[5] });
+                while (p < end && (*p == ' ' || *p == ';')) {
+                    ++p;
+                }
+            }
+            file.segoeInk[glyph] = std::move(parts);
+        } else if (line.rfind("font ", 0) == 0) {
             mine = line.substr(5) == name;
         } else if (mine && line.rfind("right ", 0) == 0) {
             const char* p = line.c_str() + 6;
@@ -331,6 +383,30 @@ static void readSegoeKerning(const std::string& fontPath, std::unordered_map<uin
                 }
             }
         }
+    }
+}
+
+//! Item L2k3: the metrics' box FreeType gives Segoe UI's glyph at a size (its scales), unhinted, from the table's parts:
+//! the control box of its points (compute_glyph_metrics), each point scaled by FT_MulFix (TT_Process_Simple_Glyph) and
+//! each component moved by its offset scaled the same way (TT_Process_Composite_Component), which is each part's box
+//! scaled, plus its offset scaled (FT_MulFix keeps the order of the points). Checked against every point of Segoe UI's
+//! glyphs at each size from 1 to 1000 pixels by tools/leve/segoe-kerning.mjs. All 0 for a glyph without points.
+static void segoeInkBox(const std::vector<SegoeInk>& parts, FT_Fixed xScale, FT_Fixed yScale, fixed_t& left, fixed_t& right,
+                        fixed_t& top, fixed_t& bottom)
+{
+    left = right = top = bottom = 0;
+    for (size_t i = 0; i < parts.size(); ++i) {
+        const SegoeInk& p = parts[i];
+        const fixed_t dx = FT_MulFix(p.dx, xScale);
+        const fixed_t dy = FT_MulFix(p.dy, yScale);
+        const fixed_t l = FT_MulFix(p.xMin, xScale) + dx;
+        const fixed_t r = FT_MulFix(p.xMax, xScale) + dx;
+        const fixed_t b = FT_MulFix(p.yMin, yScale) + dy;
+        const fixed_t t = FT_MulFix(p.yMax, yScale) + dy;
+        left = i ? std::min(left, l) : l;
+        right = i ? std::max(right, r) : r;
+        bottom = i ? std::min(bottom, b) : b;
+        top = i ? std::max(top, t) : t;
     }
 }
 
@@ -439,6 +515,17 @@ struct LeveFontProvider::Face {
         fixed_t right = slot->metrics.horiBearingX + slot->metrics.width;
         fixed_t top = slot->metrics.horiBearingY;
         fixed_t bottom = slot->metrics.horiBearingY - slot->metrics.height;
+
+        //! Item L2k3: a glyph of Selawik standing for a character of Segoe UI has the box FreeType gives Segoe UI's glyph,
+        //! where FreeType loads it unhinted (above 64 pixels, every text the engine lays out from 4 points up, or with no
+        //! hinting). Not where it hints (Segoe UI's own bytecode, which no table of numbers gives), nor for an italic
+        //! imitated from the upright file (the desktop draws Segoe UI's own italic).
+        if ((flags & FT_LOAD_NO_HINTING) && !oblique) {
+            auto ink = file->segoeInk.find(index);
+            if (ink != file->segoeInk.end()) {
+                segoeInkBox(ink->second, ft->size->metrics.x_scale, ft->size->metrics.y_scale, left, right, top, bottom);
+            }
+        }
 
         auto set = [&box](fixed_t l, fixed_t r, fixed_t t, fixed_t b) {
             l = fxFloor(l);
@@ -1107,8 +1194,8 @@ LeveFontProvider::File* LeveFontProvider::openFile(const std::string& path) cons
             file->load(path);
             file->covered.clear();
         }
-        //! Item L2k2: Selawik's file with Segoe UI's kerning
-        readSegoeKerning(path, file->segoeKerning);
+        //! Item L2k2: Selawik's file with Segoe UI's kerning (and item L2k3: its ink)
+        readSegoeTable(path, *file);
     }
     return file.get();
 }

@@ -40,6 +40,47 @@ describe("the engine's table of Segoe UI's kerning", () => {
     expect(segoePairs(table, 'fonts/FreeSerif.ttf').size).toBe(0);
   });
 
+  // Item L2k3: Segoe UI's ink in the same file, for the engine (levefontprovider.cpp's readSegoeTable and segoeInkBox).
+  it("has Segoe UI's ink, the boxes FreeType gives its glyphs unhinted", () => {
+    /** Each "box" line of a file of Selawik: its character and its parts ([xMin, yMin, xMax, yMax, dx, dy]). */
+    const boxes = (file: string) => {
+      const result = new Map<string, number[][]>();
+      let mine = false;
+      for (const line of table.split('\n')) {
+        if (line.startsWith('font ')) mine = line.slice(5).trim() === file;
+        else if (mine && line.startsWith('box ')) {
+          const [hex, ...first] = line.slice(4).split(';')[0].trim().split(/\s+/);
+          const parts = [first.join(' '), ...line.split(';').slice(1)].filter((p) => p.trim()).map((p) => p.trim().split(/\s+/).map(Number));
+          result.set(String.fromCodePoint(parseInt(hex, 16)), parts.map((p) => (p.length === 4 ? [...p, 0, 0] : p)));
+        }
+      }
+      return result;
+    };
+    // FT_MulFix, and the box in whole pixels as QFontEngineFT::loadGlyph has it (left out, right up)
+    const mulFix = (a: number, b: number) => Math.floor((a * b + 0x8000 - (a * b < 0 ? 1 : 0)) / 65536);
+    const columns = (parts: number[][], px: number) => {
+      const scale = px * 2048;
+      const left = Math.min(...parts.map((p) => mulFix(p[0], scale) + mulFix(p[4], scale)));
+      const right = Math.max(...parts.map((p) => mulFix(p[2], scale) + mulFix(p[4], scale)));
+      return [Math.floor(left / 64), Math.ceil(right / 64)];
+    };
+    const regular = boxes('selawk.ttf');
+    expect([regular.size, boxes('selawkb.ttf').size, boxes('selawkl.ttf').size]).toEqual([296, 301, 290]);
+    // Segoe UI's at 167 pixels (10 points at 1200 dpi): Selawik's "R" ends at 97, its "o" at 90, its "a" at 81
+    expect(columns(regular.get('R')!, 167)).toEqual([15, 100]);
+    expect(columns(regular.get('o')!, 167)).toEqual([7, 91]);
+    expect(columns(regular.get('a')!, 167)).toEqual([7, 74]);
+    // a composite: "À" is the "A" and the grave accent at its offset
+    expect(regular.get('À')).toEqual([
+      [22, 0, 1298, 1434, 0, 0],
+      [82, 1218, 471, 1546, 287, 348],
+    ]);
+    // where Selawik's glyph has Segoe UI's box at every size, no line ("T", "l", the space)
+    expect(['T', 'l', ' '].some((c) => regular.has(c))).toBe(false);
+    // the kerning's reader does not see the lines
+    expect(segoePairs(table, 'fonts/selawik/selawk.ttf').size).toBe(3406);
+  });
+
   it('is read only with a file of Selawik', () => {
     expect(segoeKerningFileOf('fonts/selawik/selawkb.ttf')).toBe('fonts/selawik/segoe-kerning.txt');
     expect(segoeKerningFileOf('fonts/selawik/LICENSE.txt')).toBeNull();
