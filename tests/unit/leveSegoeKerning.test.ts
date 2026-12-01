@@ -4,9 +4,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SEGOE_KERNING } from '../../leve/src/segoeKerning';
-import { kernedAsSegoe, qtGlyphPlaces, segoeKerned, segoeKerningFileOf, segoePairs, type DrawFont } from '../../leve/src/draw';
+import { kernedAsSegoe, qtGlyphPlaces, segoeComposed, segoeKerned, segoeKerningFileOf, segoePairs, type DrawFont } from '../../leve/src/draw';
 
 const table = readFileSync('tools/leve/engine/fonts/segoe-kerning.txt', 'utf8');
+
+/** segoePairs's pairs only (two characters), without item L2k4's composed characters (one). */
+const onlyPairs = (pairs: Map<string, number>) => new Map([...pairs].filter(([key]) => key.length === 2));
 
 /** segoeKerning.ts's pairs of a weight, as svgImage.ts reads them. */
 function tsPairs(weight: 'regular' | 'bold' | 'light'): Map<string, number> {
@@ -30,7 +33,7 @@ describe("the engine's table of Segoe UI's kerning", () => {
       ['bold', 'selawkb.ttf', 4828],
       ['light', 'selawkl.ttf', 3000],
     ] as const) {
-      const pairs = segoePairs(table, `fonts/selawik/${file}`);
+      const pairs = onlyPairs(segoePairs(table, `fonts/selawik/${file}`));
       expect(pairs.size, file).toBe(count);
       expect(sorted(pairs), file).toEqual(sorted(tsPairs(weight)));
     }
@@ -78,7 +81,44 @@ describe("the engine's table of Segoe UI's kerning", () => {
     // where Selawik's glyph has Segoe UI's box at every size, no line ("T", "l", the space)
     expect(['T', 'l', ' '].some((c) => regular.has(c))).toBe(false);
     // the kerning's reader does not see the lines
-    expect(segoePairs(table, 'fonts/selawik/selawk.ttf').size).toBe(3406);
+    expect(onlyPairs(segoePairs(table, 'fonts/selawik/selawk.ttf')).size).toBe(3406);
+  });
+
+  // Item L2k4: the characters Segoe UI has and Selawik composes from its base and marks, for the engine (Segoe UI's
+  // advance and ink, levefontprovider.cpp's hbSegoeGlyph) and the page (the advance less the composition's).
+  it('has the characters Selawik composes, with Segoe UI’s advance and ink', () => {
+    /** Each "char" line of a file of Selawik: its character, Segoe UI's advance, the difference and the parts. */
+    const chars = (file: string) => {
+      const result = new Map<string, { advance: number; difference: number; parts: number[][] }>();
+      let mine = false;
+      for (const line of table.split('\n')) {
+        if (line.startsWith('font ')) mine = line.slice(5).trim() === file;
+        else if (mine && line.startsWith('char ')) {
+          const [head, ink] = line.slice(5).split(':');
+          const [hex, advance, difference] = head.trim().split(/\s+/);
+          const parts = ink.split(';').filter((p) => p.trim()).map((p) => p.trim().split(/\s+/).map(Number));
+          result.set(String.fromCodePoint(parseInt(hex, 16)), { advance: Number(advance), difference: Number(difference), parts });
+        }
+      }
+      return result;
+    };
+    const regular = chars('selawk.ttf');
+    expect([regular.size, chars('selawkb.ttf').size, chars('selawkl.ttf').size]).toEqual([189, 189, 189]);
+    // the 79 of U+0020 to U+024F ("ĉ", "ŝ", "ǎ", "ǔ"), and others: Vietnamese "ố", "ễ"
+    expect([...regular.keys()].filter((c) => c.codePointAt(0)! <= 0x24f)).toHaveLength(79);
+    for (const c of 'ĉŝǎǔốễỹ') expect(regular.has(c), c).toBe(true);
+    // not one Selawik has ("é", "ă"), nor one it cannot compose ("ạ", with a dot below it has not)
+    for (const c of 'éăạĸ') expect(regular.has(c), c).toBe(false);
+    // "ĉ": Selawik's "c" (946) and Segoe UI's ink, the "c" and the circumflex at its offset
+    expect(regular.get('ĉ')).toEqual({ advance: 946, difference: 0, parts: [[96, -24, 866, 1048], [92, 1218, 656, 1550, 184, 0]] });
+    // "ǎ": Segoe UI's 1034, Selawik's "a" 1042 (in Segoe UI its "a" 8 units to the left)
+    expect(regular.get('ǎ')).toMatchObject({ advance: 1034, difference: -8 });
+    // the page reads the differences only, each by itself
+    const page = segoePairs(table, 'fonts/selawik/selawk.ttf');
+    expect(page.get('ǎ')).toBe(-8);
+    expect(page.has('ĉ')).toBe(false);
+    expect([...page.keys()].filter((key) => key.length === 1)).toHaveLength(10);
+    expect([...segoePairs(table, 'fonts/selawik/selawkb.ttf').keys()].filter((key) => key.length === 1)).toHaveLength(23);
   });
 
   it('is read only with a file of Selawik', () => {
@@ -105,6 +145,34 @@ describe('segoeKerned', () => {
     expect(segoeKerned(pairs, 'ÁV', marked).map((g) => g.advance)).toEqual([1000, -140, 1000]);
     // not right to left
     expect(segoeKerned(pairs, 'AV', glyphs('AV').reverse())).toEqual(glyphs('AV').reverse());
+  });
+
+  // Item L2k4: a character Selawik composes, at Segoe UI's advance, its marks where they were on its base
+  it("gives a character Selawik composes Segoe UI's advance", () => {
+    // "ǎV" as HarfBuzz shapes it in Selawik: its "a" (1042) and the combining caron on it, then the "V"
+    const shaped = [
+      { cluster: 0, advance: 1042, dx: 0, dy: 0 },
+      { cluster: 0, advance: 0, dx: -144, dy: 0 },
+      { cluster: 1, advance: 1272, dx: 0, dy: 0 },
+    ];
+    expect(segoeComposed(pairs, 'ǎV', shaped)).toEqual([
+      { cluster: 0, advance: 1034, dx: 0, dy: 0, raw: 1034 },
+      { cluster: 0, advance: 0, dx: -136, dy: 0 },
+      { cluster: 1, advance: 1272, dx: 0, dy: 0 },
+    ]);
+    // "ĉ" has Selawik's advance: as it was
+    const c = [
+      { cluster: 0, advance: 946, dx: 0, dy: 0 },
+      { cluster: 0, advance: 0, dx: -87, dy: 0 },
+    ];
+    expect(segoeComposed(pairs, 'ĉ', c)).toBe(c);
+    // rounded as FreeType rounds Segoe UI's glyph: 1034 units at 167 pixels are 84.3, and the caron stays on the "a"
+    const font: DrawFont = { family: 'Segoe UI', pointSize: 33.333333, weight: 50, italic: false };
+    const face = { face: { file: 'fonts/selawik/selawk.ttf', bold: false, italic: false }, kerning: pairs };
+    const places = qtGlyphPlaces(font, 2048, kernedAsSegoe(face, font, 'ǎV', shaped), [1042, 0, 1272]);
+    expect(places.x).toEqual([0, 73, 84]);
+    // not in an italic Selawik imitates
+    expect(kernedAsSegoe(face, { ...font, italic: true }, 'ǎV', shaped)).toBe(shaped);
   });
 
   it('kerns where the face is Selawik, and not an italic it imitates', () => {

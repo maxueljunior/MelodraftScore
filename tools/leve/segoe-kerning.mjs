@@ -18,6 +18,11 @@
 // the numbers are each glyph's box in units of the em, one per component with its offset, from which the engine scales
 // the box at any size exactly as FreeType would (levefontprovider.cpp's segoeInkBox); checked here against every point
 // of Segoe UI's glyphs (and against HarfBuzz's outlines of them) at each size from 1 to 1000 pixels.
+// Item L2k4: the characters Segoe UI has and Selawik has not, which the desktop measures and draws in Segoe UI and
+// HarfBuzz composes in Selawik from their canonical decomposition ("ĉ" is Selawik's "c" and its combining circumflex,
+// "ố" its "ô" and the acute): for each one, Segoe UI's advance and ink, which the engine gives the character in place
+// of the base and its marks, and how far that advance is from Selawik's composition's ("ǎ" 1034 in Segoe UI, Selawik's
+// "a" 1042), by which the page moves what comes after it. Such a character also kerns as in Segoe UI.
 //   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -25,8 +30,8 @@ import { pathToFileURL } from 'node:url';
 import { cacheDir } from './engine.mjs';
 import { HarfBuzz, fontTable } from '../../leve/src/hb.ts';
 
-/** What FreeType reads of a TrueType file for an unhinted glyph: the em, the cmap (formats 4 and 12, Windows) and each
- *  glyph's points (a simple glyph's, or a composite's components with their offsets). */
+/** What FreeType reads of a TrueType file for an unhinted glyph: the em, the cmap (formats 4 and 12, Windows), each
+ *  glyph's points (a simple glyph's, or a composite's components with their offsets) and its horizontal metrics. */
 function trueType(bytes) {
   const table = (tag) => {
     const t = fontTable(bytes, tag);
@@ -37,6 +42,12 @@ function trueType(bytes) {
   const loca = table('loca');
   const glyf = table('glyf');
   const cmap = table('cmap');
+  const hhea = table('hhea');
+  const hmtx = table('hmtx');
+  const longMetrics = hhea.getUint16(34);
+  /** hmtx's advance and left side bearing */
+  const metrics = (g) =>
+    g < longMetrics ? [hmtx.getUint16(g * 4), hmtx.getInt16(g * 4 + 2)] : [hmtx.getUint16((longMetrics - 1) * 4), hmtx.getInt16(longMetrics * 4 + (g - longMetrics) * 2)];
   const longLoca = head.getInt16(50) === 1;
   const offset = (g) => (longLoca ? loca.getUint32(g * 4) : loca.getUint16(g * 2) * 2);
   const map = new Map();
@@ -62,10 +73,12 @@ function trueType(bytes) {
     }
   }
   /** A glyph's points ({x, y}), or its components ({glyph, dx, dy}; `transformed` when one is matched by points or
-   *  transformed, which inkParts and freeTypeBox do not do). */
+   *  transformed, which inkParts and freeTypeBox do not do; `myMetrics`, the one whose metrics FreeType takes, if any),
+   *  and its header's xMin. */
   const glyph = (g) => {
     const start = offset(g);
-    if (offset(g + 1) <= start) return { x: [], y: [] };
+    if (offset(g + 1) <= start) return { x: [], y: [], xMin: 0, empty: true };
+    const xMin = glyf.getInt16(start + 2);
     const contours = glyf.getInt16(start);
     let p = start + 10;
     if (contours >= 0) {
@@ -90,10 +103,11 @@ function trueType(bytes) {
         });
       };
       const x = coordinates(2, 16);
-      return { x, y: coordinates(4, 32) };
+      return { x, y: coordinates(4, 32), xMin };
     }
     const components = [];
     let transformed = false;
+    let myMetrics;
     for (let more = true; more; ) {
       const flags = glyf.getUint16(p);
       const component = { glyph: glyf.getUint16(p + 2), dx: 0, dy: 0 };
@@ -104,17 +118,35 @@ function trueType(bytes) {
       p += words ? 4 : 2;
       // ARGS_ARE_XY_VALUES, and no WE_HAVE_A_SCALE, X_AND_Y_SCALE nor TWO_BY_TWO: an offset FreeType scales alone
       if (!(flags & 2) || flags & 0xc8) transformed = true;
+      // USE_MY_METRICS (TT_Load_Glyph keeps this component's phantom points)
+      if (flags & 0x200) myMetrics ??= component.glyph;
       components.push(component);
       more = !!(flags & 0x20);
     }
-    return { components, transformed };
+    return { components, transformed, myMetrics, xMin };
   };
   const known = new Map();
   const glyphOnce = (g) => {
     if (!known.has(g)) known.set(g, glyph(g));
     return known.get(g);
   };
-  return { upem: head.getUint16(18), map, glyph: glyphOnce };
+  return { upem: head.getUint16(18), map, glyph: glyphOnce, metrics };
+}
+
+/** Item L2k4: a glyph's advance as FreeType gives it unhinted, in font units: its phantom points' (tt_loader_set_pp:
+ *  the header's xMin less hmtx's left side bearing, and that plus hmtx's advance), or a USE_MY_METRICS component's,
+ *  each scaled by FT_MulFix (TT_Process_Simple_Glyph, load_truetype_glyph). The engine scales the advance alone: so the
+ *  first phantom point has to be 0 (it is in every glyph of Segoe UI 5.72 to U+024F and in U+1E00 to U+1EFF), and the
+ *  component's advance the glyph's own. */
+function freeTypeAdvance(font, g) {
+  const own = font.glyph(g);
+  const [advance, lsb] = font.metrics(g);
+  for (const h of own.myMetrics === undefined ? [g] : [g, own.myMetrics]) {
+    const [a, l] = font.metrics(h);
+    const xMin = font.glyph(h).xMin;
+    if (a !== advance || (!font.glyph(h).empty && xMin !== l) || (font.glyph(h).empty && l !== 0)) throw new Error(`glyph ${g}: phantom points ${xMin - l} ${a} (advance ${advance}, ${lsb})`);
+  }
+  return advance;
 }
 
 /** FreeType's FT_MulFix and FT_DivFix (ftcalc.c, with 64-bit integers): rounded half away from zero. */
@@ -183,7 +215,41 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   const selawikBytes = readFileSync(join(cacheDir, 'res/fonts/selawik', selawikFile));
   const selawik = hb.open(selawikBytes);
   if (segoe.info.upem !== 2048 || selawik.info.upem !== 2048) throw new Error(`${weight}: not 2048 units`);
-  // The characters both have (as glyphs, a decomposed one too) with the same advance.
+  const segoeTt = trueType(segoeBytes);
+  const selawikTt = trueType(selawikBytes);
+  // Item L2k4: the characters of Segoe UI's cmap that Selawik's has not, with a canonical decomposition, that HarfBuzz
+  // shapes in Selawik as that decomposition (all Selawik's glyphs, in one cluster: the first with Selawik's own advance,
+  // the marks with none), and in Segoe UI as its cmap's glyph: [character, Segoe UI's glyph, its advance, the advance
+  // less Selawik's]. Not a combining mark, a space (HarfBuzz makes one Selawik has not from its space: U+2000 is U+2002
+  // and that an en space) nor a default ignorable (HarfBuzz hides it, and the engine never takes it from another font).
+  const composed = [];
+  const notComposed = [];
+  for (const [c, segoeGlyph] of [...segoeTt.map].sort((a, b) => a[0] - b[0])) {
+    const t = String.fromCodePoint(c);
+    if (c < 0x20 || c > 0xffff || selawikTt.map.has(c) || t.normalize('NFD') === t || /[\p{M}\p{Z}\p{Default_Ignorable_Code_Point}]/u.test(t)) continue;
+    const a = segoe.shape(t);
+    const b = selawik.shape(t);
+    const marks = b.slice(1);
+    if (
+      a.length !== 1 ||
+      a[0].id !== segoeGlyph ||
+      !b.length ||
+      !b.every((g) => g.id && g.cluster === 0) ||
+      b[0].advance !== selawik.advances([b[0].id])[0] ||
+      !marks.every((g) => g.advance === 0) ||
+      !selawik.advances(marks.map((g) => g.id)).every((w) => w === 0)
+    ) {
+      if (b.length && b.every((g) => g.id)) notComposed.push(t);
+      continue;
+    }
+    const advance = freeTypeAdvance(segoeTt, segoeGlyph);
+    if (advance !== a[0].advance) throw new Error(`${weight}: U+${c.toString(16)}: HarfBuzz's advance ${a[0].advance}, FreeType's ${advance}`);
+    composed.push([t, segoeGlyph, advance, advance - b[0].advance]);
+  }
+  if (notComposed.length) throw new Error(`${weight}: composed otherwise: ${notComposed.map((t) => `U+${t.codePointAt(0).toString(16)}`).join(' ')}`);
+  const deltas = new Map(composed.filter(([, , , d]) => d).map(([t, , , d]) => [t, d]));
+  // The characters both have (as glyphs, a decomposed one too) with the same advance, and (item L2k4) the ones Selawik
+  // composes, its advance moved to Segoe UI's.
   const chars = [];
   for (let c = 0x20; c <= 0x24f; c += 1) {
     const t = String.fromCodePoint(c);
@@ -191,16 +257,18 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     const b = selawik.shape(t);
     if (a.length && b.length && a.every((g) => g.id) && b.every((g) => g.id) && total(segoe, t) === total(selawik, t)) chars.push(t);
   }
+  for (const [t] of composed) if (!chars.includes(t)) chars.push(t);
   const alone = new Map(chars.map((c) => [c, total(segoe, c)]));
   const kern = new Map();
   for (const x of chars) {
+    if (total(selawik, x) + (deltas.get(x) ?? 0) !== alone.get(x)) throw new Error(`${weight}: ${x} is not Segoe UI's advance`);
     for (const y of chars) {
-      if (total(selawik, x + y) !== alone.get(x) + alone.get(y)) throw new Error(`${weight}: Selawik kerns ${x}${y}`);
+      if (total(selawik, x + y) !== total(selawik, x) + total(selawik, y)) throw new Error(`${weight}: Selawik kerns ${x}${y}`);
       const k = total(segoe, x + y) - alone.get(x) - alone.get(y);
       if (k) kern.set(x + y, k);
     }
   }
-  // Each character's pen position: Segoe UI's, and Selawik's plus the table.
+  // Each character's pen position: Segoe UI's, and Selawik's plus the table (and the composed characters' advance).
   const pens = (font, text, table) => {
     const at = [];
     let pen = 0;
@@ -212,6 +280,7 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     const result = [];
     for (let i = 0; i < text.length; i += 1) {
       result.push((at[i] ?? 0) + add);
+      if (table) add += deltas.get(text[i]) ?? 0;
       if (!table || text[i] === SOFT_HYPHEN) continue;
       let j = i + 1;
       while (text[j] === SOFT_HYPHEN) j += 1;
@@ -263,19 +332,10 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   // Item L2k3: Segoe UI's ink for each character of Selawik's cmap (the engine measures the others in another font)
   // that both shape alone as their own glyph with an advance; a line only where Selawik's box is not already Segoe
   // UI's at every size (both simple glyphs with the same box).
-  const segoeTt = trueType(segoeBytes);
-  const selawikTt = trueType(selawikBytes);
-  const inks = [];
-  const bySelawikGlyph = new Map();
-  let same = 0;
-  for (const [c, selawikGlyph] of [...selawikTt.map].sort((a, b) => a[0] - b[0])) {
-    const t = String.fromCodePoint(c);
-    const segoeGlyph = segoeTt.map.get(c);
-    const a = selawik.shape(t);
-    const b = segoe.shape(t);
-    if (segoeGlyph === undefined || a.length !== 1 || a[0].id !== selawikGlyph || !a[0].advance || b.length !== 1 || b[0].id !== segoeGlyph) continue;
+  /** A glyph's parts (inkParts), checked in font units against HarfBuzz's outline of it (every point, the components
+   *  placed). */
+  const checkedParts = (c, segoeGlyph) => {
     const parts = inkParts(segoeTt, segoeGlyph);
-    // The parts in font units against HarfBuzz's outline of Segoe UI's glyph (every point, the components placed).
     const outline = segoe.outline(segoeGlyph);
     const xs = [];
     const ys = [];
@@ -289,6 +349,18 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     const union = tableBox(parts, 0x10000).join();
     const drawn = (xs.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : [0, 0, 0, 0]).join();
     if (union !== drawn) throw new Error(`${weight}: U+${c.toString(16)}'s box ${union} is not HarfBuzz's ${drawn}`);
+    return parts;
+  };
+  const inks = [];
+  const bySelawikGlyph = new Map();
+  let same = 0;
+  for (const [c, selawikGlyph] of [...selawikTt.map].sort((a, b) => a[0] - b[0])) {
+    const t = String.fromCodePoint(c);
+    const segoeGlyph = segoeTt.map.get(c);
+    const a = selawik.shape(t);
+    const b = segoe.shape(t);
+    if (segoeGlyph === undefined || a.length !== 1 || a[0].id !== selawikGlyph || !a[0].advance || b.length !== 1 || b[0].id !== segoeGlyph) continue;
+    const parts = checkedParts(c, segoeGlyph);
     // Selawik's glyph is used by one character only (the engine looks the box up by glyph).
     if (bySelawikGlyph.has(selawikGlyph)) throw new Error(`${weight}: U+${c.toString(16)} shares Selawik's glyph ${selawikGlyph}`);
     bySelawikGlyph.set(selawikGlyph, c);
@@ -299,20 +371,30 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     }
     inks.push([c, segoeGlyph, parts]);
   }
+  // Item L2k4: the composed characters' ink, Segoe UI's glyph's.
+  const glyphs = composed.map(([t, segoeGlyph, advance, delta]) => [t.codePointAt(0), segoeGlyph, checkedParts(t.codePointAt(0), segoeGlyph), advance, delta]);
   // Each box at every size from 1 to 1000 pixels, as the engine scales the table, against FreeType's from Segoe UI's
   // points, in 1/64 pixel; and the characters left out, Selawik's own box against Segoe UI's.
   const kept = new Set(inks.map(([c]) => c));
   for (let px = 1; px <= 1000; px += 1) {
     const scale = divFix(px * 64, segoeTt.upem);
-    for (const [c, segoeGlyph, parts] of inks) {
+    for (const [c, segoeGlyph, parts] of [...inks, ...glyphs]) {
       if (tableBox(parts, scale).join() !== freeTypeBox(segoeTt, segoeGlyph, scale).join()) throw new Error(`${weight}: U+${c.toString(16)} at ${px} pixels`);
     }
     for (const [selawikGlyph, c] of bySelawikGlyph) {
       if (!kept.has(c) && freeTypeBox(selawikTt, selawikGlyph, scale).join() !== freeTypeBox(segoeTt, segoeTt.map.get(c), scale).join()) throw new Error(`${weight}: U+${c.toString(16)} left out at ${px} pixels`);
     }
   }
-  engineText += inks.map(([c, , parts]) => `box ${c.toString(16)}${parts.map((q) => `${q === parts[0] ? '' : ' ;'} ${q.slice(0, 4).join(' ')}${q[4] || q[5] ? ` ${q[4]} ${q[5]}` : ''}`).join('')}\n`).join('');
+  const partsText = (parts) => parts.map((q) => `${q === parts[0] ? '' : ' ;'} ${q.slice(0, 4).join(' ')}${q[4] || q[5] ? ` ${q[4]} ${q[5]}` : ''}`).join('');
+  engineText += inks.map(([c, , parts]) => `box ${c.toString(16)}${partsText(parts)}\n`).join('');
   console.log(`${weight}: Segoe UI's ink for ${inks.length} characters (${inks.filter(([, , p]) => p.length > 1).length} composites; ${same} with Selawik's box)`);
+  // Item L2k4: a line per composed character ("char", its code, Segoe UI's advance and that less Selawik's, then after
+  // ":" its ink as a "box" line has it).
+  engineText += glyphs.map(([c, , parts, advance, delta]) => `char ${c.toString(16)} ${advance} ${delta} :${partsText(parts)}\n`).join('');
+  console.log(
+    `${weight}: ${glyphs.length} characters Selawik composes (${glyphs.filter(([c]) => c <= 0x24f).length} to U+024F), ` +
+      `${deltas.size} with another advance: ${[...deltas].map(([t, d]) => `${t} ${d}`).join(', ')}`,
+  );
   segoe.close();
   selawik.close();
 }
@@ -327,7 +409,7 @@ const ts = `// Generated by tools/leve/segoe-kerning.mjs (item L4t7 of docs/LEVE
 export const SEGOE_KERNING: Record<'regular' | 'bold' | 'light', { lefts: string[]; rights: string[]; rows: string }> = ${JSON.stringify(tables, null, 0)};
 `;
 const txt =
-  `# Generated by tools/leve/segoe-kerning.mjs (items L4t7, L2k2 and L2k3 of docs/LEVE.md) from Segoe UI of Windows 11\n` +
+  `# Generated by tools/leve/segoe-kerning.mjs (items L4t7, L2k2, L2k3 and L2k4 of docs/LEVE.md) from Segoe UI of Windows 11\n` +
   `# (${versions.join(', ')}): only numbers, no outline. For each file of Selawik ("font <file>"), Segoe UI's\n` +
   `# kerning, the same as leve/src/segoeKerning.ts, in classes: each right class ("right", its characters' codes in\n` +
   `# hexadecimal), then each left class ("left", its characters' codes, and after ":" each right class it kerns, by its\n` +
@@ -335,7 +417,10 @@ const txt =
   `# (levefontprovider.cpp) and the page (draw.ts's segoePairs) for a score's text in Segoe UI. Then Segoe UI's ink (item\n` +
   `# L2k3), read by the engine only: a line per character ("box", its code in hexadecimal) with the box of its glyph's\n` +
   `# points in units of 2048 (xMin yMin xMax yMax), or the box of each component of a composite and its offset when not\n` +
-  `# 0 0 (apart by ";"); nothing after the code for a glyph without points. Do not edit.\n` +
+  `# 0 0 (apart by ";"); nothing after the code for a glyph without points. Then (item L2k4) the characters Segoe UI has\n` +
+  `# and Selawik composes from their base and marks: a line per character ("char", its code, Segoe UI's advance and that\n` +
+  `# less the composition's, and after ":" its ink as a "box" line has it), read by the engine, and the difference by the\n` +
+  `# page. Do not edit.\n` +
   engineText;
 const outputs = [
   [out, ts],

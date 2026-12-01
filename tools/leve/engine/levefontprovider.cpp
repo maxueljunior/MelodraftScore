@@ -117,6 +117,18 @@ struct SegoeInk {
     long dy = 0;
 };
 
+//! Item L2k4: Segoe UI's glyph for a character Segoe UI has and Selawik has not, which HarfBuzz would compose in Selawik
+//! from its canonical decomposition ("ĉ" from Selawik's "c" and its combining circumflex): its advance (hmtx's, which is
+//! FreeType's: its first phantom point is 0) and its ink, in units of the em.
+struct SegoeGlyph {
+    long advance = 0;
+    std::vector<SegoeInk> parts;
+};
+
+//! Item L2k4: the glyph index a face of Selawik gives such a character (its code in the low bits), beyond any font's
+//! glyphs: shaped as one glyph, measured with Segoe UI's numbers (Face::glyph).
+static constexpr unsigned int SEGOE_GLYPH = 0x01000000u;
+
 //! One font file: FreeType's and HarfBuzz's view of it, shared by every size.
 struct LeveFontProvider::File {
     ByteArray data;
@@ -137,6 +149,8 @@ struct LeveFontProvider::File {
     //! Item L2k3: Segoe UI's ink, from the same table: for each glyph of this file of Selawik that is a character's own
     //! (its cmap's), the parts of that character's glyph in Segoe UI, where Selawik's glyph has another box (segoeInkBox).
     std::unordered_map<unsigned int, std::vector<SegoeInk> > segoeInk;
+    //! Item L2k4: the characters of the same table that Segoe UI has and this file of Selawik composes, by their code.
+    std::unordered_map<char32_t, SegoeGlyph> segoeGlyphs;
 
     ~File()
     {
@@ -263,6 +277,7 @@ static bool isHiddenByQt(char32_t ucs4)
 }
 
 static hb_position_t hbAdvance(hb_font_t*, void* fontData, hb_codepoint_t glyph, void*);
+static hb_bool_t hbSegoeGlyph(hb_font_t* font, void* fontData, hb_codepoint_t unicode, hb_codepoint_t* glyph, void*);
 
 //! Item L2k2: Selawik's files stand for Segoe UI's (item L2k), with Segoe UI's advances but no kerning. The desktop app
 //! shapes a text in Segoe UI with HarfBuzz (QTextEngine::shapeTextWithHarfbuzzNG), which kerns pairs such as "AV" and
@@ -284,7 +299,10 @@ std::string LeveFontProvider::kerningFileOf(const std::string& path)
 //! characters' codes in hexadecimal; a line per left class, its codes and, after ":", each right class it kerns by its
 //! number, "13=-140"), and item L2k3's ink (a line per character, "box", its code and its parts apart by ";", each the
 //! box of a simple glyph's points and, when not 0 0, its offset: "box c0 22 0 1298 1434 ; 82 1218 471 1546 287 348"),
-//! by the glyph `file`'s cmap gives the character. Nothing for another font, or when the table cannot be read.
+//! by the glyph `file`'s cmap gives the character; and item L2k4's characters Selawik composes (a line per character,
+//! "char", its code, Segoe UI's advance, how far that is from Selawik's composition, which the page reads, and after ":"
+//! its parts as in a "box" line), for those `file`'s cmap has not. Nothing for another font, or when the table cannot
+//! be read.
 static void readSegoeTable(const std::string& fontPath, LeveFontProvider::File& file)
 {
     std::unordered_map<uint64_t, int>& pairs = file.segoeKerning;
@@ -317,6 +335,31 @@ static void readSegoeTable(const std::string& fontPath, LeveFontProvider::File& 
             p = next;
         }
     };
+    //! A line's parts from `p`: four or six numbers each, apart by ";"
+    auto inkParts = [](const char* p, const char* end) {
+        std::vector<SegoeInk> parts;
+        while (p < end) {
+            long v[6] = {};
+            int n = 0;
+            for (; n < 6; ++n) {
+                char* next = nullptr;
+                const long value = std::strtol(p, &next, 10);
+                if (next == p) {
+                    break;
+                }
+                v[n] = value;
+                p = next;
+            }
+            if (n != 4 && n != 6) {
+                break;
+            }
+            parts.push_back(SegoeInk { v[0], v[1], v[2], v[3], v[4], v[5] });
+            while (p < end && (*p == ' ' || *p == ';')) {
+                ++p;
+            }
+        }
+        return parts;
+    };
     for (size_t at = 0; at < text.size();) {
         const size_t lineEnd = std::min(text.find('\n', at), text.size());
         std::string line = text.substr(at, lineEnd - at);
@@ -333,27 +376,19 @@ static void readSegoeTable(const std::string& fontPath, LeveFontProvider::File& 
             if (glyph == 0) {
                 continue;
             }
-            std::vector<SegoeInk> parts;
-            for (p = next; p < end;) {
-                long v[6] = {};
-                int n = 0;
-                for (; n < 6; ++n) {
-                    const long value = std::strtol(p, &next, 10);
-                    if (next == p) {
-                        break;
-                    }
-                    v[n] = value;
-                    p = next;
-                }
-                if (n != 4 && n != 6) {
-                    break;
-                }
-                parts.push_back(SegoeInk { v[0], v[1], v[2], v[3], v[4], v[5] });
-                while (p < end && (*p == ' ' || *p == ';')) {
-                    ++p;
-                }
+            file.segoeInk[glyph] = inkParts(next, end);
+        } else if (mine && line.rfind("char ", 0) == 0 && file.face) {
+            const char* p = line.c_str() + 5;
+            const char* end = line.c_str() + line.size();
+            char* next = nullptr;
+            const unsigned long code = std::strtoul(p, &next, 16);
+            const char* rest = next;
+            const long advance = std::strtol(rest, &next, 10);
+            const char* colon = std::strchr(next, ':');
+            if (next == p || next == rest || !colon || code == 0 || FT_Get_Char_Index(file.face, code) != 0) {
+                continue;
             }
-            file.segoeInk[glyph] = std::move(parts);
+            file.segoeGlyphs[static_cast<char32_t>(code)] = SegoeGlyph { advance, inkParts(colon + 1, end) };
         } else if (line.rfind("font ", 0) == 0) {
             mine = line.substr(5) == name;
         } else if (mine && line.rfind("right ", 0) == 0) {
@@ -457,6 +492,11 @@ struct LeveFontProvider::Face {
         hb_font_destroy(base);
         hbFuncs = hb_font_funcs_create();
         hb_font_funcs_set_glyph_h_advance_func(hbFuncs, hbAdvance, nullptr, nullptr);
+        //! Item L2k4: a face of Selawik standing for Segoe UI has a glyph of its own for each character Segoe UI has and
+        //! Selawik composes, as Segoe UI has (not in an italic imitated from the upright file, as the kerning and the ink)
+        if (!oblique && !file->segoeGlyphs.empty()) {
+            hb_font_funcs_set_nominal_glyph_func(hbFuncs, hbSegoeGlyph, nullptr, nullptr);
+        }
         hb_font_set_funcs(hbFont, hbFuncs, this, nullptr);
 
         initLineMetrics();
@@ -494,6 +534,39 @@ struct LeveFontProvider::Face {
         file->setPixelSize(pixelSize);
         FT_Face ft = file->face;
 
+        auto set = [&box](fixed_t l, fixed_t r, fixed_t t, fixed_t b) {
+            l = fxFloor(l);
+            r = fxCeil(r);
+            b = fxFloor(b);
+            t = fxCeil(t);
+            box.x = l >> 6;
+            box.y = t >> 6;
+            box.width = (r - l) >> 6;
+            box.height = (t - b) >> 6;
+        };
+
+        //! Item L2k4: a character Segoe UI has and Selawik composes (hbSegoeGlyph) is Segoe UI's glyph, as FreeType loads
+        //! it unhinted: the advance scaled by FT_MulFix (its phantom points, the first one 0, tools/leve/segoe-kerning.mjs),
+        //! the linear advance by FT_MulDiv (FT_Load_Glyph), and the ink as in item L2k3. Where FreeType hints (64 pixels
+        //! and below: texts under 4 points) the desktop has Segoe UI's own hinting, which no table of numbers gives: the
+        //! same numbers, rounded as Qt rounds them.
+        if (index & SEGOE_GLYPH) {
+            auto it = file->segoeGlyphs.find(static_cast<char32_t>(index & ~SEGOE_GLYPH));
+            if (it == file->segoeGlyphs.end()) {
+                return box;
+            }
+            const FT_Size_Metrics& scale = ft->size->metrics;
+            box.linearAdvance = FT_MulDiv(it->second.advance, scale.x_scale, 64) >> 10;
+            box.advancePx = fxRound(FT_MulFix(it->second.advance, scale.x_scale)) >> 6;
+            fixed_t left = 0;
+            fixed_t right = 0;
+            fixed_t top = 0;
+            fixed_t bottom = 0;
+            segoeInkBox(it->second.parts, scale.x_scale, scale.y_scale, left, right, top, bottom);
+            set(left, right, top, bottom);
+            return box;
+        }
+
         //! QFontEngineFT::loadFlags. Above 64 pixels Qt draws glyphs as outlines (QT_MAX_CACHED_GLYPH_SIZE,
         //! QFreetypeFace::computeSize) and then loads them without hinting, whatever the hint style;
         //! at 1200 dpi that is every text size from 4 points up.
@@ -526,17 +599,6 @@ struct LeveFontProvider::Face {
                 segoeInkBox(ink->second, ft->size->metrics.x_scale, ft->size->metrics.y_scale, left, right, top, bottom);
             }
         }
-
-        auto set = [&box](fixed_t l, fixed_t r, fixed_t t, fixed_t b) {
-            l = fxFloor(l);
-            r = fxCeil(r);
-            b = fxFloor(b);
-            t = fxCeil(t);
-            box.x = l >> 6;
-            box.y = t >> 6;
-            box.width = (r - l) >> 6;
-            box.height = (t - b) >> 6;
-        };
 
         if (oblique && slot->format == FT_GLYPH_FORMAT_OUTLINE) {
             //! transformBoundingBox with FT_GlyphSlot_Oblique's matrix (x moves by 0x6000 / 0x10000 of y)
@@ -983,6 +1045,23 @@ private:
 static hb_position_t hbAdvance(hb_font_t*, void* fontData, hb_codepoint_t glyph, void*)
 {
     return static_cast<hb_position_t>(static_cast<LeveFontProvider::Face*>(fontData)->advance(glyph));
+}
+
+//! Item L2k4: the desktop finds in Segoe UI's cmap characters Selawik's has not, such as "ĉ", "ǎ" and "ố", and measures
+//! and draws each as its glyph (QFontEngineMulti::stringToCMap, then HarfBuzz); with Selawik the engine sent them to
+//! another font (lacks), and HarfBuzz alone would compose them from Selawik's base and marks. A face of Selawik standing
+//! for Segoe UI gives each character of the table's "char" lines a glyph of its own (SEGOE_GLYPH), which HarfBuzz keeps
+//! whole (its normalizer composes a character the font has, as it would in Segoe UI: "c" and U+0302 too) and the
+//! engine measures with Segoe UI's numbers (Face::glyph). The page draws it as Selawik's composition, moved to Segoe
+//! UI's advance (draw.ts's segoeComposed). Every other character is the font's own.
+static hb_bool_t hbSegoeGlyph(hb_font_t* font, void* fontData, hb_codepoint_t unicode, hb_codepoint_t* glyph, void*)
+{
+    const LeveFontProvider::Face* fc = static_cast<LeveFontProvider::Face*>(fontData);
+    if (fc->file->segoeGlyphs.count(static_cast<char32_t>(unicode))) {
+        *glyph = SEGOE_GLYPH | unicode;
+        return true;
+    }
+    return hb_font_get_nominal_glyph(hb_font_get_parent(font), unicode, glyph);
 }
 
 int LeveFontProvider::addSymbolFont(const String&, const io::path_t&)

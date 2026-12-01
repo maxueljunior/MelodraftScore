@@ -391,8 +391,9 @@ function textElement(state: DrawState, item: DrawText, x: number, y: number, tra
   // Item L2k2: Segoe UI's kerning, where the screen draws the text with it (draw.ts's segoeCuts): the second part of
   // each kerned pair moved by its kerning.
   const kerned = (shown: string, f: DrawFont) => {
-    const cuts = segoeCuts(shown, f);
-    if (!cuts) return escapeXml(shown);
+    // (not after the last character, item L2k4: a dx with no character after it moves nothing)
+    const cuts = segoeCuts(shown, f)?.filter(([cut]) => cut < shown.length);
+    if (!cuts?.length) return escapeXml(shown);
     let out = escapeXml(shown.slice(0, cuts[0][0]));
     cuts.forEach(([cut, dx], i) => (out += `<tspan dx="${qn(dx)}">${escapeXml(shown.slice(cut, cuts[i + 1]?.[0]))}</tspan>`));
     return out;

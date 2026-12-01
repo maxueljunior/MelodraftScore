@@ -48,7 +48,11 @@ export const segoeKerningFileOf = (file: string): string | null => (/^fonts\/sel
 
 /** The pairs of the file of Selawik `file` ("fonts/selawik/selawkb.ttf") in the table's text, by their two characters:
  *  its "font <file>" part, a line per right class (each character's code in hexadecimal) and a line per left class
- *  (its codes, then after ":" each right class it kerns, by its number from 0: "13=-140"), as the engine reads it. */
+ *  (its codes, then after ":" each right class it kerns, by its number from 0: "13=-140"), as the engine reads it.
+ *  Item L2k4: and, by itself, each character Segoe UI has and Selawik composes from its base and marks whose advance in
+ *  Segoe UI is not its composition's (a "char" line: its code, Segoe UI's advance and that less the composition's),
+ *  with that difference ("ǎ" -8: Segoe UI's 1034, Selawik's "a" 1042); the engine measures such a character as Segoe
+ *  UI's glyph (levefontprovider.cpp's hbSegoeGlyph), and the page draws Selawik's composition, moved to that advance. */
 export function segoePairs(table: string, file: string): Map<string, number> {
   const name = file.slice(file.lastIndexOf('/') + 1);
   const pairs = new Map<string, number>();
@@ -57,7 +61,11 @@ export function segoePairs(table: string, file: string): Map<string, number> {
   let mine = false;
   for (const line of table.split('\n')) {
     if (line.startsWith('font ')) mine = line.slice(5).trim() === name;
-    else if (mine && line.startsWith('right ')) rights.push(chars(line.slice(6)));
+    else if (mine && line.startsWith('char ')) {
+      const [code, , difference] = line.slice(5).split(':')[0].trim().split(/\s+/);
+      const value = Number(difference);
+      if (value) pairs.set(String.fromCodePoint(parseInt(code, 16)), value);
+    } else if (mine && line.startsWith('right ')) rights.push(chars(line.slice(6)));
     else if (mine && line.startsWith('left ')) {
       const [codes, row = ''] = line.slice(5).split(':');
       const lefts = chars(codes);
@@ -90,19 +98,47 @@ export function segoeKerned<G extends { cluster: number; advance: number }>(pair
   return kerned ?? glyphs;
 }
 
+/** Item L2k4: shaped glyphs of `text` in Selawik (left to right, `cluster` its UTF-16 index) where each character Segoe
+ *  UI has and Selawik composes with another advance (segoePairs: "ǎ" -8) has Segoe UI's, as the engine measures it:
+ *  the composition's first glyph (the base, with Selawik's own advance; its marks have none) takes the difference, and
+ *  its `raw` (the advance qtGlyphPlaces rounds, Segoe UI's glyph's) with it; the marks after it keep their place on it.
+ *  The glyphs as they are where there is none, or where they are not left to right. */
+export function segoeComposed<G extends { cluster: number; advance: number; dx: number }>(
+  pairs: Map<string, number>,
+  text: string,
+  glyphs: G[],
+): (G & { raw?: number })[] {
+  if (glyphs.some((g, i) => i > 0 && g.cluster < glyphs[i - 1].cluster)) return glyphs;
+  let moved: (G & { raw?: number })[] | null = null;
+  let difference = 0;
+  for (let i = 0; i < glyphs.length; i += 1) {
+    const g = glyphs[i];
+    if (i === 0 || g.cluster !== glyphs[i - 1].cluster) {
+      difference = pairs.get(text.charAt(g.cluster)) ?? 0;
+      if (!difference) continue;
+      moved ??= glyphs.slice();
+      moved[i] = { ...g, advance: g.advance + difference, raw: g.advance + difference };
+    } else if (difference) {
+      moved![i] = { ...g, dx: g.dx - difference };
+    }
+  }
+  return moved ?? glyphs;
+}
+
 /** Item L2k2: a score's text shaped in a face of the PDF and SVG exports (hb.ts's Face: `glyphs` in font units), with
  *  Segoe UI's kerning where the face's file is Selawik standing for Segoe UI, as the engine measures it: not right to
- *  left, nor in an italic the file has not (the engine imitates it from the upright file, without kerning). */
-export function kernedAsSegoe<G extends { cluster: number; advance: number }>(
+ *  left, nor in an italic the file has not (the engine imitates it from the upright file, without kerning). Item L2k4:
+ *  and with Segoe UI's advance for a character Selawik composes (segoeComposed). */
+export function kernedAsSegoe<G extends { cluster: number; advance: number; dx: number }>(
   face: { face: FaceFile; kerning?: Map<string, number> | null },
   font: DrawFont,
   text: string,
   glyphs: G[],
   direction?: 'ltr' | 'rtl',
-): G[] {
+): (G & { raw?: number })[] {
   if (direction === 'rtl' || (font.italic && !face.face.italic)) return glyphs;
   const pairs = face.kerning;
-  return pairs?.size ? segoeKerned(pairs, text, glyphs) : glyphs;
+  return pairs?.size ? segoeKerned(pairs, text, segoeComposed(pairs, text, glyphs)) : glyphs;
 }
 
 export interface DrawPen {
@@ -311,11 +347,12 @@ const fixed = (v: number): number => Math.round(v * 64) / 64; // QFixed, 26.6
  *  each advance and x offset to whole pixels when the engine has no subpixel positions: with full hinting, which a
  *  font with the default hinting has on a screen at 100% (determineHinting), as the desktop's exports were made. A
  *  font that asks for no or vertical hinting (the music fonts) keeps the fractions. `raw` is each glyph's own
- *  advance in font units (hmtx), `advance` the shaped one with the kerning. */
+ *  advance in font units (hmtx), or the glyph's `raw` (Segoe UI's glyph's for a character Selawik composes, item L2k4),
+ *  `advance` the shaped one with the kerning. */
 export function qtGlyphPlaces(
   font: DrawFont,
   upem: number,
-  glyphs: { advance: number; dx: number; dy: number }[],
+  glyphs: { advance: number; dx: number; dy: number; raw?: number }[],
   raw: number[],
 ): { size: number; x: number[]; y: number[]; advance: number } {
   const size = qtPixelSize(font);
@@ -329,10 +366,11 @@ export function qtGlyphPlaces(
     x.push(pen + (whole ? Math.round(dx) : dx));
     y.push(fixed(g.dy * s));
     if (g.advance === 0) return;
-    const kerning = fixed((g.advance - raw[i]) * s);
+    const own = g.raw ?? raw[i];
+    const kerning = fixed((g.advance - own) * s);
     // (FreeType scales the advance to 1/64 of a pixel first, and QFontEngineFT rounds that: a half pixel rounds up,
     // 1073 units at 167 pixels a 2048 being 87.5 and so 88; item L2k2, as textGlyphs and the engine)
-    pen += whole ? Math.round(Math.round(fixed(raw[i] * s)) + kerning) : fixed(raw[i] * s) + kerning;
+    pen += whole ? Math.round(Math.round(fixed(own * s)) + kerning) : fixed(own * s) + kerning;
   });
   // where the next piece of the text starts (item L2d)
   return { size, x, y, advance: pen };
@@ -692,16 +730,18 @@ function graphemesOf(text: string): string[] {
 /** Item L2k2: where a text drawn in a font with Segoe UI's kerning (kerningOf, the fonts the page registered) is kerned:
  *  each UTF-16 index where a pair's second grapheme starts (a grapheme's first character and the next one's, as the
  *  engine pairs HarfBuzz's clusters) and the kerning before it, in the units the text is drawn in (kerningUnits); null
- *  where no pair is kerned. `shown` is the text as the canvas draws it (shownOnCanvas: a soft hyphen out). */
+ *  where no pair is kerned. `shown` is the text as the canvas draws it (shownOnCanvas: a soft hyphen out). Item L2k4:
+ *  also after a character Selawik composes with another advance than Segoe UI's (segoePairs), the difference, at the
+ *  text's end too. */
 export function segoeCuts(shown: string, font: DrawFont): [number, number][] | null {
   const pairs = kerningOf(font);
-  if (!pairs || shown.length < 2) return null;
+  if (!pairs || !shown) return null;
   const units = graphemesOf(shown);
   const cuts: [number, number][] = [];
   let at = 0;
-  for (let i = 1; i < units.length; i += 1) {
-    at += units[i - 1].length;
-    const value = pairs.get(units[i - 1][0] + units[i][0]);
+  for (let i = 0; i < units.length; i += 1) {
+    at += units[i].length;
+    const value = (pairs.get(units[i][0]) ?? 0) + (i + 1 < units.length ? (pairs.get(units[i][0] + units[i + 1][0]) ?? 0) : 0);
     if (value) cuts.push([at, kerningUnits(font, value)]);
   }
   return cuts.length ? cuts : null;
@@ -718,7 +758,8 @@ function kernedSegments(ctx: Context, shown: string, font: DrawFont): { segments
   let start = 0;
   let shift = 0;
   for (const [cut, k] of [...cuts, [shown.length, 0]]) {
-    segments.push({ text: shown.slice(start, cut), x: (start ? ctx.measureText(shown.slice(0, start)).width : 0) + shift });
+    // (a cut at the end, item L2k4, moves only where the next piece starts)
+    if (cut > start) segments.push({ text: shown.slice(start, cut), x: (start ? ctx.measureText(shown.slice(0, start)).width : 0) + shift });
     start = cut;
     shift += k;
   }
@@ -792,6 +833,8 @@ function textGlyphs(ctx: Context, item: DrawText, font: DrawFont): Piece[] {
     // before's first character (a ligature is one cluster) and the group's.
     const pairs = run.notdef || run.direction === 'rtl' ? null : kerningOf(run.font);
     const kerns = [0];
+    // Item L2k4: each group's characters Selawik composes with another advance than Segoe UI's: the differences (units)
+    const differences = [pairs?.get(units[0][0]) ?? 0];
     if (units.length > 1) {
       ctx.fontKerning = 'none';
       const alone = units.map((u) => ctx.measureText(u));
@@ -807,10 +850,15 @@ function textGlyphs(ctx: Context, item: DrawText, font: DrawFont): Piece[] {
           (boxes.length
             ? !!box && [0, 1, 2, 3].every((k) => Math.abs(box[k] - (k < 2 ? Math.min : Math.max)(...boxes.map((v) => v[k]))) <= 0.01)
             : !box);
+        const difference = pairs?.get(units[i][0]) ?? 0;
         if (apart) {
           kerns.push(pairs?.get(groups[groups.length - 1][0] + units[i][0]) ?? 0);
           groups.push(units[i]);
-        } else groups[groups.length - 1] += units[i];
+          differences.push(difference);
+        } else {
+          groups[groups.length - 1] += units[i];
+          differences[differences.length - 1] += difference;
+        }
       }
       ctx.fontKerning = 'auto';
     }
@@ -822,7 +870,9 @@ function textGlyphs(ctx: Context, item: DrawText, font: DrawFont): Piece[] {
     const ratio = qtPixelSize(run.font) / fontSizeOf(run.font) || 1;
     const whole = !run.font.hinting || run.font.hinting === 3;
     const alone = groups.map((text) => ctx.measureText(text).width);
-    const advance = (i: number) => (whole ? Math.round(fixed(alone[i] * ratio)) : fixed(alone[i] * ratio));
+    // (a group's own advance, item L2k4: Segoe UI's for a character Selawik composes, its difference in the canvas's units)
+    const own = alone.map((width, i) => width + (differences[i] * fontSizeOf(run.font)) / SEGOE_UPEM);
+    const advance = (i: number) => (whole ? Math.round(fixed(own[i] * ratio)) : fixed(own[i] * ratio));
     let prefix = '';
     let before = 0;
     let pen = 0;
