@@ -1,7 +1,7 @@
 // An SVG image as paths in the PDF and the SVG (item L4s of docs/LEVE.md): svgImage.ts reads the file as QSvgHandler
 // does, and the exports write its shapes as the desktop's QSvgRenderer paints them.
 import { beforeAll, describe, expect, it } from 'vitest';
-import { pixmapRect, type DrawFont, type DrawPage } from '../../leve/src/draw';
+import { pixmapRect, qimageDpi, withPainterFont, type DrawFont, type DrawPage } from '../../leve/src/draw';
 import type { HbFont } from '../../leve/src/hb';
 import type { ExportFace } from '../../leve/src/pdf';
 import { svgImagesOf, writePdf } from '../../leve/src/pdf';
@@ -1124,5 +1124,44 @@ describe('qtBounds (item L4t2): a file without a viewBox, width or height is the
     const file = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="10" height="10"/><svg width="300" height="300"><rect width="300" height="300" fill="red"/></svg></svg>';
     expect(readSvgImage(file)!.shapes).toHaveLength(1);
     expect(drawnAsQt(file, undefined, [100, 100])).toBe('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="10" height="10"/></svg>');
+  });
+});
+
+describe('the painter’s font (item L4t6)', () => {
+  // The state's font at the image: the instrument name's Edwin 10 pt, which the engine (360 dpi) has as 33.333333.
+  const edwin: DrawFont = { family: 'Edwin', pointSize: 33.333333, weight: 50, italic: false };
+  it('gives the root the family and size of the painter for the device, where the file has none', () => {
+    const file = svgOf('<text x="10" y="50">Ab</text>');
+    // The SVG's and the PDF's 1200 dpi: 10 points, which QSvgText takes as 10 pixels; the PNG's 120 dpi: 100.
+    expect(withPainterFont(file, edwin, 1200)).toBe(svgOf('<text x="10" y="50">Ab</text>').replace('">', '" font-family="Edwin" font-size="10">'));
+    expect(withPainterFont(file, edwin, 120)).toContain(' font-family="Edwin" font-size="100">');
+    expect(withPainterFont(file, { ...edwin, weight: 75, italic: true }, 1200)).toContain(' font-size="10" font-weight="700" font-style="italic">');
+    // What the root says stays its own; nothing to add, or no family or root: null.
+    const own = '<svg xmlns="http://www.w3.org/2000/svg" font-size = "7" font-family="A&amp;B" viewBox="0 0 1 1"/>';
+    expect(withPainterFont(own.replace('/>', '></svg>'), edwin, 1200)).toBeNull();
+    expect(withPainterFont(own, edwin, 1200)).toBeNull();
+    expect(withPainterFont(file, { ...edwin, family: '' }, 1200)).toBeNull();
+    expect(withPainterFont('<?xml version="1.0"?><!-- <svg> -->\n<svg a="x>y"></svg>', { ...edwin, family: 'A "B"' }, 1200)).toBe(
+      '<?xml version="1.0"?><!-- <svg> -->\n<svg a="x>y" font-family="A &quot;B&quot;" font-size="10"></svg>',
+    );
+  });
+
+  it('draws a text without a family or a size in the painter’s font, the file’s own where it has one', () => {
+    const shapes = (body: string) => readSvgImage(withPainterFont(svgOf(body), edwin, 1200)!, fakeFaces)!.shapes;
+    expect(shapes('<text x="10" y="50">Ab</text>')[0].text).toMatchObject({ size: 10 });
+    expect(shapes('<text x="10" y="50" font-size="40">Ab</text>')[0].text).toMatchObject({ size: 40 });
+    expect(shapes('<textArea x="10" y="10" width="300">Ab</textArea>')[0].text).toMatchObject({ size: 10 });
+    expect(shapes('<text x="10" y="50" font-family="Solo">Ab</text>')).toHaveLength(1);
+  });
+
+  it('takes the logical dpi of a QImage as Qt does, from its dots per meter', () => {
+    expect([qimageDpi(120), qimageDpi(96), qimageDpi(1200), qimageDpi(72.5)]).toEqual([120, 96, 1200, 72]);
+  });
+
+  it('cuts a drawing far away at the limit it is given, and says it did', () => {
+    const file = svgOf('<rect width="10" height="10"/>', '0 0 200 100');
+    expect(unclipped(file, [0, 0, 5000, 100])).toMatchObject({ overflow: [0, 0, 4, 0], cut: true });
+    expect(unclipped(file, [0, 0, 5000, 100], [4, 4, 30, 4])).toMatchObject({ overflow: [0, 0, 4804 / 200, 0], cut: false });
+    expect(unclipped(file, [-10, 0, 200, 100])).toMatchObject({ cut: false });
   });
 });

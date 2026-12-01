@@ -8,7 +8,7 @@
 //   - meanwhile the audio engine writes the AAC with 3 s of silence before and after (startAudioExport, the path of
 //     the audio export);
 //   - then "Made with MuseScore" from the writer's own clip, and the AAC put into the MP4 (addAudio).
-import { drawPage, loadImages, type DrawPage } from './draw';
+import { drawPage, loadImages, qimageDpi, type DrawPage } from './draw';
 import type { VideoOptions, VideoPlan, VideoResolution } from './protocol';
 
 /** The sizes VideoWriter::makeConfig gives the resolutions. */
@@ -61,7 +61,8 @@ export interface VideoHost {
   hash: string;
   /** leve_video_begin, leve_video_end, and a page of the video drawn with its fonts registered (leve_page_json). */
   begin(flexible: boolean, width: number, height: number, fps: number, leading: number, trailing: number): Promise<VideoPlan>;
-  page(index: number): Promise<DrawPage>;
+  /** `dpi`: the logical dpi of the frames' image (item L4t6). */
+  page(index: number, dpi: number): Promise<DrawPage>;
   end(): Promise<void>;
   /** Starts the AAC (with seconds of silence before and after); resolves with its bytes. */
   audio(leading: number, trailing: number): Promise<Uint8Array>;
@@ -226,7 +227,8 @@ export async function writeVideo(host: VideoHost, options: VideoOptions, progres
       const pageIndex = plan.frames[first][0];
       let last = first;
       while (last + 1 < plan.frames.length && plan.frames[last + 1][0] === pageIndex) last += 1;
-      const page = await host.page(pageIndex);
+      // (for the frame's QImage, whose dots per meter are of canvasDpi: item L4t6)
+      const page = await host.page(pageIndex, qimageDpi(plan.canvasDpi));
       await loadImages(page, kx, ky, -mx * sx, -my * sy);
       alive();
       // The frame: black, the page sheet in white (paintPageSheet), the page.

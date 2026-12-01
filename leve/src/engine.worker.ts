@@ -8,7 +8,7 @@
 // only this thread). So the engine reads exactly the files the open score needs, without any list kept by hand.
 // To spare the waits one after the other on a slow network, before opening a score the worker asks the engine
 // which files it will open (leve_wanted_files) and downloads those all at once.
-import { fontStylesOf, imageBytes, isQtImage, isSvg, type DrawItem, type DrawPage, type DrawPixmap, type FaceFile } from './draw';
+import { fontStylesOf, imageBytes, isQtImage, isSvg, withPainterFont, type DrawItem, type DrawPage, type DrawPixmap, type DrawState, type FaceFile } from './draw';
 import type { PatternTileAt } from './svgLayer';
 import type { SvgFaceOf } from './svgImage';
 import type { FilterAt } from './svgFilter';
@@ -1225,22 +1225,73 @@ function engineFontBytes(file: string): Uint8Array {
 // Each image once (the last ones are kept). An image only Qt reads (item L4t) goes to the page as a PNG of what Qt
 // decodes.
 
-const areaImages = new Map<string, { data: string; tiles?: PatternTileAt[]; filters?: FilterAt[]; overflow?: [number, number, number, number] }>();
+type Overflow = [number, number, number, number];
+/** `far`: a drawing cut at OVERFLOW_LIMIT (item L4t6): the file and its bounds, for unclipped up to the page's edge where
+ *  the image is, and the files made so (by those limits). */
+const areaImages = new Map<
+  string,
+  { data: string; tiles?: PatternTileAt[]; filters?: FilterAt[]; overflow?: Overflow; far?: { file: string; bounds: Overflow; made: Map<string, { data: string; overflow: Overflow }> } }
+>();
 const DRAWN_AS_QT = /<(?:[\w.-]+:)?(?:textArea|marker|symbol|image|pattern|filter|mask)[\s/>]|<(?:[\w.-]+:)?svg[\s/>][\s\S]*<(?:[\w.-]+:)?svg[\s/>]/;
 /** A textArea, or a <text>, which the browser would draw in fonts of its own (items L4z3, L4z5): drawn here as paths. */
 const TEXT = /<(?:[\w.-]+:)?text(?:Area)?[\s/>]/;
 const AREA_IMAGES = 32;
+/** The SVG images with a text (item L4t6): drawn in the painter's font, so kept by that font and the device's dpi. */
+const textImages = new Set<string>();
+/** svgImage.ts's: how far an SVG image's drawing is drawn past its box (item L4w9), unless the page's edge is further. */
+const OVERFLOW_LIMIT = 4;
+/** The desktop's screen: NotationPaintView's painter is on an image of the default 96 logical dpi. */
+const SCREEN_DPI = 96;
 
-async function withTextAreas(page: DrawPage): Promise<void> {
-  const pixmaps: DrawPixmap[] = [];
+/** Item L4t6: each SVG image with a text, with the painter's font for a device of `dpi` (draw.ts's withPainterFont). */
+function withPainterFonts(page: DrawPage, dpi: number): void {
   const walk = (item: DrawItem) => {
-    for (const d of item.datas ?? []) for (const p of d.pixmaps ?? []) if (p.data) pixmaps.push(p);
+    for (const d of item.datas ?? []) {
+      for (const p of d.pixmaps ?? []) {
+        if (!p.data || !isSvg(imageBytes(p.data.slice(0, 16)))) continue;
+        const svg = new TextDecoder().decode(imageBytes(p.data));
+        const font = TEXT.test(svg) ? page.states[d.state]?.font : undefined;
+        const file = font ? withPainterFont(svg, font, dpi) : null;
+        if (file !== null) p.data = base64Of(new TextEncoder().encode(file));
+      }
+    }
     for (const child of item.children ?? []) walk(child);
   };
   walk(page.item);
-  for (const pixmap of pixmaps) {
-    const data = pixmap.data!;
+}
+
+function base64Of(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+async function withTextAreas(page: DrawPage, dpi = SCREEN_DPI): Promise<void> {
+  const pixmaps: [DrawPixmap, DrawState | undefined][] = [];
+  const walk = (item: DrawItem) => {
+    for (const d of item.datas ?? []) for (const p of d.pixmaps ?? []) if (p.data) pixmaps.push([p, page.states[d.state]]);
+    for (const child of item.children ?? []) walk(child);
+  };
+  walk(page.item);
+  for (const [pixmap, state] of pixmaps) {
+    let data = pixmap.data!;
+    const font = state?.font;
+    // An SVG image with a text, in the painter's font (item L4t6), and kept by that.
+    const painted = (svg: string) => {
+      const file = font ? withPainterFont(svg, font, dpi) : null;
+      return file === null ? data : base64Of(new TextEncoder().encode(file));
+    };
+    if (textImages.has(data)) data = painted(new TextDecoder().decode(imageBytes(data)));
     let shown = areaImages.get(data);
+    if (shown === undefined && !textImages.has(pixmap.data!) && isSvg(imageBytes(data.slice(0, 16)))) {
+      const svg = new TextDecoder().decode(imageBytes(data));
+      if (TEXT.test(svg)) {
+        textImages.add(data);
+        if (textImages.size > AREA_IMAGES * 2) textImages.delete(textImages.values().next().value!);
+        data = painted(svg);
+        shown = areaImages.get(data);
+      }
+    }
     if (shown === undefined) {
       shown = { data };
       if (isQtImage(imageBytes(data.slice(0, 16)))) {
@@ -1260,23 +1311,56 @@ async function withTextAreas(page: DrawPage): Promise<void> {
         const wide = bounds ? (await import('./svgImage')).unclipped(out ?? svg, bounds) : null;
         const file = wide?.svg ?? out;
         if (file !== null) {
-          const bytes = new TextEncoder().encode(file);
-          let binary = '';
-          for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-          shown = { data: btoa(binary), tiles: tiles.length ? tiles : undefined, filters: filters.length ? filters : undefined, overflow: wide?.overflow };
+          shown = { data: base64Of(new TextEncoder().encode(file)), tiles: tiles.length ? tiles : undefined, filters: filters.length ? filters : undefined, overflow: wide?.overflow };
+          // Cut at OVERFLOW_LIMIT: drawn up to the page's edge where it is (item L4t6).
+          if (wide?.cut && bounds) shown.far = { file: out ?? svg, bounds, made: new Map() };
         }
       }
       areaImages.set(data, shown);
       if (areaImages.size > AREA_IMAGES) areaImages.delete(areaImages.keys().next().value!);
     }
     pixmap.data = shown.data;
+    if (shown.far && state) {
+      const limit = pageLimit(page, pixmap, state);
+      if (limit) {
+        const key = limit.map((v) => v.toFixed(3)).join();
+        let made = shown.far.made.get(key);
+        if (!made) {
+          const wide = (await import('./svgImage')).unclipped(shown.far.file, shown.far.bounds, limit);
+          if (wide) made = { data: base64Of(new TextEncoder().encode(wide.svg)), overflow: wide.overflow };
+          if (made) shown.far.made.set(key, made);
+          if (shown.far.made.size > 4) shown.far.made.delete(shown.far.made.keys().next().value!);
+        }
+        if (made) {
+          pixmap.data = made.data;
+          pixmap.overflow = made.overflow;
+        }
+      }
+    }
     // The pattern tiles, which the page makes again at the resolution it draws at (item L4w3).
     if (shown.tiles) pixmap.tiles = shown.tiles;
     // The filters the page draws as Qt at its pixels (item L4w4).
     if (shown.filters) pixmap.filters = shown.filters;
     // How far the drawing passes the box (item L4w9).
-    if (shown.overflow) pixmap.overflow = shown.overflow;
+    if (shown.overflow && !pixmap.overflow) pixmap.overflow = shown.overflow;
   }
+}
+
+/** How far a pixmap may be drawn past its box up to the page's edge (item L4t6), on each side in its box's width or
+ *  height, where that is further than OVERFLOW_LIMIT on some side; null where not (or its state turns it). */
+function pageLimit(page: DrawPage, pixmap: DrawPixmap, state: DrawState): Overflow | null {
+  const t = state.transform;
+  if (!pixmap.point || t[1] || t[3] || !(t[0] > 0) || !(t[4] > 0)) return null;
+  const [w, h] = pixmap.pmSize;
+  // the box on the page, in the page's units (the transform and the points are times 1000)
+  const [sx, sy] = [t[0] / 1000, t[4] / 1000];
+  const x0 = (sx * pixmap.point[0]) / 1000 + t[6] / 1000;
+  const y0 = (sy * pixmap.point[1]) / 1000 + t[7] / 1000;
+  const [vx, vy, vw, vh] = page.a_viewport.map((v) => v / 1000);
+  const limit: Overflow = [(x0 - vx) / (sx * w), (y0 - vy) / (sy * h), (vx + vw - x0) / (sx * w) - 1, (vy + vh - y0) / (sy * h) - 1].map((v) =>
+    Math.max(OVERFLOW_LIMIT, v),
+  ) as Overflow;
+  return limit.some((v) => v > OVERFLOW_LIMIT) && limit.every(Number.isFinite) ? limit : null;
 }
 
 /** Item L3q: runs `draw` with the faces of an SVG image's texts. A font file not here yet gets no face in that run,
@@ -1420,13 +1504,20 @@ async function drawFiles(
     const count = withNotation(notation, () => e.ccall('leve_page_count', 'number') as number);
     for (let index = 0; index < count; index += 1) pages.push([notation, index]);
   }
+  // An SVG image's text in the painter's font (item L4t6), its size by the device's dpi: the PDF's resolution
+  // (QPdfWriter::setResolution), the SVG's 1200 (SvgGenerator's, engraving::DPI).
+  const dpi = format === 'pdf' && options[0] > 0 ? options[0] : 1200;
+  const painted = (page: DrawPage): DrawPage => {
+    if (page) withPainterFonts(page, dpi);
+    return page;
+  };
   const files = await exportPages(
     format,
     {
       pageCount: pages.length,
-      page: (at) => withNotation(pages[at][0], () => JSON.parse(pageJson(pages[at][1])) as DrawPage),
+      page: (at) => painted(withNotation(pages[at][0], () => JSON.parse(pageJson(pages[at][1])) as DrawPage)),
       svgPage: (at) =>
-        withNotation(pages[at][0], () => JSON.parse(text(e.ccall('leve_page_svg_json', 'number', ['number'], [pages[at][1]])) ?? 'null') as DrawPage),
+        painted(withNotation(pages[at][0], () => JSON.parse(text(e.ccall('leve_page_svg_json', 'number', ['number'], [pages[at][1]])) ?? 'null') as DrawPage)),
       faceFile: engineFaceFile,
       fontBytes: engineFontBytes,
     },
@@ -1441,18 +1532,19 @@ async function drawFiles(
   return { result: { files }, transfer: files.map((file) => file.bytes.buffer) };
 }
 
-/** A page of the notation shown, or of the notation File > Export writes (`notation`). */
-async function drawPage(index: number, notation?: number): Promise<{ result: DrawnPage; transfer: Transferable[] }> {
+/** A page of the notation shown, or of the notation File > Export writes (`notation`). `dpi`: the logical dpi of the
+ *  device it is drawn for (item L4t6), the desktop's screen's by default. */
+async function drawPage(index: number, notation?: number, dpi?: number): Promise<{ result: DrawnPage; transfer: Transferable[] }> {
   if (!engine || !opened) throw new Error('no score is open');
   const json =
     notation !== undefined ? withNotation(notation, () => pageJson(index)) : index === 0 && opened.firstPage ? opened.firstPage : pageJson(index);
   if (index === 0 && notation === undefined) opened.firstPage = null;
-  return drawnFrom(json);
+  return drawnFrom(json, dpi);
 }
 
 /** A page's draw commands (or the selection's over it, item L5j) with the fonts they use: those the page has not had
  *  yet with their bytes. */
-async function drawnFrom(json: string): Promise<{ result: DrawnPage; transfer: Transferable[] }> {
+async function drawnFrom(json: string, dpi?: number): Promise<{ result: DrawnPage; transfer: Transferable[] }> {
   const e = engine!;
   const page = JSON.parse(json) as DrawPage;
   const fonts: PageFont[] = [];
@@ -1490,7 +1582,7 @@ async function drawnFrom(json: string): Promise<{ result: DrawnPage; transfer: T
     }
     fonts.push(font);
   }
-  await withTextAreas(page);
+  await withTextAreas(page, dpi);
   return { result: { page, fonts }, transfer };
 }
 
@@ -1923,7 +2015,7 @@ async function handle(data: EngineRequest): Promise<void> {
           waitingPages.push(data);
           break;
         }
-        const { result, transfer } = await drawPage(data.index, data.notation);
+        const { result, transfer } = await drawPage(data.index, data.notation, data.dpi);
         reply({ id: data.id, ok: true, result }, transfer);
         break;
       }
@@ -2019,7 +2111,7 @@ async function handle(data: EngineRequest): Promise<void> {
         break;
       case 'videoPage': {
         if (!videoOn) throw new Error('no video is being made');
-        const { result, transfer } = await drawPage(data.index);
+        const { result, transfer } = await drawPage(data.index, undefined, data.dpi);
         reply({ id: data.id, ok: true, result }, transfer);
         break;
       }

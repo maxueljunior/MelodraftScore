@@ -2020,11 +2020,43 @@ test.describe('light version', () => {
     }
     // the nested svg's red square is drawn nowhere
     expect(svg).not.toContain('#c03030');
-    // Item L4t5: a text without a font-family, measured in the bounds painter's Segoe UI (Selawik here): at their own
-    // size, the desktop's 91 × 53, 21 × 12, 88 × 55 and 137 × 53 (its matrices' scales; the text itself is item L4t6's)
-    for (const [x, w, h] of [['708.661', 91, 53], ['1452.76', 21, 12], ['6661.42', 88, 55], ['7405.51', 137, 53]]) {
-      expect(svg, `image at ${x}`).toMatch(new RegExp(`class="Image"[^>]* x="${x}" y="4925.2" width="${w}" height="${h}"`));
+    // Item L4t5: a text without a font-family, measured in the bounds painter's Segoe UI (Selawik here), and item L4t6:
+    // drawn in the painter's font, the score's last (the instrument name's Edwin at 10 points, which the SVG's 1200 dpi
+    // keeps). The desktop's paths, its matrix and the start of its d: stretched images 1, 2, 9 (its tspan in FreeSans)
+    // and 10, and at their own size images 1, 2, 9 and 10 (the scales of 91 × 53, 21 × 12, 88 × 55 and 137 × 53).
+    const paths = [...svg.matchAll(/class="Image"[^>]*?transform="matrix\(([^)]*)\)"[^>]*? d="([^"]{0,40})/g)].map((m) => ({ m: m[1].split(',').map(Number), d: m[2] }));
+    for (const [want, d] of [
+      [[9.12142, 0, 0, 9.32668, 1618.11, 2516.68], 'M23.3594,-13.875 L23.3594,-4.92188'],
+      [[39.1082, 0, 0, 41.5007, 2527.56, 2516.86], 'M5.84375,-3.46875 L5.84375,-1.23438'],
+      [[9.41184, 0, 0, 8.99378, 3043.15, 3907.82], 'M9.84375,0.921875 C7.38542,0.921875'],
+      [[6.04794, 0, 0, 9.32668, 3437.01, 3794.53], 'M15.125,-29.4375 L13.4375,-29.4375'],
+      [[1.00396, 0, 0, 0.996475, 708.661, 4968.2], 'M23.3594,-13.875 L23.3594,-4.92188'],
+      [[0.993348, 0, 0, 1.00392, 1452.76, 4934.94], 'M5.84375,-3.46875 L5.84375,-1.23438'],
+      [[1.00178, 0, 0, 0.997167, 6661.42, 4968.23], 'M23.3594,-13.875 L23.3594,-4.92188'],
+      [[1.00217, 0, 0, 0.996475, 7405.51, 4954.56], 'M15.125,-29.4375 L13.4375,-29.4375'],
+    ] as [number[], string][]) {
+      const near = paths.some((p) => p.d.startsWith(d) && p.m.every((v, i) => Math.abs(v - want[i]) <= 1e-4 * Math.max(1, Math.abs(want[i]))));
+      expect(near, `${d} at matrix(${want.join(',')})`).toBe(true);
     }
+    // In a PNG at 120 dpi the painter's font is 100 pixels (its point size times 1200 over the image's 120 dpi): image
+    // 2's "Hxgy" far past its box, up to the page's edge, as in the desktop's PNG.
+    await page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true }).click();
+    const pngDialog = page.getByRole('dialog', { name: 'Exportar' });
+    await pngDialog.getByLabel('Formato:').selectOption('png');
+    await pngDialog.getByLabel('Resolução:').fill('120');
+    await pngDialog.getByLabel('Resolução:').press('Tab');
+    const png = await downloaded(page, () => pngDialog.getByRole('button', { name: 'Exportar…' }).click());
+    const pixels = await page.evaluate(
+      async ({ base64, points }) => {
+        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+        const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+        ctx.drawImage(image, 0, 0);
+        return points.map(([x, y]) => ctx.getImageData(x, y, 1, 1).data[0]);
+      },
+      { base64: png.bytes.toString('base64'), points: [[327, 20], [415, 20], [502, 20], [815, 300], [955, 300], [300, 150]] },
+    );
+    // the H's stems and the space between them, the g and the y near the page's edge, and white before the H
+    expect(pixels).toEqual([0, 255, 0, 0, 0, 255]);
 
     // The image in the part's title frame: before, without a size and not drawn
     await page.locator('#file').setInputFiles('tests/fixtures/canvas/svg-part-image.mscz');

@@ -23,7 +23,7 @@
 // or a <text> is drawn (engine.worker.ts). Also imported by the Node
 // tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
 
-import { multiply, shownGlyphs, type DrawFont, type Matrix } from './draw.ts';
+import { multiply, shownGlyphs, svgRootTag, type DrawFont, type Matrix } from './draw.ts';
 import type { ExportFace } from './pdf.ts';
 import { mulFix, qtGlyphOutline, qtGlyphOutlineFt } from './qtOutline.ts';
 import { patternHead, patternTile, type PatternTileAt } from './svgLayer.ts';
@@ -209,7 +209,8 @@ export function drawnBounds(text: string, faceOf?: SvgFaceOf): [number, number, 
 }
 
 /** How far an image may be drawn past its box, each side, in the box's width or height (item L4w9): a drawing further
- *  away is cut there, so a stray shape does not make the browser draw a page-sized image. */
+ *  away is cut there, or at the page's edge if that is further (item L4t6), so a stray shape does not make the browser
+ *  draw an image larger than the page. */
 const OVERFLOW_LIMIT = 4;
 /** Room around the drawing past the box, in the box's larger side: its antialiased edge, a glyph past its line. */
 const OVERFLOW_ROOM = 0.02;
@@ -218,43 +219,32 @@ const OVERFLOW_ROOM = 0.02;
  *  viewBox the browser puts on an image, where the drawing (`bounds`, drawnBounds) passes it: a root of its own around
  *  the drawing, with the file's root inside, in its place and not clipped (overflow="visible"; its own viewport stays,
  *  for its percentages). `overflow` is what the image is drawn past its box on each side (left, top, right, bottom),
- *  in the box's width or height. Null where the drawing stays in the box. */
-export function unclipped(file: string, bounds: [number, number, number, number]): { svg: string; overflow: [number, number, number, number] } | null {
+ *  in the box's width or height. `limit`, on each side in the box's width or height, is where the drawing is cut
+ *  (OVERFLOW_LIMIT, or up to the page's edge, item L4t6); `cut` says it was. Null where the drawing stays in the box. */
+export function unclipped(
+  file: string,
+  bounds: [number, number, number, number],
+  limit: [number, number, number, number] = [OVERFLOW_LIMIT, OVERFLOW_LIMIT, OVERFLOW_LIMIT, OVERFLOW_LIMIT],
+): { svg: string; overflow: [number, number, number, number]; cut: boolean } | null {
   // The root's start tag: after the XML declaration, comments, processing instructions and the document type.
-  let at = 0;
-  for (;;) {
-    at = file.indexOf('<', at);
-    if (at < 0) return null;
-    if (file.startsWith('<!--', at)) at = file.indexOf('-->', at) + 3;
-    else if (file.startsWith('<?', at)) at = file.indexOf('?>', at) + 2;
-    else if (file.startsWith('<!', at)) {
-      const bracket = file.indexOf('[', at);
-      const close = file.indexOf('>', at);
-      at = bracket >= 0 && bracket < close ? file.indexOf('>', file.indexOf(']', bracket)) + 1 : close + 1;
-    } else break;
-    if (at <= 0) return null;
-  }
-  let end = at;
-  let quote = '';
-  for (; end < file.length; end += 1) {
-    const c = file[end];
-    if (quote) {
-      if (c === quote) quote = '';
-    } else if (c === '"' || c === "'") quote = c;
-    else if (c === '>') break;
-  }
-  if (end >= file.length || file[end - 1] === '/') return null;
+  const root = svgRootTag(file);
+  if (!root) return null;
+  const [at, end] = root;
   const tag = file.slice(at, end);
   const viewBox = /\sviewBox\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(tag);
   const box = numbers(viewBox?.[1] ?? viewBox?.[2] ?? '');
   if (box.length !== 4 || !(box[2] > 0) || !(box[3] > 0)) return null;
   const [bx, by, bw, bh] = box;
   const room = OVERFLOW_ROOM * Math.max(bw, bh);
-  const past = (v: number, limit: number) => (v > 0 ? Math.min(v + room, limit) : 0);
-  const left = past(bx - bounds[0], OVERFLOW_LIMIT * bw);
-  const top = past(by - bounds[1], OVERFLOW_LIMIT * bh);
-  const right = past(bounds[2] - bx - bw, OVERFLOW_LIMIT * bw);
-  const bottom = past(bounds[3] - by - bh, OVERFLOW_LIMIT * bh);
+  let cut = false;
+  const past = (v: number, most: number) => {
+    if (v > 0 && v + room > most) cut = true;
+    return v > 0 ? Math.min(v + room, most) : 0;
+  };
+  const left = past(bx - bounds[0], limit[0] * bw);
+  const top = past(by - bounds[1], limit[1] * bh);
+  const right = past(bounds[2] - bx - bw, limit[2] * bw);
+  const bottom = past(bounds[3] - by - bh, limit[3] * bh);
   if (!(left || top || right || bottom)) return null;
   const n = (v: number) => String(v);
   const [x, y, w, h] = [bx - left, by - top, bw + left + right, bh + top + bottom];
@@ -264,6 +254,7 @@ export function unclipped(file: string, bounds: [number, number, number, number]
   return {
     svg: file.slice(0, at) + outer + inner + file.slice(end) + '</svg>',
     overflow: [left / bw, top / bh, right / bw, bottom / bh],
+    cut,
   };
 }
 

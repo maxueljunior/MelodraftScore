@@ -545,8 +545,9 @@ export type EngineRequest =
   /** Item L7e: the engine lets the score `key` go (kept, or the one open: then none is). */
   | { id: number; type: 'drop'; key: number }
   /** A page of the notation shown, or of the notation File > Export writes (`notation`: -1 the score itself, or an
-   *  ExportRow's; item L7b). */
-  | { id: number; type: 'page'; index: number; notation?: number }
+   *  ExportRow's; item L7b). `dpi`: the logical dpi of the device it is drawn for (item L4t6: an SVG image's text is
+   *  in the painter's font, its size by that); the desktop's screen's by default. */
+  | { id: number; type: 'page'; index: number; notation?: number; dpi?: number }
   /** File > Export (item L7b): its parts (leve_export_rows). */
   | { id: number; type: 'exportRows' }
   /** File > Export (item L7b): the notations about to be written, made ready as ExportProjectScenario::exportScores
@@ -620,7 +621,8 @@ export type EngineRequest =
    *  wait, and 'videoPage' draws the video's pages. */
   /** `notation`: the notation the video is of (item L7b), as for 'exportAudio'. */
   | { id: number; type: 'videoBegin'; flexible: boolean; width: number; height: number; fps: number; leading: number; trailing: number; notation?: number }
-  | { id: number; type: 'videoPage'; index: number }
+  /** `dpi`: the logical dpi of the frames' image (item L4t6). */
+  | { id: number; type: 'videoPage'; index: number; dpi?: number }
   | { id: number; type: 'videoEnd' }
   /** Cancel in the audio export's progress: the export ends at once (its late file is dropped). Not queued. */
   | { id: number; type: 'exportAudioAbort' }

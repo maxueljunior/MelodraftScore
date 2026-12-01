@@ -365,6 +365,65 @@ export function isSvg(bytes: Uint8Array): boolean {
   return bytes[at] === 0x3c;
 }
 
+/** An SVG file's root start tag: from its "<" to its ">" (after the XML declaration, comments, processing
+ *  instructions and the document type); null where there is none, or the root is empty ("/>"). */
+export function svgRootTag(file: string): [number, number] | null {
+  let at = 0;
+  for (;;) {
+    at = file.indexOf('<', at);
+    if (at < 0) return null;
+    if (file.startsWith('<!--', at)) at = file.indexOf('-->', at) + 3;
+    else if (file.startsWith('<?', at)) at = file.indexOf('?>', at) + 2;
+    else if (file.startsWith('<!', at)) {
+      const bracket = file.indexOf('[', at);
+      const close = file.indexOf('>', at);
+      at = bracket >= 0 && bracket < close ? file.indexOf('>', file.indexOf(']', bracket)) + 1 : close + 1;
+    } else break;
+    if (at <= 0) return null;
+  }
+  let end = at;
+  let quote = '';
+  for (; end < file.length; end += 1) {
+    const c = file[end];
+    if (quote) {
+      if (c === quote) quote = '';
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '>') break;
+  }
+  if (end >= file.length || file[end - 1] === '/') return null;
+  return [at, end];
+}
+
+/** The logical dpi Qt gives a QImage of `dpi` dots per inch (PngWriter, the video's frames: setDotsPerMeterX of
+ *  lrint(dpi / 25.4 mm), and QImage::metric's qRound of it in inches). */
+export const qimageDpi = (dpi: number): number => Math.round(Math.round((dpi * 1000) / 25.4) * 0.0254);
+
+/** Item L4t6: an SVG image's file with the font of the painter it is drawn with, where the file says nothing. The
+ *  desktop's QSvgRenderer draws a text in the painter's font (QSvgFontStyle sets only what the file gives), which is
+ *  the score's last font (`font`, the image's state's): Painter::applyFontSizeScaling has made its point size the
+ *  engraving size times 1200 over the device's logical dpi (`dpi`), where the engine's is over 360 (CANVAS_DPI). So
+ *  the root gets that family, size (QSvgText makes it the pixel size), bold and italic as its own attributes, each
+ *  one the root has not; its style sheet and style attribute still win, as over the painter's. Null where nothing
+ *  changes. */
+export function withPainterFont(file: string, font: DrawFont, dpi: number): string | null {
+  const tag = svgRootTag(file);
+  if (!tag || !font.family || !(font.pointSize > 0) || !(dpi > 0)) return null;
+  const head = file.slice(tag[0], tag[1]);
+  const has = (name: string) => new RegExp(`\\s${name}\\s*=`).test(head);
+  // The engraving size to a millionth, as the engine writes the point size: 33.333333 is 10, not 9.9999999 (which
+  // QSvgText would cut to 9 pixels, and to 99 at 120 dpi).
+  const engraving = Math.round(((font.pointSize * CANVAS_DPI) / 1200) * 1e6) / 1e6;
+  const size = Math.round(((engraving * 1200) / dpi) * 1e9) / 1e9;
+  const escaped = font.family.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  let add = '';
+  if (!has('font-family')) add += ` font-family="${escaped}"`;
+  if (!has('font-size')) add += ` font-size="${size}"`;
+  // QFont::setBold, from Font::toQFont: Bold (700) or Normal.
+  if (!has('font-weight') && font.weight >= 75) add += ' font-weight="700"';
+  if (!has('font-style') && font.italic) add += ' font-style="italic"';
+  return add ? file.slice(0, tag[1]) + add + file.slice(tag[1]) : null;
+}
+
 /** The type imageType gives an image only Qt reads (item L4t). */
 const QT_IMAGE = 'image/x-qt';
 

@@ -4,7 +4,7 @@
 // and the status bar, File > Save, Save as, Save a copy and Export (saving.ts), and playing (audio.ts: play, pause,
 // rewind, the cursor, the speed, the loop, the metronome and the playback settings). What the engine cannot do yet (edit, the other export formats) is shown in
 // place, switched off. Started by boot.ts once the texts of the app's language are here.
-import { loadImages, type DrawPage } from './draw';
+import { loadImages, qimageDpi, type DrawPage } from './draw';
 import { EngineClient, engineCancelled, engineDownloadFailed, engineReadError, engineRestarted } from './engineClient';
 import { addFont } from './fonts';
 import { ACTIONS, UNDO_TITLES } from './actionData';
@@ -165,9 +165,10 @@ function fontsReady(list: PageFont[]): Promise<unknown> {
   return Promise.all(list.map((font) => fonts.get(font.key)));
 }
 
-/** A page of the notation shown, or of the notation File > Export writes (`notation`: -1 the score itself, item L7b). */
-async function loadPage(index: number, notation?: number): Promise<DrawPage> {
-  const { page, fonts: used } = await engine.request('page', { index, notation });
+/** A page of the notation shown, or of the notation File > Export writes (`notation`: -1 the score itself, item L7b).
+ *  `dpi`: the logical dpi of the device it is drawn for, the screen's by default (item L4t6). */
+async function loadPage(index: number, notation?: number, dpi?: number): Promise<DrawPage> {
+  const { page, fonts: used } = await engine.request('page', { index, notation, dpi });
   await Promise.all([fontsReady(used), loadImages(page)]);
   return page;
 }
@@ -1006,7 +1007,8 @@ async function writePngs(name: string, options: number[], notation: number, page
   const { writePng } = await import('./png');
   const files: WrittenFile[] = [];
   for (let index = 0; index < pages; index += 1) {
-    const bytes = await writePng(await loadPage(index, notation), { dpi: options[0], transparent: options[1] === 1, grayscale: options[2] === 1 });
+    // (the page for the PNG's QImage, of the chosen resolution: item L4t6)
+    const bytes = await writePng(await loadPage(index, notation, qimageDpi(options[0])), { dpi: options[0], transparent: options[1] === 1, grayscale: options[2] === 1 });
     files.push({ path: `${name}-${index + 1}.png`, bytes });
   }
   return files;
@@ -1725,8 +1727,8 @@ async function doWriteVideo(
       base: new URL('.', document.baseURI).href,
       hash,
       begin: (flexible, width, height, fps, leading, trailing) => engine.request('videoBegin', { flexible, width, height, fps, leading, trailing, notation }),
-      page: async (index) => {
-        const { page, fonts: used } = await engine.request('videoPage', { index });
+      page: async (index, dpi) => {
+        const { page, fonts: used } = await engine.request('videoPage', { index, dpi });
         await fontsReady(used);
         return page;
       },
