@@ -91,6 +91,7 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 - 2026-11-22 (usuário): os acabamentos de imagem SVG dentro da partitura (L4w7, L4z2, L4t e o que se dividir deles) vão para o fim da fila, logo antes do L8, sem sair do escopo; o L4w já tinha se dividido seis vezes com diferenças cada vez menores. Antes vêm os itens de mais peso.
 - 2026-11-25 (usuário): o jeito que o L7e escolher para guardar as partituras abertas não pode atrapalhar as contas de 2026-11-20 (partituras no servidor e editar junto).
 - 2026-11-17 (usuário): a interface é didática e se explica sozinha, sem mudar os nomes, os menus, os atalhos nem os fluxos do MuseScore (`PRODUCT.md`, "Light Version").
+- 2026-12-01 (usuário): os acabamentos seguem igualando até o pixel, sem teto de diferença: uma diferença que sobra continua virando item novo, mesmo sem data para a fila acabar.
 - 2026-11-28 (usuário): os itens que pedem um celular de verdade (L7h e L5u) vão para o fim da fila, logo antes do L8, para medir tudo no aparelho de uma vez; o trabalho segue sozinho com os outros.
 
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item. Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
