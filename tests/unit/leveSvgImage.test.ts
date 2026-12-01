@@ -12,7 +12,8 @@ import { layerRect, tiledAt, type PatternTileAt } from '../../leve/src/svgLayer'
 import { colorMatrixOf, qtFilter, type FilterAt, type Pixels } from '../../leve/src/svgFilter';
 
 // With an Indic character written by number, so the Indic forms come too (item L4z4).
-beforeAll(() => loadLineBreaks('<textArea>&#x915;</textArea>'));
+// (measuring: also Segoe UI's kerning, item L4t7)
+beforeAll(() => loadLineBreaks('<textArea>&#x915;</textArea>', true));
 
 describe('charAttributes (QUnicodeTools, item L4z)', () => {
   /** The text with a | at each line break opportunity. */
@@ -1109,6 +1110,17 @@ describe('qtBounds (item L4t2): a file without a viewBox, width or height is the
     }
     // without the fonts, not measured
     expect(qtBounds(svg('<text x="10" y="50" font-size="20">AB</text>'))).toBeNull();
+  });
+
+  it('kerns a text in Segoe UI as Segoe UI does, which Selawik has not (item L4t7)', () => {
+    // "To": Segoe UI regular -200 of 2048, bold -184: at 20 pixels, -125 and -115 of 1/64
+    close(qtBounds(svg('<text x="10" y="50" font-size="20">To</text>'), segoeFaces), [10, 34, 1153 / 64, 20]);
+    close(qtBounds(svg('<text x="10" y="50" font-size="20" font-weight="bold">To</text>'), segoeFaces), [10, 34, 1163 / 64, 20]);
+    // over a soft hyphen, as HarfBuzz skips it; not across a tspan (Qt shapes each format range by itself)
+    close(qtBounds(svg('<text x="10" y="50" font-size="20">T&#xad;o</text>'), segoeFaces), [10, 34, 1153 / 64, 20]);
+    close(qtBounds(svg('<text x="10" y="50" font-size="20">T<tspan fill="red">o</tspan></text>'), segoeFaces), [10, 34, 1278 / 64, 20]);
+    // another font: no Segoe UI kerning
+    close(qtBounds(svg('<text x="10" y="50" font-family="Edwin" font-size="20">To</text>'), segoeFaces), [10, 34, 1278 / 64, 20]);
   });
 
   it('takes the last glyph\'s negative right bearing in a text\'s width, as QFontEngineFT has it (item L4t5)', () => {

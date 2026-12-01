@@ -1432,7 +1432,8 @@ async function measureSvgImages(): Promise<boolean> {
       const { qtBounds, loadLineBreaks } = await import('./svgImage');
       if (!TEXT.test(svg)) bounds = qtBounds(svg);
       else if (manifest.fonts) {
-        await loadLineBreaks(svg);
+        // (with Segoe UI's kerning, the bounds' root font: item L4t7)
+        await loadLineBreaks(svg, true);
         bounds = await withImageFaces((faceOf) => qtBounds(svg, faceOf));
       }
     } catch {

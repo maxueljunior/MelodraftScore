@@ -2075,6 +2075,57 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L4t7: SVG images without a viewBox whose texts have pairs Segoe UI kerns ("AVATAR To We" without a
+  // font-family, in regular and bold, at 40 and 9 pixels; Latin-1 and Latin Extended-A pairs; Segoe UI Light and Segoe
+  // UI bold by name; a textArea; pairs over a soft hyphen): measured with Selawik and Segoe UI's kerning table, each
+  // image's matrix the desktop's (MuseScore4.exe -r 120 -o), stretched to 10 by 6 spatium and at its own size.
+  test('SVG images without a viewBox: a text measured with Segoe UI\'s kerning', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    const kerning: string[] = [];
+    page.on('request', (r) => {
+      if (/segoeKerning/.test(r.url())) kerning.push(r.url());
+    });
+    await page.locator('#file').setInputFiles('tests/fixtures/canvas/svg-kerning.mscz');
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    await page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click())).bytes.toString('utf8');
+    const matrices = [...svg.matchAll(/class="Image"[^>]*?transform="matrix\(([^)]*)\)"/g)].map((m) => m[1].split(',').map(Number));
+    for (const want of [
+      [3.45252, 0, 0, 9.32668, 5255.91, 2516.68],
+      [0.992745, 0, 0, 1.00392, 6661.42, 4934.94],
+      [3.2357, 0, 0, 9.32668, 1618.11, 2516.68],
+      [2.97567, 0, 0, 9.32668, 2527.56, 2516.68],
+      [1.00165, 0, 0, 0.996475, 5917.32, 4968.2],
+      [14.3982, 0, 0, 41.5007, 3437.01, 2516.86],
+      [3.44802, 0, 0, 9.32668, 4346.46, 2516.68],
+      [5.55404, 0, 0, 9.32668, 6165.35, 2516.68],
+      [3.2357, 0, 0, 9.32668, 7074.8, 2389.02],
+      [1.00094, 0, 0, 0.996475, 4429.13, 4968.2],
+      [6.73284, 0, 0, 9.32668, 1618.11, 3922.19],
+      [13.2383, 0, 0, 41.5007, 2527.56, 3922.37],
+      [1.0019, 0, 0, 0.996475, 708.661, 4968.2],
+      [1.00056, 0, 0, 0.996475, 1452.76, 4968.2],
+      [1.00091, 0, 0, 0.996475, 2940.94, 4968.2],
+      [0.992653, 0, 0, 1.00392, 2196.85, 4934.94],
+      [1.0019, 0, 0, 0.996475, 5173.23, 4954.56],
+      [0.998043, 0, 0, 0.996475, 3685.04, 4968.2],
+    ]) {
+      const near = matrices.some((m) => m.every((v, i) => Math.abs(v - want[i]) <= 1e-4 * Math.max(1, Math.abs(want[i]))));
+      expect(near, `matrix(${want.join(',')})`).toBe(true);
+    }
+    // the table, downloaded only for a text in Segoe UI
+    expect(kerning.length).toBeGreaterThan(0);
+    await context.close();
+  });
+
   // Item L4u: gradients, a style sheet and clip paths as the desktop app exports them (MuseScore4.exe -r 120 -o): in
   // the SVG the shapes with the style sheet's colours, a gradient as black and the clipped shapes whole; in the PDF a
   // gradient as a shading pattern. Item L4v: the text in Edwin and Arial (Liberation Sans) as outlines (SVG) and in its

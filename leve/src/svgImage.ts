@@ -2274,6 +2274,9 @@ function shapeRun(text: string, s: Style, faceOf: SvgFaceOf, area = false): Run 
   const raw = face.font.advances(glyphs.map((g) => g.id));
   const upem = face.font.info.upem;
   const k = (size * 64) / upem;
+  // Segoe UI's kerning, which Selawik has not (item L4t7), rounded as HarfBuzz's.
+  const pairs = segoePairsOf(face.face.file);
+  const kerns = pairs ? segoeKerns(pairs, text, glyphs) : null;
   // FreeType's scale (FT_DivFix) and linearHoriAdvance (FT_MulDiv, in 16.16), which Qt cuts to 26.6.
   const scale = Math.floor((size * 64 * 65536 + Math.floor(upem / 2)) / upem);
   // A bold or italic the file has not: QFontEngineFT imitates it (item L4x). Bold only from 700, under 64 pixels,
@@ -2302,7 +2305,7 @@ function shapeRun(text: string, s: Style, faceOf: SvgFaceOf, area = false): Run 
         cluster: g.cluster,
         dx: Math.round(g.dx * k),
         dy: 0 - Math.round(g.dy * k),
-        advance: g.soft ? own(raw[i]) : g.advance ? own(raw[i]) + Math.round((g.advance - raw[i]) * k) : 0,
+        advance: (g.soft ? own(raw[i]) : g.advance ? own(raw[i]) + Math.round((g.advance - raw[i]) * k) : 0) + (kerns?.[i] ? Math.round((kerns[i] * size * 64) / 2048) : 0),
         raw: raw[i],
         text: text.slice(g.cluster, clusters[clusters.indexOf(g.cluster) + 1]),
         dontPrint: g.dontPrint,
@@ -2420,8 +2423,10 @@ const hasIndic = (text: string): boolean =>
     const c = m[1][0] === 'x' || m[1][0] === 'X' ? parseInt(m[1].slice(1), 16) : parseInt(m[1], 10);
     return c >= 0x900 && c <= 0xdff;
   });
-/** Gets what a textArea in the file needs before readSvgImage or textAreasAsPaths read it. */
-export async function loadLineBreaks(text: string): Promise<void> {
+/** Gets what a textArea in the file needs before readSvgImage or textAreasAsPaths read it, and Segoe UI's kerning
+ *  (item L4t7) for a file that names Segoe UI or, with `measuring` (qtBounds, whose root is Segoe UI), any text. */
+export async function loadLineBreaks(text: string, measuring = false): Promise<void> {
+  if (!segoeKerning && (measuring || /segoe/i.test(text))) segoeKerning = (await import('./segoeKerning.ts')).SEGOE_KERNING;
   if (!TEXT_AREA.test(text)) return;
   if (!lineBreaks) lineBreaks = await import('./qtLineBreak.ts');
   if (!indicForms && hasIndic(text)) indicForms = (await import('./qtIndicData.ts')).INDIC_FORMS;
@@ -3074,7 +3079,8 @@ const BOUNDS_ROOT_STYLE: Style = { ...ROOT_STYLE, family: 'Segoe UI', size: 9 };
 
 /** Where Selawik is not Segoe UI (item L4t5, measured against Segoe UI 5.x of Windows 11): the characters whose
  *  advance differs in its regular and bold. It has no italic (Segoe UI has its own), no semibold or semilight in the
- *  app leve, and no kerning (item L4t7); a character it has not is left as any other font's. */
+ *  app leve, and no kerning (Segoe UI's is segoeKerning.ts, item L4t7); a character it has not is left as any other
+ *  font's. */
 const SELAWIK_UNLIKE = { regular: /[ľǎǟǡǣȧ]/, bold: /[öďȪȫȬȭ]/ };
 
 /** Whether Selawik gives Segoe UI's advances for this run: only the weights of its files (400, and 700 for Segoe UI
@@ -3083,6 +3089,46 @@ function selawikAsSegoe(file: string, s: Style, text: string): boolean {
   if (!/(^|\/)selawik\//.test(file)) return true;
   if (s.italic || (s.weight !== 400 && !(s.weight === 700 && /selawkb\.ttf$/.test(file)))) return false;
   return !(/selawkb\.ttf$/.test(file) ? SELAWIK_UNLIKE.bold : SELAWIK_UNLIKE.regular).test(text);
+}
+
+/** Segoe UI's kerning (segoeKerning.ts, item L4t7), downloaded by loadLineBreaks; and each weight's pairs, by their
+ *  two characters, in units of 2048 (Selawik's and Segoe UI's). */
+let segoeKerning: typeof import('./segoeKerning.ts').SEGOE_KERNING | null = null;
+const segoePairs = new Map<string, Map<string, number>>();
+
+/** The pairs Segoe UI kerns where this file of Selawik stands for it; null for another file. */
+function segoePairsOf(file: string): Map<string, number> | null {
+  if (!/(^|\/)selawik\//.test(file)) return null;
+  const weight = /selawkb\.ttf$/.test(file) ? 'bold' : /selawkl\.ttf$/.test(file) ? 'light' : 'regular';
+  let pairs = segoePairs.get(weight);
+  if (!pairs) {
+    if (!segoeKerning) throw new Unsupported('Segoe UI before loadLineBreaks');
+    const { lefts, rights, rows } = segoeKerning[weight];
+    pairs = new Map();
+    for (const [i, row] of rows.split(';').entries()) {
+      for (const entry of row ? row.split(',') : []) {
+        const [j, value] = entry.split(':');
+        for (const a of lefts[i]) for (const b of rights[parseInt(j, 36)]) pairs.set(a + b, Number(value));
+      }
+    }
+    segoePairs.set(weight, pairs);
+  }
+  return pairs;
+}
+
+/** Item L4t7: what Segoe UI's kerning adds after each glyph of `text` (units), as HarfBuzz kerns it in Segoe UI: the
+ *  pair of a cluster's character and the next cluster's, a soft hyphen skipped (a default ignorable), after the last
+ *  glyph of the first cluster. Measured: on 20000 random strings of each weight, each character where Segoe UI puts
+ *  it. Selawik's runs are left to right. */
+function segoeKerns(pairs: Map<string, number>, text: string, glyphs: { cluster: number }[]): number[] {
+  const kerns = glyphs.map(() => 0);
+  const starts = [...new Set(glyphs.map((g) => g.cluster))].filter((c) => text[c] !== '­');
+  glyphs.forEach((g, i) => {
+    if (i + 1 < glyphs.length && glyphs[i + 1].cluster === g.cluster) return;
+    const at = starts.indexOf(g.cluster);
+    if (at >= 0 && at + 1 < starts.length && starts[at + 1] > g.cluster) kerns[i] = pairs.get(text[g.cluster] + text[starts[at + 1]]) ?? 0;
+  });
+  return kerns;
 }
 
 /** A run's font's ascent and descent in 1/64 of a unit as QSvgNode::bounds lays a text out: in its own painter's
