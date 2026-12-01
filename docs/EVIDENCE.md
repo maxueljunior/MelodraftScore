@@ -5941,3 +5941,20 @@ The layouts recorded and the rule for an engine before's ops are needed: without
 | FreeSans 80 px "gyp" (image f) | descent winDescent 300 (not hhea's 200): matrix 6.51322, 5.16732 in both |
 
 Before the item the engine gave these files no size and the images were not drawn. `compare-engines.mjs` against the engine before: 2524 files, 2524 the same.
+
+#### L4w8: the rest of an SVG image in the exported SVG (2026-11-30)
+
+The desktop's SvgPaintEngine writes what QSvgRenderer paints. Read with qtsvg 6.10.2 (`QSvgNode::draw`, `fillThenStroke`, `drawWithMask`, `applyBufferToCanvas`, `decoratedInternalBounds`, `QSvgMarker::markersBoundsForNode`, `QSvgText::draw_helper`) and qtbase 6.10.2 (`QPainter::clipPath`, `QStroker::joinPoints`), and compared line by line with `MuseScore4.exe -o`:
+
+| What | Desktop | Light, before | Light, after |
+|---|---|---|---|
+| `<image>` of a layer or of an `<image>` inside the file | the painter's brush and pen (`fill="#008000" stroke="#000000" stroke-linejoin="miter" stroke-miterlimit="4"`), then `opacity` | `opacity` only | the same as the desktop's but the PNG's bytes |
+| a group's or an element's opacity, fill-opacity, stroke-opacity | `opacity="0.6"` (QPainter::setOpacity) | `fill-opacity="0.6"` | `opacity="0.6"`; fill-opacity only for the colour's own alpha |
+| `<line>`, a polyline's stroke | `<polyline ... points="110,70 190,90" />` | `<path d="M110,70 L190,90 "/>` | as the desktop |
+| `<polygon>` (fill and stroke) | `fill-rule="evenodd"` always (drawPolygon's QPainterPath) | none | as the desktop |
+| the layer of a path with a marker (opacity.svg) | 5747, 2474, 536 x 207 | 5748, 2506, 520 x 142 | 5747, 2474, 536 x 207 (square caps; the marker measured with the path's pen, width 3, its viewport 3 times as big) |
+| the layer of a `<use>` of a group with a `textArea` (`td`, `te`) | 571, 2492, 727 x 237 | 2216, 556 wide | as the desktop (the lines' rectangles with the drawing's metrics) |
+| "cresc. poco a poco", text-anchor middle (svg-text) | x 2441.06 | 2441.01 | 2441.06 (QTextLine::setPosition cuts half an odd width to 1/64) |
+| clip paths of markers and symbols | `M1.42109e-14,0 ...`, `M0,0 ...` | other noise | unchanged (item L4w10) |
+
+Lines of the desktop's files in the light app's (browser export with the layers drawn; `.cache/leve/l4w8/browser-svg.mjs`): svg-effects 111 -> 116 of 140 (126 without the PNG data), svg-text 73 -> 76 of 81; 23 other SVG-image scores of items L4u to L4z4, L4t and L4t2: 2060 -> 2104 of 2223, none worse (svg-bounds 74 -> 102 of 112 with the bounds' ascent and descent cut to 1/64, QFixed::fromReal). Node (`check-svg.mjs`, the 6 scores of L6l): 2261 -> 2269 of 2300; reunion 1168 of 1168.

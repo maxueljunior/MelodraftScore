@@ -44,6 +44,10 @@ export interface SvgPaint {
   /** 0 to 1: the colour's own, times fill-opacity or stroke-opacity, times each opacity around it (Qt's painter
    *  opacity, per shape). For a gradient, only the opacities (the desktop's PDF does not use them there). */
   alpha: number;
+  /** The part of `alpha` that is the painter's opacity (the opacities and fill-opacity or stroke-opacity: Qt's
+   *  QPainter::setOpacity), which the desktop's SVG writes as `opacity` and the colour's own alpha as fill-opacity or
+   *  stroke-opacity (item L4w8). Absent: all of `alpha` is the colour's. */
+  opacity?: number;
   /** A gradient (item L4u): the desktop's PDF paints it as a shading; its SVG writes it as black. */
   gradient?: SvgGradient;
   /** A pattern (item L4w), only a fill's: the desktop's PDF tiles an image of it (QSvgPattern::patternImage); its
@@ -107,8 +111,13 @@ export interface SvgShape {
    *  path in the shape's own space. */
   clip?: SvgPathElement[];
   /** An <image> of the file (item L4w): its file (base64) drawn over `rect` (x, y, width, height) in the shape's
-   *  space, with the painter's opacity `alpha`. No `elements`, `fill` nor `stroke`. */
-  image?: { data: string; rect: [number, number, number, number]; alpha: number };
+   *  space, with the painter's opacity `alpha`, brush and pen (`state`, item L4w8). No `elements`, `fill` nor
+   *  `stroke`. */
+  image?: { data: string; rect: [number, number, number, number]; alpha: number; state?: SvgPainterState };
+  /** How QPainter gives the shape to the desktop's SVG writer (item L4w8): a polygon's points (QSvgPolygon, and a
+   *  polyline's fill), which SvgPaintEngine::drawPolygon makes an odd-even path whatever the fill rule, or a line's or
+   *  a polyline's stroke (drawLine, drawPolyline), which it writes as a <polyline>. */
+  drawn?: 'polygon' | 'polyline';
   /** What the desktop draws into an image of its own (item L4w). No `elements`, `fill` nor `stroke`. */
   layer?: SvgLayer;
 }
@@ -129,8 +138,20 @@ export interface SvgLayer {
   kind: 'mask' | 'filter' | 'group';
   /** The painter's opacity the image is painted with (the element's and those around it). */
   alpha: number;
+  /** The painter's brush and pen the image is painted with: the element's (item L4w8). */
+  state?: SvgPainterState;
   /** The shapes drawn without the image, where nothing can draw it (Node): a layer's, with their opacities. */
   fallback: SvgShape[];
+}
+
+/** The brush and pen of QSvgRenderer's painter where it paints an image (QSvgImage, a layer), which the desktop's
+ *  SVG writes in the <image> (SvgPaintEngine::updateState, item L4w8): the element's style over QSvgTinyDocument's
+ *  initPainter (a black brush; QPen(Qt::NoBrush, 1, SolidLine, FlatCap, SvgMiterJoin), miter limit 4). */
+export interface SvgPainterState {
+  /** A colour (#rrggbb and its own alpha, 0 to 1), none (null), or a gradient or pattern ('other': nothing written). */
+  brush: { color: string; alpha: number } | null | 'other';
+  /** The pen, always a solid or dashed line: its colour black for none or a gradient (QPen::color, QBrush's). */
+  pen: { color: string; alpha: number; width: number; cap: SvgStroke['cap']; join: SvgStroke['join']; miterLimit: number; dashes: number[]; dashOffset: number };
 }
 
 export interface SvgGlyphRun {
@@ -1214,6 +1235,8 @@ interface Drawing {
   layering?: XmlNode;
   /** The markers being drawn (QSvgMarker's m_recursing). */
   markers?: Set<XmlNode>;
+  /** The style of the <use> being drawn: a symbol's layer is the <use>'s (item L4w8). */
+  useStyle?: Style;
   /** The file's definitions, as a layer's file has them, written once. */
   cache?: { defs?: string };
 }
@@ -1263,7 +1286,7 @@ function drawElement(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawi
       if (!target || drawing.depth > 32) return;
       if (target.name === 'svg') throw new Unsupported('use of a viewport');
       const moved = multiply(matrix, [1, 0, 0, 1, length(node, 'x'), length(node, 'y')]);
-      drawNode(target, style, moved, { ...drawing, depth: drawing.depth + 1, inUse: true });
+      drawNode(target, style, moved, { ...drawing, depth: drawing.depth + 1, inUse: true, useStyle: style });
       return;
     }
     case 'symbol': {
@@ -1285,7 +1308,15 @@ function drawElement(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawi
       drawViewport(node, style, matrix, viewport, sub);
       const chain = drawing.chain.slice(0, -2);
       const svg = layerSvg(use, { ...drawing, chain });
-      drawing.shapes.push({ elements: [], matrix: useMatrix, evenOdd: false, layer: { svg, bounds: boundsOf(sub.shapes, useMatrix), kind: 'group', alpha: style.opacity, fallback: sub.shapes } });
+      // Qt measures and paints it from the <use>, in the <use>'s style (item L4w8).
+      const useStyle = drawing.useStyle ?? style;
+      const bounds = layerBounds(use, useStyle, { ...drawing, chain }) ?? boundsOf(sub.shapes, useMatrix);
+      drawing.shapes.push({
+        elements: [],
+        matrix: useMatrix,
+        evenOdd: false,
+        layer: { svg, bounds, kind: 'group', alpha: style.opacity, state: painterStateOf(useStyle), fallback: sub.shapes },
+      });
       return;
     }
     case 'image':
@@ -1320,7 +1351,7 @@ function drawElement(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawi
     case 'line': {
       // QSvgLine: only a stroke, then the markers once, at the pen's width (none or not).
       const els: SvgPathElement[] = [[0, length(node, 'x1'), length(node, 'y1')], [1, length(node, 'x2'), length(node, 'y2')]];
-      shape(els, false, { ...style, fill: null }, matrix, drawing);
+      shape(els, false, { ...style, fill: null }, matrix, drawing, 'polyline');
       const marks = markersOf(node, els);
       if (marks.length && style.visible) drawMarkers(marks, style, matrix, style.strokeWidth, 1, drawing);
       return;
@@ -1333,11 +1364,11 @@ function drawElement(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawi
       for (let i = 0; i + 1 < p.length; i += 2) open.push([i === 0 ? 0 : 1, p[i], p[i + 1]]);
       const closed: SvgPathElement[] = [...open, [SVG_CLOSE, p[0], p[1]]];
       const marks = markersOf(node, open);
-      if (node.name === 'polygon') shapeWithMarkers(closed, style.evenOdd, style, matrix, drawing, marks);
+      if (node.name === 'polygon') shapeWithMarkers(closed, style.evenOdd, style, matrix, drawing, marks, 'polygon');
       else {
         // QSvgPolyline: the polygon filled, then the line stroked, not closed; the markers only with the stroke.
-        shape(closed, style.evenOdd, { ...style, stroke: null }, matrix, drawing);
-        shape(open, style.evenOdd, { ...style, fill: null }, matrix, drawing);
+        shape(closed, style.evenOdd, { ...style, stroke: null }, matrix, drawing, 'polygon');
+        shape(open, style.evenOdd, { ...style, fill: null }, matrix, drawing, 'polyline');
         if (marks.length && style.visible && style.stroke !== null && style.strokeWidth > 0) {
           drawMarkers(marks, style, matrix, style.strokeWidth, style.strokeOpacity, drawing);
         }
@@ -1370,17 +1401,17 @@ function drawElement(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawi
 
 /** QT_SVG_DRAW_SHAPE with markers (item L4w): with a brush, the fill and the markers (the pen is Qt::NoPen then,
  *  whose width is 1), then with a pen the stroke and the markers again at its width. */
-function shapeWithMarkers(elements: SvgPathElement[], evenOdd: boolean, style: Style, matrix: Matrix, drawing: Drawing, marks: Mark[]): void {
+function shapeWithMarkers(elements: SvgPathElement[], evenOdd: boolean, style: Style, matrix: Matrix, drawing: Drawing, marks: Mark[], drawn?: SvgShape['drawn']): void {
   if (!marks.length || !style.visible) {
-    shape(elements, evenOdd, style, matrix, drawing);
+    shape(elements, evenOdd, style, matrix, drawing, drawn);
     return;
   }
   if (style.fill !== null) {
-    shape(elements, evenOdd, { ...style, stroke: null }, matrix, drawing);
+    shape(elements, evenOdd, { ...style, stroke: null }, matrix, drawing, drawn);
     drawMarkers(marks, style, matrix, 1, style.fillOpacity, drawing);
   }
   if (style.stroke !== null && style.strokeWidth > 0) {
-    shape(elements, evenOdd, { ...style, fill: null }, matrix, drawing);
+    shape(elements, evenOdd, { ...style, fill: null }, matrix, drawing, drawn);
     drawMarkers(marks, style, matrix, style.strokeWidth, style.strokeOpacity, drawing);
   }
 }
@@ -1593,14 +1624,29 @@ function viewportOf(node: XmlNode, marker: boolean, drawing: Drawing): Viewport 
 function drawViewport(node: XmlNode, style: Style, matrix: Matrix, v: Viewport, drawing: Drawing): void {
   const [rx, ry, rw, rh] = v.rect;
   const [vx, vy, vw, vh] = v.viewBox;
-  let sx = rw > 0 && vw > 0 ? rw / vw : 1;
-  let sy = rh > 0 && vh > 0 ? rh / vh : 1;
+  const sx = rw > 0 && vw > 0 ? rw / vw : 1;
+  const sy = rh > 0 && vh > 0 ? rh / vh : 1;
   let clip: SvgPathElement[] | null = null;
   if (v.hidden && vw > 0 && vh > 0) {
     const tx = -v.ref[0] * sx - rx - vx * sx;
     const ty = -v.ref[1] * sy - ry - vy * sy;
     clip = mapElements(rectPath(vx * sx + tx, vy * sy + ty, vw * sx, vh * sy), matrix);
   }
+  const inner = multiply(matrix, viewportMatrix(v));
+  const sub: Drawing = { ...drawing, shapes: [] };
+  drawChildren(node, style, inner, sub);
+  for (const s of sub.shapes) {
+    if (clip && !s.clip) s.clip = mapElements(clip, invert(s.matrix));
+    drawing.shapes.push(s);
+  }
+}
+
+/** The viewport's scale and move of setPainterToRectAndAdjustment (its clip left out). */
+function viewportMatrix(v: Viewport): Matrix {
+  const [, , rw, rh] = v.rect;
+  const [, , vw, vh] = v.viewBox;
+  let sx = rw > 0 && vw > 0 ? rw / vw : 1;
+  let sy = rh > 0 && vh > 0 ? rh / vh : 1;
   let ox = 0;
   let oy = 0;
   if (Math.abs(sx - sy) * 1e12 > Math.min(Math.abs(sx), Math.abs(sy)) && v.align) {
@@ -1612,13 +1658,23 @@ function drawViewport(node: XmlNode, style: Style, matrix: Matrix, v: Viewport, 
     if (v.align[1] === 'mid') oy -= yo / 2;
     else if (v.align[1] === 'max') oy -= yo;
   }
-  const inner = multiply(matrix, [sx, 0, 0, sy, ox - v.ref[0] * sx, oy - v.ref[1] * sy]);
-  const sub: Drawing = { ...drawing, shapes: [] };
-  drawChildren(node, style, inner, sub);
-  for (const s of sub.shapes) {
-    if (clip && !s.clip) s.clip = mapElements(clip, invert(s.matrix));
-    drawing.shapes.push(s);
+  return [sx, 0, 0, sy, ox - v.ref[0] * sx, oy - v.ref[1] * sy];
+}
+
+/** A marker's place and turn on its shape (QSvgMarker::drawHelper's translate, rotate and scale). */
+function markMatrix(node: XmlNode, mark: Mark): Matrix {
+  let m: Matrix = [1, 0, 0, 1, mark.x, mark.y];
+  const orient = (node.attrs.orient ?? '').trim();
+  if (orient.startsWith('auto')) {
+    m = multiply(m, qtRotate(-mark.angle));
+    if (mark.start && orient.startsWith('auto-start-reverse')) m = multiply(m, [-1, 0, 0, -1, 0, 0]);
+  } else {
+    const unit = /(turn|grad|rad)$/.exec(orient)?.[1];
+    const n = Number(unit ? orient.slice(0, -unit.length) : orient);
+    const value = Number.isFinite(n) && orient !== '' ? n : 0;
+    m = multiply(m, qtRotate(unit === 'turn' ? 360 * value : unit === 'rad' ? (180 / Math.PI) * value : value));
   }
+  return m;
 }
 
 const BLACK = { r: 0, g: 0, b: 0, a: 1 };
@@ -1676,7 +1732,7 @@ function drawImage(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing
   const data = dataImage(href);
   if (data === undefined) throw new Unsupported('an image the browser may draw otherwise');
   if (data === null || !style.visible) return;
-  drawing.shapes.push({ elements: [], matrix, evenOdd: false, image: { data, rect: [qtLength(a.x)[0], qtLength(a.y)[0], w, h], alpha: style.opacity } });
+  drawing.shapes.push({ elements: [], matrix, evenOdd: false, image: { data, rect: [qtLength(a.x)[0], qtLength(a.y)[0], w, h], alpha: style.opacity, state: painterStateOf(style) } });
 }
 
 /** A data URL's file in base64, for the formats both read; null for what Qt does not draw (a file elsewhere, no
@@ -1743,8 +1799,14 @@ function layerOf(node: XmlNode, props: Map<string, string>, style: Style, matrix
     drawing.chain.pop();
   }
   const item = boundsOf(sub.shapes, matrix);
-  const bounds = kind === 'filter' && item[2] >= item[0] ? filterRegion(filter!, item, drawing) : item;
-  return { elements: [], matrix, evenOdd: false, layer: { svg, bounds, item, kind, alpha: style.opacity, fallback: kind === 'group' ? sub.shapes : [] } };
+  // A group's image: Qt's decoratedInternalBounds (item L4w8), the pen's joins and markers and a text's lines.
+  const bounds = kind === 'filter' && item[2] >= item[0] ? filterRegion(filter!, item, drawing) : kind === 'group' ? (layerBounds(node, style, drawing) ?? item) : item;
+  return {
+    elements: [],
+    matrix,
+    evenOdd: false,
+    layer: { svg, bounds, item, kind, alpha: style.opacity, state: painterStateOf(style), fallback: kind === 'group' ? sub.shapes : [] },
+  };
 }
 
 /** Whether QSvgHandler makes a mask node of it: its rectangle not empty (createMaskNode). */
@@ -1958,7 +2020,7 @@ function layerSvg(node: XmlNode, drawing: Drawing, noFilter = false, element?: s
 }
 
 /** QT_SVG_DRAW_SHAPE: the fill with no pen, then, with a pen of some width, the stroke with no brush. */
-function shape(elements: SvgPathElement[], evenOdd: boolean, style: Style, matrix: Matrix, drawing: Drawing): void {
+function shape(elements: SvgPathElement[], evenOdd: boolean, style: Style, matrix: Matrix, drawing: Drawing, drawn?: SvgShape['drawn']): void {
   if (!style.visible || elements.length < 2) return;
   const paint = (p: Paint, opacity: number): SvgPaint | null => {
     if (p && typeof p === 'object' && 'server' in p) {
@@ -1966,20 +2028,20 @@ function shape(elements: SvgPathElement[], evenOdd: boolean, style: Style, matri
         // Only a fill's, set on the element drawn (a group's is made with the group's bounds).
         const at = style.patternAt;
         if (p !== style.fill || !at || at.node !== drawing.chain[drawing.chain.length - 1]) throw new Unsupported('pattern');
-        return { color: '#000000', alpha: opacity * style.opacity, pattern: patternOf(p.server, elements, at, drawing) };
+        return { color: '#000000', alpha: opacity * style.opacity, opacity: opacity * style.opacity, pattern: patternOf(p.server, elements, at, drawing) };
       }
       const gradient = gradientOf(p.server, elements, drawing.ids);
-      return gradient ? { color: '#000000', alpha: opacity * style.opacity, gradient } : null;
+      return gradient ? { color: '#000000', alpha: opacity * style.opacity, opacity: opacity * style.opacity, gradient } : null;
     }
     const c = p === 'currentColor' ? style.color : p;
     if (!c) return null;
     const alpha = c.a * opacity * style.opacity;
     if (alpha <= 0) return null;
     const h = (n: number) => n.toString(16).padStart(2, '0');
-    return { color: `#${h(c.r)}${h(c.g)}${h(c.b)}`, alpha };
+    return { color: `#${h(c.r)}${h(c.g)}${h(c.b)}`, alpha, opacity: opacity * style.opacity };
   };
   const fill = paint(style.fill, style.fillOpacity);
-  if (fill) drawing.shapes.push({ elements, matrix, evenOdd, fill });
+  if (fill) drawing.shapes.push({ elements, matrix, evenOdd, fill, ...(drawn ? { drawn } : {}) });
   const stroke = paint(style.stroke, style.strokeOpacity);
   if (stroke && style.strokeWidth > 0) {
     drawing.shapes.push({
@@ -1987,6 +2049,7 @@ function shape(elements: SvgPathElement[], evenOdd: boolean, style: Style, matri
       matrix,
       evenOdd,
       stroke: { ...stroke, width: style.strokeWidth, cap: style.cap, join: style.join, miterLimit: style.miterLimit, dashes: style.dashes, dashOffset: style.dashOffset },
+      ...(drawn ? { drawn } : {}),
     });
   }
 }
@@ -2004,7 +2067,24 @@ function textPaint(p: Paint, opacity: number, style: Style): SvgPaint | null {
   const alpha = c.a * opacity * style.opacity;
   if (alpha <= 0) return null;
   const h = (n: number) => n.toString(16).padStart(2, '0');
-  return { color: `#${h(c.r)}${h(c.g)}${h(c.b)}`, alpha };
+  return { color: `#${h(c.r)}${h(c.g)}${h(c.b)}`, alpha, opacity: opacity * style.opacity };
+}
+
+/** QSvgRenderer's painter brush and pen after the element's style (SvgPainterState, item L4w8). */
+function painterStateOf(style: Style): SvgPainterState {
+  const h = (n: number) => n.toString(16).padStart(2, '0');
+  const colour = (p: Paint): { color: string; alpha: number } | null | 'other' => {
+    if (p && typeof p === 'object' && 'server' in p) return 'other';
+    const c = p === 'currentColor' ? style.color : p;
+    return c ? { color: `#${h(c.r)}${h(c.g)}${h(c.b)}`, alpha: c.a } : null;
+  };
+  const brush = colour(style.fill);
+  const stroke = colour(style.stroke);
+  const pen = stroke && stroke !== 'other' ? stroke : { color: '#000000', alpha: 1 };
+  return {
+    brush,
+    pen: { ...pen, width: style.strokeWidth, cap: style.cap, join: style.join, miterLimit: style.miterLimit, dashes: style.dashes, dashOffset: style.dashOffset },
+  };
 }
 
 /** QSvgText::draw for a <text> (not a textArea): its character data and <tspan>s as one line from (x, y), each piece
@@ -2047,7 +2127,8 @@ function layText(node: XmlNode, style: Style, drawing: Drawing) {
     return { style: range.style, run, start, glyphs: placed };
   });
   const width = (pen - trailing) / 64;
-  const x0 = x - (style.anchor === 'middle' ? width / 2 : style.anchor === 'end' ? width : 0);
+  // QTextLine::setPosition keeps the line's x in 1/64, cut (QFixed::fromReal): half an odd width loses 1/128 (item L4w8).
+  const x0 = x + Math.trunc((style.anchor === 'middle' ? -0.5 * width : style.anchor === 'end' ? -width : 0) * 64) / 64;
   return { laid, width, x, x0, y };
 }
 
@@ -2580,7 +2661,7 @@ function drawTextArea(node: XmlNode, style: Style, matrix: Matrix, drawing: Draw
       const px = run.size;
       const upem = run.face.font.info.upem;
       // (for the bounds, the font's metrics as QSvgNode::bounds has them, item L4t2)
-      const [ascent, descent] = measure ? boundsMetrics(run) : [fixed((m.ascent * px) / upem), fixed((m.descent * px) / upem)];
+      const [ascent, descent] = measure && !measure.painter ? boundsMetrics(run) : [fixed((m.ascent * px) / upem), fixed((m.descent * px) / upem)];
       // Each character's cluster: the first glyph of the cluster it is in.
       let glyph = 0;
       for (let i = 0; i < r.length; i += 1) {
@@ -2664,6 +2745,8 @@ function drawTextArea(node: XmlNode, style: Style, matrix: Matrix, drawing: Draw
 interface AreaMeasure {
   rects: [number, number, number, number][];
   clip: [number, number];
+  /** Measured on the desktop's own painter, as for a layer (item L4w8): the fonts' metrics as it draws them. */
+  painter?: boolean;
 }
 
 /** A QRectF: x, y, width, height. */
@@ -2728,24 +2811,44 @@ const SHAPE_NODES = new Set(['rect', 'circle', 'ellipse', 'line', 'polyline', 'p
 
 /** QSvgStructureNode::internalBounds: its children's. An element that is no node is not there, but QSvgHandler puts the
  *  nodes in it in its place (an <a>, a <clipPath>...); nothing in a nested <svg> is read. */
-function childrenBounds(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing, using: Set<XmlNode>): QRect {
+function childrenBounds(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing, using: Set<XmlNode>, decorated = false): QRect {
   let bounds = NULL_RECT;
   for (const child of node.children) {
     if (child.name === 'svg' || child.name === 'tspan' || child.name === 'tbreak' || child.name === 'video') continue;
-    if (STRUCTURE_NODES.has(child.name) || SHAPE_NODES.has(child.name)) bounds = unite(bounds, nodeBounds(child, style, matrix, drawing, using));
-    else if (child.name !== 'style' && !/^fe[A-Z]/.test(child.name)) bounds = unite(bounds, childrenBounds(child, style, matrix, drawing, using));
+    if (STRUCTURE_NODES.has(child.name) || SHAPE_NODES.has(child.name)) bounds = unite(bounds, nodeBounds(child, style, matrix, drawing, using, decorated));
+    else if (child.name !== 'style' && !/^fe[A-Z]/.test(child.name)) bounds = unite(bounds, childrenBounds(child, style, matrix, drawing, using, decorated));
   }
   return bounds;
 }
 
 /** QSvgNode::bounds(painter, states): the node's own style and transform, then its internalBounds, in the space of the
- *  file's root. */
-function nodeBounds(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, drawing: Drawing, using: Set<XmlNode>): QRect {
+ *  file's root; `decorated`, decoratedBounds (item L4w8): decoratedInternalBounds, a pen's joins and the markers. */
+function nodeBounds(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, drawing: Drawing, using: Set<XmlNode>, decorated = false): QRect {
   const props = propertiesOf(node);
   const style = styleOf(node, parentStyle, drawing);
   const matrix = multiply(parentMatrix, transformOf(props.get('transform')));
+  return ownBounds(node, style, matrix, drawing, using, decorated);
+}
+
+/** A layer's bounds (item L4w8), as QSvgNode::draw measures them for a group's image: decoratedInternalBounds with
+ *  the element's style on the painter and no transform (x0, y0, x1, y1 in its own space); null where this does not
+ *  measure it (then the shapes' bounds). */
+function layerBounds(node: XmlNode, style: Style, drawing: Drawing): SvgLayer['bounds'] | null {
+  try {
+    const r = ownBounds(node, style, IDENTITY, { ...drawing, chain: [...drawing.chain] }, new Set(), true);
+    return r[2] >= 0 && r[3] >= 0 && !isNullRect(r) ? [r[0], r[1], r[0] + r[2], r[1] + r[3]] : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A node's internalBounds (or decoratedInternalBounds), its style and transform already on the painter. */
+function ownBounds(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing, using: Set<XmlNode>, decorated: boolean): QRect {
   // QSvgNode::strokeWidth: the pen's width when it has a brush.
   const pen = style.stroke !== null && style.strokeWidth > 0 ? style.strokeWidth : 0;
+  // boundsOnStroke: IncludeMiterLimit takes the pen's join (QPainterPathStroker's own is a bevel).
+  const join = decorated ? style : undefined;
+  const marked = (els: SvgPathElement[], r: QRect): QRect => (decorated ? unite(r, markersBounds(node, els, style, matrix, drawing)) : r);
   const a = node.attrs;
   switch (node.name) {
     case 'filter':
@@ -2757,7 +2860,7 @@ function nodeBounds(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, dra
       const h = length(node, 'height');
       if (!(w > 0) || !(h > 0)) return NULL_RECT;
       const r: QRect = [length(node, 'x'), length(node, 'y'), w, h];
-      return pen ? strokeBounds(rectPath(r[0], r[1], w, h), pen, matrix) : mapRect(matrix, r);
+      return pen ? strokeBounds(rectPath(r[0], r[1], w, h), pen, matrix, join) : mapRect(matrix, r);
     }
     case 'circle':
     case 'ellipse': {
@@ -2767,11 +2870,11 @@ function nodeBounds(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, dra
       if (rx === 0 && ry === 0) return NULL_RECT;
       if (!(rx > 0) || !(ry > 0)) throw new Unsupported('an ellipse without its size');
       const els = ellipsePath(length(node, 'cx'), length(node, 'cy'), rx, ry);
-      return pen ? strokeBounds(els, pen, matrix) : pathRect(els, matrix);
+      return pen ? strokeBounds(els, pen, matrix, join) : pathRect(els, matrix);
     }
     case 'line': {
       const els: SvgPathElement[] = [[0, length(node, 'x1'), length(node, 'y1')], [1, length(node, 'x2'), length(node, 'y2')]];
-      return pen ? strokeBounds(els, pen, matrix) : pathRect(els, matrix);
+      return marked(els, pen ? strokeBounds(els, pen, matrix, join) : pathRect(els, matrix));
     }
     case 'polyline':
     case 'polygon': {
@@ -2780,12 +2883,12 @@ function nodeBounds(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, dra
       if (p.length < 4) return NULL_RECT;
       const els: SvgPathElement[] = [];
       for (let i = 0; i + 1 < p.length; i += 2) els.push([i === 0 ? 0 : 1, p[i], p[i + 1]]);
-      return pen ? strokeBounds(els, pen, matrix) : pathRect(els, matrix);
+      return marked(els, pen ? strokeBounds(els, pen, matrix, join) : pathRect(els, matrix));
     }
     case 'path': {
       const els = pathData(a.d ?? '');
       if (!els.length) return NULL_RECT;
-      return pen ? strokeBounds(els, pen, matrix) : pathRect(els, matrix);
+      return marked(els, pen ? strokeBounds(els, pen, matrix, join) : pathRect(els, matrix));
     }
     case 'image': {
       // QSvgImage: its rectangle (an image's own size where it has none: not read here).
@@ -2800,7 +2903,7 @@ function nodeBounds(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, dra
       let ascent = 0;
       let descent = 0;
       for (const { run } of laid) {
-        const [a, d] = boundsMetrics(run);
+        const [a, d] = decorated ? painterMetrics(run) : boundsMetrics(run);
         ascent = Math.max(ascent, a);
         descent = Math.max(descent, d);
       }
@@ -2808,7 +2911,7 @@ function nodeBounds(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, dra
       return mapRect(matrix, [x0, y - ascent / 64, width, (ascent + descent) / 64]);
     }
     case 'textArea': {
-      const measure: AreaMeasure = { rects: [], clip: [0, 0] };
+      const measure: AreaMeasure = { rects: [], clip: [0, 0], painter: decorated };
       drawTextArea(node, { ...style, visible: true }, IDENTITY, { ...drawing, shapes: [] }, measure);
       let r = NULL_RECT;
       for (const line of measure.rects) r = unite(r, line);
@@ -2825,16 +2928,21 @@ function nodeBounds(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, dra
       if (drawing.chain.includes(target)) return NULL_RECT;
       using.add(target);
       try {
-        return nodeBounds(target, style, multiply(matrix, [1, 0, 0, 1, length(node, 'x'), length(node, 'y')]), drawing, using);
+        return nodeBounds(target, style, multiply(matrix, [1, 0, 0, 1, length(node, 'x'), length(node, 'y')]), drawing, using, decorated);
       } finally {
         using.delete(target);
       }
     }
     default: {
-      // a group, <defs>, <switch> (all its children), <symbol>, <marker>, <mask>, <pattern> (not in their viewport)
+      // a group, <defs>, <switch> (all its children), <symbol>, <marker>, <mask>, <pattern> (not in their viewport);
+      // decorated, a symbol or a marker in its viewport (QSvgSymbolLike::decoratedInternalBounds)
+      if (decorated && (node.name === 'symbol' || node.name === 'marker')) {
+        const viewport = viewportOf(node, node.name === 'marker', drawing);
+        return viewport ? symbolBounds(node, style, matrix, viewport, drawing, using) : NULL_RECT;
+      }
       drawing.chain.push(node);
       try {
-        return childrenBounds(node, style, matrix, drawing, using);
+        return childrenBounds(node, style, matrix, drawing, using, decorated);
       } finally {
         drawing.chain.pop();
       }
@@ -2852,7 +2960,46 @@ function boundsMetrics(run: Run): [number, number] {
   const descent = m?.plainDescent ?? m?.descent;
   if (ascent === undefined || descent === undefined) throw new Unsupported('a font without its line metrics');
   const upem = run.face.font.info.upem;
-  return [Math.round(((ascent * run.size) / upem) * 64), Math.round(((descent * run.size) / upem) * 64)];
+  return [Math.trunc(((ascent * run.size) / upem) * 64), Math.trunc(((descent * run.size) / upem) * 64)];
+}
+
+/** The same on the desktop's own painter, as a layer's bounds are measured (item L4w8): the metrics it draws the
+ *  lines with (PreferTypoLineMetrics), as drawTextArea has them. */
+function painterMetrics(run: Run): [number, number] {
+  const m = run.face.metrics;
+  if (m?.ascent === undefined || m.descent === undefined) throw new Unsupported('a font without its line metrics');
+  const upem = run.face.font.info.upem;
+  return [Math.trunc(((m.ascent * run.size) / upem) * 64), Math.trunc(((m.descent * run.size) / upem) * 64)];
+}
+
+/** QSvgSymbolLike::decoratedInternalBounds: the children's internalBounds in the viewport (item L4w8). */
+function symbolBounds(node: XmlNode, style: Style, matrix: Matrix, v: Viewport, drawing: Drawing, using: Set<XmlNode>): QRect {
+  drawing.chain.push(node);
+  try {
+    return childrenBounds(node, style, multiply(matrix, viewportMatrix(v)), drawing, using);
+  } finally {
+    drawing.chain.pop();
+  }
+}
+
+/** QSvgMarker::markersBoundsForNode (item L4w8): each marker's decoratedInternalBounds at its place, its viewport
+ *  scaled by the pen's width (markerUnits="strokeWidth"), measured with the shape's style on the painter (the
+ *  marker's own is not applied there: its children take the shape's pen), each one's rectangle mapped. */
+function markersBounds(node: XmlNode, els: SvgPathElement[], style: Style, matrix: Matrix, drawing: Drawing): QRect {
+  let bounds = NULL_RECT;
+  for (const mark of markersOf(node, els)) {
+    const marker = drawing.ids.get(mark.id);
+    if (!marker || marker.name !== 'marker' || drawing.markers?.has(marker) || !Number.isFinite(mark.angle)) continue;
+    const viewport = viewportOf(marker, true, drawing);
+    if (!viewport) continue;
+    if (viewport.strokeUnits) {
+      viewport.rect[2] *= style.strokeWidth;
+      viewport.rect[3] *= style.strokeWidth;
+    }
+    const inner = { ...drawing, markers: new Set([...(drawing.markers ?? []), marker]) };
+    bounds = unite(bounds, mapRect(multiply(matrix, markMatrix(marker, mark)), symbolBounds(marker, style, IDENTITY, viewport, inner, new Set())));
+  }
+  return bounds;
 }
 
 /** QPainterPath::boundingRect of the path mapped by `m`: its points and each curve's extremes. */
@@ -2864,10 +3011,37 @@ function pathRect(els: SvgPathElement[], m: Matrix): QRect {
 /** QSvgNode::boundsOnStroke in its simple mode: QPainterPathStroker's outline of the path at `width` (QStroker's square
  *  caps at a subpath's open ends, its flat joins), mapped by `m`, and the box around it. Each line's ends and each curve
  *  (at 64 places along it) moved half the width to each side, and the caps' corners. */
-function strokeBounds(els: SvgPathElement[], width: number, m: Matrix): QRect {
+function strokeBounds(els: SvgPathElement[], width: number, m: Matrix, pen?: Pick<Style, 'join' | 'miterLimit'>): QRect {
   const half = width / 2;
   const out: number[] = [];
   const add = (x: number, y: number) => out.push(...mapPoint(m, x, y));
+  // IncludeMiterLimit (item L4w8): the pen's join on the outer side where two segments meet (QStroker::joinPoints:
+  // SvgMiterJoin's point within the limit, a round join's arc; a bevel adds nothing past the segments' ends).
+  const joinAt = (x: number, y: number, [ax, ay]: [number, number], [bx, by]: [number, number]) => {
+    if (!pen || pen.join === 'bevel') return;
+    const la = Math.hypot(ax, ay);
+    const lb = Math.hypot(bx, by);
+    if (!(la > 0 && lb > 0)) return;
+    const cross = (ax / la) * (by / lb) - (ay / la) * (bx / lb);
+    if (Math.abs(cross) < 1e-12) return;
+    const s = cross > 0 ? -1 : 1;
+    const n1: [number, number] = [(-ay / la) * s, (ax / la) * s];
+    const n2: [number, number] = [(-by / lb) * s, (bx / lb) * s];
+    if (pen.join === 'miter') {
+      const bxs = n1[0] + n2[0];
+      const bys = n1[1] + n2[1];
+      const lbis = Math.hypot(bxs, bys);
+      if (!(lbis > 0)) return;
+      const dist = half / (lbis / 2);
+      if (dist <= half * pen.miterLimit) add(x + (bxs / lbis) * dist, y + (bys / lbis) * dist);
+      return;
+    }
+    const a0 = Math.atan2(n1[1], n1[0]);
+    let sweep = Math.atan2(n2[1], n2[0]) - a0;
+    while (sweep > Math.PI) sweep -= 2 * Math.PI;
+    while (sweep < -Math.PI) sweep += 2 * Math.PI;
+    for (let k = 0; k <= 64; k += 1) add(x + Math.cos(a0 + (sweep * k) / 64) * half, y + Math.sin(a0 + (sweep * k) / 64) * half);
+  };
   const sides = (x: number, y: number, tx: number, ty: number) => {
     const len = Math.hypot(tx, ty);
     if (!(len > 0)) return;
@@ -2905,6 +3079,7 @@ function strokeBounds(els: SvgPathElement[], width: number, m: Matrix): QRect {
             dy = k === 0 ? (x2 !== px || y2 !== py ? y2 - py : y3 - py) : y3 - (x2 !== x3 || y2 !== y3 ? y2 : y1);
           }
           sides(x, y, dx, dy);
+          if (k === 0 && last) joinAt(px, py, last, [dx, dy]);
           if (k === 0 && !first) first = [dx, dy];
           if (k === 64) last = [dx, dy];
         }
@@ -2916,6 +3091,7 @@ function strokeBounds(els: SvgPathElement[], width: number, m: Matrix): QRect {
         if (x === px && y === py) continue;
         sides(px, py, x - px, y - py);
         sides(x, y, x - px, y - py);
+        if (last) joinAt(px, py, last, [x - px, y - py]);
         first ??= [x - px, y - py];
         last = [x - px, y - py];
         px = x;
@@ -2923,6 +3099,7 @@ function strokeBounds(els: SvgPathElement[], width: number, m: Matrix): QRect {
       }
     }
     // QStroker: a subpath that ends where it starts is closed; the ends of an open one get square caps.
+    if (first && last && px === sx && py === sy) joinAt(sx, sy, last, first);
     if (first && last && !(px === sx && py === sy)) {
       const cap = (x: number, y: number, [tx, ty]: [number, number], sign: number) => {
         const len = Math.hypot(tx, ty);

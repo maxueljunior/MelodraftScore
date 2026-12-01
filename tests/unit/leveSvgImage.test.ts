@@ -226,7 +226,8 @@ describe('readSvgImage', () => {
     // "AVe" centred: A's 500 at 16 (512/64) less a kerning of 50 (51.2/64, rounded), V, e; the opacity on the paint.
     const centred = texts[4];
     expect(centred.text!.glyphs.map((g) => g.x * 64)).toEqual([0, 461, 973]);
-    expect(centred.matrix[4]).toBe(100 - 1485 / 128);
+    // Half its width, 1485/64, cut to 1/64 by QTextLine::setPosition (item L4w8: the desktop's "cresc. poco a poco").
+    expect(centred.matrix[4]).toBe(100 - 742 / 64);
     expect(centred.fill!.alpha).toBe(0.5);
     // The glyph's outline: its points at the size in 1/64 (FreeType's FT_MulFix by Qt's scale, item L6l), y down, from
     // the baseline's start.
@@ -833,7 +834,8 @@ describe('the exports', () => {
     const page = pageWith(svg);
     const out = writeSvg(page, { text: 'text', classes: true, svgImages: await svgImagesOf(page) });
     const paths = out.split('\n').filter((l) => l.includes('matrix'));
-    expect(paths[0]).toMatch(/^<path class="" fill-opacity="0.8" transform/);
+    // The opacity is the painter's (fill-opacity is QPainter::setOpacity in QSvgNode::fillThenStroke, item L4w8).
+    expect(paths[0]).toMatch(/^<path class="" opacity="0.8" transform/);
     // A width of 1 is SVG's own, which SvgPaintEngine leaves out (item L6l).
     expect(paths[4]).toMatch(/^<path class="" fill="none" stroke="#000000" stroke-linejoin/);
   });
@@ -936,7 +938,12 @@ describe('markers, symbols, images, layers and patterns (item L4w)', () => {
     expect(close(page(box(1), image.shapes[0].matrix), [9.92126, 0, 0, 9.92126, 2593.7, 2147.24])).toBe(true);
     expect(image.shapes[0].clip!.map(([, x, y]) => [Math.round(x) + 0, Math.round(y) + 0])).toEqual([[0, 0], [20, 0], [20, 20], [0, 20], [0, 0]]);
     expect(image.shapes[1].clip).toBeUndefined();
-    expect(image.shapes[2].image).toEqual({ data: png, rect: [1, 2, 60, 40], alpha: 0.6 });
+    expect(image.shapes[2].image).toMatchObject({ data: png, rect: [1, 2, 60, 40], alpha: 0.6 });
+    // The painter's brush and pen there (item L4w8): initPainter's black brush and pen without a brush.
+    expect(image.shapes[2].image!.state).toEqual({
+      brush: { color: '#000000', alpha: 1 },
+      pen: { color: '#000000', alpha: 1, width: 1, cap: 'butt', join: 'miter', miterLimit: 4, dashes: [], dashOffset: 0 },
+    });
   });
 
   it('makes a mask, a filter and a group with an opacity images of the desktop’s rectangles', () => {
@@ -957,6 +964,29 @@ describe('markers, symbols, images, layers and patterns (item L4w)', () => {
     expect(shapes[2].layer!.alpha).toBe(0.5);
     // The browser draws the element alone, its opacity left to the image.
     expect(shapes[2].layer!.svg).toContain('<g opacity="0.5" style=";opacity:1;transform:none"><rect x="5"');
+  });
+
+  // Item L4w8: against the desktop's SVG of svg-effects.mscz (MuseScore4.exe -o).
+  it('measures a layer as the desktop and writes the painter’s state, a polyline and a polygon as its SVG', () => {
+    const svg = svgOf(
+      '<defs><marker id="m" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 z" fill="red"/></marker></defs>' +
+        '<path d="M95 70 L150 70" stroke="black" stroke-width="3" opacity="0.5" marker-end="url(#m)"/>' +
+        '<polyline points="10,40 40,60" fill="none" stroke="#444444" stroke-width="1.5"/><polygon points="120,10 180,10 170,45" fill="#ffd080"/>' +
+        '<g opacity="0.6"><circle cx="110" cy="25" r="20" fill="green"/></g>',
+      '0 0 200 100',
+    );
+    const shapes = readSvgImage(svg)!.shapes;
+    // The path with a marker: its square caps, and the marker measured with the path's pen (3 wide, its viewport 3
+    // times as big): the desktop's x="5747" y="2474" width="536" height="207".
+    expect(layerRect(shapes[0].layer!, page(box(3), shapes[0].matrix) as never)).toEqual([5747, 2474, 536, 207]);
+    expect(shapes[0].layer!.state!.pen).toMatchObject({ color: '#000000', width: 3, join: 'miter', miterLimit: 4 });
+    const page1 = pageWith(svg);
+    const out = writeSvg(page1, { text: 'text', classes: true, svgImages: new Map([[page1.item.datas![0].pixmaps![0].data!, readSvgImage(svg)]]), layers: new Map() });
+    // SvgPaintEngine::drawPolygon: a polyline's stroke as <polyline>, a polygon's path odd-even.
+    expect(out).toMatch(/<polyline class="" fill="none" stroke="#444444" stroke-width="1.50" stroke-linejoin="miter" stroke-miterlimit="4" transform="matrix\([^"]*\)" points="10,40 40,60" \/>/);
+    expect(out).toMatch(/<path class="" fill="#ffd080" transform="matrix\([^"]*\)" fill-rule="evenodd" d="M120,10 L180,10 L170,45 L120,10 "\/>/);
+    // A group's opacity on one shape is the painter's: opacity, not fill-opacity.
+    expect(out).toMatch(/<path class="" fill="#008000" opacity="0.6" transform=/);
   });
 
   it('writes a pattern’s fill in the SVG as the desktop: one transparent pixel', () => {

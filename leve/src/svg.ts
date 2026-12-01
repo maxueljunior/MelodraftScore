@@ -40,7 +40,7 @@ import {
   type Matrix,
 } from './draw.ts';
 import type { ExportFace } from './pdf.ts';
-import type { SvgImage, SvgShape } from './svgImage.ts';
+import type { SvgImage, SvgPainterState, SvgShape } from './svgImage.ts';
 import { qtGlyphOutline, qtGlyphOutlineFt, type OutlineElement } from './qtOutline.ts';
 import { layerFile, layerRect } from './svgLayer.ts';
 
@@ -295,8 +295,9 @@ function svgImageElements(shapes: SvgShape[], box: Matrix, cls: string, options:
       const file = layerFile(shape.layer, t, rect);
       const png = options.layers?.get(file);
       if (png) {
+        // QSvgNode::draw paints the image with the element's brush and pen and no transform (item L4w8).
         out.push(
-          `<image${cls}${shape.layer.alpha < 1 ? ` opacity="${qn(shape.layer.alpha)}"` : ''} x="${rect[0]}" y="${rect[1]}" width="${rect[2]}" height="${rect[3]}"` +
+          `<image${cls}${stateOf(shape.layer.state)}${opacityOf(shape.layer.alpha)} x="${rect[0]}" y="${rect[1]}" width="${rect[2]}" height="${rect[3]}"` +
             ` preserveAspectRatio="none" xlink:href="data:image/png;base64,${png}"/>`,
         );
       } else if (png === undefined && options.layerRequests) options.layerRequests.set(file, [rect[2], rect[3]]);
@@ -307,9 +308,9 @@ function svgImageElements(shapes: SvgShape[], box: Matrix, cls: string, options:
     if (shape.image) {
       // QSvgImage's drawImage: SvgPaintEngine::writeImage, the painter's opacity in its state. The desktop writes the
       // decoded image as a PNG; here the file stays its own.
-      const { data, rect, alpha } = shape.image;
+      const { data, rect, alpha, state } = shape.image;
       out.push(
-        `<image${cls}${alpha < 1 ? ` opacity="${qn(alpha)}"` : ''}${transform} x="${qn(rect[0] + dx)}" y="${qn(rect[1] + dy)}" width="${qn(rect[2])}" height="${qn(rect[3])}"` +
+        `<image${cls}${stateOf(state)}${opacityOf(alpha)}${transform} x="${qn(rect[0] + dx)}" y="${qn(rect[1] + dy)}" width="${qn(rect[2])}" height="${qn(rect[3])}"` +
           ` preserveAspectRatio="none" xlink:href="data:${imageType(imageBytes(data.slice(0, 16)))};base64,${data}"/>`,
       );
       continue;
@@ -332,22 +333,52 @@ function svgImageElements(shapes: SvgShape[], box: Matrix, cls: string, options:
       clip = ` clip-path="url(#${clipCount})"`;
     }
     const paint = shape.fill ?? shape.stroke!;
+    // The colour's own alpha in the brush or pen, and the painter's opacity after them (item L4w8).
+    const own = paint.opacity === undefined ? paint.alpha : paint.opacity > 0 ? paint.alpha / paint.opacity : 1;
+    const painter = paint.opacity ?? 1;
     let style: string;
     if (shape.fill) {
-      style = `${paint.color === '#000000' ? '' : ` fill="${paint.color}"`}${paint.alpha < 1 ? ` fill-opacity="${qn(paint.alpha)}"` : ''}`;
+      style = `${paint.color === '#000000' ? '' : ` fill="${paint.color}"`}${own < 1 ? ` fill-opacity="${qn(own)}"` : ''}`;
     } else {
       const k = shape.stroke!;
-      // The width with two decimals (QTextStream's FixedNotation), as SvgPaintEngine writes it ("10.00").
-      style =
-        `${shape.outline ? ' fill-opacity="0"' : ' fill="none"'} stroke="${k.color}"${k.alpha < 1 ? ` stroke-opacity="${qn(k.alpha)}"` : ''}` +
-        (k.dashes.length ? ` stroke-dasharray="${k.dashes.map(qn).join(',')}" stroke-dashoffset="${qn(k.dashOffset)}"` : '') +
-        (k.width > 0 && k.width !== 1 ? ` stroke-width="${k.width.toFixed(2)}"` : '') +
-        (k.cap === 'butt' ? '' : ` stroke-linecap="${k.cap}"`) +
-        (k.join === 'miter' ? ` stroke-linejoin="miter" stroke-miterlimit="${qn(k.miterLimit)}"` : ` stroke-linejoin="${k.join}"`);
+      style = `${shape.outline ? ' fill-opacity="0"' : ' fill="none"'}${penOf({ ...k, alpha: own })}`;
     }
-    out.push(`<path${cls}${style}${transform}${shape.evenOdd ? ' fill-rule="evenodd"' : ''} d="${pathData(shape.elements, dx, dy)}"${clip}/>`);
+    style += opacityOf(painter);
+    if (shape.drawn === 'polyline' && !shape.fill) {
+      // SvgPaintEngine::drawPolygon's PolylineMode: its points, a space, then the clip.
+      const points = shape.elements.map(([, x, y]) => `${qn(x + dx)},${qn(y + dy)}`).join(' ');
+      out.push(`<polyline${cls}${style}${transform} points="${points}" ${clip}/>`);
+      continue;
+    }
+    // A polygon's path (SvgPaintEngine::drawPolygon) is QPainterPath's own fill rule, odd-even.
+    const evenOdd = shape.evenOdd || shape.drawn === 'polygon';
+    out.push(`<path${cls}${style}${transform}${evenOdd ? ' fill-rule="evenodd"' : ''} d="${pathData(shape.elements, dx, dy)}"${clip}/>`);
   }
   return out;
+}
+
+/** qpenToSvg of an SVG image's pen: the color (black too), the dashes and their offset, the width with two decimals
+ *  unless 1 or 0 (QTextStream's FixedNotation, "10.00"), the cap unless flat, the join, and the miter limit. */
+function penOf(k: { color: string; alpha: number; width: number; cap: string; join: string; miterLimit: number; dashes: number[]; dashOffset: number }): string {
+  return (
+    ` stroke="${k.color}"${k.alpha < 1 ? ` stroke-opacity="${qn(k.alpha)}"` : ''}` +
+    (k.dashes.length ? ` stroke-dasharray="${k.dashes.map(qn).join(',')}" stroke-dashoffset="${qn(k.dashOffset)}"` : '') +
+    (k.width > 0 && k.width !== 1 ? ` stroke-width="${k.width.toFixed(2)}"` : '') +
+    (k.cap === 'butt' ? '' : ` stroke-linecap="${k.cap}"`) +
+    (k.join === 'miter' ? ` stroke-linejoin="miter" stroke-miterlimit="${qn(k.miterLimit)}"` : ` stroke-linejoin="${k.join}"`)
+  );
+}
+
+/** SvgPaintEngine::updateState's opacity: the painter's, unless 1 (qFuzzyIsNull of the difference). */
+const opacityOf = (opacity: number) => (Math.abs(opacity - 1) <= 1e-12 ? '' : ` opacity="${qn(opacity)}"`);
+
+/** The brush and pen of QSvgRenderer's painter where it paints an image (item L4w8), as qbrushToSvg and qpenToSvg
+ *  write them; nothing where the reader gave none. */
+function stateOf(state: SvgPainterState | undefined): string {
+  if (!state) return '';
+  const b = state.brush;
+  const brush = b === null ? ' fill="none"' : b === 'other' ? '' : `${b.color === '#000000' ? '' : ` fill="${b.color}"`}${b.alpha < 1 ? ` fill-opacity="${qn(b.alpha)}"` : ''}`;
+  return brush + penOf(state.pen);
 }
 
 function textElement(state: DrawState, item: DrawText, x: number, y: number, transform: string): string {
