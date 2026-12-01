@@ -1220,11 +1220,12 @@ function engineFontBytes(file: string): Uint8Array {
 // --- An SVG image on the screen as the desktop draws it (items L4y, L4w2): the browser draws no textArea (it is SVG
 // Tiny 1.2's), and draws markers, symbols, <image>s, patterns, filters and masks (L4w7) otherwise than QSvgRenderer,
 // so the page gets the image with those as Qt draws them (svgImage.ts's drawnAsQt), and a <text> as paths in the
-// app's fonts (items L4z3, L4z5). svgImage.ts is downloaded only for a page with such an image, and HarfBuzz and the
-// fonts only when it has a text. Each image once (the last ones are kept). An image only Qt reads (item L4t) goes to
-// the page as a PNG of what Qt decodes.
+// app's fonts (items L4z3, L4z5); and with what it draws past its viewBox, which Qt does not clip (item L4w9).
+// svgImage.ts is downloaded only for a page with an SVG image, and HarfBuzz and the fonts only when it has a text.
+// Each image once (the last ones are kept). An image only Qt reads (item L4t) goes to the page as a PNG of what Qt
+// decodes.
 
-const areaImages = new Map<string, { data: string; tiles?: PatternTileAt[]; filters?: FilterAt[] }>();
+const areaImages = new Map<string, { data: string; tiles?: PatternTileAt[]; filters?: FilterAt[]; overflow?: [number, number, number, number] }>();
 const DRAWN_AS_QT = /<(?:[\w.-]+:)?(?:textArea|marker|symbol|image|pattern|filter|mask)[\s/>]/;
 /** A textArea, or a <text>, which the browser would draw in fonts of its own (items L4z3, L4z5): drawn here as paths. */
 const TEXT = /<(?:[\w.-]+:)?text(?:Area)?[\s/>]/;
@@ -1254,12 +1255,15 @@ async function withTextAreas(page: DrawPage): Promise<void> {
         const svg = new TextDecoder().decode(imageBytes(data));
         const tiles: PatternTileAt[] = [];
         const filters: FilterAt[] = [];
-        const out = DRAWN_AS_QT.test(svg) || TEXT.test(svg) ? await qtImage(svg, pixmap.pmSize, tiles, filters) : null;
-        if (out !== null) {
-          const bytes = new TextEncoder().encode(out);
+        const { out, bounds } = await qtImage(svg, pixmap.pmSize, tiles, filters);
+        // Its drawing past its box too, as Qt draws it without a clip (item L4w9).
+        const wide = bounds ? (await import('./svgImage')).unclipped(out ?? svg, bounds) : null;
+        const file = wide?.svg ?? out;
+        if (file !== null) {
+          const bytes = new TextEncoder().encode(file);
           let binary = '';
           for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-          shown = { data: btoa(binary), tiles: tiles.length ? tiles : undefined, filters: filters.length ? filters : undefined };
+          shown = { data: btoa(binary), tiles: tiles.length ? tiles : undefined, filters: filters.length ? filters : undefined, overflow: wide?.overflow };
         }
       }
       areaImages.set(data, shown);
@@ -1270,6 +1274,8 @@ async function withTextAreas(page: DrawPage): Promise<void> {
     if (shown.tiles) pixmap.tiles = shown.tiles;
     // The filters the page draws as Qt at its pixels (item L4w4).
     if (shown.filters) pixmap.filters = shown.filters;
+    // How far the drawing passes the box (item L4w9).
+    if (shown.overflow) pixmap.overflow = shown.overflow;
   }
 }
 
@@ -1353,27 +1359,28 @@ async function measureSvgImages(): Promise<boolean> {
   return files.length > 0;
 }
 
-/** The file as the desktop draws it (drawnAsQt), its pattern tiles in `tiles` and the filters the page draws in
- *  `filters`; null where nothing changes. */
-async function qtImage(svg: string, size: [number, number], tiles: PatternTileAt[], filters: FilterAt[]): Promise<string | null> {
+/** The file as the desktop draws it (drawnAsQt; `out` null where nothing changes), its pattern tiles in `tiles` and
+ *  the filters the page draws in `filters`, and the box around its drawing (item L4w9, drawnBounds; null where the
+ *  reader does not read it). Every SVG image downloads svgImage.ts, for the box. */
+async function qtImage(svg: string, size: [number, number], tiles: PatternTileAt[], filters: FilterAt[]): Promise<{ out: string | null; bounds: [number, number, number, number] | null }> {
   try {
     if (TEXT.test(svg)) {
-      if (!engine || !manifest.fonts) return null;
-      const { drawnAsQt, loadLineBreaks } = await import('./svgImage');
+      if (!engine || !manifest.fonts) return { out: null, bounds: null };
+      const { drawnAsQt, drawnBounds, loadLineBreaks } = await import('./svgImage');
       await loadLineBreaks(svg);
       // (each run with its own tiles and filters: a run done again leaves none of the first's)
       const run = await withImageFaces((faceOf) => {
         const at = { tiles: [] as PatternTileAt[], filters: [] as FilterAt[] };
-        return { out: drawnAsQt(svg, faceOf, size, at.tiles, at.filters), ...at };
+        return { out: drawnAsQt(svg, faceOf, size, at.tiles, at.filters), bounds: drawnBounds(svg, faceOf), ...at };
       });
       tiles.push(...run.tiles);
       filters.push(...run.filters);
-      return run.out;
+      return { out: run.out, bounds: run.bounds };
     }
-    const { drawnAsQt } = await import('./svgImage');
-    return drawnAsQt(svg, undefined, size, tiles, filters);
+    const { drawnAsQt, drawnBounds } = await import('./svgImage');
+    return { out: DRAWN_AS_QT.test(svg) ? drawnAsQt(svg, undefined, size, tiles, filters) : null, bounds: drawnBounds(svg) };
   } catch {
-    return null;
+    return { out: null, bounds: null };
   }
 }
 

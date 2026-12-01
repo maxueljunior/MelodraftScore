@@ -2643,11 +2643,14 @@ test.describe('light version', () => {
   // filter, the browser's antialiasing of the glyphs, item L2h, and 63 with the shadow, which doubles them). Item
   // L4w7: masks of colours, with no filter, as Qt reads them, red and blue swapped (svg-masks.mscz, pixels 12 apart:
   // with the browser's luminance 3161, 3709, 39, 3235 and 2772; now 0, 5, 39, 1 and 0; the third image is L4w6's
-  // masks after a filter, which stay under 40).
-  for (const [score, desktop, limits, apart] of [
-    ['svg-filters', 'svg-filters-desktop', [5, 5, 5, 5, 5], 40],
-    ['svg-filters-rest', 'svg-filters-rest-desktop', [5, 5, 5, 5, 80], 40],
-    ['svg-masks', 'svg-masks-desktop', [5, 10, 50, 5, 5], 12],
+  // masks after a filter, which stay under 40). Item L4w9: shapes past the viewBox, which Qt does not clip
+  // (svg-overflow.mscz; per image with what passes it, from 8 pixels before it to 8 before the next and from y 190 to
+  // 300: clipped, 0, 779, 20, 0 and 804).
+  for (const [score, desktop, limits, apart, wide] of [
+    ['svg-filters', 'svg-filters-desktop', [5, 5, 5, 5, 5], 40, false],
+    ['svg-filters-rest', 'svg-filters-rest-desktop', [5, 5, 5, 5, 80], 40, false],
+    ['svg-masks', 'svg-masks-desktop', [5, 10, 50, 5, 5], 12, false],
+    ['svg-overflow', 'svg-overflow-desktop', [5, 5, 5, 5, 5], 40, true],
   ] as const)
   test(`SVG images with the other filter primitives: drawn as the desktop (${score})`, async ({ browser }) => {
     const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
@@ -2673,7 +2676,7 @@ test.describe('light version', () => {
     // Per image, the pixels more than `apart` (40, or 12) of 255 off with none of the 3 × 3 around within it (with
     // the browser's filters: 1457, 460, 3448, 166 and 2; now 0 in each).
     const off = await page.evaluate(
-      async ([a, b, apart]) => {
+      async ([a, b, apart, wide]) => {
         const pixels = async (base64: string) => {
           const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
           const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
@@ -2689,8 +2692,9 @@ test.describe('light version', () => {
         return [0, 1, 2, 3, 4].map((k) => {
           const x = (708.66 + k * 1488.19) / 10;
           let n = 0;
-          for (let py = 207; py <= 283; py += 1)
-            for (let px = Math.floor(x) - 4; px <= Math.ceil(x + 132.3) + 4; px += 1) {
+          const [x0, y0, x1, y1] = wide ? [Math.floor(x) - 8, 190, Math.floor(x) + 140, 300] : [Math.floor(x) - 4, 207, Math.ceil(x + 132.3) + 4, 283];
+          for (let py = y0; py <= y1; py += 1)
+            for (let px = x0; px <= x1; px += 1) {
               const i = (py * A.w + px) * 4;
               if (diff(i, i) <= apart) continue;
               let near = 255;
@@ -2700,7 +2704,7 @@ test.describe('light version', () => {
           return n;
         });
       },
-      [readFileSync(`tests/fixtures/canvas/${desktop}.png`).toString('base64'), await exportPng(120), apart] as const,
+      [readFileSync(`tests/fixtures/canvas/${desktop}.png`).toString('base64'), await exportPng(120), apart, wide] as const,
     );
     expect(off).not.toBeNull();
     off!.forEach((n, i) => expect(n, `image ${i + 1}`).toBeLessThanOrEqual(limits[i]));

@@ -186,6 +186,87 @@ export function readSvgImage(text: string, faceOf?: SvgFaceOf): SvgImage | null 
   }
 }
 
+/** Item L4w9: the box around what QSvgRenderer draws of the file (x0, y0, x1, y1, in the viewBox's units), which the
+ *  desktop draws without a clip (QSvgTinyDocument::draw sets none), so what passes the viewBox shows around the image.
+ *  Each shape's path, a stroke's half width with room for its joins and caps (a miter's limit, a square cap's
+ *  corner), an image's rectangle, a layer's bounds (a filter's region). Null where this does not read the file, or
+ *  nothing is drawn. A text needs `faceOf`. */
+export function drawnBounds(text: string, faceOf?: SvgFaceOf): [number, number, number, number] | null {
+  const image = readSvgImage(text, faceOf);
+  if (!image) return null;
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const s of image.shapes) {
+    let b = shapeBounds(s, s.matrix);
+    if (s.stroke && !s.outline && b[0] <= b[2]) {
+      const m = s.matrix;
+      const room = (s.stroke.width / 2) * (Math.max(s.stroke.join === 'miter' ? s.stroke.miterLimit : 1, Math.SQRT2) - 1) * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
+      b = [b[0] - room, b[1] - room, b[2] + room, b[3] + room];
+    }
+    if (!(b[0] <= b[2] && b[1] <= b[3]) || !b.every(Number.isFinite)) continue;
+    [x0, y0, x1, y1] = [Math.min(x0, b[0]), Math.min(y0, b[1]), Math.max(x1, b[2]), Math.max(y1, b[3])];
+  }
+  return x0 <= x1 && y0 <= y1 ? [x0, y0, x1, y1] : null;
+}
+
+/** How far an image may be drawn past its box, each side, in the box's width or height (item L4w9): a drawing further
+ *  away is cut there, so a stray shape does not make the browser draw a page-sized image. */
+const OVERFLOW_LIMIT = 4;
+/** Room around the drawing past the box, in the box's larger side: its antialiased edge, a glyph past its line. */
+const OVERFLOW_ROOM = 0.02;
+
+/** Item L4w9: the file the browser draws (`file`, the one svgImage gives or the engine's) without the clip at its
+ *  viewBox the browser puts on an image, where the drawing (`bounds`, drawnBounds) passes it: a root of its own around
+ *  the drawing, with the file's root inside, in its place and not clipped (overflow="visible"; its own viewport stays,
+ *  for its percentages). `overflow` is what the image is drawn past its box on each side (left, top, right, bottom),
+ *  in the box's width or height. Null where the drawing stays in the box. */
+export function unclipped(file: string, bounds: [number, number, number, number]): { svg: string; overflow: [number, number, number, number] } | null {
+  // The root's start tag: after the XML declaration, comments, processing instructions and the document type.
+  let at = 0;
+  for (;;) {
+    at = file.indexOf('<', at);
+    if (at < 0) return null;
+    if (file.startsWith('<!--', at)) at = file.indexOf('-->', at) + 3;
+    else if (file.startsWith('<?', at)) at = file.indexOf('?>', at) + 2;
+    else if (file.startsWith('<!', at)) {
+      const bracket = file.indexOf('[', at);
+      const close = file.indexOf('>', at);
+      at = bracket >= 0 && bracket < close ? file.indexOf('>', file.indexOf(']', bracket)) + 1 : close + 1;
+    } else break;
+    if (at <= 0) return null;
+  }
+  let end = at;
+  let quote = '';
+  for (; end < file.length; end += 1) {
+    const c = file[end];
+    if (quote) {
+      if (c === quote) quote = '';
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '>') break;
+  }
+  if (end >= file.length || file[end - 1] === '/') return null;
+  const tag = file.slice(at, end);
+  const viewBox = /\sviewBox\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(tag);
+  const box = numbers(viewBox?.[1] ?? viewBox?.[2] ?? '');
+  if (box.length !== 4 || !(box[2] > 0) || !(box[3] > 0)) return null;
+  const [bx, by, bw, bh] = box;
+  const room = OVERFLOW_ROOM * Math.max(bw, bh);
+  const past = (v: number, limit: number) => (v > 0 ? Math.min(v + room, limit) : 0);
+  const left = past(bx - bounds[0], OVERFLOW_LIMIT * bw);
+  const top = past(by - bounds[1], OVERFLOW_LIMIT * bh);
+  const right = past(bounds[2] - bx - bw, OVERFLOW_LIMIT * bw);
+  const bottom = past(bounds[3] - by - bh, OVERFLOW_LIMIT * bh);
+  if (!(left || top || right || bottom)) return null;
+  const n = (v: number) => String(v);
+  const [x, y, w, h] = [bx - left, by - top, bw + left + right, bh + top + bottom];
+  const inner =
+    tag.replace(/\s(?:x|y|width|height|overflow)\s*=\s*(?:"[^"]*"|'[^']*')/g, '') + ` x="${n(bx)}" y="${n(by)}" width="${n(bw)}" height="${n(bh)}" overflow="visible"`;
+  const outer = `<svg xmlns="${SVG_NS}" width="${n(w)}" height="${n(h)}" viewBox="${n(x)} ${n(y)} ${n(w)} ${n(h)}" preserveAspectRatio="none">`;
+  return {
+    svg: file.slice(0, at) + outer + inner + file.slice(end) + '</svg>',
+    overflow: [left / bw, top / bh, right / bw, bottom / bh],
+  };
+}
+
 /** The file's tree, its ids and each element's style sheet declarations, or null when it is not an SVG with a box. */
 function readTree(text: string, faceOf?: SvgFaceOf, noBox = false): { root: XmlNode; box: SvgImage['box']; drawing: Drawing } | null {
   const root = parseXml(text);

@@ -29,6 +29,7 @@ import {
   synthesized,
   NOTDEF,
   textPieces,
+  pixmapRect,
   type DrawBrush,
   type DrawData,
   type DrawFont,
@@ -246,11 +247,12 @@ export function svgElements(page: DrawPage, options: SvgOptions): string {
         out.push(...svgImageElements(vector.shapes, box, cls, options));
         continue;
       }
-      const [w, h] = item.pmSize;
+      // (a page's image drawn past its box, item L4w9: printing; the engine's pages, exported, have none)
+      const [x, y, w, h] = pixmapRect(item, item.point[0] * UNIT + dx, item.point[1] * UNIT + dy);
       const file = options.svgFiles?.get(item.data) ?? item.data;
       out.push(
         `<image${cls}${fillOf(brush(state.brush))}${state.pen.style !== 0 ? strokeOf(state.pen) : ''}${transform}` +
-          ` x="${qn(item.point[0] * UNIT + dx)}" y="${qn(item.point[1] * UNIT + dy)}" width="${qn(w)}" height="${qn(h)}"` +
+          ` x="${qn(x)}" y="${qn(y)}" width="${qn(w)}" height="${qn(h)}"` +
           ` preserveAspectRatio="none" xlink:href="data:${imageType(imageBytes(file.slice(0, 16)))};base64,${file}"/>`,
       );
     }

@@ -142,6 +142,15 @@ export interface DrawPixmap {
   /** An SVG image's filters that Qt draws in the drawing's whole pixels (item L4w4: the engine worker's drawnAsQt),
    *  drawn by the browser in `data`: loadImages draws them as Qt for the scale and the place it is given. */
   filters?: FilterAt[];
+  /** How far an SVG image's drawing passes its box (item L4w9: the engine worker's unclipped), on the left, top,
+   *  right and bottom, in the box's width or height: `data` is then that bigger image, drawn over pmSize and that. */
+  overflow?: [number, number, number, number];
+}
+/** The rectangle an image is drawn in (x, y, width, height): its pmSize from `x`, `y`, and its overflow (item L4w9). */
+export function pixmapRect(p: DrawPixmap, x: number, y: number): [number, number, number, number] {
+  const [w, h] = p.pmSize;
+  const [l, t, r, b] = p.overflow ?? [0, 0, 0, 0];
+  return [x - l * w, y - t * h, w * (1 + l + r), h * (1 + t + b)];
 }
 export interface DrawItem {
   a_name?: string;
@@ -1152,7 +1161,8 @@ function drawData(ctx: Context, data: DrawData, states: Record<number, DrawState
     // the screen (QImageProvider::scaled), and no SmoothPixmapTransform when printing. An SVG image stays vectors.
     const raster = typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap;
     if (raster) ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(image, x * UNIT, y * UNIT, item.pmSize[0], item.pmSize[1]);
+    // An SVG image's drawing past its box too, as Qt draws it without a clip (item L4w9).
+    ctx.drawImage(image, ...pixmapRect(item, x * UNIT, y * UNIT));
     if (raster) ctx.imageSmoothingEnabled = true;
   }
 }

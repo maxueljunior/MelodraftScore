@@ -1,13 +1,13 @@
 // An SVG image as paths in the PDF and the SVG (item L4s of docs/LEVE.md): svgImage.ts reads the file as QSvgHandler
 // does, and the exports write its shapes as the desktop's QSvgRenderer paints them.
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { DrawFont, DrawPage } from '../../leve/src/draw';
+import { pixmapRect, type DrawFont, type DrawPage } from '../../leve/src/draw';
 import type { HbFont } from '../../leve/src/hb';
 import type { ExportFace } from '../../leve/src/pdf';
 import { svgImagesOf, writePdf } from '../../leve/src/pdf';
 import { charAttributes } from '../../leve/src/qtLineBreak';
 import { writeSvg } from '../../leve/src/svg';
-import { drawnAsQt, loadLineBreaks, qtBounds, readSvgImage, textAreasAsPaths } from '../../leve/src/svgImage';
+import { drawnAsQt, drawnBounds, loadLineBreaks, qtBounds, readSvgImage, textAreasAsPaths, unclipped } from '../../leve/src/svgImage';
 import { layerRect, tiledAt, type PatternTileAt } from '../../leve/src/svgLayer';
 import { colorMatrixOf, qtFilter, type FilterAt, type Pixels } from '../../leve/src/svgFilter';
 
@@ -517,6 +517,45 @@ describe('readSvgImage', () => {
     expect(out).toContain('<s:mask xmlns:s="http://www.w3.org/2000/svg" id="n"><s:g filter="url(#qt-rb)"><rect width="9" height="9" fill="blue"/></s:g></s:mask>');
     // An id the file has already: another.
     expect(drawnAsQt(svgOf('<mask id="qt-rb"><rect width="1" height="1"/></mask>'), undefined, [1, 1])).toContain('<g filter="url(#qt-rbx)">');
+  });
+});
+
+describe('an SVG image past its viewBox (item L4w9)', () => {
+  it('measures what Qt draws: the shapes, a stroke with room for its joins, a filter’s region, not <defs>', () => {
+    expect(drawnBounds(svgOf('<defs><rect x="-50" width="10" height="10"/></defs><rect x="90" y="-5" width="20" height="10"/>'))).toEqual([90, -5, 110, 5]);
+    // A miter's limit 4 at half the width 2: 8 around the path, on every side.
+    expect(drawnBounds(svgOf('<path d="M10,10 L20,10" stroke="#000" stroke-width="4"/>'))).toEqual([2, 2, 28, 18]);
+    // The filter's region, 10% of the bounds around them.
+    const blur = '<defs><filter id="f"><feGaussianBlur stdDeviation="2"/></filter></defs><rect x="0" y="80" width="100" height="20" filter="url(#f)"/>';
+    expect(drawnBounds(svgOf(blur))).toEqual([-10, 78, 110, 102]);
+    // A file the reader does not read: no bounds (the browser's clip stays).
+    expect(drawnBounds(svgOf('<rect width="10" height="10" vector-effect="non-scaling-stroke"/>'))).toBeNull();
+    expect(drawnBounds('<svg/>')).toBeNull();
+  });
+
+  it('gives the browser a root around the drawing, the file’s inside it in its place and not clipped', () => {
+    const file =
+      '<?xml version="1.0"?><!-- a <svg> in a comment --><!DOCTYPE svg [<!ENTITY a "b">]>\n' +
+      '<svg xmlns="http://www.w3.org/2000/svg" x=\'3\' width="200" height="100" viewBox="0 0 200 100" preserveAspectRatio="none" data-a="x>y">' +
+      '<rect x="-10" y="20" width="30" height="20"/><circle cx="195" cy="40" r="20"/></svg>';
+    const out = unclipped(file, drawnBounds(file)!)!;
+    // 2% of the larger side more on each side the drawing passes (here 4): 14 on the left and 19 on the right.
+    expect(out.overflow).toEqual([14 / 200, 0, 19 / 200, 0]);
+    expect(out.svg).toBe(
+      '<?xml version="1.0"?><!-- a <svg> in a comment --><!DOCTYPE svg [<!ENTITY a "b">]>\n' +
+        '<svg xmlns="http://www.w3.org/2000/svg" width="233" height="100" viewBox="-14 0 233 100" preserveAspectRatio="none">' +
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" preserveAspectRatio="none" data-a="x>y" x="0" y="0" width="200" height="100" overflow="visible">' +
+        '<rect x="-10" y="20" width="30" height="20"/><circle cx="195" cy="40" r="20"/></svg></svg>',
+    );
+    // A drawing in its box stays as it is; one far away is cut at four times the box.
+    expect(unclipped(file, [0, 0, 200, 100])).toBeNull();
+    expect(unclipped(file, [0, 0, 5000, 100])!.overflow).toEqual([0, 0, 4, 0]);
+  });
+
+  it('draws the page’s image over its box and what passes it, on the screen and when printing', () => {
+    const p = { point: [0, 0] as [number, number], pmSize: [200, 100] as [number, number], overflow: [0.25, 0, 0.125, 0.5] as [number, number, number, number] };
+    expect(pixmapRect(p, 10, 20)).toEqual([10 - 50, 20, 275, 150]);
+    expect(pixmapRect({ ...p, overflow: undefined }, 10, 20)).toEqual([10, 20, 200, 100]);
   });
 });
 
