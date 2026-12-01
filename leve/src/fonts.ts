@@ -60,16 +60,18 @@ export interface FontFile {
   /** What the file itself is. When the score asks for a bold or italic the file doesn't have, the browser imitates it, as Qt does. */
   bold: boolean;
   italic: boolean;
+  /** Item L2k2: Segoe UI's kerning, for a file of Selawik (draw.ts's segoePairs). */
+  kerning?: Map<string, number>;
 }
 
 /** Registers a font under the family name the score asks for, from its copy for the browser (fontForBrowser), and
- *  tells draw.ts what it needs of the file (item L2h). */
+ *  tells draw.ts what it needs of the file (item L2h), and the kerning it is drawn with (item L2k2). */
 export async function addFont(face: FontFile, prepared: Uint8Array, fontSet: FontFaceSet = document.fonts): Promise<FontFace> {
   const loaded = await new FontFace(face.family, prepared as Uint8Array<ArrayBuffer>, {
     weight: face.bold ? '700' : '400',
     style: face.italic ? 'italic' : 'normal',
   }).load();
-  noteFace(face.family, face.bold, face.italic, prepared);
+  noteFace(face.family, face.bold, face.italic, prepared, face.kerning);
   fontSet.add(loaded);
   return loaded;
 }

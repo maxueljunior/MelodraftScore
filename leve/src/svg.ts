@@ -20,11 +20,13 @@ import {
   fontSizeOf,
   imageBytes,
   imageType,
+  kernedAsSegoe,
   multiply,
   qtGlyphPlaces,
   HIDDEN_BY_QT,
   joinOf,
   penDashes,
+  segoeCuts,
   shownGlyphs,
   synthesized,
   NOTDEF,
@@ -386,6 +388,15 @@ function stateOf(state: SvgPainterState | undefined): string {
 function textElement(state: DrawState, item: DrawText, x: number, y: number, transform: string): string {
   const font = state.font;
   const family = (f: DrawFont) => `'${escapeXml(f.family.replace(/'/g, ''))}'`;
+  // Item L2k2: Segoe UI's kerning, where the screen draws the text with it (draw.ts's segoeCuts): the second part of
+  // each kerned pair moved by its kerning.
+  const kerned = (shown: string, f: DrawFont) => {
+    const cuts = segoeCuts(shown, f);
+    if (!cuts) return escapeXml(shown);
+    let out = escapeXml(shown.slice(0, cuts[0][0]));
+    cuts.forEach(([cut, dx], i) => (out += `<tspan dx="${qn(dx)}">${escapeXml(shown.slice(cut, cuts[i + 1]?.[0]))}</tspan>`));
+    return out;
+  };
   // Item L2d: the pieces of a text from other fonts, each in its font, which the browser puts one after the other. Item
   // L2u3: in the order they are drawn from the left, each isolated in its direction (the browser reorders nothing).
   const content = item.runs
@@ -393,10 +404,10 @@ function textElement(state: DrawState, item: DrawText, x: number, y: number, tra
         .map(
           (p) =>
             `<tspan font-family="${family(p.font)}" unicode-bidi="isolate" direction="${p.direction ?? 'ltr'}">` +
-            `${escapeXml(p.notdef ? NOTDEF.repeat([...p.text].length) : p.text.replace(HIDDEN_BY_QT, ''))}</tspan>`,
+            `${p.notdef ? escapeXml(NOTDEF.repeat([...p.text].length)) : p.direction === 'rtl' ? escapeXml(p.text.replace(HIDDEN_BY_QT, '')) : kerned(p.text.replace(HIDDEN_BY_QT, ''), p.font)}</tspan>`,
         )
         .join('')
-    : escapeXml(item.text.replace(HIDDEN_BY_QT, ''));
+    : kerned(item.text.replace(HIDDEN_BY_QT, ''), font);
   return (
     `<text${transform}${item.runs ? ' unicode-bidi="bidi-override"' : ''} x="${qn(x)}" y="${qn(y)}" font-family="${family(font)}" font-size="${qn(fontSizeOf(font))}"` +
     ` font-weight="${cssWeight(font)}"${font.italic ? ' font-style="italic"' : ''}${fillOf(state.pen.color)}>${content}</text>`
@@ -420,7 +431,8 @@ function glyphPath(
 ): { path: string; advance: number } {
   const face = options.faceOf?.(state.font);
   if (!face) return { path: '', advance: 0 };
-  const glyphs = shownGlyphs(text, face.font.shape(text, direction));
+  // (with Segoe UI's kerning where the file is Selawik, item L2k2)
+  const glyphs = shownGlyphs(text, kernedAsSegoe(face, state.font, text, face.font.shape(text, direction), direction));
   const upem = face.font.info.upem;
   const place = qtGlyphPlaces(state.font, upem, glyphs, face.font.advances(glyphs.map((g) => g.id)));
   const size = place.size;

@@ -8,7 +8,20 @@
 // only this thread). So the engine reads exactly the files the open score needs, without any list kept by hand.
 // To spare the waits one after the other on a slow network, before opening a score the worker asks the engine
 // which files it will open (leve_wanted_files) and downloads those all at once.
-import { fontStylesOf, imageBytes, isQtImage, isSvg, withPainterFont, type DrawItem, type DrawPage, type DrawPixmap, type DrawState, type FaceFile } from './draw';
+import {
+  fontStylesOf,
+  imageBytes,
+  isQtImage,
+  isSvg,
+  segoeKerningFileOf,
+  segoePairs,
+  withPainterFont,
+  type DrawItem,
+  type DrawPage,
+  type DrawPixmap,
+  type DrawState,
+  type FaceFile,
+} from './draw';
 import type { PatternTileAt } from './svgLayer';
 import type { SvgFaceOf } from './svgImage';
 import type { FilterAt } from './svgFilter';
@@ -1580,6 +1593,16 @@ async function drawnFrom(json: string, dpi?: number): Promise<{ result: DrawnPag
       font.bytes = fontForBrowser(bytes);
       transfer.push(font.bytes.buffer);
       sentFonts.add(key);
+      // Item L2k2: a file of Selawik with the pairs of Segoe UI's kerning the engine measured its texts with (the table
+      // the engine read with it)
+      const table = segoeKerningFileOf(used.file);
+      if (table) {
+        try {
+          font.kerning = segoePairs(new TextDecoder().decode(engineFontBytes(table)), used.file);
+        } catch {
+          // the table did not come: drawn without kerning, as before
+        }
+      }
     }
     fonts.push(font);
   }

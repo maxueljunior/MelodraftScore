@@ -17,6 +17,9 @@ export interface PageFont {
   bold: boolean;
   italic: boolean;
   bytes?: Uint8Array;
+  /** Item L2k2: with `bytes`, for a file of Selawik, the pairs of Segoe UI's kerning the engine measures its texts with
+   *  (draw.ts's segoePairs, from the table the engine read with the file). */
+  kerning?: Map<string, number>;
 }
 
 export interface OpenedScore extends ShownNotation {

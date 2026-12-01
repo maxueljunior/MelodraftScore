@@ -17,6 +17,7 @@ import {
   imageType,
   isQtImage,
   isSvg,
+  kernedAsSegoe,
   multiply,
   penDashes,
   penWidth,
@@ -624,7 +625,8 @@ export async function writePdf(
   const text = (c: string[], state: DrawState, value: string, x: number, y: number, direction?: 'ltr' | 'rtl'): number => {
     const face = faceOf(state.font);
     if (!face || !value) return 0;
-    const shaped = face.font.shape(value, direction);
+    // (with Segoe UI's kerning where the file is Selawik, item L2k2)
+    const shaped = kernedAsSegoe(face, state.font, value, face.font.shape(value, direction), direction);
     const glyphs = shownGlyphs(value, shaped);
     if (!glyphs.length) return 0;
     const used = usedFont(face);

@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cstdint>
 #include <unordered_map>
 
 #include <ft2build.h>
@@ -118,6 +119,10 @@ struct LeveFontProvider::File {
     //! The font has a hinting program of its own (fpgm or prep): FreeType hints it fully with it, not with its
     //! autohinter (FT_Load_Glyph).
     bool hintingProgram = false;
+    //! Item L2k2: Segoe UI's kerning, where this file is Selawik standing for Segoe UI (readSegoeKerning): for each pair
+    //! of characters (the first one in the high 32 bits), how much HarfBuzz moves the second one in Segoe UI, in units
+    //! of the em (2048, Selawik's and Segoe UI's). Empty for any other file.
+    std::unordered_map<uint64_t, int> segoeKerning;
 
     ~File()
     {
@@ -244,6 +249,90 @@ static bool isHiddenByQt(char32_t ucs4)
 }
 
 static hb_position_t hbAdvance(hb_font_t*, void* fontData, hb_codepoint_t glyph, void*);
+
+//! Item L2k2: Selawik's files stand for Segoe UI's (item L2k), with Segoe UI's advances but no kerning. The desktop app
+//! shapes a text in Segoe UI with HarfBuzz (QTextEngine::shapeTextWithHarfbuzzNG), which kerns pairs such as "AV" and
+//! "To" with Segoe UI's GPOS table; the engine adds those pairs from a table of numbers made from Segoe UI by
+//! tools/leve/segoe-kerning.mjs (item L4t7), next to Selawik's files. The page reads the same file (draw.ts).
+static const char* const SELAWIK_DIR = ":/fonts/selawik/";
+static const char* const SEGOE_KERNING_PATH = ":/fonts/selawik/segoe-kerning.txt";
+
+std::string LeveFontProvider::kerningFileOf(const std::string& path)
+{
+    const std::string dir(SELAWIK_DIR);
+    const bool font = path.size() > dir.size() + 4 && path.compare(path.size() - 4, 4, ".ttf") == 0;
+    return path.rfind(dir, 0) == 0 && font ? std::string(SEGOE_KERNING_PATH) : std::string();
+}
+
+//! The pairs of the file of Selawik at `fontPath` from the table (its "font <file>" part: a line per right class, the
+//! characters' codes in hexadecimal; a line per left class, its codes and, after ":", each right class it kerns by its
+//! number, "13=-140"). Nothing for another font, or when the table cannot be read.
+static void readSegoeKerning(const std::string& fontPath, std::unordered_map<uint64_t, int>& pairs)
+{
+    const std::string tablePath = LeveFontProvider::kerningFileOf(fontPath);
+    if (tablePath.empty()) {
+        return;
+    }
+    io::File table{ io::path_t(tablePath) };
+    if (!io::File::exists(io::path_t(tablePath)) || !table.open(io::IODevice::ReadOnly)) {
+        LOGE() << "cannot read Segoe UI's kerning: " << tablePath;
+        return;
+    }
+    const ByteArray bytes = table.readAll();
+    const std::string text(reinterpret_cast<const char*>(bytes.constData()), bytes.size());
+    const std::string name = fontPath.substr(fontPath.rfind('/') + 1);
+    bool mine = false;
+    std::vector<std::vector<char32_t> > rights;
+    auto codes = [](const char*& p, const char* end) {
+        std::vector<char32_t> chars;
+        for (;;) {
+            while (p < end && *p == ' ') {
+                ++p;
+            }
+            char* next = nullptr;
+            const unsigned long code = std::strtoul(p, &next, 16);
+            if (next == p || next > end) {
+                return chars;
+            }
+            chars.push_back(static_cast<char32_t>(code));
+            p = next;
+        }
+    };
+    for (size_t at = 0; at < text.size();) {
+        const size_t lineEnd = std::min(text.find('\n', at), text.size());
+        const std::string line = text.substr(at, lineEnd - at);
+        at = lineEnd + 1;
+        if (line.rfind("font ", 0) == 0) {
+            mine = line.substr(5) == name;
+        } else if (mine && line.rfind("right ", 0) == 0) {
+            const char* p = line.c_str() + 6;
+            rights.push_back(codes(p, line.c_str() + line.size()));
+        } else if (mine && line.rfind("left ", 0) == 0) {
+            const char* p = line.c_str() + 5;
+            const char* end = line.c_str() + line.size();
+            const std::vector<char32_t> lefts = codes(p, end);
+            const char* colon = std::strchr(p, ':');
+            for (p = colon ? colon + 1 : end; p < end;) {
+                char* next = nullptr;
+                const long right = std::strtol(p, &next, 10);
+                if (next == p || *next != '=') {
+                    break;
+                }
+                p = next + 1;
+                const long value = std::strtol(p, &next, 10);
+                if (next == p || right < 0 || static_cast<size_t>(right) >= rights.size()) {
+                    break;
+                }
+                p = next;
+                for (char32_t a : lefts) {
+                    for (char32_t b : rights[right]) {
+                        pairs[(static_cast<uint64_t>(a) << 32) | b] = static_cast<int>(value);
+                    }
+                }
+            }
+        }
+    }
+}
 
 //! One file at one size and hint style: QFontEngineFT.
 struct LeveFontProvider::Face {
@@ -450,6 +539,45 @@ struct LeveFontProvider::Face {
         return shaped(buffer, text);
     }
 
+    //! Item L2k2: Segoe UI's kerning on a shaped run of a file of Selawik, as HarfBuzz kerns the run in Segoe UI: the pair
+    //! of each cluster's first character and the next cluster's, a soft hyphen between them skipped (a default ignorable,
+    //! which GPOS skips), added to the last glyph of the first cluster (a pair adjustment's value on the first glyph,
+    //! after its marks) and scaled as hb_font_t::em_scale_x scales a GPOS value. Measured: Selawik with the table puts
+    //! each character where HarfBuzz puts it in Segoe UI (tools/leve/segoe-kerning.mjs, 20000 strings of each weight).
+    //! Left to right only, as Selawik's text is; not for an italic imitated from the upright file (the desktop draws
+    //! Segoe UI's own italic, whose kerning is not in the table).
+    void kernAsSegoe(hb_buffer_t* buffer, const std::u32string& ucs4) const
+    {
+        if (hb_buffer_get_direction(buffer) != HB_DIRECTION_LTR) {
+            return;
+        }
+        const unsigned int count = hb_buffer_get_length(buffer);
+        const hb_glyph_info_t* infos = hb_buffer_get_glyph_infos(buffer, nullptr);
+        hb_glyph_position_t* positions = hb_buffer_get_glyph_positions(buffer, nullptr);
+        int xScale = 0;
+        int yScale = 0;
+        hb_font_get_scale(hbFont, &xScale, &yScale);
+        //! hb_font_t::mults_changed and em_mult
+        const int64_t mult = (static_cast<int64_t>(xScale) << 16) / static_cast<int64_t>(hb_face_get_upem(file->hbFace));
+        auto charOf = [&](unsigned int glyph) { return infos[glyph].cluster < ucs4.size() ? ucs4[infos[glyph].cluster] : char32_t(0); };
+        for (unsigned int i = 0; i < count; ++i) {
+            if ((i + 1 < count && infos[i + 1].cluster == infos[i].cluster) || charOf(i) == 0 || charOf(i) == 0x00AD) {
+                continue;
+            }
+            unsigned int j = i + 1;
+            while (j < count && charOf(j) == 0x00AD) {
+                ++j;
+            }
+            if (j >= count || charOf(j) == 0) {
+                continue;
+            }
+            const auto pair = file->segoeKerning.find((static_cast<uint64_t>(charOf(i)) << 32) | charOf(j));
+            if (pair != file->segoeKerning.end()) {
+                positions[i].x_advance += static_cast<hb_position_t>((pair->second * mult + 32768) >> 16);
+            }
+        }
+    }
+
     //! Shapes `buffer` (which it destroys) and reads the glyphs as QTextEngine does; `ucs4` is the buffer's text, which the
     //! glyphs' clusters index.
     std::vector<ShapedGlyph> shaped(hb_buffer_t* buffer, const std::u32string& ucs4)
@@ -460,6 +588,8 @@ struct LeveFontProvider::Face {
         hb_shape_full(hbFont, buffer, &kerning, 1, shapers);
         if (HB_DIRECTION_IS_BACKWARD(hb_buffer_get_direction(buffer))) {
             hb_buffer_reverse(buffer);
+        } else if (!file->segoeKerning.empty() && !oblique) {
+            kernAsSegoe(buffer, ucs4);
         }
 
         unsigned int count = hb_buffer_get_length(buffer);
@@ -977,6 +1107,8 @@ LeveFontProvider::File* LeveFontProvider::openFile(const std::string& path) cons
             file->load(path);
             file->covered.clear();
         }
+        //! Item L2k2: Selawik's file with Segoe UI's kerning
+        readSegoeKerning(path, file->segoeKerning);
     }
     return file.get();
 }
@@ -1004,6 +1136,11 @@ LeveFontProvider::Face* LeveFontProvider::faceAt(const std::string& path, bool f
     if (m_probing && m_files.find(path) == m_files.end()
         && (f.type() != Font::Type::MusicSymbol || (m_musicReady && !m_musicReady(path)))) {
         m_probed.insert(fileToOpen(path));
+        //! Item L2k2: and Segoe UI's kerning, which the file of Selawik reads with it
+        const std::string kerning = kerningFileOf(path);
+        if (!kerning.empty()) {
+            m_probed.insert(kerning);
+        }
         return nullptr;
     }
 

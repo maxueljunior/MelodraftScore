@@ -91,6 +91,10 @@ public:
     //! Item L2t: where the cut copy of the font at `path` is (":/fonts/cut/FreeSerif.ttf"), or "" when it has none.
     static std::string cutCopy(const std::string& path);
 
+    //! Item L2k2: the table of Segoe UI's kerning that the font file at `path` reads with it (a file of Selawik, which
+    //! stands for Segoe UI: ":/fonts/selawik/segoe-kerning.txt"), or "" for any other font.
+    static std::string kerningFileOf(const std::string& path);
+
     //! Item L2f: a text a page draws: when its font's file is the cut copy and the text has a character the copy does
     //! not cover, the engine reads the whole font, which the page then draws with.
     void textDrawn(const muse::draw::Font& f, const muse::String& text) const;

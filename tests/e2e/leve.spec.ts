@@ -520,7 +520,8 @@ test.describe('light version', () => {
     await (await chooser).setFiles(CAP_WINDOWS_FONTS);
     await expect(page.getByRole('img', { name: /^Página 1 de/ })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
     // Item L2k: Selawik for Segoe UI (regular, bold, Light; its italic imitated), Liberation Mono for Courier New,
-    // Carlito for Calibri and Caladea for Cambria. The layout also measures some texts without their bold.
+    // Carlito for Calibri and Caladea for Cambria. The layout also measures some texts without their bold. Item L2k2:
+    // with Selawik, the table of Segoe UI's kerning.
     const fonts = (await engineStats(page)).resources
       .map((r) => r.name.replace(/\?.*$/, ''))
       .filter((name) => /\/res\/fonts\/(selawik|crosextra|liberation)\//.test(name))
@@ -534,6 +535,7 @@ test.describe('light version', () => {
       'liberation/LiberationMono-BoldItalic.ttf',
       'liberation/LiberationMono-Italic.ttf',
       'liberation/LiberationMono-Regular.ttf',
+      'selawik/segoe-kerning.txt',
       'selawik/selawk.ttf',
       'selawik/selawkb.ttf',
       'selawik/selawkl.ttf',
@@ -2123,6 +2125,43 @@ test.describe('light version', () => {
     }
     // the table, downloaded only for a text in Segoe UI
     expect(kerning.length).toBeGreaterThan(0);
+    await context.close();
+  });
+
+  // Item L2k2: a score's texts in Segoe UI (title, bold subtitle, composer, instrument names, staff texts in regular,
+  // bold and Segoe UI Light, lyrics) with Segoe UI's kerning pairs: the engine measures them and the page draws them
+  // with the table next to Selawik's files, downloaded with them. Against the desktop's SVG (MuseScore4.exe -r 120 -o):
+  // the systems start where its do, but for the ink of the instrument names' last letters (Selawik's "R" 3 pixels
+  // narrower than Segoe UI's, its "o" 1), and the notes follow; without the kerning, 41 and 26 pixels further.
+  test("a score's texts in Segoe UI, with Segoe UI's kerning", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    const files: string[] = [];
+    page.on('request', (r) => {
+      if (/segoe/i.test(r.url())) files.push(r.url().split('/').pop()!.split('?')[0]);
+    });
+    await page.locator('#file').setInputFiles('tests/fixtures/canvas/segoe-kerning.mscz');
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    await page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click())).bytes.toString('utf8');
+    const staves = [...new Set([...svg.matchAll(/class="StaffLines"[^>]*points="(-?[\d.]+),/g)].map((m) => Number(m[1])))];
+    expect(staves.length).toBe(2);
+    expect(Math.abs(staves[0] - 1362.34)).toBeLessThanOrEqual(3.01);
+    expect(Math.abs(staves[1] - 1200.34)).toBeLessThanOrEqual(1.01);
+    const notes = [...svg.matchAll(/<path class="Note"[^>]*? d="M(-?[\d.]+),/g)].map((m) => Number(m[1])).sort((a, b) => a - b);
+    const app = [2025.62, 2469.13, 2912.64, 3356.15, 3917.89, 4361.4, 4804.91, 5248.42, 5810.15, 6253.66, 6697.17, 7140.68, 7702.42, 8145.93, 8589.44, 9032.95];
+    expect(notes.length).toBe(app.length);
+    notes.forEach((x, i) => expect(Math.abs(x - app[i]), `note ${i + 1}`).toBeLessThanOrEqual(3.01));
+    // the engine's table, with Selawik; not the SVG images' (segoeKerning.ts)
+    expect(files).toContain('segoe-kerning.txt');
+    expect(files.some((f) => /segoeKerning/.test(f))).toBe(false);
     await context.close();
   });
 

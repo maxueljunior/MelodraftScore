@@ -3,7 +3,7 @@
 // does, gives glyph outlines, and cuts fonts down to the glyphs a PDF uses. Positions are in font units, y up.
 //
 // Also imported by the Node tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
-import type { DrawFont, FaceFile } from './draw.ts';
+import { segoeKerningFileOf, segoePairs, type DrawFont, type FaceFile } from './draw.ts';
 import type { FreeType, FtFace } from './ft.ts';
 
 export interface FontInfo {
@@ -248,6 +248,9 @@ export interface Face {
   /** The same file open in FreeType (ft.ts), for the SVG export's outlines (item L6l2); null when FreeType could not
    *  read it, missing when not asked for. */
   ft?: FtFace | null;
+  /** Item L2k2: Segoe UI's kerning, for a file of Selawik (draw.ts's segoePairs, from the table the engine read with
+   *  it; see kernedAsSegoe). */
+  kerning?: Map<string, number> | null;
 }
 
 /** Item L2f: the characters a copy cut to some scripts covers (its 'LEVE' table: a version, the number of ranges, and
@@ -279,7 +282,7 @@ export function faces(
   hb: HarfBuzz,
   ft?: FreeType,
 ): { faceOf(font: DrawFont, text?: string): Face | null; fileOf(font: DrawFont, text?: string): FaceFile | null; close(): void } {
-  const files = new Map<string, { font: HbFont; metrics: FaceMetrics; ft?: FtFace | null; coverage: [number, number][] | null }>();
+  const files = new Map<string, { font: HbFont; metrics: FaceMetrics; ft?: FtFace | null; coverage: [number, number][] | null; kerning?: Map<string, number> | null }>();
   const byStyle = new Map<string, Face | null>();
   const fileByStyle = new Map<string, FaceFile | null>();
   const opened = (file: string) => {
@@ -290,6 +293,24 @@ export function faces(
       files.set(file, open);
     }
     return open;
+  };
+  // Item L2k2: the pairs of Segoe UI's kerning of a file of Selawik, from the table the engine read with it, when first
+  // asked for (an SVG image's text has its own, svgImage.ts).
+  const tables = new Map<string, string | null>();
+  const kerningOf = (file: string): Map<string, number> | null => {
+    const open = opened(file);
+    if (open.kerning !== undefined) return open.kerning;
+    const table = segoeKerningFileOf(file);
+    if (table && !tables.has(table)) {
+      try {
+        tables.set(table, new TextDecoder().decode(fontBytes(table)));
+      } catch {
+        tables.set(table, null);
+      }
+    }
+    const text = table ? tables.get(table) : null;
+    open.kerning = text ? segoePairs(text, file) : null;
+    return open.kerning;
   };
   const fileOf = (font: DrawFont, text?: string): FaceFile | null => {
     const style = `${font.family}|${font.weight >= 75}|${Boolean(font.italic)}|${font.type ?? 0}`;
@@ -310,7 +331,18 @@ export function faces(
       let face = byStyle.get(key);
       if (face === undefined) {
         const open = file ? opened(file.file) : undefined;
-        face = file && open ? { face: file, font: open.font, metrics: open.metrics, ...(ft ? { ft: open.ft } : {}) } : null;
+        face =
+          file && open
+            ? {
+                face: file,
+                font: open.font,
+                metrics: open.metrics,
+                ...(ft ? { ft: open.ft } : {}),
+                get kerning() {
+                  return kerningOf(file.file);
+                },
+              }
+            : null;
         byStyle.set(key, face);
       }
       return face;

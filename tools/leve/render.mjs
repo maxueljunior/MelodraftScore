@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { browserScript, cacheDir, startEngine } from './engine.mjs';
-import { fontStylesOf } from '../../leve/src/draw.ts';
+import { fontStylesOf, segoeKerningFileOf, segoePairs } from '../../leve/src/draw.ts';
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -74,14 +74,17 @@ if (png) {
       if (sent.has(key)) continue;
       sent.add(key);
       if (used.substituted) console.log(`no font "${style.family}": drawn with ${basename(used.file)}, as the engine measured it`);
-      faces.push({ family: style.family, bold: used.bold, italic: used.italic, base64: readFileSync(join(resDir, used.file)).toString('base64') });
+      // Item L2k2: a file of Selawik with Segoe UI's kerning, as the page's worker sends it
+      const table = segoeKerningFileOf(used.file);
+      const kerning = table ? [...segoePairs(readFileSync(join(resDir, table), 'utf8'), used.file)] : undefined;
+      faces.push({ family: style.family, bold: used.bold, italic: used.italic, kerning, base64: readFileSync(join(resDir, used.file)).toString('base64') });
     }
     const dataUrl = await page.evaluate(
       async ({ json, faces }) => {
         for (const face of faces) {
           const bytes = Uint8Array.from(atob(face.base64), (c) => c.charCodeAt(0));
           try {
-            await registerFont(face, bytes);
+            await registerFont({ ...face, kerning: face.kerning && new Map(face.kerning) }, bytes);
           } catch (error) {
             console.log(`the browser refused a font for "${face.family}": ${error.message}`);
           }

@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { browserScript, cacheDir, startEngine } from './engine.mjs';
-import { fontStylesOf } from '../../leve/src/draw.ts';
+import { fontStylesOf, segoeKerningFileOf, segoePairs } from '../../leve/src/draw.ts';
 import { HarfBuzz } from '../../leve/src/hb.ts';
 import { exportPages } from '../../leve/src/exportPages.ts';
 
@@ -107,11 +107,17 @@ for (const scorePath of scores) {
       const key = `${style.family}|${used.file}`;
       if (sent.has(key)) continue;
       sent.add(key);
-      faces.push({ family: style.family, bold: used.bold, italic: used.italic, base64: b64(readFileSync(join(resDir, used.file))) });
+      // Item L2k2: a file of Selawik with Segoe UI's kerning
+      const table = segoeKerningFileOf(used.file);
+      const kerning = table ? [...segoePairs(readFileSync(join(resDir, table), 'utf8'), used.file)] : undefined;
+      faces.push({ family: style.family, bold: used.bold, italic: used.italic, kerning, base64: b64(readFileSync(join(resDir, used.file))) });
     }
   }
   await page.evaluate(async (faces) => {
-    for (const face of faces) await registerFont(face, Uint8Array.from(atob(face.base64), (c) => c.charCodeAt(0))).catch(() => {});
+    for (const face of faces) {
+      const bytes = Uint8Array.from(atob(face.base64), (c) => c.charCodeAt(0));
+      await registerFont({ ...face, kerning: face.kerning && new Map(face.kerning) }, bytes).catch(() => {});
+    }
   }, faces);
 
   const source = {

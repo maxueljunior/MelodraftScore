@@ -1565,6 +1565,8 @@ char* leve_wanted_files(const char* path)
         if (!family.isEmpty()) {
             const std::string path = s_fontProvider->resolve(family, bold, italic, type).path.toStdString();
             addPath(s_fontProvider->fileFor(path, text.toStdU32String()));
+            //! Item L2k2: Segoe UI's kerning, which a file of Selawik reads with it
+            addPath(leve::LeveFontProvider::kerningFileOf(path));
             //! Item L2d: the fonts the text falls back to for the characters its font has not got
             if (type != Font::Type::MusicSymbol && type != Font::Type::MusicSymbolText) {
                 for (const std::string& file : s_fontProvider->fallbackFiles(path, bold, italic, text)) {

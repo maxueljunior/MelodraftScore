@@ -68,4 +68,12 @@ for (const dir of textFonts) {
     bytes += readFileSync(join(dir, name)).length;
   }
 }
+// Segoe UI's kerning for Selawik (item L2k2, tools/leve/segoe-kerning.mjs), next to Selawik's files.
+{
+  const table = resolve(import.meta.dirname, 'engine/fonts/segoe-kerning.txt');
+  mkdirSync(join(out, 'fonts/selawik'), { recursive: true });
+  copyFileSync(table, join(out, 'fonts/selawik/segoe-kerning.txt'));
+  files += 1;
+  bytes += readFileSync(table).length;
+}
 console.log(`${files} files, ${(bytes / 1e6).toFixed(1)} MB, in ${out}`);
