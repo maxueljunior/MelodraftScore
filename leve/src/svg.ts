@@ -27,6 +27,9 @@ import {
   joinOf,
   penDashes,
   segoeCuts,
+  SEGOE_UPEM,
+  segoeOther,
+  segoePrintMoves,
   shownGlyphs,
   synthesized,
   NOTDEF,
@@ -41,6 +44,7 @@ import {
   type DrawState,
   type DrawText,
   type Matrix,
+  type TextPiece,
 } from './draw.ts';
 import type { ExportFace } from './pdf.ts';
 import type { SvgImage, SvgPainterState, SvgShape } from './svgImage.ts';
@@ -231,11 +235,16 @@ export function svgElements(page: DrawPage, options: SvgOptions): string {
       // The engine's own cut when it gives it (item L6l4): the JSON's decimals can round an x a few units in the last
       // place off a multiple of 1/64 onto it.
       let pen = (item.x64 ?? Math.trunc(x0 * UNIT * 64)) / 64;
-      for (const piece of textPieces(item, state.font)) {
-        const glyphs = glyphPath({ ...state, font: piece.font }, piece.text, translated(m, pen, y0 * UNIT), cls, options, piece.direction);
-        out.push(glyphs.path);
-        pen += glyphs.advance;
-      }
+      // Item L2k5: the pieces of one run of the text's own font (Selawik standing for Segoe UI, with characters another
+      // font draws at Segoe UI's advances) in one path, as the desktop draws the run (one text item, one font)
+      const pieces = textPieces(item, state.font);
+      let run: { elements: OutlineElement[]; from: number; state: DrawState } | null = null;
+      pieces.forEach((piece, i) => {
+        if (!run || !piece.joined) run = { elements: [], from: pen, state: { ...state, font: piece.font } };
+        // (each glyph from the run's start: its place in the piece and where the piece starts, both in 1/64)
+        pen += glyphOutlines(run.elements, { ...state, font: piece.font }, piece.text, options, piece.direction, piece.segoe, pen - run.from);
+        if (!pieces[i + 1]?.joined) out.push(outlinePath(run.elements, run.state, translated(m, run.from, y0 * UNIT), cls));
+      });
     }
     // An image (item L4g), as SvgPaintEngine::writeImage writes it: the state's brush and pen, then the file's own
     // bytes (the desktop keeps a PNG's or a JPEG's when smaller than its PNG copy, and writes any other as a PNG; here
@@ -400,15 +409,23 @@ function textElement(state: DrawState, item: DrawText, x: number, y: number, tra
   };
   // Item L2d: the pieces of a text from other fonts, each in its font, which the browser puts one after the other. Item
   // L2u3: in the order they are drawn from the left, each isolated in its direction (the browser reorders nothing).
-  const content = item.runs
-    ? textPieces(item, font)
-        .map(
-          (p) =>
-            `<tspan font-family="${family(p.font)}" unicode-bidi="isolate" direction="${p.direction ?? 'ltr'}">` +
-            `${p.notdef ? escapeXml(NOTDEF.repeat([...p.text].length)) : p.direction === 'rtl' ? escapeXml(p.text.replace(HIDDEN_BY_QT, '')) : kerned(p.text.replace(HIDDEN_BY_QT, ''), p.font)}</tspan>`,
-        )
-        .join('')
-    : kerned(item.text.replace(HIDDEN_BY_QT, ''), font);
+  // Item L2k5: a piece the engine measured as Segoe UI's glyphs, each character moved to Segoe UI's advance and kerning
+  // (draw.ts's segoePrintMoves), the last one's move on the next piece's first.
+  let carried = 0;
+  const piece = (p: TextPiece) => {
+    const shown = p.notdef ? NOTDEF.repeat([...p.text].length) : p.text.replace(HIDDEN_BY_QT, '');
+    const moves = p.direction === 'rtl' ? null : segoePrintMoves(p, shown);
+    const start = carried ? ` dx="${qn(carried)}"` : '';
+    carried = 0;
+    let inner: string;
+    if (moves) {
+      const chars = [...shown];
+      inner = chars.map((ch, i) => (i && moves[i - 1] ? `<tspan dx="${qn(moves[i - 1])}">${escapeXml(ch)}</tspan>` : escapeXml(ch))).join('');
+      carried = moves[chars.length - 1] ?? 0;
+    } else inner = p.notdef || p.direction === 'rtl' ? escapeXml(shown) : kerned(shown, p.font);
+    return `<tspan${start} font-family="${family(p.font)}" unicode-bidi="isolate" direction="${p.direction ?? 'ltr'}">${inner}</tspan>`;
+  };
+  const content = item.runs ? textPieces(item, font).map(piece).join('') : kerned(item.text.replace(HIDDEN_BY_QT, ''), font);
   return (
     `<text${transform}${item.runs ? ' unicode-bidi="bidi-override"' : ''} x="${qn(x)}" y="${qn(y)}" font-family="${family(font)}" font-size="${qn(fontSizeOf(font))}"` +
     ` font-weight="${cssWeight(font)}"${font.italic ? ' font-style="italic"' : ''}${fillOf(state.pen.color)}>${content}</text>`
@@ -416,44 +433,57 @@ function textElement(state: DrawState, item: DrawText, x: number, y: number, tra
 }
 
 /**
- * A text item's glyphs as one path, and its advance, where the next piece of the text starts (item L2d), as
- * QPaintEngine::drawTextItem paints it on the desktop's SvgPaintEngine: the painter moved to the text's place
- * (`matrix`), the glyphs' outlines as Qt's FreeType engine gives them (qtOutline.ts: in the size's 1/64, a bold or an
- * italic the file has not imitated in the outline; hinted as the desktop loads them when the face is open in FreeType,
- * item L6l2), filled with the pen's color (item L6l). Sized and placed as Qt does (item L6q).
+ * A text item's glyphs, added to `elements` (the path's), and its advance, where the next piece of the text starts
+ * (item L2d), as QPaintEngine::drawTextItem paints it on the desktop's SvgPaintEngine: the glyphs' outlines as Qt's
+ * FreeType engine gives them (qtOutline.ts: in the size's 1/64, a bold or an italic the file has not imitated in the
+ * outline; hinted as the desktop loads them when the face is open in FreeType, item L6l2), from `shift` (where the piece
+ * starts in its path, item L2k5). Sized and placed as Qt does (item L6q). Item L2k5: a piece the engine measured as
+ * Segoe UI's glyphs (`segoe`), at their advances.
  */
-function glyphPath(
+function glyphOutlines(
+  elements: OutlineElement[],
   state: DrawState,
   text: string,
-  matrix: Matrix,
-  cls: string,
   options: SvgOptions,
   direction?: 'ltr' | 'rtl',
-): { path: string; advance: number } {
+  segoe?: TextPiece['segoe'],
+  shift = 0,
+): number {
   const face = options.faceOf?.(state.font);
-  if (!face) return { path: '', advance: 0 };
-  // (with Segoe UI's kerning where the file is Selawik, item L2k2)
-  const glyphs = shownGlyphs(text, kernedAsSegoe(face, state.font, text, face.font.shape(text, direction), direction));
+  if (!face) return 0;
+  // (with Segoe UI's kerning where the file is Selawik, item L2k2; item L2k5: segoeOther's for a piece the engine
+  // measured as Segoe UI's glyphs)
+  const shaped = face.font.shape(text, direction);
+  const glyphs = shownGlyphs(text, segoe ? shaped : kernedAsSegoe(face, state.font, text, shaped, direction));
   const upem = face.font.info.upem;
-  const place = qtGlyphPlaces(state.font, upem, glyphs, face.font.advances(glyphs.map((g) => g.id)));
+  const other = segoe && direction !== 'rtl' ? segoeOther(options.faceOf?.(segoe.font)?.kerning, text, segoe.next, glyphs, upem) : null;
+  const place = other
+    ? qtGlyphPlaces(state.font, SEGOE_UPEM, other, other.map((g) => g.raw))
+    : qtGlyphPlaces(state.font, upem, glyphs, face.font.advances(glyphs.map((g) => g.id)));
   const size = place.size;
   const style = synthesized(state.font, face.face);
   // QFontEngineFT emboldens from 700, under 64 pixels, a file not fixed-pitch and not already heavy.
   const m = face.metrics;
   const bold = style.bold && cssWeight(state.font) >= 700 && !!m && !m.fixedPitch && m.weightClass < 700 && size < 64;
-  const elements: OutlineElement[] = [];
   const ft = face.ft;
   // Item L2u3: a piece right to left goes in the path as Qt adds it (QFontEngine::getGlyphPositions with
   // QTextItem::RightToLeft): its glyphs in the text's order, from the right, each in its place from the left.
   const order = glyphs.map((_, i) => (direction === 'rtl' ? glyphs.length - 1 - i : i));
   for (const gi of order) {
     const g = glyphs[gi];
-    if (ft) qtGlyphOutlineFt(elements, ft.glyph(g.id, bold, style.italic), upem, size, place.x[gi], -place.y[gi]);
-    else qtGlyphOutline(elements, face.font.outline(g.id), upem, size, place.x[gi], -place.y[gi], bold, style.italic);
+    const x = shift ? shift + place.x[gi] : place.x[gi];
+    if (ft) qtGlyphOutlineFt(elements, ft.glyph(g.id, bold, style.italic), upem, size, x, -place.y[gi]);
+    else qtGlyphOutline(elements, face.font.outline(g.id), upem, size, x, -place.y[gi], bold, style.italic);
   }
-  if (!elements.length) return { path: '', advance: place.advance };
+  return place.advance;
+}
+
+/** A text item's glyphs (glyphOutlines) as one path, the painter moved to the text's place (`matrix`), filled with the
+ *  pen's color (item L6l); nothing without a glyph. */
+function outlinePath(elements: OutlineElement[], state: DrawState, matrix: Matrix, cls: string): string {
+  if (!elements.length) return '';
   const { transform, dx, dy } = transformOf(matrix);
-  return { path: `<path${cls}${fillOf(state.pen.color)}${transform} d="${pathData(elements, dx, dy)}"/>`, advance: place.advance };
+  return `<path${cls}${fillOf(state.pen.color)}${transform} d="${pathData(elements, dx, dy)}"/>`;
 }
 
 /** A whole SVG file of one page, as the desktop's export writes it. */

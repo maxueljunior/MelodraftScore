@@ -2205,6 +2205,44 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L2k5: a score's texts in Segoe UI with characters Segoe UI has and Selawik has not nor composes ("ĸ ŉ ơ ư ǝ ſ",
+  // Vietnamese "ạ ả ợ"), next to ones it has and composes, kerned in bold and light ("ĸe", "ſt"): measured as Segoe
+  // UI's glyphs (the table's "other" lines) and drawn in the font the web prototype takes them from (DejaVu Sans, and
+  // FreeSerif for "ỽ"), at those advances. Against the desktop's SVG (MuseScore4.exe -r 120 -o): the systems start
+  // where its do (before, 65 and 24 pixels further), and the notes follow, to the hundredth; each text one path.
+  test("a score's texts in Segoe UI, with the characters Selawik has not nor composes", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    const files: string[] = [];
+    page.on('request', (r) => {
+      if (/\/fonts\//.test(r.url())) files.push(r.url().split('/fonts/').pop()!.split('?')[0]);
+    });
+    await page.locator('#file').setInputFiles('tests/fixtures/canvas/segoe-other.mscz');
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    await page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click())).bytes.toString('utf8');
+    const staves = [...new Set([...svg.matchAll(/class="StaffLines"[^>]*points="(-?[\d.]+),/g)].map((m) => Number(m[1])))];
+    expect(staves.length).toBe(2);
+    expect(Math.abs(staves[0] - 1344.34)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(staves[1] - 924.338)).toBeLessThanOrEqual(0.01);
+    const notes = [...svg.matchAll(/<path class="Note"[^>]*? d="M(-?[\d.]+),/g)].map((m) => Number(m[1])).sort((a, b) => a - b);
+    const app = [2007.62, 2452.25, 2896.89, 3341.52, 3904.39, 4349.02, 4793.66, 5238.29, 5801.15, 6245.79, 6690.42, 7135.06, 7697.92, 8142.56, 8587.19, 9031.82];
+    expect(notes.length).toBe(app.length);
+    notes.forEach((x, i) => expect(Math.abs(x - app[i]), `note ${i + 1}`).toBeLessThanOrEqual(0.01));
+    // each text one path, as the desktop's (before, 29 paths for the 3 texts of the title frame, 37 for the 5 staff texts)
+    const paths = (cls: string) => svg.split(`<path class="${cls}"`).length - 1;
+    expect([paths('Text'), paths('InstrumentName'), paths('Lyrics'), paths('StaffText')]).toEqual([3, 2, 16, 5]);
+    expect(files).toContain('dejavu/DejaVuSans.ttf');
+    await context.close();
+  });
+
   // Item L4u: gradients, a style sheet and clip paths as the desktop app exports them (MuseScore4.exe -r 120 -o): in
   // the SVG the shapes with the style sheet's colours, a gradient as black and the clipped shapes whole; in the PDF a
   // gradient as a shading pattern. Item L4v: the text in Edwin and Arial (Liberation Sans) as outlines (SVG) and in its

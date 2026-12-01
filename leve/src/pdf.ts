@@ -22,6 +22,8 @@ import {
   penDashes,
   penWidth,
   qtGlyphPlaces,
+  SEGOE_UPEM,
+  segoeOther,
   shownGlyphs,
   synthesized,
   syntheticBoldStroke,
@@ -35,6 +37,7 @@ import {
   type DrawPen,
   type DrawState,
   type Matrix,
+  type TextPiece,
 } from './draw.ts';
 import { fontTable, type Face, type HbFont } from './hb.ts';
 import type { SvgFaceOf, SvgGlyphRun, SvgGradient, SvgImage, SvgPathElement, SvgShape } from './svgImage.ts';
@@ -622,20 +625,25 @@ export async function writePdf(
 
   /** Writes a text (or a piece of one, item L2d, shaped in its direction, item L2u3) and gives its advance, where the
    *  next piece starts. */
-  const text = (c: string[], state: DrawState, value: string, x: number, y: number, direction?: 'ltr' | 'rtl'): number => {
+  const text = (c: string[], state: DrawState, value: string, x: number, y: number, direction?: 'ltr' | 'rtl', segoe?: TextPiece['segoe']): number => {
     const face = faceOf(state.font);
     if (!face || !value) return 0;
-    // (with Segoe UI's kerning where the file is Selawik, item L2k2)
-    const shaped = kernedAsSegoe(face, state.font, value, face.font.shape(value, direction), direction);
+    // (with Segoe UI's kerning where the file is Selawik, item L2k2; item L2k5: segoeOther's below for a piece the
+    // engine measured as Segoe UI's glyphs)
+    const shaped = segoe ? face.font.shape(value, direction) : kernedAsSegoe(face, state.font, value, face.font.shape(value, direction), direction);
     const glyphs = shownGlyphs(value, shaped);
     if (!glyphs.length) return 0;
     const used = usedFont(face);
     const missing = glyphs.filter((g) => !used.widths.has(g.id)).map((g) => g.id);
     if (missing.length) face.font.advances(missing).forEach((w, i) => used.widths.set(missing[i], w));
 
-    // Sized and placed as Qt does (item L6q): in whole pixels, the units of the glyph positions below.
+    // Sized and placed as Qt does (item L6q): in whole pixels, the units of the glyph positions below. Item L2k5: a
+    // piece the engine measured as Segoe UI's glyphs, at their advances, in Segoe UI's units.
     const upem = face.font.info.upem;
-    const place = qtGlyphPlaces(state.font, upem, glyphs, glyphs.map((g) => used.widths.get(g.id)!));
+    const other = segoe && direction !== 'rtl' ? segoeOther(faceOf(segoe.font)?.kerning, value, segoe.next, glyphs, upem) : null;
+    const place = other
+      ? qtGlyphPlaces(state.font, SEGOE_UPEM, other, other.map((g) => g.raw))
+      : qtGlyphPlaces(state.font, upem, glyphs, glyphs.map((g) => used.widths.get(g.id)!));
     const size = place.size;
     if (!size) return 0;
     const style = synthesized(state.font, face.face);
@@ -729,7 +737,7 @@ export async function writePdf(
       // Item L2d: the pieces of a text from other fonts, one after the other (item L2u3: in the order they are drawn)
       let pen = x * UNIT;
       for (const piece of textPieces(item, state.font)) {
-        pen += text(c, { ...state, font: piece.font }, piece.text, pen, y * UNIT, piece.direction);
+        pen += text(c, { ...state, font: piece.font }, piece.text, pen, y * UNIT, piece.direction, piece.segoe);
       }
     }
     // An image over pmSize from its point; the PDF draws one over the unit square, its first row at the top.

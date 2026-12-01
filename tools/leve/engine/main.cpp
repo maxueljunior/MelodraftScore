@@ -2418,7 +2418,9 @@ static void textRunsOf(const DrawData& data, const DrawData::Item& item, std::ve
 
 //! Puts each text's pieces (textRunsOf) in its object as "runs": [[start, length, file], ...], UTF-16 units of the text
 //! drawn with the font file (its own font when ""), and a fourth 1 for a piece drawn as the .notdef glyph. Item L2u3: and
-//! a fifth 1 (the fourth then 0 or 1) for a piece shaped right to left; the pieces in the order they are drawn.
+//! a fifth 1 (the fourth then 0 or 1) for a piece shaped right to left; the pieces in the order they are drawn. Item
+//! L2k5: and a sixth (the fourth and fifth then 0 or 1), 1 for a piece the engine measured as Segoe UI's glyphs (drawn
+//! in another font at their advances) plus 2 for a piece of the same run of the text's own font as the piece before.
 static JsonObject withTextRuns(JsonObject item, const DrawData::Item& drawn,
                                const std::vector<std::vector<leve::LeveFontProvider::TextRun> >& runs, size_t& at)
 {
@@ -2442,11 +2444,15 @@ static JsonObject withTextRuns(JsonObject item, const DrawData::Item& drawn,
                     piece.append(JsonValue(static_cast<int>(run.start)));
                     piece.append(JsonValue(static_cast<int>(run.length)));
                     piece.append(JsonValue(run.file));
-                    if (run.notdef || run.rtl) {
+                    const int segoe = (run.segoe ? 1 : 0) | (run.joined ? 2 : 0);
+                    if (run.notdef || run.rtl || segoe) {
                         piece.append(JsonValue(run.notdef ? 1 : 0));
                     }
-                    if (run.rtl) {
-                        piece.append(JsonValue(1));
+                    if (run.rtl || segoe) {
+                        piece.append(JsonValue(run.rtl ? 1 : 0));
+                    }
+                    if (segoe) {
+                        piece.append(JsonValue(segoe));
                     }
                     list.append(piece);
                 }

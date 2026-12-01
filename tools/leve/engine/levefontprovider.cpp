@@ -123,6 +123,9 @@ struct SegoeInk {
 struct SegoeGlyph {
     long advance = 0;
     std::vector<SegoeInk> parts;
+    //! Item L2k5: a character Segoe UI has and Selawik has not nor composes ("ĸ", "ơ", "ạ"), which the page draws in the
+    //! font the web prototype takes it from (textRuns), at this advance
+    bool other = false;
 };
 
 //! Item L2k4: the glyph index a face of Selawik gives such a character (its code in the low bits), beyond any font's
@@ -301,8 +304,9 @@ std::string LeveFontProvider::kerningFileOf(const std::string& path)
 //! box of a simple glyph's points and, when not 0 0, its offset: "box c0 22 0 1298 1434 ; 82 1218 471 1546 287 348"),
 //! by the glyph `file`'s cmap gives the character; and item L2k4's characters Selawik composes (a line per character,
 //! "char", its code, Segoe UI's advance, how far that is from Selawik's composition, which the page reads, and after ":"
-//! its parts as in a "box" line), for those `file`'s cmap has not. Nothing for another font, or when the table cannot
-//! be read.
+//! its parts as in a "box" line), for those `file`'s cmap has not; and item L2k5's characters Selawik has not nor
+//! composes (a line per character, "other", its code, Segoe UI's advance and after ":" its parts), the same way. Nothing
+//! for another font, or when the table cannot be read.
 static void readSegoeTable(const std::string& fontPath, LeveFontProvider::File& file)
 {
     std::unordered_map<uint64_t, int>& pairs = file.segoeKerning;
@@ -389,6 +393,18 @@ static void readSegoeTable(const std::string& fontPath, LeveFontProvider::File& 
                 continue;
             }
             file.segoeGlyphs[static_cast<char32_t>(code)] = SegoeGlyph { advance, inkParts(colon + 1, end) };
+        } else if (mine && line.rfind("other ", 0) == 0 && file.face) {
+            const char* p = line.c_str() + 6;
+            const char* end = line.c_str() + line.size();
+            char* next = nullptr;
+            const unsigned long code = std::strtoul(p, &next, 16);
+            const char* rest = next;
+            const long advance = std::strtol(rest, &next, 10);
+            const char* colon = std::strchr(next, ':');
+            if (next == p || next == rest || !colon || code == 0 || FT_Get_Char_Index(file.face, code) != 0) {
+                continue;
+            }
+            file.segoeGlyphs[static_cast<char32_t>(code)] = SegoeGlyph { advance, inkParts(colon + 1, end), true };
         } else if (line.rfind("font ", 0) == 0) {
             mine = line.substr(5) == name;
         } else if (mine && line.rfind("right ", 0) == 0) {
@@ -545,7 +561,8 @@ struct LeveFontProvider::Face {
             box.height = (t - b) >> 6;
         };
 
-        //! Item L2k4: a character Segoe UI has and Selawik composes (hbSegoeGlyph) is Segoe UI's glyph, as FreeType loads
+        //! Item L2k4: a character Segoe UI has and Selawik composes (item L2k5: or has not nor composes; hbSegoeGlyph) is
+        //! Segoe UI's glyph, as FreeType loads
         //! it unhinted: the advance scaled by FT_MulFix (its phantom points, the first one 0, tools/leve/segoe-kerning.mjs),
         //! the linear advance by FT_MulDiv (FT_Load_Glyph), and the ink as in item L2k3. Where FreeType hints (64 pixels
         //! and below: texts under 4 points) the desktop has Segoe UI's own hinting, which no table of numbers gives: the
@@ -1053,7 +1070,9 @@ static hb_position_t hbAdvance(hb_font_t*, void* fontData, hb_codepoint_t glyph,
 //! for Segoe UI gives each character of the table's "char" lines a glyph of its own (SEGOE_GLYPH), which HarfBuzz keeps
 //! whole (its normalizer composes a character the font has, as it would in Segoe UI: "c" and U+0302 too) and the
 //! engine measures with Segoe UI's numbers (Face::glyph). The page draws it as Selawik's composition, moved to Segoe
-//! UI's advance (draw.ts's segoeComposed). Every other character is the font's own.
+//! UI's advance (draw.ts's segoeComposed). Item L2k5: and so each character of the "other" lines, which Selawik cannot
+//! compose ("ĸ", "ơ", "ạ"): the page draws it in the font the engine took it from before (textRuns), at Segoe UI's
+//! advance. Every other character is the font's own.
 static hb_bool_t hbSegoeGlyph(hb_font_t* font, void* fontData, hb_codepoint_t unicode, hb_codepoint_t* glyph, void*)
 {
     const LeveFontProvider::Face* fc = static_cast<LeveFontProvider::Face*>(fontData);
@@ -2184,20 +2203,76 @@ std::vector<LeveFontProvider::TextRun> LeveFontProvider::textRuns(const Font& f,
 {
     std::vector<TextRun> runs;
     const std::u32string ucs4 = text.toStdU32String();
+    std::vector<TextItem> items;
+    //! Item L2k5: whether a face of Selawik standing for Segoe UI measures a character of `text` from `from` to `to` as
+    //! Segoe UI's glyph that it has not nor composes ("other" in the table; not in an italic it imitates, which has none)
+    auto other = [](Face* fc, char32_t u) {
+        if (fc->oblique) {
+            return false;
+        }
+        auto it = fc->file->segoeGlyphs.find(u);
+        return it != fc->file->segoeGlyphs.end() && it->second.other;
+    };
+    auto drawsOther = [&](Face* fc, size_t from, size_t to) {
+        return std::any_of(ucs4.begin() + static_cast<std::ptrdiff_t>(from), ucs4.begin() + static_cast<std::ptrdiff_t>(to),
+                           [&](char32_t u) { return other(fc, u); });
+    };
     Merged merged;
     if (!merge(f, ucs4, 1, merged)) {
         //! Item L2u3: a text that is one item right to left ("(שלום)", "שלום, עולם!") is one piece of the text's own
         //! font, so the page draws it right to left as Qt does, its glyphs in the text's order, and not in the direction
         //! the canvas gives the text's end ("!" on the right)
-        const std::vector<TextItem> items = ucs4.empty() || m_probing ? std::vector<TextItem>() : textItems(ucs4);
+        if (!ucs4.empty() && !m_probing) {
+            items = textItems(ucs4);
+        }
         if (items.size() == 1 && (items[0].level & 1)) {
             TextRun piece;
             piece.length = text.size();
             piece.rtl = true;
             runs.push_back(piece);
+            return runs;
         }
-        return runs;
+        //! Item L2k5: a text its font has whole, one item, with a character the page draws in another font: the text one
+        //! run of its own font, cut into pieces below
+        Face* own = items.size() == 1 ? face(f, 1) : nullptr;
+        if (!own || !drawsOther(own, 0, ucs4.size())) {
+            return runs;
+        }
+        merged.own = own;
+        Merged::Run whole;
+        whole.face = own;
+        whole.to = ucs4.size();
+        whole.glyphs = own->shape(ucs4);
+        merged.items.push_back({ std::move(whole) });
+        merged.levels.push_back(items[0].level);
     }
+    //! Item L2k5: the font the page draws such a character with: the first of Qt's list that has it, as the web prototype
+    //! takes a character its font has not got (merge, for the item's script), or none (the .notdef glyph). The page draws
+    //! the file leve_font_file names for that font: its cut copy (item L2f) unless the copy lacks a character it draws.
+    const Fallbacks* fb = nullptr;
+    auto otherFont = [&](hb_script_t itemScript, char32_t u) -> const FallbackFont* {
+        fb = fb ? fb : fallbacks();
+        if (!fb) {
+            return nullptr;
+        }
+        const hb_script_t script = commonScript(itemScript) || itemScript == HB_SCRIPT_LATIN || itemScript == EMOJI_SCRIPT
+                                   ? HB_SCRIPT_COMMON : itemScript;
+        for (const std::string& name : fb->list(f.family().id().toStdString(), f.italic(), writingSystemOf(script))) {
+            const FallbackFont* font = fb->styled(name, f.bold(), f.italic());
+            if (font && font->has(u)) {
+                return font;
+            }
+        }
+        return nullptr;
+    };
+    auto readsWholeToDraw = [this](const std::string& path, const std::u32string& chars) {
+        auto it = m_files.find(path);
+        if (it == m_files.end()) {
+            fileFor(path, chars);
+        } else if (it->second->isCut() && !it->second->coversAll(chars)) {
+            openWhole(path, it->second.get());
+        }
+    };
     // UTF-16 offsets of the characters
     std::vector<size_t> utf16(ucs4.size() + 1, 0);
     for (size_t i = 0; i < ucs4.size(); ++i) {
@@ -2241,17 +2316,55 @@ std::vector<LeveFontProvider::TextRun> LeveFontProvider::textRuns(const Font& f,
                 }
             }
             const std::string file = fileOf(run.face);
+            //! Item L2k5: in a run of the text's own font (Selawik standing for Segoe UI, as Segoe UI shapes it, kerned
+            //! across), each character it measures as Segoe UI's glyph and has not is drawn with its font (otherFont), or
+            //! as the .notdef glyph, at that glyph's advance (`segoe`); the run's pieces after its first are drawn with
+            //! it as one (`joined`). Left to right only, as the kerning (kernAsSegoe).
+            const bool others = !rtl && run.face == merged.own && drawsOther(run.face, run.from, run.to);
+            std::vector<bool> drawnOther(run.to - run.from, false);
+            std::vector<std::string> otherFile(run.to - run.from);
+            if (others) {
+                if (items.empty()) {
+                    items = textItems(ucs4);
+                }
+                const hb_script_t script = static_cast<size_t>(k) < items.size() ? items[static_cast<size_t>(k)].script : HB_SCRIPT_COMMON;
+                for (size_t i = run.from; i < run.to; ++i) {
+                    if (!other(run.face, ucs4[i])) {
+                        continue;
+                    }
+                    drawnOther[i - run.from] = true;
+                    const FallbackFont* font = otherFont(script, ucs4[i]);
+                    if (font) {
+                        otherFile[i - run.from] = font->path;
+                    } else {
+                        notdef[i - run.from] = true;
+                    }
+                }
+            }
             for (size_t i = run.from; i < run.to;) {
+                const size_t at = i - run.from;
                 size_t j = i + 1;
-                while (j < run.to && notdef[j - run.from] == notdef[i - run.from]) {
+                while (j < run.to && notdef[j - run.from] == notdef[at] && drawnOther[j - run.from] == drawnOther[at]
+                       && otherFile[j - run.from] == otherFile[at]) {
                     ++j;
                 }
                 TextRun piece;
                 piece.start = utf16[i];
                 piece.length = utf16[j] - utf16[i];
                 piece.file = file;
-                piece.notdef = notdef[i - run.from];
+                piece.notdef = notdef[at];
                 piece.rtl = rtl;
+                if (drawnOther[at]) {
+                    piece.segoe = true;
+                    if (!otherFile[at].empty()) {
+                        readsWholeToDraw(otherFile[at], std::u32string(ucs4.begin() + static_cast<std::ptrdiff_t>(i),
+                                                                       ucs4.begin() + static_cast<std::ptrdiff_t>(j)));
+                        piece.file = otherFile[at].rfind(":/", 0) == 0 ? otherFile[at].substr(2) : otherFile[at];
+                    } else {
+                        piece.file.clear();
+                    }
+                }
+                piece.joined = others && i > run.from;
                 runs.push_back(piece);
                 i = j;
             }

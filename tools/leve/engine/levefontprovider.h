@@ -105,13 +105,18 @@ public:
     //! Item L2d: a piece of a text that the web prototype draws with Qt's font merging (a character the text's font has not
     //! got comes from another font): `length` UTF-16 units from `start`, drawn with the font file `file` ("fonts/dejavu/
     //! DejaVuSans.ttf"), or with the text's own font when empty; `notdef`: no font has its characters, which are drawn as
-    //! that font's .notdef glyph. Item L2u3: `rtl`, shaped right to left (an item at an odd bidi level).
+    //! that font's .notdef glyph. Item L2u3: `rtl`, shaped right to left (an item at an odd bidi level). Item L2k5:
+    //! `segoe`, characters of a text in Segoe UI that the engine measures as Segoe UI's glyphs and Selawik has not nor
+    //! composes, drawn with `file` (or as the .notdef glyph) at those glyphs' advances; `joined`, a piece of the same run
+    //! of the text's own font as the piece before it, drawn with it as one (kerned across, one path in the SVG).
     struct TextRun {
         size_t start = 0;
         size_t length = 0;
         std::string file;
         bool notdef = false;
         bool rtl = false;
+        bool segoe = false;
+        bool joined = false;
     };
 
     //! Item L2d: the pieces of a text drawn with font `f`, when its font has not got a character of it (Qt's font merging),

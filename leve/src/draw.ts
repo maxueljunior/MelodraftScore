@@ -41,10 +41,18 @@ export function shownGlyphs<G extends { cluster: number }>(text: string, glyphs:
  *  engine reads it with a file of Selawik and kerns the texts it measures (levefontprovider.cpp's kernAsSegoe); the page
  *  draws them with the same file's pairs. Its values are in Selawik's and Segoe UI's units of the em. */
 export const SEGOE_KERNING_FILE = 'fonts/selawik/segoe-kerning.txt';
-const SEGOE_UPEM = 2048;
+export const SEGOE_UPEM = 2048;
 
 /** The table of Segoe UI's kerning a font file reads with it (a file of Selawik), or null. */
 export const segoeKerningFileOf = (file: string): string | null => (/^fonts\/selawik\/[^/]+\.ttf$/.test(file) ? SEGOE_KERNING_FILE : null);
+
+/** Item L2k5: what segoePairs puts before a character Selawik has not nor composes, as the key of its advance in Segoe
+ *  UI (a pair's key is two characters from U+0020, a composed character's one). */
+const SEGOE_OTHER = '\u0000';
+
+/** Item L2k5: Segoe UI's advance of a character Selawik has not nor composes ("ĸ", "ơ", "ạ"), in units of the em, from
+ *  segoePairs's pairs; undefined for any other. */
+export const segoeAdvance = (pairs: Map<string, number> | null | undefined, ch: string): number | undefined => pairs?.get(SEGOE_OTHER + ch);
 
 /** The pairs of the file of Selawik `file` ("fonts/selawik/selawkb.ttf") in the table's text, by their two characters:
  *  its "font <file>" part, a line per right class (each character's code in hexadecimal) and a line per left class
@@ -52,7 +60,9 @@ export const segoeKerningFileOf = (file: string): string | null => (/^fonts\/sel
  *  Item L2k4: and, by itself, each character Segoe UI has and Selawik composes from its base and marks whose advance in
  *  Segoe UI is not its composition's (a "char" line: its code, Segoe UI's advance and that less the composition's),
  *  with that difference ("ǎ" -8: Segoe UI's 1034, Selawik's "a" 1042); the engine measures such a character as Segoe
- *  UI's glyph (levefontprovider.cpp's hbSegoeGlyph), and the page draws Selawik's composition, moved to that advance. */
+ *  UI's glyph (levefontprovider.cpp's hbSegoeGlyph), and the page draws Selawik's composition, moved to that advance.
+ *  Item L2k5: and each character Selawik has not nor composes ("other" line: its code and Segoe UI's advance), with that
+ *  advance (segoeAdvance): the engine measures it as Segoe UI's glyph too, and the page draws it in another font. */
 export function segoePairs(table: string, file: string): Map<string, number> {
   const name = file.slice(file.lastIndexOf('/') + 1);
   const pairs = new Map<string, number>();
@@ -65,6 +75,9 @@ export function segoePairs(table: string, file: string): Map<string, number> {
       const [code, , difference] = line.slice(5).split(':')[0].trim().split(/\s+/);
       const value = Number(difference);
       if (value) pairs.set(String.fromCodePoint(parseInt(code, 16)), value);
+    } else if (mine && line.startsWith('other ')) {
+      const [code, advance] = line.slice(6).split(':')[0].trim().split(/\s+/);
+      pairs.set(SEGOE_OTHER + String.fromCodePoint(parseInt(code, 16)), Number(advance));
     } else if (mine && line.startsWith('right ')) rights.push(chars(line.slice(6)));
     else if (mine && line.startsWith('left ')) {
       const [codes, row = ''] = line.slice(5).split(':');
@@ -141,6 +154,47 @@ export function kernedAsSegoe<G extends { cluster: number; advance: number; dx: 
   return pairs?.size ? segoeKerned(pairs, text, segoeComposed(pairs, text, glyphs)) : glyphs;
 }
 
+/** Item L2k5: shaped glyphs of a piece of a text in Segoe UI whose characters the engine measures as Segoe UI's glyphs
+ *  and another font draws (textPieces's `segoe`: `glyphs` shaped in that font, in its units `upem`, left to right),
+ *  in Segoe UI's units (SEGOE_UPEM), for qtGlyphPlaces: each cluster at Segoe UI's advance (segoeAdvance), on its
+ *  first glyph, with its `raw`, the cluster's other glyphs where they were on it; and Segoe UI's kerning with the next
+ *  cluster, on the cluster's last glyph, the piece's last with `next` (the next piece's first character), as the engine
+ *  kerns them (kernAsSegoe). Null when the table has not a character's advance (it did not come). */
+export function segoeOther<G extends { cluster: number; advance: number; dx: number; dy: number }>(
+  pairs: Map<string, number> | null | undefined,
+  text: string,
+  next: string,
+  glyphs: G[],
+  upem: number,
+): (G & { raw: number })[] | null {
+  if (!pairs || glyphs.some((g, i) => i > 0 && g.cluster < glyphs[i - 1].cluster)) return null;
+  const k = SEGOE_UPEM / upem;
+  const charAt = (at: number) => String.fromCodePoint(text.codePointAt(at)!);
+  const placed: (G & { raw: number })[] = [];
+  for (let i = 0; i < glyphs.length; ) {
+    let j = i + 1;
+    while (j < glyphs.length && glyphs[j].cluster === glyphs[i].cluster) j += 1;
+    const ch = charAt(glyphs[i].cluster);
+    const advance = segoeAdvance(pairs, ch);
+    if (advance === undefined) return null;
+    // the cluster's first glyph has what its other glyphs have not of Segoe UI's advance (all of it, as one glyph)
+    let rest = 0;
+    for (let g = i + 1; g < j; g += 1) rest += glyphs[g].advance * k;
+    const own = advance - rest;
+    const moved = own - glyphs[i].advance * k;
+    const after = j < glyphs.length ? charAt(glyphs[j].cluster) : next;
+    const pair = after ? (pairs.get(ch + after) ?? 0) : 0;
+    for (let g = i; g < j; g += 1) {
+      const glyph = glyphs[g];
+      const first = g === i;
+      const raw = first ? own : glyph.advance * k;
+      placed.push({ ...glyph, advance: raw + (g === j - 1 ? pair : 0), dx: glyph.dx * k - (first ? 0 : moved), dy: glyph.dy * k, raw });
+    }
+    i = j;
+  }
+  return placed;
+}
+
 export interface DrawPen {
   style: number;
   color: string;
@@ -183,8 +237,11 @@ export interface DrawData {
  *  .notdef glyph (no font has its characters). The web prototype draws a character the text's font has not got with
  *  the first font of Qt's list that has it (QFontEngineMulti): the engine measures it so and says which. Item L2u3:
  *  with a fifth 1, shaped right to left (an item at an odd bidi level); the pieces come in the order they are drawn
- *  from the left (QPainter::drawText's visual order). */
-export type TextRun = [start: number, length: number, file: string, notdef?: number, rtl?: number];
+ *  from the left (QPainter::drawText's visual order). Item L2k5: with a sixth, 1 for characters of a text in Segoe UI
+ *  that the engine measures as Segoe UI's glyphs and Selawik has not nor composes ("ĸ", "ơ", "ạ"), drawn with `file`
+ *  (or as the .notdef glyph) at those glyphs' advances, plus 2 for a piece of the same run of the text's own font as
+ *  the piece before it (kerned with it, and one path with it in the SVG). */
+export type TextRun = [start: number, length: number, file: string, notdef?: number, rtl?: number, segoe?: number];
 export interface DrawText {
   text: string;
   point?: [number, number];
@@ -198,20 +255,44 @@ export interface DrawText {
   runs?: TextRun[];
 }
 
+/** A piece of a text (textPieces). */
+export interface TextPiece {
+  font: DrawFont;
+  text: string;
+  notdef: boolean;
+  direction?: 'ltr' | 'rtl';
+  /** Item L2k5: characters the engine measured as Segoe UI's glyphs, drawn with `font` (another font, or the .notdef
+   *  glyph) at their advances: the text's own font (Selawik standing for Segoe UI), whose table has them (segoeAdvance,
+   *  from its pairs), and the next piece's first character when that piece is `joined` (else ""), for Segoe UI's
+   *  kerning after the piece's last. */
+  segoe?: { font: DrawFont; next: string };
+  /** Item L2k5: of the same run of the text's own font as the piece before, drawn with it as one. */
+  joined?: boolean;
+}
+
 /** A text's pieces, each with its font (a font file as the family, item L2d), its text and, when it is a piece of
  *  the engine's, its direction (item L2u3): the whole text with its own font when the engine gave no pieces. HarfBuzz
- *  shapes a .notdef piece's characters as the .notdef glyph by itself; the canvas draws NOTDEF in their place. */
-export function textPieces(
-  item: DrawText,
-  font: DrawFont,
-): { font: DrawFont; text: string; notdef: boolean; direction?: 'ltr' | 'rtl' }[] {
-  if (!item.runs?.length) return [{ font, text: item.text, notdef: false }];
-  return item.runs.map(([start, length, file, notdef, rtl]) => ({
-    font: file ? { ...font, family: file } : font,
-    text: item.text.slice(start, start + length),
-    notdef: Boolean(notdef),
-    direction: rtl ? 'rtl' : 'ltr',
-  }));
+ *  shapes a .notdef piece's characters as the .notdef glyph by itself; the canvas draws NOTDEF in their place. Item
+ *  L2k5: and a piece's `segoe` and `joined`. */
+export function textPieces(item: DrawText, font: DrawFont): TextPiece[] {
+  const runs = item.runs;
+  if (!runs?.length) return [{ font, text: item.text, notdef: false }];
+  return runs.map(([start, length, file, notdef, rtl, segoe = 0], i): TextPiece => {
+    const piece: TextPiece = {
+      font: file ? { ...font, family: file } : font,
+      text: item.text.slice(start, start + length),
+      notdef: Boolean(notdef),
+      direction: rtl ? 'rtl' : 'ltr',
+    };
+    if (segoe & 1) {
+      // (a soft hyphen between a pair skipped, as HarfBuzz kerns: segoeKerned)
+      const following = runs[i + 1];
+      const after = following && (following[5] ?? 0) & 2 ? item.text.slice(following[0]).replace(/^­+/, '') : '';
+      piece.segoe = { font, next: after ? String.fromCodePoint(after.codePointAt(0)!) : '' };
+    }
+    if (segoe & 2) piece.joined = true;
+    return piece;
+  });
 }
 
 /** Draws with the canvas in `direction` (item L2u3): a piece right to left in a paragraph right to left, so its
@@ -713,6 +794,63 @@ function kerningOf(font: DrawFont): Map<string, number> | null {
   return font.italic ? null : (faceFor(font)?.kerning ?? null);
 }
 
+/** Item L2k5: a piece the engine measured as Segoe UI's glyphs (textPieces's `segoe`): for each of its characters, Segoe
+ *  UI's advance and its kerning with the next one (the next piece's first after the last), in units of the em, from
+ *  the table of the text's own font; null for any other piece, or where the page has not the table. */
+function segoeWidths(piece: TextPiece): [number, number][] | null {
+  if (!piece.segoe || piece.direction === 'rtl') return null;
+  const pairs = kerningOf(piece.segoe.font);
+  const chars = [...piece.text];
+  const widths: [number, number][] = [];
+  for (let i = 0; i < chars.length; i += 1) {
+    const advance = segoeAdvance(pairs, chars[i]);
+    if (advance === undefined) return null;
+    const after = i + 1 < chars.length ? chars[i + 1] : piece.segoe.next;
+    widths.push([advance, after ? (pairs!.get(chars[i] + after) ?? 0) : 0]);
+  }
+  return widths;
+}
+
+/** Item L2k5: a piece of segoeWidths's drawn by the canvas (each character at its advance and kerning, in the units the
+ *  text is drawn in, as segoeCuts kerns): each character and where it starts from the piece's start, and where the
+ *  piece ends; null for any other piece. Sets the font on `ctx`. */
+function segoeSegments(ctx: Context, shown: string, piece: TextPiece): { segments: { text: string; x: number }[]; width: number } | null {
+  const widths = segoeWidths(piece);
+  const chars = [...shown];
+  if (!widths || widths.length !== chars.length) return null;
+  ctx.font = fontOf(piece.font);
+  const segments: { text: string; x: number }[] = [];
+  let x = 0;
+  chars.forEach((text, i) => {
+    segments.push({ text, x });
+    x += (widths[i][0] * fontSizeOf(piece.font)) / SEGOE_UPEM + kerningUnits(piece.font, widths[i][1]);
+  });
+  return { segments, width: x };
+}
+
+/** A canvas that measures text in the page's fonts, made when first asked; null where there is none (Node). */
+let measureContext: Context | null | undefined;
+function measuring(): Context | null {
+  if (measureContext === undefined) {
+    if (typeof document !== 'undefined') measureContext = document.createElement('canvas').getContext('2d');
+    else measureContext = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(1, 1).getContext('2d') : null;
+  }
+  return measureContext;
+}
+
+/** Item L2k5: for printing (svg.ts's text elements, which the browser lays out in the page's fonts), a piece the engine
+ *  measured as Segoe UI's glyphs (`shown`, its characters as drawn): how far each character's next one moves from where
+ *  the browser puts it after its advance in the font that draws it (measured on a canvas), so that each is where
+ *  segoeSegments draws it, at Segoe UI's advance and kerning; the last one's for the next piece. Null for any other
+ *  piece, or where nothing measures. */
+export function segoePrintMoves(piece: TextPiece, shown: string): number[] | null {
+  const ctx = piece.segoe ? measuring() : null;
+  const placed = ctx ? segoeSegments(ctx, shown, piece) : null;
+  if (!ctx || !placed) return null;
+  const { segments, width } = placed;
+  return segments.map((s, i) => (i + 1 < segments.length ? segments[i + 1].x : width) - s.x - ctx.measureText(s.text).width);
+}
+
 /** Item L2k2: a pair's kerning of `value` units of the em in `font`, in the units the text is drawn in (Qt's pixels at
  *  the font's whole pixel size, qtPixelSize): as Qt adds it to the glyph's advance, in 1/64 of a pixel (HarfBuzz's
  *  em_scale_x), rounded with the advance to a whole pixel with the default hinting (qtGlyphPlaces, and the engine). */
@@ -780,7 +918,8 @@ function fillText(ctx: Context, item: DrawText, font: DrawFont): void {
   let pen = x * UNIT;
   for (const piece of textPieces(item, font)) {
     const shown = piece.notdef ? NOTDEF.repeat([...piece.text].length) : shownOnCanvas(piece.text);
-    const kerned = piece.notdef || piece.direction === 'rtl' ? null : kernedSegments(ctx, shown, piece.font);
+    // (item L2k5: a piece measured as Segoe UI's glyphs, each at its advance)
+    const kerned = segoeSegments(ctx, shown, piece) ?? (piece.notdef || piece.direction === 'rtl' ? null : kernedSegments(ctx, shown, piece.font));
     ctx.font = fontOf(piece.font);
     if (kerned) {
       for (const segment of kerned.segments) ctx.fillText(segment.text, pen + segment.x, y * UNIT);
@@ -826,6 +965,23 @@ function textGlyphs(ctx: Context, item: DrawText, font: DrawFont): Piece[] {
   for (const run of textPieces(item, font)) {
     const shown = run.notdef ? NOTDEF.repeat([...run.text].length) : shownOnCanvas(run.text);
     if (!shown) continue;
+    // Item L2k5: each of its characters alone, at Segoe UI's advance and kerning (segoeWidths), as the engine measured
+    // them and the desktop places them (qtGlyphPlaces)
+    const segoe = segoeWidths(run);
+    const graphemes = segoe ? graphemesOf(shown) : [];
+    if (segoe && graphemes.length === segoe.length) {
+      const q = qtPixelSize(run.font);
+      const whole = !run.font.hinting || run.font.hinting === 3;
+      let pen = 0;
+      graphemes.forEach((text, i) => {
+        pieces.push({ font: run.font, text, pen: start + pen, across: true });
+        const advance = fixed((segoe[i][0] * q) / SEGOE_UPEM);
+        const kerning = fixed((segoe[i][1] * q) / SEGOE_UPEM);
+        pen += whole ? Math.round(Math.round(advance) + kerning) : advance + kerning;
+      });
+      start += pen;
+      continue;
+    }
     ctx.font = fontOf(run.font);
     const units = run.direction === 'rtl' || RIGHT_TO_LEFT.test(shown) ? [shown] : graphemesOf(shown);
     const groups = [units[0]];
@@ -916,8 +1072,9 @@ function textBox(ctx: Context, item: DrawText, font: DrawFont): [number, number,
   let box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const piece of textPieces(item, font)) {
     const shown = piece.notdef ? NOTDEF.repeat([...piece.text].length) : shownOnCanvas(piece.text);
-    // Item L2k2: a piece with Segoe UI's kerning, each of its kerned segments where it is drawn
-    const kerned = piece.notdef || piece.direction === 'rtl' ? null : kernedSegments(ctx, shown, piece.font);
+    // Item L2k2: a piece with Segoe UI's kerning, each of its kerned segments where it is drawn (item L2k5: and one
+    // measured as Segoe UI's glyphs, each character)
+    const kerned = segoeSegments(ctx, shown, piece) ?? (piece.notdef || piece.direction === 'rtl' ? null : kernedSegments(ctx, shown, piece.font));
     ctx.font = fontOf(piece.font);
     let width = 0;
     for (const segment of kerned?.segments ?? [{ text: shown, x: 0 }]) {

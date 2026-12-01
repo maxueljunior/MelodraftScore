@@ -4,12 +4,41 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SEGOE_KERNING } from '../../leve/src/segoeKerning';
-import { kernedAsSegoe, qtGlyphPlaces, segoeComposed, segoeKerned, segoeKerningFileOf, segoePairs, type DrawFont } from '../../leve/src/draw';
+import {
+  kernedAsSegoe,
+  qtGlyphPlaces,
+  SEGOE_UPEM,
+  segoeAdvance,
+  segoeComposed,
+  segoeKerned,
+  segoeKerningFileOf,
+  segoeOther,
+  segoePairs,
+  textPieces,
+  type DrawFont,
+} from '../../leve/src/draw';
 
 const table = readFileSync('tools/leve/engine/fonts/segoe-kerning.txt', 'utf8');
 
-/** segoePairs's pairs only (two characters), without item L2k4's composed characters (one). */
-const onlyPairs = (pairs: Map<string, number>) => new Map([...pairs].filter(([key]) => key.length === 2));
+/** segoePairs's pairs only (two characters), without item L2k4's composed characters (one) and item L2k5's advances
+ *  (a character after U+0000). */
+const onlyPairs = (pairs: Map<string, number>) => new Map([...pairs].filter(([key]) => key.length === 2 && key[0] !== '\u0000'));
+
+/** Item L2k5: the characters Selawik has not nor composes ("other" lines of a file of Selawik). */
+const others = (file: string) => {
+  const result = new Map<string, { advance: number; parts: number[][] }>();
+  let mine = false;
+  for (const line of table.split('\n')) {
+    if (line.startsWith('font ')) mine = line.slice(5).trim() === file;
+    else if (mine && line.startsWith('other ')) {
+      const [head, ink] = line.slice(6).split(':');
+      const [hex, advance] = head.trim().split(/\s+/);
+      const parts = ink.split(';').filter((p) => p.trim()).map((p) => p.trim().split(/\s+/).map(Number));
+      result.set(String.fromCodePoint(parseInt(hex, 16)), { advance: Number(advance), parts });
+    }
+  }
+  return result;
+};
 
 /** segoeKerning.ts's pairs of a weight, as svgImage.ts reads them. */
 function tsPairs(weight: 'regular' | 'bold' | 'light'): Map<string, number> {
@@ -28,13 +57,18 @@ const sorted = (pairs: Map<string, number>) => [...pairs].sort(([a], [b]) => (a 
 
 describe("the engine's table of Segoe UI's kerning", () => {
   it('has the pairs of segoeKerning.ts, for each file of Selawik', () => {
-    for (const [weight, file, count] of [
-      ['regular', 'selawk.ttf', 3406],
-      ['bold', 'selawkb.ttf', 4828],
-      ['light', 'selawkl.ttf', 3000],
+    for (const [weight, file, count, more] of [
+      ['regular', 'selawk.ttf', 3406, 0],
+      ['bold', 'selawkb.ttf', 4828, 76],
+      ['light', 'selawkl.ttf', 3000, 35],
     ] as const) {
-      const pairs = onlyPairs(segoePairs(table, `fonts/selawik/${file}`));
+      const all = onlyPairs(segoePairs(table, `fonts/selawik/${file}`));
+      // (item L2k5: and the pairs of the characters drawn in another font, first: only the engine's table has them)
+      const drawnElsewhere = others(file);
+      const pairs = new Map([...all].filter(([key]) => !drawnElsewhere.has(key[0])));
       expect(pairs.size, file).toBe(count);
+      expect(all.size - pairs.size, file).toBe(more);
+      expect([...all.keys()].some((key) => drawnElsewhere.has(key[1])), file).toBe(false);
       expect(sorted(pairs), file).toEqual(sorted(tsPairs(weight)));
     }
     const regular = segoePairs(table, 'fonts/selawik/selawk.ttf');
@@ -121,6 +155,31 @@ describe("the engine's table of Segoe UI's kerning", () => {
     expect([...segoePairs(table, 'fonts/selawik/selawkb.ttf').keys()].filter((key) => key.length === 1)).toHaveLength(23);
   });
 
+  // Item L2k5: the characters Segoe UI has and Selawik has not nor composes, for the engine (Segoe UI's advance and
+  // ink, as Segoe UI's glyph) and the page (the advance, which another font's glyph is drawn at).
+  it('has the characters Selawik has not nor composes, with Segoe UI’s advance and ink', () => {
+    const regular = others('selawk.ttf');
+    expect([regular.size, others('selawkb.ttf').size, others('selawkl.ttf').size]).toEqual([295, 295, 295]);
+    // the 150 of U+0020 to U+024F ("ĸ", "ŉ", "ơ", "ư", "ǝ"), and Latin Extended Additional: Vietnamese "ạ", "ả", "ợ"
+    expect([...regular.keys()].filter((c) => c.codePointAt(0)! <= 0x24f)).toHaveLength(150);
+    for (const c of 'ĸŉſơưǝƀªạảợẞỽ') expect(regular.has(c), c).toBe(true);
+    // not one Selawik has ("é") or composes ("ĉ", "ố")
+    for (const c of 'éĉố') expect(regular.has(c), c).toBe(false);
+    // "ĸ": Segoe UI's 1018 (Selawik's .notdef is 1322); "ạ": the "a" and the dot below at its offset
+    expect(regular.get('ĸ')).toEqual({ advance: 1018, parts: [[166, 0, 1016, 1024]] });
+    expect(regular.get('ạ')).toEqual({ advance: 1042, parts: [[90, -24, 899, 1048], [242, -314, 440, -119, 194, 0]] });
+    // the page reads the advances, by themselves
+    const page = segoePairs(table, 'fonts/selawik/selawk.ttf');
+    expect(segoeAdvance(page, 'ĸ')).toBe(1018);
+    expect(segoeAdvance(segoePairs(table, 'fonts/selawik/selawkb.ttf'), 'ĸ')).toBe(1145);
+    expect(segoeAdvance(page, 'a')).toBeUndefined();
+    expect(segoeAdvance(page, 'ĉ')).toBeUndefined();
+    // Segoe UI kerns some of them in bold and light, and only before another character
+    const bold = segoePairs(table, 'fonts/selawik/selawkb.ttf');
+    expect([bold.get('ĸe'), bold.get('ſt'), bold.get("ŉ'"), bold.get('ĸ,')]).toEqual([-33, 29, -82, 66]);
+    expect(segoePairs(table, 'fonts/selawik/selawkl.ttf').get('ĸ,')).toBe(125);
+  });
+
   it('is read only with a file of Selawik', () => {
     expect(segoeKerningFileOf('fonts/selawik/selawkb.ttf')).toBe('fonts/selawik/segoe-kerning.txt');
     expect(segoeKerningFileOf('fonts/selawik/LICENSE.txt')).toBeNull();
@@ -198,5 +257,60 @@ describe('segoeKerned', () => {
       const places = qtGlyphPlaces({ family: 'Segoe UI', pointSize, weight: w, italic: false }, 2048, segoeKerned(segoePairs(table, file), text, shaped), [...advances]);
       expect(places.x.slice(1).map((x, i) => x - places.x[i]), text).toEqual(moves);
     }
+  });
+});
+
+// Item L2k5: a piece of a text in Segoe UI whose characters Selawik has not nor composes ("ĸ", "ơ", "ạ"), measured by
+// the engine as Segoe UI's glyphs and drawn by the page in another font (the web prototype's) at those advances.
+describe('segoeOther', () => {
+  const regular = segoePairs(table, 'fonts/selawik/selawk.ttf');
+  const bold = segoePairs(table, 'fonts/selawik/selawkb.ttf');
+
+  it("gives each character Segoe UI's advance, kerned with the next one", () => {
+    // "ĸ" in DejaVu Sans (2048 units, its own advance whatever it is), before an "e": Segoe UI Bold's 1145, kerned -33
+    expect(segoeOther(bold, 'ĸ', 'e', [{ cluster: 0, advance: 1100, dx: 0, dy: 0 }], 2048)).toEqual([{ cluster: 0, advance: 1112, dx: 0, dy: 0, raw: 1145 }]);
+    // "ĸſ" before a comma: "ſ," kerned -102, "ĸſ" not
+    expect(segoeOther(bold, 'ĸſ', ',', [{ cluster: 0, advance: 1100, dx: 0, dy: 0 }, { cluster: 1, advance: 600, dx: 0, dy: 0 }], 2048)!.map((g) => [g.advance, g.raw])).toEqual([
+      [1145, 1145],
+      [511, 613],
+    ]);
+    // in a font of 1000 units (FreeSerif), Segoe UI's units: "ạ" as its base and its mark, the mark kept on the base
+    expect(
+      segoeOther(regular, 'ạ', '', [
+        { cluster: 0, advance: 500, dx: 0, dy: 0 },
+        { cluster: 0, advance: 0, dx: -250, dy: -10 },
+      ], 1000),
+    ).toEqual([
+      { cluster: 0, advance: 1042, dx: 0, dy: 0, raw: 1042 },
+      { cluster: 0, advance: 0, dx: -530, dy: -20.48, raw: 0 },
+    ]);
+    // none for a character the table has not ("a"), nor right to left
+    expect(segoeOther(regular, 'a', '', [{ cluster: 0, advance: 1042, dx: 0, dy: 0 }], 2048)).toBeNull();
+    expect(segoeOther(regular, 'ĸĸ', '', [{ cluster: 1, advance: 1, dx: 0, dy: 0 }, { cluster: 0, advance: 1, dx: 0, dy: 0 }], 2048)).toBeNull();
+  });
+
+  it('places them as Qt places Segoe UI’s glyphs, in whole pixels', () => {
+    // at 167 pixels: 1145 units are 93.36, so 93, and the kerning -2.69 rounded with it to 90
+    const font: DrawFont = { family: 'fonts/dejavu/DejaVuSans.ttf', pointSize: 33.333333, weight: 75, italic: false };
+    const glyphs = segoeOther(bold, 'ĸ', 'e', [{ cluster: 0, advance: 1100, dx: 0, dy: 0 }], 2048)!;
+    expect(qtGlyphPlaces(font, SEGOE_UPEM, glyphs, glyphs.map((g) => g.raw)).advance).toBe(90);
+  });
+
+  it('is told by the engine’s pieces, with the next character of the same run', () => {
+    const segoe: DrawFont = { family: 'Segoe UI', pointSize: 10, weight: 75, italic: false };
+    const dejaVu = 'fonts/dejavu/DejaVuSans.ttf';
+    // "Aĸe": the "ĸ" in DejaVu Sans at Segoe UI's advance (1), and the "e" of the same run as it (2)
+    const pieces = textPieces({ text: 'Aĸe', runs: [[0, 1, ''], [1, 1, dejaVu, 0, 0, 3], [2, 1, '', 0, 0, 2]] }, segoe);
+    expect(pieces.map((p) => [p.text, p.font.family, p.segoe ? p.segoe.next : null, Boolean(p.joined)])).toEqual([
+      ['A', 'Segoe UI', null, false],
+      ['ĸ', dejaVu, 'e', true],
+      ['e', 'Segoe UI', null, true],
+    ]);
+    expect(pieces[1].segoe!.font).toBe(segoe);
+    // over a soft hyphen, as HarfBuzz kerns; none when the next piece is not of the same run
+    expect(textPieces({ text: 'ĸ­e', runs: [[0, 1, dejaVu, 0, 0, 1], [1, 2, '', 0, 0, 2]] }, segoe)[0].segoe!.next).toBe('e');
+    expect(textPieces({ text: 'ĸ中', runs: [[0, 1, dejaVu, 0, 0, 1], [1, 1, 'fonts/other.ttf']] }, segoe)[0].segoe!.next).toBe('');
+    // a .notdef piece at Segoe UI's advance (no font has the character in bold)
+    expect(textPieces({ text: 'ỽ', runs: [[0, 1, '', 1, 0, 1]] }, segoe)[0]).toMatchObject({ notdef: true, segoe: { next: '' } });
   });
 });
