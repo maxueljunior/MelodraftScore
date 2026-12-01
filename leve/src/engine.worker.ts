@@ -1226,7 +1226,7 @@ function engineFontBytes(file: string): Uint8Array {
 // decodes.
 
 const areaImages = new Map<string, { data: string; tiles?: PatternTileAt[]; filters?: FilterAt[]; overflow?: [number, number, number, number] }>();
-const DRAWN_AS_QT = /<(?:[\w.-]+:)?(?:textArea|marker|symbol|image|pattern|filter|mask)[\s/>]/;
+const DRAWN_AS_QT = /<(?:[\w.-]+:)?(?:textArea|marker|symbol|image|pattern|filter|mask)[\s/>]|<(?:[\w.-]+:)?svg[\s/>][\s\S]*<(?:[\w.-]+:)?svg[\s/>]/;
 /** A textArea, or a <text>, which the browser would draw in fonts of its own (items L4z3, L4z5): drawn here as paths. */
 const TEXT = /<(?:[\w.-]+:)?text(?:Area)?[\s/>]/;
 const AREA_IMAGES = 32;

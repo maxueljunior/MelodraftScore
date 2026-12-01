@@ -330,6 +330,11 @@ function forTheBrowser(text: string, faceOf: SvgFaceOf | undefined, size: [numbe
     // page's; in a <use>'s copy (`copies`, its depth), the element is not kept for others.
     const visit = (child: XmlNode, parent: Style, around: Matrix, out: Piece[], within: boolean, copies: number): void => {
       if (SILENT.has(child.name)) return;
+      // A nested <svg>: QSvgHandler skips it and all in it, and the browser would draw it (item L4t3).
+      if (child.name === 'svg') {
+        if (child.span) out.push([...child.span, '']);
+        return;
+      }
       try {
         const props = propertiesOf(child);
         if (props.get('display') === 'none') return;
@@ -1330,7 +1335,8 @@ function drawChildren(node: XmlNode, style: Style, matrix: Matrix, drawing: Draw
 }
 
 function drawNode(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, drawing: Drawing): void {
-  if (SILENT.has(node.name)) return;
+  // (QSvgHandler skips a nested <svg> and all in it, item L4t3)
+  if (SILENT.has(node.name) || node.name === 'svg') return;
   const props = propertiesOf(node);
   if (props.get('display') === 'none') return;
   const style = styleOf(node, parentStyle, drawing);
@@ -2177,6 +2183,8 @@ function painterStateOf(style: Style): SvgPainterState {
 function drawText(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing): void {
   if (!drawing.faceOf) throw new Unsupported('text');
   if (!style.visible) return;
+  // (an empty line draws nothing, whatever its font: item L4t3)
+  if (!paragraphsOf(node, style, drawing)[0].text) return;
   const { laid, x0, y } = layText(node, style, drawing);
   for (const { style: s, run, start, glyphs } of laid) {
     const places = glyphs.map((g) => ({ ...g, x: (g.x - start) / 64, y: g.y / 64 }));
@@ -2722,9 +2730,14 @@ function drawTextArea(node: XmlNode, style: Style, matrix: Matrix, drawing: Draw
   const paragraphs = paragraphsOf(node, style, drawing, true);
   for (const [index, paragraph] of paragraphs.entries()) {
     const text = paragraph.text;
-    // An empty paragraph (only after the last tbreak) draws nothing, and nothing comes after it. Its line is in the
-    // layout's own font, which is not known here: its bounds are not measured (item L4t2).
-    if (!text && measure) throw new Unsupported('an empty paragraph');
+    // An empty paragraph (only after the last tbreak, or an empty textArea) draws nothing, and nothing comes after it.
+    // Its one line has no width, in the layout's own font (item L4t3): in the bounds, and cut as the others.
+    if (!text && measure) {
+      const height = Math.ceil(EMPTY_LINE.ascent + EMPTY_LINE.descent);
+      measure.rects.push([0, fixed(y) / 64, 0, EMPTY_LINE.ascent + EMPTY_LINE.descent]);
+      if (h !== 0 && y + height > h) measure.clip = [measure.clip[0], y - 1];
+      break;
+    }
     if (!text) continue;
     // A paragraph that ends with a line separator has one more line, empty, in the height of the layout's own font
     // (QTextLayout::createLine, setDefaultHeight): unknown here, so the paragraphs after it would be misplaced.
@@ -2972,13 +2985,19 @@ function ownBounds(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing
       return marked(els, pen ? strokeBounds(els, pen, matrix, join) : pathRect(els, matrix));
     }
     case 'image': {
-      // QSvgImage: its rectangle (an image's own size where it has none: not read here).
+      // QSvgImage: its rectangle. createImageNode makes no node without a width and a height above 0 (item L4t3,
+      // measured against the desktop app), nor for a file it does not read (drawImage's).
       const w = length(node, 'width');
       const h = length(node, 'height');
-      if (!(w > 0) || !(h > 0)) throw new Unsupported('an image without its size');
+      const href = (a.href ?? '').trim();
+      if (!href || !(w > 0) || !(h > 0) || dataImage(href) === null) return NULL_RECT;
       return mapRect(matrix, [length(node, 'x'), length(node, 'y'), w, h]);
     }
     case 'text': {
+      // An empty line (no characters, or only spaces): QTextLayout's own font, a line with no width (item L4t3).
+      if (!paragraphsOf(node, style, drawing)[0].text) {
+        return mapRect(matrix, [firstNumber(a.x), firstNumber(a.y) - EMPTY_LINE.ascent, 0, EMPTY_LINE.ascent + EMPTY_LINE.descent]);
+      }
       // QSvgText::draw's bounding rectangle: the line from its ascent above the baseline to its descent below.
       const { laid, width, x0, y } = layText(node, style, drawing);
       let ascent = 0;
@@ -3030,6 +3049,13 @@ function ownBounds(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing
     }
   }
 }
+
+/** The line of a QTextLayout with no characters (an empty <text>, one of only spaces, a textArea's empty paragraph):
+ *  the layout's own font, QFont(), which is the application's on the Windows desktop (Segoe UI, 9 pt: 12 px at 96 dpi),
+ *  with DirectWrite's ascent and descent, OS/2's Windows ones (2210 and 514 of 2048), hinted: rounded to the pixel
+ *  (12.95 and 3.01). Measured against the desktop app (item L4t3): an empty text at y 100 ends at 103, and a
+ *  textArea's empty paragraph is 16 high. Only these two numbers of the font are needed. */
+const EMPTY_LINE = { ascent: 13, descent: 3 };
 
 /** A run's font's ascent and descent in 1/64 of a unit as QSvgNode::bounds lays a text out: in its own painter's
  *  font, without the PreferTypoLineMetrics of the desktop's (hb.ts's plainAscent; QFixed::fromReal). Measured against

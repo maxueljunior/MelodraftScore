@@ -1984,6 +1984,60 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L4t3: the rest of L4t2's. An empty text and one of a space (a line of no width in QFont(): 12 px Segoe UI on
+  // the Windows desktop, its ascent and descent rounded), a textArea's empty last paragraph and an empty textArea, an
+  // <image> without a size and a nested <svg> (no node for Qt: the browser does not draw it either), stretched; and an
+  // image only in a part not open, read when the part opens. The matrices are the desktop's (MuseScore4.exe -r 120 -o).
+  test('SVG images without a viewBox: empty lines, what Qt makes no node of, and an image only in a part', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    const exportSvg = async () => {
+      await page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Exportar' });
+      await dialog.getByLabel('Formato:').selectOption('svg');
+      return (await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click())).bytes.toString('utf8');
+    };
+    await page.locator('#file').setInputFiles('tests/fixtures/canvas/svg-bounds-rest.mscz');
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    const svg = await exportSvg();
+    const matrices = [...svg.matchAll(/class="Image"[^>]*?transform="matrix\(([^)]*)\)"/g)].map((m) => m[1].split(',').map(Number));
+    const desktop = [
+      [16.5354, 0, 0, 9.35968, 3271.65, 1646.19],
+      [16.5354, 0, 0, 9.35968, 4181.1, 1646.19],
+      [11.9443, 0, 0, 7.21055, 5255.91, 2344.91],
+      [82.6772, 0, 0, 49.6063, 2031.5, -366.142],
+      [82.6772, 0, 0, 49.6063, 2940.94, -366.142],
+      [16.5354, 0, 0, 9.92126, 1452.76, 3420.47],
+    ];
+    for (const want of desktop) {
+      const near = matrices.some((m) => m.every((v, i) => Math.abs(v - want[i]) <= 1e-4 * Math.max(1, Math.abs(want[i]))));
+      expect(near, `matrix(${want.join(',')})`).toBe(true);
+    }
+    // the nested svg's red square is drawn nowhere
+    expect(svg).not.toContain('#c03030');
+
+    // The image in the part's title frame: before, without a size and not drawn
+    await page.locator('#file').setInputFiles('tests/fixtures/canvas/svg-part-image.mscz');
+    await expect(page.getByRole('tab', { selected: true })).toHaveText('svg-part-image', { timeout: 60_000 });
+    await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
+    await page.getByRole('button', { name: 'Partes…' }).click();
+    await page.getByRole('dialog', { name: 'Partes' }).getByRole('button', { name: 'Abrir todas' }).click();
+    await expect(page.getByRole('tab', { selected: true })).toContainText('Piano');
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
+    const part = await exportSvg();
+    // the textArea's glyphs, stretched as in the score above (the same file and size: the same width over height,
+    // whatever the part's spatium)
+    const glyphs = [...part.matchAll(/class="Image"[^>]*?transform="matrix\(([^)]*)\)"/g)].map((m) => m[1].split(',').map(Number));
+    expect(glyphs.length).toBeGreaterThan(0);
+    for (const m of glyphs) expect(m[0] / m[3]).toBeCloseTo(11.9443 / 7.21055, 3);
+    await context.close();
+  });
+
   // Item L4u: gradients, a style sheet and clip paths as the desktop app exports them (MuseScore4.exe -r 120 -o): in
   // the SVG the shapes with the style sheet's colours, a gradient as black and the clipped shapes whole; in the PDF a
   // gradient as a shading pattern. Item L4v: the text in Edwin and Arial (Liberation Sans) as outlines (SVG) and in its

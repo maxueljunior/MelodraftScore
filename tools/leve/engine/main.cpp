@@ -64,6 +64,7 @@
 #include "engraving/dom/dynamic.h"
 #include "engraving/dom/fret.h"
 #include "engraving/dom/guitarbend.h"
+#include "engraving/dom/imageStore.h"
 #include "engraving/dom/instrument.h"
 #include "engraving/dom/keysig.h"
 #include "engraving/dom/lyrics.h"
@@ -1113,6 +1114,16 @@ int leve_open(const char* path)
     if (Ret ret = project->loadMscz(reader, &inOutData, true); !ret) {
         setOpenError(ret);
         return 0;
+    }
+    //! Item L4t3: every SVG file of the score read as the layout reads it, also those only in a part not open, whose
+    //! images are read when the part is first laid out (Image::init): one without a viewBox, width or height is then
+    //! measured by the page with the others (leve_svg_unmeasured), and the part, opened later, finds its bounds.
+    for (const ImageStoreItem* item : imageStore) {
+        if (item->loaded() && (item->type() == "svg" || item->type() == "svgz")) {
+            ByteArray drawn;
+            SizeF size;
+            leve::readSvg(item->buffer(), drawn, size);
+        }
     }
     //! NotationProject::doLoad, in its order (item L6l4): setupMasterScore with the updates locked (so without a
     //! layout), the fixes for files of older versions (EngravingCompat: a pedal's end and a dynamic's voice before

@@ -1070,4 +1070,26 @@ describe('qtBounds (item L4t2): a file without a viewBox, width or height is the
     // without the fonts, not measured
     expect(qtBounds(svg('<text x="10" y="50" font-family="Edwin" font-size="20">AB</text>'))).toBeNull();
   });
+
+  it('measures what has no node and the empty lines as the desktop does (item L4t3)', () => {
+    const square = '<rect x="50" y="50" width="10" height="10"/>';
+    // an image without a size, and a nested svg: no node
+    close(qtBounds(svg(`<image x="0" y="0" href="data:image/png;base64,AAAA"/>${square}`)), [50, 50, 10, 10]);
+    close(qtBounds(svg(`${square}<svg width="300" height="300"><rect width="300" height="300"/></svg>`)), [50, 50, 10, 10]);
+    // an empty text and one of a space, with a font or without: a line of no width in QFont()'s 12 px Segoe UI, its
+    // ascent and descent rounded (13 and 3)
+    for (const text of ['<text x="10" y="100" font-family="Edwin" font-size="40"></text>', '<text x="10" y="100"> </text>']) {
+      close(qtBounds(svg(text + square), fakeFaces), [10, 50, 50, 53]);
+    }
+    close(qtBounds(svg('<text x="10" y="100"/><rect x="50" y="99" width="10" height="1"/>'), fakeFaces), [10, 87, 50, 16]);
+    // a textArea's empty last paragraph: its line 1.1 lines below (the line of 20 units, rounded up), 16 high
+    close(qtBounds(svg('<textArea x="10" y="10" font-family="Edwin" font-size="20">A<tbreak/></textArea>'), fakeFaces), [10, 10, 639 / 64, 22 + 16]);
+    close(qtBounds(svg(`<textArea x="10" y="10" font-family="Edwin" font-size="40"/>${square}`), fakeFaces), [10, 10, 50, 50]);
+  });
+
+  it('draws no nested svg, as Qt skips it (item L4t3)', () => {
+    const file = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="10" height="10"/><svg width="300" height="300"><rect width="300" height="300" fill="red"/></svg></svg>';
+    expect(readSvgImage(file)!.shapes).toHaveLength(1);
+    expect(drawnAsQt(file, undefined, [100, 100])).toBe('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="10" height="10"/></svg>');
+  });
 });
