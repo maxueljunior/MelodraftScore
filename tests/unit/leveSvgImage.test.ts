@@ -806,8 +806,16 @@ const fakeFont = {
   advances: (ids: number[]) => ids.map((id) => width(String.fromCharCode(id))),
   // Its cmap: each character's glyph is its code (item L6o)
   unicodes: (ids: number[]) => ids,
-  outline: (id: number) => new Float32Array(id === 32 ? [] : [0, 10, 0, 1, 490, 0, 1, 490, 500, 1, 10, 500, 4]),
+  // (a pilcrow reaches past its advance, to 560: a negative right bearing)
+  outline: (id: number) => new Float32Array(id === 32 ? [] : [0, 10, 0, 1, id === 0xb6 ? 560 : 490, 0, 1, 490, 500, 1, 10, 500, 4]),
 } as unknown as HbFont;
+/** fakeFaces, and Selawik for Segoe UI as the engine has it (item L4t5). */
+function segoeFaces(font: DrawFont): ExportFace | null {
+  if (font.family !== 'Segoe UI') return fakeFaces(font);
+  const bold = font.weight >= 75;
+  const metrics = { underlineThickness: 50, fixedPitch: false, weightClass: 400, ascent: 800, descent: 200, minRightBearing: 0 };
+  return { face: { file: `fonts/selawik/${bold ? 'selawkb' : 'selawk'}.ttf`, bold, italic: false }, font: fakeFont, metrics };
+}
 const fakeBold = { ...fakeFont } as HbFont;
 
 describe('the exports', () => {
@@ -1085,6 +1093,31 @@ describe('qtBounds (item L4t2): a file without a viewBox, width or height is the
     // a textArea's empty last paragraph: its line 1.1 lines below (the line of 20 units, rounded up), 16 high
     close(qtBounds(svg('<textArea x="10" y="10" font-family="Edwin" font-size="20">A<tbreak/></textArea>'), fakeFaces), [10, 10, 639 / 64, 22 + 16]);
     close(qtBounds(svg(`<textArea x="10" y="10" font-family="Edwin" font-size="40"/>${square}`), fakeFaces), [10, 10, 50, 50]);
+  });
+
+  it('measures a text without a font in the bounds painter\'s, Segoe UI at 9 pixels, with Selawik (item L4t5)', () => {
+    // font-size 20: as Edwin's above, in Segoe UI
+    close(qtBounds(svg('<text x="10" y="50" font-size="20">AB</text>'), segoeFaces), [10, 34, 1278 / 64, 20]);
+    // no font-size: 9 pixels (each glyph 288/64; ascent and descent cut to 1/64, 460 and 115)
+    close(qtBounds(svg('<text x="10" y="50">AB</text>'), segoeFaces), [10, 50 - 460 / 64, 576 / 64, 575 / 64]);
+    // a tspan with its own font
+    close(qtBounds(svg('<text x="10" y="50" font-size="20">A<tspan font-family="Edwin">B</tspan></text>'), segoeFaces), [10, 34, 1278 / 64, 20]);
+    // Bold is Selawik's bold; Segoe UI's italic, semibold, and a character whose advance Selawik has not, are not measured
+    close(qtBounds(svg('<text x="10" y="50" font-size="20" font-weight="bold">AB</text>'), segoeFaces), [10, 34, 1278 / 64, 20]);
+    for (const text of ['<text font-style="italic">AB</text>', '<text font-weight="600">AB</text>', '<text>aľ</text>']) {
+      expect(qtBounds(svg(text), segoeFaces), text).toBeNull();
+    }
+    // without the fonts, not measured
+    expect(qtBounds(svg('<text x="10" y="50" font-size="20">AB</text>'))).toBeNull();
+  });
+
+  it('takes the last glyph\'s negative right bearing in a text\'s width, as QFontEngineFT has it (item L4t5)', () => {
+    // the pilcrow: its advance rounded to 10 pixels, its right edge (11.2) up to 12: 2 pixels more
+    close(qtBounds(svg('<text x="10" y="50" font-family="Edwin" font-size="20">A¶</text>'), fakeFaces), [10, 34, 1278 / 64 + 2, 20]);
+    close(qtBounds(svg('<text x="10" y="50" font-family="Edwin" font-size="20" text-anchor="end">A¶</text>'), fakeFaces), [10 - 1278 / 64 - 2, 34, 1278 / 64 + 2, 20]);
+    // not before a space at the end (xml:space="preserve"), nor for a glyph before the last
+    close(qtBounds(svg('<text x="10" y="50" font-family="Edwin" font-size="20" xml:space="preserve">¶ </text>'), fakeFaces), [10, 34, 639 / 64, 20]);
+    close(qtBounds(svg('<text x="10" y="50" font-family="Edwin" font-size="20">¶A</text>'), fakeFaces), [10, 34, 1278 / 64, 20]);
   });
 
   it('draws no nested svg, as Qt skips it (item L4t3)', () => {

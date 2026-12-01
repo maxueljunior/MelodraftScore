@@ -2020,6 +2020,11 @@ test.describe('light version', () => {
     }
     // the nested svg's red square is drawn nowhere
     expect(svg).not.toContain('#c03030');
+    // Item L4t5: a text without a font-family, measured in the bounds painter's Segoe UI (Selawik here): at their own
+    // size, the desktop's 91 × 53, 21 × 12, 88 × 55 and 137 × 53 (its matrices' scales; the text itself is item L4t6's)
+    for (const [x, w, h] of [['708.661', 91, 53], ['1452.76', 21, 12], ['6661.42', 88, 55], ['7405.51', 137, 53]]) {
+      expect(svg, `image at ${x}`).toMatch(new RegExp(`class="Image"[^>]* x="${x}" y="4925.2" width="${w}" height="${h}"`));
+    }
 
     // The image in the part's title frame: before, without a size and not drawn
     await page.locator('#file').setInputFiles('tests/fixtures/canvas/svg-part-image.mscz');

@@ -2215,7 +2215,21 @@ function layText(node: XmlNode, style: Style, drawing: Drawing) {
     });
     return { style: range.style, run, start, glyphs: placed };
   });
-  const width = (pen - trailing) / 64;
+  // naturalTextWidth also takes the last glyph's negative right bearing (QFontEngineFT's, in whole pixels) when the
+  // line does not end in white space (layout_helper's whiteSpaceOrObject), as a textArea's lines (item L4t5).
+  let bearing = 0;
+  const last = laid[laid.length - 1];
+  const end = paragraph.charCodeAt(paragraph.length - 1);
+  const white = /^[\s\u0085]$/.test(paragraph.charAt(paragraph.length - 1)) && end !== 0xfeff && !NO_BREAK.has(end);
+  if (last && paragraph && !white) {
+    // the glyph of the last character's cluster (logClusters), the first of its cluster
+    let at = -1;
+    last.run.glyphs.forEach((g, i) => {
+      if (at < 0 || g.cluster > last.run.glyphs[at].cluster) at = i;
+    });
+    if (at >= 0) bearing = -runRightBearing(last.run, at);
+  }
+  const width = (pen - trailing + bearing) / 64;
   // QTextLine::setPosition keeps the line's x in 1/64, cut (QFixed::fromReal): half an odd width loses 1/128 (item L4w8).
   const x0 = x + Math.trunc((style.anchor === 'middle' ? -0.5 * width : style.anchor === 'end' ? -width : 0) * 64) / 64;
   return { laid, width, x, x0, y };
@@ -2255,6 +2269,8 @@ function shapeRun(text: string, s: Style, faceOf: SvgFaceOf, area = false): Run 
   const bold = s.weight > 550;
   const face = faceOf(font, text);
   if (!face || face.face.substituted || (face.face.bold && !bold) || (face.face.italic && !s.italic)) throw new Unsupported(`the font ${s.family}`);
+  // Selawik for Segoe UI only where it has Segoe UI's advances (item L4t5).
+  if (!selawikAsSegoe(face.face.file, s, text)) throw new Unsupported(`${s.family} where Selawik is not it`);
   const shaped = text ? face.font.shape(text) : [];
   const glyphs = (area ? shaped : shownGlyphs(text, shaped)).map((g, i, all) => {
     const hidden = (i === 0 || all[i - 1].cluster !== g.cluster) && QT_HIDDEN.test(text.charAt(g.cluster));
@@ -2528,7 +2544,9 @@ const RIGHT_BEARING_NOT_CALCULATED = 1;
  *  only): the advance rounded less the outline's right edge rounded up, at the size, without hinting; with an imitated
  *  bold or italic as FT_GlyphSlot_Embolden and the shear of its box (0x6000) change them. In 1/64, 0 or less. */
 function rightBearingOf(item: AreaItem, glyph: number): number {
-  const { run } = item;
+  return runRightBearing(item.run, glyph);
+}
+function runRightBearing(run: Run, glyph: number): number {
   const g = run.glyphs[glyph];
   if (!g) return 0;
   const o = run.face.font.outline(g.id);
@@ -2893,7 +2911,7 @@ export function qtBounds(text: string, faceOf?: SvgFaceOf): QRect | null {
     const read = readTree(text, faceOf, true);
     if (!read) return null;
     const { root, drawing } = read;
-    return childrenBounds(root, styleOf(root, ROOT_STYLE, drawing), IDENTITY, drawing, new Set());
+    return childrenBounds(root, styleOf(root, BOUNDS_ROOT_STYLE, drawing), IDENTITY, drawing, new Set());
   } catch {
     return null;
   }
@@ -3056,6 +3074,25 @@ function ownBounds(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing
  *  (12.95 and 3.01). Measured against the desktop app (item L4t3): an empty text at y 100 ends at 103, and a
  *  textArea's empty paragraph is 16 high. Only these two numbers of the font are needed. */
 const EMPTY_LINE = { ascent: 13, descent: 3 };
+
+/** The font of the painter QSvgTinyDocument measures the bounds with (item L4t5): QFont(), on the Windows desktop
+ *  Segoe UI at 9 points, which QSvgText::draw takes as 9 pixels. A text with no font-family is measured in it, and
+ *  one with no font-size at 9 pixels. The app leve has Selawik for Segoe UI (the engine's font for the family, SIL
+ *  OFL, with Segoe UI's advances and line metrics; Segoe UI itself cannot be shipped, decision of 2026-11-20). */
+const BOUNDS_ROOT_STYLE: Style = { ...ROOT_STYLE, family: 'Segoe UI', size: 9 };
+
+/** Where Selawik is not Segoe UI (item L4t5, measured against Segoe UI 5.x of Windows 11): the characters whose
+ *  advance differs in its regular and bold. It has no italic (Segoe UI has its own), no semibold or semilight in the
+ *  app leve, and no kerning (item L4t7); a character it has not is left as any other font's. */
+const SELAWIK_UNLIKE = { regular: /[ľǎǟǡǣȧ]/, bold: /[öďȪȫȬȭ]/ };
+
+/** Whether Selawik gives Segoe UI's advances for this run: only the weights of its files (400, and 700 for Segoe UI
+ *  Bold; Qt would take Segoe UI's semibold, semilight or black for another), upright, without the characters above. */
+function selawikAsSegoe(file: string, s: Style, text: string): boolean {
+  if (!/(^|\/)selawik\//.test(file)) return true;
+  if (s.italic || (s.weight !== 400 && !(s.weight === 700 && /selawkb\.ttf$/.test(file)))) return false;
+  return !(/selawkb\.ttf$/.test(file) ? SELAWIK_UNLIKE.bold : SELAWIK_UNLIKE.regular).test(text);
+}
 
 /** A run's font's ascent and descent in 1/64 of a unit as QSvgNode::bounds lays a text out: in its own painter's
  *  font, without the PreferTypoLineMetrics of the desktop's (hb.ts's plainAscent; QFixed::fromReal). Measured against
