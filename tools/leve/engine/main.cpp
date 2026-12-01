@@ -5772,6 +5772,22 @@ int leve_font_data_size(const char* file)
     return data ? static_cast<int>(data->size()) : 0;
 }
 
+//! Item L4t2: the SVG images read since the last call that have no viewBox, width or height, whose size is the bounds
+//! of their drawing (QSvgTinyDocument::size), which only the page measures (svgImage.ts's qtBounds, with the fonts of
+//! the texts): a JSON array of their texts. The page gives each one's bounds to leve_svg_measured, by its place in
+//! the array, and opens the score again, which then has them. The caller frees the result with leve_free.
+char* leve_svg_unmeasured()
+{
+    return copyText(leve::svgUnmeasuredJson());
+}
+
+//! Item L4t2: the bounds of the drawing of the file at `index` of the last leve_svg_unmeasured (0 by 0 for a drawing
+//! the page could not read: the image stays without a size, as before).
+void leve_svg_measured(int index, double x, double y, double width, double height)
+{
+    leve::svgMeasured(index, x, y, width, height);
+}
+
 //! Item L2m: writes at `path` the table of the fallback music font's symbol codes, made from the font itself, which
 //! it opens (leveengravingfonts.h). tools/leve/sym-codes.mjs puts it in res/ after each build. Returns 1 when written.
 int leve_sym_codes_write(const char* path)

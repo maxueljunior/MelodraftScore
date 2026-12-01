@@ -896,6 +896,9 @@ async function openScore(
     const readCode = engine.ccall('leve_open_error_code', 'number') as number;
     throw Object.assign(new Error(`could not open ${name}`), { readError, readCode });
   }
+  // An SVG image without a viewBox, width or height has the size of its drawing's bounds, which the page measures
+  // (item L4t2): the score opens again with them, before anything else reads it.
+  if ((await measureSvgImages()) && engine.ccall('leve_open', 'number', ['string'], [file]) !== 1) throw new Error(`could not open ${name}`);
   // Opening changed the mixer of a file that had one, as the desktop's audio engine does when it adds the tracks (a
   // Muse Sounds sound the web has not becomes MS Basic, item L5q): the score is not saved
   const mixerChanged = engine.ccall('leve_open_mixer_changed', 'number') === 1;
@@ -1323,6 +1326,31 @@ async function withImageFaces<T>(draw: (faceOf: SvgFaceOf) => T): Promise<T> {
   } finally {
     again.close();
   }
+}
+
+/** Item L4t2: the bounds of the drawing of each SVG image the engine read without a viewBox, width or height
+ *  (leve_svg_unmeasured), as QSvgNode::bounds measures them (svgImage.ts's qtBounds, downloaded only now, and HarfBuzz
+ *  and the fonts for a text), given to the engine (leve_svg_measured; 0 by 0 where the file is not read: the image
+ *  stays without a size). True when there was any: the score has to be opened again to have them. */
+async function measureSvgImages(): Promise<boolean> {
+  const e = engine!;
+  if (typeof (e as unknown as Record<string, unknown>)._leve_svg_unmeasured !== 'function') return false;
+  const files = JSON.parse(text(e.ccall('leve_svg_unmeasured', 'number')) ?? '[]') as string[];
+  for (const [index, svg] of files.entries()) {
+    let bounds: [number, number, number, number] | null = null;
+    try {
+      const { qtBounds, loadLineBreaks } = await import('./svgImage');
+      if (!TEXT.test(svg)) bounds = qtBounds(svg);
+      else if (manifest.fonts) {
+        await loadLineBreaks(svg);
+        bounds = await withImageFaces((faceOf) => qtBounds(svg, faceOf));
+      }
+    } catch {
+      bounds = null;
+    }
+    e.ccall('leve_svg_measured', null, ['number', 'number', 'number', 'number', 'number'], [index, ...(bounds ?? [0, 0, 0, 0])]);
+  }
+  return files.length > 0;
 }
 
 /** The file as the desktop draws it (drawnAsQt), its pattern tiles in `tiles` and the filters the page draws in

@@ -166,11 +166,11 @@ export function readSvgImage(text: string, faceOf?: SvgFaceOf): SvgImage | null 
 }
 
 /** The file's tree, its ids and each element's style sheet declarations, or null when it is not an SVG with a box. */
-function readTree(text: string, faceOf?: SvgFaceOf): { root: XmlNode; box: SvgImage['box']; drawing: Drawing } | null {
+function readTree(text: string, faceOf?: SvgFaceOf, noBox = false): { root: XmlNode; box: SvgImage['box']; drawing: Drawing } | null {
   const root = parseXml(text);
   if (!root || root.name !== 'svg') return null;
-  const box = numbers(root.attrs.viewBox ?? '');
-  if (box.length !== 4 || !(box[2] > 0) || !(box[3] > 0)) return null;
+  const box = noBox ? [0, 0, 0, 0] : numbers(root.attrs.viewBox ?? '');
+  if (!noBox && (box.length !== 4 || !(box[2] > 0) || !(box[3] > 0))) return null;
   const ids = new Map<string, XmlNode>();
   // QSvgHandler applies each style sheet to the elements that come after it, as it reads them.
   const rules: CssRule[] = [];
@@ -2014,9 +2014,20 @@ function textPaint(p: Paint, opacity: number, style: Style): SvgPaint | null {
  *  the file has not is imitated (item L4x); a font the app leve has not got, or a character it has not, leaves the
  *  file to the pixels. */
 function drawText(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing): void {
+  if (!drawing.faceOf) throw new Unsupported('text');
+  if (!style.visible) return;
+  const { laid, x0, y } = layText(node, style, drawing);
+  for (const { style: s, run, start, glyphs } of laid) {
+    const places = glyphs.map((g) => ({ ...g, x: (g.x - start) / 64, y: g.y / 64 }));
+    pushRun(drawing, matrix, s, run, places, x0 + start / 64, y);
+  }
+}
+
+/** A <text>'s one line as QTextLayout lays it out (drawText): each range's glyphs (in 1/64 of the units from the line's
+ *  start), the line's natural width, its start after text-anchor (x0) and its baseline (y). */
+function layText(node: XmlNode, style: Style, drawing: Drawing) {
   const faceOf = drawing.faceOf;
   if (!faceOf) throw new Unsupported('text');
-  if (!style.visible) return;
   const x = firstNumber(node.attrs.x);
   const y = firstNumber(node.attrs.y);
   const [{ text: paragraph, ranges }] = paragraphsOf(node, style, drawing);
@@ -2037,10 +2048,7 @@ function drawText(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing)
   });
   const width = (pen - trailing) / 64;
   const x0 = x - (style.anchor === 'middle' ? width / 2 : style.anchor === 'end' ? width : 0);
-  for (const { style: s, run, start, glyphs } of laid) {
-    const places = glyphs.map((g) => ({ ...g, x: (g.x - start) / 64, y: g.y / 64 }));
-    pushRun(drawing, matrix, s, run, places, x0 + start / 64, y);
-  }
+  return { laid, width, x, x0, y };
 }
 
 /** One format range's glyphs as QTextLayout shapes them: each glyph's advance in 1/64 of the size, its own (hmtx) as
@@ -2530,10 +2538,10 @@ function areaLine(text: string, items: AreaItem[], logClusters: number[], attrs:
  *  line that is wider than the area, or whose bottom passes its height, ends the drawing, with Qt's clip: the lines
  *  above it in its paragraph are drawn, and, when that clip is empty (the first line of a paragraph, or no height),
  *  every line of the paragraph, the ones never placed at its start. Measured against the desktop app's exports. */
-function drawTextArea(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing): void {
+function drawTextArea(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing, measure?: AreaMeasure): void {
   const faceOf = drawing.faceOf;
   if (!faceOf) throw new Unsupported('text');
-  if (!style.visible) return;
+  if (!style.visible && !measure) return;
   const fixed = (v: number) => Math.trunc(v * 64);
   const qtLength = (value: string | undefined) => {
     const m = /^[+-]?\d*\.?\d*(?:[eE][+-]?\d+)?/.exec((value ?? '').trim().replace(/(%|px|pc|pt|mm|cm|in)$/, ''));
@@ -2547,10 +2555,14 @@ function drawTextArea(node: XmlNode, style: Style, matrix: Matrix, drawing: Draw
   const px = x + (style.anchor === 'middle' ? w / 2 : style.anchor === 'end' ? w : 0);
   const width = w !== 0 ? fixed(Math.max(0, w)) : Infinity;
   let y = 0;
+  // QSvgText::draw's clip (`bounds`), for the bounding rectangle (item L4t2): its top and height.
+  if (measure) measure.clip = h !== 0 ? [py, h] : [0, 0];
   const paragraphs = paragraphsOf(node, style, drawing, true);
   for (const [index, paragraph] of paragraphs.entries()) {
     const text = paragraph.text;
-    // An empty paragraph (only after the last tbreak) draws nothing, and nothing comes after it.
+    // An empty paragraph (only after the last tbreak) draws nothing, and nothing comes after it. Its line is in the
+    // layout's own font, which is not known here: its bounds are not measured (item L4t2).
+    if (!text && measure) throw new Unsupported('an empty paragraph');
     if (!text) continue;
     // A paragraph that ends with a line separator has one more line, empty, in the height of the layout's own font
     // (QTextLayout::createLine, setDefaultHeight): unknown here, so the paragraphs after it would be misplaced.
@@ -2567,6 +2579,8 @@ function drawTextArea(node: XmlNode, style: Style, matrix: Matrix, drawing: Draw
       if (m?.ascent === undefined || m.descent === undefined) throw new Unsupported('a font without its line metrics');
       const px = run.size;
       const upem = run.face.font.info.upem;
+      // (for the bounds, the font's metrics as QSvgNode::bounds has them, item L4t2)
+      const [ascent, descent] = measure ? boundsMetrics(run) : [fixed((m.ascent * px) / upem), fixed((m.descent * px) / upem)];
       // Each character's cluster: the first glyph of the cluster it is in.
       let glyph = 0;
       for (let i = 0; i < r.length; i += 1) {
@@ -2581,8 +2595,8 @@ function drawTextArea(node: XmlNode, style: Style, matrix: Matrix, drawing: Draw
         style: r.style,
         run,
         clusterStart: run.glyphs.map((g, i) => i === 0 || g.cluster !== run.glyphs[i - 1].cluster),
-        ascent: fixed((m.ascent * px) / upem),
-        descent: fixed((m.descent * px) / upem),
+        ascent,
+        descent,
         minRightBearing: Math.min(0, fixed((m.minRightBearing ?? 0) * (px / upem))),
         separator: text.charCodeAt(r.start) === 0x2028,
       };
@@ -2603,8 +2617,11 @@ function drawTextArea(node: XmlNode, style: Style, matrix: Matrix, drawing: Draw
       line.x = fixed(style.anchor === 'middle' ? -0.5 * natural : style.anchor === 'end' ? -natural : 0);
       line.y = fixed(y);
       const height = ((line.ascent + line.descent + 63) & -64) / 64;
+      // QTextLine::naturalTextRect, in the bounding rectangle (item L4t2), the line that does not fit too.
+      measure?.rects.push([line.x / 64, line.y / 64, natural, (line.ascent + line.descent) / 64]);
       if ((w !== 0 && natural > w) || (h !== 0 && y + height > h)) {
         clip = h !== 0 ? y - 1 : 0;
+        if (measure) measure.clip = [measure.clip[0], y - 1];
         cut = true;
         break;
       }
@@ -2638,6 +2655,284 @@ function drawTextArea(node: XmlNode, style: Style, matrix: Matrix, drawing: Draw
     }
     if (cut) break;
   }
+}
+
+// --- The drawing's bounds, as QSvgNode::bounds measures them (item L4t2)
+
+/** What drawTextArea measures for the bounds: each line's QTextLine::naturalTextRect (x, y, width, height) from the
+ *  area's place, and the top and height of QSvgText::draw's clip. */
+interface AreaMeasure {
+  rects: [number, number, number, number][];
+  clip: [number, number];
+}
+
+/** A QRectF: x, y, width, height. */
+type QRect = [number, number, number, number];
+const NULL_RECT: QRect = [0, 0, 0, 0];
+const isNullRect = (r: QRect) => r[2] === 0 && r[3] === 0;
+
+/** QRectF::operator|: a null rectangle (no width and no height) adds nothing. */
+function unite(a: QRect, b: QRect): QRect {
+  if (isNullRect(a)) return b;
+  if (isNullRect(b)) return a;
+  const left = Math.min(a[0], a[0] + a[2], b[0], b[0] + b[2]);
+  const right = Math.max(a[0], a[0] + a[2], b[0], b[0] + b[2]);
+  const top = Math.min(a[1], a[1] + a[3], b[1], b[1] + b[3]);
+  const bottom = Math.max(a[1], a[1] + a[3], b[1], b[1] + b[3]);
+  return [left, top, right - left, bottom - top];
+}
+
+/** QTransform::mapRect, and QPainterPath::boundingRect of points: the box around them. */
+function pointsRect(points: number[]): QRect {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (let i = 0; i < points.length; i += 2) {
+    x0 = Math.min(x0, points[i]);
+    x1 = Math.max(x1, points[i]);
+    y0 = Math.min(y0, points[i + 1]);
+    y1 = Math.max(y1, points[i + 1]);
+  }
+  return x0 <= x1 ? [x0, y0, x1 - x0, y1 - y0] : NULL_RECT;
+}
+
+const mapPoint = (m: Matrix, x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+
+/** QTransform::mapRect of a rectangle given as x, y, width, height. */
+function mapRect(m: Matrix, [x, y, w, h]: QRect): QRect {
+  return pointsRect([...mapPoint(m, x, y), ...mapPoint(m, x + w, y), ...mapPoint(m, x + w, y + h), ...mapPoint(m, x, y + h)]);
+}
+
+/** The bounds of the drawing of a file without a viewBox, width or height, which are its size and the rectangle the
+ *  desktop's QSvgRenderer stretches to the image (QSvgTinyDocument::viewBox and size): x, y, width and height. As
+ *  QSvgNode::bounds: every node the file makes, shown or not (display, visibility), the ones in <defs>, <symbol>,
+ *  <marker>, <mask> and <pattern> too, in its own transform; a shape's path (with the pen's width, Qt's
+ *  QPainterPathStroker: square ends and bevelled joins), a text's lines (QTextLine::naturalTextRect), an image's
+ *  rectangle, a <use> the element it uses. A text needs `faceOf`. Null when it does not read the file (then the image
+ *  stays without a size, as before). */
+export function qtBounds(text: string, faceOf?: SvgFaceOf): QRect | null {
+  try {
+    const read = readTree(text, faceOf, true);
+    if (!read) return null;
+    const { root, drawing } = read;
+    return childrenBounds(root, styleOf(root, ROOT_STYLE, drawing), IDENTITY, drawing, new Set());
+  } catch {
+    return null;
+  }
+}
+
+/** The elements that are a node to QSvgHandler (its group and graphics factories, not tspan, video nor a nested svg). */
+const STRUCTURE_NODES = new Set(['g', 'defs', 'switch', 'symbol', 'marker', 'mask', 'pattern', 'filter']);
+const SHAPE_NODES = new Set(['rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'path', 'image', 'text', 'textArea', 'use']);
+
+/** QSvgStructureNode::internalBounds: its children's. An element that is no node is not there, but QSvgHandler puts the
+ *  nodes in it in its place (an <a>, a <clipPath>...); nothing in a nested <svg> is read. */
+function childrenBounds(node: XmlNode, style: Style, matrix: Matrix, drawing: Drawing, using: Set<XmlNode>): QRect {
+  let bounds = NULL_RECT;
+  for (const child of node.children) {
+    if (child.name === 'svg' || child.name === 'tspan' || child.name === 'tbreak' || child.name === 'video') continue;
+    if (STRUCTURE_NODES.has(child.name) || SHAPE_NODES.has(child.name)) bounds = unite(bounds, nodeBounds(child, style, matrix, drawing, using));
+    else if (child.name !== 'style' && !/^fe[A-Z]/.test(child.name)) bounds = unite(bounds, childrenBounds(child, style, matrix, drawing, using));
+  }
+  return bounds;
+}
+
+/** QSvgNode::bounds(painter, states): the node's own style and transform, then its internalBounds, in the space of the
+ *  file's root. */
+function nodeBounds(node: XmlNode, parentStyle: Style, parentMatrix: Matrix, drawing: Drawing, using: Set<XmlNode>): QRect {
+  const props = propertiesOf(node);
+  const style = styleOf(node, parentStyle, drawing);
+  const matrix = multiply(parentMatrix, transformOf(props.get('transform')));
+  // QSvgNode::strokeWidth: the pen's width when it has a brush.
+  const pen = style.stroke !== null && style.strokeWidth > 0 ? style.strokeWidth : 0;
+  const a = node.attrs;
+  switch (node.name) {
+    case 'filter':
+      // (its primitives have no bounds)
+      return NULL_RECT;
+    case 'rect': {
+      // createRectNode: none with an empty rectangle; the bounds are the rectangle's, its corners left square.
+      const w = length(node, 'width');
+      const h = length(node, 'height');
+      if (!(w > 0) || !(h > 0)) return NULL_RECT;
+      const r: QRect = [length(node, 'x'), length(node, 'y'), w, h];
+      return pen ? strokeBounds(rectPath(r[0], r[1], w, h), pen, matrix) : mapRect(matrix, r);
+    }
+    case 'circle':
+    case 'ellipse': {
+      const rx = length(node, node.name === 'circle' ? 'r' : 'rx');
+      const ry = node.name === 'circle' ? rx : length(node, 'ry');
+      if (node.name === 'circle' && rx < 0) return NULL_RECT;
+      if (rx === 0 && ry === 0) return NULL_RECT;
+      if (!(rx > 0) || !(ry > 0)) throw new Unsupported('an ellipse without its size');
+      const els = ellipsePath(length(node, 'cx'), length(node, 'cy'), rx, ry);
+      return pen ? strokeBounds(els, pen, matrix) : pathRect(els, matrix);
+    }
+    case 'line': {
+      const els: SvgPathElement[] = [[0, length(node, 'x1'), length(node, 'y1')], [1, length(node, 'x2'), length(node, 'y2')]];
+      return pen ? strokeBounds(els, pen, matrix) : pathRect(els, matrix);
+    }
+    case 'polyline':
+    case 'polygon': {
+      // createPolyNode: none under two points; QPainterPath::addPolygon does not close it.
+      const p = numbers(a.points ?? '');
+      if (p.length < 4) return NULL_RECT;
+      const els: SvgPathElement[] = [];
+      for (let i = 0; i + 1 < p.length; i += 2) els.push([i === 0 ? 0 : 1, p[i], p[i + 1]]);
+      return pen ? strokeBounds(els, pen, matrix) : pathRect(els, matrix);
+    }
+    case 'path': {
+      const els = pathData(a.d ?? '');
+      if (!els.length) return NULL_RECT;
+      return pen ? strokeBounds(els, pen, matrix) : pathRect(els, matrix);
+    }
+    case 'image': {
+      // QSvgImage: its rectangle (an image's own size where it has none: not read here).
+      const w = length(node, 'width');
+      const h = length(node, 'height');
+      if (!(w > 0) || !(h > 0)) throw new Unsupported('an image without its size');
+      return mapRect(matrix, [length(node, 'x'), length(node, 'y'), w, h]);
+    }
+    case 'text': {
+      // QSvgText::draw's bounding rectangle: the line from its ascent above the baseline to its descent below.
+      const { laid, width, x0, y } = layText(node, style, drawing);
+      let ascent = 0;
+      let descent = 0;
+      for (const { run } of laid) {
+        const [a, d] = boundsMetrics(run);
+        ascent = Math.max(ascent, a);
+        descent = Math.max(descent, d);
+      }
+      if (!laid.length) throw new Unsupported('an empty text');
+      return mapRect(matrix, [x0, y - ascent / 64, width, (ascent + descent) / 64]);
+    }
+    case 'textArea': {
+      const measure: AreaMeasure = { rects: [], clip: [0, 0] };
+      drawTextArea(node, { ...style, visible: true }, IDENTITY, { ...drawing, shapes: [] }, measure);
+      let r = NULL_RECT;
+      for (const line of measure.rects) r = unite(r, line);
+      // translated to the area's place, and cut at the clip's bottom
+      r = [r[0] + firstNumber(a.x), r[1] + firstNumber(a.y), r[2], r[3]];
+      if (measure.clip[1] > 0) r[3] = Math.min(r[1] + r[3], measure.clip[0] + measure.clip[1]) - r[1];
+      return mapRect(matrix, r);
+    }
+    case 'use': {
+      // QSvgUse::internalBounds: what it uses, moved by x and y, in its style (not in what it is in).
+      const href = a.href ?? '';
+      const target = href.startsWith('#') ? drawing.ids.get(href.slice(1)) : undefined;
+      if (!target || !(STRUCTURE_NODES.has(target.name) || SHAPE_NODES.has(target.name)) || using.has(target) || using.size > 32) return NULL_RECT;
+      if (drawing.chain.includes(target)) return NULL_RECT;
+      using.add(target);
+      try {
+        return nodeBounds(target, style, multiply(matrix, [1, 0, 0, 1, length(node, 'x'), length(node, 'y')]), drawing, using);
+      } finally {
+        using.delete(target);
+      }
+    }
+    default: {
+      // a group, <defs>, <switch> (all its children), <symbol>, <marker>, <mask>, <pattern> (not in their viewport)
+      drawing.chain.push(node);
+      try {
+        return childrenBounds(node, style, matrix, drawing, using);
+      } finally {
+        drawing.chain.pop();
+      }
+    }
+  }
+}
+
+/** A run's font's ascent and descent in 1/64 of a unit as QSvgNode::bounds lays a text out: in its own painter's
+ *  font, without the PreferTypoLineMetrics of the desktop's (hb.ts's plainAscent; QFixed::fromReal). Measured against
+ *  the desktop app: Edwin's Windows ascent and descent (1116 and 302 of 1000), where it draws the lines with 737 and
+ *  263. */
+function boundsMetrics(run: Run): [number, number] {
+  const m = run.face.metrics;
+  const ascent = m?.plainAscent ?? m?.ascent;
+  const descent = m?.plainDescent ?? m?.descent;
+  if (ascent === undefined || descent === undefined) throw new Unsupported('a font without its line metrics');
+  const upem = run.face.font.info.upem;
+  return [Math.round(((ascent * run.size) / upem) * 64), Math.round(((descent * run.size) / upem) * 64)];
+}
+
+/** QPainterPath::boundingRect of the path mapped by `m`: its points and each curve's extremes. */
+function pathRect(els: SvgPathElement[], m: Matrix): QRect {
+  const [x0, y0, x1, y1] = pathBounds(mapElements(els, m));
+  return x0 <= x1 ? [x0, y0, x1 - x0, y1 - y0] : NULL_RECT;
+}
+
+/** QSvgNode::boundsOnStroke in its simple mode: QPainterPathStroker's outline of the path at `width` (QStroker's square
+ *  caps at a subpath's open ends, its flat joins), mapped by `m`, and the box around it. Each line's ends and each curve
+ *  (at 64 places along it) moved half the width to each side, and the caps' corners. */
+function strokeBounds(els: SvgPathElement[], width: number, m: Matrix): QRect {
+  const half = width / 2;
+  const out: number[] = [];
+  const add = (x: number, y: number) => out.push(...mapPoint(m, x, y));
+  const sides = (x: number, y: number, tx: number, ty: number) => {
+    const len = Math.hypot(tx, ty);
+    if (!(len > 0)) return;
+    const nx = (-ty / len) * half;
+    const ny = (tx / len) * half;
+    add(x + nx, y + ny);
+    add(x - nx, y - ny);
+  };
+  for (let i = 0; i < els.length; ) {
+    const sx = els[i][1];
+    const sy = els[i][2];
+    i += 1;
+    let px = sx;
+    let py = sy;
+    // the first and last directions drawn, for the caps
+    let first: [number, number] | null = null;
+    let last: [number, number] | null = null;
+    while (i < els.length && els[i][0] !== 0) {
+      if (els[i][0] === 2) {
+        const [, x1, y1] = els[i];
+        const [, x2, y2] = els[i + 1];
+        const [, x3, y3] = els[i + 2];
+        i += 3;
+        if (px === x1 && x1 === x2 && x2 === x3 && py === y1 && y1 === y2 && y2 === y3) continue;
+        for (let k = 0; k <= 64; k += 1) {
+          const t = k / 64;
+          const u = 1 - t;
+          const x = u * u * u * px + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3;
+          const y = u * u * u * py + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3;
+          let dx = 3 * (u * u * (x1 - px) + 2 * u * t * (x2 - x1) + t * t * (x3 - x2));
+          let dy = 3 * (u * u * (y1 - py) + 2 * u * t * (y2 - y1) + t * t * (y3 - y2));
+          // (where a control point is on the end, the direction is the next control point's)
+          if (dx === 0 && dy === 0) {
+            dx = k === 0 ? (x2 !== px || y2 !== py ? x2 - px : x3 - px) : x3 - (x2 !== x3 || y2 !== y3 ? x2 : x1);
+            dy = k === 0 ? (x2 !== px || y2 !== py ? y2 - py : y3 - py) : y3 - (x2 !== x3 || y2 !== y3 ? y2 : y1);
+          }
+          sides(x, y, dx, dy);
+          if (k === 0 && !first) first = [dx, dy];
+          if (k === 64) last = [dx, dy];
+        }
+        px = x3;
+        py = y3;
+      } else {
+        const [, x, y] = els[i];
+        i += 1;
+        if (x === px && y === py) continue;
+        sides(px, py, x - px, y - py);
+        sides(x, y, x - px, y - py);
+        first ??= [x - px, y - py];
+        last = [x - px, y - py];
+        px = x;
+        py = y;
+      }
+    }
+    // QStroker: a subpath that ends where it starts is closed; the ends of an open one get square caps.
+    if (first && last && !(px === sx && py === sy)) {
+      const cap = (x: number, y: number, [tx, ty]: [number, number], sign: number) => {
+        const len = Math.hypot(tx, ty);
+        sides(x + ((sign * tx) / len) * half, y + ((sign * ty) / len) * half, tx, ty);
+      };
+      cap(sx, sy, first, -1);
+      cap(px, py, last, 1);
+    }
+  }
+  return pointsRect(out);
 }
 
 // --- Gradients, as QSvgHandler reads them and QPdfEngine paints them (item L4u)

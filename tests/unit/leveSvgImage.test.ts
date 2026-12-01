@@ -7,7 +7,7 @@ import type { ExportFace } from '../../leve/src/pdf';
 import { svgImagesOf, writePdf } from '../../leve/src/pdf';
 import { charAttributes } from '../../leve/src/qtLineBreak';
 import { writeSvg } from '../../leve/src/svg';
-import { drawnAsQt, loadLineBreaks, readSvgImage, textAreasAsPaths } from '../../leve/src/svgImage';
+import { drawnAsQt, loadLineBreaks, qtBounds, readSvgImage, textAreasAsPaths } from '../../leve/src/svgImage';
 import { layerRect, tiledAt, type PatternTileAt } from '../../leve/src/svgLayer';
 import { colorMatrixOf, qtFilter, type FilterAt, type Pixels } from '../../leve/src/svgFilter';
 
@@ -967,5 +967,38 @@ describe('markers, symbols, images, layers and patterns (item L4w)', () => {
     expect(out).toMatch(/<image class="" transform="matrix\([^"]*\)" x="0" y="0" width="1" height="1" preserveAspectRatio="none" xlink:href="data:image\/png;base64,iVBORw0KGgo/);
     const pattern = readSvgImage(svg)!.shapes[0].fill!.pattern!;
     expect([pattern.rect, pattern.translation, pattern.viewBox, pattern.bounds]).toEqual([[0, 0, 10, 10], [0, 0], null, null]);
+  });
+});
+
+describe('qtBounds (item L4t2): a file without a viewBox, width or height is the size of its drawing', () => {
+  const svg = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
+  const close = (got: number[] | null, want: number[]) => {
+    expect(got).not.toBeNull();
+    got!.forEach((v, i) => expect(v).toBeCloseTo(want[i], 6));
+  };
+
+  it('unites the shapes, those not shown and those in defs too', () => {
+    close(qtBounds(svg('<rect x="10" y="20" width="30" height="40"/><circle cx="100" cy="50" r="10" display="none"/><defs><rect x="-5" y="0" width="1" height="1"/></defs>')), [-5, 0, 115, 60]);
+    // nothing drawn: a null rectangle
+    expect(qtBounds(svg(''))).toEqual([0, 0, 0, 0]);
+  });
+
+  it('takes half the pen around a shape, square caps at a line and the transforms', () => {
+    close(qtBounds(svg('<rect x="10" y="10" width="20" height="20" stroke="black" stroke-width="4"/>')), [8, 8, 24, 24]);
+    // a horizontal line: its square caps reach half the pen past each end
+    close(qtBounds(svg('<line x1="0" y1="0" x2="10" y2="0" stroke="red" stroke-width="2"/>')), [-1, -1, 12, 2]);
+    // without a pen (stroke none), a line is its two points
+    close(qtBounds(svg('<line x1="0" y1="5" x2="10" y2="7"/>')), [0, 5, 10, 2]);
+    close(qtBounds(svg('<g transform="translate(100 0) scale(2)"><rect x="0" y="0" width="10" height="5"/></g>')), [100, 0, 20, 10]);
+    // a <use>, moved by x and y, and what it uses where it is
+    close(qtBounds(svg('<defs><rect id="r" width="10" height="10"/></defs><use href="#r" x="50" y="50"/>')), [0, 0, 60, 60]);
+  });
+
+  it('measures a text by its line, from its ascent to its descent', () => {
+    // Two glyphs of 639/64 units at 20 px (FreeType's scale cut as Qt does), ascent 16 and descent 4
+    close(qtBounds(svg('<text x="10" y="50" font-family="Edwin" font-size="20">AB</text>'), fakeFaces), [10, 34, 1278 / 64, 20]);
+    close(qtBounds(svg('<text x="10" y="50" font-family="Edwin" font-size="20" text-anchor="end">AB</text>'), fakeFaces), [10 - 1278 / 64, 34, 1278 / 64, 20]);
+    // without the fonts, not measured
+    expect(qtBounds(svg('<text x="10" y="50" font-family="Edwin" font-size="20">AB</text>'))).toBeNull();
   });
 });

@@ -1938,6 +1938,52 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L4t2: six SVG images without a viewBox, width or height (shapes with pens, transforms and curves, texts in
+  // Edwin and FreeSans, a group with defs and uses, a textArea), each at its own size and then stretched. Their size is
+  // the bounds of their drawing, which the page measures (svgImage.ts's qtBounds, downloaded only now) before the score
+  // opens again; before, they had none and were not drawn. The matrices are the desktop's (MuseScore4.exe -r 120 -o).
+  test('SVG images without a viewBox, width or height: the size of their drawing, as the desktop measures it', async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    const readers: string[] = [];
+    page.on('request', (request) => {
+      if (/svgImage/.test(request.url())) readers.push(request.url());
+    });
+    await start(page);
+    expect(readers).toEqual([]);
+    await page.locator('#file').setInputFiles('tests/fixtures/canvas/svg-bounds.mscz');
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    expect(readers.length).toBeGreaterThan(0);
+
+    const button = page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    await button.click();
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click())).bytes.toString('utf8');
+    const matrices = [...svg.matchAll(/class="Image"[^>]*?transform="matrix\(([^)]*)\)"/g)].map((m) => m[1].split(',').map(Number));
+    expect(matrices.length).toBeGreaterThan(40);
+    // shapes with pens, the stars of the group, the FreeSans text (its Windows descent), each at its own size and
+    // stretched; the Edwin texts and the textArea (Edwin's Windows ascent and descent), stretched
+    const desktop = [
+      [0.999061, 0, 0, 0.998563, 713.074, 2100.19],
+      [1.86035, 0, 0, 1.7081, 716.879, 3495.77],
+      [1.49909, 0, 0, 1.50204, 2725.99, 2277.02],
+      [2.68851, 0, 0, 2.70948, 3941.16, 3813.44],
+      [6.51322, 0, 0, 5.16732, 4346.46, 3891.73],
+      [1.99892, 0, 0, 1.61518, 2567.54, 3692.71],
+      [2.31599, 0, 0, 1.4446, 5255.91, 3579.3],
+    ];
+    for (const want of desktop) {
+      const near = matrices.some((m) => m.every((v, i) => Math.abs(v - want[i]) <= 1e-4 * Math.max(1, Math.abs(want[i]))));
+      expect(near, `matrix(${want.join(',')})`).toBe(true);
+    }
+    await context.close();
+  });
+
   // Item L4u: gradients, a style sheet and clip paths as the desktop app exports them (MuseScore4.exe -r 120 -o): in
   // the SVG the shapes with the style sheet's colours, a gradient as black and the clipped shapes whole; in the PDF a
   // gradient as a shading pattern. Item L4v: the text in Edwin and Arial (Liberation Sans) as outlines (SVG) and in its

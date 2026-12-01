@@ -48,8 +48,15 @@ public:
 //! QSvgRenderer::defaultSize gives (QSvgHandler's units at 90 dpi, whole pixels); `drawn` is the file the draw
 //! commands carry for the page to draw: unzipped, its root with the viewBox Qt maps to the rect, that viewBox's width
 //! and height, and preserveAspectRatio="none" (QSvgRenderer stretches it, Qt::IgnoreAspectRatio). Both are empty for
-//! a file without a viewBox, width or height Qt reads (Qt then takes the drawing's bounds).
+//! a file without a viewBox, width or height Qt reads (Qt then takes the drawing's bounds) until the page has measured
+//! them (item L4t2: svgUnmeasuredJson, svgMeasured).
 void readSvg(const muse::ByteArray& file, muse::ByteArray& drawn, muse::SizeF& size);
+
+//! Item L4t2: the SVG files read without a viewBox, width or height whose drawing's bounds are not known yet, as a JSON
+//! array of their texts (unzipped), for the page to measure them (svgImage.ts's qtBounds); each goes to svgMeasured by
+//! its place in that array, until the next call.
+std::string svgUnmeasuredJson();
+void svgMeasured(int index, double x, double y, double width, double height);
 }
 
 #endif // LEVE_IMAGES_H

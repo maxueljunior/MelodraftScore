@@ -11,7 +11,10 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <array>
 #include <cstring>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -621,6 +624,47 @@ std::string svgNumber(double v)
     std::snprintf(text, sizeof(text), "%.10g", v);
     return text;
 }
+
+//! Item L4t2: the bounds of the drawing of each SVG file without a viewBox, width or height, by its text, as the page
+//! measured them (svgImage.ts's qtBounds: QSvgNode::bounds): x, y, width and height. Kept while the engine runs.
+std::map<std::string, std::array<double, 4> > s_svgBounds;
+//! The files read without their bounds known yet (leve_svg_unmeasured), and those handed to the page to measure.
+std::set<std::string> s_svgUnmeasured;
+std::vector<std::string> s_svgMeasuring;
+}
+
+std::string svgUnmeasuredJson()
+{
+    s_svgMeasuring.assign(s_svgUnmeasured.begin(), s_svgUnmeasured.end());
+    s_svgUnmeasured.clear();
+    std::string out = "[";
+    for (const std::string& text : s_svgMeasuring) {
+        if (out.size() > 1) {
+            out += ',';
+        }
+        out += '"';
+        for (const char c : text) {
+            if (c == '"' || c == '\\') {
+                out += '\\';
+                out += c;
+            } else if (static_cast<unsigned char>(c) < 0x20) {
+                char escaped[8];
+                std::snprintf(escaped, sizeof(escaped), "\\u%04x", c);
+                out += escaped;
+            } else {
+                out += c;
+            }
+        }
+        out += '"';
+    }
+    return out + "]";
+}
+
+void svgMeasured(int index, double x, double y, double width, double height)
+{
+    if (index >= 0 && size_t(index) < s_svgMeasuring.size()) {
+        s_svgBounds[s_svgMeasuring[size_t(index)]] = { x, y, width, height };
+    }
 }
 
 void readSvg(const ByteArray& file, ByteArray& drawn, SizeF& size)
@@ -733,15 +777,32 @@ void readSvg(const ByteArray& file, ByteArray& drawn, SizeF& size)
         box[3] = height;
         hasBox = true;
     }
-    // QSvgTinyDocument::size. Without a viewBox Qt takes the drawing's bounds, which only drawing it gives: none here.
+    // QSvgTinyDocument::size. Without a viewBox Qt takes the drawing's bounds (QSvgTinyDocument::viewBox, which is
+    // QSvgNode::bounds then, and draws that rectangle stretched to the target, as with preserveAspectRatio="none"). Item
+    // L4t2: the page measures them (svgImage.ts's qtBounds, with the fonts of the texts) after the score opens, and
+    // opens it again; until then the file has no size, and none when the page could not read it (0 by 0).
+    bool implicitBox = false;
     if (!hasBox) {
-        return;
+        const auto measured = s_svgBounds.find(text);
+        if (measured == s_svgBounds.end()) {
+            s_svgUnmeasured.insert(text);
+            return;
+        }
+        for (int i = 0; i < 4; ++i) {
+            box[i] = measured->second[i];
+        }
+        hasBox = true;
+        implicitBox = true;
     }
     if (sizeWidth <= 0 || sizeHeight <= 0) {
         size = SizeF(std::lround(box[2]), std::lround(box[3]));
     } else {
         size = SizeF(widthPercent ? std::lround(0.01 * sizeWidth * box[2]) : sizeWidth,
                      heightPercent ? std::lround(0.01 * sizeHeight * box[3]) : sizeHeight);
+    }
+    // (an empty drawing: Qt maps nothing to the target, QSvgTinyDocument::mapSourceToTarget)
+    if (implicitBox && !(box[2] > 0 && box[3] > 0)) {
+        return;
     }
 
     // The file the page draws: the root with that viewBox, the same width and height, and stretched to the rect as

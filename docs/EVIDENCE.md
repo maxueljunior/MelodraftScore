@@ -5925,3 +5925,19 @@ The layouts recorded and the rule for an engine before's ops are needed: without
 **The same [run].** `.cache/leve/l7m6/same.mjs` (L7m5's: every page, the saved `.mscz` but `<eid>` and `<linkedTo>`, and the first part's pages; each file twice in one engine) on the 201 files: 402 of 402 the same. `compare-engines.mjs` in the container, the L7m5 engine against the new one: 2520 files, 2517 the same, 22 that open in neither; the 3 others (`adeste`, `layout_elements_tab`, `lyrics_multiverses`: lyrics with melismas, as before) the same opened alone, twice in each engine. Against the real app 4.7.6 (`compare-musicxml.mjs` through `.cache/leve/l7m6/cmpxml.mjs`), the same as with the L7m5 engine: Overture 154 of 154, Capella 27 of 32 (L4b3's 5). Nothing deleted twice: the 201 files opened 3 times in a row in one engine, the `cycles.mjs` runs above, and L7m3's `measure.sh` (0 KB per cycle everywhere; the score opened after draws 513,744 and saves 102,229 bytes).
 
 **Size [run].** With Brotli (quality 11): the engine without its parts 2,123,338 → 2,124,585 bytes, `leve_engine.js` 24,602 (the same), `capella` 41,277 → 42,237, `ove` 47,576 → 47,449. The engine's heap with `triumph` opened: 13,755 KB in both.
+
+### L4t2: an SVG image without a viewBox, width or height (2026-11-30)
+
+`tests/fixtures/canvas/svg-bounds.mscz`: six SVG images without a viewBox, width or height (a: shapes with pens; b: a rotated group with a stroked curve and a skewed ellipse; c: texts in Edwin and FreeSans and a square; d: defs with a star used twice, a group with an opacity, a hidden rectangle, width="320" alone; e: a textArea in Edwin; f: "gyp" in FreeSans), each at its own size (row 1) and stretched to 10 x 6 spatium (row 2). Against `MuseScore4.exe -r 120 -o` (PNG, SVG, PDF):
+
+| | result |
+|---|---|
+| SVG, class="Image" paths with a matrix (app 41) | 41 with the same d and matrix in the light app's, largest relative difference 5e-5 |
+| SVG, the line of image a | the app writes a `<polyline>`, the light app a `<path>` (same matrix; item L4w8) |
+| PDF at 120 dpi, pixels over 40 with no neighbour within 40, 8 ink regions | 0, 0, 0, 0, 0, 0, 0, 11 (the stretched textArea) |
+| PNG at 120 dpi, ink boxes | within 1 pixel; the rest is text antialiasing (as L4z2) |
+| Edwin 96 px, bounds top (image c) | Qt's line ascent is OS/2 winAscent 1116/1000 (107.136 px), not the 737 the drawing uses; the stretched image's y scale 1.61518 (app) and 1.6151 (light) |
+| Edwin 56 px textArea, bounds height (image e) | lines 1.1 x ceil(79.408) apart, 343.41 high (winAscent 1116 + winDescent 302); y scale 1.4446 (app), 1.44454 (light); before this, 240.78 (1.6x taller drawing) |
+| FreeSans 80 px "gyp" (image f) | descent winDescent 300 (not hhea's 200): matrix 6.51322, 5.16732 in both |
+
+Before the item the engine gave these files no size and the images were not drawn. `compare-engines.mjs` against the engine before: 2524 files, 2524 the same.

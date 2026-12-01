@@ -201,6 +201,11 @@ export interface FaceMetrics {
   ascent?: number;
   descent?: number;
   minRightBearing?: number;
+  /** Item L4t2: the ascent and descent without QFont::PreferTypoLineMetrics, as QSvgNode::bounds measures a text in
+   *  its own painter's font: 'hhea', overridden by OS/2's typographic metrics with USE_TYPO_METRICS, else by its
+   *  Windows ones (QFontEngine::processOS2Table). */
+  plainAscent?: number;
+  plainDescent?: number;
 }
 
 /** A font file's FaceMetrics. */
@@ -218,6 +223,13 @@ export function faceMetrics(bytes: Uint8Array): FaceMetrics {
     const v = view(hhea);
     if (v.getInt16(4) !== 0 || v.getInt16(6) !== 0) [metrics.ascent, metrics.descent] = [v.getInt16(4), -v.getInt16(6)];
     metrics.minRightBearing = v.getInt16(14);
+  }
+  [metrics.plainAscent, metrics.plainDescent] = [metrics.ascent, metrics.descent];
+  if (os2 && os2.length >= 78) {
+    const v = view(os2);
+    if (v.getUint16(62) & 0x80) {
+      if (v.getInt16(68) !== 0 || v.getInt16(70) !== 0) [metrics.plainAscent, metrics.plainDescent] = [v.getInt16(68), -v.getInt16(70)];
+    } else if (v.getUint16(74) !== 0 || v.getUint16(76) !== 0) [metrics.plainAscent, metrics.plainDescent] = [v.getUint16(74), v.getUint16(76)];
   }
   // The typographic ones, as with QFont::PreferTypoLineMetrics: the desktop app's lines measure so in Edwin, FreeSerif,
   // FreeSans, MuseJazz Text and Liberation Sans (item L4y), none of which sets USE_TYPO_METRICS.
