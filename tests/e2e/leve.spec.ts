@@ -2293,6 +2293,8 @@ test.describe('light version', () => {
     );
     expect(hidden.find(([text]) => text?.startsWith('Ơn ưa'))?.[1]).toBe('Ơưạảợư');
     expect(hidden.find(([text]) => text === 'ảạ')?.[1]).toBe('ảạ');
+    // Item L2k15: and "ƀ", as Selawik's "b" and the hyphen where Segoe UI has its stroke
+    expect(hidden.find(([text]) => text === 'Ơƀ')?.[1]).toBe('Ơƀ');
     await context.close();
   });
 

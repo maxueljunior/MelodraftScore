@@ -396,8 +396,8 @@ describe('segoeParts', () => {
     };
     // most of the "char" lines' characters (190, 191 and 189): the others are drawn where Segoe UI has the ink already;
     // and (item L2k9) 138 of the "other" lines' characters in each weight, and (item L2k14) the 36 with a hook above or
-    // an inverted breve, with DejaVu Sans's mark
-    expect([places('selawk.ttf').size, places('selawkb.ttf').size, places('selawkl.ttf').size]).toEqual([160 + 174, 167 + 174, 171 + 174]);
+    // an inverted breve, with DejaVu Sans's mark; and (item L2k15) 54, 49 and 56 of those without a decomposition
+    expect([places('selawk.ttf').size, places('selawkb.ttf').size, places('selawkl.ttf').size]).toEqual([160 + 174 + 54, 167 + 174 + 49, 171 + 174 + 56]);
     // "ố": Selawik's "ô" (its "o" and circumflex) and the acute, which Segoe UI puts on the circumflex's right and not
     // above it; "ǎ": the "a" 8 units to the left, as Segoe UI's first component
     expect(segoeParts(regular, 'ố')).toEqual({
@@ -521,6 +521,17 @@ describe('the "other" characters drawn as Selawik’s parts', () => {
       { id: 116, cluster: 0, advance, dx: 0, dy: 0, raw: advance, parts: 2 },
       { id: 698, cluster: 0, advance: 0, dx: 972 - advance, dy: -86, raw: 0, file: dejaVu },
     ]);
+  });
+
+  // Item L2k15: a letter without a decomposition as Selawik's letter and what tells it apart, where Segoe UI has them
+  it('has the letters without a decomposition that Selawik’s glyphs draw', () => {
+    // "ƀ": Selawik's "b" and the hyphen where Segoe UI's stroke is; "ȸ": its "d" and "b"; "ǀ": its "|"
+    expect(segoeParts(regular, 'ƀ')).toEqual({ ids: [0], parts: [{ id: 127, x: 0, y: 10 }, { id: 275, x: -112, y: 748 }] });
+    expect(segoeParts(regular, 'ȸ')!.parts.length).toBe(2);
+    expect(segoeParts(regular, 'ǀ')).toEqual({ ids: [0], parts: [{ id: 307, x: 0, y: 0 }] });
+    for (const c of 'ƀƁƇƉƗƵǀǁǃȸȹỺỻ') expect(segoeDrawnAsParts(regular, c), c).toBe(true);
+    // not as another letter that looks like it ("ĸ", "ẞ", "Ⱥ"), nor turned or mirrored ("ǝ", "Ǝ"), nor scaled ("ª")
+    for (const c of 'ĸẞȺǝƎª') expect(segoeDrawnAsParts(regular, c), c).toBe(false);
   });
 
   it('puts the parts in place of Selawik’s .notdef, at Segoe UI’s advance, the kerning on the last', () => {

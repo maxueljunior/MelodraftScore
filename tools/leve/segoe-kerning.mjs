@@ -42,6 +42,9 @@
 // DejaVu Sans's glyph: "place" lines too, each part placed on Segoe UI's outline as in item L2k7.
 // Item L2k14: and those with a hook above or an inverted breve ("ả", "ở", "ȃ"), which no glyph of Selawik draws, with
 // Selawik's base and DejaVu Sans's mark (DEJAVU_MARKS: a part "d<glyph>", of DejaVu Sans).
+// Item L2k15: and those without a decomposition that Selawik's glyphs draw as their letter and what tells it apart
+// ("ƀ" as "b" and a stroke, "Ƈ" as "C" and a hook, "ȸ" as "d" and "b": PIECES), where that has more of Segoe UI's ink
+// and its box is not farther from Segoe UI's than DejaVu Sans's glyph's.
 //   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -377,6 +380,34 @@ const DEJAVU_MARKS = new Set([0x309, 0x311]);/** Item L2k9: the characters witho
  *  compatibility decomposition, "ǆ" as "dž"), and "ŉ" as the right single quotation mark and "n". */
 const DRAWN_AS = { 'ŉ': '’n' };
 const DIGRAPHS = /^[Ǆ-ǌǱ-ǳ]$/u;
+/** Item L2k15: the characters of the Latin blocks without a decomposition that Selawik's glyphs draw as their letter and
+ *  what tells it apart (a stroke as the hyphen, the en dash, the macron or the combining short or long stroke overlay; a
+ *  hook as a quotation mark, the comma or the cedilla; the parts of a digraph or ligature; "ǀ" and "ǃ" as "|" and "!"),
+ *  each part placed where Segoe UI has that ink as in item L2k9: the ways to try, apart by " ", each its parts apart by
+ *  "," (a part "," is the comma). Not another letter that looks like it ("ĸ" as "k", "ẞ" as "B", "Ⱥ" as "A"), nor a
+ *  glyph turned, mirrored or scaled ("ǝ", "Ǝ", "ª"), which the page does not draw, nor a stroke as the solidus (Selawik's
+ *  "/" is a component transformed: "Ⱥ", "Ȼ", "Ɇ"). */
+const PIECES = {
+  'ƀ': 'b,- b,̵ b,¯', 'Ɓ': "B,‘ B,'", 'Ƃ': 'b,¯ b,-', 'ƃ': 'b,¯ b,-', 'Ƈ': 'C,‘ C,’', 'ƈ': 'c,‘ c,’', 'Ɖ': 'Đ D,̵ D,-',
+  'Ɗ': "D,‘ D,'", 'Ƌ': 'd,¯ d,-', 'ƌ': 'd,¯ d,-', 'Ƒ': 'F,, F,¸', 'Ɠ': 'G,‘ G,’', 'ƕ': 'h,v', 'Ɨ': 'I,- I,̵',
+  'Ƙ': 'K,‘ K,’', 'ƙ': 'k,‘ k,’', 'ƚ': 'l,- l,̵', 'Ɲ': 'N,ȷ N,, N,¸', 'ƞ': 'n,ı', 'Ɵ': 'O,̶ O,̵ O,-', 'Ƣ': 'O,ı',
+  'ƣ': 'o,ı', 'Ƥ': "P,‘ P,'", 'ƥ': 'p,‘ p,’', 'ƫ': 't,¸ t,̦ t,,', 'Ƭ': "T,‘ T,'", 'ƭ': 't,‘ t,’', 'Ʈ': 'T,, T,̦',
+  'Ƴ': 'Y,’ Y,‘', 'ƴ': 'y,’ y,‘', 'Ƶ': 'Z,̵ Z,-', 'ƶ': 'z,̵ z,-', 'ƻ': '2,̵ 2,-', 'ǀ': '|', 'ǁ': '|,|', 'ǂ': '|,=',
+  'ǃ': '!', 'Ǥ': 'G,̵ G,- G,–', 'ǥ': 'g,̵ g,- g,–', 'Ƕ': 'H,u', 'ȡ': 'd,,', 'ȴ': 'l,,', 'ȵ': 'n,,', 'ȶ': 't,,',
+  'ȸ': 'd,b', 'ȹ': 'q,p', 'Ȥ': 'Z,¸ Z,,', 'ȥ': 'z,¸ z,,', 'Ƚ': 'L,- L,̵', 'ȿ': 's,,', 'ɀ': 'z,,',
+  'Ƀ': 'B,̵ B,- B,–', 'Ʉ': 'U,̶ U,– U,̵ U,-', 'Ɉ': 'J,̵ J,-', 'ɉ': 'j,- j,̵', 'Ɋ': 'Q,,', 'ɋ': 'q,,', 'Ɍ': 'R,̵ R,-', 'ɍ': 'r,̵ r,-', 'Ɏ': 'Y,– Y,̵ Y,-',
+  'ɏ': 'y,– y,̵ y,-', 'ẚ': "a,' a,’", 'Ỻ': 'L,L', 'ỻ': 'l,l',
+};
+/** a way of PIECES as its parts: "N,," is "N" and "," */
+const piecesOf = (way) => {
+  const parts = [];
+  for (let i = 0; i < way.length; i += 1) {
+    const end = way[i] === ',' ? i + 1 : way.indexOf(',', i) < 0 ? way.length : way.indexOf(',', i);
+    parts.push(way.slice(i, end));
+    i = end;
+  }
+  return parts;
+};
 
 const check = process.argv.includes('--check');
 const out = 'leve/src/segoeKerning.ts';
@@ -772,13 +803,14 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     if (!(c <= 0x24f || (c >= 0x1e00 && c <= 0x1eff))) continue;
     const decomposed = [...t.normalize('NFD')];
     const letters = decomposed.length > 1 ? decomposed[0] : (DRAWN_AS[t] ?? (DIGRAPHS.test(t) ? t.normalize('NFKD') : null));
-    // (not where Selawik has not the base: "Ǯ", "ẛ")
-    if (!letters || ![...letters].every((x) => selawikTt.map.has(x.codePointAt(0)))) continue;
+    // (not where Selawik has not the base: "Ǯ", "ẛ"; item L2k15: PIECES's)
+    const pieces = !letters && PIECES[t];
+    if (!pieces && (!letters || ![...letters].every((x) => selawikTt.map.has(x.codePointAt(0))))) continue;
     // (item L2k14: a mark of DEJAVU_MARKS as itself, drawn by DejaVu Sans)
     const marks = decomposed
       .slice(1)
       .map((m) => (selawikTt.map.has(m.codePointAt(0)) ? m : (MARKS_AS[m.codePointAt(0)] ?? (DEJAVU_MARKS.has(m.codePointAt(0)) ? m : undefined))));
-    if (marks.some((m) => !m)) continue;
+    if (!pieces && marks.some((m) => !m)) continue;
     const inDejaVu = (m) => DEJAVU_MARKS.has(m.codePointAt(0));
     const shapedIn = (font, text) => {
       const shaped = font.shape(text);
@@ -801,21 +833,35 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
       }
       return parts;
     };
-    // the base (its glyphs moved as one), then each mark's glyphs, each a part
-    const base = simple(letters);
-    const groups = [base, ...marks.flatMap((m) => (inDejaVu(m) ? [simple(m, dejaVu, dejaVuTt)] : [...m].map((x) => simple(x))))];
-    const drawn = groups.map((g) => g.flatMap(([id, x, y, font]) => outlineSegments(font, id, x, y)));
     const target = outlineSegments(segoe, segoeGlyph, 0, 0);
     const own = segoeTt.glyph(segoeGlyph);
-    const fixed = decomposed.length > 1 && /\p{L}/u.test(t) ? (own.components ? [own.components[0].dx, own.components[0].dy] : [0, 0]) : null;
-    const moves = placeParts(target, drawn, fixed, true);
-    const placed = drawn.flatMap((s, i) => s.map(([x1, y1, x2, y2]) => [x1 + moves[i][0], y1 + moves[i][1], x2 + moves[i][0], y2 + moves[i][1]]));
     const dejaVuGlyphs = dejaVu.shape(t);
     if (dejaVuGlyphs.length !== 1 || !dejaVuGlyphs[0].id) throw new Error(`${weight}: U+${c.toString(16)}: DejaVu Sans has it not`);
     const before = outlineSegments(dejaVu, dejaVuGlyphs[0].id, 0, 0);
     const box = segmentsBox(target);
     const far = (segments) => Math.round(Math.max(...segmentsBox(segments).map((v, k) => Math.abs(v - box[k]))));
-    const better = overlap(target, placed) > overlap(target, before);
+    /** a drawing's parts (each a group of simple glyphs, moved as one) placed: [the groups, their moves, the segments] */
+    const place = (groups, fixed) => {
+      const drawn = groups.map((g) => g.flatMap(([id, x, y, font]) => outlineSegments(font, id, x, y)));
+      const moves = placeParts(target, drawn, fixed, true);
+      return [groups, moves, drawn.flatMap((s, i) => s.map(([x1, y1, x2, y2]) => [x1 + moves[i][0], y1 + moves[i][1], x2 + moves[i][0], y2 + moves[i][1]]))];
+    };
+    let groups, moves, placed;
+    if (pieces) {
+      // (item L2k15: of PIECES's ways, each part placed with none fixed, those whose box is not farther from Segoe UI's
+      // than DejaVu Sans's glyph's, the one with most of Segoe UI's ink)
+      const ways = pieces
+        .split(' ')
+        .map((way) => place(piecesOf(way).map((p) => simple(p)), null))
+        .filter((w) => far(w[2]) <= far(before));
+      [groups, moves, placed] = ways.reduce((a, w) => (!a || overlap(target, w[2]) > overlap(target, a[2]) ? w : a), null) ?? [null, null, before];
+    } else {
+      // the base (its glyphs moved as one), then each mark's glyphs, each a part
+      const base = simple(letters);
+      const fixed = decomposed.length > 1 && /\p{L}/u.test(t) ? (own.components ? [own.components[0].dx, own.components[0].dy] : [0, 0]) : null;
+      [groups, moves, placed] = place([base, ...marks.flatMap((m) => (inDejaVu(m) ? [simple(m, dejaVu, dejaVuTt)] : [...m].map((x) => simple(x))))], fixed);
+    }
+    const better = !!groups && overlap(target, placed) > overlap(target, before);
     otherDistances.push([far(before), better ? far(placed) : far(before)]);
     if (!better) continue;
     const parts = groups.flatMap((g, i) => g.map(([id, x, y, font]) => ` ${font === dejaVu ? 'd' : ''}${id} ${x + moves[i][0]} ${y + moves[i][1]}`));
