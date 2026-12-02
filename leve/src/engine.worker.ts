@@ -15,7 +15,10 @@ import {
   isSvg,
   segoeKerningFileOf,
   segoePairs,
+  segoePartFilesByChar,
+  segoePartFilesOfPage,
   withPainterFont,
+  type DrawFont,
   type DrawItem,
   type DrawPage,
   type DrawPixmap,
@@ -1606,8 +1609,47 @@ async function drawnFrom(json: string, dpi?: number): Promise<{ result: DrawnPag
     }
     fonts.push(font);
   }
+  // Item L2k18: the files of other fonts the engine knows not whose glyphs draw a text's character (Noto Sans and Inter,
+  // cut: draw.ts's segoePartFace), only for a page with such a character, under their file as the family; the canvas
+  // keeps them (noteFace). One that does not come leaves the character as it was (in the engine's font).
+  for (const file of segoePartFilesOfPage(page, segoePartFilesOfFont)) {
+    const key = `${file}|${file}`;
+    const font: PageFont = { key, family: file, bold: false, italic: false };
+    if (!sentFonts.has(key)) {
+      await loadAhead([file]);
+      const { node } = e.FS.lookupPath(`/res/${file}`);
+      if (missing.has(node)) continue;
+      font.bytes = fontForBrowser(node.contents!.subarray(0, node.usedBytes));
+      transfer.push(font.bytes.buffer);
+      sentFonts.add(key);
+    }
+    fonts.push(font);
+  }
   await withTextAreas(page, dpi);
   return { result: { page, fonts }, transfer };
+}
+
+/** Item L2k18: for a text's font whose file is Selawik's, the characters whose parts are glyphs of a file the engine knows
+ *  not (draw.ts's segoePartFilesByChar, from the table the engine read with the file), by style and by file; null for
+ *  another font, or where the table did not come. */
+const partFilesByStyle = new Map<string, Map<string, string[]> | null>();
+const partFilesByFile = new Map<string, Map<string, string[]> | null>();
+function segoePartFilesOfFont(font: DrawFont): Map<string, string[]> | null {
+  const style = `${font.family}|${font.weight >= 75}|${Boolean(font.italic)}|${font.type ?? 0}`;
+  if (!partFilesByStyle.has(style)) {
+    const file = engineFaceFile(font.family, font.weight >= 75, Boolean(font.italic), font.type ?? 0)?.file;
+    const table = file ? segoeKerningFileOf(file) : null;
+    if (file && table && !partFilesByFile.has(file)) {
+      try {
+        partFilesByFile.set(file, segoePartFilesByChar(segoePairs(new TextDecoder().decode(engineFontBytes(table)), file)));
+      } catch {
+        // the table did not come: as before
+        return null;
+      }
+    }
+    partFilesByStyle.set(style, file ? (partFilesByFile.get(file) ?? null) : null);
+  }
+  return partFilesByStyle.get(style)!;
 }
 
 // --- The selection (item L5j): a click on a page selects what it hits (leve_select). The playback hears of it

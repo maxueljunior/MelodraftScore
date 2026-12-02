@@ -76,4 +76,15 @@ for (const dir of textFonts) {
   files += 1;
   bytes += readFileSync(table).length;
 }
+// The free fonts cut to the glyphs that draw a character of Segoe UI no piece of Selawik draws nearer (item L2k18,
+// tools/leve/segoe-kerning.mjs: Noto Sans and Inter), with their licences, into fonts/segoe-parts.
+{
+  const parts = resolve(import.meta.dirname, 'engine/fonts/segoe-parts');
+  mkdirSync(join(out, 'fonts/segoe-parts'), { recursive: true });
+  for (const name of readdirSync(parts)) {
+    copyFileSync(join(parts, name), join(out, 'fonts/segoe-parts', name));
+    files += 1;
+    bytes += readFileSync(join(parts, name)).length;
+  }
+}
 console.log(`${files} files, ${(bytes / 1e6).toFixed(1)} MB, in ${out}`);

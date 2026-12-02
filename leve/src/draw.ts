@@ -97,9 +97,63 @@ export function scaledOutline<T>(outline: ArrayLike<number>, m: [number, number,
 
 /** Item L2k14: the files a part can be a glyph of besides Selawik, by the letter before its glyph in a "place" line
  *  ("d706"): DejaVu Sans, the font the engine draws those characters with (fonts/fallback.txt). In segoePairs's
- *  numbers, a part's glyph plus 65536 times the file's place here (from 1). */
-const SEGOE_PART_FILES: Record<string, string> = { d: 'fonts/dejavu/DejaVuSans.ttf' };
+ *  numbers, a part's glyph plus 65536 times the file's place here (from 1). Item L2k18: and the free fonts whose one
+ *  glyph draws a character no piece of Selawik draws nearer ("Ʒ", "ĸ", "Ỽ"), each cut to those glyphs (segoe-kerning.mjs's
+ *  PART_FONTS): Noto Sans and Inter, regular, bold and light; the engine knows them not, and the page downloads one
+ *  only for a text with such a character (segoePartFilesOf). */
+const SEGOE_PART_FILES: Record<string, string> = {
+  d: 'fonts/dejavu/DejaVuSans.ttf',
+  n: 'fonts/segoe-parts/NotoSans-Regular.ttf',
+  b: 'fonts/segoe-parts/NotoSans-Bold.ttf',
+  l: 'fonts/segoe-parts/NotoSans-Light.ttf',
+  i: 'fonts/segoe-parts/Inter-Regular.ttf',
+  j: 'fonts/segoe-parts/Inter-Bold.ttf',
+  k: 'fonts/segoe-parts/Inter-Light.ttf',
+};
 const SEGOE_PART_LETTERS = Object.keys(SEGOE_PART_FILES);
+
+/** Item L2k18: a file of SEGOE_PART_FILES the engine knows not (all but DejaVu Sans), as leve_font_file would give it:
+ *  itself, bold when it is the bold one; null for any other family. */
+export function segoePartFace(family: string): FaceFile | null {
+  if (!family.startsWith('fonts/segoe-parts/') || !Object.values(SEGOE_PART_FILES).includes(family)) return null;
+  return { file: family, bold: family.endsWith('-Bold.ttf'), italic: false };
+}
+
+/** Item L2k18: from the table's pairs of a file of Selawik (segoePairs), each character the engine measures as Segoe
+ *  UI's glyph whose parts are glyphs of a file the engine knows not (segoePartFace), with those files: a small map the
+ *  engine worker keeps in place of the pairs. */
+export function segoePartFilesByChar(pairs: Map<string, number> | null | undefined): Map<string, string[]> {
+  const byChar = new Map<string, string[]>();
+  for (const key of pairs?.keys() ?? []) {
+    if (key[0] !== SEGOE_PLACE || key.length !== 1 + (key.codePointAt(1)! > 0xffff ? 2 : 1)) continue;
+    const ch = key.slice(1);
+    if (segoeAdvance(pairs, ch) === undefined) continue;
+    const files = [...new Set(segoeParts(pairs, ch)!.parts.flatMap((p) => (p.file && segoePartFace(p.file) ? [p.file] : [])))];
+    if (files.length) byChar.set(ch, files);
+  }
+  return byChar;
+}
+
+/** Item L2k18: the files of other fonts the engine knows not that the parts of a page's texts' characters are glyphs
+ *  of, with `byCharOf` (segoePartFilesByChar) of a text's own font, none for a font that is not Selawik: what the page
+ *  downloads with the page's fonts, only for a text with such a character. */
+export function segoePartFilesOfPage(page: DrawPage, byCharOf: (font: DrawFont) => Map<string, string[]> | null): string[] {
+  const files = new Set<string>();
+  const walk = (item: DrawItem) => {
+    for (const d of item.datas ?? []) {
+      const state = page.states[d.state];
+      for (const text of d.texts ?? []) {
+        // (only a text with a character of the Latin blocks, the only ones drawn so)
+        if (!state || !/[ª-ɏḀ-ỿ]/.test(text.text)) continue;
+        const byChar = byCharOf(state.font);
+        if (byChar?.size) for (const ch of text.text) for (const file of byChar.get(ch) ?? []) files.add(file);
+      }
+    }
+    for (const child of item.children ?? []) walk(child);
+  };
+  walk(page.item);
+  return [...files];
+}
 
 /** Item L2k7: the parts of Selawik's drawing of `ch`, moved where Segoe UI's glyph has their ink, and the glyphs HarfBuzz
  *  shapes it in alone (`ids`), from segoePairs's pairs; undefined for a character whose drawing is not moved. */
@@ -436,7 +490,8 @@ export function textPieces(item: DrawText, font: DrawFont, partsOf?: (font: Draw
  *  its `next`, joined to the one before; the piece as it is where none is drawn as parts. */
 function asParts(piece: TextPiece, partsOf: (font: DrawFont, ch: string) => boolean): TextPiece[] {
   const segoe = piece.segoe;
-  if (!segoe || piece.notdef || piece.direction === 'rtl') return [piece];
+  // (item L2k18: a .notdef piece too, "Ỽ" in bold, which no font of the engine's has: the others stay .notdef)
+  if (!segoe || piece.direction === 'rtl') return [piece];
   const chars = [...piece.text];
   const drawn = chars.map((ch) => partsOf(segoe.font, ch));
   if (!drawn.some(Boolean)) return [piece];
@@ -450,7 +505,7 @@ function asParts(piece: TextPiece, partsOf: (font: DrawFont, ch: string) => bool
     const cutPiece: TextPiece = {
       font: cut.parts ? segoe.font : piece.font,
       text: cut.text,
-      notdef: false,
+      notdef: !cut.parts && piece.notdef,
       direction: piece.direction,
       segoe: { font: segoe.font, next: after ? String.fromCodePoint(after.text.codePointAt(0)!) : segoe.next },
     };
@@ -671,6 +726,19 @@ interface CanvasPart {
   path?: Path2D;
 }
 
+/** Item L2k18: a TrueType file's units per em (its head table's), 0 where it has none. */
+function unitsPerEm(file: Uint8Array): number {
+  const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
+  try {
+    for (let i = 0, count = view.getUint16(4); i < count; i += 1) {
+      if (view.getUint32(12 + 16 * i) === 0x68656164) return view.getUint16(view.getUint32(12 + 16 * i + 8) + 18);
+    }
+  } catch {
+    // a table out of the file
+  }
+  return 0;
+}
+
 /** Item L2k7: the outlines of simple glyphs of a TrueType file, each as its commands in font units, y up: 0 move to x,
  *  y; 1 line to x, y; 2 quadratic curve by x1, y1 to x, y; 4 close (as hb.ts's outline). A glyph the file has not, or
  *  a composite one (the table's parts are simple glyphs), is left out. */
@@ -776,11 +844,19 @@ function canvasPlaces(file: Uint8Array, kerning: Map<string, number>): { places:
   if (!placed.size) return undefined;
   const all = [...placed.values()].flat();
   const outlines = new Map<string, Map<number, number[]>>();
+  // (item L2k18: in units of 2048, the places', from a file of another em: Noto Sans's 1000)
+  const ems = new Map<string, number>();
   for (const source of new Set(all.map((p) => p.file ?? ''))) {
     const bytes = source ? partFiles.get(source) : file;
-    if (bytes) outlines.set(source, trueTypeOutlines(bytes, [...new Set(all.filter((p) => (p.file ?? '') === source).map((p) => p.id))]));
+    if (!bytes) continue;
+    outlines.set(source, trueTypeOutlines(bytes, [...new Set(all.filter((p) => (p.file ?? '') === source).map((p) => p.id))]));
+    ems.set(source, unitsPerEm(bytes));
   }
-  const outlineOf = (p: SegoePart) => outlines.get(p.file ?? '')?.get(p.id);
+  const outlineOf = (p: SegoePart) => {
+    const outline = outlines.get(p.file ?? '')?.get(p.id);
+    const k = SEGOE_UPEM / (ems.get(p.file ?? '') || SEGOE_UPEM);
+    return outline && k !== 1 ? scaledOutline(outline, [k, 0, 0, k], (v) => v) : outline;
+  };
   const places = new Map<string, CanvasPart[]>();
   let waits = false;
   for (const [ch, parts] of placed) {

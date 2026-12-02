@@ -2292,11 +2292,20 @@ test.describe('light version', () => {
       [...document.querySelectorAll('#print-root text')].map((t) => [t.textContent, [...t.querySelectorAll('tspan[fill-opacity="0"]')].map((s) => s.textContent).join('')]),
     );
     // (item L2k17: and "ǝ", Selawik's "e" turned)
-    expect(hidden.find(([text]) => text?.startsWith('Ơn ưa'))?.[1]).toBe('Ơưǝạảợư');
+    expect(hidden.find(([text]) => text?.startsWith('Ơn ưa'))?.[1]).toBe('Ơưǝĸạảợư');
     expect(hidden.find(([text]) => text === 'ǝu')?.[1]).toBe('ǝ');
     expect(hidden.find(([text]) => text === 'ảạ')?.[1]).toBe('ảạ');
     // Item L2k15: and "ƀ", as Selawik's "b" and the hyphen where Segoe UI has its stroke
     expect(hidden.find(([text]) => text === 'Ơƀ')?.[1]).toBe('Ơƀ');
+    // Item L2k18: and "ĸ ſ ẞ ỽ", one glyph of Inter or Noto Sans where Segoe UI has its ink ("ỽ" in bold, before the
+    // .notdef), those files cut and downloaded for this score only
+    expect(hidden.find(([text]) => text?.startsWith('Ưu '))?.[1]).toBe('Ưỽĸſ');
+    expect(files.filter((file) => file.startsWith('segoe-parts/')).sort()).toEqual([
+      'segoe-parts/Inter-Bold.ttf',
+      'segoe-parts/Inter-Light.ttf',
+      'segoe-parts/Inter-Regular.ttf',
+      'segoe-parts/NotoSans-Light.ttf',
+    ]);
     await context.close();
   });
 

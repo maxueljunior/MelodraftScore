@@ -16,10 +16,14 @@ import {
   segoeOther,
   segoePairs,
   segoeParts,
+  segoePartFace,
+  segoePartFilesByChar,
+  segoePartFilesOfPage,
   scaledOutline,
   textPieces,
   trueTypeOutlines,
   type DrawFont,
+  type DrawPage,
 } from '../../leve/src/draw';
 
 const table = readFileSync('tools/leve/engine/fonts/segoe-kerning.txt', 'utf8');
@@ -398,11 +402,12 @@ describe('segoeParts', () => {
     // most of the "char" lines' characters (190, 191 and 189): the others are drawn where Segoe UI has the ink already;
     // and (item L2k9) 138 of the "other" lines' characters in each weight, and (item L2k14) the 36 with a hook above or
     // an inverted breve, with DejaVu Sans's mark; and (item L2k15) 54, 49 and 56 of those without a decomposition, and
-    // (item L2k17) 15, 12 and 15 with a part turned, mirrored or scaled
+    // (item L2k17) 15, 12 and 15 with a part turned, mirrored or scaled; and (item L2k18) 48, 58 and 47 of those still
+    // drawn whole in another font, as one glyph of DejaVu Sans, Noto Sans or Inter moved
     expect([places('selawk.ttf').size, places('selawkb.ttf').size, places('selawkl.ttf').size]).toEqual([
-      160 + 174 + 54 + 15,
-      167 + 174 + 49 + 12,
-      171 + 174 + 56 + 15,
+      160 + 174 + 54 + 15 + 48,
+      167 + 174 + 49 + 12 + 58,
+      171 + 174 + 56 + 15 + 47,
     ]);
     // "ố": Selawik's "ô" (its "o" and circumflex) and the acute, which Segoe UI puts on the circumflex's right and not
     // above it; "ǎ": the "a" 8 units to the left, as Segoe UI's first component
@@ -505,9 +510,9 @@ describe('the "other" characters drawn as Selawik’s parts', () => {
     // "ạ": Selawik's "a" where it is, and the full stop where Segoe UI's dot below is
     expect(segoeParts(regular, 'ạ')).toEqual({ ids: [0], parts: [{ id: 116, x: 0, y: 0 }, { id: 259, x: 300, y: -294 }] });
     for (const c of 'ạợǆŉḌ') expect(segoeDrawnAsParts(regular, c), c).toBe(true);
-    // not a letter Selawik has not the base of, nor "ĸ"; nor a character of a "char" line (drawn as Selawik's
-    // composition, item L2k7)
-    for (const c of 'Ǯĸỽố') expect(segoeDrawnAsParts(regular, c), c).toBe(false);
+    // not a character of a "char" line (drawn as Selawik's composition, item L2k7); nor "Ʋ", whose DejaVu Sans glyph
+    // is nearer than any (item L2k18)
+    for (const c of 'ốƲ') expect(segoeDrawnAsParts(regular, c), c).toBe(false);
   });
 
   // Item L2k14: the hook above and the inverted breve, which no glyph of Selawik draws, as DejaVu Sans's glyph of the
@@ -536,8 +541,8 @@ describe('the "other" characters drawn as Selawik’s parts', () => {
     expect(segoeParts(regular, 'ȸ')!.parts.length).toBe(2);
     expect(segoeParts(regular, 'ǀ')).toEqual({ ids: [0], parts: [{ id: 307, x: 0, y: 0 }] });
     for (const c of 'ƀƁƇƉƗƵǀǁǃȸȹỺỻ') expect(segoeDrawnAsParts(regular, c), c).toBe(true);
-    // not as another letter that looks like it ("ĸ", "ẞ"; "Ⱥ" not as "A")
-    for (const c of 'ĸẞȺ') expect(segoeDrawnAsParts(regular, c), c).toBe(false);
+    // not as another letter that looks like it ("ĸ", "ẞ"; "Ⱥ" not as "A"): one glyph of another font (item L2k18)
+    for (const c of 'ĸẞȺ') expect(segoeParts(regular, c)!.parts.every((p) => p.file && !p.file.includes('selawik')), c).toBe(true);
   });
 
   // Item L2k17: a part turned, mirrored or scaled, with its scale after its place ("a b c d")
@@ -582,17 +587,86 @@ describe('the "other" characters drawn as Selawik’s parts', () => {
 
   it('cuts the engine’s piece where its characters are drawn as parts, in the text’s own font', () => {
     const partsOf = (f: DrawFont, ch: string) => segoeDrawnAsParts(regular, ch) && f === segoe;
-    // "Aạĸe": "ạĸ" measured as Segoe UI's glyphs, drawn in DejaVu Sans by the engine's piece
-    const pieces = textPieces({ text: 'Aạĸe', runs: [[0, 1, ''], [1, 2, dejaVu, 0, 0, 3], [3, 1, '', 0, 0, 2]] }, segoe, partsOf);
+    // "AạƲe": "ạƲ" measured as Segoe UI's glyphs, drawn in DejaVu Sans by the engine's piece
+    const pieces = textPieces({ text: 'AạƲe', runs: [[0, 1, ''], [1, 2, dejaVu, 0, 0, 3], [3, 1, '', 0, 0, 2]] }, segoe, partsOf);
     expect(pieces.map((p) => [p.text, p.font.family, p.segoe ? p.segoe.next : null, Boolean(p.joined), Boolean(p.parts)])).toEqual([
       ['A', 'Segoe UI', null, false, false],
-      ['ạ', 'Segoe UI', 'ĸ', true, true],
-      ['ĸ', dejaVu, 'e', true, false],
+      ['ạ', 'Segoe UI', 'Ʋ', true, true],
+      ['Ʋ', dejaVu, 'e', true, false],
       ['e', 'Segoe UI', null, true, false],
     ]);
     expect(pieces[0].next).toBe('ạ');
     // as before without partsOf, or with no character drawn so
     expect(textPieces({ text: 'ạ', runs: [[0, 1, dejaVu, 0, 0, 1]] }, segoe).map((p) => p.font.family)).toEqual([dejaVu]);
-    expect(textPieces({ text: 'ĸ', runs: [[0, 1, dejaVu, 0, 0, 1]] }, segoe, partsOf).map((p) => p.font.family)).toEqual([dejaVu]);
+    expect(textPieces({ text: 'Ʋ', runs: [[0, 1, dejaVu, 0, 0, 1]] }, segoe, partsOf).map((p) => p.font.family)).toEqual([dejaVu]);
+  });
+});
+
+// Item L2k18: a character no piece of Selawik draws nearer ("Ʒ", "ĸ", "Ỽ") as one glyph of DejaVu Sans, Noto Sans or
+// Inter, moved where Segoe UI's glyph has its ink; Noto Sans and Inter cut to those glyphs, downloaded only for a text
+// with such a character.
+describe('the "other" characters drawn as one glyph of another free font', () => {
+  const regular = segoePairs(table, 'fonts/selawik/selawk.ttf');
+  const bold = segoePairs(table, 'fonts/selawik/selawkb.ttf');
+  const inter = 'fonts/segoe-parts/Inter-Regular.ttf';
+  const segoe: DrawFont = { family: 'Segoe UI', pointSize: 10, weight: 50, italic: false };
+
+  it('has the glyph and where it is, of its file', () => {
+    // "Ʒ": Inter's, 152 units to the left and 56 down; "Ǯ": Inter's "Ʒ" and caron (a composite, as its glyphs)
+    expect(segoeParts(regular, 'Ʒ')).toEqual({ ids: [0], parts: [{ id: 2334, x: -152, y: -56, file: inter }] });
+    expect(segoeParts(regular, 'Ǯ')!.parts).toEqual([
+      { id: 2334, x: -160, y: -56, file: inter },
+      { id: 2702, x: 117, y: 316, file: inter },
+    ]);
+    for (const c of 'ĸſẞƷǮỼỽ') expect(segoeDrawnAsParts(regular, c), c).toBe(true);
+    // each weight its own file: in bold, Noto Sans's and Inter's bold
+    expect(segoeParts(bold, 'Ỽ')!.parts.map((p) => p.file)).toEqual(['fonts/segoe-parts/NotoSans-Bold.ttf']);
+    expect(segoeParts(bold, 'ĸ')!.parts.map((p) => p.file)).toEqual(['fonts/segoe-parts/Inter-Bold.ttf']);
+    // only where the page has that file
+    expect(segoeDrawnAsParts(regular, 'Ʒ', (file) => file !== inter)).toBe(false);
+  });
+
+  it('names the files the engine knows not, as their own', () => {
+    expect(segoePartFace(inter)).toEqual({ file: inter, bold: false, italic: false });
+    expect(segoePartFace('fonts/segoe-parts/NotoSans-Bold.ttf')).toEqual({ file: 'fonts/segoe-parts/NotoSans-Bold.ttf', bold: true, italic: false });
+    // DejaVu Sans is the engine's; any other file is not one of them
+    expect(segoePartFace('fonts/dejavu/DejaVuSans.ttf')).toBeNull();
+    expect(segoePartFace('fonts/segoe-parts/Other.ttf')).toBeNull();
+    // the cut files have the glyphs the table names, in their em (Noto Sans's 1000, Inter's 2048)
+    for (const [file, pairs] of [
+      ['NotoSans-Regular.ttf', regular],
+      ['Inter-Regular.ttf', regular],
+      ['NotoSans-Bold.ttf', bold],
+      ['Inter-Bold.ttf', bold],
+    ] as const) {
+      const ids = [...segoePartFilesByChar(pairs).keys()].flatMap((ch) => segoeParts(pairs, ch)!.parts.filter((p) => p.file?.endsWith(file)).map((p) => p.id));
+      expect(ids.length, file).toBeGreaterThan(5);
+      const outlines = trueTypeOutlines(readFileSync(`tools/leve/engine/fonts/segoe-parts/${file}`), ids);
+      for (const id of ids) expect(outlines.get(id)?.length, `${file} ${id}`).toBeGreaterThan(0);
+    }
+  });
+
+  it('downloads a file only for a page with a text that draws with it', () => {
+    const byChar = segoePartFilesByChar(regular);
+    expect(byChar.get('Ʒ')).toEqual([inter]);
+    // not a character drawn with Selawik's or DejaVu Sans's glyphs alone
+    for (const c of 'ạảƀǝƲa') expect(byChar.has(c), c).toBe(false);
+    const page = (text: string): DrawPage =>
+      ({ states: { 0: { font: segoe } }, item: { datas: [{ state: 0, texts: [{ text }] }], children: [] } }) as unknown as DrawPage;
+    const of = (font: DrawFont) => (font.family === 'Segoe UI' ? byChar : null);
+    expect(segoePartFilesOfPage(page('Ʒ ĸ ẞ'), of)).toEqual([inter]);
+    expect(segoePartFilesOfPage(page('ạ ả ǝ Ʋ Abc'), of)).toEqual([]);
+    expect(segoePartFilesOfPage(page('Ʒ'), () => null)).toEqual([]);
+  });
+
+  it('cuts a .notdef piece too where its characters are drawn so ("Ỽ" in bold, which no font of the engine has)', () => {
+    const font: DrawFont = { ...segoe, weight: 75 };
+    const partsOf = (f: DrawFont, ch: string) => segoeDrawnAsParts(bold, ch) && f === font;
+    const pieces = textPieces({ text: 'AỼ\u{10FFFD}', runs: [[0, 1, ''], [1, 3, '', 1, 0, 3]] }, font, partsOf);
+    expect(pieces.map((p) => [p.text, p.notdef, Boolean(p.parts)])).toEqual([
+      ['A', false, false],
+      ['Ỽ', false, true],
+      ['\u{10FFFD}', true, false],
+    ]);
   });
 });

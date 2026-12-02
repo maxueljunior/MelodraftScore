@@ -3,7 +3,7 @@
 // does, gives glyph outlines, and cuts fonts down to the glyphs a PDF uses. Positions are in font units, y up.
 //
 // Also imported by the Node tools in tools/leve/ (Node strips the types): only erasable TypeScript here.
-import { segoeKerningFileOf, segoePairs, type DrawFont, type FaceFile } from './draw.ts';
+import { segoeKerningFileOf, segoePairs, segoePartFace, type DrawFont, type FaceFile } from './draw.ts';
 import type { FreeType, FtFace } from './ft.ts';
 
 export interface FontInfo {
@@ -316,7 +316,8 @@ export function faces(
     const style = `${font.family}|${font.weight >= 75}|${Boolean(font.italic)}|${font.type ?? 0}`;
     let file = fileByStyle.get(style);
     if (file === undefined) {
-      file = faceFile(font.family, font.weight >= 75, Boolean(font.italic), font.type ?? 0);
+      // (item L2k18: a file of another font a part of a character's drawing is a glyph of, which the engine knows not)
+      file = segoePartFace(font.family) ?? faceFile(font.family, font.weight >= 75, Boolean(font.italic), font.type ?? 0);
       fileByStyle.set(style, file);
     }
     if (!file || !text || !file.file.includes('fonts/cut/')) return file;

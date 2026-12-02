@@ -47,10 +47,17 @@
 // and its box is not farther from Segoe UI's than DejaVu Sans's glyph's.
 // Item L2k17: and those drawn with a part turned, mirrored or scaled ("ǝ" a turned "e", "Ǝ" a mirrored "E", "ª" a
 // smaller "a"), or with Selawik's "/" (a mirrored "\": "Ⱥ", "Ɇ"): a part with its scale after its place.
-//   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows)
+// Item L2k18: and those no piece of Selawik draws nearer ("Ʒ", "ĸ", "Ỽ"), drawn with one glyph of another free font
+// (DejaVu Sans's own, or Noto Sans's or Inter's of the weight: PART_FONTS), moved where Segoe UI has its ink, where
+// that is nearer Segoe UI's glyph than the page's drawing of it: a part "n<glyph>" and so on, of a file cut to those
+// glyphs (tools/leve/engine/fonts/segoe-parts/, which the page downloads only for a text with such a character).
+//   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows; downloads
+//   Noto Sans and Inter from the npm registry into .cache/leve/deps/segoe-parts the first time)
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 import { cacheDir } from './engine.mjs';
 import { HarfBuzz, fontTable } from '../../leve/src/hb.ts';
 
@@ -426,6 +433,18 @@ const PIECE_TRANSFORMS = {
 const apply = (m, x, y) => [m[0] * x + m[2] * y, m[1] * x + m[3] * y];
 const multiply = (m, n) => (!m ? n : !n ? m : [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3]]);
 const scaleOf = (m) => (!m || (m[0] === 1 && !m[1] && !m[2] && m[3] === 1) ? undefined : m.map((v) => Math.round(v * 1e4) / 1e4 || 0));
+/** Item L2k18: a glyph of a TrueType file (trueType) as its simple glyphs, a composite's components each where it puts
+ *  it: [glyph, x, y, scale (none for none)], in the file's units. */
+const simpleGlyphs = (tt, id, x = 0, y = 0, m = undefined) => {
+  const g = tt.glyph(id);
+  if (!g.components) return [[id, x, y, m]];
+  return g.components.flatMap((k) => {
+    if (k.byPoints) throw new Error(`glyph ${id} has a component matched by points`);
+    const offset = k.scaledOffset && k.m ? apply(k.m, k.dx, k.dy) : [k.dx, k.dy];
+    const [ox, oy] = m ? apply(m, ...offset) : offset;
+    return simpleGlyphs(tt, k.glyph, x + ox, y + oy, scaleOf(multiply(m, k.m)));
+  });
+};
 /** a way of PIECES as its parts: "N,," is "N" and "," */
 const piecesOf = (way) => {
   const parts = [];
@@ -448,6 +467,63 @@ const dejaVuBytes = readFileSync(join(cacheDir, 'res/fonts/dejavu/DejaVuSans.ttf
 const dejaVu = hb.open(dejaVuBytes);
 const dejaVuTt = trueType(dejaVuBytes);
 if (dejaVu.info.upem !== 2048) throw new Error('DejaVu Sans: not 2048 units');
+// (item L2k18: the page's font for "Ỽ ỽ Ỿ ỿ", which DejaVu Sans has not, but in bold)
+const freeSerif = hb.open(readFileSync(join(cacheDir, 'res/fonts/FreeSerif.ttf')));
+
+/** Item L2k18: the free fonts (SIL OFL 1.1, no reserved font name) whose glyph of a character may be nearer Segoe UI's:
+ *  Noto Sans and Inter, Google Fonts' files from the npm registry (@expo-google-fonts), checked by the registry's hash.
+ *  [package, version, integrity, licence file in it] */
+const PART_PACKAGES = {
+  noto: ['@expo-google-fonts/noto-sans', '0.4.2', 'sha512-zYD8G2ijWLxqmquoQgghNh/x9p0yxWwArD0oxO1oXY1qx5vOd4t0Kbhnu/Cx8RTy08OgA8RtxuULZFaXwVPnPw==', 'OFL-NotoSans.txt'],
+  inter: ['@expo-google-fonts/inter', '0.4.2', 'sha512-syfiImMaDmq7cFi0of+waE2M4uSCyd16zgyWxdPOY7fN2VBmSLKEzkfbZgeOjJq61kSqPBNNtXjggiQiSD6gMQ==', 'OFL-Inter.txt'],
+};
+/** Item L2k18: each file a part can be a glyph of besides Selawik and DejaVu Sans ("d"), by the letter before its glyph
+ *  in a "place" line (as draw.ts's SEGOE_PART_FILES): [letter, Segoe UI's weight it is for, package, file in the package,
+ *  file in tools/leve/engine/fonts/segoe-parts and res/fonts/segoe-parts]. */
+const PART_FONTS = [
+  ['n', 'regular', 'noto', '400Regular/NotoSans_400Regular.ttf', 'NotoSans-Regular.ttf'],
+  ['b', 'bold', 'noto', '700Bold/NotoSans_700Bold.ttf', 'NotoSans-Bold.ttf'],
+  ['l', 'light', 'noto', '300Light/NotoSans_300Light.ttf', 'NotoSans-Light.ttf'],
+  ['i', 'regular', 'inter', '400Regular/Inter_400Regular.ttf', 'Inter-Regular.ttf'],
+  ['j', 'bold', 'inter', '700Bold/Inter_700Bold.ttf', 'Inter-Bold.ttf'],
+  ['k', 'light', 'inter', '300Light/Inter_300Light.ttf', 'Inter-Light.ttf'],
+];
+const partsDir = 'tools/leve/engine/fonts/segoe-parts';
+/** Item L2k18: a package's files (its tarball, downloaded once into .cache/leve/deps/segoe-parts), by their path in it */
+async function packageFiles(name, version, integrity) {
+  const tgz = join(cacheDir, 'deps/segoe-parts', `${name.split('/').pop()}-${version}.tgz`);
+  if (!existsSync(tgz)) {
+    const response = await fetch(`https://registry.npmjs.org/${name}/-/${name.split('/').pop()}-${version}.tgz`);
+    if (!response.ok) throw new Error(`${name}: ${response.status}`);
+    mkdirSync(dirname(tgz), { recursive: true });
+    writeFileSync(tgz, new Uint8Array(await response.arrayBuffer()));
+  }
+  const bytes = readFileSync(tgz);
+  if (`sha512-${createHash('sha512').update(bytes).digest('base64')}` !== integrity) throw new Error(`${tgz}: not the registry's file`);
+  // the tar: a 512-byte header per file (its name, after "package/", and its size in octal), then its bytes
+  const tar = gunzipSync(bytes);
+  const files = new Map();
+  for (let at = 0; at + 512 <= tar.length; ) {
+    const field = (from, length) => tar.subarray(at + from, at + from + length).toString('latin1').replace(/\0.*$/s, '');
+    const path = field(0, 100);
+    if (!path) break;
+    const size = parseInt(field(124, 12).trim() || '0', 8);
+    const full = (field(345, 155) ? `${field(345, 155)}/` : '') + path;
+    files.set(full.replace(/^package\//, ''), tar.subarray(at + 512, at + 512 + size));
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  return files;
+}
+const partPackages = {};
+for (const [key, [name, version, integrity]] of Object.entries(PART_PACKAGES)) partPackages[key] = await packageFiles(name, version, integrity);
+/** [letter, weight, HarfBuzz's font, file, its glyphs (trueType)] */
+const partFonts = PART_FONTS.map(([letter, weight, key, path, file]) => {
+  if (!partPackages[key].has(path)) throw new Error(`${PART_PACKAGES[key][0]}: no ${path}`);
+  const bytes = new Uint8Array(partPackages[key].get(path));
+  return [letter, weight, hb.open(bytes), file, trueType(bytes)];
+});
+/** Item L2k18: the glyphs of each file of PART_FONTS the "place" lines use, by its letter */
+const partGlyphs = new Map(PART_FONTS.map(([letter]) => [letter, new Set()]));
 const WEIGHTS = [
   ['regular', 'segoeui.ttf', 'selawk.ttf'],
   ['bold', 'segoeuib.ttf', 'selawkb.ttf'],
@@ -824,6 +900,7 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   // other font's glyph the page drew it with (DejaVu Sans: Qt's first font with them, fonts/fallback.txt): a "place" line
   // as item L2k7's, with the glyphs HarfBuzz shapes the character in in Selawik (its .notdef), read by the page only.
   const otherPlaces = [];
+  const placedOther = new Set();
   const otherDistances = [];
   const withDejaVu = [];
   for (const [c, segoeGlyph] of otherGlyphs) {
@@ -915,8 +992,66 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     const alone = selawik.shape(t);
     if (alone.length !== 1 || alone[0].id) throw new Error(`${weight}: U+${c.toString(16)}: Selawik shapes it not as its .notdef`);
     otherPlaces.push(`place ${c.toString(16)} ${alone[0].id} :${parts.join(' ;')}\n`);
+    placedOther.add(c);
   }
   engineText += otherPlaces.join('');
+  // Item L2k18: those of the same blocks still drawn whole in another font (no piece of Selawik draws them, or not
+  // nearer), drawn with one glyph of DejaVu Sans or of PART_FONTS's of the weight, moved where Segoe UI's glyph has its
+  // ink (placeParts, `wide`), where that glyph has more of Segoe UI's ink (overlap) than the page's drawing of the
+  // character and its box is not farther from Segoe UI's: the one with most. The page's drawing is DejaVu Sans's glyph,
+  // else FreeSerif's ("Ỽ ỽ Ỿ ỿ", the engine's next font with them), and in bold Selawik's .notdef (FreeSerif's bold
+  // has them not). A part of PART_FONTS's file is written with its letter before its glyph ("n899"), in units of 2048
+  // whatever the file's em.
+  const wholePlaces = [];
+  const wholeDistances = [];
+  const wholeBy = new Map();
+  for (const [c, segoeGlyph] of otherGlyphs) {
+    if (!(c <= 0x24f || (c >= 0x1e00 && c <= 0x1eff)) || placedOther.has(c)) continue;
+    const t = String.fromCodePoint(c);
+    const alone = selawik.shape(t);
+    if (alone.length !== 1 || alone[0].id) throw new Error(`${weight}: U+${c.toString(16)}: Selawik shapes it not as its .notdef`);
+    const target = outlineSegments(segoe, segoeGlyph, 0, 0);
+    const box = segmentsBox(target);
+    const far = (segments) => Math.round(Math.max(...segmentsBox(segments).map((v, k) => Math.abs(v - box[k]))));
+    const glyphOf = (font) => {
+      const shaped = font.shape(t);
+      return shaped.length === 1 ? shaped[0].id : 0;
+    };
+    const segmentsOf = (font, id) => outlineSegments(font, id, 0, 0, font.info.upem === 2048 ? undefined : [2048 / font.info.upem, 0, 0, 2048 / font.info.upem]);
+    const pageFont = glyphOf(dejaVu) ? dejaVu : weight !== 'bold' && glyphOf(freeSerif) ? freeSerif : null;
+    const before = pageFont ? segmentsOf(pageFont, glyphOf(pageFont)) : outlineSegments(selawik, 0, 0, 0);
+    const [farBefore, overlapBefore] = [far(before), overlap(target, before)];
+    let best = null;
+    for (const [letter, font, tt] of [['d', dejaVu, dejaVuTt], ...partFonts.filter((f) => f[1] === weight).map((f) => [f[0], f[2], f[4]])]) {
+      const id = glyphOf(font);
+      if (!id) continue;
+      // (a composite glyph as its simple glyphs, each a part: [glyph, x, y, scale] in the file's units; the page draws
+      // simple glyphs only)
+      const k = 2048 / font.info.upem;
+      const simples = simpleGlyphs(tt, id);
+      const drawn = simples.flatMap(([g, x, y, m]) => outlineSegments(font, g, x * k, y * k, multiply([k, 0, 0, k], m)));
+      const [[dx, dy]] = placeParts(target, [drawn], null, true);
+      const placed = drawn.map(([x1, y1, x2, y2]) => [x1 + dx, y1 + dy, x2 + dx, y2 + dy]);
+      const near = overlap(target, placed);
+      if (far(placed) <= farBefore && near > overlapBefore && (!best || near > best.near)) {
+        const parts = simples.map(([g, x, y, m]) => [g, Math.round(x * k + dx), Math.round(y * k + dy), m]);
+        best = { letter, parts, near, far: far(placed) };
+      }
+    }
+    wholeDistances.push([farBefore, best ? best.far : farBefore]);
+    if (!best) continue;
+    if (best.letter !== 'd') for (const [g] of best.parts) partGlyphs.get(best.letter).add(g);
+    wholeBy.set(best.letter, (wholeBy.get(best.letter) ?? '') + t);
+    const written = best.parts.map(([g, x, y, m]) => ` ${best.letter}${g} ${x} ${y}${m ? ` ${m.join(' ')}` : ''}`);
+    wholePlaces.push(`place ${c.toString(16)} ${alone[0].id} :${written.join(' ;')}\n`);
+  }
+  engineText += wholePlaces.join('');
+  const wholeWithin = (k, n) => wholeDistances.filter((d) => d[k] <= n).length;
+  console.log(
+    `${weight}: ${wholePlaces.length} of the ${wholeDistances.length} still drawn whole in another font drawn with one glyph moved ` +
+      `(${[...wholeBy].map(([letter, chars]) => `${letter} ${chars}`).join(', ')}); the box against Segoe UI's within 40, 100 and 200: ` +
+      `${wholeWithin(0, 40)}, ${wholeWithin(0, 100)}, ${wholeWithin(0, 200)} -> ${wholeWithin(1, 40)}, ${wholeWithin(1, 100)}, ${wholeWithin(1, 200)}`,
+  );
   const otherWithin = (k, n) => otherDistances.filter((d) => d[k] <= n).length;
   console.log(
     `${weight}: ${otherPlaces.length} of the characters Selawik has not nor composes drawn with its glyphs; of the ${otherDistances.length} it can draw, ` +
@@ -965,15 +1100,26 @@ const txt =
   `# lines, a "place" line for an "other" line's character the page draws with Selawik's glyphs (its .notdef in Selawik,\n` +
   `# then its base's and its marks' glyphs; item L2k14: a part "d<glyph>" is DejaVu Sans's glyph, not Selawik's; item\n` +
   `# L2k17: a part with four numbers more after its place, "a b c d", has each point x, y of its glyph at a x + c y,\n` +
-  `# b x + d y before it is moved there: turned, mirrored or scaled). Do not edit.\n` +
+  `# b x + d y before it is moved there: turned, mirrored or scaled; item L2k18: a part "n<glyph>", "b", "l", "i", "j" or\n` +
+  `# "k" is the glyph of Noto Sans regular, bold or light or of Inter regular, bold or light, in fonts/segoe-parts/, its\n` +
+  `# place in units of 2048 whatever the file's em). Do not edit.\n` +
   engineText;
+// Item L2k18: each file of PART_FONTS cut to the glyphs the "place" lines use (HarfBuzz's subset: each glyph keeps its
+// number, and its character in the cmap; no layout), with the fonts' licences
 const outputs = [
   [out, ts],
   [engineOut, txt],
+  ...PART_FONTS.map(([letter, , , , file], i) => {
+    const cut = partFonts[i][2].subset([...partGlyphs.get(letter)].sort((a, b) => a - b));
+    if (!cut) throw new Error(`${file}: HarfBuzz could not cut it`);
+    return [join(partsDir, file), cut];
+  }),
+  ...Object.entries(PART_PACKAGES).map(([key, [, , , licence]]) => [join(partsDir, licence), partPackages[key].get('LICENSE_FONT').toString('utf8')]),
 ];
 for (const [file, text] of outputs) {
+  const binary = typeof text !== 'string';
   if (check) {
-    if (!existsSync(file) || readFileSync(file, 'utf8').split(String.fromCharCode(13)).join('') !== text) {
+    if (!existsSync(file) || (binary ? !readFileSync(file).equals(text) : readFileSync(file, 'utf8').split(String.fromCharCode(13)).join('') !== text)) {
       console.error(`${file} is not up to date`);
       process.exitCode = 1;
       continue;
