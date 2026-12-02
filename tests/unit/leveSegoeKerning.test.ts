@@ -861,3 +861,48 @@ describe('the parts of items L2k9 and L2k15 nearer Segoe UI’s ink', () => {
     expect(textOf(regular, 'ợ').first).toBe(0);
   });
 });
+
+// Item L2k23: the light "Ɋ" and "ƴ", which item L2k22 left over 100 units of 2048 from Segoe UI's ink box: "Ɋ" (a capital
+// small q with a hook tail) as Selawik's "O" narrower and its dotless "j" mirrored and smaller, the stem and its hook;
+// the thin hook of the light "ƴ" as Selawik's acute on the arm.
+describe('the light "Ɋ" and "ƴ" nearer Segoe UI’s ink', () => {
+  const regular = segoePairs(table, 'fonts/selawik/selawk.ttf');
+  const bold = segoePairs(table, 'fonts/selawik/selawkb.ttf');
+  const light = segoePairs(table, 'fonts/selawik/selawkl.ttf');
+
+  it('has the new pieces, of no other file', () => {
+    expect(segoeParts(light, 'Ɋ')).toEqual({
+      ids: [0],
+      parts: [
+        { id: 64, x: 10, y: 0, m: [0.9, 0, 0, 1] },
+        { id: 164, x: 1401, y: 36, m: [-0.85, 0, 0, 0.85] },
+      ],
+    });
+    // the regular's too: within 40 now (item L2k22's scaled "Q" at 44)
+    expect(segoeParts(regular, 'Ɋ')!.parts).toEqual([
+      { id: 64, x: 9, y: 0, m: [0.9, 0, 0, 1] },
+      { id: 164, x: 1445, y: 20, m: [-0.85, 0, 0, 0.85] },
+    ]);
+    expect(segoeParts(light, 'ƴ')!.parts).toEqual([
+      { id: 224, x: 9, y: -8, m: [0.95, 0, 0, 1.05] },
+      { id: 338, x: 540, y: -480 },
+    ]);
+    for (const [pairs, c] of [[light, 'Ɋ'], [regular, 'Ɋ'], [light, 'ƴ']] as const) {
+      expect(segoeDrawnAsParts(pairs, c), c).toBe(true);
+      expect(segoePartFilesByChar(pairs).has(c), c).toBe(false);
+    }
+    // "ƴ" in regular and bold keeps item L2k15's quotation mark (within 40 already), and "Ɋ" in bold another font's glyph
+    expect(segoeParts(regular, 'ƴ')!.parts.map((p) => p.id)).toEqual([224, 254]);
+    expect(segoeParts(bold, 'ƴ')!.parts.map((p) => p.id)).toEqual([224, 254]);
+    expect(segoeParts(bold, 'Ɋ')!.parts.every((p) => p.file)).toBe(true);
+  });
+
+  it('starts the text in the PDF at an invisible copy of the scaled letter', () => {
+    const textOf = (pairs: Map<string, number>, c: string) => {
+      const glyphs = segoeOther(pairs, c, '', [{ id: 0, cluster: 0, advance: 1000, dx: 0, dy: 0 }], 2048)!;
+      return segoeTextParts(glyphs, glyphs[0].raw);
+    };
+    expect(textOf(light, 'Ɋ')).toEqual({ first: 0, rest: [], scaled: [0, 1], copy: true });
+    expect(textOf(light, 'ƴ')).toEqual({ first: 0, rest: [1], scaled: [0], copy: true });
+  });
+});

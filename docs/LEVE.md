@@ -63,7 +63,6 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L2k23. O "Ɋ" e o "ƴ" light ainda longe da Segoe UI [Opus]**: só eles (e "Ỉ ỉ", do L2k16) passam de 100 de 2048 da caixa da tinta (111 e 102). O "Q" em escala tem menos tinta da Segoe UI que a DejaVu Sans; o gancho do "ƴ" ("y,’", L2k15) fica na cauda do "y".
 - [ ] **L2k16. O "ỉ" e o "Ỉ" com o gancho da DejaVu Sans [Opus]**: desde o L2k14, a caixa da tinta a 113 a 157 de 2048 da Segoe UI (o "ỉ" negrito a 60; dos 36, 34 ou 35 a até 100); o "ı" sem ponto como base não ajudou. Ver onde a Segoe UI põe o gancho sobre o "i" e se outro glifo serve.
 - [ ] **L2k11. O desenho dos caracteres da Segoe UI fora do latim [Opus]**: medidos como o app desde o L2k8, mas no negrito o grego e o cirílico saem na DejaVu Sans regular (o Qt do protótipo imita o negrito?), "ﬁ ﬀ" saem do glifo da Bravura Text, e o "♯" na Campania fica a 8 unidades (1/1200 pol.) do lugar do app (`segoe-scripts`).
 - [ ] **L2k12. O peso da tabela da Segoe UI [Opus]**: de 28,3 para 72,5 KB com Brotli no L2k8 (45 KB das linhas `other` fora do latim), baixada com qualquer texto em Segoe UI. Baixar a parte fora do latim só quando um texto a usa.

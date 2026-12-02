@@ -57,6 +57,8 @@
 // stretched along its stem and a flattened "o" for its loop, "Ɉ" as the "J" lowered onto the baseline and a stroke).
 // Item L2k19: PIECES_LATER's ways also where item L2k17's pieces are still over 40 units: "Ⱥ" with the "/" made longer
 // and less steep ("/@l1.5x1", the stroke as thick and its ends level), "Ɛ" as a wider mirrored "3" ("3@m1.15x1").
+// Item L2k23: "Ɋ" as a narrower "O" and the mirrored dotless "j" (its stem and hook tail), and the light "ƴ" with the acute
+// as its thin hook.
 //   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows; downloads
 //   Noto Sans, Inter and Fira Sans from the npm registry into .cache/leve/deps/segoe-parts the first time)
 import { createHash } from 'node:crypto';
@@ -476,7 +478,12 @@ const PIECES_LATER = {
   'ȿ': 's@s1x1.15,, s@s1.05x1.15,, s@s0.9x1,, s@s0.9x1.05,, s@s1x1.1,,',
   'ɀ': 'z@s1.1x1.1,,',
   'ɉ': 'j,-@s0.8x1 j,-@s0.7x1 j,̵@s0.8x1 j,̵@s0.7x1',
-  'Ɋ': 'Q@s1.05x1,, Q@s1.1x1,, Q@s1.1x1.05,,',
+  // Item L2k23: "Ɋ" is a capital small q with a hook tail, and Segoe UI's has no tail of the "Q": a bowl and the stem
+  // down to a hook on the right, as Selawik's "O" narrower and its dotless "j" mirrored, smaller ("ȷ@m0.85x0.85"); the
+  // thin hook of the light "ƴ" as Selawik's acute, a short stroke up to the right on the arm (a quotation mark there
+  // falls on the arm or the tail wherever it goes: .cache/leve/l2k23/top.mjs).
+  'Ɋ': 'Q@s1.05x1,, Q@s1.1x1,, Q@s1.1x1.05,, O@s0.9x1,ȷ@m0.85x0.85 O@s0.9x1,ȷ@m0.85x0.9 O@s0.9x1,ȷ@m0.9x0.9 O,ȷ@m0.85x0.85',
+  'ƴ': 'y,´ y@s0.9x1,´ y@s0.95x1.05,´ y@s0.9x0.95,´',
   'ỻ': 'l,l,-@s1.4x1 l,l,–@s1.2x1 l,l,̵',
   'Ɨ': 'I,-@s0.8x1 I,-@s0.7x1 I,̵@s0.8x1 I,̵@s0.7x1',
   'Ƒ': 'F,¸',
