@@ -28,6 +28,9 @@
 // Segoe UI's advance and ink, which the engine gives the character as Segoe UI's glyph, and the page draws it in the
 // font the engine names for it (another font: the web prototype's), at that advance. In the engine's table only, Segoe
 // UI's kerning of these characters too ("ĸe", "ſt" and "ŉ'" in bold and light; segoeKerning.ts stays as it was).
+// Item L2k6: the characters both have whose advance in Selawik is not Segoe UI's ("ľ" in the regular, "ö" and "ď" in
+// the bold) are "char" lines too: the engine measures each as Segoe UI's glyph, and the page draws Selawik's glyph,
+// moved to that advance by the difference, as a composition. Their pairs only in the engine's table.
 //   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -227,11 +230,25 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   // the marks with none), and in Segoe UI as its cmap's glyph: [character, Segoe UI's glyph, its advance, the advance
   // less Selawik's]. Not a combining mark, a space (HarfBuzz makes one Selawik has not from its space: U+2000 is U+2002
   // and that an en space) nor a default ignorable (HarfBuzz hides it, and the engine never takes it from another font).
+  // Item L2k6: and the characters both cmaps have, which both shape alone as that glyph, with another advance in Selawik
+  // ([character, Segoe UI's glyph, its advance, the advance less Selawik's], in `differ` too).
   const composed = [];
   const notComposed = [];
+  const differ = new Set();
   for (const [c, segoeGlyph] of [...segoeTt.map].sort((a, b) => a[0] - b[0])) {
     const t = String.fromCodePoint(c);
-    if (c < 0x20 || c > 0xffff || selawikTt.map.has(c) || t.normalize('NFD') === t || /[\p{M}\p{Z}\p{Default_Ignorable_Code_Point}]/u.test(t)) continue;
+    if (c < 0x20 || c > 0xffff || /[\p{M}\p{Z}\p{Default_Ignorable_Code_Point}]/u.test(t)) continue;
+    if (selawikTt.map.has(c)) {
+      const a = segoe.shape(t);
+      const b = selawik.shape(t);
+      if (a.length !== 1 || a[0].id !== segoeGlyph || b.length !== 1 || b[0].id !== selawikTt.map.get(c) || !b[0].advance || a[0].advance === b[0].advance) continue;
+      const advance = freeTypeAdvance(segoeTt, segoeGlyph);
+      if (advance !== a[0].advance) throw new Error(`${weight}: U+${c.toString(16)}: HarfBuzz's advance ${a[0].advance}, FreeType's ${advance}`);
+      composed.push([t, segoeGlyph, advance, advance - b[0].advance]);
+      differ.add(t);
+      continue;
+    }
+    if (t.normalize('NFD') === t) continue;
     const a = segoe.shape(t);
     const b = selawik.shape(t);
     const marks = b.slice(1);
@@ -351,7 +368,9 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   };
   // segoeKerning.ts (the SVG images' texts, drawn in Selawik) without the pairs of the characters drawn in another font
   // (item L2k5), which only the engine's table has.
-  const svgKern = new Map([...kern].filter(([pair]) => !otherAdvance.has(pair[0]) && !otherAdvance.has(pair[1])));
+  // (item L2k6: nor those of the characters Selawik has with another advance, which an SVG image measures in Selawik)
+  const outOfSvg = (t) => otherAdvance.has(t) || differ.has(t);
+  const svgKern = new Map([...kern].filter(([pair]) => !outOfSvg(pair[0]) && !outOfSvg(pair[1])));
   const svgClasses = classesOf(svgKern);
   tables[weight] = { lefts: svgClasses.leftClasses, rights: svgClasses.rightClasses, rows: svgClasses.rows.join(';') };
   const { leftClasses, rightClasses, rows } = classesOf(kern);
@@ -403,7 +422,8 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     const segoeGlyph = segoeTt.map.get(c);
     const a = selawik.shape(t);
     const b = segoe.shape(t);
-    if (segoeGlyph === undefined || a.length !== 1 || a[0].id !== selawikGlyph || !a[0].advance || b.length !== 1 || b[0].id !== segoeGlyph) continue;
+    // (item L2k6: not a character with another advance, whose "char" line has its ink)
+    if (differ.has(t) || segoeGlyph === undefined || a.length !== 1 || a[0].id !== selawikGlyph || !a[0].advance || b.length !== 1 || b[0].id !== segoeGlyph) continue;
     const parts = checkedParts(c, segoeGlyph);
     // Selawik's glyph is used by one character only (the engine looks the box up by glyph).
     if (bySelawikGlyph.has(selawikGlyph)) throw new Error(`${weight}: U+${c.toString(16)} shares Selawik's glyph ${selawikGlyph}`);
@@ -439,7 +459,9 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   engineText += glyphs.map(([c, , parts, advance, delta]) => `char ${c.toString(16)} ${advance} ${delta} :${partsText(parts)}\n`).join('');
   console.log(
     `${weight}: ${glyphs.length} characters Selawik composes (${glyphs.filter(([c]) => c <= 0x24f).length} to U+024F), ` +
-      `${deltas.size} with another advance: ${[...deltas].map(([t, d]) => `${t} ${d}`).join(', ')}`,
+      `${deltas.size} with another advance: ${[...deltas].map(([t, d]) => `${t} ${d}`).join(', ')}; ` +
+      `${differ.size} Selawik has with another advance (${[...differ].join(' ') || 'none'}; ` +
+      `${[...kern.keys()].filter((pair) => differ.has(pair[0]) || differ.has(pair[1])).length} pairs with them, in the engine's table only)`,
   );
   // Item L2k5: a line per character drawn in another font ("other", its code and Segoe UI's advance, then after ":" its
   // ink as a "box" line has it).
@@ -447,7 +469,7 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   const kerned = [...new Set([...kern.keys()].filter((pair) => otherAdvance.has(pair[0])).map((pair) => pair[0]))];
   console.log(
     `${weight}: ${otherGlyphs.length} characters Selawik has not nor composes (${otherGlyphs.filter(([c]) => c <= 0x24f).length} to U+024F), ` +
-      `${kern.size - svgKern.size} pairs with them (${kerned.join(' ') || 'none'})`,
+      `${[...kern.keys()].filter((pair) => otherAdvance.has(pair[0]) || otherAdvance.has(pair[1])).length} pairs with them (${kerned.join(' ') || 'none'})`,
   );
   segoe.close();
   selawik.close();
@@ -463,7 +485,7 @@ const ts = `// Generated by tools/leve/segoe-kerning.mjs (item L4t7 of docs/LEVE
 export const SEGOE_KERNING: Record<'regular' | 'bold' | 'light', { lefts: string[]; rights: string[]; rows: string }> = ${JSON.stringify(tables, null, 0)};
 `;
 const txt =
-  `# Generated by tools/leve/segoe-kerning.mjs (items L4t7, L2k2, L2k3, L2k4 and L2k5 of docs/LEVE.md) from Segoe UI of\n` +
+  `# Generated by tools/leve/segoe-kerning.mjs (items L4t7, L2k2 to L2k6 of docs/LEVE.md) from Segoe UI of\n` +
   `# Windows 11 (${versions.join(', ')}): only numbers, no outline. For each file of Selawik ("font <file>"), Segoe\n` +
   `# UI's kerning, that of leve/src/segoeKerning.ts and (item L2k5) of the "other" characters, in classes: each right\n` +
   `# class ("right", its characters' codes in hexadecimal), then each left class ("left", its characters' codes, and\n` +
@@ -475,6 +497,8 @@ const txt =
   `# 0 0 (apart by ";"); nothing after the code for a glyph without points. Then (item L2k4) the characters Segoe UI has\n` +
   `# and Selawik composes from their base and marks: a line per character ("char", its code, Segoe UI's advance and that\n` +
   `# less the composition's, and after ":" its ink as a "box" line has it), read by the engine, and the difference by the\n` +
+  `# page; and so (item L2k6) the characters Selawik has with another advance than Segoe UI's, against Selawik's glyph's,\n` +
+  `# their "box" line left out (the engine measures them by this one), as is any pair with them from segoeKerning.ts\n` +
   `# page. Then (item L2k5) the characters Segoe UI has and Selawik has not nor composes, which the page draws in another\n` +
   `# font: a line per character ("other", its code and Segoe UI's advance, and after ":" its ink as a "box" line has it),\n` +
   `# read by the engine, and the advance by the page. Do not edit.\n` +

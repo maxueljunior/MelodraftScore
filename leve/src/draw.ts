@@ -61,6 +61,7 @@ export const segoeAdvance = (pairs: Map<string, number> | null | undefined, ch: 
  *  Segoe UI is not its composition's (a "char" line: its code, Segoe UI's advance and that less the composition's),
  *  with that difference ("ǎ" -8: Segoe UI's 1034, Selawik's "a" 1042); the engine measures such a character as Segoe
  *  UI's glyph (levefontprovider.cpp's hbSegoeGlyph), and the page draws Selawik's composition, moved to that advance.
+ *  Item L2k6: so too the 3 characters Selawik has with another advance ("ľ" -156, and "ö" 1 and "ď" 100 in bold).
  *  Item L2k5: and each character Selawik has not nor composes ("other" line: its code and Segoe UI's advance), with that
  *  advance (segoeAdvance): the engine measures it as Segoe UI's glyph too, and the page draws it in another font. */
 export function segoePairs(table: string, file: string): Map<string, number> {

@@ -57,15 +57,16 @@ const sorted = (pairs: Map<string, number>) => [...pairs].sort(([a], [b]) => (a 
 
 describe("the engine's table of Segoe UI's kerning", () => {
   it('has the pairs of segoeKerning.ts, for each file of Selawik', () => {
-    for (const [weight, file, count, more] of [
-      ['regular', 'selawk.ttf', 3406, 0],
-      ['bold', 'selawkb.ttf', 4828, 76],
-      ['light', 'selawkl.ttf', 3000, 35],
+    for (const [weight, file, count, more, own] of [
+      ['regular', 'selawk.ttf', 3406, 0, 'ľ'],
+      ['bold', 'selawkb.ttf', 4828, 155, 'öď'],
+      ['light', 'selawkl.ttf', 3000, 35, ''],
     ] as const) {
       const all = onlyPairs(segoePairs(table, `fonts/selawik/${file}`));
-      // (item L2k5: and the pairs of the characters drawn in another font, first: only the engine's table has them)
+      // (item L2k5: and the pairs of the characters drawn in another font, first: only the engine's table has them;
+      // item L2k6: and those of the 3 Selawik has with another advance, which an SVG image measures in Selawik)
       const drawnElsewhere = others(file);
-      const pairs = new Map([...all].filter(([key]) => !drawnElsewhere.has(key[0])));
+      const pairs = new Map([...all].filter(([key]) => !drawnElsewhere.has(key[0]) && ![...key].some((c) => own.includes(c))));
       expect(pairs.size, file).toBe(count);
       expect(all.size - pairs.size, file).toBe(more);
       expect([...all.keys()].some((key) => drawnElsewhere.has(key[1])), file).toBe(false);
@@ -102,7 +103,11 @@ describe("the engine's table of Segoe UI's kerning", () => {
       return [Math.floor(left / 64), Math.ceil(right / 64)];
     };
     const regular = boxes('selawk.ttf');
-    expect([regular.size, boxes('selawkb.ttf').size, boxes('selawkl.ttf').size]).toEqual([296, 301, 290]);
+    // (item L2k6: not "ľ", nor "ö" and "ď" in bold, which have a "char" line)
+    expect([regular.size, boxes('selawkb.ttf').size, boxes('selawkl.ttf').size]).toEqual([295, 299, 290]);
+    expect(regular.has('ľ')).toBe(false);
+    expect(['ö', 'ď'].some((c) => boxes('selawkb.ttf').has(c))).toBe(false);
+    expect(['ö', 'ď'].every((c) => regular.has(c))).toBe(true);
     // Segoe UI's at 167 pixels (10 points at 1200 dpi): Selawik's "R" ends at 97, its "o" at 90, its "a" at 81
     expect(columns(regular.get('R')!, 167)).toEqual([15, 100]);
     expect(columns(regular.get('o')!, 167)).toEqual([7, 91]);
@@ -137,9 +142,10 @@ describe("the engine's table of Segoe UI's kerning", () => {
       return result;
     };
     const regular = chars('selawk.ttf');
-    expect([regular.size, chars('selawkb.ttf').size, chars('selawkl.ttf').size]).toEqual([189, 189, 189]);
+    // (item L2k6: and "ľ", and "ö" and "ď" in bold, which Selawik has with another advance)
+    expect([regular.size, chars('selawkb.ttf').size, chars('selawkl.ttf').size]).toEqual([190, 191, 189]);
     // the 79 of U+0020 to U+024F ("ĉ", "ŝ", "ǎ", "ǔ"), and others: Vietnamese "ố", "ễ"
-    expect([...regular.keys()].filter((c) => c.codePointAt(0)! <= 0x24f)).toHaveLength(79);
+    expect([...regular.keys()].filter((c) => c.codePointAt(0)! <= 0x24f && c !== 'ľ')).toHaveLength(79);
     for (const c of 'ĉŝǎǔốễỹ') expect(regular.has(c), c).toBe(true);
     // not one Selawik has ("é", "ă"), nor one it cannot compose ("ạ", with a dot below it has not)
     for (const c of 'éăạĸ') expect(regular.has(c), c).toBe(false);
@@ -151,8 +157,20 @@ describe("the engine's table of Segoe UI's kerning", () => {
     const page = segoePairs(table, 'fonts/selawik/selawk.ttf');
     expect(page.get('ǎ')).toBe(-8);
     expect(page.has('ĉ')).toBe(false);
-    expect([...page.keys()].filter((key) => key.length === 1)).toHaveLength(10);
-    expect([...segoePairs(table, 'fonts/selawik/selawkb.ttf').keys()].filter((key) => key.length === 1)).toHaveLength(23);
+    expect([...page.keys()].filter((key) => key.length === 1)).toHaveLength(11);
+    expect([...segoePairs(table, 'fonts/selawik/selawkb.ttf').keys()].filter((key) => key.length === 1)).toHaveLength(25);
+
+    // Item L2k6: the 3 Selawik has with another advance, against its glyph's: "ľ" (Selawik's 785), "ö" and "ď" in bold
+    // (1250 and 1417), with Segoe UI's ink; not in the light, nor "ö" and "ď" in the regular, where the advance is the same
+    expect(regular.get('ľ')).toEqual({ advance: 629, difference: -156, parts: [[166, 0, 330, 1516], [219, -379, 508, -119, 199, 1629]] });
+    const bold = chars('selawkb.ttf');
+    expect(bold.get('ö')).toMatchObject({ advance: 1251, difference: 1 });
+    expect(bold.get('ď')).toMatchObject({ advance: 1517, difference: 100 });
+    expect(['ö', 'ď'].some((c) => regular.has(c)) || ['ľ', 'ö', 'ď'].some((c) => chars('selawkl.ttf').has(c))).toBe(false);
+    // Segoe UI kerns them in bold: only the engine's table has the pairs (segoeKerning.ts, for an SVG image, has not)
+    const boldPairs = segoePairs(table, 'fonts/selawik/selawkb.ttf');
+    expect([boldPairs.get('Tö'), boldPairs.get('öf'), boldPairs.get('Yď'), boldPairs.get('ď')]).toEqual([-184, -31, -143, 100]);
+    expect([...tsPairs('bold').keys()].some((key) => /[ľöď]/.test(key))).toBe(false);
   });
 
   // Item L2k5: the characters Segoe UI has and Selawik has not nor composes, for the engine (Segoe UI's advance and
@@ -218,6 +236,11 @@ describe('segoeKerned', () => {
       { cluster: 0, advance: 1034, dx: 0, dy: 0, raw: 1034 },
       { cluster: 0, advance: 0, dx: -136, dy: 0 },
       { cluster: 1, advance: 1272, dx: 0, dy: 0 },
+    ]);
+    // Item L2k6: "ľ" is Selawik's glyph (785) at Segoe UI's advance (629)
+    expect(segoeComposed(pairs, 'ľa', [{ cluster: 0, advance: 785, dx: 0, dy: 0 }, { cluster: 1, advance: 1042, dx: 0, dy: 0 }])).toEqual([
+      { cluster: 0, advance: 629, dx: 0, dy: 0, raw: 629 },
+      { cluster: 1, advance: 1042, dx: 0, dy: 0 },
     ]);
     // "ĉ" has Selawik's advance: as it was
     const c = [

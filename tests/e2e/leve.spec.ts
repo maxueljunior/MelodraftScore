@@ -2243,6 +2243,37 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L2k6: a score's texts in Segoe UI with the 3 characters Selawik has with another advance than Segoe UI's ("ľ"
+  // in the regular, "ö" and "ď" in the bold, kerned in bold: "Tö", "Yď", "öf"): measured as Segoe UI's glyphs (the
+  // table's "char" lines) and drawn as Selawik's glyphs at those advances. Against the desktop's SVG (MuseScore4.exe -r
+  // 120 -o): the systems start where its do (before, 13 and 26 units further), and the notes follow, to the hundredth.
+  test("a score's texts in Segoe UI, with the characters Selawik has with another advance", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/canvas/segoe-advance.mscz');
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    await page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click())).bytes.toString('utf8');
+    const staves = [...new Set([...svg.matchAll(/class="StaffLines"[^>]*points="(-?[\d.]+),/g)].map((m) => Number(m[1])))];
+    expect(staves.length).toBe(2);
+    expect(Math.abs(staves[0] - 1330.34)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(staves[1] - 908.338)).toBeLessThanOrEqual(0.01);
+    const notes = [...svg.matchAll(/<path class="Note"[^>]*? d="M(-?[\d.]+),/g)].map((m) => Number(m[1])).sort((a, b) => a - b);
+    const app = [1993.62, 2439.13, 2884.64, 3330.15, 3893.89, 4339.4, 4784.91, 5230.42, 5794.15, 6239.66, 6685.17, 7130.68, 7694.42, 8139.93, 8585.44, 9030.95];
+    expect(notes.length).toBe(app.length);
+    notes.forEach((x, i) => expect(Math.abs(x - app[i]), `note ${i + 1}`).toBeLessThanOrEqual(0.01));
+    const paths = (cls: string) => svg.split(`<path class="${cls}"`).length - 1;
+    expect([paths('Text'), paths('InstrumentName'), paths('Lyrics'), paths('StaffText')]).toEqual([3, 2, 16, 5]);
+    await context.close();
+  });
+
   // Item L4u: gradients, a style sheet and clip paths as the desktop app exports them (MuseScore4.exe -r 120 -o): in
   // the SVG the shapes with the style sheet's colours, a gradient as black and the clipped shapes whole; in the PDF a
   // gradient as a shading pattern. Item L4v: the text in Edwin and Arial (Liberation Sans) as outlines (SVG) and in its

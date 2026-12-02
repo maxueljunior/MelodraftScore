@@ -304,7 +304,8 @@ std::string LeveFontProvider::kerningFileOf(const std::string& path)
 //! box of a simple glyph's points and, when not 0 0, its offset: "box c0 22 0 1298 1434 ; 82 1218 471 1546 287 348"),
 //! by the glyph `file`'s cmap gives the character; and item L2k4's characters Selawik composes (a line per character,
 //! "char", its code, Segoe UI's advance, how far that is from Selawik's composition, which the page reads, and after ":"
-//! its parts as in a "box" line), for those `file`'s cmap has not; and item L2k5's characters Selawik has not nor
+//! its parts as in a "box" line), for those `file`'s cmap has not (item L2k6: and the 3 it has with another advance,
+//! "ľ", and "ö" and "ď" in bold, against its glyph's advance); and item L2k5's characters Selawik has not nor
 //! composes (a line per character, "other", its code, Segoe UI's advance and after ":" its parts), the same way. Nothing
 //! for another font, or when the table cannot be read.
 static void readSegoeTable(const std::string& fontPath, LeveFontProvider::File& file)
@@ -389,7 +390,8 @@ static void readSegoeTable(const std::string& fontPath, LeveFontProvider::File& 
             const char* rest = next;
             const long advance = std::strtol(rest, &next, 10);
             const char* colon = std::strchr(next, ':');
-            if (next == p || next == rest || !colon || code == 0 || FT_Get_Char_Index(file.face, code) != 0) {
+            //! (item L2k6: also one `file`'s cmap has, with another advance than Segoe UI's: "ľ", and "ö" and "ď" in bold)
+            if (next == p || next == rest || !colon || code == 0) {
                 continue;
             }
             file.segoeGlyphs[static_cast<char32_t>(code)] = SegoeGlyph { advance, inkParts(colon + 1, end) };
@@ -1072,7 +1074,9 @@ static hb_position_t hbAdvance(hb_font_t*, void* fontData, hb_codepoint_t glyph,
 //! engine measures with Segoe UI's numbers (Face::glyph). The page draws it as Selawik's composition, moved to Segoe
 //! UI's advance (draw.ts's segoeComposed). Item L2k5: and so each character of the "other" lines, which Selawik cannot
 //! compose ("ĸ", "ơ", "ạ"): the page draws it in the font the engine took it from before (textRuns), at Segoe UI's
-//! advance. Every other character is the font's own.
+//! advance. Item L2k6: and so the 3 characters Selawik has with another advance than Segoe UI's ("ľ" 785 for 629, and
+//! "ö" and "ď" in bold), drawn as Selawik's glyph, moved to Segoe UI's advance as a composition. Every other character
+//! is the font's own.
 static hb_bool_t hbSegoeGlyph(hb_font_t* font, void* fontData, hb_codepoint_t unicode, hb_codepoint_t* glyph, void*)
 {
     const LeveFontProvider::Face* fc = static_cast<LeveFontProvider::Face*>(fontData);
