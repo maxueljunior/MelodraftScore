@@ -395,8 +395,9 @@ describe('segoeParts', () => {
       return result;
     };
     // most of the "char" lines' characters (190, 191 and 189): the others are drawn where Segoe UI has the ink already;
-    // and (item L2k9) 138 of the "other" lines' characters in each weight
-    expect([places('selawk.ttf').size, places('selawkb.ttf').size, places('selawkl.ttf').size]).toEqual([160 + 138, 167 + 138, 171 + 138]);
+    // and (item L2k9) 138 of the "other" lines' characters in each weight, and (item L2k14) the 36 with a hook above or
+    // an inverted breve, with DejaVu Sans's mark
+    expect([places('selawk.ttf').size, places('selawkb.ttf').size, places('selawkl.ttf').size]).toEqual([160 + 174, 167 + 174, 171 + 174]);
     // "ố": Selawik's "ô" (its "o" and circumflex) and the acute, which Segoe UI puts on the circumflex's right and not
     // above it; "ǎ": the "a" 8 units to the left, as Segoe UI's first component
     expect(segoeParts(regular, 'ố')).toEqual({
@@ -498,9 +499,28 @@ describe('the "other" characters drawn as Selawik’s parts', () => {
     // "ạ": Selawik's "a" where it is, and the full stop where Segoe UI's dot below is
     expect(segoeParts(regular, 'ạ')).toEqual({ ids: [0], parts: [{ id: 116, x: 0, y: 0 }, { id: 259, x: 300, y: -294 }] });
     for (const c of 'ạợǆŉḌ') expect(segoeDrawnAsParts(regular, c), c).toBe(true);
-    // not the hook above (no glyph of Selawik draws it), nor a letter Selawik has not the base of, nor "ĸ"; nor a
-    // character of a "char" line (drawn as Selawik's composition, item L2k7)
-    for (const c of 'ảȂǮĸỽố') expect(segoeDrawnAsParts(regular, c), c).toBe(false);
+    // not a letter Selawik has not the base of, nor "ĸ"; nor a character of a "char" line (drawn as Selawik's
+    // composition, item L2k7)
+    for (const c of 'Ǯĸỽố') expect(segoeDrawnAsParts(regular, c), c).toBe(false);
+  });
+
+  // Item L2k14: the hook above and the inverted breve, which no glyph of Selawik draws, as DejaVu Sans's glyph of the
+  // mark ("d698"), where Segoe UI has its ink, on Selawik's base
+  it('has a mark of DejaVu Sans where Selawik has none', () => {
+    expect(segoeParts(regular, 'ả')).toEqual({ ids: [0], parts: [{ id: 116, x: 0, y: 0 }, { id: 698, x: 972, y: -86, file: dejaVu }] });
+    expect(segoeParts(regular, 'Ȃ')!.parts[1]).toEqual({ id: 706, x: 1120, y: 168, file: dejaVu });
+    for (const c of 'ảởȃẢỷ') expect(segoeDrawnAsParts(regular, c), c).toBe(true);
+    // only where the page has that file (`has`); the others whatever it has
+    expect(segoeDrawnAsParts(regular, 'ả', (file) => file !== dejaVu)).toBe(false);
+    expect(segoeDrawnAsParts(regular, 'ạ', () => false)).toBe(true);
+    // "ở": its horn as Selawik's right single quotation mark, its hook DejaVu Sans's
+    expect(segoeParts(regular, 'ở')!.parts.map((p) => p.file ?? 'selawik')).toEqual(['selawik', 'selawik', dejaVu]);
+    // the part keeps its file in the glyphs the PDF and the SVG draw
+    const advance = segoeAdvance(regular, 'ả')!;
+    expect(segoeOther(regular, 'ả', '', [{ id: 0, cluster: 0, advance: 1322, dx: 0, dy: 0 }], 2048)).toEqual([
+      { id: 116, cluster: 0, advance, dx: 0, dy: 0, raw: advance, parts: 2 },
+      { id: 698, cluster: 0, advance: 0, dx: 972 - advance, dy: -86, raw: 0, file: dejaVu },
+    ]);
   });
 
   it('puts the parts in place of Selawik’s .notdef, at Segoe UI’s advance, the kerning on the last', () => {
@@ -518,12 +538,12 @@ describe('the "other" characters drawn as Selawik’s parts', () => {
 
   it('cuts the engine’s piece where its characters are drawn as parts, in the text’s own font', () => {
     const partsOf = (f: DrawFont, ch: string) => segoeDrawnAsParts(regular, ch) && f === segoe;
-    // "Aạảe": "ạả" measured as Segoe UI's glyphs, drawn in DejaVu Sans by the engine's piece
-    const pieces = textPieces({ text: 'Aạảe', runs: [[0, 1, ''], [1, 2, dejaVu, 0, 0, 3], [3, 1, '', 0, 0, 2]] }, segoe, partsOf);
+    // "Aạĸe": "ạĸ" measured as Segoe UI's glyphs, drawn in DejaVu Sans by the engine's piece
+    const pieces = textPieces({ text: 'Aạĸe', runs: [[0, 1, ''], [1, 2, dejaVu, 0, 0, 3], [3, 1, '', 0, 0, 2]] }, segoe, partsOf);
     expect(pieces.map((p) => [p.text, p.font.family, p.segoe ? p.segoe.next : null, Boolean(p.joined), Boolean(p.parts)])).toEqual([
       ['A', 'Segoe UI', null, false, false],
-      ['ạ', 'Segoe UI', 'ả', true, true],
-      ['ả', dejaVu, 'e', true, false],
+      ['ạ', 'Segoe UI', 'ĸ', true, true],
+      ['ĸ', dejaVu, 'e', true, false],
       ['e', 'Segoe UI', null, true, false],
     ]);
     expect(pieces[0].next).toBe('ạ');

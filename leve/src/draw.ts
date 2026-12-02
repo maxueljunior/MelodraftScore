@@ -65,7 +65,16 @@ export interface SegoePart {
   id: number;
   x: number;
   y: number;
+  /** Item L2k14: the font file whose glyph `id` is, when not Selawik's ("fonts/dejavu/DejaVuSans.ttf": the hook above
+   *  of "ả", which no glyph of Selawik draws). */
+  file?: string;
 }
+
+/** Item L2k14: the files a part can be a glyph of besides Selawik, by the letter before its glyph in a "place" line
+ *  ("d706"): DejaVu Sans, the font the engine draws those characters with (fonts/fallback.txt). In segoePairs's
+ *  numbers, a part's glyph plus 65536 times the file's place here (from 1). */
+const SEGOE_PART_FILES: Record<string, string> = { d: 'fonts/dejavu/DejaVuSans.ttf' };
+const SEGOE_PART_LETTERS = Object.keys(SEGOE_PART_FILES);
 
 /** Item L2k7: the parts of Selawik's drawing of `ch`, moved where Segoe UI's glyph has their ink, and the glyphs HarfBuzz
  *  shapes it in alone (`ids`), from segoePairs's pairs; undefined for a character whose drawing is not moved. */
@@ -75,7 +84,14 @@ export function segoeParts(pairs: Map<string, number> | null | undefined, ch: st
   if (count === undefined) return undefined;
   const at = (k: number) => pairs!.get(`${key}\u0000${k}`) ?? 0;
   const ids = Array.from({ length: count }, (_, k) => at(1 + k));
-  const parts = Array.from({ length: at(1 + count) }, (_, k) => ({ id: at(2 + count + 3 * k), x: at(3 + count + 3 * k), y: at(4 + count + 3 * k) }));
+  const parts = Array.from({ length: at(1 + count) }, (_, k): SegoePart => {
+    const glyph = at(2 + count + 3 * k);
+    const part: SegoePart = { id: glyph % 65536, x: at(3 + count + 3 * k), y: at(4 + count + 3 * k) };
+    // (item L2k14: a glyph of another file)
+    const file = glyph >= 65536 ? SEGOE_PART_FILES[SEGOE_PART_LETTERS[Math.floor(glyph / 65536) - 1]] : undefined;
+    if (file) part.file = file;
+    return part;
+  });
   return { ids, parts };
 }
 
@@ -90,7 +106,8 @@ export function segoeParts(pairs: Map<string, number> | null | undefined, ch: st
  *  Item L2k5: and each character Selawik has not nor composes ("other" line: its code and Segoe UI's advance), with that
  *  advance (segoeAdvance): the engine measures it as Segoe UI's glyph too, and the page draws it in another font.
  *  Item L2k7: and, for a "char" line's character whose drawing is moved where Segoe UI's glyph has its ink ("place"
- *  line), the glyphs HarfBuzz shapes it in and each part's glyph and place, as numbers (segoeParts). */
+ *  line), the glyphs HarfBuzz shapes it in and each part's glyph and place, as numbers (segoeParts). Item L2k14: a
+ *  part's glyph of another file than Selawik ("d706": SEGOE_PART_FILES) as that glyph plus 65536 times the file's place. */
 export function segoePairs(table: string, file: string): Map<string, number> {
   const name = file.slice(file.lastIndexOf('/') + 1);
   const pairs = new Map<string, number>();
@@ -109,7 +126,12 @@ export function segoePairs(table: string, file: string): Map<string, number> {
     } else if (mine && line.startsWith('place ')) {
       const [head, places = ''] = line.slice(6).split(':');
       const [code, ...ids] = head.trim().split(/\s+/);
-      const parts = places.split(';').map((p) => p.trim().split(/\s+/).map(Number));
+      // (item L2k14: a part's glyph of another file, "d706", as 706 plus 65536 times that file's place)
+      const glyph = (id: string) => (/^\d/.test(id) ? Number(id) : Number(id.slice(1)) + 65536 * (1 + SEGOE_PART_LETTERS.indexOf(id[0])));
+      const parts = places.split(';').map((p) => {
+        const [id, ...at] = p.trim().split(/\s+/);
+        return [glyph(id), ...at.map(Number)];
+      });
       const numbers = [ids.length, ...ids.map((id) => parseInt(id, 10)), parts.length, ...parts.flat()];
       const key = SEGOE_PLACE + String.fromCodePoint(parseInt(code, 16));
       numbers.forEach((n, k) => pairs.set(k ? `${key}\u0000${k}` : key, n));
@@ -214,18 +236,19 @@ export function kernedAsSegoe<G extends { cluster: number; advance: number; dx: 
  *  kerns them (kernAsSegoe). Null when the table has not a character's advance (it did not come). Item L2k9: a piece
  *  shaped in Selawik (textPieces's cut drawn as parts): where the cluster is that character alone in the glyphs the
  *  table says Selawik shapes it in (its .notdef), its parts instead (segoeParts), each at its place, the first with
- *  the advance and the others with none, as segoeComposed, the kerning on the last. */
+ *  the advance and the others with none, as segoeComposed, the kerning on the last. Item L2k14: a part of another file
+ *  with its `file` (SegoePart's), which the PDF and the SVG draw from that file. */
 export function segoeOther<G extends { id?: number; cluster: number; advance: number; dx: number; dy: number }>(
   pairs: Map<string, number> | null | undefined,
   text: string,
   next: string,
   glyphs: G[],
   upem: number,
-): (G & { raw: number; parts?: number })[] | null {
+): (G & { raw: number; parts?: number; file?: string })[] | null {
   if (!pairs || glyphs.some((g, i) => i > 0 && g.cluster < glyphs[i - 1].cluster)) return null;
   const k = SEGOE_UPEM / upem;
   const charAt = (at: number) => String.fromCodePoint(text.codePointAt(at)!);
-  const placed: (G & { raw: number; parts?: number })[] = [];
+  const placed: (G & { raw: number; parts?: number; file?: string })[] = [];
   for (let i = 0; i < glyphs.length; ) {
     let j = i + 1;
     while (j < glyphs.length && glyphs[j].cluster === glyphs[i].cluster) j += 1;
@@ -239,7 +262,7 @@ export function segoeOther<G extends { id?: number; cluster: number; advance: nu
       const last = parts.parts.length - 1;
       parts.parts.forEach((p, n) => {
         const own = n ? 0 : advance;
-        const glyph = { ...glyphs[i], id: p.id, advance: own + (n === last ? pair : 0), dx: n ? p.x - advance : p.x, dy: p.y, raw: own };
+        const glyph = { ...glyphs[i], id: p.id, advance: own + (n === last ? pair : 0), dx: n ? p.x - advance : p.x, dy: p.y, raw: own, ...(p.file ? { file: p.file } : {}) };
         // (the first says how many parts the character has: the PDF gives them its text)
         placed.push(n ? glyph : { ...glyph, parts: last + 1 });
       });
@@ -345,9 +368,12 @@ export interface TextPiece {
 
 /** Item L2k9: whether a character the engine measures as Segoe UI's glyph and Selawik has not nor composes ("ạ", "ơ",
  *  "ǆ": segoeAdvance) is drawn as parts of Selawik (its base and marks, or its glyphs) placed where Segoe UI's glyph has
- *  their ink (segoeParts), from the table's pairs of the text's own font; else another font draws it (item L2k5). */
-export const segoeDrawnAsParts = (pairs: Map<string, number> | null | undefined, ch: string): boolean =>
-  segoeAdvance(pairs, ch) !== undefined && segoeParts(pairs, ch) !== undefined;
+ *  their ink (segoeParts), from the table's pairs of the text's own font; else another font draws it (item L2k5). Item
+ *  L2k14: with `has`, only where it has each file of another font a part is a glyph of (the hook above of "ả"). */
+export function segoeDrawnAsParts(pairs: Map<string, number> | null | undefined, ch: string, has?: (file: string) => boolean): boolean {
+  const parts = segoeAdvance(pairs, ch) !== undefined ? segoeParts(pairs, ch) : undefined;
+  return !!parts && (!has || parts.parts.every((p) => !p.file || has(p.file)));
+}
 
 /** A text's pieces, each with its font (a font file as the family, item L2d), its text and, when it is a piece of
  *  the engine's, its direction (item L2u3): the whole text with its own font when the engine gave no pieces. HarfBuzz
@@ -584,6 +610,9 @@ interface FaceInfo {
   /** Item L2k7: each character whose drawing the table moves where Segoe UI's glyph has its ink (segoeParts), with its
    *  parts' outlines from the file, which the canvas fills in their places (fillAsSegoe). */
   places?: Map<string, CanvasPart[]>;
+  /** Item L2k14: `places` made again, where a character waits for the file of another font one of its parts is a
+   *  glyph of (canvasPlaces's `waits`), when such a file is noted. */
+  again?: () => void;
 }
 
 /** Item L2k7: a part of a character's drawing (SegoePart) as the canvas fills it: its place and its glyph's outline
@@ -689,8 +718,9 @@ function outlineBox(outline: number[]): [number, number, number, number] | null 
 }
 
 /** Item L2k7: each character whose drawing a file's table moves (segoeParts), with its parts' outlines from the file;
- *  none where the file lacks a part's glyph. */
-function canvasPlaces(file: Uint8Array, kerning: Map<string, number>): Map<string, CanvasPart[]> | undefined {
+ *  none where the file lacks a part's glyph. Item L2k14: a part of another file (SegoePart's `file`) from that file
+ *  as noted (partFiles); `waits` says whether a character was left out because that file was not noted yet. */
+function canvasPlaces(file: Uint8Array, kerning: Map<string, number>): { places: Map<string, CanvasPart[]>; waits: boolean } | undefined {
   const placed = new Map<string, SegoePart[]>();
   for (const key of kerning.keys()) {
     if (key.length !== 1 + (key.codePointAt(1)! > 0xffff ? 2 : 1) || key[0] !== SEGOE_PLACE) continue;
@@ -698,18 +728,30 @@ function canvasPlaces(file: Uint8Array, kerning: Map<string, number>): Map<strin
     placed.set(ch, segoeParts(kerning, ch)!.parts);
   }
   if (!placed.size) return undefined;
-  const outlines = trueTypeOutlines(file, [...new Set([...placed.values()].flat().map((p) => p.id))]);
+  const all = [...placed.values()].flat();
+  const outlines = new Map<string, Map<number, number[]>>();
+  for (const source of new Set(all.map((p) => p.file ?? ''))) {
+    const bytes = source ? partFiles.get(source) : file;
+    if (bytes) outlines.set(source, trueTypeOutlines(bytes, [...new Set(all.filter((p) => (p.file ?? '') === source).map((p) => p.id))]));
+  }
+  const outlineOf = (p: SegoePart) => outlines.get(p.file ?? '')?.get(p.id);
   const places = new Map<string, CanvasPart[]>();
+  let waits = false;
   for (const [ch, parts] of placed) {
-    if (parts.every((p) => outlines.has(p.id))) {
+    if (parts.every((p) => outlineOf(p))) {
       places.set(
         ch,
-        parts.map((p) => ({ x: p.x, y: p.y, outline: outlines.get(p.id)!, box: outlineBox(outlines.get(p.id)!) })),
+        parts.map((p) => ({ x: p.x, y: p.y, outline: outlineOf(p)!, box: outlineBox(outlineOf(p)!) })),
       );
-    }
+    } else if (parts.some((p) => p.file && !partFiles.has(p.file))) waits = true;
   }
-  return places;
+  return { places, waits };
 }
+
+/** Item L2k14: the files of other fonts that parts of a character's drawing are glyphs of (SEGOE_PART_FILES), as the
+ *  canvas was given them (noteFace, the regular upright file): the faces whose characters wait for one (FaceInfo's
+ *  `again`) take their outlines from it once it comes. Kept only for these files (DejaVu Sans, when a score uses it). */
+const partFiles = new Map<string, Uint8Array>();
 const faces = new Map<string, FaceInfo>();
 const faceKey = (family: string, bold: boolean, italic: boolean): string => `${bold ? 'b' : ''}${italic ? 'i' : ''}|${family}`;
 
@@ -729,13 +771,26 @@ export function noteFace(family: string, bold: boolean, italic: boolean, file: U
   } catch {
     // a table out of the file: as a usual font
   }
-  const places = kerning?.size ? canvasPlaces(file, kerning) : undefined;
-  faces.set(faceKey(family, bold, italic), {
+  const placed = kerning?.size ? canvasPlaces(file, kerning) : undefined;
+  const info: FaceInfo = {
     cff: view.byteLength >= 4 && view.getUint32(0) === 0x4f54544f,
     noFakeBold: weightClass >= 700 || fixedPitch,
     ...(kerning?.size ? { kerning } : {}),
-    ...(places?.size ? { places } : {}),
-  });
+    ...(placed?.places.size ? { places: placed.places } : {}),
+  };
+  // Item L2k14: characters with a part of a file not noted yet are drawn as they were until it is
+  if (placed?.waits && kerning) {
+    info.again = () => {
+      const now = canvasPlaces(file, kerning)!;
+      if (now.places.size) info.places = now.places;
+      if (!now.waits) delete info.again;
+    };
+  }
+  faces.set(faceKey(family, bold, italic), info);
+  if (!bold && !italic && Object.values(SEGOE_PART_FILES).includes(family)) {
+    partFiles.set(family, file);
+    for (const face of faces.values()) face.again?.();
+  }
   // A family may now be drawn from another file (a whole font after its cut copy, item L2f): the screen's masks again.
   forgetTextMasks();
 }

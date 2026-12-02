@@ -624,6 +624,16 @@ export async function writePdf(
     return used;
   };
 
+  /** Item L2k14: the face of the file of another font a part of a character's drawing is a glyph of (SegoePart's `file`),
+   *  in the text's style, as the engine's piece in that file was drawn; null where it does not open. */
+  const otherFace = (font: DrawFont, file: string): ExportFace | null => {
+    try {
+      return faceOf({ ...font, family: file });
+    } catch {
+      return null;
+    }
+  };
+
   /** Writes a text (or a piece of one, item L2d, shaped in its direction, item L2u3) and gives its advance, where the
    *  next piece starts. */
   const text = (c: string[], state: DrawState, value: string, x: number, y: number, direction?: 'ltr' | 'rtl', segoe?: TextPiece['segoe'], next?: string): number => {
@@ -641,8 +651,18 @@ export async function writePdf(
     const other = segoe && direction !== 'rtl' ? segoeOther(faceOf(segoe.font)?.kerning, value, segoe.next, shown, upem) : null;
     const glyphs = other ?? shown;
     const used = usedFont(face);
-    const missing = glyphs.filter((g) => !used.widths.has(g.id)).map((g) => g.id);
-    if (missing.length) face.font.advances(missing).forEach((w, i) => used.widths.set(missing[i], w));
+    // Item L2k14: a part of another font's file (the hook above of "ả", DejaVu Sans's) in that font
+    const usedBy = new Map<string, UsedFont>();
+    for (const g of other ?? []) {
+      if (!g.file || usedBy.has(g.file)) continue;
+      const of = otherFace(state.font, g.file);
+      if (of) usedBy.set(g.file, usedFont(of));
+    }
+    const usedOf = (i: number): UsedFont => (other?.[i].file ? (usedBy.get(other[i].file!) ?? used) : used);
+    for (const u of new Set([used, ...usedBy.values()])) {
+      const missing = [...new Set(glyphs.filter((_, i) => usedOf(i) === u && !u.widths.has(glyphs[i].id)).map((g) => g.id))];
+      if (missing.length) u.face.font.advances(missing).forEach((w, i) => u.widths.set(missing[i], w));
+    }
     const place = other
       ? qtGlyphPlaces(state.font, SEGOE_UPEM, other, other.map((g) => g.raw))
       : qtGlyphPlaces(state.font, upem, glyphs, glyphs.map((g) => used.widths.get(g.id)!));
@@ -668,6 +688,8 @@ export async function writePdf(
       c.push(`[${run.join('')}] TJ`);
       run = null;
     };
+    /** a glyph's advance in its font, in units of the text's font's em */
+    const widthOf = (i: number) => (usedOf(i).widths.get(glyphs[i].id)! * upem) / usedOf(i).face.font.info.upem;
     // Item L2u3: a piece right to left in the text's order, from the right, as Qt writes it (QFontEngine::
     // getGlyphPositions with QTextItem::RightToLeft), each glyph in its place from the left
     const order = glyphs.map((_, i) => (direction === 'rtl' ? glyphs.length - 1 - i : i));
@@ -688,12 +710,20 @@ export async function writePdf(
       order.splice(n, count, first, ...rest);
       spans.set(first, count);
       const last = rest[rest.length - 1] ?? first;
-      spacings.set(last, (advance - at(last) - used.widths.get(other[last].id)!) / upem);
+      spacings.set(last, (advance - at(last) - widthOf(last)) / upem);
       n += count - 1;
     }
     let partsLeft = 0;
+    let current = used;
     order.forEach((i) => {
       const g = glyphs[i];
+      // (item L2k14: a part of another font's file in its font)
+      const u = usedOf(i);
+      if (u !== current) {
+        endRun();
+        c.push(`/${u.name} 1 Tf`);
+        current = u;
+      }
       const gx = place.x[i];
       const gy = place.y[i];
       const parts = spans.get(i);
@@ -717,7 +747,7 @@ export async function writePdf(
         run.push(num(((natural - gx) * 1000) / size));
       }
       hex += hex4(g.id);
-      natural = gx + (used.widths.get(g.id)! * size) / upem;
+      natural = gx + (widthOf(i) * size) / upem;
       if (partsLeft && (partsLeft -= 1) === 0) {
         endRun();
         c.push(spacing ? '0 Tc EMC' : 'EMC');
@@ -774,7 +804,7 @@ export async function writePdf(
       const [x, y] = item.point ?? item.rect ?? [0, 0];
       // Item L2d: the pieces of a text from other fonts, one after the other (item L2u3: in the order they are drawn)
       let pen = x * UNIT;
-      for (const piece of textPieces(item, state.font, (f, ch) => segoeDrawnAsParts(faceOf(f)?.kerning, ch))) {
+      for (const piece of textPieces(item, state.font, (f, ch) => segoeDrawnAsParts(faceOf(f)?.kerning, ch, (file) => !!otherFace(f, file)))) {
         pen += text(c, { ...state, font: piece.font }, piece.text, pen, y * UNIT, piece.direction, piece.segoe, piece.next);
       }
     }

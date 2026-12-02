@@ -242,7 +242,7 @@ export function svgElements(page: DrawPage, options: SvgOptions): string {
       let pen = (item.x64 ?? Math.trunc(x0 * UNIT * 64)) / 64;
       // Item L2k5: the pieces of one run of the text's own font (Selawik standing for Segoe UI, with characters another
       // font draws at Segoe UI's advances) in one path, as the desktop draws the run (one text item, one font)
-      const pieces = textPieces(item, state.font, (f, ch) => segoeDrawnAsParts(options.faceOf?.(f)?.kerning, ch));
+      const pieces = textPieces(item, state.font, (f, ch) => segoeDrawnAsParts(options.faceOf?.(f)?.kerning, ch, (file) => !!otherFace(options, f, file)));
       let run: { elements: OutlineElement[]; from: number; state: DrawState } | null = null;
       pieces.forEach((piece, i) => {
         if (!run || !piece.joined) run = { elements: [], from: pen, state: { ...state, font: piece.font } };
@@ -480,6 +480,16 @@ function textElement(state: DrawState, item: DrawText, x: number, y: number, tra
   );
 }
 
+/** Item L2k14: the face of the file of another font a part of a character's drawing is a glyph of (SegoePart's `file`),
+ *  in the text's style, as the engine's piece in that file was drawn; null where it does not open. */
+function otherFace(options: SvgOptions, font: DrawFont, file: string): ExportFace | null {
+  try {
+    return options.faceOf?.({ ...font, family: file }) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * A text item's glyphs, added to `elements` (the path's), and its advance, where the next piece of the text starts
  * (item L2d), as QPaintEngine::drawTextItem paints it on the desktop's SvgPaintEngine: the glyphs' outlines as Qt's
@@ -517,13 +527,30 @@ function glyphOutlines(
   const m = face.metrics;
   const bold = style.bold && cssWeight(state.font) >= 700 && !!m && !m.fixedPitch && m.weightClass < 700 && size < 64;
   const ft = face.ft;
+  // Item L2k14: a part of another font's file (the hook above of "ả", DejaVu Sans's) from that file, in its style
+  const otherFaces = new Map<string, { face: ExportFace; bold: boolean; italic: boolean } | null>();
+  const faceFor = (file: string) => {
+    if (!otherFaces.has(file)) {
+      const of = otherFace(options, state.font, file);
+      const s = of ? synthesized(state.font, of.face) : null;
+      const om = of?.metrics;
+      const ob = !!s?.bold && cssWeight(state.font) >= 700 && !!om && !om.fixedPitch && om.weightClass < 700 && size < 64;
+      otherFaces.set(file, of ? { face: of, bold: ob, italic: s!.italic } : null);
+    }
+    return otherFaces.get(file);
+  };
   // Item L2u3: a piece right to left goes in the path as Qt adds it (QFontEngine::getGlyphPositions with
   // QTextItem::RightToLeft): its glyphs in the text's order, from the right, each in its place from the left.
   const order = glyphs.map((_, i) => (direction === 'rtl' ? glyphs.length - 1 - i : i));
   for (const gi of order) {
     const g = glyphs[gi];
     const x = shift ? shift + place.x[gi] : place.x[gi];
-    if (ft) qtGlyphOutlineFt(elements, ft.glyph(g.id, bold, style.italic), upem, size, x, -place.y[gi]);
+    const own = other?.[gi].file ? faceFor(other[gi].file!) : null;
+    if (own) {
+      const f = own.face;
+      if (f.ft) qtGlyphOutlineFt(elements, f.ft.glyph(g.id, own.bold, own.italic), f.font.info.upem, size, x, -place.y[gi]);
+      else qtGlyphOutline(elements, f.font.outline(g.id), f.font.info.upem, size, x, -place.y[gi], own.bold, own.italic);
+    } else if (ft) qtGlyphOutlineFt(elements, ft.glyph(g.id, bold, style.italic), upem, size, x, -place.y[gi]);
     else qtGlyphOutline(elements, face.font.outline(g.id), upem, size, x, -place.y[gi], bold, style.italic);
   }
   return place.advance;

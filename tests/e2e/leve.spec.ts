@@ -2280,6 +2280,19 @@ test.describe('light version', () => {
     const texts = [...svg.matchAll(/<path class="Text"[^>]*? d="([^"]*)"/g)].map((m) => box(m[1]));
     expect(Math.abs(texts[0][1] - 1051.9)).toBeLessThanOrEqual(2);
     expect(Math.abs(texts[1][0] - 1181.3)).toBeLessThanOrEqual(2);
+    // Item L2k14: "ả" too, as Selawik's "a" and DejaVu Sans's hook above where Segoe UI has them: printing lays it out
+    // without ink with the others drawn as parts, which the page draws once it has DejaVu Sans's outline of the hook
+    await page.evaluate(() => {
+      (window as unknown as { printed: number }).printed = 0;
+      window.print = () => void ((window as unknown as { printed: number }).printed += 1);
+    });
+    await page.keyboard.press('Control+P');
+    await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+    const hidden = await page.evaluate(() =>
+      [...document.querySelectorAll('#print-root text')].map((t) => [t.textContent, [...t.querySelectorAll('tspan[fill-opacity="0"]')].map((s) => s.textContent).join('')]),
+    );
+    expect(hidden.find(([text]) => text?.startsWith('Ơn ưa'))?.[1]).toBe('Ơưạảợư');
+    expect(hidden.find(([text]) => text === 'ảạ')?.[1]).toBe('ảạ');
     await context.close();
   });
 

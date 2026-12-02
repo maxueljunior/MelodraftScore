@@ -40,6 +40,8 @@
 // Item L2k9: the "other" characters of the Latin blocks that Selawik's glyphs can draw (their base and marks, a mark
 // Selawik has not as another of its glyphs: MARKS_AS; the digraphs), drawn so where that has more of Segoe UI's ink than
 // DejaVu Sans's glyph: "place" lines too, each part placed on Segoe UI's outline as in item L2k7.
+// Item L2k14: and those with a hook above or an inverted breve ("ả", "ở", "ȃ"), which no glyph of Selawik draws, with
+// Selawik's base and DejaVu Sans's mark (DEJAVU_MARKS: a part "d<glyph>", of DejaVu Sans).
 //   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -368,7 +370,10 @@ function overlap(a, b) {
  *  single quotation mark. Not the hook above nor the inverted breve, which no glyph of Selawik draws (another mark
  *  there would be another letter: "ả" as "á"). */
 const MARKS_AS = { 0x323: '.', 0x324: '̈', 0x325: '̊', 0x32d: '̂', 0x32e: '̆', 0x330: '̃', 0x331: '̄', 0x30f: '̀̀', 0x31b: '’' };
-/** Item L2k9: the characters without a canonical decomposition that Selawik's glyphs draw: the digraphs (their
+/** Item L2k14: the marks no glyph of Selawik draws, drawn by DejaVu Sans's glyph of the mark (the font the page drew the
+ *  whole character with), moved where Segoe UI has the mark's ink as the others: the hook above and the inverted breve
+ *  ("ả", "ở", "ȃ"). Such a part is written with a "d" before its glyph ("d1234"). */
+const DEJAVU_MARKS = new Set([0x309, 0x311]);/** Item L2k9: the characters without a canonical decomposition that Selawik's glyphs draw: the digraphs (their
  *  compatibility decomposition, "ǆ" as "dž"), and "ŉ" as the right single quotation mark and "n". */
 const DRAWN_AS = { 'ŉ': '’n' };
 const DIGRAPHS = /^[Ǆ-ǌǱ-ǳ]$/u;
@@ -380,7 +385,10 @@ const windows = join(process.env.SystemRoot ?? 'C:/Windows', 'Fonts');
 const { default: createHb } = await import(pathToFileURL(join(cacheDir, 'hb/leve_hb.mjs')).href);
 const hb = await HarfBuzz.load(createHb);
 // (item L2k9: the font the page drew the "other" characters of the Latin blocks with, in every weight)
-const dejaVu = hb.open(readFileSync(join(cacheDir, 'res/fonts/dejavu/DejaVuSans.ttf')));
+const dejaVuBytes = readFileSync(join(cacheDir, 'res/fonts/dejavu/DejaVuSans.ttf'));
+const dejaVu = hb.open(dejaVuBytes);
+const dejaVuTt = trueType(dejaVuBytes);
+if (dejaVu.info.upem !== 2048) throw new Error('DejaVu Sans: not 2048 units');
 const WEIGHTS = [
   ['regular', 'segoeui.ttf', 'selawk.ttf'],
   ['bold', 'segoeuib.ttf', 'selawkb.ttf'],
@@ -758,6 +766,7 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   // as item L2k7's, with the glyphs HarfBuzz shapes the character in in Selawik (its .notdef), read by the page only.
   const otherPlaces = [];
   const otherDistances = [];
+  const withDejaVu = [];
   for (const [c, segoeGlyph] of otherGlyphs) {
     const t = String.fromCodePoint(c);
     if (!(c <= 0x24f || (c >= 0x1e00 && c <= 0x1eff))) continue;
@@ -765,24 +774,28 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     const letters = decomposed.length > 1 ? decomposed[0] : (DRAWN_AS[t] ?? (DIGRAPHS.test(t) ? t.normalize('NFKD') : null));
     // (not where Selawik has not the base: "Ǯ", "ẛ")
     if (!letters || ![...letters].every((x) => selawikTt.map.has(x.codePointAt(0)))) continue;
-    const marks = decomposed.slice(1).map((m) => (selawikTt.map.has(m.codePointAt(0)) ? m : MARKS_AS[m.codePointAt(0)]));
+    // (item L2k14: a mark of DEJAVU_MARKS as itself, drawn by DejaVu Sans)
+    const marks = decomposed
+      .slice(1)
+      .map((m) => (selawikTt.map.has(m.codePointAt(0)) ? m : (MARKS_AS[m.codePointAt(0)] ?? (DEJAVU_MARKS.has(m.codePointAt(0)) ? m : undefined))));
     if (marks.some((m) => !m)) continue;
-    const shapedIn = (text) => {
-      const shaped = selawik.shape(text);
-      if (!shaped.length || !shaped.every((g) => g.id)) throw new Error(`${weight}: U+${c.toString(16)}: Selawik has not ${text}`);
+    const inDejaVu = (m) => DEJAVU_MARKS.has(m.codePointAt(0));
+    const shapedIn = (font, text) => {
+      const shaped = font.shape(text);
+      if (!shaped.length || !shaped.every((g) => g.id)) throw new Error(`${weight}: U+${c.toString(16)}: ${font === dejaVu ? 'DejaVu Sans' : 'Selawik'} has not ${text}`);
       return shaped;
     };
-    /** a text's glyphs in Selawik as simple glyphs: [glyph, x, y] */
-    const simple = (text) => {
+    /** a text's glyphs in Selawik (item L2k14: or DejaVu Sans) as simple glyphs: [glyph, x, y, font] */
+    const simple = (text, font = selawik, tt = selawikTt) => {
       const parts = [];
       const add = (id, x, y) => {
-        const g = selawikTt.glyph(id);
-        if (!g.components) return void parts.push([id, x, y]);
-        if (g.transformed) throw new Error(`${weight}: U+${c.toString(16)}: Selawik's glyph ${id} has a component transformed`);
+        const g = tt.glyph(id);
+        if (!g.components) return void parts.push([id, x, y, font]);
+        if (g.transformed) throw new Error(`${weight}: U+${c.toString(16)}: glyph ${id} has a component transformed`);
         for (const k of g.components) add(k.glyph, x + k.dx, y + k.dy);
       };
       let pen = 0;
-      for (const g of shapedIn(text)) {
+      for (const g of shapedIn(font, text)) {
         add(g.id, pen + g.dx, g.dy);
         pen += g.advance;
       }
@@ -790,8 +803,8 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     };
     // the base (its glyphs moved as one), then each mark's glyphs, each a part
     const base = simple(letters);
-    const groups = [base, ...marks.flatMap((m) => [...m].map((x) => simple(x)))];
-    const drawn = groups.map((g) => g.flatMap(([id, x, y]) => outlineSegments(selawik, id, x, y)));
+    const groups = [base, ...marks.flatMap((m) => (inDejaVu(m) ? [simple(m, dejaVu, dejaVuTt)] : [...m].map((x) => simple(x))))];
+    const drawn = groups.map((g) => g.flatMap(([id, x, y, font]) => outlineSegments(font, id, x, y)));
     const target = outlineSegments(segoe, segoeGlyph, 0, 0);
     const own = segoeTt.glyph(segoeGlyph);
     const fixed = decomposed.length > 1 && /\p{L}/u.test(t) ? (own.components ? [own.components[0].dx, own.components[0].dy] : [0, 0]) : null;
@@ -805,7 +818,8 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     const better = overlap(target, placed) > overlap(target, before);
     otherDistances.push([far(before), better ? far(placed) : far(before)]);
     if (!better) continue;
-    const parts = groups.flatMap((g, i) => g.map(([id, x, y]) => ` ${id} ${x + moves[i][0]} ${y + moves[i][1]}`));
+    const parts = groups.flatMap((g, i) => g.map(([id, x, y, font]) => ` ${font === dejaVu ? 'd' : ''}${id} ${x + moves[i][0]} ${y + moves[i][1]}`));
+    if (groups.some((g) => g.some((p) => p[3] === dejaVu))) withDejaVu.push(t);
     const alone = selawik.shape(t);
     if (alone.length !== 1 || alone[0].id) throw new Error(`${weight}: U+${c.toString(16)}: Selawik shapes it not as its .notdef`);
     otherPlaces.push(`place ${c.toString(16)} ${alone[0].id} :${parts.join(' ;')}\n`);
@@ -815,7 +829,7 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   console.log(
     `${weight}: ${otherPlaces.length} of the characters Selawik has not nor composes drawn with its glyphs; of the ${otherDistances.length} it can draw, ` +
       `the drawing's box against Segoe UI's within 40, 100 and 200: ${otherWithin(0, 40)}, ${otherWithin(0, 100)}, ${otherWithin(0, 200)} -> ` +
-      `${otherWithin(1, 40)}, ${otherWithin(1, 100)}, ${otherWithin(1, 200)}`,
+      `${otherWithin(1, 40)}, ${otherWithin(1, 100)}, ${otherWithin(1, 200)}; ${withDejaVu.length} with a mark of DejaVu Sans (${withDejaVu.join('')})`,
   );
   const kerned = [...new Set([...kern.keys()].filter((pair) => otherAdvance.has(pair[0])).map((pair) => pair[0]))];
   console.log(
@@ -857,7 +871,8 @@ const txt =
   `# and the glyphs HarfBuzz shapes it in, and after ":" each part's glyph of Selawik and where it is drawn from the\n` +
   `# character's start, in units of 2048, apart by ";"), read by the page only; and so (item L2k9), after the "other"\n` +
   `# lines, a "place" line for an "other" line's character the page draws with Selawik's glyphs (its .notdef in Selawik,\n` +
-  `# then its base's and its marks' glyphs). Do not edit.\n` +
+  `# then its base's and its marks' glyphs; item L2k14: a part "d<glyph>" is DejaVu Sans's glyph, not Selawik's). Do\n` +
+  `# not edit.\n` +
   engineText;
 const outputs = [
   [out, ts],
