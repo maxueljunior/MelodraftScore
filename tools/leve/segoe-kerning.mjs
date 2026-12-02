@@ -31,6 +31,10 @@
 // Item L2k6: the characters both have whose advance in Selawik is not Segoe UI's ("ľ" in the regular, "ö" and "ď" in
 // the bold) are "char" lines too: the engine measures each as Segoe UI's glyph, and the page draws Selawik's glyph,
 // moved to that advance by the difference, as a composition. Their pairs only in the engine's table.
+// Item L2k7: for each of those characters, where the page draws each part of Selawik's drawing of it (its glyphs, and
+// a composite's components: the hook of "ľ", the circumflex of "ô" in "ố"), so that each is where Segoe UI's glyph has
+// that ink, found by laying them on Segoe UI's outline in a grid (placeParts): "place" lines, which the engine does not
+// read (it measures with Segoe UI's numbers already). Glyph numbers and places only: no outline goes to the app.
 //   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -197,6 +201,123 @@ function tableBox(parts, scale) {
   const at = (k, d) => parts.map((q) => mulFix(q[k], scale) + mulFix(q[d], scale));
   return [Math.min(...at(0, 4)), Math.min(...at(1, 5)), Math.max(...at(2, 4)), Math.max(...at(3, 5))];
 }
+
+/** Item L2k7: a glyph's outline (HarfBuzz's) as straight segments [x1, y1, x2, y2] in font units, moved by `ox`, `oy`:
+ *  each curve in 16. */
+function outlineSegments(font, id, ox, oy) {
+  const o = font.outline(id);
+  const segments = [];
+  let [sx, sy, x, y] = [0, 0, 0, 0];
+  const curve = (at) => {
+    for (let k = 1; k <= 16; k += 1) {
+      const [nx, ny] = at(k / 16);
+      segments.push([x, y, nx, ny]);
+      [x, y] = [nx, ny];
+    }
+  };
+  for (let i = 0; i < o.length; ) {
+    const op = o[i++];
+    const p = (k) => [o[i + 2 * k] + ox, o[i + 2 * k + 1] + oy];
+    if (op === 0) {
+      [x, y] = p(0);
+      [sx, sy] = [x, y];
+      i += 2;
+    } else if (op === 1) {
+      const [nx, ny] = p(0);
+      segments.push([x, y, nx, ny]);
+      [x, y] = [nx, ny];
+      i += 2;
+    } else if (op === 2) {
+      const [[cx, cy], [nx, ny], [x0, y0]] = [p(0), p(1), [x, y]];
+      curve((t) => [(1 - t) ** 2 * x0 + 2 * (1 - t) * t * cx + t * t * nx, (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t * t * ny]);
+      i += 4;
+    } else if (op === 3) {
+      const [[ax, ay], [bx, by], [nx, ny], [x0, y0]] = [p(0), p(1), p(2), [x, y]];
+      const c = (t, a, b, d, e) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * d + t ** 3 * e;
+      curve((t) => [c(t, x0, ax, bx, nx), c(t, y0, ay, by, ny)]);
+      i += 6;
+    } else {
+      if (x !== sx || y !== sy) segments.push([x, y, sx, sy]);
+      [x, y] = [sx, sy];
+    }
+  }
+  return segments;
+}
+
+/** Item L2k7: the cells of a grid of `r` units from (-2048, -2048), 6144 units a side, whose centres the segments fill
+ *  (nonzero, as TrueType), each as its index (row × side + column). */
+const GRID = 6144;
+function rasterCells(segments, r) {
+  const side = GRID / r;
+  const cells = [];
+  if (!segments.length) return cells;
+  let [low, high] = [Infinity, -Infinity];
+  for (const s of segments) [low, high] = [Math.min(low, s[1], s[3]), Math.max(high, s[1], s[3])];
+  for (let row = Math.floor((low + 2048) / r); row <= Math.ceil((high + 2048) / r); row += 1) {
+    const cy = (row + 0.5) * r - 2048;
+    const crossings = [];
+    for (const [x1, y1, x2, y2] of segments) {
+      if ((y1 <= cy && y2 > cy) || (y2 <= cy && y1 > cy)) crossings.push([x1 + ((cy - y1) / (y2 - y1)) * (x2 - x1), y2 > y1 ? 1 : -1]);
+    }
+    crossings.sort((a, b) => a[0] - b[0]);
+    let winding = 0;
+    for (let k = 0; k + 1 < crossings.length; k += 1) {
+      winding += crossings[k][1];
+      if (!winding) continue;
+      for (let col = Math.ceil((crossings[k][0] + 2048) / r - 0.5); (col + 0.5) * r - 2048 < crossings[k + 1][0]; col += 1) {
+        if (col >= 0 && col < side && row >= 0 && row < side) cells.push(row * side + col);
+      }
+    }
+  }
+  return cells;
+}
+
+/** Item L2k7: where to move each part of Selawik's drawing of a character (its glyphs and their components, as
+ *  segments) so it is where Segoe UI's glyph (`target`) has the ink, in font units: the parts one by one, the biggest
+ *  first, each to where most of its ink is on ink of the target no part has taken yet and least is off it, searched
+ *  across 800 units in 16, then in 4 and 2 around that. `fixed`, the first part's move, not searched (a letter's base,
+ *  which stays where Selawik's own letter is). Moves under 8 units are left out. */
+function placeParts(target, parts, fixed) {
+  const moves = parts.map((_, i) => (i === 0 && fixed ? fixed : [0, 0]));
+  const sizes = parts.map((p) => rasterCells(p, 16).length);
+  const order = parts.map((_, i) => i).sort((a, b) => (fixed && (a === 0 || b === 0) ? (a === 0 ? -1 : 1) : sizes[b] - sizes[a] || a - b));
+  for (const [r, reach] of [[16, 50], [4, 5], [2, 3]]) {
+    const side = GRID / r;
+    const free = new Int8Array(side * side).fill(-1);
+    for (const c of rasterCells(target, r)) free[c] = 1;
+    for (const i of order) {
+      const moved = (dx, dy) => parts[i].map(([x1, y1, x2, y2]) => [x1 + dx, y1 + dy, x2 + dx, y2 + dy]);
+      if (i === 0 && fixed) {
+        for (const c of rasterCells(moved(...fixed), r)) free[c] = -1;
+        continue;
+      }
+      const own = Int32Array.from(rasterCells(parts[i], r));
+      const [bx, by] = [Math.round(moves[i][0] / r), Math.round(moves[i][1] / r)];
+      let best = -Infinity;
+      let at = [bx, by];
+      for (let sy = by - reach; sy <= by + reach; sy += 1) {
+        for (let sx = bx - reach; sx <= bx + reach; sx += 1) {
+          // (the grid is wide enough that no part gets near its sides: a cell out of it is off the target's ink)
+          const shift = sy * side + sx;
+          let score = 0;
+          for (const c of own) score += free[c + shift] ?? -1;
+          // the nearest of equal ones
+          score -= 1e-6 * (Math.abs(sx) + Math.abs(sy)) * r;
+          if (score > best) [best, at] = [score, [sx, sy]];
+        }
+      }
+      moves[i] = [at[0] * r, at[1] * r];
+      for (const c of rasterCells(moved(...moves[i]), r)) free[c] = -1;
+    }
+  }
+  return moves.map((m, i) => (i === 0 && fixed ? m : m.map((v) => (Math.abs(v) < 8 ? 0 : v))));
+}
+
+/** The box of segments: [xMin, yMin, xMax, yMax]. */
+const segmentsBox = (segments) =>
+  segments.length
+    ? [0, 1, 2, 3].map((k) => (k < 2 ? Math.min : Math.max)(...segments.map((s) => (k < 2 ? Math.min : Math.max)(s[k % 2], s[(k % 2) + 2]))))
+    : [0, 0, 0, 0];
 
 const check = process.argv.includes('--check');
 const out = 'leve/src/segoeKerning.ts';
@@ -457,6 +578,49 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   // Item L2k4: a line per composed character ("char", its code, Segoe UI's advance and that less Selawik's, then after
   // ":" its ink as a "box" line has it).
   engineText += glyphs.map(([c, , parts, advance, delta]) => `char ${c.toString(16)} ${advance} ${delta} :${partsText(parts)}\n`).join('');
+  // Item L2k7: where the page draws each part of Selawik's drawing of these characters (each glyph HarfBuzz shapes,
+  // a composite one as its components: "ố" is Selawik's "ô", its "o" and circumflex, and the acute), so each is where
+  // Segoe UI's glyph has that ink (placeParts): a "place" line per character with a part moved (its code, the glyphs
+  // HarfBuzz shapes it in, then after ":" each part's glyph and where it is drawn from the character's start, in units
+  // of 2048). A letter's base stays where Selawik's own letter is, moved only by Segoe UI's first component's offset
+  // ("ǎ": Segoe UI's "a" 8 to the left).
+  const distances = [];
+  const placeLines = [];
+  for (const [c, segoeGlyph] of glyphs) {
+    const t = String.fromCodePoint(c);
+    const shaped = selawik.shape(t);
+    const parts = [];
+    const add = (id, x, y) => {
+      const g = selawikTt.glyph(id);
+      if (!g.components) return void parts.push([id, x, y]);
+      if (g.transformed) throw new Error(`${weight}: U+${c.toString(16)}: Selawik's glyph ${id} has a component transformed`);
+      for (const k of g.components) add(k.glyph, x + k.dx, y + k.dy);
+    };
+    let pen = 0;
+    for (const g of shaped) {
+      add(g.id, pen + g.dx, g.dy);
+      pen += g.advance;
+    }
+    const drawn = parts.map(([id, x, y]) => outlineSegments(selawik, id, x, y));
+    const target = outlineSegments(segoe, segoeGlyph, 0, 0);
+    const own = segoeTt.glyph(segoeGlyph);
+    const fixed = /\p{L}/u.test(t) ? (own.components ? [own.components[0].dx, own.components[0].dy] : [0, 0]) : null;
+    const moves = placeParts(target, drawn, fixed);
+    // how far the drawing's box is from Segoe UI's glyph's, before and after
+    const box = segmentsBox(target);
+    const far = (segments) => Math.round(Math.max(...segmentsBox(segments).map((v, k) => Math.abs(v - box[k]))));
+    distances.push([far(drawn.flat()), far(drawn.flatMap((s, i) => s.map(([x1, y1, x2, y2]) => [x1 + moves[i][0], y1 + moves[i][1], x2 + moves[i][0], y2 + moves[i][1]])))]);
+    if (moves.every(([dx, dy]) => !dx && !dy)) continue;
+    const placed = parts.map(([id, x, y], i) => ` ${id} ${x + moves[i][0]} ${y + moves[i][1]}`).join(' ;');
+    placeLines.push(`place ${c.toString(16)} ${shaped.map((g) => g.id).join(' ')} :${placed}\n`);
+  }
+  engineText += placeLines.join('');
+  const within = (k, n) => distances.filter((d) => d[k] <= n).length;
+  console.log(
+    `${weight}: ${placeLines.length} of them drawn moved; the drawing's box against Segoe UI's (units of 2048) within 10, 40 and 100: ` +
+      `${within(0, 10)}, ${within(0, 40)}, ${within(0, 100)} -> ${within(1, 10)}, ${within(1, 40)}, ${within(1, 100)}; ` +
+      `the farthest ${Math.max(...distances.map((d) => d[0]))} -> ${Math.max(...distances.map((d) => d[1]))}`,
+  );
   console.log(
     `${weight}: ${glyphs.length} characters Selawik composes (${glyphs.filter(([c]) => c <= 0x24f).length} to U+024F), ` +
       `${deltas.size} with another advance: ${[...deltas].map(([t, d]) => `${t} ${d}`).join(', ')}; ` +
@@ -485,7 +649,7 @@ const ts = `// Generated by tools/leve/segoe-kerning.mjs (item L4t7 of docs/LEVE
 export const SEGOE_KERNING: Record<'regular' | 'bold' | 'light', { lefts: string[]; rights: string[]; rows: string }> = ${JSON.stringify(tables, null, 0)};
 `;
 const txt =
-  `# Generated by tools/leve/segoe-kerning.mjs (items L4t7, L2k2 to L2k6 of docs/LEVE.md) from Segoe UI of\n` +
+  `# Generated by tools/leve/segoe-kerning.mjs (items L4t7, L2k2 to L2k7 of docs/LEVE.md) from Segoe UI of\n` +
   `# Windows 11 (${versions.join(', ')}): only numbers, no outline. For each file of Selawik ("font <file>"), Segoe\n` +
   `# UI's kerning, that of leve/src/segoeKerning.ts and (item L2k5) of the "other" characters, in classes: each right\n` +
   `# class ("right", its characters' codes in hexadecimal), then each left class ("left", its characters' codes, and\n` +
@@ -501,7 +665,10 @@ const txt =
   `# their "box" line left out (the engine measures them by this one), as is any pair with them from segoeKerning.ts\n` +
   `# page. Then (item L2k5) the characters Segoe UI has and Selawik has not nor composes, which the page draws in another\n` +
   `# font: a line per character ("other", its code and Segoe UI's advance, and after ":" its ink as a "box" line has it),\n` +
-  `# read by the engine, and the advance by the page. Do not edit.\n` +
+  `# read by the engine, and the advance by the page. And (item L2k7) where the page draws each part of Selawik's drawing\n` +
+  `# of a "char" line's character so it is where Segoe UI's glyph has that ink: a line per character ("place", its code\n` +
+  `# and the glyphs HarfBuzz shapes it in, and after ":" each part's glyph of Selawik and where it is drawn from the\n` +
+  `# character's start, in units of 2048, apart by ";"), read by the page only. Do not edit.\n` +
   engineText;
 const outputs = [
   [out, ts],

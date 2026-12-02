@@ -2201,6 +2201,11 @@ test.describe('light version', () => {
     // 3 texts of the title frame, 22 for the 5 staff texts)
     const paths = (cls: string) => svg.split(`<path class="${cls}"`).length - 1;
     expect([paths('Text'), paths('InstrumentName'), paths('Lyrics'), paths('StaffText')]).toEqual([3, 2, 16, 5]);
+    // Item L2k7: the accents of Selawik's compositions where Segoe UI has them: the top of the title, the subtitle
+    // ("Ố": the acute on the circumflex's right) and the composer (Vietnamese "ố", "ễ") within 6 units of the app's
+    // (before, 5, 56 and 29 higher)
+    const tops = [...svg.matchAll(/<path class="Text"[^>]*? d="([^"]+)"/g)].map((m) => Math.min(...[...m[1].matchAll(/-?[\d.]+,(-?[\d.]+)/g)].map((p) => Number(p[1]))));
+    [709.2, 1181.5, 1351.6].forEach((y, i) => expect(Math.abs(tops[i] - y), `text ${i + 1}`).toBeLessThanOrEqual(6));
     expect([...new Set(files.filter((f) => /^selawik\//.test(f)))].sort()).toEqual(['selawik/segoe-kerning.txt', 'selawik/selawk.ttf', 'selawik/selawkb.ttf', 'selawik/selawkl.ttf']);
     await context.close();
   });

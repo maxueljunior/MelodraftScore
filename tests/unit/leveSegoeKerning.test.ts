@@ -14,15 +14,17 @@ import {
   segoeKerningFileOf,
   segoeOther,
   segoePairs,
+  segoeParts,
   textPieces,
+  trueTypeOutlines,
   type DrawFont,
 } from '../../leve/src/draw';
 
 const table = readFileSync('tools/leve/engine/fonts/segoe-kerning.txt', 'utf8');
 
-/** segoePairs's pairs only (two characters), without item L2k4's composed characters (one) and item L2k5's advances
- *  (a character after U+0000). */
-const onlyPairs = (pairs: Map<string, number>) => new Map([...pairs].filter(([key]) => key.length === 2 && key[0] !== '\u0000'));
+/** segoePairs's pairs only (two characters), without item L2k4's composed characters (one), item L2k5's advances (a
+ *  character after U+0000) and item L2k7's parts (after U+0001). */
+const onlyPairs = (pairs: Map<string, number>) => new Map([...pairs].filter(([key]) => key.length === 2 && key[0] !== '\u0000' && key[0] !== '\u0001'));
 
 /** Item L2k5: the characters Selawik has not nor composes ("other" lines of a file of Selawik). */
 const others = (file: string) => {
@@ -335,5 +337,114 @@ describe('segoeOther', () => {
     expect(textPieces({ text: 'ĸ中', runs: [[0, 1, dejaVu, 0, 0, 1], [1, 1, 'fonts/other.ttf']] }, segoe)[0].segoe!.next).toBe('');
     // a .notdef piece at Segoe UI's advance (no font has the character in bold)
     expect(textPieces({ text: 'ỽ', runs: [[0, 1, '', 1, 0, 1]] }, segoe)[0]).toMatchObject({ notdef: true, segoe: { next: '' } });
+  });
+});
+
+// Item L2k7: the parts of Selawik's drawing of a character Segoe UI has and Selawik composes (its glyphs, and a
+// composite's components), each moved where Segoe UI's glyph has that ink: "place" lines, which the page reads only.
+describe('segoeParts', () => {
+  const regular = segoePairs(table, 'fonts/selawik/selawk.ttf');
+  const bold = segoePairs(table, 'fonts/selawik/selawkb.ttf');
+
+  it('has the parts of the characters whose drawing is moved', () => {
+    /** Each "place" line of a file of Selawik, by its character. */
+    const places = (file: string) => {
+      const result = new Map<string, string>();
+      let mine = false;
+      for (const line of table.split('\n')) {
+        if (line.startsWith('font ')) mine = line.slice(5).trim() === file;
+        else if (mine && line.startsWith('place ')) result.set(String.fromCodePoint(parseInt(line.split(' ')[1], 16)), line);
+      }
+      return result;
+    };
+    // most of the "char" lines' characters (190, 191 and 189): the others are drawn where Segoe UI has the ink already
+    expect([places('selawk.ttf').size, places('selawkb.ttf').size, places('selawkl.ttf').size]).toEqual([160, 167, 171]);
+    // "ố": Selawik's "ô" (its "o" and circumflex) and the acute, which Segoe UI puts on the circumflex's right and not
+    // above it; "ǎ": the "a" 8 units to the left, as Segoe UI's first component
+    expect(segoeParts(regular, 'ố')).toEqual({
+      ids: [182, 320],
+      parts: [
+        { id: 180, x: 0, y: 0 },
+        { id: 324, x: 998, y: -30 },
+        { id: 320, x: 1254, y: 124 },
+      ],
+    });
+    expect(segoeParts(regular, 'ǎ')!.parts[0]).toEqual({ id: 116, x: -8, y: 0 });
+    // "ď" in bold: Selawik's one glyph as its "d" and its hook, the hook where Segoe UI's is
+    expect(segoeParts(bold, 'ď')).toEqual({ ids: [135], parts: [{ id: 133, x: 0, y: 0 }, { id: 337, x: 1620, y: 0 }] });
+    // none for a character whose drawing stays ("ľ", "ŝ") or that is not a "char" line's ("a")
+    for (const c of 'ľŝa') expect(segoeParts(regular, c), c).toBeUndefined();
+    // the reader of the pairs and of the differences does not see them
+    expect(onlyPairs(regular).size).toBe(3406);
+    expect([...regular.keys()].filter((key) => key.length === 1)).toHaveLength(11);
+  });
+
+  it('puts the parts in place of the glyphs HarfBuzz shapes the character in, when it is alone in them', () => {
+    // "ốV" as HarfBuzz shapes it in Selawik: its "ô" (1104) and the acute on it, then the "V"
+    const shaped = [
+      { id: 182, cluster: 0, advance: 1104, dx: 0, dy: 0 },
+      { id: 320, cluster: 0, advance: 0, dx: -154, dy: 576 },
+      { id: 104, cluster: 1, advance: 1272, dx: 0, dy: 0 },
+    ];
+    expect(segoeComposed(regular, 'ốV', shaped)).toEqual([
+      { id: 180, cluster: 0, advance: 1104, dx: 0, dy: 0, raw: 1104 },
+      { id: 324, cluster: 0, advance: 0, dx: 998 - 1104, dy: -30, raw: 0 },
+      { id: 320, cluster: 0, advance: 0, dx: 1254 - 1104, dy: 124, raw: 0 },
+      { id: 104, cluster: 1, advance: 1272, dx: 0, dy: 0 },
+    ]);
+    // "ď" in bold at Segoe UI's advance (1517, Selawik's 1417), the hook placed from the start
+    expect(segoeComposed(bold, 'ď', [{ id: 135, cluster: 0, advance: 1417, dx: 0, dy: 0 }])).toEqual([
+      { id: 133, cluster: 0, advance: 1517, dx: 0, dy: 0, raw: 1517 },
+      { id: 337, cluster: 0, advance: 0, dx: 1620 - 1517, dy: 0, raw: 0 },
+    ]);
+    // not where the cluster has more ("ố" and a combining grave after it), nor other glyphs: as the composition
+    const more = [...shaped.slice(0, 2), { id: 329, cluster: 0, advance: 0, dx: 0, dy: 900 }];
+    expect(segoeComposed(regular, 'ố̀', more)).toBe(more);
+    // kerned after it on the last part, as on the last mark ("ốV" is not kerned in Segoe UI; "ǎV" is not either)
+    const font: DrawFont = { family: 'Segoe UI', pointSize: 33.333333, weight: 50, italic: false };
+    const face = { face: { file: 'fonts/selawik/selawk.ttf', bold: false, italic: false }, kerning: regular };
+    const placed = kernedAsSegoe(face, font, 'ốV', shaped);
+    expect(placed.map((g) => g.id)).toEqual([180, 324, 320, 104]);
+    // at 167 pixels, each offset from the pen after the advance (Segoe UI's 1104, 90 pixels), rounded as Qt rounds it:
+    // the circumflex 106 units before it (-8.6, so 81), the acute 150 after (12.2, so 102); the "V" at 90
+    expect(qtGlyphPlaces(font, 2048, placed, [1104, 0, 0, 1272]).x).toEqual([0, 81, 102, 90]);
+  });
+});
+
+// Item L2k7: the canvas fills the parts with the outlines of Selawik's glyphs, read from its file.
+describe('trueTypeOutlines', () => {
+  /** A TrueType file of 2 glyphs: none, and a square with two points off the curve at the top. */
+  const file = () => {
+    const glyph = new DataView(new ArrayBuffer(36));
+    [1, 0, 0, 100, 100, 3, 0].forEach((v, i) => glyph.setInt16(i * 2, v));
+    [1, 1, 0, 0].forEach((f, i) => glyph.setUint8(14 + i, f));
+    [0, 100, 0, -100, 0, 0, 100, 0].forEach((v, i) => glyph.setInt16(18 + i * 2, v));
+    const tables: [string, Uint8Array][] = [
+      ['glyf', new Uint8Array(glyph.buffer)],
+      ['head', (() => { const h = new DataView(new ArrayBuffer(54)); h.setInt16(50, 0); return new Uint8Array(h.buffer); })()],
+      ['loca', (() => { const l = new DataView(new ArrayBuffer(6)); [0, 0, 18].forEach((v, i) => l.setUint16(i * 2, v)); return new Uint8Array(l.buffer); })()],
+      ['maxp', (() => { const m = new DataView(new ArrayBuffer(6)); m.setUint16(4, 2); return new Uint8Array(m.buffer); })()],
+    ];
+    const bytes = new Uint8Array(12 + 16 * tables.length + tables.reduce((n, [, t]) => n + t.length, 0));
+    const view = new DataView(bytes.buffer);
+    view.setUint16(4, tables.length);
+    let at = 12 + 16 * tables.length;
+    tables.forEach(([tag, t], i) => {
+      for (let k = 0; k < 4; k += 1) view.setUint8(12 + 16 * i + k, tag.charCodeAt(k));
+      view.setUint32(12 + 16 * i + 8, at);
+      view.setUint32(12 + 16 * i + 12, t.length);
+      bytes.set(t, at);
+      at += t.length;
+    });
+    return bytes;
+  };
+
+  it("reads a simple glyph's outline, the points off the curve as quadratic curves", () => {
+    const outlines = trueTypeOutlines(file(), [1, 0, 7]);
+    // the line along the bottom, a curve to between the two points off it, a curve back to the start
+    expect(outlines.get(1)).toEqual([0, 0, 0, 1, 100, 0, 2, 100, 100, 50, 100, 2, 0, 100, 0, 0, 4]);
+    // a glyph without points, none for one the file has not
+    expect(outlines.get(0)).toEqual([]);
+    expect(outlines.has(7)).toBe(false);
   });
 });

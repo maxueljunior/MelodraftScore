@@ -54,6 +54,31 @@ const SEGOE_OTHER = '\u0000';
  *  segoePairs's pairs; undefined for any other. */
 export const segoeAdvance = (pairs: Map<string, number> | null | undefined, ch: string): number | undefined => pairs?.get(SEGOE_OTHER + ch);
 
+/** Item L2k7: what segoePairs puts before a character whose drawing it has the parts of (segoeParts), as the key of
+ *  their first number, and after it "\u0000" and each other number's place. */
+const SEGOE_PLACE = '\u0001';
+
+/** Item L2k7: a part of Selawik's drawing of a character Segoe UI has (a glyph HarfBuzz shapes it in, or a component
+ *  of one: the hook of "ľ", the circumflex of "ô" in "ố"): its glyph of Selawik and where it is drawn from the
+ *  character's start, in units of the em, where Segoe UI's glyph has that ink (tools/leve/segoe-kerning.mjs). */
+export interface SegoePart {
+  id: number;
+  x: number;
+  y: number;
+}
+
+/** Item L2k7: the parts of Selawik's drawing of `ch`, moved where Segoe UI's glyph has their ink, and the glyphs HarfBuzz
+ *  shapes it in alone (`ids`), from segoePairs's pairs; undefined for a character whose drawing is not moved. */
+export function segoeParts(pairs: Map<string, number> | null | undefined, ch: string): { ids: number[]; parts: SegoePart[] } | undefined {
+  const key = SEGOE_PLACE + ch;
+  const count = pairs?.get(key);
+  if (count === undefined) return undefined;
+  const at = (k: number) => pairs!.get(`${key}\u0000${k}`) ?? 0;
+  const ids = Array.from({ length: count }, (_, k) => at(1 + k));
+  const parts = Array.from({ length: at(1 + count) }, (_, k) => ({ id: at(2 + count + 3 * k), x: at(3 + count + 3 * k), y: at(4 + count + 3 * k) }));
+  return { ids, parts };
+}
+
 /** The pairs of the file of Selawik `file` ("fonts/selawik/selawkb.ttf") in the table's text, by their two characters:
  *  its "font <file>" part, a line per right class (each character's code in hexadecimal) and a line per left class
  *  (its codes, then after ":" each right class it kerns, by its number from 0: "13=-140"), as the engine reads it.
@@ -63,7 +88,9 @@ export const segoeAdvance = (pairs: Map<string, number> | null | undefined, ch: 
  *  UI's glyph (levefontprovider.cpp's hbSegoeGlyph), and the page draws Selawik's composition, moved to that advance.
  *  Item L2k6: so too the 3 characters Selawik has with another advance ("ľ" -156, and "ö" 1 and "ď" 100 in bold).
  *  Item L2k5: and each character Selawik has not nor composes ("other" line: its code and Segoe UI's advance), with that
- *  advance (segoeAdvance): the engine measures it as Segoe UI's glyph too, and the page draws it in another font. */
+ *  advance (segoeAdvance): the engine measures it as Segoe UI's glyph too, and the page draws it in another font.
+ *  Item L2k7: and, for a "char" line's character whose drawing is moved where Segoe UI's glyph has its ink ("place"
+ *  line), the glyphs HarfBuzz shapes it in and each part's glyph and place, as numbers (segoeParts). */
 export function segoePairs(table: string, file: string): Map<string, number> {
   const name = file.slice(file.lastIndexOf('/') + 1);
   const pairs = new Map<string, number>();
@@ -79,6 +106,13 @@ export function segoePairs(table: string, file: string): Map<string, number> {
     } else if (mine && line.startsWith('other ')) {
       const [code, advance] = line.slice(6).split(':')[0].trim().split(/\s+/);
       pairs.set(SEGOE_OTHER + String.fromCodePoint(parseInt(code, 16)), Number(advance));
+    } else if (mine && line.startsWith('place ')) {
+      const [head, places = ''] = line.slice(6).split(':');
+      const [code, ...ids] = head.trim().split(/\s+/);
+      const parts = places.split(';').map((p) => p.trim().split(/\s+/).map(Number));
+      const numbers = [ids.length, ...ids.map((id) => parseInt(id, 10)), parts.length, ...parts.flat()];
+      const key = SEGOE_PLACE + String.fromCodePoint(parseInt(code, 16));
+      numbers.forEach((n, k) => pairs.set(k ? `${key}\u0000${k}` : key, n));
     } else if (mine && line.startsWith('right ')) rights.push(chars(line.slice(6)));
     else if (mine && line.startsWith('left ')) {
       const [codes, row = ''] = line.slice(5).split(':');
@@ -116,25 +150,39 @@ export function segoeKerned<G extends { cluster: number; advance: number }>(pair
  *  UI has and Selawik composes with another advance (segoePairs: "ǎ" -8) has Segoe UI's, as the engine measures it:
  *  the composition's first glyph (the base, with Selawik's own advance; its marks have none) takes the difference, and
  *  its `raw` (the advance qtGlyphPlaces rounds, Segoe UI's glyph's) with it; the marks after it keep their place on it.
+ *  Item L2k7: where the table moves the character's drawing where Segoe UI's glyph has its ink (segoeParts), and the
+ *  cluster is that character alone in the glyphs HarfBuzz shapes it in, the cluster's glyphs are the parts instead,
+ *  each at its place (the first with the advance and its `raw`, the others with none and a `raw` of 0, as a mark).
  *  The glyphs as they are where there is none, or where they are not left to right. */
-export function segoeComposed<G extends { cluster: number; advance: number; dx: number }>(
+export function segoeComposed<G extends { id?: number; cluster: number; advance: number; dx: number; dy?: number }>(
   pairs: Map<string, number>,
   text: string,
   glyphs: G[],
 ): (G & { raw?: number })[] {
   if (glyphs.some((g, i) => i > 0 && g.cluster < glyphs[i - 1].cluster)) return glyphs;
   let moved: (G & { raw?: number })[] | null = null;
-  let difference = 0;
-  for (let i = 0; i < glyphs.length; i += 1) {
+  for (let i = 0; i < glyphs.length; ) {
     const g = glyphs[i];
-    if (i === 0 || g.cluster !== glyphs[i - 1].cluster) {
-      difference = pairs.get(text.charAt(g.cluster)) ?? 0;
-      if (!difference) continue;
-      moved ??= glyphs.slice();
-      moved[i] = { ...g, advance: g.advance + difference, raw: g.advance + difference };
+    let j = i + 1;
+    while (j < glyphs.length && glyphs[j].cluster === g.cluster) j += 1;
+    const ch = text.charAt(g.cluster);
+    const difference = pairs.get(ch) ?? 0;
+    const placed = segoeParts(pairs, ch);
+    const alone = (j < glyphs.length ? glyphs[j].cluster : text.length) === g.cluster + 1;
+    if (placed && alone && placed.ids.length === j - i && placed.ids.every((id, k) => glyphs[i + k].id === id)) {
+      moved ??= glyphs.slice(0, i);
+      const advance = g.advance + difference;
+      placed.parts.forEach((p, k) =>
+        moved!.push({ ...g, id: p.id, advance: k ? 0 : advance, raw: k ? 0 : advance, dx: k ? p.x - advance : p.x, dy: p.y }),
+      );
     } else if (difference) {
-      moved![i] = { ...g, dx: g.dx - difference };
+      moved ??= glyphs.slice(0, i);
+      moved.push({ ...g, advance: g.advance + difference, raw: g.advance + difference });
+      for (let k = i + 1; k < j; k += 1) moved.push({ ...glyphs[k], dx: glyphs[k].dx - difference });
+    } else if (moved) {
+      moved.push(...glyphs.slice(i, j));
     }
+    i = j;
   }
   return moved ?? glyphs;
 }
@@ -466,6 +514,134 @@ interface FaceInfo {
   noFakeBold: boolean;
   /** Item L2k2: Segoe UI's kerning, for a file of Selawik (segoePairs). */
   kerning?: Map<string, number>;
+  /** Item L2k7: each character whose drawing the table moves where Segoe UI's glyph has its ink (segoeParts), with its
+   *  parts' outlines from the file, which the canvas fills in their places (fillAsSegoe). */
+  places?: Map<string, CanvasPart[]>;
+}
+
+/** Item L2k7: a part of a character's drawing (SegoePart) as the canvas fills it: its place and its glyph's outline
+ *  (trueTypeOutlines), in units of the em, y up, with the outline's box (its points'). */
+interface CanvasPart {
+  x: number;
+  y: number;
+  outline: number[];
+  box: [number, number, number, number] | null;
+  path?: Path2D;
+}
+
+/** Item L2k7: the outlines of simple glyphs of a TrueType file, each as its commands in font units, y up: 0 move to x,
+ *  y; 1 line to x, y; 2 quadratic curve by x1, y1 to x, y; 4 close (as hb.ts's outline). A glyph the file has not, or
+ *  a composite one (the table's parts are simple glyphs), is left out. */
+export function trueTypeOutlines(file: Uint8Array, ids: number[]): Map<number, number[]> {
+  const outlines = new Map<number, number[]>();
+  const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
+  const tables = new Map<number, number>();
+  try {
+    for (let i = 0, count = view.getUint16(4); i < count; i += 1) tables.set(view.getUint32(12 + 16 * i), view.getUint32(12 + 16 * i + 8));
+    const [head, loca, glyf, maxp] = [0x68656164, 0x6c6f6361, 0x676c7966, 0x6d617870].map((tag) => tables.get(tag));
+    if (head === undefined || loca === undefined || glyf === undefined || maxp === undefined) return outlines;
+    const long = view.getInt16(head + 50) === 1;
+    const offset = (g: number) => glyf + (long ? view.getUint32(loca + 4 * g) : view.getUint16(loca + 2 * g) * 2);
+    for (const id of ids) {
+      if (outlines.has(id) || id >= view.getUint16(maxp + 4)) continue;
+      const [start, end] = [offset(id), offset(id + 1)];
+      const commands: number[] = [];
+      if (end > start) {
+        const contours = view.getInt16(start);
+        if (contours < 0) continue;
+        let p = start + 10;
+        const ends = Array.from({ length: contours }, (_, k) => view.getUint16(p + 2 * k));
+        p += 2 * contours;
+        p += 2 + view.getUint16(p);
+        const count = contours ? ends[contours - 1] + 1 : 0;
+        const flags: number[] = [];
+        while (flags.length < count) {
+          const f = view.getUint8(p++);
+          flags.push(f);
+          for (let r = f & 8 ? view.getUint8(p++) : 0; r > 0; r -= 1) flags.push(f);
+        }
+        const coordinates = (short: number, same: number) => {
+          let v = 0;
+          return flags.map((f) => {
+            if (f & short) v += f & same ? view.getUint8(p++) : -view.getUint8(p++);
+            else if (!(f & same)) {
+              v += view.getInt16(p);
+              p += 2;
+            }
+            return v;
+          });
+        };
+        const xs = coordinates(2, 16);
+        const ys = coordinates(4, 32);
+        let first = 0;
+        for (const last of ends) {
+          const points = Array.from({ length: last - first + 1 }, (_, k) => ({ x: xs[first + k], y: ys[first + k], on: (flags[first + k] & 1) === 1 }));
+          first = last + 1;
+          if (!points.length) continue;
+          const [a, z] = [points[0], points[points.length - 1]];
+          // where the contour starts: a point on it, else between the first and the last
+          const from = a.on ? a : z.on ? z : { x: (a.x + z.x) / 2, y: (a.y + z.y) / 2, on: true };
+          const rest = a.on ? points.slice(1) : z.on ? points.slice(0, -1) : points;
+          commands.push(0, from.x, from.y);
+          let control: { x: number; y: number } | null = null;
+          for (const q of [...rest, from]) {
+            if (q.on) {
+              if (control) commands.push(2, control.x, control.y, q.x, q.y);
+              else commands.push(1, q.x, q.y);
+              control = null;
+            } else {
+              if (control) commands.push(2, control.x, control.y, (control.x + q.x) / 2, (control.y + q.y) / 2);
+              control = q;
+            }
+          }
+          commands.push(4);
+        }
+      }
+      outlines.set(id, commands);
+    }
+  } catch {
+    // a table out of the file: the glyphs read so far
+  }
+  return outlines;
+}
+
+/** Item L2k7: the box of an outline's points (trueTypeOutlines), or null with none. */
+function outlineBox(outline: number[]): [number, number, number, number] | null {
+  const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < outline.length; ) {
+    const n = [2, 2, 4, 0, 0][outline[i++]];
+    for (let k = 0; k < n; k += 2) {
+      box[0] = Math.min(box[0], outline[i + k]);
+      box[1] = Math.min(box[1], outline[i + k + 1]);
+      box[2] = Math.max(box[2], outline[i + k]);
+      box[3] = Math.max(box[3], outline[i + k + 1]);
+    }
+    i += n;
+  }
+  return box[2] >= box[0] ? box : null;
+}
+
+/** Item L2k7: each character whose drawing a file's table moves (segoeParts), with its parts' outlines from the file;
+ *  none where the file lacks a part's glyph. */
+function canvasPlaces(file: Uint8Array, kerning: Map<string, number>): Map<string, CanvasPart[]> | undefined {
+  const placed = new Map<string, SegoePart[]>();
+  for (const key of kerning.keys()) {
+    if (key.length !== 1 + (key.codePointAt(1)! > 0xffff ? 2 : 1) || key[0] !== SEGOE_PLACE) continue;
+    const ch = key.slice(1);
+    placed.set(ch, segoeParts(kerning, ch)!.parts);
+  }
+  if (!placed.size) return undefined;
+  const outlines = trueTypeOutlines(file, [...new Set([...placed.values()].flat().map((p) => p.id))]);
+  const places = new Map<string, CanvasPart[]>();
+  for (const [ch, parts] of placed) {
+    if (parts.every((p) => outlines.has(p.id))) {
+      places.set(
+        ch,
+        parts.map((p) => ({ x: p.x, y: p.y, outline: outlines.get(p.id)!, box: outlineBox(outlines.get(p.id)!) })),
+      );
+    }
+  }
+  return places;
 }
 const faces = new Map<string, FaceInfo>();
 const faceKey = (family: string, bold: boolean, italic: boolean): string => `${bold ? 'b' : ''}${italic ? 'i' : ''}|${family}`;
@@ -486,10 +662,12 @@ export function noteFace(family: string, bold: boolean, italic: boolean, file: U
   } catch {
     // a table out of the file: as a usual font
   }
+  const places = kerning?.size ? canvasPlaces(file, kerning) : undefined;
   faces.set(faceKey(family, bold, italic), {
     cff: view.byteLength >= 4 && view.getUint32(0) === 0x4f54544f,
     noFakeBold: weightClass >= 700 || fixedPitch,
     ...(kerning?.size ? { kerning } : {}),
+    ...(places?.size ? { places } : {}),
   });
   // A family may now be drawn from another file (a whole font after its cut copy, item L2f): the screen's masks again.
   forgetTextMasks();
@@ -795,6 +973,85 @@ function kerningOf(font: DrawFont): Map<string, number> | null {
   return font.italic ? null : (faceFor(font)?.kerning ?? null);
 }
 
+/** Item L2k7: the characters a text in `font` is drawn with moved where Segoe UI's glyph has their ink (FaceInfo's
+ *  `places`), or null: only from the very file the browser draws it with (not a bold it imitates from the regular),
+ *  and not in an italic (imitated: the engine measures those characters in another font). */
+function placesOf(font: DrawFont): Map<string, CanvasPart[]> | null {
+  return font.italic ? null : (faces.get(faceKey(font.family, cssWeight(font) >= 600, false))?.places ?? null);
+}
+
+/** Item L2k7: where `text` (a piece drawn from `x`, as the canvas draws it in `font`, set on `ctx`) has characters whose
+ *  drawing is moved (placesOf): each one's parts and where it starts; null for none. */
+function placedIn(ctx: Context, text: string, font: DrawFont): { parts: CanvasPart[]; at: number; start: number; end: number }[] | null {
+  const places = placesOf(font);
+  if (!places) return null;
+  let found: { parts: CanvasPart[]; at: number; start: number; end: number }[] | null = null;
+  let start = 0;
+  for (const unit of graphemesOf(text)) {
+    const parts = places.get(unit);
+    if (parts) (found ??= []).push({ parts, at: start ? ctx.measureText(text.slice(0, start)).width : 0, start, end: start + unit.length });
+    start += unit.length;
+  }
+  return found;
+}
+
+/** Item L2k7: `text` drawn from `x`, `y` in `font` (set on `ctx`) as ctx.fillText draws it, but for each character
+ *  whose drawing is moved (placedIn): its parts, each its glyph's outline filled where Segoe UI's glyph has that ink,
+ *  as the PDF and the SVG draw them (segoeComposed). */
+function fillAsSegoe(ctx: Context, text: string, x: number, y: number, font: DrawFont): void {
+  const placed = placedIn(ctx, text, font);
+  if (!placed) {
+    ctx.fillText(text, x, y);
+    return;
+  }
+  const s = fontSizeOf(font) / SEGOE_UPEM;
+  let from = 0;
+  for (const { parts, at, start, end } of placed) {
+    if (start > from) ctx.fillText(text.slice(from, start), x + (from ? ctx.measureText(text.slice(0, from)).width : 0), y);
+    for (const part of parts) {
+      if (!part.box) continue;
+      part.path ??= outlinePath(part.outline);
+      ctx.save();
+      ctx.translate(x + at + part.x * s, y - part.y * s);
+      ctx.scale(s, -s);
+      ctx.fill(part.path);
+      ctx.restore();
+    }
+    from = end;
+  }
+  if (from < text.length) ctx.fillText(text.slice(from), x + ctx.measureText(text.slice(0, from)).width, y);
+}
+
+/** Item L2k7: an outline (trueTypeOutlines) as a path for the canvas. */
+function outlinePath(outline: number[]): Path2D {
+  const path = new Path2D();
+  for (let i = 0; i < outline.length; ) {
+    const op = outline[i++];
+    if (op === 0) path.moveTo(outline[i++], outline[i++]);
+    else if (op === 1) path.lineTo(outline[i++], outline[i++]);
+    else if (op === 2) path.quadraticCurveTo(outline[i++], outline[i++], outline[i++], outline[i++]);
+    else path.closePath();
+  }
+  return path;
+}
+
+/** Item L2k7: the box of the moved parts of `text` (placedIn) drawn from 0 in `font`, in the units it is drawn in, y
+ *  down: [left, top, right, bottom], or null with none. */
+function placedBox(ctx: Context, text: string, font: DrawFont): [number, number, number, number] | null {
+  const placed = placedIn(ctx, text, font);
+  if (!placed) return null;
+  const s = fontSizeOf(font) / SEGOE_UPEM;
+  let box: [number, number, number, number] | null = null;
+  for (const { parts, at } of placed) {
+    for (const { box: b, x, y } of parts) {
+      if (!b) continue;
+      const [l, t, r, d] = [at + (x + b[0]) * s, -(y + b[3]) * s, at + (x + b[2]) * s, -(y + b[1]) * s];
+      box = box ? [Math.min(box[0], l), Math.min(box[1], t), Math.max(box[2], r), Math.max(box[3], d)] : [l, t, r, d];
+    }
+  }
+  return box;
+}
+
 /** Item L2k5: a piece the engine measured as Segoe UI's glyphs (textPieces's `segoe`): for each of its characters, Segoe
  *  UI's advance and its kerning with the next one (the next piece's first after the last), in units of the em, from
  *  the table of the text's own font; null for any other piece, or where the page has not the table. */
@@ -922,12 +1179,14 @@ function fillText(ctx: Context, item: DrawText, font: DrawFont): void {
     // (item L2k5: a piece measured as Segoe UI's glyphs, each at its advance)
     const kerned = segoeSegments(ctx, shown, piece) ?? (piece.notdef || piece.direction === 'rtl' ? null : kernedSegments(ctx, shown, piece.font));
     ctx.font = fontOf(piece.font);
+    // (item L2k7: a character whose drawing is moved where Segoe UI's glyph has its ink, as its parts)
     if (kerned) {
-      for (const segment of kerned.segments) ctx.fillText(segment.text, pen + segment.x, y * UNIT);
+      for (const segment of kerned.segments) fillAsSegoe(ctx, segment.text, pen + segment.x, y * UNIT, piece.font);
       pen += kerned.width;
       continue;
     }
-    withDirection(ctx, piece.direction, () => ctx.fillText(shown, pen, y * UNIT));
+    if (piece.direction === 'rtl') withDirection(ctx, piece.direction, () => ctx.fillText(shown, pen, y * UNIT));
+    else fillAsSegoe(ctx, shown, pen, y * UNIT, piece.font);
     pen += ctx.measureText(shown).width;
   }
 }
@@ -1062,7 +1321,9 @@ function fillPieces(ctx: Context, pieces: Piece[], x: number, y: number, shifts:
   ctx.textBaseline = 'alphabetic';
   pieces.forEach((piece, i) => {
     ctx.font = fontOf(piece.font);
-    withDirection(ctx, piece.direction, () => ctx.fillText(piece.text, x + piece.pen + shifts[i][0], y + shifts[i][1]));
+    // (item L2k7: a character whose drawing is moved, as its parts)
+    if (piece.direction === 'rtl') withDirection(ctx, piece.direction, () => ctx.fillText(piece.text, x + piece.pen + shifts[i][0], y + shifts[i][1]));
+    else fillAsSegoe(ctx, piece.text, x + piece.pen + shifts[i][0], y + shifts[i][1], piece.font);
   });
 }
 
@@ -1086,6 +1347,12 @@ function textBox(ctx: Context, item: DrawText, font: DrawFont): [number, number,
         Math.max(box[2], pen + segment.x + m.actualBoundingBoxRight),
         Math.max(box[3], y * UNIT + m.actualBoundingBoxDescent),
       ];
+      // (item L2k7: and the moved parts of its characters drawn so)
+      const moved = piece.direction === 'rtl' ? null : placedBox(ctx, segment.text, piece.font);
+      if (moved) {
+        const [l, t, r, d] = moved;
+        box = [Math.min(box[0], pen + segment.x + l), Math.min(box[1], y * UNIT + t), Math.max(box[2], pen + segment.x + r), Math.max(box[3], y * UNIT + d)];
+      }
       width = m.width;
     }
     pen += kerned ? kerned.width : width;
