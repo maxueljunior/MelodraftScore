@@ -10,6 +10,7 @@ import {
   SEGOE_UPEM,
   segoeAdvance,
   segoeComposed,
+  segoeDrawnAsParts,
   segoeKerned,
   segoeKerningFileOf,
   segoeOther,
@@ -393,8 +394,9 @@ describe('segoeParts', () => {
       }
       return result;
     };
-    // most of the "char" lines' characters (190, 191 and 189): the others are drawn where Segoe UI has the ink already
-    expect([places('selawk.ttf').size, places('selawkb.ttf').size, places('selawkl.ttf').size]).toEqual([160, 167, 171]);
+    // most of the "char" lines' characters (190, 191 and 189): the others are drawn where Segoe UI has the ink already;
+    // and (item L2k9) 138 of the "other" lines' characters in each weight
+    expect([places('selawk.ttf').size, places('selawkb.ttf').size, places('selawkl.ttf').size]).toEqual([160 + 138, 167 + 138, 171 + 138]);
     // "ố": Selawik's "ô" (its "o" and circumflex) and the acute, which Segoe UI puts on the circumflex's right and not
     // above it; "ǎ": the "a" 8 units to the left, as Segoe UI's first component
     expect(segoeParts(regular, 'ố')).toEqual({
@@ -482,5 +484,51 @@ describe('trueTypeOutlines', () => {
     // a glyph without points, none for one the file has not
     expect(outlines.get(0)).toEqual([]);
     expect(outlines.has(7)).toBe(false);
+  });
+});
+
+// Item L2k9: the characters Selawik has not nor composes that its glyphs can draw ("ạ" as its "a" and the full stop,
+// "ǆ" as "dž"), drawn so where Segoe UI's glyph has their ink, in place of DejaVu Sans's glyph: "place" lines too.
+describe('the "other" characters drawn as Selawik’s parts', () => {
+  const regular = segoePairs(table, 'fonts/selawik/selawk.ttf');
+  const segoe: DrawFont = { family: 'Segoe UI', pointSize: 10, weight: 50, italic: false };
+  const dejaVu = 'fonts/dejavu/DejaVuSans.ttf';
+
+  it('has their parts, after the .notdef Selawik shapes them in', () => {
+    // "ạ": Selawik's "a" where it is, and the full stop where Segoe UI's dot below is
+    expect(segoeParts(regular, 'ạ')).toEqual({ ids: [0], parts: [{ id: 116, x: 0, y: 0 }, { id: 259, x: 300, y: -294 }] });
+    for (const c of 'ạợǆŉḌ') expect(segoeDrawnAsParts(regular, c), c).toBe(true);
+    // not the hook above (no glyph of Selawik draws it), nor a letter Selawik has not the base of, nor "ĸ"; nor a
+    // character of a "char" line (drawn as Selawik's composition, item L2k7)
+    for (const c of 'ảȂǮĸỽố') expect(segoeDrawnAsParts(regular, c), c).toBe(false);
+  });
+
+  it('puts the parts in place of Selawik’s .notdef, at Segoe UI’s advance, the kerning on the last', () => {
+    const advance = segoeAdvance(regular, 'ạ')!;
+    const glyphs = segoeOther(regular, 'ạ', '', [{ id: 0, cluster: 0, advance: 1322, dx: 0, dy: 0 }], 2048);
+    expect(glyphs).toEqual([
+      { id: 116, cluster: 0, advance, dx: 0, dy: 0, raw: advance, parts: 2 },
+      { id: 259, cluster: 0, advance: 0, dx: 300 - advance, dy: -294, raw: 0 },
+    ]);
+    // a glyph that is not the .notdef (another font) stays as item L2k5 has it
+    expect(segoeOther(regular, 'ạ', '', [{ id: 5, cluster: 0, advance: 1100, dx: 0, dy: 0 }], 2048)).toEqual([
+      { id: 5, cluster: 0, advance, dx: 0, dy: 0, raw: advance },
+    ]);
+  });
+
+  it('cuts the engine’s piece where its characters are drawn as parts, in the text’s own font', () => {
+    const partsOf = (f: DrawFont, ch: string) => segoeDrawnAsParts(regular, ch) && f === segoe;
+    // "Aạảe": "ạả" measured as Segoe UI's glyphs, drawn in DejaVu Sans by the engine's piece
+    const pieces = textPieces({ text: 'Aạảe', runs: [[0, 1, ''], [1, 2, dejaVu, 0, 0, 3], [3, 1, '', 0, 0, 2]] }, segoe, partsOf);
+    expect(pieces.map((p) => [p.text, p.font.family, p.segoe ? p.segoe.next : null, Boolean(p.joined), Boolean(p.parts)])).toEqual([
+      ['A', 'Segoe UI', null, false, false],
+      ['ạ', 'Segoe UI', 'ả', true, true],
+      ['ả', dejaVu, 'e', true, false],
+      ['e', 'Segoe UI', null, true, false],
+    ]);
+    expect(pieces[0].next).toBe('ạ');
+    // as before without partsOf, or with no character drawn so
+    expect(textPieces({ text: 'ạ', runs: [[0, 1, dejaVu, 0, 0, 1]] }, segoe).map((p) => p.font.family)).toEqual([dejaVu]);
+    expect(textPieces({ text: 'ĸ', runs: [[0, 1, dejaVu, 0, 0, 1]] }, segoe, partsOf).map((p) => p.font.family)).toEqual([dejaVu]);
   });
 });

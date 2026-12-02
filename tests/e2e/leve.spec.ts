@@ -2269,6 +2269,17 @@ test.describe('light version', () => {
     const paths = (cls: string) => svg.split(`<path class="${cls}"`).length - 1;
     expect([paths('Text'), paths('InstrumentName'), paths('Lyrics'), paths('StaffText')]).toEqual([3, 2, 16, 5]);
     expect(files).toContain('dejavu/DejaVuSans.ttf');
+    // Item L2k9: "ạ ợ ơ ư" drawn as Selawik's parts where Segoe UI has the ink: the title's bottom (the dot below, as
+    // Selawik's full stop) and the subtitle's top (the horn of "Ư" in bold) where the app's are, to 2 units (1/1200
+    // inch; before, 11 and 15), the boxes of the paths' points as the app's
+    const box = (d: string) => {
+      const n = d.match(/-?[\d.]+(e-?\d+)?/g)!.map(Number);
+      const ys = n.filter((_, i) => i % 2 === 1);
+      return [Math.min(...ys), Math.max(...ys)];
+    };
+    const texts = [...svg.matchAll(/<path class="Text"[^>]*? d="([^"]*)"/g)].map((m) => box(m[1]));
+    expect(Math.abs(texts[0][1] - 1051.9)).toBeLessThanOrEqual(2);
+    expect(Math.abs(texts[1][0] - 1181.3)).toBeLessThanOrEqual(2);
     await context.close();
   });
 

@@ -23,6 +23,7 @@ import {
   penWidth,
   qtGlyphPlaces,
   SEGOE_UPEM,
+  segoeDrawnAsParts,
   segoeOther,
   shownGlyphs,
   synthesized,
@@ -631,16 +632,17 @@ export async function writePdf(
     // (with Segoe UI's kerning where the file is Selawik, item L2k2; item L2k5: segoeOther's below for a piece the
     // engine measured as Segoe UI's glyphs; item L2k8: the last with the next piece's first, `next`)
     const shaped = segoe ? face.font.shape(value, direction) : kernedAsSegoe(face, state.font, value, face.font.shape(value, direction), direction, next);
-    const glyphs = shownGlyphs(value, shaped);
-    if (!glyphs.length) return 0;
+    const shown = shownGlyphs(value, shaped);
+    if (!shown.length) return 0;
+    // Sized and placed as Qt does (item L6q): in whole pixels, the units of the glyph positions below. Item L2k5: a
+    // piece the engine measured as Segoe UI's glyphs, at their advances, in Segoe UI's units (item L2k9: a character
+    // drawn as Selawik's parts, its parts).
+    const upem = face.font.info.upem;
+    const other = segoe && direction !== 'rtl' ? segoeOther(faceOf(segoe.font)?.kerning, value, segoe.next, shown, upem) : null;
+    const glyphs = other ?? shown;
     const used = usedFont(face);
     const missing = glyphs.filter((g) => !used.widths.has(g.id)).map((g) => g.id);
     if (missing.length) face.font.advances(missing).forEach((w, i) => used.widths.set(missing[i], w));
-
-    // Sized and placed as Qt does (item L6q): in whole pixels, the units of the glyph positions below. Item L2k5: a
-    // piece the engine measured as Segoe UI's glyphs, at their advances, in Segoe UI's units.
-    const upem = face.font.info.upem;
-    const other = segoe && direction !== 'rtl' ? segoeOther(faceOf(segoe.font)?.kerning, value, segoe.next, glyphs, upem) : null;
     const place = other
       ? qtGlyphPlaces(state.font, SEGOE_UPEM, other, other.map((g) => g.raw))
       : qtGlyphPlaces(state.font, upem, glyphs, glyphs.map((g) => used.widths.get(g.id)!));
@@ -669,10 +671,42 @@ export async function writePdf(
     // Item L2u3: a piece right to left in the text's order, from the right, as Qt writes it (QFontEngine::
     // getGlyphPositions with QTextItem::RightToLeft), each glyph in its place from the left
     const order = glyphs.map((_, i) => (direction === 'rtl' ? glyphs.length - 1 - i : i));
+    // Item L2k9: a character drawn as Selawik's parts has its own text (ActualText: the parts' glyphs are other
+    // characters' in ToUnicode), its parts from the one nearest the character's start, and the last one's end at the
+    // character's advance by the character spacing (Tc): a reader takes the text's place from the first glyph's start
+    // to the last one's end ("Hợp" a word, not "Hợ p").
+    const spans = new Map<number, number>();
+    const spacings = new Map<number, number>();
+    for (let n = 0; other && n < order.length; n += 1) {
+      const count = other[order[n]].parts;
+      if (!count) continue;
+      const ids = order.slice(n, n + count);
+      const advance = other[ids[0]].raw;
+      const at = (i: number) => other[i].dx + (i === ids[0] ? 0 : advance);
+      const first = ids.reduce((a, b) => (Math.abs(at(b)) < Math.abs(at(a)) ? b : a));
+      const rest = ids.filter((i) => i !== first);
+      order.splice(n, count, first, ...rest);
+      spans.set(first, count);
+      const last = rest[rest.length - 1] ?? first;
+      spacings.set(last, (advance - at(last) - used.widths.get(other[last].id)!) / upem);
+      n += count - 1;
+    }
+    let partsLeft = 0;
     order.forEach((i) => {
       const g = glyphs[i];
       const gx = place.x[i];
       const gy = place.y[i];
+      const parts = spans.get(i);
+      if (parts) {
+        endRun();
+        c.push(`/Span << /ActualText <FEFF${utf16Hex(String.fromCodePoint(value.codePointAt(g.cluster)!))}> >> BDC`);
+        partsLeft = parts;
+      }
+      const spacing = spacings.get(i);
+      if (spacing) {
+        endRun();
+        c.push(`${num(spacing)} Tc`);
+      }
       if (!run || gy !== runY) {
         endRun();
         run = [];
@@ -684,6 +718,10 @@ export async function writePdf(
       }
       hex += hex4(g.id);
       natural = gx + (used.widths.get(g.id)! * size) / upem;
+      if (partsLeft && (partsLeft -= 1) === 0) {
+        endRun();
+        c.push(spacing ? '0 Tc EMC' : 'EMC');
+      }
     });
     endRun();
     c.push('ET');
@@ -736,7 +774,7 @@ export async function writePdf(
       const [x, y] = item.point ?? item.rect ?? [0, 0];
       // Item L2d: the pieces of a text from other fonts, one after the other (item L2u3: in the order they are drawn)
       let pen = x * UNIT;
-      for (const piece of textPieces(item, state.font)) {
+      for (const piece of textPieces(item, state.font, (f, ch) => segoeDrawnAsParts(faceOf(f)?.kerning, ch))) {
         pen += text(c, { ...state, font: piece.font }, piece.text, pen, y * UNIT, piece.direction, piece.segoe, piece.next);
       }
     }

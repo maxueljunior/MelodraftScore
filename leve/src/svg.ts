@@ -26,8 +26,10 @@ import {
   HIDDEN_BY_QT,
   joinOf,
   penDashes,
+  canvasPartsOf,
   segoeCuts,
   SEGOE_UPEM,
+  segoeDrawnAsParts,
   segoeOther,
   segoePrintKerningAfter,
   segoePrintMoves,
@@ -240,7 +242,7 @@ export function svgElements(page: DrawPage, options: SvgOptions): string {
       let pen = (item.x64 ?? Math.trunc(x0 * UNIT * 64)) / 64;
       // Item L2k5: the pieces of one run of the text's own font (Selawik standing for Segoe UI, with characters another
       // font draws at Segoe UI's advances) in one path, as the desktop draws the run (one text item, one font)
-      const pieces = textPieces(item, state.font);
+      const pieces = textPieces(item, state.font, (f, ch) => segoeDrawnAsParts(options.faceOf?.(f)?.kerning, ch));
       let run: { elements: OutlineElement[]; from: number; state: DrawState } | null = null;
       pieces.forEach((piece, i) => {
         if (!run || !piece.joined) run = { elements: [], from: pen, state: { ...state, font: piece.font } };
@@ -425,7 +427,7 @@ function textElement(state: DrawState, item: DrawText, x: number, y: number, tra
     cuts.forEach(([cut, dx], i) => (out += `<tspan dx="${qn(dx)}">${escapeXml(shown.slice(cut, cuts[i + 1]?.[0]))}</tspan>`));
     return out;
   };
-  const pieces = textPieces(item, font);
+  const pieces = textPieces(item, font, canvasPartsOf);
   const shownOf = (p: TextPiece) => (p.notdef ? NOTDEF.repeat([...p.text].length) : p.text.replace(HIDDEN_BY_QT, ''));
   const placed = pieces.map((p) => segoePrintParts(p, shownOf(p)));
   let parts = '';
@@ -458,7 +460,11 @@ function textElement(state: DrawState, item: DrawText, x: number, y: number, tra
     let inner: string;
     if (moves) {
       const chars = [...shown];
-      inner = chars.map((ch, i) => (i && moves[i - 1] ? `<tspan dx="${qn(moves[i - 1])}">${escapeXml(ch)}</tspan>` : escapeXml(ch))).join('');
+      // (item L2k9: a piece drawn as Selawik's parts without ink, its parts drawn after the text)
+      const off = placed[index] ? ' fill-opacity="0"' : '';
+      inner = chars
+        .map((ch, i) => (i && moves[i - 1] ? `<tspan dx="${qn(moves[i - 1])}"${off}>${escapeXml(ch)}</tspan>` : off ? `<tspan${off}>${escapeXml(ch)}</tspan>` : escapeXml(ch)))
+        .join('');
       carried = moves[chars.length - 1] ?? 0;
     } else {
       inner = p.notdef || p.direction === 'rtl' ? escapeXml(shown) : kerned(shown, p.font, placed[index]?.ranges);
@@ -497,9 +503,11 @@ function glyphOutlines(
   // (with Segoe UI's kerning where the file is Selawik, item L2k2; item L2k5: segoeOther's for a piece the engine
   // measured as Segoe UI's glyphs; item L2k8: the last with the next piece's first, `next`)
   const shaped = face.font.shape(text, direction);
-  const glyphs = shownGlyphs(text, segoe ? shaped : kernedAsSegoe(face, state.font, text, shaped, direction, next));
+  const shown = shownGlyphs(text, segoe ? shaped : kernedAsSegoe(face, state.font, text, shaped, direction, next));
   const upem = face.font.info.upem;
-  const other = segoe && direction !== 'rtl' ? segoeOther(options.faceOf?.(segoe.font)?.kerning, text, segoe.next, glyphs, upem) : null;
+  const other = segoe && direction !== 'rtl' ? segoeOther(options.faceOf?.(segoe.font)?.kerning, text, segoe.next, shown, upem) : null;
+  // (item L2k9: a character drawn as Selawik's parts, its parts)
+  const glyphs = other ?? shown;
   const place = other
     ? qtGlyphPlaces(state.font, SEGOE_UPEM, other, other.map((g) => g.raw))
     : qtGlyphPlaces(state.font, upem, glyphs, face.font.advances(glyphs.map((g) => g.id)));
