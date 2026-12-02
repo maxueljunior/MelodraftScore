@@ -59,6 +59,8 @@
 // and less steep ("/@l1.5x1", the stroke as thick and its ends level), "Ɛ" as a wider mirrored "3" ("3@m1.15x1").
 // Item L2k23: "Ɋ" as a narrower "O" and the mirrored dotless "j" (its stem and hook tail), and the light "ƴ" with the acute
 // as its thin hook.
+// Item L2k16: "ỉ" and "Ỉ" as the dotless "ı" or the "I" and Noto Sans's hook above, smaller, where Segoe UI's hook is (a part
+// of PIECES_LATER's ways of another free font: "noto:̉").
 //   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows; downloads
 //   Noto Sans, Inter and Fira Sans from the npm registry into .cache/leve/deps/segoe-parts the first time)
 import { createHash } from 'node:crypto';
@@ -484,6 +486,12 @@ const PIECES_LATER = {
   // falls on the arm or the tail wherever it goes: .cache/leve/l2k23/top.mjs).
   'Ɋ': 'Q@s1.05x1,, Q@s1.1x1,, Q@s1.1x1.05,, O@s0.9x1,ȷ@m0.85x0.85 O@s0.9x1,ȷ@m0.85x0.9 O@s0.9x1,ȷ@m0.9x0.9 O,ȷ@m0.85x0.85',
   'ƴ': 'y,´ y@s0.9x1,´ y@s0.95x1.05,´ y@s0.9x0.95,´',
+  // Item L2k16: Segoe UI's "ỉ" and "Ỉ" are the dotless "ı" (its "i" with no dot) or the "I" and its hook above, some 280
+  // units wide (270 to 325 by weight), and DejaVu Sans's hook is 448: Noto Sans's of the weight (PART_OTHER, its own
+  // stroke), smaller alike in width and height, where Segoe UI's hook is ("="); Selawik's "ı" is 974 high, Segoe UI's
+  // 1024 (.cache/leve/l2k16/try.mjs).
+  'ỉ': '=ı@s1x1.05,noto:̉@s0.7 =ı@s1x1.05,noto:̉@s0.75 =ı@s1x1.05,noto:̉@s0.8',
+  'Ỉ': '=I,noto:̉@s0.7 =I,noto:̉@s0.75 =I,noto:̉@s0.8',
   'ỻ': 'l,l,-@s1.4x1 l,l,–@s1.2x1 l,l,̵',
   'Ɨ': 'I,-@s0.8x1 I,-@s0.7x1 I,̵@s0.8x1 I,̵@s0.7x1',
   'Ƒ': 'F,¸',
@@ -492,6 +500,9 @@ const PIECES_LATER = {
   'Ȥ': 'Z,¸',
   'ɏ': 'y,̵ y,-',
 };
+/** Item L2k16: a part of PIECES_LATER's ways that is a glyph of another free font of the weight (PART_FONTS's), by the
+ *  family before ":" ("noto:̉"), not Selawik's (only in the ways of characters with marks, item L2k22's) */
+const PART_OTHER = /^(noto|inter|fira):/;
 /** Item L2k17: a part of PIECES's turned, mirrored or scaled ("e@r", "E@m", "a@s0.6"; item L2k21: "o@s0.55x0.4", its
  *  width and its height apart) from its box ([xMin, yMin, xMax, yMax]) as [[a, b, c, d], [e, f]]: x' = a x + c y + e,
  *  y' = b x + d y + f. Item L2k19: a mirrored part scaled too ("3@m0.95x1", about the middle of its bottom), and a
@@ -1042,12 +1053,29 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     const before = outlineSegments(dejaVu, dejaVuGlyphs[0].id, 0, 0);
     const box = segmentsBox(target);
     const far = (segments) => Math.round(Math.max(...segmentsBox(segments).map((v, k) => Math.abs(v - box[k]))));
+    /** Item L2k16: a part of another free font of the weight ("noto:̉", PART_OTHER: PART_FONTS's file of the weight) as
+     *  its simple glyphs, their places in units of 2048 (a glyph's own scale `m` without the file's em, as the "place"
+     *  line has it; segments adds it) */
+    const otherSimple = (family, text) => {
+      const [, , font, , tt] = partFonts.find((f, i) => f[1] === weight && PART_FONTS[i][2] === family);
+      const k = 2048 / font.info.upem;
+      let pen = 0;
+      return shapedIn(font, text).flatMap((g) => {
+        const glyphs = simpleGlyphs(tt, g.id, pen + g.dx, g.dy).map(([id, x, y, m]) => [id, Math.round(x * k), Math.round(y * k), font, m]);
+        pen += g.advance;
+        return glyphs;
+      });
+    };
+    /** a part's outline in units of 2048 (item L2k16: also of a file with another em) */
+    const segments = (font, id, x, y, m) => outlineSegments(font, id, x, y, font.info.upem === 2048 ? m : multiply(m, [2048 / font.info.upem, 0, 0, 2048 / font.info.upem]));
     /** Item L2k17: a part of PIECES's ways as simple glyphs, turned, mirrored or scaled ("e@r": PIECE_TRANSFORMS) */
     const piece = (p) => {
+      const other = PART_OTHER.exec(p);
+      const glyphsOf = (text) => (other ? otherSimple(other[1], text.slice(other[0].length)) : simple(text));
       const at = p.lastIndexOf('@');
-      if (at < 1) return simple(p);
-      const glyphs = simple(p.slice(0, at));
-      const [m, about] = PIECE_TRANSFORMS[p[at + 1]](p.slice(at + 2), segmentsBox(glyphs.flatMap(([id, x, y, font, n]) => outlineSegments(font, id, x, y, n))));
+      if (at < 1) return glyphsOf(p);
+      const glyphs = glyphsOf(p.slice(0, at));
+      const [m, about] = PIECE_TRANSFORMS[p[at + 1]](p.slice(at + 2), segmentsBox(glyphs.flatMap(([id, x, y, font, n]) => segments(font, id, x, y, n))));
       const [e, f] = about.map(Math.round);
       return glyphs.map(([id, x, y, font, n]) => {
         const [px, py] = apply(m, x, y);
@@ -1057,7 +1085,7 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     /** a drawing's parts (each a group of simple glyphs, moved as one) placed: [the groups, their moves, the segments]
      *  (item L2k22: placed where `against` has the ink, Segoe UI's glyph or some of its components) */
     const place = (groups, fixed, against = target) => {
-      const drawn = groups.map((g) => g.flatMap(([id, x, y, font, m]) => outlineSegments(font, id, x, y, m)));
+      const drawn = groups.map((g) => g.flatMap(([id, x, y, font, m]) => segments(font, id, x, y, m)));
       const moves = placeParts(against, drawn, fixed, true);
       return [groups, moves, drawn.flatMap((s, i) => s.map(([x1, y1, x2, y2]) => [x1 + moves[i][0], y1 + moves[i][1], x2 + moves[i][0], y2 + moves[i][1]]))];
     };
@@ -1104,7 +1132,14 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     otherDistances.push([far(before), better ? far(placed) : far(before)]);
     if (!better) continue;
     // (item L2k17: a part with a scale, its [a, b, c, d] after its place)
-    const parts = groups.flatMap((g, i) => g.map(([id, x, y, font, m]) => ` ${font === dejaVu ? 'd' : ''}${id} ${x + moves[i][0]} ${y + moves[i][1]}${m ? ` ${m.join(' ')}` : ''}`));
+    // (item L2k16: a part of PART_FONTS's file with its letter, its glyph kept in the cut file)
+    const letterOf = (font, id) => {
+      if (font === dejaVu) return 'd';
+      const f = partFonts.find((q) => q[2] === font);
+      if (f) partGlyphs.get(f[0]).add(id);
+      return f ? f[0] : '';
+    };
+    const parts = groups.flatMap((g, i) => g.map(([id, x, y, font, m]) => ` ${letterOf(font, id)}${id} ${x + moves[i][0]} ${y + moves[i][1]}${m ? ` ${m.join(' ')}` : ''}`));
     if (groups.some((g) => g.some((p) => p[3] === dejaVu))) withDejaVu.push(t);
     const alone = selawik.shape(t);
     if (alone.length !== 1 || alone[0].id) throw new Error(`${weight}: U+${c.toString(16)}: Selawik shapes it not as its .notdef`);

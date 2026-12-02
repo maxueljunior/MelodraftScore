@@ -402,7 +402,7 @@ describe('segoeParts', () => {
     };
     // most of the "char" lines' characters (190, 191 and 189): the others are drawn where Segoe UI has the ink already;
     // and (item L2k9) 138 of the "other" lines' characters in each weight, and (item L2k14) the 36 with a hook above or
-    // an inverted breve, with DejaVu Sans's mark; and (item L2k15) 54, 49 and 56 of those without a decomposition, and
+    // an inverted breve, with DejaVu Sans's mark (item L2k16: but "ỉ" and "Ỉ", with Noto Sans's); and (item L2k15) 54, 49 and 56 of those without a decomposition, and
     // (item L2k17) 15, 12 and 15 with a part turned, mirrored or scaled; and (item L2k18) 48, 58 and 47 of those still
     // drawn whole in another font, as one glyph of DejaVu Sans, Noto Sans or Inter moved, and (item L2k20) 52, 59 and 50
     // with Fira Sans too, a glyph scaled or a composite's glyphs each placed
@@ -904,5 +904,50 @@ describe('the light "Ɋ" and "ƴ" nearer Segoe UI’s ink', () => {
     };
     expect(textOf(light, 'Ɋ')).toEqual({ first: 0, rest: [], scaled: [0, 1], copy: true });
     expect(textOf(light, 'ƴ')).toEqual({ first: 0, rest: [1], scaled: [0], copy: true });
+  });
+});
+
+// Item L2k16: "ỉ" and "Ỉ", which items L2k14 to L2k23 left over 100 units of 2048 from Segoe UI's ink box: DejaVu Sans's
+// hook above is some 450 units wide, Segoe UI's some 280 (on its dotless "ı" or the "I"), so they are drawn with Selawik's
+// "ı" (as tall as Segoe UI's) or "I" and Noto Sans's hook above of the weight, smaller, where Segoe UI's hook is.
+describe('"ỉ" and "Ỉ" nearer Segoe UI’s ink', () => {
+  const regular = segoePairs(table, 'fonts/selawik/selawk.ttf');
+  const bold = segoePairs(table, 'fonts/selawik/selawkb.ttf');
+  const light = segoePairs(table, 'fonts/selawik/selawkl.ttf');
+  const noto = (weight: string) => `fonts/segoe-parts/NotoSans-${weight}.ttf`;
+
+  it('has Selawik’s letter and Noto Sans’s hook above, smaller', () => {
+    expect(segoeParts(regular, 'ỉ')).toEqual({
+      ids: [0],
+      parts: [
+        { id: 154, x: 0, y: 0, m: [1, 0, 0, 1.05] },
+        { id: 1200, x: 730, y: 222, file: noto('Regular'), m: [0.8, 0, 0, 0.8] },
+      ],
+    });
+    expect(segoeParts(regular, 'Ỉ')!.parts).toEqual([
+      { id: 39, x: 0, y: 0 },
+      { id: 1200, x: 748, y: 570, file: noto('Regular'), m: [0.8, 0, 0, 0.8] },
+    ]);
+    expect(segoeParts(bold, 'ỉ')!.parts[1]).toEqual({ id: 1200, x: 775, y: 305, file: noto('Bold'), m: [0.75, 0, 0, 0.75] });
+    expect(segoeParts(light, 'Ỉ')!.parts[1]).toEqual({ id: 1200, x: 703, y: 570, file: noto('Light'), m: [0.8, 0, 0, 0.8] });
+    // the page downloads Noto Sans's file of the weight with such a text, and draws the parts only where it has it
+    for (const [pairs, weight] of [[regular, 'Regular'], [bold, 'Bold'], [light, 'Light']] as const) {
+      for (const c of 'ỉỈ') {
+        expect(segoePartFilesByChar(pairs).get(c), c).toEqual([noto(weight)]);
+        expect(segoeDrawnAsParts(pairs, c), c).toBe(true);
+        expect(segoeDrawnAsParts(pairs, c, (file) => file !== noto(weight)), c).toBe(false);
+      }
+    }
+    // the other characters with a hook above keep DejaVu Sans's (item L2k14)
+    expect(segoeParts(regular, 'ả')!.parts[1].file).toBe('fonts/dejavu/DejaVuSans.ttf');
+  });
+
+  it('starts the text in the PDF at the letter, or at an invisible copy of the scaled "ı"', () => {
+    const textOf = (pairs: Map<string, number>, c: string) => {
+      const glyphs = segoeOther(pairs, c, '', [{ id: 0, cluster: 0, advance: 1000, dx: 0, dy: 0 }], 2048)!;
+      return segoeTextParts(glyphs, glyphs[0].raw);
+    };
+    expect(textOf(regular, 'ỉ')).toEqual({ first: 0, rest: [], scaled: [0, 1], copy: true });
+    expect(textOf(regular, 'Ỉ')).toEqual({ first: 0, rest: [], scaled: [1], copy: false });
   });
 });
