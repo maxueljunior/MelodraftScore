@@ -92,7 +92,49 @@ export function scaledOutline<T>(outline: ArrayLike<number>, m: [number, number,
     }
     i += n;
   }
-  return make(out);
+  // (item L2k19: a mirrored part, its contours turned back to their own direction: in a path of the text's glyphs filled
+  // nonzero, as the SVG and the printing draw it, a mirrored stroke over the letter would cancel its ink)
+  return make(m[0] * m[3] - m[1] * m[2] < 0 ? reversedContours(out) : out);
+}
+
+/** Item L2k19: an outline (scaledOutline's commands) with each contour drawn the other way, from the same point. */
+export function reversedContours(outline: number[]): number[] {
+  const out: number[] = [];
+  let start: [number, number] | null = null;
+  let segments: { op: number; points: number[] }[] = [];
+  const flush = (close: boolean) => {
+    if (!start) return;
+    // each segment [from, controls, to] becomes [to, controls reversed, from]; the contour then starts at its last point
+    const froms: [number, number][] = [];
+    let at = start;
+    for (const s of segments) {
+      froms.push(at);
+      at = [s.points[s.points.length - 2], s.points[s.points.length - 1]];
+    }
+    out.push(0, at[0], at[1]);
+    for (let k = segments.length - 1; k >= 0; k -= 1) {
+      const p = segments[k].points;
+      const controls: number[] = [];
+      for (let j = p.length - 4; j >= 0; j -= 2) controls.push(p[j], p[j + 1]);
+      out.push(segments[k].op, ...controls, froms[k][0], froms[k][1]);
+    }
+    if (close) out.push(4);
+    start = null;
+    segments = [];
+  };
+  for (let i = 0; i < outline.length; ) {
+    const op = outline[i++];
+    const n = [2, 2, 4, 6, 0][op] ?? 0;
+    const points = Array.from({ length: n }, (_, k) => outline[i + k]);
+    i += n;
+    if (op === 0) {
+      flush(false);
+      start = [points[0], points[1]];
+    } else if (op === 4) flush(true);
+    else segments.push({ op, points });
+  }
+  flush(false);
+  return out;
 }
 
 /** Item L2k14: the files a part can be a glyph of besides Selawik, by the letter before its glyph in a "place" line

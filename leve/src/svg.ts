@@ -566,7 +566,18 @@ function ftScaled(glyph: FtGlyph | null, m: SegoePart['m']): FtGlyph | null {
   if (!glyph || !m) return glyph;
   const x = glyph.x.map((v, i) => Math.round(m[0] * v + m[2] * glyph.y[i]));
   const y = glyph.y.map((v, i) => Math.round(m[1] * glyph.x[i] + m[3] * v));
-  return { ...glyph, x, y };
+  if (m[0] * m[3] - m[1] * m[2] >= 0) return { ...glyph, x, y };
+  // (item L2k19: mirrored, each contour's points the other way from its first, as scaledOutline: in the text's path,
+  // filled nonzero, a mirrored stroke over the letter would cancel its ink)
+  const order: number[] = [];
+  let first = 0;
+  for (const end of glyph.ends) {
+    order.push(first);
+    for (let i = end; i > first; i -= 1) order.push(i);
+    first = end + 1;
+  }
+  const pick = (values: Int32Array) => Int32Array.from(order, (i) => values[i]);
+  return { ...glyph, x: pick(x), y: pick(y), tags: pick(glyph.tags) };
 }
 
 /** Item L2k17: HarfBuzz's outline of a glyph with a part's scale (SegoePart's `m`). */

@@ -567,9 +567,13 @@ describe('the "other" characters drawn as Selawik’s parts', () => {
     expect(segoeOther(regular, 'ǝ', '', [{ id: 0, cluster: 0, advance: 1322, dx: 0, dy: 0 }], 2048)).toEqual([
       { id: 137, cluster: 0, advance, dx: 1071, dy: 981, raw: advance, parts: 1, m: [-1, 0, 0, -1] },
     ]);
-    // the outline scaled: a line, a quadratic and a cubic curve, each point; the close as it is
+    // the outline scaled: a line, a quadratic and a cubic curve, each point; the close as it is (item L2k19: mirrored,
+    // each contour the other way, from its last point)
     expect(Array.from(scaledOutline(Float32Array.from([0, 1, 2, 1, 3, 4, 2, 5, 6, 7, 8, 3, 1, 1, 2, 2, 3, 3, 4]), [-1, 0, 0, 1], (v) => Float32Array.from(v)))).toEqual([
-      0, -1, 2, 1, -3, 4, 2, -5, 6, -7, 8, 3, -1, 1, -2, 2, -3, 3, 4,
+      0, -3, 3, 3, -2, 2, -1, 1, -7, 8, 2, -5, 6, -3, 4, 1, -1, 2, 4,
+    ]);
+    expect(scaledOutline([0, 1, 2, 1, 3, 4, 2, 5, 6, 7, 8, 3, 1, 1, 2, 2, 3, 3, 4], [1, 0, 0.5, 1], (v) => v)).toEqual([
+      0, 2, 2, 1, 5, 4, 2, 8, 6, 11, 8, 3, 1.5, 1, 3, 2, 4.5, 3, 4,
     ]);
     expect(scaledOutline([0, 10, 20, 4], [0.5, 0, 0, -1], (v) => v)).toEqual([0, 5, -20, 4]);
   });
@@ -761,5 +765,57 @@ describe('"ȴ" and "Ɉ" drawn with Selawik’s pieces scaled in width and height
       { id: 167, cluster: 0, advance, dx: 0, dy: -482, raw: advance, parts: 2, m: [1, 0, 0, 1.32] },
       { id: 180, cluster: 0, advance: 0, dx: 253 - advance, dy: -411, raw: 0, m: [0.55, 0, 0, 0.4] },
     ]);
+  });
+});
+
+// Item L2k19: the stroke of "Ⱥ", "Ȼ", "ȼ" and "Ⱦ", longer and less steep in Segoe UI than Selawik's "/" (a mirrored "\"),
+// as the "/" made longer with its ends level and as thick across, and "Ɛ" and "ƹ" as a wider mirrored "3".
+describe('the stroke made longer and the wider mirrored "3"', () => {
+  const regular = segoePairs(table, 'fonts/selawik/selawk.ttf');
+  const bold = segoePairs(table, 'fonts/selawik/selawkb.ttf');
+  const light = segoePairs(table, 'fonts/selawik/selawkl.ttf');
+
+  it('has the pieces with their scale, the stroke’s slanted, of no other file', () => {
+    expect(segoeParts(light, 'Ⱥ')!.parts).toEqual([
+      { id: 2, x: 0, y: 0 },
+      { id: 250, x: 825, y: 71, m: [-1.0958, 0, 0.2058, 1.05] },
+    ]);
+    expect(segoeParts(light, 'Ɛ')!.parts).toEqual([{ id: 236, x: 1133, y: 0, m: [-1.15, 0, 0, 1] }]);
+    expect(segoeParts(regular, 'ȼ')!.parts).toEqual([
+      { id: 128, x: -10, y: 10 },
+      { id: 250, x: 895, y: -13, m: [-1.0986, 0, 0.0704, 0.85] },
+    ]);
+    expect(segoeParts(bold, 'Ⱦ')!.parts).toEqual([
+      { id: 86, x: 0, y: 0 },
+      { id: 250, x: 1042, y: 64, m: [-1.1, 0, 0.1587, 1] },
+    ]);
+    for (const [pairs, c] of [[light, 'Ⱥ'], [light, 'Ȼ'], [light, 'Ɛ'], [regular, 'Ɛ'], [regular, 'ƹ'], [regular, 'Ⱦ'], [bold, 'ȼ']] as const) {
+      expect(segoeDrawnAsParts(pairs, c), c).toBe(true);
+      expect(segoePartFilesByChar(pairs).has(c), c).toBe(false);
+    }
+    // "Ⱥ" in regular and bold stays as items L2k18 and L2k20 had it (Inter's and Fira Sans's, within 40 already)
+    expect(segoeParts(regular, 'Ⱥ')!.parts.map((p) => p.file)).toEqual(['fonts/segoe-parts/Inter-Regular.ttf']);
+    expect(segoeParts(bold, 'Ⱥ')!.parts.map((p) => p.file)).toEqual(['fonts/segoe-parts/FiraSans-Bold.ttf']);
+  });
+
+  it('draws a mirrored part’s contours the other way, so a path of the text filled nonzero keeps the ink both cover', () => {
+    // a square drawn counter-clockwise, mirrored: clockwise, then turned back
+    const square = [0, 0, 0, 1, 10, 0, 1, 10, 10, 1, 0, 10, 4];
+    const area = (o: number[]) => {
+      let sum = 0;
+      const pts: number[][] = [];
+      for (let i = 0; i < o.length; ) {
+        const op = o[i++];
+        const n = [2, 2, 4, 6, 0][op];
+        if (n) pts.push([o[i + n - 2], o[i + n - 1]]);
+        i += n;
+      }
+      for (let k = 0; k < pts.length; k += 1) sum += pts[k][0] * pts[(k + 1) % pts.length][1] - pts[(k + 1) % pts.length][0] * pts[k][1];
+      return sum / 2;
+    };
+    expect(area(square)).toBe(100);
+    expect(area(scaledOutline(square, [-1, 0, 0, 1], (v) => v))).toBe(100);
+    expect(area(scaledOutline(square, [-1.1, 0, 0.2, 1], (v) => v))).toBeCloseTo(110);
+    expect(area(scaledOutline(square, [-1, 0, 0, -1], (v) => v))).toBe(100);
   });
 });

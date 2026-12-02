@@ -55,6 +55,8 @@
 // Segoe UI's box or a composite's glyphs each placed on its own, where that is within 40 or 100 and the first is not.
 // Item L2k21: and there Selawik's pieces with a part scaled apart in width and height (PIECES_LATER: "ȴ" as the "l"
 // stretched along its stem and a flattened "o" for its loop, "Ɉ" as the "J" lowered onto the baseline and a stroke).
+// Item L2k19: PIECES_LATER's ways also where item L2k17's pieces are still over 40 units: "Ⱥ" with the "/" made longer
+// and less steep ("/@l1.5x1", the stroke as thick and its ends level), "Ɛ" as a wider mirrored "3" ("3@m1.15x1").
 //   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows; downloads
 //   Noto Sans, Inter and Fira Sans from the npm registry into .cache/leve/deps/segoe-parts the first time)
 import { createHash } from 'node:crypto';
@@ -436,16 +438,37 @@ const PIECES = {
 const PIECES_LATER = {
   'ȴ': 'l@s1x1.3,o@s0.5x0.35 l@s1x1.3,o@s0.5x0.4 l@s1x1.32,o@s0.55x0.4 l@s1x1.32,o@s0.55x0.45 l@s1x1.32,o@s0.8x0.65',
   'Ɉ': 'J@s1x0.76,̵ J@s1x0.76,- J@s1.05x0.76,̵ J@s1.05x0.76,- J@s1.1x0.76,̵ J@s1.1x0.76,-',
+  // Item L2k19: Segoe UI's stroke of "Ⱥ", "Ȼ", "ȼ", "Ⱦ" is longer and less steep than Selawik's "/": the "/" made longer
+  // ("@l", its ends level and as thick across); its "Ɛ" and "ƹ" wider than the mirrored "3" (at most 0.15 apart, as
+  // item L2k20's). Also tried where item L2k17's pieces are the choice (.cache/leve/l2k19/survey.mjs).
+  'Ⱥ': 'A,/@l1.4x1 A,/@l1.5x1 A,/@l1.55x1 A,/@l1.55x1.05',
+  'Ȼ': 'C,/@l1.35x1 C,/@l1.5x1 C,/@l1.55x1 C,/@l1.55x1.05',
+  'ȼ': 'c,/@l1.2x0.85 c,/@l1.25x0.85 c,/@l1.35x0.85',
+  'Ⱦ': 'T,/@l1.4x1 T,/@l1.5x1 T,/@l1.55x1 T,/@l1.55x1.05',
+  'Ɛ': '3@m1.1x1 3@m1.15x1',
+  'ƹ': '3@m1.1x1 3@m1.15x1 3@m1.15x1.05',
 };
 /** Item L2k17: a part of PIECES's turned, mirrored or scaled ("e@r", "E@m", "a@s0.6"; item L2k21: "o@s0.55x0.4", its
- *  width and its height apart) as [a, b, c, d] and where the point it is about is taken from its box ([xMin, yMin,
- *  xMax, yMax]): x' = a x + c y + e, y' = b x + d y + f. */
+ *  width and its height apart) from its box ([xMin, yMin, xMax, yMax]) as [[a, b, c, d], [e, f]]: x' = a x + c y + e,
+ *  y' = b x + d y + f. Item L2k19: a mirrored part scaled too ("3@m0.95x1", about the middle of its bottom), and a
+ *  stroke made longer ("/@l1.55x1"): its box's diagonal (W, H) to (kx W, ky H), its ends still level (b = 0) and the
+ *  stroke as thick across (a = |(kx W, ky H)| / (ky |(W, H)|)), about the middle of its box. */
 const PIECE_TRANSFORMS = {
-  r: () => [[-1, 0, 0, -1], ([x0, y0, x1, y1]) => [x0 + x1, y0 + y1]],
-  m: () => [[-1, 0, 0, 1], ([x0, , x1]) => [x0 + x1, 0]],
-  s: (k) => {
+  r: (k, [x0, y0, x1, y1]) => [[-1, 0, 0, -1], [x0 + x1, y0 + y1]],
+  m: (k, [x0, y0, x1]) => {
+    const [kx, ky = kx] = k ? k.split('x').map(Number) : [1];
+    return [[-kx, 0, 0, ky], [((x0 + x1) / 2) * (1 + kx), y0 * (1 - ky)]];
+  },
+  s: (k, [x0, y0, x1]) => {
     const [kx, ky = kx] = k.split('x').map(Number);
-    return [[kx, 0, 0, ky], ([x0, y0, x1]) => [((x0 + x1) / 2) * (1 - kx), y0 * (1 - ky)]];
+    return [[kx, 0, 0, ky], [((x0 + x1) / 2) * (1 - kx), y0 * (1 - ky)]];
+  },
+  l: (k, [x0, y0, x1, y1]) => {
+    const [kx, ky = kx] = k.split('x').map(Number);
+    const [w, h, cx, cy] = [x1 - x0, y1 - y0, (x0 + x1) / 2, (y0 + y1) / 2];
+    const a = Math.hypot(kx * w, ky * h) / (ky * Math.hypot(w, h));
+    const c = ((kx - a) * w) / h;
+    return [[a, 0, c, ky], [cx - a * cx - c * cy, cy - ky * cy]];
   },
 };
 /** Item L2k17: a scale [a, b, c, d] on a point, one after another (`n` first; none is no scale), and none for none. */
@@ -927,6 +950,7 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   const placedOther = new Set();
   const otherDistances = [];
   const withDejaVu = [];
+  const otherLater = [];
   for (const [c, segoeGlyph] of otherGlyphs) {
     const t = String.fromCodePoint(c);
     if (!(c <= 0x24f || (c >= 0x1e00 && c <= 0x1eff))) continue;
@@ -979,8 +1003,8 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
       const at = p.lastIndexOf('@');
       if (at < 1) return simple(p);
       const glyphs = simple(p.slice(0, at));
-      const [m, about] = PIECE_TRANSFORMS[p[at + 1]](p.slice(at + 2));
-      const [e, f] = about(segmentsBox(glyphs.flatMap(([id, x, y, font, n]) => outlineSegments(font, id, x, y, n)))).map(Math.round);
+      const [m, about] = PIECE_TRANSFORMS[p[at + 1]](p.slice(at + 2), segmentsBox(glyphs.flatMap(([id, x, y, font, n]) => outlineSegments(font, id, x, y, n))));
+      const [e, f] = about.map(Math.round);
       return glyphs.map(([id, x, y, font, n]) => {
         const [px, py] = apply(m, x, y);
         return [id, Math.round(px + e), Math.round(py + f), font, scaleOf(multiply(m, n))];
@@ -1001,6 +1025,21 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
         .map((way) => place(piecesOf(way).map(piece), null))
         .filter((w) => far(w[2]) <= far(before));
       [groups, moves, placed] = ways.reduce((a, w) => (!a || overlap(target, w[2]) > overlap(target, a[2]) ? w : a), null) ?? [null, null, before];
+      // (item L2k19: where that is the choice, nearer than DejaVu Sans's glyph, and still over 40 units from Segoe UI's
+      // box, PIECES_LATER's ways, kept as item L2k21's: the one with most of Segoe UI's ink of the nearest, only if
+      // nearer by a step, within 40 or within 100; where it is not the choice, the character goes on as before)
+      const bucket = (s) => (far(s) <= 40 ? 0 : far(s) <= 100 ? 1 : 2);
+      if (PIECES_LATER[t] && groups && overlap(target, placed) > overlap(target, before) && bucket(placed) > 0) {
+        const later = PIECES_LATER[t]
+          .split(' ')
+          .map((way) => place(piecesOf(way).map(piece), null))
+          .filter((w) => far(w[2]) <= far(before) && overlap(target, w[2]) > overlap(target, before))
+          .reduce((a, w) => (!a || bucket(w[2]) < bucket(a[2]) || (bucket(w[2]) === bucket(a[2]) && overlap(target, w[2]) > overlap(target, a[2])) ? w : a), null);
+        if (later && bucket(later[2]) < bucket(placed)) {
+          [groups, moves, placed] = later;
+          otherLater.push(t);
+        }
+      }
     } else {
       // the base (its glyphs moved as one), then each mark's glyphs, each a part
       const base = simple(letters);
@@ -1120,8 +1159,8 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
             return simple;
           });
           if (at < 1) return glyphs;
-          const [m, about] = PIECE_TRANSFORMS[p[at + 1]](p.slice(at + 2));
-          const [e, f] = about(segmentsBox(glyphs.flatMap(([id, x, y, n]) => outlineSegments(selawik, id, x, y, n)))).map(Math.round);
+          const [m, about] = PIECE_TRANSFORMS[p[at + 1]](p.slice(at + 2), segmentsBox(glyphs.flatMap(([id, x, y, n]) => outlineSegments(selawik, id, x, y, n))));
+          const [e, f] = about.map(Math.round);
           return glyphs.map(([id, x, y, n]) => {
             const [px, py] = apply(m, x, y);
             return [id, Math.round(px + e), Math.round(py + f), scaleOf(multiply(m, n))];
@@ -1162,7 +1201,8 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   console.log(
     `${weight}: ${otherPlaces.length} of the characters Selawik has not nor composes drawn with its glyphs; of the ${otherDistances.length} it can draw, ` +
       `the drawing's box against Segoe UI's within 40, 100 and 200: ${otherWithin(0, 40)}, ${otherWithin(0, 100)}, ${otherWithin(0, 200)} -> ` +
-      `${otherWithin(1, 40)}, ${otherWithin(1, 100)}, ${otherWithin(1, 200)}; ${withDejaVu.length} with a mark of DejaVu Sans (${withDejaVu.join('')})`,
+      `${otherWithin(1, 40)}, ${otherWithin(1, 100)}, ${otherWithin(1, 200)}; ${withDejaVu.length} with a mark of DejaVu Sans (${withDejaVu.join('')}); ` +
+      `item L2k19's (PIECES_LATER): ${otherLater.join('') || 'none'}`,
   );
   const kerned = [...new Set([...kern.keys()].filter((pair) => otherAdvance.has(pair[0])).map((pair) => pair[0]))];
   console.log(
