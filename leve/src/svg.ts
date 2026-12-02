@@ -31,6 +31,7 @@ import {
   SEGOE_UPEM,
   segoeDrawnAsParts,
   segoeOther,
+  scaledOutline,
   segoePrintKerningAfter,
   segoePrintMoves,
   segoePrintParts,
@@ -49,12 +50,14 @@ import {
   type DrawState,
   type DrawText,
   type Matrix,
+  type SegoePart,
   type TextPiece,
 } from './draw.ts';
 import type { ExportFace } from './pdf.ts';
 import type { SvgImage, SvgPainterState, SvgShape } from './svgImage.ts';
 import { qtGlyphOutline, qtGlyphOutlineFt, type OutlineElement } from './qtOutline.ts';
 import { layerFile, layerRect } from './svgLayer.ts';
+import type { FtGlyph } from './ft.ts';
 
 export interface SvgOptions {
   /** 'paths': text as glyph outlines (needs `faceOf`), as the desktop exports it; 'text': text elements. */
@@ -546,15 +549,28 @@ function glyphOutlines(
     const g = glyphs[gi];
     const x = shift ? shift + place.x[gi] : place.x[gi];
     const own = other?.[gi].file ? faceFor(other[gi].file!) : null;
+    // (item L2k17: a part with a scale, its glyph's points scaled: ftScaled, scaledOutline)
+    const m = other?.[gi].m;
     if (own) {
       const f = own.face;
-      if (f.ft) qtGlyphOutlineFt(elements, f.ft.glyph(g.id, own.bold, own.italic), f.font.info.upem, size, x, -place.y[gi]);
-      else qtGlyphOutline(elements, f.font.outline(g.id), f.font.info.upem, size, x, -place.y[gi], own.bold, own.italic);
-    } else if (ft) qtGlyphOutlineFt(elements, ft.glyph(g.id, bold, style.italic), upem, size, x, -place.y[gi]);
-    else qtGlyphOutline(elements, face.font.outline(g.id), upem, size, x, -place.y[gi], bold, style.italic);
+      if (f.ft) qtGlyphOutlineFt(elements, ftScaled(f.ft.glyph(g.id, own.bold, own.italic), m), f.font.info.upem, size, x, -place.y[gi]);
+      else qtGlyphOutline(elements, hbScaled(f.font.outline(g.id), m), f.font.info.upem, size, x, -place.y[gi], own.bold, own.italic);
+    } else if (ft) qtGlyphOutlineFt(elements, ftScaled(ft.glyph(g.id, bold, style.italic), m), upem, size, x, -place.y[gi]);
+    else qtGlyphOutline(elements, hbScaled(face.font.outline(g.id), m), upem, size, x, -place.y[gi], bold, style.italic);
   }
   return place.advance;
 }
+
+/** Item L2k17: a glyph's points as FreeType loads them (ft.ts) with a part's scale (SegoePart's `m`), in 26.6. */
+function ftScaled(glyph: FtGlyph | null, m: SegoePart['m']): FtGlyph | null {
+  if (!glyph || !m) return glyph;
+  const x = glyph.x.map((v, i) => Math.round(m[0] * v + m[2] * glyph.y[i]));
+  const y = glyph.y.map((v, i) => Math.round(m[1] * glyph.x[i] + m[3] * v));
+  return { ...glyph, x, y };
+}
+
+/** Item L2k17: HarfBuzz's outline of a glyph with a part's scale (SegoePart's `m`). */
+const hbScaled = (outline: Float32Array, m: SegoePart['m']): Float32Array => (m ? scaledOutline(outline, m, (v) => Float32Array.from(v)) : outline);
 
 /** A text item's glyphs (glyphOutlines) as one path, the painter moved to the text's place (`matrix`), filled with the
  *  pen's color (item L6l); nothing without a glyph. */

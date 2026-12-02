@@ -2291,7 +2291,9 @@ test.describe('light version', () => {
     const hidden = await page.evaluate(() =>
       [...document.querySelectorAll('#print-root text')].map((t) => [t.textContent, [...t.querySelectorAll('tspan[fill-opacity="0"]')].map((s) => s.textContent).join('')]),
     );
-    expect(hidden.find(([text]) => text?.startsWith('Ơn ưa'))?.[1]).toBe('Ơưạảợư');
+    // (item L2k17: and "ǝ", Selawik's "e" turned)
+    expect(hidden.find(([text]) => text?.startsWith('Ơn ưa'))?.[1]).toBe('Ơưǝạảợư');
+    expect(hidden.find(([text]) => text === 'ǝu')?.[1]).toBe('ǝ');
     expect(hidden.find(([text]) => text === 'ảạ')?.[1]).toBe('ảạ');
     // Item L2k15: and "ƀ", as Selawik's "b" and the hyphen where Segoe UI has its stroke
     expect(hidden.find(([text]) => text === 'Ơƀ')?.[1]).toBe('Ơƀ');

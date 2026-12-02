@@ -68,6 +68,31 @@ export interface SegoePart {
   /** Item L2k14: the font file whose glyph `id` is, when not Selawik's ("fonts/dejavu/DejaVuSans.ttf": the hook above
    *  of "ả", which no glyph of Selawik draws). */
   file?: string;
+  /** Item L2k17: the scale of its glyph's points, [a, b, c, d]: each point x, y at a x + c y, b x + d y before it is
+   *  moved to `x`, `y` (turned, mirrored or scaled: "ǝ" a turned "e", "Ǝ" a mirrored "E", "ª" a smaller "a", the "/" of
+   *  "Ⱥ" Selawik's mirrored "\"); none for no scale. */
+  m?: [number, number, number, number];
+}
+
+/** Item L2k17: in segoePairs's numbers, what is added to a part's glyph when four numbers after its place are its scale
+ *  (SegoePart's `m`). */
+const SEGOE_PART_SCALED = 1 << 24;
+
+/** Item L2k17: a part's scale (SegoePart's `m`) on a glyph's outline in font units (hb.ts's or trueTypeOutlines's
+ *  commands, whose numbers after each command are points): a new outline. */
+export function scaledOutline<T>(outline: ArrayLike<number>, m: [number, number, number, number], make: (values: number[]) => T): T {
+  const out: number[] = [];
+  for (let i = 0; i < outline.length; ) {
+    const op = outline[i++];
+    out.push(op);
+    const n = [2, 2, 4, 6, 0][op] ?? 0;
+    for (let k = 0; k < n; k += 2) {
+      const [x, y] = [outline[i + k], outline[i + k + 1]];
+      out.push(m[0] * x + m[2] * y, m[1] * x + m[3] * y);
+    }
+    i += n;
+  }
+  return make(out);
 }
 
 /** Item L2k14: the files a part can be a glyph of besides Selawik, by the letter before its glyph in a "place" line
@@ -84,12 +109,20 @@ export function segoeParts(pairs: Map<string, number> | null | undefined, ch: st
   if (count === undefined) return undefined;
   const at = (k: number) => pairs!.get(`${key}\u0000${k}`) ?? 0;
   const ids = Array.from({ length: count }, (_, k) => at(1 + k));
-  const parts = Array.from({ length: at(1 + count) }, (_, k): SegoePart => {
-    const glyph = at(2 + count + 3 * k);
-    const part: SegoePart = { id: glyph % 65536, x: at(3 + count + 3 * k), y: at(4 + count + 3 * k) };
+  let next = 2 + count;
+  const parts = Array.from({ length: at(1 + count) }, (): SegoePart => {
+    const glyph = at(next);
+    const part: SegoePart = { id: glyph % 65536, x: at(next + 1), y: at(next + 2) };
+    next += 3;
     // (item L2k14: a glyph of another file)
-    const file = glyph >= 65536 ? SEGOE_PART_FILES[SEGOE_PART_LETTERS[Math.floor(glyph / 65536) - 1]] : undefined;
+    const place = Math.floor((glyph % SEGOE_PART_SCALED) / 65536);
+    const file = place ? SEGOE_PART_FILES[SEGOE_PART_LETTERS[place - 1]] : undefined;
     if (file) part.file = file;
+    // (item L2k17: with its scale)
+    if (glyph >= SEGOE_PART_SCALED) {
+      part.m = [at(next), at(next + 1), at(next + 2), at(next + 3)];
+      next += 4;
+    }
     return part;
   });
   return { ids, parts };
@@ -107,7 +140,8 @@ export function segoeParts(pairs: Map<string, number> | null | undefined, ch: st
  *  advance (segoeAdvance): the engine measures it as Segoe UI's glyph too, and the page draws it in another font.
  *  Item L2k7: and, for a "char" line's character whose drawing is moved where Segoe UI's glyph has its ink ("place"
  *  line), the glyphs HarfBuzz shapes it in and each part's glyph and place, as numbers (segoeParts). Item L2k14: a
- *  part's glyph of another file than Selawik ("d706": SEGOE_PART_FILES) as that glyph plus 65536 times the file's place. */
+ *  part's glyph of another file than Selawik ("d706": SEGOE_PART_FILES) as that glyph plus 65536 times the file's place.
+ *  Item L2k17: a part with its scale after its place (SegoePart's `m`) plus SEGOE_PART_SCALED, the scale after it. */
 export function segoePairs(table: string, file: string): Map<string, number> {
   const name = file.slice(file.lastIndexOf('/') + 1);
   const pairs = new Map<string, number>();
@@ -128,9 +162,10 @@ export function segoePairs(table: string, file: string): Map<string, number> {
       const [code, ...ids] = head.trim().split(/\s+/);
       // (item L2k14: a part's glyph of another file, "d706", as 706 plus 65536 times that file's place)
       const glyph = (id: string) => (/^\d/.test(id) ? Number(id) : Number(id.slice(1)) + 65536 * (1 + SEGOE_PART_LETTERS.indexOf(id[0])));
+      // (item L2k17: a part with its scale, four numbers more, as its glyph plus SEGOE_PART_SCALED)
       const parts = places.split(';').map((p) => {
         const [id, ...at] = p.trim().split(/\s+/);
-        return [glyph(id), ...at.map(Number)];
+        return [glyph(id) + (at.length > 2 ? SEGOE_PART_SCALED : 0), ...at.map(Number)];
       });
       const numbers = [ids.length, ...ids.map((id) => parseInt(id, 10)), parts.length, ...parts.flat()];
       const key = SEGOE_PLACE + String.fromCodePoint(parseInt(code, 16));
@@ -237,18 +272,19 @@ export function kernedAsSegoe<G extends { cluster: number; advance: number; dx: 
  *  shaped in Selawik (textPieces's cut drawn as parts): where the cluster is that character alone in the glyphs the
  *  table says Selawik shapes it in (its .notdef), its parts instead (segoeParts), each at its place, the first with
  *  the advance and the others with none, as segoeComposed, the kerning on the last. Item L2k14: a part of another file
- *  with its `file` (SegoePart's), which the PDF and the SVG draw from that file. */
+ *  with its `file` (SegoePart's), which the PDF and the SVG draw from that file. Item L2k17: and a part with a scale
+ *  with its `m` (SegoePart's), which they draw so. */
 export function segoeOther<G extends { id?: number; cluster: number; advance: number; dx: number; dy: number }>(
   pairs: Map<string, number> | null | undefined,
   text: string,
   next: string,
   glyphs: G[],
   upem: number,
-): (G & { raw: number; parts?: number; file?: string })[] | null {
+): (G & { raw: number; parts?: number; file?: string; m?: SegoePart['m'] })[] | null {
   if (!pairs || glyphs.some((g, i) => i > 0 && g.cluster < glyphs[i - 1].cluster)) return null;
   const k = SEGOE_UPEM / upem;
   const charAt = (at: number) => String.fromCodePoint(text.codePointAt(at)!);
-  const placed: (G & { raw: number; parts?: number; file?: string })[] = [];
+  const placed: (G & { raw: number; parts?: number; file?: string; m?: SegoePart['m'] })[] = [];
   for (let i = 0; i < glyphs.length; ) {
     let j = i + 1;
     while (j < glyphs.length && glyphs[j].cluster === glyphs[i].cluster) j += 1;
@@ -262,7 +298,16 @@ export function segoeOther<G extends { id?: number; cluster: number; advance: nu
       const last = parts.parts.length - 1;
       parts.parts.forEach((p, n) => {
         const own = n ? 0 : advance;
-        const glyph = { ...glyphs[i], id: p.id, advance: own + (n === last ? pair : 0), dx: n ? p.x - advance : p.x, dy: p.y, raw: own, ...(p.file ? { file: p.file } : {}) };
+        const glyph = {
+          ...glyphs[i],
+          id: p.id,
+          advance: own + (n === last ? pair : 0),
+          dx: n ? p.x - advance : p.x,
+          dy: p.y,
+          raw: own,
+          ...(p.file ? { file: p.file } : {}),
+          ...(p.m ? { m: p.m } : {}),
+        };
         // (the first says how many parts the character has: the PDF gives them its text)
         placed.push(n ? glyph : { ...glyph, parts: last + 1 });
       });
@@ -616,7 +661,8 @@ interface FaceInfo {
 }
 
 /** Item L2k7: a part of a character's drawing (SegoePart) as the canvas fills it: its place and its glyph's outline
- *  (trueTypeOutlines), in units of the em, y up, with the outline's box (its points'). */
+ *  (trueTypeOutlines), in units of the em, y up, with the outline's box (its points'). Item L2k17: the outline with
+ *  the part's scale (SegoePart's `m`). */
 interface CanvasPart {
   x: number;
   y: number;
@@ -741,7 +787,11 @@ function canvasPlaces(file: Uint8Array, kerning: Map<string, number>): { places:
     if (parts.every((p) => outlineOf(p))) {
       places.set(
         ch,
-        parts.map((p) => ({ x: p.x, y: p.y, outline: outlineOf(p)!, box: outlineBox(outlineOf(p)!) })),
+        parts.map((p) => {
+          // (item L2k17: a part with a scale, its outline scaled)
+          const outline = p.m ? scaledOutline(outlineOf(p)!, p.m, (v) => v) : outlineOf(p)!;
+          return { x: p.x, y: p.y, outline, box: outlineBox(outline) };
+        }),
       );
     } else if (parts.some((p) => p.file && !partFiles.has(p.file))) waits = true;
   }

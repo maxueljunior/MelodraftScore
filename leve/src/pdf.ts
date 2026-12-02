@@ -25,6 +25,7 @@ import {
   SEGOE_UPEM,
   segoeDrawnAsParts,
   segoeOther,
+  scaledOutline,
   shownGlyphs,
   synthesized,
   syntheticBoldStroke,
@@ -697,24 +698,40 @@ export async function writePdf(
     // characters' in ToUnicode), its parts from the one nearest the character's start, and the last one's end at the
     // character's advance by the character spacing (Tc): a reader takes the text's place from the first glyph's start
     // to the last one's end ("Hợp" a word, not "Hợ p").
+    // Item L2k17: a part with a scale (`m`: turned, mirrored or scaled) is drawn after the character's text as its
+    // glyph's outline, a path between two texts (ET, BT), with no text of its own: a reader takes a glyph's place from
+    // its start to its end, which a turned glyph has the other way, and pdftotext (xpdf's) reads a glyph in an empty
+    // ActualText. The character's text is its other parts', or where every part has a scale, an invisible copy of the
+    // first one (3 Tr) unscaled at the character's start (`carriers`, with that start), its end at the advance.
     const spans = new Map<number, number>();
     const spacings = new Map<number, number>();
+    const carriers = new Map<number, [number, number]>();
+    const scaledSpans = new Map<number, number>();
     for (let n = 0; other && n < order.length; n += 1) {
       const count = other[order[n]].parts;
       if (!count) continue;
       const ids = order.slice(n, n + count);
       const advance = other[ids[0]].raw;
-      const at = (i: number) => other[i].dx + (i === ids[0] ? 0 : advance);
-      const first = ids.reduce((a, b) => (Math.abs(at(b)) < Math.abs(at(a)) ? b : a));
-      const rest = ids.filter((i) => i !== first);
-      order.splice(n, count, first, ...rest);
-      spans.set(first, count);
+      const plain = ids.filter((i) => !other[i].m);
+      const scaled = ids.filter((i) => other[i].m);
+      if (!plain.length) carriers.set(scaled[0], [place.x[ids[0]] - Math.round((other[ids[0]].dx * place.size) / SEGOE_UPEM), 0]);
+      const at = (i: number) => (carriers.has(i) ? 0 : other[i].dx + (i === ids[0] ? 0 : advance));
+      const carrying = plain.length ? plain : [scaled[0]];
+      const first = carrying.reduce((a, b) => (Math.abs(at(b)) < Math.abs(at(a)) ? b : a));
+      const rest = carrying.filter((i) => i !== first);
+      const items = [first, ...rest, ...scaled];
+      order.splice(n, count, ...items);
+      spans.set(first, carrying.length);
+      if (scaled.length) scaledSpans.set(scaled[0], scaled.length);
       const last = rest[rest.length - 1] ?? first;
       spacings.set(last, (advance - at(last) - widthOf(last)) / upem);
-      n += count - 1;
+      n += items.length - 1;
     }
     let partsLeft = 0;
+    let scaledLeft = 0;
     let current = used;
+    const carried = new Set<number>();
+    const render = style.bold ? 2 : 0;
     order.forEach((i) => {
       const g = glyphs[i];
       // (item L2k14: a part of another font's file in its font)
@@ -724,8 +741,43 @@ export async function writePdf(
         c.push(`/${u.name} 1 Tf`);
         current = u;
       }
-      const gx = place.x[i];
-      const gy = place.y[i];
+      // (item L2k17: a character's invisible copy of its first part, the first time; a part with a scale)
+      const carrier = carriers.has(i) && !carried.has(i);
+      if (carrier) carried.add(i);
+      const m = carrier ? undefined : other?.[i].m;
+      const [gx, gy] = carrier ? carriers.get(i)! : [place.x[i], place.y[i]];
+      if (m) {
+        endRun();
+        if (scaledSpans.has(i)) c.push('ET');
+        // its glyph's outline (HarfBuzz's, quadratic curves as cubic ones), each point as the text matrix puts it
+        const s = size / u.face.font.info.upem;
+        const o = scaledOutline(u.face.font.outline(g.id), m, (v) => v);
+        const at = (px: number, py: number) => `${num(x + gx + k * gy + s * (px + k * py))} ${num(y - gy - s * py)}`;
+        const path: string[] = [];
+        let [cx, cy] = [0, 0];
+        for (let n = 0; n < o.length; ) {
+          const op = o[n++];
+          if (op === 0 || op === 1) {
+            [cx, cy] = [o[n], o[n + 1]];
+            path.push(`${at(cx, cy)} ${op ? 'l' : 'm'}`);
+            n += 2;
+          } else if (op === 2) {
+            const [qx, qy, ex, ey] = [o[n], o[n + 1], o[n + 2], o[n + 3]];
+            path.push(`${at(cx + ((qx - cx) * 2) / 3, cy + ((qy - cy) * 2) / 3)} ${at(ex + ((qx - ex) * 2) / 3, ey + ((qy - ey) * 2) / 3)} ${at(ex, ey)} c`);
+            [cx, cy] = [ex, ey];
+            n += 4;
+          } else if (op === 3) {
+            path.push(`${at(o[n], o[n + 1])} ${at(o[n + 2], o[n + 3])} ${at(o[n + 4], o[n + 5])} c`);
+            [cx, cy] = [o[n + 4], o[n + 5]];
+            n += 6;
+          } else path.push('h');
+        }
+        // (an imitated bold, as its text: filled and stroked)
+        if (path.length) c.push(path.join(' '), style.bold ? 'B' : 'f');
+        scaledLeft = scaledSpans.get(i) ?? scaledLeft;
+        if ((scaledLeft -= 1) === 0) c.push(`BT /${current.name} 1 Tf`);
+        return;
+      }
       const parts = spans.get(i);
       if (parts) {
         endRun();
@@ -736,6 +788,10 @@ export async function writePdf(
       if (spacing) {
         endRun();
         c.push(`${num(spacing)} Tc`);
+      }
+      if (carrier) {
+        endRun();
+        c.push('3 Tr');
       }
       if (!run || gy !== runY) {
         endRun();
@@ -750,7 +806,7 @@ export async function writePdf(
       natural = gx + (widthOf(i) * size) / upem;
       if (partsLeft && (partsLeft -= 1) === 0) {
         endRun();
-        c.push(spacing ? '0 Tc EMC' : 'EMC');
+        c.push(`${spacing ? '0 Tc ' : ''}${carrier ? `${render} Tr ` : ''}EMC`);
       }
     });
     endRun();
