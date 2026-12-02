@@ -100,7 +100,8 @@ export function scaledOutline<T>(outline: ArrayLike<number>, m: [number, number,
  *  numbers, a part's glyph plus 65536 times the file's place here (from 1). Item L2k18: and the free fonts whose one
  *  glyph draws a character no piece of Selawik draws nearer ("Ʒ", "ĸ", "Ỽ"), each cut to those glyphs (segoe-kerning.mjs's
  *  PART_FONTS): Noto Sans and Inter, regular, bold and light; the engine knows them not, and the page downloads one
- *  only for a text with such a character (segoePartFilesOf). */
+ *  only for a text with such a character (segoePartFilesOf). Item L2k20: and Fira Sans, regular, bold and light ("ẞ",
+ *  "Ƽ"; a glyph of these files also scaled to Segoe UI's box, or a composite's glyphs each placed on its own). */
 const SEGOE_PART_FILES: Record<string, string> = {
   d: 'fonts/dejavu/DejaVuSans.ttf',
   n: 'fonts/segoe-parts/NotoSans-Regular.ttf',
@@ -109,6 +110,9 @@ const SEGOE_PART_FILES: Record<string, string> = {
   i: 'fonts/segoe-parts/Inter-Regular.ttf',
   j: 'fonts/segoe-parts/Inter-Bold.ttf',
   k: 'fonts/segoe-parts/Inter-Light.ttf',
+  f: 'fonts/segoe-parts/FiraSans-Regular.ttf',
+  g: 'fonts/segoe-parts/FiraSans-Bold.ttf',
+  h: 'fonts/segoe-parts/FiraSans-Light.ttf',
 };
 const SEGOE_PART_LETTERS = Object.keys(SEGOE_PART_FILES);
 

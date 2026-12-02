@@ -23,7 +23,8 @@
 # L2k17: a part with four numbers more after its place, "a b c d", has each point x, y of its glyph at a x + c y,
 # b x + d y before it is moved there: turned, mirrored or scaled; item L2k18: a part "n<glyph>", "b", "l", "i", "j" or
 # "k" is the glyph of Noto Sans regular, bold or light or of Inter regular, bold or light, in fonts/segoe-parts/, its
-# place in units of 2048 whatever the file's em). Do not edit.
+# place in units of 2048 whatever the file's em; item L2k20: "f", "g" or "h", of Fira Sans regular, bold or light).
+# Do not edit.
 font selawk.ttf
 right 43 c7 106 108 10c
 right 47 11c 11e 120 122
@@ -3201,54 +3202,58 @@ place 1ef6 0 : 107 0 0 ; d698 1010 262
 place 1ef7 0 : 224 0 0 ; d698 928 -86
 place 1efa 0 : 51 360 0 ; 51 0 0
 place 1efb 0 : 167 0 0 ; 167 340 0
-place 138 0 : i2384 -8 -26
-place 17f 0 : i646 -66 -18
-place 184 0 : n853 -18 -14
+place 138 0 : d250 8 0 0.85 0 0 0.9
+place 17f 0 : i646 -41 -18 0.9 0 0 1
+place 184 0 : f266 0 -34 0.95 0 0 1.05
 place 185 0 : d327 -42 -30
 place 18c 0 : n861 -34 -30
 place 18d 0 : n862 -34 -42
 place 18f 0 : n698 -10 0
-place 194 0 : n868 50 -124
+place 194 0 : f103 8 -48 1.1 0 0 1.05
 place 195 0 : n869 -46 -40
-place 196 0 : i751 26 -10
+place 196 0 : i751 34 0 0.95 0 0 0.95
 place 19a 0 : n874 -10 -12
+place 1a2 0 : d356 -38 0 1.05 0 0 0.95
 place 1a6 0 : n884 -26 26
-place 1a9 0 : n367 -28 -18
+place 1a9 0 : n367 0 -18 0.95 0 0 1
 place 1aa 0 : n888 -106 -30
 place 1b1 0 : i1061 -10 -36
+place 1b2 0 : i2345 34 14 1.1 0 0 0.95
 place 1b7 0 : i2334 -152 -56
 place 1b8 0 : i2336 0 -56
-place 1ba 0 : i2372 -130 -68
-place 1bc 0 : n904 -90 -24
-place 1bd 0 : n905 -174 -62
-place 1be 0 : n906 -120 -20
-place 1bf 0 : n907 -24 -14
+place 1ba 0 : n902 -42 -12 0.9 0 0 0.95
+place 1bc 0 : n904 34 -16 0.85 0 0 1
+place 1bd 0 : n905 -20 -18 0.8 0 0 0.95
+place 1be 0 : n906 -60 -22 0.9 0 0 1
+place 1bf 0 : f712 -42 -42
+place 1c2 0 : d388 32 0 0.9 0 0 1.05
 place 1ee 0 : i2334 -160 -56 ; i2702 117 316
-place 1ef 0 : d649 -141 -58 ; d596 -168 -58
+place 1ef 0 : d649 -80 -68 0.9 0 0 1 ; d596 -104 -68 0.9 0 0 1
 place 1f7 0 : d441 -12 -76
-place 21c 0 : d478 -184 -72
-place 21d 0 : n989 -92 -74
-place 220 0 : n992 -10 -30
+place 21c 0 : d478 -140 -72 0.95 0 0 1
+place 21d 0 : n989 -56 -42 0.95 0 0 0.95
+place 220 0 : f180 -48 -42 1.15 0 0 1.05
 place 221 0 : i602 -32 -44
 place 222 0 : n994 -80 -22
 place 223 0 : n995 -30 -30
 place 234 0 : i742 8 -52
-place 235 0 : i777 -8 -84
-place 23a 0 : n1017 0 -34
+place 235 0 : i777 -24 -82 1.05 0 0 1
+place 23a 0 : i46 0 0 0.95 0 0 0.95
 place 23c 0 : d510 -20 -34
-place 241 0 : n1024 150 80
-place 242 0 : n1025 -74 218
-place 248 0 : n1031 182 0
-place 24b 0 : i851 -36 -24
-place 1e9b 0 : n320 -24 -28 ; n334 271 351
+place 23e 0 : n1021 -112 -18 1.15 0 0 1
+place 241 0 : n1024 78 12 1.15 0 0 1.05
+place 242 0 : n1025 -16 174 0.9 0 0 1.05
+place 248 0 : d522 172 318 0.95 0 0 0.8
+place 24b 0 : d525 -44 14 1 0 0 0.9
+place 1e9b 0 : i646 -66 -18 ; i2700 -47 254
 place 1e9c 0 : d2458 -10 -32
 place 1e9d 0 : d2459 0 26
-place 1e9e 0 : i410 -26 -42
+place 1e9e 0 : f252 -18 0 0.95 0 0 1
 place 1e9f 0 : n384 8 -14
-place 1efc 0 : i2354 40 0
-place 1efd 0 : i2407 -20 0
+place 1efc 0 : i2354 24 0 1.05 0 0 1.05
+place 1efd 0 : i2407 28 0 0.9 0 0 1
 place 1efe 0 : n1663 -28 -8
-place 1eff 0 : n1849 -48 0
+place 1eff 0 : n1849 -24 -14 0.95 0 0 0.95
 font selawkb.ttf
 right 72
 right 73
@@ -6774,62 +6779,63 @@ place 1ef6 0 : 107 0 0 ; d698 1082 266
 place 1ef7 0 : 224 0 0 ; d698 1012 -82
 place 1efa 0 : 51 550 0 ; 51 0 0
 place 1efb 0 : 167 0 0 ; 167 540 0
-place 138 0 : j2384 0 -32
+place 138 0 : g522 0 0 1 0 0 0.95
 place 17f 0 : j646 -56 -20
 place 182 0 : b851 -8 -28
 place 184 0 : d326 -26 0
-place 185 0 : d327 0 -16
+place 185 0 : d327 -50 0 1.05 0 0 0.95
 place 18c 0 : b861 -8 -40
 place 18d 0 : b862 -32 -54
 place 18f 0 : b698 -82 0
-place 190 0 : d338 -56 -40
-place 191 0 : d339 -36 -64
+place 190 0 : g90 44 0 0.95 0 0 1
+place 191 0 : d339 -14 -20 0.95 0 0 0.95
 place 194 0 : j1065 -66 -56
-place 195 0 : b869 -28 -40
-place 196 0 : j751 58 -18
-place 19c 0 : j2347 14 0
-place 1a6 0 : b884 -20 0
+place 195 0 : b869 0 0 0.95 0 0 0.95
+place 196 0 : b870 12 0 0.9 0 0 1
+place 19c 0 : g164 62 14
+place 1a6 0 : g318 30 52
 place 1a9 0 : b367 22 -28
 place 1aa 0 : j2365 -256 -8
-place 1ae 0 : j421 -74 -56
-place 1b2 0 : b894 38 -30
+place 1ae 0 : b892 -22 44 1.05 0 0 0.95
+place 1b1 0 : b893 16 -22 0.95 0 0 1
+place 1b2 0 : b894 -22 -30 1.15 0 0 1
 place 1b7 0 : j2334 -86 -58
 place 1b8 0 : j2336 50 -60
-place 1b9 0 : b901 -62 -50
-place 1ba 0 : j2372 -146 -64
-place 1bc 0 : b904 -30 -28
-place 1bd 0 : b905 -154 -54
-place 1be 0 : b906 -96 -20
-place 1bf 0 : b907 -28 -20
-place 1e5 0 : b944 -10 -20
+place 1b9 0 : b901 -38 -24 0.95 0 0 0.95
+place 1ba 0 : j2372 -122 -38 0.95 0 0 0.95
+place 1bc 0 : b904 54 -28 0.9 0 0 1
+place 1bd 0 : b905 -14 0 0.8 0 0 0.9
+place 1be 0 : b906 -54 -22 0.95 0 0 1
+place 1bf 0 : g712 0 -36 1 0 0 0.95
+place 1e5 0 : b944 -54 -10 1.05 0 0 0.95
 place 1ee 0 : j2334 -90 -60 ; j2702 142 312
-place 1ef 0 : j1353 -234 -448 ; j2702 -41 -76
-place 1f6 0 : d440 -36 -18
-place 1f7 0 : b961 52 -18
-place 21c 0 : j2337 -202 -66
-place 21d 0 : j2382 -140 -86
-place 220 0 : b992 34 -28
+place 1ef 0 : b707 -78 -14 0.95 0 0 0.95 ; b331 -8 -14 0.95 0 0 0.95
+place 1f6 0 : b960 -48 -26 1.1 0 0 1
+place 1f7 0 : b961 20 0 1.1 0 0 1
+place 21c 0 : g112 -18 -244 1.1 0 0 1.15
+place 21d 0 : g479 -8 -266 1.05 0 0 1.15
+place 220 0 : j2349 16 -56 1.15 0 0 1
 place 221 0 : j602 -28 -50
 place 222 0 : b994 -64 0
 place 223 0 : b995 0 -12
-place 234 0 : j742 20 -54
-place 235 0 : j777 0 -80
-place 23a 0 : b1017 14 -24
+place 234 0 : b1012 -60 -446 1.2 0 0 1.2
+place 235 0 : j777 0 -70 1.05 0 0 1
+place 23a 0 : g32 56 0 1.1 0 0 1
 place 23c 0 : d510 0 -40
 place 23e 0 : b1021 0 -28
 place 241 0 : d515 0 28
-place 242 0 : b1025 -126 192
+place 242 0 : g474 -54 154 0.95 0 0 1.05
 place 244 0 : d518 -12 -26
 place 248 0 : j266 -320 -8 ; j2873 188 131
-place 24a 0 : j383 -28 -26
-place 24b 0 : j851 -28 -12
-place 1e9b 0 : d696 968 357 ; d321 -24 -16
+place 24a 0 : b1033 -60 30 1.05 0 0 0.95
+place 24b 0 : b1034 -48 18 1.05 0 0 0.9
+place 1e9b 0 : j646 -56 -20 ; j2700 -138 262
 place 1e9c 0 : d2458 40 -42
 place 1e9d 0 : j2404 34 -20
-place 1e9e 0 : j410 16 -48
+place 1e9e 0 : g252 0 0
 place 1e9f 0 : b384 8 -10
-place 1efc 0 : b1662 -92 16
-place 1efd 0 : j2407 -110 0
+place 1efc 0 : j2354 -62 0 1.1 0 0 1.1
+place 1efd 0 : j2407 -42 0 0.85 0 0 1
 place 1efe 0 : j2355 -190 -38
 place 1eff 0 : j2408 -222 -94
 font selawkl.ttf
@@ -10408,50 +10414,53 @@ place 1ef6 0 : 107 0 0 ; d698 1000 266
 place 1ef7 0 : 224 0 0 ; d698 910 -82
 place 1efa 0 : 51 314 0 ; 51 0 0
 place 1efb 0 : 167 0 0 ; 167 310 0
-place 138 0 : k2384 -50 -40
-place 17f 0 : l320 -40 -32
-place 184 0 : l853 -46 -16
-place 18d 0 : l862 -30 -48
-place 18f 0 : l698 42 -16
-place 194 0 : l868 48 -100
-place 195 0 : k676 -50 -50
-place 196 0 : l870 -38 0
-place 19a 0 : l874 0 -42
-place 1a2 0 : d356 -8 -20
-place 1a6 0 : l884 -42 28
-place 1a9 0 : l367 -34 -12
-place 1aa 0 : l888 -104 -32
-place 1b1 0 : l893 -14 -12
-place 1b2 0 : k2345 58 -36
+place 138 0 : h522 -64 0 0.95 0 0 0.95
+place 17f 0 : k646 -63 -22 0.9 0 0 1
+place 184 0 : h266 -66 -34 1 0 0 1.05
+place 185 0 : d327 -52 0 0.95 0 0 0.95
+place 18d 0 : l862 -64 -28 1.05 0 0 0.95
+place 18f 0 : l698 -14 -16 1.05 0 0 1
+place 194 0 : h103 -40 -36 1.2 0 0 1.05
+place 195 0 : l869 -24 0 0.95 0 0 0.95
+place 196 0 : k751 18 0 0.85 0 0 0.95
+place 19a 0 : l874 16 0 0.9 0 0 0.95
+place 1a2 0 : d356 -16 10 1 0 0 0.95
+place 1a6 0 : l884 10 90 0.85 0 0 0.95
+place 1a9 0 : l367 -14 -12 0.95 0 0 1
+place 1aa 0 : l888 -56 -26 0.85 0 0 1
+place 1b1 0 : h294 -34 0 1.15 0 0 1
+place 1b2 0 : k2345 52 0 1.05 0 0 0.95
 place 1b7 0 : k2334 -166 -56
-place 1b8 0 : k2336 -12 -56
-place 1b9 0 : l901 -26 -20
-place 1ba 0 : k2372 -82 -52
-place 1bc 0 : l904 -70 -22
-place 1bd 0 : l905 -140 -50
+place 1b8 0 : k2336 0 -56 0.95 0 0 1
+place 1b9 0 : l901 -34 -12 1.05 0 0 0.95
+place 1ba 0 : l902 -18 0 0.95 0 0 0.95
+place 1bc 0 : l904 0 -22 0.9 0 0 1
+place 1bd 0 : l905 10 -12 0.8 0 0 0.95
 place 1be 0 : l906 -84 -26
-place 1bf 0 : l907 -34 0
+place 1bf 0 : h712 -64 -36 1.05 0 0 1
+place 1c2 0 : d388 36 0 0.9 0 0 1.05
 place 1ee 0 : k2334 -164 -56 ; k2702 114 316
 place 1ef 0 : l707 0 -22 ; l331 66 -22
+place 1f7 0 : l961 -52 -14 1.15 0 0 1
 place 21c 0 : d478 -150 -36
-place 21d 0 : l989 -52 -64
-place 220 0 : l992 -22 -30
-place 221 0 : k602 -36 -42
-place 222 0 : l994 -56 -20
+place 21d 0 : l989 -12 -34 0.95 0 0 0.95
+place 220 0 : h180 -66 -28 1.1 0 0 1.05
+place 221 0 : k602 -36 -62 1 0 0 1.05
+place 222 0 : l994 0 0 0.9 0 0 0.95
 place 223 0 : l995 -12 -14
 place 234 0 : k742 0 -42
 place 235 0 : k777 -38 -64
 place 23c 0 : d510 -86 -30
 place 23e 0 : l1021 -30 -14
-place 241 0 : l1024 156 70
-place 242 0 : k2400 -208 230
-place 248 0 : l1031 164 0
-place 1e9b 0 : l320 -40 -32 ; l334 271 351
+place 241 0 : l1024 100 0 1.1 0 0 1.05
+place 242 0 : l1025 -58 232
+place 248 0 : l1031 196 282 0.9 0 0 0.8
+place 1e9b 0 : l320 -40 -32 ; l334 -9 223
 place 1e9c 0 : l1772 14 -32
 place 1e9d 0 : k2404 0 0
-place 1e9e 0 : k410 -56 -50
+place 1e9e 0 : h252 -48 0 0.95 0 0 1
 place 1e9f 0 : l384 16 -12
-place 1efc 0 : k2354 38 0
-place 1efd 0 : k2407 12 0
-place 1efe 0 : l1663 -28 -10
-place 1eff 0 : l1849 -66 0
+place 1efc 0 : k2354 18 0 1.05 0 0 1.05
+place 1efd 0 : k2407 76 0 0.85 0 0 1
+place 1efe 0 : l1663 0 -22 0.95 0 0 1
+place 1eff 0 : l1849 -42 -10 0.95 0 0 0.95

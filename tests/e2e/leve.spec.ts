@@ -2298,13 +2298,16 @@ test.describe('light version', () => {
     // Item L2k15: and "ƀ", as Selawik's "b" and the hyphen where Segoe UI has its stroke
     expect(hidden.find(([text]) => text === 'Ơƀ')?.[1]).toBe('Ơƀ');
     // Item L2k18: and "ĸ ſ ẞ ỽ", one glyph of Inter or Noto Sans where Segoe UI has its ink ("ỽ" in bold, before the
-    // .notdef), those files cut and downloaded for this score only
+    // .notdef), those files cut and downloaded for this score only (item L2k20: Fira Sans's for "ẞ" and, in bold and light,
+    // "ĸ", some scaled to Segoe UI's box; none of Noto Sans now)
     expect(hidden.find(([text]) => text?.startsWith('Ưu '))?.[1]).toBe('Ưỽĸſ');
     expect(files.filter((file) => file.startsWith('segoe-parts/')).sort()).toEqual([
+      'segoe-parts/FiraSans-Bold.ttf',
+      'segoe-parts/FiraSans-Light.ttf',
+      'segoe-parts/FiraSans-Regular.ttf',
       'segoe-parts/Inter-Bold.ttf',
       'segoe-parts/Inter-Light.ttf',
       'segoe-parts/Inter-Regular.ttf',
-      'segoe-parts/NotoSans-Light.ttf',
     ]);
     await context.close();
   });

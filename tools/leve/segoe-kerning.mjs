@@ -51,8 +51,10 @@
 // (DejaVu Sans's own, or Noto Sans's or Inter's of the weight: PART_FONTS), moved where Segoe UI has its ink, where
 // that is nearer Segoe UI's glyph than the page's drawing of it: a part "n<glyph>" and so on, of a file cut to those
 // glyphs (tools/leve/engine/fonts/segoe-parts/, which the page downloads only for a text with such a character).
+// Item L2k20: where that is still over 40 units from Segoe UI's box, Fira Sans's glyph too, each glyph also scaled to
+// Segoe UI's box or a composite's glyphs each placed on its own, where that is within 40 or 100 and the first is not.
 //   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows; downloads
-//   Noto Sans and Inter from the npm registry into .cache/leve/deps/segoe-parts the first time)
+//   Noto Sans, Inter and Fira Sans from the npm registry into .cache/leve/deps/segoe-parts the first time)
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -472,10 +474,12 @@ const freeSerif = hb.open(readFileSync(join(cacheDir, 'res/fonts/FreeSerif.ttf')
 
 /** Item L2k18: the free fonts (SIL OFL 1.1, no reserved font name) whose glyph of a character may be nearer Segoe UI's:
  *  Noto Sans and Inter, Google Fonts' files from the npm registry (@expo-google-fonts), checked by the registry's hash.
- *  [package, version, integrity, licence file in it] */
+ *  Item L2k20: and Fira Sans (no reserved font name either), only for the step of item L2k20 (`later`).
+ *  [package, version, integrity, licence file in it, later] */
 const PART_PACKAGES = {
   noto: ['@expo-google-fonts/noto-sans', '0.4.2', 'sha512-zYD8G2ijWLxqmquoQgghNh/x9p0yxWwArD0oxO1oXY1qx5vOd4t0Kbhnu/Cx8RTy08OgA8RtxuULZFaXwVPnPw==', 'OFL-NotoSans.txt'],
   inter: ['@expo-google-fonts/inter', '0.4.2', 'sha512-syfiImMaDmq7cFi0of+waE2M4uSCyd16zgyWxdPOY7fN2VBmSLKEzkfbZgeOjJq61kSqPBNNtXjggiQiSD6gMQ==', 'OFL-Inter.txt'],
+  fira: ['@expo-google-fonts/fira-sans', '0.4.1', 'sha512-zQVs67baYyBVEScaCGKG3MBtGe2hPNc7R3Axmj7JmWs310kOem4poL1mB+O52rwfFqiigzxV876BHFZBxoie1Q==', 'OFL-FiraSans.txt', true],
 };
 /** Item L2k18: each file a part can be a glyph of besides Selawik and DejaVu Sans ("d"), by the letter before its glyph
  *  in a "place" line (as draw.ts's SEGOE_PART_FILES): [letter, Segoe UI's weight it is for, package, file in the package,
@@ -487,6 +491,9 @@ const PART_FONTS = [
   ['i', 'regular', 'inter', '400Regular/Inter_400Regular.ttf', 'Inter-Regular.ttf'],
   ['j', 'bold', 'inter', '700Bold/Inter_700Bold.ttf', 'Inter-Bold.ttf'],
   ['k', 'light', 'inter', '300Light/Inter_300Light.ttf', 'Inter-Light.ttf'],
+  ['f', 'regular', 'fira', '400Regular/FiraSans_400Regular.ttf', 'FiraSans-Regular.ttf'],
+  ['g', 'bold', 'fira', '700Bold/FiraSans_700Bold.ttf', 'FiraSans-Bold.ttf'],
+  ['h', 'light', 'fira', '300Light/FiraSans_300Light.ttf', 'FiraSans-Light.ttf'],
 ];
 const partsDir = 'tools/leve/engine/fonts/segoe-parts';
 /** Item L2k18: a package's files (its tarball, downloaded once into .cache/leve/deps/segoe-parts), by their path in it */
@@ -516,11 +523,11 @@ async function packageFiles(name, version, integrity) {
 }
 const partPackages = {};
 for (const [key, [name, version, integrity]] of Object.entries(PART_PACKAGES)) partPackages[key] = await packageFiles(name, version, integrity);
-/** [letter, weight, HarfBuzz's font, file, its glyphs (trueType)] */
+/** [letter, weight, HarfBuzz's font, file, its glyphs (trueType), only for item L2k20's step] */
 const partFonts = PART_FONTS.map(([letter, weight, key, path, file]) => {
   if (!partPackages[key].has(path)) throw new Error(`${PART_PACKAGES[key][0]}: no ${path}`);
   const bytes = new Uint8Array(partPackages[key].get(path));
-  return [letter, weight, hb.open(bytes), file, trueType(bytes)];
+  return [letter, weight, hb.open(bytes), file, trueType(bytes), Boolean(PART_PACKAGES[key][4])];
 });
 /** Item L2k18: the glyphs of each file of PART_FONTS the "place" lines use, by its letter */
 const partGlyphs = new Map(PART_FONTS.map(([letter]) => [letter, new Set()]));
@@ -1005,6 +1012,7 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   const wholePlaces = [];
   const wholeDistances = [];
   const wholeBy = new Map();
+  const wholeLater = [];
   for (const [c, segoeGlyph] of otherGlyphs) {
     if (!(c <= 0x24f || (c >= 0x1e00 && c <= 0x1eff)) || placedOther.has(c)) continue;
     const t = String.fromCodePoint(c);
@@ -1021,21 +1029,62 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     const pageFont = glyphOf(dejaVu) ? dejaVu : weight !== 'bold' && glyphOf(freeSerif) ? freeSerif : null;
     const before = pageFont ? segmentsOf(pageFont, glyphOf(pageFont)) : outlineSegments(selawik, 0, 0, 0);
     const [farBefore, overlapBefore] = [far(before), overlap(target, before)];
+    /** a drawing of the font's glyph (`groups`, each a group of its simple glyphs [glyph, x, y, scale] in the file's
+     *  units, moved as one), each point first at (sx x, sy y) (item L2k20's `scale`, [sx, 0, 0, sy]; none for none):
+     *  its groups placed where Segoe UI has the ink, and its parts as they are written, in units of 2048 */
+    const drawing = (letter, font, groups, scale) => {
+      const k = 2048 / font.info.upem;
+      const s = multiply([k, 0, 0, k], scale);
+      const drawn = groups.map((group) => group.flatMap(([g, x, y, m]) => outlineSegments(font, g, ...apply(s, x, y), multiply(s, m))));
+      const moves = placeParts(target, drawn, null, true);
+      const placed = drawn.flatMap((segments, i) => segments.map(([x1, y1, x2, y2]) => [x1 + moves[i][0], y1 + moves[i][1], x2 + moves[i][0], y2 + moves[i][1]]));
+      const parts = groups.flatMap((group, i) =>
+        group.map(([g, x, y, m]) => {
+          const [px, py] = apply(s, x, y);
+          return [g, Math.round(px + moves[i][0]), Math.round(py + moves[i][1]), scaleOf(multiply(scale, m))];
+        }),
+      );
+      return { letter, parts, near: overlap(target, placed), far: far(placed), box: segmentsBox(drawn.flat()) };
+    };
+    const fonts = [['d', dejaVu, dejaVuTt, false], ...partFonts.filter((f) => f[1] === weight).map((f) => [f[0], f[2], f[4], f[5]])];
+    const good = (d) => d.far <= farBefore && d.near > overlapBefore;
     let best = null;
-    for (const [letter, font, tt] of [['d', dejaVu, dejaVuTt], ...partFonts.filter((f) => f[1] === weight).map((f) => [f[0], f[2], f[4]])]) {
+    for (const [letter, font, tt, later] of fonts) {
       const id = glyphOf(font);
-      if (!id) continue;
+      if (!id || later) continue;
       // (a composite glyph as its simple glyphs, each a part: [glyph, x, y, scale] in the file's units; the page draws
       // simple glyphs only)
-      const k = 2048 / font.info.upem;
-      const simples = simpleGlyphs(tt, id);
-      const drawn = simples.flatMap(([g, x, y, m]) => outlineSegments(font, g, x * k, y * k, multiply([k, 0, 0, k], m)));
-      const [[dx, dy]] = placeParts(target, [drawn], null, true);
-      const placed = drawn.map(([x1, y1, x2, y2]) => [x1 + dx, y1 + dy, x2 + dx, y2 + dy]);
-      const near = overlap(target, placed);
-      if (far(placed) <= farBefore && near > overlapBefore && (!best || near > best.near)) {
-        const parts = simples.map(([g, x, y, m]) => [g, Math.round(x * k + dx), Math.round(y * k + dy), m]);
-        best = { letter, parts, near, far: far(placed) };
+      const d = drawing(letter, font, [simpleGlyphs(tt, id)]);
+      if (good(d) && (!best || d.near > best.near)) best = d;
+    }
+    // Item L2k20: where that is still over 40 units from Segoe UI's box (or none is nearer), the glyph of Fira Sans too,
+    // and each glyph also scaled to Segoe UI's box (sx and sy from 0.8 to 1.2 in 0.05, apart by 0.15 at most, or the
+    // same on both) or, a composite, with its simple glyphs each a part placed on its own ("ẛ": the long s and the dot);
+    // one of these is kept only if it is within 40 where the first is not, or within 100 where the first is over 100:
+    // the one with most of Segoe UI's ink.
+    const bucket = (d) => (d.far <= 40 ? 0 : d.far <= 100 ? 1 : 2);
+    if (!best || bucket(best) > 0) {
+      const [tx0, ty0, tx1, ty1] = segmentsBox(target);
+      const twentieth = (v) => Math.min(1.2, Math.max(0.8, Math.round(v * 20) / 20));
+      let later = null;
+      for (const [letter, font, tt] of fonts) {
+        const id = glyphOf(font);
+        if (!id) continue;
+        const simples = simpleGlyphs(tt, id);
+        const plain = drawing(letter, font, [simples]);
+        const [bx0, by0, bx1, by1] = plain.box;
+        const [sx, sy] = [twentieth((tx1 - tx0) / (bx1 - bx0 || 1)), twentieth((ty1 - ty0) / (by1 - by0 || 1))];
+        const scales = new Map();
+        for (const u of [sx, sy, twentieth((sx + sy) / 2)]) scales.set(`${u} ${u}`, [u, 0, 0, u]);
+        if (Math.abs(sx - sy) <= 0.15 + 1e-9) scales.set(`${sx} ${sy}`, [sx, 0, 0, sy]);
+        scales.delete('1 1');
+        const tries = [plain, ...[...scales.values()].map((m) => drawing(letter, font, [simples], m))];
+        if (simples.length > 1) tries.push(drawing(letter, font, simples.map((p) => [p])));
+        for (const d of tries) if (good(d) && (!later || bucket(d) < bucket(later) || (bucket(d) === bucket(later) && d.near > later.near))) later = d;
+      }
+      if (later && (!best || bucket(later) < bucket(best))) {
+        best = later;
+        wholeLater.push(String.fromCodePoint(c));
       }
     }
     wholeDistances.push([farBefore, best ? best.far : farBefore]);
@@ -1050,7 +1099,8 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   console.log(
     `${weight}: ${wholePlaces.length} of the ${wholeDistances.length} still drawn whole in another font drawn with one glyph moved ` +
       `(${[...wholeBy].map(([letter, chars]) => `${letter} ${chars}`).join(', ')}); the box against Segoe UI's within 40, 100 and 200: ` +
-      `${wholeWithin(0, 40)}, ${wholeWithin(0, 100)}, ${wholeWithin(0, 200)} -> ${wholeWithin(1, 40)}, ${wholeWithin(1, 100)}, ${wholeWithin(1, 200)}`,
+      `${wholeWithin(0, 40)}, ${wholeWithin(0, 100)}, ${wholeWithin(0, 200)} -> ${wholeWithin(1, 40)}, ${wholeWithin(1, 100)}, ${wholeWithin(1, 200)}; ` +
+      `item L2k20's (Fira Sans, scaled or as its glyphs): ${wholeLater.join('') || 'none'}`,
   );
   const otherWithin = (k, n) => otherDistances.filter((d) => d[k] <= n).length;
   console.log(
@@ -1102,7 +1152,8 @@ const txt =
   `# L2k17: a part with four numbers more after its place, "a b c d", has each point x, y of its glyph at a x + c y,\n` +
   `# b x + d y before it is moved there: turned, mirrored or scaled; item L2k18: a part "n<glyph>", "b", "l", "i", "j" or\n` +
   `# "k" is the glyph of Noto Sans regular, bold or light or of Inter regular, bold or light, in fonts/segoe-parts/, its\n` +
-  `# place in units of 2048 whatever the file's em). Do not edit.\n` +
+  `# place in units of 2048 whatever the file's em; item L2k20: "f", "g" or "h", of Fira Sans regular, bold or light).\n` +
+  `# Do not edit.\n` +
   engineText;
 // Item L2k18: each file of PART_FONTS cut to the glyphs the "place" lines use (HarfBuzz's subset: each glyph keeps its
 // number, and its character in the cmap; no layout), with the fonts' licences
