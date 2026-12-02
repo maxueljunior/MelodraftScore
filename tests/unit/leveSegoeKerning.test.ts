@@ -718,3 +718,48 @@ describe('the "other" characters drawn with Fira Sans, scaled or as their glyphs
     expect(segoePartFilesOfPage(page('ĸ Ʒ'), of).sort()).toEqual([inter]);
   });
 });
+
+// Item L2k21: "ȴ" and "Ɉ", which items L2k18 and L2k20 left over 100 units of 2048 from Segoe UI's ink box, drawn with
+// Selawik's pieces, one scaled apart in width and height: "ȴ" its "l" stretched along the stem and a flattened "o" for
+// the loop, "Ɉ" its "J" lowered onto the baseline (0.76 of its height) and a stroke.
+describe('"ȴ" and "Ɉ" drawn with Selawik’s pieces scaled in width and height', () => {
+  const regular = segoePairs(table, 'fonts/selawik/selawk.ttf');
+  const bold = segoePairs(table, 'fonts/selawik/selawkb.ttf');
+  const light = segoePairs(table, 'fonts/selawik/selawkl.ttf');
+
+  it('has the pieces and their scales, of no other file', () => {
+    expect(segoeParts(regular, 'ȴ')).toEqual({
+      ids: [0],
+      parts: [
+        { id: 167, x: 0, y: -482, m: [1, 0, 0, 1.32] },
+        { id: 180, x: 253, y: -411, m: [0.55, 0, 0, 0.4] },
+      ],
+    });
+    expect(segoeParts(light, 'ȴ')!.parts).toEqual([
+      { id: 167, x: 0, y: -454, m: [1, 0, 0, 1.3] },
+      { id: 180, x: 215, y: -398, m: [0.5, 0, 0, 0.35] },
+    ]);
+    expect(segoeParts(bold, 'Ɉ')!.parts).toEqual([
+      { id: 48, x: -38, y: 344, m: [1.05, 0, 0, 0.76] },
+      { id: 335, x: 132, y: 0 },
+    ]);
+    expect(segoeParts(regular, 'Ɉ')!.parts.map((p) => [p.id, p.file, p.m])).toEqual([
+      [48, undefined, [1.05, 0, 0, 0.76]],
+      [335, undefined, undefined],
+    ]);
+    for (const [pairs, c] of [[regular, 'ȴ'], [light, 'ȴ'], [regular, 'Ɉ'], [bold, 'Ɉ']] as const) {
+      expect(segoeDrawnAsParts(pairs, c), c).toBe(true);
+      expect(segoePartFilesByChar(pairs).has(c), c).toBe(false);
+    }
+    // "ȴ" in bold stays as item L2k20 had it (Noto Sans bold's, 1.2 as big: within 100 already)
+    expect(segoeParts(bold, 'ȴ')!.parts.map((p) => [p.file, p.m])).toEqual([['fonts/segoe-parts/NotoSans-Bold.ttf', [1.2, 0, 0, 1.2]]]);
+  });
+
+  it('puts the stretched pieces in place of Selawik’s .notdef with their scale', () => {
+    const advance = segoeAdvance(regular, 'ȴ')!;
+    expect(segoeOther(regular, 'ȴ', '', [{ id: 0, cluster: 0, advance: 1322, dx: 0, dy: 0 }], 2048)).toEqual([
+      { id: 167, cluster: 0, advance, dx: 0, dy: -482, raw: advance, parts: 2, m: [1, 0, 0, 1.32] },
+      { id: 180, cluster: 0, advance: 0, dx: 253 - advance, dy: -411, raw: 0, m: [0.55, 0, 0, 0.4] },
+    ]);
+  });
+});

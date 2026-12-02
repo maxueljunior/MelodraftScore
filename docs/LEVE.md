@@ -63,7 +63,6 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L2k21. O "ȴ" e o "Ɉ" negrito [Opus]**: depois do L2k20, só eles passam de 100 de 2048 ("ȴ" 231 e 209 no regular e no light, "Ɉ" 285): o laço do "ȴ" da Segoe UI desce até -482 e o "J" dela fica na linha de base. Ver peças (o "l" e um laço; um "J" e o traço).
 - [ ] **L2k19. O traço longo de "Ⱥ" e os que a peça girada não aproxima [Opus]**: depois do L2k20, só as peças do L2k17 "Ⱥ" (140 de 2048) e "Ɛ" (107) no light passam de 100: o traço da Segoe UI passa do "/" da Selawik, que esticado não ganhou.
 - [ ] **L2k16. O "ỉ" e o "Ỉ" com o gancho da DejaVu Sans [Opus]**: desde o L2k14, a caixa da tinta a 113 a 157 de 2048 da Segoe UI (o "ỉ" negrito a 60; dos 36, 34 ou 35 a até 100); o "ı" sem ponto como base não ajudou. Ver onde a Segoe UI põe o gancho sobre o "i" e se outro glifo serve.
 - [ ] **L2k11. O desenho dos caracteres da Segoe UI fora do latim [Opus]**: medidos como o app desde o L2k8, mas no negrito o grego e o cirílico saem na DejaVu Sans regular (o Qt do protótipo imita o negrito?), "ﬁ ﬀ" saem do glifo da Bravura Text, e o "♯" na Campania fica a 8 unidades (1/1200 pol.) do lugar do app (`segoe-scripts`).

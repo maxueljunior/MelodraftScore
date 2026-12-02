@@ -53,6 +53,8 @@
 // glyphs (tools/leve/engine/fonts/segoe-parts/, which the page downloads only for a text with such a character).
 // Item L2k20: where that is still over 40 units from Segoe UI's box, Fira Sans's glyph too, each glyph also scaled to
 // Segoe UI's box or a composite's glyphs each placed on its own, where that is within 40 or 100 and the first is not.
+// Item L2k21: and there Selawik's pieces with a part scaled apart in width and height (PIECES_LATER: "ȴ" as the "l"
+// stretched along its stem and a flattened "o" for its loop, "Ɉ" as the "J" lowered onto the baseline and a stroke).
 //   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows; downloads
 //   Noto Sans, Inter and Fira Sans from the npm registry into .cache/leve/deps/segoe-parts the first time)
 import { createHash } from 'node:crypto';
@@ -424,12 +426,27 @@ const PIECES = {
   'Ɛ': '3@m', 'ƹ': '3@m', 'ª': 'a@s0.6 a@s0.65 a@s0.7 a@s0.75', 'º': 'o@s0.6 o@s0.65 o@s0.7 o@s0.75',
   'Ⱥ': 'A,/', 'Ȼ': 'C,/', 'ȼ': 'c,/', 'Ⱦ': 'T,/', 'Ɇ': 'E,/', 'ɇ': 'e,/',
 };
-/** Item L2k17: a part of PIECES's turned, mirrored or scaled ("e@r", "E@m", "a@s0.6") as [a, b, c, d] and where the
- *  point it is about is taken from its box ([xMin, yMin, xMax, yMax]): x' = a x + c y + e, y' = b x + d y + f. */
+/** Item L2k21: ways of PIECES's tried where the choice of items L2k18 and L2k20 is still over 40 units from Segoe UI's
+ *  box, with a part scaled apart in width and height ("o@s0.55x0.4"): "ȴ" as the "l" stretched along its stem (its
+ *  width, the stroke, as it is) down to where Segoe UI's loop ends, and the "o" flattened for the loop (the two scales
+ *  at most 0.15 apart, as item L2k20's); "Ɉ" as the "J" lowered onto the baseline (Segoe UI's "J" has no descender:
+ *  Selawik's at 0.76 of its height, its stem as wide or a little wider) and the stroke. Kept as item L2k20's: only
+ *  where within 40 and the choice before is not, or within 100 and that is over 100. The scales from a survey of
+ *  Segoe UI's three weights (.cache/leve/l2k21/grid.mjs, survey.mjs). */
+const PIECES_LATER = {
+  'ȴ': 'l@s1x1.3,o@s0.5x0.35 l@s1x1.3,o@s0.5x0.4 l@s1x1.32,o@s0.55x0.4 l@s1x1.32,o@s0.55x0.45 l@s1x1.32,o@s0.8x0.65',
+  'Ɉ': 'J@s1x0.76,̵ J@s1x0.76,- J@s1.05x0.76,̵ J@s1.05x0.76,- J@s1.1x0.76,̵ J@s1.1x0.76,-',
+};
+/** Item L2k17: a part of PIECES's turned, mirrored or scaled ("e@r", "E@m", "a@s0.6"; item L2k21: "o@s0.55x0.4", its
+ *  width and its height apart) as [a, b, c, d] and where the point it is about is taken from its box ([xMin, yMin,
+ *  xMax, yMax]): x' = a x + c y + e, y' = b x + d y + f. */
 const PIECE_TRANSFORMS = {
   r: () => [[-1, 0, 0, -1], ([x0, y0, x1, y1]) => [x0 + x1, y0 + y1]],
   m: () => [[-1, 0, 0, 1], ([x0, , x1]) => [x0 + x1, 0]],
-  s: (k) => [[k, 0, 0, k], ([x0, y0, x1]) => [((x0 + x1) / 2) * (1 - k), y0 * (1 - k)]],
+  s: (k) => {
+    const [kx, ky = kx] = k.split('x').map(Number);
+    return [[kx, 0, 0, ky], ([x0, y0, x1]) => [((x0 + x1) / 2) * (1 - kx), y0 * (1 - ky)]];
+  },
 };
 /** Item L2k17: a scale [a, b, c, d] on a point, one after another (`n` first; none is no scale), and none for none. */
 const apply = (m, x, y) => [m[0] * x + m[2] * y, m[1] * x + m[3] * y];
@@ -962,7 +979,7 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
       const at = p.lastIndexOf('@');
       if (at < 1) return simple(p);
       const glyphs = simple(p.slice(0, at));
-      const [m, about] = PIECE_TRANSFORMS[p[at + 1]](Number(p.slice(at + 2)));
+      const [m, about] = PIECE_TRANSFORMS[p[at + 1]](p.slice(at + 2));
       const [e, f] = about(segmentsBox(glyphs.flatMap(([id, x, y, font, n]) => outlineSegments(font, id, x, y, n)))).map(Math.round);
       return glyphs.map(([id, x, y, font, n]) => {
         const [px, py] = apply(m, x, y);
@@ -1013,6 +1030,7 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   const wholeDistances = [];
   const wholeBy = new Map();
   const wholeLater = [];
+  const wholePieces = [];
   for (const [c, segoeGlyph] of otherGlyphs) {
     if (!(c <= 0x24f || (c >= 0x1e00 && c <= 0x1eff)) || placedOther.has(c)) continue;
     const t = String.fromCodePoint(c);
@@ -1087,9 +1105,47 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
         wholeLater.push(String.fromCodePoint(c));
       }
     }
+    // Item L2k21: where that is still over 40, PIECES_LATER's ways, Selawik's pieces placed as item L2k15's (none fixed),
+    // kept as item L2k20's: the one with most of Segoe UI's ink of the nearest, only if nearer by a step (40, 100). Its
+    // parts are Selawik's glyphs, written with no letter.
+    if (PIECES_LATER[t] && (!best || bucket(best) > 0)) {
+      const pieceDrawing = (way) => {
+        const groups = piecesOf(way).map((p) => {
+          const at = p.lastIndexOf('@');
+          let pen = 0;
+          const glyphs = selawik.shape(at < 1 ? p : p.slice(0, at)).flatMap((g) => {
+            if (!g.id) throw new Error(`${weight}: U+${c.toString(16)}: Selawik has not ${p}`);
+            const simple = simpleGlyphs(selawikTt, g.id, pen + g.dx, g.dy);
+            pen += g.advance;
+            return simple;
+          });
+          if (at < 1) return glyphs;
+          const [m, about] = PIECE_TRANSFORMS[p[at + 1]](p.slice(at + 2));
+          const [e, f] = about(segmentsBox(glyphs.flatMap(([id, x, y, n]) => outlineSegments(selawik, id, x, y, n)))).map(Math.round);
+          return glyphs.map(([id, x, y, n]) => {
+            const [px, py] = apply(m, x, y);
+            return [id, Math.round(px + e), Math.round(py + f), scaleOf(multiply(m, n))];
+          });
+        });
+        const drawn = groups.map((group) => group.flatMap(([id, x, y, m]) => outlineSegments(selawik, id, x, y, m)));
+        const moves = placeParts(target, drawn, null, true);
+        const placed = drawn.flatMap((segments, i) => segments.map(([x1, y1, x2, y2]) => [x1 + moves[i][0], y1 + moves[i][1], x2 + moves[i][0], y2 + moves[i][1]]));
+        const parts = groups.flatMap((group, i) => group.map(([id, x, y, m]) => [id, x + moves[i][0], y + moves[i][1], m]));
+        return { letter: '', parts, near: overlap(target, placed), far: far(placed) };
+      };
+      let later = null;
+      for (const way of PIECES_LATER[t].split(' ')) {
+        const d = pieceDrawing(way);
+        if (good(d) && (!later || bucket(d) < bucket(later) || (bucket(d) === bucket(later) && d.near > later.near))) later = d;
+      }
+      if (later && (!best || bucket(later) < bucket(best))) {
+        best = later;
+        wholePieces.push(t);
+      }
+    }
     wholeDistances.push([farBefore, best ? best.far : farBefore]);
     if (!best) continue;
-    if (best.letter !== 'd') for (const [g] of best.parts) partGlyphs.get(best.letter).add(g);
+    if (best.letter && best.letter !== 'd') for (const [g] of best.parts) partGlyphs.get(best.letter).add(g);
     wholeBy.set(best.letter, (wholeBy.get(best.letter) ?? '') + t);
     const written = best.parts.map(([g, x, y, m]) => ` ${best.letter}${g} ${x} ${y}${m ? ` ${m.join(' ')}` : ''}`);
     wholePlaces.push(`place ${c.toString(16)} ${alone[0].id} :${written.join(' ;')}\n`);
@@ -1098,9 +1154,9 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   const wholeWithin = (k, n) => wholeDistances.filter((d) => d[k] <= n).length;
   console.log(
     `${weight}: ${wholePlaces.length} of the ${wholeDistances.length} still drawn whole in another font drawn with one glyph moved ` +
-      `(${[...wholeBy].map(([letter, chars]) => `${letter} ${chars}`).join(', ')}); the box against Segoe UI's within 40, 100 and 200: ` +
+      `(${[...wholeBy].map(([letter, chars]) => `${letter || 'Selawik'} ${chars}`).join(', ')}); the box against Segoe UI's within 40, 100 and 200: ` +
       `${wholeWithin(0, 40)}, ${wholeWithin(0, 100)}, ${wholeWithin(0, 200)} -> ${wholeWithin(1, 40)}, ${wholeWithin(1, 100)}, ${wholeWithin(1, 200)}; ` +
-      `item L2k20's (Fira Sans, scaled or as its glyphs): ${wholeLater.join('') || 'none'}`,
+      `item L2k20's (Fira Sans, scaled or as its glyphs): ${wholeLater.join('') || 'none'}; item L2k21's (Selawik's pieces): ${wholePieces.join('') || 'none'}`,
   );
   const otherWithin = (k, n) => otherDistances.filter((d) => d[k] <= n).length;
   console.log(
