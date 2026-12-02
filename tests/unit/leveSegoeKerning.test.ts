@@ -25,6 +25,7 @@ import {
   type DrawFont,
   type DrawPage,
 } from '../../leve/src/draw';
+import { segoeTextParts } from '../../leve/src/pdf';
 
 const table = readFileSync('tools/leve/engine/fonts/segoe-kerning.txt', 'utf8');
 
@@ -817,5 +818,46 @@ describe('the stroke made longer and the wider mirrored "3"', () => {
     expect(area(scaledOutline(square, [-1, 0, 0, 1], (v) => v))).toBe(100);
     expect(area(scaledOutline(square, [-1.1, 0, 0.2, 1], (v) => v))).toBeCloseTo(110);
     expect(area(scaledOutline(square, [-1, 0, 0, -1], (v) => v))).toBe(100);
+  });
+});
+
+// Item L2k22: the parts of items L2k9 and L2k15 still over 100 units of 2048 from Segoe UI's ink box, with other ways
+// of PIECES_LATER: Selawik's macron at 0.65 of its length (Segoe UI's is shorter) and the marks placed where Segoe UI's
+// are ("="), "ŉ" with the apostrophe and the "n" apart, "Ǉ" with the "J" lowered onto the baseline, the letter scaled
+// ("Ƃ"), the hook as the comma below mirrored ("Ʈ"), or item L2k15's own way with the nearest box ("Ƒ" in light).
+describe('the parts of items L2k9 and L2k15 nearer Segoe UI’s ink', () => {
+  const regular = segoePairs(table, 'fonts/selawik/selawk.ttf');
+  const bold = segoePairs(table, 'fonts/selawik/selawkb.ttf');
+  const light = segoePairs(table, 'fonts/selawik/selawkl.ttf');
+
+  it('has the new parts, of no other file', () => {
+    expect(segoeParts(regular, 'ŉ')).toEqual({ ids: [0], parts: [{ id: 254, x: -120, y: 1229 }, { id: 174, x: 82, y: 50 }] });
+    expect(segoeParts(regular, 'Ǉ')!.parts).toEqual([{ id: 51, x: 0, y: 0 }, { id: 48, x: 994, y: 350, m: [1.05, 0, 0, 0.76] }]);
+    expect(segoeParts(regular, 'Ḳ')!.parts).toEqual([{ id: 49, x: 0, y: 0 }, { id: 259, x: 402, y: -296 }]);
+    expect(segoeParts(regular, 'Ḻ')!.parts).toEqual([{ id: 51, x: 0, y: 0 }, { id: 331, x: 837, y: -1416, m: [0.65, 0, 0, 1] }]);
+    expect(segoeParts(regular, 'Ƃ')!.parts).toEqual([{ id: 127, x: 32, y: 21, m: [0.95, 0, 0, 0.8] }, { id: 347, x: 138, y: 94 }]);
+    expect(segoeParts(bold, 'ứ')!.parts.map((p) => p.m)).toEqual([undefined, [0.7, 0, 0, 0.7], undefined]);
+    expect(segoeParts(light, 'Ƒ')!.parts).toEqual([{ id: 32, x: 0, y: 0 }, { id: 341, x: -148, y: 94 }]);
+    for (const [pairs, c] of [[regular, 'ŉ'], [regular, 'Ǉ'], [regular, 'Ǌ'], [regular, 'ṯ'], [bold, 'Ḹ'], [bold, 'ỻ'], [light, 'ȶ'], [light, 'ẕ'], [light, 'Ʈ']] as const) {
+      expect(segoeDrawnAsParts(pairs, c), c).toBe(true);
+      expect(segoePartFilesByChar(pairs).has(c), c).toBe(false);
+    }
+  });
+
+  it('starts a character’s text in the PDF at the part on the line, or at an invisible copy of a scaled letter', () => {
+    const textOf = (pairs: Map<string, number>, c: string) => {
+      const glyphs = segoeOther(pairs, c, '', [{ id: 0, cluster: 0, advance: 1000, dx: 0, dy: 0 }], 2048)!;
+      return segoeTextParts(glyphs, glyphs[0].raw);
+    };
+    // "ŉ": the "n" on the line, not the raised apostrophe nearer the start
+    expect(textOf(regular, 'ŉ')).toEqual({ first: 1, rest: [0], scaled: [], copy: false });
+    // "Ḻ": the "L", the macron below a path
+    expect(textOf(regular, 'Ḻ')).toEqual({ first: 0, rest: [], scaled: [1], copy: false });
+    // "Ƃ": the "b" scaled, its invisible copy at the start, then the macron
+    expect(textOf(regular, 'Ƃ')).toEqual({ first: 0, rest: [1], scaled: [0], copy: true });
+    // every part with a scale, as item L2k17's "ǝ"
+    expect(textOf(regular, 'ǝ')).toEqual({ first: 0, rest: [], scaled: [0], copy: true });
+    // item L2k9's "ợ": the "o", then the horn and the dot below
+    expect(textOf(regular, 'ợ').first).toBe(0);
   });
 });

@@ -279,6 +279,24 @@ class Writer {
   }
 }
 
+/** Item L2k22 (from items L2k9 and L2k17): which parts of a character drawn as Segoe UI's parts carry its text in the
+ *  PDF, by their index (0, the first, its letter): `first`, where the text starts, then `rest`, the other parts without
+ *  a scale; `scaled`, the parts drawn as paths; `copy`, whether `first` is an invisible copy of the first scaled part at
+ *  the character's start (where every part has a scale, or the first one has). The text starts at the part on the line
+ *  (its origin nearest the baseline), then at the one nearest the character's start (a part's dx, the first's from the
+ *  character's start, the others' from its advance). */
+export function segoeTextParts(parts: readonly { dx: number; dy: number; m?: unknown }[], advance: number): { first: number; rest: number[]; scaled: number[]; copy: boolean } {
+  const plain = parts.map((_, k) => k).filter((k) => !parts[k].m);
+  const scaled = parts.map((_, k) => k).filter((k) => parts[k].m);
+  const copy = !plain.length || !!parts[0].m;
+  const carried = (k: number) => copy && k === scaled[0];
+  const at = (k: number) => (carried(k) ? 0 : parts[k].dx + (k === 0 ? 0 : advance));
+  const off = (k: number) => (carried(k) ? 0 : Math.abs(parts[k].dy));
+  const carrying = copy ? [scaled[0], ...plain] : plain;
+  const first = carrying.reduce((a, b) => (off(b) < off(a) || (off(b) === off(a) && Math.abs(at(b)) < Math.abs(at(a))) ? b : a));
+  return { first, rest: carrying.filter((k) => k !== first), scaled, copy };
+}
+
 /**
  * Writes a PDF of `pageCount` pages, asking each page's draw commands from `pageAt` one after the other.
  * `faceOf` gives each text's font (null leaves the text out: the engine had no file for it).
@@ -703,6 +721,11 @@ export async function writePdf(
     // its start to its end, which a turned glyph has the other way, and pdftotext (xpdf's) reads a glyph in an empty
     // ActualText. The character's text is its other parts', or where every part has a scale, an invisible copy of the
     // first one (3 Tr) unscaled at the character's start (`carriers`, with that start), its end at the advance.
+    // Item L2k22: and so where the first part (the letter) has a scale and a mark has none ("Ƃ", the "b" scaled and
+    // the macron), and the text starts at the part on the line (its origin nearest the baseline), then the one nearest
+    // the character's start: a reader takes a glyph's line from its origin, and the raised apostrophe of "ŉ", nearer
+    // the start than the "n", took the character to a line of its own (Poppler's pdftotext), and a mark carrying the
+    // text, a space before the character.
     const spans = new Map<number, number>();
     const spacings = new Map<number, number>();
     const carriers = new Map<number, [number, number]>();
@@ -712,16 +735,13 @@ export async function writePdf(
       if (!count) continue;
       const ids = order.slice(n, n + count);
       const advance = other[ids[0]].raw;
-      const plain = ids.filter((i) => !other[i].m);
-      const scaled = ids.filter((i) => other[i].m);
-      if (!plain.length) carriers.set(scaled[0], [place.x[ids[0]] - Math.round((other[ids[0]].dx * place.size) / SEGOE_UPEM), 0]);
+      const text = segoeTextParts(ids.map((i) => other[i]), advance);
+      const [first, rest, scaled] = [ids[text.first], text.rest.map((k) => ids[k]), text.scaled.map((k) => ids[k])];
+      if (text.copy) carriers.set(scaled[0], [place.x[ids[0]] - Math.round((other[ids[0]].dx * place.size) / SEGOE_UPEM), 0]);
       const at = (i: number) => (carriers.has(i) ? 0 : other[i].dx + (i === ids[0] ? 0 : advance));
-      const carrying = plain.length ? plain : [scaled[0]];
-      const first = carrying.reduce((a, b) => (Math.abs(at(b)) < Math.abs(at(a)) ? b : a));
-      const rest = carrying.filter((i) => i !== first);
       const items = [first, ...rest, ...scaled];
       order.splice(n, count, ...items);
-      spans.set(first, carrying.length);
+      spans.set(first, 1 + rest.length);
       if (scaled.length) scaledSpans.set(scaled[0], scaled.length);
       const last = rest[rest.length - 1] ?? first;
       spacings.set(last, (advance - at(last) - widthOf(last)) / upem);
@@ -807,6 +827,10 @@ export async function writePdf(
       if (partsLeft && (partsLeft -= 1) === 0) {
         endRun();
         c.push(`${spacing ? '0 Tc ' : ''}${carrier ? `${render} Tr ` : ''}EMC`);
+      } else if (carrier) {
+        // (item L2k22: the invisible copy before the character's parts without a scale, drawn)
+        endRun();
+        c.push(`${render} Tr`);
       }
     });
     endRun();
