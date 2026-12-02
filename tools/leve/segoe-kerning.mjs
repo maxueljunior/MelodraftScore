@@ -35,6 +35,8 @@
 // a composite's components: the hook of "ľ", the circumflex of "ô" in "ố"), so that each is where Segoe UI's glyph has
 // that ink, found by laying them on Segoe UI's outline in a grid (placeParts): "place" lines, which the engine does not
 // read (it measures with Segoe UI's numbers already). Glyph numbers and places only: no outline goes to the app.
+// Item L2k8: the "other" characters of the rest of the BMP too (Greek, Cyrillic, Armenian, Georgian, IPA, signs, "ﬁ":
+// SIMPLE_SCRIPTS, not right to left), with their pairs, also with the character before them.
 //   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -142,8 +144,24 @@ function trueType(bytes) {
     if (!known.has(g)) known.set(g, glyph(g));
     return known.get(g);
   };
-  return { upem: head.getUint16(18), map, glyph: glyphOnce, metrics };
+  // (item L2k8: OS/2's ulUnicodeRange1 to 4, from which Qt finds a font's writing systems: writingSystemsFromOS2Table)
+  const os2 = table('OS/2');
+  const unicodeRanges = [42, 46, 50, 54].map((at) => os2.getUint32(at));
+  return { upem: head.getUint16(18), map, glyph: glyphOnce, metrics, unicodeRanges };
 }
+
+/** Item L2k8: the blocks of the scripts written right to left (Hebrew, Arabic, Syriac, Thaana, N'Ko, Samaritan,
+ *  Mandaic, and their presentation forms), which the engine's characters drawn in another font are not (left to right
+ *  only, as the kerning); and the scripts HarfBuzz shapes with its default shaper whose writing systems Segoe UI has
+ *  (Qt takes an item of another script from a font with that writing system) or Qt has none of (Any): not Arabic, which
+ *  needs GSUB, nor Mongolian or New Tai Lue (other shapers), nor Thai, Lao, Tibetan, Myanmar, Khmer or the Indic scripts
+ *  (Segoe UI has their digits, but not their writing systems), nor Bopomofo (Chinese). */
+const RTL_BLOCKS = [
+  [0x0590, 0x08ff],
+  [0xfb1d, 0xfdff],
+  [0xfe70, 0xfeff],
+];
+const SIMPLE_SCRIPTS = /^[\p{sc=Latin}\p{sc=Greek}\p{sc=Cyrillic}\p{sc=Armenian}\p{sc=Georgian}\p{sc=Coptic}\p{sc=Lisu}\p{sc=Vai}\p{sc=Common}]$/u;
 
 /** Item L2k4: a glyph's advance as FreeType gives it unhinted, in font units: its phantom points' (tt_loader_set_pp:
  *  the header's xMin less hmtx's left side bearing, and that plus hmtx's advance), or a USE_MY_METRICS component's,
@@ -395,19 +413,45 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   // HarfBuzz does not compose in Selawik (it lacks a glyph of the decomposition, or there is none), which Segoe UI
   // shapes alone as its cmap's glyph: [character, Segoe UI's glyph, its advance]. Not a combining mark, a space nor a
   // default ignorable, as above.
+  // Item L2k8: and so the rest of the BMP, in the scripts HarfBuzz shapes with its default shaper and the desktop takes
+  // from Segoe UI (latinScript, Greek, Cyrillic, Armenian, Georgian, the signs of Common: SIMPLE_SCRIPTS, whose writing
+  // systems Segoe UI's OS/2 has), left to right (not in RTL_BLOCKS). A character there that does not meet what the
+  // engine's numbers need (Segoe UI's glyph alone, FreeType's advance, its ink as parts) is left out, and said.
+  if (![7, 9, 10, 26].every((b) => segoeTt.unicodeRanges[b >> 5] & (1 << (b & 31)))) throw new Error(`${weight}: Segoe UI's OS/2 has not Greek, Cyrillic, Armenian and Georgian`);
   const others = [];
+  const leftOut = new Map();
   for (const [c, segoeGlyph] of [...segoeTt.map].sort((a, b) => a[0] - b[0])) {
     const t = String.fromCodePoint(c);
-    if (c < 0x20 || (c > 0x24f && (c < 0x1e00 || c > 0x1eff)) || selawikTt.map.has(c) || composed.some(([x]) => x === t)) continue;
+    const latin = c <= 0x24f || (c >= 0x1e00 && c <= 0x1eff);
+    if (c < 0x20 || c > 0xffff || selawikTt.map.has(c) || composed.some(([x]) => x === t)) continue;
     if (/[\p{M}\p{Z}\p{Default_Ignorable_Code_Point}]/u.test(t)) continue;
+    if (!latin && (RTL_BLOCKS.some(([a, z]) => c >= a && c <= z) || !SIMPLE_SCRIPTS.test(t))) continue;
     const b = selawik.shape(t);
     if (b.length && b.every((g) => g.id)) throw new Error(`${weight}: U+${c.toString(16)}: Selawik composes it otherwise`);
+    const why = (reason) => {
+      if (latin) throw new Error(`${weight}: U+${c.toString(16)}: ${reason}`);
+      leftOut.set(reason, [...(leftOut.get(reason) ?? []), t]);
+    };
     const a = segoe.shape(t);
-    if (a.length !== 1 || a[0].id !== segoeGlyph) throw new Error(`${weight}: U+${c.toString(16)}: not Segoe UI's glyph alone`);
-    const advance = freeTypeAdvance(segoeTt, segoeGlyph);
-    if (advance !== a[0].advance) throw new Error(`${weight}: U+${c.toString(16)}: HarfBuzz's advance ${a[0].advance}, FreeType's ${advance}`);
+    if (a.length !== 1 || a[0].id !== segoeGlyph) {
+      why(`not Segoe UI's glyph alone`);
+      continue;
+    }
+    let advance;
+    try {
+      advance = freeTypeAdvance(segoeTt, segoeGlyph);
+      inkParts(segoeTt, segoeGlyph);
+    } catch (e) {
+      why(e.message.replace(/^glyph \d+: /, '').replace(/ \d.*$/, ''));
+      continue;
+    }
+    if (advance !== a[0].advance) {
+      why(`HarfBuzz's advance is not FreeType's`);
+      continue;
+    }
     others.push([t, segoeGlyph, advance]);
   }
+  if (leftOut.size) console.log(`${weight}: left out: ${[...leftOut].map(([reason, chars]) => `${reason} (${chars.length}: ${chars.join('')})`).join('; ')}`);
   const otherAdvance = new Map(others.map(([t, , advance]) => [t, advance]));
   // The characters both have (as glyphs, a decomposed one too) with the same advance, and (item L2k4) the ones Selawik
   // composes, its advance moved to Segoe UI's.
@@ -419,21 +463,59 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     if (a.length && b.length && a.every((g) => g.id) && b.every((g) => g.id) && total(segoe, t) === total(selawik, t)) chars.push(t);
   }
   for (const [t] of composed) if (!chars.includes(t)) chars.push(t);
+  // (item L2k8: and those of the rest of the BMP, in the same scripts as the "other" characters, for the engine's table:
+  // Segoe UI kerns "’ѕ" and "“Α" in bold, the first Selawik's)
+  const beyond = new Set();
+  for (const c of [...selawikTt.map.keys()].sort((a, b) => a - b)) {
+    const t = String.fromCodePoint(c);
+    if (c <= 0x24f || c > 0xffff || chars.includes(t) || /[\p{M}\p{Z}\p{Default_Ignorable_Code_Point}]/u.test(t)) continue;
+    if (RTL_BLOCKS.some(([a, z]) => c >= a && c <= z) || !SIMPLE_SCRIPTS.test(t) || !segoeTt.map.has(c)) continue;
+    const a = segoe.shape(t);
+    const b = selawik.shape(t);
+    if (a.length === 1 && b.length === 1 && a[0].id && b[0].id && a[0].advance === b[0].advance) {
+      chars.push(t);
+      beyond.add(t);
+    }
+  }
   // (item L2k5: and the ones drawn in another font, for the engine's table)
   for (const [t] of others) chars.push(t);
   const alone = new Map(chars.map((c) => [c, total(segoe, c)]));
   const kern = new Map();
+  // (item L2k8: with some 3500 characters, each pair shaped in a font opened again now and then, as HbFont keeps every
+  // text it shaped; and a pair with a character drawn in another font that Segoe UI shapes in other glyphs than the two
+  // alone, as the tone letters "˥˧", leaves that character out: the engine measures it as one glyph)
+  const ids = new Map(chars.map((c) => [c, segoe.shape(c).map((g) => g.id).join()]));
+  const substituted = new Set();
+  let pairFont = hb.open(segoeBytes);
+  let shaped = 0;
   for (const x of chars) {
     if (!otherAdvance.has(x) && total(selawik, x) + (deltas.get(x) ?? 0) !== alone.get(x)) throw new Error(`${weight}: ${x} is not Segoe UI's advance`);
     for (const y of chars) {
       if (!otherAdvance.has(x) && !otherAdvance.has(y) && total(selawik, x + y) !== total(selawik, x) + total(selawik, y)) throw new Error(`${weight}: Selawik kerns ${x}${y}`);
-      const k = total(segoe, x + y) - alone.get(x) - alone.get(y);
+      const glyphs = pairFont.shape(x + y);
+      const k = glyphs.reduce((sum, g) => sum + g.advance, 0) - alone.get(x) - alone.get(y);
       if (k) kern.set(x + y, k);
+      if ((otherAdvance.has(x) || otherAdvance.has(y)) && glyphs.map((g) => g.id).join() !== `${ids.get(x)},${ids.get(y)}`) {
+        for (const c of [x, y]) if (otherAdvance.has(c)) substituted.add(c);
+      }
+      if ((shaped += 1) % 200000 === 0) {
+        pairFont.close();
+        pairFont = hb.open(segoeBytes);
+      }
     }
   }
-  // Item L2k5: the page kerns a character drawn in another font with the one after it (its piece's last with the next
-  // piece's first) but not the one before it with it: Segoe UI kerns none so.
-  for (const pair of kern.keys()) if (otherAdvance.has(pair[1])) throw new Error(`${weight}: Segoe UI kerns ${pair}, the second drawn in another font`);
+  pairFont.close();
+  for (const c of substituted) {
+    const code = c.codePointAt(0);
+    if (code <= 0x24f || (code >= 0x1e00 && code <= 0x1eff)) throw new Error(`${weight}: Segoe UI substitutes U+${code.toString(16)} in a pair`);
+    others.splice(others.findIndex(([t]) => t === c), 1);
+    otherAdvance.delete(c);
+    chars.splice(chars.indexOf(c), 1);
+  }
+  for (const pair of [...kern.keys()]) if (substituted.has(pair[0]) || substituted.has(pair[1])) kern.delete(pair);
+  if (substituted.size) console.log(`${weight}: left out: Segoe UI substitutes them in a pair (${substituted.size}: ${[...substituted].join('')})`);
+  // (item L2k8: the page kerns a character drawn in another font with the one before it too, the last of the piece
+  // before with its piece's first: textPieces's `next`)
   // Each character's pen position: Segoe UI's, and Selawik's plus the table (and the composed characters' advance).
   // Item L2k5: a character drawn in another font is shaped in Selawik as a placeholder it has, and is at Segoe UI's
   // advance, as the engine's glyph of its own (HarfBuzz shapes nothing else with it, and Selawik kerns nothing).
@@ -490,7 +572,8 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   // segoeKerning.ts (the SVG images' texts, drawn in Selawik) without the pairs of the characters drawn in another font
   // (item L2k5), which only the engine's table has.
   // (item L2k6: nor those of the characters Selawik has with another advance, which an SVG image measures in Selawik)
-  const outOfSvg = (t) => otherAdvance.has(t) || differ.has(t);
+  // (item L2k8: nor those of the characters past U+024F added for the engine's table, `beyond`, as before them)
+  const outOfSvg = (t) => otherAdvance.has(t) || differ.has(t) || beyond.has(t);
   const svgKern = new Map([...kern].filter(([pair]) => !outOfSvg(pair[0]) && !outOfSvg(pair[1])));
   const svgClasses = classesOf(svgKern);
   tables[weight] = { lefts: svgClasses.leftClasses, rights: svgClasses.rightClasses, rows: svgClasses.rows.join(';') };
@@ -649,7 +732,7 @@ const ts = `// Generated by tools/leve/segoe-kerning.mjs (item L4t7 of docs/LEVE
 export const SEGOE_KERNING: Record<'regular' | 'bold' | 'light', { lefts: string[]; rights: string[]; rows: string }> = ${JSON.stringify(tables, null, 0)};
 `;
 const txt =
-  `# Generated by tools/leve/segoe-kerning.mjs (items L4t7, L2k2 to L2k7 of docs/LEVE.md) from Segoe UI of\n` +
+  `# Generated by tools/leve/segoe-kerning.mjs (items L4t7, L2k2 to L2k8 of docs/LEVE.md) from Segoe UI of\n` +
   `# Windows 11 (${versions.join(', ')}): only numbers, no outline. For each file of Selawik ("font <file>"), Segoe\n` +
   `# UI's kerning, that of leve/src/segoeKerning.ts and (item L2k5) of the "other" characters, in classes: each right\n` +
   `# class ("right", its characters' codes in hexadecimal), then each left class ("left", its characters' codes, and\n` +

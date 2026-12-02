@@ -2303,6 +2303,38 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L2k8: a score's texts in Segoe UI with characters Segoe UI has and Selawik has not outside Latin (Greek,
+  // Cyrillic, Armenian, Georgian, IPA, signs, arrows, "ﬁ"), kerned in bold and light ("ΤΑ", "Го", "*Α", "«Т", "’ѕ",
+  // "Tﬀ"): measured as Segoe UI's glyphs (the table's "other" lines) and drawn in the font the web prototype takes them
+  // from. Against the desktop's SVG (MuseScore4.exe -r 120 -o): the systems start where its do (before, 129 and 40
+  // units further), and the notes follow, to the hundredth; each script item one path, as the desktop's.
+  test("a score's texts in Segoe UI, with Greek, Cyrillic and signs Selawik has not", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/canvas/segoe-scripts.mscz');
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    await page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click())).bytes.toString('utf8');
+    const staves = [...new Set([...svg.matchAll(/class="StaffLines"[^>]*points="(-?[\d.]+),/g)].map((m) => Number(m[1])))];
+    expect(staves.length).toBe(2);
+    expect(Math.abs(staves[0] - 1566.34)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(staves[1] - 1021.34)).toBeLessThanOrEqual(0.01);
+    const notes = [...svg.matchAll(/<path class="Note"[^>]*? d="M(-?[\d.]+),/g)].map((m) => Number(m[1])).sort((a, b) => a - b);
+    const app = [2229.62, 2660.38, 3091.14, 3521.9, 4070.89, 4501.65, 4932.41, 5363.17, 5912.15, 6342.91, 6773.67, 7204.43, 7753.42, 8184.18, 8614.94, 9045.7];
+    expect(notes.length).toBe(app.length);
+    notes.forEach((x, i) => expect(Math.abs(x - app[i]), `note ${i + 1}`).toBeLessThanOrEqual(0.01));
+    const paths = (cls: string) => svg.split(`<path class="${cls}"`).length - 1;
+    expect([paths('Text'), paths('InstrumentName'), paths('Lyrics'), paths('StaffText')]).toEqual([9, 3, 17, 17]);
+    await context.close();
+  });
+
   // Item L4u: gradients, a style sheet and clip paths as the desktop app exports them (MuseScore4.exe -r 120 -o): in
   // the SVG the shapes with the style sheet's colours, a gradient as black and the clipped shapes whole; in the PDF a
   // gradient as a shading pattern. Item L4v: the text in Edwin and Arial (Liberation Sans) as outlines (SVG) and in its

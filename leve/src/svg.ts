@@ -29,6 +29,7 @@ import {
   segoeCuts,
   SEGOE_UPEM,
   segoeOther,
+  segoePrintKerningAfter,
   segoePrintMoves,
   segoePrintParts,
   segoePrintWidth,
@@ -244,7 +245,7 @@ export function svgElements(page: DrawPage, options: SvgOptions): string {
       pieces.forEach((piece, i) => {
         if (!run || !piece.joined) run = { elements: [], from: pen, state: { ...state, font: piece.font } };
         // (each glyph from the run's start: its place in the piece and where the piece starts, both in 1/64)
-        pen += glyphOutlines(run.elements, { ...state, font: piece.font }, piece.text, options, piece.direction, piece.segoe, pen - run.from);
+        pen += glyphOutlines(run.elements, { ...state, font: piece.font }, piece.text, options, piece.direction, piece.segoe, pen - run.from, piece.next);
         if (!pieces[i + 1]?.joined) out.push(outlinePath(run.elements, run.state, translated(m, run.from, y0 * UNIT), cls));
       });
     }
@@ -459,7 +460,11 @@ function textElement(state: DrawState, item: DrawText, x: number, y: number, tra
       const chars = [...shown];
       inner = chars.map((ch, i) => (i && moves[i - 1] ? `<tspan dx="${qn(moves[i - 1])}">${escapeXml(ch)}</tspan>` : escapeXml(ch))).join('');
       carried = moves[chars.length - 1] ?? 0;
-    } else inner = p.notdef || p.direction === 'rtl' ? escapeXml(shown) : kerned(shown, p.font, placed[index]?.ranges);
+    } else {
+      inner = p.notdef || p.direction === 'rtl' ? escapeXml(shown) : kerned(shown, p.font, placed[index]?.ranges);
+      // (item L2k8: its last one's kerning with the next piece's first, drawn in another font, on that one)
+      carried = segoePrintKerningAfter(p, shown);
+    }
     return `<tspan${start} font-family="${family(p.font)}" unicode-bidi="isolate" direction="${p.direction ?? 'ltr'}">${inner}</tspan>`;
   };
   const content = item.runs ? pieces.map(piece).join('') : kerned(item.text.replace(HIDDEN_BY_QT, ''), font, placed[0]?.ranges);
@@ -485,13 +490,14 @@ function glyphOutlines(
   direction?: 'ltr' | 'rtl',
   segoe?: TextPiece['segoe'],
   shift = 0,
+  next?: string,
 ): number {
   const face = options.faceOf?.(state.font);
   if (!face) return 0;
   // (with Segoe UI's kerning where the file is Selawik, item L2k2; item L2k5: segoeOther's for a piece the engine
-  // measured as Segoe UI's glyphs)
+  // measured as Segoe UI's glyphs; item L2k8: the last with the next piece's first, `next`)
   const shaped = face.font.shape(text, direction);
-  const glyphs = shownGlyphs(text, segoe ? shaped : kernedAsSegoe(face, state.font, text, shaped, direction));
+  const glyphs = shownGlyphs(text, segoe ? shaped : kernedAsSegoe(face, state.font, text, shaped, direction, next));
   const upem = face.font.info.upem;
   const other = segoe && direction !== 'rtl' ? segoeOther(options.faceOf?.(segoe.font)?.kerning, text, segoe.next, glyphs, upem) : null;
   const place = other

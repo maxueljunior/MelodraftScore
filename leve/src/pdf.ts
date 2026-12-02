@@ -625,12 +625,12 @@ export async function writePdf(
 
   /** Writes a text (or a piece of one, item L2d, shaped in its direction, item L2u3) and gives its advance, where the
    *  next piece starts. */
-  const text = (c: string[], state: DrawState, value: string, x: number, y: number, direction?: 'ltr' | 'rtl', segoe?: TextPiece['segoe']): number => {
+  const text = (c: string[], state: DrawState, value: string, x: number, y: number, direction?: 'ltr' | 'rtl', segoe?: TextPiece['segoe'], next?: string): number => {
     const face = faceOf(state.font);
     if (!face || !value) return 0;
     // (with Segoe UI's kerning where the file is Selawik, item L2k2; item L2k5: segoeOther's below for a piece the
-    // engine measured as Segoe UI's glyphs)
-    const shaped = segoe ? face.font.shape(value, direction) : kernedAsSegoe(face, state.font, value, face.font.shape(value, direction), direction);
+    // engine measured as Segoe UI's glyphs; item L2k8: the last with the next piece's first, `next`)
+    const shaped = segoe ? face.font.shape(value, direction) : kernedAsSegoe(face, state.font, value, face.font.shape(value, direction), direction, next);
     const glyphs = shownGlyphs(value, shaped);
     if (!glyphs.length) return 0;
     const used = usedFont(face);
@@ -737,7 +737,7 @@ export async function writePdf(
       // Item L2d: the pieces of a text from other fonts, one after the other (item L2u3: in the order they are drawn)
       let pen = x * UNIT;
       for (const piece of textPieces(item, state.font)) {
-        pen += text(c, { ...state, font: piece.font }, piece.text, pen, y * UNIT, piece.direction, piece.segoe);
+        pen += text(c, { ...state, font: piece.font }, piece.text, pen, y * UNIT, piece.direction, piece.segoe, piece.next);
       }
     }
     // An image over pmSize from its point; the PDF draws one over the unit square, its first row at the top.

@@ -1,5 +1,5 @@
 // Opens many scores with two builds of the engine and compares what they draw, byte for byte (item L4d).
-//   node tools/leve/compare-engines.mjs <engine dir A> [<engine dir B>] [--imports] [--musescore]
+//   node tools/leve/compare-engines.mjs <engine dir A> [<engine dir B>] [--imports] [--musescore] [--res <res dir A>]
 // B is the engine the page uses (.cache/leve/engine/split) when not given. The scores: `--musescore`, every
 // MuseScore file of tests/fixtures, the demos and MuseScore's engraving tests (as split-engine.mjs's first
 // screen); `--imports`, every file of MuseScore's importer tests and of tests/fixtures/open-formats that the engine
@@ -16,7 +16,11 @@ import { firstScreenScores } from './split-engine.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../../..');
 const args = process.argv.slice(2);
-const dirs = args.filter((a) => !a.startsWith('--'));
+// Item L2k8: `--res`, the data engine A reads (render.mjs's), to compare a data file such as the table of Segoe UI with
+// the same engine (B reads .cache/leve/res).
+const resAt = args.indexOf('--res');
+const resA = resAt >= 0 ? resolve(args[resAt + 1]) : undefined;
+const dirs = args.filter((a, i) => !a.startsWith('--') && (resAt < 0 || i !== resAt + 1));
 if (!dirs.length) {
   console.error('usage: node compare-engines.mjs <engine dir A> [<engine dir B>] [--imports] [--musescore]');
   process.exit(1);
@@ -62,7 +66,7 @@ const cutFonts = existsSync(cutDir) ? readdirSync(cutDir).map((name) => `fonts/$
  *  A new engine starts for each kind of file, so the parts each kind loads are its own; and after each file in
  *  `startAgainAfter`, or, without it, after each file for which the engine read a whole font with a cut copy (those
  *  are returned in `readWhole`). */
-async function drawAll(dir, startAgainAfter = null) {
+async function drawAll(dir, startAgainAfter = null, resDir = undefined) {
   const results = [];
   const readWhole = new Set();
   /** The files where a page drew a text its cut copy does not cover and the layout had not measured
@@ -73,7 +77,7 @@ async function drawAll(dir, startAgainAfter = null) {
   for (const [i, file] of files.entries()) {
     if (kindOf(file) !== kind || (startAgainAfter ?? readWhole).has(i - 1)) {
       kind = kindOf(file);
-      leve = await startEngine({ engineDir: dir, quiet: true });
+      leve = await startEngine({ engineDir: dir, resDir, quiet: true });
     }
     const before = new Set(Object.keys(leve.engine.leveParts?.loaded ?? {}));
     const wholeBefore = cutFonts.filter((font) => leve.openedDataFiles.has(font));
@@ -86,7 +90,7 @@ async function drawAll(dir, startAgainAfter = null) {
     } catch (error) {
       results.push({ error: String(error.message ?? error).slice(0, 100) });
       // An engine that stopped is not used again; the other one stops at the same file.
-      if (!/could not open/.test(error.message ?? '')) leve = await startEngine({ engineDir: dir, quiet: true });
+      if (!/could not open/.test(error.message ?? '')) leve = await startEngine({ engineDir: dir, resDir, quiet: true });
     }
     results.at(-1).parts = Object.keys(leve.engine.leveParts?.loaded ?? {}).filter((part) => !before.has(part));
     if (cutFonts.some((font) => leve.openedDataFiles.has(font) && !wholeBefore.includes(font))) readWhole.add(i);
@@ -97,7 +101,7 @@ async function drawAll(dir, startAgainAfter = null) {
 
 const started = Date.now();
 const { results: b, readWhole, drawnNotMeasured } = await drawAll(dirB);
-const { results: a } = await drawAll(dirA, readWhole);
+const { results: a } = await drawAll(dirA, readWhole, resA);
 let same = 0;
 let pages = 0;
 const different = [];
