@@ -2207,6 +2207,30 @@ test.describe('light version', () => {
     const tops = [...svg.matchAll(/<path class="Text"[^>]*? d="([^"]+)"/g)].map((m) => Math.min(...[...m[1].matchAll(/-?[\d.]+,(-?[\d.]+)/g)].map((p) => Number(p[1]))));
     [709.2, 1181.5, 1351.6].forEach((y, i) => expect(Math.abs(tops[i] - y), `text ${i + 1}`).toBeLessThanOrEqual(6));
     expect([...new Set(files.filter((f) => /^selawik\//.test(f)))].sort()).toEqual(['selawik/segoe-kerning.txt', 'selawik/selawk.ttf', 'selawik/selawkb.ttf', 'selawik/selawkl.ttf']);
+    // Item L2k10: printing draws the same parts where the page does: each such character laid out by the browser
+    // without ink (it stays in the printed text), its parts in a path after the text; the tops of the title frame's
+    // texts' moved accents within 6 units of the app's tops, as in the export (before, the browser composed them in Selawik)
+    await page.evaluate(() => {
+      (window as unknown as { printed: number }).printed = 0;
+      window.print = () => void ((window as unknown as { printed: number }).printed += 1);
+    });
+    await page.keyboard.press('Control+P');
+    await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+    await page.emulateMedia({ media: 'print' });
+    const printed = await page.evaluate(() =>
+      [...document.querySelectorAll('#print-root text')].map((t) => {
+        const path = t.nextElementSibling;
+        const hidden = [...t.querySelectorAll('tspan[fill-opacity="0"]')].map((s) => s.textContent).join('');
+        if (!(path instanceof SVGPathElement)) return { text: t.textContent, hidden, top: NaN };
+        const m = path.transform.baseVal.consolidate()!.matrix;
+        return { text: t.textContent, hidden, top: ((m.d * path.getBBox().y + m.f) * 1200) / 360 };
+      }),
+    );
+    await page.emulateMedia({ media: null });
+    const frame = ['Ĉiu ŝatas', 'ĈŜ ', 'Nguyễn'].map((start) => printed.find((t) => t.text?.startsWith(start))!);
+    expect(frame.map((t) => t.text)).toEqual(['Ĉiu ŝatas ǎ ǔ AVĈ', 'ĈŜ ǍǓ ȫ Ố Tǎ', 'Nguyễn Hồ Tiếng ỗ ỹ']);
+    expect(frame.map((t) => t.hidden)).toEqual(['ĈǎĈ', 'ĈŜǍǓȫỐǎ', 'ễồếỗỹ']);
+    [709.2, 1181.5, 1351.6].forEach((y, i) => expect(Math.abs(frame[i].top - y), `printed text ${i + 1}`).toBeLessThanOrEqual(6));
     await context.close();
   });
 

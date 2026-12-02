@@ -1109,6 +1109,51 @@ export function segoePrintMoves(piece: TextPiece, shown: string): number[] | nul
   return segments.map((s, i) => (i + 1 < segments.length ? segments[i + 1].x : width) - s.x - ctx.measureText(s.text).width);
 }
 
+/** Item L2k10: for printing (svg.ts's text elements), where a piece of a text (`shown`, its characters as drawn) has
+ *  characters whose drawing is moved where Segoe UI's glyph has their ink (placedIn): each one's UTF-16 start and end
+ *  in `shown` (the browser lays them out there, without ink), and their parts' outlines as the canvas fills them
+ *  (fillAsSegoe), in the units the text is drawn in, y down, from the piece's start on the baseline (trueTypeOutlines's
+ *  commands); and where the next piece starts, as fillText's pen. Null for any other piece, or where nothing measures. */
+export function segoePrintParts(piece: TextPiece, shown: string): { ranges: [number, number][]; outline: number[]; width: number } | null {
+  if (piece.notdef || piece.direction === 'rtl' || piece.segoe || !placesOf(piece.font)) return null;
+  const ctx = measuring();
+  if (!ctx) return null;
+  const kerned = kernedSegments(ctx, shown, piece.font);
+  ctx.font = fontOf(piece.font);
+  const s = fontSizeOf(piece.font) / SEGOE_UPEM;
+  const ranges: [number, number][] = [];
+  const outline: number[] = [];
+  let from = 0;
+  for (const segment of kerned?.segments ?? [{ text: shown, x: 0 }]) {
+    for (const { parts, at, start, end } of placedIn(ctx, segment.text, piece.font) ?? []) {
+      ranges.push([from + start, from + end]);
+      for (const part of parts) {
+        const [dx, dy] = [segment.x + at + part.x * s, -part.y * s];
+        for (let i = 0; i < part.outline.length; ) {
+          const op = part.outline[i++];
+          const n = [2, 2, 4, 0, 0][op];
+          outline.push(op);
+          for (let k = 0; k < n; k += 2) outline.push(dx + part.outline[i + k] * s, dy - part.outline[i + k + 1] * s);
+          i += n;
+        }
+      }
+    }
+    from += segment.text.length;
+  }
+  if (!ranges.length) return null;
+  return { ranges, outline, width: kerned?.width ?? ctx.measureText(shown).width };
+}
+
+/** Item L2k10: where the next piece of a text starts from where `piece` (`shown`) starts, as the canvas draws it
+ *  (fillText's pen), for printing; null where nothing measures. */
+export function segoePrintWidth(piece: TextPiece, shown: string): number | null {
+  const ctx = measuring();
+  if (!ctx) return null;
+  const placed = segoeSegments(ctx, shown, piece) ?? (piece.notdef || piece.direction === 'rtl' ? null : kernedSegments(ctx, shown, piece.font));
+  ctx.font = fontOf(piece.font);
+  return placed ? placed.width : ctx.measureText(shown).width;
+}
+
 /** Item L2k2: a pair's kerning of `value` units of the em in `font`, in the units the text is drawn in (Qt's pixels at
  *  the font's whole pixel size, qtPixelSize): as Qt adds it to the glyph's advance, in 1/64 of a pixel (HarfBuzz's
  *  em_scale_x), rounded with the advance to a whole pixel with the default hinting (qtGlyphPlaces, and the engine). */

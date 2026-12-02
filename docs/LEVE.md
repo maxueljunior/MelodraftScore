@@ -63,7 +63,6 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 
 *Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
 
-- [ ] **L2k10. As partes movidas do L2k7 na impressão [Opus]**: o PDF, o SVG, o PNG e a tela desenham cada parte da composição da Selawik onde a Segoe UI tem a tinta ("ố", o gancho do "ď"); a impressão (`<text>` do `svg.ts`) ainda deixa o navegador compor, com o acento onde a `GPOS` da Selawik o põe.
 - [ ] **L2k8. Os caracteres da Segoe UI fora do latim [Opus]**: 2822 da BMP que a Selawik não tem (grego, cirílico, IPA, "― ′ ″ ♯ − ∞ ﬁ", setas) ainda são medidos noutra fonte. As linhas `other` do L2k5 nesses blocos, com os pares (não o árabe, que pede o `GSUB`), e o peso da tabela.
 - [ ] **L2k9. O desenho dos caracteres que a Selawik nem compõe [Opus]**: no lugar do app (L2k5), mas no contorno da DejaVu Sans: a tinta a até 100 de 2048 da Segoe UI em 77 de 295 (regular). Ver se a base da Selawik com o acento de outra fonte fica mais perto.
 - [ ] **L4t10. A tinta da Segoe UI nos textos das imagens SVG [Opus]**: o `naturalTextWidth` do `svgImage.ts` toma a direita negativa do último glyph (e o `minRightBearing`) da Selawik, que difere da Segoe UI em 34 caracteres da regular e 41 da bold ("f", "Q", "ï", "ť"); as caixas estão na tabela do L2k3, que só o motor lê. E o avanço e os pares de "ľ", "ö" e "ď" (L2k6), ainda os da Selawik.

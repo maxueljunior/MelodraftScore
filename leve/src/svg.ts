@@ -30,6 +30,8 @@ import {
   SEGOE_UPEM,
   segoeOther,
   segoePrintMoves,
+  segoePrintParts,
+  segoePrintWidth,
   shownGlyphs,
   synthesized,
   NOTDEF,
@@ -399,21 +401,56 @@ function textElement(state: DrawState, item: DrawText, x: number, y: number, tra
   const family = (f: DrawFont) => `'${escapeXml(f.family.replace(/'/g, ''))}'`;
   // Item L2k2: Segoe UI's kerning, where the screen draws the text with it (draw.ts's segoeCuts): the second part of
   // each kerned pair moved by its kerning.
-  const kerned = (shown: string, f: DrawFont) => {
+  // Item L2k10: and the characters whose drawing is moved where Segoe UI's glyph has their ink (`hidden`, draw.ts's
+  // segoePrintParts) without ink, where the browser lays them out: they stay in the printed text, and their parts are
+  // drawn after it.
+  const kerned = (shown: string, f: DrawFont, hidden: [number, number][] = []) => {
     // (not after the last character, item L2k4: a dx with no character after it moves nothing)
-    const cuts = segoeCuts(shown, f)?.filter(([cut]) => cut < shown.length);
-    if (!cuts?.length) return escapeXml(shown);
+    const cuts = segoeCuts(shown, f)?.filter(([cut]) => cut < shown.length) ?? [];
+    if (hidden.length) {
+      const moves = new Map(cuts);
+      const marks = [...new Set([0, ...cuts.map(([cut]) => cut), ...hidden.flat()])].filter((m) => m < shown.length).sort((a, b) => a - b);
+      return marks
+        .map((m, i) => {
+          const text = escapeXml(shown.slice(m, marks[i + 1]));
+          const off = hidden.some(([a, b]) => m >= a && m < b);
+          if (!moves.has(m) && !off) return text;
+          return `<tspan${moves.has(m) ? ` dx="${qn(moves.get(m)!)}"` : ''}${off ? ' fill-opacity="0"' : ''}>${text}</tspan>`;
+        })
+        .join('');
+    }
+    if (!cuts.length) return escapeXml(shown);
     let out = escapeXml(shown.slice(0, cuts[0][0]));
     cuts.forEach(([cut, dx], i) => (out += `<tspan dx="${qn(dx)}">${escapeXml(shown.slice(cut, cuts[i + 1]?.[0]))}</tspan>`));
     return out;
   };
+  const pieces = textPieces(item, font);
+  const shownOf = (p: TextPiece) => (p.notdef ? NOTDEF.repeat([...p.text].length) : p.text.replace(HIDDEN_BY_QT, ''));
+  const placed = pieces.map((p) => segoePrintParts(p, shownOf(p)));
+  let parts = '';
+  if (placed.some(Boolean)) {
+    let pen = 0;
+    const d: string[] = [];
+    pieces.forEach((p, i) => {
+      const outline = placed[i]?.outline ?? [];
+      for (let k = 0; k < outline.length; ) {
+        const op = outline[k++];
+        const n = [2, 2, 4, 0, 0][op];
+        const at = (j: number) => `${qn(x + pen + outline[k + j])},${qn(y + outline[k + j + 1])}`;
+        d.push(op === 4 ? 'Z' : `${'MLQ'[op]}${at(0)}${op === 2 ? ` ${at(2)}` : ''}`);
+        k += n;
+      }
+      pen += placed[i]?.width ?? segoePrintWidth(p, shownOf(p)) ?? 0;
+    });
+    parts = `<path${fillOf(state.pen.color)}${transform} d="${d.join('')}"/>`;
+  }
   // Item L2d: the pieces of a text from other fonts, each in its font, which the browser puts one after the other. Item
   // L2u3: in the order they are drawn from the left, each isolated in its direction (the browser reorders nothing).
   // Item L2k5: a piece the engine measured as Segoe UI's glyphs, each character moved to Segoe UI's advance and kerning
   // (draw.ts's segoePrintMoves), the last one's move on the next piece's first.
   let carried = 0;
-  const piece = (p: TextPiece) => {
-    const shown = p.notdef ? NOTDEF.repeat([...p.text].length) : p.text.replace(HIDDEN_BY_QT, '');
+  const piece = (p: TextPiece, index: number) => {
+    const shown = shownOf(p);
     const moves = p.direction === 'rtl' ? null : segoePrintMoves(p, shown);
     const start = carried ? ` dx="${qn(carried)}"` : '';
     carried = 0;
@@ -422,13 +459,13 @@ function textElement(state: DrawState, item: DrawText, x: number, y: number, tra
       const chars = [...shown];
       inner = chars.map((ch, i) => (i && moves[i - 1] ? `<tspan dx="${qn(moves[i - 1])}">${escapeXml(ch)}</tspan>` : escapeXml(ch))).join('');
       carried = moves[chars.length - 1] ?? 0;
-    } else inner = p.notdef || p.direction === 'rtl' ? escapeXml(shown) : kerned(shown, p.font);
+    } else inner = p.notdef || p.direction === 'rtl' ? escapeXml(shown) : kerned(shown, p.font, placed[index]?.ranges);
     return `<tspan${start} font-family="${family(p.font)}" unicode-bidi="isolate" direction="${p.direction ?? 'ltr'}">${inner}</tspan>`;
   };
-  const content = item.runs ? textPieces(item, font).map(piece).join('') : kerned(item.text.replace(HIDDEN_BY_QT, ''), font);
+  const content = item.runs ? pieces.map(piece).join('') : kerned(item.text.replace(HIDDEN_BY_QT, ''), font, placed[0]?.ranges);
   return (
     `<text${transform}${item.runs ? ' unicode-bidi="bidi-override"' : ''} x="${qn(x)}" y="${qn(y)}" font-family="${family(font)}" font-size="${qn(fontSizeOf(font))}"` +
-    ` font-weight="${cssWeight(font)}"${font.italic ? ' font-style="italic"' : ''}${fillOf(state.pen.color)}>${content}</text>`
+    ` font-weight="${cssWeight(font)}"${font.italic ? ' font-style="italic"' : ''}${fillOf(state.pen.color)}>${content}</text>${parts}`
   );
 }
 
