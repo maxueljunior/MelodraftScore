@@ -409,11 +409,12 @@ describe('segoeParts', () => {
     // letters draw, "♯" and "ﬅ" in each weight, and 740 Greek and Cyrillic letters in bold (item L2k24: 741, and 739 in
     // regular and in light), and (item L2k26) 1163, 1158 and 1168 Armenian, Georgian, IPA and signs (item L2k29: 1166,
     // 1163 and 1170, a glyph scaled further where none was nearer: "Ւ"; item L2k31: 1174, 1172 and 1175, a glyph put on
-    // Segoe UI's box or of Noto Sans Symbols: "Կ", "ↇ"; item L2k32: and the bold "Ϫ", of Noto Sans Coptic)
+    // Segoe UI's box or of Noto Sans Symbols: "Կ", "ↇ"; item L2k32: and the bold "Ϫ", of Noto Sans Coptic; item L2k27:
+    // 740, 743 and 740 Greek and Cyrillic, a glyph scaled to Segoe UI's box where none was nearer: "ꙓ", the bold "ϗ ѵ")
     expect([places('selawk.ttf').size, places('selawkb.ttf').size, places('selawkl.ttf').size]).toEqual([
-      160 + 174 + 54 + 15 + 52 + 8 + 739 + 1174,
-      167 + 174 + 49 + 12 + 59 + 8 + 741 + 1173,
-      171 + 174 + 56 + 15 + 50 + 8 + 739 + 1175,
+      160 + 174 + 54 + 15 + 52 + 8 + 740 + 1174,
+      167 + 174 + 49 + 12 + 59 + 8 + 743 + 1173,
+      171 + 174 + 56 + 15 + 50 + 8 + 740 + 1175,
     ]);
     // "ố": Selawik's "ô" (its "o" and circumflex) and the acute, which Segoe UI puts on the circumflex's right and not
     // above it; "ǎ": the "a" 8 units to the left, as Segoe UI's first component
@@ -1224,6 +1225,32 @@ describe('the ligatures, "♯" and the bold Greek and Cyrillic nearer Segoe UI�
       expect([za.file, ...ends.map((p) => p.file ?? null)], file).toEqual([dejaVu, null, null]);
       for (const end of ends) expect(end.y, file).toBe(-200);
     }
+  });
+
+  // Item L2k27: the Greek and Cyrillic still over 100 units from Segoe UI's box: "υ" shorter with Selawik's flag at the
+  // top of its stem, the stigma as Noto Sans's "ς" and Selawik's acute (the regular capital as "C", acute and cedilla),
+  // and the rest each font's glyph scaled to Segoe UI's box ("ꙮ"); the bold "ϗ" and "ѵ" have a line
+  it('draws upsilon and stigma with pieces, and the far Greek and Cyrillic scaled to Segoe UI’s box', () => {
+    for (const [file, pairs, weight] of [
+      ['selawk.ttf', regular, 'Regular'],
+      ['selawkb.ttf', bold, 'Bold'],
+      ['selawkl.ttf', light, 'Light'],
+    ] as const) {
+      const drawn = (c: string) => segoeParts(pairs, c)!.parts;
+      const [upsilon, flag, ...rest] = drawn('υ');
+      expect(rest.length, file).toBe(0);
+      expect(upsilon.m![3], file).toBe(0.9);
+      expect(flag.file ?? null, file).toBeNull();
+      if (weight !== 'Bold') expect(drawn('\u1f7b').map((p) => [p.file ?? null, p.id]), file).toEqual(drawn('\u03cd').map((p) => [p.file ?? null, p.id]));
+      const [sigma, top] = drawn('ϛ');
+      expect([sigma.file, top.file ?? null], file).toEqual([`fonts/segoe-parts/NotoSans-GreekCyrillic-${weight}.ttf`, null]);
+      expect(sigma.m![3], file).toBeLessThan(1);
+      const [eyes] = drawn('ꙮ');
+      expect(eyes.m, file).toBeDefined();
+      expect(eyes.m![0], file).not.toBe(eyes.m![3]);
+    }
+    expect(segoeParts(regular, 'Ϛ')!.parts.map((p) => p.file ?? null)).toEqual([null, null, null]);
+    for (const c of 'ϗѵ') expect(segoeParts(bold, c), c).toBeDefined();
   });
 
   it('gives a ligature’s parts one text in the PDF, at its advance', () => {

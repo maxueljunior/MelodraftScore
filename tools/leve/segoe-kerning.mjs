@@ -89,6 +89,8 @@
 // and the Coptic "Ϣ", "Ϫ" with Noto Sans Coptic (LAST_FONTS).
 // Item L2k33: "Ϧ" as Selawik's "h", "ȷ" and "_"; "₯" and "Զ" as DejaVu Sans's glyph narrower or shorter and Selawik's
 // pieces for what it has not (a piece of DejaVu Sans: "dejavu:₯").
+// Item L2k27: items L2k29's and L2k31's steps for Greek and Cyrillic too, where still over 100 units ("ꙮ", "Ꚉ", "ѹ"), and
+// "υ" and the stigma ("Ϛ", "ϛ") with pieces.
 //   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows; downloads
 //   Noto Sans, Inter, Fira Sans, Noto Sans Armenian, Noto Sans Georgian, Noto Sans Symbols, Noto Sans Symbols 2 and Noto
 //   Sans Coptic from the npm registry into .cache/leve/deps/segoe-parts the first time)
@@ -574,6 +576,8 @@ const placedBefore = (c) =>
   c === 0x266f ||
   /^[\p{sc=Greek}\p{sc=Cyrillic}]$/u.test(String.fromCodePoint(c));
 const placedHere = (c) => placedBefore(c) || SIMPLE_SCRIPTS.test(String.fromCodePoint(c));
+/** Item L2k27: a Greek or Cyrillic character */
+const GREEK_CYRILLIC = /^[\p{sc=Greek}\p{sc=Cyrillic}]$/u;
 /** Item L2k15: the characters of the Latin blocks without a decomposition that Selawik's glyphs draw as their letter and
  *  what tells it apart (a stroke as the hyphen, the en dash, the macron or the combining short or long stroke overlay; a
  *  hook as a quotation mark, the comma or the cedilla; the parts of a digraph or ligature; "ǀ" and "ǃ" as "|" and "!"),
@@ -690,6 +694,20 @@ const PIECES_LATER = {
   'Ϧ': 'h@s1.05x0.96,ȷ@s1x0.85,_ h@s1x0.96,ȷ@s1x0.85,_ h@s1.05x0.93,ȷ,_ h@s1x0.92,ȷ,_ h@s1x0.93,ȷ,_@s1x1.2',
   '₯': 'dejavu:₯@s0.95x0.9,´,o@s0.4 dejavu:₯@s0.9x0.9,´,o@s0.4 dejavu:₯@s0.9x0.92,´,o@s0.35 dejavu:₯@s0.9x0.92,´,o@s0.4',
   'Զ': 'dejavu:Զ,ı@s1x0.25,ı@s1x0.25 dejavu:Զ@s0.95x1,ı@s1x0.25,ı@s1x0.25 dejavu:Զ@s0.9x1,ı@s1x0.3,ı@s1x0.3 dejavu:Զ@s0.95x1,ı@s1x0.3,ı@s1x0.3',
+  // Item L2k27: Segoe UI's "υ" has a short flag to the left at the top of its left stem, which no free font's has, and is
+  // shorter than DejaVu Sans's: DejaVu Sans's "υ" at 0.9 of its height and Selawik's low line, macron or hyphen, short,
+  // for the flag; "ὐ" and "ὔ" with DejaVu Sans's spacing psili ("᾿") or psili and oxia ("῎"). Its stigma ("Ϛ", "ϛ") is a
+  // final sigma whose top goes on up to the right: Noto Sans's "ς" shorter and Selawik's acute, narrower, for the top;
+  // the capital as Selawik's "C", the acute taller and the cedilla for the tail (Noto Sans's "ς" at 1.2 to 1.3 of its
+  // size has a thicker stroke, and less of Segoe UI's ink than DejaVu Sans's glyph). (.cache/leve/l2k27/explore.mjs)
+  'υ': 'dejavu:υ@s1x0.9,_@s0.2x1 dejavu:υ@s1x0.9,¯@s0.3x1 dejavu:υ@s1x0.9,-@s0.3x1 noto:υ@s1x0.9,¯@s0.3x1',
+  'ὐ': 'dejavu:υ@s1x0.9,_@s0.2x1,dejavu:᾿ dejavu:υ@s1x0.9,_@s0.2x1,’ dejavu:υ@s1x0.9,¯@s0.3x1,dejavu:᾿',
+  'ὔ': 'dejavu:υ@s1x0.9,_@s0.2x1,dejavu:῎ dejavu:υ@s1x0.9,¯@s0.3x1,dejavu:῎',
+  // (with tonos and with oxia, which Segoe UI draws alike: written escaped, as an editor may turn the second into the first)
+  '\u03cd': 'dejavu:υ@s1x0.9,_@s0.2x1,´ dejavu:υ@s1x0.9,¯@s0.3x1,´',
+  '\u1f7b': 'dejavu:υ@s1x0.9,_@s0.2x1,´ dejavu:υ@s1x0.9,¯@s0.3x1,´',
+  'ϛ': 'noto:ς@s1x0.88,´@s0.7x1.1 noto:ς@s1x0.85,´@s0.7x1.2 noto:ς@s1x0.9,´@s0.8x1 noto:ς@s1x0.9,´@s0.7x1 c,´,¸ c,´@s1x1.4,¸',
+  'Ϛ': 'C,´@s1x1.4,¸ C@s1x0.95,´@s1x1.4,¸ C,´@s1x1.2,¸ C,´,¸ C@s1x0.9,´@s1x1.4,¸',
 };
 /** Item L2k16: a part of PIECES_LATER's ways that is a glyph of another free font of the weight (PART_FONTS's), by the
  *  family before ":" ("noto:̉"), not Selawik's (only in the ways of characters with marks, item L2k22's). Item L2k33: or
@@ -1594,7 +1612,12 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     // Item L2k29: where a character of item L2k26's is still over 100 (or none is nearer), each font's glyph scaled
     // further to Segoe UI's box: sx and sy from 0.4 to 2.5 (to the 20th), alike (sx, sy, their mean) or one at most
     // twice the other ("❶" and "●" a size apart, a tone letter "꜈" longer and narrower, "≡"); kept as item L2k20's.
-    if (!placedBefore(c) && (!best || bucket(best) > 1)) {
+    // Item L2k27: and Greek and Cyrillic, only where still over 100 (or none is nearer and the page's drawing is over 100),
+    // or where item L2k27's pieces above took it within 100 but not 40 (the bold "Ϛ": 61 with the pieces, 2 scaled).
+    const piecesTaken = wholePieces.at(-1) === t;
+    const further = () =>
+      (!placedBefore(c) && (!best || bucket(best) > 1)) || (GREEK_CYRILLIC.test(t) && (best ? bucket(best) > (piecesTaken ? 0 : 1) : farBefore > 100));
+    if (further()) {
       const [tx0, ty0, tx1, ty1] = segmentsBox(target);
       const twentieth = (v) => Math.min(2.5, Math.max(0.4, Math.round(v * 20) / 20));
       let later = null;
@@ -1622,7 +1645,8 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     // LAST_FONTS's) scaled to Segoe UI's box (sx and sy to the 100th, from 0.4 to 2.5, one at most twice the other), placed
     // where it has most of Segoe UI's ink or put on Segoe UI's box (`boxed`); kept as item L2k20's. Segoe UI's "Ϥ", "♣",
     // "უ" are drawn otherwise than any free font's, and where the ink is most in common the box stayed over 100 off.
-    if (!placedBefore(c) && (!best || bucket(best) > 1)) {
+    // (item L2k27: and Greek and Cyrillic, as above)
+    if (further()) {
       const [tx0, ty0, tx1, ty1] = segmentsBox(target);
       const hundredth = (v) => Math.min(2.5, Math.max(0.4, Math.round(v * 100) / 100));
       let later = null;
