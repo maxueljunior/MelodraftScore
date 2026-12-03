@@ -139,6 +139,7 @@
 #include "leveplayback.h"
 #include "leveselection.h"
 #include "levebraille.h"
+#include "leveedit.h"
 #include "levenoteinput.h"
 #include "levemusicxmlconfiguration.h"
 #include "posixfilesystem.h"
@@ -2947,11 +2948,13 @@ static std::string selectionJson(leve::SelectionClick click)
                 + std::to_string(cursor.rect.height() * scale) + ", " + std::to_string(cursor.voice) + ", "
                 + std::to_string(cursor.line * scale) + "]";
     }
+    //! Item L9a: the note input toolbar's buttons marked (NoteInputBarModel::updateState, which follows the selection and
+    //! the note input), {"allowed", "checked"}
     return std::string("{\"none\": ") + (selection.isNone() ? "true" : "false") + ", \"range\": " + (selection.isRange() ? "true" : "false")
            + ", \"count\": " + std::to_string(selection.elements().size()) + ", \"changed\": " + (click.changed ? "true" : "false")
            + ", \"pages\": [" + pageList + "], \"rects\": [" + rects + "], \"pen\": " + std::to_string(pen) + ", \"play\": "
            + (click.play ? "true" : "false") + ", \"show\": " + show + ", \"info\": " + jsonText(String::fromStdString(info))
-           + ", \"input\": " + input + "}";
+           + ", \"input\": " + input + ", \"bar\": " + leve::noteInputBarJson(score) + "}";
 }
 
 //! A left click on page `page` at (x, y), in the units of leve_page_json, `width` the hit width in the same units
@@ -3244,6 +3247,48 @@ static void brailleChainForget()
 //! of the view on the page the desktop would choose, in that page's units, as leve_select_lasso takes them; "" for
 //! none, leve::NoteInputView), and `errors` what the page shows of the edits' errors ("<the dialog open, or ->
 //! <the errors not to show again>…", MScore::errorToString's names). The reply has "errors": the ones to show now.
+//! Item L3f4: the view where the note input starts without a selection, as the page gives it ("<page> <x> <y> <w> <h>",
+//! leve_braille_keys and leve_action)
+static leve::NoteInputView noteInputViewOf(Score* score, const char* view)
+{
+    leve::NoteInputView onPage;
+    std::istringstream in(view ? view : "");
+    int page = -1;
+    double x = 0;
+    double y = 0;
+    double w = 0;
+    double h = 0;
+    if (in >> page >> x >> y >> w >> h && page >= 0 && page < static_cast<int>(score->npages())) {
+        const double scale = mu::engraving::DPI / DrawData::CANVAS_DPI;
+        onPage.page = score->pages().at(page);
+        onPage.rect = RectF(x * scale, y * scale, w * scale, h * scale);
+    }
+    return onPage;
+}
+
+//! Item L3f4: what the page shows of the edits' errors ("<the dialog open, or -> <the errors not to show again>…"),
+//! before the edits (leve::errorsBegin); and after them, the ones to show now, as a JSON list's items
+static void errorsBeginOf(const char* errors)
+{
+    std::istringstream in(errors ? errors : "");
+    std::string open;
+    in >> open;
+    std::set<std::string> hidden;
+    for (std::string name; in >> name;) {
+        hidden.insert(name);
+    }
+    leve::errorsBegin(open == "-" ? std::string() : open, hidden);
+}
+
+static std::string errorsShown()
+{
+    std::string shown;
+    for (const std::string& name : leve::errorsTake()) {
+        shown += (shown.empty() ? "" : ", ") + jsonText(String::fromStdString(name));
+    }
+    return shown;
+}
+
 char* leve_braille_keys(const char* keys, const char* view, const char* errors)
 {
     //! (item L7i: no keys are being done again now; were they, their layout is done first)
@@ -3252,30 +3297,8 @@ char* leve_braille_keys(const char* keys, const char* view, const char* errors)
     if (!score || !keys) {
         return nullptr;
     }
-    leve::NoteInputView onPage;
-    {
-        std::istringstream in(view ? view : "");
-        int page = -1;
-        double x = 0;
-        double y = 0;
-        double w = 0;
-        double h = 0;
-        if (in >> page >> x >> y >> w >> h && page >= 0 && page < static_cast<int>(score->npages())) {
-            const double scale = mu::engraving::DPI / DrawData::CANVAS_DPI;
-            onPage.page = score->pages().at(page);
-            onPage.rect = RectF(x * scale, y * scale, w * scale, h * scale);
-        }
-    }
-    {
-        std::istringstream in(errors ? errors : "");
-        std::string open;
-        in >> open;
-        std::set<std::string> hidden;
-        for (std::string name; in >> name;) {
-            hidden.insert(name);
-        }
-        leve::errorsBegin(open == "-" ? std::string() : open, hidden);
-    }
+    const leve::NoteInputView onPage = noteInputViewOf(score, view);
+    errorsBeginOf(errors);
     leve::BrailleKeysOut out;
     //! (only Delete and the six-key input mode change the score)
     const std::string seq(keys);
@@ -3292,10 +3315,7 @@ char* leve_braille_keys(const char* keys, const char* view, const char* errors)
     const bool scoreKept = leve::brailleScoreKept() && layouts != "-";
     leve::noteInputSetView({});
     s_statusScope = false;
-    std::string shown;
-    for (const std::string& name : leve::errorsTake()) {
-        shown += (shown.empty() ? "" : ", ") + jsonText(String::fromStdString(name));
-    }
+    const std::string shown = errorsShown();
     if (!done) {
         return nullptr;
     }
@@ -3868,7 +3888,10 @@ int leve_part_remove(int row)
 //! changes: MasterNotation::updateExcerpts; File > Parts' rows sorted anew (PartListModel::load when it opens next:
 //! a part gone may be deleted by a later change); and the score shown when the part shown is no longer a tab
 //! (NotationSwitchListModel::loadNotations). Returns 1, or 0 when there is nothing to undo or redo.
-int leve_undo(int undo)
+//! Item L9a: and, as the undo stack's stackChanged does, NotationInteraction::notifyAboutSelectionChangedIfNeed (the
+//! UndoMacro put back the selection and the input state it kept): out of note input the input state follows the
+//! selection. `selectionChanged`, when given, is whether it notified.
+static int undoRedo(bool undo, bool* selectionChanged)
 {
     if (!s_score) {
         return 0;
@@ -3878,7 +3901,11 @@ int leve_undo(int undo)
         return 0;
     }
     Score* shown = s_viewPart && s_viewPart->excerptScore() ? s_viewPart->excerptScore() : s_score;
-    shown->undoRedo(undo != 0, nullptr);
+    shown->undoRedo(undo, nullptr);
+    const bool notified = leve::noteInputSelectionNotify(shown);
+    if (selectionChanged) {
+        *selectionChanged = notified;
+    }
     updateExcerpts();
     syncTracks();
     loadRows();
@@ -3886,6 +3913,132 @@ int leve_undo(int undo)
         showPart(nullptr);
     }
     return 1;
+}
+
+int leve_undo(int undo)
+{
+    return undoRedo(undo != 0, nullptr);
+}
+
+// --- Item L9a: the actions that write the score, by MuseScore's codes (leveedit.cpp, the engine's part "edit").
+
+static const char UNDO_CODE[] = "action://notation/undo";
+static const char REDO_CODE[] = "action://notation/redo";
+
+//! What an action reads besides the score, kept before it to do it again in the score opened anew the same way: "S "
+//! the selection (leve::selectionSave), "I " the input state (leve::noteInputStateSave), and "V " the view where the
+//! note input starts without a selection, when the page gave one
+static std::string actionState(Score* score, const char* view)
+{
+    std::string state = "S " + leve::selectionSave(score) + "\nI " + leve::noteInputStateSave(score) + "\n";
+    if (view && *view) {
+        state += std::string("V ") + view + "\n";
+    }
+    return state;
+}
+
+//! Item L9a: an action of MuseScore by its code, on the notation shown, as NotationActionController does it when the
+//! dispatcher sends it (leve::action; Undo and Redo, "action://notation/undo" and "redo", here, as leve_undo). `args`
+//! its arguments (none yet), `view` and `errors` as leve_braille_keys takes them. Returns null for a code not here;
+//! else {"done": it was enabled and done (leve::actionEnabled), "edited": the undo stack moved, "selection": the
+//! selection as leve_selection gives it (with the note input's cursor and the toolbar's buttons marked, "bar"),
+//! "errors": the errors to show now, "announce": what the desktop tells the screen reader (MuseScore's English text,
+//! "Input by note name mode" or "Normal mode"; "" for nothing)}, and when an action other than Undo and Redo edited,
+//! "saved": what it read besides the score. The page keeps that action as ['edit', saved, code, args] in the
+//! changes done again when the score opens again (leve_action_replay), and Undo and Redo as ['undo'] and ['redo'].
+char* leve_action(const char* code, const char* args, const char* view, const char* errors)
+{
+    Score* score = drawnScore();
+    if (!score || !code || !leve::actionKnown(code)) {
+        return nullptr;
+    }
+    const std::string action(code);
+    const bool undoOrRedo = action == UNDO_CODE || action == REDO_CODE;
+    const leve::NoteInputView onPage = noteInputViewOf(score, view);
+    errorsBeginOf(errors);
+    const bool mayEdit = leve::actionMayEdit(action);
+    const std::string saved = mayEdit ? actionState(score, view) : std::string();
+    const auto before = undoPlace();
+    leve::ActionOut out;
+    bool done = false;
+    if (undoOrRedo) {
+        out.click.wasRange = score->selection().isRange();
+        done = leve::actionEnabled(score, action) && undoRedo(action == UNDO_CODE, &out.click.changed) == 1;
+        if (const Score* shown = drawnScore()) {
+            out.click.isRange = shown->selection().isRange();
+        }
+    } else {
+        leve::noteInputSetView(onPage);
+        done = leve::action(score, action, args ? args : "", out);
+        leve::noteInputSetView({});
+    }
+    const std::string shown = errorsShown();
+    const bool edited = undoPlace() != before;
+    std::string reply = std::string("{\"done\": ") + (done ? "true" : "false") + ", \"edited\": " + (edited ? "true" : "false")
+                        + ", \"selection\": " + selectionJson(out.click) + ", \"errors\": [" + shown + "], \"announce\": "
+                        + jsonText(String::fromStdString(out.announce));
+    if (edited && mayEdit) {
+        reply += ", \"saved\": " + jsonText(String::fromStdString(saved));
+    }
+    return copyText(reply + "}");
+}
+
+//! Item L9a: an action that edited, done again in the score opened anew the same way (its changes before it done
+//! again): `saved`, `code` and `args` as leve_action gave and took them. It is done with its own layout, as pressed,
+//! without its errors (they were shown then). Returns 1, or 0 when it could not, or did not edit. With `code` "", only
+//! what it read is put back (the selection and the input state, in note input or not), and it returns 1.
+int leve_action_replay(const char* saved, const char* code, const char* args)
+{
+    Score* score = drawnScore();
+    if (!score || !saved || !code) {
+        return 0;
+    }
+    std::istringstream lines(saved);
+    std::string selection;
+    std::string input;
+    std::string view;
+    for (std::string line; std::getline(lines, line);) {
+        if (line.rfind("S ", 0) == 0) {
+            selection = line.substr(2);
+        } else if (line.rfind("I ", 0) == 0) {
+            input = line.substr(2);
+        } else if (line.rfind("V ", 0) == 0) {
+            view = line.substr(2);
+        }
+    }
+    if (selection.empty()) {
+        score->deselectAll();
+        score->setSelectionChanged(false);
+    } else if (!leve::selectionRestore(score, selection)) {
+        return 0;
+    }
+    leve::noteInputStateRestore(score, input);
+    if (!*code) {
+        return 1;
+    }
+    const auto before = undoPlace();
+    leve::errorsBegin(std::string(), {});
+    leve::noteInputSetView(noteInputViewOf(score, view.c_str()));
+    leve::ActionOut out;
+    const bool done = leve::action(score, code, args ? args : "", out);
+    leve::noteInputSetView({});
+    leve::errorsTake();
+    return done && undoPlace() != before ? 1 : 0;
+}
+
+//! Item L9a: whether each action of `codes` (separated by spaces) is enabled on the notation shown, as the desktop's
+//! menus and buttons ask (leve::actionEnabled; the page adds what it knows, the focus): {"<code>": true or false, or
+//! null for a code the app has not got yet}
+char* leve_actions_enabled(const char* codes)
+{
+    Score* score = drawnScore();
+    std::istringstream in(codes ? codes : "");
+    std::string reply;
+    for (std::string code; in >> code;) {
+        reply += (reply.empty() ? "" : ", ") + jsonText(String::fromStdString(code)) + ": "
+                 + (!leve::actionKnown(code) ? "null" : leve::actionEnabled(score, code) ? "true" : "false");
+    }
+    return copyText("{" + reply + "}");
 }
 
 //! A group of system markings of one kind on a staff (item L5l5, layoutpanelutils.h's SystemObjectsGroup).

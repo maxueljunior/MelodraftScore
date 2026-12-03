@@ -1,0 +1,50 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * The actions that write the score (item L9a), by MuseScore's codes, as NotationActionController (src/notationscene/
+ * internal/notationactioncontroller.cpp) does each one: the function its init registers for the code (registerAction)
+ * and the condition that enables it (canReceiveAction and its isEnabled). The note input itself is levenoteinput.cpp's
+ * (NotationNoteInput and NotationInteraction), and the selection's moves leveselection.cpp's. The code that only the
+ * actions run goes in the engine's part "edit" (split-engine.mjs), downloaded at the first action.
+ *
+ * Here: "note-input" (the pencil), "note-input-by-note-name" (N), "action://notation/cancel" (Esc), the durations
+ * ("pad-note-1" to "pad-note-1024", "note-breve", "note-longa") and dots ("pad-dot" to "pad-dot4"), the letters
+ * ("note-a" to "note-g"), "action://notation/delete", and the selection's moves (leve::selectionAction, as
+ * "notation-move-left"). Undo and Redo are the engine's (main.cpp, leve_action), which keeps the score's parts.
+ */
+#pragma once
+
+#include <string>
+
+#include "leveselection.h"
+
+namespace mu::engraving {
+class Score;
+}
+
+namespace leve {
+//! What an action did besides the score: the selection's news for the page and the playback (the element shown,
+//! NotationInteraction::showItem; the one heard and where the playback goes, seekAndPlaySelectedElement), and what
+//! the desktop tells the screen reader (AccessibilityController::announce), as MuseScore's English text
+struct ActionOut {
+    SelectionClick click;
+    std::string announce;
+};
+
+//! Whether `code` is one of the actions here (Undo and Redo too)
+bool actionKnown(const std::string& code);
+
+//! Whether the action may change the score, so that what it reads besides the score is kept before it (leve_action's
+//! "saved")
+bool actionMayEdit(const std::string& code);
+
+//! NotationActionController::canReceiveAction for `code`: Undo and Redo when the undo stack has something to undo or
+//! redo, the others when the score has instruments (MasterNotation::hasParts) and their condition holds. The desktop's
+//! conditions on the focus (startNoteInputAllowed: the score or the Braille panel focused, or a note input button) are
+//! the page's: here only what the engine knows (no element is being edited in the app).
+bool actionEnabled(mu::engraving::Score* score, const std::string& code);
+
+//! The action `code` on the notation `score` (with `args`, none yet), when it is one of here but Undo and Redo, and
+//! enabled. False otherwise.
+bool action(mu::engraving::Score* score, const std::string& code, const std::string& args, ActionOut& out);
+}

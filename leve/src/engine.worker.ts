@@ -935,6 +935,10 @@ async function openScore(
   // braille the panel makes as it goes); then no notation is in note input, as a score just opened
   const braille = parts?.ops.some((op) => op[0] === 'braille');
   if (braille) await brailleReady(braillePrefs);
+  // Item L9a: the actions that wrote the score are done again by the engine's part "edit"; then too no notation is in
+  // note input
+  const edits = parts?.ops.some((op) => op[0] === 'edit');
+  if (edits) await loadPart('edit');
   if (parts && !replayOps(parts.ops, true)) {
     // Item L7i: a key done again with one layout did not change the score as when it was pressed (the one layout may
     // have made another undo stack): the score is opened again and the keys done again each with its layout, as before
@@ -942,7 +946,7 @@ async function openScore(
     keysDoneAgainAlone += 1;
     replayOps(parts.ops, false);
   }
-  if (braille) engine.ccall('leve_note_input_end_all', null);
+  if (braille || edits) engine.ccall('leve_note_input_end_all', null);
   if (mixer) engine.ccall('leve_mixer_restore', null, ['string'], [mixer]);
   if (parts) {
     parts.mixer?.forEach((json, index) => json && engine!.ccall('leve_part_mixer_restore', null, ['number', 'string'], [index, json]));
@@ -1057,6 +1061,8 @@ function partOp(op: PartOp, brailleMode = 0): number {
       return n('leve_score_order_set', op[1]);
     case 'braille':
       return n('leve_braille_replay', op[1], op[2], brailleMode, op[4] ?? -1, op[5] ?? -1, op[6] ?? '');
+    case 'edit':
+      return n('leve_action_replay', op[1], op[2], op[3]);
   }
 }
 

@@ -34,6 +34,8 @@
 #include "engraving/dom/stafflines.h"
 #include "engraving/dom/system.h"
 
+#include "levenoteinput.h"
+
 using namespace muse;
 using namespace mu::engraving;
 
@@ -307,7 +309,8 @@ void notationSelect(Score* score, const std::vector<EngravingItem*>& elements, S
     if (before.changed(score->selection())) {
         out.changed = true;
     }
-    score->setSelectionChanged(false);
+    //! (item L9a: and the note input's listener, NotationNoteInput's: out of note input the input state follows)
+    leve::noteInputSelectionNotify(score);
 }
 
 //! NotationViewInputController's seekAllowed
@@ -716,7 +719,7 @@ bool leve::selectionClear(Score* score)
         return false;
     }
     score->deselectAll();
-    score->setSelectionChanged(false);
+    leve::noteInputSelectionNotify(score);
     return true;
 }
 
@@ -1169,7 +1172,7 @@ bool leve::selectionAction(Score* score, const std::string& code, SelectionClick
     }
 
     out.changed = before.changed(score->selection());
-    score->setSelectionChanged(false);
+    leve::noteInputSelectionNotify(score);
     score->setPlayChord(false);
     score->setPlayNote(false);
 
@@ -1211,7 +1214,7 @@ bool leve::selectionMove(Score* score, const std::string& what, bool left, Selec
         return false;
     }
     out.changed = before.changed(score->selection());
-    score->setSelectionChanged(false);
+    leve::noteInputSelectionNotify(score);
     score->setPlayChord(false);
     score->setPlayNote(false);
     s_play = out.play = nullptr;
@@ -1226,7 +1229,7 @@ void leve::selectionSelect(Score* score, EngravingItem* element, const Engraving
     const SelectionBefore before(score->selection());
     selectItems(score, { element }, SelectType::REPLACE);
     out.changed = before.changed(score->selection());
-    score->setSelectionChanged(false);
+    leve::noteInputSelectionNotify(score);
     //! (PlaybackController::playElements hears only what isPlayable)
     s_play = out.play = play && play->isPlayable() ? play : nullptr;
     out.isRange = score->selection().isRange();
@@ -1268,7 +1271,7 @@ leve::SelectionClick leve::selectionDoubleClick(Score* score, const PointF& pos,
         }
     }
     out.changed = before.changed(score->selection());
-    score->setSelectionChanged(false);
+    leve::noteInputSelectionNotify(score);
     out.isRange = score->selection().isRange();
     return out;
 }
@@ -1306,7 +1309,7 @@ bool leve::selectionLasso(Score* score, const std::vector<LassoPage>& pages, con
         score->lassoSelectEnd();
     }
     out.changed = before.changed(score->selection());
-    score->setSelectionChanged(false);
+    leve::noteInputSelectionNotify(score);
     out.isRange = score->selection().isRange();
     return true;
 }

@@ -114,7 +114,8 @@ export interface PartsState {
  *  wrote, laid out as pressed; item L7p: 2 in place of 1 for its "layoutsKept", what each layout left written at its
  *  end and the sizes of the symbols on notes as before it, so that it waits with small symbols too; and then its
  *  "layouts", the layouts it went through when they wrote in the undo stack the fretting of a note tied or bent back on
- *  a tablature, which its commands write when it waits). */
+ *  a tablature, which its commands write when it waits). And an action that wrote the score (item L9a: `edit`, what
+ *  leve_action kept before it, its code and its arguments, leve_action_replay). */
 export type PartOp =
   | ['scoreOrder', string]
   | ['undo']
@@ -147,7 +148,8 @@ export type PartOp =
   | ['remove', number]
   | ['order', number[]]
   | ['names', [number, string][]]
-  | ['braille', string, string, (0 | 1)?, (0 | 1)?, (0 | 1 | 2)?, string?];
+  | ['braille', string, string, (0 | 1)?, (0 | 1)?, (0 | 1 | 2)?, string?]
+  | ['edit', string, string, string];
 
 /** Item L7e: the scores the engine holds, by the page's keys: the one open (0 for none, or one opened without a key)
  *  and the ones it keeps besides; and what the engine has allocated now, in MB (leve_heap_used_kb). */

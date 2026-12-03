@@ -4,8 +4,9 @@
  * The note input (item L3f2): what the Braille panel's six-key input calls of NotationNoteInput and NotationInteraction
  * (src/notation/internal), which need Qt there, written here without it, each function naming the one it follows. The
  * changes themselves are the engraving's (Score::cmdAddPitch, cmdEnterRest, upDown and the others), each one undoable
- * change as NotationUndoStack makes it (Score::startCmd and endCmd). For now only the Braille panel calls them, so they
- * go with it into the engine's braille part (split-engine.mjs: a function only a part calls is the part's).
+ * change as NotationUndoStack makes it (Score::startCmd and endCmd). Item L9a: the actions (leveedit.cpp, the engine's
+ * edit part) call them too; split-engine.mjs puts a function only the braille part calls in it, one only the edit part
+ * calls in that, and one both call (or the engine) in the engine.
  */
 #pragma once
 
@@ -25,6 +26,7 @@ class Page;
 class Score;
 struct NoteInputParams;
 enum class AccidentalType : unsigned char;
+enum class Pad : char;
 enum class UpDownMode : char;
 }
 
@@ -46,8 +48,36 @@ void noteInputSetView(const NoteInputView& view);
 //! NotationNoteInput::startNoteInput(BY_NOTE_NAME, false), the default method (NotationActionController::toggleNoteInput):
 //! where it starts selected (item L3f4: without a selection, the first note or rest of voice 1 in the view, as
 //! resolveNoteInputStartPosition chooses it), the input state from the selection (updateInputState), a quarter when it
-//! has no duration. False when there is nowhere to start.
-bool noteInputStart(mu::engraving::Score* score);
+//! has no duration. False when there is nowhere to start. Item L9a: `started`, when given, is where it started (the
+//! element the desktop shows, NotationInteraction::showItem).
+bool noteInputStart(mu::engraving::Score* score, const mu::engraving::EngravingItem** started = nullptr);
+
+//! Item L9a: NotationNoteInput's listener of NotationInteraction::selectionChanged: out of note input the input state
+//! follows the selection (updateInputState). (In note input by note name it has nothing to do; by duration and rhythm,
+//! which the app has not got yet, it sets the input note up.)
+void noteInputFollowSelection(mu::engraving::Score* score);
+//! Item L9a: NotationInteraction::notifyAboutSelectionChangedIfNeed, as the undo stack's stackChanged calls it after each
+//! change, undo and redo: when the score's selection changed (Score::selectionChanged), that is reset and the listener
+//! above runs. True when it had.
+bool noteInputSelectionNotify(mu::engraving::Score* score);
+
+//! Item L9a: the score's input state as text (InputState, its elements by their places in the score, as selectionSave
+//! keeps them; all of it but the slur), and put back in the score opened anew the same way: what the Braille panel's
+//! keys and the actions keep with what they read besides the score (brailleSave's "I" line, leve_action's "saved").
+std::string noteInputStateSave(mu::engraving::Score* score);
+void noteInputStateRestore(mu::engraving::Score* score, const std::string& saved);
+
+//! Item L9a: NotationNoteInput::padNote ("Pad note": Score::padToggle, which in note input only sets the input's duration
+//! and dots, an empty change the undo stack drops, and out of it changes the selection's)
+void noteInputPadNote(mu::engraving::Score* score, mu::engraving::Pad pad);
+//! Item L9a: NotationInteraction::toggleDotsForSelection ("Toggle augmentation dots"), with a selection
+void noteInputToggleDots(mu::engraving::Score* score, mu::engraving::Pad dots);
+
+//! Item L9a: the note input toolbar's state, as NoteInputBarModel::updateState marks its buttons, as JSON:
+//! {"allowed": isInputAllowed (the score has instruments), "checked": the codes of the actions marked}, the note input
+//! (NotationUiActions::actionChecked), its method, the duration and dots, the accidental, the tie and laissez vibrer of
+//! the selection, the input's slur, the voice, the articulations and the rest.
+std::string noteInputBarJson(const mu::engraving::Score* score);
 
 //! Item L3f4: NotationInteraction::checkAndShowError, where the note input and the deleting call it (addNote,
 //! setAccidental, double and halve the duration, deleteSelection): MScoreErrorsController::checkAndShowMScoreError's

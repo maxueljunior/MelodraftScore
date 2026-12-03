@@ -104,6 +104,14 @@ export const PARTS = [
     // (item L3f2: its code has no virtual functions; see 4 below)
     noVirtuals: true,
   },
+  // The actions that write the score (item L9a): leveedit.cpp and leve_action, with the note input only they call
+  // (levenoteinput.cpp, by 3 above; what the Braille panel calls too goes back to the engine, by 4)
+  {
+    name: 'edit',
+    objects: /\/leve_engine\.dir\/leveedit\.cpp\.o$/,
+    functions: /^leve_action(_|$)/,
+    noVirtuals: true,
+  },
   {
     name: 'playback',
     objects:
@@ -227,6 +235,29 @@ const PART_WORK = {
       kept.mode === 2 &&
       next?.edited === true &&
       back?.braille.mode === 1
+    );
+  },
+  // Item L9a: a measure clicked, N, a C entered, undone, and Esc (leve_action)
+  edit: (leve) => {
+    if (!openAndDraw(leve, join(root, 'tests/fixtures/note-input/base.mscz'))) return false;
+    const text = (pointer) => {
+      const value = pointer ? leve.engine.UTF8ToString(pointer) : '';
+      if (pointer) leve.call('leve_free', null, ['number'], [pointer]);
+      return value;
+    };
+    const action = (code) => JSON.parse(text(leve.call('leve_action', 'number', ['string', 'string', 'string', 'string'], [code, '', '', '-'])) || 'null');
+    text(leve.call('leve_select_measure', 'number', ['number', 'number', 'number'], [0, 0, 0]));
+    const start = action('note-input-by-note-name');
+    const note = action('note-c');
+    const undo = action('action://notation/undo');
+    const end = action('action://notation/cancel');
+    return (
+      start?.announce === 'Input by note name mode' &&
+      start.selection.bar.checked.includes('note-input-by-note-name') &&
+      note?.edited === true &&
+      typeof note.saved === 'string' &&
+      undo?.edited === true &&
+      end?.announce === 'Normal mode'
     );
   },
   playback: (leve) => {

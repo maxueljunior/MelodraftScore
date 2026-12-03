@@ -1310,24 +1310,8 @@ std::string leve::brailleSave(Score* score)
     out << "S " << selectionSave(score) << "\n";
     out << "P " << elementKey(score, s_currentItem) << " " << elementKey(score, s_currentMeasure) << " " << static_cast<int>(s_mode)
         << " " << static_cast<int>(s_intervalDirection) << "\n";
-    //! The score's input state
-    const InputState& is = score->inputState();
-    out << "I " << (is.noteEntryMode() ? 1 : 0) << " " << static_cast<int>(is.noteEntryMethod()) << " "
-        << static_cast<long long>(is.prevTrack() == muse::nidx ? -1 : static_cast<long long>(is.prevTrack())) << " "
-        << static_cast<long long>(is.track() == muse::nidx ? -1 : static_cast<long long>(is.track())) << " " << is.drumNote() << " "
-        << is.string() << " " << selectionSegmentKey(score, is.segment()) << " " << selectionSegmentKey(score, is.lastSegment()) << " "
-        << static_cast<int>(is.duration().type()) << " " << is.duration().dots() << " " << (is.rest() ? 1 : 0) << " "
-        << static_cast<int>(is.noteType()) << " " << static_cast<int>(is.beamMode()) << " " << static_cast<int>(is.accidentalType())
-        << " " << is.articulationIds().size();
-    for (SymId id : is.articulationIds()) {
-        out << " " << static_cast<int>(id);
-    }
-    out << " " << is.notes().size();
-    for (const NoteVal& v : is.notes()) {
-        out << " " << v.pitch << " " << v.velocityOverride << " " << v.tpc1 << " " << v.tpc2 << " " << v.fret << " " << v.string << " "
-            << static_cast<int>(v.headGroup);
-    }
-    out << "\n";
+    //! The score's input state (item L9a: as the actions keep it, noteInputStateSave)
+    out << "I " << noteInputStateSave(score) << "\n";
     //! The six-key input's state (BrailleInputState)
     BrailleInputState* in = brailleInput();
     out << "B " << static_cast<int>(in->accidental()) << " " << static_cast<int>(in->noteName()) << " "
@@ -1388,61 +1372,7 @@ bool leve::brailleRestore(Score* score, const std::string& saved)
     if (!std::getline(lines, line) || line.rfind("I ", 0) != 0) {
         return false;
     }
-    {
-        std::istringstream i(line.substr(2));
-        int entry = 0;
-        int method = 0;
-        long long prevTrack = 0;
-        long long track = 0;
-        int drumNote = -1;
-        int string = 0;
-        std::string segment;
-        std::string lastSegment;
-        int durationType = 0;
-        int dots = 0;
-        int rest = 0;
-        int noteType = 0;
-        int beamMode = 0;
-        int accidental = 0;
-        size_t count = 0;
-        i >> entry >> method >> prevTrack >> track >> drumNote >> string >> segment >> lastSegment >> durationType >> dots >> rest
-        >> noteType >> beamMode >> accidental >> count;
-        std::set<SymId> articulations;
-        for (size_t k = 0; k < count; ++k) {
-            int id = 0;
-            i >> id;
-            articulations.insert(static_cast<SymId>(id));
-        }
-        i >> count;
-        NoteValList notes;
-        for (size_t k = 0; k < count; ++k) {
-            NoteVal v;
-            int headGroup = 0;
-            i >> v.pitch >> v.velocityOverride >> v.tpc1 >> v.tpc2 >> v.fret >> v.string >> headGroup;
-            v.headGroup = static_cast<NoteHeadGroup>(headGroup);
-            notes.push_back(v);
-        }
-        InputState& is = score->inputState();
-        is.setNoteEntryMode(entry != 0);
-        is.setNoteEntryMethod(static_cast<NoteEntryMethod>(method));
-        is.setTrack(prevTrack < 0 ? muse::nidx : static_cast<track_idx_t>(prevTrack));
-        is.setTrack(track < 0 ? muse::nidx : static_cast<track_idx_t>(track));
-        is.setDrumNote(drumNote);
-        is.setString(string);
-        is.setSegment(selectionSegmentOf(score, segment));
-        is.setLastSegment(selectionSegmentOf(score, lastSegment));
-        TDuration duration(static_cast<DurationType>(durationType));
-        duration.setDots(dots);
-        is.setDuration(duration);
-        is.setRest(rest != 0);
-        is.setNoteType(static_cast<NoteType>(noteType));
-        is.setBeamMode(static_cast<BeamMode>(beamMode));
-        is.setAccidentalType(static_cast<AccidentalType>(accidental));
-        is.setArticulationIds(articulations);
-        is.setNotes(notes);
-        //! (the input's slur is the slur action's, which the app has not got)
-        is.setSlur(nullptr);
-    }
+    noteInputStateRestore(score, line.substr(2));
     //! The six-key input's state
     if (!std::getline(lines, line) || line.rfind("B ", 0) != 0) {
         return false;

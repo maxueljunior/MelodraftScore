@@ -292,7 +292,9 @@ const UNDOABLE = ['Add/remove parts', 'Rename part', 'Reset part', 'Hide instrum
   // and the engraving's Score::cmdEnterRest
   'Enter note', 'Add note to chord', 'Enter rest', 'Add tuplet', 'Double note input duration', 'Halve note input duration',
   'Change pitch', 'Change vertical position', 'Increase duration', 'Decrease duration', 'Delete', 'Add tie', 'Add slur',
-  'Add long slur'];
+  'Add long slur',
+  // The actions that write the score (item L9a): NotationNoteInput::padNote and NotationInteraction::toggleDotsForSelection
+  'Pad note', 'Toggle augmentation dots'];
 const settingsModels = 'src/instrumentsscene/qml/MuseScore/InstrumentsScene/internal';
 const notationSrc = [
   ...['masternotation.cpp', 'excerptnotation.cpp', 'notationparts.cpp', 'notationnoteinput.cpp', 'notationinteraction.cpp'].map((file) =>

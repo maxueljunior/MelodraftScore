@@ -6,7 +6,9 @@
 #include "levenoteinput.h"
 
 #include <algorithm>
+#include <sstream>
 
+#include "engraving/dom/articulation.h"
 #include "engraving/dom/chord.h"
 #include "engraving/dom/hook.h"
 #include "engraving/dom/input.h"
@@ -22,10 +24,14 @@
 #include "engraving/dom/slur.h"
 #include "engraving/dom/staff.h"
 #include "engraving/dom/stafftype.h"
+#include "engraving/dom/stem.h"
 #include "engraving/dom/stringdata.h"
 #include "engraving/dom/system.h"
+#include "engraving/dom/tie.h"
 #include "engraving/dom/tuplet.h"
 #include "engraving/dom/utils.h"
+
+#include "leveselection.h"
 
 using namespace muse;
 using namespace mu::engraving;
@@ -188,7 +194,9 @@ Errors& errors()
     return s_errors;
 }
 
-//! NotationNoteInput::startEdit and apply (NotationUndoStack::prepareChanges and commitChanges)
+//! NotationNoteInput::startEdit and apply (NotationUndoStack::prepareChanges and commitChanges). Item L9a: and, as the
+//! undo stack's stackChanged does after the change, NotationInteraction::notifyAboutSelectionChangedIfNeed, whose
+//! listener sets the input state from the selection out of note input (noteInputSelectionNotify)
 void startEdit(Score* score, const TranslatableString& actionName)
 {
     score->startCmd(actionName);
@@ -197,6 +205,7 @@ void startEdit(Score* score, const TranslatableString& actionName)
 void apply(Score* score)
 {
     score->endCmd();
+    leve::noteInputSelectionNotify(score);
 }
 }
 
@@ -246,7 +255,7 @@ bool leve::noteInputMode(const Score* score)
     return score && score->inputState().noteEntryMode();
 }
 
-bool leve::noteInputStart(Score* score)
+bool leve::noteInputStart(Score* score, const EngravingItem** started)
 {
     if (!score || noteInputMode(score)) {
         return false;
@@ -255,6 +264,9 @@ bool leve::noteInputStart(Score* score)
     EngravingItem* el = resolveNoteInputStartPosition(score);
     if (!el) {
         return false;
+    }
+    if (started) {
+        *started = el;
     }
 
     //! m_interaction->select({ el }, SelectType::SINGLE, 0), and the listener of its selectionChanged (not yet in note
@@ -307,6 +319,372 @@ void leve::noteInputEnd(Score* score)
     }
 
     updateInputState(score);
+}
+
+void leve::noteInputFollowSelection(Score* score)
+{
+    if (score && !noteInputMode(score)) {
+        updateInputState(score);
+    }
+}
+
+bool leve::noteInputSelectionNotify(Score* score)
+{
+    if (!score || !score->selectionChanged()) {
+        return false;
+    }
+    score->setSelectionChanged(false);
+    noteInputFollowSelection(score);
+    return true;
+}
+
+std::string leve::noteInputStateSave(Score* score)
+{
+    if (!score) {
+        return std::string();
+    }
+    std::ostringstream out;
+    const InputState& is = score->inputState();
+    out << (is.noteEntryMode() ? 1 : 0) << " " << static_cast<int>(is.noteEntryMethod()) << " "
+        << static_cast<long long>(is.prevTrack() == muse::nidx ? -1 : static_cast<long long>(is.prevTrack())) << " "
+        << static_cast<long long>(is.track() == muse::nidx ? -1 : static_cast<long long>(is.track())) << " " << is.drumNote() << " "
+        << is.string() << " " << selectionSegmentKey(score, is.segment()) << " " << selectionSegmentKey(score, is.lastSegment()) << " "
+        << static_cast<int>(is.duration().type()) << " " << is.duration().dots() << " " << (is.rest() ? 1 : 0) << " "
+        << static_cast<int>(is.noteType()) << " " << static_cast<int>(is.beamMode()) << " " << static_cast<int>(is.accidentalType())
+        << " " << is.articulationIds().size();
+    for (SymId id : is.articulationIds()) {
+        out << " " << static_cast<int>(id);
+    }
+    out << " " << is.notes().size();
+    for (const NoteVal& v : is.notes()) {
+        out << " " << v.pitch << " " << v.velocityOverride << " " << v.tpc1 << " " << v.tpc2 << " " << v.fret << " " << v.string << " "
+            << static_cast<int>(v.headGroup);
+    }
+    return out.str();
+}
+
+void leve::noteInputStateRestore(Score* score, const std::string& saved)
+{
+    if (!score) {
+        return;
+    }
+    std::istringstream i(saved);
+    int entry = 0;
+    int method = 0;
+    long long prevTrack = 0;
+    long long track = 0;
+    int drumNote = -1;
+    int string = 0;
+    std::string segment;
+    std::string lastSegment;
+    int durationType = 0;
+    int dots = 0;
+    int rest = 0;
+    int noteType = 0;
+    int beamMode = 0;
+    int accidental = 0;
+    size_t count = 0;
+    i >> entry >> method >> prevTrack >> track >> drumNote >> string >> segment >> lastSegment >> durationType >> dots >> rest >> noteType
+    >> beamMode >> accidental >> count;
+    std::set<SymId> articulations;
+    for (size_t k = 0; k < count; ++k) {
+        int id = 0;
+        i >> id;
+        articulations.insert(static_cast<SymId>(id));
+    }
+    i >> count;
+    NoteValList notes;
+    for (size_t k = 0; k < count; ++k) {
+        NoteVal v;
+        int headGroup = 0;
+        i >> v.pitch >> v.velocityOverride >> v.tpc1 >> v.tpc2 >> v.fret >> v.string >> headGroup;
+        v.headGroup = static_cast<NoteHeadGroup>(headGroup);
+        notes.push_back(v);
+    }
+    InputState& is = score->inputState();
+    is.setNoteEntryMode(entry != 0);
+    is.setNoteEntryMethod(static_cast<NoteEntryMethod>(method));
+    is.setTrack(prevTrack < 0 ? muse::nidx : static_cast<track_idx_t>(prevTrack));
+    is.setTrack(track < 0 ? muse::nidx : static_cast<track_idx_t>(track));
+    is.setDrumNote(drumNote);
+    is.setString(string);
+    is.setSegment(selectionSegmentOf(score, segment));
+    is.setLastSegment(selectionSegmentOf(score, lastSegment));
+    TDuration duration(static_cast<DurationType>(durationType));
+    duration.setDots(dots);
+    is.setDuration(duration);
+    is.setRest(rest != 0);
+    is.setNoteType(static_cast<NoteType>(noteType));
+    is.setBeamMode(static_cast<BeamMode>(beamMode));
+    is.setAccidentalType(static_cast<AccidentalType>(accidental));
+    is.setArticulationIds(articulations);
+    is.setNotes(notes);
+    //! (the input's slur is the slur action's, which the app has not got)
+    is.setSlur(nullptr);
+}
+
+void leve::noteInputPadNote(Score* score, Pad pad)
+{
+    startEdit(score, TranslatableString("undoableAction", "Pad note"));
+    score->padToggle(pad);
+    apply(score);
+
+    checkAndShowError();
+}
+
+void leve::noteInputToggleDots(Score* score, Pad dots)
+{
+    if (dots < Pad::DOT || dots > Pad::DOT4 || score->selection().isNone()) {
+        return;
+    }
+
+    startEdit(score, TranslatableString("undoableAction", "Toggle augmentation dots"));
+    score->padToggle(dots, true /*toggleForSelectionOnly*/);
+    apply(score);
+}
+
+namespace {
+//! NoteInputBarModel::elementToChordRest
+const ChordRest* elementToChordRest(const EngravingItem* element)
+{
+    if (!element) {
+        return nullptr;
+    }
+    if (element->isChordRest()) {
+        return toChordRest(element);
+    }
+    if (element->isNote()) {
+        return toNote(element)->chord();
+    }
+    if (element->isStem()) {
+        return toStem(element)->chord();
+    }
+    if (element->isHook()) {
+        return toHook(element)->chord();
+    }
+    return nullptr;
+}
+
+//! NoteInputBarModel::resolveCurrentDurationType
+DurationType resolveCurrentDurationType(const Score* score)
+{
+    if (leve::noteInputMode(score)) {
+        return score->inputState().duration().type();
+    }
+    const Selection& selection = score->selection();
+    if (selection.isNone() || selection.isRange()) {
+        return DurationType::V_INVALID;
+    }
+    DurationType result = DurationType::V_INVALID;
+    bool isFirstElement = true;
+    for (const EngravingItem* element : selection.elements()) {
+        const ChordRest* chordRest = elementToChordRest(element);
+        if (!chordRest) {
+            continue;
+        }
+        if (isFirstElement) {
+            result = chordRest->durationType().type();
+            isFirstElement = false;
+        } else if (result != chordRest->durationType().type()) {
+            return DurationType::V_INVALID;
+        }
+    }
+    return result;
+}
+
+//! NoteInputBarModel::resolveCurrentVoiceIndex
+int resolveCurrentVoiceIndex(const Score* score)
+{
+    constexpr int INVALID_VOICE = -1;
+    if (leve::noteInputMode(score)) {
+        return static_cast<int>(score->inputState().voice());
+    }
+    const Selection& selection = score->selection();
+    if (selection.isNone() || selection.elements().empty()) {
+        return INVALID_VOICE;
+    }
+    int voice = INVALID_VOICE;
+    for (const EngravingItem* element : selection.elements()) {
+        if (element->hasVoiceAssignmentProperties()) {
+            VoiceAssignment voiceAssignment = element->getProperty(Pid::VOICE_ASSIGNMENT).value<VoiceAssignment>();
+            if (voiceAssignment == VoiceAssignment::ALL_VOICE_IN_INSTRUMENT || voiceAssignment == VoiceAssignment::ALL_VOICE_IN_STAFF) {
+                return INVALID_VOICE;
+            }
+        }
+        int elementVoice = static_cast<int>(element->voice());
+        if (elementVoice != voice && voice != INVALID_VOICE) {
+            return INVALID_VOICE;
+        }
+        voice = elementVoice;
+    }
+    return voice;
+}
+
+//! NoteInputBarModel::resolveCurrentArticulations
+std::set<SymId> resolveCurrentArticulations(const Score* score)
+{
+    if (leve::noteInputMode(score)) {
+        return splitArticulations(score->inputState().articulationIds());
+    }
+    const Selection& selection = score->selection();
+    if (selection.isNone()) {
+        return {};
+    }
+    auto chordArticulations = [](const Chord* chord) {
+        std::set<SymId> result;
+        for (Articulation* articulation : chord->articulations()) {
+            result.insert(articulation->symId());
+        }
+        result = flipArticulations(result, PlacementV::ABOVE);
+        return splitArticulations(result);
+    };
+    std::set<SymId> result;
+    bool isFirstNote = true;
+    for (const EngravingItem* element : selection.elements()) {
+        if (!element->isNote()) {
+            continue;
+        }
+        const Note* note = toNote(element);
+        if (isFirstNote) {
+            result = chordArticulations(note->chord());
+            isFirstNote = false;
+        } else {
+            std::set<SymId> currentNoteArticulations = chordArticulations(note->chord());
+            for (auto it = result.begin(); it != result.end();) {
+                if (currentNoteArticulations.find(*it) == currentNoteArticulations.end()) {
+                    it = result.erase(it);
+                } else {
+                    ++it;
+                }
+            }
+        }
+    }
+    return result;
+}
+
+//! NoteInputBarModel::resolveRestSelected
+bool resolveRestSelected(const Score* score)
+{
+    if (leve::noteInputMode(score)) {
+        return score->inputState().rest();
+    }
+    const Selection& selection = score->selection();
+    if (selection.isNone() || selection.isRange()) {
+        return false;
+    }
+    for (const EngravingItem* element : selection.elements()) {
+        if (!element->isRest()) {
+            return false;
+        }
+    }
+    return true;
+}
+}
+
+std::string leve::noteInputBarJson(const Score* score)
+{
+    //! NoteInputBarModel::isInputAllowed: the master notation has parts
+    const bool allowed = score && !score->masterScore()->parts().empty();
+    std::vector<const char*> checked;
+    if (allowed) {
+        const InputState& is = score->inputState();
+        const bool noteInput = noteInputMode(score);
+        //! NotationUiActions::actionChecked: the note input's own button
+        if (noteInput) {
+            checked.push_back("note-input");
+        }
+        //! updateNoteInputModeState (NOTE_INPUT_METHOD_ACTIONS)
+        static const std::pair<const char*, NoteEntryMethod> methods[] = {
+            { "note-input-by-note-name", NoteEntryMethod::BY_NOTE_NAME }, { "note-input-by-duration", NoteEntryMethod::BY_DURATION },
+            { "note-input-rhythm", NoteEntryMethod::RHYTHM }, { "note-input-repitch", NoteEntryMethod::REPITCH },
+            { "note-input-realtime-auto", NoteEntryMethod::REALTIME_AUTO },
+            { "note-input-realtime-manual", NoteEntryMethod::REALTIME_MANUAL }, { "note-input-timewise", NoteEntryMethod::TIMEWISE },
+        };
+        for (const auto& [code, method] : methods) {
+            if (noteInput && method == is.noteEntryMethod()) {
+                checked.push_back(code);
+            }
+        }
+        //! updateNoteDotState (NotationUiActions::actionDotCount)
+        static const char* const dots[] = { "pad-dot", "pad-dot2", "pad-dot3", "pad-dot4" };
+        for (int k = 0; k < 4; ++k) {
+            if (is.duration().dots() == k + 1) {
+                checked.push_back(dots[k]);
+            }
+        }
+        //! updateNoteDurationState (NotationUiActions::actionDurationType)
+        static const std::pair<const char*, DurationType> durations[] = {
+            { "note-longa", DurationType::V_LONG }, { "note-breve", DurationType::V_BREVE }, { "pad-note-1", DurationType::V_WHOLE },
+            { "pad-note-2", DurationType::V_HALF }, { "pad-note-4", DurationType::V_QUARTER }, { "pad-note-8", DurationType::V_EIGHTH },
+            { "pad-note-16", DurationType::V_16TH }, { "pad-note-32", DurationType::V_32ND }, { "pad-note-64", DurationType::V_64TH },
+            { "pad-note-128", DurationType::V_128TH }, { "pad-note-256", DurationType::V_256TH },
+            { "pad-note-512", DurationType::V_512TH }, { "pad-note-1024", DurationType::V_1024TH },
+        };
+        const DurationType durationType = resolveCurrentDurationType(score);
+        for (const auto& [code, type] : durations) {
+            if (type == durationType) {
+                checked.push_back(code);
+            }
+        }
+        //! updateNoteAccidentalState (NotationUiActions::actionAccidentalType)
+        static const std::pair<const char*, AccidentalType> accidentals[] = {
+            { "flat2", AccidentalType::FLAT2 }, { "flat", AccidentalType::FLAT }, { "nat", AccidentalType::NATURAL },
+            { "sharp", AccidentalType::SHARP }, { "sharp2", AccidentalType::SHARP2 },
+        };
+        for (const auto& [code, type] : accidentals) {
+            if (type == is.accidentalType()) {
+                checked.push_back(code);
+            }
+        }
+        //! updateTieState and updateLvState (NotationSelection::notes(NoteFilter::WithTie))
+        const std::vector<Note*> tiedNotes = Score::cmdTieNoteList(score->selection(), false);
+        bool tie = !tiedNotes.empty();
+        bool lv = !tiedNotes.empty();
+        for (const Note* note : tiedNotes) {
+            if (!note->tieFor() || note->laissezVib()) {
+                tie = false;
+            }
+            if (!note->laissezVib()) {
+                lv = false;
+            }
+        }
+        if (tie) {
+            checked.push_back("tie");
+        }
+        if (lv) {
+            checked.push_back("lv");
+        }
+        //! updateSlurState
+        if (is.slur()) {
+            checked.push_back("add-slur");
+        }
+        //! updateVoicesState (NotationUiActions::actionVoice)
+        static const char* const voices[] = { "voice-1", "voice-2", "voice-3", "voice-4" };
+        const int voice = resolveCurrentVoiceIndex(score);
+        if (voice >= 0 && voice < 4) {
+            checked.push_back(voices[voice]);
+        }
+        //! updateArticulationsState (NotationUiActions::actionArticulationSymbolId)
+        static const std::pair<const char*, SymId> articulations[] = {
+            { "add-marcato", SymId::articMarcatoAbove }, { "add-sforzato", SymId::articAccentAbove },
+            { "add-tenuto", SymId::articTenutoAbove }, { "add-staccato", SymId::articStaccatoAbove },
+        };
+        const std::set<SymId> current = resolveCurrentArticulations(score);
+        for (const auto& [code, id] : articulations) {
+            if (current.count(id)) {
+                checked.push_back(code);
+            }
+        }
+        //! updateRestState
+        if (resolveRestSelected(score)) {
+            checked.push_back("pad-rest");
+        }
+    }
+    std::string list;
+    for (const char* code : checked) {
+        list += std::string(list.empty() ? "\"" : ", \"") + code + "\"";
+    }
+    return std::string("{\"allowed\": ") + (allowed ? "true" : "false") + ", \"checked\": [" + list + "]}";
 }
 
 void leve::noteInputAddNote(Score* score, const NoteInputParams& params, bool currentChord)
