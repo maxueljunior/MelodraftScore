@@ -1455,6 +1455,41 @@ export function segoePrintAdvances(piece: TextPiece, shown: string): number[] | 
   return segments.map((s, i) => (i + 1 < segments.length ? segments[i + 1].x : width) - s.x);
 }
 
+/** Item L2k34: for printing, a piece of segoePrintAdvances's: each character's advance as the desktop's PDF has it
+ *  (qtGlyphPlaces: Segoe UI's advance at Qt's whole pixel size, rounded to a whole pixel with its kerning), in the units
+ *  the text is drawn in; null for any other piece. */
+export function segoePrintQtAdvances(piece: TextPiece, shown: string): number[] | null {
+  const widths = segoeWidths(piece);
+  if (!widths || widths.length !== [...shown].length) return null;
+  const font = piece.segoe!.font;
+  const s = qtPixelSize(font) / SEGOE_UPEM;
+  const whole = !font.hinting || font.hinting === 3;
+  return widths.map(([advance, kerning]) => {
+    if (advance + kerning === 0) return 0;
+    const k = fixed(kerning * s);
+    return whole ? Math.round(Math.round(fixed(advance * s)) + k) : fixed(advance * s) + k;
+  });
+}
+
+/** Item L2k34: for printing, a piece of only spaces that is not segoePrintMoves's: where the next piece starts as the
+ *  canvas draws it (segoePrintWidth) and as the desktop's PDF has it (each character's advance in its font at Qt's
+ *  whole pixel size, rounded as qtGlyphPlaces); null for any other piece, or where nothing measures. */
+export function segoePrintBlankWidths(piece: TextPiece, shown: string): { drawn: number; qt: number } | null {
+  if (!shown || !/^\s+$/u.test(shown) || piece.notdef) return null;
+  const ctx = measuring();
+  const drawn = ctx ? segoePrintWidth(piece, shown) : null;
+  if (!ctx || drawn === null) return null;
+  ctx.font = fontOf(piece.font);
+  const s = qtPixelSize(piece.font) / fontSizeOf(piece.font);
+  const whole = !piece.font.hinting || piece.font.hinting === 3;
+  let qt = 0;
+  for (const ch of shown) {
+    const w = fixed(ctx.measureText(ch).width * s);
+    qt += whole ? Math.round(w) : w;
+  }
+  return { drawn, qt };
+}
+
 /** Item L2k8: for printing (svg.ts's text elements), a piece of the text's own font before one drawn in another font
  *  (textPieces's `next`, `shown` its characters as drawn): Segoe UI's kerning of its last with that one's first, in the
  *  units the text is drawn in, which moves the next piece; 0 for any other piece. */

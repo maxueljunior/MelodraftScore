@@ -2478,6 +2478,34 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L2k34: printing lays out the characters without ink (drawn as parts after the text) at the desktop PDF's
+  // advances, in Qt's whole pixels: the light "ზ ჯ ᵺ … ⴏ ⴕ" of segoe-rest each at a whole number of units, and the
+  // spaces between them moved where the app's are (pdftotext read the line as one word where the app's has spaces).
+  test("printing a score's texts in Segoe UI: the characters without ink at the desktop PDF's advances", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    const page = await context.newPage();
+    await start(page);
+    await page.locator('#file').setInputFiles('tests/fixtures/canvas/segoe-rest.mscz');
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    await page.evaluate(() => {
+      (window as unknown as { printed: number }).printed = 0;
+      window.print = () => void ((window as unknown as { printed: number }).printed += 1);
+    });
+    await page.keyboard.press('Control+P');
+    await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+    const line = await page.evaluate(() => {
+      const text = [...document.querySelectorAll('#print-root text')].find((t) => t.textContent?.startsWith('ზ ჯ ᵺ'))!;
+      return {
+        lengths: [...text.querySelectorAll('tspan[textLength]')].map((s) => Number(s.getAttribute('textLength'))),
+        moved: [...text.querySelectorAll('tspan[dx]')].length,
+      };
+    });
+    expect(line.lengths).toHaveLength(12);
+    for (const length of line.lengths) expect(Number.isInteger(length), `${length}`).toBe(true);
+    expect(line.moved).toBeGreaterThan(0);
+    await context.close();
+  });
+
   // Item L4u: gradients, a style sheet and clip paths as the desktop app exports them (MuseScore4.exe -r 120 -o): in
   // the SVG the shapes with the style sheet's colours, a gradient as black and the clipped shapes whole; in the PDF a
   // gradient as a shading pattern. Item L4v: the text in Edwin and Arial (Liberation Sans) as outlines (SVG) and in its

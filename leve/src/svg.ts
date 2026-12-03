@@ -35,7 +35,9 @@ import {
   segoePrintAdvances,
   segoePrintKerningAfter,
   segoePrintMoves,
+  segoePrintBlankWidths,
   segoePrintParts,
+  segoePrintQtAdvances,
   segoePrintWidth,
   shownGlyphs,
   synthesized,
@@ -455,11 +457,27 @@ function textElement(state: DrawState, item: DrawText, x: number, y: number, tra
   // L2u3: in the order they are drawn from the left, each isolated in its direction (the browser reorders nothing).
   // Item L2k5: a piece the engine measured as Segoe UI's glyphs, each character moved to Segoe UI's advance and kerning
   // (draw.ts's segoePrintMoves), the last one's move on the next piece's first.
+  // Item L2k34: a piece the engine measured as Segoe UI's glyphs with no ink (drawn as parts after the text, or only
+  // spaces) at the desktop PDF's places (segoePrintQtAdvances: Qt's whole pixels), as far as the pieces before it in the
+  // text are such pieces (`drift`, where those places are from the drawing's), and any other piece back at the
+  // drawing's (`shift`, how far the browser's pen is from it): pdftotext takes the threshold of a space from the gaps of
+  // the line, and in segoe-rest the gap "ⴕ" -> "Ϫ" (a piece of another text) was 1.85 where the app's is 1.46, so that
+  // its spaces read as none.
+  let drift = 0;
+  let shift = 0;
   let carried = 0;
   const piece = (p: TextPiece, index: number) => {
     const shown = shownOf(p);
     const moves = p.direction === 'rtl' ? null : segoePrintMoves(p, shown);
-    const start = carried ? ` dx="${qn(carried)}"` : '';
+    const drawn = moves ? segoePrintAdvances(p, shown) : null;
+    const qt = drawn ? segoePrintQtAdvances(p, shown) : null;
+    // (a piece of only spaces in another font, laid out by the browser, moves the next one by its difference)
+    const blank = moves || p.direction === 'rtl' ? null : segoePrintBlankWidths(p, shown);
+    const inkless = (!!qt && (!!placed[index] || /^\s*$/u.test(shown))) || !!blank;
+    const to = inkless ? drift : 0;
+    const startMove = carried + to - shift;
+    const start = startMove ? ` dx="${qn(startMove)}"` : '';
+    shift = to;
     carried = 0;
     let inner: string;
     if (moves) {
@@ -475,12 +493,14 @@ function textElement(state: DrawState, item: DrawText, x: number, y: number, tra
       // others read as none ("₪꓾" in segoe-far), where the app's are alike; at the end, so the last character ends where
       // the app's does ("ⴕ" in segoe-rest). Only there: Chromium's PDF draws the visible text right after such a
       // character a little wider ("x" after "ﬁ")
-      const advances = off ? segoePrintAdvances(p, shown) : null;
+      const advances = off ? drawn : null;
       const after = (i: number) => (i + 1 < chars.length ? chars[i + 1] : pieces[index + 1] ? [...shownOf(pieces[index + 1])][0] : '');
       const spaced = (i: number) => /^\s?$/u.test(after(i) ?? '');
       const fitted = chars.map((_, i) => !!advances && (Math.abs(moves[i]) >= fontSizeOf(p.font) / 10 || (moves[i] !== 0 && spaced(i))));
-      const move = (i: number) => (fitted[i] ? 0 : moves[i]);
-      const fit = (i: number) => (fitted[i] ? ` textLength="${qn(advances![i])}" lengthAdjust="spacingAndGlyphs"` : '');
+      // (item L2k34: a piece without ink at the desktop PDF's advances)
+      const to = (i: number) => (inkless ? qt![i] : drawn![i]);
+      const move = (i: number) => (fitted[i] ? 0 : moves[i] + to(i) - drawn![i]);
+      const fit = (i: number) => (fitted[i] ? ` textLength="${qn(to(i))}" lengthAdjust="spacingAndGlyphs"` : '');
       inner = chars
         .map((ch, i) => (i && move(i - 1) ? `<tspan dx="${qn(move(i - 1))}"${off}${fit(i)}>${escapeXml(ch)}</tspan>` : off ? `<tspan${off}${fit(i)}>${escapeXml(ch)}</tspan>` : escapeXml(ch)))
         .join('');
@@ -490,6 +510,12 @@ function textElement(state: DrawState, item: DrawText, x: number, y: number, tra
       // (item L2k8: its last one's kerning with the next piece's first, drawn in another font, on that one)
       carried = segoePrintKerningAfter(p, shown);
     }
+    if (qt) {
+      const d = qt.reduce((a, b) => a + b, 0) - drawn!.reduce((a, b) => a + b, 0);
+      drift += d;
+      if (inkless) shift += d;
+    } else if (blank) drift += blank.qt - blank.drawn;
+    else drift = 0;
     return `<tspan${start} font-family="${family(p.font)}" unicode-bidi="isolate" direction="${p.direction ?? 'ltr'}">${inner}</tspan>`;
   };
   const content = item.runs ? pieces.map(piece).join('') : kerned(item.text.replace(HIDDEN_BY_QT, ''), font, placed[0]?.ranges);
