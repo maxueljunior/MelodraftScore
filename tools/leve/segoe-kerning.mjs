@@ -1313,6 +1313,7 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   const wholeBy = new Map();
   const wholeLater = [];
   const wholePieces = [];
+  const wholeWider = [];
   for (const [c, segoeGlyph] of otherGlyphs) {
     if (!placedHere(c, weight) || placedOther.has(c)) continue;
     const t = String.fromCodePoint(c);
@@ -1435,6 +1436,33 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
         wholePieces.push(t);
       }
     }
+    // Item L2k29: where a character of item L2k26's is still over 100 (or none is nearer), each font's glyph scaled
+    // further to Segoe UI's box: sx and sy from 0.4 to 2.5 (to the 20th), alike (sx, sy, their mean) or one at most
+    // twice the other ("❶" and "●" a size apart, a tone letter "꜈" longer and narrower, "≡"); kept as item L2k20's.
+    if (!placedBefore(c) && (!best || bucket(best) > 1)) {
+      const [tx0, ty0, tx1, ty1] = segmentsBox(target);
+      const twentieth = (v) => Math.min(2.5, Math.max(0.4, Math.round(v * 20) / 20));
+      let later = null;
+      for (const [letter, font, tt] of fonts) {
+        const id = glyphOf(font);
+        if (!id) continue;
+        const simples = simpleGlyphs(tt, id);
+        const [bx0, by0, bx1, by1] = drawing(letter, font, [simples]).box;
+        const [sx, sy] = [twentieth((tx1 - tx0) / (bx1 - bx0 || 1)), twentieth((ty1 - ty0) / (by1 - by0 || 1))];
+        const scales = new Map();
+        for (const u of [sx, sy, twentieth((sx + sy) / 2)]) scales.set(`${u} ${u}`, [u, 0, 0, u]);
+        if (Math.abs(sx - sy) <= Math.min(sx, sy) + 1e-9) scales.set(`${sx} ${sy}`, [sx, 0, 0, sy]);
+        scales.delete('1 1');
+        for (const m of scales.values()) {
+          const d = drawing(letter, font, [simples], m);
+          if (good(d) && (!later || bucket(d) < bucket(later) || (bucket(d) === bucket(later) && d.near > later.near))) later = d;
+        }
+      }
+      if (later && (!best || bucket(later) < bucket(best))) {
+        best = later;
+        wholeWider.push(t);
+      }
+    }
     wholeDistances.push([farBefore, best ? best.far : farBefore]);
     if (!best) continue;
     // (item L2k25: DejaVu Sans's glyph of a character the engine draws in another font, of the cut file)
@@ -1451,7 +1479,8 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     `${weight}: ${wholePlaces.length} of the ${wholeDistances.length} still drawn whole in another font drawn with one glyph moved ` +
       `(${[...wholeBy].map(([letter, chars]) => `${letter || 'Selawik'} ${chars}`).join(', ')}); the box against Segoe UI's within 40, 100 and 200: ` +
       `${wholeWithin(0, 40)}, ${wholeWithin(0, 100)}, ${wholeWithin(0, 200)} -> ${wholeWithin(1, 40)}, ${wholeWithin(1, 100)}, ${wholeWithin(1, 200)}; ` +
-      `item L2k20's (Fira Sans, scaled or as its glyphs): ${wholeLater.join('') || 'none'}; item L2k21's (Selawik's pieces): ${wholePieces.join('') || 'none'}`,
+      `item L2k20's (Fira Sans, scaled or as its glyphs): ${wholeLater.join('') || 'none'}; item L2k21's (Selawik's pieces): ${wholePieces.join('') || 'none'}; ` +
+      `item L2k29's (scaled further): ${wholeWider.join('') || 'none'}`,
   );
   const otherWithin = (k, n) => otherDistances.filter((d) => d[k] <= n).length;
   console.log(
