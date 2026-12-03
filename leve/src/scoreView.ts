@@ -501,8 +501,21 @@ export class ScoreView {
     this.placeInput();
   }
 
-  /** The engine laid the score out again (as after a video export, item L6g): each page is asked for again. */
-  reload(): void {
+  /** The engine laid the score out again (as after a video export, item L6g): each page is asked for again. Item L9b:
+   *  with `pages`, only those (the ones its layouts laid out, as many and as large as before): the others keep their
+   *  drawings. The engine answers in order, so what comes after this was drawn after the change. */
+  reload(pages?: number[]): void {
+    if (pages) {
+      for (const index of pages) {
+        this.kept.delete(index);
+        // (the selection drawn over it too)
+        this.overlays.delete(index);
+        const slot = this.slots[index];
+        if (slot?.drawnScale) slot.drawnScale = 0;
+      }
+      if (pages.length) this.schedule();
+      return;
+    }
     this.kept.clear();
     // (the selection drawn over each page was of the layout before: item L3f2)
     this.overlays.clear();

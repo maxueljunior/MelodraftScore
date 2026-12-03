@@ -870,6 +870,18 @@ function changeParts<R extends ShownNotation>(
       renderTabs();
       return;
     }
+    // Item L9b: Edit > Undo and Redo in the notation shown, which stays shown with its pages as many and as large:
+    // only the pages the engine's layouts laid out are drawn again, and what applyShown asks for again is asked for
+    if (wasShown && wasInEngine && result.pages && partShown({ ...score, parts: result.parts }) === before && samePages(score, result)) {
+      score.parts = result.parts;
+      view.reload(result.pages);
+      refreshSelection();
+      showTitle(score);
+      renderTabs();
+      void engine.request('playState', {}).then(showPlay, () => {});
+      refreshPanels();
+      return;
+    }
     applyShown(score, result, before, wasShown);
     setArea('score');
   });
@@ -908,21 +920,28 @@ async function layoutAction(op: PartOp): Promise<void> {
 
 /** Item L3f2: the notation shown was changed (by the Braille panel's keys): `op` is kept to be done again when the
  *  engine opens the score again, the score is marked not saved as a change of the undo stack marks it, and its pages
- *  are drawn again (where they are, when they are as many and as large as before). */
-function notationEdited(score: OpenScore, op: PartOp, result: ShownNotation): void {
-  score.partOps.push(op);
+ *  are drawn again (where they are, when they are as many and as large as before). Item L9b: only the pages the
+ *  engine's layouts laid out (`result.pages`); and with no `op`, keys that did not change the score but whose layouts
+ *  laid pages out. */
+function notationEdited(score: OpenScore, op: PartOp | null, result: ShownNotation): void {
+  if (op) score.partOps.push(op);
   if (result.parts.index !== score.parts.index) score.needSave = !result.parts.clean || !!score.changedOutsideStack;
-  const same =
-    result.pageSizes.length === score.sizes.length &&
-    result.pageSizes.every((size, i) => size.width === score.sizes[i].width && size.height === score.sizes[i].height);
-  if (!same || score !== current) {
+  if (!samePages(score, result) || score !== current) {
     applyShown(score, result, partShown(score), score === current && app.dataset.area === 'score');
     return;
   }
   score.parts = result.parts;
-  view.reload();
+  view.reload(result.pages);
   showTitle(score);
   renderTabs();
+}
+
+/** Whether the notation shown has as many pages as `score` shows, each as large. */
+function samePages(score: OpenScore, result: ShownNotation): boolean {
+  return (
+    result.pageSizes.length === score.sizes.length &&
+    result.pageSizes.every((size, i) => size.width === score.sizes[i].width && size.height === score.sizes[i].height)
+  );
 }
 
 /** Edit > Undo and Redo (NotationActionController::undo, redo), of the score shown. */

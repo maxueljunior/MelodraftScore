@@ -61,6 +61,9 @@ export interface ShownNotation {
   /** One per page. MuseScore gives every page of a score the same size (the style's page size). */
   pageSizes: PageSize[];
   parts: PartsState;
+  /** Item L9b: after a change of the notation shown, the pages to draw again, those the engine's layouts laid out (as
+   *  many and as large as before, leve_pages_laid_out); the others are drawn as they were. Absent: all of them. */
+  pages?: number[];
 }
 
 /** The score's parts (leve_parts in tools/leve/engine/main.cpp): `view` is the part shown (an index of `excerpts`,
@@ -751,12 +754,12 @@ export type EngineResult = {
   /** null for keys that do nothing (in navigation mode, only the moves do something). */
   /** Item L3f2: `announce`, what the screen reader is told ('input', 'navigation', 'tuplet <n>' or ''); `edit`, when
    *  the keys changed the score: the op to keep (done again when the engine opens the score again) and the notation
-   *  as it is now. */
+   *  as it is now. Item L9b: also when they did not change it but their layouts laid out pages (`op` null). */
   brailleKeys: {
     braille: BrailleText;
     selection: { selection: SelectionState; play: PlayState | null };
     announce: string;
-    edit: { op: PartOp; shown: ShownNotation } | null;
+    edit: { op: PartOp | null; shown: ShownNotation } | null;
     /** Item L3f4: the errors to show, by MScore::errorToString's names (editErrors.ts) */
     errors: string[];
   } | null;

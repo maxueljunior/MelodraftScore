@@ -156,6 +156,8 @@ interface Opened {
   file: string;
   pageCount: number;
   firstPage: string | null;
+  /** Item L9b: the pages' sizes the page was last given whole (shown()) */
+  sizes?: PageSize[];
   workTitle: string;
 }
 let opened: Opened | null = null;
@@ -666,8 +668,10 @@ function text(pointer: number): string | null {
   return value;
 }
 
-function pageJson(index: number): string {
-  const json = text(engine!.ccall('leve_page_json', 'number', ['number'], [index]));
+/** A page's draw commands: for the page's canvas (`canvas`, item L9b), as if nothing were selected (the selection is
+ *  drawn over it), or else as the desktop exports it, with the selection there is. */
+function pageJson(index: number, canvas = false): string {
+  const json = text(engine!.ccall('leve_page_json', 'number', ['number', 'number'], [index, canvas ? 1 : 0]));
   if (json === null) throw new Error(`no page ${index + 1}`);
   return json;
 }
@@ -1082,12 +1086,25 @@ function mainSizes(): PageSize[] {
   });
 }
 
-/** The pages of the notation shown, with the first one kept: it is the one the page asks for next. */
+/** The pages of the notation shown, with the first one kept: it is the one the page asks for next. Item L9b: the page
+ *  draws them all now, so the engine tells it from here on of the pages laid out after (leve_pages_laid_out). */
 function shown(): ShownNotation {
+  text(engine!.ccall('leve_pages_laid_out', 'number'));
   const pageCount = engine!.ccall('leve_page_count', 'number');
   opened!.pageCount = pageCount;
-  opened!.firstPage = pageCount ? pageJson(0) : null;
-  return { pageCount, pageSizes: opened!.firstPage ? pageSizes(pageCount, opened!.firstPage) : [], parts: partsState() };
+  opened!.firstPage = pageCount ? pageJson(0, true) : null;
+  opened!.sizes = opened!.firstPage ? pageSizes(pageCount, opened!.firstPage) : [];
+  return { pageCount, pageSizes: opened!.sizes, parts: partsState() };
+}
+
+/** Item L9b: the notation shown after a change, with the pages to draw again: those the engine's layouts laid out
+ *  (`pages`, an answer's or leve_pages_laid_out's when not given), as many and as large as before; or, with "all",
+ *  the notation shown whole. The first page kept is not kept once laid out. */
+function redrawn(pages?: number[] | 'all'): ShownNotation {
+  const laidOut = pages ?? (JSON.parse(text(engine!.ccall('leve_pages_laid_out', 'number')) ?? '"all"') as number[] | 'all');
+  if (laidOut === 'all' || !opened!.sizes) return shown();
+  if (laidOut.includes(0)) opened!.firstPage = null;
+  return { pageCount: opened!.pageCount, pageSizes: opened!.sizes, parts: partsState(), pages: laidOut };
 }
 
 // --- File > Export of the score and its parts (item L7b): the engine writes, draws and plays the notation chosen
@@ -1560,7 +1577,7 @@ async function drawFiles(
 async function drawPage(index: number, notation?: number, dpi?: number): Promise<{ result: DrawnPage; transfer: Transferable[] }> {
   if (!engine || !opened) throw new Error('no score is open');
   const json =
-    notation !== undefined ? withNotation(notation, () => pageJson(index)) : index === 0 && opened.firstPage ? opened.firstPage : pageJson(index);
+    notation !== undefined ? withNotation(notation, () => pageJson(index)) : index === 0 && opened.firstPage ? opened.firstPage : pageJson(index, true);
   if (index === 0 && notation === undefined) opened.firstPage = null;
   return drawnFrom(json, dpi);
 }
@@ -2146,7 +2163,9 @@ async function handle(data: EngineRequest): Promise<void> {
             if (engine!.ccall('leve_play_part_changed', 'number', ['number', 'number'], [part, data.mute ? 1 : 0]) === 1) muted = true;
           }
         }
-        reply({ id: data.id, ok: true, result: { ...shown(), value, muted } });
+        // Item L9b: after Edit > Undo and Redo (item L7c), the pages their layouts laid out are drawn again
+        const undone = op[0] === 'undo' || op[0] === 'redo';
+        reply({ id: data.id, ok: true, result: { ...(undone ? redrawn() : shown()), value, muted } });
         break;
       }
       case 'layout':
@@ -2373,6 +2392,7 @@ async function handle(data: EngineRequest): Promise<void> {
                 layoutsKept?: boolean;
                 layouts?: string;
                 errors: string[];
+                pages?: number[] | 'all';
               });
         // Item L3f2: keys that changed the score are kept to be done again (with what the panel kept before them), and
         // the notation is drawn again. Item L7i: marked 1 when they go on from the keys before them (`chained`), which
@@ -2396,7 +2416,9 @@ async function handle(data: EngineRequest): Promise<void> {
                   ? ['braille', parsed.saved, data.keys, 1]
                   : ['braille', parsed.saved, data.keys]
             : null;
-        const edit = op ? { op, shown: shown() } : null;
+        // Item L9b: the pages the keys' layouts laid out, drawn again (also after keys that did not change the score)
+        const pages = parsed?.pages ?? 'all';
+        const edit = op ? { op, shown: redrawn(pages) } : parsed && (pages === 'all' || pages.length) ? { op: null, shown: redrawn(pages) } : null;
         reply({
           id: data.id,
           ok: true,

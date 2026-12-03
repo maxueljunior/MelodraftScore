@@ -23,8 +23,9 @@ export interface BrailleHost {
   /** A reply that changed the selection, for the page to show (and hear) as a click's. */
   selected(reply: { selection: SelectionState; play: PlayState | null }): void;
   /** Item L3f2: keys changed the score: the op to keep (done again when the engine opens the score again), and the
-   *  notation as it is now, to draw again. */
-  edited(edit: { op: PartOp; shown: ShownNotation }): void;
+   *  notation as it is now, to draw again (item L9b: its pages the layouts laid out; with no op, keys that did not
+   *  change the score but laid pages out). */
+  edited(edit: { op: PartOp | null; shown: ShownNotation }): void;
   /** Preferences > Braille (item L3f3): "Braille table for lyrics", as the desktop keeps it, and "Interval direction". */
   prefs(): BraillePrefs;
   /** Item L3f4: where the note input starts without a selection (ScoreView.noteInputView). */

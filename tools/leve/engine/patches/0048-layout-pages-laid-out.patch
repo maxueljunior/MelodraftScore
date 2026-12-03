@@ -1,0 +1,92 @@
+Light version (item L9b): the pages each layout laid out, so that the light engine's page draws again only those
+after an edit. The layout of a change in the page view (ScorePageViewLayout::layoutPageView) starts at the system of
+the measure before the change and collects page after page, from the page of that system, until it is stable
+(doLayout): the pages it collects are one after another, and the others are left as they were. levePagesLaidOut, the
+light engine's (tools/leve/engine/main.cpp), is told the first page collected and the one after the last; and all of
+them for a layout of the whole score, when layoutFinished lays out the headers and footers of every page again (a page
+count in them), for an empty score, and in the views without pages. Nothing else changes.
+
+diff --git a/src/engraving/rendering/score/scorelayout.cpp b/src/engraving/rendering/score/scorelayout.cpp
+--- a/src/engraving/rendering/score/scorelayout.cpp
++++ b/src/engraving/rendering/score/scorelayout.cpp
+@@ -61,6 +61,12 @@ struct LeveLayoutWatch {
+ };
+ }
+
++namespace mu::engraving {
++//! Light version (item L9b): the pages a layout laid out, so that the light engine's page draws only those again
++//! (tools/leve/engine/main.cpp): those of `score` from `first` to before `end`, or all of them
++void levePagesLaidOut(const Score* score, size_t first, size_t end, bool all);
++}
++
+ void ScoreLayout::layoutRange(Score* score, const Fraction& st, const Fraction& et)
+ {
+     TRACEFUNC;
+@@ -82,6 +88,8 @@ void ScoreLayout::layoutRange(Score* score, const Fraction& st, const Fraction&
+         muse::DeleteAll(score->pages());
+         score->pages().clear();
+         PageLayout::getNextPage(ctx);
++        // (light version, item L9b)
++        levePagesLaidOut(score, 0, 0, true);
+         return;
+     }
+
+@@ -105,9 +113,12 @@ void ScoreLayout::layoutRange(Score* score, const Fraction& st, const Fraction&
+     case LayoutMode::LINE:
+     case LayoutMode::HORIZONTAL_FIXED:
+         ScoreHorizontalViewLayout::layoutHorizontalView(score, ctx, stick, etick);
++        // (light version, item L9b: the page view says which pages; these views have one)
++        levePagesLaidOut(score, 0, 0, true);
+         break;
+     case LayoutMode::SYSTEM:
+         ScoreVerticalViewLayout::layoutVerticalView(score, ctx, stick, etick);
++        levePagesLaidOut(score, 0, 0, true);
+         break;
+     }
+
+diff --git a/src/engraving/rendering/score/scorepageviewlayout.cpp b/src/engraving/rendering/score/scorepageviewlayout.cpp
+--- a/src/engraving/rendering/score/scorepageviewlayout.cpp
++++ b/src/engraving/rendering/score/scorepageviewlayout.cpp
+@@ -42,6 +42,11 @@
+ using namespace mu::engraving;
+ using namespace mu::engraving::rendering::score;
+
++namespace mu::engraving {
++//! Light version (item L9b): the pages a layout laid out (scorelayout.cpp)
++void levePagesLaidOut(const Score* score, size_t first, size_t end, bool all);
++}
++
+ void ScorePageViewLayout::initLayoutContext(const Score* score, LayoutContext& ctx, const Fraction& stick, const Fraction& etick)
+ {
+     LAYOUT_CALL();
+@@ -173,6 +178,8 @@ void ScorePageViewLayout::layoutPageView(Score* score, LayoutContext& ctx, const
+     LAYOUT_CALL();
+
+     initLayoutContext(score, ctx, stick, etick);
++    // (light version, item L9b: the first page doLayout collects)
++    const page_idx_t leveFirstPage = ctx.state().pageIdx();
+
+     prepareScore(score, ctx);
+
+@@ -190,6 +197,10 @@ void ScorePageViewLayout::layoutPageView(Score* score, LayoutContext& ctx, const
+ #endif
+
+     doLayout(ctx);
++    // (light version, item L9b: the pages collected one after another; all of them for the whole score, or when
++    // layoutFinished lays out the headers and footers of every page again)
++    levePagesLaidOut(score, leveFirstPage, ctx.state().pageIdx(),
++                     ctx.state().isLayoutAll() || ctx.state().mustRecomputeHeadersFooters());
+
+     layoutFinished(score, ctx);
+
+@@ -270,6 +281,10 @@ void ScorePageViewLayout::layoutHeadersFooters(LayoutContext& ctx)
+     LAYOUT_CALL();
+
+     doLayoutHeadersFooters(ctx);
++    // (light version, item L9b)
++    if (!ctx.dom().pages().empty()) {
++        levePagesLaidOut(ctx.dom().pages().front()->score(), 0, 0, true);
++    }
+
+     LAYOUT_CALL_PRINT();
+ }

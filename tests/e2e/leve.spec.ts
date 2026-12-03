@@ -6792,6 +6792,65 @@ test.describe('light version', () => {
     await expect(status).toContainText('Altura: C4');
   });
 
+  // Item L9b: a change draws again only the pages the engine's layouts laid out, the others keep their drawings (that
+  // those are the engine's pages as they are now, byte for byte, tools/leve/check-redraw.mjs checks). In triumph.mscz,
+  // its three pages drawn: a note written in the Braille panel on the first page, then Edit > Undo, draw the first
+  // page again and neither of the other two.
+  test('a note written in the Braille panel, and Undo, draw again only the page that changed', async ({ page }) => {
+    // (wide enough for the three pages to be near the view, each drawn whole)
+    await page.setViewportSize({ width: 2400, height: 900 });
+    await withFileInput(page);
+    await start(page);
+    const status = page.locator('#status');
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expectTriumph(page);
+    await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(3, { timeout: 60_000 });
+    // Each page's drawings from here on, by its canvas's data-drawn (set at each drawing)
+    await page.evaluate(() => {
+      const w = window as unknown as { leveDraws: number[] };
+      w.leveDraws = [0, 0, 0];
+      new MutationObserver((records) => {
+        for (const record of records) w.leveDraws[Number((record.target as HTMLElement).dataset.index)] += 1;
+      }).observe(document.querySelector('.pages')!, { subtree: true, attributes: true, attributeFilter: ['data-drawn'] });
+    });
+    const draws = () => page.evaluate(() => [...(window as unknown as { leveDraws: number[] }).leveDraws]);
+    const resetDraws = () => page.evaluate(() => (window as unknown as { leveDraws: number[] }).leveDraws.fill(0));
+    const cell = async (...keys: string[]) => {
+      for (const key of keys) await page.keyboard.down(key);
+      for (const key of [...keys].reverse()) await page.keyboard.up(key);
+    };
+
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toContainText('Compasso: 1');
+    await page.locator('#rail [data-panel="braille"]').click();
+    const area = page.locator('.br-text');
+    await expect(area).toHaveValue(/^[⠀-⣿ ]+$/, { timeout: 30_000 });
+    await area.focus();
+    await page.keyboard.press('n');
+    await expect(page.locator('.input-cursor')).toBeVisible();
+    await cell('k');
+
+    // A quarter C: the first page drawn again (the selection over it too), the other two not
+    await resetDraws();
+    await cell('f', 'j', 'k', 'l');
+    await expect(status).toContainText('Altura: C4');
+    await expect.poll(async () => (await draws())[0]).toBeGreaterThan(0);
+    await page.waitForTimeout(500);
+    expect((await draws()).slice(1)).toEqual([0, 0]);
+
+    // Edit > Undo: the same
+    await page.keyboard.press('n');
+    await expect(page.locator('.input-cursor')).toBeHidden();
+    await page.locator('#score').focus();
+    await resetDraws();
+    await page.keyboard.press('Control+z');
+    await expect.poll(async () => (await draws())[0]).toBeGreaterThan(0);
+    await page.waitForTimeout(500);
+    expect((await draws()).slice(1)).toEqual([0, 0]);
+  });
+
   // Item L7f: each tab keeps its note input, as each desktop window keeps its own. In mixer.mscz: N, the octave mark,
   // C4 and a tie waiting for its next note; another tab, which has its own panel (no note input, then its own); back:
   // still in note input, the cursor and the panel where they were, and the next C4 is tied to the first, as in the

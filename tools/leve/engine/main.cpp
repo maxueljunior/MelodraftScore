@@ -2493,8 +2493,12 @@ static ByteArray withTextRuns(const ByteArray& json, const DrawData& data)
     return JsonDocument(root).toJson(JsonDocument::Format::Compact);
 }
 
-//! One page's draw commands as JSON (UTF-8). The caller frees the result with leve_free.
-char* leve_page_json(int page)
+//! One page's draw commands as JSON (UTF-8). The caller frees the result with leve_free. Item L9b: `canvas` 1 for the
+//! page's canvas, which draws the page as if nothing were selected: the selection is drawn over it apart
+//! (leve_selection_page_json), and a page the layouts did not lay out keeps its drawing whatever is selected after.
+//! Painted with a selection, its elements come after the others of the same stacking (elementLessThan), as in an
+//! export (0, the desktop's: a page exported is painted with the selection there is).
+char* leve_page_json(int page, int canvas)
 {
     if (!s_score || page < 0 || page >= leve_page_count()) {
         return nullptr;
@@ -2504,6 +2508,18 @@ char* leve_page_json(int page)
     std::shared_ptr<rendering::IScoreRenderer> renderer
         = modularity::globalIoc()->resolve<rendering::IScoreRenderer>(MODULE);
 
+    //! (the flag alone, put back after: setSelected also selects what an element holds, and lays some out; of the
+    //! elements Paint::paintScore sorts, the page's in its rectangle, the invisible ones too, which it sorts with them)
+    std::vector<EngravingItem*> selected;
+    if (canvas) {
+        Page* drawn = score->pages().at(static_cast<size_t>(page));
+        for (EngravingItem* item : drawn->items(drawn->ldata()->bbox())) {
+            if (item->selected()) {
+                selected.push_back(item);
+                item->setFlag(ElementFlag::SELECTED, false);
+            }
+        }
+    }
     std::shared_ptr<BufferedPaintProvider> provider = std::make_shared<BufferedPaintProvider>();
     {
         Painter painter(provider, "leve");
@@ -2518,6 +2534,9 @@ char* leve_page_json(int page)
         opt.isPrinting = true;
 
         renderer->paintScore(&painter, score, opt);
+    }
+    for (EngravingItem* item : selected) {
+        item->setFlag(ElementFlag::SELECTED, true);
     }
 
     textsDrawn(*provider->drawData(), provider->drawData()->item);
@@ -3210,6 +3229,105 @@ static std::pair<size_t, const void*> undoPlace()
     return stack ? std::make_pair(stack->currentIndex(), static_cast<const void*>(stack->last())) : std::make_pair(size_t(0), nullptr);
 }
 
+// --- Item L9b: the pages each layout laid out (patch 0048), so that the page draws again only those after an edit. A
+// layout of the page view starts at the system of the measure before the change and collects page after page until it
+// is stable (ScorePageViewLayout::doLayout); the pages it did not collect are as they were.
+
+namespace {
+//! What the layouts laid out of a score since the page was last told: all of its pages, or these
+struct PagesLaidOut {
+    bool all = false;
+    std::set<size_t> pages;
+};
+std::map<const Score*, PagesLaidOut> s_laidOut;
+
+//! The notation the page was last told of, and its pages' number and size then
+struct PagesTold {
+    const Score* score = nullptr;
+    size_t count = 0;
+    double width = 0;
+    double height = 0;
+};
+PagesTold s_pagesTold;
+}
+
+extern "C++" {
+namespace mu::engraving {
+//! Patch 0048: ScoreLayout::layoutRange and ScorePageViewLayout tell of each layout's pages: those of `score` from
+//! `first` to before `end`, or all of them. With each page, those of the other segments of the spanners it has a
+//! segment of: a spanner laid out with one of its systems may lay out its segments in the others too (a glissando, a
+//! guitar bend or a note line is laid out whole with its end chord, ChordLayout::updateLineAttachPoints: from one page
+//! to the next, its segment on the page not collected moves too).
+void levePagesLaidOut(const Score* score, size_t first, size_t end, bool all)
+{
+    PagesLaidOut& laidOut = s_laidOut[score];
+    if (all || laidOut.all) {
+        laidOut.all = true;
+        laidOut.pages.clear();
+        return;
+    }
+    const std::vector<Page*>& pages = score->pages();
+    for (size_t page = first; page < end; ++page) {
+        laidOut.pages.insert(page);
+        if (page >= pages.size()) {
+            continue;
+        }
+        for (const System* system : pages[page]->systems()) {
+            for (const SpannerSegment* segment : system->spannerSegments()) {
+                for (const SpannerSegment* other : segment->spanner()->spannerSegments()) {
+                    const System* on = other->system();
+                    if (on && on != system && on->page()) {
+                        laidOut.pages.insert(on->page()->pageNumber());
+                    }
+                }
+            }
+        }
+    }
+}
+}
+}
+
+//! Item L9b: the pages of the notation shown that the layouts laid out since the page was last told, as JSON: their
+//! indices in order, or "all" when the page is to draw them all again: a layout laid out all of them (the whole score,
+//! or the headers and footers of every page again, ScorePageViewLayout::layoutFinished), or another notation is shown
+//! than the one the page was told of, or its pages are not as many or as large as then. The notation as it is now is
+//! then the one the page was told of, with nothing laid out since.
+static std::string pagesLaidOutJson()
+{
+    const Score* score = drawnScore();
+    PagesTold now;
+    if (score) {
+        now = { score, score->npages(), score->style().styleD(Sid::pageWidth), score->style().styleD(Sid::pageHeight) };
+    }
+    const auto laidOut = s_laidOut.find(score);
+    std::string json;
+    if (!score || now.score != s_pagesTold.score || now.count != s_pagesTold.count || now.width != s_pagesTold.width
+        || now.height != s_pagesTold.height || (laidOut != s_laidOut.end() && laidOut->second.all)) {
+        json = "\"all\"";
+    } else {
+        if (laidOut != s_laidOut.end()) {
+            for (size_t page : laidOut->second.pages) {
+                if (page < now.count) {
+                    json += (json.empty() ? "" : ", ") + std::to_string(page);
+                }
+            }
+        }
+        json = "[" + json + "]";
+    }
+    s_laidOut.clear();
+    s_pagesTold = now;
+    return json;
+}
+
+//! Item L9b: the pages of the notation shown that the layouts laid out since the page was last told (by this, by
+//! leve_action or by leve_braille_keys), as JSON: [the indices], or "all" (pagesLaidOutJson). The page asks after a
+//! change it does not get them with (Edit > Undo and Redo by leve_undo, item L7c), and when it shows the notation
+//! whole (its pages drawn anew): from then on, only what is laid out after. The caller frees it with leve_free.
+char* leve_pages_laid_out()
+{
+    return copyText(pagesLaidOutJson());
+}
+
 //! Item L7i: what the last keys that changed the score left: their notation, where the undo stack was after them and
 //! what the panel and the note input kept then (leve::brailleSave). Keys that find it so go on from them when done
 //! again (leve_braille_keys's "chained"). Forgotten when the engine opens, keeps or lets go of a score.
@@ -3242,7 +3360,8 @@ static void brailleChainForget()
 //! on a note (patch 0044): true, they wait with small symbols too. And "layouts" when their layouts wrote in the undo
 //! stack the fretting of a note tied or bent back on a tablature (leve::brailleLayouts): done again, the commands that
 //! wait write it as those layouts did (and a layout that laid out measures not one after another makes "layoutsKept"
-//! false).
+//! false). Item L9b: and "pages", what the page draws again: the pages the layouts laid out since it was last told
+//! (pagesLaidOutJson), also when the keys did not change the score.
 //! Item L3f4: `view` is the view where the note input starts without a selection ("<page> <x> <y> <w> <h>", the part
 //! of the view on the page the desktop would choose, in that page's units, as leve_select_lasso takes them; "" for
 //! none, leve::NoteInputView), and `errors` what the page shows of the edits' errors ("<the dialog open, or ->
@@ -3323,7 +3442,7 @@ char* leve_braille_keys(const char* keys, const char* view, const char* errors)
     std::string reply = brailleReply(out.selected, out.click);
     reply.pop_back();
     reply += ", \"announce\": " + jsonText(String::fromStdString(out.announce)) + ", \"edited\": " + (edited ? "true" : "false")
-             + ", \"errors\": [" + shown + "]";
+             + ", \"errors\": [" + shown + "], \"pages\": " + pagesLaidOutJson();
     if (edited) {
         reply += ", \"saved\": " + jsonText(String::fromStdString(saved));
         if (!s_brailleChain) {
@@ -3943,9 +4062,10 @@ static std::string actionState(Score* score, const char* view)
 //! else {"done": it was enabled and done (leve::actionEnabled), "edited": the undo stack moved, "selection": the
 //! selection as leve_selection gives it (with the note input's cursor and the toolbar's buttons marked, "bar"),
 //! "errors": the errors to show now, "announce": what the desktop tells the screen reader (MuseScore's English text,
-//! "Input by note name mode" or "Normal mode"; "" for nothing)}, and when an action other than Undo and Redo edited,
-//! "saved": what it read besides the score. The page keeps that action as ['edit', saved, code, args] in the
-//! changes done again when the score opens again (leve_action_replay), and Undo and Redo as ['undo'] and ['redo'].
+//! "Input by note name mode" or "Normal mode"; "" for nothing), "pages": what the page draws again (item L9b: the pages
+//! the layouts laid out since it was last told, or "all", pagesLaidOutJson)}, and when an action other than Undo and
+//! Redo edited, "saved": what it read besides the score. The page keeps that action as ['edit', saved, code, args] in
+//! the changes done again when the score opens again (leve_action_replay), and Undo and Redo as ['undo'] and ['redo'].
 char* leve_action(const char* code, const char* args, const char* view, const char* errors)
 {
     Score* score = drawnScore();
@@ -3976,7 +4096,7 @@ char* leve_action(const char* code, const char* args, const char* view, const ch
     const bool edited = undoPlace() != before;
     std::string reply = std::string("{\"done\": ") + (done ? "true" : "false") + ", \"edited\": " + (edited ? "true" : "false")
                         + ", \"selection\": " + selectionJson(out.click) + ", \"errors\": [" + shown + "], \"announce\": "
-                        + jsonText(String::fromStdString(out.announce));
+                        + jsonText(String::fromStdString(out.announce)) + ", \"pages\": " + pagesLaidOutJson();
     if (edited && mayEdit) {
         reply += ", \"saved\": " + jsonText(String::fromStdString(saved));
     }
