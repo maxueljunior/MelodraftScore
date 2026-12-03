@@ -409,10 +409,10 @@ describe('segoeParts', () => {
     // letters draw, "♯" and "ﬅ" in each weight, and 740 Greek and Cyrillic letters in bold (item L2k24: 741, and 739 in
     // regular and in light), and (item L2k26) 1163, 1158 and 1168 Armenian, Georgian, IPA and signs (item L2k29: 1166,
     // 1163 and 1170, a glyph scaled further where none was nearer: "Ւ"; item L2k31: 1174, 1172 and 1175, a glyph put on
-    // Segoe UI's box or of Noto Sans Symbols: "Կ", "ↇ")
+    // Segoe UI's box or of Noto Sans Symbols: "Կ", "ↇ"; item L2k32: and the bold "Ϫ", of Noto Sans Coptic)
     expect([places('selawk.ttf').size, places('selawkb.ttf').size, places('selawkl.ttf').size]).toEqual([
       160 + 174 + 54 + 15 + 52 + 8 + 739 + 1174,
-      167 + 174 + 49 + 12 + 59 + 8 + 741 + 1172,
+      167 + 174 + 49 + 12 + 59 + 8 + 741 + 1173,
       171 + 174 + 56 + 15 + 50 + 8 + 739 + 1175,
     ]);
     // "ố": Selawik's "ô" (its "o" and circumflex) and the acute, which Segoe UI puts on the circumflex's right and not
@@ -1093,12 +1093,12 @@ describe('the ligatures, "♯" and the bold Greek and Cyrillic nearer Segoe UI�
       const armenian = `fonts/segoe-parts/NotoSansArmenian-${weight}.ttf`;
       const georgian = `fonts/segoe-parts/NotoSansGeorgian-${weight}.ttf`;
       // Armenian and Georgian mostly with Noto Sans Armenian's and Noto Sans Georgian's glyph, else DejaVu Sans's (from
-      // its cut file for the Armenian ligatures "ﬔ ﬕ", which Bravura Text has)
+      // its cut file for the Armenian ligatures "ﬔ ﬕ", which Bravura Text has; item L2k32: "Լ" as Selawik's "L" and "ı")
       for (const [name, script, cutFile] of [
         ['Armenian', /^\p{sc=Armenian}$/u, armenian],
         ['Georgian', /^\p{sc=Georgian}$/u, georgian],
       ] as const) {
-        const drawn = own.filter(([c]) => script.test(c) && segoeParts(pairs, c)).map(([c]) => segoeParts(pairs, c)!.parts);
+        const drawn = own.filter(([c]) => script.test(c) && c !== 'Լ' && segoeParts(pairs, c)).map(([c]) => segoeParts(pairs, c)!.parts);
         expect(drawn.every((parts) => parts.every((p) => [cutFile, cut, 'fonts/dejavu/DejaVuSans.ttf'].includes(p.file!))), `${file} ${name}`).toBe(true);
         expect(drawn.filter((parts) => parts[0].file === cutFile).length / drawn.length, `${file} ${name}`).toBeGreaterThan(0.4);
       }
@@ -1159,10 +1159,11 @@ describe('the ligatures, "♯" and the bold Greek and Cyrillic nearer Segoe UI�
       ['selawkl.ttf', light, 'Light'],
     ] as const) {
       const drawn = (c: string) => segoeParts(pairs, c)!.parts;
-      // ("Ϥ", DejaVu Sans's glyph some 0.8 as wide and 0.75 as high, as Segoe UI's box)
+      // ("Ϥ", DejaVu Sans's glyph some 0.8 as wide and 0.75 as high, as Segoe UI's box; item L2k32: in regular and
+      // light, Noto Sans Coptic's, more of Segoe UI's ink)
       const [coptic] = drawn('Ϥ');
-      expect(coptic.file, file).toBe('fonts/dejavu/DejaVuSans.ttf');
-      expect(coptic.m![3], file).toBeCloseTo(0.75, 1);
+      expect(coptic.file, file).toBe(weight === 'Bold' ? 'fonts/dejavu/DejaVuSans.ttf' : 'fonts/segoe-parts/NotoSansCoptic-Regular.ttf');
+      if (weight === 'Bold') expect(coptic.m![3], file).toBeCloseTo(0.75, 1);
       expect(coptic.m![0], file).not.toBe(coptic.m![3]);
       for (const c of 'ↇↈ') expect(drawn(c).map((p) => p.file), `${file} ${c}`).toEqual([`fonts/segoe-parts/NotoSansSymbols-${weight}.ttf`]);
       for (const c of '♣♠') expect(drawn(c).map((p) => p.file), `${file} ${c}`).toEqual(['fonts/segoe-parts/NotoSansSymbols2-Regular.ttf']);
@@ -1175,6 +1176,32 @@ describe('the ligatures, "♯" and the bold Greek and Cyrillic nearer Segoe UI�
     }
     expect(segoePartFace('fonts/segoe-parts/NotoSansSymbols-Bold.ttf')?.bold).toBe(true);
     expect(segoePartFace('fonts/segoe-parts/NotoSansSymbols2-Regular.ttf')?.bold).toBe(false);
+  });
+
+  // Item L2k32: "ꟷ" as Selawik's en dash longer and thicker, "ꞽ" as its dotless "ı" and Noto Sans's hook above, "Լ" as
+  // its "L" and a short stem for the foot's end; the light "Ϣ" and "Ϫ" with Noto Sans Coptic
+  it('draws the sideways and glottal I and Liwn with pieces, and Coptic with Noto Sans Coptic', () => {
+    for (const [file, pairs, weight] of [
+      ['selawk.ttf', regular, 'Regular'],
+      ['selawkb.ttf', bold, 'Bold'],
+      ['selawkl.ttf', light, 'Light'],
+    ] as const) {
+      const drawn = (c: string) => segoeParts(pairs, c)!.parts;
+      const [dash] = drawn('ꟷ');
+      expect(drawn('ꟷ').length, file).toBe(1);
+      expect(dash.file ?? null, file).toBeNull();
+      expect(dash.m![0], file).toBe(1.4);
+      expect(drawn('ꞽ').map((p) => p.file ?? null), file).toEqual([null, `fonts/segoe-parts/NotoSans-IPA-${weight}.ttf`]);
+      expect(drawn('Լ').map((p) => p.file ?? null), file).toEqual([null, null]);
+      expect(drawn('Լ')[1].y, file).toBe(-200);
+      if (weight !== 'Light') continue;
+      for (const c of 'ϢϪ') expect(drawn(c).map((p) => p.file), `${file} ${c}`).toEqual(['fonts/segoe-parts/NotoSansCoptic-Regular.ttf']);
+      const cutFile = 'fonts/segoe-parts/NotoSansCoptic-Regular.ttf';
+      const ids = [...others(file).keys()].flatMap((c) => segoeParts(pairs, c)?.parts.filter((p) => p.file === cutFile).map((p) => p.id) ?? []);
+      const outlines = trueTypeOutlines(readFileSync(cutFile.replace('fonts/segoe-parts/', 'tools/leve/engine/fonts/segoe-parts/')), ids);
+      for (const id of ids) expect(outlines.get(id)?.length, `${cutFile} ${id}`).toBeGreaterThan(0);
+    }
+    expect(segoePartFace('fonts/segoe-parts/NotoSansCoptic-Regular.ttf')?.bold).toBe(false);
   });
 
   it('gives a ligature’s parts one text in the PDF, at its advance', () => {

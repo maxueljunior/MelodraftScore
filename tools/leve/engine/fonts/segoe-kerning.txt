@@ -28,7 +28,8 @@
 # item L2k26: "a", "c" or "m", of Noto Sans Armenian regular, bold or light, and "o", "p" or "q", of Noto Sans
 # Georgian; item L2k30: "N", "B", "L", "I", "J", "K", "F", "G" or "H", the same file cut to Greek and Cyrillic,
 # "r", "s", "t", "u", "v", "w", "x", "y" or "z" to the IPA, and "R" to "Z" so to the signs; item L2k31: "A", "C" or
-# "D", of Noto Sans Symbols regular, bold or light, and "E", of Noto Sans Symbols 2, for the three).
+# "D", of Noto Sans Symbols regular, bold or light, and "E", of Noto Sans Symbols 2, for the three; item L2k32: "O",
+# of Noto Sans Coptic, for the three).
 # Do not edit.
 font selawk.ttf
 right 43 c7 106 108 10c
@@ -3520,13 +3521,13 @@ place 3e0 0 : N3115 32 -38 1.05 0 0 1
 place 3e1 0 : F1721 -142 -18 0.85 0 0 1
 place 3e2 0 : d887 100 -108 0.85 0 0 1
 place 3e3 0 : d888 34 -76
-place 3e4 0 : d889 -40 319 0.82 0 0 0.75
+place 3e4 0 : O20 -42 1 0.93 0 0 0.98
 place 3e5 0 : d890 -44 -10 0.8 0 0 0.95
 place 3e6 0 : d891 -46 -100
 place 3e7 0 : d892 -24 50 0.9 0 0 0.9
 place 3e8 0 : d893 -2 299 0.93 0 0 0.76
-place 3e9 0 : d894 -23 267 0.83 0 0 0.68
-place 3ea 0 : d895 -84 0 0.88 0 0 0.96
+place 3e9 0 : O25 -36 187 0.96 0 0 0.77
+place 3ea 0 : O26 -8 -2 0.74 0 0 1
 place 3eb 0 : d896 -22 54 0.8 0 0 0.9
 place 3ec 0 : d897 -34 0
 place 3ed 0 : d898 -14 -8
@@ -3855,7 +3856,7 @@ place 538 0 : a15 -20 0
 place 539 0 : d1219 0 0 0.9 0 0 0.95
 place 53a 0 : d1220 -24 0 0.95 0 0 0.95
 place 53b 0 : d1221 -52 0
-place 53c 0 : d1222 0 -22
+place 53c 0 : 51 0 0 ; 154 684 -200 1 0 0 0.25
 place 53d 0 : d1223 0 -14 0.85 0 0 0.95
 place 53e 0 : a21 -44 12
 place 53f 0 : d1225 6 0 0.93 0 0 0.96
@@ -5076,7 +5077,7 @@ place a7b9 0 : r2931 -164 -225 1.16 0 0 1.35
 place a7ba 0 : r2932 115 0 1.09 0 0 0.98
 place a7bb 0 : r2933 66 0 0.8 0 0 0.9
 place a7bc 0 : r2934 34 0 0.58 0 0 0.98
-place a7bd 0 : r2935 -18 0
+place a7bd 0 : 154 0 0 1 0 0 1.05 ; r1200 608 -26 0.65 0 0 0.95
 place a7be 0 : r2936 56 -1 0.91 0 0 0.98
 place a7bf 0 : r2937 60 0 0.85 0 0 0.9
 place a7c0 0 : r3776 -38 -54 0.8 0 0 0.8
@@ -5103,7 +5104,7 @@ place a7f3 0 : r3787 0 182 0.85 0 0 0.85
 place a7f4 0 : r3788 -42 234 0.95 0 0 0.8
 place a7f5 0 : r2981 -26 -28
 place a7f6 0 : r2982 -54 24 0.9 0 0 0.9
-place a7f7 0 : r1999 -52 -44
+place a7f7 0 : 274 51 39 1.4 0 0 1.3
 place a7f8 0 : r2213 12 116 0.85 0 0 0.9
 place a7f9 0 : r2160 0 158 0.85 0 0 0.85
 place a7fa 0 : r1842 -58 0 1.1 0 0 0.95
@@ -9028,8 +9029,9 @@ place 3e4 0 : d889 -66 319 0.96 0 0 0.75
 place 3e5 0 : d890 -56 -20
 place 3e6 0 : d891 -36 -92
 place 3e7 0 : d892 -30 28 1 0 0 0.9
-place 3e8 0 : d893 -22 299 1.06 0 0 0.76
+place 3e8 0 : O24 -41 153 1.28 0 0 0.88
 place 3e9 0 : d894 -130 262 0.95 0 0 0.7
+place 3ea 0 : O26 9 -2 0.9 0 0 1
 place 3eb 0 : d896 -48 88 1 0 0 0.9
 place 3ec 0 : d897 -86 0 1.05 0 0 1
 place 3ed 0 : d898 -46 0 1.1 0 0 1
@@ -9358,7 +9360,7 @@ place 538 0 : c15 -36 0 1.05 0 0 1
 place 539 0 : d1219 -16 -8 0.95 0 0 0.95
 place 53a 0 : c17 -34 0
 place 53b 0 : d1221 -52 0 1.05 0 0 0.95
-place 53c 0 : c19 -112 -202 1.48 0 0 1.12
+place 53c 0 : 51 0 0 ; 154 708 -200 1 0 0 0.25
 place 53d 0 : d1223 -24 0 1 0 0 0.95
 place 53e 0 : c21 -58 0 1.05 0 0 1
 place 53f 0 : d1225 -56 0 1.05 0 0 0.95
@@ -10581,7 +10583,7 @@ place a7b9 0 : s2931 -171 -201 1.15 0 0 1.32
 place a7ba 0 : s2932 48 0 1.1 0 0 0.98
 place a7bb 0 : s2933 18 0 0.85 0 0 0.9
 place a7bc 0 : s2934 28 0 0.62 0 0 0.98
-place a7bd 0 : s2935 86 18 0.45 0 0 0.9
+place a7bd 0 : 154 0 0 1 0 0 1.05 ; s1200 652 161 0.6 0 0 0.85
 place a7be 0 : s2936 128 -26 0.95 0 0 1
 place a7bf 0 : s2937 40 0 0.9 0 0 0.9
 place a7c0 0 : s3776 -20 -54 0.8 0 0 0.8
@@ -10608,7 +10610,7 @@ place a7f3 0 : s3787 0 116 0.95 0 0 0.9
 place a7f4 0 : s3788 -14 130 0.9 0 0 0.9
 place a7f5 0 : s2981 -68 -26
 place a7f6 0 : s2982 -28 24 0.9 0 0 0.9
-place a7f7 0 : s1999 -52 332 1 0 0 0.5
+place a7f7 0 : 274 51 -43 1.4 0 0 1.47
 place a7f8 0 : s2213 0 116 0.9 0 0 0.9
 place a7f9 0 : s2160 14 152 0.8 0 0 0.85
 place a7fa 0 : d989 -88 16 1.1 0 0 0.95
@@ -14569,15 +14571,15 @@ place 3de 0 : d883 -70 -78
 place 3df 0 : L3302 0 -52 1.05 0 0 1
 place 3e0 0 : L3115 26 -26 1.1 0 0 1
 place 3e1 0 : L3303 -26 -84
-place 3e2 0 : d887 0 -140
+place 3e2 0 : O18 130 -92 0.78 0 0 1.01
 place 3e3 0 : d888 0 -102
-place 3e4 0 : d889 10 320 0.79 0 0 0.74
+place 3e4 0 : O20 13 -3 0.89 0 0 0.98
 place 3e5 0 : d890 -28 -24 0.8 0 0 0.95
 place 3e6 0 : d891 -18 -47 0.77 0 0 0.99
 place 3e7 0 : d892 38 48 0.85 0 0 0.9
 place 3e8 0 : d893 22 299 0.91 0 0 0.76
-place 3e9 0 : d894 -5 267 0.79 0 0 0.68
-place 3ea 0 : d895 -154 0
+place 3e9 0 : O25 -20 188 0.92 0 0 0.77
+place 3ea 0 : O26 10 -2 0.72 0 0 1
 place 3eb 0 : d896 -70 0 0.9 0 0 0.9
 place 3ec 0 : d897 16 0 0.95 0 0 1
 place 3ed 0 : d898 30 -12 0.9 0 0 1
@@ -14907,7 +14909,7 @@ place 538 0 : m15 -40 -14
 place 539 0 : d1219 -46 0 0.85 0 0 0.95
 place 53a 0 : d1220 26 -10 0.85 0 0 0.95
 place 53b 0 : m18 -52 62
-place 53c 0 : d1222 16 -100 0.85 0 0 1.09
+place 53c 0 : 51 0 0 ; 154 682 -200 1 0 0 0.2
 place 53d 0 : m20 0 -8 0.9 0 0 1
 place 53e 0 : m21 -10 10
 place 53f 0 : d1225 -84 -100
@@ -15259,7 +15261,7 @@ place 1d85 0 : t1326 -40 0
 place 1d86 0 : t1327 -26 0 0.95 0 0 0.95
 place 1d87 0 : t1328 0 0 0.9 0 0 0.95
 place 1d88 0 : t1329 -8 -8 0.95 0 0 0.95
-place 1d89 0 : t1330 -34 -34
+place 1d89 0 : 193 0 44 ; 164 107 -155 0.9 0 0 0.4
 place 1d8a 0 : t1331 -12 -16 1 0 0 0.95
 place 1d8b 0 : t1332 -22 -20 1.15 0 0 1
 place 1d8c 0 : t1333 0 -8 0.95 0 0 0.95
@@ -16129,7 +16131,7 @@ place a7b9 0 : t2931 -163 -242 1.17 0 0 1.38
 place a7ba 0 : t2932 133 -1 1.02 0 0 0.98
 place a7bb 0 : t2933 62 -10 0.8 0 0 0.95
 place a7bc 0 : t2934 30 0 0.55 0 0 0.98
-place a7bd 0 : t2935 -64 -296
+place a7bd 0 : 154 0 0 1 0 0 1.05 ; t1200 555 -42 0.6 0 0 0.95
 place a7be 0 : t2936 45 -2 0.86 0 0 0.98
 place a7bf 0 : t2937 -16 40 0.95 0 0 0.95
 place a7c0 0 : t3776 -62 0 0.8 0 0 0.8
@@ -16156,7 +16158,7 @@ place a7f3 0 : t3787 14 116 0.8 0 0 0.9
 place a7f4 0 : t3788 -32 232 0.9 0 0 0.8
 place a7f5 0 : t2981 -30 -24 1.1 0 0 1
 place a7f6 0 : t2982 -70 -28
-place a7f7 0 : t1999 -52 -40
+place a7f7 0 : 274 51 180 1.4 0 0 1.1
 place a7f8 0 : t2213 10 102 0.8 0 0 0.9
 place a7f9 0 : t2160 20 162 0.8 0 0 0.85
 place a7fa 0 : t1842 0 0 1.05 0 0 0.95

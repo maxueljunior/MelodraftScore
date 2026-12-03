@@ -182,6 +182,8 @@ const SEGOE_PART_FILES: Record<string, string> = {
   C: 'fonts/segoe-parts/NotoSansSymbols-Bold.ttf',
   D: 'fonts/segoe-parts/NotoSansSymbols-Light.ttf',
   E: 'fonts/segoe-parts/NotoSansSymbols2-Regular.ttf',
+  // (item L2k32: Noto Sans Coptic, for the three: the light "Ϣ", "Ϫ")
+  O: 'fonts/segoe-parts/NotoSansCoptic-Regular.ttf',
 };
 const SEGOE_PART_LETTERS = Object.keys(SEGOE_PART_FILES);
 
