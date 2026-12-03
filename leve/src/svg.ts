@@ -32,6 +32,7 @@ import {
   segoeDrawnAsParts,
   segoeOther,
   scaledOutline,
+  segoePrintAdvances,
   segoePrintKerningAfter,
   segoePrintMoves,
   segoePrintParts,
@@ -465,10 +466,18 @@ function textElement(state: DrawState, item: DrawText, x: number, y: number, tra
       const chars = [...shown];
       // (item L2k9: a piece drawn as Selawik's parts without ink, its parts drawn after the text)
       const off = placed[index] ? ' fill-opacity="0"' : '';
+      // (item L2k11: a character without ink whose advance in the font that lays it out is a tenth of the em or more
+      // from Segoe UI's, laid out at Segoe UI's: pdftotext reads such room after a character as a space, and loses a
+      // space under such a glyph (TextOutputDev's minWordBreakSpace); the browser's fallback put "Гора" in bold as
+      // narrower glyphs, 0.11 em after "о", and the light "ﬃ" wider, 0.2 em over the space after it)
+      const advances = off ? segoePrintAdvances(p, shown) : null;
+      const fitted = chars.map((_, i) => !!advances && Math.abs(moves[i]) >= fontSizeOf(p.font) / 10);
+      const move = (i: number) => (fitted[i] ? 0 : moves[i]);
+      const fit = (i: number) => (fitted[i] ? ` textLength="${qn(advances![i])}" lengthAdjust="spacingAndGlyphs"` : '');
       inner = chars
-        .map((ch, i) => (i && moves[i - 1] ? `<tspan dx="${qn(moves[i - 1])}"${off}>${escapeXml(ch)}</tspan>` : off ? `<tspan${off}>${escapeXml(ch)}</tspan>` : escapeXml(ch)))
+        .map((ch, i) => (i && move(i - 1) ? `<tspan dx="${qn(move(i - 1))}"${off}${fit(i)}>${escapeXml(ch)}</tspan>` : off ? `<tspan${off}${fit(i)}>${escapeXml(ch)}</tspan>` : escapeXml(ch)))
         .join('');
-      carried = moves[chars.length - 1] ?? 0;
+      carried = chars.length ? move(chars.length - 1) : 0;
     } else {
       inner = p.notdef || p.direction === 'rtl' ? escapeXml(shown) : kerned(shown, p.font, placed[index]?.ranges);
       // (item L2k8: its last one's kerning with the next piece's first, drawn in another font, on that one)

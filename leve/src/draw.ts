@@ -189,8 +189,9 @@ export function segoePartFilesOfPage(page: DrawPage, byCharOf: (font: DrawFont) 
     for (const d of item.datas ?? []) {
       const state = page.states[d.state];
       for (const text of d.texts ?? []) {
-        // (only a text with a character of the Latin blocks, the only ones drawn so)
-        if (!state || !/[ª-ɏḀ-ỿ]/.test(text.text)) continue;
+        // (only a text with a character of the Latin blocks, the only ones drawn so; item L2k11: or in Greek or Cyrillic,
+        // or "♯" or a Latin ligature)
+        if (!state || !/[ª-ɏḀ-ỿ\p{sc=Greek}\p{sc=Cyrillic}♯ﬀ-ﬆ]/u.test(text.text)) continue;
         const byChar = byCharOf(state.font);
         if (byChar?.size) for (const ch of text.text) for (const file of byChar.get(ch) ?? []) files.add(file);
       }
@@ -1405,6 +1406,16 @@ export function segoePrintMoves(piece: TextPiece, shown: string): number[] | nul
   if (!ctx || !placed) return null;
   const { segments, width } = placed;
   return segments.map((s, i) => (i + 1 < segments.length ? segments[i + 1].x : width) - s.x - ctx.measureText(s.text).width);
+}
+
+/** Item L2k11: for printing, a piece of segoePrintMoves's: each character's advance at Segoe UI's advance and kerning
+ *  (segoeSegments), where the next one starts; null for any other piece. */
+export function segoePrintAdvances(piece: TextPiece, shown: string): number[] | null {
+  const ctx = piece.segoe ? measuring() : null;
+  const placed = ctx ? segoeSegments(ctx, shown, piece) : null;
+  if (!placed) return null;
+  const { segments, width } = placed;
+  return segments.map((s, i) => (i + 1 < segments.length ? segments[i + 1].x : width) - s.x);
 }
 
 /** Item L2k8: for printing (svg.ts's text elements), a piece of the text's own font before one drawn in another font

@@ -405,11 +405,12 @@ describe('segoeParts', () => {
     // an inverted breve, with DejaVu Sans's mark (item L2k16: but "ỉ" and "Ỉ", with Noto Sans's); and (item L2k15) 54, 49 and 56 of those without a decomposition, and
     // (item L2k17) 15, 12 and 15 with a part turned, mirrored or scaled; and (item L2k18) 48, 58 and 47 of those still
     // drawn whole in another font, as one glyph of DejaVu Sans, Noto Sans or Inter moved, and (item L2k20) 52, 59 and 50
-    // with Fira Sans too, a glyph scaled or a composite's glyphs each placed
+    // with Fira Sans too, a glyph scaled or a composite's glyphs each placed; and (item L2k11) the 6 ligatures Selawik's
+    // letters draw, "♯" and "ﬅ" in each weight, and 740 Greek and Cyrillic letters in bold
     expect([places('selawk.ttf').size, places('selawkb.ttf').size, places('selawkl.ttf').size]).toEqual([
-      160 + 174 + 54 + 15 + 52,
-      167 + 174 + 49 + 12 + 59,
-      171 + 174 + 56 + 15 + 50,
+      160 + 174 + 54 + 15 + 52 + 8,
+      167 + 174 + 49 + 12 + 59 + 8 + 740,
+      171 + 174 + 56 + 15 + 50 + 8,
     ]);
     // "ố": Selawik's "ô" (its "o" and circumflex) and the acute, which Segoe UI puts on the circumflex's right and not
     // above it; "ǎ": the "a" 8 units to the left, as Segoe UI's first component
@@ -949,5 +950,67 @@ describe('"ỉ" and "Ỉ" nearer Segoe UI’s ink', () => {
     };
     expect(textOf(regular, 'ỉ')).toEqual({ first: 0, rest: [], scaled: [0, 1], copy: true });
     expect(textOf(regular, 'Ỉ')).toEqual({ first: 0, rest: [], scaled: [1], copy: false });
+  });
+});
+
+// Item L2k11: "place" lines outside the Latin blocks: the Latin ligatures ("ﬁ", "ﬀ", "ﬃ", which the engine's font, Bravura
+// Text, drew as no letters) as Selawik's letters, "♯" (Campania's moved by its GPOS, or DejaVu Sans's, by the script) as
+// one glyph where Segoe UI has its ink, and in bold Greek and Cyrillic (DejaVu Sans's regular glyph) as a bold glyph of a
+// free font, where Segoe UI Bold has its ink.
+describe('the ligatures, "♯" and the bold Greek and Cyrillic nearer Segoe UI’s ink', () => {
+  const regular = segoePairs(table, 'fonts/selawik/selawk.ttf');
+  const bold = segoePairs(table, 'fonts/selawik/selawkb.ttf');
+  const light = segoePairs(table, 'fonts/selawik/selawkl.ttf');
+  const boldFiles = ['fonts/segoe-parts/NotoSans-Bold.ttf', 'fonts/segoe-parts/Inter-Bold.ttf', 'fonts/segoe-parts/FiraSans-Bold.ttf'];
+
+  it('draws the ligatures with Selawik’s letters and "♯" with one glyph, in every weight', () => {
+    for (const pairs of [regular, bold, light]) {
+      for (const c of 'ﬀﬁﬂﬃﬄ') {
+        const parts = segoeParts(pairs, c)!;
+        expect(parts.ids, c).toEqual([0]);
+        expect(parts.parts.length, c).toBe([...c.normalize('NFKD')].length);
+        expect(parts.parts.every((p) => !p.file && !p.m), c).toBe(true);
+      }
+      expect(segoeParts(pairs, '♯')!.parts.length).toBe(1);
+      expect(segoeDrawnAsParts(pairs, '♯')).toBe(true);
+    }
+  });
+
+  it('draws Greek and Cyrillic in bold with a bold glyph, and in regular and light as before', () => {
+    const boldOthers = [...others('selawkb.ttf').keys()].filter((c) => /^[\p{sc=Greek}\p{sc=Cyrillic}]$/u.test(c));
+    expect(boldOthers.length).toBeGreaterThan(500);
+    const drawn = boldOthers.filter((c) => segoeParts(bold, c));
+    expect(drawn.length / boldOthers.length).toBeGreaterThan(0.9);
+    for (const c of 'ΤΑΨωΓГораДЖ') {
+      const parts = segoeParts(bold, c)!.parts;
+      expect(parts.every((p) => p.file && boldFiles.includes(p.file)), c).toBe(true);
+      expect(segoeParts(regular, c), c).toBeUndefined();
+      expect(segoeParts(light, c), c).toBeUndefined();
+    }
+    // the cut files have their glyphs
+    for (const file of boldFiles) {
+      const ids = drawn.flatMap((ch) => segoeParts(bold, ch)!.parts.filter((p) => p.file === file).map((p) => p.id));
+      const outlines = trueTypeOutlines(readFileSync(file.replace('fonts/segoe-parts/', 'tools/leve/engine/fonts/segoe-parts/')), ids);
+      for (const id of ids) expect(outlines.get(id)?.length, `${file} ${id}`).toBeGreaterThan(0);
+    }
+  });
+
+  it('downloads the bold file for a page with bold Greek or Cyrillic', () => {
+    const font: DrawFont = { family: 'Segoe UI', pointSize: 10, weight: 75, italic: false };
+    const byChar = segoePartFilesByChar(bold);
+    const page = (text: string): DrawPage =>
+      ({ states: { 0: { font } }, item: { datas: [{ state: 0, texts: [{ text }] }], children: [] } }) as unknown as DrawPage;
+    const of = (f: DrawFont) => (f.family === 'Segoe UI' ? byChar : null);
+    const files = segoePartFilesOfPage(page('ΤΑ Гора'), of);
+    expect(files.length).toBeGreaterThan(0);
+    expect(files.every((f) => boldFiles.includes(f))).toBe(true);
+    expect(segoePartFilesOfPage(page('Abc ﬁ'), of)).toEqual([]);
+  });
+
+  it('gives a ligature’s parts one text in the PDF, at its advance', () => {
+    const glyphs = segoeOther(regular, 'ﬁ', '', [{ id: 0, cluster: 0, advance: 1000, dx: 0, dy: 0 }], 2048)!;
+    expect(glyphs.length).toBe(2);
+    expect(glyphs[0].parts).toBe(2);
+    expect(glyphs[0].raw).toBe(segoeAdvance(regular, 'ﬁ'));
   });
 });

@@ -61,6 +61,10 @@
 // as its thin hook.
 // Item L2k16: "ỉ" and "Ỉ" as the dotless "ı" or the "I" and Noto Sans's hook above, smaller, where Segoe UI's hook is (a part
 // of PIECES_LATER's ways of another free font: "noto:̉").
+// Item L2k11: "place" lines outside the Latin blocks too (placedHere): the Latin ligatures ("ﬁ", "ﬀ", "ﬃ") as Selawik's
+// letters, each placed on its own where that has more of Segoe UI's ink, "♯", and in bold Greek and Cyrillic, which the
+// page drew with DejaVu Sans's regular glyph (as item L2k18's: one glyph of a free font, mostly the bold of Noto Sans,
+// Inter or Fira Sans, where Segoe UI Bold has its ink). Some 750 characters more in bold: the run takes about an hour.
 //   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows; downloads
 //   Noto Sans, Inter and Fira Sans from the npm registry into .cache/leve/deps/segoe-parts the first time)
 import { createHash } from 'node:crypto';
@@ -408,8 +412,23 @@ const MARKS_AS = { 0x323: '.', 0x324: '̈', 0x325: '̊', 0x32d: '̂', 0x32e: '̆
  *  ("ả", "ở", "ȃ"). Such a part is written with a "d" before its glyph ("d1234"). */
 const DEJAVU_MARKS = new Set([0x309, 0x311]);/** Item L2k9: the characters without a canonical decomposition that Selawik's glyphs draw: the digraphs (their
  *  compatibility decomposition, "ǆ" as "dž"), and "ŉ" as the right single quotation mark and "n". */
-const DRAWN_AS = { 'ŉ': '’n' };
+const DRAWN_AS = { 'ŉ': '’n', 'ﬅ': 'ſt' };
 const DIGRAPHS = /^[Ǆ-ǌǱ-ǳ]$/u;
+/** Item L2k11: the Latin ligatures of Alphabetic Presentation Forms ("ﬁ", "ﬀ", "ﬃ"), drawn as Selawik's letters (their
+ *  compatibility decomposition, as the digraphs; "ﬅ" with the long s: DRAWN_AS). The engine's font for them was Bravura
+ *  Text, whose glyphs are no letters. */
+const LIGATURES = /^[ﬀ-ﬆ]$/u;
+/** The characters a "place" line may draw: those of the Latin blocks (items L2k9 to L2k23); item L2k11: and the
+ *  ligatures, "♯" (the engine's font for it, Campania or DejaVu Sans by the text's script, has not its ink where Segoe
+ *  UI's is: Campania's GPOS moves it 100 units on) and, in bold, Greek and Cyrillic (the page drew them with DejaVu
+ *  Sans's regular glyph, as the web prototype does: its Qt imitates a bold only under 64 pixels, and the texts are laid
+ *  out at 1200 dpi). */
+const placedHere = (c, weight) =>
+  c <= 0x24f ||
+  (c >= 0x1e00 && c <= 0x1eff) ||
+  LIGATURES.test(String.fromCodePoint(c)) ||
+  c === 0x266f ||
+  (weight === 'bold' && /^[\p{sc=Greek}\p{sc=Cyrillic}]$/u.test(String.fromCodePoint(c)));
 /** Item L2k15: the characters of the Latin blocks without a decomposition that Selawik's glyphs draw as their letter and
  *  what tells it apart (a stroke as the hyphen, the en dash, the macron or the combining short or long stroke overlay; a
  *  hook as a quotation mark, the comma or the cedilla; the parts of a digraph or ligature; "ǀ" and "ǃ" as "|" and "!"),
@@ -1008,9 +1027,9 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   const otherLater = [];
   for (const [c, segoeGlyph] of otherGlyphs) {
     const t = String.fromCodePoint(c);
-    if (!(c <= 0x24f || (c >= 0x1e00 && c <= 0x1eff))) continue;
+    if (!placedHere(c, weight)) continue;
     const decomposed = [...t.normalize('NFD')];
-    const letters = decomposed.length > 1 ? decomposed[0] : (DRAWN_AS[t] ?? (DIGRAPHS.test(t) ? t.normalize('NFKD') : null));
+    const letters = decomposed.length > 1 ? decomposed[0] : (DRAWN_AS[t] ?? (DIGRAPHS.test(t) || LIGATURES.test(t) ? t.normalize('NFKD') : null));
     // (not where Selawik has not the base: "Ǯ", "ẛ"; item L2k15: PIECES's)
     const pieces = !letters && PIECES[t];
     if (!pieces && (!letters || ![...letters].every((x) => selawikTt.map.has(x.codePointAt(0))))) continue;
@@ -1126,6 +1145,20 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
       const base = simple(letters);
       const fixed = decomposed.length > 1 && /\p{L}/u.test(t) ? (own.components ? [own.components[0].dx, own.components[0].dy] : [0, 0]) : null;
       [groups, moves, placed] = place([base, ...marks.flatMap((m) => (inDejaVu(m) ? [simple(m, dejaVu, dejaVuTt)] : [...m].map((x) => simple(x))))], fixed);
+      // (item L2k11: a ligature also with its letters each placed on its own, the one with more of Segoe UI's ink: Segoe
+      // UI Light's "ﬃ" is 1324 units wide, Selawik's "ffi" 1550, and as one it went 570 units to the left)
+      // and the letters at one height, that of one of them, the one with most: the PDF's text starts at the part nearest
+      // the baseline (pdf.ts's segoeTextParts), and the light "ﬃ"'s first "f", 40 units up, took it to the second, a
+      // space before it in Poppler's pdftotext)
+      if (LIGATURES.test(t)) {
+        const [apartGroups, apartMoves] = place([...letters].map((x) => simple(x)), null);
+        const drawn = apartGroups.map((g) => g.flatMap(([id, x, y, font, m]) => segments(font, id, x, y, m)));
+        for (const dy of new Set(apartMoves.map((m) => m[1]))) {
+          const level = apartMoves.map(([dx]) => [dx, dy]);
+          const segs = drawn.flatMap((s, i) => s.map(([x1, y1, x2, y2]) => [x1 + level[i][0], y1 + dy, x2 + level[i][0], y2 + dy]));
+          if (overlap(target, segs) > overlap(target, placed)) [groups, moves, placed] = [apartGroups, level, segs];
+        }
+      }
       [groups, moves, placed] = nearer([groups, moves, placed], fixed) ?? [groups, moves, placed];
     }
     const better = !!groups && overlap(target, placed) > overlap(target, before);
@@ -1160,7 +1193,7 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   const wholeLater = [];
   const wholePieces = [];
   for (const [c, segoeGlyph] of otherGlyphs) {
-    if (!(c <= 0x24f || (c >= 0x1e00 && c <= 0x1eff)) || placedOther.has(c)) continue;
+    if (!placedHere(c, weight) || placedOther.has(c)) continue;
     const t = String.fromCodePoint(c);
     const alone = selawik.shape(t);
     if (alone.length !== 1 || alone[0].id) throw new Error(`${weight}: U+${c.toString(16)}: Selawik shapes it not as its .notdef`);
