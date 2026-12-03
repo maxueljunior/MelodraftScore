@@ -80,9 +80,13 @@
 // Item L2k30: the placing faster again with the same places (rasterRuns: a drawing's cells as runs, never listed one by
 // one; placeParts: the running sums only across the columns a shift reaches), and Noto Sans, Inter and Fira Sans each
 // cut apart by script (SCRIPT_CUTS). The run takes some 7 minutes (some 19 before, on its own).
+// Item L2k31: where a character of item L2k26's is still over 100 units from Segoe UI's box, or none is nearer, each
+// font's glyph scaled to Segoe UI's box and put on it (its box's middle on that of Segoe UI's), not only where it has
+// most of the ink (the copt "Ϥ", "♣", "უ", "ᶕ"); and there, Noto Sans Symbols of the weight and Noto Sans Symbols 2
+// (LAST_FONTS: "ↇ ↈ", which no font before had, and "♣ ♠").
 //   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows; downloads
-//   Noto Sans, Inter, Fira Sans, Noto Sans Armenian and Noto Sans Georgian from the npm registry into
-//   .cache/leve/deps/segoe-parts the first time)
+//   Noto Sans, Inter, Fira Sans, Noto Sans Armenian, Noto Sans Georgian, Noto Sans Symbols and Noto Sans Symbols 2 from
+//   the npm registry into .cache/leve/deps/segoe-parts the first time)
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -732,6 +736,8 @@ const freeSerif = hb.open(readFileSync(join(cacheDir, 'res/fonts/FreeSerif.ttf')
  *  Noto Sans and Inter, Google Fonts' files from the npm registry (@expo-google-fonts), checked by the registry's hash.
  *  Item L2k20: and Fira Sans (no reserved font name either), only for the step of item L2k20 (`later`).
  *  [package, version, integrity, licence file in it, later] */
+/** Item L2k31: a package's `later` for the fonts tried only in item L2k31's step */
+const LAST_FONTS = 'last';
 const PART_PACKAGES = {
   noto: ['@expo-google-fonts/noto-sans', '0.4.2', 'sha512-zYD8G2ijWLxqmquoQgghNh/x9p0yxWwArD0oxO1oXY1qx5vOd4t0Kbhnu/Cx8RTy08OgA8RtxuULZFaXwVPnPw==', 'OFL-NotoSans.txt'],
   inter: ['@expo-google-fonts/inter', '0.4.2', 'sha512-syfiImMaDmq7cFi0of+waE2M4uSCyd16zgyWxdPOY7fN2VBmSLKEzkfbZgeOjJq61kSqPBNNtXjggiQiSD6gMQ==', 'OFL-Inter.txt'],
@@ -740,6 +746,10 @@ const PART_PACKAGES = {
   // and Fira Sans have no Armenian nor Georgian)
   notoArmenian: ['@expo-google-fonts/noto-sans-armenian', '0.4.2', 'sha512-AHnwnabRI64hwenSeePxp2TICbYK6Wg56o2y5shFTLWLWzwnPXv30r4LGy6NQYk9PliXizDU9Qeyvob6e3tsgQ==', 'OFL-NotoSansArmenian.txt'],
   notoGeorgian: ['@expo-google-fonts/noto-sans-georgian', '0.4.4', 'sha512-/PsBmFiT2z8BC1UWnvwIe5C5fTGXdWUtVy6LN/gLGpR2KqUfSjVt14nN/qQD1+hMtuH9pGA2MhMBsO8ck033jA==', 'OFL-NotoSansGeorgian.txt'],
+  // (item L2k31: Noto Sans Symbols and Noto Sans Symbols 2, as Noto Sans, no reserved font name either, only for item
+  // L2k31's step, `later` LAST_FONTS: "ↇ ↈ", which none of the fonts above has, and "♣ ♠", nearer Segoe UI's)
+  notoSymbols: ['@expo-google-fonts/noto-sans-symbols', '0.4.1', 'sha512-LlXM1nLfz0FO1UA/COHlVau8DcDsvex3uWVA/BqeT8tJt+Hk8ju5XfmoShdjiW8IP4Z3ukKp7VFh4DDmNImYKA==', 'OFL-NotoSansSymbols.txt', LAST_FONTS],
+  notoSymbols2: ['@expo-google-fonts/noto-sans-symbols-2', '0.4.1', 'sha512-jFymG5s4OLlXpy9E9FQvSXpSnf43BIYcJiPXEHSw6LFNvbahkjmUWb/cj4vsX/KdUksGLTPbjB9iRuu8L3yJ8A==', 'OFL-NotoSansSymbols2.txt', LAST_FONTS],
 };
 /** Item L2k18: each file a part can be a glyph of besides Selawik and DejaVu Sans ("d"), by the letter before its glyph
  *  in a "place" line (as draw.ts's SEGOE_PART_FILES): [letter, Segoe UI's weight it is for, package, file in the package,
@@ -761,6 +771,11 @@ const PART_FONTS = [
   ['o', 'regular', 'notoGeorgian', '400Regular/NotoSansGeorgian_400Regular.ttf', 'NotoSansGeorgian-Regular.ttf', /^\p{sc=Georgian}$/u],
   ['p', 'bold', 'notoGeorgian', '700Bold/NotoSansGeorgian_700Bold.ttf', 'NotoSansGeorgian-Bold.ttf', /^\p{sc=Georgian}$/u],
   ['q', 'light', 'notoGeorgian', '300Light/NotoSansGeorgian_300Light.ttf', 'NotoSansGeorgian-Light.ttf', /^\p{sc=Georgian}$/u],
+  // (item L2k31: in item L2k31's step only; Noto Sans Symbols 2 has a regular only, for the three weights: "all")
+  ['A', 'regular', 'notoSymbols', '400Regular/NotoSansSymbols_400Regular.ttf', 'NotoSansSymbols-Regular.ttf'],
+  ['C', 'bold', 'notoSymbols', '700Bold/NotoSansSymbols_700Bold.ttf', 'NotoSansSymbols-Bold.ttf'],
+  ['D', 'light', 'notoSymbols', '300Light/NotoSansSymbols_300Light.ttf', 'NotoSansSymbols-Light.ttf'],
+  ['E', 'all', 'notoSymbols2', '400Regular/NotoSansSymbols2_400Regular.ttf', 'NotoSansSymbols2-Regular.ttf'],
 ];
 const partsDir = 'tools/leve/engine/fonts/segoe-parts';
 /** Item L2k30: each file of PART_FONTS for every script (Noto Sans, Inter and Fira Sans) cut apart by the script of the
@@ -844,12 +859,13 @@ async function packageFiles(name, version, integrity) {
 }
 const partPackages = {};
 for (const [key, [name, version, integrity]] of Object.entries(PART_PACKAGES)) partPackages[key] = await packageFiles(name, version, integrity);
-/** [letter, weight, HarfBuzz's font, file, its glyphs (trueType), only for item L2k20's step, the characters it is for
+/** [letter, weight ("all": item L2k31's, for the three), HarfBuzz's font, file, its glyphs (trueType), only for item
+ *  L2k20's step and after (true) or item L2k31's (LAST_FONTS), the characters it is for
  *  (item L2k26; none for all)] */
 const partFonts = PART_FONTS.map(([letter, weight, key, path, file, only]) => {
   if (!partPackages[key].has(path)) throw new Error(`${PART_PACKAGES[key][0]}: no ${path}`);
   const bytes = new Uint8Array(partPackages[key].get(path));
-  return [letter, weight, hb.open(bytes), file, trueType(bytes), Boolean(PART_PACKAGES[key][4]), only];
+  return [letter, weight, hb.open(bytes), file, trueType(bytes), PART_PACKAGES[key][4] ?? false, only];
 });
 /** Item L2k18: the glyphs of each file of PART_FONTS the "place" lines use, by its letter */
 const partGlyphs = new Map([...PART_FONTS.map(([letter]) => letter), ...SCRIPT_CUTS.flatMap(([, , letters]) => [...letters])].map((letter) => [letter, new Set()]));
@@ -1406,6 +1422,7 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
   const wholeLater = [];
   const wholePieces = [];
   const wholeWider = [];
+  const wholeBoxed = [];
   for (const [c, segoeGlyph] of otherGlyphs) {
     if (!placedHere(c, weight) || placedOther.has(c)) continue;
     const t = String.fromCodePoint(c);
@@ -1429,16 +1446,18 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
      *  its groups placed where Segoe UI has the ink, and its parts as they are written, in units of 2048 */
     // (item L2k24: each drawing made once: the first loop's are made again in item L2k20's)
     const drawings = new Map();
-    const drawing = (letter, font, groups, scale) => {
-      const key = `${letter} ${JSON.stringify(groups)} ${scale}`;
-      if (!drawings.has(key)) drawings.set(key, newDrawing(letter, font, groups, scale));
+    // (item L2k31: `boxed`, its one group moved so that its box's middle is that of Segoe UI's box, not by its ink)
+    const drawing = (letter, font, groups, scale, boxed = false) => {
+      const key = `${letter} ${JSON.stringify(groups)} ${scale} ${boxed}`;
+      if (!drawings.has(key)) drawings.set(key, newDrawing(letter, font, groups, scale, boxed));
       return drawings.get(key);
     };
-    const newDrawing = (letter, font, groups, scale) => {
+    const newDrawing = (letter, font, groups, scale, boxed) => {
       const k = 2048 / font.info.upem;
       const s = multiply([k, 0, 0, k], scale);
       const drawn = groups.map((group) => group.flatMap(([g, x, y, m]) => outlineSegments(font, g, ...apply(s, x, y), multiply(s, m))));
-      const moves = placeParts(target, drawn, null, true);
+      const middle = (b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+      const moves = boxed ? [middle(box).map((v, i) => Math.round(v - middle(segmentsBox(drawn[0]))[i]))] : placeParts(target, drawn, null, true);
       const placed = drawn.flatMap((segments, i) => segments.map(([x1, y1, x2, y2]) => [x1 + moves[i][0], y1 + moves[i][1], x2 + moves[i][0], y2 + moves[i][1]]));
       const parts = groups.flatMap((group, i) =>
         group.map(([g, x, y, m]) => {
@@ -1448,7 +1467,9 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
       );
       return { letter, parts, near: overlap(target, placed), far: far(placed), box: segmentsBox(drawn.flat()) };
     };
-    const fonts = [['d', dejaVu, dejaVuTt, false], ...partFonts.filter((f) => f[1] === weight && (!f[6] || f[6].test(t))).map((f) => [f[0], f[2], f[4], f[5]])];
+    // (item L2k31: LAST_FONTS's only in item L2k31's step, `lastFonts`)
+    const lastFonts = [['d', dejaVu, dejaVuTt, false], ...partFonts.filter((f) => (f[1] === weight || f[1] === 'all') && (!f[6] || f[6].test(t))).map((f) => [f[0], f[2], f[4], f[5]])];
+    const fonts = lastFonts.filter((f) => f[3] !== LAST_FONTS);
     const good = (d) => d.far <= farBefore && d.near > overlapBefore;
     let best = null;
     for (const [letter, font, tt, later] of fonts) {
@@ -1555,6 +1576,32 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
         wholeWider.push(t);
       }
     }
+    // Item L2k31: where a character of item L2k26's is still over 100 (or none is nearer), each font's glyph (and
+    // LAST_FONTS's) scaled to Segoe UI's box (sx and sy to the 100th, from 0.4 to 2.5, one at most twice the other), placed
+    // where it has most of Segoe UI's ink or put on Segoe UI's box (`boxed`); kept as item L2k20's. Segoe UI's "Ϥ", "♣",
+    // "უ" are drawn otherwise than any free font's, and where the ink is most in common the box stayed over 100 off.
+    if (!placedBefore(c) && (!best || bucket(best) > 1)) {
+      const [tx0, ty0, tx1, ty1] = segmentsBox(target);
+      const hundredth = (v) => Math.min(2.5, Math.max(0.4, Math.round(v * 100) / 100));
+      let later = null;
+      for (const [letter, font, tt] of lastFonts) {
+        const id = glyphOf(font);
+        if (!id) continue;
+        const simples = simpleGlyphs(tt, id);
+        const [bx0, by0, bx1, by1] = drawing(letter, font, [simples]).box;
+        const [sx, sy] = [hundredth((tx1 - tx0) / (bx1 - bx0 || 1)), hundredth((ty1 - ty0) / (by1 - by0 || 1))];
+        if (Math.abs(sx - sy) > Math.min(sx, sy) + 1e-9) continue;
+        const m = sx === 1 && sy === 1 ? undefined : [sx, 0, 0, sy];
+        for (const boxed of [false, true]) {
+          const d = drawing(letter, font, [simples], m, boxed);
+          if (good(d) && (!later || bucket(d) < bucket(later) || (bucket(d) === bucket(later) && d.near > later.near))) later = d;
+        }
+      }
+      if (later && (!best || bucket(later) < bucket(best))) {
+        best = later;
+        wholeBoxed.push(t);
+      }
+    }
     wholeDistances.push([farBefore, best ? best.far : farBefore]);
     if (!best) continue;
     // (item L2k25: DejaVu Sans's glyph of a character the engine draws in another font, of the cut file)
@@ -1573,7 +1620,7 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
       `(${[...wholeBy].map(([letter, chars]) => `${letter || 'Selawik'} ${chars}`).join(', ')}); the box against Segoe UI's within 40, 100 and 200: ` +
       `${wholeWithin(0, 40)}, ${wholeWithin(0, 100)}, ${wholeWithin(0, 200)} -> ${wholeWithin(1, 40)}, ${wholeWithin(1, 100)}, ${wholeWithin(1, 200)}; ` +
       `item L2k20's (Fira Sans, scaled or as its glyphs): ${wholeLater.join('') || 'none'}; item L2k21's (Selawik's pieces): ${wholePieces.join('') || 'none'}; ` +
-      `item L2k29's (scaled further): ${wholeWider.join('') || 'none'}`,
+      `item L2k29's (scaled further): ${wholeWider.join('') || 'none'}; item L2k31's (on the box): ${wholeBoxed.join('') || 'none'}`,
   );
   const otherWithin = (k, n) => otherDistances.filter((d) => d[k] <= n).length;
   console.log(
@@ -1630,7 +1677,8 @@ const txt =
   `# item L2k25: "e", of DejaVu Sans cut to the glyphs of the characters the engine draws in another font, as "♯";\n` +
   `# item L2k26: "a", "c" or "m", of Noto Sans Armenian regular, bold or light, and "o", "p" or "q", of Noto Sans\n` +
   `# Georgian; item L2k30: "N", "B", "L", "I", "J", "K", "F", "G" or "H", the same file cut to Greek and Cyrillic,\n` +
-  `# "r", "s", "t", "u", "v", "w", "x", "y" or "z" to the IPA, and "R" to "Z" so to the signs).\n` +
+  `# "r", "s", "t", "u", "v", "w", "x", "y" or "z" to the IPA, and "R" to "Z" so to the signs; item L2k31: "A", "C" or\n` +
+  `# "D", of Noto Sans Symbols regular, bold or light, and "E", of Noto Sans Symbols 2, for the three).\n` +
   `# Do not edit.\n` +
   engineText;
 // Item L2k18: each file of PART_FONTS cut to the glyphs the "place" lines use (HarfBuzz's subset: each glyph keeps its

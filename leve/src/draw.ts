@@ -177,6 +177,11 @@ const SEGOE_PART_FILES: Record<string, string> = {
   ...segoeScriptCuts('GreekCyrillic', 'NBLIJKFGH'),
   ...segoeScriptCuts('IPA', 'rstuvwxyz'),
   ...segoeScriptCuts('Signs', 'RSTUVWXYZ'),
+  // (item L2k31: Noto Sans Symbols, regular, bold and light, and Noto Sans Symbols 2, for the three: "ↇ", "♣")
+  A: 'fonts/segoe-parts/NotoSansSymbols-Regular.ttf',
+  C: 'fonts/segoe-parts/NotoSansSymbols-Bold.ttf',
+  D: 'fonts/segoe-parts/NotoSansSymbols-Light.ttf',
+  E: 'fonts/segoe-parts/NotoSansSymbols2-Regular.ttf',
 };
 const SEGOE_PART_LETTERS = Object.keys(SEGOE_PART_FILES);
 

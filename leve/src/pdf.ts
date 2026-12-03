@@ -742,7 +742,15 @@ export async function writePdf(
       const away = (i: number) => Math.abs(other[i].dy) >= SEGOE_UPEM / 4 || (ids.length === 1 && Math.abs(other[i].dx) >= 64);
       if (ids.every((i) => other[i].m || away(i))) for (const i of ids) other[i].m ??= [1, 0, 0, 1];
       const advance = other[ids[0]].raw;
-      const text = segoeTextParts(ids.map((i) => other[i]), advance);
+      let text = segoeTextParts(ids.map((i) => other[i]), advance);
+      // Item L2k31: and so where the part the text would start at starts 64 units or more from the character's start
+      // ("‖", Noto Sans's "|" 319 units before it, over the character before): a reader takes a character's place from
+      // its first glyph's start, and Poppler's pdftotext read "ԱԲაბ ‖№■♯" where the app's PDF gives "ԱԲაბ‖№■♯"
+      const from = ids[text.first];
+      if (!text.copy && Math.abs(other[from].dx + (from === ids[0] ? 0 : advance)) >= 64) {
+        for (const i of ids) other[i].m ??= [1, 0, 0, 1];
+        text = segoeTextParts(ids.map((i) => other[i]), advance);
+      }
       const [first, rest, scaled] = [ids[text.first], text.rest.map((k) => ids[k]), text.scaled.map((k) => ids[k])];
       if (text.copy) carriers.set(scaled[0], [place.x[ids[0]] - Math.round((other[ids[0]].dx * place.size) / SEGOE_UPEM), 0]);
       const at = (i: number) => (carriers.has(i) ? 0 : other[i].dx + (i === ids[0] ? 0 : advance));

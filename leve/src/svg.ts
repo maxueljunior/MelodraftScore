@@ -470,8 +470,15 @@ function textElement(state: DrawState, item: DrawText, x: number, y: number, tra
       // from Segoe UI's, laid out at Segoe UI's: pdftotext reads such room after a character as a space, and loses a
       // space under such a glyph (TextOutputDev's minWordBreakSpace); the browser's fallback put "Гора" in bold as
       // narrower glyphs, 0.11 em after "о", and the light "ﬃ" wider, 0.2 em over the space after it)
+      // Item L2k31: and before a space or at the text's end, every such character with another advance: pdftotext takes
+      // the threshold of a space from the gaps of the line, and the gaps that were a space and a little less than the
+      // others read as none ("₪꓾" in segoe-far), where the app's are alike; at the end, so the last character ends where
+      // the app's does ("ⴕ" in segoe-rest). Only there: Chromium's PDF draws the visible text right after such a
+      // character a little wider ("x" after "ﬁ")
       const advances = off ? segoePrintAdvances(p, shown) : null;
-      const fitted = chars.map((_, i) => !!advances && Math.abs(moves[i]) >= fontSizeOf(p.font) / 10);
+      const after = (i: number) => (i + 1 < chars.length ? chars[i + 1] : pieces[index + 1] ? [...shownOf(pieces[index + 1])][0] : '');
+      const spaced = (i: number) => /^\s?$/u.test(after(i) ?? '');
+      const fitted = chars.map((_, i) => !!advances && (Math.abs(moves[i]) >= fontSizeOf(p.font) / 10 || (moves[i] !== 0 && spaced(i))));
       const move = (i: number) => (fitted[i] ? 0 : moves[i]);
       const fit = (i: number) => (fitted[i] ? ` textLength="${qn(advances![i])}" lengthAdjust="spacingAndGlyphs"` : '');
       inner = chars
