@@ -3811,3 +3811,22 @@ No impresso, os caracteres sem tinta (os que se desenham como peças depois do t
 - **Ferramentas** em `.cache/leve/l2k34`: `xsim.mjs` (o `split` do xpdf), `pdfedit.mjs` (o PDF com trocas do mesmo tamanho), `t3.mjs` (as fontes Type3 de um PDF), `exp.mjs` e `e-*.js`, `pdfchars.mjs`, `sim.mjs`, `print.mjs`, `export-all.sh`, `regress.sh`, `compare.sh`, `texts.sh`, `words.mjs`.
 
 **Testes**: `npm test` 1017 (1 pulado); `build:leve` limpo; `test:leve` 126 de 126, rodado sozinho, com um teste novo (o impresso de `segoe-rest`: os 12 caracteres sem tinta da linha light com `textLength` inteiro, e os espaços movidos).
+
+## L2k35. O georgiano de `segoe-far` no texto do impresso (2026-12-03, parado: espera o usuário)
+
+Não há jeito de o xpdf ler essa linha como a do app sem mudar os pixels do impresso. Nada mudou no app; o item fica na fila com a pergunta ao usuário.
+
+**A causa, no código do xpdf 4.06** (`GfxFont::readFontDescriptor`, `TextFontInfo`): a caixa de uma letra vai da linha de base menos `Ascent` até mais `Descent`, do descritor da fonte. O Chromium (Skia) põe toda fonte CFF (Leland, Edwin) em Type3, e o descritor Type3 do Skia só tem `CapHeight`, sem `Ascent` nem `Descent`: o descent das cabeças de nota fica sempre em -0,25 em. No PDF do app (Qt, fonte Type0) a caixa é a padrão, de -0,95 a +0,35. Com a caixa do app (refeita em `xsim.mjs`) a linha sai com espaços; com -0,25 no fundo, só com o topo abaixo de 0,35 em, o que estraga outras linhas (abaixo).
+
+**O que se tentou** (cada PDF do impresso trocado no mesmo tamanho, lido pelo xpdf e pelo Poppler, normal e `-raw`, e as palavras contra as do app, nas 9 fixtures da Segoe UI e em `triumph`; hoje, 277 palavras diferentes no total):
+- **O `CapHeight` da Leland** (o `sCapHeight` da cópia do navegador): de 100 a 350, `segoe-far` sai igual ao app, mas `segoe-rest` separa "Ϥ Ϧ Ϩ Լ Հ" e "უ ჯ ᶕ" (316 a 361); de 400 a 950, a linha continua junta (277 a 285).
+- **A largura do `.notdef` da Leland** (o xpdf tira o tamanho de uma Type3 da primeira largura): 600 e 700 pioram (314 a 386).
+- **O `CapHeight` da Selawik** (o topo das letras da Segoe UI): igual ao `Ascent`, como o Qt escreve, não muda nada; de 0,8 em para cima, `segoe-far` sai igual ao app (270), mas o `-raw` de `segoe-sharp` quebra "Ré♭ Mi♮" em linhas (o `-raw` muda de linha quando o topo de duas letras difere mais de meio tamanho).
+- **A música como caminhos** (as cabeças de nota desenhadas com o contorno do Type3 do Chromium): o PNG do impresso muda em 1649 pixels (25 acima de 40), e o texto perderia as 25 notas que o app tem.
+- Uma cópia sem tinta das notas noutra fonte não serve: o xpdf só tira um caractere repetido quando as caixas coincidem (`removeDuplicates`).
+
+**As opções** (para o usuário):
+1. Deixar como está, como o "∕": o impresso tem os pixels do app, o Poppler lê a linha como o app, e só o xpdf a junta. Recomendado.
+2. Dar ao impresso uma cópia da Leland em TrueType (o Chromium a põe em Type0, com `Ascent` e `Descent`): o texto como o do app, mas as notas impressas mudam um pouco, e pede um conversor de CFF para TrueType.
+
+**Ferramentas** em `.cache/leve/l2k35`: `scan.mjs` (as trocas no PDF e as palavras contra o app), `xsim.mjs` (o do L2k34, com `FOVR` para a caixa de uma fonte, `W0` e `REGION`), `charprocs.mjs` (os glifos Type3 da Leland), `exp.mjs` e `e-paths.js` (a música como caminhos), `fonts.mjs`. O PDF do app de `triumph` está em `real/`.
