@@ -145,7 +145,8 @@ export function reversedContours(outline: number[]): number[] {
  *  only for a text with such a character (segoePartFilesOf). Item L2k20: and Fira Sans, regular, bold and light ("ẞ",
  *  "Ƽ"; a glyph of these files also scaled to Segoe UI's box, or a composite's glyphs each placed on its own). Item
  *  L2k25: and DejaVu Sans cut to the glyphs of the characters the engine draws in another font ("♯" from Bravura, "ﬅ"
- *  from Bravura Text, in a Latin text), downloaded as those files: "d" draws only where the page has the whole file. */
+ *  from Bravura Text, in a Latin text), downloaded as those files: "d" draws only where the page has the whole file.
+ *  Item L2k26: and Noto Sans Armenian and Noto Sans Georgian, regular, bold and light, for those scripts. */
 const SEGOE_PART_FILES: Record<string, string> = {
   d: 'fonts/dejavu/DejaVuSans.ttf',
   n: 'fonts/segoe-parts/NotoSans-Regular.ttf',
@@ -158,6 +159,12 @@ const SEGOE_PART_FILES: Record<string, string> = {
   g: 'fonts/segoe-parts/FiraSans-Bold.ttf',
   h: 'fonts/segoe-parts/FiraSans-Light.ttf',
   e: 'fonts/segoe-parts/DejaVuSans.ttf',
+  a: 'fonts/segoe-parts/NotoSansArmenian-Regular.ttf',
+  c: 'fonts/segoe-parts/NotoSansArmenian-Bold.ttf',
+  m: 'fonts/segoe-parts/NotoSansArmenian-Light.ttf',
+  o: 'fonts/segoe-parts/NotoSansGeorgian-Regular.ttf',
+  p: 'fonts/segoe-parts/NotoSansGeorgian-Bold.ttf',
+  q: 'fonts/segoe-parts/NotoSansGeorgian-Light.ttf',
 };
 const SEGOE_PART_LETTERS = Object.keys(SEGOE_PART_FILES);
 
@@ -193,8 +200,9 @@ export function segoePartFilesOfPage(page: DrawPage, byCharOf: (font: DrawFont) 
       const state = page.states[d.state];
       for (const text of d.texts ?? []) {
         // (only a text with a character of the Latin blocks, the only ones drawn so; item L2k11: or in Greek or Cyrillic,
-        // or "♯" or a Latin ligature)
-        if (!state || !/[ª-ɏḀ-ỿ\p{sc=Greek}\p{sc=Cyrillic}♯ﬀ-ﬆ]/u.test(text.text)) continue;
+        // or "♯" or a Latin ligature; item L2k26: or any other character from "ª" on, as Armenian, Georgian, IPA and the
+        // signs are drawn so too)
+        if (!state || !/[^\u0000-©]/u.test(text.text)) continue;
         const byChar = byCharOf(state.font);
         if (byChar?.size) for (const ch of text.text) for (const file of byChar.get(ch) ?? []) files.add(file);
       }

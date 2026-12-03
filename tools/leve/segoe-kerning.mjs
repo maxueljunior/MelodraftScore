@@ -73,8 +73,13 @@
 // Text in a Latin text) as a part "e<glyph>", of DejaVu Sans cut to those glyphs (DEJAVU_CUT), which the page downloads
 // with such a character as item L2k18's files: "d" needed the whole of DejaVu Sans, which the page has only where the
 // engine draws some character with it.
+// Item L2k26: the rest of the "other" characters too (placedHere): Armenian, Georgian, IPA and the signs, as item L2k24's
+// Greek and Cyrillic, with Noto Sans Armenian and Noto Sans Georgian of the weight for their scripts; a sign the engine
+// may take from a font before DejaVu Sans (Bravura, Bravura Text, Campania: beforeDejaVu) with "e", as item L2k25's.
+// Some 1160 characters more in each weight: the run takes some 2 hours.
 //   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows; downloads
-//   Noto Sans, Inter and Fira Sans from the npm registry into .cache/leve/deps/segoe-parts the first time)
+//   Noto Sans, Inter, Fira Sans, Noto Sans Armenian and Noto Sans Georgian from the npm registry into
+//   .cache/leve/deps/segoe-parts the first time)
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -486,13 +491,16 @@ const LIGATURES = /^[ﬀ-ﬆ]$/u;
  *  UI's is: Campania's GPOS moves it 100 units on) and, in bold, Greek and Cyrillic (the page drew them with DejaVu
  *  Sans's regular glyph, as the web prototype does: its Qt imitates a bold only under 64 pixels, and the texts are laid
  *  out at 1200 dpi). Item L2k24: and Greek and Cyrillic in regular and light too, which the page drew with DejaVu Sans's
- *  glyph at its origin (as one glyph of a free font of the weight, where Segoe UI has its ink). */
-const placedHere = (c) =>
+ *  glyph at its origin (as one glyph of a free font of the weight, where Segoe UI has its ink). Item L2k26: and the
+ *  rest of the "other" characters (SIMPLE_SCRIPTS's), drawn so too: Armenian, Georgian, IPA (the Latin letters outside
+ *  the Latin blocks: "ɐ", "ʃ", "ᴀ", "ꜥ") and the signs (Common: "→", "∞", "‖", "№"; and Coptic, Lisu and Vai). */
+const placedBefore = (c) =>
   c <= 0x24f ||
   (c >= 0x1e00 && c <= 0x1eff) ||
   LIGATURES.test(String.fromCodePoint(c)) ||
   c === 0x266f ||
   /^[\p{sc=Greek}\p{sc=Cyrillic}]$/u.test(String.fromCodePoint(c));
+const placedHere = (c) => placedBefore(c) || SIMPLE_SCRIPTS.test(String.fromCodePoint(c));
 /** Item L2k15: the characters of the Latin blocks without a decomposition that Selawik's glyphs draw as their letter and
  *  what tells it apart (a stroke as the hyphen, the en dash, the macron or the combining short or long stroke overlay; a
  *  hook as a quotation mark, the comma or the cedilla; the parts of a digraph or ligature; "ǀ" and "ǃ" as "|" and "!"),
@@ -664,6 +672,10 @@ const PART_PACKAGES = {
   noto: ['@expo-google-fonts/noto-sans', '0.4.2', 'sha512-zYD8G2ijWLxqmquoQgghNh/x9p0yxWwArD0oxO1oXY1qx5vOd4t0Kbhnu/Cx8RTy08OgA8RtxuULZFaXwVPnPw==', 'OFL-NotoSans.txt'],
   inter: ['@expo-google-fonts/inter', '0.4.2', 'sha512-syfiImMaDmq7cFi0of+waE2M4uSCyd16zgyWxdPOY7fN2VBmSLKEzkfbZgeOjJq61kSqPBNNtXjggiQiSD6gMQ==', 'OFL-Inter.txt'],
   fira: ['@expo-google-fonts/fira-sans', '0.4.1', 'sha512-zQVs67baYyBVEScaCGKG3MBtGe2hPNc7R3Axmj7JmWs310kOem4poL1mB+O52rwfFqiigzxV876BHFZBxoie1Q==', 'OFL-FiraSans.txt', true],
+  // (item L2k26: Noto Sans Armenian and Noto Sans Georgian, as Noto Sans, no reserved font name either: Noto Sans, Inter
+  // and Fira Sans have no Armenian nor Georgian)
+  notoArmenian: ['@expo-google-fonts/noto-sans-armenian', '0.4.2', 'sha512-AHnwnabRI64hwenSeePxp2TICbYK6Wg56o2y5shFTLWLWzwnPXv30r4LGy6NQYk9PliXizDU9Qeyvob6e3tsgQ==', 'OFL-NotoSansArmenian.txt'],
+  notoGeorgian: ['@expo-google-fonts/noto-sans-georgian', '0.4.4', 'sha512-/PsBmFiT2z8BC1UWnvwIe5C5fTGXdWUtVy6LN/gLGpR2KqUfSjVt14nN/qQD1+hMtuH9pGA2MhMBsO8ck033jA==', 'OFL-NotoSansGeorgian.txt'],
 };
 /** Item L2k18: each file a part can be a glyph of besides Selawik and DejaVu Sans ("d"), by the letter before its glyph
  *  in a "place" line (as draw.ts's SEGOE_PART_FILES): [letter, Segoe UI's weight it is for, package, file in the package,
@@ -678,6 +690,13 @@ const PART_FONTS = [
   ['f', 'regular', 'fira', '400Regular/FiraSans_400Regular.ttf', 'FiraSans-Regular.ttf'],
   ['g', 'bold', 'fira', '700Bold/FiraSans_700Bold.ttf', 'FiraSans-Bold.ttf'],
   ['h', 'light', 'fira', '300Light/FiraSans_300Light.ttf', 'FiraSans-Light.ttf'],
+  // (item L2k26: only for the characters of their script, so that the others' lines stay as they were)
+  ['a', 'regular', 'notoArmenian', '400Regular/NotoSansArmenian_400Regular.ttf', 'NotoSansArmenian-Regular.ttf', /^\p{sc=Armenian}$/u],
+  ['c', 'bold', 'notoArmenian', '700Bold/NotoSansArmenian_700Bold.ttf', 'NotoSansArmenian-Bold.ttf', /^\p{sc=Armenian}$/u],
+  ['m', 'light', 'notoArmenian', '300Light/NotoSansArmenian_300Light.ttf', 'NotoSansArmenian-Light.ttf', /^\p{sc=Armenian}$/u],
+  ['o', 'regular', 'notoGeorgian', '400Regular/NotoSansGeorgian_400Regular.ttf', 'NotoSansGeorgian-Regular.ttf', /^\p{sc=Georgian}$/u],
+  ['p', 'bold', 'notoGeorgian', '700Bold/NotoSansGeorgian_700Bold.ttf', 'NotoSansGeorgian-Bold.ttf', /^\p{sc=Georgian}$/u],
+  ['q', 'light', 'notoGeorgian', '300Light/NotoSansGeorgian_300Light.ttf', 'NotoSansGeorgian-Light.ttf', /^\p{sc=Georgian}$/u],
 ];
 const partsDir = 'tools/leve/engine/fonts/segoe-parts';
 /** Item L2k25: DejaVu Sans cut to the glyphs of the "place" lines whose character the engine draws in another font
@@ -688,7 +707,27 @@ const dejaVuCutGlyphs = new Set();
 /** Item L2k25: the characters of placedHere the engine draws with DejaVu Sans where Selawik has them not (Qt's first
  *  font with them, fonts/fallback.txt): the Latin blocks', Greek and Cyrillic; not "♯" (Bravura, or Campania by the
  *  text's script) nor the ligatures (Bravura Text). */
-const engineDrawsInDejaVu = (c) => c <= 0x24f || (c >= 0x1e00 && c <= 0x1eff) || /^[\p{sc=Greek}\p{sc=Cyrillic}]$/u.test(String.fromCodePoint(c));
+/** Item L2k26: the characters of the fonts whose families come before DejaVu Sans in Qt's database (by name, case apart:
+ *  Bravura, Bravura Text, Campania), from res/fonts/fallback.txt as levefontprovider.cpp reads it: whatever the text's
+ *  script, the engine takes such a character from one of them where its writing system is theirs ("♯" and "→"-like
+ *  signs in a Latin text), and from DejaVu Sans otherwise (Armenian, Georgian, the IPA and signs they have not). */
+const beforeDejaVu = (() => {
+  const ranges = [];
+  for (const line of readFileSync(join(cacheDir, 'res/fonts/fallback.txt'), 'utf8').split('\n')) {
+    const fields = line.replace(/\r$/, '').split('\t');
+    if (fields.length !== 7 || fields[1].toLowerCase() >= 'dejavu sans') continue;
+    let after = 0;
+    for (const token of fields[6].trim().split(/\s+/).filter(Boolean)) {
+      const [a, b = '0'] = token.split('+');
+      const first = after + parseInt(a, 16);
+      ranges.push([first, first + parseInt(b, 16)]);
+      after = first + parseInt(b, 16) + 1;
+    }
+  }
+  return (c) => ranges.some(([a, b]) => c >= a && c <= b);
+})();
+const engineDrawsInDejaVu = (c) =>
+  c <= 0x24f || (c >= 0x1e00 && c <= 0x1eff) || /^[\p{sc=Greek}\p{sc=Cyrillic}]$/u.test(String.fromCodePoint(c)) || (!placedBefore(c) && !beforeDejaVu(c));
 /** Item L2k18: a package's files (its tarball, downloaded once into .cache/leve/deps/segoe-parts), by their path in it */
 async function packageFiles(name, version, integrity) {
   const tgz = join(cacheDir, 'deps/segoe-parts', `${name.split('/').pop()}-${version}.tgz`);
@@ -716,11 +755,12 @@ async function packageFiles(name, version, integrity) {
 }
 const partPackages = {};
 for (const [key, [name, version, integrity]] of Object.entries(PART_PACKAGES)) partPackages[key] = await packageFiles(name, version, integrity);
-/** [letter, weight, HarfBuzz's font, file, its glyphs (trueType), only for item L2k20's step] */
-const partFonts = PART_FONTS.map(([letter, weight, key, path, file]) => {
+/** [letter, weight, HarfBuzz's font, file, its glyphs (trueType), only for item L2k20's step, the characters it is for
+ *  (item L2k26; none for all)] */
+const partFonts = PART_FONTS.map(([letter, weight, key, path, file, only]) => {
   if (!partPackages[key].has(path)) throw new Error(`${PART_PACKAGES[key][0]}: no ${path}`);
   const bytes = new Uint8Array(partPackages[key].get(path));
-  return [letter, weight, hb.open(bytes), file, trueType(bytes), Boolean(PART_PACKAGES[key][4])];
+  return [letter, weight, hb.open(bytes), file, trueType(bytes), Boolean(PART_PACKAGES[key][4]), only];
 });
 /** Item L2k18: the glyphs of each file of PART_FONTS the "place" lines use, by its letter */
 const partGlyphs = new Map(PART_FONTS.map(([letter]) => [letter, new Set()]));
@@ -1147,6 +1187,8 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     const target = outlineSegments(segoe, segoeGlyph, 0, 0);
     const own = segoeTt.glyph(segoeGlyph);
     const dejaVuGlyphs = dejaVu.shape(t);
+    // (item L2k26: a new character without Segoe UI's ink, or one DejaVu Sans has not, goes on to the whole loop)
+    if (!placedBefore(c) && (!target.length || dejaVuGlyphs.length !== 1 || !dejaVuGlyphs[0].id)) continue;
     if (dejaVuGlyphs.length !== 1 || !dejaVuGlyphs[0].id) throw new Error(`${weight}: U+${c.toString(16)}: DejaVu Sans has it not`);
     const before = outlineSegments(dejaVu, dejaVuGlyphs[0].id, 0, 0);
     const box = segmentsBox(target);
@@ -1277,6 +1319,8 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     const alone = selawik.shape(t);
     if (alone.length !== 1 || alone[0].id) throw new Error(`${weight}: U+${c.toString(16)}: Selawik shapes it not as its .notdef`);
     const target = outlineSegments(segoe, segoeGlyph, 0, 0);
+    // (item L2k26: not a new character without Segoe UI's ink, a space or a mark the engine draws with no ink)
+    if (!target.length && !placedBefore(c)) continue;
     const box = segmentsBox(target);
     const far = (segments) => Math.round(Math.max(...segmentsBox(segments).map((v, k) => Math.abs(v - box[k]))));
     const glyphOf = (font) => {
@@ -1311,7 +1355,7 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
       );
       return { letter, parts, near: overlap(target, placed), far: far(placed), box: segmentsBox(drawn.flat()) };
     };
-    const fonts = [['d', dejaVu, dejaVuTt, false], ...partFonts.filter((f) => f[1] === weight).map((f) => [f[0], f[2], f[4], f[5]])];
+    const fonts = [['d', dejaVu, dejaVuTt, false], ...partFonts.filter((f) => f[1] === weight && (!f[6] || f[6].test(t))).map((f) => [f[0], f[2], f[4], f[5]])];
     const good = (d) => d.far <= farBefore && d.near > overlapBefore;
     let best = null;
     for (const [letter, font, tt, later] of fonts) {
@@ -1461,7 +1505,9 @@ const txt =
   `# b x + d y before it is moved there: turned, mirrored or scaled; item L2k18: a part "n<glyph>", "b", "l", "i", "j" or\n` +
   `# "k" is the glyph of Noto Sans regular, bold or light or of Inter regular, bold or light, in fonts/segoe-parts/, its\n` +
   `# place in units of 2048 whatever the file's em; item L2k20: "f", "g" or "h", of Fira Sans regular, bold or light;\n` +
-  `# item L2k25: "e", of DejaVu Sans cut to the glyphs of the characters the engine draws in another font, as "♯").\n` +
+  `# item L2k25: "e", of DejaVu Sans cut to the glyphs of the characters the engine draws in another font, as "♯";\n` +
+  `# item L2k26: "a", "c" or "m", of Noto Sans Armenian regular, bold or light, and "o", "p" or "q", of Noto Sans\n` +
+  `# Georgian).\n` +
   `# Do not edit.\n` +
   engineText;
 // Item L2k18: each file of PART_FONTS cut to the glyphs the "place" lines use (HarfBuzz's subset: each glyph keeps its

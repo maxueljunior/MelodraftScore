@@ -734,6 +734,13 @@ export async function writePdf(
       const count = other[order[n]].parts;
       if (!count) continue;
       const ids = order.slice(n, n + count);
+      // Item L2k26: where no part is on the line (each a quarter of the em or more off it: "₂", a subscript glyph moved
+      // down where Segoe UI has its ink), or the one part starts 64 units or more from the character's start ("−",
+      // Noto Sans's moved 108 on), the parts as paths and the text on the invisible copy at the character's start, as
+      // where every part has a scale: a reader took "₂" to a line of its own ("H ₂ O"), and Poppler's pdftotext put a
+      // space before "−" ("―′″ −", the glyph before it of another font)
+      const away = (i: number) => Math.abs(other[i].dy) >= SEGOE_UPEM / 4 || (ids.length === 1 && Math.abs(other[i].dx) >= 64);
+      if (ids.every((i) => other[i].m || away(i))) for (const i of ids) other[i].m ??= [1, 0, 0, 1];
       const advance = other[ids[0]].raw;
       const text = segoeTextParts(ids.map((i) => other[i]), advance);
       const [first, rest, scaled] = [ids[text.first], text.rest.map((k) => ids[k]), text.scaled.map((k) => ids[k])];

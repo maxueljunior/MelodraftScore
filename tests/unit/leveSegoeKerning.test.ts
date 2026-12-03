@@ -407,11 +407,11 @@ describe('segoeParts', () => {
     // drawn whole in another font, as one glyph of DejaVu Sans, Noto Sans or Inter moved, and (item L2k20) 52, 59 and 50
     // with Fira Sans too, a glyph scaled or a composite's glyphs each placed; and (item L2k11) the 6 ligatures Selawik's
     // letters draw, "♯" and "ﬅ" in each weight, and 740 Greek and Cyrillic letters in bold (item L2k24: 741, and 739 in
-    // regular and in light)
+    // regular and in light), and (item L2k26) 1163, 1158 and 1168 Armenian, Georgian, IPA and signs
     expect([places('selawk.ttf').size, places('selawkb.ttf').size, places('selawkl.ttf').size]).toEqual([
-      160 + 174 + 54 + 15 + 52 + 8 + 739,
-      167 + 174 + 49 + 12 + 59 + 8 + 741,
-      171 + 174 + 56 + 15 + 50 + 8 + 739,
+      160 + 174 + 54 + 15 + 52 + 8 + 739 + 1163,
+      167 + 174 + 49 + 12 + 59 + 8 + 741 + 1158,
+      171 + 174 + 56 + 15 + 50 + 8 + 739 + 1168,
     ]);
     // "ố": Selawik's "ô" (its "o" and circumflex) and the acute, which Segoe UI puts on the circumflex's right and not
     // above it; "ǎ": the "a" 8 units to the left, as Segoe UI's first component
@@ -596,18 +596,19 @@ describe('the "other" characters drawn as Selawik’s parts', () => {
 
   it('cuts the engine’s piece where its characters are drawn as parts, in the text’s own font', () => {
     const partsOf = (f: DrawFont, ch: string) => segoeDrawnAsParts(regular, ch) && f === segoe;
-    // "AạԱe": "ạԱ" measured as Segoe UI's glyphs, drawn in DejaVu Sans by the engine's piece
-    const pieces = textPieces({ text: 'AạԱe', runs: [[0, 1, ''], [1, 2, dejaVu, 0, 0, 3], [3, 1, '', 0, 0, 2]] }, segoe, partsOf);
+    // "AạՒe": "ạՒ" measured as Segoe UI's glyphs, drawn in DejaVu Sans by the engine's piece (item L2k26: "Ւ", as
+    // "Ա" was, has no line)
+    const pieces = textPieces({ text: 'AạՒe', runs: [[0, 1, ''], [1, 2, dejaVu, 0, 0, 3], [3, 1, '', 0, 0, 2]] }, segoe, partsOf);
     expect(pieces.map((p) => [p.text, p.font.family, p.segoe ? p.segoe.next : null, Boolean(p.joined), Boolean(p.parts)])).toEqual([
       ['A', 'Segoe UI', null, false, false],
-      ['ạ', 'Segoe UI', 'Ա', true, true],
-      ['Ա', dejaVu, 'e', true, false],
+      ['ạ', 'Segoe UI', 'Ւ', true, true],
+      ['Ւ', dejaVu, 'e', true, false],
       ['e', 'Segoe UI', null, true, false],
     ]);
     expect(pieces[0].next).toBe('ạ');
     // as before without partsOf, or with no character drawn so
     expect(textPieces({ text: 'ạ', runs: [[0, 1, dejaVu, 0, 0, 1]] }, segoe).map((p) => p.font.family)).toEqual([dejaVu]);
-    expect(textPieces({ text: 'Ա', runs: [[0, 1, dejaVu, 0, 0, 1]] }, segoe, partsOf).map((p) => p.font.family)).toEqual([dejaVu]);
+    expect(textPieces({ text: 'Ւ', runs: [[0, 1, dejaVu, 0, 0, 1]] }, segoe, partsOf).map((p) => p.font.family)).toEqual([dejaVu]);
   });
 });
 
@@ -977,8 +978,8 @@ describe('the ligatures, "♯" and the bold Greek and Cyrillic nearer Segoe UI�
     }
   });
 
-  // (item L2k24: and in regular and light, with a glyph of the weight's free fonts or DejaVu Sans's moved; Armenian and
-  // Georgian as before)
+  // (item L2k24: and in regular and light, with a glyph of the weight's free fonts or DejaVu Sans's moved; item L2k26:
+  // Armenian and Georgian too, below)
   it('draws Greek and Cyrillic with a glyph of the weight', () => {
     const weights: [string, Map<string, number>, string][] = [
       ['selawk.ttf', regular, 'Regular'],
@@ -995,7 +996,6 @@ describe('the ligatures, "♯" and the bold Greek and Cyrillic nearer Segoe UI�
         const parts = segoeParts(pairs, c)!.parts;
         expect(parts.every((p) => !p.file || p.file === 'fonts/dejavu/DejaVuSans.ttf' || files.includes(p.file)), `${file} ${c}`).toBe(true);
       }
-      for (const c of 'Աა') expect(segoeParts(pairs, c), `${file} ${c}`).toBeUndefined();
       // the cut files have their glyphs
       for (const cut of files) {
         const ids = drawn.flatMap((ch) => segoeParts(pairs, ch)!.parts.filter((p) => p.file === cut).map((p) => p.id));
@@ -1043,14 +1043,15 @@ describe('the ligatures, "♯" and the bold Greek and Cyrillic nearer Segoe UI�
     expect(segoeParts(light, 'ﬅ')!.parts.map((p) => p.file)).toEqual(['fonts/segoe-parts/NotoSans-Light.ttf']);
     const outlines = trueTypeOutlines(readFileSync('tools/leve/engine/fonts/segoe-parts/DejaVuSans.ttf'), ids);
     for (const id of ids) expect(outlines.get(id)?.length, `${id}`).toBeGreaterThan(0);
-    // no other character's: the others keep the whole file, which the engine draws them with
+    // no other character's of the Latin blocks, Greek or Cyrillic: the engine draws them with the whole file (item L2k26:
+    // only the signs and IPA a font before DejaVu Sans has, below)
     for (const [file, pairs] of [
       ['selawk.ttf', regular],
       ['selawkb.ttf', bold],
       ['selawkl.ttf', light],
     ] as const) {
       const withCut = [...others(file).keys()].filter((c) => segoeParts(pairs, c)?.parts.some((p) => p.file === cut));
-      expect(withCut.join(''), file).toBe(file === 'selawkl.ttf' ? '♯' : '♯ﬅ');
+      expect(withCut.filter((c) => /^[\u0000-ɏḀ-ỿﬀ-ﬆ♯\p{sc=Greek}\p{sc=Cyrillic}]$/u.test(c)).join(''), file).toBe(file === 'selawkl.ttf' ? '♯' : '♯ﬅ');
     }
     const font: DrawFont = { family: 'Segoe UI', pointSize: 10, weight: 50, italic: false };
     const page = (text: string): DrawPage =>
@@ -1060,6 +1061,66 @@ describe('the ligatures, "♯" and the bold Greek and Cyrillic nearer Segoe UI�
     expect(segoePartFilesOfPage(page('Fá♯ menor'), of)).toEqual([cut]);
     expect(segoePartFilesOfPage(page('ﬅo'), of)).toEqual([cut]);
     expect(segoePartFilesOfPage(page('Fá menor'), of)).toEqual([]);
+  });
+
+  // Item L2k26: Armenian, Georgian, IPA and the signs, which the page drew with DejaVu Sans's regular glyph at its origin,
+  // as one glyph of a free font of the weight (Noto Sans Armenian and Noto Sans Georgian for their scripts) where Segoe
+  // UI has its ink; a sign the engine may take from a font before DejaVu Sans (Campania's "₂", Bravura's "⅛"), from the
+  // cut file of item L2k25, downloaded for a Latin text with it
+  it('draws Armenian, Georgian, IPA and the signs with a glyph of the weight', () => {
+    const cut = 'fonts/segoe-parts/DejaVuSans.ttf';
+    const weights: [string, Map<string, number>, string][] = [
+      ['selawk.ttf', regular, 'Regular'],
+      ['selawkb.ttf', bold, 'Bold'],
+      ['selawkl.ttf', light, 'Light'],
+    ];
+    const scripts: [string, RegExp, number][] = [
+      ['Armenian', /^\p{sc=Armenian}$/u, 0.9],
+      ['Georgian', /^\p{sc=Georgian}$/u, 0.95],
+      ['IPA', /^\p{sc=Latin}$/u, 0.98],
+      ['signs', /^\p{sc=Common}$/u, 0.95],
+    ];
+    for (const [file, pairs, weight] of weights) {
+      const own = [...others(file)].filter(([c, o]) => c > 'ɏ' && !/^[Ḁ-ỿﬀ-ﬆ♯]$/u.test(c) && o.parts.length);
+      for (const [name, script, share] of scripts) {
+        const chars = own.filter(([c]) => script.test(c)).map(([c]) => c);
+        const drawn = chars.filter((c) => segoeParts(pairs, c));
+        expect(drawn.length / chars.length, `${file} ${name}`).toBeGreaterThan(share);
+      }
+      const armenian = `fonts/segoe-parts/NotoSansArmenian-${weight}.ttf`;
+      const georgian = `fonts/segoe-parts/NotoSansGeorgian-${weight}.ttf`;
+      // Armenian and Georgian mostly with Noto Sans Armenian's and Noto Sans Georgian's glyph, else DejaVu Sans's (from
+      // its cut file for the Armenian ligatures "ﬔ ﬕ", which Bravura Text has)
+      for (const [name, script, cutFile] of [
+        ['Armenian', /^\p{sc=Armenian}$/u, armenian],
+        ['Georgian', /^\p{sc=Georgian}$/u, georgian],
+      ] as const) {
+        const drawn = own.filter(([c]) => script.test(c) && segoeParts(pairs, c)).map(([c]) => segoeParts(pairs, c)!.parts);
+        expect(drawn.every((parts) => parts.every((p) => [cutFile, cut, 'fonts/dejavu/DejaVuSans.ttf'].includes(p.file!))), `${file} ${name}`).toBe(true);
+        expect(drawn.filter((parts) => parts[0].file === cutFile).length / drawn.length, `${file} ${name}`).toBeGreaterThan(0.4);
+      }
+      for (const c of 'Աբ') expect(segoeParts(pairs, c)!.parts.map((p) => p.file), `${file} ${c}`).toEqual([armenian]);
+      for (const c of 'აბ') expect(segoeParts(pairs, c)!.parts.map((p) => p.file), `${file} ${c}`).toEqual([georgian]);
+      // the signs a font before DejaVu Sans has from the cut file, the others from the whole file or a free font's
+      for (const c of '₂⁴⅛') expect(segoeParts(pairs, c)?.parts.every((p) => p.file === cut || (p.file && p.file !== 'fonts/dejavu/DejaVuSans.ttf')), `${file} ${c}`).toBe(true);
+      // (the cut file of DejaVu Sans: "₂ ⅺ ﬔ ﬕ" in regular; in bold and light the signs are other fonts' glyphs)
+      for (const cutFile of pairs === regular ? [armenian, georgian, cut] : [armenian, georgian]) {
+        const ids = own.flatMap(([c]) => segoeParts(pairs, c)?.parts.filter((p) => p.file === cutFile).map((p) => p.id) ?? []);
+        expect(ids.length, cutFile).toBeGreaterThan(0);
+        const outlines = trueTypeOutlines(readFileSync(cutFile.replace('fonts/segoe-parts/', 'tools/leve/engine/fonts/segoe-parts/')), ids);
+        for (const id of ids) expect(outlines.get(id)?.length, `${cutFile} ${id}`).toBeGreaterThan(0);
+      }
+    }
+    // the files a page downloads, by its texts' characters
+    const font: DrawFont = { family: 'Segoe UI', pointSize: 10, weight: 50, italic: false };
+    const page = (text: string): DrawPage =>
+      ({ states: { 0: { font } }, item: { datas: [{ state: 0, texts: [{ text }] }], children: [] } }) as unknown as DrawPage;
+    const byChar = segoePartFilesByChar(regular);
+    const of = (f: DrawFont) => (f.family === 'Segoe UI' ? byChar : null);
+    expect(segoePartFilesOfPage(page('H₂O'), of)).toEqual([cut]);
+    expect(segoePartFilesOfPage(page('Աբ'), of)).toEqual(['fonts/segoe-parts/NotoSansArmenian-Regular.ttf']);
+    expect(segoePartFilesOfPage(page('ბა'), of)).toEqual(['fonts/segoe-parts/NotoSansGeorgian-Regular.ttf']);
+    expect(segoePartFace('fonts/segoe-parts/NotoSansGeorgian-Bold.ttf')).toEqual({ file: 'fonts/segoe-parts/NotoSansGeorgian-Bold.ttf', bold: true, italic: false });
   });
 
   it('gives a ligature’s parts one text in the PDF, at its advance', () => {

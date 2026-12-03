@@ -2426,6 +2426,58 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L2k26: signs the engine takes from Campania or Bravura in a Latin text ("H₂O", "⅛"), IPA, Armenian and Georgian
+  // in Segoe UI, regular, bold and light: drawn with a glyph of the weight (DejaVu Sans's, from its cut file for those
+  // signs; Noto Sans Armenian's and Noto Sans Georgian's) where Segoe UI has its ink. Against the desktop's SVG
+  // (segoe-signs-desktop.svg, MuseScore4.exe -r 120 -o): the title's "₂" with its ink's centre where the app's is, to
+  // 4 units (1/1200 inch; before, Campania's at 27 in y). Printing lays those characters out without ink.
+  test("a score's texts in Segoe UI with signs, IPA, Armenian and Georgian", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    const files: string[] = [];
+    page.on('request', (r) => {
+      if (/\/fonts\//.test(r.url())) files.push(r.url().split('/fonts/').pop()!.split('?')[0]);
+    });
+    await page.locator('#file').setInputFiles('tests/fixtures/canvas/segoe-signs.mscz');
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    await page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click())).bytes.toString('utf8');
+    // the title's contours: "H", then "₂"
+    const sub = (text: string) => {
+      const d = text.match(/<path class="Text"[^>]*? d="([^"]*)"/)![1];
+      const n = d.split('M')[2].match(/-?[\d.]+(e-?\d+)?/g)!.map(Number);
+      const xs = n.filter((_, i) => i % 2 === 0);
+      const ys = n.filter((_, i) => i % 2 === 1);
+      return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+    };
+    const app = sub(readFileSync('tests/fixtures/canvas/segoe-signs-desktop.svg', 'utf8'));
+    sub(svg).forEach((v, i) => expect(Math.abs(v - app[i]), `${i ? 'y' : 'x'}`).toBeLessThanOrEqual(4));
+    await page.evaluate(() => {
+      (window as unknown as { printed: number }).printed = 0;
+      window.print = () => void ((window as unknown as { printed: number }).printed += 1);
+    });
+    await page.keyboard.press('Control+P');
+    await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+    const hidden = await page.evaluate(() =>
+      [...document.querySelectorAll('#print-root text')].map((t) => [t.textContent, [...t.querySelectorAll('tspan[fill-opacity="0"]')].map((s) => s.textContent).join('')]),
+    );
+    expect(hidden.find(([text]) => text === 'H₂O e x⁴ ⅛ nota')?.[1]).toBe('₂⁴⅛');
+    expect(hidden.find(([text]) => text?.startsWith('Ա Բ'))?.[1]).toBe('ԱԲաბაʃɐʔ');
+    expect(files).toContain('segoe-parts/DejaVuSans.ttf');
+    for (const weight of ['Regular', 'Bold', 'Light']) {
+      expect(files).toContain(`segoe-parts/NotoSansArmenian-${weight}.ttf`);
+      expect(files).toContain(`segoe-parts/NotoSansGeorgian-${weight}.ttf`);
+    }
+    await context.close();
+  });
+
   // Item L4u: gradients, a style sheet and clip paths as the desktop app exports them (MuseScore4.exe -r 120 -o): in
   // the SVG the shapes with the style sheet's colours, a gradient as black and the clipped shapes whole; in the PDF a
   // gradient as a shading pattern. Item L4v: the text in Edwin and Arial (Liberation Sans) as outlines (SVG) and in its
