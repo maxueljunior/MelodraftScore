@@ -87,6 +87,8 @@
 // Item L2k32: "ꟷ" as Selawik's en dash longer and thicker, "ꞽ" as the dotless "ı" and Noto Sans's hook above (item
 // L2k21's pieces, now also of another free font: "noto:̉"), "Լ" as "L" and a short stem, the light "ᶉ" as "r" and "ȷ",
 // and the Coptic "Ϣ", "Ϫ" with Noto Sans Coptic (LAST_FONTS).
+// Item L2k33: "Ϧ" as Selawik's "h", "ȷ" and "_"; "₯" and "Զ" as DejaVu Sans's glyph narrower or shorter and Selawik's
+// pieces for what it has not (a piece of DejaVu Sans: "dejavu:₯").
 //   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows; downloads
 //   Noto Sans, Inter, Fira Sans, Noto Sans Armenian, Noto Sans Georgian, Noto Sans Symbols, Noto Sans Symbols 2 and Noto
 //   Sans Coptic from the npm registry into .cache/leve/deps/segoe-parts the first time)
@@ -679,10 +681,20 @@ const PIECES_LATER = {
   'ꞽ': ['0.5', '0.55', '0.6', '0.65', '0.7'].flatMap((x) => ['0.8', '0.85', '0.9', '0.95'].map((y) => `ı@s1x1.05,noto:̉@s${x}x${y}`)).join(' '),
   'Լ': 'L,ı@s1x0.2 L,ı@s1x0.25 L@s1.1x1,ı@s1x0.2 L@s1.1x1,ı@s1x0.25 L@s1.13x1,ı@s1x0.22',
   'ᶉ': 'r,ȷ r,ȷ@s1x0.6 r,ȷ@s1x0.5 r,ȷ@s0.9x0.5 r,ȷ@s0.9x0.4',
+  // Item L2k33: Segoe UI's Coptic "Ϧ" is an "h" whose right leg goes on below the baseline and curls left to the stem's
+  // left (DejaVu Sans's and Noto Sans Coptic's curl stops at the stem): Selawik's "h" a little shorter, its "ȷ" for the
+  // leg and its "_" for the curl's end. Its "₯" is DejaVu Sans's form, a looped "D" and "ρ", with the "ρ" higher and a
+  // tick above the "D": DejaVu Sans's glyph narrower and shorter, Selawik's acute for the tick and a small "o" for the
+  // loop, which goes further left. Its "Զ" has the bar's two ends going down 200 units below the baseline: DejaVu Sans's
+  // glyph and two short "ı" (as item L2k32's "Լ"). (.cache/leve/l2k33/explore.mjs)
+  'Ϧ': 'h@s1.05x0.96,ȷ@s1x0.85,_ h@s1x0.96,ȷ@s1x0.85,_ h@s1.05x0.93,ȷ,_ h@s1x0.92,ȷ,_ h@s1x0.93,ȷ,_@s1x1.2',
+  '₯': 'dejavu:₯@s0.95x0.9,´,o@s0.4 dejavu:₯@s0.9x0.9,´,o@s0.4 dejavu:₯@s0.9x0.92,´,o@s0.35 dejavu:₯@s0.9x0.92,´,o@s0.4',
+  'Զ': 'dejavu:Զ,ı@s1x0.25,ı@s1x0.25 dejavu:Զ@s0.95x1,ı@s1x0.25,ı@s1x0.25 dejavu:Զ@s0.9x1,ı@s1x0.3,ı@s1x0.3 dejavu:Զ@s0.95x1,ı@s1x0.3,ı@s1x0.3',
 };
 /** Item L2k16: a part of PIECES_LATER's ways that is a glyph of another free font of the weight (PART_FONTS's), by the
- *  family before ":" ("noto:̉"), not Selawik's (only in the ways of characters with marks, item L2k22's) */
-const PART_OTHER = /^(noto|inter|fira):/;
+ *  family before ":" ("noto:̉"), not Selawik's (only in the ways of characters with marks, item L2k22's). Item L2k33: or
+ *  DejaVu Sans's ("dejavu:₯"), written "d" (or DEJAVU_CUT's letter, as a whole glyph of it) */
+const PART_OTHER = /^(noto|inter|fira|dejavu):/;
 /** Item L2k17: a part of PIECES's turned, mirrored or scaled ("e@r", "E@m", "a@s0.6"; item L2k21: "o@s0.55x0.4", its
  *  width and its height apart) from its box ([xMin, yMin, xMax, yMax]) as [[a, b, c, d], [e, f]]: x' = a x + c y + e,
  *  y' = b x + d y + f. Item L2k19: a mirrored part scaled too ("3@m0.95x1", about the middle of its bottom), and a
@@ -1322,6 +1334,7 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
      *  its simple glyphs, their places in units of 2048 (a glyph's own scale `m` without the file's em, as the "place"
      *  line has it; segments adds it) */
     const otherSimple = (family, text) => {
+      if (family === 'dejavu') return simple(text, dejaVu, dejaVuTt);
       const [, , font, , tt] = partFonts.find((f, i) => f[1] === weight && PART_FONTS[i][2] === family);
       const k = 2048 / font.info.upem;
       let pen = 0;
@@ -1539,7 +1552,8 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
       const pieceDrawing = (way) => {
         const groups = piecesOf(way).map((p) => {
           const other = PART_OTHER.exec(p);
-          const of = other ? partFonts.find((f, i) => f[1] === weight && PART_FONTS[i][2] === other[1]) : null;
+          // (item L2k33: DejaVu Sans's, "d")
+          const of = !other ? null : other[1] === 'dejavu' ? ['d', , dejaVu, 'DejaVu Sans', dejaVuTt] : partFonts.find((f, i) => f[1] === weight && PART_FONTS[i][2] === other[1]);
           const [font, tt, letter] = of ? [of[2], of[4], of[0]] : [selawik, selawikTt, undefined];
           const k = 2048 / font.info.upem;
           const segs = (id, x, y, n) => outlineSegments(font, id, x, y, k === 1 ? n : multiply(n, [k, 0, 0, k]));
@@ -1639,8 +1653,14 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     else if (letter && letter !== 'd') for (const [g] of best.parts) partGlyphs.get(letter).add(g);
     wholeBy.set(letter, (wholeBy.get(letter) ?? '') + t);
     // (item L2k32: a part of item L2k21's pieces with a file of its own, of the file cut to the character's script)
+    // (item L2k33: a part of DejaVu Sans as a whole glyph of it, "d" or the cut file's letter)
     const partLetter = (g, own) => {
       if (!own) return letter;
+      if (own === 'd') {
+        if (engineDrawsInDejaVu(c)) return 'd';
+        dejaVuCutGlyphs.add(g);
+        return DEJAVU_CUT[0];
+      }
       const cut = cutLetter(own, c);
       partGlyphs.get(cut).add(g);
       return cut;

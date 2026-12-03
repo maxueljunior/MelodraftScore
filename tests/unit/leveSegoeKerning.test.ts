@@ -1093,12 +1093,13 @@ describe('the ligatures, "♯" and the bold Greek and Cyrillic nearer Segoe UI�
       const armenian = `fonts/segoe-parts/NotoSansArmenian-${weight}.ttf`;
       const georgian = `fonts/segoe-parts/NotoSansGeorgian-${weight}.ttf`;
       // Armenian and Georgian mostly with Noto Sans Armenian's and Noto Sans Georgian's glyph, else DejaVu Sans's (from
-      // its cut file for the Armenian ligatures "ﬔ ﬕ", which Bravura Text has; item L2k32: "Լ" as Selawik's "L" and "ı")
+      // its cut file for the Armenian ligatures "ﬔ ﬕ", which Bravura Text has; item L2k32: "Լ" as Selawik's "L" and "ı";
+      // item L2k33: "Զ" as DejaVu Sans's glyph and two "ı")
       for (const [name, script, cutFile] of [
         ['Armenian', /^\p{sc=Armenian}$/u, armenian],
         ['Georgian', /^\p{sc=Georgian}$/u, georgian],
       ] as const) {
-        const drawn = own.filter(([c]) => script.test(c) && c !== 'Լ' && segoeParts(pairs, c)).map(([c]) => segoeParts(pairs, c)!.parts);
+        const drawn = own.filter(([c]) => script.test(c) && !'ԼԶ'.includes(c) && segoeParts(pairs, c)).map(([c]) => segoeParts(pairs, c)!.parts);
         expect(drawn.every((parts) => parts.every((p) => [cutFile, cut, 'fonts/dejavu/DejaVuSans.ttf'].includes(p.file!))), `${file} ${name}`).toBe(true);
         expect(drawn.filter((parts) => parts[0].file === cutFile).length / drawn.length, `${file} ${name}`).toBeGreaterThan(0.4);
       }
@@ -1202,6 +1203,27 @@ describe('the ligatures, "♯" and the bold Greek and Cyrillic nearer Segoe UI�
       for (const id of ids) expect(outlines.get(id)?.length, `${cutFile} ${id}`).toBeGreaterThan(0);
     }
     expect(segoePartFace('fonts/segoe-parts/NotoSansCoptic-Regular.ttf')?.bold).toBe(false);
+  });
+
+  // Item L2k33: "Ϧ" as Selawik's "h", "ȷ" and "_"; "₯" as DejaVu Sans's glyph narrower and shorter, Selawik's acute and a
+  // small "o"; "Զ" as DejaVu Sans's glyph and two short "ı" for the bar's ends, 200 units below the baseline
+  it('draws Khei, the drachma and Za with pieces, DejaVu Sans’s glyph among them', () => {
+    for (const [file, pairs] of [
+      ['selawk.ttf', regular],
+      ['selawkb.ttf', bold],
+      ['selawkl.ttf', light],
+    ] as const) {
+      const drawn = (c: string) => segoeParts(pairs, c)!.parts;
+      expect(drawn('Ϧ').map((p) => p.file ?? null), file).toEqual([null, null, null]);
+      const dejaVu = 'fonts/dejavu/DejaVuSans.ttf';
+      const [drachma, ...drachmaPieces] = drawn('₯');
+      expect([drachma.file, ...drachmaPieces.map((p) => p.file ?? null)], file).toEqual([dejaVu, null, null]);
+      expect(drachma.m![0], file).toBeLessThan(1);
+      expect(drachma.m![3], file).toBeLessThan(1);
+      const [za, ...ends] = drawn('Զ');
+      expect([za.file, ...ends.map((p) => p.file ?? null)], file).toEqual([dejaVu, null, null]);
+      for (const end of ends) expect(end.y, file).toBe(-200);
+    }
   });
 
   it('gives a ligature’s parts one text in the PDF, at its advance', () => {
