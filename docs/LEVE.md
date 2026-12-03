@@ -57,11 +57,20 @@ PROBLEMA: <só se BLOQUEADO ou PRECISA_DO_USUARIO: o que travou, as opções e a
 
 ## Fila
 
-A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, tocar e exportar**. Depois vêm escrever notas e o resto das funções do protótipo. Se um item se mostrar grande demais para uma sessão, o agente faz a primeira parte, divide o resto em itens novos logo abaixo e marca só o que fez.
+O **primeiro lançamento** (decisão do usuário em 2026-12-03) é **abrir, ver, tocar e exportar, e escrever notas**: Os acabamentos ficam em "Depois do lançamento". Se um item se mostrar grande demais para uma sessão, o agente faz a primeira parte, divide o resto em itens novos logo abaixo e marca só o que fez.
 
 **Feitos:** a lista e o que cada um entregou estão em `docs/LEVE-REGISTRO.md`.
 
-*Ordem (revista em 2026-11-17): exportar, abrir, partes e os formatos; os acabamentos; e o L8 só quando a fila acabar, porque o essencial é tudo o que o protótipo faz.*
+*Ordem (revista em 2026-12-03): escrever notas (L9, que se divide em itens logo abaixo dele), o celular (L7h, L5u) e o L8, que fecha o lançamento com o usuário.*
+
+- [ ] **L9. Planejar escrever notas [Fable]**: ler como o MuseScore 4.7.6 faz a entrada de notas (o modo, a barra, os atalhos; o que o motor já faz no Braille, L3f2, e no Desfazer, L7c) e dividir em itens L9a, L9b… logo abaixo deste, cada um com o "pronto" e a prova contra o MuseScore. O lançamento pede: o modo de entrada de notas e as durações; as notas pelas letras, pelo clique e pelo toque, para cima e para baixo e a oitava; pausas, acidentes, pontos, ligaduras e quiálteras; selecionar, apagar, copiar, recortar e colar; desfazer e refazer; computador, tablet e celular. Paletas e inspetor ficam para depois do lançamento.
+- [ ] **L7h. Os limites das abas guardadas num aparelho de verdade (com o usuário) [Opus]**: no PC, uma `triumph` guardada custa 2,9 MB no motor e uma `goldberg` 99 MB; a aba solta volta em 0,65 a 2,4 s (guardada, 0,12 s). Num Android pelo USB (`adb forward tcp:9222 localabstract:chrome_devtools_remote`, `adb reverse tcp:4174 tcp:4174`), `measure-switch.mjs --cdp=http://localhost:9222`; acertar `ENGINE_SCORES` e `ENGINE_BUDGET_MB` (L7g).
+- [ ] **L5u. Blocos de áudio num celular de verdade (com o usuário) [Opus]**: no PC, nenhum bloco atrasado; com o áudio 6 vezes mais lento (emulado), atrasos desde o primeiro bloco (L5i). Android pelo USB, o `adb` como no L7h, e `measure-app.mjs --play --blocks --control --seconds=40 --cdp=http://localhost:9222`.
+- [ ] **L8. Fechar o primeiro lançamento (com o usuário):** mostrar o que abre, toca, exporta e escreve, com as medidas, e combinar onde publicar.
+
+### Depois do lançamento
+
+Seguem no escopo (decisão de 2026-12-03); uma diferença que sobra vira item novo aqui.
 
 - [ ] **L2k36. Os espaços do grego e do cirílico de `segoe-greek` no `pdftotext` [Opus]**: depois do L2k27, o xpdf separa a linha light "ὖ ὗ Ϛ ϛ ϋ ῠ" do PDF, que no app sai junta (antes do L2k27 saía junta, e "ꙮ ꚉ ꙓ ѹ ꚁ ԧ" junta, que agora sai como no app); no impresso, o xpdf e o Poppler juntam "Ꚉ ꙟ Ꙏ Ꚁ" e "dó Ꚉ", que o app separa (já antes). Ver os vãos como no L2k32 (`sim.mjs`).
 - [ ] **L2k28. O "♭" e o "♮" num texto em Segoe UI [Opus]**: a Segoe UI não os tem; o app os mede e desenha com outra fonte do Windows, e o motor com a Bravura (o fallback do protótipo). Em `segoe-sharp` (L2k25), "Ré♭ Mi♮ ♭♮" sai em 5 caminhos como no app, a 19 a 322 de 1/1200 pol. das caixas dele. Saber a fonte do app e medir os avanços, como as linhas `other`.
@@ -78,9 +87,6 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 - [ ] **L2h5. O stem darkening dos textos de menos de 2 pontos [Opus]**: o FreeType do app engrossa o glifo CFF no tamanho do texto a 1200 dpi, e só abaixo de uns 2 pt isso muda o PNG (L2h3). Pede o contorno dos glifos (`ft.ts`).
 - [ ] **L2h6. O texto girado e o "3" itálico [Opus]**: depois do L2h4, o "gliss." girado de `triumph` difere do PNG do app em 0,17 (120 dpi) e 0,31 (300 dpi) da tinta, e o "3" itálico da FreeSerif em 0,51 e 0,26. Ver como o Qt desenha o glifo girado e o itálico.
 - [ ] **L5r2. Entrada de notas pelo MIDI [Opus]**, quando houver escrever notas: as teclas na entrada de notas (`addNoteToScore`, `startNoteInputIfNeed`, velocidade, duração, tempo real) e Preferências > Entrada de notas > Dispositivos MIDI (hoje nos padrões). Casos `notes`, `start`, `disabled` e `preview-off` de `keys/midi-check.mjs`; a prévia de som é do L5r.
-- [ ] **L7h. Os limites das abas guardadas num aparelho de verdade (com o usuário) [Opus]**: no PC, uma `triumph` guardada custa 2,9 MB no motor e uma `goldberg` 99 MB; a aba solta volta em 0,65 a 2,4 s (guardada, 0,12 s). Num Android pelo USB (`adb forward tcp:9222 localabstract:chrome_devtools_remote`, `adb reverse tcp:4174 tcp:4174`), `measure-switch.mjs --cdp=http://localhost:9222`; acertar `ENGINE_SCORES` e `ENGINE_BUDGET_MB` (L7g).
-- [ ] **L5u. Blocos de áudio num celular de verdade (com o usuário) [Opus]**: no PC, nenhum bloco atrasado; com o áudio 6 vezes mais lento (emulado), atrasos desde o primeiro bloco (L5i). Android pelo USB, o `adb` como no L7h, e `measure-app.mjs --play --blocks --control --seconds=40 --cdp=http://localhost:9222`.
-- [ ] **L8. Fechar a primeira entrega (com o usuário):** mostrar ao usuário o que abre, toca e exporta, com as medidas, e perguntar a ordem da próxima fatia (escrever notas, paletas, inspetor, as contas de 2026-11-20 e o resto).
 
 ## Decisões tomadas
 
@@ -94,11 +100,12 @@ A primeira entrega, escolhida pelo usuário em 2026-11-15, é **abrir, ver, toca
 - 2026-11-20 (usuário): a Arial Narrow usa a Liberation Sans Narrow, mesmo com a licença GPL-2 com exceção de fonte (o app já é GPL-3); as outras fontes seguem só com licenças livres como a SIL OFL (item L2l).
 - 2026-11-20 (usuário): os itens [Fable] rodam com o Opus 5.5 no esforço xhigh, e não com o Fable 5.2 (regra 9).
 - 2026-11-20 (usuário): contas opcionais. Sem conta, o app segue como hoje (convidado); com conta, as partituras ficam na nuvem, em qualquer aparelho, e o convidado que cria a conta leva o que já fez. Entrar sem senha: link por e-mail ou conta do Google. Compartilhar: link para ver e ouvir sem conta, fazer uma cópia, editar junto e página pública. Guardado no servidor próprio do usuário (perguntar os detalhes dele ao planejar). Entra depois do L8, como uma das próximas fatias. Mais tarde, anúncios de afiliados (Mercado Livre, Amazon, Shopee): saber o instrumento da pessoa pelos instrumentos das partituras e por uma pergunta opcional ao criar a conta, com aviso e opção de desligar (LGPD).
-- 2026-11-22 (usuário): os acabamentos de imagem SVG dentro da partitura (L4w7, L4z2, L4t e o que se dividir deles) vão para o fim da fila, logo antes do L8, sem sair do escopo; o L4w já tinha se dividido seis vezes com diferenças cada vez menores. Antes vêm os itens de mais peso.
+- 2026-11-22 (usuário): os acabamentos de imagem SVG dentro da partitura (L4w7, L4z2, L4t e o que se dividir deles) vão para o fim da fila, sem sair do escopo (hoje em "Depois do lançamento").
 - 2026-11-25 (usuário): o jeito que o L7e escolher para guardar as partituras abertas não pode atrapalhar as contas de 2026-11-20 (partituras no servidor e editar junto).
 - 2026-11-17 (usuário): a interface é didática e se explica sozinha, sem mudar os nomes, os menus, os atalhos nem os fluxos do MuseScore (`PRODUCT.md`, "Light Version").
 - 2026-12-01 (usuário): os acabamentos seguem igualando até o pixel, sem teto de diferença: uma diferença que sobra continua virando item novo, mesmo sem data para a fila acabar.
 - 2026-11-28 (usuário): os itens que pedem um celular de verdade (L7h e L5u) vão para o fim da fila, logo antes do L8, para medir tudo no aparelho de uma vez; o trabalho segue sozinho com os outros.
+- 2026-12-03 (usuário): lançar o mais rápido possível. O primeiro lançamento é abrir, ver, tocar e exportar, e escrever notas (o L9 planeja); depois vêm a medição no celular (L7h, L5u) e o L8. Os acabamentos e o MIDI (L5r2) vão para "Depois do lançamento", sem sair do escopo. Troca a ordem de 2026-11-17 e de 2026-12-01.
 - 2026-12-03 (usuário): no impresso, o "ზშწⴕⴡႰႢ" de `segoe-far` que o xpdf junta (a Leland em Type3 pelo Chromium) fica como diferença conhecida, como o "∕"; não vira item novo (L2k35).
 
 As decisões que cada item tomou estão em `docs/LEVE-REGISTRO.md`, por item. Elas valem: antes de mudar algo que um item anterior fez, procure lá (Grep pelo assunto).
