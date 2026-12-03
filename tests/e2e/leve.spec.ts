@@ -2375,6 +2375,57 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L2k25: "♯" in a Latin text in Segoe UI ("Fá♯ menor"), which the engine takes from Bravura (and "ﬅ" from Bravura
+  // Text): drawn with DejaVu Sans's glyph where Segoe UI has its ink, from DejaVu Sans cut to those glyphs, downloaded
+  // for such a text without the whole file. Against the desktop's SVG (segoe-sharp-desktop.svg, MuseScore4.exe -r 120
+  // -o): the title's "♯" (its two contours) with its ink's centre where the app's is, to 3 units (1/1200 inch; the
+  // export took DejaVu Sans's glyph before too, from the whole file). The screen and printing draw it so (before,
+  // Bravura's): printing lays it out without ink, as the other characters drawn as parts.
+  test("a score's Latin texts in Segoe UI with \"♯\"", async ({ browser }) => {
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    const files: string[] = [];
+    page.on('request', (r) => {
+      if (/\/fonts\//.test(r.url())) files.push(r.url().split('/fonts/').pop()!.split('?')[0]);
+    });
+    await page.locator('#file').setInputFiles('tests/fixtures/canvas/segoe-sharp.mscz');
+    await expect(page.getByRole('img', { name: 'Página 1 de 1' })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
+    await page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Exportar' });
+    await dialog.getByLabel('Formato:').selectOption('svg');
+    const svg = (await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click())).bytes.toString('utf8');
+    const sharp = (text: string) => {
+      const d = text.match(/<path class="Text"[^>]*? d="([^"]*)"/)![1];
+      // the title's contours: "F", "á" (three), then "♯" (two)
+      const n = d.split('M').slice(5, 7).join(' ').match(/-?[\d.]+(e-?\d+)?/g)!.map(Number);
+      const xs = n.filter((_, i) => i % 2 === 0);
+      const ys = n.filter((_, i) => i % 2 === 1);
+      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    };
+    const centre = (b: number[]) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+    const app = centre(sharp(readFileSync('tests/fixtures/canvas/segoe-sharp-desktop.svg', 'utf8')));
+    centre(sharp(svg)).forEach((v, i) => expect(Math.abs(v - app[i]), `${i ? 'y' : 'x'}`).toBeLessThanOrEqual(3));
+    await page.evaluate(() => {
+      (window as unknown as { printed: number }).printed = 0;
+      window.print = () => void ((window as unknown as { printed: number }).printed += 1);
+    });
+    await page.keyboard.press('Control+P');
+    await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+    const hidden = await page.evaluate(() =>
+      [...document.querySelectorAll('#print-root text')].map((t) => [t.textContent, [...t.querySelectorAll('tspan[fill-opacity="0"]')].map((s) => s.textContent).join('')]),
+    );
+    expect(hidden.find(([text]) => text === 'Fá♯ menor')?.[1]).toBe('♯');
+    expect(hidden.find(([text]) => text === 'ﬅo')?.[1]).toBe('ﬅ');
+    expect(files).toContain('segoe-parts/DejaVuSans.ttf');
+    expect(files).not.toContain('dejavu/DejaVuSans.ttf');
+    await context.close();
+  });
+
   // Item L4u: gradients, a style sheet and clip paths as the desktop app exports them (MuseScore4.exe -r 120 -o): in
   // the SVG the shapes with the style sheet's colours, a gradient as black and the clipped shapes whole; in the PDF a
   // gradient as a shading pattern. Item L4v: the text in Edwin and Arial (Liberation Sans) as outlines (SVG) and in its

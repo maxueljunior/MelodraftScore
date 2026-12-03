@@ -23,7 +23,8 @@
 # L2k17: a part with four numbers more after its place, "a b c d", has each point x, y of its glyph at a x + c y,
 # b x + d y before it is moved there: turned, mirrored or scaled; item L2k18: a part "n<glyph>", "b", "l", "i", "j" or
 # "k" is the glyph of Noto Sans regular, bold or light or of Inter regular, bold or light, in fonts/segoe-parts/, its
-# place in units of 2048 whatever the file's em; item L2k20: "f", "g" or "h", of Fira Sans regular, bold or light).
+# place in units of 2048 whatever the file's em; item L2k20: "f", "g" or "h", of Fira Sans regular, bold or light;
+# item L2k25: "e", of DejaVu Sans cut to the glyphs of the characters the engine draws in another font, as "♯").
 # Do not edit.
 font selawk.ttf
 right 43 c7 106 108 10c
@@ -3921,7 +3922,7 @@ place 1ffb 0 : n373 188 -14 ; n339 -127 -141
 place 1ffc 0 : d830 0 -28 ; d790 270 -28
 place 1ffe 0 : d2786 98 -68
 place 2126 0 : n373 40 -14
-place 266f 0 : d3911 -46 -44
+place 266f 0 : e3911 -46 -44
 place a640 0 : n2006 -18 44 1.05 0 0 0.95
 place a641 0 : n2051 -44 26 1.05 0 0 0.9
 place a642 0 : n2007 -16 44 1.05 0 0 0.95
@@ -4000,7 +4001,7 @@ place a69b 0 : n2087 -20 -32
 place a69c 0 : n2096 -18 1046
 place a69d 0 : n2097 -22 1022
 place ab65 0 : n3260 30 -10
-place fb05 0 : d5046 16 -24 0.95 0 0 0.95
+place fb05 0 : e5046 16 -24 0.95 0 0 0.95
 font selawkb.ttf
 right 72
 right 73
@@ -8251,7 +8252,7 @@ place 1ffb 0 : b373 213 0 ; b339 -127 -145
 place 1ffc 0 : b373 12 0 ; b3688 522 0
 place 1ffe 0 : d2786 118 -66
 place 2126 0 : b373 10 0
-place 266f 0 : d3911 -46 -44
+place 266f 0 : e3911 -46 -44
 place a640 0 : b2006 0 0 1.1 0 0 1
 place a641 0 : b2051 -36 0 1.1 0 0 0.95
 place a642 0 : b2007 0 0 1.1 0 0 1
@@ -8333,7 +8334,7 @@ place a69b 0 : b2087 0 -22 1 0 0 0.95
 place a69c 0 : b2096 0 1050
 place a69d 0 : b2097 -26 1030
 place ab65 0 : b3260 -10 -20
-place fb05 0 : d5046 44 -28 1.05 0 0 1
+place fb05 0 : e5046 44 -28 1.05 0 0 1
 font selawkl.ttf
 right 72
 right 73
@@ -12626,7 +12627,7 @@ place 1ffb 0 : l373 164 -16 ; l339 -75 -143
 place 1ffc 0 : l373 64 -16 ; l3688 572 36
 place 1ffe 0 : d2786 194 14 0.8 0 0 0.95
 place 2126 0 : l373 64 -16
-place 266f 0 : d3911 -46 -44
+place 266f 0 : e3911 -46 -44
 place a640 0 : l2006 44 44 0.95 0 0 0.95
 place a641 0 : l2051 28 0 0.95 0 0 0.95
 place a642 0 : l2007 22 100 1 0 0 0.9

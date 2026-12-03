@@ -1022,6 +1022,46 @@ describe('the ligatures, "♯" and the bold Greek and Cyrillic nearer Segoe UI�
     expect(segoePartFilesOfPage(page('Abc ﬁ'), of)).toEqual([]);
   });
 
+  // Item L2k25: in a Latin text the engine draws "♯" with Bravura and "ﬅ" with Bravura Text, and the page has not DejaVu
+  // Sans: their DejaVu Sans glyph comes from its cut file, downloaded for such a text only
+  it('draws "♯" and "ﬅ" with DejaVu Sans’s cut file, downloaded for a Latin text with them', () => {
+    const cut = 'fonts/segoe-parts/DejaVuSans.ttf';
+    expect(segoePartFace(cut)).toEqual({ file: cut, bold: false, italic: false });
+    const ids: number[] = [];
+    for (const [pairs, chars] of [
+      [regular, '♯ﬅ'],
+      [bold, '♯ﬅ'],
+      [light, '♯'],
+    ] as const) {
+      for (const c of chars) {
+        const parts = segoeParts(pairs, c)!.parts;
+        expect(parts.map((p) => p.file), c).toEqual([cut]);
+        ids.push(...parts.map((p) => p.id));
+      }
+    }
+    // the light "ﬅ" is Noto Sans Light's (item L2k11)
+    expect(segoeParts(light, 'ﬅ')!.parts.map((p) => p.file)).toEqual(['fonts/segoe-parts/NotoSans-Light.ttf']);
+    const outlines = trueTypeOutlines(readFileSync('tools/leve/engine/fonts/segoe-parts/DejaVuSans.ttf'), ids);
+    for (const id of ids) expect(outlines.get(id)?.length, `${id}`).toBeGreaterThan(0);
+    // no other character's: the others keep the whole file, which the engine draws them with
+    for (const [file, pairs] of [
+      ['selawk.ttf', regular],
+      ['selawkb.ttf', bold],
+      ['selawkl.ttf', light],
+    ] as const) {
+      const withCut = [...others(file).keys()].filter((c) => segoeParts(pairs, c)?.parts.some((p) => p.file === cut));
+      expect(withCut.join(''), file).toBe(file === 'selawkl.ttf' ? '♯' : '♯ﬅ');
+    }
+    const font: DrawFont = { family: 'Segoe UI', pointSize: 10, weight: 50, italic: false };
+    const page = (text: string): DrawPage =>
+      ({ states: { 0: { font } }, item: { datas: [{ state: 0, texts: [{ text }] }], children: [] } }) as unknown as DrawPage;
+    const byChar = segoePartFilesByChar(regular);
+    const of = (f: DrawFont) => (f.family === 'Segoe UI' ? byChar : null);
+    expect(segoePartFilesOfPage(page('Fá♯ menor'), of)).toEqual([cut]);
+    expect(segoePartFilesOfPage(page('ﬅo'), of)).toEqual([cut]);
+    expect(segoePartFilesOfPage(page('Fá menor'), of)).toEqual([]);
+  });
+
   it('gives a ligature’s parts one text in the PDF, at its advance', () => {
     const glyphs = segoeOther(regular, 'ﬁ', '', [{ id: 0, cluster: 0, advance: 1000, dx: 0, dy: 0 }], 2048)!;
     expect(glyphs.length).toBe(2);

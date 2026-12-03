@@ -69,6 +69,10 @@
 // a part's score by its runs of cells over a running sum; rasterCells: each row with the segments near it; each target's
 // cells, each drawing and each overlap made once), with the same places: the run takes some 13 minutes (6 before this
 // item's characters, against over an hour).
+// Item L2k25: DejaVu Sans's glyph of a character the engine draws in another font ("♯" from Bravura and "ﬅ" from Bravura
+// Text in a Latin text) as a part "e<glyph>", of DejaVu Sans cut to those glyphs (DEJAVU_CUT), which the page downloads
+// with such a character as item L2k18's files: "d" needed the whole of DejaVu Sans, which the page has only where the
+// engine draws some character with it.
 //   node tools/leve/segoe-kerning.mjs [--check]     (needs .cache/leve/hb from tools/leve/setup.sh, and Windows; downloads
 //   Noto Sans, Inter and Fira Sans from the npm registry into .cache/leve/deps/segoe-parts the first time)
 import { createHash } from 'node:crypto';
@@ -676,6 +680,15 @@ const PART_FONTS = [
   ['h', 'light', 'fira', '300Light/FiraSans_300Light.ttf', 'FiraSans-Light.ttf'],
 ];
 const partsDir = 'tools/leve/engine/fonts/segoe-parts';
+/** Item L2k25: DejaVu Sans cut to the glyphs of the "place" lines whose character the engine draws in another font
+ *  than DejaVu Sans, so not where the page has the whole file (engineDrawsInDejaVu): [letter, file in segoe-parts, its
+ *  licence there (DejaVu Sans's, from MuseScore's fonts)]. "d" stays for the others. */
+const DEJAVU_CUT = ['e', 'DejaVuSans.ttf', 'LICENSE-DejaVu.txt'];
+const dejaVuCutGlyphs = new Set();
+/** Item L2k25: the characters of placedHere the engine draws with DejaVu Sans where Selawik has them not (Qt's first
+ *  font with them, fonts/fallback.txt): the Latin blocks', Greek and Cyrillic; not "♯" (Bravura, or Campania by the
+ *  text's script) nor the ligatures (Bravura Text). */
+const engineDrawsInDejaVu = (c) => c <= 0x24f || (c >= 0x1e00 && c <= 0x1eff) || /^[\p{sc=Greek}\p{sc=Cyrillic}]$/u.test(String.fromCodePoint(c));
 /** Item L2k18: a package's files (its tarball, downloaded once into .cache/leve/deps/segoe-parts), by their path in it */
 async function packageFiles(name, version, integrity) {
   const tgz = join(cacheDir, 'deps/segoe-parts', `${name.split('/').pop()}-${version}.tgz`);
@@ -1380,9 +1393,12 @@ for (const [weight, segoeFile, selawikFile] of WEIGHTS) {
     }
     wholeDistances.push([farBefore, best ? best.far : farBefore]);
     if (!best) continue;
-    if (best.letter && best.letter !== 'd') for (const [g] of best.parts) partGlyphs.get(best.letter).add(g);
-    wholeBy.set(best.letter, (wholeBy.get(best.letter) ?? '') + t);
-    const written = best.parts.map(([g, x, y, m]) => ` ${best.letter}${g} ${x} ${y}${m ? ` ${m.join(' ')}` : ''}`);
+    // (item L2k25: DejaVu Sans's glyph of a character the engine draws in another font, of the cut file)
+    const letter = best.letter === 'd' && !engineDrawsInDejaVu(c) ? DEJAVU_CUT[0] : best.letter;
+    if (letter === DEJAVU_CUT[0]) for (const [g] of best.parts) dejaVuCutGlyphs.add(g);
+    else if (letter && letter !== 'd') for (const [g] of best.parts) partGlyphs.get(letter).add(g);
+    wholeBy.set(letter, (wholeBy.get(letter) ?? '') + t);
+    const written = best.parts.map(([g, x, y, m]) => ` ${letter}${g} ${x} ${y}${m ? ` ${m.join(' ')}` : ''}`);
     wholePlaces.push(`place ${c.toString(16)} ${alone[0].id} :${written.join(' ;')}\n`);
   }
   engineText += wholePlaces.join('');
@@ -1444,7 +1460,8 @@ const txt =
   `# L2k17: a part with four numbers more after its place, "a b c d", has each point x, y of its glyph at a x + c y,\n` +
   `# b x + d y before it is moved there: turned, mirrored or scaled; item L2k18: a part "n<glyph>", "b", "l", "i", "j" or\n` +
   `# "k" is the glyph of Noto Sans regular, bold or light or of Inter regular, bold or light, in fonts/segoe-parts/, its\n` +
-  `# place in units of 2048 whatever the file's em; item L2k20: "f", "g" or "h", of Fira Sans regular, bold or light).\n` +
+  `# place in units of 2048 whatever the file's em; item L2k20: "f", "g" or "h", of Fira Sans regular, bold or light;\n` +
+  `# item L2k25: "e", of DejaVu Sans cut to the glyphs of the characters the engine draws in another font, as "♯").\n` +
   `# Do not edit.\n` +
   engineText;
 // Item L2k18: each file of PART_FONTS cut to the glyphs the "place" lines use (HarfBuzz's subset: each glyph keeps its
@@ -1458,6 +1475,13 @@ const outputs = [
     return [join(partsDir, file), cut];
   }),
   ...Object.entries(PART_PACKAGES).map(([key, [, , , licence]]) => [join(partsDir, licence), partPackages[key].get('LICENSE_FONT').toString('utf8')]),
+  // (item L2k25: and DejaVu Sans cut so, with its licence)
+  (() => {
+    const cut = dejaVu.subset([...dejaVuCutGlyphs].sort((a, b) => a - b));
+    if (!cut) throw new Error(`${DEJAVU_CUT[1]}: HarfBuzz could not cut it`);
+    return [join(partsDir, DEJAVU_CUT[1]), cut];
+  })(),
+  [join(partsDir, DEJAVU_CUT[2]), readFileSync(join(cacheDir, 'res/fonts/dejavu/DEJAVU-LICENSE'), 'utf8').split(String.fromCharCode(13)).join('')],
 ];
 for (const [file, text] of outputs) {
   const binary = typeof text !== 'string';

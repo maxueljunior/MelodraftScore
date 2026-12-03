@@ -143,7 +143,9 @@ export function reversedContours(outline: number[]): number[] {
  *  glyph draws a character no piece of Selawik draws nearer ("Ʒ", "ĸ", "Ỽ"), each cut to those glyphs (segoe-kerning.mjs's
  *  PART_FONTS): Noto Sans and Inter, regular, bold and light; the engine knows them not, and the page downloads one
  *  only for a text with such a character (segoePartFilesOf). Item L2k20: and Fira Sans, regular, bold and light ("ẞ",
- *  "Ƽ"; a glyph of these files also scaled to Segoe UI's box, or a composite's glyphs each placed on its own). */
+ *  "Ƽ"; a glyph of these files also scaled to Segoe UI's box, or a composite's glyphs each placed on its own). Item
+ *  L2k25: and DejaVu Sans cut to the glyphs of the characters the engine draws in another font ("♯" from Bravura, "ﬅ"
+ *  from Bravura Text, in a Latin text), downloaded as those files: "d" draws only where the page has the whole file. */
 const SEGOE_PART_FILES: Record<string, string> = {
   d: 'fonts/dejavu/DejaVuSans.ttf',
   n: 'fonts/segoe-parts/NotoSans-Regular.ttf',
@@ -155,6 +157,7 @@ const SEGOE_PART_FILES: Record<string, string> = {
   f: 'fonts/segoe-parts/FiraSans-Regular.ttf',
   g: 'fonts/segoe-parts/FiraSans-Bold.ttf',
   h: 'fonts/segoe-parts/FiraSans-Light.ttf',
+  e: 'fonts/segoe-parts/DejaVuSans.ttf',
 };
 const SEGOE_PART_LETTERS = Object.keys(SEGOE_PART_FILES);
 
